@@ -1,0 +1,4 @@
+.DS_Store
+node_modules/
+# seeded design canvas (regenerated from design/feed-canvas working files; lives on the published artifact)
+design/feed-canvas/bandcamp-feed-extension.html

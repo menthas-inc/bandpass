@@ -1,0 +1,95 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <style>
+    body { margin: 0; font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; color: #1f1d1a; }
+    a { color: #3c5a65; } a:hover { color: #1f3a44; }
+    h2 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: 0.1px; }
+    h3 { margin: 0; font-size: 12px; font-weight: 700; color: #3c5a65; text-transform: uppercase; letter-spacing: 0.4px; }
+    p, li { font-size: 12.5px; line-height: 17px; margin: 0; }
+    ul { margin: 0; padding-left: 16px; }
+    code { font: 11px/15px ui-monospace, "SF Mono", Menlo, monospace; background: #ecebe7; padding: 0 4px; border-radius: 2px; }
+    .col { display: flex; flex-direction: column; gap: 14px; background: #ffffff; border: 1px solid #ddd9d1; padding: 20px; box-sizing: border-box; }
+    .warn { color: #9a3412; }
+  </style>
+</helmet>
+<div style="display: flex; flex-direction: column; gap: 18px; width: 1440px; min-height: 980px; padding: 28px 32px; box-sizing: border-box; background: #f6f5f2;">
+  <div style="display: flex; flex-direction: row; align-items: baseline; gap: 16px;">
+    <h2>What the feed gives you, and what you can do with it</h2>
+    <p style="color: #6b665e;">From the live page on 2026-09-07 · logged-in fan · same-origin calls the page already makes</p>
+  </div>
+  <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px;">
+    <div class="col">
+      <h3>Data per story (already in the page or one call away)</h3>
+      <ul>
+        <li>Who: fan name, username, avatar, fan id, whether you follow them</li>
+        <li>What: item title, artist, label, album, art id (any size), item url, item type (track / album)</li>
+        <li>Story type: fan purchase, new release, preorder (+ follow, digest, band post types exist)</li>
+        <li>Time: story date, purchase date (exact)</li>
+        <li>Money: price, currency, purchasable, preorder, download available, gift-able</li>
+        <li>Audio: featured track id, title, duration, stream url (128k mp3, signed, expires)</li>
+        <li>Social: also-collected count, up to 6 supporter thumbs, more available on request</li>
+        <li>Tags: genre tags and a location tag, each with a discover url</li>
+        <li>Your state: owned / wishlisted lookup for every item on the page</li>
+        <li>Band: band id, followed flag, genre id, image id, latest art</li>
+      </ul>
+      <h3>Whole-account data</h3>
+      <ul>
+        <li>Collection summary: every owned + wishlisted item (1655 for this account) with purchase dates, and every fan you follow</li>
+        <li>Following bands map, fan profile, menubar state (cart count, wishlist / collection present)</li>
+        <li>Feed pagination: 20 stories per call, walk back with <code>older_than</code></li>
+      </ul>
+    </div>
+    <div class="col">
+      <h3>Actions the page can already perform</h3>
+      <ul>
+        <li>Load older stories · refresh · poll for new ones</li>
+        <li>Wishlist / un-wishlist any track or album</li>
+        <li>Follow / unfollow an artist · follow / unfollow a fan</li>
+        <li>Load more supporters for an item</li>
+        <li>Hide a new release · hide a suggested fan</li>
+        <li>Play / pause the page player, jump to a track (page globals)</li>
+        <li>Follow a genre / discover spec</li>
+      </ul>
+      <h3>Actions that need your own server</h3>
+      <ul>
+        <li>Anything Bandcamp does not store: ratings, notes, custom tags, listen history, queue that survives across devices, "seen" state for stories, muting a fan or label, saved filters</li>
+        <li>Cross-account or cross-device sync</li>
+        <li>Aggregations over time (what did I wishlist in June)</li>
+      </ul>
+      <h3>Actions that are not possible from an extension</h3>
+      <ul>
+        <li class="warn">Buying: checkout stays on Bandcamp's own pages</li>
+        <li class="warn">Full-quality downloads outside the normal download flow</li>
+        <li class="warn">Reading other fans' private data beyond what the page shows</li>
+      </ul>
+    </div>
+    <div class="col">
+      <h3>Extension constraints to design around</h3>
+      <ul>
+        <li>Content script can rewrite anything inside <code>#dash-container</code>; the menubar is shadow DOM (Vue) — add next to it, not inside</li>
+        <li>Each navigation is a full page load: injected UI re-mounts on every page; cross-page state lives in extension storage or the side panel</li>
+        <li>Side panel: beside the page, min ~320 px, persists across tabs · Popup: max 800×600, closes on blur · Fixed bars / rails: yours to draw in the page</li>
+        <li>Page width is a fixed 975 px block centered; at 1440 there is ~232 px free on each side</li>
+        <li>Background worker sleeps after ~30 s idle; timers go through alarms; audio you own must play in an offscreen document or the side panel</li>
+        <li>Bandcamp's stream urls expire; re-fetch before play. Requests must be user-driven and rate-limited — the site returns 429 and its terms forbid bulk automation</li>
+        <li>Another extension (Bandcamp Enhancement Suite) is installed in this profile: it adds a drawer, a floating button and its own preview player — avoid its class names</li>
+      </ul>
+      <h3>Visual vocabulary on the page</h3>
+      <ul>
+        <li>Font: Helvetica Neue / Arial · body 13, cards 12, story title 14, timestamps 11</li>
+        <li>Colors: page #f0f0f0 · cards #ffffff · text #000 / #50595a · headings #3c5a65 · links #0687f5 · tag row #fcfdfd with #e4e8e8 rule · timestamps #ccc</li>
+        <li>Shapes: square corners everywhere, 1 px rules, no shadows, 15 px card padding, 300 px art, 30 px avatars</li>
+      </ul>
+    </div>
+  </div>
+</div>
+</x-dc>
+</body>
+</html>

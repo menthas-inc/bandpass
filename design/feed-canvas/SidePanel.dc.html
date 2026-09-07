@@ -1,0 +1,33 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <style>
+    body { margin: 0; font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; color: #1f1d1a; }
+    a { color: #c2410c; } a:hover { color: #9a3412; }
+    .note { font-size: 12px; line-height: 16px; color: #6b665e; }
+  </style>
+</helmet>
+<div style="display: flex; flex-direction: row; width: 1440px; height: 900px; background: #f0f0f0; overflow: hidden;">
+  <div style="position: relative; width: 1080px; height: 900px; overflow: hidden; flex-shrink: 0;">
+    <img src="feed-fold.jpg" style="position: absolute; left: -180px; top: 0; width: 1440px; height: 900px; display: block;">
+  </div>
+  <div style="display: flex; flex-direction: column; width: 360px; height: 900px; background: #ffffff; border-left: 1px solid #d5d1ca; box-sizing: border-box; flex-shrink: 0;">
+    <div style="display: flex; flex-direction: row; align-items: center; justify-content: space-between; height: 44px; padding: 0 14px; border-bottom: 1px solid #e6e2db; box-sizing: border-box;">
+      <div style="font-size: 13px; font-weight: 600; color: #1f1d1a;">Side panel</div>
+      <div style="font-size: 11px; color: #9a948a;">360 px · resizable by the user</div>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 10px; padding: 16px 14px; flex-grow: 1; border: 2px dashed #c2410c; margin: 12px; border-radius: 2px;">
+      <div class="note">Chrome Side Panel: persists across page loads and tabs, sits beside the page (never over it), minimum ~320 px, full viewport height.</div>
+      <div class="note">Good for: queue, now playing, collection search, notes, cross-page state.</div>
+    </div>
+  </div>
+</div>
+</x-dc>
+</body>
+</html>

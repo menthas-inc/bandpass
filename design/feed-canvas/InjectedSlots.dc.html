@@ -1,0 +1,46 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <style>
+    body { margin: 0; font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; }
+    a { color: #c2410c; } a:hover { color: #9a3412; }
+    .zone { position: absolute; box-sizing: border-box; border: 2px dashed #c2410c; background: rgba(194, 65, 12, 0.07); }
+    .tag { position: absolute; font: 600 11px/14px "Helvetica Neue", Helvetica, Arial, sans-serif; color: #ffffff; background: #c2410c; padding: 3px 7px; border-radius: 2px; white-space: nowrap; }
+  </style>
+</helmet>
+<div style="position: relative; width: 1440px; height: 900px; background: #f0f0f0; overflow: hidden;">
+  <img src="feed-fold.jpg" style="display: block; width: 1440px; height: 900px; opacity: 0.45;">
+
+  <div class="zone" style="left: 8px; top: 156px; width: 216px; height: 680px;"></div>
+  <div class="tag" style="left: 8px; top: 136px;">A · left gutter rail (sticky) — filters, queue, saved views</div>
+
+  <div class="zone" style="left: 232px; top: 156px; width: 975px; height: 28px;"></div>
+  <div class="tag" style="left: 500px; top: 136px;">B · toolbar above Fan Activity</div>
+
+  <div class="zone" style="left: 282px; top: 644px; width: 595px; height: 44px;"></div>
+  <div class="tag" style="left: 640px; top: 690px;">C · per-story controls row (inside each card)</div>
+
+  <div class="zone" style="left: 612px; top: 350px; width: 250px; height: 200px;"></div>
+  <div class="tag" style="left: 612px; top: 330px;">D · free space inside the card</div>
+
+  <div class="zone" style="left: 917px; top: 740px; width: 290px; height: 120px;"></div>
+  <div class="tag" style="left: 917px; top: 720px;">E · sidebar module (below new releases)</div>
+
+  <div class="zone" style="left: 0; top: 840px; width: 1440px; height: 60px; background: rgba(194, 65, 12, 0.14);"></div>
+  <div class="tag" style="left: 640px; top: 820px;">F · fixed bottom bar — player, queue, now playing</div>
+
+  <div class="zone" style="left: 1000px; top: 6px; width: 120px; height: 42px;"></div>
+  <div class="tag" style="left: 860px; top: 56px;">G · beside the menubar icons (menubar itself is shadow DOM)</div>
+
+  <div class="zone" style="left: 1224px; top: 156px; width: 208px; height: 680px;"></div>
+  <div class="tag" style="left: 1224px; top: 136px;">H · right gutter</div>
+</div>
+</x-dc>
+</body>
+</html>

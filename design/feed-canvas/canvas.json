@@ -1,0 +1,21 @@
+{
+  "pages": [
+    { "id": "page-1", "name": "Reference" },
+    { "id": "page-2", "name": "Extension surfaces" }
+  ],
+  "artboards": [
+    { "file": "Main.dc.html", "title": "Feed · live capture 2026-09-07", "x": 0, "y": 0, "w": 1440, "h": 900, "page": "page-1" },
+    { "file": "FeedAnatomy.dc.html", "title": "Feed · anatomy and sizes", "x": 1540, "y": 0, "w": 1440, "h": 900, "page": "page-1" },
+    { "file": "StoryCard.dc.html", "title": "Story card · what each part knows", "x": 0, "y": 1040, "w": 1000, "h": 640, "page": "page-1" },
+    { "file": "DataAndActions.dc.html", "title": "Data, actions, constraints", "x": 1100, "y": 1040, "w": 1440, "h": 980, "page": "page-1" },
+    { "file": "FeedFullPage.dc.html", "title": "Feed · full page", "x": 3100, "y": 0, "w": 1440, "h": 6100, "page": "page-1" },
+    { "file": "InjectedSlots.dc.html", "title": "Where a content script can draw", "x": 0, "y": 0, "w": 1440, "h": 900, "page": "page-2" },
+    { "file": "SidePanel.dc.html", "title": "Side panel beside the feed", "x": 1540, "y": 0, "w": 1440, "h": 900, "page": "page-2" },
+    { "file": "Popup.dc.html", "title": "Toolbar popup", "x": 3080, "y": 0, "w": 400, "h": 600, "page": "page-2" }
+  ],
+  "annotations": [
+    { "id": "brief", "x": 0, "y": -170, "w": 520, "page": "page-1", "text": "Bandcamp feed → Chrome extension. Page 1 is the live feed as it renders today at 1440 px (your account, 2026-09-07) plus its anatomy and the data behind it. Page 2 is the empty extension surfaces to sketch on. Slate labels = existing Bandcamp UI, orange = extension territory." },
+    { "id": "surfaces-note", "x": 0, "y": -150, "w": 520, "page": "page-2", "text": "Three places an extension can put UI: drawn into the page by a content script (zones A–H), the Chrome side panel beside the page, or the toolbar popup. Combine freely; the page re-mounts on every navigation, the side panel does not." }
+  ],
+  "launch": { "view": "canvas", "page": "page-1" }
+}

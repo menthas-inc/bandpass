@@ -1,0 +1,115 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <style>
+    body { margin: 0; font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; color: #1f1d1a; }
+    a { color: #3c5a65; } a:hover { color: #1f3a44; }
+    .box { position: absolute; box-sizing: border-box; border: 1px dashed #9a948a; background: rgba(255,255,255,0.55); }
+    .solid { border-style: solid; border-color: #cfcac2; }
+    .lbl { position: absolute; font: 500 10px/12px ui-monospace, "SF Mono", Menlo, monospace; color: #3c5a65; background: #e9eef0; padding: 1px 4px; border-radius: 2px; white-space: nowrap; }
+    .fill { background: #e4e1db; }
+    .txt { position: absolute; font-size: 12px; line-height: 14px; color: #6b665e; }
+  </style>
+</helmet>
+<div style="position: relative; width: 1440px; height: 900px; background: #f0f0f0; overflow: hidden;">
+
+  <div class="box solid" style="left: 0; top: 0; width: 1440px; height: 53px; background: #ffffff;"></div>
+  <div class="box fill" style="left: 232px; top: 17px; width: 120px; height: 19px; border: 0;"></div>
+  <div class="box solid" style="left: 376px; top: 8px; width: 312px; height: 38px; border-radius: 3px; background: #f3f3f3;"></div>
+  <div class="txt" style="left: 392px; top: 20px;">Search and discover music</div>
+  <div class="box fill" style="left: 1132px; top: 18px; width: 18px; height: 18px; border: 0;"></div>
+  <div class="box fill" style="left: 1166px; top: 18px; width: 18px; height: 18px; border: 0;"></div>
+  <div class="box fill" style="left: 1194px; top: 12px; width: 30px; height: 30px; border: 0; border-radius: 15px;"></div>
+  <div class="lbl" style="left: 8px; top: 4px;">menu-bar (shadow DOM) · 1440×53 · logo 120×19 · search 312×38 · feed / collection / avatar 30</div>
+
+  <div class="box solid" style="left: 0; top: 53px; width: 1440px; height: 53px; background: #ffffff;"></div>
+  <div class="txt" style="left: 420px; top: 72px; font-size: 13px; color: #1f1d1a; letter-spacing: 0.1px;">Digital music &nbsp;&nbsp;&nbsp;&nbsp; Vinyl &nbsp;&nbsp;&nbsp;&nbsp; Compact discs &nbsp;&nbsp;&nbsp;&nbsp; Cassettes &nbsp;&nbsp;&nbsp;&nbsp; T-shirts &nbsp;&nbsp;&nbsp;&nbsp; Gift cards &nbsp;&nbsp;&nbsp;&nbsp; Editorial &nbsp;&nbsp;&nbsp;&nbsp; Radio</div>
+  <div class="lbl" style="left: 8px; top: 57px;">sub-nav · 1440×53</div>
+
+  <div class="box solid" style="left: 0; top: 106px; width: 1440px; height: 42px; background: #1f1d1a;"></div>
+  <div class="txt" style="left: 600px; top: 120px; color: #ffffff; font-size: 14px;">We've updated our Terms of Use. <u>Review</u></div>
+  <div class="lbl" style="left: 8px; top: 110px;">.corpbanner · 42 (dismissible, not always present)</div>
+
+  <div class="box" style="left: 232px; top: 168px; width: 975px; height: 732px; border-color: #c2410c; background: transparent;"></div>
+  <div class="lbl" style="left: 232px; top: 152px; color: #c2410c; background: #fbe9e0;">#dash-container · 975 wide, centered · everything the extension can restyle lives in here</div>
+
+  <div class="txt" style="left: 232px; top: 188px; font-weight: 700; font-size: 12px; color: #3c5a65;">Fan Activity</div>
+  <div class="lbl" style="left: 320px; top: 186px;">h2 · #stories-vm · column 645</div>
+
+  <div class="box fill" style="left: 236px; top: 216px; width: 42px; height: 42px; border: 0;"></div>
+  <div class="txt" style="left: 232px; top: 264px; font-size: 11px;">Following</div>
+  <div class="lbl" style="left: 232px; top: 284px;">.story-sidebar 50×85</div>
+
+  <div class="box solid" style="left: 282px; top: 216px; width: 595px; height: 521px; background: #ffffff;"></div>
+  <div class="txt" style="left: 297px; top: 228px; font-size: 14px; color: #1f1d1a;"><b>OpenLab Radio</b> bought a track.</div>
+  <div class="txt" style="left: 800px; top: 230px; font-size: 11px; color: #cccccc;">12 minutes ago</div>
+  <div class="lbl" style="left: 590px; top: 226px;">.story-title 14 · .story-date 11</div>
+
+  <div class="box fill" style="left: 297px; top: 260px; width: 300px; height: 300px; border: 0;"></div>
+  <div class="box" style="left: 305px; top: 522px; width: 30px; height: 30px; background: #1f1d1a; border: 0;"></div>
+  <div class="lbl" style="left: 305px; top: 268px;">.collection-item-art 300×300 (_4.jpg) · play overlay 30</div>
+
+  <div class="txt" style="left: 612px; top: 262px; font-size: 12px;">supported by</div>
+  <div class="box fill" style="left: 612px; top: 280px; width: 30px; height: 30px; border: 0;"></div>
+  <div class="box fill" style="left: 646px; top: 280px; width: 30px; height: 30px; border: 0;"></div>
+  <div class="box fill" style="left: 680px; top: 280px; width: 30px; height: 30px; border: 0;"></div>
+  <div class="box fill" style="left: 714px; top: 280px; width: 30px; height: 30px; border: 0;"></div>
+  <div class="box fill" style="left: 748px; top: 280px; width: 30px; height: 30px; border: 0;"></div>
+  <div class="box fill" style="left: 782px; top: 280px; width: 30px; height: 30px; border: 0;"></div>
+  <div class="txt" style="left: 612px; top: 318px; font-size: 11px; color: #3c5a65;">more...</div>
+  <div class="lbl" style="left: 612px; top: 338px;">.deets · FanTralbumCollectors · 6 thumbs 30 (_42.jpg)</div>
+
+  <div class="txt" style="left: 297px; top: 568px; font-weight: 700; color: #50595a;">You Can Always Leave (Curtains) feat. Gry Bagøien (DJ Sprinkles Remix)</div>
+  <div class="txt" style="left: 297px; top: 596px; color: #50595a;">by Francis Harris</div>
+  <div class="lbl" style="left: 612px; top: 570px;">.collection-item-title 12/700 · -artist 12/400</div>
+
+  <div class="box solid" style="left: 297px; top: 616px; width: 300px; height: 25px; background: #f7f7f7;"></div>
+  <div class="txt" style="left: 425px; top: 622px; color: #52595a; font-weight: 700;">Preview</div>
+  <div class="lbl" style="left: 612px; top: 620px;">preview button 300×25</div>
+
+  <div class="txt" style="left: 297px; top: 654px; font-weight: 700; font-size: 14px; color: #3c5a65;">buy now &nbsp;·&nbsp; ♡ wishlist</div>
+  <div class="lbl" style="left: 612px; top: 654px;">.collection-item-actions · buy-now · wishlist-msg / wishlisted-msg / purchased-msg</div>
+
+  <div class="box solid" style="left: 282px; top: 702px; width: 595px; height: 35px; background: #fcfdfd; border-left: 0; border-right: 0; border-bottom: 0;"></div>
+  <div class="txt" style="left: 297px; top: 712px; color: #999999;">tags: <span style="color: #3c5a65;">New York</span></div>
+  <div class="lbl" style="left: 612px; top: 712px;">.story-footer 595×35 · tag links</div>
+
+  <div class="box solid" style="left: 282px; top: 752px; width: 595px; height: 148px; background: #ffffff; border-bottom: 0;"></div>
+  <div class="box fill" style="left: 236px; top: 752px; width: 42px; height: 42px; border: 0;"></div>
+  <div class="txt" style="left: 297px; top: 764px; font-size: 14px;"><b>OpenLab Radio</b> bought a track.</div>
+  <div class="box fill" style="left: 297px; top: 796px; width: 300px; height: 104px; border: 0;"></div>
+  <div class="lbl" style="left: 612px; top: 764px;">next li.story · 15px gap · list continues, older stories load on scroll</div>
+
+  <div class="txt" style="left: 917px; top: 188px; font-weight: 700; font-size: 12px; color: #3c5a65;">New Releases from artists you follow</div>
+  <div class="lbl" style="left: 917px; top: 172px;">#sidebar · 290 wide</div>
+  <div class="box fill" style="left: 917px; top: 210px; width: 135px; height: 135px; border: 0;"></div>
+  <div class="box fill" style="left: 1072px; top: 210px; width: 135px; height: 135px; border: 0;"></div>
+  <div class="txt" style="left: 917px; top: 352px; font-weight: 700; color: #50595a;">Mathare Slum Kids Project</div>
+  <div class="txt" style="left: 917px; top: 368px; color: #50595a;">by United Freedom Collective</div>
+  <div class="txt" style="left: 917px; top: 392px; font-size: 11px; font-weight: 700; color: #3c5a65;">buy now &nbsp;♡ wishlist</div>
+  <div class="box solid" style="left: 917px; top: 412px; width: 135px; height: 22px; background: #f7f7f7;"></div>
+  <div class="txt" style="left: 1072px; top: 352px; font-weight: 700; color: #50595a;">Kelela edits</div>
+  <div class="txt" style="left: 1072px; top: 368px; color: #50595a;">by Bright Clouds</div>
+  <div class="txt" style="left: 1072px; top: 392px; font-size: 11px; font-weight: 700; color: #3c5a65;">buy now &nbsp;♡ wishlist</div>
+  <div class="box solid" style="left: 1072px; top: 412px; width: 135px; height: 22px; background: #f7f7f7;"></div>
+  <div class="lbl" style="left: 917px; top: 440px;">li.new-release ×4 shown · art 135 (_15.jpg) · × remove (fan_dismiss_tralbum)</div>
+  <div class="box fill" style="left: 917px; top: 464px; width: 135px; height: 135px; border: 0;"></div>
+  <div class="box fill" style="left: 1072px; top: 464px; width: 135px; height: 135px; border: 0;"></div>
+  <div class="txt" style="left: 917px; top: 606px; font-weight: 700; color: #50595a;">unbekannte wüsten EP</div>
+  <div class="txt" style="left: 1072px; top: 606px; font-weight: 700; color: #50595a;">Philip Glass: Piano Etudes</div>
+  <div class="box solid" style="left: 917px; top: 690px; width: 290px; height: 22px; background: #f7f7f7;"></div>
+  <div class="txt" style="left: 990px; top: 695px; color: #52595a; font-size: 11px;">show more new releases</div>
+  <div class="lbl" style="left: 917px; top: 720px;">a.more-releases · then "Recommended Fans" (sticky) · then now-playing waypoint</div>
+
+  <div class="lbl" style="left: 1224px; top: 200px; color: #c2410c; background: #fbe9e0;">right gutter 233 →</div>
+  <div class="lbl" style="left: 8px; top: 200px; color: #c2410c; background: #fbe9e0;">← left gutter 232 (free space at 1440)</div>
+</div>
+</x-dc>
+</body>
+</html>

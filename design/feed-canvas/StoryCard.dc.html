@@ -1,0 +1,79 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <style>
+    body { margin: 0; font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; color: #1f1d1a; }
+    a { color: #3c5a65; } a:hover { color: #1f3a44; }
+    .box { position: absolute; box-sizing: border-box; border: 1px dashed #9a948a; }
+    .fill { background: #e4e1db; border: 0; }
+    .txt { position: absolute; font-size: 12px; line-height: 14px; color: #50595a; }
+    .n { position: absolute; width: 18px; height: 18px; border-radius: 9px; background: #3c5a65; color: #ffffff; font: 700 11px/18px "Helvetica Neue", Helvetica, Arial, sans-serif; text-align: center; }
+    .leg { display: flex; flex-direction: row; gap: 10px; align-items: flex-start; }
+    .leg .n { position: static; flex-shrink: 0; }
+    .leg p { margin: 0; font-size: 12px; line-height: 16px; }
+    .leg b { color: #1f1d1a; }
+  </style>
+</helmet>
+<div style="position: relative; width: 1000px; height: 640px; background: #f0f0f0; overflow: hidden;">
+  <div class="box fill" style="left: 44px; top: 60px; width: 42px; height: 42px;"></div>
+  <div class="txt" style="left: 40px; top: 108px; font-size: 11px; color: #000;">Following</div>
+  <div class="n" style="left: 60px; top: 132px;">1</div>
+
+  <div class="box" style="left: 90px; top: 60px; width: 595px; height: 521px; background: #ffffff; border-style: solid; border-color: #cfcac2;"></div>
+  <div class="txt" style="left: 105px; top: 72px; font-size: 14px; color: #52595a;"><b style="color: #333;">OpenLab Radio</b> bought a track.</div>
+  <div class="txt" style="left: 606px; top: 74px; font-size: 11px; color: #cccccc;">12 minutes ago</div>
+  <div class="n" style="left: 300px; top: 70px;">2</div>
+  <div class="n" style="left: 578px; top: 70px;">3</div>
+
+  <div class="box fill" style="left: 105px; top: 104px; width: 300px; height: 300px;"></div>
+  <div class="box" style="left: 113px; top: 366px; width: 30px; height: 30px; background: #1f1d1a; border: 0;"></div>
+  <div class="n" style="left: 380px; top: 110px;">4</div>
+  <div class="n" style="left: 150px; top: 372px;">5</div>
+
+  <div class="txt" style="left: 420px; top: 106px;">supported by</div>
+  <div class="box fill" style="left: 420px; top: 124px; width: 30px; height: 30px;"></div>
+  <div class="box fill" style="left: 454px; top: 124px; width: 30px; height: 30px;"></div>
+  <div class="box fill" style="left: 488px; top: 124px; width: 30px; height: 30px;"></div>
+  <div class="box fill" style="left: 522px; top: 124px; width: 30px; height: 30px;"></div>
+  <div class="box fill" style="left: 556px; top: 124px; width: 30px; height: 30px;"></div>
+  <div class="box fill" style="left: 590px; top: 124px; width: 30px; height: 30px;"></div>
+  <div class="txt" style="left: 420px; top: 162px; font-size: 11px; color: #3c5a65;">more...</div>
+  <div class="n" style="left: 630px; top: 130px;">6</div>
+
+  <div class="txt" style="left: 105px; top: 412px; font-weight: 700;">You Can Always Leave (Curtains) feat. Gry Bagøien (DJ Sprinkles Remix)</div>
+  <div class="txt" style="left: 105px; top: 440px;">by Francis Harris</div>
+  <div class="n" style="left: 660px; top: 418px;">7</div>
+
+  <div class="box" style="left: 105px; top: 460px; width: 300px; height: 25px; background: #f7f7f7; border-style: solid; border-color: #d9d9d9;"></div>
+  <div class="txt" style="left: 232px; top: 466px; color: #52595a; font-weight: 700;">Preview</div>
+  <div class="n" style="left: 420px; top: 464px;">8</div>
+
+  <div class="txt" style="left: 105px; top: 498px; font-weight: 700; font-size: 14px; color: #3c5a65;">buy now &nbsp;·&nbsp; ♡ wishlist</div>
+  <div class="n" style="left: 260px; top: 496px;">9</div>
+
+  <div class="box" style="left: 90px; top: 546px; width: 595px; height: 35px; background: #fcfdfd; border: 0; border-top: 1px solid #e4e8e8;"></div>
+  <div class="txt" style="left: 105px; top: 556px; color: #999999;">tags: <span style="color: #3c5a65;">New York</span></div>
+  <div class="n" style="left: 220px; top: 554px;">10</div>
+
+  <div style="position: absolute; left: 720px; top: 60px; width: 260px; display: flex; flex-direction: column; gap: 9px;">
+    <div class="leg"><div class="n">1</div><p><b>Fan</b> · name, username, avatar, id, follow state, their collection size</p></div>
+    <div class="leg"><div class="n">2</div><p><b>Story line</b> · type (bought / new release / preorder), fan link</p></div>
+    <div class="leg"><div class="n">3</div><p><b>Time</b> · relative label; exact timestamp is available</p></div>
+    <div class="leg"><div class="n">4</div><p><b>Art</b> · 300 px; any size from 100 to 1200 by id</p></div>
+    <div class="leg"><div class="n">5</div><p><b>Play</b> · page player, featured track, 128k stream, duration</p></div>
+    <div class="leg"><div class="n">6</div><p><b>Supporters</b> · 6 thumbs, total count, more on request</p></div>
+    <div class="leg"><div class="n">7</div><p><b>Item</b> · title, artist, label, item url, album, band id</p></div>
+    <div class="leg"><div class="n">8</div><p><b>Preview</b> · opens the inline player for the item</p></div>
+    <div class="leg"><div class="n">9</div><p><b>Actions</b> · buy now (opens item), wishlist toggle; state flips to "in wishlist »" or "You own this"</p></div>
+    <div class="leg"><div class="n">10</div><p><b>Tags</b> · genres + location, each links to discover</p></div>
+  </div>
+</div>
+</x-dc>
+</body>
+</html>
