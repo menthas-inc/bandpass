@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420" height="300" viewBox="0 0 420 300">
+  <rect x="20" y="20" width="260" height="260" fill="none" stroke="#B4B2A9" stroke-width="0.5" stroke-dasharray="4 4"/>
+  <rect x="46" y="46" width="208" height="208" fill="none" stroke="#B4B2A9" stroke-width="0.5"/>
+  <polygon points="44,216 96,80 200,80 252,216" fill="#BA7517"/>
+  <line x1="44" y1="238" x2="252" y2="238" stroke="#2C2C2A" stroke-width="0.5"/>
+  <line x1="96" y1="60" x2="200" y2="60" stroke="#2C2C2A" stroke-width="0.5"/>
+  <line x1="290" y1="80" x2="290" y2="216" stroke="#2C2C2A" stroke-width="0.5"/>
+  <text x="148" y="254" font-family="Helvetica, Arial" font-size="11" fill="#2C2C2A" text-anchor="middle">base 2u</text>
+  <text x="148" y="52" font-family="Helvetica, Arial" font-size="11" fill="#2C2C2A" text-anchor="middle">top 1u</text>
+  <text x="302" y="152" font-family="Helvetica, Arial" font-size="11" fill="#2C2C2A">height 1.31u</text>
+  <text x="302" y="170" font-family="Helvetica, Arial" font-size="11" fill="#2C2C2A">skirt 20.9 deg</text>
+  <text x="302" y="196" font-family="Helvetica, Arial" font-size="11" fill="#5F5E5A">dashed = clear space</text>
+  <text x="302" y="212" font-family="Helvetica, Arial" font-size="11" fill="#5F5E5A">= 0.25 x base</text>
+</svg>

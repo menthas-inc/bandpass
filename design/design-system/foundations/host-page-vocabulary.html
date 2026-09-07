@@ -1,0 +1,60 @@
+<!-- @dsCard group="Foundations" name="Host page vocabulary (bandcamp.com)" -->
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Host page vocabulary</title>
+  <style>
+    body { margin: 0; font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; color: #1f1d1a; background: #f6f5f2; }
+    h1 { font-size: 15px; margin: 0 0 4px; } p { margin: 0; font-size: 12.5px; line-height: 17px; color: #6b665e; }
+    h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.4px; color: #3c5a65; margin: 0 0 10px; }
+    .sw { display: flex; flex-direction: column; gap: 6px; width: 120px; }
+    .chip { height: 44px; border: 1px solid #ddd9d1; }
+    .name { font-size: 11px; font-weight: 600; } .val { font: 11px ui-monospace, Menlo, monospace; color: #6b665e; }
+    .card { background: #fff; border: 1px solid #ddd9d1; padding: 18px 20px; }
+    .type { display: flex; flex-direction: column; gap: 10px; font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; }
+    .row { display: flex; flex-direction: row; gap: 16px; align-items: baseline; } .row .val { width: 220px; flex-shrink: 0; }
+  </style>
+</head>
+<body>
+<div style="display: flex; flex-direction: column; gap: 18px; width: 1100px; padding: 24px 28px; box-sizing: border-box;">
+  <div>
+    <h1>What the extension draws on top of</h1>
+    <p>Values measured on bandcamp.com/&lt;fan&gt;/feed on 2026-09-07. These are the host page's tokens, not the Bandpass brand: new UI should sit comfortably next to them, using the brand palette for anything Bandpass owns.</p>
+  </div>
+  <div class="card">
+    <h2>Color</h2>
+    <div style="display: flex; flex-direction: row; flex-wrap: wrap; gap: 16px;">
+      <div class="sw"><div class="chip" style="background: #f0f0f0;"></div><div class="name">Page</div><div class="val">#f0f0f0</div></div>
+      <div class="sw"><div class="chip" style="background: #ffffff;"></div><div class="name">Card</div><div class="val">#ffffff</div></div>
+      <div class="sw"><div class="chip" style="background: #fcfdfd;"></div><div class="name">Tag row</div><div class="val">#fcfdfd</div></div>
+      <div class="sw"><div class="chip" style="background: #e4e8e8;"></div><div class="name">Rule</div><div class="val">#e4e8e8</div></div>
+      <div class="sw"><div class="chip" style="background: #000000;"></div><div class="name">Text</div><div class="val">#000000</div></div>
+      <div class="sw"><div class="chip" style="background: #50595a;"></div><div class="name">Card text</div><div class="val">#50595a</div></div>
+      <div class="sw"><div class="chip" style="background: #333333;"></div><div class="name">Story title link</div><div class="val">#333333</div></div>
+      <div class="sw"><div class="chip" style="background: #3c5a65;"></div><div class="name">Section heading</div><div class="val">#3c5a65</div></div>
+      <div class="sw"><div class="chip" style="background: #0687f5;"></div><div class="name">Link / action</div><div class="val">#0687f5</div></div>
+      <div class="sw"><div class="chip" style="background: #cccccc;"></div><div class="name">Timestamp</div><div class="val">#cccccc</div></div>
+      <div class="sw"><div class="chip" style="background: #999999;"></div><div class="name">Tag label</div><div class="val">#999999</div></div>
+      <div class="sw"><div class="chip" style="background: #1f1d1a;"></div><div class="name">Banner</div><div class="val">#1f1d1a</div></div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Type · "Helvetica Neue", Arial, sans-serif</h2>
+    <div class="type">
+      <div class="row"><span class="val">14 / 17 · 400 · story line</span><span style="font-size: 14px; line-height: 17px; color: #52595a;"><b style="color: #333;">OpenLab Radio</b> bought a track.</span></div>
+      <div class="row"><span class="val">14 / 17 · 700 · #0687f5 · actions</span><span style="font-size: 14px; line-height: 17px; font-weight: 700; color: #0687f5;">buy now · wishlist</span></div>
+      <div class="row"><span class="val">13 / 16 · 400 · body</span><span style="font-size: 13px; line-height: 16px;">Search and discover music</span></div>
+      <div class="row"><span class="val">12 / 14 · 700 · #50595a · item title</span><span style="font-size: 12px; line-height: 14px; font-weight: 700; color: #50595a;">Sands of Talamanca</span></div>
+      <div class="row"><span class="val">12 / 14 · 400 · #50595a · artist, tags</span><span style="font-size: 12px; line-height: 14px; color: #50595a;">by Convertible</span></div>
+      <div class="row"><span class="val">12 / 8 · 700 · #3c5a65 · section heading</span><span style="font-size: 12px; font-weight: 700; color: #3c5a65;">Fan Activity</span></div>
+      <div class="row"><span class="val">11 / 20 · 400 · #ccc · timestamp</span><span style="font-size: 11px; line-height: 20px; color: #cccccc;">12 minutes ago</span></div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Space and shape</h2>
+    <p>Fixed 975 px content block, centered (232 px gutters at 1440). Stories column 645 = 50 sidebar + 595 card; right column 290; 40 px between. Card padding 15. Story cards 15 px apart. Art 300, new-release art 135, fan avatar 42, supporter thumbs 30, menubar avatar 30. Square corners, 1 px rules, no shadows. Menubar 53 + sub-nav 53; corp banner 42 when present.</p>
+  </div>
+</div>
+</body>
+</html>

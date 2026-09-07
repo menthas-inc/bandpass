@@ -11,3 +11,7 @@ Manifest V3 Chrome extension that layers extra controls, a friendlier layout, an
 ## Status
 
 Design phase. Next: pick controls on the canvas, then scaffold the extension (content script + service worker API gateway + side panel) and wire the feed endpoints listed in the reference.
+
+## Claude Design
+
+`design/design-system/` is the bundle synced to the Claude Design project **Bandpass Design System** (brand, host-page vocabulary, feed reference cards, extension surfaces, and the feed reference doc). Re-sync from Claude Code after changing anything in it.
