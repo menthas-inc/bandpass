@@ -1,0 +1,51 @@
+# Specs
+
+One folder per feature: `docs/specs/NNN-feature-slug/`, zero-padded and monotonically increasing.
+
+Each folder holds three artifacts, produced in order by `/plan-feature`:
+
+1. **feature-spec.md**, the *what* and *why*. Product-level. No tech choices.
+2. **impl-spec.md**, the *how*. Surfaces, host page dependencies, data and sync, permissions, failure modes, edge cases, and which principles apply.
+3. **tasks.md**, ordered testable tasks an agent can execute, each citing the acceptance criteria it satisfies. Each task names its test first.
+
+A feature with a visual result also gets **`docs/usability/NNN-slug.md`**, the scenarios `/usability-test` runs on the live page.
+
+`/implement` consumes all of them. `/tweak` updates them in place for a small change.
+
+## Host page dependencies is a required section
+
+Every impl-spec that reads or changes anything on bandcamp.com carries a **Host page dependencies** section, written before the code. It is the contract with a site we do not control.
+
+| Field | What to write |
+| --- | --- |
+| Pages | Which bandcamp.com pages the feature runs on, by URL pattern. |
+| Selectors | Every DOM hook, with the fixture in `research/` that proves it and the adapter that owns it. |
+| Endpoints | Every Bandcamp call: method, path, params, the observed response fields used, and what triggers it (BP-2). |
+| Page data | Which keys of `#pagedata` or window globals are read. |
+| Rate | Worst-case calls per person-action and per minute, and the backoff. |
+| When it breaks | What the person sees when a selector or endpoint stops matching (BP-1), and which fixture test catches it first (BP-4). |
+
+## Data and sync is a required section
+
+Whenever the feature stores anything: the local shape (`chrome.storage` keys or IndexedDB stores), the server schema if any, what syncs, in which direction, how conflicts resolve, and what the person sees while the server is unreachable (BP-7). State what is *never* sent to the server (BP-3, BP-6).
+
+## Permissions is a required section
+
+Every manifest permission or host permission the feature adds, one line of justification each (BP-5). If it adds none, say so.
+
+## Conventions
+
+- Acceptance criteria are numbered `AC-1`, `AC-2` and are testable. If you cannot write a test for it, it is too vague.
+- Every task cites the AC it serves and starts with the test that will fail until the task is done (QUAL-3).
+- Empty, loading, error and "Bandcamp changed" states are explicit, not implied.
+- A feature that touches more than one surface specs a track per surface: Host page, Side panel, Popup, Background, Server. It closes only when every track passes.
+- Anything with a visual result cites the design: which brand token, which design-system card, which canvas sketch.
+
+## Suggested first specs
+
+Not a roadmap, just the order the open questions in `docs/tech/decisions.md` need answering.
+
+1. **The scaffold.** Manifest, build, test harness with fixture loading, the adapter folder, the storage layer, an empty side panel. Proves the toolchain and the gates before any feature.
+2. **The feed adapter.** Read stories and page data from the feed, the older-stories call, the wishlist toggle, all against the captured fixture.
+3. **The first visible feature on the feed.** Chosen from the canvas sketches.
+4. **Account and sync.** Our own login, the local-first store, the server contract.
