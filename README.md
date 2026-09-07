@@ -1,4 +1,4 @@
-# Bandpass — Chrome extension for Bandcamp
+# Bandpass, a Chrome extension for Bandcamp
 
 Manifest V3 Chrome extension that layers extra controls, a friendlier layout, and server-backed features on top of bandcamp.com for the logged-in fan.
 
