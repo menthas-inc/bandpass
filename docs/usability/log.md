@@ -5,10 +5,10 @@ Newest first. One block per `/usability-test` run.
 ## 2026-09-08 · 001 scaffold · run 1 (driver: Claude in Chrome, viewport 2056 px)
 
 **S1 Notice that Bandpass is there: pass.** One host on `body`, shadow root, "bandpass · 10 stories" at x 8, y 146, exactly the container's top; no overlap with the 975 px block; the three faces loaded from the bundle; no Bandpass style in the light DOM. Scrolling to the end twice loaded older stories and the badge read "50 stories" while staying fixed at y 146. Follow, buy now and wishlist controls present on the first story. One console exception on the page belongs to another extension, not ours.
-**S2 Turn it off, and back on: not run.** The popup is browser chrome and needs the extension id to open as a page; pending.
+**S2 Turn it off, and back on: pass** (run 2, the person drove the popup while the driver watched a second feed tab). Off: the host, the shadow root and the three registered faces were all gone from the other tab without a reload, nothing of ours left in the light DOM. A reload kept it gone. On: the badge re-mounted live in the other tab, fonts re-registered. The browser tool cannot open the popup page itself, so the popup's own status copy and switch feel were not observed by the driver.
 **S3 Off the feed: pass.** On an artist album page: no Bandpass node, no fonts registered.
 **S4 Coexistence: not applicable in this run.** Bandcamp Enhancement Suite was not present on the page in this profile at the time (no drawer, no floating button).
 **Narrow viewport (1250, 1300, 1424 px): not run.** The driver cannot resize this window; covered by unit tests on the media query only.
 
-Open: S2 and the narrow pass.
+Open: the narrow-viewport pass (needs a resizable window or device emulation); the popup's copy and switch as seen by a person.
 
