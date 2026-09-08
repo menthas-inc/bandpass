@@ -21,6 +21,9 @@ export default defineConfig({
   vite: () => ({
     plugins: [kitReactGlobal()],
     resolve: { alias: kitAlias },
+    // Vite's dependency scan otherwise crawls every .html under the repo: research
+    // captures, design canvases, fixtures and its own output, which it deletes mid-scan.
+    optimizeDeps: { entries: ["entrypoints/**/*.html"] },
     server: { fs: { allow: [root] } },
   }),
 });
