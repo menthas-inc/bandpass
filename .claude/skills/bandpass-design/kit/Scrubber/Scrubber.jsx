@@ -19,6 +19,7 @@ export function Scrubber({
   const [hover, setHover] = React.useState(false);
   const [hoverSec, setHoverSec] = React.useState(null);
   const [drag, setDrag] = React.useState(null);
+  const [focus, setFocus] = React.useState(false);
 
   const secAt = (clientX) => {
     const el = zone.current; if (!el || !duration) return 0;
@@ -68,8 +69,8 @@ export function Scrubber({
         aria-valuemin="0" aria-valuemax={Math.round(duration)} aria-valuenow={Math.round(shown)} aria-valuetext={fmt(shown)}
         onPointerDown={down} onPointerMove={move} onPointerUp={up}
         onPointerEnter={() => setHover(true)} onPointerLeave={() => { setHover(false); setHoverSec(null); }}
-        onKeyDown={key}
-        style={{ position: 'relative', flexGrow: 1, height: hitHeight, display: 'flex', alignItems: 'center', cursor: 'pointer', touchAction: 'none', outline: 'none' }}
+        onKeyDown={key} onFocus={() => setFocus(true)} onBlur={() => setFocus(false)}
+        style={{ position: 'relative', flexGrow: 1, height: hitHeight, display: 'flex', alignItems: 'center', cursor: 'pointer', touchAction: 'none', outline: 'none', boxShadow: focus ? `inset 0 0 0 2px ${t.handle}` : 'none' }}
       >
         <div style={{ position: 'relative', width: '100%', height: h, background: t.rail, transition: 'height 90ms linear' }}>
           <div style={{ position: 'absolute', left: 0, top: 0, height: '100%', width: `${Math.min(100, buffered * 100)}%`, background: t.buffered }}></div>

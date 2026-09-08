@@ -28,6 +28,31 @@ export function StoryBadge({ supporters, following, label = 'more you follow', c
   );
 }
 
+/* Tier 3 — the card whose track is in the Bandpass player right now. */
+export function NowPlaying({ playing = true, inline = false, corner = 'top-left' }) {
+  const pos = corner === 'top-right' ? { top: 0, right: 0 } : { top: 0, left: 0 };
+  return (
+    <div aria-hidden="true" style={{ ...place(inline, pos), pointerEvents: 'none', background: BP.ochreLight }}>
+      <IconMark size={12} fill={BP.ink} />
+      <span style={{ ...mono, color: BP.ink }}>{playing ? 'playing' : 'paused'}</span>
+    </div>
+  );
+}
+
+/* Tier 2-ish, on the card's own actions row: one text button that puts the track next
+   in the Bandpass queue. Ink on the host's surface; the mark says whose it is. */
+export function QueueButton({ onClick, queued = false, label = 'Queue', queuedLabel = 'Queued' }) {
+  const [h, setH] = React.useState(false);
+  return (
+    <button type="button" onClick={onClick} disabled={queued} aria-label={queued ? `${queuedLabel} in Bandpass` : `${label} in Bandpass`}
+      onMouseEnter={() => setH(true)} onMouseLeave={() => setH(false)}
+      style={{ display: 'inline-flex', alignItems: 'center', gap: 5, minHeight: 24, padding: '0 2px', border: 0, background: 'transparent', cursor: queued ? 'default' : 'pointer', font: `500 12px/1 ${BP.ui}`, color: queued ? BP.muted : (h ? BP.ochre : BP.ink), textDecoration: h && !queued ? 'underline' : 'none', textDecorationColor: BP.ochre, textUnderlineOffset: 3 }}>
+      <IconMark size={10} fill={queued ? BP.muted : BP.ochre} />
+      {queued ? queuedLabel : label}
+    </button>
+  );
+}
+
 /* Tier 3 — a line under Bandcamp's own "supported by": how many more of the buyers
    you follow, beyond the one whose story this is. Nothing when there are none. */
 export function FollowedNote({ following, label = 'more you follow' }) {

@@ -4,6 +4,7 @@ export interface AlbumDrawerProps {
   /** id of the track currently playing; gets the passband fill. */
   currentId?: number | string;
   columns?: number;
+  wishlistPending?: boolean;
   onQueueAll?: () => void;
   onWishlist?: () => void;
   onOpen?: () => void;

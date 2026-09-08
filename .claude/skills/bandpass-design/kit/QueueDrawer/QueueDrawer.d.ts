@@ -1,4 +1,5 @@
 export interface QueueDrawerProps {
+  /** `artUrl` renders as an `<img>`; rows are a play button and a remove button, both always present. */
   tracks?: Array<{ id?: number | string; title?: string; artist?: string; artUrl?: string; duration?: number }>;
   columns?: number;
   onClear?: () => void;

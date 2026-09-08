@@ -11,6 +11,14 @@ export interface StoryBadgeProps {
 /** Renders nothing when both counts are absent. */
 export declare function StoryBadge(props: StoryBadgeProps): JSX.Element | null;
 
+export interface NowPlayingProps { playing?: boolean; inline?: boolean; corner?: 'top-left' | 'top-right' }
+/** The chip on the card whose track is in the Bandpass player. */
+export declare function NowPlaying(props: NowPlayingProps): JSX.Element;
+
+export interface QueueButtonProps { onClick?: () => void; queued?: boolean; label?: string; queuedLabel?: string }
+/** The per-card Queue control, mounted in the card's own actions row. */
+export declare function QueueButton(props: QueueButtonProps): JSX.Element;
+
 export interface FollowedNoteProps {
   /** Followed fans among the item's buyers, the story's own included; renders "+N-1 more you follow", nothing at one or fewer. */
   following?: number;

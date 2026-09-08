@@ -1,20 +1,33 @@
 export interface PlayerBarProps {
+  /** `artUrl` is rendered as an `<img>`; the caller builds it from an art id on Bandcamp's image host. */
   track?: { id?: number | string; title?: string; artist?: string; album?: string; artUrl?: string; duration?: number };
   position?: number;
   buffered?: number;
   playing?: boolean;
   wishlisted?: boolean;
+  /** The wishlist round trip is in flight. */
+  wishlistPending?: boolean;
+  /** A stream is being fetched; the line reads "Loading…". */
+  busy?: boolean;
+  /** Restored from a previous session, paused; the line says so until play. */
+  restored?: boolean;
+  /** A word from the player in the second line: "End of the feed", a skipped track. */
+  note?: string | null;
+  nextDisabled?: boolean;
+  /** Polite live region text: announce every track change. */
+  announce?: string;
   /** Shown on the Queue pill; 0 hides it. */
   queueCount?: number;
   /** Shown on the Album pill; 0 hides it. */
   albumCount?: number;
-  /** Which drawer is open. Pass the matching drawer element as children. */
+  /** Which drawer is open. Pass the matching drawer element as children; it renders in `#bp-drawer`, a focusable region. */
   drawer?: 'none' | 'queue' | 'album';
   onPlayPause?: () => void;
   onPrev?: () => void;
   onNext?: () => void;
   onSeek?: (seconds: number) => void;
   onWishlist?: () => void;
+  /** Open the track on Bandcamp in a new tab; omit to hide the control. */
   onOpen?: () => void;
   onDrawer?: (drawer: 'none' | 'queue' | 'album') => void;
   /** position:fixed to the viewport bottom. Off for cards and docs. */

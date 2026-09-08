@@ -2,13 +2,13 @@ import { BP, micro, numeric, hatch } from '../theme.js';
 import { IconMark } from '../Glyphs/Glyphs.jsx';
 import { fmt } from '../theme.js';
 
-function Btn({ children, onClick, solid }) {
+function Btn({ children, onClick, solid, pending }) {
   const [h, setH] = React.useState(false);
-  return <button onClick={onClick} onMouseEnter={() => setH(true)} onMouseLeave={() => setH(false)}
+  return <button type="button" onClick={onClick} aria-busy={pending ? 'true' : undefined} onMouseEnter={() => setH(true)} onMouseLeave={() => setH(false)}
     style={{
-      ...micro, fontFamily: BP.ui, padding: '6px 10px', border: 0, cursor: 'pointer',
-      color: solid ? '#fff' : BP.ochreLight,
-      background: solid ? (h ? '#a4650f' : BP.ochre) : (h ? 'rgba(186,117,23,0.28)' : 'transparent'),
+      ...micro, fontFamily: BP.ui, padding: '6px 10px', minHeight: 44, border: 0, cursor: 'pointer', opacity: pending ? .6 : 1,
+      color: solid ? BP.ink : BP.ochreLight,
+      background: solid ? (h ? '#f2ad48' : BP.ochreLight) : (h ? 'rgba(186,117,23,0.28)' : 'transparent'),
       boxShadow: solid ? 'none' : `inset 0 0 0 1px ${BP.hairline}`,
     }}>{children}</button>;
 }
@@ -16,25 +16,28 @@ function Btn({ children, onClick, solid }) {
 function Track({ t, current, onPlay }) {
   const [h, setH] = React.useState(false);
   return (
-    <div onClick={onPlay} onMouseEnter={() => setH(true)} onMouseLeave={() => setH(false)}
-      style={{ display: 'flex', alignItems: 'center', gap: 11, padding: '6px 0', borderTop: `1px solid ${BP.ruleInk}`, background: current ? BP.passband : (h ? 'rgba(186,117,23,0.14)' : 'transparent'), cursor: 'pointer' }}>
+    <button type="button" onClick={onPlay} aria-current={current ? 'true' : undefined} aria-label={`Play ${t.title || 'track'}`}
+      onMouseEnter={() => setH(true)} onMouseLeave={() => setH(false)}
+      style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 11, padding: '6px 0', minHeight: 44, border: 0, borderTop: `1px solid ${BP.ruleInk}`, background: current ? BP.passband : (h ? 'rgba(186,117,23,0.14)' : 'transparent'), cursor: 'pointer', color: 'inherit', font: 'inherit', textAlign: 'left' }}>
       <span style={{ ...numeric, width: 18, paddingLeft: 4, color: current ? BP.ochreLight : BP.onInk, textAlign: 'right' }}>{t.n}</span>
       <span style={{ flexGrow: 1, minWidth: 0, font: `${current ? 500 : 400} 13px/1.35 ${BP.ui}`, color: BP.paper, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.title}</span>
       <span style={{ ...numeric, paddingRight: 4, color: current ? BP.paper : BP.onInk }}>{fmt(t.duration)}</span>
-    </div>
+    </button>
   );
 }
 
 /* The reason this drawer exists: a feed story shows one track, and you want to
    hear the other eight without leaving the page. */
-export function AlbumDrawer({ album = {}, tracks = [], currentId, columns = 2, onQueueAll, onWishlist, onOpen, onPlayTrack }) {
+export function AlbumDrawer({ album = {}, tracks = [], currentId, columns = 2, wishlistPending = false, onQueueAll, onWishlist, onOpen, onPlayTrack }) {
   const half = Math.ceil(tracks.length / columns);
   const ordered = [];
   for (let i = 0; i < half; i++) for (let c = 0; c < columns; c++) { const t = tracks[i + c * half]; if (t) ordered.push(t); }
   return (
     <div style={{ fontFamily: BP.ui }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 16, padding: '13px 20px 11px' }}>
-        <div style={{ width: 44, height: 44, flexShrink: 0, background: album.artUrl ? `center/cover no-repeat url(${album.artUrl})` : hatch('#4a4845', '#403e3b') }}></div>
+        {album.artUrl
+          ? <img src={album.artUrl} alt="" width="44" height="44" style={{ width: 44, height: 44, flexShrink: 0, objectFit: 'cover', display: 'block' }} />
+          : <div aria-hidden="true" style={{ width: 44, height: 44, flexShrink: 0, background: hatch('#4a4845', '#403e3b') }}></div>}
         <div style={{ minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <IconMark size={13} fill={BP.ochre} />
@@ -45,8 +48,8 @@ export function AlbumDrawer({ album = {}, tracks = [], currentId, columns = 2, o
           </div>
         </div>
         <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
-          <Btn onClick={onOpen}>Open on Bandcamp</Btn>
-          <Btn onClick={onWishlist}>Wishlist album</Btn>
+          {onOpen ? <Btn onClick={onOpen}>Open on Bandcamp</Btn> : null}
+          <Btn onClick={onWishlist} pending={wishlistPending}>Wishlist album</Btn>
           <Btn solid onClick={onQueueAll}>Queue all</Btn>
         </div>
       </div>

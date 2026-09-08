@@ -1,0 +1,81 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render } from "@testing-library/preact";
+import { PlayerBar } from "@kit/PlayerBar/PlayerBar";
+import { QueueDrawer } from "@kit/QueueDrawer/QueueDrawer";
+import { AlbumDrawer } from "@kit/AlbumDrawer/AlbumDrawer";
+import { Scrubber } from "@kit/Scrubber/Scrubber";
+import { NowPlaying, QueueButton } from "@kit/FeedMarks/FeedMarks";
+import { MiniPlayer } from "@kit/MiniPlayer/MiniPlayer";
+
+const track = { id: 1, title: "Track", artist: "Band", album: "Album", artUrl: "https://f4.bcbits.com/img/a1_3.jpg", duration: 200 };
+
+describe("PlayerBar (004 AC-7, AC-8, AC-12)", () => {
+  afterEach(cleanup);
+  it("every control is a named button of at least 44 px; art is an img; the drawer pills carry expanded state", () => {
+    const { container, getByLabelText } = render(<PlayerBar track={track} playing queueCount={2} albumCount={9} drawer="queue" onDrawer={() => undefined}><div>drawer</div></PlayerBar>);
+    for (const b of container.querySelectorAll("button")) {
+      expect(b.getAttribute("aria-label") || b.textContent!.trim()).toBeTruthy();
+      const h = parseInt((b as HTMLElement).style.height || (b as HTMLElement).style.minHeight || "0");
+      expect(h).toBeGreaterThanOrEqual(44);
+    }
+    expect(container.querySelector("img")!.getAttribute("src")).toBe(track.artUrl);
+    expect(container.querySelector("[style*='url(']")).toBeNull();
+    expect(getByLabelText("Pause")).toBeTruthy();
+    const queuePill = Array.from(container.querySelectorAll("button")).find((b) => b.textContent!.includes("Queue"))!;
+    expect(queuePill.getAttribute("aria-expanded")).toBe("true");
+    expect(queuePill.getAttribute("aria-controls")).toBe("bp-drawer");
+    expect(container.querySelector("#bp-drawer")!.getAttribute("role")).toBe("region");
+  });
+  it("shows the second line as loading, restored, or a note, disables next at the end, and announces", () => {
+    const { container, rerender } = render(<PlayerBar track={track} busy />);
+    expect(container.textContent).toContain("Loading…");
+    rerender(<PlayerBar track={track} restored />);
+    expect(container.textContent).toContain("Paused where you left it");
+    rerender(<PlayerBar track={track} note="End of the feed" nextDisabled announce="Now playing Track by Band" />);
+    expect(container.textContent).toContain("End of the feed");
+    expect((container.querySelector("[aria-label='Next track']") as HTMLButtonElement).disabled).toBe(true);
+    expect(container.querySelector("[role=status]")!.textContent).toBe("Now playing Track by Band");
+  });
+  it("the scrubber shows its focus and seeks from the keyboard", async () => {
+    const onSeek = vi.fn();
+    const { getByRole } = render(<Scrubber position={10} duration={100} onSeek={onSeek} />);
+    const slider = getByRole("slider") as HTMLElement;
+    fireEvent.focusIn(slider); // preact/compat listens for focusin, which a real focus also fires
+    await new Promise((r) => setTimeout(r, 0));
+    expect(slider.style.boxShadow).not.toBe("none");
+    fireEvent.keyDown(slider, { key: "ArrowRight" });
+    expect(onSeek).toHaveBeenCalledWith(15);
+  });
+});
+
+describe("drawers and card controls (004 AC-5, AC-11)", () => {
+  afterEach(cleanup);
+  it("queue rows are play and remove buttons, always present", () => {
+    const onPlay = vi.fn(), onRemove = vi.fn();
+    const { container, getByLabelText } = render(<QueueDrawer tracks={[{ id: 1, title: "A", artist: "B", duration: 10 }]} onPlay={onPlay} onRemove={onRemove} />);
+    fireEvent.click(getByLabelText("Play A"));
+    fireEvent.click(getByLabelText("Remove A from queue"));
+    expect(onPlay).toHaveBeenCalled(); expect(onRemove).toHaveBeenCalled();
+    expect(container.querySelectorAll("[style*='visibility: hidden']").length).toBe(0);
+  });
+  it("album rows are buttons marking the current track; wishlist shows pending", () => {
+    const onPlayTrack = vi.fn();
+    const { getByLabelText, container } = render(<AlbumDrawer album={{ title: "Album" }} tracks={[{ id: 1, n: 1, title: "One", duration: 5 }, { id: 2, n: 2, title: "Two", duration: 5 }]} currentId={2} wishlistPending onPlayTrack={onPlayTrack} onWishlist={() => undefined} />);
+    fireEvent.click(getByLabelText("Play One"));
+    expect(onPlayTrack).toHaveBeenCalled();
+    expect(getByLabelText("Play Two").getAttribute("aria-current")).toBe("true");
+    expect(Array.from(container.querySelectorAll("button")).find((b) => b.textContent === "Wishlist album")!.getAttribute("aria-busy")).toBe("true");
+  });
+  it("NowPlaying and QueueButton and MiniPlayer read as designed", () => {
+    const onClick = vi.fn(), onPlayPause = vi.fn();
+    const { container, getByLabelText, rerender } = render(<div><NowPlaying inline /><QueueButton onClick={onClick} /><MiniPlayer title="T" artist="A" playing onPlayPause={onPlayPause} /></div>);
+    expect(container.textContent).toContain("playing");
+    fireEvent.click(getByLabelText("Queue in Bandpass"));
+    expect(onClick).toHaveBeenCalled();
+    fireEvent.click(getByLabelText("Pause"));
+    expect(onPlayPause).toHaveBeenCalled();
+    rerender(<div><QueueButton queued /><MiniPlayer title="T" needsFeed onOpenFeed={() => undefined} /></div>);
+    expect((getByLabelText("Queued in Bandpass") as HTMLButtonElement).disabled).toBe(true);
+    expect(container.textContent).toContain("Open the feed to resume");
+  });
+});
