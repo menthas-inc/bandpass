@@ -23,8 +23,6 @@ export const SCHEDULER = {
   /** 003: walked stories per fan, by story date. */
   walkWindowMs: 30 * 24 * 3_600_000,
   walkCap: 5_000,
-  /** 003: fan display names kept for the rail. */
-  fansCap: 2_000,
   /** 003: buyer lists per item. */
   collectorsIdsCap: 5_000,
   collectorsPageCap: 10,

@@ -31,26 +31,29 @@ export function countStories(list: HTMLOListElement): number {
   return list.querySelectorAll(STORY).length;
 }
 
-let suppressed = 0;
-/** Runs `fn` with story observers muted: our own moves are not Bandcamp's changes. */
-export function withoutObservers<T>(fn: () => T): T {
-  suppressed++;
-  try { return fn(); } finally { queueMicrotask(() => { suppressed--; }); }
+/** A batch made only of moves (every added node was also removed) is ours; anything else is Bandcamp's. */
+function realChange(records: MutationRecord[]): boolean {
+  const added = new Set<Node>(); const removed = new Set<Node>();
+  for (const r of records) { for (const n of r.addedNodes) added.add(n); for (const n of r.removedNodes) removed.add(n); }
+  for (const n of added) if (!removed.has(n)) return true;
+  for (const n of removed) if (!added.has(n)) return true;
+  return false;
 }
 
-/** Calls back with the new count whenever the list's children change. Scoped to the list, never to document. */
+/** Calls back with the new count whenever the list's children change, ignoring our own reorders. Scoped to the list, never to document. */
 export function observeStories(list: HTMLOListElement, onCount: (n: number) => void): () => void {
-  const observer = new MutationObserver(() => { if (!suppressed) onCount(countStories(list)); });
+  const observer = new MutationObserver((records) => { if (realChange(records)) onCount(countStories(list)); });
   observer.observe(list, { childList: true });
   return () => observer.disconnect();
 }
 
-/** Viewport top of the host's content block, the rail's anchor. Null when the container is absent. */
+/** Document top of the host's content block (where it sits at scroll 0), the rail's anchor. Null when the container is absent. */
 export function hostContainerTop(root: ParentNode): number | null {
   const el = root.querySelector(CONTAINER);
   if (!el) return null;
   const rect = el.getBoundingClientRect();
-  return Math.round(rect.top);
+  const scrollY = (el.ownerDocument?.defaultView?.scrollY ?? 0) || 0;
+  return Math.round(rect.top + scrollY);
 }
 
 /** A story card on the page: its identity and the art the marks sit on, nothing more. */
@@ -65,8 +68,12 @@ export interface StoryCard {
 export type AlbumStory = StoryCard & { type: "a" };
 
 const STORY_ITEM = ":scope > .story-innards[data-itemtype][data-tralbumid][data-bandid]";
-// The story's art container is also Bandcamp's play trigger; marks sit on it, never in it.
+// The story's art container is also Bandcamp's play trigger; a mark host goes inside it as a
+// transparent layer that takes no pointer events. Subscription stories round-clip the container
+// (fan_dash.css `.subscription-item ... overflow: hidden`), so they get no marks.
 const STORY_ART = ".tralbum-art-container";
+const UNMARKABLE = ".subscription-item";
+const markable = (art: HTMLElement | null): HTMLElement | null => (art && !art.closest(UNMARKABLE) ? art : null);
 const FAN_NAME = ".story-title a.fan-name";
 
 const int = (v: string | undefined): number | null => (v && /^\d{1,16}$/.test(v) ? Number(v) : null);
@@ -83,7 +90,7 @@ export function stories(list: HTMLOListElement): StoryCard[] {
     const bandId = int(item.dataset.bandid);
     if (tralbumId === null || bandId === null) continue;
     out.push({
-      li, key: `${type}${tralbumId}`, type, tralbumId, bandId, art: item.querySelector<HTMLElement>(STORY_ART),
+      li, key: `${type}${tralbumId}`, type, tralbumId, bandId, art: markable(item.querySelector<HTMLElement>(STORY_ART)),
       fanId: int(li.dataset.storyFanId) ?? 0,
       fanName: (item.querySelector(FAN_NAME)?.textContent ?? "").trim(),
     });

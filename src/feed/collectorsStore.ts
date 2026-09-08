@@ -22,23 +22,25 @@ export async function getCollectors(key: string, now = Date.now()): Promise<Coll
   } catch { return null; }
 }
 
-async function bytesInUse(): Promise<number> {
+/** Bytes held by the buyer lists alone: the API where it exists, a JSON estimate where it does not. */
+async function bytesInUse(keys: string[]): Promise<number> {
+  if (!keys.length) return 0;
   try {
-    const fn = (browser.storage.local as { getBytesInUse?: (k: null) => Promise<number> }).getBytesInUse;
-    if (typeof fn === "function") return await fn.call(browser.storage.local, null);
-  } catch { /* fall through */ }
-  return 0;
+    const fn = (browser.storage.local as { getBytesInUse?: (k: string[]) => Promise<number> }).getBytesInUse;
+    if (typeof fn === "function") return await fn.call(browser.storage.local, keys);
+  } catch { /* estimate below */ }
+  const raw = await browser.storage.local.get(keys);
+  return keys.reduce((n, k) => n + k.length + JSON.stringify(raw[k] ?? null).length, 0);
 }
 
 async function evictUntilUnderBudget(): Promise<void> {
-  if ((await bytesInUse()) <= SCHEDULER.collectorsBudgetBytes) return;
   const all = await browser.storage.local.get(null);
   const entries = Object.entries(all)
     .filter(([k]) => k.startsWith(PREFIX))
     .map(([k, v]) => ({ k, used: Entry.safeParse(v).success ? (v as CollectorsEntry).lastUsedAt : 0 }))
     .sort((a, b) => a.used - b.used);
   // Drop the least recently used tenth at a time until under budget or empty.
-  while (entries.length && (await bytesInUse()) > SCHEDULER.collectorsBudgetBytes) {
+  while (entries.length && (await bytesInUse(entries.map((e) => e.k))) > SCHEDULER.collectorsBudgetBytes) {
     const drop = entries.splice(0, Math.max(1, Math.floor(entries.length / 10))).map((e) => e.k);
     await browser.storage.local.remove(drop);
   }

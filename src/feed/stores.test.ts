@@ -3,7 +3,6 @@ import { fakeBrowser } from "wxt/testing/fake-browser";
 import { SCHEDULER } from "../scheduler/config";
 import { DEFAULT_SELECTION, getSelection, isDefaultSelection, onSelectionChanged, setSelection } from "./selectionStore";
 import { appendWalk, readWalk, toWalked, type WalkedStory } from "./walkStore";
-import { readFans, rememberFans } from "./fansStore";
 import { getCollectors, putCollectors, unionCollectors } from "./collectorsStore";
 import { markAllSeen, markSeen, readSeen, replaceSeen } from "./seenStore";
 import type { Story } from "../host/stories";
@@ -70,22 +69,6 @@ describe("walk store (AC-6, AC-18)", () => {
   });
 });
 
-describe("fans store (AC-6)", () => {
-  beforeEach(() => fakeBrowser.reset());
-  it("keeps display names by id, newest writes survive the cap", async () => {
-    await rememberFans(1, { 5: "A", 6: "B" });
-    await rememberFans(1, { 6: "B2", 7: "C" });
-    expect(await readFans(1)).toEqual({ 5: "A", 6: "B2", 7: "C" });
-    const many: Record<number, string> = {};
-    for (let i = 100; i < 100 + SCHEDULER.fansCap; i++) many[i] = `F${i}`;
-    await rememberFans(1, many);
-    const fans = await readFans(1);
-    expect(Object.keys(fans).length).toBe(SCHEDULER.fansCap);
-    expect(fans[5]).toBeUndefined();
-    expect(fans[100 + SCHEDULER.fansCap - 1]).toBe(`F${100 + SCHEDULER.fansCap - 1}`);
-  });
-});
-
 describe("collectors store (AC-12)", () => {
   beforeEach(() => fakeBrowser.reset());
   it("round-trips a record with timestamps, expires after the window, and unions track with album", async () => {
@@ -103,7 +86,7 @@ describe("collectors store (AC-12)", () => {
   it("evicts least recently used records when over the byte budget", async () => {
     const now = 1_000_000;
     // Two records are "over budget", one is not: eviction must stop as soon as it is under.
-    fakeBrowser.storage.local.getBytesInUse = vi.fn(async () => Object.keys(await fakeBrowser.storage.local.get(null)).filter((k) => k.startsWith("collectors:")).length * (SCHEDULER.collectorsBudgetBytes / 2 + 1)) as never;
+    fakeBrowser.storage.local.getBytesInUse = vi.fn(async (keys: string[]) => keys.length * (SCHEDULER.collectorsBudgetBytes / 2 + 1)) as never;
     await putCollectors("a1", { fanIds: [1], total: 1, complete: true }, now);
     await putCollectors("a2", { fanIds: [2], total: 1, complete: true }, now + 1);
     await getCollectors("a1", now + 100_000); // touch a1 so a2 is the least recently used

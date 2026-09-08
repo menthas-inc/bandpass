@@ -11,6 +11,7 @@ export default defineConfig({
   manifest: {
     name: "Bandpass",
     description: "A player and a reordering layer on top of bandcamp.com, for the fan who is logged in.",
+    minimum_chrome_version: "105",
     permissions: ["storage", "unlimitedStorage"],
     host_permissions: ["https://*.bandcamp.com/*"],
     web_accessible_resources: [

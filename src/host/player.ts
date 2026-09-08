@@ -42,8 +42,9 @@ export function observePlayback(doc: Document, onPlayed: (storyKey: string, seco
       if (!k || last === null || !Number.isFinite(now)) { last = Number.isFinite(now) ? now : null; return; }
       const delta = now - last;
       last = now;
-      // A seek jumps further than playback can between ticks; count only forward motion.
-      if (delta > 0 && delta < 10) played += delta;
+      // A seek jumps further than playback can between ticks (even throttled in a background
+      // tab, which spaces them by seconds, not tens of seconds); count only forward motion.
+      if (delta > 0 && delta < 30) played += delta;
       if (played >= threshold && !reported.has(k)) { reported.add(k); onPlayed(k, Math.round(played)); }
     } catch { /* never reaches the page */ }
   };

@@ -59,17 +59,8 @@ export function mountRail<P extends object>(doc: Document, Component: ComponentT
     removeExisting(doc);
     const el = doc.createElement("div");
     el.setAttribute("data-bandpass", "rail");
-    const measured = hostContainerTop(doc);
-    const top = measured !== null && measured > 0 ? measured : HOST_CONTAINER_TOP_FALLBACK;
-    Object.assign(el.style, {
-      position: "fixed",
-      left: `${RAIL_LEFT}px`,
-      top: `${top}px`,
-      width: `${RAIL_WIDTH}px`,
-      maxHeight: `calc(100vh - ${top + BOTTOM_GAP}px)`,
-      display: "flex",
-      zIndex: Z_INDEX,
-    });
+    Object.assign(el.style, { position: "fixed", left: `${RAIL_LEFT}px`, width: `${RAIL_WIDTH}px`, display: "flex", zIndex: Z_INDEX });
+    place(el);
     const root = createRoot(el.attachShadow({ mode: "open" }));
     roots.set(el, root);
     host = el;
@@ -77,7 +68,17 @@ export function mountRail<P extends object>(doc: Document, Component: ComponentT
     render();
     // First in tab order: the rail sits visually first, so it comes first in the document too.
     doc.body.prepend(el);
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(replace);
   };
+
+  // The anchor moves after document_idle (the menubar settles) and with the window; measure again.
+  const place = (el: HTMLElement) => {
+    const measured = hostContainerTop(doc);
+    const top = measured !== null && measured > 0 ? measured : HOST_CONTAINER_TOP_FALLBACK;
+    el.style.top = `${top}px`;
+    el.style.maxHeight = `calc(100vh - ${top + BOTTOM_GAP}px)`;
+  };
+  const replace = () => { if (host) place(host); };
 
   const detach = () => {
     if (!host) return;
@@ -93,6 +94,7 @@ export function mountRail<P extends object>(doc: Document, Component: ComponentT
     removeExisting(doc);
     mql = typeof globalThis.matchMedia === "function" ? globalThis.matchMedia(GUTTER_QUERY) : null;
     if (mql) mql.addEventListener("change", onChange);
+    window.addEventListener("resize", replace);
     if (!mql || mql.matches) attach();
   } catch (e) {
     debug(`rail not mounted: ${(e as Error).name}`);
@@ -102,7 +104,7 @@ export function mountRail<P extends object>(doc: Document, Component: ComponentT
 
   return {
     refresh: () => { try { render(); } catch (e) { debug(`rail render failed: ${(e as Error).name}`); } },
-    unmount: () => { try { mql?.removeEventListener("change", onChange); detach(); } catch (e) { debug(`rail unmount failed: ${(e as Error).name}`); } },
+    unmount: () => { try { mql?.removeEventListener("change", onChange); window.removeEventListener("resize", replace); detach(); } catch (e) { debug(`rail unmount failed: ${(e as Error).name}`); } },
     mounted: () => host !== null,
   };
 }

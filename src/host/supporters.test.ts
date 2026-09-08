@@ -12,7 +12,9 @@ vi.mock("./http", () => ({
     calls.push({ path: p, body: init?.json });
     if (p.endsWith("/initial")) return { ok: true, value: initial };
     const n = calls.filter((c) => c.path.endsWith("/thumbs")).length;
-    return { ok: true, value: n >= 2 ? { ...page, more_available: false } : page };
+    // Second thumbs page: fresh ids, last page.
+    const shifted = { ...page, results: page.results.map((r: { fan_id: number }) => ({ ...r, fan_id: r.fan_id + 1_000_000 })) };
+    return { ok: true, value: n >= 2 ? { ...shifted, more_available: false } : page };
   }),
 }));
 
@@ -27,10 +29,10 @@ describe("fetchCollectors (003 AC-12)", () => {
     expect(calls.map((c) => c.path)).toEqual(["/api/tralbumcollectors/2/initial", "/api/tralbumcollectors/2/thumbs", "/api/tralbumcollectors/2/thumbs"]);
     expect(calls[0]!.body).toEqual({ tralbum_type: "a", tralbum_id: 429290614, reviews_count: 0, thumbs_count: 500 });
     expect(calls[1]!.body).toEqual({ tralbum_type: "a", tralbum_id: 429290614, token: "t", count: 500 });
-    // 5 + 5 + 5 rows, one fan repeated across pages, package buyers kept.
-    expect(r.value.fanIds.length).toBe(9);
-    expect(new Set(r.value.fanIds).size).toBe(9);
-    expect(r.value.total).toBe(9);
+    // 5 + 5 + 5 rows, one fan repeated across the first two pages, package buyers kept.
+    expect(r.value.fanIds.length).toBe(14);
+    expect(new Set(r.value.fanIds).size).toBe(14);
+    expect(r.value.total).toBe(14);
     expect(r.value.complete).toBe(true);
     expect(Object.keys(r.value).sort()).toEqual(["complete", "fanIds", "total"]);
     const json = JSON.stringify(r.value);
@@ -45,6 +47,23 @@ describe("fetchCollectors (003 AC-12)", () => {
     expect(calls.length).toBe(2);
     vi.doUnmock("../scheduler/config");
     vi.resetModules();
+  });
+  it("stops paging when a page adds nothing new, and marks the list incomplete", async () => {
+    const http = await import("./http");
+    const fetchMock = http.bandcampFetch as unknown as ReturnType<typeof vi.fn>;
+    fetchMock.mockResolvedValueOnce({ ok: true, value: initial }).mockResolvedValueOnce({ ok: true, value: { results: initial.thumbs, more_available: true } }).mockResolvedValueOnce({ ok: true, value: { results: initial.thumbs, more_available: true } });
+    const before = fetchMock.mock.calls.length;
+    const { fetchCollectors } = await import("./supporters");
+    const r = await fetchCollectors("a", 3);
+    expect(r.ok && r.value.complete).toBe(false);
+    expect(fetchMock.mock.calls.length - before).toBe(2);
+  });
+  it("a page whose rows no longer parse is a shape failure, not an empty list", async () => {
+    const http = await import("./http");
+    (http.bandcampFetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ ok: true, value: { thumbs: [{ fan: 1 }, { fan: 2 }], reviews: [], more_thumbs_available: false, more_reviews_available: false } });
+    const { fetchCollectors } = await import("./supporters");
+    const r = await fetchCollectors("a", 4);
+    expect(r.ok === false && r.failure.kind).toBe("shape");
   });
   it("refuses non-integer ids without a request and reports a shape failure on a malformed response", async () => {
     const { fetchCollectors } = await import("./supporters");

@@ -18,9 +18,12 @@ export interface LoadOptions {
   gapMs?: number;
 }
 
+// Bandcamp's loader is a window scroll handler; a scrollTo that lands where the page
+// already is fires no event, so step back two pixels first.
 const defaultScroll = () => {
   const h = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight);
-  window.scrollTo(0, h);
+  window.scrollTo(0, Math.max(0, h - 2));
+  requestAnimationFrame(() => window.scrollTo(0, h));
 };
 
 /** Resolves true when the list grows, false on timeout or abort. */

@@ -52,14 +52,29 @@ describe("reorder (003 AC-8)", () => {
     expect(resize).toHaveBeenCalledTimes(2);
     window.removeEventListener("resize", resize);
   });
-  it("does not wake the story observer during a move batch, and reports a Bandcamp refill", async () => {
+  it("keeps an inline display Bandcamp set and puts it back", () => {
+    const els = stories(list).map((s) => s.li);
+    els[0]!.style.display = "flex";
+    applyOrder(list, els, new Set([els[0]!]));
+    expect(els[0]!.style.display).toBe("none");
+    applyOrder(list, els, new Set());
+    expect(els[0]!.style.display).toBe("flex");
+  });
+  it("does not wake the story observer during a move batch, but a real append in the same batch is seen, and a refill is reported", async () => {
     const cb = vi.fn();
     const stop = observeStories(list, cb);
     const before = snapshot(list);
     applyOrder(list, before.slice().reverse(), new Set());
+    await Promise.resolve(); await Promise.resolve();
     await new Promise((r) => setTimeout(r, 0));
     expect(cb).not.toHaveBeenCalled();
     expect(matches(list, before)).toBe(true);
+    applyOrder(list, before, new Set());
+    const li = document.createElement("li"); li.className = "story fp"; li.append(Object.assign(document.createElement("div"), { className: "story-innards" }));
+    list.append(li);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(cb).toHaveBeenCalledTimes(1);
+    cb.mockClear();
     list.replaceChildren();
     await new Promise((r) => setTimeout(r, 0));
     expect(cb).toHaveBeenCalled();

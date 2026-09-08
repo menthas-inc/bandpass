@@ -17,7 +17,6 @@ describe("scheduler defaults (docs/tech/decisions.md, tightened for 003)", () =>
   it("pins the 003 windows and caps (AC-6, AC-12, AC-15)", () => {
     expect(SCHEDULER.walkWindowMs).toBe(30 * 24 * 3_600_000);
     expect(SCHEDULER.walkCap).toBe(5_000);
-    expect(SCHEDULER.fansCap).toBe(2_000);
     expect(SCHEDULER.collectorsIdsCap).toBe(5_000);
     expect(SCHEDULER.collectorsPageCap).toBe(10);
     expect(SCHEDULER.collectorsPageSize).toBe(500);

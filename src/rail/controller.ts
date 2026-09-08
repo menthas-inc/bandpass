@@ -32,6 +32,8 @@ export interface ControllerDeps {
   info: FeedInfo;
   /** Called after every state change; the caller re-renders rail and receipt. */
   render(): void;
+  /** Rebuild running or not: the background queue pauses for the whole of it (one request stream). */
+  onBusy?(busy: boolean): void;
   scrollToReceipt(): void;
   walk?: typeof defaultWalk;
   loadCards?: typeof defaultLoadCards;
@@ -61,8 +63,9 @@ export class RailController {
   private announce = "";
   private cleanups: Array<() => void> = [];
   private stopped = false;
-  private recomputing: Promise<void> | null = null;
-  private dirtyAgain = false;
+  /** Every ranking pass, live or from Rebuild, runs through this chain, one at a time. */
+  private chain: Promise<unknown> = Promise.resolve();
+  private pending = false;
 
   constructor(private d: ControllerDeps) {}
 
@@ -160,6 +163,7 @@ export class RailController {
     const until = Math.floor(now() / 1000) - RANGE_SECONDS[range];
     const days = RANGE_DAYS[range];
     this.progress = { label: "Scanning", done: 0, of: days, paused: false };
+    this.d.onBusy?.(true);
     this.d.render();
     const walkFn = this.d.walk ?? defaultWalk;
     const loadFn = this.d.loadCards ?? defaultLoadCards;
@@ -179,12 +183,12 @@ export class RailController {
         return loadStopped;
       },
       matches: () => (this.snap ? matches(this.d.list, this.snap) : true),
-      rank: async () => {
+      rank: () => this.serialized(async () => {
         const current = snapshot(this.d.list);
         this.snap = this.snap ? [...this.snap, ...current.filter((el) => !this.snap!.includes(el))] : current;
         await this.compute();
         return { shown: this.ranked?.shown ?? 0, total: this.ranked?.total ?? 0 };
-      },
+      }),
       apply: () => {
         if (!this.ranked) return;
         applyOrder(this.d.list, this.ranked.ordered, this.ranked.hidden);
@@ -193,6 +197,7 @@ export class RailController {
       scrollToReceipt: () => this.d.scrollToReceipt(),
     });
     this.progress = null; this.abort = null;
+    this.d.onBusy?.(false);
     if (!result.ok) {
       this.note = result.reason === "cancelled" ? "Scan cancelled" : result.reason === "rate-limited" ? "Bandcamp asked us to slow down; try again in a few minutes" : result.reason === "network" ? "Lost the connection; what was scanned is kept" : result.reason === "reset" ? "Bandcamp reset the order" : "Something went wrong; nothing was changed";
     } else {
@@ -207,15 +212,22 @@ export class RailController {
   }
 
   // ---- ranking ----
+  private serialized<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.chain.then(fn, fn);
+    this.chain = run.catch(() => undefined);
+    return run;
+  }
+
+  /** Reads everything, then assigns cards and ranking together at the end. Only ever called through `serialized`. */
   private async compute(): Promise<void> {
     const s = this.selection;
-    this.cards = stories(this.d.list);
+    const cards = stories(this.d.list);
     if ((s.filters.notOwned || s.order === "following") && !this.collectionLoaded) {
       const c = await (this.d.collection ?? readCollection)(this.d.fanId).catch(() => null);
       if (c) { this.owned = new Set(c.owned); this.followedFans = new Set(c.following); this.collectionLoaded = true; }
     }
     const keys = new Set<string>();
-    for (const c of this.cards) {
+    for (const c of cards) {
       keys.add(c.key);
       const albumId = c.type === "t" ? this.d.info.albumIdOf(c.key) : undefined;
       if (albumId) keys.add(`a${albumId}`);
@@ -224,14 +236,17 @@ export class RailController {
     const collectors = new Map<string, { fanIds: number[]; known: boolean }>();
     for (const [k, v] of stored) collectors.set(k, { fanIds: v.fanIds, known: true });
     const now = Math.floor((this.d.now ?? Date.now)() / 1000);
-    this.ranked = rank(this.cards, this.walkData.stories, s, { nowSeconds: now, untilSeconds: now - RANGE_SECONDS[this.reordered ? this.applied.range : s.range], owned: this.owned, followedFans: this.followedFans, collectors, seen: this.seen });
+    const ranked = rank(cards, this.walkData.stories, s, { nowSeconds: now, untilSeconds: now - RANGE_SECONDS[this.reordered ? this.applied.range : s.range], owned: this.owned, followedFans: this.followedFans, collectors, seen: this.seen });
+    this.cards = cards; this.ranked = ranked;
   }
 
-  /** Recompute and apply live: hidden always, order only when a rebuild is in effect. */
-  private async recompute(reapplyOrder = false): Promise<void> {
-    if (this.stopped) return;
-    if (this.recomputing) { this.dirtyAgain = true; return; }
-    this.recomputing = (async () => {
+  /** Recompute and apply live: hidden always, order only when a rebuild is in effect. Coalesces bursts. */
+  private recompute(reapplyOrder = false): Promise<void> {
+    if (this.stopped) return Promise.resolve();
+    if (this.pending) return this.chain.then(() => undefined);
+    this.pending = true;
+    return this.serialized(async () => {
+      this.pending = false;
       try {
         await this.compute();
         if (!this.ranked || this.stopped) return;
@@ -239,10 +254,7 @@ export class RailController {
         else applyHidden(this.cards.map((c) => c.li), this.ranked.hidden);
         this.d.render();
       } catch { /* the page keeps what it has */ }
-    })();
-    await this.recomputing;
-    this.recomputing = null;
-    if (this.dirtyAgain) { this.dirtyAgain = false; await this.recompute(reapplyOrder); }
+    });
   }
 
   // ---- props ----

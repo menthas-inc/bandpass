@@ -29,34 +29,45 @@ export async function fetchCollectors(type: "a" | "t", id: number): Promise<Resu
   let token: string | null = null;
   let more = false;
 
-  const take = (rows: unknown[]): boolean => {
+  /** Returns how many rows parsed, or -1 when a non-empty page parsed nothing (the shape moved). */
+  const take = (rows: unknown[]): { parsed: number; added: number } => {
+    let parsed = 0, added = 0;
     for (const row of rows) {
       const p = Thumb.safeParse(row);
       if (!p.success) continue;
+      parsed++;
       if (typeof p.data.token === "string") token = p.data.token;
       if (seen.has(p.data.fan_id)) continue;
       seen.add(p.data.fan_id);
+      added++;
       if (ids.length < SCHEDULER.collectorsIdsCap) ids.push(p.data.fan_id);
     }
-    return ids.length < SCHEDULER.collectorsIdsCap;
+    return { parsed, added };
   };
+  const room = () => ids.length < SCHEDULER.collectorsIdsCap;
 
   const first = await bandcampFetch("/api/tralbumcollectors/2/initial", { json: { tralbum_type: type, tralbum_id: id, reviews_count: 0, thumbs_count: size } });
   if (!first.ok) return first;
   const init = Initial.safeParse(first.value);
   if (!init.success) return { ok: false, failure: { kind: "shape" } };
-  let room = take(init.data.thumbs);
+  const first_ = take(init.data.thumbs);
+  if (init.data.thumbs.length && first_.parsed === 0) return { ok: false, failure: { kind: "shape" } };
   more = init.data.more_thumbs_available;
 
   let pages = 1;
-  while (more && room && token && pages < SCHEDULER.collectorsPageCap) {
+  let progressed = true;
+  // Stop on the cap, on the ids cap, and when a page adds nothing new (a stuck token would
+  // otherwise re-post the same page until the cap).
+  while (more && room() && token && progressed && pages < SCHEDULER.collectorsPageCap) {
     const r = await bandcampFetch("/api/tralbumcollectors/2/thumbs", { json: { tralbum_type: type, tralbum_id: id, token, count: size } });
     if (!r.ok) return r;
     const page = Page.safeParse(r.value);
     if (!page.success) return { ok: false, failure: { kind: "shape" } };
     pages++;
-    room = take(page.data.results);
+    const got = take(page.data.results);
+    if (page.data.results.length && got.parsed === 0) return { ok: false, failure: { kind: "shape" } };
+    progressed = got.added > 0;
     more = page.data.more_available;
   }
-  return { ok: true, value: { fanIds: ids, total: seen.size, complete: !more && room } };
+  return { ok: true, value: { fanIds: ids, total: seen.size, complete: !more && room() } };
 }

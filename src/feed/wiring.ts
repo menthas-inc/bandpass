@@ -32,8 +32,11 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
   const info = createFeedInfo(pageData);
   const cleanups: Array<() => void> = [];
 
+  // The queue pauses for the whole of a Rebuild: the walk holds the lease, but Bandcamp's own
+  // loader in the load phase does not, and two Bandpass streams at once is what we avoid.
+  let rebuilding = false;
   const executorOn = () => {
-    if (!stopExecutor) stopExecutor = startExecutor({ holder, runner: runTask, enabled: () => background });
+    if (!stopExecutor) stopExecutor = startExecutor({ holder, runner: runTask, enabled: () => background && !rebuilding });
   };
   const executorOff = () => { stopExecutor?.(); stopExecutor = null; };
 
@@ -74,6 +77,7 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
     const controller = new RailController({
       doc, list, fanId, holder, newestStoryDate: pageData.newestStoryDate, info,
       render: () => { rail?.refresh(); rec.render(controller.receiptProps()); },
+      onBusy: (busy) => { rebuilding = busy; if (!busy) void updateState((s) => s).catch(() => undefined); /* wakes the executor */ },
       scrollToReceipt: () => rec.scrollIntoView(),
       collection,
     });

@@ -8,7 +8,6 @@ import { SCHEDULER } from "../scheduler/config";
 import { claimLease, releaseLease } from "../scheduler/lease";
 import { nextRunAt, recordFailure, recordRun } from "../scheduler/queue";
 import { readState, updateState } from "../scheduler/store";
-import { rememberFans } from "./fansStore";
 import { appendWalk, readWalk, storyId, type Walk } from "./walkStore";
 import { toWalked } from "./walkStore";
 
@@ -94,13 +93,12 @@ export async function walk(o: WalkOptions): Promise<WalkResult> {
     const { stories, oldest, end } = page.value;
     const fresh = stories.map(toWalked);
     const allKnown = fresh.length > 0 && fresh.every((s) => known.has(storyId(s)));
-    const names: Record<number, string> = {};
-    for (const s of stories) if (s.fan.id && s.fan.name) names[s.fan.id] = s.fan.name;
-    if (Object.keys(names).length) await rememberFans(o.fanId, names).catch(() => undefined);
     stored = await appendWalk(o.fanId, fresh, { oldest: end ? cursor : oldest, end }, nowSeconds());
     known = new Set(stored.stories.map(storyId));
 
     if (end) { report(o.untilSeconds, stored, false); return { stopped: "end", walk: stored, inRange: inRange(stored) }; }
+    // A page that does not move the cursor back would loop forever under the shared budget; treat it as an error.
+    if (oldest >= cursor && !(allKnown && stored.oldest !== null && stored.oldest < cursor)) { report(cursor, stored, false); return { stopped: "error", walk: stored, inRange: inRange(stored) }; }
     if (allKnown && stored.oldest !== null && stored.oldest < cursor) {
       // Reached the stretch already stored: jump past it.
       if (stored.oldest <= o.untilSeconds) { report(o.untilSeconds, stored, false); return { stopped: "covered", walk: stored, inRange: inRange(stored) }; }

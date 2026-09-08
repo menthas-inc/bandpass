@@ -7,6 +7,7 @@ const expected = JSON.parse(readFileSync(path.resolve(process.cwd(), "manifest.e
 describe("expected manifest (AC-9)", () => {
   it("requests exactly storage, unlimitedStorage (003, buyer lists) and https bandcamp hosts", () => {
     expect(expected.manifest_version).toBe(3);
+    expect(expected.minimum_chrome_version).toBe("105"); // :has() in the story selector
     expect(expected.permissions).toEqual(["storage", "unlimitedStorage"]);
     expect(expected.host_permissions).toEqual(["https://*.bandcamp.com/*"]);
   });

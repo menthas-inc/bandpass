@@ -3,7 +3,7 @@
 // container is Bandcamp's play trigger, so the host never takes a pointer event
 // and never joins the accessibility tree (BP-1). Also the place that asks the
 // queue for what the marks need: release projections and buyer lists.
-import { createElement, Fragment } from "react";
+import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { StoryBadge, TrackCount } from "@kit/FeedMarks/FeedMarks";
@@ -84,17 +84,25 @@ export function startArtMarks(doc: Document, deps: ArtMarksDeps): () => void {
     createElement(StoryBadge, { supporters: m.supporters, following: m.following, inline: true }),
   );
 
-  const mount = (card: StoryCard, m: Marks) => {
+  /** One host per card; re-renders in place when the marks change, mounts when the card is new or rebuilt. */
+  const mountFor = (card: StoryCard, m: Marks) => {
     if (!card.art) return;
+    const id = card.key + "@" + card.fanId;
     const sig = JSON.stringify(m);
+    const existing = roots.get(id);
+    if (existing && existing.host.isConnected && card.art.contains(existing.host)) {
+      if (existing.last !== sig) { existing.last = sig; flushSync(() => existing.root.render(view(card, m))); }
+      return;
+    }
+    if (existing) unmountKey(id);
     const host = doc.createElement("div");
     host.setAttribute("data-bandpass", "art-marks");
     host.setAttribute("aria-hidden", "true");
     // A transparent layer the size of the art: Bandcamp's stylesheet positions the art container.
     Object.assign(host.style, { position: "absolute", top: "0px", right: "0px", bottom: "0px", left: "0px", zIndex: "2", pointerEvents: "none" });
     const root = createRoot(host.attachShadow({ mode: "open" }));
-    roots.set(card.key + "@" + card.fanId, { host, root, last: sig });
-    flushSync(() => root.render(createElement(Fragment, null, view(card, m))));
+    roots.set(id, { host, root, last: sig });
+    flushSync(() => root.render(view(card, m)));
     card.art.append(host);
   };
 
@@ -107,10 +115,12 @@ export function startArtMarks(doc: Document, deps: ArtMarksDeps): () => void {
       current = stories(list);
       const keys = new Set<string>();
       for (const c of current) { keys.add(c.key); const a = c.type === "t" ? deps.info.albumIdOf(c.key) : undefined; if (a) keys.add(`a${a}`); }
-      const [lists, followed] = await Promise.all([deps.getCollectors(Array.from(keys)), deps.followedFans()]);
+      const albumKeys = Array.from(new Set(current.filter((c) => c.type === "a").map((c) => c.key)));
+      const [lists, followed, releaseList] = await Promise.all([deps.getCollectors(Array.from(keys)), deps.followedFans(), Promise.all(albumKeys.map((k) => deps.getRelease(k)))]);
+      const releases = new Map(albumKeys.map((k, i) => [k, releaseList[i] ?? null]));
       for (const card of current) {
         if (io && !observedLis.has(card.li)) { observedLis.add(card.li); io.observe(card.li); }
-        const release = card.type === "a" ? await deps.getRelease(card.key) : null;
+        const release = releases.get(card.key) ?? null;
         const own = lists.get(card.key);
         if (!asked.has(card.key)) {
           asked.add(card.key);
@@ -138,18 +148,6 @@ export function startArtMarks(doc: Document, deps: ArtMarksDeps): () => void {
       debug(`scan failed: ${(e as Error).name}`);
     }
   };
-  const mountFor = (card: StoryCard, m: Marks) => {
-    const id = card.key + "@" + card.fanId;
-    const existing = roots.get(id);
-    const sig = JSON.stringify(m);
-    if (existing && existing.host.isConnected && card.art?.contains(existing.host)) {
-      if (existing.last !== sig) { existing.last = sig; flushSync(() => existing.root.render(view(card, m))); }
-      return;
-    }
-    if (existing) unmountKey(id);
-    mount(card, m);
-  };
-
   cleanups.push(observeStories(list, () => void scan()));
   cleanups.push(deps.onDataChange(() => void scan()));
   if (io) cleanups.push(() => io.disconnect());

@@ -3,9 +3,8 @@
 // lazy image and play binding rides along (BP-1). Bandcamp's infinite scroll
 // caches waypoint offsets and refreshes them on window resize, so every batch
 // ends with one synthetic resize event.
-import { withoutObservers } from "./feed";
-
 const HIDDEN = "data-bandpass-hidden";
+const PRIOR_DISPLAY = "data-bandpass-display";
 const STORY = ":scope > li.story:has(> .story-innards)";
 
 /** Bandcamp's order, as live element references. */
@@ -18,8 +17,16 @@ function refresh(): void {
 }
 
 function setHidden(el: HTMLElement, hidden: boolean): void {
-  if (hidden) { el.setAttribute(HIDDEN, ""); el.style.display = "none"; }
-  else if (el.hasAttribute(HIDDEN)) { el.removeAttribute(HIDDEN); el.style.display = ""; }
+  if (hidden) {
+    if (el.hasAttribute(HIDDEN)) return;
+    el.setAttribute(HIDDEN, "");
+    if (el.style.display) el.setAttribute(PRIOR_DISPLAY, el.style.display);
+    el.style.display = "none";
+  } else if (el.hasAttribute(HIDDEN)) {
+    el.removeAttribute(HIDDEN);
+    el.style.display = el.getAttribute(PRIOR_DISPLAY) ?? "";
+    el.removeAttribute(PRIOR_DISPLAY);
+  }
 }
 
 /**
@@ -28,35 +35,26 @@ function setHidden(el: HTMLElement, hidden: boolean): void {
  * the ones in `hidden`. Elements no longer in the list are skipped.
  */
 export function applyOrder(list: HTMLOListElement, ordered: HTMLElement[], hidden: Set<HTMLElement>): void {
-  withoutObservers(() => {
-    const present = ordered.filter((el) => el.parentElement === list);
-    const anchor = present.length ? firstStory(list) : null;
-    let cursor: ChildNode | null = anchor;
-    for (const el of present) {
-      if (cursor !== el) list.insertBefore(el, cursor);
-      cursor = el.nextSibling;
-      setHidden(el, hidden.has(el));
-    }
-  });
+  move(list, ordered);
+  for (const el of ordered) if (el.parentElement === list) setHidden(el, hidden.has(el));
   refresh();
 }
 
 /** Restores the exact snapshot order and unhides everything. */
 export function restore(list: HTMLOListElement, snap: HTMLElement[]): void {
-  applyOrderWithoutRefresh(list, snap);
+  move(list, snap);
   for (const el of snap) setHidden(el, false);
   refresh();
 }
 
-function applyOrderWithoutRefresh(list: HTMLOListElement, ordered: HTMLElement[]): void {
-  withoutObservers(() => {
-    const present = ordered.filter((el) => el.parentElement === list);
-    let cursor: ChildNode | null = present.length ? firstStory(list) : null;
-    for (const el of present) {
-      if (cursor !== el) list.insertBefore(el, cursor);
-      cursor = el.nextSibling;
-    }
-  });
+/** Node moves only; the story observer recognises a batch of pure moves as ours and stays quiet. */
+function move(list: HTMLOListElement, ordered: HTMLElement[]): void {
+  const present = ordered.filter((el) => el.parentElement === list);
+  let cursor: ChildNode | null = present.length ? firstStory(list) : null;
+  for (const el of present) {
+    if (cursor !== el) list.insertBefore(el, cursor);
+    cursor = el.nextSibling;
+  }
 }
 
 /** True while every snapshot story is still in the list (Bandcamp may have appended more). Bandcamp's refill breaks it. */

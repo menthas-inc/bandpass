@@ -22,12 +22,11 @@
 
 ## Data and sync
 
-Storage keys, all `chrome.storage.local`, zod-validated on read. Every store below is **local-only: spec 005 migrates none of them** (BP-3 says never a bulk copy of feed or purchases; these are exactly that).
+Storage keys, all `chrome.storage.local`, zod-validated on read. Every store below is **local-only: spec 005 migrates none of them**. (The code review dropped the fan-name directory the draft named: nothing read it, the rail takes names from the cards.) (BP-3 says never a bulk copy of feed or purchases; these are exactly that).
 
 - `settings`: unchanged.
 - `selection:<fanId>`: `{ order: "newest"|"following"|"bought"|"supporters"|"price", range: "24h"|"3d"|"7d"|"14d"|"30d", filters: { notOwned, purchasable, albumsOnly: boolean }, fansOff: number[], otherOff: boolean, newOnly: boolean }`. Default `{ order: "newest", range: "24h", filters all false, fansOff: [], otherOff: false, newOnly: false }` is "Bandcamp's default".
 - `walk:<fanId>`: `{ writtenAt, oldest: number, end: boolean, stories: WalkedStory[] }` where `WalkedStory = { key, type, storyDate, fanId, itemType, itemId, albumId, bandId, artId, featuredTrackId, price, currency, purchasable, preorder, supporters }`. Window 30 days by `storyDate` (older entries dropped on write), cap `walkCap` 5,000 stories.
-- `fans:<fanId>`: `{ writtenAt, names: Record<fanIdString, string> }`, display name only, capped at 2,000 names, least recently written out first. No username, no image id.
 - `collectors:<key>`: `{ fanIds: number[], total, complete, writtenAt, lastUsedAt }`, `key` as `a123`/`t123`. Per item cap `collectorsIdsCap` 5,000 ids (past that `complete: false`). Store byte budget `collectorsBudgetBytes` 20 MB measured by `storage.local.getBytesInUse` on write; over budget, least recently used entries go until under, then the write; TTL 30 days, after which a task may run again.
 - `seen:<fanId>`: `{ writtenAt, keys: Record<storyKey, seconds> }`, one record, cap 20,000 keys (oldest out).
 - `scheduler`: `Task` becomes a discriminated union on `kind`: `"release"` as before and `"collectors"` with `{ tralbumType, tralbumId, priority, attempts }` (no band id needed). `taskKey` becomes `${kind}:${type}${id}`. `maxQueue` 1,500.
@@ -46,11 +45,11 @@ Never stored: usernames, tokens, comments, image ids, item titles, item URLs, ba
 **Adapters** (`src/host/`):
 - `feed.ts`: story selector change; `stories(list): StoryCard[]` with `{ li, key, type, tralbumId, bandId, art }` for every story (album and track); `AlbumStory` derived from it.
 - `supporters.ts`: `fetchCollectors(type, id): Promise<Result<Collectors>>` walking `initial` then `thumbs` up to the page cap, projection inside.
-- `player.ts`: `observePlayback(doc, onPlayed: (storyKey, seconds) => void): () => void`. Listens to `timeupdate`, `emptied`, `loadstart`, `pause` on `body > audio` (passive, never `preventDefault`); accumulates wall-clock play per story key (delta of `currentTime` while the playing story's key is unchanged, reset on source change); re-resolves the playing story from `.track_play_hilite.playing` on every tick; re-binds when Bandcamp swaps the audio element (a `MutationObserver` on `body`, `childList` only).
+- `player.ts`: `observePlayback(doc, onPlayed: (storyKey, seconds) => void): () => void`. Listens to `timeupdate`, `emptied`, `loadstart` on `body > audio` (passive, never `preventDefault`); accumulates wall-clock play per story key (delta of `currentTime` while the playing story's key is unchanged, reset on source change); re-resolves the playing story from `.track_play_hilite.playing` on every tick; re-binds when Bandcamp swaps the audio element (a `MutationObserver` on `body`, `childList` only).
 - `reorder.ts`: `snapshot(list): Element[]` (Bandcamp's order, live nodes), `applyOrder(list, ordered: Element[], hidden: Set<Element>)` moving with `insertBefore` only and toggling `hidden` through a `data-bandpass-hidden` attribute plus `style.display`, `restore(list, snapshot)`, `matches(list, snapshot): boolean`; every call fires `window.dispatchEvent(new Event("resize"))` once at the end; the suppression token is a module-level flag `observeStories` checks.
 
 **Feed data layer** (`src/feed/`):
-- `walkStore.ts`, `fansStore.ts`, `collectorsStore.ts`, `seenStore.ts`, `selectionStore.ts`: read, write, window, cap, `onChanged` where the UI needs it.
+- `walkStore.ts`, `collectorsStore.ts`, `seenStore.ts`, `selectionStore.ts`: read, write, window, cap, `onChanged` where the UI needs it.
 - `walk.ts`: `startWalk({fanId, untilSeconds, lease, onProgress, signal})`. Uses the executor's lease helpers (`claimLease`, `releaseLease`, extracted from `executor.ts`) and `recordRun` so the walk and the queue share interval and budget; sleeps `minIntervalMs` between calls; yields when the tab hides and resumes on visible; a `Failure` stops it and reports `{ stopped: "rate-limited"|"network"|"cancelled"|"end"|"covered" }`.
 - `loadCards.ts`: `loadCards({list, doc, wantedKeys, cap, signal, onProgress})`: scroll to bottom, wait for `observeStories` to report growth or 15 s, repeat at least 2 s apart, stop on covered, cap, timeout, or when the count stops growing twice in a row.
 - `ranking.ts`: pure `rank(cards, walked, selection, ctx: { owned, followedFans, collectors, seen })` → `{ ordered: Element[], hidden: Set<Element>, shown, total, knownLists, note }`. Times bought counts loaded cards per key; Fans you follow uses `collectors[key] ∪ collectors[albumKey]` intersected with `followedFans`.
