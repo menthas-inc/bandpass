@@ -12,3 +12,10 @@ Newest first. One block per `/usability-test` run.
 
 Open: the narrow-viewport pass (needs a resizable window or device emulation); the popup's copy and switch as seen by a person.
 
+## 2026-09-08 · 002 feed data · run 1 (driver: Claude in Chrome, viewport 2056 px)
+
+**S1 Notice the track count: pass.** Within eight seconds of load the one album story on the feed carried "11 tracks" in the art's top-left corner, inside `.tralbum-art-container`, `pointer-events: none`, `aria-hidden`, the play control untouched. Nine track stories carried nothing, as designed. Console errors on the page belong to an ad-blocking extension.
+**S2 Scroll and let it fill:** see the run 2 line below.
+**S3 The background line:** needs a person at the popup; pending.
+**S4 Off means gone, still:** pending (the toggle path was proven in 001 run 2; the chips share the same unmount).
+
