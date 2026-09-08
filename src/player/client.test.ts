@@ -87,6 +87,19 @@ describe("PlayerClient (004 AC-1, AC-4, AC-16)", () => {
     client.hostPlaying();
     expect(port.types().at(-1)).toBe("hostPlaying");
   });
+  it("gives up and reports a dead extension context instead of retrying forever", async () => {
+    vi.useFakeTimers();
+    const onDead = vi.fn();
+    let attempts = 0;
+    const c2 = new PlayerClient({ fanId: 1, holder: "h", connect: () => { attempts++; if (attempts === 1) return port; throw new Error("Extension context invalidated."); }, alive: () => attempts < 2, onDead, cards: () => [], onView: () => undefined, onPosition: () => undefined });
+    c2.start();
+    for (const cb of port.dcs) cb();
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(onDead).toHaveBeenCalledTimes(1);
+    expect(attempts).toBe(2);
+    c2.stop();
+    vi.useRealTimers();
+  });
   it("reconnects after a disconnect", async () => {
     vi.useFakeTimers();
     const p2 = new FakePort();

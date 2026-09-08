@@ -17,6 +17,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 
 ## Log
 
+### 2026-09-08 · A 216 px rail between 1423 and 1539 px
+**Surface:** Host page (FilterRail)
+**Was:** The 274 px rail needs a 1539 px viewport; below that nothing of the rail mounted (the "narrower floor later" the person asked for).
+**Is:** Between 1423 and 1539 px the rail mounts at the kit's original 216 px (`width` prop; the host's width follows), switching live with the viewport. Below 1423 px still nothing; the collapsed one-button form stays with the designer.
+**Why:** 216 is the width every rail row was laid out at before the person asked for more room, so it needs no new layout; the fan rows truncate names a little earlier and the receipt wraps one line more.
+**Design system impact:** none to tokens (`--rail-w` stays 274 as the preferred width); note the two widths on the FilterRail card.
+
 ### 2026-09-08 · The sidebar's tiles play through Bandpass and carry the playing cover
 **Surface:** Host page (feed sidebar, "New releases from artists you follow")
 **Was:** The takeover named one control, the story art; the tiles' play and Preview went to Bandcamp's player and its embedded iframe.

@@ -6,7 +6,7 @@ import { RAIL_HOST_SELECTOR } from "../rail/mount";
 import { setBackground, setEnabled } from "../storage/settings";
 import { MARKS_HOST_SELECTOR } from "../marks/artMarks";
 import { PAGE_STATE } from "../messages";
-import { handlePageState, startBandpass, type Controller } from "./run";
+import { handlePageState, HANDOVER_EVENT, startBandpass, type Controller } from "./run";
 
 const fixture = readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/feed.html"), "utf8");
 const FEED = new URL("https://bandcamp.com/examplefan/feed");
@@ -147,5 +147,30 @@ describe("extension context invalidation", () => {
     expect(hosts()).toBe(0);
     expect(c.state()).toEqual({ kind: "feed", stories: 10, mounted: false });
     c.stop();
+  });
+});
+
+describe("handover between content scripts (2026-09-08, the orphaned script)", () => {
+  beforeEach(() => {
+    fakeBrowser.reset();
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    vi.stubGlobal("IntersectionObserver", class { observe() {} unobserve() {} disconnect() {} });
+    document.body.innerHTML = fixture;
+    addPageData();
+  });
+  afterEach(() => { controller?.stop(); document.body.innerHTML = ""; });
+
+  it("a fresh script announces itself on the document first, and a running one tears down when it hears that", async () => {
+    const heard: string[] = [];
+    document.addEventListener(HANDOVER_EVENT, () => heard.push(`${hosts()}`));
+    controller = await startBandpass(document, FEED, getURL);
+    expect(heard).toEqual(["0"]); // announced before anything of ours was in the page
+    expect(hosts()).toBe(1);
+    document.dispatchEvent(new CustomEvent(HANDOVER_EVENT));
+    expect(hosts()).toBe(0);
+    expect(document.querySelectorAll("[data-bandpass]").length).toBe(0);
+    // Torn down means torn down: a later switch flip mounts nothing.
+    await setEnabled(false); await setEnabled(true);
+    expect(hosts()).toBe(0);
   });
 });

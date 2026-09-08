@@ -10,11 +10,15 @@ import { HOST_CONTAINER_TOP_FALLBACK, HOST_CONTAINER_WIDTH, hostContainerTop } f
 export const RAIL_HOST_SELECTOR = '[data-bandpass="rail"]';
 /** The rail's width, `--rail-w` in the design system's styles.css (274 since 2026-09-08; was 216, then 238). */
 export const RAIL_WIDTH = 274;
+/** The narrower floor (2026-09-08): the kit's original 216 px rail where the gutter cannot hold 274. */
+export const RAIL_WIDTH_NARROW = 216;
 /** `--rail-pad` in the design system: the rail's distance from the viewport edge. */
 const RAIL_LEFT = 8;
 /** The gutter must hold the rail plus its inset on each side of the centered host block. */
 export const MIN_VIEWPORT = HOST_CONTAINER_WIDTH + 2 * (RAIL_LEFT + RAIL_WIDTH);
+export const MIN_VIEWPORT_NARROW = HOST_CONTAINER_WIDTH + 2 * (RAIL_LEFT + RAIL_WIDTH_NARROW);
 const GUTTER_QUERY = `(min-width: ${MIN_VIEWPORT}px)`;
+const NARROW_QUERY = `(min-width: ${MIN_VIEWPORT_NARROW}px)`;
 const Z_INDEX = "2147482000"; // below the player bar's reserved 2147483000
 const BOTTOM_GAP = 16;
 /** The player bar's height while it is mounted (004); the rail's bottom keeps clear of it. */
@@ -45,16 +49,26 @@ function removeExisting(doc: Document): void {
 
 const noop: RailHandle = { refresh: () => undefined, unmount: () => undefined, mounted: () => false };
 
-/** Mounts `Component` with `props()` in the gutter; `props` is read on every refresh. */
-export function mountRail<P extends object>(doc: Document, Component: ComponentType<P>, props: () => P, getURL: (p: string) => string = (p) => p): RailHandle {
+/** Mounts `Component` with `props(width)` in the gutter; `props` is read on every refresh, with the width the gutter allows. */
+export function mountRail<P extends object>(doc: Document, Component: ComponentType<P>, props: (width: number) => P, getURL: (p: string) => string = (p) => p): RailHandle {
   let host: HTMLElement | null = null;
   let removeFonts: () => void = () => undefined;
-  let mql: MediaQueryList | null = null;
-  const onChange = (e: { matches: boolean }) => { if (e.matches) attach(); else detach(); };
+  let wide: MediaQueryList | null = null;
+  let narrow: MediaQueryList | null = null;
+  let width = RAIL_WIDTH;
+  /** 274 when the gutter holds it, 216 when it holds only that, 0 when neither. */
+  const allowed = () => (!wide || wide.matches ? RAIL_WIDTH : narrow?.matches ? RAIL_WIDTH_NARROW : 0);
+  const onChange = () => {
+    const w = allowed();
+    if (!w) { detach(); return; }
+    width = w;
+    if (!host) attach();
+    else { host.style.width = `${w}px`; render(); }
+  };
 
   const render = () => {
     const root = host && roots.get(host);
-    if (root) flushSync(() => root.render(createElement(Component, props())));
+    if (root) flushSync(() => root.render(createElement(Component, props(width))));
   };
 
   const attach = () => {
@@ -62,7 +76,7 @@ export function mountRail<P extends object>(doc: Document, Component: ComponentT
     removeExisting(doc);
     const el = doc.createElement("div");
     el.setAttribute("data-bandpass", "rail");
-    Object.assign(el.style, { position: "fixed", left: `${RAIL_LEFT}px`, width: `${RAIL_WIDTH}px`, display: "flex", zIndex: Z_INDEX });
+    Object.assign(el.style, { position: "fixed", left: `${RAIL_LEFT}px`, width: `${width}px`, display: "flex", zIndex: Z_INDEX });
     place(el);
     const root = createRoot(el.attachShadow({ mode: "open" }));
     roots.set(el, root);
@@ -94,21 +108,24 @@ export function mountRail<P extends object>(doc: Document, Component: ComponentT
     removeFonts = () => undefined;
   };
 
+  const unlisten = () => { wide?.removeEventListener("change", onChange); narrow?.removeEventListener("change", onChange); };
   try {
     removeExisting(doc);
-    mql = typeof globalThis.matchMedia === "function" ? globalThis.matchMedia(GUTTER_QUERY) : null;
-    if (mql) mql.addEventListener("change", onChange);
+    if (typeof globalThis.matchMedia === "function") { wide = globalThis.matchMedia(GUTTER_QUERY); narrow = globalThis.matchMedia(NARROW_QUERY); }
+    wide?.addEventListener("change", onChange);
+    narrow?.addEventListener("change", onChange);
     window.addEventListener("resize", replace);
-    if (!mql || mql.matches) attach();
+    const w = allowed();
+    if (w) { width = w; attach(); }
   } catch (e) {
     debug(`rail not mounted: ${(e as Error).name}`);
-    try { mql?.removeEventListener("change", onChange); detach(); removeExisting(doc); } catch { /* nothing left */ }
+    try { unlisten(); detach(); removeExisting(doc); } catch { /* nothing left */ }
     return noop;
   }
 
   return {
     refresh: () => { try { render(); } catch (e) { debug(`rail render failed: ${(e as Error).name}`); } },
-    unmount: () => { try { mql?.removeEventListener("change", onChange); window.removeEventListener("resize", replace); detach(); } catch (e) { debug(`rail unmount failed: ${(e as Error).name}`); } },
+    unmount: () => { try { unlisten(); window.removeEventListener("resize", replace); detach(); } catch (e) { debug(`rail unmount failed: ${(e as Error).name}`); } },
     mounted: () => host !== null,
   };
 }

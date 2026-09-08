@@ -4,6 +4,7 @@ Newest first. One block per `/usability-test` run.
 
 ## Pending
 
+- 003 AC-1 narrower floor (2026-09-08): the 216 px rail between 1423 and 1539 px on a real window (fan-name truncation, the receipt's wrap, the footer).
 - 004 S8 (play from the sidebar, 2026-09-08): the cover's fit on a tile, Preview opening the drawer, the run across shown tiles.
 - 004 S7 (follow from the bar, 2026-09-08): the first live round trip of `fan_follow_band_cb` is the person's first press; check the artist's page afterwards.
 

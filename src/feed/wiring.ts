@@ -33,7 +33,14 @@ const holderId = () => `h${Math.random().toString(36).slice(2, 10)}`;
 
 export interface FeedDataHandles { stop(): void; setBackground(on: boolean): void; railMounted(): boolean }
 
-export function startFeedData(doc: Document, settings: Settings, pageData: PageData, getURL: (p: string) => string = (p) => p): FeedDataHandles {
+export interface FeedDataHooks {
+  /** True while the extension context behind this script is alive; the player client stops reconnecting when it is not. */
+  alive?(): boolean;
+  /** The context is gone (the extension reloaded or updated under an open tab): the caller tears everything down. */
+  onDead?(): void;
+}
+
+export function startFeedData(doc: Document, settings: Settings, pageData: PageData, getURL: (p: string) => string = (p) => p, hooks: FeedDataHooks = {}): FeedDataHandles {
   let background = settings.background;
   let stopExecutor: (() => void) | null = null;
   const holder = holderId();
@@ -97,6 +104,7 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
     fanId, holder, connect: (name) => browser.runtime.connect({ name }) as never,
     cards,
     lookup: (key) => cardFor(key) ?? undefined,
+    alive: hooks.alive, onDead: hooks.onDead,
     onBusy: (busy) => { playerFetching = busy; if (!busy) void updateState((s) => s).catch(() => undefined); },
     onView: (v) => {
       const had = view?.current?.storyKey; view = v;
@@ -202,7 +210,7 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
       curtain: (text, onCancel) => showCurtain(doc, text, onCancel),
       collection,
     });
-    rail = mountRail(doc, RailView, () => ({ rail: controller.railProps(), receipt: controller.receiptProps() }), getURL);
+    rail = mountRail(doc, RailView, (width) => ({ rail: { ...controller.railProps(), width }, receipt: controller.receiptProps() }), getURL);
     void controller.start().catch((e) => { if (import.meta.env.DEV) console.debug(`[bandpass] rail start failed: ${(e as Error).name}: ${(e as Error).message}`); });
     cleanups.push(() => { controller.stop(); rail?.unmount(); });
     // Bandcamp's own player: its plays still mark seen unless Bandpass owns play; and when it starts, Bandpass pauses.

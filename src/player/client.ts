@@ -22,6 +22,10 @@ export interface ClientDeps {
   onNote?(note: string): void;
   /** A play-time fetch is in flight; the background executor should hold. */
   onBusy?(busy: boolean): void;
+  /** False once the extension context behind this script is gone; then there is nothing to reconnect to. */
+  alive?(): boolean;
+  /** Called once when `alive()` turns false: the caller tears the page's Bandpass down. */
+  onDead?(): void;
 }
 
 function debug(message: string): void {
@@ -56,7 +60,11 @@ export class PlayerClient {
     this.send({ type: "hello", fanId: this.d.fanId });
     this.backoff = 500;
   }
-  private retry(): void { if (this.stopped) return; setTimeout(() => this.connect(), this.backoff); this.backoff = Math.min(this.backoff * 2, 10_000); }
+  private retry(): void {
+    if (this.stopped) return;
+    if (this.d.alive && !this.d.alive()) { debug("extension context gone; not reconnecting"); this.stopped = true; try { this.d.onDead?.(); } catch { /* theirs */ } return; }
+    setTimeout(() => this.connect(), this.backoff); this.backoff = Math.min(this.backoff * 2, 10_000);
+  }
   private send(m: FeedToWorker): void { try { this.port?.postMessage(m); } catch { this.port = null; this.retry(); } }
 
   private async onMessage(m: WorkerToFeed): Promise<void> {

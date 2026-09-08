@@ -14,6 +14,13 @@ export interface Controller {
   stop(): void;
 }
 
+/**
+ * A fresh content script (the extension reloaded or updated under an open tab) announces
+ * itself on the document before it mounts anything; the script it replaces hears it and
+ * tears down. The DOM is shared between the two isolated worlds; nothing else is.
+ */
+export const HANDOVER_EVENT = "bandpass:handover";
+
 function debug(message: string): void {
   if (import.meta.env.DEV) console.debug(`[bandpass] ${message}`);
 }
@@ -36,12 +43,17 @@ export function alive(): boolean {
 }
 
 export async function startBandpass(doc: Document, loc: URL | Location, getURL: (p: string) => string): Promise<Controller> {
+  // Whoever ran here before us goes first; then we listen for whoever comes after.
+  try { doc.dispatchEvent(new CustomEvent(HANDOVER_EVENT)); } catch { /* fine */ }
   // One attribute naming the build, so a person or a driver can tell which build a page runs.
   try { doc.documentElement.setAttribute("data-bandpass-build", typeof __BANDPASS_BUILD__ === "string" ? __BANDPASS_BUILD__ : "?"); } catch { /* fine */ }
   const cleanups: Array<() => void> = [];
   const cleanup = () => {
     for (const c of cleanups.splice(0)) { try { c(); } catch (e) { debug(`cleanup failed: ${(e as Error).name}`); } }
   };
+  const onHandover = () => { debug("replaced by a newer script; tearing down"); cleanup(); };
+  doc.addEventListener(HANDOVER_EVENT, onHandover);
+  cleanups.push(() => doc.removeEventListener(HANDOVER_EVENT, onHandover));
   let state: () => PageState = () => ({ kind: "bandcamp" });
 
   // A dead extension context unhooks itself the first time it is poked.
@@ -85,7 +97,7 @@ export async function startBandpass(doc: Document, loc: URL | Location, getURL: 
     const pageData = readPageData(doc);
 
     const mount = (settings: { background: boolean }) => {
-      if (pageData && !feedData) feedData = startFeedData(doc, { enabled: true, background: settings.background }, pageData, getURL);
+      if (pageData && !feedData) feedData = startFeedData(doc, { enabled: true, background: settings.background }, pageData, getURL, { alive, onDead: () => { debug("extension context gone; tearing down"); cleanup(); } });
       else feedData?.setBackground(settings.background);
     };
     const unmount = () => { feedData?.stop(); feedData = null; };

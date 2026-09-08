@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mountRail, MIN_VIEWPORT, RAIL_HOST_SELECTOR } from "./mount";
+import { mountRail, MIN_VIEWPORT, MIN_VIEWPORT_NARROW, RAIL_HOST_SELECTOR } from "./mount";
 
 const fixture = readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/feed.html"), "utf8");
 const View = ({ n }: { n: number }) => createElement("button", null, `${n} shown`);
@@ -74,5 +74,42 @@ describe("mountRail (003 AC-1, AC-4)", () => {
     const Bad = () => { throw new Error("boom"); };
     expect(() => mountRail(document, Bad, () => ({}))).not.toThrow();
     expect(document.querySelectorAll(RAIL_HOST_SELECTOR).length).toBe(0);
+  });
+});
+
+describe("mountRail narrower floor (003 follow-up, 2026-09-08)", () => {
+  beforeEach(() => { document.body.innerHTML = fixture; });
+  afterEach(() => { document.body.innerHTML = ""; });
+  /** One fake per query, keyed by the min-width it asks for. */
+  function fakeQueries(width: number) {
+    const lists = new Map<number, { matches: boolean; listeners: Set<(e: { matches: boolean }) => void> }>();
+    vi.stubGlobal("matchMedia", (q: string) => {
+      const min = Number(/min-width:\s*(\d+)px/.exec(q)?.[1] ?? 0);
+      const entry = lists.get(min) ?? { matches: width >= min, listeners: new Set() };
+      lists.set(min, entry);
+      return { get matches() { return entry.matches; }, addEventListener: (_: string, cb: (e: { matches: boolean }) => void) => entry.listeners.add(cb), removeEventListener: (_: string, cb: (e: { matches: boolean }) => void) => entry.listeners.delete(cb) };
+    });
+    return { resize(next: number) { for (const [min, e] of lists) { const m = next >= min; if (m !== e.matches) { e.matches = m; e.listeners.forEach((cb) => cb({ matches: m })); } } } };
+  }
+  it("is 274 px from 1539, 216 px between 1423 and 1539, absent below, and hands the width to the view", () => {
+    const q = fakeQueries(1600);
+    const widths: number[] = [];
+    const h = mountRail(document, View, (w) => { widths.push(w); return { n: w }; });
+    const host = () => document.querySelector<HTMLElement>(RAIL_HOST_SELECTOR);
+    expect(host()!.style.width).toBe("274px");
+    expect(host()!.shadowRoot!.textContent).toContain("274 shown");
+    q.resize(1500);
+    expect(host()!.style.width).toBe("216px");
+    expect(host()!.shadowRoot!.textContent).toContain("216 shown");
+    q.resize(1400);
+    expect(host()).toBeNull();
+    expect(h.mounted()).toBe(false);
+    q.resize(1450);
+    expect(host()!.style.width).toBe("216px");
+    q.resize(1539);
+    expect(host()!.style.width).toBe("274px");
+    h.unmount();
+    expect(MIN_VIEWPORT).toBe(1539);
+    expect(MIN_VIEWPORT_NARROW).toBe(1423);
   });
 });
