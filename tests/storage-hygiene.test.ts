@@ -11,6 +11,8 @@ import { walk } from "../src/feed/walk";
 import { setSelection, DEFAULT_SELECTION } from "../src/feed/selectionStore";
 import { markSeen } from "../src/feed/seenStore";
 import { parseFeedUpdates } from "../src/host/stories";
+import { PLAYER_KEY, PlayerWorker } from "../src/worker/player";
+import { PlayerRecord } from "../src/messages";
 
 const td = JSON.parse(readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/tralbum-details.json"), "utf8"));
 const initial = JSON.parse(readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/supporters-initial.json"), "utf8"));
@@ -47,9 +49,26 @@ describe("storage hygiene after a session (002 AC-8, AC-15; 003 AC-18)", () => {
     expect((await runTask({ kind: "collectors", tralbumType: "a", tralbumId: 429290614, priority: 2 })).ok).toBe(true);
     await setSelection(1, { ...DEFAULT_SELECTION, order: "following", fansOff: [5] });
     await markSeen(1, "t1", 100);
+    // 004: a play with a signed stream url and a queued item goes through the worker; the record it saves has neither url nor crumb.
+    const worker = new PlayerWorker({ ownId: "ext", ensureOffscreen: async () => undefined, closeOffscreen: async () => undefined });
+    await worker.start();
+    const feed = { name: "bandpass/feed", sender: { id: "ext", url: "https://bandcamp.com/fan/feed" }, postMessage: () => undefined, onMessage: { addListener: (cb: (m: unknown) => void) => { feedCb = cb; } }, onDisconnect: { addListener: () => undefined } };
+    let feedCb: ((m: unknown) => void) | null = null;
+    worker.accept(feed);
+    const current = { storyKey: "t1", trackId: 1, albumId: 2, bandId: 3, title: "DISTINCTIVE SONG", artist: "A", album: "B", artId: 4, duration: 100, num: 1, tracks: [] };
+    feedCb!({ type: "play", fanId: 1, run: [{ key: "t1", type: "t", id: 1, bandId: 3, featuredTrackId: 1, title: "DISTINCTIVE SONG", artist: "A", artId: 4 }], cursor: 0, current, streams: [{ trackId: 1, url: "https://t4.bcbits.com/stream/SECRET-STREAM/mp3-128/1?p=0&ts=1&t=SIGNATURE" }] });
+    for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0));
+    feedCb!({ type: "command", command: { command: "queue", item: { trackId: 9, albumId: 2, bandId: 3, title: "Q", artist: "A", artId: 4, duration: 10, num: 1 } } });
+    for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0));
     const all = await fakeBrowser.storage.local.get(null);
     const json = JSON.stringify(all);
-    for (const bad of [/streaming_url/, /stream_redirect/, /https?:/, /username/, /"about"/, /"credits"/, /"bio"/, /email/, /DISTINCTIVE/, /distinctive/, /SECRET-TOKEN/, /buyer comment/, /424242/, /"token"/, /"why"/, /image_id/]) expect(json, String(bad)).not.toMatch(bad);
-    expect(Object.keys(all).sort()).toEqual(["collection:1", "collectors:a429290614", "release:a" + r.value.id, "scheduler", "seen:1", "selection:1", "settings", "walk:1"].sort());
+    for (const bad of [/streaming_url/, /stream_redirect/, /https?:/, /username/, /"about"/, /"credits"/, /"bio"/, /email/, /SECRET-TOKEN/, /SECRET-STREAM/, /SIGNATURE/, /bcbits/, /crumb/, /buyer comment/, /424242/, /"token"/, /"why"/, /image_id/]) expect(json, String(bad)).not.toMatch(bad);
+    // The walk keeps no name or title from Bandcamp; the player record keeps the titles the drawers show, and nothing else.
+    const { [PLAYER_KEY]: player, ...rest } = all as Record<string, unknown>;
+    for (const bad of [/DISTINCTIVE/, /distinctive/]) expect(JSON.stringify(rest), String(bad)).not.toMatch(bad);
+    const rec = PlayerRecord.safeParse(player);
+    expect(rec.success).toBe(true);
+    expect(rec.success && rec.data.queue.length).toBe(1);
+    expect(Object.keys(all).sort()).toEqual(["collection:1", "collectors:a429290614", "player", "release:a" + r.value.id, "scheduler", "seen:1", "selection:1", "settings", "walk:1"].sort());
   });
 });

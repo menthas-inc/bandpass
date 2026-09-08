@@ -9,33 +9,33 @@ Test first, every task (QUAL-3). Two pre-work probes come first because two acce
 
 ## Phase A, manifest, worker, offscreen
 
-- [ ] **A1** Manifest: `offscreen`, background worker, `minimum_chrome_version` 116, `media-src`. Test first: `tests/manifest.test.ts` expects exactly these; offscreen page not in WAR; no `commands`. (AC-18)
-- [ ] **A2** `src/messages.ts`: port names and schemas; `PlayerView`/`PopupView` types have no URL field (a type-level test plus a runtime assertion that stringified views contain no `http`). Test first. (AC-16)
-- [ ] **A3** `src/worker/player.ts`: record load/save with the cadence; `ensureOffscreen` with `getContexts` and one in-flight promise; command routing; `ended` advancing queue-then-run; `needStream` to the feed port; seen write on `played10s`; idle close through an alarm. Test first with `fakeBrowser` and fake ports. (AC-4, AC-6, AC-9, AC-10, AC-15, AC-17)
-- [ ] **A4** `src/offscreen/audio.ts`: load/seek/pause/resume, ticks at 250 ms, ten-second counter, error reporting, Media Session metadata and handlers, unload clears. Test first with a fake `HTMLMediaElement`. (AC-8, AC-14, AC-15)
-- [ ] **A5** Fixture gate lists the folder (`readdirSync`) and covers every file. (AC-18)
+- [x] **A1** Manifest: `offscreen`, background worker, `minimum_chrome_version` 116, `media-src`. Test first: `tests/manifest.test.ts` expects exactly these; offscreen page not in WAR; no `commands`. (AC-18)
+- [x] **A2** `src/messages.ts`: port names and schemas; `PlayerView`/`PopupView` types have no URL field (a type-level test plus a runtime assertion that stringified views contain no `http`). Test first. (AC-16)
+- [x] **A3** `src/worker/player.ts`: record load/save with the cadence; `ensureOffscreen` with `getContexts` and one in-flight promise; command routing; `ended` advancing queue-then-run; `needStream` to the feed port; seen write on `played10s`; idle close through an alarm. Test first with `fakeBrowser` and fake ports. (AC-4, AC-6, AC-9, AC-10, AC-15, AC-17)
+- [x] **A4** `src/offscreen/audio.ts`: load/seek/pause/resume, ticks at 250 ms, ten-second counter, error reporting, Media Session metadata and handlers, unload clears. Test first with a fake `HTMLMediaElement`. (AC-8, AC-14, AC-15)
+- [x] **A5** Fixture gate lists the folder (`readdirSync`) and covers every file. (AC-18)
 
 ## Phase B, adapters
 
-- [ ] **B1** `src/host/feed.ts`: `featuredTrackId`, `collectBlock`, `pageBody`. Test first on `feed.html`. (AC-1, AC-5, AC-7)
-- [ ] **B2** `src/host/streams.ts`: `fetchStreams` projection from `tralbum-details.json` with an injected placeholder URL; asserts `projectRelease` output is unchanged and URL-free; asserts only `https://*.bcbits.com` URLs pass. Test first. (AC-2, AC-16)
-- [ ] **B3** `src/host/wishlist.ts`: the crumb protocol against `collect-item.json` (plain ok; 403 invalid_crumb then ok; two failures → failure without the crumb in it); `reflectWishlisted` toggles the class. Test first. (AC-13)
-- [ ] **B4** `src/host/takeover.ts`: capture-phase interception on the list only; Bandcamp's bubbling handler never fires; sidebar previews untouched; remover restores the first click. `pauseHostAudio`. Test first. (AC-1, AC-17)
-- [ ] **B5** `src/host/player.ts`: `onStart` and `enabled()`; the observer stands down when `body > audio` is not exactly one. Test first. (AC-3, AC-15)
+- [x] **B1** `src/host/feed.ts`: `featuredTrackId`, `collectBlock`, `pageBody`. Test first on `feed.html`. (AC-1, AC-5, AC-7)
+- [x] **B2** `src/host/streams.ts`: `fetchStreams` projection from `tralbum-details.json` with an injected placeholder URL; asserts `projectRelease` output is unchanged and URL-free; asserts only `https://*.bcbits.com` URLs pass. Test first. (AC-2, AC-16)
+- [x] **B3** `src/host/wishlist.ts`: the crumb protocol against `collect-item.json` (plain ok; 403 invalid_crumb then ok; two failures → failure without the crumb in it); `reflectWishlisted` toggles the class. Test first. (AC-13)
+- [x] **B4** `src/host/takeover.ts`: capture-phase interception on the list only; Bandcamp's bubbling handler never fires; sidebar previews untouched; remover restores the first click. `pauseHostAudio`. Test first. (AC-1, AC-17)
+- [x] **B5** `src/host/player.ts`: `onStart` and `enabled()`; the observer stands down when `body > audio` is not exactly one. Test first. (AC-3, AC-15)
 
 ## Phase C, the feed side
 
-- [ ] **C1** `src/player/run.ts` pure: build from cards (visible, present order, cursor at the pressed card), next with queue-first and already-played skip, prev with the three-second rule, album expansion at the boundary. Test first. (AC-4, AC-6)
-- [ ] **C2** `src/player/client.ts`: the feed port; sends play with the first stream; answers `needStream` under the scheduler lease; reconnects with backoff; `hostPlaying`. Test first with fake ports. (AC-1, AC-3, AC-16)
-- [ ] **C3** Kit changes (E1-style, logged): `PlayerBar` props and hit boxes, `Scrubber` focus, drawer rows as buttons, `NowPlaying`, `QueueButton`, `MiniPlayer`. Test first: `tests/kit-a11y.test.tsx` additions. (AC-5, AC-7, AC-11, AC-12)
-- [ ] **C4** `src/player/bar.ts` + `PlayerView.ts`: mount, spacer, rail clearance, live region, drawers with focus and Escape, states (fetching, restored, end of feed, pending). Test first against `feed.html` with a fake port. (AC-7, AC-8, AC-10, AC-11, AC-12)
-- [ ] **C5** `queueControl.ts` and `nowPlaying.ts`: per-card `li` host with a button; the mark in the art-marks row following the current story key. Test first. (AC-4, AC-5)
-- [ ] **C6** Wiring in `src/feed/wiring.ts` and `src/content/run.ts`: takeover behind the switch, bar mount on first play or restored record, watcher on every bandcamp page; switch-off does AC-17. Extend `run.test.ts`. (AC-1, AC-3, AC-17)
+- [x] **C1** `src/player/run.ts` pure: build from cards (visible, present order, cursor at the pressed card), next with queue-first and already-played skip, prev with the three-second rule, album expansion at the boundary. Test first. (AC-4, AC-6)
+- [x] **C2** `src/player/client.ts`: the feed port; sends play with the first stream; answers `needStream` under the scheduler lease; reconnects with backoff; `hostPlaying`. Test first with fake ports. (AC-1, AC-3, AC-16)
+- [x] **C3** Kit changes (E1-style, logged): `PlayerBar` props and hit boxes, `Scrubber` focus, drawer rows as buttons, `NowPlaying`, `QueueButton`, `MiniPlayer`. Test first: `tests/kit-a11y.test.tsx` additions. (AC-5, AC-7, AC-11, AC-12)
+- [x] **C4** `src/player/bar.ts` + `PlayerView.ts`: mount, spacer, rail clearance, live region, drawers with focus and Escape, states (fetching, restored, end of feed, pending). Test first against `feed.html` with a fake port. (AC-7, AC-8, AC-10, AC-11, AC-12)
+- [x] **C5** `queueControl.ts` and `nowPlaying.ts`: per-card `li` host with a button; the mark in the art-marks row following the current story key. Test first. (AC-4, AC-5)
+- [x] **C6** Wiring in `src/feed/wiring.ts` and `src/content/run.ts`: takeover behind the switch, bar mount on first play or restored record, watcher on every bandcamp page; switch-off does AC-17. Extend `run.test.ts`. (AC-1, AC-3, AC-17)
 
 ## Phase D, popup and closing
 
-- [ ] **D1** Popup `MiniPlayer` row through the popup port; "Open the feed to resume". Test first. (AC-9, AC-10)
-- [ ] **D2** Storage hygiene: a session that plays, queues, wishlists and restarts leaves no `http`, `crumb`, `streaming_url` in storage; the player record has the declared shape and caps. (AC-16)
-- [ ] **D3** `pnpm build`: manifest diff exactly the four lines; content script under 200 KB; sizes recorded. (AC-18)
+- [x] **D1** Popup `MiniPlayer` row through the popup port; "Open the feed to resume". Test first. (AC-9, AC-10)
+- [x] **D2** (bar and queue control tests live in `src/player/`; storage hygiene extended) Storage hygiene: a session that plays, queues, wishlists and restarts leaves no `http`, `crumb`, `streaming_url` in storage; the player record has the declared shape and caps. (AC-16)
+- [x] **D3** `pnpm build`: manifest diff exactly the four lines (`offscreen`, worker, 116, `media-src`); content script 146 KB minified (was 110 KB after 003), worker 39 KB, offscreen 2 KB, popup 28 KB. (AC-18)
 - [ ] **D4** Reviewers on the diff (code, host page, security, UX); findings resolved or deferred with reasons here.
 - [ ] **D5** Live usability per `docs/usability/004-player.md`.
