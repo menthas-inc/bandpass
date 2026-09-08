@@ -8,7 +8,9 @@ export default defineConfig({
   webExt: { disabled: true },
   // A visible folder, because the Finder picker hides dot-folders by default.
   outDir: "dist",
-  manifest: {
+  // The dev build's worker talks to WXT's reload server over a local websocket; the shipped CSP
+  // names bandcamp.com alone, so the dev manifest widens connect-src to localhost and nothing else.
+  manifest: (env) => ({
     name: "Bandpass",
     description: "A player and a reordering layer on top of bandcamp.com, for the fan who is logged in.",
     // 116: chrome.runtime.getContexts, the race-free check for the offscreen document (004).
@@ -19,8 +21,8 @@ export default defineConfig({
       { resources: ["fonts/*.woff2"], matches: ["https://*.bandcamp.com/*"], use_dynamic_url: true },
     ],
     // Audio only from Bandcamp's stream host, said rather than left to omission (004).
-    content_security_policy: { extension_pages: "script-src 'self'; object-src 'self'; media-src https://*.bcbits.com https://bandcamp.com; img-src https://*.bcbits.com; connect-src https://bandcamp.com; frame-src 'none'" },
-  },
+    content_security_policy: { extension_pages: `script-src 'self'; object-src 'self'; media-src https://*.bcbits.com https://bandcamp.com; img-src https://*.bcbits.com; connect-src https://bandcamp.com${env.mode === "development" ? " ws://localhost:3000 http://localhost:3000" : ""}; frame-src 'none'` },
+  }),
   vite: () => ({
     // A build stamp for dev logs, so a driver can tell which build a page is running.
     define: { __BANDPASS_BUILD__: JSON.stringify(new Date().toISOString().slice(11, 19)) },

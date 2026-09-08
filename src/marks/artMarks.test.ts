@@ -70,7 +70,7 @@ describe("art marks (003 AC-12, AC-14)", () => {
     expect(raised.every((t) => t.priority === 1)).toBe(true);
     stop();
   });
-  it("mounts one host per art with both chips in a row: track count for albums with two or more tracks, supporters and following from the lists", async () => {
+  it("puts the track count on the art and the supporters line between Bandcamp's header and its thumbs", async () => {
     releases.set(`a${ids[0]}`, rel(Number(ids[0]), 9));
     releases.set(`a${ids[1]}`, rel(Number(ids[1]), 1));
     lists.set(`a${ids[0]}`, col([100, 5, 6]));
@@ -78,28 +78,39 @@ describe("art marks (003 AC-12, AC-14)", () => {
     const stop = startArtMarks(document, deps);
     await new Promise((r) => setTimeout(r, 0));
     const hosts = document.querySelectorAll<HTMLElement>(MARKS_HOST_SELECTOR);
-    expect(hosts.length).toBe(2);
+    expect(hosts.length).toBe(1); // the one-track album has nothing for the art
     const first = hosts[0]!;
     expect(first.parentElement!.classList.contains("tralbum-art-container")).toBe(true);
     expect(first.style.pointerEvents).toBe("none");
     expect(first.getAttribute("aria-hidden")).toBe("true");
     expect(first.shadowRoot!.textContent).toContain("9 tracks");
-    expect(first.shadowRoot!.textContent).toContain("3 supporters");
-    expect(first.shadowRoot!.textContent).not.toContain("you follow"); // the followed count lives under "supported by", and one is the story itself
-    expect(document.querySelectorAll(NOTE_HOST_SELECTOR).length).toBe(0);
-    expect(hosts[1]!.shadowRoot!.textContent).not.toContain("tracks");
-    expect(hosts[1]!.shadowRoot!.textContent).toContain("1 supporters");
+    expect(first.shadowRoot!.textContent).not.toContain("supporters");
+    const notes = document.querySelectorAll<HTMLElement>(NOTE_HOST_SELECTOR);
+    expect(notes.length).toBe(2);
+    expect(notes[0]!.previousElementSibling!.classList.contains("collected-by-header")).toBe(true);
+    expect(notes[0]!.shadowRoot!.textContent).toBe("3 supporters"); // one followed buyer is the story itself: no "+N"
     stop();
-    expect(document.querySelectorAll(MARKS_HOST_SELECTOR).length).toBe(0);
+    expect(document.querySelectorAll(`${MARKS_HOST_SELECTOR}, ${NOTE_HOST_SELECTOR}`).length).toBe(0);
+  });
+  it("covers Bandcamp's play control and shows the playing chip on the card in the player", async () => {
+    const key = `t${document.querySelectorAll<HTMLElement>("ol#story-list > li.story > .story-innards")[1]!.dataset.tralbumid}`;
+    deps.playing = () => ({ key, playing: true });
+    const stop = startArtMarks(document, deps);
+    await new Promise((r) => setTimeout(r, 0));
+    const li = document.querySelectorAll("ol#story-list > li.story")[1]!;
+    const host = li.querySelector<HTMLElement>(MARKS_HOST_SELECTOR)!;
+    expect(host.shadowRoot!.textContent).toContain("playing");
+    expect(host.shadowRoot!.querySelector("svg rect")).not.toBeNull(); // the pause glyph of the cover
+    stop();
   });
   it("shows supporters only while the followed set is unknown", async () => {
     lists.set(`a${ids[0]}`, col([100, 5]));
     deps.followedFans = async () => null;
     const stop = startArtMarks(document, deps);
     await new Promise((r) => setTimeout(r, 0));
-    const host = document.querySelector<HTMLElement>(MARKS_HOST_SELECTOR)!;
-    expect(host.shadowRoot!.textContent).toContain("2 supporters");
-    expect(host.shadowRoot!.textContent).not.toContain("you follow");
+    const note = document.querySelector<HTMLElement>(NOTE_HOST_SELECTOR)!;
+    expect(note.shadowRoot!.textContent).toBe("2 supporters");
+    expect(note.shadowRoot!.textContent).not.toContain("you follow");
     stop();
   });
   it("a track's following count unions its album's list, and a badge appears once a list lands", async () => {
@@ -110,13 +121,10 @@ describe("art marks (003 AC-12, AC-14)", () => {
     lists.set(trackKey, col([100])); lists.set("a777", col([101, 9]));
     notify!();
     await new Promise((r) => setTimeout(r, 0));
-    const hosts = document.querySelectorAll<HTMLElement>(MARKS_HOST_SELECTOR);
-    expect(hosts.length).toBe(1);
-    expect(hosts[0]!.shadowRoot!.textContent).not.toContain("you follow");
-    const notes = document.querySelectorAll<HTMLElement>(NOTE_HOST_SELECTOR);
-    expect(notes.length).toBe(1);
-    expect(notes[0]!.parentElement!.classList.contains("collected-by")).toBe(true);
-    expect(notes[0]!.shadowRoot!.textContent).toContain("+1 more you follow");
+    const notes = Array.from(document.querySelectorAll<HTMLElement>(NOTE_HOST_SELECTOR));
+    const note = notes.find((n) => /more you follow/.test(n.shadowRoot!.textContent ?? ""))!;
+    expect(note.parentElement!.classList.contains("collected-by")).toBe(true);
+    expect(note.shadowRoot!.textContent).toBe("1 supporters·+1 more you follow"); // the track's own count; the album's list only adds to "you follow"
     stop();
     expect(document.querySelectorAll(NOTE_HOST_SELECTOR).length).toBe(0);
   });

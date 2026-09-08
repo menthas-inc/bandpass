@@ -65,8 +65,11 @@ export interface StoryCard {
   fanName: string;
   /** The fan's avatar as Bandcamp prints it, only from Bandcamp's image host; null otherwise. Read, never stored. */
   fanImage: string | null;
-  /** Bandcamp's "supported by" block beside the art; the follow note mounts under it. */
+  /** Bandcamp's "supported by" block beside the art, and its header line; the supporters note mounts between the header and the thumbs. */
   supportedBy: HTMLElement | null;
+  supportedByHeader: HTMLElement | null;
+  /** Bandcamp's play control inside the art; Bandpass covers it with its own state while it plays. */
+  playButton: HTMLElement | null;
   /** The track the card plays (the featured track of an album story); 0 when absent. */
   featuredTrackId: number;
   /** Bandcamp's wishlist block under the art (`.collect-item`, class `wishlisted` when it is, `purchased` when owned). */
@@ -94,6 +97,8 @@ const markable = (art: HTMLElement | null): HTMLElement | null => (art && !art.c
 const FAN_NAME = ".story-title a.fan-name";
 const FAN_IMAGE = ":scope > .story-sidebar img.fan-image";
 const SUPPORTED_BY = ".collected-by";
+const SUPPORTED_BY_HEADER = ".collected-by-header";
+const PLAY_BUTTON = ".play-button";
 // Bandcamp serves avatars from one image host; anything else is not an avatar we will show.
 const IMAGE_HOST = /^https:\/\/f4\.bcbits\.com\/img\/[A-Za-z0-9_./-]+$/;
 const COLLECT = ".tralbum-wrapper-collect-controls .collect-item";
@@ -138,6 +143,8 @@ export function stories(list: HTMLOListElement): StoryCard[] {
       fanName: (item.querySelector(FAN_NAME)?.textContent ?? "").trim(),
       fanImage: fanImageOf(li),
       supportedBy: item.querySelector<HTMLElement>(SUPPORTED_BY),
+      supportedByHeader: item.querySelector<HTMLElement>(`${SUPPORTED_BY} > ${SUPPORTED_BY_HEADER}`),
+      playButton: item.querySelector<HTMLElement>(`${STORY_ART} ${PLAY_BUTTON}`),
       featuredTrackId: int(item.dataset.trackid) ?? 0,
       collect: item.querySelector<HTMLElement>(COLLECT),
       collectList: item.querySelector<HTMLUListElement>(`${COLLECT} > ul`),

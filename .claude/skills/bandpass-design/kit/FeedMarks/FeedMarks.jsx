@@ -28,13 +28,42 @@ export function StoryBadge({ supporters, following, label = 'more you follow', c
   );
 }
 
-/* Tier 3 — the card whose track is in the Bandpass player right now. */
+/* Tier 3 — the card whose track is in the Bandpass player right now. Bigger than the
+   other chips: it is the one thing on the art that answers "is this the one playing?". */
 export function NowPlaying({ playing = true, inline = false, corner = 'top-left' }) {
   const pos = corner === 'top-right' ? { top: 0, right: 0 } : { top: 0, left: 0 };
   return (
-    <div aria-hidden="true" style={{ ...place(inline, pos), pointerEvents: 'none', background: BP.ochreLight }}>
-      <IconMark size={12} fill={BP.ink} />
-      <span style={{ ...mono, color: BP.ink }}>{playing ? 'playing' : 'paused'}</span>
+    <div aria-hidden="true" style={{ ...place(inline, pos), pointerEvents: 'none', background: BP.ochreLight, padding: '8px 12px', gap: 8 }}>
+      <IconMark size={16} fill={BP.ink} />
+      <span style={{ font: `13px/1 ${BP.mono}`, fontVariantNumeric: 'tabular-nums', color: BP.ink }}>{playing ? 'playing' : 'paused'}</span>
+    </div>
+  );
+}
+
+/* Tier 3 — Bandpass's state drawn over Bandcamp's own play control on the art while the
+   card is in the player: the host's glyph would otherwise keep showing "play" for a track
+   that is playing. Sized and placed by the caller to the host control's box. */
+export function PlayCover({ playing = true, box = { left: 0, bottom: 0, width: 57, height: 57 } }) {
+  return (
+    <div aria-hidden="true" style={{ position: 'absolute', left: box.left, bottom: box.bottom, width: box.width, height: box.height, display: 'flex', alignItems: 'center', justifyContent: 'center', background: BP.ochreLight, color: BP.ink, pointerEvents: 'none' }}>
+      {playing
+        ? <svg width="18" height="20" viewBox="0 0 12 14" fill="currentColor" aria-hidden="true"><rect x="0" y="0" width="4" height="14"></rect><rect x="8" y="0" width="4" height="14"></rect></svg>
+        : <svg width="18" height="20" viewBox="0 0 12 14" fill="currentColor" aria-hidden="true"><polygon points="0,0 12,7 0,14"></polygon></svg>}
+    </div>
+  );
+}
+
+/* Tier 3 — the line between Bandcamp's "supported by" and its thumbs: how many bought it,
+   and how many more of them you follow beyond the story's own buyer. */
+export function SupportersNote({ supporters, following, label = 'more you follow' }) {
+  const more = following != null && following > 1 ? following - 1 : 0;
+  if (supporters == null && !more) return null;
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 6, margin: '2px 0 8px', fontFamily: BP.ui }}>
+      <IconMark size={11} />
+      {supporters != null ? <span style={{ ...numeric, fontSize: 12, color: BP.ink }}>{group(supporters)} supporters</span> : null}
+      {supporters != null && more ? <span style={{ font: `400 12px/1.3 ${BP.ui}`, color: BP.muted }}>·</span> : null}
+      {more ? <span style={{ font: `500 12px/1.3 ${BP.ui}`, color: BP.ink }}>+{more} {label}</span> : null}
     </div>
   );
 }
@@ -43,13 +72,14 @@ export function NowPlaying({ playing = true, inline = false, corner = 'top-left'
    in the Bandpass queue. Ink on the host's surface; the mark says whose it is. */
 export function QueueButton({ onClick, queued = false, label = 'Queue', queuedLabel = 'Queued' }) {
   const [h, setH] = React.useState(false);
-  /* Ochre at rest so it reads as ours and as a control beside Bandcamp's blue links; once
-     queued it stays focusable (aria-disabled) so a keyboard user is not dropped. */
+  /* Sits in Bandcamp's own "buy now · wishlist" row, so it takes that row's size and baseline
+     (font: inherit through the host) and adds only our weight and colour. Ochre at rest so it
+     reads as ours and as a control beside the blue links; once queued it stays focusable. */
   return (
     <button type="button" onClick={queued ? undefined : onClick} aria-disabled={queued ? 'true' : undefined} aria-label={queued ? `${queuedLabel} in Bandpass` : `${label} in Bandpass`}
       onMouseEnter={() => setH(true)} onMouseLeave={() => setH(false)}
-      style={{ display: 'inline-flex', alignItems: 'center', gap: 5, minHeight: 24, padding: '0 2px', border: 0, background: 'transparent', cursor: queued ? 'default' : 'pointer', font: `500 12px/1 ${BP.ui}`, color: queued ? BP.muted : (h ? BP.ink : BP.ochre), textDecoration: queued ? 'none' : 'underline', textDecorationColor: BP.ochre, textUnderlineOffset: 3 }}>
-      <IconMark size={10} fill={queued ? BP.muted : BP.ochre} />
+      style={{ display: 'inline', verticalAlign: 'baseline', padding: 0, margin: 0, border: 0, background: 'transparent', cursor: queued ? 'default' : 'pointer', font: 'inherit', fontWeight: 500, lineHeight: 'inherit', color: queued ? BP.muted : (h ? BP.ink : BP.ochre), textDecoration: queued ? 'none' : 'underline', textDecorationColor: BP.ochre, textUnderlineOffset: 3 }}>
+      <IconMark size={12} fill={queued ? BP.muted : BP.ochre} style={{ display: 'inline-block', verticalAlign: '-1px', marginRight: 5 }} />
       {queued ? queuedLabel : label}
     </button>
   );

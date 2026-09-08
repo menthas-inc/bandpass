@@ -2,8 +2,8 @@ import { BP } from '../theme.js';
 
 const box = (w, h) => ({ display: 'block', width: w, height: h, flexShrink: 0 });
 
-export function IconMark({ size = 14, fill = BP.ochre }) {
-  return <svg style={box(size, size)} viewBox="0 0 16 16" aria-hidden="true"><polygon points="1,13 4,4 12,4 15,13" fill={fill}></polygon></svg>;
+export function IconMark({ size = 14, fill = BP.ochre, style }) {
+  return <svg style={{ ...box(size, size), ...(style || {}) }} viewBox="0 0 16 16" aria-hidden="true"><polygon points="1,13 4,4 12,4 15,13" fill={fill}></polygon></svg>;
 }
 export function IconPrev({ size = 13 }) {
   return <svg style={box(size, size * 11 / 13)} viewBox="0 0 13 11" fill="currentColor" aria-hidden="true"><polygon points="12,0 4,5.5 12,11"></polygon><rect x="0" y="0" width="2.4" height="11"></rect></svg>;

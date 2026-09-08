@@ -17,7 +17,7 @@ export interface FilterRailProps {
   /** Omit to hide the New only switch entirely. */
   onNewOnly?: (on: boolean) => void;
   /** The heaviest buyers in the current feed, ranked by count. `on: false` hides them. Applies live. */
-  /** `avatarUrl` is rendered as an `<img>` (never a CSS url); the caller vets the host. */
+  /** `avatarUrl` is rendered as a 36 px `<img>` (never a CSS url); the caller vets the host. */
   fans?: Array<{ id: string | number; name: string; count: number; on?: boolean; avatarUrl?: string }>;
   /** Scroll height of the fan list. */
   fanListHeight?: number;

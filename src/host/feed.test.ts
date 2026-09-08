@@ -114,6 +114,8 @@ describe("stories (003 AC-8, AC-18)", () => {
     expect(all[0]!.fanId).toBeGreaterThan(0);
     expect(all[0]!.fanName.length).toBeGreaterThan(0);
     expect(all[0]!.supportedBy?.classList.contains("collected-by")).toBe(true);
+    expect(all[0]!.supportedByHeader?.classList.contains("collected-by-header")).toBe(true);
+    expect(all[0]!.playButton?.classList.contains("play-button")).toBe(true);
     expect(all[0]!.featuredTrackId).toBeGreaterThan(0);
     expect(all[0]!.collect?.classList.contains("collect-item")).toBe(true);
     expect(all[0]!.collectList?.tagName).toBe("UL");

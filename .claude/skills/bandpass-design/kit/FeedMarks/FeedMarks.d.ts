@@ -12,6 +12,12 @@ export interface StoryBadgeProps {
 export declare function StoryBadge(props: StoryBadgeProps): JSX.Element | null;
 
 export interface NowPlayingProps { playing?: boolean; inline?: boolean; corner?: 'top-left' | 'top-right' }
+export interface PlayCoverProps { playing?: boolean; box?: { left: number; bottom: number; width: number; height: number } }
+/** Bandpass's play state drawn over Bandcamp's own play control while the card is in the player. */
+export declare function PlayCover(props: PlayCoverProps): JSX.Element;
+export interface SupportersNoteProps { supporters?: number; following?: number; label?: string }
+/** The line between Bandcamp's "supported by" header and its thumbs: "30 supporters · +1 more you follow". */
+export declare function SupportersNote(props: SupportersNoteProps): JSX.Element | null;
 /** The chip on the card whose track is in the Bandpass player. */
 export declare function NowPlaying(props: NowPlayingProps): JSX.Element;
 

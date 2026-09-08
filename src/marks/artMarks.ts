@@ -6,7 +6,7 @@
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
-import { FollowedNote, NowPlaying, StoryBadge, TrackCount } from "@kit/FeedMarks/FeedMarks";
+import { NowPlaying, PlayCover, SupportersNote, TrackCount } from "@kit/FeedMarks/FeedMarks";
 import { findStoryList, observeStories, stories, type StoryCard } from "../host/feed";
 import type { Release } from "../host/release";
 import type { Task } from "../scheduler/queue";
@@ -15,7 +15,7 @@ import type { FeedInfo } from "../feed/info";
 import { debounce } from "../feed/debounce";
 
 export const MARKS_HOST_SELECTOR = '[data-bandpass="art-marks"]';
-export const NOTE_HOST_SELECTOR = '[data-bandpass="follow-note"]';
+export const NOTE_HOST_SELECTOR = '[data-bandpass="supporters-note"]';
 
 export interface ArtMarksDeps {
   enqueue(task: Task): Promise<void>;
@@ -37,7 +37,7 @@ function debug(message: string): void {
   if (import.meta.env.DEV) console.debug(`[bandpass] art marks: ${message}`);
 }
 
-interface Marks { trackCount?: number; supporters?: number; playing?: boolean }
+interface Marks { trackCount?: number; playing?: boolean; playBox?: { left: number; bottom: number; width: number; height: number } }
 
 export function startArtMarks(doc: Document, deps: ArtMarksDeps): () => void {
   const list = findStoryList(doc);
@@ -84,16 +84,28 @@ export function startArtMarks(doc: Document, deps: ArtMarksDeps): () => void {
     entry.host.remove();
   };
 
-  // On the art: track count and supporters. The followed count goes under "supported by" instead.
+  // On the art: the playing state (a chip at the top and a cover on Bandcamp's own play control) and the
+  // track count. Supporters moved beside "supported by", where the people they count are.
   const view = (card: StoryCard, m: Marks) => createElement(
     "div",
-    { style: { display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 4, pointerEvents: "none" } },
-    m.playing !== undefined ? createElement(NowPlaying, { playing: m.playing, inline: true }) : null,
-    // Three chips would crowd a 300 px art: while a card plays, the drawer carries its track count.
-    m.playing === undefined ? createElement(TrackCount, { count: m.trackCount, itemType: card.type === "a" ? "album" : "track", inline: true }) : null,
-    createElement("span", { style: { flex: "1 1 auto" } }),
-    createElement(StoryBadge, { supporters: m.supporters, inline: true }),
+    { style: { position: "relative", width: "100%", height: "100%", pointerEvents: "none" } },
+    createElement(
+      "div",
+      { style: { display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 4 } },
+      m.playing !== undefined ? createElement(NowPlaying, { playing: m.playing, inline: true }) : null,
+      m.playing === undefined ? createElement(TrackCount, { count: m.trackCount, itemType: card.type === "a" ? "album" : "track", inline: true }) : null,
+    ),
+    m.playing !== undefined && m.playBox ? createElement(PlayCover, { playing: m.playing, box: m.playBox }) : null,
   );
+  /** Bandcamp's play control's box inside the art, measured, so the cover lands on it whatever the stylesheet says. */
+  const playBox = (card: StoryCard) => {
+    const b = card.playButton; const art = card.art;
+    if (!b || !art) return undefined;
+    const w = b.offsetWidth || 57, h = b.offsetHeight || 57;
+    const left = b.offsetLeft || 0;
+    const bottom = Math.max(0, (art.offsetHeight || h) - ((b.offsetTop || 0) + h));
+    return { left, bottom, width: w, height: h };
+  };
 
   const notes = new Map<string, { host: HTMLElement; root: Root; last: number }>();
   const unmountNote = (id: string) => {
@@ -103,22 +115,25 @@ export function startArtMarks(doc: Document, deps: ArtMarksDeps): () => void {
     notes.delete(id);
     n.host.remove();
   };
-  const noteFor = (card: StoryCard, following: number | undefined) => {
+  const noteFor = (card: StoryCard, supporters: number | undefined, following: number | undefined) => {
     const id = card.key + "@" + card.fanId;
     const more = following !== undefined && following > 1 ? following : 0;
+    const sig = (supporters ?? -1) * 10_000 + more;
     const existing = notes.get(id);
-    if (!more || !card.supportedBy) { if (existing) unmountNote(id); return; }
+    if ((supporters === undefined && !more) || !card.supportedBy) { if (existing) unmountNote(id); return; }
     if (existing && existing.host.isConnected && card.supportedBy.contains(existing.host)) {
-      if (existing.last !== more) { existing.last = more; flushSync(() => existing.root.render(createElement(FollowedNote, { following: more }))); }
+      if (existing.last !== sig) { existing.last = sig; flushSync(() => existing.root.render(createElement(SupportersNote, { supporters, following: more || undefined }))); }
       return;
     }
     if (existing) unmountNote(id);
     const host = doc.createElement("div");
-    host.setAttribute("data-bandpass", "follow-note");
+    host.setAttribute("data-bandpass", "supporters-note");
     const root = createRoot(host.attachShadow({ mode: "open" }));
-    notes.set(id, { host, root, last: more });
-    flushSync(() => root.render(createElement(FollowedNote, { following: more })));
-    card.supportedBy.append(host);
+    notes.set(id, { host, root, last: sig });
+    flushSync(() => root.render(createElement(SupportersNote, { supporters, following: more || undefined })));
+    // Between Bandcamp's header line and its thumbs; after the header when it is there, first otherwise.
+    if (card.supportedByHeader && card.supportedByHeader.parentElement === card.supportedBy) card.supportedByHeader.after(host);
+    else card.supportedBy.prepend(host);
   };
 
   /** One host per card; re-renders in place when the marks change, mounts when the card is new or rebuilt. */
@@ -181,10 +196,11 @@ export function startArtMarks(doc: Document, deps: ArtMarksDeps): () => void {
         }
         const supporters = own?.total ?? deps.info.supportersOf(card.key);
         const now = deps.playing?.();
-        const marks: Marks = { trackCount: release && release.trackCount >= 2 ? release.trackCount : undefined, supporters, playing: now && now.key === card.key ? now.playing : undefined };
-        if (marks.trackCount === undefined && marks.supporters === undefined && marks.playing === undefined) unmountKey(card.key + "@" + card.fanId);
+        const playing = now && now.key === card.key ? now.playing : undefined;
+        const marks: Marks = { trackCount: release && release.trackCount >= 2 ? release.trackCount : undefined, playing, playBox: playing !== undefined ? playBox(card) : undefined };
+        if (marks.trackCount === undefined && marks.playing === undefined) unmountKey(card.key + "@" + card.fanId);
         else mountFor(card, marks);
-        noteFor(card, following);
+        noteFor(card, supporters, following);
       }
       debug(`scan: ${current.length} cards, ${roots.size} hosts, ${lists.size} lists`);
     } catch (e) {
