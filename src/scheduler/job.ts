@@ -14,8 +14,8 @@ export function trackJob(prev: Job | null, state: SchedulerState): Job {
 
 export interface JobRow { label: string; done: number; of: number }
 
-/** Null when there is nothing to show (idle, or background off). */
-export function jobRow(state: SchedulerState, job: Job, ctx: { background: boolean; now: number }): JobRow | null {
+/** Null when there is nothing to show (idle, or background off). `visible` false names the tab as what holds the queue: nothing fetches from a hidden tab. */
+export function jobRow(state: SchedulerState, job: Job, ctx: { background: boolean; now: number; visible?: boolean }): JobRow | null {
   if (!ctx.background) return null;
   const st = status(state, ctx.now);
   if (st.kind === "idle") return null;
@@ -23,6 +23,7 @@ export function jobRow(state: SchedulerState, job: Job, ctx: { background: boole
   const done = Math.max(0, of - job.remaining);
   switch (st.kind) {
     case "waiting": {
+      if (ctx.visible === false) return { label: "Waiting for this tab", done, of };
       const kinds = new Set(state.queue.map((t) => t.kind));
       const label = kinds.size > 1 ? "Fetching buyer lists and details" : kinds.has("release") ? "Fetching release details" : "Fetching buyer lists";
       return { label, done, of };

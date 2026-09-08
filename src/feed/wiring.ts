@@ -219,7 +219,10 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
     const onScheduler = (st: SchedulerState) => { schedulerState = st; job = trackJob(job, st); rail?.refresh(); };
     cleanups.push(onStateChanged(onScheduler));
     void readState().then(onScheduler).catch(() => undefined);
-    const backgroundRow = () => (schedulerState && job ? jobRow(schedulerState, job, { background, now: Date.now() }) : null);
+    const backgroundRow = () => (schedulerState && job ? jobRow(schedulerState, job, { background, now: Date.now(), visible: doc.visibilityState === "visible" }) : null);
+    const onVisible = () => rail?.refresh();
+    doc.addEventListener("visibilitychange", onVisible);
+    cleanups.push(() => doc.removeEventListener("visibilitychange", onVisible));
     rail = mountRail(doc, RailView, (width) => ({ rail: { ...controller.railProps(), width, background: backgroundRow() }, receipt: controller.receiptProps() }), getURL);
     void controller.start().catch((e) => { if (import.meta.env.DEV) console.debug(`[bandpass] rail start failed: ${(e as Error).name}: ${(e as Error).message}`); });
     cleanups.push(() => { controller.stop(); rail?.unmount(); });

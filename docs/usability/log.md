@@ -4,7 +4,7 @@ Newest first. One block per `/usability-test` run.
 
 ## Pending
 
-- 004 bar geometry (2026-09-08 evening): the 774 px bar under the cards with a mouse (are the two button groups close enough now), the one-column drawers on a long album, and the rail's overlap with the bar near 1539 px.
+- 004 one-column drawers on a long album (the bar's width and the rail's overlap were confirmed by the person).
 - 003 background row (2026-09-08): the queue's job row in the rail while a long Rebuild's buyer lists come in; whether the label and the 2 px progress read at a glance and stay quiet when idle.
 - 004 S8 (play from the sidebar, 2026-09-08): the person's own pass (the driver's pass is in run 1's follow-up below).
 
@@ -13,6 +13,7 @@ Newest first. One block per `/usability-test` run.
 **S7 Follow from the bar: pass** (the person): follow and unfollow both went through; the pill and the drawer's button agreed.
 **Media keys (AC-14): pass** (the person): play/pause on the keyboard's media key controlled the Bandpass player.
 **003 narrower floor: pass** (the person): the 216 px rail on a window between 1423 and 1539 px.
+**S3 rest, S6, popup (the person, later the same evening): pass.** Switch-off from the popup, the popup mini player on another bandcamp page, Bandcamp's own play on an album page pausing Bandpass, and the restore after a Chrome restart all passed. The 774 px bar under the cards: "good as is" with a mouse; the rail's clearance from the bar near 1539 px: fine.
 **7d Rebuild with the tab in front: pass** (the person). The person asked for the background queue's size and progress to be visible in the rail while the buyer lists come in; built the same evening as the rail's background row.
 **S8 Play from the sidebar: pass** (driver, Claude in Chrome, viewport 2056 px): a tile's play made a run of the four shown tiles, the cover landed on the 36 px button at 5 px from the tile's left and bottom edges, Next moved the cover to the next tile, Preview played the tile and opened the album drawer (three tracks, focus inside) with no iframe, "show more" revealed all forty. Bandcamp's audio stayed paused without a source throughout.
 **Handover: pass** (driver): dispatching `bandpass:handover` on the document took 21 Bandpass nodes to zero.

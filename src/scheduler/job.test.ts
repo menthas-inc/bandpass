@@ -41,4 +41,10 @@ describe("jobRow: what the rail shows for it", () => {
     const spent = state(9, { runs: Array.from({ length: 600 }, () => now - 1000) });
     expect(jobRow(spent, { total: 9, remaining: 9 }, { background: true, now })!.label).toBe("Done for this hour · 9 waiting");
   });
+  it("says the page is what holds the queue when the tab is hidden: nothing fetches from a hidden tab", () => {
+    expect(jobRow(state(37), { total: 120, remaining: 37 }, { background: true, now, visible: false })).toEqual({ label: "Waiting for this tab", done: 83, of: 120 });
+    expect(jobRow(state(37), { total: 120, remaining: 37 }, { background: true, now, visible: true })!.label).toBe("Fetching buyer lists");
+    // A pause or a spent budget is the reason whatever the tab does.
+    expect(jobRow(state(9, { backoff: { until: now + 5 * 60_000, attempt: 1 } }), { total: 9, remaining: 9 }, { background: true, now, visible: false })!.label).toBe("Paused · retrying in 5 min");
+  });
 });
