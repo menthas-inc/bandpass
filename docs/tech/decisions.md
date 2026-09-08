@@ -56,7 +56,7 @@ Bandpass starts from offload's harness, not its stack: the spec cycle, the revie
 - ✅ **Fans you follow ranks once, on Rebuild (2026-09-08, for 003).** Buyer lists arriving later never move cards under the reader (BP-1); the receipt offers Re-rank.
 - ✅ **`unlimitedStorage` is added in 003 (2026-09-08).** Buyer lists per item across a 30-day feed do not fit the 10 MB default, and an IndexedDB in the page would be bandcamp.com's origin. The permission grants no access and prompts nothing; per-store byte budgets and caps still apply. The manifest lock changes by that line.
 - ✅ **Four stores are local-only forever (2026-09-08, for 003).** Walked stories (reduced shape, no names or titles), buyer lists per item, and the seen record are never migrated by 005: they are a bulk copy of a feed and of other people's purchases, which BP-3 forbids leaving the device.
-- ✅ **Preact through `preact/compat` from 003 (2026-09-08).** The rail took the content script past 200 KB; the kit is untouched.
+- ✅ **Preact through `preact/compat` from 003 (2026-09-08).** The rail took the content script past 200 KB; the kit is untouched. Measured: 180 KB on React 18 before 003, 62 KB after the swap alone, 110 KB with the whole of 003.
 - ⚠️ **600 per hour is unmeasured.** The first 429 seen in the 003 usability pass is recorded in `FEED_REFERENCE.md` with the rate at the time, and the budget comes down if one appears. Bandcamp's own code reloads the page when its poll fails, so this matters more than a dropped chip.
 
 ## Open, in the order they block work
