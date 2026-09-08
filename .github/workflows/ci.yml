@@ -1,0 +1,31 @@
+# Lint, typecheck, test, and a production build whose manifest is diffed against
+# manifest.expected.json (BP-5). A fresh clone must pass this without a human step (AC-12).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      # .npmrc turns scripts off; the one we need is our own.
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm prepare
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
