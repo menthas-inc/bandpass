@@ -21,7 +21,7 @@ Bandpass starts from offload's harness, not its stack: the spec cycle, the revie
 
 ## Extension
 
-- 🔶 **WXT, TypeScript, Vitest, Playwright.** See `stack.md`. Confirm in the scaffold spec.
+- ✅ **WXT, TypeScript, React 18 with the kit as-is, Vitest, Playwright (2026-09-08).** The content-script bundle is measured in the scaffold spec; `preact/compat` is the fallback only if it is heavy.
 - ✅ **Shadow DOM roots for injected UI, brand tokens as custom properties on the root.**
 - ✅ **Typed message bus, one schema per message, the worker as the only server client.**
 - ✅ **Local first: write to extension storage, sync later, show pending.** (BP-7)
@@ -29,10 +29,10 @@ Bandpass starts from offload's harness, not its stack: the spec cycle, the revie
 - ✅ **Direction 1A, in the margins (2026-09-08).** The design settled on Bandpass staying outside Bandcamp's 975 px block: `FilterRail` in the left gutter (216 px, fixed, hides below about 1250 px), `PlayerBar` fixed at the bottom (104 px, with `QueueDrawer` and `AlbumDrawer` opening upward), `FeedReceipt` above the story list, and `StoryBadge` / `TrackCount` chips on the art. The Chrome side panel is not part of this design; the surfaces card stays as reference. *Rejected: 1B, toolbar over the feed plus a player docked in the sidebar, which pushes Bandcamp's own modules down; 1C, a Bandpass route beside the feed, which needs its own empty, loading and pagination states.* The record is `explorations/feed-directions.html` in the design system.
 - ✅ **The kit is React 18 with inline styles and no stylesheet (2026-09-08).** Seven components under `.claude/skills/bandpass-design/kit/`, each with a `.d.ts` contract. That settles the injected runtime question in favour of React; Preact through `preact/compat` stays an option if the content-script bundle measures badly, since nothing in the kit needs more than hooks and fragments.
 - 🔶 **Kit components mount into shadow roots anyway.** The kit avoids class names so Bandcamp's CSS cannot reach it, but a shadow root at each mount point costs nothing and also stops inherited properties (`font`, `color`, `line-height`) from leaking in. Keep both.
-- ⚠️ **Playback continuity across navigation.** The design draws the player *in the page*, and every Bandcamp click is a full page load, so a bar that owns its own `<audio>` stops the music on navigation, exactly like Bandcamp's player. The design's queue and "up next" assume it does not. Three ways out: (a) audio plays in an **offscreen document** owned by the worker, the queue and position live in storage, and the in-page bar is a stateless view that re-mounts on every load and re-attaches; (b) the Chrome side panel hosts audio and a copy of the bar; (c) accept that navigation stops playback. **Recommendation: (a).** It keeps the design as drawn and gives it the one thing Bandcamp cannot. Cost: an offscreen document, a media-session shim, and the bar becoming a pure projection of worker state. Blocks the player spec.
-- ⚠️ **What marks a story seen.** Scrolled past, played, or explicit dismissal. Scrolled past is the least work for the person and the easiest to get wrong. Blocks `New only`.
+- ✅ **Playback lives in an offscreen document (2026-09-08).** The worker owns an offscreen page holding the `<audio>` element; the queue, current track and position live in `chrome.storage`; the in-page `PlayerBar` is a stateless projection that re-mounts on every page load and re-attaches to whatever is playing. Music survives Bandcamp's full-page navigations, which is the one thing Bandcamp's own player cannot do. *Rejected: hosting audio in the side panel (a second surface the person must keep open) and in-page audio that stops on navigation.* Cost accepted: an offscreen document, a media-session shim, and a message protocol between bar, worker and offscreen page.
+- ✅ **A story is seen once its track has played for at least 10 seconds (2026-09-08).** Nothing else marks it: not scrolling past, not opening the drawer, not a visit timestamp. Keyed by `tralbum_type + tralbum_id`, written by the playback side when the threshold passes. *Rejected: scrolled-past (hides things nobody looked at) and last-visit baseline (confusing in long sessions).*
 - ⚠️ **Resetting the seen baseline.** `New only` degrades without a "Mark all as seen" action. The rail footer, beside Reset, is the natural home; not drawn yet.
-- ⚠️ **Where the ranking window ends.** "Fans you follow" is only meaningful over a range that has actually been fetched, 20 stories per call, on explicit action (BP-2). The receipt has to say when the range exceeds what is loaded.
+- ✅ **Reordering fetches exactly the chosen range, on explicit action (2026-09-08).** Picking a range and pressing Rebuild walks `fan_dash_feed_updates` back 20 stories at a time until the range is covered, shows progress, and stops. Nothing is fetched in the background or on page load (BP-2). The receipt states what was loaded; if the walk is cut short (429, network), it says so and ranks what it has. *Rejected: reordering only what is already on the page (incomplete ranges) and a fixed story cap (over- or under-fetches by range).*
 - ⚠️ **Album track counts.** Not in the feed payload. A per-release cache filled when a release page is visited, or drop `TrackCount` on stories whose release has not been seen.
 
 ## Server
@@ -41,8 +41,6 @@ Bandpass starts from offload's harness, not its stack: the spec cycle, the revie
 
 ## Open, in the order they block work
 
-1. Playback continuity across navigation (blocks the player spec; recommendation above).
-2. What marks a story seen, and the reset action (blocks `New only`).
-3. Where the ranking window ends (blocks the reorder spec's receipt copy).
-4. Server stack and auth (blocks sync and every cross-device feature; nothing in direction 1A needs it yet).
-5. Album track counts (blocks `TrackCount` only).
+1. Resetting the seen baseline: is there a "Mark all as seen" action, and where (blocks the rail footer).
+2. Album track counts: per-release cache or drop `TrackCount` until the release has been visited (blocks `TrackCount` only).
+3. Server stack and auth (blocks sync and every cross-device feature; nothing in direction 1A needs it yet).

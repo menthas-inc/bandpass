@@ -4,14 +4,14 @@
 
 ## Surfaces
 
-- **Extension** (Chrome, Manifest V3): content scripts on `*://*.bandcamp.com/*`, a background service worker, a side panel, an action popup, an offscreen document if we ever own audio playback.
+- **Extension** (Chrome, Manifest V3): content scripts on `*://*.bandcamp.com/*`, a background service worker, an action popup, and an offscreen document that owns audio playback (decided 2026-09-08). The side panel is reserved, not built.
 - **Server**: our API for accounts, sync and features Bandcamp does not have. ⚠️ Language, host and datastore are open, see `decisions.md`.
 
 ## Extension
 
-- 🔶 **TypeScript, strict.**
-- 🔶 **WXT** as the build and dev harness (Vite underneath, MV3-aware, handles the manifest, HMR for the side panel and popup, and produces the unpacked build the usability tester loads). *Alternative: CRXJS. Plain Vite plus a hand-written manifest is the fallback if either misbehaves.*
-- 🔶 **Preact or plain DOM for injected UI**, React for the side panel and popup. Injected nodes must be cheap and must not drag a framework runtime into every Bandcamp page. Decide in the scaffold spec after measuring the injected bundle.
+- ✅ **TypeScript, strict.**
+- ✅ **WXT** as the build and dev harness (Vite underneath, MV3-aware, handles the manifest, HMR for the side panel and popup, and produces the unpacked build the usability tester loads). *Alternative: CRXJS. Plain Vite plus a hand-written manifest is the fallback if either misbehaves.*
+- ✅ **React 18 everywhere, the kit as-is.** The injected bundle is measured in the scaffold spec; `preact/compat` is the fallback if it is heavy.
 - 🔶 **Shadow DOM for every injected Bandpass root**, so Bandcamp's global CSS cannot restyle us and ours cannot leak. Brand tokens are set as custom properties on the root.
 - ✅ **One adapter folder**, `src/host/`, owning selectors, page-data reads and Bandcamp endpoint calls (BP-4). Fixtures come from `research/`.
 - ✅ **Storage**: `chrome.storage.local` for settings and small state, IndexedDB (via `idb`) for anything list-shaped. `chrome.storage.session` for per-session caches. Never the worker's memory (BP-8).
