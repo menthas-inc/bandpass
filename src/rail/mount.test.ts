@@ -34,7 +34,7 @@ describe("mountRail (003 AC-1, AC-4)", () => {
     expect(host.shadowRoot!.textContent).toContain("10 shown");
     expect(host.style.position).toBe("fixed");
     expect(host.style.left).toBe("8px");
-    expect(host.style.width).toBe("238px");
+    expect(host.style.width).toBe("274px");
     expect(host.style.maxHeight).toMatch(/^calc\(100vh - \d+px\)$/);
     expect(host.style.zIndex).toBe("2147482000");
     expect(document.querySelectorAll("style, link[rel=stylesheet]").length).toBe(0);
@@ -46,7 +46,7 @@ describe("mountRail (003 AC-1, AC-4)", () => {
     expect(h.mounted()).toBe(false);
   });
   it("is not mounted under the breakpoint and follows the media query both ways", () => {
-    expect(MIN_VIEWPORT).toBe(975 + 2 * (8 + 238));
+    expect(MIN_VIEWPORT).toBe(975 + 2 * (8 + 274));
     const mql = fakeMatchMedia(false);
     const h = mountRail(document, View, () => ({ n: 1 }));
     expect(document.querySelectorAll(RAIL_HOST_SELECTOR).length).toBe(0);

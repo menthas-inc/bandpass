@@ -10,6 +10,7 @@ import { updateState } from "../scheduler/store";
 import { startArtMarks } from "../marks/artMarks";
 import { mountRail, type RailHandle } from "../rail/mount";
 import { RailView } from "../rail/RailView";
+import { showCurtain } from "../rail/curtain";
 import { RailController } from "../rail/controller";
 import { collection } from "./collectionCache";
 import { getCollectorsMany, onCollectorsChanged } from "./collectorsStore";
@@ -77,8 +78,9 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
       doc, list, fanId, holder, newestStoryDate: pageData.newestStoryDate, info,
       render: () => rail?.refresh(),
       onBusy: (busy) => { rebuilding = busy; if (!busy) void updateState((s) => s).catch(() => undefined); /* wakes the executor */ },
-      // After a Rebuild the page has scrolled to the bottom loading cards; bring the list's top back.
-      scrollToReceipt: () => { try { list.scrollIntoView({ block: "start" }); } catch { /* fine */ } },
+      // After a Rebuild the page has scrolled to the bottom loading cards; go all the way back up.
+      scrollToReceipt: () => { try { window.scrollTo(0, 0); } catch { /* fine */ } },
+      curtain: (text, onCancel) => showCurtain(doc, text, onCancel),
       collection,
     });
     rail = mountRail(doc, RailView, () => ({ rail: controller.railProps(), receipt: controller.receiptProps() }), getURL);

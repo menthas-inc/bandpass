@@ -53,8 +53,6 @@ function pair(cards: StoryCard[], walked: WalkedStory[]): Row[] {
 export function rank(cards: StoryCard[], walked: WalkedStory[], selection: Selection, ctx: RankContext, opts: RankOptions = {}): Ranked {
   const fanCut = opts.fanCut ?? 20;
   const rows = pair(cards, walked);
-  const bought = new Map<string, number>();
-  for (const r of rows) bought.set(r.card.key, (bought.get(r.card.key) ?? 0) + 1);
 
   const following = new Map<string, number>();
   let knownLists = 0, unknownLists = 0;
@@ -78,10 +76,7 @@ export function rank(cards: StoryCard[], walked: WalkedStory[], selection: Selec
   const desc = (f: (r: Row) => number) => (a: Row, b: Row) => f(b) - f(a) || byIndex(a, b);
   const sorters: Record<Selection["order"], (a: Row, b: Row) => number> = {
     newest: (a, b) => date(b) - date(a) || byIndex(a, b),
-    // Times bought ties on almost every item in a short range; supporters break the tie.
-    bought: (a, b) => (bought.get(b.card.key) ?? 0) - (bought.get(a.card.key) ?? 0) || (b.data?.supporters ?? 0) - (a.data?.supporters ?? 0) || byIndex(a, b),
     supporters: desc((r) => r.data?.supporters ?? 0),
-    price: desc((r) => r.data?.price ?? 0),
     following: (a, b) => {
       const ka = a.following !== null, kb = b.following !== null;
       if (ka !== kb) return ka ? -1 : 1;

@@ -85,10 +85,10 @@ describe("art marks (003 AC-12, AC-14)", () => {
     expect(first.getAttribute("aria-hidden")).toBe("true");
     expect(first.shadowRoot!.textContent).toContain("9 tracks");
     expect(first.shadowRoot!.textContent).toContain("3 supporters");
-    expect(first.shadowRoot!.textContent).toContain("1 you follow");
+    expect(first.shadowRoot!.textContent).not.toContain("you follow"); // one followed buyer is the story itself
     expect(hosts[1]!.shadowRoot!.textContent).not.toContain("tracks");
     expect(hosts[1]!.shadowRoot!.textContent).toContain("1 supporters");
-    expect(hosts[1]!.shadowRoot!.textContent).toContain("0 you follow");
+    expect(hosts[1]!.shadowRoot!.textContent).not.toContain("you follow");
     stop();
     expect(document.querySelectorAll(MARKS_HOST_SELECTOR).length).toBe(0);
   });
@@ -112,7 +112,7 @@ describe("art marks (003 AC-12, AC-14)", () => {
     await new Promise((r) => setTimeout(r, 0));
     const hosts = document.querySelectorAll<HTMLElement>(MARKS_HOST_SELECTOR);
     expect(hosts.length).toBe(1);
-    expect(hosts[0]!.shadowRoot!.textContent).toContain("2 you follow");
+    expect(hosts[0]!.shadowRoot!.textContent).toContain("+1 others you follow");
     stop();
   });
 });

@@ -75,7 +75,7 @@ function FanRow({ fan, onToggle, onOnly }) {
    Only Order and Range set `dirty`: they need more of the feed than the page holds.
    Filters, fans and New only apply live. */
 export function FilterRail({
-  width = 238, maxHeight, receipt, orders = [], order, ranges = [], range, filters = [],
+  width = 274, maxHeight, receipt, orders = [], order, ranges = [], range, filters = [],
   newOnly = false, newCount, onNewOnly,
   fans = [], fanListHeight = 196, otherFans = 0, otherCount = 0, otherOn = true,
   shown = 0, total = 0, dirty = false,

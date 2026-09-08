@@ -10,7 +10,7 @@ Zones refer to `surfaces/injected-zones.html`.
 
 | Component | Zone | Mount |
 |---|---|---|
-| `FilterRail` | A · left gutter | Container prepended to `body`, `position: fixed`, `left: 8px`, top aligned to `#dash-container`. 238 px wide, sticky, viewport-bounded. |
+| `FilterRail` | A · left gutter | Container prepended to `body`, `position: fixed`, `left: 8px`, top aligned to `#dash-container`. 274 px wide, sticky, viewport-bounded (needs a 1539 px viewport). |
 | `PlayerBar` | F · fixed bottom bar | Container appended to `body`, `position: fixed`, full width. 104 px tall (3 border + 56 transport + 45 scrubber). Reserve it with `padding-bottom` on `#pgBd` so the last story is reachable. |
 | `QueueDrawer` / `AlbumDrawer` | inside `PlayerBar` | Passed as `children`; opens upward, so the feed never reflows. |
 | `FeedReceipt` | inside `FilterRail` | Passed as the rail's `receipt` prop, `compact`, so it sticks with the rail. The same node shows Rebuild's progress. |

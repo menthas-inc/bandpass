@@ -122,3 +122,17 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Is:** It always reads "Rebuild feed" (filled ochre light when order or range changed, outlined otherwise; "Cancel scan" while scanning). Counts live in the receipt.
 **Why:** The person asked what "110 of 110" was for; a count that is also the primary action is two things in one control.
 **Design system impact:** `FilterRail.jsx` footer; `dirty` now only changes the fill. Times bought also breaks ties by supporter count (`docs/specs/003-rail-and-marks/feature-spec.md` AC-9), because in a short range almost every item is bought once and the order looked random.
+
+### 2026-09-08 · The badge counts the others, the orders shrink, the rail is 274 px
+**Surface:** Host page (StoryBadge, FilterRail)
+**Was:** `StoryBadge` read "48 supporters · 1 you follow"; Order offered Newest first, Fans you follow, Times bought, Supporters, Price; rail 238 px.
+**Is:** Every story is in the feed because someone you follow bought it, so one is the floor: the badge now reads "+2 others you follow" and says nothing about following when the story's buyer is the only one. Order is Newest first, Bought by fans you follow, Supporters: Times bought duplicated Supporters in practice and Price was noise. The rail is 274 px (15 % more) and needs a 1539 px viewport.
+**Why:** The person's read of the first live feed.
+**Design system impact:** `StoryBadge` `following` semantics and default label in `FeedMarks.jsx`/`.d.ts`; `--rail-w` 274; demo orders in `kit/demo-data.js` and `card.html` still list the old five and want trimming on the next sync; the breakpoint note in `docs/IMPLEMENTATION.md`.
+
+### 2026-09-08 · A curtain over the page while Bandcamp loads the cards
+**Surface:** Host page (new, `src/rail/curtain.ts`)
+**Was:** During Rebuild's load phase the page scrolled itself to the bottom repeatedly in full view.
+**Is:** A paper curtain (fixed, full page, under the rail) with the mark, "Loading cards · N of M", one line saying the page is scrolling on its own, and Cancel. It drops after the reorder, and the page returns to the top. The rail's receipt row shows the same progress throughout.
+**Why:** The person: the jitter is expected but not worth watching; show that Bandpass is building and hide the jumping.
+**Design system impact:** A new tier-1 piece not yet in the kit: add a `Curtain` component (paper at 0.96, ground panel with the ochre top edge) on the next sync; tokens only in the code today.

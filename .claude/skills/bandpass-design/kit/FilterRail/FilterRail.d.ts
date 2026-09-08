@@ -1,5 +1,5 @@
 export interface FilterRailProps {
-  /** 238 px since 2026-09-08 (was 216). */
+  /** 274 px since 2026-09-08 (was 216, then 238). */
   width?: number;
   /** The receipt (or Rebuild's progress) rendered as the rail's first row, so it sticks with the rail. */
   receipt?: JSX.Element | null;

@@ -1,7 +1,7 @@
 export interface StoryBadgeProps {
   /** Total supporters for the item. Omit to hide. */
   supporters?: number;
-  /** How many of those you follow — what the reordered feed ranks on. Omit to hide. */
+  /** How many of those you follow, the story's own buyer included. Shown as "+N-1 others you follow"; one or fewer shows nothing. */
   following?: number;
   label?: string;
   corner?: 'top-right' | 'top-left';

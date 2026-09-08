@@ -19,7 +19,7 @@ import { DEFAULT_SELECTION, getSelection, isDefaultSelection, onSelectionChanged
 import { walk as defaultWalk, type WalkStop } from "../feed/walk";
 import { readWalk, type Walk } from "../feed/walkStore";
 
-export const ORDER_LABELS: Record<Order, string> = { newest: "Newest first", following: "Fans you follow", bought: "Times bought", supporters: "Supporters", price: "Price" };
+export const ORDER_LABELS: Record<Order, string> = { newest: "Newest first", following: "Bought by fans you follow", supporters: "Supporters" };
 export const RANGE_LABELS: Record<Range, string> = { "24h": "24h", "3d": "3d", "7d": "7d", "14d": "14d", "30d": "30d" };
 const RANGE_LONG: Record<Range, string> = { "24h": "last 24 hours", "3d": "last 3 days", "7d": "last 7 days", "14d": "last 14 days", "30d": "last 30 days" };
 const FILTER_LABELS = { notOwned: "Not in my collection", purchasable: "Purchasable", albumsOnly: "Albums only" } as const;
@@ -37,6 +37,8 @@ export interface ControllerDeps {
   /** Rebuild running or not: the background queue pauses for the whole of it (one request stream). */
   onBusy?(busy: boolean): void;
   scrollToReceipt(): void;
+  /** A full-page curtain while Bandcamp's loader is driven: shown at the load phase, updated with progress, hidden after the apply. */
+  curtain?(text: string, onCancel: () => void): { update(text: string): void; hide(): void };
   walk?: typeof defaultWalk;
   loadCards?: typeof defaultLoadCards;
   collection?: typeof readCollection;
@@ -179,6 +181,8 @@ export class RailController {
     const walkFn = this.d.walk ?? defaultWalk;
     const loadFn = this.d.loadCards ?? defaultLoadCards;
     let walkStopped = "covered" as WalkStop; let loadStopped = "covered" as LoadStop;
+    // A holder, not a let: the closures below assign it and TypeScript would otherwise narrow it to null.
+    const curtain: { current: { update(text: string): void; hide(): void } | null } = { current: null };
     const result = await runRebuild({
       walk: async () => {
         const r = await walkFn({
@@ -189,8 +193,11 @@ export class RailController {
         return { stopped: r.stopped, inRange: r.inRange };
       },
       loadCards: async (wanted) => {
-        this.progress = { label: "Loading cards", done: 0, of: Math.min(wanted, SCHEDULER.renderCap), paused: false }; this.d.render();
-        loadStopped = await loadFn({ list: this.d.list, wanted, cap: SCHEDULER.renderCap, signal: ac.signal, onProgress: (p) => { this.progress = { label: "Loading cards", done: p.loaded, of: p.wanted, paused: false }; this.d.render(); } });
+        const of = Math.min(wanted, SCHEDULER.renderCap);
+        this.progress = { label: "Loading cards", done: 0, of, paused: false }; this.d.render();
+        curtain.current = this.d.curtain?.(`Loading cards · 0 of ${of}`, this.cancel) ?? null;
+        loadStopped = await loadFn({ list: this.d.list, wanted, cap: SCHEDULER.renderCap, signal: ac.signal, onProgress: (p) => { this.progress = { label: "Loading cards", done: p.loaded, of: p.wanted, paused: false }; curtain.current?.update(`Loading cards · ${p.loaded} of ${p.wanted}`); this.d.render(); } });
+        curtain.current?.update("Reordering");
         return loadStopped;
       },
       matches: () => (this.snap ? matches(this.d.list, this.snap) : true),
@@ -207,6 +214,7 @@ export class RailController {
       },
       scrollToReceipt: () => this.d.scrollToReceipt(),
     });
+    curtain.current?.hide();
     this.progress = null; this.abort = null;
     this.d.onBusy?.(false);
     if (!result.ok) {

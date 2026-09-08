@@ -52,9 +52,9 @@ describe("FilterRail accessibility (003 AC-4)", () => {
   });
   it("footer always reads Rebuild feed (filled when dirty), Cancel scan while scanning; undo replaces Mark all as seen; the receipt rides inside", () => {
     const onApply = vi.fn(), onCancel = vi.fn(), onUndo = vi.fn();
-    const { getByText, rerender, queryByText, container } = render(<FilterRail {...base} onApply={onApply} onCancel={onCancel} onMarkAllSeen={() => undefined} receipt={<FeedReceipt compact orderLabel="price" shown={3} total={3} olderHidden={80} />} />);
+    const { getByText, rerender, queryByText, container } = render(<FilterRail {...base} onApply={onApply} onCancel={onCancel} onMarkAllSeen={() => undefined} receipt={<FeedReceipt compact orderLabel="supporters" shown={3} total={3} olderHidden={80} />} />);
     expect((getByText("Rebuild feed") as HTMLElement).style.background).not.toContain("239");
-    expect(container.textContent).toContain("Reordered by price · 3 stories · 80 older hidden");
+    expect(container.textContent).toContain("Reordered by supporters · 3 stories · 80 older hidden");
     rerender(<FilterRail {...base} dirty onApply={onApply} onCancel={onCancel} onMarkAllSeen={() => undefined} />);
     fireEvent.click(getByText("Rebuild feed"));
     expect(onApply).toHaveBeenCalled();
@@ -101,6 +101,10 @@ describe("FeedReceipt and chips (003 AC-11, AC-14)", () => {
     expect(chips.length).toBe(2);
     for (const c of chips) { expect((c as HTMLElement).style.position).toBe("static"); expect((c as HTMLElement).style.pointerEvents).toBe("none"); }
     expect(container.textContent).toContain("1 234 supporters");
+    expect(container.textContent).toContain("+6 others you follow");
+    const { container: one } = render(<StoryBadge inline supporters={5} following={1} />);
+    expect(one.textContent).toContain("5 supporters");
+    expect(one.textContent).not.toContain("you follow");
     expect(container.textContent).toContain("9 tracks");
   });
 });

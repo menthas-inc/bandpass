@@ -11,17 +11,19 @@ const mono = { font: `11px/1 ${BP.mono}`, fontVariantNumeric: 'tabular-nums' };
 const group = (n) => (n == null ? '' : String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' '));
 
 /* Tier 3 — one ink chip on the host's own artwork, nothing else touched.
-   Total supporters first, then the slice of them you follow: the second number is
-   what the feed is ranked by, the first is what tells you whether 7 is a lot. */
-export function StoryBadge({ supporters, following, label = 'you follow', corner = 'top-right', inline = false }) {
-  if (supporters == null && following == null) return null;
+   Total supporters first, then the slice of them you follow. Every story is in the
+   feed because someone you follow bought it, so one is the floor and says nothing;
+   the chip speaks only of the others: "+2 others you follow". */
+export function StoryBadge({ supporters, following, label = 'others you follow', corner = 'top-right', inline = false }) {
+  const others = following != null && following > 1 ? following - 1 : null;
+  if (supporters == null && others == null) return null;
   const pos = corner === 'top-left' ? { top: 0, left: 0 } : { top: 0, right: 0 };
   return (
     <div aria-hidden="true" style={{ ...place(inline, pos), pointerEvents: 'none' }}>
       <IconMark size={12} fill={BP.ochreLight} />
       {supporters != null ? <span style={{ ...mono, color: BP.paper }}>{group(supporters)} supporters</span> : null}
-      {supporters != null && following != null ? <span style={{ ...mono, color: 'rgba(241,239,232,.35)' }}>·</span> : null}
-      {following != null ? <span style={{ ...mono, color: BP.ochreLight }}>{following} {label}</span> : null}
+      {supporters != null && others != null ? <span style={{ ...mono, color: 'rgba(241,239,232,.35)' }}>·</span> : null}
+      {others != null ? <span style={{ ...mono, color: BP.ochreLight }}>+{others} {label}</span> : null}
     </div>
   );
 }
