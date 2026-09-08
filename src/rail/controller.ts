@@ -4,7 +4,8 @@
 // moves cards, and only after the walk and Bandcamp's own loader are done.
 import type { FilterRailProps } from "@kit/FilterRail/FilterRail";
 import type { FeedReceiptProps } from "@kit/FeedMarks/FeedMarks";
-import { observeStories, stories, type StoryCard } from "../host/feed";
+import { countStories, observeStories, stories, type StoryCard } from "../host/feed";
+import { debounce } from "../feed/debounce";
 import { applyHidden, applyOrder, matches, restore, snapshot } from "../host/reorder";
 import { SCHEDULER } from "../scheduler/config";
 import { collection as readCollection } from "../feed/collectionCache";
@@ -22,6 +23,7 @@ export const ORDER_LABELS: Record<Order, string> = { newest: "Newest first", fol
 export const RANGE_LABELS: Record<Range, string> = { "24h": "24h", "3d": "3d", "7d": "7d", "14d": "14d", "30d": "30d" };
 const RANGE_LONG: Record<Range, string> = { "24h": "last 24 hours", "3d": "last 3 days", "7d": "last 7 days", "14d": "last 14 days", "30d": "last 30 days" };
 const FILTER_LABELS = { notOwned: "Not in my collection", purchasable: "Purchasable", albumsOnly: "Albums only" } as const;
+export const DATA_DEBOUNCE_MS = 1_500;
 
 export interface ControllerDeps {
   doc: Document;
@@ -43,6 +45,10 @@ export interface ControllerDeps {
 
 interface Progress { label: string; done: number; of: number; paused: boolean }
 
+function debug(message: string): void {
+  if (import.meta.env.DEV) console.debug(`[bandpass] rail: ${message}`);
+}
+
 export class RailController {
   private selection: Selection = DEFAULT_SELECTION;
   private seen: Seen = {};
@@ -52,6 +58,8 @@ export class RailController {
   private collectionLoaded = false;
   private ranked: Ranked | null = null;
   private cards: StoryCard[] = [];
+  /** Bandcamp stories that are not a release or a track (band posts, packages): shown, never moved by us, counted. */
+  private others = 0;
   private snap: HTMLElement[] | null = null;
   private reordered = false;
   private applied: { order: Order; range: Range } = { order: "newest", range: "24h" };
@@ -76,7 +84,10 @@ export class RailController {
     this.d.info.absorbWalk(walkData);
     this.cleanups.push(onSelectionChanged(this.d.fanId, (s) => { this.selection = s; void this.recompute(); }));
     this.cleanups.push(onSeenChanged(this.d.fanId, (s) => { this.seen = s; void this.recompute(); }));
-    this.cleanups.push(onCollectorsChanged(() => void this.recompute()));
+    // Buyer lists land every couple of seconds for a long while; one pass per burst is plenty.
+    const onData = debounce(() => void this.recompute(), DATA_DEBOUNCE_MS);
+    this.cleanups.push(onCollectorsChanged(onData));
+    this.cleanups.push(() => onData.cancel());
     this.cleanups.push(observeStories(this.d.list, () => {
       if (this.reordered && this.snap && !matches(this.d.list, this.snap)) {
         this.reordered = false; this.snap = null; this.note = "Bandcamp reset the order";
@@ -172,7 +183,7 @@ export class RailController {
       walk: async () => {
         const r = await walkFn({
           fanId: this.d.fanId, holder: this.d.holder, untilSeconds: until, daysAsked: days, newestOnPage: this.d.newestStoryDate, signal: ac.signal,
-          onProgress: (p) => { this.progress = { label: p.paused ? "Paused" : "Scanning", done: Math.min(days, Math.floor(p.daysDone)), of: days, paused: p.paused }; this.d.render(); },
+          onProgress: (p) => { this.progress = { label: p.paused ? "Waiting for Bandcamp" : "Scanning", done: Math.min(days, Math.floor(p.daysDone)), of: days, paused: p.paused }; this.d.render(); },
         });
         this.walkData = r.walk; this.d.info.absorbWalk(r.walk); walkStopped = r.stopped;
         return { stopped: r.stopped, inRange: r.inRange };
@@ -236,8 +247,10 @@ export class RailController {
     const collectors = new Map<string, { fanIds: number[]; known: boolean }>();
     for (const [k, v] of stored) collectors.set(k, { fanIds: v.fanIds, known: true });
     const now = Math.floor((this.d.now ?? Date.now)() / 1000);
-    const ranked = rank(cards, this.walkData.stories, s, { nowSeconds: now, untilSeconds: now - RANGE_SECONDS[this.reordered ? this.applied.range : s.range], owned: this.owned, followedFans: this.followedFans, collectors, seen: this.seen });
-    this.cards = cards; this.ranked = ranked;
+    // The range is Rebuild's: without one, nothing is hidden for being older than the range.
+    const untilSeconds = this.reordered ? now - RANGE_SECONDS[this.applied.range] : 0;
+    const ranked = rank(cards, this.walkData.stories, s, { nowSeconds: now, untilSeconds, owned: this.owned, followedFans: this.followedFans, collectors, seen: this.seen });
+    this.cards = cards; this.ranked = ranked; this.others = Math.max(0, countStories(this.d.list) - cards.length);
   }
 
   /** Recompute and apply live: hidden always, order only when a rebuild is in effect. Coalesces bursts. */
@@ -253,7 +266,8 @@ export class RailController {
         if (this.reordered && reapplyOrder) applyOrder(this.d.list, this.ranked.ordered, this.ranked.hidden);
         else applyHidden(this.cards.map((c) => c.li), this.ranked.hidden);
         this.d.render();
-      } catch { /* the page keeps what it has */ }
+        debug(`ranked ${this.ranked.shown} of ${this.ranked.total}`);
+      } catch (e) { debug(`recompute failed: ${(e as Error).name}: ${(e as Error).message}`); }
     });
   }
 
@@ -274,7 +288,7 @@ export class RailController {
       filters: (Object.keys(FILTER_LABELS) as Array<keyof typeof FILTER_LABELS>).map((id) => ({ id, label: FILTER_LABELS[id], on: s.filters[id] })),
       newOnly: s.newOnly, newCount: this.cards.length - seenCount, onNewOnly: this.setNewOnly,
       fans: r?.fans ?? [], otherFans: r?.otherFans ?? 0, otherCount: r?.otherCount ?? 0, otherOn: !s.otherOff,
-      shown: r?.shown ?? this.cards.length, total: r?.total ?? this.cards.length,
+      shown: (r?.shown ?? this.cards.length) + this.others, total: (r?.total ?? this.cards.length) + this.others,
       dirty: this.dirty,
       scanning: this.progress ? { label: this.progress.label, done: this.progress.done, of: this.progress.of } : undefined,
       onCancel: this.cancel,
@@ -298,7 +312,7 @@ export class RailController {
       orderLabel: this.reordered ? ORDER_LABELS[this.applied.order].toLowerCase() : undefined,
       rangeLabel: this.reordered ? RANGE_LONG[this.applied.range] : undefined,
       filtersLabel: filters.length ? filters.join(", ") : undefined,
-      shown: r?.shown ?? 0, total: r?.total ?? 0,
+      shown: (r?.shown ?? 0) + this.others, total: (r?.total ?? 0) + this.others,
       note: this.note ?? undefined,
       onRerank: rerank ? this.rerank : undefined,
       rerankLabel: r ? `Re-rank (${r.knownLists} of ${r.knownLists + r.unknownLists} lists known)` : undefined,

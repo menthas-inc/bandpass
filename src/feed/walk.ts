@@ -12,6 +12,7 @@ import { appendWalk, readWalk, storyId, type Walk } from "./walkStore";
 import { toWalked } from "./walkStore";
 
 export type WalkStop = "covered" | "end" | "cancelled" | "rate-limited" | "network" | "error";
+const LONG_WAIT_MS = 10_000;
 export interface WalkProgress { daysDone: number; daysAsked: number; stories: number; paused: boolean }
 export interface WalkResult { stopped: WalkStop; walk: Walk; /** Stored stories inside the range. */ inRange: number }
 
@@ -71,7 +72,8 @@ export async function walk(o: WalkOptions): Promise<WalkResult> {
     // Pace: the queue's interval, budget and backoff, then the lease, then a visible tab.
     const state = await readState();
     const at = nextRunAt(state, now());
-    if (at > now()) { report(cursor, stored, true); await sleep(Math.min(at - now(), 60_000), o.signal); continue; }
+    // The ordinary two-second gap is not a pause worth announcing; a budget or backoff wait is.
+    if (at > now()) { report(cursor, stored, at - now() > LONG_WAIT_MS); await sleep(Math.min(at - now(), 60_000), o.signal); continue; }
     if (!isVisible()) { report(cursor, stored, true); await waitVisible(isVisible, o.signal); continue; }
     if (!(await claimLease(o.holder, now()))) { await sleep(SCHEDULER.leaseMs / 3, o.signal); continue; }
     if (o.signal?.aborted) { await releaseLease(o.holder); return { stopped: "cancelled", walk: stored, inRange: inRange(stored) }; }

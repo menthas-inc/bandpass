@@ -52,19 +52,20 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
     return () => { try { browser.storage.onChanged.removeListener(listener); } catch { /* gone */ } offCollectors(); };
   };
 
+  // Followed fans come from the collection summary, one request per six hours per fan; until it
+  // has answered the badge shows supporters only rather than a false zero.
   let followed: Set<number> | null = null;
+  let followedPending: Promise<Set<number> | null> | null = null;
+  const followedFans = () => {
+    if (followed) return Promise.resolve(followed);
+    if (!followedPending) followedPending = collection(fanId).then((c) => { if (c) followed = new Set(c.following); return followed; }).catch(() => null).finally(() => { followedPending = null; });
+    return followedPending;
+  };
   cleanups.push(startArtMarks(doc, {
     enqueue: async (task) => { await updateState((s) => (s.queue.some((t) => taskKey(t) === taskKey(task)) ? raise(s, taskKey(task), task.priority) : enqueue(s, task))); },
     getRelease: (key) => getRelease(key),
     getCollectors: (keys) => getCollectorsMany(keys),
-    // Followed fans come from the collection cache; read once per page, never fetched for the marks alone.
-    followedFans: async () => {
-      if (followed) return followed;
-      const raw = await browser.storage.local.get(`collection:${fanId}`).catch(() => ({}));
-      const rec = (raw as Record<string, { following?: unknown }>)[`collection:${fanId}`];
-      followed = new Set(Array.isArray(rec?.following) ? (rec!.following as number[]) : []);
-      return followed;
-    },
+    followedFans,
     info,
     onDataChange,
   }));
@@ -82,7 +83,7 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
       collection,
     });
     rail = mountRail(doc, FilterRail, () => controller.railProps(), getURL);
-    void controller.start().catch(() => undefined);
+    void controller.start().catch((e) => { if (import.meta.env.DEV) console.debug(`[bandpass] rail start failed: ${(e as Error).name}: ${(e as Error).message}`); });
     cleanups.push(() => { controller.stop(); rail?.unmount(); rec.unmount(); });
     cleanups.push(observePlayback(doc, (key) => { void markSeen(fanId, key, Math.floor(Date.now() / 1000)).catch(() => undefined); }));
   }

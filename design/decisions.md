@@ -100,7 +100,7 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Was:** Each chip pins its own corner with `position: absolute`; 002 mounted a full-art host for one chip.
 **Is:** One shadow host per art with a flex row; the chips accept `inline: true` and lay out statically, TrackCount left, StoryBadge right. Ink text on an ochre-light fill and ink for ochre-on-paper labels where the 4.5:1 line was missed (measured: ink or white on ochre is 3.7:1; ink on ochre light is 6.4:1, so the filled control uses `ochreLight`; ochre keeps the edges, rules and the mark).
 **Why:** Two hosts could not guarantee "never overlapping"; the contrast finding from 001 applied to the rail's Rebuild button and the receipt's action too.
-**Design system impact:** `inline` prop on both chips; colour swap on the Rebuild button, "None/All", "only" and "Bandcamp order". Mono digits for feed counts are accepted as a brand exception (audio data plus counts), noted in `BRAND.md` on the next sync.
+**Design system impact:** `inline` prop on both chips, `white-space: nowrap` and `flex-shrink: 0` on the chip so a row of two never wraps (seen live 2026-09-08 on a 300 px art with both chips); colour swap on the Rebuild button, "None/All", "only" and "Bandcamp order". Mono digits for feed counts are accepted as a brand exception (audio data plus counts), noted in `BRAND.md` on the next sync.
 
 ### 2026-09-08 · The collapsed rail under 1423 px is not built in 003
 **Surface:** Host page (FilterRail)

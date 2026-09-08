@@ -35,6 +35,7 @@ describe("art marks (003 AC-12, AC-14)", () => {
       followedFans: async () => new Set([100, 101]),
       info,
       onDataChange: (cb) => { notify = cb; return () => { notify = null; }; },
+      dataDebounceMs: 0,
     };
   });
   afterEach(() => { document.body.innerHTML = ""; });
@@ -90,6 +91,16 @@ describe("art marks (003 AC-12, AC-14)", () => {
     expect(hosts[1]!.shadowRoot!.textContent).toContain("0 you follow");
     stop();
     expect(document.querySelectorAll(MARKS_HOST_SELECTOR).length).toBe(0);
+  });
+  it("shows supporters only while the followed set is unknown", async () => {
+    lists.set(`a${ids[0]}`, col([100, 5]));
+    deps.followedFans = async () => null;
+    const stop = startArtMarks(document, deps);
+    await new Promise((r) => setTimeout(r, 0));
+    const host = document.querySelector<HTMLElement>(MARKS_HOST_SELECTOR)!;
+    expect(host.shadowRoot!.textContent).toContain("2 supporters");
+    expect(host.shadowRoot!.textContent).not.toContain("you follow");
+    stop();
   });
   it("a track's following count unions its album's list, and a badge appears once a list lands", async () => {
     const trackKey = `t${document.querySelectorAll<HTMLElement>("ol#story-list > li.story > .story-innards")[1]!.dataset.tralbumid}`;

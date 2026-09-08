@@ -83,6 +83,8 @@ Never stored: usernames, tokens, comments, image ids, item titles, item URLs, ba
 ## Edge cases
 
 - Track story whose album is unknown (`albumId` 0): only the track task.
+- Bandcamp's other story types (band posts `bp`, new posts `np`, packages `p`): never hidden, never moved by us (a reorder leaves them after the reordered block), counted in shown and total so the receipt adds up.
+- The range hides nothing until a Rebuild has applied it; in Bandcamp's order the range is a pending choice, not a filter.
 - Same item in several stories: one task, several badges, Times bought counts the cards.
 - Stories arriving from Bandcamp's own scroll after a reorder: appended at the end of the list by Bandcamp; left where they land; the receipt's total grows on the next scan.
 - New only hiding every card: the receipt reads "0 of N stories · all seen", the list is empty, Bandcamp's own "loading" footer remains.

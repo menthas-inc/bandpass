@@ -12,6 +12,7 @@ import type { Release } from "../host/release";
 import type { Task } from "../scheduler/queue";
 import type { CollectorsEntry } from "../feed/collectorsStore";
 import type { FeedInfo } from "../feed/info";
+import { debounce } from "../feed/debounce";
 
 export const MARKS_HOST_SELECTOR = '[data-bandpass="art-marks"]';
 
@@ -19,10 +20,13 @@ export interface ArtMarksDeps {
   enqueue(task: Task): Promise<void>;
   getRelease(key: string): Promise<Release | null>;
   getCollectors(keys: string[]): Promise<Map<string, CollectorsEntry>>;
-  followedFans(): Promise<Set<number>>;
+  /** Null until the collection summary has answered; the badge then shows supporters only. */
+  followedFans(): Promise<Set<number> | null>;
   info: FeedInfo;
   /** Fires when a release or a buyer list lands; returns the unsubscribe. */
   onDataChange(cb: () => void): () => void;
+  /** How long to let data changes pile up before one scan. */
+  dataDebounceMs?: number;
 }
 
 function debug(message: string): void {
@@ -133,7 +137,7 @@ export function startArtMarks(doc: Document, deps: ArtMarksDeps): () => void {
         const albumId = card.type === "t" ? deps.info.albumIdOf(card.key) : undefined;
         const album = albumId ? lists.get(`a${albumId}`) : undefined;
         let following: number | undefined;
-        if (own) {
+        if (own && followed) {
           const ids = new Set(own.fanIds);
           for (const id of album?.fanIds ?? []) ids.add(id);
           following = 0;
@@ -144,12 +148,15 @@ export function startArtMarks(doc: Document, deps: ArtMarksDeps): () => void {
         if (marks.trackCount === undefined && marks.supporters === undefined && marks.following === undefined) unmountKey(card.key + "@" + card.fanId);
         else mountFor(card, marks);
       }
+      debug(`scan: ${current.length} cards, ${roots.size} hosts, ${lists.size} lists`);
     } catch (e) {
       debug(`scan failed: ${(e as Error).name}`);
     }
   };
   cleanups.push(observeStories(list, () => void scan()));
-  cleanups.push(deps.onDataChange(() => void scan()));
+  const onData = debounce(() => void scan(), deps.dataDebounceMs ?? 1_500);
+  cleanups.push(deps.onDataChange(onData));
+  cleanups.push(() => onData.cancel());
   if (io) cleanups.push(() => io.disconnect());
   void scan();
 

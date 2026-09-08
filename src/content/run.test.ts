@@ -77,8 +77,12 @@ describe("startBandpass", () => {
     items[0]!.dataset.itemtype = "a";
     const id = Number(items[0]!.dataset.tralbumid);
     await fakeBrowser.storage.local.set({ [`release:a${id}`]: { writtenAt: Date.now(), lastUsedAt: Date.now(), release: { key: `a${id}`, type: "a", id, albumId: id, bandId: 1, title: "", artist: "", trackCount: 7, tracks: [], artId: 0, label: "", releaseDate: 0 } } });
+    // The marks wait for the collection summary (followed fans); a fresh cache answers without a request.
+    await fakeBrowser.storage.local.set({ "collection:1": { writtenAt: Date.now(), owned: [], wishlisted: [], following: [] } });
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
     controller = await startBandpass(document, FEED, getURL);
-    await new Promise((r) => setTimeout(r, 0));
+    for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
+    expect(fetchSpy).not.toHaveBeenCalled();
     expect(document.querySelectorAll(MARKS_HOST_SELECTOR).length).toBe(1);
     expect(document.querySelectorAll('[data-bandpass="receipt"]').length).toBe(1);
     await setBackground(false);

@@ -45,6 +45,7 @@ describe("walk (003 AC-5, AC-6)", () => {
     await vi.advanceTimersByTimeAsync(SCHEDULER.minIntervalMs * 6);
     const r = await done;
     expect(r.stopped).toBe("covered");
+    expect(progress.every((p) => !p.paused)).toBe(true); // the two-second gap is not a pause
     // 3 days = 36 stories = 2 pages (40 stories, oldest at 78 h)
     expect(feed.calls.length).toBe(2);
     const s = await readState();
@@ -111,7 +112,7 @@ describe("walk (003 AC-5, AC-6)", () => {
     const p = walk({ fanId: 1, holder: "w", untilSeconds: NOW_S - DAY, daysAsked: 1, newestOnPage: NOW_S, fetchPage: feed.fetch, isVisible: () => visible, onProgress: (x) => progress.push(x) });
     await vi.advanceTimersByTimeAsync(60_000);
     expect(feed.calls.length).toBe(0);
-    expect(progress.some((x) => x.paused)).toBe(true);
+    expect(progress.some((x) => x.paused)).toBe(true); // a budget wait is announced
     await vi.advanceTimersByTimeAsync(600_000);
     expect(feed.calls.length).toBe(1);
     visible = false;

@@ -3,7 +3,7 @@ import { IconMark } from '../Glyphs/Glyphs.jsx';
 
 const chip = (pos) => ({
   position: 'absolute', ...pos, zIndex: 1, display: 'flex', alignItems: 'center', gap: 6,
-  background: BP.ink, padding: '5px 8px', fontFamily: BP.ui,
+  background: BP.ink, padding: '5px 8px', fontFamily: BP.ui, whiteSpace: 'nowrap', flexShrink: 0,
 });
 /* `inline` drops the absolute position so a host can lay both chips out as one row. */
 const place = (inline, pos) => (inline ? { ...chip({}), position: 'static' } : chip(pos));

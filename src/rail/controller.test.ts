@@ -44,6 +44,29 @@ describe("RailController (003 AC-2, AC-3, AC-8, AC-9, AC-15, AC-17)", () => {
   });
   afterEach(() => { controller?.stop(); document.body.innerHTML = ""; });
 
+  it("counts Bandcamp's other story types in shown and total, and never hides them", async () => {
+    const other = document.createElement("li"); other.className = "story np";
+    const innards = document.createElement("div"); innards.className = "story-innards"; other.append(innards);
+    list.append(other);
+    controller = make();
+    await controller.start();
+    expect(controller.railProps().total).toBe(11);
+    controller.setNewOnly(true);
+    await fakeBrowser.storage.local.set({ "seen:1": { writtenAt: 1, keys: Object.fromEntries(stories(list).map((c) => [c.key, 1])) } });
+    for (let i = 0; i < 6; i++) await tick();
+    const r = controller.receiptProps()!;
+    expect(r.shown).toBe(1); expect(r.total).toBe(11);
+    expect(other.hasAttribute("data-bandpass-hidden")).toBe(false);
+  });
+  it("does not hide cards for being older than the range until a Rebuild has applied one", async () => {
+    controller = make();
+    await controller.start();
+    await appendWalk(1, walkedFromCards(list).map((w) => ({ ...toWalked(w), storyDate: NOW - 40 * 86_400 })), { oldest: NOW - 40 * 86_400, end: false }, NOW);
+    controller.setRange("24h");
+    for (let i = 0; i < 6; i++) await tick();
+    expect(list.querySelectorAll("[data-bandpass-hidden]").length).toBe(0);
+    expect(controller.receiptProps()).toBeNull();
+  });
   it("starts in Bandcamp's order with no receipt, the default selection, not dirty", async () => {
     controller = make();
     await controller.start();
