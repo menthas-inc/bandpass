@@ -24,6 +24,10 @@ describe("expected manifest (AC-9)", () => {
     expect(war.matches).toEqual(["https://*.bandcamp.com/*"]);
     expect(war.resources.every((r: string) => r.startsWith("fonts/") && r.endsWith(".woff2"))).toBe(true);
   });
+  it("carries the brand mark as its icons, nothing else new", () => {
+    expect(expected.icons).toEqual({ "16": "icon/16.png", "32": "icon/32.png", "48": "icon/48.png", "128": "icon/128.png" });
+    expect(expected.action).toEqual({ default_title: "Bandpass", default_popup: "popup.html" });
+  });
   it("locks the CSP and has none of the keys 001 forbids", () => {
     expect(expected.content_security_policy).toEqual({ extension_pages: "script-src 'self'; object-src 'self'" });
     for (const k of ["background", "externally_connectable", "optional_permissions", "optional_host_permissions"]) {
