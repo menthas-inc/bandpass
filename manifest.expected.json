@@ -10,7 +10,8 @@
     "128": "icon/128.png"
   },
   "permissions": [
-    "storage"
+    "storage",
+    "unlimitedStorage"
   ],
   "host_permissions": [
     "https://*.bandcamp.com/*"

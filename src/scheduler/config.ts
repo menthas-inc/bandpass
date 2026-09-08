@@ -1,14 +1,15 @@
-// The background scheduler's defaults: the "moderate" preset chosen 2026-09-08
-// (docs/tech/decisions.md). Every task inherits these; a spec may override per task.
+// The background scheduler's defaults: the "moderate" preset chosen 2026-09-08 and
+// tightened the same day for 003 (docs/tech/decisions.md). Every task inherits
+// these; a spec may override per task.
 export const SCHEDULER = {
-  /** At least this long between two background requests. */
-  minIntervalMs: 5_000,
-  /** At most this many background requests per rolling hour. */
-  hourlyBudget: 120,
+  /** At least this long between two background requests. The walk shares it. */
+  minIntervalMs: 2_000,
+  /** At most this many background requests per rolling hour, walk included. Unmeasured against Bandcamp's 429 line (decisions.md). */
+  hourlyBudget: 600,
   /** A tab holds the executor lease this long; an older lease may be taken over. */
   leaseMs: 15_000,
-  /** Queue cap; the lowest priority is dropped first. */
-  maxQueue: 200,
+  /** Queue cap; the lowest priority is dropped first. Fits a render cap of supporters tasks plus their albums. */
+  maxQueue: 1_500,
   /** Attempts per task before it is dropped. */
   maxAttempts: 3,
   /** Backoff after a failure: base, doubling per consecutive failure, capped; Retry-After wins when longer. */
@@ -19,4 +20,23 @@ export const SCHEDULER = {
   releaseCap: 500,
   /** Collection summary cache, per fan id. */
   collectionTtlMs: 6 * 3_600_000,
+  /** 003: walked stories per fan, by story date. */
+  walkWindowMs: 30 * 24 * 3_600_000,
+  walkCap: 5_000,
+  /** 003: fan display names kept for the rail. */
+  fansCap: 2_000,
+  /** 003: buyer lists per item. */
+  collectorsIdsCap: 5_000,
+  collectorsPageCap: 10,
+  collectorsPageSize: 500,
+  collectorsTtlMs: 30 * 24 * 3_600_000,
+  collectorsBudgetBytes: 20 * 1024 * 1024,
+  /** 003: the seen record per fan. */
+  seenCap: 20_000,
+  /** 003: how many of Bandcamp's own cards Rebuild will load before it stops and says so. A judgment call. */
+  renderCap: 800,
+  /** 003: Bandcamp's loader is given this long to add a card before Rebuild moves on. */
+  loadStallMs: 15_000,
+  /** 003: the ten-second seen rule. */
+  seenAfterSeconds: 10,
 } as const;

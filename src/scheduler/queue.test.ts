@@ -24,9 +24,9 @@ describe("queue", () => {
   });
   it("stops for the hour when the budget is spent", () => {
     let s = emptyState();
-    for (let i = 0; i < SCHEDULER.hourlyBudget; i++) s = recordRun(s, i * 10_000);
+    for (let i = 0; i < SCHEDULER.hourlyBudget; i++) s = recordRun(s, i * 1_000);
     s = enqueue(s, t(1));
-    const now = SCHEDULER.hourlyBudget * 10_000 + 60_000;
+    const now = SCHEDULER.hourlyBudget * 1_000 + 60_000;
     expect(next(s, now)).toBeNull();
     expect(status(s, now).kind).toBe("budget");
     expect(next(s, HOUR + 1)).not.toBeNull();

@@ -5,9 +5,9 @@ import { describe, expect, it } from "vitest";
 const expected = JSON.parse(readFileSync(path.resolve(process.cwd(), "manifest.expected.json"), "utf8"));
 
 describe("expected manifest (AC-9)", () => {
-  it("requests exactly storage and https bandcamp hosts", () => {
+  it("requests exactly storage, unlimitedStorage (003, buyer lists) and https bandcamp hosts", () => {
     expect(expected.manifest_version).toBe(3);
-    expect(expected.permissions).toEqual(["storage"]);
+    expect(expected.permissions).toEqual(["storage", "unlimitedStorage"]);
     expect(expected.host_permissions).toEqual(["https://*.bandcamp.com/*"]);
   });
   it("runs one content script on https bandcamp only, with no css and no MAIN world", () => {

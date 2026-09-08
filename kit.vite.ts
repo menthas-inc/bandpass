@@ -1,6 +1,7 @@
 // Shared by wxt.config.ts and vitest.config.ts: the kit compiles from the
 // design-system mirror directly, one source (BP-9), and its .jsx files get the
-// React global they expect.
+// React global they expect. Since 003 that global is preact/compat: the kit
+// needs hooks and fragments only, and the content script has a 200 KB line.
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -27,4 +28,13 @@ export function kitReactGlobal(): KitPlugin {
   };
 }
 
-export const kitAlias = { "@kit": kitDir };
+/** Every React import, ours and the kit's, resolves to preact/compat. Order matters: longest specifiers first. */
+export const kitAlias = [
+  { find: "@kit", replacement: kitDir },
+  { find: "react-dom/test-utils", replacement: "preact/test-utils" },
+  { find: "react-dom/client", replacement: "preact/compat/client" },
+  { find: "react-dom", replacement: "preact/compat" },
+  { find: "react/jsx-dev-runtime", replacement: "preact/compat/jsx-dev-runtime" },
+  { find: "react/jsx-runtime", replacement: "preact/compat/jsx-runtime" },
+  { find: /^react$/, replacement: "preact/compat" },
+];

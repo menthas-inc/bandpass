@@ -8,11 +8,11 @@ const SECRETS = [/streaming_url/, /stream_redirect/, /"email"/, /paypal/, /examp
 const NAMES = [/"username":\s*"(?!fan")/, /"name":\s*"(?!Fan Name")/];
 
 describe("recorded fixtures are redacted (AC-3, AC-14, AC-15)", () => {
-  it.each(["pagedata.json", "feed-updates.json", "collection-summary.json", "tralbum-details.json", "feed.html"])("%s carries no stream url, email or the fan's username", (f) => {
+  it.each(["pagedata.json", "feed-updates.json", "collection-summary.json", "tralbum-details.json", "supporters-initial.json", "supporters-thumbs.json", "feed.html", "player.html"])("%s carries no stream url, email or the fan's username", (f) => {
     const text = read(f);
     for (const re of SECRETS) expect(text, String(re)).not.toMatch(re);
   });
-  it.each(["pagedata.json", "feed-updates.json", "collection-summary.json", "tralbum-details.json"])("%s carries no third-party names", (f) => {
+  it.each(["pagedata.json", "feed-updates.json", "collection-summary.json", "tralbum-details.json", "supporters-initial.json", "supporters-thumbs.json"])("%s carries no third-party names", (f) => {
     const text = read(f);
     for (const re of NAMES) expect(text, String(re)).not.toMatch(re);
   });
@@ -42,5 +42,31 @@ describe("recorded fixtures are redacted (AC-3, AC-14, AC-15)", () => {
     expect(td.type).toBe("a");
     expect(td.tracks.length).toBeGreaterThan(1);
     expect(td.tracks[0].streaming_url).toBeUndefined();
+  });
+  it.each(["supporters-initial.json", "supporters-thumbs.json"])("%s is redacted: placeholder token, no comment text, no image id (003 AC-12, AC-18)", (f) => {
+    const raw = JSON.parse(read(f));
+    const rows: Array<Record<string, unknown>> = raw.thumbs ?? raw.results;
+    expect(rows.length).toBe(5);
+    for (const r of rows) {
+      expect(r.token).toBe("t");
+      expect(r.image_id).toBe(0);
+      expect(r.why === null || r.why === "").toBe(true);
+      expect(r.fav_track_title === null || r.fav_track_title === "").toBe(true);
+      expect(r.fan_id).toEqual(expect.any(Number));
+    }
+  });
+  it("supporters fixtures carry the keys the adapter reads and say more is available", () => {
+    const init = JSON.parse(read("supporters-initial.json"));
+    expect(Object.keys(init).sort()).toEqual(["more_reviews_available", "more_thumbs_available", "reviews", "thumbs"]);
+    expect(init.more_thumbs_available).toBe(true);
+    const page = JSON.parse(read("supporters-thumbs.json"));
+    expect(Object.keys(page).sort()).toEqual(["more_available", "results"]);
+    expect(page.more_available).toBe(true);
+  });
+  it("player.html has Bandcamp's one audio element and a playing story", () => {
+    const html = read("player.html");
+    expect(html.match(/<audio/g)?.length).toBe(1);
+    expect(html).toContain("track_play_hilite");
+    expect(html).toContain("tralbum-art-container");
   });
 });
