@@ -51,8 +51,11 @@ describe("PlayerWorker (004)", () => {
     worker.accept(wrongPage);
     expect(wrongPage.disconnected).toBe(true);
     const artist = new FakePort("bandpass/feed", { id: OWN, url: "https://someband.bandcamp.com/album/x" });
-    worker.accept(artist);
-    expect(artist.disconnected).toBe(true);
+    worker.accept(artist); // an artist page may say "Bandcamp's player started"
+    expect(artist.disconnected).toBe(false);
+    const elsewhere = new FakePort("bandpass/feed", { id: OWN, url: "https://bandcamp.example/feed" });
+    worker.accept(elsewhere);
+    expect(elsewhere.disconnected).toBe(true);
   });
   it("play loads the stream into the offscreen document, saves the record without the url, and answers ticks with positions (AC-1, AC-8, AC-16)", async () => {
     feed.receive({ type: "play", fanId: 1, run: [runItem("t1", "t", 1, 1)], cursor: 0, current: current(1, "t1"), streams: [stream(1)] });

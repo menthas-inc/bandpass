@@ -6,7 +6,7 @@
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
-import { FollowedNote, StoryBadge, TrackCount } from "@kit/FeedMarks/FeedMarks";
+import { FollowedNote, NowPlaying, StoryBadge, TrackCount } from "@kit/FeedMarks/FeedMarks";
 import { findStoryList, observeStories, stories, type StoryCard } from "../host/feed";
 import type { Release } from "../host/release";
 import type { Task } from "../scheduler/queue";
@@ -28,13 +28,16 @@ export interface ArtMarksDeps {
   onDataChange(cb: () => void): () => void;
   /** How long to let data changes pile up before one scan. */
   dataDebounceMs?: number;
+  /** The card in the Bandpass player, if any (004); `onPlayingChange` fires when it changes, undebounced. */
+  playing?(): { key: string; playing: boolean } | null;
+  onPlayingChange?(cb: () => void): () => void;
 }
 
 function debug(message: string): void {
   if (import.meta.env.DEV) console.debug(`[bandpass] art marks: ${message}`);
 }
 
-interface Marks { trackCount?: number; supporters?: number }
+interface Marks { trackCount?: number; supporters?: number; playing?: boolean }
 
 export function startArtMarks(doc: Document, deps: ArtMarksDeps): () => void {
   const list = findStoryList(doc);
@@ -85,6 +88,7 @@ export function startArtMarks(doc: Document, deps: ArtMarksDeps): () => void {
   const view = (card: StoryCard, m: Marks) => createElement(
     "div",
     { style: { display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 4, pointerEvents: "none" } },
+    m.playing !== undefined ? createElement(NowPlaying, { playing: m.playing, inline: true }) : null,
     createElement(TrackCount, { count: m.trackCount, itemType: card.type === "a" ? "album" : "track", inline: true }),
     createElement("span", { style: { flex: "1 1 auto" } }),
     createElement(StoryBadge, { supporters: m.supporters, inline: true }),
@@ -175,8 +179,9 @@ export function startArtMarks(doc: Document, deps: ArtMarksDeps): () => void {
           for (const id of ids) if (followed.has(id)) following++;
         }
         const supporters = own?.total ?? deps.info.supportersOf(card.key);
-        const marks: Marks = { trackCount: release && release.trackCount >= 2 ? release.trackCount : undefined, supporters };
-        if (marks.trackCount === undefined && marks.supporters === undefined) unmountKey(card.key + "@" + card.fanId);
+        const now = deps.playing?.();
+        const marks: Marks = { trackCount: release && release.trackCount >= 2 ? release.trackCount : undefined, supporters, playing: now && now.key === card.key ? now.playing : undefined };
+        if (marks.trackCount === undefined && marks.supporters === undefined && marks.playing === undefined) unmountKey(card.key + "@" + card.fanId);
         else mountFor(card, marks);
         noteFor(card, following);
       }
@@ -188,6 +193,7 @@ export function startArtMarks(doc: Document, deps: ArtMarksDeps): () => void {
   cleanups.push(observeStories(list, () => void scan()));
   const onData = debounce(() => void scan(), deps.dataDebounceMs ?? 1_500);
   cleanups.push(deps.onDataChange(onData));
+  if (deps.onPlayingChange) cleanups.push(deps.onPlayingChange(() => void scan()));
   cleanups.push(() => onData.cancel());
   if (io) cleanups.push(() => io.disconnect());
   void scan();

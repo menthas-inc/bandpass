@@ -1,0 +1,70 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { PlayerView } from "../messages";
+import { BAR_HOST_SELECTOR, mountBar, SPACER_SELECTOR, type BarDeps } from "./bar";
+
+const fixture = readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/feed.html"), "utf8");
+const view = (over: Partial<PlayerView> = {}): PlayerView => ({
+  current: { storyKey: "t1", trackId: 1, albumId: 9, bandId: 2, title: "Song", artist: "Band", album: "LP", artId: 5, duration: 100, num: 1, tracks: [{ trackId: 1, albumId: 9, bandId: 2, title: "Song", artist: "Band", artId: 5, duration: 100, num: 1 }, { trackId: 2, albumId: 9, bandId: 2, title: "Two", artist: "Band", artId: 5, duration: 90, num: 2 }] },
+  position: 10, duration: 100, buffered: 0.2, playing: true, busy: false, restored: false, needsFeed: false, note: null,
+  queue: [{ trackId: 7, albumId: 8, bandId: 2, title: "Queued", artist: "Other", artId: 6, duration: 50, num: 1 }], run: { length: 10, cursor: 0 }, ...over,
+});
+
+describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
+  let deps: BarDeps & { onCommand: ReturnType<typeof vi.fn<BarDeps["onCommand"]>> };
+  beforeEach(() => {
+    document.body.innerHTML = `<div id="pgBd">${fixture}</div>`;
+    deps = { onCommand: vi.fn<BarDeps["onCommand"]>(), onWishlist: vi.fn(), onOpen: vi.fn(), onQueueAll: vi.fn(), wishlisted: () => false, hasLink: () => true };
+  });
+  afterEach(() => { document.body.innerHTML = ""; });
+
+  it("mounts a fixed host with a shadow root and a spacer at the end of the page body, announces the track, and unmounts cleanly", () => {
+    const bar = mountBar(document, deps);
+    bar.render(view());
+    const host = document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!;
+    expect(host.style.position).toBe("fixed"); expect(host.style.bottom).toBe("0px");
+    const spacer = document.querySelector<HTMLElement>(SPACER_SELECTOR)!;
+    expect(spacer.parentElement!.id).toBe("pgBd"); expect(spacer.style.height).toBe("104px");
+    expect(host.shadowRoot!.textContent).toContain("Song");
+    expect(host.shadowRoot!.querySelector("[role=status]")!.textContent).toBe("Now playing Song by Band");
+    expect(host.shadowRoot!.querySelector("img")!.getAttribute("src")).toBe("https://f4.bcbits.com/img/a5_3.jpg");
+    bar.unmount();
+    expect(document.querySelectorAll(`${BAR_HOST_SELECTOR}, ${SPACER_SELECTOR}`).length).toBe(0);
+  });
+  it("routes the transport to commands and opens, focuses and closes drawers with Escape returning focus to the pill", async () => {
+    const bar = mountBar(document, deps);
+    bar.render(view());
+    const sr = document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!.shadowRoot!;
+    (sr.querySelector("[aria-label='Pause']") as HTMLElement).click();
+    expect(deps.onCommand).toHaveBeenCalledWith({ command: "pause" });
+    const queuePill = Array.from(sr.querySelectorAll("button")).find((b) => b.textContent!.includes("Queue"))!;
+    queuePill.click();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(sr.querySelector("#bp-drawer")).not.toBeNull();
+    expect(sr.textContent).toContain("Queued");
+    (sr.querySelector("#bp-drawer [aria-label='Remove Queued from queue']") as HTMLElement).click();
+    expect(deps.onCommand).toHaveBeenCalledWith({ command: "dequeue", index: 0 });
+    sr.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(sr.querySelector("#bp-drawer")).toBeNull();
+    const albumPill = Array.from(sr.querySelectorAll("button")).find((b) => b.textContent!.includes("Album"))!;
+    albumPill.click();
+    await new Promise((r) => setTimeout(r, 0));
+    (sr.querySelector("#bp-drawer [aria-label='Play Two']") as HTMLElement).click();
+    expect(deps.onCommand).toHaveBeenCalledWith({ command: "playTrack", trackId: 2 });
+    Array.from(sr.querySelectorAll("button")).find((b) => b.textContent === "Queue all")!.click();
+    expect(deps.onQueueAll).toHaveBeenCalled();
+  });
+  it("shows end of feed with next disabled, needs-feed, and closes the queue drawer when the queue empties; unmounts when nothing is loaded", async () => {
+    const bar = mountBar(document, deps);
+    bar.render(view({ note: "End of the feed", queue: [] }));
+    const sr = document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!.shadowRoot!;
+    expect(sr.textContent).toContain("End of the feed");
+    expect((sr.querySelector("[aria-label='Next track']") as HTMLButtonElement).disabled).toBe(true);
+    bar.render(view({ needsFeed: true }));
+    expect(sr.textContent).toContain("Open the feed to resume");
+    bar.render(view({ current: null }));
+    expect(document.querySelector(BAR_HOST_SELECTOR)).toBeNull();
+  });
+});

@@ -7,6 +7,7 @@ import { PageState, PageStateRequest } from "../messages";
 import { getSettings, onSettingsChanged } from "../storage/settings";
 import { readPageData } from "../host/pagedata";
 import { startFeedData, type FeedDataHandles } from "../feed/wiring";
+import { watchHostAudio } from "../player/hostWatch";
 
 export interface Controller {
   state(): PageState;
@@ -55,7 +56,18 @@ export async function startBandpass(doc: Document, loc: URL | Location, getURL: 
   const controller: Controller = { state: () => state(), stop: cleanup };
 
   try {
-    if (!isFeedUrl(loc)) return controller;
+    if (!isFeedUrl(loc)) {
+      // Any other bandcamp.com page: only the watcher that pauses Bandpass when Bandcamp's player starts (004 AC-3).
+      let stopWatch: (() => void) | null = null;
+      const applyWatch = (s: { enabled: boolean }) => {
+        if (s.enabled && !stopWatch) stopWatch = watchHostAudio(doc, (name) => browser.runtime.connect({ name }) as never);
+        else if (!s.enabled && stopWatch) { stopWatch(); stopWatch = null; }
+      };
+      cleanups.push(() => { stopWatch?.(); stopWatch = null; });
+      cleanups.push(onSettingsChanged((s) => { if (!alive()) { cleanup(); return; } applyWatch(s); }));
+      applyWatch(await getSettings());
+      return controller;
+    }
 
     const list = findStoryList(doc);
     if (!list) {

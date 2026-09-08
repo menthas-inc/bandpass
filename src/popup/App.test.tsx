@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { App, describeTab } from "./App";
-import { getSettings } from "../storage/settings";
+import { getSettings, setEnabled } from "../storage/settings";
 
 describe("describeTab", () => {
   it.each([
@@ -25,7 +25,7 @@ describe("App", () => {
   afterEach(cleanup);
 
   it("renders the switch on by default and a subordinate status line", async () => {
-    render(<App queryPageState={async () => ({ kind: "feed", stories: 4, mounted: true })} />);
+    render(<App queryPageState={async () => ({ kind: "feed", stories: 4, mounted: true })} connectPlayer={() => null} />);
     const sw = await screen.findByRole("switch", { name: "Bandpass on" });
     expect((sw as HTMLInputElement).checked).toBe(true);
     await waitFor(() => expect(screen.getByText("Feed · 4 stories")).toBeTruthy());
@@ -33,7 +33,7 @@ describe("App", () => {
     expect(parseInt(row.style.minHeight)).toBeGreaterThanOrEqual(44);
   });
   it("writes the setting when toggled", async () => {
-    render(<App queryPageState={async () => undefined} />);
+    render(<App queryPageState={async () => undefined} connectPlayer={() => null} />);
     const sw = await screen.findByRole("switch", { name: "Bandpass on" });
     fireEvent.click(sw);
     await waitFor(async () => expect((await getSettings()).enabled).toBe(false));
@@ -41,11 +41,11 @@ describe("App", () => {
     expect(screen.getByText("Not Bandcamp")).toBeTruthy();
   });
   it("treats a rejected query as not Bandcamp", async () => {
-    render(<App queryPageState={() => Promise.reject(new Error("no receiver"))} />);
+    render(<App queryPageState={() => Promise.reject(new Error("no receiver"))} connectPlayer={() => null} />);
     await waitFor(() => expect(screen.getByText("Not Bandcamp")).toBeTruthy());
   });
   it("never shows a name, id or url", async () => {
-    render(<App queryPageState={async () => ({ kind: "feed", stories: 2, mounted: true, username: "examplefan" } as never)} />);
+    render(<App queryPageState={async () => ({ kind: "feed", stories: 2, mounted: true, username: "examplefan" } as never)} connectPlayer={() => null} />);
     await waitFor(() => expect(screen.getByText("Feed · 2 stories")).toBeTruthy());
     expect(document.body.textContent).not.toContain("examplefan");
     vi.restoreAllMocks();
@@ -57,7 +57,7 @@ describe("App while loading", () => {
   it("shows no status line and no switch until settings and the tab have answered", async () => {
     let resolve!: (s: never) => void;
     const never = new Promise<never>((r) => { resolve = r; });
-    render(<App queryPageState={() => never} />);
+    render(<App queryPageState={() => never} connectPlayer={() => null} />);
     await screen.findByRole("switch", { name: "Bandpass on" });
     expect(document.body.textContent).not.toContain("Not Bandcamp");
     resolve(undefined as never);
@@ -65,10 +65,41 @@ describe("App while loading", () => {
   });
 });
 
+describe("App mini player (004 AC-9, AC-10)", () => {
+  afterEach(cleanup);
+  it("subscribes over the popup port, shows what is playing without any url, and sends pause", async () => {
+    fakeBrowser.reset();
+    const sent: unknown[] = []; let cb: ((m: unknown) => void) | null = null;
+    const port = { postMessage: (m: unknown) => sent.push(m), onMessage: { addListener: (c: (m: unknown) => void) => { cb = c; } }, disconnect: () => undefined };
+    render(<App queryPageState={async () => undefined} connectPlayer={() => port} />);
+    await screen.findByRole("switch", { name: "Bandpass on" });
+    expect(sent).toEqual([{ type: "subscribe" }]);
+    cb!({ type: "state", view: { title: "Song", artist: "Band", artId: 5, playing: true, needsFeed: false } });
+    await waitFor(() => expect(screen.getByText("Song")).toBeTruthy());
+    expect(document.querySelector("img")!.getAttribute("src")).toBe("https://f4.bcbits.com/img/a5_3.jpg");
+    fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+    expect(sent.at(-1)).toEqual({ type: "command", command: "pause" });
+    cb!({ type: "state", view: { title: "Song", artist: "Band", artId: 5, playing: false, needsFeed: true } });
+    await waitFor(() => expect(screen.getByText("Open the feed to resume")).toBeTruthy());
+    expect(document.body.textContent).not.toContain("bcbits.com/stream");
+  });
+  it("shows nothing of the player when Bandpass is off", async () => {
+    fakeBrowser.reset();
+    await setEnabled(false);
+    let cb: ((m: unknown) => void) | null = null;
+    render(<App queryPageState={async () => undefined} connectPlayer={() => ({ postMessage: () => undefined, onMessage: { addListener: (c: (m: unknown) => void) => { cb = c; } } })} />);
+    await screen.findByRole("switch", { name: "Bandpass on" });
+    cb!({ type: "state", view: { title: "Song", artist: "Band", artId: 5, playing: true, needsFeed: false } });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(document.body.textContent).not.toContain("Song");
+  });
+});
+
 describe("App background row", () => {
   afterEach(cleanup);
   it("shows the background line from the scheduler status and toggles the second switch", async () => {
-    render(<App queryPageState={async () => undefined} querySchedulerStatus={async () => ({ kind: "waiting", count: 3 })} queryHasTab={async () => true} />);
+    fakeBrowser.reset();
+    render(<App queryPageState={async () => undefined} querySchedulerStatus={async () => ({ kind: "waiting", count: 3 })} queryHasTab={async () => true} connectPlayer={() => null} />);
     await waitFor(() => expect(screen.getByText("Background · 3 waiting")).toBeTruthy());
     const sw = screen.getByRole("switch", { name: "Background fetching" }) as HTMLInputElement;
     expect(sw.disabled).toBe(false);

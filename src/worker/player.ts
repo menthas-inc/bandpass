@@ -74,7 +74,7 @@ export class PlayerWorker {
     if (port.sender?.id !== this.d.ownId) { port.disconnect?.(); return; }
     const url = port.sender?.url ?? "";
     const own = `chrome-extension://${this.d.ownId}/`;
-    if (port.name === PORT_FEED && /^https:\/\/bandcamp\.com\//.test(url)) return this.acceptFeed(port);
+    if (port.name === PORT_FEED && /^https:\/\/([a-z0-9-]+\.)?bandcamp\.com\//.test(url)) return this.acceptFeed(port);
     if (port.name === PORT_OFFSCREEN && url === `${own}offscreen.html`) return this.acceptOffscreen(port);
     if (port.name === PORT_POPUP && url.startsWith(`${own}popup.html`)) return this.acceptPopup(port);
     port.disconnect?.();

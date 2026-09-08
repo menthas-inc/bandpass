@@ -11,6 +11,14 @@ import { startArtMarks } from "../marks/artMarks";
 import { mountRail, type RailHandle } from "../rail/mount";
 import { RailView } from "../rail/RailView";
 import { showCurtain } from "../rail/curtain";
+import { PlayerClient } from "../player/client";
+import { mountBar, type BarHandle } from "../player/bar";
+import { startQueueControls } from "../player/queueControl";
+import { interceptPlay, pauseHostAudio } from "../host/takeover";
+import { setWishlisted, reflectWishlisted } from "../host/wishlist";
+import { stories } from "../host/feed";
+import type { PlayerView } from "../messages";
+import { invalidateCollection } from "./collectionCache";
 import { RailController } from "../rail/controller";
 import { collection } from "./collectionCache";
 import { getCollectorsMany, onCollectorsChanged } from "./collectorsStore";
@@ -54,6 +62,65 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
 
   // Followed fans come from the collection summary, one request per six hours per fan; until it
   // has answered the badge shows supporters only rather than a false zero.
+  // ---- 004: the player on the feed ----
+  const list0 = findStoryList(doc);
+  let view: PlayerView | null = null;
+  const viewListeners = new Set<() => void>();
+  const notify = () => { for (const cb of viewListeners) { try { cb(); } catch { /* ours */ } } };
+  const cards = () => (list0 ? stories(list0) : []);
+  const cardFor = (key: string | undefined) => (key ? cards().find((c) => c.key === key) ?? null : null);
+  let bar: BarHandle | null = null;
+  let wishlistPending = false;
+  let wishlistOverride: { key: string; on: boolean } | null = null;
+  const currentKey = () => view?.current?.storyKey;
+  const wishlisted = () => {
+    const key = currentKey(); if (!key) return false;
+    if (wishlistOverride?.key === key) return wishlistOverride.on;
+    return collectionCache?.wishlisted.includes(key) ?? false;
+  };
+  let collectionCache: { wishlisted: string[] } | null = null;
+  const refreshCollection = () => { void collection(fanId).then((c) => { collectionCache = c ? { wishlisted: c.wishlisted } : null; bar?.render(view!); }).catch(() => undefined); };
+  const client = new PlayerClient({
+    fanId, holder, connect: (name) => browser.runtime.connect({ name }) as never,
+    cards,
+    onView: (v) => { const had = view?.current?.storyKey; view = v; if (v.current) { if (!bar) bar = makeBar(); bar.render(v); if (!collectionCache) refreshCollection(); } else bar?.render(v); if (had !== v.current?.storyKey) wishlistOverride = null; notify(); },
+    onPosition: (p) => { if (view) { view = { ...view, ...p }; bar?.render(view); } },
+    onNote: (note) => { if (view) { view = { ...view, note }; bar?.render(view); } },
+  });
+  const makeBar = () => mountBar(doc, {
+    getURL,
+    onCommand: (c) => client.command(c),
+    onWishlist: (kind) => { void toggleWishlist(kind); },
+    onOpen: (kind) => { const card = cardFor(currentKey()); const url = card?.itemUrl; if (url) { try { window.open(url, "_blank", "noopener"); } catch { /* blocked */ } } void kind; },
+    onQueueAll: () => { const c = view?.current; if (!c) return; for (const t of c.tracks) if (t.trackId !== c.trackId) client.command({ command: "queue", item: t }); },
+    wishlisted,
+    hasLink: () => Boolean(cardFor(currentKey())?.itemUrl),
+  });
+  const toggleWishlist = async (kind: "track" | "release") => {
+    const c = view?.current; const card = cardFor(currentKey());
+    if (!c || wishlistPending) return;
+    const on = !wishlisted();
+    const item = kind === "release" && c.albumId ? { fanId, itemId: c.albumId, itemType: "a" as const, bandId: c.bandId } : { fanId, itemId: card?.tralbumId ?? c.trackId, itemType: (card?.type ?? "t") as "a" | "t", bandId: c.bandId };
+    wishlistPending = true; bar?.setWishlistPending(true);
+    const r = await setWishlisted(item, on).catch(() => ({ ok: false as const }));
+    wishlistPending = false;
+    if (r.ok) { wishlistOverride = { key: c.storyKey, on }; reflectWishlisted(card?.collect ?? null, on); await invalidateCollection(fanId).catch(() => undefined); collectionCache = null; refreshCollection(); }
+    else if (view) { view = { ...view, note: "Could not change the wishlist" }; }
+    bar?.setWishlistPending(false);
+    if (view) bar?.render(view);
+  };
+  client.start();
+  cleanups.push(() => { client.stop(); bar?.unmount(); bar = null; });
+  if (list0) {
+    cleanups.push(interceptPlay(list0, (card) => { pauseHostAudio(doc); void client.play(card); }));
+    cleanups.push(startQueueControls(doc, {
+      onQueue: async (card) => (await client.queue(card)) !== null,
+      queuedKeys: () => new Set((view?.queue ?? []).map((q) => `t${q.trackId}`)),
+      onQueueChange: (cb) => { viewListeners.add(cb); return () => viewListeners.delete(cb); },
+    }));
+  }
+  const playingNow = () => (view?.current ? { key: view.current.storyKey, playing: view.playing } : null);
+
   let followed: Set<number> | null = null;
   let followedPending: Promise<Set<number> | null> | null = null;
   const followedFans = () => {
@@ -68,6 +135,8 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
     followedFans,
     info,
     onDataChange,
+    playing: playingNow,
+    onPlayingChange: (cb) => { viewListeners.add(cb); return () => viewListeners.delete(cb); },
   }));
 
   // The rail (receipt inside it) and the seen observer.
@@ -86,14 +155,18 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
     rail = mountRail(doc, RailView, () => ({ rail: controller.railProps(), receipt: controller.receiptProps() }), getURL);
     void controller.start().catch((e) => { if (import.meta.env.DEV) console.debug(`[bandpass] rail start failed: ${(e as Error).name}: ${(e as Error).message}`); });
     cleanups.push(() => { controller.stop(); rail?.unmount(); });
-    cleanups.push(observePlayback(doc, (key) => { void markSeen(fanId, key, Math.floor(Date.now() / 1000)).catch(() => undefined); }));
+    // Bandcamp's own player: its plays still mark seen unless Bandpass owns play; and when it starts, Bandpass pauses.
+    cleanups.push(observePlayback(doc, (key) => { void markSeen(fanId, key, Math.floor(Date.now() / 1000)).catch(() => undefined); }, {
+      seenEnabled: () => !(view?.current && view.playing),
+      onStart: () => client.hostPlaying(),
+    }));
   }
 
   if (background) executorOn();
 
   return {
     setBackground: (on) => { background = on; if (on) executorOn(); else executorOff(); },
-    stop: () => { executorOff(); for (const c of cleanups.splice(0)) { try { c(); } catch { /* best effort */ } } },
+    stop: () => { client.command({ command: "stop" }); executorOff(); for (const c of cleanups.splice(0)) { try { c(); } catch { /* best effort */ } } },
     railMounted: () => rail?.mounted() ?? false,
   };
 }

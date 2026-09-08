@@ -17,6 +17,9 @@ export const MIN_VIEWPORT = HOST_CONTAINER_WIDTH + 2 * (RAIL_LEFT + RAIL_WIDTH);
 const GUTTER_QUERY = `(min-width: ${MIN_VIEWPORT}px)`;
 const Z_INDEX = "2147482000"; // below the player bar's reserved 2147483000
 const BOTTOM_GAP = 16;
+/** The player bar's height while it is mounted (004); the rail's bottom keeps clear of it. */
+const BAR_SELECTOR = '[data-bandpass="player"]';
+const BAR_HEIGHT = 104;
 
 const roots = new WeakMap<Element, Root>();
 
@@ -76,7 +79,8 @@ export function mountRail<P extends object>(doc: Document, Component: ComponentT
     const measured = hostContainerTop(doc);
     const top = measured !== null && measured > 0 ? measured : HOST_CONTAINER_TOP_FALLBACK;
     el.style.top = `${top}px`;
-    el.style.maxHeight = `calc(100vh - ${top + BOTTOM_GAP}px)`;
+    const bar = doc.querySelector(BAR_SELECTOR) ? BAR_HEIGHT : 0;
+    el.style.maxHeight = `calc(100vh - ${top + BOTTOM_GAP + bar}px)`;
   };
   const replace = () => { if (host) place(host); };
 

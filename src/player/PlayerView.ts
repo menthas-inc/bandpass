@@ -1,0 +1,70 @@
+// The kit's props from the player's view: pure, so the bar's rendering is testable
+// without a port. Art urls are built from ids here and nowhere else in the bar.
+import { createElement } from "react";
+import { PlayerBar, type PlayerBarProps } from "@kit/PlayerBar/PlayerBar";
+import { QueueDrawer } from "@kit/QueueDrawer/QueueDrawer";
+import { AlbumDrawer } from "@kit/AlbumDrawer/AlbumDrawer";
+import { artUrl, type PlayerCommand, type PlayerView } from "../messages";
+
+export type Drawer = "none" | "queue" | "album";
+export interface BarContext {
+  drawer: Drawer;
+  wishlisted: boolean;
+  wishlistPending: boolean;
+  announce: string;
+  hasTrackLink: boolean;
+  hasReleaseLink: boolean;
+  onCommand(c: PlayerCommand): void;
+  onDrawer(d: Drawer): void;
+  onWishlist(kind: "track" | "release"): void;
+  onOpen(kind: "track" | "release"): void;
+  onQueueAll(): void;
+}
+
+export const END_NOTE = "End of the feed";
+
+export function barProps(view: PlayerView, ctx: BarContext): PlayerBarProps {
+  const c = view.current;
+  const nextDisabled = view.note === END_NOTE && view.queue.length === 0;
+  return {
+    track: c ? { id: c.trackId, title: c.title, artist: c.artist, album: c.album, artUrl: artUrl(c.artId, 3), duration: view.duration || c.duration } : {},
+    position: view.position, buffered: view.buffered, playing: view.playing,
+    wishlisted: ctx.wishlisted, wishlistPending: ctx.wishlistPending,
+    busy: view.busy, restored: view.restored, note: view.needsFeed ? "Open the feed to resume" : view.note, nextDisabled, announce: ctx.announce,
+    queueCount: view.queue.length, albumCount: c && c.tracks.length > 1 ? c.tracks.length : 0,
+    drawer: ctx.drawer,
+    onPlayPause: () => ctx.onCommand({ command: view.playing ? "pause" : "resume" }),
+    onPrev: () => ctx.onCommand({ command: "prev" }),
+    onNext: () => ctx.onCommand({ command: "next" }),
+    onSeek: (s) => ctx.onCommand({ command: "seek", position: Math.max(0, s) }),
+    onWishlist: () => ctx.onWishlist("track"),
+    onOpen: ctx.hasTrackLink ? () => ctx.onOpen("track") : undefined,
+    onDrawer: (d) => ctx.onDrawer(d),
+  };
+}
+
+export function renderBar(view: PlayerView, ctx: BarContext) {
+  const c = view.current;
+  let drawer = null;
+  if (ctx.drawer === "queue" && view.queue.length) {
+    drawer = createElement(QueueDrawer, {
+      tracks: view.queue.map((q) => ({ id: q.trackId, title: q.title, artist: q.artist, artUrl: artUrl(q.artId, 3), duration: q.duration })),
+      onClear: () => ctx.onCommand({ command: "clear" }),
+      onShuffle: () => ctx.onCommand({ command: "shuffle" }),
+      onPlay: (_t: object, i: number) => ctx.onCommand({ command: "playQueued", index: i }),
+      onRemove: (_t: object, i: number) => ctx.onCommand({ command: "dequeue", index: i }),
+    });
+  } else if (ctx.drawer === "album" && c && c.tracks.length > 1) {
+    drawer = createElement(AlbumDrawer, {
+      album: { title: c.album || c.title, artist: c.artist, artUrl: artUrl(c.artId, 3) },
+      tracks: c.tracks.map((t) => ({ id: t.trackId, n: t.num, title: t.title, duration: t.duration })),
+      currentId: c.trackId,
+      wishlistPending: ctx.wishlistPending,
+      onQueueAll: () => ctx.onQueueAll(),
+      onWishlist: () => ctx.onWishlist("release"),
+      onOpen: ctx.hasReleaseLink ? () => ctx.onOpen("release") : undefined,
+      onPlayTrack: (t: object) => ctx.onCommand({ command: "playTrack", trackId: (t as { id: number }).id }),
+    });
+  }
+  return createElement(PlayerBar, barProps(view, ctx), drawer);
+}

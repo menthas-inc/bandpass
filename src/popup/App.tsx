@@ -10,6 +10,8 @@ import { getSettings, setBackground, setEnabled, type Settings } from "../storag
 import { readState } from "../scheduler/store";
 import { status as schedulerStatus, type SchedulerStatus } from "../scheduler/queue";
 import { describeBackground } from "./background";
+import { MiniPlayer } from "@kit/MiniPlayer/MiniPlayer";
+import { artUrl, PORT_POPUP, WorkerToPopup, type PopupView } from "../messages";
 
 export function describeTab(state: PageState | undefined, enabled: boolean): string {
   if (!state) return "Not Bandcamp";
@@ -43,16 +45,35 @@ export async function readSchedulerStatus(now = Date.now()): Promise<SchedulerSt
   return schedulerStatus(await readState(), now);
 }
 
+export interface PopupPort { postMessage(m: unknown): void; onMessage: { addListener(cb: (m: unknown) => void): void }; disconnect?(): void }
+/** The popup's port to the worker: a view without urls, and pause/resume (004 AC-9). */
+export function connectPlayer(): PopupPort | null {
+  try { return browser.runtime.connect({ name: PORT_POPUP }) as unknown as PopupPort; } catch { return null; }
+}
+
 export interface AppProps {
   queryPageState?: () => Promise<PageState | undefined>;
   querySchedulerStatus?: () => Promise<SchedulerStatus>;
   queryHasTab?: () => Promise<boolean>;
+  connectPlayer?: () => PopupPort | null;
+  openFeed?: () => void;
 }
 
-export function App({ queryPageState = queryActiveTab, querySchedulerStatus = readSchedulerStatus, queryHasTab = anyBandcampTab }: AppProps) {
+export function App({ queryPageState = queryActiveTab, querySchedulerStatus = readSchedulerStatus, queryHasTab = anyBandcampTab, connectPlayer: connect = connectPlayer, openFeed = () => { void browser.tabs.create({ url: "https://bandcamp.com/" }); } }: AppProps) {
   const [settings, setLocal] = useState<Settings | null>(null);
   const [query, setQuery] = useState<Query>({ pending: true });
   const [bg, setBg] = useState<{ status: SchedulerStatus; hasTab: boolean } | null>(null);
+  const [player, setPlayer] = useState<PopupView | null>(null);
+  const [port, setPort] = useState<PopupPort | null>(null);
+
+  useEffect(() => {
+    const p = connect();
+    if (!p) return;
+    p.onMessage.addListener((raw) => { const m = WorkerToPopup.safeParse(raw); if (m.success) setPlayer(m.data.view); });
+    try { p.postMessage({ type: "subscribe" }); } catch { /* worker asleep */ }
+    setPort(p);
+    return () => { try { p.disconnect?.(); } catch { /* gone */ } };
+  }, [connect]);
 
   useEffect(() => {
     getSettings().then(setLocal);
@@ -82,6 +103,11 @@ export function App({ queryPageState = queryActiveTab, querySchedulerStatus = re
         <IconMark size={14} />
         <span style={{ font: `600 15px/1 ${BP.wordmark}`, letterSpacing: "-.3px" }}>bandpass</span>
       </div>
+      {player && settings?.enabled ? (
+        <MiniPlayer title={player.title} artist={player.artist} artUrl={artUrl(player.artId, 3)} playing={player.playing} needsFeed={player.needsFeed}
+          onPlayPause={() => { try { port?.postMessage({ type: "command", command: player.playing ? "pause" : "resume" }); } catch { /* gone */ } }}
+          onOpenFeed={openFeed} />
+      ) : null}
       <label style={{ display: "flex", alignItems: "center", justifyContent: "space-between", minHeight: 44, cursor: "pointer", borderTop: `1px solid ${BP.ruleOchre}`, borderBottom: `1px solid ${BP.ruleOchre}` }}>
         <span style={{ font: `400 15px/1.5 ${BP.ui}` }}>Bandpass on</span>
         {enabled === null ? null : (
