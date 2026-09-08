@@ -13,16 +13,31 @@ vi.mock("./http", () => ({
   }),
 }));
 
+const withCrumbs = (crumbs: Record<string, string> | null) => {
+  document.head.querySelectorAll("#js-crumbs-data").forEach((m) => m.remove());
+  if (!crumbs) return;
+  const meta = document.createElement("meta"); meta.id = "js-crumbs-data"; meta.setAttribute("data-crumbs", JSON.stringify(crumbs)); document.head.append(meta);
+};
+
 describe("setWishlisted (004 AC-13)", () => {
-  beforeEach(() => { calls.length = 0; answers = []; });
-  it("posts the four fields and succeeds on ok", async () => {
+  beforeEach(() => { calls.length = 0; answers = []; withCrumbs(null); });
+  it("posts the four fields and succeeds on ok; without a page crumb the first post carries none", async () => {
     const { setWishlisted } = await import("./wishlist");
     answers = [{ ok: true, value: fx.ok }];
     const r = await setWishlisted({ fanId: 1, itemId: 2, itemType: "a", bandId: 3 }, true);
     expect(r.ok).toBe(true);
     expect(calls[0]!.path).toBe("/collect_item_cb");
     expect(calls[0]!.form).toEqual({ fan_id: "1", item_id: "2", item_type: "a", band_id: "3" });
-    expect(calls[0]!.allow).toEqual([403]);
+    expect(calls[0]!.allow).toEqual([400, 403]);
+  });
+  it("reads the page's crumb for the path from meta#js-crumbs-data and sends it up front", async () => {
+    const { setWishlisted, readCrumb } = await import("./wishlist");
+    withCrumbs({ collect_item_cb: "page-crumb", uncollect_item_cb: "other" });
+    expect(readCrumb(document, "/collect_item_cb")).toBe("page-crumb");
+    expect(readCrumb(document, "nope")).toBeNull();
+    answers = [{ ok: true, value: fx.ok }];
+    await setWishlisted({ fanId: 1, itemId: 2, itemType: "a", bandId: 3 }, true);
+    expect(calls[0]!.form!.crumb).toBe("page-crumb");
   });
   it("answers a crumb challenge once, with the crumb it was handed, and never leaks it in a failure", async () => {
     const { setWishlisted } = await import("./wishlist");
@@ -36,7 +51,7 @@ describe("setWishlisted (004 AC-13)", () => {
     const twice = await setWishlisted({ fanId: 1, itemId: 2, itemType: "t", bandId: 3 }, true);
     expect(twice.ok).toBe(false);
     expect(JSON.stringify(twice)).not.toContain("c\"");
-    expect(calls.length).toBe(4);
+    expect(calls.length).toBe(4); // two calls each time: the same crumb offered twice is not retried
   });
   it("a refusal is a failure without a body; bad ids never post", async () => {
     const { setWishlisted } = await import("./wishlist");

@@ -104,7 +104,7 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
     const on = !wishlisted();
     const item = kind === "release" && c.albumId ? { fanId, itemId: c.albumId, itemType: "a" as const, bandId: c.bandId } : { fanId, itemId: card?.tralbumId ?? c.trackId, itemType: (card?.type ?? "t") as "a" | "t", bandId: c.bandId };
     wishlistPending = true; bar?.setWishlistPending(true);
-    const r = await setWishlisted(item, on).catch(() => ({ ok: false as const }));
+    const r = await setWishlisted(item, on, doc).catch(() => ({ ok: false as const }));
     wishlistPending = false;
     if (import.meta.env.DEV) console.debug(`[bandpass] wishlist ${on ? "add" : "remove"} ${item.itemType}: ${r.ok ? "ok" : `failed (${"failure" in r ? r.failure.kind : "thrown"})`}`);
     if (r.ok) { wishlistOverride = { key: c.storyKey, on }; reflectWishlisted(card?.collect ?? null, on); await invalidateCollection(fanId).catch(() => undefined); collectionCache = null; refreshCollection(); }
