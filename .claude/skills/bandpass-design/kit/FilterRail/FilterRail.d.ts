@@ -1,18 +1,20 @@
 export interface FilterRailProps {
   width?: number;
+  /** Viewport-bounded height; the middle scrolls, header and footer stay. */
+  maxHeight?: number | string;
   orders?: Array<{ id: string; label: string; count?: number | string }>;
   order?: string;
   ranges?: Array<{ id: string; label: string }>;
   range?: string;
   filters?: Array<{ id: string; label: string; count?: number; on?: boolean }>;
-  /** Hide anything already seen or played. Bandpass keeps this state; Bandcamp has none. */
+  /** Hide anything already seen or played. Bandpass keeps this state; Bandcamp has none. Applies live. */
   newOnly?: boolean;
   /** How many stories survive the filter. */
   newCount?: number;
   /** Omit to hide the New only switch entirely. */
   onNewOnly?: (on: boolean) => void;
-  /** The heaviest buyers in the current feed, ranked by count. `on: false` hides them. */
-  fans?: Array<{ id: string | number; name: string; avatarUrl?: string; count: number; on?: boolean }>;
+  /** The heaviest buyers in the current feed, ranked by count. `on: false` hides them. Applies live. */
+  fans?: Array<{ id: string | number; name: string; count: number; on?: boolean }>;
   /** Scroll height of the fan list. */
   fanListHeight?: number;
   /** How many fans are folded into the "Everyone else" row. */
@@ -22,15 +24,23 @@ export interface FilterRailProps {
   otherOn?: boolean;
   shown?: number;
   total?: number;
-  /** Selection changed since the last rebuild — swaps the footer button label. */
+  /** Order or range changed since the last rebuild — swaps the footer button to "Rebuild feed". Filters never set it. */
   dirty?: boolean;
+  /** While Rebuild runs: the footer button reads "Cancel scan" and the live region reads the progress. */
+  scanning?: { label: string; done: number; of: number };
+  onCancel?: () => void;
+  /** Shown in its own row above the footer while an undo is available; replaces Mark all as seen. */
+  undo?: { label: string; onUndo: () => void };
+  onMarkAllSeen?: () => void;
+  /** Text for the polite live region, e.g. "84 of 312 stories". */
+  announce?: string;
   onOrder?: (id: string) => void;
   onRange?: (id: string) => void;
   onFilter?: (id: string, on: boolean) => void;
   onFan?: (id: string | number, on: boolean) => void;
   /** Select-all / select-none for the whole fan section. */
   onFansAll?: (on: boolean) => void;
-  /** Solo one fan — hover affordance on each row. */
+  /** Solo one fan — always-present control on each row. */
   onFanOnly?: (id: string | number) => void;
   onOther?: (on: boolean) => void;
   onReset?: () => void;

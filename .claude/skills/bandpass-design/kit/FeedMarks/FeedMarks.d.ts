@@ -1,29 +1,44 @@
 export interface StoryBadgeProps {
-  /** Total supporters for the item (`also_collected_count`). Omit to hide. */
+  /** Total supporters for the item. Omit to hide. */
   supporters?: number;
   /** How many of those you follow — what the reordered feed ranks on. Omit to hide. */
   following?: number;
   label?: string;
   corner?: 'top-right' | 'top-left';
+  /** Static position, for a host that lays both chips out as one row. */
+  inline?: boolean;
 }
-export declare function StoryBadge(props: StoryBadgeProps): JSX.Element;
+/** Renders nothing when both counts are absent. */
+export declare function StoryBadge(props: StoryBadgeProps): JSX.Element | null;
 
 export interface TrackCountProps {
-  /** Tracks on the release. Renders nothing when absent. */
+  /** Tracks on the release. Renders nothing under two. */
   count?: number;
   /** Renders nothing unless this is 'album'. */
   itemType?: 'album' | 'track';
   corner?: 'top-left' | 'top-right';
-  /** Optional — wire to opening the album drawer. */
+  inline?: boolean;
+  /** Optional — wire to opening the album drawer. Makes the chip a button. */
   onClick?: () => void;
 }
 export declare function TrackCount(props: TrackCountProps): JSX.Element | null;
 
 export interface FeedReceiptProps {
+  /** Absent means the order is Bandcamp's and the receipt reads "Filtered". */
   orderLabel?: string;
   rangeLabel?: string;
+  /** The active filters, e.g. "not in my collection, albums only". */
+  filtersLabel?: string;
   shown?: number;
   total?: number;
+  /** Why the numbers are what they are: the feed ended, the cap was reached, the walk was cut short. */
+  note?: string;
+  /** Rebuild's progress; replaces the receipt text in the same node. */
+  progress?: { label: string; done: number; of: number };
+  onCancel?: () => void;
+  /** Offered when buyer lists arrived after the last rebuild. */
+  onRerank?: () => void;
+  rerankLabel?: string;
   width?: number | string;
   onReset?: () => void;
   resetLabel?: string;

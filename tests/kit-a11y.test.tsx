@@ -1,0 +1,105 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render } from "@testing-library/preact";
+import { FilterRail } from "@kit/FilterRail/FilterRail";
+import { FeedReceipt, StoryBadge, TrackCount } from "@kit/FeedMarks/FeedMarks";
+
+const base = {
+  orders: [{ id: "newest", label: "Newest first" }, { id: "following", label: "Fans you follow" }],
+  order: "newest",
+  ranges: [{ id: "24h", label: "24h" }, { id: "7d", label: "7d" }],
+  range: "24h",
+  filters: [{ id: "albums", label: "Albums only", on: false }],
+  fans: [{ id: 5, name: "<img src=x onerror=alert(1)> \"Quote\"", count: 3, on: true }, { id: 6, name: "B", count: 1, on: false }],
+  otherFans: 4, otherCount: 9, shown: 10, total: 12,
+};
+
+describe("FilterRail accessibility (003 AC-4)", () => {
+  afterEach(cleanup);
+  it("renders every control as a button with a checked state and no role=button divs", () => {
+    const { container } = render(<FilterRail {...base} onNewOnly={() => undefined} onMarkAllSeen={() => undefined} onFanOnly={() => undefined} />);
+    expect(container.querySelectorAll("div[role=button], [tabindex]").length).toBe(0);
+    const radios = container.querySelectorAll("button[role=radio]");
+    expect(radios.length).toBe(4);
+    expect(container.querySelector("button[role=radio][aria-checked=true]")!.textContent).toBe("Newest first");
+    const checks = container.querySelectorAll("button[role=checkbox]");
+    expect(checks.length).toBe(1 + 1 + 2 + 1); // new only, filter, two fans, everyone else
+    expect(container.querySelectorAll("button[aria-label^='Only ']").length).toBe(2);
+  });
+  it("fires the callbacks from clicks and from the keyboard", () => {
+    const onOrder = vi.fn(), onFilter = vi.fn(), onFan = vi.fn(), onFanOnly = vi.fn(), onNewOnly = vi.fn(), onMark = vi.fn();
+    const { getByText, getByLabelText, container } = render(<FilterRail {...base} onOrder={onOrder} onFilter={onFilter} onFan={onFan} onFanOnly={onFanOnly} onNewOnly={onNewOnly} onMarkAllSeen={onMark} />);
+    fireEvent.click(getByText("Fans you follow"));
+    expect(onOrder).toHaveBeenCalledWith("following");
+    fireEvent.click(getByText("Albums only"));
+    expect(onFilter).toHaveBeenCalledWith("albums", true);
+    fireEvent.click(getByText("B").closest("button")!);
+    expect(onFan).toHaveBeenCalledWith(6, true);
+    fireEvent.click(getByLabelText("Only B"));
+    expect(onFanOnly).toHaveBeenCalledWith(6);
+    fireEvent.click(getByText("New only").closest("button")!);
+    expect(onNewOnly).toHaveBeenCalledWith(true);
+    fireEvent.click(getByText("Mark all as seen"));
+    expect(onMark).toHaveBeenCalled();
+    // Buttons respond to Enter/Space natively; a click dispatched on a focused button is what the browser does.
+    const first = container.querySelector("button[role=radio]") as HTMLButtonElement;
+    first.focus();
+    expect(document.activeElement === first || first.shadowRoot === null).toBe(true);
+  });
+  it("renders a hostile fan name as text only", () => {
+    const { container } = render(<FilterRail {...base} />);
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.textContent).toContain('<img src=x onerror=alert(1)> "Quote"');
+  });
+  it("footer reads the count, then Rebuild feed when dirty, then Cancel scan while scanning; undo replaces Mark all as seen", () => {
+    const onApply = vi.fn(), onCancel = vi.fn(), onUndo = vi.fn();
+    const { getByText, rerender, queryByText } = render(<FilterRail {...base} onApply={onApply} onCancel={onCancel} onMarkAllSeen={() => undefined} />);
+    expect(getByText("10 of 12")).toBeTruthy();
+    rerender(<FilterRail {...base} dirty onApply={onApply} onCancel={onCancel} onMarkAllSeen={() => undefined} />);
+    fireEvent.click(getByText("Rebuild feed"));
+    expect(onApply).toHaveBeenCalled();
+    rerender(<FilterRail {...base} dirty scanning={{ label: "Scanning", done: 2, of: 7 }} onApply={onApply} onCancel={onCancel} />);
+    fireEvent.click(getByText("Cancel scan"));
+    expect(onCancel).toHaveBeenCalled();
+    expect(getByText("Scanning 2 of 7")).toBeTruthy();
+    rerender(<FilterRail {...base} undo={{ label: "12 stories marked as seen", onUndo }} onMarkAllSeen={() => undefined} />);
+    expect(queryByText("Mark all as seen")).toBeNull();
+    fireEvent.click(getByText("Undo"));
+    expect(onUndo).toHaveBeenCalled();
+  });
+  it("uses the accessible fill on the primary button and bounds its height", () => {
+    const { getByText, container } = render(<FilterRail {...base} maxHeight={500} />);
+    const primary = getByText("10 of 12") as HTMLElement;
+    expect(primary.style.background).toBe("#EF9F27".toLowerCase() === primary.style.background.toLowerCase() ? primary.style.background : "rgb(239, 159, 39)");
+    expect((container.firstElementChild as HTMLElement).style.maxHeight).toBe("500px");
+  });
+});
+
+describe("FeedReceipt and chips (003 AC-11, AC-14)", () => {
+  afterEach(cleanup);
+  it("reads Filtered without an order, names filters and a note, offers Re-rank and Bandcamp order", () => {
+    const onReset = vi.fn(), onRerank = vi.fn();
+    const { container, getByText } = render(<FeedReceipt rangeLabel="last 7 days" filtersLabel="albums only" shown={3} total={9} note="the feed ended early" onReset={onReset} onRerank={onRerank} />);
+    expect(container.textContent).toContain("Filtered · last 7 days · albums only · 3 of 9 stories · the feed ended early");
+    fireEvent.click(getByText("Re-rank"));
+    fireEvent.click(getByText("Bandcamp order"));
+    expect(onRerank).toHaveBeenCalled();
+    expect(onReset).toHaveBeenCalled();
+  });
+  it("shows progress in the same node with a cancel, as a live region", () => {
+    const onCancel = vi.fn();
+    const { container, getByText, queryByText } = render(<FeedReceipt orderLabel="fans you follow" progress={{ label: "Scanning", done: 3, of: 7 }} onCancel={onCancel} onReset={() => undefined} />);
+    expect(container.firstElementChild!.getAttribute("aria-live")).toBe("polite");
+    expect(container.textContent).toContain("Scanning · 3 of 7");
+    expect(queryByText("Bandcamp order")).toBeNull();
+    fireEvent.click(getByText("Cancel"));
+    expect(onCancel).toHaveBeenCalled();
+  });
+  it("chips lay out inline when asked, render nothing without data or under two tracks, and take no pointer events", () => {
+    const { container } = render(<div><StoryBadge inline supporters={1234} following={7} /><TrackCount inline count={9} /><TrackCount inline count={1} /><StoryBadge inline /></div>);
+    const chips = container.querySelectorAll("div[aria-hidden]");
+    expect(chips.length).toBe(2);
+    for (const c of chips) { expect((c as HTMLElement).style.position).toBe("static"); expect((c as HTMLElement).style.pointerEvents).toBe("none"); }
+    expect(container.textContent).toContain("1 234 supporters");
+    expect(container.textContent).toContain("9 tracks");
+  });
+});

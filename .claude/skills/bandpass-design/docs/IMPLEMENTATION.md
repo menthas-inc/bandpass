@@ -13,11 +13,11 @@ Zones refer to `surfaces/injected-zones.html`.
 | `FilterRail` | A · left gutter | Container appended to `body`, `position: fixed`, `left: 8px`, top aligned to `#dash-container`. 216 px wide, sticky. |
 | `PlayerBar` | F · fixed bottom bar | Container appended to `body`, `position: fixed`, full width. 104 px tall (3 border + 56 transport + 45 scrubber). Reserve it with `padding-bottom` on `#pgBd` so the last story is reachable. |
 | `QueueDrawer` / `AlbumDrawer` | inside `PlayerBar` | Passed as `children`; opens upward, so the feed never reflows. |
-| `FeedReceipt` | above `ol#story-list` | Inserted before the `h2` "Fan Activity", 595 px wide, offset 50 px to clear the story sidebar. |
-| `StoryBadge`, `TrackCount` | on `.collection-item-art` | The art element needs `position: relative`; chips absolutely position into its corners. |
+| `FeedReceipt` | above `ol#story-list` | Inserted before the list, 595 px wide, offset 50 px to clear the story sidebar. The same node shows Rebuild's progress. |
+| `StoryBadge`, `TrackCount` | on the story's `.tralbum-art-container` | One host per art spanning it (`position: absolute; inset: 0; pointer-events: none`), a flex row along the top edge, both chips `inline`. Never `.collection-item-art`: on the feed that class is the sidebar's `<img>`. |
 
-The rail hides itself below about 1250 px of viewport — there is no gutter to sit in.
-Collapse it to a single ochre button that opens it as an overlay.
+The rail needs 1423 px of viewport (975 + 2 × (8 + 216)); below that it does not mount at all (003).
+The collapsed ochre button for narrower viewports is drawn but not yet specified.
 
 ## Where each value comes from
 
