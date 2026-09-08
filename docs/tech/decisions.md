@@ -21,7 +21,7 @@ Bandpass starts from offload's harness, not its stack: the spec cycle, the revie
 
 ## Extension
 
-- ✅ **WXT, TypeScript, React 18 with the kit as-is, Vitest, Playwright (2026-09-08).** The content-script bundle is measured on every production build (AC-15). **Measured 2026-09-08 at the end of 001: 160.8 KB minified**, under the 200 KB line, after moving the schemas to `zod/mini` (the full zod build alone was 50 KB). `preact/compat` stays the fallback if a later spec crosses the line; React and ReactDOM are about 135 KB of the total, so the next real saving is there.
+- ✅ **WXT, TypeScript, React 18 with the kit as-is, Vitest, Playwright (2026-09-08).** The content-script bundle is measured on every production build (AC-15). **Measured 2026-09-08 at the end of 001: 160.8 KB minified; at the end of 002: 180.4 KB**, under the 200 KB line, after moving the schemas to `zod/mini` (the full zod build alone was 50 KB). 003 brings the rail and will cross the line unless React is swapped; plan for `preact/compat` in 003's scaffold task. `preact/compat` stays the fallback if a later spec crosses the line; React and ReactDOM are about 135 KB of the total, so the next real saving is there.
 - ✅ **Shadow DOM roots for injected UI, brand tokens as custom properties on the root.**
 - ✅ **Typed message bus, one schema per message, the worker as the only server client.**
 - ✅ **Local first: write to extension storage, sync later, show pending.** (BP-7)

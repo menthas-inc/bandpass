@@ -1,0 +1,33 @@
+// The fan's collection summary, cached per fan id for six hours. Bandcamp's own page
+// fetches this 1,600-item payload on every load; Bandpass must not double that.
+import * as z from "zod/mini";
+import { browser } from "wxt/browser";
+import { fetchCollection, type Collection } from "../host/collection";
+import { SCHEDULER } from "../scheduler/config";
+
+const key = (fanId: number) => `collection:${fanId}`;
+const Entry = z.object({ writtenAt: z.number(), owned: z.array(z.string()), wishlisted: z.array(z.string()), following: z.array(z.number()) });
+
+const inflight = new Map<number, Promise<Collection | null>>();
+
+export async function collection(fanId: number, now = Date.now()): Promise<Collection | null> {
+  try {
+    const raw = await browser.storage.local.get(key(fanId));
+    const p = Entry.safeParse(raw[key(fanId)]);
+    if (p.success && now - p.data.writtenAt <= SCHEDULER.collectionTtlMs) return { fanId, owned: p.data.owned, wishlisted: p.data.wishlisted, following: p.data.following };
+  } catch { /* fall through to fetch */ }
+  const pending = inflight.get(fanId);
+  if (pending) return pending;
+  const job = (async () => {
+    const r = await fetchCollection();
+    if (!r.ok || r.value.fanId !== fanId) return null;
+    await browser.storage.local.set({ [key(fanId)]: { writtenAt: now, owned: r.value.owned, wishlisted: r.value.wishlisted, following: r.value.following } });
+    return r.value;
+  })().finally(() => inflight.delete(fanId));
+  inflight.set(fanId, job);
+  return job;
+}
+
+export async function invalidateCollection(fanId: number): Promise<void> {
+  await browser.storage.local.remove(key(fanId));
+}

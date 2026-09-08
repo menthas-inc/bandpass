@@ -1,0 +1,54 @@
+// Release projections in extension storage: thirty days, five hundred entries,
+// least recently used out first. Never a url (the projection has none).
+import * as z from "zod/mini";
+import { browser } from "wxt/browser";
+import type { Release } from "../host/release";
+import { SCHEDULER } from "../scheduler/config";
+
+const PREFIX = "release:";
+const Id = z.number().check(z.int(), z.minimum(0));
+const ReleaseSchema = z.object({
+  key: z.string(), type: z.union([z.literal("a"), z.literal("t")]), id: Id, albumId: Id, bandId: Id,
+  title: z.string(), artist: z.string(), trackCount: Id,
+  tracks: z.array(z.object({ id: Id, title: z.string(), duration: Id, num: Id })),
+  artId: Id, label: z.string(), releaseDate: Id,
+});
+const Entry = z.object({ writtenAt: z.number(), lastUsedAt: z.number(), release: ReleaseSchema });
+
+export async function getRelease(key: string, now = Date.now()): Promise<Release | null> {
+  try {
+    const raw = await browser.storage.local.get(PREFIX + key);
+    const p = Entry.safeParse(raw[PREFIX + key]);
+    if (!p.success || now - p.data.writtenAt > SCHEDULER.releaseTtlMs) return null;
+    if (now - p.data.lastUsedAt > 60_000) void browser.storage.local.set({ [PREFIX + key]: { ...p.data, lastUsedAt: now } }).catch(() => undefined);
+    return p.data.release;
+  } catch {
+    return null;
+  }
+}
+
+export async function releaseKeys(): Promise<string[]> {
+  const all = await browser.storage.local.get(null);
+  return Object.keys(all).filter((k) => k.startsWith(PREFIX)).map((k) => k.slice(PREFIX.length));
+}
+
+export async function putRelease(release: Release, now = Date.now()): Promise<void> {
+  const all = await browser.storage.local.get(null);
+  const entries = Object.entries(all).filter(([k]) => k.startsWith(PREFIX) && k !== PREFIX + release.key);
+  if (entries.length >= SCHEDULER.releaseCap) {
+    const sorted = entries
+      .map(([k, v]) => ({ k, used: Entry.safeParse(v).success ? (v as { lastUsedAt: number }).lastUsedAt : 0 }))
+      .sort((a, b) => a.used - b.used);
+    const drop = sorted.slice(0, entries.length - SCHEDULER.releaseCap + 1).map((e) => e.k);
+    await browser.storage.local.remove(drop);
+  }
+  const entry = { [PREFIX + release.key]: { writtenAt: now, lastUsedAt: now, release } };
+  try {
+    await browser.storage.local.set(entry);
+  } catch {
+    // Quota: evict the oldest tenth and try once more; a second failure drops the value.
+    const keys = await releaseKeys();
+    await browser.storage.local.remove(keys.slice(0, Math.max(1, Math.floor(keys.length / 10))).map((k) => PREFIX + k));
+    try { await browser.storage.local.set(entry); } catch { if (import.meta.env.DEV) console.debug("[bandpass] release cache: write dropped"); }
+  }
+}

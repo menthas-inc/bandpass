@@ -26,7 +26,7 @@ describe("App", () => {
 
   it("renders the switch on by default and a subordinate status line", async () => {
     render(<App queryPageState={async () => ({ kind: "feed", stories: 4, mounted: true })} />);
-    const sw = await screen.findByRole("switch");
+    const sw = await screen.findByRole("switch", { name: "Bandpass on" });
     expect((sw as HTMLInputElement).checked).toBe(true);
     await waitFor(() => expect(screen.getByText("Feed · 4 stories")).toBeTruthy());
     const row = sw.closest("label")!;
@@ -34,9 +34,10 @@ describe("App", () => {
   });
   it("writes the setting when toggled", async () => {
     render(<App queryPageState={async () => undefined} />);
-    const sw = await screen.findByRole("switch");
+    const sw = await screen.findByRole("switch", { name: "Bandpass on" });
     fireEvent.click(sw);
-    await waitFor(async () => expect(await getSettings()).toEqual({ enabled: false }));
+    await waitFor(async () => expect((await getSettings()).enabled).toBe(false));
+    expect((screen.getByRole("switch", { name: "Background fetching" }) as HTMLInputElement).disabled).toBe(true);
     expect(screen.getByText("Not Bandcamp")).toBeTruthy();
   });
   it("treats a rejected query as not Bandcamp", async () => {
@@ -57,9 +58,22 @@ describe("App while loading", () => {
     let resolve!: (s: never) => void;
     const never = new Promise<never>((r) => { resolve = r; });
     render(<App queryPageState={() => never} />);
-    await screen.findByRole("switch");
+    await screen.findByRole("switch", { name: "Bandpass on" });
     expect(document.body.textContent).not.toContain("Not Bandcamp");
     resolve(undefined as never);
     await waitFor(() => expect(screen.getByText("Not Bandcamp")).toBeTruthy());
+  });
+});
+
+describe("App background row", () => {
+  afterEach(cleanup);
+  it("shows the background line from the scheduler status and toggles the second switch", async () => {
+    render(<App queryPageState={async () => undefined} querySchedulerStatus={async () => ({ kind: "waiting", count: 3 })} queryHasTab={async () => true} />);
+    await waitFor(() => expect(screen.getByText("Background · 3 waiting")).toBeTruthy());
+    const sw = screen.getByRole("switch", { name: "Background fetching" }) as HTMLInputElement;
+    expect(sw.disabled).toBe(false);
+    fireEvent.click(sw);
+    await waitFor(async () => expect((await getSettings()).background).toBe(false));
+    await waitFor(() => expect(screen.getByText("Background · off")).toBeTruthy());
   });
 });

@@ -1,0 +1,38 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { fetchRelease, projectRelease } from "./release";
+
+const td = JSON.parse(readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/tralbum-details.json"), "utf8"));
+
+describe("release projection", () => {
+  afterEach(() => vi.restoreAllMocks());
+  it("keeps the count, the track list and the metadata, and nothing that is a url", () => {
+    const r = projectRelease(td);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.value.key).toBe(`a${td.id}`);
+    expect(r.value.trackCount).toBe(td.tracks.length);
+    expect(r.value.tracks[0]).toEqual({ id: td.tracks[0].track_id, title: td.tracks[0].title, duration: 122, num: 1 });
+    expect(r.value.artId).toBe(td.art_id);
+    expect(r.value.label).toBe("GBJM STUFF");
+    expect(r.value.releaseDate).toBe(td.release_date);
+    const json = JSON.stringify(r.value);
+    expect(json).not.toMatch(/url|https?:|about|credits|bio|location/i);
+  });
+  it("drops stream urls even when the raw record carries them", () => {
+    const raw = { ...td, tracks: td.tracks.map((t: object) => ({ ...t, streaming_url: { "mp3-128": "https://t4.bcbits.com/stream/x?token=y" } })) };
+    const r = projectRelease(raw);
+    expect(r.ok && JSON.stringify(r.value)).not.toContain("bcbits");
+  });
+  it("rejects a record without tracks or with a bad id", () => {
+    expect(projectRelease({ ...td, tracks: "nope" })).toEqual({ ok: false, failure: { kind: "shape" } });
+    expect(projectRelease({ ...td, id: -1 })).toEqual({ ok: false, failure: { kind: "shape" } });
+  });
+  it("fetches with integer parameters only", async () => {
+    const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify(td), { status: 200, headers: { "content-type": "application/json" } }));
+    await fetchRelease("a", 429290614, 858549299);
+    expect(String(spy.mock.calls[0]![0])).toBe("https://bandcamp.com/api/mobile/24/tralbum_details?band_id=858549299&tralbum_type=a&tralbum_id=429290614");
+    expect(await fetchRelease("a", 1.5 as never, 7)).toEqual({ ok: false, failure: { kind: "shape" } });
+  });
+});

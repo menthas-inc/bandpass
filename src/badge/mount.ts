@@ -89,18 +89,18 @@ export function mountBadge(doc: Document, getCount: () => number, getURL: (p: st
     if (mql) mql.addEventListener("change", onChange);
     if (!mql || mql.matches) attach();
   } catch (e) {
-    debug(`badge not mounted: ${(e as Error).message}`);
+    debug(`badge not mounted: ${(e as Error).name}`);
     try { mql?.removeEventListener("change", onChange); detach(); removeExisting(doc); } catch { /* nothing left to clean */ }
     return noop;
   }
 
   const unmount = () => {
-    try { mql?.removeEventListener("change", onChange); detach(); } catch (e) { debug(`unmount failed: ${(e as Error).message}`); }
+    try { mql?.removeEventListener("change", onChange); detach(); } catch (e) { debug(`unmount failed: ${(e as Error).name}`); }
   };
   return Object.assign(unmount, {
     unmount,
     refresh: () => {
-      try { count = getCount(); render(); } catch (e) { debug(`refresh failed: ${(e as Error).message}`); }
+      try { count = getCount(); render(); } catch (e) { debug(`refresh failed: ${(e as Error).name}`); }
     },
   }) as BadgeHandle;
 }

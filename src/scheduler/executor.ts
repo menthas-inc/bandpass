@@ -1,0 +1,96 @@
+// Runs the queue from the visible tab, one task at a time under a storage lease.
+// No worker, no alarm: a page-lifetime loop that stops when the tab hides, when either
+// switch turns off, or when the page goes away (BP-8 by construction).
+import { browser } from "wxt/browser";
+import type { Failure } from "../host/http";
+import { SCHEDULER } from "./config";
+import { next, nextRunAt, recordFailure, recordRun, recordSuccess, taskKey, type Task } from "./queue";
+import { onStateChanged, readState, updateState } from "./store";
+
+export type Runner = (task: Task) => Promise<{ ok: true } | { ok: false; failure: Failure }>;
+
+export interface ExecutorOptions {
+  /** A random per-content-script id; never a tab id or a URL. */
+  holder: string;
+  runner: Runner;
+  /** Both switches, read live. */
+  enabled: () => boolean;
+  now?: () => number;
+}
+
+function debug(message: string): void {
+  if (import.meta.env.DEV) console.debug(`[bandpass] scheduler: ${message}`);
+}
+
+export function startExecutor(opts: ExecutorOptions): () => void {
+  const now = opts.now ?? Date.now;
+  let stopped = false;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let busy = false;
+  let holding = false;
+
+  const schedule = (delay: number) => {
+    if (stopped) return;
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => void tick(), Math.max(0, delay));
+  };
+
+  const contextAlive = () => { try { return Boolean(browser.runtime?.id); } catch { return false; } };
+  const canRun = () => {
+    if (stopped) return false;
+    if (!contextAlive()) { stop(); return false; }
+    return opts.enabled() && document.visibilityState === "visible";
+  };
+
+  const tick = async () => {
+    if (busy || !canRun()) return;
+    busy = true;
+    try {
+      const state = await readState();
+      const t = now();
+      if (state.lease && state.lease.until > t && state.lease.holder !== opts.holder) { schedule(SCHEDULER.leaseMs / 3); return; }
+      const task = next(state, t);
+      if (!task) { if (state.queue.length) schedule(nextRunAt(state, t) - t); return; }
+      // Claim the lease only if none is live, then re-read to see who actually won.
+      await updateState((s) => (s.lease && s.lease.until > t && s.lease.holder !== opts.holder ? s : { ...s, lease: { holder: opts.holder, until: t + SCHEDULER.leaseMs } }));
+      const confirmed = await readState();
+      if (confirmed.lease?.holder !== opts.holder) { schedule(SCHEDULER.leaseMs / 3); return; }
+      holding = true;
+      const key = taskKey(task);
+      let result: Awaited<ReturnType<Runner>>;
+      try {
+        result = await opts.runner(task);
+      } catch {
+        result = { ok: false, failure: { kind: "network" } };
+      } finally {
+        // Whatever happened, the request was made: count it and give the lease back.
+        await updateState((s) => ({ ...recordRun(s, now()), lease: s.lease?.holder === opts.holder ? null : s.lease })).catch(() => undefined);
+      }
+      await updateState((s) => (result.ok ? recordSuccess(s, key) : recordFailure(s, key, now(), result.failure)));
+      holding = false;
+      const fresh = await readState();
+      schedule(nextRunAt(fresh, now()) - now());
+    } catch (e) {
+      debug(`tick failed: ${(e as Error).name}`);
+      schedule(SCHEDULER.minIntervalMs);
+    } finally {
+      busy = false;
+    }
+  };
+
+  const onVisibility = () => { if (document.visibilityState === "visible") schedule(0); };
+  // An empty queue idles; a change to the record (a new task, a freed lease) wakes it.
+  const offState = onStateChanged(() => { if (!busy) schedule(0); });
+  const stop = () => {
+    stopped = true;
+    if (timer) clearTimeout(timer);
+    offState();
+    document.removeEventListener("visibilitychange", onVisibility);
+    window.removeEventListener("pagehide", stop);
+    if (holding) { holding = false; void updateState((s) => (s.lease?.holder === opts.holder ? { ...s, lease: null } : s)).catch(() => undefined); }
+  };
+  document.addEventListener("visibilitychange", onVisibility);
+  window.addEventListener("pagehide", stop);
+  schedule(0);
+  return stop;
+}

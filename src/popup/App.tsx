@@ -6,7 +6,10 @@ import { BP } from "@kit/theme";
 import { IconMark } from "@kit/Glyphs/Glyphs";
 import { storiesLabel } from "../badge/Badge";
 import { PAGE_STATE, PageState } from "../messages";
-import { getSettings, setEnabled } from "../storage/settings";
+import { getSettings, setBackground, setEnabled, type Settings } from "../storage/settings";
+import { readState } from "../scheduler/store";
+import { status as schedulerStatus, type SchedulerStatus } from "../scheduler/queue";
+import { describeBackground } from "./background";
 
 export function describeTab(state: PageState | undefined, enabled: boolean): string {
   if (!state) return "Not Bandcamp";
@@ -31,21 +34,46 @@ export async function queryActiveTab(): Promise<PageState | undefined> {
 
 type Query = { pending: true } | { pending: false; state: PageState | undefined };
 
-export function App({ queryPageState = queryActiveTab }: { queryPageState?: () => Promise<PageState | undefined> }) {
-  const [enabled, setOn] = useState<boolean | null>(null);
+/** Is any Bandcamp tab open? Host permissions make their urls visible; no `tabs` permission. */
+export async function anyBandcampTab(): Promise<boolean> {
+  try { return (await browser.tabs.query({ url: "https://*.bandcamp.com/*" })).length > 0; } catch { return false; }
+}
+
+export async function readSchedulerStatus(now = Date.now()): Promise<SchedulerStatus> {
+  return schedulerStatus(await readState(), now);
+}
+
+export interface AppProps {
+  queryPageState?: () => Promise<PageState | undefined>;
+  querySchedulerStatus?: () => Promise<SchedulerStatus>;
+  queryHasTab?: () => Promise<boolean>;
+}
+
+export function App({ queryPageState = queryActiveTab, querySchedulerStatus = readSchedulerStatus, queryHasTab = anyBandcampTab }: AppProps) {
+  const [settings, setLocal] = useState<Settings | null>(null);
   const [query, setQuery] = useState<Query>({ pending: true });
+  const [bg, setBg] = useState<{ status: SchedulerStatus; hasTab: boolean } | null>(null);
 
   useEffect(() => {
-    getSettings().then((s) => setOn(s.enabled));
+    getSettings().then(setLocal);
     queryPageState().then(
       (state) => setQuery({ pending: false, state }),
       () => setQuery({ pending: false, state: undefined }),
     );
-  }, [queryPageState]);
+    Promise.all([querySchedulerStatus(), queryHasTab()]).then(
+      ([status, hasTab]) => setBg({ status, hasTab }),
+      () => setBg({ status: { kind: "idle" }, hasTab: false }),
+    );
+  }, [queryPageState, querySchedulerStatus, queryHasTab]);
 
+  const enabled = settings?.enabled ?? null;
   const toggle = async (on: boolean) => {
-    setOn(on);
+    setLocal((s) => (s ? { ...s, enabled: on } : s));
     await setEnabled(on);
+  };
+  const toggleBackground = async (on: boolean) => {
+    setLocal((s) => (s ? { ...s, background: on } : s));
+    await setBackground(on);
   };
 
   return (
@@ -60,14 +88,32 @@ export function App({ queryPageState = queryActiveTab }: { queryPageState?: () =
           <input
             type="checkbox"
             role="switch"
+            aria-label="Bandpass on"
             checked={enabled}
             onChange={(e) => void toggle(e.target.checked)}
             style={{ width: 20, height: 20, accentColor: BP.ochre, margin: 0 }}
           />
         )}
       </label>
+      <label style={{ display: "flex", alignItems: "center", justifyContent: "space-between", minHeight: 44, cursor: enabled ? "pointer" : "default", borderBottom: `1px solid ${BP.ruleOchre}`, opacity: enabled ? 1 : 0.45 }}>
+        <span style={{ font: `400 15px/1.5 ${BP.ui}` }}>Background fetching</span>
+        {settings === null ? null : (
+          <input
+            type="checkbox"
+            role="switch"
+            aria-label="Background fetching"
+            checked={settings.background}
+            disabled={!settings.enabled}
+            onChange={(e) => void toggleBackground(e.target.checked)}
+            style={{ width: 20, height: 20, accentColor: BP.ochre, margin: 0 }}
+          />
+        )}
+      </label>
       <p style={{ margin: "10px 0 0", minHeight: 19, font: `400 13px/1.45 ${BP.ui}`, color: BP.muted }} aria-live="polite">
         {query.pending || enabled === null ? "" : describeTab(query.state, enabled)}
+      </p>
+      <p style={{ margin: "4px 0 0", minHeight: 19, font: `400 13px/1.45 ${BP.ui}`, color: BP.muted }}>
+        {bg === null || settings === null ? "" : describeBackground(bg.status, { background: settings.enabled && settings.background, hasTab: bg.hasTab })}
       </p>
     </div>
   );

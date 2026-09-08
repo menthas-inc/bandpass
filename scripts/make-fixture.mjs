@@ -27,7 +27,14 @@ cut = cut
   .replace(/<template\b[^>]*>[\s\S]*?<\/template>/gi, "")
   .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "")
   .replace(/\s(src|data-original|srcset)="[^"]*"/g, "")
+  // JSON blobs Bandcamp hangs on elements (data-tralbum, data-band, data-embed): they
+  // carry stream urls and nothing an adapter reads from the DOM.
+  .replace(/\s(data-tralbum|data-band|data-embed|data-blob)="[^"]*"/g, "")
+  .replace(/\s[a-zA-Z0-9_-]+="[^"]*streaming_url[^"]*"/g, "")
   .replace(/<!--[\s\S]*?-->/g, "");
+// The fan's own username shows in their wishlist link; the fixture carries a placeholder.
+const user = cut.match(/bandcamp\.com\/([^/"?#]+)\/wishlist/)?.[1];
+if (user) cut = cut.split(user).join("fan");
 mkdirSync(path.dirname(out), { recursive: true });
 writeFileSync(out, `<!-- Cut from research/feed/feed-snapshot.html by scripts/make-fixture.mjs. Do not edit.\n     The capture was taken with Bandcamp Enhancement Suite installed (data-bes-preview attributes are its); no selector may depend on them. -->\n${cut}\n`);
 console.log(`fixture: ${out} (${cut.length} bytes)`);

@@ -1,0 +1,111 @@
+// Pure functions over the scheduler's storage record. No I/O here: the executor
+// reads the record, calls these, writes it back. Testable to the millisecond.
+import type { Failure } from "../host/http";
+import { SCHEDULER } from "./config";
+
+export interface Task {
+  kind: "release";
+  tralbumType: "a" | "t";
+  tralbumId: number;
+  bandId: number;
+  /** 1 is most urgent. */
+  priority: number;
+  attempts?: number;
+}
+
+export interface SchedulerState {
+  queue: Task[];
+  lease: { holder: string; until: number } | null;
+  /** Unix ms of the runs in the trailing hour. */
+  runs: number[];
+  backoff: { until: number; attempt: number } | null;
+}
+
+export type SchedulerStatus =
+  | { kind: "idle" }
+  | { kind: "waiting"; count: number }
+  | { kind: "paused"; untilMs: number }
+  | { kind: "budget"; untilMs: number };
+
+const HOUR = 3_600_000;
+
+export const taskKey = (t: Pick<Task, "tralbumType" | "tralbumId">): string => `${t.tralbumType}${t.tralbumId}`;
+
+export function emptyState(): SchedulerState {
+  return { queue: [], lease: null, runs: [], backoff: null };
+}
+
+export function enqueue(state: SchedulerState, task: Task): SchedulerState {
+  const key = taskKey(task);
+  const queue = state.queue.slice();
+  const i = queue.findIndex((t) => taskKey(t) === key);
+  if (i >= 0) {
+    if (task.priority < queue[i]!.priority) queue[i] = { ...queue[i]!, priority: task.priority };
+    return { ...state, queue };
+  }
+  queue.push({ ...task, attempts: 0 });
+  if (queue.length > SCHEDULER.maxQueue) {
+    // Drop the single lowest-priority task (the newest among ties), which may be the one just added.
+    let drop = 0;
+    for (let j = 1; j < queue.length; j++) if (queue[j]!.priority >= queue[drop]!.priority) drop = j;
+    queue.splice(drop, 1);
+  }
+  return { ...state, queue };
+}
+
+export function raise(state: SchedulerState, key: string, priority: number): SchedulerState {
+  return { ...state, queue: state.queue.map((t) => (taskKey(t) === key && priority < t.priority ? { ...t, priority } : t)) };
+}
+
+export function remove(state: SchedulerState, key: string): SchedulerState {
+  return { ...state, queue: state.queue.filter((t) => taskKey(t) !== key) };
+}
+
+function recentRuns(state: SchedulerState, now: number): number[] {
+  return state.runs.filter((r) => now - r < HOUR);
+}
+
+/** When the next request may start, given interval, budget and backoff. */
+export function nextRunAt(state: SchedulerState, now: number): number {
+  const runs = recentRuns(state, now);
+  const last = runs.length ? Math.max(...runs) : -Infinity;
+  let at = Math.max(now, last + SCHEDULER.minIntervalMs);
+  if (runs.length >= SCHEDULER.hourlyBudget) at = Math.max(at, Math.min(...runs) + HOUR);
+  if (state.backoff && state.backoff.until > at) at = state.backoff.until;
+  return at;
+}
+
+/** The task to run now, or null when nothing may run yet. */
+export function next(state: SchedulerState, now: number): Task | null {
+  if (!state.queue.length || nextRunAt(state, now) > now) return null;
+  return state.queue.reduce((best, t) => (t.priority < best.priority ? t : best));
+}
+
+export function recordRun(state: SchedulerState, now: number): SchedulerState {
+  return { ...state, runs: [...recentRuns(state, now), now], backoff: null };
+}
+
+export function recordSuccess(state: SchedulerState, key: string): SchedulerState {
+  return remove(state, key);
+}
+
+export function recordFailure(state: SchedulerState, key: string, now: number, failure: Failure): SchedulerState {
+  const attempt = (state.backoff?.attempt ?? 0) + 1;
+  const exponential = Math.min(SCHEDULER.backoffBaseMs * 2 ** (attempt - 1), SCHEDULER.backoffMaxMs);
+  const retryAfter = failure.kind === "rate-limited" ? failure.retryAfterMs ?? 0 : 0;
+  const base = Math.max(exponential, retryAfter);
+  const jitter = base * (0.1 + Math.random() * 0.4);
+  const until = now + base + jitter;
+  const queue = state.queue
+    .map((t) => (taskKey(t) === key ? { ...t, attempts: (t.attempts ?? 0) + 1 } : t))
+    .filter((t) => (t.attempts ?? 0) < SCHEDULER.maxAttempts);
+  return { ...state, queue, backoff: { until, attempt } };
+}
+
+export function status(state: SchedulerState, now: number): SchedulerStatus {
+  if (!state.queue.length) return { kind: "idle" };
+  if (state.backoff && state.backoff.until > now) return { kind: "paused", untilMs: state.backoff.until - now };
+  const runs = recentRuns(state, now);
+  if (runs.length >= SCHEDULER.hourlyBudget) return { kind: "budget", untilMs: Math.min(...runs) + HOUR - now };
+  return { kind: "waiting", count: state.queue.length };
+}

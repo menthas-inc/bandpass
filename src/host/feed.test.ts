@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { Window } from "happy-dom";
-import { countStories, findStoryList, hostContainerTop, isFeedUrl, observeStories } from "./feed";
+import { albumStories, countStories, findStoryList, hostContainerTop, isFeedUrl, observeStories } from "./feed";
 
 const fixture = readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/feed.html"), "utf8");
 function feedDocument(html = fixture) {
@@ -80,5 +80,20 @@ describe("hostContainerTop", () => {
     expect(hostContainerTop(doc)).not.toBeNull();
     const bare = feedDocument("<div id='sidebar'></div>");
     expect(hostContainerTop(bare)).toBeNull();
+  });
+});
+
+describe("albumStories", () => {
+  it("lists album stories with their ids and art container, skipping tracks and broken ids", () => {
+    const doc = feedDocument();
+    const list = findStoryList(doc)!;
+    const items = list.querySelectorAll<HTMLElement>(":scope > li.story > .story-innards");
+    items[0]!.dataset.itemtype = "a";
+    items[1]!.dataset.itemtype = "a"; items[1]!.dataset.tralbumid = "not-a-number";
+    const albums = albumStories(list);
+    expect(albums.length).toBe(1);
+    expect(albums[0]!.key).toBe(`a${items[0]!.dataset.tralbumid}`);
+    expect(albums[0]!.bandId).toBe(Number(items[0]!.dataset.bandid));
+    expect(albums[0]!.art?.classList.contains("tralbum-art-container")).toBe(true);
   });
 });

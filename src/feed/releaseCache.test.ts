@@ -1,0 +1,34 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { fakeBrowser } from "wxt/testing/fake-browser";
+import { SCHEDULER } from "../scheduler/config";
+import type { Release } from "../host/release";
+import { getRelease, putRelease, releaseKeys } from "./releaseCache";
+
+const rel = (id: number, tracks = 3): Release => ({ key: `a${id}`, type: "a", id, albumId: id, bandId: 1, title: "T", artist: "A", trackCount: tracks, tracks: Array.from({ length: tracks }, (_, i) => ({ id: i, title: "t", duration: 100, num: i + 1 })), artId: 5, label: "", releaseDate: 0 });
+
+describe("releaseCache", () => {
+  beforeEach(() => fakeBrowser.reset());
+
+  it("stores the projection and reads it back while fresh", async () => {
+    await putRelease(rel(1), 1_000);
+    expect((await getRelease("a1", 2_000))?.trackCount).toBe(3);
+    expect(await getRelease("a1", 1_000 + SCHEDULER.releaseTtlMs + 1)).toBeNull();
+  });
+  it("treats a corrupt entry as a miss and never holds a url", async () => {
+    await fakeBrowser.storage.local.set({ "release:a9": { writtenAt: 1, release: { key: "a9", tracks: "x" } } });
+    expect(await getRelease("a9", 2)).toBeNull();
+    await putRelease(rel(2), 1);
+    const all = await fakeBrowser.storage.local.get(null);
+    expect(JSON.stringify(all)).not.toMatch(/https?:|streaming_url|url/);
+  });
+  it("evicts the least recently used entry at the cap", async () => {
+    for (let i = 0; i < SCHEDULER.releaseCap; i++) await putRelease(rel(i), 1_000 + i);
+    await getRelease("a0", 5_000_000); // a0 becomes recently used
+    await putRelease(rel(9_999), 6_000_000);
+    const keys = await releaseKeys();
+    expect(keys.length).toBe(SCHEDULER.releaseCap);
+    expect(keys).toContain("a0");
+    expect(keys).not.toContain("a1");
+    expect(keys).toContain("a9999");
+  });
+});

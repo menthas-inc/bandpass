@@ -1,0 +1,66 @@
+import { describe, expect, it } from "vitest";
+import { SCHEDULER } from "./config";
+import { emptyState, enqueue, next, raise, recordFailure, recordRun, recordSuccess, status, type Task } from "./queue";
+
+const t = (id: number, priority = 2): Task => ({ kind: "release", tralbumType: "a", tralbumId: id, bandId: 7, priority });
+const HOUR = 3_600_000;
+
+describe("queue", () => {
+  it("collapses duplicate keys keeping the higher priority, and raise works", () => {
+    let s = enqueue(emptyState(), t(1, 2));
+    s = enqueue(s, t(1, 1));
+    expect(s.queue.length).toBe(1);
+    expect(s.queue[0]!.priority).toBe(1);
+    s = enqueue(s, t(2, 3));
+    s = raise(s, "a2", 1);
+    expect(s.queue.find((x) => x.tralbumId === 2)!.priority).toBe(1);
+  });
+  it("picks the highest priority task when the interval has passed", () => {
+    let s = enqueue(enqueue(emptyState(), t(1, 2)), t(2, 1));
+    expect(next(s, 10_000)?.tralbumId).toBe(2);
+    s = recordSuccess(recordRun(s, 10_000), "a2");
+    expect(next(s, 10_000 + SCHEDULER.minIntervalMs - 1)).toBeNull();
+    expect(next(s, 10_000 + SCHEDULER.minIntervalMs)?.tralbumId).toBe(1);
+  });
+  it("stops for the hour when the budget is spent", () => {
+    let s = emptyState();
+    for (let i = 0; i < SCHEDULER.hourlyBudget; i++) s = recordRun(s, i * 10_000);
+    s = enqueue(s, t(1));
+    const now = SCHEDULER.hourlyBudget * 10_000 + 60_000;
+    expect(next(s, now)).toBeNull();
+    expect(status(s, now).kind).toBe("budget");
+    expect(next(s, HOUR + 1)).not.toBeNull();
+  });
+  it("backs off on failure with a floor, a cap and Retry-After honoured", () => {
+    let s = enqueue(emptyState(), t(1));
+    s = recordFailure(s, "a1", 0, { kind: "http", status: 503 });
+    expect(s.backoff!.until).toBeGreaterThanOrEqual(SCHEDULER.backoffBaseMs);
+    expect(s.backoff!.until).toBeLessThanOrEqual(SCHEDULER.backoffBaseMs * 1.5);
+    expect(next(s, 1_000)).toBeNull();
+    s = recordFailure(s, "a1", 0, { kind: "rate-limited", status: 429, retryAfterMs: 120_000 });
+    expect(s.backoff!.until).toBeGreaterThanOrEqual(120_000);
+    for (let i = 0; i < 10; i++) s = recordFailure(s, "a1", 0, { kind: "http", status: 503 });
+    expect(s.backoff!.until).toBeLessThanOrEqual(SCHEDULER.backoffMaxMs * 1.5);
+  });
+  it("drops a task after the attempt limit", () => {
+    let s = enqueue(emptyState(), t(1));
+    for (let i = 0; i < SCHEDULER.maxAttempts; i++) s = recordFailure(s, "a1", 0, { kind: "http", status: 500 });
+    expect(s.queue.length).toBe(0);
+  });
+  it("caps the queue by dropping the lowest priority", () => {
+    let s = emptyState();
+    for (let i = 0; i < SCHEDULER.maxQueue; i++) s = enqueue(s, t(i, 2));
+    s = enqueue(s, t(9_999, 1));
+    expect(s.queue.length).toBe(SCHEDULER.maxQueue);
+    expect(s.queue.some((x) => x.tralbumId === 9_999)).toBe(true);
+    s = enqueue(s, t(8_888, 3));
+    expect(s.queue.some((x) => x.tralbumId === 8_888)).toBe(false);
+  });
+  it("reports each status", () => {
+    const now = 100_000;
+    expect(status(emptyState(), now)).toEqual({ kind: "idle" });
+    expect(status(enqueue(emptyState(), t(1)), now)).toEqual({ kind: "waiting", count: 1 });
+    const paused = recordFailure(enqueue(emptyState(), t(1)), "a1", now, { kind: "http", status: 500 });
+    expect(status(paused, now).kind).toBe("paused");
+  });
+});

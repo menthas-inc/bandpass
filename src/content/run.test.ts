@@ -3,7 +3,8 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { BADGE_HOST_SELECTOR } from "../badge/mount";
-import { setEnabled } from "../storage/settings";
+import { setBackground, setEnabled } from "../storage/settings";
+import { CHIP_HOST_SELECTOR } from "../marks/trackCount";
 import { PAGE_STATE } from "../messages";
 import { handlePageState, startBandpass, type Controller } from "./run";
 
@@ -59,6 +60,24 @@ describe("startBandpass", () => {
     controller = await startBandpass(document, ALBUM, getURL);
     expect(hosts()).toBe(0);
     expect(controller.state()).toEqual({ kind: "bandcamp" });
+  });
+  it("mounts track-count chips from cache on album stories and removes them when Bandpass is switched off", async () => {
+    const items = document.querySelectorAll<HTMLElement>("ol#story-list > li.story > .story-innards");
+    items[0]!.dataset.itemtype = "a";
+    const id = Number(items[0]!.dataset.tralbumid);
+    await fakeBrowser.storage.local.set({ [`release:a${id}`]: { writtenAt: Date.now(), lastUsedAt: Date.now(), release: { key: `a${id}`, type: "a", id, albumId: id, bandId: 1, title: "", artist: "", trackCount: 7, tracks: [], artId: 0, label: "", releaseDate: 0 } } });
+    document.body.insertAdjacentHTML("afterbegin", "");
+    const blob = JSON.stringify({ fan_info: { fan_id: 1 }, feed: { oldest_story_date: 1, newest_story_date: 2, following_bands: {} }, track_list: [] });
+    const pd = document.createElement("div"); pd.id = "pagedata"; pd.setAttribute("data-blob", blob); document.body.prepend(pd);
+    vi.stubGlobal("IntersectionObserver", class { observe() {} unobserve() {} disconnect() {} });
+    controller = await startBandpass(document, FEED, getURL);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(document.querySelectorAll(CHIP_HOST_SELECTOR).length).toBe(1);
+    await setBackground(false);
+    expect(document.querySelectorAll(CHIP_HOST_SELECTOR).length).toBe(1);
+    await setEnabled(false);
+    expect(document.querySelectorAll(CHIP_HOST_SELECTOR).length).toBe(0);
+    expect(hosts()).toBe(0);
   });
   it("stop removes everything and stops listening", async () => {
     controller = await startBandpass(document, FEED, getURL);
