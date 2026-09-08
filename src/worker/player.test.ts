@@ -147,6 +147,8 @@ describe("PlayerWorker (004)", () => {
     await w2.start();
     const v = w2.view();
     expect(v.playing).toBe(false); expect(v.restored).toBe(true); expect(v.position).toBe(33);
+    const rec = (await fakeBrowser.storage.local.get(PLAYER_KEY))[PLAYER_KEY] as { played?: string[] };
+    expect(rec.played === undefined || Array.isArray(rec.played)).toBe(true);
     expect(v.needsFeed).toBe(false);
     const f2 = feedPort(); w2.accept(f2);
     f2.receive({ type: "command", command: { command: "resume" } }); await tick();

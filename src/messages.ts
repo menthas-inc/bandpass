@@ -47,6 +47,8 @@ export const PlayerRecord = z.object({
   version: z.literal(1),
   fanId: Id,
   run: z.nullable(z.object({ items: z.array(RunItem).check(z.maxLength(800)), cursor: Id })),
+  /** Story keys already played in this run (through the queue or in order), so nothing replays after a restart. */
+  played: z.optional(z.array(z.string()).check(z.maxLength(1_000))),
   queue: z.array(QueueItem).check(z.maxLength(200)),
   current: z.nullable(Current),
   position: z.number().check(z.minimum(0)),

@@ -24,7 +24,6 @@ export interface PlaybackOptions {
  */
 export function observePlayback(doc: Document, onPlayed: (storyKey: string, seconds: number) => void, opts: PlaybackOptions = {}): () => void {
   const threshold = opts.threshold ?? SCHEDULER.seenAfterSeconds;
-  let bound: HTMLMediaElement | null = null;
   let key: string | null = null;
   let last: number | null = null;
   let played = 0;
@@ -38,9 +37,9 @@ export function observePlayback(doc: Document, onPlayed: (storyKey: string, seco
     return k && /^[at]\d{1,16}$/.test(k) ? k : null;
   };
   const reset = () => { key = null; last = null; played = 0; };
-  const onTime = () => {
+  const onTime = (e: Event) => {
     try {
-      const el = bound;
+      const el = e.currentTarget as HTMLMediaElement | null;
       if (!el) return;
       const now = Number(el.currentTime);
       const k = playingKey();
@@ -57,35 +56,39 @@ export function observePlayback(doc: Document, onPlayed: (storyKey: string, seco
   const onSource = () => reset();
   const onPlayEvent = () => { try { opts.onStart?.(); } catch { /* ours */ } };
 
-  const bind = (el: HTMLMediaElement | null) => {
-    if (el === bound) return;
-    unbind();
-    if (!el) return;
-    bound = el;
+  // Bandcamp's pages carry one or two audio elements as direct children of body (the feed
+  // one, album pages two); another extension's player sits inside its own container. Every
+  // Bandcamp one is watched; the playing story is resolved by class, never by element.
+  const bound = new Set<HTMLMediaElement>();
+  const listen = (el: HTMLMediaElement) => {
+    if (bound.has(el)) return;
+    bound.add(el);
     el.addEventListener("timeupdate", onTime, options);
     el.addEventListener("loadstart", onSource, options);
     el.addEventListener("emptied", onSource, options);
     el.addEventListener("play", onPlayEvent, options);
-    reset();
   };
-  const unbind = () => {
-    if (!bound) return;
-    bound.removeEventListener("timeupdate", onTime);
-    bound.removeEventListener("loadstart", onSource);
-    bound.removeEventListener("emptied", onSource);
-    bound.removeEventListener("play", onPlayEvent);
-    bound = null;
+  const unlisten = (el: HTMLMediaElement) => {
+    bound.delete(el);
+    el.removeEventListener("timeupdate", onTime);
+    el.removeEventListener("loadstart", onSource);
+    el.removeEventListener("emptied", onSource);
+    el.removeEventListener("play", onPlayEvent);
   };
-  // Exactly one audio element is Bandcamp's; another extension's player means we stand down.
-  const find = () => { const all = doc.querySelectorAll<HTMLMediaElement>(AUDIO); return all.length === 1 ? all[0]! : null; };
+  const sync = () => {
+    const now = new Set(Array.from(doc.querySelectorAll<HTMLMediaElement>(AUDIO)).filter((el) => !el.closest("[class*='bes-']")));
+    for (const el of Array.from(bound)) if (!now.has(el)) unlisten(el);
+    for (const el of now) listen(el);
+    if (!bound.size) reset();
+  };
 
   let observer: MutationObserver | null = null;
   try {
-    bind(find());
+    sync();
     // Bandcamp can replace its audio element; the body's direct children are all we watch.
-    observer = new MutationObserver(() => { const el = find(); if (el !== bound) bind(el); });
+    observer = new MutationObserver(sync);
     observer.observe(doc.body, { childList: true });
   } catch { /* nothing bound; nothing to do */ }
 
-  return () => { try { observer?.disconnect(); unbind(); } catch { /* gone */ } };
+  return () => { try { observer?.disconnect(); for (const el of Array.from(bound)) unlisten(el); } catch { /* gone */ } };
 }

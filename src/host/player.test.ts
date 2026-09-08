@@ -99,10 +99,18 @@ describe("observePlayback (003 AC-15)", () => {
     tick(a, 15);
     expect(played.length).toBe(1);
     stop();
-    document.body.append(document.createElement("audio"));
+    // Album pages carry two audio elements; both are Bandcamp's and both are watched.
+    const second = document.createElement("audio");
+    document.body.append(second);
     const started2 = vi.fn();
     stop = observePlayback(document, () => undefined, { onStart: started2 });
+    second.dispatchEvent(new Event("play"));
     a.dispatchEvent(new Event("play"));
-    expect(started2).not.toHaveBeenCalled();
+    expect(started2).toHaveBeenCalledTimes(2);
+    // Another extension's player, in its own container, is not.
+    const bes = document.createElement("div"); bes.className = "bes-player"; const foreign = document.createElement("audio"); bes.append(foreign); document.body.append(bes);
+    stop(); stop = observePlayback(document, () => undefined, { onStart: started2 });
+    foreign.dispatchEvent(new Event("play"));
+    expect(started2).toHaveBeenCalledTimes(2);
   });
 });

@@ -63,7 +63,7 @@ export class PlayerWorker {
     try {
       const raw = await browser.storage.local.get(PLAYER_KEY);
       const p = PlayerRecord.safeParse(raw[PLAYER_KEY]);
-      if (p.success) { this.record = { ...p.data, playing: false, restored: p.data.current !== null }; }
+      if (p.success) { this.record = { ...p.data, playing: false, restored: p.data.current !== null }; this.playedKeys = new Set(p.data.played ?? []); }
     } catch { this.record = null; }
     try { this.enabled = (await getSettings()).enabled; } catch { /* default on */ }
     onSettingsChanged((s) => { this.enabled = s.enabled; if (!s.enabled) void this.stop(); });
@@ -108,7 +108,7 @@ export class PlayerWorker {
       case "play": {
         if (!this.enabled) return;
         const r = this.record;
-        this.record = { version: 1, fanId: m.fanId, run: { items: m.run, cursor: m.cursor }, queue: r?.fanId === m.fanId ? r.queue : [], current: m.current, position: 0, playing: false, restored: false, updatedAt: this.now() };
+        this.record = { version: 1, fanId: m.fanId, run: { items: m.run, cursor: m.cursor }, played: [m.current.storyKey], queue: r?.fanId === m.fanId ? r.queue : [], current: m.current, position: 0, playing: false, restored: false, updatedAt: this.now() };
         this.playedKeys = new Set([m.current.storyKey]); this.detour = null;
         this.streams.clear(); this.setStreams(m.streams); this.note = null; this.skips = 0; this.waiting = null;
         await this.load(m.current.trackId, 0, true);
@@ -324,6 +324,7 @@ export class PlayerWorker {
     if (!this.record) return;
     this.lastSave = this.now();
     this.record.updatedAt = this.lastSave;
+    this.record.played = Array.from(this.playedKeys).slice(-1_000);
     try { await browser.storage.local.set({ [PLAYER_KEY]: this.record }); } catch (e) { debug(`save failed: ${(e as Error).name}`); }
   }
   view(): PlayerView {
