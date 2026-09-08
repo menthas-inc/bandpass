@@ -19,7 +19,7 @@ class FakePort implements ClientPort {
   types() { return this.sent.map((m) => (m as { type: string }).type); }
   last<T>(t: string) { return this.sent.filter((m) => (m as { type: string }).type === t).at(-1) as T; }
 }
-const release = (id: number, type: "a" | "t" = "t"): ReleaseStreams => ({ type, id, albumId: type === "a" ? id : 900, bandId: 5, title: "R", artist: "Band", artId: 3, label: "", releaseDate: 0, featuredTrackId: id, tracks: [{ id, num: 1, title: "T", duration: 100, streamable: true, url: `https://t4.bcbits.com/s/${id}` }] });
+const release = (id: number, type: "a" | "t" = "t"): ReleaseStreams => ({ type, id, albumId: type === "a" ? id : 900, bandId: 5, title: "R", artist: "Band", artId: 3, label: "", releaseDate: 0, featuredTrackId: id, streamingLimit: 0, releaseUrl: null, tracks: [{ id, num: 1, title: "T", duration: 100, streamable: true, url: `https://t4.bcbits.com/s/${id}` }] });
 const tick = async (n = 30) => { for (let i = 0; i < n; i++) await new Promise((r) => setTimeout(r, 0)); };
 
 describe("PlayerClient (004 AC-1, AC-4, AC-16)", () => {

@@ -7,7 +7,7 @@ import { buildRun, toCurrent, toQueueItem } from "./run";
 
 const fixture = readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/feed.html"), "utf8");
 const release = (over: Partial<ReleaseStreams> = {}): ReleaseStreams => ({
-  type: "a", id: 900, albumId: 900, bandId: 5, title: "Album", artist: "Band", artId: 3, label: "", releaseDate: 0, featuredTrackId: 11,
+  type: "a", id: 900, albumId: 900, bandId: 5, title: "Album", artist: "Band", artId: 3, label: "", releaseDate: 0, featuredTrackId: 11, streamingLimit: 0, releaseUrl: null,
   tracks: [
     { id: 10, num: 1, title: "One", duration: 100, streamable: true, url: "https://t4.bcbits.com/s/10" },
     { id: 11, num: 2, title: "Two", duration: 120, streamable: true, url: "https://t4.bcbits.com/s/11" },

@@ -116,6 +116,8 @@ describe("stories (003 AC-8, AC-18)", () => {
     expect(all[0]!.supportedBy?.classList.contains("collected-by")).toBe(true);
     expect(all[0]!.featuredTrackId).toBeGreaterThan(0);
     expect(all[0]!.collect?.classList.contains("collect-item")).toBe(true);
+    expect(all[0]!.collectList?.tagName).toBe("UL");
+    expect(all[0]!.collectList?.querySelector("li.buy-now")).not.toBeNull();
     expect(all[0]!.itemUrl).toMatch(/^https:\/\/[a-z0-9-]+\.bandcamp\.com\/(album|track)\//);
     expect(all[0]!.itemUrl).not.toContain("?");
     expect(all[0]!.title.length).toBeGreaterThan(0);
@@ -134,9 +136,7 @@ describe("stories (003 AC-8, AC-18)", () => {
     const all = stories(list);
     expect(all[0]!.itemUrl).toBeNull();
     expect(all[1]!.itemUrl).toBeNull();
-    // The cut fixture starts inside the page body; the live page wraps everything in #pgBd.
-    const body = doc.createElement("div"); body.id = "pgBd"; doc.body.append(body);
-    expect(pageBody(doc)?.id).toBe("pgBd");
+    expect(pageBody(doc)?.id).toBe("pgBd"); // the fixture wraps the page in #pgBd like the live page
   });
   it("takes the fan's avatar only from Bandcamp's image host (003 tweak)", async () => {
     const { stories } = await import("./feed");

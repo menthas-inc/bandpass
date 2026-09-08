@@ -31,7 +31,7 @@ export function startQueueControls(doc: Document, deps: QueueControlDeps): () =>
       for (const [li, entry] of roots) if (!li.isConnected || !entry.host.isConnected) { try { entry.root.unmount(); } catch { /* stale */ } entry.host.remove(); roots.delete(li); }
       for (const card of stories(list)) {
         if (!card.featuredTrackId) continue;
-        const ul = card.collect?.querySelector("ul");
+        const ul = card.collectList;
         if (!ul) continue;
         const existing = roots.get(card.li);
         if (existing) { paint(card, existing.root); continue; }

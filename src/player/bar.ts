@@ -36,20 +36,30 @@ export function mountBar(doc: Document, deps: BarDeps): BarHandle {
   let lastTrack = -1;
   let view: PlayerView | null = null;
 
-  const paint = () => {
+  const paint = (sync = true) => {
     if (!root || !view) return;
     try {
-      flushSync(() => root!.render(renderBar(view!, {
+      const run = () => root!.render(renderBar(view!, {
         drawer, wishlisted: deps.wishlisted(), wishlistPending, announce,
         hasTrackLink: deps.hasLink("track"), hasReleaseLink: deps.hasLink("release"),
         onCommand: deps.onCommand,
-        onDrawer: (d) => { const opening = d !== "none"; const wasOpen = drawer !== "none"; drawer = d; paint(); if (opening) focusDrawer(); else if (wasOpen) focusPill(); },
+        onDrawer: (d) => { const opening = d !== "none"; const wasOpen = drawer !== "none"; if (opening) opener = d; drawer = d; paint(); if (opening) focusDrawer(); else if (wasOpen) focusPill(); },
         onWishlist: deps.onWishlist, onOpen: deps.onOpen, onQueueAll: deps.onQueueAll,
-      })));
+      }));
+      // Position ticks arrive four times a second: those render on Preact's own schedule; changes that focus or announce render at once.
+      if (sync) flushSync(run); else run();
     } catch { /* the page keeps working */ }
   };
-  const focusDrawer = () => { try { (host?.shadowRoot?.querySelector("#bp-drawer button") as HTMLElement | null)?.focus(); } catch { /* fine */ } };
-  const focusPill = () => { try { (host?.shadowRoot?.querySelector("button[aria-controls='bp-drawer']") as HTMLElement | null)?.focus(); } catch { /* fine */ } };
+  let opener: "queue" | "album" | null = null;
+  // Focus goes to the drawer region itself (its first button would be Clear); back to the pill that opened it.
+  const focusDrawer = () => { try { (host?.shadowRoot?.querySelector("#bp-drawer") as HTMLElement | null)?.focus(); } catch { /* fine */ } };
+  const focusPill = () => {
+    try {
+      const pills = Array.from(host?.shadowRoot?.querySelectorAll<HTMLElement>("button[aria-controls='bp-drawer']") ?? []);
+      const want = opener === "album" ? pills.find((b) => /Album/.test(b.textContent ?? "")) : opener === "queue" ? pills.find((b) => /Queue/.test(b.textContent ?? "")) : undefined;
+      (want ?? pills[0] ?? (host?.shadowRoot?.querySelector("[aria-label='Pause'],[aria-label='Play']") as HTMLElement | null))?.focus();
+    } catch { /* fine */ }
+  };
   const onKey = (e: Event) => {
     if ((e as KeyboardEvent).key === "Escape" && drawer !== "none") { e.stopPropagation(); drawer = "none"; paint(); focusPill(); }
   };
@@ -80,9 +90,12 @@ export function mountBar(doc: Document, deps: BarDeps): BarHandle {
       view = v;
       if (!v.current) { this.unmount(); return; }
       attach();
-      if (v.current.trackId !== lastTrack) { lastTrack = v.current.trackId; announce = `Now playing ${v.current.title} by ${v.current.artist}`; }
-      if (drawer === "queue" && v.queue.length === 0) drawer = "none";
-      paint();
+      const changed = v.current.trackId !== lastTrack;
+      if (changed) { lastTrack = v.current.trackId; announce = `Now playing ${v.current.title} by ${v.current.artist}`; }
+      const emptied = drawer === "queue" && v.queue.length === 0;
+      if (emptied) drawer = "none";
+      paint(changed || emptied);
+      if (emptied) focusPill();
     },
     setWishlistPending(on) { wishlistPending = on; paint(); },
     unmount() {

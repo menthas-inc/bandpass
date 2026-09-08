@@ -20,10 +20,14 @@ export type PageState = z.infer<typeof PageState>;
 export const PORT_FEED = "bandpass/feed" as const;
 export const PORT_OFFSCREEN = "bandpass/offscreen" as const;
 export const PORT_POPUP = "bandpass/popup" as const;
+/** Any bandcamp.com page's watcher: it only ever says "Bandcamp's player started". */
+export const PORT_HOST = "bandpass/host" as const;
 
 const Id = z.number().check(z.int(), z.minimum(0), z.maximum(2 ** 53));
 const Short = z.string().check(z.maxLength(400));
 const ItemType = z.union([z.literal("a"), z.literal("t")]);
+/** A story key: `t123` or `a123` (a queued track carries its track's). */
+const StoryKey = z.string().check(z.regex(/^[at]\d{1,16}$/), z.maxLength(24));
 /** A stream is either on Bandcamp's CDN or Bandcamp's own signed redirect to it (what the mobile release call hands out); the schema is the gate, not the caller. */
 const StreamUrl = z.string().check(z.regex(/^https:\/\/([a-z0-9-]+\.bcbits\.com\/[^\s"'<>]*|bandcamp\.com\/stream_redirect\?[^\s"'<>]*)$/), z.maxLength(2_000));
 
@@ -38,8 +42,12 @@ export type RunItem = z.infer<typeof RunItem>;
 
 /** What is loaded: the track, its release for the drawer and for continuation. No URL field exists. */
 export const Current = z.object({
-  storyKey: z.string(), trackId: Id, albumId: Id, bandId: Id, title: Short, artist: Short, album: Short, artId: Id, duration: z.number().check(z.minimum(0)), num: Id,
+  storyKey: StoryKey, trackId: Id, albumId: Id, bandId: Id, title: Short, artist: Short, album: Short, artId: Id, duration: z.number().check(z.minimum(0)), num: Id,
   tracks: z.array(QueueItem).check(z.maxLength(100)),
+  /** Bandcamp's free plays per track for this release; 0 when unlimited. */
+  streamingLimit: z.optional(Id),
+  label: z.optional(Short),
+  year: z.optional(Id),
 });
 export type Current = z.infer<typeof Current>;
 
@@ -48,7 +56,9 @@ export const PlayerRecord = z.object({
   fanId: Id,
   run: z.nullable(z.object({ items: z.array(RunItem).check(z.maxLength(800)), cursor: Id })),
   /** Story keys already played in this run (through the queue or in order), so nothing replays after a restart. */
-  played: z.optional(z.array(z.string()).check(z.maxLength(1_000))),
+  played: z.optional(z.array(StoryKey).check(z.maxLength(1_000))),
+  /** Bandpass plays per track, to honour Bandcamp's free-play limit the way its own player does. Local only. */
+  plays: z.optional(z.record(z.string(), Id)),
   queue: z.array(QueueItem).check(z.maxLength(200)),
   current: z.nullable(Current),
   position: z.number().check(z.minimum(0)),
@@ -89,8 +99,8 @@ export type PopupView = z.infer<typeof PopupView>;
 export const FeedToWorker = z.discriminatedUnion("type", [
   z.object({ type: z.literal("hello"), fanId: Id }),
   z.object({ type: z.literal("play"), fanId: Id, run: z.array(RunItem).check(z.maxLength(800)), cursor: Id, current: Current, streams: z.array(Stream).check(z.maxLength(100)) }),
-  z.object({ type: z.literal("item"), key: z.string(), current: Current, streams: z.array(Stream).check(z.maxLength(100)), startTrackId: Id }),
-  z.object({ type: z.literal("itemFailed"), key: z.string(), reason: z.union([z.literal("not-streamable"), z.literal("failed")]) }),
+  z.object({ type: z.literal("item"), key: StoryKey, current: Current, streams: z.array(Stream).check(z.maxLength(100)), startTrackId: Id }),
+  z.object({ type: z.literal("itemFailed"), key: StoryKey, reason: z.union([z.literal("not-streamable"), z.literal("failed")]) }),
   z.object({ type: z.literal("command"), command: PlayerCommand }),
   z.object({ type: z.literal("hostPlaying") }),
 ]);
@@ -100,7 +110,7 @@ export type FeedToWorker = z.infer<typeof FeedToWorker>;
 export const WorkerToFeed = z.discriminatedUnion("type", [
   z.object({ type: z.literal("state"), view: PlayerView }),
   z.object({ type: z.literal("position"), position: z.number(), buffered: z.number(), duration: z.number() }),
-  z.object({ type: z.literal("needItem"), key: z.string(), itemType: ItemType, id: Id, bandId: Id, startTrackId: Id }),
+  z.object({ type: z.literal("needItem"), key: StoryKey, itemType: ItemType, id: Id, bandId: Id, startTrackId: Id }),
 ]);
 export type WorkerToFeed = z.infer<typeof WorkerToFeed>;
 
@@ -127,6 +137,10 @@ export const OffscreenToWorker = z.discriminatedUnion("type", [
 export type OffscreenToWorker = z.infer<typeof OffscreenToWorker>;
 
 // Popup <-> worker
+// Any bandcamp.com page -> worker
+export const HostToWorker = z.discriminatedUnion("type", [z.object({ type: z.literal("hostPlaying") })]);
+export type HostToWorker = z.infer<typeof HostToWorker>;
+
 export const PopupToWorker = z.discriminatedUnion("type", [
   z.object({ type: z.literal("subscribe") }),
   z.object({ type: z.literal("command"), command: z.union([z.literal("pause"), z.literal("resume")]) }),

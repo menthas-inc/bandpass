@@ -34,7 +34,10 @@ export class PlayerClient {
   private stopped = false;
   private backoff = 500;
   private view: PlayerView | null = null;
+  /** Release pages by story key, from the release calls this tab made; memory only. */
+  private links = new Map<string, string>();
   constructor(private d: ClientDeps) {}
+  releaseUrl(storyKey: string | undefined): string | null { return storyKey ? this.links.get(storyKey) ?? null : null; }
 
   start(): void { this.connect(); }
   stop(): void { this.stopped = true; try { this.port?.disconnect?.(); } catch { /* gone */ } this.port = null; }
@@ -62,6 +65,7 @@ export class PlayerClient {
       case "needItem": {
         const r = await this.release(m.itemType, m.id, m.bandId);
         if (!r) { this.send({ type: "itemFailed", key: m.key, reason: "failed" }); return; }
+        if (r.releaseUrl) this.links.set(m.key, r.releaseUrl);
         const card = this.d.cards().find((c) => c.key === m.key);
         const built = toCurrent(m.key, r, m.startTrackId, { title: card?.title ?? r.title, artist: card?.artist ?? r.artist, artId: card?.artId ?? r.artId });
         if (!built) { this.send({ type: "itemFailed", key: m.key, reason: "not-streamable" }); return; }
@@ -77,6 +81,7 @@ export class PlayerClient {
     this.d.onBusy?.(true);
     try {
       const r = await withLease(this.d.holder, () => fetcher(type, id, bandId), { preempt: true });
+      if (!r.ok) debug(`release failed: ${r.failure.kind}`);
       return r.ok ? r.value : null;
     } catch (e) { debug(`release failed: ${(e as Error).name}`); return null; }
     finally { this.d.onBusy?.(false); }
@@ -93,6 +98,7 @@ export class PlayerClient {
     const r = await this.release(card.type, card.tralbumId, card.bandId);
     debug(`release ${r ? "ok" : "failed"} in ${Date.now() - t0} ms`);
     if (!r) { this.d.onNote?.("Could not load this track"); return; }
+    if (r.releaseUrl) this.links.set(card.key, r.releaseUrl);
     const built = toCurrent(card.key, r, card.featuredTrackId, { title: card.title, artist: card.artist, artId: card.artId });
     if (!built) { debug(`not streamable: ${r.tracks.map((t) => `${t.id}:${t.streamable ? "s" : "-"}${t.url ? "u" : "-"}`).join(",")}`); this.d.onNote?.("Bandcamp does not stream this one"); return; }
     const msg: FeedToWorker = { type: "play", fanId: this.d.fanId, run: run.items, cursor: run.cursor, current: built.current, streams: built.streams };

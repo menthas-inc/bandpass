@@ -36,4 +36,3 @@ export default defineBackground(() => {
   browser.runtime.onConnect.addListener((port) => worker.accept(port as unknown as Parameters<PlayerWorker["accept"]>[0]));
   void worker.start();
 });
-// reload 1788897959

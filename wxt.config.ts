@@ -19,7 +19,7 @@ export default defineConfig({
       { resources: ["fonts/*.woff2"], matches: ["https://*.bandcamp.com/*"], use_dynamic_url: true },
     ],
     // Audio only from Bandcamp's stream host, said rather than left to omission (004).
-    content_security_policy: { extension_pages: "script-src 'self'; object-src 'self'; media-src https://*.bcbits.com https://bandcamp.com" },
+    content_security_policy: { extension_pages: "script-src 'self'; object-src 'self'; media-src https://*.bcbits.com https://bandcamp.com; img-src https://*.bcbits.com; connect-src https://bandcamp.com; frame-src 'none'" },
   },
   vite: () => ({
     // A build stamp for dev logs, so a driver can tell which build a page is running.

@@ -18,7 +18,7 @@ describe("messages", () => {
   it("the views and the record have no URL-bearing field", () => {
     for (const schema of [PlayerView, PopupView, PlayerRecord, Current]) {
       const shape = (schema as unknown as { def: { shape: Record<string, unknown> } }).def.shape;
-      for (const k of Object.keys(shape)) expect(k.toLowerCase()).not.toMatch(/url|href|src|crumb|stream/);
+      for (const k of Object.keys(shape)) expect(k.toLowerCase()).not.toMatch(/url|href|src|crumb|^streams?$/); // streamingLimit is a count
     }
   });
   it("a feed play message carries streams; a worker state message never can", () => {

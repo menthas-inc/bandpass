@@ -69,8 +69,10 @@ export interface StoryCard {
   supportedBy: HTMLElement | null;
   /** The track the card plays (the featured track of an album story); 0 when absent. */
   featuredTrackId: number;
-  /** Bandcamp's wishlist block under the art (`.collect-item`, class `wishlisted` when it is); the Queue control mounts in its list. */
+  /** Bandcamp's wishlist block under the art (`.collect-item`, class `wishlisted` when it is, `purchased` when owned). */
   collect: HTMLElement | null;
+  /** The actions list inside it (buy now, wishlist); the Queue control is appended to it. */
+  collectList: HTMLUListElement | null;
   /** The release's page as the card links it, on bandcamp.com over https only; null otherwise. */
   itemUrl: string | null;
   /** Title and artist as the card prints them; "" when absent. Read for the run, never stored beyond the player record. */
@@ -138,6 +140,7 @@ export function stories(list: HTMLOListElement): StoryCard[] {
       supportedBy: item.querySelector<HTMLElement>(SUPPORTED_BY),
       featuredTrackId: int(item.dataset.trackid) ?? 0,
       collect: item.querySelector<HTMLElement>(COLLECT),
+      collectList: item.querySelector<HTMLUListElement>(`${COLLECT} > ul`),
       itemUrl: itemUrlOf(item),
       title: (item.querySelector(ITEM_TITLE)?.textContent ?? "").trim().slice(0, 400),
       artist: (item.querySelector(ITEM_ARTIST)?.textContent ?? "").trim().replace(/^by\s+/i, "").slice(0, 400),

@@ -15,7 +15,7 @@ import { PlayerClient } from "../player/client";
 import { mountBar, type BarHandle } from "../player/bar";
 import { startQueueControls } from "../player/queueControl";
 import { interceptPlay, pauseHostAudio } from "../host/takeover";
-import { setWishlisted, reflectWishlisted } from "../host/wishlist";
+import { setWishlisted, reflectWishlisted, isPurchased } from "../host/wishlist";
 import { stories } from "../host/feed";
 import type { PlayerView } from "../messages";
 import { invalidateCollection } from "./collectionCache";
@@ -93,14 +93,16 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
     getURL,
     onCommand: (c) => client.command(c),
     onWishlist: (kind) => { void toggleWishlist(kind); },
-    onOpen: (kind) => { const card = cardFor(currentKey()); const url = card?.itemUrl; if (url) { try { window.open(url, "_blank", "noopener"); } catch { /* blocked */ } } void kind; },
+    // The track link is the card's own; the release link comes with the release call and lives in the client's memory.
+    onOpen: (kind) => { const url = kind === "release" ? client.releaseUrl(currentKey()) ?? cardFor(currentKey())?.itemUrl : cardFor(currentKey())?.itemUrl ?? client.releaseUrl(currentKey()); if (url) { try { window.open(url, "_blank", "noopener"); } catch { /* blocked */ } } },
     onQueueAll: () => { const c = view?.current; if (!c) return; for (const t of c.tracks) if (t.trackId !== c.trackId) client.command({ command: "queue", item: t }); },
     wishlisted,
-    hasLink: () => Boolean(cardFor(currentKey())?.itemUrl),
+    hasLink: (kind) => Boolean(kind === "release" ? client.releaseUrl(currentKey()) ?? cardFor(currentKey())?.itemUrl : cardFor(currentKey())?.itemUrl ?? client.releaseUrl(currentKey())),
   });
   const toggleWishlist = async (kind: "track" | "release") => {
     const c = view?.current; const card = cardFor(currentKey());
     if (!c || wishlistPending) return;
+    if (isPurchased(card?.collect ?? null)) { if (view) { view = { ...view, note: "You own this one" }; bar?.render(view); } return; }
     const on = !wishlisted();
     const item = kind === "release" && c.albumId ? { fanId, itemId: c.albumId, itemType: "a" as const, bandId: c.bandId } : { fanId, itemId: card?.tralbumId ?? c.trackId, itemType: (card?.type ?? "t") as "a" | "t", bandId: c.bandId };
     wishlistPending = true; bar?.setWishlistPending(true);

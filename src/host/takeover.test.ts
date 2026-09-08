@@ -49,14 +49,13 @@ describe("interceptPlay (004 AC-1, AC-17)", () => {
 
 describe("pauseHostAudio (004 AC-1)", () => {
   afterEach(() => { document.body.innerHTML = ""; });
-  it("pauses the one playing audio, and stands down with none or two", () => {
-    document.body.innerHTML = "<audio></audio>";
-    const a = document.querySelector("audio")!;
-    Object.defineProperty(a, "paused", { configurable: true, value: false });
-    const pause = vi.spyOn(a, "pause").mockImplementation(() => undefined);
+  it("pauses every playing Bandcamp audio element (album pages have two), never another extension's", () => {
+    document.body.innerHTML = "<audio></audio><audio></audio><div class='bes-player'><audio></audio></div>";
+    const audios = Array.from(document.querySelectorAll("audio"));
+    const spies = audios.map((a) => { Object.defineProperty(a, "paused", { configurable: true, value: false }); return vi.spyOn(a, "pause").mockImplementation(() => undefined); });
     expect(pauseHostAudio(document)).toBe(true);
-    expect(pause).toHaveBeenCalled();
-    document.body.innerHTML = "<audio></audio><audio></audio>";
+    expect(spies[0]).toHaveBeenCalled(); expect(spies[1]).toHaveBeenCalled(); expect(spies[2]).not.toHaveBeenCalled();
+    document.body.innerHTML = "";
     expect(pauseHostAudio(document)).toBe(false);
   });
 });

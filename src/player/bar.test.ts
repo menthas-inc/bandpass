@@ -14,7 +14,7 @@ const view = (over: Partial<PlayerView> = {}): PlayerView => ({
 describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
   let deps: BarDeps & { onCommand: ReturnType<typeof vi.fn<BarDeps["onCommand"]>> };
   beforeEach(() => {
-    document.body.innerHTML = `<div id="pgBd">${fixture}</div>`;
+    document.body.innerHTML = fixture; // the fixture carries #pgBd
     deps = { onCommand: vi.fn<BarDeps["onCommand"]>(), onWishlist: vi.fn(), onOpen: vi.fn(), onQueueAll: vi.fn(), wishlisted: () => false, hasLink: () => true };
   });
   afterEach(() => { document.body.innerHTML = ""; });

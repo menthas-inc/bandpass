@@ -3,9 +3,9 @@
 // the click before Bandcamp's handler sees it and hands the card to us. Removing the
 // listener gives the control back exactly; nothing in the page's world is touched.
 import { stories, type StoryCard } from "./feed";
+import { hostAudios } from "./player";
 
 const ART = ".tralbum-art-container";
-const AUDIO = "body > audio";
 
 export function interceptPlay(list: HTMLOListElement, onPlay: (card: StoryCard) => void): () => void {
   const handler = (e: Event) => {
@@ -25,11 +25,12 @@ export function interceptPlay(list: HTMLOListElement, onPlay: (card: StoryCard) 
   return () => list.removeEventListener("click", handler, { capture: true });
 }
 
-/** Pauses Bandcamp's own player if it is the one audio element and it is playing. */
+/** Pauses every Bandcamp audio element that is playing (the feed has one, album pages two). */
 export function pauseHostAudio(doc: Document): boolean {
-  const audios = doc.querySelectorAll<HTMLMediaElement>(AUDIO);
-  if (audios.length !== 1) return false;
-  const a = audios[0]!;
-  if (a.paused) return false;
-  try { a.pause(); return true; } catch { return false; }
+  let paused = false;
+  for (const a of hostAudios(doc)) {
+    if (a.paused) continue;
+    try { a.pause(); paused = true; } catch { /* keep going */ }
+  }
+  return paused;
 }

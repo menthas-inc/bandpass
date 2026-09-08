@@ -1,5 +1,5 @@
-// The popup: one switch and one subordinate line about the active tab.
-// It never shows a name, an id or a URL from the page (BP-6).
+// The popup: the player at a glance (004), two switches, and two subordinate lines.
+// It shows what the person is playing and nothing else from the page: no id, no URL (BP-6).
 import { useEffect, useState } from "react";
 import { browser } from "wxt/browser";
 import { BP } from "@kit/theme";

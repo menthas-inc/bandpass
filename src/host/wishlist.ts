@@ -6,7 +6,7 @@
 import * as z from "zod/mini";
 import { bandcampFetch, type Failure, type Result } from "./http";
 
-const Answer = z.object({ ok: z.optional(z.nullable(z.boolean())), error: z.optional(z.nullable(z.string())), crumb: z.optional(z.nullable(z.string())) });
+const Answer = z.object({ ok: z.optional(z.nullable(z.boolean())), error: z.optional(z.nullable(z.string().check(z.maxLength(400)))), crumb: z.optional(z.nullable(z.string().check(z.maxLength(400)))) });
 const CRUMBS = "meta#js-crumbs-data";
 
 export interface WishlistItem { fanId: number; itemId: number; itemType: "a" | "t"; bandId: number }
@@ -41,9 +41,13 @@ export async function setWishlisted(item: WishlistItem, on: boolean, doc: Docume
   return { ok: false, failure: { kind: "http", status: 403 } };
 }
 
-/** Mirrors the new state on Bandcamp's own card control the way Bandcamp's code does: one class. */
+/** Mirrors the new state on Bandcamp's own card control the way Bandcamp's stylesheet reads it: the one class `wishlisted`. */
 export function reflectWishlisted(collect: HTMLElement | null, on: boolean): void {
   if (!collect) return;
   collect.classList.toggle("wishlisted", on);
-  collect.classList.toggle("wishlist", !on);
+}
+
+/** True when the card says the person already owns the item; the wishlist is not for owned items. */
+export function isPurchased(collect: HTMLElement | null): boolean {
+  return Boolean(collect?.classList.contains("purchased"));
 }

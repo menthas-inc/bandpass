@@ -5,7 +5,7 @@
 import { artUrl, OffscreenToWorker, WorkerToOffscreen } from "../messages";
 
 export interface AudioLike {
-  src: string; currentTime: number; duration: number; paused: boolean; readonly buffered: { length: number; end(i: number): number };
+  src: string; currentTime: number; duration: number; paused: boolean; readonly buffered: { length: number; start(i: number): number; end(i: number): number };
   play(): Promise<void>; pause(): void; load(): void;
   addEventListener(type: string, cb: () => void): void; removeEventListener(type: string, cb: () => void): void;
 }
@@ -20,6 +20,7 @@ export function startAudio(audio: AudioLike, port: PortLike, mediaSession: Media
   let last: number | null = null;
   let played = 0;
   let reported = false;
+  let currentUrl = "";
 
   const buffered = () => { try { const b = audio.buffered; return b.length && audio.duration ? Math.min(1, b.end(b.length - 1) / audio.duration) : 0; } catch { return 0; } };
   const tick = () => send({ type: "tick", position: audio.currentTime || 0, buffered: buffered(), duration: Number.isFinite(audio.duration) ? audio.duration : 0 });
@@ -68,6 +69,7 @@ export function startAudio(audio: AudioLike, port: PortLike, mediaSession: Media
       switch (m.type) {
         case "load": {
           last = null; played = 0; reported = false;
+          currentUrl = m.stream.url;
           audio.src = m.stream.url;
           const seekThenPlay = () => {
             audio.removeEventListener("loadedmetadata", seekThenPlay);
@@ -82,7 +84,21 @@ export function startAudio(audio: AudioLike, port: PortLike, mediaSession: Media
         }
         case "pause": audio.pause(); break;
         case "resume": void audio.play().catch(() => send({ type: "error", kind: "other" })); break;
-        case "seek": audio.currentTime = m.position; last = m.position; tick(); break;
+        case "seek": {
+          // Bandcamp's stream is rate-limited on range requests; its own player reloads with `&nl=1`
+          // for a seek outside what is buffered, and so does this one.
+          let inBuffer = false;
+          try { const b = audio.buffered; for (let i = 0; i < b.length; i++) if (b.start(i) <= m.position && m.position <= b.end(i)) inBuffer = true; } catch { inBuffer = true; }
+          if (!inBuffer && currentUrl && !/[?&]nl=1$/.test(currentUrl)) {
+            const wasPlaying = !audio.paused;
+            currentUrl = `${currentUrl}${currentUrl.includes("?") ? "&" : "?"}nl=1`;
+            const seekThenPlay = () => { audio.removeEventListener("loadedmetadata", seekThenPlay); audio.currentTime = m.position; last = m.position; if (wasPlaying) void audio.play().catch(() => send({ type: "error", kind: "other" })); tick(); };
+            audio.addEventListener("loadedmetadata", seekThenPlay);
+            audio.src = currentUrl; audio.load();
+            break;
+          }
+          audio.currentTime = m.position; last = m.position; tick(); break;
+        }
         case "unload": audio.pause(); audio.src = ""; setMetadata(null); stopTicks(); last = null; played = 0; reported = false; break;
       }
     } catch { send({ type: "error", kind: "other" }); }

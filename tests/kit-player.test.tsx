@@ -75,7 +75,7 @@ describe("drawers and card controls (004 AC-5, AC-11)", () => {
     fireEvent.click(getByLabelText("Pause"));
     expect(onPlayPause).toHaveBeenCalled();
     rerender(<div><QueueButton queued /><MiniPlayer title="T" needsFeed onOpenFeed={() => undefined} /></div>);
-    expect((getByLabelText("Queued in Bandpass") as HTMLButtonElement).disabled).toBe(true);
+    expect(getByLabelText("Queued in Bandpass").getAttribute("aria-disabled")).toBe("true");
     expect(container.textContent).toContain("Open the feed to resume");
   });
 });

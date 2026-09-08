@@ -1,8 +1,9 @@
 // The one storage lease that makes "one Bandpass request in flight" true across
 // tabs, shared by the executor and 003's walk. Compare-and-set over storage: claim
 // only when no live foreign lease exists, then re-read to see who actually won.
+import type { Result } from "../host/http";
 import { SCHEDULER } from "./config";
-import { nextRunAt, recordRun } from "./queue";
+import { nextRunAt, recordFailure, recordRun } from "./queue";
 import { readState, updateState } from "./store";
 
 /** True when `holder` holds the lease after this call. */
@@ -16,30 +17,42 @@ export async function claimLease(holder: string, now: number): Promise<boolean> 
 }
 
 /**
- * One request under the lease: claims, runs, counts the run, frees. The default waits
- * for the interval and budget like a background task. `preempt` is for a person's own
- * press: it waits only for a request already in flight (at most `maxWaitMs`), never
- * for the interval, and never loses the race to the executor twice in a row.
+ * One request under the lease: claims, runs, counts the run, frees, and records a
+ * rate-limit or network failure the way the executor does (so a press never wipes a
+ * backoff Bandcamp asked for). The default waits for the interval and budget like a
+ * background task. `preempt` is for a person's own press: it waits only for a request
+ * already in flight, never for the interval. Past `maxWaitMs` without the lease the
+ * request is not made: one Bandpass request in flight, ever.
  */
-export async function withLease<T>(holder: string, fn: () => Promise<T>, opts: { now?: () => number; maxWaitMs?: number; sleep?: (ms: number) => Promise<void>; preempt?: boolean } = {}): Promise<T> {
+export async function withLease<T>(holder: string, fn: () => Promise<Result<T>>, opts: { now?: () => number; maxWaitMs?: number; sleep?: (ms: number) => Promise<void>; preempt?: boolean } = {}): Promise<Result<T>> {
   const now = opts.now ?? Date.now;
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const deadline = now() + (opts.maxWaitMs ?? (opts.preempt ? 5_000 : 20_000));
+  let held = false;
   for (;;) {
     if (!opts.preempt) {
       const state = await readState();
       const at = nextRunAt(state, now());
       if (at > now() && now() < deadline) { await sleep(Math.min(at - now(), 1_000)); continue; }
     }
-    if (await claimLease(holder, now())) break;
+    if (await claimLease(holder, now())) { held = true; break; }
     if (now() >= deadline) break;
     await sleep(opts.preempt ? 200 : SCHEDULER.leaseMs / 3);
   }
+  if (!held) return { ok: false, failure: { kind: "network" } };
+  let result: Result<T>;
   try {
-    return await fn();
+    result = await fn();
+  } catch {
+    result = { ok: false, failure: { kind: "network" } };
   } finally {
     await updateState((s) => ({ ...recordRun(s, now()), lease: s.lease?.holder === holder ? null : s.lease })).catch(() => undefined);
   }
+  if (!result.ok && (result.failure.kind === "rate-limited" || result.failure.kind === "network")) {
+    const failure = result.failure;
+    await updateState((s) => recordFailure(s, "press", now(), failure)).catch(() => undefined);
+  }
+  return result;
 }
 
 /** Frees the lease only if `holder` holds it. Never throws (the context may be gone). */

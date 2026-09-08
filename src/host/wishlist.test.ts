@@ -65,11 +65,14 @@ describe("setWishlisted (004 AC-13)", () => {
   });
   it("reflects the state on the card's block with Bandcamp's own class", async () => {
     const { reflectWishlisted } = await import("./wishlist");
-    const el = document.createElement("div"); el.className = "collect-item wishlist";
+    const el = document.createElement("div"); el.className = "collect-item";
     reflectWishlisted(el, true);
-    expect(el.classList.contains("wishlisted")).toBe(true); expect(el.classList.contains("wishlist")).toBe(false);
+    expect(el.className).toBe("collect-item wishlisted");
     reflectWishlisted(el, false);
-    expect(el.classList.contains("wishlisted")).toBe(false); expect(el.classList.contains("wishlist")).toBe(true);
+    expect(el.className).toBe("collect-item");
     expect(() => reflectWishlisted(null, true)).not.toThrow();
+    const { isPurchased } = await import("./wishlist");
+    el.classList.add("purchased");
+    expect(isPurchased(el)).toBe(true);
   });
 });

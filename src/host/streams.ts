@@ -14,6 +14,7 @@ const RawTrack = z.object({
 const Raw = z.object({
   id: Id, type: z.string(), title: Str, tralbum_artist: Str, album_id: z.nullable(z.optional(Id)), art_id: z.nullable(z.optional(Id)),
   label: Str, release_date: z.nullable(z.optional(z.number())), featured_track_id: z.nullable(z.optional(Id)),
+  streaming_limit: z.nullable(z.optional(z.number())), bandcamp_url: Str,
   band: z.optional(z.nullable(z.object({ band_id: z.optional(z.nullable(Id)) }))), tracks: z.array(z.unknown()),
 });
 
@@ -21,7 +22,12 @@ export interface StreamTrack { id: number; num: number; title: string; duration:
 export interface ReleaseStreams {
   type: "a" | "t"; id: number; albumId: number; bandId: number; title: string; artist: string; artId: number; label: string; releaseDate: number;
   featuredTrackId: number; tracks: StreamTrack[];
+  /** Bandcamp's free plays per track for this release (its own player stops at it); 0 when unlimited or unknown. */
+  streamingLimit: number;
+  /** The release's page on bandcamp.com over https, or null. Kept in memory by the caller, never stored. */
+  releaseUrl: string | null;
 }
+const RELEASE_URL = /^https:\/\/[a-z0-9-]+\.bandcamp\.com\/(album|track)\/[^\s"'<>?]+$/i;
 
 export function projectStreams(raw: unknown): Result<ReleaseStreams> {
   const p = Raw.safeParse(raw);
@@ -41,7 +47,11 @@ export function projectStreams(raw: unknown): Result<ReleaseStreams> {
   const albumId = d.album_id ?? (type === "a" ? d.id : 0);
   return {
     ok: true,
-    value: { type, id: d.id, albumId, bandId: d.band?.band_id ?? 0, title: d.title ?? "", artist: d.tralbum_artist ?? "", artId: d.art_id ?? 0, label: d.label ?? "", releaseDate: Math.max(0, Math.trunc(d.release_date ?? 0)), featuredTrackId: d.featured_track_id ?? tracks[0]?.id ?? 0, tracks },
+    value: {
+      type, id: d.id, albumId, bandId: d.band?.band_id ?? 0, title: d.title ?? "", artist: d.tralbum_artist ?? "", artId: d.art_id ?? 0, label: d.label ?? "", releaseDate: Math.max(0, Math.trunc(d.release_date ?? 0)),
+      featuredTrackId: d.featured_track_id ?? tracks[0]?.id ?? 0, tracks, streamingLimit: Math.max(0, Math.trunc(d.streaming_limit ?? 0)),
+      releaseUrl: d.bandcamp_url && RELEASE_URL.test(d.bandcamp_url.split("?")[0] ?? "") ? d.bandcamp_url.split("?")[0]! : null,
+    },
   };
 }
 

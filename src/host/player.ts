@@ -4,6 +4,10 @@
 import { SCHEDULER } from "../scheduler/config";
 
 const AUDIO = "body > audio";
+/** Bandcamp's own audio elements on a page: direct children of body, none inside another extension's container. */
+export function hostAudios(doc: Document): HTMLMediaElement[] {
+  return Array.from(doc.querySelectorAll<HTMLMediaElement>(AUDIO)).filter((el) => !el.closest("[class^='bes-'], [class*=' bes-']"));
+}
 // Bandcamp marks the story whose track is loaded with `track_play_hilite` and adds
 // `playing` while it plays (fan_dash.js). The key is the story's own attribute.
 const PLAYING = "li.story > .story-innards.track_play_hilite.playing";
@@ -76,7 +80,7 @@ export function observePlayback(doc: Document, onPlayed: (storyKey: string, seco
     el.removeEventListener("play", onPlayEvent);
   };
   const sync = () => {
-    const now = new Set(Array.from(doc.querySelectorAll<HTMLMediaElement>(AUDIO)).filter((el) => !el.closest("[class*='bes-']")));
+    const now = new Set(hostAudios(doc));
     for (const el of Array.from(bound)) if (!now.has(el)) unlisten(el);
     for (const el of now) listen(el);
     if (!bound.size) reset();

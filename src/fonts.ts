@@ -7,18 +7,25 @@ const FACES = [
   { family: "IBM Plex Mono", file: "fonts/IBMPlexMono-400.woff2", weight: "400" },
 ] as const;
 
-const registered = new WeakMap<Document, FontFace[]>();
+const registered = new WeakMap<Document, { faces: FontFace[]; users: number }>();
 
-/** Registers the faces once per document. Returns a function that takes them out again. */
+/** Registers the faces once per document and counts users (the rail, the bar); the last remover takes them out. */
 export function registerFonts(doc: Document, getURL: (path: string) => string): () => void {
+  let released = false;
   const remove = () => {
-    const faces = registered.get(doc);
-    if (!faces) return;
+    if (released) return;
+    released = true;
+    const entry = registered.get(doc);
+    if (!entry) return;
+    entry.users--;
+    if (entry.users > 0) return;
     registered.delete(doc);
-    for (const f of faces) { try { doc.fonts.delete(f); } catch { /* cosmetic */ } }
+    for (const f of entry.faces) { try { doc.fonts.delete(f); } catch { /* cosmetic */ } }
   };
   try {
-    if (registered.has(doc) || typeof FontFace === "undefined" || !doc.fonts) return remove;
+    const existing = registered.get(doc);
+    if (existing) { existing.users++; return remove; }
+    if (typeof FontFace === "undefined" || !doc.fonts) return remove;
     const faces: FontFace[] = [];
     for (const f of FACES) {
       const face = new FontFace(f.family, `url(${getURL(f.file)})`, { weight: f.weight, display: "swap" });
@@ -26,7 +33,7 @@ export function registerFonts(doc: Document, getURL: (path: string) => string): 
       faces.push(face);
       face.load().catch(() => undefined);
     }
-    registered.set(doc, faces);
+    registered.set(doc, { faces, users: 1 });
   } catch {
     // Fonts are cosmetic; the kit's fallback stack takes over (BP-1).
   }

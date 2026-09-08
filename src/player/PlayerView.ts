@@ -56,7 +56,7 @@ export function renderBar(view: PlayerView, ctx: BarContext) {
     });
   } else if (ctx.drawer === "album" && c && c.tracks.length > 1) {
     drawer = createElement(AlbumDrawer, {
-      album: { title: c.album || c.title, artist: c.artist, artUrl: artUrl(c.artId, 3) },
+      album: { title: c.album || c.title, artist: c.artist, label: c.label, year: c.year, artUrl: artUrl(c.artId, 3) },
       tracks: c.tracks.map((t) => ({ id: t.trackId, n: t.num, title: t.title, duration: t.duration })),
       currentId: c.trackId,
       wishlistPending: ctx.wishlistPending,

@@ -89,7 +89,8 @@ export function startArtMarks(doc: Document, deps: ArtMarksDeps): () => void {
     "div",
     { style: { display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 4, pointerEvents: "none" } },
     m.playing !== undefined ? createElement(NowPlaying, { playing: m.playing, inline: true }) : null,
-    createElement(TrackCount, { count: m.trackCount, itemType: card.type === "a" ? "album" : "track", inline: true }),
+    // Three chips would crowd a 300 px art: while a card plays, the drawer carries its track count.
+    m.playing === undefined ? createElement(TrackCount, { count: m.trackCount, itemType: card.type === "a" ? "album" : "track", inline: true }) : null,
     createElement("span", { style: { flex: "1 1 auto" } }),
     createElement(StoryBadge, { supporters: m.supporters, inline: true }),
   );

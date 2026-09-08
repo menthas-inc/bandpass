@@ -14,18 +14,28 @@ describe("lease helpers (003 AC-5, shared by the executor and the walk)", () => 
     expect(await claimLease("a", 2_000)).toBe(true); // renew own
     expect(await claimLease("b", 2_000 + SCHEDULER.leaseMs + 1)).toBe(true); // a renewed at 2 000
   });
-  it("withLease waits for the interval by default, but a preempting call takes the next free moment (004)", async () => {
+  it("withLease waits for the interval by default, a preempting call takes the next free moment, and past the deadline without the lease it does not run (004)", async () => {
     const { withLease } = await import("./lease");
     await writeState({ ...emptyState(), runs: [1_000] });
     let ran = 0;
     const slept: number[] = [];
-    await withLease("p", async () => { ran++; }, { now: () => 1_500, preempt: true, sleep: async (ms) => { slept.push(ms); } });
-    expect(ran).toBe(1);
+    const r = await withLease("p", async () => { ran++; return { ok: true as const, value: 1 }; }, { now: () => 1_500, preempt: true, sleep: async (ms) => { slept.push(ms); } });
+    expect(r.ok).toBe(true); expect(ran).toBe(1);
     expect(slept).toEqual([]);
     expect((await readState()).runs.length).toBe(2);
-    await withLease("q", async () => { ran++; }, { now: () => 1_600, sleep: async (ms) => { slept.push(ms); }, maxWaitMs: 0 });
-    expect(slept.length).toBe(0); // deadline already passed: proceeds without waiting for the interval
-    expect(ran).toBe(2);
+    await writeState({ ...emptyState(), lease: { holder: "other", until: 10_000_000 } });
+    const blocked = await withLease("q", async () => { ran++; return { ok: true as const, value: 1 }; }, { now: () => 1_600, preempt: true, sleep: async () => undefined, maxWaitMs: 0 });
+    expect(blocked.ok).toBe(false);
+    expect(ran).toBe(1); // never ran without the lease
+  });
+  it("withLease records a rate limit as a backoff, and a success does not wipe one that a failure just set", async () => {
+    const { withLease } = await import("./lease");
+    await writeState(emptyState());
+    const r = await withLease("p", async () => ({ ok: false as const, failure: { kind: "rate-limited" as const, status: 429 as const, retryAfterMs: 120_000 } }), { now: () => 5_000, preempt: true, sleep: async () => undefined });
+    expect(r.ok).toBe(false);
+    const s = await readState();
+    expect(s.backoff).not.toBeNull();
+    expect(s.backoff!.until).toBeGreaterThanOrEqual(125_000);
   });
   it("releases only its own lease", async () => {
     await writeState({ ...emptyState(), lease: { holder: "a", until: 10_000 } });

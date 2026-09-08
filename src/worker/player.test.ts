@@ -51,8 +51,11 @@ describe("PlayerWorker (004)", () => {
     worker.accept(wrongPage);
     expect(wrongPage.disconnected).toBe(true);
     const artist = new FakePort("bandpass/feed", { id: OWN, url: "https://someband.bandcamp.com/album/x" });
-    worker.accept(artist); // an artist page may say "Bandcamp's player started"
-    expect(artist.disconnected).toBe(false);
+    worker.accept(artist); // only the apex feed page may be a feed port
+    expect(artist.disconnected).toBe(true);
+    const host = new FakePort("bandpass/host", { id: OWN, url: "https://someband.bandcamp.com/album/x" });
+    worker.accept(host); // an artist page's watcher may say "Bandcamp's player started" and nothing else
+    expect(host.disconnected).toBe(false);
     const elsewhere = new FakePort("bandpass/feed", { id: OWN, url: "https://bandcamp.example/feed" });
     worker.accept(elsewhere);
     expect(elsewhere.disconnected).toBe(true);
@@ -97,6 +100,28 @@ describe("PlayerWorker (004)", () => {
     expect(feed.types().filter((t) => t === "needItem").length).toBe(1);
     expect(off.last<{ stream: { trackId: number } }>("load")!.stream.trackId).toBe(11);
   });
+  it("a queued track already in the run is not replayed when the run reaches it; a load sent before the document's port arrives is delivered when it does", async () => {
+    // The offscreen port connects late: ensure resolves without accepting; the port arrives afterwards.
+    let late: FakePort | null = null;
+    const w = new PlayerWorker({ ownId: OWN, ensureOffscreen: async () => { if (late) return; late = offPort(); setTimeout(() => w.accept(late!), 700); }, closeOffscreen: close, now: () => 1_000_000 });
+    await w.start();
+    const f = feedPort(); w.accept(f);
+    f.receive({ type: "play", fanId: 1, run: [runItem("t1", "t", 1, 1), runItem("t2", "t", 2, 2), runItem("t3", "t", 3, 3)], cursor: 0, current: current(1, "t1"), streams: [stream(1)] });
+    await new Promise((r) => setTimeout(r, 900));
+    expect(late).not.toBeNull();
+    expect(late!.types()).toContain("load");
+    // Queue the run's third item, play it through the queue, then let the run pass it.
+    f.receive({ type: "command", command: { command: "queue", item: track(3) } }); await tick();
+    late!.receive({ type: "ended" }); await tick();
+    const need = f.last<{ key: string }>("needItem")!;
+    expect(need.key).toBe("t3");
+    f.receive({ type: "item", key: "t3", current: current(3, "t3"), streams: [stream(3)], startTrackId: 3 }); await tick();
+    late!.receive({ type: "ended" }); await tick();
+    expect(f.last<{ key: string }>("needItem")!.key).toBe("t2");
+    f.receive({ type: "item", key: "t2", current: current(2, "t2"), streams: [stream(2)], startTrackId: 2 }); await tick();
+    late!.receive({ type: "ended" }); await tick();
+    expect(w.view().note).toBe("End of the feed"); // t3 was played through the queue and is skipped
+  });
   it("advances through an album from memory, then asks the feed for the next run item, and ends the run (AC-4)", async () => {
     const album = current(10, "a900", [track(10, 1), track(11, 2)]);
     feed.receive({ type: "play", fanId: 1, run: [runItem("a900", "a", 900, 10), runItem("t2", "t", 2, 2)], cursor: 0, current: album, streams: [stream(10), stream(11)] });
@@ -133,8 +158,11 @@ describe("PlayerWorker (004)", () => {
     off.receive({ type: "tick", position: 1, buffered: 0, duration: 100 }); await tick();
     feed.receive({ type: "command", command: { command: "prev" } }); await tick();
     expect(feed.last<{ key: string }>("needItem")!.key).toBe("t1");
-    feed.receive({ type: "hostPlaying" }); await tick();
+    const host = new FakePort("bandpass/host", { id: OWN, url: "https://someband.bandcamp.com/album/x" });
+    worker.accept(host);
+    host.receive({ type: "hostPlaying" }); await tick();
     expect(off.types()).toContain("pause");
+    expect(feed.types().filter((t) => t === "needItem").length).toBe(1); // the watcher was never mistaken for a feed tab
     popup.receive({ type: "subscribe" }); await tick();
     const pv = popup.last<{ view: { title: string } }>("state")!;
     expect(pv.view.title).toBe("Track 2");

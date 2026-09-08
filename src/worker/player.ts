@@ -5,7 +5,7 @@
 // and every ten seconds while playing (BP-8).
 import { browser } from "wxt/browser";
 import {
-  FeedToWorker, OffscreenToWorker, PopupToWorker, PlayerRecord, PORT_FEED, PORT_OFFSCREEN, PORT_POPUP,
+  FeedToWorker, HostToWorker, OffscreenToWorker, PopupToWorker, PlayerRecord, PORT_FEED, PORT_HOST, PORT_OFFSCREEN, PORT_POPUP,
   type Current, type PlayerCommand, type PlayerView, type PopupView, type QueueItem, type RunItem, type Stream, type WorkerToFeed, type WorkerToOffscreen, type WorkerToPopup,
 } from "../messages";
 import { markSeen } from "../feed/seenStore";
@@ -35,6 +35,11 @@ function debug(message: string): void {
   if (import.meta.env.DEV) console.debug(`[bandpass] worker: ${message}`);
 }
 
+/** Keeps the play counts bounded: the newest two thousand tracks. */
+const trim = (plays: Record<string, number>): Record<string, number> => {
+  const keys = Object.keys(plays);
+  return keys.length <= 2_000 ? plays : Object.fromEntries(keys.slice(keys.length - 2_000).map((k) => [k, plays[k]!]));
+};
 const shuffle = <T>(a: T[]): T[] => { const o = a.slice(); for (let i = o.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [o[i], o[j]] = [o[j]!, o[i]!]; } return o; };
 
 export class PlayerWorker {
@@ -75,7 +80,8 @@ export class PlayerWorker {
     if (port.sender?.id !== this.d.ownId) { port.disconnect?.(); return; }
     const url = port.sender?.url ?? "";
     const own = `chrome-extension://${this.d.ownId}/`;
-    if (port.name === PORT_FEED && /^https:\/\/([a-z0-9-]+\.)?bandcamp\.com\//.test(url)) return this.acceptFeed(port);
+    if (port.name === PORT_FEED && /^https:\/\/bandcamp\.com\//.test(url)) return this.acceptFeed(port);
+    if (port.name === PORT_HOST && /^https:\/\/([a-z0-9-]+\.)?bandcamp\.com\//.test(url)) return this.acceptHost(port);
     if (port.name === PORT_OFFSCREEN && url === `${own}offscreen.html`) return this.acceptOffscreen(port);
     if (port.name === PORT_POPUP && url.startsWith(`${own}popup.html`)) return this.acceptPopup(port);
     port.disconnect?.();
@@ -93,6 +99,16 @@ export class PlayerWorker {
     this.offscreen = port;
     port.onMessage.addListener((raw) => { const p = OffscreenToWorker.safeParse(raw); if (p.success) void this.onOffscreen(p.data); });
     port.onDisconnect.addListener(() => { if (this.offscreen === port) this.offscreen = null; });
+    // Whatever was said before the document's port arrived goes now.
+    const pending = this.pendingOut.splice(0);
+    if (this.pendingTimer) { clearTimeout(this.pendingTimer); this.pendingTimer = null; }
+    for (const m of pending) { try { port.postMessage(m); } catch { this.offscreen = null; } }
+  }
+  private pendingOut: WorkerToOffscreen[] = [];
+  private pendingTimer: ReturnType<typeof setTimeout> | null = null;
+  /** A page's watcher: never a feed tab, never asked for anything. */
+  private acceptHost(port: PortLike): void {
+    port.onMessage.addListener((raw) => { const p = HostToWorker.safeParse(raw); if (p.success) void this.pause(); });
   }
   private acceptPopup(port: PortLike): void {
     this.popups.add(port);
@@ -249,7 +265,8 @@ export class PlayerWorker {
 
   private async playQueueItem(q: QueueItem): Promise<void> {
     const r = this.record; if (!r) return;
-    const key = `q${q.trackId}`;
+    // The queued track's own story key, so what the feed builds, the played set and the run agree.
+    const key = `t${q.trackId}`;
     if (r.current && !this.detour) this.detour = r.current;
     // A queued track's story key is the track's: the card that queued it shows "playing" and is what seen marks.
     r.current = { storyKey: `t${q.trackId}`, trackId: q.trackId, albumId: q.albumId, bandId: q.bandId, title: q.title, artist: q.artist, album: "", artId: q.artId, duration: q.duration, num: q.num, tracks: [] };
@@ -276,6 +293,7 @@ export class PlayerWorker {
     if (item !== undefined) this.pendingAsk = { item, startTrackId: startTrackId ?? item.featuredTrackId };
     const ask = this.pendingAsk; const port = this.lastFeed;
     if (!ask || !this.waiting || !port) return;
+    // No run item only on resume after a restart, when the current track's release is asked for again; the feed answers from the track id alone.
     const it = ask.item ?? (this.record?.current ? { key: this.waiting.key, type: "t" as const, id: this.record.current.trackId, bandId: this.record.current.bandId, featuredTrackId: this.record.current.trackId, title: "", artist: "", artId: 0 } : undefined);
     if (!it) return;
     this.send(port, { type: "needItem", key: this.waiting.key, itemType: it.type, id: it.id, bandId: it.bandId, startTrackId: ask.startTrackId });
@@ -290,6 +308,18 @@ export class PlayerWorker {
   private async load(trackId: number, startAt: number, autoplay: boolean): Promise<void> {
     const r = this.record; const url = this.streams.get(trackId);
     if (!r?.current || !url) return;
+    // Bandcamp's own player stops at the release's free-play limit; so does Bandpass. A new play counts at its start.
+    const limit = r.current.streamingLimit ?? 0;
+    const plays = r.plays ?? {};
+    if (startAt === 0 && limit > 0 && (plays[String(trackId)] ?? 0) >= limit) {
+      this.note = "Bandcamp's free plays of this track are used up";
+      this.busy = false;
+      if (++this.skips >= MAX_SKIPS) { await this.setPlaying(false); return; }
+      return this.advance(1);
+    }
+    if (startAt === 0 && limit > 0) r.plays = trim({ ...plays, [String(trackId)]: (plays[String(trackId)] ?? 0) + 1 });
+    // A track starting clears the last word (a skipped track, a failed wishlist); the end note stays until something plays.
+    if (startAt === 0) this.note = null;
     this.busy = true; this.broadcast();
     try { await this.d.ensureOffscreen(); } catch { this.note = "Could not start the player"; this.busy = false; this.broadcast(); return; }
     await this.toOffscreen({ type: "load", stream: { trackId, url }, startAt, autoplay, metadata: { title: r.current.title, artist: r.current.artist, album: r.current.album, artId: r.current.artId } });
@@ -308,10 +338,16 @@ export class PlayerWorker {
   }
 
   // ---- plumbing ----
+  /** Sends to the offscreen document; a message that arrives before its port is held and flushed when the port connects, or given up on with a word after five seconds. */
   private async toOffscreen(m: WorkerToOffscreen): Promise<void> {
-    if (!this.offscreen) { try { await this.d.ensureOffscreen(); } catch { return; } }
-    for (let i = 0; i < 20 && !this.offscreen; i++) await new Promise((r) => setTimeout(r, 50));
-    try { this.offscreen?.postMessage(m); } catch { this.offscreen = null; }
+    if (!this.offscreen) { try { await this.d.ensureOffscreen(); } catch { this.busy = false; this.note = "Could not start the player"; this.broadcast(); return; } }
+    for (let i = 0; i < 10 && !this.offscreen; i++) await new Promise((r) => setTimeout(r, 50));
+    if (!this.offscreen) {
+      this.pendingOut.push(m);
+      if (!this.pendingTimer) this.pendingTimer = setTimeout(() => { this.pendingTimer = null; if (this.pendingOut.length) { this.pendingOut = []; this.busy = false; this.note = "Could not start the player"; this.broadcast(); } }, 5_000);
+      return;
+    }
+    try { this.offscreen.postMessage(m); } catch { this.offscreen = null; this.pendingOut.push(m); }
   }
   private send(port: PortLike, m: WorkerToFeed): void { try { port.postMessage(m); } catch { this.feeds.delete(port); } }
   private broadcastFeeds(m: WorkerToFeed): void { for (const p of this.feeds) this.send(p, m); }

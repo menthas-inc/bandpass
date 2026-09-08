@@ -17,6 +17,10 @@ describe("projectStreams (004 AC-2, AC-16)", () => {
     expect(r.value.tracks.every((t) => t.streamable)).toBe(true);
     expect(r.value.featuredTrackId).toBe(td.featured_track_id);
     expect(r.value.albumId).toBe(td.id);
+    expect(r.value.streamingLimit).toBe(3);
+    expect(r.value.releaseUrl).toBeNull(); // the fixture's url is a placeholder off bandcamp.com
+    const linked = projectStreams({ ...withUrls(td), bandcamp_url: "https://someband.bandcamp.com/album/x?from=y" });
+    expect(linked.ok && linked.value.releaseUrl).toBe("https://someband.bandcamp.com/album/x");
   });
   it("a stream off Bandcamp's host, or a track not streamable, yields no url and not streamable", () => {
     const r = projectStreams({ ...withUrls(td, () => "https://evil.example/s"), tracks: withUrls(td).tracks.map((t: object, i: number) => (i === 0 ? { ...t, is_streamable: false } : { ...t, streaming_url: { "mp3-128": "http://t4.bcbits.com/insecure" } })) });

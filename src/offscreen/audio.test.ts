@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startAudio, TICK_MS, type AudioLike, type PortLike } from "./audio";
 
 class FakeAudio implements AudioLike {
-  src = ""; currentTime = 0; duration = 200; paused = true; buffered = { length: 1, end: () => 100 };
+  src = ""; currentTime = 0; duration = 200; paused = true; buffered = { length: 1, start: () => 0, end: () => 100 };
   private listeners = new Map<string, Set<() => void>>();
   loaded = 0;
   async play() { this.paused = false; this.emit("play"); }
@@ -66,7 +66,10 @@ describe("offscreen audio (004 AC-8, AC-14, AC-15, AC-16)", () => {
     port.receive(load()); await vi.advanceTimersByTimeAsync(0);
     port.receive({ type: "pause" }); expect(audio.paused).toBe(true);
     port.receive({ type: "resume" }); await vi.advanceTimersByTimeAsync(0); expect(audio.paused).toBe(false);
-    port.receive({ type: "seek", position: 77 }); expect(audio.currentTime).toBe(77);
+    port.receive({ type: "seek", position: 77 }); expect(audio.currentTime).toBe(77); // inside the buffered range
+    port.receive({ type: "seek", position: 150 }); await vi.advanceTimersByTimeAsync(0);
+    expect(audio.src.endsWith("&nl=1") || audio.src.endsWith("?nl=1")).toBe(true); // outside: reloaded like Bandcamp's player
+    expect(audio.currentTime).toBe(150);
     port.receive({ type: "unload" });
     expect(audio.src).toBe(""); expect(session.metadata).toBeNull();
     const n = port.types().filter((t) => t === "tick").length;
