@@ -1,0 +1,167 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fakeBrowser } from "wxt/testing/fake-browser";
+import { PLAYER_KEY, PlayerWorker, type PortLike } from "./player";
+import type { Current, QueueItem, RunItem } from "../messages";
+
+
+class FakePort implements PortLike {
+  sent: unknown[] = [];
+  private cbs: Array<(m: unknown) => void> = [];
+  private dcs: Array<() => void> = [];
+  disconnected = false;
+  constructor(public name: string, public sender: { id?: string; url?: string }) {}
+  postMessage(m: unknown) { this.sent.push(m); }
+  onMessage = { addListener: (cb: (m: unknown) => void) => { this.cbs.push(cb); } };
+  onDisconnect = { addListener: (cb: () => void) => { this.dcs.push(cb); } };
+  disconnect() { this.disconnected = true; for (const cb of this.dcs) cb(); }
+  receive(m: unknown) { for (const cb of this.cbs) cb(m); }
+  types() { return this.sent.map((m) => (m as { type: string }).type); }
+  last<T = unknown>(type: string): T | undefined { return this.sent.filter((m) => (m as { type: string }).type === type).at(-1) as T | undefined; }
+}
+const OWN = "ext-id";
+const feedPort = () => new FakePort("bandpass/feed", { id: OWN, url: "https://bandcamp.com/fan/feed" });
+const offPort = () => new FakePort("bandpass/offscreen", { id: OWN, url: "chrome-extension://ext-id/offscreen.html" });
+const popupPort = () => new FakePort("bandpass/popup", { id: OWN, url: "chrome-extension://ext-id/popup.html" });
+
+const track = (id: number, num = 1): QueueItem => ({ trackId: id, albumId: 900, bandId: 5, title: `Track ${id}`, artist: "Band", artId: 1, duration: 100, num });
+const current = (trackId: number, storyKey: string, tracks: QueueItem[] = [track(trackId)]): Current => ({ storyKey, trackId, albumId: 900, bandId: 5, title: `Track ${trackId}`, artist: "Band", album: "Album", artId: 1, duration: 100, num: tracks.find((t) => t.trackId === trackId)?.num ?? 1, tracks });
+const runItem = (key: string, type: "a" | "t", id: number, featured: number): RunItem => ({ key, type, id, bandId: 5, featuredTrackId: featured, title: "Item", artist: "Band", artId: 1 });
+const stream = (id: number) => ({ trackId: id, url: `https://t4.bcbits.com/stream/${id}` });
+const tick = (n = 3) => Promise.all(Array.from({ length: n }, () => new Promise((r) => setTimeout(r, 0))));
+
+describe("PlayerWorker (004)", () => {
+  let worker: PlayerWorker; let ensure: ReturnType<typeof vi.fn<() => Promise<void>>>; let close: ReturnType<typeof vi.fn<() => Promise<void>>>;
+  let off: FakePort; let feed: FakePort; let target: () => PlayerWorker; let accepted: boolean;
+  beforeEach(async () => {
+    fakeBrowser.reset();
+    off = offPort(); feed = feedPort(); accepted = false; target = () => worker;
+    ensure = vi.fn<() => Promise<void>>(async () => { if (!accepted) { accepted = true; target().accept(off); } });
+    close = vi.fn<() => Promise<void>>(async () => undefined);
+    worker = new PlayerWorker({ ownId: OWN, ensureOffscreen: ensure, closeOffscreen: close, now: () => 1_000_000 });
+    await worker.start();
+    worker.accept(feed);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("admits ports by extension id and context; refuses strangers", () => {
+    const stranger = new FakePort("bandpass/feed", { id: "other", url: "https://bandcamp.com/x/feed" });
+    worker.accept(stranger);
+    expect(stranger.disconnected).toBe(true);
+    const wrongPage = new FakePort("bandpass/offscreen", { id: OWN, url: "https://bandcamp.com/offscreen.html" });
+    worker.accept(wrongPage);
+    expect(wrongPage.disconnected).toBe(true);
+    const artist = new FakePort("bandpass/feed", { id: OWN, url: "https://someband.bandcamp.com/album/x" });
+    worker.accept(artist);
+    expect(artist.disconnected).toBe(true);
+  });
+  it("play loads the stream into the offscreen document, saves the record without the url, and answers ticks with positions (AC-1, AC-8, AC-16)", async () => {
+    feed.receive({ type: "play", fanId: 1, run: [runItem("t1", "t", 1, 1)], cursor: 0, current: current(1, "t1"), streams: [stream(1)] });
+    await tick();
+    expect(ensure).toHaveBeenCalled();
+    const load = off.last<{ stream: { url: string }; autoplay: boolean }>("load")!;
+    expect(load.stream.url).toBe("https://t4.bcbits.com/stream/1");
+    expect(load.autoplay).toBe(true);
+    const stored = JSON.stringify((await fakeBrowser.storage.local.get(PLAYER_KEY))[PLAYER_KEY]);
+    expect(stored).toContain('"trackId":1');
+    expect(stored).not.toContain("bcbits");
+    off.receive({ type: "playing", playing: true });
+    off.receive({ type: "tick", position: 12, buffered: 0.5, duration: 100 });
+    await tick();
+    expect(feed.last<{ position: number }>("position")!.position).toBe(12);
+    expect(JSON.stringify(feed.sent)).not.toContain("bcbits");
+    expect(worker.view().playing).toBe(true);
+  });
+  it("on end: the queue first, then the release's next track, then the next run item, then the end (AC-4)", async () => {
+    const album = current(10, "a900", [track(10, 1), track(11, 2)]);
+    feed.receive({ type: "play", fanId: 1, run: [runItem("a900", "a", 900, 10), runItem("t2", "t", 2, 2)], cursor: 0, current: album, streams: [stream(10), stream(11)] });
+    await tick();
+    feed.receive({ type: "command", command: { command: "queue", item: track(50) } });
+    await tick();
+    expect(worker.view().queue.length).toBe(1);
+    off.receive({ type: "ended" });
+    await tick();
+    // The queued item needs its release from the feed.
+    const need = feed.last<{ key: string; id: number; startTrackId: number }>("needItem")!;
+    expect(need.id).toBe(50); expect(need.startTrackId).toBe(50);
+    expect(worker.view().busy).toBe(true);
+    feed.receive({ type: "item", key: need.key, current: current(50, "t50"), streams: [stream(50)], startTrackId: 50 });
+    await tick();
+    expect(off.last<{ stream: { trackId: number } }>("load")!.stream.trackId).toBe(50);
+    expect(worker.view().queue.length).toBe(0);
+    // Then back in the album: track 11 from memory, no second feed round trip.
+    off.receive({ type: "ended" });
+    await tick();
+    expect(feed.types().filter((t) => t === "needItem").length).toBe(1);
+    expect(off.last<{ stream: { trackId: number } }>("load")!.stream.trackId).toBe(11);
+  });
+  it("advances through an album from memory, then asks the feed for the next run item, and ends the run (AC-4)", async () => {
+    const album = current(10, "a900", [track(10, 1), track(11, 2)]);
+    feed.receive({ type: "play", fanId: 1, run: [runItem("a900", "a", 900, 10), runItem("t2", "t", 2, 2)], cursor: 0, current: album, streams: [stream(10), stream(11)] });
+    await tick();
+    off.receive({ type: "ended" }); await tick();
+    expect(off.last<{ stream: { trackId: number } }>("load")!.stream.trackId).toBe(11);
+    expect(feed.types()).not.toContain("needItem");
+    off.receive({ type: "ended" }); await tick();
+    const need = feed.last<{ key: string; itemType: string; id: number }>("needItem")!;
+    expect(need).toMatchObject({ key: "t2", itemType: "t", id: 2 });
+    feed.receive({ type: "item", key: "t2", current: current(2, "t2"), streams: [stream(2)], startTrackId: 2 });
+    await tick();
+    off.receive({ type: "ended" }); await tick();
+    expect(worker.view().note).toBe("End of the feed");
+    expect(worker.view().playing).toBe(false);
+    expect(off.types().at(-1)).toBe("pause");
+  });
+  it("skips items that fail or are not streamable, and stops after too many (AC-2)", async () => {
+    feed.receive({ type: "play", fanId: 1, run: [runItem("t1", "t", 1, 1), runItem("t2", "t", 2, 2), runItem("t3", "t", 3, 3)], cursor: 0, current: current(1, "t1"), streams: [stream(1)] });
+    await tick();
+    off.receive({ type: "ended" }); await tick();
+    feed.receive({ type: "itemFailed", key: "t2", reason: "not-streamable" }); await tick();
+    expect(worker.view().note).toContain("does not stream");
+    expect(feed.last<{ key: string }>("needItem")!.key).toBe("t3");
+  });
+  it("previous restarts after three seconds, else goes back; pause on host audio; popup gets a view without urls (AC-3, AC-6, AC-9)", async () => {
+    const popup = popupPort(); worker.accept(popup);
+    feed.receive({ type: "play", fanId: 1, run: [runItem("t1", "t", 1, 1), runItem("t2", "t", 2, 2)], cursor: 1, current: current(2, "t2"), streams: [stream(2)] });
+    await tick();
+    off.receive({ type: "playing", playing: true });
+    off.receive({ type: "tick", position: 10, buffered: 0, duration: 100 }); await tick();
+    feed.receive({ type: "command", command: { command: "prev" } }); await tick();
+    expect(off.last<{ position: number }>("seek")!.position).toBe(0);
+    off.receive({ type: "tick", position: 1, buffered: 0, duration: 100 }); await tick();
+    feed.receive({ type: "command", command: { command: "prev" } }); await tick();
+    expect(feed.last<{ key: string }>("needItem")!.key).toBe("t1");
+    feed.receive({ type: "hostPlaying" }); await tick();
+    expect(off.types()).toContain("pause");
+    popup.receive({ type: "subscribe" }); await tick();
+    const pv = popup.last<{ view: { title: string } }>("state")!;
+    expect(pv.view.title).toBe("Track 2");
+    expect(JSON.stringify(popup.sent)).not.toContain("bcbits");
+  });
+  it("restores a saved record paused, marks it restored, and asks the feed for a fresh stream on resume (AC-10)", async () => {
+    await fakeBrowser.storage.local.set({ [PLAYER_KEY]: { version: 1, fanId: 1, run: { items: [runItem("t1", "t", 1, 1)], cursor: 0 }, queue: [], current: current(1, "t1"), position: 33, playing: true, restored: false, updatedAt: 1 } });
+    const w2 = new PlayerWorker({ ownId: OWN, ensureOffscreen: ensure, closeOffscreen: close });
+    target = () => w2;
+    await w2.start();
+    const v = w2.view();
+    expect(v.playing).toBe(false); expect(v.restored).toBe(true); expect(v.position).toBe(33);
+    expect(v.needsFeed).toBe(false);
+    const f2 = feedPort(); w2.accept(f2);
+    f2.receive({ type: "command", command: { command: "resume" } }); await tick();
+    const need = f2.last<{ key: string; startTrackId: number }>("needItem")!;
+    expect(need.startTrackId).toBe(1);
+    f2.receive({ type: "item", key: need.key, current: current(1, "t1"), streams: [stream(1)], startTrackId: 1 }); await tick();
+    expect(off.last<{ startAt: number }>("load")!.startAt).toBe(33);
+  });
+  it("ten seconds of playback writes seen; stop unloads, closes the document and keeps the record (AC-15, AC-17)", async () => {
+    feed.receive({ type: "play", fanId: 7, run: [runItem("t1", "t", 1, 1)], cursor: 0, current: current(1, "t1"), streams: [stream(1)] });
+    await tick();
+    off.receive({ type: "played10s" }); await tick();
+    const seen = (await fakeBrowser.storage.local.get("seen:7"))["seen:7"] as { keys: Record<string, number> };
+    expect(seen.keys.t1).toBeDefined();
+    await worker.stop();
+    expect(off.types().at(-1)).toBe("unload");
+    expect(close).toHaveBeenCalled();
+    const rec = (await fakeBrowser.storage.local.get(PLAYER_KEY))[PLAYER_KEY] as { playing: boolean; current: unknown };
+    expect(rec.playing).toBe(false); expect(rec.current).not.toBeNull();
+  });
+});

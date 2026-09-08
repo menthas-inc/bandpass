@@ -11,13 +11,15 @@ export default defineConfig({
   manifest: {
     name: "Bandpass",
     description: "A player and a reordering layer on top of bandcamp.com, for the fan who is logged in.",
-    minimum_chrome_version: "105",
-    permissions: ["storage", "unlimitedStorage"],
+    // 116: chrome.runtime.getContexts, the race-free check for the offscreen document (004).
+    minimum_chrome_version: "116",
+    permissions: ["storage", "unlimitedStorage", "offscreen"],
     host_permissions: ["https://*.bandcamp.com/*"],
     web_accessible_resources: [
       { resources: ["fonts/*.woff2"], matches: ["https://*.bandcamp.com/*"], use_dynamic_url: true },
     ],
-    content_security_policy: { extension_pages: "script-src 'self'; object-src 'self'" },
+    // Audio only from Bandcamp's stream host, said rather than left to omission (004).
+    content_security_policy: { extension_pages: "script-src 'self'; object-src 'self'; media-src https://*.bcbits.com" },
   },
   vite: () => ({
     plugins: [kitReactGlobal()],

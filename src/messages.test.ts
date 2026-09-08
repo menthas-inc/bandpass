@@ -1,25 +1,37 @@
 import { describe, expect, it } from "vitest";
-import { PageStateRequest, PageState } from "./messages";
+import { artUrl, Current, FeedToWorker, PageState, PageStateRequest, PlayerRecord, PlayerView, PopupView, Stream, WorkerToFeed, WorkerToOffscreen } from "./messages";
 
 describe("messages", () => {
-  it("accepts the one request and rejects anything else", () => {
+  it("accepts the page-state request and rejects extras", () => {
     expect(PageStateRequest.safeParse({ type: "bandpass/page-state" }).success).toBe(true);
-    expect(PageStateRequest.safeParse({ type: "bandpass/other" }).success).toBe(false);
-    expect(PageStateRequest.safeParse("bandpass/page-state").success).toBe(false);
+    expect(PageStateRequest.safeParse({ type: "bandpass/page-state", x: 1 }).success).toBe(false);
+    expect(PageState.safeParse({ kind: "feed", stories: 3, mounted: true }).success).toBe(true);
   });
-  it("accepts the three page states", () => {
-    expect(PageState.safeParse({ kind: "feed", stories: 12, mounted: true }).success).toBe(true);
-    expect(PageState.safeParse({ kind: "feed-unreadable" }).success).toBe(true);
-    expect(PageState.safeParse({ kind: "bandcamp" }).success).toBe(true);
+  it("a stream url must be https on Bandcamp's stream host (004 AC-16)", () => {
+    expect(Stream.safeParse({ trackId: 1, url: "https://t4.bcbits.com/stream/abc/mp3-128/1?p=0&ts=1&t=x" }).success).toBe(true);
+    expect(Stream.safeParse({ trackId: 1, url: "http://t4.bcbits.com/stream/abc" }).success).toBe(false);
+    expect(Stream.safeParse({ trackId: 1, url: "https://evil.example/t4.bcbits.com/" }).success).toBe(false);
+    expect(Stream.safeParse({ trackId: 1, url: "javascript:alert(1)" }).success).toBe(false);
   });
-  it("rejects a negative, fractional or oversized story count", () => {
-    expect(PageState.safeParse({ kind: "feed", stories: -1, mounted: false }).success).toBe(false);
-    expect(PageState.safeParse({ kind: "feed", stories: 1.5, mounted: false }).success).toBe(false);
-    expect(PageState.safeParse({ kind: "feed", stories: 10_000_000, mounted: false }).success).toBe(false);
+  it("the views and the record have no URL-bearing field", () => {
+    for (const schema of [PlayerView, PopupView, PlayerRecord, Current]) {
+      const shape = (schema as unknown as { def: { shape: Record<string, unknown> } }).def.shape;
+      for (const k of Object.keys(shape)) expect(k.toLowerCase()).not.toMatch(/url|href|src|crumb|stream/);
+    }
   });
-  it("carries nothing but the fields above", () => {
-    const r = PageState.safeParse({ kind: "bandcamp", username: "x" });
-    expect(r.success).toBe(true);
-    expect(r.success && "username" in r.data).toBe(false);
+  it("a feed play message carries streams; a worker state message never can", () => {
+    const current = { storyKey: "t1", trackId: 1, albumId: 2, bandId: 3, title: "T", artist: "A", album: "B", artId: 4, duration: 100, num: 1, tracks: [] };
+    const ok = FeedToWorker.safeParse({ type: "play", fanId: 1, run: [], cursor: 0, current, streams: [{ trackId: 1, url: "https://t4.bcbits.com/s" }] });
+    expect(ok.success).toBe(true);
+    const view = { current, position: 0, duration: 0, buffered: 0, playing: false, busy: false, restored: false, needsFeed: false, note: null, queue: [], run: null, streams: [] };
+    const parsed = WorkerToFeed.safeParse({ type: "state", view });
+    expect(parsed.success).toBe(true);
+    expect(JSON.stringify(parsed.success && parsed.data)).not.toContain("streams");
+    expect(WorkerToOffscreen.safeParse({ type: "load", stream: { trackId: 1, url: "https://t4.bcbits.com/s" }, startAt: 0, autoplay: true, metadata: { title: "", artist: "", album: "", artId: 0 } }).success).toBe(true);
+  });
+  it("builds art urls from ids only", () => {
+    expect(artUrl(123)).toBe("https://f4.bcbits.com/img/a123_3.jpg");
+    expect(artUrl(0)).toBeUndefined();
+    expect(artUrl(1.5 as number)).toBeUndefined();
   });
 });

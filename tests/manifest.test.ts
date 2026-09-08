@@ -5,10 +5,12 @@ import { describe, expect, it } from "vitest";
 const expected = JSON.parse(readFileSync(path.resolve(process.cwd(), "manifest.expected.json"), "utf8"));
 
 describe("expected manifest (AC-9)", () => {
-  it("requests exactly storage, unlimitedStorage (003, buyer lists) and https bandcamp hosts", () => {
+  it("requests exactly storage, unlimitedStorage (003), offscreen (004) and https bandcamp hosts", () => {
     expect(expected.manifest_version).toBe(3);
-    expect(expected.minimum_chrome_version).toBe("105"); // :has() in the story selector
-    expect(expected.permissions).toEqual(["storage", "unlimitedStorage"]);
+    expect(expected.minimum_chrome_version).toBe("116"); // getContexts for the offscreen document (004); :has() needs 105
+    expect(expected.permissions).toEqual(["storage", "unlimitedStorage", "offscreen"]);
+    for (const p of ["commands", "alarms", "tabs", "scripting", "activeTab"]) expect(expected.permissions).not.toContain(p);
+    expect(expected.host_permissions.some((h: string) => /bcbits/.test(h))).toBe(false);
     expect(expected.host_permissions).toEqual(["https://*.bandcamp.com/*"]);
   });
   it("runs one content script on https bandcamp only, with no css and no MAIN world", () => {
@@ -29,11 +31,14 @@ describe("expected manifest (AC-9)", () => {
     expect(expected.icons).toEqual({ "16": "icon/16.png", "32": "icon/32.png", "48": "icon/48.png", "128": "icon/128.png" });
     expect(expected.action).toEqual({ default_title: "Bandpass", default_popup: "popup.html" });
   });
-  it("locks the CSP and has none of the keys 001 forbids", () => {
-    expect(expected.content_security_policy).toEqual({ extension_pages: "script-src 'self'; object-src 'self'" });
-    for (const k of ["background", "externally_connectable", "optional_permissions", "optional_host_permissions"]) {
+  it("locks the CSP, has one service worker and none of the keys 001 forbids", () => {
+    expect(expected.content_security_policy).toEqual({ extension_pages: "script-src 'self'; object-src 'self'; media-src https://*.bcbits.com" });
+    expect(expected.background).toEqual({ service_worker: "background.js" });
+    for (const k of ["externally_connectable", "optional_permissions", "optional_host_permissions"]) {
       expect(expected[k]).toBeUndefined();
     }
+    // The offscreen page is reachable by the worker only, never by a web page.
+    expect(JSON.stringify(expected.web_accessible_resources)).not.toContain("offscreen");
     for (const p of ["tabs", "scripting", "activeTab"]) expect(expected.permissions).not.toContain(p);
   });
 });

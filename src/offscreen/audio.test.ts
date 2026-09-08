@@ -1,0 +1,85 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { startAudio, TICK_MS, type AudioLike, type PortLike } from "./audio";
+
+class FakeAudio implements AudioLike {
+  src = ""; currentTime = 0; duration = 200; paused = true; buffered = { length: 1, end: () => 100 };
+  private listeners = new Map<string, Set<() => void>>();
+  loaded = 0;
+  async play() { this.paused = false; this.emit("play"); }
+  pause() { this.paused = true; this.emit("pause"); }
+  load() { this.loaded++; queueMicrotask(() => this.emit("loadedmetadata")); }
+  addEventListener(t: string, cb: () => void) { (this.listeners.get(t) ?? this.listeners.set(t, new Set()).get(t)!).add(cb); }
+  removeEventListener(t: string, cb: () => void) { this.listeners.get(t)?.delete(cb); }
+  emit(t: string) { for (const cb of this.listeners.get(t) ?? []) cb(); }
+  time(t: number) { this.currentTime = t; this.emit("timeupdate"); }
+}
+class FakePort implements PortLike {
+  sent: unknown[] = [];
+  private cbs: Array<(m: unknown) => void> = [];
+  postMessage(m: unknown) { this.sent.push(m); }
+  onMessage = { addListener: (cb: (m: unknown) => void) => { this.cbs.push(cb); } };
+  onDisconnect = { addListener: () => undefined };
+  receive(m: unknown) { for (const cb of this.cbs) cb(m); }
+  types() { return this.sent.map((m) => (m as { type: string }).type); }
+}
+const meta = { title: "T", artist: "A", album: "B", artId: 7 };
+const load = (url = "https://t4.bcbits.com/s/1", startAt = 0, autoplay = true) => ({ type: "load", stream: { trackId: 1, url }, startAt, autoplay, metadata: meta });
+
+describe("offscreen audio (004 AC-8, AC-14, AC-15, AC-16)", () => {
+  let audio: FakeAudio; let port: FakePort; let session: { metadata: unknown; setActionHandler: ReturnType<typeof vi.fn> };
+  let stop: () => void;
+  beforeEach(() => {
+    vi.useFakeTimers();
+    audio = new FakeAudio(); port = new FakePort();
+    session = { metadata: null, setActionHandler: vi.fn() };
+    vi.stubGlobal("MediaMetadata", class { constructor(public init: unknown) {} });
+    stop = startAudio(audio, port, session as unknown as MediaSession);
+  });
+  afterEach(() => { stop(); vi.useRealTimers(); });
+
+  it("loads the stream, seeks, plays, ticks four times a second, and sets media metadata from the art id", async () => {
+    expect(port.types()).toEqual(["ready"]);
+    port.receive(load("https://t4.bcbits.com/s/1", 42));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(audio.src).toBe("https://t4.bcbits.com/s/1");
+    expect(audio.currentTime).toBe(42);
+    expect(audio.paused).toBe(false);
+    await vi.advanceTimersByTimeAsync(TICK_MS * 4 + 5);
+    expect(port.types().filter((t) => t === "tick").length).toBeGreaterThanOrEqual(4);
+    const md = (session.metadata as { init: { title: string; artwork: Array<{ src: string }> } }).init;
+    expect(md.title).toBe("T");
+    expect(md.artwork[0]!.src).toBe("https://f4.bcbits.com/img/a7_5.jpg");
+    expect(JSON.stringify(port.sent)).not.toContain("bcbits.com/s");
+  });
+  it("reports ten cumulative seconds once, ignoring seeks, and reports the end", async () => {
+    port.receive(load()); await vi.advanceTimersByTimeAsync(0);
+    audio.time(0); audio.time(4); audio.time(90); audio.time(94); audio.time(95.5); // 4 + 4 + 1.5, the seek skipped
+    expect(port.types()).not.toContain("played10s");
+    audio.time(98.5);
+    expect(port.types().filter((t) => t === "played10s").length).toBe(1);
+    audio.time(120);
+    expect(port.types().filter((t) => t === "played10s").length).toBe(1);
+    audio.emit("ended");
+    expect(port.types()).toContain("ended");
+  });
+  it("pause, resume, seek and unload do what they say; unload clears metadata and stops ticking", async () => {
+    port.receive(load()); await vi.advanceTimersByTimeAsync(0);
+    port.receive({ type: "pause" }); expect(audio.paused).toBe(true);
+    port.receive({ type: "resume" }); await vi.advanceTimersByTimeAsync(0); expect(audio.paused).toBe(false);
+    port.receive({ type: "seek", position: 77 }); expect(audio.currentTime).toBe(77);
+    port.receive({ type: "unload" });
+    expect(audio.src).toBe(""); expect(session.metadata).toBeNull();
+    const n = port.types().filter((t) => t === "tick").length;
+    await vi.advanceTimersByTimeAsync(TICK_MS * 4);
+    expect(port.types().filter((t) => t === "tick").length).toBe(n);
+  });
+  it("registers the four media-key handlers and forwards them as commands; rejects a bad url", () => {
+    const actions = session.setActionHandler.mock.calls.map((c) => c[0]);
+    expect(actions.sort()).toEqual(["nexttrack", "pause", "play", "previoustrack"]);
+    const next = session.setActionHandler.mock.calls.find((c) => c[0] === "nexttrack")![1] as () => void;
+    next();
+    expect(port.sent.at(-1)).toEqual({ type: "mediaKey", command: "next" });
+    port.receive(load("http://evil.example/x"));
+    expect(audio.src).toBe("");
+  });
+});

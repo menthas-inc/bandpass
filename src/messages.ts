@@ -1,5 +1,6 @@
-// The one message in 001: the popup asks a tab's content script what it sees.
-// Validated on both ends; the response carries no name, id or URL (BP-6).
+// Every message and port between Bandpass's own contexts, validated on both ends.
+// Stream URLs exist only in the feed and offscreen port schemas; the views the bar
+// and the popup receive have no URL field at all (BP-3, 004 AC-16).
 import * as z from "zod/mini";
 
 export const PAGE_STATE = "bandpass/page-state" as const;
@@ -13,3 +14,128 @@ export const PageState = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("bandcamp") }),
 ]);
 export type PageState = z.infer<typeof PageState>;
+
+// ---- 004: the player ----
+
+export const PORT_FEED = "bandpass/feed" as const;
+export const PORT_OFFSCREEN = "bandpass/offscreen" as const;
+export const PORT_POPUP = "bandpass/popup" as const;
+
+const Id = z.number().check(z.int(), z.minimum(0), z.maximum(2 ** 53));
+const Short = z.string().check(z.maxLength(400));
+const ItemType = z.union([z.literal("a"), z.literal("t")]);
+/** Bandcamp's stream host only; the schema is the gate, not the caller. */
+const StreamUrl = z.string().check(z.regex(/^https:\/\/[a-z0-9-]+\.bcbits\.com\/[^\s"'<>]*$/), z.maxLength(2_000));
+
+export const Stream = z.object({ trackId: Id, url: StreamUrl });
+export type Stream = z.infer<typeof Stream>;
+
+export const QueueItem = z.object({ trackId: Id, albumId: Id, bandId: Id, title: Short, artist: Short, artId: Id, duration: z.number().check(z.minimum(0)), num: Id });
+export type QueueItem = z.infer<typeof QueueItem>;
+
+export const RunItem = z.object({ key: z.string().check(z.regex(/^[at]\d{1,16}$/)), type: ItemType, id: Id, bandId: Id, featuredTrackId: Id, title: Short, artist: Short, artId: Id });
+export type RunItem = z.infer<typeof RunItem>;
+
+/** What is loaded: the track, its release for the drawer and for continuation. No URL field exists. */
+export const Current = z.object({
+  storyKey: z.string(), trackId: Id, albumId: Id, bandId: Id, title: Short, artist: Short, album: Short, artId: Id, duration: z.number().check(z.minimum(0)), num: Id,
+  tracks: z.array(QueueItem).check(z.maxLength(100)),
+});
+export type Current = z.infer<typeof Current>;
+
+export const PlayerRecord = z.object({
+  version: z.literal(1),
+  fanId: Id,
+  run: z.nullable(z.object({ items: z.array(RunItem).check(z.maxLength(800)), cursor: Id })),
+  queue: z.array(QueueItem).check(z.maxLength(200)),
+  current: z.nullable(Current),
+  position: z.number().check(z.minimum(0)),
+  playing: z.boolean(),
+  restored: z.boolean(),
+  updatedAt: z.number(),
+});
+export type PlayerRecord = z.infer<typeof PlayerRecord>;
+
+export const PlayerCommand = z.discriminatedUnion("command", [
+  z.object({ command: z.literal("pause") }),
+  z.object({ command: z.literal("resume") }),
+  z.object({ command: z.literal("next") }),
+  z.object({ command: z.literal("prev") }),
+  z.object({ command: z.literal("seek"), position: z.number().check(z.minimum(0)) }),
+  z.object({ command: z.literal("queue"), item: QueueItem }),
+  z.object({ command: z.literal("dequeue"), index: Id }),
+  z.object({ command: z.literal("clear") }),
+  z.object({ command: z.literal("shuffle") }),
+  z.object({ command: z.literal("playQueued"), index: Id }),
+  z.object({ command: z.literal("playTrack"), trackId: Id }),
+  z.object({ command: z.literal("stop") }),
+]);
+export type PlayerCommand = z.infer<typeof PlayerCommand>;
+
+/** What the bar renders. Position ticks arrive as `position` messages between full views. */
+export const PlayerView = z.object({
+  current: z.nullable(Current), position: z.number(), duration: z.number(), buffered: z.number(), playing: z.boolean(),
+  busy: z.boolean(), restored: z.boolean(), needsFeed: z.boolean(), note: z.nullable(Short),
+  queue: z.array(QueueItem), run: z.nullable(z.object({ length: Id, cursor: Id })),
+});
+export type PlayerView = z.infer<typeof PlayerView>;
+
+export const PopupView = z.object({ title: Short, artist: Short, artId: Id, playing: z.boolean(), needsFeed: z.boolean() });
+export type PopupView = z.infer<typeof PopupView>;
+
+// Feed tab -> worker
+export const FeedToWorker = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("hello"), fanId: Id }),
+  z.object({ type: z.literal("play"), fanId: Id, run: z.array(RunItem).check(z.maxLength(800)), cursor: Id, current: Current, streams: z.array(Stream).check(z.maxLength(100)) }),
+  z.object({ type: z.literal("item"), key: z.string(), current: Current, streams: z.array(Stream).check(z.maxLength(100)), startTrackId: Id }),
+  z.object({ type: z.literal("itemFailed"), key: z.string(), reason: z.union([z.literal("not-streamable"), z.literal("failed")]) }),
+  z.object({ type: z.literal("command"), command: PlayerCommand }),
+  z.object({ type: z.literal("hostPlaying") }),
+]);
+export type FeedToWorker = z.infer<typeof FeedToWorker>;
+
+// Worker -> feed tab
+export const WorkerToFeed = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("state"), view: PlayerView }),
+  z.object({ type: z.literal("position"), position: z.number(), buffered: z.number(), duration: z.number() }),
+  z.object({ type: z.literal("needItem"), key: z.string(), itemType: ItemType, id: Id, bandId: Id, startTrackId: Id }),
+]);
+export type WorkerToFeed = z.infer<typeof WorkerToFeed>;
+
+// Worker -> offscreen
+export const WorkerToOffscreen = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("load"), stream: Stream, startAt: z.number().check(z.minimum(0)), autoplay: z.boolean(), metadata: z.object({ title: Short, artist: Short, album: Short, artId: Id }) }),
+  z.object({ type: z.literal("pause") }),
+  z.object({ type: z.literal("resume") }),
+  z.object({ type: z.literal("seek"), position: z.number().check(z.minimum(0)) }),
+  z.object({ type: z.literal("unload") }),
+]);
+export type WorkerToOffscreen = z.infer<typeof WorkerToOffscreen>;
+
+// Offscreen -> worker
+export const OffscreenToWorker = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("ready") }),
+  z.object({ type: z.literal("tick"), position: z.number(), buffered: z.number(), duration: z.number() }),
+  z.object({ type: z.literal("playing"), playing: z.boolean() }),
+  z.object({ type: z.literal("ended") }),
+  z.object({ type: z.literal("error"), kind: z.union([z.literal("network"), z.literal("decode"), z.literal("aborted"), z.literal("other")]) }),
+  z.object({ type: z.literal("played10s") }),
+  z.object({ type: z.literal("mediaKey"), command: z.union([z.literal("pause"), z.literal("resume"), z.literal("next"), z.literal("prev")]) }),
+]);
+export type OffscreenToWorker = z.infer<typeof OffscreenToWorker>;
+
+// Popup <-> worker
+export const PopupToWorker = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("subscribe") }),
+  z.object({ type: z.literal("command"), command: z.union([z.literal("pause"), z.literal("resume")]) }),
+]);
+export type PopupToWorker = z.infer<typeof PopupToWorker>;
+export const WorkerToPopup = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("state"), view: z.nullable(PopupView) }),
+]);
+export type WorkerToPopup = z.infer<typeof WorkerToPopup>;
+
+/** Bandcamp's image host, from an art id; the only way an art URL is ever built. */
+export function artUrl(artId: number, size: 3 | 5 | 16 = 3): string | undefined {
+  return Number.isInteger(artId) && artId > 0 ? `https://f4.bcbits.com/img/a${artId}_${size}.jpg` : undefined;
+}

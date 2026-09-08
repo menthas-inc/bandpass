@@ -1,0 +1,339 @@
+// The player's worker side: the record, the three ports, the offscreen document,
+// and the run. It makes no Bandcamp request: streams come from the feed tab over
+// its port and stay in memory here for the current release only (BP-3). The
+// record goes to storage on every change of what is loaded, on pause, on end,
+// and every ten seconds while playing (BP-8).
+import { browser } from "wxt/browser";
+import {
+  FeedToWorker, OffscreenToWorker, PopupToWorker, PlayerRecord, PORT_FEED, PORT_OFFSCREEN, PORT_POPUP,
+  type Current, type PlayerCommand, type PlayerView, type PopupView, type QueueItem, type RunItem, type Stream, type WorkerToFeed, type WorkerToOffscreen, type WorkerToPopup,
+} from "../messages";
+import { markSeen } from "../feed/seenStore";
+import { getSettings, onSettingsChanged } from "../storage/settings";
+
+export const PLAYER_KEY = "player";
+const SAVE_EVERY_MS = 10_000;
+const MAX_SKIPS = 5;
+const PREV_RESTART_SECONDS = 3;
+
+export interface PortLike {
+  name: string;
+  sender?: { id?: string; url?: string };
+  postMessage(m: unknown): void;
+  onMessage: { addListener(cb: (m: unknown) => void): void };
+  onDisconnect: { addListener(cb: () => void): void };
+  disconnect?(): void;
+}
+export interface WorkerDeps {
+  ownId: string;
+  ensureOffscreen(): Promise<void>;
+  closeOffscreen(): Promise<void>;
+  now?: () => number;
+}
+
+function debug(message: string): void {
+  if (import.meta.env.DEV) console.debug(`[bandpass] worker: ${message}`);
+}
+
+const shuffle = <T>(a: T[]): T[] => { const o = a.slice(); for (let i = o.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [o[i], o[j]] = [o[j]!, o[i]!]; } return o; };
+
+export class PlayerWorker {
+  private record: PlayerRecord | null = null;
+  private streams = new Map<number, string>();
+  private feeds = new Set<PortLike>();
+  private lastFeed: PortLike | null = null;
+  private offscreen: PortLike | null = null;
+  private popups = new Set<PortLike>();
+  private buffered = 0;
+  private duration = 0;
+  private busy = false;
+  private note: string | null = null;
+  private waiting: { key: string; startAt: number } | null = null;
+  private skips = 0;
+  private lastSave = 0;
+  private enabled = true;
+  private playedKeys = new Set<string>();
+  /** The run's release interrupted by a queued item, to come back to. */
+  private detour: Current | null = null;
+  private now: () => number;
+
+  constructor(private d: WorkerDeps) { this.now = d.now ?? Date.now; }
+
+  async start(): Promise<void> {
+    try {
+      const raw = await browser.storage.local.get(PLAYER_KEY);
+      const p = PlayerRecord.safeParse(raw[PLAYER_KEY]);
+      if (p.success) { this.record = { ...p.data, playing: false, restored: p.data.current !== null }; }
+    } catch { this.record = null; }
+    try { this.enabled = (await getSettings()).enabled; } catch { /* default on */ }
+    onSettingsChanged((s) => { this.enabled = s.enabled; if (!s.enabled) void this.stop(); });
+  }
+
+  /** Port admission: our extension only, and each port from the context its name claims. */
+  accept(port: PortLike): void {
+    if (port.sender?.id !== this.d.ownId) { port.disconnect?.(); return; }
+    const url = port.sender?.url ?? "";
+    const own = `chrome-extension://${this.d.ownId}/`;
+    if (port.name === PORT_FEED && /^https:\/\/bandcamp\.com\//.test(url)) return this.acceptFeed(port);
+    if (port.name === PORT_OFFSCREEN && url === `${own}offscreen.html`) return this.acceptOffscreen(port);
+    if (port.name === PORT_POPUP && url.startsWith(`${own}popup.html`)) return this.acceptPopup(port);
+    port.disconnect?.();
+  }
+
+  private acceptFeed(port: PortLike): void {
+    this.feeds.add(port); this.lastFeed = port;
+    port.onMessage.addListener((raw) => { const p = FeedToWorker.safeParse(raw); if (p.success) void this.onFeed(port, p.data); });
+    port.onDisconnect.addListener(() => { this.feeds.delete(port); if (this.lastFeed === port) this.lastFeed = this.feeds.values().next().value ?? null; });
+    this.send(port, { type: "state", view: this.view() });
+    // A feed tab arriving answers whatever was waiting for one.
+    if (this.waiting) this.askItem();
+  }
+  private acceptOffscreen(port: PortLike): void {
+    this.offscreen = port;
+    port.onMessage.addListener((raw) => { const p = OffscreenToWorker.safeParse(raw); if (p.success) void this.onOffscreen(p.data); });
+    port.onDisconnect.addListener(() => { if (this.offscreen === port) this.offscreen = null; });
+  }
+  private acceptPopup(port: PortLike): void {
+    this.popups.add(port);
+    port.onMessage.addListener((raw) => { const p = PopupToWorker.safeParse(raw); if (p.success) void this.onPopup(p.data); });
+    port.onDisconnect.addListener(() => this.popups.delete(port));
+  }
+
+  // ---- feed messages ----
+  private async onFeed(port: PortLike, m: FeedToWorker): Promise<void> {
+    this.lastFeed = port;
+    switch (m.type) {
+      case "hello": return;
+      case "play": {
+        if (!this.enabled) return;
+        const r = this.record;
+        this.record = { version: 1, fanId: m.fanId, run: { items: m.run, cursor: m.cursor }, queue: r?.fanId === m.fanId ? r.queue : [], current: m.current, position: 0, playing: false, restored: false, updatedAt: this.now() };
+        this.playedKeys = new Set([m.current.storyKey]); this.detour = null;
+        this.streams.clear(); this.setStreams(m.streams); this.note = null; this.skips = 0; this.waiting = null;
+        await this.load(m.current.trackId, 0, true);
+        return;
+      }
+      case "item": {
+        if (!this.waiting || this.waiting.key !== m.key || !this.record) return;
+        const startAt = this.waiting.startAt;
+        this.waiting = null; this.busy = false;
+        this.record = { ...this.record, current: m.current, position: startAt };
+        this.playedKeys.add(m.current.storyKey);
+        this.setStreams(m.streams);
+        await this.load(m.startTrackId, startAt, true);
+        return;
+      }
+      case "itemFailed": {
+        if (!this.waiting || this.waiting.key !== m.key) return;
+        this.waiting = null; this.busy = false;
+        this.note = m.reason === "not-streamable" ? "Skipped a track Bandcamp does not stream" : "Skipped a track that would not load";
+        if (++this.skips >= MAX_SKIPS) { this.note = "Stopped: too many tracks would not play"; await this.setPlaying(false); return; }
+        await this.advance(1);
+        return;
+      }
+      case "command": return this.command(m.command);
+      case "hostPlaying": return this.pause();
+    }
+  }
+
+  // ---- offscreen messages ----
+  private async onOffscreen(m: OffscreenToWorker): Promise<void> {
+    switch (m.type) {
+      case "ready": return;
+      case "tick": {
+        if (!this.record) return;
+        this.record.position = m.position; this.buffered = m.buffered; this.duration = m.duration || this.record.current?.duration || 0;
+        this.broadcastFeeds({ type: "position", position: m.position, buffered: m.buffered, duration: this.duration });
+        if (this.record.playing && this.now() - this.lastSave > SAVE_EVERY_MS) await this.save();
+        return;
+      }
+      case "playing": {
+        if (!this.record) return;
+        this.record.playing = m.playing; this.record.restored = false; this.busy = false;
+        await this.save(); this.broadcast();
+        return;
+      }
+      case "ended": this.skips = 0; return this.advance(1);
+      case "error": {
+        // One retry with a fresh stream, then skip.
+        if (this.record?.current && this.waiting === null) {
+          const t = this.record.current;
+          if (!this.streams.has(-t.trackId)) { this.streams.set(-t.trackId, "retried"); this.streams.delete(t.trackId); return this.askFor(t.storyKey, this.record.run?.items.find((i) => i.key === t.storyKey), t.trackId); }
+        }
+        this.note = "Skipped a track that would not load";
+        return this.advance(1);
+      }
+      case "played10s": {
+        const c = this.record?.current;
+        if (c && this.record) await markSeen(this.record.fanId, c.storyKey, Math.floor(this.now() / 1000)).catch(() => undefined);
+        return;
+      }
+      case "mediaKey": return this.command({ command: m.command } as PlayerCommand);
+    }
+  }
+
+  // ---- popup ----
+  private async onPopup(m: PopupToWorker): Promise<void> {
+    if (m.type === "subscribe") { this.broadcastPopups(); return; }
+    await this.command({ command: m.command });
+  }
+
+  // ---- commands ----
+  private async command(c: PlayerCommand): Promise<void> {
+    const r = this.record;
+    switch (c.command) {
+      case "pause": return this.pause();
+      case "resume": {
+        if (!r?.current) return;
+        if (!this.streams.has(r.current.trackId)) { const item = r.run?.items[r.run.cursor]; return this.askFor(r.current.storyKey, item, r.current.trackId, r.position); }
+        await this.toOffscreen({ type: "resume" });
+        return;
+      }
+      case "next": this.skips = 0; return this.advance(1);
+      case "prev": {
+        if (!r?.current) return;
+        if (r.position > PREV_RESTART_SECONDS) { await this.toOffscreen({ type: "seek", position: 0 }); return; }
+        return this.advance(-1);
+      }
+      case "seek": if (r) { r.position = c.position; await this.toOffscreen({ type: "seek", position: c.position }); } return;
+      case "queue": if (r) { r.queue = [...r.queue, c.item].slice(0, 200); this.note = null; await this.save(); this.broadcast(); } return;
+      case "dequeue": if (r) { r.queue = r.queue.filter((_, i) => i !== c.index); await this.save(); this.broadcast(); } return;
+      case "clear": if (r) { r.queue = []; await this.save(); this.broadcast(); } return;
+      case "shuffle": if (r) { r.queue = shuffle(r.queue); await this.save(); this.broadcast(); } return;
+      case "playQueued": {
+        if (!r) return;
+        const item = r.queue[c.index]; if (!item) return;
+        r.queue = r.queue.filter((_, i) => i !== c.index);
+        return this.playQueueItem(item);
+      }
+      case "playTrack": {
+        if (!r?.current) return;
+        const t = r.current.tracks.find((x) => x.trackId === c.trackId); if (!t) return;
+        r.current = { ...r.current, trackId: t.trackId, title: t.title, duration: t.duration, num: t.num }; r.position = 0;
+        if (this.streams.has(t.trackId)) return this.load(t.trackId, 0, true);
+        return this.askFor(r.current.storyKey, { key: r.current.storyKey, type: "a", id: r.current.albumId, bandId: r.current.bandId, featuredTrackId: t.trackId, title: r.current.album, artist: r.current.artist, artId: r.current.artId }, t.trackId);
+      }
+      case "stop": return this.stop();
+    }
+  }
+
+  private async pause(): Promise<void> { if (this.record?.playing) await this.toOffscreen({ type: "pause" }); }
+
+  /** Queue first, then the rest of the release, then the next run item; the end is the end. */
+  private async advance(dir: 1 | -1): Promise<void> {
+    const r = this.record; if (!r) return;
+    if (dir === 1 && r.queue.length) { const item = r.queue[0]!; r.queue = r.queue.slice(1); return this.playQueueItem(item); }
+    // Back from a queued detour: the interrupted release continues after the track it was on.
+    if (this.detour) { r.current = this.detour; this.detour = null; }
+    const c = r.current;
+    const runItem = r.run?.items[r.run.cursor];
+    if (c && runItem?.type === "a" && c.albumId === runItem.id) {
+      const idx = c.tracks.findIndex((t) => t.trackId === c.trackId);
+      const next = c.tracks[idx + dir];
+      if (next) {
+        r.current = { ...c, trackId: next.trackId, title: next.title, duration: next.duration, num: next.num }; r.position = 0;
+        if (this.streams.has(next.trackId)) return this.load(next.trackId, 0, true);
+        return this.askFor(c.storyKey, runItem, next.trackId);
+      }
+    }
+    if (!r.run) { await this.end(); return; }
+    let cursor = r.run.cursor + dir;
+    // Items already played in this run (through the queue) are not replayed.
+    while (dir === 1 && r.run.items[cursor] && this.playedKeys.has(r.run.items[cursor]!.key) && r.run.items[cursor]!.key !== c?.storyKey) cursor++;
+    const item = r.run.items[cursor];
+    if (!item) { await this.end(); return; }
+    r.run = { ...r.run, cursor };
+    return this.askFor(item.key, item, item.featuredTrackId);
+  }
+
+  private async playQueueItem(q: QueueItem): Promise<void> {
+    const r = this.record; if (!r) return;
+    const key = `q${q.trackId}`;
+    if (r.current && !r.current.storyKey.startsWith("q")) this.detour = r.current;
+    r.current = { storyKey: r.current?.storyKey ?? key, trackId: q.trackId, albumId: q.albumId, bandId: q.bandId, title: q.title, artist: q.artist, album: "", artId: q.artId, duration: q.duration, num: q.num, tracks: [] };
+    r.position = 0;
+    return this.askFor(key, { key: `t${q.trackId}`, type: "t", id: q.trackId, bandId: q.bandId, featuredTrackId: q.trackId, title: q.title, artist: q.artist, artId: q.artId }, q.trackId);
+  }
+
+  private async end(): Promise<void> {
+    this.note = "End of the feed";
+    if (this.record) { this.record.playing = false; }
+    await this.toOffscreen({ type: "pause" });
+    await this.save(); this.broadcast();
+  }
+
+  /** Asks the feed tab for an item's release and streams; waits if no feed tab is open. */
+  private askFor(key: string, item: RunItem | undefined, startTrackId: number, position = 0): void {
+    if (!this.record) return;
+    this.waiting = { key, startAt: position }; this.busy = true; this.record.position = position;
+    this.askItem(item, startTrackId);
+    this.broadcast();
+  }
+  private pendingAsk: { item: RunItem | undefined; startTrackId: number } | null = null;
+  private askItem(item?: RunItem, startTrackId?: number): void {
+    if (item !== undefined) this.pendingAsk = { item, startTrackId: startTrackId ?? item.featuredTrackId };
+    const ask = this.pendingAsk; const port = this.lastFeed;
+    if (!ask || !this.waiting || !port) return;
+    const it = ask.item ?? (this.record?.current ? { key: this.waiting.key, type: "t" as const, id: this.record.current.trackId, bandId: this.record.current.bandId, featuredTrackId: this.record.current.trackId, title: "", artist: "", artId: 0 } : undefined);
+    if (!it) return;
+    this.send(port, { type: "needItem", key: this.waiting.key, itemType: it.type, id: it.id, bandId: it.bandId, startTrackId: ask.startTrackId });
+  }
+
+  /** Streams accumulate for the run's current stretch (a detour must not lose the release's); bounded. */
+  private setStreams(streams: Stream[]): void {
+    for (const s of streams) this.streams.set(s.trackId, s.url);
+    while (this.streams.size > 300) { const first = this.streams.keys().next().value; if (first === undefined) break; this.streams.delete(first); }
+  }
+
+  private async load(trackId: number, startAt: number, autoplay: boolean): Promise<void> {
+    const r = this.record; const url = this.streams.get(trackId);
+    if (!r?.current || !url) return;
+    this.busy = true; this.broadcast();
+    try { await this.d.ensureOffscreen(); } catch { this.note = "Could not start the player"; this.busy = false; this.broadcast(); return; }
+    await this.toOffscreen({ type: "load", stream: { trackId, url }, startAt, autoplay, metadata: { title: r.current.title, artist: r.current.artist, album: r.current.album, artId: r.current.artId } });
+    await this.save();
+  }
+
+  private async setPlaying(on: boolean): Promise<void> { if (this.record) { this.record.playing = on; await this.save(); this.broadcast(); } }
+
+  /** Switch-off or stop: unload, close the document, keep the record paused. */
+  async stop(): Promise<void> {
+    await this.toOffscreen({ type: "unload" });
+    try { await this.d.closeOffscreen(); } catch { /* already gone */ }
+    this.streams.clear(); this.busy = false; this.waiting = null;
+    if (this.record) { this.record.playing = false; await this.save(); }
+    this.broadcast();
+  }
+
+  // ---- plumbing ----
+  private async toOffscreen(m: WorkerToOffscreen): Promise<void> {
+    if (!this.offscreen) { try { await this.d.ensureOffscreen(); } catch { return; } }
+    for (let i = 0; i < 20 && !this.offscreen; i++) await new Promise((r) => setTimeout(r, 50));
+    try { this.offscreen?.postMessage(m); } catch { this.offscreen = null; }
+  }
+  private send(port: PortLike, m: WorkerToFeed): void { try { port.postMessage(m); } catch { this.feeds.delete(port); } }
+  private broadcastFeeds(m: WorkerToFeed): void { for (const p of this.feeds) this.send(p, m); }
+  private broadcastPopups(): void {
+    const m: WorkerToPopup = { type: "state", view: this.popupView() };
+    for (const p of this.popups) { try { p.postMessage(m); } catch { this.popups.delete(p); } }
+  }
+  private broadcast(): void { this.broadcastFeeds({ type: "state", view: this.view() }); this.broadcastPopups(); }
+  private async save(): Promise<void> {
+    if (!this.record) return;
+    this.lastSave = this.now();
+    this.record.updatedAt = this.lastSave;
+    try { await browser.storage.local.set({ [PLAYER_KEY]: this.record }); } catch (e) { debug(`save failed: ${(e as Error).name}`); }
+  }
+  view(): PlayerView {
+    const r = this.record;
+    return {
+      current: r?.current ?? null, position: r?.position ?? 0, duration: this.duration || r?.current?.duration || 0, buffered: this.buffered, playing: r?.playing ?? false,
+      busy: this.busy, restored: r?.restored ?? false, needsFeed: this.waiting !== null && this.feeds.size === 0, note: this.note,
+      queue: r?.queue ?? [], run: r?.run ? { length: r.run.items.length, cursor: r.run.cursor } : null,
+    };
+  }
+  popupView(): PopupView | null {
+    const c = this.record?.current;
+    return c ? { title: c.title, artist: c.artist, artId: c.artId, playing: this.record!.playing, needsFeed: this.waiting !== null && this.feeds.size === 0 } : null;
+  }
+}

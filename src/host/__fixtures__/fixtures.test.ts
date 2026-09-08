@@ -1,14 +1,20 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 const dir = path.resolve(process.cwd(), "src/host/__fixtures__");
 const read = (f: string) => readFileSync(path.join(dir, f), "utf8");
+/** Every recorded fixture in the folder, so a new capture cannot escape the gate (004 AC-18). */
+const ALL = readdirSync(dir).filter((f) => /\.(json|html)$/.test(f));
 const SECRETS = [/streaming_url/, /stream_redirect/, /"email"/, /paypal/, /examplefan/];
 const NAMES = [/"username":\s*"(?!fan")/, /"name":\s*"(?!Fan Name")/];
 
 describe("recorded fixtures are redacted (AC-3, AC-14, AC-15)", () => {
-  it.each(["pagedata.json", "feed-updates.json", "collection-summary.json", "tralbum-details.json", "supporters-initial.json", "supporters-thumbs.json", "feed.html", "player.html"])("%s carries no stream url, email or the fan's username", (f) => {
+  it("lists every fixture in the folder", () => {
+    expect(ALL.length).toBeGreaterThanOrEqual(8);
+    for (const f of ["pagedata.json", "feed-updates.json", "collection-summary.json", "tralbum-details.json", "supporters-initial.json", "supporters-thumbs.json", "feed.html", "player.html"]) expect(ALL).toContain(f);
+  });
+  it.each(readdirSync(dir).filter((f) => /\.(json|html)$/.test(f)))("%s carries no stream url, email or the fan's username", (f) => {
     const text = read(f);
     for (const re of SECRETS) expect(text, String(re)).not.toMatch(re);
   });
