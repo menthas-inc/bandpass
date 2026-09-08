@@ -13,9 +13,9 @@ const Walked = z.object({
   price: z.number(), currency: z.string(), purchasable: z.boolean(), preorder: z.boolean(), supporters: Id,
 });
 export type WalkedStory = z.infer<typeof Walked>;
-const Record_ = z.object({ writtenAt: z.number(), oldest: z.nullable(Id), end: z.boolean(), stories: z.array(Walked) });
+const Record_ = z.object({ writtenAt: z.number(), oldest: z.nullable(Id), newest: z.nullable(Id), end: z.boolean(), stories: z.array(Walked) });
 
-export interface Walk { oldest: number | null; end: boolean; stories: WalkedStory[] }
+export interface Walk { oldest: number | null; newest: number | null; end: boolean; stories: WalkedStory[] }
 
 const key = (fanId: number) => `walk:${fanId}`;
 /** One buyer, one item, one moment: the story's identity. */
@@ -33,8 +33,8 @@ export async function readWalk(fanId: number): Promise<Walk> {
   try {
     const raw = await browser.storage.local.get(key(fanId));
     const p = Record_.safeParse(raw[key(fanId)]);
-    return p.success ? { oldest: p.data.oldest, end: p.data.end, stories: p.data.stories } : { oldest: null, end: false, stories: [] };
-  } catch { return { oldest: null, end: false, stories: [] }; }
+    return p.success ? { oldest: p.data.oldest, newest: p.data.newest, end: p.data.end, stories: p.data.stories } : { oldest: null, newest: null, end: false, stories: [] };
+  } catch { return { oldest: null, newest: null, end: false, stories: [] }; }
 }
 
 /** Merges a page into the record: dedupe by identity, newest first, window and cap applied. */
@@ -45,7 +45,9 @@ export async function appendWalk(fanId: number, stories: WalkedStory[], cursor: 
   const floor = nowSeconds - SCHEDULER.walkWindowMs / 1000;
   const merged = Array.from(byId.values()).filter((s) => s.storyDate >= floor).sort((a, b) => b.storyDate - a.storyDate).slice(0, SCHEDULER.walkCap);
   const oldest = current.oldest === null ? cursor.oldest : Math.min(current.oldest, cursor.oldest);
-  const next: Walk = { oldest, end: cursor.end || current.end, stories: merged };
+  const newestSeen = merged.length ? merged[0]!.storyDate : null;
+  const newest = current.newest === null ? newestSeen : Math.max(current.newest, newestSeen ?? 0);
+  const next: Walk = { oldest, newest, end: cursor.end || current.end, stories: merged };
   await browser.storage.local.set({ [key(fanId)]: { writtenAt: nowSeconds * 1000, ...next } });
   return next;
 }

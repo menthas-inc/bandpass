@@ -110,6 +110,9 @@ describe("stories (003 AC-8, AC-18)", () => {
     expect(all[0]!.type).toMatch(/^[at]$/);
     expect(all[0]!.art?.classList.contains("tralbum-art-container")).toBe(true);
     expect(all[0]!.li.classList.contains("story")).toBe(true);
+    expect(all[0]!.fanId).toBe(Number(all[0]!.li.dataset.storyFanId));
+    expect(all[0]!.fanId).toBeGreaterThan(0);
+    expect(all[0]!.fanName.length).toBeGreaterThan(0);
   });
   it("keeps a Bandcamp story that Bandcamp Enhancement Suite has tagged, and skips a row it inserted", async () => {
     const { stories } = await import("./feed");

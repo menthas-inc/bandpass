@@ -1,0 +1,80 @@
+import { describe, expect, it } from "vitest";
+import type { StoryCard } from "../host/feed";
+import type { WalkedStory } from "./walkStore";
+import { DEFAULT_SELECTION, type Selection } from "./selectionStore";
+import { rank, type RankContext } from "./ranking";
+
+const NOW = 1_000_000;
+const card = (i: number, key: string, fanId: number, type: "a" | "t" = key[0] as "a" | "t"): StoryCard => ({
+  li: Object.assign(document.createElement("li"), { id: `c${i}` }), key, type, tralbumId: Number(key.slice(1)), bandId: 1, art: null, fanId, fanName: `Fan ${fanId}`,
+});
+const walked = (key: string, fanId: number, over: Partial<WalkedStory> = {}): WalkedStory => ({
+  key, storyType: "fp", storyDate: NOW - 100, fanId, itemType: key[0] as "a" | "t", itemId: Number(key.slice(1)), albumId: key[0] === "t" ? 900 : Number(key.slice(1)), bandId: 1, artId: 0, featuredTrackId: 0,
+  price: 5, currency: "USD", purchasable: true, preorder: false, supporters: 10, ...over,
+});
+const ctx = (over: Partial<RankContext> = {}): RankContext => ({
+  nowSeconds: NOW, untilSeconds: NOW - 86_400, owned: new Set(), followedFans: new Set(), collectors: new Map(), seen: {}, ...over,
+});
+const sel = (over: Partial<Selection> = {}): Selection => ({ ...DEFAULT_SELECTION, ...over });
+const ids = (els: HTMLElement[]) => els.map((e) => e.id);
+
+describe("rank (003 AC-9, AC-10, AC-11)", () => {
+  const cards = [card(0, "t1", 5), card(1, "a2", 6), card(2, "t3", 5), card(3, "a2", 7), card(4, "t4", 8)];
+  const data = [
+    walked("t1", 5, { storyDate: NOW - 10, supporters: 3, price: 1 }),
+    walked("a2", 6, { storyDate: NOW - 20, supporters: 50, price: 12 }),
+    walked("t3", 5, { storyDate: NOW - 30, supporters: 7, price: 2, purchasable: false }),
+    walked("a2", 7, { storyDate: NOW - 40, supporters: 50, price: 12 }),
+    walked("t4", 8, { storyDate: NOW - 200_000, supporters: 1, price: 0 }),
+  ];
+
+  it("newest keeps Bandcamp's order and hides cards older than the range", () => {
+    const r = rank(cards, data, sel(), ctx());
+    expect(ids(r.ordered)).toEqual(["c0", "c1", "c2", "c3", "c4"]);
+    expect(Array.from(r.hidden).map((e) => e.id)).toEqual(["c4"]);
+    expect(r.shown).toBe(4);
+    expect(r.total).toBe(5);
+  });
+  it("times bought, supporters and price order by their numbers, ties by position", () => {
+    expect(ids(rank(cards, data, sel({ order: "bought" }), ctx()).ordered)).toEqual(["c1", "c3", "c0", "c2", "c4"]);
+    expect(ids(rank(cards, data, sel({ order: "supporters" }), ctx()).ordered)).toEqual(["c1", "c3", "c2", "c0", "c4"]);
+    expect(ids(rank(cards, data, sel({ order: "price" }), ctx()).ordered)).toEqual(["c1", "c3", "c2", "c0", "c4"]);
+  });
+  it("fans you follow counts followed fans in the item's list union its album's, unknown lists last", () => {
+    const collectors = new Map([
+      ["t1", { fanIds: [100, 101, 5], known: true }],
+      ["a900", { fanIds: [102], known: true }],
+      ["a2", { fanIds: [100], known: true }],
+    ]);
+    const r = rank(cards, data, sel({ order: "following" }), ctx({ collectors, followedFans: new Set([100, 101, 102]) }));
+    // t1: 100,101 + album 102 = 3; a2: 1 (twice); t3: own unknown, album known → unknown last; t4 unknown
+    expect(ids(r.ordered)).toEqual(["c0", "c1", "c3", "c2", "c4"]);
+    expect(r.knownLists).toBe(3);
+    expect(r.unknownLists).toBe(2);
+    expect(r.following.get("t1")).toBe(3);
+  });
+  it("filters: not owned, purchasable, albums only, fans off, everyone else, new only", () => {
+    const hidden = (s: Selection, c = ctx()) => Array.from(rank(cards, data, s, c).hidden).map((e) => e.id).filter((id) => id !== "c4");
+    expect(hidden(sel({ filters: { notOwned: true, purchasable: false, albumsOnly: false } }), ctx({ owned: new Set(["a2"]) }))).toEqual(["c1", "c3"]);
+    expect(hidden(sel({ filters: { notOwned: false, purchasable: true, albumsOnly: false } }))).toEqual(["c2"]);
+    expect(hidden(sel({ filters: { notOwned: false, purchasable: false, albumsOnly: true } }))).toEqual(["c0", "c2"]);
+    expect(hidden(sel({ fansOff: [5] }))).toEqual(["c0", "c2"]);
+    expect(hidden(sel({ newOnly: true }), ctx({ seen: { t1: 1, a2: 2 } }))).toEqual(["c0", "c1", "c3"]);
+  });
+  it("lists fans by count with names from the cards, folds the tail past the cut", () => {
+    const many = Array.from({ length: 25 }, (_, i) => card(10 + i, `t${100 + i}`, 1000 + i));
+    const r = rank([...cards, ...many], data, sel({ fansOff: [6] }), ctx(), { fanCut: 20 });
+    expect(r.fans.length).toBe(20);
+    expect(r.fans[0]).toEqual({ id: 5, name: "Fan 5", count: 2, on: true });
+    expect(r.fans.find((f) => f.id === 6)!.on).toBe(false);
+    expect(r.otherFans).toBe(9); // 4 fans behind the five cards plus 25, minus the cut of 20
+    expect(r.otherCount).toBe(9);
+    const off = rank([...cards, ...many], data, sel({ otherOff: true }), ctx(), { fanCut: 20 });
+    expect(off.hidden.size).toBeGreaterThanOrEqual(9);
+  });
+  it("a card without walked data is kept, treated as newest, and never hidden by range", () => {
+    const r = rank([card(9, "t99", 1), ...cards], data, sel({ order: "supporters" }), ctx());
+    expect(r.hidden.has(r.ordered.find((e) => e.id === "c9")!)).toBe(false);
+    expect(ids(rank([card(9, "t99", 1), ...cards], data, sel(), ctx()).ordered)[0]).toBe("c9");
+  });
+});

@@ -1,23 +1,15 @@
 // Glue for 002 inside the content script: the scheduler executor, the release task,
 // and the track-count marks, all behind the two switches.
-import { fetchRelease } from "../host/release";
 import { startExecutor } from "../scheduler/executor";
-import { enqueue, raise, taskKey, type Task } from "../scheduler/queue";
+import { enqueue, raise, taskKey } from "../scheduler/queue";
 import { updateState } from "../scheduler/store";
 import { startTrackCounts } from "../marks/trackCount";
-import { getRelease, putRelease } from "./releaseCache";
+import { getRelease } from "./releaseCache";
+import { runTask } from "./tasks";
 import type { Settings } from "../storage/settings";
 import { browser } from "wxt/browser";
 
 const holderId = () => `h${Math.random().toString(36).slice(2, 10)}`;
-
-/** Runs one release task: fetch, project, cache. Stream urls never leave fetchRelease. */
-export async function runReleaseTask(task: Task) {
-  const r = await fetchRelease(task.tralbumType, task.tralbumId, task.bandId);
-  if (!r.ok) return r;
-  await putRelease(r.value);
-  return { ok: true as const };
-}
 
 export interface FeedDataHandles { stop(): void; setBackground(on: boolean): void }
 
@@ -26,7 +18,7 @@ export function startFeedData(doc: Document, settings: Settings): FeedDataHandle
   let stopExecutor: (() => void) | null = null;
 
   const executorOn = () => {
-    if (!stopExecutor) stopExecutor = startExecutor({ holder: holderId(), runner: runReleaseTask, enabled: () => background });
+    if (!stopExecutor) stopExecutor = startExecutor({ holder: holderId(), runner: runTask, enabled: () => background });
   };
   const executorOff = () => { stopExecutor?.(); stopExecutor = null; };
 

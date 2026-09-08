@@ -54,13 +54,20 @@ export function hostContainerTop(root: ParentNode): number | null {
 }
 
 /** A story card on the page: its identity and the art the marks sit on, nothing more. */
-export interface StoryCard { li: HTMLElement; key: string; type: "a" | "t"; tralbumId: number; bandId: number; art: HTMLElement | null }
+export interface StoryCard {
+  li: HTMLElement; key: string; type: "a" | "t"; tralbumId: number; bandId: number; art: HTMLElement | null;
+  /** The buying fan, from the story's own attribute; 0 when absent. */
+  fanId: number;
+  /** The fan's display name as Bandcamp prints it on the card; "" when absent. Read, never stored. */
+  fanName: string;
+}
 /** An album story on the page: what the track-count mark needs and nothing more. */
 export type AlbumStory = StoryCard & { type: "a" };
 
 const STORY_ITEM = ":scope > .story-innards[data-itemtype][data-tralbumid][data-bandid]";
 // The story's art container is also Bandcamp's play trigger; marks sit on it, never in it.
 const STORY_ART = ".tralbum-art-container";
+const FAN_NAME = ".story-title a.fan-name";
 
 const int = (v: string | undefined): number | null => (v && /^\d{1,16}$/.test(v) ? Number(v) : null);
 
@@ -75,7 +82,11 @@ export function stories(list: HTMLOListElement): StoryCard[] {
     const tralbumId = int(item.dataset.tralbumid);
     const bandId = int(item.dataset.bandid);
     if (tralbumId === null || bandId === null) continue;
-    out.push({ li, key: `${type}${tralbumId}`, type, tralbumId, bandId, art: item.querySelector<HTMLElement>(STORY_ART) });
+    out.push({
+      li, key: `${type}${tralbumId}`, type, tralbumId, bandId, art: item.querySelector<HTMLElement>(STORY_ART),
+      fanId: int(li.dataset.storyFanId) ?? 0,
+      fanName: (item.querySelector(FAN_NAME)?.textContent ?? "").trim(),
+    });
   }
   return out;
 }

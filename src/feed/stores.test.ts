@@ -55,7 +55,8 @@ describe("walk store (AC-6, AC-18)", () => {
     expect(w.stories.length).toBe(3);
     expect(w.oldest).toBe(now - 3 * DAY);
     expect(w.end).toBe(true);
-    expect(await readWalk(2)).toEqual({ oldest: null, end: false, stories: [] });
+    expect(w.newest).toBe(now - DAY);
+    expect(await readWalk(2)).toEqual({ oldest: null, newest: null, end: false, stories: [] });
   });
   it("drops stories outside the window and past the cap, oldest first", async () => {
     const now = 100 * DAY;
