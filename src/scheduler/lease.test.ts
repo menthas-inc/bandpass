@@ -14,6 +14,19 @@ describe("lease helpers (003 AC-5, shared by the executor and the walk)", () => 
     expect(await claimLease("a", 2_000)).toBe(true); // renew own
     expect(await claimLease("b", 2_000 + SCHEDULER.leaseMs + 1)).toBe(true); // a renewed at 2 000
   });
+  it("withLease waits for the interval by default, but a preempting call takes the next free moment (004)", async () => {
+    const { withLease } = await import("./lease");
+    await writeState({ ...emptyState(), runs: [1_000] });
+    let ran = 0;
+    const slept: number[] = [];
+    await withLease("p", async () => { ran++; }, { now: () => 1_500, preempt: true, sleep: async (ms) => { slept.push(ms); } });
+    expect(ran).toBe(1);
+    expect(slept).toEqual([]);
+    expect((await readState()).runs.length).toBe(2);
+    await withLease("q", async () => { ran++; }, { now: () => 1_600, sleep: async (ms) => { slept.push(ms); }, maxWaitMs: 0 });
+    expect(slept.length).toBe(0); // deadline already passed: proceeds without waiting for the interval
+    expect(ran).toBe(2);
+  });
   it("releases only its own lease", async () => {
     await writeState({ ...emptyState(), lease: { holder: "a", until: 10_000 } });
     await releaseLease("b");

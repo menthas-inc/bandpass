@@ -22,6 +22,8 @@ export default defineConfig({
     content_security_policy: { extension_pages: "script-src 'self'; object-src 'self'; media-src https://*.bcbits.com https://bandcamp.com" },
   },
   vite: () => ({
+    // A build stamp for dev logs, so a driver can tell which build a page is running.
+    define: { __BANDPASS_BUILD__: JSON.stringify(new Date().toISOString().slice(11, 19)) },
     plugins: [kitReactGlobal()],
     resolve: { alias: kitAlias },
     // Vite's dependency scan otherwise crawls every .html under the repo: research

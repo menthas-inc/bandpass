@@ -18,6 +18,8 @@ export interface ClientDeps {
   onView(view: PlayerView): void;
   onPosition(p: { position: number; buffered: number; duration: number }): void;
   onNote?(note: string): void;
+  /** A play-time fetch is in flight; the background executor should hold. */
+  onBusy?(busy: boolean): void;
 }
 
 function debug(message: string): void {
@@ -43,7 +45,7 @@ export class PlayerClient {
     let port: ClientPort;
     try { port = this.d.connect(PORT_FEED); } catch (e) { debug(`connect failed: ${(e as Error).name}`); this.retry(); return; }
     this.port = port;
-    debug("connected");
+    debug(`connected (build ${typeof __BANDPASS_BUILD__ === "string" ? __BANDPASS_BUILD__ : "?"})`);
     port.onMessage.addListener((raw) => { const p = WorkerToFeed.safeParse(raw); if (p.success) void this.onMessage(p.data); else debug("dropped a message that failed the schema"); });
     port.onDisconnect.addListener(() => { debug("disconnected"); if (this.port === port) { this.port = null; this.retry(); } });
     this.send({ type: "hello", fanId: this.d.fanId });
@@ -69,25 +71,30 @@ export class PlayerClient {
     }
   }
 
-  /** One release call at play time, under the lease. */
+  /** One release call at play time: a person's press, so it preempts the background queue (which the caller pauses meanwhile). */
   private async release(type: "a" | "t", id: number, bandId: number): Promise<ReleaseStreams | null> {
     const fetcher = this.d.fetchStreams ?? fetchStreams;
+    this.d.onBusy?.(true);
     try {
-      const r = await withLease(this.d.holder, () => fetcher(type, id, bandId));
+      const r = await withLease(this.d.holder, () => fetcher(type, id, bandId), { preempt: true });
       return r.ok ? r.value : null;
     } catch (e) { debug(`release failed: ${(e as Error).name}`); return null; }
+    finally { this.d.onBusy?.(false); }
   }
 
   /** The person pressed play on a card: build the run, fetch the item, send it. */
   async play(card: StoryCard): Promise<void> {
+    debug(`play pressed on ${card.key} (track ${card.featuredTrackId})`);
     const cur = this.view?.current;
     if (cur && cur.storyKey === card.key && this.view) { this.command({ command: this.view.playing ? "pause" : "resume" }); return; }
     const run = buildRun(this.d.cards(), card);
-    if (!run) { this.d.onNote?.("Nothing to play on this card"); return; }
+    if (!run) { debug("no run"); this.d.onNote?.("Nothing to play on this card"); return; }
+    const t0 = Date.now();
     const r = await this.release(card.type, card.tralbumId, card.bandId);
+    debug(`release ${r ? "ok" : "failed"} in ${Date.now() - t0} ms`);
     if (!r) { this.d.onNote?.("Could not load this track"); return; }
     const built = toCurrent(card.key, r, card.featuredTrackId, { title: card.title, artist: card.artist, artId: card.artId });
-    if (!built) { this.d.onNote?.("Bandcamp does not stream this one"); return; }
+    if (!built) { debug(`not streamable: ${r.tracks.map((t) => `${t.id}:${t.streamable ? "s" : "-"}${t.url ? "u" : "-"}`).join(",")}`); this.d.onNote?.("Bandcamp does not stream this one"); return; }
     const msg: FeedToWorker = { type: "play", fanId: this.d.fanId, run: run.items, cursor: run.cursor, current: built.current, streams: built.streams };
     const check = FeedToWorker.safeParse(msg);
     if (!check.success) { debug(`play message failed its own schema: ${check.error.issues.map((i) => i.path.join(".")).join(", ")}`); return; }

@@ -44,7 +44,7 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
   // loader in the load phase does not, and two Bandpass streams at once is what we avoid.
   let rebuilding = false;
   const executorOn = () => {
-    if (!stopExecutor) stopExecutor = startExecutor({ holder, runner: runTask, enabled: () => background && !rebuilding });
+    if (!stopExecutor) stopExecutor = startExecutor({ holder, runner: runTask, enabled: () => background && !rebuilding && !playerFetching });
   };
   const executorOff = () => { stopExecutor?.(); stopExecutor = null; };
 
@@ -80,9 +80,11 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
   };
   let collectionCache: { wishlisted: string[] } | null = null;
   const refreshCollection = () => { void collection(fanId).then((c) => { collectionCache = c ? { wishlisted: c.wishlisted } : null; bar?.render(view!); }).catch(() => undefined); };
+  let playerFetching = false;
   const client = new PlayerClient({
     fanId, holder, connect: (name) => browser.runtime.connect({ name }) as never,
     cards,
+    onBusy: (busy) => { playerFetching = busy; if (!busy) void updateState((s) => s).catch(() => undefined); },
     onView: (v) => { const had = view?.current?.storyKey; view = v; if (v.current) { if (!bar) bar = makeBar(); bar.render(v); if (!collectionCache) refreshCollection(); } else bar?.render(v); if (had !== v.current?.storyKey) wishlistOverride = null; notify(); },
     onPosition: (p) => { if (view) { view = { ...view, ...p }; bar?.render(view); } },
     onNote: (note) => { if (view) { view = { ...view, note }; bar?.render(view); } },

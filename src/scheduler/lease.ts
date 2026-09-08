@@ -15,18 +15,25 @@ export async function claimLease(holder: string, now: number): Promise<boolean> 
   return confirmed.lease?.holder === holder;
 }
 
-/** One request under the lease: waits for the interval and budget, claims, runs, counts the run, frees. A person's own action, so it waits at most `maxWaitMs`. */
-export async function withLease<T>(holder: string, fn: () => Promise<T>, opts: { now?: () => number; maxWaitMs?: number; sleep?: (ms: number) => Promise<void> } = {}): Promise<T> {
+/**
+ * One request under the lease: claims, runs, counts the run, frees. The default waits
+ * for the interval and budget like a background task. `preempt` is for a person's own
+ * press: it waits only for a request already in flight (at most `maxWaitMs`), never
+ * for the interval, and never loses the race to the executor twice in a row.
+ */
+export async function withLease<T>(holder: string, fn: () => Promise<T>, opts: { now?: () => number; maxWaitMs?: number; sleep?: (ms: number) => Promise<void>; preempt?: boolean } = {}): Promise<T> {
   const now = opts.now ?? Date.now;
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
-  const deadline = now() + (opts.maxWaitMs ?? 20_000);
+  const deadline = now() + (opts.maxWaitMs ?? (opts.preempt ? 5_000 : 20_000));
   for (;;) {
-    const state = await readState();
-    const at = nextRunAt(state, now());
-    if (at > now() && now() < deadline) { await sleep(Math.min(at - now(), 1_000)); continue; }
+    if (!opts.preempt) {
+      const state = await readState();
+      const at = nextRunAt(state, now());
+      if (at > now() && now() < deadline) { await sleep(Math.min(at - now(), 1_000)); continue; }
+    }
     if (await claimLease(holder, now())) break;
     if (now() >= deadline) break;
-    await sleep(SCHEDULER.leaseMs / 3);
+    await sleep(opts.preempt ? 200 : SCHEDULER.leaseMs / 3);
   }
   try {
     return await fn();

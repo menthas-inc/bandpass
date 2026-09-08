@@ -36,6 +36,8 @@ export function alive(): boolean {
 }
 
 export async function startBandpass(doc: Document, loc: URL | Location, getURL: (p: string) => string): Promise<Controller> {
+  // One attribute naming the build, so a person or a driver can tell which build a page runs.
+  try { doc.documentElement.setAttribute("data-bandpass-build", typeof __BANDPASS_BUILD__ === "string" ? __BANDPASS_BUILD__ : "?"); } catch { /* fine */ }
   const cleanups: Array<() => void> = [];
   const cleanup = () => {
     for (const c of cleanups.splice(0)) { try { c(); } catch (e) { debug(`cleanup failed: ${(e as Error).name}`); } }
