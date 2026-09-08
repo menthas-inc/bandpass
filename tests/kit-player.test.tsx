@@ -110,3 +110,25 @@ describe("follow control (004 AC-19)", () => {
     expect(onFollow).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("narrow bar (2026-09-08): flexible title, one-column drawers", () => {
+  afterEach(cleanup);
+  it("the title block flexes instead of holding 232 px, so the bar fits a 774 px host", () => {
+    const { container } = render(<PlayerBar track={track} fixed={false} />);
+    const title = Array.from(container.querySelectorAll<HTMLElement>("div")).find((d) => d.textContent === "Track" && d.parentElement!.textContent!.includes("Band"))!.parentElement!;
+    expect(title.style.width).toBe("");
+    expect(title.style.flex).toMatch(/^1 1/);
+    expect(title.style.minWidth).toBe("0px");
+  });
+  it("drawers take columns and maxHeight from the caller", () => {
+    const tracks = [{ id: 1, n: 1, title: "One", duration: 5 }, { id: 2, n: 2, title: "Two", duration: 5 }];
+    const a = render(<AlbumDrawer album={{ title: "A" }} tracks={tracks} columns={1} maxHeight={352} />);
+    const ag = a.container.querySelector<HTMLElement>("[style*='grid-template-columns']")!;
+    expect(ag.style.gridTemplateColumns).toBe("repeat(1, minmax(0,1fr))");
+    expect(ag.style.maxHeight).toBe("352px");
+    const q = render(<QueueDrawer tracks={[{ id: 1, title: "Q", artist: "B", duration: 5 }]} columns={1} maxHeight={352} />);
+    const qg = q.container.querySelector<HTMLElement>("[style*='grid-template-columns']")!;
+    expect(qg.style.gridTemplateColumns).toBe("repeat(1, minmax(0,1fr))");
+    expect(qg.style.maxHeight).toBe("352px");
+  });
+});

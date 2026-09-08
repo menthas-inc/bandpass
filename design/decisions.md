@@ -17,6 +17,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 
 ## Log
 
+### 2026-09-08 · The bar stands under the cards, not across the page
+**Surface:** Host page (PlayerBar, QueueDrawer, AlbumDrawer)
+**Was:** The bar spanned the viewport, with the transport at the left and the heart, follow, open and drawer pills pushed to the far right; the scrubber ran the whole width; the drawers listed tracks in two columns 240–260 px tall.
+**Is:** The bar's host is 1.2 × the story column's measured width (774 px on the 645 px column), centred on the column, clamped to the viewport, re-measured on resize; the kit draws inside it with `fixed` off and a flexible title block instead of a fixed 232 px. The drawers list tracks in one column, eight rows (352 px) before they scroll.
+**Why:** The person: at full width the scrub was too long and the two button groups too far apart to use quickly with a mouse; a bar the width of the cards plus a little reads as belonging to them. One column fits the narrower bar and keeps the row order readable.
+**Design system impact:** `PlayerBar`'s title block flexes (`flex: 1 1 120px`); `AlbumDrawer` and `QueueDrawer` gain `maxHeight`; the overview should show the bar at 774 px under the column rather than full width. The rail's clearance from the bar is kept (at 1539 px the two overlap by about 65 px).
+
 ### 2026-09-08 · The background queue shows in the rail as one job
 **Surface:** Host page (FilterRail)
 **Was:** The queue's state lived in the popup's one line ("Background · 37 waiting"); on the feed nothing said how much was left after a Rebuild.

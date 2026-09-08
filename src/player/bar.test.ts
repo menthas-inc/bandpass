@@ -93,4 +93,47 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
     drawerFollow.click();
     expect(deps.onFollow).toHaveBeenCalledTimes(2);
   });
+  it("stands under the story column, a fifth wider than it and centred on it; falls back to the design's geometry; re-measures on resize (2026-09-08)", () => {
+    const list = document.querySelector("ol#story-list") as HTMLElement;
+    const widthSpy = vi.spyOn(window, "innerWidth", "get").mockReturnValue(2056);
+    let rect = { left: 541, width: 645 };
+    list.getBoundingClientRect = () => ({ ...rect, top: 0, right: rect.left + rect.width, bottom: 0, height: 0, x: rect.left, y: 0, toJSON: () => ({}) }) as DOMRect;
+    const bar = mountBar(document, deps);
+    bar.render(view());
+    const host = document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!;
+    expect(host.style.left).toBe("476px");
+    expect(host.style.width).toBe("774px");
+    expect(host.style.right).toBe("");
+    rect = { left: 300, width: 645 };
+    window.dispatchEvent(new Event("resize"));
+    expect(host.style.left).toBe("235px");
+    // The kit's own fixed mode is off: the host is what is fixed.
+    const inner = host.shadowRoot!.firstElementChild as HTMLElement;
+    expect(inner.style.position).not.toBe("fixed");
+    bar.unmount();
+    widthSpy.mockReturnValue(1024);
+    list.getBoundingClientRect = () => ({ left: 0, width: 0, top: 0, right: 0, bottom: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+    const b2 = mountBar(document, deps);
+    b2.render(view());
+    const h2 = document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!;
+    // happy-dom's window is 1024 wide: the design's 975 block sits at 24.5, the column at its left edge, the bar clamped to the viewport.
+    expect(h2.style.width).toBe("774px");
+    expect(h2.style.left).toBe("0px");
+    b2.unmount();
+    widthSpy.mockRestore();
+  });
+  it("lists queue and album tracks in one column with a taller scrolling list (2026-09-08)", async () => {
+    const bar = mountBar(document, deps);
+    bar.render(view());
+    const sr = document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!.shadowRoot!;
+    Array.from(sr.querySelectorAll("button")).find((b) => b.textContent!.includes("Queue"))!.click();
+    await new Promise((r) => setTimeout(r, 0));
+    const grid = () => sr.querySelector<HTMLElement>("#bp-drawer [style*='grid-template-columns']")!;
+    expect(grid().style.gridTemplateColumns).toBe("repeat(1, minmax(0,1fr))");
+    expect(grid().style.maxHeight).toBe("352px");
+    Array.from(sr.querySelectorAll("button")).find((b) => b.textContent!.includes("Album"))!.click();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(grid().style.gridTemplateColumns).toBe("repeat(1, minmax(0,1fr))");
+    expect(grid().style.maxHeight).toBe("352px");
+  });
 });

@@ -4,7 +4,7 @@
 // handled here because the kit only draws them.
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
-import { pageBody } from "../host/feed";
+import { HOST_CONTAINER_WIDTH, HOST_STORY_COLUMN_WIDTH, pageBody, storyColumn } from "../host/feed";
 import { registerFonts } from "../fonts";
 import type { PlayerCommand, PlayerView } from "../messages";
 import { renderBar, type Drawer } from "./PlayerView";
@@ -12,6 +12,8 @@ import { renderBar, type Drawer } from "./PlayerView";
 export const BAR_HOST_SELECTOR = '[data-bandpass="player"]';
 export const SPACER_SELECTOR = '[data-bandpass="bar-spacer"]';
 export const BAR_HEIGHT = 104;
+/** The bar is a fifth wider than the story column and centred on it (2026-09-08, the person: a full-width bar put the controls too far apart). */
+export const BAR_WIDTH_FACTOR = 1.2;
 const Z_INDEX = "2147483000";
 
 export interface BarDeps {
@@ -68,18 +70,31 @@ export function mountBar(doc: Document, deps: BarDeps): BarHandle {
     if ((e as KeyboardEvent).key === "Escape" && drawer !== "none") { e.stopPropagation(); drawer = "none"; paint(); focusPill(); }
   };
 
+  /** Under the cards: the measured story column, or the design's geometry when the page cannot be measured; clamped to the viewport. */
+  const placeBar = (el: HTMLElement) => {
+    const viewport = window.innerWidth || 0;
+    const col = storyColumn(doc) ?? { left: Math.max(0, (viewport - HOST_CONTAINER_WIDTH) / 2), width: HOST_STORY_COLUMN_WIDTH };
+    const width = Math.round(col.width * BAR_WIDTH_FACTOR);
+    const left = Math.max(0, Math.min(Math.floor(col.left + col.width / 2 - width / 2), Math.max(0, viewport - width)));
+    el.style.left = `${left}px`;
+    el.style.width = `${width}px`;
+  };
+  const replace = () => { if (host) placeBar(host); };
+
   const attach = () => {
     if (host) return;
     for (const stale of doc.querySelectorAll(`${BAR_HOST_SELECTOR}, ${SPACER_SELECTOR}`)) stale.remove();
     const el = doc.createElement("div");
     el.setAttribute("data-bandpass", "player");
-    Object.assign(el.style, { position: "fixed", left: "0px", right: "0px", bottom: "0px", zIndex: Z_INDEX });
+    Object.assign(el.style, { position: "fixed", bottom: "0px", zIndex: Z_INDEX });
+    placeBar(el);
     const shadow = el.attachShadow({ mode: "open" });
     shadow.addEventListener("keydown", onKey);
     root = createRoot(shadow);
     host = el;
     removeFonts = registerFonts(doc, deps.getURL ?? ((p) => p));
     doc.body.append(el);
+    window.addEventListener("resize", replace);
     const sp = doc.createElement("div");
     sp.setAttribute("data-bandpass", "bar-spacer");
     sp.setAttribute("aria-hidden", "true");
@@ -107,6 +122,7 @@ export function mountBar(doc: Document, deps: BarDeps): BarHandle {
     unmount() {
       try { root?.unmount(); } catch { /* stale */ }
       root = null; host?.remove(); host = null; spacer?.remove(); spacer = null;
+      window.removeEventListener("resize", replace);
       removeFonts(); removeFonts = () => undefined; drawer = "none"; lastTrack = -1;
       try { window.dispatchEvent(new Event("resize")); } catch { /* fine */ }
     },

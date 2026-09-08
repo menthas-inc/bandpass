@@ -15,6 +15,8 @@ const CONTAINER = "#dash-container";
 export const HOST_CONTAINER_WIDTH = 975;
 /** Where the container's top sat on the capture, used when it cannot be measured. */
 export const HOST_CONTAINER_TOP_FALLBACK = 166;
+/** The story column (sidebar avatar plus the 595 px card), measured 2026-09-08, at the container's left edge. */
+export const HOST_STORY_COLUMN_WIDTH = 645;
 
 /** The fan feed lives at https://bandcamp.com/<fan>/feed, on the apex host only. */
 export function isFeedUrl(loc: URL | Location): boolean {
@@ -221,6 +223,14 @@ export function newReleases(root: ParentNode): StoryCard[] {
 export function isShown(el: HTMLElement): boolean {
   if (el.style.display === "none") return false;
   try { return (el.ownerDocument.defaultView?.getComputedStyle(el).display ?? "block") !== "none"; } catch { return true; }
+}
+
+/** The story column's viewport left and width as laid out, or null when the page cannot be measured (no list, no layout). */
+export function storyColumn(root: ParentNode): { left: number; width: number } | null {
+  const list = findStoryList(root);
+  if (!list) return null;
+  const rect = list.getBoundingClientRect();
+  return rect.width > 0 ? { left: rect.left, width: rect.width } : null;
 }
 
 /** Bandcamp's page body, the parent of everything below the menubar; the player's spacer goes at its end. */

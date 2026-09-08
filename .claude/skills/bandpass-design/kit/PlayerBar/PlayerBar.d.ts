@@ -36,7 +36,7 @@ export interface PlayerBarProps {
   /** Open the track on Bandcamp in a new tab; omit to hide the control. */
   onOpen?: () => void;
   onDrawer?: (drawer: 'none' | 'queue' | 'album') => void;
-  /** position:fixed to the viewport bottom. Off for cards and docs. */
+  /** position:fixed to the viewport bottom. Off for cards and docs, and off in the extension, whose host is fixed and placed under the story column at 1.2 × its width (2026-09-08). The title block flexes so the bar fits that width. */
   fixed?: boolean;
   showMark?: boolean;
   children?: React.ReactNode;

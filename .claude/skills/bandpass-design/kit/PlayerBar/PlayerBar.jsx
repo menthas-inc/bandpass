@@ -52,7 +52,7 @@ export function PlayerBar({
         {track.artUrl
           ? <img src={track.artUrl} alt="" width="44" height="44" style={{ width: 44, height: 44, flexShrink: 0, objectFit: 'cover', display: 'block' }} />
           : <div aria-hidden="true" style={{ width: 44, height: 44, flexShrink: 0, background: hatch('#4a4845', '#403e3b') }}></div>}
-        <div style={{ width: 232, flexShrink: 0, minWidth: 0 }}>
+        <div style={{ flex: '1 1 120px', minWidth: 0 }}>
           <div style={{ font: `500 13px/1.35 ${BP.ui}`, color: BP.paper, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{track.title || '—'}</div>
           <div style={{ font: `400 12px/1.35 ${BP.ui}`, color: note || restored || busy ? BP.ochreLight : BP.onInk, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{line}</div>
         </div>

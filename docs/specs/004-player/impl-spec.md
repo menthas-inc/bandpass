@@ -71,7 +71,7 @@ Never stored: stream URLs, crumbs, art URLs (art ids only; URLs are built at ren
 
 **Popup**: `MiniPlayer.tsx` row above the status lines; `describePlayer(view)`.
 
-**Kit changes** (logged in `design/decisions.md`): `PlayerBar` gains `note`, `busy`, `wishlistPending`, `restored`, `onOpenTrack`, 44 px hit boxes, `aria-expanded` on pills; `Scrubber` gains a visible focus ring; `QueueDrawer` rows and `AlbumDrawer` rows become buttons with always-visible remove; new `NowPlaying` chip and `QueueButton` in `FeedMarks`; new `MiniPlayer` for the popup. 2026-09-08, follow: `PlayerBar` gains `following`, `followPending`, `onFollow` (a pressed-state pill after the heart, named "Follow <artist>"); `AlbumDrawer` gains the same three (a button before "Wishlist album").
+**Kit changes** (logged in `design/decisions.md`): `PlayerBar` gains `note`, `busy`, `wishlistPending`, `restored`, `onOpenTrack`, 44 px hit boxes, `aria-expanded` on pills; `Scrubber` gains a visible focus ring; `QueueDrawer` rows and `AlbumDrawer` rows become buttons with always-visible remove; new `NowPlaying` chip and `QueueButton` in `FeedMarks`; new `MiniPlayer` for the popup. 2026-09-08 evening, geometry: the bar's host is placed by `storyColumn()` (the story list's measured rect, or the design's 975/645 geometry) at 1.2 × the column's width, centred and clamped, re-measured on resize; the kit renders with `fixed: false`, its title block flexes, and `QueueDrawer`/`AlbumDrawer` take `columns: 1, maxHeight: 352`. 2026-09-08, follow: `PlayerBar` gains `following`, `followPending`, `onFollow` (a pressed-state pill after the heart, named "Follow <artist>"); `AlbumDrawer` gains the same three (a button before "Wishlist album").
 
 ## Failure modes
 

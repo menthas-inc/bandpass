@@ -29,7 +29,7 @@ function Track({ t, current, onPlay }) {
 
 /* The reason this drawer exists: a feed story shows one track, and you want to
    hear the other eight without leaving the page. */
-export function AlbumDrawer({ album = {}, tracks = [], currentId, columns = 2, wishlistPending = false, following = false, followPending = false, onQueueAll, onWishlist, onFollow, onOpen, onPlayTrack }) {
+export function AlbumDrawer({ album = {}, tracks = [], currentId, columns = 2, maxHeight = 240, wishlistPending = false, following = false, followPending = false, onQueueAll, onWishlist, onFollow, onOpen, onPlayTrack }) {
   const half = Math.ceil(tracks.length / columns);
   const ordered = [];
   for (let i = 0; i < half; i++) for (let c = 0; c < columns; c++) { const t = tracks[i + c * half]; if (t) ordered.push(t); }
@@ -55,7 +55,7 @@ export function AlbumDrawer({ album = {}, tracks = [], currentId, columns = 2, w
           <Btn solid onClick={onQueueAll}>Queue all</Btn>
         </div>
       </div>
-      <div style={{ padding: '0 20px 10px', display: 'grid', gridTemplateColumns: `repeat(${columns}, minmax(0,1fr))`, gap: '0 40px', maxHeight: 240, overflowY: 'auto' }}>
+      <div style={{ padding: '0 20px 10px', display: 'grid', gridTemplateColumns: `repeat(${columns}, minmax(0,1fr))`, gap: '0 40px', maxHeight, overflowY: 'auto' }}>
         {ordered.map((t) => <Track key={t.id ?? t.n} t={t} current={t.id === currentId} onPlay={() => onPlayTrack?.(t)} />)}
       </div>
     </div>

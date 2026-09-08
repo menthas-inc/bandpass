@@ -3,7 +3,10 @@ export interface AlbumDrawerProps {
   tracks?: Array<{ id?: number | string; n?: number; title?: string; duration?: number }>;
   /** id of the track currently playing; gets the passband fill. */
   currentId?: number | string;
+  /** 2 in the design system's full-width bar; the extension passes 1 in its narrower bar (2026-09-08). */
   columns?: number;
+  /** Height of the scrolling track list; 240 by default, 352 (eight rows) in the extension. */
+  maxHeight?: number | string;
   wishlistPending?: boolean;
   /** The person follows the artist; the button reads "Following" and is pressed. */
   following?: boolean;

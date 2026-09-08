@@ -59,3 +59,15 @@ describe("newReleases (004 AC-20): the sidebar's tiles as playable cards", () =>
     expect(newReleases(feedDocument("<div id='pgBd'></div>"))).toEqual([]);
   });
 });
+
+describe("storyColumn (004 tweak 2026-09-08): where the cards stand", () => {
+  it("measures the story list's left and width, and answers null when the page cannot be measured", async () => {
+    const { storyColumn } = await import("./feed");
+    const doc = feedDocument();
+    expect(storyColumn(doc)).toBeNull(); // no layout in the test document
+    const list = doc.querySelector("ol#story-list") as HTMLElement;
+    list.getBoundingClientRect = () => ({ left: 541, width: 645, top: 0, right: 1186, bottom: 0, height: 0, x: 541, y: 0, toJSON: () => ({}) }) as DOMRect;
+    expect(storyColumn(doc)).toEqual({ left: 541, width: 645 });
+    expect(storyColumn(feedDocument("<div id='pgBd'></div>"))).toBeNull();
+  });
+});

@@ -26,6 +26,9 @@ export interface BarContext {
 }
 
 export const END_NOTE = "End of the feed";
+/** One column in the narrower bar; eight 44 px rows before the list scrolls. */
+const DRAWER_COLUMNS = 1;
+const DRAWER_MAX_HEIGHT = 352;
 
 export function barProps(view: PlayerView, ctx: BarContext): PlayerBarProps {
   const c = view.current;
@@ -38,6 +41,8 @@ export function barProps(view: PlayerView, ctx: BarContext): PlayerBarProps {
     busy: view.busy, restored: view.restored, note: view.needsFeed ? "Open the feed to resume" : view.note, nextDisabled, announce: ctx.announce,
     queueCount: view.queue.length, albumCount: c && c.tracks.length > 1 ? c.tracks.length : 0,
     drawer: ctx.drawer,
+    // The host is what is fixed and placed under the cards; the kit draws in it.
+    fixed: false,
     onPlayPause: () => ctx.onCommand({ command: view.playing ? "pause" : "resume" }),
     onPrev: () => ctx.onCommand({ command: "prev" }),
     onNext: () => ctx.onCommand({ command: "next" }),
@@ -54,6 +59,7 @@ export function renderBar(view: PlayerView, ctx: BarContext) {
   let drawer = null;
   if (ctx.drawer === "queue" && view.queue.length) {
     drawer = createElement(QueueDrawer, {
+      columns: DRAWER_COLUMNS, maxHeight: DRAWER_MAX_HEIGHT,
       tracks: view.queue.map((q) => ({ id: q.trackId, title: q.title, artist: q.artist, artUrl: artUrl(q.artId, 3), duration: q.duration })),
       onClear: () => ctx.onCommand({ command: "clear" }),
       onShuffle: () => ctx.onCommand({ command: "shuffle" }),
@@ -62,6 +68,7 @@ export function renderBar(view: PlayerView, ctx: BarContext) {
     });
   } else if (ctx.drawer === "album" && c && c.tracks.length > 1) {
     drawer = createElement(AlbumDrawer, {
+      columns: DRAWER_COLUMNS, maxHeight: DRAWER_MAX_HEIGHT,
       album: { title: c.album || c.title, artist: c.artist, label: c.label, year: c.year, artUrl: artUrl(c.artId, 3) },
       tracks: c.tracks.map((t) => ({ id: t.trackId, n: t.num, title: t.title, duration: t.duration })),
       currentId: c.trackId,

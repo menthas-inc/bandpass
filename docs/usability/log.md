@@ -4,6 +4,7 @@ Newest first. One block per `/usability-test` run.
 
 ## Pending
 
+- 004 bar geometry (2026-09-08 evening): the 774 px bar under the cards with a mouse (are the two button groups close enough now), the one-column drawers on a long album, and the rail's overlap with the bar near 1539 px.
 - 003 background row (2026-09-08): the queue's job row in the rail while a long Rebuild's buyer lists come in; whether the label and the 2 px progress read at a glance and stay quiet when idle.
 - 004 S8 (play from the sidebar, 2026-09-08): the person's own pass (the driver's pass is in run 1's follow-up below).
 

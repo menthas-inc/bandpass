@@ -35,7 +35,7 @@ function Row({ n, t, onPlay, onRemove }) {
 }
 
 /* Opens upward from the player bar, so the feed behind it never reflows. */
-export function QueueDrawer({ tracks = [], columns = 2, onClear, onShuffle, onPlay, onRemove }) {
+export function QueueDrawer({ tracks = [], columns = 2, maxHeight = 260, onClear, onShuffle, onPlay, onRemove }) {
   const total = tracks.reduce((a, t) => a + (t.duration || 0), 0);
   const mins = Math.round(total / 60);
   return (
@@ -51,7 +51,7 @@ export function QueueDrawer({ tracks = [], columns = 2, onClear, onShuffle, onPl
           <Ghost onClick={onShuffle}>Shuffle</Ghost>
         </div>
       </div>
-      <div style={{ padding: '0 20px 10px', display: 'grid', gridTemplateColumns: `repeat(${columns}, minmax(0,1fr))`, gap: '0 40px', maxHeight: 260, overflowY: 'auto' }}>
+      <div style={{ padding: '0 20px 10px', display: 'grid', gridTemplateColumns: `repeat(${columns}, minmax(0,1fr))`, gap: '0 40px', maxHeight, overflowY: 'auto' }}>
         {tracks.map((t, i) => <Row key={t.id ?? i} n={i + 1} t={t} onPlay={() => onPlay?.(t, i)} onRemove={() => onRemove?.(t, i)} />)}
       </div>
     </div>
