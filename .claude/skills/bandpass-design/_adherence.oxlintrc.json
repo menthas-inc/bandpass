@@ -1,0 +1,275 @@
+{
+  "plugins": [
+    "react",
+    "import"
+  ],
+  "rules": {
+    "react/forbid-elements": [
+      "warn",
+      {
+        "forbid": []
+      }
+    ],
+    "no-restricted-imports": [
+      "warn",
+      {
+        "patterns": [
+          {
+            "group": [
+              "kit/**",
+              "kit/AlbumDrawer/**",
+              "kit/FeedMarks/**",
+              "kit/FilterRail/**",
+              "kit/Glyphs/**",
+              "kit/PlayerBar/**",
+              "kit/QueueDrawer/**",
+              "kit/Scrubber/**"
+            ],
+            "message": "Import design-system components from 'index.js', not component internals."
+          }
+        ]
+      }
+    ],
+    "no-restricted-syntax": [
+      "warn",
+      {
+        "selector": "Literal[value=/#[0-9a-fA-F]{3,8}\\b/]",
+        "message": "Raw hex color — use a design-system color token via var()."
+      },
+      {
+        "selector": "Literal[value=/\\b\\d+px\\b/]",
+        "message": "Raw px value — use a design-system spacing token via var()."
+      },
+      {
+        "selector": "Literal[value=/font-family\\s*:\\s*(?!['\\\"]?(?:Inter Tight|Inter|IBM Plex Mono))/i]",
+        "message": "Font not provided by the design system. Available: Inter Tight, Inter, IBM Plex Mono."
+      },
+      {
+        "selector": "JSXOpeningElement[name.name='AlbumDrawer'] > JSXAttribute > JSXIdentifier[name!=/^(?:album|tracks|currentId|columns|onQueueAll|onWishlist|onOpen|onPlayTrack|key|ref|className|style|children)$/]",
+        "message": "<AlbumDrawer> doesn't accept that prop. Declared props: album, tracks, currentId, columns, onQueueAll, onWishlist, onOpen, onPlayTrack."
+      },
+      {
+        "selector": "JSXOpeningElement[name.name='StoryBadge'] > JSXAttribute > JSXIdentifier[name!=/^(?:supporters|following|label|corner|key|ref|className|style|children)$/]",
+        "message": "<StoryBadge> doesn't accept that prop. Declared props: supporters, following, label, corner."
+      },
+      {
+        "selector": "JSXOpeningElement[name.name='StoryBadge'] > JSXAttribute[name.name='corner'] > Literal[value!=/^(?:top-right|top-left)$/]",
+        "message": "<StoryBadge> corner must be one of 'top-right' | 'top-left'."
+      },
+      {
+        "selector": "JSXOpeningElement[name.name='FilterRail'] > JSXAttribute > JSXIdentifier[name!=/^(?:width|orders|order|ranges|range|filters|newOnly|newCount|onNewOnly|fans|fanListHeight|otherFans|otherCount|otherOn|shown|total|dirty|onOrder|onRange|onFilter|onFan|onFansAll|onFanOnly|onOther|onReset|onApply|key|ref|className|style|children)$/]",
+        "message": "<FilterRail> doesn't accept that prop. Declared props: width, orders, order, ranges, range, filters, newOnly, newCount, onNewOnly, fans, fanListHeight, otherFans, otherCount, otherOn, shown, total, dirty, onOrder, onRange, onFilter, onFan, onFansAll, onFanOnly, onOther, onReset, onApply."
+      },
+      {
+        "selector": "JSXOpeningElement[name.name='Glyph'] > JSXAttribute > JSXIdentifier[name!=/^(?:size|fill|filled|key|ref|className|style|children)$/]",
+        "message": "<Glyph> doesn't accept that prop. Declared props: size, fill, filled."
+      },
+      {
+        "selector": "JSXOpeningElement[name.name='PlayerBar'] > JSXAttribute > JSXIdentifier[name!=/^(?:track|position|buffered|playing|wishlisted|queueCount|albumCount|drawer|onPlayPause|onPrev|onNext|onSeek|onWishlist|onOpen|onDrawer|fixed|showMark|children|key|ref|className|style|children)$/]",
+        "message": "<PlayerBar> doesn't accept that prop. Declared props: track, position, buffered, playing, wishlisted, queueCount, albumCount, drawer, onPlayPause, onPrev, onNext, onSeek, onWishlist, onOpen, onDrawer, fixed, showMark, children."
+      },
+      {
+        "selector": "JSXOpeningElement[name.name='PlayerBar'] > JSXAttribute[name.name='drawer'] > Literal[value!=/^(?:none|queue|album)$/]",
+        "message": "<PlayerBar> drawer must be one of 'none' | 'queue' | 'album'."
+      },
+      {
+        "selector": "JSXOpeningElement[name.name='QueueDrawer'] > JSXAttribute > JSXIdentifier[name!=/^(?:tracks|columns|onClear|onShuffle|onPlay|onRemove|key|ref|className|style|children)$/]",
+        "message": "<QueueDrawer> doesn't accept that prop. Declared props: tracks, columns, onClear, onShuffle, onPlay, onRemove."
+      },
+      {
+        "selector": "JSXOpeningElement[name.name='Scrubber'] > JSXAttribute > JSXIdentifier[name!=/^(?:position|duration|buffered|onSeek|tone|hitHeight|railHeight|railHeightActive|rightTime|showTimes|timeWidth|label|key|ref|className|style|children)$/]",
+        "message": "<Scrubber> doesn't accept that prop. Declared props: position, duration, buffered, onSeek, tone, hitHeight, railHeight, railHeightActive, rightTime, showTimes, timeWidth, label."
+      },
+      {
+        "selector": "JSXOpeningElement[name.name='Scrubber'] > JSXAttribute[name.name='tone'] > Literal[value!=/^(?:dark|light)$/]",
+        "message": "<Scrubber> tone must be one of 'dark' | 'light'."
+      },
+      {
+        "selector": "JSXOpeningElement[name.name='Scrubber'] > JSXAttribute[name.name='rightTime'] > Literal[value!=/^(?:remaining|total)$/]",
+        "message": "<Scrubber> rightTime must be one of 'remaining' | 'total'."
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": [
+        "**/index.js"
+      ],
+      "rules": {
+        "no-restricted-imports": "off"
+      }
+    }
+  ],
+  "x-omelette": {
+    "components": {
+      "AlbumDrawer": {
+        "replaces": []
+      },
+      "StoryBadge": {
+        "replaces": []
+      },
+      "FilterRail": {
+        "replaces": []
+      },
+      "Glyph": {
+        "replaces": []
+      },
+      "PlayerBar": {
+        "replaces": []
+      },
+      "QueueDrawer": {
+        "replaces": []
+      },
+      "Scrubber": {
+        "replaces": []
+      }
+    },
+    "tokens": [
+      "--bp-body",
+      "--bp-display",
+      "--bp-font-numeric",
+      "--bp-font-ui",
+      "--bp-font-wordmark",
+      "--bp-h1",
+      "--bp-hairline",
+      "--bp-ink",
+      "--bp-micro",
+      "--bp-muted",
+      "--bp-ochre",
+      "--bp-ochre-light",
+      "--bp-on-ink",
+      "--bp-paper",
+      "--bp-passband",
+      "--bp-passband-soft",
+      "--bp-rule-ink",
+      "--bp-rule-ochre",
+      "--bp-small",
+      "--chip-h",
+      "--drawer-max-h",
+      "--host-art",
+      "--host-banner",
+      "--host-body",
+      "--host-card",
+      "--host-card-gap",
+      "--host-card-pad",
+      "--host-card-text",
+      "--host-card-w",
+      "--host-container",
+      "--host-font",
+      "--host-gutter",
+      "--host-heading",
+      "--host-item",
+      "--host-link",
+      "--host-menubar",
+      "--host-meta",
+      "--host-page",
+      "--host-radius",
+      "--host-rule",
+      "--host-sidebar",
+      "--host-stamp",
+      "--host-stories-col",
+      "--host-story",
+      "--host-taglabel",
+      "--host-tagrow",
+      "--host-text",
+      "--host-timestamp",
+      "--host-title",
+      "--mark-action",
+      "--mark-border",
+      "--mark-edge",
+      "--mark-edge-color",
+      "--mark-glyph",
+      "--mark-ground",
+      "--player-art",
+      "--player-bar-h",
+      "--player-meta-w",
+      "--player-row-h",
+      "--player-scrub-row-h",
+      "--rail-fan-list-h",
+      "--rail-pad",
+      "--rail-w",
+      "--scrub-handle",
+      "--scrub-handle-active",
+      "--scrub-hit",
+      "--scrub-rail",
+      "--scrub-rail-active",
+      "--scrub-time-w"
+    ],
+    "tokenKinds": {
+      "--bp-body": "color",
+      "--bp-display": "color",
+      "--bp-font-numeric": "font",
+      "--bp-font-ui": "font",
+      "--bp-font-wordmark": "font",
+      "--bp-h1": "color",
+      "--bp-hairline": "color",
+      "--bp-ink": "color",
+      "--bp-micro": "color",
+      "--bp-muted": "color",
+      "--bp-ochre": "color",
+      "--bp-ochre-light": "color",
+      "--bp-on-ink": "color",
+      "--bp-paper": "color",
+      "--bp-passband": "color",
+      "--bp-passband-soft": "color",
+      "--bp-rule-ink": "color",
+      "--bp-rule-ochre": "color",
+      "--bp-small": "color",
+      "--chip-h": "spacing",
+      "--drawer-max-h": "spacing",
+      "--host-art": "spacing",
+      "--host-banner": "color",
+      "--host-body": "color",
+      "--host-card": "color",
+      "--host-card-gap": "spacing",
+      "--host-card-pad": "spacing",
+      "--host-card-text": "font",
+      "--host-card-w": "spacing",
+      "--host-container": "spacing",
+      "--host-font": "font",
+      "--host-gutter": "spacing",
+      "--host-heading": "color",
+      "--host-item": "color",
+      "--host-link": "color",
+      "--host-menubar": "spacing",
+      "--host-meta": "color",
+      "--host-page": "color",
+      "--host-radius": "radius",
+      "--host-rule": "color",
+      "--host-sidebar": "spacing",
+      "--host-stamp": "color",
+      "--host-stories-col": "spacing",
+      "--host-story": "color",
+      "--host-taglabel": "color",
+      "--host-tagrow": "color",
+      "--host-text": "font",
+      "--host-timestamp": "color",
+      "--host-title": "color",
+      "--mark-action": "color",
+      "--mark-border": "color",
+      "--mark-edge": "spacing",
+      "--mark-edge-color": "color",
+      "--mark-glyph": "spacing",
+      "--mark-ground": "color",
+      "--player-art": "spacing",
+      "--player-bar-h": "spacing",
+      "--player-meta-w": "spacing",
+      "--player-row-h": "spacing",
+      "--player-scrub-row-h": "spacing",
+      "--rail-fan-list-h": "spacing",
+      "--rail-pad": "spacing",
+      "--rail-w": "spacing",
+      "--scrub-handle": "spacing",
+      "--scrub-handle-active": "spacing",
+      "--scrub-hit": "spacing",
+      "--scrub-rail": "spacing",
+      "--scrub-rail-active": "spacing",
+      "--scrub-time-w": "spacing"
+    },
+    "fontFamilies": [
+      "IBM Plex Mono",
+      "Inter",
+      "Inter Tight"
+    ]
+  }
+}

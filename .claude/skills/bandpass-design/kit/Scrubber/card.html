@@ -1,0 +1,34 @@
+<!-- @dsCard group="Kit" name="Scrubber" subtitle="Full-row hit area, hover preview, arrow-key nudge" viewport="1000x560" -->
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Scrubber</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600&family=Inter:wght@400;500&family=IBM+Plex+Mono&display=swap">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="../demo-data.js"></script>
+<script src="../../_ds_bundle.js"></script>
+<style>body{margin:0;font-family:Inter,"Helvetica Neue",Helvetica,Arial,sans-serif;background:#F1EFE8;padding:26px 28px}a{color:#BA7517}a:hover{color:#8f5911}.cap{font:500 11px/1.4 Inter,sans-serif;letter-spacing:.5px;text-transform:uppercase;color:#5F5E5A}.cap.o{color:#EF9F27}.note{font:400 12.5px/1.5 Inter,sans-serif;color:#5F5E5A;max-width:70ch;text-wrap:pretty}</style>
+</head>
+<body>
+<div style="display:flex;flex-direction:column;gap:22px;width:944px">
+<div style="display:flex;flex-direction:column;gap:7px"><div style="font:500 20px/1.3 Inter,sans-serif;color:#2C2C2A">Scrubber</div><div class="note">Drag anywhere in the row, not on a hairline: the whole 40&nbsp;px band is the target, the rail thickens from 4 to 8&nbsp;px under the pointer, and the time under the cursor is previewed before you commit. Focus it and arrows nudge 5&nbsp;s, shift-arrow 30&nbsp;s, Home and End jump to the ends. On a 1440&nbsp;px bar a seven-minute track resolves to about a third of a second per pixel.</div></div>
+<div><div class="cap o" style="margin-bottom:8px">Dark · on the player bar</div><div style="background:#2C2C2A;padding:0 20px"><div id="d1"></div></div></div>
+<div><div class="cap" style="margin-bottom:8px">Light · on a paper surface</div><div style="background:#FDFBF6;border:1px solid rgba(186,117,23,.38);padding:0 16px"><div id="d2"></div></div></div>
+<div><div class="cap" style="margin-bottom:8px">Compact · no readouts, 24 px target</div><div style="background:#2C2C2A;padding:0 20px"><div id="d3"></div></div></div>
+<div><div class="cap" style="margin-bottom:8px">Hit area, drawn</div><div style="background:#2C2C2A;padding:0 20px;position:relative"><div style="position:absolute;left:78px;right:78px;top:0;height:40px;outline:1px dashed rgba(239,159,39,.55);pointer-events:none"></div><div id="d4"></div></div></div>
+</div>
+<script>
+const h = React.createElement;
+const NS = window.BandpassDesignSystem_a6f1cc;
+const D = window.BPDEMO;
+const { Scrubber } = NS;
+function One(p){ const [pos,setPos]=React.useState(p.start); return h(Scrubber,Object.assign({position:pos,duration:424,buffered:.62,onSeek:setPos},p.rest)); }
+ReactDOM.createRoot(document.getElementById('d1')).render(h(One,{start:161,rest:{tone:'dark'}}));
+ReactDOM.createRoot(document.getElementById('d2')).render(h(One,{start:248,rest:{tone:'light',rightTime:'total'}}));
+ReactDOM.createRoot(document.getElementById('d3')).render(h(One,{start:96,rest:{tone:'dark',showTimes:false,hitHeight:24,railHeight:3,railHeightActive:6}}));
+ReactDOM.createRoot(document.getElementById('d4')).render(h(One,{start:300,rest:{tone:'dark'}}));
+</script>
+</body>
+</html>

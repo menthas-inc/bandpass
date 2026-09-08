@@ -1,0 +1,364 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="design_doc_mode" content="canvas">
+<title>Player + reordering · three directions</title>
+<link rel="stylesheet" href="feed-lab.css">
+<style>
+body{margin:0;font-family:var(--bp-font-ui);color:var(--bp-ink)}
+a{color:var(--bp-ochre)}a:hover{color:#8f5911}
+h1{font:500 26px/1.2 var(--bp-font-ui);margin:0}
+.intro{position:absolute;left:40px;top:40px;width:1100px;display:flex;flex-direction:column;gap:8px}
+.intro p{font:400 14px/1.55 var(--bp-font-ui);color:var(--bp-muted);margin:0;max-width:88ch;text-wrap:pretty}
+</style>
+</head>
+<body>
+<div class="intro">
+<h1>Player and reordering · three directions</h1>
+<p style="font:500 13px/1.5 var(--bp-font-ui);color:#2C2C2A;padding:9px 12px;border-left:3px solid #BA7517;background:rgba(186,117,23,.09);max-width:none">Resolved 2026-09-07 — <b style="font-weight:600">1a was chosen</b>, with the scrubber promoted to a full-width row of its own. This page is the record of the comparison and is deliberately not kept in step with the kit; the built version lives in <a href="../kit/overview.html" style="text-decoration:none">kit/overview.html</a>.</p>
+<p>Both features at once, three times over. The axis is how much of Bandcamp's page we take: <b>1</b> stays in the margins and leaves the feed where it is, <b>2</b> moves into the columns and pushes the host's own modules down, <b>3</b> stops negotiating and gives us our own route. Ochre marks everything Bandpass owns, per the marker convention. Grey hatching is a real image slot.</p>
+</div>
+
+<!-- ============ 1 · MARGINS ============ -->
+<div class="flabel" style="left:40px;top:190px"><span class="n">1a · margins</span>Sticky left rail + fixed player bar<div class="d">Filters live in the 232 px of dead gutter at 1440; the player owns a fixed bar at the bottom. The 975 px block is never touched, so nothing of Bandcamp's moves or gets pushed below the fold. Reordering rewrites the existing story list in place and leaves a receipt above it. Cheapest to build, degrades gracefully at narrow widths (rail collapses to a button), but the fixed bar permanently costs 76 px of feed and the rail is invisible under about 1250 px.</div></div>
+<div class="frame" id="1a" style="left:40px;top:380px">
+  <div class="mb"><div class="logo"></div><div class="srch">Search and discover music</div><div style="margin-left:auto;display:flex;align-items:center;gap:16px"><div class="ic"></div><div class="ic"></div><div class="av"></div></div></div>
+  <div class="mb2"><span>Digital music</span><span>Vinyl</span><span>Compact discs</span><span>Cassettes</span><span>T-shirts</span><span>Editorial</span><span>Radio</span></div>
+  <div class="corp">Bandcamp Fridays are back · artists keep 100%</div>
+  <div class="cont">
+    <div class="scol">
+      <div class="bpk inrow" style="width:595px;margin:0 0 12px 50px;padding-right:12px">
+        <svg class="mark" width="14" height="14" viewBox="0 0 16 16"><polygon points="1,13 4,4 12,4 15,13" fill="#BA7517"></polygon></svg>
+        <span class="t">Reordered by <b style="font-weight:500">fans you follow</b> · last 30 days · <span class="num">84</span> of <span class="num">312</span> stories</span>
+        <a href="#1a" style="margin-left:auto;font:500 13px/1.4 var(--bp-font-ui);text-decoration:none">Bandcamp order</a>
+      </div>
+      <h2 class="h2">Fan Activity</h2>
+      <div class="story">
+        <div class="sbar"><div class="av42"></div><div class="fol">Following</div></div>
+        <div class="card">
+          <div class="cbody">
+            <div class="sline"><div><b>OpenLab Radio</b> bought a track.</div><div class="stamp">6 days ago</div></div>
+            <div class="artrow">
+              <div class="art"><div class="ph">album art 300</div><div class="play"></div>
+                <div class="bpk badge"><svg width="12" height="12" viewBox="0 0 16 16"><polygon points="1,13 4,4 12,4 15,13" fill="#EF9F27"></polygon></svg><span class="n">7 you follow</span></div>
+              </div>
+              <div>
+                <div class="deets">supported by</div>
+                <div class="thumbs"><div class="t30"></div><div class="t30"></div><div class="t30"></div><div class="t30"></div><div class="t30"></div><div class="t30"></div></div>
+                <div class="deets" style="color:var(--host-link);margin-top:6px">more...</div>
+              </div>
+            </div>
+            <div class="itit">You Can Always Leave (Curtains) feat. Gry Bagøien</div>
+            <div class="iart">by Francis Harris</div>
+            <div class="prev">Preview</div>
+            <div class="acts">buy now &nbsp;·&nbsp; wishlist</div>
+          </div>
+          <div class="cfoot">tags:<i>New York</i><i>deep house</i></div>
+        </div>
+      </div>
+      <div class="story">
+        <div class="sbar"><div class="av42"></div><div class="fol">Following</div></div>
+        <div class="card"><div class="cbody">
+          <div class="sline"><div><b>hollowtide</b> bought an album.</div><div class="stamp">9 days ago</div></div>
+          <div class="artrow"><div class="art"><div class="ph">album art 300</div><div class="play"></div>
+            <div class="bpk badge"><svg width="12" height="12" viewBox="0 0 16 16"><polygon points="1,13 4,4 12,4 15,13" fill="#EF9F27"></polygon></svg><span class="n">6 you follow</span></div></div></div>
+        </div></div>
+      </div>
+    </div>
+    <div class="side">
+      <h2 class="h2s">New Releases from artists you follow</h2>
+      <div class="nrbox"><div class="nrgrid">
+        <div><div class="nr135"></div><div class="itit" style="margin-top:6px">Sands of Talamanca</div><div class="iart">by Convertible</div></div>
+        <div><div class="nr135"></div><div class="itit" style="margin-top:6px">Lantern Weather</div><div class="iart">by Marconi Union</div></div>
+        <div><div class="nr135"></div><div class="itit" style="margin-top:6px">Mirror Field</div><div class="iart">by Kaito</div></div>
+        <div><div class="nr135"></div><div class="itit" style="margin-top:6px">Slow Cartography</div><div class="iart">by Bruno Bavota</div></div>
+      </div></div>
+    </div>
+  </div>
+  <!-- rail -->
+  <div class="bpk blk" style="position:absolute;left:8px;top:166px;width:216px">
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 11px 9px;border-bottom:1px solid rgba(186,117,23,.16)">
+      <div class="bpwm"><svg width="14" height="14" viewBox="0 0 16 16"><polygon points="1,13 4,4 12,4 15,13" fill="#BA7517"></polygon></svg><span class="w">bandpass</span></div>
+      <span class="num o">84</span>
+    </div>
+    <div style="padding:11px 11px 4px"><span class="lbl">Order</span></div>
+    <div class="opt">Newest first</div>
+    <div class="opt on">Fans you follow<span class="num">7↓</span></div>
+    <div class="opt">Times bought</div>
+    <div class="opt">Supporters</div>
+    <div class="opt">Price</div>
+    <div style="padding:14px 11px 8px;margin-top:6px;border-top:1px solid rgba(186,117,23,.16)"><span class="lbl">Range</span></div>
+    <div style="display:flex;gap:5px;padding:0 11px 12px;flex-wrap:wrap"><span class="chip">24h</span><span class="chip">7d</span><span class="chip on">30d</span><span class="chip">All</span></div>
+    <div style="padding:12px 11px 8px;border-top:1px solid rgba(186,117,23,.16)"><span class="lbl">Only show</span></div>
+    <div class="opt">Not in my collection<span class="num">62</span></div>
+    <div class="opt">Purchasable<span class="num">80</span></div>
+    <div class="opt">Albums only<span class="num">41</span></div>
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:11px;border-top:1px solid rgba(186,117,23,.16)">
+      <span class="lblm">Reset</span><button class="btn">Rebuild feed</button>
+    </div>
+  </div>
+  <!-- player bar -->
+  <div class="bpk" style="position:absolute;left:0;bottom:0;width:1440px;height:76px;background:var(--bp-ink);border-top:3px solid var(--bp-ochre)">
+    <div style="height:2px;background:rgba(241,239,232,.14)"><div style="width:38%;height:2px;background:var(--bp-ochre-light)"></div></div>
+    <div style="display:flex;align-items:center;gap:14px;height:71px;padding:0 20px">
+      <div style="width:52px;height:52px;background:repeating-linear-gradient(135deg,#4a4845 0 5px,#403e3b 5px 10px);flex-shrink:0"></div>
+      <div style="width:230px">
+        <div style="font:500 13px/1.35 var(--bp-font-ui);color:var(--bp-paper);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">You Can Always Leave (Curtains)</div>
+        <div style="font:400 12px/1.35 var(--bp-font-ui);color:#9a978f">Francis Harris — Leland</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:4px;margin-left:24px">
+        <div class="ico"><svg width="13" height="11" viewBox="0 0 13 11" fill="currentColor"><polygon points="12,0 4,5.5 12,11"></polygon><rect x="0" y="0" width="2.4" height="11"></rect></svg></div>
+        <div class="ico" style="width:34px;height:34px;background:var(--bp-ochre);color:#fff"><svg width="12" height="14" viewBox="0 0 12 14" fill="currentColor"><rect x="0" y="0" width="4" height="14"></rect><rect x="8" y="0" width="4" height="14"></rect></svg></div>
+        <div class="ico"><svg width="13" height="11" viewBox="0 0 13 11" fill="currentColor"><polygon points="1,0 9,5.5 1,11"></polygon><rect x="10.6" y="0" width="2.4" height="11"></rect></svg></div>
+      </div>
+      <div class="num" style="color:#9a978f;margin-left:12px">2:41 / 7:04</div>
+      <div style="margin-left:auto;display:flex;align-items:center;gap:8px">
+        <div class="ico"><svg width="16" height="15" viewBox="0 0 24 22" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 20.5 3.2 11.7A5 5 0 0 1 10.3 4.6L12 6.3l1.7-1.7a5 5 0 0 1 7.1 7.1z"></path></svg></div>
+        <div class="ico"><svg width="15" height="15" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 2H2v10h10V8"></path><path d="M9 1h4v4M13 1 7.5 6.5"></path></svg></div>
+        <button class="btn gh" style="color:var(--bp-ochre-light)">Album · 9</button>
+        <button class="btn">Queue · 12</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 2 · IN-COLUMN ============ -->
+<div class="flabel" style="left:1560px;top:190px"><span class="n">1b · in-column</span>Toolbar over the feed + player docked in the sidebar<div class="d">Nothing floats and nothing overlays: the controls become a toolbar directly above Fan Activity, and the player takes the top of the right column as a sticky module with its queue and album views inline. Reads as part of the page rather than a layer on it, and works at any width the host works at. The cost is real estate — New Releases gets pushed down about 300 px, and the player is narrow enough that transport, metadata and queue have to stack.</div></div>
+<div class="frame" id="1b" style="left:1560px;top:380px">
+  <div class="mb"><div class="logo"></div><div class="srch">Search and discover music</div><div style="margin-left:auto;display:flex;align-items:center;gap:16px"><div class="ic"></div><div class="ic"></div><div class="av"></div></div></div>
+  <div class="mb2"><span>Digital music</span><span>Vinyl</span><span>Compact discs</span><span>Cassettes</span><span>T-shirts</span><span>Editorial</span><span>Radio</span></div>
+  <div class="corp">Bandcamp Fridays are back · artists keep 100%</div>
+  <div class="cont">
+    <div class="scol">
+      <div class="bpk" style="width:595px;margin:0 0 14px 50px;background:var(--mark-ground);border:var(--mark-border);border-left:var(--mark-edge) solid var(--bp-ochre)">
+        <div style="display:flex;align-items:center;gap:7px;padding:9px 12px;border-bottom:1px solid rgba(186,117,23,.16)">
+          <svg width="14" height="14" viewBox="0 0 16 16"><polygon points="1,13 4,4 12,4 15,13" fill="#BA7517"></polygon></svg>
+          <span class="lbl">Order feed by</span>
+          <span style="margin-left:auto" class="num o">84 stories</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;padding:10px 12px;flex-wrap:wrap">
+          <span class="chip">Newest</span><span class="chip on">Fans you follow</span><span class="chip">Times bought</span><span class="chip">Supporters</span><span class="chip">Price</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;padding:0 12px 11px">
+          <span class="lblm">Range</span>
+          <div style="flex-grow:1;height:3px;background:#e6e0d4;position:relative"><div style="position:absolute;left:0;top:0;width:46%;height:3px;background:var(--bp-ochre)"></div><div style="position:absolute;left:44%;top:-4px;width:11px;height:11px;background:var(--bp-ochre)"></div></div>
+          <span class="num">30 days</span>
+          <span style="width:1px;height:16px;background:#e0dacd"></span>
+          <span class="chip">Hide owned</span>
+        </div>
+      </div>
+      <h2 class="h2">Fan Activity</h2>
+      <div class="story">
+        <div class="sbar"><div class="av42"></div><div class="fol">Following</div></div>
+        <div class="card">
+          <div class="cbody">
+            <div class="sline"><div><b>OpenLab Radio</b> bought a track.</div><div class="stamp">6 days ago</div></div>
+            <div class="artrow">
+              <div class="art"><div class="ph">album art 300</div><div class="play"></div>
+                <div class="bpk badge"><svg width="12" height="12" viewBox="0 0 16 16"><polygon points="1,13 4,4 12,4 15,13" fill="#EF9F27"></polygon></svg><span class="n">7 you follow</span></div></div>
+              <div>
+                <div class="deets">supported by</div>
+                <div class="thumbs"><div class="t30"></div><div class="t30"></div><div class="t30"></div><div class="t30"></div><div class="t30"></div><div class="t30"></div></div>
+                <div class="deets" style="color:var(--host-link);margin-top:6px">more...</div>
+              </div>
+            </div>
+            <div class="itit">You Can Always Leave (Curtains) feat. Gry Bagøien</div>
+            <div class="iart">by Francis Harris</div>
+            <div class="prev">Preview</div>
+            <div class="acts">buy now &nbsp;·&nbsp; wishlist</div>
+            <div class="bpk inrow" style="padding-right:12px">
+              <svg class="mark" width="14" height="14" viewBox="0 0 16 16"><polygon points="1,13 4,4 12,4 15,13" fill="#BA7517"></polygon></svg>
+              <span class="t"><span class="num">7</span> fans you follow bought this · <span class="num">3</span> in the last week</span>
+              <button class="btn" style="margin-left:auto">Queue</button><button class="btn gh">All 9 tracks</button>
+            </div>
+          </div>
+          <div class="cfoot">tags:<i>New York</i><i>deep house</i></div>
+        </div>
+      </div>
+    </div>
+    <div class="side">
+      <div class="bpk blk" style="margin-bottom:16px">
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:9px 11px;border-bottom:1px solid rgba(186,117,23,.16)">
+          <div class="bpwm"><svg width="14" height="14" viewBox="0 0 16 16"><polygon points="1,13 4,4 12,4 15,13" fill="#BA7517"></polygon></svg><span class="w">bandpass</span></div>
+          <span class="lblm">Now playing</span>
+        </div>
+        <div style="display:flex;gap:11px;padding:12px 11px">
+          <div style="width:78px;height:78px;flex-shrink:0;background:repeating-linear-gradient(135deg,#e3e1dc 0 5px,#dcdad4 5px 10px)"></div>
+          <div style="min-width:0">
+            <div style="font:500 13px/1.35 var(--bp-font-ui);color:var(--bp-ink)">You Can Always Leave (Curtains)</div>
+            <div style="font:400 12px/1.4 var(--bp-font-ui);color:var(--bp-muted);margin-top:2px">Francis Harris</div>
+            <div style="font:400 12px/1.4 var(--bp-font-ui);color:var(--bp-muted)">Leland · 2016</div>
+            <div style="display:flex;gap:10px;margin-top:7px">
+              <div class="ico ink" style="width:20px;height:20px"><svg width="15" height="14" viewBox="0 0 24 22" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 20.5 3.2 11.7A5 5 0 0 1 10.3 4.6L12 6.3l1.7-1.7a5 5 0 0 1 7.1 7.1z"></path></svg></div>
+              <div class="ico ink" style="width:20px;height:20px"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 2H2v10h10V8"></path><path d="M9 1h4v4M13 1 7.5 6.5"></path></svg></div>
+            </div>
+          </div>
+        </div>
+        <div style="padding:0 11px 4px"><div style="height:3px;background:#e6e0d4"><div style="width:38%;height:3px;background:var(--bp-ochre)"></div></div>
+          <div style="display:flex;justify-content:space-between;margin-top:5px"><span class="num" style="color:var(--bp-muted)">2:41</span><span class="num" style="color:var(--bp-muted)">7:04</span></div></div>
+        <div style="display:flex;align-items:center;justify-content:center;gap:6px;padding:6px 11px 13px">
+          <div class="ico ink"><svg width="13" height="11" viewBox="0 0 13 11" fill="currentColor"><polygon points="12,0 4,5.5 12,11"></polygon><rect x="0" y="0" width="2.4" height="11"></rect></svg></div>
+          <div class="ico" style="width:32px;height:32px;background:var(--bp-ochre);color:#fff"><svg width="11" height="13" viewBox="0 0 12 14" fill="currentColor"><rect x="0" y="0" width="4" height="14"></rect><rect x="8" y="0" width="4" height="14"></rect></svg></div>
+          <div class="ico ink"><svg width="13" height="11" viewBox="0 0 13 11" fill="currentColor"><polygon points="1,0 9,5.5 1,11"></polygon><rect x="10.6" y="0" width="2.4" height="11"></rect></svg></div>
+        </div>
+        <div style="display:flex;border-top:1px solid rgba(186,117,23,.16)">
+          <div style="flex:1;padding:8px 11px;background:var(--bp-passband);font:500 11px/1.4 var(--bp-font-ui);letter-spacing:.5px;text-transform:uppercase;color:var(--bp-ink)">Up next · 12</div>
+          <div style="flex:1;padding:8px 11px;font:500 11px/1.4 var(--bp-font-ui);letter-spacing:.5px;text-transform:uppercase;color:var(--bp-muted);border-left:1px solid rgba(186,117,23,.16)">Album · 9</div>
+        </div>
+        <div>
+          <div style="display:flex;gap:9px;align-items:center;padding:8px 11px;border-top:1px solid rgba(186,117,23,.16)"><span class="num" style="color:var(--bp-ochre);width:12px">1</span><div style="width:28px;height:28px;flex-shrink:0;background:repeating-linear-gradient(135deg,#e3e1dc 0 5px,#dcdad4 5px 10px)"></div><div style="min-width:0"><div style="font:400 12px/1.3 var(--bp-font-ui);color:var(--bp-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Sands of Talamanca</div><div style="font:400 11px/1.3 var(--bp-font-ui);color:var(--bp-muted)">Convertible</div></div><span class="num" style="margin-left:auto;color:var(--bp-muted)">5:12</span></div>
+          <div style="display:flex;gap:9px;align-items:center;padding:8px 11px;border-top:1px solid rgba(186,117,23,.16)"><span class="num" style="color:var(--bp-ochre);width:12px">2</span><div style="width:28px;height:28px;flex-shrink:0;background:repeating-linear-gradient(135deg,#e3e1dc 0 5px,#dcdad4 5px 10px)"></div><div style="min-width:0"><div style="font:400 12px/1.3 var(--bp-font-ui);color:var(--bp-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Lantern Weather</div><div style="font:400 11px/1.3 var(--bp-font-ui);color:var(--bp-muted)">Marconi Union</div></div><span class="num" style="margin-left:auto;color:var(--bp-muted)">4:08</span></div>
+          <div style="display:flex;gap:9px;align-items:center;padding:8px 11px;border-top:1px solid rgba(186,117,23,.16)"><span class="num" style="color:var(--bp-ochre);width:12px">3</span><div style="width:28px;height:28px;flex-shrink:0;background:repeating-linear-gradient(135deg,#e3e1dc 0 5px,#dcdad4 5px 10px)"></div><div style="min-width:0"><div style="font:400 12px/1.3 var(--bp-font-ui);color:var(--bp-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Mirror Field</div><div style="font:400 11px/1.3 var(--bp-font-ui);color:var(--bp-muted)">Kaito</div></div><span class="num" style="margin-left:auto;color:var(--bp-muted)">6:30</span></div>
+          <div style="padding:8px 11px;border-top:1px solid rgba(186,117,23,.16)"><a href="#1b" style="font:500 12px/1.4 var(--bp-font-ui);text-decoration:none">Show all 12</a></div>
+        </div>
+      </div>
+      <h2 class="h2s">New Releases from artists you follow</h2>
+      <div class="nrbox"><div class="nrgrid">
+        <div><div class="nr135"></div><div class="itit" style="margin-top:6px">Sands of Talamanca</div><div class="iart">by Convertible</div></div>
+        <div><div class="nr135"></div><div class="itit" style="margin-top:6px">Lantern Weather</div><div class="iart">by Marconi Union</div></div>
+      </div></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 3 · OWN PAGE ============ -->
+<div class="flabel" style="left:3080px;top:190px"><span class="n">1c · own route</span>A Bandpass page beside the feed<div class="d">Stop reconstructing someone else's page: add a nav item and own the layout. One row per release instead of a 521 px card means about eight releases per screen against Bandcamp's two, and the ordering axes become sortable columns instead of a control panel. The album view is an inline row expansion, so checking the other eight tracks never leaves the list. Bandcamp's feed stays exactly as it is for when you want it. Most work, and the only direction that needs its own empty, loading and pagination states.</div></div>
+<div class="frame" id="1c" style="left:3080px;top:380px;background:#f6f5f2">
+  <div class="mb"><div class="logo"></div><div class="srch">Search and discover music</div><div style="margin-left:auto;display:flex;align-items:center;gap:16px"><div class="ic"></div><div class="ic"></div><div class="av"></div></div></div>
+  <div class="mb2" style="gap:0"><span style="padding:0 12px 0 0">Feed</span><span style="padding:0 12px">Collection</span>
+    <span class="bpk" style="display:flex;align-items:center;gap:6px;padding:18px 12px 15px;border-bottom:3px solid var(--bp-ochre);font:500 13px/1 var(--bp-font-ui);color:var(--bp-ink)"><svg width="13" height="13" viewBox="0 0 16 16"><polygon points="1,13 4,4 12,4 15,13" fill="#BA7517"></polygon></svg>Bandpass</span>
+    <span style="padding:0 12px">Wishlist</span><span style="padding:0 12px">Editorial</span></div>
+  <div style="width:975px;margin:0 auto;padding:22px 0 0;box-sizing:border-box;font-family:var(--bp-font-ui)">
+    <div style="display:flex;align-items:flex-end;justify-content:space-between;padding-bottom:16px">
+      <div>
+        <div class="bpwm" style="gap:9px"><svg width="22" height="22" viewBox="0 0 16 16"><polygon points="1,13 4,4 12,4 15,13" fill="#BA7517"></polygon></svg><span class="w" style="font-size:24px;letter-spacing:-.6px">bandpass</span></div>
+        <div style="font:400 13px/1.5 var(--bp-font-ui);color:var(--bp-muted);margin-top:5px">312 purchases by the 148 fans you follow, last 90 days</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px"><span class="num" style="color:var(--bp-muted)">synced 2 min ago</span><button class="btn gh">Refresh</button></div>
+    </div>
+    <div style="display:flex;align-items:center;gap:6px;padding:11px 14px;background:#fff;border:1px solid #e2ded4;border-left:3px solid var(--bp-ochre);box-sizing:border-box">
+      <span class="lblm">Order</span>
+      <span class="chip on">Fans you follow</span><span class="chip">Newest</span><span class="chip">Times bought</span><span class="chip">Supporters</span><span class="chip">Price</span>
+      <span style="width:1px;height:18px;background:#e6e0d4;margin:0 4px"></span>
+      <span class="lblm">Range</span><span class="chip">7d</span><span class="chip">30d</span><span class="chip on">90d</span><span class="chip">All</span>
+      <span style="margin-left:auto" class="chip">Hide owned</span><span class="chip">Group by week</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:14px;padding:10px 14px;background:var(--bp-ink);box-sizing:border-box">
+      <div style="width:40px;height:40px;flex-shrink:0;background:repeating-linear-gradient(135deg,#4a4845 0 5px,#403e3b 5px 10px)"></div>
+      <div style="display:flex;align-items:center;gap:4px">
+        <div class="ico"><svg width="13" height="11" viewBox="0 0 13 11" fill="currentColor"><polygon points="12,0 4,5.5 12,11"></polygon><rect x="0" y="0" width="2.4" height="11"></rect></svg></div>
+        <div class="ico" style="width:30px;height:30px;background:var(--bp-ochre);color:#fff"><svg width="10" height="12" viewBox="0 0 12 14" fill="currentColor"><rect x="0" y="0" width="4" height="14"></rect><rect x="8" y="0" width="4" height="14"></rect></svg></div>
+        <div class="ico"><svg width="13" height="11" viewBox="0 0 13 11" fill="currentColor"><polygon points="1,0 9,5.5 1,11"></polygon><rect x="10.6" y="0" width="2.4" height="11"></rect></svg></div>
+      </div>
+      <div style="width:250px"><div style="font:500 13px/1.35 var(--bp-font-ui);color:var(--bp-paper);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">You Can Always Leave (Curtains)</div><div style="font:400 12px/1.35 var(--bp-font-ui);color:#9a978f">Francis Harris</div></div>
+      <div style="flex-grow:1;height:3px;background:rgba(241,239,232,.16)"><div style="width:38%;height:3px;background:var(--bp-ochre-light)"></div></div>
+      <span class="num" style="color:#9a978f">2:41 / 7:04</span>
+      <div class="ico"><svg width="16" height="15" viewBox="0 0 24 22" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 20.5 3.2 11.7A5 5 0 0 1 10.3 4.6L12 6.3l1.7-1.7a5 5 0 0 1 7.1 7.1z"></path></svg></div>
+      <div class="ico"><svg width="15" height="15" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 2H2v10h10V8"></path><path d="M9 1h4v4M13 1 7.5 6.5"></path></svg></div>
+      <button class="btn gh" style="color:var(--bp-ochre-light)">Queue · 12</button>
+    </div>
+    <div style="display:flex;align-items:center;gap:14px;padding:8px 14px;background:#efece4;border:1px solid #e2ded4;border-top:0;box-sizing:border-box">
+      <span class="lblm" style="width:52px">When</span><span class="lblm" style="flex-grow:1">Release</span>
+      <span class="lblm" style="width:132px">Fans you follow ↓</span><span class="lblm" style="width:74px">Supporters</span><span class="lblm" style="width:58px">Price</span><span style="width:84px"></span>
+    </div>
+    <div style="background:#fff;border:1px solid #e2ded4;border-top:0;box-sizing:border-box">
+      <div style="display:flex;align-items:center;gap:14px;padding:9px 14px;background:var(--bp-passband-soft)">
+        <span class="num" style="width:52px;color:var(--bp-muted)">6d</span>
+        <div style="width:44px;height:44px;flex-shrink:0;background:repeating-linear-gradient(135deg,#e3e1dc 0 5px,#dcdad4 5px 10px);position:relative;margin-left:-4px"></div>
+        <div style="flex-grow:1;min-width:0"><div style="font:500 13px/1.35 var(--bp-font-ui);color:var(--bp-ink)">You Can Always Leave (Curtains) feat. Gry Bagøien</div><div style="font:400 12px/1.4 var(--bp-font-ui);color:var(--bp-muted)">Francis Harris · Scissor &amp; Thread · track from <b style="font-weight:500">Leland</b></div></div>
+        <div style="width:132px;display:flex;align-items:center;gap:5px"><div style="display:flex"><div class="t30" style="width:22px;height:22px"></div><div class="t30" style="width:22px;height:22px;margin-left:-5px"></div><div class="t30" style="width:22px;height:22px;margin-left:-5px"></div></div><span class="num o">7</span></div>
+        <span class="num" style="width:74px">1 204</span><span class="num" style="width:58px">$1.50</span>
+        <div style="width:84px;display:flex;gap:5px;justify-content:flex-end">
+          <div class="ico ink" style="width:22px;height:22px"><svg width="14" height="13" viewBox="0 0 24 22" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 20.5 3.2 11.7A5 5 0 0 1 10.3 4.6L12 6.3l1.7-1.7a5 5 0 0 1 7.1 7.1z"></path></svg></div>
+          <div class="ico ink" style="width:22px;height:22px"><svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 2H2v10h10V8"></path><path d="M9 1h4v4M13 1 7.5 6.5"></path></svg></div>
+          <div class="ico ink" style="width:22px;height:22px;color:var(--bp-ochre)"><svg width="11" height="9" viewBox="0 0 12 10" fill="currentColor"><polygon points="0,0 12,5 0,10"></polygon></svg></div>
+        </div>
+      </div>
+      <div style="border-top:1px solid #eae5da;background:var(--mark-ground);padding:4px 14px 10px 84px">
+        <div style="display:flex;align-items:center;gap:10px;padding:6px 0"><span class="num" style="width:16px;color:var(--bp-ochre)">1</span><span style="font:400 12.5px/1.4 var(--bp-font-ui);color:var(--bp-muted);flex-grow:1">Dangerdream</span><span class="num" style="color:var(--bp-muted)">6:12</span></div>
+        <div style="display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid #f0ebe0"><span class="num" style="width:16px;color:var(--bp-ochre)">2</span><span style="font:500 12.5px/1.4 var(--bp-font-ui);color:var(--bp-ink);flex-grow:1">You Can Always Leave (Curtains) — now playing</span><span class="num" style="color:var(--bp-ink)">7:04</span></div>
+        <div style="display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid #f0ebe0"><span class="num" style="width:16px;color:var(--bp-ochre)">3</span><span style="font:400 12.5px/1.4 var(--bp-font-ui);color:var(--bp-muted);flex-grow:1">Dangerdream (Nick Höppner Remix)</span><span class="num" style="color:var(--bp-muted)">8:20</span></div>
+        <div style="display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid #f0ebe0"><a href="#1c" style="font:500 12.5px/1.4 var(--bp-font-ui);text-decoration:none;margin-left:26px">Show all 9 tracks</a><span style="flex-grow:1"></span><button class="btn" style="padding:4px 9px">Queue album</button></div>
+      </div>
+      <div style="display:flex;align-items:center;gap:14px;padding:9px 14px;border-top:1px solid #eae5da"><span class="num" style="width:52px;color:var(--bp-muted)">9d</span><div style="width:44px;height:44px;flex-shrink:0;background:repeating-linear-gradient(135deg,#e3e1dc 0 5px,#dcdad4 5px 10px);margin-left:-4px"></div><div style="flex-grow:1;min-width:0"><div style="font:500 13px/1.35 var(--bp-font-ui);color:var(--bp-ink)">Sands of Talamanca</div><div style="font:400 12px/1.4 var(--bp-font-ui);color:var(--bp-muted)">Convertible · album, 9 tracks</div></div><div style="width:132px;display:flex;align-items:center;gap:5px"><div style="display:flex"><div class="t30" style="width:22px;height:22px"></div><div class="t30" style="width:22px;height:22px;margin-left:-5px"></div><div class="t30" style="width:22px;height:22px;margin-left:-5px"></div></div><span class="num o">6</span></div><span class="num" style="width:74px">842</span><span class="num" style="width:58px">$9.00</span><div style="width:84px"></div></div>
+      <div style="display:flex;align-items:center;gap:14px;padding:9px 14px;border-top:1px solid #eae5da"><span class="num" style="width:52px;color:var(--bp-muted)">11d</span><div style="width:44px;height:44px;flex-shrink:0;background:repeating-linear-gradient(135deg,#e3e1dc 0 5px,#dcdad4 5px 10px);margin-left:-4px"></div><div style="flex-grow:1;min-width:0"><div style="font:500 13px/1.35 var(--bp-font-ui);color:var(--bp-ink)">Lantern Weather</div><div style="font:400 12px/1.4 var(--bp-font-ui);color:var(--bp-muted)">Marconi Union · album, 7 tracks</div></div><div style="width:132px;display:flex;align-items:center;gap:5px"><div style="display:flex"><div class="t30" style="width:22px;height:22px"></div><div class="t30" style="width:22px;height:22px;margin-left:-5px"></div></div><span class="num o">5</span></div><span class="num" style="width:74px">2 130</span><span class="num" style="width:58px">$7.00</span><div style="width:84px"></div></div>
+      <div style="display:flex;align-items:center;gap:14px;padding:9px 14px;border-top:1px solid #eae5da"><span class="num" style="width:52px;color:var(--bp-muted)">13d</span><div style="width:44px;height:44px;flex-shrink:0;background:repeating-linear-gradient(135deg,#e3e1dc 0 5px,#dcdad4 5px 10px);margin-left:-4px"></div><div style="flex-grow:1;min-width:0"><div style="font:500 13px/1.35 var(--bp-font-ui);color:var(--bp-ink)">Mirror Field</div><div style="font:400 12px/1.4 var(--bp-font-ui);color:var(--bp-muted)">Kaito · Kompakt · album, 10 tracks</div></div><div style="width:132px;display:flex;align-items:center;gap:5px"><div style="display:flex"><div class="t30" style="width:22px;height:22px"></div><div class="t30" style="width:22px;height:22px;margin-left:-5px"></div></div><span class="num o">4</span></div><span class="num" style="width:74px">611</span><span class="num" style="width:58px">$8.00</span><div style="width:84px"></div></div>
+      <div style="display:flex;align-items:center;gap:14px;padding:9px 14px;border-top:1px solid #eae5da"><span class="num" style="width:52px;color:var(--bp-muted)">18d</span><div style="width:44px;height:44px;flex-shrink:0;background:repeating-linear-gradient(135deg,#e3e1dc 0 5px,#dcdad4 5px 10px);margin-left:-4px"></div><div style="flex-grow:1;min-width:0"><div style="font:500 13px/1.35 var(--bp-font-ui);color:var(--bp-ink)">Slow Cartography</div><div style="font:400 12px/1.4 var(--bp-font-ui);color:var(--bp-muted)">Bruno Bavota · album, 11 tracks</div></div><div style="width:132px;display:flex;align-items:center;gap:5px"><div style="display:flex"><div class="t30" style="width:22px;height:22px"></div><div class="t30" style="width:22px;height:22px;margin-left:-5px"></div></div><span class="num o">4</span></div><span class="num" style="width:74px">1 902</span><span class="num" style="width:58px">$6.00</span><div style="width:84px"></div></div>
+      <div style="display:flex;align-items:center;gap:14px;padding:9px 14px;border-top:1px solid #eae5da"><span class="num" style="width:52px;color:var(--bp-muted)">21d</span><div style="width:44px;height:44px;flex-shrink:0;background:repeating-linear-gradient(135deg,#e3e1dc 0 5px,#dcdad4 5px 10px);margin-left:-4px"></div><div style="flex-grow:1;min-width:0"><div style="font:500 13px/1.35 var(--bp-font-ui);color:var(--bp-ink)">Nightshift Cassette</div><div style="font:400 12px/1.4 var(--bp-font-ui);color:var(--bp-muted)">Hollow Tide · track from <b style="font-weight:500">Low Beam</b></div></div><div style="width:132px;display:flex;align-items:center;gap:5px"><div style="display:flex"><div class="t30" style="width:22px;height:22px"></div><div class="t30" style="width:22px;height:22px;margin-left:-5px"></div></div><span class="num o">3</span></div><span class="num" style="width:74px">327</span><span class="num" style="width:58px">$1.00</span><div style="width:84px"></div></div>
+      <div style="padding:11px 14px;border-top:1px solid #eae5da;display:flex;align-items:center;gap:12px"><button class="btn gh">Load 20 more</button><span class="num" style="color:var(--bp-muted)">showing 7 of 312</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ player states ============ -->
+<div class="flabel" style="left:40px;top:1560px"><span class="n">player detail</span>Queue and album views on the fixed bar (direction 1a)<div class="d">Both drawers open upward from the bar and close on Escape or a second click, so the feed behind them never reflows. The album view answers the case where the story shows one track but you want to hear the other eight.</div></div>
+<div class="frame" style="left:40px;top:1680px;width:1440px;height:390px;background:#f0f0f0;display:flex;align-items:flex-end">
+  <div class="bpk" style="width:1440px;background:var(--bp-ink);border-top:3px solid var(--bp-ochre)">
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:11px 20px 9px">
+      <div style="display:flex;align-items:center;gap:10px"><span class="lbl" style="color:var(--bp-ochre-light)">Up next</span><span class="num" style="color:#9a978f">12 tracks · 58 min</span></div>
+      <div style="display:flex;gap:8px"><button class="btn gh" style="color:var(--bp-ochre-light)">Clear</button><button class="btn gh" style="color:var(--bp-ochre-light)">Shuffle</button></div>
+    </div>
+    <div style="padding:0 20px 10px;display:grid;grid-template-columns:1fr 1fr;gap:0 40px">
+      <div style="display:flex;align-items:center;gap:11px;padding:7px 0;border-top:1px solid rgba(241,239,232,.1)"><span class="num" style="width:16px;color:var(--bp-ochre-light)">1</span><div style="width:30px;height:30px;background:repeating-linear-gradient(135deg,#4a4845 0 5px,#403e3b 5px 10px)"></div><div style="flex-grow:1"><div style="font:400 13px/1.35 var(--bp-font-ui);color:var(--bp-paper)">Sands of Talamanca</div><div style="font:400 11px/1.3 var(--bp-font-ui);color:#9a978f">Convertible</div></div><span class="num" style="color:#9a978f">5:12</span></div>
+      <div style="display:flex;align-items:center;gap:11px;padding:7px 0;border-top:1px solid rgba(241,239,232,.1)"><span class="num" style="width:16px;color:var(--bp-ochre-light)">2</span><div style="width:30px;height:30px;background:repeating-linear-gradient(135deg,#4a4845 0 5px,#403e3b 5px 10px)"></div><div style="flex-grow:1"><div style="font:400 13px/1.35 var(--bp-font-ui);color:var(--bp-paper)">Lantern Weather</div><div style="font:400 11px/1.3 var(--bp-font-ui);color:#9a978f">Marconi Union</div></div><span class="num" style="color:#9a978f">4:08</span></div>
+      <div style="display:flex;align-items:center;gap:11px;padding:7px 0;border-top:1px solid rgba(241,239,232,.1)"><span class="num" style="width:16px;color:var(--bp-ochre-light)">3</span><div style="width:30px;height:30px;background:repeating-linear-gradient(135deg,#4a4845 0 5px,#403e3b 5px 10px)"></div><div style="flex-grow:1"><div style="font:400 13px/1.35 var(--bp-font-ui);color:var(--bp-paper)">Mirror Field</div><div style="font:400 11px/1.3 var(--bp-font-ui);color:#9a978f">Kaito</div></div><span class="num" style="color:#9a978f">6:30</span></div>
+      <div style="display:flex;align-items:center;gap:11px;padding:7px 0;border-top:1px solid rgba(241,239,232,.1)"><span class="num" style="width:16px;color:var(--bp-ochre-light)">4</span><div style="width:30px;height:30px;background:repeating-linear-gradient(135deg,#4a4845 0 5px,#403e3b 5px 10px)"></div><div style="flex-grow:1"><div style="font:400 13px/1.35 var(--bp-font-ui);color:var(--bp-paper)">Slow Cartography</div><div style="font:400 11px/1.3 var(--bp-font-ui);color:#9a978f">Bruno Bavota</div></div><span class="num" style="color:#9a978f">3:44</span></div>
+    </div>
+    <div style="height:2px;background:rgba(241,239,232,.14);border-top:1px solid rgba(241,239,232,.1)"><div style="width:38%;height:2px;background:var(--bp-ochre-light)"></div></div>
+    <div style="display:flex;align-items:center;gap:14px;height:71px;padding:0 20px">
+      <div style="width:52px;height:52px;background:repeating-linear-gradient(135deg,#4a4845 0 5px,#403e3b 5px 10px);flex-shrink:0"></div>
+      <div style="width:230px"><div style="font:500 13px/1.35 var(--bp-font-ui);color:var(--bp-paper);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">You Can Always Leave (Curtains)</div><div style="font:400 12px/1.35 var(--bp-font-ui);color:#9a978f">Francis Harris — Leland</div></div>
+      <div style="display:flex;align-items:center;gap:4px;margin-left:24px">
+        <div class="ico"><svg width="13" height="11" viewBox="0 0 13 11" fill="currentColor"><polygon points="12,0 4,5.5 12,11"></polygon><rect x="0" y="0" width="2.4" height="11"></rect></svg></div>
+        <div class="ico" style="width:34px;height:34px;background:var(--bp-ochre);color:#fff"><svg width="12" height="14" viewBox="0 0 12 14" fill="currentColor"><rect x="0" y="0" width="4" height="14"></rect><rect x="8" y="0" width="4" height="14"></rect></svg></div>
+        <div class="ico"><svg width="13" height="11" viewBox="0 0 13 11" fill="currentColor"><polygon points="1,0 9,5.5 1,11"></polygon><rect x="10.6" y="0" width="2.4" height="11"></rect></svg></div>
+      </div>
+      <div class="num" style="color:#9a978f;margin-left:12px">2:41 / 7:04</div>
+      <div style="margin-left:auto;display:flex;align-items:center;gap:8px">
+        <div class="ico"><svg width="16" height="15" viewBox="0 0 24 22" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 20.5 3.2 11.7A5 5 0 0 1 10.3 4.6L12 6.3l1.7-1.7a5 5 0 0 1 7.1 7.1z"></path></svg></div>
+        <div class="ico"><svg width="15" height="15" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 2H2v10h10V8"></path><path d="M9 1h4v4M13 1 7.5 6.5"></path></svg></div>
+        <button class="btn gh" style="color:var(--bp-ochre-light)">Album · 9</button>
+        <button class="btn">Queue · 12</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="frame" style="left:1560px;top:1680px;width:1440px;height:390px;background:#f0f0f0;display:flex;align-items:flex-end">
+  <div class="bpk" style="width:1440px;background:var(--bp-ink);border-top:3px solid var(--bp-ochre)">
+    <div style="display:flex;align-items:center;gap:16px;padding:13px 20px 11px">
+      <div style="width:44px;height:44px;background:repeating-linear-gradient(135deg,#4a4845 0 5px,#403e3b 5px 10px);flex-shrink:0"></div>
+      <div><div style="font:500 14px/1.3 var(--bp-font-ui);color:var(--bp-paper)">Leland</div><div style="font:400 12px/1.4 var(--bp-font-ui);color:#9a978f">Francis Harris · Scissor &amp; Thread · 2016 · 9 tracks</div></div>
+      <div style="margin-left:auto;display:flex;gap:8px"><button class="btn gh" style="color:var(--bp-ochre-light)">Open on Bandcamp</button><button class="btn gh" style="color:var(--bp-ochre-light)">Wishlist album</button><button class="btn">Queue all</button></div>
+    </div>
+    <div style="padding:0 20px 10px;display:grid;grid-template-columns:1fr 1fr;gap:0 40px">
+      <div style="display:flex;align-items:center;gap:11px;padding:6px 0;border-top:1px solid rgba(241,239,232,.1)"><span class="num" style="width:16px;color:#9a978f">1</span><span style="flex-grow:1;font:400 13px/1.35 var(--bp-font-ui);color:var(--bp-paper)">Dangerdream</span><span class="num" style="color:#9a978f">6:12</span></div>
+      <div style="display:flex;align-items:center;gap:11px;padding:6px 0;border-top:1px solid rgba(241,239,232,.1)"><span class="num" style="width:16px;color:#9a978f">6</span><span style="flex-grow:1;font:400 13px/1.35 var(--bp-font-ui);color:var(--bp-paper)">Snake Hymn</span><span class="num" style="color:#9a978f">5:02</span></div>
+      <div style="display:flex;align-items:center;gap:11px;padding:6px 0;border-top:1px solid rgba(241,239,232,.1);background:rgba(186,117,23,.22)"><span class="num" style="width:16px;color:var(--bp-ochre-light);padding-left:4px">2</span><span style="flex-grow:1;font:500 13px/1.35 var(--bp-font-ui);color:var(--bp-paper)">You Can Always Leave (Curtains)</span><span class="num" style="color:var(--bp-paper);padding-right:4px">7:04</span></div>
+      <div style="display:flex;align-items:center;gap:11px;padding:6px 0;border-top:1px solid rgba(241,239,232,.1)"><span class="num" style="width:16px;color:#9a978f">7</span><span style="flex-grow:1;font:400 13px/1.35 var(--bp-font-ui);color:var(--bp-paper)">Radiant Mirror</span><span class="num" style="color:#9a978f">4:31</span></div>
+      <div style="display:flex;align-items:center;gap:11px;padding:6px 0;border-top:1px solid rgba(241,239,232,.1)"><span class="num" style="width:16px;color:#9a978f">3</span><span style="flex-grow:1;font:400 13px/1.35 var(--bp-font-ui);color:var(--bp-paper)">Dangerdream (Nick Höppner Remix)</span><span class="num" style="color:#9a978f">8:20</span></div>
+      <div style="display:flex;align-items:center;gap:11px;padding:6px 0;border-top:1px solid rgba(241,239,232,.1)"><span class="num" style="width:16px;color:#9a978f">8</span><span style="flex-grow:1;font:400 13px/1.35 var(--bp-font-ui);color:var(--bp-paper)">Lean Season</span><span class="num" style="color:#9a978f">6:47</span></div>
+      <div style="display:flex;align-items:center;gap:11px;padding:6px 0;border-top:1px solid rgba(241,239,232,.1)"><span class="num" style="width:16px;color:#9a978f">4</span><span style="flex-grow:1;font:400 13px/1.35 var(--bp-font-ui);color:var(--bp-paper)">Cloudless</span><span class="num" style="color:#9a978f">5:55</span></div>
+      <div style="display:flex;align-items:center;gap:11px;padding:6px 0;border-top:1px solid rgba(241,239,232,.1)"><span class="num" style="width:16px;color:#9a978f">9</span><span style="flex-grow:1;font:400 13px/1.35 var(--bp-font-ui);color:var(--bp-paper)">Leland (Reprise)</span><span class="num" style="color:#9a978f">3:18</span></div>
+    </div>
+    <div style="height:2px;background:rgba(241,239,232,.14);border-top:1px solid rgba(241,239,232,.1)"><div style="width:38%;height:2px;background:var(--bp-ochre-light)"></div></div>
+    <div style="display:flex;align-items:center;gap:14px;height:71px;padding:0 20px">
+      <div style="width:52px;height:52px;background:repeating-linear-gradient(135deg,#4a4845 0 5px,#403e3b 5px 10px);flex-shrink:0"></div>
+      <div style="width:230px"><div style="font:500 13px/1.35 var(--bp-font-ui);color:var(--bp-paper);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">You Can Always Leave (Curtains)</div><div style="font:400 12px/1.35 var(--bp-font-ui);color:#9a978f">Francis Harris — Leland</div></div>
+      <div style="display:flex;align-items:center;gap:4px;margin-left:24px">
+        <div class="ico"><svg width="13" height="11" viewBox="0 0 13 11" fill="currentColor"><polygon points="12,0 4,5.5 12,11"></polygon><rect x="0" y="0" width="2.4" height="11"></rect></svg></div>
+        <div class="ico" style="width:34px;height:34px;background:var(--bp-ochre);color:#fff"><svg width="12" height="14" viewBox="0 0 12 14" fill="currentColor"><rect x="0" y="0" width="4" height="14"></rect><rect x="8" y="0" width="4" height="14"></rect></svg></div>
+        <div class="ico"><svg width="13" height="11" viewBox="0 0 13 11" fill="currentColor"><polygon points="1,0 9,5.5 1,11"></polygon><rect x="10.6" y="0" width="2.4" height="11"></rect></svg></div>
+      </div>
+      <div class="num" style="color:#9a978f;margin-left:12px">2:41 / 7:04</div>
+      <div style="margin-left:auto;display:flex;align-items:center;gap:8px">
+        <div class="ico"><svg width="16" height="15" viewBox="0 0 24 22" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 20.5 3.2 11.7A5 5 0 0 1 10.3 4.6L12 6.3l1.7-1.7a5 5 0 0 1 7.1 7.1z"></path></svg></div>
+        <div class="ico"><svg width="15" height="15" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 2H2v10h10V8"></path><path d="M9 1h4v4M13 1 7.5 6.5"></path></svg></div>
+        <button class="btn">Album · 9</button>
+        <button class="btn gh" style="color:var(--bp-ochre-light)">Queue · 12</button>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,116 @@
+<!-- @dsCard group="Kit" name="Assembled · direction 1A" subtitle="Every kit piece on the real feed geometry" viewport="1440x1140" -->
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Assembled · direction 1A</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600&family=Inter:wght@400;500&family=IBM+Plex+Mono&display=swap">
+<link rel="stylesheet" href="host-replica.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="demo-data.js"></script>
+<script src="../_ds_bundle.js"></script>
+<style>body{margin:0}a{color:#BA7517}a:hover{color:#8f5911}</style>
+</head>
+<body>
+<div class="hpage" style="position:relative;width:1440px;height:1140px;overflow:hidden">
+  <div class="mb"><div class="logo"></div><div class="srch">Search and discover music</div><div style="margin-left:auto;display:flex;align-items:center;gap:16px"><div class="ic"></div><div class="ic"></div><div class="av"></div></div></div>
+  <div class="mb2"><span>Digital music</span><span>Vinyl</span><span>Compact discs</span><span>Cassettes</span><span>T-shirts</span><span>Editorial</span><span>Radio</span></div>
+  <div class="corp">Bandcamp Fridays are back · artists keep 100%</div>
+  <div class="cont">
+    <div class="scol">
+      <div id="receipt" style="width:595px;margin:0 0 12px 50px"></div>
+      <h2 class="h2">Fan Activity</h2>
+      <div class="story">
+        <div class="sbar"><div class="av42"></div><div class="fol">Following</div></div>
+        <div class="card">
+          <div class="cbody">
+            <div class="sline"><div><b>OpenLab Radio</b> bought a track.</div><div class="stamp">6 days ago</div></div>
+            <div class="artrow">
+              <div class="art"><div class="ph">album art 300</div><div class="play"></div><div id="badge1"></div><div id="tracks1"></div></div>
+              <div>
+                <div class="deets">supported by</div>
+                <div class="thumbs"><div class="t30"></div><div class="t30"></div><div class="t30"></div><div class="t30"></div><div class="t30"></div><div class="t30"></div></div>
+                <div class="deets" style="color:#0687f5;margin-top:6px">more...</div>
+              </div>
+            </div>
+            <div class="itit">You Can Always Leave (Curtains) feat. Gry Bagøien</div>
+            <div class="iart">by Francis Harris</div>
+            <div class="prev">Preview</div>
+            <div class="acts">buy now &nbsp;·&nbsp; wishlist</div>
+          </div>
+          <div class="cfoot">tags:<i>New York</i><i>deep house</i></div>
+        </div>
+      </div>
+      <div class="story">
+        <div class="sbar"><div class="av42"></div><div class="fol">Following</div></div>
+        <div class="card"><div class="cbody">
+          <div class="sline"><div><b>hollowtide</b> bought an album.</div><div class="stamp">9 days ago</div></div>
+          <div class="artrow"><div class="art"><div class="ph">album art 300</div><div class="play"></div><div id="badge2"></div><div id="tracks2"></div></div></div>
+        </div></div>
+      </div>
+    </div>
+    <div class="side">
+      <h2 class="h2s">New Releases from artists you follow</h2>
+      <div class="nrbox"><div class="nrgrid">
+        <div><div class="nr135"></div><div class="itit" style="margin-top:6px">Sands of Talamanca</div><div class="iart">by Convertible</div></div>
+        <div><div class="nr135"></div><div class="itit" style="margin-top:6px">Lantern Weather</div><div class="iart">by Marconi Union</div></div>
+        <div><div class="nr135"></div><div class="itit" style="margin-top:6px">Mirror Field</div><div class="iart">by Kaito</div></div>
+        <div><div class="nr135"></div><div class="itit" style="margin-top:6px">Slow Cartography</div><div class="iart">by Bruno Bavota</div></div>
+      </div></div>
+    </div>
+  </div>
+  <div id="rail" style="position:absolute;left:8px;top:166px"></div>
+  <div id="player" style="position:absolute;left:0;right:0;bottom:0"></div>
+</div>
+<script>
+const h = React.createElement;
+const NS = window.BandpassDesignSystem_a6f1cc;
+const D = window.BPDEMO;
+const { PlayerBar, QueueDrawer, AlbumDrawer, FilterRail, StoryBadge, TrackCount, FeedReceipt } = NS;
+
+ReactDOM.createRoot(document.getElementById('badge1')).render(h(StoryBadge, { supporters: 1204, following: 7 }));
+ReactDOM.createRoot(document.getElementById('tracks1')).render(h(TrackCount, { count: 9, itemType: 'track' }));
+ReactDOM.createRoot(document.getElementById('badge2')).render(h(StoryBadge, { supporters: 842, following: 6 }));
+ReactDOM.createRoot(document.getElementById('tracks2')).render(h(TrackCount, { count: 9, itemType: 'album' }));
+ReactDOM.createRoot(document.getElementById('receipt')).render(h(FeedReceipt, { orderLabel: 'fans you follow', rangeLabel: 'last 30 days', shown: 84, total: 312 }));
+
+function Rail() {
+  const [s, set] = React.useState({ order: 'follow', range: '30d', filters: D.filters, fans: D.fans, other: true, newOnly: true, dirty: false });
+  const up = (o) => set(Object.assign({}, s, o, { dirty: true }));
+  return h(FilterRail, {
+    orders: D.orders, order: s.order, ranges: D.ranges, range: s.range, filters: s.filters,
+    fans: s.fans, otherFans: D.otherFans, otherCount: D.otherCount, otherOn: s.other,
+    newOnly: s.newOnly, newCount: D.newCount, onNewOnly: (on) => up({ newOnly: on }),
+    shown: 84, total: 312, dirty: s.dirty, fanListHeight: 152,
+    onFan: (id, on) => up({ fans: s.fans.map(f => f.id === id ? Object.assign({}, f, { on: on }) : f) }),
+    onFansAll: (on) => up({ fans: s.fans.map(f => Object.assign({}, f, { on: on })), other: on }),
+    onFanOnly: (id) => up({ fans: s.fans.map(f => Object.assign({}, f, { on: f.id === id })), other: false }),
+    onOther: (on) => up({ other: on }),
+    onOrder: (id) => up({ order: id }), onRange: (id) => up({ range: id }),
+    onFilter: (id, on) => up({ filters: s.filters.map(f => f.id === id ? Object.assign({}, f, { on: on }) : f) }),
+    onReset: () => set({ order: 'new', range: 'all', filters: D.filters, fans: D.fans, other: true, newOnly: false, dirty: false }),
+    onApply: () => set(Object.assign({}, s, { dirty: false })),
+  });
+}
+ReactDOM.createRoot(document.getElementById('rail')).render(h(Rail));
+
+function Player() {
+  const [s, set] = React.useState({ pos: 161, playing: true, drawer: 'none', wish: false, queue: D.queue, cur: 2 });
+  const up = (o) => set(Object.assign({}, s, o));
+  const drawer = s.drawer === 'queue'
+    ? h(QueueDrawer, { tracks: s.queue, onClear: () => up({ queue: [] }), onRemove: (t) => up({ queue: s.queue.filter(x => x !== t) }) })
+    : s.drawer === 'album'
+    ? h(AlbumDrawer, { album: D.album, tracks: D.albumTracks, currentId: s.cur, onPlayTrack: (t) => up({ cur: t.id, pos: 0 }) })
+    : null;
+  return h(PlayerBar, {
+    track: D.track, position: s.pos, buffered: .62, playing: s.playing, wishlisted: s.wish,
+    queueCount: s.queue.length, albumCount: D.albumTracks.length, drawer: s.drawer, fixed: false,
+    onPlayPause: () => up({ playing: !s.playing }), onSeek: (v) => up({ pos: v }),
+    onWishlist: () => up({ wish: !s.wish }), onDrawer: (d) => up({ drawer: d }),
+  }, drawer);
+}
+ReactDOM.createRoot(document.getElementById('player')).render(h(Player));
+</script>
+</body>
+</html>

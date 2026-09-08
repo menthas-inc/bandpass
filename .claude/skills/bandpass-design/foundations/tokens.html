@@ -1,0 +1,77 @@
+<!-- @dsCard group="Foundations" name="Tokens" subtitle="Every custom property in styles.css, read live" viewport="1400x1580" -->
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Tokens</title>
+<link rel="stylesheet" href="../styles.css">
+<style>
+body{margin:0;background:var(--bp-paper);color:var(--bp-ink);font-family:var(--bp-font-ui)}
+a{color:var(--bp-ochre)}a:hover{color:#8f5911}
+h1{font:var(--bp-h1);margin:0}
+p{font:var(--bp-small);color:var(--bp-muted);margin:0;max-width:92ch;text-wrap:pretty}
+.wrap{display:flex;flex-direction:column;gap:18px;width:1400px;padding:26px 30px;box-sizing:border-box}
+.grid{column-count:3;column-gap:18px}
+.grp{background:#fff;border:1px solid #ded9cf;break-inside:avoid;margin-bottom:18px}
+.grp h2{font:var(--bp-micro);letter-spacing:.5px;text-transform:uppercase;color:var(--bp-ochre);margin:0;padding:11px 14px;border-bottom:1px solid #ece7dd}
+.row{display:flex;align-items:flex-start;gap:10px;padding:7px 14px;border-bottom:1px solid #f2eee5}
+.row:last-child{border-bottom:0}
+.sw{width:22px;height:22px;flex-shrink:0;border:1px solid rgba(0,0,0,.12)}
+.meta{display:flex;flex-direction:column;gap:1px;min-width:0;flex-grow:1}
+.nm{font:12px/1.4 var(--bp-font-numeric);color:var(--bp-ink);overflow-wrap:anywhere}
+.vl{font:12px/1.4 var(--bp-font-numeric);color:var(--bp-muted);overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div style="display:flex;flex-direction:column;gap:7px">
+<h1>Tokens</h1>
+<p>Read out of <code style="font:12px var(--bp-font-numeric)">styles.css</code> at load, so this page cannot go stale. <b style="font-weight:500">--bp-*</b> is Bandpass. <b style="font-weight:500">--host-*</b> is Bandcamp's own, measured on the fan feed 2026-09-07 — those are for matching the page, not for styling our own UI. <b style="font-weight:500">--mark-*</b> and the kit metrics are the injection convention and the built components' geometry; the kit mirrors them inline in <code style="font:12px var(--bp-font-numeric)">kit/theme.js</code>.</p>
+</div>
+<div class="grid" id="g"></div>
+</div>
+<script>
+// Order matters: each group claims what earlier groups left, so the type and metric
+// tests run before the catch-all colour groups.
+const GROUPS = [
+  { key: 'Brand type', test: (n) => /^--bp-(font|display|h1|body|small|micro)/.test(n) },
+  { key: 'Brand colour', test: (n) => /^--bp-/.test(n) },
+  { key: 'Host type', test: (n) => /^--host-(font|body|story|item|meta|stamp)$/.test(n) },
+  { key: 'Host metrics', test: (n) => /^--host-(container|stories-col|card-w|sidebar|gutter|card-pad|card-gap|art|menubar|radius)$/.test(n) },
+  { key: 'Host colour', test: (n) => /^--host-/.test(n) },
+  { key: 'Injection marker', test: (n) => /^--mark-/.test(n) },
+  { key: 'Player + scrubber', test: (n) => /^--(player|scrub|drawer)/.test(n) },
+  { key: 'Rail + chips', test: (n) => /^--(rail|chip)/.test(n) },
+];
+const isColour = (v) => /^(#|rgb|oklch|hsl)/.test(v.trim());
+const all = [];
+for (const sheet of document.styleSheets) {
+  let rules; try { rules = sheet.cssRules; } catch (e) { continue; }
+  for (const r of rules) {
+    if (!r.style || !r.selectorText) continue;
+    for (const n of r.style) if (n.startsWith('--')) all.push([n, r.style.getPropertyValue(n).trim()]);
+  }
+}
+const seen = new Set();
+const g = document.getElementById('g');
+const row = ([n, v]) => '<div class="row">' + (isColour(v) ? '<span class="sw" style="background:' + v + '"></span>' : '') +
+  '<div class="meta"><span class="nm">' + n + '</span><span class="vl">' + v.replace(/</g, '&lt;') + '</span></div></div>';
+for (const grp of GROUPS) {
+  const rows = all.filter(([n]) => !seen.has(n) && grp.test(n));
+  if (!rows.length) continue;
+  rows.forEach(([n]) => seen.add(n));
+  const el = document.createElement('div');
+  el.className = 'grp';
+  el.innerHTML = '<h2>' + grp.key + '</h2>' + rows.map(row).join('');
+  g.appendChild(el);
+}
+const leftover = all.filter(([n]) => !seen.has(n));
+if (leftover.length) {
+  const el = document.createElement('div');
+  el.className = 'grp';
+  el.innerHTML = '<h2>Ungrouped</h2>' + leftover.map(row).join('');
+  g.appendChild(el);
+}
+</script>
+</body>
+</html>

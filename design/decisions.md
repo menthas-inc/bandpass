@@ -16,3 +16,10 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact** is the field that matters. It is the instruction to whoever updates the design system on its next sync. `none` is a valid value; a missing field is not.
 
 ## Log
+
+### 2026-09-08 · Direction 1A: Bandpass stays in the margins
+**Surface:** Host page (feed)
+**Was:** Three candidates in the design system's `explorations/feed-directions.html`: 1A margins, 1B toolbar over the feed with the player docked in the sidebar, 1C a Bandpass route beside the feed.
+**Is:** 1A. `FilterRail` fixed in the left gutter, `PlayerBar` fixed at the bottom with `QueueDrawer` and `AlbumDrawer` opening upward, `FeedReceipt` above the story list, `StoryBadge` and `TrackCount` on the art. The scrubber was promoted to a full-width row of its own. Bandcamp's 975 px block never moves.
+**Why:** Cheapest to build, nothing of Bandcamp's is pushed below the fold, and the off switch is honest. Costs 104 px of feed to the bar and hides the rail under about 1250 px.
+**Design system impact:** none; this is the design system's own decision, recorded here so the code side has it. Open questions it leaves for engineering are in `docs/tech/decisions.md` (playback continuity across navigation, the seen rule).

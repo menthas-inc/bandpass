@@ -1,0 +1,93 @@
+<!-- @dsCard group="Foundations" name="Marking what Bandpass adds" subtitle="Ochre is the tell — three tiers, rendered from the kit" viewport="1400x950" -->
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Marking what Bandpass adds</title>
+<link rel="stylesheet" href="../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="../_ds_bundle.js"></script>
+<style>
+body{margin:0;background:var(--bp-paper);color:var(--bp-ink);font-family:var(--bp-font-ui)}
+a{color:var(--bp-ochre)}a:hover{color:#8f5911}
+h1{font:var(--bp-h1);margin:0}
+h2{font:var(--bp-micro);letter-spacing:.4px;text-transform:uppercase;color:var(--bp-muted);margin:0}
+p{font:var(--bp-small);color:var(--bp-muted);margin:0;max-width:96ch;text-wrap:pretty}
+code{font:12px var(--bp-font-numeric);background:#e7e3d9;padding:0 4px}
+.wrap{display:flex;flex-direction:column;gap:20px;width:1400px;padding:26px 30px;box-sizing:border-box}
+.rules{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:#ded9cf;border:1px solid #ded9cf}
+.rule{background:#fff;padding:14px 16px;display:flex;flex-direction:column;gap:6px}
+.rule .k{font:var(--bp-micro);letter-spacing:.4px;text-transform:uppercase;color:var(--bp-ochre)}
+.rule .v{font:var(--bp-small);color:var(--bp-ink)}
+.tiers{display:grid;grid-template-columns:320px minmax(0,1fr) 360px;gap:20px;align-items:start}
+.tier{display:flex;flex-direction:column;gap:12px}
+.tier .hd{display:flex;flex-direction:column;gap:3px}
+.tier .n{font:var(--bp-micro);letter-spacing:.5px;text-transform:uppercase;color:var(--bp-ochre)}
+.tier .t{font:500 15px/1.3 var(--bp-font-ui);color:var(--bp-ink)}
+.tier .c{font:12px/1.4 var(--bp-font-numeric);color:var(--bp-muted)}
+.tier .d{font:400 12.5px/1.5 var(--bp-font-ui);color:var(--bp-muted);text-wrap:pretty}
+.stage{background:var(--host-page);padding:16px;display:flex;justify-content:center;align-items:flex-start;min-height:320px;box-sizing:border-box}
+.art{width:300px;height:300px;position:relative;background:repeating-linear-gradient(135deg,#e3e1dc 0 6px,#dcdad4 6px 12px);display:flex;align-items:flex-end}
+.art .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:11px/14px var(--bp-font-numeric);color:#8d8a83}
+.art .play{width:30px;height:30px;background:#1f1d1a;margin:8px;position:relative;z-index:1}
+.hostcard{width:340px;background:#fff;padding:15px;box-sizing:border-box;font-family:var(--host-font)}
+.hostcard .sline{font:var(--host-story);color:var(--host-card-text)}
+.hostcard .sline b{color:var(--host-title)}
+.donts{display:flex;flex-direction:row;gap:1px;background:#ded9cf;border:1px solid #ded9cf}
+.dont{background:#fff;padding:12px 16px;flex:1;font:400 12.5px/1.45 var(--bp-font-ui);color:var(--bp-muted)}
+.dont b{color:var(--bp-ink);font-weight:500}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div style="display:flex;flex-direction:column;gap:7px">
+<h1>Marking what Bandpass adds</h1>
+<p>Everything the extension injects has to be legible as ours at a glance, on a page whose only accent is Bandcamp's link blue. Ochre carries that job alone: no second accent, no shadows, no radius, no gradient. Host values live in <code>--host-*</code>, ours in <code>--bp-*</code>. The specimens below are the real kit components, so this page cannot drift from what ships.</p>
+</div>
+<div class="rules">
+<div class="rule"><div class="k">The tell</div><div class="v">A 3&nbsp;px ochre edge on any block or row we own — top edge for blocks, left edge for rows.</div></div>
+<div class="rule"><div class="k">Our actions are ochre</div><div class="v">Never <span style="color:var(--host-link)">#0687f5</span>. Blue means the click goes to Bandcamp; ochre means it goes to us.</div></div>
+<div class="rule"><div class="k">Ground</div><div class="v">Warm off-white <code>#FDFBF6</code> against the host's pure white, or passband tint at 9% for inline rows.</div></div>
+<div class="rule"><div class="k">Type switches too</div><div class="v">Inter for our copy, Plex Mono for any number we compute. Helvetica Neue stays Bandcamp's.</div></div>
+</div>
+<h2>Three tiers</h2>
+<div class="tiers">
+  <div class="tier">
+    <div class="hd"><span class="n">Tier 1 · block we own</span><span class="t">Ochre top edge, own ground</span><span class="c">FilterRail · PlayerBar</span></div>
+    <div class="stage"><div id="t1"></div></div>
+    <div class="d">A whole module in a gutter, a sidebar or a fixed bar. Ochre top edge, ochre hairline border, warm ground, a header carrying the mark and the wordmark. Our type throughout, and our own layout rules rather than the host's.</div>
+  </div>
+  <div class="tier">
+    <div class="hd"><span class="n">Tier 2 · row on a host surface</span><span class="t">Ochre left edge, passband tint</span><span class="c">FeedReceipt</span></div>
+    <div class="stage" style="align-items:center"><div style="width:570px"><div id="t2"></div><div class="hostcard" style="margin-top:12px;width:570px"><div class="sline"><b>OpenLab Radio</b> bought a track.</div></div></div></div>
+    <div class="d">No container of its own — it borrows the surface it sits on. Left ochre edge, 9% tint, the mark leading the row, our links and buttons in ochre. Always adjacent to what it describes, and always carrying the way back to the host's own behaviour.</div>
+  </div>
+  <div class="tier">
+    <div class="hd"><span class="n">Tier 3 · glyph on host content</span><span class="t">One ink chip, nothing else touched</span><span class="c">StoryBadge · TrackCount</span></div>
+    <div class="stage"><div class="art"><div class="ph">album art 300</div><div class="play"></div><div id="t3a"></div><div id="t3b"></div></div></div>
+    <div class="d">The host element is left exactly as it was apart from a small ink chip carrying the mark and a number we computed. For scores, counts and flags where a whole row would be too loud, and where the layout must not move.</div>
+  </div>
+</div>
+<h2>Don't</h2>
+<div class="donts">
+<div class="dont"><b>Don't tint the host's own controls.</b> Bandcamp's buy now and wishlist links stay blue and stay where they are.</div>
+<div class="dont"><b>Don't use ochre as decoration.</b> If it isn't marking something we added or something we can click, it isn't ochre.</div>
+<div class="dont"><b>Don't add radius, shadow or a second accent.</b> The page has none of the three, and each one reads as a different application bolted on.</div>
+<div class="dont"><b>Don't put the mark below 13 px.</b> Under that the passband closes and it reads as a triangle; drop the glyph and keep the edge instead.</div>
+</div>
+</div>
+<script>
+const h = React.createElement;
+const { FilterRail, FeedReceipt, StoryBadge, TrackCount } = window.BandpassDesignSystem_a6f1cc;
+ReactDOM.createRoot(document.getElementById('t1')).render(h(FilterRail, {
+  newOnly: true, newCount: 47, onNewOnly: function () {}, shown: 84, total: 312,
+  orders: [{ id: 'new', label: 'Newest first' }, { id: 'follow', label: 'Fans you follow', count: '7↓' }, { id: 'bought', label: 'Times bought' }],
+  order: 'follow',
+}));
+ReactDOM.createRoot(document.getElementById('t2')).render(h(FeedReceipt, { orderLabel: 'fans you follow', rangeLabel: 'last 30 days', shown: 84, total: 312 }));
+ReactDOM.createRoot(document.getElementById('t3a')).render(h(StoryBadge, { supporters: 1204, following: 7 }));
+ReactDOM.createRoot(document.getElementById('t3b')).render(h(TrackCount, { count: 9, itemType: 'album' }));
+</script>
+</body>
+</html>

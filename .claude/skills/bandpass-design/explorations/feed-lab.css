@@ -1,0 +1,74 @@
+/* Host-page replica + Bandpass injection kit, for exploration frames only.
+   Not part of the shipped system — promote whatever wins into a component. */
+@import url("../styles.css");
+.frame{position:absolute;width:1440px;height:1080px;overflow:hidden;background:var(--host-page);font-family:var(--host-font);box-shadow:0 0 0 1px #cfcac2}
+.flabel{position:absolute;width:1000px;font:500 15px/1.3 var(--bp-font-ui);color:var(--bp-ink)}
+.flabel .n{font:12px/1 var(--bp-font-numeric);color:var(--bp-ochre);letter-spacing:.6px;text-transform:uppercase;display:block;margin-bottom:5px}
+.flabel .d{font:400 13px/1.5 var(--bp-font-ui);color:var(--bp-muted);margin-top:6px;max-width:1000px;text-wrap:pretty}
+/* ---- host chrome ---- */
+.mb{height:53px;background:#fff;border-bottom:1px solid var(--host-rule);display:flex;align-items:center;gap:18px;padding:0 22px;box-sizing:border-box}
+.mb .logo{width:110px;height:17px;background:#333;clip-path:polygon(0 100%,18% 0,100% 0,82% 100%)}
+.mb .srch{width:312px;height:30px;background:#f4f4f4;border:1px solid #dcdcdc;box-sizing:border-box;font:var(--host-body);color:#aaa;display:flex;align-items:center;padding:0 9px}
+.mb .ic{width:20px;height:20px;background:#8d9695}
+.mb .av{width:28px;height:28px;background:repeating-linear-gradient(135deg,#e3e1dc 0 5px,#dcdad4 5px 10px)}
+.mb2{height:53px;background:#fff;border-bottom:1px solid var(--host-rule);display:flex;align-items:center;gap:24px;padding:0 22px;box-sizing:border-box;font:var(--host-body);color:#555}
+.corp{height:42px;background:var(--host-banner);color:#fff;font:400 14px/42px var(--host-font);padding:0 22px;box-sizing:border-box}
+.cont{width:975px;margin:0 auto;display:flex;flex-direction:row;gap:var(--host-gutter);padding-top:18px;box-sizing:border-box}
+.scol{width:var(--host-stories-col);flex-shrink:0}
+.side{width:var(--host-sidebar);flex-shrink:0}
+.h2{font:700 12px/1 var(--host-font);color:var(--host-heading);margin:0 0 12px 50px}
+.h2s{font:700 12px/1.3 var(--host-font);color:var(--host-heading);margin:0 0 10px}
+/* ---- host story card ---- */
+.story{display:flex;flex-direction:row;gap:8px;margin-bottom:var(--host-card-gap)}
+.sbar{width:50px;flex-shrink:0;display:flex;flex-direction:column;align-items:center;gap:5px;padding-top:15px}
+.av42{width:42px;height:42px;background:repeating-linear-gradient(135deg,#e3e1dc 0 5px,#dcdad4 5px 10px)}
+.fol{font:11px/1.2 var(--host-font);color:#000}
+.card{width:var(--host-card-w);background:var(--host-card);flex-shrink:0}
+.cbody{padding:var(--host-card-pad);display:flex;flex-direction:column;gap:9px}
+.sline{display:flex;justify-content:space-between;align-items:baseline;font:var(--host-story);color:var(--host-card-text)}
+.sline b{color:var(--host-title)}
+.stamp{font:var(--host-stamp);color:var(--host-timestamp)}
+.artrow{display:flex;flex-direction:row;gap:15px}
+.art{width:var(--host-art);height:var(--host-art);flex-shrink:0;position:relative;background:repeating-linear-gradient(135deg,#e3e1dc 0 6px,#dcdad4 6px 12px);display:flex;align-items:flex-end}
+.art.sm{width:210px;height:210px}
+.art .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:11px/14px var(--bp-font-numeric);color:#8d8a83}
+.play{width:30px;height:30px;background:#1f1d1a;margin:8px;position:relative;z-index:1}
+.deets{font:var(--host-meta);color:var(--host-card-text)}
+.thumbs{display:flex;flex-direction:row;gap:4px;margin-top:7px;flex-wrap:wrap;width:230px}
+.t30{width:30px;height:30px;background:repeating-linear-gradient(135deg,#e3e1dc 0 5px,#dcdad4 5px 10px)}
+.itit{font:var(--host-item);color:var(--host-card-text)}
+.iart{font:var(--host-meta);color:var(--host-card-text)}
+.prev{width:var(--host-art);height:25px;background:#f7f7f7;border:1px solid #d9d9d9;box-sizing:border-box;display:flex;align-items:center;justify-content:center;font:var(--host-item);color:var(--host-card-text)}
+.acts{font:700 14px/17px var(--host-font);color:var(--host-link)}
+.cfoot{height:35px;background:var(--host-tagrow);border-top:1px solid var(--host-rule);display:flex;align-items:center;padding:0 var(--host-card-pad);font:var(--host-meta);color:var(--host-taglabel)}
+.cfoot i{color:var(--host-link);font-style:normal;margin-left:4px}
+.nrbox{background:#fff;padding:12px;box-sizing:border-box}
+.nrgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.nr135{width:100%;aspect-ratio:1;background:repeating-linear-gradient(135deg,#e3e1dc 0 5px,#dcdad4 5px 10px)}
+/* ---- bandpass kit ---- */
+.bpwm{display:flex;align-items:center;gap:6px;font-family:var(--bp-font-ui)}
+.bpwm .w{font:600 15px/1 var(--bp-font-wordmark);letter-spacing:-.3px;color:var(--bp-ink)}
+.bpwm .w.lt{color:var(--bp-paper)}
+.bpk{font-family:var(--bp-font-ui);box-sizing:border-box}
+.blk{background:var(--mark-ground);border:var(--mark-border);border-top:var(--mark-edge) solid var(--bp-ochre)}
+.lbl{font:var(--bp-micro);letter-spacing:.5px;text-transform:uppercase;color:var(--bp-ochre)}
+.lblm{font:var(--bp-micro);letter-spacing:.5px;text-transform:uppercase;color:var(--bp-muted)}
+.num{font:12px/1 var(--bp-font-numeric);font-variant-numeric:tabular-nums;color:var(--bp-ink)}
+.num.o{color:var(--bp-ochre)}
+.opt{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 11px;font:400 13px/1.3 var(--bp-font-ui);color:var(--bp-ink);cursor:pointer}
+.opt:hover{background:var(--bp-passband-soft)}
+.opt.on{background:var(--bp-passband);font-weight:500}
+.chip{font:500 12px/1 var(--bp-font-ui);color:var(--bp-muted);background:#fff;border:1px solid #dcd7cd;padding:6px 8px;cursor:pointer;white-space:nowrap;flex-shrink:0}
+.chip:hover{border-color:var(--bp-hairline);color:var(--bp-ink)}
+.chip.on{background:var(--bp-ochre);border-color:var(--bp-ochre);color:#fff}
+.btn{font:var(--bp-micro);letter-spacing:.3px;text-transform:uppercase;color:#fff;background:var(--bp-ochre);border:0;padding:6px 10px;cursor:pointer;font-family:var(--bp-font-ui)}
+.btn:hover{background:#a4650f}
+.btn.gh{background:transparent;color:var(--bp-ochre);box-shadow:inset 0 0 0 1px var(--bp-hairline)}
+.ico{width:26px;height:26px;display:flex;align-items:center;justify-content:center;color:var(--bp-paper);cursor:pointer}
+.ico.ink{color:var(--bp-ink)}
+.ico:hover{background:rgba(186,117,23,.28)}
+.badge{position:absolute;top:0;right:0;z-index:1;display:flex;align-items:center;gap:5px;background:var(--bp-ink);padding:5px 8px;font-family:var(--bp-font-ui)}
+.badge .n{font:11px/1 var(--bp-font-numeric);color:var(--bp-ochre-light)}
+.inrow{display:flex;align-items:center;gap:9px;padding:8px 0 8px 12px;border-left:var(--mark-edge) solid var(--bp-ochre);background:var(--bp-passband-soft);font-family:var(--bp-font-ui)}
+.inrow .t{font:400 13px/1.4 var(--bp-font-ui);color:var(--bp-ink)}
+.mark{flex-shrink:0}

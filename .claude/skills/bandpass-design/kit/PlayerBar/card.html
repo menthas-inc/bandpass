@@ -1,0 +1,38 @@
+<!-- @dsCard group="Kit" name="PlayerBar" subtitle="Two rows: transport above, full-width scrubber below" viewport="1440x520" -->
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>PlayerBar</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600&family=Inter:wght@400;500&family=IBM+Plex+Mono&display=swap">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="../demo-data.js"></script>
+<script src="../../_ds_bundle.js"></script>
+<style>body{margin:0;font-family:Inter,"Helvetica Neue",Helvetica,Arial,sans-serif;background:#f0f0f0;display:flex;flex-direction:column;justify-content:flex-end;min-height:520px}a{color:#BA7517}a:hover{color:#8f5911}.cap{font:500 11px/1.4 Inter,sans-serif;letter-spacing:.5px;text-transform:uppercase;color:#5F5E5A}.cap.o{color:#EF9F27}.note{font:400 12.5px/1.5 Inter,sans-serif;color:#5F5E5A;max-width:70ch;text-wrap:pretty}</style>
+</head>
+<body>
+<div style="padding:22px 24px"><div class="note">Live: play, seek, wishlist, and open either drawer. The scrubber is a row of its own rather than a hairline on the top edge, which costs 20&nbsp;px of page and buys a target you can hit without looking.</div></div>
+<div id="m"></div>
+<script>
+const h = React.createElement;
+const NS = window.BandpassDesignSystem_a6f1cc;
+const D = window.BPDEMO;
+const { PlayerBar, QueueDrawer, AlbumDrawer } = NS;
+function Demo(){
+  const [s,set]=React.useState({pos:161,playing:true,drawer:'none',wish:false,queue:D.queue});
+  const up=(o)=>set(Object.assign({},s,o));
+  const drawer = s.drawer==='queue'
+    ? h(QueueDrawer,{tracks:s.queue,onClear:()=>up({queue:[]}),onRemove:(t)=>up({queue:s.queue.filter(x=>x!==t)})})
+    : s.drawer==='album'
+    ? h(AlbumDrawer,{album:D.album,tracks:D.albumTracks,currentId:2})
+    : null;
+  return h(PlayerBar,{track:D.track,position:s.pos,buffered:.62,playing:s.playing,wishlisted:s.wish,
+    queueCount:s.queue.length,albumCount:D.albumTracks.length,drawer:s.drawer,fixed:false,
+    onPlayPause:()=>up({playing:!s.playing}),onSeek:(v)=>up({pos:v}),
+    onWishlist:()=>up({wish:!s.wish}),onDrawer:(d)=>up({drawer:d})},drawer);
+}
+ReactDOM.createRoot(document.getElementById('m')).render(h(Demo));
+</script>
+</body>
+</html>

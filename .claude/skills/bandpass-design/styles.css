@@ -1,0 +1,29 @@
+/* Bandpass — design tokens.
+   --bp-*   : Bandpass's own brand values (brand/BRAND.md)
+   --host-* : measured values from bandcamp.com/<fan>/feed, 2026-09-07
+   --mark-* : the convention for marking injected UI as Bandpass-owned */
+@import url("https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600&family=Inter:wght@400;500&family=IBM+Plex+Mono:wght@400&display=swap");
+:root{
+/* Brand color */
+--bp-ochre:#BA7517;--bp-ochre-light:#EF9F27;--bp-ink:#2C2C2A;--bp-paper:#F1EFE8;--bp-muted:#5F5E5A;
+--bp-passband:rgba(186,117,23,0.22);--bp-passband-soft:rgba(186,117,23,0.09);--bp-hairline:rgba(186,117,23,0.38);
+--bp-on-ink:#9a978f;--bp-rule-ink:rgba(241,239,232,0.12);--bp-rule-ochre:rgba(186,117,23,0.16);
+/* Brand type */
+--bp-font-wordmark:"Inter Tight",Inter,"Helvetica Neue",Helvetica,Arial,sans-serif;
+--bp-font-ui:Inter,"Helvetica Neue",Helvetica,Arial,sans-serif;
+--bp-font-numeric:"IBM Plex Mono",ui-monospace,"SF Mono",Menlo,monospace;
+--bp-display:500 28px/1.2 var(--bp-font-ui);--bp-h1:500 20px/1.3 var(--bp-font-ui);--bp-body:400 15px/1.5 var(--bp-font-ui);--bp-small:400 13px/1.45 var(--bp-font-ui);--bp-micro:500 11px/1.4 var(--bp-font-ui);
+/* Host page — color */
+--host-page:#f0f0f0;--host-card:#ffffff;--host-tagrow:#fcfdfd;--host-rule:#e4e8e8;--host-text:#000000;--host-card-text:#50595a;--host-title:#333333;--host-heading:#3c5a65;--host-link:#0687f5;--host-timestamp:#cccccc;--host-taglabel:#999999;--host-banner:#1f1d1a;
+/* Host page — type and metrics */
+--host-font:"Helvetica Neue",Helvetica,Arial,sans-serif;
+--host-body:400 13px/16px var(--host-font);--host-story:400 14px/17px var(--host-font);--host-item:700 12px/14px var(--host-font);--host-meta:400 12px/14px var(--host-font);--host-stamp:400 11px/20px var(--host-font);
+--host-container:975px;--host-stories-col:645px;--host-card-w:595px;--host-sidebar:290px;--host-gutter:40px;--host-card-pad:15px;--host-card-gap:15px;--host-art:300px;--host-menubar:53px;--host-radius:0;
+/* Injection marker */
+--mark-edge:3px;--mark-edge-color:var(--bp-ochre);--mark-glyph:14px;--mark-action:var(--bp-ochre);--mark-ground:#FDFBF6;--mark-border:1px solid var(--bp-hairline);
+/* Kit metrics — measured on the built components; keep in step with kit/theme.js */
+--player-bar-h:104px;--player-row-h:56px;--player-scrub-row-h:45px;--player-art:44px;--player-meta-w:232px;
+--scrub-hit:40px;--scrub-rail:4px;--scrub-rail-active:8px;--scrub-handle:12px;--scrub-handle-active:16px;--scrub-time-w:46px;
+--rail-w:216px;--rail-fan-list-h:196px;--rail-pad:11px;
+--chip-h:22px;--drawer-max-h:260px;
+}

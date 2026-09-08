@@ -1,0 +1,30 @@
+<!-- @dsCard group="Kit" name="Glyphs" subtitle="The whole icon set — transport, wishlist, external, mark" viewport="760x260" -->
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Glyphs</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600&family=Inter:wght@400;500&family=IBM+Plex+Mono&display=swap">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="../demo-data.js"></script>
+<script src="../../_ds_bundle.js"></script>
+<style>body{margin:0;font-family:Inter,"Helvetica Neue",Helvetica,Arial,sans-serif;background:#F1EFE8;padding:24px 26px}a{color:#BA7517}a:hover{color:#8f5911}.cap{font:500 11px/1.4 Inter,sans-serif;letter-spacing:.5px;text-transform:uppercase;color:#5F5E5A}.cap.o{color:#EF9F27}.note{font:400 12.5px/1.5 Inter,sans-serif;color:#5F5E5A;max-width:70ch;text-wrap:pretty}</style>
+</head>
+<body>
+<div style="display:flex;flex-direction:column;gap:18px">
+<div class="note" style="width:640px">Eight glyphs, all of them squares, triangles or single strokes. Nothing here is illustrated: the mark is the verbatim polygon from the brand assets, and the rest are the smallest geometry that reads at 13&nbsp;px.</div>
+<div><div class="cap" style="margin-bottom:9px">On paper</div><div id="a" style="display:flex;align-items:center;gap:22px;color:#2C2C2A"></div></div>
+<div><div class="cap" style="margin-bottom:9px">On ink</div><div id="b" style="display:flex;align-items:center;gap:22px;color:#F1EFE8;background:#2C2C2A;padding:12px 14px"></div></div>
+</div>
+<script>
+const h = React.createElement;
+const NS = window.BandpassDesignSystem_a6f1cc;
+const D = window.BPDEMO;
+const { IconMark, IconPrev, IconPlay, IconPause, IconNext, IconHeart, IconExternal, IconClose } = NS;
+const set=(fill)=>[h(IconMark,{key:'m',size:16,fill:fill}),h(IconPrev,{key:'p',size:16}),h(IconPlay,{key:'pl',size:15}),h(IconPause,{key:'pa',size:15}),h(IconNext,{key:'n',size:16}),h(IconHeart,{key:'hh',size:18}),h(IconHeart,{key:'hf',size:18,filled:true}),h(IconExternal,{key:'e',size:17}),h(IconClose,{key:'c',size:13})];
+ReactDOM.createRoot(document.getElementById('a')).render(set('#BA7517'));
+ReactDOM.createRoot(document.getElementById('b')).render(set('#EF9F27'));
+</script>
+</body>
+</html>

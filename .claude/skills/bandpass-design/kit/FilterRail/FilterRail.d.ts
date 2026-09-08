@@ -1,0 +1,39 @@
+export interface FilterRailProps {
+  width?: number;
+  orders?: Array<{ id: string; label: string; count?: number | string }>;
+  order?: string;
+  ranges?: Array<{ id: string; label: string }>;
+  range?: string;
+  filters?: Array<{ id: string; label: string; count?: number; on?: boolean }>;
+  /** Hide anything already seen or played. Bandpass keeps this state; Bandcamp has none. */
+  newOnly?: boolean;
+  /** How many stories survive the filter. */
+  newCount?: number;
+  /** Omit to hide the New only switch entirely. */
+  onNewOnly?: (on: boolean) => void;
+  /** The heaviest buyers in the current feed, ranked by count. `on: false` hides them. */
+  fans?: Array<{ id: string | number; name: string; avatarUrl?: string; count: number; on?: boolean }>;
+  /** Scroll height of the fan list. */
+  fanListHeight?: number;
+  /** How many fans are folded into the "Everyone else" row. */
+  otherFans?: number;
+  /** How many stories those fans account for. */
+  otherCount?: number;
+  otherOn?: boolean;
+  shown?: number;
+  total?: number;
+  /** Selection changed since the last rebuild — swaps the footer button label. */
+  dirty?: boolean;
+  onOrder?: (id: string) => void;
+  onRange?: (id: string) => void;
+  onFilter?: (id: string, on: boolean) => void;
+  onFan?: (id: string | number, on: boolean) => void;
+  /** Select-all / select-none for the whole fan section. */
+  onFansAll?: (on: boolean) => void;
+  /** Solo one fan — hover affordance on each row. */
+  onFanOnly?: (id: string | number) => void;
+  onOther?: (on: boolean) => void;
+  onReset?: () => void;
+  onApply?: () => void;
+}
+export declare function FilterRail(props: FilterRailProps): JSX.Element;

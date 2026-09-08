@@ -7,7 +7,7 @@ Plan the feature: **$ARGUMENTS**
 Work through these phases. Pause for my input where noted.
 
 ## 1. Feature spec, the what and why
-Read `docs/specs/README.md` for the format and pick the next NNN. Read `research/<page>/*_REFERENCE.md` for every page the feature touches, so the spec describes what the page actually has. If the feature has a visual result, read the canvas sketch and the design-system cards under `design/design-system/` before writing anything.
+Read `docs/specs/README.md` for the format and pick the next NNN. Read `research/<page>/*_REFERENCE.md` for every page the feature touches, so the spec describes what the page actually has. If the feature has a visual result, read the canvas sketch and the kit under `.claude/skills/bandpass-design/kit/` before writing anything.
 
 Draft `docs/specs/NNN-slug/feature-spec.md`: why, what, acceptance criteria (AC-n, testable), the switch-off story, out of scope. No tech choices yet.
 

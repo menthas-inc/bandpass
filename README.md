@@ -18,4 +18,4 @@ Design phase, no extension code yet. First specs to write are listed at the bott
 
 ## Claude Design
 
-`design/design-system/` is the bundle synced to the Claude Design project **Bandpass Design System** (brand, host-page vocabulary, feed reference cards, extension surfaces, and the feed reference doc). Re-sync from Claude Code after changing anything in it.
+`.claude/skills/bandpass-design/` is the bundle synced to the Claude Design project **Bandpass Design System** (brand, host-page vocabulary, feed reference cards, extension surfaces, and the feed reference doc). Re-sync from Claude Code after changing anything in it.

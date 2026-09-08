@@ -1,0 +1,20 @@
+// Bandpass kit — shared values. Components inline every style from here rather than
+// relying on a stylesheet: injected UI has to survive bandcamp.com's 291 KB of CSS
+// (and Bandcamp Enhancement Suite's) without collisions in either direction.
+export const BP = {
+  ochre: '#BA7517', ochreLight: '#EF9F27', ink: '#2C2C2A', paper: '#F1EFE8', muted: '#5F5E5A',
+  passband: 'rgba(186,117,23,0.22)', passbandSoft: 'rgba(186,117,23,0.09)', hairline: 'rgba(186,117,23,0.38)',
+  ground: '#FDFBF6', onInk: '#9a978f', ruleInk: 'rgba(241,239,232,0.12)', ruleOchre: 'rgba(186,117,23,0.16)',
+  ui: 'Inter, "Helvetica Neue", Helvetica, Arial, sans-serif',
+  wordmark: '"Inter Tight", Inter, "Helvetica Neue", Helvetica, Arial, sans-serif',
+  mono: '"IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace',
+};
+export const micro = { font: `500 11px/1.4 ${BP.ui}`, letterSpacing: '.5px', textTransform: 'uppercase' };
+export const numeric = { font: `12px/1 ${BP.mono}`, fontVariantNumeric: 'tabular-nums' };
+export const hatch = (a = '#e3e1dc', b = '#dcdad4') =>
+  `repeating-linear-gradient(135deg,${a} 0 5px,${b} 5px 10px)`;
+export const fmt = (s) => {
+  if (!isFinite(s) || s < 0) s = 0;
+  const m = Math.floor(s / 60), r = Math.floor(s % 60);
+  return `${m}:${r < 10 ? '0' : ''}${r}`;
+};

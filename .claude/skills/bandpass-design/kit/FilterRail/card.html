@@ -1,0 +1,41 @@
+<!-- @dsCard group="Kit" name="FilterRail" subtitle="Left gutter, 216 px, never moves the host block" viewport="700x890" -->
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>FilterRail</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600&family=Inter:wght@400;500&family=IBM+Plex+Mono&display=swap">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="../demo-data.js"></script>
+<script src="../../_ds_bundle.js"></script>
+<style>body{margin:0;font-family:Inter,"Helvetica Neue",Helvetica,Arial,sans-serif;background:#f0f0f0;padding:24px 26px}a{color:#BA7517}a:hover{color:#8f5911}.cap{font:500 11px/1.4 Inter,sans-serif;letter-spacing:.5px;text-transform:uppercase;color:#5F5E5A}.cap.o{color:#EF9F27}.note{font:400 12.5px/1.5 Inter,sans-serif;color:#5F5E5A;max-width:70ch;text-wrap:pretty}</style>
+</head>
+<body>
+<div style="display:flex;gap:26px;align-items:flex-start"><div id="m"></div>
+<div class="note" style="width:380px">Sits in zone A — the 232&nbsp;px of empty gutter at 1440. Counts come from the collection summary, so every option can say how much feed it leaves you before you pick it. The footer button reads as a count until the selection changes, then becomes the rebuild action.<br><br><b style="color:#2C2C2A;font-weight:500">New only</b> sits above everything it changes, because it is the switch that gets flipped every visit. "Seen or played" is state Bandpass keeps itself — Bandcamp stores nothing of the kind.<br><br><b style="color:#2C2C2A;font-weight:500">Who bought</b> ranks the fans by how much of the current feed is theirs, so the one person who bought forty records is at the top and one click removes them. The tail folds into "Everyone else". Hover a row for <b style="color:#BA7517;font-weight:500">only</b> to solo that fan instead.</div></div>
+<script>
+const h = React.createElement;
+const NS = window.BandpassDesignSystem_a6f1cc;
+const D = window.BPDEMO;
+const { FilterRail } = NS;
+function Demo(){
+  const [s,set]=React.useState({order:'follow',range:'30d',filters:D.filters,fans:D.fans,other:true,newOnly:true,dirty:false});
+  const up=(o)=>set(Object.assign({},s,o,{dirty:true}));
+  return h(FilterRail,{orders:D.orders,order:s.order,ranges:D.ranges,range:s.range,filters:s.filters,
+    fans:s.fans,otherFans:D.otherFans,otherCount:D.otherCount,otherOn:s.other,
+    newOnly:s.newOnly,newCount:D.newCount,onNewOnly:(on)=>up({newOnly:on}),
+    shown:84,total:312,dirty:s.dirty,
+    onFan:(id,on)=>up({fans:s.fans.map(f=>f.id===id?Object.assign({},f,{on:on}):f)}),
+    onFansAll:(on)=>up({fans:s.fans.map(f=>Object.assign({},f,{on:on})),other:on}),
+    onFanOnly:(id)=>up({fans:s.fans.map(f=>Object.assign({},f,{on:f.id===id})),other:false}),
+    onOther:(on)=>up({other:on}),
+    onOrder:(id)=>up({order:id}),onRange:(id)=>up({range:id}),
+    onFilter:(id,on)=>up({filters:s.filters.map(f=>f.id===id?Object.assign({},f,{on:on}):f)}),
+    onReset:()=>set({order:'new',range:'all',filters:D.filters,fans:D.fans,other:true,newOnly:false,dirty:false}),
+    onApply:()=>set(Object.assign({},s,{dirty:false}))});
+}
+ReactDOM.createRoot(document.getElementById('m')).render(h(Demo));
+</script>
+</body>
+</html>

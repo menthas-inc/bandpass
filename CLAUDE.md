@@ -27,15 +27,21 @@ The host is not ours. Bandcamp's terms forbid bulk automation, the markup can ch
 
 Bandcamp's fan endpoints are undocumented. What is in the reference was observed live on a given date, nothing more. Treat a shape change as expected, not as a surprise.
 
-## The design is checked in
+## The design system is checked in
 
-- `design/bandpass-brand/` is the identity: mark, lockups, colour, type roles. `BRAND.md` is the spec.
-- `design/design-system/` is the bundle synced to the Claude Design project **Bandpass Design System** (brand, host-page vocabulary, feed reference, extension surfaces). `/sync-design` pushes it.
-- `design/feed-canvas/` is the sketching canvas for the feed page.
-- Bandpass-owned UI uses the brand tokens. Anything drawn *inside* a Bandcamp card matches the host page's density and type, with the brand accent only on Bandpass controls. The two vocabularies are documented side by side in the design system's Foundations card.
+`.claude/skills/bandpass-design/` is the whole design system, mirrored from the Claude Design project **Bandpass Design System**: `styles.css` tokens (`--bp-*` ours, `--host-*` Bandcamp's measured values, `--mark-*` the injection convention), seven kit components with `.d.ts` prop contracts, the marker convention, the feed reference, the direction study, and `docs/IMPLEMENTATION.md`, which is the handoff. It loads as a project skill, so ask for Bandpass design guidance and it reads the real tokens rather than working from memory. `/sync-design` moves changes in both directions.
+
+**Direction 1A was chosen: Bandpass stays in the margins and Bandcamp's 975 px block never moves.** `FilterRail` in the left gutter, `PlayerBar` fixed at the bottom with the queue and album drawers opening upward, `FeedReceipt` above the story list, `StoryBadge` and `TrackCount` chips on the art. `kit/overview.html` shows all of it on the real feed geometry.
+
+**Before building any visible piece, read its component whole**, `.d.ts`, `.jsx` and `card.html`, under `kit/<Component>/`. The `.jsx` is the reference implementation to port, not a sketch. Grepping it for the one line you expect finds everything except the thing that is about to diverge.
+
+- `design/bandpass-brand/` is the identity source: mark, lockups, colour, type roles. `BRAND.md` is the spec.
+- `design/feed-canvas/` is the early sketching canvas, superseded by the kit.
 
 Things that bite most often:
 - Consume tokens, never retype a value. A hex in a component is a bug.
+- Ochre marks what Bandpass owns and nothing else; Bandcamp's controls keep their blue. Three tiers: ochre top edge on a block we own, ochre left edge on a row on a host surface, a bare ink chip on host content. Never a radius, a shadow or a second accent.
+- Kit components style themselves inline and ship no class names and no stylesheet, so the host's CSS cannot reach them. Keep it that way, and mount them in shadow roots anyway.
 - Never Bandcamp's cyan, never Bandcamp's marks in our UI. The product is **Bandpass**; the descriptor form in `BRAND.md` is the only way the two names meet.
 - Sentence case. Two UI weights, 400 and 500. No italics. Numerics in the mono face only for audio data.
 - 44px hit areas even when the drawn control is smaller; `min-height`, never `height`, on rows.
@@ -80,4 +86,4 @@ Short list. Add to it when something costs real time.
 
 ## Status
 
-Design phase, no extension code yet. The feed page is the first page in scope. The first specs to write are listed at the bottom of `docs/specs/README.md`; the open technical calls are at the bottom of `docs/tech/decisions.md`.
+Design done for the feed page (direction 1A), no extension code yet. The first specs to write are listed at the bottom of `docs/specs/README.md`; the open technical calls, starting with playback continuity across navigation, are at the bottom of `docs/tech/decisions.md`.
