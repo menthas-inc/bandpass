@@ -20,6 +20,7 @@ export async function setWishlisted(item: WishlistItem, on: boolean): Promise<Re
     if (!r.ok) return r;
     const a = Answer.safeParse(r.value);
     if (!a.success) return { ok: false, failure: { kind: "shape" } };
+    if (import.meta.env.DEV) console.debug(`[bandpass] wishlist answer: ok=${String(a.data.ok)} error=${a.data.error ?? "-"} crumb=${a.data.crumb ? "yes" : "no"}`);
     if (a.data.ok) return { ok: true, value: true };
     if (a.data.error === "invalid_crumb" && typeof a.data.crumb === "string" && a.data.crumb) { crumb = a.data.crumb; continue; }
     return { ok: false, failure: { kind: "http", status: 403 } as Failure };

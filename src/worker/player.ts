@@ -250,8 +250,9 @@ export class PlayerWorker {
   private async playQueueItem(q: QueueItem): Promise<void> {
     const r = this.record; if (!r) return;
     const key = `q${q.trackId}`;
-    if (r.current && !r.current.storyKey.startsWith("q")) this.detour = r.current;
-    r.current = { storyKey: r.current?.storyKey ?? key, trackId: q.trackId, albumId: q.albumId, bandId: q.bandId, title: q.title, artist: q.artist, album: "", artId: q.artId, duration: q.duration, num: q.num, tracks: [] };
+    if (r.current && !this.detour) this.detour = r.current;
+    // A queued track's story key is the track's: the card that queued it shows "playing" and is what seen marks.
+    r.current = { storyKey: `t${q.trackId}`, trackId: q.trackId, albumId: q.albumId, bandId: q.bandId, title: q.title, artist: q.artist, album: "", artId: q.artId, duration: q.duration, num: q.num, tracks: [] };
     r.position = 0;
     return this.askFor(key, { key: `t${q.trackId}`, type: "t", id: q.trackId, bandId: q.bandId, featuredTrackId: q.trackId, title: q.title, artist: q.artist, artId: q.artId }, q.trackId);
   }

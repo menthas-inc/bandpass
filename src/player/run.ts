@@ -30,7 +30,9 @@ export function buildRun(cards: StoryCard[], pressed: StoryCard, cap = 800): { i
 
 /** The worker's view of a release reached by the run, from the play-time projection. */
 export function toCurrent(storyKey: string, release: ReleaseStreams, startTrackId: number, fallback: { title: string; artist: string; artId: number }): { current: Current; streams: Stream[]; startTrackId: number } | null {
-  const tracks: QueueItem[] = release.tracks.map((t) => ({ trackId: t.id, albumId: release.albumId, bandId: release.bandId, title: t.title, artist: release.artist || fallback.artist, artId: release.artId || fallback.artId, duration: t.duration, num: t.num })).slice(0, 100);
+  // The card's artist is what Bandcamp prints ("by Mata Disk"); the release call's `tralbum_artist` can be the label account.
+  const artist = fallback.artist || release.artist;
+  const tracks: QueueItem[] = release.tracks.map((t) => ({ trackId: t.id, albumId: release.albumId, bandId: release.bandId, title: t.title, artist, artId: release.artId || fallback.artId, duration: t.duration, num: t.num })).slice(0, 100);
   const streams: Stream[] = release.tracks.filter((t) => t.url).map((t) => ({ trackId: t.id, url: t.url! }));
   const hasStream = (t: QueueItem) => streams.some((s) => s.trackId === t.trackId);
   const asked = tracks.find((t) => t.trackId === startTrackId);
@@ -39,7 +41,7 @@ export function toCurrent(storyKey: string, release: ReleaseStreams, startTrackI
   if (!start) return null;
   const current: Current = {
     storyKey, trackId: start.trackId, albumId: release.albumId, bandId: release.bandId,
-    title: start.title || fallback.title, artist: release.artist || fallback.artist, album: release.type === "a" ? release.title : "", artId: release.artId || fallback.artId,
+    title: start.title || fallback.title, artist, album: release.type === "a" ? release.title : "", artId: release.artId || fallback.artId,
     duration: start.duration, num: start.num, tracks,
   };
   return { current, streams, startTrackId: start.trackId };

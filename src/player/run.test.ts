@@ -34,6 +34,8 @@ describe("run (004 AC-4)", () => {
   it("toCurrent starts at the asked track, keeps the release's streams, and refuses when the start is not streamable", () => {
     const built = toCurrent("a900", release(), 11, { title: "t", artist: "a", artId: 0 })!;
     expect(built.current.trackId).toBe(11);
+    expect(built.current.artist).toBe("a"); // the card's artist wins over the release call's label account
+    expect(toCurrent("a900", release(), 11, { title: "t", artist: "", artId: 0 })!.current.artist).toBe("Band");
     expect(built.current.album).toBe("Album");
     expect(built.current.tracks.length).toBe(3);
     expect(built.streams.map((s) => s.trackId)).toEqual([10, 11]);
