@@ -31,3 +31,10 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Why:** New only degrades without a reset; the rail footer is where the person already looks for Reset.
 **Design system impact:** Add the action to `FilterRail` (a prop such as `onMarkAllSeen`, and the undo affordance) and to `kit/FilterRail/card.html`; note the 10-second seen rule in `docs/IMPLEMENTATION.md`.
 
+### 2026-09-08 · A presence badge stands in for the rail until 003
+**Surface:** Host page (feed, left gutter)
+**Was:** Nothing of Bandpass on the page before the rail ships.
+**Is:** The rail's header alone, at the rail's exact geometry (fixed, left 8 px, top aligned to `#dash-container`, 216 px, hidden under 1250 px): mark, wordmark, and a live "N stories" count set in ink for contrast. Not interactive.
+**Why:** The scaffold needs one visible, testable thing built from the real kit so design and code can be iterated on the live page. Drawing it as the rail header means the rail grows in place later rather than moving.
+**Design system impact:** none to the kit. Note in `docs/IMPLEMENTATION.md` that the count in the rail header should be ink, not ochre, at 12 px on the warm ground (3.6:1 as drawn); the scaffold sets it in ink.
+

@@ -35,6 +35,8 @@ Every manifest permission or host permission the feature adds, one line of justi
 
 ## Conventions
 
+- Spec 001, the scaffold, is tooling and names tools in its acceptance criteria. That is the one exemption from "no tech choices" in a feature spec.
+
 - Acceptance criteria are numbered `AC-1`, `AC-2` and are testable. If you cannot write a test for it, it is too vague.
 - Every task cites the AC it serves and starts with the test that will fail until the task is done (QUAL-3).
 - Empty, loading, error and "Bandcamp changed" states are explicit, not implied.
