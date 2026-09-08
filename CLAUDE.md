@@ -86,4 +86,4 @@ Short list. Add to it when something costs real time.
 
 ## Status
 
-Design done for the feed page (direction 1A), no extension code yet. The first specs to write are listed at the bottom of `docs/specs/README.md`; the open technical calls, starting with playback continuity across navigation, are at the bottom of `docs/tech/decisions.md`.
+Specs 001 (scaffold), 002 (feed data) and 003 (rail and marks) shipped 2026-09-08. Next: 004 the player, 005 account and sync (`docs/specs/README.md`). `pnpm dev` watches and reloads the content script on its own; the person loads `dist/chrome-mv3-dev` unpacked. The open technical calls are at the bottom of `docs/tech/decisions.md`.

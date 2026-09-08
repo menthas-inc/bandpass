@@ -2,6 +2,20 @@
 
 Newest first. One block per `/usability-test` run.
 
+## 2026-09-08 · 003 rail and marks · run 1 (driver: Claude in Chrome, viewport 2056 × 1113 px, BES installed)
+
+**S1 Find the rail and hide one buyer: pass.** Rail at x 8, y 146 (the container's top), 216 px wide, bounded to the viewport. Unticking the top fan hid six of ten cards in place, no move, footer stayed a count (no dirty state), receipt read "Filtered · 1 fan hidden · 4 of 10 stories". Marks on all ten cards; after the collection summary answered they read "30 supporters · 2 you follow" and the like.
+**S2 Rebuild seven days by fans you follow: pass.** Scanning · 0 to 6 of 7 days took about 75 s (one `fan_dash_feed_updates` call every two seconds, 314 stories in range); Loading cards · 10 to 314 took about 50 s with the page scrolling itself to the bottom as Bandcamp's own loader appended twenty at a time; then the list reordered (most-followed buyers first), the page scrolled to the receipt, which read "Reordered by fans you follow · last 7 days · 308 of 310 stories" with "Re-rank (18 of 310 lists known)". The two hidden were older than the range. Watch: the tab was unresponsive to the driver's script for some seconds around the apply of 310 cards (see fixes).
+**S3 Bandcamp order, and Bandcamp's own scroll afterwards: pass.** Bandcamp order restored the exact original sequence in 1.5 s, receipt gone; scrolling to the bottom made Bandcamp's own loader append twenty more (330 → 350); play on a moved-and-restored card worked through Bandcamp's player.
+**S4 New only, Mark all as seen, undo: pass.** A real click on Bandcamp's play button; after 14 s of playback the story was seen and New only hid it ("Filtered · new only"). Mark all as seen marked 325 stories, the live region announced it, Undo restored them and the row reverted.
+**S5 Off means gone, still: pending the person** (the driver cannot open the popup).
+**S6 Keyboard only: pass.** The first Tab from the page landed on New only inside the rail, two more reached the Order radios, Space toggled, the status region announced.
+**Rate:** about 100 Bandpass requests at two seconds apart during the run, no 429 (`FEED_REFERENCE.md` updated). The queue was paused for the whole Rebuild; Bandcamp's own poll and stream calls interleaved without incident.
+
+Findings fixed during the run: "0 you follow" printed before the collection summary had answered (the badge now waits); the two chips wrapped inside the art row (`white-space: nowrap`); Bandcamp's other story types (band posts, packages: 23 of 350) were outside the count so "0 of 327" showed with 23 cards visible (now counted); the range hid two cards in Bandcamp's order with no receipt (the range now applies only after a Rebuild); a "Paused" flash on the ordinary two-second gap; a full ranking pass and a full marks scan on every buyer list landing (now one per 1.5 s burst).
+
+Open: S5 with the person on the popup; the load phase's self-scrolling as a person experiences it; a 13-inch viewport for the rail's height; the apply of several hundred cards and whether the page stays responsive with the debounce in place.
+
 ## 2026-09-08 · 001 scaffold · run 1 (driver: Claude in Chrome, viewport 2056 px)
 
 **S1 Notice that Bandpass is there: pass.** One host on `body`, shadow root, "bandpass · 10 stories" at x 8, y 146, exactly the container's top; no overlap with the 975 px block; the three faces loaded from the bundle; no Bandpass style in the light DOM. Scrolling to the end twice loaded older stories and the badge read "50 stories" while staying fixed at y 146. Follow, buy now and wishlist controls present on the first story. One console exception on the page belongs to another extension, not ours.

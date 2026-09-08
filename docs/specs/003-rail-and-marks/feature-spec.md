@@ -1,6 +1,6 @@
 # 003 The rail and the feed marks, feature spec
 
-Status: reviewed 2026-09-08, ready for implementation. Product-level; the how is in `impl-spec.md`.
+Status: shipped 2026-09-08 (implementation, three code reviews, live usability run 1; S5 pending the person). Product-level; the how is in `impl-spec.md`.
 
 ## Why
 
