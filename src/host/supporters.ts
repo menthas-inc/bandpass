@@ -1,0 +1,62 @@
+// Supporters adapter: who bought an item, as fan ids and nothing else. Bandcamp's
+// response carries names, usernames, image ids, per-fan paging tokens and the
+// buyer's comment; all of it stays inside this function (BP-6, 003 AC-12). The
+// paging token lives in a local for one task and is never stored or logged.
+import * as z from "zod/mini";
+import { SCHEDULER } from "../scheduler/config";
+import { bandcampFetch, type Result } from "./http";
+
+const Id = z.number().check(z.int(), z.minimum(0), z.maximum(2 ** 53));
+const Thumb = z.object({ fan_id: Id, token: z.optional(z.nullable(z.string())) });
+const Initial = z.object({ thumbs: z.array(z.unknown()), more_thumbs_available: z.boolean() });
+const Page = z.object({ results: z.array(z.unknown()), more_available: z.boolean() });
+
+export interface Collectors {
+  /** Unique fan ids, in Bandcamp's order (newest first). Package buyers of an album count. */
+  fanIds: number[];
+  /** Unique fans seen, equal to `fanIds.length` unless the ids cap cut the list. */
+  total: number;
+  /** False when the page cap or the ids cap stopped the walk before Bandcamp ran out. */
+  complete: boolean;
+}
+
+/** Full supporter list for one item, up to the page and ids caps. */
+export async function fetchCollectors(type: "a" | "t", id: number): Promise<Result<Collectors>> {
+  if ((type !== "a" && type !== "t") || !Number.isInteger(id) || id < 0) return { ok: false, failure: { kind: "shape" } };
+  const size = SCHEDULER.collectorsPageSize;
+  const ids: number[] = [];
+  const seen = new Set<number>();
+  let token: string | null = null;
+  let more = false;
+
+  const take = (rows: unknown[]): boolean => {
+    for (const row of rows) {
+      const p = Thumb.safeParse(row);
+      if (!p.success) continue;
+      if (typeof p.data.token === "string") token = p.data.token;
+      if (seen.has(p.data.fan_id)) continue;
+      seen.add(p.data.fan_id);
+      if (ids.length < SCHEDULER.collectorsIdsCap) ids.push(p.data.fan_id);
+    }
+    return ids.length < SCHEDULER.collectorsIdsCap;
+  };
+
+  const first = await bandcampFetch("/api/tralbumcollectors/2/initial", { json: { tralbum_type: type, tralbum_id: id, reviews_count: 0, thumbs_count: size } });
+  if (!first.ok) return first;
+  const init = Initial.safeParse(first.value);
+  if (!init.success) return { ok: false, failure: { kind: "shape" } };
+  let room = take(init.data.thumbs);
+  more = init.data.more_thumbs_available;
+
+  let pages = 1;
+  while (more && room && token && pages < SCHEDULER.collectorsPageCap) {
+    const r = await bandcampFetch("/api/tralbumcollectors/2/thumbs", { json: { tralbum_type: type, tralbum_id: id, token, count: size } });
+    if (!r.ok) return r;
+    const page = Page.safeParse(r.value);
+    if (!page.success) return { ok: false, failure: { kind: "shape" } };
+    pages++;
+    room = take(page.data.results);
+    more = page.data.more_available;
+  }
+  return { ok: true, value: { fanIds: ids, total: seen.size, complete: !more && room } };
+}

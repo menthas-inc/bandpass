@@ -5,9 +5,10 @@
 const FEED_HOST = "bandcamp.com";
 const FEED_PATH = /^\/[^/]+\/feed\/?$/;
 const STORY_LIST = "ol#story-list";
-// Bandcamp's own stories are `li.story`; anything carrying a `bes-` class belongs to
-// Bandcamp Enhancement Suite and is never ours to count.
-const STORY = ":scope > li.story:not([class*='bes-'])";
+// Bandcamp's own stories are `li.story` with a `.story-innards` child. Bandcamp
+// Enhancement Suite may add classes to those (kept) and inserts rows of its own,
+// which have no innards (skipped). Never keyed on a `bes-` class (003 review).
+const STORY = ":scope > li.story:has(> .story-innards)";
 const CONTAINER = "#dash-container";
 
 /** Bandcamp's centered content block, measured 2026-09-07. */
@@ -30,9 +31,16 @@ export function countStories(list: HTMLOListElement): number {
   return list.querySelectorAll(STORY).length;
 }
 
+let suppressed = 0;
+/** Runs `fn` with story observers muted: our own moves are not Bandcamp's changes. */
+export function withoutObservers<T>(fn: () => T): T {
+  suppressed++;
+  try { return fn(); } finally { queueMicrotask(() => { suppressed--; }); }
+}
+
 /** Calls back with the new count whenever the list's children change. Scoped to the list, never to document. */
 export function observeStories(list: HTMLOListElement, onCount: (n: number) => void): () => void {
-  const observer = new MutationObserver(() => onCount(countStories(list)));
+  const observer = new MutationObserver(() => { if (!suppressed) onCount(countStories(list)); });
   observer.observe(list, { childList: true });
   return () => observer.disconnect();
 }
@@ -45,8 +53,10 @@ export function hostContainerTop(root: ParentNode): number | null {
   return Math.round(rect.top);
 }
 
+/** A story card on the page: its identity and the art the marks sit on, nothing more. */
+export interface StoryCard { li: HTMLElement; key: string; type: "a" | "t"; tralbumId: number; bandId: number; art: HTMLElement | null }
 /** An album story on the page: what the track-count mark needs and nothing more. */
-export interface AlbumStory { li: HTMLElement; key: string; tralbumId: number; bandId: number; art: HTMLElement | null }
+export type AlbumStory = StoryCard & { type: "a" };
 
 const STORY_ITEM = ":scope > .story-innards[data-itemtype][data-tralbumid][data-bandid]";
 // The story's art container is also Bandcamp's play trigger; marks sit on it, never in it.
@@ -54,16 +64,23 @@ const STORY_ART = ".tralbum-art-container";
 
 const int = (v: string | undefined): number | null => (v && /^\d{1,16}$/.test(v) ? Number(v) : null);
 
-/** Album stories in the list, in document order; stories missing an id are skipped. */
-export function albumStories(list: HTMLOListElement): AlbumStory[] {
-  const out: AlbumStory[] = [];
+/** Every story card in the list, in document order; stories missing an id are skipped. */
+export function stories(list: HTMLOListElement): StoryCard[] {
+  const out: StoryCard[] = [];
   for (const li of list.querySelectorAll<HTMLElement>(STORY)) {
     const item = li.querySelector<HTMLElement>(STORY_ITEM);
-    if (!item || item.dataset.itemtype !== "a") continue;
+    if (!item) continue;
+    const type = item.dataset.itemtype;
+    if (type !== "a" && type !== "t") continue;
     const tralbumId = int(item.dataset.tralbumid);
     const bandId = int(item.dataset.bandid);
     if (tralbumId === null || bandId === null) continue;
-    out.push({ li, key: `a${tralbumId}`, tralbumId, bandId, art: item.querySelector<HTMLElement>(STORY_ART) });
+    out.push({ li, key: `${type}${tralbumId}`, type, tralbumId, bandId, art: item.querySelector<HTMLElement>(STORY_ART) });
   }
   return out;
+}
+
+/** Album stories only. */
+export function albumStories(list: HTMLOListElement): AlbumStory[] {
+  return stories(list).filter((s): s is AlbumStory => s.type === "a");
 }

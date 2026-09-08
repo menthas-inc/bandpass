@@ -37,3 +37,15 @@ describe("bandcampFetch", () => {
     expect(String(init.body)).toBe("fan_id=1&older_than=2");
   });
 });
+
+describe("bandcampFetch json bodies (003)", () => {
+  it("posts JSON with the content type and no other header", async () => {
+    const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 200 }));
+    await bandcampFetch("/api/x", { json: { a: 1, b: "t" } });
+    const init = spy.mock.calls[0]![1] as RequestInit;
+    expect(init.method).toBe("POST");
+    expect(init.body).toBe('{"a":1,"b":"t"}');
+    expect((init.headers as Record<string, string>)["content-type"]).toBe("application/json");
+    expect(init.credentials).toBe("same-origin");
+  });
+});

@@ -45,7 +45,7 @@ describe("startBandpass", () => {
   it("tracks the list as Bandcamp refills it", async () => {
     controller = await startBandpass(document, FEED, getURL);
     const list = document.querySelector("ol#story-list")!;
-    const li = document.createElement("li"); li.className = "story fp"; list.append(li);
+    const li = document.createElement("li"); li.className = "story fp"; li.append(Object.assign(document.createElement("div"), { className: "story-innards" })); list.append(li);
     await new Promise((r) => setTimeout(r, 0));
     expect(controller.state()).toEqual({ kind: "feed", stories: 11, mounted: true });
     expect(document.querySelector(BADGE_HOST_SELECTOR)!.shadowRoot!.textContent).toContain("11 stories");

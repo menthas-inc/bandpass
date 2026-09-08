@@ -61,6 +61,7 @@ describe("observeStories", () => {
     const stop = observeStories(list, cb);
     const li = doc.createElement("li");
     li.className = "story fp";
+    li.append(Object.assign(doc.createElement("div"), { className: "story-innards" }));
     list.append(li);
     await new Promise((r) => setTimeout(r, 0));
     expect(cb).toHaveBeenLastCalledWith(11);
@@ -95,5 +96,32 @@ describe("albumStories", () => {
     expect(albums[0]!.key).toBe(`a${items[0]!.dataset.tralbumid}`);
     expect(albums[0]!.bandId).toBe(Number(items[0]!.dataset.bandid));
     expect(albums[0]!.art?.classList.contains("tralbum-art-container")).toBe(true);
+  });
+});
+
+describe("stories (003 AC-8, AC-18)", () => {
+  it("lists every Bandcamp story with its identity and art, both item types", async () => {
+    const { stories } = await import("./feed");
+    const doc = feedDocument();
+    const list = findStoryList(doc)!;
+    const all = stories(list);
+    expect(all.length).toBe(10);
+    expect(all[0]!.key).toMatch(/^[at]\d+$/);
+    expect(all[0]!.type).toMatch(/^[at]$/);
+    expect(all[0]!.art?.classList.contains("tralbum-art-container")).toBe(true);
+    expect(all[0]!.li.classList.contains("story")).toBe(true);
+  });
+  it("keeps a Bandcamp story that Bandcamp Enhancement Suite has tagged, and skips a row it inserted", async () => {
+    const { stories } = await import("./feed");
+    const doc = feedDocument();
+    const list = findStoryList(doc)!;
+    const first = list.querySelector<HTMLElement>(":scope > li.story")!;
+    first.classList.add("bes-decorated");
+    const inserted = doc.createElement("li");
+    inserted.className = "story bes-panel";
+    list.append(inserted);
+    expect(stories(list).length).toBe(10);
+    expect(countStories(list)).toBe(10);
+    expect(stories(list)[0]!.li).toBe(first);
   });
 });

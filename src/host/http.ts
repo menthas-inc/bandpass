@@ -13,6 +13,8 @@ export type Result<T> = { ok: true; value: T } | { ok: false; failure: Failure }
 export interface FetchOptions {
   /** Sent as an application/x-www-form-urlencoded POST body. */
   form?: Record<string, string>;
+  /** Sent as an application/json POST body. */
+  json?: Record<string, string | number | boolean | null>;
 }
 
 function retryAfterMs(res: Response): number | undefined {
@@ -34,6 +36,10 @@ export async function bandcampFetch<T = unknown>(path: string, options: FetchOpt
     init.method = "POST";
     init.body = new URLSearchParams(options.form).toString();
     init.headers = { ...init.headers, "content-type": "application/x-www-form-urlencoded" };
+  } else if (options.json) {
+    init.method = "POST";
+    init.body = JSON.stringify(options.json);
+    init.headers = { ...init.headers, "content-type": "application/json" };
   }
   let res: Response;
   try {
