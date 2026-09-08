@@ -3,6 +3,9 @@ import { kitAlias, kitReactGlobal, root } from "./kit.vite";
 
 export default defineConfig({
   modules: ["@wxt-dev/module-react"],
+  // The person loads .output/chrome-mv3 unpacked into their own logged-in profile;
+  // WXT must not launch a separate browser.
+  webExt: { disabled: true },
   manifest: {
     name: "Bandpass",
     description: "A player and a reordering layer on top of bandcamp.com, for the fan who is logged in.",
