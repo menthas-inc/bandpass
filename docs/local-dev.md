@@ -17,6 +17,9 @@ helper as a background script). Do it once. From then on:
   up changes on the next open.
 - Change `wxt.config.ts` or the manifest: click the extension's reload icon on
   `chrome://extensions`, then reload the tab.
+- The dev popup takes a few seconds to appear: it loads its modules from the dev server on
+  every open, React development build included. The production popup is one bundled file and
+  opens at once; judge feel on `dist/chrome-mv3`, iterate on the dev build.
 - A reload of the extension orphans the content script that was already on the page.
   It removes its own listeners and the new one replaces the stale badge on mount, so a
   page reload is all that is needed.
