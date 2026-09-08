@@ -52,3 +52,10 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Why:** The kit is explicit, so code follows it until the designer says otherwise.
 **Design system impact:** A decision on `TrackCount` for track stories from an album, and its wording; the release-details endpoint makes either cheap.
 
+### 2026-09-08 · Feed marks mount on the story's art container, not `.collection-item-art`
+**Surface:** Host page (FeedMarks)
+**Was:** `docs/IMPLEMENTATION.md` mounts `StoryBadge` and `TrackCount` on `.collection-item-art`.
+**Is:** On the captured feed that class is the sidebar's new-release `<img>`; a story's art is `div.tralbum-art-container.track_play_auxiliary`, which is also Bandcamp's play trigger. 002 mounts there, in a shadow host with `pointer-events: none` and `aria-hidden`, and renders no chip for releases under two tracks (the kit's `!count` guard lets "1 tracks" through).
+**Why:** The named target does not exist on stories, and a chip that eats a play click breaks the page (BP-1).
+**Design system impact:** Correct the mount target in `docs/IMPLEMENTATION.md`; in `kit/FeedMarks/FeedMarks.jsx` change the guard to `count < 2`, add `pointerEvents: 'none'` when `onClick` is absent, `aria-hidden` on both chips, and make the clickable variant a `<button>` before 004 uses it. Lay out `TrackCount` and `StoryBadge` as one group across the top edge in 003, not two independent corners.
+
