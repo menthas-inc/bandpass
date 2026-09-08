@@ -114,6 +114,24 @@ describe("stories (003 AC-8, AC-18)", () => {
     expect(all[0]!.fanId).toBeGreaterThan(0);
     expect(all[0]!.fanName.length).toBeGreaterThan(0);
     expect(all[0]!.supportedBy?.classList.contains("collected-by")).toBe(true);
+    expect(all[0]!.featuredTrackId).toBeGreaterThan(0);
+    expect(all[0]!.collect?.classList.contains("collect-item")).toBe(true);
+    expect(all[0]!.itemUrl).toMatch(/^https:\/\/[a-z0-9-]+\.bandcamp\.com\/(album|track)\//);
+    expect(all[0]!.itemUrl).not.toContain("?");
+  });
+  it("refuses an item link off bandcamp.com or off https, and finds the page body (004)", async () => {
+    const { stories, pageBody } = await import("./feed");
+    const doc = feedDocument();
+    const list = findStoryList(doc)!;
+    const links = list.querySelectorAll<HTMLAnchorElement>(":scope > li.story a.item-link");
+    links[0]!.setAttribute("href", "javascript:alert(1)");
+    links[1]!.setAttribute("href", "https://evil.example/album/x");
+    const all = stories(list);
+    expect(all[0]!.itemUrl).toBeNull();
+    expect(all[1]!.itemUrl).toBeNull();
+    // The cut fixture starts inside the page body; the live page wraps everything in #pgBd.
+    const body = doc.createElement("div"); body.id = "pgBd"; doc.body.append(body);
+    expect(pageBody(doc)?.id).toBe("pgBd");
   });
   it("takes the fan's avatar only from Bandcamp's image host (003 tweak)", async () => {
     const { stories } = await import("./feed");

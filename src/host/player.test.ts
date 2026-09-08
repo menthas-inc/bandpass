@@ -85,4 +85,24 @@ describe("observePlayback (003 AC-15)", () => {
     document.querySelector("audio")!.remove();
     expect(() => { stop = observePlayback(document, () => undefined); }).not.toThrow();
   });
+  it("reports when Bandcamp's audio starts, gates seen writes, and stands down when the page has two audio elements (004 AC-3, AC-15)", () => {
+    const started = vi.fn();
+    let seenOn = false;
+    stop = observePlayback(document, (key, s) => played.push([key, s]), { threshold: 10, onStart: started, seenEnabled: () => seenOn });
+    const a = audio();
+    a.dispatchEvent(new Event("play"));
+    expect(started).toHaveBeenCalledTimes(1);
+    setPlaying("t100");
+    tick(a, 0); tick(a, 6); tick(a, 12);
+    expect(played).toEqual([]); // Bandpass owns play: nothing marked
+    seenOn = true;
+    tick(a, 15);
+    expect(played.length).toBe(1);
+    stop();
+    document.body.append(document.createElement("audio"));
+    const started2 = vi.fn();
+    stop = observePlayback(document, () => undefined, { onStart: started2 });
+    a.dispatchEvent(new Event("play"));
+    expect(started2).not.toHaveBeenCalled();
+  });
 });

@@ -1,0 +1,53 @@
+// The play-time projection of a release: the tracks with their signed stream urls.
+// Never cached (the urls expire and must not be stored, BP-3); `projectRelease`
+// stays the url-free projection for the cache. The url gate is the schema.
+import * as z from "zod/mini";
+import { Stream } from "../messages";
+import { bandcampFetch, type Result } from "./http";
+
+const Id = z.number().check(z.int(), z.minimum(0), z.maximum(2 ** 53));
+const Str = z.nullable(z.optional(z.string()));
+const RawTrack = z.object({
+  track_id: Id, title: Str, duration: z.nullable(z.optional(z.number())), track_num: z.nullable(z.optional(z.number())),
+  is_streamable: z.nullable(z.optional(z.boolean())), streaming_url: z.nullable(z.optional(z.record(z.string(), z.string()))),
+});
+const Raw = z.object({
+  id: Id, type: z.string(), title: Str, tralbum_artist: Str, album_id: z.nullable(z.optional(Id)), art_id: z.nullable(z.optional(Id)),
+  label: Str, release_date: z.nullable(z.optional(z.number())), featured_track_id: z.nullable(z.optional(Id)),
+  band: z.optional(z.nullable(z.object({ band_id: z.optional(z.nullable(Id)) }))), tracks: z.array(z.unknown()),
+});
+
+export interface StreamTrack { id: number; num: number; title: string; duration: number; streamable: boolean; url: string | null }
+export interface ReleaseStreams {
+  type: "a" | "t"; id: number; albumId: number; bandId: number; title: string; artist: string; artId: number; label: string; releaseDate: number;
+  featuredTrackId: number; tracks: StreamTrack[];
+}
+
+export function projectStreams(raw: unknown): Result<ReleaseStreams> {
+  const p = Raw.safeParse(raw);
+  if (!p.success || (p.data.type !== "a" && p.data.type !== "t")) return { ok: false, failure: { kind: "shape" } };
+  const d = p.data;
+  const type = d.type as "a" | "t";
+  const tracks: StreamTrack[] = [];
+  for (const t of d.tracks) {
+    const r = RawTrack.safeParse(t);
+    if (!r.success) continue;
+    const candidate = r.data.streaming_url?.["mp3-128"];
+    const gate = candidate ? Stream.safeParse({ trackId: r.data.track_id, url: candidate }) : null;
+    // A track Bandcamp says is not streamable gets no url, whatever the payload carries.
+    const url = r.data.is_streamable === false ? null : gate?.success ? gate.data.url : null;
+    tracks.push({ id: r.data.track_id, num: Math.max(0, Math.trunc(r.data.track_num ?? 0)), title: r.data.title ?? "", duration: Math.max(0, r.data.duration ?? 0), streamable: r.data.is_streamable !== false && url !== null, url });
+  }
+  const albumId = d.album_id ?? (type === "a" ? d.id : 0);
+  return {
+    ok: true,
+    value: { type, id: d.id, albumId, bandId: d.band?.band_id ?? 0, title: d.title ?? "", artist: d.tralbum_artist ?? "", artId: d.art_id ?? 0, label: d.label ?? "", releaseDate: Math.max(0, Math.trunc(d.release_date ?? 0)), featuredTrackId: d.featured_track_id ?? tracks[0]?.id ?? 0, tracks },
+  };
+}
+
+/** Fetched at play time, used for that play, dropped. */
+export async function fetchStreams(type: "a" | "t", id: number, bandId: number): Promise<Result<ReleaseStreams>> {
+  if ((type !== "a" && type !== "t") || !Number.isInteger(id) || !Number.isInteger(bandId) || id < 0 || bandId < 0) return { ok: false, failure: { kind: "shape" } };
+  const r = await bandcampFetch(`/api/mobile/24/tralbum_details?band_id=${bandId}&tralbum_type=${type}&tralbum_id=${id}`);
+  return r.ok ? projectStreams(r.value) : r;
+}

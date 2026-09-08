@@ -8,7 +8,13 @@ const AUDIO = "body > audio";
 // `playing` while it plays (fan_dash.js). The key is the story's own attribute.
 const PLAYING = "li.story > .story-innards.track_play_hilite.playing";
 
-export interface PlaybackOptions { threshold?: number }
+export interface PlaybackOptions {
+  threshold?: number;
+  /** Bandcamp's audio began playing (004 AC-3: Bandpass pauses itself). */
+  onStart?: () => void;
+  /** When false, playback is watched but nothing is marked seen (Bandpass owns play, 004 AC-15). */
+  seenEnabled?: () => boolean;
+}
 
 /**
  * Calls `onPlayed(storyKey, seconds)` once per story once its track has played for
@@ -45,10 +51,11 @@ export function observePlayback(doc: Document, onPlayed: (storyKey: string, seco
       // A seek jumps further than playback can between ticks (even throttled in a background
       // tab, which spaces them by seconds, not tens of seconds); count only forward motion.
       if (delta > 0 && delta < 30) played += delta;
-      if (played >= threshold && !reported.has(k)) { reported.add(k); onPlayed(k, Math.round(played)); }
+      if (played >= threshold && !reported.has(k) && (opts.seenEnabled?.() ?? true)) { reported.add(k); onPlayed(k, Math.round(played)); }
     } catch { /* never reaches the page */ }
   };
   const onSource = () => reset();
+  const onPlayEvent = () => { try { opts.onStart?.(); } catch { /* ours */ } };
 
   const bind = (el: HTMLMediaElement | null) => {
     if (el === bound) return;
@@ -58,6 +65,7 @@ export function observePlayback(doc: Document, onPlayed: (storyKey: string, seco
     el.addEventListener("timeupdate", onTime, options);
     el.addEventListener("loadstart", onSource, options);
     el.addEventListener("emptied", onSource, options);
+    el.addEventListener("play", onPlayEvent, options);
     reset();
   };
   const unbind = () => {
@@ -65,9 +73,11 @@ export function observePlayback(doc: Document, onPlayed: (storyKey: string, seco
     bound.removeEventListener("timeupdate", onTime);
     bound.removeEventListener("loadstart", onSource);
     bound.removeEventListener("emptied", onSource);
+    bound.removeEventListener("play", onPlayEvent);
     bound = null;
   };
-  const find = () => doc.querySelector<HTMLMediaElement>(AUDIO);
+  // Exactly one audio element is Bandcamp's; another extension's player means we stand down.
+  const find = () => { const all = doc.querySelectorAll<HTMLMediaElement>(AUDIO); return all.length === 1 ? all[0]! : null; };
 
   let observer: MutationObserver | null = null;
   try {

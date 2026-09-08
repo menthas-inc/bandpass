@@ -1,0 +1,6 @@
+{
+  "note": "Hand-written from Bandcamp's Crumb.ajax protocol (probe 2026-09-08); the crumb is a placeholder. To be confirmed by one live add-and-remove before the wishlist ships.",
+  "ok": { "ok": true },
+  "challenge": { "error": "invalid_crumb", "crumb": "c" },
+  "refused": { "ok": false, "error": "not_allowed" }
+}

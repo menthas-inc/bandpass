@@ -15,6 +15,8 @@ export interface FetchOptions {
   form?: Record<string, string>;
   /** Sent as an application/json POST body. */
   json?: Record<string, string | number | boolean | null>;
+  /** Statuses whose JSON body is returned as the value instead of an http failure (a 403 crumb challenge). */
+  allow?: number[];
 }
 
 function retryAfterMs(res: Response): number | undefined {
@@ -51,7 +53,7 @@ export async function bandcampFetch<T = unknown>(path: string, options: FetchOpt
     const ms = retryAfterMs(res);
     return { ok: false, failure: ms === undefined ? { kind: "rate-limited", status: 429 } : { kind: "rate-limited", status: 429, retryAfterMs: ms } };
   }
-  if (!res.ok) return { ok: false, failure: { kind: "http", status: res.status } };
+  if (!res.ok && !options.allow?.includes(res.status)) return { ok: false, failure: { kind: "http", status: res.status } };
   try {
     const value = (await res.json()) as T;
     return { ok: true, value };

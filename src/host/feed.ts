@@ -67,6 +67,12 @@ export interface StoryCard {
   fanImage: string | null;
   /** Bandcamp's "supported by" block beside the art; the follow note mounts under it. */
   supportedBy: HTMLElement | null;
+  /** The track the card plays (the featured track of an album story); 0 when absent. */
+  featuredTrackId: number;
+  /** Bandcamp's wishlist block under the art (`.collect-item`, class `wishlisted` when it is); the Queue control mounts in its list. */
+  collect: HTMLElement | null;
+  /** The release's page as the card links it, on bandcamp.com over https only; null otherwise. */
+  itemUrl: string | null;
 }
 /** An album story on the page: what the track-count mark needs and nothing more. */
 export type AlbumStory = StoryCard & { type: "a" };
@@ -83,6 +89,15 @@ const FAN_IMAGE = ":scope > .story-sidebar img.fan-image";
 const SUPPORTED_BY = ".collected-by";
 // Bandcamp serves avatars from one image host; anything else is not an avatar we will show.
 const IMAGE_HOST = /^https:\/\/f4\.bcbits\.com\/img\/[A-Za-z0-9_./-]+$/;
+const COLLECT = ".tralbum-wrapper-collect-controls .collect-item";
+const ITEM_LINK = "a.item-link";
+const PAGE_BODY = "#pgBd";
+const ITEM_HOST = /^https:\/\/[a-z0-9-]+\.bandcamp\.com\/(album|track)\/[^\s"'<>]+$/i;
+const itemUrlOf = (item: HTMLElement): string | null => {
+  const href = item.querySelector<HTMLAnchorElement>(ITEM_LINK)?.getAttribute("href") ?? "";
+  const clean = href.split("?")[0] ?? "";
+  return ITEM_HOST.test(clean) ? clean : null;
+};
 const fanImageOf = (li: HTMLElement): string | null => {
   const src = li.querySelector<HTMLImageElement>(FAN_IMAGE)?.getAttribute("src") ?? "";
   return IMAGE_HOST.test(src) ? src : null;
@@ -107,9 +122,17 @@ export function stories(list: HTMLOListElement): StoryCard[] {
       fanName: (item.querySelector(FAN_NAME)?.textContent ?? "").trim(),
       fanImage: fanImageOf(li),
       supportedBy: item.querySelector<HTMLElement>(SUPPORTED_BY),
+      featuredTrackId: int(item.dataset.trackid) ?? 0,
+      collect: item.querySelector<HTMLElement>(COLLECT),
+      itemUrl: itemUrlOf(item),
     });
   }
   return out;
+}
+
+/** Bandcamp's page body, the parent of everything below the menubar; the player's spacer goes at its end. */
+export function pageBody(doc: Document): HTMLElement | null {
+  return doc.querySelector<HTMLElement>(PAGE_BODY);
 }
 
 /** Album stories only. */

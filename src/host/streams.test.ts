@@ -1,0 +1,33 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { projectRelease } from "./release";
+import { projectStreams } from "./streams";
+
+const td = JSON.parse(readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/tralbum-details.json"), "utf8"));
+const withUrls = (raw: typeof td, url = (id: number) => `https://t4.bcbits.com/stream/x/mp3-128/${id}?p=0&ts=1&t=abc`) => ({ ...raw, tracks: raw.tracks.map((t: { track_id: number }) => ({ ...t, streaming_url: { "mp3-128": url(t.track_id) } })) });
+
+describe("projectStreams (004 AC-2, AC-16)", () => {
+  it("projects the release with a stream per track from Bandcamp's host, featured track first in line", () => {
+    const r = projectStreams(withUrls(td));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.value.tracks.length).toBe(td.tracks.length);
+    expect(r.value.tracks.every((t) => t.url?.startsWith("https://t4.bcbits.com/"))).toBe(true);
+    expect(r.value.tracks.every((t) => t.streamable)).toBe(true);
+    expect(r.value.featuredTrackId).toBe(td.featured_track_id);
+    expect(r.value.albumId).toBe(td.id);
+  });
+  it("a stream off Bandcamp's host, or a track not streamable, yields no url and not streamable", () => {
+    const r = projectStreams({ ...withUrls(td, () => "https://evil.example/s"), tracks: withUrls(td).tracks.map((t: object, i: number) => (i === 0 ? { ...t, is_streamable: false } : { ...t, streaming_url: { "mp3-128": "http://t4.bcbits.com/insecure" } })) });
+    expect(r.ok && r.value.tracks.every((t) => t.url === null && !t.streamable)).toBe(true);
+  });
+  it("leaves the cache projection untouched and url-free", () => {
+    const r = projectRelease(withUrls(td));
+    expect(r.ok).toBe(true);
+    expect(JSON.stringify(r.ok && r.value)).not.toMatch(/url|bcbits|http/);
+  });
+  it("rejects a moved shape", () => {
+    expect(projectStreams({ nope: 1 }).ok).toBe(false);
+  });
+});
