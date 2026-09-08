@@ -1,0 +1,85 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fakeBrowser } from "wxt/testing/fake-browser";
+import { BADGE_HOST_SELECTOR } from "../badge/mount";
+import { setEnabled } from "../storage/settings";
+import { PAGE_STATE } from "../messages";
+import { handlePageState, startBandpass, type Controller } from "./run";
+
+const fixture = readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/feed.html"), "utf8");
+const FEED = new URL("https://bandcamp.com/examplefan/feed");
+const ALBUM = new URL("https://scissorandthread.bandcamp.com/album/leland");
+const getURL = (p: string) => `chrome-extension://abc/${p}`;
+const hosts = () => document.querySelectorAll(BADGE_HOST_SELECTOR).length;
+
+let controller: Controller | undefined;
+
+describe("startBandpass", () => {
+  beforeEach(() => {
+    fakeBrowser.reset();
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    document.body.innerHTML = fixture;
+  });
+  afterEach(() => { controller?.stop(); document.body.innerHTML = ""; });
+
+  it("mounts on the feed when enabled, with the live count", async () => {
+    controller = await startBandpass(document, FEED, getURL);
+    expect(hosts()).toBe(1);
+    expect(controller.state()).toEqual({ kind: "feed", stories: 10, mounted: true });
+  });
+  it("does not mount when disabled, but still reports the page", async () => {
+    await setEnabled(false);
+    controller = await startBandpass(document, FEED, getURL);
+    expect(hosts()).toBe(0);
+    expect(controller.state()).toEqual({ kind: "feed", stories: 10, mounted: false });
+  });
+  it("follows the switch without a reload, in both directions", async () => {
+    controller = await startBandpass(document, FEED, getURL);
+    await setEnabled(false);
+    expect(hosts()).toBe(0);
+    await setEnabled(true);
+    expect(hosts()).toBe(1);
+  });
+  it("tracks the list as Bandcamp refills it", async () => {
+    controller = await startBandpass(document, FEED, getURL);
+    const list = document.querySelector("ol#story-list")!;
+    const li = document.createElement("li"); li.className = "story fp"; list.append(li);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(controller.state()).toEqual({ kind: "feed", stories: 11, mounted: true });
+    expect(document.querySelector(BADGE_HOST_SELECTOR)!.shadowRoot!.textContent).toContain("11 stories");
+  });
+  it("mounts nothing on a feed url without the list and says so", async () => {
+    document.body.innerHTML = "<div id='dash-container'></div>";
+    controller = await startBandpass(document, FEED, getURL);
+    expect(hosts()).toBe(0);
+    expect(controller.state()).toEqual({ kind: "feed-unreadable" });
+  });
+  it("mounts nothing off the feed and answers 'bandcamp'", async () => {
+    controller = await startBandpass(document, ALBUM, getURL);
+    expect(hosts()).toBe(0);
+    expect(controller.state()).toEqual({ kind: "bandcamp" });
+  });
+  it("stop removes everything and stops listening", async () => {
+    controller = await startBandpass(document, FEED, getURL);
+    controller.stop();
+    expect(hosts()).toBe(0);
+    await setEnabled(false); await setEnabled(true);
+    expect(hosts()).toBe(0);
+    controller = undefined;
+  });
+});
+
+describe("handlePageState", () => {
+  const state = () => ({ kind: "bandcamp" as const });
+  it("answers the request from our own extension only", () => {
+    expect(handlePageState({ type: PAGE_STATE }, { id: "ours" }, "ours", state)).toEqual({ kind: "bandcamp" });
+    expect(handlePageState({ type: PAGE_STATE }, { id: "theirs" }, "ours", state)).toBeUndefined();
+    expect(handlePageState({ type: PAGE_STATE }, {}, "ours", state)).toBeUndefined();
+  });
+  it("ignores anything that is not the request", () => {
+    expect(handlePageState({ type: "bandpass/other" }, { id: "ours" }, "ours", state)).toBeUndefined();
+    expect(handlePageState("bandpass/page-state", { id: "ours" }, "ours", state)).toBeUndefined();
+    expect(handlePageState({ type: PAGE_STATE, extra: 1 }, { id: "ours" }, "ours", state)).toBeUndefined();
+  });
+});

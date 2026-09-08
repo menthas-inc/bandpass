@@ -1,0 +1,15 @@
+{
+  "extends": "./.wxt/tsconfig.json",
+  "compilerOptions": {
+    "strict": true,
+    "allowJs": false,
+    "jsx": "react-jsx",
+    "noUncheckedIndexedAccess": true,
+    "paths": {
+      "@kit/*": ["./.claude/skills/bandpass-design/kit/*"],
+      "@/*": ["./*"]
+    }
+  },
+  "include": ["entrypoints", "src", "tests", "wxt.config.ts", "vitest.config.ts", "kit.vite.ts", ".wxt/wxt.d.ts"],
+  "exclude": ["node_modules", ".output"]
+}

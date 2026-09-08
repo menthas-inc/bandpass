@@ -1,0 +1,3 @@
+# esbuild's install script only validates the binary; the platform package ships it.
+allowBuilds:
+  esbuild: false

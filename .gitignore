@@ -2,3 +2,7 @@
 node_modules/
 # seeded design canvas (regenerated from design/feed-canvas working files; lives on the published artifact)
 design/feed-canvas/bandcamp-feed-extension.html
+
+# build output
+.output/
+.wxt/
