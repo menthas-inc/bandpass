@@ -21,7 +21,10 @@ export interface ClientDeps {
 }
 
 function debug(message: string): void {
-  if (import.meta.env.DEV) console.debug(`[bandpass] player client: ${message}`);
+  if (!import.meta.env.DEV) return;
+  console.debug(`[bandpass] player client: ${message}`);
+  // Dev builds also keep the last lines on the document, for a driver that cannot read the console.
+  try { const el = document.documentElement; el.dataset.bandpassLog = `${(el.dataset.bandpassLog ?? "").split("|").slice(-11).join("|")}|${Date.now() % 100000} ${message}`; } catch { /* fine */ }
 }
 
 export class PlayerClient {
@@ -40,8 +43,9 @@ export class PlayerClient {
     let port: ClientPort;
     try { port = this.d.connect(PORT_FEED); } catch (e) { debug(`connect failed: ${(e as Error).name}`); this.retry(); return; }
     this.port = port;
-    port.onMessage.addListener((raw) => { const p = WorkerToFeed.safeParse(raw); if (p.success) void this.onMessage(p.data); });
-    port.onDisconnect.addListener(() => { if (this.port === port) { this.port = null; this.retry(); } });
+    debug("connected");
+    port.onMessage.addListener((raw) => { const p = WorkerToFeed.safeParse(raw); if (p.success) void this.onMessage(p.data); else debug("dropped a message that failed the schema"); });
+    port.onDisconnect.addListener(() => { debug("disconnected"); if (this.port === port) { this.port = null; this.retry(); } });
     this.send({ type: "hello", fanId: this.d.fanId });
     this.backoff = 500;
   }
@@ -49,6 +53,7 @@ export class PlayerClient {
   private send(m: FeedToWorker): void { try { this.port?.postMessage(m); } catch { this.port = null; this.retry(); } }
 
   private async onMessage(m: WorkerToFeed): Promise<void> {
+    if (m.type !== "position") debug(`received ${m.type}${m.type === "state" ? ` (current: ${m.view.current ? "yes" : "no"}, busy: ${m.view.busy})` : ""}`);
     switch (m.type) {
       case "state": this.view = m.view; this.d.onView(m.view); return;
       case "position": this.d.onPosition(m); return;
@@ -83,7 +88,11 @@ export class PlayerClient {
     if (!r) { this.d.onNote?.("Could not load this track"); return; }
     const built = toCurrent(card.key, r, card.featuredTrackId, { title: card.title, artist: card.artist, artId: card.artId });
     if (!built) { this.d.onNote?.("Bandcamp does not stream this one"); return; }
-    this.send({ type: "play", fanId: this.d.fanId, run: run.items, cursor: run.cursor, current: built.current, streams: built.streams });
+    const msg: FeedToWorker = { type: "play", fanId: this.d.fanId, run: run.items, cursor: run.cursor, current: built.current, streams: built.streams };
+    const check = FeedToWorker.safeParse(msg);
+    if (!check.success) { debug(`play message failed its own schema: ${check.error.issues.map((i) => i.path.join(".")).join(", ")}`); return; }
+    debug(`play: run ${run.items.length}, streams ${built.streams.length}`);
+    this.send(msg);
   }
 
   /** Queue a card's track without interrupting playback. */

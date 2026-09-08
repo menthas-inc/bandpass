@@ -71,6 +71,7 @@ export class PlayerWorker {
 
   /** Port admission: our extension only, and each port from the context its name claims. */
   accept(port: PortLike): void {
+    debug(`port ${port.name} from ${port.sender?.url ? new URL(port.sender.url).host : "?"}`);
     if (port.sender?.id !== this.d.ownId) { port.disconnect?.(); return; }
     const url = port.sender?.url ?? "";
     const own = `chrome-extension://${this.d.ownId}/`;

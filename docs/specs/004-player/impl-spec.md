@@ -38,7 +38,7 @@ Never stored: stream URLs, crumbs, art URLs (art ids only; URLs are built at ren
 - `offscreen`: the one API that hosts audio outside a page. Justified by the "playback survives navigation" decision.
 - A background service worker: required to call `chrome.offscreen`. Does no Bandcamp request.
 - `minimum_chrome_version` 116: `chrome.runtime.getContexts` is the race-free existence check for the offscreen document.
-- CSP `extension_pages`: `script-src 'self'; object-src 'self'; media-src https://*.bcbits.com`. Audio only from Bandcamp's stream host, stated rather than left to omission.
+- CSP `extension_pages`: `script-src 'self'; object-src 'self'; media-src https://*.bcbits.com https://bandcamp.com`. Audio only from Bandcamp's own signed `stream_redirect` (what the release call hands out) and the CDN it redirects to; every hop of a media redirect must be allowed.
 - No `commands`, no host permission for `bcbits.com`, the offscreen page is not web-accessible, `externally_connectable` stays absent. `manifest.expected.json` changes by exactly these lines.
 
 ## Interfaces

@@ -30,7 +30,7 @@
     }
   ],
   "content_security_policy": {
-    "extension_pages": "script-src 'self'; object-src 'self'; media-src https://*.bcbits.com"
+    "extension_pages": "script-src 'self'; object-src 'self'; media-src https://*.bcbits.com https://bandcamp.com"
   },
   "action": {
     "default_title": "Bandpass",

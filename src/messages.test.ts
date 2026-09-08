@@ -9,6 +9,8 @@ describe("messages", () => {
   });
   it("a stream url must be https on Bandcamp's stream host (004 AC-16)", () => {
     expect(Stream.safeParse({ trackId: 1, url: "https://t4.bcbits.com/stream/abc/mp3-128/1?p=0&ts=1&t=x" }).success).toBe(true);
+    expect(Stream.safeParse({ trackId: 1, url: "https://bandcamp.com/stream_redirect?enc=mp3-128&track_id=1&ts=1&t=abc" }).success).toBe(true);
+    expect(Stream.safeParse({ trackId: 1, url: "https://bandcamp.com/collect_item_cb?x=1" }).success).toBe(false);
     expect(Stream.safeParse({ trackId: 1, url: "http://t4.bcbits.com/stream/abc" }).success).toBe(false);
     expect(Stream.safeParse({ trackId: 1, url: "https://evil.example/t4.bcbits.com/" }).success).toBe(false);
     expect(Stream.safeParse({ trackId: 1, url: "javascript:alert(1)" }).success).toBe(false);

@@ -35,10 +35,13 @@ export function startQueueControls(doc: Document, deps: QueueControlDeps): () =>
         if (!ul) continue;
         const existing = roots.get(card.li);
         if (existing) { paint(card, existing.root); continue; }
+        // Chrome allows a shadow root on a span, not on an li: the li is Bandcamp's list item, the span is ours.
         const host = doc.createElement("li");
         host.setAttribute("data-bandpass", "queue");
         Object.assign(host.style, { display: "inline-block", verticalAlign: "middle" });
-        const root = createRoot(host.attachShadow({ mode: "open" }));
+        const mount = doc.createElement("span");
+        host.append(mount);
+        const root = createRoot(mount.attachShadow({ mode: "open" }));
         roots.set(card.li, { host, root });
         paint(card, root);
         ul.append(host);

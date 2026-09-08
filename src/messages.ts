@@ -24,8 +24,8 @@ export const PORT_POPUP = "bandpass/popup" as const;
 const Id = z.number().check(z.int(), z.minimum(0), z.maximum(2 ** 53));
 const Short = z.string().check(z.maxLength(400));
 const ItemType = z.union([z.literal("a"), z.literal("t")]);
-/** Bandcamp's stream host only; the schema is the gate, not the caller. */
-const StreamUrl = z.string().check(z.regex(/^https:\/\/[a-z0-9-]+\.bcbits\.com\/[^\s"'<>]*$/), z.maxLength(2_000));
+/** A stream is either on Bandcamp's CDN or Bandcamp's own signed redirect to it (what the mobile release call hands out); the schema is the gate, not the caller. */
+const StreamUrl = z.string().check(z.regex(/^https:\/\/([a-z0-9-]+\.bcbits\.com\/[^\s"'<>]*|bandcamp\.com\/stream_redirect\?[^\s"'<>]*)$/), z.maxLength(2_000));
 
 export const Stream = z.object({ trackId: Id, url: StreamUrl });
 export type Stream = z.infer<typeof Stream>;

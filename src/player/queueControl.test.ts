@@ -17,12 +17,14 @@ describe("queue controls (004 AC-5)", () => {
     expect(hosts.length).toBe(10);
     expect(hosts[0]!.parentElement!.tagName).toBe("UL");
     expect(hosts[0]!.closest(".collect-item")).not.toBeNull();
-    const btn = hosts[0]!.shadowRoot!.querySelector("button")!;
+    // The shadow root lives on a span inside the li: Chrome refuses attachShadow on an li.
+    expect(hosts[0]!.shadowRoot).toBeNull();
+    const btn = hosts[0]!.querySelector("span")!.shadowRoot!.querySelector("button")!;
     expect(btn.getAttribute("aria-label")).toBe("Queue in Bandpass");
     btn.click();
     await new Promise((r) => setTimeout(r, 0));
     expect(onQueue).toHaveBeenCalledTimes(1);
-    expect(hosts[0]!.shadowRoot!.querySelector("button")!.getAttribute("aria-label")).toBe("Queued in Bandpass");
+    expect(hosts[0]!.querySelector("span")!.shadowRoot!.querySelector("button")!.getAttribute("aria-label")).toBe("Queued in Bandpass");
     stop();
     expect(document.querySelectorAll(QUEUE_HOST_SELECTOR).length).toBe(0);
   });
