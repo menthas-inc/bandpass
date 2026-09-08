@@ -5,6 +5,7 @@ import { browser } from "wxt/browser";
 import type { Failure } from "../host/http";
 import { SCHEDULER } from "./config";
 import { next, nextRunAt, recordFailure, recordRun, recordSuccess, taskKey, type Task } from "./queue";
+import { claimLease, releaseLease } from "./lease";
 import { onStateChanged, readState, updateState } from "./store";
 
 export type Runner = (task: Task) => Promise<{ ok: true } | { ok: false; failure: Failure }>;
@@ -52,9 +53,7 @@ export function startExecutor(opts: ExecutorOptions): () => void {
       const task = next(state, t);
       if (!task) { if (state.queue.length) schedule(nextRunAt(state, t) - t); return; }
       // Claim the lease only if none is live, then re-read to see who actually won.
-      await updateState((s) => (s.lease && s.lease.until > t && s.lease.holder !== opts.holder ? s : { ...s, lease: { holder: opts.holder, until: t + SCHEDULER.leaseMs } }));
-      const confirmed = await readState();
-      if (confirmed.lease?.holder !== opts.holder) { schedule(SCHEDULER.leaseMs / 3); return; }
+      if (!(await claimLease(opts.holder, t))) { schedule(SCHEDULER.leaseMs / 3); return; }
       holding = true;
       const key = taskKey(task);
       let result: Awaited<ReturnType<Runner>>;
@@ -87,7 +86,7 @@ export function startExecutor(opts: ExecutorOptions): () => void {
     offState();
     document.removeEventListener("visibilitychange", onVisibility);
     window.removeEventListener("pagehide", stop);
-    if (holding) { holding = false; void updateState((s) => (s.lease?.holder === opts.holder ? { ...s, lease: null } : s)).catch(() => undefined); }
+    if (holding) { holding = false; void releaseLease(opts.holder); }
   };
   document.addEventListener("visibilitychange", onVisibility);
   window.addEventListener("pagehide", stop);

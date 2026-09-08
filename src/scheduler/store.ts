@@ -5,14 +5,16 @@ import { emptyState, type SchedulerState } from "./queue";
 
 const KEY = "scheduler";
 
-const TaskSchema = z.object({
-  kind: z.literal("release"),
+const base = {
   tralbumType: z.union([z.literal("a"), z.literal("t")]),
   tralbumId: z.number().check(z.int(), z.minimum(0)),
-  bandId: z.number().check(z.int(), z.minimum(0)),
   priority: z.number().check(z.int(), z.minimum(0), z.maximum(9)),
   attempts: z.optional(z.number().check(z.int(), z.minimum(0))),
-});
+};
+const TaskSchema = z.union([
+  z.object({ kind: z.literal("release"), bandId: z.number().check(z.int(), z.minimum(0)), ...base }),
+  z.object({ kind: z.literal("collectors"), ...base }),
+]);
 const StateSchema = z.object({
   queue: z.array(TaskSchema),
   lease: z.nullable(z.object({ holder: z.string(), until: z.number() })),

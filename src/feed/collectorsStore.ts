@@ -1,0 +1,68 @@
+// Buyer lists per item: fan ids, a total, a completeness flag, two timestamps, and
+// nothing else (003 AC-12). Local only, never synced (other people's purchases stay
+// on the device, BP-3). Thirty-day window; a byte budget with least-recently-used
+// eviction keeps the store bounded even with unlimitedStorage.
+import * as z from "zod/mini";
+import { browser } from "wxt/browser";
+import type { Collectors } from "../host/supporters";
+import { SCHEDULER } from "../scheduler/config";
+
+const PREFIX = "collectors:";
+const Id = z.number().check(z.int(), z.minimum(0));
+const Entry = z.object({ fanIds: z.array(Id), total: Id, complete: z.boolean(), writtenAt: z.number(), lastUsedAt: z.number() });
+export type CollectorsEntry = z.infer<typeof Entry>;
+
+export async function getCollectors(key: string, now = Date.now()): Promise<CollectorsEntry | null> {
+  try {
+    const raw = await browser.storage.local.get(PREFIX + key);
+    const p = Entry.safeParse(raw[PREFIX + key]);
+    if (!p.success || now - p.data.writtenAt > SCHEDULER.collectorsTtlMs) return null;
+    if (now - p.data.lastUsedAt > 60_000) void browser.storage.local.set({ [PREFIX + key]: { ...p.data, lastUsedAt: now } }).catch(() => undefined);
+    return p.data;
+  } catch { return null; }
+}
+
+async function bytesInUse(): Promise<number> {
+  try {
+    const fn = (browser.storage.local as { getBytesInUse?: (k: null) => Promise<number> }).getBytesInUse;
+    if (typeof fn === "function") return await fn.call(browser.storage.local, null);
+  } catch { /* fall through */ }
+  return 0;
+}
+
+async function evictUntilUnderBudget(): Promise<void> {
+  if ((await bytesInUse()) <= SCHEDULER.collectorsBudgetBytes) return;
+  const all = await browser.storage.local.get(null);
+  const entries = Object.entries(all)
+    .filter(([k]) => k.startsWith(PREFIX))
+    .map(([k, v]) => ({ k, used: Entry.safeParse(v).success ? (v as CollectorsEntry).lastUsedAt : 0 }))
+    .sort((a, b) => a.used - b.used);
+  // Drop the least recently used tenth at a time until under budget or empty.
+  while (entries.length && (await bytesInUse()) > SCHEDULER.collectorsBudgetBytes) {
+    const drop = entries.splice(0, Math.max(1, Math.floor(entries.length / 10))).map((e) => e.k);
+    await browser.storage.local.remove(drop);
+  }
+}
+
+export async function putCollectors(key: string, value: Collectors, now = Date.now()): Promise<void> {
+  const entry: CollectorsEntry = { fanIds: value.fanIds.slice(0, SCHEDULER.collectorsIdsCap), total: value.total, complete: value.complete, writtenAt: now, lastUsedAt: now };
+  await evictUntilUnderBudget();
+  try {
+    await browser.storage.local.set({ [PREFIX + key]: entry });
+  } catch {
+    const all = await browser.storage.local.get(null);
+    const keys = Object.keys(all).filter((k) => k.startsWith(PREFIX) && k !== PREFIX + key);
+    await browser.storage.local.remove(keys.slice(0, Math.max(1, Math.floor(keys.length / 10))));
+    try { await browser.storage.local.set({ [PREFIX + key]: entry }); } catch { if (import.meta.env.DEV) console.debug("[bandpass] collectors: write dropped"); }
+  }
+}
+
+/** A track's buyers are its own list plus its album's, since Bandcamp keeps them apart. `known` is true once the item's own list is stored. */
+export async function unionCollectors(key: string, albumKey: string | null, now = Date.now()): Promise<{ fanIds: number[]; complete: boolean; known: boolean }> {
+  const own = await getCollectors(key, now);
+  const album = albumKey && albumKey !== key ? await getCollectors(albumKey, now) : null;
+  const ids = new Set<number>(own?.fanIds ?? []);
+  for (const id of album?.fanIds ?? []) ids.add(id);
+  const complete = Boolean(own?.complete) && (albumKey === null || albumKey === key || Boolean(album?.complete));
+  return { fanIds: Array.from(ids), complete, known: own !== null };
+}

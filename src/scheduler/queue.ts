@@ -3,15 +3,17 @@
 import type { Failure } from "../host/http";
 import { SCHEDULER } from "./config";
 
-export interface Task {
-  kind: "release";
+interface TaskBase {
   tralbumType: "a" | "t";
   tralbumId: number;
-  bandId: number;
   /** 1 is most urgent. */
   priority: number;
   attempts?: number;
 }
+/** A release projection (002) or an item's buyer list (003). Ids only: the queue record is readable by anything with profile access. */
+export type Task =
+  | (TaskBase & { kind: "release"; bandId: number })
+  | (TaskBase & { kind: "collectors" });
 
 export interface SchedulerState {
   queue: Task[];
@@ -29,7 +31,7 @@ export type SchedulerStatus =
 
 const HOUR = 3_600_000;
 
-export const taskKey = (t: Pick<Task, "tralbumType" | "tralbumId">): string => `${t.tralbumType}${t.tralbumId}`;
+export const taskKey = (t: Pick<Task, "kind" | "tralbumType" | "tralbumId">): string => `${t.kind}:${t.tralbumType}${t.tralbumId}`;
 
 export function emptyState(): SchedulerState {
   return { queue: [], lease: null, runs: [], backoff: null };
