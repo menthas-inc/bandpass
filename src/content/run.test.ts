@@ -83,3 +83,35 @@ describe("handlePageState", () => {
     expect(handlePageState({ type: PAGE_STATE, extra: 1 }, { id: "ours" }, "ours", state)).toBeUndefined();
   });
 });
+
+describe("extension context invalidation", () => {
+  beforeEach(() => {
+    fakeBrowser.reset();
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    document.body.innerHTML = fixture;
+  });
+  afterEach(() => { document.body.innerHTML = ""; vi.restoreAllMocks(); });
+
+  it("a dead context ignores messages and unhooks instead of throwing", async () => {
+    const c = await startBandpass(document, FEED, getURL);
+    const idSpy = vi.spyOn(fakeBrowser.runtime, "id", "get").mockReturnValue(undefined as never);
+    const respond = vi.fn();
+    expect(() => fakeBrowser.runtime.onMessage.trigger({ type: PAGE_STATE }, { id: "x" }, respond)).not.toThrow();
+    expect(respond).not.toHaveBeenCalled();
+    idSpy.mockRestore();
+    c.stop();
+  });
+  it("a toggle that lands during the first settings read is not lost", async () => {
+    const original = fakeBrowser.storage.local.get.bind(fakeBrowser.storage.local);
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    vi.spyOn(fakeBrowser.storage.local, "get").mockImplementationOnce(async (...args: unknown[]) => { await gate; return original(...(args as [never])); });
+    const starting = startBandpass(document, FEED, getURL);
+    await setEnabled(false);
+    release();
+    const c = await starting;
+    expect(hosts()).toBe(0);
+    expect(c.state()).toEqual({ kind: "feed", stories: 10, mounted: false });
+    c.stop();
+  });
+});

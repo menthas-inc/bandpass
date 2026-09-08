@@ -29,5 +29,5 @@ cut = cut
   .replace(/\s(src|data-original|srcset)="[^"]*"/g, "")
   .replace(/<!--[\s\S]*?-->/g, "");
 mkdirSync(path.dirname(out), { recursive: true });
-writeFileSync(out, `<!-- Cut from research/feed/feed-snapshot.html by scripts/make-fixture.mjs. Do not edit. -->\n${cut}\n`);
+writeFileSync(out, `<!-- Cut from research/feed/feed-snapshot.html by scripts/make-fixture.mjs. Do not edit.\n     The capture was taken with Bandcamp Enhancement Suite installed (data-bes-preview attributes are its); no selector may depend on them. -->\n${cut}\n`);
 console.log(`fixture: ${out} (${cut.length} bytes)`);

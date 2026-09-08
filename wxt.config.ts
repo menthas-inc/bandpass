@@ -9,7 +9,7 @@ export default defineConfig({
     permissions: ["storage"],
     host_permissions: ["https://*.bandcamp.com/*"],
     web_accessible_resources: [
-      { resources: ["fonts/*.woff2"], matches: ["https://*.bandcamp.com/*"] },
+      { resources: ["fonts/*.woff2"], matches: ["https://*.bandcamp.com/*"], use_dynamic_url: true },
     ],
     content_security_policy: { extension_pages: "script-src 'self'; object-src 'self'" },
   },

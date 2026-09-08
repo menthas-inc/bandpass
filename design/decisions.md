@@ -38,3 +38,10 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Why:** The scaffold needs one visible, testable thing built from the real kit so design and code can be iterated on the live page. Drawing it as the rail header means the rail grows in place later rather than moving.
 **Design system impact:** none to the kit. Note in `docs/IMPLEMENTATION.md` that the count in the rail header should be ink, not ochre, at 12 px on the warm ground (3.6:1 as drawn); the scaffold sets it in ink.
 
+### 2026-09-08 · The rail needs 1423 px, not 1250
+**Surface:** Host page (FilterRail, presence badge)
+**Was:** `docs/IMPLEMENTATION.md` says the rail hides itself below about 1250 px because there is no gutter.
+**Is:** The gutter beside the centered 975 px block is (viewport − 975) / 2, so a 216 px rail at 8 px from the edge needs 975 + 2 × 224 = 1423 px. At 1250 the gutter is 137 px and the rail would cover the first story's avatar and follow control. The scaffold mounts the badge at 1423 px and above and not at all below.
+**Why:** Arithmetic. The collapsed one-button form the handoff mentions is what belongs between 1250 and 1423.
+**Design system impact:** Correct the number in `docs/IMPLEMENTATION.md` and design the collapsed rail button for viewports under 1423 px. Also: the kit's `theme.js` exports only `micro` and `numeric`; `body` and `small` would let the popup consume them rather than retype `--bp-body` and `--bp-small`.
+

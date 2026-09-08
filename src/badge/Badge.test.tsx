@@ -13,7 +13,7 @@ describe("Badge", () => {
     const { getByText, getByRole } = render(<Badge stories={n} />);
     const count = getByText(text);
     expect(count.style.color).toBe(BP.ink);
-    expect(getByRole("status").getAttribute("aria-label")).toBe(`${text} loaded`);
+    expect(getByRole("img").getAttribute("aria-label")).toBe(`${text} loaded`);
   });
   it("shows the wordmark and is not interactive", () => {
     const { container, getByText } = render(<Badge stories={4} />);

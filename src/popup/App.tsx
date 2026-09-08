@@ -29,13 +29,18 @@ export async function queryActiveTab(): Promise<PageState | undefined> {
   return parsed.success ? parsed.data : undefined;
 }
 
+type Query = { pending: true } | { pending: false; state: PageState | undefined };
+
 export function App({ queryPageState = queryActiveTab }: { queryPageState?: () => Promise<PageState | undefined> }) {
   const [enabled, setOn] = useState<boolean | null>(null);
-  const [state, setState] = useState<PageState | undefined>();
+  const [query, setQuery] = useState<Query>({ pending: true });
 
   useEffect(() => {
     getSettings().then((s) => setOn(s.enabled));
-    queryPageState().then(setState, () => setState(undefined));
+    queryPageState().then(
+      (state) => setQuery({ pending: false, state }),
+      () => setQuery({ pending: false, state: undefined }),
+    );
   }, [queryPageState]);
 
   const toggle = async (on: boolean) => {
@@ -51,18 +56,18 @@ export function App({ queryPageState = queryActiveTab }: { queryPageState?: () =
       </div>
       <label style={{ display: "flex", alignItems: "center", justifyContent: "space-between", minHeight: 44, cursor: "pointer", borderTop: `1px solid ${BP.ruleOchre}`, borderBottom: `1px solid ${BP.ruleOchre}` }}>
         <span style={{ font: `400 15px/1.5 ${BP.ui}` }}>Bandpass on</span>
-        <input
-          type="checkbox"
-          role="switch"
-          aria-checked={enabled ?? true}
-          checked={enabled ?? true}
-          disabled={enabled === null}
-          onChange={(e) => void toggle(e.target.checked)}
-          style={{ width: 20, height: 20, accentColor: BP.ochre, margin: 0 }}
-        />
+        {enabled === null ? null : (
+          <input
+            type="checkbox"
+            role="switch"
+            checked={enabled}
+            onChange={(e) => void toggle(e.target.checked)}
+            style={{ width: 20, height: 20, accentColor: BP.ochre, margin: 0 }}
+          />
+        )}
       </label>
-      <p style={{ margin: "10px 0 0", font: `400 13px/1.45 ${BP.ui}`, color: BP.muted }} aria-live="polite">
-        {describeTab(state, enabled ?? true)}
+      <p style={{ margin: "10px 0 0", minHeight: 19, font: `400 13px/1.45 ${BP.ui}`, color: BP.muted }} aria-live="polite">
+        {query.pending || enabled === null ? "" : describeTab(query.state, enabled)}
       </p>
     </div>
   );

@@ -22,12 +22,12 @@ Nothing else. No player, no rail, no reordering, no page data, no Bandcamp reque
 
 Badge:
 
-- **AC-1** At a viewport 1250 px or wider, on a fan feed with the extension on, exactly one presence badge is present after load: fixed, `left: 8px`, top aligned to `#dash-container`, 216 px wide, in the gutter and never overlapping Bandcamp's 975 px block. Below 1250 px no badge is mounted (the rail's own rule).
+- **AC-1** At a viewport wide enough for the gutter to hold the rail (975 + 2 × (8 + 216) = 1423 px or wider), on a fan feed with the extension on, exactly one presence badge is present after load: fixed, `left: 8px`, top aligned to `#dash-container`, 216 px wide, in the gutter and never overlapping Bandcamp's 975 px block. Below that width no badge is mounted, and the media query mounts or unmounts it live. *The design handoff says the rail hides "below about 1250 px"; at 1250 the gutter is 137 px and a 216 px rail overlaps the first story, so the number is corrected here and flagged to the designer in `design/decisions.md`.*
 - **AC-2** The badge reads "N stories" where N is the number of story items in the story list, and it updates when the list changes (older stories loaded, new stories polled in). A found list with no items reads "0 stories".
 - **AC-3** The badge is the rail header as the kit draws it: 3 px ochre top edge, hairline border, warm ground, the mark at 14 px, the wordmark in Inter Tight 600. The count is set in ink, not ochre. Nothing in it is interactive and nothing in it is in the tab order; the count carries an accessible name.
 - **AC-4** Running the content script a second time on the same document leaves exactly one badge, keyed on the host element, not on module state. A host left behind by a previous extension load is removed before mounting.
 - **AC-5** If the page is the feed by URL but the story list cannot be found, nothing mounts and nothing is thrown to the page; one id-free, name-free debug line is logged in development builds only.
-- **AC-6** Every Bandpass node is inside a shadow root under one host element carrying `data-bandpass`; the host is appended to `body`, never into a Bandcamp container. No Bandpass stylesheet or `<style>` exists in the light DOM, and the manifest declares no content-script CSS. Fonts are registered through the FontFace API from bundled files.
+- **AC-6** Every Bandpass node is inside a shadow root under one host element carrying `data-bandpass`; the host is appended to `body`, never into a Bandcamp container. No Bandpass stylesheet or `<style>` exists in the light DOM, and the manifest declares no content-script CSS. Fonts are registered through the FontFace API from bundled files only while the badge is mounted, and removed with it.
 
 Popup:
 
@@ -36,7 +36,7 @@ Popup:
 
 Manifest and permissions:
 
-- **AC-9** The production manifest matches a committed expected manifest exactly: `permissions` is `["storage"]`, `host_permissions` is `["https://*.bandcamp.com/*"]`, content script `matches` the same, `web_accessible_resources` is the font files matched to the same pattern only, `content_security_policy.extension_pages` is `script-src 'self'; object-src 'self'`, and there is no `background`, `tabs`, `scripting`, `activeTab`, `externally_connectable`, `optional_permissions` or MAIN-world script. The build fails on any difference.
+- **AC-9** The production manifest matches a committed expected manifest exactly: `permissions` is `["storage"]`, `host_permissions` is `["https://*.bandcamp.com/*"]`, content script `matches` the same, `web_accessible_resources` is the font files matched to the same pattern only, with `use_dynamic_url` so the install cannot be fingerprinted by a page, `content_security_policy.extension_pages` is `script-src 'self'; object-src 'self'`, and there is no `background`, `tabs`, `scripting`, `activeTab`, `externally_connectable`, `optional_permissions` or MAIN-world script. The build fails on any difference.
 - **AC-10** With the extension off, or on any page that is not the feed, the page contains no Bandpass node.
 
 Gates and loop:

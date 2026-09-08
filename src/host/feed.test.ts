@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { Window } from "happy-dom";
-import { countStories, findStoryList, isFeedUrl, observeStories } from "./feed";
+import { countStories, findStoryList, hostContainerTop, isFeedUrl, observeStories } from "./feed";
 
 const fixture = readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/feed.html"), "utf8");
 function feedDocument(html = fixture) {
@@ -71,5 +71,14 @@ describe("observeStories", () => {
     list.append(doc.createElement("li"));
     await new Promise((r) => setTimeout(r, 0));
     expect(cb).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("hostContainerTop", () => {
+  it("returns the container's viewport top, or null without it", () => {
+    const doc = feedDocument();
+    expect(hostContainerTop(doc)).not.toBeNull();
+    const bare = feedDocument("<div id='sidebar'></div>");
+    expect(hostContainerTop(bare)).toBeNull();
   });
 });

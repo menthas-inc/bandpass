@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mountBadge, BADGE_HOST_SELECTOR } from "./mount";
+import { mountBadge, BADGE_HOST_SELECTOR, MIN_VIEWPORT } from "./mount";
 
 const fixture = readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/feed.html"), "utf8");
 
@@ -46,18 +46,38 @@ describe("mountBadge", () => {
     expect(hosts.length).toBe(1);
     expect(hosts[0]!.shadowRoot!.textContent).toContain("2 stories");
   });
-  it("sits at the rail's geometry and hides under 1250 px", () => {
+  it("sits at the rail's geometry and is not mounted at all under the breakpoint", () => {
+    expect(MIN_VIEWPORT).toBe(975 + 2 * (8 + 216));
     const mql = fakeMatchMedia(true);
     mountBadge(document, () => 3);
     const host = document.querySelector(BADGE_HOST_SELECTOR) as HTMLElement;
     expect(host.style.position).toBe("fixed");
     expect(host.style.left).toBe("8px");
+    expect(host.style.width).toBe("216px");
     expect(host.style.zIndex).toBe("2147482000");
-    expect(host.hidden).toBe(false);
     mql.fire(false);
-    expect(host.hidden).toBe(true);
+    expect(document.querySelectorAll(BADGE_HOST_SELECTOR).length).toBe(0);
     mql.fire(true);
-    expect(host.hidden).toBe(false);
+    expect(document.querySelectorAll(BADGE_HOST_SELECTOR).length).toBe(1);
+  });
+  it("starts unmounted in a narrow viewport and mounts when it widens", () => {
+    const mql = fakeMatchMedia(false);
+    const handle = mountBadge(document, () => 3);
+    expect(document.querySelectorAll(BADGE_HOST_SELECTOR).length).toBe(0);
+    mql.fire(true);
+    expect(document.querySelector(BADGE_HOST_SELECTOR)!.shadowRoot!.textContent).toContain("3 stories");
+    handle.unmount();
+    expect(document.querySelectorAll(BADGE_HOST_SELECTOR).length).toBe(0);
+  });
+  it("registers fonts only while mounted", () => {
+    fakeMatchMedia(true);
+    const added = new Set<unknown>();
+    vi.stubGlobal("FontFace", class { constructor(public family: string) {} load() { return Promise.resolve(this); } });
+    Object.defineProperty(document, "fonts", { configurable: true, value: { add: (f: unknown) => added.add(f), delete: (f: unknown) => added.delete(f) } });
+    const handle = mountBadge(document, () => 1, (p) => p);
+    expect(added.size).toBe(3);
+    handle.unmount();
+    expect(added.size).toBe(0);
   });
   it("updates when told the count changed", () => {
     fakeMatchMedia(true);

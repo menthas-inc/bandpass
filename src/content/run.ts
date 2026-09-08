@@ -3,7 +3,6 @@
 // the feed, only when enabled; idles otherwise (BP-1).
 import { browser } from "wxt/browser";
 import { mountBadge, type BadgeHandle } from "../badge/mount";
-import { registerFonts } from "../fonts";
 import { countStories, findStoryList, isFeedUrl, observeStories } from "../host/feed";
 import { PageState, PageStateRequest } from "../messages";
 import { getSettings, onSettingsChanged } from "../storage/settings";
@@ -30,28 +29,29 @@ export function handlePageState(
 }
 
 /** True while this content script's extension context is still alive. */
-function alive(): boolean {
+export function alive(): boolean {
   try { return Boolean(browser.runtime?.id); } catch { return false; }
 }
 
 export async function startBandpass(doc: Document, loc: URL | Location, getURL: (p: string) => string): Promise<Controller> {
   const cleanups: Array<() => void> = [];
+  const cleanup = () => {
+    for (const c of cleanups.splice(0)) { try { c(); } catch (e) { debug(`cleanup failed: ${(e as Error).message}`); } }
+  };
   let state: () => PageState = () => ({ kind: "bandcamp" });
 
+  // A dead extension context unhooks itself the first time it is poked.
   const listener = (message: unknown, sender: { id?: string }, sendResponse: (r: unknown) => void) => {
-    if (!alive()) return;
+    if (!alive()) { cleanup(); return; }
     const answer = handlePageState(message, sender, browser.runtime.id, state);
     if (answer !== undefined) sendResponse(answer);
   };
   try {
     browser.runtime.onMessage.addListener(listener);
-    cleanups.push(() => { try { browser.runtime.onMessage.removeListener(listener); } catch { /* context gone */ } });
+    cleanups.push(() => browser.runtime.onMessage.removeListener(listener));
   } catch (e) { debug(`no message channel: ${(e as Error).message}`); }
 
-  const controller: Controller = {
-    state: () => state(),
-    stop: () => { for (const c of cleanups.splice(0)) c(); },
-  };
+  const controller: Controller = { state: () => state(), stop: cleanup };
 
   try {
     if (!isFeedUrl(loc)) return controller;
@@ -63,28 +63,30 @@ export async function startBandpass(doc: Document, loc: URL | Location, getURL: 
       return controller;
     }
 
-    registerFonts(doc, getURL);
-
     let handle: BadgeHandle | null = null;
-    const mounted = () => handle !== null;
     const count = () => countStories(list);
-    state = () => ({ kind: "feed", stories: count(), mounted: mounted() });
+    state = () => ({ kind: "feed", stories: count(), mounted: handle !== null });
 
-    const mount = () => { if (!handle) handle = mountBadge(doc, count); };
+    const mount = () => { if (!handle) handle = mountBadge(doc, count, getURL); };
     const unmount = () => { handle?.unmount(); handle = null; };
     cleanups.push(unmount);
 
+    // Subscribe before the first read so a toggle during the read is not lost.
+    let wanted: boolean | null = null;
+    const apply = (on: boolean) => { if (on) mount(); else unmount(); };
+    cleanups.push(onSettingsChanged((s) => {
+      if (!alive()) { cleanup(); return; }
+      wanted = s.enabled;
+      apply(s.enabled);
+    }));
     const settings = await getSettings();
-    if (settings.enabled) mount();
+    apply(wanted ?? settings.enabled);
 
     cleanups.push(observeStories(list, () => handle?.refresh()));
-    cleanups.push(onSettingsChanged((s) => {
-      if (!alive()) return;
-      if (s.enabled) mount(); else unmount();
-    }));
   } catch (e) {
     debug(`not started: ${(e as Error).message}`);
-    controller.stop();
+    // Keep answering the popup; only the badge goes.
+    for (const c of cleanups.splice(1)) { try { c(); } catch { /* best effort */ } }
   }
   return controller;
 }

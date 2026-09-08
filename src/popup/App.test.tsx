@@ -50,3 +50,16 @@ describe("App", () => {
     vi.restoreAllMocks();
   });
 });
+
+describe("App while loading", () => {
+  afterEach(cleanup);
+  it("shows no status line and no switch until settings and the tab have answered", async () => {
+    let resolve!: (s: never) => void;
+    const never = new Promise<never>((r) => { resolve = r; });
+    render(<App queryPageState={() => never} />);
+    await screen.findByRole("switch");
+    expect(document.body.textContent).not.toContain("Not Bandcamp");
+    resolve(undefined as never);
+    await waitFor(() => expect(screen.getByText("Not Bandcamp")).toBeTruthy());
+  });
+});

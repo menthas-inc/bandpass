@@ -16,7 +16,8 @@
       ],
       "matches": [
         "https://*.bandcamp.com/*"
-      ]
+      ],
+      "use_dynamic_url": true
     }
   ],
   "content_security_policy": {

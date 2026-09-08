@@ -3,6 +3,9 @@
 import { BP, numeric } from "@kit/theme";
 import { IconMark } from "@kit/Glyphs/Glyphs";
 
+/** The rail's width, `--rail-w` in the design system's styles.css. */
+export const RAIL_WIDTH = 216;
+
 export function storiesLabel(n: number): string {
   return `${n} ${n === 1 ? "story" : "stories"}`;
 }
@@ -11,10 +14,10 @@ export function Badge({ stories }: { stories: number }) {
   const label = storiesLabel(stories);
   return (
     <div
-      role="status"
+      role="img"
       aria-label={`${label} loaded`}
       style={{
-        width: 216,
+        width: RAIL_WIDTH,
         boxSizing: "border-box",
         background: BP.ground,
         border: `1px solid ${BP.hairline}`,
@@ -23,7 +26,7 @@ export function Badge({ stories }: { stories: number }) {
         userSelect: "none",
       }}
     >
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 11px 9px" }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 11px 9px", borderBottom: `1px solid ${BP.ruleOchre}` }}>
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
           <IconMark size={14} />
           <span style={{ font: `600 15px/1 ${BP.wordmark}`, letterSpacing: "-.3px", color: BP.ink }}>bandpass</span>

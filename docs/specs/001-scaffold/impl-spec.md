@@ -19,7 +19,7 @@ The kit is compiled from `.claude/skills/bandpass-design/kit/` through a Vite al
 | --- | --- |
 | Pages | Content script on `https://*.bandcamp.com/*`. Mounts only on the fan feed. |
 | Feed detection | `location.hostname === "bandcamp.com"` and `location.pathname` matches `^/[^/]+/feed/?$` (adapter `isFeedUrl`). Readability: `ol#story-list` present (adapter `findStoryList`). |
-| Selectors | `ol#story-list` (the list Bandcamp's own JS empties and refills), `:scope > li.story` (count). Both owned by `src/host/feed.ts`. Fixture: `src/host/__fixtures__/feed.html`, cut from `research/feed/feed-snapshot.html` by `scripts/make-fixture.mjs` (keeps `#dash-container` and its subtree, drops the declarative shadow DOM, styles and images). |
+| Selectors | `ol#story-list` (the list Bandcamp's own JS empties and refills), `:scope > li.story` (count), `#dash-container` (the rail's anchor and the 975 px block). All owned by `src/host/feed.ts`. Fixture: `src/host/__fixtures__/feed.html`, cut from `research/feed/feed-snapshot.html` by `scripts/make-fixture.mjs` (keeps `#dash-container` and its subtree, drops the declarative shadow DOM, styles and images). |
 | Endpoints | None. A test asserts `fetch` and `XMLHttpRequest` are never called by Bandpass code during mount. |
 | Page data | None in 001. |
 | Rate | Zero requests. |
@@ -32,7 +32,7 @@ Local only. `chrome.storage.local` key `settings` holding `{ enabled: boolean }`
 
 ## Permissions
 
-`permissions: ["storage"]` for the switch. `host_permissions: ["https://*.bandcamp.com/*"]` so the content script runs and so `tabs.query` returns the active tab's URL on Bandcamp without the `tabs` permission. `web_accessible_resources`: the three font files, `matches` the same pattern, so the FontFace API can load them into the page. Nothing else. `https` only: a plain-http Bandcamp URL never gets the script.
+`permissions: ["storage"]` for the switch. `host_permissions: ["https://*.bandcamp.com/*"]` so the content script runs and so `tabs.query` returns the active tab's URL on Bandcamp without the `tabs` permission. `web_accessible_resources`: the three font files, `matches` the same pattern, `use_dynamic_url: true` so a page cannot probe a stable extension URL to detect the install. Nothing else. `https` only: a plain-http Bandcamp URL never gets the script.
 
 ## Interfaces
 
@@ -51,7 +51,7 @@ The popup sends it with `chrome.tabs.sendMessage(tabId, …)` after `chrome.tabs
 
 **Adapter** (`src/host/feed.ts`): `isFeedUrl(loc: Location | URL): boolean`, `findStoryList(root: ParentNode): HTMLOListElement | null`, `countStories(list: HTMLOListElement): number`, `observeStories(list, cb): () => void`.
 
-**Mount** (`src/badge/mount.ts`): `mountBadge(doc, getCount): () => void` creates `<div data-bandpass="badge">` with an open shadow root, renders `Badge` (React) into it, positions the host from `#dash-container`'s bounding box, hides when `innerWidth < 1250` (a `matchMedia("(min-width: 1250px)")` listener), and returns an unmount that removes the host. `mountBadge` first removes any existing `[data-bandpass="badge"]`. Every entry point is wrapped so an exception logs (dev only) and never propagates.
+**Mount** (`src/badge/mount.ts`): `mountBadge(doc, getCount): () => void` creates `<div data-bandpass="badge">` with an open shadow root, renders `Badge` (React) into it, positions the host from the adapter's `hostContainerTop`, mounts only when `matchMedia("(min-width: 1423px)")` matches and unmounts when it stops matching, registers the fonts on attach and removes them on detach, and returns an unmount that removes the host. `mountBadge` first removes any existing `[data-bandpass="badge"]`. Every entry point is wrapped so an exception logs (dev only) and never propagates.
 
 **Badge** (`src/badge/Badge.tsx`): composes `IconMark` and the wordmark exactly as `FilterRail`'s header does, with the count in `BP.ink` and mono, `aria-label="N stories loaded"`, `role="status"` on the host content, `user-select: none`, no focusable children.
 
@@ -59,7 +59,7 @@ The popup sends it with `chrome.tabs.sendMessage(tabId, …)` after `chrome.tabs
 
 ## Failure modes
 
-- Extension reloaded during dev: the old content script's listeners throw "Extension context invalidated". Every listener checks `chrome.runtime?.id` first and unhooks itself; the new script removes the stale host on mount (AC-4).
+- Extension reloaded during dev: the old content script's listeners throw "Extension context invalidated". Every listener checks `chrome.runtime?.id` first and, when it is gone, runs the controller's cleanup and stops; the new script removes the stale host on mount (AC-4).
 - `tabs.sendMessage` to a tab without the script rejects: caught, rendered as "Not Bandcamp".
 - Storage read fails or is malformed: treated as enabled, logged in dev.
 - Fonts fail to load: text falls back to the stack in `theme.js`; nothing else changes.
@@ -69,7 +69,7 @@ The popup sends it with `chrome.tabs.sendMessage(tabId, …)` after `chrome.tabs
 
 - Zero stories with a present list: "0 stories" (truthful, AC-2). List absent: no badge (AC-5).
 - Two feed tabs open: both react to the switch through storage (AC-7).
-- Viewport resized across 1250 px: badge mounts or unmounts on the media query change without a reload.
+- Viewport resized across 1423 px: badge mounts or unmounts on the media query change without a reload.
 - `#dash-container` missing while the list exists: top falls back to 166 px, the value measured on the capture.
 
 ## Constitution check

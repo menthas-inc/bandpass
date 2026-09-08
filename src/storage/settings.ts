@@ -8,12 +8,18 @@ export type Settings = z.infer<typeof SettingsSchema>;
 const KEY = "settings";
 const DEFAULTS: Settings = { enabled: true };
 
+function debug(message: string): void {
+  if (import.meta.env.DEV) console.debug(`[bandpass] ${message}`);
+}
+
 export async function getSettings(): Promise<Settings> {
   try {
     const stored = await browser.storage.local.get(KEY);
     const parsed = SettingsSchema.safeParse(stored[KEY]);
+    if (!parsed.success && stored[KEY] !== undefined) debug("settings malformed; using defaults");
     return parsed.success ? parsed.data : DEFAULTS;
-  } catch {
+  } catch (e) {
+    debug(`settings unreadable; using defaults: ${(e as Error).message}`);
     return DEFAULTS;
   }
 }
@@ -30,5 +36,5 @@ export function onSettingsChanged(cb: (settings: Settings) => void): () => void 
     cb(parsed.success ? parsed.data : DEFAULTS);
   };
   browser.storage.onChanged.addListener(listener);
-  return () => browser.storage.onChanged.removeListener(listener);
+  return () => { try { browser.storage.onChanged.removeListener(listener); } catch { /* context gone */ } };
 }

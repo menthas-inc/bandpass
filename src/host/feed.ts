@@ -8,6 +8,12 @@ const STORY_LIST = "ol#story-list";
 // Bandcamp's own stories are `li.story`; anything carrying a `bes-` class belongs to
 // Bandcamp Enhancement Suite and is never ours to count.
 const STORY = ":scope > li.story:not([class*='bes-'])";
+const CONTAINER = "#dash-container";
+
+/** Bandcamp's centered content block, measured 2026-09-07. */
+export const HOST_CONTAINER_WIDTH = 975;
+/** Where the container's top sat on the capture, used when it cannot be measured. */
+export const HOST_CONTAINER_TOP_FALLBACK = 166;
 
 /** The fan feed lives at https://bandcamp.com/<fan>/feed, on the apex host only. */
 export function isFeedUrl(loc: URL | Location): boolean {
@@ -17,7 +23,7 @@ export function isFeedUrl(loc: URL | Location): boolean {
 /** The list Bandcamp's JS empties and refills; null when the page has none. */
 export function findStoryList(root: ParentNode): HTMLOListElement | null {
   const el = root.querySelector(STORY_LIST);
-  return el instanceof HTMLOListElement ? el : (el as HTMLOListElement | null);
+  return el instanceof HTMLOListElement ? el : null;
 }
 
 export function countStories(list: HTMLOListElement): number {
@@ -29,4 +35,12 @@ export function observeStories(list: HTMLOListElement, onCount: (n: number) => v
   const observer = new MutationObserver(() => onCount(countStories(list)));
   observer.observe(list, { childList: true });
   return () => observer.disconnect();
+}
+
+/** Viewport top of the host's content block, the rail's anchor. Null when the container is absent. */
+export function hostContainerTop(root: ParentNode): number | null {
+  const el = root.querySelector(CONTAINER);
+  if (!el) return null;
+  const rect = el.getBoundingClientRect();
+  return Math.round(rect.top);
 }
