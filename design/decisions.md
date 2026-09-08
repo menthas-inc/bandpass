@@ -59,3 +59,17 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Why:** The named target does not exist on stories, and a chip that eats a play click breaks the page (BP-1).
 **Design system impact:** Correct the mount target in `docs/IMPLEMENTATION.md`; in `kit/FeedMarks/FeedMarks.jsx` change the guard to `count < 2`, add `pointerEvents: 'none'` when `onClick` is absent, `aria-hidden` on both chips, and make the clickable variant a `<button>` before 004 uses it. Lay out `TrackCount` and `StoryBadge` as one group across the top edge in 003, not two independent corners.
 
+### 2026-09-08 · Range chips change, and the walk needs a progress row
+**Surface:** Host page (FilterRail, feed)
+**Was:** Ranges 24h, 7d, 30d, All; the footer button reads "Rebuild feed" or "N of M"; no progress state.
+**Is:** Ranges 24h, 3d, 7d, 14d, 30d; no All. Rebuild walks the whole range, which can take minutes, so a tier-2 progress row appears above the list while it runs: "Scanning · 3 of 7 days", with a thin ochre bar, and the receipt replaces it when done. The footer button reads "Scanning…" meanwhile.
+**Why:** The person wants full ranges rather than a cap, and a wait that long has to be legible on the page, not only in the popup.
+**Design system impact:** Add the progress row to FeedMarks (or a `progress` state to FeedReceipt), and note the new range set in `docs/IMPLEMENTATION.md` and the FilterRail card. Also noted: Bandcamp's own template shows a buyer's comment twice on album stories (`why-text` under the headline and again beside the avatar); left as is, for the designer to decide whether Bandpass should tidy it.
+
+### 2026-09-08 · StoryBadge counts are exact
+**Surface:** Host page (FeedMarks)
+**Was:** `following` was to come from the six supporter thumbs the feed shows.
+**Is:** From the full supporter list fetched per item in the background, tracks combined with their album. Until fetched, the badge shows the total only.
+**Why:** The person wants exact counts and the buyer lists kept.
+**Design system impact:** none to the kit; the "you follow" number may arrive a few seconds after the total, so the chip grows once. Worth a glance at the transition.
+
