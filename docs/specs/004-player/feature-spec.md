@@ -1,6 +1,6 @@
 # 004 The player, feature spec
 
-Status: reviewed 2026-09-08 (project-lead, host-page, security, ux), ready for implementation. Product-level; the how is in `impl-spec.md`.
+Status: shipped 2026-09-08 (implementation, four code reviews, live run 1, the person's acceptance). Open: AC-14 (media keys) until one live press; the off-feed pause, switch-off, popup and restart restore reported by the person. Product-level; the how is in `impl-spec.md`.
 
 ## Why
 
