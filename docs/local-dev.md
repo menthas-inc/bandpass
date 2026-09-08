@@ -5,11 +5,11 @@
 ```
 pnpm install          # once; scripts are off by default (.npmrc), so also:
 pnpm prepare          # generates .wxt/ types
-pnpm dev              # watch build to .output/chrome-mv3-dev (no browser is launched)
+pnpm dev              # watch build to dist/chrome-mv3-dev (no browser is launched)
 ```
 
 Then in Chrome: `chrome://extensions`, turn on Developer mode, **Load unpacked**, pick
-`.output/chrome-mv3-dev` inside this repo (the production build lives in `.output/chrome-mv3`;
+`dist/chrome-mv3-dev` inside this repo (the production build lives in `dist/chrome-mv3`;
 load that one when checking anything about permissions, the dev build carries WXT's reload
 helper as a background script). Do it once. From then on:
 
@@ -21,7 +21,7 @@ helper as a background script). Do it once. From then on:
   It removes its own listeners and the new one replaces the stale badge on mount, so a
   page reload is all that is needed.
 
-`pnpm build` makes the production bundle in `.output/chrome-mv3`, checks the manifest against
+`pnpm build` makes the production bundle in `dist/chrome-mv3`, checks the manifest against
 `manifest.expected.json` (the build fails on any difference, BP-5) and prints the
 content-script size (AC-15).
 

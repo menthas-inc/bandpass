@@ -5,4 +5,5 @@ design/feed-canvas/bandcamp-feed-extension.html
 
 # build output
 .output/
+dist/
 .wxt/

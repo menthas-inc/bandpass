@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const built = JSON.parse(readFileSync(path.join(root, ".output/chrome-mv3/manifest.json"), "utf8"));
+const built = JSON.parse(readFileSync(path.join(root, "dist/chrome-mv3/manifest.json"), "utf8"));
 const expected = JSON.parse(readFileSync(path.join(root, "manifest.expected.json"), "utf8"));
 
 function sort(v) {

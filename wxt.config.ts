@@ -6,6 +6,8 @@ export default defineConfig({
   // The person loads .output/chrome-mv3 unpacked into their own logged-in profile;
   // WXT must not launch a separate browser.
   webExt: { disabled: true },
+  // A visible folder, because the Finder picker hides dot-folders by default.
+  outDir: "dist",
   manifest: {
     name: "Bandpass",
     description: "A player and a reordering layer on top of bandcamp.com, for the fan who is logged in.",
