@@ -1,0 +1,90 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fakeBrowser } from "wxt/testing/fake-browser";
+import { findStoryList, stories } from "../host/feed";
+import type { ReleaseStreams } from "../host/streams";
+import { readState } from "../scheduler/store";
+import { PlayerClient, type ClientPort } from "./client";
+
+const fixture = readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/feed.html"), "utf8");
+class FakePort implements ClientPort {
+  sent: unknown[] = [];
+  cbs: Array<(m: unknown) => void> = [];
+  dcs: Array<() => void> = [];
+  postMessage(m: unknown) { this.sent.push(m); }
+  onMessage = { addListener: (cb: (m: unknown) => void) => { this.cbs.push(cb); } };
+  onDisconnect = { addListener: (cb: () => void) => { this.dcs.push(cb); } };
+  receive(m: unknown) { for (const cb of this.cbs) cb(m); }
+  types() { return this.sent.map((m) => (m as { type: string }).type); }
+  last<T>(t: string) { return this.sent.filter((m) => (m as { type: string }).type === t).at(-1) as T; }
+}
+const release = (id: number, type: "a" | "t" = "t"): ReleaseStreams => ({ type, id, albumId: type === "a" ? id : 900, bandId: 5, title: "R", artist: "Band", artId: 3, label: "", releaseDate: 0, featuredTrackId: id, tracks: [{ id, num: 1, title: "T", duration: 100, streamable: true, url: `https://t4.bcbits.com/s/${id}` }] });
+const tick = async (n = 30) => { for (let i = 0; i < n; i++) await new Promise((r) => setTimeout(r, 0)); };
+
+describe("PlayerClient (004 AC-1, AC-4, AC-16)", () => {
+  let port: FakePort; let client: PlayerClient; let views: unknown[]; let fetcher: ReturnType<typeof vi.fn>;
+  beforeEach(() => {
+    fakeBrowser.reset();
+    document.body.innerHTML = fixture;
+    port = new FakePort(); views = [];
+    fetcher = vi.fn(async (type: "a" | "t", id: number) => ({ ok: true, value: release(id, type) }));
+    client = new PlayerClient({ fanId: 1, holder: "h", connect: () => port, cards: () => stories(findStoryList(document)!), fetchStreams: fetcher as never, onView: (v) => views.push(v), onPosition: () => undefined });
+    client.start();
+  });
+  afterEach(() => { client.stop(); document.body.innerHTML = ""; });
+
+  it("says hello, then play builds the run and sends the item with its streams after one release call under the lease", async () => {
+    expect(port.types()).toEqual(["hello"]);
+    const cards = stories(findStoryList(document)!);
+    await client.play(cards[2]!);
+    const play = port.last<{ run: unknown[]; cursor: number; current: { storyKey: string }; streams: unknown[] }>("play");
+    expect(play.cursor).toBe(2);
+    expect(play.run.length).toBe(10);
+    expect(play.current.storyKey).toBe(cards[2]!.key);
+    expect(play.streams.length).toBe(1);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    const s = await readState();
+    expect(s.runs.length).toBe(1); // counted against the budget
+    expect(s.lease).toBeNull();
+  });
+  it("answers needItem with the release, or itemFailed when it cannot", async () => {
+    const cards = stories(findStoryList(document)!);
+    port.receive({ type: "needItem", key: cards[4]!.key, itemType: "t", id: cards[4]!.tralbumId, bandId: cards[4]!.bandId, startTrackId: cards[4]!.tralbumId });
+    await tick();
+    const item = port.last<{ key: string; current: { title: string }; streams: unknown[] }>("item");
+    expect(item.key).toBe(cards[4]!.key);
+    expect(item.streams.length).toBe(1);
+    // The second request waits for the lease's two-second interval; fake timers step over it.
+    vi.useFakeTimers();
+    fetcher.mockResolvedValueOnce({ ok: false, failure: { kind: "http", status: 500 } });
+    port.receive({ type: "needItem", key: "t999", itemType: "t", id: 999, bandId: 1, startTrackId: 999 });
+    await vi.advanceTimersByTimeAsync(3_000);
+    vi.useRealTimers();
+    expect(port.last<{ key: string; reason: string }>("itemFailed")).toEqual({ type: "itemFailed", key: "t999", reason: "failed" });
+  });
+  it("play on the current card toggles instead of restarting; queue sends a queue command; state and positions flow to the callbacks", async () => {
+    const cards = stories(findStoryList(document)!);
+    port.receive({ type: "state", view: { current: { storyKey: cards[0]!.key, trackId: 1, albumId: 2, bandId: 3, title: "", artist: "", album: "", artId: 0, duration: 0, num: 1, tracks: [] }, position: 0, duration: 0, buffered: 0, playing: true, busy: false, restored: false, needsFeed: false, note: null, queue: [], run: null } });
+    await tick();
+    expect(views.length).toBe(1);
+    await client.play(cards[0]!);
+    expect(port.last<{ command: { command: string } }>("command").command.command).toBe("pause");
+    await client.queue(cards[1]!);
+    expect(port.last<{ command: { command: string; item: { trackId: number } } }>("command").command).toMatchObject({ command: "queue", item: { trackId: cards[1]!.featuredTrackId } });
+    client.hostPlaying();
+    expect(port.types().at(-1)).toBe("hostPlaying");
+  });
+  it("reconnects after a disconnect", async () => {
+    vi.useFakeTimers();
+    const p2 = new FakePort();
+    let n = 0;
+    const c2 = new PlayerClient({ fanId: 1, holder: "h", connect: () => (n++ === 0 ? port : p2), cards: () => [], onView: () => undefined, onPosition: () => undefined });
+    c2.start();
+    for (const cb of port.dcs) cb();
+    await vi.advanceTimersByTimeAsync(600);
+    expect(p2.types()).toEqual(["hello"]);
+    c2.stop();
+    vi.useRealTimers();
+  });
+});

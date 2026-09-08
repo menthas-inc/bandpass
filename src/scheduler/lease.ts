@@ -2,6 +2,7 @@
 // tabs, shared by the executor and 003's walk. Compare-and-set over storage: claim
 // only when no live foreign lease exists, then re-read to see who actually won.
 import { SCHEDULER } from "./config";
+import { nextRunAt, recordRun } from "./queue";
 import { readState, updateState } from "./store";
 
 /** True when `holder` holds the lease after this call. */
@@ -12,6 +13,26 @@ export async function claimLease(holder: string, now: number): Promise<boolean> 
   await updateState((s) => (live(s) ? s : { ...s, lease: { holder, until: now + SCHEDULER.leaseMs } }));
   const confirmed = await readState();
   return confirmed.lease?.holder === holder;
+}
+
+/** One request under the lease: waits for the interval and budget, claims, runs, counts the run, frees. A person's own action, so it waits at most `maxWaitMs`. */
+export async function withLease<T>(holder: string, fn: () => Promise<T>, opts: { now?: () => number; maxWaitMs?: number; sleep?: (ms: number) => Promise<void> } = {}): Promise<T> {
+  const now = opts.now ?? Date.now;
+  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const deadline = now() + (opts.maxWaitMs ?? 20_000);
+  for (;;) {
+    const state = await readState();
+    const at = nextRunAt(state, now());
+    if (at > now() && now() < deadline) { await sleep(Math.min(at - now(), 1_000)); continue; }
+    if (await claimLease(holder, now())) break;
+    if (now() >= deadline) break;
+    await sleep(SCHEDULER.leaseMs / 3);
+  }
+  try {
+    return await fn();
+  } finally {
+    await updateState((s) => ({ ...recordRun(s, now()), lease: s.lease?.holder === holder ? null : s.lease })).catch(() => undefined);
+  }
 }
 
 /** Frees the lease only if `holder` holds it. Never throws (the context may be gone). */

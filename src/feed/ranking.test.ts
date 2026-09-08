@@ -7,7 +7,7 @@ import { rank, type RankContext } from "./ranking";
 const NOW = 1_000_000;
 const card = (i: number, key: string, fanId: number, type: "a" | "t" = key[0] as "a" | "t"): StoryCard => ({
   li: Object.assign(document.createElement("li"), { id: `c${i}` }), key, type, tralbumId: Number(key.slice(1)), bandId: 1, art: null, fanId, fanName: `Fan ${fanId}`,
-  fanImage: fanId === 5 ? "https://f4.bcbits.com/img/5_42.jpg" : null, supportedBy: null, featuredTrackId: Number(key.slice(1)), collect: null, itemUrl: null,
+  fanImage: fanId === 5 ? "https://f4.bcbits.com/img/5_42.jpg" : null, supportedBy: null, featuredTrackId: Number(key.slice(1)), collect: null, itemUrl: null, title: `Title ${key}`, artist: "Artist", artId: 0,
 });
 const walked = (key: string, fanId: number, over: Partial<WalkedStory> = {}): WalkedStory => ({
   key, storyType: "fp", storyDate: NOW - 100, fanId, itemType: key[0] as "a" | "t", itemId: Number(key.slice(1)), albumId: key[0] === "t" ? 900 : Number(key.slice(1)), bandId: 1, artId: 0, featuredTrackId: 0,

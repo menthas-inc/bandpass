@@ -1,0 +1,100 @@
+// The feed tab's side of the player: the port to the worker, the run on play, and
+// the answers to "I need this item" (a release call at play time under the
+// scheduler's lease, so one Bandpass request is in flight, ever). Stream urls pass
+// through here once and are not kept (BP-3).
+import type { StoryCard } from "../host/feed";
+import { fetchStreams, type ReleaseStreams } from "../host/streams";
+import { FeedToWorker, PORT_FEED, WorkerToFeed, type PlayerCommand, type PlayerView, type QueueItem } from "../messages";
+import { withLease } from "../scheduler/lease";
+import { buildRun, toCurrent, toQueueItem } from "./run";
+
+export interface ClientPort { postMessage(m: unknown): void; onMessage: { addListener(cb: (m: unknown) => void): void }; onDisconnect: { addListener(cb: () => void): void }; disconnect?(): void }
+export interface ClientDeps {
+  fanId: number;
+  holder: string;
+  connect(name: string): ClientPort;
+  cards(): StoryCard[];
+  fetchStreams?: typeof fetchStreams;
+  onView(view: PlayerView): void;
+  onPosition(p: { position: number; buffered: number; duration: number }): void;
+  onNote?(note: string): void;
+}
+
+function debug(message: string): void {
+  if (import.meta.env.DEV) console.debug(`[bandpass] player client: ${message}`);
+}
+
+export class PlayerClient {
+  private port: ClientPort | null = null;
+  private stopped = false;
+  private backoff = 500;
+  private view: PlayerView | null = null;
+  constructor(private d: ClientDeps) {}
+
+  start(): void { this.connect(); }
+  stop(): void { this.stopped = true; try { this.port?.disconnect?.(); } catch { /* gone */ } this.port = null; }
+  current(): PlayerView | null { return this.view; }
+
+  private connect(): void {
+    if (this.stopped) return;
+    let port: ClientPort;
+    try { port = this.d.connect(PORT_FEED); } catch (e) { debug(`connect failed: ${(e as Error).name}`); this.retry(); return; }
+    this.port = port;
+    port.onMessage.addListener((raw) => { const p = WorkerToFeed.safeParse(raw); if (p.success) void this.onMessage(p.data); });
+    port.onDisconnect.addListener(() => { if (this.port === port) { this.port = null; this.retry(); } });
+    this.send({ type: "hello", fanId: this.d.fanId });
+    this.backoff = 500;
+  }
+  private retry(): void { if (this.stopped) return; setTimeout(() => this.connect(), this.backoff); this.backoff = Math.min(this.backoff * 2, 10_000); }
+  private send(m: FeedToWorker): void { try { this.port?.postMessage(m); } catch { this.port = null; this.retry(); } }
+
+  private async onMessage(m: WorkerToFeed): Promise<void> {
+    switch (m.type) {
+      case "state": this.view = m.view; this.d.onView(m.view); return;
+      case "position": this.d.onPosition(m); return;
+      case "needItem": {
+        const r = await this.release(m.itemType, m.id, m.bandId);
+        if (!r) { this.send({ type: "itemFailed", key: m.key, reason: "failed" }); return; }
+        const card = this.d.cards().find((c) => c.key === m.key);
+        const built = toCurrent(m.key, r, m.startTrackId, { title: card?.title ?? r.title, artist: card?.artist ?? r.artist, artId: card?.artId ?? r.artId });
+        if (!built) { this.send({ type: "itemFailed", key: m.key, reason: "not-streamable" }); return; }
+        this.send({ type: "item", key: m.key, current: built.current, streams: built.streams, startTrackId: built.startTrackId });
+        return;
+      }
+    }
+  }
+
+  /** One release call at play time, under the lease. */
+  private async release(type: "a" | "t", id: number, bandId: number): Promise<ReleaseStreams | null> {
+    const fetcher = this.d.fetchStreams ?? fetchStreams;
+    try {
+      const r = await withLease(this.d.holder, () => fetcher(type, id, bandId));
+      return r.ok ? r.value : null;
+    } catch (e) { debug(`release failed: ${(e as Error).name}`); return null; }
+  }
+
+  /** The person pressed play on a card: build the run, fetch the item, send it. */
+  async play(card: StoryCard): Promise<void> {
+    const cur = this.view?.current;
+    if (cur && cur.storyKey === card.key && this.view) { this.command({ command: this.view.playing ? "pause" : "resume" }); return; }
+    const run = buildRun(this.d.cards(), card);
+    if (!run) { this.d.onNote?.("Nothing to play on this card"); return; }
+    const r = await this.release(card.type, card.tralbumId, card.bandId);
+    if (!r) { this.d.onNote?.("Could not load this track"); return; }
+    const built = toCurrent(card.key, r, card.featuredTrackId, { title: card.title, artist: card.artist, artId: card.artId });
+    if (!built) { this.d.onNote?.("Bandcamp does not stream this one"); return; }
+    this.send({ type: "play", fanId: this.d.fanId, run: run.items, cursor: run.cursor, current: built.current, streams: built.streams });
+  }
+
+  /** Queue a card's track without interrupting playback. */
+  async queue(card: StoryCard): Promise<QueueItem | null> {
+    const r = await this.release(card.type, card.tralbumId, card.bandId);
+    const item = toQueueItem(card, r);
+    if (!item) { this.d.onNote?.("Could not queue this one"); return null; }
+    this.command({ command: "queue", item });
+    return item;
+  }
+
+  command(c: PlayerCommand): void { this.send({ type: "command", command: c }); }
+  hostPlaying(): void { this.send({ type: "hostPlaying" }); }
+}

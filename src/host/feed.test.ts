@@ -118,6 +118,11 @@ describe("stories (003 AC-8, AC-18)", () => {
     expect(all[0]!.collect?.classList.contains("collect-item")).toBe(true);
     expect(all[0]!.itemUrl).toMatch(/^https:\/\/[a-z0-9-]+\.bandcamp\.com\/(album|track)\//);
     expect(all[0]!.itemUrl).not.toContain("?");
+    expect(all[0]!.title.length).toBeGreaterThan(0);
+    expect(all[0]!.artist.startsWith("by ")).toBe(false);
+    expect(all[0]!.artId).toBe(0); // the fixture strips image sources
+    list.querySelector<HTMLImageElement>("li.story img.tralbum-art-large")!.setAttribute("src", "https://f4.bcbits.com/img/a4283092096_16.jpg");
+    expect(stories(list)[0]!.artId).toBe(4283092096);
   });
   it("refuses an item link off bandcamp.com or off https, and finds the page body (004)", async () => {
     const { stories, pageBody } = await import("./feed");

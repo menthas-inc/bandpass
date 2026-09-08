@@ -1,0 +1,52 @@
+// The run: what plays after what, decided once when the person presses play, from
+// the cards as the list stands (visible ones, present order), never from the page
+// again (docs/tech/decisions.md, 004).
+import type { StoryCard } from "../host/feed";
+import type { Current, QueueItem, RunItem, Stream } from "../messages";
+import type { ReleaseStreams } from "../host/streams";
+
+export function toRunItem(card: StoryCard): RunItem | null {
+  if (!card.featuredTrackId) return null;
+  return { key: card.key, type: card.type, id: card.tralbumId, bandId: card.bandId, featuredTrackId: card.featuredTrackId, title: card.title, artist: card.artist, artId: card.artId };
+}
+
+/** Visible cards with a playable track, in order, cursor at the pressed one. */
+export function buildRun(cards: StoryCard[], pressed: StoryCard, cap = 800): { items: RunItem[]; cursor: number } | null {
+  const items: RunItem[] = [];
+  let cursor = -1;
+  // Cards are re-read from the page on every scan, so the pressed one is matched by its element.
+  for (const c of cards) {
+    const isPressed = c.li === pressed.li;
+    if (c.li.hasAttribute("data-bandpass-hidden") && !isPressed) continue;
+    const item = toRunItem(c);
+    if (!item) continue;
+    if (isPressed) cursor = items.length;
+    items.push(item);
+    if (items.length >= cap) break;
+  }
+  if (cursor < 0) return null;
+  return { items, cursor };
+}
+
+/** The worker's view of a release reached by the run, from the play-time projection. */
+export function toCurrent(storyKey: string, release: ReleaseStreams, startTrackId: number, fallback: { title: string; artist: string; artId: number }): { current: Current; streams: Stream[]; startTrackId: number } | null {
+  const tracks: QueueItem[] = release.tracks.map((t) => ({ trackId: t.id, albumId: release.albumId, bandId: release.bandId, title: t.title, artist: release.artist || fallback.artist, artId: release.artId || fallback.artId, duration: t.duration, num: t.num })).slice(0, 100);
+  const streams: Stream[] = release.tracks.filter((t) => t.url).map((t) => ({ trackId: t.id, url: t.url! }));
+  const hasStream = (t: QueueItem) => streams.some((s) => s.trackId === t.trackId);
+  const asked = tracks.find((t) => t.trackId === startTrackId);
+  // The asked track, or the first streamable one after it, or the first streamable at all.
+  const start = asked && hasStream(asked) ? asked : (asked ? tracks.slice(tracks.indexOf(asked)).find(hasStream) : undefined) ?? tracks.find(hasStream);
+  if (!start) return null;
+  const current: Current = {
+    storyKey, trackId: start.trackId, albumId: release.albumId, bandId: release.bandId,
+    title: start.title || fallback.title, artist: release.artist || fallback.artist, album: release.type === "a" ? release.title : "", artId: release.artId || fallback.artId,
+    duration: start.duration, num: start.num, tracks,
+  };
+  return { current, streams, startTrackId: start.trackId };
+}
+
+export function toQueueItem(card: StoryCard, release: ReleaseStreams | null): QueueItem | null {
+  const t = release?.tracks.find((x) => x.id === card.featuredTrackId);
+  if (!t) return null;
+  return { trackId: t.id, albumId: release!.albumId, bandId: release!.bandId, title: t.title || card.title, artist: release!.artist || card.artist, artId: release!.artId || card.artId, duration: t.duration, num: t.num };
+}

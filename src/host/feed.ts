@@ -73,6 +73,11 @@ export interface StoryCard {
   collect: HTMLElement | null;
   /** The release's page as the card links it, on bandcamp.com over https only; null otherwise. */
   itemUrl: string | null;
+  /** Title and artist as the card prints them; "" when absent. Read for the run, never stored beyond the player record. */
+  title: string;
+  artist: string;
+  /** The art id parsed from Bandcamp's own art image; 0 when absent. */
+  artId: number;
 }
 /** An album story on the page: what the track-count mark needs and nothing more. */
 export type AlbumStory = StoryCard & { type: "a" };
@@ -92,6 +97,15 @@ const IMAGE_HOST = /^https:\/\/f4\.bcbits\.com\/img\/[A-Za-z0-9_./-]+$/;
 const COLLECT = ".tralbum-wrapper-collect-controls .collect-item";
 const ITEM_LINK = "a.item-link";
 const PAGE_BODY = "#pgBd";
+const ITEM_TITLE = ".collection-item-title";
+const ITEM_ARTIST = ".collection-item-artist";
+const ART_IMAGE = "img.tralbum-art-large";
+const ART_ID = /\/img\/a(\d{1,16})_\d+\.jpg/;
+const artIdOf = (item: HTMLElement): number => {
+  const src = item.querySelector<HTMLImageElement>(ART_IMAGE)?.getAttribute("src") ?? "";
+  const m = ART_ID.exec(src);
+  return m ? Number(m[1]) : 0;
+};
 const ITEM_HOST = /^https:\/\/[a-z0-9-]+\.bandcamp\.com\/(album|track)\/[^\s"'<>]+$/i;
 const itemUrlOf = (item: HTMLElement): string | null => {
   const href = item.querySelector<HTMLAnchorElement>(ITEM_LINK)?.getAttribute("href") ?? "";
@@ -125,6 +139,9 @@ export function stories(list: HTMLOListElement): StoryCard[] {
       featuredTrackId: int(item.dataset.trackid) ?? 0,
       collect: item.querySelector<HTMLElement>(COLLECT),
       itemUrl: itemUrlOf(item),
+      title: (item.querySelector(ITEM_TITLE)?.textContent ?? "").trim().slice(0, 400),
+      artist: (item.querySelector(ITEM_ARTIST)?.textContent ?? "").trim().replace(/^by\s+/i, "").slice(0, 400),
+      artId: artIdOf(item),
     });
   }
   return out;
