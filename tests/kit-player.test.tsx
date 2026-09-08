@@ -132,3 +132,14 @@ describe("narrow bar (2026-09-08): flexible title, one-column drawers", () => {
     expect(qg.style.maxHeight).toBe("352px");
   });
 });
+
+describe("album drawer header in the narrow bar (2026-09-08)", () => {
+  afterEach(cleanup);
+  it("keeps each action on one line and lets the row wrap under the title instead", () => {
+    const { container } = render(<AlbumDrawer album={{ title: "A", artist: "B" }} tracks={[{ id: 1, n: 1, title: "One", duration: 5 }]} following onFollow={() => undefined} onOpen={() => undefined} onWishlist={() => undefined} onQueueAll={() => undefined} />);
+    const queueAll = Array.from(container.querySelectorAll<HTMLElement>("button")).find((b) => b.textContent === "Queue all")!;
+    expect(queueAll.style.whiteSpace).toBe("nowrap");
+    const header = queueAll.parentElement!.parentElement!;
+    expect(header.style.flexWrap).toBe("wrap");
+  });
+});

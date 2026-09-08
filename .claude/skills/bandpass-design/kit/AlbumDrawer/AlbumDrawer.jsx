@@ -7,7 +7,7 @@ function Btn({ children, onClick, solid, pending, pressed }) {
   const on = solid || pressed;
   return <button type="button" onClick={onClick} aria-busy={pending ? 'true' : undefined} aria-pressed={pressed === undefined ? undefined : pressed ? 'true' : 'false'} onMouseEnter={() => setH(true)} onMouseLeave={() => setH(false)}
     style={{
-      ...micro, fontFamily: BP.ui, padding: '6px 10px', minHeight: 44, border: 0, cursor: 'pointer', opacity: pending ? .6 : 1,
+      ...micro, fontFamily: BP.ui, padding: '6px 10px', minHeight: 44, border: 0, cursor: 'pointer', opacity: pending ? .6 : 1, whiteSpace: 'nowrap',
       color: on ? BP.ink : BP.ochreLight,
       background: on ? (h ? '#f2ad48' : BP.ochreLight) : (h ? 'rgba(186,117,23,0.28)' : 'transparent'),
       boxShadow: on ? 'none' : `inset 0 0 0 1px ${BP.hairline}`,
@@ -35,7 +35,7 @@ export function AlbumDrawer({ album = {}, tracks = [], currentId, columns = 2, m
   for (let i = 0; i < half; i++) for (let c = 0; c < columns; c++) { const t = tracks[i + c * half]; if (t) ordered.push(t); }
   return (
     <div style={{ fontFamily: BP.ui }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 16, padding: '13px 20px 11px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px 16px', padding: '13px 20px 11px' }}>
         {album.artUrl
           ? <img src={album.artUrl} alt="" width="44" height="44" style={{ width: 44, height: 44, flexShrink: 0, objectFit: 'cover', display: 'block' }} />
           : <div aria-hidden="true" style={{ width: 44, height: 44, flexShrink: 0, background: hatch('#4a4845', '#403e3b') }}></div>}
