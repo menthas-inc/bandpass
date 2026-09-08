@@ -1,0 +1,298 @@
+// The rail's brain: selection, the loaded cards, the walk, the stores, Rebuild.
+// It owns every decision about what the feed shows; the kit draws it and the
+// reorder adapter moves it. Live filters hide and show in place; only Rebuild
+// moves cards, and only after the walk and Bandcamp's own loader are done.
+import type { FilterRailProps } from "@kit/FilterRail/FilterRail";
+import type { FeedReceiptProps } from "@kit/FeedMarks/FeedMarks";
+import { observeStories, stories, type StoryCard } from "../host/feed";
+import { applyHidden, applyOrder, matches, restore, snapshot } from "../host/reorder";
+import { SCHEDULER } from "../scheduler/config";
+import { collection as readCollection } from "../feed/collectionCache";
+import { getCollectorsMany, onCollectorsChanged } from "../feed/collectorsStore";
+import type { FeedInfo } from "../feed/info";
+import { loadCards as defaultLoadCards, type LoadStop } from "../feed/loadCards";
+import { rank, type Ranked } from "../feed/ranking";
+import { rebuild as runRebuild } from "../feed/rebuild";
+import { markAllSeen, onSeenChanged, readSeen, replaceSeen, type Seen } from "../feed/seenStore";
+import { DEFAULT_SELECTION, getSelection, isDefaultSelection, onSelectionChanged, ORDERS, RANGE_DAYS, RANGE_SECONDS, RANGES, setSelection, type Order, type Range, type Selection } from "../feed/selectionStore";
+import { walk as defaultWalk, type WalkStop } from "../feed/walk";
+import { readWalk, type Walk } from "../feed/walkStore";
+
+export const ORDER_LABELS: Record<Order, string> = { newest: "Newest first", following: "Fans you follow", bought: "Times bought", supporters: "Supporters", price: "Price" };
+export const RANGE_LABELS: Record<Range, string> = { "24h": "24h", "3d": "3d", "7d": "7d", "14d": "14d", "30d": "30d" };
+const RANGE_LONG: Record<Range, string> = { "24h": "last 24 hours", "3d": "last 3 days", "7d": "last 7 days", "14d": "last 14 days", "30d": "last 30 days" };
+const FILTER_LABELS = { notOwned: "Not in my collection", purchasable: "Purchasable", albumsOnly: "Albums only" } as const;
+
+export interface ControllerDeps {
+  doc: Document;
+  list: HTMLOListElement;
+  fanId: number;
+  holder: string;
+  newestStoryDate: number;
+  info: FeedInfo;
+  /** Called after every state change; the caller re-renders rail and receipt. */
+  render(): void;
+  scrollToReceipt(): void;
+  walk?: typeof defaultWalk;
+  loadCards?: typeof defaultLoadCards;
+  collection?: typeof readCollection;
+  now?: () => number;
+}
+
+interface Progress { label: string; done: number; of: number; paused: boolean }
+
+export class RailController {
+  private selection: Selection = DEFAULT_SELECTION;
+  private seen: Seen = {};
+  private walkData: Walk = { oldest: null, newest: null, end: false, stories: [] };
+  private owned = new Set<string>();
+  private followedFans = new Set<number>();
+  private collectionLoaded = false;
+  private ranked: Ranked | null = null;
+  private cards: StoryCard[] = [];
+  private snap: HTMLElement[] | null = null;
+  private reordered = false;
+  private applied: { order: Order; range: Range } = { order: "newest", range: "24h" };
+  private listsAtRebuild = 0;
+  private progress: Progress | null = null;
+  private abort: AbortController | null = null;
+  private note: string | null = null;
+  private undo: { label: string; previous: Seen } | null = null;
+  private announce = "";
+  private cleanups: Array<() => void> = [];
+  private stopped = false;
+  private recomputing: Promise<void> | null = null;
+  private dirtyAgain = false;
+
+  constructor(private d: ControllerDeps) {}
+
+  async start(): Promise<void> {
+    const [selection, seen, walkData] = await Promise.all([getSelection(this.d.fanId), readSeen(this.d.fanId), readWalk(this.d.fanId)]);
+    if (this.stopped) return;
+    this.selection = selection; this.seen = seen; this.walkData = walkData;
+    this.d.info.absorbWalk(walkData);
+    this.cleanups.push(onSelectionChanged(this.d.fanId, (s) => { this.selection = s; void this.recompute(); }));
+    this.cleanups.push(onSeenChanged(this.d.fanId, (s) => { this.seen = s; void this.recompute(); }));
+    this.cleanups.push(onCollectorsChanged(() => void this.recompute()));
+    this.cleanups.push(observeStories(this.d.list, () => {
+      if (this.reordered && this.snap && !matches(this.d.list, this.snap)) {
+        this.reordered = false; this.snap = null; this.note = "Bandcamp reset the order";
+        this.applied = { order: "newest", range: "24h" };
+      }
+      void this.recompute();
+    }));
+    await this.recompute();
+  }
+
+  stop(): void {
+    this.stopped = true;
+    this.abort?.abort();
+    for (const c of this.cleanups.splice(0)) { try { c(); } catch { /* best effort */ } }
+    try {
+      if (this.snap) restore(this.d.list, this.snap);
+      applyHidden(stories(this.d.list).map((c) => c.li), new Set());
+    } catch { /* the page keeps whatever it has */ }
+  }
+
+  // ---- selection handlers (the rail's callbacks) ----
+  private async update(patch: Partial<Selection>): Promise<void> {
+    this.undo = null; this.note = null;
+    this.selection = { ...this.selection, ...patch };
+    await setSelection(this.d.fanId, this.selection).catch(() => undefined);
+    await this.recompute();
+  }
+  setOrder = (id: string) => { if ((ORDERS as readonly string[]).includes(id)) void this.update({ order: id as Order }); };
+  setRange = (id: string) => { if ((RANGES as readonly string[]).includes(id)) void this.update({ range: id as Range }); };
+  setFilter = (id: string, on: boolean) => { if (id in FILTER_LABELS) void this.update({ filters: { ...this.selection.filters, [id]: on } }); };
+  setNewOnly = (on: boolean) => void this.update({ newOnly: on });
+  setFan = (id: string | number, on: boolean) => {
+    const n = Number(id); const off = new Set(this.selection.fansOff);
+    if (on) off.delete(n); else off.add(n);
+    void this.update({ fansOff: Array.from(off) });
+  };
+  setFansAll = (on: boolean) => {
+    const off = on ? [] : (this.ranked?.fans ?? []).map((f) => f.id);
+    void this.update({ fansOff: off, otherOff: !on });
+  };
+  setFanOnly = (id: string | number) => {
+    const keep = Number(id);
+    void this.update({ fansOff: (this.ranked?.fans ?? []).map((f) => f.id).filter((f) => f !== keep), otherOff: true });
+  };
+  setOther = (on: boolean) => void this.update({ otherOff: !on });
+  reset = () => {
+    this.abort?.abort();
+    this.restoreOrder();
+    void this.update({ ...DEFAULT_SELECTION });
+  };
+  bandcampOrder = () => {
+    this.restoreOrder();
+    void this.update({ order: "newest" });
+  };
+  private restoreOrder(): void {
+    if (this.snap) { try { restore(this.d.list, this.snap); } catch { /* keep */ } }
+    this.reordered = false; this.snap = null; this.applied = { order: "newest", range: "24h" }; this.note = null;
+  }
+
+  markAll = () => {
+    const keys = Array.from(new Set(this.cards.map((c) => c.key)));
+    void markAllSeen(this.d.fanId, keys, Math.floor((this.d.now ?? Date.now)() / 1000)).then((previous) => {
+      const n = keys.length;
+      this.undo = { label: `${n} ${n === 1 ? "story" : "stories"} marked as seen`, previous };
+      this.announce = this.undo.label;
+      this.d.render();
+    }).catch(() => undefined);
+  };
+  undoMarkAll = () => {
+    const u = this.undo; this.undo = null;
+    if (u) void replaceSeen(this.d.fanId, u.previous).then(() => { this.announce = "Undone"; this.d.render(); }).catch(() => undefined);
+  };
+  cancel = () => { this.abort?.abort(); };
+  rerank = () => { void this.recompute(true); this.listsAtRebuild = this.ranked?.knownLists ?? 0; };
+
+  // ---- Rebuild ----
+  rebuild = () => { void this.runRebuild(); };
+  private async runRebuild(): Promise<void> {
+    if (this.progress) return;
+    this.undo = null; this.note = null;
+    const ac = new AbortController(); this.abort = ac;
+    const now = this.d.now ?? Date.now;
+    const { order, range } = this.selection;
+    const until = Math.floor(now() / 1000) - RANGE_SECONDS[range];
+    const days = RANGE_DAYS[range];
+    this.progress = { label: "Scanning", done: 0, of: days, paused: false };
+    this.d.render();
+    const walkFn = this.d.walk ?? defaultWalk;
+    const loadFn = this.d.loadCards ?? defaultLoadCards;
+    let walkStopped = "covered" as WalkStop; let loadStopped = "covered" as LoadStop;
+    const result = await runRebuild({
+      walk: async () => {
+        const r = await walkFn({
+          fanId: this.d.fanId, holder: this.d.holder, untilSeconds: until, daysAsked: days, newestOnPage: this.d.newestStoryDate, signal: ac.signal,
+          onProgress: (p) => { this.progress = { label: p.paused ? "Paused" : "Scanning", done: Math.min(days, Math.floor(p.daysDone)), of: days, paused: p.paused }; this.d.render(); },
+        });
+        this.walkData = r.walk; this.d.info.absorbWalk(r.walk); walkStopped = r.stopped;
+        return { stopped: r.stopped, inRange: r.inRange };
+      },
+      loadCards: async (wanted) => {
+        this.progress = { label: "Loading cards", done: 0, of: Math.min(wanted, SCHEDULER.renderCap), paused: false }; this.d.render();
+        loadStopped = await loadFn({ list: this.d.list, wanted, cap: SCHEDULER.renderCap, signal: ac.signal, onProgress: (p) => { this.progress = { label: "Loading cards", done: p.loaded, of: p.wanted, paused: false }; this.d.render(); } });
+        return loadStopped;
+      },
+      matches: () => (this.snap ? matches(this.d.list, this.snap) : true),
+      rank: async () => {
+        const current = snapshot(this.d.list);
+        this.snap = this.snap ? [...this.snap, ...current.filter((el) => !this.snap!.includes(el))] : current;
+        await this.compute();
+        return { shown: this.ranked?.shown ?? 0, total: this.ranked?.total ?? 0 };
+      },
+      apply: () => {
+        if (!this.ranked) return;
+        applyOrder(this.d.list, this.ranked.ordered, this.ranked.hidden);
+        this.reordered = true; this.applied = { order, range }; this.listsAtRebuild = this.ranked.knownLists;
+      },
+      scrollToReceipt: () => this.d.scrollToReceipt(),
+    });
+    this.progress = null; this.abort = null;
+    if (!result.ok) {
+      this.note = result.reason === "cancelled" ? "Scan cancelled" : result.reason === "rate-limited" ? "Bandcamp asked us to slow down; try again in a few minutes" : result.reason === "network" ? "Lost the connection; what was scanned is kept" : result.reason === "reset" ? "Bandcamp reset the order" : "Something went wrong; nothing was changed";
+    } else {
+      const notes: string[] = [];
+      if (walkStopped === "end") notes.push("the feed ended before the range");
+      if (loadStopped === "cap") notes.push(`Bandcamp's page holds ${SCHEDULER.renderCap} stories at most`);
+      if (loadStopped === "stalled") notes.push("Bandcamp stopped loading");
+      this.note = notes.length ? notes.join("; ") : null;
+      this.announce = `Reordered by ${ORDER_LABELS[order].toLowerCase()}, ${result.shown} of ${result.total} stories`;
+    }
+    this.d.render();
+  }
+
+  // ---- ranking ----
+  private async compute(): Promise<void> {
+    const s = this.selection;
+    this.cards = stories(this.d.list);
+    if ((s.filters.notOwned || s.order === "following") && !this.collectionLoaded) {
+      const c = await (this.d.collection ?? readCollection)(this.d.fanId).catch(() => null);
+      if (c) { this.owned = new Set(c.owned); this.followedFans = new Set(c.following); this.collectionLoaded = true; }
+    }
+    const keys = new Set<string>();
+    for (const c of this.cards) {
+      keys.add(c.key);
+      const albumId = c.type === "t" ? this.d.info.albumIdOf(c.key) : undefined;
+      if (albumId) keys.add(`a${albumId}`);
+    }
+    const stored = await getCollectorsMany(Array.from(keys));
+    const collectors = new Map<string, { fanIds: number[]; known: boolean }>();
+    for (const [k, v] of stored) collectors.set(k, { fanIds: v.fanIds, known: true });
+    const now = Math.floor((this.d.now ?? Date.now)() / 1000);
+    this.ranked = rank(this.cards, this.walkData.stories, s, { nowSeconds: now, untilSeconds: now - RANGE_SECONDS[this.reordered ? this.applied.range : s.range], owned: this.owned, followedFans: this.followedFans, collectors, seen: this.seen });
+  }
+
+  /** Recompute and apply live: hidden always, order only when a rebuild is in effect. */
+  private async recompute(reapplyOrder = false): Promise<void> {
+    if (this.stopped) return;
+    if (this.recomputing) { this.dirtyAgain = true; return; }
+    this.recomputing = (async () => {
+      try {
+        await this.compute();
+        if (!this.ranked || this.stopped) return;
+        if (this.reordered && reapplyOrder) applyOrder(this.d.list, this.ranked.ordered, this.ranked.hidden);
+        else applyHidden(this.cards.map((c) => c.li), this.ranked.hidden);
+        this.d.render();
+      } catch { /* the page keeps what it has */ }
+    })();
+    await this.recomputing;
+    this.recomputing = null;
+    if (this.dirtyAgain) { this.dirtyAgain = false; await this.recompute(reapplyOrder); }
+  }
+
+  // ---- props ----
+  get dirty(): boolean {
+    return this.selection.order !== this.applied.order || this.selection.range !== this.applied.range;
+  }
+  private liveFiltersActive(): boolean {
+    const s = this.selection;
+    return s.filters.notOwned || s.filters.purchasable || s.filters.albumsOnly || s.fansOff.length > 0 || s.otherOff || s.newOnly;
+  }
+  railProps(): FilterRailProps {
+    const s = this.selection; const r = this.ranked;
+    const seenCount = this.cards.filter((c) => this.seen[c.key] !== undefined).length;
+    return {
+      orders: ORDERS.map((id) => ({ id, label: ORDER_LABELS[id] })), order: s.order,
+      ranges: RANGES.map((id) => ({ id, label: RANGE_LABELS[id] })), range: s.range,
+      filters: (Object.keys(FILTER_LABELS) as Array<keyof typeof FILTER_LABELS>).map((id) => ({ id, label: FILTER_LABELS[id], on: s.filters[id] })),
+      newOnly: s.newOnly, newCount: this.cards.length - seenCount, onNewOnly: this.setNewOnly,
+      fans: r?.fans ?? [], otherFans: r?.otherFans ?? 0, otherCount: r?.otherCount ?? 0, otherOn: !s.otherOff,
+      shown: r?.shown ?? this.cards.length, total: r?.total ?? this.cards.length,
+      dirty: this.dirty,
+      scanning: this.progress ? { label: this.progress.label, done: this.progress.done, of: this.progress.of } : undefined,
+      onCancel: this.cancel,
+      undo: this.undo ? { label: this.undo.label, onUndo: this.undoMarkAll } : undefined,
+      onMarkAllSeen: this.markAll,
+      announce: this.announce,
+      onOrder: this.setOrder, onRange: this.setRange, onFilter: this.setFilter, onFan: this.setFan, onFansAll: this.setFansAll, onFanOnly: this.setFanOnly, onOther: this.setOther,
+      onReset: this.reset, onApply: this.rebuild,
+    };
+  }
+  receiptProps(): FeedReceiptProps | null {
+    const s = this.selection; const r = this.ranked;
+    if (this.progress) return { orderLabel: ORDER_LABELS[s.order].toLowerCase(), progress: { label: this.progress.label, done: this.progress.done, of: this.progress.of }, onCancel: this.cancel };
+    if (!this.reordered && !this.liveFiltersActive() && !this.note) return null;
+    const filters = (Object.keys(FILTER_LABELS) as Array<keyof typeof FILTER_LABELS>).filter((k) => s.filters[k]).map((k) => FILTER_LABELS[k].toLowerCase());
+    if (s.fansOff.length) filters.push(`${s.fansOff.length} ${s.fansOff.length === 1 ? "fan" : "fans"} hidden`);
+    if (s.otherOff) filters.push("everyone else hidden");
+    if (s.newOnly) filters.push("new only");
+    const rerank = this.reordered && this.applied.order === "following" && r && r.knownLists > this.listsAtRebuild;
+    return {
+      orderLabel: this.reordered ? ORDER_LABELS[this.applied.order].toLowerCase() : undefined,
+      rangeLabel: this.reordered ? RANGE_LONG[this.applied.range] : undefined,
+      filtersLabel: filters.length ? filters.join(", ") : undefined,
+      shown: r?.shown ?? 0, total: r?.total ?? 0,
+      note: this.note ?? undefined,
+      onRerank: rerank ? this.rerank : undefined,
+      rerankLabel: r ? `Re-rank (${r.knownLists} of ${r.knownLists + r.unknownLists} lists known)` : undefined,
+      onReset: this.reordered ? this.bandcampOrder : undefined,
+    };
+  }
+  /** For the popup and tests. */
+  state() { return { reordered: this.reordered, dirty: this.dirty, scanning: this.progress !== null, shown: this.ranked?.shown ?? 0, total: this.ranked?.total ?? 0, defaultSelection: isDefaultSelection(this.selection) }; }
+}

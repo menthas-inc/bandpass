@@ -59,12 +59,14 @@ function applyOrderWithoutRefresh(list: HTMLOListElement, ordered: HTMLElement[]
   });
 }
 
-/** True while the list still holds exactly the snapshot's stories (in any order). Bandcamp's refill breaks it. */
+/** True while every snapshot story is still in the list (Bandcamp may have appended more). Bandcamp's refill breaks it. */
 export function matches(list: HTMLOListElement, snap: HTMLElement[]): boolean {
-  const now = snapshot(list);
-  if (now.length !== snap.length) return false;
-  const set = new Set(snap);
-  return now.every((el) => set.has(el));
+  return snap.every((el) => el.parentElement === list);
+}
+
+/** Hides and shows without moving anything: the live filters' path. */
+export function applyHidden(elements: HTMLElement[], hidden: Set<HTMLElement>): void {
+  for (const el of elements) setHidden(el, hidden.has(el));
 }
 
 function firstStory(list: HTMLOListElement): HTMLElement | null {

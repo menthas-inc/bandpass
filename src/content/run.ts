@@ -2,8 +2,7 @@
 // tested against the fixture. Runs on every https bandcamp.com page; mounts only on
 // the feed, only when enabled; idles otherwise (BP-1).
 import { browser } from "wxt/browser";
-import { mountBadge, type BadgeHandle } from "../badge/mount";
-import { countStories, findStoryList, isFeedUrl, observeStories } from "../host/feed";
+import { countStories, findStoryList, isFeedUrl } from "../host/feed";
 import { PageState, PageStateRequest } from "../messages";
 import { getSettings, onSettingsChanged } from "../storage/settings";
 import { readPageData } from "../host/pagedata";
@@ -65,19 +64,17 @@ export async function startBandpass(doc: Document, loc: URL | Location, getURL: 
       return controller;
     }
 
-    let handle: BadgeHandle | null = null;
     let feedData: FeedDataHandles | null = null;
     const count = () => countStories(list);
-    state = () => ({ kind: "feed", stories: count(), mounted: handle !== null });
-    // 002: page data gates the marks and the scheduler; the badge needs neither.
+    state = () => ({ kind: "feed", stories: count(), mounted: feedData !== null });
+    // Page data gates everything: the rail needs the fan id, the marks need the track list.
     const pageData = readPageData(doc);
 
     const mount = (settings: { background: boolean }) => {
-      if (!handle) handle = mountBadge(doc, count, getURL);
-      if (pageData && !feedData) feedData = startFeedData(doc, { enabled: true, background: settings.background });
+      if (pageData && !feedData) feedData = startFeedData(doc, { enabled: true, background: settings.background }, pageData, getURL);
       else feedData?.setBackground(settings.background);
     };
-    const unmount = () => { handle?.unmount(); handle = null; feedData?.stop(); feedData = null; };
+    const unmount = () => { feedData?.stop(); feedData = null; };
     cleanups.push(unmount);
 
     // Subscribe before the first read so a toggle during the read is not lost.
@@ -90,8 +87,6 @@ export async function startBandpass(doc: Document, loc: URL | Location, getURL: 
     }));
     const settings = await getSettings();
     apply(wanted ?? settings);
-
-    cleanups.push(observeStories(list, () => handle?.refresh()));
   } catch (e) {
     debug(`not started: ${(e as Error).name}`);
     // Keep answering the popup; only the badge goes.

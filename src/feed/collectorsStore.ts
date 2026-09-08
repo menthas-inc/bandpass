@@ -66,3 +66,28 @@ export async function unionCollectors(key: string, albumKey: string | null, now 
   const complete = Boolean(own?.complete) && (albumKey === null || albumKey === key || Boolean(album?.complete));
   return { fanIds: Array.from(ids), complete, known: own !== null };
 }
+
+/** One storage read for many keys; touches nothing (the ranking reads often). */
+export async function getCollectorsMany(keys: string[], now = Date.now()): Promise<Map<string, CollectorsEntry>> {
+  const out = new Map<string, CollectorsEntry>();
+  if (!keys.length) return out;
+  try {
+    const raw = await browser.storage.local.get(keys.map((k) => PREFIX + k));
+    for (const k of keys) {
+      const p = Entry.safeParse(raw[PREFIX + k]);
+      if (p.success && now - p.data.writtenAt <= SCHEDULER.collectorsTtlMs) out.set(k, p.data);
+    }
+  } catch { /* empty */ }
+  return out;
+}
+
+export function onCollectorsChanged(cb: () => void): () => void {
+  type Listener = Parameters<typeof browser.storage.onChanged.addListener>[0];
+  const writtenAt = (v: unknown) => (v && typeof v === "object" ? (v as { writtenAt?: number }).writtenAt : undefined);
+  const listener: Listener = (changes, area) => {
+    if (area !== "local") return;
+    if (Object.entries(changes).some(([k, c]) => k.startsWith(PREFIX) && writtenAt(c.newValue) !== writtenAt(c.oldValue))) cb();
+  };
+  browser.storage.onChanged.addListener(listener);
+  return () => { try { browser.storage.onChanged.removeListener(listener); } catch { /* gone */ } };
+}

@@ -1,0 +1,164 @@
+// The tier-3 marks on every story's art: one host spanning the art, a flex row
+// along its top edge, TrackCount left and StoryBadge right (003 AC-14). The art
+// container is Bandcamp's play trigger, so the host never takes a pointer event
+// and never joins the accessibility tree (BP-1). Also the place that asks the
+// queue for what the marks need: release projections and buyer lists.
+import { createElement, Fragment } from "react";
+import { flushSync } from "react-dom";
+import { createRoot, type Root } from "react-dom/client";
+import { StoryBadge, TrackCount } from "@kit/FeedMarks/FeedMarks";
+import { findStoryList, observeStories, stories, type StoryCard } from "../host/feed";
+import type { Release } from "../host/release";
+import type { Task } from "../scheduler/queue";
+import type { CollectorsEntry } from "../feed/collectorsStore";
+import type { FeedInfo } from "../feed/info";
+
+export const MARKS_HOST_SELECTOR = '[data-bandpass="art-marks"]';
+
+export interface ArtMarksDeps {
+  enqueue(task: Task): Promise<void>;
+  getRelease(key: string): Promise<Release | null>;
+  getCollectors(keys: string[]): Promise<Map<string, CollectorsEntry>>;
+  followedFans(): Promise<Set<number>>;
+  info: FeedInfo;
+  /** Fires when a release or a buyer list lands; returns the unsubscribe. */
+  onDataChange(cb: () => void): () => void;
+}
+
+function debug(message: string): void {
+  if (import.meta.env.DEV) console.debug(`[bandpass] art marks: ${message}`);
+}
+
+interface Marks { trackCount?: number; supporters?: number; following?: number }
+
+export function startArtMarks(doc: Document, deps: ArtMarksDeps): () => void {
+  const list = findStoryList(doc);
+  if (!list) return () => undefined;
+  const roots = new Map<string, { host: HTMLElement; root: Root; last: string }>();
+  const asked = new Set<string>();
+  const observedLis = new WeakSet<Element>();
+  const cleanups: Array<() => void> = [];
+  let stopped = false;
+  let current: StoryCard[] = [];
+
+  const tasksFor = (card: StoryCard, priority: number): Task[] => {
+    const out: Task[] = [{ kind: "collectors", tralbumType: card.type, tralbumId: card.tralbumId, priority }];
+    if (card.type === "a") out.push({ kind: "release", tralbumType: "a", tralbumId: card.tralbumId, bandId: card.bandId, priority });
+    else {
+      const albumId = deps.info.albumIdOf(card.key);
+      if (albumId) out.push({ kind: "collectors", tralbumType: "a", tralbumId: albumId, priority });
+    }
+    return out;
+  };
+
+  const io = typeof IntersectionObserver === "function"
+    ? new IntersectionObserver((entries) => {
+        for (const e of entries) {
+          const card = current.find((s) => s.li === e.target);
+          if (!card || !e.isIntersecting || stopped) continue;
+          void (async () => {
+            const [release, lists] = await Promise.all([card.type === "a" ? deps.getRelease(card.key) : Promise.resolve(null), deps.getCollectors([card.key])]);
+            for (const t of tasksFor(card, 1)) {
+              if (t.kind === "release" && release) continue;
+              if (t.kind === "collectors" && `${t.tralbumType}${t.tralbumId}` === card.key && lists.has(card.key)) continue;
+              await deps.enqueue(t);
+            }
+          })().catch(() => undefined);
+        }
+      })
+    : null;
+
+  const unmountKey = (key: string) => {
+    const entry = roots.get(key);
+    if (!entry) return;
+    try { entry.root.unmount(); } catch { /* stale */ }
+    roots.delete(key);
+    entry.host.remove();
+  };
+
+  const view = (card: StoryCard, m: Marks) => createElement(
+    "div",
+    { style: { display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 4, pointerEvents: "none" } },
+    createElement(TrackCount, { count: m.trackCount, itemType: card.type === "a" ? "album" : "track", inline: true }),
+    createElement("span", { style: { flex: "1 1 auto" } }),
+    createElement(StoryBadge, { supporters: m.supporters, following: m.following, inline: true }),
+  );
+
+  const mount = (card: StoryCard, m: Marks) => {
+    if (!card.art) return;
+    const sig = JSON.stringify(m);
+    const host = doc.createElement("div");
+    host.setAttribute("data-bandpass", "art-marks");
+    host.setAttribute("aria-hidden", "true");
+    // A transparent layer the size of the art: Bandcamp's stylesheet positions the art container.
+    Object.assign(host.style, { position: "absolute", top: "0px", right: "0px", bottom: "0px", left: "0px", zIndex: "2", pointerEvents: "none" });
+    const root = createRoot(host.attachShadow({ mode: "open" }));
+    roots.set(card.key + "@" + card.fanId, { host, root, last: sig });
+    flushSync(() => root.render(createElement(Fragment, null, view(card, m))));
+    card.art.append(host);
+  };
+
+  const scan = async () => {
+    if (stopped) return;
+    try {
+      const ours = new Set(Array.from(roots.values(), (r) => r.host));
+      for (const host of doc.querySelectorAll<HTMLElement>(MARKS_HOST_SELECTOR)) if (!ours.has(host)) host.remove();
+      for (const [key, entry] of roots) if (!entry.host.isConnected) unmountKey(key);
+      current = stories(list);
+      const keys = new Set<string>();
+      for (const c of current) { keys.add(c.key); const a = c.type === "t" ? deps.info.albumIdOf(c.key) : undefined; if (a) keys.add(`a${a}`); }
+      const [lists, followed] = await Promise.all([deps.getCollectors(Array.from(keys)), deps.followedFans()]);
+      for (const card of current) {
+        if (io && !observedLis.has(card.li)) { observedLis.add(card.li); io.observe(card.li); }
+        const release = card.type === "a" ? await deps.getRelease(card.key) : null;
+        const own = lists.get(card.key);
+        if (!asked.has(card.key)) {
+          asked.add(card.key);
+          for (const t of tasksFor(card, 2)) {
+            if (t.kind === "release" && release) continue;
+            if (t.kind === "collectors" && lists.has(`${t.tralbumType}${t.tralbumId}`)) continue;
+            await deps.enqueue(t);
+          }
+        }
+        const albumId = card.type === "t" ? deps.info.albumIdOf(card.key) : undefined;
+        const album = albumId ? lists.get(`a${albumId}`) : undefined;
+        let following: number | undefined;
+        if (own) {
+          const ids = new Set(own.fanIds);
+          for (const id of album?.fanIds ?? []) ids.add(id);
+          following = 0;
+          for (const id of ids) if (followed.has(id)) following++;
+        }
+        const supporters = own?.total ?? deps.info.supportersOf(card.key);
+        const marks: Marks = { trackCount: release && release.trackCount >= 2 ? release.trackCount : undefined, supporters, following };
+        if (marks.trackCount === undefined && marks.supporters === undefined && marks.following === undefined) unmountKey(card.key + "@" + card.fanId);
+        else mountFor(card, marks);
+      }
+    } catch (e) {
+      debug(`scan failed: ${(e as Error).name}`);
+    }
+  };
+  const mountFor = (card: StoryCard, m: Marks) => {
+    const id = card.key + "@" + card.fanId;
+    const existing = roots.get(id);
+    const sig = JSON.stringify(m);
+    if (existing && existing.host.isConnected && card.art?.contains(existing.host)) {
+      if (existing.last !== sig) { existing.last = sig; flushSync(() => existing.root.render(view(card, m))); }
+      return;
+    }
+    if (existing) unmountKey(id);
+    mount(card, m);
+  };
+
+  cleanups.push(observeStories(list, () => void scan()));
+  cleanups.push(deps.onDataChange(() => void scan()));
+  if (io) cleanups.push(() => io.disconnect());
+  void scan();
+
+  return () => {
+    stopped = true;
+    for (const c of cleanups.splice(0)) { try { c(); } catch { /* best effort */ } }
+    for (const key of Array.from(roots.keys())) unmountKey(key);
+    for (const host of doc.querySelectorAll<HTMLElement>(MARKS_HOST_SELECTOR)) host.remove();
+  };
+}

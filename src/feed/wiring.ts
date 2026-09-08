@@ -1,48 +1,93 @@
-// Glue for 002 inside the content script: the scheduler executor, the release task,
-// and the track-count marks, all behind the two switches.
+// Glue inside the content script: the scheduler executor, the art marks, the
+// rail with its receipt, and the seen observer, all behind the two switches.
+import { browser } from "wxt/browser";
+import { FilterRail } from "@kit/FilterRail/FilterRail";
+import type { PageData } from "../host/pagedata";
+import { findStoryList } from "../host/feed";
+import { observePlayback } from "../host/player";
 import { startExecutor } from "../scheduler/executor";
 import { enqueue, raise, taskKey } from "../scheduler/queue";
 import { updateState } from "../scheduler/store";
-import { startTrackCounts } from "../marks/trackCount";
+import { startArtMarks } from "../marks/artMarks";
+import { mountRail, type RailHandle } from "../rail/mount";
+import { mountReceipt, type ReceiptHandle } from "../rail/receipt";
+import { RailController } from "../rail/controller";
+import { collection } from "./collectionCache";
+import { getCollectorsMany, onCollectorsChanged } from "./collectorsStore";
+import { createFeedInfo } from "./info";
 import { getRelease } from "./releaseCache";
+import { markSeen } from "./seenStore";
 import { runTask } from "./tasks";
 import type { Settings } from "../storage/settings";
-import { browser } from "wxt/browser";
 
 const holderId = () => `h${Math.random().toString(36).slice(2, 10)}`;
 
-export interface FeedDataHandles { stop(): void; setBackground(on: boolean): void }
+export interface FeedDataHandles { stop(): void; setBackground(on: boolean): void; railMounted(): boolean }
 
-export function startFeedData(doc: Document, settings: Settings): FeedDataHandles {
+export function startFeedData(doc: Document, settings: Settings, pageData: PageData, getURL: (p: string) => string = (p) => p): FeedDataHandles {
   let background = settings.background;
   let stopExecutor: (() => void) | null = null;
+  const holder = holderId();
+  const fanId = pageData.fanId;
+  const info = createFeedInfo(pageData);
+  const cleanups: Array<() => void> = [];
 
   const executorOn = () => {
-    if (!stopExecutor) stopExecutor = startExecutor({ holder: holderId(), runner: runTask, enabled: () => background });
+    if (!stopExecutor) stopExecutor = startExecutor({ holder, runner: runTask, enabled: () => background });
   };
   const executorOff = () => { stopExecutor?.(); stopExecutor = null; };
 
-  const stopMarks = startTrackCounts(doc, {
+  const onDataChange = (cb: () => void) => {
+    type Listener = Parameters<typeof browser.storage.onChanged.addListener>[0];
+    const writtenAt = (v: unknown) => (v && typeof v === "object" ? (v as { writtenAt?: number }).writtenAt : undefined);
+    const listener: Listener = (changes, area) => {
+      if (area !== "local") return;
+      if (Object.entries(changes).some(([k, c]) => k.startsWith("release:") && writtenAt(c.newValue) !== writtenAt(c.oldValue))) cb();
+    };
+    browser.storage.onChanged.addListener(listener);
+    const offCollectors = onCollectorsChanged(cb);
+    return () => { try { browser.storage.onChanged.removeListener(listener); } catch { /* gone */ } offCollectors(); };
+  };
+
+  let followed: Set<number> | null = null;
+  cleanups.push(startArtMarks(doc, {
     enqueue: async (task) => { await updateState((s) => (s.queue.some((t) => taskKey(t) === taskKey(task)) ? raise(s, taskKey(task), task.priority) : enqueue(s, task))); },
     getRelease: (key) => getRelease(key),
-    onReleaseChange: (cb) => {
-      // A release landing, not a least-recently-used touch (same writtenAt), wakes a rescan.
-      type Listener = Parameters<typeof browser.storage.onChanged.addListener>[0];
-      const writtenAt = (v: unknown) => (v && typeof v === "object" ? (v as { writtenAt?: number }).writtenAt : undefined);
-      const listener: Listener = (changes, area) => {
-        if (area !== "local") return;
-        const landed = Object.entries(changes).some(([k, c]) => k.startsWith("release:") && writtenAt(c.newValue) !== writtenAt(c.oldValue));
-        if (landed) cb();
-      };
-      browser.storage.onChanged.addListener(listener);
-      return () => { try { browser.storage.onChanged.removeListener(listener); } catch { /* gone */ } };
+    getCollectors: (keys) => getCollectorsMany(keys),
+    // Followed fans come from the collection cache; read once per page, never fetched for the marks alone.
+    followedFans: async () => {
+      if (followed) return followed;
+      const raw = await browser.storage.local.get(`collection:${fanId}`).catch(() => ({}));
+      const rec = (raw as Record<string, { following?: unknown }>)[`collection:${fanId}`];
+      followed = new Set(Array.isArray(rec?.following) ? (rec!.following as number[]) : []);
+      return followed;
     },
-  });
+    info,
+    onDataChange,
+  }));
+
+  // The rail, its receipt, and the seen observer.
+  const list = findStoryList(doc);
+  let rail: RailHandle | null = null;
+  if (list) {
+    const rec: ReceiptHandle = mountReceipt(doc, list);
+    const controller = new RailController({
+      doc, list, fanId, holder, newestStoryDate: pageData.newestStoryDate, info,
+      render: () => { rail?.refresh(); rec.render(controller.receiptProps()); },
+      scrollToReceipt: () => rec.scrollIntoView(),
+      collection,
+    });
+    rail = mountRail(doc, FilterRail, () => controller.railProps(), getURL);
+    void controller.start().catch(() => undefined);
+    cleanups.push(() => { controller.stop(); rail?.unmount(); rec.unmount(); });
+    cleanups.push(observePlayback(doc, (key) => { void markSeen(fanId, key, Math.floor(Date.now() / 1000)).catch(() => undefined); }));
+  }
 
   if (background) executorOn();
 
   return {
     setBackground: (on) => { background = on; if (on) executorOn(); else executorOff(); },
-    stop: () => { executorOff(); stopMarks(); },
+    stop: () => { executorOff(); for (const c of cleanups.splice(0)) { try { c(); } catch { /* best effort */ } } },
+    railMounted: () => rail?.mounted() ?? false,
   };
 }

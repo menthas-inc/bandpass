@@ -1,0 +1,161 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fakeBrowser } from "wxt/testing/fake-browser";
+import { findStoryList, stories } from "../host/feed";
+import { createFeedInfo } from "../feed/info";
+import { appendWalk, toWalked } from "../feed/walkStore";
+import { getSelection } from "../feed/selectionStore";
+import { readSeen } from "../feed/seenStore";
+import type { Story } from "../host/stories";
+import { RailController } from "./controller";
+
+const fixture = readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/feed.html"), "utf8");
+const NOW = 1_800_000_000;
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+function walkedFromCards(list: HTMLOListElement): Story[] {
+  return stories(list).map((c, i) => ({
+    key: c.key, type: "fp", storyDate: NOW - i * 3_600, fan: { id: c.fanId, name: c.fanName }, item: { type: c.type, id: c.tralbumId, title: "", url: "" },
+    band: { id: c.bandId, name: "" }, albumId: c.type === "a" ? c.tralbumId : 0, featuredTrack: null, artId: 0, price: 10 - i, currency: "USD", purchasable: i % 2 === 0, preorder: false, supporters: i * 10, tags: [],
+  }));
+}
+
+describe("RailController (003 AC-2, AC-3, AC-8, AC-9, AC-15, AC-17)", () => {
+  let list: HTMLOListElement;
+  let render: () => void;
+  let controller: RailController;
+  const make = (over: Partial<ConstructorParameters<typeof RailController>[0]> = {}) => new RailController({
+    doc: document, list, fanId: 1, holder: "h", newestStoryDate: NOW, info: createFeedInfo(null), render, scrollToReceipt: () => undefined,
+    now: () => NOW * 1000,
+    walk: async () => ({ stopped: "covered", inRange: 10, walk: await appendWalk(1, walkedFromCards(list).map(toWalked), { oldest: NOW - 40_000, end: false }, NOW) }),
+    loadCards: async () => "covered",
+    collection: async () => ({ fanId: 1, owned: [stories(list)[0]!.key], wishlisted: [], following: [] }),
+    ...over,
+  });
+  beforeEach(async () => {
+    fakeBrowser.reset();
+    document.body.innerHTML = fixture;
+    list = findStoryList(document)!;
+    // Make two album stories so Albums only has something to keep.
+    const items = list.querySelectorAll<HTMLElement>(":scope > li.story > .story-innards");
+    items[0]!.dataset.itemtype = "a"; items[3]!.dataset.itemtype = "a";
+    render = vi.fn(() => undefined);
+  });
+  afterEach(() => { controller?.stop(); document.body.innerHTML = ""; });
+
+  it("starts in Bandcamp's order with no receipt, the default selection, not dirty", async () => {
+    controller = make();
+    await controller.start();
+    const p = controller.railProps();
+    expect(p.order).toBe("newest"); expect(p.range).toBe("24h"); expect(p.dirty).toBe(false);
+    expect(p.shown).toBe(10); expect(p.total).toBe(10);
+    expect(p.fans!.length).toBeGreaterThan(0);
+    expect(controller.receiptProps()).toBeNull();
+    expect(list.querySelectorAll("[data-bandpass-hidden]").length).toBe(0);
+  });
+  it("applies a filter live: cards hide in place, no move, no dirty, receipt reads Filtered", async () => {
+    controller = make();
+    await controller.start();
+    const before = stories(list).map((c) => c.li);
+    controller.setFilter("albumsOnly", true);
+    await tick(); await tick();
+    expect(stories(list).map((c) => c.li)).toEqual(before);
+    expect(list.querySelectorAll("[data-bandpass-hidden]").length).toBe(8);
+    expect(controller.railProps().dirty).toBe(false);
+    const r = controller.receiptProps()!;
+    expect(r.orderLabel).toBeUndefined();
+    expect(r.filtersLabel).toBe("albums only");
+    expect(r.shown).toBe(2);
+    expect((await getSelection(1)).filters.albumsOnly).toBe(true);
+  });
+  it("order and range dirty the rail; Rebuild walks, loads, moves, and the receipt names the order; Bandcamp order restores", async () => {
+    controller = make();
+    await controller.start();
+    controller.setOrder("supporters"); controller.setRange("7d");
+    await tick(); await tick();
+    expect(controller.railProps().dirty).toBe(true);
+    const before = stories(list).map((c) => c.li);
+    controller.rebuild();
+    for (let i = 0; i < 20; i++) await tick();
+    const after = stories(list).map((c) => c.li);
+    expect(after).not.toEqual(before);
+    expect(after[0]).toBe(before[before.length - 1]); // most supporters was the last card
+    expect(new Set(after)).toEqual(new Set(before));
+    expect(controller.railProps().dirty).toBe(false);
+    const r = controller.receiptProps()!;
+    expect(r.orderLabel).toBe("supporters");
+    expect(r.rangeLabel).toBe("last 7 days");
+    expect(typeof r.onReset).toBe("function");
+    r.onReset!();
+    for (let i = 0; i < 5; i++) await tick();
+    expect(stories(list).map((c) => c.li)).toEqual(before);
+    expect(controller.railProps().order).toBe("newest");
+  });
+  it("a cancelled or rate-limited walk leaves the page untouched and says so", async () => {
+    controller = make({ walk: async () => ({ stopped: "rate-limited", inRange: 0, walk: { oldest: null, newest: null, end: false, stories: [] } }) });
+    await controller.start();
+    controller.setOrder("price");
+    await tick();
+    const before = stories(list).map((c) => c.li);
+    controller.rebuild();
+    for (let i = 0; i < 10; i++) await tick();
+    expect(stories(list).map((c) => c.li)).toEqual(before);
+    expect(controller.receiptProps()!.note).toContain("slow down");
+    expect(controller.railProps().dirty).toBe(true);
+  });
+  it("mark all as seen writes every loaded key, offers undo, and undo restores", async () => {
+    controller = make();
+    await controller.start();
+    controller.markAll();
+    for (let i = 0; i < 5; i++) await tick();
+    expect(Object.keys(await readSeen(1)).length).toBe(10);
+    const p = controller.railProps();
+    expect(p.undo!.label).toBe("10 stories marked as seen");
+    p.undo!.onUndo();
+    for (let i = 0; i < 5; i++) await tick();
+    expect(await readSeen(1)).toEqual({});
+    expect(controller.railProps().undo).toBeUndefined();
+  });
+  it("New only hides seen stories live and the fan solo keeps one buyer", async () => {
+    controller = make();
+    await controller.start();
+    const first = stories(list)[0]!;
+    await fakeBrowser.storage.local.set({ "seen:1": { writtenAt: 1, keys: { [first.key]: 5 } } });
+    for (let i = 0; i < 5; i++) await tick();
+    controller.setNewOnly(true);
+    for (let i = 0; i < 5; i++) await tick();
+    expect(first.li.hasAttribute("data-bandpass-hidden")).toBe(true);
+    expect(controller.railProps().newCount).toBe(9);
+    controller.setFanOnly(first.fanId);
+    for (let i = 0; i < 5; i++) await tick();
+    const visible = stories(list).filter((c) => !c.li.hasAttribute("data-bandpass-hidden"));
+    expect(visible.every((c) => c.fanId === first.fanId)).toBe(true);
+  });
+  it("Bandcamp refilling the list after a rebuild resets the order and offers Rebuild", async () => {
+    controller = make();
+    await controller.start();
+    controller.setOrder("price");
+    await tick();
+    controller.rebuild();
+    for (let i = 0; i < 20; i++) await tick();
+    expect(controller.state().reordered).toBe(true);
+    list.replaceChildren();
+    for (let i = 0; i < 5; i++) await tick();
+    expect(controller.state().reordered).toBe(false);
+    expect(controller.receiptProps()!.note).toBe("Bandcamp reset the order");
+    expect(controller.railProps().dirty).toBe(true);
+  });
+  it("stop restores Bandcamp's order and unhides everything", async () => {
+    controller = make();
+    await controller.start();
+    const before = stories(list).map((c) => c.li);
+    controller.setFilter("albumsOnly", true); controller.setOrder("price");
+    await tick();
+    controller.rebuild();
+    for (let i = 0; i < 20; i++) await tick();
+    controller.stop();
+    expect(stories(list).map((c) => c.li)).toEqual(before);
+    expect(list.querySelectorAll("[data-bandpass-hidden]").length).toBe(0);
+  });
+});

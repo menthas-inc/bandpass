@@ -2,9 +2,9 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
-import { BADGE_HOST_SELECTOR } from "../badge/mount";
+import { RAIL_HOST_SELECTOR } from "../rail/mount";
 import { setBackground, setEnabled } from "../storage/settings";
-import { CHIP_HOST_SELECTOR } from "../marks/trackCount";
+import { MARKS_HOST_SELECTOR } from "../marks/artMarks";
 import { PAGE_STATE } from "../messages";
 import { handlePageState, startBandpass, type Controller } from "./run";
 
@@ -12,7 +12,11 @@ const fixture = readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/
 const FEED = new URL("https://bandcamp.com/examplefan/feed");
 const ALBUM = new URL("https://scissorandthread.bandcamp.com/album/leland");
 const getURL = (p: string) => `chrome-extension://abc/${p}`;
-const hosts = () => document.querySelectorAll(BADGE_HOST_SELECTOR).length;
+const hosts = () => document.querySelectorAll(RAIL_HOST_SELECTOR).length;
+function addPageData() {
+  const blob = JSON.stringify({ fan_info: { fan_id: 1 }, feed: { oldest_story_date: 1, newest_story_date: 2, following_bands: {} }, track_list: [] });
+  const pd = document.createElement("div"); pd.id = "pagedata"; pd.setAttribute("data-blob", blob); document.body.prepend(pd);
+}
 
 let controller: Controller | undefined;
 
@@ -20,7 +24,9 @@ describe("startBandpass", () => {
   beforeEach(() => {
     fakeBrowser.reset();
     vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    vi.stubGlobal("IntersectionObserver", class { observe() {} unobserve() {} disconnect() {} });
     document.body.innerHTML = fixture;
+    addPageData();
   });
   afterEach(() => { controller?.stop(); document.body.innerHTML = ""; });
 
@@ -48,7 +54,12 @@ describe("startBandpass", () => {
     const li = document.createElement("li"); li.className = "story fp"; li.append(Object.assign(document.createElement("div"), { className: "story-innards" })); list.append(li);
     await new Promise((r) => setTimeout(r, 0));
     expect(controller.state()).toEqual({ kind: "feed", stories: 11, mounted: true });
-    expect(document.querySelector(BADGE_HOST_SELECTOR)!.shadowRoot!.textContent).toContain("11 stories");
+  });
+  it("mounts nothing when the page data is missing, and says so through mounted", async () => {
+    document.querySelector("#pagedata")!.remove();
+    controller = await startBandpass(document, FEED, getURL);
+    expect(hosts()).toBe(0);
+    expect(controller.state()).toEqual({ kind: "feed", stories: 10, mounted: false });
   });
   it("mounts nothing on a feed url without the list and says so", async () => {
     document.body.innerHTML = "<div id='dash-container'></div>";
@@ -61,22 +72,19 @@ describe("startBandpass", () => {
     expect(hosts()).toBe(0);
     expect(controller.state()).toEqual({ kind: "bandcamp" });
   });
-  it("mounts track-count chips from cache on album stories and removes them when Bandpass is switched off", async () => {
+  it("mounts marks from cache on album stories and removes them, the rail and the receipt when Bandpass is switched off", async () => {
     const items = document.querySelectorAll<HTMLElement>("ol#story-list > li.story > .story-innards");
     items[0]!.dataset.itemtype = "a";
     const id = Number(items[0]!.dataset.tralbumid);
     await fakeBrowser.storage.local.set({ [`release:a${id}`]: { writtenAt: Date.now(), lastUsedAt: Date.now(), release: { key: `a${id}`, type: "a", id, albumId: id, bandId: 1, title: "", artist: "", trackCount: 7, tracks: [], artId: 0, label: "", releaseDate: 0 } } });
-    document.body.insertAdjacentHTML("afterbegin", "");
-    const blob = JSON.stringify({ fan_info: { fan_id: 1 }, feed: { oldest_story_date: 1, newest_story_date: 2, following_bands: {} }, track_list: [] });
-    const pd = document.createElement("div"); pd.id = "pagedata"; pd.setAttribute("data-blob", blob); document.body.prepend(pd);
-    vi.stubGlobal("IntersectionObserver", class { observe() {} unobserve() {} disconnect() {} });
     controller = await startBandpass(document, FEED, getURL);
     await new Promise((r) => setTimeout(r, 0));
-    expect(document.querySelectorAll(CHIP_HOST_SELECTOR).length).toBe(1);
+    expect(document.querySelectorAll(MARKS_HOST_SELECTOR).length).toBe(1);
+    expect(document.querySelectorAll('[data-bandpass="receipt"]').length).toBe(1);
     await setBackground(false);
-    expect(document.querySelectorAll(CHIP_HOST_SELECTOR).length).toBe(1);
+    expect(document.querySelectorAll(MARKS_HOST_SELECTOR).length).toBe(1);
     await setEnabled(false);
-    expect(document.querySelectorAll(CHIP_HOST_SELECTOR).length).toBe(0);
+    expect(document.querySelectorAll("[data-bandpass]").length).toBe(0);
     expect(hosts()).toBe(0);
   });
   it("stop removes everything and stops listening", async () => {
@@ -107,7 +115,9 @@ describe("extension context invalidation", () => {
   beforeEach(() => {
     fakeBrowser.reset();
     vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    vi.stubGlobal("IntersectionObserver", class { observe() {} unobserve() {} disconnect() {} });
     document.body.innerHTML = fixture;
+    addPageData();
   });
   afterEach(() => { document.body.innerHTML = ""; vi.restoreAllMocks(); });
 

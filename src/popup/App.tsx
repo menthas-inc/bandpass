@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { browser } from "wxt/browser";
 import { BP } from "@kit/theme";
 import { IconMark } from "@kit/Glyphs/Glyphs";
-import { storiesLabel } from "../badge/Badge";
+import { storiesLabel } from "./labels";
 import { PAGE_STATE, PageState } from "../messages";
 import { getSettings, setBackground, setEnabled, type Settings } from "../storage/settings";
 import { readState } from "../scheduler/store";

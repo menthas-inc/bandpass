@@ -10,7 +10,7 @@ export interface RebuildDeps {
   loadCards(wanted: number): Promise<LoadStop>;
   /** True while the list still holds the snapshot's stories (Bandcamp has not refilled it). */
   matches(): boolean;
-  rank(): { shown: number; total: number };
+  rank(): { shown: number; total: number } | Promise<{ shown: number; total: number }>;
   apply(): void;
   scrollToReceipt(): void;
   onEvent?(e: RebuildEvent): void;
@@ -29,7 +29,7 @@ export async function rebuild(d: RebuildDeps): Promise<RebuildResult> {
     if (l === "cancelled") return { ok: false, reason: "cancelled" };
     if (!d.matches()) return { ok: false, reason: "reset" };
     d.onEvent?.({ step: "apply" });
-    const r = d.rank();
+    const r = await d.rank();
     d.apply();
     d.scrollToReceipt();
     d.onEvent?.({ step: "done" });

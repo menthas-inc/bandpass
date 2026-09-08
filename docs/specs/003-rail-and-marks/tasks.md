@@ -4,44 +4,44 @@ Test first, every task (QUAL-3). Fixtures and the runtime swap come first becaus
 
 ## Phase A, runtime, fixtures, config
 
-- [ ] **A1** Preact: alias `react`, `react-dom`, `react-dom/client`, `react/jsx-runtime` to `preact/compat` in `kit.vite.ts`; drop React from dependencies. Test first: `tests/toolchain.test.ts` asserts `createRoot` comes from compat and the existing suite passes unchanged. (AC-16)
-- [ ] **A2** Supporters fixtures `supporters-initial.json`, `supporters-thumbs.json`, `player.html`. Test first: `fixtures.test.ts` asserts the redaction (no `username`, `why`, real `token`, `image_id` other than 0) and the keys the adapter reads. (AC-12, AC-18)
-- [ ] **A3** `src/scheduler/config.ts`: 2 s, 600, `maxQueue` 1,500, `walkCap`, `fansCap`, `collectorsIdsCap`, `collectorsPageCap`, `collectorsBudgetBytes`, `seenCap`, `renderCap` 800, `loadStallMs` 15 s. Test first: the pinned-numbers test. (AC-13)
-- [ ] **A4** Manifest: `unlimitedStorage` in `wxt.config.ts` and `manifest.expected.json`. Test first: `tests/manifest.test.ts` expects exactly the two permissions. (AC-18)
+- [x] **A1** Preact: alias `react`, `react-dom`, `react-dom/client`, `react/jsx-runtime` to `preact/compat` in `kit.vite.ts`; drop React from dependencies. Test first: `tests/toolchain.test.ts` asserts `createRoot` comes from compat and the existing suite passes unchanged. (AC-16)
+- [x] **A2** Supporters fixtures `supporters-initial.json`, `supporters-thumbs.json`, `player.html`. Test first: `fixtures.test.ts` asserts the redaction (no `username`, `why`, real `token`, `image_id` other than 0) and the keys the adapter reads. (AC-12, AC-18)
+- [x] **A3** `src/scheduler/config.ts`: 2 s, 600, `maxQueue` 1,500, `walkCap`, `fansCap`, `collectorsIdsCap`, `collectorsPageCap`, `collectorsBudgetBytes`, `seenCap`, `renderCap` 800, `loadStallMs` 15 s. Test first: the pinned-numbers test. (AC-13)
+- [x] **A4** Manifest: `unlimitedStorage` in `wxt.config.ts` and `manifest.expected.json`. Test first: `tests/manifest.test.ts` expects exactly the two permissions. (AC-18)
 
 ## Phase B, adapters
 
-- [ ] **B1** `src/host/feed.ts`: story selector by innards; `stories(list)` for both item types; `albumStories` derived. Test first against `feed.html` plus a BES-tagged Bandcamp `li` and a BES-inserted `li` without innards. (AC-8, AC-18)
-- [ ] **B2** `src/host/supporters.ts`: `fetchCollectors` walks `initial` then `thumbs`, stops at the page cap with `complete: false`, projects to fan ids and total, returned object has no `name`, `username`, `token`, `why`, `image_id`; the request body carries only the four fields and the token. Test first with a stubbed `bandcampFetch`. (AC-12)
-- [ ] **B3** `src/host/player.ts`: `observePlayback` accumulates ten seconds across `timeupdate` ticks, resets on `loadstart`/`emptied`, re-resolves the playing story each tick, re-binds when the audio element is replaced, listeners passive. Test first with `player.html` and synthetic events. (AC-15)
-- [ ] **B4** `src/host/reorder.ts`: `snapshot`, `applyOrder`, `restore`, `matches`; node identity preserved (same `Element` references before and after), no `innerHTML`/`cloneNode` anywhere (lint rule already bans the first; the test checks identity), one `resize` event per call, observer suppressed during moves. Test first. (AC-8)
+- [x] **B1** `src/host/feed.ts`: story selector by innards; `stories(list)` for both item types; `albumStories` derived. Test first against `feed.html` plus a BES-tagged Bandcamp `li` and a BES-inserted `li` without innards. (AC-8, AC-18)
+- [x] **B2** `src/host/supporters.ts`: `fetchCollectors` walks `initial` then `thumbs`, stops at the page cap with `complete: false`, projects to fan ids and total, returned object has no `name`, `username`, `token`, `why`, `image_id`; the request body carries only the four fields and the token. Test first with a stubbed `bandcampFetch`. (AC-12)
+- [x] **B3** `src/host/player.ts`: `observePlayback` accumulates ten seconds across `timeupdate` ticks, resets on `loadstart`/`emptied`, re-resolves the playing story each tick, re-binds when the audio element is replaced, listeners passive. Test first with `player.html` and synthetic events. (AC-15)
+- [x] **B4** `src/host/reorder.ts`: `snapshot`, `applyOrder`, `restore`, `matches`; node identity preserved (same `Element` references before and after), no `innerHTML`/`cloneNode` anywhere (lint rule already bans the first; the test checks identity), one `resize` event per call, observer suppressed during moves. Test first. (AC-8)
 
 ## Phase C, stores and queue
 
-- [ ] **C1** `selectionStore`, `walkStore`, `fansStore`, `collectorsStore`, `seenStore`: read/write, windows, caps, LRU where specified, byte budget eviction with a stubbed `getBytesInUse`, corrupt records read as empty. Test first with `fakeBrowser`. (AC-6, AC-12, AC-15)
-- [ ] **C2** `src/scheduler/queue.ts`: `Task` union, `taskKey` with kind, cap 1,500; existing tests updated for the key. Test first. (AC-13)
-- [ ] **C3** Lease helpers extracted from `executor.ts` (`claimLease`, `releaseLease`) with the two-tab test moved over; executor behaviour unchanged. (AC-5)
-- [ ] **C4** `runCollectorsTask`: fetch, union with nothing (the union happens at read), `putCollectors`; a `collection` refresh is not triggered. Test first. (AC-12)
+- [x] **C1** `selectionStore`, `walkStore`, `fansStore`, `collectorsStore`, `seenStore`: read/write, windows, caps, LRU where specified, byte budget eviction with a stubbed `getBytesInUse`, corrupt records read as empty. Test first with `fakeBrowser`. (AC-6, AC-12, AC-15)
+- [x] **C2** `src/scheduler/queue.ts`: `Task` union, `taskKey` with kind, cap 1,500; existing tests updated for the key. Test first. (AC-13)
+- [x] **C3** Lease helpers extracted from `executor.ts` (`claimLease`, `releaseLease`) with the two-tab test moved over; executor behaviour unchanged. (AC-5)
+- [x] **C4** `runCollectorsTask`: fetch, union with nothing (the union happens at read), `putCollectors`; a `collection` refresh is not triggered. Test first. (AC-12)
 
 ## Phase D, the pipeline
 
-- [ ] **D1** `src/feed/walk.ts`: walks from the stored oldest, two seconds apart under the lease, records runs against the budget, stops on covered/end/cancel/failure with the right reason, pauses while hidden, persists every page as it lands. Test first with fake timers and a stubbed `olderStories`. (AC-5, AC-6)
-- [ ] **D2** `src/feed/loadCards.ts`: scrolls, waits for growth, stops on covered, cap, stall, or cancel, reports progress. Test first with a fake list that grows on scroll. (AC-7)
-- [ ] **D3** `src/feed/ranking.ts`: the five orders, the four filters, fans off, "Everyone else", unknown lists last, `knownLists`, notes. Pure; test first with hand-built cards and walked stories. (AC-9, AC-10, AC-11)
-- [ ] **D4** `src/feed/rebuild.ts`: the sequence, cancellation at each step, abort when `matches` fails, scroll to the receipt at the end. Test first with stubbed steps. (AC-5, AC-7, AC-8)
+- [x] **D1** `src/feed/walk.ts`: walks from the stored oldest, two seconds apart under the lease, records runs against the budget, stops on covered/end/cancel/failure with the right reason, pauses while hidden, persists every page as it lands. Test first with fake timers and a stubbed `olderStories`. (AC-5, AC-6)
+- [x] **D2** `src/feed/loadCards.ts`: scrolls, waits for growth, stops on covered, cap, stall, or cancel, reports progress. Test first with a fake list that grows on scroll. (AC-7)
+- [x] **D3** `src/feed/ranking.ts`: the five orders, the four filters, fans off, "Everyone else", unknown lists last, `knownLists`, notes. Pure; test first with hand-built cards and walked stories. (AC-9, AC-10, AC-11)
+- [x] **D4** `src/feed/rebuild.ts`: the sequence, cancellation at each step, abort when `matches` fails, scroll to the receipt at the end. Test first with stubbed steps. (AC-5, AC-7, AC-8)
 
 ## Phase E, surfaces
 
-- [ ] **E1** Kit changes in the mirror: `FilterRail` (buttons with `aria-pressed`/`aria-checked`, Enter/Space, always-visible solo, Mark all as seen row, `undo`, `scanning`, `onCancel`, ink on ochre), `FeedReceipt` (`progress`, `filtersLabel`, `note`, "Filtered"), chips `inline`. Test first: `tests/kit-a11y.test.tsx` tabs through the rail and toggles each control with the keyboard; a hostile fan name renders as text. Log in `design/decisions.md`. (AC-4, AC-11, AC-14)
-- [ ] **E2** `src/rail/mount.ts` + `Rail.tsx`: geometry from the badge, prepended host, max-height, live region, binds selection, dirty only on order/range, live filters apply through `applyOrder`, Reset, Mark all as seen with undo, Rebuild/Cancel. Test first against `feed.html` with `fakeBrowser`; the badge tests become rail tests; `src/badge/` removed. (AC-1, AC-2, AC-3, AC-4, AC-15)
-- [ ] **E3** `src/rail/receipt.ts`: one node; progress, receipt, note, Re-rank, Bandcamp order. Test first. (AC-9, AC-11)
-- [ ] **E4** `src/marks/artMarks.ts`: one host, two chips in a row, badge `supporters` at once, `following` from the collectors store ∪ album list ∩ followed fans; enqueues both task kinds; `trackCount.ts` tests move over and `trackCount.ts` is removed. Test first. (AC-12, AC-14)
-- [ ] **E5** `src/feed/wiring.ts` + `src/content/run.ts`: seen observer wired to the seen store; collectors runner in the executor; switch-off restores order, cancels Rebuild, unmounts everything. Extend `run.test.ts`. (AC-15, AC-17)
-- [ ] **E6** Popup pinned strings and numbers. (AC-13)
+- [x] **E1** Kit changes in the mirror: `FilterRail` (buttons with `aria-pressed`/`aria-checked`, Enter/Space, always-visible solo, Mark all as seen row, `undo`, `scanning`, `onCancel`, ink on ochre), `FeedReceipt` (`progress`, `filtersLabel`, `note`, "Filtered"), chips `inline`. Test first: `tests/kit-a11y.test.tsx` tabs through the rail and toggles each control with the keyboard; a hostile fan name renders as text. Log in `design/decisions.md`. (AC-4, AC-11, AC-14)
+- [x] **E2** `src/rail/mount.ts` + `Rail.tsx`: geometry from the badge, prepended host, max-height, live region, binds selection, dirty only on order/range, live filters apply through `applyOrder`, Reset, Mark all as seen with undo, Rebuild/Cancel. Test first against `feed.html` with `fakeBrowser`; the badge tests become rail tests; `src/badge/` removed. (AC-1, AC-2, AC-3, AC-4, AC-15)
+- [x] **E3** `src/rail/receipt.ts`: one node; progress, receipt, note, Re-rank, Bandcamp order. Test first. (AC-9, AC-11)
+- [x] **E4** `src/marks/artMarks.ts`: one host, two chips in a row, badge `supporters` at once, `following` from the collectors store ∪ album list ∩ followed fans; enqueues both task kinds; `trackCount.ts` tests move over and `trackCount.ts` is removed. Test first. (AC-12, AC-14)
+- [x] **E5** `src/feed/wiring.ts` + `src/content/run.ts`: seen observer wired to the seen store; collectors runner in the executor; switch-off restores order, cancels Rebuild, unmounts everything. Extend `run.test.ts`. (AC-15, AC-17)
+- [x] **E6** Popup pinned strings and numbers. (AC-13)
 
 ## Phase F, closing
 
-- [ ] **F1** Storage hygiene test extended: a session with a walk, a collectors task and a seen write against fixtures with distinctive names, comments and tokens leaves none of them in storage; the four new stores exist and carry a `localOnly` marker in their schema comments. (AC-18)
+- [x] **F1** Storage hygiene test extended: a session with a walk, a collectors task and a seen write against fixtures with distinctive names, comments and tokens leaves none of them in storage; the four new stores exist and carry a `localOnly` marker in their schema comments. (AC-18)
 - [ ] **F2** `pnpm build`: manifest differs by `unlimitedStorage` only; content-script size under 200 KB recorded in `decisions.md`. (AC-16, AC-18)
 - [ ] **F3** Reviewers on the diff (code, host page, security, UX). Findings resolved or deferred with reasons here.
 - [ ] **F4** Live usability per `docs/usability/003-rail-and-marks.md`; the first 429 seen, if any, recorded in `FEED_REFERENCE.md` with the rate at the time.

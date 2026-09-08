@@ -1,27 +1,31 @@
-// Mounts the badge in its own shadow root on body, at the rail's geometry, and
-// never lets an exception reach the page (BP-1). Idempotent: one host per document.
-// Below the breakpoint the badge is not mounted at all (AC-1).
-import { createElement } from "react";
+// The rail's fixed host in the left gutter, at the geometry the presence badge
+// had: one shadow root on body, first in tab order, bounded to the viewport, and
+// not mounted at all under the breakpoint (003 AC-1). Nothing here throws to the page.
+import { createElement, type ComponentType } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { registerFonts } from "../fonts";
 import { HOST_CONTAINER_TOP_FALLBACK, HOST_CONTAINER_WIDTH, hostContainerTop } from "../host/feed";
-import { Badge, RAIL_WIDTH } from "./Badge";
 
-export const BADGE_HOST_SELECTOR = '[data-bandpass="badge"]';
+export const RAIL_HOST_SELECTOR = '[data-bandpass="rail"]';
+/** The rail's width, `--rail-w` in the design system's styles.css. */
+export const RAIL_WIDTH = 216;
 /** `--rail-pad` in the design system: the rail's distance from the viewport edge. */
 const RAIL_LEFT = 8;
 /** The gutter must hold the rail plus its inset on each side of the centered host block. */
 export const MIN_VIEWPORT = HOST_CONTAINER_WIDTH + 2 * (RAIL_LEFT + RAIL_WIDTH);
 const GUTTER_QUERY = `(min-width: ${MIN_VIEWPORT}px)`;
 const Z_INDEX = "2147482000"; // below the player bar's reserved 2147483000
+const BOTTOM_GAP = 16;
 
 const roots = new WeakMap<Element, Root>();
 
-export interface BadgeHandle {
-  (): void;
+export interface RailHandle {
+  /** Re-render from the current props. */
   refresh(): void;
   unmount(): void;
+  /** True while the host is in the page (viewport wide enough). */
+  mounted(): boolean;
 }
 
 function debug(message: string): void {
@@ -29,39 +33,41 @@ function debug(message: string): void {
 }
 
 function removeExisting(doc: Document): void {
-  for (const host of doc.querySelectorAll(BADGE_HOST_SELECTOR)) {
+  for (const host of doc.querySelectorAll(RAIL_HOST_SELECTOR)) {
     try { roots.get(host)?.unmount(); } catch { /* stale root */ }
     roots.delete(host);
     host.remove();
   }
 }
 
-const noop = Object.assign(() => undefined, { refresh: () => undefined, unmount: () => undefined }) as BadgeHandle;
+const noop: RailHandle = { refresh: () => undefined, unmount: () => undefined, mounted: () => false };
 
-export function mountBadge(doc: Document, getCount: () => number, getURL: (p: string) => string = (p) => p): BadgeHandle {
+/** Mounts `Component` with `props()` in the gutter; `props` is read on every refresh. */
+export function mountRail<P extends object>(doc: Document, Component: ComponentType<P>, props: () => P, getURL: (p: string) => string = (p) => p): RailHandle {
   let host: HTMLElement | null = null;
   let removeFonts: () => void = () => undefined;
   let mql: MediaQueryList | null = null;
   const onChange = (e: { matches: boolean }) => { if (e.matches) attach(); else detach(); };
 
-  let count = 0;
   const render = () => {
     const root = host && roots.get(host);
-    if (root) flushSync(() => root.render(createElement(Badge, { stories: count })));
+    if (root) flushSync(() => root.render(createElement(Component, props())));
   };
 
   const attach = () => {
     if (host) return;
     removeExisting(doc);
-    count = getCount();
     const el = doc.createElement("div");
-    el.setAttribute("data-bandpass", "badge");
-    const top = hostContainerTop(doc);
+    el.setAttribute("data-bandpass", "rail");
+    const measured = hostContainerTop(doc);
+    const top = measured !== null && measured > 0 ? measured : HOST_CONTAINER_TOP_FALLBACK;
     Object.assign(el.style, {
       position: "fixed",
       left: `${RAIL_LEFT}px`,
-      top: `${top !== null && top > 0 ? top : HOST_CONTAINER_TOP_FALLBACK}px`,
+      top: `${top}px`,
       width: `${RAIL_WIDTH}px`,
+      maxHeight: `calc(100vh - ${top + BOTTOM_GAP}px)`,
+      display: "flex",
       zIndex: Z_INDEX,
     });
     const root = createRoot(el.attachShadow({ mode: "open" }));
@@ -69,7 +75,8 @@ export function mountBadge(doc: Document, getCount: () => number, getURL: (p: st
     host = el;
     removeFonts = registerFonts(doc, getURL);
     render();
-    doc.body.append(el);
+    // First in tab order: the rail sits visually first, so it comes first in the document too.
+    doc.body.prepend(el);
   };
 
   const detach = () => {
@@ -84,23 +91,18 @@ export function mountBadge(doc: Document, getCount: () => number, getURL: (p: st
 
   try {
     removeExisting(doc);
-    count = getCount();
     mql = typeof globalThis.matchMedia === "function" ? globalThis.matchMedia(GUTTER_QUERY) : null;
     if (mql) mql.addEventListener("change", onChange);
     if (!mql || mql.matches) attach();
   } catch (e) {
-    debug(`badge not mounted: ${(e as Error).name}`);
-    try { mql?.removeEventListener("change", onChange); detach(); removeExisting(doc); } catch { /* nothing left to clean */ }
+    debug(`rail not mounted: ${(e as Error).name}`);
+    try { mql?.removeEventListener("change", onChange); detach(); removeExisting(doc); } catch { /* nothing left */ }
     return noop;
   }
 
-  const unmount = () => {
-    try { mql?.removeEventListener("change", onChange); detach(); } catch (e) { debug(`unmount failed: ${(e as Error).name}`); }
+  return {
+    refresh: () => { try { render(); } catch (e) { debug(`rail render failed: ${(e as Error).name}`); } },
+    unmount: () => { try { mql?.removeEventListener("change", onChange); detach(); } catch (e) { debug(`rail unmount failed: ${(e as Error).name}`); } },
+    mounted: () => host !== null,
   };
-  return Object.assign(unmount, {
-    unmount,
-    refresh: () => {
-      try { count = getCount(); render(); } catch (e) { debug(`refresh failed: ${(e as Error).name}`); }
-    },
-  }) as BadgeHandle;
 }
