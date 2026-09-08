@@ -17,7 +17,7 @@ Two hats, applied together.
 - The switch-off story: every feature can be turned off, and the page then is Bandcamp's (BP-1).
 
 **Technical.**
-- Host page exposure: which selectors, which endpoints, how many calls per action, and what breaks when Bandcamp changes. A spec that hand-waves the Host page dependencies section is not ready (BP-2, BP-4).
+- Host page exposure: which selectors, which endpoints, how many calls per action, and what breaks when Bandcamp changes. A spec that hand-waves the Host page dependencies section, including the rate of any background task it adds, is not ready (BP-4).
 - Data and sync: what lives locally, what syncs, how conflicts resolve, what the person sees offline (BP-7). What is never sent (BP-3, BP-6).
 - Permissions: what the manifest gains and why (BP-5).
 - Manifest V3 fit: does it rely on a long-lived worker, a fast timer, or audio in the wrong place (BP-8)?

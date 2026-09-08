@@ -9,7 +9,7 @@
 
 Three surfaces: **the host page** (content script drawing into bandcamp.com), **the side panel** (persistent, beside the page), **the popup** (quick toggles). Plus **the server** for sync and cross-device features.
 
-The host is not ours. Bandcamp's terms forbid bulk automation, the markup can change any week, and the person's session must never leave their browser. Those three facts shape everything, see BP-1 to BP-5.
+The host is not ours. Bandcamp's terms forbid bulk automation, the markup can change any week, and the person's session must never leave their browser. Those three facts shape everything, see BP-1 and BP-3 to BP-5, and the background-work defaults in `docs/tech/decisions.md`.
 
 ## How to work with me in this repo
 

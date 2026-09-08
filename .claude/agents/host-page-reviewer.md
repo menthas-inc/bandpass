@@ -17,9 +17,9 @@ Check:
 - A missing element degrades to "feature absent on this page", never to an exception (BP-1). Check the failure path is written, not assumed.
 - Response parsing is tolerant: unknown fields ignored, missing fields defaulted, and a shape change caught by a schema at the boundary with a logged, id-only diagnostic.
 
-**Terms-safe requests (BP-2).**
-- Every Bandcamp call traces back to a person's action or a bounded refresh. A loop over a collection, a fetch on install, a warm-up on page load that the page itself would not have made, or anything that grows with the size of the account is a finding.
-- Backoff on 429 and on network failure, and a cap on concurrency. State the worst-case calls per action.
+**Terms-safe requests.** Bandcamp's terms forbid automated collection and the site returns 429, so background work is allowed but disciplined; the defaults are in `docs/tech/decisions.md` under background work.
+- Every Bandcamp call is either a person's action or a task on the worker's single background scheduler. A fetch loop outside the scheduler, a fetch on install, or anything that grows with the size of the account rather than with what is on screen is a finding.
+- Scheduler tasks state their rate and worst case in the spec's Host page dependencies section; one request in flight, backoff on 429 and network failure, a budget, an off switch. A task that skips any of those is a finding.
 - The `fan_feed_poll` cadence is the page's own, once a minute; nothing of ours polls faster than the page does.
 
 **Session safety (BP-3).**

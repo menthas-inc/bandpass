@@ -28,7 +28,7 @@ Audit the revised feature-spec yourself against every principle in `docs/constit
 
 Pay particular attention to the ones this product gets wrong most easily:
 - BP-1, does the page still work with the feature off, and when our code throws?
-- BP-2, does anything fetch more than the person asked for, or fetch on a schedule?
+- Background work, does every fetch the person did not trigger go through the scheduler, with a stated rate, backoff and budget?
 - BP-3 and BP-6, does anything about the session or the person's music leave the browser?
 
 End the phase with a single line: `GATE: PASS` or `GATE: BLOCKED (open MUST violations: <ids>)`. Do not continue while a MUST is open.

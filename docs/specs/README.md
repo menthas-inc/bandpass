@@ -20,9 +20,9 @@ Every impl-spec that reads or changes anything on bandcamp.com carries a **Host 
 | --- | --- |
 | Pages | Which bandcamp.com pages the feature runs on, by URL pattern. |
 | Selectors | Every DOM hook, with the fixture in `research/` that proves it and the adapter that owns it. |
-| Endpoints | Every Bandcamp call: method, path, params, the observed response fields used, and what triggers it (BP-2). |
+| Endpoints | Every Bandcamp call: method, path, params, the observed response fields used, and what triggers it: a person's action, or a named background task. |
 | Page data | Which keys of `#pagedata` or window globals are read. |
-| Rate | Worst-case calls per person-action and per minute, and the backoff. |
+| Rate | Worst-case calls per person-action; for a background task, its priority, rate, budget and backoff under the scheduler defaults in `docs/tech/decisions.md`. |
 | When it breaks | What the person sees when a selector or endpoint stops matching (BP-1), and which fixture test catches it first (BP-4). |
 
 ## Data and sync is a required section
@@ -46,7 +46,7 @@ Every manifest permission or host permission the feature adds, one line of justi
 Not a roadmap, just the order the open questions in `docs/tech/decisions.md` need answering.
 
 1. **The scaffold.** Manifest, build with the kit compiled in, test harness with fixture loading, the adapter folder, the storage layer, one shadow-root mount that proves the gates. No feature yet.
-2. **The feed adapter.** Stories and page data from the feed, the older-stories call, the collection summary, the wishlist toggle, all against the captured fixture. Plus the idle enrichment queue and its per-release cache, with the BP-2 limits as its acceptance criteria.
+2. **The feed adapter.** Stories and page data from the feed, the older-stories call, the collection summary, the wishlist toggle, all against the captured fixture. Plus the background scheduler, its first task (album track counts) and the per-release cache, with the scheduler defaults as acceptance criteria.
 3. **Feed marks and the rail.** `StoryBadge`, `TrackCount`, `FeedReceipt` and `FilterRail` over the adapter: reorder, range, filters, "Who bought", `New only` with its seen store. Closes the seen-rule and ranking-window decisions.
 4. **The player.** `PlayerBar`, `Scrubber`, `QueueDrawer`, `AlbumDrawer`, and playback continuity across navigation. Closes the continuity decision.
 5. **Account and sync.** Our own login, the local-first store, the server contract. Nothing above needs it.

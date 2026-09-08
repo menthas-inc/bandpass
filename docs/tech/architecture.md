@@ -5,8 +5,8 @@
 ## Components
 
 - **Content script** (per bandcamp.com page load). Reads the page through the host adapters, mounts the kit at the zones direction 1A chose (`FilterRail` fixed in the left gutter, `PlayerBar` fixed at the bottom with its drawers, `FeedReceipt` above the story list, `StoryBadge` and `TrackCount` on the art), each in its own shadow root, and forwards actions to the worker. It has no network code of its own beyond same-origin Bandcamp calls the adapters make on the person's behalf. It fails closed: any error inside a Bandpass root is caught there and the page is untouched (BP-1).
-- **Host adapters** (`src/host/`). The only code that knows Bandcamp's selectors, page data keys and endpoints. One module per page or surface, each with a fixture test (BP-4). They rate-limit and back off (BP-2).
-- **Background service worker.** The message hub, the only client of our server, the owner of alarms and of the sync queue. Holds nothing in memory that matters (BP-8).
+- **Host adapters** (`src/host/`). The only code that knows Bandcamp's selectors, page data keys and endpoints. One module per page or surface, each with a fixture test (BP-4). They rate-limit and back off.
+- **Background service worker.** The message hub, the only client of our server, the owner of alarms, of the sync queue, and of the background scheduler that runs every Bandcamp request a person did not directly trigger. Holds nothing in memory that matters (BP-8).
 - **Playback** (pending the continuity decision in `decisions.md`). Recommended shape: an offscreen document owned by the worker holds the `<audio>` element and the queue; the in-page `PlayerBar` is a projection of that state and re-attaches on every page load, so music survives navigation.
 - **Side panel.** Not in the current design. Reserved as the fallback host for playback if the offscreen route fails review.
 - **Popup.** Toggles and status. Closes on blur, so nothing that needs attention lives here.
@@ -30,4 +30,4 @@
 
 ## Scale posture
 
-One person, one browser, a collection in the low thousands. Everything list-shaped is paged locally; nothing is fetched eagerly from Bandcamp to fill a cache (BP-2). The server's load is one sync queue per person, small and bursty.
+One person, one browser, a collection in the low thousands. Everything list-shaped is paged locally. Background enrichment goes through one scheduler with a budget, so the request rate is bounded by the scheduler, not by how much the person owns. The server's load is one sync queue per person, small and bursty.

@@ -51,7 +51,7 @@ case "$path" in
       warn "a DOM query outside src/host/. Selectors live in the adapters with a fixture test (BP-4)."
     fi
     if printf '%s' "$content" | grep -qE 'bandcamp\.com/(api/|fan_|collect_item|uncollect_item)'; then
-      warn "a Bandcamp endpoint outside src/host/. Endpoints live in the adapters (BP-4, BP-2)."
+      warn "a Bandcamp endpoint outside src/host/. Endpoints live in the adapters (BP-4)."
     fi
     ;;
 esac
