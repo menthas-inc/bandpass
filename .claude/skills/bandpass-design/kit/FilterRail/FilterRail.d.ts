@@ -33,6 +33,8 @@ export interface FilterRailProps {
   /** While Rebuild runs: the footer button reads "Cancel scan" and the live region reads the progress. */
   scanning?: { label: string; done: number; of: number };
   onCancel?: () => void;
+  /** The background queue as one job, in its own row above the footer: a label, done of total, a 2 px ochre progress. Null or omitted hides the row. */
+  background?: { label: string; done: number; of: number } | null;
   /** Shown in its own row above the footer while an undo is available; replaces Mark all as seen. */
   undo?: { label: string; onUndo: () => void };
   onMarkAllSeen?: () => void;

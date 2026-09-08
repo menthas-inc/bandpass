@@ -4,9 +4,18 @@ Newest first. One block per `/usability-test` run.
 
 ## Pending
 
-- 003 AC-1 narrower floor (2026-09-08): the 216 px rail between 1423 and 1539 px on a real window (fan-name truncation, the receipt's wrap, the footer).
-- 004 S8 (play from the sidebar, 2026-09-08): the cover's fit on a tile, Preview opening the drawer, the run across shown tiles.
-- 004 S7 (follow from the bar, 2026-09-08): the first live round trip of `fan_follow_band_cb` is the person's first press; check the artist's page afterwards.
+- 003 background row (2026-09-08): the queue's job row in the rail while a long Rebuild's buyer lists come in; whether the label and the 2 px progress read at a glance and stay quiet when idle.
+- 004 S8 (play from the sidebar, 2026-09-08): the person's own pass (the driver's pass is in run 1's follow-up below).
+
+## 2026-09-08 · 004 follow-ups · run 2 (the person, own window) and the driver's sidebar pass
+
+**S7 Follow from the bar: pass** (the person): follow and unfollow both went through; the pill and the drawer's button agreed.
+**Media keys (AC-14): pass** (the person): play/pause on the keyboard's media key controlled the Bandpass player.
+**003 narrower floor: pass** (the person): the 216 px rail on a window between 1423 and 1539 px.
+**7d Rebuild with the tab in front: pass** (the person). The person asked for the background queue's size and progress to be visible in the rail while the buyer lists come in; built the same evening as the rail's background row.
+**S8 Play from the sidebar: pass** (driver, Claude in Chrome, viewport 2056 px): a tile's play made a run of the four shown tiles, the cover landed on the 36 px button at 5 px from the tile's left and bottom edges, Next moved the cover to the next tile, Preview played the tile and opened the album drawer (three tracks, focus inside) with no iframe, "show more" revealed all forty. Bandcamp's audio stayed paused without a source throughout.
+**Handover: pass** (driver): dispatching `bandpass:handover` on the document took 21 Bandpass nodes to zero.
+**Not run by the driver:** the window resize tool reported success but the window kept its width, so the 216 px rail was the person's to confirm (done). A timing run of a Rebuild stalled at "Waiting for Bandcamp" because the driven tab reports itself hidden and the walk waits for a visible tab, as specified; cancelled cleanly ("Scan cancelled").
 
 ## 2026-09-08 · 004 the player · run 1 (driver: Claude in Chrome, viewport 2056 × 1113 px, BES installed)
 

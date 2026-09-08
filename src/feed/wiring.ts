@@ -17,6 +17,9 @@ import { startQueueControls } from "../player/queueControl";
 import { interceptPlay, interceptSidebarPlay, pauseHostAudio } from "../host/takeover";
 import { setWishlisted, reflectWishlisted, isPurchased } from "../host/wishlist";
 import { setFollowing } from "../host/follow";
+import { onStateChanged, readState } from "../scheduler/store";
+import { jobRow, trackJob, type Job } from "../scheduler/job";
+import type { SchedulerState } from "../scheduler/queue";
 import { stories } from "../host/feed";
 import type { PlayerView } from "../messages";
 import { invalidateCollection } from "./collectionCache";
@@ -210,7 +213,14 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
       curtain: (text, onCancel) => showCurtain(doc, text, onCancel),
       collection,
     });
-    rail = mountRail(doc, RailView, (width) => ({ rail: { ...controller.railProps(), width }, receipt: controller.receiptProps() }), getURL);
+    // The background queue's size and progress, as one job in the rail (2026-09-08).
+    let job: Job | null = null;
+    let schedulerState: SchedulerState | null = null;
+    const onScheduler = (st: SchedulerState) => { schedulerState = st; job = trackJob(job, st); rail?.refresh(); };
+    cleanups.push(onStateChanged(onScheduler));
+    void readState().then(onScheduler).catch(() => undefined);
+    const backgroundRow = () => (schedulerState && job ? jobRow(schedulerState, job, { background, now: Date.now() }) : null);
+    rail = mountRail(doc, RailView, (width) => ({ rail: { ...controller.railProps(), width, background: backgroundRow() }, receipt: controller.receiptProps() }), getURL);
     void controller.start().catch((e) => { if (import.meta.env.DEV) console.debug(`[bandpass] rail start failed: ${(e as Error).name}: ${(e as Error).message}`); });
     cleanups.push(() => { controller.stop(); rail?.unmount(); });
     // Bandcamp's own player: its plays still mark seen unless Bandpass owns play; and when it starts, Bandpass pauses.
@@ -223,7 +233,7 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
   if (background) executorOn();
 
   return {
-    setBackground: (on) => { background = on; if (on) executorOn(); else executorOff(); },
+    setBackground: (on) => { background = on; if (on) executorOn(); else executorOff(); rail?.refresh(); },
     stop: () => { client.command({ command: "stop" }); executorOff(); for (const c of cleanups.splice(0)) { try { c(); } catch { /* best effort */ } } },
     railMounted: () => rail?.mounted() ?? false,
   };

@@ -115,3 +115,21 @@ describe("FeedReceipt and chips (003 AC-11, AC-14)", () => {
     expect(container.textContent).toContain("9 tracks");
   });
 });
+
+describe("FilterRail background row (003 tweak 2026-09-08)", () => {
+  afterEach(cleanup);
+  it("shows the job's label and count with a progress bar that reads its values; nothing without a job", () => {
+    const { container, rerender } = render(<FilterRail {...base} background={{ label: "Fetching buyer lists", done: 83, of: 120 }} />);
+    const bar = container.querySelector<HTMLElement>("[role=progressbar]")!;
+    expect(bar).not.toBeNull();
+    expect(bar.getAttribute("aria-valuenow")).toBe("83");
+    expect(bar.getAttribute("aria-valuemax")).toBe("120");
+    expect(bar.getAttribute("aria-label")).toBe("Fetching buyer lists");
+    expect(container.textContent).toContain("Fetching buyer lists · 83 of 120");
+    rerender(<FilterRail {...base} background={{ label: "Paused · retrying in 5 min", done: 0, of: 9 }} />);
+    expect(container.textContent).toContain("Paused · retrying in 5 min · 0 of 9");
+    rerender(<FilterRail {...base} background={null} />);
+    expect(container.querySelector("[role=progressbar]")).toBeNull();
+    expect(container.textContent).not.toContain("Fetching");
+  });
+});

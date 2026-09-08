@@ -17,6 +17,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 
 ## Log
 
+### 2026-09-08 · The background queue shows in the rail as one job
+**Surface:** Host page (FilterRail)
+**Was:** The queue's state lived in the popup's one line ("Background · 37 waiting"); on the feed nothing said how much was left after a Rebuild.
+**Is:** A row above the footer: "Fetching buyer lists · 83 of 120" in the muted 12 px face with the count in the mono face, and a 2 px ochre progress on the soft passband track under it; "Paused · retrying in 5 min" and "Done for this hour · 9 waiting" for the other states; nothing when idle or background is off. `role="progressbar"` with the values, no live region (it changes every two seconds).
+**Why:** The person watched a 7d Rebuild finish and had no way to tell how long the buyer lists would keep arriving; the rail is where the Rebuild lives, so its aftermath belongs there too.
+**Design system impact:** `FilterRail` gains `background`; add the row to the FilterRail card. The 2 px progress is the one place a bar of ochre appears on the rail; it is progress, not an accent.
+
 ### 2026-09-08 · A 216 px rail between 1423 and 1539 px
 **Surface:** Host page (FilterRail)
 **Was:** The 274 px rail needs a 1539 px viewport; below that nothing of the rail mounted (the "narrower floor later" the person asked for).

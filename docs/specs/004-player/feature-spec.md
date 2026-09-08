@@ -1,6 +1,6 @@
 # 004 The player, feature spec
 
-Status: shipped 2026-09-08 (implementation, four code reviews, live run 1, the person's acceptance). Open: AC-14 (media keys) until one live press; the off-feed pause, switch-off, popup and restart restore reported by the person. Product-level; the how is in `impl-spec.md`.
+Status: shipped 2026-09-08 (implementation, four code reviews, live run 1, the person's acceptance). AC-14 closed the same evening: the person pressed play/pause on a media key and it worked. AC-19 (follow) and the 216 px rail floor confirmed by the person the same evening. Still the person's to report: the off-feed pause, switch-off, popup and restart restore. Product-level; the how is in `impl-spec.md`.
 
 ## Why
 
