@@ -15,7 +15,7 @@ Open: the narrow-viewport pass (needs a resizable window or device emulation); t
 ## 2026-09-08 · 002 feed data · run 1 (driver: Claude in Chrome, viewport 2056 px)
 
 **S1 Notice the track count: pass.** Within eight seconds of load the one album story on the feed carried "11 tracks" in the art's top-left corner, inside `.tralbum-art-container`, `pointer-events: none`, `aria-hidden`, the play control untouched. Nine track stories carried nothing, as designed. Console errors on the page belong to an ad-blocking extension.
-**S2 Scroll and let it fill:** see the run 2 line below.
+**S2 Scroll and let it fill: blocked by the driver's environment, not failed.** Scrolling loaded 20 older stories (badge 10 → 30, four album stories on the page) but only the first chip appeared, because the driven tab reports `document.visibilityState === "hidden"` (the tool's window sits behind the app) and the scheduler runs only from a visible tab, as specified. The first chip landed in the moment the tab was fronted for the load. Needs a person scrolling with the tab in front; see run 2.
 **S3 The background line:** needs a person at the popup; pending.
 **S4 Off means gone, still:** pending (the toggle path was proven in 001 run 2; the chips share the same unmount).
 
