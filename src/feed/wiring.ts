@@ -1,7 +1,6 @@
 // Glue inside the content script: the scheduler executor, the art marks, the
 // rail with its receipt, and the seen observer, all behind the two switches.
 import { browser } from "wxt/browser";
-import { FilterRail } from "@kit/FilterRail/FilterRail";
 import type { PageData } from "../host/pagedata";
 import { findStoryList } from "../host/feed";
 import { observePlayback } from "../host/player";
@@ -10,7 +9,7 @@ import { enqueue, raise, taskKey } from "../scheduler/queue";
 import { updateState } from "../scheduler/store";
 import { startArtMarks } from "../marks/artMarks";
 import { mountRail, type RailHandle } from "../rail/mount";
-import { mountReceipt, type ReceiptHandle } from "../rail/receipt";
+import { RailView } from "../rail/RailView";
 import { RailController } from "../rail/controller";
 import { collection } from "./collectionCache";
 import { getCollectorsMany, onCollectorsChanged } from "./collectorsStore";
@@ -70,21 +69,21 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
     onDataChange,
   }));
 
-  // The rail, its receipt, and the seen observer.
+  // The rail (receipt inside it) and the seen observer.
   const list = findStoryList(doc);
   let rail: RailHandle | null = null;
   if (list) {
-    const rec: ReceiptHandle = mountReceipt(doc, list);
     const controller = new RailController({
       doc, list, fanId, holder, newestStoryDate: pageData.newestStoryDate, info,
-      render: () => { rail?.refresh(); rec.render(controller.receiptProps()); },
+      render: () => rail?.refresh(),
       onBusy: (busy) => { rebuilding = busy; if (!busy) void updateState((s) => s).catch(() => undefined); /* wakes the executor */ },
-      scrollToReceipt: () => rec.scrollIntoView(),
+      // After a Rebuild the page has scrolled to the bottom loading cards; bring the list's top back.
+      scrollToReceipt: () => { try { list.scrollIntoView({ block: "start" }); } catch { /* fine */ } },
       collection,
     });
-    rail = mountRail(doc, FilterRail, () => controller.railProps(), getURL);
+    rail = mountRail(doc, RailView, () => ({ rail: controller.railProps(), receipt: controller.receiptProps() }), getURL);
     void controller.start().catch((e) => { if (import.meta.env.DEV) console.debug(`[bandpass] rail start failed: ${(e as Error).name}: ${(e as Error).message}`); });
-    cleanups.push(() => { controller.stop(); rail?.unmount(); rec.unmount(); });
+    cleanups.push(() => { controller.stop(); rail?.unmount(); });
     cleanups.push(observePlayback(doc, (key) => { void markSeen(fanId, key, Math.floor(Date.now() / 1000)).catch(() => undefined); }));
   }
 

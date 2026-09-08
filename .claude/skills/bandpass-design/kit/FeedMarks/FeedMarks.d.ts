@@ -29,8 +29,11 @@ export interface FeedReceiptProps {
   rangeLabel?: string;
   /** The active filters, e.g. "not in my collection, albums only". */
   filtersLabel?: string;
+  /** Reads "N stories" when equal, "N of M stories" otherwise. */
   shown?: number;
   total?: number;
+  /** Loaded cards older than the range, hidden by the rebuild; read as "N older hidden". */
+  olderHidden?: number;
   /** Why the numbers are what they are: the feed ended, the cap was reached, the walk was cut short. */
   note?: string;
   /** Rebuild's progress; replaces the receipt text in the same node. */
@@ -40,6 +43,8 @@ export interface FeedReceiptProps {
   onRerank?: () => void;
   rerankLabel?: string;
   width?: number | string;
+  /** Stacked layout for the rail (text above, actions below). */
+  compact?: boolean;
   onReset?: () => void;
   resetLabel?: string;
 }

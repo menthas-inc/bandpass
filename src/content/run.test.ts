@@ -86,7 +86,6 @@ describe("startBandpass", () => {
     for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(document.querySelectorAll(MARKS_HOST_SELECTOR).length).toBe(1);
-    expect(document.querySelectorAll('[data-bandpass="receipt"]').length).toBe(1);
     await setBackground(true); await setBackground(false);
     expect(document.querySelectorAll(MARKS_HOST_SELECTOR).length).toBe(1);
     await setEnabled(false);

@@ -108,3 +108,17 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Is:** Below 1423 px nothing of the rail mounts. The page always loads in Bandcamp's order and live filters need no rail to be undone on reload, so the narrow case is not a trap. A collapse control on the rail itself is also deferred; the popup switch is the off control.
 **Why:** Scope; the person iterates at 1440 px and wider.
 **Design system impact:** none yet; the collapsed state stays drawn and waits for a spec.
+
+### 2026-09-08 · The receipt moves into the rail, and the rail is 238 px
+**Surface:** Host page (FilterRail, FeedReceipt)
+**Was:** `FeedReceipt` above the story list, 595 px wide; rail 216 px.
+**Is:** The receipt is the rail's first row (`receipt` prop, `compact` layout: text above, actions below), so it stays in view while the list scrolls. The rail is 238 px wide (10 % more) to give it room; the breakpoint follows (975 + 2 × (8 + 238) = 1467 px). The count reads "30 stories" when nothing is filtered out, "4 of 10 stories" when filters hide some, and cards older than the range are counted apart as "80 older hidden" rather than folded into the total.
+**Why:** First live use: the receipt scrolled away as soon as the person read it, and "30 of 110" read as a bug when 80 of the 110 were simply older than the 24-hour range.
+**Design system impact:** `--rail-w` 238 in `styles.css`; `receipt` prop on `FilterRail`, `compact` and `olderHidden` on `FeedReceipt`; the mount table in `docs/IMPLEMENTATION.md`; `kit/overview.html` still shows the receipt above the list and needs redrawing on the next sync.
+
+### 2026-09-08 · The rail's footer always reads "Rebuild feed"
+**Surface:** Host page (FilterRail)
+**Was:** The footer button read "110 of 110" as a count until order or range changed, then "Rebuild feed".
+**Is:** It always reads "Rebuild feed" (filled ochre light when order or range changed, outlined otherwise; "Cancel scan" while scanning). Counts live in the receipt.
+**Why:** The person asked what "110 of 110" was for; a count that is also the primary action is two things in one control.
+**Design system impact:** `FilterRail.jsx` footer; `dirty` now only changes the fill. Times bought also breaks ties by supporter count (`docs/specs/003-rail-and-marks/feature-spec.md` AC-9), because in a short range almost every item is bought once and the order looked random.

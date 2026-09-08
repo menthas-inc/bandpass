@@ -1,5 +1,8 @@
 export interface FilterRailProps {
+  /** 238 px since 2026-09-08 (was 216). */
   width?: number;
+  /** The receipt (or Rebuild's progress) rendered as the rail's first row, so it sticks with the rail. */
+  receipt?: JSX.Element | null;
   /** Viewport-bounded height; the middle scrolls, header and footer stay. */
   maxHeight?: number | string;
   orders?: Array<{ id: string; label: string; count?: number | string }>;
@@ -24,7 +27,7 @@ export interface FilterRailProps {
   otherOn?: boolean;
   shown?: number;
   total?: number;
-  /** Order or range changed since the last rebuild — swaps the footer button to "Rebuild feed". Filters never set it. */
+  /** Order or range changed since the last rebuild — fills the footer button. It always reads "Rebuild feed". Filters never set it. */
   dirty?: boolean;
   /** While Rebuild runs: the footer button reads "Cancel scan" and the live region reads the progress. */
   scanning?: { label: string; done: number; of: number };

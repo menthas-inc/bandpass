@@ -75,7 +75,7 @@ function FanRow({ fan, onToggle, onOnly }) {
    Only Order and Range set `dirty`: they need more of the feed than the page holds.
    Filters, fans and New only apply live. */
 export function FilterRail({
-  width = 216, maxHeight, orders = [], order, ranges = [], range, filters = [],
+  width = 238, maxHeight, receipt, orders = [], order, ranges = [], range, filters = [],
   newOnly = false, newCount, onNewOnly,
   fans = [], fanListHeight = 196, otherFans = 0, otherCount = 0, otherOn = true,
   shown = 0, total = 0, dirty = false,
@@ -84,7 +84,8 @@ export function FilterRail({
 }) {
   const offCount = fans.filter((f) => f.on === false).length;
   const allOn = offCount === 0 && otherOn !== false;
-  const label = scanning ? 'Cancel scan' : dirty ? 'Rebuild feed' : `${shown} of ${total}`;
+  /* The footer is always the action; counts live in the receipt. `dirty` only emphasises it. */
+  const label = scanning ? 'Cancel scan' : 'Rebuild feed';
   return (
     <div style={{ width, maxHeight, display: 'flex', flexDirection: 'column', background: BP.ground, border: `1px solid ${BP.hairline}`, borderTop: `3px solid ${BP.ochre}`, boxSizing: 'border-box', fontFamily: BP.ui }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 11px 9px', borderBottom: RULE, flexShrink: 0 }}>
@@ -94,6 +95,7 @@ export function FilterRail({
         </div>
         <span style={{ ...numeric, color: BP.ochre }}>{shown}</span>
       </div>
+      {receipt ? <div style={{ flexShrink: 0, borderBottom: RULE }}>{receipt}</div> : null}
       <div style={{ overflowY: 'auto', flex: '1 1 auto', minHeight: 0 }}>
         {onNewOnly ? <NewOnly on={newOnly} count={newCount} onClick={() => onNewOnly(!newOnly)} /> : null}
         {orders.length ? <div style={{ padding: '11px 11px 4px' }}><span style={{ ...micro, color: BP.ochre }}>Order</span></div> : null}
@@ -145,7 +147,7 @@ export function FilterRail({
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: 11, borderTop: RULE, flexShrink: 0 }}>
         <button type="button" onClick={onReset} style={{ ...micro, fontFamily: BP.ui, color: BP.muted, background: 'transparent', border: 0, padding: 0, cursor: 'pointer' }}>Reset</button>
         <button type="button" onClick={scanning ? onCancel : onApply} aria-live={scanning ? 'polite' : undefined}
-          style={{ ...micro, fontFamily: BP.ui, ...FILL, border: 0, padding: '6px 10px', cursor: 'pointer' }}>
+          style={{ ...micro, fontFamily: BP.ui, ...(dirty || scanning ? FILL : { background: 'transparent', color: BP.ink, boxShadow: `inset 0 0 0 1px ${BP.hairline}` }), border: 0, padding: '6px 10px', cursor: 'pointer' }}>
           {label}
         </button>
       </div>

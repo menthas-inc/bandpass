@@ -303,6 +303,8 @@ export class RailController {
     const s = this.selection; const r = this.ranked;
     if (this.progress) return { orderLabel: ORDER_LABELS[s.order].toLowerCase(), progress: { label: this.progress.label, done: this.progress.done, of: this.progress.of }, onCancel: this.cancel };
     if (!this.reordered && !this.liveFiltersActive() && !this.note) return null;
+    // Cards older than the range are not part of the count: "30 stories · 80 older hidden".
+    const older = this.reordered ? (r?.olderHidden ?? 0) : 0;
     const filters = (Object.keys(FILTER_LABELS) as Array<keyof typeof FILTER_LABELS>).filter((k) => s.filters[k]).map((k) => FILTER_LABELS[k].toLowerCase());
     if (s.fansOff.length) filters.push(`${s.fansOff.length} ${s.fansOff.length === 1 ? "fan" : "fans"} hidden`);
     if (s.otherOff) filters.push("everyone else hidden");
@@ -312,7 +314,8 @@ export class RailController {
       orderLabel: this.reordered ? ORDER_LABELS[this.applied.order].toLowerCase() : undefined,
       rangeLabel: this.reordered ? RANGE_LONG[this.applied.range] : undefined,
       filtersLabel: filters.length ? filters.join(", ") : undefined,
-      shown: (r?.shown ?? 0) + this.others, total: (r?.total ?? 0) + this.others,
+      shown: (r?.shown ?? 0) + this.others, total: (r?.total ?? 0) + this.others - older,
+      olderHidden: older || undefined,
       note: this.note ?? undefined,
       onRerank: rerank ? this.rerank : undefined,
       rerankLabel: r ? `Re-rank (${r.knownLists} of ${r.knownLists + r.unknownLists} lists known)` : undefined,

@@ -109,6 +109,7 @@ describe("RailController (003 AC-2, AC-3, AC-8, AC-9, AC-15, AC-17)", () => {
     const r = controller.receiptProps()!;
     expect(r.orderLabel).toBe("supporters");
     expect(r.rangeLabel).toBe("last 7 days");
+    expect(r.shown).toBe(10); expect(r.total).toBe(10); expect(r.olderHidden).toBeUndefined();
     expect(typeof r.onReset).toBe("function");
     r.onReset!();
     for (let i = 0; i < 5; i++) await tick();

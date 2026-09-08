@@ -8,8 +8,8 @@ import { registerFonts } from "../fonts";
 import { HOST_CONTAINER_TOP_FALLBACK, HOST_CONTAINER_WIDTH, hostContainerTop } from "../host/feed";
 
 export const RAIL_HOST_SELECTOR = '[data-bandpass="rail"]';
-/** The rail's width, `--rail-w` in the design system's styles.css. */
-export const RAIL_WIDTH = 216;
+/** The rail's width, `--rail-w` in the design system's styles.css (238 since 2026-09-08, was 216). */
+export const RAIL_WIDTH = 238;
 /** `--rail-pad` in the design system: the rail's distance from the viewport edge. */
 const RAIL_LEFT = 8;
 /** The gutter must hold the rail plus its inset on each side of the centered host block. */

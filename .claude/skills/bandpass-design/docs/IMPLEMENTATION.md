@@ -10,10 +10,10 @@ Zones refer to `surfaces/injected-zones.html`.
 
 | Component | Zone | Mount |
 |---|---|---|
-| `FilterRail` | A · left gutter | Container appended to `body`, `position: fixed`, `left: 8px`, top aligned to `#dash-container`. 216 px wide, sticky. |
+| `FilterRail` | A · left gutter | Container prepended to `body`, `position: fixed`, `left: 8px`, top aligned to `#dash-container`. 238 px wide, sticky, viewport-bounded. |
 | `PlayerBar` | F · fixed bottom bar | Container appended to `body`, `position: fixed`, full width. 104 px tall (3 border + 56 transport + 45 scrubber). Reserve it with `padding-bottom` on `#pgBd` so the last story is reachable. |
 | `QueueDrawer` / `AlbumDrawer` | inside `PlayerBar` | Passed as `children`; opens upward, so the feed never reflows. |
-| `FeedReceipt` | above `ol#story-list` | Inserted before the list, 595 px wide, offset 50 px to clear the story sidebar. The same node shows Rebuild's progress. |
+| `FeedReceipt` | inside `FilterRail` | Passed as the rail's `receipt` prop, `compact`, so it sticks with the rail. The same node shows Rebuild's progress. |
 | `StoryBadge`, `TrackCount` | on the story's `.tralbum-art-container` | One host per art spanning it (`position: absolute; inset: 0; pointer-events: none`), a flex row along the top edge, both chips `inline`. Never `.collection-item-art`: on the feed that class is the sidebar's `<img>`. |
 
 The rail needs 1423 px of viewport (975 + 2 × (8 + 216)); below that it does not mount at all (003).

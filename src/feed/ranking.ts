@@ -28,6 +28,8 @@ export interface Ranked {
   unknownLists: number;
   /** Followed-fan counts by item key, for the badges. */
   following: Map<string, number>;
+  /** Loaded cards hidden only for being older than the range. */
+  olderHidden: number;
   fans: FanRow[];
   otherFans: number;
   otherCount: number;
@@ -76,7 +78,8 @@ export function rank(cards: StoryCard[], walked: WalkedStory[], selection: Selec
   const desc = (f: (r: Row) => number) => (a: Row, b: Row) => f(b) - f(a) || byIndex(a, b);
   const sorters: Record<Selection["order"], (a: Row, b: Row) => number> = {
     newest: (a, b) => date(b) - date(a) || byIndex(a, b),
-    bought: desc((r) => bought.get(r.card.key) ?? 0),
+    // Times bought ties on almost every item in a short range; supporters break the tie.
+    bought: (a, b) => (bought.get(b.card.key) ?? 0) - (bought.get(a.card.key) ?? 0) || (b.data?.supporters ?? 0) - (a.data?.supporters ?? 0) || byIndex(a, b),
     supporters: desc((r) => r.data?.supporters ?? 0),
     price: desc((r) => r.data?.price ?? 0),
     following: (a, b) => {
@@ -104,11 +107,12 @@ export function rank(cards: StoryCard[], walked: WalkedStory[], selection: Selec
   const fans: FanRow[] = top.map((f) => ({ ...f, on: !fansOff.has(f.id) }));
 
   const hidden = new Set<HTMLElement>();
+  const older = new Set<HTMLElement>();
   const { filters } = selection;
   for (const r of rows) {
     const el = r.card.li;
     const d = r.data;
-    if (d && d.storyDate < ctx.untilSeconds) hidden.add(el);
+    if (d && d.storyDate < ctx.untilSeconds) { hidden.add(el); older.add(el); }
     if (filters.albumsOnly && r.card.type !== "a") hidden.add(el);
     if (filters.purchasable && d && !d.purchasable) hidden.add(el);
     if (filters.notOwned && ctx.owned.has(r.card.key)) hidden.add(el);
@@ -123,6 +127,7 @@ export function rank(cards: StoryCard[], walked: WalkedStory[], selection: Selec
     shown: rows.length - hidden.size,
     total: rows.length,
     knownLists, unknownLists, following, fans,
+    olderHidden: older.size,
     otherFans: tail.length,
     otherCount: tail.reduce((n, f) => n + f.count, 0),
   };

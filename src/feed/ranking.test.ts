@@ -34,9 +34,10 @@ describe("rank (003 AC-9, AC-10, AC-11)", () => {
     expect(Array.from(r.hidden).map((e) => e.id)).toEqual(["c4"]);
     expect(r.shown).toBe(4);
     expect(r.total).toBe(5);
+    expect(r.olderHidden).toBe(1);
   });
   it("times bought, supporters and price order by their numbers, ties by position", () => {
-    expect(ids(rank(cards, data, sel({ order: "bought" }), ctx()).ordered)).toEqual(["c1", "c3", "c0", "c2", "c4"]);
+    expect(ids(rank(cards, data, sel({ order: "bought" }), ctx()).ordered)).toEqual(["c1", "c3", "c2", "c0", "c4"]); // ties by supporters
     expect(ids(rank(cards, data, sel({ order: "supporters" }), ctx()).ordered)).toEqual(["c1", "c3", "c2", "c0", "c4"]);
     expect(ids(rank(cards, data, sel({ order: "price" }), ctx()).ordered)).toEqual(["c1", "c3", "c2", "c0", "c4"]);
   });

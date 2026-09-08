@@ -62,7 +62,7 @@ Never stored: usernames, tokens, comments, image ids, item titles, item URLs, ba
 **Rail and receipt** (`src/rail/`):
 - `mount.ts`: the badge mount generalised: same geometry, `max-height: calc(100vh - top - 16px)`, host **prepended** to `body`, one live region `[aria-live="polite"]` inside the shadow root.
 - `Rail.tsx`: binds `FilterRail` to `selection:<fanId>`, the loaded cards, the fans directory, the seen store and the rebuild state; only `onOrder`/`onRange` set `dirty`.
-- `receipt.ts`: mounts `FeedReceipt` before the story list inside a `data-bandpass="receipt"` host; one node for progress, receipt, and notes.
+- `RailView.ts`: one view for the rail host: `FeedReceipt` (`compact`) as the rail's first row when there is something to say, `FilterRail` below. (The separate host before the story list was removed on 2026-09-08: the receipt scrolled away with the list.)
 
 **Kit changes** (logged in `design/decisions.md`, applied to the mirror and to the Claude Design project on the next sync): `FilterRail` gains `onMarkAllSeen`, `undo?: { label, onUndo }`, `scanning?: { label, done, of }`, `onCancel`, and its controls become `<button>` with `aria-pressed` (options) or `role="checkbox"` + `aria-checked` (filters, fans, New only), Enter/Space handled by the element; the solo control is always rendered; the fan list is capped by the caller; Mark all as seen has its own row above the footer; ink text on the ochre fill. `FeedReceipt` gains `progress?: { label, done, of }`, `filtersLabel`, `note`, and reads "Filtered" when `orderLabel` is absent. `StoryBadge` and `TrackCount` gain `inline?: boolean` (static position). `IMPLEMENTATION.md`'s mount target and breakpoint corrections applied.
 

@@ -50,10 +50,11 @@ describe("FilterRail accessibility (003 AC-4)", () => {
     expect(container.querySelector("img")).toBeNull();
     expect(container.textContent).toContain('<img src=x onerror=alert(1)> "Quote"');
   });
-  it("footer reads the count, then Rebuild feed when dirty, then Cancel scan while scanning; undo replaces Mark all as seen", () => {
+  it("footer always reads Rebuild feed (filled when dirty), Cancel scan while scanning; undo replaces Mark all as seen; the receipt rides inside", () => {
     const onApply = vi.fn(), onCancel = vi.fn(), onUndo = vi.fn();
-    const { getByText, rerender, queryByText } = render(<FilterRail {...base} onApply={onApply} onCancel={onCancel} onMarkAllSeen={() => undefined} />);
-    expect(getByText("10 of 12")).toBeTruthy();
+    const { getByText, rerender, queryByText, container } = render(<FilterRail {...base} onApply={onApply} onCancel={onCancel} onMarkAllSeen={() => undefined} receipt={<FeedReceipt compact orderLabel="price" shown={3} total={3} olderHidden={80} />} />);
+    expect((getByText("Rebuild feed") as HTMLElement).style.background).not.toContain("239");
+    expect(container.textContent).toContain("Reordered by price · 3 stories · 80 older hidden");
     rerender(<FilterRail {...base} dirty onApply={onApply} onCancel={onCancel} onMarkAllSeen={() => undefined} />);
     fireEvent.click(getByText("Rebuild feed"));
     expect(onApply).toHaveBeenCalled();
@@ -67,8 +68,8 @@ describe("FilterRail accessibility (003 AC-4)", () => {
     expect(onUndo).toHaveBeenCalled();
   });
   it("uses the accessible fill on the primary button and bounds its height", () => {
-    const { getByText, container } = render(<FilterRail {...base} maxHeight={500} />);
-    const primary = getByText("10 of 12") as HTMLElement;
+    const { getByText, container } = render(<FilterRail {...base} dirty maxHeight={500} />);
+    const primary = getByText("Rebuild feed") as HTMLElement;
     expect(primary.style.background).toBe("#EF9F27".toLowerCase() === primary.style.background.toLowerCase() ? primary.style.background : "rgb(239, 159, 39)");
     expect((container.firstElementChild as HTMLElement).style.maxHeight).toBe("500px");
   });

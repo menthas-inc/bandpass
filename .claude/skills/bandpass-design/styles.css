@@ -24,6 +24,6 @@
 /* Kit metrics — measured on the built components; keep in step with kit/theme.js */
 --player-bar-h:104px;--player-row-h:56px;--player-scrub-row-h:45px;--player-art:44px;--player-meta-w:232px;
 --scrub-hit:40px;--scrub-rail:4px;--scrub-rail-active:8px;--scrub-handle:12px;--scrub-handle-active:16px;--scrub-time-w:46px;
---rail-w:216px;--rail-fan-list-h:196px;--rail-pad:11px;
+--rail-w:238px;--rail-fan-list-h:196px;--rail-pad:11px;
 --chip-h:22px;--drawer-max-h:260px;
 }
