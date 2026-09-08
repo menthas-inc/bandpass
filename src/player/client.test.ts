@@ -34,6 +34,18 @@ describe("PlayerClient (004 AC-1, AC-4, AC-16)", () => {
   });
   afterEach(() => { client.stop(); document.body.innerHTML = ""; });
 
+  it("play from a sidebar tile builds the run from the tiles handed over, not the story list (AC-20)", async () => {
+    const { newReleases, isShown } = await import("../host/feed");
+    const tiles = newReleases(document);
+    document.querySelectorAll<HTMLElement>("li.new-release").forEach((li, i) => { if (i >= 4) li.style.display = "none"; });
+    const shown = tiles.filter((t) => isShown(t.li));
+    expect(shown.length).toBe(4);
+    await client.play(shown[1]!, shown);
+    const play = port.last<{ run: Array<{ key: string }>; cursor: number; current: { storyKey: string; title: string } }>("play");
+    expect(play.cursor).toBe(1);
+    expect(play.run.map((r) => r.key)).toEqual(shown.map((t) => t.key));
+    expect(play.current.storyKey).toBe(shown[1]!.key);
+  });
   it("says hello, then play builds the run and sends the item with its streams after one release call under the lease", async () => {
     expect(port.types()).toEqual(["hello"]);
     const cards = stories(findStoryList(document)!);

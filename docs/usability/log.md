@@ -4,6 +4,7 @@ Newest first. One block per `/usability-test` run.
 
 ## Pending
 
+- 004 S8 (play from the sidebar, 2026-09-08): the cover's fit on a tile, Preview opening the drawer, the run across shown tiles.
 - 004 S7 (follow from the bar, 2026-09-08): the first live round trip of `fan_follow_band_cb` is the person's first press; check the artist's page afterwards.
 
 ## 2026-09-08 · 004 the player · run 1 (driver: Claude in Chrome, viewport 2056 × 1113 px, BES installed)

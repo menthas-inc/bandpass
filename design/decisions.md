@@ -17,6 +17,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 
 ## Log
 
+### 2026-09-08 · The sidebar's tiles play through Bandpass and carry the playing cover
+**Surface:** Host page (feed sidebar, "New releases from artists you follow")
+**Was:** The takeover named one control, the story art; the tiles' play and Preview went to Bandcamp's player and its embedded iframe.
+**Is:** Both go to Bandpass. A playing tile's 135 px art gets the same `NowPlaying` chip and `PlayCover` over Bandcamp's 36 px play control as a story's 300 px art. Preview opens the album drawer instead of the iframe. No Queue control on a tile: the actions row is 135 px wide and already holds buy now, wishlist and hear more.
+**Why:** The person asked for every way to start music on the feed to use one player; two players on one page was the thing 004 set out to end.
+**Design system impact:** none to the kit; the feed reference should show the tile with the cover once, at 135 px, to check the chip does not crowd the art.
+
 ### 2026-09-08 · Follow lives on the bar as a pressed pill, and in the album drawer
 **Surface:** Host page (PlayerBar, AlbumDrawer)
 **Was:** No follow control anywhere in Bandpass; the design system's bar had the heart, the open link and the two drawer pills.

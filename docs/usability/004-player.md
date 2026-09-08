@@ -62,3 +62,12 @@ Feature: `docs/specs/004-player/`. Protocol: `docs/usability/README.md`.
 **Done when:** the pill goes pending then reads "Following" and is pressed; the artist's page shows them followed; pressing again reads "Follow" again; the album drawer's button agrees throughout.
 **Watch for:** the crumb round trip's delay; an artist already followed reading "Following" on the first load.
 **Must not:** a page reload; a state that contradicts Bandcamp's own page.
+
+## S8 · Play from the sidebar (added 2026-09-08)
+
+**Person:** same.
+**Starts at:** the feed, nothing playing, four tiles under "New releases from artists you follow".
+**Wants to:** hear the second tile, then the rest of them.
+**Done when:** the bar shows the tile's track with its art, the tile's art carries the playing cover, Next moves to the third tile, and after "show more" a press on a newly shown tile runs through the shown ones; Preview on a tile plays it and opens the album drawer, no iframe.
+**Watch for:** the cover's fit on the 135 px art; a tile whose release has one track (no drawer on Preview).
+**Must not:** Bandcamp's embedded player appearing; two players at once; the tile's remove control or buy now taken.

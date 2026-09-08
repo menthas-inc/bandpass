@@ -103,6 +103,25 @@ describe("art marks (003 AC-12, AC-14)", () => {
     expect(host.shadowRoot!.querySelector("svg rect")).not.toBeNull(); // the pause glyph of the cover
     stop();
   });
+  it("covers a sidebar tile's play control while the tile plays, asks the queue for nothing on its account, and drops the cover after (AC-20)", async () => {
+    const { newReleases } = await import("../host/feed");
+    const tile = newReleases(document)[0]!;
+    let now: { key: string; playing: boolean } | null = { key: tile.key, playing: true };
+    let onPlaying: (() => void) | null = null;
+    deps.playing = () => now;
+    deps.onPlayingChange = (cb) => { onPlaying = cb; return () => undefined; };
+    deps.tiles = () => newReleases(document);
+    const stop = startArtMarks(document, deps);
+    await new Promise((r) => setTimeout(r, 0));
+    const host = tile.art!.querySelector<HTMLElement>(MARKS_HOST_SELECTOR);
+    expect(host).not.toBeNull();
+    expect(host!.shadowRoot!.textContent).toContain("playing");
+    expect(deps.enqueue.mock.calls.some((c) => (c[0] as { tralbumId: number }).tralbumId === tile.tralbumId)).toBe(false);
+    now = null; onPlaying!();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(tile.art!.querySelector(MARKS_HOST_SELECTOR)).toBeNull();
+    stop();
+  });
   it("shows supporters only while the followed set is unknown", async () => {
     lists.set(`a${ids[0]}`, col([100, 5]));
     deps.followedFans = async () => null;

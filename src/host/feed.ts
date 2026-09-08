@@ -83,6 +83,8 @@ export interface StoryCard {
   artist: string;
   /** The art id parsed from Bandcamp's own art image; 0 when absent. */
   artId: number;
+  /** Whether the person follows the artist, when the card says (the sidebar's tiles do); undefined otherwise. */
+  following?: boolean;
 }
 /** An album story on the page: what the track-count mark needs and nothing more. */
 export type AlbumStory = StoryCard & { type: "a" };
@@ -155,6 +157,70 @@ export function stories(list: HTMLOListElement): StoryCard[] {
     });
   }
   return out;
+}
+
+// The sidebar's "New releases from artists you follow": a grid of tiles, each a
+// `li.new-release` carrying the same item attributes as a story plus Bandcamp's own
+// item json. Bandcamp shows four and hides the rest with a stylesheet rule until
+// "show more" (2026-09-08). Their play control and Preview button are taken over
+// like a story's art (004 AC-20); a tile gets no Queue control (135 px wide).
+const NEW_RELEASES = "#new-releases-vm";
+const TILE = "li.new-release.collection-item-container[data-itemtype][data-tralbumid]";
+const TILE_ART = ".collection-item-art-container";
+const TILE_COLLECT = ".collect-item";
+const TILE_ART_IMAGE = "img.collection-item-art";
+const ItemJson = { parse(raw: string | undefined): { bandId: number | null; artId: number; itemUrl: string | null; following: boolean | undefined } | null {
+  if (!raw) return null;
+  try {
+    const j: unknown = JSON.parse(raw);
+    if (!j || typeof j !== "object") return null;
+    const o = j as Record<string, unknown>;
+    const num = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v >= 0 && v < 1e16 ? v : null);
+    const url = typeof o.item_url === "string" ? o.item_url.split("?")[0] ?? "" : "";
+    return { bandId: num(o.band_id), artId: num(o.item_art_id) ?? 0, itemUrl: ITEM_HOST.test(url) ? url : null, following: typeof o.is_following === "boolean" ? o.is_following : undefined };
+  } catch { return null; }
+} };
+
+/** The sidebar block that holds the tiles; null when the page has none. */
+export function findNewReleases(root: ParentNode): HTMLElement | null {
+  return root.querySelector<HTMLElement>(NEW_RELEASES);
+}
+
+/** Every tile in the sidebar block (or under `root` when it is the block), as cards the player can run. */
+export function newReleases(root: ParentNode): StoryCard[] {
+  const block = root instanceof Element && root.matches(NEW_RELEASES) ? root : findNewReleases(root);
+  if (!block) return [];
+  const out: StoryCard[] = [];
+  for (const li of block.querySelectorAll<HTMLElement>(TILE)) {
+    const type = li.dataset.itemtype;
+    if (type !== "a" && type !== "t") continue;
+    const tralbumId = int(li.dataset.tralbumid);
+    const json = ItemJson.parse(li.dataset.itemJson);
+    if (tralbumId === null || !json || json.bandId === null) continue;
+    const art = li.querySelector<HTMLElement>(TILE_ART);
+    const imgSrc = li.querySelector<HTMLImageElement>(TILE_ART_IMAGE)?.getAttribute("src") ?? "";
+    const m = ART_ID.exec(imgSrc);
+    out.push({
+      li, key: `${type}${tralbumId}`, type, tralbumId, bandId: json.bandId, art,
+      fanId: 0, fanName: "", fanImage: null, supportedBy: null, supportedByHeader: null,
+      playButton: art?.querySelector<HTMLElement>(PLAY_BUTTON) ?? null,
+      featuredTrackId: int(li.dataset.trackid) ?? 0,
+      collect: li.querySelector<HTMLElement>(TILE_COLLECT),
+      collectList: null,
+      itemUrl: itemUrlOf(li) ?? json.itemUrl,
+      title: (li.querySelector(ITEM_TITLE)?.textContent ?? "").trim().slice(0, 400),
+      artist: (li.querySelector(ITEM_ARTIST)?.textContent ?? "").trim().replace(/^by\s+/i, "").slice(0, 400),
+      artId: m ? Number(m[1]) : json.artId,
+      following: json.following,
+    });
+  }
+  return out;
+}
+
+/** False when Bandcamp hides the element (its own rule or an inline style); the run takes shown tiles only. */
+export function isShown(el: HTMLElement): boolean {
+  if (el.style.display === "none") return false;
+  try { return (el.ownerDocument.defaultView?.getComputedStyle(el).display ?? "block") !== "none"; } catch { return true; }
 }
 
 /** Bandcamp's page body, the parent of everything below the menubar; the player's spacer goes at its end. */

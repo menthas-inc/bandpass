@@ -26,7 +26,7 @@ export interface BarDeps {
   following(): boolean | null;
   hasLink(kind: "track" | "release"): boolean;
 }
-export interface BarHandle { render(view: PlayerView): void; setWishlistPending(on: boolean): void; setFollowPending(on: boolean): void; unmount(): void; mounted(): boolean }
+export interface BarHandle { render(view: PlayerView): void; setWishlistPending(on: boolean): void; setFollowPending(on: boolean): void; setDrawer(d: Drawer): void; unmount(): void; mounted(): boolean }
 
 export function mountBar(doc: Document, deps: BarDeps): BarHandle {
   let host: HTMLElement | null = null;
@@ -103,6 +103,7 @@ export function mountBar(doc: Document, deps: BarDeps): BarHandle {
     },
     setWishlistPending(on) { wishlistPending = on; paint(); },
     setFollowPending(on) { followPending = on; paint(); },
+    setDrawer(d) { if (!host) return; const opening = d !== "none"; if (opening) opener = d; drawer = d; paint(); if (opening) focusDrawer(); },
     unmount() {
       try { root?.unmount(); } catch { /* stale */ }
       root = null; host?.remove(); host = null; spacer?.remove(); spacer = null;

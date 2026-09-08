@@ -31,6 +31,8 @@ export interface ArtMarksDeps {
   /** The card in the Bandpass player, if any (004); `onPlayingChange` fires when it changes, undebounced. */
   playing?(): { key: string; playing: boolean } | null;
   onPlayingChange?(cb: () => void): () => void;
+  /** The sidebar's tiles (004 AC-20): they get the playing cover only, never a task on their account. */
+  tiles?(): StoryCard[];
 }
 
 function debug(message: string): void {
@@ -201,6 +203,12 @@ export function startArtMarks(doc: Document, deps: ArtMarksDeps): () => void {
         if (marks.trackCount === undefined && marks.playing === undefined) unmountKey(card.key + "@" + card.fanId);
         else mountFor(card, marks);
         noteFor(card, supporters, following);
+      }
+      const now = deps.playing?.();
+      for (const tile of deps.tiles?.() ?? []) {
+        const playing = now && now.key === tile.key ? now.playing : undefined;
+        if (playing === undefined) unmountKey(tile.key + "@" + tile.fanId);
+        else mountFor(tile, { playing, playBox: playBox(tile) });
       }
       debug(`scan: ${current.length} cards, ${roots.size} hosts, ${lists.size} lists`);
     } catch (e) {

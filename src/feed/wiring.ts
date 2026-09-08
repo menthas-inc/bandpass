@@ -2,7 +2,7 @@
 // rail with its receipt, and the seen observer, all behind the two switches.
 import { browser } from "wxt/browser";
 import type { PageData } from "../host/pagedata";
-import { findStoryList } from "../host/feed";
+import { findStoryList, findNewReleases, newReleases, isShown } from "../host/feed";
 import { observePlayback } from "../host/player";
 import { startExecutor } from "../scheduler/executor";
 import { enqueue, raise, taskKey } from "../scheduler/queue";
@@ -14,7 +14,7 @@ import { showCurtain } from "../rail/curtain";
 import { PlayerClient } from "../player/client";
 import { mountBar, type BarHandle } from "../player/bar";
 import { startQueueControls } from "../player/queueControl";
-import { interceptPlay, pauseHostAudio } from "../host/takeover";
+import { interceptPlay, interceptSidebarPlay, pauseHostAudio } from "../host/takeover";
 import { setWishlisted, reflectWishlisted, isPurchased } from "../host/wishlist";
 import { setFollowing } from "../host/follow";
 import { stories } from "../host/feed";
@@ -69,7 +69,11 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
   const viewListeners = new Set<() => void>();
   const notify = () => { for (const cb of viewListeners) { try { cb(); } catch { /* ours */ } } };
   const cards = () => (list0 ? stories(list0) : []);
-  const cardFor = (key: string | undefined) => (key ? cards().find((c) => c.key === key) ?? null : null);
+  const sidebar = findNewReleases(doc);
+  const tiles = () => (sidebar ? newReleases(sidebar) : []);
+  const cardFor = (key: string | undefined) => (key ? cards().find((c) => c.key === key) ?? tiles().find((c) => c.key === key) ?? null : null);
+  /** A Preview press opens the album drawer once its release is in the bar. */
+  let drawerFor: string | null = null;
   let bar: BarHandle | null = null;
   let wishlistPending = false;
   let wishlistOverride: { key: string; on: boolean } | null = null;
@@ -84,7 +88,7 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
   const followOverrides = new Map<number, boolean>();
   const following = (): boolean | null => {
     const bandId = view?.current?.bandId; if (!bandId) return null;
-    return followOverrides.get(bandId) ?? pageData.followingBands[String(bandId)] ?? false;
+    return followOverrides.get(bandId) ?? pageData.followingBands[String(bandId)] ?? cardFor(view?.current?.storyKey)?.following ?? false;
   };
   let collectionCache: { wishlisted: string[] } | null = null;
   const refreshCollection = () => { void collection(fanId).then((c) => { collectionCache = c ? { wishlisted: c.wishlisted } : null; bar?.render(view!); }).catch(() => undefined); };
@@ -92,8 +96,15 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
   const client = new PlayerClient({
     fanId, holder, connect: (name) => browser.runtime.connect({ name }) as never,
     cards,
+    lookup: (key) => cardFor(key) ?? undefined,
     onBusy: (busy) => { playerFetching = busy; if (!busy) void updateState((s) => s).catch(() => undefined); },
-    onView: (v) => { const had = view?.current?.storyKey; view = v; if (v.current) { if (!bar) bar = makeBar(); bar.render(v); if (!collectionCache) refreshCollection(); } else bar?.render(v); if (had !== v.current?.storyKey) wishlistOverride = null; notify(); },
+    onView: (v) => {
+      const had = view?.current?.storyKey; view = v;
+      if (v.current) { if (!bar) bar = makeBar(); bar.render(v); if (!collectionCache) refreshCollection(); } else bar?.render(v);
+      if (had !== v.current?.storyKey) wishlistOverride = null;
+      if (drawerFor && v.current?.storyKey === drawerFor) { drawerFor = null; if (v.current.tracks.length > 1) bar?.setDrawer("album"); }
+      notify();
+    },
     onPosition: (p) => { if (view) { view = { ...view, ...p }; bar?.render(view); } },
     onNote: (note) => { if (view) { view = { ...view, note }; bar?.render(view); } },
   });
@@ -141,6 +152,16 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
   cleanups.push(() => { client.stop(); bar?.unmount(); bar = null; });
   if (list0) {
     cleanups.push(interceptPlay(list0, (card) => { pauseHostAudio(doc); void client.play(card); }));
+  }
+  if (sidebar) {
+    // A tile's run is the tiles Bandcamp shows, in their order; a hidden one is only in it when it was pressed.
+    cleanups.push(interceptSidebarPlay(sidebar, (tile, how) => {
+      pauseHostAudio(doc);
+      drawerFor = how === "preview" ? tile.key : null;
+      void client.play(tile, tiles().filter((t) => t.li === tile.li || isShown(t.li)));
+    }));
+  }
+  if (list0) {
     cleanups.push(startQueueControls(doc, {
       onQueue: async (card) => (await client.queue(card)) !== null,
       queuedKeys: () => new Set((view?.queue ?? []).map((q) => `t${q.trackId}`)),
@@ -165,6 +186,7 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
     onDataChange,
     playing: playingNow,
     onPlayingChange: (cb) => { viewListeners.add(cb); return () => viewListeners.delete(cb); },
+    tiles,
   }));
 
   // The rail (receipt inside it) and the seen observer.

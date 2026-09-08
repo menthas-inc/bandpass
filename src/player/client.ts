@@ -14,6 +14,8 @@ export interface ClientDeps {
   holder: string;
   connect(name: string): ClientPort;
   cards(): StoryCard[];
+  /** A card by story key wherever it lives on the page (a story or a sidebar tile); defaults to the story list. */
+  lookup?(key: string): StoryCard | undefined;
   fetchStreams?: typeof fetchStreams;
   onView(view: PlayerView): void;
   onPosition(p: { position: number; buffered: number; duration: number }): void;
@@ -66,7 +68,7 @@ export class PlayerClient {
         const r = await this.release(m.itemType, m.id, m.bandId);
         if (!r) { this.send({ type: "itemFailed", key: m.key, reason: "failed" }); return; }
         if (r.releaseUrl) this.links.set(m.key, r.releaseUrl);
-        const card = this.d.cards().find((c) => c.key === m.key);
+        const card = this.d.lookup ? this.d.lookup(m.key) : this.d.cards().find((c) => c.key === m.key);
         const built = toCurrent(m.key, r, m.startTrackId, { title: card?.title ?? r.title, artist: card?.artist ?? r.artist, artId: card?.artId ?? r.artId });
         if (!built) { this.send({ type: "itemFailed", key: m.key, reason: "not-streamable" }); return; }
         this.send({ type: "item", key: m.key, current: built.current, streams: built.streams, startTrackId: built.startTrackId });
@@ -87,12 +89,12 @@ export class PlayerClient {
     finally { this.d.onBusy?.(false); }
   }
 
-  /** The person pressed play on a card: build the run, fetch the item, send it. */
-  async play(card: StoryCard): Promise<void> {
+  /** The person pressed play on a card: build the run from `source` (the story list by default), fetch the item, send it. */
+  async play(card: StoryCard, source: StoryCard[] = this.d.cards()): Promise<void> {
     debug(`play pressed on ${card.key} (track ${card.featuredTrackId})`);
     const cur = this.view?.current;
     if (cur && cur.storyKey === card.key && this.view) { this.command({ command: this.view.playing ? "pause" : "resume" }); return; }
-    const run = buildRun(this.d.cards(), card);
+    const run = buildRun(source, card);
     if (!run) { debug("no run"); this.d.onNote?.("Nothing to play on this card"); return; }
     const t0 = Date.now();
     const r = await this.release(card.type, card.tralbumId, card.bandId);
