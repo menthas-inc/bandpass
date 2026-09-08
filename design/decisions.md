@@ -45,3 +45,10 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Why:** Arithmetic. The collapsed one-button form the handoff mentions is what belongs between 1250 and 1423.
 **Design system impact:** Correct the number in `docs/IMPLEMENTATION.md` and design the collapsed rail button for viewports under 1423 px. Also: the kit's `theme.js` exports only `micro` and `numeric`; `body` and `small` would let the popup consume them rather than retype `--bp-body` and `--bp-small`.
 
+### 2026-09-08 · TrackCount on track stories is an open design question
+**Surface:** Host page (feed, FeedMarks)
+**Was:** `TrackCount` renders only for `itemType: 'album'`.
+**Is:** Unchanged in 002. Nine of the ten stories on the captured feed are tracks, most from an album whose id the entry carries, so the count is one release fetch away; the chip could read "9 tracks" or "1 of 9" there.
+**Why:** The kit is explicit, so code follows it until the designer says otherwise.
+**Design system impact:** A decision on `TrackCount` for track stories from an album, and its wording; the release-details endpoint makes either cheap.
+
