@@ -39,8 +39,10 @@ Bandpass starts from offload's harness, not its stack: the spec cycle, the revie
 
 - ⚠️ **Language, host, datastore, auth.** Open until the account and sync spec. Fixed constraints: no Bandcamp credentials ever (BP-3), Bandpass data keyed to our own account (SEC-2), the extension works without it (BP-7), content never in logs or analytics (BP-6).
 
+- ✅ **"Mark all as seen" lives in the rail footer beside Reset (2026-09-08).** One click marks every loaded story as seen, with an undo window so a misclick is recoverable. Logged for the designer in `design/decisions.md`.
+- ✅ **An idle enrichment queue fetches low-priority extras in the background (2026-09-08).** Once the page has mounted and the person is using it, a queue drains requests for information the feed payload lacks, starting with album track counts and later other per-item extras. It runs only while the tab is visible and the person is idle, one request at a time, at a fixed low rate, only for items currently on the page, never walking pages or lists, pausing on any 429 or network error with backoff, capped per page load, and switchable off. Results are cached per release. **This amends BP-2**, which previously forbade every fetch the person did not directly trigger; the amended text names this queue as the one exception and states its limits. *Rejected: fetching only when a release page is visited (chips almost never appear) and fetching on drawer open (user-driven but leaves cards bare).*
+- ✅ **Server after the player (2026-09-08).** Seen state, filters and the queue are local-first in `chrome.storage` through the rail and player specs. Accounts and sync arrive as spec 005 with a migration of local state. Nothing in direction 1A needs the server.
+
 ## Open, in the order they block work
 
-1. Resetting the seen baseline: is there a "Mark all as seen" action, and where (blocks the rail footer).
-2. Album track counts: per-release cache or drop `TrackCount` until the release has been visited (blocks `TrackCount` only).
-3. Server stack and auth (blocks sync and every cross-device feature; nothing in direction 1A needs it yet).
+1. Server stack and auth, when spec 005 starts. Constraints already fixed: never a Bandcamp credential (BP-3), Bandpass data keyed to our own account (SEC-2), the extension works without it (BP-7), content never in logs or analytics (BP-6).

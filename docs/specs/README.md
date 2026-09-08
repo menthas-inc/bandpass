@@ -46,7 +46,7 @@ Every manifest permission or host permission the feature adds, one line of justi
 Not a roadmap, just the order the open questions in `docs/tech/decisions.md` need answering.
 
 1. **The scaffold.** Manifest, build with the kit compiled in, test harness with fixture loading, the adapter folder, the storage layer, one shadow-root mount that proves the gates. No feature yet.
-2. **The feed adapter.** Stories and page data from the feed, the older-stories call, the collection summary, the wishlist toggle, all against the captured fixture.
+2. **The feed adapter.** Stories and page data from the feed, the older-stories call, the collection summary, the wishlist toggle, all against the captured fixture. Plus the idle enrichment queue and its per-release cache, with the BP-2 limits as its acceptance criteria.
 3. **Feed marks and the rail.** `StoryBadge`, `TrackCount`, `FeedReceipt` and `FilterRail` over the adapter: reorder, range, filters, "Who bought", `New only` with its seen store. Closes the seen-rule and ranking-window decisions.
 4. **The player.** `PlayerBar`, `Scrubber`, `QueueDrawer`, `AlbumDrawer`, and playback continuity across navigation. Closes the continuity decision.
 5. **Account and sync.** Our own login, the local-first store, the server contract. Nothing above needs it.

@@ -23,3 +23,11 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Is:** 1A. `FilterRail` fixed in the left gutter, `PlayerBar` fixed at the bottom with `QueueDrawer` and `AlbumDrawer` opening upward, `FeedReceipt` above the story list, `StoryBadge` and `TrackCount` on the art. The scrubber was promoted to a full-width row of its own. Bandcamp's 975 px block never moves.
 **Why:** Cheapest to build, nothing of Bandcamp's is pushed below the fold, and the off switch is honest. Costs 104 px of feed to the bar and hides the rail under about 1250 px.
 **Design system impact:** none; this is the design system's own decision, recorded here so the code side has it. Open questions it leaves for engineering are in `docs/tech/decisions.md` (playback continuity across navigation, the seen rule).
+
+### 2026-09-08 · Mark all as seen joins the rail footer
+**Surface:** Host page (FilterRail)
+**Was:** Footer holds Reset and the count / Rebuild button; no way to clear the New only baseline.
+**Is:** A "Mark all as seen" action beside Reset. It marks every loaded story as seen and shows a short undo. Seen is defined as played for at least 10 seconds, so this is the only bulk path into the seen store.
+**Why:** New only degrades without a reset; the rail footer is where the person already looks for Reset.
+**Design system impact:** Add the action to `FilterRail` (a prop such as `onMarkAllSeen`, and the undo affordance) and to `kit/FilterRail/card.html`; note the 10-second seen rule in `docs/IMPLEMENTATION.md`.
+
