@@ -61,4 +61,5 @@ Bandpass starts from offload's harness, not its stack: the spec cycle, the revie
 
 ## Open, in the order they block work
 
-1. Server stack and auth, when spec 005 starts. Constraints already fixed: never a Bandcamp credential (BP-3), Bandpass data keyed to our own account (SEC-2), the extension works without it (BP-7), content never in logs or analytics (BP-6).
+1. A narrower rail floor for smaller screens (the rail is 274 px and needs 1539 px of viewport since 2026-09-08; the person: fine for most screens, do a narrower floor later). Candidates: a 216 px variant under 1539 px, or the collapsed rail button the design log already names.
+2. Server stack and auth, when spec 005 starts. Constraints already fixed: never a Bandcamp credential (BP-3), Bandpass data keyed to our own account (SEC-2), the extension works without it (BP-7), content never in logs or analytics (BP-6).
