@@ -1,6 +1,6 @@
 # 003 The rail and the feed marks, feature spec
 
-Status: clarified 2026-09-08, in review. Product-level; the how is in `impl-spec.md`.
+Status: reviewed 2026-09-08, ready for implementation. Product-level; the how is in `impl-spec.md`.
 
 ## Why
 
@@ -8,67 +8,74 @@ The feed is unscrollable for the reason the design named: one fan buying forty r
 
 ## What
 
-1. **The filter rail** (`FilterRail` from the kit), fixed in the left gutter where the presence badge stands today, from 1423 px up. **New only** at the top; **Order** (Newest first, Fans you follow, Times bought, Supporters, Price); **Range** (24h, 3d, 7d, 14d, 30d); **Only show** (Not in my collection, Purchasable, Albums only); **Who bought** (the fans behind the loaded stories ranked by how many, deselectable, hover to solo, the tail folded into "Everyone else"); a footer with **Reset**, **Mark all as seen**, and the count-or-Rebuild button.
-2. **Rebuild.** Changing order, range or filters marks the rail dirty. **Rebuild feed** walks older stories, twenty per call, paced like the background queue, until the whole chosen range is covered, showing progress as days scanned of days asked in a row above the list. Walked stories are stored per fan, so a range is walked once and later rebuilds only extend it. Then the story list is reordered in place: Bandcamp's own cards, moved, every control on them still Bandcamp's. **Bandcamp order** on the receipt restores the page exactly as it loaded.
-3. **The receipt** (`FeedReceipt`) above the list whenever order, range or filters differ from Bandcamp's own: ordered by what, the range, shown of total, the way back.
-4. **Who bought what.** For every item that appears in a loaded story, the background queue fetches the item's full supporter list once and keeps the fan ids per item. A track's supporters are the union of the track's own list and its album's, since Bandcamp keeps them apart. The queue's pace is tightened to two seconds between requests.
-5. **The story badge** (`StoryBadge`) on every story's art, top-right: total supporters at once, then how many of them you follow once the item's list is known. Laid out with 002's track count as one group across the art's top edge.
-6. **Seen.** A story is seen once its track has played for ten seconds in the page's own player. **New only** hides seen stories; **Mark all as seen** marks every loaded story and offers an undo for eight seconds.
-7. **The persistent selection.** Order, range, filters, deselected fans and New only survive navigation and reloads; the rail restores them on mount and, when they differ from Bandcamp's default, offers Rebuild rather than rebuilding on its own.
-8. **Bundle.** The rail takes the content script past the 200 KB line, so React is replaced by Preact through its compatibility layer, kit untouched.
+1. **The filter rail** (`FilterRail` from the kit), fixed in the left gutter where the presence badge stands today, from 1423 px up. **New only** at the top; **Order** (Newest first, Fans you follow, Times bought, Supporters, Price); **Range** (24h, 3d, 7d, 14d, 30d); **Only show** (Not in my collection, Purchasable, Albums only); **Who bought** (the fans behind the loaded stories ranked by how many, deselectable, solo, the tail folded into "Everyone else"); **Mark all as seen** on its own row; a footer with **Reset** and the count-or-Rebuild button. Every control works from the keyboard.
+2. **Rebuild.** Order and Range are the two choices that need more of the feed than the page holds, so changing either marks the rail dirty and nothing happens until **Rebuild feed**. Rebuild has three steps, one progress row above the list throughout. First it walks older stories as data, twenty per call, until the chosen range is covered; walked stories are stored per fan so a range is walked once and later rebuilds only extend it. Then it asks Bandcamp's own page to load the same stretch, the way scrolling to the bottom does, so that every story in the range is a real Bandcamp card with Bandcamp's controls. Then the list is reordered in place by moving those cards. **Bandcamp order** on the receipt puts them back exactly as they came.
+3. **Filters apply live.** Only show, Who bought and New only hide and reveal loaded cards on the spot, no fetch, no dirty state.
+4. **The receipt** (`FeedReceipt`) above the list whenever the order, range or filters differ from Bandcamp's own: ordered by what, the range, shown of total, the way back; and, during Rebuild, the progress in the same row.
+5. **Who bought what.** For every item behind a loaded card, the background queue fetches the item's full supporter list once and keeps the fan ids per item. A track's supporters are the union of the track's own list and its album's, since Bandcamp keeps them apart. The queue's pace is tightened to two seconds between requests. Fans you follow ranks on what is stored when Rebuild runs and never reshuffles the page under the reader; when more lists arrive the receipt offers **Re-rank**.
+6. **The story badge** (`StoryBadge`) on every story's art: total supporters at once, then how many of them you follow once the item's list is known. Laid out with 002's track count as one group across the art's top edge.
+7. **Seen.** A story is seen once its track has played for ten cumulative seconds in the page's own player. **New only** hides seen stories; **Mark all as seen** marks every loaded story and offers an undo that stays until the next rail action.
+8. **The persistent selection.** Order, range, filters, deselected fans and New only survive navigation and reloads. The page always loads in Bandcamp's order; the rail restores the selection, applies the live filters, and offers Rebuild for the rest.
+9. **Bundle.** The rail takes the content script past the 200 KB line, so React is replaced by Preact through its compatibility layer, kit untouched.
 
-Not in this spec: the player and its drawers, wishlist and follow toggles (004), the server (005), custom artist domains, Bandcamp's duplicated buyer comment (left for the designer).
+Not in this spec: the player and its drawers, wishlist and follow toggles (004), the server (005), custom artist domains, Bandcamp's duplicated buyer comment (left for the designer), the collapsed rail below 1423 px (logged for the designer).
 
 ## Acceptance criteria
 
 The rail:
 
-- **AC-1** From 1423 px up on the feed, the rail stands where the presence badge did, same geometry; the badge is gone. Below 1423 px nothing of the rail mounts and the marks still work.
-- **AC-2** Every rail control changes the persisted selection and marks the rail dirty; nothing fetches until Rebuild. The selection is restored on the next page load and the footer reads "Rebuild feed" when it differs from Bandcamp's default.
+- **AC-1** From 1423 px up on the feed, the rail stands where the presence badge did, same geometry; the badge is gone. It never grows taller than the viewport below its top offset: the middle scrolls, the footer stays. Below 1423 px nothing of the rail mounts, the marks and the live filters still work, and the page is in Bandcamp's order because it always loads that way.
+- **AC-2** Order and Range change the persisted selection and mark the rail dirty; the footer reads "Rebuild feed"; nothing fetches until it is pressed. Only show, Who bought and New only change the persisted selection and apply at once to the loaded cards with no fetch and no dirty state. The selection is restored on the next page load.
 - **AC-3** Reset returns the selection to Bandcamp's default and the list to Bandcamp's order, with no fetch.
+- **AC-4** Every rail control is a real button with a pressed or checked state, operable with Enter and Space; solo is reachable without hover; the rail's host comes first in the document's tab order; the progress row and the undo announce through a live region.
 
-Rebuild and the walk:
+Rebuild:
 
-- **AC-4** Rebuild walks `olderStories` until the oldest loaded story is older than the range's start, two seconds between calls, stopping early only when the feed ends; it runs outside the background queue's budget but never concurrently with it (one Bandcamp request in flight, ever). Progress shows as "Scanning · N of M days" in a row above the list and the footer button reads "Scanning…"; either can cancel.
-- **AC-5** Walked stories persist per fan; a second Rebuild for a range already covered makes no request; a longer range extends from the oldest stored story rather than starting over. Stored stories carry only the normalised shape.
-- **AC-6** Reordering moves Bandcamp's own `li.story` elements and nothing else; play, buy, wishlist, follow, tag links and "more…" work on a moved card; Bandcamp order restores the original element order exactly. If Bandcamp refills the list on its own (its refresh), the receipt says the order was reset and offers Rebuild.
-- **AC-7** Orders: Newest first by story time; Times bought by how many loaded stories share the item; Supporters by supporter count; Price by price; Fans you follow by the number of followed fans in the item's stored supporter list, with items whose list is not yet known sorted after those that are.
-- **AC-8** Filters: Not in my collection uses the collection cache from 002; Purchasable and Albums only use the entry; Who bought hides stories by the buying fan's id; New only hides seen stories. Filters apply to the loaded set without a fetch.
-- **AC-9** The receipt states order, range, shown of total; when the feed ended before the range, it says so.
+- **AC-5** Rebuild first walks `olderStories` from the oldest stored story until the oldest is older than the range's start or the feed ends. It shares the background queue's single-request lease and its hourly budget, two seconds between calls, and never runs while the tab is hidden. Progress reads "Scanning · N of M days" in the receipt row, the footer button reads "Cancel scan", and either cancels. A rate limit or a network failure stops the walk with a cooldown and the row says so.
+- **AC-6** Walked stories persist per fan in a reduced shape (ids, dates, prices, flags; no names, titles or URLs), thirty-day window, capped; fan display names live in a separate capped directory keyed by fan id. A second Rebuild for a covered range makes no walk request; a longer range extends from the oldest stored story.
+- **AC-7** After the walk, Rebuild drives Bandcamp's own loader by scrolling to the bottom and waiting for cards, at least two seconds apart, until the list holds a card for every walked story in range, the loader reports the end, or the loaded count reaches the render cap; the row reads "Loading cards · N of M". Then the list is reordered and the page scrolled to the receipt.
+- **AC-8** Reordering moves Bandcamp's own `li.story` elements, never clones or re-creates them; play, buy, wishlist, follow, tag links and "more…" work on a moved card; Bandcamp's own infinite scroll still fires afterwards; Bandcamp order restores the original element order exactly. If Bandcamp refills the list on its own, the receipt says the order was reset and offers Rebuild.
+- **AC-9** Orders: Newest first by story time; Times bought by how many loaded stories share the item; Supporters by supporter count; Price by price; Fans you follow by the number of followed fans in the item's stored supporter list at Rebuild time, unknown lists after known ones. Lists arriving later never move cards; the receipt gains "Re-rank" and a count of lists known.
+- **AC-10** Filters: Not in my collection uses the collection cache from 002; Purchasable and Albums only use the story; Who bought hides stories by the buying fan's id; New only hides seen stories. The fan list shows the top twenty by count and folds the rest into "Everyone else".
+- **AC-11** The receipt states order, range, shown of total, names the active filters, says "Filtered" rather than "Reordered" when the order is Bandcamp's, and carries a note when the feed ended early, the render cap was reached, or the walk was cut short.
 
 Who bought what:
 
-- **AC-10** Every item in a loaded story enqueues one supporters task at priority 2, raised to 1 when its card is on screen; a track item also enqueues its album's task. One `initial` call asks for up to 500 supporters and pages with the `thumbs` call while more are available. The stored record per item is `{fanIds, total, complete, writtenAt}` and nothing else, with a thirty-day window and a cap with least-recently-used eviction.
-- **AC-11** The background queue's interval is two seconds and its hourly budget six hundred; the popup's line and the executor tests reflect the new numbers.
+- **AC-12** Every item behind a loaded card enqueues one supporters task at priority 2, raised to 1 when its card is on screen; a track item also enqueues its album's task. One `initial` call asks for up to 500 supporters and pages with the `thumbs` call while more are available, up to a page cap; the stored record per item is `{fanIds, total, complete, writtenAt, lastUsedAt}` and nothing else. The response is projected inside the adapter; names, usernames, tokens, comments and image ids never leave it.
+- **AC-13** The background queue's interval is two seconds and its hourly budget six hundred; the queue cap fits a full render cap of supporters tasks; the popup's line and the executor tests reflect the new numbers.
 
 Marks:
 
-- **AC-12** `StoryBadge` mounts on every story's art container in the top-right, in the same host layer as the track count, never overlapping it; `supporters` from the entry at once, `following` once the item's list is stored, computed as stored fan ids intersected with the followed-fans set from the collection cache.
+- **AC-14** One shadow host per story art holds both chips in a single row along the top edge, never overlapping; `StoryBadge` shows `supporters` from the story at once and `following` once the item's list is stored, computed as stored fan ids intersected with the followed-fans set from the collection cache.
 
 Seen:
 
-- **AC-13** When the page's player has played a story's featured track for ten cumulative seconds, that story is marked seen (key, time) in local storage. New only hides seen stories live. Mark all as seen marks every loaded story and shows an undo for eight seconds that restores the previous set.
+- **AC-15** When the page's player has played a story's track for ten cumulative seconds, that story is marked seen (key, time) in a per-fan seen record. New only hides seen stories live. Mark all as seen marks every loaded story and shows an undo that restores the previous set until the next rail action or navigation.
 
 Gates:
 
-- **AC-14** The content script is under 200 KB with Preact; every existing test passes without change beyond the runtime import.
-- **AC-15** Switch-off unmounts rail, receipt, progress row, badges and chips, restores Bandcamp's element order, and cancels a running walk. The persisted selection and stores are kept.
-- **AC-16** Every new Bandcamp call lives in `src/host/` with a recorded-fixture test; nothing new in storage carries a name, a URL or text from Bandcamp beyond the story shape 002 defined; the manifest lock is unchanged.
+- **AC-16** The content script is under 200 KB with Preact; every existing test passes without change beyond the runtime import.
+- **AC-17** Switch-off unmounts rail, receipt, badges and chips, restores Bandcamp's element order, and cancels a running Rebuild. The persisted selection and stores are kept.
+- **AC-18** Every new Bandcamp call and every new selector lives in `src/host/` with a fixture test; nothing new in storage carries a username, a URL, a title, a token or comment text; the walked-stories store, the fan directory, the supporters store and the seen store are marked local-only and never synced by a later spec. The manifest lock changes in exactly one way: `unlimitedStorage`, justified in `impl-spec.md`.
 
 ## The switch-off story
 
-Off restores Bandcamp's element order, removes every Bandpass node, and stops any walk in progress. Back on, the rail returns with its selection and offers Rebuild.
+Off restores Bandcamp's element order, removes every Bandpass node, and stops any Rebuild in progress. Back on, the rail returns with its selection, applies the live filters, and offers Rebuild.
 
 ## Out of scope
 
-The player, its drawers, wishlist and follow toggles, the server, track counts on track stories, custom artist domains, hiding Bandcamp's duplicated buyer comment.
+The player, its drawers, wishlist and follow toggles, the server, track counts on track stories, custom artist domains, hiding Bandcamp's duplicated buyer comment, the collapsed rail under 1423 px, a collapse control on the rail itself.
 
 ## Decided at clarification (2026-09-08)
 
 - Exact supporters through the background queue, kept per item, tracks combined with their album; queue interval two seconds (hourly budget raised to six hundred to match, a judgment call flagged in `decisions.md`).
-- Ranges 24h, 3d, 7d, 14d, 30d, walked in full with progress, no cap; walked stories cached per fan.
+- Ranges 24h, 3d, 7d, 14d, 30d, walked in full with progress; walked stories cached per fan.
 - Bandcamp's duplicated buyer comment left as is, logged for the designer.
 - Reordering moves Bandcamp's own cards.
+
+## What the review changed
+
+Four reviewers (project lead, host page, security, UX) on the clarified draft. Taken: the walk alone produced stories with no card to move, so Rebuild now has a second step that drives Bandcamp's own loader before reordering, and a render cap with a receipt note bounds how much page that is (the cap is a judgment call, set in `impl-spec.md`); Fans you follow ranks on what is stored and never re-sorts live, with Re-rank on the receipt; the walk shares the queue's lease and budget and stops on a rate limit instead of running unbounded beside it; supporters tasks are bounded by loaded cards, paging is capped, and the store has a byte budget with a stated eviction; `unlimitedStorage` is added rather than pretending the buyer lists fit in ten megabytes; walked stories lose names, titles and URLs, names move to a small directory, and all four new stores are declared never-synced; the seen record is per fan; the supporters response is projected inside the adapter and the fixture redacted; node moves only, an observer suppression flag, a `resize` dispatch so Bandcamp's waypoints refresh, and a node-set check for Bandcamp's refresh; a `src/host/player.ts` adapter for the ten-second rule with cumulative time and passive listeners; the story selector keys on Bandcamp's own innards rather than the absence of a BES class; filters apply live and only Order and Range dirty the rail; the rail scrolls inside a viewport-bounded height with a sticky footer, its host is first in tab order, its controls are real buttons, Mark all as seen has its own row, "Scanning…" became "Cancel scan", the progress row and the receipt are one node, both chips share one host, the receipt names filters and carries a note, ink on the ochre fill for contrast. Deliberately not taken: the collapsed rail under 1423 px and a collapse control (the page always loads in Bandcamp's order, so the narrow case is not a trap; both logged for the designer); ranking the first pass on Bandcamp's six thumbs (the person chose exact lists); rendering our own story cards (004's player is what would make them work); requiring a visible tab for the ten-second rule (played is played). Recorded as risks in `impl-spec.md`: 600 per hour is unmeasured against Bandcamp's 429 threshold, and Bandcamp's own code reloads the page when its poll fails.
 
 ## Open, needing a call before the work it touches
 

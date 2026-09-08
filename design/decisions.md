@@ -73,3 +73,38 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Why:** The person wants exact counts and the buyer lists kept.
 **Design system impact:** none to the kit; the "you follow" number may arrive a few seconds after the total, so the chip grows once. Worth a glance at the transition.
 
+
+### 2026-09-08 · The rail's controls become real buttons
+**Surface:** Host page (FilterRail)
+**Was:** Options, filters, fans and New only are `div role="button"` with `onClick` only; the solo control appears on hover.
+**Is:** Each control is a `<button>`; orders carry `aria-pressed`, filters, fans and New only `role="checkbox"` with `aria-checked`; Enter and Space work because the element is a button; solo is always rendered; the rail host is first in tab order and holds a polite live region.
+**Why:** A keyboard or touch user could not operate the rail at all (UX review, 003).
+**Design system impact:** Change the elements in `kit/FilterRail/FilterRail.jsx`; no visual change except the solo control's permanent presence at reduced weight.
+
+### 2026-09-08 · FilterRail learns Rebuild's states and Mark all as seen
+**Surface:** Host page (FilterRail)
+**Was:** Footer label hardcoded to `dirty ? 'Rebuild feed' : 'N of M'`; no prop for Mark all as seen, undo, scanning or cancel.
+**Is:** New props `onMarkAllSeen`, `undo { label, onUndo }`, `scanning { label, done, of }`, `onCancel`. While scanning the footer button reads "Cancel scan". Mark all as seen sits on its own row above the footer rule; the undo replaces it until the next rail action. Only Order and Range set `dirty`; filters, fans and New only apply live.
+**Why:** The footer's 194 px cannot hold three labels; "Scanning…" did not read as a cancel; two rules ("nothing until Rebuild" and "filters apply live") collided.
+**Design system impact:** Add the props to `FilterRail.d.ts` and the states to `card.html`; document the dirty rule in `docs/IMPLEMENTATION.md`.
+
+### 2026-09-08 · The receipt and the progress row are one node
+**Surface:** Host page (FeedReceipt)
+**Was:** A progress row above the list during the walk and a receipt after it, two nodes in one slot.
+**Is:** `FeedReceipt` gains `progress { label, done, of }`, `filtersLabel`, `note`, and a "Re-rank" action; it reads "Filtered" when no order is applied. One tier-2 treatment throughout, so nothing jumps when scanning ends.
+**Why:** Two banners swapping in the same slot moved the list and read as two things.
+**Design system impact:** Extend `FeedMarks.jsx` and its `.d.ts`; the walk's two phases ("Scanning · N of M days", "Loading cards · N of M") are both `progress`.
+
+### 2026-09-08 · Both chips share one host along the art's top edge
+**Surface:** Host page (StoryBadge, TrackCount)
+**Was:** Each chip pins its own corner with `position: absolute`; 002 mounted a full-art host for one chip.
+**Is:** One shadow host per art with a flex row; the chips accept `inline: true` and lay out statically, TrackCount left, StoryBadge right. Ink text on the ochre fill and ink for ochre-on-paper labels where the 4.5:1 line was missed.
+**Why:** Two hosts could not guarantee "never overlapping"; the contrast finding from 001 applied to the rail's Rebuild button and the receipt's action too.
+**Design system impact:** `inline` prop on both chips; colour swap on the Rebuild button, "None/All", "only" and "Bandcamp order". Mono digits for feed counts are accepted as a brand exception (audio data plus counts), noted in `BRAND.md` on the next sync.
+
+### 2026-09-08 · The collapsed rail under 1423 px is not built in 003
+**Surface:** Host page (FilterRail)
+**Was:** The 1423 px entry called for a collapsed ochre button between 1250 and 1423 px.
+**Is:** Below 1423 px nothing of the rail mounts. The page always loads in Bandcamp's order and live filters need no rail to be undone on reload, so the narrow case is not a trap. A collapse control on the rail itself is also deferred; the popup switch is the off control.
+**Why:** Scope; the person iterates at 1440 px and wider.
+**Design system impact:** none yet; the collapsed state stays drawn and waits for a spec.
