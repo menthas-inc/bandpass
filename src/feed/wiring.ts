@@ -16,6 +16,7 @@ import { mountBar, type BarHandle } from "../player/bar";
 import { startQueueControls } from "../player/queueControl";
 import { interceptPlay, pauseHostAudio } from "../host/takeover";
 import { setWishlisted, reflectWishlisted, isPurchased } from "../host/wishlist";
+import { setFollowing } from "../host/follow";
 import { stories } from "../host/feed";
 import type { PlayerView } from "../messages";
 import { invalidateCollection } from "./collectionCache";
@@ -78,6 +79,13 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
     if (wishlistOverride?.key === key) return wishlistOverride.on;
     return collectionCache?.wishlisted.includes(key) ?? false;
   };
+  // Followed artists: the page's own list at load, then whatever the person toggled here.
+  let followPending = false;
+  const followOverrides = new Map<number, boolean>();
+  const following = (): boolean | null => {
+    const bandId = view?.current?.bandId; if (!bandId) return null;
+    return followOverrides.get(bandId) ?? pageData.followingBands[String(bandId)] ?? false;
+  };
   let collectionCache: { wishlisted: string[] } | null = null;
   const refreshCollection = () => { void collection(fanId).then((c) => { collectionCache = c ? { wishlisted: c.wishlisted } : null; bar?.render(view!); }).catch(() => undefined); };
   let playerFetching = false;
@@ -93,10 +101,12 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
     getURL,
     onCommand: (c) => client.command(c),
     onWishlist: (kind) => { void toggleWishlist(kind); },
+    onFollow: () => { void toggleFollow(); },
     // The track link is the card's own; the release link comes with the release call and lives in the client's memory.
     onOpen: (kind) => { const url = kind === "release" ? client.releaseUrl(currentKey()) ?? cardFor(currentKey())?.itemUrl : cardFor(currentKey())?.itemUrl ?? client.releaseUrl(currentKey()); if (url) { try { window.open(url, "_blank", "noopener"); } catch { /* blocked */ } } },
     onQueueAll: () => { const c = view?.current; if (!c) return; for (const t of c.tracks) if (t.trackId !== c.trackId) client.command({ command: "queue", item: t }); },
     wishlisted,
+    following,
     hasLink: (kind) => Boolean(kind === "release" ? client.releaseUrl(currentKey()) ?? cardFor(currentKey())?.itemUrl : cardFor(currentKey())?.itemUrl ?? client.releaseUrl(currentKey())),
   });
   const toggleWishlist = async (kind: "track" | "release") => {
@@ -112,6 +122,19 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
     if (r.ok) { wishlistOverride = { key: c.storyKey, on }; reflectWishlisted(card?.collect ?? null, on); await invalidateCollection(fanId).catch(() => undefined); collectionCache = null; refreshCollection(); }
     else if (view) { view = { ...view, note: "Could not change the wishlist" }; }
     bar?.setWishlistPending(false);
+    if (view) bar?.render(view);
+  };
+  const toggleFollow = async () => {
+    const c = view?.current;
+    if (!c?.bandId || followPending) return;
+    const on = !following();
+    followPending = true; bar?.setFollowPending(true);
+    const r = await setFollowing({ fanId, bandId: c.bandId }, on, doc).catch(() => ({ ok: false as const }));
+    followPending = false;
+    if (import.meta.env.DEV) console.debug(`[bandpass] ${on ? "follow" : "unfollow"} artist: ${r.ok ? `ok (following=${String(r.value)})` : `failed (${"failure" in r ? r.failure.kind : "thrown"})`}`);
+    if (r.ok) followOverrides.set(c.bandId, r.value);
+    else if (view) view = { ...view, note: on ? "Could not follow this artist" : "Could not unfollow this artist" };
+    bar?.setFollowPending(false);
     if (view) bar?.render(view);
   };
   client.start();

@@ -1,0 +1,7 @@
+{
+  "note": "Hand-written from research/feed/FEED_REFERENCE.md (POST /fan_follow_band_cb, observed shape {ok, is_following}, 2026-09-08) and Bandcamp's Crumb.ajax protocol; the crumb is a placeholder. To be confirmed by one live follow-and-unfollow by the person before the toggle closes.",
+  "followed": { "ok": true, "is_following": true },
+  "unfollowed": { "ok": true, "is_following": false },
+  "challenge": { "error": "invalid_crumb", "crumb": "c" },
+  "refused": { "ok": false, "error": "not_allowed" }
+}

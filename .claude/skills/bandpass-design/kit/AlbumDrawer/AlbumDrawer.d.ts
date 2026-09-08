@@ -5,8 +5,13 @@ export interface AlbumDrawerProps {
   currentId?: number | string;
   columns?: number;
   wishlistPending?: boolean;
+  /** The person follows the artist; the button reads "Following" and is pressed. */
+  following?: boolean;
+  followPending?: boolean;
   onQueueAll?: () => void;
   onWishlist?: () => void;
+  /** Follow or unfollow the artist; omit to hide the button. */
+  onFollow?: () => void;
   onOpen?: () => void;
   onPlayTrack?: (track: object) => void;
 }

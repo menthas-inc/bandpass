@@ -79,3 +79,34 @@ describe("drawers and card controls (004 AC-5, AC-11)", () => {
     expect(container.textContent).toContain("Open the feed to resume");
   });
 });
+
+describe("follow control (004 AC-19)", () => {
+  afterEach(cleanup);
+  it("the bar's Follow is a pressed-state pill, 44 px, pending while it goes; hidden without a handler", () => {
+    const onFollow = vi.fn();
+    const { container, rerender } = render(<PlayerBar track={track} following={false} onFollow={onFollow} fixed={false} />);
+    const pill = container.querySelector<HTMLButtonElement>("button[aria-pressed]")!;
+    expect(pill.textContent).toBe("Follow");
+    expect(pill.getAttribute("aria-pressed")).toBe("false");
+    expect(pill.getAttribute("aria-label")).toBe("Follow Band");
+    expect(parseInt(pill.style.minHeight, 10)).toBeGreaterThanOrEqual(44);
+    fireEvent.click(pill);
+    expect(onFollow).toHaveBeenCalledTimes(1);
+    rerender(<PlayerBar track={track} following followPending onFollow={onFollow} fixed={false} />);
+    const on = container.querySelector<HTMLButtonElement>("button[aria-pressed]")!;
+    expect(on.textContent).toBe("Following");
+    expect(on.getAttribute("aria-pressed")).toBe("true");
+    expect(on.getAttribute("aria-busy")).toBe("true");
+    rerender(<PlayerBar track={track} fixed={false} />);
+    expect(container.querySelector("button[aria-pressed]")).toBeNull();
+  });
+  it("the album drawer's follow button reads the state and presses through", () => {
+    const onFollow = vi.fn();
+    const { container } = render(<AlbumDrawer album={{ title: "Album", artist: "Band" }} tracks={[{ id: 1, n: 1, title: "One", duration: 5 }]} following onFollow={onFollow} onWishlist={() => undefined} />);
+    const btn = container.querySelector<HTMLButtonElement>("button[aria-pressed]")!;
+    expect(btn.textContent).toBe("Following");
+    expect(btn.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(btn);
+    expect(onFollow).toHaveBeenCalledTimes(1);
+  });
+});

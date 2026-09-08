@@ -11,8 +11,8 @@ const NAMES = [/"username":\s*"(?!fan")/, /"name":\s*"(?!Fan Name")/];
 
 describe("recorded fixtures are redacted (AC-3, AC-14, AC-15)", () => {
   it("lists every fixture in the folder", () => {
-    expect(ALL.length).toBeGreaterThanOrEqual(8);
-    for (const f of ["pagedata.json", "feed-updates.json", "collection-summary.json", "tralbum-details.json", "supporters-initial.json", "supporters-thumbs.json", "feed.html", "player.html"]) expect(ALL).toContain(f);
+    expect(ALL.length).toBeGreaterThanOrEqual(10);
+    for (const f of ["pagedata.json", "feed-updates.json", "collection-summary.json", "tralbum-details.json", "supporters-initial.json", "supporters-thumbs.json", "feed.html", "player.html", "collect-item.json", "follow-band.json"]) expect(ALL).toContain(f);
   });
   it.each(readdirSync(dir).filter((f) => /\.(json|html)$/.test(f)))("%s carries no stream url, email or the fan's username", (f) => {
     const text = read(f);

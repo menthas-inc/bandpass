@@ -18,12 +18,15 @@ export interface BarDeps {
   getURL?: (p: string) => string;
   onCommand(c: PlayerCommand): void;
   onWishlist(kind: "track" | "release"): void;
+  onFollow(): void;
   onOpen(kind: "track" | "release"): void;
   onQueueAll(): void;
   wishlisted(): boolean;
+  /** Null when the artist is unknown: no follow control. */
+  following(): boolean | null;
   hasLink(kind: "track" | "release"): boolean;
 }
-export interface BarHandle { render(view: PlayerView): void; setWishlistPending(on: boolean): void; unmount(): void; mounted(): boolean }
+export interface BarHandle { render(view: PlayerView): void; setWishlistPending(on: boolean): void; setFollowPending(on: boolean): void; unmount(): void; mounted(): boolean }
 
 export function mountBar(doc: Document, deps: BarDeps): BarHandle {
   let host: HTMLElement | null = null;
@@ -32,6 +35,7 @@ export function mountBar(doc: Document, deps: BarDeps): BarHandle {
   let removeFonts: () => void = () => undefined;
   let drawer: Drawer = "none";
   let wishlistPending = false;
+  let followPending = false;
   let announce = "";
   let lastTrack = -1;
   let view: PlayerView | null = null;
@@ -40,11 +44,11 @@ export function mountBar(doc: Document, deps: BarDeps): BarHandle {
     if (!root || !view) return;
     try {
       const run = () => root!.render(renderBar(view!, {
-        drawer, wishlisted: deps.wishlisted(), wishlistPending, announce,
+        drawer, wishlisted: deps.wishlisted(), wishlistPending, following: deps.following(), followPending, announce,
         hasTrackLink: deps.hasLink("track"), hasReleaseLink: deps.hasLink("release"),
         onCommand: deps.onCommand,
         onDrawer: (d) => { const opening = d !== "none"; const wasOpen = drawer !== "none"; if (opening) opener = d; drawer = d; paint(); if (opening) focusDrawer(); else if (wasOpen) focusPill(); },
-        onWishlist: deps.onWishlist, onOpen: deps.onOpen, onQueueAll: deps.onQueueAll,
+        onWishlist: deps.onWishlist, onFollow: deps.onFollow, onOpen: deps.onOpen, onQueueAll: deps.onQueueAll,
       }));
       // Position ticks arrive four times a second: those render on Preact's own schedule; changes that focus or announce render at once.
       if (sync) flushSync(run); else run();
@@ -98,6 +102,7 @@ export function mountBar(doc: Document, deps: BarDeps): BarHandle {
       if (emptied) focusPill();
     },
     setWishlistPending(on) { wishlistPending = on; paint(); },
+    setFollowPending(on) { followPending = on; paint(); },
     unmount() {
       try { root?.unmount(); } catch { /* stale */ }
       root = null; host?.remove(); host = null; spacer?.remove(); spacer = null;

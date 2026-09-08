@@ -2,6 +2,10 @@
 
 Newest first. One block per `/usability-test` run.
 
+## Pending
+
+- 004 S7 (follow from the bar, 2026-09-08): the first live round trip of `fan_follow_band_cb` is the person's first press; check the artist's page afterwards.
+
 ## 2026-09-08 · 004 the player · run 1 (driver: Claude in Chrome, viewport 2056 × 1113 px, BES installed)
 
 **S1 Press play on a card: pass** (after three fixes found on the way, below). A click on Bandcamp's art control on a track story started Bandpass: the bar mounted at the bottom with art, "Endworld", transport, heart, open link and the mark; times ran 0:04 → 0:08; Bandcamp's own audio stayed paused with no source; the card's art row read "playing · 30 supporters"; the spacer sat at the end of `#pgBd`; the rail's height clears the bar; the live region read "Now playing Endworld by …". The release call took 516 ms once a press was allowed to preempt the background queue.

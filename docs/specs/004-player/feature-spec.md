@@ -14,11 +14,12 @@ Bandcamp's own player stops at every page load, plays one card at a time, and kn
 4. **Playback survives navigation.** Audio lives outside the page. Leaving the feed and coming back finds the same track at the same position, playing or paused as it was. Queue, run, current track and position persist across a browser restart as a paused player; the first press after that fetches a fresh stream, which needs the feed page open.
 5. **The album drawer** (`AlbumDrawer`): the release behind the current track with its full track list; play any track; queue all; wishlist the release; open the release on Bandcamp.
 6. **Wishlist.** The heart on the bar and the drawer's action add and remove the item from the person's Bandcamp wishlist through the page's own call, with a pending state while it goes; the card's own wishlist control follows; the collection cache is invalidated so the rail's "Not in my collection" follows too.
+6a. **Follow** (added 2026-09-08 after shipping, at the person's request). A Follow pill on the bar and a button in the album drawer follow and unfollow the current track's artist through the page's own call, with a pending state while it goes; the pill reads "Following" and is pressed when the person follows the artist, from the page's own list of followed artists at load and from what was toggled since.
 7. **Media keys.** Play/pause, next and previous from the keyboard media keys and the OS media widgets, with title, artist and art, if a spike shows the platform routes them to us (else 004.1).
 8. **Seen.** Ten cumulative seconds in the Bandpass player marks the story seen, the same rule and store as 003; while Bandpass owns play, Bandcamp's player no longer writes seen.
 9. **Streams.** Each play fetches the track's stream fresh, as the person's session, from the feed page; it is used for that play only and lives nowhere else. A track Bandcamp says is not streamable, or whose stream fails twice, is skipped with a word.
 
-Not in this spec: the bar on pages other than the feed (the popup covers control elsewhere), a volume control, lyrics, downloads, custom artist domains, the follow toggle (owned by no spec yet), the server.
+Not in this spec: the bar on pages other than the feed (the popup covers control elsewhere), a volume control, lyrics, downloads, custom artist domains, the server.
 
 ## Acceptance criteria
 
@@ -46,10 +47,11 @@ Drawers:
 - **AC-11** The Album drawer shows the current track's release (title, artist, label, year, art) and every track with its number and duration, the current one marked; play a track, queue all, wishlist the release (pending state), open the release on Bandcamp in a new tab; rows are buttons.
 - **AC-12** One drawer at a time; opening one overlays the feed and moves focus into it; Escape closes it and returns focus to its pill; the pills carry expanded state; the story list never moves.
 
-Wishlist and media keys:
+Wishlist, follow and media keys:
 
 - **AC-13** The heart reflects whether the item is wishlisted from the collection summary; pressing it posts through Bandcamp's own call with the crumb replayed from the isolated world, shows pending until the answer, then updates the card's own wishlist control's state classes and invalidates the collection cache. The crumb is held in a local variable only.
 - **AC-14** If the spike passes: media keys and the OS media widget control play/pause, next and previous and show title, artist and art; metadata is cleared on switch-off and unload.
+- **AC-19** (added 2026-09-08) The Follow pill on the bar and the album drawer's button reflect whether the person follows the current artist (the page's `following_bands` at load, then the toggles made here); pressing posts `fan_follow_band_cb` through Bandcamp's own call with the same crumb protocol as the wishlist, shows pending until the answer, then reads Bandcamp's `is_following`. A failure leaves the state as it was with a note. The pill is a real button with pressed state; it is absent when the artist is unknown.
 
 Seen and streams:
 
@@ -67,7 +69,7 @@ Off: audio stops and unloads, the offscreen document closes, the bar, spacer, ma
 
 ## Out of scope
 
-The bar outside the feed page, volume, lyrics, downloads, custom artist domains, the follow toggle, "update run" when the feed's order changes mid-run (press play again), the server (005).
+The bar outside the feed page, volume, lyrics, downloads, custom artist domains, "update run" when the feed's order changes mid-run (press play again), the server (005). The follow toggle was out of scope at shipping and added the same day (item 6a, AC-19).
 
 ## Decided at clarification (2026-09-08)
 

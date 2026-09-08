@@ -7,6 +7,10 @@ export interface PlayerBarProps {
   wishlisted?: boolean;
   /** The wishlist round trip is in flight. */
   wishlistPending?: boolean;
+  /** The person follows the track's artist; the Follow pill reads "Following" and is pressed. */
+  following?: boolean;
+  /** The follow round trip is in flight. */
+  followPending?: boolean;
   /** A stream is being fetched; the line reads "Loading…". */
   busy?: boolean;
   /** Restored from a previous session, paused; the line says so until play. */
@@ -27,6 +31,8 @@ export interface PlayerBarProps {
   onNext?: () => void;
   onSeek?: (seconds: number) => void;
   onWishlist?: () => void;
+  /** Follow or unfollow the artist; omit to hide the pill. */
+  onFollow?: () => void;
   /** Open the track on Bandcamp in a new tab; omit to hide the control. */
   onOpen?: () => void;
   onDrawer?: (drawer: 'none' | 'queue' | 'album') => void;

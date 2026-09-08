@@ -53,3 +53,12 @@ Feature: `docs/specs/004-player/`. Protocol: `docs/usability/README.md`.
 **Wants to:** switch Bandpass off, then on.
 **Done when:** audio stops, the bar, spacer, marks and Queue controls are gone, Bandcamp's play on a card works on the first click and plays through Bandcamp's player; back on, the bar returns paused where it was.
 **Must not:** a leftover `data-bandpass` node; a leftover offscreen document; media metadata left on the OS widget.
+
+## S7 · Follow the artist from the bar (added 2026-09-08)
+
+**Person:** same.
+**Starts at:** playing a track by an artist the person does not follow.
+**Wants to:** follow them without leaving the feed, then undo it.
+**Done when:** the pill goes pending then reads "Following" and is pressed; the artist's page shows them followed; pressing again reads "Follow" again; the album drawer's button agrees throughout.
+**Watch for:** the crumb round trip's delay; an artist already followed reading "Following" on the first load.
+**Must not:** a page reload; a state that contradicts Bandcamp's own page.

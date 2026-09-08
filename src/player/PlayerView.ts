@@ -11,12 +11,16 @@ export interface BarContext {
   drawer: Drawer;
   wishlisted: boolean;
   wishlistPending: boolean;
+  /** Null when the artist is unknown (no follow control). */
+  following: boolean | null;
+  followPending: boolean;
   announce: string;
   hasTrackLink: boolean;
   hasReleaseLink: boolean;
   onCommand(c: PlayerCommand): void;
   onDrawer(d: Drawer): void;
   onWishlist(kind: "track" | "release"): void;
+  onFollow(): void;
   onOpen(kind: "track" | "release"): void;
   onQueueAll(): void;
 }
@@ -30,6 +34,7 @@ export function barProps(view: PlayerView, ctx: BarContext): PlayerBarProps {
     track: c ? { id: c.trackId, title: c.title, artist: c.artist, album: c.album, artUrl: artUrl(c.artId, 3), duration: view.duration || c.duration } : {},
     position: view.position, buffered: view.buffered, playing: view.playing,
     wishlisted: ctx.wishlisted, wishlistPending: ctx.wishlistPending,
+    following: ctx.following ?? false, followPending: ctx.followPending,
     busy: view.busy, restored: view.restored, note: view.needsFeed ? "Open the feed to resume" : view.note, nextDisabled, announce: ctx.announce,
     queueCount: view.queue.length, albumCount: c && c.tracks.length > 1 ? c.tracks.length : 0,
     drawer: ctx.drawer,
@@ -38,6 +43,7 @@ export function barProps(view: PlayerView, ctx: BarContext): PlayerBarProps {
     onNext: () => ctx.onCommand({ command: "next" }),
     onSeek: (s) => ctx.onCommand({ command: "seek", position: Math.max(0, s) }),
     onWishlist: () => ctx.onWishlist("track"),
+    onFollow: ctx.following === null ? undefined : () => ctx.onFollow(),
     onOpen: ctx.hasTrackLink ? () => ctx.onOpen("track") : undefined,
     onDrawer: (d) => ctx.onDrawer(d),
   };
@@ -60,8 +66,10 @@ export function renderBar(view: PlayerView, ctx: BarContext) {
       tracks: c.tracks.map((t) => ({ id: t.trackId, n: t.num, title: t.title, duration: t.duration })),
       currentId: c.trackId,
       wishlistPending: ctx.wishlistPending,
+      following: ctx.following ?? false, followPending: ctx.followPending,
       onQueueAll: () => ctx.onQueueAll(),
       onWishlist: () => ctx.onWishlist("release"),
+      onFollow: ctx.following === null ? undefined : () => ctx.onFollow(),
       onOpen: ctx.hasReleaseLink ? () => ctx.onOpen("release") : undefined,
       onPlayTrack: (t: object) => ctx.onCommand({ command: "playTrack", trackId: (t as { id: number }).id }),
     });

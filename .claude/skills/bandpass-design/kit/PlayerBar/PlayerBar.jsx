@@ -13,14 +13,15 @@ function IconBtn({ children, onClick, title, on, pending, disabled }) {
     </button>
   );
 }
-function Pill({ children, onClick, on, controls }) {
+function Pill({ children, onClick, on, controls, pressed, label, pending }) {
   const [h, setH] = React.useState(false);
   return (
-    <button type="button" onClick={onClick} aria-expanded={on ? 'true' : 'false'} aria-controls={controls}
+    <button type="button" onClick={onClick} aria-expanded={controls ? (on ? 'true' : 'false') : undefined} aria-controls={controls}
+      aria-pressed={pressed === undefined ? undefined : pressed ? 'true' : 'false'} aria-label={label} aria-busy={pending ? 'true' : undefined}
       onMouseEnter={() => setH(true)} onMouseLeave={() => setH(false)}
       style={{
         ...micro, fontFamily: BP.ui, padding: '6px 10px', minHeight: 44, border: 0, cursor: 'pointer',
-        color: on ? BP.ink : BP.ochreLight,
+        color: on ? BP.ink : BP.ochreLight, opacity: pending ? .6 : 1,
         background: on ? (h ? '#f2ad48' : BP.ochreLight) : (h ? 'rgba(186,117,23,0.28)' : 'transparent'),
         boxShadow: on ? 'none' : `inset 0 0 0 1px ${BP.hairline}`,
       }}>{children}</button>
@@ -33,9 +34,9 @@ function Pill({ children, onClick, on, controls }) {
    in as children and open upward, overlaying the feed, never reflowing it. */
 export function PlayerBar({
   track = {}, position = 0, buffered = 0, playing = false, wishlisted = false, wishlistPending = false,
-  busy = false, restored = false, note, nextDisabled = false, announce,
+  following = false, followPending = false, busy = false, restored = false, note, nextDisabled = false, announce,
   queueCount = 0, albumCount = 0, drawer = 'none',
-  onPlayPause, onPrev, onNext, onSeek, onWishlist, onOpen, onDrawer,
+  onPlayPause, onPrev, onNext, onSeek, onWishlist, onFollow, onOpen, onDrawer,
   fixed = true, showMark = true, children,
 }) {
   const duration = track.duration || 0;
@@ -65,6 +66,7 @@ export function PlayerBar({
         </div>
         <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
           <IconBtn onClick={onWishlist} title={wishlisted ? 'In your wishlist' : 'Add to wishlist'} on={wishlisted} pending={wishlistPending}><IconHeart filled={wishlisted} /></IconBtn>
+          {onFollow ? <Pill on={following} pressed={following} pending={followPending} label={`Follow ${track.artist || 'this artist'}`} onClick={onFollow}>{following ? 'Following' : 'Follow'}</Pill> : null}
           {onOpen ? <IconBtn onClick={onOpen} title="Open on Bandcamp in a new tab"><IconExternal /></IconBtn> : null}
           {albumCount ? <Pill on={drawer === 'album'} controls="bp-drawer" onClick={() => onDrawer?.(drawer === 'album' ? 'none' : 'album')}>Album · {albumCount}</Pill> : null}
           {queueCount ? <Pill on={drawer === 'queue'} controls="bp-drawer" onClick={() => onDrawer?.(drawer === 'queue' ? 'none' : 'queue')}>Queue · {queueCount}</Pill> : null}

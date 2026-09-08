@@ -21,6 +21,7 @@ Test first, every task (QUAL-3). Two pre-work probes come first because two acce
 - [x] **B2** `src/host/streams.ts`: `fetchStreams` projection from `tralbum-details.json` with an injected placeholder URL; asserts `projectRelease` output is unchanged and URL-free; asserts only `https://*.bcbits.com` URLs pass. Test first. (AC-2, AC-16)
 - [x] **B3** `src/host/wishlist.ts`: the crumb protocol against `collect-item.json` (plain ok; 403 invalid_crumb then ok; two failures → failure without the crumb in it); `reflectWishlisted` toggles the class. Test first. (AC-13)
 - [x] **B4** `src/host/takeover.ts`: capture-phase interception on the list only; Bandcamp's bubbling handler never fires; sidebar previews untouched; remover restores the first click. `pauseHostAudio`. Test first. (AC-1, AC-17)
+- [x] **B6** (2026-09-08, after shipping) `src/host/crumb.ts` + `src/host/follow.ts`: the crumb protocol factored out of the wishlist adapter; `setFollowing` against `follow-band.json` (both states; challenge replayed once; refusal and bad ids never leak or post). Test first: `follow.test.ts`; the wishlist tests unchanged. (AC-19)
 - [x] **B5** `src/host/player.ts`: `onStart` and `enabled()`; the observer stands down when `body > audio` is not exactly one. Test first. (AC-3, AC-15)
 
 ## Phase C, the feed side
@@ -30,6 +31,7 @@ Test first, every task (QUAL-3). Two pre-work probes come first because two acce
 - [x] **C3** Kit changes (E1-style, logged): `PlayerBar` props and hit boxes, `Scrubber` focus, drawer rows as buttons, `NowPlaying`, `QueueButton`, `MiniPlayer`. Test first: `tests/kit-a11y.test.tsx` additions. (AC-5, AC-7, AC-11, AC-12)
 - [x] **C4** `src/player/bar.ts` + `PlayerView.ts`: mount, spacer, rail clearance, live region, drawers with focus and Escape, states (fetching, restored, end of feed, pending). Test first against `feed.html` with a fake port. (AC-7, AC-8, AC-10, AC-11, AC-12)
 - [x] **C5** `queueControl.ts` and `nowPlaying.ts`: per-card `li` host with a button; the mark in the art-marks row following the current story key. Test first. (AC-4, AC-5)
+- [x] **C7** (2026-09-08) Follow control: kit `PlayerBar` and `AlbumDrawer` props; `BarContext.following` (null hides it); `toggleFollow` in the wiring with the page's `followingBands` and per-artist overrides. Test first: `tests/kit-player.test.tsx` "follow control", `bar.test.ts` follow case. Live: the person's first press is the first live round trip (the probe was not run from the driver). (AC-19)
 - [x] **C6** Wiring in `src/feed/wiring.ts` and `src/content/run.ts`: takeover behind the switch, bar mount on first play or restored record, watcher on every bandcamp page; switch-off does AC-17. Extend `run.test.ts`. (AC-1, AC-3, AC-17)
 
 ## Phase D, popup and closing

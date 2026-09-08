@@ -15,7 +15,7 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
   let deps: BarDeps & { onCommand: ReturnType<typeof vi.fn<BarDeps["onCommand"]>> };
   beforeEach(() => {
     document.body.innerHTML = fixture; // the fixture carries #pgBd
-    deps = { onCommand: vi.fn<BarDeps["onCommand"]>(), onWishlist: vi.fn(), onOpen: vi.fn(), onQueueAll: vi.fn(), wishlisted: () => false, hasLink: () => true };
+    deps = { onCommand: vi.fn<BarDeps["onCommand"]>(), onWishlist: vi.fn(), onOpen: vi.fn(), onQueueAll: vi.fn(), onFollow: vi.fn(), wishlisted: () => false, following: () => false, hasLink: () => true };
   });
   afterEach(() => { document.body.innerHTML = ""; });
 
@@ -66,5 +66,31 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
     expect(sr.textContent).toContain("Open the feed to resume");
     bar.render(view({ current: null }));
     expect(document.querySelector(BAR_HOST_SELECTOR)).toBeNull();
+  });
+  it("the follow control reads the artist's state, presses through onFollow from the bar and the album drawer, and shows pending (AC-19)", async () => {
+    let following = false;
+    deps.following = () => following;
+    const bar = mountBar(document, deps);
+    bar.render(view());
+    const sr = document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!.shadowRoot!;
+    const follow = () => sr.querySelector<HTMLButtonElement>("button[aria-pressed]")!;
+    expect(follow().textContent).toBe("Follow");
+    expect(follow().getAttribute("aria-pressed")).toBe("false");
+    follow().click();
+    expect(deps.onFollow).toHaveBeenCalledTimes(1);
+    bar.setFollowPending(true);
+    expect(follow().getAttribute("aria-busy")).toBe("true");
+    following = true; bar.setFollowPending(false);
+    bar.render(view());
+    expect(follow().textContent).toBe("Following");
+    expect(follow().getAttribute("aria-pressed")).toBe("true");
+    expect(follow().getAttribute("aria-busy")).toBeNull();
+    const albumPill = Array.from(sr.querySelectorAll("button")).find((b) => b.textContent!.includes("Album"))!;
+    albumPill.click();
+    await new Promise((r) => setTimeout(r, 0));
+    const drawerFollow = sr.querySelector<HTMLButtonElement>("#bp-drawer button[aria-pressed]")!;
+    expect(drawerFollow.textContent).toBe("Following");
+    drawerFollow.click();
+    expect(deps.onFollow).toHaveBeenCalledTimes(2);
   });
 });

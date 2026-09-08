@@ -17,6 +17,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 
 ## Log
 
+### 2026-09-08 · Follow lives on the bar as a pressed pill, and in the album drawer
+**Surface:** Host page (PlayerBar, AlbumDrawer)
+**Was:** No follow control anywhere in Bandpass; the design system's bar had the heart, the open link and the two drawer pills.
+**Is:** A text pill between the heart and the open link, "Follow" at rest (hairline, ochre text) and "Following" when pressed (ochre fill, ink text), `aria-pressed`, named "Follow <artist>", 44 px tall; the same as a button in the album drawer's row before "Wishlist album".
+**Why:** The person asked for a follow toggle; the artist is what the bar is already about, and the pill vocabulary (hairline at rest, filled when on) is the one the drawers' pills use, so the state reads without a new glyph.
+**Design system impact:** `PlayerBar` gains `following`, `followPending`, `onFollow`; `AlbumDrawer` gains the same; the `Pill` takes `pressed`, `label`, `pending`. Update both cards.
+
 ### 2026-09-08 · Direction 1A: Bandpass stays in the margins
 **Surface:** Host page (feed)
 **Was:** Three candidates in the design system's `explorations/feed-directions.html`: 1A margins, 1B toolbar over the feed with the player docked in the sidebar, 1C a Bandpass route beside the feed.

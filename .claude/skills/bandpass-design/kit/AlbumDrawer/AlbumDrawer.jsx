@@ -2,14 +2,15 @@ import { BP, micro, numeric, hatch } from '../theme.js';
 import { IconMark } from '../Glyphs/Glyphs.jsx';
 import { fmt } from '../theme.js';
 
-function Btn({ children, onClick, solid, pending }) {
+function Btn({ children, onClick, solid, pending, pressed }) {
   const [h, setH] = React.useState(false);
-  return <button type="button" onClick={onClick} aria-busy={pending ? 'true' : undefined} onMouseEnter={() => setH(true)} onMouseLeave={() => setH(false)}
+  const on = solid || pressed;
+  return <button type="button" onClick={onClick} aria-busy={pending ? 'true' : undefined} aria-pressed={pressed === undefined ? undefined : pressed ? 'true' : 'false'} onMouseEnter={() => setH(true)} onMouseLeave={() => setH(false)}
     style={{
       ...micro, fontFamily: BP.ui, padding: '6px 10px', minHeight: 44, border: 0, cursor: 'pointer', opacity: pending ? .6 : 1,
-      color: solid ? BP.ink : BP.ochreLight,
-      background: solid ? (h ? '#f2ad48' : BP.ochreLight) : (h ? 'rgba(186,117,23,0.28)' : 'transparent'),
-      boxShadow: solid ? 'none' : `inset 0 0 0 1px ${BP.hairline}`,
+      color: on ? BP.ink : BP.ochreLight,
+      background: on ? (h ? '#f2ad48' : BP.ochreLight) : (h ? 'rgba(186,117,23,0.28)' : 'transparent'),
+      boxShadow: on ? 'none' : `inset 0 0 0 1px ${BP.hairline}`,
     }}>{children}</button>;
 }
 
@@ -28,7 +29,7 @@ function Track({ t, current, onPlay }) {
 
 /* The reason this drawer exists: a feed story shows one track, and you want to
    hear the other eight without leaving the page. */
-export function AlbumDrawer({ album = {}, tracks = [], currentId, columns = 2, wishlistPending = false, onQueueAll, onWishlist, onOpen, onPlayTrack }) {
+export function AlbumDrawer({ album = {}, tracks = [], currentId, columns = 2, wishlistPending = false, following = false, followPending = false, onQueueAll, onWishlist, onFollow, onOpen, onPlayTrack }) {
   const half = Math.ceil(tracks.length / columns);
   const ordered = [];
   for (let i = 0; i < half; i++) for (let c = 0; c < columns; c++) { const t = tracks[i + c * half]; if (t) ordered.push(t); }
@@ -49,6 +50,7 @@ export function AlbumDrawer({ album = {}, tracks = [], currentId, columns = 2, w
         </div>
         <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
           {onOpen ? <Btn onClick={onOpen}>Open on Bandcamp</Btn> : null}
+          {onFollow ? <Btn onClick={onFollow} pressed={following} pending={followPending}>{following ? 'Following' : 'Follow artist'}</Btn> : null}
           <Btn onClick={onWishlist} pending={wishlistPending}>Wishlist album</Btn>
           <Btn solid onClick={onQueueAll}>Queue all</Btn>
         </div>
