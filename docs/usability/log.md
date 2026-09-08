@@ -2,6 +2,22 @@
 
 Newest first. One block per `/usability-test` run.
 
+## 2026-09-08 · 004 the player · run 1 (driver: Claude in Chrome, viewport 2056 × 1113 px, BES installed)
+
+**S1 Press play on a card: pass** (after three fixes found on the way, below). A click on Bandcamp's art control on a track story started Bandpass: the bar mounted at the bottom with art, "Endworld", transport, heart, open link and the mark; times ran 0:04 → 0:08; Bandcamp's own audio stayed paused with no source; the card's art row read "playing · 30 supporters"; the spacer sat at the end of `#pgBd`; the rail's height clears the bar; the live region read "Now playing Endworld by …". The release call took 516 ms once a press was allowed to preempt the background queue.
+**S2 Let it run, then queue: pass.** Queue on a lower card read "Queued", the pill read "Queue · 1"; Next played the queued track and emptied the queue; Next again continued the run with the item after the pressed card; the queued card carried the playing chip after its story key was fixed. An album card pressed directly played from its featured track with "Album · 4"; the drawer listed the four tracks with the current one marked; a run reaching an eleven-track album played it through; the end read "End of the feed" with Next disabled and playback stopping after the last track.
+**S3 Leave and come back: pass for navigation; the rest pending the person.** Leaving the feed at 3:55 and returning found the bar playing at 4:03. Bandcamp's own player starting on an artist page (Bandpass should pause) could not be driven: the album page with two audio elements was too busy for the driver's script injection; the watcher was changed to cover both elements. Popup control and the restart restore need the person.
+**S4 Wishlist from the bar: pass.** First attempt answered 400 (no crumb); the page's crumbs were found in `meta#js-crumbs-data` and read from the isolated world; then add → 200 with the heart filled and the card's block `wishlisted`, remove → 200 and back.
+**S5 Drawers and keyboard: pass.** Opening the Album drawer moved focus inside; rows are buttons; picking a track played it; Escape closed the drawer and returned focus to the pill; ArrowRight on the scrubber seeked five seconds.
+**S6 Off means gone: pending the person** (the popup switch).
+**Media keys:** pending the person (one press while playing).
+
+Findings fixed during the run: the Queue control's shadow root was attached to an `li`, which Chrome refuses (moved to a span inside it); the mobile API's stream is Bandcamp's own signed `stream_redirect` on bandcamp.com, not a CDN url, so the url gate refused every track (allowed, `media-src` widened to that first hop); a play press waited behind the background queue's two-second slot and lost the lease race, up to twenty seconds (a press now preempts the queue and pauses the executor while it fetches); the bar showed the release call's label account as the artist (the card's artist wins); a queued track carried the previous story's key (its own now); the played set was lost on a worker restart (persisted); album pages have two Bandcamp audio elements (all watched, none in another extension's container).
+
+Observed rate: one release call per item reached, at two seconds or faster on a press; no 429.
+
+Open: the artist-page pause, the popup's control, the restart restore, media keys, switch-off, all with the person; a 13-inch viewport for the drawer; the driver's script injection stalls on album pages.
+
 ## 2026-09-08 · 003 rail and marks · run 1 (driver: Claude in Chrome, viewport 2056 × 1113 px, BES installed)
 
 **S1 Find the rail and hide one buyer: pass.** Rail at x 8, y 146 (the container's top), 216 px wide, bounded to the viewport. Unticking the top fan hid six of ten cards in place, no move, footer stayed a count (no dirty state), receipt read "Filtered · 1 fan hidden · 4 of 10 stories". Marks on all ten cards; after the collection summary answered they read "30 supporters · 2 you follow" and the like.
