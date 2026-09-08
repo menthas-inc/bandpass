@@ -7,6 +7,7 @@ import { rank, type RankContext } from "./ranking";
 const NOW = 1_000_000;
 const card = (i: number, key: string, fanId: number, type: "a" | "t" = key[0] as "a" | "t"): StoryCard => ({
   li: Object.assign(document.createElement("li"), { id: `c${i}` }), key, type, tralbumId: Number(key.slice(1)), bandId: 1, art: null, fanId, fanName: `Fan ${fanId}`,
+  fanImage: fanId === 5 ? "https://f4.bcbits.com/img/5_42.jpg" : null, supportedBy: null,
 });
 const walked = (key: string, fanId: number, over: Partial<WalkedStory> = {}): WalkedStory => ({
   key, storyType: "fp", storyDate: NOW - 100, fanId, itemType: key[0] as "a" | "t", itemId: Number(key.slice(1)), albumId: key[0] === "t" ? 900 : Number(key.slice(1)), bandId: 1, artId: 0, featuredTrackId: 0,
@@ -64,7 +65,8 @@ describe("rank (003 AC-9, AC-10, AC-11)", () => {
     const many = Array.from({ length: 25 }, (_, i) => card(10 + i, `t${100 + i}`, 1000 + i));
     const r = rank([...cards, ...many], data, sel({ fansOff: [6] }), ctx(), { fanCut: 20 });
     expect(r.fans.length).toBe(20);
-    expect(r.fans[0]).toEqual({ id: 5, name: "Fan 5", count: 2, on: true });
+    expect(r.fans[0]).toEqual({ id: 5, name: "Fan 5", count: 2, on: true, avatarUrl: "https://f4.bcbits.com/img/5_42.jpg" });
+    expect(r.fans[1]!.avatarUrl).toBeUndefined();
     expect(r.fans.find((f) => f.id === 6)!.on).toBe(false);
     expect(r.otherFans).toBe(9); // 4 fans behind the five cards plus 25, minus the cut of 20
     expect(r.otherCount).toBe(9);

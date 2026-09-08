@@ -61,7 +61,9 @@ function FanRow({ fan, onToggle, onOnly }) {
         title={`${fan.name} · ${fan.count} in this feed`}
         style={{ ...RESET, display: 'flex', alignItems: 'center', gap: 8, padding: '5px 4px 5px 11px', cursor: 'pointer', minWidth: 0 }}>
         <span style={CHECK(on)}></span>
-        <span style={{ width: 18, height: 18, flexShrink: 0, background: hatch(), opacity: on ? 1 : .4 }}></span>
+        {fan.avatarUrl
+          ? <img src={fan.avatarUrl} alt="" width="18" height="18" style={{ width: 18, height: 18, flexShrink: 0, objectFit: 'cover', display: 'block', opacity: on ? 1 : .4 }} />
+          : <span style={{ width: 18, height: 18, flexShrink: 0, background: hatch(), opacity: on ? 1 : .4 }}></span>}
         <span style={{ flexGrow: 1, minWidth: 0, font: `400 12px/1.35 ${BP.ui}`, color: on ? BP.ink : BP.muted, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', textDecoration: on ? 'none' : 'line-through' }}>{fan.name}</span>
         <span style={{ ...numeric, fontSize: 11, color: on ? BP.muted : '#b9b3a7', flexShrink: 0 }}>{fan.count}</span>
       </button>

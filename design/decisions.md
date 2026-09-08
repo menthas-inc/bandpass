@@ -136,3 +136,10 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Is:** A paper curtain (fixed, full page, under the rail) with the mark, "Loading cards · N of M", one line saying the page is scrolling on its own, and Cancel. It drops after the reorder, and the page returns to the top. The rail's receipt row shows the same progress throughout.
 **Why:** The person: the jitter is expected but not worth watching; show that Bandpass is building and hide the jumping.
 **Design system impact:** A new tier-1 piece not yet in the kit: add a `Curtain` component (paper at 0.96, ground panel with the ochre top edge) on the next sync; tokens only in the code today.
+
+### 2026-09-08 · The followed count moves under "supported by"; avatars in Who bought
+**Surface:** Host page (FeedMarks, FilterRail)
+**Was:** "+N others you follow" on the art chip; hatched squares beside the fans in the rail.
+**Is:** A `FollowedNote` line under Bandcamp's own "supported by" block: the mark and "+1 more you follow" in ink, nothing at one. The art chip keeps track count and supporters only. The rail's fan rows show the fan's avatar (Bandcamp's own 50 px thumb, drawn at 18 px) as an `<img>` element with an empty alt; the adapter accepts only `https://f4.bcbits.com/img/...`, so nothing else can reach the row, and nothing is stored.
+**Why:** The person: the followed count belongs with the supporters it describes, and faces make the buyer list scannable.
+**Design system impact:** New `FollowedNote` in `kit/FeedMarks`; `StoryBadge`'s default label is "more you follow" and Bandpass no longer passes it `following`; `FanRow` renders `avatarUrl` as an `<img>` (the CSS `url()` interpolation is gone). `card.html` for FeedMarks wants the note drawn beside the art on the next sync.

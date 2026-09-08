@@ -17,7 +17,7 @@ export interface RankContext {
   seen: Seen;
 }
 export interface RankOptions { fanCut?: number }
-export interface FanRow { id: number; name: string; count: number; on: boolean }
+export interface FanRow { id: number; name: string; count: number; on: boolean; avatarUrl?: string }
 export interface Ranked {
   ordered: HTMLElement[];
   hidden: Set<HTMLElement>;
@@ -86,15 +86,16 @@ export function rank(cards: StoryCard[], walked: WalkedStory[], selection: Selec
   const ordered = rows.slice().sort(sorters[selection.order]);
 
   // Fans behind the loaded cards, ranked by count; names from the cards themselves.
-  const counts = new Map<number, { name: string; count: number }>();
+  const counts = new Map<number, { name: string; count: number; avatarUrl?: string }>();
   for (const r of rows) {
     if (!r.card.fanId) continue;
     const e = counts.get(r.card.fanId) ?? { name: r.card.fanName, count: 0 };
     e.count++;
     if (!e.name) e.name = r.card.fanName;
+    if (!e.avatarUrl && r.card.fanImage) e.avatarUrl = r.card.fanImage;
     counts.set(r.card.fanId, e);
   }
-  const rankedFans = Array.from(counts, ([id, e]) => ({ id, name: e.name, count: e.count })).sort((a, b) => b.count - a.count || a.id - b.id);
+  const rankedFans = Array.from(counts, ([id, e]) => ({ id, name: e.name, count: e.count, ...(e.avatarUrl ? { avatarUrl: e.avatarUrl } : {}) })).sort((a, b) => b.count - a.count || a.id - b.id);
   const top = rankedFans.slice(0, fanCut);
   const tail = rankedFans.slice(fanCut);
   const topIds = new Set(top.map((f) => f.id));

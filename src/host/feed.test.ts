@@ -113,6 +113,21 @@ describe("stories (003 AC-8, AC-18)", () => {
     expect(all[0]!.fanId).toBe(Number(all[0]!.li.dataset.storyFanId));
     expect(all[0]!.fanId).toBeGreaterThan(0);
     expect(all[0]!.fanName.length).toBeGreaterThan(0);
+    expect(all[0]!.supportedBy?.classList.contains("collected-by")).toBe(true);
+  });
+  it("takes the fan's avatar only from Bandcamp's image host (003 tweak)", async () => {
+    const { stories } = await import("./feed");
+    const doc = feedDocument();
+    const list = findStoryList(doc)!;
+    const imgs = list.querySelectorAll<HTMLImageElement>(":scope > li.story > .story-sidebar img.fan-image");
+    imgs[0]!.setAttribute("src", "https://f4.bcbits.com/img/0012345_42.jpg");
+    imgs[1]!.setAttribute("src", "https://evil.example/img/x.jpg");
+    imgs[2]!.setAttribute("src", "javascript:alert(1)");
+    const all = stories(list);
+    expect(all[0]!.fanImage).toBe("https://f4.bcbits.com/img/0012345_42.jpg");
+    expect(all[1]!.fanImage).toBeNull();
+    expect(all[2]!.fanImage).toBeNull();
+    expect(all[3]!.fanImage).toBeNull(); // the fixture strips image sources
   });
   it("keeps a Bandcamp story that Bandcamp Enhancement Suite has tagged, and skips a row it inserted", async () => {
     const { stories } = await import("./feed");

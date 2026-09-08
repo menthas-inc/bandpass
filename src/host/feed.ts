@@ -63,6 +63,10 @@ export interface StoryCard {
   fanId: number;
   /** The fan's display name as Bandcamp prints it on the card; "" when absent. Read, never stored. */
   fanName: string;
+  /** The fan's avatar as Bandcamp prints it, only from Bandcamp's image host; null otherwise. Read, never stored. */
+  fanImage: string | null;
+  /** Bandcamp's "supported by" block beside the art; the follow note mounts under it. */
+  supportedBy: HTMLElement | null;
 }
 /** An album story on the page: what the track-count mark needs and nothing more. */
 export type AlbumStory = StoryCard & { type: "a" };
@@ -75,6 +79,14 @@ const STORY_ART = ".tralbum-art-container";
 const UNMARKABLE = ".subscription-item";
 const markable = (art: HTMLElement | null): HTMLElement | null => (art && !art.closest(UNMARKABLE) ? art : null);
 const FAN_NAME = ".story-title a.fan-name";
+const FAN_IMAGE = ":scope > .story-sidebar img.fan-image";
+const SUPPORTED_BY = ".collected-by";
+// Bandcamp serves avatars from one image host; anything else is not an avatar we will show.
+const IMAGE_HOST = /^https:\/\/f4\.bcbits\.com\/img\/[A-Za-z0-9_./-]+$/;
+const fanImageOf = (li: HTMLElement): string | null => {
+  const src = li.querySelector<HTMLImageElement>(FAN_IMAGE)?.getAttribute("src") ?? "";
+  return IMAGE_HOST.test(src) ? src : null;
+};
 
 const int = (v: string | undefined): number | null => (v && /^\d{1,16}$/.test(v) ? Number(v) : null);
 
@@ -93,6 +105,8 @@ export function stories(list: HTMLOListElement): StoryCard[] {
       li, key: `${type}${tralbumId}`, type, tralbumId, bandId, art: markable(item.querySelector<HTMLElement>(STORY_ART)),
       fanId: int(li.dataset.storyFanId) ?? 0,
       fanName: (item.querySelector(FAN_NAME)?.textContent ?? "").trim(),
+      fanImage: fanImageOf(li),
+      supportedBy: item.querySelector<HTMLElement>(SUPPORTED_BY),
     });
   }
   return out;

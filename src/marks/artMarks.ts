@@ -6,7 +6,7 @@
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
-import { StoryBadge, TrackCount } from "@kit/FeedMarks/FeedMarks";
+import { FollowedNote, StoryBadge, TrackCount } from "@kit/FeedMarks/FeedMarks";
 import { findStoryList, observeStories, stories, type StoryCard } from "../host/feed";
 import type { Release } from "../host/release";
 import type { Task } from "../scheduler/queue";
@@ -15,6 +15,7 @@ import type { FeedInfo } from "../feed/info";
 import { debounce } from "../feed/debounce";
 
 export const MARKS_HOST_SELECTOR = '[data-bandpass="art-marks"]';
+export const NOTE_HOST_SELECTOR = '[data-bandpass="follow-note"]';
 
 export interface ArtMarksDeps {
   enqueue(task: Task): Promise<void>;
@@ -33,7 +34,7 @@ function debug(message: string): void {
   if (import.meta.env.DEV) console.debug(`[bandpass] art marks: ${message}`);
 }
 
-interface Marks { trackCount?: number; supporters?: number; following?: number }
+interface Marks { trackCount?: number; supporters?: number }
 
 export function startArtMarks(doc: Document, deps: ArtMarksDeps): () => void {
   const list = findStoryList(doc);
@@ -80,13 +81,40 @@ export function startArtMarks(doc: Document, deps: ArtMarksDeps): () => void {
     entry.host.remove();
   };
 
+  // On the art: track count and supporters. The followed count goes under "supported by" instead.
   const view = (card: StoryCard, m: Marks) => createElement(
     "div",
     { style: { display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 4, pointerEvents: "none" } },
     createElement(TrackCount, { count: m.trackCount, itemType: card.type === "a" ? "album" : "track", inline: true }),
     createElement("span", { style: { flex: "1 1 auto" } }),
-    createElement(StoryBadge, { supporters: m.supporters, following: m.following, inline: true }),
+    createElement(StoryBadge, { supporters: m.supporters, inline: true }),
   );
+
+  const notes = new Map<string, { host: HTMLElement; root: Root; last: number }>();
+  const unmountNote = (id: string) => {
+    const n = notes.get(id);
+    if (!n) return;
+    try { n.root.unmount(); } catch { /* stale */ }
+    notes.delete(id);
+    n.host.remove();
+  };
+  const noteFor = (card: StoryCard, following: number | undefined) => {
+    const id = card.key + "@" + card.fanId;
+    const more = following !== undefined && following > 1 ? following : 0;
+    const existing = notes.get(id);
+    if (!more || !card.supportedBy) { if (existing) unmountNote(id); return; }
+    if (existing && existing.host.isConnected && card.supportedBy.contains(existing.host)) {
+      if (existing.last !== more) { existing.last = more; flushSync(() => existing.root.render(createElement(FollowedNote, { following: more }))); }
+      return;
+    }
+    if (existing) unmountNote(id);
+    const host = doc.createElement("div");
+    host.setAttribute("data-bandpass", "follow-note");
+    const root = createRoot(host.attachShadow({ mode: "open" }));
+    notes.set(id, { host, root, last: more });
+    flushSync(() => root.render(createElement(FollowedNote, { following: more })));
+    card.supportedBy.append(host);
+  };
 
   /** One host per card; re-renders in place when the marks change, mounts when the card is new or rebuilt. */
   const mountFor = (card: StoryCard, m: Marks) => {
@@ -116,6 +144,9 @@ export function startArtMarks(doc: Document, deps: ArtMarksDeps): () => void {
       const ours = new Set(Array.from(roots.values(), (r) => r.host));
       for (const host of doc.querySelectorAll<HTMLElement>(MARKS_HOST_SELECTOR)) if (!ours.has(host)) host.remove();
       for (const [key, entry] of roots) if (!entry.host.isConnected) unmountKey(key);
+      const ourNotes = new Set(Array.from(notes.values(), (n) => n.host));
+      for (const host of doc.querySelectorAll<HTMLElement>(NOTE_HOST_SELECTOR)) if (!ourNotes.has(host)) host.remove();
+      for (const [id, n] of notes) if (!n.host.isConnected) unmountNote(id);
       current = stories(list);
       const keys = new Set<string>();
       for (const c of current) { keys.add(c.key); const a = c.type === "t" ? deps.info.albumIdOf(c.key) : undefined; if (a) keys.add(`a${a}`); }
@@ -144,9 +175,10 @@ export function startArtMarks(doc: Document, deps: ArtMarksDeps): () => void {
           for (const id of ids) if (followed.has(id)) following++;
         }
         const supporters = own?.total ?? deps.info.supportersOf(card.key);
-        const marks: Marks = { trackCount: release && release.trackCount >= 2 ? release.trackCount : undefined, supporters, following };
-        if (marks.trackCount === undefined && marks.supporters === undefined && marks.following === undefined) unmountKey(card.key + "@" + card.fanId);
+        const marks: Marks = { trackCount: release && release.trackCount >= 2 ? release.trackCount : undefined, supporters };
+        if (marks.trackCount === undefined && marks.supporters === undefined) unmountKey(card.key + "@" + card.fanId);
         else mountFor(card, marks);
+        noteFor(card, following);
       }
       debug(`scan: ${current.length} cards, ${roots.size} hosts, ${lists.size} lists`);
     } catch (e) {
@@ -164,6 +196,7 @@ export function startArtMarks(doc: Document, deps: ArtMarksDeps): () => void {
     stopped = true;
     for (const c of cleanups.splice(0)) { try { c(); } catch { /* best effort */ } }
     for (const key of Array.from(roots.keys())) unmountKey(key);
-    for (const host of doc.querySelectorAll<HTMLElement>(MARKS_HOST_SELECTOR)) host.remove();
+    for (const id of Array.from(notes.keys())) unmountNote(id);
+    for (const host of doc.querySelectorAll<HTMLElement>(`${MARKS_HOST_SELECTOR}, ${NOTE_HOST_SELECTOR}`)) host.remove();
   };
 }

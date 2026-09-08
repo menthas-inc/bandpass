@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Release } from "../host/release";
 import type { CollectorsEntry } from "../feed/collectorsStore";
 import { createFeedInfo } from "../feed/info";
-import { MARKS_HOST_SELECTOR, startArtMarks, type ArtMarksDeps } from "./artMarks";
+import { MARKS_HOST_SELECTOR, NOTE_HOST_SELECTOR, startArtMarks, type ArtMarksDeps } from "./artMarks";
 
 const fixture = readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/feed.html"), "utf8");
 const rel = (id: number, tracks: number): Release => ({ key: `a${id}`, type: "a", id, albumId: id, bandId: 1, title: "T", artist: "A", trackCount: tracks, tracks: [], artId: 0, label: "", releaseDate: 0 });
@@ -85,10 +85,10 @@ describe("art marks (003 AC-12, AC-14)", () => {
     expect(first.getAttribute("aria-hidden")).toBe("true");
     expect(first.shadowRoot!.textContent).toContain("9 tracks");
     expect(first.shadowRoot!.textContent).toContain("3 supporters");
-    expect(first.shadowRoot!.textContent).not.toContain("you follow"); // one followed buyer is the story itself
+    expect(first.shadowRoot!.textContent).not.toContain("you follow"); // the followed count lives under "supported by", and one is the story itself
+    expect(document.querySelectorAll(NOTE_HOST_SELECTOR).length).toBe(0);
     expect(hosts[1]!.shadowRoot!.textContent).not.toContain("tracks");
     expect(hosts[1]!.shadowRoot!.textContent).toContain("1 supporters");
-    expect(hosts[1]!.shadowRoot!.textContent).not.toContain("you follow");
     stop();
     expect(document.querySelectorAll(MARKS_HOST_SELECTOR).length).toBe(0);
   });
@@ -112,7 +112,12 @@ describe("art marks (003 AC-12, AC-14)", () => {
     await new Promise((r) => setTimeout(r, 0));
     const hosts = document.querySelectorAll<HTMLElement>(MARKS_HOST_SELECTOR);
     expect(hosts.length).toBe(1);
-    expect(hosts[0]!.shadowRoot!.textContent).toContain("+1 others you follow");
+    expect(hosts[0]!.shadowRoot!.textContent).not.toContain("you follow");
+    const notes = document.querySelectorAll<HTMLElement>(NOTE_HOST_SELECTOR);
+    expect(notes.length).toBe(1);
+    expect(notes[0]!.parentElement!.classList.contains("collected-by")).toBe(true);
+    expect(notes[0]!.shadowRoot!.textContent).toContain("+1 more you follow");
     stop();
+    expect(document.querySelectorAll(NOTE_HOST_SELECTOR).length).toBe(0);
   });
 });

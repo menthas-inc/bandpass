@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render } from "@testing-library/preact";
 import { FilterRail } from "@kit/FilterRail/FilterRail";
-import { FeedReceipt, StoryBadge, TrackCount } from "@kit/FeedMarks/FeedMarks";
+import { FeedReceipt, FollowedNote, StoryBadge, TrackCount } from "@kit/FeedMarks/FeedMarks";
 
 const base = {
   orders: [{ id: "newest", label: "Newest first" }, { id: "following", label: "Fans you follow" }],
@@ -9,7 +9,7 @@ const base = {
   ranges: [{ id: "24h", label: "24h" }, { id: "7d", label: "7d" }],
   range: "24h",
   filters: [{ id: "albums", label: "Albums only", on: false }],
-  fans: [{ id: 5, name: "<img src=x onerror=alert(1)> \"Quote\"", count: 3, on: true }, { id: 6, name: "B", count: 1, on: false }],
+  fans: [{ id: 5, name: "<img src=x onerror=alert(1)> \"Quote\"", count: 3, on: true }, { id: 6, name: "B", count: 1, on: false, avatarUrl: "https://f4.bcbits.com/img/6_42.jpg" }],
   otherFans: 4, otherCount: 9, shown: 10, total: 12,
 };
 
@@ -45,10 +45,17 @@ describe("FilterRail accessibility (003 AC-4)", () => {
     first.focus();
     expect(document.activeElement === first || first.shadowRoot === null).toBe(true);
   });
-  it("renders a hostile fan name as text only", () => {
+  it("renders a hostile fan name as text only, and an avatar as an img element with an empty alt", () => {
     const { container } = render(<FilterRail {...base} />);
-    expect(container.querySelector("img")).toBeNull();
+    const imgs = container.querySelectorAll("img");
+    expect(imgs.length).toBe(1);
+    expect(imgs[0]!.getAttribute("src")).toBe("https://f4.bcbits.com/img/6_42.jpg");
+    expect(imgs[0]!.getAttribute("alt")).toBe("");
     expect(container.textContent).toContain('<img src=x onerror=alert(1)> "Quote"');
+  });
+  it("FollowedNote counts the others, nothing at one", () => {
+    const { container } = render(<div><FollowedNote following={3} /><FollowedNote following={1} /></div>);
+    expect(container.textContent).toBe("+2 more you follow");
   });
   it("footer always reads Rebuild feed (filled when dirty), Cancel scan while scanning; undo replaces Mark all as seen; the receipt rides inside", () => {
     const onApply = vi.fn(), onCancel = vi.fn(), onUndo = vi.fn();
@@ -101,7 +108,7 @@ describe("FeedReceipt and chips (003 AC-11, AC-14)", () => {
     expect(chips.length).toBe(2);
     for (const c of chips) { expect((c as HTMLElement).style.position).toBe("static"); expect((c as HTMLElement).style.pointerEvents).toBe("none"); }
     expect(container.textContent).toContain("1 234 supporters");
-    expect(container.textContent).toContain("+6 others you follow");
+    expect(container.textContent).toContain("+6 more you follow");
     const { container: one } = render(<StoryBadge inline supporters={5} following={1} />);
     expect(one.textContent).toContain("5 supporters");
     expect(one.textContent).not.toContain("you follow");

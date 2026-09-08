@@ -11,6 +11,14 @@ export interface StoryBadgeProps {
 /** Renders nothing when both counts are absent. */
 export declare function StoryBadge(props: StoryBadgeProps): JSX.Element | null;
 
+export interface FollowedNoteProps {
+  /** Followed fans among the item's buyers, the story's own included; renders "+N-1 more you follow", nothing at one or fewer. */
+  following?: number;
+  label?: string;
+}
+/** Mounts under Bandcamp's "supported by" block, beside the art. */
+export declare function FollowedNote(props: FollowedNoteProps): JSX.Element | null;
+
 export interface TrackCountProps {
   /** Tracks on the release. Renders nothing under two. */
   count?: number;

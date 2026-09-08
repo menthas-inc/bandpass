@@ -46,7 +46,7 @@ Who bought what:
 
 Marks:
 
-- **AC-14** One shadow host per story art holds both chips in a single row along the top edge, never overlapping; `StoryBadge` shows `supporters` from the story at once and, once the item's list is stored, the followed buyers beyond the story's own as "+N others you follow" (nothing when the story's buyer is the only one), computed as stored fan ids intersected with the followed-fans set from the collection cache.
+- **AC-14** One shadow host per story art holds both chips in a single row along the top edge, never overlapping; `StoryBadge` shows `supporters` from the story at once. Once the item's list is stored, the followed buyers beyond the story's own appear under Bandcamp's "supported by" block as "+N more you follow" (`FollowedNote`; nothing when the story's buyer is the only one), computed as stored fan ids intersected with the followed-fans set from the collection cache. The rail's Who bought rows show each fan's avatar as Bandcamp prints it, from Bandcamp's image host only, as an `<img>`.
 
 Seen:
 

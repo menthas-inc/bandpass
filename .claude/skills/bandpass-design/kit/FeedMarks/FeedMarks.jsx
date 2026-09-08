@@ -14,7 +14,7 @@ const group = (n) => (n == null ? '' : String(n).replace(/\B(?=(\d{3})+(?!\d))/g
    Total supporters first, then the slice of them you follow. Every story is in the
    feed because someone you follow bought it, so one is the floor and says nothing;
    the chip speaks only of the others: "+2 others you follow". */
-export function StoryBadge({ supporters, following, label = 'others you follow', corner = 'top-right', inline = false }) {
+export function StoryBadge({ supporters, following, label = 'more you follow', corner = 'top-right', inline = false }) {
   const others = following != null && following > 1 ? following - 1 : null;
   if (supporters == null && others == null) return null;
   const pos = corner === 'top-left' ? { top: 0, left: 0 } : { top: 0, right: 0 };
@@ -24,6 +24,19 @@ export function StoryBadge({ supporters, following, label = 'others you follow',
       {supporters != null ? <span style={{ ...mono, color: BP.paper }}>{group(supporters)} supporters</span> : null}
       {supporters != null && others != null ? <span style={{ ...mono, color: 'rgba(241,239,232,.35)' }}>·</span> : null}
       {others != null ? <span style={{ ...mono, color: BP.ochreLight }}>+{others} {label}</span> : null}
+    </div>
+  );
+}
+
+/* Tier 3 — a line under Bandcamp's own "supported by": how many more of the buyers
+   you follow, beyond the one whose story this is. Nothing when there are none. */
+export function FollowedNote({ following, label = 'more you follow' }) {
+  const more = following != null && following > 1 ? following - 1 : 0;
+  if (!more) return null;
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6, fontFamily: BP.ui }}>
+      <IconMark size={11} />
+      <span style={{ font: `500 12px/1.3 ${BP.ui}`, color: BP.ink }}>+{more} {label}</span>
     </div>
   );
 }
