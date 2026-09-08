@@ -63,7 +63,9 @@ export function startTrackCounts(doc: Document, deps: TrackCountDeps): () => voi
     const host = doc.createElement("div");
     host.setAttribute("data-bandpass", "track-count");
     host.setAttribute("aria-hidden", "true");
-    Object.assign(host.style, { position: "absolute", top: "0", left: "0", zIndex: "2", pointerEvents: "none" });
+    // The host is a transparent layer the size of the art, so the kit's absolutely
+    // positioned chip has the art as its containing block and lays out on one line.
+    Object.assign(host.style, { position: "absolute", top: "0px", right: "0px", bottom: "0px", left: "0px", zIndex: "2", pointerEvents: "none" });
     const root = createRoot(host.attachShadow({ mode: "open" }));
     roots.set(story.key, { host, root });
     flushSync(() => root.render(createElement(TrackCount, { count: release.trackCount, itemType: "album", corner: "top-left" })));

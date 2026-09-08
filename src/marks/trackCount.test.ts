@@ -64,6 +64,7 @@ describe("track count marks", () => {
     const host = hosts[0]!;
     expect(host.parentElement!.classList.contains("tralbum-art-container")).toBe(true);
     expect(host.style.pointerEvents).toBe("none");
+    expect([host.style.top, host.style.right, host.style.bottom, host.style.left]).toEqual(["0px", "0px", "0px", "0px"]);
     expect(host.getAttribute("aria-hidden")).toBe("true");
     expect(host.shadowRoot!.textContent).toContain("9 tracks");
     expect(document.querySelectorAll("li.story .story-innards[data-itemtype='t'] " + CHIP_HOST_SELECTOR).length).toBe(0);
