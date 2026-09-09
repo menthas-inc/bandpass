@@ -77,7 +77,7 @@ describe("startBandpass", () => {
     const items = document.querySelectorAll<HTMLElement>("ol#story-list > li.story > .story-innards");
     items[0]!.dataset.itemtype = "a";
     const id = Number(items[0]!.dataset.tralbumid);
-    await fakeBrowser.storage.local.set({ [`release:a${id}`]: { writtenAt: Date.now(), lastUsedAt: Date.now(), release: { key: `a${id}`, type: "a", id, albumId: id, bandId: 1, title: "", artist: "", trackCount: 7, tracks: [], artId: 0, label: "", releaseDate: 0 } } });
+    await fakeBrowser.storage.local.set({ [`release:a${id}`]: { v: 2, writtenAt: Date.now(), lastUsedAt: Date.now(), release: { key: `a${id}`, type: "a", id, albumId: id, bandId: 1, title: "", artist: "", trackCount: 7, tracks: [], artId: 0, label: "", releaseDate: 0 } } });
     // The marks wait for the collection summary (followed fans); a fresh cache answers without a request.
     await fakeBrowser.storage.local.set({ "collection:1": { writtenAt: Date.now(), owned: [], wishlisted: [], following: [] } });
     // Background off, so the only request this test could see would be the marks fetching the collection.

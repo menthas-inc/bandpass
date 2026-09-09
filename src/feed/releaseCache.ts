@@ -16,13 +16,15 @@ const ReleaseSchema = z.object({
   // The minimums and the currency (005); absent on entries written before them.
   price: z.optional(z.number()), currency: z.optional(z.string().check(z.regex(/^[A-Z]{3}$/))), purchasable: z.optional(z.boolean()),
 });
-const Entry = z.object({ writtenAt: z.number(), lastUsedAt: z.number(), release: ReleaseSchema });
+/** Bumped when the projection's meaning changes (2: buyability from has_digital_download, 2026-09-09); older entries read as misses and are re-projected once. */
+const PROJECTION = 2;
+const Entry = z.object({ v: z.optional(z.number()), writtenAt: z.number(), lastUsedAt: z.number(), release: ReleaseSchema });
 
 export async function getRelease(key: string, now = Date.now()): Promise<Release | null> {
   try {
     const raw = await browser.storage.local.get(PREFIX + key);
     const p = Entry.safeParse(raw[PREFIX + key]);
-    if (!p.success || now - p.data.writtenAt > SCHEDULER.releaseTtlMs) return null;
+    if (!p.success || p.data.v !== PROJECTION || now - p.data.writtenAt > SCHEDULER.releaseTtlMs) return null;
     if (now - p.data.lastUsedAt > 60_000) void browser.storage.local.set({ [PREFIX + key]: { ...p.data, lastUsedAt: now } }).catch(() => undefined);
     return p.data.release;
   } catch {
@@ -45,7 +47,7 @@ export async function putRelease(release: Release, now = Date.now()): Promise<vo
     const drop = sorted.slice(0, entries.length - SCHEDULER.releaseCap + 1).map((e) => e.k);
     await browser.storage.local.remove(drop);
   }
-  const entry = { [PREFIX + release.key]: { writtenAt: now, lastUsedAt: now, release } };
+  const entry = { [PREFIX + release.key]: { v: PROJECTION, writtenAt: now, lastUsedAt: now, release } };
   try {
     await browser.storage.local.set(entry);
   } catch {

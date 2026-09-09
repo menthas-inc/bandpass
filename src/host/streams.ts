@@ -1,6 +1,7 @@
 // The play-time projection of a release: the tracks with their signed stream urls.
 // Never cached (the urls expire and must not be stored, BP-3); `projectRelease`
 // stays the url-free projection for the cache. The url gate is the schema.
+import { webPurchasable } from "./release";
 import * as z from "zod/mini";
 import { Stream } from "../messages";
 import { bandcampFetch, type Result } from "./http";
@@ -9,13 +10,13 @@ const Id = z.number().check(z.int(), z.minimum(0), z.maximum(2 ** 53));
 const Str = z.nullable(z.optional(z.string()));
 const RawTrack = z.object({
   track_id: Id, title: Str, duration: z.nullable(z.optional(z.number())), track_num: z.nullable(z.optional(z.number())), price: z.nullable(z.optional(z.number())),
-  is_streamable: z.nullable(z.optional(z.boolean())), streaming_url: z.nullable(z.optional(z.record(z.string(), z.string()))),
+  is_streamable: z.nullable(z.optional(z.boolean())), streaming_url: z.nullable(z.optional(z.record(z.string(), z.string()))), has_digital_download: z.nullable(z.optional(z.boolean())),
 });
 const Raw = z.object({
   id: Id, type: z.string(), title: Str, tralbum_artist: Str, album_id: z.nullable(z.optional(Id)), art_id: z.nullable(z.optional(Id)),
   label: Str, release_date: z.nullable(z.optional(z.number())), featured_track_id: z.nullable(z.optional(Id)),
   streaming_limit: z.nullable(z.optional(z.number())), bandcamp_url: Str,
-  price: z.nullable(z.optional(z.number())), currency: Str, is_purchasable: z.nullable(z.optional(z.boolean())),
+  price: z.nullable(z.optional(z.number())), currency: Str, is_purchasable: z.nullable(z.optional(z.boolean())), has_digital_download: z.nullable(z.optional(z.boolean())),
   band: z.optional(z.nullable(z.object({ band_id: z.optional(z.nullable(Id)) }))), tracks: z.array(z.unknown()),
 });
 
@@ -48,7 +49,7 @@ export function projectStreams(raw: unknown): Result<ReleaseStreams> {
     const gate = candidate ? Stream.safeParse({ trackId: r.data.track_id, url: candidate }) : null;
     // A track Bandcamp says is not streamable gets no url, whatever the payload carries.
     const url = r.data.is_streamable === false ? null : gate?.success ? gate.data.url : null;
-    const price = typeof r.data.price === "number" && r.data.price >= 0 ? r.data.price : undefined;
+    const price = typeof r.data.price === "number" && r.data.price >= 0 && r.data.has_digital_download !== false ? r.data.price : undefined;
     tracks.push({ id: r.data.track_id, num: Math.max(0, Math.trunc(r.data.track_num ?? 0)), title: r.data.title ?? "", duration: Math.max(0, r.data.duration ?? 0), streamable: r.data.is_streamable !== false && url !== null, url, ...(price !== undefined ? { price } : {}) });
   }
   const albumId = d.album_id ?? (type === "a" ? d.id : 0);
@@ -60,7 +61,7 @@ export function projectStreams(raw: unknown): Result<ReleaseStreams> {
       releaseUrl: d.bandcamp_url && RELEASE_URL.test(d.bandcamp_url.split("?")[0] ?? "") ? d.bandcamp_url.split("?")[0]! : null,
       ...(typeof d.price === "number" && d.price >= 0 ? { price: d.price } : {}),
       ...(d.currency && /^[A-Z]{3}$/.test(d.currency) ? { currency: d.currency } : {}),
-      purchasable: d.is_purchasable !== false,
+      purchasable: webPurchasable(d.has_digital_download, d.is_purchasable),
     },
   };
 }

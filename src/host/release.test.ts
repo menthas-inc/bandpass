@@ -48,6 +48,16 @@ describe("release projection", () => {
     expect(r.value.tracks[0]!.price).toBeUndefined();
     expect(r.value.purchasable).toBe(true);
   });
+  it("buyability follows has_digital_download and a price, not the mobile API's is_purchasable (2026-09-09: an album the web sells one track at a time came back is_purchasable false)", () => {
+    const web = projectRelease({ ...td, is_purchasable: false, has_digital_download: true, tracks: td.tracks.map((t: object) => ({ ...t, is_purchasable: false, has_digital_download: true })) });
+    expect(web.ok && web.value.purchasable).toBe(true);
+    expect(web.ok && web.value.tracks[0]!.price).toBe(td.tracks[0].price);
+    const noDownload = projectRelease({ ...td, is_purchasable: true, has_digital_download: false, tracks: td.tracks.map((t: object) => ({ ...t, has_digital_download: false })) });
+    expect(noDownload.ok && noDownload.value.purchasable).toBe(false);
+    expect(noDownload.ok && noDownload.value.tracks[0]!.price).toBeUndefined(); // a track not sold on its own carries no price
+    const legacy = projectRelease({ ...td, is_purchasable: false, has_digital_download: undefined });
+    expect(legacy.ok && legacy.value.purchasable).toBe(false); // without the download flag, is_purchasable still counts
+  });
   it("fetches with integer parameters only", async () => {
     const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify(td), { status: 200, headers: { "content-type": "application/json" } }));
     await fetchRelease("a", 429290614, 858549299);

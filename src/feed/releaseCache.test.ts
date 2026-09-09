@@ -39,4 +39,13 @@ describe("releaseCache", () => {
     expect(back).toMatchObject({ price: 9.5, currency: "EUR", purchasable: false });
     expect(back?.tracks[0]?.price).toBe(1.5);
   });
+
+  it("an entry written by an older projection (no version) reads as a miss, so it is fetched and re-projected once (2026-09-09)", async () => {
+    await putRelease(rel(8), 1_000);
+    const raw = (await fakeBrowser.storage.local.get("release:a8"))["release:a8"] as { v?: number; writtenAt: number; lastUsedAt: number; release: unknown };
+    expect(raw.v).toBe(2);
+    const { v: _v, ...legacy } = raw; void _v;
+    await fakeBrowser.storage.local.set({ "release:a8": legacy });
+    expect(await getRelease("a8", 2_000)).toBeNull();
+  });
 });

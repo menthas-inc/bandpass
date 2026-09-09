@@ -37,11 +37,20 @@ describe("projectStreams (004 AC-2, AC-16)", () => {
     expect(r.ok && r.value.currency).toBe("EUR");
     expect(r.ok && r.value.purchasable).toBe(true);
     expect(r.ok && r.value.tracks[0]!.price).toBe(1.5);
-    const free = projectStreams({ ...withUrls(td), price: 0, is_purchasable: false });
+    const free = projectStreams({ ...withUrls(td), price: 0, is_purchasable: false, has_digital_download: false });
     expect(free.ok && free.value.price).toBe(0);
     expect(free.ok && free.value.purchasable).toBe(false);
   });
   it("rejects a moved shape", () => {
     expect(projectStreams({ nope: 1 }).ok).toBe(false);
+  });
+
+  it("buyability follows has_digital_download and a price, not is_purchasable; a track without a download carries no price (2026-09-09)", () => {
+    const web = projectStreams({ ...td, is_purchasable: false, has_digital_download: true, tracks: td.tracks.map((t: object) => ({ ...t, is_purchasable: false, has_digital_download: true })) });
+    expect(web.ok && web.value.purchasable).toBe(true);
+    expect(web.ok && web.value.tracks[0]!.price).toBe(td.tracks[0].price);
+    const noDownload = projectStreams({ ...td, has_digital_download: false, tracks: td.tracks.map((t: object) => ({ ...t, has_digital_download: false })) });
+    expect(noDownload.ok && noDownload.value.purchasable).toBe(false);
+    expect(noDownload.ok && noDownload.value.tracks[0]!.price).toBeUndefined();
   });
 });
