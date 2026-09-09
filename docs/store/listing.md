@@ -12,15 +12,13 @@ Source for every field in the developer dashboard. Edit here first, paste there 
 
 **Detailed description:**
 
-> Bandpass adds the controls bandcamp.com is missing for a fan who is logged in, and draws them next to the page rather than inside it.
+> Bandpass adds the controls bandcamp.com is missing for diggers, right in the website.
 >
-> The player. Play your feed, your wishlist, your collection or the discover page end to end. A queue you can see and reorder, a scrubber, the whole album one press away, and playback that survives moving to another page.
+> There is a new player that can play your feed, your wishlist, your collection or the discover page end to end. A functioning queue lets you see and reorder. Listen to the whole album one press away, and playback that survives moving to another page. Plus you can now buy tracks without leaving the page.
 >
-> The feed. Hide what you have already heard, what you own, what is not for sale, or everything but albums. Choose which fans' purchases you see. Reorder by newest, by the artists you follow, by supporters or by release date, over a day to a month, without losing Bandcamp's own order. See who bought a release, and how many tracks it has, on the art.
+> The personal feed is now sortable. Hide what you have already heard, what you own, what is not for sale, or everything but albums or new releases. Choose which fans' purchases you see. Reorder by newest, by the artists you follow, by supporters or by release date, over a day to a month, without losing Bandcamp's own order.
 >
-> The grids. Every card on your wishlist, collection and discover page opens to its tracks. Buy at a release's minimum price in one press, straight into your Bandcamp cart.
->
-> Bandpass calls Bandcamp's own endpoints as you, from your browser, at a spaced rate. It has no server, no account and no analytics. Everything it keeps stays in extension storage on your device. Stream URLs are fetched fresh for each play and never stored.
+> Also every card on your wishlist, collection and discover page opens to its tracks. Buy in one press, straight into your Bandcamp cart.
 >
 > Bandpass is an independent project and is not affiliated with Bandcamp. It works only on bandcamp.com and only while you are logged in there.
 
