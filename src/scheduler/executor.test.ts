@@ -30,12 +30,12 @@ describe("executor", () => {
     expect(s.lease).toBeNull();
     stop();
   });
-  it("waits the interval between two tasks", async () => {
+  it("waits the interval between two tasks (the person's interval: these are priority-1 tasks)", async () => {
     await writeState(enqueue(enqueue(emptyState(), t(1)), t(2)));
     const stop = startExecutor({ holder: "me", runner, enabled: () => true });
     await vi.advanceTimersByTimeAsync(10);
     expect(runner).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(SCHEDULER.minIntervalMs - 100);
+    await vi.advanceTimersByTimeAsync(SCHEDULER.userIntervalMs - 100);
     expect(runner).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(200);
     expect(runner).toHaveBeenCalledTimes(2);

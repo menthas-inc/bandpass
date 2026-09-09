@@ -71,7 +71,10 @@ function recentRuns(state: SchedulerState, now: number): number[] {
 export function nextRunAt(state: SchedulerState, now: number): number {
   const runs = recentRuns(state, now);
   const last = runs.length ? Math.max(...runs) : -Infinity;
-  let at = Math.max(now, last + SCHEDULER.minIntervalMs);
+  // The person's own asks (priority 1 or better) are spaced closer than background work.
+  const best = state.queue.reduce<number>((b, t) => Math.min(b, t.priority), Infinity);
+  const interval = best <= 1 ? SCHEDULER.userIntervalMs : SCHEDULER.minIntervalMs;
+  let at = Math.max(now, last + interval);
   if (runs.length >= SCHEDULER.hourlyBudget) at = Math.max(at, Math.min(...runs) + HOUR);
   if (state.backoff && state.backoff.until > at) at = state.backoff.until;
   return at;

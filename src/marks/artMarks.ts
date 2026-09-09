@@ -23,6 +23,8 @@ export interface ArtMarksDeps {
   getCollectors(keys: string[]): Promise<Map<string, CollectorsEntry>>;
   /** Null until the collection summary has answered; the badge then shows supporters only. */
   followedFans(): Promise<Set<number> | null>;
+  /** Story keys the person owns; owned items get no buyer-list task (tweak 2026-09-09). Null until known. */
+  owned?(): Promise<Set<string> | null>;
   info: FeedInfo;
   /** Fires when a release or a buyer list lands; returns the unsubscribe. */
   onDataChange(cb: () => void): () => void;
@@ -51,15 +53,18 @@ export function startArtMarks(doc: Document, deps: ArtMarksDeps): () => void {
   let stopped = false;
   let current: StoryCard[] = [];
 
-  const tasksFor = (card: StoryCard, priority: number): Task[] => {
-    const out: Task[] = [{ kind: "collectors", tralbumType: card.type, tralbumId: card.tralbumId, priority }];
+  // An item the person owns is not a purchase to weigh: no buyer list for it, nor for its album (an album still gets its release task for the track count).
+  const tasksFor = (card: StoryCard, priority: number, owned: Set<string> | null): Task[] => {
+    const out: Task[] = [];
+    if (!owned?.has(card.key)) out.push({ kind: "collectors", tralbumType: card.type, tralbumId: card.tralbumId, priority });
     if (card.type === "a") out.push({ kind: "release", tralbumType: "a", tralbumId: card.tralbumId, bandId: card.bandId, priority });
     else {
       const albumId = deps.info.albumIdOf(card.key);
-      if (albumId) out.push({ kind: "collectors", tralbumType: "a", tralbumId: albumId, priority });
+      if (albumId && !owned?.has(card.key) && !owned?.has(`a${albumId}`)) out.push({ kind: "collectors", tralbumType: "a", tralbumId: albumId, priority });
     }
     return out;
   };
+  const ownedKeys = async (): Promise<Set<string> | null> => { try { return (await deps.owned?.()) ?? null; } catch { return null; } };
 
   const io = typeof IntersectionObserver === "function"
     ? new IntersectionObserver((entries) => {
@@ -67,8 +72,8 @@ export function startArtMarks(doc: Document, deps: ArtMarksDeps): () => void {
           const card = current.find((s) => s.li === e.target);
           if (!card || !e.isIntersecting || stopped) continue;
           void (async () => {
-            const [release, lists] = await Promise.all([card.type === "a" ? deps.getRelease(card.key) : Promise.resolve(null), deps.getCollectors([card.key])]);
-            for (const t of tasksFor(card, 1)) {
+            const [release, lists, owned] = await Promise.all([card.type === "a" ? deps.getRelease(card.key) : Promise.resolve(null), deps.getCollectors([card.key]), ownedKeys()]);
+            for (const t of tasksFor(card, 1, owned)) {
               if (t.kind === "release" && release) continue;
               if (t.kind === "collectors" && `${t.tralbumType}${t.tralbumId}` === card.key && lists.has(card.key)) continue;
               await deps.enqueue(t);
@@ -173,7 +178,7 @@ export function startArtMarks(doc: Document, deps: ArtMarksDeps): () => void {
       const keys = new Set<string>();
       for (const c of current) { keys.add(c.key); const a = c.type === "t" ? deps.info.albumIdOf(c.key) : undefined; if (a) keys.add(`a${a}`); }
       const albumKeys = Array.from(new Set(current.filter((c) => c.type === "a").map((c) => c.key)));
-      const [lists, followed, releaseList] = await Promise.all([deps.getCollectors(Array.from(keys)), deps.followedFans(), Promise.all(albumKeys.map((k) => deps.getRelease(k)))]);
+      const [lists, followed, releaseList, owned] = await Promise.all([deps.getCollectors(Array.from(keys)), deps.followedFans(), Promise.all(albumKeys.map((k) => deps.getRelease(k))), ownedKeys()]);
       const releases = new Map(albumKeys.map((k, i) => [k, releaseList[i] ?? null]));
       for (const card of current) {
         if (io && !observedLis.has(card.li)) { observedLis.add(card.li); io.observe(card.li); }
@@ -181,7 +186,7 @@ export function startArtMarks(doc: Document, deps: ArtMarksDeps): () => void {
         const own = lists.get(card.key);
         if (!asked.has(card.key)) {
           asked.add(card.key);
-          for (const t of tasksFor(card, 2)) {
+          for (const t of tasksFor(card, 2, owned)) {
             if (t.kind === "release" && release) continue;
             if (t.kind === "collectors" && lists.has(`${t.tralbumType}${t.tralbumId}`)) continue;
             await deps.enqueue(t);

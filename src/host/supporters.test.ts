@@ -22,8 +22,13 @@ describe("fetchCollectors (003 AC-12)", () => {
   beforeEach(() => { calls.length = 0; });
 
   it("walks initial then thumbs until no more, projecting to unique fan ids and a total", async () => {
+    // Three pages here: the default cap is two since the 2026-09-09 tweak, so this test lifts it to see the walk run to the end.
+    vi.doMock("../scheduler/config", () => ({ SCHEDULER: { collectorsPageCap: 10, collectorsPageSize: 500, collectorsIdsCap: 5_000 } }));
+    vi.resetModules();
     const { fetchCollectors } = await import("./supporters");
     const r = await fetchCollectors("a", 429290614);
+    vi.doUnmock("../scheduler/config");
+    vi.resetModules();
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(calls.map((c) => c.path)).toEqual(["/api/tralbumcollectors/2/initial", "/api/tralbumcollectors/2/thumbs", "/api/tralbumcollectors/2/thumbs"]);

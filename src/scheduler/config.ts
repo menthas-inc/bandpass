@@ -4,6 +4,8 @@
 export const SCHEDULER = {
   /** At least this long between two background requests. The walk shares it. */
   minIntervalMs: 2_000,
+  /** The interval when the next task is the person's (priority 1 or better: cards on screen, the grids, a Rebuild's own asks); tweak 2026-09-09. */
+  userIntervalMs: 1_000,
   /** At most this many background requests per rolling hour, walk included. Unmeasured against Bandcamp's 429 line (decisions.md). */
   hourlyBudget: 600,
   /** A tab holds the executor lease this long; an older lease may be taken over. */
@@ -25,7 +27,8 @@ export const SCHEDULER = {
   walkCap: 5_000,
   /** 003: buyer lists per item. */
   collectorsIdsCap: 5_000,
-  collectorsPageCap: 10,
+  /** Was 10: a popular item cost up to ten calls; two pages (1 000 buyers) is enough for the followed-fans overlap on all but the biggest releases (tweak 2026-09-09). */
+  collectorsPageCap: 2,
   collectorsPageSize: 500,
   collectorsTtlMs: 30 * 24 * 3_600_000,
   collectorsBudgetBytes: 20 * 1024 * 1024,

@@ -18,7 +18,8 @@ describe("scheduler defaults (docs/tech/decisions.md, tightened for 003)", () =>
     expect(SCHEDULER.walkWindowMs).toBe(30 * 24 * 3_600_000);
     expect(SCHEDULER.walkCap).toBe(5_000);
     expect(SCHEDULER.collectorsIdsCap).toBe(5_000);
-    expect(SCHEDULER.collectorsPageCap).toBe(10);
+    expect(SCHEDULER.collectorsPageCap).toBe(2); // was 10; tweak 2026-09-09
+    expect(SCHEDULER.userIntervalMs).toBe(1_000);
     expect(SCHEDULER.collectorsPageSize).toBe(500);
     expect(SCHEDULER.collectorsBudgetBytes).toBe(20 * 1024 * 1024);
     expect(SCHEDULER.seenCap).toBe(20_000);

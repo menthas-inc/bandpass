@@ -228,6 +228,7 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
     getRelease: (key) => getRelease(key),
     getCollectors: (keys) => getCollectorsMany(keys),
     followedFans,
+    owned: () => collection(fanId).then((c) => (c ? new Set(c.owned) : null)).catch(() => null),
     info,
     onDataChange,
     playing: playingNow,

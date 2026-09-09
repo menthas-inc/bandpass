@@ -48,3 +48,8 @@ Test first, every task (QUAL-3). Fixtures and the runtime swap come first becaus
 - [x] **F5** (2026-09-08, after shipping) The background row: `src/scheduler/job.ts` (`trackJob`, `jobRow`) and the kit's `FilterRail.background` prop; the wiring subscribes to the scheduler record and refreshes the rail. Test first: `job.test.ts`, `kit-a11y.test.tsx` "background row". (AC-13)
 - [x] **F6** (2026-09-08 evening) Release date order: `ORDERS` gains `released`; `rank()` sorts by `releaseDates` with unknown after known and counts them; the controller reads the release cache for that order, asks the queue for missing dates after the apply, listens for releases landing, and offers "Re-rank (N of M dates known)". Test first: `ranking.test.ts` release-date case, `controller.test.ts` release-date case. (AC-9)
 - [x] **F7** (2026-09-08 evening) Unheard only (renamed from New only) and New releases only in one switch row: `StoryCard.storyType` off the li's class (fixture `story-nr.html`, derived; see its header), `releasesOnly` in the selection (optional on read), the ranking hides non-releases and counts releases, the controller's `setReleasesOnly` and props, the kit's `Switch` row. Test first: `sidebar.test.ts` story type, `ranking.test.ts`, `kit-a11y.test.tsx` switch row, `controller.test.ts`. (AC-2, AC-10)
+
+## Tweaks after v1.0
+
+- 2026-09-09 · First-run cost: `collectorsPageCap` 10 → 2; no buyer-list task for owned items or their albums (`ArtMarksDeps.owned`, from the collection summary); `userIntervalMs` 1 s for priority-1 tasks, background stays at 2 s. Tests: `queue.test.ts`, `artMarks.test.ts`, `config.test.ts`, `executor.test.ts`. The 600-per-hour budget is unchanged and remains the ceiling on a cold 14-day run.
+

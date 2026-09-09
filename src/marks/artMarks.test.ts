@@ -54,6 +54,21 @@ describe("art marks (003 AC-12, AC-14)", () => {
     expect(deps.enqueue.mock.calls.length).toBe(tasks.length);
     stop();
   });
+  it("an item the person owns gets no buyer-list task (its album's neither), only the release task an album needs for its track count (tweak 2026-09-09)", async () => {
+    const items = document.querySelectorAll<HTMLElement>("ol#story-list > li.story > .story-innards");
+    const ownedAlbum = `a${items[0]!.dataset.tralbumid}`;
+    const ownedTrack = `t${items[1]!.dataset.tralbumid}`; // its album is 777
+    deps.owned = async () => new Set([ownedAlbum, ownedTrack]);
+    const stop = startArtMarks(document, deps);
+    await new Promise((r) => setTimeout(r, 0));
+    const tasks = deps.enqueue.mock.calls.map((c) => c[0] as { kind: string; tralbumType: string; tralbumId: number });
+    expect(tasks.some((t) => t.kind === "collectors" && `${t.tralbumType}${t.tralbumId}` === ownedAlbum)).toBe(false);
+    expect(tasks.some((t) => t.kind === "collectors" && `${t.tralbumType}${t.tralbumId}` === ownedTrack)).toBe(false);
+    expect(tasks.some((t) => t.kind === "collectors" && t.tralbumId === 777)).toBe(false);
+    expect(tasks.some((t) => t.kind === "release" && `${t.tralbumType}${t.tralbumId}` === ownedAlbum)).toBe(true);
+    expect(tasks.filter((t) => t.kind === "collectors" && t.tralbumType === "t").length).toBe(7);
+    stop();
+  });
   it("raises to priority 1 on scroll-in only for what is not cached", async () => {
     lists.set(`a${ids[0]}`, col([1]));
     releases.set(`a${ids[0]}`, rel(Number(ids[0]), 4));

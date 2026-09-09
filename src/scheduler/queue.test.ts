@@ -22,6 +22,14 @@ describe("queue", () => {
     expect(next(s, 10_000 + SCHEDULER.minIntervalMs - 1)).toBeNull();
     expect(next(s, 10_000 + SCHEDULER.minIntervalMs)?.tralbumId).toBe(1);
   });
+  it("a person-driven task (priority 1 or better) runs one second after the last request; background tasks keep the two-second interval (tweak 2026-09-09)", () => {
+    let s = recordSuccess(recordRun(enqueue(emptyState(), t(1, 1)), 10_000), "release:a9");
+    expect(next(s, 10_000 + SCHEDULER.userIntervalMs - 1)).toBeNull();
+    expect(next(s, 10_000 + SCHEDULER.userIntervalMs)?.tralbumId).toBe(1);
+    s = recordSuccess(recordRun(enqueue(emptyState(), t(2, 2)), 10_000), "release:a9");
+    expect(next(s, 10_000 + SCHEDULER.userIntervalMs)).toBeNull();
+    expect(next(s, 10_000 + SCHEDULER.minIntervalMs)?.tralbumId).toBe(2);
+  });
   it("stops for the hour when the budget is spent", () => {
     let s = emptyState();
     for (let i = 0; i < SCHEDULER.hourlyBudget; i++) s = recordRun(s, i * 1_000);
