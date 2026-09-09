@@ -131,6 +131,15 @@ describe("startDiscover (007 B3)", () => {
     expect((sr.querySelector("a") as HTMLAnchorElement).style.color).toBe("rgb(255, 255, 255)");
     const second = document.querySelectorAll<HTMLElement>("li.tralbum-card")[1]!;
     expect((second.querySelector(EXTRAS_HOST_SELECTOR)!.shadowRoot!.querySelector("a") as HTMLAnchorElement).style.color).not.toBe("rgb(255, 255, 255)");
+    // A filter change recolours the page in place (Bandcamp transitions the colours); the extras follow once the transition ends (fix 2026-09-09).
+    const title = first.querySelector<HTMLElement>("div.title")!;
+    title.style.color = "rgb(20, 20, 20)";
+    const ended = new Event("transitionend", { bubbles: true });
+    Object.defineProperty(ended, "propertyName", { value: "color" });
+    title.dispatchEvent(ended);
+    await tick(8);
+    await new Promise((r) => setTimeout(r, 200));
+    expect((sr.querySelector("a") as HTMLAnchorElement).style.color).toBe("rgb(20, 20, 20)");
   });
   it("with background work on, a visible card's release is asked for after the dwell, fetched by this tab's executor, cached and drawn: the loading line goes and the tracks appear", async () => {
     const ctx = readDiscoverContext(document)!;

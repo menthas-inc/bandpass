@@ -17,6 +17,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 
 ## Log
 
+### 2026-09-09 · Discover extras follow a filter change's recolour
+**Surface:** Host page (discover)
+**Was:** The extras read the card's text colour once per card and kept it, so a filter switch that turned the page from white-on-black to black-on-white left Bandpass's text white on white.
+**Is:** The colour is read on every paint, and the end of Bandcamp's colour transition (`transitionend` on the cards' text) repaints the mounted cards once, debounced. New cards mounted mid-transition are corrected by the same repaint.
+**Why:** The person found it on 2026-09-09.
+**Design system impact:** none.
+
 ### 2026-09-09 · A vertical volume column snapped to the bar's right
 **Surface:** Host page (the player bar, every page); kit (`PlayerBar`, `Glyphs`)
 **Was:** No volume control; the offscreen audio played at full level.

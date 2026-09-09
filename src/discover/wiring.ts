@@ -174,14 +174,10 @@ export function startDiscover(doc: Document, settings: Settings, ctx: DiscoverCo
     if (cart.pending(card.key)) return "pending";
     return "idle";
   };
-  // The page's ground changes with the genre; the extras draw in the card's own text colour (read once per card).
-  const palettes = new Map<string, Palette | undefined>();
+  // The page's ground changes with the genre; the extras draw in the card's own text colour, read on every paint:
+  // a filter change recolours the page in place (a transition on the cards' text), so a cached colour went stale (fix 2026-09-09).
   const paletteFor = (card: DiscoverCard): Palette | undefined => {
-    if (palettes.has(card.key)) return palettes.get(card.key);
-    let p: Palette | undefined;
-    try { const el = card.header.querySelector<HTMLElement>("div.title") ?? card.header; p = paletteFromColor(doc.defaultView?.getComputedStyle(el).color ?? ""); } catch { p = undefined; }
-    palettes.set(card.key, p);
-    return p;
+    try { const el = card.header.querySelector<HTMLElement>("div.title") ?? card.header; return paletteFromColor(doc.defaultView?.getComputedStyle(el).color ?? ""); } catch { return undefined; }
   };
   const viewFor = (card: DiscoverCard): CardView => {
     const st = enrichment.stateFor(card);
@@ -248,6 +244,16 @@ export function startDiscover(doc: Document, settings: Settings, ctx: DiscoverCo
     } finally { syncing = false; }
   };
   cleanups.push(observeResults(container, sync));
+  // The page's colours settle at the end of Bandcamp's transition; one repaint then, debounced across the cards.
+  let recolour: ReturnType<typeof setTimeout> | null = null;
+  const onTransition = (e: Event) => {
+    const prop = (e as TransitionEvent).propertyName;
+    if (prop && !/color/.test(prop)) return;
+    if (recolour) clearTimeout(recolour);
+    recolour = setTimeout(() => { recolour = null; refreshAll(); }, 100);
+  };
+  doc.addEventListener("transitionend", onTransition, true);
+  cleanups.push(() => { doc.removeEventListener("transitionend", onTransition, true); if (recolour) clearTimeout(recolour); });
   client.start();
   sync();
   if (background) executorOn();
