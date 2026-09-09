@@ -14,7 +14,7 @@ export default defineConfig({
     // The store title comes from the manifest; the descriptor form is the one in BRAND.md, Naming and legal. No em-dash in anything shipped.
     name: "Bandpass on Bandcamp",
     short_name: "Bandpass",
-    description: "A player and a reordering layer on top of bandcamp.com, for the fan who is logged in.",
+    description: "A better way to dig on Bandcamp",
     // 116: chrome.runtime.getContexts, the race-free check for the offscreen document (004).
     minimum_chrome_version: "116",
     permissions: ["storage", "unlimitedStorage", "offscreen"],

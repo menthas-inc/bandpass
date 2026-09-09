@@ -6,7 +6,7 @@ Source for every field in the developer dashboard. Edit here first, paste there 
 
 **Name** (comes from the manifest, not the dashboard): `Bandpass on Bandcamp`, `short_name` `Bandpass`. No em-dash anywhere public. See `BRAND.md`, Naming and legal.
 
-**Short description** (132 max):
+**Short description** (the manifest `description`, not a dashboard field; 132 max):
 
 > A better way to dig on Bandcamp
 

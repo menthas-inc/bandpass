@@ -30,6 +30,8 @@ describe("expected manifest (AC-9)", () => {
   it("is named in the descriptor form the store shows, with the plain name where space is short (BRAND.md, Naming and legal)", () => {
     expect(expected.name).toBe("Bandpass on Bandcamp");
     expect(expected.short_name).toBe("Bandpass");
+    // The store's summary line is this field, 132 characters at most.
+    expect(expected.description).toBe("A better way to dig on Bandcamp");
   });
   it("ships no em-dash in any string Chrome shows", () => {
     expect(JSON.stringify(expected)).not.toContain("\u2014");
