@@ -1,0 +1,264 @@
+// Fan page adapter (005): the person's own collection and wishlist grids at
+// bandcamp.com/<fan> and /<fan>/wishlist. The only code that knows this page's
+// markup and page data (BP-4). Fixtures: src/host/__fixtures__/wishlist.html,
+// wishlist-not-mine.html, wishlist-pagedata.json. Reference: research/wishlist/WISHLIST_REFERENCE.md.
+//
+// Bandcamp switches tabs in page: it moves `active` between the grid wrappers and
+// rewrites the URL with pushState, so callers follow the active grid, never the URL.
+import * as z from "zod/mini";
+import type { StoryCard } from "./feed";
+
+const HOST = "bandcamp.com";
+const FAN_PATH = /^\/([^/]+)\/?(wishlist\/?)?$/;
+/** First path segments that are Bandcamp's own pages, never a fan. The page data is the real gate; this only spares a read. */
+const NOT_A_FAN = new Set(["discover", "login", "signup", "logout", "cart", "help", "about", "tag", "tags", "search", "settings", "artists", "api", "feed", "radio", "contact", "jobs", "press", "terms_of_use", "privacy", "fair_trade_music_policy", "wishlist", "collection", "dashboard", "download", "stream_redirect", "app", "apps", "developer", "buttons", "merch", "vinyl"]);
+
+export function isFanPageUrl(loc: URL | Location): boolean {
+  if (loc.protocol !== "https:" || loc.hostname !== HOST) return false;
+  const m = FAN_PATH.exec(loc.pathname);
+  return Boolean(m && !NOT_A_FAN.has(m[1]!.toLowerCase()));
+}
+
+// ---- page data ----
+const Id = z.number().check(z.int(), z.minimum(0), z.maximum(2 ** 53));
+const RawItem = z.object({
+  item_type: z.optional(z.nullable(z.string())), tralbum_type: z.string(), tralbum_id: Id, album_id: z.optional(z.nullable(Id)), band_id: Id,
+  featured_track: z.optional(z.nullable(Id)), also_collected_count: z.optional(z.nullable(z.number())), item_art_id: z.optional(z.nullable(Id)),
+  is_purchasable: z.optional(z.nullable(z.boolean())), is_preorder: z.optional(z.nullable(z.boolean())), purchased: z.optional(z.nullable(z.boolean())),
+  url_hints: z.optional(z.nullable(z.object({ subdomain: z.optional(z.nullable(z.string())) }))),
+});
+const RawFeatured = z.object({ id: Id, title: z.optional(z.nullable(z.string())), track_number: z.optional(z.nullable(z.number())), duration: z.optional(z.nullable(z.number())) });
+const RawBlob = z.object({
+  fan_data: z.object({ fan_id: Id, is_own_page: z.optional(z.nullable(z.boolean())) }),
+  identities: z.optional(z.nullable(z.object({ fan: z.optional(z.nullable(z.object({ id: Id }))) }))),
+  active_tab: z.optional(z.nullable(z.string())),
+  item_cache: z.optional(z.nullable(z.object({ wishlist: z.optional(z.nullable(z.record(z.string(), z.unknown()))), collection: z.optional(z.nullable(z.record(z.string(), z.unknown()))) }))),
+  tracklists: z.optional(z.nullable(z.object({ wishlist: z.optional(z.nullable(z.record(z.string(), z.unknown()))), collection: z.optional(z.nullable(z.record(z.string(), z.unknown()))) }))),
+});
+
+export interface FanItem {
+  key: string; type: "a" | "t"; tralbumId: number; albumId: number; bandId: number; featuredTrackId: number;
+  /** `also_collected_count` as the page prints it; -1 when absent. */
+  supporters: number; artId: number; purchasable: boolean; preorder: boolean; owned: boolean;
+  /** A merch package rather than the release: never bought through Bandpass. */
+  packageOnly: boolean;
+  /** The artist's Bandcamp subdomain, when the page gives it; validated by `artistUrl`. */
+  subdomain?: string;
+}
+export interface FeaturedTrack { trackId: number; title: string; num: number; duration: number }
+export interface FanPageData {
+  /** The logged-in fan (every store's key), from `identities`. */
+  fanId: number;
+  pageFanId: number;
+  ownPage: boolean;
+  activeTab: string;
+  items: Map<string, FanItem>;
+  featured: Map<string, FeaturedTrack>;
+}
+
+const SUBDOMAIN = /^[a-z0-9-]{1,63}$/;
+
+/** The narrow projection of the fan page's blob; null unless it is the person's own page. */
+export function readFanPageData(doc: Document): FanPageData | null {
+  try {
+    const raw = doc.querySelector("#pagedata")?.getAttribute("data-blob");
+    if (!raw) return null;
+    const p = RawBlob.safeParse(JSON.parse(raw));
+    if (!p.success || p.data.fan_data.is_own_page !== true) return null;
+    const b = p.data;
+    const fanId = b.identities?.fan?.id ?? b.fan_data.fan_id;
+    const items = new Map<string, FanItem>();
+    const featured = new Map<string, FeaturedTrack>();
+    for (const cache of [b.item_cache?.wishlist, b.item_cache?.collection]) {
+      for (const [k, v] of Object.entries(cache ?? {})) {
+        const r = RawItem.safeParse(v);
+        if (!r.success || (r.data.tralbum_type !== "a" && r.data.tralbum_type !== "t") || !/^[at]\d{1,16}$/.test(k)) continue;
+        const d = r.data;
+        const type = d.tralbum_type as "a" | "t";
+        const sub = d.url_hints?.subdomain ?? undefined;
+        items.set(k, {
+          key: k, type, tralbumId: d.tralbum_id, albumId: d.album_id ?? (type === "a" ? d.tralbum_id : 0), bandId: d.band_id,
+          featuredTrackId: d.featured_track ?? 0, supporters: typeof d.also_collected_count === "number" && d.also_collected_count >= 0 ? Math.trunc(d.also_collected_count) : -1,
+          artId: d.item_art_id ?? 0, purchasable: d.is_purchasable !== false, preorder: d.is_preorder === true, owned: d.purchased === true,
+          packageOnly: Boolean(d.item_type && d.item_type !== "album" && d.item_type !== "track"),
+          ...(sub && SUBDOMAIN.test(sub) ? { subdomain: sub } : {}),
+        });
+      }
+    }
+    for (const lists of [b.tracklists?.wishlist, b.tracklists?.collection]) {
+      for (const [k, v] of Object.entries(lists ?? {})) {
+        const first = Array.isArray(v) ? v[0] : undefined;
+        const r = RawFeatured.safeParse(first);
+        if (!r.success || !/^[at]\d{1,16}$/.test(k)) continue;
+        featured.set(k, { trackId: r.data.id, title: (r.data.title ?? "").slice(0, 400), num: Math.max(0, Math.trunc(r.data.track_number ?? 0)), duration: Math.max(0, r.data.duration ?? 0) });
+      }
+    }
+    return { fanId, pageFanId: b.fan_data.fan_id, ownPage: true, activeTab: b.active_tab ?? "", items, featured };
+  } catch { return null; }
+}
+
+// ---- the grids ----
+const CONTAINER = "#fan-container.fan-container, .fan-container";
+const TABS = "ol#grid-tabs > li[data-tab]";
+const ACTIVE_WRAPPER = "div.grid.active";
+const LIST = "ol.collection-grid";
+/** The grids Bandpass treats; the other tabs are people, genres and playlists. */
+const TREATED_TABS = new Set(["collection", "wishlist"]);
+
+export function findFanContainer(root: ParentNode): HTMLElement | null {
+  return root.querySelector<HTMLElement>(CONTAINER);
+}
+/** Bandcamp marks the owner's own page with `mine` on the container; the page data says it too. Both must agree. */
+export function isOwnPage(container: HTMLElement): boolean {
+  return container.classList.contains("mine");
+}
+
+export function activeGrid(container: HTMLElement): { tab: string; list: HTMLOListElement } | null {
+  const tab = Array.from(container.querySelectorAll<HTMLElement>(TABS)).find((li) => li.classList.contains("active"))?.dataset.tab ?? "";
+  if (!TREATED_TABS.has(tab)) return null;
+  const wrappers = Array.from(container.querySelectorAll<HTMLElement>(ACTIVE_WRAPPER));
+  // The wrapper whose id names the tab wins; a search grid for the same tab is also that tab's.
+  const wrapper = wrappers.find((w) => w.id.startsWith(tab)) ?? wrappers[0];
+  const list = wrapper?.querySelector<HTMLOListElement>(LIST) ?? null;
+  return list ? { tab, list } : null;
+}
+
+/** One observer on the container: wrappers' class flips and cards added to any list; debounced. */
+export function observeGrids(container: HTMLElement, cb: () => void, debounceMs = 150): () => void {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const fire = () => { if (timer) clearTimeout(timer); timer = setTimeout(() => { timer = null; cb(); }, debounceMs); };
+  const observer = new MutationObserver((records) => {
+    for (const r of records) {
+      if (r.type === "attributes") { fire(); return; }
+      for (const n of r.addedNodes) if (n instanceof Element && (n.matches("li") || n.querySelector("li"))) { fire(); return; }
+      for (const n of r.removedNodes) if (n instanceof Element && (n.matches("li") || n.querySelector("li"))) { fire(); return; }
+    }
+  });
+  observer.observe(container, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+  return () => { observer.disconnect(); if (timer) clearTimeout(timer); };
+}
+
+// ---- cards ----
+const CARD = ":scope > li.collection-item-container[data-tralbumtype][data-tralbumid][data-bandid]";
+const ART = ".collection-item-art-container";
+const PLAY_ANCHOR = "a.track_play_auxiliary";
+const PLAY_WIDGET = ".item_link_play";
+const DETAILS = ".item-details-container";
+const TAGLINE = ".collection-item-fav-track";
+const ACTIONS = ".collection-item-actions";
+const COLLECTED_HEADER = ".collected-by > .collected-by-header";
+const ALSO_LINK = ".collected-by a.also-link";
+const ITEM_LINK = ".collection-title-details a.item-link";
+const TITLE = ".collection-title-details .collection-item-title";
+const ARTIST = ".collection-title-details .collection-item-artist";
+const ART_IMAGE = "img.collection-item-art";
+const ART_ID = /\/img\/a(\d{1,16})_\d+\.jpg/;
+const ITEM_HOST = /^https:\/\/[a-z0-9-]+\.bandcamp\.com\/(album|track)\/[^\s"'<>]+$/i;
+const ORIGIN = /^https:\/\/[a-z0-9-]+\.bandcamp\.com$/i;
+const int = (v: string | undefined): number | null => (v && /^\d{1,16}$/.test(v) ? Number(v) : null);
+
+/** A grid card: a StoryCard the player and the marks accept, plus the parts the treatment touches. */
+export interface GridCard extends StoryCard {
+  playAnchor: HTMLElement;
+  details: HTMLElement;
+  tagline: HTMLElement | null;
+  actions: HTMLElement | null;
+  collectedByHeader: HTMLElement | null;
+  alsoLink: HTMLElement | null;
+  purchasableAttr: boolean;
+  ownedAttr: boolean;
+  /** The count in Bandcamp's own "appears in N collections", or null when the line is absent or unreadable. */
+  supportersFromLine: number | null;
+}
+
+function countFrom(text: string): number | null {
+  const m = /(\d[\d,.\s\u00a0\u2009]*)/.exec(text);
+  if (!m) return null;
+  const n = Number(m[1]!.replace(/[^\d]/g, ""));
+  return Number.isFinite(n) && n >= 0 && n < 1e12 ? n : null;
+}
+
+export function cardFrom(li: HTMLElement): GridCard | null {
+  if (Array.from(li.classList).some((c) => c.startsWith("bes-"))) return null;
+  const type = li.dataset.tralbumtype;
+  if (type !== "a" && type !== "t") return null;
+  const tralbumId = int(li.dataset.tralbumid); const bandId = int(li.dataset.bandid);
+  if (tralbumId === null || bandId === null) return null;
+  const details = li.querySelector<HTMLElement>(DETAILS);
+  const playAnchor = li.querySelector<HTMLElement>(`${ART} ${PLAY_ANCHOR}`);
+  const actions = details?.querySelector<HTMLElement>(ACTIONS) ?? null;
+  if (!details || !playAnchor || !actions) return null;
+  const href = li.querySelector<HTMLAnchorElement>(ITEM_LINK)?.getAttribute("href") ?? "";
+  const clean = href.split("?")[0] ?? "";
+  const src = li.querySelector<HTMLImageElement>(ART_IMAGE)?.getAttribute("src") ?? "";
+  const m = ART_ID.exec(src);
+  const alsoLink = details.querySelector<HTMLElement>(ALSO_LINK);
+  return {
+    li, key: `${type}${tralbumId}`, type, tralbumId, bandId, art: li.querySelector<HTMLElement>(ART),
+    storyType: "wl", fanId: 0, fanName: "", fanImage: null, supportedBy: null, supportedByHeader: null,
+    playButton: playAnchor.querySelector<HTMLElement>(PLAY_WIDGET), featuredTrackId: int(li.dataset.trackid) ?? 0,
+    collect: actions, collectList: null, itemUrl: ITEM_HOST.test(clean) ? clean : null,
+    title: (li.querySelector(TITLE)?.textContent ?? "").trim().slice(0, 400),
+    artist: (li.querySelector(ARTIST)?.textContent ?? "").trim().replace(/^by\s+/i, "").slice(0, 400),
+    artId: m ? Number(m[1]) : 0,
+    playAnchor, details, tagline: details.querySelector<HTMLElement>(TAGLINE), actions,
+    collectedByHeader: details.querySelector<HTMLElement>(COLLECTED_HEADER), alsoLink,
+    purchasableAttr: li.dataset.ispurchasable !== "false", ownedAttr: actions.classList.contains("purchased"),
+    supportersFromLine: alsoLink ? countFrom(alsoLink.textContent ?? "") : null,
+  };
+}
+
+/** Every recognisable card in a grid, in document order. */
+export function gridCards(list: HTMLOListElement): GridCard[] {
+  const out: GridCard[] = [];
+  for (const li of list.querySelectorAll<HTMLElement>(CARD)) { const c = cardFrom(li); if (c) out.push(c); }
+  return out;
+}
+
+/** The artist's page: the item link's origin when it is a Bandcamp subdomain, else the hinted subdomain; a custom domain or anything else is no link. */
+export function artistUrl(card: Pick<GridCard, "itemUrl">, subdomain: string | undefined): string | null {
+  if (card.itemUrl) {
+    try { const o = new URL(card.itemUrl).origin; if (ORIGIN.test(o)) return o; } catch { /* fall through */ }
+  }
+  if (subdomain && SUBDOMAIN.test(subdomain)) return `https://${subdomain}.bandcamp.com`;
+  return null;
+}
+
+/** The three inline styles of the treatment (BP-1 as amended: named, and undone exactly). Never a class on the card. */
+export function treatCard(card: GridCard, on: boolean): void {
+  const set = (el: HTMLElement | null, prop: string, value: string) => { if (!el) return; if (on) el.style.setProperty(prop, value); else el.style.removeProperty(prop); if (!on && !el.getAttribute("style")) el.removeAttribute("style"); };
+  set(card.actions, "visibility", "visible");
+  set(card.tagline, "display", "none");
+  set(card.collectedByHeader, "display", "none");
+}
+
+/** Bandcamp's collectors list opens from its own link; the chip forwards the press. */
+export function pressCollectors(card: GridCard): boolean {
+  if (!card.alsoLink) return false;
+  try { card.alsoLink.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })); return true; } catch { return false; }
+}
+
+/**
+ * The takeover (BP-1 as amended, 005 AC-6): a trusted click on a treated card's art play
+ * anchor, capture phase on the fan container. `trusted` is injectable because tests
+ * cannot dispatch trusted events.
+ */
+export function interceptGridPlay(container: HTMLElement, onPlay: (card: GridCard) => void, opts: { trusted?: (e: Event) => boolean } = {}): () => void {
+  const trusted = opts.trusted ?? ((e: Event) => e.isTrusted);
+  const handler = (e: Event) => {
+    try {
+      const target = e.target as Element | null;
+      const anchor = target?.closest?.(PLAY_ANCHOR);
+      if (!anchor || !container.contains(anchor)) return;
+      if (!trusted(e)) return;
+      const li = anchor.closest<HTMLElement>("li.collection-item-container");
+      const card = li ? cardFrom(li) : null;
+      if (!card) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      onPlay(card);
+    } catch { /* the click goes on to Bandcamp */ }
+  };
+  container.addEventListener("click", handler, { capture: true });
+  return () => container.removeEventListener("click", handler, { capture: true });
+}

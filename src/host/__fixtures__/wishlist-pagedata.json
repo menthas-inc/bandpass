@@ -1,5 +1,5 @@
 {
- "note": "Assembled 2026-09-09 from compact, redacted reads of #pagedata on the person's own wishlist tab (16 items that day; the DOM fixture wishlist.html holds the 10 of the day before, all present here). Names, titles, urls and the fan id are placeholders; ids, counts, flags and durations are real. Only the keys the adapter reads are kept.",
+ "note": "Assembled 2026-09-09 from compact, redacted reads of #pagedata on the person's own wishlist tab (16 items that day; the DOM fixture wishlist.html holds the 10 of the day before, all present here). Names, titles, urls and the fan id are placeholders; ids, counts, flags and durations are real. Only the keys the adapter reads are kept. 2026-09-09: identities.fan.id (placeholder 1), three owned collection entries derived from the first three wishlist entries (ids +1), and a currency_data stub added for 005.",
  "fan_data": {
   "fan_id": 1,
   "is_own_page": true,
@@ -35,7 +35,11 @@
  "collection_data": {
   "item_count": 1646,
   "batch_size": 20,
-  "sequence": [],
+  "sequence": [
+   "a2920814175",
+   "a650999449",
+   "t3008106533"
+  ],
   "pending_sequence": [],
   "last_token": null
  },
@@ -506,7 +510,95 @@
     "is_private": false
    }
   },
-  "collection": {}
+  "collection": {
+   "a2920814175": {
+    "item_id": 2920814175,
+    "item_type": "album",
+    "tralbum_id": 2920814175,
+    "tralbum_type": "a",
+    "album_id": 2920814175,
+    "item_title": "Title",
+    "band_id": 575886355,
+    "band_name": "Band Name",
+    "featured_track": 2174279882,
+    "featured_track_title": "Track",
+    "also_collected_count": 293,
+    "url_hints": {
+     "subdomain": "band55",
+     "custom_domain": null,
+     "custom_domain_verified": null,
+     "slug": "slug",
+     "item_type": "a"
+    },
+    "item_art_id": 2263107122,
+    "item_url": "https://band55.bandcamp.com/album/slug",
+    "num_streamable_tracks": 3,
+    "is_purchasable": true,
+    "is_preorder": false,
+    "purchased": true,
+    "hidden": null,
+    "is_subscriber_only": false,
+    "is_private": false
+   },
+   "a650999449": {
+    "item_id": 650999449,
+    "item_type": "album",
+    "tralbum_id": 650999449,
+    "tralbum_type": "a",
+    "album_id": 650999449,
+    "item_title": "Title",
+    "band_id": 582453690,
+    "band_name": "Band Name",
+    "featured_track": 2054983481,
+    "featured_track_title": "Track",
+    "also_collected_count": 577,
+    "url_hints": {
+     "subdomain": "band90",
+     "custom_domain": null,
+     "custom_domain_verified": null,
+     "slug": "slug",
+     "item_type": "a"
+    },
+    "item_art_id": 2719529372,
+    "item_url": "https://band90.bandcamp.com/album/slug",
+    "num_streamable_tracks": 10,
+    "is_purchasable": true,
+    "is_preorder": false,
+    "purchased": true,
+    "hidden": null,
+    "is_subscriber_only": false,
+    "is_private": false
+   },
+   "t3008106533": {
+    "item_id": 3008106533,
+    "item_type": "track",
+    "tralbum_id": 3008106533,
+    "tralbum_type": "t",
+    "album_id": 456213699,
+    "item_title": "Title",
+    "band_id": 3505825885,
+    "band_name": "Band Name",
+    "featured_track": 3008106532,
+    "featured_track_title": "Track",
+    "also_collected_count": 544,
+    "url_hints": {
+     "subdomain": "band85",
+     "custom_domain": null,
+     "custom_domain_verified": null,
+     "slug": "slug",
+     "item_type": "t"
+    },
+    "item_art_id": 2026337952,
+    "item_url": "https://band85.bandcamp.com/track/slug",
+    "num_streamable_tracks": 1,
+    "is_purchasable": true,
+    "is_preorder": false,
+    "purchased": true,
+    "hidden": null,
+    "is_subscriber_only": false,
+    "is_private": false
+   }
+  }
  },
  "tracklists": {
   "wishlist": {
@@ -671,6 +763,52 @@
     }
    ]
   },
-  "collection": {}
+  "collection": {
+   "a2920814175": [
+    {
+     "id": 2174279882,
+     "title": "Track 1",
+     "artist": "Artist",
+     "track_number": 1,
+     "duration": 585.254,
+     "file": null
+    }
+   ],
+   "a650999449": [
+    {
+     "id": 2054983481,
+     "title": "Track 2",
+     "artist": "Artist",
+     "track_number": 2,
+     "duration": 192,
+     "file": null
+    }
+   ],
+   "t3008106533": [
+    {
+     "id": 3008106532,
+     "title": "Track 1",
+     "artist": "Artist",
+     "track_number": 1,
+     "duration": 371.077,
+     "file": null
+    }
+   ]
+  }
+ },
+ "identities": {
+  "fan": {
+   "id": 1,
+   "private": false,
+   "verified": true
+  },
+  "user": {
+   "id": 1
+  },
+  "ip_country_code": "US"
+ },
+ "currency_data": {
+  "current": "USD",
+  "rates_present": true
  }
 }

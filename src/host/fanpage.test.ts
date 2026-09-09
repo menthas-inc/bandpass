@@ -1,0 +1,185 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it, vi } from "vitest";
+import { Window } from "happy-dom";
+import { activeGrid, artistUrl, findFanContainer, gridCards, interceptGridPlay, isFanPageUrl, isOwnPage, observeGrids, pressCollectors, readFanPageData, treatCard } from "./fanpage";
+
+const fx = (f: string) => readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__", f), "utf8");
+function page(html = fx("wishlist.html"), url = "https://bandcamp.com/fan/wishlist", blob?: string) {
+  const win = new Window({ url });
+  win.document.body.innerHTML = (blob ? `<div id="pagedata" data-blob='${blob.replace(/'/g, "&#39;")}'></div>` : "") + html;
+  return win.document as unknown as Document;
+}
+const pagedata = fx("wishlist-pagedata.json");
+
+describe("isFanPageUrl (005 AC-1)", () => {
+  it("is the fan's own page and its wishlist tab on the apex host, nothing else", () => {
+    for (const u of ["https://bandcamp.com/fan", "https://bandcamp.com/fan/", "https://bandcamp.com/fan/wishlist", "https://bandcamp.com/fan/wishlist/"]) expect(isFanPageUrl(new URL(u)), u).toBe(true);
+    for (const u of ["https://bandcamp.com/fan/feed", "https://bandcamp.com/fan/followers", "https://bandcamp.com/fan/following/artists_and_labels", "https://someband.bandcamp.com/album/x", "http://bandcamp.com/fan", "https://bandcamp.com/", "https://bandcamp.com/discover", "https://bandcamp.com/login"]) expect(isFanPageUrl(new URL(u)), u).toBe(false);
+  });
+});
+
+describe("readFanPageData (005 AC-1, AC-14)", () => {
+  it("projects the narrow shape, keyed by the logged-in fan, and drops everything personal", () => {
+    const d = readFanPageData(page(fx("wishlist.html"), undefined, pagedata))!;
+    expect(d).not.toBeNull();
+    expect(d.fanId).toBe(1);
+    expect(d.ownPage).toBe(true);
+    expect(d.activeTab).toBe("wishlist");
+    const it = d.items.get("a2979237955")!;
+    expect(it).toMatchObject({ type: "a", tralbumId: 2979237955, bandId: 959793951, featuredTrackId: 4065022139, supporters: 55, artId: 1508908684, purchasable: true, preorder: false, owned: false, subdomain: "band51" });
+    expect(d.items.get("a3199745374")!.preorder).toBe(true);
+    const owned = Array.from(d.items.values()).find((x) => x.owned)!;
+    expect(owned).toBeTruthy();
+    expect(d.featured.get("a2979237955")).toEqual({ trackId: 4065022139, title: "Track 3", num: 3, duration: 235.131 });
+    const text = JSON.stringify(Array.from(d.items.values())) + JSON.stringify(Array.from(d.featured.values()));
+    for (const banned of ["photo", "bio", "website", "recaptcha", "http", "band_name", "item_title"]) expect(text).not.toContain(banned);
+  });
+  it("is null when the page is not the person's, when the blob is missing, or when it has moved", () => {
+    const other = JSON.parse(pagedata); other.fan_data.is_own_page = false;
+    expect(readFanPageData(page(fx("wishlist.html"), undefined, JSON.stringify(other)))).toBeNull();
+    expect(readFanPageData(page(fx("wishlist.html")))).toBeNull();
+    expect(readFanPageData(page(fx("wishlist.html"), undefined, '{"fan_data":{}}'))).toBeNull();
+  });
+});
+
+describe("the grids (005 AC-1)", () => {
+  it("finds the person's container, the active grid and its tab; another fan's page is not own", () => {
+    const doc = page();
+    const root = findFanContainer(doc)!;
+    expect(isOwnPage(root)).toBe(true);
+    const g = activeGrid(root)!;
+    expect(g.tab).toBe("wishlist");
+    expect(g.list.tagName).toBe("OL");
+    expect(g.list.querySelectorAll("li.collection-item-container").length).toBe(10);
+    const other = findFanContainer(page(fx("wishlist-not-mine.html")))!;
+    expect(isOwnPage(other)).toBe(false);
+  });
+  it("follows the active class to another grid and reports no grid on the excluded tabs", () => {
+    const doc = page();
+    const root = findFanContainer(doc)!;
+    doc.querySelector("#wishlist-grid")!.classList.remove("active");
+    doc.querySelector("#collection-grid")!.classList.add("active");
+    doc.querySelector("#grid-tabs li.active")!.classList.remove("active");
+    doc.querySelector('#grid-tabs li[data-tab="collection"]')!.classList.add("active");
+    expect(activeGrid(root)!.tab).toBe("collection");
+    doc.querySelector("#collection-grid")!.classList.remove("active");
+    doc.querySelector("#grid-tabs li.active")!.classList.remove("active");
+    doc.querySelector('#grid-tabs li[data-tab="followers"]')!.classList.add("active");
+    expect(activeGrid(root)).toBeNull();
+  });
+  it("observeGrids fires once for a wrapper's class flip and once for a card appended, scoped to the container", async () => {
+    const doc = page();
+    const root = findFanContainer(doc)!;
+    const cb = vi.fn();
+    const stop = observeGrids(root, cb, 0);
+    doc.querySelector("#collection-grid")!.classList.add("active");
+    await new Promise((r) => setTimeout(r, 5));
+    const li = doc.createElement("li"); li.className = "collection-item-container";
+    doc.querySelector("#wishlist-items ol")!.append(li);
+    await new Promise((r) => setTimeout(r, 5));
+    expect(cb.mock.calls.length).toBeGreaterThanOrEqual(2);
+    stop();
+    doc.querySelector("#wishlist-items ol")!.append(doc.createElement("li"));
+    await new Promise((r) => setTimeout(r, 5));
+    expect(cb.mock.calls.length).toBeLessThanOrEqual(3);
+  });
+});
+
+describe("gridCards (005 AC-2, AC-4, AC-9)", () => {
+  it("reads every card off Bandcamp's own attributes: the a/t code from data-tralbumtype, the parts the treatment touches, the count from the collections line", () => {
+    const doc = page();
+    const cards = gridCards(activeGrid(findFanContainer(doc)!)!.list);
+    expect(cards.length).toBe(10);
+    const c = cards[0]!;
+    expect(c).toMatchObject({ key: "a2979237955", type: "a", tralbumId: 2979237955, bandId: 959793951, featuredTrackId: 4065022139, title: "Chestnut People Volume 2", artist: "Chestnut People", artId: 1508908684, itemUrl: "https://naffrecordings.bandcamp.com/album/chestnut-people-volume-2", storyType: "wl", fanId: 0, supportersFromLine: 55, purchasableAttr: true, ownedAttr: false });
+    expect(c.art!.classList.contains("collection-item-art-container")).toBe(true);
+    expect(c.playAnchor.classList.contains("track_play_auxiliary")).toBe(true);
+    expect(c.details.classList.contains("item-details-container")).toBe(true);
+    expect(c.tagline!.classList.contains("collection-item-fav-track")).toBe(true);
+    expect(c.actions!.classList.contains("collection-item-actions")).toBe(true);
+    expect(c.alsoLink!.classList.contains("also-link")).toBe(true);
+    expect(c.collectList).toBeNull();
+    expect(cards[1]!.type).toBe("t"); expect(cards[1]!.key).toMatch(/^t/);
+    expect(cards[2]!.purchasableAttr).toBe(false);
+    expect(cards[3]!.ownedAttr).toBe(true);
+    expect(cards[9]!.supportersFromLine).toBe(1);
+    const noLine = cards.find((x) => !x.alsoLink)!;
+    expect(noLine.supportersFromLine).toBeNull();
+  });
+  it("skips a card without a details block or an actions row, and a bes- row", () => {
+    const doc = page();
+    const list = activeGrid(findFanContainer(doc)!)!.list;
+    list.querySelector("li.collection-item-container .item-details-container")!.remove();
+    const bes = doc.createElement("li"); bes.className = "bes-something collection-item-container"; list.append(bes);
+    expect(gridCards(list).length).toBe(9);
+  });
+});
+
+describe("artistUrl (005 AC-2, SEC-1)", () => {
+  it("is the item link's origin on bandcamp.com, else the hinted subdomain, else nothing; never a custom domain or an odd scheme", () => {
+    const doc = page();
+    const cards = gridCards(activeGrid(findFanContainer(doc)!)!.list);
+    expect(artistUrl(cards[0]!, "band51")).toBe("https://naffrecordings.bandcamp.com");
+    const bare = { ...cards[0]!, itemUrl: null };
+    expect(artistUrl(bare, "band51")).toBe("https://band51.bandcamp.com");
+    expect(artistUrl(bare, undefined)).toBeNull();
+    for (const bad of ["javascript:alert(1)", "data:text/html,x", "http://x.bandcamp.com/album/y", "https://evil.example/album/y", "https://bandcamp.com.evil.example/album/y", "https://custom-domain.example/album/y"]) expect(artistUrl({ ...cards[0]!, itemUrl: bad }, undefined), bad).toBeNull();
+    for (const bad of ["Band Name", "band.evil", "<b>", ""]) expect(artistUrl(bare, bad), bad).toBeNull();
+  });
+});
+
+describe("treatCard, pressCollectors, interceptGridPlay (005 AC-2, AC-4, AC-6, AC-13)", () => {
+  it("shows the actions row and hides the tagline and the collections line with inline styles, and takes them all back", () => {
+    const doc = page();
+    const c = gridCards(activeGrid(findFanContainer(doc)!)!.list)[0]!;
+    treatCard(c, true);
+    expect(c.actions!.style.visibility).toBe("visible");
+    expect(c.tagline!.style.display).toBe("none");
+    expect(c.collectedByHeader!.style.display).toBe("none");
+    expect(c.li.className).not.toMatch(/\bactive\b|\bplaying\b/);
+    treatCard(c, false);
+    expect(c.actions!.getAttribute("style") ?? "").toBe("");
+    expect(c.tagline!.getAttribute("style") ?? "").toBe("");
+    expect(c.collectedByHeader!.getAttribute("style") ?? "").toBe("");
+    expect(c.tagline!.isConnected).toBe(true);
+  });
+  it("pressCollectors forwards a click to Bandcamp's own link", () => {
+    const doc = page();
+    const c = gridCards(activeGrid(findFanContainer(doc)!)!.list)[0]!;
+    const seen = vi.fn();
+    c.alsoLink!.addEventListener("click", seen);
+    expect(pressCollectors(c)).toBe(true);
+    expect(seen).toHaveBeenCalledTimes(1);
+  });
+  it("takes a trusted click on the art anchor before Bandcamp, hands over the card, ignores untrusted and other clicks, and gives the anchor back", () => {
+    const doc = page();
+    const root = findFanContainer(doc)!;
+    const c = gridCards(activeGrid(root)!.list)[0]!;
+    const bandcamp = vi.fn(); c.playAnchor.addEventListener("click", bandcamp);
+    const onPlay = vi.fn();
+    let trusted = true;
+    const remove = interceptGridPlay(root, onPlay, { trusted: () => trusted });
+    const ev = new MouseEvent("click", { bubbles: true, cancelable: true });
+    c.playAnchor.querySelector(".item_link_play")!.dispatchEvent(ev);
+    expect(onPlay).toHaveBeenCalledTimes(1);
+    expect(onPlay.mock.calls[0]![0].key).toBe(c.key);
+    expect(ev.defaultPrevented).toBe(true);
+    expect(bandcamp).not.toHaveBeenCalled();
+    trusted = false;
+    c.playAnchor.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    expect(onPlay).toHaveBeenCalledTimes(1);
+    expect(bandcamp).toHaveBeenCalledTimes(1);
+    trusted = true;
+    for (const sel of [".collection-title-details a.item-link", ".collection-item-actions .buy-now a", ".collected-by a.also-link"]) {
+      const el = c.li.querySelector<HTMLElement>(sel)!;
+      const e2 = new MouseEvent("click", { bubbles: true, cancelable: true });
+      el.dispatchEvent(e2);
+      expect(e2.defaultPrevented, sel).toBe(false);
+    }
+    expect(onPlay).toHaveBeenCalledTimes(1);
+    remove();
+    c.playAnchor.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    expect(bandcamp).toHaveBeenCalledTimes(2);
+  });
+});

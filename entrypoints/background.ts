@@ -34,5 +34,7 @@ async function closeOffscreen(): Promise<void> {
 export default defineBackground(() => {
   const worker = new PlayerWorker({ ownId: browser.runtime.id, ensureOffscreen, closeOffscreen });
   browser.runtime.onConnect.addListener((port) => worker.accept(port as unknown as Parameters<PlayerWorker["accept"]>[0]));
+  // A new browser session gets a new id; stores that must not outlive the session compare against it (005).
+  try { browser.runtime.onStartup.addListener(() => { void worker.onStartup(); }); } catch { /* not in this runtime */ }
   void worker.start();
 });

@@ -80,7 +80,7 @@ describe("App mini player (004 AC-9, AC-10)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Pause" }));
     expect(sent.at(-1)).toEqual({ type: "command", command: "pause" });
     cb!({ type: "state", view: { title: "Song", artist: "Band", artId: 5, playing: false, needsFeed: true } });
-    await waitFor(() => expect(screen.getByText("Open the feed to resume")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Open the feed or your wishlist to resume")).toBeTruthy());
     expect(document.body.textContent).not.toContain("bcbits.com/stream");
   });
   it("shows nothing of the player when Bandpass is off", async () => {

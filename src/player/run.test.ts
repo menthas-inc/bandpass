@@ -52,4 +52,18 @@ describe("run (004 AC-4)", () => {
     expect(toQueueItem(card, null)).toBeNull();
     document.body.innerHTML = "";
   });
+  it("windows the run around the pressed card when the list is longer than the cap, so play past the cap works (005 AC-6)", () => {
+    document.body.innerHTML = fixture;
+    const list = findStoryList(document)!;
+    const cards = stories(list);
+    const run = buildRun(cards, cards[7]!, 4, { window: true })!;
+    expect(run.items.length).toBe(4);
+    expect(run.items[run.cursor]!.key).toBe(cards[7]!.key);
+    expect(run.items.map((i) => i.key)).toEqual(cards.slice(5, 9).map((c) => c.key)); // centred on the pressed card
+    const early = buildRun(cards, cards[0]!, 4, { window: true })!;
+    expect(early.items.map((i) => i.key)).toEqual(cards.slice(0, 4).map((c) => c.key));
+    expect(early.cursor).toBe(0);
+    // Without the window the old rule holds: a pressed card past the cap is no run.
+    expect(buildRun(cards, cards[7]!, 4)).toBeNull();
+  });
 });

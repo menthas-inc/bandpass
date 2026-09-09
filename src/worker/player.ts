@@ -63,7 +63,17 @@ export class PlayerWorker {
 
   constructor(private d: WorkerDeps) { this.now = d.now ?? Date.now; }
 
+  /** A browser-session id for stores that must not outlive the session (the cart memory, 005). Rotated on `runtime.onStartup`, kept across worker restarts. */
+  async onStartup(): Promise<void> {
+    const id = (globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`);
+    try { await browser.storage.local.set({ session: { id, startedAt: this.now() } }); } catch (e) { debug(`session write failed: ${(e as Error).name}`); }
+  }
+  private async ensureSession(): Promise<void> {
+    try { const cur = (await browser.storage.local.get("session")).session as { id?: unknown } | undefined; if (!cur || typeof cur.id !== "string") await this.onStartup(); } catch { /* storage gone */ }
+  }
+
   async start(): Promise<void> {
+    await this.ensureSession();
     try {
       const raw = await browser.storage.local.get(PLAYER_KEY);
       const p = PlayerRecord.safeParse(raw[PLAYER_KEY]);
@@ -123,7 +133,7 @@ export class PlayerWorker {
       case "play": {
         if (!this.enabled) return;
         const r = this.record;
-        this.record = { version: 1, fanId: m.fanId, run: { items: m.run, cursor: m.cursor }, played: [m.current.storyKey], queue: r?.fanId === m.fanId ? r.queue : [], history: r?.fanId === m.fanId ? r.history : [], current: m.current, position: 0, playing: false, restored: false, updatedAt: this.now() };
+        this.record = { version: 1, fanId: m.fanId, run: { items: m.run, cursor: m.cursor, ...(m.expand ? { expand: true } : {}) }, played: [m.current.storyKey], queue: r?.fanId === m.fanId ? r.queue : [], history: r?.fanId === m.fanId ? r.history : [], current: m.current, position: 0, playing: false, restored: false, updatedAt: this.now() };
         this.playedKeys = new Set([m.current.storyKey]); this.detour = null;
         this.streams.clear(); this.setStreams(m.streams); this.note = null; this.skips = 0; this.waiting = null;
         await this.load(m.current.trackId, 0, true);
@@ -255,6 +265,17 @@ export class PlayerWorker {
     // Back from a queued detour: the run continues from the card it was on.
     if (this.detour) { r.current = this.detour; this.detour = null; }
     const c = r.current;
+    // A run marked to expand (the wishlist, 005) walks the release's tracks before moving on.
+    const runItem = r.run?.items[r.run.cursor];
+    if (r.run?.expand && c && runItem && c.storyKey === runItem.key) {
+      const idx = c.tracks.findIndex((t) => t.trackId === c.trackId);
+      const next = c.tracks[idx + dir];
+      if (next) {
+        r.current = { ...c, trackId: next.trackId, title: next.title, duration: next.duration, num: next.num }; r.position = 0;
+        if (this.streams.has(next.trackId)) return this.load(next.trackId, 0, true);
+        return this.askFor(c.storyKey, runItem, next.trackId);
+      }
+    }
     if (!r.run) { await this.end(); return; }
     let cursor = r.run.cursor + dir;
     // Items already played in this run (through the queue) are not replayed.
@@ -397,7 +418,7 @@ export class PlayerWorker {
     return {
       current: r?.current ?? null, position: r?.position ?? 0, duration: this.duration || r?.current?.duration || 0, buffered: this.buffered, playing: r?.playing ?? false,
       busy: this.busy, restored: r?.restored ?? false, needsFeed: this.waiting !== null && this.feeds.size === 0, note: this.note,
-      queue: r?.queue ?? [], run: r?.run ? { length: r.run.items.length, cursor: r.run.cursor } : null,
+      queue: r?.queue ?? [], run: r?.run ? { length: r.run.items.length, cursor: r.run.cursor, ...(r.run.expand ? { expand: true } : {}) } : null,
       history: (r?.history ?? []).slice(-5), upcoming: this.upcoming(),
     };
   }

@@ -62,7 +62,8 @@ export type Current = z.infer<typeof Current>;
 export const PlayerRecord = z.object({
   version: z.literal(1),
   fanId: Id,
-  run: z.nullable(z.object({ items: z.array(RunItem).check(z.maxLength(800)), cursor: Id })),
+  /** `expand`: the run walks every track of each release (the wishlist, 005); absent or false, one track per card (the feed). */
+  run: z.nullable(z.object({ items: z.array(RunItem).check(z.maxLength(800)), cursor: Id, expand: z.optional(z.boolean()) })),
   /** Story keys already played in this run (through the queue or in order), so nothing replays after a restart. */
   played: z.optional(z.array(StoryKey).check(z.maxLength(1_000))),
   /** Bandpass plays per track, to honour Bandcamp's free-play limit the way its own player does. Local only. */
@@ -102,7 +103,7 @@ export type PlayerCommand = z.infer<typeof PlayerCommand>;
 export const PlayerView = z.object({
   current: z.nullable(Current), position: z.number(), duration: z.number(), buffered: z.number(), playing: z.boolean(),
   busy: z.boolean(), restored: z.boolean(), needsFeed: z.boolean(), note: z.nullable(Short),
-  queue: z.array(QueueItem), run: z.nullable(z.object({ length: Id, cursor: Id })),
+  queue: z.array(QueueItem), run: z.nullable(z.object({ length: Id, cursor: Id, expand: z.optional(z.boolean()) })),
   /** The last five played, oldest first, and the run cards after the explicit queue (2026-09-08). */
   history: z.array(QueueItem), upcoming: z.array(RunPreview),
 });
@@ -114,7 +115,7 @@ export type PopupView = z.infer<typeof PopupView>;
 // Feed tab -> worker
 export const FeedToWorker = z.discriminatedUnion("type", [
   z.object({ type: z.literal("hello"), fanId: Id }),
-  z.object({ type: z.literal("play"), fanId: Id, run: z.array(RunItem).check(z.maxLength(800)), cursor: Id, current: Current, streams: z.array(Stream).check(z.maxLength(100)) }),
+  z.object({ type: z.literal("play"), fanId: Id, run: z.array(RunItem).check(z.maxLength(800)), cursor: Id, current: Current, streams: z.array(Stream).check(z.maxLength(100)), expand: z.optional(z.boolean()) }),
   z.object({ type: z.literal("item"), key: StoryKey, current: Current, streams: z.array(Stream).check(z.maxLength(100)), startTrackId: Id }),
   z.object({ type: z.literal("itemFailed"), key: StoryKey, reason: z.union([z.literal("not-streamable"), z.literal("failed")]) }),
   z.object({ type: z.literal("command"), command: PlayerCommand }),

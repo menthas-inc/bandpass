@@ -11,7 +11,7 @@ describe("scheduler defaults (docs/tech/decisions.md, tightened for 003)", () =>
     expect(SCHEDULER.backoffBaseMs).toBe(30_000);
     expect(SCHEDULER.backoffMaxMs).toBe(15 * 60_000);
     expect(SCHEDULER.releaseTtlMs).toBe(30 * 24 * 3_600_000);
-    expect(SCHEDULER.releaseCap).toBe(500);
+    expect(SCHEDULER.releaseCap).toBe(2_000); // raised for the grids (005, decisions.md 2026-09-09)
     expect(SCHEDULER.collectionTtlMs).toBe(6 * 3_600_000);
   });
   it("pins the 003 windows and caps (AC-6, AC-12, AC-15)", () => {

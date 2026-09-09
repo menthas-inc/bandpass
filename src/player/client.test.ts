@@ -46,6 +46,15 @@ describe("PlayerClient (004 AC-1, AC-4, AC-16)", () => {
     expect(play.run.map((r) => r.key)).toEqual(shown.map((t) => t.key));
     expect(play.current.storyKey).toBe(shown[1]!.key);
   });
+  it("play can mark the run to expand releases and start at a chosen track (005 AC-6)", async () => {
+    const cards = stories(findStoryList(document)!);
+    const withTwo = cards[0]!;
+    fetcher.mockImplementationOnce(async () => ({ ok: true, value: { ...release(withTwo.tralbumId, "a"), tracks: [{ id: 1, num: 1, title: "A", duration: 10, streamable: true, url: "https://t4.bcbits.com/s/1" }, { id: withTwo.featuredTrackId, num: 2, title: "B", duration: 10, streamable: true, url: `https://t4.bcbits.com/s/${withTwo.featuredTrackId}` }] } }));
+    await client.play(withTwo, cards, { expand: true, startTrackId: 1 });
+    const play = port.last<{ expand?: boolean; current: { trackId: number } }>("play");
+    expect(play.expand).toBe(true);
+    expect(play.current.trackId).toBe(1);
+  });
   it("says hello, then play builds the run and sends the item with its streams after one release call under the lease", async () => {
     expect(port.types()).toEqual(["hello"]);
     const cards = stories(findStoryList(document)!);

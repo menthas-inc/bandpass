@@ -11,8 +11,8 @@ const NAMES = [/"username":\s*"(?!fan")/, /"name":\s*"(?!Fan Name")/];
 
 describe("recorded fixtures are redacted (AC-3, AC-14, AC-15)", () => {
   it("lists every fixture in the folder", () => {
-    expect(ALL.length).toBeGreaterThanOrEqual(13);
-    for (const f of ["pagedata.json", "feed-updates.json", "collection-summary.json", "tralbum-details.json", "supporters-initial.json", "supporters-thumbs.json", "feed.html", "player.html", "collect-item.json", "follow-band.json", "cart-add.json", "wishlist.html", "wishlist-pagedata.json"]) expect(ALL).toContain(f);
+    expect(ALL.length).toBeGreaterThanOrEqual(14);
+    for (const f of ["pagedata.json", "feed-updates.json", "collection-summary.json", "tralbum-details.json", "supporters-initial.json", "supporters-thumbs.json", "feed.html", "player.html", "collect-item.json", "follow-band.json", "cart-add.json", "wishlist.html", "wishlist-not-mine.html", "wishlist-pagedata.json"]) expect(ALL).toContain(f);
   });
   it.each(readdirSync(dir).filter((f) => /\.(json|html)$/.test(f)))("%s carries no stream url, email or the fan's username", (f) => {
     const text = read(f);
@@ -75,14 +75,27 @@ describe("recorded fixtures are redacted (AC-3, AC-14, AC-15)", () => {
     expect(html).toContain("track_play_hilite");
     expect(html).toContain("tralbum-art-container");
   });
-  it("wishlist fixtures: the grid's ten cards carry the item attributes, no paging token, no other extension's marks; the page data has the keys the adapter reads (005)", () => {
+  it("wishlist fixtures: the fan container with mine, the tabs, four grid wrappers, the pager, the other extension's nodes, ten cards with three hand-edited variants; the not-mine copy; the page data with the keys the adapter reads (005 AC-14)", () => {
     const html = read("wishlist.html");
+    expect(html).toContain('class="fan-container mine');
+    expect(html).toContain('id="grid-tabs"');
+    for (const id of ["collection-grid", "wishlist-grid", "collection-search-grid", "wishlist-search-grid"]) expect(html).toContain(`id="${id}"`);
+    expect(html).toContain('id="wishlist-grid" class="grid active');
+    expect(html).toContain("show-more");
+    expect(html.match(/bes-/g)?.length ?? 0).toBeGreaterThan(0);
     expect(html.match(/class="collection-item-container/g)?.length).toBe(10);
     expect(html).toContain("item-details-container"); expect(html).toContain("collection-item-fav-track"); expect(html).toContain("track_play_auxiliary");
-    expect(html).not.toMatch(/data-token="\d{6,}/); expect(html).not.toContain("data-bes-");
+    expect(html.match(/data-tralbumtype="t"/g)?.length).toBe(1);
+    expect(html.match(/data-ispurchasable="false"/g)?.length).toBe(1);
+    expect(html.match(/collection-item-actions wishlisted purchased/g)?.length).toBe(1);
+    expect(html).not.toMatch(/data-token="\d{6,}/); expect(html).not.toContain("recipient=H");
+    const other = read("wishlist-not-mine.html");
+    expect(other).toContain('class="fan-container "'); expect(other).not.toContain("fan-container mine");
     const pd = JSON.parse(read("wishlist-pagedata.json"));
     expect(pd.fan_data.is_own_page).toBe(true);
+    expect(pd.identities.fan.id).toEqual(expect.any(Number));
     expect(Object.keys(pd.item_cache.wishlist).length).toBeGreaterThanOrEqual(10);
+    expect(Object.keys(pd.item_cache.collection).length).toBe(3);
     const first = Object.values(pd.item_cache.wishlist)[0] as { band_id: number; also_collected_count: number; url_hints: { subdomain: string } };
     expect(first.band_id).toEqual(expect.any(Number)); expect(first.also_collected_count).toEqual(expect.any(Number)); expect(first.url_hints.subdomain).toMatch(/^band/);
     expect(Object.values(pd.tracklists.wishlist).every((t) => Array.isArray(t) && t.length === 1)).toBe(true);

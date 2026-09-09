@@ -98,20 +98,20 @@ export class PlayerClient {
   }
 
   /** The person pressed play on a card: build the run from `source` (the story list by default), fetch the item, send it. */
-  async play(card: StoryCard, source: StoryCard[] = this.d.cards()): Promise<void> {
+  async play(card: StoryCard, source: StoryCard[] = this.d.cards(), opts: { expand?: boolean; startTrackId?: number } = {}): Promise<void> {
     debug(`play pressed on ${card.key} (track ${card.featuredTrackId})`);
     const cur = this.view?.current;
     if (cur && cur.storyKey === card.key && this.view) { this.command({ command: this.view.playing ? "pause" : "resume" }); return; }
-    const run = buildRun(source, card);
+    const run = buildRun(source, card, 800, { window: Boolean(opts.expand) });
     if (!run) { debug("no run"); this.d.onNote?.("Nothing to play on this card"); return; }
     const t0 = Date.now();
     const r = await this.release(card.type, card.tralbumId, card.bandId);
     debug(`release ${r ? "ok" : "failed"} in ${Date.now() - t0} ms`);
     if (!r) { this.d.onNote?.("Could not load this track"); return; }
     if (r.releaseUrl) this.links.set(card.key, r.releaseUrl);
-    const built = toCurrent(card.key, r, card.featuredTrackId, { title: card.title, artist: card.artist, artId: card.artId });
+    const built = toCurrent(card.key, r, opts.startTrackId ?? card.featuredTrackId, { title: card.title, artist: card.artist, artId: card.artId });
     if (!built) { debug(`not streamable: ${r.tracks.map((t) => `${t.id}:${t.streamable ? "s" : "-"}${t.url ? "u" : "-"}`).join(",")}`); this.d.onNote?.("Bandcamp does not stream this one"); return; }
-    const msg: FeedToWorker = { type: "play", fanId: this.d.fanId, run: run.items, cursor: run.cursor, current: built.current, streams: built.streams };
+    const msg: FeedToWorker = { type: "play", fanId: this.d.fanId, run: run.items, cursor: run.cursor, current: built.current, streams: built.streams, ...(opts.expand ? { expand: true } : {}) };
     const check = FeedToWorker.safeParse(msg);
     if (!check.success) { debug(`play message failed its own schema: ${check.error.issues.map((i) => i.path.join(".")).join(", ")}`); return; }
     debug(`play: run ${run.items.length}, streams ${built.streams.length}`);

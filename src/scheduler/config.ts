@@ -17,7 +17,7 @@ export const SCHEDULER = {
   backoffMaxMs: 15 * 60_000,
   /** Release projection cache. */
   releaseTtlMs: 30 * 24 * 3_600_000,
-  releaseCap: 500,
+  releaseCap: 2_000,
   /** Collection summary cache, per fan id. */
   collectionTtlMs: 6 * 3_600_000,
   /** 003: walked stories per fan, by story date. */

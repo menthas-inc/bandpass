@@ -91,7 +91,7 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
     expect(sr.querySelector("#bp-drawer")).not.toBeNull();
     expect(sr.querySelector("#bp-drawer [aria-current='true']")!.textContent).toContain("Song");
     bar.render(view({ needsFeed: true }));
-    expect(sr.textContent).toContain("Open the feed to resume");
+    expect(sr.textContent).toContain("Open the feed or your wishlist to resume");
     bar.render(view({ current: null }));
     expect(document.querySelector(BAR_HOST_SELECTOR)).toBeNull();
   });
@@ -204,5 +204,18 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
     deps.inCart = () => true;
     bar.render(view());
     expect(sr.querySelector("button[aria-label='In your cart']")).not.toBeNull();
+  });
+  it("a press outside the bar closes an open drawer (005 AC-5)", async () => {
+    const bar = mountBar(document, deps);
+    bar.render(view());
+    const sr = document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!.shadowRoot!;
+    Array.from(sr.querySelectorAll("button")).find((b) => b.textContent!.includes("Queue"))!.click();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(sr.querySelector("#bp-drawer")).not.toBeNull();
+    document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(sr.querySelector("#bp-drawer")).toBeNull();
+    bar.unmount();
+    document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })); // no listener left, nothing thrown
   });
 });

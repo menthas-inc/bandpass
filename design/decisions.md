@@ -17,6 +17,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 
 ## Log
 
+### 2026-09-09 · The popup's resume line names the wishlist too
+**Surface:** Popup (MiniPlayer)
+**Was:** "Open the feed to resume" when the run needs a page to fetch a stream from.
+**Is:** "Open the feed or your wishlist to resume": the wishlist and collection grids answer the player's requests too (005).
+**Why:** A run started on the wishlist would otherwise send the person to the feed for no reason.
+**Design system impact:** Update the MiniPlayer card's needs-feed string.
+
 ### 2026-09-09 · Playing shows on the toolbar badge and in the tab title
 **Surface:** Toolbar icon (extension action) and the feed page's `<title>`
 **Was:** Nothing outside the bar said Bandpass was playing. Chrome's own playing icon never appears on the feed tab because the audio lives in the offscreen document, not in any tab, and Chrome has no API to mark a tab audible.

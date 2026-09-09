@@ -69,6 +69,6 @@ describe("storage hygiene after a session (002 AC-8, AC-15; 003 AC-18)", () => {
     const rec = PlayerRecord.safeParse(player);
     expect(rec.success).toBe(true);
     expect(rec.success && rec.data.queue.length).toBe(1);
-    expect(Object.keys(all).sort()).toEqual(["collection:1", "collectors:a429290614", "player", "release:a" + r.value.id, "scheduler", "seen:1", "selection:1", "settings", "walk:1"].sort());
+    expect(Object.keys(all).sort()).toEqual(["collection:1", "collectors:a429290614", "player", "release:a" + r.value.id, "scheduler", "seen:1", "selection:1", "session", "settings", "walk:1"].sort());
   });
 });

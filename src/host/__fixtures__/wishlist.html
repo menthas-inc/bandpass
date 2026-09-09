@@ -1,5 +1,6 @@
-<!-- Cut 2026-09-09 from research/wishlist/capture/wishlist-dom.html (the person's own wishlist tab, 10 items). Paging tokens placeholdered; the username was replaced at capture; titles and artists are public catalogue text. -->
-<div class="fan-container">
+<!-- Cut 2026-09-09 from research/wishlist/capture/wishlist-dom.html (the person's own wishlist tab, 10 items): the fan container's own opening tag (with `mine`), the tabs, the owner controls, the four grid wrappers (`active` on the wishlist's), the pager and the other extension's nodes as captured. Paging tokens placeholdered; the gift links' fan id and name replaced; the username was replaced at capture; titles and artists are public catalogue text.
+     HAND-EDITED, not captured: card 2 (3199745374) is a track item (data-itemtype track, data-tralbumtype t); card 3 (4160875639) is unpurchasable (data-ispurchasable false); card 4 (3435117451) is owned (.collection-item-actions gains purchased). -->
+<div id="fan-container" class="fan-container mine ">
 <ol id="grid-tabs" class="tabs">
                     
                         <li data-tab="collection" data-grid-id="collection-grid">
@@ -57,7 +58,123 @@
                     
                     
                 </ol>
-<div id="wishlist-items" class="collection-items">
+<div id="owner-controls" class="owner-controls collection-controls has-search" style="display: none;">
+                        
+                        <div id="collection-search" class="search">
+                            <svg class="search-icon" width="14px" height="14px" viewBox="0 0 14 14"><use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#search-magnifier"></use></svg>
+                            <input class="search-box" placeholder="search your collection...">
+                            <svg class="search-spinner" width="14px" height="14px" viewBox="0 0 14 14"><use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#search-spinner"></use></svg>
+                            <div class="close-search-results">
+                                <svg width="12px" height="12px" viewBox="0 0 9 9"><use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#close-search-results"></use></svg>
+                            </div>
+                        <a class="follow-unfollow bes-hide-unhide" id="bes-hide-button">hide all</a><a class="follow-unfollow bes-hide-unhide" id="bes-unhide-button" disabled="true" style="opacity: 0.5; pointer-events: none;">unhide all</a></div>
+                        
+
+                        <div class="hidden-links">
+                            
+                            
+                        </div>
+                    </div>
+<div id="collection-grid" class="grid ">
+            <div class="inner">
+                
+                
+                <div id="collection-items" class="collection-items ">
+                    
+                        
+                        
+                        
+                        
+                        
+                        
+                        
+                        
+                        
+                        
+
+                        <ol class="collection-grid editable ui-sortable" data-ismain="true" data-iswish="false" data-isgiftsgiven="false" data-isprivate="false">
+    
+    
+</ol>
+
+<div class="expand-container show-button">
+    
+    <button class="show-more g-button">view all 1646 items</button>
+    
+    <div id="loading-new-items" class="loading-new-items">
+    <div class="loading-new-items"><svg class="upload-spinner" width="14px" height="14px" viewBox="0 0 14 14"><use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#search-spinner"></use></svg></div>
+</div>
+
+</div>
+
+                    
+                </div>
+
+                <!-- hidden entirely for large collections, visible (with an optional "show more") for small collections -->
+                
+
+                <!-- hidden entirely for large collections, heading visible for small collections -->
+                
+                    <div id="hidden-items-container" class="collection-items empty" style="display: none;">
+                        <a name="hidden-items"></a>
+                        
+                        
+                        
+                        <div class="hidden-items-header-container">
+                        
+
+<h1 class="grid-header hidden-items-header show-hide">
+    
+        
+            <span class="link-title">hidden items </span>
+        
+    
+</h1>
+
+<p class="grid-header hidden-items-header-msg">
+    
+        <span>
+            
+                All items in your collection are visible to the public.
+            
+        </span>
+    
+</p>
+                        </div>
+                        <div id="hidden-items" style="display: none;">
+                            
+                            
+                            
+                            
+                            
+                            
+                            
+                            
+                            
+                            
+                            <ol class="collection-grid " data-ismain="false" data-iswish="false" data-isgiftsgiven="false" data-isprivate="false">
+    
+    
+</ol>
+
+<div class="expand-container ">
+    
+    <div id="loading-new-items" class="loading-new-items">
+    <div class="loading-new-items"><svg class="upload-spinner" width="14px" height="14px" viewBox="0 0 14 14"><use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#search-spinner"></use></svg></div>
+</div>
+
+</div>
+
+                        </div>
+                    </div>
+                
+
+            </div>
+        </div>
+<div id="wishlist-grid" class="grid active wishlist-owner">
+            
+                <div id="wishlist-items-container" class="collection-items inner">
+                    <div id="wishlist-items" class="collection-items">
                         
                         
                         
@@ -200,7 +317,7 @@
         
             
             
-            <li id="collection-item-container_3199745374" class="collection-item-container track_play_hilite  " data-trackid="3865237501" data-itemid="3199745374" data-itemtype="album" data-tralbumid="3199745374" data-tralbumtype="a" data-bandid="2258689976" data-ispurchasable="true" data-title="Broken English Dubs" data-index="" data-token="0:0:a::">
+            <li id="collection-item-container_3199745374" class="collection-item-container track_play_hilite  " data-trackid="3865237501" data-itemid="3199745374" data-itemtype="track" data-tralbumid="3199745374" data-tralbumtype="t" data-bandid="2258689976" data-ispurchasable="true" data-title="Broken English Dubs" data-index="" data-token="0:0:a::">
 
 
     
@@ -334,7 +451,7 @@
         
             
             
-            <li id="collection-item-container_4160875639" class="collection-item-container track_play_hilite  " data-trackid="2599788491" data-itemid="4160875639" data-itemtype="album" data-tralbumid="4160875639" data-tralbumtype="a" data-bandid="1530565494" data-ispurchasable="true" data-title="Skimask Funk 8: Chrome Whips II" data-index="" data-token="0:0:a::">
+            <li id="collection-item-container_4160875639" class="collection-item-container track_play_hilite  " data-trackid="2599788491" data-itemid="4160875639" data-itemtype="album" data-tralbumid="4160875639" data-tralbumtype="a" data-bandid="1530565494" data-ispurchasable="false" data-title="Skimask Funk 8: Chrome Whips II" data-index="" data-token="0:0:a::">
 
 
     
@@ -523,7 +640,7 @@
 
 
 
-<div class="collection-item-actions wishlisted">
+<div class="collection-item-actions wishlisted purchased">
     
         <ul>
     
@@ -1371,4 +1488,90 @@
 </div>
 
                     </div>
+                </div>
+            
+        </div>
+<div id="collection-search-grid" class="grid">
+            <div id="search-items-container" class="collection-items inner">
+                <div id="collection-search-items" class="collection-items">
+                    
+                    
+                    
+                    
+                    
+                    
+                    
+                    
+                    <ol class="collection-grid editable ui-sortable" data-ismain="true" data-iswish="false" data-isgiftsgiven="false" data-isprivate="false">
+    
+    
+</ol>
+
+<div class="expand-container ">
+    
+    <div id="loading-new-items" class="loading-new-items">
+    <div class="loading-new-items"><svg class="upload-spinner" width="14px" height="14px" viewBox="0 0 14 14"><use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#search-spinner"></use></svg></div>
+</div>
+
+</div>
+
+                </div>
+            </div>
+
+            <div id="gifts-given-search-items-container" class="collection-items inner" style="display: none;">
+                <h1 class="gifts-given-search-header">
+                    <span class="link-title">In gifts given:</span>
+                </h1>
+                <div id="gifts-given-search-items" class="collection-items">
+                    
+                    
+                    
+                    
+                    
+                    
+                    
+                    
+                    <ol class="collection-grid " data-ismain="false" data-iswish="false" data-isgiftsgiven="true" data-isprivate="false">
+    
+    
+</ol>
+
+<div class="expand-container ">
+    
+    <div id="loading-new-items" class="loading-new-items">
+    <div class="loading-new-items"><svg class="upload-spinner" width="14px" height="14px" viewBox="0 0 14 14"><use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#search-spinner"></use></svg></div>
+</div>
+
+</div>
+
+                </div>
+            </div>
+        </div>
+<div id="wishlist-search-grid" class="grid">
+            <div id="search-items-container" class="collection-items inner">
+                <div id="wishlist-search-items" class="collection-items">
+                    
+                    
+                    
+                    
+                    
+                    
+                    
+                    
+                    <ol class="collection-grid " data-ismain="false" data-iswish="true" data-isgiftsgiven="false" data-isprivate="false">
+    
+    
+</ol>
+
+<div class="expand-container ">
+    
+    <div id="loading-new-items" class="loading-new-items">
+    <div class="loading-new-items"><svg class="upload-spinner" width="14px" height="14px" viewBox="0 0 14 14"><use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#search-spinner"></use></svg></div>
+</div>
+
+</div>
+
+                </div>
+            </div>
+        </div>
 </div>

@@ -17,6 +17,8 @@ export interface FetchOptions {
   json?: Record<string, string | number | boolean | null>;
   /** Statuses whose JSON body is returned as the value instead of an http failure (a 403 crumb challenge). */
   allow?: number[];
+  /** Extra request headers, same-origin only (the cart's `x-requested-with`). */
+  headers?: Record<string, string>;
 }
 
 function retryAfterMs(res: Response): number | undefined {
@@ -33,7 +35,7 @@ export async function bandcampFetch<T = unknown>(path: string, options: FetchOpt
   // Same-origin only: from an artist subdomain the session would not attach and a logged-out
   // payload would look valid. The adapters are only ever called from the apex host.
   if (typeof location !== "undefined" && /(^|\.)bandcamp\.com$/.test(location.hostname) && location.origin !== ORIGIN) return { ok: false, failure: { kind: "network" } };
-  const init: RequestInit = { credentials: "same-origin", headers: { accept: "application/json" } };
+  const init: RequestInit = { credentials: "same-origin", headers: { accept: "application/json", ...(options.headers ?? {}) } };
   if (options.form) {
     init.method = "POST";
     init.body = new URLSearchParams(options.form).toString();

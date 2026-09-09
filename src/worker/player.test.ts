@@ -263,4 +263,37 @@ describe("PlayerWorker (004)", () => {
     expect(saved.run.items.length).toBe(4);
     expect(JSON.stringify(saved)).not.toContain("http");
   });
+  it("a run marked to expand releases plays the queue first, then the release's next track, then the next card, then the end; an unmarked run stays one track per card (005 AC-6, AC-7)", async () => {
+    const album = current(10, "a900", [track(10, 1), track(11, 2)]);
+    feed.receive({ type: "play", fanId: 1, run: [runItem("a900", "a", 900, 10), runItem("t2", "t", 2, 2)], cursor: 0, current: album, streams: [stream(10), stream(11)], expand: true });
+    await tick();
+    expect(worker.view().run).toMatchObject({ length: 2, cursor: 0, expand: true });
+    feed.receive({ type: "command", command: { command: "queue", item: track(50) } }); await tick();
+    off.receive({ type: "ended" }); await tick();
+    const need = feed.last<{ key: string }>("needItem")!;
+    expect(need.key).toBe("t50");
+    feed.receive({ type: "item", key: "t50", current: current(50, "t50"), streams: [stream(50)], startTrackId: 50 }); await tick();
+    off.receive({ type: "ended" }); await tick();
+    // Back in the album, track 11 from memory: expansion.
+    expect(off.last<{ stream: { trackId: number } }>("load")!.stream.trackId).toBe(11);
+    expect(feed.types().filter((t) => t === "needItem").length).toBe(1);
+    off.receive({ type: "ended" }); await tick();
+    expect(feed.last<{ key: string }>("needItem")!.key).toBe("t2");
+    feed.receive({ type: "item", key: "t2", current: current(2, "t2"), streams: [stream(2)], startTrackId: 2 }); await tick();
+    off.receive({ type: "ended" }); await tick();
+    expect(worker.view().note).toBe("End of the feed");
+    const saved = (await fakeBrowser.storage.local.get(PLAYER_KEY))[PLAYER_KEY] as { run: { expand?: boolean } };
+    expect(saved.run.expand).toBe(true);
+  });
+  it("writes a browser-session id on startup and keeps it across worker restarts within the session (005 AC-10)", async () => {
+    const first = (await fakeBrowser.storage.local.get("session")).session as { id: string; startedAt: number } | undefined;
+    expect(first?.id).toMatch(/^[a-z0-9-]{8,}$/i);
+    const again = new PlayerWorker({ ownId: OWN, ensureOffscreen: ensure, closeOffscreen: close, now: () => 2_000_000 });
+    await again.start();
+    const second = (await fakeBrowser.storage.local.get("session")).session as { id: string };
+    expect(second.id).toBe(first!.id);
+    await again.onStartup();
+    const third = (await fakeBrowser.storage.local.get("session")).session as { id: string };
+    expect(third.id).not.toBe(first!.id);
+  });
 });

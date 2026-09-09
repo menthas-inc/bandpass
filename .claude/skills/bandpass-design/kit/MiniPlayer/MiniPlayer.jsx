@@ -11,7 +11,7 @@ export function MiniPlayer({ title = '—', artist = '', artUrl, playing = false
         : <span aria-hidden="true" style={{ width: 40, height: 40, flexShrink: 0, background: BP.ink, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><IconMark size={14} /></span>}
       <div style={{ flexGrow: 1, minWidth: 0 }}>
         <div style={{ font: `500 13px/1.35 ${BP.ui}`, color: BP.ink, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{title}</div>
-        <div style={{ font: `400 12px/1.35 ${BP.ui}`, color: needsFeed ? BP.ochre : BP.muted, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{needsFeed ? 'Open the feed to resume' : artist}</div>
+        <div style={{ font: `400 12px/1.35 ${BP.ui}`, color: needsFeed ? BP.ochre : BP.muted, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{needsFeed ? 'Open the feed or your wishlist to resume' : artist}</div>
       </div>
       {needsFeed && onOpenFeed
         ? <button type="button" onClick={onOpenFeed} aria-label="Open the feed" style={{ width: 44, height: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', border: `1px solid ${BP.hairline}`, background: 'transparent', color: BP.ink, cursor: 'pointer' }}><IconExternal /></button>

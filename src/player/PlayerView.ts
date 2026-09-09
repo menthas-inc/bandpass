@@ -45,7 +45,7 @@ export function barProps(view: PlayerView, ctx: BarContext): PlayerBarProps {
     position: view.position, buffered: view.buffered, playing: view.playing,
     wishlisted: ctx.wishlisted, wishlistPending: ctx.wishlistPending,
     following: ctx.following ?? false, followPending: ctx.followPending,
-    busy: view.busy, restored: view.restored, note: view.needsFeed ? "Open the feed to resume" : view.note, nextDisabled, announce: ctx.announce,
+    busy: view.busy, restored: view.restored, note: view.needsFeed ? "Open the feed or your wishlist to resume" : view.note, nextDisabled, announce: ctx.announce,
     queueCount: view.queue.length + view.upcoming.length, albumCount: c && c.tracks.length > 1 ? c.tracks.length : 0,
     drawer: ctx.drawer,
     // The host is what is fixed and placed under the cards; the kit draws in it.

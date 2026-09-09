@@ -92,6 +92,13 @@ export function mountBar(doc: Document, deps: BarDeps): BarHandle {
   const onKey = (e: Event) => {
     if ((e as KeyboardEvent).key === "Escape" && drawer !== "none") { e.stopPropagation(); drawer = "none"; paint(); focusPill(); }
   };
+  // A press anywhere outside the bar closes an open drawer (the grids sit under it, 005 AC-5).
+  const onOutside = (e: Event) => {
+    if (drawer === "none" || !host) return;
+    const path = typeof e.composedPath === "function" ? e.composedPath() : [];
+    if (path.includes(host)) return;
+    drawer = "none"; paint(false);
+  };
 
   /** Under the cards: the measured story column, or the design's geometry when the page cannot be measured; clamped to the viewport. */
   const placeBar = (el: HTMLElement) => {
@@ -113,6 +120,7 @@ export function mountBar(doc: Document, deps: BarDeps): BarHandle {
     placeBar(el);
     const shadow = el.attachShadow({ mode: "open" });
     shadow.addEventListener("keydown", onKey);
+    doc.addEventListener("pointerdown", onOutside, true);
     root = createRoot(shadow);
     host = el;
     removeFonts = registerFonts(doc, deps.getURL ?? ((p) => p));

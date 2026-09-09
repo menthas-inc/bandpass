@@ -10,9 +10,13 @@ export function toRunItem(card: StoryCard): RunItem | null {
   return { key: card.key, type: card.type, id: card.tralbumId, bandId: card.bandId, featuredTrackId: card.featuredTrackId, title: card.title, artist: card.artist, artId: card.artId };
 }
 
-/** Visible cards with a playable track, in order, cursor at the pressed one. */
-export function buildRun(cards: StoryCard[], pressed: StoryCard, cap = 800): { items: RunItem[]; cursor: number } | null {
-  const items: RunItem[] = [];
+/**
+ * Visible cards with a playable track, in order, cursor at the pressed one. With `window`
+ * (the grids, 005) a list longer than the cap is cut around the pressed card so play past
+ * the cap works; without it the cap cuts from the top (the feed's rule).
+ */
+export function buildRun(cards: StoryCard[], pressed: StoryCard, cap = 800, opts: { window?: boolean } = {}): { items: RunItem[]; cursor: number } | null {
+  const all: RunItem[] = [];
   let cursor = -1;
   // Cards are re-read from the page on every scan, so the pressed one is matched by its element.
   for (const c of cards) {
@@ -20,12 +24,14 @@ export function buildRun(cards: StoryCard[], pressed: StoryCard, cap = 800): { i
     if (c.li.hasAttribute("data-bandpass-hidden") && !isPressed) continue;
     const item = toRunItem(c);
     if (!item) continue;
-    if (isPressed) cursor = items.length;
-    items.push(item);
-    if (items.length >= cap) break;
+    if (isPressed) cursor = all.length;
+    all.push(item);
+    if (!opts.window && all.length >= cap) break;
   }
-  if (cursor < 0) return null;
-  return { items, cursor };
+  if (cursor < 0 || cursor >= cap && !opts.window) return null;
+  if (all.length <= cap) return { items: all, cursor };
+  const start = Math.max(0, Math.min(cursor - Math.floor(cap / 2), all.length - cap));
+  return { items: all.slice(start, start + cap), cursor: cursor - start };
 }
 
 /** The worker's view of a release reached by the run, from the play-time projection. */
