@@ -15,6 +15,7 @@ export const BAR_HEIGHT = 104;
 /** The bar is a fifth wider than the story column and centred on it (2026-09-08, the person: a full-width bar put the controls too far apart). */
 export const BAR_WIDTH_FACTOR = 1.2;
 const Z_INDEX = "2147483000";
+export const TITLE_MARK = "\u25B6 ";
 
 export interface BarDeps {
   getURL?: (p: string) => string;
@@ -45,6 +46,23 @@ export function mountBar(doc: Document, deps: BarDeps): BarHandle {
   let announce = "";
   let lastTrack = -1;
   let view: PlayerView | null = null;
+  let titleObserver: MutationObserver | null = null;
+
+  // The audio lives in an offscreen document, so Chrome shows no playing icon on the tab; the title carries one while we play (tweak 2026-09-09).
+  // Always strip first so the mark never stacks, and a host rename while playing is re-marked by the observer.
+  const markTitle = () => {
+    try {
+      const bare = doc.title.startsWith(TITLE_MARK) ? doc.title.slice(TITLE_MARK.length) : doc.title;
+      const next = host && view?.playing ? TITLE_MARK + bare : bare;
+      if (doc.title !== next) doc.title = next;
+    } catch { /* fine */ }
+  };
+  const watchTitle = () => {
+    if (titleObserver || typeof MutationObserver === "undefined") return;
+    const el = doc.querySelector("title"); if (!el) return;
+    titleObserver = new MutationObserver(markTitle);
+    titleObserver.observe(el, { childList: true, characterData: true, subtree: true });
+  };
 
   const paint = (sync = true) => {
     if (!root || !view) return;
@@ -107,6 +125,7 @@ export function mountBar(doc: Document, deps: BarDeps): BarHandle {
     (pageBody(doc) ?? doc.body).append(sp);
     spacer = sp;
     try { window.dispatchEvent(new Event("resize")); } catch { /* rail re-places on resize */ }
+    watchTitle();
   };
 
   return {
@@ -117,6 +136,7 @@ export function mountBar(doc: Document, deps: BarDeps): BarHandle {
       const changed = v.current.trackId !== lastTrack;
       if (changed) { lastTrack = v.current.trackId; announce = `Now playing ${v.current.title} by ${v.current.artist}`; }
       paint(changed);
+      markTitle();
     },
     setWishlistPending(on) { wishlistPending = on; paint(); },
     setFollowPending(on) { followPending = on; paint(); },
@@ -125,6 +145,7 @@ export function mountBar(doc: Document, deps: BarDeps): BarHandle {
     unmount() {
       try { root?.unmount(); } catch { /* stale */ }
       root = null; host?.remove(); host = null; spacer?.remove(); spacer = null;
+      titleObserver?.disconnect(); titleObserver = null; markTitle();
       window.removeEventListener("resize", replace);
       removeFonts(); removeFonts = () => undefined; drawer = "none"; lastTrack = -1;
       try { window.dispatchEvent(new Event("resize")); } catch { /* fine */ }

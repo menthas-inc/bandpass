@@ -8,6 +8,7 @@ import { FeedToWorker, HostToWorker, OffscreenToWorker, PopupToWorker, PlayerRec
   type Current, type PlayerCommand, type PlayerView, type PopupView, type QueueItem, type RunItem, type Stream, type WorkerToFeed, type WorkerToOffscreen, type WorkerToPopup, type RunPreview } from "../messages";
 import { markSeen } from "../feed/seenStore";
 import { getSettings, onSettingsChanged } from "../storage/settings";
+import { BP } from "@kit/theme";
 
 export const PLAYER_KEY = "player";
 const SAVE_EVERY_MS = 10_000;
@@ -373,7 +374,17 @@ export class PlayerWorker {
     const m: WorkerToPopup = { type: "state", view: this.popupView() };
     for (const p of this.popups) { try { p.postMessage(m); } catch { this.popups.delete(p); } }
   }
-  private broadcast(): void { this.broadcastFeeds({ type: "state", view: this.view() }); this.broadcastPopups(); }
+  private broadcast(): void { this.broadcastFeeds({ type: "state", view: this.view() }); this.broadcastPopups(); this.badge(); }
+  /** The audio lives in an offscreen document, so Chrome shows no playing icon on any tab; the toolbar icon carries it instead (tweak 2026-09-09). */
+  private badgeColoured = false;
+  private badge(): void {
+    const playing = this.record?.playing ?? false;
+    try {
+      // Brand ochre (`design/bandpass-brand/BRAND.md`), from the kit's theme: a badge cannot read a CSS token.
+      if (!this.badgeColoured) { void browser.action.setBadgeBackgroundColor({ color: BP.ochre }); this.badgeColoured = true; }
+      void browser.action.setBadgeText({ text: playing ? "\u25B6" : "" });
+    } catch { /* no action API here */ }
+  }
   private async save(): Promise<void> {
     if (!this.record) return;
     this.lastSave = this.now();
