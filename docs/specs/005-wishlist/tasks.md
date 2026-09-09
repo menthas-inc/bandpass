@@ -18,9 +18,9 @@ Test first, every task (QUAL-3). Fixtures first, because everything asserts agai
 
 ## Phase C, kit adaptations (logged in `design/decisions.md`)
 
-- [ ] **C1** `WishlistExtras`: rows as named buttons, focus scrolls into view, labelled list; per-track buy always in the DOM when it can act, hover or focus reveal, coarse-pointer always, 150 ms dwell; cart row from first paint, disabled until priced, same element to "In cart · price" with `aria-disabled` and a "view cart" link, failure word in the price slot; owned/preorder/unpurchasable branches removed; tokens for literals (`BP.rule`, `BP.ochreDark`); ochre light with ink on filled controls; sentence case. Test first: `tests/kit-wishlist.test.tsx`. (AC-2, AC-9, AC-10, AC-11, AC-16)
-- [ ] **C2** `WishlistToolbar`: Play all 44 px, "Pause all", counts with mono digits only, empty state, no chips, `liveRegion` slot. Test first: `kit-wishlist.test.tsx`. (AC-12, AC-16)
-- [ ] **C3** `FeedMarks`: `StoryBadge` with `onClick` and `label` renders a button and is not `aria-hidden`; `NowPlayingCover` stays under the chip. Test first: `kit-a11y.test.tsx`. (AC-4, AC-8)
+- [x] **C1** `WishlistExtras`: rows as named buttons, focus scrolls into view, labelled list; per-track buy always in the DOM when it can act, hover or focus reveal, coarse-pointer always, 150 ms dwell; cart row from first paint, disabled until priced, same element to "In cart · price" with `aria-disabled` and a "view cart" link, failure word in the price slot; owned/preorder/unpurchasable branches removed; tokens for literals (`BP.rule`; `BP.ochreDark` not needed — hover uses `BP.ochre`); ochre light with ink on filled controls; sentence case. Test first: `tests/kit-wishlist.test.tsx`. (AC-2, AC-9, AC-10, AC-11, AC-16)
+- [x] **C2** `WishlistToolbar`: Play all 44 px, "Pause all", counts with mono digits only, empty state, no chips, `liveRegion` slot. Test first: `kit-wishlist.test.tsx`. (AC-12, AC-16)
+- [x] **C3** `FeedMarks`: `StoryBadge` with `onClick` and `label` renders a button and is not `aria-hidden`; `NowPlayingCover` stays under the chip. Test first: `kit-a11y.test.tsx`. (AC-4, AC-8)
 
 ## Phase D, the wishlist surface (Host page)
 

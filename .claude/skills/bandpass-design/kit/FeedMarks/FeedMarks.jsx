@@ -13,17 +13,34 @@ const group = (n) => (n == null ? '' : String(n).replace(/\B(?=(\d{3})+(?!\d))/g
 /* Tier 3 — one ink chip on the host's own artwork, nothing else touched.
    Total supporters first, then the slice of them you follow. Every story is in the
    feed because someone you follow bought it, so one is the floor and says nothing;
-   the chip speaks only of the others: "+2 others you follow". */
-export function StoryBadge({ supporters, following, label = 'more you follow', corner = 'top-right', inline = false }) {
+   the chip speaks only of the others: "+2 others you follow".
+   On the wishlist grid the same chip is the accessible control for Bandcamp's own
+   collectors link (005 AC-4): passing `onClick` turns it into a named button that is
+   not `aria-hidden` and takes pointer events; without `onClick` the feed's chip is
+   exactly as it was. */
+export function StoryBadge({ supporters, following, label = 'more you follow', corner = 'top-right', inline = false, onClick }) {
   const others = following != null && following > 1 ? following - 1 : null;
   if (supporters == null && others == null) return null;
   const pos = corner === 'top-left' ? { top: 0, left: 0 } : { top: 0, right: 0 };
-  return (
-    <div aria-hidden="true" style={{ ...place(inline, pos), pointerEvents: 'none' }}>
+  const content = (
+    <React.Fragment>
       <IconMark size={12} fill={BP.ochreLight} />
       {supporters != null ? <span style={{ ...mono, color: BP.paper }}>{group(supporters)} supporters</span> : null}
       {supporters != null && others != null ? <span style={{ ...mono, color: 'rgba(241,239,232,.35)' }}>·</span> : null}
       {others != null ? <span style={{ ...mono, color: BP.ochreLight }}>+{others} {label}</span> : null}
+    </React.Fragment>
+  );
+  if (onClick) {
+    return (
+      <button type="button" onClick={onClick} aria-label={label}
+        style={{ ...place(inline, pos), pointerEvents: 'auto', border: 0, cursor: 'pointer', font: 'inherit' }}>
+        {content}
+      </button>
+    );
+  }
+  return (
+    <div aria-hidden="true" style={{ ...place(inline, pos), pointerEvents: 'none' }}>
+      {content}
     </div>
   );
 }
@@ -151,13 +168,14 @@ export function FeedReceipt({ orderLabel, rangeLabel, filtersLabel, shown, total
 export function FeedMarks() { return null; }
 
 /* Tier 3 — the play cover on host artwork (pulled 2026-09-09, the wishlist's playing item).
-   The art element needs position:relative. */
+   The art element needs position:relative. zIndex stays below the chip's (1 above), so
+   a supporters chip on the same art always draws on top of the cover (005 C3). */
 export function NowPlayingCover({ playing = true, onClick, label }) {
   const [hov, setHov] = React.useState(false);
   return (
     <button type="button" onClick={onClick} onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
       title={label || (playing ? 'Pause' : 'Play')} aria-label={label || (playing ? 'Pause' : 'Play')}
-      style={{ position: 'absolute', inset: 0, zIndex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', border: 0, padding: 0, background: `rgba(44,44,42,${hov ? .68 : .55})` }}>
+      style={{ position: 'absolute', inset: 0, zIndex: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', border: 0, padding: 0, background: `rgba(44,44,42,${hov ? .68 : .55})` }}>
       <span style={{ width: 44, height: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', background: BP.ochre, color: '#fff' }}>
         {playing ? <IconPause size={14} /> : <IconPlay size={14} />}
       </span>

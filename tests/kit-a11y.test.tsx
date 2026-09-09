@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render } from "@testing-library/preact";
 import { FilterRail } from "@kit/FilterRail/FilterRail";
-import { FeedReceipt, FollowedNote, StoryBadge, TrackCount } from "@kit/FeedMarks/FeedMarks";
+import { FeedReceipt, FollowedNote, StoryBadge, TrackCount, NowPlayingCover } from "@kit/FeedMarks/FeedMarks";
 
 const base = {
   orders: [{ id: "newest", label: "Newest first" }, { id: "following", label: "Fans you follow" }],
@@ -152,5 +152,43 @@ describe("FilterRail switches (tweak 2026-09-08): Unheard only and New releases 
     expect(container.textContent).not.toContain("New only");
     rerender(<FilterRail {...base} />);
     expect(container.querySelector("button[role=checkbox]")?.textContent ?? "").not.toMatch(/Unheard|releases/);
+  });
+});
+
+describe("StoryBadge as a button (005 AC-4, C3)", () => {
+  afterEach(cleanup);
+  it("with onClick is a named button, not aria-hidden, and takes pointer events; without it the feed's chip is unchanged", () => {
+    const onClick = vi.fn();
+    const { container, getByLabelText } = render(
+      <StoryBadge inline supporters={12} onClick={onClick} label="12 supporters, show collectors" />
+    );
+    const btn = getByLabelText("12 supporters, show collectors");
+    expect(btn.tagName).toBe("BUTTON");
+    expect(btn.getAttribute("aria-hidden")).toBeNull();
+    expect(btn.style.pointerEvents).toBe("auto");
+    fireEvent.click(btn);
+    expect(onClick).toHaveBeenCalled();
+    expect(container.textContent).toContain("12 supporters");
+
+    const { container: feed } = render(<StoryBadge inline supporters={5} following={3} />);
+    const chip = feed.querySelector("div[aria-hidden]")!;
+    expect(chip).not.toBeNull();
+    expect((chip as HTMLElement).style.pointerEvents).toBe("none");
+    expect(feed.querySelector("button")).toBeNull();
+  });
+});
+
+describe("NowPlayingCover stays under the chip (005 AC-8, C3)", () => {
+  afterEach(cleanup);
+  it("the chip's zIndex is greater than the cover's when both sit in one positioned box", () => {
+    const { container } = render(
+      <div style={{ position: "relative" }}>
+        <NowPlayingCover playing />
+        <StoryBadge inline supporters={4} />
+      </div>
+    );
+    const cover = container.querySelector("button")!;
+    const chip = container.querySelector("div[aria-hidden]")!;
+    expect(parseInt((chip as HTMLElement).style.zIndex, 10)).toBeGreaterThan(parseInt((cover as HTMLElement).style.zIndex || "0", 10));
   });
 });

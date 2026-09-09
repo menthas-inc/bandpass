@@ -7,6 +7,11 @@ export interface StoryBadgeProps {
   corner?: 'top-right' | 'top-left';
   /** Static position, for a host that lays both chips out as one row. */
   inline?: boolean;
+  /** When given, the chip renders as a `<button type="button">` named `aria-label={label}`,
+      not `aria-hidden`, with `pointerEvents: 'auto'` — the wishlist grid wires this to
+      forward a press to Bandcamp's own collectors link (005 AC-4). Omitted, the chip is
+      the feed's original inert `aria-hidden` div. */
+  onClick?: () => void;
 }
 /** Renders nothing when both counts are absent. */
 export declare function StoryBadge(props: StoryBadgeProps): JSX.Element | null;
