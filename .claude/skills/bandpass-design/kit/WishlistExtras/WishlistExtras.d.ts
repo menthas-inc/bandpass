@@ -44,6 +44,9 @@ export interface WishlistExtrasProps {
   /** Rendered inside the 130 px track list, after the rows, in the loading line's own
       style — "Tracks load when played" (capped) or "Could not load the tracks" (failed). */
   note?: string;
+  /** The host page's colours where its ground is not the kit's paper (discover, 007): ink, muted, rule and the
+      two row tints, derived from the card's own text colour. Omit on light pages: the tokens draw. */
+  palette?: { ink: string; muted: string; rule: string; passband: string; passbandSoft: string };
   onPlayTrack?: (track: WishlistTrack) => void;
   onBuyTrack?: (track: WishlistTrack) => void;
   onAddToCart?: () => void;

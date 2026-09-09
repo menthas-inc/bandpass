@@ -17,6 +17,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 
 ## Log
 
+### 2026-09-09 · Fixes from the first look at discover: the host's colours, a host above the overlay, a line for a stalled load, the row buy on track cards
+**Surface:** Kit (`WishlistExtras`), host page (discover and the grids)
+**Was:** The extras drew in the kit's ink on discover's dark, genre-coloured grounds and were barely visible. Bandcamp's "stretch link" anchor covers the whole discover card, so the wheel over a track list scrolled the page and a press could land on the link. A card whose release was queued behind a paused or spent scheduler said "Loading the rest of the tracks…" indefinitely. A single-track item had the cart row only.
+**Is:** `WishlistExtras` takes a `palette` (ink, muted, rule and the two row tints) that the wiring derives from the card's own title colour; the tokens draw when none is given, so the wishlist is unchanged. The extras host is `position: relative; z-index: 2`, above the card's overlay. Under the loading line the card says why when the load is not next: "Paused · retrying in N min", "Done for this hour · tracks load later", "Loading · N ahead in the queue", from the scheduler's own state. A track card's row carries the buy as well as the cart row; the cart flow keys both on the same item, so one add shows on both.
+**Why:** The person, 2026-09-09, on the first look at discover.
+**Design system impact:** `WishlistExtras.d.ts` gains `palette`; the card should show a dark-ground variant. No token change.
+
 ### 2026-09-09 · The discover page takes the wishlist treatment, minus the toolbar and the chip
 **Surface:** Host page (`/discover`)
 **Was:** Bandcamp's discover: four columns of cards, a details column on the right for the selected item, a featured track behind the round play icon, no tracks, no buying in place.

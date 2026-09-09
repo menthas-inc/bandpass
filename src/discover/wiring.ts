@@ -7,7 +7,8 @@ import { HOST_STORY_COLUMN_WIDTH } from "../host/feed";
 import { pauseHostAudio } from "../host/takeover";
 import { getRelease, onReleasesChanged } from "../feed/releaseCache";
 import { enqueue, raise, remove, taskKey, type Task } from "../scheduler/queue";
-import { updateState } from "../scheduler/store";
+import { onStateChanged, readState, updateState } from "../scheduler/store";
+import { status as schedulerStatus, type SchedulerState } from "../scheduler/queue";
 import { startExecutor } from "../scheduler/executor";
 import { runTask } from "../feed/tasks";
 import { PlayerClient, type ClientPort } from "../player/client";
@@ -15,9 +16,11 @@ import { mountBar, type BarHandle } from "../player/bar";
 import { CartFlow } from "../player/cartFlow";
 import type { PlayerView } from "../messages";
 import type { Settings } from "../storage/settings";
+import { queueNote } from "../wishlist/queueNote";
 import { startEnrichment, type CardTracks } from "../wishlist/enrichment";
 import { startCards, type CardView, type CartState } from "../wishlist/cards";
 import { createResultsIndex } from "./results";
+import { paletteFromColor, type Palette } from "../wishlist/palette";
 
 export interface DiscoverHooks {
   alive?(): boolean;
@@ -74,6 +77,20 @@ export function startDiscover(doc: Document, settings: Settings, ctx: DiscoverCo
     onNote: (note) => { if (view) { view = { ...view, note }; bar?.render(view); } },
     alive: hooks.alive, onDead: hooks.onDead,
   });
+
+  // ---- the queue's state, for the loading line (007 fix): read once, then on change, repainting at most twice a second ----
+  let schedulerState: SchedulerState | null = null;
+  let stateTimer: ReturnType<typeof setTimeout> | null = null;
+  const onScheduler = (st: SchedulerState) => { schedulerState = st; if (stateTimer) return; stateTimer = setTimeout(() => { stateTimer = null; refreshAll(); }, 500); };
+  cleanups.push(onStateChanged(onScheduler));
+  void readState().then(onScheduler).catch(() => undefined);
+  cleanups.push(() => { if (stateTimer) clearTimeout(stateTimer); });
+  const loadingNote = (card: { type: "a" | "t"; tralbumId: number }, st: CardTracks): string | undefined => {
+    if (st.status !== "loading" || !schedulerState) return undefined;
+    const key = taskKey({ kind: "release", tralbumType: card.type, tralbumId: card.tralbumId });
+    const at = schedulerState.queue.findIndex((t) => taskKey(t) === key);
+    return queueNote(schedulerStatus(schedulerState, Date.now()), at < 0 ? null : at);
+  };
 
   // ---- cart ----
   const cart = new CartFlow({ fanId, doc });
@@ -155,13 +172,22 @@ export function startDiscover(doc: Document, settings: Settings, ctx: DiscoverCo
     if (cart.pending(card.key)) return "pending";
     return "idle";
   };
+  // The page's ground changes with the genre; the extras draw in the card's own text colour (read once per card).
+  const palettes = new Map<string, Palette | undefined>();
+  const paletteFor = (card: DiscoverCard): Palette | undefined => {
+    if (palettes.has(card.key)) return palettes.get(card.key);
+    let p: Palette | undefined;
+    try { const el = card.header.querySelector<HTMLElement>("div.title") ?? card.header; p = paletteFromColor(doc.defaultView?.getComputedStyle(el).color ?? ""); } catch { p = undefined; }
+    palettes.set(card.key, p);
+    return p;
+  };
   const viewFor = (card: DiscoverCard): CardView => {
     const st = enrichment.stateFor(card);
     const item = items.get(card.key);
     const state = cartStateFor(card, item, st);
     const buyable = state === "idle" || state === "pending" || state === "preorder";
     const trackStates: CardView["trackStates"] = {};
-    for (const t of st.tracks) trackStates[String(t.id)] = !buyable || card.type === "t" ? "none" : cart.inCart(`t${t.id}`) ? "incart" : cart.pending(`t${t.id}`) ? "pending" : "idle";
+    for (const t of st.tracks) trackStates[String(t.id)] = !buyable ? "none" : cart.inCart(`t${t.id}`) ? "incart" : cart.pending(`t${t.id}`) ? "pending" : "idle";
     const cur = view?.current;
     const playing = cur && cur.storyKey === card.key;
     // The results give the minimum before the release call does; the release call wins once it lands (it also knows the tracks).
@@ -169,9 +195,10 @@ export function startDiscover(doc: Document, settings: Settings, ctx: DiscoverCo
     const currency = st.currency ?? item?.currency;
     return {
       tracks: st.tracks, trackCount: st.trackCount ?? item?.trackCount, price, currency, loading: st.status === "loading", status: st.status,
-      cartState: state, trackStates, cartError: cartErrors.get(card.key),
+      cartState: state, trackStates, cartError: cartErrors.get(card.key), note: loadingNote(card, st),
       playingTrackId: playing ? cur.trackId : undefined, cover: playing ? { playing: Boolean(view?.playing) } : null,
       supporters: null, artist: card.artist, artistUrl: card.itemUrl ? new URL(card.itemUrl).origin : null, label: st.label, albumTitle: card.title,
+      palette: paletteFor(card),
     };
   };
 

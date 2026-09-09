@@ -117,7 +117,7 @@ describe("startFanPage (005 D4, D5, D6)", () => {
     const owned = cards[3]!.querySelector(EXTRAS_HOST_SELECTOR)!.shadowRoot!;
     expect(Array.from(owned.querySelectorAll("button")).some((b) => /cart/i.test(b.textContent ?? ""))).toBe(false);
   });
-  it("the toolbar counts the grid from page data (16 items), not the cards in the DOM (10); a track card offers no per-track buy; the chip carries aria-expanded from Bandcamp's list (usability run 1, 2026-09-09)", async () => {
+  it("the toolbar counts the grid from page data (16 items), not the cards in the DOM (10); a track card offers its row buy as well; the chip carries aria-expanded from Bandcamp's list (usability run 1, 2026-09-09)", async () => {
     const container = findFanContainer(document)!;
     const cards = Array.from(container.querySelectorAll<HTMLElement>("#wishlist-grid li.collection-item-container"));
     const trackCard = cards.find((li) => li.dataset.tralbumtype === "t")!;
@@ -129,7 +129,7 @@ describe("startFanPage (005 D4, D5, D6)", () => {
     expect(sr.textContent).toContain("16 items");
     const extras = trackCard.querySelector(EXTRAS_HOST_SELECTOR)!.shadowRoot!;
     expect(extras.querySelector("button[aria-label^='1. Solo']")).not.toBeNull();
-    expect(extras.querySelector("button[aria-label^='Add Solo']")).toBeNull(); // the track is the release: one cart row, no second buy
+    expect(extras.querySelector("button[aria-label^='Add Solo']")).not.toBeNull(); // the row buy stays on a track card too (the person, 2026-09-09)
     expect(Array.from(extras.querySelectorAll("button")).some((b) => /^Add to cart/.test(b.textContent ?? ""))).toBe(true);
     const chip = cards[0]!.querySelector(ART_HOST_SELECTOR)!.shadowRoot!.querySelector("button[aria-label*='supporters']")!;
     expect(chip.getAttribute("aria-expanded")).toBe("false");

@@ -30,6 +30,10 @@ export interface CardView {
   trackStates: Record<string, "idle" | "pending" | "incart" | "none">;
   /** Bandcamp's collectors list under the card is open: the chip's `aria-expanded`. */
   collectorsOpen?: boolean;
+  /** The host's colours on a page whose ground is not the kit's paper (007). */
+  palette?: { ink: string; muted: string; rule: string; passband: string; passbandSoft: string };
+  /** A line under the list: why the tracks are still loading (the queue's state), when the caller knows (007). */
+  note?: string;
   cartError?: string;
   playingTrackId?: number;
   cover?: { playing: boolean } | null;
@@ -145,7 +149,8 @@ export function startCards(deps: CardsDeps): CardsHandle {
       loading: v.status === "loading",
       albumTitle: v.albumTitle,
       cartError: v.cartError,
-      note: v.status === "capped" ? CAPPED_NOTE : v.status === "failed" ? FAILED_NOTE : undefined,
+      note: v.status === "capped" ? CAPPED_NOTE : v.status === "failed" ? FAILED_NOTE : v.note,
+      palette: v.palette,
       coarse: deps.coarse,
       onPlayTrack: (t: { id?: number | string }) => guarded.onPlayTrack(entry.card, Number(t.id)),
       onBuyTrack: (t: { id?: number | string }) => guarded.onBuyTrack(entry.card, Number(t.id)),
@@ -196,6 +201,8 @@ export function startCards(deps: CardsDeps): CardsHandle {
 
     const extrasHost = doc.createElement("div");
     extrasHost.setAttribute("data-bandpass", "wl-extras");
+    // Above a host overlay that stretches over the card (discover's stretch link), so the wheel and the presses reach the list (007).
+    Object.assign(extrasHost.style, { position: "relative", zIndex: "2" });
     watchTrust(extrasHost);
     const extrasRoot = createRoot(extrasHost.attachShadow({ mode: "open" }));
     const point = deps.mountPoint ? deps.mountPoint(card) : null;

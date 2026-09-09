@@ -387,4 +387,21 @@ describe("WishlistExtras buy controls after the person's second look (2026-09-09
     expect(inner.style.background).not.toBe("transparent");
   });
 });
+
+describe("WishlistExtras palette (007 fix: dark pages)", () => {
+  afterEach(cleanup);
+  it("takes the host's colours when given, and keeps the tokens when not", () => {
+    const palette = { ink: "rgb(255, 255, 255)", muted: "rgba(255, 255, 255, 0.72)", rule: "rgba(255, 255, 255, 0.22)", passband: "rgba(255, 255, 255, 0.12)", passbandSoft: "rgba(255, 255, 255, 0.06)" };
+    const { getByLabelText, getByText } = render(<WishlistExtras artist="Band" tracks={tracks} palette={palette} />);
+    const row = getByLabelText("1. Intro, 1:05") as HTMLButtonElement;
+    const title = Array.from(row.querySelectorAll("span")).find((s) => s.textContent === "Intro") as HTMLSpanElement;
+    expect(title.style.color).toBe("rgb(255, 255, 255)");
+    expect((getByText("by Band").closest("a") as HTMLAnchorElement).style.color).toBe("rgb(255, 255, 255)");
+    cleanup();
+    const plain = render(<WishlistExtras artist="Band" tracks={tracks} />);
+    const row2 = plain.getByLabelText("1. Intro, 1:05") as HTMLButtonElement;
+    const title2 = Array.from(row2.querySelectorAll("span")).find((s) => s.textContent === "Intro") as HTMLSpanElement;
+    expect(title2.style.color).not.toBe("rgb(255, 255, 255)");
+  });
+});
 });

@@ -123,6 +123,16 @@ describe("startDiscover (007 B3)", () => {
     expect(stray.querySelector(EXTRAS_HOST_SELECTOR)).toBeNull();
     expect(document.querySelectorAll(EXTRAS_HOST_SELECTOR).length).toBe(6);
   });
+  it("reads the card's own text colour and draws the extras in it (dark pages)", async () => {
+    const first = document.querySelector<HTMLElement>("li.tralbum-card")!;
+    first.querySelector<HTMLElement>("div.title")!.style.color = "rgb(255, 255, 255)";
+    start();
+    await tick(8);
+    const sr = first.querySelector(EXTRAS_HOST_SELECTOR)!.shadowRoot!;
+    expect((sr.querySelector("a") as HTMLAnchorElement).style.color).toBe("rgb(255, 255, 255)");
+    const second = document.querySelectorAll<HTMLElement>("li.tralbum-card")[1]!;
+    expect((second.querySelector(EXTRAS_HOST_SELECTOR)!.shadowRoot!.querySelector("a") as HTMLAnchorElement).style.color).not.toBe("rgb(255, 255, 255)");
+  });
   it("stop removes every node and restores every inline style", async () => {
     const h = start();
     await tick(8);

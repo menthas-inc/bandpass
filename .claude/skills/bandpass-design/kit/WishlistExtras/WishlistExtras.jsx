@@ -8,7 +8,7 @@ const DWELL_MS = 150;
    a column, so no row changes width and the list stays scannable as a list; the duration
    span itself is never removed from the DOM, only faded, so nothing about the row's
    structure changes state to state (005 C1). */
-function Track({ t, playing, state, currency, coarse, onPlay, onBuy }) {
+function Track({ t, playing, state, currency, coarse, onPlay, onBuy, P }) {
   const [hov, setHov] = React.useState(false);
   const [focusWithin, setFocusWithin] = React.useState(false);
   const [focusRing, setFocusRing] = React.useState(false);
@@ -57,20 +57,20 @@ function Track({ t, playing, state, currency, coarse, onPlay, onBuy }) {
   /* Two sibling buttons in one row, never one inside the other: the row plays, the slot buys (005 C1, flattened). */
   return (
     <div onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)} onFocus={handleRowFocus} onBlur={handleRowBlur}
-      style={{ display: 'flex', alignItems: 'center', gap: 7, background: playing ? BP.passband : (hov ? BP.passbandSoft : 'transparent') }}>
+      style={{ display: 'flex', alignItems: 'center', gap: 7, background: playing ? P.passband : (hov ? P.passbandSoft : 'transparent') }}>
       <button type="button" onClick={() => onPlay?.(t)}
         onFocus={handlePlayFocus} onBlur={() => setFocusRing(false)}
         aria-current={playing ? 'true' : undefined} aria-label={label} title={t.title}
         style={{
           flexGrow: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 7, padding: '4px 0', margin: 0,
           border: 0, font: 'inherit', textAlign: 'left', cursor: 'pointer', background: 'transparent',
-          boxShadow: focusRing ? `inset 0 0 0 2px ${BP.ink}` : 'none',
+          boxShadow: focusRing ? `inset 0 0 0 2px ${P.ink}` : 'none',
         }}>
-        <span style={{ ...mono11, width: 14, flexShrink: 0, textAlign: 'right', color: playing ? BP.ochre : BP.muted }}>{t.n}</span>
-        <span style={{ flexGrow: 1, minWidth: 0, font: `${playing ? 500 : 400} 12px/1.35 ${BP.ui}`, color: BP.ink, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.title}</span>
+        <span style={{ ...mono11, width: 14, flexShrink: 0, textAlign: 'right', color: playing ? BP.ochre : P.muted }}>{t.n}</span>
+        <span style={{ flexGrow: 1, minWidth: 0, font: `${playing ? 500 : 400} 12px/1.35 ${BP.ui}`, color: P.ink, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.title}</span>
       </button>
       <span style={{ position: 'relative', flexShrink: 0, minWidth: 56, display: 'inline-block', textAlign: 'right' }}>
-        <span style={{ ...mono11, color: playing ? BP.ink : BP.muted, opacity: revealed && hasBuy ? 0 : 1 }}>{fmt(t.duration)}</span>
+        <span style={{ ...mono11, color: playing ? P.ink : P.muted, opacity: revealed && hasBuy ? 0 : 1 }}>{fmt(t.duration)}</span>
         {hasBuy ? (
           <button type="button" onClick={handleBuyClick}
             onFocus={handleBuyFocus} onBlur={() => setBuyFocus(false)}
@@ -80,10 +80,10 @@ function Track({ t, playing, state, currency, coarse, onPlay, onBuy }) {
               position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'flex-end',
               font: `500 11px/1 ${BP.ui}`, border: 0, padding: '0 3px', margin: 0, whiteSpace: 'nowrap',
               /* The fill on hover is what says "button" (the person, 2026-09-09); settled states stay flat. */
-              color: BP.ink, background: buyHov && !settled ? BP.ochreLight : 'transparent', cursor: settled ? 'default' : 'pointer',
+              color: P.ink, background: buyHov && !settled ? BP.ochreLight : 'transparent', cursor: settled ? 'default' : 'pointer',
               opacity: revealed ? 1 : 0,
               pointerEvents: revealed && armed ? 'auto' : 'none',
-              boxShadow: buyFocus ? `inset 0 0 0 2px ${BP.ink}` : 'none',
+              boxShadow: buyFocus ? `inset 0 0 0 2px ${P.ink}` : 'none',
             }}>
             {buyText}
           </button>
@@ -97,7 +97,7 @@ function Track({ t, playing, state, currency, coarse, onPlay, onBuy }) {
    element through idle → pending → in cart so focus is never lost mid-flow. Owned,
    preorder and unpurchasable releases render no row at all — Bandcamp's own actions
    row states each of those one line below. */
-function CartRow({ state, price, currency, cartError, onAdd, onViewCart }) {
+function CartRow({ state, price, currency, cartError, onAdd, onViewCart, P }) {
   const [hov, setHov] = React.useState(false);
   if (state === 'owned' || state === 'preorder' || state === 'unpurchasable') return null;
   const priced = price !== undefined;
@@ -110,7 +110,7 @@ function CartRow({ state, price, currency, cartError, onAdd, onViewCart }) {
   const blocked = pending || unpriced || incart;
   const verb = incart ? 'In cart' : pending ? 'Adding…' : 'Add to cart';
   const slot = priced || incart ? fmtPrice(price, currency) : null;
-  const row = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, borderTop: `1px solid ${BP.rule}`, paddingTop: 7, marginTop: 4 };
+  const row = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, borderTop: `1px solid ${P.rule}`, paddingTop: 7, marginTop: 4 };
   return (
     <React.Fragment>
       <div style={row}>
@@ -121,15 +121,15 @@ function CartRow({ state, price, currency, cartError, onAdd, onViewCart }) {
           aria-busy={pending ? 'true' : undefined} aria-disabled={blocked ? 'true' : undefined}
           style={{
             display: 'inline-flex', alignItems: 'center', minHeight: 44, padding: 0, margin: 0, border: 0,
-            background: 'transparent', cursor: blocked ? 'default' : 'pointer', color: BP.ink, font: 'inherit', textAlign: 'left',
+            background: 'transparent', cursor: blocked ? 'default' : 'pointer', color: P.ink, font: 'inherit', textAlign: 'left',
           }}>
           <span style={{
             font: `500 11px/1.3 ${BP.ui}`, padding: '3px 7px', whiteSpace: 'nowrap',
             /* Filled controls keep ochreLight at rest and on hover — ink on ochreLight clears
                4.5:1, ink on the darker ochre does not (review finding 2). Hover signals with
                an inset ink edge instead. The muted grey is reserved for the unpriced state. */
-            background: unpriced ? BP.rule : BP.ochreLight,
-            boxShadow: !unpriced && hov ? `inset 0 0 0 2px ${BP.ink}` : 'none',
+            background: unpriced ? P.rule : BP.ochreLight,
+            boxShadow: !unpriced && hov ? `inset 0 0 0 2px ${P.ink}` : 'none',
             opacity: unpriced ? .7 : 1,
           }}>
             {verb}{slot ? <React.Fragment> · {slot}</React.Fragment> : null}
@@ -137,13 +137,13 @@ function CartRow({ state, price, currency, cartError, onAdd, onViewCart }) {
         </button>
         {incart ? (
           <a href="https://bandcamp.com/cart" target="_blank" rel="noopener noreferrer" onClick={onViewCart}
-            style={{ font: `500 12px/1.3 ${BP.ui}`, color: BP.ink, textDecoration: 'underline', textDecorationColor: BP.ochre }}>
+            style={{ font: `500 12px/1.3 ${BP.ui}`, color: P.ink, textDecoration: 'underline', textDecorationColor: BP.ochre }}>
             View cart
           </a>
         ) : null}
       </div>
       {cartError ? (
-        <div role="status" style={{ font: `400 11.5px/1.4 ${BP.ui}`, color: BP.ink, marginTop: 4 }}>{cartError}</div>
+        <div role="status" style={{ font: `400 11.5px/1.4 ${BP.ui}`, color: P.ink, marginTop: 4 }}>{cartError}</div>
       ) : null}
     </React.Fragment>
   );
@@ -156,14 +156,17 @@ function CartRow({ state, price, currency, cartError, onAdd, onViewCart }) {
    send as gift are always reachable and we add no equivalents of our own.
    Treatment 2C: no container and no ochre edge, only a hairline and the type switch;
    ochre is spent on the three things you can click. Sized for the 212 px inner column. */
-const noteRow = { font: `400 11.5px/1.4 ${BP.ui}`, color: BP.muted, padding: '5px 0' };
+const noteRow = (P) => ({ font: `400 11.5px/1.4 ${BP.ui}`, color: P.muted, padding: '5px 0' });
 
 export function WishlistExtras({
   artist, artistUrl, label, tracks = [], trackCount, currency = 'USD',
   price, cartState = 'idle', trackStates = {}, playingTrackId,
   listHeight = 130, loading = false, coarse = false, albumTitle, cartError, note,
+  palette,
   onPlayTrack, onBuyTrack, onAddToCart, onArtist, onViewCart,
 }) {
+  /* The host's colours when the page's ground is not the kit's paper (discover, 007); the tokens otherwise. */
+  const P = { ink: palette?.ink ?? BP.ink, muted: palette?.muted ?? BP.muted, rule: palette?.rule ?? BP.rule, passband: palette?.passband ?? BP.passband, passbandSoft: palette?.passbandSoft ?? BP.passbandSoft };
   const known = trackCount != null ? trackCount : (tracks.length || null);
   /* The row that plays keeps itself in view as the run advances through the list (usability run 1, 2026-09-09). */
   const listRef = React.useRef(null);
@@ -176,21 +179,21 @@ export function WishlistExtras({
     <div style={{ fontFamily: BP.ui }}>
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 6, paddingBottom: 6 }}>
         <a href={artistUrl || undefined} target="_blank" rel="noopener noreferrer" onClick={onArtist}
-          style={{ font: `400 12px/1.35 ${BP.ui}`, color: BP.ink, textDecoration: 'underline', textDecorationColor: BP.ochre, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          by {artist}{label ? <span style={{ color: BP.muted }}> on {label}</span> : null}
+          style={{ font: `400 12px/1.35 ${BP.ui}`, color: P.ink, textDecoration: 'underline', textDecorationColor: BP.ochre, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          by {artist}{label ? <span style={{ color: P.muted }}> on {label}</span> : null}
         </a>
-        <span style={{ font: `12px/1 ${BP.mono}`, fontVariantNumeric: 'tabular-nums', color: BP.muted, flexShrink: 0 }}>{known ?? '—'}</span>
+        <span style={{ font: `12px/1 ${BP.mono}`, fontVariantNumeric: 'tabular-nums', color: P.muted, flexShrink: 0 }}>{known ?? '—'}</span>
       </div>
       <div ref={listRef} role="group" aria-label={groupLabel}
-        style={{ height: listHeight, overflowY: 'auto', scrollbarGutter: 'stable', paddingRight: 6, borderTop: `1px solid ${BP.rule}`, paddingTop: 3 }}>
+        style={{ height: listHeight, overflowY: 'auto', scrollbarGutter: 'stable', paddingRight: 6, borderTop: `1px solid ${P.rule}`, paddingTop: 3 }}>
         {tracks.map((t) => (
           <Track key={t.id ?? t.n} t={t} playing={t.id === playingTrackId} state={trackStates[t.id] || 'idle'}
-            currency={currency} coarse={coarse} onPlay={onPlayTrack} onBuy={onBuyTrack} />
+            currency={currency} coarse={coarse} onPlay={onPlayTrack} onBuy={onBuyTrack} P={P} />
         ))}
-        {loading ? <div style={noteRow}>Loading the rest of the tracks…</div> : null}
-        {note ? <div style={noteRow}>{note}</div> : null}
+        {loading ? <div style={noteRow(P)}>Loading the rest of the tracks…</div> : null}
+        {note ? <div style={noteRow(P)}>{note}</div> : null}
       </div>
-      <CartRow state={cartState} price={price} currency={currency} cartError={cartError} onAdd={onAddToCart} onViewCart={onViewCart} />
+      <CartRow state={cartState} price={price} currency={currency} cartError={cartError} onAdd={onAddToCart} onViewCart={onViewCart} P={P} />
     </div>
   );
 }

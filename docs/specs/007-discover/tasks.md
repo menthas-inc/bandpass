@@ -16,4 +16,5 @@ Host page track only. Each task starts with the test named and cites its criteri
 - [ ] **C3** Live pass: `docs/usability/007-discover.md`, the person's look; `host-page-reviewer` on the adapter and the results call. (QUAL-4)
 
 Notes 2026-09-09: A1–B4 and C1 landed in one pass (`src/host/discover.ts`, `src/discover/{results,wiring}.ts`, hooks `treat`/`mountPoint` in `cards.ts`, the `json` body type widened in `http.ts`). The results' `price.amount` is in minor units and is divided by the currency's minor digits at the projection; `is_owned` → owned; `is_album_preorder` → preorder (released tracks stay buyable once the release call lands). The cart row shows the results' minimum until the release call lands, then the release call's. Bar without an Album pill; no toolbar; no chip; the bar's wishlist control is off on this page.
+- 2026-09-09, after the first look: the palette from the card's title colour (`src/wishlist/palette.ts`, kit `palette` prop), the extras host stacked above Bandcamp's stretch link (the wheel and presses reach the list again), the queue note under the loading line (`src/wishlist/queueNote.ts`, both wirings), the row buy on track cards.
 

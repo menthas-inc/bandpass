@@ -286,4 +286,18 @@ describe("startCards (005 D2)", () => {
     h.stop();
     expect(treated).toEqual([[card.key, true], [card.key, false]]);
   });
+
+  it("the extras host stacks above a host overlay, and the view's palette and note reach the component (007 fixes)", () => {
+    const card = makeCard(); cardList = [card];
+    viewFor.set(card.key, view({ status: "loading", loading: true, note: "Paused · retrying in 5 min", palette: { ink: "rgb(255, 255, 255)", muted: "rgba(255, 255, 255, 0.72)", rule: "rgba(255, 255, 255, 0.22)", passband: "rgba(255, 255, 255, 0.12)", passbandSoft: "rgba(255, 255, 255, 0.06)" } }));
+    const h = startCards(deps);
+    h.scan();
+    const host = card.li.querySelector<HTMLElement>(EXTRAS_HOST_SELECTOR)!;
+    expect(host.style.position).toBe("relative");
+    expect(parseInt(host.style.zIndex, 10)).toBeGreaterThanOrEqual(2);
+    expect(host.shadowRoot!.textContent).toContain("Paused · retrying in 5 min");
+    const link = host.shadowRoot!.querySelector("a") as HTMLAnchorElement;
+    expect(link.style.color).toBe("rgb(255, 255, 255)");
+    h.stop();
+  });
 });
