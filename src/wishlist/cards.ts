@@ -52,6 +52,8 @@ export interface CardsDeps {
   onAddToCart(card: GridCard): void;
   onCover(card: GridCard): void;
   onChip(card: GridCard): void;
+  /** Which events count as the person's; default `isTrusted`. Injectable for tests (review 2026-09-09, SEC-1). */
+  trusted?(e: Event): boolean;
   getURL?(p: string): string;
   coarse?: boolean;
 }
@@ -106,6 +108,13 @@ export function startCards(deps: CardsDeps): CardsHandle {
   const doc = deps.doc;
   const roots = new Map<HTMLElement, Entry>();
   let stopped = false;
+  // A capture listener on each host records whether the click now running is the person's; the
+  // component's handlers act only then, so a synthetic click from the page world cannot spend (SEC-1).
+  const trusted = deps.trusted ?? ((e: Event) => e.isTrusted);
+  let lastTrusted = false;
+  const watchTrust = (host: HTMLElement) => host.addEventListener("click", (e) => { lastTrusted = trusted(e); queueMicrotask(() => { lastTrusted = false; }); }, true);
+  const guard = <A extends unknown[]>(fn: (...a: A) => void) => (...a: A) => { if (lastTrusted) fn(...a); };
+  const guarded = { onPlayTrack: guard(deps.onPlayTrack.bind(deps)), onBuyTrack: guard(deps.onBuyTrack.bind(deps)), onAddToCart: guard(deps.onAddToCart.bind(deps)), onCover: guard(deps.onCover.bind(deps)), onChip: guard(deps.onChip.bind(deps)) };
   let scanTimer: ReturnType<typeof setTimeout> | null = null;
   const scheduleScan = () => { if (stopped || scanTimer) return; scanTimer = setTimeout(() => { scanTimer = null; if (!stopped) scan(); }, 0); };
   const internal = deps.near ? null : createDefaultNear(scheduleScan);
@@ -115,7 +124,7 @@ export function startCards(deps: CardsDeps): CardsHandle {
     const v = deps.view(entry.card);
     const props = {
       artist: v.artist,
-      artistUrl: typeof v.artistUrl === "string" ? v.artistUrl : undefined,
+      artistUrl: typeof v.artistUrl === "string" && v.artistUrl.startsWith("https://") ? v.artistUrl : undefined,
       label: v.label,
       tracks: v.tracks,
       trackCount: v.trackCount,
@@ -128,9 +137,9 @@ export function startCards(deps: CardsDeps): CardsHandle {
       albumTitle: v.albumTitle,
       cartError: v.cartError,
       coarse: deps.coarse,
-      onPlayTrack: (t: { id?: number | string }) => deps.onPlayTrack(entry.card, Number(t.id)),
-      onBuyTrack: (t: { id?: number | string }) => deps.onBuyTrack(entry.card, Number(t.id)),
-      onAddToCart: () => deps.onAddToCart(entry.card),
+      onPlayTrack: (t: { id?: number | string }) => guarded.onPlayTrack(entry.card, Number(t.id)),
+      onBuyTrack: (t: { id?: number | string }) => guarded.onBuyTrack(entry.card, Number(t.id)),
+      onAddToCart: () => guarded.onAddToCart(entry.card),
     };
     try { flushSync(() => entry.extrasRoot.render(createElement(WishlistExtras, props))); } catch { /* the page keeps working */ }
 
@@ -160,7 +169,7 @@ export function startCards(deps: CardsDeps): CardsHandle {
         createElement(StoryBadge, {
           supporters: v.supporters,
           corner: "top-left",
-          onClick: () => deps.onChip(entry.card),
+          onClick: () => guarded.onChip(entry.card),
           label: `${v.supporters} supporters, show collectors`,
         }),
       ));
@@ -171,7 +180,7 @@ export function startCards(deps: CardsDeps): CardsHandle {
         { style: { pointerEvents: "auto", position: "absolute", inset: 0 } },
         createElement(NowPlayingCover, {
           playing: v.cover.playing,
-          onClick: () => deps.onCover(entry.card),
+          onClick: () => guarded.onCover(entry.card),
           label: v.cover.playing ? "Pause" : "Play",
         }),
       ));
@@ -190,6 +199,7 @@ export function startCards(deps: CardsDeps): CardsHandle {
 
     const extrasHost = doc.createElement("div");
     extrasHost.setAttribute("data-bandpass", "wl-extras");
+    watchTrust(extrasHost);
     const extrasRoot = createRoot(extrasHost.attachShadow({ mode: "open" }));
     if (card.tagline) card.tagline.before(extrasHost);
     else card.details.prepend(extrasHost);
@@ -199,6 +209,7 @@ export function startCards(deps: CardsDeps): CardsHandle {
     if (card.art) {
       artHost = doc.createElement("div");
       artHost.setAttribute("data-bandpass", "wl-art");
+      watchTrust(artHost);
       Object.assign(artHost.style, { position: "absolute", inset: "0px", zIndex: "2", pointerEvents: "none" });
       artRoot = createRoot(artHost.attachShadow({ mode: "open" }));
       card.art.append(artHost);

@@ -70,7 +70,7 @@ export function mountToolbar(doc: Document, container: HTMLElement, props: () =>
       liveRegion = text;
       paint();
       if (clearTimer) clearTimeout(clearTimer);
-      clearTimer = setTimeout(() => { clearTimer = null; liveRegion = ""; }, ANNOUNCE_CLEAR_MS);
+      clearTimer = setTimeout(() => { clearTimer = null; liveRegion = ""; if (!stopped) paint(); }, ANNOUNCE_CLEAR_MS);
     },
     unmount() {
       stopped = true;

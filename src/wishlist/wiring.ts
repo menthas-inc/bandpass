@@ -4,6 +4,7 @@
 // world (BP-1). Selectors live in src/host/fanpage.ts (BP-4).
 import { browser } from "wxt/browser";
 import { activeGrid, artistUrl, findFanContainer, gridCards, interceptGridPlay, isOwnPage, observeGrids, pressCollectors, type FanPageData, type GridCard } from "../host/fanpage";
+import { HOST_STORY_COLUMN_WIDTH } from "../host/feed";
 import { pauseHostAudio } from "../host/takeover";
 import { setWishlisted, reflectWishlisted, isPurchased } from "../host/wishlist";
 import { getRelease, onReleasesChanged } from "../feed/releaseCache";
@@ -28,6 +29,8 @@ export interface FanPageHooks {
   connect?(name: string): ClientPort;
   /** Which cards are near the viewport; tests hand in a stub. */
   near?(li: HTMLElement): "near" | "far" | "gone";
+  /** Which events count as the person's (default `isTrusted`); tests hand in `() => true`. */
+  trusted?(e: Event): boolean;
 }
 export interface FanPageHandles { stop(): void; setBackground(on: boolean): void }
 
@@ -49,7 +52,9 @@ export function startFanPage(doc: Document, settings: Settings, data: FanPageDat
 
   // ---- the grid ----
   let grid = activeGrid(container);
-  const cards = (): GridCard[] => (grid ? gridCards(grid.list) : []);
+  // One read of the grid per sync (the observer's debounced callback), not one per repaint (review 2026-09-09).
+  let cardList: GridCard[] = [];
+  const cards = (): GridCard[] => cardList;
   const cardFor = (key: string | undefined): GridCard | null => (key ? cards().find((c) => c.key === key) ?? null : null);
   const fromThisGrid = (key: string | undefined) => Boolean(key && cards().some((c) => c.key === key));
 
@@ -75,11 +80,13 @@ export function startFanPage(doc: Document, settings: Settings, data: FanPageDat
   const cartErrors = new Map<string, string>();
   cleanups.push(cart.onChange(() => refreshAll()));
   void cart.load();
-  const cartAdd = async (key: string, item: { itemType: "a" | "t"; itemId: number; bandId: number; unitPrice: number; currency?: string }, name: string) => {
-    cartErrors.delete(key);
+  /** One add through the shared flow; a failure shows in the card's slot (`errorKey`: the card, also for its tracks) and in the live region. */
+  const cartAdd = async (key: string, item: { itemType: "a" | "t"; itemId: number; bandId: number; unitPrice: number; currency?: string }, name: string, errorKey = key) => {
+    cartErrors.delete(errorKey);
+    refreshAll();
     const r = await cart.add({ key, ...item });
     if (r.ok) toolbar?.announce(`Added ${name} to your cart`);
-    else if (r.reason === "failed") { cartErrors.set(key, "Could not add. Try again."); toolbar?.announce(`Could not add ${name}. Try again.`); }
+    else if (r.reason === "failed") { cartErrors.set(errorKey, errorKey === key ? "Could not add. Try again." : `Could not add ${name}. Try again.`); toolbar?.announce(`Could not add ${name}. Try again.`); }
     refreshAll();
   };
 
@@ -95,6 +102,8 @@ export function startFanPage(doc: Document, settings: Settings, data: FanPageDat
   };
   const makeBar = () => mountBar(doc, {
     getURL,
+    // The bar sits at the feed's width, centred on the grid (AC-5).
+    column: () => { const r = grid?.list.getBoundingClientRect(); return r && r.width > 0 ? { left: r.left + r.width / 2 - HOST_STORY_COLUMN_WIDTH / 2, width: HOST_STORY_COLUMN_WIDTH } : null; },
     onCommand: (c) => client.command(c),
     onWishlist: (kind) => { void toggleWishlist(kind); },
     onFollow: () => undefined,
@@ -136,11 +145,24 @@ export function startFanPage(doc: Document, settings: Settings, data: FanPageDat
     getRelease: (key) => getRelease(key),
     onReleasesChanged,
     featured: (key) => data.featured.get(key),
+    askEnabled: () => background,
     onChange: () => {
-      for (const c of cards()) { const st = enrichment.stateFor(c); if (st.status === "loaded" && !loaded.has(c.key)) { loaded.add(c.key); toolbar?.announce(`Tracks loaded for ${c.title}`); } }
+      const fresh: string[] = [];
+      for (const c of cards()) { const st = enrichment.stateFor(c); if (st.status === "loaded" && !loaded.has(c.key)) { loaded.add(c.key); fresh.push(c.title); } }
+      if (fresh.length) queueLoadedAnnouncement(fresh);
       refreshAll();
     },
   });
+  // Landings arrive in bursts: one announcement a second, naming the release when it is one and the count otherwise (review 2026-09-09).
+  const pendingTitles: string[] = [];
+  let announceTimer: ReturnType<typeof setTimeout> | null = null;
+  const queueLoadedAnnouncement = (titles: string[]) => {
+    pendingTitles.push(...titles);
+    if (announceTimer) return;
+    announceTimer = setTimeout(() => { announceTimer = null; const t = pendingTitles.splice(0); if (t.length) toolbar?.announce(t.length === 1 ? `Tracks loaded for ${t[0]}` : `Tracks loaded for ${t.length} items`); }, 1_000);
+  };
+  // A forwarded collectors press at most once every two seconds per card: the press is the person's, the request is Bandcamp's, and a repeat is what a rate limiter sees.
+  const collectorsPressedAt = new Map<string, number>();
 
   // ---- play ----
   const playCard = (card: GridCard, startTrackId: number) => {
@@ -201,15 +223,14 @@ export function startFanPage(doc: Document, settings: Settings, data: FanPageDat
   };
 
   // ---- mounts ----
-  toolbar = mountToolbar(doc, container, toolbarProps, getURL);
   const coarse = (() => { try { return typeof globalThis.matchMedia === "function" && globalThis.matchMedia("(pointer: coarse)").matches; } catch { return false; } })();
   const cardsHandle = startCards({
-    doc, container, cards, view: viewFor, ...(hooks.near ? { near: hooks.near } : {}), getURL, coarse,
+    doc, container, cards, view: viewFor, ...(hooks.near ? { near: hooks.near } : {}), ...(hooks.trusted ? { trusted: hooks.trusted } : {}), getURL, coarse,
     onPlayTrack: (card, trackId) => playCard(card, trackId),
     onBuyTrack: (card, trackId) => {
       const st = enrichment.stateFor(card); const t = st.tracks.find((x) => x.id === trackId);
       if (!t || t.price === undefined) return;
-      void cartAdd(`t${trackId}`, { itemType: "t", itemId: trackId, bandId: card.bandId, unitPrice: t.price, ...(st.currency ? { currency: st.currency } : {}) }, t.title);
+      void cartAdd(`t${trackId}`, { itemType: "t", itemId: trackId, bandId: card.bandId, unitPrice: t.price, ...(st.currency ? { currency: st.currency } : {}) }, t.title, card.key);
     },
     onAddToCart: (card) => {
       const st = enrichment.stateFor(card);
@@ -217,13 +238,22 @@ export function startFanPage(doc: Document, settings: Settings, data: FanPageDat
       void cartAdd(card.key, { itemType: card.type, itemId: card.tralbumId, bandId: card.bandId, unitPrice: st.price, ...(st.currency ? { currency: st.currency } : {}) }, card.title);
     },
     onCover: (card) => playCard(card, 0),
-    onChip: (card) => { pressCollectors(card); },
+    onChip: (card) => { const now = Date.now(); if (now - (collectorsPressedAt.get(card.key) ?? 0) < 2_000) return; if (pressCollectors(card)) collectorsPressedAt.set(card.key, now); },
   });
-  cleanups.push(interceptGridPlay(container, (card) => playCard(card, 0)));
+  cleanups.push(interceptGridPlay(container, (card) => playCard(card, 0), { ...(hooks.trusted ? { trusted: hooks.trusted } : {}) }));
+  let observed = new Map<string, GridCard>();
   const sync = () => {
     grid = activeGrid(container);
+    cardList = grid ? gridCards(grid.list) : [];
     cardsHandle.scan();
-    for (const c of cards()) enrichment.observe(c);
+    // Cards no longer in the grid leave the enrichment's observer and maps; the rest are (re)observed.
+    const present = new Map(cardList.map((c) => [c.key, c] as const));
+    for (const [key, c] of observed) if (!present.has(key)) enrichment.unobserve(c);
+    for (const c of cardList) enrichment.observe(c);
+    observed = present;
+    // The toolbar lives with a treated grid only: the playlists and follow tabs have none (impl-spec).
+    if (!grid && toolbar) { toolbar.unmount(); toolbar = null; }
+    else if (grid && !toolbar) toolbar = mountToolbar(doc, container, toolbarProps, getURL);
     toolbar?.refresh();
   };
   cleanups.push(observeGrids(container, sync));
@@ -233,10 +263,11 @@ export function startFanPage(doc: Document, settings: Settings, data: FanPageDat
   debug(`mounted on the ${grid?.tab ?? "no"} grid with ${cards().length} cards`);
 
   return {
-    setBackground: (on) => { background = on; if (on) executorOn(); else executorOff(); },
+    setBackground: (on) => { background = on; if (on) { executorOn(); enrichment.rearm(); } else executorOff(); },
     stop: () => {
       client.command({ command: "stop" });
       executorOff();
+      if (announceTimer) { clearTimeout(announceTimer); announceTimer = null; }
       for (const c of cleanups.splice(0)) { try { c(); } catch { /* best effort */ } }
       try { enrichment.stop(); } catch { /* fine */ }
       try { cardsHandle.stop(); } catch { /* fine */ }

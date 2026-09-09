@@ -43,7 +43,9 @@ describe("startFanPage (005 D4, D5, D6)", () => {
   afterEach(() => { handles?.stop(); handles = null; document.body.innerHTML = ""; });
   const start = (over: Record<string, unknown> = {}) => {
     const data = readFanPageData(document)!;
-    handles = startFanPage(document, { enabled: true, background: false }, data, (p) => p, { connect: () => port as never, near: () => "near", ...over });
+    const hooks: Record<string, unknown> = { connect: () => port as never, near: () => "near", trusted: () => true, ...over };
+    for (const k of Object.keys(hooks)) if (hooks[k] === null) delete hooks[k];
+    handles = startFanPage(document, { enabled: true, background: false }, data, (p) => p, hooks as never);
     return handles;
   };
 
@@ -108,6 +110,33 @@ describe("startFanPage (005 D4, D5, D6)", () => {
     // an owned card (the fourth) has no cart row at all
     const owned = cards[3]!.querySelector(EXTRAS_HOST_SELECTOR)!.shadowRoot!;
     expect(Array.from(owned.querySelectorAll("button")).some((b) => /cart/i.test(b.textContent ?? ""))).toBe(false);
+  });
+  it("without a trust hook, a synthetic click on Add to cart posts nothing (review 2026-09-09)", async () => {
+    const container = findFanContainer(document)!;
+    const first = container.querySelector<HTMLElement>("li.collection-item-container")!;
+    await putRelease(releaseFor(`a${first.dataset.tralbumid}`, Number(first.dataset.tralbumid), Number(first.dataset.bandid)));
+    start({ trusted: null });
+    await tick(6);
+    const extras = first.querySelector(EXTRAS_HOST_SELECTOR)!.shadowRoot!;
+    const add = Array.from(extras.querySelectorAll("button")).find((b) => /^Add to cart/.test(b.textContent ?? ""))!;
+    add.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
+    await tick(6);
+    expect(adds.length).toBe(0);
+  });
+  it("the toolbar leaves with the treated grid when a tab without one becomes active, and returns with it (review 2026-09-09)", async () => {
+    start();
+    await tick();
+    expect(document.querySelectorAll(TOOLBAR_HOST_SELECTOR).length).toBe(1);
+    const wishlist = document.querySelector("#wishlist-grid")!;
+    // The follow tabs' wrappers have no collection list; the fixture's cut stops at the search grids, so add one beside them.
+    const followers = document.createElement("div"); followers.id = "followers-grid"; followers.className = "grid follow-grid"; wishlist.parentElement!.append(followers);
+    wishlist.classList.remove("active"); followers.classList.add("active");
+    await new Promise((r) => setTimeout(r, 400));
+    expect(document.querySelectorAll(TOOLBAR_HOST_SELECTOR).length).toBe(0);
+    expect(document.querySelectorAll(EXTRAS_HOST_SELECTOR).length).toBe(0);
+    followers.classList.remove("active"); wishlist.classList.add("active");
+    await new Promise((r) => setTimeout(r, 400));
+    expect(document.querySelectorAll(TOOLBAR_HOST_SELECTOR).length).toBe(1);
   });
   it("stop removes the toolbar, every host and every inline style, and disconnects the player", async () => {
     const h = start();

@@ -17,6 +17,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 
 ## Log
 
+### 2026-09-09 · Review fixes on the grids: the host's artist line goes, the bar centres on the grid, the run ends with "End of the loaded list"
+**Surface:** Host page (wishlist and collection grids), the bar
+**Was:** A treated card showed the artist twice: Bandcamp's own "by <artist>" line (Helvetica 700, host grey) above ours ("by <artist> on <label>", Inter 400, ochre). The bar measured the feed's story column, which the fan page lacks, so it fell back to the feed's geometry and sat about 165 px left of the grid's centre. A run that ended on the grid said "End of the feed". The toolbar stayed mounted on the playlists and follow tabs, reading "0 items" with a dead Play all.
+**Is:** `treatCard` hides the host's `.collection-item-artist` line inline (restored exactly on switch-off, with whatever inline value it had); the extras' artist line is the only one. The bar takes a `column()` from the page it is on: on the grids it is the grid's centre at the feed's 645 px column width, so the bar is the same 774 px as on the feed and centred on the cards. The worker picks the end note from the run's `expand` mark: "End of the loaded list" for a grid run, "End of the feed" otherwise. The toolbar mounts and unmounts with a treated grid.
+**Why:** UX review (2026-09-09) findings 2, 3 and 4; the impl-spec's "nothing mounts on the other tabs' grids".
+**Design system impact:** `kit/wishlist-overview.html` already omits the host artist line (its replica drew `.ttl` only), so none there; add `column` to `PlayerBar`'s mount note if the design system documents the bar's placement; none to tokens or components.
+
 ### 2026-09-09 · Kit adaptations for the wishlist grids: real track-row buttons, a persistent cart row, tokens (005 phase C)
 **Surface:** Kit (`WishlistExtras`, `WishlistToolbar`, `FeedMarks`)
 **Was:** `WishlistExtras` drew each track as a `div onClick` (not focusable, not named), showed its per-track buy only when hovered or settled, and rendered separate branches per release cart state including `owned`/`preorder`/`unpurchasable` text rows; `WishlistToolbar` carried disabled order chips and uppercase `micro` labels on "Play all"; `FeedMarks`' `StoryBadge` was always an inert `aria-hidden` div and `NowPlayingCover` shared the chip's `zIndex: 1`. Three literal hexes stood in for tokens: `#e6e0d4` (the rule), `#a4650f` (the toolbar's hover fill), `#fff` (buy-button text on an ochre fill).

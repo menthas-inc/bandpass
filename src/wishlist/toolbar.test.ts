@@ -93,4 +93,20 @@ describe("mountToolbar (005 D1, AC-12)", () => {
     first.unmount();
     h1.unmount();
   });
+
+  it("the live region empties after the clear delay, so the same text can be announced again (review 2026-09-09)", () => {
+    vi.useFakeTimers();
+    try {
+      const props: ToolbarProps = { items: 3, trackCount: 0, playing: false, onPlayAll: () => undefined };
+      const handle = mountToolbar(document, document.querySelector<HTMLElement>("#fan-container")!, () => props);
+      const status = () => document.querySelector(TOOLBAR_HOST_SELECTOR)!.shadowRoot!.querySelector("[role=status]")!.textContent;
+      handle.announce("Could not add Rel. Try again.");
+      expect(status()).toBe("Could not add Rel. Try again.");
+      vi.advanceTimersByTime(5_000);
+      expect(status()).toBe("");
+      handle.announce("Could not add Rel. Try again.");
+      expect(status()).toBe("Could not add Rel. Try again.");
+      handle.unmount();
+    } finally { vi.useRealTimers(); }
+  });
 });

@@ -7,13 +7,14 @@ import { SCHEDULER } from "../scheduler/config";
 
 const PREFIX = "release:";
 const Id = z.number().check(z.int(), z.minimum(0));
+const Short = z.string().check(z.maxLength(400));
 const ReleaseSchema = z.object({
-  key: z.string(), type: z.union([z.literal("a"), z.literal("t")]), id: Id, albumId: Id, bandId: Id,
-  title: z.string(), artist: z.string(), trackCount: Id,
-  tracks: z.array(z.object({ id: Id, title: z.string(), duration: Id, num: Id, price: z.optional(z.number()) })),
-  artId: Id, label: z.string(), releaseDate: Id,
+  key: z.string().check(z.maxLength(40)), type: z.union([z.literal("a"), z.literal("t")]), id: Id, albumId: Id, bandId: Id,
+  title: Short, artist: Short, trackCount: Id,
+  tracks: z.array(z.object({ id: Id, title: Short, duration: Id, num: Id, price: z.optional(z.number()) })).check(z.maxLength(1_000)),
+  artId: Id, label: Short, releaseDate: Id,
   // The minimums and the currency (005); absent on entries written before them.
-  price: z.optional(z.number()), currency: z.optional(z.string()), purchasable: z.optional(z.boolean()),
+  price: z.optional(z.number()), currency: z.optional(z.string().check(z.regex(/^[A-Z]{3}$/))), purchasable: z.optional(z.boolean()),
 });
 const Entry = z.object({ writtenAt: z.number(), lastUsedAt: z.number(), release: ReleaseSchema });
 

@@ -38,6 +38,16 @@ describe("release projection", () => {
     expect(r.value.purchasable).toBe(true);
     expect(r.value.tracks[0]!.price).toBe(td.tracks[0].price);
   });
+  it("leaves the price undefined when Bandcamp gives none, and the currency undefined unless it is an ISO code: neither becomes a money value (review 2026-09-09)", () => {
+    const raw = { ...td, price: null, currency: "usd", tracks: td.tracks.map((t: { price?: number }) => { const { price: _p, ...rest } = t; void _p; return rest; }) };
+    const r = projectRelease(raw);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.value.price).toBeUndefined();
+    expect(r.value.currency).toBeUndefined();
+    expect(r.value.tracks[0]!.price).toBeUndefined();
+    expect(r.value.purchasable).toBe(true);
+  });
   it("fetches with integer parameters only", async () => {
     const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify(td), { status: 200, headers: { "content-type": "application/json" } }));
     await fetchRelease("a", 429290614, 858549299);

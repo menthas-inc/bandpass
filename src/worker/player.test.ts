@@ -281,7 +281,7 @@ describe("PlayerWorker (004)", () => {
     expect(feed.last<{ key: string }>("needItem")!.key).toBe("t2");
     feed.receive({ type: "item", key: "t2", current: current(2, "t2"), streams: [stream(2)], startTrackId: 2 }); await tick();
     off.receive({ type: "ended" }); await tick();
-    expect(worker.view().note).toBe("End of the feed");
+    expect(worker.view().note).toBe("End of the loaded list"); // AC-7: an expanded run is a grid, not the feed
     const saved = (await fakeBrowser.storage.local.get(PLAYER_KEY))[PLAYER_KEY] as { run: { expand?: boolean } };
     expect(saved.run.expand).toBe(true);
   });

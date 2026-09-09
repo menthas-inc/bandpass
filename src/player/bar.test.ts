@@ -215,7 +215,22 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
     document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
     await new Promise((r) => setTimeout(r, 0));
     expect(sr.querySelector("#bp-drawer")).toBeNull();
+    const removed = vi.spyOn(document, "removeEventListener");
     bar.unmount();
-    document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })); // no listener left, nothing thrown
+    expect(removed.mock.calls.some(([type, , opts]) => type === "pointerdown" && opts === true)).toBe(true); // the capture listener is taken off the page's document
+    removed.mockRestore();
+    document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+  });
+
+  it("a column() override centres the bar on what the caller measured, at the feed's width (005 AC-5, review 2026-09-09)", () => {
+    const widthSpy = vi.spyOn(window, "innerWidth", "get").mockReturnValue(2056);
+    try {
+      const bar = mountBar(document, { ...deps, column: () => ({ left: 400, width: 645 }) });
+      bar.render(view());
+      const host = document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!;
+      expect(host.style.width).toBe("774px");
+      expect(host.style.left).toBe(`${Math.floor(400 + 645 / 2 - 774 / 2)}px`);
+      bar.unmount();
+    } finally { widthSpy.mockRestore(); }
   });
 });

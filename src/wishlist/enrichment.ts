@@ -36,6 +36,8 @@ export interface EnrichmentDeps {
   now?: () => number;
   /** How long a task may sit "loading" with no landing and no explicit failure before it reads "failed". Default ten minutes. */
   failAfterMs?: number;
+  /** False while background work is off: visible cards are remembered, not asked for; `rearm()` asks for them (review 2026-09-09). */
+  askEnabled?(): boolean;
 }
 
 export interface EnrichmentHandle {
@@ -44,6 +46,8 @@ export interface EnrichmentHandle {
   stateFor(card: GridCard): CardTracks;
   /** Re-reads the cache for every observed card (also run on the cache's own change notification). */
   refresh(): void;
+  /** Asks for the cards that were visible while asking was off. */
+  rearm(): void;
   /** The caller learned a task failed by some other signal (never used by this module itself). */
   markFailed(key: string): void;
   stop(): void;
@@ -63,7 +67,10 @@ export function startEnrichment(deps: EnrichmentDeps): EnrichmentHandle {
   const failAfterMs = deps.failAfterMs ?? 10 * 60_000;
 
   let stopped = false;
-  let asked = 0;
+  /** Distinct releases asked for this page session: a card that left and came back does not spend the cap twice. */
+  const askedKeys = new Set<string>();
+  /** Cards that were visible while asking was off. */
+  const waiting = new Set<string>();
   const entries = new Map<string, Entry>();
   const liToCard = new Map<Element, GridCard>();
   const keyToCard = new Map<string, GridCard>();
@@ -85,8 +92,8 @@ export function startEnrichment(deps: EnrichmentDeps): EnrichmentHandle {
 
   const checkCache = (card: GridCard) => {
     void deps.getRelease(card.key).then((rel) => {
-      // An entry written before the minimums were kept (2026-09-09) has no price: it is asked for again, once, like a miss.
-      if (stopped || !rel || rel.price === undefined) return;
+      // An entry written before the minimums were kept (2026-09-09) has no `purchasable` flag (always written since): it is asked for again, once, like a miss.
+      if (stopped || !rel || rel.purchasable === undefined) return;
       const e = ensure(card.key);
       if (e.status === "loaded") return;
       clearTimers(e);
@@ -104,8 +111,9 @@ export function startEnrichment(deps: EnrichmentDeps): EnrichmentHandle {
     e.dwellTimer = setTimeout(() => {
       e.dwellTimer = null;
       if (stopped || e.status !== "idle") return;
-      if (asked >= cap) { setStatus(key, "capped"); return; }
-      asked++;
+      if (deps.askEnabled && !deps.askEnabled()) { waiting.add(key); return; }
+      if (!askedKeys.has(key) && askedKeys.size >= cap) { setStatus(key, "capped"); return; }
+      askedKeys.add(key);
       const tk = taskKey({ kind: "release", tralbumType: card.type, tralbumId: card.tralbumId });
       e.taskKey = tk;
       setStatus(key, "loading");
@@ -119,6 +127,7 @@ export function startEnrichment(deps: EnrichmentDeps): EnrichmentHandle {
 
   const onLeave = (card: GridCard) => {
     const key = card.key;
+    waiting.delete(key);
     const e = entries.get(key);
     if (!e) return;
     if (e.dwellTimer) { clearTimeout(e.dwellTimer); e.dwellTimer = null; return; }
@@ -204,5 +213,6 @@ export function startEnrichment(deps: EnrichmentDeps): EnrichmentHandle {
     keyToCard.clear();
   };
 
-  return { observe, unobserve, stateFor, refresh, markFailed, stop };
+  return { observe, unobserve, stateFor, refresh,
+    rearm: () => { for (const key of Array.from(waiting)) { waiting.delete(key); const card = keyToCard.get(key); if (card) onVisible(card); } }, markFailed, stop };
 }

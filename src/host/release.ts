@@ -51,7 +51,7 @@ export function projectRelease(raw: unknown): Result<Release> {
   const tracks: ReleaseTrack[] = [];
   for (const t of d.tracks) {
     const r = RawTrack.safeParse(t);
-    if (r.success) tracks.push({ id: r.data.track_id, title: r.data.title ?? "", duration: Math.max(0, Math.trunc(r.data.duration ?? 0)), num: Math.max(0, Math.trunc(r.data.track_num ?? 0)), price: Math.max(0, r.data.price ?? 0) });
+    if (r.success) tracks.push({ id: r.data.track_id, title: r.data.title ?? "", duration: Math.max(0, Math.trunc(r.data.duration ?? 0)), num: Math.max(0, Math.trunc(r.data.track_num ?? 0)), ...(typeof r.data.price === "number" ? { price: Math.max(0, r.data.price) } : {}) });
   }
   return {
     ok: true,
@@ -68,8 +68,9 @@ export function projectRelease(raw: unknown): Result<Release> {
       artId: d.art_id ?? 0,
       label: d.label ?? "",
       releaseDate: Math.max(0, Math.trunc(d.release_date ?? 0)),
-      price: Math.max(0, d.price ?? 0),
-      currency: d.currency ?? "",
+      // A missing price stays unknown rather than reading as free (review 2026-09-09); the currency is kept only as an ISO code, as streams.ts does.
+      ...(typeof d.price === "number" ? { price: Math.max(0, d.price) } : {}),
+      ...(typeof d.currency === "string" && /^[A-Z]{3}$/.test(d.currency) ? { currency: d.currency } : {}),
       purchasable: d.is_purchasable !== false,
     },
   };

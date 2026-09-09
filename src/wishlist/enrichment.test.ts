@@ -12,11 +12,12 @@ import { startEnrichment, type EnrichmentDeps } from "./enrichment";
 type IOEntry = { target: Element; isIntersecting: boolean };
 type IOCallback = (entries: IOEntry[]) => void;
 let ioCallbacks: IOCallback[] = [];
+let unobserved: Element[] = [];
 class FakeIO {
   cb: IOCallback;
   constructor(cb: IOCallback) { this.cb = cb; ioCallbacks.push(cb); }
   observe() {}
-  unobserve() {}
+  unobserve(el: Element) { unobserved.push(el); }
   disconnect() {}
 }
 
@@ -48,6 +49,7 @@ describe("enrichment controller (005 D3, AC-3)", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     ioCallbacks = [];
+    unobserved = [];
     vi.stubGlobal("IntersectionObserver", FakeIO);
     releases = new Map();
     deps = {
@@ -137,7 +139,7 @@ describe("enrichment controller (005 D3, AC-3)", () => {
     h.stop();
   });
 
-  it("a cached release written before prices were kept (no `price`) is a miss: the card shows its tracks but stays askable, and the dwell asks for a fresh one", async () => {
+  it("a cached release written before prices were kept (no `purchasable`, no `price`) is a miss: the card shows its tracks but stays askable, and the dwell asks for a fresh one", async () => {
     const { price: _p, currency: _c, purchasable: _u, ...old } = release("a", 201); void _p; void _c; void _u;
     releases.set("a201", { ...old, key: "a201", tracks: old.tracks.map(({ price: _tp, ...t }) => { void _tp; return t; }) });
     const h = startEnrichment(deps);
@@ -149,6 +151,50 @@ describe("enrichment controller (005 D3, AC-3)", () => {
     await vi.advanceTimersByTimeAsync(400);
     expect(deps.enqueue).toHaveBeenCalledTimes(1);
     expect(h.stateFor(card).status).toBe("loading");
+    h.stop();
+  });
+
+  it("with asking switched off (background off) a visible card stays idle and is never enqueued; rearm() asks for it once asking is on again (review 2026-09-09)", async () => {
+    let asking = false;
+    const h = startEnrichment({ ...deps, askEnabled: () => asking });
+    const card = makeCard("a", 300);
+    h.observe(card);
+    ioCallbacks[0]!([{ target: card.li, isIntersecting: true }]);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(deps.enqueue).not.toHaveBeenCalled();
+    expect(h.stateFor(card).status).toBe("idle");
+    asking = true;
+    h.rearm();
+    await vi.advanceTimersByTimeAsync(400);
+    expect(deps.enqueue).toHaveBeenCalledTimes(1);
+    expect(h.stateFor(card).status).toBe("loading");
+    h.stop();
+  });
+  it("the cap counts distinct releases, not asks: a card that left and came back re-asks without spending the cap (review 2026-09-09)", async () => {
+    const h = startEnrichment({ ...deps, cap: 1 });
+    const a = makeCard("a", 301); const b = makeCard("a", 302);
+    h.observe(a); h.observe(b);
+    ioCallbacks[0]!([{ target: a.li, isIntersecting: true }]);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(deps.enqueue).toHaveBeenCalledTimes(1);
+    ioCallbacks[0]!([{ target: a.li, isIntersecting: false }]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(deps.drop).toHaveBeenCalledTimes(1);
+    ioCallbacks[0]!([{ target: a.li, isIntersecting: true }]);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(deps.enqueue).toHaveBeenCalledTimes(2);
+    expect(h.stateFor(a).status).toBe("loading");
+    ioCallbacks[0]!([{ target: b.li, isIntersecting: true }]);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(h.stateFor(b).status).toBe("capped");
+    h.stop();
+  });
+  it("unobserve takes the card off the observer, so a card that left the grid is not tracked any more (review 2026-09-09)", () => {
+    const h = startEnrichment(deps);
+    const card = makeCard("a", 303);
+    h.observe(card);
+    h.unobserve(card);
+    expect(unobserved).toContain(card.li);
     h.stop();
   });
 

@@ -62,6 +62,7 @@ describe("startCards (005 D2)", () => {
       cards: () => cardList,
       view: (c) => viewFor.get(c.key) ?? view(),
       near: (li) => states.get(li) ?? "near",
+      trusted: () => true,
       onPlayTrack: vi.fn<CardsDeps["onPlayTrack"]>(),
       onBuyTrack: vi.fn<CardsDeps["onBuyTrack"]>(),
       onAddToCart: vi.fn<CardsDeps["onAddToCart"]>(),
@@ -252,5 +253,22 @@ describe("startCards (005 D2)", () => {
       expect(h.mountedCount()).toBe(1);
       h.stop();
     } finally { vi.unstubAllGlobals(); }
+  });
+
+  it("by default only a trusted click reaches the cart, buy, cover and chip handlers: a synthetic click from the page does nothing (review 2026-09-09)", () => {
+    const card = makeCard(); cardList = [card];
+    viewFor.set(card.key, view({ price: 7, cartState: "idle", tracks: [{ id: 1, n: 1, title: "One", duration: 60, price: 1 }], trackStates: { 1: "idle" } }));
+    const { trusted: _t, ...rest } = deps; void _t;
+    const h = startCards(rest);
+    h.scan();
+    const sr = card.li.querySelector(EXTRAS_HOST_SELECTOR)!.shadowRoot!;
+    const add = Array.from(sr.querySelectorAll("button")).find((b) => /Add to cart/.test(b.textContent ?? ""))!;
+    add.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
+    expect(deps.onAddToCart).not.toHaveBeenCalled();
+    const art = card.li.querySelector(ART_HOST_SELECTOR)!.shadowRoot!;
+    for (const b of Array.from(art.querySelectorAll("button"))) b.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
+    expect(deps.onChip).not.toHaveBeenCalled();
+    expect(deps.onCover).not.toHaveBeenCalled();
+    h.stop();
   });
 });

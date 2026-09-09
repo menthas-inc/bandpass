@@ -300,7 +300,8 @@ export class PlayerWorker {
   }
 
   private async end(): Promise<void> {
-    this.note = "End of the feed";
+    // An expanded run is a grid (005 AC-7); the plain run is the feed.
+    this.note = this.record?.run?.expand ? "End of the loaded list" : "End of the feed";
     if (this.record) { this.record.playing = false; }
     await this.toOffscreen({ type: "pause" });
     await this.save(); this.broadcast();
