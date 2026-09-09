@@ -9,12 +9,18 @@ import { validIds } from "./crumb";
 
 const Answer = z.object({ req: z.optional(z.nullable(z.string())), id: z.optional(z.nullable(z.number())), error: z.optional(z.nullable(z.string().check(z.maxLength(200)))) });
 
-export interface CartItem { itemType: "a" | "t"; itemId: number; bandId: number; unitPrice: number }
+export interface CartItem { itemType: "a" | "t"; itemId: number; bandId: number; unitPrice: number; /** ISO code, to post the amount with the currency's own number of decimals (none for yen). */ currency?: string }
+
+/** How many decimals a currency carries, from the platform's own tables; two when it does not know. */
+export function minorDigits(currency: string | undefined): number {
+  if (!currency) return 2;
+  try { return new Intl.NumberFormat("en-US", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2; } catch { return 2; }
+}
 
 export async function addToCart(item: CartItem): Promise<Result<{ id: number }>> {
   if (!validIds(item.itemId, item.bandId) || !Number.isFinite(item.unitPrice) || item.unitPrice < 0 || item.unitPrice > 1e6) return { ok: false, failure: { kind: "shape" } };
   const form: Record<string, string> = {
-    req: "add", local_id: String(Math.random()), item_type: item.itemType, item_id: String(item.itemId), unit_price: item.unitPrice.toFixed(2), quantity: "1",
+    req: "add", local_id: String(Math.random()), item_type: item.itemType, item_id: String(item.itemId), unit_price: item.unitPrice.toFixed(minorDigits(item.currency)), quantity: "1",
     band_id: String(item.bandId), cart_length: "0", is_cardable: "false", sync_num: "1", req_id: String(Math.random()),
   };
   const r = await bandcampFetch("/cart/cb", { form });
@@ -24,9 +30,7 @@ export async function addToCart(item: CartItem): Promise<Result<{ id: number }>>
   return { ok: true, value: { id: a.data.id } };
 }
 
-/** The price as a person reads it: symbol first for the three symbols everyone knows, the code after otherwise. */
+/** The price as a person reads it, in the currency's own shape (¥300, €9.00); the code after the number when the platform does not know the currency. */
 export function formatMoney(amount: number, currency: string): string {
-  const n = amount.toFixed(2);
-  const sym: Record<string, string> = { USD: "$", EUR: "€", GBP: "£" };
-  return sym[currency] ? `${sym[currency]}${n}` : `${n} ${currency}`;
+  try { return new Intl.NumberFormat("en-US", { style: "currency", currency, currencyDisplay: "narrowSymbol" }).format(amount); } catch { return `${amount.toFixed(2)} ${currency}`; }
 }

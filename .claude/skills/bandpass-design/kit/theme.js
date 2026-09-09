@@ -18,9 +18,8 @@ export const fmt = (s) => {
   const m = Math.floor(s / 60), r = Math.floor(s % 60);
   return `${m}:${r < 10 ? '0' : ''}${r}`;
 };
-/* A price as a person reads it: the three symbols everyone knows first, the code after otherwise. */
+/* A price as a person reads it, in the currency's own shape (¥300, €9.00). */
 export const money = (amount, currency) => {
-  const n = Number(amount || 0).toFixed(2);
-  const sym = { USD: '$', EUR: '€', GBP: '£' }[currency];
-  return sym ? `${sym}${n}` : `${n} ${currency || ''}`.trim();
+  try { return new Intl.NumberFormat('en-US', { style: 'currency', currency: currency || 'USD', currencyDisplay: 'narrowSymbol' }).format(Number(amount || 0)); }
+  catch { return `${Number(amount || 0).toFixed(2)} ${currency || ''}`.trim(); }
 };

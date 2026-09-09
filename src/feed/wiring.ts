@@ -120,7 +120,7 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
     const key = kind === "release" ? releaseKey(c) : `t${trackId}`;
     if (inCartKeys.has(key)) { if (view) { view = { ...view, note: "Already in your cart" }; bar?.render(view); } return; }
     const price = cartPrice(kind, trackId); if (!price) return;
-    const item = kind === "release" ? { itemType: (c.releaseType ?? "a") as "a" | "t", itemId: c.releaseType === "t" ? c.trackId : c.albumId, bandId: c.bandId, unitPrice: price.amount } : { itemType: "t" as const, itemId: trackId!, bandId: c.bandId, unitPrice: price.amount };
+    const item = kind === "release" ? { itemType: (c.releaseType ?? "a") as "a" | "t", itemId: c.releaseType === "t" ? c.trackId : c.albumId, bandId: c.bandId, unitPrice: price.amount, currency: price.currency } : { itemType: "t" as const, itemId: trackId!, bandId: c.bandId, unitPrice: price.amount, currency: price.currency };
     cartPending = kind === "release" ? "release" : trackId!; bar?.setCartPending(cartPending);
     const r = await addToCart(item).catch(() => ({ ok: false as const }));
     cartPending = null;

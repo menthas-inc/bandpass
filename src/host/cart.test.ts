@@ -38,10 +38,16 @@ describe("addToCart (004 AC-21, tweak 2026-09-08)", () => {
     expect((await addToCart({ itemType: "t", itemId: 1, bandId: 2, unitPrice: Number.NaN })).ok).toBe(false);
     expect(calls.length).toBe(2);
   });
-  it("a zero minimum adds at 0.00", async () => {
-    const { addToCart } = await import("./cart");
-    answers = [{ ok: true, value: fx.added }];
+  it("a zero minimum adds at 0.00; a currency without minor units posts a whole number; prices read in the currency's own shape", async () => {
+    const { addToCart, formatMoney } = await import("./cart");
+    answers = [{ ok: true, value: fx.added }, { ok: true, value: fx.added }];
     await addToCart({ itemType: "a", itemId: 42, bandId: 7, unitPrice: 0 });
     expect(calls[0]!.form!.unit_price).toBe("0.00");
+    await addToCart({ itemType: "t", itemId: 42, bandId: 7, unitPrice: 300, currency: "JPY" });
+    expect(calls[1]!.form!.unit_price).toBe("300");
+    expect(formatMoney(9, "EUR")).toBe("€9.00");
+    expect(formatMoney(1.5, "USD")).toBe("$1.50");
+    expect(formatMoney(300, "JPY")).toBe("¥300");
+    expect(formatMoney(12, "SEK")).toMatch(/12/);
   });
 });
