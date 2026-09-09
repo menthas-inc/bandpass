@@ -1,6 +1,7 @@
 {
   "manifest_version": 3,
-  "name": "Bandpass",
+  "name": "Bandpass — for Bandcamp",
+  "short_name": "Bandpass",
   "description": "A player and a reordering layer on top of bandcamp.com, for the fan who is logged in.",
   "version": "1.2.0",
   "minimum_chrome_version": "116",

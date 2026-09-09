@@ -17,6 +17,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 
 ## Log
 
+### 2026-09-09 · The manifest name is the descriptor form
+**Surface:** Chrome (the store listing, `chrome://extensions`, the toolbar tooltip)
+**Was:** `name` was `Bandpass`; the Chrome Web Store shows the manifest name as the listing title and the dashboard cannot override it, so the store would have shown the plain name.
+**Is:** `name` is `Bandpass — for Bandcamp` and `short_name` is `Bandpass`, so the store and the extensions page carry the descriptor and the places Chrome shortens still say Bandpass. The action's tooltip stays `Bandpass`.
+**Why:** BRAND.md, Naming and legal: the listing title is the descriptor form, nominative fair use; the compound reads as endorsement. Publishing (`docs/store/`) made the manifest the only place to put it.
+**Design system impact:** none.
+
 ### 2026-09-09 · 008: a block we draw whole on the following page, the host grid folded behind a control
 **Surface:** Host page (the fan page's following tab, artists and labels); kit
 **Was:** Bandcamp's following sub-tab is a grid of avatars with follow buttons and no release information. The kit has the rail (vertical), the wishlist extras (inside a host card) and the bar; nothing horizontal, no artist row, no card drawn by us end to end.

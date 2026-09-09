@@ -27,6 +27,10 @@ describe("expected manifest (AC-9)", () => {
     expect(war.matches).toEqual(["https://*.bandcamp.com/*"]);
     expect(war.resources.every((r: string) => r.startsWith("fonts/") && r.endsWith(".woff2"))).toBe(true);
   });
+  it("is named in the descriptor form the store shows, with the plain name where space is short (BRAND.md, Naming and legal)", () => {
+    expect(expected.name).toBe("Bandpass \u2014 for Bandcamp");
+    expect(expected.short_name).toBe("Bandpass");
+  });
   it("carries the brand mark as its icons, nothing else new", () => {
     expect(expected.icons).toEqual({ "16": "icon/16.png", "32": "icon/32.png", "48": "icon/48.png", "128": "icon/128.png" });
     expect(expected.action).toEqual({ default_title: "Bandpass", default_popup: "popup.html" });

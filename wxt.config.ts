@@ -11,7 +11,9 @@ export default defineConfig({
   // The dev build's worker talks to WXT's reload server over a local websocket; the shipped CSP
   // names bandcamp.com alone, so the dev manifest widens connect-src to localhost and nothing else.
   manifest: (env) => ({
-    name: "Bandpass",
+    // The store title comes from the manifest; the descriptor form is the one in BRAND.md, Naming and legal.
+    name: "Bandpass — for Bandcamp",
+    short_name: "Bandpass",
     description: "A player and a reordering layer on top of bandcamp.com, for the fan who is logged in.",
     // 116: chrome.runtime.getContexts, the race-free check for the offscreen document (004).
     minimum_chrome_version: "116",
