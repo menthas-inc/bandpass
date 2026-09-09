@@ -13,7 +13,7 @@ describe("release projection", () => {
     if (!r.ok) return;
     expect(r.value.key).toBe(`a${td.id}`);
     expect(r.value.trackCount).toBe(td.tracks.length);
-    expect(r.value.tracks[0]).toEqual({ id: td.tracks[0].track_id, title: td.tracks[0].title, duration: 122, num: 1 });
+    expect(r.value.tracks[0]).toEqual({ id: td.tracks[0].track_id, title: td.tracks[0].title, duration: 122, num: 1, price: td.tracks[0].price });
     expect(r.value.artId).toBe(td.art_id);
     expect(r.value.label).toBe("GBJM STUFF");
     expect(r.value.releaseDate).toBe(td.release_date);
@@ -28,6 +28,15 @@ describe("release projection", () => {
   it("rejects a record without tracks or with a bad id", () => {
     expect(projectRelease({ ...td, tracks: "nope" })).toEqual({ ok: false, failure: { kind: "shape" } });
     expect(projectRelease({ ...td, id: -1 })).toEqual({ ok: false, failure: { kind: "shape" } });
+  });
+  it("carries price, currency and purchasability, and a per-track price (005 D3)", () => {
+    const r = projectRelease(td);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.value.price).toBe(td.price);
+    expect(r.value.currency).toBe(td.currency);
+    expect(r.value.purchasable).toBe(true);
+    expect(r.value.tracks[0]!.price).toBe(td.tracks[0].price);
   });
   it("fetches with integer parameters only", async () => {
     const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify(td), { status: 200, headers: { "content-type": "application/json" } }));

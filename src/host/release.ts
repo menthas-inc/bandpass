@@ -6,7 +6,7 @@ import { bandcampFetch, type Result } from "./http";
 const Id = z.number().check(z.int(), z.minimum(0), z.maximum(2 ** 53));
 const Str = z.nullable(z.optional(z.string()));
 
-const RawTrack = z.object({ track_id: Id, title: Str, duration: z.nullable(z.optional(z.number())), track_num: z.nullable(z.optional(z.number())) });
+const RawTrack = z.object({ track_id: Id, title: Str, duration: z.nullable(z.optional(z.number())), track_num: z.nullable(z.optional(z.number())), price: z.nullable(z.optional(z.number())) });
 const Raw = z.object({
   id: Id,
   type: z.string(),
@@ -18,9 +18,12 @@ const Raw = z.object({
   release_date: z.nullable(z.optional(z.number())),
   band: z.optional(z.nullable(z.object({ band_id: z.optional(z.nullable(Id)) }))),
   tracks: z.array(z.unknown()),
+  price: z.nullable(z.optional(z.number())),
+  currency: Str,
+  is_purchasable: z.nullable(z.optional(z.boolean())),
 });
 
-export interface ReleaseTrack { id: number; title: string; duration: number; num: number }
+export interface ReleaseTrack { id: number; title: string; duration: number; num: number; price?: number }
 export interface Release {
   key: string;
   type: "a" | "t";
@@ -34,6 +37,10 @@ export interface Release {
   artId: number;
   label: string;
   releaseDate: number;
+  /** The band's own currency, as the release call gives it (005 D3); absent on an older cached entry. */
+  price?: number;
+  currency?: string;
+  purchasable?: boolean;
 }
 
 export function projectRelease(raw: unknown): Result<Release> {
@@ -44,7 +51,7 @@ export function projectRelease(raw: unknown): Result<Release> {
   const tracks: ReleaseTrack[] = [];
   for (const t of d.tracks) {
     const r = RawTrack.safeParse(t);
-    if (r.success) tracks.push({ id: r.data.track_id, title: r.data.title ?? "", duration: Math.max(0, Math.trunc(r.data.duration ?? 0)), num: Math.max(0, Math.trunc(r.data.track_num ?? 0)) });
+    if (r.success) tracks.push({ id: r.data.track_id, title: r.data.title ?? "", duration: Math.max(0, Math.trunc(r.data.duration ?? 0)), num: Math.max(0, Math.trunc(r.data.track_num ?? 0)), price: Math.max(0, r.data.price ?? 0) });
   }
   return {
     ok: true,
@@ -61,6 +68,9 @@ export function projectRelease(raw: unknown): Result<Release> {
       artId: d.art_id ?? 0,
       label: d.label ?? "",
       releaseDate: Math.max(0, Math.trunc(d.release_date ?? 0)),
+      price: Math.max(0, d.price ?? 0),
+      currency: d.currency ?? "",
+      purchasable: d.is_purchasable !== false,
     },
   };
 }
