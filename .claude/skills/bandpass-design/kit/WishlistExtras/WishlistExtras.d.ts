@@ -25,7 +25,7 @@ export interface WishlistExtrasProps {
       at all — Bandcamp's own actions row already states each of them one line below. */
   cartState?: 'idle' | 'pending' | 'incart' | 'owned' | 'preorder' | 'unpurchasable';
   /** Per-track cart state, keyed by track id. 'none' hides that row's buy control. */
-  trackStates?: Record<string, 'idle' | 'pending' | 'incart' | 'owned' | 'none'>;
+  trackStates?: Record<string, 'idle' | 'pending' | 'incart' | 'none'>;
   playingTrackId?: number | string;
   /** Uniform list height — the C2 decision. Every card gets the same one. */
   listHeight?: number;
@@ -37,24 +37,30 @@ export interface WishlistExtrasProps {
   /** Release title, for the track list's `aria-label="Tracks on <title>"`. Falls back to
       the bare "Tracks" when omitted. */
   albumTitle?: string;
-  /** Shown in the cart row's price slot in place of the price, e.g. "Could not add. Try again." */
+  /** Shown as a sibling status line under the cart row, e.g. "Could not add. Try again."
+      The button's own name stays stable ("Add to cart · $7") whether or not this is set. */
   cartError?: string;
+  /** Rendered inside the 130 px track list, after the rows, in the loading line's own
+      style — "Tracks load when played" (capped) or "Could not load the tracks" (failed). */
+  note?: string;
   onPlayTrack?: (track: WishlistTrack) => void;
   onBuyTrack?: (track: WishlistTrack) => void;
   onAddToCart?: () => void;
   onArtist?: () => void;
-  /** Fires when the "view cart" link (shown once the release is in the cart) is pressed. */
+  /** Fires when the "View cart" link (shown once the release is in the cart) is pressed. */
   onViewCart?: () => void;
 }
 /**
- * Mount inside `.item-details-container`, replacing `.collection-item-fav-track`, and
- * unhide the container. Leave `.collection-item-actions` and `.collected-by` alone —
- * the actions row's wishlist item is how an item is removed.
+ * Mount inside `.item-details-container`, in place of `.collection-item-fav-track`: the
+ * port hides the tagline in place with an inline style, unhides `.collection-item-actions`,
+ * and hides `.collected-by-header` and the host's own `.collection-item-artist` line — the
+ * artist credit is ours here, drawn by this component instead.
  *
  * Track rows are real buttons, named "<n>. <title>, <duration>"; focusing one scrolls it
  * into view inside the list. The per-track buy is in the DOM whenever the row can act,
- * revealed on hover or focus-within (always on `coarse`), and ignores a click for its
- * first 150 ms so a pointer crossing the row cannot spend. Owned and preorder/unpurchasable
- * release states render no cart row at all (005 C1).
+ * revealed on hover or focus-within (always on `coarse`). A pointer reveal ignores a
+ * click for its first 150 ms so a pointer crossing the row cannot spend; a focus-within
+ * or `coarse` reveal arms immediately. Owned and preorder/unpurchasable release states
+ * render no cart row at all (005 C1).
  */
 export declare function WishlistExtras(props: WishlistExtrasProps): JSX.Element;

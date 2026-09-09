@@ -176,6 +176,38 @@ describe("StoryBadge as a button (005 AC-4, C3)", () => {
     expect((chip as HTMLElement).style.pointerEvents).toBe("none");
     expect(feed.querySelector("button")).toBeNull();
   });
+
+  it("gets a 44px hit area around the drawn chip without changing the chip's own visual size (review finding 9)", () => {
+    const { getByLabelText } = render(
+      <StoryBadge inline supporters={12} onClick={() => undefined} label="12 supporters, show collectors" />
+    );
+    const btn = getByLabelText("12 supporters, show collectors") as HTMLButtonElement;
+    expect(parseInt(btn.style.minHeight, 10)).toBeGreaterThanOrEqual(44);
+    expect(parseInt(btn.style.minWidth, 10)).toBeGreaterThanOrEqual(44);
+    expect(btn.style.padding).toBe("0px");
+    expect(btn.style.background).toBe("transparent");
+    expect(btn.style.border).toBe("0px");
+  });
+
+  it("accepts expanded, mapped to aria-expanded only when defined; inert variant is unchanged", () => {
+    const { getByLabelText, rerender } = render(
+      <StoryBadge inline supporters={12} onClick={() => undefined} label="badge" expanded={false} />
+    );
+    expect(getByLabelText("badge").getAttribute("aria-expanded")).toBe("false");
+    rerender(<StoryBadge inline supporters={12} onClick={() => undefined} label="badge" expanded />);
+    expect(getByLabelText("badge").getAttribute("aria-expanded")).toBe("true");
+    rerender(<StoryBadge inline supporters={12} onClick={() => undefined} label="badge" />);
+    expect(getByLabelText("badge").hasAttribute("aria-expanded")).toBe(false);
+  });
+
+  it("shows an ink focus ring on the button variant; the inert variant never renders a button at all", () => {
+    const { getByLabelText } = render(
+      <StoryBadge inline supporters={12} onClick={() => undefined} label="badge" />
+    );
+    const btn = getByLabelText("badge") as HTMLButtonElement;
+    fireEvent.focusIn(btn);
+    expect(btn.style.boxShadow).toContain("inset");
+  });
 });
 
 describe("NowPlayingCover stays under the chip (005 AC-8, C3)", () => {

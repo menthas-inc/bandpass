@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render } from "@testing-library/preact";
 import { readFileSync } from "node:fs";
 import { WishlistExtras } from "@kit/WishlistExtras/WishlistExtras";
 import { WishlistToolbar } from "@kit/WishlistToolbar/WishlistToolbar";
+import { BP } from "@kit/theme";
 
 const tracks = [
   { id: 1, n: 1, title: "Intro", duration: 65, price: 1 },
@@ -43,11 +44,19 @@ describe("WishlistExtras track rows (005 AC-2)", () => {
     const { getByRole } = render(<WishlistExtras artist="Band" tracks={tracks} />);
     expect(getByRole("group", { name: "Tracks" })).toBeTruthy();
   });
+
+  it("the artist link is ink text with an ochre underline, not ochre text (review finding 2)", () => {
+    const { getByText } = render(<WishlistExtras artist="Band" artistUrl="https://band.bandcamp.com" tracks={tracks} />);
+    const link = getByText("by Band", { exact: false }).closest("a") as HTMLAnchorElement;
+    expect(link.style.color).not.toContain(BP.ochre);
+    expect(link.style.textDecoration).toContain("underline");
+    expect(link.style.textDecorationColor).toBeTruthy();
+  });
 });
 
 describe("WishlistExtras per-track buy (005 AC-11)", () => {
   afterEach(cleanup);
-  it("the per-track buy exists in the DOM, is revealed on focus within the row, ignores a click in its first 150 ms, stays as 'In cart' aria-disabled after", async () => {
+  it("the per-track buy exists in the DOM, is revealed on hover, ignores a click in its first 150 ms (pointer reveal only, review finding 5), stays as 'In cart' aria-disabled after", async () => {
     vi.useFakeTimers();
     try {
       const onBuyTrack = vi.fn();
@@ -59,7 +68,8 @@ describe("WishlistExtras per-track buy (005 AC-11)", () => {
       expect(buy.style.opacity).toBe("0");
 
       const row = getByLabelText("1. Intro, 1:05");
-      fireEvent.focusIn(row);
+      const rowDiv = row.closest("div") as HTMLElement;
+      fireEvent.mouseEnter(rowDiv);
       await vi.advanceTimersByTimeAsync(0);
       expect(buy.style.opacity).toBe("1");
 
@@ -92,27 +102,78 @@ describe("WishlistExtras per-track buy (005 AC-11)", () => {
     const buy = getByLabelText("Add Intro to cart for $1") as HTMLButtonElement;
     expect(buy.style.opacity).toBe("1");
   });
+
+  it("arms immediately (no 150ms dwell) when the row is revealed by focus, not by pointer (review finding 5)", async () => {
+    vi.useFakeTimers();
+    try {
+      const onBuyTrack = vi.fn();
+      const { getByLabelText } = render(
+        <WishlistExtras artist="Band" tracks={tracks} trackStates={{ 1: "idle" }} onBuyTrack={onBuyTrack} />
+      );
+      const row = getByLabelText("1. Intro, 1:05");
+      const buy = getByLabelText("Add Intro to cart for $1") as HTMLButtonElement;
+      fireEvent.focusIn(row);
+      await vi.advanceTimersByTimeAsync(0);
+      fireEvent.click(buy);
+      expect(onBuyTrack).toHaveBeenCalledWith(tracks[0]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("the buy slot keeps a 56px minWidth so 'Adding…' and 'In cart' never spill over the title (review finding 6)", () => {
+    const { getByLabelText } = render(
+      <WishlistExtras artist="Band" tracks={tracks} trackStates={{ 1: "idle" }} coarse onBuyTrack={() => undefined} />
+    );
+    const buy = getByLabelText("Add Intro to cart for $1") as HTMLButtonElement;
+    const slot = buy.parentElement as HTMLElement;
+    expect(parseInt(slot.style.minWidth, 10)).toBeGreaterThanOrEqual(56);
+  });
+
+  it("the track row's focus ring and the per-track buy's focus ring are ink, not ochreLight (review finding 2)", () => {
+    const { getByLabelText } = render(
+      <WishlistExtras artist="Band" tracks={tracks} trackStates={{ 1: "idle" }} onBuyTrack={() => undefined} />
+    );
+    const row = getByLabelText("1. Intro, 1:05") as HTMLButtonElement;
+    fireEvent.focusIn(row);
+    expect(row.style.boxShadow).toContain("inset");
+    expect(row.style.boxShadow).not.toContain(BP.ochreLight);
+
+    const buy = getByLabelText("Add Intro to cart for $1") as HTMLButtonElement;
+    fireEvent.focusIn(buy);
+    expect(buy.style.boxShadow).toContain("inset");
+    expect(buy.style.boxShadow).not.toContain(BP.ochreLight);
+  });
 });
 
 describe("WishlistExtras cart row (005 AC-9, AC-10)", () => {
   afterEach(cleanup);
-  it("the cart row is there before the price with a disabled button, becomes 'Add to cart · $7', 'Adding…', then 'In cart · $7' on the same element with a view cart link; owned/preorder/unpurchasable render no row; cartError shows in the slot", () => {
+  it("the cart row is there before the price, never natively disabled, becomes 'Add to cart · $7', 'Adding…', then 'In cart · $7' on the same element with a View cart link; owned/preorder/unpurchasable render no row", () => {
     const onAdd = vi.fn();
-    const { container, getByText, queryByText, rerender } = render(
+    const { container, getByText, rerender } = render(
       <WishlistExtras artist="Band" tracks={[]} cartState="idle" onAddToCart={onAdd} />
     );
-    let btn = container.querySelector("button[disabled]") as HTMLButtonElement;
-    expect(btn).toBeTruthy();
+    // review finding 1 (CRITICAL): never natively `disabled` — that drops focus mid-flow.
+    // Gated on pending || !priced || incart instead, surfaced as aria-disabled.
+    let btn = container.querySelector("button") as HTMLButtonElement;
+    expect(btn.hasAttribute("disabled")).toBe(false);
+    expect(btn.getAttribute("aria-disabled")).toBe("true");
     expect(btn.textContent).toBe("Add to cart");
+    fireEvent.click(btn);
+    expect(onAdd).not.toHaveBeenCalled();
 
     rerender(<WishlistExtras artist="Band" tracks={[]} cartState="idle" price={7} onAddToCart={onAdd} />);
     btn = getByText("Add to cart · $7", { selector: "button", exact: false }).closest("button") as HTMLButtonElement;
     expect(btn.hasAttribute("disabled")).toBe(false);
+    expect(btn.getAttribute("aria-disabled")).toBeNull();
     fireEvent.click(btn);
     expect(onAdd).toHaveBeenCalledTimes(1);
 
     rerender(<WishlistExtras artist="Band" tracks={[]} cartState="pending" price={7} onAddToCart={onAdd} />);
-    expect(container.querySelector("button")!.getAttribute("aria-busy")).toBe("true");
+    const pendingBtn = container.querySelector("button")!;
+    expect(pendingBtn.getAttribute("aria-busy")).toBe("true");
+    expect(pendingBtn.getAttribute("aria-disabled")).toBe("true");
+    expect(pendingBtn.hasAttribute("disabled")).toBe(false);
     expect(container.textContent).toContain("Adding…");
 
     const sameButton = container.querySelector("button")!;
@@ -125,49 +186,94 @@ describe("WishlistExtras cart row (005 AC-9, AC-10)", () => {
     expect(afterButton.hasAttribute("disabled")).toBe(false);
     fireEvent.click(afterButton);
     expect(onAdd).toHaveBeenCalledTimes(1); // click on an in-cart row does nothing
-    const link = getByText("view cart") as HTMLAnchorElement;
+    // review finding 10: "view cart" -> "View cart"
+    const link = getByText("View cart") as HTMLAnchorElement;
     expect(link.tagName).toBe("A");
     expect(link.getAttribute("href")).toBe("https://bandcamp.com/cart");
     expect(link.getAttribute("target")).toBe("_blank");
     expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    // review finding 2: ink text, ochre underline — not ochre text
+    expect(link.style.color).not.toContain(BP.ochre);
+    expect(link.style.textDecorationColor).toBeTruthy();
 
     for (const cartState of ["owned", "preorder", "unpurchasable"] as const) {
       const { container: c } = render(<WishlistExtras artist="Band" tracks={[]} cartState={cartState} price={7} />);
       expect(c.querySelector("button")).toBeNull();
       cleanup();
     }
+  });
 
-    rerender(
+  it("a cart error renders as a sibling status line under the row, and the button keeps its stable name including the price (review finding 4)", () => {
+    const onAdd = vi.fn();
+    const { container, queryByText } = render(
       <WishlistExtras artist="Band" tracks={[]} cartState="idle" price={7} cartError="Could not add. Try again." onAddToCart={onAdd} />
     );
-    expect(container.textContent).toContain("Could not add. Try again.");
-    expect(queryByText("$7")).toBeNull();
+    const btn = container.querySelector("button") as HTMLButtonElement;
+    expect(btn.textContent).toBe("Add to cart · $7");
+    expect(queryByText("Could not add. Try again.", { selector: "button" })).toBeNull();
+    const status = container.querySelector('[role="status"]') as HTMLElement;
+    expect(status).toBeTruthy();
+    expect(status.textContent).toBe("Could not add. Try again.");
+  });
+
+  it("hover on the cart button keeps ochreLight as the fill and signals hover with an inset ink edge, never a darker ochre fill (review finding 2)", () => {
+    const { container } = render(
+      <WishlistExtras artist="Band" tracks={[]} cartState="idle" price={7} onAddToCart={() => undefined} />
+    );
+    const btn = container.querySelector("button") as HTMLButtonElement;
+    const restBackground = btn.style.background;
+    fireEvent.mouseEnter(btn);
+    expect(btn.style.background).toBe(restBackground); // fill never changes to ochre on hover
+    expect(btn.style.boxShadow).toContain("inset");
+    expect(btn.style.boxShadow).not.toContain(BP.ochre);
+  });
+});
+
+describe("WishlistExtras note prop (review finding 3)", () => {
+  afterEach(cleanup);
+  it("renders the note inside the 130px track list, after the rows, in the same style as the loading line", () => {
+    const { getByRole } = render(
+      <WishlistExtras artist="Band" tracks={tracks} note="Tracks load when played" />
+    );
+    const list = getByRole("group");
+    expect(list.textContent).toContain("Tracks load when played");
+    const noteEl = Array.from(list.querySelectorAll("div")).find((d) => d.textContent === "Tracks load when played") as HTMLElement;
+    expect(noteEl).toBeTruthy();
+    expect(noteEl.style.color).toBeTruthy();
+  });
+
+  it("renders nothing extra when note is absent", () => {
+    const { getByRole } = render(<WishlistExtras artist="Band" tracks={tracks} />);
+    expect(getByRole("group").textContent).not.toContain("Tracks load");
   });
 });
 
 describe("no literal hex outside theme.js (005 AC-16)", () => {
-  it("WishlistExtras.jsx and WishlistToolbar.jsx consume tokens only", () => {
+  it("WishlistExtras.jsx, WishlistToolbar.jsx and FeedMarks.jsx consume tokens only (review finding 8)", () => {
     const hex = /#[0-9a-f]{3,6}\b/i;
     for (const file of [
       ".claude/skills/bandpass-design/kit/WishlistExtras/WishlistExtras.jsx",
       ".claude/skills/bandpass-design/kit/WishlistToolbar/WishlistToolbar.jsx",
+      ".claude/skills/bandpass-design/kit/FeedMarks/FeedMarks.jsx",
     ]) {
       const code = readFileSync(file, "utf8");
       expect(hex.test(code)).toBe(false);
+      expect(code).not.toContain("rgba(");
     }
   });
 });
 
 describe("WishlistToolbar (005 AC-12, AC-16)", () => {
   afterEach(cleanup);
-  it("Play all is 44 px with aria-pressed, counts put digits in mono spans and words in the UI face, playing n of k, loaded readout hidden over 200, empty state, live region", () => {
+  it("Play all is 44 px with no aria-pressed (the changing name is the state), counts put digits in mono spans and words in the UI face, playing track n of k, loaded readout hidden over 200, empty state, live region", () => {
     const onPlayAll = vi.fn();
     const { container, getByText, rerender } = render(
       <WishlistToolbar items={12} trackCount={5} onPlayAll={onPlayAll} liveRegion="Added Album to your cart" />
     );
     const playAll = getByText("Play all").closest("button") as HTMLButtonElement;
     expect(parseInt(playAll.style.minHeight, 10)).toBeGreaterThanOrEqual(44);
-    expect(playAll.getAttribute("aria-pressed")).toBe("false");
+    // review finding 7: aria-pressed dropped — the changing button name is the state.
+    expect(playAll.hasAttribute("aria-pressed")).toBe(false);
     fireEvent.click(playAll);
     expect(onPlayAll).toHaveBeenCalled();
     expect(container.textContent).toContain("12 items");
@@ -183,8 +289,9 @@ describe("WishlistToolbar (005 AC-12, AC-16)", () => {
       <WishlistToolbar items={12} trackCount={5} playing playingIndex={2} playingOf={9} onPlayAll={onPlayAll} />
     );
     expect(getByText("Pause all")).toBeTruthy();
-    expect(container.querySelector("button[aria-pressed=true]")).toBeTruthy();
-    expect(container.textContent).toContain("playing 2 of 9");
+    expect(container.querySelector("button[aria-pressed]")).toBeNull();
+    // review finding 7: "playing n of k" -> "playing track n of k"
+    expect(container.textContent).toContain("playing track 2 of 9");
 
     rerender(<WishlistToolbar items={12} loadedFor={4} onPlayAll={onPlayAll} />);
     expect(container.textContent).toContain("tracks loaded for 4 of 12");
@@ -195,6 +302,27 @@ describe("WishlistToolbar (005 AC-12, AC-16)", () => {
     rerender(<WishlistToolbar items={0} onPlayAll={onPlayAll} />);
     expect(container.textContent).toContain("Nothing here yet");
     expect(container.querySelector("button")).toBeNull();
+  });
+
+  it("reads 'Resume' (still the play glyph) when resumable and not playing (review finding 7)", () => {
+    const { getByText, queryByText, rerender } = render(
+      <WishlistToolbar items={5} resumable onPlayAll={() => undefined} />
+    );
+    expect(getByText("Resume")).toBeTruthy();
+    expect(queryByText("Play all")).toBeNull();
+
+    rerender(<WishlistToolbar items={5} resumable playing onPlayAll={() => undefined} />);
+    expect(getByText("Pause all")).toBeTruthy();
+  });
+
+  it("hover on Play all keeps ochreLight as the fill and signals hover with an inset ink edge, never a darker ochre fill (review finding 2)", () => {
+    const { getByText } = render(<WishlistToolbar items={5} onPlayAll={() => undefined} />);
+    const playAll = getByText("Play all").closest("button") as HTMLButtonElement;
+    const restBackground = playAll.style.background;
+    fireEvent.mouseEnter(playAll);
+    expect(playAll.style.background).toBe(restBackground);
+    expect(playAll.style.boxShadow).toContain("inset");
+    expect(playAll.style.boxShadow).not.toContain(BP.ochre);
   });
 
   it("drops the order chips entirely", () => {

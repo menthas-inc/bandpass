@@ -8,6 +8,12 @@ export const BP = {
   /* The hairline used under card sections and between a control and its price. Pulled out
      of WishlistExtras/WishlistToolbar's literal '#e6e0d4' so both consume the one token (005 C). */
   rule: '#e6e0d4',
+  /* Ink at 55% — the wash under NowPlayingCover on host artwork. Pulled out of FeedMarks'
+     literal `rgba(44,44,42,…)` so the component holds no colour of its own (UX review). */
+  inkScrim: 'rgba(44, 44, 42, 0.55)',
+  /* Paper at 35% — the separator dot between StoryBadge's two counts on the ink chip.
+     Pulled out of the same literal FeedMarks carried inline (UX review). */
+  paperFaint: 'rgba(241, 239, 232, 0.35)',
   ui: 'Inter, "Helvetica Neue", Helvetica, Arial, sans-serif',
   wordmark: '"Inter Tight", Inter, "Helvetica Neue", Helvetica, Arial, sans-serif',
   mono: '"IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace',

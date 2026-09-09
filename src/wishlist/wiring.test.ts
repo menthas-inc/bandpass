@@ -86,7 +86,8 @@ describe("startFanPage (005 D4, D5, D6)", () => {
     expect(extras.querySelector("button[aria-current='true']")!.getAttribute("aria-label")).toMatch(/^2\. Two/);
     const sr = document.querySelector(TOOLBAR_HOST_SELECTOR)!.shadowRoot!;
     expect(sr.textContent).toContain("Pause all");
-    expect(sr.textContent).toMatch(/playing\s*2\s*of\s*3/);
+    // review finding 7: WishlistToolbar now reads "playing track n of k" (the added word).
+    expect(sr.textContent).toMatch(/playing\s*track\s*2\s*of\s*3/);
   });
   it("add to cart posts the release at its minimum through the shared flow and the row reads In cart; a track buy posts the track; owned cards get no cart row", async () => {
     const container = findFanContainer(document)!;
@@ -110,6 +111,15 @@ describe("startFanPage (005 D4, D5, D6)", () => {
     // an owned card (the fourth) has no cart row at all
     const owned = cards[3]!.querySelector(EXTRAS_HOST_SELECTOR)!.shadowRoot!;
     expect(Array.from(owned.querySelectorAll("button")).some((b) => /cart/i.test(b.textContent ?? ""))).toBe(false);
+  });
+  it("a paused run from this grid makes the toolbar read Resume, not Play all (review 2026-09-09)", async () => {
+    start();
+    await tick();
+    port.receive({ type: "state", view: { current: { storyKey: `a${document.querySelector<HTMLElement>("li.collection-item-container")!.dataset.tralbumid}`, trackId: 101, albumId: 1, bandId: 1, title: "One", artist: "Band", album: "Rel", artId: 1, duration: 100, num: 1, tracks: [] }, position: 0, duration: 100, buffered: 0, playing: false, busy: false, restored: false, needsFeed: false, note: null, queue: [], run: { length: 10, cursor: 0, expand: true }, history: [], upcoming: [] } });
+    await tick(4);
+    const sr = document.querySelector(TOOLBAR_HOST_SELECTOR)!.shadowRoot!;
+    expect(sr.textContent).toContain("Resume");
+    expect(sr.textContent).not.toContain("Play all");
   });
   it("without a trust hook, a synthetic click on Add to cart posts nothing (review 2026-09-09)", async () => {
     const container = findFanContainer(document)!;

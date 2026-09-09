@@ -9,7 +9,6 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { WishlistExtras } from "@kit/WishlistExtras/WishlistExtras";
 import { NowPlayingCover, StoryBadge } from "@kit/FeedMarks/FeedMarks";
-import { BP } from "@kit/theme";
 import { treatCard, type GridCard } from "../host/fanpage";
 
 export const EXTRAS_HOST_SELECTOR = '[data-bandpass="wl-extras"]';
@@ -28,7 +27,7 @@ export interface CardView {
   loading: boolean;
   status: "idle" | "loading" | "loaded" | "capped" | "failed";
   cartState: CartState;
-  trackStates: Record<string, "idle" | "pending" | "incart" | "owned" | "none">;
+  trackStates: Record<string, "idle" | "pending" | "incart" | "none">;
   cartError?: string;
   playingTrackId?: number;
   cover?: { playing: boolean } | null;
@@ -64,7 +63,6 @@ interface Entry {
   card: GridCard;
   extrasHost: HTMLElement;
   extrasRoot: Root;
-  note: HTMLElement | null;
   artHost: HTMLElement | null;
   artRoot: Root | null;
 }
@@ -136,26 +134,13 @@ export function startCards(deps: CardsDeps): CardsHandle {
       loading: v.status === "loading",
       albumTitle: v.albumTitle,
       cartError: v.cartError,
+      note: v.status === "capped" ? CAPPED_NOTE : v.status === "failed" ? FAILED_NOTE : undefined,
       coarse: deps.coarse,
       onPlayTrack: (t: { id?: number | string }) => guarded.onPlayTrack(entry.card, Number(t.id)),
       onBuyTrack: (t: { id?: number | string }) => guarded.onBuyTrack(entry.card, Number(t.id)),
       onAddToCart: () => guarded.onAddToCart(entry.card),
     };
     try { flushSync(() => entry.extrasRoot.render(createElement(WishlistExtras, props))); } catch { /* the page keeps working */ }
-
-    const noteText = v.status === "capped" ? CAPPED_NOTE : v.status === "failed" ? FAILED_NOTE : null;
-    const shadow = entry.extrasHost.shadowRoot;
-    if (!shadow) return;
-    if (!noteText) {
-      if (entry.note) { entry.note.remove(); entry.note = null; }
-      return;
-    }
-    if (!entry.note) {
-      entry.note = doc.createElement("div");
-      shadow.append(entry.note);
-    }
-    entry.note.textContent = noteText;
-    Object.assign(entry.note.style, { font: `400 11.5px/1.4 ${BP.ui}`, color: BP.muted, padding: "5px 0" });
   };
 
   const paintArt = (entry: Entry) => {
@@ -215,7 +200,7 @@ export function startCards(deps: CardsDeps): CardsHandle {
       card.art.append(artHost);
     }
 
-    const entry: Entry = { card, extrasHost, extrasRoot, note: null, artHost, artRoot };
+    const entry: Entry = { card, extrasHost, extrasRoot, artHost, artRoot };
     roots.set(card.li, entry);
     paintExtras(entry);
     paintArt(entry);

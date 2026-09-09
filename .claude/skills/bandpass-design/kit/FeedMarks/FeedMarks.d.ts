@@ -10,8 +10,13 @@ export interface StoryBadgeProps {
   /** When given, the chip renders as a `<button type="button">` named `aria-label={label}`,
       not `aria-hidden`, with `pointerEvents: 'auto'` — the wishlist grid wires this to
       forward a press to Bandcamp's own collectors link (005 AC-4). Omitted, the chip is
-      the feed's original inert `aria-hidden` div. */
+      the feed's original inert `aria-hidden` div. The button gets a 44px hit area around
+      the drawn chip (the chip's own visual size never changes), with hover and focus
+      treatment on the button variant only. */
   onClick?: () => void;
+  /** Mapped to `aria-expanded` only when set — most callers don't toggle anything
+      expanded, so the attribute is absent for them rather than defaulting to `false`. */
+  expanded?: boolean;
 }
 /** Renders nothing when both counts are absent. */
 export declare function StoryBadge(props: StoryBadgeProps): JSX.Element | null;

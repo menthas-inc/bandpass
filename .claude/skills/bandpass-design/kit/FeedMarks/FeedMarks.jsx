@@ -1,12 +1,13 @@
 import { BP, numeric } from '../theme.js';
 import { IconPlay, IconPause, IconMark } from '../Glyphs/Glyphs.jsx';
 
-const chip = (pos) => ({
-  position: 'absolute', ...pos, zIndex: 1, display: 'flex', alignItems: 'center', gap: 6,
+const chipVisual = {
+  display: 'flex', alignItems: 'center', gap: 6,
   background: BP.ink, padding: '5px 8px', fontFamily: BP.ui, whiteSpace: 'nowrap', flexShrink: 0,
-});
+};
+const chip = (pos) => ({ position: 'absolute', zIndex: 1, ...chipVisual, ...pos });
 /* `inline` drops the absolute position so a host can lay both chips out as one row. */
-const place = (inline, pos) => (inline ? { ...chip({}), position: 'static' } : chip(pos));
+const place = (inline, pos) => (inline ? { ...chipVisual, position: 'static', zIndex: 1 } : chip(pos));
 const mono = { font: `11px/1 ${BP.mono}`, fontVariantNumeric: 'tabular-nums' };
 const group = (n) => (n == null ? '' : String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' '));
 
@@ -17,8 +18,14 @@ const group = (n) => (n == null ? '' : String(n).replace(/\B(?=(\d{3})+(?!\d))/g
    On the wishlist grid the same chip is the accessible control for Bandcamp's own
    collectors link (005 AC-4): passing `onClick` turns it into a named button that is
    not `aria-hidden` and takes pointer events; without `onClick` the feed's chip is
-   exactly as it was. */
-export function StoryBadge({ supporters, following, label = 'more you follow', corner = 'top-right', inline = false, onClick }) {
+   exactly as it was. The button variant wraps the chip in its own 44px transparent hit
+   area rather than growing the chip itself, so the drawn mark never changes size; hover
+   and focus are drawn only on that wrapper (review finding 9). `expanded` maps to
+   aria-expanded only when given — most callers (the wishlist's collectors link) don't
+   toggle anything expanded, so the attribute stays absent for them. */
+export function StoryBadge({ supporters, following, label = 'more you follow', corner = 'top-right', inline = false, onClick, expanded }) {
+  const [hov, setHov] = React.useState(false);
+  const [focus, setFocus] = React.useState(false);
   const others = following != null && following > 1 ? following - 1 : null;
   if (supporters == null && others == null) return null;
   const pos = corner === 'top-left' ? { top: 0, left: 0 } : { top: 0, right: 0 };
@@ -26,15 +33,26 @@ export function StoryBadge({ supporters, following, label = 'more you follow', c
     <React.Fragment>
       <IconMark size={12} fill={BP.ochreLight} />
       {supporters != null ? <span style={{ ...mono, color: BP.paper }}>{group(supporters)} supporters</span> : null}
-      {supporters != null && others != null ? <span style={{ ...mono, color: 'rgba(241,239,232,.35)' }}>·</span> : null}
+      {supporters != null && others != null ? <span style={{ ...mono, color: BP.paperFaint }}>·</span> : null}
       {others != null ? <span style={{ ...mono, color: BP.ochreLight }}>+{others} {label}</span> : null}
     </React.Fragment>
   );
   if (onClick) {
+    const hitBox = inline ? { position: 'static' } : { position: 'absolute', zIndex: 1, ...pos };
     return (
       <button type="button" onClick={onClick} aria-label={label}
-        style={{ ...place(inline, pos), pointerEvents: 'auto', border: 0, cursor: 'pointer', font: 'inherit' }}>
-        {content}
+        aria-expanded={expanded === undefined ? undefined : String(!!expanded)}
+        onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
+        onFocus={() => setFocus(true)} onBlur={() => setFocus(false)}
+        style={{
+          ...hitBox, minHeight: 44, minWidth: 44, padding: 0, margin: 0,
+          display: 'inline-flex', alignItems: 'center',
+          background: 'transparent', border: 0, cursor: 'pointer', font: 'inherit', pointerEvents: 'auto',
+          boxShadow: focus ? `inset 0 0 0 2px ${BP.ink}` : 'none',
+        }}>
+        <span style={{ ...chipVisual, boxShadow: hov ? `inset 0 -1px 0 0 ${BP.ink}` : 'none' }}>
+          {content}
+        </span>
       </button>
     );
   }
@@ -175,8 +193,13 @@ export function NowPlayingCover({ playing = true, onClick, label }) {
   return (
     <button type="button" onClick={onClick} onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
       title={label || (playing ? 'Pause' : 'Play')} aria-label={label || (playing ? 'Pause' : 'Play')}
-      style={{ position: 'absolute', inset: 0, zIndex: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', border: 0, padding: 0, background: `rgba(44,44,42,${hov ? .68 : .55})` }}>
-      <span style={{ width: 44, height: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', background: BP.ochre, color: '#fff' }}>
+      style={{
+        position: 'absolute', inset: 0, zIndex: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
+        cursor: 'pointer', border: 0, padding: 0, background: BP.inkScrim,
+        boxShadow: hov ? `inset 0 0 0 2px ${BP.ink}` : 'none',
+      }}>
+      {/* Filled ochre controls take ochreLight with ink, never ochre under white (AC-16). */}
+      <span style={{ width: 44, height: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', background: BP.ochreLight, color: BP.ink }}>
         {playing ? <IconPause size={14} /> : <IconPlay size={14} />}
       </span>
     </button>

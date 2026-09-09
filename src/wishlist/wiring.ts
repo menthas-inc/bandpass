@@ -86,6 +86,7 @@ export function startFanPage(doc: Document, settings: Settings, data: FanPageDat
     refreshAll();
     const r = await cart.add({ key, ...item });
     if (r.ok) toolbar?.announce(`Added ${name} to your cart`);
+    else if (r.reason === "rate-limited") { cartErrors.set(errorKey, "Bandcamp asked us to wait a moment."); toolbar?.announce(`Bandcamp asked us to wait a moment before adding ${name}.`); }
     else if (r.reason === "failed") { cartErrors.set(errorKey, errorKey === key ? "Could not add. Try again." : `Could not add ${name}. Try again.`); toolbar?.announce(`Could not add ${name}. Try again.`); }
     refreshAll();
   };
@@ -216,6 +217,7 @@ export function startFanPage(doc: Document, settings: Settings, data: FanPageDat
     return {
       items: all.length, trackCount: known.reduce((n, s) => n + s.tracks.length, 0),
       playing: here && Boolean(view?.playing),
+      resumable: here && !view?.playing,
       ...(here && idx >= 0 ? { playingIndex: idx + 1, playingOf: cur!.tracks.length } : {}),
       loadedFor: known.length,
       onPlayAll: playAll,

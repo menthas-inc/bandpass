@@ -17,7 +17,8 @@ import { startQueueControls } from "../player/queueControl";
 import { interceptPlay, interceptSidebarPlay, pauseHostAudio } from "../host/takeover";
 import { setWishlisted, reflectWishlisted, isPurchased } from "../host/wishlist";
 import { setFollowing } from "../host/follow";
-import { addToCart, formatMoney } from "../host/cart";
+import { formatMoney } from "../host/cart";
+import { CartFlow } from "../player/cartFlow";
 import { onStateChanged, readState } from "../scheduler/store";
 import { jobRow, trackJob, type Job } from "../scheduler/job";
 import type { SchedulerState } from "../scheduler/queue";
@@ -103,9 +104,12 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
   };
   let collectionCache: { wishlisted: string[]; owned: string[] } | null = null;
   const refreshCollection = () => { void collection(fanId).then((c) => { collectionCache = c ? { wishlisted: c.wishlisted, owned: c.owned } : null; bar?.render(view!); }).catch(() => undefined); };
-  // The cart (2026-09-08): one add per press at the release call's price, which is the minimum; what was added this session is remembered here only.
-  const inCartKeys = new Set<string>();
-  let cartPending: "release" | number | null = null;
+  // The cart (2026-09-08, review 2026-09-08): the shared flow (src/player/cartFlow.ts)
+  // throttles posts, guards per key in this tab and across tabs, and remembers what was
+  // added for the session.
+  const cart = new CartFlow({ fanId, doc });
+  cleanups.push(cart.onChange(() => bar?.render(view!)));
+  void cart.load();
   const releaseKey = (c: NonNullable<PlayerView["current"]>) => (c.releaseType === "t" ? `t${c.trackId}` : `a${c.albumId}`);
   const cartPrice = (kind: "track" | "release", trackId?: number): { amount: number; currency: string } | null => {
     const c = view?.current; if (!c || c.purchasable === false || !c.currency) return null;
@@ -114,21 +118,22 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
     if (!t || t.price === undefined || collectionCache?.owned.includes(`t${t.trackId}`)) return null;
     return { amount: t.price, currency: c.currency };
   };
-  const inCart = (kind: "track" | "release", trackId?: number) => { const c = view?.current; return Boolean(c && inCartKeys.has(kind === "release" ? releaseKey(c) : `t${trackId}`)); };
+  const inCart = (kind: "track" | "release", trackId?: number) => { const c = view?.current; return Boolean(c && cart.inCart(kind === "release" ? releaseKey(c) : `t${trackId}`)); };
   const toggleCart = async (kind: "track" | "release", trackId?: number) => {
-    const c = view?.current; if (!c || cartPending !== null) return;
+    const c = view?.current; if (!c) return;
     const key = kind === "release" ? releaseKey(c) : `t${trackId}`;
-    if (inCartKeys.has(key)) { if (view) { view = { ...view, note: "Already in your cart" }; bar?.render(view); } return; }
+    if (cart.pending(key)) return;
+    if (cart.inCart(key)) { if (view) { view = { ...view, note: "Already in your cart" }; bar?.render(view); } return; }
     const price = cartPrice(kind, trackId); if (!price) return;
     const item = kind === "release" ? { itemType: (c.releaseType ?? "a") as "a" | "t", itemId: c.releaseType === "t" ? c.trackId : c.albumId, bandId: c.bandId, unitPrice: price.amount, currency: price.currency } : { itemType: "t" as const, itemId: trackId!, bandId: c.bandId, unitPrice: price.amount, currency: price.currency };
-    cartPending = kind === "release" ? "release" : trackId!; bar?.setCartPending(cartPending);
-    const r = await addToCart(item).catch(() => ({ ok: false as const }));
-    cartPending = null;
-    if (import.meta.env.DEV) console.debug(`[bandpass] cart add ${item.itemType}: ${r.ok ? "ok" : `failed (${"failure" in r ? r.failure.kind : "thrown"})`}`);
-    if (r.ok) inCartKeys.add(key);
-    if (view) view = { ...view, note: r.ok ? `Added to your cart · ${formatMoney(price.amount, price.currency)}` : "Could not add to the cart" };
+    bar?.setCartPending(kind === "release" ? "release" : trackId!);
+    const r = await cart.add({ key, ...item });
     bar?.setCartPending(null);
-    if (view) bar?.render(view);
+    if (import.meta.env.DEV) console.debug(`[bandpass] cart add ${item.itemType}: ${r.ok ? "ok" : `failed (${r.reason})`}`);
+    if (view) {
+      view = { ...view, note: r.ok ? `Added to your cart · ${formatMoney(price.amount, price.currency)}` : r.reason === "inCart" ? "Already in your cart" : r.reason === "rate-limited" ? "Bandcamp asked us to wait a moment" : "Could not add to the cart" };
+      bar?.render(view);
+    }
   };
   let playerFetching = false;
   const client = new PlayerClient({

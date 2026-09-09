@@ -22,6 +22,8 @@ export interface ToolbarProps {
   playingIndex?: number;
   playingOf?: number;
   loadedFor?: number;
+  /** A paused run from this grid: the button reads "Resume". */
+  resumable?: boolean;
   onPlayAll(): void;
 }
 export interface ToolbarHandle { refresh(): void; announce(text: string): void; unmount(): void; mounted(): boolean }
