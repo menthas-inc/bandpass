@@ -7,3 +7,4 @@ design/feed-canvas/bandcamp-feed-extension.html
 .output/
 dist/
 .wxt/
+.claude/worktrees/
