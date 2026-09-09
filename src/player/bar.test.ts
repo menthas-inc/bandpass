@@ -233,4 +233,17 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
       bar.unmount();
     } finally { widthSpy.mockRestore(); }
   });
+
+  it("with albumDrawer off (the grids, where the cards show the tracks) the bar has no Album pill; the cart button names what plays: the album for an album, the track for a track (2026-09-09)", () => {
+    const bar = mountBar(document, { ...deps, albumDrawer: false });
+    bar.render(view());
+    const sr = document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!.shadowRoot!;
+    expect(Array.from(sr.querySelectorAll("button")).some((b) => /Album/.test(b.textContent ?? ""))).toBe(false);
+    expect(Array.from(sr.querySelectorAll("button")).some((b) => /Queue/.test(b.textContent ?? ""))).toBe(true);
+    expect(sr.querySelector("button[aria-label='Add LP to cart · €9']")).not.toBeNull(); // an album: the whole album
+    const v = view();
+    bar.render({ ...v, current: { ...v.current!, album: "", releaseType: "t", tracks: [v.current!.tracks[0]!] } });
+    expect(sr.querySelector("button[aria-label='Add Song to cart · €9']")).not.toBeNull(); // a track: the track
+    bar.unmount();
+  });
 });

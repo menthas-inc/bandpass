@@ -16,6 +16,8 @@ export interface BarContext {
   following: boolean | null;
   followPending: boolean;
   announce: string;
+  /** False on the grids: the cards carry the tracks, so the bar has no Album pill (2026-09-09). */
+  albumDrawer: boolean;
   hasTrackLink: boolean;
   hasReleaseLink: boolean;
   onCommand(c: PlayerCommand): void;
@@ -46,7 +48,7 @@ export function barProps(view: PlayerView, ctx: BarContext): PlayerBarProps {
     wishlisted: ctx.wishlisted, wishlistPending: ctx.wishlistPending,
     following: ctx.following ?? false, followPending: ctx.followPending,
     busy: view.busy, restored: view.restored, note: view.needsFeed ? "Open the feed or your wishlist to resume" : view.note, nextDisabled, announce: ctx.announce,
-    queueCount: view.queue.length + view.upcoming.length, albumCount: c && c.tracks.length > 1 ? c.tracks.length : 0,
+    queueCount: view.queue.length + view.upcoming.length, albumCount: ctx.albumDrawer && c && c.tracks.length > 1 ? c.tracks.length : 0,
     drawer: ctx.drawer,
     // The host is what is fixed and placed under the cards; the kit draws in it.
     fixed: false,
@@ -89,7 +91,7 @@ export function renderBar(view: PlayerView, ctx: BarContext) {
       onPlayUpcoming: (u: object) => ctx.onCommand({ command: "playRun", key: (u as { key: string }).key }),
       onSkipUpcoming: (u: object) => ctx.onCommand({ command: "skipRun", key: (u as { key: string }).key }),
     });
-  } else if (ctx.drawer === "album" && c && c.tracks.length > 1) {
+  } else if (ctx.drawer === "album" && ctx.albumDrawer && c && c.tracks.length > 1) {
     drawer = createElement(AlbumDrawer, {
       columns: DRAWER_COLUMNS, maxHeight: DRAWER_MAX_HEIGHT,
       album: { title: c.album || c.title, artist: c.artist, label: c.label, year: c.year, artUrl: artUrl(c.artId, 3) },

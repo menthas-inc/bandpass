@@ -89,6 +89,9 @@ describe("startFanPage (005 D4, D5, D6)", () => {
     const sr = document.querySelector(TOOLBAR_HOST_SELECTOR)!.shadowRoot!;
     expect(sr.textContent).toContain("Pause all");
     // review finding 7: WishlistToolbar now reads "playing track n of k" (the added word).
+    // The bar on this page has no Album pill: the cards carry the tracks (2026-09-09).
+    const barButtons = Array.from(document.querySelector('[data-bandpass="player"]')!.shadowRoot!.querySelectorAll("button"));
+    expect(barButtons.some((b) => /Album/.test(b.textContent ?? ""))).toBe(false);
     expect(sr.textContent).toMatch(/playing\s*track\s*2\s*of\s*3/);
   });
   it("add to cart posts the release at its minimum through the shared flow and the row reads In cart; a track buy posts the track; owned cards get no cart row", async () => {

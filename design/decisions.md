@@ -17,6 +17,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 
 ## Log
 
+### 2026-09-09 · No Album pill on the grids' bar; the bar's cart buys what plays
+**Surface:** The bar (on the wishlist and collection grids)
+**Was:** The bar carried both pills, Queue and Album, on every page.
+**Is:** On the grids the bar has the Queue pill only; the album's tracks and their buys are on the card. The feed keeps the Album pill, its only place to see and buy tracks. The bar's cart button is what it was, now written down: it buys the current release, the whole album when an album plays (per-track buys live in the album view or on the card), the track when a track plays; its name says which ("Add <album> to cart · price" or "Add <track> to cart · price").
+**Why:** The person, 2026-09-09: the album's content and functionality is elsewhere on that page.
+**Design system impact:** Note the `albumCount: 0` variant of `PlayerBar` (no Album pill) in its card; no token or prop change.
+
 ### 2026-09-09 · The album buy is drawn small in a 44 px hit box; the per-track buy fills on hover; a grid card plays from track 1
 **Surface:** Kit (`WishlistExtras`), host page (the grids)
 **Was:** The cart row's button was a 44 px tall filled block, too large beside a 210 px card (the person). The per-track buy was flat text in the row's end slot with no hover fill, so it did not read as a button (the person). A card press on the grid started at the featured track.

@@ -31,6 +31,8 @@ export interface BarDeps {
   /** Null when the artist is unknown: no follow control. */
   following(): boolean | null;
   hasLink(kind: "track" | "release"): boolean;
+  /** False on the grids: no Album pill and no album drawer; the cards carry the tracks. Default true. */
+  albumDrawer?: boolean;
   /** The column the bar centres on when the page is not the feed (005: the grid's centre at the feed's column width); null falls back to the feed's measurement. */
   column?(): { left: number; width: number } | null;
 }
@@ -72,7 +74,7 @@ export function mountBar(doc: Document, deps: BarDeps): BarHandle {
       const run = () => root!.render(renderBar(view!, {
         drawer, wishlisted: deps.wishlisted(), wishlistPending, following: deps.following(), followPending, announce,
         onCart: deps.onCart, inCart: deps.inCart, cartPrice: deps.cartPrice, cartPending,
-        hasTrackLink: deps.hasLink("track"), hasReleaseLink: deps.hasLink("release"),
+        hasTrackLink: deps.hasLink("track"), hasReleaseLink: deps.hasLink("release"), albumDrawer: deps.albumDrawer !== false,
         onCommand: deps.onCommand,
         onDrawer: (d) => { const opening = d !== "none"; const wasOpen = drawer !== "none"; if (opening) opener = d; drawer = d; paint(); if (opening) focusDrawer(); else if (wasOpen) focusPill(); },
         onWishlist: deps.onWishlist, onFollow: deps.onFollow, onOpen: deps.onOpen, onQueueAll: deps.onQueueAll,

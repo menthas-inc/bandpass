@@ -103,6 +103,7 @@ export function startFanPage(doc: Document, settings: Settings, data: FanPageDat
   };
   const makeBar = () => mountBar(doc, {
     getURL,
+    albumDrawer: false,
     // The bar sits at the feed's width, centred on the grid (AC-5).
     column: () => { const r = grid?.list.getBoundingClientRect(); return r && r.width > 0 ? { left: r.left + r.width / 2 - HOST_STORY_COLUMN_WIDTH / 2, width: HOST_STORY_COLUMN_WIDTH } : null; },
     onCommand: (c) => client.command(c),
