@@ -112,7 +112,12 @@ export function startCards(deps: CardsDeps): CardsHandle {
   // component's handlers act only then, so a synthetic click from the page world cannot spend (SEC-1).
   const trusted = deps.trusted ?? ((e: Event) => e.isTrusted);
   let lastTrusted = false;
-  const watchTrust = (host: HTMLElement) => host.addEventListener("click", (e) => { lastTrusted = trusted(e); queueMicrotask(() => { lastTrusted = false; }); }, true);
+  // Set in the capture phase before any handler, cleared in the bubble phase after them. Never a
+  // microtask: in a browser microtasks run between listeners, which would clear it before the handler.
+  const watchTrust = (host: HTMLElement) => {
+    host.addEventListener("click", (e) => { lastTrusted = trusted(e); }, true);
+    host.addEventListener("click", () => { lastTrusted = false; }, false);
+  };
   const guard = <A extends unknown[]>(fn: (...a: A) => void) => (...a: A) => { if (lastTrusted) fn(...a); };
   const guarded = { onPlayTrack: guard(deps.onPlayTrack.bind(deps)), onBuyTrack: guard(deps.onBuyTrack.bind(deps)), onAddToCart: guard(deps.onAddToCart.bind(deps)), onCover: guard(deps.onCover.bind(deps)), onChip: guard(deps.onChip.bind(deps)) };
   let scanTimer: ReturnType<typeof setTimeout> | null = null;
