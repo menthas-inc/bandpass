@@ -26,15 +26,23 @@ const RawItem = z.object({
   featured_track: z.optional(z.nullable(Id)), also_collected_count: z.optional(z.nullable(z.number())), item_art_id: z.optional(z.nullable(Id)),
   is_purchasable: z.optional(z.nullable(z.boolean())), is_preorder: z.optional(z.nullable(z.boolean())), purchased: z.optional(z.nullable(z.boolean())),
   url_hints: z.optional(z.nullable(z.object({ subdomain: z.optional(z.nullable(z.string())) }))),
+  num_streamable_tracks: z.optional(z.nullable(z.number())),
 });
 const RawFeatured = z.object({ id: Id, title: z.optional(z.nullable(z.string())), track_number: z.optional(z.nullable(z.number())), duration: z.optional(z.nullable(z.number())) });
+const RawCount = z.optional(z.nullable(z.object({ item_count: z.optional(z.nullable(z.number())) })));
 const RawBlob = z.object({
   fan_data: z.object({ fan_id: Id, is_own_page: z.optional(z.nullable(z.boolean())) }),
   identities: z.optional(z.nullable(z.object({ fan: z.optional(z.nullable(z.object({ id: Id }))) }))),
   active_tab: z.optional(z.nullable(z.string())),
+  wishlist_data: RawCount,
+  collection_data: RawCount,
   item_cache: z.optional(z.nullable(z.object({ wishlist: z.optional(z.nullable(z.record(z.string(), z.unknown()))), collection: z.optional(z.nullable(z.record(z.string(), z.unknown()))) }))),
   tracklists: z.optional(z.nullable(z.object({ wishlist: z.optional(z.nullable(z.record(z.string(), z.unknown()))), collection: z.optional(z.nullable(z.record(z.string(), z.unknown()))) }))),
 });
+/** An integer count Bandcamp printed, kept only when it survives as one; never a fabricated 0. */
+function nonNegInt(n: unknown): number | undefined {
+  return typeof n === "number" && Number.isInteger(n) && n >= 0 ? n : undefined;
+}
 
 export interface FanItem {
   key: string; type: "a" | "t"; tralbumId: number; albumId: number; bandId: number; featuredTrackId: number;
@@ -44,6 +52,8 @@ export interface FanItem {
   packageOnly: boolean;
   /** The artist's Bandcamp subdomain, when the page gives it; validated by `artistUrl`. */
   subdomain?: string;
+  /** `num_streamable_tracks`, an integer ≥ 0; absent when the page didn't give one. */
+  trackCount?: number;
 }
 export interface FeaturedTrack { trackId: number; title: string; num: number; duration: number }
 export interface FanPageData {
@@ -54,6 +64,8 @@ export interface FanPageData {
   activeTab: string;
   items: Map<string, FanItem>;
   featured: Map<string, FeaturedTrack>;
+  /** The grid totals Bandcamp prints (`wishlist_data`/`collection_data` `item_count`), not the DOM's loaded batch. */
+  counts: { wishlist?: number; collection?: number };
 }
 
 const SUBDOMAIN = /^[a-z0-9-]{1,63}$/;
@@ -66,7 +78,9 @@ export function readFanPageData(doc: Document): FanPageData | null {
     const p = RawBlob.safeParse(JSON.parse(raw));
     if (!p.success || p.data.fan_data.is_own_page !== true) return null;
     const b = p.data;
-    const fanId = b.identities?.fan?.id ?? b.fan_data.fan_id;
+    /** Never `fan_data.fan_id`: that is the page owner, not necessarily the logged-in fan (005 review). */
+    const fanId = b.identities?.fan?.id;
+    if (fanId === undefined) return null;
     const items = new Map<string, FanItem>();
     const featured = new Map<string, FeaturedTrack>();
     for (const cache of [b.item_cache?.wishlist, b.item_cache?.collection]) {
@@ -82,6 +96,7 @@ export function readFanPageData(doc: Document): FanPageData | null {
           artId: d.item_art_id ?? 0, purchasable: d.is_purchasable !== false, preorder: d.is_preorder === true, owned: d.purchased === true,
           packageOnly: Boolean(d.item_type && d.item_type !== "album" && d.item_type !== "track"),
           ...(sub && SUBDOMAIN.test(sub) ? { subdomain: sub } : {}),
+          ...(nonNegInt(d.num_streamable_tracks) !== undefined ? { trackCount: nonNegInt(d.num_streamable_tracks) } : {}),
         });
       }
     }
@@ -93,7 +108,11 @@ export function readFanPageData(doc: Document): FanPageData | null {
         featured.set(k, { trackId: r.data.id, title: (r.data.title ?? "").slice(0, 400), num: Math.max(0, Math.trunc(r.data.track_number ?? 0)), duration: Math.max(0, r.data.duration ?? 0) });
       }
     }
-    return { fanId, pageFanId: b.fan_data.fan_id, ownPage: true, activeTab: b.active_tab ?? "", items, featured };
+    const counts = {
+      ...(nonNegInt(b.wishlist_data?.item_count) !== undefined ? { wishlist: nonNegInt(b.wishlist_data?.item_count) } : {}),
+      ...(nonNegInt(b.collection_data?.item_count) !== undefined ? { collection: nonNegInt(b.collection_data?.item_count) } : {}),
+    };
+    return { fanId, pageFanId: b.fan_data.fan_id, ownPage: true, activeTab: b.active_tab ?? "", items, featured, counts };
   } catch { return null; }
 }
 
@@ -101,9 +120,14 @@ export function readFanPageData(doc: Document): FanPageData | null {
 const CONTAINER = "#fan-container.fan-container, .fan-container";
 const TABS = "ol#grid-tabs > li[data-tab]";
 const ACTIVE_WRAPPER = "div.grid.active";
-const LIST = "ol.collection-grid";
+/** A direct child of an element carrying `.collection-items` (`#collection-items`, `#wishlist-items-container`):
+ * never `#hidden-items`, which holds the collection's hidden cards under its own, class-less div (005 review). */
+const LIST = ".collection-items > ol.collection-grid";
 /** The grids Bandpass treats; the other tabs are people, genres and playlists. */
 const TREATED_TABS = new Set(["collection", "wishlist"]);
+const GRIDS = "#grids";
+const GRID_TABS_STICKY = "#grid-tabs-sticky";
+const GRID = ":scope > div.grid";
 
 export function findFanContainer(root: ParentNode): HTMLElement | null {
   return root.querySelector<HTMLElement>(CONTAINER);
@@ -121,6 +145,29 @@ export function activeGrid(container: HTMLElement): { tab: string; list: HTMLOLi
   const wrapper = wrappers.find((w) => w.id.startsWith(tab)) ?? wrappers[0];
   const list = wrapper?.querySelector<HTMLOListElement>(LIST) ?? null;
   return list ? { tab, list } : null;
+}
+
+/** The active grid's list width in CSS px, 0 when it cannot be measured (005 D1). */
+export function activeGridWidth(container: HTMLElement): number {
+  const w = activeGrid(container)?.list.getBoundingClientRect().width ?? 0;
+  return w > 0 ? Math.round(w) : 0;
+}
+
+/**
+ * Where the toolbar mounts (005 host-page review): inside `#grids`, immediately before the
+ * first `div.grid`, i.e. right after `div.grid-tabs-anchor` -- never inside `#grid-tabs-sticky`,
+ * which Bandcamp makes `position: fixed` once the person scrolls past the tabs (mounting there
+ * was the bug: the toolbar rode along and stuck to the top of the page). Falls back to before
+ * the first `div.grid` under the container when `#grids` is absent; null when there is no
+ * `div.grid` to anchor to at all.
+ */
+export function toolbarAnchor(container: HTMLElement): { parent: HTMLElement; before: Element | null } | null {
+  const scope = container.querySelector<HTMLElement>(GRIDS) ?? container;
+  const firstGrid = scope.querySelector<HTMLElement>(GRID);
+  if (!firstGrid || !firstGrid.parentElement) return null;
+  const sticky = container.querySelector<HTMLElement>(GRID_TABS_STICKY);
+  if (sticky && sticky.contains(firstGrid)) return null; // defensive: never inside the sticky bar
+  return { parent: firstGrid.parentElement, before: firstGrid };
 }
 
 /** One observer on the container: wrappers' class flips and cards added to any list; debounced. */
@@ -169,6 +216,10 @@ export interface GridCard extends StoryCard {
   ownedAttr: boolean;
   /** The count in Bandcamp's own "appears in N collections", or null when the line is absent or unreadable. */
   supportersFromLine: number | null;
+  /** Bandcamp's own artist line; hidden by `treatCard` so the extras can draw it instead.
+   * Optional (rather than required alongside `tagline`/`actions`) so existing `GridCard`
+   * builders elsewhere need not be touched for this one addition; `cardFrom` always sets it. */
+  artistLine?: HTMLElement | null;
 }
 
 function countFrom(text: string): number | null {
@@ -205,6 +256,7 @@ export function cardFrom(li: HTMLElement): GridCard | null {
     collectedByHeader: details.querySelector<HTMLElement>(COLLECTED_HEADER), alsoLink,
     purchasableAttr: li.dataset.ispurchasable !== "false", ownedAttr: actions.classList.contains("purchased"),
     supportersFromLine: alsoLink ? countFrom(alsoLink.textContent ?? "") : null,
+    artistLine: li.querySelector<HTMLElement>(ARTIST),
   };
 }
 
@@ -224,12 +276,44 @@ export function artistUrl(card: Pick<GridCard, "itemUrl">, subdomain: string | u
   return null;
 }
 
-/** The three inline styles of the treatment (BP-1 as amended: named, and undone exactly). Never a class on the card. */
+/** The inline value an element carried the moment Bandpass first touched a property on it, so `treatCard(card, false)` can give it back exactly rather than just clearing the property. */
+const PRIOR_INLINE_STYLE = new WeakMap<HTMLElement, Map<string, string>>();
+
+function setStyle(el: HTMLElement | null | undefined, prop: string, value: string, on: boolean): void {
+  if (!el) return;
+  if (on) {
+    let prior = PRIOR_INLINE_STYLE.get(el);
+    if (!prior) { prior = new Map(); PRIOR_INLINE_STYLE.set(el, prior); }
+    if (!prior.has(prop)) prior.set(prop, el.style.getPropertyValue(prop));
+    el.style.setProperty(prop, value);
+    return;
+  }
+  const prior = PRIOR_INLINE_STYLE.get(el)?.get(prop) ?? "";
+  if (prior) el.style.setProperty(prop, prior); else el.style.removeProperty(prop);
+  PRIOR_INLINE_STYLE.get(el)?.delete(prop);
+  if (!el.getAttribute("style")) el.removeAttribute("style");
+}
+
+/** The four inline styles of the treatment (BP-1 as amended: named, and undone to whatever the element carried before, not just cleared). Never a class on the card. */
 export function treatCard(card: GridCard, on: boolean): void {
-  const set = (el: HTMLElement | null, prop: string, value: string) => { if (!el) return; if (on) el.style.setProperty(prop, value); else el.style.removeProperty(prop); if (!on && !el.getAttribute("style")) el.removeAttribute("style"); };
-  set(card.actions, "visibility", "visible");
-  set(card.tagline, "display", "none");
-  set(card.collectedByHeader, "display", "none");
+  setStyle(card.actions, "visibility", "visible", on);
+  setStyle(card.tagline, "display", "none", on);
+  setStyle(card.collectedByHeader, "display", "none", on);
+  setStyle(card.artistLine, "display", "none", on);
+  // The art container is static on the live page, so anything absolutely positioned in it would size to the card (usability run 1: a 228 × 522 px cover).
+  if (card.art && (on ? isStatic(card.art) : true)) setStyle(card.art, "position", "relative", on);
+}
+function isStatic(el: HTMLElement): boolean {
+  try { const p = el.ownerDocument.defaultView?.getComputedStyle(el).position; return !p || p === "static"; } catch { return true; }
+}
+
+const COLLECTORS_DETAILS = ".deets";
+/** True while Bandcamp's collectors list under the card is shown (it toggles an inline display on `.deets`). */
+export function collectorsOpen(card: GridCard): boolean {
+  const block = card.collectedByHeader?.parentElement?.querySelector<HTMLElement>(COLLECTORS_DETAILS) ?? null;
+  if (!block) return false;
+  if (block.style.display === "none") return false;
+  try { return (block.ownerDocument.defaultView?.getComputedStyle(block).display ?? "none") !== "none"; } catch { return block.style.display !== "none"; }
 }
 
 /** Bandcamp's collectors list opens from its own link; the chip forwards the press. */
@@ -241,9 +325,11 @@ export function pressCollectors(card: GridCard): boolean {
 /**
  * The takeover (BP-1 as amended, 005 AC-6): a trusted click on a treated card's art play
  * anchor, capture phase on the fan container. `trusted` is injectable because tests
- * cannot dispatch trusted events.
+ * cannot dispatch trusted events. `within`, when given, is the treated list (005 review):
+ * a card outside it (e.g. the collection's hidden items) is not Bandpass's business, so the
+ * click goes on to Bandcamp's own player untouched.
  */
-export function interceptGridPlay(container: HTMLElement, onPlay: (card: GridCard) => void, opts: { trusted?: (e: Event) => boolean } = {}): () => void {
+export function interceptGridPlay(container: HTMLElement, onPlay: (card: GridCard) => void, opts: { trusted?: (e: Event) => boolean; within?: () => HTMLElement | null } = {}): () => void {
   const trusted = opts.trusted ?? ((e: Event) => e.isTrusted);
   const handler = (e: Event) => {
     try {
@@ -251,6 +337,10 @@ export function interceptGridPlay(container: HTMLElement, onPlay: (card: GridCar
       const anchor = target?.closest?.(PLAY_ANCHOR);
       if (!anchor || !container.contains(anchor)) return;
       if (!trusted(e)) return;
+      if (opts.within) {
+        const list = opts.within();
+        if (!list || !list.contains(anchor)) return;
+      }
       const li = anchor.closest<HTMLElement>("li.collection-item-container");
       const card = li ? cardFrom(li) : null;
       if (!card) return;

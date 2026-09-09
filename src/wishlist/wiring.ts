@@ -3,7 +3,7 @@
 // collection grids. Everything here is fenced; nothing of ours reaches the page's
 // world (BP-1). Selectors live in src/host/fanpage.ts (BP-4).
 import { browser } from "wxt/browser";
-import { activeGrid, artistUrl, findFanContainer, gridCards, interceptGridPlay, isOwnPage, observeGrids, pressCollectors, type FanPageData, type GridCard } from "../host/fanpage";
+import { activeGrid, artistUrl, collectorsOpen, findFanContainer, gridCards, interceptGridPlay, isOwnPage, observeGrids, pressCollectors, type FanPageData, type GridCard } from "../host/fanpage";
 import { HOST_STORY_COLUMN_WIDTH } from "../host/feed";
 import { pauseHostAudio } from "../host/takeover";
 import { setWishlisted, reflectWishlisted, isPurchased } from "../host/wishlist";
@@ -197,15 +197,17 @@ export function startFanPage(doc: Document, settings: Settings, data: FanPageDat
     const state = cartStateFor(card, st);
     const buyable = state === "idle" || state === "pending";
     const trackStates: CardView["trackStates"] = {};
-    for (const t of st.tracks) trackStates[String(t.id)] = !buyable ? "none" : cart.inCart(`t${t.id}`) ? "incart" : cart.pending(`t${t.id}`) ? "pending" : "idle";
+    // On a track card the track is the release: the cart row is the one buy (usability run 1).
+    for (const t of st.tracks) trackStates[String(t.id)] = !buyable || card.type === "t" ? "none" : cart.inCart(`t${t.id}`) ? "incart" : cart.pending(`t${t.id}`) ? "pending" : "idle";
     const cur = view?.current;
     const playing = cur && cur.storyKey === card.key;
     return {
-      tracks: st.tracks, trackCount: st.trackCount, price: st.price, currency: st.currency, loading: st.status === "loading", status: st.status,
+      tracks: st.tracks, trackCount: st.trackCount ?? item?.trackCount, price: st.price, currency: st.currency, loading: st.status === "loading", status: st.status,
       cartState: state, trackStates, cartError: cartErrors.get(card.key),
       playingTrackId: playing ? cur.trackId : undefined, cover: playing ? { playing: Boolean(view?.playing) } : null,
       supporters: card.supportersFromLine ?? (item && item.supporters >= 0 ? item.supporters : null),
       artist: card.artist, artistUrl: artistUrl(card, item?.subdomain), label: st.label, albumTitle: card.title,
+      collectorsOpen: collectorsOpen(card),
     };
   };
   const toolbarProps = () => {
@@ -214,8 +216,10 @@ export function startFanPage(doc: Document, settings: Settings, data: FanPageDat
     const cur = view?.current;
     const here = Boolean(cur && fromThisGrid(cur.storyKey));
     const idx = cur ? cur.tracks.findIndex((t) => t.trackId === cur.trackId) : -1;
+    // The grid's total comes from the page data (the DOM holds a batch of 20 until "view all"); the loaded readout counts what is on the page.
+    const total = grid ? (data.counts as Record<string, number | undefined>)[grid.tab] : undefined;
     return {
-      items: all.length, trackCount: known.reduce((n, s) => n + s.tracks.length, 0),
+      items: total ?? all.length, trackCount: known.reduce((n, s) => n + s.tracks.length, 0),
       playing: here && Boolean(view?.playing),
       resumable: here && !view?.playing,
       ...(here && idx >= 0 ? { playingIndex: idx + 1, playingOf: cur!.tracks.length } : {}),
@@ -242,7 +246,7 @@ export function startFanPage(doc: Document, settings: Settings, data: FanPageDat
     onCover: (card) => playCard(card, 0),
     onChip: (card) => { const now = Date.now(); if (now - (collectorsPressedAt.get(card.key) ?? 0) < 2_000) return; if (pressCollectors(card)) collectorsPressedAt.set(card.key, now); },
   });
-  cleanups.push(interceptGridPlay(container, (card) => playCard(card, 0), { ...(hooks.trusted ? { trusted: hooks.trusted } : {}) }));
+  cleanups.push(interceptGridPlay(container, (card) => playCard(card, 0), { ...(hooks.trusted ? { trusted: hooks.trusted } : {}), within: () => grid?.list ?? null }));
   let observed = new Map<string, GridCard>();
   const sync = () => {
     grid = activeGrid(container);

@@ -41,6 +41,8 @@ function Track({ t, playing, state, currency, coarse, onPlay, onBuy }) {
   const handleRowFocus = () => setFocusWithin(true);
   const handleRowBlur = (e) => { if (!e.currentTarget.contains(e.relatedTarget)) setFocusWithin(false); };
   const handlePlayFocus = (e) => { setFocusRing(true); e.currentTarget.scrollIntoView?.({ block: 'nearest' }); };
+  /* The buy sits in the row's end slot; focusing it from the row must not leave it clipped by the list's edge (usability run 1). */
+  const handleBuyFocus = (e) => { setBuyFocus(true); e.currentTarget.scrollIntoView?.({ block: 'nearest' }); };
   const handleBuyClick = (e) => {
     e.stopPropagation();
     if (settled || !armed) return;
@@ -70,7 +72,7 @@ function Track({ t, playing, state, currency, coarse, onPlay, onBuy }) {
         <span style={{ ...mono11, color: playing ? BP.ink : BP.muted, opacity: revealed && hasBuy ? 0 : 1 }}>{fmt(t.duration)}</span>
         {hasBuy ? (
           <button type="button" onClick={handleBuyClick}
-            onFocus={() => setBuyFocus(true)} onBlur={() => setBuyFocus(false)}
+            onFocus={handleBuyFocus} onBlur={() => setBuyFocus(false)}
             aria-label={buyLabel} aria-disabled={settled ? 'true' : undefined}
             style={{
               position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'flex-end',
@@ -154,6 +156,12 @@ export function WishlistExtras({
   onPlayTrack, onBuyTrack, onAddToCart, onArtist, onViewCart,
 }) {
   const known = trackCount != null ? trackCount : (tracks.length || null);
+  /* The row that plays keeps itself in view as the run advances through the list (usability run 1, 2026-09-09). */
+  const listRef = React.useRef(null);
+  React.useEffect(() => {
+    const row = listRef.current?.querySelector?.('[aria-current="true"]');
+    row?.scrollIntoView?.({ block: 'nearest' });
+  }, [playingTrackId]);
   const groupLabel = albumTitle ? `Tracks on ${albumTitle}` : 'Tracks';
   return (
     <div style={{ fontFamily: BP.ui }}>
@@ -164,7 +172,7 @@ export function WishlistExtras({
         </a>
         <span style={{ font: `12px/1 ${BP.mono}`, fontVariantNumeric: 'tabular-nums', color: BP.muted, flexShrink: 0 }}>{known ?? '—'}</span>
       </div>
-      <div role="group" aria-label={groupLabel}
+      <div ref={listRef} role="group" aria-label={groupLabel}
         style={{ height: listHeight, overflowY: 'auto', overscrollBehavior: 'contain', scrollbarGutter: 'stable', paddingRight: 6, borderTop: `1px solid ${BP.rule}`, paddingTop: 3 }}>
         {tracks.map((t) => (
           <Track key={t.id ?? t.n} t={t} playing={t.id === playingTrackId} state={trackStates[t.id] || 'idle'}

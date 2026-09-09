@@ -17,10 +17,17 @@ async function hasOffscreen(): Promise<boolean> {
 async function ensureOffscreen(): Promise<void> {
   if (await hasOffscreen()) return;
   if (!creating) {
-    const offscreen = (browser as unknown as { offscreen: { createDocument(o: { url: string; reasons: string[]; justification: string }): Promise<void> } }).offscreen;
-    creating = offscreen.createDocument({ url: OFFSCREEN_URL, reasons: ["AUDIO_PLAYBACK"], justification: "Plays Bandcamp streams across page navigations" })
-      .catch((e: unknown) => { if (!/already exists|single offscreen/i.test(String(e))) throw e; })
-      .finally(() => { creating = null; });
+    const offscreen = (browser as unknown as { offscreen: { createDocument(o: { url: string; reasons: string[]; justification: string }): Promise<void>; closeDocument(): Promise<void> } }).offscreen;
+    // A createDocument that never settles would otherwise hold every later call on this one promise for the
+    // worker's whole life (usability run 1, 2026-09-09: twenty minutes with nothing answering). Ten seconds, then
+    // the document is closed if it exists and the next call starts afresh.
+    const create = offscreen.createDocument({ url: OFFSCREEN_URL, reasons: ["AUDIO_PLAYBACK"], justification: "Plays Bandcamp streams across page navigations" })
+      .catch((e: unknown) => { if (!/already exists|single offscreen/i.test(String(e))) throw e; });
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("offscreen document did not start in time")), 10_000); });
+    creating = Promise.race([create, timeout])
+      .catch(async (e: unknown) => { try { await offscreen.closeDocument(); } catch { /* none to close */ } throw e; })
+      .finally(() => { if (timer) clearTimeout(timer); creating = null; });
   }
   await creating;
 }

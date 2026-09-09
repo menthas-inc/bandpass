@@ -28,6 +28,8 @@ export interface CardView {
   status: "idle" | "loading" | "loaded" | "capped" | "failed";
   cartState: CartState;
   trackStates: Record<string, "idle" | "pending" | "incart" | "none">;
+  /** Bandcamp's collectors list under the card is open: the chip's `aria-expanded`. */
+  collectorsOpen?: boolean;
   cartError?: string;
   playingTrackId?: number;
   cover?: { playing: boolean } | null;
@@ -156,6 +158,7 @@ export function startCards(deps: CardsDeps): CardsHandle {
           corner: "top-left",
           onClick: () => guarded.onChip(entry.card),
           label: `${v.supporters} supporters, show collectors`,
+          expanded: Boolean(v.collectorsOpen),
         }),
       ));
     }

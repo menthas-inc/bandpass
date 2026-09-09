@@ -1,21 +1,18 @@
 // 005 D1: the wishlist/collection toolbar. Pattern mirrors src/player/bar.test.ts
 // (a fixed shadow host, resize re-measure) and src/marks/artMarks.test.ts (stale
-// host cleanup).
+// host cleanup). Mount-anchor tests run against the real wishlist.html fixture
+// (005 host-page review), not a hand-built DOM: the bug this fixes (mounting inside
+// `#grid-tabs-sticky`, which goes `position: fixed` on scroll) only exists in the
+// fixture's real nesting.
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mountToolbar, TOOLBAR_HOST_SELECTOR, type ToolbarHandle, type ToolbarProps } from "./toolbar";
 
+const wishlistHtml = readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/wishlist.html"), "utf8");
+
 function setup(): HTMLElement {
-  document.body.innerHTML = `
-    <div id="fan-container" class="fan-container mine">
-      <ol id="grid-tabs" class="tabs"></ol>
-      <div id="owner-controls" class="owner-controls"></div>
-      <div id="collection-grid" class="grid">
-        <ol class="collection-grid"></ol>
-      </div>
-      <div id="wishlist-grid" class="grid active">
-        <ol class="collection-grid"></ol>
-      </div>
-    </div>`;
+  document.body.innerHTML = wishlistHtml;
   return document.querySelector<HTMLElement>("#fan-container")!;
 }
 
@@ -25,17 +22,20 @@ describe("mountToolbar (005 D1, AC-12)", () => {
   beforeEach(() => { container = setup(); props = { items: 3, trackCount: 0, playing: false, onPlayAll: vi.fn() }; });
   afterEach(() => { document.body.innerHTML = ""; });
 
-  it("mounts one host immediately before the owner row", () => {
+  it("mounts one host inside #grids immediately before the first grid, never inside #grid-tabs-sticky", () => {
     const handle = mountToolbar(document, container, () => props);
     const host = container.querySelector<HTMLElement>(TOOLBAR_HOST_SELECTOR)!;
     expect(host).not.toBeNull();
-    expect(host.nextElementSibling!.id).toBe("owner-controls");
+    expect(host.parentElement!.id).toBe("grids");
+    expect(host.nextElementSibling!.id).toBe("collection-grid");
+    expect(container.querySelector("#grid-tabs-sticky")!.contains(host)).toBe(false);
     expect(host.shadowRoot).not.toBeNull();
     handle.unmount();
   });
 
-  it("mounts before the first grid when there is no owner row", () => {
-    document.querySelector("#owner-controls")!.remove();
+  it("falls back to before the first div.grid when #grids is absent (an older markup shape)", () => {
+    const grids = container.querySelector("#grids")!;
+    grids.replaceWith(...Array.from(grids.childNodes));
     const handle = mountToolbar(document, container, () => props);
     const host = container.querySelector<HTMLElement>(TOOLBAR_HOST_SELECTOR)!;
     expect(host.nextElementSibling!.id).toBe("collection-grid");
@@ -43,7 +43,7 @@ describe("mountToolbar (005 D1, AC-12)", () => {
   });
 
   it("takes the active grid's list width, falls back to 1256 when it cannot measure, and re-measures on resize", () => {
-    const active = container.querySelector<HTMLElement>("#wishlist-grid ol.collection-grid")!;
+    const active = container.querySelector<HTMLElement>("#wishlist-items-container > ol.collection-grid")!;
     active.getBoundingClientRect = () => ({ width: 640, left: 0, top: 0, right: 640, bottom: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
     const handle = mountToolbar(document, container, () => props);
     const host = container.querySelector<HTMLElement>(TOOLBAR_HOST_SELECTOR)!;

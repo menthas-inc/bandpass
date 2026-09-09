@@ -17,6 +17,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 
 ## Log
 
+### 2026-09-09 · After usability run 1: the cover sits on the art, the chip says whether the list is open, a track card has one buy, the count is the grid's
+**Surface:** Host page (wishlist and collection grids)
+**Was:** The playing cover and the chip's host were absolutely positioned inside Bandcamp's art container, which is `position: static` on the live page, so the host sized to the card (228 × 522 px): a grey wash over the whole card, the pause glyph over the title, and every control on the playing card unreachable. The chip pressed Bandcamp's collectors link but told nothing about the list's state. A track card offered the same purchase twice (the row's buy and the cart row). The toolbar counted the cards in the DOM (a batch of 20) rather than the grid.
+**Is:** The art container gets `position: relative` inline while treated (restored on switch-off), so the cover and the chip are the art's 210 × 210 px. The chip carries `aria-expanded` from Bandcamp's own `.deets` block. A track card's rows carry no buy; its cart row is the one purchase. The toolbar's "N items" is the page data's `item_count`; "tracks loaded for k of N" keeps counting what is on the page, and hides itself over 200 as designed.
+**Why:** Usability run 1 (2026-09-09): the playing card was the one card the person could not click; the collection tab read "20 items" over 1 646.
+**Design system impact:** none to tokens or components; `kit/wishlist-overview.html`'s playing frame already draws the cover on the art.
+
 ### 2026-09-09 · Kit review fixes: no native `disabled`, ink on ochre light everywhere, notes inside the list, a 44 px chip, "Resume"
 **Surface:** Kit (`WishlistExtras`, `WishlistToolbar`, `FeedMarks`, `theme.js`)
 **Was:** The cart row's button was natively `disabled` while unpriced or adding, so a keyboard press dropped focus to the body mid-flow (against the 005 C entry's own claim). Filled controls went from `ochreLight` to `ochre` under ink text on hover (3.8:1); the artist link and "view cart" were ochre text on the card (3.7:1); the track row's focus ring was `ochreLight` (2.2:1). The capped and failed notes were plain text nodes appended under the cart row, outside the fixed-height list. The cart error was concatenated into the button's name. The per-track buy's 150 ms dwell also swallowed a keyboard press. The buy slot was 30 px wide, narrower than "Adding…". The toolbar read "Play all" for a paused run from this grid, and "playing 2 of 9" read as items. `NowPlayingCover` carried `#fff` and a retyped ink `rgba`; `StoryBadge` a retyped paper `rgba`. The chip's button variant had a ~21 px hit area and no hover, focus or expanded state.

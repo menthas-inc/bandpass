@@ -55,10 +55,10 @@ describe("startFanPage (005 D4, D5, D6)", () => {
     expect(document.querySelectorAll(TOOLBAR_HOST_SELECTOR).length).toBe(1);
     expect(document.querySelectorAll(EXTRAS_HOST_SELECTOR).length).toBe(10);
     expect(document.querySelectorAll(ART_HOST_SELECTOR).length).toBe(10);
-    const tagline = document.querySelector<HTMLElement>(".collection-item-fav-track")!;
+    const tagline = document.querySelector<HTMLElement>("#wishlist-grid .collection-item-fav-track")!;
     expect(tagline.style.display).toBe("none");
     const sr = document.querySelector(TOOLBAR_HOST_SELECTOR)!.shadowRoot!;
-    expect(sr.textContent).toContain("10");
+    expect(sr.textContent).toContain("16 items"); // the page data's total, not the ten cards in the DOM
     (Array.from(sr.querySelectorAll("button")).find((b) => /Play all/.test(b.textContent ?? "")) as HTMLElement).click();
     await tick(10);
     const play = port.last<{ run: Array<{ key: string }>; cursor: number; expand?: boolean }>("play");
@@ -69,7 +69,7 @@ describe("startFanPage (005 D4, D5, D6)", () => {
   });
   it("a track row press plays that card from that track; the playing card carries the cover; the toolbar reads Pause all and playing n of k", async () => {
     const container = findFanContainer(document)!;
-    const first = container.querySelector<HTMLElement>("li.collection-item-container")!;
+    const first = container.querySelector<HTMLElement>("#wishlist-grid li.collection-item-container")!;
     const key = `a${first.dataset.tralbumid}`;
     await putRelease(releaseFor(key, Number(first.dataset.tralbumid), Number(first.dataset.bandid)));
     start();
@@ -91,7 +91,7 @@ describe("startFanPage (005 D4, D5, D6)", () => {
   });
   it("add to cart posts the release at its minimum through the shared flow and the row reads In cart; a track buy posts the track; owned cards get no cart row", async () => {
     const container = findFanContainer(document)!;
-    const cards = Array.from(container.querySelectorAll<HTMLElement>("li.collection-item-container"));
+    const cards = Array.from(container.querySelectorAll<HTMLElement>("#wishlist-grid li.collection-item-container"));
     const first = cards[0]!;
     const key = `a${first.dataset.tralbumid}`;
     await putRelease(releaseFor(key, Number(first.dataset.tralbumid), Number(first.dataset.bandid)));
@@ -112,10 +112,33 @@ describe("startFanPage (005 D4, D5, D6)", () => {
     const owned = cards[3]!.querySelector(EXTRAS_HOST_SELECTOR)!.shadowRoot!;
     expect(Array.from(owned.querySelectorAll("button")).some((b) => /cart/i.test(b.textContent ?? ""))).toBe(false);
   });
+  it("the toolbar counts the grid from page data (16 items), not the cards in the DOM (10); a track card offers no per-track buy; the chip carries aria-expanded from Bandcamp's list (usability run 1, 2026-09-09)", async () => {
+    const container = findFanContainer(document)!;
+    const cards = Array.from(container.querySelectorAll<HTMLElement>("#wishlist-grid li.collection-item-container"));
+    const trackCard = cards.find((li) => li.dataset.tralbumtype === "t")!;
+    const key = `t${trackCard.dataset.tralbumid}`;
+    await putRelease({ ...releaseFor(key, Number(trackCard.dataset.tralbumid), Number(trackCard.dataset.bandid)), type: "t", tracks: [{ id: Number(trackCard.dataset.tralbumid), title: "Solo", duration: 100, num: 1, price: 1 }] });
+    start();
+    await tick(6);
+    const sr = document.querySelector(TOOLBAR_HOST_SELECTOR)!.shadowRoot!;
+    expect(sr.textContent).toContain("16 items");
+    const extras = trackCard.querySelector(EXTRAS_HOST_SELECTOR)!.shadowRoot!;
+    expect(extras.querySelector("button[aria-label^='1. Solo']")).not.toBeNull();
+    expect(extras.querySelector("button[aria-label^='Add Solo']")).toBeNull(); // the track is the release: one cart row, no second buy
+    expect(Array.from(extras.querySelectorAll("button")).some((b) => /^Add to cart/.test(b.textContent ?? ""))).toBe(true);
+    const chip = cards[0]!.querySelector(ART_HOST_SELECTOR)!.shadowRoot!.querySelector("button[aria-label*='supporters']")!;
+    expect(chip.getAttribute("aria-expanded")).toBe("false");
+    const deets = cards[0]!.querySelector<HTMLElement>(".collected-by .deets")!;
+    deets.style.display = "block";
+    handles!.stop(); handles = null; // a fresh mount reads the open state; live, the observer's class-change sync repaints
+    start();
+    await tick(6);
+    expect(cards[0]!.querySelector(ART_HOST_SELECTOR)!.shadowRoot!.querySelector("button[aria-label*='supporters']")!.getAttribute("aria-expanded")).toBe("true");
+  });
   it("a paused run from this grid makes the toolbar read Resume, not Play all (review 2026-09-09)", async () => {
     start();
     await tick();
-    port.receive({ type: "state", view: { current: { storyKey: `a${document.querySelector<HTMLElement>("li.collection-item-container")!.dataset.tralbumid}`, trackId: 101, albumId: 1, bandId: 1, title: "One", artist: "Band", album: "Rel", artId: 1, duration: 100, num: 1, tracks: [] }, position: 0, duration: 100, buffered: 0, playing: false, busy: false, restored: false, needsFeed: false, note: null, queue: [], run: { length: 10, cursor: 0, expand: true }, history: [], upcoming: [] } });
+    port.receive({ type: "state", view: { current: { storyKey: `a${document.querySelector<HTMLElement>("#wishlist-grid li.collection-item-container")!.dataset.tralbumid}`, trackId: 101, albumId: 1, bandId: 1, title: "One", artist: "Band", album: "Rel", artId: 1, duration: 100, num: 1, tracks: [] }, position: 0, duration: 100, buffered: 0, playing: false, busy: false, restored: false, needsFeed: false, note: null, queue: [], run: { length: 10, cursor: 0, expand: true }, history: [], upcoming: [] } });
     await tick(4);
     const sr = document.querySelector(TOOLBAR_HOST_SELECTOR)!.shadowRoot!;
     expect(sr.textContent).toContain("Resume");
@@ -123,7 +146,7 @@ describe("startFanPage (005 D4, D5, D6)", () => {
   });
   it("without a trust hook, a synthetic click on Add to cart posts nothing (review 2026-09-09)", async () => {
     const container = findFanContainer(document)!;
-    const first = container.querySelector<HTMLElement>("li.collection-item-container")!;
+    const first = container.querySelector<HTMLElement>("#wishlist-grid li.collection-item-container")!;
     await putRelease(releaseFor(`a${first.dataset.tralbumid}`, Number(first.dataset.tralbumid), Number(first.dataset.bandid)));
     start({ trusted: null });
     await tick(6);

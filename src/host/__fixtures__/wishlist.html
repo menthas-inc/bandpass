@@ -1,6 +1,16 @@
-<!-- Cut 2026-09-09 from research/wishlist/capture/wishlist-dom.html (the person's own wishlist tab, 10 items): the fan container's own opening tag (with `mine`), the tabs, the owner controls, the four grid wrappers (`active` on the wishlist's), the pager and the other extension's nodes as captured. Paging tokens placeholdered; the gift links' fan id and name replaced; the username was replaced at capture; titles and artists are public catalogue text.
-     HAND-EDITED, not captured: card 2 (3199745374) is a track item (data-itemtype track, data-tralbumtype t); card 3 (4160875639) is unpurchasable (data-ispurchasable false); card 4 (3435117451) is owned (.collection-item-actions gains purchased). -->
+<!-- Re-cut 2026-09-09 (host-page-review fix) from research/wishlist/capture/wishlist-dom.html (the person's own wishlist tab, 10 items) to match the live nesting measured 2026-09-09: `#fan-container.fan-container.mine > #grids.grids.collection-container > (div.grid-tabs-anchor > div#grid-tabs-sticky > (ol#grid-tabs.tabs, div#owner-controls (display:none on the wishlist tab), div#wishlist-controls)), div#collection-grid.grid > div.inner (div#collection-items > ol.collection-grid, div#hidden-items > ol.collection-grid), div#wishlist-grid.grid.active.wishlist-owner > div#wishlist-items-container.collection-items.inner > ol.collection-grid, div#playlists-grid.grid, div#collection-search-grid.grid, div#wishlist-search-grid.grid, div#followers-grid.grid.follow-grid, div#following-grid.grid.follow-grid`. The toolbar mounts inside `#grids`, immediately before the first `div.grid`, never inside `#grid-tabs-sticky` (which goes `position: fixed` on scroll -- mounting inside it was the bug). Paging tokens placeholdered; the gift links' fan id and name replaced; the username was replaced at capture; titles and artists are public catalogue text.
+     HAND-EDITED, not captured: card 2 (3199745374) is a track item (data-itemtype track, data-tralbumtype t); card 3 (4160875639) is unpurchasable (data-ispurchasable false); card 4 (3435117451) is owned (.collection-item-actions gains purchased); a synthetic card (tralbumid 9999999901, "Hidden test item (never treated)") was added to `#hidden-items > ol.collection-grid` so a test can assert Bandpass never treats or intercepts a play on a hidden-collection card. -->
+<!-- The 2026-09-09 live capture also showed `#wishlist-items-container.collection-items.inner`'s `ol.collection-grid` as a direct child (no intermediate `#wishlist-items` wrapper div, unlike the 2026-09-08 capture this file was originally cut from); this fixture follows the newer, trusted shape. -->
 <div id="fan-container" class="fan-container mine ">
+<div id="grids" class="grids collection-container">
+<div class="grid-tabs-anchor">
+<div id="grid-tabs-sticky">
+<div class="missing-purchases-wrapper tabs">
+                        <a class="missing-purchases-link" href="https://get.bandcamp.help/articles/15263078-some-of-my-purchases-are-missing-from-my-collection-what-do-i-do" target="_blank">
+                            not seeing a purchase?
+                        </a>
+                    </div>
+                
 <ol id="grid-tabs" class="tabs">
                     
                         <li data-tab="collection" data-grid-id="collection-grid">
@@ -75,6 +85,20 @@
                             
                         </div>
                     </div>
+<div id="wishlist-controls" class="owner-controls wishlist-controls ">
+
+
+                    <div class="wishlist-visibility-container">
+                        <label for="wishlist-visibility">Your wishlist is:</label>
+                        <select id="wishlist-visibility" name="wishlist-visibility">
+                            <option value="public" selected="">public</option>
+                            <option value="private">private</option>
+                        </select>
+
+                    </div>
+                </div>
+</div>
+</div>
 <div id="collection-grid" class="grid ">
             <div class="inner">
                 
@@ -154,6 +178,131 @@
                             
                             <ol class="collection-grid " data-ismain="false" data-iswish="false" data-isgiftsgiven="false" data-isprivate="false">
     
+        
+            
+            <li id="collection-item-container_9999999901" class="collection-item-container track_play_hilite  " data-trackid="9999999902" data-itemid="9999999901" data-itemtype="album" data-tralbumid="9999999901" data-tralbumtype="a" data-bandid="9999999903" data-ispurchasable="true" data-title="Hidden test item (never treated)" data-index="" data-token="0:0:a::">
+
+
+    
+
+
+<div class="collection-item-gallery-container">
+
+<div class="collection-item-art-container">
+    
+    <a class="track_play_auxiliary" data-trackid="9999999902">
+        
+        
+        <img class="collection-item-art" alt="" src="https://f4.bcbits.com/img/a9999999904_16.jpg">
+        
+        
+        
+            
+            <span class="item_link_play" tabindex="0">
+                <span class="item_link_play_bkgd round4"></span>
+                <span class="item_link_play_widget bc-ui"></span>
+            </span>
+            
+        
+    </a>
+</div>
+
+<div class="collection-title-details">
+    <a target="_blank" href="https://naffrecordings.bandcamp.com/album/chestnut-people-volume-2" class="item-link">
+    <div class="collection-item-title">Hidden test item (never treated)</div>
+    <div class="collection-item-artist">by Hidden Test</div>
+    </a>
+</div>
+
+
+
+</div>
+
+<div class="item-details-container">
+
+<span class="item-link-alt">
+<div class="collection-item-title">Hidden test item (never treated)</div>
+<div class="collection-item-artist">by Hidden Test</div>
+</span>
+
+<div class="collection-item-fav-track">
+    
+    <span class="favoriteTrackLabel">featured track</span>
+    <span class="track_play_time" data-trackid="9999999902">
+        <span class="time_elapsed">00:00</span>/<span class="time_total">00:00</span>
+    </span>
+    <div>
+        <a class="fav-track-link" href="https://naffrecordings.bandcamp.com/album/chestnut-people-volume-2" target="_blank">III. 2</a>
+        <span class="fav-track-static">III. 2</span>
+    </div>
+    
+</div>      
+
+
+
+
+<div class="collection-item-actions wishlisted">
+    
+        <ul>
+    
+        <li class="first" id="collect-item_9999999901">
+            <span class="wishlist-msg" title="Add this album to your wishlist">
+                <span class="bc-ui2 collect-item-icon trigger"></span>
+                <span class="text trigger"><a>wishlist</a></span>
+            </span>
+            
+            <span class="wishlisted-msg">
+                <span title="Remove this album from your wishlist">
+                    <span class="bc-ui2 collect-item-icon trigger"></span>
+                    
+                </span>
+                
+            </span>
+            
+            <span class="purchased-msg">
+                <span class="bc-ui2 collect-item-icon"></span>
+                <span class="purchased-msg-text">You own this</span>
+            </span>
+        </li>
+        <span class="dot wl">·</span>
+    
+
+    
+        
+            <li class="buy-now "><a href="https://naffrecordings.bandcamp.com/album/chestnut-people-volume-2?action=buy" target="_blank">buy now</a></li>
+        
+        
+            <span class="dot">·</span>
+            <li class="send-as-gift"><a href="https://naffrecordings.bandcamp.com/album/chestnut-people-volume-2?action=gift&amp;fan_id=1&amp;recipient=Fan" target="_blank"><span class="fulltext">send as </span>gift</a></li>
+        
+    
+</ul>
+    
+</div>
+
+
+
+
+    <div class="collected-by">
+        <div class="collected-by-header">
+            
+                
+                    appears in 
+                    <a class="item-link also-link">2 collections</a>
+                
+            
+        </div>
+        <div class="deets" style="display:none">
+            <div class="loading initial-loading"></div>
+        </div>
+    </div>
+
+
+</div>
+
+
+</li>
+        
     
 </ol>
 
@@ -174,7 +323,7 @@
 <div id="wishlist-grid" class="grid active wishlist-owner">
             
                 <div id="wishlist-items-container" class="collection-items inner">
-                    <div id="wishlist-items" class="collection-items">
+                    
                         
                         
                         
@@ -1487,10 +1636,11 @@
 
 </div>
 
-                    </div>
+                    
                 </div>
             
         </div>
+<div id="playlists-grid" class="grid"></div>
 <div id="collection-search-grid" class="grid">
             <div id="search-items-container" class="collection-items inner">
                 <div id="collection-search-items" class="collection-items">
@@ -1574,4 +1724,7 @@
                 </div>
             </div>
         </div>
+<div id="followers-grid" class="grid follow-grid"></div>
+<div id="following-grid" class="grid follow-grid"></div>
+</div>
 </div>

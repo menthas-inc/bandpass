@@ -54,6 +54,24 @@ describe("WishlistExtras track rows (005 AC-2)", () => {
   });
 });
 
+describe("WishlistExtras keeps the acted-on row in view (usability run 1, 2026-09-09)", () => {
+  afterEach(cleanup);
+  it("the playing row scrolls into view when playingTrackId changes, and a focused buy scrolls itself into view", () => {
+    const seen: string[] = [];
+    const proto = HTMLElement.prototype as unknown as { scrollIntoView: (o?: unknown) => void };
+    const orig = proto.scrollIntoView;
+    proto.scrollIntoView = function (this: HTMLElement) { seen.push(this.getAttribute("aria-label") ?? this.tagName); };
+    try {
+      const { getByLabelText, rerender } = render(<WishlistExtras artist="Band" tracks={tracks} playingTrackId={1} trackStates={{ 2: "idle" }} onBuyTrack={() => undefined} />);
+      rerender(<WishlistExtras artist="Band" tracks={tracks} playingTrackId={2} trackStates={{ 2: "idle" }} onBuyTrack={() => undefined} />);
+      expect(seen.some((l) => l.startsWith("2. Verse"))).toBe(true);
+      seen.length = 0;
+      fireEvent.focusIn(getByLabelText("Add Verse to cart for $1"));
+      expect(seen.some((l) => l.startsWith("Add Verse"))).toBe(true);
+    } finally { proto.scrollIntoView = orig; }
+  });
+});
+
 describe("WishlistExtras per-track buy (005 AC-11)", () => {
   afterEach(cleanup);
   it("the per-track buy exists in the DOM, is revealed on hover, ignores a click in its first 150 ms (pointer reveal only, review finding 5), stays as 'In cart' aria-disabled after", async () => {

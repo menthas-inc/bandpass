@@ -1,13 +1,16 @@
-// The wishlist/collection toolbar (005 D1, AC-12): one shadow host inserted before
-// Bandcamp's owner row (search included) or, absent that, before the first grid, the
-// active grid's width, centred. Renders WishlistToolbar plus the grid's one polite
-// live region. Mounting pattern copied from src/player/bar.ts (a fixed shadow host,
-// fonts registered while mounted) and src/marks/artMarks.ts (stale-host cleanup).
+// The wishlist/collection toolbar (005 D1, AC-12; mount anchor fixed in the 005 host-page
+// review): one shadow host, positioned by `toolbarAnchor` (src/host/fanpage.ts) inside `#grids`
+// immediately before the first grid wrapper -- never inside `#grid-tabs-sticky`, which goes
+// `position: fixed` on scroll -- the active grid's width (`activeGridWidth`), centred. Renders
+// WishlistToolbar plus the grid's one polite live region. Mounting pattern copied from
+// src/player/bar.ts (a fixed shadow host, fonts registered while mounted) and
+// src/marks/artMarks.ts (stale-host cleanup).
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { WishlistToolbar } from "@kit/WishlistToolbar/WishlistToolbar";
 import { registerFonts } from "../fonts";
+import { activeGridWidth, toolbarAnchor } from "../host/fanpage";
 
 export const TOOLBAR_HOST_SELECTOR = '[data-bandpass="wl-toolbar"]';
 /** The design's own fallback when the grid cannot be measured (005 impl-spec). */
@@ -29,9 +32,8 @@ export interface ToolbarProps {
 export interface ToolbarHandle { refresh(): void; announce(text: string): void; unmount(): void; mounted(): boolean }
 
 function measureWidth(container: HTMLElement): number {
-  const list = container.querySelector<HTMLElement>("div.grid.active ol.collection-grid") ?? container.querySelector<HTMLElement>("ol.collection-grid");
-  const w = list?.getBoundingClientRect().width ?? 0;
-  return w > 0 ? Math.round(w) : FALLBACK_WIDTH;
+  const w = activeGridWidth(container);
+  return w > 0 ? w : FALLBACK_WIDTH;
 }
 
 export function mountToolbar(doc: Document, container: HTMLElement, props: () => ToolbarProps, getURL?: (p: string) => string): ToolbarHandle {
@@ -39,10 +41,8 @@ export function mountToolbar(doc: Document, container: HTMLElement, props: () =>
 
   const host = doc.createElement("div");
   host.setAttribute("data-bandpass", "wl-toolbar");
-  const owner = container.querySelector<HTMLElement>("#owner-controls");
-  const grid = container.querySelector<HTMLElement>("div.grid");
-  const anchor = owner ?? grid;
-  if (anchor) anchor.before(host); else container.prepend(host);
+  const anchor = toolbarAnchor(container);
+  if (anchor) anchor.parent.insertBefore(host, anchor.before); else container.prepend(host);
 
   const shadow = host.attachShadow({ mode: "open" });
   const root: Root = createRoot(shadow);
