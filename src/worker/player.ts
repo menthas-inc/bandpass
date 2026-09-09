@@ -242,10 +242,15 @@ export class PlayerWorker {
       }
       case "shuffle": if (r) { r.queue = shuffle(r.queue); await this.save(); this.broadcast(); } return;
       case "playQueued": {
+        // The queue is a list with a cursor (2026-09-09): a jump moves past what stood before the chosen track; those join the past
+        // unplayed, and the rest of the queue stays as it was.
         if (!r) return;
         const item = r.queue[c.index]; if (!item) return;
-        r.queue = r.queue.filter((_, i) => i !== c.index);
-        return this.playQueueItem(item);
+        const skipped = r.queue.slice(0, c.index);
+        r.queue = r.queue.slice(c.index + 1);
+        r.history = [...(r.history ?? []), ...(r.current ? [this.asQueueItem(r.current)] : []), ...skipped].slice(-20);
+        this.lastLoaded = null; // the past was written by hand just above
+        return this.playItem(item);
       }
       case "playTrack": {
         if (!r?.current) return;
@@ -278,6 +283,16 @@ export class PlayerWorker {
    */
   private async advance(dir: 1 | -1): Promise<void> {
     const r = this.record; if (!r) return;
+    // Previous walks back through what played (2026-09-09): the last of the past becomes current, the current waits at the
+    // front of the queue, and nothing else in the queue moves. Without a past, the run's own stepping below applies.
+    if (dir === -1 && r.history?.length) {
+      const back = r.history[r.history.length - 1]!;
+      r.history = r.history.slice(0, -1);
+      if (r.current) r.queue = [this.asQueueItem(r.current), ...r.queue].slice(0, 200);
+      this.detour = null;
+      this.lastLoaded = null;
+      return this.playItem(back);
+    }
     if (dir === 1 && r.queue.length) {
       const item = r.queue[0]!; r.queue = r.queue.slice(1);
       const c0 = r.current;
@@ -320,6 +335,19 @@ export class PlayerWorker {
     if (at < 0) return;
     const rest = c.tracks.slice(at + 1);
     r.queue = [...rest, ...r.queue.filter((q) => q.albumId !== c.albumId)].slice(0, 200);
+  }
+
+  private asQueueItem(c: Current): QueueItem {
+    return { trackId: c.trackId, albumId: c.albumId, bandId: c.bandId, title: c.title, artist: c.artist, artId: c.artId, duration: c.duration, num: c.num };
+  }
+  /** A queue item that belongs to the current release and has its stream in memory plays as the release; anything else as a queued track. */
+  private async playItem(q: QueueItem): Promise<void> {
+    const r = this.record; const c = r?.current;
+    if (r && c && q.albumId === c.albumId && c.tracks.some((t) => t.trackId === q.trackId) && this.streams.has(q.trackId)) {
+      r.current = { ...c, trackId: q.trackId, title: q.title, duration: q.duration, num: q.num }; r.position = 0;
+      return this.load(q.trackId, 0, true);
+    }
+    return this.playQueueItem(q);
   }
 
   private async playQueueItem(q: QueueItem): Promise<void> {
