@@ -133,7 +133,9 @@ export class PlayerWorker {
       case "play": {
         if (!this.enabled) return;
         const r = this.record;
-        this.record = { version: 1, fanId: m.fanId, run: { items: m.run, cursor: m.cursor, ...(m.expand ? { expand: true } : {}) }, played: [m.current.storyKey], queue: r?.fanId === m.fanId ? r.queue : [], history: r?.fanId === m.fanId ? r.history : [], current: m.current, position: 0, playing: false, restored: false, updatedAt: this.now() };
+        // The queue survives a new run, except the rest of the album that was playing: that was the track view's doing, and a card press means "from here" (2026-09-09).
+        const kept = r?.fanId === m.fanId ? r.queue.filter((q) => q.albumId !== r.current?.albumId) : [];
+        this.record = { version: 1, fanId: m.fanId, run: { items: m.run, cursor: m.cursor, ...(m.expand ? { expand: true } : {}) }, played: [m.current.storyKey], queue: kept, history: r?.fanId === m.fanId ? r.history : [], current: m.current, position: 0, playing: false, restored: false, updatedAt: this.now() };
         this.playedKeys = new Set([m.current.storyKey]); this.detour = null;
         this.streams.clear(); this.setStreams(m.streams); this.note = null; this.skips = 0; this.waiting = null;
         await this.load(m.current.trackId, 0, true);
@@ -244,6 +246,17 @@ export class PlayerWorker {
       case "playTrack": {
         if (!r?.current) return;
         const t = r.current.tracks.find((x) => x.trackId === c.trackId); if (!t) return;
+        // A track pressed in the album view carries the rest of the album with it (2026-09-09): the tracks after it go to the
+        // front of the queue, replacing any of this album's already there; a press on a track that is already queued jumps
+        // the queue to it instead of queueing the rest again.
+        const queuedAt = r.queue.findIndex((q) => q.trackId === t.trackId);
+        if (queuedAt >= 0) r.queue = r.queue.slice(queuedAt + 1);
+        else {
+          const at = r.current.tracks.indexOf(t);
+          const rest = r.current.tracks.slice(at + 1);
+          const albumId = r.current.albumId;
+          r.queue = [...rest, ...r.queue.filter((q) => q.albumId !== albumId)].slice(0, 200);
+        }
         r.current = { ...r.current, trackId: t.trackId, title: t.title, duration: t.duration, num: t.num }; r.position = 0;
         if (this.streams.has(t.trackId)) return this.load(t.trackId, 0, true);
         return this.askFor(r.current.storyKey, { key: r.current.storyKey, type: "a", id: r.current.albumId, bandId: r.current.bandId, featuredTrackId: t.trackId, title: r.current.album, artist: r.current.artist, artId: r.current.artId }, t.trackId);
@@ -261,7 +274,16 @@ export class PlayerWorker {
    */
   private async advance(dir: 1 | -1): Promise<void> {
     const r = this.record; if (!r) return;
-    if (dir === 1 && r.queue.length) { const item = r.queue[0]!; r.queue = r.queue.slice(1); return this.playQueueItem(item); }
+    if (dir === 1 && r.queue.length) {
+      const item = r.queue[0]!; r.queue = r.queue.slice(1);
+      const c0 = r.current;
+      // The album's own next track, queued from the track view: from memory, and the album stays current, so the run continues after it.
+      if (c0 && item.albumId === c0.albumId && c0.tracks.some((t) => t.trackId === item.trackId) && this.streams.has(item.trackId)) {
+        r.current = { ...c0, trackId: item.trackId, title: item.title, duration: item.duration, num: item.num }; r.position = 0;
+        return this.load(item.trackId, 0, true);
+      }
+      return this.playQueueItem(item);
+    }
     // Back from a queued detour: the run continues from the card it was on.
     if (this.detour) { r.current = this.detour; this.detour = null; }
     const c = r.current;

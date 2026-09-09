@@ -17,6 +17,7 @@ class FakePort implements PortLike {
   receive(m: unknown) { for (const cb of this.cbs) cb(m); }
   types() { return this.sent.map((m) => (m as { type: string }).type); }
   last<T = unknown>(type: string): T | undefined { return this.sent.filter((m) => (m as { type: string }).type === type).at(-1) as T | undefined; }
+  all<T = unknown>(type: string): T[] { return this.sent.filter((m) => (m as { type: string }).type === type) as T[]; }
 }
 const OWN = "ext-id";
 const feedPort = () => new FakePort("bandpass/feed", { id: OWN, url: "https://bandcamp.com/fan/feed" });
@@ -296,4 +297,54 @@ describe("PlayerWorker (004)", () => {
     const third = (await fakeBrowser.storage.local.get("session")).session as { id: string };
     expect(third.id).not.toBe(first!.id);
   });
+
+describe("a track pressed in the album view queues the rest of the album (2026-09-09)", () => {
+  const album = () => current(10, "a900", [track(10, 1), track(11, 2), track(12, 3)]);
+  const startFeedRun = async () => {
+    feed.receive({ type: "play", fanId: 1, run: [runItem("a900", "a", 900, 10), runItem("t2", "t", 2, 2)], cursor: 0, current: album(), streams: [stream(10), stream(11), stream(12)] });
+    await tick();
+  };
+  it("playTrack puts the album's following tracks at the front of the queue; Next plays them from memory as the album, then the run moves on", async () => {
+    await startFeedRun();
+    feed.receive({ type: "command", command: { command: "playTrack", trackId: 11 } }); await tick();
+    expect(worker.view().queue.map((q) => q.trackId)).toEqual([12]);
+    expect(off.last<{ stream: { trackId: number } }>("load")!.stream.trackId).toBe(11);
+    off.receive({ type: "ended" }); await tick();
+    expect(off.last<{ stream: { trackId: number } }>("load")!.stream.trackId).toBe(12);
+    expect(worker.view().current?.storyKey).toBe("a900"); // still the album, not a detour
+    expect(worker.view().queue).toEqual([]);
+    expect(feed.types().filter((t) => t === "needItem").length).toBe(0);
+    off.receive({ type: "ended" }); await tick();
+    expect(feed.last<{ key: string }>("needItem")!.key).toBe("t2"); // the run continues
+  });
+  it("pressing a later track that is already queued jumps the queue to it instead of queueing the rest again; pressing an earlier one re-queues from there without duplicates and keeps foreign items after", async () => {
+    await startFeedRun();
+    feed.receive({ type: "command", command: { command: "queue", item: { ...track(50), albumId: 1 } } }); await tick();
+    feed.receive({ type: "command", command: { command: "playTrack", trackId: 10 } }); await tick();
+    expect(worker.view().queue.map((q) => q.trackId)).toEqual([11, 12, 50]);
+    feed.receive({ type: "command", command: { command: "playTrack", trackId: 12 } }); await tick();
+    expect(worker.view().current?.trackId).toBe(12);
+    expect(worker.view().queue.map((q) => q.trackId)).toEqual([50]); // jumped past 11 and 12
+    feed.receive({ type: "command", command: { command: "playTrack", trackId: 11 } }); await tick();
+    expect(worker.view().queue.map((q) => q.trackId)).toEqual([12, 50]);
+  });
+  it("a new run from a card drops the previous album's queued tracks and keeps the person's own queued items", async () => {
+    await startFeedRun();
+    feed.receive({ type: "command", command: { command: "queue", item: { ...track(50), albumId: 1 } } }); await tick();
+    feed.receive({ type: "command", command: { command: "playTrack", trackId: 10 } }); await tick();
+    expect(worker.view().queue.map((q) => q.trackId)).toEqual([11, 12, 50]);
+    feed.receive({ type: "play", fanId: 1, run: [runItem("t2", "t", 2, 2)], cursor: 0, current: { ...current(2, "t2"), albumId: 77 }, streams: [stream(2)] }); await tick();
+    expect(worker.view().queue.map((q) => q.trackId)).toEqual([50]);
+  });
+  it("in an expanded run the queued album tracks are not replayed by the release stepping afterwards", async () => {
+    feed.receive({ type: "play", fanId: 1, run: [runItem("a900", "a", 900, 10), runItem("t2", "t", 2, 2)], cursor: 0, current: album(), streams: [stream(10), stream(11), stream(12)], expand: true }); await tick();
+    feed.receive({ type: "command", command: { command: "playTrack", trackId: 11 } }); await tick();
+    expect(worker.view().queue.map((q) => q.trackId)).toEqual([12]);
+    off.receive({ type: "ended" }); await tick();
+    expect(off.last<{ stream: { trackId: number } }>("load")!.stream.trackId).toBe(12);
+    off.receive({ type: "ended" }); await tick();
+    expect(feed.last<{ key: string }>("needItem")!.key).toBe("t2");
+    expect(off.all<{ stream: { trackId: number } }>("load").filter((m) => m.stream.trackId === 12).length).toBe(1);
+  });
+});
 });
