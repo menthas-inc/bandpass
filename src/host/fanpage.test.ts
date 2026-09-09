@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { Window } from "happy-dom";
-import { activeGrid, activeGridWidth, artistUrl, findFanContainer, gridCards, interceptGridPlay, isFanPageUrl, isOwnPage, observeGrids, pressCollectors, readFanPageData, toolbarAnchor, treatCard, collectorsOpen } from "./fanpage";
+import { activeGrid, activeGridWidth, artistUrl, findFanContainer, gridCards, interceptGridPlay, isFanPageUrl, isOwnPage, observeGrids, pressCollectors, readFanPageData, toolbarAnchor, treatCard, collectorsOpen, extrasAnchor } from "./fanpage";
 
 const fx = (f: string) => readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__", f), "utf8");
 function page(html = fx("wishlist.html"), url = "https://bandcamp.com/fan/wishlist", blob?: string) {
@@ -301,6 +301,39 @@ describe("treatCard positions the art and collectorsOpen reads Bandcamp's list (
     expect(collectorsOpen(card)).toBe(false);
     deets!.style.display = "block";
     expect(collectorsOpen(card)).toBe(true);
+  });
+});
+
+describe("the collection tab's cards (2026-09-09: they keep their details in .collection-item-details-container)", () => {
+  const toCollection = () => {
+    document.body.innerHTML = fx("wishlist.html");
+    const container = findFanContainer(document)!;
+    for (const li of container.querySelectorAll("#grid-tabs li")) li.classList.toggle("active", li.getAttribute("data-tab") === "collection");
+    container.querySelector("#wishlist-grid")!.classList.remove("active");
+    container.querySelector("#collection-grid")!.classList.add("active");
+    return container;
+  };
+  it("a collection card is a GridCard: its details block is the collection one, the tagline is found inside it, the hidden-items card is not in the list", () => {
+    const container = toCollection();
+    const grid = activeGrid(container)!;
+    expect(grid.tab).toBe("collection");
+    const cards = gridCards(grid.list);
+    expect(cards.map((c) => c.key)).toEqual(["t8800000001"]);
+    expect(cards[0]!.details.classList.contains("collection-item-details-container")).toBe(true);
+    expect(cards[0]!.tagline?.classList.contains("collection-item-fav-track")).toBe(true);
+    expect(cards[0]!.actions).not.toBeNull();
+    expect(cards[0]!.collectedByHeader).not.toBeNull();
+  });
+  it("extrasAnchor is the tagline itself when it is a direct child of the details, and the details' child that holds it when it is nested", () => {
+    const container = toCollection();
+    const col = gridCards(activeGrid(container)!.list)[0]!;
+    const anchor = extrasAnchor(col)!;
+    expect(anchor.parentElement).toBe(col.details);
+    expect(anchor.tagName).toBe("SPAN");
+    expect(anchor.contains(col.tagline!)).toBe(true);
+    document.body.innerHTML = fx("wishlist.html");
+    const wl = gridCards(activeGrid(findFanContainer(document)!)!.list)[0]!;
+    expect(extrasAnchor(wl)).toBe(wl.tagline);
   });
 });
 });

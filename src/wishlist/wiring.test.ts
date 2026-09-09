@@ -176,6 +176,19 @@ describe("startFanPage (005 D4, D5, D6)", () => {
     await new Promise((r) => setTimeout(r, 400));
     expect(document.querySelectorAll(TOOLBAR_HOST_SELECTOR).length).toBe(1);
   });
+  it("the collection tab's cards are treated too (2026-09-09): its one card gets extras and art hosts and the toolbar counts the collection", async () => {
+    const container = findFanContainer(document)!;
+    for (const li of container.querySelectorAll("#grid-tabs li")) li.classList.toggle("active", li.getAttribute("data-tab") === "collection");
+    container.querySelector("#wishlist-grid")!.classList.remove("active");
+    container.querySelector("#collection-grid")!.classList.add("active");
+    start();
+    await tick(6);
+    const card = container.querySelector<HTMLElement>("#collection-items li.collection-item-container")!;
+    expect(card.querySelector(EXTRAS_HOST_SELECTOR)).not.toBeNull();
+    expect(card.querySelector(ART_HOST_SELECTOR)).not.toBeNull();
+    expect(card.querySelector(EXTRAS_HOST_SELECTOR)!.parentElement!.classList.contains("collection-item-details-container")).toBe(true); // before the span that holds the tagline, not inside it
+    expect(document.querySelector(TOOLBAR_HOST_SELECTOR)!.shadowRoot!.textContent).toContain("1646 items");
+  });
   it("stop removes the toolbar, every host and every inline style, and disconnects the player", async () => {
     const h = start();
     await tick();

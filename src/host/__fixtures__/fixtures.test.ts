@@ -109,10 +109,12 @@ describe("recorded fixtures are redacted (AC-3, AC-14, AC-15)", () => {
     expect(html).toContain('id="wishlist-grid" class="grid active');
     expect(html).toContain("show-more");
     expect(html.match(/bes-/g)?.length ?? 0).toBeGreaterThan(0);
-    // Ten real wishlist cards plus one synthetic card inside #hidden-items that must never be treated (005 review).
-    expect(html.match(/class="collection-item-container/g)?.length).toBe(11);
+    // Ten real wishlist cards, one synthetic card inside #hidden-items that must never be treated (005 review), and one
+    // hand-built collection card with the collection tab's own anatomy (2026-09-09).
+    expect(html.match(/class="collection-item-container/g)?.length).toBe(12);
+    expect(html.match(/class="collection-item-details-container"/g)?.length).toBe(1);
     expect(html).toContain("item-details-container"); expect(html).toContain("collection-item-fav-track"); expect(html).toContain("track_play_auxiliary");
-    expect(html.match(/data-tralbumtype="t"/g)?.length).toBe(1);
+    expect(html.match(/data-tralbumtype="t"/g)?.length).toBe(2); // one wishlist track card, the collection card
     expect(html.match(/data-ispurchasable="false"/g)?.length).toBe(1);
     expect(html.match(/collection-item-actions wishlisted purchased/g)?.length).toBe(1);
     expect(html).not.toMatch(/data-token="\d{6,}/); expect(html).not.toContain("recipient=H");

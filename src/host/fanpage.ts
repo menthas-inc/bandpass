@@ -190,7 +190,8 @@ const CARD = ":scope > li.collection-item-container[data-tralbumtype][data-tralb
 const ART = ".collection-item-art-container";
 const PLAY_ANCHOR = "a.track_play_auxiliary";
 const PLAY_WIDGET = ".item_link_play";
-const DETAILS = ".item-details-container";
+// The wishlist's cards keep their details in `.item-details-container`; the collection's in `.collection-item-details-container` (2026-09-09).
+const DETAILS = ".item-details-container, .collection-item-details-container";
 const TAGLINE = ".collection-item-fav-track";
 const ACTIONS = ".collection-item-actions";
 const COLLECTED_HEADER = ".collected-by > .collected-by-header";
@@ -305,6 +306,17 @@ export function treatCard(card: GridCard, on: boolean): void {
 }
 function isStatic(el: HTMLElement): boolean {
   try { const p = el.ownerDocument.defaultView?.getComputedStyle(el).position; return !p || p === "static"; } catch { return true; }
+}
+
+/**
+ * Where the extras host goes: before the tagline when it is a direct child of the details block (the wishlist),
+ * otherwise before the details' own child that holds it (the collection nests it in `span > .knockout-container`,
+ * beside the owner's edit box, which is not ours to sit in). Null when there is no tagline: prepend to the details.
+ */
+export function extrasAnchor(card: GridCard): Element | null {
+  let el: Element | null = card.tagline;
+  while (el && el.parentElement !== card.details) el = el.parentElement;
+  return el;
 }
 
 const COLLECTORS_DETAILS = ".deets";

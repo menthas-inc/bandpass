@@ -9,7 +9,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { WishlistExtras } from "@kit/WishlistExtras/WishlistExtras";
 import { NowPlayingCover, StoryBadge } from "@kit/FeedMarks/FeedMarks";
-import { treatCard, type GridCard } from "../host/fanpage";
+import { extrasAnchor, treatCard, type GridCard } from "../host/fanpage";
 
 export const EXTRAS_HOST_SELECTOR = '[data-bandpass="wl-extras"]';
 export const ART_HOST_SELECTOR = '[data-bandpass="wl-art"]';
@@ -194,7 +194,8 @@ export function startCards(deps: CardsDeps): CardsHandle {
     extrasHost.setAttribute("data-bandpass", "wl-extras");
     watchTrust(extrasHost);
     const extrasRoot = createRoot(extrasHost.attachShadow({ mode: "open" }));
-    if (card.tagline) card.tagline.before(extrasHost);
+    const anchor = extrasAnchor(card);
+    if (anchor) anchor.before(extrasHost);
     else card.details.prepend(extrasHost);
 
     let artHost: HTMLElement | null = null;
