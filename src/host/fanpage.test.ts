@@ -68,21 +68,25 @@ describe("the grids (005 AC-1)", () => {
     doc.querySelector('#grid-tabs li[data-tab="followers"]')!.classList.add("active");
     expect(activeGrid(root)).toBeNull();
   });
-  it("observeGrids fires once for a wrapper's class flip and once for a card appended, scoped to the container", async () => {
+  it("observeGrids fires for a wrapper's class flip and for a card appended, scoped to the container, and stops when told", async () => {
     const doc = page();
     const root = findFanContainer(doc)!;
     const cb = vi.fn();
+    const settle = () => new Promise((r) => setTimeout(r, 30));
     const stop = observeGrids(root, cb, 0);
     doc.querySelector("#collection-grid")!.classList.add("active");
-    await new Promise((r) => setTimeout(r, 5));
+    await settle();
+    expect(cb.mock.calls.length).toBeGreaterThanOrEqual(1);
+    const before = cb.mock.calls.length;
     const li = doc.createElement("li"); li.className = "collection-item-container";
     doc.querySelector("#wishlist-items ol")!.append(li);
-    await new Promise((r) => setTimeout(r, 5));
-    expect(cb.mock.calls.length).toBeGreaterThanOrEqual(2);
+    await settle();
+    expect(cb.mock.calls.length).toBeGreaterThan(before);
     stop();
+    const after = cb.mock.calls.length;
     doc.querySelector("#wishlist-items ol")!.append(doc.createElement("li"));
-    await new Promise((r) => setTimeout(r, 5));
-    expect(cb.mock.calls.length).toBeLessThanOrEqual(3);
+    await settle();
+    expect(cb.mock.calls.length).toBe(after);
   });
 });
 
