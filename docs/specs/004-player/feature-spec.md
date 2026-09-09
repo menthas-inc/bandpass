@@ -73,7 +73,7 @@ Off: audio stops and unloads, the offscreen document closes, the bar, spacer, ma
 
 ## Out of scope
 
-The bar outside the feed page, volume, lyrics, downloads, custom artist domains, "update run" when the feed's order changes mid-run (press play again), the server (005). The follow toggle was out of scope at shipping and added the same day (item 6a, AC-19).
+The bar outside the feed page, volume, lyrics, downloads, custom artist domains, "update run" when the feed's order changes mid-run (press play again), the server (006, account and sync; 005 became the wishlist on 2026-09-09). The follow toggle was out of scope at shipping and added the same day (item 6a, AC-19).
 
 ## Decided at clarification (2026-09-08)
 

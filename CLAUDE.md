@@ -87,4 +87,4 @@ Short list. Add to it when something costs real time.
 
 ## Status
 
-Specs 001 (scaffold), 002 (feed data), 003 (rail and marks) and 004 (the player) shipped 2026-09-08. Next: 005 account and sync (`docs/specs/README.md`). `pnpm dev` watches and reloads the content script on its own; the person loads `dist/chrome-mv3-dev` unpacked. The open technical calls are at the bottom of `docs/tech/decisions.md`.
+Specs 001 (scaffold), 002 (feed data), 003 (rail and marks) and 004 (the player) shipped 2026-09-08. In progress: 005 the wishlist and collection grids (`docs/specs/005-wishlist/`). Then 006 account and sync (`docs/specs/README.md`). `pnpm dev` watches and reloads the content script on its own; the person loads `dist/chrome-mv3-dev` unpacked. The open technical calls are at the bottom of `docs/tech/decisions.md`.

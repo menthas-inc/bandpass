@@ -51,4 +51,5 @@ Not a roadmap, just the order the open questions in `docs/tech/decisions.md` nee
 2. **The feed adapter.** Stories and page data from the feed, the older-stories call, the collection summary, the wishlist toggle, all against the captured fixture. Plus the background scheduler, its first task (album track counts) and the per-release cache, with the scheduler defaults as acceptance criteria.
 3. **Feed marks and the rail.** `StoryBadge`, `TrackCount`, `FeedReceipt` and `FilterRail` over the adapter: reorder, range, filters, "Who bought", `New only` with its seen store. Closes the seen-rule and ranking-window decisions.
 4. **The player.** `PlayerBar`, `Scrubber`, `QueueDrawer`, `AlbumDrawer`, and playback continuity across navigation. Closes the continuity decision.
-5. **Account and sync.** Our own login, the local-first store, the server contract. Nothing above needs it.
+5. **The wishlist and collection grids.** The feed's player on the fan page, every card expanded to its tracks, one-press buying at the minimum, supporters on the art (taken 2026-09-09; account and sync moved to 006).
+6. **Account and sync.** Our own login, the local-first store, the server contract. Nothing above needs it.
