@@ -1,5 +1,5 @@
 // Glue inside the content script: the scheduler executor, the art marks, the
-// rail with its receipt, and the seen observer, all behind the two switches.
+// rail, the receipt above the story list, and the seen observer, all behind the two switches.
 import { browser } from "wxt/browser";
 import type { PageData } from "../host/pagedata";
 import { findStoryList, findNewReleases, newReleases, isShown } from "../host/feed";
@@ -21,6 +21,7 @@ import { formatMoney } from "../host/cart";
 import { CartFlow } from "../player/cartFlow";
 import { onStateChanged, readState } from "../scheduler/store";
 import { jobRow, trackJob, type Job } from "../scheduler/job";
+import { mountReceipt, type ReceiptHandle } from "./receiptMount";
 import type { SchedulerState } from "../scheduler/queue";
 import { stories } from "../host/feed";
 import type { PlayerView } from "../messages";
@@ -236,14 +237,15 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
     tiles,
   }));
 
-  // The rail (receipt inside it) and the seen observer.
+  // The rail, the receipt above the story list, and the seen observer.
   const list = findStoryList(doc);
   let rail: RailHandle | null = null;
+  let receipt: ReceiptHandle | null = null;
   if (list) {
     const controller = new RailController({
       doc, list, fanId, holder, newestStoryDate: pageData.newestStoryDate, info,
       playing: playingNow,
-      render: () => rail?.refresh(),
+      render: () => { rail?.refresh(); receipt?.refresh(); },
       onBusy: (busy) => { rebuilding = busy; if (!busy) void updateState((s) => s).catch(() => undefined); /* wakes the executor */ },
       // After a Rebuild the page has scrolled to the bottom loading cards; go all the way back up.
       scrollToReceipt: () => { try { window.scrollTo(0, 0); } catch { /* fine */ } },
@@ -266,9 +268,10 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
     const onPlayingForRail = () => { const key = view?.current?.storyKey; if (key !== lastPlayingKey) { lastPlayingKey = key; controller.playingChanged(); } };
     viewListeners.add(onPlayingForRail);
     cleanups.push(() => { viewListeners.delete(onPlayingForRail); });
-    rail = mountRail(doc, RailView, (width) => ({ rail: { ...controller.railProps(), width, background: backgroundRow() }, receipt: controller.receiptProps() }), getURL);
+    rail = mountRail(doc, RailView, (width) => ({ rail: { ...controller.railProps(), width, background: backgroundRow() } }), getURL);
+    receipt = mountReceipt(doc, () => controller.receiptProps(), getURL);
     void controller.start().catch((e) => { if (import.meta.env.DEV) console.debug(`[bandpass] rail start failed: ${(e as Error).name}: ${(e as Error).message}`); });
-    cleanups.push(() => { controller.stop(); rail?.unmount(); });
+    cleanups.push(() => { controller.stop(); rail?.unmount(); receipt?.unmount(); });
     // Bandcamp's own player: its plays still mark seen unless Bandpass owns play; and when it starts, Bandpass pauses.
     cleanups.push(observePlayback(doc, (key) => { void markSeen(fanId, key, Math.floor(Date.now() / 1000)).catch(() => undefined); }, {
       seenEnabled: () => !(view?.current && view.playing),

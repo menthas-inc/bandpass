@@ -70,11 +70,10 @@ describe("FilterRail accessibility (003 AC-4)", () => {
     const { container } = render(<div><FollowedNote following={3} /><FollowedNote following={1} /></div>);
     expect(container.textContent).toBe("+2 more you follow");
   });
-  it("footer always reads Rebuild feed (filled when dirty), Cancel scan while scanning; undo replaces Mark all as seen; the receipt rides inside", () => {
+  it("footer always reads Rebuild feed (filled when dirty), Cancel scan while scanning; undo replaces Mark all as seen", () => {
     const onApply = vi.fn(), onCancel = vi.fn(), onUndo = vi.fn();
-    const { getByText, rerender, queryByText, container } = render(<FilterRail {...base} onApply={onApply} onCancel={onCancel} onMarkAllSeen={() => undefined} receipt={<FeedReceipt compact orderLabel="supporters" shown={3} total={3} olderHidden={80} />} />);
+    const { getByText, rerender, queryByText } = render(<FilterRail {...base} onApply={onApply} onCancel={onCancel} onMarkAllSeen={() => undefined} />);
     expect((getByText("Rebuild feed") as HTMLElement).style.background).not.toContain("239");
-    expect(container.textContent).toContain("Reordered by supporters · 3 stories · 80 older hidden");
     rerender(<FilterRail {...base} dirty onApply={onApply} onCancel={onCancel} onMarkAllSeen={() => undefined} />);
     fireEvent.click(getByText("Rebuild feed"));
     expect(onApply).toHaveBeenCalled();
@@ -86,6 +85,19 @@ describe("FilterRail accessibility (003 AC-4)", () => {
     expect(queryByText("Mark all as seen")).toBeNull();
     fireEvent.click(getByText("Undo"));
     expect(onUndo).toHaveBeenCalled();
+  });
+  it("draws the background job directly under the header on the passband, with a pulsing mark (tweak 2026-09-09)", () => {
+    const { container, getByText } = render(<FilterRail {...base} background={{ label: "Fetching buyer lists and details", done: 3, of: 12 }} />);
+    const label = getByText(/Fetching buyer lists and details/);
+    const row = label.closest("[data-bandpass-row=background]") as HTMLElement;
+    expect(row).toBeTruthy();
+    expect(row.style.background).toBe("rgba(186, 117, 23, 0.22)");
+    // Before the first switch in document order: the person sees it without scrolling the rail.
+    const first = getByText("Order");
+    expect(row.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(row.querySelector("[data-bandpass-pulse]")).toBeTruthy();
+    expect(row.querySelector("[role=progressbar]")?.getAttribute("aria-valuenow")).toBe("3");
+    expect(container.querySelector("[data-bandpass-row=background]")).toBe(row);
   });
   it("uses the accessible fill on the primary button and bounds its height", () => {
     const { getByText, container } = render(<FilterRail {...base} dirty maxHeight={500} />);
@@ -104,6 +116,21 @@ describe("FeedReceipt and chips (003 AC-11, AC-14)", () => {
     fireEvent.click(getByText("Re-rank"));
     fireEvent.click(getByText("Bandcamp order"));
     expect(onRerank).toHaveBeenCalled();
+    expect(onReset).toHaveBeenCalled();
+  });
+  it("as a toast above the story list: a bordered row on the ground with Bandcamp order drawn as a button (tweak 2026-09-09)", () => {
+    const onReset = vi.fn();
+    const { container, getByText } = render(<FeedReceipt toast orderLabel="supporters" rangeLabel="last 14 days" filtersLabel="unheard only" shown={582} total={630} onReset={onReset} />);
+    const row = container.firstElementChild as HTMLElement;
+    expect(row.style.background.toLowerCase()).toBe("#fdfbf6");
+    expect(row.style.borderLeft).toContain("3px solid");
+    expect(row.style.borderTop).toContain("1px solid");
+    expect(container.textContent).toContain("Reordered by supporters · last 14 days · unheard only · 582 of 630 stories");
+    const reset = getByText("Bandcamp order") as HTMLElement;
+    expect(reset.tagName).toBe("BUTTON");
+    expect(reset.style.minHeight).toBe("32px");
+    expect(reset.style.boxShadow).toContain("inset 0 0 0 1px");
+    fireEvent.click(reset);
     expect(onReset).toHaveBeenCalled();
   });
   it("shows progress in the same node with a cancel, as a live region", () => {

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { Window } from "happy-dom";
-import { albumStories, countStories, findStoryList, hostContainerTop, isFeedUrl, observeStories } from "./feed";
+import { albumStories, countStories, findStoriesHeader, findStoryList, hostContainerTop, isFeedUrl, observeStories } from "./feed";
 
 const fixture = readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/feed.html"), "utf8");
 function feedDocument(html = fixture) {
@@ -166,5 +166,18 @@ describe("stories (003 AC-8, AC-18)", () => {
     expect(stories(list).length).toBe(10);
     expect(countStories(list)).toBe(10);
     expect(stories(list)[0]!.li).toBe(first);
+  });
+});
+
+describe("findStoriesHeader (the receipt's anchor, 2026-09-09)", () => {
+  it("returns the Fan Activity heading inside #stories, the story list's previous sibling", () => {
+    const doc = feedDocument();
+    const h2 = findStoriesHeader(doc);
+    expect(h2?.tagName).toBe("H2");
+    expect(h2?.textContent).toBe("Fan Activity");
+    expect(h2?.nextElementSibling).toBe(findStoryList(doc));
+  });
+  it("is null without the stories block", () => {
+    expect(findStoriesHeader(feedDocument("<div><h2>Fan Activity</h2></div>"))).toBeNull();
   });
 });

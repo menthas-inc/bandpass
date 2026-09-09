@@ -75,8 +75,10 @@ export interface FeedReceiptProps {
   onRerank?: () => void;
   rerankLabel?: string;
   width?: number | string;
-  /** Stacked layout for the rail (text above, actions below). */
+  /** Stacked layout for the rail (text above, actions below). Unused by the feed since 2026-09-09; the receipt is a row above the story list. */
   compact?: boolean;
+  /** The row above the story list (2026-09-09): a 1 px hairline border on the ground, 12 px below, and the reset drawn as a 32 px bordered button. */
+  toast?: boolean;
   onReset?: () => void;
   resetLabel?: string;
 }

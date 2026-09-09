@@ -10,6 +10,8 @@ const STORY_LIST = "ol#story-list";
 // which have no innards (skipped). Never keyed on a `bes-` class (003 review).
 const STORY = ":scope > li.story:has(> .story-innards)";
 const CONTAINER = "#dash-container";
+// The heading over the story list; the receipt mounts before it (tweak 2026-09-09). Bandcamp refills the list, never the heading.
+const STORIES_HEADER = "#stories > h2";
 
 /** Bandcamp's centered content block, measured 2026-09-07. */
 export const HOST_CONTAINER_WIDTH = 975;
@@ -27,6 +29,12 @@ export function isFeedUrl(loc: URL | Location): boolean {
 export function findStoryList(root: ParentNode): HTMLOListElement | null {
   const el = root.querySelector(STORY_LIST);
   return el instanceof HTMLOListElement ? el : null;
+}
+
+/** The "Fan Activity" heading above the story list, the receipt's anchor; null when the page has none. */
+export function findStoriesHeader(root: ParentNode): HTMLElement | null {
+  const el = root.querySelector(STORIES_HEADER);
+  return el instanceof HTMLElement ? el : null;
 }
 
 export function countStories(list: HTMLOListElement): number {

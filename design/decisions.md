@@ -17,6 +17,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 
 ## Log
 
+### 2026-09-09 · The background job moves to the top of the rail and breathes; the receipt is a row above the story list
+**Surface:** Host page (feed); kit (`FilterRail`, `FeedMarks`)
+**Was:** "Fetching buyer lists and details · 12 of 80" sat above the rail's footer in muted text on the ground, easy to miss and, on a short viewport, below the fold of the rail's own scroll. The receipt ("Reordered by supporters · last 14 days · unheard only · 582 of 630 stories" with Bandcamp order) rode inside the rail as its first row, compact.
+**Is:** The job is the row directly under the header (mark, wordmark, count): the passband fill, a mark that pulses in opacity at 1.4 s (Web Animations API from the component, no keyframes, still under reduced motion), the label at 500 in ink, the count in mono, the 2 px ochre progress on a white track. The receipt is a row above Bandcamp's "Fan Activity" heading at the story column's 645 px: a 1 px hairline border on the ground with the ochre left edge (tier 2), 12 px below it, the text at 13 px, Bandcamp order drawn as a 32 px bordered button; present only while something is reordered or filtered, so an untouched feed shows nothing. Rebuild's progress and Cancel use the same node. `FilterRail` loses its `receipt` slot; `FeedReceipt` gains `toast`.
+**Why:** The person, 2026-09-09: the indicator must make it immediately clear Bandpass is still working, and the person must see at the top of the feed that the order is ours, with the way back one press away. This is also the kit's original placement for the receipt (1A: `FeedReceipt` above the story list); it moved into the rail in 003 to stick with the rail and now moves back.
+**Design system impact:** `FilterRail`: remove `receipt`, move the background row under the header with the passband fill and the pulsing mark (update the card and the overview frame). `FeedMarks`: add `toast` to `FeedReceipt` and render the overview's receipt with it. None to the brand.
+
 ### 2026-09-09 · The rail's story filters join the switch block at the top
 **Surface:** Host page (the feed rail); kit
 **Was:** Two places did one job: Unheard only and New releases only were switch rows above Order, while Not in my collection, Purchasable and Albums only sat in an "Only show" section of checkbox options below Range, without counts. With no fan list loaded the scroll region ended mid-row, so "Not in my collection" showed cut off above the background line.

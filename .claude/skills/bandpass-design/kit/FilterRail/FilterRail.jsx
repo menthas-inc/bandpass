@@ -76,11 +76,48 @@ function FanRow({ fan, onToggle, onOnly }) {
   );
 }
 
+/* The mark that breathes while the queue works: opacity through the Web Animations API,
+   so the component still ships no stylesheet and no keyframes; still under reduced motion. */
+function PulsingMark({ size = 14 }) {
+  const ref = React.useRef(null);
+  React.useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof el.animate !== 'function') return undefined;
+    if (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+    const a = el.animate([{ opacity: 1 }, { opacity: .25 }, { opacity: 1 }], { duration: 1400, iterations: Infinity, easing: 'ease-in-out' });
+    /* Cancelling rejects `finished`; nobody waits on it. */
+    if (a.finished && typeof a.finished.catch === 'function') a.finished.catch(() => undefined);
+    return () => { try { a.cancel(); } catch { /* already gone */ } };
+  }, []);
+  return <span ref={ref} data-bandpass-pulse="" style={{ display: 'flex', flexShrink: 0 }}><IconMark size={size} /></span>;
+}
+
+/* The background queue as one row directly under the header (moved from above the footer
+   2026-09-09, the person's call: it has to be seen without scrolling the rail): the passband
+   fill and a pulsing mark say "still working"; the label and the count say what and how far. */
+function BackgroundRow({ background }) {
+  const pct = background.of ? Math.min(100, Math.round((background.done / background.of) * 100)) : 0;
+  return (
+    <div data-bandpass-row="background" style={{ padding: '9px 11px 0', background: BP.passband, borderBottom: RULE, flexShrink: 0 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <PulsingMark size={14} />
+        <div style={{ font: `500 12px/1.35 ${BP.ui}`, color: BP.ink, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>
+          {background.label} · <span style={{ ...numeric, color: BP.ink }}>{background.done} of {background.of}</span>
+        </div>
+      </div>
+      <div role="progressbar" aria-label={background.label} aria-valuemin="0" aria-valuemax={background.of} aria-valuenow={background.done}
+        style={{ height: 2, marginTop: 7, marginBottom: 9, background: 'rgba(255,255,255,0.6)' }}>
+        <div style={{ height: '100%', width: `${pct}%`, background: BP.ochre, transition: 'width 240ms' }}></div>
+      </div>
+    </div>
+  );
+}
+
 /* Lives in the 232 px of dead gutter at 1440, so the host's 975 px block never moves.
    Only Order and Range set `dirty`: they need more of the feed than the page holds.
    Filters, fans and New only apply live. */
 export function FilterRail({
-  width = 274, maxHeight, receipt, orders = [], order, ranges = [], range, filters = [],
+  width = 274, maxHeight, orders = [], order, ranges = [], range, filters = [],
   newOnly = false, newCount, onNewOnly, releasesOnly = false, releasesCount, onReleasesOnly,
   fans = [], fanListHeight = 196, otherFans = 0, otherCount = 0, otherOn = true,
   shown = 0, total = 0, dirty = false,
@@ -100,7 +137,7 @@ export function FilterRail({
         </div>
         <span style={{ ...numeric, color: BP.ochre }}>{shown}</span>
       </div>
-      {receipt ? <div style={{ flexShrink: 0, borderBottom: RULE }}>{receipt}</div> : null}
+      {background ? <BackgroundRow background={background} /> : null}
       <div style={{ overflowY: 'auto', flex: '1 1 auto', minHeight: 0 }}>
         {onNewOnly || onReleasesOnly || filters.length ? (
           <div>
@@ -141,17 +178,6 @@ export function FilterRail({
           ) : null}
         </React.Fragment> : null}
       </div>
-      {background ? (
-        <div style={{ padding: '8px 11px 0', borderTop: RULE, flexShrink: 0 }}>
-          <div style={{ font: `400 12px/1.35 ${BP.ui}`, color: BP.muted, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-            {background.label} · <span style={{ ...numeric, color: BP.ink }}>{background.done} of {background.of}</span>
-          </div>
-          <div role="progressbar" aria-label={background.label} aria-valuemin="0" aria-valuemax={background.of} aria-valuenow={background.done}
-            style={{ height: 2, marginTop: 6, marginBottom: 8, background: BP.passbandSoft }}>
-            <div style={{ height: '100%', width: `${background.of ? Math.min(100, Math.round((background.done / background.of) * 100)) : 0}%`, background: BP.ochre, transition: 'width 240ms' }}></div>
-          </div>
-        </div>
-      ) : null}
       {onMarkAllSeen || undo ? (
         <div style={{ padding: '8px 11px', borderTop: RULE, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
           {undo

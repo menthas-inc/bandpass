@@ -1,8 +1,6 @@
 export interface FilterRailProps {
   /** 274 px since 2026-09-08 (was 216, then 238). */
   width?: number;
-  /** The receipt (or Rebuild's progress) rendered as the rail's first row, so it sticks with the rail. */
-  receipt?: JSX.Element | null;
   /** Viewport-bounded height; the middle scrolls, header and footer stay. */
   maxHeight?: number | string;
   orders?: Array<{ id: string; label: string; count?: number | string }>;
@@ -40,7 +38,7 @@ export interface FilterRailProps {
   /** While Rebuild runs: the footer button reads "Cancel scan" and the live region reads the progress. */
   scanning?: { label: string; done: number; of: number };
   onCancel?: () => void;
-  /** The background queue as one job, in its own row above the footer: a label, done of total, a 2 px ochre progress. Null or omitted hides the row. */
+  /** The background queue as one job, in its own row directly under the header (moved from above the footer 2026-09-09): the passband fill, a pulsing mark, a label, done of total, a 2 px ochre progress. Null or omitted hides the row. The receipt no longer rides in the rail; it is a row above the story list (`FeedReceipt` with `toast`). */
   background?: { label: string; done: number; of: number } | null;
   /** Shown in its own row above the footer while an undo is available; replaces Mark all as seen. */
   undo?: { label: string; onUndo: () => void };
