@@ -25,7 +25,8 @@ class FakePort {
 const adds: unknown[] = [];
 vi.mock("../host/cart", async (orig) => ({ ...(await orig<typeof import("../host/cart")>()), addToCart: vi.fn(async (item: unknown) => { adds.push(item); return { ok: true, value: { id: 1, syncNum: 2 } }; }) }));
 // The play-time release call, answered from memory: the run and the item message are what is under test, not the network.
-vi.mock("../host/streams", async (orig) => ({ ...(await orig<typeof import("../host/streams")>()), fetchStreams: vi.fn(async (type: "a" | "t", id: number, bandId: number) => ({ ok: true, value: { type, id, albumId: id, bandId, title: "Rel", artist: "Band", artId: 1, label: "", releaseDate: 0, featuredTrackId: 101, streamingLimit: 0, releaseUrl: null, price: 7, currency: "USD", purchasable: true, tracks: [101, 102, 103].map((tid, i) => ({ id: tid, num: i + 1, title: ["One", "Two", "Three"][i]!, duration: 100 - i * 10, streamable: true, url: `https://t4.bcbits.com/stream/x/mp3-128/${tid}`, price: 1 })) } })) }));
+// The card's featured track is the release's third track, so a press that means "the whole album" must start at 101, not at the featured one.
+vi.mock("../host/streams", async (orig) => ({ ...(await orig<typeof import("../host/streams")>()), fetchStreams: vi.fn(async (type: "a" | "t", id: number, bandId: number) => { const featured = readFanPageData(document)?.featured.get(`${type}${id}`)?.trackId ?? 103; return { ok: true, value: { type, id, albumId: id, bandId, title: "Rel", artist: "Band", artId: 1, label: "", releaseDate: 0, featuredTrackId: featured, streamingLimit: 0, releaseUrl: null, price: 7, currency: "USD", purchasable: true, tracks: [101, 102, featured].map((tid, i) => ({ id: tid, num: i + 1, title: ["One", "Two", "Three"][i]!, duration: 100 - i * 10, streamable: true, url: `https://t4.bcbits.com/stream/x/mp3-128/${tid}`, price: 1 })) } }; }) }));
 const releaseFor = (key: string, id: number, bandId: number): Release => ({ key, type: "a", id, albumId: id, bandId, title: "Rel", artist: "Band", trackCount: 3, artId: 1, label: "", releaseDate: 0, price: 7, currency: "USD", purchasable: true, tracks: [{ id: 101, title: "One", duration: 100, num: 1, price: 1 }, { id: 102, title: "Two", duration: 90, num: 2, price: 1 }, { id: 103, title: "Three", duration: 80, num: 3, price: 1 }] });
 const tick = (n = 4) => Array.from({ length: n }).reduce<Promise<void>>((p) => p.then(() => new Promise((r) => setTimeout(r, 0))), Promise.resolve());
 
@@ -61,11 +62,12 @@ describe("startFanPage (005 D4, D5, D6)", () => {
     expect(sr.textContent).toContain("16 items"); // the page data's total, not the ten cards in the DOM
     (Array.from(sr.querySelectorAll("button")).find((b) => /Play all/.test(b.textContent ?? "")) as HTMLElement).click();
     await tick(10);
-    const play = port.last<{ run: Array<{ key: string }>; cursor: number; expand?: boolean }>("play");
+    const play = port.last<{ run: Array<{ key: string }>; cursor: number; expand?: boolean; current: { trackId: number } }>("play");
     expect(play).toBeTruthy();
     expect(play.expand).toBe(true);
     expect(play.cursor).toBe(0);
     expect(play.run.length).toBe(10);
+    expect(play.current.trackId).toBe(101); // the whole album from its first track, not the featured one
   });
   it("a track row press plays that card from that track; the playing card carries the cover; the toolbar reads Pause all and playing n of k", async () => {
     const container = findFanContainer(document)!;

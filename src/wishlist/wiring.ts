@@ -173,7 +173,8 @@ export function startFanPage(doc: Document, settings: Settings, data: FanPageDat
       if (startTrackId && startTrackId !== c.trackId && c.tracks.some((t) => t.trackId === startTrackId)) { client.command({ command: "playTrack", trackId: startTrackId }); return; }
       client.command({ command: view!.playing ? "pause" : "resume" }); return;
     }
-    void client.play(card, cards(), { expand: true, ...(startTrackId ? { startTrackId } : {}) });
+    // 0 means the first track: on the grids a card press plays the whole release from the top, not from the featured track.
+    void client.play(card, cards(), { expand: true, startTrackId });
   };
   const playAll = () => {
     const c = view?.current;

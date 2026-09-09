@@ -269,15 +269,16 @@ describe("PlayerWorker (004)", () => {
     feed.receive({ type: "play", fanId: 1, run: [runItem("a900", "a", 900, 10), runItem("t2", "t", 2, 2)], cursor: 0, current: album, streams: [stream(10), stream(11)], expand: true });
     await tick();
     expect(worker.view().run).toMatchObject({ length: 2, cursor: 0, expand: true });
-    feed.receive({ type: "command", command: { command: "queue", item: track(50) } }); await tick();
+    feed.receive({ type: "command", command: { command: "queue", item: { ...track(50), albumId: 1 } } }); await tick();
+    // The album's rest is queued at play (2026-09-09), so the person's queued item follows it.
+    expect(worker.view().queue.map((q) => q.trackId)).toEqual([11, 50]);
+    off.receive({ type: "ended" }); await tick();
+    expect(off.last<{ stream: { trackId: number } }>("load")!.stream.trackId).toBe(11); // from memory, no release call
+    expect(feed.types().filter((t) => t === "needItem").length).toBe(0);
     off.receive({ type: "ended" }); await tick();
     const need = feed.last<{ key: string }>("needItem")!;
     expect(need.key).toBe("t50");
-    feed.receive({ type: "item", key: "t50", current: current(50, "t50"), streams: [stream(50)], startTrackId: 50 }); await tick();
-    off.receive({ type: "ended" }); await tick();
-    // Back in the album, track 11 from memory: expansion.
-    expect(off.last<{ stream: { trackId: number } }>("load")!.stream.trackId).toBe(11);
-    expect(feed.types().filter((t) => t === "needItem").length).toBe(1);
+    feed.receive({ type: "item", key: "t50", current: { ...current(50, "t50"), albumId: 1 }, streams: [stream(50)], startTrackId: 50 }); await tick();
     off.receive({ type: "ended" }); await tick();
     expect(feed.last<{ key: string }>("needItem")!.key).toBe("t2");
     feed.receive({ type: "item", key: "t2", current: current(2, "t2"), streams: [stream(2)], startTrackId: 2 }); await tick();
@@ -345,6 +346,27 @@ describe("a track pressed in the album view queues the rest of the album (2026-0
     off.receive({ type: "ended" }); await tick();
     expect(feed.last<{ key: string }>("needItem")!.key).toBe("t2");
     expect(off.all<{ stream: { trackId: number } }>("load").filter((m) => m.stream.trackId === 12).length).toBe(1);
+  });
+});
+
+describe("on the grids every release that becomes current carries its remaining tracks in the queue (2026-09-09)", () => {
+  it("an expanded run's first release queues its rest at once, the next card is asked from its first track and queues its rest when it lands", async () => {
+    feed.receive({ type: "play", fanId: 1, run: [runItem("a900", "a", 900, 10), runItem("a901", "a", 901, 21)], cursor: 0, current: current(10, "a900", [track(10, 1), track(11, 2), track(12, 3)]), streams: [stream(10), stream(11), stream(12)], expand: true }); await tick();
+    expect(worker.view().queue.map((q) => q.trackId)).toEqual([11, 12]);
+    off.receive({ type: "ended" }); await tick();
+    off.receive({ type: "ended" }); await tick();
+    expect(worker.view().queue).toEqual([]);
+    off.receive({ type: "ended" }); await tick();
+    const need = feed.last<{ key: string; startTrackId: number }>("needItem")!;
+    expect(need.key).toBe("a901");
+    expect(need.startTrackId).toBe(0); // the grid plays a release from its first track, not the featured one
+    const t = (id: number, num: number) => ({ ...track(id, num), albumId: 901 });
+    feed.receive({ type: "item", key: "a901", current: { ...current(20, "a901", [t(20, 1), t(21, 2), t(22, 3)]), albumId: 901 }, streams: [stream(20), stream(21), stream(22)], startTrackId: 20 }); await tick();
+    expect(worker.view().queue.map((q) => q.trackId)).toEqual([21, 22]);
+  });
+  it("a plain feed run queues nothing on its own", async () => {
+    feed.receive({ type: "play", fanId: 1, run: [runItem("a900", "a", 900, 10)], cursor: 0, current: current(10, "a900", [track(10, 1), track(11, 2)]), streams: [stream(10), stream(11)] }); await tick();
+    expect(worker.view().queue).toEqual([]);
   });
 });
 });

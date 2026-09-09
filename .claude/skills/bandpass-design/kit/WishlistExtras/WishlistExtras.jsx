@@ -13,6 +13,7 @@ function Track({ t, playing, state, currency, coarse, onPlay, onBuy }) {
   const [focusWithin, setFocusWithin] = React.useState(false);
   const [focusRing, setFocusRing] = React.useState(false);
   const [buyFocus, setBuyFocus] = React.useState(false);
+  const [buyHov, setBuyHov] = React.useState(false);
   const [armed, setArmed] = React.useState(false);
 
   const settled = state === 'incart';
@@ -73,11 +74,13 @@ function Track({ t, playing, state, currency, coarse, onPlay, onBuy }) {
         {hasBuy ? (
           <button type="button" onClick={handleBuyClick}
             onFocus={handleBuyFocus} onBlur={() => setBuyFocus(false)}
+            onMouseEnter={() => setBuyHov(true)} onMouseLeave={() => setBuyHov(false)}
             aria-label={buyLabel} aria-disabled={settled ? 'true' : undefined}
             style={{
               position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'flex-end',
-              font: `500 11px/1 ${BP.ui}`, border: 0, padding: 0, margin: 0, whiteSpace: 'nowrap',
-              color: BP.ink, background: 'transparent', cursor: settled ? 'default' : 'pointer',
+              font: `500 11px/1 ${BP.ui}`, border: 0, padding: '0 3px', margin: 0, whiteSpace: 'nowrap',
+              /* The fill on hover is what says "button" (the person, 2026-09-09); settled states stay flat. */
+              color: BP.ink, background: buyHov && !settled ? BP.ochreLight : 'transparent', cursor: settled ? 'default' : 'pointer',
               opacity: revealed ? 1 : 0,
               pointerEvents: revealed && armed ? 'auto' : 'none',
               boxShadow: buyFocus ? `inset 0 0 0 2px ${BP.ink}` : 'none',
@@ -111,12 +114,17 @@ function CartRow({ state, price, currency, cartError, onAdd, onViewCart }) {
   return (
     <React.Fragment>
       <div style={row}>
+        {/* Drawn small (the person, 2026-09-09: "much smaller"), pressed large: the button itself is a
+            transparent 44 px hit box and the inner span is the visible control. */}
         <button type="button" onClick={() => { if (!blocked) onAdd?.(); }}
           onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
           aria-busy={pending ? 'true' : undefined} aria-disabled={blocked ? 'true' : undefined}
           style={{
-            font: `500 12.5px/1.3 ${BP.ui}`, border: 0, padding: '6px 10px', minHeight: 44,
-            cursor: blocked ? 'default' : 'pointer', color: BP.ink,
+            display: 'inline-flex', alignItems: 'center', minHeight: 44, padding: 0, margin: 0, border: 0,
+            background: 'transparent', cursor: blocked ? 'default' : 'pointer', color: BP.ink, font: 'inherit', textAlign: 'left',
+          }}>
+          <span style={{
+            font: `500 11px/1.3 ${BP.ui}`, padding: '3px 7px', whiteSpace: 'nowrap',
             /* Filled controls keep ochreLight at rest and on hover — ink on ochreLight clears
                4.5:1, ink on the darker ochre does not (review finding 2). Hover signals with
                an inset ink edge instead. The muted grey is reserved for the unpriced state. */
@@ -124,7 +132,8 @@ function CartRow({ state, price, currency, cartError, onAdd, onViewCart }) {
             boxShadow: !unpriced && hov ? `inset 0 0 0 2px ${BP.ink}` : 'none',
             opacity: unpriced ? .7 : 1,
           }}>
-          {verb}{slot ? <React.Fragment> · {slot}</React.Fragment> : null}
+            {verb}{slot ? <React.Fragment> · {slot}</React.Fragment> : null}
+          </span>
         </button>
         {incart ? (
           <a href="https://bandcamp.com/cart" target="_blank" rel="noopener noreferrer" onClick={onViewCart}

@@ -181,7 +181,7 @@ describe("WishlistExtras cart row (005 AC-9, AC-10)", () => {
     expect(onAdd).not.toHaveBeenCalled();
 
     rerender(<WishlistExtras artist="Band" tracks={[]} cartState="idle" price={7} onAddToCart={onAdd} />);
-    btn = getByText("Add to cart · $7", { selector: "button", exact: false }).closest("button") as HTMLButtonElement;
+    btn = getByText("Add to cart · $7", { selector: "button span", exact: false }).closest("button") as HTMLButtonElement; // the drawn face is a span inside the 44 px button
     expect(btn.hasAttribute("disabled")).toBe(false);
     expect(btn.getAttribute("aria-disabled")).toBeNull();
     fireEvent.click(btn);
@@ -239,11 +239,12 @@ describe("WishlistExtras cart row (005 AC-9, AC-10)", () => {
       <WishlistExtras artist="Band" tracks={[]} cartState="idle" price={7} onAddToCart={() => undefined} />
     );
     const btn = container.querySelector("button") as HTMLButtonElement;
-    const restBackground = btn.style.background;
+    const face = btn.querySelector("span") as HTMLSpanElement; // the drawn control; the button is the transparent hit box
+    const restBackground = face.style.background;
     fireEvent.mouseEnter(btn);
-    expect(btn.style.background).toBe(restBackground); // fill never changes to ochre on hover
-    expect(btn.style.boxShadow).toContain("inset");
-    expect(btn.style.boxShadow).not.toContain(BP.ochre);
+    expect(face.style.background).toBe(restBackground); // fill never changes to ochre on hover
+    expect(face.style.boxShadow).toContain("inset");
+    expect(face.style.boxShadow).not.toContain(BP.ochre);
   });
 });
 
@@ -351,4 +352,26 @@ describe("WishlistToolbar (005 AC-12, AC-16)", () => {
     expect(container.textContent).not.toContain("Newest first");
     expect(container.textContent).not.toContain("Order");
   });
+
+describe("WishlistExtras buy controls after the person's second look (2026-09-09)", () => {
+  afterEach(cleanup);
+  it("the per-track buy takes a filled background on hover so it reads as a button", () => {
+    const { getByLabelText } = render(<WishlistExtras artist="Band" tracks={tracks} trackStates={{ 1: "idle" }} coarse onBuyTrack={() => undefined} />);
+    const buy = getByLabelText("Add Intro to cart for $1") as HTMLButtonElement;
+    expect(buy.style.background === "" || buy.style.background === "transparent").toBe(true);
+    fireEvent.mouseEnter(buy);
+    expect(buy.style.background).not.toBe("transparent");
+    expect(buy.style.background).not.toBe("");
+  });
+  it("the album buy is drawn small inside a 44 px transparent hit box", () => {
+    const { getByText } = render(<WishlistExtras artist="Band" tracks={[]} cartState="idle" price={7} onAddToCart={() => undefined} />);
+    const btn = getByText("Add to cart · $7", { selector: "button *, button", exact: false }).closest("button") as HTMLButtonElement;
+    expect(parseInt(btn.style.minHeight, 10)).toBeGreaterThanOrEqual(44);
+    expect(btn.style.background).toBe("transparent");
+    const inner = btn.querySelector("span") as HTMLSpanElement;
+    expect(inner).not.toBeNull();
+    expect(parseFloat(/(\d+(?:\.\d+)?)px/.exec(inner.style.font)?.[1] ?? "99")).toBeLessThanOrEqual(11.5);
+    expect(inner.style.background).not.toBe("transparent");
+  });
+});
 });

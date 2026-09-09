@@ -17,6 +17,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 
 ## Log
 
+### 2026-09-09 · The album buy is drawn small in a 44 px hit box; the per-track buy fills on hover; a grid card plays from track 1
+**Surface:** Kit (`WishlistExtras`), host page (the grids)
+**Was:** The cart row's button was a 44 px tall filled block, too large beside a 210 px card (the person). The per-track buy was flat text in the row's end slot with no hover fill, so it did not read as a button (the person). A card press on the grid started at the featured track.
+**Is:** The cart row's `<button>` is a transparent 44 px hit box; the visible control is an inner `<span>` in `500 11px` with `3px 7px` padding, `ochreLight` (or the muted rule grey while unpriced), the inset ink edge on hover. The per-track buy takes an `ochreLight` fill on hover (flat once in the cart). A card press, the art, Play all and the run's own advance play a grid release from its first track; the queue holds the release's remaining tracks so Next walks the album and then the grid.
+**Why:** The person's second look at the wishlist (2026-09-09); the 44 px rule kept by the hit box, not the drawn size.
+**Design system impact:** Update `WishlistExtras`'s card: the cart row's button is button-around-span (the button transparent, the span the face); note the per-track buy's hover fill. No token change.
+
 ### 2026-09-09 · After usability run 1: the cover sits on the art, the chip says whether the list is open, a track card has one buy, the count is the grid's
 **Surface:** Host page (wishlist and collection grids)
 **Was:** The playing cover and the chip's host were absolutely positioned inside Bandcamp's art container, which is `position: static` on the live page, so the host sized to the card (228 × 522 px): a grey wash over the whole card, the pause glyph over the title, and every control on the playing card unreachable. The chip pressed Bandcamp's collectors link but told nothing about the list's state. A track card offered the same purchase twice (the row's buy and the cart row). The toolbar counted the cards in the DOM (a batch of 20) rather than the grid.

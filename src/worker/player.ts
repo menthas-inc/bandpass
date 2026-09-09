@@ -138,6 +138,7 @@ export class PlayerWorker {
         this.record = { version: 1, fanId: m.fanId, run: { items: m.run, cursor: m.cursor, ...(m.expand ? { expand: true } : {}) }, played: [m.current.storyKey], queue: kept, history: r?.fanId === m.fanId ? r.history : [], current: m.current, position: 0, playing: false, restored: false, updatedAt: this.now() };
         this.playedKeys = new Set([m.current.storyKey]); this.detour = null;
         this.streams.clear(); this.setStreams(m.streams); this.note = null; this.skips = 0; this.waiting = null;
+        if (m.expand) this.queueRest();
         await this.load(m.current.trackId, 0, true);
         return;
       }
@@ -148,6 +149,9 @@ export class PlayerWorker {
         this.record = { ...this.record, current: m.current, position: startAt };
         this.playedKeys.add(m.current.storyKey);
         this.setStreams(m.streams);
+        // On the grids a release that becomes current through the run carries its remaining tracks in the queue (2026-09-09).
+        const r0 = this.record;
+        if (r0.run?.expand && r0.run.items[r0.run.cursor]?.key === m.key) this.queueRest();
         await this.load(m.startTrackId, startAt, true);
         return;
       }
@@ -305,7 +309,17 @@ export class PlayerWorker {
     const item = r.run.items[cursor];
     if (!item) { await this.end(); return; }
     r.run = { ...r.run, cursor };
-    return this.askFor(item.key, item, item.featuredTrackId);
+    // A grid run plays a release from its first track (0 asks the feed for the first streamable); the feed plays the featured one.
+    return this.askFor(item.key, item, r.run.expand ? 0 : item.featuredTrackId);
+  }
+
+  /** The current release's tracks after the current one go to the front of the queue, replacing any of that release's already there. */
+  private queueRest(): void {
+    const r = this.record; const c = r?.current; if (!r || !c) return;
+    const at = c.tracks.findIndex((t) => t.trackId === c.trackId);
+    if (at < 0) return;
+    const rest = c.tracks.slice(at + 1);
+    r.queue = [...rest, ...r.queue.filter((q) => q.albumId !== c.albumId)].slice(0, 200);
   }
 
   private async playQueueItem(q: QueueItem): Promise<void> {
