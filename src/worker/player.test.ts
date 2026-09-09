@@ -250,6 +250,25 @@ describe("PlayerWorker (004)", () => {
     feed.receive({ type: "item", key: "t4", current: current(4, "t4"), streams: [stream(4)], startTrackId: 4 }); await tick();
     expect(worker.view().run!.cursor).toBe(3);
     expect(worker.view().upcoming.map((u) => u.key)).toEqual(["t5", "t6", "t7", "t8"]);
+    // Step the run by one (the shortcuts, 2026-09-09): the cursor moves and the feed is asked; past the ends nothing happens.
+    feed.receive({ type: "command", command: { command: "runStep", delta: 1 } }); await tick();
+    expect(feed.last<{ key: string }>("needItem")!.key).toBe("t5");
+    feed.receive({ type: "item", key: "t5", current: current(5, "t5"), streams: [stream(5)], startTrackId: 5 }); await tick();
+    expect(worker.view().run!.cursor).toBe(4);
+    feed.receive({ type: "command", command: { command: "runStep", delta: -1 } }); await tick();
+    expect(feed.last<{ key: string }>("needItem")!.key).toBe("t4");
+    feed.receive({ type: "item", key: "t4", current: current(4, "t4"), streams: [stream(4)], startTrackId: 4 }); await tick();
+    expect(worker.view().run!.cursor).toBe(3);
+    const asked = feed.all("needItem").length;
+    feed.receive({ type: "command", command: { command: "runStep", delta: -1 } }); await tick();
+    feed.receive({ type: "command", command: { command: "runStep", delta: -1 } }); await tick();
+    feed.receive({ type: "command", command: { command: "runStep", delta: -1 } }); await tick();
+    feed.receive({ type: "command", command: { command: "runStep", delta: -1 } }); await tick();
+    expect(worker.view().run!.cursor).toBe(0);
+    expect(feed.all("needItem").length).toBe(asked + 3);
+    feed.receive({ type: "item", key: "t1", current: current(1, "t1"), streams: [stream(1)], startTrackId: 1 }); await tick();
+    feed.receive({ type: "command", command: { command: "playRun", key: "t4" } }); await tick();
+    feed.receive({ type: "item", key: "t4", current: current(4, "t4"), streams: [stream(4)], startTrackId: 4 }); await tick();
     // Clear: the explicit queue and the rest of the run go; the current keeps playing and the end follows it.
     feed.receive({ type: "command", command: { command: "queue", item: track(51) } }); await tick();
     feed.receive({ type: "command", command: { command: "clear" } }); await tick();

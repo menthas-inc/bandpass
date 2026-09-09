@@ -244,6 +244,14 @@ export class PlayerWorker {
         r.run = { ...r.run, cursor: idx }; this.detour = null; this.note = null;
         return this.askFor(item.key, item, item.featuredTrackId);
       }
+      case "runStep": {
+        // A step by one card in the run (the shortcuts, 2026-09-09): the same move as a jump in the queue list, by index.
+        if (!r?.run) return;
+        const idx = r.run.cursor + c.delta;
+        const item = r.run.items[idx]; if (!item) return;
+        r.run = { ...r.run, cursor: idx }; this.detour = null; this.note = null; this.skips = 0;
+        return this.askFor(item.key, item, r.run.expand ? 0 : item.featuredTrackId);
+      }
       case "shuffle": if (r) { r.queue = shuffle(r.queue); await this.save(); this.broadcast(); } return;
       case "playQueued": {
         // The queue is a list with a cursor (2026-09-09): a jump moves past what stood before the chosen track; those join the past

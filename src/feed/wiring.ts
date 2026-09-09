@@ -22,6 +22,7 @@ import { CartFlow } from "../player/cartFlow";
 import { onStateChanged, readState } from "../scheduler/store";
 import { jobRow, trackJob, type Job } from "../scheduler/job";
 import { mountReceipt, type ReceiptHandle } from "./receiptMount";
+import { startShortcuts } from "../player/shortcuts";
 import type { SchedulerState } from "../scheduler/queue";
 import { stories } from "../host/feed";
 import type { PlayerView } from "../messages";
@@ -197,6 +198,7 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
   };
   client.start();
   cleanups.push(() => { client.stop(); bar?.unmount(); bar = null; });
+  cleanups.push(startShortcuts(doc, { view: () => view, command: (c) => client.command(c) }));
   if (list0) {
     cleanups.push(interceptPlay(list0, (card) => { pauseHostAudio(doc); void client.play(card); }));
   }

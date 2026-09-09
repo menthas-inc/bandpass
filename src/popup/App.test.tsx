@@ -52,6 +52,16 @@ describe("App", () => {
   });
 });
 
+describe("App shortcuts link (2026-09-09)", () => {
+  afterEach(cleanup);
+  it("offers the options page for the keyboard shortcuts", async () => {
+    const openOptions = vi.fn();
+    render(<App queryPageState={async () => undefined} connectPlayer={() => null} openOptions={openOptions} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Keyboard shortcuts" }));
+    expect(openOptions).toHaveBeenCalled();
+  });
+});
+
 describe("App while loading", () => {
   afterEach(cleanup);
   it("shows no status line and no switch until settings and the tab have answered", async () => {

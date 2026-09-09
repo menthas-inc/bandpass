@@ -57,9 +57,11 @@ export interface AppProps {
   queryHasTab?: () => Promise<boolean>;
   connectPlayer?: () => PopupPort | null;
   openFeed?: () => void;
+  /** The options page (the keyboard shortcuts, 2026-09-09). */
+  openOptions?: () => void;
 }
 
-export function App({ queryPageState = queryActiveTab, querySchedulerStatus = readSchedulerStatus, queryHasTab = anyBandcampTab, connectPlayer: connect = connectPlayer, openFeed = () => { void browser.tabs.create({ url: "https://bandcamp.com/" }); } }: AppProps) {
+export function App({ queryPageState = queryActiveTab, querySchedulerStatus = readSchedulerStatus, queryHasTab = anyBandcampTab, connectPlayer: connect = connectPlayer, openFeed = () => { void browser.tabs.create({ url: "https://bandcamp.com/" }); }, openOptions = () => { void browser.runtime.openOptionsPage(); } }: AppProps) {
   const [settings, setLocal] = useState<Settings | null>(null);
   const [query, setQuery] = useState<Query>({ pending: true });
   const [bg, setBg] = useState<{ status: SchedulerStatus; hasTab: boolean } | null>(null);
@@ -141,6 +143,10 @@ export function App({ queryPageState = queryActiveTab, querySchedulerStatus = re
       <p style={{ margin: "4px 0 0", minHeight: 19, font: `400 13px/1.45 ${BP.ui}`, color: BP.muted }}>
         {bg === null || settings === null ? "" : describeBackground(bg.status, { background: settings.enabled && settings.background, hasTab: bg.hasTab })}
       </p>
+      <button type="button" onClick={openOptions}
+        style={{ display: "block", marginTop: 10, padding: 0, minHeight: 32, font: `500 13px/1.4 ${BP.ui}`, color: BP.ink, background: "transparent", border: 0, cursor: "pointer", textDecoration: "underline", textDecorationColor: BP.ochre, textUnderlineOffset: 3 }}>
+        Keyboard shortcuts
+      </button>
     </div>
   );
 }

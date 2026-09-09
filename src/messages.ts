@@ -91,6 +91,8 @@ export const PlayerCommand = z.discriminatedUnion("command", [
   z.object({ command: z.literal("shuffle") }),
   z.object({ command: z.literal("playQueued"), index: Id }),
   z.object({ command: z.literal("playTrack"), trackId: Id }),
+  /** The shortcuts (2026-09-09): the run's cursor moves by one card and that card is asked for. */
+  z.object({ command: z.literal("runStep"), delta: z.union([z.literal(1), z.literal(-1)]) }),
   /** Drop an upcoming run card from this run (the queue list's remove on a run row). */
   z.object({ command: z.literal("skipRun"), key: StoryKey }),
   /** Jump the run to one of its cards. */

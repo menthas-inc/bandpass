@@ -12,6 +12,7 @@ import { status as schedulerStatus, type SchedulerState } from "../scheduler/que
 import { startExecutor } from "../scheduler/executor";
 import { runTask } from "../feed/tasks";
 import { PlayerClient, type ClientPort } from "../player/client";
+import { startShortcuts } from "../player/shortcuts";
 import { mountBar, type BarHandle } from "../player/bar";
 import { CartFlow } from "../player/cartFlow";
 import type { PlayerView } from "../messages";
@@ -77,6 +78,7 @@ export function startDiscover(doc: Document, settings: Settings, ctx: DiscoverCo
     onNote: (note) => { if (view) { view = { ...view, note }; bar?.render(view); } },
     alive: hooks.alive, onDead: hooks.onDead,
   });
+  cleanups.push(startShortcuts(doc, { view: () => view, command: (c) => client.command(c) }));
 
   // ---- the queue's state, for the loading line (007 fix): read once, then on change, repainting at most twice a second ----
   let schedulerState: SchedulerState | null = null;

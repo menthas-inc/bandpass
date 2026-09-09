@@ -17,6 +17,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 
 ## Log
 
+### 2026-09-09 · An options page for the keyboard shortcuts, and a link to it in the popup
+**Surface:** Options page (new); popup
+**Was:** No options page. The popup ended at the two status lines.
+**Is:** `options.html`, opened in a tab: the mark and wordmark, "Keyboard shortcuts" at 20/500, one explanatory line, then a block on the ground with the ochre top edge holding the master switch, seven rows (action at 15/400, the key as a 44 px bordered mono button that reads "Press a key…" filled ochre-light while it listens, "Also bound to another action" under a clashing row), the digits row as a checkbox, and "Reset to defaults" as a 32 px bordered button. Rows are 44 px with the ochre hairline between them, the popup's switch row repeated. The popup gains one underlined text button, "Keyboard shortcuts", under its status lines.
+**Why:** The person asked for shortcuts that they can change themselves; the popup is too small to hold seven bindings.
+**Design system impact:** A new surface with no kit component yet: the options page is built from the popup's row and switch idiom and the kit's tokens. Add an `OptionsPage` frame to the design system if the surface grows; nothing to the brand.
+
 ### 2026-09-09 · The job row: a working glyph, two lines, a clear button; a Filters header
 **Surface:** Host page (feed rail); kit (`FilterRail`)
 **Was:** The job row under the header (earlier today) pulsed the Bandpass mark, put the label and the count on one line, and ran straight into the switches.

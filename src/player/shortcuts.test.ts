@@ -1,0 +1,88 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { PlayerCommand, PlayerView } from "../messages";
+import { DEFAULT_SHORTCUTS, type Shortcuts } from "../storage/shortcuts";
+import { startShortcuts } from "./shortcuts";
+
+const view = (over: Partial<PlayerView> = {}): PlayerView => ({
+  current: { storyKey: "t1", trackId: 1, albumId: 2, bandId: 3, title: "T", artist: "A", album: "B", artId: 4, duration: 200, num: 1, tracks: [] },
+  position: 60, duration: 200, buffered: 200, playing: true, busy: false, restored: false, needsFeed: false, note: null, queue: [], run: null, history: [], upcoming: [], ...over,
+});
+
+function press(target: EventTarget, key: string, mods: Partial<Pick<KeyboardEventInit, "shiftKey" | "ctrlKey" | "altKey" | "metaKey" | "repeat">> = {}): KeyboardEvent {
+  const e = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, composed: true, ...mods });
+  target.dispatchEvent(e);
+  return e;
+}
+
+describe("keyboard shortcuts on the page (2026-09-09)", () => {
+  let commands: PlayerCommand[]; let v: PlayerView | null; let bindings: Shortcuts; let stop: () => void;
+  beforeEach(() => {
+    document.body.innerHTML = '<input id="q"><div id="e" contenteditable="true"></div><p id="p">text</p>';
+    commands = []; v = view(); bindings = DEFAULT_SHORTCUTS;
+    stop = startShortcuts(document, { view: () => v, command: (c) => commands.push(c), bindings: () => bindings });
+  });
+  afterEach(() => { stop(); document.body.innerHTML = ""; });
+
+  it("does nothing, and lets the page have the key, without a current track", () => {
+    v = view({ current: null });
+    const e = press(document.body, " ");
+    expect(commands).toEqual([]);
+    expect(e.defaultPrevented).toBe(false);
+  });
+  it("space toggles: pause while playing, resume while paused; the key is consumed", () => {
+    const e = press(document.body, " ");
+    expect(commands).toEqual([{ command: "pause" }]);
+    expect(e.defaultPrevented).toBe(true);
+    v = view({ playing: false });
+    press(document.body, " ");
+    expect(commands.at(-1)).toEqual({ command: "resume" });
+  });
+  it("left and right step tracks; up and down step releases in the run", () => {
+    press(document.body, "ArrowRight"); press(document.body, "ArrowLeft"); press(document.body, "ArrowDown"); press(document.body, "ArrowUp");
+    expect(commands).toEqual([{ command: "next" }, { command: "prev" }, { command: "runStep", delta: 1 }, { command: "runStep", delta: -1 }]);
+  });
+  it("shift with left and right seeks 15 seconds, clamped to the track", () => {
+    press(document.body, "ArrowRight", { shiftKey: true });
+    press(document.body, "ArrowLeft", { shiftKey: true });
+    expect(commands).toEqual([{ command: "seek", position: 75 }, { command: "seek", position: 45 }]);
+    v = view({ position: 195 }); press(document.body, "ArrowRight", { shiftKey: true });
+    expect(commands.at(-1)).toEqual({ command: "seek", position: 200 });
+    v = view({ position: 5 }); press(document.body, "ArrowLeft", { shiftKey: true });
+    expect(commands.at(-1)).toEqual({ command: "seek", position: 0 });
+  });
+  it("digits seek to tenths of the track; off when the setting says so; never with a modifier", () => {
+    press(document.body, "7"); press(document.body, "0");
+    expect(commands).toEqual([{ command: "seek", position: 140 }, { command: "seek", position: 0 }]);
+    press(document.body, "7", { metaKey: true });
+    expect(commands.length).toBe(2);
+    bindings = { ...DEFAULT_SHORTCUTS, digitsSeek: false };
+    const e = press(document.body, "7");
+    expect(commands.length).toBe(2);
+    expect(e.defaultPrevented).toBe(false);
+  });
+  it("leaves typing alone: inputs, editable regions, and keys with modifiers that are not bound", () => {
+    press(document.getElementById("q")!, " ");
+    press(document.getElementById("e")!, "ArrowRight");
+    press(document.body, "ArrowRight", { ctrlKey: true });
+    press(document.body, "ArrowRight", { metaKey: true });
+    expect(commands).toEqual([]);
+  });
+  it("a held key repeats seeks but not transport", () => {
+    press(document.body, " ", { repeat: true }); press(document.body, "ArrowRight", { repeat: true });
+    expect(commands).toEqual([]);
+    press(document.body, "ArrowRight", { shiftKey: true, repeat: true });
+    expect(commands).toEqual([{ command: "seek", position: 75 }]);
+  });
+  it("follows the person's bindings and the master switch, and stops listening on stop", () => {
+    bindings = { ...DEFAULT_SHORTCUTS, keys: { ...DEFAULT_SHORTCUTS.keys, nextTrack: "J", toggle: "K" } };
+    press(document.body, "j"); press(document.body, "k"); press(document.body, "ArrowRight");
+    expect(commands).toEqual([{ command: "next" }, { command: "pause" }]);
+    bindings = { ...DEFAULT_SHORTCUTS, enabled: false };
+    press(document.body, " ");
+    expect(commands.length).toBe(2);
+    bindings = DEFAULT_SHORTCUTS;
+    stop();
+    press(document.body, " ");
+    expect(commands.length).toBe(2);
+  });
+});

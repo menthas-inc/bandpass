@@ -1,0 +1,69 @@
+// Keyboard shortcuts on any page where the player is (2026-09-09): one keydown listener
+// in the capture phase, acting only while Bandpass has a current track, never while the
+// person types, and consuming the key only when it did something. The bindings are the
+// person's (the options page); a held key repeats a seek but not the transport.
+import type { PlayerCommand, PlayerView } from "../messages";
+import { ACTIONS, getShortcuts, onShortcutsChanged, type ShortcutAction, type Shortcuts } from "../storage/shortcuts";
+import { describeKey } from "./keys";
+
+export interface ShortcutsDeps {
+  view(): PlayerView | null;
+  command(c: PlayerCommand): void;
+  /** Tests inject the bindings; the wirings let the listener read the store and follow it. */
+  bindings?: () => Shortcuts;
+}
+
+const SEEK_SECONDS = 15;
+const REPEATABLE: ReadonlySet<ShortcutAction> = new Set(["seekForward", "seekBack"]);
+
+function typing(e: Event): boolean {
+  const t = (typeof e.composedPath === "function" ? e.composedPath()[0] : e.target) as Element | null;
+  if (!t || !(t instanceof Element)) return false;
+  const tag = t.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+  return (t as HTMLElement).isContentEditable === true;
+}
+
+function commandFor(action: ShortcutAction, v: PlayerView): PlayerCommand | null {
+  const clamp = (p: number) => Math.max(0, Math.min(v.duration || 0, p));
+  switch (action) {
+    case "toggle": return { command: v.playing ? "pause" : "resume" };
+    case "nextTrack": return { command: "next" };
+    case "prevTrack": return { command: "prev" };
+    case "nextRelease": return { command: "runStep", delta: 1 };
+    case "prevRelease": return { command: "runStep", delta: -1 };
+    case "seekForward": return { command: "seek", position: clamp(v.position + SEEK_SECONDS) };
+    case "seekBack": return { command: "seek", position: clamp(v.position - SEEK_SECONDS) };
+  }
+  return null;
+}
+
+export function startShortcuts(doc: Document, deps: ShortcutsDeps): () => void {
+  let stored: Shortcuts | null = null;
+  const bindings = () => deps.bindings?.() ?? stored;
+  let unsubscribe: () => void = () => undefined;
+  if (!deps.bindings) {
+    void getShortcuts().then((s) => { stored = s; }).catch(() => undefined);
+    try { unsubscribe = onShortcutsChanged((s) => { stored = s; }); } catch { /* no storage events */ }
+  }
+  const onKey = (e: KeyboardEvent) => {
+    try {
+      const b = bindings();
+      if (!b || !b.enabled || e.isComposing || typing(e)) return;
+      const v = deps.view();
+      if (!v?.current) return;
+      const key = describeKey(e);
+      if (!key) return;
+      let cmd: PlayerCommand | null = null;
+      const action = ACTIONS.find((a) => b.keys[a] === key);
+      if (action) { if (e.repeat && !REPEATABLE.has(action)) { e.preventDefault(); return; } cmd = commandFor(action, v); }
+      else if (b.digitsSeek && /^[0-9]$/.test(key) && v.duration > 0) cmd = { command: "seek", position: (v.duration * Number(key)) / 10 };
+      if (!cmd) return;
+      e.preventDefault();
+      e.stopPropagation();
+      deps.command(cmd);
+    } catch { /* never the page's problem */ }
+  };
+  doc.addEventListener("keydown", onKey, true);
+  return () => { doc.removeEventListener("keydown", onKey, true); unsubscribe(); };
+}
