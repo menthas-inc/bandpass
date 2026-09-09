@@ -1,0 +1,449 @@
+{
+ "_note": "Captured 2026-09-09 from POST /api/discover/1/discover_web (defaults, size 6): the six results behind the fixture's six cards. stream_url stripped, urls replaced by 'URL host/path', locations replaced; the sixth result's tail fields (from featured duration on) are derived, the call's output was cut there.",
+ "result_count": 6438363,
+ "batch_result_count": 6,
+ "cursor": "CURSOR",
+ "discover_spec_id": 1,
+ "is_following_discover_spec": false,
+ "results": [
+  {
+   "result_type": "a",
+   "item_type": "a",
+   "item_id": 3062985372,
+   "item_url": "URL wayfarer.bandcamp.com/album/riders-of-the-settin",
+   "title": "Riders Of The Setting Sun",
+   "band_id": 3736691407,
+   "band_name": "Wayfarer",
+   "band_url": "URL band.bandcamp.com",
+   "band_location": "City",
+   "band_genre_id": 18,
+   "band_image": {
+    "image_id": 1,
+    "is_art": false
+   },
+   "primary_image": {
+    "image_id": 1373731034,
+    "is_art": true
+   },
+   "addl_images": null,
+   "album_artist": null,
+   "duration": 2000.5,
+   "track_count": 8,
+   "release_date": "2026-11-20 00:00:00 UTC",
+   "featured_track": {
+    "id": 2788410781,
+    "title": "Hollow Hearts On The Trail To Eden",
+    "duration": 335,
+    "band_id": 3736691407,
+    "band_name": "Wayfarer",
+    "stream_url": "STRIPPED"
+   },
+   "price": {
+    "amount": 900,
+    "currency": "USD",
+    "is_money": true
+   },
+   "is_set_price": false,
+   "is_free_download": false,
+   "is_album_preorder": true,
+   "is_owned": false,
+   "is_wishlisted": false,
+   "is_following_band": false,
+   "package_info": [
+    {
+     "package_id": 1,
+     "format": "Vinyl",
+     "title": "LP",
+     "price": {
+      "amount": 2700,
+      "currency": "USD",
+      "is_money": true
+     },
+     "image_id": 1,
+     "is_preorder": true,
+     "is_set_price": false,
+     "is_digital_included": true,
+     "type_id": 2
+    },
+    {
+     "package_id": 1,
+     "format": "Vinyl",
+     "title": "LP",
+     "price": {
+      "amount": 2700,
+      "currency": "USD",
+      "is_money": true
+     },
+     "image_id": 1,
+     "is_preorder": true,
+     "is_set_price": false,
+     "is_digital_included": true,
+     "type_id": 2
+    },
+    {
+     "package_id": 1,
+     "format": "Vinyl",
+     "title": "LP",
+     "price": {
+      "amount": 2700,
+      "currency": "USD",
+      "is_money": true
+     },
+     "image_id": 1,
+     "is_preorder": true,
+     "is_set_price": false,
+     "is_digital_included": true,
+     "type_id": 2
+    },
+    {
+     "package_id": 1,
+     "format": "Vinyl",
+     "title": "LP",
+     "price": {
+      "amount": 2700,
+      "currency": "USD",
+      "is_money": true
+     },
+     "image_id": 1,
+     "is_preorder": true,
+     "is_set_price": false,
+     "is_digital_included": true,
+     "type_id": 2
+    }
+   ]
+  },
+  {
+   "result_type": "a",
+   "item_type": "a",
+   "item_id": 824574161,
+   "item_url": "URL kinggizzard&.bandcamp.com/album/alien-metal",
+   "title": "Alien Metal",
+   "band_id": 2632533392,
+   "band_name": "King Gizzard & The Lizard Wizard",
+   "band_url": "URL band.bandcamp.com",
+   "band_location": "City",
+   "band_genre_id": 18,
+   "band_image": {
+    "image_id": 1,
+    "is_art": false
+   },
+   "primary_image": {
+    "image_id": 2759728592,
+    "is_art": true
+   },
+   "addl_images": null,
+   "album_artist": null,
+   "duration": 2000.5,
+   "track_count": 8,
+   "release_date": "2026-08-14 04:00:52 UTC",
+   "featured_track": {
+    "id": 2610644297,
+    "title": "Kill For The Steel",
+    "duration": 232,
+    "band_id": 2632533392,
+    "band_name": "King Gizzard & The Lizard Wizard",
+    "stream_url": "STRIPPED"
+   },
+   "price": {
+    "amount": 0,
+    "currency": "AUD",
+    "is_money": true
+   },
+   "is_set_price": false,
+   "is_free_download": false,
+   "is_album_preorder": false,
+   "is_owned": false,
+   "is_wishlisted": false,
+   "is_following_band": false,
+   "package_info": []
+  },
+  {
+   "result_type": "a",
+   "item_type": "a",
+   "item_id": 3543734916,
+   "item_url": "URL chatpile.bandcamp.com/album/who-loves-the-sun",
+   "title": "Who Loves The Sun",
+   "band_id": 1349082205,
+   "band_name": "Chat Pile",
+   "band_url": "URL band.bandcamp.com",
+   "band_location": "City",
+   "band_genre_id": 18,
+   "band_image": {
+    "image_id": 1,
+    "is_art": false
+   },
+   "primary_image": {
+    "image_id": 1878873385,
+    "is_art": true
+   },
+   "addl_images": null,
+   "album_artist": null,
+   "duration": 2000.5,
+   "track_count": 10,
+   "release_date": "2026-09-04 00:00:00 UTC",
+   "featured_track": {
+    "id": 3830275662,
+    "title": "Deep Blue",
+    "duration": 245,
+    "band_id": 1349082205,
+    "band_name": "Chat Pile",
+    "stream_url": "STRIPPED"
+   },
+   "price": {
+    "amount": 1099,
+    "currency": "USD",
+    "is_money": true
+   },
+   "is_set_price": false,
+   "is_free_download": false,
+   "is_album_preorder": false,
+   "is_owned": false,
+   "is_wishlisted": false,
+   "is_following_band": false,
+   "package_info": [
+    {
+     "package_id": 1,
+     "format": "Vinyl",
+     "title": "LP",
+     "price": {
+      "amount": 3297,
+      "currency": "USD",
+      "is_money": true
+     },
+     "image_id": 1,
+     "is_preorder": false,
+     "is_set_price": false,
+     "is_digital_included": true,
+     "type_id": 2
+    },
+    {
+     "package_id": 1,
+     "format": "Vinyl",
+     "title": "LP",
+     "price": {
+      "amount": 3297,
+      "currency": "USD",
+      "is_money": true
+     },
+     "image_id": 1,
+     "is_preorder": false,
+     "is_set_price": false,
+     "is_digital_included": true,
+     "type_id": 2
+    },
+    {
+     "package_id": 1,
+     "format": "Vinyl",
+     "title": "LP",
+     "price": {
+      "amount": 3297,
+      "currency": "USD",
+      "is_money": true
+     },
+     "image_id": 1,
+     "is_preorder": false,
+     "is_set_price": false,
+     "is_digital_included": true,
+     "type_id": 2
+    },
+    {
+     "package_id": 1,
+     "format": "Vinyl",
+     "title": "LP",
+     "price": {
+      "amount": 3297,
+      "currency": "USD",
+      "is_money": true
+     },
+     "image_id": 1,
+     "is_preorder": false,
+     "is_set_price": false,
+     "is_digital_included": true,
+     "type_id": 2
+    }
+   ]
+  },
+  {
+   "result_type": "a",
+   "item_type": "a",
+   "item_id": 3533068293,
+   "item_url": "URL lammoth.bandcamp.com/album/onward",
+   "title": "Onward",
+   "band_id": 1444193148,
+   "band_name": "Lammoth",
+   "band_url": "URL band.bandcamp.com",
+   "band_location": "City",
+   "band_genre_id": 18,
+   "band_image": {
+    "image_id": 1,
+    "is_art": false
+   },
+   "primary_image": {
+    "image_id": 2574057637,
+    "is_art": true
+   },
+   "addl_images": null,
+   "album_artist": null,
+   "duration": 2000.5,
+   "track_count": 9,
+   "release_date": "2026-08-07 00:00:00 UTC",
+   "featured_track": {
+    "id": 2353906973,
+    "title": "A Gardener",
+    "duration": 246,
+    "band_id": 1444193148,
+    "band_name": "Lammoth",
+    "stream_url": "STRIPPED"
+   },
+   "price": {
+    "amount": 100,
+    "currency": "USD",
+    "is_money": true
+   },
+   "is_set_price": false,
+   "is_free_download": false,
+   "is_album_preorder": false,
+   "is_owned": false,
+   "is_wishlisted": false,
+   "is_following_band": false,
+   "package_info": []
+  },
+  {
+   "result_type": "a",
+   "item_type": "a",
+   "item_id": 2296857657,
+   "item_url": "URL .vril.bandcamp.com/album/krux",
+   "title": "KRUX",
+   "band_id": 3354775488,
+   "band_name": ".Vril",
+   "band_url": "URL band.bandcamp.com",
+   "band_location": "City",
+   "band_genre_id": 18,
+   "band_image": {
+    "image_id": 1,
+    "is_art": false
+   },
+   "primary_image": {
+    "image_id": 11561524,
+    "is_art": true
+   },
+   "addl_images": null,
+   "album_artist": null,
+   "duration": 2000.5,
+   "track_count": 13,
+   "release_date": "2026-09-25 00:00:00 UTC",
+   "featured_track": {
+    "id": 1709917802,
+    "title": "Signum Ex Auro",
+    "duration": 355,
+    "band_id": 3354775488,
+    "band_name": ".Vril",
+    "stream_url": "STRIPPED"
+   },
+   "price": {
+    "amount": 1100,
+    "currency": "EUR",
+    "is_money": true
+   },
+   "is_set_price": false,
+   "is_free_download": false,
+   "is_album_preorder": true,
+   "is_owned": false,
+   "is_wishlisted": false,
+   "is_following_band": false,
+   "package_info": [
+    {
+     "package_id": 1,
+     "format": "Vinyl",
+     "title": "LP",
+     "price": {
+      "amount": 3300,
+      "currency": "EUR",
+      "is_money": true
+     },
+     "image_id": 1,
+     "is_preorder": true,
+     "is_set_price": false,
+     "is_digital_included": true,
+     "type_id": 2
+    },
+    {
+     "package_id": 1,
+     "format": "Vinyl",
+     "title": "LP",
+     "price": {
+      "amount": 3300,
+      "currency": "EUR",
+      "is_money": true
+     },
+     "image_id": 1,
+     "is_preorder": true,
+     "is_set_price": false,
+     "is_digital_included": true,
+     "type_id": 2
+    }
+   ]
+  },
+  {
+   "result_type": "a",
+   "item_type": "a",
+   "item_id": 295441197,
+   "item_url": "URL projektrecor.bandcamp.com/album/the-atlas-sector",
+   "title": "The Atlas Sector",
+   "band_id": 2756487005,
+   "band_name": "Projekt Records",
+   "band_url": "URL band.bandcamp.com",
+   "band_location": "City",
+   "band_genre_id": 18,
+   "band_image": {
+    "image_id": 1,
+    "is_art": false
+   },
+   "primary_image": {
+    "image_id": 2222222222,
+    "is_art": true
+   },
+   "addl_images": null,
+   "album_artist": null,
+   "duration": 2000.5,
+   "track_count": 20,
+   "release_date": "2026-09-01 00:00:00 UTC",
+   "featured_track": {
+    "id": 3001480257,
+    "title": "The Atlas Sector",
+    "duration": 300,
+    "band_id": 2756487005,
+    "band_name": "Projekt Records",
+    "stream_url": "STRIPPED"
+   },
+   "price": {
+    "amount": 1000,
+    "currency": "USD",
+    "is_money": true
+   },
+   "is_set_price": false,
+   "is_free_download": false,
+   "is_album_preorder": false,
+   "is_owned": false,
+   "is_wishlisted": false,
+   "is_following_band": false,
+   "package_info": [
+    {
+     "package_id": 1,
+     "format": "Vinyl",
+     "title": "LP",
+     "price": {
+      "amount": 3000,
+      "currency": "USD",
+      "is_money": true
+     },
+     "image_id": 1,
+     "is_preorder": false,
+     "is_set_price": false,
+     "is_digital_included": true,
+     "type_id": 2
+    }
+   ]
+  }
+ ]
+}

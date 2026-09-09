@@ -53,3 +53,5 @@ Not a roadmap, just the order the open questions in `docs/tech/decisions.md` nee
 4. **The player.** `PlayerBar`, `Scrubber`, `QueueDrawer`, `AlbumDrawer`, and playback continuity across navigation. Closes the continuity decision.
 5. **The wishlist and collection grids.** The feed's player on the fan page, every card expanded to its tracks, one-press buying at the minimum, supporters on the art (shipped 2026-09-09 as part of v1.0; account and sync moved to 006).
 6. **Account and sync.** Our own login, the local-first store, the server contract. Nothing above needs it.
+7. **The discover page.** The wishlist treatment on `/discover`: the details column removed, five columns, every card with its tracks and a cart row, the player with the grid's queue order (planned and started 2026-09-09; the earlier 007, a side-panel list, was dropped the same day).
+

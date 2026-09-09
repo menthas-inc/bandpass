@@ -1,0 +1,49 @@
+# 007 The discover page, implementation spec
+
+Status: written 2026-09-09 after the research (`research/discover/DISCOVER_REFERENCE.md`). Everything visible reuses 005's modules; the new code is one adapter, one results index and one wiring.
+
+## Surfaces and tracks
+
+- **Host page** (the only track): `src/host/discover.ts` (adapter, fixtures `discover.html`, `discover-results.json`), `src/discover/wiring.ts` (glue), `src/content/run.ts` (the branch). 005's `src/wishlist/cards.ts`, `enrichment.ts`, `src/player/*` and the kit are reused with two small hooks in `cards.ts`.
+
+## Host page dependencies
+
+| Field | Value |
+| --- | --- |
+| Pages | `https://bandcamp.com/discover` and `https://bandcamp.com/discover/<path>`, any query. |
+| Selectors | `div#DiscoverApp[data-blob]` (context), `div.results-container` (the three-column grid), `div.results-container > div.divider`, `div.results-container > div.focused-result` (hidden), `div.results-grid > ul.card-grid` (the grid; template overridden), `li.card-item.tralbum-card.results-grid-item[data-test^="results-grid-item-"]` (a card; the id after the prefix), inside it `div.image-container` (the art host's parent, positioned by us), `img.card-image-carousel-cover-fade` (art id from `/img/a<id>_`), `button.play-pause-button` (the takeover), `div.focus-target[data-test=hover-image]` (art click, takeover), `div.content > div.header` (the extras go after it), `a.stretch-link` (item url; `/album/` or `/track/` names the type), `div.title`, `div.attribution-meta`. Fixture `src/host/__fixtures__/discover.html` proves each; `discover.test.ts` owns them. |
+| Endpoints | `POST /api/discover/1/discover_web`, JSON body `{category_id, tag_norm_names[], geoname_id, slice, time_facet_id, cursor, size: 60, include_result_types: ["a","s"], followed_bands}`, same-origin with the session, from the content script; fields used from each result: `item_id, item_type, band_id, band_name, title, track_count, featured_track{id,title,duration}, price{amount,currency,is_money}, is_owned, is_wishlisted, is_album_preorder, is_set_price, is_free_download, release_date, primary_image.image_id`; `cursor` carried to the next page; `stream_url` dropped at the projection. Trigger: a person's action, mirrored one for one: page load (cursor `*`), each "View more results" (the next cursor), each filter state (a fresh `*`). Then the grids' existing calls: `tralbum_details` (enrichment and play), `/cart/cb` (the cart flow). |
+| Page data | `#DiscoverApp[data-blob]`: `pageContext.identity.fanId`, `pageContext.identity.isLoggedIn`, `appData.initialState.{genres,subgenres,categories,slices,times}` (slug → id). Nothing else. |
+| Rate | Results: one call per page of 60 the page shows, at most one in flight, through the scheduler's lease with `preempt` (a person's action), never repeated for the same cursor and state; a failed call is not retried until the next person action. Release calls: the enrichment controller's dwell 400 ms, drop on leave, cap 120 per page session, priority 1, one per play. Worst case on a page of 60 cards: 1 results call + up to 60 release calls at one per second. |
+| When it breaks | No `#DiscoverApp` blob or no grid: nothing mounts, the page is Bandcamp's. Results call fails or its shape changes: cards stay untreated, the play control stays Bandcamp's, a DEV log names the kind. Card class rename: `discoverCards` returns none, nothing mounts. `fixtures.test.ts` and `discover.test.ts` catch the selectors; the results projection's schema test catches the shape. |
+
+## Data and sync
+
+Nothing new in storage. The release cache (`release:<key>`, projection v2) and the cart memory (`cart:<fan>`) are the grids'. The results index lives in memory for the page's life (`Map<itemId, DiscoverItem>` plus the cursor and the state key); it is never written. Never stored: `stream_url`, item and band urls, band names, the results' titles (the release cache keeps a title when the release call lands, as today). No server.
+
+## Permissions
+
+None added. `https://*.bandcamp.com/*` already covers the results call from the content script.
+
+## Design
+
+- **Adapter `src/host/discover.ts`.** `isDiscoverUrl(loc)`; `readDiscoverContext(doc) → { fanId, loggedIn, tables } | null`; `queryFromUrl(loc, tables) → DiscoverQuery` (`/discover[/<genre>[+<sub>]][/<category>]?s=&t=&loc=&fb=&tags=`; unknown slugs fall back to the defaults, and the state key is the canonical JSON of the query); `fetchDiscoverPage(query, cursor) → Result<{ items: DiscoverItem[]; cursor: string | null; count: number }>` (zod on the answer; `DiscoverItem { key, itemId, type, bandId, title, artist, artId, featuredTrackId, featuredTitle, featuredDuration, trackCount, price (major units via `minorDigits`), currency, purchasable (`is_money` or free), preorder, owned, wishlisted }`); `findResultsContainer(doc)`, `findCardGrid(doc)`, `discoverCards(grid) → DiscoverCard[]` (a `GridCard` shape: `li, key, type, tralbumId, bandId 0 until joined, title, artist, artId, itemUrl, art = div.image-container, playAnchor = the play button, details = div.content, header, tagline null, actions null, collectedByHeader null, alsoLink null, purchasableAttr true, ownedAttr false, supportersFromLine null, artistLine null, collect null`); `withItem(card, item) → DiscoverCard` (band id, featured id filled); `extrasMountPoint(card) → { parent: div.content, before: header.nextSibling }`; `treatDiscoverCard(card, on)` (art container `position: relative` when static, prior value restored); `applyDiscoverLayout(doc, on, { minGridWidth: 1250 })` (divider and focused-result `display: none`, container `grid-template-columns: 1fr`, grid `grid-template-columns: repeat(5, minmax(0, 1fr))` when wide enough; prior inline values restored on off; a `relayout()` for resize); `interceptDiscoverPlay(container, onPlay, { trusted, within })` (capture phase on the play button and the art click of a treated card; `preventDefault` + `stopImmediatePropagation`); `observeResults(container, cb)` (childList on the results grid, subtree, debounced; the `ul` is replaced on a filter change).
+- **`src/wishlist/cards.ts` hooks.** `CardsDeps.treat?(card, on)` (default `treatCard`) and `CardsDeps.mountPoint?(card) → { parent, before }` (default `extrasAnchor`), so the discover wiring mounts into `div.content` after the header without a tagline.
+- **Results index `src/discover/results.ts`.** `createResultsIndex({ fetch, onChange })`: `syncTo(query, cardCount)` fetches page 1 for a new state key, then the next cursor while the indexed count is below the card count and a cursor remains; one in flight; `get(itemId)`; `stop()`. Cards whose item is missing are not treated (the wiring's `cards()` returns joined cards only).
+- **Wiring `src/discover/wiring.ts`.** `startDiscover(doc, settings, ctx, getURL, hooks)`: layout on; `observeResults` → `sync()`: read the grid's cards, `index.syncTo(queryFromUrl(location), cards.length)`, join, `cardsHandle.scan()`, enrichment observe/unobserve; the URL is re-read on every sync (the app uses `pushState`). Cards: `startCards` with `treat: treatDiscoverCard`, `mountPoint: extrasMountPoint`, `view(card)` from the joined item (price, currency, purchasable, owned → cart state; preorder → no row, released tracks' buys; `trackCount` from the item until the release lands; `supporters: null`) and enrichment state (`featured(key)` from the item's featured track). Play: `interceptDiscoverPlay` → `playCard(card, 0)` (start at track 1, `expand: true`, run = joined cards in grid order); rows as on the grids. Bar: `mountBar` with `albumDrawer: false` and `column()` = the grid's centre at the feed's width. Cart: `CartFlow` as on the grids. `stop()`: everything undone, layout off.
+- **`src/content/run.ts`.** A branch before the fan-page one: `isDiscoverUrl(loc)` and `readDiscoverContext(doc)` → `startDiscover`, following the switch like the others.
+
+## Failure modes and edge cases
+
+- Results call fails or is refused (429): no treatment; the next person action (filter, view more) asks again. A shape change: `fetchDiscoverPage` returns `shape`; same.
+- A filter change replaces the grid: the observer fires, the state key changes, the index resets and refetches page 1; old hosts are unmounted by `scan()` (their `li` is gone).
+- "View more" appends 60: the observer fires, the index fetches the next cursor, cards are joined and treated as `scan()` runs again after the index changes.
+- A card whose id is not in the results (a merch card, or a result the page had that our call did not): untreated; Bandcamp's play still works for it.
+- Two results calls for the same state and cursor are never issued: the index remembers what it asked.
+- Not logged in: `isLoggedIn` false → the cart row is drawn disabled with "Sign in to buy"; playing and the track lists still work (the release call is public).
+- The window narrows below 1250 px: the grid template is removed, Bandcamp's count returns; back above, five again.
+- The page's own player: never started, because the takeover stops the press; if Bandcamp starts audio by another path, `watchHostAudio` pauses Bandpass as elsewhere.
+
+## Constitution check
+
+DEV-1 (three new modules, two hooks), QUAL-1/3 (every task starts red), SEC-1 (names as text nodes; urls gated by the adapter), BP-1 (the page's controls that remain keep working; off restores inline values exactly), background work (the results call is a person's action mirrored one for one; enrichment is the grids' controller), BP-3 (session stays in the content script; stream urls dropped at the projection), BP-4 (every selector and the endpoint in `src/host/discover.ts` with fixtures), BP-5 (no permission), BP-6 (logs by kind), BP-8 (nothing worker-side changes), BP-9 (the kit as is; the cover and the cart row are the wishlist's; one `design/decisions.md` entry records the discover treatment as a reuse).
