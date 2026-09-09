@@ -1,0 +1,6 @@
+{
+  "note": "Shape of POST /cart/cb answers as observed live 2026-09-08 from the wishlist page (one name-your-price album added at its minimum and removed); ids and amounts placeholdered, the country/help fields dropped.",
+  "added": { "req": "add", "req_id": "0.5", "id": 401000000, "local_id": "0.25", "sync_num": 2, "currency": "USD", "subtotal": "0.68", "has_additional_contribution": false, "additional_contribution_total": 0, "has_shipping": false, "shipping": null, "has_tax": false, "tax": null },
+  "deleted": { "req": "del", "req_id": "0.7", "sync_num": 3 },
+  "refused": { "error": "invalid_item" }
+}

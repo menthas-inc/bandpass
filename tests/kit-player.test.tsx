@@ -82,19 +82,19 @@ describe("drawers and card controls (004 AC-5, AC-11)", () => {
 
 describe("follow control (004 AC-19)", () => {
   afterEach(cleanup);
-  it("the bar's Follow is a pressed-state pill, 44 px, pending while it goes; hidden without a handler", () => {
+  it("the bar's Follow is a pressed-state icon button, 44 px, pending while it goes; hidden without a handler (an icon since 2026-09-08)", () => {
     const onFollow = vi.fn();
     const { container, rerender } = render(<PlayerBar track={track} following={false} onFollow={onFollow} fixed={false} />);
     const pill = container.querySelector<HTMLButtonElement>("button[aria-pressed]")!;
-    expect(pill.textContent).toBe("Follow");
+    expect(pill.textContent!.trim()).toBe("");
+    expect(pill.querySelector("svg")).not.toBeNull();
     expect(pill.getAttribute("aria-pressed")).toBe("false");
     expect(pill.getAttribute("aria-label")).toBe("Follow Band");
-    expect(parseInt(pill.style.minHeight, 10)).toBeGreaterThanOrEqual(44);
+    expect(parseInt(pill.style.height, 10)).toBeGreaterThanOrEqual(44);
     fireEvent.click(pill);
     expect(onFollow).toHaveBeenCalledTimes(1);
     rerender(<PlayerBar track={track} following followPending onFollow={onFollow} fixed={false} />);
     const on = container.querySelector<HTMLButtonElement>("button[aria-pressed]")!;
-    expect(on.textContent).toBe("Following");
     expect(on.getAttribute("aria-pressed")).toBe("true");
     expect(on.getAttribute("aria-busy")).toBe("true");
     rerender(<PlayerBar track={track} fixed={false} />);
@@ -172,5 +172,34 @@ describe("queue drawer with history and what comes next (tweak 2026-09-08)", () 
   it("the Queue pill shows without a count when nothing is queued", () => {
     const { container } = render(<PlayerBar track={track} queueCount={0} onDrawer={() => undefined} fixed={false} />);
     expect(Array.from(container.querySelectorAll("button")).some((b) => b.textContent === "Queue")).toBe(true);
+  });
+});
+
+describe("cart and follow as icons (tweak 2026-09-08)", () => {
+  afterEach(cleanup);
+  it("the bar shows a dollar-sign button named with the price, an in-cart state, and an icon follow button; nothing without handlers", () => {
+    const onCart = vi.fn(), onFollow = vi.fn();
+    const { container, rerender } = render(<PlayerBar track={track} cartLabel="Add Album to cart · $9.00" onCart={onCart} following onFollow={onFollow} fixed={false} />);
+    const cart = container.querySelector<HTMLButtonElement>("button[aria-label='Add Album to cart · $9.00']")!;
+    expect(cart.querySelector("svg")).not.toBeNull();
+    fireEvent.click(cart);
+    expect(onCart).toHaveBeenCalledTimes(1);
+    const follow = container.querySelector<HTMLButtonElement>("button[aria-pressed='true']")!;
+    expect(follow.getAttribute("aria-label")).toBe("Follow Band");
+    expect(follow.textContent!.trim()).toBe("");
+    rerender(<PlayerBar track={track} inCart cartLabel="In your cart" onCart={onCart} fixed={false} />);
+    expect(container.querySelector("button[aria-label='In your cart']")!.getAttribute("aria-pressed")).toBe("true");
+    rerender(<PlayerBar track={track} fixed={false} />);
+    expect(container.querySelector("button[aria-label^='Add Album']")).toBeNull();
+  });
+  it("album rows carry a cart button each, named with the track's price, marked when in the cart", () => {
+    const onCartTrack = vi.fn();
+    const tracks = [{ id: 1, n: 1, title: "One", duration: 5, price: 1.5 }, { id: 2, n: 2, title: "Two", duration: 5, price: 1.5 }];
+    const { container } = render(<AlbumDrawer album={{ title: "A" }} tracks={tracks} currency="EUR" inCartIds={[2]} onCartTrack={onCartTrack} />);
+    const one = container.querySelector<HTMLButtonElement>("button[aria-label='Add One to cart · €1.50']")!;
+    fireEvent.click(one);
+    expect(onCartTrack).toHaveBeenCalledWith(tracks[0]);
+    expect(container.querySelector("button[aria-label='Two is in your cart']")!.getAttribute("aria-pressed")).toBe("true");
+    expect(parseInt(one.style.width, 10)).toBeGreaterThanOrEqual(44);
   });
 });

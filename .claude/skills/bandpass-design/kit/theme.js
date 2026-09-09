@@ -18,3 +18,9 @@ export const fmt = (s) => {
   const m = Math.floor(s / 60), r = Math.floor(s % 60);
   return `${m}:${r < 10 ? '0' : ''}${r}`;
 };
+/* A price as a person reads it: the three symbols everyone knows first, the code after otherwise. */
+export const money = (amount, currency) => {
+  const n = Number(amount || 0).toFixed(2);
+  const sym = { USD: '$', EUR: '€', GBP: '£' }[currency];
+  return sym ? `${sym}${n}` : `${n} ${currency || ''}`.trim();
+};

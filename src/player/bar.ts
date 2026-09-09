@@ -21,6 +21,9 @@ export interface BarDeps {
   onCommand(c: PlayerCommand): void;
   onWishlist(kind: "track" | "release"): void;
   onFollow(): void;
+  onCart(kind: "track" | "release", trackId?: number): void;
+  inCart(kind: "track" | "release", trackId?: number): boolean;
+  cartPrice(kind: "track" | "release", trackId?: number): { amount: number; currency: string } | null;
   onOpen(kind: "track" | "release"): void;
   onQueueAll(): void;
   wishlisted(): boolean;
@@ -28,7 +31,7 @@ export interface BarDeps {
   following(): boolean | null;
   hasLink(kind: "track" | "release"): boolean;
 }
-export interface BarHandle { render(view: PlayerView): void; setWishlistPending(on: boolean): void; setFollowPending(on: boolean): void; setDrawer(d: Drawer): void; unmount(): void; mounted(): boolean }
+export interface BarHandle { render(view: PlayerView): void; setWishlistPending(on: boolean): void; setFollowPending(on: boolean): void; setCartPending(p: "release" | number | null): void; setDrawer(d: Drawer): void; unmount(): void; mounted(): boolean }
 
 export function mountBar(doc: Document, deps: BarDeps): BarHandle {
   let host: HTMLElement | null = null;
@@ -38,6 +41,7 @@ export function mountBar(doc: Document, deps: BarDeps): BarHandle {
   let drawer: Drawer = "none";
   let wishlistPending = false;
   let followPending = false;
+  let cartPending: "release" | number | null = null;
   let announce = "";
   let lastTrack = -1;
   let view: PlayerView | null = null;
@@ -47,6 +51,7 @@ export function mountBar(doc: Document, deps: BarDeps): BarHandle {
     try {
       const run = () => root!.render(renderBar(view!, {
         drawer, wishlisted: deps.wishlisted(), wishlistPending, following: deps.following(), followPending, announce,
+        onCart: deps.onCart, inCart: deps.inCart, cartPrice: deps.cartPrice, cartPending,
         hasTrackLink: deps.hasLink("track"), hasReleaseLink: deps.hasLink("release"),
         onCommand: deps.onCommand,
         onDrawer: (d) => { const opening = d !== "none"; const wasOpen = drawer !== "none"; if (opening) opener = d; drawer = d; paint(); if (opening) focusDrawer(); else if (wasOpen) focusPill(); },
@@ -115,6 +120,7 @@ export function mountBar(doc: Document, deps: BarDeps): BarHandle {
     },
     setWishlistPending(on) { wishlistPending = on; paint(); },
     setFollowPending(on) { followPending = on; paint(); },
+    setCartPending(p) { cartPending = p; paint(); },
     setDrawer(d) { if (!host) return; const opening = d !== "none"; if (opening) opener = d; drawer = d; paint(); if (opening) focusDrawer(); },
     unmount() {
       try { root?.unmount(); } catch { /* stale */ }

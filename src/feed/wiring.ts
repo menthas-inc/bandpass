@@ -17,6 +17,7 @@ import { startQueueControls } from "../player/queueControl";
 import { interceptPlay, interceptSidebarPlay, pauseHostAudio } from "../host/takeover";
 import { setWishlisted, reflectWishlisted, isPurchased } from "../host/wishlist";
 import { setFollowing } from "../host/follow";
+import { addToCart, formatMoney } from "../host/cart";
 import { onStateChanged, readState } from "../scheduler/store";
 import { jobRow, trackJob, type Job } from "../scheduler/job";
 import type { SchedulerState } from "../scheduler/queue";
@@ -100,8 +101,35 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
     const bandId = view?.current?.bandId; if (!bandId) return null;
     return followOverrides.get(bandId) ?? pageData.followingBands[String(bandId)] ?? cardFor(view?.current?.storyKey)?.following ?? false;
   };
-  let collectionCache: { wishlisted: string[] } | null = null;
-  const refreshCollection = () => { void collection(fanId).then((c) => { collectionCache = c ? { wishlisted: c.wishlisted } : null; bar?.render(view!); }).catch(() => undefined); };
+  let collectionCache: { wishlisted: string[]; owned: string[] } | null = null;
+  const refreshCollection = () => { void collection(fanId).then((c) => { collectionCache = c ? { wishlisted: c.wishlisted, owned: c.owned } : null; bar?.render(view!); }).catch(() => undefined); };
+  // The cart (2026-09-08): one add per press at the release call's price, which is the minimum; what was added this session is remembered here only.
+  const inCartKeys = new Set<string>();
+  let cartPending: "release" | number | null = null;
+  const releaseKey = (c: NonNullable<PlayerView["current"]>) => (c.releaseType === "t" ? `t${c.trackId}` : `a${c.albumId}`);
+  const cartPrice = (kind: "track" | "release", trackId?: number): { amount: number; currency: string } | null => {
+    const c = view?.current; if (!c || c.purchasable === false || !c.currency) return null;
+    if (kind === "release") { if (c.price === undefined || collectionCache?.owned.includes(releaseKey(c))) return null; return { amount: c.price, currency: c.currency }; }
+    const t = c.tracks.find((x) => x.trackId === trackId);
+    if (!t || t.price === undefined || collectionCache?.owned.includes(`t${t.trackId}`)) return null;
+    return { amount: t.price, currency: c.currency };
+  };
+  const inCart = (kind: "track" | "release", trackId?: number) => { const c = view?.current; return Boolean(c && inCartKeys.has(kind === "release" ? releaseKey(c) : `t${trackId}`)); };
+  const toggleCart = async (kind: "track" | "release", trackId?: number) => {
+    const c = view?.current; if (!c || cartPending !== null) return;
+    const key = kind === "release" ? releaseKey(c) : `t${trackId}`;
+    if (inCartKeys.has(key)) { if (view) { view = { ...view, note: "Already in your cart" }; bar?.render(view); } return; }
+    const price = cartPrice(kind, trackId); if (!price) return;
+    const item = kind === "release" ? { itemType: (c.releaseType ?? "a") as "a" | "t", itemId: c.releaseType === "t" ? c.trackId : c.albumId, bandId: c.bandId, unitPrice: price.amount } : { itemType: "t" as const, itemId: trackId!, bandId: c.bandId, unitPrice: price.amount };
+    cartPending = kind === "release" ? "release" : trackId!; bar?.setCartPending(cartPending);
+    const r = await addToCart(item).catch(() => ({ ok: false as const }));
+    cartPending = null;
+    if (import.meta.env.DEV) console.debug(`[bandpass] cart add ${item.itemType}: ${r.ok ? "ok" : `failed (${"failure" in r ? r.failure.kind : "thrown"})`}`);
+    if (r.ok) inCartKeys.add(key);
+    if (view) view = { ...view, note: r.ok ? `Added to your cart · ${formatMoney(price.amount, price.currency)}` : "Could not add to the cart" };
+    bar?.setCartPending(null);
+    if (view) bar?.render(view);
+  };
   let playerFetching = false;
   const client = new PlayerClient({
     fanId, holder, connect: (name) => browser.runtime.connect({ name }) as never,
@@ -124,6 +152,8 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
     onCommand: (c) => client.command(c),
     onWishlist: (kind) => { void toggleWishlist(kind); },
     onFollow: () => { void toggleFollow(); },
+    onCart: (kind, trackId) => { void toggleCart(kind, trackId); },
+    inCart, cartPrice,
     // The track link is the card's own; the release link comes with the release call and lives in the client's memory.
     onOpen: (kind) => { const url = kind === "release" ? client.releaseUrl(currentKey()) ?? cardFor(currentKey())?.itemUrl : cardFor(currentKey())?.itemUrl ?? client.releaseUrl(currentKey()); if (url) { try { window.open(url, "_blank", "noopener"); } catch { /* blocked */ } } },
     onQueueAll: () => { const c = view?.current; if (!c) return; for (const t of c.tracks) if (t.trackId !== c.trackId) client.command({ command: "queue", item: t }); },

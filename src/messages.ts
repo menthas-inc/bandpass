@@ -34,7 +34,7 @@ const StreamUrl = z.string().check(z.regex(/^https:\/\/([a-z0-9-]+\.bcbits\.com\
 export const Stream = z.object({ trackId: Id, url: StreamUrl });
 export type Stream = z.infer<typeof Stream>;
 
-export const QueueItem = z.object({ trackId: Id, albumId: Id, bandId: Id, title: Short, artist: Short, artId: Id, duration: z.number().check(z.minimum(0)), num: Id });
+export const QueueItem = z.object({ trackId: Id, albumId: Id, bandId: Id, title: Short, artist: Short, artId: Id, duration: z.number().check(z.minimum(0)), num: Id, /** The track's own price, for the cart button (2026-09-08). */ price: z.optional(z.number().check(z.minimum(0))) });
 export type QueueItem = z.infer<typeof QueueItem>;
 
 export const RunItem = z.object({ key: z.string().check(z.regex(/^[at]\d{1,16}$/)), type: ItemType, id: Id, bandId: Id, featuredTrackId: Id, title: Short, artist: Short, artId: Id });
@@ -51,6 +51,11 @@ export const Current = z.object({
   streamingLimit: z.optional(Id),
   label: z.optional(Short),
   year: z.optional(Id),
+  /** The release behind the track: its type, price (the minimum when name-your-price), currency and purchasability, for the cart (2026-09-08). */
+  releaseType: z.optional(ItemType),
+  price: z.optional(z.number().check(z.minimum(0))),
+  currency: z.optional(z.string().check(z.regex(/^[A-Z]{3}$/))),
+  purchasable: z.optional(z.boolean()),
 });
 export type Current = z.infer<typeof Current>;
 

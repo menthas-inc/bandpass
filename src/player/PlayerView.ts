@@ -5,6 +5,7 @@ import { PlayerBar, type PlayerBarProps } from "@kit/PlayerBar/PlayerBar";
 import { QueueDrawer } from "@kit/QueueDrawer/QueueDrawer";
 import { AlbumDrawer } from "@kit/AlbumDrawer/AlbumDrawer";
 import { artUrl, type PlayerCommand, type PlayerView } from "../messages";
+import { formatMoney } from "../host/cart";
 
 export type Drawer = "none" | "queue" | "album";
 export interface BarContext {
@@ -21,6 +22,12 @@ export interface BarContext {
   onDrawer(d: Drawer): void;
   onWishlist(kind: "track" | "release"): void;
   onFollow(): void;
+  /** Add to Bandcamp's cart at the minimum: the release behind the bar, or one of its tracks (2026-09-08). */
+  onCart(kind: "track" | "release", trackId?: number): void;
+  inCart(kind: "track" | "release", trackId?: number): boolean;
+  /** Null when there is nothing to buy (no price known, not purchasable, already owned). */
+  cartPrice(kind: "track" | "release", trackId?: number): { amount: number; currency: string } | null;
+  cartPending: "release" | number | null;
   onOpen(kind: "track" | "release"): void;
   onQueueAll(): void;
 }
@@ -49,9 +56,19 @@ export function barProps(view: PlayerView, ctx: BarContext): PlayerBarProps {
     onSeek: (s) => ctx.onCommand({ command: "seek", position: Math.max(0, s) }),
     onWishlist: () => ctx.onWishlist("track"),
     onFollow: ctx.following === null ? undefined : () => ctx.onFollow(),
+    ...cartProps(view, ctx),
     onOpen: ctx.hasTrackLink ? () => ctx.onOpen("track") : undefined,
     onDrawer: (d) => ctx.onDrawer(d),
   };
+}
+
+function cartProps(view: PlayerView, ctx: BarContext): Pick<PlayerBarProps, "cartLabel" | "inCart" | "cartPending" | "onCart"> {
+  const c = view.current; if (!c) return {};
+  const price = ctx.cartPrice("release");
+  const on = ctx.inCart("release");
+  if (!price && !on) return {};
+  const name = c.album || c.title;
+  return { cartLabel: on ? "In your cart" : `Add ${name} to cart · ${formatMoney(price!.amount, price!.currency)}`, inCart: on, cartPending: ctx.cartPending === "release", onCart: () => ctx.onCart("release") };
 }
 
 export function renderBar(view: PlayerView, ctx: BarContext) {
@@ -76,8 +93,12 @@ export function renderBar(view: PlayerView, ctx: BarContext) {
     drawer = createElement(AlbumDrawer, {
       columns: DRAWER_COLUMNS, maxHeight: DRAWER_MAX_HEIGHT,
       album: { title: c.album || c.title, artist: c.artist, label: c.label, year: c.year, artUrl: artUrl(c.artId, 3) },
-      tracks: c.tracks.map((t) => ({ id: t.trackId, n: t.num, title: t.title, duration: t.duration })),
+      tracks: c.tracks.map((t) => { const p = ctx.cartPrice("track", t.trackId); return { id: t.trackId, n: t.num, title: t.title, duration: t.duration, ...(p ? { price: p.amount } : {}) }; }),
       currentId: c.trackId,
+      currency: ctx.cartPrice("release")?.currency ?? c.tracks.map((t) => ctx.cartPrice("track", t.trackId)?.currency).find(Boolean),
+      inCartIds: c.tracks.filter((t) => ctx.inCart("track", t.trackId)).map((t) => t.trackId),
+      cartPendingId: typeof ctx.cartPending === "number" ? ctx.cartPending : undefined,
+      onCartTrack: (t: object) => ctx.onCart("track", (t as { id: number }).id),
       following: ctx.following ?? false, followPending: ctx.followPending,
       onQueueAll: () => ctx.onQueueAll(),
       onFollow: ctx.following === null ? undefined : () => ctx.onFollow(),

@@ -1,12 +1,12 @@
 import { BP, micro, numeric, hatch } from '../theme.js';
-import { IconPrev, IconNext, IconPlay, IconPause, IconHeart, IconExternal, IconMark } from '../Glyphs/Glyphs.jsx';
+import { IconPrev, IconNext, IconPlay, IconPause, IconHeart, IconExternal, IconMark, IconCart, IconFollow } from '../Glyphs/Glyphs.jsx';
 import { Scrubber } from '../Scrubber/Scrubber.jsx';
 
 /* Every control is a 44 px hit box (the drawn glyph is smaller) with a name. */
-function IconBtn({ children, onClick, title, on, pending, disabled }) {
+function IconBtn({ children, onClick, title, on, pending, disabled, pressed }) {
   const [h, setH] = React.useState(false);
   return (
-    <button type="button" onClick={onClick} title={title} aria-label={title} aria-busy={pending ? 'true' : undefined} disabled={disabled}
+    <button type="button" onClick={onClick} title={title} aria-label={title} aria-busy={pending ? 'true' : undefined} disabled={disabled} aria-pressed={pressed === undefined ? undefined : pressed ? 'true' : 'false'}
       onMouseEnter={() => setH(true)} onMouseLeave={() => setH(false)}
       style={{ width: 44, height: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', border: 0, padding: 0, cursor: disabled ? 'default' : 'pointer', color: on ? BP.ochreLight : BP.paper, background: h && !disabled ? 'rgba(186,117,23,0.28)' : 'transparent', opacity: pending ? .5 : disabled ? .35 : 1 }}>
       {children}
@@ -34,9 +34,9 @@ function Pill({ children, onClick, on, controls, pressed, label, pending }) {
    in as children and open upward, overlaying the feed, never reflowing it. */
 export function PlayerBar({
   track = {}, position = 0, buffered = 0, playing = false, wishlisted = false, wishlistPending = false,
-  following = false, followPending = false, busy = false, restored = false, note, nextDisabled = false, announce,
+  following = false, followPending = false, cartLabel, inCart = false, cartPending = false, busy = false, restored = false, note, nextDisabled = false, announce,
   queueCount = 0, albumCount = 0, drawer = 'none',
-  onPlayPause, onPrev, onNext, onSeek, onWishlist, onFollow, onOpen, onDrawer,
+  onPlayPause, onPrev, onNext, onSeek, onWishlist, onFollow, onCart, onOpen, onDrawer,
   fixed = true, showMark = true, children,
 }) {
   const duration = track.duration || 0;
@@ -66,7 +66,8 @@ export function PlayerBar({
         </div>
         <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
           <IconBtn onClick={onWishlist} title={wishlisted ? 'In your wishlist' : 'Add to wishlist'} on={wishlisted} pending={wishlistPending}><IconHeart filled={wishlisted} /></IconBtn>
-          {onFollow ? <Pill on={following} pressed={following} pending={followPending} label={`Follow ${track.artist || 'this artist'}`} onClick={onFollow}>{following ? 'Following' : 'Follow'}</Pill> : null}
+          {onFollow ? <IconBtn onClick={onFollow} title={`Follow ${track.artist || 'this artist'}`} on={following} pressed={following} pending={followPending}><IconFollow filled={following} /></IconBtn> : null}
+          {onCart ? <IconBtn onClick={onCart} title={cartLabel || 'Add to cart'} on={inCart} pressed={inCart ? true : undefined} pending={cartPending}><IconCart filled={inCart} /></IconBtn> : null}
           {onOpen ? <IconBtn onClick={onOpen} title="Open on Bandcamp in a new tab"><IconExternal /></IconBtn> : null}
           {albumCount ? <Pill on={drawer === 'album'} controls="bp-drawer" onClick={() => onDrawer?.(drawer === 'album' ? 'none' : 'album')}>Album · {albumCount}</Pill> : null}
           {onDrawer ? <Pill on={drawer === 'queue'} controls="bp-drawer" onClick={() => onDrawer?.(drawer === 'queue' ? 'none' : 'queue')}>{queueCount ? `Queue · ${queueCount}` : 'Queue'}</Pill> : null}

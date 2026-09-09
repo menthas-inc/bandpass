@@ -31,6 +31,16 @@ describe("projectStreams (004 AC-2, AC-16)", () => {
     expect(r.ok).toBe(true);
     expect(JSON.stringify(r.ok && r.value)).not.toMatch(/url|bcbits|http/);
   });
+  it("carries the prices: the release's (the minimum for name-your-price), its currency and purchasability, and each track's (tweak 2026-09-08)", () => {
+    const r = projectStreams(withUrls(td));
+    expect(r.ok && r.value.price).toBe(9);
+    expect(r.ok && r.value.currency).toBe("EUR");
+    expect(r.ok && r.value.purchasable).toBe(true);
+    expect(r.ok && r.value.tracks[0]!.price).toBe(1.5);
+    const free = projectStreams({ ...withUrls(td), price: 0, is_purchasable: false });
+    expect(free.ok && free.value.price).toBe(0);
+    expect(free.ok && free.value.purchasable).toBe(false);
+  });
   it("rejects a moved shape", () => {
     expect(projectStreams({ nope: 1 }).ok).toBe(false);
   });

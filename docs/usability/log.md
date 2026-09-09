@@ -4,6 +4,7 @@ Newest first. One block per `/usability-test` run.
 
 ## Pending
 
+- 004 evening tweaks (2026-09-08): one track per card and Queue all from memory; the queue list (history, current in the middle, skip and jump); the cart button on the bar and per track (the person's first press is the first add from the feed: check Bandcamp's cart afterwards); the follow icon's legibility; the Queue pill with no count.
 - 003 switch row (2026-09-08 evening): "Unheard only" and "New releases only" side by side at 274 and at 216 px; the releases count against what the person sees (driver: a 10-card page with two compact "also bought" notices read "New releases only 0", right, since `np` is not a release); the derived release-card fixture against a real capture at the next `/capture-page`.
 - 003 Release date order (2026-09-08 evening): a Rebuild in that order on the live feed; how long the missing dates take to land and whether the Re-rank offer reads right; the background row while they do.
 - 004 one-column drawers on a long album (the bar's width and the rail's overlap were confirmed by the person).

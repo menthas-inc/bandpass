@@ -1,6 +1,14 @@
 export interface AlbumDrawerProps {
   album?: { title?: string; artist?: string; label?: string; year?: number | string; artUrl?: string };
-  tracks?: Array<{ id?: number | string; n?: number; title?: string; duration?: number }>;
+  /** `price` is the track's own (the minimum when name-your-price); a row without one gets no cart button (2026-09-08). */
+  tracks?: Array<{ id?: number | string; n?: number; title?: string; duration?: number; price?: number }>;
+  /** ISO code for the track prices. */
+  currency?: string;
+  /** Track ids already in the cart: their button is filled and pressed. */
+  inCartIds?: Array<number | string>;
+  cartPendingId?: number | string;
+  /** Add one track to the cart at its price; omit to hide the row buttons. */
+  onCartTrack?: (track: object) => void;
   /** id of the track currently playing; gets the passband fill. */
   currentId?: number | string;
   /** 2 in the design system's full-width bar; the extension passes 1 in its narrower bar (2026-09-08). */

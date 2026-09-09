@@ -17,6 +17,20 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 
 ## Log
 
+### 2026-09-08 · The cart and follow are icons on the bar; a cart button per album track
+**Surface:** Host page (PlayerBar, AlbumDrawer, Glyphs)
+**Was:** Follow was a text pill; there was no way to buy from the player; the drawer had "Wishlist album".
+**Is:** Two new glyphs: `IconCart`, a dollar sign in a ring (filled when in the cart), and `IconFollow`, a person and a plus (filled when following). Both are 44 px icon buttons on the bar between the heart and the open link, named in full ("Add <release> to cart · €9.00", "Follow <artist>") with pressed state. Each priced track row in the album drawer ends in the same 44 px cart button. "Wishlist album" is gone from the drawer: the heart on the bar is the one wishlist control.
+**Why:** The person: buttons as icons with dollar signs rather than text, a purchase per track and per release, and the drawer's wishlist duplicated the bar. The add is Bandcamp's own cart call at the minimum price, observed live.
+**Design system impact:** Add the two glyphs to the Glyphs card; `PlayerBar` gains `cartLabel`, `inCart`, `cartPending`, `onCart` and its follow is an icon; `AlbumDrawer` gains `currency`, `inCartIds`, `cartPendingId`, `onCartTrack` and hides Wishlist album without a handler; `theme.money`. The ochre-marks-ours rule holds: the ring fills ochre-light only when the item is in the cart.
+
+### 2026-09-08 · The queue list is the whole picture, and one track per card
+**Surface:** Host page (QueueDrawer, PlayerBar)
+**Was:** The Queue pill appeared only with an explicit queue and listed only that; an album card played through its release.
+**Is:** The pill is always there ("Queue", or "Queue · N" for what comes next). The list shows the last five played as muted plain rows, the current row filled with the passband and scrolled to the middle, then queued tracks (play, remove), then the run's next cards (play jumps there, Skip drops it). Clear empties both. An album card plays its featured track only; "Queue all" is how the rest of a release gets heard.
+**Why:** The person wanted to see where they are in the run, previous and next, and to prune it; and did not want albums to take over the run.
+**Design system impact:** `QueueDrawer` gains `history`, `current`, `upcoming`, `onPlayUpcoming`, `onSkipUpcoming`; rows for played and current are not buttons. Update the QueueDrawer card with the three sections.
+
 ### 2026-09-08 · Two switches on the rail's top row: Unheard only, New releases only
 **Surface:** Host page (FilterRail)
 **Was:** One switch, "New only", across the full row.

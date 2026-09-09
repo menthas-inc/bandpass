@@ -1,0 +1,47 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const fx = JSON.parse(readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/cart-add.json"), "utf8"));
+const calls: Array<{ path: string; form: Record<string, string> | undefined }> = [];
+let answers: unknown[] = [];
+vi.mock("./http", () => ({
+  bandcampFetch: vi.fn(async (p: string, init?: { form?: Record<string, string> }) => {
+    calls.push({ path: p, form: init?.form });
+    return answers.shift() ?? { ok: false, failure: { kind: "network" } };
+  }),
+}));
+
+describe("addToCart (004 AC-21, tweak 2026-09-08)", () => {
+  beforeEach(() => { calls.length = 0; answers = []; });
+  it("posts req=add with the item, the unit price to two decimals and quantity one, no client id, and answers with the cart line's id", async () => {
+    const { addToCart } = await import("./cart");
+    answers = [{ ok: true, value: fx.added }];
+    const r = await addToCart({ itemType: "a", itemId: 42, bandId: 7, unitPrice: 0.5 });
+    expect(r).toEqual({ ok: true, value: { id: 401000000 } });
+    expect(calls[0]!.path).toBe("/cart/cb");
+    const f = calls[0]!.form!;
+    expect(f).toMatchObject({ req: "add", item_type: "a", item_id: "42", band_id: "7", unit_price: "0.50", quantity: "1", cart_length: "0", is_cardable: "false", sync_num: "1" });
+    expect(f.local_id).toMatch(/^0\.\d+$/); expect(f.req_id).toMatch(/^0\.\d+$/);
+    expect("client_id" in f).toBe(false);
+  });
+  it("a refusal, an answer without an id, or bad ids and prices never become a cart line", async () => {
+    const { addToCart } = await import("./cart");
+    answers = [{ ok: true, value: fx.refused }];
+    const r = await addToCart({ itemType: "t", itemId: 1, bandId: 2, unitPrice: 2 });
+    expect(r.ok).toBe(false);
+    expect(JSON.stringify(r)).not.toContain("invalid_item");
+    answers = [{ ok: true, value: { req: "add" } }];
+    expect((await addToCart({ itemType: "t", itemId: 1, bandId: 2, unitPrice: 2 })).ok).toBe(false);
+    expect((await addToCart({ itemType: "t", itemId: -1, bandId: 2, unitPrice: 2 })).ok).toBe(false);
+    expect((await addToCart({ itemType: "t", itemId: 1, bandId: 2, unitPrice: -0.01 })).ok).toBe(false);
+    expect((await addToCart({ itemType: "t", itemId: 1, bandId: 2, unitPrice: Number.NaN })).ok).toBe(false);
+    expect(calls.length).toBe(2);
+  });
+  it("a zero minimum adds at 0.00", async () => {
+    const { addToCart } = await import("./cart");
+    answers = [{ ok: true, value: fx.added }];
+    await addToCart({ itemType: "a", itemId: 42, bandId: 7, unitPrice: 0 });
+    expect(calls[0]!.form!.unit_price).toBe("0.00");
+  });
+});

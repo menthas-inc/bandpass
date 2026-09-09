@@ -17,7 +17,7 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
   let deps: BarDeps & { onCommand: ReturnType<typeof vi.fn<BarDeps["onCommand"]>> };
   beforeEach(() => {
     document.body.innerHTML = fixture; // the fixture carries #pgBd
-    deps = { onCommand: vi.fn<BarDeps["onCommand"]>(), onWishlist: vi.fn(), onOpen: vi.fn(), onQueueAll: vi.fn(), onFollow: vi.fn(), wishlisted: () => false, following: () => false, hasLink: () => true };
+    deps = { onCommand: vi.fn<BarDeps["onCommand"]>(), onWishlist: vi.fn(), onOpen: vi.fn(), onQueueAll: vi.fn(), onFollow: vi.fn(), onCart: vi.fn(), wishlisted: () => false, following: () => false, inCart: () => false, cartPrice: (kind) => (kind === "release" ? { amount: 9, currency: "EUR" } : { amount: 1.5, currency: "EUR" }), hasLink: () => true };
   });
   afterEach(() => { document.body.innerHTML = ""; });
 
@@ -81,8 +81,7 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
     const bar = mountBar(document, deps);
     bar.render(view());
     const sr = document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!.shadowRoot!;
-    const follow = () => sr.querySelector<HTMLButtonElement>("button[aria-pressed]")!;
-    expect(follow().textContent).toBe("Follow");
+    const follow = () => sr.querySelector<HTMLButtonElement>("button[aria-pressed][aria-label='Follow Band']")!;
     expect(follow().getAttribute("aria-pressed")).toBe("false");
     follow().click();
     expect(deps.onFollow).toHaveBeenCalledTimes(1);
@@ -90,7 +89,6 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
     expect(follow().getAttribute("aria-busy")).toBe("true");
     following = true; bar.setFollowPending(false);
     bar.render(view());
-    expect(follow().textContent).toBe("Following");
     expect(follow().getAttribute("aria-pressed")).toBe("true");
     expect(follow().getAttribute("aria-busy")).toBeNull();
     const albumPill = Array.from(sr.querySelectorAll("button")).find((b) => b.textContent!.includes("Album"))!;
@@ -165,5 +163,26 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
     expect(deps.onCommand).toHaveBeenCalledWith({ command: "playRun", key: "a44" });
     (drawer.querySelector("[aria-label='Remove Queued from queue']") as HTMLElement).click();
     expect(deps.onCommand).toHaveBeenCalledWith({ command: "dequeue", index: 0 });
+  });
+  it("the cart buttons: an icon on the bar for the release and one per album track, with the price in the name; in-cart state; follow is an icon (tweak 2026-09-08)", async () => {
+    const bar = mountBar(document, deps);
+    bar.render(view());
+    const sr = document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!.shadowRoot!;
+    const cart = sr.querySelector<HTMLButtonElement>("button[aria-label^='Add LP to cart']")!;
+    expect(cart.getAttribute("aria-label")).toBe("Add LP to cart · €9.00");
+    cart.click();
+    expect(deps.onCart).toHaveBeenCalledWith("release");
+    const follow = sr.querySelector<HTMLButtonElement>("button[aria-pressed][aria-label='Follow Band']")!;
+    expect(follow.textContent!.trim()).toBe(""); // an icon, no label text
+    expect(follow.querySelector("svg")).not.toBeNull();
+    Array.from(sr.querySelectorAll("button")).find((b) => b.textContent!.includes("Album"))!.click();
+    await new Promise((r) => setTimeout(r, 0));
+    const trackCart = sr.querySelector<HTMLButtonElement>("#bp-drawer button[aria-label='Add Two to cart · €1.50']")!;
+    expect(trackCart).not.toBeNull();
+    trackCart.click();
+    expect(deps.onCart).toHaveBeenCalledWith("track", 2);
+    deps.inCart = () => true;
+    bar.render(view());
+    expect(sr.querySelector("button[aria-label='In your cart']")).not.toBeNull();
   });
 });

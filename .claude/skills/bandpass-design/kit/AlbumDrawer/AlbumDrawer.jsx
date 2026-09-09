@@ -1,6 +1,6 @@
 import { BP, micro, numeric, hatch } from '../theme.js';
-import { IconMark } from '../Glyphs/Glyphs.jsx';
-import { fmt } from '../theme.js';
+import { IconMark, IconCart } from '../Glyphs/Glyphs.jsx';
+import { fmt, money } from '../theme.js';
 
 function Btn({ children, onClick, solid, pending, pressed }) {
   const [h, setH] = React.useState(false);
@@ -14,22 +14,37 @@ function Btn({ children, onClick, solid, pending, pressed }) {
     }}>{children}</button>;
 }
 
-function Track({ t, current, onPlay }) {
+function Track({ t, current, onPlay, cart }) {
   const [h, setH] = React.useState(false);
+  const [hc, setHc] = React.useState(false);
   return (
-    <button type="button" onClick={onPlay} aria-current={current ? 'true' : undefined} aria-label={`Play ${t.title || 'track'}`}
-      onMouseEnter={() => setH(true)} onMouseLeave={() => setH(false)}
-      style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 11, padding: '6px 0', minHeight: 44, border: 0, borderTop: `1px solid ${BP.ruleInk}`, background: current ? BP.passband : (h ? 'rgba(186,117,23,0.14)' : 'transparent'), cursor: 'pointer', color: 'inherit', font: 'inherit', textAlign: 'left' }}>
-      <span style={{ ...numeric, width: 18, paddingLeft: 4, color: current ? BP.ochreLight : BP.onInk, textAlign: 'right' }}>{t.n}</span>
-      <span style={{ flexGrow: 1, minWidth: 0, font: `${current ? 500 : 400} 13px/1.35 ${BP.ui}`, color: BP.paper, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.title}</span>
-      <span style={{ ...numeric, paddingRight: 4, color: current ? BP.paper : BP.onInk }}>{fmt(t.duration)}</span>
-    </button>
+    <div onMouseEnter={() => setH(true)} onMouseLeave={() => setH(false)}
+      style={{ display: 'flex', alignItems: 'center', borderTop: `1px solid ${BP.ruleInk}`, background: current ? BP.passband : (h ? 'rgba(186,117,23,0.14)' : 'transparent') }}>
+      <button type="button" onClick={onPlay} aria-current={current ? 'true' : undefined} aria-label={`Play ${t.title || 'track'}`}
+        style={{ flexGrow: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 11, padding: '6px 0', minHeight: 44, border: 0, background: 'transparent', cursor: 'pointer', color: 'inherit', font: 'inherit', textAlign: 'left' }}>
+        <span style={{ ...numeric, width: 18, paddingLeft: 4, color: current ? BP.ochreLight : BP.onInk, textAlign: 'right' }}>{t.n}</span>
+        <span style={{ flexGrow: 1, minWidth: 0, font: `${current ? 500 : 400} 13px/1.35 ${BP.ui}`, color: BP.paper, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.title}</span>
+        <span style={{ ...numeric, paddingRight: 4, color: current ? BP.paper : BP.onInk }}>{fmt(t.duration)}</span>
+      </button>
+      {cart ? (
+        <button type="button" onClick={cart.onClick} aria-label={cart.label} title={cart.label} aria-pressed={cart.on ? 'true' : undefined} aria-busy={cart.pending ? 'true' : undefined}
+          onMouseEnter={() => setHc(true)} onMouseLeave={() => setHc(false)}
+          style={{ width: 44, height: 44, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', border: 0, padding: 0, cursor: 'pointer', color: cart.on ? BP.ochreLight : BP.onInk, background: hc ? 'rgba(186,117,23,0.28)' : 'transparent', opacity: cart.pending ? .5 : 1 }}>
+          <IconCart size={15} filled={cart.on} />
+        </button>
+      ) : null}
+    </div>
   );
 }
 
 /* The reason this drawer exists: a feed story shows one track, and you want to
    hear the other eight without leaving the page. */
-export function AlbumDrawer({ album = {}, tracks = [], currentId, columns = 2, maxHeight = 240, wishlistPending = false, following = false, followPending = false, onQueueAll, onWishlist, onFollow, onOpen, onPlayTrack }) {
+export function AlbumDrawer({ album = {}, tracks = [], currentId, columns = 2, maxHeight = 240, wishlistPending = false, following = false, followPending = false, currency, inCartIds = [], cartPendingId, onQueueAll, onWishlist, onFollow, onOpen, onPlayTrack, onCartTrack }) {
+  const cartFor = (t) => {
+    if (!onCartTrack || t.price == null) return null;
+    const on = inCartIds.includes(t.id);
+    return { on, pending: cartPendingId === t.id, label: on ? `${t.title || 'Track'} is in your cart` : `Add ${t.title || 'track'} to cart · ${money(t.price, currency)}`, onClick: () => onCartTrack(t) };
+  };
   const half = Math.ceil(tracks.length / columns);
   const ordered = [];
   for (let i = 0; i < half; i++) for (let c = 0; c < columns; c++) { const t = tracks[i + c * half]; if (t) ordered.push(t); }
@@ -56,7 +71,7 @@ export function AlbumDrawer({ album = {}, tracks = [], currentId, columns = 2, m
         </div>
       </div>
       <div style={{ padding: '0 20px 10px', display: 'grid', gridTemplateColumns: `repeat(${columns}, minmax(0,1fr))`, gap: '0 40px', maxHeight, overflowY: 'auto' }}>
-        {ordered.map((t) => <Track key={t.id ?? t.n} t={t} current={t.id === currentId} onPlay={() => onPlayTrack?.(t)} />)}
+        {ordered.map((t) => <Track key={t.id ?? t.n} t={t} current={t.id === currentId} onPlay={() => onPlayTrack?.(t)} cart={cartFor(t)} />)}
       </div>
     </div>
   );

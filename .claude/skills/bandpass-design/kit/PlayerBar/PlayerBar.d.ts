@@ -11,6 +11,11 @@ export interface PlayerBarProps {
   following?: boolean;
   /** The follow round trip is in flight. */
   followPending?: boolean;
+  /** The cart button's name, e.g. "Add Album to cart · $9.00" or "In your cart" (2026-09-08). */
+  cartLabel?: string;
+  /** The release is in the person's cart: the ring fills and the button is pressed. */
+  inCart?: boolean;
+  cartPending?: boolean;
   /** A stream is being fetched; the line reads "Loading…". */
   busy?: boolean;
   /** Restored from a previous session, paused; the line says so until play. */
@@ -31,8 +36,10 @@ export interface PlayerBarProps {
   onNext?: () => void;
   onSeek?: (seconds: number) => void;
   onWishlist?: () => void;
-  /** Follow or unfollow the artist; omit to hide the pill. */
+  /** Follow or unfollow the artist; omit to hide the button (an icon since 2026-09-08). */
   onFollow?: () => void;
+  /** Add the release to Bandcamp's cart at its minimum; omit to hide the button. */
+  onCart?: () => void;
   /** Open the track on Bandcamp in a new tab; omit to hide the control. */
   onOpen?: () => void;
   onDrawer?: (drawer: 'none' | 'queue' | 'album') => void;
