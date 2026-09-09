@@ -48,6 +48,8 @@ export interface EnrichmentHandle {
   refresh(): void;
   /** Asks for the cards that were visible while asking was off. */
   rearm(): void;
+  /** The scheduler's queue changed: a loading card whose task is gone (dropped by another tab, or run without a landing) asks again while on screen (2026-09-09). */
+  queueChanged(queued: Set<string>): void;
   /** The caller learned a task failed by some other signal (never used by this module itself). */
   markFailed(key: string): void;
   stop(): void;
@@ -71,6 +73,8 @@ export function startEnrichment(deps: EnrichmentDeps): EnrichmentHandle {
   const askedKeys = new Set<string>();
   /** Cards that were visible while asking was off. */
   const waiting = new Set<string>();
+  /** Cards on screen right now, by key. */
+  const visible = new Set<string>();
   const entries = new Map<string, Entry>();
   const liToCard = new Map<Element, GridCard>();
   const keyToCard = new Map<string, GridCard>();
@@ -111,6 +115,7 @@ export function startEnrichment(deps: EnrichmentDeps): EnrichmentHandle {
 
   const onVisible = (card: GridCard) => {
     const key = card.key;
+    visible.add(key);
     const e = ensure(key);
     if (e.status !== "idle") return;
     checkCache(card);
@@ -134,6 +139,7 @@ export function startEnrichment(deps: EnrichmentDeps): EnrichmentHandle {
 
   const onLeave = (card: GridCard) => {
     const key = card.key;
+    visible.delete(key);
     waiting.delete(key);
     const e = entries.get(key);
     if (!e) return;
@@ -221,5 +227,19 @@ export function startEnrichment(deps: EnrichmentDeps): EnrichmentHandle {
   };
 
   return { observe, unobserve, stateFor, refresh,
-    rearm: () => { for (const key of Array.from(waiting)) { waiting.delete(key); const card = keyToCard.get(key); if (card) onVisible(card); } }, markFailed, stop };
+    rearm: () => { for (const key of Array.from(waiting)) { waiting.delete(key); const card = keyToCard.get(key); if (card) onVisible(card); } },
+    queueChanged: (queued) => {
+      if (stopped) return;
+      for (const [key, e] of entries) {
+        if (e.status !== "loading" || !e.taskKey || queued.has(e.taskKey)) continue;
+        const card = keyToCard.get(key);
+        if (!card) continue;
+        // The task is gone but nothing landed for it: back to idle, and asked again while the card is on screen (the dwell applies).
+        void deps.getRelease(key).then((rel) => {
+          if (stopped || rel) { if (rel) checkCache(card); return; }
+          clearTimers(e); e.taskKey = undefined; setStatus(key, "idle");
+          if (visible.has(key)) onVisible(card);
+        }).catch(() => undefined);
+      }
+    }, markFailed, stop };
 }

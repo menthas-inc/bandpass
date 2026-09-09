@@ -205,6 +205,28 @@ describe("enrichment controller (005 D3, AC-3)", () => {
     h.stop();
   });
 
+  it("a loading card whose task left the queue (another tab dropped it when the card left its viewport) asks again while it is on screen, and stays idle when it is not (2026-09-09)", async () => {
+    const h = startEnrichment(deps);
+    const card = makeCard("a", 305);
+    h.observe(card);
+    ioCallbacks[0]!([{ target: card.li, isIntersecting: true }]);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(deps.enqueue).toHaveBeenCalledTimes(1);
+    expect(h.stateFor(card).status).toBe("loading");
+    h.queueChanged(new Set()); // the queue no longer holds release:a305
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.stateFor(card).status).toBe("idle");
+    await vi.advanceTimersByTimeAsync(400);
+    expect(deps.enqueue).toHaveBeenCalledTimes(2); // asked again: the card is still on screen
+    h.queueChanged(new Set(["release:a305"])); // still queued: nothing happens
+    await vi.advanceTimersByTimeAsync(400);
+    expect(deps.enqueue).toHaveBeenCalledTimes(2);
+    ioCallbacks[0]!([{ target: card.li, isIntersecting: false }]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(deps.drop).toHaveBeenCalledTimes(1);
+    h.stop();
+  });
+
   it("shows the featured track and no loading line for a card never asked", () => {
     deps.featured = (key: string) => (key === "a300" ? { trackId: 9, title: "Featured", num: 1, duration: 55 } : undefined);
     const h = startEnrichment(deps);
