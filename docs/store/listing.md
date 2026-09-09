@@ -32,14 +32,25 @@ Source for every field in the developer dashboard. Edit here first, paste there 
 
 > Adds a player, feed filters and one-press buying to bandcamp.com for a logged-in fan.
 
-**Permission justifications:**
+**Permission justifications** (one box each in the dashboard):
 
-- `storage`: settings, the seen record, the rail selection and the player queue, so they survive a page load. Bandcamp is a full page load on every navigation.
-- `unlimitedStorage`: the walked feed, buyer lists and release cache are bounded by their own byte budgets and thirty-day windows, but together can pass Chrome's default quota for an active fan. Nothing in them is unbounded.
-- `offscreen`: audio playback. A Manifest V3 service worker cannot play audio, and the player must keep playing while the fan moves between Bandcamp pages, so the audio element lives in an offscreen document.
-- Host permission `https://*.bandcamp.com/*`: the extension works on this one site and nowhere else. The content script draws the player and filters on Bandcamp pages, and the same origin is needed to call Bandcamp's fan endpoints with the fan's own session.
+- `storage`:
 
-**Remote code:** No. All code ships in the package. The CSP allows scripts from the package only.
+  > Keeps the extension's own state on the device: the on and background-fetching switches, which feed stories the fan has already heard, the filters and order chosen in the rail, and the player's queue, so all of it survives a page load. Every navigation on bandcamp.com is a full page load, so nothing can live in the page. Nothing in storage is sent anywhere.
+
+- `unlimitedStorage`:
+
+  > Three local caches can pass Chrome's default quota for an active fan: a reduced copy of the fan's own feed (ids, dates, prices and flags, no names or titles) for filtering and reordering, the buyer lists behind the "who bought" filter, and a cache of release track lists so nothing is fetched twice. Each is bounded by its own thirty-day window and byte budget with least-recently-used eviction; the permission avoids silent eviction of the whole store, not unbounded growth.
+
+- `offscreen`:
+
+  > Audio playback (reason AUDIO_PLAYBACK). A Manifest V3 service worker cannot play audio, and the player must keep playing while the fan moves between Bandcamp pages, so the single audio element lives in an offscreen document. It plays only stream URLs handed to it for the current track and stores nothing.
+
+- Host permission `https://*.bandcamp.com/*`:
+
+  > Bandpass works only on bandcamp.com and does nothing anywhere else. Its content script draws a player, filters and buying controls on the logged-in fan's feed, wishlist, collection and discover pages, and watches Bandcamp's own player on artist pages so the two never play at once. Any request it makes goes from the page to bandcamp.com with the fan's existing session, the same calls the page makes itself. The background worker makes no network requests. Nothing is sent to any other host.
+
+**Remote code:** No. All code ships in the package. The content security policy allows scripts from the package only, and the only network origin it names is bandcamp.com (plus Bandcamp's media host for audio and art).
 
 **Data usage.** Check:
 

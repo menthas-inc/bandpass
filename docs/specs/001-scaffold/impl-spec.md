@@ -32,7 +32,7 @@ Local only. `chrome.storage.local` key `settings` holding `{ enabled: boolean }`
 
 ## Permissions
 
-`permissions: ["storage"]` for the switch. `host_permissions: ["https://*.bandcamp.com/*"]` so the content script runs and so `tabs.query` returns the active tab's URL on Bandcamp without the `tabs` permission. `web_accessible_resources`: the three font files, `matches` the same pattern, `use_dynamic_url: true` so a page cannot probe a stable extension URL to detect the install. `icons`: the brand mark at 16, 32, 48 and 128 from `design/bandpass-brand/png/`, the pixel-tuned sizes; not a permission, listed so the manifest lock stays exact. Nothing else. `https` only: a plain-http Bandcamp URL never gets the script.
+`permissions: ["storage"]` for the switch. `host_permissions: ["https://*.bandcamp.com/*"]` so the content script runs on the fan pages and on artist pages; the content script makes every Bandcamp request from inside the page, and the worker makes none (the `tabs.query` use this once also served is gone, 2026-09-09). `web_accessible_resources`: the three font files, `matches` the same pattern, `use_dynamic_url: true` so a page cannot probe a stable extension URL to detect the install. `icons`: the brand mark at 16, 32, 48 and 128 from `design/bandpass-brand/png/`, the pixel-tuned sizes; not a permission, listed so the manifest lock stays exact. Nothing else. `https` only: a plain-http Bandcamp URL never gets the script.
 
 ## Interfaces
 
