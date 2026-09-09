@@ -1,0 +1,676 @@
+{
+ "note": "Assembled 2026-09-09 from compact, redacted reads of #pagedata on the person's own wishlist tab (16 items that day; the DOM fixture wishlist.html holds the 10 of the day before, all present here). Names, titles, urls and the fan id are placeholders; ids, counts, flags and durations are real. Only the keys the adapter reads are kept.",
+ "fan_data": {
+  "fan_id": 1,
+  "is_own_page": true,
+  "followers_count": 35,
+  "following_bands_count": 1123
+ },
+ "active_tab": "wishlist",
+ "wishlist_data": {
+  "item_count": 16,
+  "batch_size": 20,
+  "hidden": [],
+  "sequence": [
+   "a2920814174",
+   "a650999448",
+   "t3008106532",
+   "a4033123183",
+   "t3176504216",
+   "t3770158867",
+   "a2979237955",
+   "a3199745374",
+   "a4160875639",
+   "a3435117451",
+   "a751326249",
+   "a3605169015",
+   "a3508387961",
+   "a2542019524",
+   "a1629370113",
+   "a2906894596"
+  ],
+  "pending_sequence": [],
+  "last_token": null
+ },
+ "collection_data": {
+  "item_count": 1646,
+  "batch_size": 20,
+  "sequence": [],
+  "pending_sequence": [],
+  "last_token": null
+ },
+ "item_cache": {
+  "wishlist": {
+   "a2920814174": {
+    "item_id": 2920814174,
+    "item_type": "album",
+    "tralbum_id": 2920814174,
+    "tralbum_type": "a",
+    "album_id": 2920814174,
+    "item_title": "Title",
+    "band_id": 575886355,
+    "band_name": "Band Name",
+    "featured_track": 2174279882,
+    "featured_track_title": "Track",
+    "also_collected_count": 293,
+    "url_hints": {
+     "subdomain": "band55",
+     "custom_domain": null,
+     "custom_domain_verified": null,
+     "slug": "slug",
+     "item_type": "a"
+    },
+    "item_art_id": 2263107122,
+    "item_url": "https://band55.bandcamp.com/album/slug",
+    "num_streamable_tracks": 3,
+    "is_purchasable": true,
+    "is_preorder": false,
+    "purchased": null,
+    "hidden": null,
+    "is_subscriber_only": false,
+    "is_private": false
+   },
+   "a650999448": {
+    "item_id": 650999448,
+    "item_type": "album",
+    "tralbum_id": 650999448,
+    "tralbum_type": "a",
+    "album_id": 650999448,
+    "item_title": "Title",
+    "band_id": 582453690,
+    "band_name": "Band Name",
+    "featured_track": 2054983481,
+    "featured_track_title": "Track",
+    "also_collected_count": 577,
+    "url_hints": {
+     "subdomain": "band90",
+     "custom_domain": null,
+     "custom_domain_verified": null,
+     "slug": "slug",
+     "item_type": "a"
+    },
+    "item_art_id": 2719529372,
+    "item_url": "https://band90.bandcamp.com/album/slug",
+    "num_streamable_tracks": 10,
+    "is_purchasable": true,
+    "is_preorder": false,
+    "purchased": null,
+    "hidden": null,
+    "is_subscriber_only": false,
+    "is_private": false
+   },
+   "t3008106532": {
+    "item_id": 3008106532,
+    "item_type": "track",
+    "tralbum_id": 3008106532,
+    "tralbum_type": "t",
+    "album_id": 456213698,
+    "item_title": "Title",
+    "band_id": 3505825885,
+    "band_name": "Band Name",
+    "featured_track": 3008106532,
+    "featured_track_title": "Track",
+    "also_collected_count": 544,
+    "url_hints": {
+     "subdomain": "band85",
+     "custom_domain": null,
+     "custom_domain_verified": null,
+     "slug": "slug",
+     "item_type": "t"
+    },
+    "item_art_id": 2026337952,
+    "item_url": "https://band85.bandcamp.com/track/slug",
+    "num_streamable_tracks": 1,
+    "is_purchasable": true,
+    "is_preorder": false,
+    "purchased": null,
+    "hidden": null,
+    "is_subscriber_only": false,
+    "is_private": false
+   },
+   "a4033123183": {
+    "item_id": 4033123183,
+    "item_type": "album",
+    "tralbum_id": 4033123183,
+    "tralbum_type": "a",
+    "album_id": 4033123183,
+    "item_title": "Title",
+    "band_id": 4009048036,
+    "band_name": "Band Name",
+    "featured_track": 3654880913,
+    "featured_track_title": "Track",
+    "also_collected_count": 2895,
+    "url_hints": {
+     "subdomain": "band36",
+     "custom_domain": null,
+     "custom_domain_verified": null,
+     "slug": "slug",
+     "item_type": "a"
+    },
+    "item_art_id": 3340242375,
+    "item_url": "https://band36.bandcamp.com/album/slug",
+    "num_streamable_tracks": 4,
+    "is_purchasable": true,
+    "is_preorder": false,
+    "purchased": null,
+    "hidden": null,
+    "is_subscriber_only": false,
+    "is_private": false
+   },
+   "t3176504216": {
+    "item_id": 3176504216,
+    "item_type": "track",
+    "tralbum_id": 3176504216,
+    "tralbum_type": "t",
+    "album_id": 1814404966,
+    "item_title": "Title",
+    "band_id": 304074698,
+    "band_name": "Band Name",
+    "featured_track": 3176504216,
+    "featured_track_title": "Track",
+    "also_collected_count": 237,
+    "url_hints": {
+     "subdomain": "band98",
+     "custom_domain": null,
+     "custom_domain_verified": null,
+     "slug": "slug",
+     "item_type": "t"
+    },
+    "item_art_id": 2783918953,
+    "item_url": "https://band98.bandcamp.com/track/slug",
+    "num_streamable_tracks": 1,
+    "is_purchasable": true,
+    "is_preorder": false,
+    "purchased": null,
+    "hidden": null,
+    "is_subscriber_only": false,
+    "is_private": false
+   },
+   "t3770158867": {
+    "item_id": 3770158867,
+    "item_type": "track",
+    "tralbum_id": 3770158867,
+    "tralbum_type": "t",
+    "album_id": 3843705666,
+    "item_title": "Title",
+    "band_id": 1833902568,
+    "band_name": "Band Name",
+    "featured_track": 3770158867,
+    "featured_track_title": "Track",
+    "also_collected_count": 445,
+    "url_hints": {
+     "subdomain": "band68",
+     "custom_domain": null,
+     "custom_domain_verified": null,
+     "slug": "slug",
+     "item_type": "t"
+    },
+    "item_art_id": 2389406713,
+    "item_url": "https://band68.bandcamp.com/track/slug",
+    "num_streamable_tracks": 1,
+    "is_purchasable": true,
+    "is_preorder": false,
+    "purchased": null,
+    "hidden": null,
+    "is_subscriber_only": false,
+    "is_private": false
+   },
+   "a2979237955": {
+    "item_id": 2979237955,
+    "item_type": "album",
+    "tralbum_id": 2979237955,
+    "tralbum_type": "a",
+    "album_id": 2979237955,
+    "item_title": "Title",
+    "band_id": 959793951,
+    "band_name": "Band Name",
+    "featured_track": 4065022139,
+    "featured_track_title": "Track",
+    "also_collected_count": 55,
+    "url_hints": {
+     "subdomain": "band51",
+     "custom_domain": null,
+     "custom_domain_verified": null,
+     "slug": "slug",
+     "item_type": "a"
+    },
+    "item_art_id": 1508908684,
+    "item_url": "https://band51.bandcamp.com/album/slug",
+    "num_streamable_tracks": 6,
+    "is_purchasable": true,
+    "is_preorder": false,
+    "purchased": null,
+    "hidden": null,
+    "is_subscriber_only": false,
+    "is_private": false
+   },
+   "a3199745374": {
+    "item_id": 3199745374,
+    "item_type": "album",
+    "tralbum_id": 3199745374,
+    "tralbum_type": "a",
+    "album_id": 3199745374,
+    "item_title": "Title",
+    "band_id": 2258689976,
+    "band_name": "Band Name",
+    "featured_track": 3865237501,
+    "featured_track_title": "Track",
+    "also_collected_count": 7,
+    "url_hints": {
+     "subdomain": "band76",
+     "custom_domain": null,
+     "custom_domain_verified": null,
+     "slug": "slug",
+     "item_type": "a"
+    },
+    "item_art_id": 2943190797,
+    "item_url": "https://band76.bandcamp.com/album/slug",
+    "num_streamable_tracks": 1,
+    "is_purchasable": true,
+    "is_preorder": true,
+    "purchased": null,
+    "hidden": null,
+    "is_subscriber_only": false,
+    "is_private": false
+   },
+   "a4160875639": {
+    "item_id": 4160875639,
+    "item_type": "album",
+    "tralbum_id": 4160875639,
+    "tralbum_type": "a",
+    "album_id": 4160875639,
+    "item_title": "Title",
+    "band_id": 1530565494,
+    "band_name": "Band Name",
+    "featured_track": 2599788491,
+    "featured_track_title": "Track",
+    "also_collected_count": 0,
+    "url_hints": {
+     "subdomain": "band94",
+     "custom_domain": null,
+     "custom_domain_verified": null,
+     "slug": "slug",
+     "item_type": "a"
+    },
+    "item_art_id": 4283495855,
+    "item_url": "https://band94.bandcamp.com/album/slug",
+    "num_streamable_tracks": 2,
+    "is_purchasable": true,
+    "is_preorder": true,
+    "purchased": null,
+    "hidden": null,
+    "is_subscriber_only": false,
+    "is_private": false
+   },
+   "a3435117451": {
+    "item_id": 3435117451,
+    "item_type": "album",
+    "tralbum_id": 3435117451,
+    "tralbum_type": "a",
+    "album_id": 3435117451,
+    "item_title": "Title",
+    "band_id": 636137017,
+    "band_name": "Band Name",
+    "featured_track": 381442687,
+    "featured_track_title": "Track",
+    "also_collected_count": 32,
+    "url_hints": {
+     "subdomain": "band17",
+     "custom_domain": null,
+     "custom_domain_verified": null,
+     "slug": "slug",
+     "item_type": "a"
+    },
+    "item_art_id": 1620741630,
+    "item_url": "https://band17.bandcamp.com/album/slug",
+    "num_streamable_tracks": 1,
+    "is_purchasable": true,
+    "is_preorder": true,
+    "purchased": null,
+    "hidden": null,
+    "is_subscriber_only": false,
+    "is_private": false
+   },
+   "a751326249": {
+    "item_id": 751326249,
+    "item_type": "album",
+    "tralbum_id": 751326249,
+    "tralbum_type": "a",
+    "album_id": 751326249,
+    "item_title": "Title",
+    "band_id": 1244227965,
+    "band_name": "Band Name",
+    "featured_track": 2233674267,
+    "featured_track_title": "Track",
+    "also_collected_count": 47,
+    "url_hints": {
+     "subdomain": "band65",
+     "custom_domain": null,
+     "custom_domain_verified": null,
+     "slug": "slug",
+     "item_type": "a"
+    },
+    "item_art_id": 4088763646,
+    "item_url": "https://band65.bandcamp.com/album/slug",
+    "num_streamable_tracks": 1,
+    "is_purchasable": true,
+    "is_preorder": true,
+    "purchased": null,
+    "hidden": null,
+    "is_subscriber_only": false,
+    "is_private": false
+   },
+   "a3605169015": {
+    "item_id": 3605169015,
+    "item_type": "album",
+    "tralbum_id": 3605169015,
+    "tralbum_type": "a",
+    "album_id": 3605169015,
+    "item_title": "Title",
+    "band_id": 2835147225,
+    "band_name": "Band Name",
+    "featured_track": 1154559039,
+    "featured_track_title": "Track",
+    "also_collected_count": 4,
+    "url_hints": {
+     "subdomain": "band25",
+     "custom_domain": null,
+     "custom_domain_verified": null,
+     "slug": "slug",
+     "item_type": "a"
+    },
+    "item_art_id": 2568742454,
+    "item_url": "https://band25.bandcamp.com/album/slug",
+    "num_streamable_tracks": 1,
+    "is_purchasable": true,
+    "is_preorder": true,
+    "purchased": null,
+    "hidden": null,
+    "is_subscriber_only": false,
+    "is_private": false
+   },
+   "a3508387961": {
+    "item_id": 3508387961,
+    "item_type": "album",
+    "tralbum_id": 3508387961,
+    "tralbum_type": "a",
+    "album_id": 3508387961,
+    "item_title": "Title",
+    "band_id": 2651692755,
+    "band_name": "Band Name",
+    "featured_track": 482068727,
+    "featured_track_title": "Track",
+    "also_collected_count": 462,
+    "url_hints": {
+     "subdomain": "band55",
+     "custom_domain": null,
+     "custom_domain_verified": null,
+     "slug": "slug",
+     "item_type": "a"
+    },
+    "item_art_id": 2803758146,
+    "item_url": "https://band55.bandcamp.com/album/slug",
+    "num_streamable_tracks": 12,
+    "is_purchasable": true,
+    "is_preorder": false,
+    "purchased": null,
+    "hidden": null,
+    "is_subscriber_only": false,
+    "is_private": false
+   },
+   "a2542019524": {
+    "item_id": 2542019524,
+    "item_type": "album",
+    "tralbum_id": 2542019524,
+    "tralbum_type": "a",
+    "album_id": 2542019524,
+    "item_title": "Title",
+    "band_id": 375297275,
+    "band_name": "Band Name",
+    "featured_track": 453914416,
+    "featured_track_title": "Track",
+    "also_collected_count": 87,
+    "url_hints": {
+     "subdomain": "band75",
+     "custom_domain": null,
+     "custom_domain_verified": null,
+     "slug": "slug",
+     "item_type": "a"
+    },
+    "item_art_id": 1907097416,
+    "item_url": "https://band75.bandcamp.com/album/slug",
+    "num_streamable_tracks": 133,
+    "is_purchasable": true,
+    "is_preorder": false,
+    "purchased": null,
+    "hidden": null,
+    "is_subscriber_only": false,
+    "is_private": false
+   },
+   "a1629370113": {
+    "item_id": 1629370113,
+    "item_type": "album",
+    "tralbum_id": 1629370113,
+    "tralbum_type": "a",
+    "album_id": 1629370113,
+    "item_title": "Title",
+    "band_id": 1792643639,
+    "band_name": "Band Name",
+    "featured_track": 3870243431,
+    "featured_track_title": "Track",
+    "also_collected_count": 470,
+    "url_hints": {
+     "subdomain": "band39",
+     "custom_domain": null,
+     "custom_domain_verified": null,
+     "slug": "slug",
+     "item_type": "a"
+    },
+    "item_art_id": 276195720,
+    "item_url": "https://band39.bandcamp.com/album/slug",
+    "num_streamable_tracks": 10,
+    "is_purchasable": true,
+    "is_preorder": false,
+    "purchased": null,
+    "hidden": null,
+    "is_subscriber_only": false,
+    "is_private": false
+   },
+   "a2906894596": {
+    "item_id": 2906894596,
+    "item_type": "album",
+    "tralbum_id": 2906894596,
+    "tralbum_type": "a",
+    "album_id": 2906894596,
+    "item_title": "Title",
+    "band_id": 1485905434,
+    "band_name": "Band Name",
+    "featured_track": 566264239,
+    "featured_track_title": "Track",
+    "also_collected_count": 1,
+    "url_hints": {
+     "subdomain": "band34",
+     "custom_domain": null,
+     "custom_domain_verified": null,
+     "slug": "slug",
+     "item_type": "a"
+    },
+    "item_art_id": 3987040972,
+    "item_url": "https://band34.bandcamp.com/album/slug",
+    "num_streamable_tracks": 100,
+    "is_purchasable": true,
+    "is_preorder": false,
+    "purchased": null,
+    "hidden": null,
+    "is_subscriber_only": false,
+    "is_private": false
+   }
+  },
+  "collection": {}
+ },
+ "tracklists": {
+  "wishlist": {
+   "a2920814174": [
+    {
+     "id": 2174279882,
+     "title": "Track 1",
+     "artist": "Artist",
+     "track_number": 1,
+     "duration": 585.254,
+     "file": null
+    }
+   ],
+   "a650999448": [
+    {
+     "id": 2054983481,
+     "title": "Track 2",
+     "artist": "Artist",
+     "track_number": 2,
+     "duration": 192,
+     "file": null
+    }
+   ],
+   "t3008106532": [
+    {
+     "id": 3008106532,
+     "title": "Track 1",
+     "artist": "Artist",
+     "track_number": 1,
+     "duration": 371.077,
+     "file": null
+    }
+   ],
+   "a4033123183": [
+    {
+     "id": 3654880913,
+     "title": "Track 1",
+     "artist": "Artist",
+     "track_number": 1,
+     "duration": 229.412,
+     "file": null
+    }
+   ],
+   "t3176504216": [
+    {
+     "id": 3176504216,
+     "title": "Track 1",
+     "artist": "Artist",
+     "track_number": 1,
+     "duration": 341.75,
+     "file": null
+    }
+   ],
+   "t3770158867": [
+    {
+     "id": 3770158867,
+     "title": "Track 2",
+     "artist": "Artist",
+     "track_number": 2,
+     "duration": 262,
+     "file": null
+    }
+   ],
+   "a2979237955": [
+    {
+     "id": 4065022139,
+     "title": "Track 3",
+     "artist": "Artist",
+     "track_number": 3,
+     "duration": 235.131,
+     "file": null
+    }
+   ],
+   "a3199745374": [
+    {
+     "id": 3865237501,
+     "title": "Track 4",
+     "artist": "Artist",
+     "track_number": 4,
+     "duration": 200,
+     "file": null
+    }
+   ],
+   "a4160875639": [
+    {
+     "id": 2599788491,
+     "title": "Track 1",
+     "artist": "Artist",
+     "track_number": 1,
+     "duration": 200,
+     "file": null
+    }
+   ],
+   "a3435117451": [
+    {
+     "id": 381442687,
+     "title": "Track 1",
+     "artist": "Artist",
+     "track_number": 1,
+     "duration": 200,
+     "file": null
+    }
+   ],
+   "a751326249": [
+    {
+     "id": 2233674267,
+     "title": "Track 1",
+     "artist": "Artist",
+     "track_number": 1,
+     "duration": 200,
+     "file": null
+    }
+   ],
+   "a3605169015": [
+    {
+     "id": 1154559039,
+     "title": "Track 1",
+     "artist": "Artist",
+     "track_number": 1,
+     "duration": 200,
+     "file": null
+    }
+   ],
+   "a3508387961": [
+    {
+     "id": 482068727,
+     "title": "Track 1",
+     "artist": "Artist",
+     "track_number": 1,
+     "duration": 200,
+     "file": null
+    }
+   ],
+   "a2542019524": [
+    {
+     "id": 453914416,
+     "title": "Track 1",
+     "artist": "Artist",
+     "track_number": 1,
+     "duration": 200,
+     "file": null
+    }
+   ],
+   "a1629370113": [
+    {
+     "id": 3870243431,
+     "title": "Track 1",
+     "artist": "Artist",
+     "track_number": 1,
+     "duration": 200,
+     "file": null
+    }
+   ],
+   "a2906894596": [
+    {
+     "id": 566264239,
+     "title": "Track 1",
+     "artist": "Artist",
+     "track_number": 1,
+     "duration": 200,
+     "file": null
+    }
+   ]
+  },
+  "collection": {}
+ }
+}

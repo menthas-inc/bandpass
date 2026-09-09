@@ -6,19 +6,19 @@ const dir = path.resolve(process.cwd(), "src/host/__fixtures__");
 const read = (f: string) => readFileSync(path.join(dir, f), "utf8");
 /** Every recorded fixture in the folder, so a new capture cannot escape the gate (004 AC-18). */
 const ALL = readdirSync(dir).filter((f) => /\.(json|html)$/.test(f));
-const SECRETS = [/streaming_url/, /stream_redirect/, /"email"/, /paypal/, /examplefan/];
+const SECRETS = [/streaming_url/, /stream_redirect/, /"email"/, /paypal/, /examplefan/, /recipient=H%20b/];
 const NAMES = [/"username":\s*"(?!fan")/, /"name":\s*"(?!Fan Name")/];
 
 describe("recorded fixtures are redacted (AC-3, AC-14, AC-15)", () => {
   it("lists every fixture in the folder", () => {
-    expect(ALL.length).toBeGreaterThanOrEqual(10);
-    for (const f of ["pagedata.json", "feed-updates.json", "collection-summary.json", "tralbum-details.json", "supporters-initial.json", "supporters-thumbs.json", "feed.html", "player.html", "collect-item.json", "follow-band.json"]) expect(ALL).toContain(f);
+    expect(ALL.length).toBeGreaterThanOrEqual(13);
+    for (const f of ["pagedata.json", "feed-updates.json", "collection-summary.json", "tralbum-details.json", "supporters-initial.json", "supporters-thumbs.json", "feed.html", "player.html", "collect-item.json", "follow-band.json", "cart-add.json", "wishlist.html", "wishlist-pagedata.json"]) expect(ALL).toContain(f);
   });
   it.each(readdirSync(dir).filter((f) => /\.(json|html)$/.test(f)))("%s carries no stream url, email or the fan's username", (f) => {
     const text = read(f);
     for (const re of SECRETS) expect(text, String(re)).not.toMatch(re);
   });
-  it.each(["pagedata.json", "feed-updates.json", "collection-summary.json", "tralbum-details.json", "supporters-initial.json", "supporters-thumbs.json"])("%s carries no third-party names", (f) => {
+  it.each(["pagedata.json", "feed-updates.json", "collection-summary.json", "tralbum-details.json", "supporters-initial.json", "supporters-thumbs.json", "wishlist-pagedata.json"])("%s carries no third-party names", (f) => {
     const text = read(f);
     for (const re of NAMES) expect(text, String(re)).not.toMatch(re);
   });
@@ -74,5 +74,17 @@ describe("recorded fixtures are redacted (AC-3, AC-14, AC-15)", () => {
     expect(html.match(/<audio/g)?.length).toBe(1);
     expect(html).toContain("track_play_hilite");
     expect(html).toContain("tralbum-art-container");
+  });
+  it("wishlist fixtures: the grid's ten cards carry the item attributes, no paging token, no other extension's marks; the page data has the keys the adapter reads (005)", () => {
+    const html = read("wishlist.html");
+    expect(html.match(/class="collection-item-container/g)?.length).toBe(10);
+    expect(html).toContain("item-details-container"); expect(html).toContain("collection-item-fav-track"); expect(html).toContain("track_play_auxiliary");
+    expect(html).not.toMatch(/data-token="\d{6,}/); expect(html).not.toContain("data-bes-");
+    const pd = JSON.parse(read("wishlist-pagedata.json"));
+    expect(pd.fan_data.is_own_page).toBe(true);
+    expect(Object.keys(pd.item_cache.wishlist).length).toBeGreaterThanOrEqual(10);
+    const first = Object.values(pd.item_cache.wishlist)[0] as { band_id: number; also_collected_count: number; url_hints: { subdomain: string } };
+    expect(first.band_id).toEqual(expect.any(Number)); expect(first.also_collected_count).toEqual(expect.any(Number)); expect(first.url_hints.subdomain).toMatch(/^band/);
+    expect(Object.values(pd.tracklists.wishlist).every((t) => Array.isArray(t) && t.length === 1)).toBe(true);
   });
 });
