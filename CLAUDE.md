@@ -56,6 +56,7 @@ Short list. Add to it when something costs real time.
 - **Stream URLs expire.** The `mp3-128` URLs in page data are signed. Fetch fresh before play, never cache them.
 - **The other extension leaks into snapshots.** A render of the captured feed showed BES's keyboard-shortcut panel until its nodes were removed by balanced-tag walking. A regex that stops at the first `</div>` leaves the contents behind.
 - **A reload leaves an orphaned content script in every open tab.** The old script keeps running on a dead extension context and the new one is not injected until the tab reloads. It tears itself down on `bandpass:handover` and on a dead context, but to *see* a change you still reload the tab; a build stamp that survives the dev build is still missing (`__BANDPASS_BUILD__` is not defined in dev).
+- **A microtask is not "after this event".** Browsers run microtasks between event listeners, so a flag set in a capture listener and cleared in a microtask is already gone when the target's handler runs. happy-dom dispatches synchronously and hides this; the trusted-click gate on the wishlist cards shipped broken for an hour because of it. Clear per-event state in a bubble-phase listener.
 - **Capturing a logged-in page needs a hand-off, not a fetch.** Chrome gates page-to-localhost requests behind a permission prompt and the tool output filter strips raw HTML. The working path is in `/capture-page`.
 
 ## Where things live
