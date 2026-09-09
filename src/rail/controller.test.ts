@@ -7,6 +7,9 @@ import { createFeedInfo } from "../feed/info";
 import { appendWalk, toWalked } from "../feed/walkStore";
 import { getSelection } from "../feed/selectionStore";
 import { readSeen } from "../feed/seenStore";
+import { putRelease } from "../feed/releaseCache";
+import type { Release } from "../host/release";
+import type { Task } from "../scheduler/queue";
 import type { Story } from "../host/stories";
 import { RailController } from "./controller";
 
@@ -115,6 +118,45 @@ describe("RailController (003 AC-2, AC-3, AC-8, AC-9, AC-15, AC-17)", () => {
     for (let i = 0; i < 5; i++) await tick();
     expect(stories(list).map((c) => c.li)).toEqual(before);
     expect(controller.railProps().order).toBe("newest");
+  });
+  it("release date: Rebuild orders by the cached release dates, asks the queue for the missing ones, and offers Re-rank when another lands (tweak 2026-09-08)", async () => {
+    const cards0 = stories(list);
+    const rel = (c: ReturnType<typeof stories>[number], releaseDate: number): Release => ({ key: c.key, type: c.type, id: c.tralbumId, albumId: c.tralbumId, bandId: c.bandId, title: "", artist: "", trackCount: 1, tracks: [], artId: 0, label: "", releaseDate });
+    await putRelease(rel(cards0[3]!, NOW - 10), NOW * 1000);
+    await putRelease(rel(cards0[5]!, NOW - 5), NOW * 1000);
+    const enqueue = vi.fn<(task: Task) => Promise<void>>(async () => undefined);
+    controller = make({ enqueue, dataDebounceMs: 0 });
+    await controller.start();
+    controller.setOrder("released");
+    await tick(); await tick();
+    expect(controller.railProps().orders!.map((o) => o.id)).toContain("released");
+    controller.rebuild();
+    for (let i = 0; i < 20; i++) await tick();
+    const after = stories(list).map((c) => c.li);
+    expect(after[0]).toBe(cards0[5]!.li);
+    expect(after[1]).toBe(cards0[3]!.li);
+    expect(after.slice(2)).toEqual(cards0.filter((_, i) => i !== 3 && i !== 5).map((c) => c.li));
+    // The eight cards without a date are asked for, once, at the background priority: albums as albums, tracks as tracks (no album known here).
+    const asked = enqueue.mock.calls.map((c) => c[0]);
+    expect(asked.length).toBe(8);
+    expect(asked.every((t) => t.kind === "release" && t.priority === 2)).toBe(true);
+    expect(asked.find((t) => t.tralbumId === cards0[0]!.tralbumId)!.tralbumType).toBe("a");
+    expect(asked.find((t) => t.tralbumId === cards0[1]!.tralbumId)!.tralbumType).toBe("t");
+    expect(asked.some((t) => t.tralbumId === cards0[3]!.tralbumId)).toBe(false);
+    let r = controller.receiptProps()!;
+    expect(r.orderLabel).toBe("release date");
+    expect(r.onRerank).toBeUndefined();
+    // A date lands: the page does not move, the receipt offers Re-rank with the count of dates known.
+    await putRelease(rel(cards0[1]!, NOW - 1), NOW * 1000);
+    for (let i = 0; i < 10; i++) await tick();
+    expect(stories(list).map((c) => c.li)).toEqual(after);
+    r = controller.receiptProps()!;
+    expect(typeof r.onRerank).toBe("function");
+    expect(r.rerankLabel).toBe("Re-rank (3 of 10 dates known)");
+    r.onRerank!();
+    for (let i = 0; i < 10; i++) await tick();
+    expect(stories(list)[0]!.li).toBe(cards0[1]!.li);
+    expect(controller.receiptProps()!.onRerank).toBeUndefined();
   });
   it("raises a curtain for the load phase, updates it, and drops it after the apply", async () => {
     const calls: string[] = [];

@@ -53,6 +53,17 @@ describe("rank (003 AC-9, AC-10, AC-11)", () => {
     expect(r.unknownLists).toBe(2);
     expect(r.following.get("t1")).toBe(3);
   });
+  it("release date orders by the release's date, newest first, unknown dates after known ones, ties by position (tweak 2026-09-08)", () => {
+    const releaseDates = new Map<string, number>([["a2", NOW - 5_000], ["t3", NOW - 100], ["t4", NOW - 900_000]]);
+    const r = rank(cards, data, sel({ order: "released" }), ctx({ releaseDates, untilSeconds: 0 }));
+    // t3 newest, then a2 twice (positions 1 then 3), then t4; t1 has no date and goes last.
+    expect(ids(r.ordered)).toEqual(["c2", "c1", "c3", "c4", "c0"]);
+    expect(r.knownDates).toBe(4);
+    expect(r.unknownDates).toBe(1);
+    const none = rank(cards, data, sel({ order: "released" }), ctx({ untilSeconds: 0 }));
+    expect(ids(none.ordered)).toEqual(["c0", "c1", "c2", "c3", "c4"]);
+    expect(none.knownDates).toBe(0);
+  });
   it("filters: not owned, purchasable, albums only, fans off, everyone else, new only", () => {
     const hidden = (s: Selection, c = ctx()) => Array.from(rank(cards, data, s, c).hidden).map((e) => e.id).filter((id) => id !== "c4");
     expect(hidden(sel({ filters: { notOwned: true, purchasable: false, albumsOnly: false } }), ctx({ owned: new Set(["a2"]) }))).toEqual(["c1", "c3"]);

@@ -8,6 +8,8 @@ import { countStories, observeStories, stories, type StoryCard } from "../host/f
 import { debounce } from "../feed/debounce";
 import { applyHidden, applyOrder, matches, restore, snapshot } from "../host/reorder";
 import { SCHEDULER } from "../scheduler/config";
+import { getRelease, onReleasesChanged } from "../feed/releaseCache";
+import type { Task } from "../scheduler/queue";
 import { collection as readCollection } from "../feed/collectionCache";
 import { getCollectorsMany, onCollectorsChanged } from "../feed/collectorsStore";
 import type { FeedInfo } from "../feed/info";
@@ -19,7 +21,7 @@ import { DEFAULT_SELECTION, getSelection, isDefaultSelection, onSelectionChanged
 import { walk as defaultWalk, type WalkStop } from "../feed/walk";
 import { readWalk, type Walk } from "../feed/walkStore";
 
-export const ORDER_LABELS: Record<Order, string> = { newest: "Newest first", following: "Bought by fans you follow", supporters: "Supporters" };
+export const ORDER_LABELS: Record<Order, string> = { newest: "Newest first", following: "Bought by fans you follow", supporters: "Supporters", released: "Release date" };
 export const RANGE_LABELS: Record<Range, string> = { "24h": "24h", "3d": "3d", "7d": "7d", "14d": "14d", "30d": "30d" };
 const RANGE_LONG: Record<Range, string> = { "24h": "last 24 hours", "3d": "last 3 days", "7d": "last 7 days", "14d": "last 14 days", "30d": "last 30 days" };
 const FILTER_LABELS = { notOwned: "Not in my collection", purchasable: "Purchasable", albumsOnly: "Albums only" } as const;
@@ -42,6 +44,10 @@ export interface ControllerDeps {
   walk?: typeof defaultWalk;
   loadCards?: typeof defaultLoadCards;
   collection?: typeof readCollection;
+  /** The background queue: the release-date order asks it for the dates it lacks (2026-09-08). */
+  enqueue?(task: Task): Promise<void>;
+  /** How long to let landing lists and releases pile up before one pass. */
+  dataDebounceMs?: number;
   now?: () => number;
 }
 
@@ -66,6 +72,8 @@ export class RailController {
   private reordered = false;
   private applied: { order: Order; range: Range } = { order: "newest", range: "24h" };
   private listsAtRebuild = 0;
+  private datesAtRebuild = 0;
+  private releaseDates = new Map<string, number>();
   private progress: Progress | null = null;
   private abort: AbortController | null = null;
   private note: string | null = null;
@@ -87,8 +95,9 @@ export class RailController {
     this.cleanups.push(onSelectionChanged(this.d.fanId, (s) => { this.selection = s; void this.recompute(); }));
     this.cleanups.push(onSeenChanged(this.d.fanId, (s) => { this.seen = s; void this.recompute(); }));
     // Buyer lists land every couple of seconds for a long while; one pass per burst is plenty.
-    const onData = debounce(() => void this.recompute(), DATA_DEBOUNCE_MS);
+    const onData = debounce(() => void this.recompute(), this.d.dataDebounceMs ?? DATA_DEBOUNCE_MS);
     this.cleanups.push(onCollectorsChanged(onData));
+    this.cleanups.push(onReleasesChanged(onData));
     this.cleanups.push(() => onData.cancel());
     this.cleanups.push(observeStories(this.d.list, () => {
       if (this.reordered && this.snap && !matches(this.d.list, this.snap)) {
@@ -163,7 +172,7 @@ export class RailController {
     if (u) void replaceSeen(this.d.fanId, u.previous).then(() => { this.announce = "Undone"; this.d.render(); }).catch(() => undefined);
   };
   cancel = () => { this.abort?.abort(); };
-  rerank = () => { void this.recompute(true); this.listsAtRebuild = this.ranked?.knownLists ?? 0; };
+  rerank = () => { void this.recompute(true).then(() => { this.listsAtRebuild = this.ranked?.knownLists ?? 0; this.datesAtRebuild = this.ranked?.knownDates ?? 0; this.d.render(); }); };
 
   // ---- Rebuild ----
   rebuild = () => { void this.runRebuild(); };
@@ -210,7 +219,8 @@ export class RailController {
       apply: () => {
         if (!this.ranked) return;
         applyOrder(this.d.list, this.ranked.ordered, this.ranked.hidden);
-        this.reordered = true; this.applied = { order, range }; this.listsAtRebuild = this.ranked.knownLists;
+        this.reordered = true; this.applied = { order, range }; this.listsAtRebuild = this.ranked.knownLists; this.datesAtRebuild = this.ranked.knownDates;
+        if (order === "released") void this.askForDates();
       },
       scrollToReceipt: () => this.d.scrollToReceipt(),
     });
@@ -228,6 +238,21 @@ export class RailController {
       this.announce = `Reordered by ${ORDER_LABELS[order].toLowerCase()}, ${result.shown} of ${result.total} stories`;
     }
     this.d.render();
+  }
+
+  /** The release-date order: one release task per card without a cached date, at the background priority; a track asks for its album when the page knows it. */
+  private async askForDates(): Promise<void> {
+    if (!this.d.enqueue) return;
+    const seen = new Set<string>();
+    for (const c of this.cards) {
+      if (this.releaseDates.has(c.key)) continue;
+      const albumId = c.type === "t" ? this.d.info.albumIdOf(c.key) : undefined;
+      const task: Task = albumId ? { kind: "release", tralbumType: "a", tralbumId: albumId, bandId: c.bandId, priority: 2 } : { kind: "release", tralbumType: c.type, tralbumId: c.tralbumId, bandId: c.bandId, priority: 2 };
+      const key = `${task.tralbumType}${task.tralbumId}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      try { await this.d.enqueue(task); } catch { /* the queue is best effort */ }
+    }
   }
 
   // ---- ranking ----
@@ -251,13 +276,25 @@ export class RailController {
       const albumId = c.type === "t" ? this.d.info.albumIdOf(c.key) : undefined;
       if (albumId) keys.add(`a${albumId}`);
     }
+    // Release dates only matter to the release-date order; a track's date is its own release's, else its album's.
+    const dates = new Map<string, number>();
+    if (s.order === "released" || this.applied.order === "released") {
+      for (const c of cards) {
+        const own = await getRelease(c.key).catch(() => null);
+        const albumId = !own && c.type === "t" ? this.d.info.albumIdOf(c.key) : undefined;
+        const viaAlbum = albumId ? await getRelease(`a${albumId}`).catch(() => null) : null;
+        const r = own ?? viaAlbum;
+        if (r && r.releaseDate > 0) dates.set(c.key, r.releaseDate);
+      }
+    }
+    this.releaseDates = dates;
     const stored = await getCollectorsMany(Array.from(keys));
     const collectors = new Map<string, { fanIds: number[]; known: boolean }>();
     for (const [k, v] of stored) collectors.set(k, { fanIds: v.fanIds, known: true });
     const now = Math.floor((this.d.now ?? Date.now)() / 1000);
     // The range is Rebuild's: without one, nothing is hidden for being older than the range.
     const untilSeconds = this.reordered ? now - RANGE_SECONDS[this.applied.range] : 0;
-    const ranked = rank(cards, this.walkData.stories, s, { nowSeconds: now, untilSeconds, owned: this.owned, followedFans: this.followedFans, collectors, seen: this.seen });
+    const ranked = rank(cards, this.walkData.stories, s, { nowSeconds: now, untilSeconds, owned: this.owned, followedFans: this.followedFans, collectors, seen: this.seen, releaseDates: dates });
     this.cards = cards; this.ranked = ranked; this.others = Math.max(0, countStories(this.d.list) - cards.length);
   }
 
@@ -317,7 +354,9 @@ export class RailController {
     if (s.fansOff.length) filters.push(`${s.fansOff.length} ${s.fansOff.length === 1 ? "fan" : "fans"} hidden`);
     if (s.otherOff) filters.push("everyone else hidden");
     if (s.newOnly) filters.push("new only");
-    const rerank = this.reordered && this.applied.order === "following" && r && r.knownLists > this.listsAtRebuild;
+    const moreLists = this.applied.order === "following" && r && r.knownLists > this.listsAtRebuild;
+    const moreDates = this.applied.order === "released" && r && r.knownDates > this.datesAtRebuild;
+    const rerank = this.reordered && (moreLists || moreDates);
     return {
       orderLabel: this.reordered ? ORDER_LABELS[this.applied.order].toLowerCase() : undefined,
       rangeLabel: this.reordered ? RANGE_LONG[this.applied.range] : undefined,
@@ -326,7 +365,7 @@ export class RailController {
       olderHidden: older || undefined,
       note: this.note ?? undefined,
       onRerank: rerank ? this.rerank : undefined,
-      rerankLabel: r ? `Re-rank (${r.knownLists} of ${r.knownLists + r.unknownLists} lists known)` : undefined,
+      rerankLabel: r ? (this.applied.order === "released" ? `Re-rank (${r.knownDates} of ${r.knownDates + r.unknownDates} dates known)` : `Re-rank (${r.knownLists} of ${r.knownLists + r.unknownLists} lists known)`) : undefined,
       onReset: this.reordered ? this.bandcampOrder : undefined,
     };
   }

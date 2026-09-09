@@ -52,3 +52,14 @@ export async function putRelease(release: Release, now = Date.now()): Promise<vo
     try { await browser.storage.local.set(entry); } catch { if (import.meta.env.DEV) console.debug("[bandpass] release cache: write dropped"); }
   }
 }
+
+/** Fires when a release lands in the cache (a new `writtenAt`), never on a least-recently-used touch. */
+export function onReleasesChanged(cb: () => void): () => void {
+  const writtenAt = (v: unknown) => (v && typeof v === "object" ? (v as { writtenAt?: number }).writtenAt : undefined);
+  const listener = (changes: Record<string, { newValue?: unknown; oldValue?: unknown }>, area: string) => {
+    if (area !== "local") return;
+    if (Object.entries(changes).some(([k, c]) => k.startsWith("release:") && writtenAt(c.newValue) !== writtenAt(c.oldValue))) cb();
+  };
+  browser.storage.onChanged.addListener(listener);
+  return () => { try { browser.storage.onChanged.removeListener(listener); } catch { /* context gone */ } };
+}

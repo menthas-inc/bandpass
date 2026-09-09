@@ -4,6 +4,7 @@ Newest first. One block per `/usability-test` run.
 
 ## Pending
 
+- 003 Release date order (2026-09-08 evening): a Rebuild in that order on the live feed; how long the missing dates take to land and whether the Re-rank offer reads right; the background row while they do.
 - 004 one-column drawers on a long album (the bar's width and the rail's overlap were confirmed by the person).
 - 003 background row (2026-09-08): the queue's job row in the rail while a long Rebuild's buyer lists come in; whether the label and the 2 px progress read at a glance and stay quiet when idle.
 - 004 S8 (play from the sidebar, 2026-09-08): the person's own pass (the driver's pass is in run 1's follow-up below).

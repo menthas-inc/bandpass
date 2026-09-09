@@ -212,6 +212,7 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
       scrollToReceipt: () => { try { window.scrollTo(0, 0); } catch { /* fine */ } },
       curtain: (text, onCancel) => showCurtain(doc, text, onCancel),
       collection,
+      enqueue: async (task) => { await updateState((s) => (s.queue.some((t) => taskKey(t) === taskKey(task)) ? raise(s, taskKey(task), task.priority) : enqueue(s, task))); },
     });
     // The background queue's size and progress, as one job in the rail (2026-09-08).
     let job: Job | null = null;

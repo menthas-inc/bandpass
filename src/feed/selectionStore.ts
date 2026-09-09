@@ -4,7 +4,7 @@ import * as z from "zod/mini";
 import { browser } from "wxt/browser";
 
 /** 2026-09-08: "Times bought" and "Price" removed at the person's request; stored values outside this list read as the default. */
-export const ORDERS = ["newest", "following", "supporters"] as const;
+export const ORDERS = ["newest", "following", "supporters", "released"] as const;
 export const RANGES = ["24h", "3d", "7d", "14d", "30d"] as const;
 export type Order = (typeof ORDERS)[number];
 export type Range = (typeof RANGES)[number];

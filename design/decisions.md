@@ -17,6 +17,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 
 ## Log
 
+### 2026-09-08 · A fourth order: Release date
+**Surface:** Host page (FilterRail, FeedReceipt)
+**Was:** Three orders: Newest first, Bought by fans you follow, Supporters.
+**Is:** "Release date" as the fourth radio; the receipt reads "Reordered by release date" and, as dates arrive, "Re-rank (N of M dates known)" the way the followed-fans order does for lists.
+**Why:** The person asked to sort by when the music came out rather than when someone bought it. The date comes from the release call the track-count chip already makes, so nothing new is fetched for albums; tracks ask once.
+**Design system impact:** Add the fourth order to the FilterRail card's demo data; nothing else.
+
 ### 2026-09-08 · The bar stands under the cards, not across the page
 **Surface:** Host page (PlayerBar, QueueDrawer, AlbumDrawer)
 **Was:** The bar spanned the viewport, with the transport at the left and the heart, follow, open and drawer pills pushed to the far right; the scrubber ran the whole width; the drawers listed tracks in two columns 240–260 px tall.

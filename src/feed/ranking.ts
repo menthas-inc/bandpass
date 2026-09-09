@@ -15,6 +15,8 @@ export interface RankContext {
   /** Buyer lists by item key; `known` is true once the item's own list is stored. */
   collectors: Map<string, { fanIds: number[]; known: boolean }>;
   seen: Seen;
+  /** Release dates (unix seconds) by card key, from the release cache; absent when the caller has none (2026-09-08). */
+  releaseDates?: Map<string, number>;
 }
 export interface RankOptions { fanCut?: number }
 export interface FanRow { id: number; name: string; count: number; on: boolean; avatarUrl?: string }
@@ -26,6 +28,9 @@ export interface Ranked {
   /** Cards whose item list is stored, and not. */
   knownLists: number;
   unknownLists: number;
+  /** Cards whose release date is cached, and not (the release-date order). */
+  knownDates: number;
+  unknownDates: number;
   /** Followed-fan counts by item key, for the badges. */
   following: Map<string, number>;
   /** Loaded cards hidden only for being older than the range. */
@@ -35,7 +40,7 @@ export interface Ranked {
   otherCount: number;
 }
 
-interface Row { card: StoryCard; index: number; data: WalkedStory | null; following: number | null }
+interface Row { card: StoryCard; index: number; data: WalkedStory | null; following: number | null; released: number | null }
 
 /** Pairs each card with the walked story of the same buyer and item, closest in feed order. */
 function pair(cards: StoryCard[], walked: WalkedStory[]): Row[] {
@@ -47,7 +52,7 @@ function pair(cards: StoryCard[], walked: WalkedStory[]): Row[] {
     pool.set(k, list);
   }
   for (const list of pool.values()) list.sort((a, b) => b.storyDate - a.storyDate);
-  return cards.map((card, index) => ({ card, index, data: pool.get(`${card.fanId}:${card.key}`)?.shift() ?? null, following: null }));
+  return cards.map((card, index) => ({ card, index, data: pool.get(`${card.fanId}:${card.key}`)?.shift() ?? null, following: null, released: null }));
 }
 
 export function rank(cards: StoryCard[], walked: WalkedStory[], selection: Selection, ctx: RankContext, opts: RankOptions = {}): Ranked {
@@ -74,8 +79,18 @@ export function rank(cards: StoryCard[], walked: WalkedStory[], selection: Selec
   const date = (r: Row) => r.data?.storyDate ?? Number.MAX_SAFE_INTEGER;
   const byIndex = (a: Row, b: Row) => a.index - b.index;
   const desc = (f: (r: Row) => number) => (a: Row, b: Row) => f(b) - f(a) || byIndex(a, b);
+  let knownDates = 0, unknownDates = 0;
+  for (const r of rows) {
+    const d = ctx.releaseDates?.get(r.card.key);
+    if (d !== undefined) { r.released = d; knownDates++; } else unknownDates++;
+  }
   const sorters: Record<Selection["order"], (a: Row, b: Row) => number> = {
     newest: (a, b) => date(b) - date(a) || byIndex(a, b),
+    released: (a, b) => {
+      const ka = a.released !== null, kb = b.released !== null;
+      if (ka !== kb) return ka ? -1 : 1;
+      return (b.released ?? 0) - (a.released ?? 0) || byIndex(a, b);
+    },
     supporters: desc((r) => r.data?.supporters ?? 0),
     following: (a, b) => {
       const ka = a.following !== null, kb = b.following !== null;
@@ -122,7 +137,7 @@ export function rank(cards: StoryCard[], walked: WalkedStory[], selection: Selec
     hidden,
     shown: rows.length - hidden.size,
     total: rows.length,
-    knownLists, unknownLists, following, fans,
+    knownLists, unknownLists, knownDates, unknownDates, following, fans,
     olderHidden: older.size,
     otherFans: tail.length,
     otherCount: tail.reduce((n, f) => n + f.count, 0),
