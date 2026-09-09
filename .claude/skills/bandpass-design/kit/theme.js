@@ -18,8 +18,15 @@ export const fmt = (s) => {
   const m = Math.floor(s / 60), r = Math.floor(s % 60);
   return `${m}:${r < 10 ? '0' : ''}${r}`;
 };
-/* A price as a person reads it, in the currency's own shape (¥300, €9.00). */
-export const money = (amount, currency) => {
-  try { return new Intl.NumberFormat('en-US', { style: 'currency', currency: currency || 'USD', currencyDisplay: 'narrowSymbol' }).format(Number(amount || 0)); }
-  catch { return `${Number(amount || 0).toFixed(2)} ${currency || ''}`.trim(); }
+/* Bandcamp hands prices back as a number plus a currency code. Whole amounts print
+   without decimals so a row of cards does not turn into a column of ".00". (Pulled 2026-09-09.) */
+export const SYMBOLS = { USD: '$', GBP: '\u00a3', EUR: '\u20ac', JPY: '\u00a5', AUD: '$', CAD: '$' };
+export const fmtPrice = (n, currency = 'USD') => {
+  if (n == null || !isFinite(n)) return '';
+  if (n === 0) return 'free';
+  const sym = SYMBOLS[currency] || '';
+  const body = Number.isInteger(n) ? String(n) : n.toFixed(2);
+  return sym ? sym + body : body + '\u2009' + currency;
 };
+/* The extension's older name for the same thing. */
+export const money = fmtPrice;

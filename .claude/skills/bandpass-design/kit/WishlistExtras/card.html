@@ -1,0 +1,51 @@
+<!-- @dsCard group="Kit" name="WishlistExtras" subtitle="Zone C · tracks, per-track buy, cart, artist link" viewport="1000x760" -->
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>WishlistExtras</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600&family=Inter:wght@400;500&family=IBM+Plex+Mono&display=swap">
+<link rel="stylesheet" href="../wishlist-replica.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="../wishlist-data.js"></script>
+<script src="../../_ds_bundle.js"></script>
+<style>body{margin:0;font-family:Inter,"Helvetica Neue",Helvetica,Arial,sans-serif;background:#fff;padding:24px 26px}a{color:#BA7517}a:hover{color:#8f5911}.cap{font:500 11px/1.4 Inter,sans-serif;letter-spacing:.5px;text-transform:uppercase;color:#5F5E5A}.note{font:400 12.5px/1.5 Inter,sans-serif;color:#5F5E5A;text-wrap:pretty}</style>
+</head>
+<body>
+<div style="display:flex;gap:26px;align-items:flex-start">
+<div class="wpage" style="display:flex"><div id="cards" style="display:flex"></div></div>
+<div class="note" style="width:300px">Goes inside Bandcamp's own details block, in place of the featured-track tagline the full list supersedes &mdash; and the block is unhidden, so it no longer waits on hover. <b style="color:#2C2C2A;font-weight:500">Everything else in there stays:</b> wishlist, buy now, send as gift and the collections line sit below ours, untouched. The row's wishlist item is how an item comes off the list, so Bandpass adds no toggle of its own. Treatment 2C: no container and no ochre edge — a hairline and the type switch carry it, and ochre is spent only on the three things you can click.<br><br><b style="color:#2C2C2A;font-weight:500">Hover a track row.</b> The duration is replaced in place by that track's price, so buying one track adds no column and no height. A settled row holds a ghost <b style="color:#BA7517;font-weight:500">In cart</b> in the same slot.<br><br>Every card gets the same list height (the C2 decision), so a 12-track release and a single leave the row even.</div>
+</div>
+<script>
+const h = React.createElement;
+const NS = window.BandpassDesignSystem_a6f1cc;
+const W = window.BPWISH;
+const { WishlistExtras, StoryBadge } = NS;
+function Card(props) {
+  const it = props.item;
+  const [s, set] = React.useState({ cart: it.cartState || 'idle', tracks: {}, playing: null });
+  return h('li', { className: 'ci', style: { listStyle: 'none' } },
+    h('div', { className: 'art', style: { background: it.art } },
+      h('div', { className: 'ph' }, 'cover 210'),
+      h(StoryBadge, { supporters: it.supporters, corner: 'top-left' })),
+    h('div', { className: 'ttl' }, it.title),
+    h('div', null, h(WishlistExtras, {
+      artist: it.artist, artistUrl: it.artistUrl, label: it.label, tracks: it.tracks,
+      trackCount: it.trackCount, price: it.price, currency: W.currency, loading: it.loading,
+      cartState: s.cart, trackStates: s.tracks, playingTrackId: s.playing,
+      onAddToCart: () => { set(Object.assign({}, s, { cart: 'pending' })); setTimeout(() => set(x => Object.assign({}, x, { cart: 'incart' })), 500); },
+      onBuyTrack: (t) => set(Object.assign({}, s, { tracks: Object.assign({}, s.tracks, { [t.id]: 'incart' }) })),
+      onPlayTrack: (t) => set(Object.assign({}, s, { playing: t.id })),
+    })),
+    h('div', { className: 'details', dangerouslySetInnerHTML: { __html:
+      '<div class="acts"><span class="heart">&#9825; in wishlist</span><span class="sep">&middot;</span>' +
+      (it.cartState === 'owned' ? '<span>you own this</span>' : it.preorder ? '<span>pre-order</span><span class="sep">&middot;</span><span>send as gift</span>' : '<span>buy now</span><span class="sep">&middot;</span><span>send as gift</span>') + '</div>' +
+      '<div class="coll">appears in <a href="#">' + it.supporters + ' collections</a></div>' } }));
+}
+ReactDOM.createRoot(document.getElementById('cards')).render([
+  h(Card, { key: 1, item: W.items[0] }), h(Card, { key: 3, item: W.items[2] }), h(Card, { key: 2, item: W.items[1] })
+]);
+</script>
+</body>
+</html>

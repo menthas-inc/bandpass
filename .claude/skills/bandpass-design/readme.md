@@ -4,8 +4,10 @@ The visual system for **Bandpass**, a Chrome extension that adds a player and a
 reordering layer to Bandcamp. Everything here exists to sit *on top of*
 bandcamp.com without pretending to be part of it.
 
-Direction **1A** was chosen and built: Bandpass stays in the page margins and
-Bandcamp's 975 px block never moves. `docs/IMPLEMENTATION.md` is the handoff.
+Two pages are designed and built. On the fan feed, direction **1A**: Bandpass stays in the
+page margins and Bandcamp's 975 px block never moves. On the wishlist and collection grids,
+treatment **2C**: no container and no ochre edge on the card, only a hairline and the type
+switch, with ochre spent on what you can click. `docs/IMPLEMENTATION.md` is the handoff.
 
 | Folder | What's in it |
 |---|---|
@@ -40,12 +42,14 @@ Enhancement Suite's — without collisions in either direction.
 | **QueueDrawer** | Up next. Two columns, opens upward from the bar so the feed never reflows. |
 | **AlbumDrawer** | The current track's album in full, so the other eight tracks are one click away. |
 | **FilterRail** | The 216 px gutter rail: **New only**, order, range, filters, and **Who bought** — the heaviest buyers ranked and deselectable, with the tail folded into "Everyone else". |
-| **FeedMarks** | `StoryBadge` (supporters total, then how many you follow), `TrackCount` (album track count, nothing for singles) and `FeedReceipt` (the row above a reordered list). |
+| **FeedMarks** | `StoryBadge` (supporters total, then how many you follow), `TrackCount` (album track count, nothing for singles), `NowPlayingCover` (the play cover on host artwork) and `FeedReceipt` (the row above a reordered list). |
+| **WishlistExtras** | Zone C on the wishlist and collection grids: artist/label link, the uniform-height track list with per-track buying on hover, and the release cart row. Inserted above Bandcamp's own hover row, which keeps the wishlist toggle where it has always been. |
+| **WishlistToolbar** | Zone B, the row between the tabs and the grid: play all, the counts, and the order chips (disabled until the rail comes to this page). |
 | **Glyphs** | The icon set: transport, wishlist, external, close, and the Bandpass mark. |
 
-`kit/overview.html` assembles all of them on the real feed geometry — start there.
+`kit/overview.html` assembles the feed on its real geometry and `kit/wishlist-overview.html` the wishlist grid — start there.
 `kit/demo-data.js` holds the sample track, album, queue, fan and filter data the cards use.
-`kit/host-replica.css` is the Bandcamp feed rebuilt from the reference measurements.
+`kit/host-replica.css` and `kit/wishlist-replica.css` are the Bandcamp feed and fan pages rebuilt from the reference measurements; `kit/wishlist-data.js` holds the sample wishlist.
 `kit/theme.js` mirrors the token values the components inline.
 
 ## Using the kit
@@ -59,7 +63,3 @@ Enhancement Suite's — without collisions in either direction.
 
 React 18 must be on the page first. Mount points, data sources and the state Bandpass
 has to keep for itself are in `docs/IMPLEMENTATION.md`.
-
-## About this mirror
-
-This folder is a mirror of the Claude Design project, pulled with `/sync-design`. `_ds_bundle.js` is deliberately not mirrored: it is a generated bundle of `kit/*.jsx`, and the extension compiles the kit from source. The `card.html` and `overview.html` pages reference it, so they render inside Claude Design rather than from this checkout.

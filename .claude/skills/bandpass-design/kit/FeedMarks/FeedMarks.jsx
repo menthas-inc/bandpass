@@ -1,5 +1,5 @@
 import { BP, numeric } from '../theme.js';
-import { IconMark } from '../Glyphs/Glyphs.jsx';
+import { IconPlay, IconPause, IconMark } from '../Glyphs/Glyphs.jsx';
 
 const chip = (pos) => ({
   position: 'absolute', ...pos, zIndex: 1, display: 'flex', alignItems: 'center', gap: 6,
@@ -149,3 +149,18 @@ export function FeedReceipt({ orderLabel, rangeLabel, filtersLabel, shown, total
   );
 }
 export function FeedMarks() { return null; }
+
+/* Tier 3 — the play cover on host artwork (pulled 2026-09-09, the wishlist's playing item).
+   The art element needs position:relative. */
+export function NowPlayingCover({ playing = true, onClick, label }) {
+  const [hov, setHov] = React.useState(false);
+  return (
+    <button type="button" onClick={onClick} onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
+      title={label || (playing ? 'Pause' : 'Play')} aria-label={label || (playing ? 'Pause' : 'Play')}
+      style={{ position: 'absolute', inset: 0, zIndex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', border: 0, padding: 0, background: `rgba(44,44,42,${hov ? .68 : .55})` }}>
+      <span style={{ width: 44, height: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', background: BP.ochre, color: '#fff' }}>
+        {playing ? <IconPause size={14} /> : <IconPlay size={14} />}
+      </span>
+    </button>
+  );
+}

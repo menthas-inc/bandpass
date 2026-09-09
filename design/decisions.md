@@ -17,6 +17,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 
 ## Log
 
+### 2026-09-09 · Pulled the wishlist design (treatment 2C); the shared kit files were not overwritten
+**Surface:** Design system mirror
+**Was:** The mirror held the feed kit as the code had grown it (follow, cart, queue sections, background row, 44 px rows); the Claude Design project held the wishlist design plus the *original* copies of the shared components, never reconciled with the code side's entries in this log.
+**Is:** Pulled verbatim: `WishlistExtras`, `WishlistToolbar` (component, contract, card), `wishlist-data.js`, `wishlist-overview.html`, `wishlist-replica.css`, `explorations/wishlist-directions.html`, `wishlist-lab.css`, `readme.md`, `docs/IMPLEMENTATION.md`, `github.md`. Merged by hand: the `--wl-*` tokens into `styles.css` (keeping `--rail-w: 274px`, this log's 2026-09-08 entry), `SYMBOLS`/`fmtPrice` into `theme.js` (the extension's `money` and `formatMoney` now print the same way: "$9", "€1.50", "free"), `NowPlayingCover` into `FeedMarks` as a real button. Not pulled: the design side's `PlayerBar`, `AlbumDrawer`, `QueueDrawer`, `FilterRail`, `Glyphs`, `FeedMarks` bodies, which would have reverted every code-side change since 003. `_ds_manifest.json` patched for the new components, cards and tokens.
+**Why:** The design side had not folded the code side's kit changes in, so a verbatim pull of the shared files would have broken the shipped feed. The wishlist pieces are new and came in whole.
+**Design system impact:** The design project needs the reconciled kit pushed or re-authored from this mirror before the next pull can be verbatim; until then every pull of a shared component is a merge. The order chips in `WishlistToolbar` are left out by the extension for now (the person, 2026-09-09) and the per-track buy hides when the release is in the cart (open decision 5, decided); Bandcamp's "appears in N collections" line is hidden under our cards (open decision 6, decided: chip on the art only).
+
 ### 2026-09-08 · The cart and follow are icons on the bar; a cart button per album track
 **Surface:** Host page (PlayerBar, AlbumDrawer, Glyphs)
 **Was:** Follow was a text pill; there was no way to buy from the player; the drawer had "Wishlist album".

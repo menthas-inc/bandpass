@@ -1,0 +1,529 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="design_doc_mode" content="canvas">
+<title>Wishlist card · three treatments</title>
+<link rel="stylesheet" href="wishlist-lab.css">
+<style>
+body{margin:0;font-family:var(--bp-font-ui);color:var(--bp-ink)}
+a{color:var(--bp-ochre)}a:hover{color:#8f5911}
+h1{font:500 26px/1.2 var(--bp-font-ui);margin:0}
+.intro{position:absolute;left:40px;top:40px;width:1360px;display:flex;flex-direction:column;gap:10px}
+.intro p{font:400 14px/1.55 var(--bp-font-ui);color:var(--bp-muted);margin:0;text-wrap:pretty}
+.locked{display:flex;flex-direction:column;gap:5px;padding:11px 14px;border-left:3px solid var(--bp-ochre);background:var(--bp-passband-soft)}
+.locked b{font:500 12px/1.4 var(--bp-font-ui);letter-spacing:.4px;text-transform:uppercase;color:var(--bp-ochre)}
+.locked span{font:400 13px/1.5 var(--bp-font-ui);color:var(--bp-ink)}
+</style>
+</head>
+<body>
+<div class="intro">
+<h1>Wishlist card · three treatments</h1>
+<div class="locked" style="border-color:#2C2C2A;background:rgba(44,44,42,.06)"><b style="color:#2C2C2A">Resolved 2026-09-09 — 2c was chosen, with the feed's player</b><span>Built as <a href="../kit/wishlist-overview.html" style="text-decoration:none">kit/wishlist-overview.html</a> from <code style="font:12px var(--bp-font-numeric)">WishlistExtras</code> and <code style="font:12px var(--bp-font-numeric)">WishlistToolbar</code>. Bandcamp's own hover row is kept rather than covered — its wishlist item is how an item is removed — so our block is inserted above it. This page is the record of the comparison and is not kept in step with the kit.</span></div>
+<div class="locked"><b>Settled in research/wishlist/PLACEMENT_OPTIONS.md, not re-litigated here</b><span>Wishlist and collection tabs · C2 uniform track list with an inner scroll · add to cart under the card, always visible, with the price · E1 bar at the feed's 774&nbsp;px centred on the grid · zone B toolbar row.</span></div>
+<p><b style="font-weight:500;color:#2C2C2A">Two ways to buy, one vocabulary.</b> The album goes in the cart from the control under the card, at its minimum. A single track goes in from its own row: hover and the duration is replaced by the track's price, click and it becomes <b style="font-weight:500;color:#2C2C2A">In cart</b>. Same <code style="font:12px var(--bp-font-numeric)">/cart/cb</code> post, <code style="font:12px var(--bp-font-numeric)">item_type=t</code> and the track's own id and minimum instead of the release's. Track prices need the release call the track list already waits on, so nothing extra is fetched.</p>
+<p>What is left is how the card composes, and that is the whole question on this page: five 230&nbsp;px cards to a row, and whatever we add to one card sets the height of all five. The three treatments differ in how much of the card reads as ours — from a single marked block to nothing but a hairline. All at real geometry: grid 1256 at x&nbsp;92, art 210, card children inset 9&nbsp;px. Grey hatching is a real image slot; the coloured art blocks stand in for the covers in the capture.</p>
+</div>
+
+<!-- ============ 2a ============ -->
+<div class="flabel" style="left:40px;top:290px"><span class="n">2a · one block</span>Everything we add is a single block under the host card<div class="d">Tier 1 vocabulary from the feed, scaled into a 212&nbsp;px column: ochre top edge, warm ground, a header carrying the mark and the track count, then the list, then the cart. The boundary between Bandcamp's card and ours is unmistakable, and the block's own edge does the work that five separate marks would otherwise do. Costs the most height — about 250&nbsp;px added to a 366&nbsp;px card — and the ochre edge repeated five times a row is the loudest the page gets. Per-track buying rides in the track row: hover a row and its duration is replaced by <b style="font-weight:500">+&nbsp;$1.00</b>, so no row changes width and the list stays a list.</div></div>
+<div class="frame" id="2a" style="left:40px;top:420px;height:730px">
+  <div class="fan">
+    <div class="tabs"><span>collection<span class="ct">1646</span></span><span>playlists<span class="ct">2</span></span><span class="on">wishlist<span class="ct">10</span></span><span>followers<span class="ct">35</span></span><span>following<span class="ct">1123</span></span><span class="ask">not seeing a purchase?</span></div>
+    <div class="bpk" style="display:flex;align-items:center;gap:10px;margin:12px 0;padding:9px 12px;background:var(--mark-ground);border:var(--mark-border);border-left:var(--mark-edge) solid var(--bp-ochre)">
+      <svg width="14" height="14" viewBox="0 0 16 16"><polygon points="1,13 4,4 12,4 15,13" fill="#BA7517"></polygon></svg>
+      <button class="btn">Play all</button>
+      <span class="num m">10 items · 84 tracks</span>
+      <span style="width:1px;height:16px;background:#e6e0d4"></span>
+      <span class="lblm">Order</span><span class="chip off">Added</span><span class="chip off">Release date</span><span class="chip off">Supporters</span>
+      <span class="num m" style="margin-left:auto">tracks loaded for 7 of 10</span>
+    </div>
+    <div class="owner">Your wishlist is: <span class="sel">public ▾</span></div>
+    <div class="grid">
+      <div class="ci">
+        <div class="art art-a"><div class="ph">cover 210</div><div class="dchip" style="left:0"><svg width="11" height="11" viewBox="0 0 16 16"><polygon points="1,13 4,4 12,4 15,13" fill="#EF9F27"></polygon></svg><span class="n">55 supporters</span></div></div>
+        <div class="ttl">Chestnut People Volume 2</div>
+        <div class="bpk" style="background:var(--mark-ground);border:var(--mark-border);border-top:var(--mark-edge) solid var(--bp-ochre)">
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:7px 9px;border-bottom:1px solid var(--bp-rule-ochre)"><a href="#2a" style="font:500 12px/1.3 var(--bp-font-ui);text-decoration:none">Chestnut People</a><span class="num m">8</span></div>
+          <div class="tlist" style="height:156px;padding:2px 9px 2px 0;margin-left:9px">
+            <div class="trk"><span class="i">1</span><span class="t">Marrow Hill</span><span class="d">4:12</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">2</span><span class="t">Sweetwater</span><span class="d">5:03</span><button class="buy">+ $1.00</button></div>
+            <div class="trk incart"><span class="i">3</span><span class="t">Low Orchard</span><span class="d">3:48</span><button class="buy">In cart</button></div>
+            <div class="trk"><span class="i">4</span><span class="t">Kiln</span><span class="d">6:20</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">5</span><span class="t">Husk Parade</span><span class="d">4:55</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">6</span><span class="t">Bell Field</span><span class="d">5:31</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">7</span><span class="t">Nettle</span><span class="d">3:22</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">8</span><span class="t">Chestnut Coda</span><span class="d">7:08</span><button class="buy">+ $1.00</button></div>
+          </div>
+          <div style="padding:8px 9px;border-top:1px solid var(--bp-rule-ochre)"><button class="btn w">Add to cart · $7</button></div>
+        </div>
+      </div>
+      <div class="ci">
+        <div class="art art-b"><div class="ph">cover 210</div><div class="ribbon"><span>Pre-order</span></div>
+          <div class="dchip" style="left:0"><svg width="11" height="11" viewBox="0 0 16 16"><polygon points="1,13 4,4 12,4 15,13" fill="#EF9F27"></polygon></svg><span class="n">7 supporters</span></div>
+          <div class="dcover"><div class="dplay"><svg width="14" height="16" viewBox="0 0 12 14" fill="#fff"><rect x="0" y="0" width="4" height="14"></rect><rect x="8" y="0" width="4" height="14"></rect></svg></div></div></div>
+        <div class="ttl">Broken English Dubs</div>
+        <div class="bpk" style="background:var(--mark-ground);border:var(--mark-border);border-top:var(--mark-edge) solid var(--bp-ochre)">
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:7px 9px;border-bottom:1px solid var(--bp-rule-ochre)"><a href="#2a" style="font:500 12px/1.3 var(--bp-font-ui);text-decoration:none">Losoul</a><span class="num m">4</span></div>
+          <div class="tlist" style="height:156px;padding:2px 9px 2px 0;margin-left:9px">
+            <div class="trk now"><span class="i">1</span><span class="t">Open Door</span><span class="d">7:41</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">2</span><span class="t">Brother Sound</span><span class="d">6:12</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">3</span><span class="t">Late Reply</span><span class="d">8:03</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">4</span><span class="t">Dub Corner</span><span class="d">5:44</span><button class="buy">+ $1.00</button></div>
+          </div>
+          <div style="padding:8px 9px;border-top:1px solid var(--bp-rule-ochre)"><span class="lblm" style="display:block;text-align:center;padding:7px 0">Pre-order · on Bandcamp</span></div>
+        </div>
+      </div>
+      <div class="ci">
+        <div class="art art-c"><div class="ph">cover 210</div><div class="ribbon"><span>Pre-order</span></div><div class="dchip" style="left:0"><svg width="11" height="11" viewBox="0 0 16 16"><polygon points="1,13 4,4 12,4 15,13" fill="#EF9F27"></polygon></svg><span class="n">32 supporters</span></div></div>
+        <div class="ttl">Skimask Funk 8: Chrome Whipp II</div>
+        <div class="bpk" style="background:var(--mark-ground);border:var(--mark-border);border-top:var(--mark-edge) solid var(--bp-ochre)">
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:7px 9px;border-bottom:1px solid var(--bp-rule-ochre)"><a href="#2a" style="font:500 12px/1.3 var(--bp-font-ui);text-decoration:none">Skimask</a><span class="num m">12</span></div>
+          <div class="tlist" style="height:156px;padding:2px 9px 2px 0;margin-left:9px">
+            <div class="trk"><span class="i">1</span><span class="t">Chrome Intro</span><span class="d">1:04</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">2</span><span class="t">Whipp It Twice</span><span class="d">3:38</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">3</span><span class="t">Alloy</span><span class="d">4:11</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">4</span><span class="t">Funk 8</span><span class="d">3:56</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">5</span><span class="t">Rimshine</span><span class="d">2:47</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">6</span><span class="t">Static Ride</span><span class="d">4:29</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">7</span><span class="t">Buffed</span><span class="d">3:15</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">8</span><span class="t">Chrome Outro</span><span class="d">1:52</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">9</span><span class="t">Whipp Reprise</span><span class="d">4:03</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">10</span><span class="t">Grille</span><span class="d">3:44</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">11</span><span class="t">Polish</span><span class="d">5:10</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">12</span><span class="t">Trim</span><span class="d">2:58</span><button class="buy">+ $1.00</button></div>
+          </div>
+          <div style="padding:8px 9px;border-top:1px solid var(--bp-rule-ochre)"><button class="btn w">Add to cart · $9</button></div>
+        </div>
+      </div>
+      <div class="ci">
+        <div class="art art-d"><div class="ph">cover 210</div><div class="ribbon"><span>Pre-order</span></div><div class="dchip" style="left:0"><svg width="11" height="11" viewBox="0 0 16 16"><polygon points="1,13 4,4 12,4 15,13" fill="#EF9F27"></polygon></svg><span class="n">32 supporters</span></div></div>
+        <div class="ttl">Smallville LP 19 - Billus - Tumbling Cycles</div>
+        <div class="bpk" style="background:var(--mark-ground);border:var(--mark-border);border-top:var(--mark-edge) solid var(--bp-ochre)">
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:7px 9px;border-bottom:1px solid var(--bp-rule-ochre)"><a href="#2a" style="font:500 12px/1.3 var(--bp-font-ui);text-decoration:none">smallville records</a><span class="num m">6</span></div>
+          <div class="tlist" style="height:156px;padding:2px 9px 2px 0;margin-left:9px">
+            <div class="trk"><span class="i">1</span><span class="t">Tumbling</span><span class="d">6:44</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">2</span><span class="t">Cycles</span><span class="d">7:12</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">3</span><span class="t">Nightwalk</span><span class="d">5:38</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">4</span><span class="t">Softpedal</span><span class="d">6:01</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">5</span><span class="t">Beach Road</span><span class="d">8:20</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">6</span><span class="t">Last Cycle</span><span class="d">5:55</span><button class="buy">+ $1.00</button></div>
+          </div>
+          <div style="padding:8px 9px;border-top:1px solid var(--bp-rule-ochre)"><button class="btn w">Add to cart · $12</button></div>
+        </div>
+      </div>
+      <div class="ci">
+        <div class="art art-e"><div class="ph">cover 210</div><div class="ribbon"><span>Pre-order</span></div><div class="dchip" style="left:0"><svg width="11" height="11" viewBox="0 0 16 16"><polygon points="1,13 4,4 12,4 15,13" fill="#EF9F27"></polygon></svg><span class="n">47 supporters</span></div></div>
+        <div class="ttl">LV13 | Heads Off EP</div>
+        <div class="bpk" style="background:var(--mark-ground);border:var(--mark-border);border-top:var(--mark-edge) solid var(--bp-ochre)">
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:7px 9px;border-bottom:1px solid var(--bp-rule-ochre)"><a href="#2a" style="font:500 12px/1.3 var(--bp-font-ui);text-decoration:none">DANCE PROTOCOL</a><span class="num m">—</span></div>
+          <div class="tlist" style="height:156px;padding:2px 9px 2px 0;margin-left:9px">
+            <div class="trk"><span class="i">1</span><span class="t">Heads Off</span><span class="d">6:53</span><button class="buy">+ $1.00</button></div>
+            <div class="load">Loading the rest of the tracks…</div>
+          </div>
+          <div style="padding:8px 9px;border-top:1px solid var(--bp-rule-ochre)"><button class="btn w">Add to cart · $2</button></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 2b ============ -->
+<div class="flabel" style="left:1560px;top:290px"><span class="n">2b · borrowed card</span>Tier 2: our rows sit in the card's own flow, one left edge<div class="d">No container of ours — the track list, the artist link and the cart borrow Bandcamp's card the way the feed's inline row borrows a story. A single 3&nbsp;px ochre left edge runs the height of everything we added, the ground stays the card's white, and the cart is a ghost button rather than a filled one. Roughly 40&nbsp;px shorter per card than 2a and much quieter across a row of five. The trade is that the boundary is softer: at a glance the track list could be read as Bandcamp's own. Per-track buying works as in 2a — the duration swaps for the price on hover, and a track already added holds a ghost <b style="font-weight:500">In cart</b> in the same slot (track 3 here).</div></div>
+<div class="frame" id="2b" style="left:1560px;top:420px;height:730px">
+  <div class="fan">
+    <div class="tabs"><span>collection<span class="ct">1646</span></span><span>playlists<span class="ct">2</span></span><span class="on">wishlist<span class="ct">10</span></span><span>followers<span class="ct">35</span></span><span>following<span class="ct">1123</span></span><span class="ask">not seeing a purchase?</span></div>
+    <div class="bpk" style="display:flex;align-items:center;gap:10px;margin:12px 0;padding:9px 12px;background:var(--mark-ground);border:var(--mark-border);border-left:var(--mark-edge) solid var(--bp-ochre)">
+      <svg width="14" height="14" viewBox="0 0 16 16"><polygon points="1,13 4,4 12,4 15,13" fill="#BA7517"></polygon></svg>
+      <button class="btn">Play all</button>
+      <span class="num m">10 items · 84 tracks</span>
+      <span style="width:1px;height:16px;background:#e6e0d4"></span>
+      <span class="lblm">Order</span><span class="chip off">Added</span><span class="chip off">Release date</span><span class="chip off">Supporters</span>
+      <span class="num m" style="margin-left:auto">tracks loaded for 7 of 10</span>
+    </div>
+    <div class="owner">Your wishlist is: <span class="sel">public ▾</span></div>
+    <div class="grid">
+      <div class="ci">
+        <div class="art art-a"><div class="ph">cover 210</div><div class="dchip" style="left:0"><svg width="11" height="11" viewBox="0 0 16 16"><polygon points="1,13 4,4 12,4 15,13" fill="#EF9F27"></polygon></svg><span class="n">55 supporters</span></div></div>
+        <div class="ttl">Chestnut People Volume 2</div>
+        <div class="bpk" style="border-left:var(--mark-edge) solid var(--bp-ochre);padding-left:9px">
+          <a href="#2b" style="display:block;font:500 12px/1.3 var(--bp-font-ui);text-decoration:none;padding-bottom:5px">by Chestnut People</a>
+          <div class="tlist" style="height:130px">
+            <div class="trk"><span class="i">1</span><span class="t">Marrow Hill</span><span class="d">4:12</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">2</span><span class="t">Sweetwater</span><span class="d">5:03</span><button class="buy">+ $1.00</button></div>
+            <div class="trk incart"><span class="i">3</span><span class="t">Low Orchard</span><span class="d">3:48</span><button class="buy">In cart</button></div>
+            <div class="trk"><span class="i">4</span><span class="t">Kiln</span><span class="d">6:20</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">5</span><span class="t">Husk Parade</span><span class="d">4:55</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">6</span><span class="t">Bell Field</span><span class="d">5:31</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">7</span><span class="t">Nettle</span><span class="d">3:22</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">8</span><span class="t">Chestnut Coda</span><span class="d">7:08</span><button class="buy">+ $1.00</button></div>
+          </div>
+          <div style="padding-top:7px"><button class="btn gh w">Add to cart · $7</button></div>
+        </div>
+      </div>
+      <div class="ci">
+        <div class="art art-b"><div class="ph">cover 210</div><div class="ribbon"><span>Pre-order</span></div>
+          <div class="dchip" style="left:0"><svg width="11" height="11" viewBox="0 0 16 16"><polygon points="1,13 4,4 12,4 15,13" fill="#EF9F27"></polygon></svg><span class="n">7 supporters</span></div>
+          <div class="dcover"><div class="dplay"><svg width="14" height="16" viewBox="0 0 12 14" fill="#fff"><rect x="0" y="0" width="4" height="14"></rect><rect x="8" y="0" width="4" height="14"></rect></svg></div></div></div>
+        <div class="ttl">Broken English Dubs</div>
+        <div class="bpk" style="border-left:var(--mark-edge) solid var(--bp-ochre);padding-left:9px">
+          <a href="#2b" style="display:block;font:500 12px/1.3 var(--bp-font-ui);text-decoration:none;padding-bottom:5px">by Losoul</a>
+          <div class="tlist" style="height:130px">
+            <div class="trk now"><span class="i">1</span><span class="t">Open Door</span><span class="d">7:41</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">2</span><span class="t">Brother Sound</span><span class="d">6:12</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">3</span><span class="t">Late Reply</span><span class="d">8:03</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">4</span><span class="t">Dub Corner</span><span class="d">5:44</span><button class="buy">+ $1.00</button></div>
+          </div>
+          <div style="padding-top:7px"><span class="lblm" style="display:block;text-align:center;padding:7px 0">Pre-order · on Bandcamp</span></div>
+        </div>
+      </div>
+      <div class="ci">
+        <div class="art art-c"><div class="ph">cover 210</div><div class="ribbon"><span>Pre-order</span></div><div class="dchip" style="left:0"><svg width="11" height="11" viewBox="0 0 16 16"><polygon points="1,13 4,4 12,4 15,13" fill="#EF9F27"></polygon></svg><span class="n">32 supporters</span></div></div>
+        <div class="ttl">Skimask Funk 8: Chrome Whipp II</div>
+        <div class="bpk" style="border-left:var(--mark-edge) solid var(--bp-ochre);padding-left:9px">
+          <a href="#2b" style="display:block;font:500 12px/1.3 var(--bp-font-ui);text-decoration:none;padding-bottom:5px">by Skimask</a>
+          <div class="tlist" style="height:130px">
+            <div class="trk"><span class="i">1</span><span class="t">Chrome Intro</span><span class="d">1:04</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">2</span><span class="t">Whipp It Twice</span><span class="d">3:38</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">3</span><span class="t">Alloy</span><span class="d">4:11</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">4</span><span class="t">Funk 8</span><span class="d">3:56</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">5</span><span class="t">Rimshine</span><span class="d">2:47</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">6</span><span class="t">Static Ride</span><span class="d">4:29</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">7</span><span class="t">Buffed</span><span class="d">3:15</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">8</span><span class="t">Chrome Outro</span><span class="d">1:52</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">9</span><span class="t">Whipp Reprise</span><span class="d">4:03</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">10</span><span class="t">Grille</span><span class="d">3:44</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">11</span><span class="t">Polish</span><span class="d">5:10</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">12</span><span class="t">Trim</span><span class="d">2:58</span><button class="buy">+ $1.00</button></div>
+          </div>
+          <div style="padding-top:7px"><button class="btn gh w">Add to cart · $9</button></div>
+        </div>
+      </div>
+      <div class="ci">
+        <div class="art art-d"><div class="ph">cover 210</div><div class="ribbon"><span>Pre-order</span></div><div class="dchip" style="left:0"><svg width="11" height="11" viewBox="0 0 16 16"><polygon points="1,13 4,4 12,4 15,13" fill="#EF9F27"></polygon></svg><span class="n">32 supporters</span></div></div>
+        <div class="ttl">Smallville LP 19 - Billus - Tumbling Cycles</div>
+        <div class="bpk" style="border-left:var(--mark-edge) solid var(--bp-ochre);padding-left:9px">
+          <a href="#2b" style="display:block;font:500 12px/1.3 var(--bp-font-ui);text-decoration:none;padding-bottom:5px">by smallville records</a>
+          <div class="tlist" style="height:130px">
+            <div class="trk"><span class="i">1</span><span class="t">Tumbling</span><span class="d">6:44</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">2</span><span class="t">Cycles</span><span class="d">7:12</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">3</span><span class="t">Nightwalk</span><span class="d">5:38</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">4</span><span class="t">Softpedal</span><span class="d">6:01</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">5</span><span class="t">Beach Road</span><span class="d">8:20</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">6</span><span class="t">Last Cycle</span><span class="d">5:55</span><button class="buy">+ $1.00</button></div>
+          </div>
+          <div style="padding-top:7px"><button class="btn gh w">Add to cart · $12</button></div>
+        </div>
+      </div>
+      <div class="ci">
+        <div class="art art-e"><div class="ph">cover 210</div><div class="ribbon"><span>Pre-order</span></div><div class="dchip" style="left:0"><svg width="11" height="11" viewBox="0 0 16 16"><polygon points="1,13 4,4 12,4 15,13" fill="#EF9F27"></polygon></svg><span class="n">47 supporters</span></div></div>
+        <div class="ttl">LV13 | Heads Off EP</div>
+        <div class="bpk" style="border-left:var(--mark-edge) solid var(--bp-ochre);padding-left:9px">
+          <a href="#2b" style="display:block;font:500 12px/1.3 var(--bp-font-ui);text-decoration:none;padding-bottom:5px">by DANCE PROTOCOL</a>
+          <div class="tlist" style="height:130px">
+            <div class="trk"><span class="i">1</span><span class="t">Heads Off</span><span class="d">6:53</span><button class="buy">+ $1.00</button></div>
+            <div class="load">Loading the rest of the tracks…</div>
+          </div>
+          <div style="padding-top:7px"><button class="btn gh w">Add to cart · $2</button></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 2c ============ -->
+<div class="flabel" style="left:3080px;top:290px"><span class="n">2c · quietest</span>No block, no edge: only ochre on what we can click<div class="d">The additions are given no frame at all. A hairline separates the track list from the title block, the numbers and durations sit in Plex Mono, and ochre appears on exactly three things per card: the artist link, the cart price, and the playing row. The card reads as one object rather than a Bandcamp card with an extension bolted under it, and a row of five stays calm enough to scan covers. It is also the only treatment that leans on the type switch alone to say what is ours — a real cost on a page where the additions carry money, and the per-track price button on hover is the one filled ochre element it allows itself.</div></div>
+<div class="frame" id="2c" style="left:3080px;top:420px;height:730px">
+  <div class="fan">
+    <div class="tabs"><span>collection<span class="ct">1646</span></span><span>playlists<span class="ct">2</span></span><span class="on">wishlist<span class="ct">10</span></span><span>followers<span class="ct">35</span></span><span>following<span class="ct">1123</span></span><span class="ask">not seeing a purchase?</span></div>
+    <div class="bpk" style="display:flex;align-items:center;gap:10px;margin:12px 0;padding:9px 0;border-bottom:1px solid #e6e0d4">
+      <svg width="14" height="14" viewBox="0 0 16 16"><polygon points="1,13 4,4 12,4 15,13" fill="#BA7517"></polygon></svg>
+      <button class="btn">Play all</button>
+      <span class="num m">10 items · 84 tracks</span>
+      <span style="width:1px;height:16px;background:#e6e0d4"></span>
+      <span class="lblm">Order</span><span class="chip off">Added</span><span class="chip off">Release date</span><span class="chip off">Supporters</span>
+      <span class="num m" style="margin-left:auto">tracks loaded for 7 of 10</span>
+    </div>
+    <div class="owner">Your wishlist is: <span class="sel">public ▾</span></div>
+    <div class="grid">
+      <div class="ci">
+        <div class="art art-a"><div class="ph">cover 210</div><div class="dchip" style="left:0"><svg width="11" height="11" viewBox="0 0 16 16"><polygon points="1,13 4,4 12,4 15,13" fill="#EF9F27"></polygon></svg><span class="n">55 supporters</span></div></div>
+        <div class="ttl">Chestnut People Volume 2</div>
+        <div class="bpk">
+          <div style="display:flex;align-items:baseline;justify-content:space-between;gap:6px;padding-bottom:6px"><a href="#2c" style="font:400 12px/1.35 var(--bp-font-ui);text-decoration:none">by Chestnut People</a><span class="num m">8</span></div>
+          <div class="tlist" style="height:130px;border-top:1px solid #e6e0d4;padding-top:3px">
+            <div class="trk"><span class="i">1</span><span class="t">Marrow Hill</span><span class="d">4:12</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">2</span><span class="t">Sweetwater</span><span class="d">5:03</span><button class="buy">+ $1.00</button></div>
+            <div class="trk incart"><span class="i">3</span><span class="t">Low Orchard</span><span class="d">3:48</span><button class="buy">In cart</button></div>
+            <div class="trk"><span class="i">4</span><span class="t">Kiln</span><span class="d">6:20</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">5</span><span class="t">Husk Parade</span><span class="d">4:55</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">6</span><span class="t">Bell Field</span><span class="d">5:31</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">7</span><span class="t">Nettle</span><span class="d">3:22</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">8</span><span class="t">Chestnut Coda</span><span class="d">7:08</span><button class="buy">+ $1.00</button></div>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;border-top:1px solid #e6e0d4;padding-top:7px;margin-top:4px"><span style="font:500 12.5px/1.3 var(--bp-font-ui);color:var(--bp-ochre);cursor:pointer">Add to cart</span><span class="num o">$7</span></div>
+        </div>
+      </div>
+      <div class="ci">
+        <div class="art art-b"><div class="ph">cover 210</div><div class="ribbon"><span>Pre-order</span></div>
+          <div class="dchip" style="left:0"><svg width="11" height="11" viewBox="0 0 16 16"><polygon points="1,13 4,4 12,4 15,13" fill="#EF9F27"></polygon></svg><span class="n">7 supporters</span></div>
+          <div class="dcover"><div class="dplay"><svg width="14" height="16" viewBox="0 0 12 14" fill="#fff"><rect x="0" y="0" width="4" height="14"></rect><rect x="8" y="0" width="4" height="14"></rect></svg></div></div></div>
+        <div class="ttl">Broken English Dubs</div>
+        <div class="bpk">
+          <div style="display:flex;align-items:baseline;justify-content:space-between;gap:6px;padding-bottom:6px"><a href="#2c" style="font:400 12px/1.35 var(--bp-font-ui);text-decoration:none">by Losoul</a><span class="num m">4</span></div>
+          <div class="tlist" style="height:130px;border-top:1px solid #e6e0d4;padding-top:3px">
+            <div class="trk now"><span class="i">1</span><span class="t">Open Door</span><span class="d">7:41</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">2</span><span class="t">Brother Sound</span><span class="d">6:12</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">3</span><span class="t">Late Reply</span><span class="d">8:03</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">4</span><span class="t">Dub Corner</span><span class="d">5:44</span><button class="buy">+ $1.00</button></div>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;border-top:1px solid #e6e0d4;padding-top:7px;margin-top:4px"><span class="lblm">Pre-order</span><a href="#2c" style="font:500 12px/1.3 var(--bp-font-ui);text-decoration:none">on Bandcamp</a></div>
+        </div>
+      </div>
+      <div class="ci">
+        <div class="art art-c"><div class="ph">cover 210</div><div class="ribbon"><span>Pre-order</span></div><div class="dchip" style="left:0"><svg width="11" height="11" viewBox="0 0 16 16"><polygon points="1,13 4,4 12,4 15,13" fill="#EF9F27"></polygon></svg><span class="n">32 supporters</span></div></div>
+        <div class="ttl">Skimask Funk 8: Chrome Whipp II</div>
+        <div class="bpk">
+          <div style="display:flex;align-items:baseline;justify-content:space-between;gap:6px;padding-bottom:6px"><a href="#2c" style="font:400 12px/1.35 var(--bp-font-ui);text-decoration:none">by Skimask</a><span class="num m">12</span></div>
+          <div class="tlist" style="height:130px;border-top:1px solid #e6e0d4;padding-top:3px">
+            <div class="trk"><span class="i">1</span><span class="t">Chrome Intro</span><span class="d">1:04</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">2</span><span class="t">Whipp It Twice</span><span class="d">3:38</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">3</span><span class="t">Alloy</span><span class="d">4:11</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">4</span><span class="t">Funk 8</span><span class="d">3:56</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">5</span><span class="t">Rimshine</span><span class="d">2:47</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">6</span><span class="t">Static Ride</span><span class="d">4:29</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">7</span><span class="t">Buffed</span><span class="d">3:15</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">8</span><span class="t">Chrome Outro</span><span class="d">1:52</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">9</span><span class="t">Whipp Reprise</span><span class="d">4:03</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">10</span><span class="t">Grille</span><span class="d">3:44</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">11</span><span class="t">Polish</span><span class="d">5:10</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">12</span><span class="t">Trim</span><span class="d">2:58</span><button class="buy">+ $1.00</button></div>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;border-top:1px solid #e6e0d4;padding-top:7px;margin-top:4px"><span style="font:500 12.5px/1.3 var(--bp-font-ui);color:var(--bp-ochre);cursor:pointer">Add to cart</span><span class="num o">$9</span></div>
+        </div>
+      </div>
+      <div class="ci">
+        <div class="art art-d"><div class="ph">cover 210</div><div class="ribbon"><span>Pre-order</span></div><div class="dchip" style="left:0"><svg width="11" height="11" viewBox="0 0 16 16"><polygon points="1,13 4,4 12,4 15,13" fill="#EF9F27"></polygon></svg><span class="n">32 supporters</span></div></div>
+        <div class="ttl">Smallville LP 19 - Billus - Tumbling Cycles</div>
+        <div class="bpk">
+          <div style="display:flex;align-items:baseline;justify-content:space-between;gap:6px;padding-bottom:6px"><a href="#2c" style="font:400 12px/1.35 var(--bp-font-ui);text-decoration:none">by smallville records</a><span class="num m">6</span></div>
+          <div class="tlist" style="height:130px;border-top:1px solid #e6e0d4;padding-top:3px">
+            <div class="trk"><span class="i">1</span><span class="t">Tumbling</span><span class="d">6:44</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">2</span><span class="t">Cycles</span><span class="d">7:12</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">3</span><span class="t">Nightwalk</span><span class="d">5:38</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">4</span><span class="t">Softpedal</span><span class="d">6:01</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">5</span><span class="t">Beach Road</span><span class="d">8:20</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">6</span><span class="t">Last Cycle</span><span class="d">5:55</span><button class="buy">+ $1.00</button></div>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;border-top:1px solid #e6e0d4;padding-top:7px;margin-top:4px"><span style="font:500 12.5px/1.3 var(--bp-font-ui);color:var(--bp-ochre);cursor:pointer">Add to cart</span><span class="num o">$12</span></div>
+        </div>
+      </div>
+      <div class="ci">
+        <div class="art art-e"><div class="ph">cover 210</div><div class="ribbon"><span>Pre-order</span></div><div class="dchip" style="left:0"><svg width="11" height="11" viewBox="0 0 16 16"><polygon points="1,13 4,4 12,4 15,13" fill="#EF9F27"></polygon></svg><span class="n">47 supporters</span></div></div>
+        <div class="ttl">LV13 | Heads Off EP</div>
+        <div class="bpk">
+          <div style="display:flex;align-items:baseline;justify-content:space-between;gap:6px;padding-bottom:6px"><a href="#2c" style="font:400 12px/1.35 var(--bp-font-ui);text-decoration:none">by DANCE PROTOCOL</a><span class="num m">—</span></div>
+          <div class="tlist" style="height:130px;border-top:1px solid #e6e0d4;padding-top:3px">
+            <div class="trk"><span class="i">1</span><span class="t">Heads Off</span><span class="d">6:53</span><button class="buy">+ $1.00</button></div>
+            <div class="load">Loading the rest of the tracks…</div>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;border-top:1px solid #e6e0d4;padding-top:7px;margin-top:4px"><span style="font:500 12.5px/1.3 var(--bp-font-ui);color:var(--bp-ochre);cursor:pointer">Add to cart</span><span class="num o">$2</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ full page ============ -->
+<div class="flabel" style="left:40px;top:1420px"><span class="n">in place</span>2b down the page, with the E1 bar and the run<div class="d">Two rows at 1440 with the bar as it ships on the feed: 774&nbsp;px, centred on the 1256&nbsp;px grid, and the run built in grid order — top left to bottom right, through every track of every card. The playing card carries the cover and the row fill; the bar's album drawer is the same one the feed uses, so the tenth track of a twelve-track item is reachable without scrolling the card. Note what the bar does not cover: 241&nbsp;px of grid either side stays clear, which is why E1 survives here.</div></div>
+<div class="frame" style="left:40px;top:1560px;height:1180px">
+  <div class="fan">
+    <div class="tabs"><span>collection<span class="ct">1646</span></span><span>playlists<span class="ct">2</span></span><span class="on">wishlist<span class="ct">10</span></span><span>followers<span class="ct">35</span></span><span>following<span class="ct">1123</span></span><span class="ask">not seeing a purchase?</span></div>
+    <div class="bpk" style="display:flex;align-items:center;gap:10px;margin:12px 0;padding:9px 12px;background:var(--mark-ground);border:var(--mark-border);border-left:var(--mark-edge) solid var(--bp-ochre)">
+      <svg width="14" height="14" viewBox="0 0 16 16"><polygon points="1,13 4,4 12,4 15,13" fill="#BA7517"></polygon></svg>
+      <button class="btn">Pause all</button>
+      <span class="num m">10 items · 84 tracks · playing 2 of 84</span>
+      <span style="width:1px;height:16px;background:#e6e0d4"></span>
+      <span class="lblm">Order</span><span class="chip on">Added</span><span class="chip off">Release date</span><span class="chip off">Supporters</span>
+      <span class="num m" style="margin-left:auto">tracks loaded for 10 of 10</span>
+    </div>
+    <div class="owner">Your wishlist is: <span class="sel">public ▾</span></div>
+    <div class="grid">
+      <div class="ci">
+        <div class="art art-a"><div class="ph">cover 210</div><div class="dchip" style="left:0"><svg width="11" height="11" viewBox="0 0 16 16"><polygon points="1,13 4,4 12,4 15,13" fill="#EF9F27"></polygon></svg><span class="n">55 supporters</span></div></div>
+        <div class="ttl">Chestnut People Volume 2</div>
+        <div class="bpk" style="border-left:var(--mark-edge) solid var(--bp-ochre);padding-left:9px">
+          <a href="#2b" style="display:block;font:500 12px/1.3 var(--bp-font-ui);text-decoration:none;padding-bottom:5px">by Chestnut People</a>
+          <div class="tlist" style="height:130px">
+            <div class="trk"><span class="i">1</span><span class="t">Marrow Hill</span><span class="d">4:12</span><button class="buy">+ $1.00</button></div>
+            <div class="trk now"><span class="i">2</span><span class="t">Sweetwater</span><span class="d">5:03</span><button class="buy">+ $1.00</button></div>
+            <div class="trk incart"><span class="i">3</span><span class="t">Low Orchard</span><span class="d">3:48</span><button class="buy">In cart</button></div>
+            <div class="trk"><span class="i">4</span><span class="t">Kiln</span><span class="d">6:20</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">5</span><span class="t">Husk Parade</span><span class="d">4:55</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">6</span><span class="t">Bell Field</span><span class="d">5:31</span><button class="buy">+ $1.00</button></div>
+          </div>
+          <div style="padding-top:7px"><button class="btn gh w">Add to cart · $7</button></div>
+        </div>
+      </div>
+      <div class="ci">
+        <div class="art art-b"><div class="ph">cover 210</div><div class="ribbon"><span>Pre-order</span></div><div class="dchip" style="left:0"><svg width="11" height="11" viewBox="0 0 16 16"><polygon points="1,13 4,4 12,4 15,13" fill="#EF9F27"></polygon></svg><span class="n">7 supporters</span></div></div>
+        <div class="ttl">Broken English Dubs</div>
+        <div class="bpk" style="border-left:var(--mark-edge) solid var(--bp-ochre);padding-left:9px">
+          <a href="#2b" style="display:block;font:500 12px/1.3 var(--bp-font-ui);text-decoration:none;padding-bottom:5px">by Losoul</a>
+          <div class="tlist" style="height:130px">
+            <div class="trk"><span class="i">1</span><span class="t">Open Door</span><span class="d">7:41</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">2</span><span class="t">Brother Sound</span><span class="d">6:12</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">3</span><span class="t">Late Reply</span><span class="d">8:03</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">4</span><span class="t">Dub Corner</span><span class="d">5:44</span><button class="buy">+ $1.00</button></div>
+          </div>
+          <div style="padding-top:7px"><span class="lblm" style="display:block;text-align:center;padding:7px 0">Pre-order · on Bandcamp</span></div>
+        </div>
+      </div>
+      <div class="ci">
+        <div class="art art-c"><div class="ph">cover 210</div><div class="ribbon"><span>Pre-order</span></div><div class="dchip" style="left:0"><svg width="11" height="11" viewBox="0 0 16 16"><polygon points="1,13 4,4 12,4 15,13" fill="#EF9F27"></polygon></svg><span class="n">32 supporters</span></div></div>
+        <div class="ttl">Skimask Funk 8: Chrome Whipp II</div>
+        <div class="bpk" style="border-left:var(--mark-edge) solid var(--bp-ochre);padding-left:9px">
+          <a href="#2b" style="display:block;font:500 12px/1.3 var(--bp-font-ui);text-decoration:none;padding-bottom:5px">by Skimask</a>
+          <div class="tlist" style="height:130px">
+            <div class="trk"><span class="i">1</span><span class="t">Chrome Intro</span><span class="d">1:04</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">2</span><span class="t">Whipp It Twice</span><span class="d">3:38</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">3</span><span class="t">Alloy</span><span class="d">4:11</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">4</span><span class="t">Funk 8</span><span class="d">3:56</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">5</span><span class="t">Rimshine</span><span class="d">2:47</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">6</span><span class="t">Static Ride</span><span class="d">4:29</span><button class="buy">+ $1.00</button></div>
+          </div>
+          <div style="padding-top:7px"><button class="btn gh w">Add to cart · $9</button></div>
+        </div>
+      </div>
+      <div class="ci">
+        <div class="art art-d"><div class="ph">cover 210</div><div class="ribbon"><span>Pre-order</span></div><div class="dchip" style="left:0"><svg width="11" height="11" viewBox="0 0 16 16"><polygon points="1,13 4,4 12,4 15,13" fill="#EF9F27"></polygon></svg><span class="n">32 supporters</span></div></div>
+        <div class="ttl">Smallville LP 19 - Billus - Tumbling Cycles</div>
+        <div class="bpk" style="border-left:var(--mark-edge) solid var(--bp-ochre);padding-left:9px">
+          <a href="#2b" style="display:block;font:500 12px/1.3 var(--bp-font-ui);text-decoration:none;padding-bottom:5px">by smallville records</a>
+          <div class="tlist" style="height:130px">
+            <div class="trk"><span class="i">1</span><span class="t">Tumbling</span><span class="d">6:44</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">2</span><span class="t">Cycles</span><span class="d">7:12</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">3</span><span class="t">Nightwalk</span><span class="d">5:38</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">4</span><span class="t">Softpedal</span><span class="d">6:01</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">5</span><span class="t">Beach Road</span><span class="d">8:20</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">6</span><span class="t">Last Cycle</span><span class="d">5:55</span><button class="buy">+ $1.00</button></div>
+          </div>
+          <div style="padding-top:7px"><button class="btn gh w">Add to cart · $12</button></div>
+        </div>
+      </div>
+      <div class="ci">
+        <div class="art art-e"><div class="ph">cover 210</div><div class="ribbon"><span>Pre-order</span></div><div class="dchip" style="left:0"><svg width="11" height="11" viewBox="0 0 16 16"><polygon points="1,13 4,4 12,4 15,13" fill="#EF9F27"></polygon></svg><span class="n">47 supporters</span></div></div>
+        <div class="ttl">LV13 | Heads Off EP</div>
+        <div class="bpk" style="border-left:var(--mark-edge) solid var(--bp-ochre);padding-left:9px">
+          <a href="#2b" style="display:block;font:500 12px/1.3 var(--bp-font-ui);text-decoration:none;padding-bottom:5px">by DANCE PROTOCOL</a>
+          <div class="tlist" style="height:130px">
+            <div class="trk"><span class="i">1</span><span class="t">Heads Off</span><span class="d">6:53</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">2</span><span class="t">Heads Off (Dub)</span><span class="d">6:12</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">3</span><span class="t">Long Vehicle</span><span class="d">7:30</span><button class="buy">+ $1.00</button></div>
+          </div>
+          <div style="padding-top:7px"><button class="btn gh w">Add to cart · $2</button></div>
+        </div>
+      </div>
+      <div class="ci">
+        <div class="art" style="background:#1d3b2a"><div class="ph">cover 210</div><div class="dchip" style="left:0"><svg width="11" height="11" viewBox="0 0 16 16"><polygon points="1,13 4,4 12,4 15,13" fill="#EF9F27"></polygon></svg><span class="n">118 supporters</span></div></div>
+        <div class="ttl">Sands of Talamanca</div>
+        <div class="bpk" style="border-left:var(--mark-edge) solid var(--bp-ochre);padding-left:9px">
+          <a href="#2b" style="display:block;font:500 12px/1.3 var(--bp-font-ui);text-decoration:none;padding-bottom:5px">by Convertible</a>
+          <div class="tlist" style="height:130px">
+            <div class="trk"><span class="i">1</span><span class="t">Talamanca</span><span class="d">5:12</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">2</span><span class="t">Dune Line</span><span class="d">4:48</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">3</span><span class="t">Saltglass</span><span class="d">6:02</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">4</span><span class="t">Undertow</span><span class="d">5:37</span><button class="buy">+ $1.00</button></div>
+          </div>
+          <div style="padding-top:7px"><button class="btn gh w">Add to cart · $8</button></div>
+        </div>
+      </div>
+      <div class="ci">
+        <div class="art" style="background:#3a2418"><div class="ph">cover 210</div><div class="dchip" style="left:0"><svg width="11" height="11" viewBox="0 0 16 16"><polygon points="1,13 4,4 12,4 15,13" fill="#EF9F27"></polygon></svg><span class="n">2 130 supporters</span></div></div>
+        <div class="ttl">Lantern Weather</div>
+        <div class="bpk" style="border-left:var(--mark-edge) solid var(--bp-ochre);padding-left:9px">
+          <a href="#2b" style="display:block;font:500 12px/1.3 var(--bp-font-ui);text-decoration:none;padding-bottom:5px">by Marconi Union</a>
+          <div class="tlist" style="height:130px">
+            <div class="trk"><span class="i">1</span><span class="t">Lantern</span><span class="d">7:04</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">2</span><span class="t">Weatherglass</span><span class="d">6:31</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">3</span><span class="t">Low Pressure</span><span class="d">8:15</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">4</span><span class="t">Clearing</span><span class="d">5:52</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">5</span><span class="t">Nightfall</span><span class="d">6:44</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">6</span><span class="t">Beacon</span><span class="d">7:19</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">7</span><span class="t">Ashfield</span><span class="d">5:03</span><button class="buy">+ $1.00</button></div>
+          </div>
+          <div style="padding-top:7px"><button class="btn gh w">Add to cart · $7</button></div>
+        </div>
+      </div>
+      <div class="ci">
+        <div class="art" style="background:#20242e"><div class="ph">cover 210</div><div class="dchip" style="left:0"><svg width="11" height="11" viewBox="0 0 16 16"><polygon points="1,13 4,4 12,4 15,13" fill="#EF9F27"></polygon></svg><span class="n">611 supporters</span></div></div>
+        <div class="ttl">Mirror Field</div>
+        <div class="bpk" style="border-left:var(--mark-edge) solid var(--bp-ochre);padding-left:9px">
+          <a href="#2b" style="display:block;font:500 12px/1.3 var(--bp-font-ui);text-decoration:none;padding-bottom:5px">by Kaito</a>
+          <div class="tlist" style="height:130px">
+            <div class="trk"><span class="i">1</span><span class="t">Mirror</span><span class="d">6:30</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">2</span><span class="t">Field Recording</span><span class="d">5:12</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">3</span><span class="t">Silver Hour</span><span class="d">7:48</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">4</span><span class="t">Glassine</span><span class="d">6:03</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">5</span><span class="t">Reflection</span><span class="d">8:20</span><button class="buy">+ $1.00</button></div>
+          </div>
+          <div style="padding-top:7px"><button class="btn gh w">Add to cart · $9</button></div>
+        </div>
+      </div>
+      <div class="ci">
+        <div class="art" style="background:#4a3320"><div class="ph">cover 210</div><div class="dchip" style="left:0"><svg width="11" height="11" viewBox="0 0 16 16"><polygon points="1,13 4,4 12,4 15,13" fill="#EF9F27"></polygon></svg><span class="n">1 902 supporters</span></div></div>
+        <div class="ttl">Slow Cartography</div>
+        <div class="bpk" style="border-left:var(--mark-edge) solid var(--bp-ochre);padding-left:9px">
+          <a href="#2b" style="display:block;font:500 12px/1.3 var(--bp-font-ui);text-decoration:none;padding-bottom:5px">by Bruno Bavota</a>
+          <div class="tlist" style="height:130px">
+            <div class="trk"><span class="i">1</span><span class="t">First Map</span><span class="d">3:44</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">2</span><span class="t">Contour</span><span class="d">4:12</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">3</span><span class="t">Isobar</span><span class="d">5:30</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">4</span><span class="t">Meridian</span><span class="d">4:55</span><button class="buy">+ $1.00</button></div>
+          </div>
+          <div style="padding-top:7px"><button class="btn gh w">Add to cart · $6</button></div>
+        </div>
+      </div>
+      <div class="ci">
+        <div class="art" style="background:#2e2020"><div class="ph">cover 210</div><div class="dchip" style="left:0"><svg width="11" height="11" viewBox="0 0 16 16"><polygon points="1,13 4,4 12,4 15,13" fill="#EF9F27"></polygon></svg><span class="n">327 supporters</span></div></div>
+        <div class="ttl">Low Beam</div>
+        <div class="bpk" style="border-left:var(--mark-edge) solid var(--bp-ochre);padding-left:9px">
+          <a href="#2b" style="display:block;font:500 12px/1.3 var(--bp-font-ui);text-decoration:none;padding-bottom:5px">by Hollow Tide</a>
+          <div class="tlist" style="height:130px">
+            <div class="trk"><span class="i">1</span><span class="t">Nightshift Cassette</span><span class="d">4:46</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">2</span><span class="t">Low Beam</span><span class="d">5:31</span><button class="buy">+ $1.00</button></div>
+            <div class="trk"><span class="i">3</span><span class="t">Verge</span><span class="d">4:08</span><button class="buy">+ $1.00</button></div>
+          </div>
+          <div style="padding-top:7px"><button class="btn gh w">Add to cart · $1</button></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div style="position:absolute;left:0;bottom:0;width:1440px;display:flex;justify-content:center">
+    <div class="bar">
+      <div style="display:flex;align-items:center;gap:14px;height:56px;padding:0 20px">
+        <div style="width:44px;height:44px;flex-shrink:0;background:#4a2050"></div>
+        <div style="width:200px;min-width:0"><div style="font:500 13px/1.35 var(--bp-font-ui);color:var(--bp-paper);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Sweetwater</div><div style="font:400 12px/1.35 var(--bp-font-ui);color:var(--bp-on-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Chestnut People — Volume 2</div></div>
+        <div style="display:flex;align-items:center;gap:4px;margin-left:6px">
+          <div class="ico"><svg width="13" height="11" viewBox="0 0 13 11" fill="currentColor"><polygon points="12,0 4,5.5 12,11"></polygon><rect x="0" y="0" width="2.4" height="11"></rect></svg></div>
+          <div style="width:34px;height:34px;background:var(--bp-ochre);display:flex;align-items:center;justify-content:center"><svg width="12" height="14" viewBox="0 0 12 14" fill="#fff"><rect x="0" y="0" width="4" height="14"></rect><rect x="8" y="0" width="4" height="14"></rect></svg></div>
+          <div class="ico"><svg width="13" height="11" viewBox="0 0 13 11" fill="currentColor"><polygon points="1,0 9,5.5 1,11"></polygon><rect x="10.6" y="0" width="2.4" height="11"></rect></svg></div>
+        </div>
+        <div style="margin-left:auto;display:flex;align-items:center;gap:8px">
+          <div class="ico"><svg width="16" height="15" viewBox="0 0 24 22" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 20.5 3.2 11.7A5 5 0 0 1 10.3 4.6L12 6.3l1.7-1.7a5 5 0 0 1 7.1 7.1z"></path></svg></div>
+          <div class="ico"><svg width="15" height="15" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 2H2v10h10V8"></path><path d="M9 1h4v4M13 1 7.5 6.5"></path></svg></div>
+          <button class="btn gh" style="color:var(--bp-ochre-light)">Album · 8</button>
+          <button class="btn">Queue · 84</button>
+          <svg width="15" height="15" viewBox="0 0 16 16" style="opacity:.9"><polygon points="1,13 4,4 12,4 15,13" fill="#BA7517"></polygon></svg>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:12px;padding:0 20px 4px;border-top:1px solid var(--bp-rule-ink)">
+        <span class="num" style="color:var(--bp-ochre-light);width:46px">2:41</span>
+        <div style="flex-grow:1;height:40px;display:flex;align-items:center"><div style="position:relative;width:100%;height:4px;background:rgba(241,239,232,.16)"><div style="position:absolute;left:0;top:0;height:100%;width:62%;background:rgba(186,117,23,.30)"></div><div style="position:absolute;left:0;top:0;height:100%;width:53%;background:var(--bp-ochre-light)"></div><div style="position:absolute;left:53%;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;background:var(--bp-ochre-light)"></div></div></div>
+        <span class="num" style="color:var(--bp-on-ink);width:46px;text-align:right">-2:22</span>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

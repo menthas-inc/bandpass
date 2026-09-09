@@ -25,5 +25,7 @@
 --player-bar-h:104px;--player-row-h:56px;--player-scrub-row-h:45px;--player-art:44px;--player-meta-w:232px;
 --scrub-hit:40px;--scrub-rail:4px;--scrub-rail-active:8px;--scrub-handle:12px;--scrub-handle-active:16px;--scrub-time-w:46px;
 --rail-w:274px;--rail-fan-list-h:196px;--rail-pad:11px;
+/* Wishlist / collection grid — measured 2026-09-08 at 1440 (pulled 2026-09-09) */
+--wl-grid-w:1256px;--wl-cols:5;/* @kind other */--wl-item-w:230px;--wl-item-inset:9px;--wl-art:210px;--wl-tracklist-h:130px;--wl-bar-w:774px;
 --chip-h:22px;--drawer-max-h:260px;
 }

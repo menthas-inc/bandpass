@@ -73,3 +73,12 @@ export interface FeedReceiptProps {
 export declare function FeedReceipt(props: FeedReceiptProps): JSX.Element;
 
 export declare function FeedMarks(): null;
+
+export interface NowPlayingCoverProps {
+  /** Pause glyph when true, play glyph when false. */
+  playing?: boolean;
+  onClick?: () => void;
+  label?: string;
+}
+/** The play cover on host artwork, a button over the whole art (pulled 2026-09-09; the extension renders it as a real button). */
+export declare function NowPlayingCover(props: NowPlayingCoverProps): JSX.Element;

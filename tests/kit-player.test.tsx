@@ -179,8 +179,8 @@ describe("cart and follow as icons (tweak 2026-09-08)", () => {
   afterEach(cleanup);
   it("the bar shows a dollar-sign button named with the price, an in-cart state, and an icon follow button; nothing without handlers", () => {
     const onCart = vi.fn(), onFollow = vi.fn();
-    const { container, rerender } = render(<PlayerBar track={track} cartLabel="Add Album to cart · $9.00" onCart={onCart} following onFollow={onFollow} fixed={false} />);
-    const cart = container.querySelector<HTMLButtonElement>("button[aria-label='Add Album to cart · $9.00']")!;
+    const { container, rerender } = render(<PlayerBar track={track} cartLabel="Add Album to cart · $9" onCart={onCart} following onFollow={onFollow} fixed={false} />);
+    const cart = container.querySelector<HTMLButtonElement>("button[aria-label='Add Album to cart · $9']")!;
     expect(cart.querySelector("svg")).not.toBeNull();
     fireEvent.click(cart);
     expect(onCart).toHaveBeenCalledTimes(1);

@@ -169,7 +169,7 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
     bar.render(view());
     const sr = document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!.shadowRoot!;
     const cart = sr.querySelector<HTMLButtonElement>("button[aria-label^='Add LP to cart']")!;
-    expect(cart.getAttribute("aria-label")).toBe("Add LP to cart · €9.00");
+    expect(cart.getAttribute("aria-label")).toBe("Add LP to cart · €9");
     cart.click();
     expect(deps.onCart).toHaveBeenCalledWith("release");
     const follow = sr.querySelector<HTMLButtonElement>("button[aria-pressed][aria-label='Follow Band']")!;

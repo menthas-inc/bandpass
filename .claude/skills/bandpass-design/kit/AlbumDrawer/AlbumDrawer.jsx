@@ -1,6 +1,6 @@
 import { BP, micro, numeric, hatch } from '../theme.js';
 import { IconMark, IconCart } from '../Glyphs/Glyphs.jsx';
-import { fmt, money } from '../theme.js';
+import { fmt, fmtPrice } from '../theme.js';
 
 function Btn({ children, onClick, solid, pending, pressed }) {
   const [h, setH] = React.useState(false);
@@ -43,7 +43,7 @@ export function AlbumDrawer({ album = {}, tracks = [], currentId, columns = 2, m
   const cartFor = (t) => {
     if (!onCartTrack || t.price == null) return null;
     const on = inCartIds.includes(t.id);
-    return { on, pending: cartPendingId === t.id, label: on ? `${t.title || 'Track'} is in your cart` : `Add ${t.title || 'track'} to cart · ${money(t.price, currency)}`, onClick: () => onCartTrack(t) };
+    return { on, pending: cartPendingId === t.id, label: on ? `${t.title || 'Track'} is in your cart` : `Add ${t.title || 'track'} to cart · ${fmtPrice(t.price, currency)}`, onClick: () => onCartTrack(t) };
   };
   const half = Math.ceil(tracks.length / columns);
   const ordered = [];

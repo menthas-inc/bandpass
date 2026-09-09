@@ -45,9 +45,10 @@ describe("addToCart (004 AC-21, tweak 2026-09-08)", () => {
     expect(calls[0]!.form!.unit_price).toBe("0.00");
     await addToCart({ itemType: "t", itemId: 42, bandId: 7, unitPrice: 300, currency: "JPY" });
     expect(calls[1]!.form!.unit_price).toBe("300");
-    expect(formatMoney(9, "EUR")).toBe("€9.00");
+    expect(formatMoney(9, "EUR")).toBe("€9");
     expect(formatMoney(1.5, "USD")).toBe("$1.50");
     expect(formatMoney(300, "JPY")).toBe("¥300");
-    expect(formatMoney(12, "SEK")).toMatch(/12/);
+    expect(formatMoney(0, "USD")).toBe("free");
+    expect(formatMoney(12, "SEK")).toMatch(/^12\u2009SEK$/);
   });
 });

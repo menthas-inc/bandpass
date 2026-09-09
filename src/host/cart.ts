@@ -30,7 +30,12 @@ export async function addToCart(item: CartItem): Promise<Result<{ id: number }>>
   return { ok: true, value: { id: a.data.id } };
 }
 
-/** The price as a person reads it, in the currency's own shape (¥300, €9.00); the code after the number when the platform does not know the currency. */
+/** The price as the design system prints it: whole amounts without decimals, "free" at 0, the code after the number when the symbol is not one of the known six. Mirrors `kit/theme.js` `fmtPrice`. */
+const SYMBOLS: Record<string, string> = { USD: "$", GBP: "\u00a3", EUR: "\u20ac", JPY: "\u00a5", AUD: "$", CAD: "$" };
 export function formatMoney(amount: number, currency: string): string {
-  try { return new Intl.NumberFormat("en-US", { style: "currency", currency, currencyDisplay: "narrowSymbol" }).format(amount); } catch { return `${amount.toFixed(2)} ${currency}`; }
+  if (!Number.isFinite(amount)) return "";
+  if (amount === 0) return "free";
+  const sym = SYMBOLS[currency] ?? "";
+  const body = Number.isInteger(amount) ? String(amount) : amount.toFixed(2);
+  return sym ? `${sym}${body}` : `${body}\u2009${currency}`;
 }
