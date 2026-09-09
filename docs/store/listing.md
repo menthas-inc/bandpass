@@ -50,7 +50,7 @@ Source for every field in the developer dashboard. Edit here first, paste there 
 
 Leave the rest unchecked. All handling is on-device, but the form does not distinguish, so declare what is read. Certify all three statements: no sale or transfer to third parties, no use unrelated to the single purpose, no use for creditworthiness or lending.
 
-**Privacy policy URL:** the published copy of `privacy.md`.
+**Privacy policy URL:** https://gist.github.com/menthas/cb8577ef190b4c2d67675b96613077de (the published copy of `privacy.md`; after an edit here, `gh gist edit cb8577ef190b4c2d67675b96613077de -f privacy.md docs/store/privacy.md`).
 
 ## Distribution tab
 

@@ -43,4 +43,4 @@ If a later version adds an optional account or sync, this policy will say what i
 
 ## Contact
 
-[contact email]
+Questions and requests go through the Support link on the Bandpass listing in the Chrome Web Store, which reaches the developer directly.
