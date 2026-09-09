@@ -16,7 +16,7 @@ export interface FilterRailProps {
   newCount?: number;
   /** Omit to hide the Unheard only switch (was "New only" until 2026-09-08) entirely. */
   onNewOnly?: (on: boolean) => void;
-  /** Only release stories (an artist you follow put something out), hiding fans' purchases. Applies live; off by default. Beside Unheard only in one row. */
+  /** Only release stories (an artist you follow put something out), hiding fans' purchases. Applies live; off by default. Its own row under Unheard only (stacked 2026-09-08 so neither label is cut). */
   releasesOnly?: boolean;
   /** How many release stories are loaded. */
   releasesCount?: number;

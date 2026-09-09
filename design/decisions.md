@@ -20,7 +20,7 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 ### 2026-09-08 · Two switches on the rail's top row: Unheard only, New releases only
 **Surface:** Host page (FilterRail)
 **Was:** One switch, "New only", across the full row.
-**Is:** Two switches side by side in the same row, each with its count: "Unheard only" (the old New only, renamed because "new" now means something else on this rail) and "New releases only", which keeps the release stories and hides the purchases. Same checkbox vocabulary, ochre left edge and passband fill when on; the labels ellipsise rather than wrap at 216 px.
+**Is:** Two switches, one per row, each with its count: "Unheard only" (the old New only, renamed because "new" now means something else on this rail) and "New releases only", which keeps the release stories and hides the purchases. Same checkbox vocabulary, ochre left edge and passband fill when on. (First cut had them side by side; the person: the labels got cut, so they are stacked.)
 **Why:** The person: the feed has two kinds of cards, what fans bought and what labels released, and wanted to keep only the releases. Off by default.
 **Design system impact:** `FilterRail` gains `releasesOnly`, `releasesCount`, `onReleasesOnly`; rename the New only label on the card; show the row with both switches.
 

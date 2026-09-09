@@ -134,9 +134,9 @@ describe("FilterRail background row (003 tweak 2026-09-08)", () => {
   });
 });
 
-describe("FilterRail switch row (tweak 2026-09-08): Unheard only and New releases only side by side", () => {
+describe("FilterRail switches (tweak 2026-09-08): Unheard only and New releases only, one per row", () => {
   afterEach(cleanup);
-  it("renders both as checkboxes with their counts on one row, fires each, and shows neither without a handler", () => {
+  it("renders both as full-width checkboxes with their counts, one above the other, fires each, and shows neither without a handler", () => {
     const onNewOnly = vi.fn(), onReleasesOnly = vi.fn();
     const { container, getByText, rerender } = render(<FilterRail {...base} newOnly newCount={3} onNewOnly={onNewOnly} releasesOnly={false} releasesCount={16} onReleasesOnly={onReleasesOnly} />);
     const unheard = getByText("Unheard only").closest("button")!;
@@ -144,6 +144,8 @@ describe("FilterRail switch row (tweak 2026-09-08): Unheard only and New release
     expect(unheard.getAttribute("role")).toBe("checkbox"); expect(unheard.getAttribute("aria-checked")).toBe("true");
     expect(releases.getAttribute("role")).toBe("checkbox"); expect(releases.getAttribute("aria-checked")).toBe("false");
     expect(unheard.parentElement).toBe(releases.parentElement);
+    expect(unheard.parentElement!.style.display).not.toBe("flex"); // stacked, not side by side
+    expect(unheard.style.whiteSpace).toBe(""); // nothing to ellipsise on its own row
     expect(unheard.textContent).toContain("3"); expect(releases.textContent).toContain("16");
     fireEvent.click(releases);
     expect(onReleasesOnly).toHaveBeenCalledWith(true);
