@@ -137,6 +137,21 @@ describe("enrichment controller (005 D3, AC-3)", () => {
     h.stop();
   });
 
+  it("a cached release written before prices were kept (no `price`) is a miss: the card shows its tracks but stays askable, and the dwell asks for a fresh one", async () => {
+    const { price: _p, currency: _c, purchasable: _u, ...old } = release("a", 201); void _p; void _c; void _u;
+    releases.set("a201", { ...old, key: "a201", tracks: old.tracks.map(({ price: _tp, ...t }) => { void _tp; return t; }) });
+    const h = startEnrichment(deps);
+    const card = makeCard("a", 201);
+    h.observe(card);
+    ioCallbacks[0]!([{ target: card.li, isIntersecting: true }]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.stateFor(card).status).not.toBe("loaded");
+    await vi.advanceTimersByTimeAsync(400);
+    expect(deps.enqueue).toHaveBeenCalledTimes(1);
+    expect(h.stateFor(card).status).toBe("loading");
+    h.stop();
+  });
+
   it("shows the featured track and no loading line for a card never asked", () => {
     deps.featured = (key: string) => (key === "a300" ? { trackId: 9, title: "Featured", num: 1, duration: 55 } : undefined);
     const h = startEnrichment(deps);

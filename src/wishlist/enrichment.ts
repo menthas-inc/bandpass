@@ -85,7 +85,8 @@ export function startEnrichment(deps: EnrichmentDeps): EnrichmentHandle {
 
   const checkCache = (card: GridCard) => {
     void deps.getRelease(card.key).then((rel) => {
-      if (stopped || !rel) return;
+      // An entry written before the minimums were kept (2026-09-09) has no price: it is asked for again, once, like a miss.
+      if (stopped || !rel || rel.price === undefined) return;
       const e = ensure(card.key);
       if (e.status === "loaded") return;
       clearTimers(e);
