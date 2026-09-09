@@ -33,7 +33,9 @@ function Chip({ children, on, onClick }) {
 
 /* The one switch that gets flipped every visit, so it sits above everything it
    changes. "Seen" is ours to remember — Bandcamp stores no such state. */
-/* The two switches above the sections: what you have not heard, and what artists put out. One per row, so neither label is cut. */
+/* The switches above the sections: what you have not heard, what artists put out, and the three
+   story filters (not owned, purchasable, albums only), one per row with its count, so neither label is cut.
+   One block since 2026-09-09: they all hide and reveal cards live, so they read as one kind of control. */
 function Switch({ label, title, on, count, onClick }) {
   const [hov, setHov] = React.useState(false);
   return (
@@ -100,10 +102,11 @@ export function FilterRail({
       </div>
       {receipt ? <div style={{ flexShrink: 0, borderBottom: RULE }}>{receipt}</div> : null}
       <div style={{ overflowY: 'auto', flex: '1 1 auto', minHeight: 0 }}>
-        {onNewOnly || onReleasesOnly ? (
+        {onNewOnly || onReleasesOnly || filters.length ? (
           <div>
             {onNewOnly ? <Switch label="Unheard only" title="Hide anything you have already heard or marked as seen" on={newOnly} count={newCount} onClick={() => onNewOnly(!newOnly)} /> : null}
             {onReleasesOnly ? <Switch label="New releases only" title="Only what artists you follow put out; hide what fans bought" on={releasesOnly} count={releasesCount} onClick={() => onReleasesOnly(!releasesOnly)} /> : null}
+            {filters.map((f) => <Switch key={f.id} label={f.label} on={!!f.on} count={f.count} onClick={() => onFilter?.(f.id, !f.on)} />)}
           </div>
         ) : null}
         {orders.length ? <div style={{ padding: '11px 11px 4px' }}><span style={{ ...micro, color: BP.ochre }}>Order</span></div> : null}
@@ -113,10 +116,6 @@ export function FilterRail({
           <div role="radiogroup" aria-label="Range" style={{ display: 'flex', gap: 5, padding: '4px 11px 12px', flexWrap: 'wrap' }}>
             {ranges.map((r) => <Chip key={r.id} on={r.id === range} onClick={() => onRange?.(r.id)}>{r.label}</Chip>)}
           </div>
-        </React.Fragment> : null}
-        {filters.length ? <React.Fragment>
-          <Section>Only show</Section>
-          {filters.map((f) => <Opt key={f.id} role="checkbox" on={!!f.on} count={f.count} onClick={() => onFilter?.(f.id, !f.on)}>{f.label}</Opt>)}
         </React.Fragment> : null}
         {fans.length ? <React.Fragment>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 11px 6px', borderTop: RULE }}>

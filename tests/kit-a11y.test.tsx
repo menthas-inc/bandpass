@@ -25,6 +25,19 @@ describe("FilterRail accessibility (003 AC-4)", () => {
     expect(checks.length).toBe(1 + 1 + 2 + 1); // new only, filter, two fans, everyone else
     expect(container.querySelectorAll("button[aria-label^='Only ']").length).toBe(2);
   });
+  it("the filters are switch rows in the top block, formatted like Unheard only, with counts; no Only show section (tweak 2026-09-09)", () => {
+    const { getByText, queryByText } = render(<FilterRail {...base} filters={[{ id: "albums", label: "Albums only", on: false, count: 7 }]} onNewOnly={() => undefined} />);
+    expect(queryByText("Only show")).toBeNull();
+    const unheard = getByText("Unheard only").closest("button")!;
+    const albums = getByText("Albums only").closest("button")!;
+    expect(albums.getAttribute("role")).toBe("checkbox");
+    expect(unheard.style.padding).not.toBe("");
+    expect(albums.style.padding).toBe(unheard.style.padding);
+    expect(albums.style.borderLeftWidth).toBe(unheard.style.borderLeftWidth);
+    expect(albums.textContent).toContain("7");
+    expect(unheard.compareDocumentPosition(albums) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(albums.compareDocumentPosition(getByText("Order")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
   it("fires the callbacks from clicks and from the keyboard", () => {
     const onOrder = vi.fn(), onFilter = vi.fn(), onFan = vi.fn(), onFanOnly = vi.fn(), onNewOnly = vi.fn(), onMark = vi.fn();
     const { getByText, getByLabelText, container } = render(<FilterRail {...base} onOrder={onOrder} onFilter={onFilter} onFan={onFan} onFanOnly={onFanOnly} onNewOnly={onNewOnly} onMarkAllSeen={onMark} />);

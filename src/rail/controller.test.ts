@@ -47,6 +47,14 @@ describe("RailController (003 AC-2, AC-3, AC-8, AC-9, AC-15, AC-17)", () => {
   });
   afterEach(() => { controller?.stop(); document.body.innerHTML = ""; });
 
+  it("hands the rail the three filters as rows with a count each (tweak 2026-09-09)", async () => {
+    controller = make();
+    await controller.start();
+    const f = controller.railProps().filters!;
+    expect(f.map((x) => x.id)).toEqual(["notOwned", "purchasable", "albumsOnly"]);
+    expect(f.every((x) => typeof x.count === "number")).toBe(true);
+    expect(f[2]!.count).toBe(2);
+  });
   it("counts Bandcamp's other story types in shown and total, and never hides them", async () => {
     const other = document.createElement("li"); other.className = "story np";
     const innards = document.createElement("div"); innards.className = "story-innards"; other.append(innards);

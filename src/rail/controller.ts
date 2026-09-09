@@ -346,7 +346,7 @@ export class RailController {
     return {
       orders: ORDERS.map((id) => ({ id, label: ORDER_LABELS[id] })), order: s.order,
       ranges: RANGES.map((id) => ({ id, label: RANGE_LABELS[id] })), range: s.range,
-      filters: (Object.keys(FILTER_LABELS) as Array<keyof typeof FILTER_LABELS>).map((id) => ({ id, label: FILTER_LABELS[id], on: s.filters[id] })),
+      filters: (Object.keys(FILTER_LABELS) as Array<keyof typeof FILTER_LABELS>).map((id) => ({ id, label: FILTER_LABELS[id], on: s.filters[id], count: r?.counts[id] ?? this.cards.length })),
       newOnly: s.newOnly, newCount: this.cards.length - seenCount, onNewOnly: this.setNewOnly,
       releasesOnly: Boolean(s.releasesOnly), releasesCount: r?.releases ?? 0, onReleasesOnly: this.setReleasesOnly,
       fans: r?.fans ?? [], otherFans: r?.otherFans ?? 0, otherCount: r?.otherCount ?? 0, otherOn: !s.otherOff,

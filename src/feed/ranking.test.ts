@@ -81,6 +81,9 @@ describe("rank (003 AC-9, AC-10, AC-11)", () => {
     expect(hidden(sel({ fansOff: [5] }))).toEqual(["c0", "c2"]);
     expect(hidden(sel({ newOnly: true }), ctx({ seen: { t1: 1, a2: 2 } }))).toEqual(["c0", "c1", "c3"]);
   });
+  it("counts how many cards each of the three filters would keep on its own, for the rail's rows (tweak 2026-09-09)", () => {
+    expect(rank(cards, data, sel(), ctx({ owned: new Set(["a2"]) })).counts).toEqual({ notOwned: 3, purchasable: 4, albumsOnly: 2 });
+  });
   it("unheard only never hides the card that is playing, even once it is marked seen (tweak 2026-09-09)", () => {
     const playingId = cards.find((c) => c.key === "t1")!.li.id;
     const without = Array.from(rank(cards, data, sel({ newOnly: true }), ctx({ seen: { t1: 1, a2: 2 } })).hidden).map((e) => e.id);

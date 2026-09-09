@@ -39,6 +39,8 @@ export interface Ranked {
   olderHidden: number;
   /** Release stories (nr, np) among the cards, hidden or not. */
   releases: number;
+  /** How many cards each of the three filters would keep on its own: the count on its rail row. */
+  counts: { notOwned: number; purchasable: number; albumsOnly: number };
   fans: FanRow[];
   otherFans: number;
   otherCount: number;
@@ -124,9 +126,13 @@ export function rank(cards: StoryCard[], walked: WalkedStory[], selection: Selec
   const hidden = new Set<HTMLElement>();
   const older = new Set<HTMLElement>();
   const { filters } = selection;
+  const keep = { notOwned: 0, purchasable: 0, albumsOnly: 0 };
   for (const r of rows) {
     const el = r.card.li;
     const d = r.data;
+    if (!ctx.owned.has(r.card.key)) keep.notOwned++;
+    if (!(d && !d.purchasable)) keep.purchasable++;
+    if (r.card.type === "a") keep.albumsOnly++;
     if (d && d.storyDate < ctx.untilSeconds) { hidden.add(el); older.add(el); }
     if (filters.albumsOnly && r.card.type !== "a") hidden.add(el);
     if (filters.purchasable && d && !d.purchasable) hidden.add(el);
@@ -145,6 +151,7 @@ export function rank(cards: StoryCard[], walked: WalkedStory[], selection: Selec
     knownLists, unknownLists, knownDates, unknownDates, following, fans,
     olderHidden: older.size,
     releases: rows.filter((r) => RELEASE_STORY_TYPES.has(r.card.storyType)).length,
+    counts: keep,
     otherFans: tail.length,
     otherCount: tail.reduce((n, f) => n + f.count, 0),
   };

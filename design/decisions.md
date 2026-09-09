@@ -17,6 +17,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 
 ## Log
 
+### 2026-09-09 · The rail's story filters join the switch block at the top
+**Surface:** Host page (the feed rail); kit
+**Was:** Two places did one job: Unheard only and New releases only were switch rows above Order, while Not in my collection, Purchasable and Albums only sat in an "Only show" section of checkbox options below Range, without counts. With no fan list loaded the scroll region ended mid-row, so "Not in my collection" showed cut off above the background line.
+**Is:** All five are `Switch` rows in the one block above Order, in that order, each with the count of cards it alone would keep (the rail already showed that for Unheard only). The "Only show" section is gone. `rank()` returns the three counts; the controller passes them as `filters[].count`.
+**Why:** The person (2026-09-09): two sections that do the same thing, live filtering, read as two kinds of control. One block, one format.
+**Design system impact:** Mirror `FilterRail.jsx` and `FilterRail.d.ts` (`/sync-design`); update the FilterRail card and the overview frame, which still show the "Only show" section.
+
 ### 2026-09-09 · No em-dash anywhere public; the bar says "Nothing playing"
 **Surface:** Host page (the player bar, the mini player, the wishlist card); kit
 **Was:** The bar's second line joined artist and album with an em-dash; the bar and the mini player showed an em-dash as the title when nothing was loaded; the wishlist card showed one for an unknown track count.

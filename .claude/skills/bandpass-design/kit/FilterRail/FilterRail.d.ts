@@ -9,6 +9,7 @@ export interface FilterRailProps {
   order?: string;
   ranges?: Array<{ id: string; label: string }>;
   range?: string;
+  /** The story filters (not owned, purchasable, albums only). Switch rows in the top block with Unheard only, one per row; `count` is how many cards the filter alone would keep (since 2026-09-09; was an "Only show" section of options). */
   filters?: Array<{ id: string; label: string; count?: number; on?: boolean }>;
   /** Hide anything already seen or played. Bandpass keeps this state; Bandcamp has none. Applies live. */
   newOnly?: boolean;
