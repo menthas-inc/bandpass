@@ -58,6 +58,11 @@ describe("release projection", () => {
     const legacy = projectRelease({ ...td, is_purchasable: false, has_digital_download: undefined });
     expect(legacy.ok && legacy.value.purchasable).toBe(false); // without the download flag, is_purchasable still counts
   });
+  it("an unreleased preorder track (is_streamable false) carries no price even with a download flag and an amount (research 2026-09-09)", () => {
+    const r = projectRelease({ ...td, is_preorder: true, tracks: td.tracks.map((t: object, i: number) => ({ ...t, has_digital_download: true, is_streamable: i !== 1 })) });
+    expect(r.ok && r.value.tracks[0]!.price).toBe(td.tracks[0].price);
+    expect(r.ok && r.value.tracks[1]!.price).toBeUndefined();
+  });
   it("fetches with integer parameters only", async () => {
     const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify(td), { status: 200, headers: { "content-type": "application/json" } }));
     await fetchRelease("a", 429290614, 858549299);

@@ -6,7 +6,7 @@ import { bandcampFetch, type Result } from "./http";
 const Id = z.number().check(z.int(), z.minimum(0), z.maximum(2 ** 53));
 const Str = z.nullable(z.optional(z.string()));
 
-const RawTrack = z.object({ track_id: Id, title: Str, duration: z.nullable(z.optional(z.number())), track_num: z.nullable(z.optional(z.number())), price: z.nullable(z.optional(z.number())), has_digital_download: z.nullable(z.optional(z.boolean())) });
+const RawTrack = z.object({ track_id: Id, title: Str, duration: z.nullable(z.optional(z.number())), track_num: z.nullable(z.optional(z.number())), price: z.nullable(z.optional(z.number())), has_digital_download: z.nullable(z.optional(z.boolean())), is_streamable: z.nullable(z.optional(z.boolean())) });
 const Raw = z.object({
   id: Id,
   type: z.string(),
@@ -52,8 +52,9 @@ export function projectRelease(raw: unknown): Result<Release> {
   const tracks: ReleaseTrack[] = [];
   for (const t of d.tracks) {
     const r = RawTrack.safeParse(t);
-    // A track is sold on its own when it has a digital download and a price; the mobile API's per-track `is_purchasable` is not the web's answer (2026-09-09).
-    if (r.success) tracks.push({ id: r.data.track_id, title: r.data.title ?? "", duration: Math.max(0, Math.trunc(r.data.duration ?? 0)), num: Math.max(0, Math.trunc(r.data.track_num ?? 0)), ...(typeof r.data.price === "number" && r.data.has_digital_download !== false ? { price: Math.max(0, r.data.price) } : {}) });
+    // A track is sold on its own when it has a digital download, a price and is streamable (a preorder's unreleased tracks carry a price
+    // but no stream and no "buy track"); the mobile API's per-track `is_purchasable` is not the web's answer (research 2026-09-09).
+    if (r.success) tracks.push({ id: r.data.track_id, title: r.data.title ?? "", duration: Math.max(0, Math.trunc(r.data.duration ?? 0)), num: Math.max(0, Math.trunc(r.data.track_num ?? 0)), ...(typeof r.data.price === "number" && r.data.has_digital_download !== false && r.data.is_streamable !== false ? { price: Math.max(0, r.data.price) } : {}) });
   }
   return {
     ok: true,

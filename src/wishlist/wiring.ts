@@ -197,7 +197,8 @@ export function startFanPage(doc: Document, settings: Settings, data: FanPageDat
     const st = enrichment.stateFor(card);
     const item = data.items.get(card.key);
     const state = cartStateFor(card, st);
-    const buyable = state === "idle" || state === "pending";
+    // A preorder has no album row (Bandcamp's own row says preorder) but its released tracks are sold one by one (research 2026-09-09).
+    const buyable = state === "idle" || state === "pending" || state === "preorder";
     const trackStates: CardView["trackStates"] = {};
     // On a track card the track is the release: the cart row is the one buy (usability run 1).
     for (const t of st.tracks) trackStates[String(t.id)] = !buyable || card.type === "t" ? "none" : cart.inCart(`t${t.id}`) ? "incart" : cart.pending(`t${t.id}`) ? "pending" : "idle";

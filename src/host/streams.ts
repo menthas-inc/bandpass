@@ -49,7 +49,7 @@ export function projectStreams(raw: unknown): Result<ReleaseStreams> {
     const gate = candidate ? Stream.safeParse({ trackId: r.data.track_id, url: candidate }) : null;
     // A track Bandcamp says is not streamable gets no url, whatever the payload carries.
     const url = r.data.is_streamable === false ? null : gate?.success ? gate.data.url : null;
-    const price = typeof r.data.price === "number" && r.data.price >= 0 && r.data.has_digital_download !== false ? r.data.price : undefined;
+    const price = typeof r.data.price === "number" && r.data.price >= 0 && r.data.has_digital_download !== false && r.data.is_streamable !== false ? r.data.price : undefined;
     tracks.push({ id: r.data.track_id, num: Math.max(0, Math.trunc(r.data.track_num ?? 0)), title: r.data.title ?? "", duration: Math.max(0, r.data.duration ?? 0), streamable: r.data.is_streamable !== false && url !== null, url, ...(price !== undefined ? { price } : {}) });
   }
   const albumId = d.album_id ?? (type === "a" ? d.id : 0);

@@ -53,4 +53,10 @@ describe("projectStreams (004 AC-2, AC-16)", () => {
     expect(noDownload.ok && noDownload.value.purchasable).toBe(false);
     expect(noDownload.ok && noDownload.value.tracks[0]!.price).toBeUndefined();
   });
+
+  it("a track that is not streamable carries no price either: on a preorder those are the unreleased ones (research 2026-09-09)", () => {
+    const r = projectStreams({ ...withUrls(td), tracks: withUrls(td).tracks.map((t: object, i: number) => ({ ...t, is_streamable: i !== 1 })) });
+    expect(r.ok && r.value.tracks[0]!.price).toBe(td.tracks[0].price);
+    expect(r.ok && r.value.tracks[1]!.price).toBeUndefined();
+  });
 });

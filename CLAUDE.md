@@ -86,6 +86,19 @@ Short list. Add to it when something costs real time.
 - Unrelated features run in separate git worktrees and separate sessions: `.claude/scripts/new-worktree.sh <slug>`.
 - `docs/constitution/`, `docs/tech/`, `design/` and `research/` are SHARED state. Edit them on `main` only.
 
+## Contributing as an agent
+
+- **Read before you touch:** this file, `docs/constitution/principles.md`, the spec folder of the feature you are on, and for anything on the host page the matching `research/<page>/*_REFERENCE.md`. For a visible piece, the kit component whole (`.d.ts`, `.jsx`, `card.html`).
+- **Red before green, always.** Write the failing test, run it, see it fail, then write the code. The pre-commit hook runs `pnpm test`, `pnpm lint` and `pnpm typecheck` before every commit; never bypass it with `--no-verify`.
+- **Edit and commit in separate tool calls.** The hook runs before the whole shell command, so an edit in the same command as `git commit` is not tested.
+- **Worktrees:** the hook resolves `$CLAUDE_PROJECT_DIR` to the main checkout, so a commit from an agent worktree tests main's tree, not yours. Agents in worktrees leave their changes uncommitted and report; the lead applies the diff on main (`git diff --cached` in the worktree, `git apply -3` on main) and commits there.
+- **Shared state lives on main only:** `docs/constitution/`, `docs/tech/`, `design/`, `research/`. Never edit them from a worktree.
+- **Every Bandcamp selector and endpoint goes in `src/host/`** with a fixture test. Feature code never queries the page and never builds a Bandcamp URL.
+- **Nothing that identifies the person goes into a fixture or a capture.** `src/host/__fixtures__/fixtures.test.ts` scans both; extend its patterns when you add a capture.
+- **A change with a visual result** gets one entry in `design/decisions.md` with the **Design system impact** field. A technical decision goes in `docs/tech/decisions.md`. Update the feature's `tasks.md` as you go.
+- **Live checks through Claude in Chrome have limits:** the tab reports itself hidden, so IntersectionObserver-driven mounts appear only after a screenshot fronts it; a synthetic click reaches our shadow roots but not every Bandcamp control (use a real click through the `computer` tool); a real cart add is a real cart add.
+- **Subagents:** use them for research or for a well-fenced module with a written contract; for ordinary work, do it yourself. The person finds the overhead slower than the work.
+
 ## Status
 
-Specs 001 (scaffold), 002 (feed data), 003 (rail and marks) and 004 (the player) shipped 2026-09-08. In progress: 005 the wishlist and collection grids (`docs/specs/005-wishlist/`). Then 006 account and sync (`docs/specs/README.md`). `pnpm dev` watches and reloads the content script on its own; the person loads `dist/chrome-mv3-dev` unpacked. The open technical calls are at the bottom of `docs/tech/decisions.md`.
+Version 1.0 (2026-09-09): specs 001 (scaffold), 002 (feed data), 003 (rail and marks), 004 (the player) and 005 (the wishlist and collection grids) shipped. Next: 006 account and sync (`docs/specs/README.md`). `pnpm dev` watches and rebuilds; the person loads `dist/chrome-mv3-dev` unpacked and reloads the tab (the extension too, after a worker change). The open technical calls are at the bottom of `docs/tech/decisions.md`.

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Bandpass",
   "description": "A player and a reordering layer on top of bandcamp.com, for the fan who is logged in.",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "minimum_chrome_version": "116",
   "icons": {
     "16": "icon/16.png",

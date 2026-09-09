@@ -140,6 +140,24 @@ describe("startFanPage (005 D4, D5, D6)", () => {
     await tick(6);
     expect(cards[0]!.querySelector(ART_HOST_SELECTOR)!.shadowRoot!.querySelector("button[aria-label*='supporters']")!.getAttribute("aria-expanded")).toBe("true");
   });
+  it("a preorder card has no album row but offers its released tracks one by one (research 2026-09-09: Bandcamp sells them)", async () => {
+    const container = findFanContainer(document)!;
+    const first = container.querySelector<HTMLElement>("#wishlist-grid li.collection-item-container")!;
+    const key = `a${first.dataset.tralbumid}`;
+    const pd = document.querySelector<HTMLElement>("#pagedata")!;
+    const blobData = JSON.parse(pd.dataset.blob!) as { item_cache: { wishlist: Record<string, { is_preorder: boolean }> } };
+    blobData.item_cache.wishlist[key]!.is_preorder = true;
+    pd.dataset.blob = JSON.stringify(blobData);
+    // Track 103 is unreleased: it comes back without a price.
+    await putRelease({ ...releaseFor(key, Number(first.dataset.tralbumid), Number(first.dataset.bandid)), tracks: [{ id: 101, title: "One", duration: 100, num: 1, price: 1 }, { id: 102, title: "Two", duration: 90, num: 2, price: 1 }, { id: 103, title: "Three", duration: 80, num: 3 }] });
+    start();
+    await tick(6);
+    const extras = first.querySelector(EXTRAS_HOST_SELECTOR)!.shadowRoot!;
+    expect(Array.from(extras.querySelectorAll("button")).some((b) => /Add to cart/.test(b.textContent ?? ""))).toBe(false);
+    expect(extras.querySelector("button[aria-label^='Add One']")).not.toBeNull();
+    expect(extras.querySelector("button[aria-label^='Add Two']")).not.toBeNull();
+    expect(extras.querySelector("button[aria-label^='Add Three']")).toBeNull();
+  });
   it("a paused run from this grid makes the toolbar read Resume, not Play all (review 2026-09-09)", async () => {
     start();
     await tick();

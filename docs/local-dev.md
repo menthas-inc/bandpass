@@ -38,10 +38,25 @@ pnpm typecheck
 
 The pre-commit hook runs all three once `node_modules` exists. Fix, do not skip.
 
-## Fixture
+## Fixtures
 
 `src/host/__fixtures__/feed.html` is cut from `research/feed/feed-snapshot.html` by
 `pnpm fixture`. Re-run it after a re-capture, then see which adapter tests change.
+`wishlist.html` and `wishlist-pagedata.json` are the fan page (own wishlist tab, ten cards,
+three hand-edited variants, one hidden-items card, one collection card built from the live
+tree); `fixtures.test.ts` gates every fixture and every capture under `research/` against
+the person's identifiers. A new page is captured with `/capture-page` (the browser tool's
+output filter blocks raw HTML, so captures go through the clipboard hand-off it describes).
+
+## Reloading, precisely
+
+- Content script only: reload the Bandcamp tab.
+- Worker (`src/worker/`), offscreen document, popup entry, `wxt.config.ts`, manifest: reload the
+  extension on `chrome://extensions`, then the tab. A reload orphans the content script in every
+  open tab; it tears itself down on `bandpass:handover` or a dead context, but you still reload
+  the tab to see the new one.
+- The release cache carries a projection version; bumping it makes every cached release a miss
+  once (the scheduler paces the refetch).
 
 ## Fonts
 
