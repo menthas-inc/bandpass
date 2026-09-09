@@ -27,7 +27,8 @@ export interface WishlistExtrasProps {
   /** Per-track cart state, keyed by track id. 'none' hides that row's buy control. */
   trackStates?: Record<string, 'idle' | 'pending' | 'incart' | 'none'>;
   playingTrackId?: number | string;
-  /** Uniform list height — the C2 decision. Every card gets the same one. */
+  /** Uniform list height — the C2 decision. Every card gets the same one. The list
+      scrolls inside and chains to the page at its ends. */
   listHeight?: number;
   /** The release call has not landed yet. */
   loading?: boolean;

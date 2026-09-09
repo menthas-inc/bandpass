@@ -248,6 +248,19 @@ describe("WishlistExtras cart row (005 AC-9, AC-10)", () => {
   });
 });
 
+describe("WishlistExtras track list scroll chaining", () => {
+  afterEach(cleanup);
+  it("the list's overscroll-behavior is not 'contain', so a wheel over a list with nothing to scroll chains to the page; overflowY:auto and the fixed height stay", () => {
+    const { getByRole } = render(
+      <WishlistExtras artist="Band" tracks={[tracks[0]!]} listHeight={130} />
+    );
+    const list = getByRole("group") as HTMLElement;
+    expect(["", "auto"]).toContain(list.style.overscrollBehavior);
+    expect(list.style.overflowY).toBe("auto");
+    expect(list.style.height).toBe("130px");
+  });
+});
+
 describe("WishlistExtras note prop (review finding 3)", () => {
   afterEach(cleanup);
   it("renders the note inside the 130px track list, after the rows, in the same style as the loading line", () => {

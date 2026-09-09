@@ -17,6 +17,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 
 ## Log
 
+### 2026-09-09 · The card's track list no longer captures the wheel
+**Surface:** Kit (`WishlistExtras`)
+**Was:** The 130 px track list had `overscroll-behavior: contain`, which stops scroll chaining on every scroll container, overflowing or not: with the pointer over a one-track list the page would not scroll (the person).
+**Is:** The containment is gone. The list scrolls inside when it overflows and hands the wheel to the page at its ends or when it has nothing to scroll.
+**Why:** The person, 2026-09-09.
+**Design system impact:** Update `WishlistExtras`'s card note on `listHeight`: the list scrolls inside and chains to the page at its ends.
+
 ### 2026-09-09 · No Album pill on the grids' bar; the bar's cart buys what plays
 **Surface:** The bar (on the wishlist and collection grids)
 **Was:** The bar carried both pills, Queue and Album, on every page.
