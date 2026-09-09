@@ -25,6 +25,7 @@ const adds: unknown[] = [];
 const httpCalls: string[] = [];
 vi.mock("../host/cart", async (orig) => ({ ...(await orig<typeof import("../host/cart")>()), addToCart: vi.fn(async (item: unknown) => { adds.push(item); return { ok: true, value: { id: 1, syncNum: 2 } }; }) }));
 vi.mock("../host/http", () => ({ bandcampFetch: vi.fn(async (p: string) => { httpCalls.push(p); if (p === DISCOVER_PATH) return { ok: true, value: results }; return { ok: false, failure: { kind: "http", status: 500 } }; }) }));
+vi.mock("../host/release", async (orig) => ({ ...(await orig<typeof import("../host/release")>()), fetchRelease: vi.fn(async (type: "a" | "t", id: number, bandId: number) => ({ ok: true, value: { key: `${type}${id}`, type, id, albumId: id, bandId, title: "Rel", artist: "Band", trackCount: 3, artId: 1, label: "", releaseDate: 0, price: 7, currency: "USD", purchasable: true, tracks: [{ id: 101, title: "One", duration: 100, num: 1, price: 1 }, { id: 102, title: "Two", duration: 90, num: 2, price: 1 }, { id: 103, title: "Three", duration: 80, num: 3, price: 1 }] } })) }));
 vi.mock("../host/streams", async (orig) => ({ ...(await orig<typeof import("../host/streams")>()), fetchStreams: vi.fn(async (type: "a" | "t", id: number, bandId: number) => ({ ok: true, value: { type, id, albumId: id, bandId, title: "Rel", artist: "Band", artId: 1, label: "", releaseDate: 0, featuredTrackId: 103, streamingLimit: 0, releaseUrl: null, price: 7, currency: "USD", purchasable: true, tracks: [101, 102, 103].map((tid, i) => ({ id: tid, num: i + 1, title: ["One", "Two", "Three"][i]!, duration: 100 - i * 10, streamable: true, url: `https://t4.bcbits.com/stream/x/mp3-128/${tid}`, price: 1 })) } })) }));
 const tick = (n = 4) => Array.from({ length: n }).reduce<Promise<void>>((p) => p.then(() => new Promise((r) => setTimeout(r, 0))), Promise.resolve());
 
@@ -132,6 +133,18 @@ describe("startDiscover (007 B3)", () => {
     expect((sr.querySelector("a") as HTMLAnchorElement).style.color).toBe("rgb(255, 255, 255)");
     const second = document.querySelectorAll<HTMLElement>("li.tralbum-card")[1]!;
     expect((second.querySelector(EXTRAS_HOST_SELECTOR)!.shadowRoot!.querySelector("a") as HTMLAnchorElement).style.color).not.toBe("rgb(255, 255, 255)");
+  });
+  it("with background work on, a visible card's release is asked for after the dwell, fetched by this tab's executor, cached and drawn: the loading line goes and the tracks appear", async () => {
+    const ctx = readDiscoverContext(document)!;
+    handles = startDiscover(document, { enabled: true, background: true }, ctx, (p) => p, { connect: () => port as never, near: () => "near", trusted: () => true, location: () => new URL("https://bandcamp.com/discover") });
+    await tick(8);
+    const first = document.querySelectorAll<HTMLElement>("li.tralbum-card")[2]!;
+    const sr = first.querySelector(EXTRAS_HOST_SELECTOR)!.shadowRoot!;
+    expect(sr.textContent).toContain("Deep Blue"); // the featured track from the results
+    await new Promise((r) => setTimeout(r, 2500)); // the 400 ms dwell, the executor's first run, the cache landing
+    expect(sr.textContent).not.toContain("Loading the rest");
+    expect(sr.querySelectorAll("button[aria-label*='. ']").length).toBe(3);
+    expect(sr.querySelector("button[aria-label^='1. One']")).not.toBeNull();
   });
   it("stop removes every node and restores every inline style", async () => {
     const h = start();

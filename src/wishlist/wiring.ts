@@ -80,7 +80,7 @@ export function startFanPage(doc: Document, settings: Settings, data: FanPageDat
   // ---- the queue's state, for the loading line (007 fix): read once, then on change, repainting at most twice a second ----
   let schedulerState: SchedulerState | null = null;
   let stateTimer: ReturnType<typeof setTimeout> | null = null;
-  const onScheduler = (st: SchedulerState) => { schedulerState = st; if (stateTimer) return; stateTimer = setTimeout(() => { stateTimer = null; refreshAll(); }, 500); };
+  const onScheduler = (st: SchedulerState) => { schedulerState = st; debug(`queue ${st.queue.length}, ${schedulerStatus(st, Date.now()).kind}`); if (stateTimer) return; stateTimer = setTimeout(() => { stateTimer = null; refreshAll(); }, 500); };
   cleanups.push(onStateChanged(onScheduler));
   void readState().then(onScheduler).catch(() => undefined);
   cleanups.push(() => { if (stateTimer) clearTimeout(stateTimer); });
