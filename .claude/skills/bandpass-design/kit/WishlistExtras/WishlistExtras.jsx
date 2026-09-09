@@ -1,57 +1,119 @@
-import { BP, micro, fmt, fmtPrice } from '../theme.js';
+import { BP, fmt, fmtPrice } from '../theme.js';
 
-const RULE = '1px solid #e6e0d4';
 const mono11 = { font: `11px/1 ${BP.mono}`, fontVariantNumeric: 'tabular-nums' };
+const DWELL_MS = 150;
 
-/* One track. The buy control takes the duration's slot on hover rather than adding
-   a column, so no row changes width and the list stays scannable as a list. */
-function Track({ t, playing, state, currency, onPlay, onBuy }) {
+/* One track, drawn as a real button so it is reachable and playable from the keyboard
+   (005 AC-2). The per-track buy takes the duration's slot on reveal rather than adding
+   a column, so no row changes width and the list stays scannable as a list; the duration
+   span itself is never removed from the DOM, only faded, so nothing about the row's
+   structure changes state to state (005 C1). */
+function Track({ t, playing, state, currency, coarse, onPlay, onBuy }) {
   const [hov, setHov] = React.useState(false);
+  const [focusWithin, setFocusWithin] = React.useState(false);
+  const [focusRing, setFocusRing] = React.useState(false);
+  const [armed, setArmed] = React.useState(false);
+
   const settled = state === 'incart' || state === 'owned';
-  const showBuy = (hov || settled) && state !== 'none';
+  const hasBuy = state !== 'none' && t.price !== undefined;
+  const revealed = Boolean(coarse || hov || focusWithin || settled);
+
+  React.useEffect(() => {
+    if (!hasBuy || !revealed) {
+      setArmed(false);
+      return undefined;
+    }
+    setArmed(false);
+    const id = setTimeout(() => setArmed(true), DWELL_MS);
+    return () => clearTimeout(id);
+  }, [revealed, hasBuy]);
+
+  const handleFocus = (e) => {
+    setFocusRing(true);
+    setFocusWithin(true);
+    e.currentTarget.scrollIntoView?.({ block: 'nearest' });
+  };
+  const handleBlur = (e) => {
+    setFocusRing(false);
+    if (!e.currentTarget.contains(e.relatedTarget)) setFocusWithin(false);
+  };
+  const handleBuyClick = (e) => {
+    e.stopPropagation();
+    if (settled || !armed) return;
+    onBuy?.(t);
+  };
+
+  const label = `${t.n}. ${t.title}, ${fmt(t.duration)}`;
+  const buyLabel = settled ? undefined : `Add ${t.title} to cart for ${fmtPrice(t.price, currency)}`;
+  const buyText = state === 'owned' ? 'Owned' : state === 'incart' ? 'In cart' : state === 'pending' ? 'Adding…' : fmtPrice(t.price, currency);
+
   return (
-    <div onClick={() => onPlay?.(t)} onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
-      title={t.title}
-      style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '4px 0', cursor: 'pointer', background: playing ? BP.passband : (hov ? BP.passbandSoft : 'transparent') }}>
+    <button type="button" onClick={() => onPlay?.(t)}
+      onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
+      onFocus={handleFocus} onBlur={handleBlur}
+      aria-current={playing ? 'true' : undefined} aria-label={label} title={t.title}
+      style={{
+        width: '100%', display: 'flex', alignItems: 'center', gap: 7, padding: '4px 0', margin: 0,
+        border: 0, font: 'inherit', textAlign: 'left', cursor: 'pointer',
+        background: playing ? BP.passband : (hov ? BP.passbandSoft : 'transparent'),
+        boxShadow: focusRing ? `inset 0 0 0 2px ${BP.ochreLight}` : 'none',
+      }}>
       <span style={{ ...mono11, width: 14, flexShrink: 0, textAlign: 'right', color: playing ? BP.ochre : BP.muted }}>{t.n}</span>
       <span style={{ flexGrow: 1, minWidth: 0, font: `${playing ? 500 : 400} 12px/1.35 ${BP.ui}`, color: BP.ink, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.title}</span>
-      {showBuy ? (
-        <button onClick={(e) => { e.stopPropagation(); if (!settled) onBuy?.(t); }}
-          title={state === 'owned' ? 'You own this track' : state === 'incart' ? 'Already in your cart' : `Add this track to your cart`}
-          style={{
-            flexShrink: 0, font: `500 11px/1 ${BP.ui}`, border: 0, padding: '4px 5px', whiteSpace: 'nowrap',
-            cursor: settled ? 'default' : 'pointer',
-            color: settled ? BP.ochre : '#fff',
-            background: settled ? 'transparent' : BP.ochre,
-            boxShadow: settled ? `inset 0 0 0 1px ${BP.hairline}` : 'none',
-          }}>
-          {state === 'owned' ? 'Owned' : state === 'incart' ? 'In cart' : state === 'pending' ? 'Adding…' : '+ ' + fmtPrice(t.price, currency)}
-        </button>
-      ) : (
-        <span style={{ ...mono11, flexShrink: 0, color: playing ? BP.ink : BP.muted }}>{fmt(t.duration)}</span>
-      )}
-    </div>
+      <span style={{ position: 'relative', flexShrink: 0, minWidth: 30, display: 'inline-block', textAlign: 'right' }}>
+        <span style={{ ...mono11, color: playing ? BP.ink : BP.muted, opacity: revealed && hasBuy ? 0 : 1 }}>{fmt(t.duration)}</span>
+        {hasBuy ? (
+          <button type="button" onClick={handleBuyClick}
+            aria-label={buyLabel} aria-disabled={settled ? 'true' : undefined}
+            style={{
+              position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'flex-end',
+              font: `500 11px/1 ${BP.ui}`, border: 0, padding: 0, margin: 0, whiteSpace: 'nowrap',
+              color: BP.ink, background: 'transparent', cursor: settled ? 'default' : 'pointer',
+              opacity: revealed ? 1 : 0,
+              pointerEvents: revealed && armed ? 'auto' : 'none',
+            }}>
+            {buyText}
+          </button>
+        ) : null}
+      </span>
+    </button>
   );
 }
 
-function CartRow({ state, price, currency, onAdd, onOpen }) {
+/* The release-level add: present from the first paint (005 AC-9), the same button
+   element through idle → pending → in cart so focus is never lost mid-flow. Owned,
+   preorder and unpurchasable releases render no row at all — Bandcamp's own actions
+   row states each of those one line below. */
+function CartRow({ state, price, currency, cartError, onAdd, onViewCart }) {
   const [hov, setHov] = React.useState(false);
-  const row = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, borderTop: RULE, paddingTop: 7, marginTop: 4 };
-  const num = { font: `12px/1 ${BP.mono}`, fontVariantNumeric: 'tabular-nums' };
-  if (state === 'preorder' || state === 'unpurchasable') {
-    return <div style={row}><span style={{ ...micro, color: BP.muted }}>{state === 'preorder' ? 'Pre-order' : 'Not for sale'}</span>
-      <button onClick={onOpen} style={{ font: `500 12px/1.3 ${BP.ui}`, color: BP.ochre, background: 'transparent', border: 0, padding: 0, cursor: 'pointer' }}>on Bandcamp</button></div>;
-  }
-  if (state === 'owned') return <div style={row}><span style={{ ...micro, color: BP.muted }}>You own this</span></div>;
-  if (state === 'incart') return <div style={row}><span style={{ ...micro, color: BP.ochre }}>In cart</span><span style={{ ...num, color: BP.muted }}>{fmtPrice(price, currency)}</span></div>;
+  if (state === 'owned' || state === 'preorder' || state === 'unpurchasable') return null;
+  const priced = price !== undefined;
+  const pending = state === 'pending';
+  const incart = state === 'incart';
+  const disabled = pending || (!priced && !incart);
+  const verb = incart ? 'In cart' : pending ? 'Adding…' : 'Add to cart';
+  const slot = cartError || (priced || incart ? fmtPrice(price, currency) : null);
+  const row = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, borderTop: `1px solid ${BP.rule}`, paddingTop: 7, marginTop: 4 };
   return (
     <div style={row}>
-      <button onClick={onAdd} disabled={state === 'pending'}
+      <button type="button" onClick={() => { if (!incart) onAdd?.(); }}
+        disabled={disabled}
         onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
-        style={{ font: `500 12.5px/1.3 ${BP.ui}`, color: state === 'pending' ? BP.muted : BP.ochre, background: 'transparent', border: 0, padding: 0, cursor: state === 'pending' ? 'default' : 'pointer', textDecoration: hov && state !== 'pending' ? 'underline' : 'none' }}>
-        {state === 'pending' ? 'Adding…' : 'Add to cart'}
+        aria-busy={pending ? 'true' : undefined} aria-disabled={incart ? 'true' : undefined}
+        style={{
+          font: `500 12.5px/1.3 ${BP.ui}`, border: 0, padding: '6px 10px', minHeight: 44,
+          cursor: disabled ? 'default' : 'pointer', color: BP.ink,
+          background: disabled && !incart ? BP.rule : (hov && !disabled ? BP.ochre : BP.ochreLight),
+          opacity: disabled && !incart ? .7 : 1,
+        }}>
+        {verb}{slot ? <React.Fragment> · {slot}</React.Fragment> : null}
       </button>
-      <span style={{ ...num, color: BP.ochre }}>{fmtPrice(price, currency)}</span>
+      {incart ? (
+        <a href="https://bandcamp.com/cart" target="_blank" rel="noopener noreferrer" onClick={onViewCart}
+          style={{ font: `500 12px/1.3 ${BP.ui}`, color: BP.ochre, textDecoration: 'underline' }}>
+          view cart
+        </a>
+      ) : null}
     </div>
   );
 }
@@ -66,10 +128,11 @@ function CartRow({ state, price, currency, onAdd, onOpen }) {
 export function WishlistExtras({
   artist, artistUrl, label, tracks = [], trackCount, currency = 'USD',
   price, cartState = 'idle', trackStates = {}, playingTrackId,
-  listHeight = 130, loading = false,
-  onPlayTrack, onBuyTrack, onAddToCart, onOpen, onArtist,
+  listHeight = 130, loading = false, coarse = false, albumTitle, cartError,
+  onPlayTrack, onBuyTrack, onAddToCart, onArtist, onViewCart,
 }) {
   const known = trackCount != null ? trackCount : (tracks.length || null);
+  const groupLabel = albumTitle ? `Tracks on ${albumTitle}` : 'Tracks';
   return (
     <div style={{ fontFamily: BP.ui }}>
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 6, paddingBottom: 6 }}>
@@ -79,14 +142,15 @@ export function WishlistExtras({
         </a>
         <span style={{ font: `12px/1 ${BP.mono}`, fontVariantNumeric: 'tabular-nums', color: BP.muted, flexShrink: 0 }}>{known ?? '—'}</span>
       </div>
-      <div style={{ height: listHeight, overflowY: 'auto', overscrollBehavior: 'contain', scrollbarGutter: 'stable', paddingRight: 6, borderTop: RULE, paddingTop: 3 }}>
+      <div role="group" aria-label={groupLabel}
+        style={{ height: listHeight, overflowY: 'auto', overscrollBehavior: 'contain', scrollbarGutter: 'stable', paddingRight: 6, borderTop: `1px solid ${BP.rule}`, paddingTop: 3 }}>
         {tracks.map((t) => (
           <Track key={t.id ?? t.n} t={t} playing={t.id === playingTrackId} state={trackStates[t.id] || 'idle'}
-            currency={currency} onPlay={onPlayTrack} onBuy={onBuyTrack} />
+            currency={currency} coarse={coarse} onPlay={onPlayTrack} onBuy={onBuyTrack} />
         ))}
         {loading ? <div style={{ font: `400 11.5px/1.4 ${BP.ui}`, color: BP.muted, padding: '5px 0' }}>Loading the rest of the tracks…</div> : null}
       </div>
-      <CartRow state={cartState} price={price} currency={currency} onAdd={onAddToCart} onOpen={onOpen} />
+      <CartRow state={cartState} price={price} currency={currency} cartError={cartError} onAdd={onAddToCart} onViewCart={onViewCart} />
     </div>
   );
 }

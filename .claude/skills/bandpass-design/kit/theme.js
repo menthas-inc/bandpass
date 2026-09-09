@@ -5,6 +5,9 @@ export const BP = {
   ochre: '#BA7517', ochreLight: '#EF9F27', ink: '#2C2C2A', paper: '#F1EFE8', muted: '#5F5E5A',
   passband: 'rgba(186,117,23,0.22)', passbandSoft: 'rgba(186,117,23,0.09)', hairline: 'rgba(186,117,23,0.38)',
   ground: '#FDFBF6', onInk: '#9a978f', ruleInk: 'rgba(241,239,232,0.12)', ruleOchre: 'rgba(186,117,23,0.16)',
+  /* The hairline used under card sections and between a control and its price. Pulled out
+     of WishlistExtras/WishlistToolbar's literal '#e6e0d4' so both consume the one token (005 C). */
+  rule: '#e6e0d4',
   ui: 'Inter, "Helvetica Neue", Helvetica, Arial, sans-serif',
   wordmark: '"Inter Tight", Inter, "Helvetica Neue", Helvetica, Arial, sans-serif',
   mono: '"IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace',
