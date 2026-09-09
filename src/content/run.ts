@@ -9,6 +9,8 @@ import { readPageData } from "../host/pagedata";
 import { startFeedData, type FeedDataHandles } from "../feed/wiring";
 import { isFanPageUrl, readFanPageData } from "../host/fanpage";
 import { startFanPage, type FanPageHandles } from "../wishlist/wiring";
+import { isDiscoverUrl, readDiscoverContext } from "../host/discover";
+import { startDiscover, type DiscoverHandles } from "../discover/wiring";
 import { watchHostAudio } from "../player/hostWatch";
 
 export interface Controller {
@@ -72,6 +74,20 @@ export async function startBandpass(doc: Document, loc: URL | Location, getURL: 
   const controller: Controller = { state: () => state(), stop: cleanup };
 
   try {
+    // The discover page (007): the layout, the cards and the player, joined to the page's own results call.
+    const discoverCtx = isDiscoverUrl(loc) ? readDiscoverContext(doc) : null;
+    if (discoverCtx) {
+      let disc: DiscoverHandles | null = null;
+      const mountDisc = (s: { background: boolean }) => { if (!disc) disc = startDiscover(doc, { enabled: true, background: s.background }, discoverCtx, getURL, { alive, onDead: () => { debug("extension context gone; tearing down"); cleanup(); } }); else disc.setBackground(s.background); };
+      const unmountDisc = () => { disc?.stop(); disc = null; };
+      cleanups.push(unmountDisc);
+      let wantedDisc: { enabled: boolean; background: boolean } | null = null;
+      const applyDisc = (s: { enabled: boolean; background: boolean }) => { if (s.enabled) mountDisc(s); else unmountDisc(); };
+      cleanups.push(onSettingsChanged((s) => { if (!alive()) { cleanup(); return; } wantedDisc = s; applyDisc(s); }));
+      const s0 = await getSettings();
+      applyDisc(wantedDisc ?? s0);
+      return controller;
+    }
     // The person's own fan page (005): the wishlist and collection grids get the toolbar, the cards and the player.
     const fanData = isFanPageUrl(loc) ? readFanPageData(doc) : null;
     if (fanData) {

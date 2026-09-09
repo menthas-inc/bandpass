@@ -17,6 +17,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 
 ## Log
 
+### 2026-09-09 · The discover page takes the wishlist treatment, minus the toolbar and the chip
+**Surface:** Host page (`/discover`)
+**Was:** Bandcamp's discover: four columns of cards, a details column on the right for the selected item, a featured track behind the round play icon, no tracks, no buying in place.
+**Is:** The details column and its divider are hidden and the grid takes the width; five columns whenever the grid is 1250 px or wider (Bandcamp's own count below). Each card keeps its art carousel, its round play icon and its genre pill, and gains the wishlist's extras block under the title: the artist, the track list at 130 px, per-track buys, the cart row at the minimum. The playing card shows the wishlist's cover with the pause glyph over the art. The bar is the wishlist's (feed width, centred on the grid, no Album pill). No toolbar row (the person: play from the cards) and no supporters chip (the page carries no count). Card data comes from the page's own results call, joined by item id; a card the results do not know stays Bandcamp's.
+**Why:** The person, 2026-09-09: the details column is useless, the page has room for five columns, and the wishlist treatment is what they want here. No design round: every component is the wishlist's.
+**Design system impact:** none to components or tokens; `kit/wishlist-overview.html` covers the card; a discover reference card can join the Reference group on the next push (the capture is `research/discover/`).
+
 ### 2026-09-09 · The playing card stays under "Unheard only"
 **Surface:** Host page (feed)
 **Was:** With "Unheard only" on, the card being played was marked seen after ten seconds and hidden at once, mid-track, under the person's pointer.

@@ -1,0 +1,162 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it, vi } from "vitest";
+import { applyDiscoverLayout, discoverCards, extrasMountPoint, fetchDiscoverPage, findCardGrid, findResultsContainer, interceptDiscoverPlay, isDiscoverUrl, observeResults, queryFromUrl, readDiscoverContext, stateKey, treatDiscoverCard, withItem, type DiscoverContext } from "./discover";
+
+const fx = (f: string) => readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__", f), "utf8");
+const results = JSON.parse(fx("discover-results.json"));
+const ctxBlob = fx("discover-context.json");
+
+vi.mock("./http", () => ({ bandcampFetch: vi.fn() }));
+
+function mount(): { ctx: DiscoverContext; container: HTMLElement; grid: HTMLElement } {
+  document.body.innerHTML = fx("discover.html");
+  document.getElementById("DiscoverApp")!.setAttribute("data-blob", ctxBlob);
+  const ctx = readDiscoverContext(document)!;
+  return { ctx, container: findResultsContainer(document)!, grid: findCardGrid(document)! };
+}
+
+describe("discover adapter (007 A2-A5)", () => {
+  it("knows the page by url: /discover and its filter states, nothing else", () => {
+    expect(isDiscoverUrl(new URL("https://bandcamp.com/discover"))).toBe(true);
+    expect(isDiscoverUrl(new URL("https://bandcamp.com/discover/electronic+house/vinyl?s=new"))).toBe(true);
+    expect(isDiscoverUrl(new URL("https://bandcamp.com/discovery"))).toBe(false);
+    expect(isDiscoverUrl(new URL("https://bandcamp.com/examplefan/feed"))).toBe(false);
+    expect(isDiscoverUrl(new URL("https://band.bandcamp.com/discover"))).toBe(false);
+  });
+  it("reads the context from the app blob: fan id, signed in, and the slug tables; null without the blob", () => {
+    const { ctx } = mount();
+    expect(ctx.fanId).toBe(1);
+    expect(ctx.loggedIn).toBe(true);
+    expect(ctx.tables.genres.get("electronic")).toBe(10);
+    expect(ctx.tables.subgenres.get("house")).toBe(1010);
+    expect(ctx.tables.categories.get("vinyl")).toBe(2);
+    expect(ctx.tables.times.get("this-week")).toBe(1);
+    expect(ctx.tables.slices.has("new")).toBe(true);
+    document.getElementById("DiscoverApp")!.removeAttribute("data-blob");
+    expect(readDiscoverContext(document)).toBeNull();
+  });
+  it("turns the url into the results call's body: defaults on /discover, the path and query on a filter state, unknown slugs to defaults", () => {
+    const { ctx } = mount();
+    expect(queryFromUrl(new URL("https://bandcamp.com/discover"), ctx.tables)).toEqual({ category_id: 0, tag_norm_names: [], geoname_id: 0, slice: "top", time_facet_id: null, followed_bands: false });
+    expect(queryFromUrl(new URL("https://bandcamp.com/discover/electronic+house/vinyl?s=new&t=this-week&loc=2759794&fb=1&tags=lofi,ambient"), ctx.tables)).toEqual({ category_id: 2, tag_norm_names: ["electronic", "house", "lofi", "ambient"], geoname_id: 2759794, slice: "new", time_facet_id: 1, followed_bands: true });
+    expect(queryFromUrl(new URL("https://bandcamp.com/discover/vinyl"), ctx.tables).category_id).toBe(2);
+    expect(queryFromUrl(new URL("https://bandcamp.com/discover/notagenre/notacategory?s=weird&t=never&loc=abc"), ctx.tables)).toEqual({ category_id: 0, tag_norm_names: [], geoname_id: 0, slice: "top", time_facet_id: null, followed_bands: false });
+    expect(stateKey(queryFromUrl(new URL("https://bandcamp.com/discover"), ctx.tables))).toBe(stateKey({ followed_bands: false, time_facet_id: null, slice: "top", geoname_id: 0, tag_norm_names: [], category_id: 0 }));
+  });
+  it("fetches a page of results with the page's own body and projects items with prices in major units and no url or stream", async () => {
+    const http = await import("./http");
+    const fetchMock = http.bandcampFetch as unknown as ReturnType<typeof vi.fn>;
+    fetchMock.mockResolvedValueOnce({ ok: true, value: results });
+    const { ctx } = mount();
+    const q = queryFromUrl(new URL("https://bandcamp.com/discover"), ctx.tables);
+    const r = await fetchDiscoverPage(q, "*");
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(fetchMock.mock.calls[0]![0]).toBe("/api/discover/1/discover_web");
+    expect(fetchMock.mock.calls[0]![1]).toMatchObject({ json: { ...q, cursor: "*", size: 60, include_result_types: ["a", "s"] } });
+    expect(r.value.items.length).toBe(6);
+    expect(r.value.cursor).toBe("CURSOR");
+    expect(r.value.count).toBe(6438363);
+    expect(r.value.items[0]).toMatchObject({ key: "a3062985372", itemId: 3062985372, type: "a", bandId: 3736691407, title: "Riders Of The Setting Sun", artist: "Wayfarer", artId: 1373731034, featuredTrackId: 2788410781, featuredTitle: "Hollow Hearts On The Trail To Eden", featuredDuration: 335, trackCount: 8, price: 9, currency: "USD", purchasable: true, preorder: true, owned: false, wishlisted: false });
+    expect(r.value.items[1]!.price).toBe(0);
+    expect(r.value.items[1]!.currency).toBe("AUD");
+    expect(r.value.items[2]!.price).toBe(10.99);
+    expect(JSON.stringify(r.value)).not.toMatch(/url|stream|STRIPPED|bandcamp\.com/i);
+    fetchMock.mockResolvedValueOnce({ ok: true, value: { nope: 1 } });
+    expect(await fetchDiscoverPage(q, "*")).toEqual({ ok: false, failure: { kind: "shape" } });
+  });
+  it("reads the cards: id and type from the test hook and the link, art id, title, artist, the item url gated, the parts", () => {
+    const { grid } = mount();
+    const cards = discoverCards(grid);
+    expect(cards.map((c) => c.key)).toEqual(["a3062985372", "a824574161", "a3543734916", "a3533068293", "a2296857657", "a295441197"]);
+    const c = cards[0]!;
+    expect(c.type).toBe("a");
+    expect(c.tralbumId).toBe(3062985372);
+    expect(c.bandId).toBe(0);
+    expect(c.artId).toBe(1373731034);
+    expect(c.title).toBe("Riders Of The Setting Sun");
+    expect(c.artist).toBe("Wayfarer");
+    expect(c.itemUrl).toMatch(/^https:\/\/[a-z0-9-]+\.bandcamp\.com\/album\//);
+    expect(c.art?.classList.contains("image-container")).toBe(true);
+    expect(c.playAnchor.classList.contains("play-pause-button")).toBe(true);
+    expect(c.details.classList.contains("content")).toBe(true);
+    expect(c.header.classList.contains("header")).toBe(true);
+    expect(c.tagline).toBeNull();
+    const joined = withItem(c, { key: "a3062985372", itemId: 3062985372, type: "a", bandId: 7, title: "T", artist: "A", artId: 1, featuredTrackId: 99, featuredTitle: "F", featuredDuration: 10, trackCount: 3, price: 9, currency: "USD", purchasable: true, preorder: false, owned: false, wishlisted: false });
+    expect(joined.bandId).toBe(7);
+    expect(joined.featuredTrackId).toBe(99);
+    const mp = extrasMountPoint(c);
+    expect(mp.parent).toBe(c.details);
+    expect(mp.before).toBe(c.header.nextElementSibling); // null when the header is last: the host is appended
+  });
+  it("the layout: the details column and divider hidden, the container one column, five grid columns from 1250 px, everything restored on off with prior inline values kept", () => {
+    const { container, grid } = mount();
+    const focused = container.querySelector<HTMLElement>(".focused-result")!;
+    const divider = container.querySelector<HTMLElement>(".divider")!;
+    divider.style.opacity = "0.5";
+    let width = 1576;
+    grid.getBoundingClientRect = () => ({ width, left: 0, top: 0, right: width, bottom: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+    const relayout = applyDiscoverLayout(document, true, { minGridWidth: 1250 });
+    expect(focused.style.display).toBe("none");
+    expect(divider.style.display).toBe("none");
+    expect(container.style.gridTemplateColumns).toBe("1fr");
+    expect(grid.style.gridTemplateColumns).toContain("repeat(5");
+    width = 1100; relayout();
+    expect(grid.style.gridTemplateColumns).toBe("");
+    width = 1300; relayout();
+    expect(grid.style.gridTemplateColumns).toContain("repeat(5");
+    applyDiscoverLayout(document, false);
+    expect(focused.getAttribute("style") ?? "").toBe("");
+    expect(divider.style.display).toBe("");
+    expect(divider.style.opacity).toBe("0.5");
+    expect(container.getAttribute("style") ?? "").toBe("");
+    expect(grid.getAttribute("style") ?? "").toBe("");
+  });
+  it("treatDiscoverCard positions a static art container and restores it", () => {
+    const { grid } = mount();
+    const c = discoverCards(grid)[0]!;
+    treatDiscoverCard(c, true);
+    expect(c.art!.style.position).toBe("relative");
+    treatDiscoverCard(c, false);
+    expect(c.art!.getAttribute("style") ?? "").toBe("");
+  });
+  it("the takeover: a trusted press on Bandcamp's play control or on the art of a card in the treated list is ours; an untrusted one, or a card outside the list, goes to Bandcamp", () => {
+    const { container, grid } = mount();
+    const seen: string[] = [];
+    const stop = interceptDiscoverPlay(container, (c) => seen.push(c.key), { trusted: (e) => (e as Event & { bp?: boolean }).bp === true, within: () => grid });
+    const first = grid.querySelector<HTMLElement>("li.tralbum-card")!;
+    const press = (el: Element, bp: boolean) => { const e = new MouseEvent("click", { bubbles: true, cancelable: true }); (e as Event & { bp?: boolean }).bp = bp; el.dispatchEvent(e); return e; };
+    const e1 = press(first.querySelector("button.play-pause-button")!, true);
+    expect(seen).toEqual(["a3062985372"]);
+    expect(e1.defaultPrevented).toBe(true);
+    press(first.querySelector("div.focus-target")!, true);
+    expect(seen.length).toBe(2);
+    press(first.querySelector("button.play-pause-button")!, false);
+    expect(seen.length).toBe(2);
+    const stray = first.cloneNode(true) as HTMLElement;
+    document.body.append(stray);
+    press(stray.querySelector("button.play-pause-button")!, true);
+    expect(seen.length).toBe(2);
+    stop();
+    press(first.querySelector("button.play-pause-button")!, true);
+    expect(seen.length).toBe(2);
+  });
+  it("observeResults fires once for a batch of appended cards and once when the grid is replaced, and stops", async () => {
+    const { container, grid } = mount();
+    const cb = vi.fn();
+    const stop = observeResults(container, cb, 10);
+    const li = grid.querySelector("li")!.cloneNode(true);
+    grid.append(li, li.cloneNode(true));
+    await new Promise((r) => setTimeout(r, 40));
+    expect(cb).toHaveBeenCalledTimes(1);
+    const fresh = grid.cloneNode(false) as HTMLElement;
+    grid.replaceWith(fresh);
+    await new Promise((r) => setTimeout(r, 40));
+    expect(cb).toHaveBeenCalledTimes(2);
+    stop();
+    fresh.append(li.cloneNode(true));
+    await new Promise((r) => setTimeout(r, 40));
+    expect(cb).toHaveBeenCalledTimes(2);
+  });
+});

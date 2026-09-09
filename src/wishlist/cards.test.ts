@@ -271,4 +271,19 @@ describe("startCards (005 D2)", () => {
     expect(deps.onCover).not.toHaveBeenCalled();
     h.stop();
   });
+
+  it("treat and mountPoint hooks: a caller can place the extras and treat the card its own way (007 B1)", () => {
+    const card = makeCard(); cardList = [card];
+    const marker = document.createElement("div"); marker.className = "after-me"; card.details.prepend(marker);
+    const treated: Array<[string, boolean]> = [];
+    const h = startCards({ ...deps, treat: (c, on) => treated.push([c.key, on]), mountPoint: (c) => ({ parent: c.details, before: marker.nextSibling as Element | null }) });
+    h.scan();
+    const host = card.li.querySelector(EXTRAS_HOST_SELECTOR)!;
+    expect(host.parentElement).toBe(card.details);
+    expect(host.previousElementSibling).toBe(marker);
+    expect(card.tagline!.style.display).toBe(""); // the default treatment did not run
+    expect(treated).toEqual([[card.key, true]]);
+    h.stop();
+    expect(treated).toEqual([[card.key, true], [card.key, false]]);
+  });
 });

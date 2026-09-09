@@ -1,0 +1,241 @@
+// The discover page's glue (007): the layout, the results index, the per-card treatment,
+// the enrichment controller, the shared cart flow and 004's player. Nothing of ours reaches
+// the page's world (BP-1); selectors and the endpoint live in src/host/discover.ts (BP-4).
+import { browser } from "wxt/browser";
+import { applyDiscoverLayout, discoverCards, extrasMountPoint, findCardGrid, findResultsContainer, interceptDiscoverPlay, observeResults, queryFromUrl, treatDiscoverCard, withItem, type DiscoverCard, type DiscoverContext, type DiscoverItem } from "../host/discover";
+import { HOST_STORY_COLUMN_WIDTH } from "../host/feed";
+import { pauseHostAudio } from "../host/takeover";
+import { getRelease, onReleasesChanged } from "../feed/releaseCache";
+import { enqueue, raise, remove, taskKey, type Task } from "../scheduler/queue";
+import { updateState } from "../scheduler/store";
+import { startExecutor } from "../scheduler/executor";
+import { runTask } from "../feed/tasks";
+import { PlayerClient, type ClientPort } from "../player/client";
+import { mountBar, type BarHandle } from "../player/bar";
+import { CartFlow } from "../player/cartFlow";
+import type { PlayerView } from "../messages";
+import type { Settings } from "../storage/settings";
+import { startEnrichment, type CardTracks } from "../wishlist/enrichment";
+import { startCards, type CardView, type CartState } from "../wishlist/cards";
+import { createResultsIndex } from "./results";
+
+export interface DiscoverHooks {
+  alive?(): boolean;
+  onDead?(): void;
+  connect?(name: string): ClientPort;
+  near?(li: HTMLElement): "near" | "far" | "gone";
+  trusted?(e: Event): boolean;
+  /** The page's url, re-read on every sync (the app navigates with pushState); tests hand in a stub. */
+  location?(): URL | Location;
+}
+export interface DiscoverHandles { stop(): void; setBackground(on: boolean): void }
+
+const holderId = () => `h${Math.random().toString(36).slice(2, 10)}`;
+function debug(message: string): void { if (import.meta.env.DEV) console.debug(`[bandpass] discover: ${message}`); }
+
+export function startDiscover(doc: Document, settings: Settings, ctx: DiscoverContext, getURL: (p: string) => string = (p) => p, hooks: DiscoverHooks = {}): DiscoverHandles {
+  const noop: DiscoverHandles = { stop: () => undefined, setBackground: () => undefined };
+  const container = findResultsContainer(doc);
+  if (!container) return noop;
+  const fanId = ctx.fanId;
+  const holder = holderId();
+  const cleanups: Array<() => void> = [];
+  const where = hooks.location ?? (() => doc.defaultView?.location ?? window.location);
+  let background = settings.background;
+  let stopExecutor: (() => void) | null = null;
+  let playerFetching = false;
+  const executorOn = () => { if (!stopExecutor) stopExecutor = startExecutor({ holder, runner: runTask, enabled: () => background && !playerFetching }); };
+  const executorOff = () => { stopExecutor?.(); stopExecutor = null; };
+
+  // ---- layout ----
+  const relayout = applyDiscoverLayout(doc, true);
+  const onResize = () => relayout();
+  try { doc.defaultView?.addEventListener("resize", onResize); } catch { /* fine */ }
+  cleanups.push(() => { try { doc.defaultView?.removeEventListener("resize", onResize); } catch { /* fine */ } applyDiscoverLayout(doc, false); });
+
+  // ---- the grid, joined to the results ----
+  let grid = findCardGrid(doc);
+  const index = createResultsIndex({ onChange: () => sync() });
+  const items = new Map<string, DiscoverItem>();
+  let cardList: DiscoverCard[] = [];
+  const cards = (): DiscoverCard[] => cardList;
+  const cardFor = (key: string | undefined): DiscoverCard | null => (key ? cards().find((c) => c.key === key) ?? null : null);
+
+  // ---- player ----
+  let view: PlayerView | null = null;
+  let bar: BarHandle | null = null;
+  const refreshAll = () => { cardsHandle?.refresh(); };
+  const client = new PlayerClient({
+    fanId, holder, connect: (name) => (hooks.connect ? hooks.connect(name) : (browser.runtime.connect({ name }) as never)),
+    cards, lookup: (key) => cardFor(key) ?? undefined,
+    onBusy: (busy) => { playerFetching = busy; if (!busy) void updateState((s) => s).catch(() => undefined); },
+    onView: (v) => { view = v; if (v.current) { if (!bar) bar = makeBar(); bar.render(v); } else bar?.render(v); refreshAll(); },
+    onPosition: (p) => { if (view) { view = { ...view, ...p }; bar?.render(view); } },
+    onNote: (note) => { if (view) { view = { ...view, note }; bar?.render(view); } },
+    alive: hooks.alive, onDead: hooks.onDead,
+  });
+
+  // ---- cart ----
+  const cart = new CartFlow({ fanId, doc });
+  const cartErrors = new Map<string, string>();
+  cleanups.push(cart.onChange(() => refreshAll()));
+  void cart.load();
+  const cartAdd = async (key: string, item: { itemType: "a" | "t"; itemId: number; bandId: number; unitPrice: number; currency?: string }, errorKey = key) => {
+    cartErrors.delete(errorKey);
+    refreshAll();
+    const r = await cart.add({ key, ...item });
+    if (!r.ok && r.reason === "rate-limited") cartErrors.set(errorKey, "Bandcamp asked us to wait a moment.");
+    else if (!r.ok && r.reason === "failed") cartErrors.set(errorKey, "Could not add. Try again.");
+    refreshAll();
+  };
+
+  // ---- the bar ----
+  const releaseKey = (c: NonNullable<PlayerView["current"]>) => (c.releaseType === "t" ? `t${c.trackId}` : `a${c.albumId}`);
+  const cartPrice = (kind: "track" | "release", trackId?: number) => {
+    const c = view?.current; if (!c || c.purchasable === false || !c.currency) return null;
+    const item = items.get(c.storyKey);
+    if (kind === "release") return c.price === undefined || item?.owned ? null : { amount: c.price, currency: c.currency };
+    const t = c.tracks.find((x) => x.trackId === trackId);
+    return !t || t.price === undefined || item?.owned ? null : { amount: t.price, currency: c.currency };
+  };
+  const linkFor = (kind: "track" | "release") => { const key = view?.current?.storyKey; return kind === "release" ? client.releaseUrl(key) ?? cardFor(key)?.itemUrl : cardFor(key)?.itemUrl ?? client.releaseUrl(key); };
+  const makeBar = () => mountBar(doc, {
+    getURL,
+    albumDrawer: false,
+    column: () => { const r = grid?.getBoundingClientRect(); return r && r.width > 0 ? { left: r.left + r.width / 2 - HOST_STORY_COLUMN_WIDTH / 2, width: HOST_STORY_COLUMN_WIDTH } : null; },
+    onCommand: (c) => client.command(c),
+    // The page hands over no wishlist control of its own here; the bar's stays off (out of scope, feature-spec).
+    onWishlist: () => undefined,
+    onFollow: () => undefined,
+    onCart: (kind, trackId) => {
+      const c = view?.current; if (!c) return;
+      const price = cartPrice(kind, trackId); if (!price) return;
+      const key = kind === "release" ? releaseKey(c) : `t${trackId}`;
+      void cartAdd(key, kind === "release" ? { itemType: (c.releaseType ?? "a") as "a" | "t", itemId: c.releaseType === "t" ? c.trackId : c.albumId, bandId: c.bandId, unitPrice: price.amount, currency: price.currency } : { itemType: "t", itemId: trackId!, bandId: c.bandId, unitPrice: price.amount, currency: price.currency });
+    },
+    inCart: (kind, trackId) => { const c = view?.current; return Boolean(c && cart.inCart(kind === "release" ? releaseKey(c) : `t${trackId}`)); },
+    cartPrice,
+    onOpen: (kind) => { const url = linkFor(kind); if (url) { try { window.open(url, "_blank", "noopener"); } catch { /* blocked */ } } },
+    onQueueAll: () => { const c = view?.current; if (!c) return; for (const t of c.tracks) if (t.trackId !== c.trackId) client.command({ command: "queue", item: t }); },
+    wishlisted: () => false,
+    following: () => null,
+    hasLink: (kind) => Boolean(linkFor(kind)),
+  });
+
+  // ---- enrichment ----
+  const enrichment = startEnrichment({
+    cards,
+    enqueue: async (task: Task) => { await updateState((s) => (s.queue.some((t) => taskKey(t) === taskKey(task)) ? raise(s, taskKey(task), task.priority) : enqueue(s, task))); },
+    drop: async (key) => { await updateState((s) => remove(s, key)); },
+    getRelease: (key) => getRelease(key),
+    onReleasesChanged,
+    featured: (key) => { const it = items.get(key); return it && it.featuredTrackId ? { trackId: it.featuredTrackId, title: it.featuredTitle, num: 0, duration: it.featuredDuration } : undefined; },
+    askEnabled: () => background,
+    onChange: () => refreshAll(),
+  });
+
+  // ---- play ----
+  const playCard = (card: DiscoverCard, startTrackId: number) => {
+    if (!card.bandId) return; // not joined to a result yet: the release call needs the band id
+    pauseHostAudio(doc);
+    const c = view?.current;
+    if (c && c.storyKey === card.key) {
+      if (startTrackId && startTrackId !== c.trackId && c.tracks.some((t) => t.trackId === startTrackId)) { client.command({ command: "playTrack", trackId: startTrackId }); return; }
+      client.command({ command: view!.playing ? "pause" : "resume" }); return;
+    }
+    void client.play(card, cards(), { expand: true, startTrackId });
+  };
+
+  // ---- views ----
+  const cartStateFor = (card: DiscoverCard, item: DiscoverItem | undefined, st: CardTracks): CartState => {
+    if (item?.owned) return "owned";
+    if (item?.preorder) return "preorder";
+    if (item?.purchasable === false || st.purchasable === false) return "unpurchasable";
+    if (cart.inCart(card.key)) return "incart";
+    if (cart.pending(card.key)) return "pending";
+    return "idle";
+  };
+  const viewFor = (card: DiscoverCard): CardView => {
+    const st = enrichment.stateFor(card);
+    const item = items.get(card.key);
+    const state = cartStateFor(card, item, st);
+    const buyable = state === "idle" || state === "pending" || state === "preorder";
+    const trackStates: CardView["trackStates"] = {};
+    for (const t of st.tracks) trackStates[String(t.id)] = !buyable || card.type === "t" ? "none" : cart.inCart(`t${t.id}`) ? "incart" : cart.pending(`t${t.id}`) ? "pending" : "idle";
+    const cur = view?.current;
+    const playing = cur && cur.storyKey === card.key;
+    // The results give the minimum before the release call does; the release call wins once it lands (it also knows the tracks).
+    const price = st.price ?? item?.price;
+    const currency = st.currency ?? item?.currency;
+    return {
+      tracks: st.tracks, trackCount: st.trackCount ?? item?.trackCount, price, currency, loading: st.status === "loading", status: st.status,
+      cartState: state, trackStates, cartError: cartErrors.get(card.key),
+      playingTrackId: playing ? cur.trackId : undefined, cover: playing ? { playing: Boolean(view?.playing) } : null,
+      supporters: null, artist: card.artist, artistUrl: card.itemUrl ? new URL(card.itemUrl).origin : null, label: st.label, albumTitle: card.title,
+    };
+  };
+
+  // ---- mounts ----
+  const coarse = (() => { try { return typeof globalThis.matchMedia === "function" && globalThis.matchMedia("(pointer: coarse)").matches; } catch { return false; } })();
+  const cardsHandle = startCards({
+    doc, container, cards, view: viewFor, ...(hooks.near ? { near: hooks.near } : {}), ...(hooks.trusted ? { trusted: hooks.trusted } : {}), getURL, coarse,
+    treat: (card, on) => treatDiscoverCard(card as DiscoverCard, on),
+    mountPoint: (card) => extrasMountPoint(card as DiscoverCard),
+    onPlayTrack: (card, trackId) => playCard(card as DiscoverCard, trackId),
+    onBuyTrack: (card, trackId) => {
+      const st = enrichment.stateFor(card); const t = st.tracks.find((x) => x.id === trackId);
+      if (!t || t.price === undefined) return;
+      void cartAdd(`t${trackId}`, { itemType: "t", itemId: trackId, bandId: card.bandId, unitPrice: t.price, ...(st.currency ? { currency: st.currency } : {}) }, card.key);
+    },
+    onAddToCart: (card) => {
+      const v = viewFor(card as DiscoverCard);
+      if (v.price === undefined) return;
+      void cartAdd(card.key, { itemType: card.type, itemId: card.tralbumId, bandId: card.bandId, unitPrice: v.price, ...(v.currency ? { currency: v.currency } : {}) });
+    },
+    onCover: (card) => playCard(card as DiscoverCard, 0),
+    onChip: () => undefined,
+  });
+  cleanups.push(interceptDiscoverPlay(container, (card) => { const joined = cardFor(card.key); if (joined) playCard(joined, 0); }, { ...(hooks.trusted ? { trusted: hooks.trusted } : {}), within: () => grid }));
+
+  let observed = new Map<string, DiscoverCard>();
+  let syncing = false;
+  const sync = () => {
+    if (syncing) return; syncing = true;
+    try {
+      grid = findCardGrid(doc);
+      const raw = grid ? discoverCards(grid) : [];
+      const query = queryFromUrl(where(), ctx.tables);
+      void index.syncTo(query, raw.length).catch(() => undefined);
+      // Only cards the results know are Bandpass's: the release call needs the band id, the cart row the price.
+      cardList = [];
+      items.clear();
+      for (const c of raw) { const it = index.get(c.tralbumId); if (it && it.type === c.type) { items.set(c.key, it); cardList.push(withItem(c, it)); } }
+      cardsHandle.scan();
+      const present = new Map(cardList.map((c) => [c.key, c] as const));
+      for (const [key, c] of observed) if (!present.has(key)) enrichment.unobserve(c);
+      for (const c of cardList) enrichment.observe(c);
+      observed = present;
+      relayout();
+    } finally { syncing = false; }
+  };
+  cleanups.push(observeResults(container, sync));
+  client.start();
+  sync();
+  if (background) executorOn();
+  debug(`mounted with ${cards().length} joined cards`);
+
+  return {
+    setBackground: (on) => { background = on; if (on) { executorOn(); enrichment.rearm(); } else executorOff(); },
+    stop: () => {
+      client.command({ command: "stop" });
+      executorOff();
+      index.stop();
+      for (const c of cleanups.splice(0)) { try { c(); } catch { /* best effort */ } }
+      try { enrichment.stop(); } catch { /* fine */ }
+      try { cardsHandle.stop(); } catch { /* fine */ }
+      try { bar?.unmount(); } catch { /* fine */ }
+      bar = null;
+      client.stop();
+    },
+  };
+}

@@ -14,7 +14,8 @@ export interface FetchOptions {
   /** Sent as an application/x-www-form-urlencoded POST body. */
   form?: Record<string, string>;
   /** Sent as an application/json POST body. */
-  json?: Record<string, string | number | boolean | null>;
+  /** A JSON body; arrays and nested objects allowed (the discover call sends lists), serialized as is. */
+  json?: Record<string, unknown>;
   /** Statuses whose JSON body is returned as the value instead of an http failure (a 403 crumb challenge). */
   allow?: number[];
   /** Extra request headers, same-origin only (the cart's `x-requested-with`). */

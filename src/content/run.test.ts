@@ -6,6 +6,7 @@ import { RAIL_HOST_SELECTOR } from "../rail/mount";
 import { setBackground, setEnabled } from "../storage/settings";
 import { MARKS_HOST_SELECTOR } from "../marks/artMarks";
 import { TOOLBAR_HOST_SELECTOR } from "../wishlist/toolbar";
+import { findResultsContainer } from "../host/discover";
 import { PAGE_STATE } from "../messages";
 import { handlePageState, HANDOVER_EVENT, startBandpass, type Controller } from "./run";
 
@@ -224,3 +225,41 @@ describe("the person's own fan page (005 D6)", () => {
     expect(styled()).toBe(0);
   });
 });
+
+describe("the discover page (007 B4)", () => {
+  const DISCOVER = new URL("https://bandcamp.com/discover/electronic?s=new");
+  const disc = readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/discover.html"), "utf8");
+  const ctx = readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/discover-context.json"), "utf8");
+  const focusedStyle = () => findResultsContainer(document)!.querySelector<HTMLElement>(".focused-result")!.style.display;
+  let d: Controller | undefined;
+  beforeEach(async () => {
+    fakeBrowser.reset();
+    await fakeBrowser.storage.local.set({ session: { id: "s1", startedAt: 1 } });
+    vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+    vi.stubGlobal("IntersectionObserver", class { observe() {} unobserve() {} disconnect() {} });
+    document.body.innerHTML = disc;
+    document.getElementById("DiscoverApp")!.setAttribute("data-blob", ctx);
+  });
+  afterEach(() => { d?.stop(); d = undefined; document.body.innerHTML = ""; });
+
+  it("mounts the layout on /discover when enabled and answers 'bandcamp'; follows the switch both ways", async () => {
+    d = await startBandpass(document, DISCOVER, getURL);
+    expect(focusedStyle()).toBe("none");
+    expect(findResultsContainer(document)!.style.gridTemplateColumns).toBe("1fr");
+    expect(d.state()).toEqual({ kind: "bandcamp" });
+    await setEnabled(false);
+    expect(focusedStyle()).toBe("");
+    expect(document.querySelectorAll("[data-bandpass]").length).toBe(0);
+    await setEnabled(true);
+    expect(focusedStyle()).toBe("none");
+  });
+  it("mounts nothing on the discover markup at a feed url, and nothing without the app blob", async () => {
+    d = await startBandpass(document, new URL("https://bandcamp.com/examplefan/feed"), getURL);
+    expect(focusedStyle()).toBe("");
+    d.stop();
+    document.getElementById("DiscoverApp")!.removeAttribute("data-blob");
+    d = await startBandpass(document, DISCOVER, getURL);
+    expect(focusedStyle()).toBe("");
+  });
+});
+

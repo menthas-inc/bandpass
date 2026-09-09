@@ -55,6 +55,10 @@ export interface CardsDeps {
   onChip(card: GridCard): void;
   /** Which events count as the person's; default `isTrusted`. Injectable for tests (review 2026-09-09, SEC-1). */
   trusted?(e: Event): boolean;
+  /** How a card is treated while mounted (inline styles on and off); default the fan page's `treatCard` (007 B1). */
+  treat?(card: GridCard, on: boolean): void;
+  /** Where the extras host goes; default before the tagline's top-level holder in the details block (007 B1). */
+  mountPoint?(card: GridCard): { parent: HTMLElement; before: Element | null } | null;
   getURL?(p: string): string;
   coarse?: boolean;
 }
@@ -188,15 +192,15 @@ export function startCards(deps: CardsDeps): CardsHandle {
   };
 
   const mount = (card: GridCard) => {
-    treatCard(card, true);
+    (deps.treat ?? treatCard)(card, true);
 
     const extrasHost = doc.createElement("div");
     extrasHost.setAttribute("data-bandpass", "wl-extras");
     watchTrust(extrasHost);
     const extrasRoot = createRoot(extrasHost.attachShadow({ mode: "open" }));
-    const anchor = extrasAnchor(card);
-    if (anchor) anchor.before(extrasHost);
-    else card.details.prepend(extrasHost);
+    const point = deps.mountPoint ? deps.mountPoint(card) : null;
+    if (point) point.parent.insertBefore(extrasHost, point.before);
+    else { const anchor = extrasAnchor(card); if (anchor) anchor.before(extrasHost); else card.details.prepend(extrasHost); }
 
     let artHost: HTMLElement | null = null;
     let artRoot: Root | null = null;
@@ -223,7 +227,7 @@ export function startCards(deps: CardsDeps): CardsHandle {
     entry.extrasHost.remove();
     entry.artHost?.remove();
     roots.delete(li);
-    treatCard(entry.card, false);
+    (deps.treat ?? treatCard)(entry.card, false);
   };
 
   const scan = () => {

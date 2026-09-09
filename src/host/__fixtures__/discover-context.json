@@ -1,0 +1,137 @@
+{
+ "_note": "Derived 2026-09-09 from #DiscoverApp[data-blob] on the live page: the keys Bandpass reads, lists trimmed. Ids are the page's; the identity is a placeholder.",
+ "appData": {
+  "includeResultTypes": [
+   "a",
+   "s"
+  ],
+  "initialState": {
+   "categories": [
+    {
+     "id": 0,
+     "label": "all categories",
+     "slug": "all"
+    },
+    {
+     "id": 1,
+     "label": "digital",
+     "slug": "digital"
+    },
+    {
+     "id": 2,
+     "label": "vinyl",
+     "slug": "vinyl"
+    },
+    {
+     "id": 3,
+     "label": "compact discs",
+     "slug": "cd"
+    },
+    {
+     "id": 4,
+     "label": "cassettes",
+     "slug": "cassette"
+    },
+    {
+     "id": 5,
+     "label": "t-shirts",
+     "slug": "tshirt"
+    }
+   ],
+   "genres": [
+    {
+     "id": 10,
+     "label": "electronic",
+     "slug": "electronic"
+    },
+    {
+     "id": 23,
+     "label": "rock",
+     "slug": "rock"
+    },
+    {
+     "id": 18,
+     "label": "metal",
+     "slug": "metal"
+    }
+   ],
+   "subgenres": [
+    {
+     "id": 1001,
+     "label": "folk",
+     "parentSlug": "acoustic",
+     "slug": "folk"
+    },
+    {
+     "id": 1010,
+     "label": "house",
+     "parentSlug": "electronic",
+     "slug": "house"
+    }
+   ],
+   "slices": [
+    {
+     "id": 1,
+     "label": "best-selling",
+     "slug": "top"
+    },
+    {
+     "id": 2,
+     "label": "new arrivals",
+     "slug": "new"
+    },
+    {
+     "id": 3,
+     "label": "surprise me",
+     "slug": "rand"
+    }
+   ],
+   "times": [
+    {
+     "id": -1,
+     "label": "fresh",
+     "slug": "fresh"
+    },
+    {
+     "id": 0,
+     "label": "today",
+     "slug": "today"
+    },
+    {
+     "id": 1,
+     "label": "this week",
+     "slug": "this-week"
+    },
+    {
+     "id": 2,
+     "label": "last week",
+     "slug": "1w"
+    }
+   ],
+   "locations": [
+    {
+     "id": 0,
+     "label": "from anywhere",
+     "slug": "0"
+    },
+    {
+     "id": 2759794,
+     "label": "amsterdam",
+     "slug": "2759794"
+    }
+   ]
+  }
+ },
+ "pageContext": {
+  "identity": {
+   "fanId": 1,
+   "fanUsername": "fan",
+   "isLoggedIn": true,
+   "userId": 1
+  },
+  "cart": {
+   "id": 1,
+   "numItems": 0
+  }
+ }
+}
