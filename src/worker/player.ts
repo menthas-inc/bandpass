@@ -44,6 +44,8 @@ const shuffle = <T>(a: T[]): T[] => { const o = a.slice(); for (let i = o.length
 export class PlayerWorker {
   private record: PlayerRecord | null = null;
   private streams = new Map<number, string>();
+  /** Releases that have been current this session, by story key, so a step back lands in its album (memory only, bounded). */
+  private releases = new Map<string, Current>();
   private feeds = new Set<PortLike>();
   private lastFeed: PortLike | null = null;
   private offscreen: PortLike | null = null;
@@ -138,6 +140,7 @@ export class PlayerWorker {
         this.record = { version: 1, fanId: m.fanId, run: { items: m.run, cursor: m.cursor, ...(m.expand ? { expand: true } : {}) }, played: [m.current.storyKey], queue: kept, history: r?.fanId === m.fanId ? r.history : [], current: m.current, position: 0, playing: false, restored: false, updatedAt: this.now() };
         this.playedKeys = new Set([m.current.storyKey]); this.detour = null;
         this.streams.clear(); this.setStreams(m.streams); this.note = null; this.skips = 0; this.waiting = null;
+        this.rememberRelease(m.current);
         if (m.expand) this.queueRest();
         await this.load(m.current.trackId, 0, true);
         return;
@@ -149,6 +152,7 @@ export class PlayerWorker {
         this.record = { ...this.record, current: m.current, position: startAt };
         this.playedKeys.add(m.current.storyKey);
         this.setStreams(m.streams);
+        this.rememberRelease(m.current);
         // On the grids a release that becomes current through the run carries its remaining tracks in the queue (2026-09-09).
         const r0 = this.record;
         if (r0.run?.expand && r0.run.items[r0.run.cursor]?.key === m.key) this.queueRest();
@@ -295,13 +299,8 @@ export class PlayerWorker {
     }
     if (dir === 1 && r.queue.length) {
       const item = r.queue[0]!; r.queue = r.queue.slice(1);
-      const c0 = r.current;
-      // The album's own next track, queued from the track view: from memory, and the album stays current, so the run continues after it.
-      if (c0 && item.albumId === c0.albumId && c0.tracks.some((t) => t.trackId === item.trackId) && this.streams.has(item.trackId)) {
-        r.current = { ...c0, trackId: item.trackId, title: item.title, duration: item.duration, num: item.num }; r.position = 0;
-        return this.load(item.trackId, 0, true);
-      }
-      return this.playQueueItem(item);
+      // A track of the current release, or of one that was current earlier, plays in its album from memory; anything else as a queued track.
+      return this.playItem(item);
     }
     // Back from a queued detour: the run continues from the card it was on.
     if (this.detour) { r.current = this.detour; this.detour = null; }
@@ -337,14 +336,22 @@ export class PlayerWorker {
     r.queue = [...rest, ...r.queue.filter((q) => q.albumId !== c.albumId)].slice(0, 200);
   }
 
+  private rememberRelease(c: Current): void {
+    if (!c.tracks.length) return;
+    this.releases.delete(c.storyKey); this.releases.set(c.storyKey, c);
+    while (this.releases.size > 20) { const first = this.releases.keys().next().value as string | undefined; if (first === undefined) break; this.releases.delete(first); }
+  }
   private asQueueItem(c: Current): QueueItem {
     return { trackId: c.trackId, albumId: c.albumId, bandId: c.bandId, title: c.title, artist: c.artist, artId: c.artId, duration: c.duration, num: c.num };
   }
   /** A queue item that belongs to the current release and has its stream in memory plays as the release; anything else as a queued track. */
   private async playItem(q: QueueItem): Promise<void> {
     const r = this.record; const c = r?.current;
-    if (r && c && q.albumId === c.albumId && c.tracks.some((t) => t.trackId === q.trackId) && this.streams.has(q.trackId)) {
-      r.current = { ...c, trackId: q.trackId, title: q.title, duration: q.duration, num: q.num }; r.position = 0;
+    // The current release, or one that was current earlier this session: the track plays in its album, so the album's card and row light up.
+    const home = c && q.albumId === c.albumId && c.tracks.some((t) => t.trackId === q.trackId) ? c
+      : Array.from(this.releases.values()).reverse().find((rel) => rel.albumId === q.albumId && rel.tracks.some((t) => t.trackId === q.trackId));
+    if (r && home && this.streams.has(q.trackId)) {
+      r.current = { ...home, trackId: q.trackId, title: q.title, duration: q.duration, num: q.num }; r.position = 0;
       return this.load(q.trackId, 0, true);
     }
     return this.playQueueItem(q);

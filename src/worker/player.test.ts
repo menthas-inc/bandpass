@@ -382,11 +382,14 @@ describe("the queue is a list with a cursor (2026-09-09): previous walks back th
     expect(worker.view().queue.map((q) => q.trackId)).toEqual([21]);
     feed.receive({ type: "command", command: { command: "prev" } }); await tick();
     expect(worker.view().current?.trackId).toBe(11); // back to the last track of the first album, from memory
+    expect(worker.view().current?.storyKey).toBe("a900"); // in its album, so the card and its row light up
+    expect(worker.view().current?.tracks.length).toBe(2);
     expect(off.last<{ stream: { trackId: number } }>("load")!.stream.trackId).toBe(11);
     expect(worker.view().queue.map((q) => q.trackId)).toEqual([20, 21]); // the first track of the next album waits at the front
     expect(worker.view().history.map((h) => h.trackId)).toEqual([10]);
     off.receive({ type: "ended" }); await tick();
     expect(worker.view().current?.trackId).toBe(20);
+    expect(worker.view().current?.storyKey).toBe("a901"); // forward again into the second album's context
     off.receive({ type: "ended" }); await tick();
     expect(worker.view().current?.trackId).toBe(21);
     expect(worker.view().history.map((h) => h.trackId)).toEqual([10, 11, 20]);
