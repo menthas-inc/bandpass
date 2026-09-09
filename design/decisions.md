@@ -17,6 +17,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 
 ## Log
 
+### 2026-09-09 · Playing shows on the toolbar badge and in the tab title
+**Surface:** Toolbar icon (extension action) and the feed page's `<title>`
+**Was:** Nothing outside the bar said Bandpass was playing. Chrome's own playing icon never appears on the feed tab because the audio lives in the offscreen document, not in any tab, and Chrome has no API to mark a tab audible.
+**Is:** While playing, the toolbar icon carries a badge with the play glyph "▶" (U+25B6) on the brand ochre `#BA7517` (`BP.ochre`), cleared on pause and stop; the feed page's title is prefixed "▶ " while playing and restored otherwise, never stacked, re-applied if Bandcamp renames the page.
+**Why:** The person: a Bandcamp tab playing shows a playing icon in its name; playing from the feed did not. Two substitutes for the one signal Chrome cannot give us.
+**Design system impact:** none to the kit. Noted for the brand: the badge is the one place the ochre carries a glyph on the browser chrome rather than marking a block; the glyph is the plain play triangle, not the Bandpass mark.
+
 ### 2026-09-09 · Pulled the wishlist design (treatment 2C); the shared kit files were not overwritten
 **Surface:** Design system mirror
 **Was:** The mirror held the feed kit as the code had grown it (follow, cart, queue sections, background row, 44 px rows); the Claude Design project held the wishlist design plus the *original* copies of the shared components, never reconciled with the code side's entries in this log.

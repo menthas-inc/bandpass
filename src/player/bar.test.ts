@@ -34,6 +34,26 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
     bar.unmount();
     expect(document.querySelectorAll(`${BAR_HOST_SELECTOR}, ${SPACER_SELECTOR}`).length).toBe(0);
   });
+  it("marks the tab title with a play glyph while playing, never twice, drops it when paused, re-applies when the host renames the page, and restores the title on unmount (tweak 2026-09-09)", async () => {
+    document.title = "Bandcamp";
+    const bar = mountBar(document, deps);
+    bar.render(view({ playing: true }));
+    expect(document.title).toBe("\u25B6 Bandcamp");
+    bar.render(view({ playing: true, position: 11 }));
+    expect(document.title).toBe("\u25B6 Bandcamp");
+    bar.render(view({ playing: false }));
+    expect(document.title).toBe("Bandcamp");
+    bar.render(view({ playing: true }));
+    document.title = "Bandcamp (2)"; // the host renamed the page while we play
+    await new Promise((r) => setTimeout(r, 0));
+    expect(document.title).toBe("\u25B6 Bandcamp (2)");
+    bar.unmount();
+    expect(document.title).toBe("Bandcamp (2)");
+    bar.render(view({ playing: true }));
+    expect(document.title).toBe("\u25B6 Bandcamp (2)");
+    bar.render(view({ current: null }));
+    expect(document.title).toBe("Bandcamp (2)");
+  });
   it("routes the transport to commands and opens, focuses and closes drawers with Escape returning focus to the pill", async () => {
     const bar = mountBar(document, deps);
     bar.render(view());

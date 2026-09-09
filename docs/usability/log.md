@@ -4,6 +4,7 @@ Newest first. One block per `/usability-test` run.
 
 ## Pending
 
+- 004 playing signal (2026-09-09): the ochre "▶" badge on the toolbar icon and the "▶ " title mark on the feed tab while playing; both gone on pause, stop and switch-off; the title mark surviving a Bandcamp rename and never doubling; whether the badge reads as Bandpass and not as a notification count.
 - 004 evening tweaks (2026-09-08): one track per card and Queue all from memory; the queue list (history, current in the middle, skip and jump); the cart button on the bar and per track (the person's first press is the first add from the feed: check Bandcamp's cart afterwards); the follow icon's legibility; the Queue pill with no count.
 - 003 switch row (2026-09-08 evening): "Unheard only" and "New releases only" side by side at 274 and at 216 px; the releases count against what the person sees (driver: a 10-card page with two compact "also bought" notices read "New releases only 0", right, since `np` is not a release); the derived release-card fixture against a real capture at the next `/capture-page`.
 - 003 Release date order (2026-09-08 evening): a Rebuild in that order on the live feed; how long the missing dates take to land and whether the Re-rank offer reads right; the background row while they do.

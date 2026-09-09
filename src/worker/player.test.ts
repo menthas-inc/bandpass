@@ -170,6 +170,25 @@ describe("PlayerWorker (004)", () => {
     expect(pv.view.title).toBe("Track 2");
     expect(JSON.stringify(popup.sent)).not.toContain("bcbits");
   });
+  it("the toolbar badge shows a play mark while playing and clears on pause and on stop (tweak 2026-09-09: the audio lives in no tab)", async () => {
+    feed.receive({ type: "play", fanId: 1, run: [runItem("t1", "t", 1, 1)], cursor: 0, current: current(1, "t1"), streams: [stream(1)] });
+    await tick();
+    off.receive({ type: "playing", playing: true });
+    await tick();
+    expect(await fakeBrowser.action.getBadgeText({})).toBe("\u25B6");
+    expect(await fakeBrowser.action.getBadgeBackgroundColor({})).toEqual([186, 117, 23, 255]); // the brand ochre, BP.ochre
+    feed.receive({ type: "command", command: { command: "pause" } });
+    await tick();
+    expect(off.last("pause")).toBeDefined();
+    off.receive({ type: "playing", playing: false });
+    await tick();
+    expect(await fakeBrowser.action.getBadgeText({})).toBe("");
+    off.receive({ type: "playing", playing: true });
+    await tick();
+    expect(await fakeBrowser.action.getBadgeText({})).toBe("\u25B6");
+    await worker.stop();
+    expect(await fakeBrowser.action.getBadgeText({})).toBe("");
+  });
   it("restores a saved record paused, marks it restored, and asks the feed for a fresh stream on resume (AC-10)", async () => {
     await fakeBrowser.storage.local.set({ [PLAYER_KEY]: { version: 1, fanId: 1, run: { items: [runItem("t1", "t", 1, 1)], cursor: 0 }, queue: [], current: current(1, "t1"), position: 33, playing: true, restored: false, updatedAt: 1 } });
     const w2 = new PlayerWorker({ ownId: OWN, ensureOffscreen: ensure, closeOffscreen: close });
