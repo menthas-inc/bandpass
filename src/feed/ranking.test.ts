@@ -81,6 +81,14 @@ describe("rank (003 AC-9, AC-10, AC-11)", () => {
     expect(hidden(sel({ fansOff: [5] }))).toEqual(["c0", "c2"]);
     expect(hidden(sel({ newOnly: true }), ctx({ seen: { t1: 1, a2: 2 } }))).toEqual(["c0", "c1", "c3"]);
   });
+  it("unheard only never hides the card that is playing, even once it is marked seen (tweak 2026-09-09)", () => {
+    const playingId = cards.find((c) => c.key === "t1")!.li.id;
+    const without = Array.from(rank(cards, data, sel({ newOnly: true }), ctx({ seen: { t1: 1, a2: 2 } })).hidden).map((e) => e.id);
+    expect(without).toContain(playingId);
+    const withPlaying = Array.from(rank(cards, data, sel({ newOnly: true }), ctx({ seen: { t1: 1, a2: 2 }, playingKey: "t1" })).hidden).map((e) => e.id);
+    expect(withPlaying).not.toContain(playingId);
+    expect(withPlaying.length).toBe(without.length - 1);
+  });
   it("lists fans by count with names from the cards, folds the tail past the cut", () => {
     const many = Array.from({ length: 25 }, (_, i) => card(10 + i, `t${100 + i}`, 1000 + i));
     const r = rank([...cards, ...many], data, sel({ fansOff: [6] }), ctx(), { fanCut: 20 });

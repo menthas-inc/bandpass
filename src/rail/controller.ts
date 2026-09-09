@@ -49,6 +49,8 @@ export interface ControllerDeps {
   /** How long to let landing lists and releases pile up before one pass. */
   dataDebounceMs?: number;
   now?: () => number;
+  /** The card in the Bandpass player, if any: "unheard only" keeps it visible while it plays (tweak 2026-09-09). */
+  playing?(): { key: string; playing: boolean } | null;
 }
 
 interface Progress { label: string; done: number; of: number; paused: boolean }
@@ -179,6 +181,8 @@ export class RailController {
     if (u) void replaceSeen(this.d.fanId, u.previous).then(() => { this.announce = "Undone"; this.d.render(); }).catch(() => undefined);
   };
   cancel = () => { this.abort?.abort(); };
+  /** The player moved to another card: a card that was kept visible while it played may now hide. */
+  playingChanged = () => { void this.recompute(); };
   rerank = () => { void this.recompute(true).then(() => { this.listsAtRebuild = this.ranked?.knownLists ?? 0; this.datesAtRebuild = this.ranked?.knownDates ?? 0; this.d.render(); }); };
 
   // ---- Rebuild ----
@@ -302,7 +306,8 @@ export class RailController {
     const now = Math.floor((this.d.now ?? Date.now)() / 1000);
     // The range is Rebuild's: without one, nothing is hidden for being older than the range.
     const untilSeconds = this.reordered ? now - RANGE_SECONDS[this.applied.range] : 0;
-    const ranked = rank(cards, this.walkData.stories, s, { nowSeconds: now, untilSeconds, owned: this.owned, followedFans: this.followedFans, collectors, seen: this.seen, releaseDates: dates });
+    const playingKey = this.d.playing?.()?.key;
+    const ranked = rank(cards, this.walkData.stories, s, { nowSeconds: now, untilSeconds, owned: this.owned, followedFans: this.followedFans, collectors, seen: this.seen, releaseDates: dates, ...(playingKey ? { playingKey } : {}) });
     const cardLis = new Set(cards.map((c) => c.li));
     this.otherEls = Array.from(this.d.list.querySelectorAll<HTMLElement>(":scope > li.story:has(> .story-innards)")).filter((li) => !cardLis.has(li));
     this.cards = cards; this.ranked = ranked; this.others = Math.max(0, countStories(this.d.list) - cards.length);

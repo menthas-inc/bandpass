@@ -17,6 +17,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 
 ## Log
 
+### 2026-09-09 · The playing card stays under "Unheard only"
+**Surface:** Host page (feed)
+**Was:** With "Unheard only" on, the card being played was marked seen after ten seconds and hidden at once, mid-track, under the person's pointer.
+**Is:** The card in the Bandpass player is never hidden by "Unheard only" while it plays; it hides on the next recompute after the player moves on.
+**Why:** The person, 2026-09-09.
+**Design system impact:** none.
+
 ### 2026-09-09 · Design push: the wishlist reference card and doc
 **Surface:** Claude Design project (Reference)
 **Was:** The project had the feed's five Reference cards and `docs/FEED_REFERENCE.md`; the wishlist research reached it as two screenshots only.

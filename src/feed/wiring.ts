@@ -242,6 +242,7 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
   if (list) {
     const controller = new RailController({
       doc, list, fanId, holder, newestStoryDate: pageData.newestStoryDate, info,
+      playing: playingNow,
       render: () => rail?.refresh(),
       onBusy: (busy) => { rebuilding = busy; if (!busy) void updateState((s) => s).catch(() => undefined); /* wakes the executor */ },
       // After a Rebuild the page has scrolled to the bottom loading cards; go all the way back up.
@@ -260,6 +261,11 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
     const onVisible = () => rail?.refresh();
     doc.addEventListener("visibilitychange", onVisible);
     cleanups.push(() => doc.removeEventListener("visibilitychange", onVisible));
+    // The playing card changed: the card that was kept visible while it played may now hide under "unheard only".
+    let lastPlayingKey: string | undefined;
+    const onPlayingForRail = () => { const key = view?.current?.storyKey; if (key !== lastPlayingKey) { lastPlayingKey = key; controller.playingChanged(); } };
+    viewListeners.add(onPlayingForRail);
+    cleanups.push(() => { viewListeners.delete(onPlayingForRail); });
     rail = mountRail(doc, RailView, (width) => ({ rail: { ...controller.railProps(), width, background: backgroundRow() }, receipt: controller.receiptProps() }), getURL);
     void controller.start().catch((e) => { if (import.meta.env.DEV) console.debug(`[bandpass] rail start failed: ${(e as Error).name}: ${(e as Error).message}`); });
     cleanups.push(() => { controller.stop(); rail?.unmount(); });

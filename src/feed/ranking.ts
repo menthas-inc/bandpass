@@ -17,6 +17,8 @@ export interface RankContext {
   seen: Seen;
   /** Release dates (unix seconds) by card key, from the release cache; absent when the caller has none (2026-09-08). */
   releaseDates?: Map<string, number>;
+  /** The card in the Bandpass player: "unheard only" never hides it, even once the ten-second rule has marked it seen (tweak 2026-09-09). */
+  playingKey?: string;
 }
 export interface RankOptions { fanCut?: number }
 export interface FanRow { id: number; name: string; count: number; on: boolean; avatarUrl?: string }
@@ -131,7 +133,7 @@ export function rank(cards: StoryCard[], walked: WalkedStory[], selection: Selec
     if (filters.notOwned && ctx.owned.has(r.card.key)) hidden.add(el);
     if (fansOff.has(r.card.fanId)) hidden.add(el);
     if (selection.otherOff && r.card.fanId && !topIds.has(r.card.fanId)) hidden.add(el);
-    if (selection.newOnly && ctx.seen[r.card.key] !== undefined) hidden.add(el);
+    if (selection.newOnly && ctx.seen[r.card.key] !== undefined && r.card.key !== ctx.playingKey) hidden.add(el);
     if (selection.releasesOnly && !RELEASE_STORY_TYPES.has(r.card.storyType)) hidden.add(el);
   }
 
