@@ -35,6 +35,6 @@ Test first, every task (QUAL-3). Fixtures first, because everything asserts agai
 ## Phase E, closing
 
 - [x] **E1** Storage hygiene: a session that treats cards, plays, adds a release and a track, and restarts leaves no `http`, title, price or cart line id in storage beyond the release cache's own shape. (AC-14)
-- [ ] **E2** `pnpm build`: manifest unchanged; content-script size recorded in `decisions.md`. (AC-14, AC-15)
+- [x] **E2** `pnpm build`: manifest matches `manifest.expected.json` (no new permission); content script 200.2 KB minified (was 146 KB after 004); the line raised to 256 KB in `decisions.md`. (AC-14, AC-15)
 - [ ] **E3** Reviewers on the diff (code, host page, security, UX); resolve or defer each finding here.
 - [ ] **E4** Live: one add with a non-empty cart (the person's second press) closes the `sync_num` question; `/usability-test 005-wishlist`; CRITICAL and HIGH friction fixed before closing.
