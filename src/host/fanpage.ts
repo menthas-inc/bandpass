@@ -250,7 +250,8 @@ export function cardFrom(li: HTMLElement): GridCard | null {
     storyType: "wl", fanId: 0, fanName: "", fanImage: null, supportedBy: null, supportedByHeader: null,
     playButton: playAnchor.querySelector<HTMLElement>(PLAY_WIDGET), featuredTrackId: int(li.dataset.trackid) ?? 0,
     collect: actions, collectList: null, itemUrl: ITEM_HOST.test(clean) ? clean : null,
-    title: (li.querySelector(TITLE)?.textContent ?? "").trim().slice(0, 400),
+    // The card's own attribute first: the title element can nest a note such as "(gift given)" (seen on the collection tab, 2026-09-09).
+    title: (li.dataset.title?.trim() || li.querySelector(TITLE)?.textContent || "").trim().slice(0, 400),
     artist: (li.querySelector(ARTIST)?.textContent ?? "").trim().replace(/^by\s+/i, "").slice(0, 400),
     artId: m ? Number(m[1]) : 0,
     playAnchor, details, tagline: details.querySelector<HTMLElement>(TAGLINE), actions,

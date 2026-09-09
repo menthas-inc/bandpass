@@ -336,4 +336,19 @@ describe("the collection tab's cards (2026-09-09: they keep their details in .co
     expect(extrasAnchor(wl)).toBe(wl.tagline);
   });
 });
+
+describe("the card's title (2026-09-09)", () => {
+  it("comes from the card's own data-title, so a note nested in the title element (\"(gift given)\") is not part of it", () => {
+    document.body.innerHTML = fx("wishlist.html");
+    const list = activeGrid(findFanContainer(document)!)!.list;
+    const li = list.querySelector<HTMLElement>("li.collection-item-container")!;
+    const titleEl = li.querySelector(".collection-title-details .collection-item-title")!;
+    const note = document.createElement("span"); note.textContent = " (gift given)"; titleEl.append(note);
+    const card = gridCards(list)[0]!;
+    expect(card.title).toBe(li.dataset.title);
+    expect(card.title).not.toContain("gift given");
+    li.removeAttribute("data-title");
+    expect(gridCards(list)[0]!.title).toContain("gift given"); // without the attribute the element's text is all there is
+  });
+});
 });
