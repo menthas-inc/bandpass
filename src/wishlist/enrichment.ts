@@ -25,7 +25,7 @@ export interface EnrichmentDeps {
   enqueue(task: Task): Promise<void>;
   /** Removes a queued (not running) task by its key; the scheduler's `remove`. */
   drop(key: string): Promise<void>;
-  getRelease(key: string): Promise<Release | null>;
+  getRelease(key: string): Promise<(Release & { stale?: boolean }) | null>;
   onReleasesChanged(cb: () => void): () => void;
   featured(key: string): { trackId: number; title: string; num: number; duration: number } | undefined;
   onChange(): void;
@@ -55,7 +55,7 @@ export interface EnrichmentHandle {
 
 interface Entry {
   status: CardTracks["status"];
-  release?: Release;
+  release?: Release & { stale?: boolean };
   taskKey?: string;
   dwellTimer?: ReturnType<typeof setTimeout> | null;
   failTimer?: ReturnType<typeof setTimeout> | null;
@@ -90,13 +90,20 @@ export function startEnrichment(deps: EnrichmentDeps): EnrichmentHandle {
     deps.onChange();
   };
 
+  /** Stale entries (an older projection) already refreshed once this page session. */
+  const refreshed = new Set<string>();
   const checkCache = (card: GridCard) => {
     void deps.getRelease(card.key).then((rel) => {
-      // An entry written before the minimums were kept (2026-09-09) has no `purchasable` flag (always written since): it is asked for again, once, like a miss.
-      if (stopped || !rel || rel.purchasable === undefined) return;
+      if (stopped || !rel) return;
       const e = ensure(card.key);
-      if (e.status === "loaded") return;
+      // A stale entry (written by an older bundle or projection) is shown as it is and refreshed once in the background, at the background priority.
+      if (rel.stale && !refreshed.has(card.key)) {
+        refreshed.add(card.key);
+        void deps.enqueue({ kind: "release", tralbumType: card.type, tralbumId: card.tralbumId, bandId: card.bandId, priority: 2 }).catch(() => undefined);
+      }
+      if (e.status === "loaded" && !(e.release?.stale && !rel.stale)) return;
       clearTimers(e);
+      e.taskKey = undefined;
       e.release = rel;
       setStatus(card.key, "loaded");
     }).catch(() => undefined);
@@ -188,7 +195,7 @@ export function startEnrichment(deps: EnrichmentDeps): EnrichmentHandle {
   const refresh = () => {
     for (const [key, card] of keyToCard) {
       const e = entries.get(key);
-      if (e?.status === "loaded") continue;
+      if (e?.status === "loaded" && !e.release?.stale) continue;
       checkCache(card);
     }
   };

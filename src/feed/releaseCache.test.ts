@@ -40,12 +40,16 @@ describe("releaseCache", () => {
     expect(back?.tracks[0]?.price).toBe(1.5);
   });
 
-  it("an entry written by an older projection (no version) reads as a miss, so it is fetched and re-projected once (2026-09-09)", async () => {
+  it("an entry written by an older projection (no version) still reads, marked stale, so a card can show its tracks while a refresh is asked once; a current entry is not stale (2026-09-09, mixed bundles)", async () => {
     await putRelease(rel(8), 1_000);
     const raw = (await fakeBrowser.storage.local.get("release:a8"))["release:a8"] as { v?: number; writtenAt: number; lastUsedAt: number; release: unknown };
     expect(raw.v).toBe(2);
+    expect((await getRelease("a8", 2_000))?.stale).toBeUndefined();
     const { v: _v, ...legacy } = raw; void _v;
     await fakeBrowser.storage.local.set({ "release:a8": legacy });
-    expect(await getRelease("a8", 2_000)).toBeNull();
+    const back = await getRelease("a8", 2_000);
+    expect(back?.key).toBe("a8");
+    expect(back?.stale).toBe(true);
+    expect(back?.tracks.length).toBe(3);
   });
 });

@@ -16,17 +16,21 @@ const ReleaseSchema = z.object({
   // The minimums and the currency (005); absent on entries written before them.
   price: z.optional(z.number()), currency: z.optional(z.string().check(z.regex(/^[A-Z]{3}$/))), purchasable: z.optional(z.boolean()),
 });
-/** Bumped when the projection's meaning changes (2: buyability from has_digital_download, 2026-09-09); older entries read as misses and are re-projected once. */
+/**
+ * Bumped when the projection's meaning changes (2: buyability from has_digital_download, 2026-09-09). An older
+ * entry still reads, marked `stale`, so a card shows its tracks while the enrichment asks for one refresh; reading it
+ * as a miss made a card wait forever when another tab on an older bundle kept answering in the old shape.
+ */
 const PROJECTION = 2;
 const Entry = z.object({ v: z.optional(z.number()), writtenAt: z.number(), lastUsedAt: z.number(), release: ReleaseSchema });
 
-export async function getRelease(key: string, now = Date.now()): Promise<Release | null> {
+export async function getRelease(key: string, now = Date.now()): Promise<(Release & { stale?: boolean }) | null> {
   try {
     const raw = await browser.storage.local.get(PREFIX + key);
     const p = Entry.safeParse(raw[PREFIX + key]);
-    if (!p.success || p.data.v !== PROJECTION || now - p.data.writtenAt > SCHEDULER.releaseTtlMs) return null;
+    if (!p.success || now - p.data.writtenAt > SCHEDULER.releaseTtlMs) return null;
     if (now - p.data.lastUsedAt > 60_000) void browser.storage.local.set({ [PREFIX + key]: { ...p.data, lastUsedAt: now } }).catch(() => undefined);
-    return p.data.release;
+    return p.data.v === PROJECTION ? p.data.release : { ...p.data.release, stale: true };
   } catch {
     return null;
   }

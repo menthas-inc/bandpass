@@ -139,18 +139,25 @@ describe("enrichment controller (005 D3, AC-3)", () => {
     h.stop();
   });
 
-  it("a cached release written before prices were kept (no `purchasable`, no `price`) is a miss: the card shows its tracks but stays askable, and the dwell asks for a fresh one", async () => {
-    const { price: _p, currency: _c, purchasable: _u, ...old } = release("a", 201); void _p; void _c; void _u;
-    releases.set("a201", { ...old, key: "a201", tracks: old.tracks.map(({ price: _tp, ...t }) => { void _tp; return t; }) });
+  it("a stale cached release (an older projection, from an older bundle in another tab) loads at once, with its tracks, and asks for one background refresh, never twice (2026-09-09)", async () => {
+    releases.set("a201", { ...release("a", 201), stale: true } as Release);
     const h = startEnrichment(deps);
     const card = makeCard("a", 201);
     h.observe(card);
     ioCallbacks[0]!([{ target: card.li, isIntersecting: true }]);
     await vi.advanceTimersByTimeAsync(0);
-    expect(h.stateFor(card).status).not.toBe("loaded");
+    expect(h.stateFor(card).status).toBe("loaded");
+    expect(h.stateFor(card).tracks.length).toBe(2);
     await vi.advanceTimersByTimeAsync(400);
     expect(deps.enqueue).toHaveBeenCalledTimes(1);
-    expect(h.stateFor(card).status).toBe("loading");
+    expect(deps.enqueue.mock.calls[0]![0]).toMatchObject({ kind: "release", tralbumId: 201, priority: 2 });
+    h.refresh();
+    await vi.advanceTimersByTimeAsync(0);
+    ioCallbacks[0]!([{ target: card.li, isIntersecting: false }]);
+    ioCallbacks[0]!([{ target: card.li, isIntersecting: true }]);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(deps.enqueue).toHaveBeenCalledTimes(1);
+    expect(h.stateFor(card).status).toBe("loaded");
     h.stop();
   });
 
