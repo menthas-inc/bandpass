@@ -14,6 +14,8 @@ export const SPACER_SELECTOR = '[data-bandpass="bar-spacer"]';
 export const BAR_HEIGHT = 104;
 /** The bar is a fifth wider than the story column and centred on it (2026-09-08, the person: a full-width bar put the controls too far apart). */
 export const BAR_WIDTH_FACTOR = 1.2;
+/** The volume column snapped to the bar's right (2026-09-09): the bar grows by this much rather than squeezing its controls. */
+export const VOLUME_COLUMN_WIDTH = 44;
 const Z_INDEX = "2147483000";
 export const TITLE_MARK = "\u25B6 ";
 
@@ -115,8 +117,10 @@ export function mountBar(doc: Document, deps: BarDeps): BarHandle {
   const placeBar = (el: HTMLElement) => {
     const viewport = window.innerWidth || 0;
     const col = deps.column?.() ?? storyColumn(doc) ?? { left: Math.max(0, (viewport - HOST_CONTAINER_WIDTH) / 2), width: HOST_STORY_COLUMN_WIDTH };
-    const width = Math.round(col.width * BAR_WIDTH_FACTOR);
-    const left = Math.max(0, Math.min(Math.floor(col.left + col.width / 2 - width / 2), Math.max(0, viewport - width)));
+    // The bar proper is centred on the column; the volume column is added to its right (2026-09-09), so the left edge stays put.
+    const base = Math.round(col.width * BAR_WIDTH_FACTOR);
+    const width = base + VOLUME_COLUMN_WIDTH;
+    const left = Math.max(0, Math.min(Math.floor(col.left + col.width / 2 - base / 2), Math.max(0, viewport - width)));
     el.style.left = `${left}px`;
     el.style.width = `${width}px`;
   };

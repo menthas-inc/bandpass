@@ -450,3 +450,36 @@ describe("the queue is a list with a cursor (2026-09-09): previous walks back th
   });
 });
 });
+
+describe("volume is global and survives (2026-09-09)", () => {
+  it("a volume command reaches the offscreen document, every feed tab's view, and storage; a new worker restores it and sends it when the offscreen document is ready", async () => {
+    fakeBrowser.reset();
+    const off = offPort(); let accepted = false;
+    const ensure = vi.fn(async () => { if (!accepted) { accepted = true; worker.accept(off); } });
+    const worker = new PlayerWorker({ ownId: OWN, ensureOffscreen: ensure, closeOffscreen: async () => undefined });
+    await worker.start();
+    const a = feedPort(); const b = feedPort();
+    worker.accept(a); worker.accept(b);
+    expect(worker.view().volume).toBe(1);
+    a.receive({ type: "play", fanId: 1, run: [runItem("t1", "t", 1, 1)], cursor: 0, current: current(1, "t1"), streams: [stream(1)] }); await tick();
+    a.receive({ type: "command", command: { command: "volume", level: 0.3 } }); await tick();
+    expect(off.last<{ level: number }>("volume")!.level).toBe(0.3);
+    expect(b.last<{ view: { volume: number } }>("state")!.view.volume).toBe(0.3);
+    expect(worker.view().volume).toBe(0.3);
+    expect((await fakeBrowser.storage.local.get("volume")).volume).toBe(0.3);
+    // Out of range is clamped, never refused.
+    a.receive({ type: "command", command: { command: "volume", level: 1.7 } }); await tick();
+    expect(worker.view().volume).toBe(1);
+    a.receive({ type: "command", command: { command: "volume", level: 0.3 } }); await tick();
+    // A new worker (a restart) reads it back and tells a fresh offscreen document as soon as it is ready.
+    const off2 = offPort(); let accepted2 = false;
+    const w2 = new PlayerWorker({ ownId: OWN, ensureOffscreen: async () => { if (!accepted2) { accepted2 = true; w2.accept(off2); } }, closeOffscreen: async () => undefined });
+    await w2.start();
+    expect(w2.view().volume).toBe(0.3);
+    const c = feedPort(); w2.accept(c);
+    // A play creates the offscreen document; the real one answers "ready" first thing.
+    c.receive({ type: "play", fanId: 1, run: [runItem("t1", "t", 1, 1)], cursor: 0, current: current(1, "t1"), streams: [stream(1)] }); await tick();
+    off2.receive({ type: "ready" }); await tick();
+    expect(off2.all<{ level: number }>("volume").at(-1)!.level).toBe(0.3);
+  });
+});

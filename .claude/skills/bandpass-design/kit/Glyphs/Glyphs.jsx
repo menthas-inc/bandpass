@@ -34,4 +34,8 @@ export function IconCart({ size = 16, filled = false }) {
 export function IconFollow({ size = 16, filled = false }) {
   return <svg style={box(size, size)} viewBox="0 0 16 16" fill={filled ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><circle cx="6.5" cy="5" r="2.6"></circle><path d="M1.5 14c0-2.8 2.2-4.6 5-4.6s5 1.8 5 4.6" strokeLinecap="round"></path><path d="M13 3.5v5M10.5 6h5" fill="none" strokeLinecap="round"></path></svg>;
 }
+/* A speaker: the volume column's button (2026-09-09). `muted` draws the cross instead of the waves. */
+export function IconSpeaker({ size = 16, muted = false }) {
+  return <svg style={box(size, size)} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M2 6h2.5L8 3v10l-3.5-3H2z" fill="currentColor" stroke="none"></path>{muted ? <path d="M10.5 6l4 4M14.5 6l-4 4" strokeLinecap="round"></path> : <path d="M10.5 5.5a3.5 3.5 0 0 1 0 5M12.5 3.5a6 6 0 0 1 0 9" strokeLinecap="round"></path>}</svg>;
+}
 export function Glyphs() { return null; }

@@ -5,7 +5,7 @@ import { startShortcuts } from "./shortcuts";
 
 const view = (over: Partial<PlayerView> = {}): PlayerView => ({
   current: { storyKey: "t1", trackId: 1, albumId: 2, bandId: 3, title: "T", artist: "A", album: "B", artId: 4, duration: 200, num: 1, tracks: [] },
-  position: 60, duration: 200, buffered: 200, playing: true, busy: false, restored: false, needsFeed: false, note: null, queue: [], run: null, history: [], upcoming: [], ...over,
+  position: 60, duration: 200, buffered: 200, playing: true, busy: false, restored: false, needsFeed: false, note: null, queue: [], run: null, history: [], upcoming: [], volume: 1, ...over,
 });
 
 function press(target: EventTarget, key: string, mods: Partial<Pick<KeyboardEventInit, "shiftKey" | "ctrlKey" | "altKey" | "metaKey" | "repeat">> = {}): KeyboardEvent {
@@ -65,6 +65,11 @@ describe("keyboard shortcuts on the page (2026-09-09)", () => {
     press(document.getElementById("e")!, "ArrowRight");
     press(document.body, "ArrowRight", { ctrlKey: true });
     press(document.body, "ArrowRight", { metaKey: true });
+    expect(commands).toEqual([]);
+  });
+  it("leaves a focused slider alone (the bar's scrubber and volume take the arrows themselves)", () => {
+    document.body.innerHTML += '<div id="s" role="slider" tabindex="0"></div>';
+    press(document.getElementById("s")!, "ArrowUp"); press(document.getElementById("s")!, "ArrowRight");
     expect(commands).toEqual([]);
   });
   it("a held key repeats seeks but not transport", () => {

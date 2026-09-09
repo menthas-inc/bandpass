@@ -11,6 +11,42 @@ const track = { id: 1, title: "Track", artist: "Band", album: "Album", artUrl: "
 
 describe("PlayerBar (004 AC-7, AC-8, AC-12)", () => {
   afterEach(cleanup);
+  it("draws a vertical volume column at the right when asked: a slider above a speaker button; arrows and the wheel step it; the speaker mutes and restores (2026-09-09)", () => {
+    const onVolume = vi.fn();
+    const { container, getByRole, getByLabelText, rerender } = render(<PlayerBar track={track} playing volume={0.6} onVolume={onVolume} />);
+    const col = container.querySelector("[data-bandpass-volume]") as HTMLElement;
+    expect(col).toBeTruthy();
+    expect(col.style.width).toBe("44px");
+    const slider = getByRole("slider", { name: "Volume" }) as HTMLElement;
+    expect(slider.getAttribute("aria-orientation")).toBe("vertical");
+    expect(slider.getAttribute("aria-valuenow")).toBe("60");
+    expect(slider.getAttribute("aria-valuemax")).toBe("100");
+    expect(slider.getAttribute("tabindex")).toBe("0");
+    const speaker = getByLabelText("Mute") as HTMLElement;
+    expect(speaker.tagName).toBe("BUTTON");
+    expect(parseInt(speaker.style.height)).toBeGreaterThanOrEqual(44);
+    // The speaker sits below the slider.
+    expect(slider.compareDocumentPosition(speaker) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.keyDown(slider, { key: "ArrowUp" });
+    expect(onVolume).toHaveBeenLastCalledWith(0.65);
+    fireEvent.keyDown(slider, { key: "ArrowDown" });
+    expect(onVolume).toHaveBeenLastCalledWith(0.55);
+    fireEvent.keyDown(slider, { key: "End" });
+    expect(onVolume).toHaveBeenLastCalledWith(1);
+    fireEvent.keyDown(slider, { key: "Home" });
+    expect(onVolume).toHaveBeenLastCalledWith(0);
+    fireEvent.wheel(slider, { deltaY: -100 });
+    expect(onVolume).toHaveBeenLastCalledWith(0.65);
+    fireEvent.click(speaker);
+    expect(onVolume).toHaveBeenLastCalledWith(0);
+    rerender(<PlayerBar track={track} playing volume={0} onVolume={onVolume} />);
+    expect(getByRole("slider", { name: "Volume" }).getAttribute("aria-valuenow")).toBe("0");
+    fireEvent.click(getByLabelText("Unmute"));
+    expect(onVolume).toHaveBeenLastCalledWith(0.6);
+    // Without a handler there is no column.
+    rerender(<PlayerBar track={track} playing />);
+    expect(container.querySelector("[data-bandpass-volume]")).toBeNull();
+  });
   it("every control is a named button of at least 44 px; art is an img; the drawer pills carry expanded state", () => {
     const { container, getByLabelText } = render(<PlayerBar track={track} playing queueCount={2} albumCount={9} drawer="queue" onDrawer={() => undefined}><div>drawer</div></PlayerBar>);
     for (const b of container.querySelectorAll("button")) {

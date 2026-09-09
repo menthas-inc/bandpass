@@ -17,6 +17,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 
 ## Log
 
+### 2026-09-09 · A vertical volume column snapped to the bar's right
+**Surface:** Host page (the player bar, every page); kit (`PlayerBar`, `Glyphs`)
+**Was:** No volume control; the offscreen audio played at full level.
+**Is:** A 44 px column to the right of the bar, separated by the ink hairline, the bar's host grown by that width to the right so nothing in the bar moves: the slider standing above (a 4 px track in the ink rule, ochre fill from the bottom, 6 px and ochre-light on hover or focus, a focus ring in ochre-light), the speaker button below it (44 px, `IconSpeaker`, a cross when muted, lit ochre-light at zero). Pointer, wheel, arrows and Home/End set it in 5 % steps; the speaker mutes and brings the last level back. The level is global to Bandpass: the worker keeps it in its own storage key, every open tab's bar follows, and it survives navigation and a restart. The drawers open above the bar at its full width, the column included.
+**Why:** The person, 2026-09-09: a volume bar, vertical, its own column at the right, global across tabs.
+**Design system impact:** `PlayerBar` gains `volume` and `onVolume` and the column; `Glyphs` gains `IconSpeaker`; the PlayerBar card and the overview frame should show the column and the wider bar (the bar is 44 px wider than 1.2 × the story column). None to the brand.
+
 ### 2026-09-09 · The Album pill stays on the feed, and a single track's shows its album; the pills abbreviate
 **Surface:** Host page (the player bar on the feed); kit
 **Was:** The Album pill appeared only when the current release had more than one track, so a track story (or a queued track) had no way into the album it came from. The pills read "Album · n" and "Queue · n".

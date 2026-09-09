@@ -21,6 +21,8 @@ function typing(e: Event): boolean {
   if (!t || !(t instanceof Element)) return false;
   const tag = t.tagName;
   if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+  // A focused slider (the bar's scrubber, the volume) takes its own arrows.
+  if (t.getAttribute("role") === "slider") return true;
   return (t as HTMLElement).isContentEditable === true;
 }
 

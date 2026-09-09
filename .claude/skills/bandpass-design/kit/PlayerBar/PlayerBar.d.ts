@@ -45,6 +45,10 @@ export interface PlayerBarProps {
   /** Open the track on Bandcamp in a new tab; omit to hide the control. */
   onOpen?: () => void;
   onDrawer?: (drawer: 'none' | 'queue' | 'album') => void;
+  /** 0 to 1. Shown on the vertical volume column snapped to the bar's right (2026-09-09), which exists only while `onVolume` is given. Global: the caller feeds the player's level back so every tab agrees. */
+  volume?: number;
+  /** The slider (pointer, wheel, arrows, Home, End) and the speaker (mute, then the last level back) call this with 0 to 1. Omit to draw no column. */
+  onVolume?: (level: number) => void;
   /** position:fixed to the viewport bottom. Off for cards and docs, and off in the extension, whose host is fixed and placed under the story column at 1.2 × its width (2026-09-08). The title block flexes so the bar fits that width. */
   fixed?: boolean;
   showMark?: boolean;

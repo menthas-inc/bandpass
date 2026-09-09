@@ -6,7 +6,7 @@ import { SCHEDULER } from "../scheduler/config";
 import { artUrl, OffscreenToWorker, WorkerToOffscreen } from "../messages";
 
 export interface AudioLike {
-  src: string; currentTime: number; duration: number; paused: boolean; readonly buffered: { length: number; start(i: number): number; end(i: number): number };
+  src: string; currentTime: number; duration: number; paused: boolean; volume: number; readonly buffered: { length: number; start(i: number): number; end(i: number): number };
   play(): Promise<void>; pause(): void; load(): void;
   addEventListener(type: string, cb: () => void): void; removeEventListener(type: string, cb: () => void): void;
 }
@@ -101,6 +101,7 @@ export function startAudio(audio: AudioLike, port: PortLike, mediaSession: Media
           }
           audio.currentTime = m.position; last = m.position; tick(); break;
         }
+        case "volume": audio.volume = m.level; break;
         case "unload": audio.pause(); audio.src = ""; setMetadata(null); stopTicks(); last = null; played = 0; reported = false; break;
       }
     } catch { send({ type: "error", kind: "other" }); }

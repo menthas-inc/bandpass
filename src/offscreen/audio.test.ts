@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startAudio, TICK_MS, type AudioLike, type PortLike } from "./audio";
 
 class FakeAudio implements AudioLike {
-  src = ""; currentTime = 0; duration = 200; paused = true; buffered = { length: 1, start: () => 0, end: () => 100 };
+  src = ""; currentTime = 0; duration = 200; paused = true; volume = 1; buffered = { length: 1, start: () => 0, end: () => 100 };
   private listeners = new Map<string, Set<() => void>>();
   loaded = 0;
   async play() { this.paused = false; this.emit("play"); }
@@ -84,5 +84,22 @@ describe("offscreen audio (004 AC-8, AC-14, AC-15, AC-16)", () => {
     expect(port.sent.at(-1)).toEqual({ type: "mediaKey", command: "next" });
     port.receive(load("http://evil.example/x"));
     expect(audio.src).toBe("");
+  });
+});
+
+describe("volume (2026-09-09)", () => {
+  it("sets the element's volume from the worker, clamped, and keeps it across loads", async () => {
+    vi.useFakeTimers();
+    const audio = new FakeAudio(); const port = new FakePort();
+    const stop = startAudio(audio, port, null);
+    port.receive({ type: "volume", level: 0.4 });
+    expect(audio.volume).toBe(0.4);
+    port.receive(load()); await vi.advanceTimersByTimeAsync(0);
+    expect(audio.volume).toBe(0.4);
+    port.receive({ type: "volume", level: 7 });
+    expect(audio.volume).toBe(0.4); // out of range fails the schema and changes nothing
+    port.receive({ type: "volume", level: 0 });
+    expect(audio.volume).toBe(0);
+    stop(); vi.useRealTimers();
   });
 });

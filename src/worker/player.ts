@@ -11,6 +11,8 @@ import { getSettings, onSettingsChanged } from "../storage/settings";
 import { BP } from "@kit/theme";
 
 export const PLAYER_KEY = "player";
+/** The volume, 0 to 1, its own key so it outlives the player record (2026-09-09). */
+export const VOLUME_KEY = "volume";
 const SAVE_EVERY_MS = 10_000;
 const MAX_SKIPS = 5;
 const PREV_RESTART_SECONDS = 3;
@@ -49,6 +51,7 @@ export class PlayerWorker {
   private feeds = new Set<PortLike>();
   private lastFeed: PortLike | null = null;
   private offscreen: PortLike | null = null;
+  private volume = 1;
   private popups = new Set<PortLike>();
   private buffered = 0;
   private duration = 0;
@@ -81,6 +84,7 @@ export class PlayerWorker {
       const p = PlayerRecord.safeParse(raw[PLAYER_KEY]);
       if (p.success) { this.record = { ...p.data, playing: false, restored: p.data.current !== null }; this.playedKeys = new Set(p.data.played ?? []); const c = p.data.current; if (c) this.lastLoaded = { trackId: c.trackId, albumId: c.albumId, bandId: c.bandId, title: c.title, artist: c.artist, artId: c.artId, duration: c.duration, num: c.num }; }
     } catch { this.record = null; }
+    try { const v = (await browser.storage.local.get(VOLUME_KEY))[VOLUME_KEY]; if (typeof v === "number" && Number.isFinite(v)) this.volume = Math.max(0, Math.min(1, v)); } catch { /* default full */ }
     try { this.enabled = (await getSettings()).enabled; } catch { /* default on */ }
     onSettingsChanged((s) => { this.enabled = s.enabled; if (!s.enabled) void this.stop(); });
   }
@@ -185,7 +189,8 @@ export class PlayerWorker {
   // ---- offscreen messages ----
   private async onOffscreen(m: OffscreenToWorker): Promise<void> {
     switch (m.type) {
-      case "ready": return;
+      // A fresh offscreen document starts at full volume; it is told ours before anything plays.
+      case "ready": await this.toOffscreen({ type: "volume", level: this.volume }); return;
       case "tick": {
         if (!this.record) return;
         this.record.position = m.position; this.buffered = m.buffered; this.duration = m.duration || this.record.current?.duration || 0;
@@ -242,6 +247,14 @@ export class PlayerWorker {
         return this.advance(-1);
       }
       case "seek": if (r) { r.position = c.position; await this.toOffscreen({ type: "seek", position: c.position }); } return;
+      case "volume": {
+        this.volume = Math.max(0, Math.min(1, Number.isFinite(c.level) ? c.level : 1));
+        try { await browser.storage.local.set({ [VOLUME_KEY]: this.volume }); } catch { /* storage gone */ }
+        // Only an open offscreen document is told; a later one is told on `ready`, so no document is created for a volume change alone.
+        if (this.offscreen) await this.toOffscreen({ type: "volume", level: this.volume });
+        this.broadcast();
+        return;
+      }
       case "queue": if (r) { r.queue = [...r.queue, c.item].slice(0, 200); this.note = null; await this.save(); this.broadcast(); } return;
       case "dequeue": if (r) { r.queue = r.queue.filter((_, i) => i !== c.index); await this.save(); this.broadcast(); } return;
       // Clear empties what you queued and drops the rest of the run; the current track plays on and the end follows it (the person, 2026-09-08).
@@ -509,7 +522,7 @@ export class PlayerWorker {
       current: r?.current ?? null, position: r?.position ?? 0, duration: this.duration || r?.current?.duration || 0, buffered: this.buffered, playing: r?.playing ?? false,
       busy: this.busy, restored: r?.restored ?? false, needsFeed: this.waiting !== null && this.feeds.size === 0, note: this.note,
       queue: r?.queue ?? [], run: r?.run ? { length: r.run.items.length, cursor: r.run.cursor, ...(r.run.expand ? { expand: true } : {}) } : null,
-      history: (r?.history ?? []).slice(-5), upcoming: this.upcoming(),
+      history: (r?.history ?? []).slice(-5), upcoming: this.upcoming(), volume: this.volume,
     };
   }
   popupView(): PopupView | null {

@@ -93,6 +93,8 @@ export const PlayerCommand = z.discriminatedUnion("command", [
   z.object({ command: z.literal("playTrack"), trackId: Id }),
   /** The shortcuts (2026-09-09): the run's cursor moves by one card and that card is asked for. */
   z.object({ command: z.literal("runStep"), delta: z.union([z.literal(1), z.literal(-1)]) }),
+  /** The volume, 0 to 1, global to Bandpass (2026-09-09): every tab's bar follows and it survives navigation and restarts. */
+  z.object({ command: z.literal("volume"), level: z.number() }),
   /** Drop an upcoming run card from this run (the queue list's remove on a run row). */
   z.object({ command: z.literal("skipRun"), key: StoryKey }),
   /** Jump the run to one of its cards. */
@@ -108,6 +110,8 @@ export const PlayerView = z.object({
   queue: z.array(QueueItem), run: z.nullable(z.object({ length: Id, cursor: Id, expand: z.optional(z.boolean()) })),
   /** The last five played, oldest first, and the run cards after the explicit queue (2026-09-08). */
   history: z.array(QueueItem), upcoming: z.array(RunPreview),
+  /** 0 to 1 (2026-09-09); absent from an older worker's view and read as 1. */
+  volume: z.optional(z.number().check(z.minimum(0), z.maximum(1))),
 });
 export type PlayerView = z.infer<typeof PlayerView>;
 
@@ -142,6 +146,7 @@ export const WorkerToOffscreen = z.discriminatedUnion("type", [
   z.object({ type: z.literal("resume") }),
   z.object({ type: z.literal("seek"), position: z.number().check(z.minimum(0)) }),
   z.object({ type: z.literal("unload") }),
+  z.object({ type: z.literal("volume"), level: z.number().check(z.minimum(0), z.maximum(1)) }),
 ]);
 export type WorkerToOffscreen = z.infer<typeof WorkerToOffscreen>;
 

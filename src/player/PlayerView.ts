@@ -75,6 +75,8 @@ export function barProps(view: PlayerView, ctx: BarContext): PlayerBarProps {
     onPrev: () => ctx.onCommand({ command: "prev" }),
     onNext: () => ctx.onCommand({ command: "next" }),
     onSeek: (s) => ctx.onCommand({ command: "seek", position: Math.max(0, s) }),
+    volume: view.volume ?? 1,
+    onVolume: (level) => ctx.onCommand({ command: "volume", level: Math.max(0, Math.min(1, level)) }),
     onWishlist: () => ctx.onWishlist("track"),
     onFollow: ctx.following === null ? undefined : () => ctx.onFollow(),
     ...cartProps(view, ctx),

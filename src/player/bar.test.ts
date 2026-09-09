@@ -10,7 +10,7 @@ const view = (over: Partial<PlayerView> = {}): PlayerView => ({
   position: 10, duration: 100, buffered: 0.2, playing: true, busy: false, restored: false, needsFeed: false, note: null,
   queue: [{ trackId: 7, albumId: 8, bandId: 2, title: "Queued", artist: "Other", artId: 6, duration: 50, num: 1 }], run: { length: 10, cursor: 0 },
   history: [{ trackId: 3, albumId: 9, bandId: 2, title: "Before", artist: "Band", artId: 5, duration: 80, num: 1 }],
-  upcoming: [{ key: "a44", type: "a", title: "Next album", artist: "Band", artId: 5 }], ...over,
+  upcoming: [{ key: "a44", type: "a", title: "Next album", artist: "Band", artId: 5 }], volume: 1, ...over,
 });
 
 describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
@@ -128,7 +128,8 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
     bar.render(view());
     const host = document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!;
     expect(host.style.left).toBe("476px");
-    expect(host.style.width).toBe("774px");
+    // 1.2 × the column plus the volume column snapped to the right (2026-09-09).
+    expect(host.style.width).toBe("818px");
     expect(host.style.right).toBe("");
     rect = { left: 300, width: 645 };
     window.dispatchEvent(new Event("resize"));
@@ -143,7 +144,7 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
     b2.render(view());
     const h2 = document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!;
     // happy-dom's window is 1024 wide: the design's 975 block sits at 24.5, the column at its left edge, the bar clamped to the viewport.
-    expect(h2.style.width).toBe("774px");
+    expect(h2.style.width).toBe("818px");
     expect(h2.style.left).toBe("0px");
     b2.unmount();
     widthSpy.mockRestore();
@@ -228,7 +229,7 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
       const bar = mountBar(document, { ...deps, column: () => ({ left: 400, width: 645 }) });
       bar.render(view());
       const host = document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!;
-      expect(host.style.width).toBe("774px");
+      expect(host.style.width).toBe("818px"); // 774 plus the volume column, which grows the bar to the right (2026-09-09)
       expect(host.style.left).toBe(`${Math.floor(400 + 645 / 2 - 774 / 2)}px`);
       bar.unmount();
     } finally { widthSpy.mockRestore(); }
@@ -281,5 +282,21 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
     bar.render({ ...v, current: { ...v.current!, album: "", releaseType: "t", tracks: [v.current!.tracks[0]!] } });
     expect(sr.querySelector("button[aria-label='Add Song to cart · €9']")).not.toBeNull(); // a track: the track
     bar.unmount();
+  });
+});
+
+describe("the volume column (2026-09-09)", () => {
+  it("shows the view's volume and sends a volume command", () => {
+    document.body.innerHTML = fixture;
+    const onCommand = vi.fn<BarDeps["onCommand"]>();
+    const bar = mountBar(document, { onCommand, onWishlist: vi.fn(), onOpen: vi.fn(), onQueueAll: vi.fn(), onFollow: vi.fn(), onCart: vi.fn(), wishlisted: () => false, following: () => false, inCart: () => false, cartPrice: () => null, hasLink: () => true });
+    bar.render(view({ volume: 0.25 }));
+    const sr = document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!.shadowRoot!;
+    const slider = sr.querySelector<HTMLElement>("[role=slider][aria-label=Volume]")!;
+    expect(slider.getAttribute("aria-valuenow")).toBe("25");
+    slider.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+    expect(onCommand).toHaveBeenLastCalledWith({ command: "volume", level: 0.3 });
+    bar.unmount();
+    document.body.innerHTML = "";
   });
 });
