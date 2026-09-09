@@ -182,7 +182,7 @@ export function WishlistExtras({
           style={{ font: `400 12px/1.35 ${BP.ui}`, color: P.ink, textDecoration: 'underline', textDecorationColor: BP.ochre, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
           by {artist}{label ? <span style={{ color: P.muted }}> on {label}</span> : null}
         </a>
-        <span style={{ font: `12px/1 ${BP.mono}`, fontVariantNumeric: 'tabular-nums', color: P.muted, flexShrink: 0 }}>{known ?? '—'}</span>
+        <span style={{ font: `12px/1 ${BP.mono}`, fontVariantNumeric: 'tabular-nums', color: P.muted, flexShrink: 0 }}>{known ?? ''}</span>
       </div>
       <div ref={listRef} role="group" aria-label={groupLabel}
         style={{ height: listHeight, overflowY: 'auto', scrollbarGutter: 'stable', paddingRight: 6, borderTop: `1px solid ${P.rule}`, paddingTop: 3 }}>

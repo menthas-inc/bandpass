@@ -3,7 +3,7 @@ import { IconPlay, IconPause, IconMark, IconExternal } from '../Glyphs/Glyphs.js
 
 /* The popup's glance at the player: art, title, artist, one play/pause. Not a place to
    return to; the feed page is where the bar lives. */
-export function MiniPlayer({ title = '—', artist = '', artUrl, playing = false, needsFeed = false, onPlayPause, onOpenFeed }) {
+export function MiniPlayer({ title = 'Nothing playing', artist = '', artUrl, playing = false, needsFeed = false, onPlayPause, onOpenFeed }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 56, padding: '6px 0', borderBottom: `1px solid ${BP.ruleOchre}`, fontFamily: BP.ui }}>
       {artUrl

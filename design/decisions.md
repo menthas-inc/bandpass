@@ -17,6 +17,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 
 ## Log
 
+### 2026-09-09 · No em-dash anywhere public; the bar says "Nothing playing"
+**Surface:** Host page (the player bar, the mini player, the wishlist card); kit
+**Was:** The bar's second line joined artist and album with an em-dash; the bar and the mini player showed an em-dash as the title when nothing was loaded; the wishlist card showed one for an unknown track count.
+**Is:** Artist and album join with the middle dot the kit already uses for counts ("Band · Album"). No track reads "Nothing playing", an empty state with words. An unknown count renders nothing. `tests/copy.test.ts` scans the kit, `src` and `entrypoints` for U+2014 outside comments, so none comes back.
+**Why:** The person's rule (2026-09-09): never ship an em-dash publicly. It came up on the store name and applies to every string a person can read.
+**Design system impact:** Mirror the three edits in `PlayerBar`, `MiniPlayer` and `WishlistExtras` (`/sync-design`); update their cards where they show the old strings. Add the rule to the copy conventions.
+
 ### 2026-09-09 · The manifest name is "Bandpass on Bandcamp"
 **Surface:** Chrome (the store listing, `chrome://extensions`, the toolbar tooltip)
 **Was:** `name` was `Bandpass`; the Chrome Web Store shows the manifest name as the listing title and the dashboard cannot override it, so the store would have shown the plain name.

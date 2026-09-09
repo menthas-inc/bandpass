@@ -16,6 +16,10 @@ describe("WishlistExtras track rows (005 AC-2)", () => {
     expect(container.querySelector("button button")).toBeNull();
     expect(container.querySelectorAll("button[aria-label^='Add ']").length).toBeGreaterThan(0);
   });
+  it("an unknown track count renders nothing, never an em-dash", () => {
+    const { container } = render(<WishlistExtras artist="Band" tracks={tracks} trackStates={{}} onBuyTrack={() => undefined} />);
+    expect(container.textContent).not.toContain("\u2014");
+  });
   it("track rows are buttons named with number, title and duration; the playing row is current; focus scrolls the row into view", () => {
     const onPlayTrack = vi.fn();
     const { getByLabelText, getByRole } = render(

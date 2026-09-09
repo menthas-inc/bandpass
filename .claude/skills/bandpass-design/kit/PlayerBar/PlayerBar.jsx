@@ -40,7 +40,7 @@ export function PlayerBar({
   fixed = true, showMark = true, children,
 }) {
   const duration = track.duration || 0;
-  const sub = [track.artist, track.album ? `— ${track.album}` : ''].filter(Boolean).join(' ');
+  const sub = [track.artist, track.album].filter(Boolean).join(' · ');
   const line = busy ? 'Loading…' : restored ? 'Paused where you left it' : note || sub;
   return (
     <div style={{
@@ -53,7 +53,7 @@ export function PlayerBar({
           ? <img src={track.artUrl} alt="" width="44" height="44" style={{ width: 44, height: 44, flexShrink: 0, objectFit: 'cover', display: 'block' }} />
           : <div aria-hidden="true" style={{ width: 44, height: 44, flexShrink: 0, background: hatch('#4a4845', '#403e3b') }}></div>}
         <div style={{ flex: '1 1 120px', minWidth: 0 }}>
-          <div style={{ font: `500 13px/1.35 ${BP.ui}`, color: BP.paper, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{track.title || '—'}</div>
+          <div style={{ font: `500 13px/1.35 ${BP.ui}`, color: BP.paper, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{track.title || 'Nothing playing'}</div>
           <div style={{ font: `400 12px/1.35 ${BP.ui}`, color: note || restored || busy ? BP.ochreLight : BP.onInk, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{line}</div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 0, marginLeft: 10 }}>

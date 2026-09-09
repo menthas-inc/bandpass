@@ -26,6 +26,14 @@ describe("PlayerBar (004 AC-7, AC-8, AC-12)", () => {
     expect(queuePill.getAttribute("aria-controls")).toBe("bp-drawer");
     expect(container.querySelector("#bp-drawer")!.getAttribute("role")).toBe("region");
   });
+  it("joins artist and album with a middle dot, says Nothing playing without a track, and ships no em-dash", () => {
+    const { container, rerender } = render(<PlayerBar track={track} />);
+    expect(container.textContent).toContain("Band · Album");
+    expect(container.textContent).not.toContain("\u2014");
+    rerender(<PlayerBar track={{}} />);
+    expect(container.textContent).toContain("Nothing playing");
+    expect(container.textContent).not.toContain("\u2014");
+  });
   it("shows the second line as loading, restored, or a note, disables next at the end, and announces", () => {
     const { container, rerender } = render(<PlayerBar track={track} busy />);
     expect(container.textContent).toContain("Loading…");
