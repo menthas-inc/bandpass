@@ -11,6 +11,11 @@ const tracks = [
 
 describe("WishlistExtras track rows (005 AC-2)", () => {
   afterEach(cleanup);
+  it("no button is nested in another: the row plays, the buy beside it buys", () => {
+    const { container } = render(<WishlistExtras artist="Band" tracks={tracks} trackStates={{ 1: "idle" }} onBuyTrack={() => undefined} />);
+    expect(container.querySelector("button button")).toBeNull();
+    expect(container.querySelectorAll("button[aria-label^='Add ']").length).toBeGreaterThan(0);
+  });
   it("track rows are buttons named with number, title and duration; the playing row is current; focus scrolls the row into view", () => {
     const onPlayTrack = vi.fn();
     const { getByLabelText, getByRole } = render(

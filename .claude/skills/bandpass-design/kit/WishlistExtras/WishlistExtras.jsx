@@ -28,15 +28,10 @@ function Track({ t, playing, state, currency, coarse, onPlay, onBuy }) {
     return () => clearTimeout(id);
   }, [revealed, hasBuy]);
 
-  const handleFocus = (e) => {
-    setFocusRing(true);
-    setFocusWithin(true);
-    e.currentTarget.scrollIntoView?.({ block: 'nearest' });
-  };
-  const handleBlur = (e) => {
-    setFocusRing(false);
-    if (!e.currentTarget.contains(e.relatedTarget)) setFocusWithin(false);
-  };
+  /* Focus anywhere in the row (the play button or the buy) reveals the buy; the ring is the play button's own. */
+  const handleRowFocus = () => setFocusWithin(true);
+  const handleRowBlur = (e) => { if (!e.currentTarget.contains(e.relatedTarget)) setFocusWithin(false); };
+  const handlePlayFocus = (e) => { setFocusRing(true); e.currentTarget.scrollIntoView?.({ block: 'nearest' }); };
   const handleBuyClick = (e) => {
     e.stopPropagation();
     if (settled || !armed) return;
@@ -47,19 +42,21 @@ function Track({ t, playing, state, currency, coarse, onPlay, onBuy }) {
   const buyLabel = settled ? undefined : `Add ${t.title} to cart for ${fmtPrice(t.price, currency)}`;
   const buyText = state === 'owned' ? 'Owned' : state === 'incart' ? 'In cart' : state === 'pending' ? 'Adding…' : fmtPrice(t.price, currency);
 
+  /* Two sibling buttons in one row, never one inside the other: the row plays, the slot buys (005 C1, flattened). */
   return (
-    <button type="button" onClick={() => onPlay?.(t)}
-      onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
-      onFocus={handleFocus} onBlur={handleBlur}
-      aria-current={playing ? 'true' : undefined} aria-label={label} title={t.title}
-      style={{
-        width: '100%', display: 'flex', alignItems: 'center', gap: 7, padding: '4px 0', margin: 0,
-        border: 0, font: 'inherit', textAlign: 'left', cursor: 'pointer',
-        background: playing ? BP.passband : (hov ? BP.passbandSoft : 'transparent'),
-        boxShadow: focusRing ? `inset 0 0 0 2px ${BP.ochreLight}` : 'none',
-      }}>
-      <span style={{ ...mono11, width: 14, flexShrink: 0, textAlign: 'right', color: playing ? BP.ochre : BP.muted }}>{t.n}</span>
-      <span style={{ flexGrow: 1, minWidth: 0, font: `${playing ? 500 : 400} 12px/1.35 ${BP.ui}`, color: BP.ink, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.title}</span>
+    <div onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)} onFocus={handleRowFocus} onBlur={handleRowBlur}
+      style={{ display: 'flex', alignItems: 'center', gap: 7, background: playing ? BP.passband : (hov ? BP.passbandSoft : 'transparent') }}>
+      <button type="button" onClick={() => onPlay?.(t)}
+        onFocus={handlePlayFocus} onBlur={() => setFocusRing(false)}
+        aria-current={playing ? 'true' : undefined} aria-label={label} title={t.title}
+        style={{
+          flexGrow: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 7, padding: '4px 0', margin: 0,
+          border: 0, font: 'inherit', textAlign: 'left', cursor: 'pointer', background: 'transparent',
+          boxShadow: focusRing ? `inset 0 0 0 2px ${BP.ochreLight}` : 'none',
+        }}>
+        <span style={{ ...mono11, width: 14, flexShrink: 0, textAlign: 'right', color: playing ? BP.ochre : BP.muted }}>{t.n}</span>
+        <span style={{ flexGrow: 1, minWidth: 0, font: `${playing ? 500 : 400} 12px/1.35 ${BP.ui}`, color: BP.ink, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.title}</span>
+      </button>
       <span style={{ position: 'relative', flexShrink: 0, minWidth: 30, display: 'inline-block', textAlign: 'right' }}>
         <span style={{ ...mono11, color: playing ? BP.ink : BP.muted, opacity: revealed && hasBuy ? 0 : 1 }}>{fmt(t.duration)}</span>
         {hasBuy ? (
@@ -76,7 +73,7 @@ function Track({ t, playing, state, currency, coarse, onPlay, onBuy }) {
           </button>
         ) : null}
       </span>
-    </button>
+    </div>
   );
 }
 
