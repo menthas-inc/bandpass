@@ -10,8 +10,10 @@ const Id = z.number().check(z.int(), z.minimum(0));
 const ReleaseSchema = z.object({
   key: z.string(), type: z.union([z.literal("a"), z.literal("t")]), id: Id, albumId: Id, bandId: Id,
   title: z.string(), artist: z.string(), trackCount: Id,
-  tracks: z.array(z.object({ id: Id, title: z.string(), duration: Id, num: Id })),
+  tracks: z.array(z.object({ id: Id, title: z.string(), duration: Id, num: Id, price: z.optional(z.number()) })),
   artId: Id, label: z.string(), releaseDate: Id,
+  // The minimums and the currency (005); absent on entries written before them.
+  price: z.optional(z.number()), currency: z.optional(z.string()), purchasable: z.optional(z.boolean()),
 });
 const Entry = z.object({ writtenAt: z.number(), lastUsedAt: z.number(), release: ReleaseSchema });
 

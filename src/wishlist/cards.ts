@@ -1,0 +1,272 @@
+// Per-card treatment on the wishlist/collection grids (005 D2): an extras host in
+// place of the featured-track tagline (WishlistExtras) and an art host over the art
+// (StoryBadge, NowPlayingCover), mounted only for cards near the viewport. Pattern
+// copied from src/marks/artMarks.ts (per-card roots keyed by an element, hosts
+// carrying data-bandpass, foreign-host cleanup, unmount when the li is gone) and
+// src/player/queueControl.ts (a scan the caller drives).
+import { createElement } from "react";
+import { flushSync } from "react-dom";
+import { createRoot, type Root } from "react-dom/client";
+import { WishlistExtras } from "@kit/WishlistExtras/WishlistExtras";
+import { NowPlayingCover, StoryBadge } from "@kit/FeedMarks/FeedMarks";
+import { BP } from "@kit/theme";
+import { treatCard, type GridCard } from "../host/fanpage";
+
+export const EXTRAS_HOST_SELECTOR = '[data-bandpass="wl-extras"]';
+export const ART_HOST_SELECTOR = '[data-bandpass="wl-art"]';
+
+const CAPPED_NOTE = "Tracks load when played";
+const FAILED_NOTE = "Could not load the tracks";
+
+export type CartState = "idle" | "pending" | "incart" | "owned" | "preorder" | "unpurchasable";
+
+export interface CardView {
+  tracks: Array<{ id: number; n: number; title: string; duration: number; price?: number }>;
+  trackCount?: number;
+  price?: number;
+  currency?: string;
+  loading: boolean;
+  status: "idle" | "loading" | "loaded" | "capped" | "failed";
+  cartState: CartState;
+  trackStates: Record<string, "idle" | "pending" | "incart" | "owned" | "none">;
+  cartError?: string;
+  playingTrackId?: number;
+  cover?: { playing: boolean } | null;
+  supporters: number | null;
+  artist: string;
+  artistUrl: string | null;
+  label?: string;
+  albumTitle: string;
+}
+
+export interface CardsDeps {
+  doc: Document;
+  container: HTMLElement;
+  cards(): GridCard[];
+  view(card: GridCard): CardView;
+  /** Injectable for tests; default: an IntersectionObserver with rootMargin "200%" marks
+      near, and a second with rootMargin "400%" whose exit marks far. */
+  near?(li: HTMLElement): "near" | "far" | "gone";
+  onPlayTrack(card: GridCard, trackId: number): void;
+  onBuyTrack(card: GridCard, trackId: number): void;
+  onAddToCart(card: GridCard): void;
+  onCover(card: GridCard): void;
+  onChip(card: GridCard): void;
+  getURL?(p: string): string;
+  coarse?: boolean;
+}
+
+export interface CardsHandle { scan(): void; refresh(card?: GridCard): void; mountedCount(): number; stop(): void }
+
+interface Entry {
+  card: GridCard;
+  extrasHost: HTMLElement;
+  extrasRoot: Root;
+  note: HTMLElement | null;
+  artHost: HTMLElement | null;
+  artRoot: Root | null;
+}
+
+/** The default proximity tracker: two IntersectionObservers over whatever cards are
+    handed to `observe`, so `near(li)` is a cheap synchronous lookup. */
+function createDefaultNear(onChange: () => void) {
+  const state = new Map<Element, "near" | "far">();
+  // Every classification change asks for one rescan, so cards mount as the person scrolls to them and not only when something else repaints.
+  const observedNear = typeof IntersectionObserver === "function" ? new IntersectionObserver((entries) => {
+    let changed = false;
+    for (const e of entries) if (e.isIntersecting && state.get(e.target) !== "near") { state.set(e.target, "near"); changed = true; }
+    if (changed) onChange();
+  }, { rootMargin: "200%" }) : null;
+  const observedFar = typeof IntersectionObserver === "function" ? new IntersectionObserver((entries) => {
+    let changed = false;
+    for (const e of entries) if (!e.isIntersecting && state.get(e.target) !== "far") { state.set(e.target, "far"); changed = true; }
+    if (changed) onChange();
+  }, { rootMargin: "400%" }) : null;
+  const observed = new WeakSet<Element>();
+  return {
+    near(li: HTMLElement): "near" | "far" | "gone" {
+      if (!li.isConnected) return "gone";
+      if (!observed.has(li)) {
+        observed.add(li);
+        observedNear?.observe(li);
+        observedFar?.observe(li);
+        return "far";
+      }
+      return state.get(li) ?? "far";
+    },
+    stop() {
+      observedNear?.disconnect();
+      observedFar?.disconnect();
+      state.clear();
+    },
+  };
+}
+
+export function startCards(deps: CardsDeps): CardsHandle {
+  const doc = deps.doc;
+  const roots = new Map<HTMLElement, Entry>();
+  let stopped = false;
+  let scanTimer: ReturnType<typeof setTimeout> | null = null;
+  const scheduleScan = () => { if (stopped || scanTimer) return; scanTimer = setTimeout(() => { scanTimer = null; if (!stopped) scan(); }, 0); };
+  const internal = deps.near ? null : createDefaultNear(scheduleScan);
+  const nearOf = deps.near ?? ((li: HTMLElement) => internal!.near(li));
+
+  const paintExtras = (entry: Entry) => {
+    const v = deps.view(entry.card);
+    const props = {
+      artist: v.artist,
+      artistUrl: typeof v.artistUrl === "string" ? v.artistUrl : undefined,
+      label: v.label,
+      tracks: v.tracks,
+      trackCount: v.trackCount,
+      currency: v.currency,
+      price: v.price,
+      cartState: v.cartState,
+      trackStates: v.trackStates,
+      playingTrackId: v.playingTrackId,
+      loading: v.status === "loading",
+      albumTitle: v.albumTitle,
+      cartError: v.cartError,
+      coarse: deps.coarse,
+      onPlayTrack: (t: { id?: number | string }) => deps.onPlayTrack(entry.card, Number(t.id)),
+      onBuyTrack: (t: { id?: number | string }) => deps.onBuyTrack(entry.card, Number(t.id)),
+      onAddToCart: () => deps.onAddToCart(entry.card),
+    };
+    try { flushSync(() => entry.extrasRoot.render(createElement(WishlistExtras, props))); } catch { /* the page keeps working */ }
+
+    const noteText = v.status === "capped" ? CAPPED_NOTE : v.status === "failed" ? FAILED_NOTE : null;
+    const shadow = entry.extrasHost.shadowRoot;
+    if (!shadow) return;
+    if (!noteText) {
+      if (entry.note) { entry.note.remove(); entry.note = null; }
+      return;
+    }
+    if (!entry.note) {
+      entry.note = doc.createElement("div");
+      shadow.append(entry.note);
+    }
+    entry.note.textContent = noteText;
+    Object.assign(entry.note.style, { font: `400 11.5px/1.4 ${BP.ui}`, color: BP.muted, padding: "5px 0" });
+  };
+
+  const paintArt = (entry: Entry) => {
+    if (!entry.artRoot) return;
+    const v = deps.view(entry.card);
+    const children: Array<ReturnType<typeof createElement>> = [];
+    if (v.supporters !== null) {
+      children.push(createElement(
+        "div",
+        { style: { pointerEvents: "auto" } },
+        createElement(StoryBadge, {
+          supporters: v.supporters,
+          corner: "top-left",
+          onClick: () => deps.onChip(entry.card),
+          label: `${v.supporters} supporters, show collectors`,
+        }),
+      ));
+    }
+    if (v.cover) {
+      children.push(createElement(
+        "div",
+        { style: { pointerEvents: "auto", position: "absolute", inset: 0 } },
+        createElement(NowPlayingCover, {
+          playing: v.cover.playing,
+          onClick: () => deps.onCover(entry.card),
+          label: v.cover.playing ? "Pause" : "Play",
+        }),
+      ));
+    }
+    try {
+      flushSync(() => entry.artRoot!.render(createElement(
+        "div",
+        { style: { position: "relative", width: "100%", height: "100%", pointerEvents: "none" } },
+        ...children,
+      )));
+    } catch { /* the page keeps working */ }
+  };
+
+  const mount = (card: GridCard) => {
+    treatCard(card, true);
+
+    const extrasHost = doc.createElement("div");
+    extrasHost.setAttribute("data-bandpass", "wl-extras");
+    const extrasRoot = createRoot(extrasHost.attachShadow({ mode: "open" }));
+    if (card.tagline) card.tagline.before(extrasHost);
+    else card.details.prepend(extrasHost);
+
+    let artHost: HTMLElement | null = null;
+    let artRoot: Root | null = null;
+    if (card.art) {
+      artHost = doc.createElement("div");
+      artHost.setAttribute("data-bandpass", "wl-art");
+      Object.assign(artHost.style, { position: "absolute", inset: "0px", zIndex: "2", pointerEvents: "none" });
+      artRoot = createRoot(artHost.attachShadow({ mode: "open" }));
+      card.art.append(artHost);
+    }
+
+    const entry: Entry = { card, extrasHost, extrasRoot, note: null, artHost, artRoot };
+    roots.set(card.li, entry);
+    paintExtras(entry);
+    paintArt(entry);
+  };
+
+  const unmount = (li: HTMLElement) => {
+    const entry = roots.get(li);
+    if (!entry) return;
+    try { entry.extrasRoot.unmount(); } catch { /* stale */ }
+    try { entry.artRoot?.unmount(); } catch { /* stale */ }
+    entry.extrasHost.remove();
+    entry.artHost?.remove();
+    roots.delete(li);
+    treatCard(entry.card, false);
+  };
+
+  const scan = () => {
+    if (stopped) return;
+    try {
+      const ownExtras = new Set(Array.from(roots.values(), (r) => r.extrasHost));
+      const ownArt = new Set(Array.from(roots.values(), (r) => r.artHost).filter((h): h is HTMLElement => h !== null));
+      for (const h of deps.container.querySelectorAll<HTMLElement>(EXTRAS_HOST_SELECTOR)) if (!ownExtras.has(h)) h.remove();
+      for (const h of deps.container.querySelectorAll<HTMLElement>(ART_HOST_SELECTOR)) if (!ownArt.has(h)) h.remove();
+
+      for (const li of Array.from(roots.keys())) if (!li.isConnected) unmount(li);
+
+      const cards = deps.cards();
+      const seen = new Set<HTMLElement>();
+      for (const card of cards) {
+        seen.add(card.li);
+        const state = nearOf(card.li);
+        const mounted = roots.has(card.li);
+        if (state === "gone") { if (mounted) unmount(card.li); continue; }
+        if (state === "near") { if (!mounted) mount(card); }
+        else if (mounted) unmount(card.li);
+      }
+      for (const li of Array.from(roots.keys())) if (!seen.has(li)) unmount(li);
+    } catch { /* never reaches the page */ }
+  };
+
+  const refresh = (card?: GridCard) => {
+    if (card) {
+      const entry = roots.get(card.li);
+      if (!entry) return;
+      entry.card = card;
+      paintExtras(entry);
+      paintArt(entry);
+      return;
+    }
+    for (const entry of roots.values()) { paintExtras(entry); paintArt(entry); }
+  };
+
+  return {
+    scan,
+    refresh,
+    mountedCount: () => roots.size,
+    stop() {
+      stopped = true;
+      if (scanTimer) { clearTimeout(scanTimer); scanTimer = null; }
+      for (const li of Array.from(roots.keys())) unmount(li);
+      internal?.stop();
+      for (const h of deps.container.querySelectorAll<HTMLElement>(`${EXTRAS_HOST_SELECTOR}, ${ART_HOST_SELECTOR}`)) h.remove();
+    },
+  };
+}

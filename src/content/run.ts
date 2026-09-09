@@ -7,6 +7,8 @@ import { PageState, PageStateRequest } from "../messages";
 import { getSettings, onSettingsChanged } from "../storage/settings";
 import { readPageData } from "../host/pagedata";
 import { startFeedData, type FeedDataHandles } from "../feed/wiring";
+import { isFanPageUrl, readFanPageData } from "../host/fanpage";
+import { startFanPage, type FanPageHandles } from "../wishlist/wiring";
 import { watchHostAudio } from "../player/hostWatch";
 
 export interface Controller {
@@ -70,6 +72,20 @@ export async function startBandpass(doc: Document, loc: URL | Location, getURL: 
   const controller: Controller = { state: () => state(), stop: cleanup };
 
   try {
+    // The person's own fan page (005): the wishlist and collection grids get the toolbar, the cards and the player.
+    const fanData = isFanPageUrl(loc) ? readFanPageData(doc) : null;
+    if (fanData) {
+      let fan: FanPageHandles | null = null;
+      const mountFan = (s: { background: boolean }) => { if (!fan) fan = startFanPage(doc, { enabled: true, background: s.background }, fanData, getURL, { alive, onDead: () => { debug("extension context gone; tearing down"); cleanup(); } }); else fan.setBackground(s.background); };
+      const unmountFan = () => { fan?.stop(); fan = null; };
+      cleanups.push(unmountFan);
+      let wantedFan: { enabled: boolean; background: boolean } | null = null;
+      const applyFan = (s: { enabled: boolean; background: boolean }) => { if (s.enabled) mountFan(s); else unmountFan(); };
+      cleanups.push(onSettingsChanged((s) => { if (!alive()) { cleanup(); return; } wantedFan = s; applyFan(s); }));
+      const s0 = await getSettings();
+      applyFan(wantedFan ?? s0);
+      return controller;
+    }
     if (!isFeedUrl(loc)) {
       // Any other bandcamp.com page: only the watcher that pauses Bandpass when Bandcamp's player starts (004 AC-3).
       let stopWatch: (() => void) | null = null;

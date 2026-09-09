@@ -13,6 +13,7 @@ import { markSeen } from "../src/feed/seenStore";
 import { parseFeedUpdates } from "../src/host/stories";
 import { PLAYER_KEY, PlayerWorker } from "../src/worker/player";
 import { PlayerRecord } from "../src/messages";
+import { CartFlow } from "../src/player/cartFlow";
 
 const td = JSON.parse(readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/tralbum-details.json"), "utf8"));
 const initial = JSON.parse(readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/supporters-initial.json"), "utf8"));
@@ -20,6 +21,7 @@ const fu = JSON.parse(readFileSync(path.resolve(process.cwd(), "src/host/__fixtu
 
 vi.mock("../src/host/http", () => ({
   bandcampFetch: vi.fn(async (p: string) => {
+    if (p === "/cart/cb") return { ok: true, value: { req: "add", id: 7, sync_num: 3, unit_price: 9.5, item_title: "DISTINCTIVE TITLE" } };
     if (p.endsWith("/initial")) return { ok: true, value: { ...initial, more_thumbs_available: false, thumbs: initial.thumbs.map((t: object) => ({ ...t, name: "DISTINCTIVE NAME", username: "distinctive_user", token: "SECRET-TOKEN-VALUE", why: "A distinctive buyer comment", image_id: 424242 })) } };
     return { ok: false, failure: { kind: "http", status: 500 } };
   }),
@@ -60,8 +62,14 @@ describe("storage hygiene after a session (002 AC-8, AC-15; 003 AC-18)", () => {
     for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0));
     feedCb!({ type: "command", command: { command: "queue", item: { trackId: 9, albumId: 2, bandId: 3, title: "Q", artist: "A", artId: 4, duration: 10, num: 1 } } });
     for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0));
+    // The cart memory (005): one add through the shared flow leaves keys and times only, under the session id.
+    const cart = new CartFlow({ fanId: 1 });
+    await cart.load();
+    expect((await cart.add({ key: "a5", itemType: "a", itemId: 5, bandId: 3, unitPrice: 9.5, currency: "USD" })).ok).toBe(true);
     const all = await fakeBrowser.storage.local.get(null);
     const json = JSON.stringify(all);
+    for (const bad of [/unit_price/, /9\.5/, /item_title/, /USD/, /band_id/, /DISTINCTIVE/]) expect(JSON.stringify(all["cart:1"]), String(bad)).not.toMatch(bad);
+    expect(all["cart:1"]).toMatchObject({ version: 1, items: { a5: expect.any(Number) }, pending: {}, syncNum: 3 });
     for (const bad of [/streaming_url/, /stream_redirect/, /https?:/, /username/, /"about"/, /"credits"/, /"bio"/, /email/, /SECRET-TOKEN/, /SECRET-STREAM/, /SIGNATURE/, /bcbits/, /crumb/, /buyer comment/, /424242/, /"token"/, /"why"/, /image_id/]) expect(json, String(bad)).not.toMatch(bad);
     // The walk keeps no name or title from Bandcamp; the player record keeps the titles the drawers show, and nothing else.
     const { [PLAYER_KEY]: player, ...rest } = all as Record<string, unknown>;
@@ -69,6 +77,6 @@ describe("storage hygiene after a session (002 AC-8, AC-15; 003 AC-18)", () => {
     const rec = PlayerRecord.safeParse(player);
     expect(rec.success).toBe(true);
     expect(rec.success && rec.data.queue.length).toBe(1);
-    expect(Object.keys(all).sort()).toEqual(["collection:1", "collectors:a429290614", "player", "release:a" + r.value.id, "scheduler", "seen:1", "selection:1", "session", "settings", "walk:1"].sort());
+    expect(Object.keys(all).sort()).toEqual(["cart:1", "collection:1", "collectors:a429290614", "player", "release:a" + r.value.id, "scheduler", "seen:1", "selection:1", "session", "settings", "walk:1"].sort());
   });
 });

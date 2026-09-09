@@ -1,0 +1,256 @@
+// 005 D2: per-card wishlist/collection treatment. Pattern mirrors
+// src/marks/artMarks.test.ts (a stubbed IntersectionObserver, foreign-host cleanup)
+// and src/wishlist/enrichment.test.ts (a minimal GridCard builder). `near` is
+// injected here so mount/unmount transitions are driven directly, as the interface
+// allows.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { GridCard } from "../host/fanpage";
+import { ART_HOST_SELECTOR, EXTRAS_HOST_SELECTOR, startCards, type CardsDeps, type CardView } from "./cards";
+
+let seq = 0;
+function makeCard(): GridCard {
+  const li = document.createElement("li");
+  li.className = "collection-item-container";
+  const art = document.createElement("div");
+  art.className = "collection-item-art-container";
+  const details = document.createElement("div");
+  details.className = "item-details-container";
+  const tagline = document.createElement("div");
+  tagline.className = "collection-item-fav-track";
+  tagline.textContent = "Featured";
+  const actions = document.createElement("div");
+  actions.className = "collection-item-actions";
+  const collectedByHeader = document.createElement("div");
+  collectedByHeader.className = "collected-by-header";
+  details.append(tagline, actions, collectedByHeader);
+  li.append(art, details);
+  document.body.append(li);
+  const id = ++seq;
+  const playAnchor = document.createElement("a");
+  return {
+    li, key: `a${id}`, type: "a", tralbumId: id, bandId: 1, art,
+    storyType: "wl", fanId: 0, fanName: "", fanImage: null, supportedBy: null, supportedByHeader: null,
+    playButton: null, featuredTrackId: 0, collect: actions, collectList: null, itemUrl: null,
+    title: "", artist: "", artId: 0,
+    playAnchor, details, tagline, actions, collectedByHeader, alsoLink: null,
+    purchasableAttr: true, ownedAttr: false, supportersFromLine: null,
+  };
+}
+
+const view = (over: Partial<CardView> = {}): CardView => ({
+  tracks: [{ id: 1, n: 1, title: "One", duration: 90 }],
+  trackCount: 1, loading: false, status: "loaded", cartState: "idle", trackStates: {},
+  supporters: 5, artist: "Band", artistUrl: "https://band.bandcamp.com", albumTitle: "LP",
+  ...over,
+});
+
+describe("startCards (005 D2)", () => {
+  let deps: CardsDeps & { onPlayTrack: ReturnType<typeof vi.fn<CardsDeps["onPlayTrack"]>>; onBuyTrack: ReturnType<typeof vi.fn<CardsDeps["onBuyTrack"]>>; onAddToCart: ReturnType<typeof vi.fn<CardsDeps["onAddToCart"]>>; onCover: ReturnType<typeof vi.fn<CardsDeps["onCover"]>>; onChip: ReturnType<typeof vi.fn<CardsDeps["onChip"]>> };
+  let cardList: GridCard[];
+  let states: Map<HTMLElement, "near" | "far" | "gone">;
+  let viewFor: Map<string, CardView>;
+
+  beforeEach(() => {
+    seq = 0;
+    document.body.innerHTML = "";
+    cardList = [];
+    states = new Map();
+    viewFor = new Map();
+    deps = {
+      doc: document,
+      container: document.body,
+      cards: () => cardList,
+      view: (c) => viewFor.get(c.key) ?? view(),
+      near: (li) => states.get(li) ?? "near",
+      onPlayTrack: vi.fn<CardsDeps["onPlayTrack"]>(),
+      onBuyTrack: vi.fn<CardsDeps["onBuyTrack"]>(),
+      onAddToCart: vi.fn<CardsDeps["onAddToCart"]>(),
+      onCover: vi.fn<CardsDeps["onCover"]>(),
+      onChip: vi.fn<CardsDeps["onChip"]>(),
+    };
+  });
+  afterEach(() => { document.body.innerHTML = ""; });
+
+  it("mounts the extras host before the tagline and the art host on the art with the three inline styles set", () => {
+    const card = makeCard();
+    cardList = [card];
+    const h = startCards(deps);
+    h.scan();
+    const extras = card.details.querySelector<HTMLElement>(EXTRAS_HOST_SELECTOR)!;
+    expect(extras).not.toBeNull();
+    expect(extras.nextElementSibling).toBe(card.tagline);
+    expect(extras.shadowRoot!.textContent).toContain("Band");
+    const art = card.art!.querySelector<HTMLElement>(ART_HOST_SELECTOR)!;
+    expect(art).not.toBeNull();
+    expect(art.style.position).toBe("absolute");
+    expect(art.style.inset).toBe("0px");
+    expect(art.style.zIndex).toBe("2");
+    expect(art.style.pointerEvents).toBe("none");
+    expect(card.actions!.style.visibility).toBe("visible");
+    expect(card.tagline!.style.display).toBe("none");
+    h.stop();
+  });
+
+  it("mounts extras as the first child of details when there is no tagline", () => {
+    const card = makeCard();
+    card.tagline!.remove();
+    (card as { tagline: HTMLElement | null }).tagline = null;
+    cardList = [card];
+    const h = startCards(deps);
+    h.scan();
+    const extras = card.details.querySelector<HTMLElement>(EXTRAS_HOST_SELECTOR)!;
+    expect(card.details.firstElementChild).toBe(extras);
+    h.stop();
+  });
+
+  it("re-renders in place on refresh without remounting", () => {
+    const card = makeCard();
+    cardList = [card];
+    viewFor.set(card.key, view({ artist: "Band" }));
+    const h = startCards(deps);
+    h.scan();
+    const extrasBefore = card.details.querySelector(EXTRAS_HOST_SELECTOR);
+    viewFor.set(card.key, view({ artist: "Other Band" }));
+    h.refresh(card);
+    const extrasAfter = card.details.querySelector(EXTRAS_HOST_SELECTOR);
+    expect(extrasAfter).toBe(extrasBefore);
+    expect(extrasAfter!.shadowRoot!.textContent).toContain("Other Band");
+    h.stop();
+  });
+
+  it("unmounts a far card and removes its inline styles", () => {
+    const card = makeCard();
+    cardList = [card];
+    const h = startCards(deps);
+    h.scan();
+    expect(h.mountedCount()).toBe(1);
+    states.set(card.li, "far");
+    h.scan();
+    expect(h.mountedCount()).toBe(0);
+    expect(card.details.querySelector(EXTRAS_HOST_SELECTOR)).toBeNull();
+    expect(card.art!.querySelector(ART_HOST_SELECTOR)).toBeNull();
+    expect(card.actions!.getAttribute("style")).toBeNull();
+    expect(card.tagline!.getAttribute("style")).toBeNull();
+    h.stop();
+  });
+
+  it("cleans up a removed li on the next scan", () => {
+    const card = makeCard();
+    cardList = [card];
+    const h = startCards(deps);
+    h.scan();
+    expect(h.mountedCount()).toBe(1);
+    card.li.remove();
+    cardList = [];
+    h.scan();
+    expect(h.mountedCount()).toBe(0);
+    h.stop();
+  });
+
+  it("the chip is a button that calls onChip", () => {
+    const card = makeCard();
+    cardList = [card];
+    const h = startCards(deps);
+    h.scan();
+    const art = card.art!.querySelector<HTMLElement>(ART_HOST_SELECTOR)!;
+    const btn = art.shadowRoot!.querySelector<HTMLButtonElement>("button")!;
+    expect(btn.getAttribute("aria-label")).toBe("5 supporters, show collectors");
+    btn.click();
+    expect(deps.onChip).toHaveBeenCalledWith(card);
+    h.stop();
+  });
+
+  it("the cover appears only with view.cover", () => {
+    const card = makeCard();
+    cardList = [card];
+    viewFor.set(card.key, view({ cover: null }));
+    const h = startCards(deps);
+    h.scan();
+    let art = card.art!.querySelector<HTMLElement>(ART_HOST_SELECTOR)!;
+    expect(art.shadowRoot!.querySelector("[aria-label='Pause'],[aria-label='Play']")).toBeNull();
+    viewFor.set(card.key, view({ cover: { playing: true } }));
+    h.refresh(card);
+    art = card.art!.querySelector<HTMLElement>(ART_HOST_SELECTOR)!;
+    const cover = art.shadowRoot!.querySelector<HTMLButtonElement>("[aria-label='Pause']")!;
+    expect(cover).not.toBeNull();
+    cover.click();
+    expect(deps.onCover).toHaveBeenCalledWith(card);
+    h.stop();
+  });
+
+  it("clicking a track row calls onPlayTrack with the id", () => {
+    const card = makeCard();
+    cardList = [card];
+    viewFor.set(card.key, view({ tracks: [{ id: 42, n: 1, title: "Song", duration: 61 }] }));
+    const h = startCards(deps);
+    h.scan();
+    const extras = card.details.querySelector<HTMLElement>(EXTRAS_HOST_SELECTOR)!;
+    const row = extras.shadowRoot!.querySelector<HTMLButtonElement>("button[aria-label^='1. Song']")!;
+    row.click();
+    expect(deps.onPlayTrack).toHaveBeenCalledWith(card, 42);
+    h.stop();
+  });
+
+  it("zero cards mounts nothing", () => {
+    cardList = [];
+    const h = startCards(deps);
+    h.scan();
+    expect(h.mountedCount()).toBe(0);
+    expect(document.querySelectorAll(`${EXTRAS_HOST_SELECTOR}, ${ART_HOST_SELECTOR}`).length).toBe(0);
+    h.stop();
+  });
+
+  it("the capped and failed notes render", () => {
+    const card = makeCard();
+    cardList = [card];
+    viewFor.set(card.key, view({ status: "capped", loading: false }));
+    const h = startCards(deps);
+    h.scan();
+    let extras = card.details.querySelector<HTMLElement>(EXTRAS_HOST_SELECTOR)!;
+    expect(extras.shadowRoot!.textContent).toContain("Tracks load when played");
+    viewFor.set(card.key, view({ status: "failed", loading: false }));
+    h.refresh(card);
+    extras = card.details.querySelector<HTMLElement>(EXTRAS_HOST_SELECTOR)!;
+    expect(extras.shadowRoot!.textContent).toContain("Could not load the tracks");
+    h.stop();
+  });
+
+  it("stop leaves no [data-bandpass] and no style attribute on the tagline, actions or collected header", () => {
+    const card = makeCard();
+    cardList = [card];
+    const h = startCards(deps);
+    h.scan();
+    h.stop();
+    expect(document.querySelectorAll(`${EXTRAS_HOST_SELECTOR}, ${ART_HOST_SELECTOR}`).length).toBe(0);
+    expect(card.tagline!.getAttribute("style")).toBeNull();
+    expect(card.actions!.getAttribute("style")).toBeNull();
+    expect(card.collectedByHeader!.getAttribute("style")).toBeNull();
+  });
+
+  it("removes a foreign host bearing our attribute that we did not mount", () => {
+    const stray = document.createElement("div");
+    stray.setAttribute("data-bandpass", "wl-extras");
+    document.body.append(stray);
+    cardList = [];
+    const h = startCards(deps);
+    h.scan();
+    expect(document.body.contains(stray)).toBe(false);
+    h.stop();
+  });
+
+  it("with the default tracker, a card the observer later reports near mounts on its own, without another scan from the caller", async () => {
+    const callbacks: Array<(e: unknown[]) => void> = [];
+    vi.stubGlobal("IntersectionObserver", class { cb: (e: unknown[]) => void; constructor(cb: (e: unknown[]) => void) { this.cb = cb; callbacks.push(cb); } observe() {} unobserve() {} disconnect() {} });
+    try {
+      const card = makeCard(); cardList = [card];
+      const { near: _near, ...rest } = deps; void _near;
+      const h = startCards(rest);
+      h.scan();
+      expect(h.mountedCount()).toBe(0);
+      for (const cb of callbacks) cb([{ target: card.li, isIntersecting: true }]);
+      await new Promise((r) => setTimeout(r, 0));
+      expect(h.mountedCount()).toBe(1);
+      h.stop();
+    } finally { vi.unstubAllGlobals(); }
+  });
+});

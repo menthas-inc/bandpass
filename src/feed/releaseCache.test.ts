@@ -31,4 +31,12 @@ describe("releaseCache", () => {
     expect(keys).not.toContain("a1");
     expect(keys).toContain("a9999");
   });
+
+  it("keeps the release's price, currency, purchasable flag and the tracks' prices across a write and a read (005)", async () => {
+    const r: Release = { ...rel(7), price: 9.5, currency: "EUR", purchasable: false, tracks: [{ id: 1, title: "t", duration: 100, num: 1, price: 1.5 }] };
+    await putRelease(r, 1_000);
+    const back = await getRelease("a7", 2_000);
+    expect(back).toMatchObject({ price: 9.5, currency: "EUR", purchasable: false });
+    expect(back?.tracks[0]?.price).toBe(1.5);
+  });
 });

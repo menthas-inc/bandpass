@@ -1,0 +1,120 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fakeBrowser } from "wxt/testing/fake-browser";
+import { findFanContainer, readFanPageData } from "../host/fanpage";
+import { putRelease } from "../feed/releaseCache";
+import type { Release } from "../host/release";
+import { TOOLBAR_HOST_SELECTOR } from "./toolbar";
+import { EXTRAS_HOST_SELECTOR, ART_HOST_SELECTOR } from "./cards";
+import { startFanPage, type FanPageHandles } from "./wiring";
+
+const fx = (f: string) => readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__", f), "utf8");
+const blob = fx("wishlist-pagedata.json");
+
+class FakePort {
+  sent: unknown[] = []; cbs: Array<(m: unknown) => void> = []; dcs: Array<() => void> = [];
+  postMessage(m: unknown) { this.sent.push(m); }
+  onMessage = { addListener: (cb: (m: unknown) => void) => { this.cbs.push(cb); } };
+  onDisconnect = { addListener: (cb: () => void) => { this.dcs.push(cb); } };
+  disconnect() {}
+  receive(m: unknown) { for (const cb of this.cbs) cb(m); }
+  types() { return this.sent.map((m) => (m as { type: string }).type); }
+  last<T>(t: string) { return this.sent.filter((m) => (m as { type: string }).type === t).at(-1) as T; }
+}
+const adds: unknown[] = [];
+vi.mock("../host/cart", async (orig) => ({ ...(await orig<typeof import("../host/cart")>()), addToCart: vi.fn(async (item: unknown) => { adds.push(item); return { ok: true, value: { id: 1, syncNum: 2 } }; }) }));
+// The play-time release call, answered from memory: the run and the item message are what is under test, not the network.
+vi.mock("../host/streams", async (orig) => ({ ...(await orig<typeof import("../host/streams")>()), fetchStreams: vi.fn(async (type: "a" | "t", id: number, bandId: number) => ({ ok: true, value: { type, id, albumId: id, bandId, title: "Rel", artist: "Band", artId: 1, label: "", releaseDate: 0, featuredTrackId: 101, streamingLimit: 0, releaseUrl: null, price: 7, currency: "USD", purchasable: true, tracks: [101, 102, 103].map((tid, i) => ({ id: tid, num: i + 1, title: ["One", "Two", "Three"][i]!, duration: 100 - i * 10, streamable: true, url: `https://t4.bcbits.com/stream/x/mp3-128/${tid}`, price: 1 })) } })) }));
+const releaseFor = (key: string, id: number, bandId: number): Release => ({ key, type: "a", id, albumId: id, bandId, title: "Rel", artist: "Band", trackCount: 3, artId: 1, label: "", releaseDate: 0, price: 7, currency: "USD", purchasable: true, tracks: [{ id: 101, title: "One", duration: 100, num: 1, price: 1 }, { id: 102, title: "Two", duration: 90, num: 2, price: 1 }, { id: 103, title: "Three", duration: 80, num: 3, price: 1 }] });
+const tick = (n = 4) => Array.from({ length: n }).reduce<Promise<void>>((p) => p.then(() => new Promise((r) => setTimeout(r, 0))), Promise.resolve());
+
+describe("startFanPage (005 D4, D5, D6)", () => {
+  let port: FakePort; let handles: FanPageHandles | null = null;
+  beforeEach(async () => {
+    fakeBrowser.reset(); adds.length = 0;
+    await fakeBrowser.storage.local.set({ session: { id: "s1", startedAt: 1 } });
+    // Every card is on screen at once: the observer reports each one as soon as it is observed.
+    vi.stubGlobal("IntersectionObserver", class { cb: (e: unknown[]) => void; constructor(cb: (e: unknown[]) => void) { this.cb = cb; } observe(el: Element) { this.cb([{ target: el, isIntersecting: true, intersectionRatio: 1 }]); } unobserve() {} disconnect() {} });
+    vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+    document.body.innerHTML = `<div id="pagedata" data-blob='${blob.replace(/'/g, "&#39;")}'></div>` + fx("wishlist.html");
+    port = new FakePort();
+  });
+  afterEach(() => { handles?.stop(); handles = null; document.body.innerHTML = ""; });
+  const start = (over: Record<string, unknown> = {}) => {
+    const data = readFanPageData(document)!;
+    handles = startFanPage(document, { enabled: true, background: false }, data, (p) => p, { connect: () => port as never, near: () => "near", ...over });
+    return handles;
+  };
+
+  it("mounts the toolbar and treats every card of the active grid; Play all starts a run of the grid, expanded, from the first card's first track", async () => {
+    start();
+    await tick();
+    expect(document.querySelectorAll(TOOLBAR_HOST_SELECTOR).length).toBe(1);
+    expect(document.querySelectorAll(EXTRAS_HOST_SELECTOR).length).toBe(10);
+    expect(document.querySelectorAll(ART_HOST_SELECTOR).length).toBe(10);
+    const tagline = document.querySelector<HTMLElement>(".collection-item-fav-track")!;
+    expect(tagline.style.display).toBe("none");
+    const sr = document.querySelector(TOOLBAR_HOST_SELECTOR)!.shadowRoot!;
+    expect(sr.textContent).toContain("10");
+    (Array.from(sr.querySelectorAll("button")).find((b) => /Play all/.test(b.textContent ?? "")) as HTMLElement).click();
+    await tick(10);
+    const play = port.last<{ run: Array<{ key: string }>; cursor: number; expand?: boolean }>("play");
+    expect(play).toBeTruthy();
+    expect(play.expand).toBe(true);
+    expect(play.cursor).toBe(0);
+    expect(play.run.length).toBe(10);
+  });
+  it("a track row press plays that card from that track; the playing card carries the cover; the toolbar reads Pause all and playing n of k", async () => {
+    const container = findFanContainer(document)!;
+    const first = container.querySelector<HTMLElement>("li.collection-item-container")!;
+    const key = `a${first.dataset.tralbumid}`;
+    await putRelease(releaseFor(key, Number(first.dataset.tralbumid), Number(first.dataset.bandid)));
+    start();
+    await tick(6);
+    const extras = first.querySelector(EXTRAS_HOST_SELECTOR)!.shadowRoot!;
+    (extras.querySelector("button[aria-label^='2. Two']") as HTMLElement).click();
+    await tick(10);
+    const play = port.last<{ current: { trackId: number; storyKey: string }; expand?: boolean }>("play");
+    expect(play.current.trackId).toBe(102);
+    expect(play.current.storyKey).toBe(key);
+    port.receive({ type: "state", view: { current: { ...play.current, albumId: 1, bandId: 1, title: "Two", artist: "Band", album: "Rel", artId: 1, duration: 90, num: 2, tracks: [{ trackId: 101, albumId: 1, bandId: 1, title: "One", artist: "Band", artId: 1, duration: 100, num: 1 }, { trackId: 102, albumId: 1, bandId: 1, title: "Two", artist: "Band", artId: 1, duration: 90, num: 2 }, { trackId: 103, albumId: 1, bandId: 1, title: "Three", artist: "Band", artId: 1, duration: 80, num: 3 }] }, position: 0, duration: 90, buffered: 0, playing: true, busy: false, restored: false, needsFeed: false, note: null, queue: [], run: { length: 10, cursor: 0, expand: true }, history: [], upcoming: [] } });
+    await tick(4);
+    expect(first.querySelector(ART_HOST_SELECTOR)!.shadowRoot!.querySelector("button[aria-label='Pause']")).not.toBeNull();
+    expect(extras.querySelector("button[aria-current='true']")!.getAttribute("aria-label")).toMatch(/^2\. Two/);
+    const sr = document.querySelector(TOOLBAR_HOST_SELECTOR)!.shadowRoot!;
+    expect(sr.textContent).toContain("Pause all");
+    expect(sr.textContent).toMatch(/playing\s*2\s*of\s*3/);
+  });
+  it("add to cart posts the release at its minimum through the shared flow and the row reads In cart; a track buy posts the track; owned cards get no cart row", async () => {
+    const container = findFanContainer(document)!;
+    const cards = Array.from(container.querySelectorAll<HTMLElement>("li.collection-item-container"));
+    const first = cards[0]!;
+    const key = `a${first.dataset.tralbumid}`;
+    await putRelease(releaseFor(key, Number(first.dataset.tralbumid), Number(first.dataset.bandid)));
+    start();
+    await tick(6);
+    const extras = first.querySelector(EXTRAS_HOST_SELECTOR)!.shadowRoot!;
+    const add = Array.from(extras.querySelectorAll("button")).find((b) => /^Add to cart/.test(b.textContent ?? ""))!;
+    expect(add.textContent).toContain("$7");
+    add.click();
+    await tick(8);
+    expect(adds.length).toBe(1);
+    expect(adds[0]).toMatchObject({ itemType: "a", itemId: Number(first.dataset.tralbumid), unitPrice: 7, currency: "USD" });
+    expect(Array.from(extras.querySelectorAll("button")).some((b) => /^In cart/.test(b.textContent ?? ""))).toBe(true);
+    expect(extras.querySelector("a[href='https://bandcamp.com/cart']")).not.toBeNull();
+    // the release is in the cart: no track offers a buy any more
+    expect(extras.querySelector("button[aria-label^='Add ']")).toBeNull();
+    // an owned card (the fourth) has no cart row at all
+    const owned = cards[3]!.querySelector(EXTRAS_HOST_SELECTOR)!.shadowRoot!;
+    expect(Array.from(owned.querySelectorAll("button")).some((b) => /cart/i.test(b.textContent ?? ""))).toBe(false);
+  });
+  it("stop removes the toolbar, every host and every inline style, and disconnects the player", async () => {
+    const h = start();
+    await tick();
+    h.stop();
+    expect(document.querySelectorAll("[data-bandpass]").length).toBe(0);
+    for (const sel of [".collection-item-fav-track", ".collection-item-actions", ".collected-by-header"]) for (const el of document.querySelectorAll<HTMLElement>(sel)) expect(el.getAttribute("style") ?? "", sel).toBe("");
+    handles = null;
+  });
+});
