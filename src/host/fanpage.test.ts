@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { Window } from "happy-dom";
-import { activeGrid, activeGridWidth, artistUrl, findFanContainer, gridCards, interceptGridPlay, isFanPageUrl, isOwnPage, observeGrids, pressCollectors, readFanPageData, toolbarAnchor, treatCard, collectorsOpen, extrasAnchor } from "./fanpage";
+import { activeGrid, artistUrl, findFanContainer, gridCards, interceptGridPlay, isFanPageUrl, isOwnPage, observeGrids, pressCollectors, readFanPageData, treatCard, collectorsOpen, extrasAnchor } from "./fanpage";
 
 const fx = (f: string) => readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__", f), "utf8");
 function page(html = fx("wishlist.html"), url = "https://bandcamp.com/fan/wishlist", blob?: string) {
@@ -119,39 +119,6 @@ describe("the grids (005 AC-1)", () => {
   });
 });
 
-describe("toolbarAnchor, activeGridWidth (005 review)", () => {
-  it("anchors inside #grids immediately before the first div.grid, and never inside #grid-tabs-sticky", () => {
-    const doc = page();
-    const root = findFanContainer(doc)!;
-    const anchor = toolbarAnchor(root)!;
-    expect(anchor).not.toBeNull();
-    expect(anchor.parent.id).toBe("grids");
-    expect((anchor.before as HTMLElement).id).toBe("collection-grid");
-    const sticky = root.querySelector("#grid-tabs-sticky")!;
-    expect(sticky.contains(anchor.parent)).toBe(false);
-    expect(sticky.contains(anchor.before!)).toBe(false);
-  });
-  it("falls back to before the first div.grid when #grids is absent, and is null with no div.grid at all", () => {
-    const doc = page();
-    const root = findFanContainer(doc)!;
-    const grids = root.querySelector("#grids")!;
-    grids.replaceWith(...Array.from(grids.childNodes));
-    const anchor = toolbarAnchor(root)!;
-    expect((anchor.before as HTMLElement).id).toBe("collection-grid");
-    expect(anchor.parent).toBe(root);
-    for (const grid of Array.from(root.querySelectorAll("div.grid"))) grid.remove();
-    expect(toolbarAnchor(root)).toBeNull();
-  });
-  it("activeGridWidth reads the active grid's list width, 0 when it cannot measure", () => {
-    const doc = page();
-    const root = findFanContainer(doc)!;
-    const list = root.querySelector<HTMLElement>("#wishlist-items-container > ol.collection-grid")!;
-    list.getBoundingClientRect = () => ({ width: 640, left: 0, top: 0, right: 640, bottom: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
-    expect(activeGridWidth(root)).toBe(640);
-    list.getBoundingClientRect = () => ({ width: 0, left: 0, top: 0, right: 0, bottom: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
-    expect(activeGridWidth(root)).toBe(0);
-  });
-});
 
 describe("gridCards (005 AC-2, AC-4, AC-9)", () => {
   it("reads every card off Bandcamp's own attributes: the a/t code from data-tralbumtype, the parts the treatment touches, the count from the collections line", () => {

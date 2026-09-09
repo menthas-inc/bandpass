@@ -125,9 +125,6 @@ const ACTIVE_WRAPPER = "div.grid.active";
 const LIST = ".collection-items > ol.collection-grid";
 /** The grids Bandpass treats; the other tabs are people, genres and playlists. */
 const TREATED_TABS = new Set(["collection", "wishlist"]);
-const GRIDS = "#grids";
-const GRID_TABS_STICKY = "#grid-tabs-sticky";
-const GRID = ":scope > div.grid";
 
 export function findFanContainer(root: ParentNode): HTMLElement | null {
   return root.querySelector<HTMLElement>(CONTAINER);
@@ -145,29 +142,6 @@ export function activeGrid(container: HTMLElement): { tab: string; list: HTMLOLi
   const wrapper = wrappers.find((w) => w.id.startsWith(tab)) ?? wrappers[0];
   const list = wrapper?.querySelector<HTMLOListElement>(LIST) ?? null;
   return list ? { tab, list } : null;
-}
-
-/** The active grid's list width in CSS px, 0 when it cannot be measured (005 D1). */
-export function activeGridWidth(container: HTMLElement): number {
-  const w = activeGrid(container)?.list.getBoundingClientRect().width ?? 0;
-  return w > 0 ? Math.round(w) : 0;
-}
-
-/**
- * Where the toolbar mounts (005 host-page review): inside `#grids`, immediately before the
- * first `div.grid`, i.e. right after `div.grid-tabs-anchor` -- never inside `#grid-tabs-sticky`,
- * which Bandcamp makes `position: fixed` once the person scrolls past the tabs (mounting there
- * was the bug: the toolbar rode along and stuck to the top of the page). Falls back to before
- * the first `div.grid` under the container when `#grids` is absent; null when there is no
- * `div.grid` to anchor to at all.
- */
-export function toolbarAnchor(container: HTMLElement): { parent: HTMLElement; before: Element | null } | null {
-  const scope = container.querySelector<HTMLElement>(GRIDS) ?? container;
-  const firstGrid = scope.querySelector<HTMLElement>(GRID);
-  if (!firstGrid || !firstGrid.parentElement) return null;
-  const sticky = container.querySelector<HTMLElement>(GRID_TABS_STICKY);
-  if (sticky && sticky.contains(firstGrid)) return null; // defensive: never inside the sticky bar
-  return { parent: firstGrid.parentElement, before: firstGrid };
 }
 
 /** One observer on the container: wrappers' class flips and cards added to any list; debounced. */

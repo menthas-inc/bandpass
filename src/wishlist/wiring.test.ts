@@ -5,7 +5,6 @@ import { fakeBrowser } from "wxt/testing/fake-browser";
 import { findFanContainer, readFanPageData } from "../host/fanpage";
 import { putRelease } from "../feed/releaseCache";
 import type { Release } from "../host/release";
-import { TOOLBAR_HOST_SELECTOR } from "./toolbar";
 import { EXTRAS_HOST_SELECTOR, ART_HOST_SELECTOR } from "./cards";
 import { startFanPage, type FanPageHandles } from "./wiring";
 
@@ -50,17 +49,16 @@ describe("startFanPage (005 D4, D5, D6)", () => {
     return handles;
   };
 
-  it("mounts the toolbar and treats every card of the active grid; Play all starts a run of the grid, expanded, from the first card's first track", async () => {
+  it("treats every card of the active grid; a press on the first card's native play anchor starts a run of the grid, expanded, from its first track", async () => {
     start();
     await tick();
-    expect(document.querySelectorAll(TOOLBAR_HOST_SELECTOR).length).toBe(1);
     expect(document.querySelectorAll(EXTRAS_HOST_SELECTOR).length).toBe(10);
     expect(document.querySelectorAll(ART_HOST_SELECTOR).length).toBe(10);
     const tagline = document.querySelector<HTMLElement>("#wishlist-grid .collection-item-fav-track")!;
     expect(tagline.style.display).toBe("none");
-    const sr = document.querySelector(TOOLBAR_HOST_SELECTOR)!.shadowRoot!;
-    expect(sr.textContent).toContain("16 items"); // the page data's total, not the ten cards in the DOM
-    (Array.from(sr.querySelectorAll("button")).find((b) => /Play all/.test(b.textContent ?? "")) as HTMLElement).click();
+    const container = findFanContainer(document)!;
+    const first = container.querySelector<HTMLElement>("#wishlist-grid li.collection-item-container")!;
+    (first.querySelector("a.track_play_auxiliary") as HTMLElement).click();
     await tick(10);
     const play = port.last<{ run: Array<{ key: string }>; cursor: number; expand?: boolean; current: { trackId: number } }>("play");
     expect(play).toBeTruthy();
@@ -69,7 +67,7 @@ describe("startFanPage (005 D4, D5, D6)", () => {
     expect(play.run.length).toBe(10);
     expect(play.current.trackId).toBe(101); // the whole album from its first track, not the featured one
   });
-  it("a track row press plays that card from that track; the playing card carries the cover; the toolbar reads Pause all and playing n of k", async () => {
+  it("a track row press plays that card from that track; the playing card carries the cover", async () => {
     const container = findFanContainer(document)!;
     const first = container.querySelector<HTMLElement>("#wishlist-grid li.collection-item-container")!;
     const key = `a${first.dataset.tralbumid}`;
@@ -86,13 +84,9 @@ describe("startFanPage (005 D4, D5, D6)", () => {
     await tick(4);
     expect(first.querySelector(ART_HOST_SELECTOR)!.shadowRoot!.querySelector("button[aria-label='Pause']")).not.toBeNull();
     expect(extras.querySelector("button[aria-current='true']")!.getAttribute("aria-label")).toMatch(/^2\. Two/);
-    const sr = document.querySelector(TOOLBAR_HOST_SELECTOR)!.shadowRoot!;
-    expect(sr.textContent).toContain("Pause all");
-    // review finding 7: WishlistToolbar now reads "playing track n of k" (the added word).
     // The bar on this page has no Album pill: the cards carry the tracks (2026-09-09).
     const barButtons = Array.from(document.querySelector('[data-bandpass="player"]')!.shadowRoot!.querySelectorAll("button"));
     expect(barButtons.some((b) => /Album/.test(b.textContent ?? ""))).toBe(false);
-    expect(sr.textContent).toMatch(/playing\s*track\s*2\s*of\s*3/);
   });
   it("add to cart posts the release at its minimum through the shared flow and the row reads In cart; a track buy posts the track; owned cards get no cart row", async () => {
     const container = findFanContainer(document)!;
@@ -117,7 +111,7 @@ describe("startFanPage (005 D4, D5, D6)", () => {
     const owned = cards[3]!.querySelector(EXTRAS_HOST_SELECTOR)!.shadowRoot!;
     expect(Array.from(owned.querySelectorAll("button")).some((b) => /cart/i.test(b.textContent ?? ""))).toBe(false);
   });
-  it("the toolbar counts the grid from page data (16 items), not the cards in the DOM (10); a track card offers its row buy as well; the chip carries aria-expanded from Bandcamp's list (usability run 1, 2026-09-09)", async () => {
+  it("a track card offers its row buy as well; the chip carries aria-expanded from Bandcamp's list (usability run 1, 2026-09-09)", async () => {
     const container = findFanContainer(document)!;
     const cards = Array.from(container.querySelectorAll<HTMLElement>("#wishlist-grid li.collection-item-container"));
     const trackCard = cards.find((li) => li.dataset.tralbumtype === "t")!;
@@ -125,8 +119,6 @@ describe("startFanPage (005 D4, D5, D6)", () => {
     await putRelease({ ...releaseFor(key, Number(trackCard.dataset.tralbumid), Number(trackCard.dataset.bandid)), type: "t", tracks: [{ id: Number(trackCard.dataset.tralbumid), title: "Solo", duration: 100, num: 1, price: 1 }] });
     start();
     await tick(6);
-    const sr = document.querySelector(TOOLBAR_HOST_SELECTOR)!.shadowRoot!;
-    expect(sr.textContent).toContain("16 items");
     const extras = trackCard.querySelector(EXTRAS_HOST_SELECTOR)!.shadowRoot!;
     expect(extras.querySelector("button[aria-label^='1. Solo']")).not.toBeNull();
     expect(extras.querySelector("button[aria-label^='Add Solo']")).not.toBeNull(); // the row buy stays on a track card too (the person, 2026-09-09)
@@ -158,15 +150,6 @@ describe("startFanPage (005 D4, D5, D6)", () => {
     expect(extras.querySelector("button[aria-label^='Add Two']")).not.toBeNull();
     expect(extras.querySelector("button[aria-label^='Add Three']")).toBeNull();
   });
-  it("a paused run from this grid makes the toolbar read Resume, not Play all (review 2026-09-09)", async () => {
-    start();
-    await tick();
-    port.receive({ type: "state", view: { current: { storyKey: `a${document.querySelector<HTMLElement>("#wishlist-grid li.collection-item-container")!.dataset.tralbumid}`, trackId: 101, albumId: 1, bandId: 1, title: "One", artist: "Band", album: "Rel", artId: 1, duration: 100, num: 1, tracks: [] }, position: 0, duration: 100, buffered: 0, playing: false, busy: false, restored: false, needsFeed: false, note: null, queue: [], run: { length: 10, cursor: 0, expand: true }, history: [], upcoming: [] } });
-    await tick(4);
-    const sr = document.querySelector(TOOLBAR_HOST_SELECTOR)!.shadowRoot!;
-    expect(sr.textContent).toContain("Resume");
-    expect(sr.textContent).not.toContain("Play all");
-  });
   it("without a trust hook, a synthetic click on Add to cart posts nothing (review 2026-09-09)", async () => {
     const container = findFanContainer(document)!;
     const first = container.querySelector<HTMLElement>("#wishlist-grid li.collection-item-container")!;
@@ -179,22 +162,21 @@ describe("startFanPage (005 D4, D5, D6)", () => {
     await tick(6);
     expect(adds.length).toBe(0);
   });
-  it("the toolbar leaves with the treated grid when a tab without one becomes active, and returns with it (review 2026-09-09)", async () => {
+  it("cards leave with the treated grid when a tab without one becomes active, and return with it (review 2026-09-09)", async () => {
     start();
     await tick();
-    expect(document.querySelectorAll(TOOLBAR_HOST_SELECTOR).length).toBe(1);
+    expect(document.querySelectorAll(EXTRAS_HOST_SELECTOR).length).toBe(10);
     const wishlist = document.querySelector("#wishlist-grid")!;
     // The follow tabs' wrappers have no collection list; the fixture's cut stops at the search grids, so add one beside them.
     const followers = document.createElement("div"); followers.id = "followers-grid"; followers.className = "grid follow-grid"; wishlist.parentElement!.append(followers);
     wishlist.classList.remove("active"); followers.classList.add("active");
     await new Promise((r) => setTimeout(r, 400));
-    expect(document.querySelectorAll(TOOLBAR_HOST_SELECTOR).length).toBe(0);
     expect(document.querySelectorAll(EXTRAS_HOST_SELECTOR).length).toBe(0);
     followers.classList.remove("active"); wishlist.classList.add("active");
     await new Promise((r) => setTimeout(r, 400));
-    expect(document.querySelectorAll(TOOLBAR_HOST_SELECTOR).length).toBe(1);
+    expect(document.querySelectorAll(EXTRAS_HOST_SELECTOR).length).toBe(10);
   });
-  it("the collection tab's cards are treated too (2026-09-09): its one card gets extras and art hosts and the toolbar counts the collection", async () => {
+  it("the collection tab's cards are treated too (2026-09-09): its one card gets extras and art hosts", async () => {
     const container = findFanContainer(document)!;
     for (const li of container.querySelectorAll("#grid-tabs li")) li.classList.toggle("active", li.getAttribute("data-tab") === "collection");
     container.querySelector("#wishlist-grid")!.classList.remove("active");
@@ -205,9 +187,8 @@ describe("startFanPage (005 D4, D5, D6)", () => {
     expect(card.querySelector(EXTRAS_HOST_SELECTOR)).not.toBeNull();
     expect(card.querySelector(ART_HOST_SELECTOR)).not.toBeNull();
     expect(card.querySelector(EXTRAS_HOST_SELECTOR)!.parentElement!.classList.contains("collection-item-details-container")).toBe(true); // before the span that holds the tagline, not inside it
-    expect(document.querySelector(TOOLBAR_HOST_SELECTOR)!.shadowRoot!.textContent).toContain("1646 items");
   });
-  it("stop removes the toolbar, every host and every inline style, and disconnects the player", async () => {
+  it("stop removes every host and every inline style, and disconnects the player", async () => {
     const h = start();
     await tick();
     h.stop();

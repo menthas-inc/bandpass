@@ -5,7 +5,7 @@ import { fakeBrowser } from "wxt/testing/fake-browser";
 import { RAIL_HOST_SELECTOR } from "../rail/mount";
 import { setBackground, setEnabled } from "../storage/settings";
 import { MARKS_HOST_SELECTOR } from "../marks/artMarks";
-import { TOOLBAR_HOST_SELECTOR } from "../wishlist/toolbar";
+import { EXTRAS_HOST_SELECTOR } from "../wishlist/cards";
 import { findResultsContainer } from "../host/discover";
 import { PAGE_STATE } from "../messages";
 import { handlePageState, HANDOVER_EVENT, startBandpass, type Controller } from "./run";
@@ -181,7 +181,7 @@ describe("the person's own fan page (005 D6)", () => {
   const WISHLIST = new URL("https://bandcamp.com/examplefan/wishlist");
   const fanFixture = readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/wishlist.html"), "utf8");
   const fanBlob = readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/wishlist-pagedata.json"), "utf8");
-  const toolbars = () => document.querySelectorAll(TOOLBAR_HOST_SELECTOR).length;
+  const extras = () => document.querySelectorAll(EXTRAS_HOST_SELECTOR).length;
   const styled = () => Array.from(document.querySelectorAll<HTMLElement>(".collection-item-fav-track")).filter((el) => el.getAttribute("style")).length;
   let fan: Controller | undefined;
   beforeEach(async () => {
@@ -193,29 +193,30 @@ describe("the person's own fan page (005 D6)", () => {
   });
   afterEach(() => { fan?.stop(); fan = undefined; document.body.innerHTML = ""; });
 
-  it("mounts the toolbar and treats the cards when enabled, and answers 'bandcamp' to the popup", async () => {
+  it("treats the cards when enabled, and answers 'bandcamp' to the popup", async () => {
     fan = await startBandpass(document, WISHLIST, getURL);
-    expect(toolbars()).toBe(1);
     await new Promise((r) => setTimeout(r, 0)); // the tracker's rescan
+    expect(extras()).toBeGreaterThan(0);
     expect(styled()).toBeGreaterThan(0);
     expect(fan.state()).toEqual({ kind: "bandcamp" });
   });
   it("mounts nothing when disabled, and follows the switch both ways without a reload", async () => {
     await setEnabled(false);
     fan = await startBandpass(document, WISHLIST, getURL);
-    expect(toolbars()).toBe(0);
+    expect(extras()).toBe(0);
     expect(styled()).toBe(0);
     await setEnabled(true);
-    expect(toolbars()).toBe(1);
+    await new Promise((r) => setTimeout(r, 0)); // the tracker's rescan
+    expect(extras()).toBeGreaterThan(0);
     await setEnabled(false);
-    expect(toolbars()).toBe(0);
+    expect(extras()).toBe(0);
     expect(styled()).toBe(0);
     expect(document.querySelectorAll("[data-bandpass]").length).toBe(0);
   });
   it("mounts nothing on another fan's page", async () => {
     document.body.innerHTML = `<div id="pagedata" data-blob='${fanBlob.replace(/'/g, "&#39;")}'></div>` + readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/wishlist-not-mine.html"), "utf8");
     fan = await startBandpass(document, new URL("https://bandcamp.com/someoneelse/wishlist"), getURL);
-    expect(toolbars()).toBe(0);
+    expect(extras()).toBe(0);
     expect(document.querySelectorAll("[data-bandpass]").length).toBe(0);
   });
   it("stop removes everything", async () => {

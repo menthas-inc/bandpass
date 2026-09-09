@@ -1,4 +1,4 @@
-<!-- @dsCard group="Kit" name="Assembled · wishlist grid" subtitle="2C cards, zone B toolbar, the 774 px bar" viewport="1440x1330" -->
+<!-- @dsCard group="Kit" name="Assembled · wishlist grid" subtitle="2C cards, the 774 px bar" viewport="1440x1330" -->
 <!doctype html>
 <html>
 <head>
@@ -16,7 +16,6 @@
 <div class="wpage" style="position:relative;width:1440px;min-height:1330px;overflow:hidden">
   <div class="fan">
     <div class="tabs"><span>collection<span class="ct">1646</span></span><span>playlists<span class="ct">2</span></span><span class="on">wishlist<span class="ct">10</span></span><span>followers<span class="ct">35</span></span><span>following<span class="ct">1123</span></span><span class="ask">not seeing a purchase?</span></div>
-    <div id="zone-b"></div>
     <div class="owner">Your wishlist is: <span class="sel">public &#9662;</span></div>
     <div class="grid" id="zone-c"></div>
   </div>
@@ -27,8 +26,7 @@
 const h = React.createElement;
 const NS = window.BandpassDesignSystem_a6f1cc;
 const W = window.BPWISH;
-const { WishlistExtras, WishlistToolbar, StoryBadge, NowPlayingCover, PlayerBar, QueueDrawer, AlbumDrawer } = NS;
-const ORDERS = [{ id: 'added', label: 'Added' }, { id: 'release', label: 'Release date' }, { id: 'supporters', label: 'Supporters' }];
+const { WishlistExtras, StoryBadge, NowPlayingCover, PlayerBar, QueueDrawer, AlbumDrawer } = NS;
 
 /* The run: grid order, top left to bottom right, through every track of every item. */
 const RUN = [];
@@ -91,10 +89,6 @@ function App() {
     : null;
 
   return h(React.Fragment, null,
-    ReactDOM.createPortal(
-      h(WishlistToolbar, { items: W.items.length, trackCount: RUN.length, playing: s.playing, playingIndex: s.i + 1,
-        loadedFor: 9, orders: ORDERS, order: 'added', ordersEnabled: false, onPlayAll: () => up({ playing: !s.playing }) }),
-      document.getElementById('zone-b')),
     ReactDOM.createPortal(cards, document.getElementById('zone-c')),
     ReactDOM.createPortal(
       h(PlayerBar, {

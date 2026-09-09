@@ -17,6 +17,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 
 ## Log
 
+### 2026-09-09 · The toolbar row above the grids is gone
+**Surface:** Host page (wishlist and collection grids); kit
+**Was:** A row between the tabs and the grid: the mark, Play all / Pause all / Resume, "N items · N tracks known · playing track n of k · tracks loaded for k of N", and a live region for cart and loading announcements.
+**Is:** No row. Play from the cards; the bar carries the transport and the counts nobody read are gone. `WishlistToolbar` is removed from the kit, the overview and the manifest; the wiring no longer announces cart adds or landings (the cart row's own status line and the card's loading note say what happened where it happened).
+**Why:** The person, 2026-09-09: it provided no useful information or function.
+**Design system impact:** Remove `WishlistToolbar` from the Claude Design project (component, card, overview frame); drop the zone B row from the wishlist overview.
+
 ### 2026-09-09 · Fixes from the first look at discover: the host's colours, a host above the overlay, a line for a stalled load, the row buy on track cards
 **Surface:** Kit (`WishlistExtras`), host page (discover and the grids)
 **Was:** The extras drew in the kit's ink on discover's dark, genre-coloured grounds and were barely visible. Bandcamp's "stretch link" anchor covers the whole discover card, so the wheel over a track list scrolled the page and a press could land on the link. A card whose release was queued behind a paused or spent scheduler said "Loading the rest of the tracks…" indefinitely. A single-track item had the cart row only.

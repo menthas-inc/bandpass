@@ -1,4 +1,4 @@
-// The fan page's glue (005): the toolbar, the per-card treatment, the enrichment
+// The fan page's glue (005): the per-card treatment, the enrichment
 // controller, the shared cart flow and 004's player on the person's own wishlist and
 // collection grids. Everything here is fenced; nothing of ours reaches the page's
 // world (BP-1). Selectors live in src/host/fanpage.ts (BP-4).
@@ -21,7 +21,6 @@ import type { PlayerView } from "../messages";
 import type { Settings } from "../storage/settings";
 import { queueNote } from "./queueNote";
 import { startEnrichment, type CardTracks } from "./enrichment";
-import { mountToolbar, type ToolbarHandle } from "./toolbar";
 import { startCards, type CardView, type CartState } from "./cards";
 
 export interface FanPageHooks {
@@ -58,13 +57,11 @@ export function startFanPage(doc: Document, settings: Settings, data: FanPageDat
   let cardList: GridCard[] = [];
   const cards = (): GridCard[] => cardList;
   const cardFor = (key: string | undefined): GridCard | null => (key ? cards().find((c) => c.key === key) ?? null : null);
-  const fromThisGrid = (key: string | undefined) => Boolean(key && cards().some((c) => c.key === key));
 
   // ---- player ----
   let view: PlayerView | null = null;
   let bar: BarHandle | null = null;
-  let toolbar: ToolbarHandle | null = null;
-  const refreshAll = () => { cardsHandle?.refresh(); toolbar?.refresh(); };
+  const refreshAll = () => { cardsHandle?.refresh(); };
   let collectionCache: { wishlisted: string[]; owned: string[] } | null = null;
   const refreshCollection = () => { void collection(fanId).then((c) => { collectionCache = c ? { wishlisted: c.wishlisted, owned: c.owned } : null; if (view) bar?.render(view); }).catch(() => undefined); };
   const client = new PlayerClient({
@@ -101,9 +98,8 @@ export function startFanPage(doc: Document, settings: Settings, data: FanPageDat
     cartErrors.delete(errorKey);
     refreshAll();
     const r = await cart.add({ key, ...item });
-    if (r.ok) toolbar?.announce(`Added ${name} to your cart`);
-    else if (r.reason === "rate-limited") { cartErrors.set(errorKey, "Bandcamp asked us to wait a moment."); toolbar?.announce(`Bandcamp asked us to wait a moment before adding ${name}.`); }
-    else if (r.reason === "failed") { cartErrors.set(errorKey, errorKey === key ? "Could not add. Try again." : `Could not add ${name}. Try again.`); toolbar?.announce(`Could not add ${name}. Try again.`); }
+    if (!r.ok && r.reason === "rate-limited") cartErrors.set(errorKey, "Bandcamp asked us to wait a moment.");
+    else if (!r.ok && r.reason === "failed") cartErrors.set(errorKey, errorKey === key ? "Could not add. Try again." : `Could not add ${name}. Try again.`);
     refreshAll();
   };
 
@@ -155,7 +151,6 @@ export function startFanPage(doc: Document, settings: Settings, data: FanPageDat
   };
 
   // ---- enrichment ----
-  const loaded = new Set<string>();
   const enrichment = startEnrichment({
     cards,
     enqueue: async (task: Task) => { await updateState((s) => (s.queue.some((t) => taskKey(t) === taskKey(task)) ? raise(s, taskKey(task), task.priority) : enqueue(s, task))); },
@@ -164,21 +159,8 @@ export function startFanPage(doc: Document, settings: Settings, data: FanPageDat
     onReleasesChanged,
     featured: (key) => data.featured.get(key),
     askEnabled: () => background,
-    onChange: () => {
-      const fresh: string[] = [];
-      for (const c of cards()) { const st = enrichment.stateFor(c); if (st.status === "loaded" && !loaded.has(c.key)) { loaded.add(c.key); fresh.push(c.title); } }
-      if (fresh.length) queueLoadedAnnouncement(fresh);
-      refreshAll();
-    },
+    onChange: () => { refreshAll(); },
   });
-  // Landings arrive in bursts: one announcement a second, naming the release when it is one and the count otherwise (review 2026-09-09).
-  const pendingTitles: string[] = [];
-  let announceTimer: ReturnType<typeof setTimeout> | null = null;
-  const queueLoadedAnnouncement = (titles: string[]) => {
-    pendingTitles.push(...titles);
-    if (announceTimer) return;
-    announceTimer = setTimeout(() => { announceTimer = null; const t = pendingTitles.splice(0); if (t.length) toolbar?.announce(t.length === 1 ? `Tracks loaded for ${t[0]}` : `Tracks loaded for ${t.length} items`); }, 1_000);
-  };
   // A forwarded collectors press at most once every two seconds per card: the press is the person's, the request is Bandcamp's, and a repeat is what a rate limiter sees.
   const collectorsPressedAt = new Map<string, number>();
 
@@ -192,11 +174,6 @@ export function startFanPage(doc: Document, settings: Settings, data: FanPageDat
     }
     // 0 means the first track: on the grids a card press plays the whole release from the top, not from the featured track.
     void client.play(card, cards(), { expand: true, startTrackId });
-  };
-  const playAll = () => {
-    const c = view?.current;
-    if (c && fromThisGrid(c.storyKey) && view) { client.command({ command: view.playing ? "pause" : "resume" }); return; }
-    const first = cards()[0]; if (first) playCard(first, 0);
   };
 
   // ---- views ----
@@ -229,24 +206,6 @@ export function startFanPage(doc: Document, settings: Settings, data: FanPageDat
       collectorsOpen: collectorsOpen(card),
     };
   };
-  const toolbarProps = () => {
-    const all = cards();
-    const known = all.map((c) => enrichment.stateFor(c)).filter((s) => s.status === "loaded");
-    const cur = view?.current;
-    const here = Boolean(cur && fromThisGrid(cur.storyKey));
-    const idx = cur ? cur.tracks.findIndex((t) => t.trackId === cur.trackId) : -1;
-    // The grid's total comes from the page data (the DOM holds a batch of 20 until "view all"); the loaded readout counts what is on the page.
-    const total = grid ? (data.counts as Record<string, number | undefined>)[grid.tab] : undefined;
-    return {
-      items: total ?? all.length, trackCount: known.reduce((n, s) => n + s.tracks.length, 0),
-      playing: here && Boolean(view?.playing),
-      resumable: here && !view?.playing,
-      ...(here && idx >= 0 ? { playingIndex: idx + 1, playingOf: cur!.tracks.length } : {}),
-      loadedFor: known.length,
-      onPlayAll: playAll,
-    };
-  };
-
   // ---- mounts ----
   const coarse = (() => { try { return typeof globalThis.matchMedia === "function" && globalThis.matchMedia("(pointer: coarse)").matches; } catch { return false; } })();
   const cardsHandle = startCards({
@@ -276,10 +235,6 @@ export function startFanPage(doc: Document, settings: Settings, data: FanPageDat
     for (const [key, c] of observed) if (!present.has(key)) enrichment.unobserve(c);
     for (const c of cardList) enrichment.observe(c);
     observed = present;
-    // The toolbar lives with a treated grid only: the playlists and follow tabs have none (impl-spec).
-    if (!grid && toolbar) { toolbar.unmount(); toolbar = null; }
-    else if (grid && !toolbar) toolbar = mountToolbar(doc, container, toolbarProps, getURL);
-    toolbar?.refresh();
   };
   cleanups.push(observeGrids(container, sync));
   client.start();
@@ -292,12 +247,9 @@ export function startFanPage(doc: Document, settings: Settings, data: FanPageDat
     stop: () => {
       client.command({ command: "stop" });
       executorOff();
-      if (announceTimer) { clearTimeout(announceTimer); announceTimer = null; }
       for (const c of cleanups.splice(0)) { try { c(); } catch { /* best effort */ } }
       try { enrichment.stop(); } catch { /* fine */ }
       try { cardsHandle.stop(); } catch { /* fine */ }
-      try { toolbar?.unmount(); } catch { /* fine */ }
-      toolbar = null;
       try { bar?.unmount(); } catch { /* fine */ }
       bar = null;
       client.stop();

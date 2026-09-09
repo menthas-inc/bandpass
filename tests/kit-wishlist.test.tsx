@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render } from "@testing-library/preact";
 import { readFileSync } from "node:fs";
 import { WishlistExtras } from "@kit/WishlistExtras/WishlistExtras";
-import { WishlistToolbar } from "@kit/WishlistToolbar/WishlistToolbar";
 import { BP } from "@kit/theme";
 
 const tracks = [
@@ -281,11 +280,10 @@ describe("WishlistExtras note prop (review finding 3)", () => {
 });
 
 describe("no literal hex outside theme.js (005 AC-16)", () => {
-  it("WishlistExtras.jsx, WishlistToolbar.jsx and FeedMarks.jsx consume tokens only (review finding 8)", () => {
+  it("WishlistExtras.jsx and FeedMarks.jsx consume tokens only (review finding 8)", () => {
     const hex = /#[0-9a-f]{3,6}\b/i;
     for (const file of [
       ".claude/skills/bandpass-design/kit/WishlistExtras/WishlistExtras.jsx",
-      ".claude/skills/bandpass-design/kit/WishlistToolbar/WishlistToolbar.jsx",
       ".claude/skills/bandpass-design/kit/FeedMarks/FeedMarks.jsx",
     ]) {
       const code = readFileSync(file, "utf8");
@@ -294,77 +292,6 @@ describe("no literal hex outside theme.js (005 AC-16)", () => {
     }
   });
 });
-
-describe("WishlistToolbar (005 AC-12, AC-16)", () => {
-  afterEach(cleanup);
-  it("Play all is 44 px with no aria-pressed (the changing name is the state), counts put digits in mono spans and words in the UI face, playing track n of k, loaded readout hidden over 200, empty state, live region", () => {
-    const onPlayAll = vi.fn();
-    const { container, getByText, rerender } = render(
-      <WishlistToolbar items={12} trackCount={5} onPlayAll={onPlayAll} liveRegion="Added Album to your cart" />
-    );
-    const playAll = getByText("Play all").closest("button") as HTMLButtonElement;
-    expect(parseInt(playAll.style.minHeight, 10)).toBeGreaterThanOrEqual(44);
-    // review finding 7: aria-pressed dropped — the changing button name is the state.
-    expect(playAll.hasAttribute("aria-pressed")).toBe(false);
-    fireEvent.click(playAll);
-    expect(onPlayAll).toHaveBeenCalled();
-    expect(container.textContent).toContain("12 items");
-    expect(container.textContent).toContain("5 tracks known");
-    const digitSpans = Array.from(container.querySelectorAll("span")).filter((s) => s.textContent === "12");
-    expect(digitSpans.length).toBeGreaterThan(0);
-    expect(digitSpans[0]!.style.fontFamily || digitSpans[0]!.style.font).toMatch(/Plex Mono/);
-    const status = container.querySelector("[role=status]")!;
-    expect(status.getAttribute("aria-live")).toBe("polite");
-    expect(status.textContent).toBe("Added Album to your cart");
-
-    rerender(
-      <WishlistToolbar items={12} trackCount={5} playing playingIndex={2} playingOf={9} onPlayAll={onPlayAll} />
-    );
-    expect(getByText("Pause all")).toBeTruthy();
-    expect(container.querySelector("button[aria-pressed]")).toBeNull();
-    // review finding 7: "playing n of k" -> "playing track n of k"
-    expect(container.textContent).toContain("playing track 2 of 9");
-
-    rerender(<WishlistToolbar items={12} loadedFor={4} onPlayAll={onPlayAll} />);
-    expect(container.textContent).toContain("tracks loaded for 4 of 12");
-
-    rerender(<WishlistToolbar items={250} loadedFor={4} onPlayAll={onPlayAll} />);
-    expect(container.textContent).not.toContain("tracks loaded for");
-
-    rerender(<WishlistToolbar items={0} onPlayAll={onPlayAll} />);
-    expect(container.textContent).toContain("Nothing here yet");
-    expect(container.querySelector("button")).toBeNull();
-  });
-
-  it("reads 'Resume' (still the play glyph) when resumable and not playing (review finding 7)", () => {
-    const { getByText, queryByText, rerender } = render(
-      <WishlistToolbar items={5} resumable onPlayAll={() => undefined} />
-    );
-    expect(getByText("Resume")).toBeTruthy();
-    expect(queryByText("Play all")).toBeNull();
-
-    rerender(<WishlistToolbar items={5} resumable playing onPlayAll={() => undefined} />);
-    expect(getByText("Pause all")).toBeTruthy();
-  });
-
-  it("hover on Play all keeps ochreLight as the fill and signals hover with an inset ink edge, never a darker ochre fill (review finding 2)", () => {
-    const { getByText } = render(<WishlistToolbar items={5} onPlayAll={() => undefined} />);
-    const playAll = getByText("Play all").closest("button") as HTMLButtonElement;
-    const restBackground = playAll.style.background;
-    fireEvent.mouseEnter(playAll);
-    expect(playAll.style.background).toBe(restBackground);
-    expect(playAll.style.boxShadow).toContain("inset");
-    expect(playAll.style.boxShadow).not.toContain(BP.ochre);
-  });
-
-  it("drops the order chips entirely", () => {
-    const { container } = render(
-      // @ts-expect-error orders is no longer a prop
-      <WishlistToolbar items={3} orders={[{ id: "newest", label: "Newest first" }]} order="newest" ordersEnabled />
-    );
-    expect(container.textContent).not.toContain("Newest first");
-    expect(container.textContent).not.toContain("Order");
-  });
 
 describe("WishlistExtras buy controls after the person's second look (2026-09-09)", () => {
   afterEach(cleanup);
@@ -403,5 +330,4 @@ describe("WishlistExtras palette (007 fix: dark pages)", () => {
     const title2 = Array.from(row2.querySelectorAll("span")).find((s) => s.textContent === "Intro") as HTMLSpanElement;
     expect(title2.style.color).not.toBe("rgb(255, 255, 255)");
   });
-});
 });

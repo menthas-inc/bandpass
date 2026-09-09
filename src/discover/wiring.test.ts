@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { findCardGrid, findResultsContainer, readDiscoverContext, DISCOVER_PATH } from "../host/discover";
 import { EXTRAS_HOST_SELECTOR, ART_HOST_SELECTOR } from "../wishlist/cards";
-import { TOOLBAR_HOST_SELECTOR } from "../wishlist/toolbar";
 import { startDiscover, type DiscoverHandles } from "./wiring";
 
 const fx = (f: string) => readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__", f), "utf8");
@@ -49,7 +48,7 @@ describe("startDiscover (007 B3)", () => {
     return handles;
   };
 
-  it("applies the layout, asks the results call once for the page's state, and treats every card the results know; no toolbar row", async () => {
+  it("applies the layout, asks the results call once for the page's state, and treats every card the results know", async () => {
     start();
     await tick(8);
     const container = findResultsContainer(document)!;
@@ -60,7 +59,6 @@ describe("startDiscover (007 B3)", () => {
     expect(httpCalls.filter((p) => p === DISCOVER_PATH).length).toBe(1);
     expect(document.querySelectorAll(EXTRAS_HOST_SELECTOR).length).toBe(6);
     expect(document.querySelectorAll(ART_HOST_SELECTOR).length).toBe(6);
-    expect(document.querySelectorAll(TOOLBAR_HOST_SELECTOR).length).toBe(0);
     const first = document.querySelector<HTMLElement>("li.tralbum-card")!;
     const host = first.querySelector(EXTRAS_HOST_SELECTOR)!;
     expect(host.parentElement!.classList.contains("content")).toBe(true);
