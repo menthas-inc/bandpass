@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "Bandpass — for Bandcamp",
+  "name": "Bandpass on Bandcamp",
   "short_name": "Bandpass",
   "description": "A player and a reordering layer on top of bandcamp.com, for the fan who is logged in.",
   "version": "1.3.0",

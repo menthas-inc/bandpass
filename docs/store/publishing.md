@@ -6,7 +6,7 @@ The path: an unlisted Chrome Web Store item for the beta, flipped to public on t
 
 1. **Developer account.** https://chrome.google.com/webstore/devconsole with the Google account that will own the item for good. One-time registration fee, two-step verification on the account is required. Set the publisher name and a contact email under Account; the email is verified and shown on the listing.
 2. **Privacy policy URL.** Publish `privacy.md` somewhere stable and public, fill in the contact line first. A public gist is enough for the beta (https://gist.github.com/menthas/cb8577ef190b4c2d67675b96613077de); a page on our own domain later, same URL kept if possible. No email in the policy: the store listing carries the contact.
-3. **Manifest name.** `name` becomes `Bandpass — for Bandcamp` and `short_name` `Bandpass` (`BRAND.md`, Naming and legal). The store title comes from the manifest, not the dashboard. Update `manifest.expected.json` in the same change.
+3. **Manifest name.** `name` is `Bandpass on Bandcamp` and `short_name` `Bandpass` (`BRAND.md`, Naming and legal). The store title comes from the manifest, not the dashboard. Update `manifest.expected.json` in the same change.
 
 ## Every release
 

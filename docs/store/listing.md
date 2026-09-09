@@ -4,11 +4,11 @@ Source for every field in the developer dashboard. Edit here first, paste there 
 
 ## Store listing tab
 
-**Name** (comes from the manifest, not the dashboard): `Bandpass — for Bandcamp`, `short_name` `Bandpass`. See `BRAND.md`, Naming and legal.
+**Name** (comes from the manifest, not the dashboard): `Bandpass on Bandcamp`, `short_name` `Bandpass`. No em-dash anywhere public. See `BRAND.md`, Naming and legal.
 
 **Short description** (132 max):
 
-> A player, filters and one-press buying on top of bandcamp.com, for the fan who is logged in. Nothing leaves your browser.
+> A better way to dig on Bandcamp
 
 **Detailed description:**
 

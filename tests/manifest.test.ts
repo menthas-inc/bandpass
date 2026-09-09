@@ -28,8 +28,11 @@ describe("expected manifest (AC-9)", () => {
     expect(war.resources.every((r: string) => r.startsWith("fonts/") && r.endsWith(".woff2"))).toBe(true);
   });
   it("is named in the descriptor form the store shows, with the plain name where space is short (BRAND.md, Naming and legal)", () => {
-    expect(expected.name).toBe("Bandpass \u2014 for Bandcamp");
+    expect(expected.name).toBe("Bandpass on Bandcamp");
     expect(expected.short_name).toBe("Bandpass");
+  });
+  it("ships no em-dash in any string Chrome shows", () => {
+    expect(JSON.stringify(expected)).not.toContain("\u2014");
   });
   it("carries the brand mark as its icons, nothing else new", () => {
     expect(expected.icons).toEqual({ "16": "icon/16.png", "32": "icon/32.png", "48": "icon/48.png", "128": "icon/128.png" });

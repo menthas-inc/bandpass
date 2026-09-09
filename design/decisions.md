@@ -17,10 +17,10 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 
 ## Log
 
-### 2026-09-09 · The manifest name is the descriptor form
+### 2026-09-09 · The manifest name is "Bandpass on Bandcamp"
 **Surface:** Chrome (the store listing, `chrome://extensions`, the toolbar tooltip)
 **Was:** `name` was `Bandpass`; the Chrome Web Store shows the manifest name as the listing title and the dashboard cannot override it, so the store would have shown the plain name.
-**Is:** `name` is `Bandpass — for Bandcamp` and `short_name` is `Bandpass`, so the store and the extensions page carry the descriptor and the places Chrome shortens still say Bandpass. The action's tooltip stays `Bandpass`.
+**Is:** `name` is `Bandpass on Bandcamp` (the person's wording; an earlier draft the same day used an em-dash form, and the rule now is no em-dash in anything public) and `short_name` is `Bandpass`, so the store and the extensions page carry the descriptor and the places Chrome shortens still say Bandpass. The action's tooltip stays `Bandpass`.
 **Why:** BRAND.md, Naming and legal: the listing title is the descriptor form, nominative fair use; the compound reads as endorsement. Publishing (`docs/store/`) made the manifest the only place to put it.
 **Design system impact:** none.
 
