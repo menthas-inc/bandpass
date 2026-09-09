@@ -210,7 +210,7 @@ describe("PlayerWorker (004)", () => {
   it("ten seconds of playback writes seen; stop unloads, closes the document and keeps the record (AC-15, AC-17)", async () => {
     feed.receive({ type: "play", fanId: 7, run: [runItem("t1", "t", 1, 1)], cursor: 0, current: current(1, "t1"), streams: [stream(1)] });
     await tick();
-    off.receive({ type: "played10s" }); await tick();
+    off.receive({ type: "playedSeen" }); await tick();
     const seen = (await fakeBrowser.storage.local.get("seen:7"))["seen:7"] as { keys: Record<string, number> };
     expect(seen.keys.t1).toBeDefined();
     await worker.stop();

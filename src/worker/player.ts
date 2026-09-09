@@ -195,7 +195,7 @@ export class PlayerWorker {
         this.note = "Skipped a track that would not load";
         return this.advance(1);
       }
-      case "played10s": {
+      case "playedSeen": {
         const c = this.record?.current;
         if (c && this.record) await markSeen(this.record.fanId, c.storyKey, Math.floor(this.now() / 1000)).catch(() => undefined);
         return;

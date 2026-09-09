@@ -51,14 +51,14 @@ describe("offscreen audio (004 AC-8, AC-14, AC-15, AC-16)", () => {
     expect(md.artwork[0]!.src).toBe("https://f4.bcbits.com/img/a7_5.jpg");
     expect(JSON.stringify(port.sent)).not.toContain("bcbits.com/s");
   });
-  it("reports ten cumulative seconds once, ignoring seeks, and reports the end", async () => {
+  it("reports the seen threshold (three cumulative seconds) once, ignoring seeks, and reports the end", async () => {
     port.receive(load()); await vi.advanceTimersByTimeAsync(0);
-    audio.time(0); audio.time(4); audio.time(90); audio.time(94); audio.time(95.5); // 4 + 4 + 1.5, the seek skipped
-    expect(port.types()).not.toContain("played10s");
-    audio.time(98.5);
-    expect(port.types().filter((t) => t === "played10s").length).toBe(1);
+    audio.time(0); audio.time(1.5); audio.time(90); audio.time(91); // 1.5 + 1, the seek skipped
+    expect(port.types()).not.toContain("playedSeen");
+    audio.time(92.5);
+    expect(port.types().filter((t) => t === "playedSeen").length).toBe(1);
     audio.time(120);
-    expect(port.types().filter((t) => t === "played10s").length).toBe(1);
+    expect(port.types().filter((t) => t === "playedSeen").length).toBe(1);
     audio.emit("ended");
     expect(port.types()).toContain("ended");
   });

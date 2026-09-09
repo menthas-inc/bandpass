@@ -2,6 +2,7 @@
 // URL over its port and keeps it in memory for that load only. Reports ticks, the
 // end, errors, the ten-second mark, and media-key presses. Nothing here reads
 // storage or bandcamp.com (BP-3, BP-8).
+import { SCHEDULER } from "../scheduler/config";
 import { artUrl, OffscreenToWorker, WorkerToOffscreen } from "../messages";
 
 export interface AudioLike {
@@ -12,7 +13,8 @@ export interface AudioLike {
 export interface PortLike { postMessage(m: unknown): void; onMessage: { addListener(cb: (m: unknown) => void): void }; onDisconnect: { addListener(cb: () => void): void } }
 
 export const TICK_MS = 250;
-export const SEEN_AFTER_SECONDS = 10;
+/** Seconds of cumulative playback before the story is seen: one number, shared with the host-player observer (three since 2026-09-09). */
+export const SEEN_AFTER_SECONDS = SCHEDULER.seenAfterSeconds;
 
 export function startAudio(audio: AudioLike, port: PortLike, mediaSession: MediaSession | null = typeof navigator !== "undefined" ? navigator.mediaSession ?? null : null): () => void {
   const send = (m: OffscreenToWorker) => { try { port.postMessage(m); } catch { /* worker gone; it will reconnect */ } };
@@ -31,7 +33,7 @@ export function startAudio(audio: AudioLike, port: PortLike, mediaSession: Media
     const now = audio.currentTime;
     if (last !== null) { const d = now - last; if (d > 0 && d < 30) played += d; }
     last = now;
-    if (!reported && played >= SEEN_AFTER_SECONDS) { reported = true; send({ type: "played10s" }); }
+    if (!reported && played >= SEEN_AFTER_SECONDS) { reported = true; send({ type: "playedSeen" }); }
   };
   const onPlay = () => { startTicks(); send({ type: "playing", playing: true }); tick(); };
   const onPause = () => { stopTicks(); send({ type: "playing", playing: false }); tick(); };

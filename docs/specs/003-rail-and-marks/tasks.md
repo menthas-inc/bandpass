@@ -53,4 +53,5 @@ Test first, every task (QUAL-3). Fixtures and the runtime swap come first becaus
 
 - 2026-09-09 · First-run cost: `collectorsPageCap` 10 → 2; no buyer-list task for owned items or their albums (`ArtMarksDeps.owned`, from the collection summary); `userIntervalMs` 1 s for priority-1 tasks, background stays at 2 s. Tests: `queue.test.ts`, `artMarks.test.ts`, `config.test.ts`, `executor.test.ts`. The 600-per-hour budget is unchanged and remains the ceiling on a cold 14-day run.
 - 2026-09-09 · "Unheard only" never hides the card that is playing: the ten-second rule marks it seen, and the card used to vanish under the person mid-track. `RankContext.playingKey`, `ControllerDeps.playing`, a recompute when the player moves to another card. Test: `ranking.test.ts`.
+- 2026-09-09 · The seen threshold is three seconds of playback, not ten (`SCHEDULER.seenAfterSeconds`; Bandcamp's player observer and the Bandpass player's offscreen tick both read it). Test: `config.test.ts`, `host/player.test.ts`, the offscreen test.
 

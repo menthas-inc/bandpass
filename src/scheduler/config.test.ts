@@ -25,6 +25,6 @@ describe("scheduler defaults (docs/tech/decisions.md, tightened for 003)", () =>
     expect(SCHEDULER.seenCap).toBe(20_000);
     expect(SCHEDULER.renderCap).toBe(800);
     expect(SCHEDULER.loadStallMs).toBe(15_000);
-    expect(SCHEDULER.seenAfterSeconds).toBe(10);
+    expect(SCHEDULER.seenAfterSeconds).toBe(3); // was 10; the person, 2026-09-09
   });
 });

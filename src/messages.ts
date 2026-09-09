@@ -148,7 +148,7 @@ export const OffscreenToWorker = z.discriminatedUnion("type", [
   z.object({ type: z.literal("playing"), playing: z.boolean() }),
   z.object({ type: z.literal("ended") }),
   z.object({ type: z.literal("error"), kind: z.union([z.literal("network"), z.literal("decode"), z.literal("aborted"), z.literal("other")]) }),
-  z.object({ type: z.literal("played10s") }),
+  z.object({ type: z.literal("playedSeen") }),
   z.object({ type: z.literal("mediaKey"), command: z.union([z.literal("pause"), z.literal("resume"), z.literal("next"), z.literal("prev")]) }),
 ]);
 export type OffscreenToWorker = z.infer<typeof OffscreenToWorker>;

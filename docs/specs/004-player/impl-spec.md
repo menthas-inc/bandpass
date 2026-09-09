@@ -96,7 +96,7 @@ Never stored: stream URLs, crumbs, art URLs (art ids only; URLs are built at ren
 - New only hides the playing card: the now-playing mark hides with it; playback continues; the bar still shows it.
 - Rebuild while playing: the run is untouched; the curtain sits under the bar.
 - Card removed by Bandcamp's refill: the run keeps the item (it has its metadata); the mark reappears if the card comes back.
-- Track shorter than ten seconds: never seen.
+- Track shorter than the seen threshold (three seconds since 2026-09-09, ten before): never seen.
 
 ## Constitution check
 

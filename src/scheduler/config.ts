@@ -38,6 +38,6 @@ export const SCHEDULER = {
   renderCap: 800,
   /** 003: Bandcamp's loader is given this long to add a card before Rebuild moves on. */
   loadStallMs: 15_000,
-  /** 003: the ten-second seen rule. */
-  seenAfterSeconds: 10,
+  /** 003: the seen rule, in seconds of playback (ten until 2026-09-09; three since, the person's call). */
+  seenAfterSeconds: 3,
 } as const;
