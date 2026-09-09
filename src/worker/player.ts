@@ -236,23 +236,17 @@ export class PlayerWorker {
 
   private async pause(): Promise<void> { if (this.record?.playing) await this.toOffscreen({ type: "pause" }); }
 
-  /** Queue first, then the rest of the release, then the next run item; the end is the end. */
+  /**
+   * Queue first, then the next run item; the end is the end. One track per card: an album card
+   * plays its featured track and the rest of the release waits for "Queue all" (the person,
+   * 2026-09-08; until then the release played through).
+   */
   private async advance(dir: 1 | -1): Promise<void> {
     const r = this.record; if (!r) return;
     if (dir === 1 && r.queue.length) { const item = r.queue[0]!; r.queue = r.queue.slice(1); return this.playQueueItem(item); }
-    // Back from a queued detour: the interrupted release continues after the track it was on.
+    // Back from a queued detour: the run continues from the card it was on.
     if (this.detour) { r.current = this.detour; this.detour = null; }
     const c = r.current;
-    const runItem = r.run?.items[r.run.cursor];
-    if (c && runItem?.type === "a" && c.albumId === runItem.id) {
-      const idx = c.tracks.findIndex((t) => t.trackId === c.trackId);
-      const next = c.tracks[idx + dir];
-      if (next) {
-        r.current = { ...c, trackId: next.trackId, title: next.title, duration: next.duration, num: next.num }; r.position = 0;
-        if (this.streams.has(next.trackId)) return this.load(next.trackId, 0, true);
-        return this.askFor(c.storyKey, runItem, next.trackId);
-      }
-    }
     if (!r.run) { await this.end(); return; }
     let cursor = r.run.cursor + dir;
     // Items already played in this run (through the queue) are not replayed.
@@ -271,6 +265,8 @@ export class PlayerWorker {
     // A queued track's story key is the track's: the card that queued it shows "playing" and is what seen marks.
     r.current = { storyKey: `t${q.trackId}`, trackId: q.trackId, albumId: q.albumId, bandId: q.bandId, title: q.title, artist: q.artist, album: "", artId: q.artId, duration: q.duration, num: q.num, tracks: [] };
     r.position = 0;
+    // A track queued from a release already loaded (Queue all) plays from memory: no feed round trip.
+    if (this.streams.has(q.trackId)) { this.playedKeys.add(key); this.note = null; return this.load(q.trackId, 0, true); }
     return this.askFor(key, { key: `t${q.trackId}`, type: "t", id: q.trackId, bandId: q.bandId, featuredTrackId: q.trackId, title: q.title, artist: q.artist, artId: q.artId }, q.trackId);
   }
 

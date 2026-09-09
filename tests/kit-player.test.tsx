@@ -143,3 +143,11 @@ describe("album drawer header in the narrow bar (2026-09-08)", () => {
     expect(header.style.flexWrap).toBe("wrap");
   });
 });
+
+describe("album drawer without the wishlist action (tweak 2026-09-08)", () => {
+  afterEach(cleanup);
+  it("shows no Wishlist album button when the caller passes no handler; the heart on the bar covers it", () => {
+    const { container } = render(<AlbumDrawer album={{ title: "A" }} tracks={[{ id: 1, n: 1, title: "One", duration: 5 }]} onQueueAll={() => undefined} />);
+    expect(Array.from(container.querySelectorAll("button")).some((b) => /Wishlist/.test(b.textContent ?? ""))).toBe(false);
+  });
+});

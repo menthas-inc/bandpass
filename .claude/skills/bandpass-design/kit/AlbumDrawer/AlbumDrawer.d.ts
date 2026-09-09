@@ -12,6 +12,7 @@ export interface AlbumDrawerProps {
   following?: boolean;
   followPending?: boolean;
   onQueueAll?: () => void;
+  /** Omit to hide "Wishlist album" (the extension does since 2026-09-08: the bar's heart covers it). */
   onWishlist?: () => void;
   /** Follow or unfollow the artist; omit to hide the button. */
   onFollow?: () => void;

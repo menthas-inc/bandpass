@@ -77,7 +77,7 @@ describe("PlayerWorker (004)", () => {
     expect(JSON.stringify(feed.sent)).not.toContain("bcbits");
     expect(worker.view().playing).toBe(true);
   });
-  it("on end: the queue first, then the release's next track, then the next run item, then the end (AC-4)", async () => {
+  it("on end: the queue first, then the next run item; the rest of an album is never played on its own (AC-4, tweak 2026-09-08)", async () => {
     const album = current(10, "a900", [track(10, 1), track(11, 2)]);
     feed.receive({ type: "play", fanId: 1, run: [runItem("a900", "a", 900, 10), runItem("t2", "t", 2, 2)], cursor: 0, current: album, streams: [stream(10), stream(11)] });
     await tick();
@@ -86,7 +86,6 @@ describe("PlayerWorker (004)", () => {
     expect(worker.view().queue.length).toBe(1);
     off.receive({ type: "ended" });
     await tick();
-    // The queued item needs its release from the feed.
     const need = feed.last<{ key: string; id: number; startTrackId: number }>("needItem")!;
     expect(need.id).toBe(50); expect(need.startTrackId).toBe(50);
     expect(worker.view().busy).toBe(true);
@@ -94,11 +93,11 @@ describe("PlayerWorker (004)", () => {
     await tick();
     expect(off.last<{ stream: { trackId: number } }>("load")!.stream.trackId).toBe(50);
     expect(worker.view().queue.length).toBe(0);
-    // Then back in the album: track 11 from memory, no second feed round trip.
+    // Then the next card, not track 11: the album's other tracks wait for "Queue all".
     off.receive({ type: "ended" });
     await tick();
-    expect(feed.types().filter((t) => t === "needItem").length).toBe(1);
-    expect(off.last<{ stream: { trackId: number } }>("load")!.stream.trackId).toBe(11);
+    expect(feed.last<{ key: string }>("needItem")!.key).toBe("t2");
+    expect(off.sent.some((m) => (m as { type: string; stream?: { trackId: number } }).type === "load" && (m as { stream: { trackId: number } }).stream.trackId === 11)).toBe(false);
   });
   it("a queued track already in the run is not replayed when the run reaches it; a load sent before the document's port arrives is delivered when it does", async () => {
     // The offscreen port connects late: ensure resolves without accepting; the port arrives afterwards.
@@ -122,13 +121,10 @@ describe("PlayerWorker (004)", () => {
     late!.receive({ type: "ended" }); await tick();
     expect(w.view().note).toBe("End of the feed"); // t3 was played through the queue and is skipped
   });
-  it("advances through an album from memory, then asks the feed for the next run item, and ends the run (AC-4)", async () => {
+  it("an album card plays its featured track only, then the run moves on and ends (AC-2, AC-4, tweak 2026-09-08); Queue all is what plays the rest", async () => {
     const album = current(10, "a900", [track(10, 1), track(11, 2)]);
     feed.receive({ type: "play", fanId: 1, run: [runItem("a900", "a", 900, 10), runItem("t2", "t", 2, 2)], cursor: 0, current: album, streams: [stream(10), stream(11)] });
     await tick();
-    off.receive({ type: "ended" }); await tick();
-    expect(off.last<{ stream: { trackId: number } }>("load")!.stream.trackId).toBe(11);
-    expect(feed.types()).not.toContain("needItem");
     off.receive({ type: "ended" }); await tick();
     const need = feed.last<{ key: string; itemType: string; id: number }>("needItem")!;
     expect(need).toMatchObject({ key: "t2", itemType: "t", id: 2 });
@@ -138,6 +134,12 @@ describe("PlayerWorker (004)", () => {
     expect(worker.view().note).toBe("End of the feed");
     expect(worker.view().playing).toBe(false);
     expect(off.types().at(-1)).toBe("pause");
+    // Queue all (the drawer's action) queues the other tracks; they play from memory, no feed round trip.
+    feed.receive({ type: "command", command: { command: "queue", item: track(11, 2) } });
+    feed.receive({ type: "command", command: { command: "next" } });
+    await tick();
+    expect(off.last<{ stream: { trackId: number } }>("load")!.stream.trackId).toBe(11);
+    expect(feed.types().filter((t) => t === "needItem").length).toBe(1);
   });
   it("skips items that fail or are not streamable, and stops after too many (AC-2)", async () => {
     feed.receive({ type: "play", fanId: 1, run: [runItem("t1", "t", 1, 1), runItem("t2", "t", 2, 2), runItem("t3", "t", 3, 3)], cursor: 0, current: current(1, "t1"), streams: [stream(1)] });

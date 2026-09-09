@@ -51,7 +51,7 @@ export function AlbumDrawer({ album = {}, tracks = [], currentId, columns = 2, m
         <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
           {onOpen ? <Btn onClick={onOpen}>Open on Bandcamp</Btn> : null}
           {onFollow ? <Btn onClick={onFollow} pressed={following} pending={followPending}>{following ? 'Following' : 'Follow artist'}</Btn> : null}
-          <Btn onClick={onWishlist} pending={wishlistPending}>Wishlist album</Btn>
+          {onWishlist ? <Btn onClick={onWishlist} pending={wishlistPending}>Wishlist album</Btn> : null}
           <Btn solid onClick={onQueueAll}>Queue all</Btn>
         </div>
       </div>
