@@ -17,6 +17,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 
 ## Log
 
+### 2026-09-09 · Design push: the wishlist reference card and doc
+**Surface:** Claude Design project (Reference)
+**Was:** The project had the feed's five Reference cards and `docs/FEED_REFERENCE.md`; the wishlist research reached it as two screenshots only.
+**Is:** `reference/wishlist-anatomy.html` (the placement zones over the fold, self-contained) and `docs/WISHLIST_REFERENCE.md` (selectors, endpoints, paging, cart, buyability, the collection card) are in the project. The kit is not pushed from here by rule; the 2026-09-09 entries above are the designer's list of what the code changed (`note`, `resumable`, `expanded`, `inkScrim`, `paperFaint`, ink on ochre light, button-around-span cart row, no overscroll containment, `albumCount: 0` on the grids' bar).
+**Why:** `/sync-design push` after v1.0.
+**Design system impact:** none beyond the two files; the next pull brings back the kit as the designer reconciles it.
+
 ### 2026-09-09 · The card's track list no longer captures the wheel
 **Surface:** Kit (`WishlistExtras`)
 **Was:** The 130 px track list had `overscroll-behavior: contain`, which stops scroll chaining on every scroll container, overflowing or not: with the pointer over a one-track list the page would not scroll (the person).
