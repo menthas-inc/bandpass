@@ -5,7 +5,7 @@ import type { PageData } from "../host/pagedata";
 import { findStoryList, findNewReleases, newReleases, isShown } from "../host/feed";
 import { observePlayback } from "../host/player";
 import { startExecutor } from "../scheduler/executor";
-import { enqueue, raise, taskKey } from "../scheduler/queue";
+import { clearQueue, enqueue, raise, taskKey } from "../scheduler/queue";
 import { updateState } from "../scheduler/store";
 import { startArtMarks } from "../marks/artMarks";
 import { mountRail, type RailHandle } from "../rail/mount";
@@ -259,7 +259,9 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
     const onScheduler = (st: SchedulerState) => { schedulerState = st; job = trackJob(job, st); rail?.refresh(); };
     cleanups.push(onStateChanged(onScheduler));
     void readState().then(onScheduler).catch(() => undefined);
-    const backgroundRow = () => (schedulerState && job ? jobRow(schedulerState, job, { background, now: Date.now(), visible: doc.visibilityState === "visible" }) : null);
+    // The X on the row: every waiting task goes; a task in flight finishes; cards without cached data stay bare until they are asked again.
+    const clear = () => { void updateState(clearQueue).catch(() => undefined); };
+    const backgroundRow = () => { const row = schedulerState && job ? jobRow(schedulerState, job, { background, now: Date.now(), visible: doc.visibilityState === "visible" }) : null; return row ? { ...row, onClear: clear } : null; };
     const onVisible = () => rail?.refresh();
     doc.addEventListener("visibilitychange", onVisible);
     cleanups.push(() => doc.removeEventListener("visibilitychange", onVisible));

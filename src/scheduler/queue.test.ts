@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SCHEDULER } from "./config";
-import { emptyState, enqueue, next, raise, recordFailure, recordRun, recordSuccess, status, taskKey, type Task } from "./queue";
+import { clearQueue, emptyState, enqueue, next, raise, recordFailure, recordRun, recordSuccess, status, taskKey, type Task } from "./queue";
 
 const t = (id: number, priority = 2): Task => ({ kind: "release", tralbumType: "a", tralbumId: id, bandId: 7, priority });
 const HOUR = 3_600_000;
@@ -87,5 +87,19 @@ describe("queue", () => {
     s = enqueue(s, { kind: "collectors", tralbumType: "t", tralbumId: 99_999, priority: 1 });
     expect(s.queue.length).toBe(SCHEDULER.maxQueue);
     expect(s.queue.some((x) => x.tralbumId === 99_999)).toBe(true);
+  });
+});
+
+describe("clearQueue (the rail's clear button, 2026-09-09)", () => {
+  it("empties the queue and nothing else: the runs and the backoff stay, so the budget and the pause are still true", () => {
+    const now = 1_000_000;
+    let s = enqueue(enqueue(emptyState(), { kind: "release", tralbumType: "a", tralbumId: 1, bandId: 2, priority: 1 }), { kind: "collectors", tralbumType: "t", tralbumId: 3, priority: 2 });
+    s = recordRun(s, now);
+    s = recordFailure(s, "release:a1", now, { kind: "network" });
+    const cleared = clearQueue(s);
+    expect(cleared.queue).toEqual([]);
+    expect(cleared.runs).toEqual(s.runs);
+    expect(cleared.backoff).toEqual(s.backoff);
+    expect(status(cleared, now).kind).toBe("idle");
   });
 });

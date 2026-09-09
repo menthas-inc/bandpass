@@ -86,18 +86,36 @@ describe("FilterRail accessibility (003 AC-4)", () => {
     fireEvent.click(getByText("Undo"));
     expect(onUndo).toHaveBeenCalled();
   });
-  it("draws the background job directly under the header on the passband, with a pulsing mark (tweak 2026-09-09)", () => {
-    const { container, getByText } = render(<FilterRail {...base} background={{ label: "Fetching buyer lists and details", done: 3, of: 12 }} />);
+  it("draws the background job directly under the header on the passband: a working glyph, the label and a clear button on one line, the progress and the count on the next, then a Filters header (tweaks 2026-09-09)", () => {
+    const onClear = vi.fn();
+    const { container, getByText, getByLabelText } = render(<FilterRail {...base} onNewOnly={() => undefined} background={{ label: "Fetching buyer lists and details", done: 3, of: 12, onClear }} />);
     const label = getByText(/Fetching buyer lists and details/);
     const row = label.closest("[data-bandpass-row=background]") as HTMLElement;
     expect(row).toBeTruthy();
     expect(row.style.background).toBe("rgba(186, 117, 23, 0.22)");
-    // Before the first switch in document order: the person sees it without scrolling the rail.
-    const first = getByText("Order");
-    expect(row.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(row.querySelector("[data-bandpass-pulse]")).toBeTruthy();
-    expect(row.querySelector("[role=progressbar]")?.getAttribute("aria-valuenow")).toBe("3");
-    expect(container.querySelector("[data-bandpass-row=background]")).toBe(row);
+    // Not the mark: a working glyph, three squares that light in turn.
+    expect(row.querySelector("[data-bandpass-working]")).toBeTruthy();
+    expect(row.querySelector("[data-bandpass-pulse]")).toBeNull();
+    expect(label.textContent).not.toContain("of 12");
+    const line2 = row.querySelector("[data-bandpass-row=background-progress]") as HTMLElement;
+    expect(line2.querySelector("[role=progressbar]")?.getAttribute("aria-valuenow")).toBe("3");
+    expect(line2.textContent).toContain("3 of 12");
+    const clear = getByLabelText("Clear the queue") as HTMLElement;
+    expect(clear.tagName).toBe("BUTTON");
+    expect(parseInt(clear.style.minHeight)).toBeGreaterThanOrEqual(44);
+    expect(row.contains(clear)).toBe(true);
+    fireEvent.click(clear);
+    expect(onClear).toHaveBeenCalled();
+    // Order: the job row, then the Filters header, then the first switch, then Order.
+    const filters = getByText("Filters");
+    const first = getByText("Unheard only");
+    expect(row.compareDocumentPosition(filters) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(filters.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(container.querySelectorAll("[data-bandpass-row=background]").length).toBe(1);
+  });
+  it("without a clear handler the job row has no button", () => {
+    const { queryByLabelText } = render(<FilterRail {...base} background={{ label: "Fetching release details", done: 0, of: 4 }} />);
+    expect(queryByLabelText("Clear the queue")).toBeNull();
   });
   it("uses the accessible fill on the primary button and bounds its height", () => {
     const { getByText, container } = render(<FilterRail {...base} dirty maxHeight={500} />);
@@ -165,9 +183,11 @@ describe("FilterRail background row (003 tweak 2026-09-08)", () => {
     expect(bar.getAttribute("aria-valuenow")).toBe("83");
     expect(bar.getAttribute("aria-valuemax")).toBe("120");
     expect(bar.getAttribute("aria-label")).toBe("Fetching buyer lists");
-    expect(container.textContent).toContain("Fetching buyer lists · 83 of 120");
+    expect(container.textContent).toContain("Fetching buyer lists");
+    expect(container.querySelector("[data-bandpass-row=background-progress]")!.textContent).toContain("83 of 120");
     rerender(<FilterRail {...base} background={{ label: "Paused · retrying in 5 min", done: 0, of: 9 }} />);
-    expect(container.textContent).toContain("Paused · retrying in 5 min · 0 of 9");
+    expect(container.textContent).toContain("Paused · retrying in 5 min");
+    expect(container.querySelector("[data-bandpass-row=background-progress]")!.textContent).toContain("0 of 9");
     rerender(<FilterRail {...base} background={null} />);
     expect(container.querySelector("[role=progressbar]")).toBeNull();
     expect(container.textContent).not.toContain("Fetching");

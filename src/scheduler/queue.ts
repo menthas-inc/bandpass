@@ -86,6 +86,11 @@ export function next(state: SchedulerState, now: number): Task | null {
   return state.queue.reduce((best, t) => (t.priority < best.priority ? t : best));
 }
 
+/** The rail's clear button (2026-09-09): every waiting task goes; the hour's runs and a backoff stay true. A task in flight finishes on its own. */
+export function clearQueue(state: SchedulerState): SchedulerState {
+  return { ...state, queue: [] };
+}
+
 export function recordRun(state: SchedulerState, now: number): SchedulerState {
   return { ...state, runs: [...recentRuns(state, now), now], backoff: null };
 }

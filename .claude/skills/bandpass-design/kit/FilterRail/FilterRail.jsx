@@ -1,5 +1,5 @@
 import { BP, micro, numeric, hatch } from '../theme.js';
-import { IconMark } from '../Glyphs/Glyphs.jsx';
+import { IconMark, IconClose } from '../Glyphs/Glyphs.jsx';
 
 const RULE = `1px solid ${BP.ruleOchre}`;
 /* Every control is a real button so Enter, Space and assistive tech work; the
@@ -76,38 +76,58 @@ function FanRow({ fan, onToggle, onOnly }) {
   );
 }
 
-/* The mark that breathes while the queue works: opacity through the Web Animations API,
+/* "Working": three ochre squares that light in turn (the person asked for something that
+   says working, not the mark, 2026-09-09). Opacity through the Web Animations API, staggered,
    so the component still ships no stylesheet and no keyframes; still under reduced motion. */
-function PulsingMark({ size = 14 }) {
+function WorkingDots() {
   const ref = React.useRef(null);
   React.useEffect(() => {
     const el = ref.current;
-    if (!el || typeof el.animate !== 'function') return undefined;
+    if (!el) return undefined;
     if (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
-    const a = el.animate([{ opacity: 1 }, { opacity: .25 }, { opacity: 1 }], { duration: 1400, iterations: Infinity, easing: 'ease-in-out' });
-    /* Cancelling rejects `finished`; nobody waits on it. */
-    if (a.finished && typeof a.finished.catch === 'function') a.finished.catch(() => undefined);
-    return () => { try { a.cancel(); } catch { /* already gone */ } };
+    const runs = [];
+    Array.from(el.children).forEach((dot, i) => {
+      if (typeof dot.animate !== 'function') return;
+      const a = dot.animate([{ opacity: .25 }, { opacity: 1 }, { opacity: .25 }], { duration: 1200, delay: i * 200, iterations: Infinity, easing: 'ease-in-out' });
+      runs.push(a);
+    });
+    /* Pause, not cancel: cancel rejects `finished`, which nobody awaits but a test runner reports; the node is going away. */
+    return () => runs.forEach((a) => { try { a.pause(); } catch { /* already gone */ } });
   }, []);
-  return <span ref={ref} data-bandpass-pulse="" style={{ display: 'flex', flexShrink: 0 }}><IconMark size={size} /></span>;
+  return (
+    <span ref={ref} data-bandpass-working="" aria-hidden="true" style={{ display: 'flex', gap: 3, flexShrink: 0 }}>
+      {[0, 1, 2].map((i) => <span key={i} style={{ width: 4, height: 4, background: BP.ochre, opacity: .25 }}></span>)}
+    </span>
+  );
 }
 
 /* The background queue as one row directly under the header (moved from above the footer
-   2026-09-09, the person's call: it has to be seen without scrolling the rail): the passband
-   fill and a pulsing mark say "still working"; the label and the count say what and how far. */
+   2026-09-09, the person's call: it has to be seen without scrolling the rail), two lines:
+   the working glyph, what is being fetched and a clear button; then the progress with its
+   count beside it. The passband fill says "still working" before the words do. */
 function BackgroundRow({ background }) {
   const pct = background.of ? Math.min(100, Math.round((background.done / background.of) * 100)) : 0;
+  const [hov, setHov] = React.useState(false);
   return (
-    <div data-bandpass-row="background" style={{ padding: '9px 11px 0', background: BP.passband, borderBottom: RULE, flexShrink: 0 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <PulsingMark size={14} />
-        <div style={{ font: `500 12px/1.35 ${BP.ui}`, color: BP.ink, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>
-          {background.label} · <span style={{ ...numeric, color: BP.ink }}>{background.done} of {background.of}</span>
-        </div>
+    <div data-bandpass-row="background" style={{ padding: '7px 4px 9px 11px', background: BP.passband, borderBottom: RULE, flexShrink: 0 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 28 }}>
+        <WorkingDots />
+        <div style={{ font: `500 12px/1.35 ${BP.ui}`, color: BP.ink, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0, flexGrow: 1 }}>{background.label}</div>
+        {background.onClear ? (
+          /* A 44 px hit box around an 11 px glyph, pulled in so the row keeps its height. */
+          <button type="button" onClick={background.onClear} aria-label="Clear the queue" title="Clear the queue: stop fetching what is waiting"
+            onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
+            style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minWidth: 44, minHeight: 44, margin: '-10px 0', padding: 0, background: 'transparent', border: 0, cursor: 'pointer', color: hov ? BP.ink : BP.muted, flexShrink: 0 }}>
+            <IconClose size={11} />
+          </button>
+        ) : null}
       </div>
-      <div role="progressbar" aria-label={background.label} aria-valuemin="0" aria-valuemax={background.of} aria-valuenow={background.done}
-        style={{ height: 2, marginTop: 7, marginBottom: 9, background: 'rgba(255,255,255,0.6)' }}>
-        <div style={{ height: '100%', width: `${pct}%`, background: BP.ochre, transition: 'width 240ms' }}></div>
+      <div data-bandpass-row="background-progress" style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4, paddingRight: 7 }}>
+        <div role="progressbar" aria-label={background.label} aria-valuemin="0" aria-valuemax={background.of} aria-valuenow={background.done}
+          style={{ height: 2, flexGrow: 1, background: 'rgba(255,255,255,0.6)' }}>
+          <div style={{ height: '100%', width: `${pct}%`, background: BP.ochre, transition: 'width 240ms' }}></div>
+        </div>
+        <span style={{ ...numeric, fontSize: 11, color: BP.ink, flexShrink: 0 }}>{background.done} of {background.of}</span>
       </div>
     </div>
   );
@@ -141,6 +161,7 @@ export function FilterRail({
       <div style={{ overflowY: 'auto', flex: '1 1 auto', minHeight: 0 }}>
         {onNewOnly || onReleasesOnly || filters.length ? (
           <div>
+            <div style={{ padding: '11px 11px 4px' }}><span style={{ ...micro, color: BP.ochre }}>Filters</span></div>
             {onNewOnly ? <Switch label="Unheard only" title="Hide anything you have already heard or marked as seen" on={newOnly} count={newCount} onClick={() => onNewOnly(!newOnly)} /> : null}
             {onReleasesOnly ? <Switch label="New releases only" title="Only what artists you follow put out; hide what fans bought" on={releasesOnly} count={releasesCount} onClick={() => onReleasesOnly(!releasesOnly)} /> : null}
             {filters.map((f) => <Switch key={f.id} label={f.label} on={!!f.on} count={f.count} onClick={() => onFilter?.(f.id, !f.on)} />)}

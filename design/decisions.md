@@ -17,6 +17,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 
 ## Log
 
+### 2026-09-09 · The job row: a working glyph, two lines, a clear button; a Filters header
+**Surface:** Host page (feed rail); kit (`FilterRail`)
+**Was:** The job row under the header (earlier today) pulsed the Bandpass mark, put the label and the count on one line, and ran straight into the switches.
+**Is:** The glyph is three 4 px ochre squares lighting in turn (the mark stays still; it names the product, it does not say "working"). Two lines: the glyph, the label at 500 and an X ("Clear the queue", a 44 px hit box around an 11 px glyph, muted until hover) on the first; the 2 px progress with its count in 11 px mono beside it on the second. Under the row a "Filters" section header in the rail's micro ochre, so the switches read as their own block and not as part of the job row. The X empties the waiting queue; a task in flight finishes; the hour's runs and any pause stay true.
+**Why:** The person, 2026-09-09: a flashing logo does not read as working; the row needed separating from the filters; the count belongs with the bar, and the queue needs a way to be stopped from the rail.
+**Design system impact:** `FilterRail`: the job row's two-line layout, the working glyph, `background.onClear`, the Filters header (card and overview frame). None to the brand.
+
 ### 2026-09-09 · The background job moves to the top of the rail and breathes; the receipt is a row above the story list
 **Surface:** Host page (feed); kit (`FilterRail`, `FeedMarks`)
 **Was:** "Fetching buyer lists and details · 12 of 80" sat above the rail's footer in muted text on the ground, easy to miss and, on a short viewport, below the fold of the rail's own scroll. The receipt ("Reordered by supporters · last 14 days · unheard only · 582 of 630 stories" with Bandcamp order) rode inside the rail as its first row, compact.
