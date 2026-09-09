@@ -101,4 +101,4 @@ Short list. Add to it when something costs real time.
 
 ## Status
 
-Version 1.0 (2026-09-09): specs 001 (scaffold), 002 (feed data), 003 (rail and marks), 004 (the player) and 005 (the wishlist and collection grids) shipped. Next: 006 account and sync (`docs/specs/README.md`). `pnpm dev` watches and rebuilds; the person loads `dist/chrome-mv3-dev` unpacked and reloads the tab (the extension too, after a worker change). The open technical calls are at the bottom of `docs/tech/decisions.md`.
+Version 1.1 (2026-09-09): specs 001 (scaffold), 002 (feed data), 003 (rail and marks), 004 (the player) and 005 (the wishlist and collection grids) shipped; 1.1 trims the first-run cost (buyer lists at two pages, none for owned items, person-driven tasks one second apart). Spec 007 (the ranked list in the side panel) is being planned on branch `007-side-panel-list` and is not on main. Next: 006 account and sync (`docs/specs/README.md`). `pnpm dev` watches and rebuilds; the person loads `dist/chrome-mv3-dev` unpacked and reloads the tab (the extension too, after a worker change). The open technical calls are at the bottom of `docs/tech/decisions.md`.
