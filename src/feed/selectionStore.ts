@@ -16,11 +16,13 @@ const Schema = z.object({
   fansOff: z.array(z.number().check(z.int(), z.minimum(0))),
   otherOff: z.boolean(),
   newOnly: z.boolean(),
+  /** Only release stories (nr, np); optional so selections stored before 2026-09-08 still read. */
+  releasesOnly: z.optional(z.boolean()),
 });
 export type Selection = z.infer<typeof Schema>;
 
 export const DEFAULT_SELECTION: Selection = Object.freeze({
-  order: "newest", range: "24h", filters: { notOwned: false, purchasable: false, albumsOnly: false }, fansOff: [], otherOff: false, newOnly: false,
+  order: "newest", range: "24h", filters: { notOwned: false, purchasable: false, albumsOnly: false }, fansOff: [], otherOff: false, newOnly: false, releasesOnly: false,
 }) as Selection;
 
 /** Seconds each range reaches back. */
@@ -37,7 +39,7 @@ export async function getSelection(fanId: number): Promise<Selection> {
   try {
     const raw = await browser.storage.local.get(key(fanId));
     const p = Schema.safeParse(raw[key(fanId)]);
-    return p.success ? p.data : DEFAULT_SELECTION;
+    return p.success ? { ...DEFAULT_SELECTION, ...p.data } : DEFAULT_SELECTION;
   } catch { return DEFAULT_SELECTION; }
 }
 
@@ -49,7 +51,7 @@ export function onSelectionChanged(fanId: number, cb: (s: Selection) => void): (
   const listener = (changes: Record<string, { newValue?: unknown }>, area: string) => {
     if (area !== "local" || !(key(fanId) in changes)) return;
     const p = Schema.safeParse(changes[key(fanId)]?.newValue);
-    cb(p.success ? p.data : DEFAULT_SELECTION);
+    cb(p.success ? { ...DEFAULT_SELECTION, ...p.data } : DEFAULT_SELECTION);
   };
   browser.storage.onChanged.addListener(listener);
   return () => { try { browser.storage.onChanged.removeListener(listener); } catch { /* gone */ } };

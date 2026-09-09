@@ -71,3 +71,20 @@ describe("storyColumn (004 tweak 2026-09-08): where the cards stand", () => {
     expect(storyColumn(feedDocument("<div id='pgBd'></div>"))).toBeNull();
   });
 });
+
+describe("story type (tweak 2026-09-08): a purchase or a release", () => {
+  it("reads the type off the li's class: fp for the fixture's cards, nr for a release card, and keeps the release card's identity", async () => {
+    const { stories, findStoryList } = await import("./feed");
+    const doc = feedDocument();
+    const list = findStoryList(doc)!;
+    expect(new Set(stories(list).map((c) => c.storyType))).toEqual(new Set(["fp"]));
+    list.insertAdjacentHTML("beforeend", readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/story-nr.html"), "utf8"));
+    const all = stories(list);
+    expect(all.length).toBe(11);
+    const nr = all[10]!;
+    expect(nr.storyType).toBe("nr");
+    expect(nr.fanId).toBe(0);
+    expect(nr.type).toBe("a"); expect(nr.tralbumId).toBeGreaterThan(0);
+    expect(nr.art).not.toBeNull();
+  });
+});

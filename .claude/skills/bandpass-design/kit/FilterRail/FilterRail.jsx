@@ -33,15 +33,16 @@ function Chip({ children, on, onClick }) {
 
 /* The one switch that gets flipped every visit, so it sits above everything it
    changes. "Seen" is ours to remember — Bandcamp stores no such state. */
-function NewOnly({ on, count, onClick }) {
+/* The two switches above the sections: what you have not heard, and what artists put out. Side by side in one row. */
+function Switch({ label, title, on, count, onClick }) {
   const [hov, setHov] = React.useState(false);
   return (
     <button type="button" role="checkbox" aria-checked={!!on} onClick={onClick}
       onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
-      title="Hide anything you have already seen or played"
-      style={{ ...RESET, display: 'flex', alignItems: 'center', gap: 9, padding: '9px 11px 9px 8px', cursor: 'pointer', borderBottom: RULE, borderLeft: `3px solid ${on ? BP.ochre : 'transparent'}`, background: on ? BP.passband : (hov ? BP.passbandSoft : 'transparent') }}>
+      title={title}
+      style={{ ...RESET, flex: '1 1 0', minWidth: 0, display: 'flex', alignItems: 'center', gap: 7, padding: '9px 9px 9px 8px', cursor: 'pointer', borderLeft: `3px solid ${on ? BP.ochre : 'transparent'}`, background: on ? BP.passband : (hov ? BP.passbandSoft : 'transparent') }}>
       <span style={{ ...CHECK(on), width: 13, height: 13 }}></span>
-      <span style={{ flexGrow: 1, font: `${on ? 500 : 400} 13px/1.3 ${BP.ui}`, color: on ? BP.ink : BP.muted }}>New only</span>
+      <span style={{ flexGrow: 1, minWidth: 0, font: `${on ? 500 : 400} 13px/1.3 ${BP.ui}`, color: on ? BP.ink : BP.muted, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{label}</span>
       {count != null ? <span style={{ ...numeric, color: on ? BP.ochre : BP.muted }}>{count}</span> : null}
     </button>
   );
@@ -78,7 +79,7 @@ function FanRow({ fan, onToggle, onOnly }) {
    Filters, fans and New only apply live. */
 export function FilterRail({
   width = 274, maxHeight, receipt, orders = [], order, ranges = [], range, filters = [],
-  newOnly = false, newCount, onNewOnly,
+  newOnly = false, newCount, onNewOnly, releasesOnly = false, releasesCount, onReleasesOnly,
   fans = [], fanListHeight = 196, otherFans = 0, otherCount = 0, otherOn = true,
   shown = 0, total = 0, dirty = false,
   scanning, onCancel, undo, onMarkAllSeen, announce, background,
@@ -99,7 +100,12 @@ export function FilterRail({
       </div>
       {receipt ? <div style={{ flexShrink: 0, borderBottom: RULE }}>{receipt}</div> : null}
       <div style={{ overflowY: 'auto', flex: '1 1 auto', minHeight: 0 }}>
-        {onNewOnly ? <NewOnly on={newOnly} count={newCount} onClick={() => onNewOnly(!newOnly)} /> : null}
+        {onNewOnly || onReleasesOnly ? (
+          <div style={{ display: 'flex', borderBottom: RULE }}>
+            {onNewOnly ? <Switch label="Unheard only" title="Hide anything you have already heard or marked as seen" on={newOnly} count={newCount} onClick={() => onNewOnly(!newOnly)} /> : null}
+            {onReleasesOnly ? <Switch label="New releases only" title="Only what artists you follow put out; hide what fans bought" on={releasesOnly} count={releasesCount} onClick={() => onReleasesOnly(!releasesOnly)} /> : null}
+          </div>
+        ) : null}
         {orders.length ? <div style={{ padding: '11px 11px 4px' }}><span style={{ ...micro, color: BP.ochre }}>Order</span></div> : null}
         {orders.length ? <div role="radiogroup" aria-label="Order">{orders.map((o) => <Opt key={o.id} on={o.id === order} count={o.count} onClick={() => onOrder?.(o.id)}>{o.label}</Opt>)}</div> : null}
         {ranges.length ? <React.Fragment>

@@ -5,8 +5,8 @@ import { DEFAULT_SELECTION, type Selection } from "./selectionStore";
 import { rank, type RankContext } from "./ranking";
 
 const NOW = 1_000_000;
-const card = (i: number, key: string, fanId: number, type: "a" | "t" = key[0] as "a" | "t"): StoryCard => ({
-  li: Object.assign(document.createElement("li"), { id: `c${i}` }), key, type, tralbumId: Number(key.slice(1)), bandId: 1, art: null, fanId, fanName: `Fan ${fanId}`,
+const card = (i: number, key: string, fanId: number, type: "a" | "t" = key[0] as "a" | "t", storyType = "fp"): StoryCard => ({
+  li: Object.assign(document.createElement("li"), { id: `c${i}` }), key, type, storyType, tralbumId: Number(key.slice(1)), bandId: 1, art: null, fanId, fanName: `Fan ${fanId}`,
   fanImage: fanId === 5 ? "https://f4.bcbits.com/img/5_42.jpg" : null, supportedBy: null, supportedByHeader: null, playButton: null, featuredTrackId: Number(key.slice(1)), collect: null, collectList: null, itemUrl: null, title: `Title ${key}`, artist: "Artist", artId: 0,
 });
 const walked = (key: string, fanId: number, over: Partial<WalkedStory> = {}): WalkedStory => ({
@@ -63,6 +63,15 @@ describe("rank (003 AC-9, AC-10, AC-11)", () => {
     const none = rank(cards, data, sel({ order: "released" }), ctx({ untilSeconds: 0 }));
     expect(ids(none.ordered)).toEqual(["c0", "c1", "c2", "c3", "c4"]);
     expect(none.knownDates).toBe(0);
+  });
+  it("new releases only keeps nr and np cards and hides purchases (tweak 2026-09-08)", () => {
+    const mixed = [card(0, "t1", 5), card(1, "a2", 0, "a", "nr"), card(2, "t3", 5), card(3, "a5", 0, "a", "np")];
+    const r = rank(mixed, [], sel({ releasesOnly: true }), ctx({ untilSeconds: 0 }));
+    expect(ids(Array.from(r.hidden))).toEqual(["c0", "c2"]);
+    expect(r.releases).toBe(2);
+    const off = rank(mixed, [], sel(), ctx({ untilSeconds: 0 }));
+    expect(off.hidden.size).toBe(0);
+    expect(off.releases).toBe(2);
   });
   it("filters: not owned, purchasable, albums only, fans off, everyone else, new only", () => {
     const hidden = (s: Selection, c = ctx()) => Array.from(rank(cards, data, s, c).hidden).map((e) => e.id).filter((id) => id !== "c4");

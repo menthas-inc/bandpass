@@ -14,8 +14,14 @@ export interface FilterRailProps {
   newOnly?: boolean;
   /** How many stories survive the filter. */
   newCount?: number;
-  /** Omit to hide the New only switch entirely. */
+  /** Omit to hide the Unheard only switch (was "New only" until 2026-09-08) entirely. */
   onNewOnly?: (on: boolean) => void;
+  /** Only release stories (an artist you follow put something out), hiding fans' purchases. Applies live; off by default. Beside Unheard only in one row. */
+  releasesOnly?: boolean;
+  /** How many release stories are loaded. */
+  releasesCount?: number;
+  /** Omit to hide the New releases only switch. */
+  onReleasesOnly?: (on: boolean) => void;
   /** The heaviest buyers in the current feed, ranked by count. `on: false` hides them. Applies live. */
   /** `avatarUrl` is rendered as a 36 px `<img>` (never a CSS url); the caller vets the host. */
   fans?: Array<{ id: string | number; name: string; count: number; on?: boolean; avatarUrl?: string }>;

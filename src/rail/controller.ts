@@ -130,6 +130,7 @@ export class RailController {
   setRange = (id: string) => { if ((RANGES as readonly string[]).includes(id)) void this.update({ range: id as Range }); };
   setFilter = (id: string, on: boolean) => { if (id in FILTER_LABELS) void this.update({ filters: { ...this.selection.filters, [id]: on } }); };
   setNewOnly = (on: boolean) => void this.update({ newOnly: on });
+  setReleasesOnly = (on: boolean) => void this.update({ releasesOnly: on });
   setFan = (id: string | number, on: boolean) => {
     const n = Number(id); const off = new Set(this.selection.fansOff);
     if (on) off.delete(n); else off.add(n);
@@ -322,7 +323,7 @@ export class RailController {
   }
   private liveFiltersActive(): boolean {
     const s = this.selection;
-    return s.filters.notOwned || s.filters.purchasable || s.filters.albumsOnly || s.fansOff.length > 0 || s.otherOff || s.newOnly;
+    return s.filters.notOwned || s.filters.purchasable || s.filters.albumsOnly || s.fansOff.length > 0 || s.otherOff || s.newOnly || Boolean(s.releasesOnly);
   }
   railProps(): FilterRailProps {
     const s = this.selection; const r = this.ranked;
@@ -332,6 +333,7 @@ export class RailController {
       ranges: RANGES.map((id) => ({ id, label: RANGE_LABELS[id] })), range: s.range,
       filters: (Object.keys(FILTER_LABELS) as Array<keyof typeof FILTER_LABELS>).map((id) => ({ id, label: FILTER_LABELS[id], on: s.filters[id] })),
       newOnly: s.newOnly, newCount: this.cards.length - seenCount, onNewOnly: this.setNewOnly,
+      releasesOnly: Boolean(s.releasesOnly), releasesCount: r?.releases ?? 0, onReleasesOnly: this.setReleasesOnly,
       fans: r?.fans ?? [], otherFans: r?.otherFans ?? 0, otherCount: r?.otherCount ?? 0, otherOn: !s.otherOff,
       shown: (r?.shown ?? this.cards.length) + this.others, total: (r?.total ?? this.cards.length) + this.others,
       dirty: this.dirty,
@@ -353,7 +355,8 @@ export class RailController {
     const filters = (Object.keys(FILTER_LABELS) as Array<keyof typeof FILTER_LABELS>).filter((k) => s.filters[k]).map((k) => FILTER_LABELS[k].toLowerCase());
     if (s.fansOff.length) filters.push(`${s.fansOff.length} ${s.fansOff.length === 1 ? "fan" : "fans"} hidden`);
     if (s.otherOff) filters.push("everyone else hidden");
-    if (s.newOnly) filters.push("new only");
+    if (s.newOnly) filters.push("unheard only");
+    if (s.releasesOnly) filters.push("new releases only");
     const moreLists = this.applied.order === "following" && r && r.knownLists > this.listsAtRebuild;
     const moreDates = this.applied.order === "released" && r && r.knownDates > this.datesAtRebuild;
     const rerank = this.reordered && (moreLists || moreDates);

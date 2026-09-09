@@ -61,6 +61,8 @@ export function hostContainerTop(root: ParentNode): number | null {
 /** A story card on the page: its identity and the art the marks sit on, nothing more. */
 export interface StoryCard {
   li: HTMLElement; key: string; type: "a" | "t"; tralbumId: number; bandId: number; art: HTMLElement | null;
+  /** Bandcamp's story type, the second class on the li: `fp` a purchase by a fan, `nr` / `np` a release by an artist you follow; "" when absent. */
+  storyType: string;
   /** The buying fan, from the story's own attribute; 0 when absent. */
   fanId: number;
   /** The fan's display name as Bandcamp prints it on the card; "" when absent. Read, never stored. */
@@ -129,6 +131,10 @@ const fanImageOf = (li: HTMLElement): string | null => {
 };
 
 const int = (v: string | undefined): number | null => (v && /^\d{1,16}$/.test(v) ? Number(v) : null);
+/** The story type is the class beside `story` on the li (`fp`, `nr`, `np`, `bp`); a foreign class never qualifies. */
+const storyTypeOf = (li: HTMLElement): string => Array.from(li.classList).find((c) => c !== "story" && /^[a-z]{1,8}$/.test(c)) ?? "";
+/** Release stories: an artist you follow put something out (or up for preorder). */
+export const RELEASE_STORY_TYPES: ReadonlySet<string> = new Set(["nr", "np"]);
 
 /** Every story card in the list, in document order; stories missing an id are skipped. */
 export function stories(list: HTMLOListElement): StoryCard[] {
@@ -143,6 +149,7 @@ export function stories(list: HTMLOListElement): StoryCard[] {
     if (tralbumId === null || bandId === null) continue;
     out.push({
       li, key: `${type}${tralbumId}`, type, tralbumId, bandId, art: markable(item.querySelector<HTMLElement>(STORY_ART)),
+      storyType: storyTypeOf(li),
       fanId: int(li.dataset.storyFanId) ?? 0,
       fanName: (item.querySelector(FAN_NAME)?.textContent ?? "").trim(),
       fanImage: fanImageOf(li),
@@ -204,6 +211,7 @@ export function newReleases(root: ParentNode): StoryCard[] {
     const m = ART_ID.exec(imgSrc);
     out.push({
       li, key: `${type}${tralbumId}`, type, tralbumId, bandId: json.bandId, art,
+      storyType: "nr",
       fanId: 0, fanName: "", fanImage: null, supportedBy: null, supportedByHeader: null,
       playButton: art?.querySelector<HTMLElement>(PLAY_BUTTON) ?? null,
       featuredTrackId: int(li.dataset.trackid) ?? 0,

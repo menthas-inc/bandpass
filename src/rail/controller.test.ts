@@ -158,6 +158,26 @@ describe("RailController (003 AC-2, AC-3, AC-8, AC-9, AC-15, AC-17)", () => {
     expect(stories(list)[0]!.li).toBe(cards0[1]!.li);
     expect(controller.receiptProps()!.onRerank).toBeUndefined();
   });
+  it("New releases only hides purchase cards live, persists, counts the releases, and names itself in the receipt (tweak 2026-09-08)", async () => {
+    list.insertAdjacentHTML("beforeend", readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/story-nr.html"), "utf8"));
+    controller = make();
+    await controller.start();
+    expect(controller.railProps().releasesCount).toBe(1);
+    expect(controller.railProps().releasesOnly).toBe(false);
+    controller.setReleasesOnly(true);
+    for (let i = 0; i < 6; i++) await tick();
+    expect((await getSelection(1)).releasesOnly).toBe(true);
+    const cards = stories(list);
+    expect(cards.filter((c) => c.li.hasAttribute("data-bandpass-hidden")).length).toBe(10);
+    expect(cards[10]!.li.hasAttribute("data-bandpass-hidden")).toBe(false);
+    expect(controller.railProps().dirty).toBe(false);
+    const r = controller.receiptProps()!;
+    expect(r.shown).toBe(1); expect(r.total).toBe(11);
+    expect(r.filtersLabel).toContain("new releases only");
+    controller.setReleasesOnly(false);
+    for (let i = 0; i < 6; i++) await tick();
+    expect(stories(list).some((c) => c.li.hasAttribute("data-bandpass-hidden"))).toBe(false);
+  });
   it("raises a curtain for the load phase, updates it, and drops it after the apply", async () => {
     const calls: string[] = [];
     controller = make({ curtain: (text) => { calls.push(`show:${text}`); return { update: (t) => calls.push(`update:${t}`), hide: () => calls.push("hide") }; }, loadCards: async (o) => { o.onProgress?.({ loaded: 10, wanted: 10 }); return "covered"; } });

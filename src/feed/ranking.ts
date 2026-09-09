@@ -1,7 +1,7 @@
 // Pure ranking: cards on the page plus what the walk and the stores know about
 // them, in, an order and a hidden set out. No DOM writes, no storage; the caller
 // applies it through the reorder adapter.
-import type { StoryCard } from "../host/feed";
+import { RELEASE_STORY_TYPES, type StoryCard } from "../host/feed";
 import type { Selection } from "./selectionStore";
 import type { Seen } from "./seenStore";
 import type { WalkedStory } from "./walkStore";
@@ -35,6 +35,8 @@ export interface Ranked {
   following: Map<string, number>;
   /** Loaded cards hidden only for being older than the range. */
   olderHidden: number;
+  /** Release stories (nr, np) among the cards, hidden or not. */
+  releases: number;
   fans: FanRow[];
   otherFans: number;
   otherCount: number;
@@ -130,6 +132,7 @@ export function rank(cards: StoryCard[], walked: WalkedStory[], selection: Selec
     if (fansOff.has(r.card.fanId)) hidden.add(el);
     if (selection.otherOff && r.card.fanId && !topIds.has(r.card.fanId)) hidden.add(el);
     if (selection.newOnly && ctx.seen[r.card.key] !== undefined) hidden.add(el);
+    if (selection.releasesOnly && !RELEASE_STORY_TYPES.has(r.card.storyType)) hidden.add(el);
   }
 
   return {
@@ -139,6 +142,7 @@ export function rank(cards: StoryCard[], walked: WalkedStory[], selection: Selec
     total: rows.length,
     knownLists, unknownLists, knownDates, unknownDates, following, fans,
     olderHidden: older.size,
+    releases: rows.filter((r) => RELEASE_STORY_TYPES.has(r.card.storyType)).length,
     otherFans: tail.length,
     otherCount: tail.reduce((n, f) => n + f.count, 0),
   };

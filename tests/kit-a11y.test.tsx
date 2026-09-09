@@ -36,7 +36,7 @@ describe("FilterRail accessibility (003 AC-4)", () => {
     expect(onFan).toHaveBeenCalledWith(6, true);
     fireEvent.click(getByLabelText("Only B"));
     expect(onFanOnly).toHaveBeenCalledWith(6);
-    fireEvent.click(getByText("New only").closest("button")!);
+    fireEvent.click(getByText("Unheard only").closest("button")!);
     expect(onNewOnly).toHaveBeenCalledWith(true);
     fireEvent.click(getByText("Mark all as seen"));
     expect(onMark).toHaveBeenCalled();
@@ -131,5 +131,24 @@ describe("FilterRail background row (003 tweak 2026-09-08)", () => {
     rerender(<FilterRail {...base} background={null} />);
     expect(container.querySelector("[role=progressbar]")).toBeNull();
     expect(container.textContent).not.toContain("Fetching");
+  });
+});
+
+describe("FilterRail switch row (tweak 2026-09-08): Unheard only and New releases only side by side", () => {
+  afterEach(cleanup);
+  it("renders both as checkboxes with their counts on one row, fires each, and shows neither without a handler", () => {
+    const onNewOnly = vi.fn(), onReleasesOnly = vi.fn();
+    const { container, getByText, rerender } = render(<FilterRail {...base} newOnly newCount={3} onNewOnly={onNewOnly} releasesOnly={false} releasesCount={16} onReleasesOnly={onReleasesOnly} />);
+    const unheard = getByText("Unheard only").closest("button")!;
+    const releases = getByText("New releases only").closest("button")!;
+    expect(unheard.getAttribute("role")).toBe("checkbox"); expect(unheard.getAttribute("aria-checked")).toBe("true");
+    expect(releases.getAttribute("role")).toBe("checkbox"); expect(releases.getAttribute("aria-checked")).toBe("false");
+    expect(unheard.parentElement).toBe(releases.parentElement);
+    expect(unheard.textContent).toContain("3"); expect(releases.textContent).toContain("16");
+    fireEvent.click(releases);
+    expect(onReleasesOnly).toHaveBeenCalledWith(true);
+    expect(container.textContent).not.toContain("New only");
+    rerender(<FilterRail {...base} />);
+    expect(container.querySelector("button[role=checkbox]")?.textContent ?? "").not.toMatch(/Unheard|releases/);
   });
 });
