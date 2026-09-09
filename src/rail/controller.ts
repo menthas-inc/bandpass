@@ -66,8 +66,13 @@ export class RailController {
   private collectionLoaded = false;
   private ranked: Ranked | null = null;
   private cards: StoryCard[] = [];
-  /** Bandcamp stories that are not a release or a track (band posts, packages): shown, never moved by us, counted. */
+  /** Bandcamp stories that are not a card to us (compact "also bought" notices, band posts, packages): never moved, counted, and hidden only by New releases only. */
   private others = 0;
+  private otherEls: HTMLElement[] = [];
+  /** Those of them hidden right now (New releases only hides every non-card: none of them is a release). */
+  private hiddenOthers(): HTMLElement[] { return this.selection.releasesOnly ? this.otherEls : []; }
+  private applyOthers(): void { applyHidden(this.otherEls, new Set(this.hiddenOthers())); }
+  private othersShown(): number { return this.others - this.hiddenOthers().length; }
   private snap: HTMLElement[] | null = null;
   private reordered = false;
   private applied: { order: Order; range: Range } = { order: "newest", range: "24h" };
@@ -116,6 +121,7 @@ export class RailController {
     try {
       if (this.snap) restore(this.d.list, this.snap);
       applyHidden(stories(this.d.list).map((c) => c.li), new Set());
+      applyHidden(this.otherEls, new Set());
     } catch { /* the page keeps whatever it has */ }
   }
 
@@ -220,6 +226,7 @@ export class RailController {
       apply: () => {
         if (!this.ranked) return;
         applyOrder(this.d.list, this.ranked.ordered, this.ranked.hidden);
+        this.applyOthers();
         this.reordered = true; this.applied = { order, range }; this.listsAtRebuild = this.ranked.knownLists; this.datesAtRebuild = this.ranked.knownDates;
         if (order === "released") void this.askForDates();
       },
@@ -296,6 +303,8 @@ export class RailController {
     // The range is Rebuild's: without one, nothing is hidden for being older than the range.
     const untilSeconds = this.reordered ? now - RANGE_SECONDS[this.applied.range] : 0;
     const ranked = rank(cards, this.walkData.stories, s, { nowSeconds: now, untilSeconds, owned: this.owned, followedFans: this.followedFans, collectors, seen: this.seen, releaseDates: dates });
+    const cardLis = new Set(cards.map((c) => c.li));
+    this.otherEls = Array.from(this.d.list.querySelectorAll<HTMLElement>(":scope > li.story:has(> .story-innards)")).filter((li) => !cardLis.has(li));
     this.cards = cards; this.ranked = ranked; this.others = Math.max(0, countStories(this.d.list) - cards.length);
   }
 
@@ -311,6 +320,7 @@ export class RailController {
         if (!this.ranked || this.stopped) return;
         if (this.reordered && reapplyOrder) applyOrder(this.d.list, this.ranked.ordered, this.ranked.hidden);
         else applyHidden(this.cards.map((c) => c.li), this.ranked.hidden);
+        this.applyOthers();
         this.d.render();
         debug(`ranked ${this.ranked.shown} of ${this.ranked.total}`);
       } catch (e) { debug(`recompute failed: ${(e as Error).name}: ${(e as Error).message}`); }
@@ -335,7 +345,7 @@ export class RailController {
       newOnly: s.newOnly, newCount: this.cards.length - seenCount, onNewOnly: this.setNewOnly,
       releasesOnly: Boolean(s.releasesOnly), releasesCount: r?.releases ?? 0, onReleasesOnly: this.setReleasesOnly,
       fans: r?.fans ?? [], otherFans: r?.otherFans ?? 0, otherCount: r?.otherCount ?? 0, otherOn: !s.otherOff,
-      shown: (r?.shown ?? this.cards.length) + this.others, total: (r?.total ?? this.cards.length) + this.others,
+      shown: (r?.shown ?? this.cards.length) + this.othersShown(), total: (r?.total ?? this.cards.length) + this.others,
       dirty: this.dirty,
       scanning: this.progress ? { label: this.progress.label, done: this.progress.done, of: this.progress.of } : undefined,
       onCancel: this.cancel,
@@ -364,7 +374,7 @@ export class RailController {
       orderLabel: this.reordered ? ORDER_LABELS[this.applied.order].toLowerCase() : undefined,
       rangeLabel: this.reordered ? RANGE_LONG[this.applied.range] : undefined,
       filtersLabel: filters.length ? filters.join(", ") : undefined,
-      shown: (r?.shown ?? 0) + this.others, total: (r?.total ?? 0) + this.others - older,
+      shown: (r?.shown ?? 0) + this.othersShown(), total: (r?.total ?? 0) + this.others - older,
       olderHidden: older || undefined,
       note: this.note ?? undefined,
       onRerank: rerank ? this.rerank : undefined,

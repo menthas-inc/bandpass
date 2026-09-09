@@ -61,7 +61,7 @@ export function hostContainerTop(root: ParentNode): number | null {
 /** A story card on the page: its identity and the art the marks sit on, nothing more. */
 export interface StoryCard {
   li: HTMLElement; key: string; type: "a" | "t"; tralbumId: number; bandId: number; art: HTMLElement | null;
-  /** Bandcamp's story type, the second class on the li: `fp` a purchase by a fan, `nr` / `np` a release by an artist you follow; "" when absent. */
+  /** Bandcamp's story type, the second class on the li: `fp` a purchase by a fan, `nr` a release by an artist you follow, `np` a compact "also bought" notice; "" when absent. */
   storyType: string;
   /** The buying fan, from the story's own attribute; 0 when absent. */
   fanId: number;
@@ -133,8 +133,8 @@ const fanImageOf = (li: HTMLElement): string | null => {
 const int = (v: string | undefined): number | null => (v && /^\d{1,16}$/.test(v) ? Number(v) : null);
 /** The story type is the class beside `story` on the li (`fp`, `nr`, `np`, `bp`); a foreign class never qualifies. */
 const storyTypeOf = (li: HTMLElement): string => Array.from(li.classList).find((c) => c !== "story" && /^[a-z]{1,8}$/.test(c)) ?? "";
-/** Release stories: an artist you follow put something out (or up for preorder). */
-export const RELEASE_STORY_TYPES: ReadonlySet<string> = new Set(["nr", "np"]);
+/** Release stories: an artist you follow put something out. (`np` is the compact "also bought" purchase notice, not a preorder: observed 2026-09-08.) */
+export const RELEASE_STORY_TYPES: ReadonlySet<string> = new Set(["nr"]);
 
 /** Every story card in the list, in document order; stories missing an id are skipped. */
 export function stories(list: HTMLOListElement): StoryCard[] {

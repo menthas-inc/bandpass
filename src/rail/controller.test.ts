@@ -158,25 +158,37 @@ describe("RailController (003 AC-2, AC-3, AC-8, AC-9, AC-15, AC-17)", () => {
     expect(stories(list)[0]!.li).toBe(cards0[1]!.li);
     expect(controller.receiptProps()!.onRerank).toBeUndefined();
   });
-  it("New releases only hides purchase cards live, persists, counts the releases, and names itself in the receipt (tweak 2026-09-08)", async () => {
+  it("New releases only hides purchase cards live, the compact also-bought notices with them, persists, counts the releases, and names itself in the receipt (tweak 2026-09-08)", async () => {
     list.insertAdjacentHTML("beforeend", readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/story-nr.html"), "utf8"));
+    // Two compact "also bought" notices (np) and a band post (bp): innards without item attributes, never cards.
+    for (const cls of ["np", "np", "bp"]) { const li = document.createElement("li"); li.className = `story ${cls}`; li.append(Object.assign(document.createElement("div"), { className: "story-innards" })); list.append(li); }
     controller = make();
     await controller.start();
     expect(controller.railProps().releasesCount).toBe(1);
     expect(controller.railProps().releasesOnly).toBe(false);
+    expect(controller.railProps().total).toBe(14);
     controller.setReleasesOnly(true);
     for (let i = 0; i < 6; i++) await tick();
     expect((await getSelection(1)).releasesOnly).toBe(true);
     const cards = stories(list);
     expect(cards.filter((c) => c.li.hasAttribute("data-bandpass-hidden")).length).toBe(10);
     expect(cards[10]!.li.hasAttribute("data-bandpass-hidden")).toBe(false);
+    const others = Array.from(list.querySelectorAll<HTMLElement>(":scope > li.story.np, :scope > li.story.bp"));
+    expect(others.every((li) => li.hasAttribute("data-bandpass-hidden"))).toBe(true);
     expect(controller.railProps().dirty).toBe(false);
     const r = controller.receiptProps()!;
-    expect(r.shown).toBe(1); expect(r.total).toBe(11);
+    expect(r.shown).toBe(1); expect(r.total).toBe(14);
     expect(r.filtersLabel).toContain("new releases only");
     controller.setReleasesOnly(false);
     for (let i = 0; i < 6; i++) await tick();
-    expect(stories(list).some((c) => c.li.hasAttribute("data-bandpass-hidden"))).toBe(false);
+    expect(list.querySelectorAll("[data-bandpass-hidden]").length).toBe(0);
+    expect(controller.receiptProps()?.shown ?? controller.railProps().shown).toBe(14);
+    // Switch-off with the filter on leaves nothing hidden, notices included.
+    controller.setReleasesOnly(true);
+    for (let i = 0; i < 6; i++) await tick();
+    expect(list.querySelectorAll("[data-bandpass-hidden]").length).toBe(13);
+    controller.stop();
+    expect(list.querySelectorAll("[data-bandpass-hidden]").length).toBe(0);
   });
   it("raises a curtain for the load phase, updates it, and drops it after the apply", async () => {
     const calls: string[] = [];

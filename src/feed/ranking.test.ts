@@ -64,14 +64,14 @@ describe("rank (003 AC-9, AC-10, AC-11)", () => {
     expect(ids(none.ordered)).toEqual(["c0", "c1", "c2", "c3", "c4"]);
     expect(none.knownDates).toBe(0);
   });
-  it("new releases only keeps nr and np cards and hides purchases (tweak 2026-09-08)", () => {
-    const mixed = [card(0, "t1", 5), card(1, "a2", 0, "a", "nr"), card(2, "t3", 5), card(3, "a5", 0, "a", "np")];
+  it("new releases only keeps nr cards and hides purchases, np included: it is the compact also-bought notice (tweak 2026-09-08)", () => {
+    const mixed = [card(0, "t1", 5), card(1, "a2", 0, "a", "nr"), card(2, "t3", 5), card(3, "a5", 5, "a", "np")];
     const r = rank(mixed, [], sel({ releasesOnly: true }), ctx({ untilSeconds: 0 }));
-    expect(ids(Array.from(r.hidden))).toEqual(["c0", "c2"]);
-    expect(r.releases).toBe(2);
+    expect(ids(Array.from(r.hidden))).toEqual(["c0", "c2", "c3"]);
+    expect(r.releases).toBe(1);
     const off = rank(mixed, [], sel(), ctx({ untilSeconds: 0 }));
     expect(off.hidden.size).toBe(0);
-    expect(off.releases).toBe(2);
+    expect(off.releases).toBe(1);
   });
   it("filters: not owned, purchasable, albums only, fans off, everyone else, new only", () => {
     const hidden = (s: Selection, c = ctx()) => Array.from(rank(cards, data, s, c).hidden).map((e) => e.id).filter((id) => id !== "c4");
