@@ -159,6 +159,16 @@ export class PlayerWorker {
         await this.load(m.startTrackId, startAt, true);
         return;
       }
+      case "playIn": {
+        // A single track's album, pressed in the drawer (2026-09-09): the album's release replaces the current under the track's
+        // story key (the card stays lit, the run and its cursor stay), and the press is then an ordinary track press in the album.
+        if (!this.enabled) return;
+        const r = this.record; if (!r?.current || r.current.storyKey !== m.current.storyKey) return;
+        this.waiting = null; this.busy = false;
+        r.current = m.current;
+        this.setStreams(m.streams); this.rememberRelease(m.current);
+        return this.command({ command: "playTrack", trackId: m.startTrackId });
+      }
       case "itemFailed": {
         if (!this.waiting || this.waiting.key !== m.key) return;
         this.waiting = null; this.busy = false;

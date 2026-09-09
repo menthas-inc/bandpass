@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { PlayerView } from "../messages";
+import type { Current, PlayerView } from "../messages";
 import { BAR_HOST_SELECTOR, mountBar, SPACER_SELECTOR, type BarDeps } from "./bar";
 
 const fixture = readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/feed.html"), "utf8");
@@ -60,7 +60,7 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
     const sr = document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!.shadowRoot!;
     (sr.querySelector("[aria-label='Pause']") as HTMLElement).click();
     expect(deps.onCommand).toHaveBeenCalledWith({ command: "pause" });
-    const queuePill = Array.from(sr.querySelectorAll("button")).find((b) => b.textContent!.includes("Queue"))!;
+    const queuePill = Array.from(sr.querySelectorAll("button")).find((b) => /^Que( · \d+)?$/.test(b.textContent ?? ""))!;
     queuePill.click();
     await new Promise((r) => setTimeout(r, 0));
     expect(sr.querySelector("#bp-drawer")).not.toBeNull();
@@ -70,7 +70,7 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
     sr.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     await new Promise((r) => setTimeout(r, 0));
     expect(sr.querySelector("#bp-drawer")).toBeNull();
-    const albumPill = Array.from(sr.querySelectorAll("button")).find((b) => b.textContent!.includes("Album"))!;
+    const albumPill = Array.from(sr.querySelectorAll("button")).find((b) => /^Albm( · \d+)?$/.test(b.textContent ?? ""))!;
     albumPill.click();
     await new Promise((r) => setTimeout(r, 0));
     (sr.querySelector("#bp-drawer [aria-label='Play Two']") as HTMLElement).click();
@@ -84,8 +84,8 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
     const sr = document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!.shadowRoot!;
     expect(sr.textContent).toContain("End of the feed");
     expect((sr.querySelector("[aria-label='Next track']") as HTMLButtonElement).disabled).toBe(true);
-    const queuePill = Array.from(sr.querySelectorAll("button")).find((b) => /^Queue/.test(b.textContent ?? ""))!;
-    expect(queuePill.textContent).toBe("Queue");
+    const queuePill = Array.from(sr.querySelectorAll("button")).find((b) => /^Que( · \d+)?$/.test(b.textContent ?? ""))!;
+    expect(queuePill.textContent).toBe("Que");
     queuePill.click();
     await new Promise((r) => setTimeout(r, 0));
     expect(sr.querySelector("#bp-drawer")).not.toBeNull();
@@ -111,7 +111,7 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
     bar.render(view());
     expect(follow().getAttribute("aria-pressed")).toBe("true");
     expect(follow().getAttribute("aria-busy")).toBeNull();
-    const albumPill = Array.from(sr.querySelectorAll("button")).find((b) => b.textContent!.includes("Album"))!;
+    const albumPill = Array.from(sr.querySelectorAll("button")).find((b) => /^Albm( · \d+)?$/.test(b.textContent ?? ""))!;
     albumPill.click();
     await new Promise((r) => setTimeout(r, 0));
     const drawerFollow = sr.querySelector<HTMLButtonElement>("#bp-drawer button[aria-pressed]")!;
@@ -152,12 +152,12 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
     const bar = mountBar(document, deps);
     bar.render(view());
     const sr = document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!.shadowRoot!;
-    Array.from(sr.querySelectorAll("button")).find((b) => b.textContent!.includes("Queue"))!.click();
+    Array.from(sr.querySelectorAll("button")).find((b) => /^Que( · \d+)?$/.test(b.textContent ?? ""))!.click();
     await new Promise((r) => setTimeout(r, 0));
     const grid = () => sr.querySelector<HTMLElement>("#bp-drawer [style*='grid-template-columns']")!;
     expect(grid().style.gridTemplateColumns).toBe("repeat(1, minmax(0,1fr))");
     expect(grid().style.maxHeight).toBe("352px");
-    Array.from(sr.querySelectorAll("button")).find((b) => b.textContent!.includes("Album"))!.click();
+    Array.from(sr.querySelectorAll("button")).find((b) => /^Albm( · \d+)?$/.test(b.textContent ?? ""))!.click();
     await new Promise((r) => setTimeout(r, 0));
     expect(grid().style.gridTemplateColumns).toBe("repeat(1, minmax(0,1fr))");
     expect(grid().style.maxHeight).toBe("352px");
@@ -166,8 +166,8 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
     const bar = mountBar(document, deps);
     bar.render(view());
     const sr = document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!.shadowRoot!;
-    const queuePill = Array.from(sr.querySelectorAll("button")).find((b) => /^Queue/.test(b.textContent ?? ""))!;
-    expect(queuePill.textContent).toBe("Queue · 2");
+    const queuePill = Array.from(sr.querySelectorAll("button")).find((b) => /^Que( · \d+)?$/.test(b.textContent ?? ""))!;
+    expect(queuePill.textContent).toBe("Que · 2");
     queuePill.click();
     await new Promise((r) => setTimeout(r, 0));
     const drawer = sr.querySelector("#bp-drawer")!;
@@ -195,7 +195,7 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
     const follow = sr.querySelector<HTMLButtonElement>("button[aria-pressed][aria-label='Follow Band']")!;
     expect(follow.textContent!.trim()).toBe(""); // an icon, no label text
     expect(follow.querySelector("svg")).not.toBeNull();
-    Array.from(sr.querySelectorAll("button")).find((b) => b.textContent!.includes("Album"))!.click();
+    Array.from(sr.querySelectorAll("button")).find((b) => /^Albm( · \d+)?$/.test(b.textContent ?? ""))!.click();
     await new Promise((r) => setTimeout(r, 0));
     const trackCart = sr.querySelector<HTMLButtonElement>("#bp-drawer button[aria-label='Add Two to cart · €1.50']")!;
     expect(trackCart).not.toBeNull();
@@ -209,7 +209,7 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
     const bar = mountBar(document, deps);
     bar.render(view());
     const sr = document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!.shadowRoot!;
-    Array.from(sr.querySelectorAll("button")).find((b) => b.textContent!.includes("Queue"))!.click();
+    Array.from(sr.querySelectorAll("button")).find((b) => /^Que( · \d+)?$/.test(b.textContent ?? ""))!.click();
     await new Promise((r) => setTimeout(r, 0));
     expect(sr.querySelector("#bp-drawer")).not.toBeNull();
     document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
@@ -234,12 +234,48 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
     } finally { widthSpy.mockRestore(); }
   });
 
+  it("a single track keeps the Album pill (tweak 2026-09-09): Albm until its album is known, then the album's count; the drawer lists the album with the track highlighted, a press plays in the album, Queue all queues it; a standalone single reads Albm · 1", async () => {
+    const single = (over: Partial<Current> = {}): PlayerView => { const v = view(); const t = v.current!.tracks[0]!; return { ...v, current: { ...v.current!, album: "", releaseType: "t", albumId: 9, tracks: [t], ...over } }; };
+    let album: Current | null = null;
+    const onAlbumOpen = vi.fn(); const onPlayIn = vi.fn();
+    const bar = mountBar(document, { ...deps, album: () => album, onAlbumOpen, onPlayIn });
+    bar.render(single());
+    const sr = document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!.shadowRoot!;
+    const pill = () => Array.from(sr.querySelectorAll("button")).find((b) => /^Albm/.test(b.textContent ?? ""))!;
+    expect(pill().textContent).toBe("Albm");
+    pill().click();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(onAlbumOpen).toHaveBeenCalledTimes(1);
+    expect(sr.querySelector("#bp-drawer [aria-current='true']")!.textContent).toContain("Song"); // the one track until the album lands
+    const three = { trackId: 3, albumId: 9, bandId: 2, title: "Three", artist: "Band", artId: 5, duration: 70, num: 3 };
+    album = { ...view().current!, album: "LP", releaseType: "a", tracks: [...view().current!.tracks, three] };
+    bar.render(single());
+    await new Promise((r) => setTimeout(r, 0));
+    expect(pill().textContent).toBe("Albm · 3");
+    const drawer = () => sr.querySelector("#bp-drawer")!;
+    expect(drawer().textContent).toContain("LP");
+    expect(drawer().textContent).toContain("Three");
+    expect(drawer().querySelector("[aria-current='true']")!.textContent).toContain("Song");
+    (drawer().querySelector("[aria-label='Play Two']") as HTMLElement).click();
+    expect(onPlayIn).toHaveBeenCalledWith(2);
+    expect(deps.onCommand).not.toHaveBeenCalledWith(expect.objectContaining({ command: "playTrack" }));
+    Array.from(sr.querySelectorAll("button")).find((b) => b.textContent === "Queue all")!.click();
+    expect(deps.onQueueAll).toHaveBeenCalled();
+    album = null;
+    bar.render(single({ albumId: 0 }));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(pill().textContent).toBe("Albm · 1");
+    expect(drawer().textContent).not.toContain("Three");
+    expect(drawer().querySelector("[aria-current='true']")!.textContent).toContain("Song");
+    bar.unmount();
+  });
+
   it("with albumDrawer off (the grids, where the cards show the tracks) the bar has no Album pill; the cart button names what plays: the album for an album, the track for a track (2026-09-09)", () => {
     const bar = mountBar(document, { ...deps, albumDrawer: false });
     bar.render(view());
     const sr = document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!.shadowRoot!;
-    expect(Array.from(sr.querySelectorAll("button")).some((b) => /Album/.test(b.textContent ?? ""))).toBe(false);
-    expect(Array.from(sr.querySelectorAll("button")).some((b) => /Queue/.test(b.textContent ?? ""))).toBe(true);
+    expect(Array.from(sr.querySelectorAll("button")).some((b) => /^Albm/.test(b.textContent ?? ""))).toBe(false);
+    expect(Array.from(sr.querySelectorAll("button")).some((b) => /^Que/.test(b.textContent ?? ""))).toBe(true);
     expect(sr.querySelector("button[aria-label='Add LP to cart · €9']")).not.toBeNull(); // an album: the whole album
     const v = view();
     bar.render({ ...v, current: { ...v.current!, album: "", releaseType: "t", tracks: [v.current!.tracks[0]!] } });

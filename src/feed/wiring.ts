@@ -13,6 +13,7 @@ import { RailView } from "../rail/RailView";
 import { showCurtain } from "../rail/curtain";
 import { PlayerClient } from "../player/client";
 import { mountBar, type BarHandle } from "../player/bar";
+import { albumOf } from "../player/PlayerView";
 import { startQueueControls } from "../player/queueControl";
 import { interceptPlay, interceptSidebarPlay, pauseHostAudio } from "../host/takeover";
 import { setWishlisted, reflectWishlisted, isPurchased } from "../host/wishlist";
@@ -113,12 +114,15 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
   cleanups.push(cart.onChange(() => bar?.render(view!)));
   void cart.load();
   const releaseKey = (c: NonNullable<PlayerView["current"]>) => (c.releaseType === "t" ? `t${c.trackId}` : `a${c.albumId}`);
+  /** The release the bar's Album pill stands for: the current one, or a single track's album once loaded (2026-09-09). */
+  const albumRelease = (c: NonNullable<PlayerView["current"]>) => albumOf(c, client.albumOf(c)).release;
   const cartPrice = (kind: "track" | "release", trackId?: number): { amount: number; currency: string } | null => {
     const c = view?.current; if (!c || c.purchasable === false || !c.currency) return null;
     if (kind === "release") { if (c.price === undefined || collectionCache?.owned.includes(releaseKey(c))) return null; return { amount: c.price, currency: c.currency }; }
-    const t = c.tracks.find((x) => x.trackId === trackId);
+    const a = albumRelease(c);
+    const t = a.tracks.find((x) => x.trackId === trackId);
     if (!t || t.price === undefined || collectionCache?.owned.includes(`t${t.trackId}`)) return null;
-    return { amount: t.price, currency: c.currency };
+    return { amount: t.price, currency: a.currency ?? c.currency };
   };
   const inCart = (kind: "track" | "release", trackId?: number) => { const c = view?.current; return Boolean(c && cart.inCart(kind === "release" ? releaseKey(c) : `t${trackId}`)); };
   const toggleCart = async (kind: "track" | "release", trackId?: number) => {
@@ -163,7 +167,11 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
     inCart, cartPrice,
     // The track link is the card's own; the release link comes with the release call and lives in the client's memory.
     onOpen: (kind) => { const url = kind === "release" ? client.releaseUrl(currentKey()) ?? cardFor(currentKey())?.itemUrl : cardFor(currentKey())?.itemUrl ?? client.releaseUrl(currentKey()); if (url) { try { window.open(url, "_blank", "noopener"); } catch { /* blocked */ } } },
-    onQueueAll: () => { const c = view?.current; if (!c) return; for (const t of c.tracks) if (t.trackId !== c.trackId) client.command({ command: "queue", item: t }); },
+    onQueueAll: () => { const c = view?.current; if (!c) return; for (const t of albumRelease(c).tracks) if (t.trackId !== c.trackId) client.command({ command: "queue", item: t }); },
+    // A single track's album (2026-09-09): loaded once when its drawer opens, a press in it plays in the album.
+    album: (c) => client.albumOf(c),
+    onAlbumOpen: () => { const c = view?.current; if (!c || albumOf(c, client.albumOf(c)).known) return; void client.loadAlbum(c).then((a) => { if (a && view) bar?.render(view); }); },
+    onPlayIn: (trackId) => { const c = view?.current; if (c) void client.playIn(c, trackId); },
     wishlisted,
     following,
     hasLink: (kind) => Boolean(kind === "release" ? client.releaseUrl(currentKey()) ?? cardFor(currentKey())?.itemUrl : cardFor(currentKey())?.itemUrl ?? client.releaseUrl(currentKey())),

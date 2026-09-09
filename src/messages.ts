@@ -119,6 +119,8 @@ export const FeedToWorker = z.discriminatedUnion("type", [
   z.object({ type: z.literal("hello"), fanId: Id }),
   z.object({ type: z.literal("play"), fanId: Id, run: z.array(RunItem).check(z.maxLength(800)), cursor: Id, current: Current, streams: z.array(Stream).check(z.maxLength(100)), expand: z.optional(z.boolean()) }),
   z.object({ type: z.literal("item"), key: StoryKey, current: Current, streams: z.array(Stream).check(z.maxLength(100)), startTrackId: Id }),
+  /** A track pressed in a single track's album drawer (2026-09-09): the album's release replaces the current under the same story key; the run and its cursor stay. */
+  z.object({ type: z.literal("playIn"), current: Current, streams: z.array(Stream).check(z.maxLength(100)), startTrackId: Id }),
   z.object({ type: z.literal("itemFailed"), key: StoryKey, reason: z.union([z.literal("not-streamable"), z.literal("failed")]) }),
   z.object({ type: z.literal("command"), command: PlayerCommand }),
   z.object({ type: z.literal("hostPlaying") }),

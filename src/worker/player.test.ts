@@ -348,6 +348,29 @@ describe("a track pressed in the album view queues the rest of the album (2026-0
     feed.receive({ type: "command", command: { command: "playTrack", trackId: 11 } }); await tick();
     expect(worker.view().queue.map((q) => q.trackId)).toEqual([12, 50]);
   });
+  it("playIn swaps a single track's current for its album under the same story key, queues the rest of the album after the pressed track and plays it from memory; a stale story key is ignored (tweak 2026-09-09)", async () => {
+    feed.receive({ type: "play", fanId: 1, run: [runItem("t11", "t", 11, 11), runItem("t2", "t", 2, 2)], cursor: 0, current: { ...current(11, "t11"), album: "", releaseType: "t" }, streams: [stream(11)] }); await tick();
+    const albumCurrent: Current = { ...current(12, "t11", [track(10, 1), track(11, 2), track(12, 3)]), releaseType: "a" };
+    const streams = [stream(10), stream(11), stream(12)];
+    feed.receive({ type: "playIn", current: { ...albumCurrent, storyKey: "t99" }, streams, startTrackId: 12 }); await tick();
+    expect(worker.view().current?.trackId).toBe(11); // not what is playing: ignored
+    feed.receive({ type: "playIn", current: albumCurrent, streams, startTrackId: 12 }); await tick();
+    const v = worker.view();
+    expect(v.current?.storyKey).toBe("t11");
+    expect(v.current?.trackId).toBe(12);
+    expect(v.current?.album).toBe("Album");
+    expect(v.current?.tracks.length).toBe(3);
+    expect(off.last<{ stream: { trackId: number } }>("load")!.stream.trackId).toBe(12);
+    expect(v.queue).toEqual([]); // the last track: nothing after it
+    expect(v.run).toEqual({ length: 2, cursor: 0 });
+    feed.receive({ type: "playIn", current: { ...albumCurrent, trackId: 10, title: "Track 10", num: 1 }, streams, startTrackId: 10 }); await tick();
+    expect(worker.view().queue.map((q) => q.trackId)).toEqual([11, 12]);
+    expect(worker.view().history.map((q) => q.trackId)).toEqual([11, 12]);
+    off.receive({ type: "ended" }); await tick();
+    expect(off.last<{ stream: { trackId: number } }>("load")!.stream.trackId).toBe(11); // in the album, from memory
+    expect(worker.view().current?.storyKey).toBe("t11");
+    expect(feed.types().filter((t) => t === "needItem").length).toBe(0);
+  });
   it("a new run from a card drops the previous album's queued tracks and keeps the person's own queued items", async () => {
     await startFeedRun();
     feed.receive({ type: "command", command: { command: "queue", item: { ...track(50), albumId: 1 } } }); await tick();

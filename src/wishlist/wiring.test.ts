@@ -86,7 +86,7 @@ describe("startFanPage (005 D4, D5, D6)", () => {
     expect(extras.querySelector("button[aria-current='true']")!.getAttribute("aria-label")).toMatch(/^2\. Two/);
     // The bar on this page has no Album pill: the cards carry the tracks (2026-09-09).
     const barButtons = Array.from(document.querySelector('[data-bandpass="player"]')!.shadowRoot!.querySelectorAll("button"));
-    expect(barButtons.some((b) => /Album/.test(b.textContent ?? ""))).toBe(false);
+    expect(barButtons.some((b) => /^Albm/.test(b.textContent ?? ""))).toBe(false);
   });
   it("add to cart posts the release at its minimum through the shared flow and the row reads In cart; a track buy posts the track; owned cards get no cart row", async () => {
     const container = findFanContainer(document)!;

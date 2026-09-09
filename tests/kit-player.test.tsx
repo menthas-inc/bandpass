@@ -21,7 +21,7 @@ describe("PlayerBar (004 AC-7, AC-8, AC-12)", () => {
     expect(container.querySelector("img")!.getAttribute("src")).toBe(track.artUrl);
     expect(container.querySelector("[style*='url(']")).toBeNull();
     expect(getByLabelText("Pause")).toBeTruthy();
-    const queuePill = Array.from(container.querySelectorAll("button")).find((b) => b.textContent!.includes("Queue"))!;
+    const queuePill = Array.from(container.querySelectorAll("button")).find((b) => /^Que( · \d+)?$/.test(b.textContent ?? ""))!;
     expect(queuePill.getAttribute("aria-expanded")).toBe("true");
     expect(queuePill.getAttribute("aria-controls")).toBe("bp-drawer");
     expect(container.querySelector("#bp-drawer")!.getAttribute("role")).toBe("region");
@@ -177,9 +177,21 @@ describe("queue drawer with history and what comes next (tweak 2026-09-08)", () 
     expect(onRemove).toHaveBeenCalledWith(q, 0);
     expect(container.textContent).toContain("2 next");
   });
+  it("the pills read Albm and Que with their counts (tweak 2026-09-09); albumPill keeps the Album pill before its count is known; no Album pill with neither", () => {
+    const texts = (c: Element) => Array.from(c.querySelectorAll("button")).map((b) => b.textContent);
+    const { container, rerender } = render(<PlayerBar track={track} queueCount={2} albumCount={9} onDrawer={() => undefined} fixed={false} />);
+    expect(texts(container)).toContain("Albm · 9");
+    expect(texts(container)).toContain("Que · 2");
+    expect(container.textContent).not.toMatch(/Album ·|Queue/);
+    rerender(<PlayerBar track={track} albumPill queueCount={0} onDrawer={() => undefined} fixed={false} />);
+    expect(texts(container)).toContain("Albm");
+    expect(texts(container)).toContain("Que");
+    rerender(<PlayerBar track={track} albumCount={0} onDrawer={() => undefined} fixed={false} />);
+    expect(texts(container).some((t) => /^Albm/.test(t ?? ""))).toBe(false);
+  });
   it("the Queue pill shows without a count when nothing is queued", () => {
     const { container } = render(<PlayerBar track={track} queueCount={0} onDrawer={() => undefined} fixed={false} />);
-    expect(Array.from(container.querySelectorAll("button")).some((b) => b.textContent === "Queue")).toBe(true);
+    expect(Array.from(container.querySelectorAll("button")).some((b) => b.textContent === "Que")).toBe(true);
   });
 });
 

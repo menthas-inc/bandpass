@@ -4,12 +4,29 @@ import { createElement } from "react";
 import { PlayerBar, type PlayerBarProps } from "@kit/PlayerBar/PlayerBar";
 import { QueueDrawer } from "@kit/QueueDrawer/QueueDrawer";
 import { AlbumDrawer } from "@kit/AlbumDrawer/AlbumDrawer";
-import { artUrl, type PlayerCommand, type PlayerView } from "../messages";
+import { artUrl, type Current, type PlayerCommand, type PlayerView, type QueueItem } from "../messages";
 import { formatMoney } from "../host/cart";
 
 export type Drawer = "none" | "queue" | "album";
+
+/**
+ * What the Album pill and drawer stand for (2026-09-09): the current release when it carries its tracks; for a single
+ * track, the album it belongs to once loaded (`known` is false until then), or the track alone when it has no album.
+ * `own` says the tracks are the worker's current ones, so a press is a `playTrack`; otherwise it plays in the album.
+ */
+export function albumOf(c: Current, album: Current | null): { release: Current; own: boolean; known: boolean } {
+  if (c.tracks.length > 1 || c.releaseType === "a") return { release: c, own: true, known: true };
+  if (album && album.albumId === c.albumId && album.tracks.length) return { release: album, own: false, known: true };
+  const self: QueueItem = c.tracks.find((t) => t.trackId === c.trackId) ?? { trackId: c.trackId, albumId: c.albumId, bandId: c.bandId, title: c.title, artist: c.artist, artId: c.artId, duration: c.duration, num: c.num };
+  return { release: { ...c, tracks: [self] }, own: true, known: c.albumId === 0 };
+}
+
 export interface BarContext {
   drawer: Drawer;
+  /** The album a single track belongs to, once loaded (2026-09-09); null until then. */
+  album: Current | null;
+  /** A track pressed in that album: play it there. */
+  onPlayIn(trackId: number): void;
   wishlisted: boolean;
   wishlistPending: boolean;
   /** Null when the artist is unknown (no follow control). */
@@ -42,13 +59,15 @@ const DRAWER_MAX_HEIGHT = 352;
 export function barProps(view: PlayerView, ctx: BarContext): PlayerBarProps {
   const c = view.current;
   const nextDisabled = view.note === END_NOTE && view.queue.length === 0;
+  // On the feed the Album pill stays while anything plays (2026-09-09): a single track's shows its album, its count once known.
+  const album = ctx.albumDrawer && c ? albumOf(c, ctx.album) : null;
   return {
     track: c ? { id: c.trackId, title: c.title, artist: c.artist, album: c.album, artUrl: artUrl(c.artId, 3), duration: view.duration || c.duration } : {},
     position: view.position, buffered: view.buffered, playing: view.playing,
     wishlisted: ctx.wishlisted, wishlistPending: ctx.wishlistPending,
     following: ctx.following ?? false, followPending: ctx.followPending,
     busy: view.busy, restored: view.restored, note: view.needsFeed ? "Open the feed or your wishlist to resume" : view.note, nextDisabled, announce: ctx.announce,
-    queueCount: view.queue.length + view.upcoming.length, albumCount: ctx.albumDrawer && c && c.tracks.length > 1 ? c.tracks.length : 0,
+    queueCount: view.queue.length + view.upcoming.length, albumCount: album?.known ? album.release.tracks.length : 0, albumPill: album !== null,
     drawer: ctx.drawer,
     // The host is what is fixed and placed under the cards; the kit draws in it.
     fixed: false,
@@ -91,21 +110,23 @@ export function renderBar(view: PlayerView, ctx: BarContext) {
       onPlayUpcoming: (u: object) => ctx.onCommand({ command: "playRun", key: (u as { key: string }).key }),
       onSkipUpcoming: (u: object) => ctx.onCommand({ command: "skipRun", key: (u as { key: string }).key }),
     });
-  } else if (ctx.drawer === "album" && ctx.albumDrawer && c && c.tracks.length > 1) {
+  } else if (ctx.drawer === "album" && ctx.albumDrawer && c) {
+    // The current release, or the album a single track belongs to (2026-09-09); the track alone until that album is known.
+    const a = albumOf(c, ctx.album); const rel = a.release;
     drawer = createElement(AlbumDrawer, {
       columns: DRAWER_COLUMNS, maxHeight: DRAWER_MAX_HEIGHT,
-      album: { title: c.album || c.title, artist: c.artist, label: c.label, year: c.year, artUrl: artUrl(c.artId, 3) },
-      tracks: c.tracks.map((t) => { const p = ctx.cartPrice("track", t.trackId); return { id: t.trackId, n: t.num, title: t.title, duration: t.duration, ...(p ? { price: p.amount } : {}) }; }),
+      album: { title: rel.album || rel.title, artist: rel.artist, label: rel.label, year: rel.year, artUrl: artUrl(rel.artId, 3) },
+      tracks: rel.tracks.map((t) => { const p = ctx.cartPrice("track", t.trackId); return { id: t.trackId, n: t.num, title: t.title, duration: t.duration, ...(p ? { price: p.amount } : {}) }; }),
       currentId: c.trackId,
-      currency: ctx.cartPrice("release")?.currency ?? c.tracks.map((t) => ctx.cartPrice("track", t.trackId)?.currency).find(Boolean),
-      inCartIds: c.tracks.filter((t) => ctx.inCart("track", t.trackId)).map((t) => t.trackId),
+      currency: ctx.cartPrice("release")?.currency ?? rel.tracks.map((t) => ctx.cartPrice("track", t.trackId)?.currency).find(Boolean),
+      inCartIds: rel.tracks.filter((t) => ctx.inCart("track", t.trackId)).map((t) => t.trackId),
       cartPendingId: typeof ctx.cartPending === "number" ? ctx.cartPending : undefined,
       onCartTrack: (t: object) => ctx.onCart("track", (t as { id: number }).id),
       following: ctx.following ?? false, followPending: ctx.followPending,
       onQueueAll: () => ctx.onQueueAll(),
       onFollow: ctx.following === null ? undefined : () => ctx.onFollow(),
       onOpen: ctx.hasReleaseLink ? () => ctx.onOpen("release") : undefined,
-      onPlayTrack: (t: object) => ctx.onCommand({ command: "playTrack", trackId: (t as { id: number }).id }),
+      onPlayTrack: (t: object) => { const id = (t as { id: number }).id; if (a.own) ctx.onCommand({ command: "playTrack", trackId: id }); else ctx.onPlayIn(id); },
     });
   }
   return createElement(PlayerBar, barProps(view, ctx), drawer);

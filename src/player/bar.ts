@@ -6,7 +6,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { HOST_CONTAINER_WIDTH, HOST_STORY_COLUMN_WIDTH, pageBody, storyColumn } from "../host/feed";
 import { registerFonts } from "../fonts";
-import type { PlayerCommand, PlayerView } from "../messages";
+import type { Current, PlayerCommand, PlayerView } from "../messages";
 import { renderBar, type Drawer } from "./PlayerView";
 
 export const BAR_HOST_SELECTOR = '[data-bandpass="player"]';
@@ -33,6 +33,12 @@ export interface BarDeps {
   hasLink(kind: "track" | "release"): boolean;
   /** False on the grids: no Album pill and no album drawer; the cards carry the tracks. Default true. */
   albumDrawer?: boolean;
+  /** The album a single track belongs to, once the wiring has it (2026-09-09); null until then. */
+  album?(c: Current): Current | null;
+  /** The album drawer was opened: the wiring loads a single track's album. */
+  onAlbumOpen?(): void;
+  /** A track pressed in a single track's album drawer: play it in the album. */
+  onPlayIn?(trackId: number): void;
   /** The column the bar centres on when the page is not the feed (005: the grid's centre at the feed's column width); null falls back to the feed's measurement. */
   column?(): { left: number; width: number } | null;
 }
@@ -75,8 +81,9 @@ export function mountBar(doc: Document, deps: BarDeps): BarHandle {
         drawer, wishlisted: deps.wishlisted(), wishlistPending, following: deps.following(), followPending, announce,
         onCart: deps.onCart, inCart: deps.inCart, cartPrice: deps.cartPrice, cartPending,
         hasTrackLink: deps.hasLink("track"), hasReleaseLink: deps.hasLink("release"), albumDrawer: deps.albumDrawer !== false,
+        album: view!.current ? deps.album?.(view!.current) ?? null : null, onPlayIn: (id) => deps.onPlayIn?.(id),
         onCommand: deps.onCommand,
-        onDrawer: (d) => { const opening = d !== "none"; const wasOpen = drawer !== "none"; if (opening) opener = d; drawer = d; paint(); if (opening) focusDrawer(); else if (wasOpen) focusPill(); },
+        onDrawer: (d) => { const opening = d !== "none"; const wasOpen = drawer !== "none"; if (opening) opener = d; drawer = d; paint(); if (opening) focusDrawer(); else if (wasOpen) focusPill(); if (d === "album") deps.onAlbumOpen?.(); },
         onWishlist: deps.onWishlist, onFollow: deps.onFollow, onOpen: deps.onOpen, onQueueAll: deps.onQueueAll,
       }));
       // Position ticks arrive four times a second: those render on Preact's own schedule; changes that focus or announce render at once.
@@ -89,7 +96,7 @@ export function mountBar(doc: Document, deps: BarDeps): BarHandle {
   const focusPill = () => {
     try {
       const pills = Array.from(host?.shadowRoot?.querySelectorAll<HTMLElement>("button[aria-controls='bp-drawer']") ?? []);
-      const want = opener === "album" ? pills.find((b) => /Album/.test(b.textContent ?? "")) : opener === "queue" ? pills.find((b) => /Queue/.test(b.textContent ?? "")) : undefined;
+      const want = opener === "album" ? pills.find((b) => /^Albm/.test(b.textContent ?? "")) : opener === "queue" ? pills.find((b) => /^Que/.test(b.textContent ?? "")) : undefined;
       (want ?? pills[0] ?? (host?.shadowRoot?.querySelector("[aria-label='Pause'],[aria-label='Play']") as HTMLElement | null))?.focus();
     } catch { /* fine */ }
   };
@@ -153,7 +160,7 @@ export function mountBar(doc: Document, deps: BarDeps): BarHandle {
     setWishlistPending(on) { wishlistPending = on; paint(); },
     setFollowPending(on) { followPending = on; paint(); },
     setCartPending(p) { cartPending = p; paint(); },
-    setDrawer(d) { if (!host) return; const opening = d !== "none"; if (opening) opener = d; drawer = d; paint(); if (opening) focusDrawer(); },
+    setDrawer(d) { if (!host) return; const opening = d !== "none"; if (opening) opener = d; drawer = d; paint(); if (opening) focusDrawer(); if (d === "album") deps.onAlbumOpen?.(); },
     unmount() {
       try { root?.unmount(); } catch { /* stale */ }
       root = null; host?.remove(); host = null; spacer?.remove(); spacer = null;

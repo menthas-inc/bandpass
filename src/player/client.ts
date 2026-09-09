@@ -4,7 +4,7 @@
 // through here once and are not kept (BP-3).
 import type { StoryCard } from "../host/feed";
 import { fetchStreams, type ReleaseStreams } from "../host/streams";
-import { FeedToWorker, PORT_FEED, WorkerToFeed, type PlayerCommand, type PlayerView, type QueueItem } from "../messages";
+import { FeedToWorker, PORT_FEED, WorkerToFeed, type Current, type PlayerCommand, type PlayerView, type QueueItem } from "../messages";
 import { withLease } from "../scheduler/lease";
 import { buildRun, toCurrent, toQueueItem } from "./run";
 
@@ -42,8 +42,43 @@ export class PlayerClient {
   private view: PlayerView | null = null;
   /** Release pages by story key, from the release calls this tab made; memory only. */
   private links = new Map<string, string>();
+  /** The album a single track belongs to, by album id, as the drawer shows it (2026-09-09): no urls (BP-3), memory only, the page session's. */
+  private albums = new Map<number, Current>();
+  private albumLoads = new Map<number, Promise<Current | null>>();
   constructor(private d: ClientDeps) {}
   releaseUrl(storyKey: string | undefined): string | null { return storyKey ? this.links.get(storyKey) ?? null : null; }
+
+  /** The album a single track belongs to, once loaded; null until then. */
+  albumOf(c: Current): Current | null { return this.albums.get(c.albumId) ?? null; }
+
+  /** Loads a single track's album for the drawer, once per page session: the person opened it, so the lease's preempting path and no scheduler task. */
+  loadAlbum(c: Current): Promise<Current | null> {
+    const cached = this.albumOf(c); if (cached) return Promise.resolve(cached);
+    if (!c.albumId) return Promise.resolve(null);
+    const pending = this.albumLoads.get(c.albumId); if (pending) return pending;
+    const load = this.albumRelease(c, c.trackId)
+      .then((built) => { if (built) this.albums.set(c.albumId, built.current); return built?.current ?? null; })
+      .finally(() => this.albumLoads.delete(c.albumId));
+    this.albumLoads.set(c.albumId, load);
+    return load;
+  }
+
+  /** A track pressed in a single track's album drawer: fresh streams for the album (never kept), then the worker swaps the current for the album and plays from that track. */
+  async playIn(c: Current, trackId: number): Promise<void> {
+    debug(`play in album ${c.albumId} from track ${trackId}`);
+    const built = await this.albumRelease(c, trackId);
+    if (!built) { this.d.onNote?.("Could not load this track"); return; }
+    this.albums.set(c.albumId, built.current);
+    this.send({ type: "playIn", current: built.current, streams: built.streams, startTrackId: built.startTrackId });
+  }
+
+  /** The album's release call, projected under the track's story key so the card that plays stays the same one. */
+  private async albumRelease(c: Current, startTrackId: number): Promise<ReturnType<typeof toCurrent>> {
+    const r = await this.release("a", c.albumId, c.bandId);
+    if (!r) return null;
+    if (r.releaseUrl) this.links.set(c.storyKey, r.releaseUrl);
+    return toCurrent(c.storyKey, r, startTrackId, { title: c.title, artist: c.artist, artId: c.artId });
+  }
 
   start(): void { this.connect(); }
   stop(): void { this.stopped = true; try { this.port?.disconnect?.(); } catch { /* gone */ } this.port = null; }

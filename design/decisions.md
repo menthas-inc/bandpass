@@ -17,6 +17,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 
 ## Log
 
+### 2026-09-09 · The Album pill stays on the feed, and a single track's shows its album; the pills abbreviate
+**Surface:** Host page (the player bar on the feed); kit
+**Was:** The Album pill appeared only when the current release had more than one track, so a track story (or a queued track) had no way into the album it came from. The pills read "Album · n" and "Queue · n".
+**Is:** On the feed the pill is there whenever something plays. For a single track it reads "Albm" until the drawer is opened, which fetches the track's album once for the page session; then "Albm · n", and the drawer lists the album with the playing track lit, cart rows and Queue all reading the album. A press plays that track in the album and queues the rest, as an album card does. A standalone single reads "Albm · 1" and the drawer shows the one track. The pills read "Albm · n" and "Que · n"; the drawer region keeps the full words for its accessible name. The grids and discover keep no Album pill.
+**Why:** The person (2026-09-09): keep the album button in the player all the time, and for a track show the album it is from; abbreviate to save space in the narrower bar. Built by a sub-agent in a worktree at the person's request; applied on main by the lead.
+**Design system impact:** Mirror `PlayerBar.jsx` and `PlayerBar.d.ts` (`albumPill` prop, the abbreviated labels) with `/sync-design`; the PlayerBar card and the overview frame pick the labels up from the component. Add the two abbreviations to the copy conventions as the only ones the bar uses.
+
 ### 2026-09-09 · An options page for the keyboard shortcuts, and a link to it in the popup
 **Surface:** Options page (new); popup
 **Was:** No options page. The popup ended at the two status lines.

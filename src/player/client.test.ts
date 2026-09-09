@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { findStoryList, stories } from "../host/feed";
 import type { ReleaseStreams } from "../host/streams";
+import type { Current } from "../messages";
 import { readState } from "../scheduler/store";
 import { PlayerClient, type ClientPort } from "./client";
 
@@ -95,6 +96,39 @@ describe("PlayerClient (004 AC-1, AC-4, AC-16)", () => {
     expect(port.last<{ command: { command: string; item: { trackId: number } } }>("command").command).toMatchObject({ command: "queue", item: { trackId: cards[1]!.featuredTrackId } });
     client.hostPlaying();
     expect(port.types().at(-1)).toBe("hostPlaying");
+  });
+  it("loadAlbum fetches a single track's album once under the lease and keeps it without urls; playIn fetches fresh and sends the album under the track's story key; a failed load is not kept (tweak 2026-09-09)", async () => {
+    const t = (id: number, num: number, title: string) => ({ id, num, title, duration: 100, streamable: true, url: `https://t4.bcbits.com/s/${id}` });
+    const lp: ReleaseStreams = { ...release(900, "a"), title: "LP", releaseUrl: "https://band.bandcamp.com/album/lp", tracks: [t(10, 1, "A"), t(11, 2, "B"), t(12, 3, "C")] };
+    fetcher.mockImplementation(async (type: "a" | "t", id: number) => ({ ok: true, value: type === "a" ? lp : release(id, "t") }));
+    const cur: Current = { storyKey: "t11", trackId: 11, albumId: 900, bandId: 5, title: "B", artist: "Band", album: "", artId: 3, duration: 100, num: 2, releaseType: "t", tracks: [{ trackId: 11, albumId: 900, bandId: 5, title: "B", artist: "Band", artId: 3, duration: 100, num: 2 }] };
+    expect(client.albumOf(cur)).toBeNull();
+    const [a, b] = await Promise.all([client.loadAlbum(cur), client.loadAlbum(cur)]);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher).toHaveBeenCalledWith("a", 900, 5);
+    expect(b).toBe(a);
+    expect(a?.storyKey).toBe("t11");
+    expect(a?.trackId).toBe(11);
+    expect(a?.album).toBe("LP");
+    expect(a?.tracks.map((x) => x.trackId)).toEqual([10, 11, 12]);
+    expect(JSON.stringify(a)).not.toContain("bcbits");
+    expect(client.albumOf(cur)).toBe(a);
+    expect(client.releaseUrl("t11")).toBe("https://band.bandcamp.com/album/lp");
+    await client.loadAlbum(cur);
+    expect(fetcher).toHaveBeenCalledTimes(1); // cached for the page session
+    await client.playIn(cur, 12);
+    expect(fetcher).toHaveBeenCalledTimes(2); // fresh streams for the play
+    const m = port.last<{ type: string; current: Current; streams: Array<{ trackId: number }>; startTrackId: number }>("playIn");
+    expect(m.startTrackId).toBe(12);
+    expect(m.current.storyKey).toBe("t11");
+    expect(m.current.trackId).toBe(12);
+    expect(m.streams.map((x) => x.trackId)).toEqual([10, 11, 12]);
+    const other: Current = { ...cur, storyKey: "t21", trackId: 21, albumId: 901 };
+    fetcher.mockResolvedValueOnce({ ok: false, failure: { kind: "http", status: 500 } });
+    expect(await client.loadAlbum(other)).toBeNull();
+    expect(client.albumOf(other)).toBeNull();
+    await client.loadAlbum(other);
+    expect(fetcher).toHaveBeenCalledTimes(4); // a failure is asked again next time
   });
   it("gives up and reports a dead extension context instead of retrying forever", async () => {
     vi.useFakeTimers();

@@ -95,7 +95,7 @@ describe("startDiscover (007 B3)", () => {
     expect(cards[2]!.querySelector(ART_HOST_SELECTOR)!.shadowRoot!.querySelector("button[aria-label='Pause']")).not.toBeNull();
     const bar = document.querySelector('[data-bandpass="player"]')!;
     expect(bar).not.toBeNull();
-    expect(Array.from(bar.shadowRoot!.querySelectorAll("button")).some((b) => /Album/.test(b.textContent ?? ""))).toBe(false);
+    expect(Array.from(bar.shadowRoot!.querySelectorAll("button")).some((b) => /^Albm/.test(b.textContent ?? ""))).toBe(false);
     cards[3]!.querySelector<HTMLElement>("div.focus-target")!.click();
     await tick(10);
     expect(port.last<{ current: { storyKey: string } }>("play").current.storyKey).toBe("a3533068293");
