@@ -151,3 +151,26 @@ describe("album drawer without the wishlist action (tweak 2026-09-08)", () => {
     expect(Array.from(container.querySelectorAll("button")).some((b) => /Wishlist/.test(b.textContent ?? ""))).toBe(false);
   });
 });
+
+describe("queue drawer with history and what comes next (tweak 2026-09-08)", () => {
+  afterEach(cleanup);
+  it("renders played rows as plain rows, the current with aria-current, queued and upcoming rows as buttons with remove or skip", () => {
+    const onSkip = vi.fn(), onPlayUpcoming = vi.fn(), onRemove = vi.fn();
+    const q = { id: 7, title: "Queued", artist: "Other", duration: 50 };
+    const { container } = render(<QueueDrawer history={[{ id: 3, title: "Before", artist: "Band", duration: 80 }]} current={{ id: 1, title: "Song", artist: "Band", duration: 100 }} tracks={[q]} upcoming={[{ key: "a44", title: "Next album", artist: "Band" }]} onRemove={onRemove} onSkipUpcoming={onSkip} onPlayUpcoming={onPlayUpcoming} />);
+    expect(container.querySelector("[aria-current='true']")!.textContent).toContain("Song");
+    expect(container.querySelector("button[aria-label='Play Before']")).toBeNull();
+    expect(container.textContent).toContain("Before");
+    fireEvent.click(container.querySelector("button[aria-label='Skip Next album']")!);
+    expect(onSkip.mock.calls[0]![0]).toEqual({ key: "a44", title: "Next album", artist: "Band" });
+    fireEvent.click(container.querySelector("button[aria-label='Play Next album']")!);
+    expect(onPlayUpcoming).toHaveBeenCalled();
+    fireEvent.click(container.querySelector("button[aria-label='Remove Queued from queue']")!);
+    expect(onRemove).toHaveBeenCalledWith(q, 0);
+    expect(container.textContent).toContain("2 next");
+  });
+  it("the Queue pill shows without a count when nothing is queued", () => {
+    const { container } = render(<PlayerBar track={track} queueCount={0} onDrawer={() => undefined} fixed={false} />);
+    expect(Array.from(container.querySelectorAll("button")).some((b) => b.textContent === "Queue")).toBe(true);
+  });
+});

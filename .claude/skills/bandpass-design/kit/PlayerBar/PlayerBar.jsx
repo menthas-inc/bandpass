@@ -69,7 +69,7 @@ export function PlayerBar({
           {onFollow ? <Pill on={following} pressed={following} pending={followPending} label={`Follow ${track.artist || 'this artist'}`} onClick={onFollow}>{following ? 'Following' : 'Follow'}</Pill> : null}
           {onOpen ? <IconBtn onClick={onOpen} title="Open on Bandcamp in a new tab"><IconExternal /></IconBtn> : null}
           {albumCount ? <Pill on={drawer === 'album'} controls="bp-drawer" onClick={() => onDrawer?.(drawer === 'album' ? 'none' : 'album')}>Album · {albumCount}</Pill> : null}
-          {queueCount ? <Pill on={drawer === 'queue'} controls="bp-drawer" onClick={() => onDrawer?.(drawer === 'queue' ? 'none' : 'queue')}>Queue · {queueCount}</Pill> : null}
+          {onDrawer ? <Pill on={drawer === 'queue'} controls="bp-drawer" onClick={() => onDrawer?.(drawer === 'queue' ? 'none' : 'queue')}>{queueCount ? `Queue · ${queueCount}` : 'Queue'}</Pill> : null}
           {showMark ? <span style={{ display: 'flex', alignItems: 'center', marginLeft: 6, opacity: .9 }}><IconMark size={15} fill={BP.ochre} /></span> : null}
         </div>
       </div>

@@ -8,7 +8,9 @@ const fixture = readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/
 const view = (over: Partial<PlayerView> = {}): PlayerView => ({
   current: { storyKey: "t1", trackId: 1, albumId: 9, bandId: 2, title: "Song", artist: "Band", album: "LP", artId: 5, duration: 100, num: 1, tracks: [{ trackId: 1, albumId: 9, bandId: 2, title: "Song", artist: "Band", artId: 5, duration: 100, num: 1 }, { trackId: 2, albumId: 9, bandId: 2, title: "Two", artist: "Band", artId: 5, duration: 90, num: 2 }] },
   position: 10, duration: 100, buffered: 0.2, playing: true, busy: false, restored: false, needsFeed: false, note: null,
-  queue: [{ trackId: 7, albumId: 8, bandId: 2, title: "Queued", artist: "Other", artId: 6, duration: 50, num: 1 }], run: { length: 10, cursor: 0 }, ...over,
+  queue: [{ trackId: 7, albumId: 8, bandId: 2, title: "Queued", artist: "Other", artId: 6, duration: 50, num: 1 }], run: { length: 10, cursor: 0 },
+  history: [{ trackId: 3, albumId: 9, bandId: 2, title: "Before", artist: "Band", artId: 5, duration: 80, num: 1 }],
+  upcoming: [{ key: "a44", type: "a", title: "Next album", artist: "Band", artId: 5 }], ...over,
 });
 
 describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
@@ -56,12 +58,18 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
     Array.from(sr.querySelectorAll("button")).find((b) => b.textContent === "Queue all")!.click();
     expect(deps.onQueueAll).toHaveBeenCalled();
   });
-  it("shows end of feed with next disabled, needs-feed, and closes the queue drawer when the queue empties; unmounts when nothing is loaded", async () => {
+  it("shows end of feed with next disabled, needs-feed; the Queue pill and drawer stay with an empty queue (tweak 2026-09-08); unmounts when nothing is loaded", async () => {
     const bar = mountBar(document, deps);
-    bar.render(view({ note: "End of the feed", queue: [] }));
+    bar.render(view({ note: "End of the feed", queue: [], upcoming: [] }));
     const sr = document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!.shadowRoot!;
     expect(sr.textContent).toContain("End of the feed");
     expect((sr.querySelector("[aria-label='Next track']") as HTMLButtonElement).disabled).toBe(true);
+    const queuePill = Array.from(sr.querySelectorAll("button")).find((b) => /^Queue/.test(b.textContent ?? ""))!;
+    expect(queuePill.textContent).toBe("Queue");
+    queuePill.click();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(sr.querySelector("#bp-drawer")).not.toBeNull();
+    expect(sr.querySelector("#bp-drawer [aria-current='true']")!.textContent).toContain("Song");
     bar.render(view({ needsFeed: true }));
     expect(sr.textContent).toContain("Open the feed to resume");
     bar.render(view({ current: null }));
@@ -135,5 +143,27 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(grid().style.gridTemplateColumns).toBe("repeat(1, minmax(0,1fr))");
     expect(grid().style.maxHeight).toBe("352px");
+  });
+  it("the queue drawer lists history, the current track and what comes next; skip and jump go to the worker (tweak 2026-09-08)", async () => {
+    const bar = mountBar(document, deps);
+    bar.render(view());
+    const sr = document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!.shadowRoot!;
+    const queuePill = Array.from(sr.querySelectorAll("button")).find((b) => /^Queue/.test(b.textContent ?? ""))!;
+    expect(queuePill.textContent).toBe("Queue · 2");
+    queuePill.click();
+    await new Promise((r) => setTimeout(r, 0));
+    const drawer = sr.querySelector("#bp-drawer")!;
+    const text = drawer.textContent!;
+    expect(text.indexOf("Before")).toBeLessThan(text.indexOf("Song"));
+    expect(text.indexOf("Song")).toBeLessThan(text.indexOf("Queued"));
+    expect(text.indexOf("Queued")).toBeLessThan(text.indexOf("Next album"));
+    expect(drawer.querySelector("[aria-current='true']")!.textContent).toContain("Song");
+    expect(drawer.querySelector("[aria-label='Play Before']")).toBeNull(); // history is not a control
+    (drawer.querySelector("[aria-label='Skip Next album']") as HTMLElement).click();
+    expect(deps.onCommand).toHaveBeenCalledWith({ command: "skipRun", key: "a44" });
+    (drawer.querySelector("[aria-label='Play Next album']") as HTMLElement).click();
+    expect(deps.onCommand).toHaveBeenCalledWith({ command: "playRun", key: "a44" });
+    (drawer.querySelector("[aria-label='Remove Queued from queue']") as HTMLElement).click();
+    expect(deps.onCommand).toHaveBeenCalledWith({ command: "dequeue", index: 0 });
   });
 });

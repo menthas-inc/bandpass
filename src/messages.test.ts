@@ -25,7 +25,7 @@ describe("messages", () => {
     const current = { storyKey: "t1", trackId: 1, albumId: 2, bandId: 3, title: "T", artist: "A", album: "B", artId: 4, duration: 100, num: 1, tracks: [] };
     const ok = FeedToWorker.safeParse({ type: "play", fanId: 1, run: [], cursor: 0, current, streams: [{ trackId: 1, url: "https://t4.bcbits.com/s" }] });
     expect(ok.success).toBe(true);
-    const view = { current, position: 0, duration: 0, buffered: 0, playing: false, busy: false, restored: false, needsFeed: false, note: null, queue: [], run: null, streams: [] };
+    const view = { current, position: 0, duration: 0, buffered: 0, playing: false, busy: false, restored: false, needsFeed: false, note: null, queue: [], run: null, history: [], upcoming: [], streams: [] };
     const parsed = WorkerToFeed.safeParse({ type: "state", view });
     expect(parsed.success).toBe(true);
     expect(JSON.stringify(parsed.success && parsed.data)).not.toContain("streams");

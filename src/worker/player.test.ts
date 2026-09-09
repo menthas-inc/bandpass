@@ -199,4 +199,49 @@ describe("PlayerWorker (004)", () => {
     const rec = (await fakeBrowser.storage.local.get(PLAYER_KEY))[PLAYER_KEY] as { playing: boolean; current: unknown };
     expect(rec.playing).toBe(false); expect(rec.current).not.toBeNull();
   });
+  it("the view carries the last five played and what comes next; skip drops an upcoming card, play jumps to one, clear empties the queue and the rest of the run (tweak 2026-09-08)", async () => {
+    const run = [runItem("t1", "t", 1, 1), runItem("t2", "t", 2, 2), runItem("t3", "t", 3, 3), runItem("t4", "t", 4, 4), runItem("t5", "t", 5, 5), runItem("t6", "t", 6, 6), runItem("t7", "t", 7, 7), runItem("t8", "t", 8, 8)];
+    feed.receive({ type: "play", fanId: 1, run, cursor: 0, current: current(1, "t1"), streams: [stream(1)] });
+    await tick();
+    let v = worker.view();
+    expect(v.history).toEqual([]);
+    expect(v.upcoming.map((u) => u.key)).toEqual(["t2", "t3", "t4", "t5", "t6", "t7", "t8"]);
+    // Play through six cards: history keeps the last five, in order, oldest first.
+    for (let i = 2; i <= 7; i++) {
+      off.receive({ type: "ended" }); await tick();
+      feed.receive({ type: "item", key: `t${i}`, current: current(i, `t${i}`), streams: [stream(i)], startTrackId: i }); await tick();
+    }
+    v = worker.view();
+    expect(v.current!.trackId).toBe(7);
+    expect(v.history.map((h) => h.trackId)).toEqual([2, 3, 4, 5, 6]);
+    expect(v.upcoming.map((u) => u.key)).toEqual(["t8"]);
+    // A queued track sits before the run's next card, and a queued track shows up in history too once played.
+    feed.receive({ type: "command", command: { command: "queue", item: track(50) } }); await tick();
+    v = worker.view();
+    expect(v.queue.map((q) => q.trackId)).toEqual([50]);
+    expect(v.upcoming.map((u) => u.key)).toEqual(["t8"]);
+    // Skip the run's next card: it is gone from what comes next and never asked for.
+    feed.receive({ type: "command", command: { command: "skipRun", key: "t8" } }); await tick();
+    expect(worker.view().upcoming).toEqual([]);
+    // Jump to a run card by key: the cursor moves there and the feed is asked for it.
+    feed.receive({ type: "play", fanId: 1, run, cursor: 0, current: current(1, "t1"), streams: [stream(1)] }); await tick();
+    feed.receive({ type: "command", command: { command: "playRun", key: "t4" } }); await tick();
+    expect(feed.last<{ key: string }>("needItem")!.key).toBe("t4");
+    feed.receive({ type: "item", key: "t4", current: current(4, "t4"), streams: [stream(4)], startTrackId: 4 }); await tick();
+    expect(worker.view().run!.cursor).toBe(3);
+    expect(worker.view().upcoming.map((u) => u.key)).toEqual(["t5", "t6", "t7", "t8"]);
+    // Clear: the explicit queue and the rest of the run go; the current keeps playing and the end follows it.
+    feed.receive({ type: "command", command: { command: "queue", item: track(51) } }); await tick();
+    feed.receive({ type: "command", command: { command: "clear" } }); await tick();
+    v = worker.view();
+    expect(v.queue).toEqual([]); expect(v.upcoming).toEqual([]);
+    expect(v.current!.trackId).toBe(4);
+    off.receive({ type: "ended" }); await tick();
+    expect(worker.view().note).toBe("End of the feed");
+    // The record persists history and the shortened run.
+    const saved = (await fakeBrowser.storage.local.get(PLAYER_KEY))[PLAYER_KEY] as { history: unknown[]; run: { items: unknown[] } };
+    expect(saved.history.length).toBeGreaterThan(0);
+    expect(saved.run.items.length).toBe(4);
+    expect(JSON.stringify(saved)).not.toContain("http");
+  });
 });

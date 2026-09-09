@@ -77,7 +77,7 @@ describe("PlayerClient (004 AC-1, AC-4, AC-16)", () => {
   });
   it("play on the current card toggles instead of restarting; queue sends a queue command; state and positions flow to the callbacks", async () => {
     const cards = stories(findStoryList(document)!);
-    port.receive({ type: "state", view: { current: { storyKey: cards[0]!.key, trackId: 1, albumId: 2, bandId: 3, title: "", artist: "", album: "", artId: 0, duration: 0, num: 1, tracks: [] }, position: 0, duration: 0, buffered: 0, playing: true, busy: false, restored: false, needsFeed: false, note: null, queue: [], run: null } });
+    port.receive({ type: "state", view: { current: { storyKey: cards[0]!.key, trackId: 1, albumId: 2, bandId: 3, title: "", artist: "", album: "", artId: 0, duration: 0, num: 1, tracks: [] }, position: 0, duration: 0, buffered: 0, playing: true, busy: false, restored: false, needsFeed: false, note: null, queue: [], run: null, history: [], upcoming: [] } });
     await tick();
     expect(views.length).toBe(1);
     await client.play(cards[0]!);

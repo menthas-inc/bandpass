@@ -39,7 +39,7 @@ export function barProps(view: PlayerView, ctx: BarContext): PlayerBarProps {
     wishlisted: ctx.wishlisted, wishlistPending: ctx.wishlistPending,
     following: ctx.following ?? false, followPending: ctx.followPending,
     busy: view.busy, restored: view.restored, note: view.needsFeed ? "Open the feed to resume" : view.note, nextDisabled, announce: ctx.announce,
-    queueCount: view.queue.length, albumCount: c && c.tracks.length > 1 ? c.tracks.length : 0,
+    queueCount: view.queue.length + view.upcoming.length, albumCount: c && c.tracks.length > 1 ? c.tracks.length : 0,
     drawer: ctx.drawer,
     // The host is what is fixed and placed under the cards; the kit draws in it.
     fixed: false,
@@ -57,14 +57,20 @@ export function barProps(view: PlayerView, ctx: BarContext): PlayerBarProps {
 export function renderBar(view: PlayerView, ctx: BarContext) {
   const c = view.current;
   let drawer = null;
-  if (ctx.drawer === "queue" && view.queue.length) {
+  if (ctx.drawer === "queue") {
+    const row = (q: { trackId: number; title: string; artist: string; artId: number; duration: number }) => ({ id: q.trackId, title: q.title, artist: q.artist, artUrl: artUrl(q.artId, 3), duration: q.duration });
     drawer = createElement(QueueDrawer, {
       columns: DRAWER_COLUMNS, maxHeight: DRAWER_MAX_HEIGHT,
-      tracks: view.queue.map((q) => ({ id: q.trackId, title: q.title, artist: q.artist, artUrl: artUrl(q.artId, 3), duration: q.duration })),
+      history: view.history.map(row),
+      current: c ? row(c) : undefined,
+      tracks: view.queue.map(row),
+      upcoming: view.upcoming.map((u) => ({ key: u.key, title: u.title, artist: u.artist, artUrl: artUrl(u.artId, 3) })),
       onClear: () => ctx.onCommand({ command: "clear" }),
       onShuffle: () => ctx.onCommand({ command: "shuffle" }),
       onPlay: (_t: object, i: number) => ctx.onCommand({ command: "playQueued", index: i }),
       onRemove: (_t: object, i: number) => ctx.onCommand({ command: "dequeue", index: i }),
+      onPlayUpcoming: (u: object) => ctx.onCommand({ command: "playRun", key: (u as { key: string }).key }),
+      onSkipUpcoming: (u: object) => ctx.onCommand({ command: "skipRun", key: (u as { key: string }).key }),
     });
   } else if (ctx.drawer === "album" && c && c.tracks.length > 1) {
     drawer = createElement(AlbumDrawer, {

@@ -4,10 +4,8 @@
 // record goes to storage on every change of what is loaded, on pause, on end,
 // and every ten seconds while playing (BP-8).
 import { browser } from "wxt/browser";
-import {
-  FeedToWorker, HostToWorker, OffscreenToWorker, PopupToWorker, PlayerRecord, PORT_FEED, PORT_HOST, PORT_OFFSCREEN, PORT_POPUP,
-  type Current, type PlayerCommand, type PlayerView, type PopupView, type QueueItem, type RunItem, type Stream, type WorkerToFeed, type WorkerToOffscreen, type WorkerToPopup,
-} from "../messages";
+import { FeedToWorker, HostToWorker, OffscreenToWorker, PopupToWorker, PlayerRecord, PORT_FEED, PORT_HOST, PORT_OFFSCREEN, PORT_POPUP,
+  type Current, type PlayerCommand, type PlayerView, type PopupView, type QueueItem, type RunItem, type Stream, type WorkerToFeed, type WorkerToOffscreen, type WorkerToPopup, type RunPreview } from "../messages";
 import { markSeen } from "../feed/seenStore";
 import { getSettings, onSettingsChanged } from "../storage/settings";
 
@@ -68,7 +66,7 @@ export class PlayerWorker {
     try {
       const raw = await browser.storage.local.get(PLAYER_KEY);
       const p = PlayerRecord.safeParse(raw[PLAYER_KEY]);
-      if (p.success) { this.record = { ...p.data, playing: false, restored: p.data.current !== null }; this.playedKeys = new Set(p.data.played ?? []); }
+      if (p.success) { this.record = { ...p.data, playing: false, restored: p.data.current !== null }; this.playedKeys = new Set(p.data.played ?? []); const c = p.data.current; if (c) this.lastLoaded = { trackId: c.trackId, albumId: c.albumId, bandId: c.bandId, title: c.title, artist: c.artist, artId: c.artId, duration: c.duration, num: c.num }; }
     } catch { this.record = null; }
     try { this.enabled = (await getSettings()).enabled; } catch { /* default on */ }
     onSettingsChanged((s) => { this.enabled = s.enabled; if (!s.enabled) void this.stop(); });
@@ -124,7 +122,7 @@ export class PlayerWorker {
       case "play": {
         if (!this.enabled) return;
         const r = this.record;
-        this.record = { version: 1, fanId: m.fanId, run: { items: m.run, cursor: m.cursor }, played: [m.current.storyKey], queue: r?.fanId === m.fanId ? r.queue : [], current: m.current, position: 0, playing: false, restored: false, updatedAt: this.now() };
+        this.record = { version: 1, fanId: m.fanId, run: { items: m.run, cursor: m.cursor }, played: [m.current.storyKey], queue: r?.fanId === m.fanId ? r.queue : [], history: r?.fanId === m.fanId ? r.history : [], current: m.current, position: 0, playing: false, restored: false, updatedAt: this.now() };
         this.playedKeys = new Set([m.current.storyKey]); this.detour = null;
         this.streams.clear(); this.setStreams(m.streams); this.note = null; this.skips = 0; this.waiting = null;
         await this.load(m.current.trackId, 0, true);
@@ -215,7 +213,16 @@ export class PlayerWorker {
       case "seek": if (r) { r.position = c.position; await this.toOffscreen({ type: "seek", position: c.position }); } return;
       case "queue": if (r) { r.queue = [...r.queue, c.item].slice(0, 200); this.note = null; await this.save(); this.broadcast(); } return;
       case "dequeue": if (r) { r.queue = r.queue.filter((_, i) => i !== c.index); await this.save(); this.broadcast(); } return;
-      case "clear": if (r) { r.queue = []; await this.save(); this.broadcast(); } return;
+      // Clear empties what you queued and drops the rest of the run; the current track plays on and the end follows it (the person, 2026-09-08).
+      case "clear": if (r) { r.queue = []; if (r.run) r.run = { ...r.run, items: r.run.items.slice(0, r.run.cursor + 1) }; await this.save(); this.broadcast(); } return;
+      case "skipRun": if (r?.run) { const cur = r.run.cursor; r.run = { ...r.run, items: r.run.items.filter((it, i) => i <= cur || it.key !== c.key) }; await this.save(); this.broadcast(); } return;
+      case "playRun": {
+        if (!r?.run) return;
+        const idx = r.run.items.findIndex((it, i) => i !== r.run!.cursor && it.key === c.key); if (idx < 0) return;
+        const item = r.run.items[idx]!;
+        r.run = { ...r.run, cursor: idx }; this.detour = null; this.note = null;
+        return this.askFor(item.key, item, item.featuredTrackId);
+      }
       case "shuffle": if (r) { r.queue = shuffle(r.queue); await this.save(); this.broadcast(); } return;
       case "playQueued": {
         if (!r) return;
@@ -301,9 +308,24 @@ export class PlayerWorker {
     while (this.streams.size > 300) { const first = this.streams.keys().next().value; if (first === undefined) break; this.streams.delete(first); }
   }
 
+  /** The track last handed to the audio element, so the next one can push it into history. */
+  private lastLoaded: QueueItem | null = null;
+  private remember(next: Current): void {
+    const r = this.record; if (!r) return;
+    const prev = this.lastLoaded;
+    if (prev && prev.trackId !== next.trackId) r.history = [...(r.history ?? []), prev].slice(-20);
+    this.lastLoaded = { trackId: next.trackId, albumId: next.albumId, bandId: next.bandId, title: next.title, artist: next.artist, artId: next.artId, duration: next.duration, num: next.num };
+  }
+  /** The run's cards after the cursor that have not played, as the queue list shows them. */
+  private upcoming(): RunPreview[] {
+    const r = this.record; if (!r?.run) return [];
+    return r.run.items.slice(r.run.cursor + 1).filter((it) => !this.playedKeys.has(it.key)).slice(0, 20).map((it) => ({ key: it.key, type: it.type, title: it.title, artist: it.artist, artId: it.artId }));
+  }
+
   private async load(trackId: number, startAt: number, autoplay: boolean): Promise<void> {
     const r = this.record; const url = this.streams.get(trackId);
     if (!r?.current || !url) return;
+    this.remember(r.current);
     // Bandcamp's own player stops at the release's free-play limit; so does Bandpass. A new play counts at its start.
     const limit = r.current.streamingLimit ?? 0;
     const plays = r.plays ?? {};
@@ -365,6 +387,7 @@ export class PlayerWorker {
       current: r?.current ?? null, position: r?.position ?? 0, duration: this.duration || r?.current?.duration || 0, buffered: this.buffered, playing: r?.playing ?? false,
       busy: this.busy, restored: r?.restored ?? false, needsFeed: this.waiting !== null && this.feeds.size === 0, note: this.note,
       queue: r?.queue ?? [], run: r?.run ? { length: r.run.items.length, cursor: r.run.cursor } : null,
+      history: (r?.history ?? []).slice(-5), upcoming: this.upcoming(),
     };
   }
   popupView(): PopupView | null {

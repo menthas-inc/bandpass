@@ -20,7 +20,7 @@ export interface PlayerBarProps {
   nextDisabled?: boolean;
   /** Polite live region text: announce every track change. */
   announce?: string;
-  /** Shown on the Queue pill; 0 hides it. */
+  /** Shown on the Queue pill (queued plus what the run has next); the pill is always there while `onDrawer` is (2026-09-08), reading "Queue" at 0. */
   queueCount?: number;
   /** Shown on the Album pill; 0 hides it. */
   albumCount?: number;

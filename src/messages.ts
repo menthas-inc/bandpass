@@ -39,6 +39,9 @@ export type QueueItem = z.infer<typeof QueueItem>;
 
 export const RunItem = z.object({ key: z.string().check(z.regex(/^[at]\d{1,16}$/)), type: ItemType, id: Id, bandId: Id, featuredTrackId: Id, title: Short, artist: Short, artId: Id });
 export type RunItem = z.infer<typeof RunItem>;
+/** A run card as the queue list shows it: what comes next after the explicit queue (2026-09-08). */
+export const RunPreview = z.object({ key: StoryKey, type: ItemType, title: Short, artist: Short, artId: Id });
+export type RunPreview = z.infer<typeof RunPreview>;
 
 /** What is loaded: the track, its release for the drawer and for continuation. No URL field exists. */
 export const Current = z.object({
@@ -60,6 +63,8 @@ export const PlayerRecord = z.object({
   /** Bandpass plays per track, to honour Bandcamp's free-play limit the way its own player does. Local only. */
   plays: z.optional(z.record(z.string(), Id)),
   queue: z.array(QueueItem).check(z.maxLength(200)),
+  /** The last tracks played, oldest first, for the queue list's "previous five" (2026-09-08). */
+  history: z.optional(z.array(QueueItem).check(z.maxLength(20))),
   current: z.nullable(Current),
   position: z.number().check(z.minimum(0)),
   playing: z.boolean(),
@@ -80,6 +85,10 @@ export const PlayerCommand = z.discriminatedUnion("command", [
   z.object({ command: z.literal("shuffle") }),
   z.object({ command: z.literal("playQueued"), index: Id }),
   z.object({ command: z.literal("playTrack"), trackId: Id }),
+  /** Drop an upcoming run card from this run (the queue list's remove on a run row). */
+  z.object({ command: z.literal("skipRun"), key: StoryKey }),
+  /** Jump the run to one of its cards. */
+  z.object({ command: z.literal("playRun"), key: StoryKey }),
   z.object({ command: z.literal("stop") }),
 ]);
 export type PlayerCommand = z.infer<typeof PlayerCommand>;
@@ -89,6 +98,8 @@ export const PlayerView = z.object({
   current: z.nullable(Current), position: z.number(), duration: z.number(), buffered: z.number(), playing: z.boolean(),
   busy: z.boolean(), restored: z.boolean(), needsFeed: z.boolean(), note: z.nullable(Short),
   queue: z.array(QueueItem), run: z.nullable(z.object({ length: Id, cursor: Id })),
+  /** The last five played, oldest first, and the run cards after the explicit queue (2026-09-08). */
+  history: z.array(QueueItem), upcoming: z.array(RunPreview),
 });
 export type PlayerView = z.infer<typeof PlayerView>;
 

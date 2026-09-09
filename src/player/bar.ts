@@ -111,10 +111,7 @@ export function mountBar(doc: Document, deps: BarDeps): BarHandle {
       attach();
       const changed = v.current.trackId !== lastTrack;
       if (changed) { lastTrack = v.current.trackId; announce = `Now playing ${v.current.title} by ${v.current.artist}`; }
-      const emptied = drawer === "queue" && v.queue.length === 0;
-      if (emptied) drawer = "none";
-      paint(changed || emptied);
-      if (emptied) focusPill();
+      paint(changed);
     },
     setWishlistPending(on) { wishlistPending = on; paint(); },
     setFollowPending(on) { followPending = on; paint(); },
