@@ -39,7 +39,10 @@ describe("fetchCollectors (003 AC-12)", () => {
     expect(new Set(r.value.fanIds).size).toBe(14);
     expect(r.value.total).toBe(14);
     expect(r.value.complete).toBe(true);
-    expect(Object.keys(r.value).sort()).toEqual(["complete", "fanIds", "total"]);
+    expect(Object.keys(r.value).sort()).toEqual(["complete", "fanIds", "fans", "total"]);
+    // The fans' slugs ride along for the page session's directory (never stored: the store writes named fields).
+    expect(r.value.fans!.length).toBe(r.value.fanIds.length);
+    expect(r.value.fans![0]).toEqual({ id: r.value.fanIds[0], slug: "fan" });
     const json = JSON.stringify(r.value);
     for (const bad of ["name", "username", "token", "why", "image_id", "fav_track", "mod_date"]) expect(json).not.toContain(bad);
   });

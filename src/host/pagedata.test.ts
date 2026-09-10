@@ -23,6 +23,8 @@ describe("readPageData", () => {
     expect(pd.tracks.length).toBe(110);
     expect(pd.tracks[0]).toEqual({ trackId: expect.any(Number), title: expect.any(String), duration: expect.any(Number), albumId: expect.any(Number), bandId: expect.any(Number), artId: expect.any(Number), trackNum: expect.any(Number) });
     expect(Object.keys(pd.supporters).length).toBeGreaterThan(0);
+    // The initial thumbs' fan ids and slugs, for the page session's directory (2026-09-10); memory only.
+    expect(pd.thumbFans).toContainEqual({ fanId: 1305919, slug: "fan" });
     const json = JSON.stringify(pd);
     for (const bad of ["streaming_url", "username", "email", "http", "menubar", "fan_url", "trackpipe"]) expect(json).not.toContain(bad);
   });

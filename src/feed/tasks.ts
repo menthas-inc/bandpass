@@ -6,6 +6,7 @@ import { fetchCollectors } from "../host/supporters";
 import type { Failure } from "../host/http";
 import type { Task } from "../scheduler/queue";
 import { putCollectors } from "./collectorsStore";
+import { rememberFans } from "./fanDirectory";
 import { putRelease } from "./releaseCache";
 
 export type TaskResult = { ok: true } | { ok: false; failure: Failure };
@@ -21,6 +22,7 @@ export async function runTask(task: Task): Promise<TaskResult> {
     case "collectors": {
       const r = await fetchCollectors(task.tralbumType, task.tralbumId);
       if (!r.ok) return r;
+      rememberFans(r.value.fans ?? []);
       await putCollectors(`${task.tralbumType}${task.tralbumId}`, r.value);
       return { ok: true };
     }

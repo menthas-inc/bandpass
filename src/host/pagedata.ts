@@ -20,6 +20,8 @@ const RawCollectors = z.object({
   thumbs: z.optional(z.array(z.unknown())),
   more_thumbs_available: z.optional(z.boolean()),
 });
+const RawThumbFan = z.object({ fan_id: z.number().check(z.int(), z.minimum(0)), username: z.optional(z.nullable(z.string())) });
+const SLUG = /^[a-z0-9_.-]{1,64}$/;
 
 const RawBlob = z.object({
   fan_info: z.object({ fan_id: Id }),
@@ -43,6 +45,8 @@ export interface PageData {
   followingBands: Record<string, boolean>;
   /** tralbum key -> { shown, more } supporter thumbs as the page rendered them */
   supporters: Record<string, { shown: number; more: boolean }>;
+  /** The initial thumbs' fan ids and page slugs, for the page session's directory that matches Bandcamp's thumbs to fans you follow (2026-09-10). Memory only. */
+  thumbFans?: Array<{ fanId: number; slug: string }>;
   tracks: PageTrack[];
   /** Rendered items the page already knows you own or wishlisted, keyed `${type}${id}`. */
   owned: string[];
@@ -59,9 +63,18 @@ export function readPageData(doc: Document): PageData | null {
     const followingBands: Record<string, boolean> = {};
     for (const [k, v] of Object.entries(b.feed.following_bands ?? {})) if (/^\d+$/.test(k)) followingBands[k] = Boolean(v);
     const supporters: Record<string, { shown: number; more: boolean }> = {};
+    const thumbFans: Array<{ fanId: number; slug: string }> = [];
+    const seenFans = new Set<number>();
     for (const [k, v] of Object.entries(b.feed.story_collectors ?? {})) {
       const c = RawCollectors.safeParse(v);
-      if (/^[at]\d+$/.test(k) && c.success) supporters[k] = { shown: c.data.thumbs?.length ?? 0, more: Boolean(c.data.more_thumbs_available) };
+      if (/^[at]\d+$/.test(k) && c.success) {
+        supporters[k] = { shown: c.data.thumbs?.length ?? 0, more: Boolean(c.data.more_thumbs_available) };
+        for (const t of c.data.thumbs ?? []) {
+          const f = RawThumbFan.safeParse(t);
+          const slug = f.success && typeof f.data.username === "string" ? f.data.username.toLowerCase() : "";
+          if (f.success && SLUG.test(slug) && !seenFans.has(f.data.fan_id)) { seenFans.add(f.data.fan_id); thumbFans.push({ fanId: f.data.fan_id, slug }); }
+        }
+      }
     }
     const tracks: PageTrack[] = [];
     for (const t of b.track_list ?? []) {
@@ -76,7 +89,7 @@ export function readPageData(doc: Document): PageData | null {
       if (!l.success || !/^\d+$/.test(k) || (l.data.item_type !== "a" && l.data.item_type !== "t")) continue;
       (l.data.purchased ? owned : wishlisted).push(`${l.data.item_type}${k}`);
     }
-    return { fanId: b.fan_info.fan_id, oldestStoryDate: b.feed.oldest_story_date, newestStoryDate: b.feed.newest_story_date, followingBands, supporters, tracks, owned, wishlisted };
+    return { fanId: b.fan_info.fan_id, oldestStoryDate: b.feed.oldest_story_date, newestStoryDate: b.feed.newest_story_date, followingBands, supporters, thumbFans, tracks, owned, wishlisted };
   } catch {
     return null;
   }

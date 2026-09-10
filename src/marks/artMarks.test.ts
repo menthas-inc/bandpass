@@ -162,4 +162,38 @@ describe("art marks (003 AC-12, AC-14)", () => {
     stop();
     expect(document.querySelectorAll(NOTE_HOST_SELECTOR).length).toBe(0);
   });
+
+  it("puts the fans you follow first among Bandcamp's supporter thumbs with a thin ochre ring, follows thumbs added later, and restores the order on stop (2026-09-10)", async () => {
+    const block = document.querySelector<HTMLElement>("ol#story-list > li.story .collected-by")!;
+    const anchors = () => Array.from(block.querySelectorAll<HTMLAnchorElement>("a.fan.pic"));
+    const original = anchors();
+    expect(original.length).toBeGreaterThan(2);
+    const slugOf = (a: HTMLAnchorElement) => new URL(a.href).pathname.slice(1).toLowerCase();
+    const third = original[2]!;
+    // The directory knows two of them; one is followed (100), one is not (5).
+    deps.fanIdOf = (slug) => (slug === slugOf(third) ? 100 : slug === slugOf(original[0]!) ? 5 : undefined);
+    const stop = startArtMarks(document, deps);
+    await new Promise((r) => setTimeout(r, 0));
+    const after = anchors();
+    expect(after[0]).toBe(third);
+    expect(after.slice(1)).toEqual(original.filter((a) => a !== third));
+    const img = third.querySelector<HTMLElement>("img.thumb")!;
+    expect(img.style.boxShadow.toLowerCase()).toMatch(/0 0 0 1px (#ba7517|rgb\(186, 117, 23\))/);
+    expect(third.getAttribute("data-bandpass-followed")).toBe("");
+    expect(original[0]!.getAttribute("data-bandpass-followed")).toBeNull();
+    expect(original[0]!.querySelector<HTMLElement>("img.thumb")!.style.boxShadow).toBe("");
+    // Bandcamp's "more..." appends a followed fan later: it moves up too.
+    const late = third.cloneNode(true) as HTMLAnchorElement;
+    late.href = "https://bandcamp.com/latefan?from=x";
+    late.removeAttribute("data-bandpass-followed");
+    late.querySelector<HTMLElement>("img.thumb")!.style.boxShadow = "";
+    deps.fanIdOf = (slug) => (slug === slugOf(third) ? 100 : slug === "latefan" ? 101 : undefined);
+    block.querySelector("a.fan.pic")!.parentElement!.append(late);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(anchors().slice(0, 2)).toEqual([third, late]);
+    stop();
+    expect(anchors()).toEqual(original.concat([late]));
+    expect(img.style.boxShadow).toBe("");
+    expect(third.getAttribute("data-bandpass-followed")).toBeNull();
+  });
 });

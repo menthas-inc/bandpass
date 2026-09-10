@@ -8,6 +8,7 @@ import { startExecutor } from "../scheduler/executor";
 import { clearQueue, enqueue, raise, taskKey } from "../scheduler/queue";
 import { updateState } from "../scheduler/store";
 import { startArtMarks } from "../marks/artMarks";
+import { fanIdOf, rememberFans } from "./fanDirectory";
 import { mountRail, type RailHandle } from "../rail/mount";
 import { RailView } from "../rail/RailView";
 import { showCurtain } from "../rail/curtain";
@@ -54,6 +55,7 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
   const holder = holderId();
   const fanId = pageData.fanId;
   const info = createFeedInfo(pageData);
+  rememberFans((pageData.thumbFans ?? []).map((f) => ({ id: f.fanId, slug: f.slug })));
   const cleanups: Array<() => void> = [];
 
   // The queue pauses for the whole of a Rebuild: the walk holds the lease, but Bandcamp's own
@@ -255,6 +257,7 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
     getRelease: (key) => getRelease(key),
     getCollectors: (keys) => getCollectorsMany(keys),
     followedFans,
+    fanIdOf,
     owned: () => collection(fanId).then((c) => (c ? new Set(c.owned) : null)).catch(() => null),
     info,
     onDataChange,

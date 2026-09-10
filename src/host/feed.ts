@@ -258,3 +258,23 @@ export function pageBody(doc: Document): HTMLElement | null {
 export function albumStories(list: HTMLOListElement): AlbumStory[] {
   return stories(list).filter((s): s is AlbumStory => s.type === "a");
 }
+
+// ---- the supporter thumbs (followed fans first, 2026-09-10) ----
+const THUMB_ANCHOR = "a.fan.pic";
+const SLUG = /^[a-z0-9_.-]{1,64}$/;
+export interface SupporterThumb { a: HTMLAnchorElement; img: HTMLImageElement | null; /** The fan's page slug from the link, lower-cased; null when the link is not a fan page on the apex. */ slug: string | null }
+/** Bandcamp's thumbs in a story's supported-by block and the element that holds them; null without the block or with no thumbs. */
+export function supporterThumbs(card: Pick<StoryCard, "supportedBy">): { container: HTMLElement; thumbs: SupporterThumb[] } | null {
+  if (!card.supportedBy) return null;
+  const anchors = Array.from(card.supportedBy.querySelectorAll<HTMLAnchorElement>(THUMB_ANCHOR));
+  const container = anchors[0]?.parentElement ?? null;
+  if (!container) return null;
+  const thumbs: SupporterThumb[] = [];
+  for (const a of anchors) {
+    if (a.parentElement !== container) continue;
+    let slug: string | null = null;
+    try { const u = new URL(a.getAttribute("href") ?? "", "https://bandcamp.com"); const seg = u.pathname.replace(/^\/+|\/+$/g, "").toLowerCase(); if (u.hostname === "bandcamp.com" && SLUG.test(seg)) slug = seg; } catch { slug = null; }
+    thumbs.push({ a, img: a.querySelector<HTMLImageElement>("img.thumb"), slug });
+  }
+  return { container, thumbs };
+}

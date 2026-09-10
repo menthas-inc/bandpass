@@ -7,7 +7,8 @@ import { SCHEDULER } from "../scheduler/config";
 import { bandcampFetch, type Result } from "./http";
 
 const Id = z.number().check(z.int(), z.minimum(0), z.maximum(2 ** 53));
-const Thumb = z.object({ fan_id: Id, token: z.optional(z.nullable(z.string())) });
+const Thumb = z.object({ fan_id: Id, token: z.optional(z.nullable(z.string())), username: z.optional(z.nullable(z.string())) });
+const SLUG = /^[a-z0-9_.-]{1,64}$/;
 const Initial = z.object({ thumbs: z.array(z.unknown()), more_thumbs_available: z.boolean() });
 const Page = z.object({ results: z.array(z.unknown()), more_available: z.boolean() });
 
@@ -18,6 +19,8 @@ export interface Collectors {
   total: number;
   /** False when the page cap or the ids cap stopped the walk before Bandcamp ran out. */
   complete: boolean;
+  /** The fans' page slugs beside their ids, for the page session's directory that matches Bandcamp's thumbs (2026-09-10). Memory only: the collectors store writes named fields and never this. */
+  fans?: Array<{ id: number; slug: string }>;
 }
 
 /** Full supporter list for one item, up to the page and ids caps. */
@@ -25,6 +28,7 @@ export async function fetchCollectors(type: "a" | "t", id: number): Promise<Resu
   if ((type !== "a" && type !== "t") || !Number.isInteger(id) || id < 0) return { ok: false, failure: { kind: "shape" } };
   const size = SCHEDULER.collectorsPageSize;
   const ids: number[] = [];
+  const fans: Array<{ id: number; slug: string }> = [];
   const seen = new Set<number>();
   let token: string | null = null;
   let more = false;
@@ -40,7 +44,11 @@ export async function fetchCollectors(type: "a" | "t", id: number): Promise<Resu
       if (seen.has(p.data.fan_id)) continue;
       seen.add(p.data.fan_id);
       added++;
-      if (ids.length < SCHEDULER.collectorsIdsCap) ids.push(p.data.fan_id);
+      if (ids.length < SCHEDULER.collectorsIdsCap) {
+        ids.push(p.data.fan_id);
+        const slug = typeof p.data.username === "string" ? p.data.username.toLowerCase() : "";
+        if (SLUG.test(slug)) fans.push({ id: p.data.fan_id, slug });
+      }
     }
     return { parsed, added };
   };
@@ -69,5 +77,5 @@ export async function fetchCollectors(type: "a" | "t", id: number): Promise<Resu
     progressed = got.added > 0;
     more = page.data.more_available;
   }
-  return { ok: true, value: { fanIds: ids, total: seen.size, complete: !more && room() } };
+  return { ok: true, value: { fanIds: ids, total: seen.size, complete: !more && room(), fans } };
 }

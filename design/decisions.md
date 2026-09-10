@@ -17,6 +17,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 
 ## Log
 
+### 2026-09-10 · The fans you follow come first among a story's supporter thumbs, ringed
+**Surface:** Host page (feed, the "supported by" block)
+**Was:** Bandcamp's six thumbs in Bandcamp's order, newest buyer first; nothing said which of them you follow beyond the "+N more you follow" line.
+**Is:** The thumbs of fans you follow move to the front of Bandcamp's row (their relative order kept) and each carries a 1 px ochre ring (`box-shadow`, no radius, on the thumb image itself). Thumbs Bandcamp appends on "more..." are arranged too. The nodes are Bandcamp's own, moved inside their container and styled inline, never removed; switch-off restores the order and the images. A thumb is matched to a fan through the page session's directory (slug to id, from the page data's initial thumbs and every buyer list this tab fetched), so a thumb the directory does not know stays where it was.
+**Why:** The person, 2026-09-10: always put my followers at the beginning of the supporters list, with a thin border so they read as different.
+**Design system impact:** none to the kit; the feed reference card should show one ringed thumb first in the row.
+
 ### 2026-09-10 · Six player and feed fixes from the person's pass
 **Surface:** Host page (feed rail, the player bar on every page, discover); popup
 **Was:** Rebuild ran its scan for about ten seconds with nothing taking the page (the receipt that used to say "Scanning" in the rail now sits above the feed, out of view when scrolled); a wishlist pressed on Bandcamp's own card left the bar's heart stale; a press on a card's play closed an open drawer (the outside-press rule from 005); a card press kept whatever another page had queued, so next played leftovers instead of the feed; a single track's album filled the drawer only on a press, so an open drawer showed the one track and the pill had no count; the popup said nothing about storage or the queue's size.

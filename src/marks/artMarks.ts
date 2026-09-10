@@ -7,7 +7,8 @@ import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { NowPlaying, PlayCover, SupportersNote, TrackCount } from "@kit/FeedMarks/FeedMarks";
-import { findStoryList, observeStories, stories, type StoryCard } from "../host/feed";
+import { BP } from "@kit/theme";
+import { findStoryList, observeStories, stories, supporterThumbs, type StoryCard } from "../host/feed";
 import type { Release } from "../host/release";
 import type { Task } from "../scheduler/queue";
 import type { CollectorsEntry } from "../feed/collectorsStore";
@@ -23,6 +24,8 @@ export interface ArtMarksDeps {
   getCollectors(keys: string[]): Promise<Map<string, CollectorsEntry>>;
   /** Null until the collection summary has answered; the badge then shows supporters only. */
   followedFans(): Promise<Set<number> | null>;
+  /** A fan's page slug to their id (the page session's directory, 2026-09-10); undefined when unknown. With it, the fans you follow come first among Bandcamp's supporter thumbs, ringed. */
+  fanIdOf?(slug: string | null): number | undefined;
   /** Story keys the person owns; owned items get no buyer-list task (tweak 2026-09-09). Null until known. */
   owned?(): Promise<Set<string> | null>;
   info: FeedInfo;
@@ -112,6 +115,50 @@ export function startArtMarks(doc: Document, deps: ArtMarksDeps): () => void {
     const left = b.offsetLeft || 0;
     const bottom = Math.max(0, (art.offsetHeight || h) - ((b.offsetTop || 0) + h));
     return { left, bottom, width: w, height: h };
+  };
+
+  // The fans you follow first among Bandcamp's thumbs, each with a thin ochre ring (2026-09-10). Bandcamp's nodes are moved
+  // inside their own container and styled inline, never removed; the original order is kept per container and restored on stop.
+  const originalOrder = new Map<HTMLElement, HTMLAnchorElement[]>();
+  const ringed = new Set<HTMLAnchorElement>();
+  let arranging = false;
+  const FOLLOWED_ATTR = "data-bandpass-followed";
+  const ring = (a: HTMLAnchorElement, on: boolean) => {
+    const img = a.querySelector<HTMLElement>("img.thumb");
+    if (on) { a.setAttribute(FOLLOWED_ATTR, ""); if (img) img.style.boxShadow = `0 0 0 1px ${BP.ochre}`; ringed.add(a); }
+    else { a.removeAttribute(FOLLOWED_ATTR); if (img) img.style.boxShadow = ""; ringed.delete(a); }
+  };
+  const arrangeThumbs = (card: StoryCard, followed: Set<number>) => {
+    if (!deps.fanIdOf) return;
+    const t = supporterThumbs(card);
+    if (!t) return;
+    if (!originalOrder.has(t.container)) originalOrder.set(t.container, t.thumbs.map((x) => x.a));
+    else {
+      // Thumbs Bandcamp added since (its "more...") join the remembered order at the end.
+      const known = originalOrder.get(t.container)!;
+      for (const x of t.thumbs) if (!known.includes(x.a)) known.push(x.a);
+    }
+    const followedAnchors: HTMLAnchorElement[] = [];
+    for (const x of t.thumbs) {
+      const id = deps.fanIdOf(x.slug);
+      const on = id !== undefined && followed.has(id);
+      ring(x.a, on);
+      if (on) followedAnchors.push(x.a);
+    }
+    if (!followedAnchors.length) return;
+    const current = Array.from(t.container.children);
+    const already = followedAnchors.every((a, i) => current[i] === a);
+    if (already) return;
+    arranging = true;
+    try { for (const a of followedAnchors.slice().reverse()) t.container.prepend(a); } finally { arranging = false; }
+  };
+  const restoreThumbs = () => {
+    arranging = true;
+    try {
+      for (const a of Array.from(ringed)) ring(a, false);
+      for (const [container, order] of originalOrder) { if (!container.isConnected) continue; for (const a of order) if (a.parentElement === container) container.append(a); }
+    } finally { arranging = false; }
+    originalOrder.clear();
   };
 
   const notes = new Map<string, { host: HTMLElement; root: Root; last: number }>();
@@ -208,6 +255,7 @@ export function startArtMarks(doc: Document, deps: ArtMarksDeps): () => void {
         if (marks.trackCount === undefined && marks.playing === undefined) unmountKey(card.key + "@" + card.fanId);
         else mountFor(card, marks);
         noteFor(card, supporters, following);
+        if (followed) arrangeThumbs(card, followed);
       }
       const now = deps.playing?.();
       for (const tile of deps.tiles?.() ?? []) {
@@ -221,6 +269,15 @@ export function startArtMarks(doc: Document, deps: ArtMarksDeps): () => void {
     }
   };
   cleanups.push(observeStories(list, () => void scan()));
+  // Bandcamp's "more..." appends thumbs inside a card; those get arranged too (our own moves are ignored).
+  if (typeof MutationObserver !== "undefined") {
+    const thumbsObserver = new MutationObserver((records) => {
+      if (arranging) return;
+      for (const r of records) for (const n of r.addedNodes) if (n instanceof Element && (n.matches("a.fan.pic") || n.querySelector("a.fan.pic"))) { onData(); return; }
+    });
+    thumbsObserver.observe(list, { childList: true, subtree: true });
+    cleanups.push(() => thumbsObserver.disconnect());
+  }
   const onData = debounce(() => void scan(), deps.dataDebounceMs ?? 1_500);
   cleanups.push(deps.onDataChange(onData));
   if (deps.onPlayingChange) cleanups.push(deps.onPlayingChange(() => void scan()));
@@ -233,6 +290,7 @@ export function startArtMarks(doc: Document, deps: ArtMarksDeps): () => void {
     for (const c of cleanups.splice(0)) { try { c(); } catch { /* best effort */ } }
     for (const key of Array.from(roots.keys())) unmountKey(key);
     for (const id of Array.from(notes.keys())) unmountNote(id);
+    restoreThumbs();
     for (const host of doc.querySelectorAll<HTMLElement>(`${MARKS_HOST_SELECTOR}, ${NOTE_HOST_SELECTOR}`)) host.remove();
   };
 }

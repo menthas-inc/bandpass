@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { Window } from "happy-dom";
-import { albumStories, countStories, findStoriesHeader, findStoryList, hostContainerTop, isFeedUrl, observeStories } from "./feed";
+import { albumStories, countStories, findStoriesHeader, findStoryList, hostContainerTop, isFeedUrl, observeStories, stories, supporterThumbs } from "./feed";
 
 const fixture = readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/feed.html"), "utf8");
 function feedDocument(html = fixture) {
@@ -179,5 +179,20 @@ describe("findStoriesHeader (the receipt's anchor, 2026-09-09)", () => {
   });
   it("is null without the stories block", () => {
     expect(findStoriesHeader(feedDocument("<div><h2>Fan Activity</h2></div>"))).toBeNull();
+  });
+});
+
+describe("supporterThumbs (followed supporters first, 2026-09-10)", () => {
+  it("lists Bandcamp's thumbs in a story's supported-by block with the fan's slug from the link, and their container", () => {
+    const doc = feedDocument();
+    const card = stories(findStoryList(doc)!).find((c) => c.supportedBy && c.supportedBy.querySelectorAll("a.fan.pic").length > 2)!;
+    const t = supporterThumbs(card)!;
+    expect(t.container).toBeTruthy();
+    expect(t.thumbs.length).toBeGreaterThan(2);
+    for (const th of t.thumbs) { expect(th.a.tagName).toBe("A"); expect(th.a.parentElement).toBe(t.container); expect(th.img?.tagName).toBe("IMG"); }
+    expect(t.thumbs.map((th) => th.slug)).toContain("simonecappelletto");
+    expect(t.thumbs.every((th) => th.slug === null || /^[a-z0-9_.-]{1,64}$/.test(th.slug))).toBe(true);
+    const bare = { ...card, supportedBy: null };
+    expect(supporterThumbs(bare)).toBeNull();
   });
 });
