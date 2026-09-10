@@ -35,7 +35,7 @@ Run with `/usability-test` on the live feed with the extension loaded, BES insta
 **Starts at:** the wishlist page, visible, twenty minutes.
 **Wants to:** nothing; they are browsing. Then they return to the feed.
 **Done when:** the rail row reads "Collecting · N fans" with the job idiom while the pass runs, the popup's line shows it, and after the return the header's "extended N min ago" is fresh. If a rate limit occurs, the rail row and receipt say so with the resume time and the popup shows the event.
-**Watch for:** whether the pass ever competes with on-screen cards (chips or track lists waiting); the interval by eye (never faster than five seconds in the network tab); whether the row's progress means anything to the person.
+**Watch for:** whether the pass ever competes with on-screen cards (chips or track lists waiting); the interval by eye (never faster than five seconds in the network tab); whether the row's progress means anything to the person; whether they find Exploration on the options page from the panel's header link, and whether the cost lines make the levels a real choice.
 **Must not:** a page reload caused by Bandcamp's own poll failing; the grids' enrichment starved.
 
 ## S5 · Off, and Forget
