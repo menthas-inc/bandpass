@@ -34,7 +34,7 @@ describe("startBandpass", () => {
 
   it("starts the collection pass driver with the logged-in fan id on an apex page, and stops it with the script (009)", async () => {
     const stop = vi.fn();
-    const startCollecting = vi.fn(() => ({ stop, running: () => false }));
+    const startCollecting = vi.fn<(o: { fanId: number; holder: string }) => { stop(): void; running(): boolean }>(() => ({ stop, running: () => false }));
     controller = await startBandpass(document, FEED, getURL, { startCollecting });
     expect(startCollecting).toHaveBeenCalledTimes(1);
     expect(startCollecting.mock.calls[0]![0]).toMatchObject({ fanId: expect.any(Number) });

@@ -63,7 +63,7 @@ export async function runPass(d: PassDeps): Promise<PassResult> {
   const engaged = cursor.engaged.filter((k) => !seedSet.has(k));
   const done = new Set<number>();
   let frontier: Unit[] | null = null;
-  let followedQueue: Array<{ fanId: number; slug?: string }> = [];
+  const followedQueue: Array<{ fanId: number; slug?: string }> = [];
   let consecutiveShape = 0;
 
   const fresh = (states: Map<number, FetchRow>, id: number): boolean => {

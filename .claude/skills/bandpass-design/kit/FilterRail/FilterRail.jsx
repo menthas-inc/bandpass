@@ -133,6 +133,58 @@ function BackgroundRow({ background }) {
   );
 }
 
+/* The Recommendations entry point (009): a static row directly under the job row with the
+   label, one state line ("Off", "Collecting · 1,240 fans", "Generated 2 h ago") and Open.
+   While `working` it takes the job idiom: the passband fill, the working glyph and the 2 px
+   ochre progress (determinate with `progress`, otherwise a full bar that pulses; neither
+   pulses under reduced motion, WorkingDots checks the media query itself). */
+function Pulse({ on }) {
+  const ref = React.useRef(null);
+  React.useEffect(() => {
+    const el = ref.current;
+    if (!el || !on) return undefined;
+    if (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+    if (typeof el.animate !== 'function') return undefined;
+    const a = el.animate([{ opacity: .35 }, { opacity: 1 }, { opacity: .35 }], { duration: 1200, iterations: Infinity, easing: 'ease-in-out' });
+    return () => { try { a.pause(); } catch { /* already gone */ } };
+  }, [on]);
+  return <div ref={ref} style={{ height: '100%', width: '100%', background: BP.ochre }}></div>;
+}
+function RecommendRow({ recommend }) {
+  const [hov, setHov] = React.useState(false);
+  const working = !!recommend.working;
+  const p = recommend.progress;
+  const pct = p && p.of ? Math.min(100, Math.round((p.done / p.of) * 100)) : 0;
+  return (
+    <div data-bandpass-row="recommend" style={{ padding: '7px 4px 8px 11px', background: working ? BP.passband : 'transparent', borderBottom: RULE, flexShrink: 0 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 28 }}>
+        {working ? <WorkingDots /> : <IconMark size={11} />}
+        <div style={{ minWidth: 0, flexGrow: 1 }}>
+          <div style={{ font: `500 12px/1.35 ${BP.ui}`, color: BP.ink }}>{recommend.label || 'Recommendations'}</div>
+          <div style={{ font: `400 12px/1.35 ${BP.ui}`, color: BP.muted, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{recommend.line}</div>
+        </div>
+        {recommend.onOpen ? (
+          /* A 44 px hit box around a 12 px word, pulled in so the row keeps its height. */
+          <button type="button" onClick={recommend.onOpen}
+            onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
+            style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minWidth: 44, minHeight: 44, margin: '-10px 0', padding: '0 7px', background: 'transparent', border: 0, cursor: 'pointer', font: `500 12px/1 ${BP.ui}`, color: hov ? BP.ink : BP.muted, textDecoration: 'underline', textDecorationColor: BP.ochre, textUnderlineOffset: 3, flexShrink: 0 }}>
+            Open
+          </button>
+        ) : null}
+      </div>
+      {working ? (
+        <div data-bandpass-row="recommend-progress" style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4, paddingRight: 7 }}>
+          <div role="progressbar" aria-label={recommend.line} aria-valuemin="0" aria-valuemax={p ? p.of : undefined} aria-valuenow={p ? p.done : undefined}
+            style={{ height: 2, flexGrow: 1, background: BP.ground }}>
+            {p ? <div style={{ height: '100%', width: `${pct}%`, background: BP.ochre, transition: 'width 240ms' }}></div> : <Pulse on={working} />}
+          </div>
+          {p ? <span style={{ ...numeric, fontSize: 11, color: BP.ink, flexShrink: 0 }}>{p.done} of {p.of}</span> : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /* Lives in the 232 px of dead gutter at 1440, so the host's 975 px block never moves.
    Only Order and Range set `dirty`: they need more of the feed than the page holds.
    Filters, fans and New only apply live. */
@@ -141,7 +193,7 @@ export function FilterRail({
   newOnly = false, newCount, onNewOnly, releasesOnly = false, releasesCount, onReleasesOnly,
   fans = [], fanListHeight = 196, otherFans = 0, otherCount = 0, otherOn = true,
   shown = 0, total = 0, dirty = false,
-  scanning, onCancel, undo, onMarkAllSeen, announce, background,
+  scanning, onCancel, undo, onMarkAllSeen, announce, background, recommend, extra,
   onOrder, onRange, onFilter, onFan, onFansAll, onFanOnly, onOther, onReset, onApply,
 }) {
   const offCount = fans.filter((f) => f.on === false).length;
@@ -158,6 +210,8 @@ export function FilterRail({
         <span style={{ ...numeric, color: BP.ochre }}>{shown}</span>
       </div>
       {background ? <BackgroundRow background={background} /> : null}
+      {recommend ? <RecommendRow recommend={recommend} /> : null}
+      {extra ?? null}
       <div style={{ overflowY: 'auto', flex: '1 1 auto', minHeight: 0 }}>
         {onNewOnly || onReleasesOnly || filters.length ? (
           <div>

@@ -62,7 +62,7 @@ describe("RecommendHub", () => {
     expect(hub.onOffscreen({ type: "modelResult", result })).toBe(true);
     await hub.idle();
     const stored = (await fakeBrowser.storage.local.get("recommend:result:9"))["recommend:result:9"] as { v: number; generatedAt: number; releases: unknown[]; settings: unknown };
-    expect(stored).toMatchObject({ v: 1, generatedAt: NOW, settings, releases: result.releases, graph: { fans: 1, items: 1, extendedAt: NOW } });
+    expect(stored).toMatchObject({ v: 1, generatedAt: NOW, settings, releases: [{ ...result.releases[0], item: { type: "a", id: 1, bandId: 1, artId: 1, title: "X", artist: "x", supporters: 3 } }], graph: { fans: 1, items: 1, extendedAt: NOW } });
     expect(feeds.at(-1)).toMatchObject({ type: "generateState", state: "done" });
     hub.onFeed(p, { type: "generate", fanId: 9, settings });
     await hub.idle();

@@ -130,7 +130,9 @@ export class RecommendHub {
     const s = await this.d.store();
     const fans = await s.allFans();
     const extendedAt = fans.reduce((m, f) => Math.max(m, f.fetchedAt), 0) || this.d.now();
-    const record = { v: 1, generatedAt: this.d.now(), settings: p.settings, graph: { fans: result.graph.fans, items: result.graph.items, extendedAt }, score: result.score, releases: result.releases, fans: result.fans };
+    const items = new Map((await s.getItems(result.releases.map((r) => r.key))).map((i) => [i.key, i]));
+    const releases = result.releases.map((r) => { const i = items.get(r.key); return i ? { ...r, item: { type: i.type, id: i.id, bandId: i.bandId, artId: i.artId, title: i.title, artist: i.artist, supporters: i.supporters } } : r; });
+    const record = { v: 1, generatedAt: this.d.now(), settings: p.settings, graph: { fans: result.graph.fans, items: result.graph.items, extendedAt }, score: result.score, releases, fans: result.fans };
     try { await browser.storage.local.set({ [RESULT(p.fanId)]: record }); } catch (e) { debug(`result write failed: ${(e as Error).name}`); }
     this.d.broadcastFeeds({ type: "generateState", state: "done" });
   }

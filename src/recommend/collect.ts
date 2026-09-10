@@ -2,13 +2,11 @@
 // and Bandpass are all on, waits after each stop for as long as the stop deserves, and cancels
 // the moment a switch goes off. Any apex bandcamp.com tab may hold it; the pass record in storage
 // keeps it to one tab at a time. Wires the real adapters, stores and scheduler into the pass.
-import { browser } from "wxt/browser";
 import { collection } from "../feed/collectionCache";
 import { getCollectors, putCollectors } from "../feed/collectorsStore";
 import { rememberFans, slugOf } from "../feed/fanDirectory";
 import { fetchFanPage, fetchFollowingFans } from "../host/fan";
 import { fetchCollectors } from "../host/supporters";
-import { SCHEDULER } from "../scheduler/config";
 import { claimLease, releaseLease } from "../scheduler/lease";
 import { nextRunAt, recordFailure, recordRun } from "../scheduler/queue";
 import { readState, updateState } from "../scheduler/store";

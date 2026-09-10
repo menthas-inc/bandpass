@@ -1,0 +1,65 @@
+<!-- @dsCard group="Kit" name="Recommend" subtitle="The block above the story list, its cards and fan rows, and the rail's Generate panel" viewport="1040x900" -->
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Recommend</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600&family=Inter:wght@400;500&family=IBM+Plex+Mono&display=swap">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="../../_ds_bundle.js"></script>
+<style>body{margin:0;font-family:Inter,"Helvetica Neue",Helvetica,Arial,sans-serif;background:#fff;padding:24px 26px}a{color:#BA7517}a:hover{color:#8f5911}.cap{font:500 11px/1.4 Inter,sans-serif;letter-spacing:.5px;text-transform:uppercase;color:#5F5E5A}.note{font:400 12.5px/1.5 Inter,sans-serif;color:#5F5E5A;text-wrap:pretty}</style>
+</head>
+<body>
+<div style="display:flex;gap:26px;align-items:flex-start">
+<div style="display:flex;flex-direction:column;gap:18px">
+  <div class="cap">The block, collapsed · 645 px, above the story list</div>
+  <div id="block"></div>
+  <div class="cap">The panel · in the rail's extra slot under the Recommendations row</div>
+  <div id="rail"></div>
+</div>
+<div class="note" style="width:300px">Tier 1: one 2&nbsp;px ochre top edge on the whole block and the mark at the rail's size on its left. Nothing inside carries a second edge, a radius or ochre text; the reason, the model lines and every control are ink or muted, and ochre is only the underline under an action and the fill behind ink on Play and Generate.<br><br><b style="color:#2C2C2A;font-weight:500">Two honest lines</b> open the header: what the graph is built from and when it last grew, and the held-out score, with "How this is scored" as a native disclosure. Under 100 fans the block says it is early. The asked settings, the exploration level and the generated time follow.<br><br><b style="color:#2C2C2A;font-weight:500">Skip to the feed</b> is the block's first focusable, small but never hidden from the tab order. The undo slot on the right keeps its width whether or not an undo is waiting, so a removal never reflows the row.<br><br>Collapsed, the block is the header plus one strip of six cards at a 200&nbsp;px pitch; <b style="color:#2C2C2A;font-weight:500">Show all 20</b> expands in place. Fan rows: the username as a link, "owns 23 of yours · 3,918 items", Follow that toggles in place and reverts with its error line, Not for me.<br><br>The panel's rows are real radio buttons drawn small inside 44&nbsp;px hit boxes; Generate takes the rail's Rebuild idiom and becomes Cancel with a 2&nbsp;px ochre progress while it runs. Escape closes it.</div>
+</div>
+<script>
+const h = React.createElement;
+const NS = window.BandpassDesignSystem_a6f1cc;
+const { RecommendBlock, RecommendPanel, FilterRail } = NS;
+const NOW = Date.now();
+const art = (a, b) => `linear-gradient(135deg, ${a}, ${b})`;
+const releases = [
+  { id: 'r1', title: 'Night Bus to the Sea', artist: 'Low Tide Orchestra', artUrl: null, itemUrl: 'https://example.bandcamp.com/album/night-bus', reason: '14 fans who own 6 of yours', supporters: 1284 },
+  { id: 'r2', title: 'Brass Weather', artist: 'Hollis & the Fold', artUrl: null, itemUrl: 'https://example.bandcamp.com/album/brass-weather', reason: '9 fans who own 4 of yours', supporters: 412, playing: true,
+    extras: { artist: 'Hollis & the Fold', albumTitle: 'Brass Weather', price: 7, cartState: 'idle', tracks: [{ id: 1, n: 1, title: 'Weather', duration: 191, price: 1 }, { id: 2, n: 2, title: 'Two Brass', duration: 244, price: 1 }, { id: 3, n: 3, title: 'Fold', duration: 301, price: 1 }], listHeight: 80 } },
+  { id: 'r3', title: 'Field Notes, Vol. 2', artist: 'Ada Marlowe', artUrl: null, itemUrl: 'https://example.bandcamp.com/album/field-notes-2', reason: '7 fans who own 5 of yours', supporters: 3918, wishlisted: true },
+];
+const fans = [
+  { fanId: 1, url: 'https://bandcamp.com/quietmachines', label: 'quietmachines', sharedLine: 'owns 23 of yours · 3,918 items', unownedLine: '12 recent purchases you don’t own', following: false },
+  { fanId: 2, url: null, label: 'A fan', sharedLine: 'owns 11 of yours · 640 items', following: true },
+];
+const header = { fans: 1240, items: 9800, extendedAt: NOW - 2 * 3600 * 1000, now: NOW, score: { heldOut: 100, recovered: 23, k: 100 }, explore: 'normal', asked: '20 releases · Balanced · whole collection', generatedLabel: 'Generated 2 h ago' };
+function Block() {
+  const [expanded, setExpanded] = React.useState(false);
+  const [rel, setRel] = React.useState(releases);
+  const [undo, setUndo] = React.useState(null);
+  return h(RecommendBlock, {
+    header, releases: rel.map((r) => Object.assign({}, r, { onNotForMe: () => { setRel(rel.filter((x) => x.id !== r.id)); setUndo({ label: 'Removed', onUndo: () => { setRel(releases); setUndo(null); } }); } })),
+    fans, expanded, strip: 3, undo,
+    onShowAll: () => setExpanded(true), onHide: () => setExpanded(false), onOpenPanel: () => {}, onSkip: () => {},
+  });
+}
+function Rail() {
+  const [settings, setSettings] = React.useState({ what: 'releases', taste: 1, seed: 'all', recent: false, count: 20 });
+  const [open, setOpen] = React.useState(true);
+  const [state, setState] = React.useState('idle');
+  const [progress, setProgress] = React.useState(null);
+  const generate = () => { setState('generating'); let d = 0; const t = setInterval(() => { d += 1; setProgress({ done: d, of: 8 }); if (d >= 8) { clearInterval(t); setState('done'); setProgress(null); } }, 300); };
+  const panel = open ? h(RecommendPanel, { settings, explore: 'normal', graph: { fans: 1240, items: 9800 }, collecting: true, state, progress, hiddenCount: 2,
+    onChange: setSettings, onGenerate: generate, onCancel: () => setState('idle'), onClose: () => setOpen(false), onOpenOptions: () => {}, onClearHidden: () => {} }) : null;
+  return h(FilterRail, { shown: 84, recommend: { line: state === 'generating' ? 'Generating…' : 'Generated 2 h ago', working: state === 'generating', progress, onOpen: () => setOpen(true) }, extra: panel,
+    orders: [{ id: 'new', label: 'Newest' }, { id: 'fans', label: 'Fans like you' }], order: 'fans' });
+}
+ReactDOM.createRoot(document.getElementById('block')).render(h(Block));
+ReactDOM.createRoot(document.getElementById('rail')).render(h(Rail));
+</script>
+</body>
+</html>
