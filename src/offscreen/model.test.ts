@@ -1,0 +1,43 @@
+// The offscreen document's relay to the model worker (009 AC-19): validated both ways, cancel, errors.
+import { describe, expect, it } from "vitest";
+import { startModelRelay, type WorkerFactory } from "./model";
+import type { OffscreenToWorker, WorkerToOffscreen } from "../messages";
+
+class FakeWorker { onmessage: ((e: MessageEvent) => void) | null = null; onerror: ((e: ErrorEvent) => void) | null = null; posted: unknown[] = []; terminated = false; postMessage(m: unknown) { this.posted.push(m); } terminate() { this.terminated = true; } emit(m: unknown) { this.onmessage?.({ data: m } as MessageEvent); } }
+const snapshot = { fanId: 9, owned: [], purchasedAt: {}, wished: [], followed: [], negatives: { items: [], fans: [] }, buyers: {}, fans: [], items: {} };
+const settings = { what: "both" as const, taste: 1 as const, seed: "all" as const, recent: false, count: 20 as const };
+
+describe("startModelRelay", () => {
+  const setup = () => {
+    const workers: FakeWorker[] = [];
+    const factory: WorkerFactory = () => { const w = new FakeWorker(); workers.push(w); return w; };
+    const sent: OffscreenToWorker[] = [];
+    const relay = startModelRelay({ postMessage: (m) => { sent.push(m as OffscreenToWorker); } }, factory);
+    return { workers, sent, relay, handle: (m: WorkerToOffscreen) => relay.handle(m) };
+  };
+  it("spawns the worker on generate, relays validated progress and result, and terminates it after", () => {
+    const { workers, sent, handle } = setup();
+    expect(handle({ type: "model", command: "generate", snapshot, settings, now: 1, seed: 1 })).toBe(true);
+    expect(workers.length).toBe(1);
+    expect(workers[0]!.posted[0]).toMatchObject({ command: "generate", settings });
+    workers[0]!.emit({ type: "progress", done: 1, of: 2 });
+    workers[0]!.emit({ type: "nonsense" });
+    workers[0]!.emit({ type: "result", result: { releases: [], fans: [], score: null, graph: { fans: 0, items: 0 } } });
+    expect(sent.map((m) => m.type)).toEqual(["modelProgress", "modelResult"]);
+    expect(workers[0]!.terminated).toBe(true);
+  });
+  it("cancel terminates the worker and says so; an error is reported as modelError", () => {
+    const { workers, sent, handle } = setup();
+    handle({ type: "model", command: "generate", snapshot, settings, now: 1, seed: 1 });
+    handle({ type: "model", command: "cancel" });
+    expect(workers[0]!.terminated).toBe(true);
+    handle({ type: "model", command: "generate", snapshot, settings, now: 1, seed: 1 });
+    workers[1]!.onerror?.({ message: "boom" } as ErrorEvent);
+    expect(sent.at(-1)).toEqual({ type: "modelError" });
+    expect(workers[1]!.terminated).toBe(true);
+  });
+  it("leaves the audio messages alone", () => {
+    const { handle } = setup();
+    expect(handle({ type: "pause" })).toBe(false);
+  });
+});

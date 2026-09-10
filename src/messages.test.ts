@@ -37,3 +37,17 @@ describe("messages", () => {
     expect(artUrl(1.5 as number)).toBeUndefined();
   });
 });
+
+describe("009 recommendations messages", () => {
+  it("names the offscreen document's reasons and validates the graph, generate and model messages", async () => {
+    const { FeedToWorker, OFFSCREEN_REASONS, WorkerToOffscreen, OffscreenToWorker, GenerateSettingsSchema } = await import("./messages");
+    expect(OFFSCREEN_REASONS).toEqual(["AUDIO_PLAYBACK", "WORKERS"]);
+    expect(FeedToWorker.safeParse({ type: "graphWrite", fans: [{ fanId: 1, slug: "f", fetchedAt: 1, items: [{ key: "a1", month: 202609 }], shared: 0, source: "buyers" }] }).success).toBe(true);
+    expect(FeedToWorker.safeParse({ type: "graphWrite", fans: Array.from({ length: 51 }, (_, i) => ({ fanId: i, slug: "f", fetchedAt: 1, items: [], shared: 0, source: "buyers" })) }).success).toBe(false);
+    expect(FeedToWorker.safeParse({ type: "generate", fanId: 9, settings: { what: "both", taste: 1, seed: "all", recent: false, count: 20 } }).success).toBe(true);
+    expect(GenerateSettingsSchema.safeParse({ what: "both", taste: 3, seed: "all", recent: false, count: 20 }).success).toBe(false);
+    expect(WorkerToOffscreen.safeParse({ type: "model", command: "cancel" }).success).toBe(true);
+    expect(OffscreenToWorker.safeParse({ type: "modelProgress", done: 1, of: 2 }).success).toBe(true);
+    expect(OffscreenToWorker.safeParse({ type: "modelResult", result: { releases: [], fans: [], score: null, graph: { fans: 0, items: 0 } } }).success).toBe(true);
+  });
+});

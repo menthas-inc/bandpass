@@ -9,7 +9,7 @@ const item = (key: string) => ({ key, type: "a" as const, id: 1, bandId: 1, artI
 
 describe("GraphStore", () => {
   let store: GraphStore;
-  beforeEach(async () => { indexedDB = new IDBFactory(); store = await GraphStore.open(); });
+  beforeEach(async () => { Object.defineProperty(globalThis, "indexedDB", { value: new IDBFactory(), configurable: true }); store = await GraphStore.open(); });
 
   it("round-trips a fan and its fetch record, and reads all fans", async () => {
     await store.putFan(fan(1, 2, 10));

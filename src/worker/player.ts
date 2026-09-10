@@ -25,6 +25,8 @@ export interface PortLike {
   onDisconnect: { addListener(cb: () => void): void };
   disconnect?(): void;
 }
+/** 009: what the player needs of the recommendations hub (src/worker/recommend.ts), by shape so the tests can stub it. */
+export interface RecommendLike { onFeed(port: PortLike, m: FeedToWorker): boolean; onOffscreen(m: OffscreenToWorker): boolean; track(ev: { kind: "tick"; key: string; position: number } | { kind: "seen"; key: string } | { kind: "ended"; key: string }): void }
 export interface WorkerDeps {
   ownId: string;
   ensureOffscreen(): Promise<void>;
@@ -65,6 +67,13 @@ export class PlayerWorker {
   /** The run's release interrupted by a queued item, to come back to. */
   private detour: Current | null = null;
   private now: () => number;
+
+  /** 009: the recommendations hub takes the graph, generate and forget messages and the listen log's events. */
+  private recommend: RecommendLike | null = null;
+  attachRecommend(hub: RecommendLike): void { this.recommend = hub; }
+  /** 009: the hub sends to the offscreen document and the feed tabs through the player's plumbing. */
+  sendOffscreen(m: WorkerToOffscreen): Promise<void> { return this.toOffscreen(m); }
+  sendFeeds(m: WorkerToFeed): void { this.broadcastFeeds(m); }
 
   constructor(private d: WorkerDeps) { this.now = d.now ?? Date.now; }
 
@@ -134,6 +143,7 @@ export class PlayerWorker {
   // ---- feed messages ----
   private async onFeed(port: PortLike, m: FeedToWorker): Promise<void> {
     this.lastFeed = port;
+    if (this.recommend?.onFeed(port, m)) return;
     switch (m.type) {
       case "hello": return;
       case "play": {
@@ -187,12 +197,14 @@ export class PlayerWorker {
 
   // ---- offscreen messages ----
   private async onOffscreen(m: OffscreenToWorker): Promise<void> {
+    if (this.recommend?.onOffscreen(m)) return;
     switch (m.type) {
       // A fresh offscreen document starts at full volume; it is told ours before anything plays.
       case "ready": await this.toOffscreen({ type: "volume", level: this.volume }); return;
       case "tick": {
         if (!this.record) return;
         this.record.position = m.position; this.buffered = m.buffered; this.duration = m.duration || this.record.current?.duration || 0;
+        if (this.record.current) this.recommend?.track({ kind: "tick", key: this.record.current.storyKey, position: m.position });
         this.broadcastFeeds({ type: "position", position: m.position, buffered: m.buffered, duration: this.duration });
         if (this.record.playing && this.now() - this.lastSave > SAVE_EVERY_MS) await this.save();
         return;
@@ -203,7 +215,7 @@ export class PlayerWorker {
         await this.save(); this.broadcast();
         return;
       }
-      case "ended": this.skips = 0; return this.advance(1);
+      case "ended": { this.skips = 0; if (this.record?.current) this.recommend?.track({ kind: "ended", key: this.record.current.storyKey }); return this.advance(1); }
       case "error": {
         // One retry with a fresh stream, then skip.
         if (this.record?.current && this.waiting === null) {
@@ -216,6 +228,7 @@ export class PlayerWorker {
       case "playedSeen": {
         const c = this.record?.current;
         if (c && this.record) await markSeen(this.record.fanId, c.storyKey, Math.floor(this.now() / 1000)).catch(() => undefined);
+        if (c) this.recommend?.track({ kind: "seen", key: c.storyKey });
         return;
       }
       case "mediaKey": return this.command({ command: m.command } as PlayerCommand);

@@ -31,3 +31,13 @@ export async function collection(fanId: number, now = Date.now()): Promise<Colle
 export async function invalidateCollection(fanId: number): Promise<void> {
   await browser.storage.local.remove(key(fanId));
 }
+
+/** The stored summary without a fetch (009: the worker reads it for a snapshot and never calls Bandcamp). */
+export async function readCollection(fanId: number, now = Date.now()): Promise<Collection | null> {
+  try {
+    const raw = await browser.storage.local.get(key(fanId));
+    const p = Entry.safeParse(raw[key(fanId)]);
+    if (p.success && now - p.data.writtenAt <= SCHEDULER.collectionTtlMs * 4) return { fanId, owned: p.data.owned, wishlisted: p.data.wishlisted, following: p.data.following, purchasedAt: p.data.purchasedAt ?? {} };
+  } catch { /* none */ }
+  return null;
+}

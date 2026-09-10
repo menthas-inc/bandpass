@@ -1,0 +1,146 @@
+// The recommendations hub in the service worker (009): the graph store's only writer, the
+// snapshot builder, Generate through the offscreen document's model worker, the listen log fed
+// by the player, and Forget. Holds nothing that must survive: the graph, the result and the
+// cursor are in storage (BP-8). Never calls Bandcamp; the pass in the tab does (decisions.md).
+import { browser } from "wxt/browser";
+import { readCollection } from "../feed/collectionCache";
+import { allCollectors } from "../feed/collectorsStore";
+import { GraphStore, type ListenRow } from "../recommend/graphStore";
+import { SCHEDULER } from "../scheduler/config";
+import type { FeedToWorker, GenerateResultMessage, GenerateSettings, SnapshotMessage, WorkerToFeed, WorkerToOffscreen } from "../messages";
+import * as z from "zod/mini";
+
+export interface HubDeps { store(): Promise<GraphStore>; toOffscreen(m: WorkerToOffscreen): Promise<void>; broadcastFeeds(m: WorkerToFeed): void; now(): number; budgetBytes?: number }
+interface PortOut { postMessage(m: unknown): void }
+export type TrackEvent = { kind: "tick"; key: string; position: number } | { kind: "seen"; key: string } | { kind: "ended"; key: string };
+
+const Negatives = z.object({ writtenAt: z.number(), items: z.array(z.string()), fans: z.array(z.number()) });
+const RESULT = (fanId: number) => `recommend:result:${fanId}`;
+const NEGATIVES = (fanId: number) => `recommend:negatives:${fanId}`;
+const WEEK = 7 * 86_400_000;
+
+function debug(message: string): void { if (import.meta.env.DEV) console.debug(`[bandpass] recommend: ${message}`); }
+
+export class RecommendHub {
+  private chain: Promise<unknown> = Promise.resolve();
+  private pending: { fanId: number; settings: GenerateSettings } | null = null;
+  // The listen log's in-flight play: key, last position, and whether it crossed the seen mark.
+  private playing: { key: string; position: number; seen: boolean } | null = null;
+
+  constructor(private d: HubDeps) {}
+
+  /** Serialises the hub's work; tests await it. */
+  idle(): Promise<void> { return this.chain.then(() => undefined, () => undefined); }
+  private run(fn: () => Promise<void>): void { this.chain = this.chain.then(fn, fn).catch((e) => debug(`failed: ${(e as Error).name}`)); }
+
+  onFeed(port: PortOut, m: FeedToWorker): boolean {
+    switch (m.type) {
+      case "graphWrite": this.run(() => this.write(m)); return true;
+      case "graphRead": this.run(() => this.read(port, m)); return true;
+      case "generate": this.run(() => this.generate(m.fanId, m.settings)); return true;
+      case "cancelGenerate": this.run(async () => { this.pending = null; await this.d.toOffscreen({ type: "model", command: "cancel" }); this.d.broadcastFeeds({ type: "generateState", state: "cancelled" }); }); return true;
+      case "forget": this.run(() => this.forget()); return true;
+      default: return false;
+    }
+  }
+  onOffscreen(m: { type: string } & Record<string, unknown>): boolean {
+    switch (m.type) {
+      case "modelProgress": this.d.broadcastFeeds({ type: "generateState", state: "running", progress: { done: m.done as number, of: m.of as number } }); return true;
+      case "modelResult": this.run(() => this.finish(m.result as GenerateResultMessage)); return true;
+      case "modelError": this.run(async () => { this.pending = null; this.d.broadcastFeeds({ type: "generateState", state: "failed" }); }); return true;
+      default: return false;
+    }
+  }
+
+  /** The player's events, in order; a row is written only for a play that crossed the seen mark. */
+  track(ev: TrackEvent): void {
+    const p = this.playing;
+    if (ev.kind === "tick") {
+      if (p && p.key === ev.key) { p.position = ev.position; return; }
+      if (p?.seen) this.log(p.key, p.position, "skipped");
+      this.playing = { key: ev.key, position: ev.position, seen: false };
+      return;
+    }
+    if (ev.kind === "seen") {
+      if (p && p.key === ev.key) p.seen = true; else this.playing = { key: ev.key, position: 0, seen: true };
+      return;
+    }
+    if (p && p.key === ev.key) { if (p.seen) this.log(p.key, p.position, "ended"); this.playing = null; }
+  }
+  private log(key: string, seconds: number, outcome: ListenRow["outcome"]): void {
+    const row: ListenRow = { key, at: this.d.now(), seconds: Math.max(0, Math.round(seconds)), outcome };
+    this.run(async () => { const s = await this.d.store(); await s.putListen(row, { cap: SCHEDULER.listenCap, maxAgeMs: SCHEDULER.listenMaxAgeMs }); });
+  }
+
+  private async write(m: Extract<FeedToWorker, { type: "graphWrite" }>): Promise<void> {
+    const s = await this.d.store();
+    if (m.items?.length) await s.putItems(m.items);
+    for (const f of m.fans ?? []) await s.putFan(f);
+    if (m.fetch) await s.putFetch(m.fetch.fanId, m.fetch.fetchedAt, m.fetch.state);
+    if (m.listen) await s.putListen(m.listen, { cap: SCHEDULER.listenCap, maxAgeMs: SCHEDULER.listenMaxAgeMs });
+    if (m.fans?.length) { const gone = await s.sweep(this.d.budgetBytes ?? SCHEDULER.graphBudgetBytes); if (gone.length) debug(`evicted ${gone.length} fans`); }
+  }
+  private async read(port: PortOut, m: Extract<FeedToWorker, { type: "graphRead" }>): Promise<void> {
+    const s = await this.d.store();
+    const out: WorkerToFeed = { type: "graph", requestId: m.requestId };
+    if (m.kind === "fetchStates") out.fetchStates = await s.allFetches();
+    else if (m.kind === "counts") out.counts = await s.counts();
+    else if (m.fanId !== undefined) out.snapshot = await this.snapshot(m.fanId);
+    try { port.postMessage(out); } catch { /* tab gone */ }
+  }
+  private async negatives(fanId: number): Promise<{ items: string[]; fans: number[] }> {
+    try { const p = Negatives.safeParse((await browser.storage.local.get(NEGATIVES(fanId)))[NEGATIVES(fanId)]); return p.success ? { items: p.data.items, fans: p.data.fans } : { items: [], fans: [] }; } catch { return { items: [], fans: [] }; }
+  }
+  /** The graph, 003's buyer lists, the person's collection and the negatives, as the model reads them. */
+  private async snapshot(fanId: number): Promise<SnapshotMessage> {
+    const s = await this.d.store();
+    const c = await readCollection(fanId, this.d.now());
+    const buyers: Record<string, number[]> = {};
+    for (const [k, v] of await allCollectors(this.d.now())) buyers[k] = v.fanIds;
+    const fans = (await s.allFans()).map((f) => ({ fanId: f.fanId, slug: f.slug, items: f.items, ...(f.total !== undefined ? { total: f.total } : {}) }));
+    const items: SnapshotMessage["items"] = {};
+    for (const i of await s.allItems()) items[i.key] = { key: i.key, type: i.type, id: i.id, bandId: i.bandId, artId: i.artId, title: i.title, artist: i.artist, supporters: i.supporters, ...(i.releasedAt !== undefined ? { releasedAt: i.releasedAt } : {}) };
+    return { fanId, owned: c?.owned ?? [], purchasedAt: c?.purchasedAt ?? {}, wished: c?.wishlisted ?? [], followed: c?.following ?? [], negatives: await this.negatives(fanId), buyers, fans, items };
+  }
+  /** The listen log's look-forward: a week after a play, was the item wishlisted or bought? Once per row, no call. */
+  private async lookForward(fanId: number, s: GraphStore): Promise<void> {
+    const c = await readCollection(fanId, this.d.now()); if (!c) return;
+    const owned = new Set(c.owned), wished = new Set(c.wishlisted); const now = this.d.now();
+    for (const row of await s.listens(0)) {
+      if (row.checkedAt !== undefined || now - row.at < WEEK) continue;
+      await s.updateListen({ ...row, checkedAt: now, followed: owned.has(row.key) ? "purchase" : wished.has(row.key) ? "wishlist" : "none" });
+    }
+  }
+  private async generate(fanId: number, settings: GenerateSettings): Promise<void> {
+    const s = await this.d.store();
+    await this.lookForward(fanId, s).catch(() => undefined);
+    const snapshot = await this.snapshot(fanId);
+    this.pending = { fanId, settings };
+    this.d.broadcastFeeds({ type: "generateState", state: "running" });
+    await this.d.toOffscreen({ type: "model", command: "generate", snapshot, settings, now: this.d.now(), seed: this.d.now() % 2_147_483_647 });
+  }
+  private async finish(result: GenerateResultMessage): Promise<void> {
+    const p = this.pending; if (!p) return;
+    this.pending = null;
+    const s = await this.d.store();
+    const fans = await s.allFans();
+    const extendedAt = fans.reduce((m, f) => Math.max(m, f.fetchedAt), 0) || this.d.now();
+    const record = { v: 1, generatedAt: this.d.now(), settings: p.settings, graph: { fans: result.graph.fans, items: result.graph.items, extendedAt }, score: result.score, releases: result.releases, fans: result.fans };
+    try { await browser.storage.local.set({ [RESULT(p.fanId)]: record }); } catch (e) { debug(`result write failed: ${(e as Error).name}`); }
+    this.d.broadcastFeeds({ type: "generateState", state: "done" });
+  }
+  /** Forget (AC-5): the graph, every `recommend:` key and the rate-limit events; says what it freed. */
+  private async forget(): Promise<void> {
+    this.pending = null;
+    const s = await this.d.store();
+    let bytes = await s.bytes().catch(() => 0);
+    try {
+      const all = await browser.storage.local.get(null);
+      const keys = Object.keys(all).filter((k) => k.startsWith("recommend:") || k === "ratelimit");
+      for (const k of keys) bytes += k.length + JSON.stringify(all[k] ?? null).length;
+      if (keys.length) await browser.storage.local.remove(keys);
+    } catch (e) { debug(`forget keys failed: ${(e as Error).name}`); }
+    await s.forget();
+    this.d.broadcastFeeds({ type: "forgotten", bytes });
+  }
+}

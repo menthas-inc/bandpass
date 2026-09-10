@@ -1,0 +1,112 @@
+// The recommendations hub in the worker (009 AC-4, AC-5, AC-6, AC-10, AC-19): graph writes and
+// reads for the pass, Generate through the offscreen model worker, the listen log, Forget.
+import "fake-indexeddb/auto";
+import { IDBFactory } from "fake-indexeddb";
+import { beforeEach, describe, expect, it } from "vitest";
+import { fakeBrowser } from "wxt/testing/fake-browser";
+import { RecommendHub } from "./recommend";
+import { GraphStore } from "../recommend/graphStore";
+import { putCollectors } from "../feed/collectorsStore";
+import type { WorkerToFeed, WorkerToOffscreen } from "../messages";
+
+const NOW = 1_757_500_000_000;
+const port = () => { const sent: WorkerToFeed[] = []; return { sent, postMessage: (m: unknown) => { sent.push(m as WorkerToFeed); } }; };
+const fan = (fanId: number, shared = 1) => ({ fanId, slug: `f${fanId}`, fetchedAt: NOW, items: [{ key: "aX", month: 202609 }], shared, source: "buyers" as const });
+const item = { key: "aX", type: "a" as const, id: 1, bandId: 1, artId: 1, title: "X", artist: "x", supporters: 3, seenAt: NOW };
+
+describe("RecommendHub", () => {
+  let hub: RecommendHub; let off: WorkerToOffscreen[]; let feeds: WorkerToFeed[]; let store: GraphStore;
+  beforeEach(async () => {
+    fakeBrowser.reset(); Object.defineProperty(globalThis, "indexedDB", { value: new IDBFactory(), configurable: true });
+    off = []; feeds = [];
+    store = await GraphStore.open();
+    hub = new RecommendHub({ store: async () => store, toOffscreen: async (m) => { off.push(m); }, broadcastFeeds: (m) => { feeds.push(m); }, now: () => NOW, budgetBytes: 10_000_000 });
+    await fakeBrowser.storage.local.set({ "collection:9": { writtenAt: NOW, owned: ["aA"], wishlisted: ["aW"], following: [7], purchasedAt: { aA: NOW - 1 } } });
+    await putCollectors("aA", { fanIds: [1, 2], total: 2, complete: true }, NOW);
+  });
+
+  it("writes fans, items and fetch records from the pass, and answers fetch states and counts", async () => {
+    const p = port();
+    expect(hub.onFeed(p, { type: "graphWrite", fans: [fan(1)], items: [item], fetch: { fanId: 5, fetchedAt: NOW, state: "nodata" } })).toBe(true);
+    await hub.idle();
+    expect((await store.getFans([1])).length).toBe(1);
+    expect(await store.fetchState(5)).toMatchObject({ state: "nodata" });
+    hub.onFeed(p, { type: "graphRead", kind: "fetchStates", requestId: 3 });
+    await hub.idle();
+    expect(p.sent.at(-1)).toMatchObject({ type: "graph", requestId: 3, fetchStates: [{ fanId: 1, state: "ok" }, { fanId: 5, state: "nodata" }] });
+    hub.onFeed(p, { type: "graphRead", kind: "counts", requestId: 4 });
+    await hub.idle();
+    expect(p.sent.at(-1)).toMatchObject({ type: "graph", requestId: 4, counts: { fans: 1, items: 1 } });
+  });
+  it("answers a snapshot from the graph, 003's buyer lists, the collection cache and the negatives, and a player message it does not own is not handled", async () => {
+    const p = port();
+    hub.onFeed(p, { type: "graphWrite", fans: [fan(1)], items: [item] });
+    await fakeBrowser.storage.local.set({ "recommend:negatives:9": { writtenAt: NOW, items: ["aN"], fans: [4] } });
+    hub.onFeed(p, { type: "graphRead", kind: "snapshot", requestId: 1, fanId: 9 });
+    await hub.idle();
+    const m = p.sent.at(-1) as Extract<WorkerToFeed, { type: "graph" }>;
+    expect(m.snapshot).toMatchObject({ fanId: 9, owned: ["aA"], wished: ["aW"], followed: [7], negatives: { items: ["aN"], fans: [4] }, buyers: { aA: [1, 2] } });
+    expect(m.snapshot!.fans.map((f) => f.fanId)).toEqual([1]);
+    expect(Object.keys(m.snapshot!.items)).toEqual(["aX"]);
+    expect(hub.onFeed(p, { type: "hostPlaying" })).toBe(false);
+  });
+  it("Generate sends the snapshot and settings to the model worker, stores the result and broadcasts; a failure keeps the old result; cancel forwards", async () => {
+    const p = port();
+    hub.onFeed(p, { type: "graphWrite", fans: [fan(1)], items: [item] });
+    const settings = { what: "both" as const, taste: 1 as const, seed: "all" as const, recent: false, count: 20 as const };
+    hub.onFeed(p, { type: "generate", fanId: 9, settings });
+    await hub.idle();
+    expect(off.at(-1)).toMatchObject({ type: "model", command: "generate", settings, now: NOW });
+    expect(feeds.at(-1)).toMatchObject({ type: "generateState", state: "running" });
+    const result = { releases: [{ key: "aX", score: 0.5, neighbours: 1, shared: 1 }], fans: [], score: { heldOut: 0, recovered: 0, k: 100 }, graph: { fans: 1, items: 1 } };
+    expect(hub.onOffscreen({ type: "modelResult", result })).toBe(true);
+    await hub.idle();
+    const stored = (await fakeBrowser.storage.local.get("recommend:result:9"))["recommend:result:9"] as { v: number; generatedAt: number; releases: unknown[]; settings: unknown };
+    expect(stored).toMatchObject({ v: 1, generatedAt: NOW, settings, releases: result.releases, graph: { fans: 1, items: 1, extendedAt: NOW } });
+    expect(feeds.at(-1)).toMatchObject({ type: "generateState", state: "done" });
+    hub.onFeed(p, { type: "generate", fanId: 9, settings });
+    await hub.idle();
+    hub.onOffscreen({ type: "modelError" });
+    await hub.idle();
+    expect((await fakeBrowser.storage.local.get("recommend:result:9"))["recommend:result:9"]).toMatchObject({ releases: result.releases });
+    expect(feeds.at(-1)).toMatchObject({ type: "generateState", state: "failed" });
+    hub.onFeed(p, { type: "generate", fanId: 9, settings }); await hub.idle();
+    hub.onFeed(p, { type: "cancelGenerate" }); await hub.idle();
+    expect(off.at(-1)).toEqual({ type: "model", command: "cancel" });
+    expect(feeds.at(-1)).toMatchObject({ type: "generateState", state: "cancelled" });
+  });
+  it("the listen log: a play past the seen mark that ends is `ended`, one left for another is `skipped` with its seconds, one that never reached the mark writes nothing", async () => {
+    hub.track({ kind: "tick", key: "aA", position: 1 });
+    hub.track({ kind: "tick", key: "aB", position: 2 });        // aA never reached the mark: no row
+    hub.track({ kind: "seen", key: "aB" });
+    hub.track({ kind: "tick", key: "aB", position: 40 });
+    hub.track({ kind: "ended", key: "aB" });
+    hub.track({ kind: "seen", key: "aC" });
+    hub.track({ kind: "tick", key: "aC", position: 12 });
+    hub.track({ kind: "tick", key: "aD", position: 0 });        // left aC at 12 s
+    await hub.idle();
+    const rows = await store.listens(0);
+    expect(rows.map((r) => [r.key, r.outcome, r.seconds])).toEqual([["aB", "ended", 40], ["aC", "skipped", 12]]);
+    expect(rows.every((r) => r.at === NOW)).toBe(true);
+  });
+  it("Forget empties the graph and every key of the feature, then says what it freed", async () => {
+    const p = port();
+    hub.onFeed(p, { type: "graphWrite", fans: [fan(1)], items: [item] });
+    await fakeBrowser.storage.local.set({ "recommend:result:9": { v: 1 }, "recommend:negatives:9": { writtenAt: 1, items: [], fans: [] }, "recommend:pass:9": { phase: "fans" }, ratelimit: { events: [] }, "collectors:aA": { fanIds: [1] } });
+    hub.onFeed(p, { type: "forget" });
+    await hub.idle();
+    expect(await store.allFans()).toEqual([]);
+    const all = await fakeBrowser.storage.local.get(null);
+    expect(Object.keys(all).filter((k) => k.startsWith("recommend:") || k === "ratelimit")).toEqual([]);
+    expect(all["collectors:aA"]).toBeTruthy();
+    expect(feeds.at(-1)).toMatchObject({ type: "forgotten" });
+    expect((feeds.at(-1) as { bytes: number }).bytes).toBeGreaterThan(0);
+  });
+  it("sweeps to the budget after a write", async () => {
+    hub = new RecommendHub({ store: async () => store, toOffscreen: async (m) => { off.push(m); }, broadcastFeeds: (m) => { feeds.push(m); }, now: () => NOW, budgetBytes: 150 });
+    const p = port();
+    hub.onFeed(p, { type: "graphWrite", fans: [fan(1, 1), fan(2, 5), fan(3, 2)] });
+    await hub.idle();
+    expect((await store.allFans()).map((f) => f.fanId)).toEqual([2]);
+  });
+});
