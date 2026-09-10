@@ -6,7 +6,7 @@ import { browser } from "wxt/browser";
 import { activeGrid, artistUrl, collectorsOpen, findFanContainer, gridCards, interceptGridPlay, isOwnPage, observeGrids, pressCollectors, type FanPageData, type GridCard } from "../host/fanpage";
 import { HOST_STORY_COLUMN_WIDTH } from "../host/feed";
 import { pauseHostAudio } from "../host/takeover";
-import { setWishlisted, reflectWishlisted, isPurchased } from "../host/wishlist";
+import { setWishlisted, reflectWishlisted, isPurchased, isWishlisted, observeWishlisted } from "../host/wishlist";
 import { getRelease, onReleasesChanged } from "../feed/releaseCache";
 import { collection, invalidateCollection } from "../feed/collectionCache";
 import { enqueue, raise, remove, taskKey, type Task } from "../scheduler/queue";
@@ -69,7 +69,7 @@ export function startFanPage(doc: Document, settings: Settings, data: FanPageDat
     fanId, holder, connect: (name) => (hooks.connect ? hooks.connect(name) : (browser.runtime.connect({ name }) as never)),
     cards, lookup: (key) => cardFor(key) ?? undefined,
     onBusy: (busy) => { playerFetching = busy; if (!busy) void updateState((s) => s).catch(() => undefined); },
-    onView: (v) => { view = v; if (v.current) { if (!bar) bar = makeBar(); bar.render(v); if (!collectionCache) refreshCollection(); } else bar?.render(v); refreshAll(); },
+    onView: (v) => { const had = view?.current?.storyKey; view = v; if (v.current) { if (!bar) bar = makeBar(); if (had !== v.current.storyKey) watchCard(v.current.storyKey); bar.render(v); if (!collectionCache) refreshCollection(); } else { bar?.render(v); if (had) watchCard(undefined); } refreshAll(); },
     onPosition: (p) => { if (view) { view = { ...view, ...p }; bar?.render(view); } },
     onNote: (note) => { if (view) { view = { ...view, note }; bar?.render(view); } },
     alive: hooks.alive, onDead: hooks.onDead,
@@ -107,7 +107,19 @@ export function startFanPage(doc: Document, settings: Settings, data: FanPageDat
 
   // ---- the bar (004's, with this page's state) ----
   let wishlistPending = false;
-  const wishlisted = () => { const key = view?.current?.storyKey; return Boolean(key && collectionCache?.wishlisted.includes(key)); };
+  let wishlistOverride: { key: string; on: boolean } | null = null;
+  const wishlisted = () => { const key = view?.current?.storyKey; if (!key) return false; if (wishlistOverride?.key === key) return wishlistOverride.on; return Boolean(collectionCache?.wishlisted.includes(key)); };
+  // The bar's heart follows Bandcamp's own control on the playing card (fix 2026-09-10).
+  let unwatchCard: () => void = () => undefined;
+  const watchCard = (key: string | undefined) => {
+    unwatchCard(); unwatchCard = () => undefined;
+    if (wishlistOverride && wishlistOverride.key !== key) wishlistOverride = null;
+    const collect = key ? cardFor(key)?.collect : null;
+    if (!collect || !key) return;
+    if (isWishlisted(collect) !== wishlisted()) wishlistOverride = { key, on: isWishlisted(collect) };
+    unwatchCard = observeWishlisted(collect, (on) => { wishlistOverride = { key, on }; void invalidateCollection(fanId).catch(() => undefined); collectionCache = null; if (view) bar?.render(view); });
+  };
+  cleanups.push(() => unwatchCard());
   const releaseKey = (c: NonNullable<PlayerView["current"]>) => (c.releaseType === "t" ? `t${c.trackId}` : `a${c.albumId}`);
   const cartPrice = (kind: "track" | "release", trackId?: number) => {
     const c = view?.current; if (!c || c.purchasable === false || !c.currency) return null;
@@ -168,6 +180,7 @@ export function startFanPage(doc: Document, settings: Settings, data: FanPageDat
 
   // ---- play ----
   const playCard = (card: GridCard, startTrackId: number) => {
+    bar?.restoreDrawer();
     pauseHostAudio(doc);
     const c = view?.current;
     if (c && c.storyKey === card.key) {

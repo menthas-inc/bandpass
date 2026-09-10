@@ -139,9 +139,8 @@ export class PlayerWorker {
       case "play": {
         if (!this.enabled) return;
         const r = this.record;
-        // The queue survives a new run, except the rest of the album that was playing: that was the track view's doing, and a card press means "from here" (2026-09-09).
-        const kept = r?.fanId === m.fanId ? r.queue.filter((q) => q.albumId !== r.current?.albumId) : [];
-        this.record = { version: 1, fanId: m.fanId, run: { items: m.run, cursor: m.cursor, ...(m.expand ? { expand: true } : {}) }, played: [m.current.storyKey], queue: kept, history: r?.fanId === m.fanId ? r.history : [], current: m.current, position: 0, playing: false, restored: false, updatedAt: this.now() };
+        // A card press means "from here": the queue starts empty, so next follows the page's order and not what an earlier page left queued (fix 2026-09-10; until then only the playing album's rest was dropped).
+        this.record = { version: 1, fanId: m.fanId, run: { items: m.run, cursor: m.cursor, ...(m.expand ? { expand: true } : {}) }, played: [m.current.storyKey], queue: [], history: r?.fanId === m.fanId ? r.history : [], current: m.current, position: 0, playing: false, restored: false, updatedAt: this.now() };
         this.playedKeys = new Set([m.current.storyKey]); this.detour = null;
         this.streams.clear(); this.setStreams(m.streams); this.note = null; this.skips = 0; this.waiting = null;
         this.rememberRelease(m.current);

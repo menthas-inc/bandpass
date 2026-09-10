@@ -371,13 +371,13 @@ describe("a track pressed in the album view queues the rest of the album (2026-0
     expect(worker.view().current?.storyKey).toBe("t11");
     expect(feed.types().filter((t) => t === "needItem").length).toBe(0);
   });
-  it("a new run from a card drops the previous album's queued tracks and keeps the person's own queued items", async () => {
+  it("a new run from a card starts with an empty queue: the album's rest and the person's own queued items alike (the rule since 2026-09-10; before, only the album's rest went)", async () => {
     await startFeedRun();
     feed.receive({ type: "command", command: { command: "queue", item: { ...track(50), albumId: 1 } } }); await tick();
     feed.receive({ type: "command", command: { command: "playTrack", trackId: 10 } }); await tick();
     expect(worker.view().queue.map((q) => q.trackId)).toEqual([11, 12, 50]);
     feed.receive({ type: "play", fanId: 1, run: [runItem("t2", "t", 2, 2)], cursor: 0, current: { ...current(2, "t2"), albumId: 77 }, streams: [stream(2)] }); await tick();
-    expect(worker.view().queue.map((q) => q.trackId)).toEqual([50]);
+    expect(worker.view().queue).toEqual([]);
   });
   it("in an expanded run the queued album tracks are not replayed by the release stepping afterwards", async () => {
     feed.receive({ type: "play", fanId: 1, run: [runItem("a900", "a", 900, 10), runItem("t2", "t", 2, 2)], cursor: 0, current: album(), streams: [stream(10), stream(11), stream(12)], expand: true }); await tick();
@@ -481,5 +481,23 @@ describe("volume is global and survives (2026-09-09)", () => {
     c.receive({ type: "play", fanId: 1, run: [runItem("t1", "t", 1, 1)], cursor: 0, current: current(1, "t1"), streams: [stream(1)] }); await tick();
     off2.receive({ type: "ready" }); await tick();
     expect(off2.all<{ level: number }>("volume").at(-1)!.level).toBe(0.3);
+  });
+});
+
+describe("a card press starts the run afresh (fix 2026-09-10)", () => {
+  it("drops every queued track, whatever release it came from, so next follows the page's order", async () => {
+    fakeBrowser.reset();
+    const off = offPort(); let accepted = false;
+    const worker = new PlayerWorker({ ownId: OWN, ensureOffscreen: async () => { if (!accepted) { accepted = true; worker.accept(off); } }, closeOffscreen: async () => undefined });
+    await worker.start();
+    const feed = feedPort(); worker.accept(feed);
+    feed.receive({ type: "play", fanId: 1, run: [runItem("a900", "a", 900, 10)], cursor: 0, current: current(10, "a900", [track(10, 1), track(11, 2)]), streams: [stream(10), stream(11)], expand: true }); await tick();
+    feed.receive({ type: "command", command: { command: "queue", item: { ...track(70), albumId: 777 } } }); await tick();
+    expect(worker.view().queue.map((q) => q.trackId)).toEqual([11, 70]);
+    feed.receive({ type: "play", fanId: 1, run: [runItem("t1", "t", 1, 1), runItem("t2", "t", 2, 2)], cursor: 0, current: current(1, "t1"), streams: [stream(1)] }); await tick();
+    expect(worker.view().queue).toEqual([]);
+    expect(worker.view().upcoming.map((u) => u.key)).toEqual(["t2"]);
+    off.receive({ type: "ended" }); await tick();
+    expect(feed.last<{ key: string }>("needItem")!.key).toBe("t2");
   });
 });

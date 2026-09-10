@@ -16,3 +16,18 @@ export function describeBackground(status: SchedulerStatus, ctx: { background: b
       return "Background · done for this hour";
   }
 }
+
+/** Bytes to the nearest unit: whole KB under a megabyte, one decimal above. */
+export function formatBytes(n: number): string {
+  if (!Number.isFinite(n) || n < 0) n = 0;
+  if (n < 1024 * 1024) return `${Math.max(0, Math.round(n / 1024))} KB`;
+  if (n < 1024 * 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(n / (1024 * 1024 * 1024)).toFixed(1)} GB`;
+}
+
+/** The popup's third line (2026-09-10): what the extension stores on this device and how long the shared queue is. */
+export function describeStorage(bytes: number | null, queued: number): string {
+  const size = bytes === null ? "unknown" : formatBytes(bytes);
+  const q = queued === 0 ? "queue empty" : `${queued} ${queued === 1 ? "task" : "tasks"} in the queue`;
+  return `Storage · ${size} · ${q}`;
+}

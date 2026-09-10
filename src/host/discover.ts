@@ -270,3 +270,4 @@ export function observeResults(container: HTMLElement, cb: () => void, debounceM
   observer.observe(container, { childList: true, subtree: true });
   return () => { observer.disconnect(); if (timer) clearTimeout(timer); };
 }
+

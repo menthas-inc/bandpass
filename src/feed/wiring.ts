@@ -16,7 +16,7 @@ import { mountBar, type BarHandle } from "../player/bar";
 import { albumOf } from "../player/PlayerView";
 import { startQueueControls } from "../player/queueControl";
 import { interceptPlay, interceptSidebarPlay, pauseHostAudio } from "../host/takeover";
-import { setWishlisted, reflectWishlisted, isPurchased } from "../host/wishlist";
+import { setWishlisted, reflectWishlisted, isWishlisted, observeWishlisted, isPurchased } from "../host/wishlist";
 import { setFollowing } from "../host/follow";
 import { formatMoney } from "../host/cart";
 import { CartFlow } from "../player/cartFlow";
@@ -26,7 +26,7 @@ import { mountReceipt, type ReceiptHandle } from "./receiptMount";
 import { startShortcuts } from "../player/shortcuts";
 import type { SchedulerState } from "../scheduler/queue";
 import { stories } from "../host/feed";
-import type { PlayerView } from "../messages";
+import type { PlayerView, Current } from "../messages";
 import { invalidateCollection } from "./collectionCache";
 import { RailController } from "../rail/controller";
 import { collection } from "./collectionCache";
@@ -98,6 +98,21 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
     if (wishlistOverride?.key === key) return wishlistOverride.on;
     return collectionCache?.wishlisted.includes(key) ?? false;
   };
+  // The bar's heart follows Bandcamp's own control on the playing card (fix 2026-09-10): a press there changes the card's class, not our cache.
+  let unwatchCard: () => void = () => undefined;
+  const watchCard = (key: string | undefined) => {
+    unwatchCard(); unwatchCard = () => undefined;
+    const collect = key ? cardFor(key)?.collect : null;
+    if (!collect || !key) return;
+    if (isWishlisted(collect) !== wishlisted()) wishlistOverride = { key, on: isWishlisted(collect) };
+    unwatchCard = observeWishlisted(collect, (on) => { wishlistOverride = { key, on }; void invalidateCollection(fanId).catch(() => undefined); collectionCache = null; if (view) bar?.render(view); });
+  };
+  cleanups.push(() => unwatchCard());
+  // A single track's album is fetched the moment it starts (fix 2026-09-10): the pill has its count and an open drawer fills, no press needed.
+  const loadAlbumNow = (c: Current | null | undefined) => {
+    if (!c || albumOf(c, client.albumOf(c)).known) return;
+    void client.loadAlbum(c).then((a) => { if (a && view) bar?.render(view); });
+  };
   // Followed artists: the page's own list at load, then whatever the person toggled here.
   let followPending = false;
   const followOverrides = new Map<number, boolean>();
@@ -151,7 +166,7 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
     onView: (v) => {
       const had = view?.current?.storyKey; view = v;
       if (v.current) { if (!bar) bar = makeBar(); bar.render(v); if (!collectionCache) refreshCollection(); } else bar?.render(v);
-      if (had !== v.current?.storyKey) wishlistOverride = null;
+      if (had !== v.current?.storyKey) { wishlistOverride = null; watchCard(v.current?.storyKey); loadAlbumNow(v.current); }
       if (drawerFor && v.current?.storyKey === drawerFor) { drawerFor = null; if (v.current.tracks.length > 1) bar?.setDrawer("album"); }
       notify();
     },
@@ -208,11 +223,12 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
   cleanups.push(() => { client.stop(); bar?.unmount(); bar = null; });
   cleanups.push(startShortcuts(doc, { view: () => view, command: (c) => client.command(c) }));
   if (list0) {
-    cleanups.push(interceptPlay(list0, (card) => { pauseHostAudio(doc); void client.play(card); }));
+    cleanups.push(interceptPlay(list0, (card) => { bar?.restoreDrawer(); pauseHostAudio(doc); void client.play(card); }));
   }
   if (sidebar) {
     // A tile's run is the tiles Bandcamp shows, in their order; a hidden one is only in it when it was pressed.
     cleanups.push(interceptSidebarPlay(sidebar, (tile, how) => {
+      bar?.restoreDrawer();
       pauseHostAudio(doc);
       drawerFor = how === "preview" ? tile.key : null;
       void client.play(tile, tiles().filter((t) => t.li === tile.li || isShown(t.li)));

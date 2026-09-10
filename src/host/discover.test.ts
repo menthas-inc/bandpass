@@ -160,3 +160,4 @@ describe("discover adapter (007 A2-A5)", () => {
     expect(cb).toHaveBeenCalledTimes(2);
   });
 });
+

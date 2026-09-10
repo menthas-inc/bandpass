@@ -52,6 +52,14 @@ describe("App", () => {
   });
 });
 
+describe("App storage line (2026-09-10)", () => {
+  afterEach(cleanup);
+  it("says how much the extension stores and how long the queue is", async () => {
+    render(<App queryPageState={async () => undefined} querySchedulerStatus={async () => ({ kind: "waiting", count: 84 })} queryQueueLength={async () => 84} queryStorageBytes={async () => 1_234_567} queryHasTab={async () => true} connectPlayer={() => null} />);
+    await waitFor(() => expect(screen.getByText("Storage · 1.2 MB · 84 tasks in the queue")).toBeTruthy());
+  });
+});
+
 describe("App shortcuts link (2026-09-09)", () => {
   afterEach(cleanup);
   it("offers the options page for the keyboard shortcuts", async () => {

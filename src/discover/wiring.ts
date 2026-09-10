@@ -69,6 +69,9 @@ export function startDiscover(doc: Document, settings: Settings, ctx: DiscoverCo
   let view: PlayerView | null = null;
   let bar: BarHandle | null = null;
   const refreshAll = () => { cardsHandle?.refresh(); };
+  // The bar's heart reads the results' own flag (fix 2026-09-10; it always read false). Discover's cards carry no wishlist
+  // control of Bandcamp's (the button sits in the focused-result column the layout hides), so there is nothing else to follow.
+  const wishlisted = () => { const key = view?.current?.storyKey; return Boolean(key && items.get(key)?.wishlisted); };
   const client = new PlayerClient({
     fanId, holder, connect: (name) => (hooks.connect ? hooks.connect(name) : (browser.runtime.connect({ name }) as never)),
     cards, lookup: (key) => cardFor(key) ?? undefined,
@@ -136,7 +139,7 @@ export function startDiscover(doc: Document, settings: Settings, ctx: DiscoverCo
     cartPrice,
     onOpen: (kind) => { const url = linkFor(kind); if (url) { try { window.open(url, "_blank", "noopener"); } catch { /* blocked */ } } },
     onQueueAll: () => { const c = view?.current; if (!c) return; for (const t of c.tracks) if (t.trackId !== c.trackId) client.command({ command: "queue", item: t }); },
-    wishlisted: () => false,
+    wishlisted,
     following: () => null,
     hasLink: (kind) => Boolean(linkFor(kind)),
   });
@@ -156,6 +159,7 @@ export function startDiscover(doc: Document, settings: Settings, ctx: DiscoverCo
   // ---- play ----
   const playCard = (card: DiscoverCard, startTrackId: number) => {
     if (!card.bandId) return; // not joined to a result yet: the release call needs the band id
+    bar?.restoreDrawer();
     pauseHostAudio(doc);
     const c = view?.current;
     if (c && c.storyKey === card.key) {

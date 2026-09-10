@@ -76,3 +76,27 @@ describe("setWishlisted (004 AC-13)", () => {
     expect(isPurchased(el)).toBe(true);
   });
 });
+
+describe("the card's own wishlist state (fix 2026-09-10)", () => {
+  it("reads the class Bandcamp's stylesheet reads, and reports every change until stopped", async () => {
+    const { isWishlisted, observeWishlisted } = await import("./wishlist");
+    const el = document.createElement("div"); el.className = "collect-item"; document.body.append(el);
+    expect(isWishlisted(el)).toBe(false);
+    el.classList.add("wishlisted");
+    expect(isWishlisted(el)).toBe(true);
+    expect(isWishlisted(null)).toBe(false);
+    const cb = vi.fn();
+    const stop = observeWishlisted(el, cb);
+    el.classList.remove("wishlisted");
+    await new Promise((r) => setTimeout(r, 0));
+    expect(cb).toHaveBeenCalledWith(false);
+    el.classList.add("wishlisted");
+    await new Promise((r) => setTimeout(r, 0));
+    expect(cb).toHaveBeenLastCalledWith(true);
+    stop();
+    el.classList.remove("wishlisted");
+    await new Promise((r) => setTimeout(r, 0));
+    expect(cb).toHaveBeenCalledTimes(2);
+    el.remove();
+  });
+});

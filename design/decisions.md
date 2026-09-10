@@ -17,6 +17,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 
 ## Log
 
+### 2026-09-10 · Six player and feed fixes from the person's pass
+**Surface:** Host page (feed rail, the player bar on every page, discover); popup
+**Was:** Rebuild ran its scan for about ten seconds with nothing taking the page (the receipt that used to say "Scanning" in the rail now sits above the feed, out of view when scrolled); a wishlist pressed on Bandcamp's own card left the bar's heart stale; a press on a card's play closed an open drawer (the outside-press rule from 005); a card press kept whatever another page had queued, so next played leftovers instead of the feed; a single track's album filled the drawer only on a press, so an open drawer showed the one track and the pill had no count; the popup said nothing about storage or the queue's size.
+**Is:** The curtain goes up at the press, reading "Scanning · d of N days" (or "Waiting for Bandcamp"), then "Loading cards · n of N", then "Reordering". The bar's heart follows Bandcamp's own control on the playing card (the feed's `.collect-item`, the grids' actions block); on discover it reads the results' own flag, since the page's wishlist button sits in the column the layout hides. A play that follows an outside press within three seconds brings back the drawer that press closed; Escape and the pill stay the person's own closes. A card press starts with an empty queue. A single track's album is fetched the moment it starts, so the pill has its count and an open drawer fills. The popup gains a third line: "Storage · 1.2 MB · 84 tasks in the queue".
+**Why:** The person's pass on v1.6, 2026-09-10.
+**Design system impact:** none to the kit; the popup card gains the third line.
+
 ### 2026-09-09 · Discover extras follow a filter change's recolour
 **Surface:** Host page (discover)
 **Was:** The extras read the card's text colour once per card and kept it, so a filter switch that turned the page from white-on-black to black-on-white left Bandpass's text white on white.

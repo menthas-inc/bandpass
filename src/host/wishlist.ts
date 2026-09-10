@@ -22,6 +22,20 @@ export function reflectWishlisted(collect: HTMLElement | null, on: boolean): voi
 }
 
 /** True when the card says the person already owns the item; the wishlist is not for owned items. */
+/** The state Bandcamp's own control shows: the one class `wishlisted` (fix 2026-09-10). */
+export function isWishlisted(collect: HTMLElement | null): boolean {
+  return Boolean(collect?.classList.contains("wishlisted"));
+}
+
+/** Reports the card's own control changing (the person pressed Bandcamp's wishlist link); scoped to that element, never the document. */
+export function observeWishlisted(collect: HTMLElement, cb: (on: boolean) => void): () => void {
+  if (typeof MutationObserver === "undefined") return () => undefined;
+  let last = isWishlisted(collect);
+  const observer = new MutationObserver(() => { const on = isWishlisted(collect); if (on !== last) { last = on; cb(on); } });
+  observer.observe(collect, { attributes: true, attributeFilter: ["class"] });
+  return () => observer.disconnect();
+}
+
 export function isPurchased(collect: HTMLElement | null): boolean {
   return Boolean(collect?.classList.contains("purchased"));
 }

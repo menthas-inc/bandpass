@@ -81,6 +81,8 @@ Bandpass starts from offload's harness, not its stack: the spec cycle, the revie
 
 - ✅ **The volume is one number in the worker (2026-09-09).** A `volume` command from any bar goes to the worker, which clamps it, writes it under its own `volume` key (so it outlives the player record), tells the open offscreen document, and broadcasts the view to every tab; a fresh offscreen document is told the level on `ready`, so a volume change alone never creates one. The view's `volume` is optional so an older worker's view (mixed bundles) reads as full. The shortcuts listener leaves a focused slider alone so the column's own arrows work.
 
+- ✅ **A card press empties the queue (2026-09-10, the person's call).** Until then a new run kept every queued track but the playing album's rest, so next on the feed played what another page had left queued. Now `play` starts with an empty queue; an expanded run re-queues its release's rest as before. **Also that day:** the bar's heart follows the card's own wishlist control through a `MutationObserver` on that element alone (`observeWishlisted`), never the document; a single track's album is fetched when the track starts (one release call per track played, a person's action); Rebuild's curtain rises at the press.
+
 ## Open, in the order they block work
 
 1. ~~A narrower rail floor for smaller screens~~ Done 2026-09-08: a 216 px variant between 1423 and 1539 px (`src/rail/mount.ts`, `design/decisions.md`). The collapsed button under 1423 px stays with the designer.

@@ -44,7 +44,13 @@ export interface BarDeps {
   /** The column the bar centres on when the page is not the feed (005: the grid's centre at the feed's column width); null falls back to the feed's measurement. */
   column?(): { left: number; width: number } | null;
 }
-export interface BarHandle { render(view: PlayerView): void; setWishlistPending(on: boolean): void; setFollowPending(on: boolean): void; setCartPending(p: "release" | number | null): void; setDrawer(d: Drawer): void; unmount(): void; mounted(): boolean }
+export interface BarHandle {
+  render(view: PlayerView): void; setWishlistPending(on: boolean): void; setFollowPending(on: boolean): void; setCartPending(p: "release" | number | null): void; setDrawer(d: Drawer): void; unmount(): void; mounted(): boolean;
+  /** A press outside the bar closes a drawer; a play that follows within three seconds calls this to bring it back (fix 2026-09-10: pressing play on a card must not lose the player's state). */
+  restoreDrawer(): void;
+}
+/** How long after an outside press a play may still restore the drawer it closed. */
+const RESTORE_WINDOW_MS = 3_000;
 
 export function mountBar(doc: Document, deps: BarDeps): BarHandle {
   let host: HTMLElement | null = null;
@@ -85,7 +91,7 @@ export function mountBar(doc: Document, deps: BarDeps): BarHandle {
         hasTrackLink: deps.hasLink("track"), hasReleaseLink: deps.hasLink("release"), albumDrawer: deps.albumDrawer !== false,
         album: view!.current ? deps.album?.(view!.current) ?? null : null, onPlayIn: (id) => deps.onPlayIn?.(id),
         onCommand: deps.onCommand,
-        onDrawer: (d) => { const opening = d !== "none"; const wasOpen = drawer !== "none"; if (opening) opener = d; drawer = d; paint(); if (opening) focusDrawer(); else if (wasOpen) focusPill(); if (d === "album") deps.onAlbumOpen?.(); },
+        onDrawer: (d) => { const opening = d !== "none"; const wasOpen = drawer !== "none"; if (opening) opener = d; drawer = d; closedByPress = null; paint(); if (opening) focusDrawer(); else if (wasOpen) focusPill(); if (d === "album") deps.onAlbumOpen?.(); },
         onWishlist: deps.onWishlist, onFollow: deps.onFollow, onOpen: deps.onOpen, onQueueAll: deps.onQueueAll,
       }));
       // Position ticks arrive four times a second: those render on Preact's own schedule; changes that focus or announce render at once.
@@ -103,13 +109,15 @@ export function mountBar(doc: Document, deps: BarDeps): BarHandle {
     } catch { /* fine */ }
   };
   const onKey = (e: Event) => {
-    if ((e as KeyboardEvent).key === "Escape" && drawer !== "none") { e.stopPropagation(); drawer = "none"; paint(); focusPill(); }
+    if ((e as KeyboardEvent).key === "Escape" && drawer !== "none") { e.stopPropagation(); drawer = "none"; closedByPress = null; paint(); focusPill(); }
   };
   // A press anywhere outside the bar closes an open drawer (the grids sit under it, 005 AC-5).
+  let closedByPress: { drawer: Drawer; at: number } | null = null;
   const onOutside = (e: Event) => {
     if (drawer === "none" || !host) return;
     const path = typeof e.composedPath === "function" ? e.composedPath() : [];
     if (path.includes(host)) return;
+    closedByPress = { drawer, at: Date.now() };
     drawer = "none"; paint(false);
   };
 
@@ -164,7 +172,12 @@ export function mountBar(doc: Document, deps: BarDeps): BarHandle {
     setWishlistPending(on) { wishlistPending = on; paint(); },
     setFollowPending(on) { followPending = on; paint(); },
     setCartPending(p) { cartPending = p; paint(); },
-    setDrawer(d) { if (!host) return; const opening = d !== "none"; if (opening) opener = d; drawer = d; paint(); if (opening) focusDrawer(); if (d === "album") deps.onAlbumOpen?.(); },
+    setDrawer(d) { if (!host) return; const opening = d !== "none"; if (opening) opener = d; drawer = d; closedByPress = null; paint(); if (opening) focusDrawer(); if (d === "album") deps.onAlbumOpen?.(); },
+    restoreDrawer() {
+      const c = closedByPress; closedByPress = null;
+      if (!c || !host || drawer !== "none" || Date.now() - c.at > RESTORE_WINDOW_MS) return;
+      drawer = c.drawer; paint(false);
+    },
     unmount() {
       try { root?.unmount(); } catch { /* stale */ }
       root = null; host?.remove(); host = null; spacer?.remove(); spacer = null;

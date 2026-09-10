@@ -300,3 +300,33 @@ describe("the volume column (2026-09-09)", () => {
     document.body.innerHTML = "";
   });
 });
+
+describe("a press outside the bar closes a drawer, but a play that follows brings it back (fix 2026-09-10)", () => {
+  it("restoreDrawer reopens the drawer the last outside press closed, within three seconds only", () => {
+    document.body.innerHTML = fixture;
+    const bar = mountBar(document, { onCommand: vi.fn(), onWishlist: vi.fn(), onOpen: vi.fn(), onQueueAll: vi.fn(), onFollow: vi.fn(), onCart: vi.fn(), wishlisted: () => false, following: () => false, inCart: () => false, cartPrice: () => null, hasLink: () => true });
+    bar.render(view());
+    const sr = document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!.shadowRoot!;
+    bar.setDrawer("album");
+    expect(sr.querySelector("#bp-drawer [aria-label='Album']") ?? sr.querySelector("#bp-drawer")).not.toBeNull();
+    let now = 1_000_000;
+    const spy = vi.spyOn(Date, "now").mockImplementation(() => now);
+    document.body.dispatchEvent(new Event("pointerdown", { bubbles: true, composed: true }));
+    expect(sr.querySelector("#bp-drawer")).toBeNull();
+    bar.restoreDrawer();
+    expect(sr.querySelector("#bp-drawer")).not.toBeNull();
+    expect(sr.querySelector("#bp-drawer")!.getAttribute("aria-label")).toBe("Album");
+    document.body.dispatchEvent(new Event("pointerdown", { bubbles: true, composed: true }));
+    now += 5_000;
+    bar.restoreDrawer();
+    expect(sr.querySelector("#bp-drawer")).toBeNull();
+    // Escape and the pill are the person's own closes: never restored.
+    bar.setDrawer("queue");
+    sr.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    bar.restoreDrawer();
+    expect(sr.querySelector("#bp-drawer")).toBeNull();
+    spy.mockRestore();
+    bar.unmount();
+    document.body.innerHTML = "";
+  });
+});

@@ -9,7 +9,7 @@ import { PAGE_STATE, PageState } from "../messages";
 import { getSettings, setBackground, setEnabled, type Settings } from "../storage/settings";
 import { readState } from "../scheduler/store";
 import { status as schedulerStatus, type SchedulerStatus } from "../scheduler/queue";
-import { describeBackground } from "./background";
+import { describeBackground, describeStorage } from "./background";
 import { MiniPlayer } from "@kit/MiniPlayer/MiniPlayer";
 import { artUrl, PORT_POPUP, WorkerToPopup, type PopupView } from "../messages";
 
@@ -44,6 +44,16 @@ export async function anyBandcampTab(): Promise<boolean> {
 export async function readSchedulerStatus(now = Date.now()): Promise<SchedulerStatus> {
   return schedulerStatus(await readState(), now);
 }
+export async function readQueueLength(): Promise<number> { return (await readState()).queue.length; }
+/** Everything in `chrome.storage.local`, the extension's whole footprint on the device; null when the API is absent. */
+export async function readStorageBytes(): Promise<number | null> {
+  try {
+    const fn = (browser.storage.local as { getBytesInUse?: (k: null) => Promise<number> }).getBytesInUse;
+    if (typeof fn === "function") return await fn.call(browser.storage.local, null);
+    const all = await browser.storage.local.get(null);
+    return JSON.stringify(all).length;
+  } catch { return null; }
+}
 
 export interface PopupPort { postMessage(m: unknown): void; onMessage: { addListener(cb: (m: unknown) => void): void }; disconnect?(): void }
 /** The popup's port to the worker: a view without urls, and pause/resume (004 AC-9). */
@@ -55,17 +65,20 @@ export interface AppProps {
   queryPageState?: () => Promise<PageState | undefined>;
   querySchedulerStatus?: () => Promise<SchedulerStatus>;
   queryHasTab?: () => Promise<boolean>;
+  queryQueueLength?: () => Promise<number>;
+  queryStorageBytes?: () => Promise<number | null>;
   connectPlayer?: () => PopupPort | null;
   openFeed?: () => void;
   /** The options page (the keyboard shortcuts, 2026-09-09). */
   openOptions?: () => void;
 }
 
-export function App({ queryPageState = queryActiveTab, querySchedulerStatus = readSchedulerStatus, queryHasTab = anyBandcampTab, connectPlayer: connect = connectPlayer, openFeed = () => { void browser.tabs.create({ url: "https://bandcamp.com/" }); }, openOptions = () => { void browser.runtime.openOptionsPage(); } }: AppProps) {
+export function App({ queryPageState = queryActiveTab, querySchedulerStatus = readSchedulerStatus, queryHasTab = anyBandcampTab, queryQueueLength = readQueueLength, queryStorageBytes = readStorageBytes, connectPlayer: connect = connectPlayer, openFeed = () => { void browser.tabs.create({ url: "https://bandcamp.com/" }); }, openOptions = () => { void browser.runtime.openOptionsPage(); } }: AppProps) {
   const [settings, setLocal] = useState<Settings | null>(null);
   const [query, setQuery] = useState<Query>({ pending: true });
   const [bg, setBg] = useState<{ status: SchedulerStatus; hasTab: boolean } | null>(null);
   const [player, setPlayer] = useState<PopupView | null>(null);
+  const [usage, setUsage] = useState<{ bytes: number | null; queued: number } | null>(null);
   const [port, setPort] = useState<PopupPort | null>(null);
 
   useEffect(() => {
@@ -87,7 +100,11 @@ export function App({ queryPageState = queryActiveTab, querySchedulerStatus = re
       ([status, hasTab]) => setBg({ status, hasTab }),
       () => setBg({ status: { kind: "idle" }, hasTab: false }),
     );
-  }, [queryPageState, querySchedulerStatus, queryHasTab]);
+    Promise.all([queryStorageBytes(), queryQueueLength()]).then(
+      ([bytes, queued]) => setUsage({ bytes, queued }),
+      () => setUsage({ bytes: null, queued: 0 }),
+    );
+  }, [queryPageState, querySchedulerStatus, queryHasTab, queryStorageBytes, queryQueueLength]);
 
   const enabled = settings?.enabled ?? null;
   const toggle = async (on: boolean) => {
@@ -142,6 +159,9 @@ export function App({ queryPageState = queryActiveTab, querySchedulerStatus = re
       </p>
       <p style={{ margin: "4px 0 0", minHeight: 19, font: `400 13px/1.45 ${BP.ui}`, color: BP.muted }}>
         {bg === null || settings === null ? "" : describeBackground(bg.status, { background: settings.enabled && settings.background, hasTab: bg.hasTab })}
+      </p>
+      <p style={{ margin: "4px 0 0", minHeight: 19, font: `400 13px/1.45 ${BP.ui}`, color: BP.muted }}>
+        {usage === null ? "" : describeStorage(usage.bytes, usage.queued)}
       </p>
       <button type="button" onClick={openOptions}
         style={{ display: "block", marginTop: 10, padding: 0, minHeight: 32, font: `500 13px/1.4 ${BP.ui}`, color: BP.ink, background: "transparent", border: 0, cursor: "pointer", textDecoration: "underline", textDecorationColor: BP.ochre, textUnderlineOffset: 3 }}>

@@ -198,7 +198,7 @@ describe("RailController (003 AC-2, AC-3, AC-8, AC-9, AC-15, AC-17)", () => {
     controller.stop();
     expect(list.querySelectorAll("[data-bandpass-hidden]").length).toBe(0);
   });
-  it("raises a curtain for the load phase, updates it, and drops it after the apply", async () => {
+  it("raises the curtain at the press, carries the scan and the load in it, and drops it after the apply (fix 2026-09-10: ten silent seconds before the load phase)", async () => {
     const calls: string[] = [];
     controller = make({ curtain: (text) => { calls.push(`show:${text}`); return { update: (t) => calls.push(`update:${t}`), hide: () => calls.push("hide") }; }, loadCards: async (o) => { o.onProgress?.({ loaded: 10, wanted: 10 }); return "covered"; } });
     await controller.start();
@@ -206,7 +206,9 @@ describe("RailController (003 AC-2, AC-3, AC-8, AC-9, AC-15, AC-17)", () => {
     await tick();
     controller.rebuild();
     for (let i = 0; i < 20; i++) await tick();
-    expect(calls[0]).toMatch(/^show:Loading cards · 0 of 10/);
+    expect(calls[0]).toMatch(/^show:Scanning/);
+    expect(calls.filter((c) => c.startsWith("show:")).length).toBe(1);
+    expect(calls).toContain("update:Loading cards · 0 of 10");
     expect(calls).toContain("update:Loading cards · 10 of 10");
     expect(calls[calls.length - 1]).toBe("hide");
     expect(document.querySelectorAll('[data-bandpass="curtain"]').length).toBe(0);

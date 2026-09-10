@@ -202,12 +202,13 @@ export class RailController {
     const loadFn = this.d.loadCards ?? defaultLoadCards;
     let walkStopped = "covered" as WalkStop; let loadStopped = "covered" as LoadStop;
     // A holder, not a let: the closures below assign it and TypeScript would otherwise narrow it to null.
-    const curtain: { current: { update(text: string): void; hide(): void } | null } = { current: null };
+    // The curtain goes up at the press (fix 2026-09-10): the scan used to run for ten silent seconds before anything took the page.
+    const curtain: { current: { update(text: string): void; hide(): void } | null } = { current: this.d.curtain?.(`Scanning · 0 of ${days} days`, this.cancel) ?? null };
     const result = await runRebuild({
       walk: async () => {
         const r = await walkFn({
           fanId: this.d.fanId, holder: this.d.holder, untilSeconds: until, daysAsked: days, newestOnPage: this.d.newestStoryDate, signal: ac.signal,
-          onProgress: (p) => { this.progress = { label: p.paused ? "Waiting for Bandcamp" : "Scanning", done: Math.min(days, Math.floor(p.daysDone)), of: days, paused: p.paused }; this.d.render(); },
+          onProgress: (p) => { this.progress = { label: p.paused ? "Waiting for Bandcamp" : "Scanning", done: Math.min(days, Math.floor(p.daysDone)), of: days, paused: p.paused }; curtain.current?.update(`${this.progress.label} · ${this.progress.done} of ${days} days`); this.d.render(); },
         });
         this.walkData = r.walk; this.d.info.absorbWalk(r.walk); walkStopped = r.stopped;
         return { stopped: r.stopped, inRange: r.inRange };
@@ -215,7 +216,7 @@ export class RailController {
       loadCards: async (wanted) => {
         const of = Math.min(wanted, SCHEDULER.renderCap);
         this.progress = { label: "Loading cards", done: 0, of, paused: false }; this.d.render();
-        curtain.current = this.d.curtain?.(`Loading cards · 0 of ${of}`, this.cancel) ?? null;
+        if (curtain.current) curtain.current.update(`Loading cards · 0 of ${of}`); else curtain.current = this.d.curtain?.(`Loading cards · 0 of ${of}`, this.cancel) ?? null;
         loadStopped = await loadFn({ list: this.d.list, wanted, cap: SCHEDULER.renderCap, signal: ac.signal, onProgress: (p) => { this.progress = { label: "Loading cards", done: p.loaded, of: p.wanted, paused: false }; curtain.current?.update(`Loading cards · ${p.loaded} of ${p.wanted}`); this.d.render(); } });
         curtain.current?.update("Reordering");
         return loadStopped;
