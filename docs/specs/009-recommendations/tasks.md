@@ -63,7 +63,7 @@ Ordered. Each task names the failing test it starts with (QUAL-3), the acceptanc
 
 ## Usability
 
-- **U1** `docs/usability/009-recommendations.md`, five scenarios, run with `/usability-test` before close. QUAL-4.
+- [~] **U1** `docs/usability/009-recommendations.md`, five scenarios, run with `/usability-test` before close. QUAL-4. Run 1 on 2026-09-10: S1, S2 pass with two frictions fixed in the run; S4 partial; S3 waits for fan pages; S5 is the person's (the popup).
 
 ## On main (shared state, separate commits)
 
