@@ -37,12 +37,12 @@ export class GraphClient {
   }
   private send(m: FeedToWorker): boolean { const p = this.ensure(); if (!p) return false; try { p.postMessage(m); return true; } catch { this.port = null; return false; } }
 
-  read(kind: "snapshot" | "fetchStates" | "fans" | "counts", fanId?: number): Promise<Answer | null> {
+  read(kind: "fetchStates" | "fans" | "counts"): Promise<Answer | null> {
     const requestId = this.nextId++;
     return new Promise((resolve) => {
       const timer = setTimeout(() => { this.waiting.delete(requestId); resolve(null); }, this.timeoutMs);
       this.waiting.set(requestId, (a) => { clearTimeout(timer); resolve(a); });
-      if (!this.send({ type: "graphRead", kind, requestId, ...(fanId !== undefined ? { fanId } : {}) })) { clearTimeout(timer); this.waiting.delete(requestId); resolve(null); }
+      if (!this.send({ type: "graphRead", kind, requestId })) { clearTimeout(timer); this.waiting.delete(requestId); resolve(null); }
     });
   }
   async write(m: Omit<Extract<FeedToWorker, { type: "graphWrite" }>, "type">): Promise<void> { this.send({ type: "graphWrite", ...m }); }

@@ -95,7 +95,9 @@ export async function claimPass(p: { holder: string; fanId: number; kind: "recom
       if (!(p.kind === "following" && cur.data.kind === "recommend")) return "other-tab";
     }
     await browser.storage.local.set({ [PASS]: { holder: p.holder, heartbeatAt: now, startedAt: cur.success && cur.data.holder === p.holder ? cur.data.startedAt : now, fanId: p.fanId, kind: p.kind } });
-    return "ok";
+    // Compare-and-set over storage, as the scheduler's lease: re-read to see who actually won.
+    const won = PassSchema.safeParse((await browser.storage.local.get(PASS))[PASS]);
+    return won.success && won.data.holder === p.holder ? "ok" : "other-tab";
   } catch { return "other-tab"; }
 }
 export async function heartbeatPass(holder: string, now = Date.now()): Promise<void> {

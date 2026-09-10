@@ -6,13 +6,15 @@ import { browser } from "wxt/browser";
 import { readCollection } from "../feed/collectionCache";
 import { allCollectors } from "../feed/collectorsStore";
 import { GraphStore, type ListenRow } from "../recommend/graphStore";
+import { noteEngaged } from "../recommend/stores";
+import { setRecommend } from "../storage/settings";
 import { SCHEDULER } from "../scheduler/config";
 import type { FeedToWorker, GenerateResultMessage, GenerateSettings, SnapshotMessage, WorkerToFeed, WorkerToOffscreen, WorkerToPopup } from "../messages";
 import * as z from "zod/mini";
 
-export interface HubDeps { store(): Promise<GraphStore>; toOffscreen(m: WorkerToOffscreen): Promise<void>; broadcastFeeds(m: WorkerToFeed): void; broadcastPopups?(m: WorkerToPopup): void; now(): number; budgetBytes?: number }
+export interface HubDeps { store(): Promise<GraphStore>; toOffscreen(m: WorkerToOffscreen): Promise<void>; broadcastFeeds(m: WorkerToFeed): void; broadcastPopups?(m: WorkerToPopup): void; now(): number; budgetBytes?: number; /** The byte sweep runs every this many fan writes (25). */ sweepEvery?: number }
 interface PortOut { postMessage(m: unknown): void }
-export type TrackEvent = { kind: "tick"; key: string; position: number } | { kind: "seen"; key: string } | { kind: "ended"; key: string };
+export type TrackEvent = { kind: "tick"; key: string; position: number } | { kind: "seen"; key: string; fanId?: number } | { kind: "ended"; key: string };
 
 const Negatives = z.object({ writtenAt: z.number(), items: z.array(z.string()), fans: z.array(z.number()) });
 const RESULT = (fanId: number) => `recommend:result:${fanId}`;
@@ -26,6 +28,7 @@ export class RecommendHub {
   private pending: { fanId: number; settings: GenerateSettings } | null = null;
   // The listen log's in-flight play: key, last position, and whether it crossed the seen mark.
   private playing: { key: string; position: number; seen: boolean } | null = null;
+  private writes = 0;
 
   constructor(private d: HubDeps) {}
 
@@ -43,6 +46,8 @@ export class RecommendHub {
       default: return false;
     }
   }
+  /** The offscreen document reconnected (a worker restart or a reload): a Generate in flight is lost, and the tabs must not wait forever. */
+  onOffscreenReset(): void { if (this.pending) { this.pending = null; this.d.broadcastFeeds({ type: "generateState", state: "failed" }); } }
   onOffscreen(m: { type: string } & Record<string, unknown>): boolean {
     switch (m.type) {
       case "modelProgress": this.d.broadcastFeeds({ type: "generateState", state: "running", progress: { done: m.done as number, of: m.of as number } }); return true;
@@ -63,6 +68,8 @@ export class RecommendHub {
     }
     if (ev.kind === "seen") {
       if (p && p.key === ev.key) p.seen = true; else this.playing = { key: ev.key, position: 0, seen: true };
+      // A play past the seen mark is an engagement: its buyers join the graph at the pass's next tick (AC-3).
+      if (ev.fanId !== undefined) this.run(() => noteEngaged(ev.fanId!, ev.key, this.d.now()).catch(() => undefined));
       return;
     }
     if (p && p.key === ev.key) { if (p.seen) this.log(p.key, p.position, "ended"); this.playing = null; }
@@ -77,10 +84,14 @@ export class RecommendHub {
     if (m.items?.length) await s.putItems(m.items);
     for (const f of m.fans ?? []) await s.putFan(f);
     if (m.fetch) await s.putFetch(m.fetch.fanId, m.fetch.fetchedAt, m.fetch.state);
-    if (m.listen) await s.putListen(m.listen, { cap: SCHEDULER.listenCap, maxAgeMs: SCHEDULER.listenMaxAgeMs });
     if (m.fans?.length) {
-      const capped = m.fanCap !== undefined ? await s.capFans(m.fanCap) : [];
-      const gone = await s.sweep(this.d.budgetBytes ?? SCHEDULER.graphBudgetBytes);
+      // The cap by a count, the byte sweep every twenty-fifth fan write: both scan the store, neither needs to run per fan.
+      this.writes += m.fans.length;
+      const { fans } = await s.counts();
+      const capped = m.fanCap !== undefined && fans > m.fanCap ? await s.capFans(m.fanCap) : [];
+      const every = this.d.sweepEvery ?? 25;
+      const gone = this.writes >= every ? await s.sweep(this.d.budgetBytes ?? SCHEDULER.graphBudgetBytes) : [];
+      if (this.writes >= every) this.writes = 0;
       if (capped.length || gone.length) debug(`evicted ${capped.length + gone.length} fans`);
     }
   }
@@ -89,8 +100,7 @@ export class RecommendHub {
     const out: WorkerToFeed = { type: "graph", requestId: m.requestId };
     if (m.kind === "fetchStates") out.fetchStates = await s.allFetches();
     else if (m.kind === "fans") out.fans = (await s.allFans()).map((f) => ({ fanId: f.fanId, shared: f.shared, fetchedAt: f.fetchedAt, source: f.source }));
-    else if (m.kind === "counts") out.counts = await s.counts();
-    else if (m.fanId !== undefined) out.snapshot = await this.snapshot(m.fanId);
+    else out.counts = await s.counts();
     try { port.postMessage(out); } catch { /* tab gone */ }
   }
   private async negatives(fanId: number): Promise<{ items: string[]; fans: number[] }> {
@@ -141,9 +151,11 @@ export class RecommendHub {
     this.pending = null;
     const s = await this.d.store();
     let bytes = await s.bytes().catch(() => 0);
+    // The switches go off first, so a pass in flight is cancelled by its own settings subscription before the stores empty.
+    try { await setRecommend({ collect: false, show: false, explore: "normal" }); } catch { /* settings gone */ }
     try {
       const all = await browser.storage.local.get(null);
-      const keys = Object.keys(all).filter((k) => k.startsWith("recommend:") || k === "ratelimit");
+      const keys = Object.keys(all).filter((k) => k.startsWith("recommend:") || k === "ratelimit" || k === "pass");
       for (const k of keys) bytes += k.length + JSON.stringify(all[k] ?? null).length;
       if (keys.length) await browser.storage.local.remove(keys);
     } catch (e) { debug(`forget keys failed: ${(e as Error).name}`); }

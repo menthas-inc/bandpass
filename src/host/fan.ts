@@ -20,7 +20,7 @@ const Follows = z.object({ followeers: z.array(z.unknown()), more_available: z.b
 const FollowAnswer = CrumbAnswer;
 
 export interface FanPageItem { key: string; type: "a" | "t"; id: number; bandId: number; artId: number; title: string; artist: string; supporters: number; /** yyyymm of the purchase, null when the date did not parse. */ month: number | null }
-export interface FanPage { items: FanPageItem[]; /** Private items dropped at parse. */ dropped: number; /** Every item private, or the page said so: nothing kept, no second ask for ninety days. */ private: boolean; more: boolean; token: string | null }
+export interface FanPage { items: FanPageItem[]; /** Private items dropped at parse. */ dropped: number; /** Every item private, or the page said so: nothing kept, no second ask for ninety days. */ private: boolean; more: boolean; token: string | null; /** Bandcamp answered with its error envelope (`{error: true}`: no such fan, or a collection it will not show): no data, not a moved shape. */ error?: boolean }
 
 const monthOf = (s: string | null | undefined): number | null => {
   if (!s) return null;
@@ -39,7 +39,9 @@ function projectFanItem(raw: unknown): { item: FanPageItem | null; private: bool
   return { private: false, item: { key: `${r.tralbum_type}${r.tralbum_id}`, type: r.tralbum_type, id: r.tralbum_id, bandId: r.band_id, artId: r.item_art_id ?? 0, title: r.item_title ?? "", artist: r.band_name ?? "", supporters: r.also_collected_count ?? 0, month: monthOf(r.purchased) } };
 }
 
+const ErrorEnvelope = z.object({ error: z.literal(true) });
 export function parseFanPage(raw: unknown): Result<FanPage> {
+  if (ErrorEnvelope.safeParse(raw).success) return { ok: true, value: { items: [], dropped: 0, private: true, more: false, token: null, error: true } };
   const p = Page.safeParse(raw);
   if (!p.success) return { ok: false, failure: { kind: "shape" } };
   const items: FanPageItem[] = [];

@@ -53,7 +53,7 @@ function Disclosure({ summary, children }) {
   const [open, setOpen] = React.useState(false);
   return (
     <details style={{ display: 'inline' }} onToggle={(e) => setOpen(!!e.currentTarget.open)}>
-      <summary style={{ ...text(500, 12, BP.ink, 1.4), cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4, minHeight: 24, listStyle: 'none' }}>
+      <summary style={{ ...text(500, 12, BP.ink, 1.4), cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4, minHeight: 44, margin: '-10px 0', listStyle: 'none' }}>
         <span aria-hidden="true" style={{ display: 'inline-block', width: 0, height: 0, borderStyle: 'solid', borderWidth: open ? '5px 4px 0 4px' : '4px 0 4px 5px', borderColor: open ? `${BP.ink} transparent transparent transparent` : `transparent transparent transparent ${BP.ink}` }}></span>
         {summary}
       </summary>
@@ -110,7 +110,7 @@ export function FanRow({ url, label, sharedLine, unownedLine, following, followB
         </Action>
         <Action onClick={onNotForMe}>Not for me</Action>
       </div>
-      {followError ? <div role="status" style={{ ...text(400, 12, BP.ink, 1.4), paddingBottom: 6 }}>{followError}</div> : null}
+      {followError ? <div style={{ ...text(400, 12, BP.ink, 1.4), paddingBottom: 6 }}>{followError}</div> : null}
     </div>
   );
 }
@@ -127,12 +127,12 @@ export function RecommendBlock({ header, releases = [], fans = [], expanded = fa
   const total = releases.length + fans.length;
   const hidden = total - cards.length - rows.length;
   const h = header;
-  const extended = h.extendedAt == null ? 'not extended yet' : `extended ${ago(h.extendedAt, h.now)}`;
+  const extended = h.extendedAt == null ? 'not updated yet' : `updated ${ago(h.extendedAt, h.now)}`;
   const scored = h.score ? `Of ${n(h.score.heldOut)} purchases held back, ${n(h.score.recovered)} came back in the top ${n(h.score.k)}` : 'Not scored yet';
   const early = h.early || (h.fans != null && h.fans < 100);
   return (
     <section aria-label="Recommendations from Bandpass"
-      style={{ position: 'relative', width, boxSizing: 'border-box', background: BP.ground, border: `1px solid ${BP.hairline}`, borderTop: `2px solid ${BP.ochre}`, padding: '8px 12px 10px', marginBottom: 12, fontFamily: BP.ui, transition: reducedMotion ? 'none' : 'opacity 160ms' }}>
+      style={{ position: 'relative', width, boxSizing: 'border-box', background: BP.ground, border: `1px solid ${BP.hairline}`, borderTop: `3px solid ${BP.ochre}`, padding: '8px 12px 10px', marginBottom: 12, fontFamily: BP.ui }}>
       <div style={{ position: 'absolute', top: 0, right: 12 }}>
         <Action onClick={onSkip} small>Skip to the feed</Action>
       </div>
@@ -148,7 +148,7 @@ export function RecommendBlock({ header, releases = [], fans = [], expanded = fa
               </div>
             </Disclosure>
           </div>
-          {early ? <div style={text(400, 12, BP.ink)}>Early: Bandpass has {n(h.fans)} fans of the 100 it needs</div> : null}
+          {early ? <div style={text(400, 12, BP.ink)}>Early: Bandpass has {n(h.fans)} fans of the {n(h.earlyFans ?? 100)} it needs</div> : null}
           <div style={text(400, 12, BP.muted)}>{h.asked} · Exploration {h.explore} · {h.generatedLabel}</div>
         </div>
       </div>
@@ -245,11 +245,11 @@ export function RecommendPanel({ settings, explore, graph, collecting = false, s
         <span>Exploration {explore} ·</span>
         <Action onClick={onOpenOptions}>change</Action>
       </div>
-      <div role="status" aria-live="polite" style={text(400, 12, BP.muted)}>
+      <div style={text(400, 12, BP.muted)}>
         {state === 'failed' ? 'Could not generate. Try again' : status}
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 4 }}>
-        <button type="button" onClick={generating ? onCancel : onGenerate} aria-live={generating ? 'polite' : undefined}
+        <button type="button" onClick={generating ? onCancel : onGenerate}
           onMouseEnter={() => setGenHov(true)} onMouseLeave={() => setGenHov(false)}
           style={{ ...RESET, display: 'inline-flex', alignItems: 'center', minHeight: 44 }}>
           <span style={{ ...micro, fontFamily: BP.ui, ...FILL, padding: '6px 10px', whiteSpace: 'nowrap', boxShadow: genHov ? `inset 0 0 0 2px ${BP.ink}` : 'none' }}>

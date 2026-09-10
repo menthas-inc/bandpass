@@ -23,7 +23,7 @@ function world(over: Partial<{ collectors: Record<string, number[]>; pages: Reco
     explore: () => over.explore ?? "normal",
     collection: async () => ({ fanId: 9, owned: over.owned ?? ["aA", "aB"], wishlisted: over.wished ?? ["aW"], following: [7], purchasedAt: { aA: NOW - 1 * DAY, aB: NOW - 5 * DAY } }),
     collectors: {
-      get: async (key) => (stored[key] ? { fanIds: stored[key]!, total: stored[key]!.length, complete: true, writtenAt: NOW, lastUsedAt: NOW } : null),
+      getMany: async (keys) => new Map(keys.filter((k) => stored[k]).map((k) => [k, { fanIds: stored[k]!, total: stored[k]!.length, complete: true, writtenAt: NOW, lastUsedAt: NOW }])),
       fetch: async (key) => { w.calls.push(`buyers:${key}`); const ids = { aB: [3, 4], aW: [4, 5], aE: [6] }[key] ?? []; stored[key] = ids; return ok(col(ids)); },
     },
     slugOf: (id) => (id === 3 ? "three" : undefined),
@@ -52,8 +52,8 @@ describe("runPass", () => {
     expect(w.sleeps.every((ms) => ms === 5_000)).toBe(true);
     expect(w.runs).toBe(w.calls.length);
   });
-  it("phase two: first pages of the seeds' buyers ranked by shared items, ties by id, skipping fans fetched within their window; a page writes fan, items and a fetch record with the level's cap", async () => {
-    const { w, deps } = world({ collectors: { aA: [1, 2, 3], aB: [3, 4], aW: [4, 5] }, fetchStates: [{ fanId: 1, fetchedAt: NOW - 1 * DAY, state: "ok" }, { fanId: 2, fetchedAt: NOW - 91 * DAY, state: "nodata" }], pages: { 4: ok(page(4, [], { private: true })), 2: { ok: false, failure: { kind: "shape" } } } });
+  it("phase two: first pages of the seeds' buyers ranked by shared items, never-asked before expired, skipping fans fetched within their window; a page writes fan, items and a fetch record with the level's cap; the error envelope is no data", async () => {
+    const { w, deps } = world({ collectors: { aA: [1, 2, 3], aB: [3, 4], aW: [4, 5] }, fetchStates: [{ fanId: 1, fetchedAt: NOW - 1 * DAY, state: "ok" }, { fanId: 2, fetchedAt: NOW - 91 * DAY, state: "nodata" }], pages: { 4: ok(page(4, [], { private: true })), 2: ok({ ...page(2, []), private: true, error: true }), 5: { ok: false, failure: { kind: "shape" } } } });
     await runPass(deps);
     // 3 shares two (aA, aB); 4 shares aB and aW (two); 5 one and never asked; 2's no-data is older than ninety days so it is asked again, after the never-asked; 1 is fresh.
     expect(w.calls).toEqual(["page:3", "page:4", "page:5", "page:2"]);
@@ -63,8 +63,9 @@ describe("runPass", () => {
     expect(fanWrite.items.length).toBe(2);
     expect(fanWrite.fanCap).toBe(5_000);
     expect(w.fetchStates.find((s) => s.fanId === 4)).toMatchObject({ state: "nodata" });
-    expect(w.fetchStates.find((s) => s.fanId === 2)).toMatchObject({ state: "nodata" });
-    expect(w.fetchStates.find((s) => s.fanId === 5)).toMatchObject({ state: "ok" });
+    expect(w.fetchStates.find((s) => s.fanId === 2)).toMatchObject({ state: "nodata", fetchedAt: NOW });
+    // A moved shape leaves no record for the fan (a fixed adapter asks again) and counts toward "changed".
+    expect(w.fetchStates.find((s) => s.fanId === 5)).toBeUndefined();
   });
   it("Exploration limits: Light takes five per item and no followed-fans hop; Wide takes the hop for fans sharing two, one page, never expanded again", async () => {
     const many = Array.from({ length: 8 }, (_, i) => 10 + i);
@@ -103,6 +104,17 @@ describe("runPass", () => {
     const { w, deps } = world({ runsInHour: 400 });
     expect((await runPass(deps)).stopped).toBe("budget");
     expect(w.calls).toEqual([]);
+  });
+  it("sleeps the interval before taking the lease, never while holding it", async () => {
+    const order: string[] = [];
+    const { deps } = world({ collectors: { aA: [3, 4], aB: [], aW: [] }, pages: { 3: ok(page(3, [])), 4: ok(page(4, [])) } });
+    deps.sleep = async (ms) => { order.push(`sleep:${ms}`); };
+    deps.scheduler.claim = async () => { order.push("claim"); return true; };
+    deps.scheduler.release = async () => { order.push("release"); };
+    await runPass(deps);
+    const second = order.indexOf("sleep:5000");
+    expect(second).toBeGreaterThan(order.indexOf("release"));
+    expect(order[second + 1]).toBe("claim");
   });
   it("a rate limit stops the pass loudly with the count of calls in the hour; a network failure backs off; three consecutive shape failures stop it as changed", async () => {
     const limited = world({ collectors: { aA: [3], aB: [], aW: [] }, runsInHour: 12, pages: { 3: { ok: false, failure: { kind: "rate-limited", status: 429, retryAfterMs: 60_000 } } } });

@@ -6,14 +6,14 @@ import { startCollecting, waitAfter } from "./collect";
 import type { PassResult } from "./pass";
 
 describe("waitAfter", () => {
-  it("fits the stop: an hour after the budget or a rate limit, a minute after another tab, half an hour after done, never after changed or off", () => {
+  it("fits the stop: an hour after the budget or a rate limit, a minute after another tab, half an hour after done, ten minutes after off, never after changed", () => {
     expect(waitAfter("budget")).toBe(60 * 60_000);
     expect(waitAfter("rate-limited")).toBe(60 * 60_000);
     expect(waitAfter("network")).toBe(10 * 60_000);
     expect(waitAfter("other-tab")).toBe(60_000);
     expect(waitAfter("done")).toBe(30 * 60_000);
     expect(waitAfter("changed")).toBeNull();
-    expect(waitAfter("off")).toBeNull();
+    expect(waitAfter("off")).toBe(10 * 60_000);
     expect(waitAfter("cancelled")).toBeNull();
   });
 });

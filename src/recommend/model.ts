@@ -30,13 +30,13 @@ function mulberry32(seed: number): () => number {
 }
 
 /** Fan → the items we know they bought: their page plus every buyer list they appear in. */
-interface Graph { fanIndex: Map<number, number>; fanOf: number[]; itemsOf: string[][]; monthOf: Map<string, number | null>[]; pageOf: Set<string>[] }
+interface Graph { fanIndex: Map<number, number>; fanOf: number[]; itemsOf: string[][]; monthOf: Map<string, number | null>[]; /** Every known item of the fan, for O(1) membership. */ pageOf: Set<string>[]; /** The fan's own page only (their recent purchases), for the unowned count. */ page: Set<string>[] }
 function build(s: Snapshot): Graph {
-  const fanIndex = new Map<number, number>(); const fanOf: number[] = []; const itemsOf: string[][] = []; const monthOf: Map<string, number | null>[] = []; const pageOf: Set<string>[] = [];
-  const at = (id: number): number => { let i = fanIndex.get(id); if (i === undefined) { i = fanOf.length; fanIndex.set(id, i); fanOf.push(id); itemsOf.push([]); monthOf.push(new Map()); pageOf.push(new Set()); } return i; };
-  for (const f of s.fans) { const i = at(f.fanId); for (const it of f.items) { if (!pageOf[i]!.has(it.key)) { pageOf[i]!.add(it.key); itemsOf[i]!.push(it.key); } monthOf[i]!.set(it.key, it.month); } }
-  for (const [key, ids] of Object.entries(s.buyers)) for (const id of ids) { const i = at(id); if (!pageOf[i]!.has(key) && !itemsOf[i]!.includes(key)) itemsOf[i]!.push(key); }
-  return { fanIndex, fanOf, itemsOf, monthOf, pageOf };
+  const fanIndex = new Map<number, number>(); const fanOf: number[] = []; const itemsOf: string[][] = []; const monthOf: Map<string, number | null>[] = []; const pageOf: Set<string>[] = []; const page: Set<string>[] = [];
+  const at = (id: number): number => { let i = fanIndex.get(id); if (i === undefined) { i = fanOf.length; fanIndex.set(id, i); fanOf.push(id); itemsOf.push([]); monthOf.push(new Map()); pageOf.push(new Set()); page.push(new Set()); } return i; };
+  for (const f of s.fans) { const i = at(f.fanId); for (const it of f.items) { page[i]!.add(it.key); if (!pageOf[i]!.has(it.key)) { pageOf[i]!.add(it.key); itemsOf[i]!.push(it.key); } monthOf[i]!.set(it.key, it.month); } }
+  for (const [key, ids] of Object.entries(s.buyers)) for (const id of ids) { const i = at(id); if (!pageOf[i]!.has(key)) { pageOf[i]!.add(key); itemsOf[i]!.push(key); } }
+  return { fanIndex, fanOf, itemsOf, monthOf, pageOf, page };
 }
 
 const monthFloor = (ms: number): number => { const d = new Date(ms); return d.getUTCFullYear() * 100 + d.getUTCMonth() + 1; };
@@ -126,7 +126,7 @@ function fansFrom(s: Snapshot, g: Graph, seeds: Seeds, n: number): FanRec[] {
     const rec = bySlug.get(id); if (!rec) continue;
     const items = g.itemsOf[i]!;
     let shared = 0; for (const k of items) if (seedSet.has(k)) shared++;
-    let unowned = 0; for (const k of g.pageOf[i]!) if (!mine.has(k)) unowned++;
+    let unowned = 0; for (const k of g.page[i]!) if (!mine.has(k)) unowned++;
     out.push({ fanId: id, ...(rec.slug ? { slug: rec.slug } : {}), score: a / Math.pow(items.length, GAMMA), shared, ...(rec.total !== undefined ? { total: rec.total } : {}), unowned });
   }
   return out.sort((x, y) => y.score - x.score || x.fanId - y.fanId).slice(0, n);

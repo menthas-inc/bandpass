@@ -86,8 +86,10 @@ export async function readGraphBytes(): Promise<number | null> {
 /** The popup's rate-limit line (009 AC-13): counts and times only. */
 export function describeRateLimit(ev: RateLimitEvent): string {
   const at = new Date(ev.at); const hh = String(at.getHours()).padStart(2, "0"); const mm = String(at.getMinutes()).padStart(2, "0");
-  const what = ev.kind === "429" ? "Bandcamp asked us to slow down" : ev.kind === "network" ? "Lost the connection during the pass" : "Bandcamp changed; the pass stopped";
-  return `${what} at ${hh}:${mm} · ${ev.runsInHour} calls in the hour · one every ${Math.round(ev.intervalMs / 1000)} s`;
+  const resume = new Date(ev.at + 3_600_000); const rh = String(resume.getHours()).padStart(2, "0"); const rm = String(resume.getMinutes()).padStart(2, "0");
+  if (ev.kind === "429") return `Bandcamp asked us to slow down at ${hh}:${mm}; collecting resumes at ${rh}:${rm} · ${ev.runsInHour} calls that hour, one every ${Math.round(ev.intervalMs / 1000)} s`;
+  if (ev.kind === "network") return `Lost the connection while collecting at ${hh}:${mm}; it retries in ten minutes`;
+  return `Bandcamp's page changed at ${hh}:${mm}; collecting stopped until the next update`;
 }
 
 export function App({ queryPageState = queryActiveTab, querySchedulerStatus = readSchedulerStatus, queryHasTab = anyBandcampTab, queryQueueLength = readQueueLength, queryStorageBytes = readStorageBytes, connectPlayer: connect = connectPlayer, openFeed = () => { void browser.tabs.create({ url: "https://bandcamp.com/" }); }, openOptions = () => { void browser.runtime.openOptionsPage(); }, queryGraphBytes = readGraphBytes }: AppProps) {
@@ -149,7 +151,7 @@ export function App({ queryPageState = queryActiveTab, querySchedulerStatus = re
     </label>
   );
   const textButton = (label: string, onClick: () => void) => (
-    <button type="button" onClick={onClick} style={{ minHeight: 32, padding: "0 8px", font: `500 13px/1.4 ${BP.ui}`, color: BP.ink, background: "transparent", border: 0, cursor: "pointer", textDecoration: "underline", textDecorationColor: BP.ochre, textUnderlineOffset: 3 }}>{label}</button>
+    <button type="button" onClick={onClick} style={{ minHeight: 44, margin: "-6px 0", padding: "0 8px", font: `500 13px/1.4 ${BP.ui}`, color: BP.ink, background: "transparent", border: 0, cursor: "pointer", textDecoration: "underline", textDecorationColor: BP.ochre, textUnderlineOffset: 3 }}>{label}</button>
   );
 
   return (
@@ -191,13 +193,14 @@ export function App({ queryPageState = queryActiveTab, querySchedulerStatus = re
         )}
       </label>
       {switchRow("Collect for recommendations", settings?.recommendCollect ?? false, (on) => void toggleRecommend("collect", on))}
+      {settings?.recommendCollect && !settings.background ? <p style={{ margin: "2px 0 0", font: `400 12px/1.4 ${BP.ui}`, color: BP.muted }}>Collecting needs background fetching on</p> : null}
       {switchRow("Show recommendations", settings?.recommendShow ?? false, (on) => void toggleRecommend("show", on))}
       <div style={{ minHeight: 32, display: "flex", alignItems: "center", flexWrap: "wrap", gap: 4, font: `400 13px/1.45 ${BP.ui}`, color: BP.muted }} aria-live="polite">
         {forget.step === "idle" ? textButton("Forget collected data", () => void askForget()) : null}
         {forget.step === "confirm" ? (<>
           <span>{forget.bytes === null ? "Forget the collected data?" : `Forget ${formatBytes(forget.bytes)} of collected data?`}</span>
-          {textButton("Forget", doForget)}
           {textButton("Cancel", () => setForget({ step: "idle" }))}
+          {textButton("Forget", doForget)}
         </>) : null}
         {forget.step === "done" ? <span>{`Freed ${formatBytes(forget.bytes)}`}</span> : null}
       </div>

@@ -35,8 +35,8 @@ export interface RecommendHeader {
   /** "Of {heldOut} purchases held back, {recovered} came back in the top {k}"; null reads "Not scored yet". */
   score: { heldOut: number; recovered: number; k: number } | null;
   explore: ExploreLevel;
-  /** "Early: Bandpass has N fans of the 100 it needs". Also drawn when `fans` is under 100. */
-  early?: boolean;
+  /** "Early: Bandpass has N fans of the 100 it needs". Also drawn when `fans` is under `earlyFans` (100). */
+  early?: boolean; earlyFans?: number;
   /** "20 releases · Balanced · whole collection" */
   asked: string;
   /** "Generated 2 h ago" (build it with `ago`). */

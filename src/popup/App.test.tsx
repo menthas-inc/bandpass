@@ -158,7 +158,7 @@ describe("App recommendations (009 AC-1, AC-5, AC-13)", () => {
     await fakeBrowser.storage.local.set({ ratelimit: { events: [{ at: Date.UTC(2026, 8, 10, 17, 42), kind: "429", runsInHour: 412, intervalMs: 5_000, pass: "recommend" }] } });
     render(<App queryPageState={async () => undefined} connectPlayer={() => null} />);
     const line = await screen.findByText(/Bandcamp asked us to slow down/);
-    expect(line.textContent).toContain("412 calls in the hour");
+    expect(line.textContent).toContain("412 calls that hour");
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     await waitFor(() => expect(screen.queryByText(/Bandcamp asked us to slow down/)).toBeNull());
   });

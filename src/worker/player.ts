@@ -26,7 +26,7 @@ export interface PortLike {
   disconnect?(): void;
 }
 /** 009: what the player needs of the recommendations hub (src/worker/recommend.ts), by shape so the tests can stub it. */
-export interface RecommendLike { onFeed(port: { postMessage(m: unknown): void }, m: FeedToWorker): boolean; onOffscreen(m: OffscreenToWorker): boolean; track(ev: { kind: "tick"; key: string; position: number } | { kind: "seen"; key: string } | { kind: "ended"; key: string }): void }
+export interface RecommendLike { onFeed(port: { postMessage(m: unknown): void }, m: FeedToWorker): boolean; onOffscreen(m: OffscreenToWorker): boolean; onOffscreenReset?(): void; track(ev: { kind: "tick"; key: string; position: number } | { kind: "seen"; key: string; fanId?: number } | { kind: "ended"; key: string }): void }
 export interface WorkerDeps {
   ownId: string;
   ensureOffscreen(): Promise<void>;
@@ -120,6 +120,7 @@ export class PlayerWorker {
     if (this.waiting) this.askItem();
   }
   private acceptOffscreen(port: PortLike): void {
+    if (this.offscreen && this.offscreen !== port) this.recommend?.onOffscreenReset?.();
     this.offscreen = port;
     port.onMessage.addListener((raw) => { const p = OffscreenToWorker.safeParse(raw); if (p.success) void this.onOffscreen(p.data); });
     port.onDisconnect.addListener(() => { if (this.offscreen === port) this.offscreen = null; });
@@ -143,6 +144,8 @@ export class PlayerWorker {
   // ---- feed messages ----
   private async onFeed(port: PortLike, m: FeedToWorker): Promise<void> {
     this.lastFeed = port;
+    if (m.type === "forget") { this.recommend?.onFeed(port, m); return; }
+    if (!this.enabled && m.type !== "command" && m.type !== "hostPlaying") { /* Bandpass off: nothing else is serviced (AC-14) */ if (m.type === "graphWrite" || m.type === "graphRead" || m.type === "generate" || m.type === "cancelGenerate" || m.type === "openOptions") return; }
     if (this.recommend?.onFeed(port, m)) return;
     switch (m.type) {
       case "hello": return;
@@ -229,7 +232,7 @@ export class PlayerWorker {
       case "playedSeen": {
         const c = this.record?.current;
         if (c && this.record) await markSeen(this.record.fanId, c.storyKey, Math.floor(this.now() / 1000)).catch(() => undefined);
-        if (c) this.recommend?.track({ kind: "seen", key: c.storyKey });
+        if (c && this.record) this.recommend?.track({ kind: "seen", key: c.storyKey, fanId: this.record.fanId });
         return;
       }
       case "mediaKey": return this.command({ command: m.command } as PlayerCommand);

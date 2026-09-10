@@ -36,6 +36,7 @@ import { getCollectorsMany, onCollectorsChanged } from "./collectorsStore";
 import { createFeedInfo } from "./info";
 import { getRelease } from "./releaseCache";
 import { startRecommend, type RecommendHandle } from "../recommend/wiring";
+import { RAIL_HOST_SELECTOR } from "../rail/mount";
 import { GraphClient } from "../recommend/client";
 import { collectProgress, onCollectProgress } from "../recommend/collect";
 import { setFanFollowed } from "../host/fan";
@@ -322,7 +323,8 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
     rail = mountRail(doc, RailView, railProps, getURL);
     recommend = startRecommend({
       doc, fanId, getURL,
-      play: (card, source) => client.play(card, source), playingKey: () => view?.current?.storyKey,
+      play: (card, source) => client.play(card, source), playingKey: () => view?.current?.storyKey, releaseUrl: (key) => client.releaseUrl(key),
+      focusRailRow: () => { try { const h = doc.querySelector<HTMLElement>(RAIL_HOST_SELECTOR); const b = h?.shadowRoot?.querySelector<HTMLElement>('[data-bandpass-row="recommend"] button'); b?.focus(); } catch { /* fine */ } },
       getRelease: (key) => getRelease(key),
       enqueueRelease: async (c) => { const task: Task = { kind: "release", tralbumType: c.type, tralbumId: c.tralbumId, bandId: c.bandId, priority: 1 }; await updateState((s) => (s.queue.some((t) => taskKey(t) === taskKey(task)) ? raise(s, taskKey(task), 1) : enqueue(s, task))); },
       cart: { add: (item) => cart.add(item), inCart: (key) => cart.inCart(key), pending: (key) => cart.pending(key) },

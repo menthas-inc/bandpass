@@ -25,7 +25,7 @@ export interface PassDeps {
   isVisible(): boolean; now(): number; sleep?(ms: number): Promise<void>;
   explore(): ExploreLevel;
   collection(): Promise<Collection | null>;
-  collectors: { get(key: string): Promise<CollectorsEntry | null>; fetch(key: string): Promise<Result<Collectors>> };
+  collectors: { /** Every stored list for the keys, in one read; the pass keeps the map for the run. */ getMany(keys: string[]): Promise<Map<string, CollectorsEntry>>; fetch(key: string): Promise<Result<Collectors>> };
   /** A fan's page slug when the session has seen it (the thumbs directory); undefined otherwise. */
   slugOf(fanId: number): string | undefined;
   fetchFanPage(fanId: number): Promise<Result<FanPage>>;
@@ -77,11 +77,11 @@ export async function runPass(d: PassDeps): Promise<PassResult> {
     for (const k of pageKeys) if (seedSet.has(k)) keys.add(k);
     return keys.size;
   };
-  const seedLists = async (keys: string[] = seeds): Promise<Map<string, number[]>> => {
-    const out = new Map<string, number[]>();
-    for (const k of keys) { const e = await d.collectors.get(k); if (e) out.set(k, e.fanIds); }
-    return out;
-  };
+  // The buyer lists of the seeds and the engaged items, read once per run and refreshed after each list lands.
+  let lists = new Map<string, number[]>();
+  const reloadLists = async (): Promise<void> => { lists = new Map([...(await d.collectors.getMany([...seeds, ...engaged]))].map(([k, e]) => [k, e.fanIds])); };
+  await reloadLists();
+  const seedLists = async (keys: string[] = seeds): Promise<Map<string, number[]>> => new Map([...lists].filter(([k]) => keys.includes(k)));
   /** The ranked frontier for the fans phase, built once per run. */
   const buildFrontier = async (): Promise<Unit[]> => {
     const lists = await seedLists([...seeds, ...engaged]);
@@ -102,7 +102,7 @@ export async function runPass(d: PassDeps): Promise<PassResult> {
   };
   const plan = async (): Promise<Unit | null> => {
     if (cursor.phase === "buyers") {
-      for (const key of [...engaged, ...seeds]) if (!(await d.collectors.get(key))) return { kind: "buyers", key };
+      for (const key of [...engaged, ...seeds]) if (!lists.has(key)) return { kind: "buyers", key };
       cursor.phase = "fans";
     }
     if (cursor.phase === "fans") {
@@ -142,9 +142,10 @@ export async function runPass(d: PassDeps): Promise<PassResult> {
     const at = await d.scheduler.nextRunAt(); if (at > d.now()) await sleep(at - d.now());
     while (!d.isVisible()) { if (d.signal?.aborted) return finish("cancelled"); await sleep(1_000); }
     while ((await d.scheduler.queued()) > 0) { if (d.signal?.aborted) return finish("cancelled"); await sleep(2_000); }
-    for (let i = 0; !(await d.scheduler.claim()); i++) { if (d.signal?.aborted || i > 60) return finish("cancelled"); await sleep(SCHEDULER.leaseMs / 3); }
+    // The interval is slept before the lease is taken, never while holding it: a person's play preempts the lease and must not wait behind the pass.
     if (calls > 0) await sleep(SCHEDULER.recommendIntervalMs);
-    if (d.signal?.aborted) { await d.scheduler.release(); return finish("cancelled"); }
+    if (d.signal?.aborted) return finish("cancelled");
+    for (let i = 0; !(await d.scheduler.claim()); i++) { if (d.signal?.aborted || i > 60) return finish("cancelled"); await sleep(SCHEDULER.leaseMs / 3); }
     await d.pass.heartbeat();
     let failure: Failure | null = null;
     try {
@@ -152,7 +153,7 @@ export async function runPass(d: PassDeps): Promise<PassResult> {
       if (unit.kind === "buyers") {
         const r = await d.collectors.fetch(unit.key);
         await d.scheduler.recordRun();
-        if (!r.ok) failure = r.failure; else { consecutiveShape = 0; cursor.engaged = cursor.engaged.filter((k) => k !== unit.key); }
+        if (!r.ok) failure = r.failure; else { consecutiveShape = 0; cursor.engaged = cursor.engaged.filter((k) => k !== unit.key); await reloadLists(); }
       } else if (unit.kind === "following") {
         const r = await d.fetchFollowingFans(unit.fanId, level.followed);
         await d.scheduler.recordRun();
@@ -181,7 +182,8 @@ export async function runPass(d: PassDeps): Promise<PassResult> {
     await d.cursor.write({ ...cursor, lastTickAt: d.now() });
     d.report({ phase: cursor.phase, calls, fans: (await d.graph.fans()).length });
     if (failure) {
-      if (failure.kind === "shape") { if (unit.kind === "page") await d.graph.write({ fetch: { fanId: unit.fanId, fetchedAt: d.now(), state: "nodata" } }); const stop = await shapeFailed(); if (stop) return finish(stop); continue; }
+      // A moved shape is the adapter's problem, not the fan's: no no-data record (a fixed adapter asks again), three in a row stop the pass.
+      if (failure.kind === "shape") { const stop = await shapeFailed(); if (stop) return finish(stop); continue; }
       await d.scheduler.recordFailure(failure);
       if (failure.kind === "rate-limited") { await d.onRateLimit({ at: d.now(), kind: "429", runsInHour: await d.scheduler.runsInHour(), intervalMs: SCHEDULER.recommendIntervalMs, pass: "recommend" }); return finish("rate-limited"); }
       if (failure.kind === "network") { await d.onRateLimit({ at: d.now(), kind: "network", runsInHour: await d.scheduler.runsInHour(), intervalMs: SCHEDULER.recommendIntervalMs, pass: "recommend" }); return finish("network"); }

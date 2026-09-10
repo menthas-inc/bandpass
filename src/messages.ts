@@ -128,9 +128,9 @@ export const ListenRowSchema = z.object({ id: z.optional(z.number()), key: Story
 export const GenerateSettingsSchema = z.object({ what: z.union([z.literal("releases"), z.literal("fans"), z.literal("both")]), taste: z.union([z.literal(0), z.literal(1), z.literal(2)]), seed: z.union([z.literal("all"), z.literal("90d")]), recent: z.boolean(), count: z.union([z.literal(20), z.literal(50)]) });
 export type GenerateSettings = z.infer<typeof GenerateSettingsSchema>;
 export const SnapshotSchema = z.object({
-  fanId: Id, owned: z.array(StoryKey), purchasedAt: z.record(z.string(), z.number()), wished: z.array(StoryKey), followed: z.array(Id),
-  negatives: z.object({ items: z.array(StoryKey), fans: z.array(Id) }),
-  buyers: z.record(z.string(), z.array(Id)),
+  fanId: Id, owned: z.array(StoryKey).check(z.maxLength(50_000)), purchasedAt: z.record(z.string(), z.number()), wished: z.array(StoryKey).check(z.maxLength(50_000)), followed: z.array(Id).check(z.maxLength(50_000)),
+  negatives: z.object({ items: z.array(StoryKey).check(z.maxLength(2_000)), fans: z.array(Id).check(z.maxLength(2_000)) }),
+  buyers: z.record(z.string(), z.array(Id).check(z.maxLength(5_000))),
   fans: z.array(z.object({ fanId: Id, slug: z.optional(Slug), items: z.array(z.object({ key: StoryKey, month: Month })), total: z.optional(Id) })).check(z.maxLength(20_000)),
   items: z.record(z.string(), z.object({ key: StoryKey, type: ItemType, id: Id, bandId: Id, artId: Id, title: Short, artist: Short, supporters: Id, releasedAt: z.optional(z.number()) })),
 });
@@ -157,8 +157,8 @@ export const FeedToWorker = z.discriminatedUnion("type", [
   z.object({ type: z.literal("command"), command: PlayerCommand }),
   z.object({ type: z.literal("hostPlaying") }),
   // 009: the pass writes the graph through the worker (a content script sees the host's IndexedDB, not ours); the block asks for a Generate.
-  z.object({ type: z.literal("graphWrite"), fans: z.optional(z.array(FanRowSchema).check(z.maxLength(50))), items: z.optional(z.array(ItemRowSchema).check(z.maxLength(200))), fetch: z.optional(FetchRowSchema), listen: z.optional(ListenRowSchema), /** The Exploration level's cap: fans beyond it go, lowest shared first (AC-3). */ fanCap: z.optional(Id) }),
-  z.object({ type: z.literal("graphRead"), kind: z.union([z.literal("snapshot"), z.literal("fetchStates"), z.literal("fans"), z.literal("counts")]), requestId: Id, fanId: z.optional(Id) }),
+  z.object({ type: z.literal("graphWrite"), fans: z.optional(z.array(FanRowSchema).check(z.maxLength(50))), items: z.optional(z.array(ItemRowSchema).check(z.maxLength(200))), fetch: z.optional(FetchRowSchema), /** The Exploration level's cap: fans beyond it go, lowest shared first (AC-3). */ fanCap: z.optional(Id) }),
+  z.object({ type: z.literal("graphRead"), kind: z.union([z.literal("fetchStates"), z.literal("fans"), z.literal("counts")]), requestId: Id }),
   z.object({ type: z.literal("generate"), fanId: Id, settings: GenerateSettingsSchema }),
   z.object({ type: z.literal("cancelGenerate") }),
   z.object({ type: z.literal("forget") }),
@@ -173,7 +173,7 @@ export const WorkerToFeed = z.discriminatedUnion("type", [
   z.object({ type: z.literal("position"), position: z.number(), buffered: z.number(), duration: z.number() }),
   z.object({ type: z.literal("needItem"), key: StoryKey, itemType: ItemType, id: Id, bandId: Id, startTrackId: Id }),
   // 009
-  z.object({ type: z.literal("graph"), requestId: Id, snapshot: z.optional(SnapshotSchema), fetchStates: z.optional(z.array(FetchRowSchema)), fans: z.optional(z.array(z.object({ fanId: Id, shared: z.number(), fetchedAt: z.number(), source: z.union([z.literal("buyers"), z.literal("followed")]) }))), counts: z.optional(z.object({ fans: Id, items: Id })) }),
+  z.object({ type: z.literal("graph"), requestId: Id, fetchStates: z.optional(z.array(FetchRowSchema)), fans: z.optional(z.array(z.object({ fanId: Id, shared: z.number(), fetchedAt: z.number(), source: z.union([z.literal("buyers"), z.literal("followed")]) }))), counts: z.optional(z.object({ fans: Id, items: Id })) }),
   z.object({ type: z.literal("generateState"), state: GenerateState, progress: z.optional(z.object({ done: Id, of: Id })) }),
   z.object({ type: z.literal("forgotten"), bytes: z.number() }),
 ]);

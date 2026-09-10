@@ -35,12 +35,12 @@ describe("fetchFanPage", () => {
     expect(r.value.items[3]!.month).toBeNull();
     expect(JSON.stringify(r.value)).not.toMatch(/https?:|band_image|fan_id|item_url|Private Press/);
   });
-  it("reads an all-private page as private with nothing kept, an empty page as empty, and a moved shape or an error envelope as shape", async () => {
+  it("reads an all-private page as private with nothing kept, an empty page as empty, a moved shape as shape, and the error envelope as no data", async () => {
     const { parseFanPage } = await import("./fan");
     expect(parseFanPage(items.allPrivate)).toEqual({ ok: true, value: { items: [], dropped: 1, private: true, more: false, token: null } });
     expect(parseFanPage(items.empty)).toEqual({ ok: true, value: { items: [], dropped: 0, private: false, more: false, token: null } });
     expect(parseFanPage(items.moved)).toEqual({ ok: false, failure: { kind: "shape" } });
-    expect(parseFanPage(items.errorEnvelope)).toEqual({ ok: false, failure: { kind: "shape" } });
+    expect(parseFanPage(items.errorEnvelope)).toEqual({ ok: true, value: { items: [], dropped: 0, private: true, more: false, token: null, error: true } });
   });
   it("posts fan id, a cursor and count 20, building the first cursor from the clock when none is given, and gates ids", async () => {
     const { fetchFanPage } = await import("./fan");

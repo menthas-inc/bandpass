@@ -2,8 +2,8 @@
 // and Bandpass are all on, waits after each stop for as long as the stop deserves, and cancels
 // the moment a switch goes off. Any apex bandcamp.com tab may hold it; the pass record in storage
 // keeps it to one tab at a time. Wires the real adapters, stores and scheduler into the pass.
-import { collection } from "../feed/collectionCache";
-import { getCollectors, putCollectors } from "../feed/collectorsStore";
+import { readCollection } from "../feed/collectionCache";
+import { getCollectorsMany, putCollectors } from "../feed/collectorsStore";
 import { rememberFans, slugOf } from "../feed/fanDirectory";
 import { fetchFanPage, fetchFollowingFans } from "../host/fan";
 import { fetchCollectors } from "../host/supporters";
@@ -25,6 +25,7 @@ export function waitAfter(stop: PassStop): number | null {
     case "network": return 10 * 60_000;
     case "other-tab": return 60_000;
     case "done": return 30 * 60_000;
+    case "off": return 10 * 60_000;
     default: return null;
   }
 }
@@ -46,9 +47,10 @@ export function buildPassDeps(o: { fanId: number; holder: string; signal: AbortS
     fanId: o.fanId, holder: o.holder, signal: o.signal,
     isVisible: o.isVisible ?? (() => document.visibilityState === "visible"), now,
     explore: () => cachedSettings?.recommendExplore ?? "normal",
-    collection: () => collection(o.fanId),
+    // The stored summary only: the feed's own load keeps it fresh, and the pass never fetches outside the scheduler.
+    collection: () => readCollection(o.fanId, now()),
     collectors: {
-      get: (key) => getCollectors(key),
+      getMany: (keys) => getCollectorsMany(keys),
       fetch: async (key) => {
         const type = key[0] as "a" | "t"; const id = Number(key.slice(1));
         const r = await fetchCollectors(type, id, { pageCap: 1 });

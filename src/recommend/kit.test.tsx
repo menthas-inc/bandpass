@@ -132,7 +132,7 @@ describe("Recommend kit: design hygiene (AC-15)", () => {
   it("carries one ochre top edge on the block and none on a card, and no transition under reduced motion", () => {
     const { container } = render(<RecommendBlock {...block({ reducedMotion: true })} />);
     const section = container.querySelector<HTMLElement>("section")!;
-    expect(section.style.borderTopWidth).toBe("2px");
+    expect(section.style.borderTopWidth).toBe("3px");
     expect(rgba(section.style.borderTopColor)).toBe(rgba(BP.ochre));
     const edges = all(section).filter((el) => el !== section && rgba(el.style.borderTopColor) === rgba(BP.ochre));
     expect(edges).toEqual([]);
@@ -145,7 +145,7 @@ describe("RecommendBlock", () => {
 
   it("shows the two header lines, the scored disclosure, the asked line and the level", () => {
     render(<RecommendBlock {...block()} />);
-    expect(screen.getByText("Built from 1,240 fans and 9,800 releases · extended 2 h ago")).toBeTruthy();
+    expect(screen.getByText("Built from 1,240 fans and 9,800 releases · updated 2 h ago")).toBeTruthy();
     expect(screen.getByText("Of 100 purchases held back, 23 came back in the top 100")).toBeTruthy();
     const details = document.querySelector("details")!;
     expect(details.querySelector("summary")?.textContent).toBe("How this is scored");
@@ -220,7 +220,7 @@ describe("RecommendBlock", () => {
 
   it("states the graph without an extension and without a score", () => {
     render(<RecommendBlock {...block({ header: { ...header, extendedAt: null, score: null } })} />);
-    expect(screen.getByText("Built from 1,240 fans and 9,800 releases · not extended yet")).toBeTruthy();
+    expect(screen.getByText("Built from 1,240 fans and 9,800 releases · not updated yet")).toBeTruthy();
     expect(screen.getByText("Not scored yet")).toBeTruthy();
   });
 });
@@ -302,7 +302,7 @@ describe("FanRow", () => {
     fireEvent.click(busy);
     expect(onFollow).toHaveBeenCalledTimes(1);
     rerender(<FanRow {...fan(2, { url: null, label: "A fan", following: false, followError: "Could not follow. Try again" })} />);
-    expect(screen.getByRole("status").textContent).toBe("Could not follow. Try again");
+    expect(screen.getByText("Could not follow. Try again")).toBeTruthy();
   });
 });
 
@@ -370,7 +370,7 @@ describe("RecommendPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Clear" }));
     expect(onClearHidden).toHaveBeenCalledTimes(1);
     rerender(<RecommendPanel {...panel({ state: "failed" })} />);
-    expect(screen.getByRole("status").textContent).toBe("Could not generate. Try again");
+    expect(screen.getByText("Could not generate. Try again")).toBeTruthy();
   });
 });
 
@@ -388,7 +388,7 @@ describe("FilterRail: the Recommendations row and the extra slot", () => {
     expect(row.textContent).toContain("Generated 2 h ago");
     fireEvent.click(within(row).getByRole("button", { name: "Open" }));
     expect(onOpen).toHaveBeenCalledTimes(1);
-    expect(row.nextElementSibling?.getAttribute("data-bandpass-row")).toBe("recommend-panel");
+    expect(row.nextElementSibling?.querySelector("[data-bandpass-row]")?.getAttribute("data-bandpass-row")).toBe("recommend-panel");
     expect(row.querySelector("[data-bandpass-working]")).toBeNull();
     expect(row.querySelector("[role=progressbar]")).toBeNull();
   });

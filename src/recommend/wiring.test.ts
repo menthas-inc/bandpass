@@ -25,6 +25,7 @@ const result = () => ({
 describe("startRecommend", () => {
   let deps: RecommendDeps; let handle: RecommendHandle | null; let states: Array<(s: { type: "generateState"; state: "running" | "done" | "failed" | "cancelled"; progress?: { done: number; of: number } }) => void>;
   const plays: StoryCard[] = []; const follows: unknown[] = []; const wishes: unknown[] = []; const announced: string[] = []; const generated: unknown[] = [];
+  // The block alternates a zero-width space so the rail's live region re-reads a repeat; the tests compare without it.
   beforeEach(async () => {
     fakeBrowser.reset(); document.body.innerHTML = fixture; plays.length = 0; follows.length = 0; wishes.length = 0; announced.length = 0; generated.length = 0; states = [];
     await fakeBrowser.storage.local.set({ settings: settings(), "recommend:result:9": result(), "collection:9": { writtenAt: NOW, owned: [], wishlisted: ["a2"], following: [], purchasedAt: {} } });
@@ -37,7 +38,7 @@ describe("startRecommend", () => {
       wishlist: async (item, on) => { wishes.push([item, on]); return { ok: true, value: true }; },
       follow: async (t, on) => { follows.push([t, on]); return t.followId === 2000002 ? { ok: true, value: { following: !on, refused: "read_only" } } : { ok: true, value: { following: on } }; },
       client: { generate: (fanId, s) => { generated.push([fanId, s]); }, cancel: () => undefined, onState: (cb) => { states.push(cb); return () => undefined; }, read: async () => ({ type: "graph", requestId: 1, counts: { fans: 1_240, items: 9_800 } }), openOptions: () => undefined },
-      announce: (t) => { announced.push(t); }, onRailChange: () => undefined, collecting: () => null, onCollecting: () => () => undefined,
+      announce: (t) => { announced.push(t.replace(/\u200B/g, "")); }, onRailChange: () => undefined, collecting: () => null, onCollecting: () => () => undefined,
     };
     handle = null;
   });

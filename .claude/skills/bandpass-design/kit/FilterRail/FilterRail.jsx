@@ -174,7 +174,7 @@ function RecommendRow({ recommend }) {
       </div>
       {working ? (
         <div data-bandpass-row="recommend-progress" style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4, paddingRight: 7 }}>
-          <div role="progressbar" aria-label={recommend.line} aria-valuemin="0" aria-valuemax={p ? p.of : undefined} aria-valuenow={p ? p.done : undefined}
+          <div role="progressbar" aria-label="Collecting" aria-valuemin="0" aria-valuemax={p ? p.of : undefined} aria-valuenow={p ? p.done : undefined}
             style={{ height: 2, flexGrow: 1, background: BP.ground }}>
             {p ? <div style={{ height: '100%', width: `${pct}%`, background: BP.ochre, transition: 'width 240ms' }}></div> : <Pulse on={working} />}
           </div>
@@ -211,7 +211,7 @@ export function FilterRail({
       </div>
       {background ? <BackgroundRow background={background} /> : null}
       {recommend ? <RecommendRow recommend={recommend} /> : null}
-      {extra ?? null}
+      {extra ? <div style={{ overflowY: 'auto', flexShrink: 0, maxHeight: '55vh' }}>{extra}</div> : null}
       <div style={{ overflowY: 'auto', flex: '1 1 auto', minHeight: 0 }}>
         {onNewOnly || onReleasesOnly || filters.length ? (
           <div>
