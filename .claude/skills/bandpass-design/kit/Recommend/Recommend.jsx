@@ -223,7 +223,7 @@ export function RecommendPanel({ settings, explore, graph, collecting = false, s
   const set = (patch) => onChange?.({ ...settings, ...patch });
   const generating = state === 'generating';
   const pct = progress && progress.of > 0 ? Math.min(100, Math.round((progress.done / progress.of) * 100)) : 0;
-  const status = graph ? `Graph: ${n(graph.fans)} fans${collecting ? ' · collecting' : ''}` : 'Nothing collected yet';
+  const status = graph ? `Fan pages collected: ${n(graph.fans)}${collecting ? ' · collecting' : ''}` : 'Nothing collected yet';
   const [genHov, setGenHov] = React.useState(false);
   return (
     <div role="group" aria-label="Generate recommendations" data-bandpass-row="recommend-panel"

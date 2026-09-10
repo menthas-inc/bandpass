@@ -346,7 +346,7 @@ describe("RecommendPanel", () => {
     expect(screen.getByText(/Exploration normal/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "change" }));
     expect(onOpenOptions).toHaveBeenCalledTimes(1);
-    expect(screen.getByText("Graph: 1,240 fans · collecting")).toBeTruthy();
+    expect(screen.getByText("Fan pages collected: 1,240 · collecting")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Generate" }));
     expect(onGenerate).toHaveBeenCalledTimes(1);
     rerender(<RecommendPanel {...panel({ graph: null, collecting: false, state: "done" })} />);

@@ -49,17 +49,20 @@ describe("RecommendHub", () => {
     await hub.idle();
     expect(off.at(-1)).toMatchObject({ type: "model", command: "generate", settings, now: NOW });
     expect(feeds.at(-1)).toMatchObject({ type: "generateState", state: "running" });
-    const result = { releases: [{ key: "aX", score: 0.5, neighbours: 1, shared: 1 }], fans: [], score: { heldOut: 0, recovered: 0, k: 100 }, graph: { fans: 1, items: 1 } };
+    // aY is not in the graph's item store but the feed's release cache knows it: the card draws from there, with the buyer list's total as its supporters.
+    await fakeBrowser.storage.local.set({ "release:aY": { v: 2, writtenAt: NOW, lastUsedAt: NOW, release: { key: "aY", type: "a", id: 2, albumId: 2, bandId: 5, title: "Y", artist: "y", trackCount: 1, tracks: [], artId: 7, label: "", releaseDate: 0 } } });
+    await putCollectors("aY", { fanIds: [1, 2, 3], total: 3, complete: true }, NOW);
+    const result = { releases: [{ key: "aX", score: 0.5, neighbours: 1, shared: 1 }, { key: "aY", score: 0.4, neighbours: 1, shared: 1 }, { key: "aZ", score: 0.1, neighbours: 1, shared: 1 }], fans: [], score: { heldOut: 0, recovered: 0, k: 100 }, graph: { fans: 1, items: 1 } };
     expect(hub.onOffscreen({ type: "modelResult", result })).toBe(true);
     await hub.idle();
     const stored = (await fakeBrowser.storage.local.get("recommend:result:9"))["recommend:result:9"] as { v: number; generatedAt: number; releases: unknown[]; settings: unknown };
-    expect(stored).toMatchObject({ v: 1, generatedAt: NOW, settings, releases: [{ ...result.releases[0], item: { type: "a", id: 1, bandId: 1, artId: 1, title: "X", artist: "x", supporters: 3 } }], graph: { fans: 1, items: 1, extendedAt: NOW } });
+    expect(stored).toMatchObject({ v: 1, generatedAt: NOW, settings, releases: [{ ...result.releases[0], item: { type: "a", id: 1, bandId: 1, artId: 1, title: "X", artist: "x", supporters: 3 } }, { ...result.releases[1], item: { type: "a", id: 2, bandId: 5, artId: 7, title: "Y", artist: "y", supporters: 3 } }, result.releases[2]], graph: { fans: 1, items: 1, extendedAt: NOW } });
     expect(feeds.at(-1)).toMatchObject({ type: "generateState", state: "done" });
     hub.onFeed(p, { type: "generate", fanId: 9, settings });
     await hub.idle();
     hub.onOffscreen({ type: "modelError" });
     await hub.idle();
-    expect((await fakeBrowser.storage.local.get("recommend:result:9"))["recommend:result:9"]).toMatchObject({ releases: result.releases });
+    expect(((await fakeBrowser.storage.local.get("recommend:result:9"))["recommend:result:9"] as { releases: unknown[] }).releases.length).toBe(3);
     expect(feeds.at(-1)).toMatchObject({ type: "generateState", state: "failed" });
     hub.onFeed(p, { type: "generate", fanId: 9, settings }); await hub.idle();
     hub.onFeed(p, { type: "cancelGenerate" }); await hub.idle();

@@ -4,7 +4,8 @@
 // cursor are in storage (BP-8). Never calls Bandcamp; the pass in the tab does (decisions.md).
 import { browser } from "wxt/browser";
 import { readCollection } from "../feed/collectionCache";
-import { allCollectors } from "../feed/collectorsStore";
+import { allCollectors, getCollectors } from "../feed/collectorsStore";
+import { getRelease } from "../feed/releaseCache";
 import { GraphStore, type ListenRow } from "../recommend/graphStore";
 import { noteEngaged } from "../recommend/stores";
 import { setRecommend } from "../storage/settings";
@@ -140,8 +141,16 @@ export class RecommendHub {
     const s = await this.d.store();
     const fans = await s.allFans();
     const extendedAt = fans.reduce((m, f) => Math.max(m, f.fetchedAt), 0) || this.d.now();
+    // A card's catalogue fields: the graph's item store, else the feed's release cache (the feed's own items are the whole universe until fan pages land).
     const items = new Map((await s.getItems(result.releases.map((r) => r.key))).map((i) => [i.key, i]));
-    const releases = result.releases.map((r) => { const i = items.get(r.key); return i ? { ...r, item: { type: i.type, id: i.id, bandId: i.bandId, artId: i.artId, title: i.title, artist: i.artist, supporters: i.supporters } } : r; });
+    const releases = await Promise.all(result.releases.map(async (r) => {
+      const i = items.get(r.key);
+      if (i) return { ...r, item: { type: i.type, id: i.id, bandId: i.bandId, artId: i.artId, title: i.title, artist: i.artist, supporters: i.supporters } };
+      const rel = await getRelease(r.key, this.d.now()).catch(() => null);
+      if (!rel) return r;
+      const supporters = (await getCollectors(r.key, this.d.now()).catch(() => null))?.total ?? 0;
+      return { ...r, item: { type: rel.type, id: rel.id, bandId: rel.bandId, artId: rel.artId, title: rel.title, artist: rel.artist, supporters } };
+    }));
     const record = { v: 1, generatedAt: this.d.now(), settings: p.settings, graph: { fans: result.graph.fans, items: result.graph.items, extendedAt }, score: result.score, releases, fans: result.fans };
     try { await browser.storage.local.set({ [RESULT(p.fanId)]: record }); } catch (e) { debug(`result write failed: ${(e as Error).name}`); }
     this.d.broadcastFeeds({ type: "generateState", state: "done" });
