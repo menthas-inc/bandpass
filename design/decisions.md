@@ -17,6 +17,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 
 ## Log
 
+### 2026-09-10 · Bandpass draws its own cards on the feed: the recommendations block, a rail row and a panel
+**Surface:** Host page (feed); popup
+**Was:** The 2026-09-08 rule that Bandpass never draws its own story card (it waited for the player); the rail's rows end at the job row and the filters.
+**Is:** A block of our own in its own root above the story list, under the receipt: the mark, one ochre top edge (cards inside carry none), a two-line header (graph size and last extension; the held-out score in plain words with a disclosure), a strip of at most six compact release cards at a 200 px pitch with Show all, then fan rows, with Skip to the feed first. A static Recommendations row in the rail under the job row with one state line and Open; the job idiom only while collecting or generating. A panel anchored under that row that pushes the rail's rows down, never over the 975 px block or the player bar. Ochre never carries text under 19 px; counts in Inter with the locale's separator; mono for durations only. Two switches and a Forget row with an inline confirmation in the popup.
+**Why:** The player exists now, so a card of ours can play; the writes (wishlist, cart, fan follow) need the page's crumb; the person chose the feed page over a standalone page (009 planning, 2026-09-10).
+**Design system impact:** Four new kit pieces to add on the next sync: `RecommendBlock`, `RecCard` (a compact variant of `WishlistExtras`), `FanRow`, `RecommendPanel`; `FilterRail` gains a row and an `extra` slot; the feed reference card gains the block above the list.
+
 ### 2026-09-10 · The fans you follow come first among a story's supporter thumbs, ringed
 **Surface:** Host page (feed, the "supported by" block)
 **Was:** Bandcamp's six thumbs in Bandcamp's order, newest buyer first; nothing said which of them you follow beyond the "+N more you follow" line.
