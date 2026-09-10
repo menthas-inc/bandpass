@@ -17,6 +17,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 
 ## Log
 
+### 2026-09-10 · The Fans like you reason on the supporters note, and the kit's calls while building 009
+**Surface:** Host page (feed: the supporters note on a story, the recommendations block, the rail row and panel); popup; options page
+**Was:** The supporters note read "30 supporters · +1 more you follow". The 009 planning entry below named the four kit pieces without their details.
+**Is:** Under the Fans like you order the note gains a third span in ink 400: "· 3 fans who own 2 of yours". In the kit's `Recommend` pieces: Follow while busy is `aria-disabled` and `aria-busy` reading "Following…", never natively disabled, so focus survives the flip (the kit's rule since 005); the scored line is always drawn and the disclosure "How this is scored" holds the explanation, a null score reading "Not scored yet"; collapsed, the fan rows fill only what the strip leaves after the cards so the block never exceeds a header and one strip, and Show all counts releases plus fans; "early" also fires below 100 fans; play controls are named "Play"/"Pause" alone (no title in an attribute); Generate keeps the rail's micro-uppercase Rebuild idiom; the rail row's progress is determinate with a count when the pass reports one, else a full pulsing bar guarded by reduced motion; the card's art placeholder is the rule token. The popup gains two switch rows, a Forget row whose confirmation and result sit inline, and the rate-limit line with Dismiss; the options page gains a Recommendations section with the three Exploration levels as radio rows, each with its cost line.
+**Why:** The build of 009, 2026-09-10; the reasons are the kit's own rules and the feature spec's ACs.
+**Design system impact:** `FeedMarks.SupportersNote` gains `reason`; the `Recommend` pieces' props are the ones in `kit/Recommend/Recommend.d.ts`; `FilterRail` gains `recommend` (with `progress`) and `extra`; the popup and options cards gain the rows above. Sync on the next `/sync-design`.
+
 ### 2026-09-10 · Bandpass draws its own cards on the feed: the recommendations block, a rail row and a panel
 **Surface:** Host page (feed); popup
 **Was:** The 2026-09-08 rule that Bandpass never draws its own story card (it waited for the player); the rail's rows end at the job row and the filters.
