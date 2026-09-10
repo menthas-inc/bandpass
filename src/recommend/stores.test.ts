@@ -1,0 +1,61 @@
+// The feature's small stores (009): the pass cursor with engaged notes, the negatives, the result
+// (validated on read), the rate-limit events, and the cross-tab pass record.
+import { beforeEach, describe, expect, it } from "vitest";
+import { fakeBrowser } from "wxt/testing/fake-browser";
+import { addNegative, claimPass, clearNegatives, dismissRateLimit, heartbeatPass, noteEngaged, readCursor, readNegatives, readRateLimits, readResult, recordRateLimit, releasePass, removeNegative, writeCursor } from "./stores";
+
+const NOW = 1_757_500_000_000;
+describe("recommend stores", () => {
+  beforeEach(() => fakeBrowser.reset());
+  it("cursor: round-trips, reads a malformed record as null, and engaged notes append without duplicates and cap", async () => {
+    expect(await readCursor(9)).toBeNull();
+    await writeCursor(9, { phase: "fans", engaged: [], followedDone: [1], takenPerItem: { a4: 2 }, startedAt: 1, lastTickAt: 2 });
+    expect(await readCursor(9)).toMatchObject({ phase: "fans", followedDone: [1] });
+    await noteEngaged(9, "a1"); await noteEngaged(9, "a1"); await noteEngaged(9, "a2");
+    expect((await readCursor(9))!.engaged).toEqual(["a1", "a2"]);
+    await noteEngaged(5, "a3");
+    expect((await readCursor(5))!.engaged).toEqual(["a3"]);
+    await fakeBrowser.storage.local.set({ "recommend:pass:9": { phase: "nope" } });
+    expect(await readCursor(9)).toBeNull();
+  });
+  it("negatives: items and fans, add, remove, clear, capped", async () => {
+    expect(await readNegatives(9)).toEqual({ items: [], fans: [] });
+    await addNegative(9, { item: "a1" }, NOW); await addNegative(9, { fan: 4 }, NOW); await addNegative(9, { item: "a1" }, NOW);
+    expect(await readNegatives(9)).toEqual({ items: ["a1"], fans: [4] });
+    await removeNegative(9, { item: "a1" }, NOW);
+    expect(await readNegatives(9)).toEqual({ items: [], fans: [4] });
+    await clearNegatives(9);
+    expect(await readNegatives(9)).toEqual({ items: [], fans: [] });
+  });
+  it("result: validated on read, an older or malformed record reads as null", async () => {
+    const record = { v: 1, generatedAt: NOW, settings: { what: "both", taste: 1, seed: "all", recent: false, count: 20 }, graph: { fans: 1, items: 2, extendedAt: NOW }, score: null, releases: [{ key: "a1", score: 0.1, neighbours: 1, shared: 1 }], fans: [] };
+    await fakeBrowser.storage.local.set({ "recommend:result:9": record });
+    expect(await readResult(9)).toEqual(record);
+    await fakeBrowser.storage.local.set({ "recommend:result:9": { ...record, v: 0 } });
+    expect(await readResult(9)).toBeNull();
+    await fakeBrowser.storage.local.set({ "recommend:result:9": { ...record, releases: [{ key: "<script>" }] } });
+    expect(await readResult(9)).toBeNull();
+  });
+  it("rate limits: keeps the last twenty events, the newest first, and a dismissal hides them until a newer one", async () => {
+    for (let i = 0; i < 25; i++) await recordRateLimit({ at: NOW + i, kind: "429", runsInHour: i, intervalMs: 5_000, pass: "recommend" });
+    const r = await readRateLimits();
+    expect(r.events.length).toBe(20);
+    expect(r.events[0]!.at).toBe(NOW + 24);
+    expect(r.undismissed).toMatchObject({ at: NOW + 24 });
+    await dismissRateLimit(NOW + 24);
+    expect((await readRateLimits()).undismissed).toBeNull();
+    await recordRateLimit({ at: NOW + 30, kind: "network", runsInHour: 1, intervalMs: 5_000, pass: "recommend" });
+    expect((await readRateLimits()).undismissed).toMatchObject({ at: NOW + 30 });
+  });
+  it("pass record: one pass across tabs by holder and heartbeat; a dead heartbeat is taken over; a person-pressed pass pre-empts", async () => {
+    expect(await claimPass({ holder: "a", fanId: 9, kind: "recommend" }, NOW)).toBe("ok");
+    expect(await claimPass({ holder: "b", fanId: 9, kind: "recommend" }, NOW + 1_000)).toBe("other-tab");
+    expect(await claimPass({ holder: "b", fanId: 9, kind: "following" }, NOW + 1_000)).toBe("ok");
+    expect(await claimPass({ holder: "a", fanId: 9, kind: "recommend" }, NOW + 2_000)).toBe("other-tab");
+    await heartbeatPass("b", NOW + 10_000);
+    expect(await claimPass({ holder: "a", fanId: 9, kind: "recommend" }, NOW + 50_000)).toBe("other-tab");
+    expect(await claimPass({ holder: "a", fanId: 9, kind: "recommend" }, NOW + 56_000)).toBe("ok");
+    await releasePass("a");
+    expect(await claimPass({ holder: "c", fanId: 9, kind: "recommend" }, NOW + 57_000)).toBe("ok");
+  });
+});

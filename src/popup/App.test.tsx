@@ -126,3 +126,40 @@ describe("App background row", () => {
     await waitFor(() => expect(screen.getByText("Background · off")).toBeTruthy());
   });
 });
+
+describe("App recommendations (009 AC-1, AC-5, AC-13)", () => {
+  beforeEach(() => fakeBrowser.reset());
+  afterEach(cleanup);
+  it("renders both switches off by default and writes them", async () => {
+    render(<App queryPageState={async () => undefined} connectPlayer={() => null} />);
+    const collect = await screen.findByRole("switch", { name: "Collect for recommendations" });
+    const show = screen.getByRole("switch", { name: "Show recommendations" });
+    expect((collect as HTMLInputElement).checked).toBe(false);
+    expect((show as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(collect); fireEvent.click(show);
+    await waitFor(async () => expect(await getSettings()).toMatchObject({ recommendCollect: true, recommendShow: true }));
+  });
+  it("Forget asks inline with the size, sends the command on confirm, and says what it freed; Cancel keeps everything", async () => {
+    const forgotten: Array<() => void> = [];
+    const port = { postMessage: vi.fn(), onMessage: { addListener: (cb: (m: unknown) => void) => { forgotten.push(() => cb({ type: "forgotten", bytes: 12_400_000 })); } }, disconnect: () => undefined };
+    render(<App queryPageState={async () => undefined} connectPlayer={() => port as never} queryGraphBytes={async () => 12_400_000} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Forget collected data" }));
+    expect(await screen.findByText("Forget 11.8 MB of collected data?")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByText("Forget 11.8 MB of collected data?")).toBeNull();
+    expect(port.postMessage).not.toHaveBeenCalledWith({ type: "forget" });
+    fireEvent.click(screen.getByRole("button", { name: "Forget collected data" }));
+    fireEvent.click(screen.getByRole("button", { name: "Forget" }));
+    expect(port.postMessage).toHaveBeenCalledWith({ type: "forget" });
+    for (const f of forgotten) f();
+    await waitFor(() => expect(screen.getByText("Freed 11.8 MB")).toBeTruthy());
+  });
+  it("shows the last rate-limit event until dismissed", async () => {
+    await fakeBrowser.storage.local.set({ ratelimit: { events: [{ at: Date.UTC(2026, 8, 10, 17, 42), kind: "429", runsInHour: 412, intervalMs: 5_000, pass: "recommend" }] } });
+    render(<App queryPageState={async () => undefined} connectPlayer={() => null} />);
+    const line = await screen.findByText(/Bandcamp asked us to slow down/);
+    expect(line.textContent).toContain("412 calls in the hour");
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    await waitFor(() => expect(screen.queryByText(/Bandcamp asked us to slow down/)).toBeNull());
+  });
+});

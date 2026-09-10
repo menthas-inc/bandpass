@@ -6,7 +6,7 @@
 export const GRAPH_DB = "bandpass-graph";
 const VERSION = 1;
 
-export interface FanRow { fanId: number; slug: string; fetchedAt: number; items: Array<{ key: string; month: number | null }>; shared: number; source: "buyers" | "followed"; total?: number }
+export interface FanRow { fanId: number; slug?: string; fetchedAt: number; items: Array<{ key: string; month: number | null }>; shared: number; source: "buyers" | "followed"; total?: number }
 export interface FetchRow { fanId: number; fetchedAt: number; state: "ok" | "nodata" }
 export interface ItemRow { key: string; type: "a" | "t"; id: number; bandId: number; artId: number; title: string; artist: string; supporters: number; releasedAt?: number; seenAt: number }
 export interface ListenRow { id?: number; key: string; at: number; seconds: number; outcome: "ended" | "skipped"; followed?: "wishlist" | "purchase" | "none"; checkedAt?: number }
@@ -119,6 +119,16 @@ export class GraphStore {
       for (const k of dropItems) tx.objectStore("items").delete(k);
       await done(tx);
     }
+    return gone;
+  }
+  /** The Exploration level's cap (AC-3): fans beyond it go, lowest `shared` first then oldest, with the items only they referenced. Returns the evicted ids. */
+  async capFans(cap: number): Promise<number[]> {
+    const fans = await this.allFans();
+    if (fans.length <= cap) return [];
+    const order = fans.slice().sort((a, b) => a.shared - b.shared || a.fetchedAt - b.fetchedAt);
+    const gone = order.slice(0, fans.length - cap).map((f) => f.fanId);
+    await this.evict(gone);
+    await this.sweep(Number.POSITIVE_INFINITY);
     return gone;
   }
   async counts(): Promise<{ fans: number; items: number }> {

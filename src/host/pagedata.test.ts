@@ -12,6 +12,23 @@ function docWithBlob(value: string | null) {
   return win.document as unknown as Document;
 }
 
+describe("readLoggedInFanId (009)", () => {
+  it("reads identities.fan.id, falls back to the feed's fan_info, and is null when logged out or unreadable", async () => {
+    const { readLoggedInFanId } = await import("./pagedata");
+    const set = (blob: unknown) => { document.body.innerHTML = `<div id="pagedata"></div>`; document.getElementById("pagedata")!.setAttribute("data-blob", typeof blob === "string" ? blob : JSON.stringify(blob)); };
+    set({ identities: { fan: { id: 42, username: "x" } }, fan_info: { fan_id: 7 } });
+    expect(readLoggedInFanId(document)).toBe(42);
+    set({ fan_info: { fan_id: 7 } });
+    expect(readLoggedInFanId(document)).toBe(7);
+    set({ identities: { fan: null } });
+    expect(readLoggedInFanId(document)).toBeNull();
+    set("{nope");
+    expect(readLoggedInFanId(document)).toBeNull();
+    document.body.innerHTML = "";
+    expect(readLoggedInFanId(document)).toBeNull();
+  });
+});
+
 describe("readPageData", () => {
   it("projects only what Bandpass needs, from the isolated world", () => {
     const pd = readPageData(docWithBlob(blob))!;

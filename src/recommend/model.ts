@@ -2,7 +2,7 @@
 // (RP3β), fans by the same walk stopped after two steps with a size discount. Pure, deterministic
 // for a seed, no I/O; runs in the model worker and, for slice 0, in the feed tab. The gist and the
 // worked example are in the person's algorithm note of 2026-09-10.
-export interface FanRecord { fanId: number; slug: string; /** The fan's first page: item key and purchase month (yyyymm) or null. */ items: Array<{ key: string; month: number | null }>; total?: number }
+export interface FanRecord { fanId: number; slug?: string; /** The fan's first page: item key and purchase month (yyyymm) or null. */ items: Array<{ key: string; month: number | null }>; total?: number }
 export interface ItemRecord { key: string; type: "a" | "t"; id: number; bandId: number; artId: number; title: string; artist: string; supporters: number; releasedAt?: number }
 export interface Snapshot {
   fanId: number;
@@ -15,7 +15,7 @@ export interface Snapshot {
 }
 export interface GenerateSettings { what: "releases" | "fans" | "both"; taste: 0 | 1 | 2; seed: "all" | "90d"; recent: boolean; count: 20 | 50 }
 export interface ReleaseRec { key: string; score: number; neighbours: number; shared: number }
-export interface FanRec { fanId: number; slug: string; score: number; shared: number; total?: number; unowned: number }
+export interface FanRec { fanId: number; slug?: string; score: number; shared: number; total?: number; unowned: number }
 export interface GenerateResult { releases: ReleaseRec[]; fans: FanRec[]; score: { heldOut: number; recovered: number; k: number } | null; graph: { fans: number; items: number } }
 
 const BETA = [0, 0.5, 1] as const;
@@ -127,7 +127,7 @@ function fansFrom(s: Snapshot, g: Graph, seeds: Seeds, n: number): FanRec[] {
     const items = g.itemsOf[i]!;
     let shared = 0; for (const k of items) if (seedSet.has(k)) shared++;
     let unowned = 0; for (const k of g.pageOf[i]!) if (!mine.has(k)) unowned++;
-    out.push({ fanId: id, slug: rec.slug, score: a / Math.pow(items.length, GAMMA), shared, ...(rec.total !== undefined ? { total: rec.total } : {}), unowned });
+    out.push({ fanId: id, ...(rec.slug ? { slug: rec.slug } : {}), score: a / Math.pow(items.length, GAMMA), shared, ...(rec.total !== undefined ? { total: rec.total } : {}), unowned });
   }
   return out.sort((x, y) => y.score - x.score || x.fanId - y.fanId).slice(0, n);
 }

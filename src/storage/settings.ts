@@ -38,9 +38,12 @@ export async function getSettings(): Promise<Settings> {
   }
 }
 
-async function patch(p: Partial<Settings>): Promise<void> {
-  const current = await getSettings();
-  await browser.storage.local.set({ [KEY]: { ...current, ...p } satisfies Settings });
+// Patches queue behind one another so two switches pressed in one tick both land (009: the popup's two rows).
+let chain: Promise<void> = Promise.resolve();
+function patch(p: Partial<Settings>): Promise<void> {
+  const step = async () => { const current = await getSettings(); await browser.storage.local.set({ [KEY]: { ...current, ...p } satisfies Settings }); };
+  chain = chain.then(step, step);
+  return chain;
 }
 
 export const setEnabled = (enabled: boolean) => patch({ enabled });

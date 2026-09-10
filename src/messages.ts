@@ -27,7 +27,7 @@ const Id = z.number().check(z.int(), z.minimum(0), z.maximum(2 ** 53));
 const Short = z.string().check(z.maxLength(400));
 const ItemType = z.union([z.literal("a"), z.literal("t")]);
 /** A story key: `t123` or `a123` (a queued track carries its track's). */
-const StoryKey = z.string().check(z.regex(/^[at]\d{1,16}$/), z.maxLength(24));
+export const StoryKey = z.string().check(z.regex(/^[at]\d{1,16}$/), z.maxLength(24));
 /** A stream is either on Bandcamp's CDN or Bandcamp's own signed redirect to it (what the mobile release call hands out); the schema is the gate, not the caller. */
 const StreamUrl = z.string().check(z.regex(/^https:\/\/([a-z0-9-]+\.bcbits\.com\/[^\s"'<>]*|bandcamp\.com\/stream_redirect\?[^\s"'<>]*)$/), z.maxLength(2_000));
 
@@ -121,7 +121,7 @@ export type PopupView = z.infer<typeof PopupView>;
 // 009 recommendations: the graph rows the pass writes, the snapshot the model reads, the settings and the result.
 const Slug = z.string().check(z.regex(/^[a-z0-9_.-]{1,64}$/i));
 const Month = z.nullable(z.number().check(z.int(), z.minimum(190001), z.maximum(299912)));
-export const FanRowSchema = z.object({ fanId: Id, slug: Slug, fetchedAt: z.number(), items: z.array(z.object({ key: StoryKey, month: Month })).check(z.maxLength(40)), shared: z.number().check(z.minimum(0)), source: z.union([z.literal("buyers"), z.literal("followed")]), total: z.optional(Id) });
+export const FanRowSchema = z.object({ fanId: Id, /** Known from a supporter thumb or a follow list; a fan reached by id alone has none yet. */ slug: z.optional(Slug), fetchedAt: z.number(), items: z.array(z.object({ key: StoryKey, month: Month })).check(z.maxLength(40)), shared: z.number().check(z.minimum(0)), source: z.union([z.literal("buyers"), z.literal("followed")]), total: z.optional(Id) });
 export const ItemRowSchema = z.object({ key: StoryKey, type: ItemType, id: Id, bandId: Id, artId: Id, title: Short, artist: Short, supporters: Id, releasedAt: z.optional(z.number()), seenAt: z.number() });
 export const FetchRowSchema = z.object({ fanId: Id, fetchedAt: z.number(), state: z.union([z.literal("ok"), z.literal("nodata")]) });
 export const ListenRowSchema = z.object({ id: z.optional(z.number()), key: StoryKey, at: z.number(), seconds: z.number().check(z.minimum(0)), outcome: z.union([z.literal("ended"), z.literal("skipped")]), followed: z.optional(z.union([z.literal("wishlist"), z.literal("purchase"), z.literal("none")])), checkedAt: z.optional(z.number()) });
@@ -131,13 +131,13 @@ export const SnapshotSchema = z.object({
   fanId: Id, owned: z.array(StoryKey), purchasedAt: z.record(z.string(), z.number()), wished: z.array(StoryKey), followed: z.array(Id),
   negatives: z.object({ items: z.array(StoryKey), fans: z.array(Id) }),
   buyers: z.record(z.string(), z.array(Id)),
-  fans: z.array(z.object({ fanId: Id, slug: Slug, items: z.array(z.object({ key: StoryKey, month: Month })), total: z.optional(Id) })).check(z.maxLength(20_000)),
+  fans: z.array(z.object({ fanId: Id, slug: z.optional(Slug), items: z.array(z.object({ key: StoryKey, month: Month })), total: z.optional(Id) })).check(z.maxLength(20_000)),
   items: z.record(z.string(), z.object({ key: StoryKey, type: ItemType, id: Id, bandId: Id, artId: Id, title: Short, artist: Short, supporters: Id, releasedAt: z.optional(z.number()) })),
 });
 export type SnapshotMessage = z.infer<typeof SnapshotSchema>;
 export const GenerateResultSchema = z.object({
   releases: z.array(z.object({ key: StoryKey, score: z.number(), neighbours: Id, shared: Id })).check(z.maxLength(100)),
-  fans: z.array(z.object({ fanId: Id, slug: Slug, score: z.number(), shared: Id, total: z.optional(Id), unowned: Id })).check(z.maxLength(100)),
+  fans: z.array(z.object({ fanId: Id, slug: z.optional(Slug), score: z.number(), shared: Id, total: z.optional(Id), unowned: Id })).check(z.maxLength(100)),
   score: z.nullable(z.object({ heldOut: Id, recovered: Id, k: Id })),
   graph: z.object({ fans: Id, items: Id }),
 });
@@ -157,8 +157,8 @@ export const FeedToWorker = z.discriminatedUnion("type", [
   z.object({ type: z.literal("command"), command: PlayerCommand }),
   z.object({ type: z.literal("hostPlaying") }),
   // 009: the pass writes the graph through the worker (a content script sees the host's IndexedDB, not ours); the block asks for a Generate.
-  z.object({ type: z.literal("graphWrite"), fans: z.optional(z.array(FanRowSchema).check(z.maxLength(50))), items: z.optional(z.array(ItemRowSchema).check(z.maxLength(200))), fetch: z.optional(FetchRowSchema), listen: z.optional(ListenRowSchema) }),
-  z.object({ type: z.literal("graphRead"), kind: z.union([z.literal("snapshot"), z.literal("fetchStates"), z.literal("counts")]), requestId: Id, fanId: z.optional(Id) }),
+  z.object({ type: z.literal("graphWrite"), fans: z.optional(z.array(FanRowSchema).check(z.maxLength(50))), items: z.optional(z.array(ItemRowSchema).check(z.maxLength(200))), fetch: z.optional(FetchRowSchema), listen: z.optional(ListenRowSchema), /** The Exploration level's cap: fans beyond it go, lowest shared first (AC-3). */ fanCap: z.optional(Id) }),
+  z.object({ type: z.literal("graphRead"), kind: z.union([z.literal("snapshot"), z.literal("fetchStates"), z.literal("fans"), z.literal("counts")]), requestId: Id, fanId: z.optional(Id) }),
   z.object({ type: z.literal("generate"), fanId: Id, settings: GenerateSettingsSchema }),
   z.object({ type: z.literal("cancelGenerate") }),
   z.object({ type: z.literal("forget") }),
@@ -171,7 +171,7 @@ export const WorkerToFeed = z.discriminatedUnion("type", [
   z.object({ type: z.literal("position"), position: z.number(), buffered: z.number(), duration: z.number() }),
   z.object({ type: z.literal("needItem"), key: StoryKey, itemType: ItemType, id: Id, bandId: Id, startTrackId: Id }),
   // 009
-  z.object({ type: z.literal("graph"), requestId: Id, snapshot: z.optional(SnapshotSchema), fetchStates: z.optional(z.array(FetchRowSchema)), counts: z.optional(z.object({ fans: Id, items: Id })) }),
+  z.object({ type: z.literal("graph"), requestId: Id, snapshot: z.optional(SnapshotSchema), fetchStates: z.optional(z.array(FetchRowSchema)), fans: z.optional(z.array(z.object({ fanId: Id, shared: z.number(), fetchedAt: z.number(), source: z.union([z.literal("buyers"), z.literal("followed")]) }))), counts: z.optional(z.object({ fans: Id, items: Id })) }),
   z.object({ type: z.literal("generateState"), state: GenerateState, progress: z.optional(z.object({ done: Id, of: Id })) }),
   z.object({ type: z.literal("forgotten"), bytes: z.number() }),
 ]);
@@ -214,10 +214,13 @@ export type HostToWorker = z.infer<typeof HostToWorker>;
 export const PopupToWorker = z.discriminatedUnion("type", [
   z.object({ type: z.literal("subscribe") }),
   z.object({ type: z.literal("command"), command: z.union([z.literal("pause"), z.literal("resume")]) }),
+  /** 009 AC-5: Forget collected data, after the popup's inline confirmation. */
+  z.object({ type: z.literal("forget") }),
 ]);
 export type PopupToWorker = z.infer<typeof PopupToWorker>;
 export const WorkerToPopup = z.discriminatedUnion("type", [
   z.object({ type: z.literal("state"), view: z.nullable(PopupView) }),
+  z.object({ type: z.literal("forgotten"), bytes: z.number() }),
 ]);
 export type WorkerToPopup = z.infer<typeof WorkerToPopup>;
 

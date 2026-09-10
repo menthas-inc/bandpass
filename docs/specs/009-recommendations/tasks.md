@@ -25,7 +25,7 @@ Ordered. Each task names the failing test it starts with (QUAL-3), the acceptanc
 - [x] **B1** Graph store. Tests: `graphStore.test.ts` (fake-indexeddb) round-trips a fan, keeps `fetches` after eviction, evicts lowest `shared` then oldest down to 80 percent, drops unreferenced items, caps and ages the listen log, and `forget()` leaves no store. AC-4, AC-5. BP-8.
 - [x] **B2** Messages and relay. Tests: `messages.test.ts` validates the new schemas and rejects an oversize snapshot; `worker/player.test.ts` admits `graphWrite`/`graphRead`/`generate` only from own-id ports and answers `graphRead` with a snapshot from the store and the `collectors:` records. AC-19.
 - [x] **B3** Listen log hook. Test: `worker/player.test.ts` writes a `listen` row on `playedSeen` and on skip/ended, and the look-forward marks `followed` from the collection cache after seven days. AC-4.
-- [~] **B4** Pass, phases and pacing. Tests: `pass.test.ts` with fake adapters and clock: `summary` reads dates and the person's following fans; `buyers` asks the collectors task for owned keys most recent first, one page, skipping fresh records; `fans` ranks the frontier by shared, takes at most the level's per-item limit, stops at its cap and replaces only a lower `shared`; a lowered level evicts to its cap at the next tick; `followed` fires only for `shared ≥ close`, count 10, never at Light, never re-expands; `refresh` picks the oldest past 30 days; five seconds between calls; `budget` at 400; `rate-limited` writes `ratelimit` and stops; `changed` after three shape failures; `nodata` for a private fan lasts 90 days; engaged items fold in; `other-tab` when the `pass` record is held; a `following` kind pre-empts. AC-2, AC-3, AC-13. Background defaults.
+- [x] **B4** Pass, phases and pacing. Tests: `pass.test.ts` with fake adapters and clock: `summary` reads dates and the person's following fans; `buyers` asks the collectors task for owned keys most recent first, one page, skipping fresh records; `fans` ranks the frontier by shared, takes at most the level's per-item limit, stops at its cap and replaces only a lower `shared`; a lowered level evicts to its cap at the next tick; `followed` fires only for `shared ≥ close`, count 10, never at Light, never re-expands; `refresh` picks the oldest past 30 days; five seconds between calls; `budget` at 400; `rate-limited` writes `ratelimit` and stops; `changed` after three shape failures; `nodata` for a private fan lasts 90 days; engaged items fold in; `other-tab` when the `pass` record is held; a `following` kind pre-empts. AC-2, AC-3, AC-13. Background defaults.
 - [x] **B5** Generate command. Tests: `worker/player.test.ts` sends `model: generate` to the offscreen port with the snapshot and negatives, holds the offscreen document open for the run, writes `recommend:result:<fanId>` on `modelResult`, keeps the old result on `failed`, broadcasts `generateState`, and `cancelGenerate` works. AC-6, AC-10. BP-8.
 
 ## Offscreen: the model worker
@@ -43,12 +43,12 @@ Ordered. Each task names the failing test it starts with (QUAL-3), the acceptanc
 
 ## Options page
 
-- **X1** Exploration. Test: `options/App.test.tsx` renders the Recommendations section with the stepped control at Normal, each level's cost line, writes the setting on press, and reads a stored level back. AC-3a.
+- [x] **X1** Exploration. Test: `options/App.test.tsx` renders the Recommendations section with the stepped control at Normal, each level's cost line, writes the setting on press, and reads a stored level back. AC-3a.
 
 ## Popup
 
-- **P1** Switches. Test: `popup/App.test.tsx` renders both switches off by default and writes settings. AC-1.
-- **P2** Forget and the event line. Tests: `App.test.tsx` shows the inline confirm with the size, sends `forget`, shows the freed size; shows the last `ratelimit` event with Dismiss. AC-5, AC-13. `graphStore.test.ts` asserts nothing of the feature's namespaces remains after `forget`.
+- [x] **P1** Switches. Test: `popup/App.test.tsx` renders both switches off by default and writes settings. AC-1.
+- [x] **P2** Forget and the event line. Tests: `App.test.tsx` shows the inline confirm with the size, sends `forget`, shows the freed size; shows the last `ratelimit` event with Dismiss. AC-5, AC-13. `graphStore.test.ts` asserts nothing of the feature's namespaces remains after `forget`.
 
 ## Hygiene and gates
 

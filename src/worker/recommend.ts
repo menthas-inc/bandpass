@@ -7,10 +7,10 @@ import { readCollection } from "../feed/collectionCache";
 import { allCollectors } from "../feed/collectorsStore";
 import { GraphStore, type ListenRow } from "../recommend/graphStore";
 import { SCHEDULER } from "../scheduler/config";
-import type { FeedToWorker, GenerateResultMessage, GenerateSettings, SnapshotMessage, WorkerToFeed, WorkerToOffscreen } from "../messages";
+import type { FeedToWorker, GenerateResultMessage, GenerateSettings, SnapshotMessage, WorkerToFeed, WorkerToOffscreen, WorkerToPopup } from "../messages";
 import * as z from "zod/mini";
 
-export interface HubDeps { store(): Promise<GraphStore>; toOffscreen(m: WorkerToOffscreen): Promise<void>; broadcastFeeds(m: WorkerToFeed): void; now(): number; budgetBytes?: number }
+export interface HubDeps { store(): Promise<GraphStore>; toOffscreen(m: WorkerToOffscreen): Promise<void>; broadcastFeeds(m: WorkerToFeed): void; broadcastPopups?(m: WorkerToPopup): void; now(): number; budgetBytes?: number }
 interface PortOut { postMessage(m: unknown): void }
 export type TrackEvent = { kind: "tick"; key: string; position: number } | { kind: "seen"; key: string } | { kind: "ended"; key: string };
 
@@ -78,12 +78,17 @@ export class RecommendHub {
     for (const f of m.fans ?? []) await s.putFan(f);
     if (m.fetch) await s.putFetch(m.fetch.fanId, m.fetch.fetchedAt, m.fetch.state);
     if (m.listen) await s.putListen(m.listen, { cap: SCHEDULER.listenCap, maxAgeMs: SCHEDULER.listenMaxAgeMs });
-    if (m.fans?.length) { const gone = await s.sweep(this.d.budgetBytes ?? SCHEDULER.graphBudgetBytes); if (gone.length) debug(`evicted ${gone.length} fans`); }
+    if (m.fans?.length) {
+      const capped = m.fanCap !== undefined ? await s.capFans(m.fanCap) : [];
+      const gone = await s.sweep(this.d.budgetBytes ?? SCHEDULER.graphBudgetBytes);
+      if (capped.length || gone.length) debug(`evicted ${capped.length + gone.length} fans`);
+    }
   }
   private async read(port: PortOut, m: Extract<FeedToWorker, { type: "graphRead" }>): Promise<void> {
     const s = await this.d.store();
     const out: WorkerToFeed = { type: "graph", requestId: m.requestId };
     if (m.kind === "fetchStates") out.fetchStates = await s.allFetches();
+    else if (m.kind === "fans") out.fans = (await s.allFans()).map((f) => ({ fanId: f.fanId, shared: f.shared, fetchedAt: f.fetchedAt, source: f.source }));
     else if (m.kind === "counts") out.counts = await s.counts();
     else if (m.fanId !== undefined) out.snapshot = await this.snapshot(m.fanId);
     try { port.postMessage(out); } catch { /* tab gone */ }
@@ -97,7 +102,7 @@ export class RecommendHub {
     const c = await readCollection(fanId, this.d.now());
     const buyers: Record<string, number[]> = {};
     for (const [k, v] of await allCollectors(this.d.now())) buyers[k] = v.fanIds;
-    const fans = (await s.allFans()).map((f) => ({ fanId: f.fanId, slug: f.slug, items: f.items, ...(f.total !== undefined ? { total: f.total } : {}) }));
+    const fans = (await s.allFans()).map((f) => ({ fanId: f.fanId, ...(f.slug ? { slug: f.slug } : {}), items: f.items, ...(f.total !== undefined ? { total: f.total } : {}) }));
     const items: SnapshotMessage["items"] = {};
     for (const i of await s.allItems()) items[i.key] = { key: i.key, type: i.type, id: i.id, bandId: i.bandId, artId: i.artId, title: i.title, artist: i.artist, supporters: i.supporters, ...(i.releasedAt !== undefined ? { releasedAt: i.releasedAt } : {}) };
     return { fanId, owned: c?.owned ?? [], purchasedAt: c?.purchasedAt ?? {}, wished: c?.wishlisted ?? [], followed: c?.following ?? [], negatives: await this.negatives(fanId), buyers, fans, items };
@@ -142,5 +147,6 @@ export class RecommendHub {
     } catch (e) { debug(`forget keys failed: ${(e as Error).name}`); }
     await s.forget();
     this.d.broadcastFeeds({ type: "forgotten", bytes });
+    this.d.broadcastPopups?.({ type: "forgotten", bytes });
   }
 }

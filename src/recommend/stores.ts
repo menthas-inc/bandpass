@@ -1,0 +1,106 @@
+// The feature's small `chrome.storage.local` stores (009): the pass cursor (with the engaged notes
+// the wiring appends), the negatives, the result (validated on read, AC-10), the rate-limit events
+// (counts and times only, AC-13) and the cross-tab pass record shared with 008's pass. All under
+// the never-sync registry; Forget removes every `recommend:` key and `ratelimit`.
+import * as z from "zod/mini";
+import { browser } from "wxt/browser";
+import { GenerateSettingsSchema, StoryKey as Key } from "../messages";
+import type { PassCursor, RateLimitEvent } from "./pass";
+
+const Id = z.number().check(z.int(), z.minimum(0));
+const Slug = z.string().check(z.regex(/^[a-z0-9_.-]{1,64}$/i));
+
+// ---- the pass cursor ----
+const CursorSchema = z.object({ phase: z.union([z.literal("buyers"), z.literal("fans"), z.literal("followed"), z.literal("refresh")]), engaged: z.array(Key).check(z.maxLength(500)), followedDone: z.array(Id).check(z.maxLength(20_000)), takenPerItem: z.record(z.string(), Id), startedAt: z.number(), lastTickAt: z.number() });
+const CURSOR = (fanId: number) => `recommend:pass:${fanId}`;
+export async function readCursor(fanId: number): Promise<PassCursor | null> {
+  try { const p = CursorSchema.safeParse((await browser.storage.local.get(CURSOR(fanId)))[CURSOR(fanId)]); return p.success ? p.data : null; } catch { return null; }
+}
+export async function writeCursor(fanId: number, c: PassCursor): Promise<void> {
+  await browser.storage.local.set({ [CURSOR(fanId)]: { ...c, engaged: c.engaged.slice(-500), followedDone: c.followedDone.slice(-20_000) } });
+}
+/** An item the person played past the seen mark, wishlisted or bought: its buyers join the graph at the next tick (AC-3). */
+export async function noteEngaged(fanId: number, key: string, now = Date.now()): Promise<void> {
+  if (!Key.safeParse(key).success) return;
+  const c = (await readCursor(fanId)) ?? { phase: "buyers" as const, engaged: [], followedDone: [], takenPerItem: {}, startedAt: now, lastTickAt: now };
+  if (c.engaged.includes(key)) return;
+  await writeCursor(fanId, { ...c, engaged: [...c.engaged, key] });
+}
+
+// ---- negatives ----
+const NegativesSchema = z.object({ writtenAt: z.number(), items: z.array(Key).check(z.maxLength(2_000)), fans: z.array(Id).check(z.maxLength(2_000)) });
+const NEG = (fanId: number) => `recommend:negatives:${fanId}`;
+export async function readNegatives(fanId: number): Promise<{ items: string[]; fans: number[] }> {
+  try { const p = NegativesSchema.safeParse((await browser.storage.local.get(NEG(fanId)))[NEG(fanId)]); return p.success ? { items: p.data.items, fans: p.data.fans } : { items: [], fans: [] }; } catch { return { items: [], fans: [] }; }
+}
+type Negative = { item: string } | { fan: number };
+async function patchNegatives(fanId: number, fn: (n: { items: string[]; fans: number[] }) => { items: string[]; fans: number[] }, now: number): Promise<void> {
+  const next = fn(await readNegatives(fanId));
+  await browser.storage.local.set({ [NEG(fanId)]: { writtenAt: now, items: next.items.slice(-2_000), fans: next.fans.slice(-2_000) } });
+}
+export const addNegative = (fanId: number, n: Negative, now = Date.now()) => patchNegatives(fanId, (cur) => ("item" in n ? { ...cur, items: cur.items.includes(n.item) ? cur.items : [...cur.items, n.item] } : { ...cur, fans: cur.fans.includes(n.fan) ? cur.fans : [...cur.fans, n.fan] }), now);
+export const removeNegative = (fanId: number, n: Negative, now = Date.now()) => patchNegatives(fanId, (cur) => ("item" in n ? { ...cur, items: cur.items.filter((k) => k !== n.item) } : { ...cur, fans: cur.fans.filter((f) => f !== n.fan) }), now);
+export async function clearNegatives(fanId: number): Promise<void> { await browser.storage.local.remove(NEG(fanId)); }
+
+// ---- the result ----
+export const ResultSchema = z.object({
+  v: z.literal(1), generatedAt: z.number(), settings: GenerateSettingsSchema,
+  graph: z.object({ fans: Id, items: Id, extendedAt: z.number() }),
+  score: z.nullable(z.object({ heldOut: Id, recovered: Id, k: Id })),
+  releases: z.array(z.object({ key: Key, score: z.number(), neighbours: Id, shared: Id })).check(z.maxLength(100)),
+  fans: z.array(z.object({ fanId: Id, slug: z.optional(Slug), score: z.number(), shared: Id, total: z.optional(Id), unowned: Id })).check(z.maxLength(100)),
+});
+export type ResultRecord = z.infer<typeof ResultSchema>;
+const RESULT = (fanId: number) => `recommend:result:${fanId}`;
+export async function readResult(fanId: number): Promise<ResultRecord | null> {
+  try { const p = ResultSchema.safeParse((await browser.storage.local.get(RESULT(fanId)))[RESULT(fanId)]); return p.success ? p.data : null; } catch { return null; }
+}
+export function onResultChanged(fanId: number, cb: () => void): () => void {
+  const listener = (changes: Record<string, unknown>, area: string) => { if (area === "local" && RESULT(fanId) in changes) cb(); };
+  browser.storage.onChanged.addListener(listener);
+  return () => { try { browser.storage.onChanged.removeListener(listener); } catch { /* gone */ } };
+}
+
+// ---- rate-limit events ----
+const EventSchema = z.object({ at: z.number(), kind: z.union([z.literal("429"), z.literal("network"), z.literal("changed")]), runsInHour: Id, intervalMs: Id, pass: z.union([z.literal("recommend"), z.literal("following")]) });
+const RateSchema = z.object({ events: z.array(EventSchema).check(z.maxLength(20)), dismissedAt: z.optional(z.number()) });
+const RATE = "ratelimit";
+export async function recordRateLimit(ev: RateLimitEvent): Promise<void> {
+  const cur = await readRaw();
+  await browser.storage.local.set({ [RATE]: { events: [ev, ...cur.events].slice(0, 20), ...(cur.dismissedAt !== undefined ? { dismissedAt: cur.dismissedAt } : {}) } });
+}
+async function readRaw(): Promise<z.infer<typeof RateSchema>> {
+  try { const p = RateSchema.safeParse((await browser.storage.local.get(RATE))[RATE]); return p.success ? p.data : { events: [] }; } catch { return { events: [] }; }
+}
+/** The events newest first, and the newest one not yet dismissed (the popup's line, AC-13). */
+export async function readRateLimits(): Promise<{ events: RateLimitEvent[]; undismissed: RateLimitEvent | null }> {
+  const r = await readRaw();
+  const newest = r.events[0] ?? null;
+  return { events: r.events, undismissed: newest && (r.dismissedAt === undefined || newest.at > r.dismissedAt) ? newest : null };
+}
+export async function dismissRateLimit(at: number): Promise<void> {
+  const r = await readRaw();
+  await browser.storage.local.set({ [RATE]: { events: r.events, dismissedAt: at } });
+}
+
+// ---- the cross-tab pass record ----
+const PassSchema = z.object({ holder: z.string(), heartbeatAt: z.number(), startedAt: z.number(), fanId: Id, kind: z.union([z.literal("recommend"), z.literal("following")]) });
+const PASS = "pass";
+const DEAD_MS = 45_000;
+export async function claimPass(p: { holder: string; fanId: number; kind: "recommend" | "following" }, now = Date.now()): Promise<"ok" | "other-tab"> {
+  try {
+    const cur = PassSchema.safeParse((await browser.storage.local.get(PASS))[PASS]);
+    if (cur.success && cur.data.holder !== p.holder && now - cur.data.heartbeatAt < DEAD_MS) {
+      // A person-pressed pass (008's Look up) pre-empts this one; a background pass never pre-empts.
+      if (!(p.kind === "following" && cur.data.kind === "recommend")) return "other-tab";
+    }
+    await browser.storage.local.set({ [PASS]: { holder: p.holder, heartbeatAt: now, startedAt: cur.success && cur.data.holder === p.holder ? cur.data.startedAt : now, fanId: p.fanId, kind: p.kind } });
+    return "ok";
+  } catch { return "other-tab"; }
+}
+export async function heartbeatPass(holder: string, now = Date.now()): Promise<void> {
+  try { const cur = PassSchema.safeParse((await browser.storage.local.get(PASS))[PASS]); if (cur.success && cur.data.holder === holder) await browser.storage.local.set({ [PASS]: { ...cur.data, heartbeatAt: now } }); } catch { /* gone */ }
+}
+export async function releasePass(holder: string): Promise<void> {
+  try { const cur = PassSchema.safeParse((await browser.storage.local.get(PASS))[PASS]); if (cur.success && cur.data.holder === holder) await browser.storage.local.remove(PASS); } catch { /* gone */ }
+}

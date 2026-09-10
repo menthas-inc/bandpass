@@ -26,7 +26,7 @@ export interface PortLike {
   disconnect?(): void;
 }
 /** 009: what the player needs of the recommendations hub (src/worker/recommend.ts), by shape so the tests can stub it. */
-export interface RecommendLike { onFeed(port: PortLike, m: FeedToWorker): boolean; onOffscreen(m: OffscreenToWorker): boolean; track(ev: { kind: "tick"; key: string; position: number } | { kind: "seen"; key: string } | { kind: "ended"; key: string }): void }
+export interface RecommendLike { onFeed(port: { postMessage(m: unknown): void }, m: FeedToWorker): boolean; onOffscreen(m: OffscreenToWorker): boolean; track(ev: { kind: "tick"; key: string; position: number } | { kind: "seen"; key: string } | { kind: "ended"; key: string }): void }
 export interface WorkerDeps {
   ownId: string;
   ensureOffscreen(): Promise<void>;
@@ -238,8 +238,11 @@ export class PlayerWorker {
   // ---- popup ----
   private async onPopup(m: PopupToWorker): Promise<void> {
     if (m.type === "subscribe") { this.broadcastPopups(); return; }
+    if (m.type === "forget") { this.recommend?.onFeed({ postMessage: () => undefined }, { type: "forget" }); return; }
     await this.command({ command: m.command });
   }
+  /** 009: the hub tells every popup what Forget freed. */
+  sendPopups(m: WorkerToPopup): void { for (const p of this.popups) { try { p.postMessage(m); } catch { this.popups.delete(p); } } }
 
   // ---- commands ----
   private async command(c: PlayerCommand): Promise<void> {

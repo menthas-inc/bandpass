@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { fanIdOf, rememberFans, resetFanDirectory } from "./fanDirectory";
+import { fanIdOf, rememberFans, resetFanDirectory, slugOf } from "./fanDirectory";
 
 describe("the page session's fan directory (2026-09-10)", () => {
   beforeEach(() => resetFanDirectory());
@@ -13,5 +13,14 @@ describe("the page session's fan directory (2026-09-10)", () => {
     expect(fanIdOf(null)).toBeUndefined();
     resetFanDirectory();
     expect(fanIdOf("somefan")).toBeUndefined();
+  });
+});
+
+describe("slugOf (009)", () => {
+  it("answers the slug for a remembered id and nothing for an unknown one", () => {
+    resetFanDirectory();
+    rememberFans([{ id: 5, slug: "Five" }]);
+    expect(slugOf(5)).toBe("five");
+    expect(slugOf(6)).toBeUndefined();
   });
 });

@@ -12,6 +12,8 @@ import { startFanPage, type FanPageHandles } from "../wishlist/wiring";
 import { isDiscoverUrl, readDiscoverContext } from "../host/discover";
 import { startDiscover, type DiscoverHandles } from "../discover/wiring";
 import { watchHostAudio } from "../player/hostWatch";
+import { readLoggedInFanId } from "../host/pagedata";
+import { startCollecting, type CollectHandle, type CollectOptions } from "../recommend/collect";
 
 export interface Controller {
   state(): PageState;
@@ -46,7 +48,12 @@ export function alive(): boolean {
   try { return Boolean(browser.runtime?.id); } catch { return false; }
 }
 
-export async function startBandpass(doc: Document, loc: URL | Location, getURL: (p: string) => string): Promise<Controller> {
+export interface StartHooks {
+  /** 009: the collection pass driver; tests hand in a fake. */
+  startCollecting?: (o: CollectOptions) => CollectHandle;
+}
+
+export async function startBandpass(doc: Document, loc: URL | Location, getURL: (p: string) => string, hooks: StartHooks = {}): Promise<Controller> {
   // Whoever ran here before us goes first; then we listen for whoever comes after.
   try { doc.dispatchEvent(new CustomEvent(HANDOVER_EVENT)); } catch { /* fine */ }
   // One attribute naming the build, so a person or a driver can tell which build a page runs.
@@ -72,6 +79,17 @@ export async function startBandpass(doc: Document, loc: URL | Location, getURL: 
   } catch (e) { debug(`no message channel: ${(e as Error).name}`); }
 
   const controller: Controller = { state: () => state(), stop: cleanup };
+
+  // 009: any apex bandcamp.com tab with a logged-in fan may run the collection pass; the driver watches the switches itself.
+  try {
+    const host = (loc as URL).host ?? (loc as Location).host;
+    const fanId = host === "bandcamp.com" ? readLoggedInFanId(doc) : null;
+    if (fanId !== null) {
+      const holder = `pass-${Math.random().toString(36).slice(2, 10)}`;
+      const collecting = (hooks.startCollecting ?? startCollecting)({ fanId, holder });
+      cleanups.push(() => collecting.stop());
+    }
+  } catch (e) { debug(`collect not started: ${(e as Error).name}`); }
 
   try {
     // The discover page (007): the layout, the cards and the player, joined to the page's own results call.

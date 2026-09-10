@@ -9,7 +9,7 @@ Status: draft 2026-09-10, from the revised feature spec (gate passed). Grounded 
 - **Host page** (the feed): a fan adapter and a widened collection adapter; the pass (walk-shaped, in the tab); the Fans like you order in the rail (slice 0); the Recommendations rail row and `RecommendPanel`; the `RecommendBlock` root above the story list with `RecCard` and `FanRow`; the listen-log hook on the player's seen event; the fan follow write.
 - **Background** (the worker): the graph store's writer (IndexedDB is the extension origin's, so the content script writes through the worker); the Generate command; the offscreen document's second reason and the model worker's relay; the results record.
 - **Offscreen**: a dedicated `Worker` (`model.worker.ts`) that reads the graph through the worker's port relay, runs the model and returns ranked lists.
-- **Popup**: two switches, Forget with its inline confirmation, the last rate-limit event line.
+- **Popup**: two switches, Forget with its inline confirmation (the size read from the graph store, the command sent over the popup port and answered with what was freed), the last rate-limit event line.
 - **Options page** (`src/options/App.tsx`): a Recommendations section with the Exploration stepped control, each level with its one-line cost, read and written through `settings`.
 - **Server**: none.
 
@@ -29,7 +29,7 @@ Status: draft 2026-09-10, from the revised feature spec (gate passed). Grounded 
 
 All local, never synced, never sent. **The never-sync registry** (`src/storage/registry.ts`, new): one exported list of `chrome.storage.local` key prefixes and IndexedDB database names that 006 must skip; a test enumerates every `browser.storage.local.set` key prefix and every `indexedDB.open` name in `src/` and fails when one is missing from the registry or the migration list. This feature registers everything below; the 003 and 008 stores are added to the same registry in this change (they are declared local-only in `docs/tech/decisions.md` and enforced nowhere today).
 
-**IndexedDB `bandpass-graph`** (extension origin; opened only in the worker and the model worker, never in a content script; version 1; `unlimitedStorage` already granted):
+**IndexedDB `bandpass-graph`** (extension origin; written only by the worker; the popup opens it read-only for Forget's size line; never a content script; version 1; `unlimitedStorage` already granted):
 
 - `fans` keyed by `fanId: number`: `{ fanId, slug: string (^[a-z0-9_.-]{1,64}$), fetchedAt: number, items: Array<{ key: string (^[at]\d{1,16}$), month: number (yyyymm, from `purchased`), owned: true }>, shared: number (items in common with the person at write time), source: "buyers" | "followed" }`. At most 20 items per record. Index `shared`, index `fetchedAt`.
 - `fetches` keyed by `fanId`: `{ fanId, fetchedAt, state: "ok" | "nodata" }`. Survives eviction of the `fans` record; `nodata` lasts 90 days, `ok` 30. This is the freshness window (AC-2, AC-4).

@@ -1,0 +1,123 @@
+// The pass driver (009): runs the collection pass in this tab whenever Collect, background work
+// and Bandpass are all on, waits after each stop for as long as the stop deserves, and cancels
+// the moment a switch goes off. Any apex bandcamp.com tab may hold it; the pass record in storage
+// keeps it to one tab at a time. Wires the real adapters, stores and scheduler into the pass.
+import { browser } from "wxt/browser";
+import { collection } from "../feed/collectionCache";
+import { getCollectors, putCollectors } from "../feed/collectorsStore";
+import { rememberFans, slugOf } from "../feed/fanDirectory";
+import { fetchFanPage, fetchFollowingFans } from "../host/fan";
+import { fetchCollectors } from "../host/supporters";
+import { SCHEDULER } from "../scheduler/config";
+import { claimLease, releaseLease } from "../scheduler/lease";
+import { nextRunAt, recordFailure, recordRun } from "../scheduler/queue";
+import { readState, updateState } from "../scheduler/store";
+import { getSettings, onSettingsChanged, type Settings } from "../storage/settings";
+import { GraphClient } from "./client";
+import { runPass, type PassDeps, type PassProgress, type PassResult, type PassStop } from "./pass";
+import { claimPass, heartbeatPass, readCursor, recordRateLimit, releasePass, writeCursor } from "./stores";
+
+const HOUR = 3_600_000;
+function debug(message: string): void { if (import.meta.env.DEV) console.debug(`[bandpass] collect: ${message}`); }
+
+/** How long to wait after a stop before the next run; null ends the loop until the next page load. */
+export function waitAfter(stop: PassStop): number | null {
+  switch (stop) {
+    case "budget": case "rate-limited": return HOUR;
+    case "network": return 10 * 60_000;
+    case "other-tab": return 60_000;
+    case "done": return 30 * 60_000;
+    default: return null;
+  }
+}
+
+export interface CollectOptions {
+  fanId: number; holder: string;
+  /** The pass itself; the default wires the real adapters. Tests hand in a fake. */
+  run?: (o: { signal: AbortSignal; report(p: PassProgress): void }) => Promise<PassResult>;
+  onProgress?(p: PassProgress | null): void;
+  client?: GraphClient;
+  isVisible?(): boolean;
+}
+export interface CollectHandle { stop(): void; running(): boolean }
+
+/** The real dependencies of the pass for this tab. */
+export function buildPassDeps(o: { fanId: number; holder: string; signal: AbortSignal; client: GraphClient; isVisible?(): boolean; report(p: PassProgress): void }): PassDeps {
+  const now = () => Date.now();
+  return {
+    fanId: o.fanId, holder: o.holder, signal: o.signal,
+    isVisible: o.isVisible ?? (() => document.visibilityState === "visible"), now,
+    explore: () => cachedSettings?.recommendExplore ?? "normal",
+    collection: () => collection(o.fanId),
+    collectors: {
+      get: (key) => getCollectors(key),
+      fetch: async (key) => {
+        const type = key[0] as "a" | "t"; const id = Number(key.slice(1));
+        const r = await fetchCollectors(type, id, { pageCap: 1 });
+        if (r.ok) { rememberFans(r.value.fans ?? []); await putCollectors(key, r.value); }
+        return r;
+      },
+    },
+    slugOf,
+    fetchFanPage: (fanId) => fetchFanPage(fanId, null),
+    fetchFollowingFans: (fanId, count) => fetchFollowingFans(fanId, null, count),
+    graph: {
+      fetchStates: async () => (await o.client.read("fetchStates"))?.fetchStates ?? [],
+      fans: async () => (await o.client.read("fans"))?.fans ?? [],
+      write: (m) => o.client.write(m),
+    },
+    cursor: { read: () => readCursor(o.fanId), write: (c) => writeCursor(o.fanId, c) },
+    scheduler: {
+      claim: () => claimLease(o.holder, now()),
+      release: () => releaseLease(o.holder),
+      runsInHour: async () => { const s = await readState(); const t = now(); return s.runs.filter((r) => t - r < HOUR).length; },
+      recordRun: async () => { await updateState((s) => recordRun(s, now())); },
+      recordFailure: async (f) => { await updateState((s) => recordFailure(s, "recommend", now(), f)); },
+      nextRunAt: async () => nextRunAt(await readState(), now()),
+      queued: async () => (await readState()).queue.length,
+    },
+    pass: { claim: () => claimPass({ holder: o.holder, fanId: o.fanId, kind: "recommend" }, now()), heartbeat: () => heartbeatPass(o.holder, now()), release: () => releasePass(o.holder) },
+    onRateLimit: (ev) => recordRateLimit(ev),
+    report: o.report,
+  };
+}
+
+let cachedSettings: Settings | null = null;
+
+export function startCollecting(o: CollectOptions): CollectHandle {
+  const client = o.client ?? new GraphClient();
+  let ctl: AbortController | null = null;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let stopped = false;
+  let wanted = false;
+  const run = o.run ?? ((r) => runPass(buildPassDeps({ fanId: o.fanId, holder: o.holder, signal: r.signal, client, ...(o.isVisible ? { isVisible: o.isVisible } : {}), report: r.report })));
+
+  const clearTimer = () => { if (timer) { clearTimeout(timer); timer = null; } };
+  const loop = async (): Promise<void> => {
+    if (stopped || !wanted || ctl) return;
+    const c = new AbortController(); ctl = c;
+    let result: PassResult;
+    try { result = await run({ signal: c.signal, report: (p) => o.onProgress?.(p) }); }
+    catch (e) { debug(`pass threw: ${(e as Error).name}`); result = { stopped: "network", calls: 0 }; }
+    finally { if (ctl === c) ctl = null; o.onProgress?.(null); }
+    if (stopped || !wanted || c.signal.aborted) return;
+    const wait = waitAfter(result.stopped);
+    if (wait === null) { debug(`pass ended: ${result.stopped}`); return; }
+    clearTimer();
+    timer = setTimeout(() => { timer = null; void loop(); }, wait);
+  };
+  const apply = (s: Settings) => {
+    cachedSettings = s;
+    const on = s.enabled && s.background && s.recommendCollect;
+    if (on === wanted) return;
+    wanted = on;
+    if (on) void loop();
+    else { clearTimer(); ctl?.abort(); }
+  };
+  const off = onSettingsChanged(apply);
+  void getSettings().then((s) => { if (!stopped) apply(s); });
+  return {
+    stop: () => { stopped = true; wanted = false; off(); clearTimer(); ctl?.abort(); client.close(); void releasePass(o.holder); },
+    running: () => ctl !== null,
+  };
+}

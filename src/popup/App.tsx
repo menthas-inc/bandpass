@@ -6,7 +6,10 @@ import { BP } from "@kit/theme";
 import { IconMark } from "@kit/Glyphs/Glyphs";
 import { storiesLabel } from "./labels";
 import { PAGE_STATE, PageState } from "../messages";
-import { getSettings, setBackground, setEnabled, type Settings } from "../storage/settings";
+import { getSettings, setBackground, setEnabled, setRecommend, type Settings } from "../storage/settings";
+import { dismissRateLimit, readRateLimits } from "../recommend/stores";
+import { formatBytes } from "./background";
+import type { RateLimitEvent } from "../recommend/pass";
 import { readState } from "../scheduler/store";
 import { status as schedulerStatus, type SchedulerStatus } from "../scheduler/queue";
 import { describeBackground, describeStorage } from "./background";
@@ -71,20 +74,37 @@ export interface AppProps {
   openFeed?: () => void;
   /** The options page (the keyboard shortcuts, 2026-09-09). */
   openOptions?: () => void;
+  /** 009 AC-5: the graph's size for Forget's confirmation; the popup is an extension page, so it may read the store. */
+  queryGraphBytes?: () => Promise<number | null>;
 }
 
-export function App({ queryPageState = queryActiveTab, querySchedulerStatus = readSchedulerStatus, queryHasTab = anyBandcampTab, queryQueueLength = readQueueLength, queryStorageBytes = readStorageBytes, connectPlayer: connect = connectPlayer, openFeed = () => { void browser.tabs.create({ url: "https://bandcamp.com/" }); }, openOptions = () => { void browser.runtime.openOptionsPage(); } }: AppProps) {
+/** The graph's byte estimate, read once for the confirmation line (009 AC-5). */
+export async function readGraphBytes(): Promise<number | null> {
+  try { const { GraphStore } = await import("../recommend/graphStore"); const s = await GraphStore.open(); const n = await s.bytes(); s.close(); return n; } catch { return null; }
+}
+
+/** The popup's rate-limit line (009 AC-13): counts and times only. */
+export function describeRateLimit(ev: RateLimitEvent): string {
+  const at = new Date(ev.at); const hh = String(at.getHours()).padStart(2, "0"); const mm = String(at.getMinutes()).padStart(2, "0");
+  const what = ev.kind === "429" ? "Bandcamp asked us to slow down" : ev.kind === "network" ? "Lost the connection during the pass" : "Bandcamp changed; the pass stopped";
+  return `${what} at ${hh}:${mm} · ${ev.runsInHour} calls in the hour · one every ${Math.round(ev.intervalMs / 1000)} s`;
+}
+
+export function App({ queryPageState = queryActiveTab, querySchedulerStatus = readSchedulerStatus, queryHasTab = anyBandcampTab, queryQueueLength = readQueueLength, queryStorageBytes = readStorageBytes, connectPlayer: connect = connectPlayer, openFeed = () => { void browser.tabs.create({ url: "https://bandcamp.com/" }); }, openOptions = () => { void browser.runtime.openOptionsPage(); }, queryGraphBytes = readGraphBytes }: AppProps) {
   const [settings, setLocal] = useState<Settings | null>(null);
   const [query, setQuery] = useState<Query>({ pending: true });
   const [bg, setBg] = useState<{ status: SchedulerStatus; hasTab: boolean } | null>(null);
   const [player, setPlayer] = useState<PopupView | null>(null);
   const [usage, setUsage] = useState<{ bytes: number | null; queued: number } | null>(null);
   const [port, setPort] = useState<PopupPort | null>(null);
+  // 009: Forget's three states, and the last rate-limit event until dismissed.
+  const [forget, setForget] = useState<{ step: "idle" } | { step: "confirm"; bytes: number | null } | { step: "done"; bytes: number }>({ step: "idle" });
+  const [limit, setLimit] = useState<RateLimitEvent | null>(null);
 
   useEffect(() => {
     const p = connect();
     if (!p) return;
-    p.onMessage.addListener((raw) => { const m = WorkerToPopup.safeParse(raw); if (m.success) setPlayer(m.data.view); });
+    p.onMessage.addListener((raw) => { const m = WorkerToPopup.safeParse(raw); if (!m.success) return; if (m.data.type === "state") setPlayer(m.data.view); else if (m.data.type === "forgotten") setForget({ step: "done", bytes: m.data.bytes }); });
     try { p.postMessage({ type: "subscribe" }); } catch { /* worker asleep */ }
     setPort(p);
     return () => { try { p.disconnect?.(); } catch { /* gone */ } };
@@ -92,6 +112,7 @@ export function App({ queryPageState = queryActiveTab, querySchedulerStatus = re
 
   useEffect(() => {
     getSettings().then(setLocal);
+    readRateLimits().then((r) => setLimit(r.undismissed), () => undefined);
     queryPageState().then(
       (state) => setQuery({ pending: false, state }),
       () => setQuery({ pending: false, state: undefined }),
@@ -115,6 +136,21 @@ export function App({ queryPageState = queryActiveTab, querySchedulerStatus = re
     setLocal((s) => (s ? { ...s, background: on } : s));
     await setBackground(on);
   };
+  const toggleRecommend = async (which: "collect" | "show", on: boolean) => {
+    setLocal((s) => (s ? { ...s, ...(which === "collect" ? { recommendCollect: on } : { recommendShow: on }) } : s));
+    await setRecommend({ [which]: on });
+  };
+  const askForget = async () => { setForget({ step: "confirm", bytes: null }); const bytes = await queryGraphBytes().catch(() => null); setForget((f) => (f.step === "confirm" ? { step: "confirm", bytes } : f)); };
+  const doForget = () => { try { port?.postMessage({ type: "forget" }); } catch { /* gone */ } };
+  const switchRow = (label: string, checked: boolean, onChange: (on: boolean) => void) => (
+    <label style={{ display: "flex", alignItems: "center", justifyContent: "space-between", minHeight: 44, cursor: enabled ? "pointer" : "default", borderBottom: `1px solid ${BP.ruleOchre}`, opacity: enabled ? 1 : 0.45 }}>
+      <span style={{ font: `400 15px/1.5 ${BP.ui}` }}>{label}</span>
+      {settings === null ? null : <input type="checkbox" role="switch" aria-label={label} checked={checked} disabled={!settings.enabled} onChange={(e) => onChange(e.target.checked)} style={{ width: 20, height: 20, accentColor: BP.ochre, margin: 0 }} />}
+    </label>
+  );
+  const textButton = (label: string, onClick: () => void) => (
+    <button type="button" onClick={onClick} style={{ minHeight: 32, padding: "0 8px", font: `500 13px/1.4 ${BP.ui}`, color: BP.ink, background: "transparent", border: 0, cursor: "pointer", textDecoration: "underline", textDecorationColor: BP.ochre, textUnderlineOffset: 3 }}>{label}</button>
+  );
 
   return (
     <div style={{ width: 280, padding: "14px 16px 16px", fontFamily: BP.ui, color: BP.ink, background: BP.paper, boxSizing: "border-box" }}>
@@ -154,6 +190,23 @@ export function App({ queryPageState = queryActiveTab, querySchedulerStatus = re
           />
         )}
       </label>
+      {switchRow("Collect for recommendations", settings?.recommendCollect ?? false, (on) => void toggleRecommend("collect", on))}
+      {switchRow("Show recommendations", settings?.recommendShow ?? false, (on) => void toggleRecommend("show", on))}
+      <div style={{ minHeight: 32, display: "flex", alignItems: "center", flexWrap: "wrap", gap: 4, font: `400 13px/1.45 ${BP.ui}`, color: BP.muted }} aria-live="polite">
+        {forget.step === "idle" ? textButton("Forget collected data", () => void askForget()) : null}
+        {forget.step === "confirm" ? (<>
+          <span>{forget.bytes === null ? "Forget the collected data?" : `Forget ${formatBytes(forget.bytes)} of collected data?`}</span>
+          {textButton("Forget", doForget)}
+          {textButton("Cancel", () => setForget({ step: "idle" }))}
+        </>) : null}
+        {forget.step === "done" ? <span>{`Freed ${formatBytes(forget.bytes)}`}</span> : null}
+      </div>
+      {limit ? (
+        <div style={{ display: "flex", alignItems: "flex-start", gap: 4, margin: "4px 0 0", font: `400 13px/1.45 ${BP.ui}`, color: BP.ink }}>
+          <span>{describeRateLimit(limit)}</span>
+          {textButton("Dismiss", () => { const at = limit.at; setLimit(null); void dismissRateLimit(at); })}
+        </div>
+      ) : null}
       <p style={{ margin: "10px 0 0", minHeight: 19, font: `400 13px/1.45 ${BP.ui}`, color: BP.muted }} aria-live="polite">
         {query.pending || enabled === null ? "" : describeTab(query.state, enabled)}
       </p>

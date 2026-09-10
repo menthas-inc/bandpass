@@ -32,6 +32,15 @@ describe("startBandpass", () => {
   });
   afterEach(() => { controller?.stop(); document.body.innerHTML = ""; });
 
+  it("starts the collection pass driver with the logged-in fan id on an apex page, and stops it with the script (009)", async () => {
+    const stop = vi.fn();
+    const startCollecting = vi.fn(() => ({ stop, running: () => false }));
+    controller = await startBandpass(document, FEED, getURL, { startCollecting });
+    expect(startCollecting).toHaveBeenCalledTimes(1);
+    expect(startCollecting.mock.calls[0]![0]).toMatchObject({ fanId: expect.any(Number) });
+    controller.stop();
+    expect(stop).toHaveBeenCalled();
+  });
   it("mounts on the feed when enabled, with the live count", async () => {
     controller = await startBandpass(document, FEED, getURL);
     expect(hosts()).toBe(1);

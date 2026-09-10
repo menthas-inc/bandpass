@@ -24,7 +24,8 @@ export interface Collectors {
 }
 
 /** Full supporter list for one item, up to the page and ids caps. */
-export async function fetchCollectors(type: "a" | "t", id: number): Promise<Result<Collectors>> {
+/** `pageCap` overrides the scheduler's page cap (009: the pass asks for one page per item). */
+export async function fetchCollectors(type: "a" | "t", id: number, o: { pageCap?: number } = {}): Promise<Result<Collectors>> {
   if ((type !== "a" && type !== "t") || !Number.isInteger(id) || id < 0) return { ok: false, failure: { kind: "shape" } };
   const size = SCHEDULER.collectorsPageSize;
   const ids: number[] = [];
@@ -66,7 +67,8 @@ export async function fetchCollectors(type: "a" | "t", id: number): Promise<Resu
   let progressed = true;
   // Stop on the cap, on the ids cap, and when a page adds nothing new (a stuck token would
   // otherwise re-post the same page until the cap).
-  while (more && room() && token && progressed && pages < SCHEDULER.collectorsPageCap) {
+  const pageCap = o.pageCap ?? SCHEDULER.collectorsPageCap;
+  while (more && room() && token && progressed && pages < pageCap) {
     const r = await bandcampFetch("/api/tralbumcollectors/2/thumbs", { json: { tralbum_type: type, tralbum_id: id, token, count: size } });
     if (!r.ok) return r;
     const page = Page.safeParse(r.value);
