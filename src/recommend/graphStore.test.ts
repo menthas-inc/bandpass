@@ -1,0 +1,62 @@
+// The graph store (009 AC-4, AC-5): IndexedDB in the extension origin. fake-indexeddb stands in.
+import "fake-indexeddb/auto";
+import { IDBFactory } from "fake-indexeddb";
+import { beforeEach, describe, expect, it } from "vitest";
+import { GraphStore, type FanRow } from "./graphStore";
+
+const fan = (fanId: number, shared: number, fetchedAt: number, n = 3): FanRow => ({ fanId, slug: `f${fanId}`, fetchedAt, shared, source: "buyers", items: Array.from({ length: n }, (_, i) => ({ key: `a${fanId * 100 + i}`, month: 202609 })) });
+const item = (key: string) => ({ key, type: "a" as const, id: 1, bandId: 1, artId: 1, title: "t", artist: "a", supporters: 1, seenAt: 1 });
+
+describe("GraphStore", () => {
+  let store: GraphStore;
+  beforeEach(async () => { indexedDB = new IDBFactory(); store = await GraphStore.open(); });
+
+  it("round-trips a fan and its fetch record, and reads all fans", async () => {
+    await store.putFan(fan(1, 2, 10));
+    expect(await store.getFans([1])).toEqual([fan(1, 2, 10)]);
+    expect(await store.fetchState(1)).toEqual({ fanId: 1, fetchedAt: 10, state: "ok" });
+    expect((await store.allFans()).map((f) => f.fanId)).toEqual([1]);
+  });
+  it("keeps the fetch record after the fan is evicted, and records no-data without a fan", async () => {
+    await store.putFan(fan(1, 2, 10));
+    await store.putFetch(2, 20, "nodata");
+    await store.evict([1]);
+    expect(await store.getFans([1])).toEqual([]);
+    expect(await store.fetchState(1)).toEqual({ fanId: 1, fetchedAt: 10, state: "ok" });
+    expect(await store.fetchState(2)).toEqual({ fanId: 2, fetchedAt: 20, state: "nodata" });
+    expect(await store.fetchState(3)).toBeNull();
+  });
+  it("sweeps to eighty percent of the budget: lowest shared first, then oldest, whole fans, and drops items nobody references", async () => {
+    for (const f of [fan(1, 5, 30, 20), fan(2, 1, 10, 20), fan(3, 1, 20, 20), fan(4, 3, 5, 20)]) await store.putFan(f);
+    await store.putItems([item("a100"), item("a200"), item("a300"), item("a400"), item("aOrphan")]);
+    const bytes = await store.bytes();
+    expect(bytes).toBeGreaterThan(0);
+    const gone = await store.sweep(Math.floor(bytes * 0.7));
+    // The two lowest-shared go first (2 then 3, oldest first among equals), each taking its now-unreferenced items with it; that lands under 80 percent of the budget.
+    expect(gone).toEqual([2, 3]);
+    expect((await store.allFans()).map((f) => f.fanId).sort()).toEqual([1, 4]);
+    expect((await store.getItems(["a100", "a200", "aOrphan"])).map((i) => i.key)).toEqual(["a100"]);
+    expect(await store.fetchState(2)).toMatchObject({ state: "ok" });
+  });
+  it("caps and ages the listen log", async () => {
+    for (let i = 0; i < 12; i++) await store.putListen({ key: `a${i}`, at: 1_000 + i, seconds: 30, outcome: "ended" }, { cap: 10, maxAgeMs: 100 });
+    const rows = await store.listens(0);
+    expect(rows.length).toBe(10);
+    expect(rows[0]!.key).toBe("a2");
+    await store.putListen({ key: "aNew", at: 2_000, seconds: 3, outcome: "skipped" }, { cap: 10, maxAgeMs: 100 });
+    expect((await store.listens(0)).every((r) => r.at >= 1_900)).toBe(true);
+  });
+  it("forget leaves no store behind, and the database reopens empty", async () => {
+    await store.putFan(fan(1, 2, 10)); await store.putItems([item("a1")]); await store.putListen({ key: "a1", at: 1, seconds: 1, outcome: "ended" }, { cap: 10, maxAgeMs: 1e9 });
+    await store.forget();
+    expect(await store.allFans()).toEqual([]);
+    expect(await store.getItems(["a1"])).toEqual([]);
+    expect(await store.listens(0)).toEqual([]);
+    expect(await store.fetchState(1)).toBeNull();
+    expect(await store.bytes()).toBe(0);
+  });
+  it("counts fans and items for the header", async () => {
+    await store.putFan(fan(1, 2, 10)); await store.putItems([item("a1"), item("a2")]);
+    expect(await store.counts()).toEqual({ fans: 1, items: 2 });
+  });
+});

@@ -6,7 +6,7 @@ const dir = path.resolve(process.cwd(), "src/host/__fixtures__");
 const read = (f: string) => readFileSync(path.join(dir, f), "utf8");
 /** Every recorded fixture in the folder, so a new capture cannot escape the gate (004 AC-18). */
 const ALL = readdirSync(dir).filter((f) => /\.(json|html)$/.test(f));
-const SECRETS = [/streaming_url/, /stream_redirect/, /"email"/, /paypal/, /examplefan/, /recipient=H%20b/, /"fanId":9000001/, /fan_id=9000001/, /"userId":900000002/];
+const SECRETS = [/streaming_url/, /stream_redirect/, /"email"/, /paypal/, /examplefan/, /recipient=H%20b/, /"fanId":9000001/, /fan_id=9000001/, /"userId":900000002/, /otherfan1/, /9000004/];
 const NAMES = [/"username":\s*"(?!fan")/, /"name":\s*"(?!Fan Name")/];
 
 /**
@@ -24,8 +24,8 @@ const RESEARCH_HTML = walk(researchDir);
 
 describe("recorded fixtures are redacted (AC-3, AC-14, AC-15)", () => {
   it("lists every fixture in the folder", () => {
-    expect(ALL.length).toBeGreaterThanOrEqual(14);
-    for (const f of ["pagedata.json", "feed-updates.json", "collection-summary.json", "tralbum-details.json", "supporters-initial.json", "supporters-thumbs.json", "feed.html", "player.html", "collect-item.json", "follow-band.json", "cart-add.json", "wishlist.html", "wishlist-not-mine.html", "wishlist-pagedata.json"]) expect(ALL).toContain(f);
+    expect(ALL.length).toBeGreaterThanOrEqual(18);
+    for (const f of ["pagedata.json", "feed-updates.json", "collection-summary.json", "tralbum-details.json", "supporters-initial.json", "supporters-thumbs.json", "feed.html", "player.html", "collect-item.json", "follow-band.json", "cart-add.json", "wishlist.html", "wishlist-not-mine.html", "wishlist-pagedata.json", "fan-collection-items.json", "fan-following-fans.json", "fan-followers.json", "fan-follow.json"]) expect(ALL).toContain(f);
   });
   it.each(readdirSync(dir).filter((f) => /\.(json|html)$/.test(f)))("%s carries no stream url, email or the fan's username", (f) => {
     const text = read(f);
@@ -35,12 +35,12 @@ describe("recorded fixtures are redacted (AC-3, AC-14, AC-15)", () => {
     expect(RESEARCH_HTML.length).toBeGreaterThanOrEqual(6);
   });
   // The captures are the raw page (stream urls and the username are its anatomy); what must never be in them is the person's account: ids, image id, gift-link name.
-  const IDENTIFIERS = [/900000002/, /90000003/, /9000001/, /H%20b/, /recipient=H\b/];
+  const IDENTIFIERS = [/900000002/, /90000003/, /9000001/, /H%20b/, /recipient=H\b/, /otherfan1/, /9000004/];
   it.each(RESEARCH_HTML)("%s carries none of the person's identifiers (005 SECURITY)", (f) => {
     const text = readFileSync(f, "utf8");
     for (const re of IDENTIFIERS) expect(text, String(re)).not.toMatch(re);
   });
-  it.each(["pagedata.json", "feed-updates.json", "collection-summary.json", "tralbum-details.json", "supporters-initial.json", "supporters-thumbs.json", "wishlist-pagedata.json"])("%s carries no third-party names", (f) => {
+  it.each(["pagedata.json", "feed-updates.json", "collection-summary.json", "tralbum-details.json", "supporters-initial.json", "supporters-thumbs.json", "wishlist-pagedata.json", "fan-collection-items.json", "fan-following-fans.json", "fan-followers.json"])("%s carries no third-party names", (f) => {
     const text = read(f);
     for (const re of NAMES) expect(text, String(re)).not.toMatch(re);
   });

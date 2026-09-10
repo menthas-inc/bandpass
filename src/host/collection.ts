@@ -1,4 +1,4 @@
-// The fan's own collection: owned and wishlisted keys, and the fans they follow.
+// The fan's own collection: owned and wishlisted keys, the purchase time per owned key (009), and the fans they follow.
 import * as z from "zod/mini";
 import { bandcampFetch, type Result } from "./http";
 
@@ -12,19 +12,23 @@ const Raw = z.object({
   }),
 });
 
-export interface Collection { fanId: number; owned: string[]; wishlisted: string[]; following: number[] }
+export interface Collection { fanId: number; owned: string[]; wishlisted: string[]; following: number[]; /** Unix ms per owned key when Bandcamp's date parses (009 AC-3, AC-9); a wished key never appears. */ purchasedAt: Record<string, number> }
 
 export function parseCollection(raw: unknown): Result<Collection> {
   const p = Raw.safeParse(raw);
   if (!p.success) return { ok: false, failure: { kind: "shape" } };
   const owned: string[] = [];
   const wishlisted: string[] = [];
+  const purchasedAt: Record<string, number> = {};
   for (const [key, v] of Object.entries(p.data.collection_summary.tralbum_lookup)) {
     if (!/^[at]\d+$/.test(key)) continue;
-    (v.purchased ? owned : wishlisted).push(key);
+    if (!v.purchased) { wishlisted.push(key); continue; }
+    owned.push(key);
+    const t = Date.parse(v.purchased);
+    if (Number.isFinite(t)) purchasedAt[key] = t;
   }
   const following = Object.keys(p.data.collection_summary.follows?.following ?? {}).filter((k) => /^\d+$/.test(k)).map(Number);
-  return { ok: true, value: { fanId: p.data.fan_id, owned, wishlisted, following } };
+  return { ok: true, value: { fanId: p.data.fan_id, owned, wishlisted, following, purchasedAt } };
 }
 
 export async function fetchCollection(): Promise<Result<Collection>> {

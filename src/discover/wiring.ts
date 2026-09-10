@@ -37,7 +37,7 @@ export interface DiscoverHandles { stop(): void; setBackground(on: boolean): voi
 const holderId = () => `h${Math.random().toString(36).slice(2, 10)}`;
 function debug(message: string): void { if (import.meta.env.DEV) console.debug(`[bandpass] discover: ${message}`); }
 
-export function startDiscover(doc: Document, settings: Settings, ctx: DiscoverContext, getURL: (p: string) => string = (p) => p, hooks: DiscoverHooks = {}): DiscoverHandles {
+export function startDiscover(doc: Document, settings: Pick<Settings, "enabled" | "background">, ctx: DiscoverContext, getURL: (p: string) => string = (p) => p, hooks: DiscoverHooks = {}): DiscoverHandles {
   const noop: DiscoverHandles = { stop: () => undefined, setBackground: () => undefined };
   const container = findResultsContainer(doc);
   if (!container) return noop;

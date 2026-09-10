@@ -28,3 +28,22 @@ describe("scheduler defaults (docs/tech/decisions.md, tightened for 003)", () =>
     expect(SCHEDULER.seenAfterSeconds).toBe(3); // was 10; the person, 2026-09-09
   });
 });
+
+describe("009 recommendations defaults", () => {
+  it("pins the pass's pace, reserve, freshness and the Exploration table (AC-2, AC-3a, AC-4)", () => {
+    expect(SCHEDULER.recommendIntervalMs).toBe(5_000);
+    expect(SCHEDULER.passReserve).toBe(200);
+    expect(SCHEDULER.fanFreshMs).toBe(30 * 24 * 3_600_000);
+    expect(SCHEDULER.fanNoDataMs).toBe(90 * 24 * 3_600_000);
+    expect(SCHEDULER.listenCap).toBe(5_000);
+    expect(SCHEDULER.listenMaxAgeMs).toBe(180 * 24 * 3_600_000);
+    expect(SCHEDULER.recommendEarlyFans).toBe(100);
+    expect(SCHEDULER.graphBudgetBytes).toBe(30 * 1024 * 1024);
+    expect(SCHEDULER.graphFollowedPerFan).toBe(10);
+    expect(SCHEDULER.recommendExplore).toEqual({
+      light: { fanCap: 1_000, perItem: 5, followed: 0, close: Infinity },
+      normal: { fanCap: 5_000, perItem: 15, followed: 10, close: 3 },
+      wide: { fanCap: 15_000, perItem: 30, followed: 10, close: 2 },
+    });
+  });
+});

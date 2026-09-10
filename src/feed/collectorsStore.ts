@@ -83,6 +83,20 @@ export async function getCollectorsMany(keys: string[], now = Date.now()): Promi
   return out;
 }
 
+/** Every stored list, expired ones skipped: the graph's buyer side for slice 0 and the pass (009). */
+export async function allCollectors(now = Date.now()): Promise<Map<string, CollectorsEntry>> {
+  const out = new Map<string, CollectorsEntry>();
+  try {
+    const raw = await browser.storage.local.get(null);
+    for (const [k, v] of Object.entries(raw)) {
+      if (!k.startsWith(PREFIX)) continue;
+      const p = Entry.safeParse(v);
+      if (p.success && now - p.data.writtenAt <= SCHEDULER.collectorsTtlMs) out.set(k.slice(PREFIX.length), p.data);
+    }
+  } catch { /* empty */ }
+  return out;
+}
+
 export function onCollectorsChanged(cb: () => void): () => void {
   type Listener = Parameters<typeof browser.storage.onChanged.addListener>[0];
   const writtenAt = (v: unknown) => (v && typeof v === "object" ? (v as { writtenAt?: number }).writtenAt : undefined);

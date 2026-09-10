@@ -49,7 +49,7 @@ export interface FeedDataHooks {
   onDead?(): void;
 }
 
-export function startFeedData(doc: Document, settings: Settings, pageData: PageData, getURL: (p: string) => string = (p) => p, hooks: FeedDataHooks = {}): FeedDataHandles {
+export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" | "background">, pageData: PageData, getURL: (p: string) => string = (p) => p, hooks: FeedDataHooks = {}): FeedDataHandles {
   let background = settings.background;
   let stopExecutor: (() => void) | null = null;
   const holder = holderId();
@@ -252,7 +252,12 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
     if (!followedPending) followedPending = collection(fanId).then((c) => { if (c) followed = new Set(c.following); return followed; }).catch(() => null).finally(() => { followedPending = null; });
     return followedPending;
   };
+  // 009 slice 0: the Fans like you reason per story, read from the rail controller once it exists; the controller's render tells the marks to re-scan.
+  let reasonOf: (key: string) => string | undefined = () => undefined;
+  const reasonListeners = new Set<() => void>();
   cleanups.push(startArtMarks(doc, {
+    reason: (key) => reasonOf(key),
+    onReasonsChange: (cb) => { reasonListeners.add(cb); return () => { reasonListeners.delete(cb); }; },
     enqueue: async (task) => { await updateState((s) => (s.queue.some((t) => taskKey(t) === taskKey(task)) ? raise(s, taskKey(task), task.priority) : enqueue(s, task))); },
     getRelease: (key) => getRelease(key),
     getCollectors: (keys) => getCollectorsMany(keys),
@@ -274,7 +279,7 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
     const controller = new RailController({
       doc, list, fanId, holder, newestStoryDate: pageData.newestStoryDate, info,
       playing: playingNow,
-      render: () => { rail?.refresh(); receipt?.refresh(); },
+      render: () => { rail?.refresh(); receipt?.refresh(); for (const cb of reasonListeners) { try { cb(); } catch { /* a mark's own error stays its own */ } } },
       onBusy: (busy) => { rebuilding = busy; if (!busy) void updateState((s) => s).catch(() => undefined); /* wakes the executor */ },
       // After a Rebuild the page has scrolled to the bottom loading cards; go all the way back up.
       scrollToReceipt: () => { try { window.scrollTo(0, 0); } catch { /* fine */ } },
@@ -302,6 +307,7 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
     rail = mountRail(doc, RailView, (width) => ({ rail: { ...controller.railProps(), width, background: backgroundRow() } }), getURL);
     receipt = mountReceipt(doc, () => controller.receiptProps(), getURL);
     void controller.start().catch((e) => { if (import.meta.env.DEV) console.debug(`[bandpass] rail start failed: ${(e as Error).name}: ${(e as Error).message}`); });
+    reasonOf = (key) => controller.reasonFor(key);
     cleanups.push(() => { controller.stop(); rail?.unmount(); receipt?.unmount(); });
     // Bandcamp's own player: its plays still mark seen unless Bandpass owns play; and when it starts, Bandpass pauses.
     cleanups.push(observePlayback(doc, (key) => { void markSeen(fanId, key, Math.floor(Date.now() / 1000)).catch(() => undefined); }, {

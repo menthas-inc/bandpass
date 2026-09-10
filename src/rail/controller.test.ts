@@ -33,7 +33,7 @@ describe("RailController (003 AC-2, AC-3, AC-8, AC-9, AC-15, AC-17)", () => {
     now: () => NOW * 1000,
     walk: async () => ({ stopped: "covered", inRange: 10, walk: await appendWalk(1, walkedFromCards(list).map(toWalked), { oldest: NOW - 40_000, end: false }, NOW) }),
     loadCards: async () => "covered",
-    collection: async () => ({ fanId: 1, owned: [stories(list)[0]!.key], wishlisted: [], following: [] }),
+    collection: async () => ({ fanId: 1, owned: [stories(list)[0]!.key], wishlisted: [], following: [], purchasedAt: {} }),
     ...over,
   });
   beforeEach(async () => {
@@ -126,6 +126,27 @@ describe("RailController (003 AC-2, AC-3, AC-8, AC-9, AC-15, AC-17)", () => {
     for (let i = 0; i < 5; i++) await tick();
     expect(stories(list).map((c) => c.li)).toEqual(before);
     expect(controller.railProps().order).toBe("newest");
+  });
+  it("Fans like you (009 AC-20): Rebuild orders by the walk's ranking, the receipt carries the held-out score, and the reasons are exposed", async () => {
+    const cards0 = stories(list);
+    const similar = vi.fn(async (keys: string[]) => ({ order: [keys[4]!, keys[2]!], reasons: new Map([[keys[4]!, { neighbours: 3, shared: 2 }]]), score: { heldOut: 20, recovered: 4, k: 100 } }));
+    controller = make({ similar, dataDebounceMs: 0 });
+    await controller.start();
+    expect(controller.railProps().orders!.find((o) => o.id === "similar")!.label).toBe("Fans like you");
+    controller.setOrder("similar");
+    await tick(); await tick();
+    controller.rebuild();
+    for (let i = 0; i < 20; i++) await tick();
+    const after = stories(list).map((c) => c.li);
+    expect(after[0]).toBe(cards0[4]!.li);
+    expect(after[1]).toBe(cards0[2]!.li);
+    expect(after.slice(2)).toEqual(cards0.filter((_, i) => i !== 2 && i !== 4).map((c) => c.li));
+    expect(similar).toHaveBeenCalled();
+    const r = controller.receiptProps()!;
+    expect(r.orderLabel).toBe("fans like you");
+    expect(r.note).toContain("Of 20 purchases held back, 4 came back in the top 100");
+    expect(controller.reasonFor(cards0[4]!.key)).toBe("3 fans who own 2 of yours");
+    expect(controller.reasonFor(cards0[0]!.key)).toBeUndefined();
   });
   it("release date: Rebuild orders by the cached release dates, asks the queue for the missing ones, and offers Re-rank when another lands (tweak 2026-09-08)", async () => {
     const cards0 = stories(list);

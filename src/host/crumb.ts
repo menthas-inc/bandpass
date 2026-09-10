@@ -25,6 +25,8 @@ export const CrumbAnswer = z.object({
   ok: z.optional(z.nullable(z.boolean())),
   error: z.optional(z.nullable(z.string().check(z.maxLength(400)))),
   crumb: z.optional(z.nullable(z.string().check(z.maxLength(400)))),
+  /** Bandcamp's word for a refusal, e.g. `read_only` on the fan follow (009); a short token, never content. */
+  reason: z.optional(z.nullable(z.string().check(z.maxLength(40)))),
 });
 type Answer = z.infer<typeof CrumbAnswer>;
 
@@ -43,7 +45,8 @@ export async function crumbPost<T extends Answer>(path: string, base: Record<str
     if (import.meta.env.DEV) console.debug(`[bandpass] ${path.replace(/^\//, "")} answer: ok=${String(a.data.ok)} error=${a.data.error ?? "-"} crumb=${a.data.crumb ? "yes" : "no"}`);
     if (a.data.ok) return { ok: true, value: a.data };
     if (a.data.error === "invalid_crumb" && typeof a.data.crumb === "string" && a.data.crumb && a.data.crumb !== crumb) { crumb = a.data.crumb; continue; }
-    return { ok: false, failure: { kind: "http", status: 403 } };
+    const reason = typeof a.data.reason === "string" && /^[a-z_]{1,32}$/.test(a.data.reason) ? a.data.reason : undefined;
+    return { ok: false, failure: { kind: "http", status: 403, ...(reason ? { reason } : {}) } };
   }
   return { ok: false, failure: { kind: "http", status: 403 } };
 }

@@ -1,0 +1,4 @@
+{
+  "note": "Hand-built 2026-09-10 from research/fan/FAN_REFERENCE.md (POST /api/fancollection/1/followers, same envelope as following_fans). Placeholders throughout.",
+  "ok": { "followeers": [ { "fan_id": 3000001, "name": "Fan Name", "image_id": 1, "is_following": false, "location": null, "date_followed": "01 Sep 2026 10:00:00 GMT", "token": "t", "trackpipe_url": "https://bandcamp.com/follower-one", "fan_url": "https://bandcamp.com/follower-one", "band_id": null } ], "last_token": "t", "more_available": false }
+}

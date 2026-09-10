@@ -4,21 +4,21 @@ Ordered. Each task names the failing test it starts with (QUAL-3), the acceptanc
 
 ## Setup
 
-- **S1** Config and registry. Test: `registry.test.ts` fails because `src/storage/registry.ts` does not exist and because the 003/008 prefixes (`collectors:`, `walk:`, `seen:`, `follows:`, `band:`, `player`) are unregistered. Add `SCHEDULER.recommendIntervalMs` 5 000, `passReserve` 200, `graphBudgetBytes`, `graphFanCap` 5 000, `graphFansPerItem` 15, `graphFollowedPerFan` 10, `graphCloseShared` 3, `fanFreshMs` 30 d, `fanNoDataMs` 90 d, `listenCap` 5 000, `listenMaxAgeMs` 180 d, `recommendEarlyFans` 100. AC-2, AC-4. DEV-1, DATA-1.
-- **S2** Settings. Test: `settings.test.ts` expects `recommendCollect` and `recommendShow` to read `false` when absent, `recommendExplore` to read `normal` when absent or malformed, and all three to round-trip; `config.test.ts` expects the Exploration table. AC-1, AC-3a.
+- [x] **S1** Config and registry. Test: `registry.test.ts` fails because `src/storage/registry.ts` does not exist and because the 003/008 prefixes (`collectors:`, `walk:`, `seen:`, `follows:`, `band:`, `player`) are unregistered. Add `SCHEDULER.recommendIntervalMs` 5 000, `passReserve` 200, `graphBudgetBytes`, `graphFanCap` 5 000, `graphFansPerItem` 15, `graphFollowedPerFan` 10, `graphCloseShared` 3, `fanFreshMs` 30 d, `fanNoDataMs` 90 d, `listenCap` 5 000, `listenMaxAgeMs` 180 d, `recommendEarlyFans` 100. AC-2, AC-4. DEV-1, DATA-1.
+- [x] **S2** Settings. Test: `settings.test.ts` expects `recommendCollect` and `recommendShow` to read `false` when absent, `recommendExplore` to read `normal` when absent or malformed, and all three to round-trip; `config.test.ts` expects the Exploration table. AC-1, AC-3a.
 
 ## Host page: adapter and fixtures (BP-4)
 
-- **H1** Fixtures. Test: `fixtures.test.ts` fails on the four missing files and on the widened identifier patterns. Cut `fan-collection-items.json`, `fan-following-fans.json`, `fan-followers.json`, `fan-follow.json` from `research/fan/` (redacted); extend `NAMES`/`IDENTIFIERS`. Then the one live probe (person present, one call each): a synthetic first cursor on `collection_items`; the feed page's crumb keys for `fan_follow_cb`; record both in `FAN_REFERENCE.md` on main. AC-16.
-- **H2** Collection dates. Test: `collection.test.ts` expects `purchasedAt[key]` for owned keys from the fixture and no entry for an unparseable date. AC-3, AC-9.
-- **H3** Fan page adapter. Tests: `fan.test.ts` parses the fixture into `FanPageItem`s with the private item dropped and counted, bounds strings, gates ids, reads `private: true` on an error envelope and on an all-private page, and `shape` on a moved envelope. AC-3, AC-4, AC-16. SEC-1.
-- **H4** Following fans adapter. Test: `fan.test.ts` parses slugs from `trackpipe_url`, drops names, handles an empty list and `more_available`. AC-3, AC-8.
-- **H5** Fan follow. Test: `fan.test.ts` posts `{fan_id, follow_id, action}` through `crumbPost`, replays one challenge, maps `read_only`, never retries. AC-11. BP-3.
+- [x] **H1** Fixtures (the live probe is still open: the synthetic first cursor and the feed page's crumb keys). Test: `fixtures.test.ts` fails on the four missing files and on the widened identifier patterns. Cut `fan-collection-items.json`, `fan-following-fans.json`, `fan-followers.json`, `fan-follow.json` from `research/fan/` (redacted); extend `NAMES`/`IDENTIFIERS`. Then the one live probe (person present, one call each): a synthetic first cursor on `collection_items`; the feed page's crumb keys for `fan_follow_cb`; record both in `FAN_REFERENCE.md` on main. AC-16.
+- [x] **H2** Collection dates. Test: `collection.test.ts` expects `purchasedAt[key]` for owned keys from the fixture and no entry for an unparseable date. AC-3, AC-9.
+- [x] **H3** Fan page adapter. Tests: `fan.test.ts` parses the fixture into `FanPageItem`s with the private item dropped and counted, bounds strings, gates ids, reads `private: true` on an error envelope and on an all-private page, and `shape` on a moved envelope. AC-3, AC-4, AC-16. SEC-1.
+- [x] **H4** Following fans adapter. Test: `fan.test.ts` parses slugs from `trackpipe_url`, drops names, handles an empty list and `more_available`. AC-3, AC-8.
+- [x] **H5** Fan follow. Test: `fan.test.ts` posts `{fan_id, follow_id, action}` through `crumbPost`, replays one challenge, maps `read_only`, never retries. AC-11. BP-3.
 
 ## Host page: slice 0
 
-- **H6** Model, pure. Tests: `model.test.ts` on a synthetic graph: the popularity discount is monotone in β (AC-7's mean-supporters property), owned, wished and negatives are excluded, the reason counts match a hand-computed case, personalised SALSA ranks the fan with more shared items first and discounts collection size (AC-8's two-large-vs-two-small case), the held-out run is deterministic for a seed and reports `{heldOut, recovered, k}`, `rankStories` orders story cards by score with ties in Bandcamp's order. AC-7, AC-8, AC-9, AC-20.
-- **H7** Fans like you order. Tests: `ranking.test.ts` adds the `similar` order with the reason on the badge note and unknown lists after known ones; `controller.test.ts` lists the order and marks the rail dirty; `receiptMount.test.ts` shows the score note. AC-20. BP-1.
+- [x] **H6** Model, pure. Tests: `model.test.ts` on a synthetic graph: the popularity discount is monotone in β (AC-7's mean-supporters property), owned, wished and negatives are excluded, the reason counts match a hand-computed case, personalised SALSA ranks the fan with more shared items first and discounts collection size (AC-8's two-large-vs-two-small case), the held-out run is deterministic for a seed and reports `{heldOut, recovered, k}`, `rankStories` orders story cards by score with ties in Bandcamp's order. AC-7, AC-8, AC-9, AC-20.
+- [x] **H7** Fans like you order. Tests: `ranking.test.ts` adds the `similar` order with the reason on the badge note and unknown lists after known ones; `controller.test.ts` lists the order and marks the rail dirty; `receiptMount.test.ts` shows the score note. AC-20. BP-1.
 
 ## Background: graph, pass and generate
 

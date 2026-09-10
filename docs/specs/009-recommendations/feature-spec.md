@@ -88,6 +88,7 @@ The cold start is ten to twelve hours of an open tab spread over sessions; the b
 - **Evaluation.** A random tenth of purchases held out for the score, then a retrain on everything for the shown list.
 - **Results are our cards on the feed page**, not a standalone page, so wishlist, cart and follow writes have the page's crumb and the player its stream boundary. This supersedes the 2026-09-08 rule that Bandpass never draws its own story card; logged in `design/decisions.md` with the four kit pieces as the design system impact.
 - **Fan identity kept:** id and username only. **The listen log is recorded from day one.**
+- **The wishlist is an edge of the graph (the person's call, 2026-09-10, during the build).** Wished items seed the walk at half the weight of a purchase; only purchases are held out for the score; wished items stay excluded from the list.
 - Carried to the impl-spec: the graph in IndexedDB in the extension origin, written through the worker; training and scoring in a dedicated worker inside the one offscreen document (a second reason added; a Generate holds it open; ending playback does not end a run); spec authored on `feat/recommendations`; the reference line about aggregation, the tech decision and the design entry land on main.
 
 ## Decided at clarification (2026-09-10)

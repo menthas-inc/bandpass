@@ -90,15 +90,17 @@ export function PlayCover({ playing = true, box = { left: 0, bottom: 0, width: 5
 
 /* Tier 3 — the line between Bandcamp's "supported by" and its thumbs: how many bought it,
    and how many more of them you follow beyond the story's own buyer. */
-export function SupportersNote({ supporters, following, label = 'more you follow' }) {
+export function SupportersNote({ supporters, following, label = 'more you follow', reason }) {
   const more = following != null && following > 1 ? following - 1 : 0;
-  if (supporters == null && !more) return null;
+  if (supporters == null && !more && !reason) return null;
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 6, margin: '2px 0 8px', fontFamily: BP.ui }}>
       <IconMark size={11} />
       {supporters != null ? <span style={{ ...numeric, fontSize: 12, color: BP.ink }}>{group(supporters)} supporters</span> : null}
       {supporters != null && more ? <span style={{ font: `400 12px/1.3 ${BP.ui}`, color: BP.muted }}>·</span> : null}
       {more ? <span style={{ font: `500 12px/1.3 ${BP.ui}`, color: BP.ink }}>+{more} {label}</span> : null}
+      {reason && (supporters != null || more) ? <span style={{ font: `400 12px/1.3 ${BP.ui}`, color: BP.muted }}>·</span> : null}
+      {reason ? <span style={{ font: `400 12px/1.3 ${BP.ui}`, color: BP.ink }}>{reason}</span> : null}
     </div>
   );
 }

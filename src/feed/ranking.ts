@@ -19,6 +19,8 @@ export interface RankContext {
   releaseDates?: Map<string, number>;
   /** The card in the Bandpass player: "unheard only" never hides it, even once the ten-second rule has marked it seen (tweak 2026-09-09). */
   playingKey?: string;
+  /** 009 slice 0: the walk's rank per story key (0 first); a key it did not score sorts after, in Bandcamp's order. */
+  similar?: Map<string, number>;
 }
 export interface RankOptions { fanCut?: number }
 export interface FanRow { id: number; name: string; count: number; on: boolean; avatarUrl?: string }
@@ -102,6 +104,12 @@ export function rank(cards: StoryCard[], walked: WalkedStory[], selection: Selec
       const ka = a.following !== null, kb = b.following !== null;
       if (ka !== kb) return ka ? -1 : 1;
       return (b.following ?? 0) - (a.following ?? 0) || byIndex(a, b);
+    },
+    similar: (a, b) => {
+      const ra = ctx.similar?.get(a.card.key), rb = ctx.similar?.get(b.card.key);
+      const ka = ra !== undefined, kb = rb !== undefined;
+      if (ka !== kb) return ka ? -1 : 1;
+      return (ra ?? 0) - (rb ?? 0) || byIndex(a, b);
     },
   };
   const ordered = rows.slice().sort(sorters[selection.order]);

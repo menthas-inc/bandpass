@@ -12,6 +12,7 @@ import { getRelease, onReleasesChanged } from "../feed/releaseCache";
 import type { Task } from "../scheduler/queue";
 import { collection as readCollection } from "../feed/collectionCache";
 import { getCollectorsMany, onCollectorsChanged } from "../feed/collectorsStore";
+import { similarStories as defaultSimilar, type SimilarResult } from "../recommend/slice0";
 import type { FeedInfo } from "../feed/info";
 import { loadCards as defaultLoadCards, type LoadStop } from "../feed/loadCards";
 import { rank, type Ranked } from "../feed/ranking";
@@ -21,7 +22,7 @@ import { DEFAULT_SELECTION, getSelection, isDefaultSelection, onSelectionChanged
 import { walk as defaultWalk, type WalkStop } from "../feed/walk";
 import { readWalk, type Walk } from "../feed/walkStore";
 
-export const ORDER_LABELS: Record<Order, string> = { newest: "Newest first", following: "Bought by fans you follow", supporters: "Supporters", released: "Release date" };
+export const ORDER_LABELS: Record<Order, string> = { newest: "Newest first", following: "Bought by fans you follow", supporters: "Supporters", released: "Release date", similar: "Fans like you" };
 export const RANGE_LABELS: Record<Range, string> = { "24h": "24h", "3d": "3d", "7d": "7d", "14d": "14d", "30d": "30d" };
 const RANGE_LONG: Record<Range, string> = { "24h": "last 24 hours", "3d": "last 3 days", "7d": "last 7 days", "14d": "last 14 days", "30d": "last 30 days" };
 const FILTER_LABELS = { notOwned: "Not in my collection", purchasable: "Purchasable", albumsOnly: "Albums only" } as const;
@@ -51,6 +52,8 @@ export interface ControllerDeps {
   now?: () => number;
   /** The card in the Bandpass player, if any: "unheard only" keeps it visible while it plays (tweak 2026-09-09). */
   playing?(): { key: string; playing: boolean } | null;
+  /** 009 slice 0: the walk over the stored buyer lists for the loaded story keys; the default reads the stores and runs the model. */
+  similar?: typeof defaultSimilar;
 }
 
 interface Progress { label: string; done: number; of: number; paused: boolean }
@@ -64,6 +67,8 @@ export class RailController {
   private seen: Seen = {};
   private walkData: Walk = { oldest: null, newest: null, end: false, stories: [] };
   private owned = new Set<string>();
+  /** 009 slice 0: the last Fans like you ranking and its score. */
+  private similar: SimilarResult | null = null;
   private followedFans = new Set<number>();
   private collectionLoaded = false;
   private ranked: Ranked | null = null;
@@ -279,7 +284,7 @@ export class RailController {
   private async compute(): Promise<void> {
     const s = this.selection;
     const cards = stories(this.d.list);
-    if ((s.filters.notOwned || s.order === "following") && !this.collectionLoaded) {
+    if ((s.filters.notOwned || s.order === "following" || s.order === "similar") && !this.collectionLoaded) {
       const c = await (this.d.collection ?? readCollection)(this.d.fanId).catch(() => null);
       if (c) { this.owned = new Set(c.owned); this.followedFans = new Set(c.following); this.collectionLoaded = true; }
     }
@@ -308,7 +313,11 @@ export class RailController {
     // The range is Rebuild's: without one, nothing is hidden for being older than the range.
     const untilSeconds = this.reordered ? now - RANGE_SECONDS[this.applied.range] : 0;
     const playingKey = this.d.playing?.()?.key;
-    const ranked = rank(cards, this.walkData.stories, s, { nowSeconds: now, untilSeconds, owned: this.owned, followedFans: this.followedFans, collectors, seen: this.seen, releaseDates: dates, ...(playingKey ? { playingKey } : {}) });
+    if (s.order === "similar" || this.applied.order === "similar") {
+      try { this.similar = await (this.d.similar ?? defaultSimilar)(cards.map((c) => c.key), this.d.fanId, (this.d.now ?? Date.now)()); } catch { this.similar = null; }
+    }
+    const similar = this.similar ? new Map(this.similar.order.map((k, i) => [k, i])) : undefined;
+    const ranked = rank(cards, this.walkData.stories, s, { nowSeconds: now, untilSeconds, owned: this.owned, followedFans: this.followedFans, collectors, seen: this.seen, releaseDates: dates, ...(playingKey ? { playingKey } : {}), ...(similar ? { similar } : {}) });
     const cardLis = new Set(cards.map((c) => c.li));
     this.otherEls = Array.from(this.d.list.querySelectorAll<HTMLElement>(":scope > li.story:has(> .story-innards)")).filter((li) => !cardLis.has(li));
     this.cards = cards; this.ranked = ranked; this.others = Math.max(0, countStories(this.d.list) - cards.length);
@@ -382,11 +391,22 @@ export class RailController {
       filtersLabel: filters.length ? filters.join(", ") : undefined,
       shown: (r?.shown ?? 0) + this.othersShown(), total: (r?.total ?? 0) + this.others - older,
       olderHidden: older || undefined,
-      note: this.note ?? undefined,
+      note: [this.note, this.reordered && this.applied.order === "similar" ? this.scoreNote() : null].filter(Boolean).join("; ") || undefined,
       onRerank: rerank ? this.rerank : undefined,
       rerankLabel: r ? (this.applied.order === "released" ? `Re-rank (${r.knownDates} of ${r.knownDates + r.unknownDates} dates known)` : `Re-rank (${r.knownLists} of ${r.knownLists + r.unknownLists} lists known)`) : undefined,
       onReset: this.reordered ? this.bandcampOrder : undefined,
     };
+  }
+  /** 009 slice 0: the held-out score as the receipt's note. */
+  private scoreNote(): string | null {
+    const sc = this.similar?.score;
+    return sc ? `Of ${sc.heldOut} purchases held back, ${sc.recovered} came back in the top ${sc.k}` : null;
+  }
+  /** 009 slice 0: the reason line for a story key under the Fans like you order, for the badge. */
+  reasonFor(key: string): string | undefined {
+    const r = this.similar?.reasons.get(key);
+    if (!r || !this.reordered || this.applied.order !== "similar") return undefined;
+    return `${r.neighbours} ${r.neighbours === 1 ? "fan" : "fans"} who own ${r.shared} of yours`;
   }
   /** For the popup and tests. */
   state() { return { reordered: this.reordered, dirty: this.dirty, scanning: this.progress !== null, shown: this.ranked?.shown ?? 0, total: this.ranked?.total ?? 0, defaultSelection: isDefaultSelection(this.selection) }; }

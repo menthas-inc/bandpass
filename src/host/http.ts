@@ -4,7 +4,7 @@ const ORIGIN = "https://bandcamp.com";
 
 export type Failure =
   | { kind: "rate-limited"; status: 429; retryAfterMs?: number }
-  | { kind: "http"; status: number }
+  | { kind: "http"; status: number; /** A refusal's short word from a crumb-guarded answer (`read_only`), never content. */ reason?: string }
   | { kind: "network" }
   | { kind: "shape"; status?: number };
 

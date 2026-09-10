@@ -1,0 +1,14 @@
+{
+  "note": "Hand-built 2026-09-10 from research/fan/FAN_REFERENCE.md (POST /api/fancollection/1/following_fans; the envelope observed empty, the entry shape from item_cache.followers). Ids, names and tokens are placeholders.",
+  "ok": {
+    "followeers": [
+      { "fan_id": 2000001, "name": "Fan Name", "image_id": 123, "is_following": false, "location": null, "date_followed": "01 Sep 2026 10:00:00 GMT", "token": "1756720000:2000001", "trackpipe_url": "https://bandcamp.com/fantwo", "fan_url": "https://bandcamp.com/fantwo", "band_id": null },
+      { "fan_id": 2000002, "name": "Fan Name", "image_id": 124, "is_following": true, "location": "Somewhere", "date_followed": "28 Aug 2026 10:00:00 GMT", "token": "1756374400:2000002", "trackpipe_url": "https://bandcamp.com/fan-three", "fan_url": "https://bandcamp.com/fan-three", "band_id": null },
+      { "fan_id": 2000003, "name": "Fan Name", "image_id": null, "is_following": false, "location": null, "date_followed": "20 Aug 2026 10:00:00 GMT", "token": "1755683200:2000003", "trackpipe_url": "https://bandcamp.com/Bad Slug!", "fan_url": null, "band_id": null }
+    ],
+    "last_token": "1755683200:2000003",
+    "more_available": true
+  },
+  "empty": { "followeers": [], "last_token": "x", "more_available": false },
+  "moved": { "followers": [] }
+}

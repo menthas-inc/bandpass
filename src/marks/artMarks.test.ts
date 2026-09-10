@@ -137,6 +137,23 @@ describe("art marks (003 AC-12, AC-14)", () => {
     expect(tile.art!.querySelector(MARKS_HOST_SELECTOR)).toBeNull();
     stop();
   });
+  it("carries the Fans like you reason on the note when the wiring has one (009 AC-20)", async () => {
+    lists.set(`a${ids[0]}`, col([100, 5]));
+    deps.followedFans = async () => null;
+    let reasons = new Map<string, string>();
+    let onReasons: (() => void) | null = null;
+    deps.reason = (key: string) => reasons.get(key);
+    deps.onReasonsChange = (cb: () => void) => { onReasons = cb; return () => { onReasons = null; }; };
+    const stop = startArtMarks(document, deps);
+    await new Promise((r) => setTimeout(r, 0));
+    const note = document.querySelector<HTMLElement>(NOTE_HOST_SELECTOR)!;
+    expect(note.shadowRoot!.textContent).toBe("2 supporters");
+    reasons = new Map([[`a${ids[0]}`, "3 fans who own 2 of yours"]]);
+    onReasons!();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(document.querySelector<HTMLElement>(NOTE_HOST_SELECTOR)!.shadowRoot!.textContent).toBe("2 supporters·3 fans who own 2 of yours");
+    stop();
+  });
   it("shows supporters only while the followed set is unknown", async () => {
     lists.set(`a${ids[0]}`, col([100, 5]));
     deps.followedFans = async () => null;

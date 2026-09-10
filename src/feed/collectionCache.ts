@@ -6,7 +6,7 @@ import { fetchCollection, type Collection } from "../host/collection";
 import { SCHEDULER } from "../scheduler/config";
 
 const key = (fanId: number) => `collection:${fanId}`;
-const Entry = z.object({ writtenAt: z.number(), owned: z.array(z.string()), wishlisted: z.array(z.string()), following: z.array(z.number()) });
+const Entry = z.object({ writtenAt: z.number(), owned: z.array(z.string()), wishlisted: z.array(z.string()), following: z.array(z.number()), /** 009: purchase times per owned key; absent on entries written before. */ purchasedAt: z.optional(z.record(z.string(), z.number())) });
 
 const inflight = new Map<number, Promise<Collection | null>>();
 
@@ -14,14 +14,14 @@ export async function collection(fanId: number, now = Date.now()): Promise<Colle
   try {
     const raw = await browser.storage.local.get(key(fanId));
     const p = Entry.safeParse(raw[key(fanId)]);
-    if (p.success && now - p.data.writtenAt <= SCHEDULER.collectionTtlMs) return { fanId, owned: p.data.owned, wishlisted: p.data.wishlisted, following: p.data.following };
+    if (p.success && now - p.data.writtenAt <= SCHEDULER.collectionTtlMs) return { fanId, owned: p.data.owned, wishlisted: p.data.wishlisted, following: p.data.following, purchasedAt: p.data.purchasedAt ?? {} };
   } catch { /* fall through to fetch */ }
   const pending = inflight.get(fanId);
   if (pending) return pending;
   const job = (async () => {
     const r = await fetchCollection();
     if (!r.ok || r.value.fanId !== fanId) return null;
-    await browser.storage.local.set({ [key(fanId)]: { writtenAt: now, owned: r.value.owned, wishlisted: r.value.wishlisted, following: r.value.following } });
+    await browser.storage.local.set({ [key(fanId)]: { writtenAt: now, owned: r.value.owned, wishlisted: r.value.wishlisted, following: r.value.following, purchasedAt: r.value.purchasedAt } });
     return r.value;
   })().finally(() => inflight.delete(fanId));
   inflight.set(fanId, job);
