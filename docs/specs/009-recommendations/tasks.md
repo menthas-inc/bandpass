@@ -53,7 +53,7 @@ Ordered. Each task names the failing test it starts with (QUAL-3), the acceptanc
 ## Hygiene and gates
 
 - [x] **G1** Never-sync registry test (S1) green with every prefix and the `bandpass-graph` database listed. AC-4.
-- [ ] **G2** BP-6 grep. Test: `egress.test.ts` scans `src/recommend/**` for console lines carrying `key`, `title`, `artist`, `slug`, `fanId` interpolations. AC-18.
+- [x] **G2** BP-6 grep. Test: `egress.test.ts` scans `src/recommend/**` for console lines carrying `key`, `title`, `artist`, `slug`, `fanId` interpolations. AC-18.
 - [x] **G3** Bundle gate. Measured 283 KB with the block, the panel, the model and the pass in the one script; the line moved to 300 KB for 009 (decision on main, 2026-09-10) and the per-page split stays the next saving, as an open task below.
 
 ## Open after the build

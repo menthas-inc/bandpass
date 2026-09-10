@@ -313,7 +313,7 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
     // 009: the recommendations block above the list, the rail's row and its panel; the block's announcements ride the rail's live region for a moment.
     let recommend: RecommendHandle | null = null;
     let recAnnounce: { text: string; at: number } | null = null;
-    const graphClient = new GraphClient(() => (hooks.connect ? hooks.connect(PORT_FEED) : (browser.runtime.connect({ name: PORT_FEED }) as never)));
+    const graphClient = new GraphClient(() => browser.runtime.connect({ name: PORT_FEED }) as never);
     const railProps = (width: number) => {
       const base = controller.railProps();
       const announce = recAnnounce && Date.now() - recAnnounce.at < 5_000 ? recAnnounce.text : base.announce;
