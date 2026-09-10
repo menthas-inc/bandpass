@@ -3,6 +3,7 @@
 // budget so there is one Bandpass request in flight, ever (003 AC-5). Every page
 // is persisted as it lands, so a cancelled or cut-short walk keeps what it got.
 import { olderStories, type FeedPage } from "../host/stories";
+import { rememberFans } from "./fanDirectory";
 import type { Failure, Result } from "../host/http";
 import { SCHEDULER } from "../scheduler/config";
 import { claimLease, releaseLease } from "../scheduler/lease";
@@ -93,6 +94,8 @@ export async function walk(o: WalkOptions): Promise<WalkResult> {
       return { stopped: f.kind === "rate-limited" ? "rate-limited" : f.kind === "network" ? "network" : "error", walk: stored, inRange: inRange(stored) };
     }
     const { stories, oldest, end } = page.value;
+    // The page's thumbs feed the session's fan directory; the walk store keeps none of it.
+    rememberFans((page.value.thumbFans ?? []).map((f) => ({ id: f.fanId, slug: f.slug })));
     const fresh = stories.map(toWalked);
     const allKnown = fresh.length > 0 && fresh.every((s) => known.has(storyId(s)));
     stored = await appendWalk(o.fanId, fresh, { oldest: end ? cursor : oldest, end }, nowSeconds());

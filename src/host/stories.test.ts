@@ -59,3 +59,17 @@ describe("parseFeedUpdates and olderStories", () => {
     expect(String((spy.mock.calls[0]![1] as RequestInit).body)).toBe("fan_id=9000001&older_than=1788800428");
   });
 });
+
+describe("parseFeedUpdates keeps the thumbs' fans for the page session's directory (2026-09-10)", () => {
+  it("projects fan id and slug per thumb, once per fan, and nothing else about them", async () => {
+    const { parseFeedUpdates } = await import("./stories");
+    const { readFileSync } = await import("node:fs");
+    const path = await import("node:path");
+    const fu = JSON.parse(readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/feed-updates.json"), "utf8"));
+    const r = parseFeedUpdates(fu);
+    if (!r.ok) throw new Error("page failed");
+    expect(r.value.thumbFans).toContainEqual({ fanId: 6957807, slug: "fan" });
+    expect(new Set(r.value.thumbFans!.map((f) => f.fanId)).size).toBe(r.value.thumbFans!.length);
+    expect(Object.keys(r.value.thumbFans![0]!).sort()).toEqual(["fanId", "slug"]);
+  });
+});

@@ -98,9 +98,17 @@ const RawFeedUpdates = z.object({
   stories: z.object({ entries: z.array(z.unknown()), oldest_story_date: Id, newest_story_date: Id }),
   fan_info: z.optional(z.nullable(z.record(z.string(), z.unknown()))),
   band_info: z.optional(z.nullable(z.record(z.string(), z.unknown()))),
+  story_collectors: z.optional(z.nullable(z.record(z.string(), z.unknown()))),
 });
+const RawThumbs = z.object({ thumbs: z.optional(z.nullable(z.array(z.unknown()))) });
+const RawThumbFan = z.object({ fan_id: Id, username: z.optional(z.nullable(z.string())) });
+const SLUG = /^[a-z0-9_.-]{1,64}$/;
 
-export interface FeedPage { stories: Story[]; oldest: number; newest: number; end: boolean }
+export interface FeedPage {
+  stories: Story[]; oldest: number; newest: number; end: boolean;
+  /** The page's thumbs, as fan id and page slug, once per fan: the page session's directory that matches Bandcamp's thumbs to the fans you follow (2026-09-10). Memory only, never in the walk store. */
+  thumbFans?: Array<{ fanId: number; slug: string }>;
+}
 
 export function parseFeedUpdates(raw: unknown): Result<FeedPage> {
   const p = RawFeedUpdates.safeParse(raw);
@@ -108,7 +116,18 @@ export function parseFeedUpdates(raw: unknown): Result<FeedPage> {
   const fanInfo = p.data.fan_info ?? {};
   const bandInfo = p.data.band_info ?? {};
   const stories = p.data.stories.entries.map((e) => normaliseEntry(e, fanInfo, bandInfo)).filter((s): s is Story => s !== null);
-  return { ok: true, value: { stories, oldest: p.data.stories.oldest_story_date, newest: p.data.stories.newest_story_date, end: p.data.stories.entries.length === 0 } };
+  const thumbFans: Array<{ fanId: number; slug: string }> = [];
+  const seen = new Set<number>();
+  for (const v of Object.values(p.data.story_collectors ?? {})) {
+    const c = RawThumbs.safeParse(v);
+    if (!c.success) continue;
+    for (const t of c.data.thumbs ?? []) {
+      const f = RawThumbFan.safeParse(t);
+      const slug = f.success && typeof f.data.username === "string" ? f.data.username.toLowerCase() : "";
+      if (f.success && SLUG.test(slug) && !seen.has(f.data.fan_id)) { seen.add(f.data.fan_id); thumbFans.push({ fanId: f.data.fan_id, slug }); }
+    }
+  }
+  return { ok: true, value: { stories, oldest: p.data.stories.oldest_story_date, newest: p.data.stories.newest_story_date, end: p.data.stories.entries.length === 0, thumbFans } };
 }
 
 /** One page of older stories, exactly as the feed page requests it. The caller owns the cursor. */

@@ -133,3 +133,16 @@ async function runWalk<T>(p: Promise<T>, seconds = 20): Promise<T> {
   if (!settled) throw new Error("walk did not settle");
   return value;
 }
+
+describe("the walk feeds the page session's fan directory (2026-09-10)", () => {
+  it("remembers every thumb fan a fetched page carries", async () => {
+    const { walk } = await import("./walk");
+    const { fanIdOf, resetFanDirectory } = await import("./fanDirectory");
+    const { fakeBrowser } = await import("wxt/testing/fake-browser");
+    fakeBrowser.reset(); resetFanDirectory();
+    const nowS = Math.floor(Date.now() / 1000);
+    const page = { ok: true as const, value: { stories: [], oldest: 0, newest: 0, end: true, thumbFans: [{ fanId: 4242, slug: "walked-fan" }] } };
+    await walk({ fanId: 1, holder: "t", untilSeconds: nowS - 86_400, daysAsked: 1, newestOnPage: nowS, fetchPage: async () => page, isVisible: () => true });
+    expect(fanIdOf("walked-fan")).toBe(4242);
+  });
+});
