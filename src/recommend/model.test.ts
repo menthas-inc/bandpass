@@ -110,6 +110,6 @@ describe("slice 0: ranking loaded stories (AC-20)", () => {
 
 describe("the graph summary", () => {
   it("counts fans and items", () => {
-    expect(generate(graph(), base, { now: NOW, seed: 1 }).graph).toEqual({ fans: 4, items: 13 });
+    expect(generate(graph(), base, { now: NOW, seed: 1 }).graph).toEqual({ fans: 4, items: 13 });  // 13 items known, the two buyer-list keys among them
   });
 });

@@ -160,7 +160,7 @@ export function generate(s: Snapshot, settings: GenerateSettings, o: { now: numb
     releases: wantReleases ? releasesFrom(s, g, seeds, exclude, settings, o.now, settings.count) : [],
     fans: wantFans ? fansFrom(s, g, seeds, settings.count) : [],
     score,
-    graph: { fans: g.fanOf.length, items: Object.keys(s.items).length },
+    graph: { fans: g.fanOf.length, items: new Set([...Object.keys(s.items), ...Object.keys(s.buyers)]).size },
   };
 }
 

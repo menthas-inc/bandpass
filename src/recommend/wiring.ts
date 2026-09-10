@@ -117,7 +117,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
       onAddToCart: () => { if (rel.price === undefined) return; void d.cart.add({ key: r.key, itemType: i.type, itemId: i.id, bandId: i.bandId, unitPrice: rel.price, currency: rel.currency }).then(() => render()).catch(() => undefined); },
     } : { loading: asked.has(r.key) && !failed, note: failed ? "Tracks could not load" : asked.has(r.key) ? undefined : asked.size >= 50 ? "Tracks load when played" : undefined };
     return {
-      id: r.key, title: i.title, artist: i.artist, artUrl: artUrl(i.artId, 5) ?? null, itemUrl: d.releaseUrl?.(r.key) ?? null,
+      id: r.key, title: i.title || rel?.title || "Loading the details", artist: i.artist || rel?.artist || "", artUrl: artUrl(i.artId, 5) ?? null, itemUrl: d.releaseUrl?.(r.key) ?? null,
       reason: `${r.neighbours} ${r.neighbours === 1 ? "fan" : "fans"} who own ${r.shared} of yours`, supporters: i.supporters,
       playing: d.playingKey() === r.key, wishlisted: wishlisted.has(r.key), wishlistBusy: wishBusy.has(r.key),
       extras,
@@ -148,7 +148,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     const index = notForMeButtons().findIndex((b) => b === shadow?.activeElement);
     await addNegative(d.fanId, n, now()).catch(() => undefined);
     negatives = await readNegatives(d.fanId);
-    undo = { label: "Undo", run: async () => { await removeNegative(d.fanId, n, now()).catch(() => undefined); negatives = await readNegatives(d.fanId); undo = null; render(); announce("Restored"); } };
+    undo = { label: "item" in n ? "Release removed" : "Fan removed", run: async () => { await removeNegative(d.fanId, n, now()).catch(() => undefined); negatives = await readNegatives(d.fanId); undo = null; render(); announce("Restored"); } };
     render();
     // Focus the next card's control, the last one, or the header's Undo (item 9).
     const next = notForMeButtons(); const target = next[Math.min(Math.max(index, 0), next.length - 1)] ?? (shadow ? [...shadow.querySelectorAll<HTMLButtonElement>("button")].find((b) => /undo/i.test(b.textContent ?? "")) : undefined);
