@@ -1,0 +1,63 @@
+# 009 Recommendations, tasks
+
+Ordered. Each task names the failing test it starts with (QUAL-3), the acceptance criteria it serves and the principles it satisfies. Tracks: **Host page**, **Background**, **Offscreen**, **Popup**. Slice 0 (H1 to H7, B1 to B3, P1) is shippable on its own; the pass and the block follow.
+
+## Setup
+
+- **S1** Config and registry. Test: `registry.test.ts` fails because `src/storage/registry.ts` does not exist and because the 003/008 prefixes (`collectors:`, `walk:`, `seen:`, `follows:`, `band:`, `player`) are unregistered. Add `SCHEDULER.recommendIntervalMs` 5 000, `passReserve` 200, `graphBudgetBytes`, `graphFanCap` 5 000, `graphFansPerItem` 15, `graphFollowedPerFan` 10, `graphCloseShared` 3, `fanFreshMs` 30 d, `fanNoDataMs` 90 d, `listenCap` 5 000, `listenMaxAgeMs` 180 d, `recommendEarlyFans` 100. AC-2, AC-4. DEV-1, DATA-1.
+- **S2** Settings. Test: `settings.test.ts` expects `recommendCollect` and `recommendShow` to read `false` when absent and to round-trip. AC-1.
+
+## Host page: adapter and fixtures (BP-4)
+
+- **H1** Fixtures. Test: `fixtures.test.ts` fails on the four missing files and on the widened identifier patterns. Cut `fan-collection-items.json`, `fan-following-fans.json`, `fan-followers.json`, `fan-follow.json` from `research/fan/` (redacted); extend `NAMES`/`IDENTIFIERS`. Then the one live probe (person present, one call each): a synthetic first cursor on `collection_items`; the feed page's crumb keys for `fan_follow_cb`; record both in `FAN_REFERENCE.md` on main. AC-16.
+- **H2** Collection dates. Test: `collection.test.ts` expects `purchasedAt[key]` for owned keys from the fixture and no entry for an unparseable date. AC-3, AC-9.
+- **H3** Fan page adapter. Tests: `fan.test.ts` parses the fixture into `FanPageItem`s with the private item dropped and counted, bounds strings, gates ids, reads `private: true` on an error envelope and on an all-private page, and `shape` on a moved envelope. AC-3, AC-4, AC-16. SEC-1.
+- **H4** Following fans adapter. Test: `fan.test.ts` parses slugs from `trackpipe_url`, drops names, handles an empty list and `more_available`. AC-3, AC-8.
+- **H5** Fan follow. Test: `fan.test.ts` posts `{fan_id, follow_id, action}` through `crumbPost`, replays one challenge, maps `read_only`, never retries. AC-11. BP-3.
+
+## Host page: slice 0
+
+- **H6** Model, pure. Tests: `model.test.ts` on a synthetic graph: the popularity discount is monotone in β (AC-7's mean-supporters property), owned, wished and negatives are excluded, the reason counts match a hand-computed case, personalised SALSA ranks the fan with more shared items first and discounts collection size (AC-8's two-large-vs-two-small case), the held-out run is deterministic for a seed and reports `{heldOut, recovered, k}`, `rankStories` orders story cards by score with ties in Bandcamp's order. AC-7, AC-8, AC-9, AC-20.
+- **H7** Fans like you order. Tests: `ranking.test.ts` adds the `similar` order with the reason on the badge note and unknown lists after known ones; `controller.test.ts` lists the order and marks the rail dirty; `receiptMount.test.ts` shows the score note. AC-20. BP-1.
+
+## Background: graph, pass and generate
+
+- **B1** Graph store. Tests: `graphStore.test.ts` (fake-indexeddb) round-trips a fan, keeps `fetches` after eviction, evicts lowest `shared` then oldest down to 80 percent, drops unreferenced items, caps and ages the listen log, and `forget()` leaves no store. AC-4, AC-5. BP-8.
+- **B2** Messages and relay. Tests: `messages.test.ts` validates the new schemas and rejects an oversize snapshot; `worker/player.test.ts` admits `graphWrite`/`graphRead`/`generate` only from own-id ports and answers `graphRead` with a snapshot from the store and the `collectors:` records. AC-19.
+- **B3** Listen log hook. Test: `worker/player.test.ts` writes a `listen` row on `playedSeen` and on skip/ended, and the look-forward marks `followed` from the collection cache after seven days. AC-4.
+- **B4** Pass, phases and pacing. Tests: `pass.test.ts` with fake adapters and clock: `summary` reads dates and the person's following fans; `buyers` asks the collectors task for owned keys most recent first, one page, skipping fresh records; `fans` ranks the frontier by shared, takes at most 15 per item, stops at the cap and replaces only a lower `shared`; `followed` fires only for `shared ≥ 3`, count 10, never re-expands; `refresh` picks the oldest past 30 days; five seconds between calls; `budget` at 400; `rate-limited` writes `ratelimit` and stops; `changed` after three shape failures; `nodata` for a private fan lasts 90 days; engaged items fold in; `other-tab` when the `pass` record is held; a `following` kind pre-empts. AC-2, AC-3, AC-13. Background defaults.
+- **B5** Generate command. Tests: `worker/player.test.ts` sends `model: generate` to the offscreen port with the snapshot and negatives, holds the offscreen document open for the run, writes `recommend:result:<fanId>` on `modelResult`, keeps the old result on `failed`, broadcasts `generateState`, and `cancelGenerate` works. AC-6, AC-10. BP-8.
+
+## Offscreen: the model worker
+
+- **O1** Worker relay. Tests: `offscreen/model.test.ts` spawns the worker on `generate`, validates `modelProgress`/`modelResult` before relaying, cancels on `cancel`, and reports a thrown error as `failed`. AC-19.
+- **O2** Reason. Test: `background.test.ts` (or the manifest gate) shows `createDocument` called with `["AUDIO_PLAYBACK", "WORKERS"]` and `manifest.expected.json` unchanged. Permissions section. BP-5.
+
+## Host page: rail row, panel, block
+
+- **H8** Kit pieces. Tests: `RecommendBlock.test.tsx`, `RecCard.test.tsx`, `FanRow.test.tsx`, `RecommendPanel.test.tsx`: no class names, no stylesheet, tokens only, no ochre text under 19 px, 44 px hit boxes with `min-height`, the collapsed block is header plus one strip of six, Show all expands, the skip link is first, the panel traps focus and closes on Escape returning focus, reduced motion disables the entrance. AC-15. BP-9.
+- **H9** Rail row and panel wiring. Tests: `rail/controller.test.ts` renders the Recommendations row from settings and `generateState`; `recommend/wiring.test.ts` opens the panel, sends `generate` with the settings, shows "Generating", and hides everything when `recommendShow` is off. AC-1, AC-6, AC-14.
+- **H10** Block mount and draw. Tests: `block.test.ts` mounts once before `ol#story-list` in a closed root with only the host attribute, draws cards from `items` without a call, shows "early" under 100 fans, "Tracks could not load" when a release fails, re-validates the result on read, unmounts on switch-off leaving the list untouched, catches a throw at the boundary, tolerates BES's nodes. AC-6, AC-10, AC-14, AC-17, AC-18. BP-1, SEC-1.
+- **H11** Card actions. Tests: `wiring.test.ts` plays through the player client with the block as the run, asks the enrichment for track lists on dwell with the 50 cap, posts wishlist and cart through the existing flows, Follow through `setFanFollowed` with the two failure copies and the "Following" end state, "Not for me" with focus, announcement, storage and undo. AC-11, AC-12.
+- **H12** Live regions and keyboard. Test: `wiring.test.ts` routes every message through the rail's `announce`; tab order skip → header → cards → rows; roving tabindex in a track list. Item 12.
+
+## Popup
+
+- **P1** Switches. Test: `popup/App.test.tsx` renders both switches off by default and writes settings. AC-1.
+- **P2** Forget and the event line. Tests: `App.test.tsx` shows the inline confirm with the size, sends `forget`, shows the freed size; shows the last `ratelimit` event with Dismiss. AC-5, AC-13. `graphStore.test.ts` asserts nothing of the feature's namespaces remains after `forget`.
+
+## Hygiene and gates
+
+- **G1** Never-sync registry test (S1) green with every prefix and the `bandpass-graph` database listed. AC-4.
+- **G2** BP-6 grep. Test: `egress.test.ts` scans `src/recommend/**` for console lines carrying `key`, `title`, `artist`, `slug`, `fanId` interpolations. AC-18.
+- **G3** Bundle gate. The content-script measure stays under 256 KB; if the block pushes it over, the per-page split named in `docs/tech/decisions.md` is the next task, not a bigger gate.
+
+## Usability
+
+- **U1** `docs/usability/009-recommendations.md`, five scenarios, run with `/usability-test` before close. QUAL-4.
+
+## On main (shared state, separate commits)
+
+- **M1** `docs/tech/decisions.md`: the local-only stores, the never-sync registry, IndexedDB as the graph store, the model worker in the offscreen document, the five-second pass and the 400 ceiling, the `pass` record shared with 008, the measured distribution of 2026-09-10.
+- **M2** `design/decisions.md`: our own cards on the feed page (superseding 2026-09-08), the four kit pieces as the design system impact, the rail row, the header's two lines.
+- **M3** `research/fan/FAN_REFERENCE.md`: the aggregation line amended with the person's call; the probe results from H1.
