@@ -48,6 +48,8 @@ export class GraphClient {
   async write(m: Omit<Extract<FeedToWorker, { type: "graphWrite" }>, "type">): Promise<void> { this.send({ type: "graphWrite", ...m }); }
   generate(fanId: number, settings: GenerateSettings): void { this.send({ type: "generate", fanId, settings }); }
   cancel(): void { this.send({ type: "cancelGenerate" }); }
+  /** The worker opens the options page; a content script cannot (009). */
+  openOptions(): void { this.send({ type: "openOptions" }); }
   forget(): Promise<number> { return new Promise((resolve) => { this.forgetWaiting = resolve; if (!this.send({ type: "forget" })) resolve(0); }); }
   onState(cb: (s: GenerateState) => void): () => void { this.stateCbs.add(cb); return () => { this.stateCbs.delete(cb); }; }
   close(): void { try { this.port?.disconnect(); } catch { /* gone */ } this.port = null; }

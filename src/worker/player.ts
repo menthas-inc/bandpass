@@ -146,6 +146,7 @@ export class PlayerWorker {
     if (this.recommend?.onFeed(port, m)) return;
     switch (m.type) {
       case "hello": return;
+      case "openOptions": { try { await browser.runtime.openOptionsPage(); } catch { /* no options page here */ } return; }
       case "play": {
         if (!this.enabled) return;
         const r = this.record;

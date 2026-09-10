@@ -5,7 +5,7 @@ import type { PageData } from "../host/pagedata";
 import { findStoryList, findNewReleases, newReleases, isShown } from "../host/feed";
 import { observePlayback } from "../host/player";
 import { startExecutor } from "../scheduler/executor";
-import { clearQueue, enqueue, raise, taskKey } from "../scheduler/queue";
+import { clearQueue, enqueue, raise, taskKey, type Task } from "../scheduler/queue";
 import { updateState } from "../scheduler/store";
 import { startArtMarks } from "../marks/artMarks";
 import { fanIdOf, rememberFans } from "./fanDirectory";
@@ -28,12 +28,18 @@ import { startShortcuts } from "../player/shortcuts";
 import type { SchedulerState } from "../scheduler/queue";
 import { stories } from "../host/feed";
 import type { PlayerView, Current } from "../messages";
+import { PORT_FEED } from "../messages";
 import { invalidateCollection } from "./collectionCache";
 import { RailController } from "../rail/controller";
 import { collection } from "./collectionCache";
 import { getCollectorsMany, onCollectorsChanged } from "./collectorsStore";
 import { createFeedInfo } from "./info";
 import { getRelease } from "./releaseCache";
+import { startRecommend, type RecommendHandle } from "../recommend/wiring";
+import { GraphClient } from "../recommend/client";
+import { collectProgress, onCollectProgress } from "../recommend/collect";
+import { setFanFollowed } from "../host/fan";
+import { setWishlisted as setWishlistedItem } from "../host/wishlist";
 import { markSeen } from "./seenStore";
 import { runTask } from "./tasks";
 import type { Settings } from "../storage/settings";
@@ -304,7 +310,30 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
     const onPlayingForRail = () => { const key = view?.current?.storyKey; if (key !== lastPlayingKey) { lastPlayingKey = key; controller.playingChanged(); } };
     viewListeners.add(onPlayingForRail);
     cleanups.push(() => { viewListeners.delete(onPlayingForRail); });
-    rail = mountRail(doc, RailView, (width) => ({ rail: { ...controller.railProps(), width, background: backgroundRow() } }), getURL);
+    // 009: the recommendations block above the list, the rail's row and its panel; the block's announcements ride the rail's live region for a moment.
+    let recommend: RecommendHandle | null = null;
+    let recAnnounce: { text: string; at: number } | null = null;
+    const graphClient = new GraphClient(() => (hooks.connect ? hooks.connect(PORT_FEED) : (browser.runtime.connect({ name: PORT_FEED }) as never)));
+    const railProps = (width: number) => {
+      const base = controller.railProps();
+      const announce = recAnnounce && Date.now() - recAnnounce.at < 5_000 ? recAnnounce.text : base.announce;
+      return { rail: { ...base, width, background: backgroundRow(), recommend: recommend?.railRow() ?? null, extra: recommend?.railExtra() ?? null, ...(announce !== undefined ? { announce } : {}) } };
+    };
+    rail = mountRail(doc, RailView, railProps, getURL);
+    recommend = startRecommend({
+      doc, fanId, getURL,
+      play: (card, source) => client.play(card, source), playingKey: () => view?.current?.storyKey,
+      getRelease: (key) => getRelease(key),
+      enqueueRelease: async (c) => { const task: Task = { kind: "release", tralbumType: c.type, tralbumId: c.tralbumId, bandId: c.bandId, priority: 1 }; await updateState((s) => (s.queue.some((t) => taskKey(t) === taskKey(task)) ? raise(s, taskKey(task), 1) : enqueue(s, task))); },
+      cart: { add: (item) => cart.add(item), inCart: (key) => cart.inCart(key), pending: (key) => cart.pending(key) },
+      wishlist: (item, on) => setWishlistedItem(item, on, doc),
+      follow: (target, on) => setFanFollowed(target, on, doc),
+      client: graphClient,
+      announce: (text) => { recAnnounce = { text, at: Date.now() }; rail?.refresh(); },
+      onRailChange: () => rail?.refresh(),
+      collecting: collectProgress, onCollecting: onCollectProgress,
+    });
+    cleanups.push(() => { recommend?.stop(); recommend = null; graphClient.close(); });
     receipt = mountReceipt(doc, () => controller.receiptProps(), getURL);
     void controller.start().catch((e) => { if (import.meta.env.DEV) console.debug(`[bandpass] rail start failed: ${(e as Error).name}: ${(e as Error).message}`); });
     reasonOf = (key) => controller.reasonFor(key);

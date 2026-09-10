@@ -162,6 +162,8 @@ export const FeedToWorker = z.discriminatedUnion("type", [
   z.object({ type: z.literal("generate"), fanId: Id, settings: GenerateSettingsSchema }),
   z.object({ type: z.literal("cancelGenerate") }),
   z.object({ type: z.literal("forget") }),
+  /** 009: a content script cannot open the options page itself; the worker does. */
+  z.object({ type: z.literal("openOptions") }),
 ]);
 export type FeedToWorker = z.infer<typeof FeedToWorker>;
 

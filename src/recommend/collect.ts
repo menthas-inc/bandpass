@@ -81,6 +81,12 @@ export function buildPassDeps(o: { fanId: number; holder: string; signal: AbortS
 }
 
 let cachedSettings: Settings | null = null;
+// The latest progress of this tab's pass, for the rail row (memory only).
+let latest: PassProgress | null = null;
+const progressCbs = new Set<() => void>();
+export function collectProgress(): PassProgress | null { return latest; }
+export function onCollectProgress(cb: () => void): () => void { progressCbs.add(cb); return () => { progressCbs.delete(cb); }; }
+function setProgress(p: PassProgress | null): void { latest = p; for (const cb of progressCbs) { try { cb(); } catch { /* theirs */ } } }
 
 export function startCollecting(o: CollectOptions): CollectHandle {
   const client = o.client ?? new GraphClient();
@@ -95,9 +101,9 @@ export function startCollecting(o: CollectOptions): CollectHandle {
     if (stopped || !wanted || ctl) return;
     const c = new AbortController(); ctl = c;
     let result: PassResult;
-    try { result = await run({ signal: c.signal, report: (p) => o.onProgress?.(p) }); }
+    try { result = await run({ signal: c.signal, report: (p) => { setProgress(p); o.onProgress?.(p); } }); }
     catch (e) { debug(`pass threw: ${(e as Error).name}`); result = { stopped: "network", calls: 0 }; }
-    finally { if (ctl === c) ctl = null; o.onProgress?.(null); }
+    finally { if (ctl === c) ctl = null; setProgress(null); o.onProgress?.(null); }
     if (stopped || !wanted || c.signal.aborted) return;
     const wait = waitAfter(result.stopped);
     if (wait === null) { debug(`pass ended: ${result.stopped}`); return; }
