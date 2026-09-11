@@ -8,6 +8,8 @@ import { fakeBrowser } from "wxt/testing/fake-browser";
 import { BLOCK_HOST_SELECTOR, startRecommend, type RecommendDeps, type RecommendHandle } from "./wiring";
 import { readNegatives } from "./stores";
 import type { StoryCard } from "../host/feed";
+import { getRelease as cacheGet, onReleasesChanged as cacheChanged, putRelease } from "../feed/releaseCache";
+import { onThumbsChanged as previewChanged, rememberThumbs, resetThumbs, thumbsOf as previewOf } from "../feed/supportersPreview";
 
 const fixture = readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/feed.html"), "utf8");
 const NOW = 1_757_500_000_000;
@@ -226,6 +228,18 @@ describe("startRecommend", () => {
     handle = startRecommend(deps);
     await waitFor(() => expect(host()).not.toBeNull());
     await waitFor(() => expect(handle!.rail().recs?.graph).toEqual({ fans: 1_240, items: 9_800 }));
+  });
+  it("with the real release cache and the real supporters preview, a release landing in storage and a buyer list landing in memory reach the card (2026-09-10 night: the live page showed neither)", async () => {
+    resetThumbs();
+    cached.clear();
+    handle = startRecommend({ ...deps, getRelease: (key) => cacheGet(key), onReleasesChanged: (cb) => cacheChanged(cb), thumbsOf: (key) => previewOf(key), onThumbsChanged: (cb) => previewChanged(cb) });
+    await waitFor(() => expect(host()).not.toBeNull());
+    expect(text()).toContain("Loading the rest of the tracks");
+    await putRelease({ key: "a1", type: "a", id: 1, albumId: 1, bandId: 11, title: "Title 1", artist: "Arc", trackCount: 1, tracks: [{ id: 501, title: "One", duration: 100, num: 1 }], artId: 101, label: "", releaseDate: 0, purchasable: true, tags: [{ name: "Jazz", slug: "jazz" }], bandImageId: 37823501 });
+    await waitFor(() => expect(root().querySelector('a[href="https://bandcamp.com/discover/jazz"]')).not.toBeNull());
+    await waitFor(() => expect(root().querySelector('img[src="https://f4.bcbits.com/img/0037823501_42.jpg"]')).not.toBeNull());
+    rememberThumbs("a1", [{ id: 5, slug: "five", imageId: 22536411, name: "Five" }]);
+    await waitFor(() => expect(root().querySelector('a[href="https://bandcamp.com/five"] img')).not.toBeNull());
   });
   it("a play press reads Pause at once; Pause on it pauses the player; the view's own change re-renders the cards with no other event", async () => {
     handle = startRecommend(deps);
