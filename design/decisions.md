@@ -17,6 +17,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 
 ## Log
 
+### 2026-09-11 · Review round on the recommendations: Undo in the rail, Building said, the heading hidden, the row in one idiom
+**Surface:** Host page (the recommendations tab: the rail and the cards); popup
+**Was:** Undo sat in a slot at the top of our feed, off-screen for a card low in the list; a build over an existing feed showed only "Cancel" in the footer and "Loading more" at the list's end; Bandcamp's "Fan Activity" heading stayed above our cards and labelled them; the track list inside a moss card kept ochre on its playing number, buy control and underline; the person card's row used the kit's Inter actions beside the release card's host row, and its Play was natively disabled; the rail said nothing when Background fetching was off; a page that could not take our feed left the tab selected and moss over Bandcamp's stories; the queue line printed item keys; the popup offered Forget before the switch had ever been on and named a budget that was not the budget.
+**Is:** Undo is the rail's own row ("Removed. Undo in the rail"); the status reads "Building the feed…" while a build runs and the list's end stays quiet under an existing feed; the heading hides with the list and comes back with it; the track list follows the card's accent; both cards' rows use the host's action idiom (Follow in the host's blue, Not for me and Add track ours), Play reads aria-disabled with "Nothing to play yet"; "collecting needs Background fetching on" in the rail; a failed mount falls back to the Feed tab and says "Recommendations could not draw on this page"; the queue line says "last: a release, ok"; Forget appears once the switch has been on and the popup's number comes from the config.
+**Why:** The UX and security reviews of 2026-09-10 night, before the merge.
+**Design system impact:** `RecommendFeed` loses `undo` (the rail's `undo` row carries it); `RecsControls` renders the generating state; `WishlistExtras` reads `accent()` for its ochre; `FanCard`'s row is `HostAction`; the two orphaned comments in `FilterRail.d.ts` are gone. Sync on the next `/sync-design`. Kept as the person's call: the Follow link and the stamp at the host's `#ccc`.
+
 ### 2026-09-10 · The story's item title is 14 px, not 12
 **Surface:** Host page (the recommendation cards)
 **Was:** `HOST.item` / `--host-item` read 700 12px/14px, measured on the sidebar's new-release h3, so our card's title sat smaller than the feed's.
