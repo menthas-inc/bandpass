@@ -12,9 +12,11 @@ export interface RecCardProps {
   reason: string;
   supporters?: number;
   playing?: boolean; wishlisted?: boolean; wishlistBusy?: boolean;
-  /** The track list under the art, composed from kit/WishlistExtras (tracks load on dwell; `loading`, `note`). Its
-      `price`, `currency`, `cartState` and `onAddToCart` draw the actions row's buy now; its own artist line and cart row are not drawn. */
+  /** The track list under the art for an album, composed from kit/WishlistExtras (tracks load on dwell; `loading`, `note`;
+      `onBuyTrack` and `trackStates` for its per-track adds). Its own artist line and cart row are not drawn. Omit for a track. */
   extras?: WishlistExtrasProps;
+  /** A track recommendation's own cart control in the row, in place of a one-row list (2026-09-10 night): "Add track $2". Buy now itself is Bandcamp's link to `itemUrl`. */
+  track?: { price?: number; currency?: string; state: 'idle' | 'pending' | 'incart' | 'owned' | 'unpurchasable'; onAdd: () => void };
   /** The band's photo for the sidebar, where the host draws the actor's; a blank box until the release is known. Never the mark: the work is theirs. */
   avatarUrl?: string | null;
   /** The host's follow link under the avatar: Follow / Following for the band; `busy` while a press waits. */

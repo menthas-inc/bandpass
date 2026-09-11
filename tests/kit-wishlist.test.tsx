@@ -253,14 +253,14 @@ describe("WishlistExtras cart row (005 AC-9, AC-10)", () => {
 
 describe("WishlistExtras track list scroll chaining", () => {
   afterEach(cleanup);
-  it("the list's overscroll-behavior is not 'contain', so a wheel over a list with nothing to scroll chains to the page; overflowY:auto and the fixed height stay", () => {
+  it("the list's overscroll-behavior is not 'contain', so a wheel over a list with nothing to scroll chains to the page; overflowY:auto and the height cap stay", () => {
     const { getByRole } = render(
       <WishlistExtras artist="Band" tracks={[tracks[0]!]} listHeight={130} />
     );
     const list = getByRole("group") as HTMLElement;
     expect(["", "auto"]).toContain(list.style.overscrollBehavior);
     expect(list.style.overflowY).toBe("auto");
-    expect(list.style.height).toBe("130px");
+    expect(list.style.maxHeight).toBe("130px"); expect(list.style.height).toBe(""); // the cap, not a fixed height (2026-09-10 night)
   });
 });
 

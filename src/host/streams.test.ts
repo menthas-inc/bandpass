@@ -26,10 +26,11 @@ describe("projectStreams (004 AC-2, AC-16)", () => {
     const r = projectStreams({ ...withUrls(td, () => "https://evil.example/s"), tracks: withUrls(td).tracks.map((t: object, i: number) => (i === 0 ? { ...t, is_streamable: false } : { ...t, streaming_url: { "mp3-128": "http://t4.bcbits.com/insecure" } })) });
     expect(r.ok && r.value.tracks.every((t) => t.url === null && !t.streamable)).toBe(true);
   });
-  it("leaves the cache projection untouched and url-free", () => {
+  it("leaves the cache projection untouched and url-free, but for the item's own page (2026-09-10 night)", () => {
     const r = projectRelease(withUrls(td));
     expect(r.ok).toBe(true);
-    expect(JSON.stringify(r.ok && r.value)).not.toMatch(/url|bcbits|http/);
+    expect(r.ok && r.value.pageUrl).toBe(td.bandcamp_url);
+    expect(JSON.stringify(r.ok && { ...r.value, pageUrl: undefined })).not.toMatch(/url|bcbits|http/);
   });
   it("carries the prices: the release's (the minimum for name-your-price), its currency and purchasability, and each track's (tweak 2026-09-08)", () => {
     const r = projectStreams(withUrls(td));

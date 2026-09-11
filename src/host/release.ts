@@ -26,6 +26,7 @@ const Raw = z.object({
   is_purchasable: z.nullable(z.optional(z.boolean())),
   has_digital_download: z.nullable(z.optional(z.boolean())),
   tags: z.nullable(z.optional(z.array(z.unknown()))),
+  bandcamp_url: Str,
 });
 
 /** A tag as the story footer shows it (009): its name and its discover slug; the url is `tagUrl`'s alone. */
@@ -52,6 +53,19 @@ export interface Release {
   tags?: ReleaseTag[];
   /** The band's photo id for the card's sidebar (`avatarUrl`), 0 when none (2026-09-10 night); absent on an older cached entry. */
   bandImageId?: number;
+  /** The item's own page, the one url the projection keeps (2026-09-10 night: the recommendation card's title, buy now and more... are Bandcamp's links); https only. */
+  pageUrl?: string;
+}
+
+/** The item's page as origin and path alone, https only: no query, no hash, nothing that could carry a token or a referrer (SEC-1). */
+function pageUrlOf(raw: string | null | undefined): { pageUrl?: string } {
+  if (typeof raw !== "string") return {};
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== "https:" || !/^[a-z0-9.-]+$/i.test(u.hostname) || u.username || u.password) return {};
+    const pageUrl = `${u.origin}${u.pathname}`;
+    return pageUrl.length <= 400 ? { pageUrl } : {};
+  } catch { return {}; }
 }
 
 export function projectRelease(raw: unknown): Result<Release> {
@@ -92,6 +106,7 @@ export function projectRelease(raw: unknown): Result<Release> {
       ...(typeof d.currency === "string" && /^[A-Z]{3}$/.test(d.currency) ? { currency: d.currency } : {}),
       purchasable: webPurchasable(d.has_digital_download, d.is_purchasable),
       ...(Array.isArray(d.tags) ? { tags } : {}),
+      ...(pageUrlOf(d.bandcamp_url)),
     },
   };
 }

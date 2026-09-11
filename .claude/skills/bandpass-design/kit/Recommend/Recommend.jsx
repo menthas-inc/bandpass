@@ -141,13 +141,22 @@ function HostAction({ children, onClick, blocked = false, busy = false, pressed,
     </button>
   );
 }
-/* Buy now as the host's row reads it ("buy now", no price in the row), through our cart callback; "You own this" in 400 as
-   the host's `.purchased-msg-text`; nothing for an item the web does not sell. */
-function BuyNow({ price, state = 'idle', onAdd }) {
-  if (state === 'unpurchasable' || state === 'preorder') return null;
+/* Buy now is Bandcamp's own: the host's link to the item's page, in the row's type and blue (the person, 2026-09-10 night:
+   "don't take over buy now"); nothing until the page is known. */
+function BuyNowLink({ href }) {
+  const [hov, setHov] = React.useState(false);
+  if (!href) return null;
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
+      style={{ font: HOST.action, color: HOST.link, display: 'inline-flex', alignItems: 'center', minHeight: 44, whiteSpace: 'nowrap', textDecoration: hov ? 'underline' : 'none' }}>buy now</a>
+  );
+}
+/* A track recommendation's own cart control, ours, in the row where its track list would have been: "Add track $2",
+   then "Adding…", "In cart"; "You own this" in 400 as the host's `.purchased-msg-text`; nothing for one the web does not sell. */
+function TrackAdd({ price, currency, state = 'idle', onAdd }) {
+  if (state === 'unpurchasable' || state === 'preorder' || price === undefined) return null;
   if (state === 'owned') return <span style={{ font: HOST.meta, color: HOST.cardText, minHeight: 44, display: 'inline-flex', alignItems: 'center' }}>You own this</span>;
-  const blocked = state !== 'idle' || price === undefined;
-  return <HostAction onClick={onAdd} blocked={blocked} busy={state === 'pending'}>{state === 'incart' ? 'In cart' : state === 'pending' ? 'Adding…' : 'buy now'}</HostAction>;
+  return <HostAction ours onClick={onAdd} blocked={state !== 'idle'} busy={state === 'pending'}>{state === 'incart' ? 'In cart' : state === 'pending' ? 'Adding…' : `Add track ${fmtPrice(price, currency)}`}</HostAction>;
 }
 /* The play control where the host's sits: 50 px, 8 px in from the art's bottom left, in our fill. */
 function PlayOnArt({ playing, onPlay }) {
@@ -169,7 +178,7 @@ const NO_CART = 'unpurchasable';
    the host's type, "supported by" on the right with our note (count and reason) and the first supporters' thumbs,
    the host's actions row (buy now, the heart and wishlist, Not for me), the track list under the art where the
    host's tracklist goes once the release lands, and the tags in the footer as the host draws them. */
-export function RecCard({ title, artist, artUrl, itemUrl, avatarUrl, follow, reason, supporters, thumbs, tags, playing = false, wishlisted = false, wishlistBusy = false, extras, footer, onPlay, onWishlist, onNotForMe }) {
+export function RecCard({ title, artist, artUrl, itemUrl, avatarUrl, follow, reason, supporters, thumbs, tags, track, playing = false, wishlisted = false, wishlistBusy = false, extras, footer, onPlay, onWishlist, onNotForMe }) {
   const titleNode = <div style={{ font: HOST.item, color: HOST.cardText, marginBottom: 2 }}>{title}</div>;
   /* The footer as the host's: "tags: " and the tag links in the host's blue; the given line until the tags are known. */
   const line = tags && tags.length
@@ -212,7 +221,8 @@ export function RecCard({ title, artist, artUrl, itemUrl, avatarUrl, follow, rea
       </div>
       <div style={{ margin: `0 ${-HOST.cardPad}px ${-HOST.bodyPadY}px` }}>
         <Actions>
-          {extras ? <BuyNow price={extras.price} state={extras.cartState} onAdd={extras.onAddToCart} /> : null}
+          <BuyNowLink href={itemUrl} />
+          {track ? <TrackAdd price={track.price} currency={track.currency} state={track.state} onAdd={track.onAdd} /> : null}
           <HostAction onClick={() => onWishlist?.(!wishlisted)} pressed={wishlisted} busy={wishlistBusy} blocked={wishlistBusy} icon={<IconHeart size={14} filled={wishlisted} />}>{wishlisted ? 'in wishlist' : 'wishlist'}</HostAction>
           <HostAction onClick={onNotForMe} ours>Not for me</HostAction>
         </Actions>

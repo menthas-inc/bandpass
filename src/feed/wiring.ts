@@ -100,6 +100,7 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
   /** A Preview press opens the album drawer once its release is in the bar. */
   let drawerFor: string | null = null;
   let bar: BarHandle | null = null;
+  let recommend: RecommendHandle | null = null;
   let wishlistPending = false;
   let wishlistOverride: { key: string; on: boolean } | null = null;
   const currentKey = () => view?.current?.storyKey;
@@ -317,7 +318,7 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
     // 009 (2026-09-10 rework): the feed's two sources. The rail's tabs, and in the recommendations tab its controls, filters
     // and footer action, come from the recommend wiring; the receipt belongs to the feed tab only. The block's announcements
     // ride the rail's live region for a moment.
-    let recommend: RecommendHandle | null = null;
+    // (declared at the top of startFeedData: the bar's wishlist toggle reaches it too)
     let recAnnounce: { text: string; at: number } | null = null;
     const graphClient = new GraphClient(() => browser.runtime.connect({ name: PORT_FEED }) as never);
     const railProps = (width: number) => {
