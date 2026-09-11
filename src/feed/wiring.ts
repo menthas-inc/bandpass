@@ -350,7 +350,8 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
       seen: () => readSeen(fanId), onSeenChanged: (cb) => onSeenChanged(fanId, cb),
     });
     cleanups.push(() => { recommend?.stop(); recommend = null; graphClient.close(); });
-    receipt = mountReceipt(doc, () => (recommend?.rail().recsActive ? null : controller.receiptProps()), getURL);
+    // In the Recommendations tab the same mount, above "Fan Activity", carries that tab's one line in moss (2026-09-10 night).
+    receipt = mountReceipt(doc, () => { const r = recommend?.rail(); return r?.recsActive ? r.receipt : controller.receiptProps(); }, getURL);
     void controller.start().catch((e) => { if (import.meta.env.DEV) console.debug(`[bandpass] rail start failed: ${(e as Error).name}: ${(e as Error).message}`); });
     reasonOf = (key) => controller.reasonFor(key);
     cleanups.push(() => { controller.stop(); rail?.unmount(); receipt?.unmount(); });

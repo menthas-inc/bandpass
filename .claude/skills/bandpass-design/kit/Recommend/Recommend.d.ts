@@ -56,8 +56,6 @@ export interface BuiltInfo {
   score: { heldOut: number; recovered: number; k: number } | null;
 }
 export interface RecommendFeedProps {
-  /** One sentence above the cards in the Feed tab's receipt frame, with the accent's edge: where this page came from (2026-09-10 night). */
-  receipt?: string;
   cards: Array<RecCardProps | FanCardProps>;
   /** More pages exist; the caller observes the sentinel `[data-bandpass-slot="more"]` and appends. */
   more?: boolean; loading?: boolean;

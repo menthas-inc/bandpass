@@ -1,7 +1,7 @@
 import { BP, HOST, micro, accent, setAccent, fmtPrice } from '../theme.js';
 import { IconPlay, IconPause, IconHeart } from '../Glyphs/Glyphs.jsx';
 import { WishlistExtras } from '../WishlistExtras/WishlistExtras.jsx';
-import { FeedReceipt, SupportersNote } from '../FeedMarks/FeedMarks.jsx';
+import { SupportersNote } from '../FeedMarks/FeedMarks.jsx';
 
 /* 009 Recommendations (2026-09-10 rework): the recommendations feed that replaces Bandcamp's
    stories while its tab is active, its release and person cards, and the controls in the rail. Everything inline from the tokens, no class names, no
@@ -256,14 +256,12 @@ export function FanCard({ url, label, sharedLine, unownedLine, count, playing = 
    host's own rhythm, nothing above them (what the list was built from lives in the rail), the undo
    line when a card was just removed, twenty at a time; the sentinel at the end asks for the next
    page as it comes into view. */
-export function RecommendFeed({ cards = [], more = false, loading = false, empty, undo, onMore, width = 645, accent: accentProp, receipt }) {
+export function RecommendFeed({ cards = [], more = false, loading = false, empty, undo, onMore, width = 645, accent: accentProp }) {
   setAccent(accentProp ?? null);
   const sentinel = React.useRef(null);
   React.useEffect(() => { onMore?.(sentinel.current); }, [onMore]);
   return (
     <section aria-label="Recommendations" style={{ width, boxSizing: 'border-box', paddingTop: HOST.storyGap, fontFamily: HOST.font }}>
-      {/* The receipt, as the Feed tab's toast above its list: one sentence on where this page came from (the person, 2026-09-10 night). */}
-      {receipt ? <FeedReceipt toast message={receipt} accent={accent()} /> : null}
       <div data-bandpass-slot="undo" style={{ minHeight: undo ? 44 : 0, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8, paddingRight: 4, fontFamily: BP.ui }}>
         {undo ? <React.Fragment>
           <span style={{ ...text(400, 12, BP.muted, 1.3), ...clip }}>{undo.label}</span>
