@@ -178,10 +178,11 @@ export function WishlistExtras({
   return (
     <div style={{ fontFamily: BP.ui }}>
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 6, paddingBottom: 6 }}>
-        <a href={artistUrl || undefined} target="_blank" rel="noopener noreferrer" onClick={onArtist}
+        {/* No artist given (the recommendation card, which draws the host's own artist line above): the row keeps only the count. */}
+        {artist ? <a href={artistUrl || undefined} target="_blank" rel="noopener noreferrer" onClick={onArtist}
           style={{ font: `400 12px/1.35 ${BP.ui}`, color: P.ink, textDecoration: 'underline', textDecorationColor: BP.ochre, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
           by {artist}{label ? <span style={{ color: P.muted }}> on {label}</span> : null}
-        </a>
+        </a> : <span />}
         <span style={{ font: `12px/1 ${BP.mono}`, fontVariantNumeric: 'tabular-nums', color: P.muted, flexShrink: 0 }}>{known ?? ''}</span>
       </div>
       <div ref={listRef} role="group" aria-label={groupLabel}

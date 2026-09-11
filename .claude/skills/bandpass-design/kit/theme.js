@@ -32,10 +32,22 @@ export const accent = () => current;
 export function setAccent(a) { current = a ? { ...BP, ...a } : BP; }
 /* The host's measured values (styles.css `--host-*`, bandcamp.com/<fan>/feed 2026-09-07), for UI drawn in
    the host's own idiom: the recommendations feed's story-shaped cards (2026-09-10 evening). */
+const HOST_FONT = '"Helvetica Neue", Helvetica, Arial, sans-serif';
 export const HOST = {
   page: '#f0f0f0', card: '#ffffff', tagrow: '#fcfdfd', rule: '#e4e8e8', text: '#000000', cardText: '#50595a', title: '#333333', heading: '#3c5a65', link: '#0687f5', timestamp: '#cccccc', tagLabel: '#999999',
-  font: '"Helvetica Neue", Helvetica, Arial, sans-serif',
+  /* The dot between a story's actions, and the hairline outline the host keeps inside its art (fan_dash.css, 2026-09-10). */
+  dot: '#bebebe', artOutline: 'rgba(0,0,0,0.05)',
+  font: HOST_FONT,
+  /* The story card's type, as styles.css names it: the story line, the item title, the meta line, the date stamp,
+     the actions row (`.collect-item li`) and the "supported by" header (`.collected-by-header`). */
+  story: `400 14px/17px ${HOST_FONT}`, item: `700 12px/14px ${HOST_FONT}`, meta: `400 12px/14px ${HOST_FONT}`, stamp: `400 11px/20px ${HOST_FONT}`,
+  action: `700 14px/17px ${HOST_FONT}`, deetsHeader: `400 13px/16px ${HOST_FONT}`,
   storiesCol: 645, cardW: 595, cardPad: 15, cardGap: 15, art: 300, sidebar: 50,
+  /* The story's inner measurements (fan_dash.css, 2026-09-10): the 42 px avatar, the body's 10 px vertical padding,
+     the 10 px under the story line, the 8 px under the art, the 30 px between the art and "supported by", the 50 px
+     play button 8 px in from the art's corner, the 7 x 12 px tail at the card's top left, the 25 px under the actions
+     row, the 35 px footer. */
+  avatar: 42, bodyPadY: 10, titleGap: 10, artGap: 8, colGap: 30, play: 50, playInset: 8, tailW: 7, tailH: 12, actionsGap: 25, footerH: 35,
 };
 export const micro = { font: `500 11px/1.4 ${BP.ui}`, letterSpacing: '.5px', textTransform: 'uppercase' };
 export const numeric = { font: `12px/1 ${BP.mono}`, fontVariantNumeric: 'tabular-nums' };

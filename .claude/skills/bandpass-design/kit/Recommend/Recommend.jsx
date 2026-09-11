@@ -1,4 +1,4 @@
-import { BP, HOST, micro, accent, setAccent } from '../theme.js';
+import { BP, HOST, micro, accent, setAccent, fmtPrice } from '../theme.js';
 import { IconMark, IconPlay, IconPause } from '../Glyphs/Glyphs.jsx';
 import { WishlistExtras } from '../WishlistExtras/WishlistExtras.jsx';
 
@@ -39,7 +39,7 @@ function Action({ children, onClick, blocked = false, busy = false, pressed, lab
       onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
       aria-pressed={pressed === undefined ? undefined : String(!!pressed)}
       aria-busy={busy ? 'true' : undefined} aria-disabled={blocked ? 'true' : undefined} aria-label={label}
-      style={{ ...RESET, ...link, fontSize: small ? 11 : 12, display: 'inline-flex', alignItems: 'center', minHeight: 44, whiteSpace: 'nowrap',
+      style={{ ...RESET, ...link(), fontSize: small ? 11 : 12, display: 'inline-flex', alignItems: 'center', minHeight: 44, whiteSpace: 'nowrap',
         /* `tight`: two rows of actions on a card sit at a 34 px pitch, the hit boxes overlapping by 10 px as the rail's Open does. */
         margin: tight ? '-5px 0' : 0,
         cursor: blocked ? 'default' : 'pointer', color: blocked ? BP.muted : BP.ink, background: hov && !blocked ? accent().passbandSoft : 'transparent' }}>
@@ -62,84 +62,153 @@ function Disclosure({ summary, children }) {
   );
 }
 
-/* A recommended release in Bandcamp's own story shape (2026-09-10 evening, the person's call): the
-   50 px sidebar with the mark, the 595 px white card with the story line, the 300 px art with the play
-   control over it, the item title and artist in the host's type, our reason where "supported by"
-   sits, the actions row (wishlist, buy, not for me, open), then the track list once the release lands.
-   The moss edge on the sidebar and around the card is the only tell that this is Bandpass's. */
-export function RecCard({ title, artist, artUrl, itemUrl, reason, supporters, playing = false, wishlisted = false, wishlistBusy = false, extras, onPlay, onWishlist, onNotForMe }) {
-  const [hov, setHov] = React.useState(false);
-  const meta = { font: `400 12px/14px ${HOST.font}`, color: HOST.cardText };
+/* The host's story frame (2026-09-10, the person's call after the third live look: "exactly Bandcamp's card"):
+   the 50 px sidebar with the mark in the avatar's 42 px box, the 595 px white card with the host's tail at its
+   top left, the story line with the stamp floated right in the date's style, the body, then the footer in the
+   host's grey. Every measurement is HOST's; the 1 px edge around the card, the 3 px left edge and the tail's
+   colour are the accent's, and they are the only tell that this card is Bandpass's. */
+function Sidebar() {
   return (
-    <div style={{ display: 'flex', flexDirection: 'row', gap: 8, marginBottom: HOST.cardGap, fontFamily: HOST.font }}>
-      <div aria-hidden="true" style={{ width: HOST.sidebar - 8, flexShrink: 0, display: 'flex', justifyContent: 'center', paddingTop: 14 }}><IconMark size={14} /></div>
-      <div style={{ width: HOST.cardW, boxSizing: 'border-box', background: HOST.card, border: `1px solid ${accent().ochre}`, borderLeft: `3px solid ${accent().ochre}`, padding: HOST.cardPad }}>
-        <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, marginBottom: 12 }}>
-          <span style={{ font: `400 14px/17px ${HOST.font}`, color: HOST.title }}><span style={{ fontWeight: 700 }}>Fans like you</span> bought this.</span>
-          <span style={{ font: `400 11px/20px ${HOST.font}`, color: HOST.timestamp, whiteSpace: 'nowrap' }}>recommended</span>
-        </div>
-        <div style={{ display: 'flex', gap: 15 }}>
-          <div style={{ position: 'relative', width: HOST.art, height: HOST.art, flexShrink: 0, background: BP.rule }}>
-            {artUrl ? <img src={artUrl} alt="" style={{ display: 'block', width: '100%', height: '100%', objectFit: 'cover' }} /> : null}
-            <button type="button" onClick={onPlay} aria-label={playing ? 'Pause' : 'Play'} aria-pressed={String(!!playing)}
-              onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
-              style={{ ...RESET, position: 'absolute', left: 0, bottom: 0, width: 44, minHeight: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', ...FILL(), boxShadow: hov ? `inset 0 0 0 2px ${BP.ink}` : 'none' }}>
-              {playing ? <IconPause size={14} /> : <IconPlay size={14} />}
-            </button>
+    <div aria-hidden="true" style={{ width: HOST.sidebar, flexShrink: 0, display: 'flex', justifyContent: 'center', alignItems: 'flex-start' }}>
+      <div style={{ width: HOST.avatar, height: HOST.avatar, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><IconMark size={HOST.avatar} /></div>
+    </div>
+  );
+}
+function Story({ title, stamp, footer, children }) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'row', marginBottom: HOST.cardGap, fontFamily: HOST.font }}>
+      <Sidebar />
+      <div style={{ position: 'relative', width: HOST.cardW, flexShrink: 0, boxSizing: 'border-box', background: HOST.card, border: `1px solid ${accent().ochre}`, borderLeft: `3px solid ${accent().ochre}` }}>
+        <span aria-hidden="true" style={{ position: 'absolute', top: -1, left: -(HOST.tailW + 3), width: 0, height: 0, borderStyle: 'solid', borderWidth: `0 0 ${HOST.tailH}px ${HOST.tailW}px`, borderColor: `transparent transparent ${accent().ochre} transparent` }}></span>
+        <div style={{ padding: `${HOST.bodyPadY}px ${HOST.cardPad}px`, color: HOST.cardText }}>
+          <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12, marginBottom: HOST.titleGap }}>
+            <span style={{ font: HOST.story, color: HOST.cardText, minWidth: 0 }}>{title}</span>
+            <span style={{ font: HOST.stamp, color: HOST.timestamp, whiteSpace: 'nowrap', flexShrink: 0 }}>{stamp}</span>
           </div>
-          <div style={{ minWidth: 0, flexGrow: 1, display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <div style={{ font: `700 12px/14px ${HOST.font}`, color: HOST.cardText, ...clip }}>{title}</div>
-            <div style={{ ...meta, ...clip }}>{artist}</div>
-            <div style={{ ...meta, marginTop: 8 }}>{reason}</div>
-            {supporters != null ? <div style={meta}>{n(supporters)} supporters</div> : null}
-            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0 12px', marginTop: 8 }}>
-              <Action tight onClick={() => onWishlist?.(!wishlisted)} pressed={wishlisted} busy={wishlistBusy} blocked={wishlistBusy}>{wishlisted ? 'Wishlisted' : 'Wishlist'}</Action>
-              <Action tight onClick={onNotForMe}>Not for me</Action>
-              {itemUrl ? <a href={itemUrl} target="_blank" rel="noopener noreferrer" style={{ ...link(), display: 'inline-flex', alignItems: 'center', minHeight: 44, margin: '-5px 0', whiteSpace: 'nowrap' }}>Open on Bandcamp</a> : null}
-            </div>
-            {extras ? <div style={{ marginTop: 4 }}><WishlistExtras {...extras} /></div> : null}
-          </div>
+          {children}
         </div>
+        <div style={{ boxSizing: 'border-box', minHeight: HOST.footerH, padding: `${HOST.bodyPadY}px ${HOST.cardPad}px`, background: HOST.tagrow, borderTop: `1px solid ${HOST.rule}`, font: HOST.meta, color: HOST.tagLabel }}>{footer}</div>
       </div>
     </div>
   );
 }
-
-/* A recommended person, a shorter story: the same sidebar and card, one line of who they are and what
-   they share with you, Play (their known purchases as a run), Follow, Not for me. The id is never in
-   the copy or an attribute (AC-18). */
-export function FanCard({ url, label, sharedLine, unownedLine, count, playing = false, following = false, followBusy = false, followError, onPlay, onFollow, onNotForMe }) {
-  const [hov, setHov] = React.useState(false);
-  const meta = { font: `400 12px/14px ${HOST.font}`, color: HOST.cardText };
+/* The host's actions row (`.tralbum-wrapper-collect-controls`): the items in a line with the host's dot between
+   them, the body's 10 px above and 25 px below, before the footer. The buttons are 44 px tall around 17 px of
+   text, so the row's margins give back the difference and the text keeps the host's rhythm. */
+const HIT_OVER = (44 - 17) / 2;
+function Actions({ children }) {
+  const items = React.Children.toArray(children).filter(Boolean);
   return (
-    <div style={{ display: 'flex', flexDirection: 'row', gap: 8, marginBottom: HOST.cardGap, fontFamily: HOST.font }}>
-      <div aria-hidden="true" style={{ width: HOST.sidebar - 8, flexShrink: 0, display: 'flex', justifyContent: 'center', paddingTop: 14 }}><IconMark size={14} /></div>
-      <div style={{ width: HOST.cardW, boxSizing: 'border-box', background: HOST.card, border: `1px solid ${accent().ochre}`, borderLeft: `3px solid ${accent().ochre}`, padding: HOST.cardPad }}>
-        <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, marginBottom: 10 }}>
-          <span style={{ font: `400 14px/17px ${HOST.font}`, color: HOST.title, ...clip }}>
-            {url ? <a href={url} target="_blank" rel="noopener noreferrer" style={{ fontWeight: 700, color: HOST.title, textDecoration: 'underline', textDecorationColor: accent().ochre, textUnderlineOffset: 3 }}>{label}</a> : <span style={{ fontWeight: 700 }}>{label}</span>} buys what you buy.
-          </span>
-          <span style={{ font: `400 11px/20px ${HOST.font}`, color: HOST.timestamp, whiteSpace: 'nowrap' }}>fan to follow</span>
+    <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', padding: `0 ${HOST.cardPad}px`, margin: `${HOST.bodyPadY - HIT_OVER}px 0 ${HOST.actionsGap - HIT_OVER}px` }}>
+      {items.map((c, i) => (
+        <React.Fragment key={i}>
+          {i ? <span aria-hidden="true" style={{ font: HOST.meta, color: HOST.dot, padding: '0 0.75em' }}>·</span> : null}
+          {c}
+        </React.Fragment>
+      ))}
+    </div>
+  );
+}
+/* Buy now as the host draws it (`li.buy-now a`: 14 px, 700, the host's blue), through our cart callback; the
+   price follows in the meta type. The host's own row carries "You own this" in 400 for an owned item. */
+function BuyNow({ price, currency, state = 'idle', onAdd }) {
+  const [hov, setHov] = React.useState(false);
+  if (state === 'unpurchasable' || state === 'preorder') return null;
+  if (state === 'owned') return <span style={{ font: HOST.meta, color: HOST.cardText, minHeight: 44, display: 'inline-flex', alignItems: 'center' }}>You own this</span>;
+  const blocked = state !== 'idle' || price === undefined;
+  const verb = state === 'incart' ? 'In cart' : state === 'pending' ? 'Adding…' : 'buy now';
+  return (
+    <button type="button" onClick={() => { if (!blocked) onAdd?.(); }} onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
+      aria-busy={state === 'pending' ? 'true' : undefined} aria-disabled={blocked ? 'true' : undefined}
+      style={{ ...RESET, font: HOST.action, color: HOST.link, display: 'inline-flex', alignItems: 'baseline', minHeight: 44, whiteSpace: 'pre', cursor: blocked ? 'default' : 'pointer', textDecoration: hov && !blocked ? 'underline' : 'none' }}>
+      {verb}{price !== undefined && state === 'idle' ? <span style={{ font: HOST.meta, color: HOST.cardText }}> {fmtPrice(price, currency)}</span> : null}
+    </button>
+  );
+}
+/* The play control where the host's sits: 50 px, 8 px in from the art's bottom left, in our fill. */
+function PlayOnArt({ playing, onPlay }) {
+  const [hov, setHov] = React.useState(false);
+  return (
+    <button type="button" onClick={onPlay} aria-label={playing ? 'Pause' : 'Play'} aria-pressed={String(!!playing)}
+      onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
+      style={{ ...RESET, position: 'absolute', left: HOST.playInset, bottom: HOST.playInset, width: HOST.play, minHeight: HOST.play, display: 'flex', alignItems: 'center', justifyContent: 'center', ...FILL(), boxShadow: hov ? `inset 0 0 0 2px ${BP.ink}` : 'none' }}>
+      {playing ? <IconPause size={18} /> : <IconPlay size={18} />}
+    </button>
+  );
+}
+/* The extras keep only the tracks here: the host's artist line sits above them and the release add is the actions
+   row's buy now, so the artist link is left out and the cart row takes one of its documented no-row states. */
+const NO_CART = 'unpurchasable';
+
+/* A recommended release, laid out exactly as Bandcamp's own story card: the story line "Fans like you bought this."
+   with the stamp, the 300 px art with the play control at the host's spot, the item title and artist under it in
+   the host's type, "supported by" on the right holding our reason and the count in the deets type, the actions row
+   (buy now, the wishlist control, Not for me), the track list under the art where the host's tracklist goes once
+   the release lands, and the footer's line where the tags sit. */
+export function RecCard({ title, artist, artUrl, itemUrl, reason, supporters, playing = false, wishlisted = false, wishlistBusy = false, extras, footer, onPlay, onWishlist, onNotForMe }) {
+  const line = footer ?? (supporters != null ? `recommended · ${n(supporters)} supporters` : 'recommended');
+  const titleNode = <div style={{ font: HOST.item, color: HOST.cardText, marginBottom: 2 }}>{title}</div>;
+  return (
+    <Story title={<React.Fragment><span style={{ fontWeight: 700, color: HOST.title }}>Fans like you</span> bought this.</React.Fragment>} stamp="recommended" footer={line}>
+      <div style={{ display: 'flex', alignItems: 'flex-start' }}>
+        <div style={{ width: HOST.art, flexShrink: 0 }}>
+          <div style={{ position: 'relative', width: HOST.art, height: HOST.art, marginBottom: HOST.artGap, background: BP.rule, outline: `1px solid ${HOST.artOutline}`, outlineOffset: -1 }}>
+            {artUrl ? <img src={artUrl} alt="" style={{ display: 'block', width: '100%', height: '100%', objectFit: 'cover' }} /> : null}
+            <PlayOnArt playing={playing} onPlay={onPlay} />
+          </div>
+          <div style={{ width: HOST.art }}>
+            {itemUrl ? <a href={itemUrl} target="_blank" rel="noopener noreferrer" style={{ color: HOST.cardText, textDecoration: 'none' }}>{titleNode}</a> : titleNode}
+            <div style={{ font: HOST.meta, color: HOST.cardText, marginBottom: HOST.titleGap }}>{artist ? `by ${artist}` : ''}</div>
+            {extras ? <WishlistExtras {...extras} artist={undefined} artistUrl={undefined} label={undefined} cartState={NO_CART} /> : null}
+          </div>
         </div>
-        <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
-          <button type="button" onClick={onPlay} aria-label={playing ? 'Pause' : 'Play'} aria-pressed={String(!!playing)} disabled={!count}
-            onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
-            style={{ ...RESET, width: 44, minHeight: 44, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', ...FILL(), opacity: count ? 1 : 0.5, boxShadow: hov && count ? `inset 0 0 0 2px ${BP.ink}` : 'none' }}>
-            {playing ? <IconPause size={14} /> : <IconPlay size={14} />}
-          </button>
-          <div style={{ minWidth: 0, flexGrow: 1, display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <div style={meta}>{sharedLine}</div>
-            {unownedLine ? <div style={meta}>{unownedLine}</div> : null}
-            <div style={meta}>{count ? `Play queues ${n(count)} of their recent ${count === 1 ? 'purchase' : 'purchases'}` : 'Nothing to play yet'}</div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0 12px', marginTop: 4 }}>
-              <Action tight onClick={() => onFollow?.(!following)} pressed={following} busy={followBusy} blocked={followBusy}>{followBusy ? 'Following…' : following ? 'Following' : 'Follow'}</Action>
-              <Action tight onClick={onNotForMe}>Not for me</Action>
-            </div>
-            {followError ? <div style={{ ...text(400, 12, BP.ink, 1.4) }}>{followError}</div> : null}
+        <div style={{ marginLeft: HOST.colGap, minWidth: 0, flexGrow: 1 }}>
+          <div style={{ font: HOST.deetsHeader, color: HOST.tagLabel }}>supported by</div>
+          <div style={{ font: HOST.meta, color: HOST.cardText, marginTop: HOST.titleGap }}>
+            <div>{reason}</div>
+            {supporters != null ? <div style={{ marginTop: 4 }}>{n(supporters)} supporters</div> : null}
           </div>
         </div>
       </div>
-    </div>
+      <div style={{ margin: `0 ${-HOST.cardPad}px ${-HOST.bodyPadY}px` }}>
+        <Actions>
+          {extras ? <BuyNow price={extras.price} currency={extras.currency} state={extras.cartState} onAdd={extras.onAddToCart} /> : null}
+          <Action onClick={() => onWishlist?.(!wishlisted)} pressed={wishlisted} busy={wishlistBusy} blocked={wishlistBusy}>{wishlisted ? 'Wishlisted' : 'Wishlist'}</Action>
+          <Action onClick={onNotForMe}>Not for me</Action>
+        </Actions>
+      </div>
+    </Story>
+  );
+}
+
+/* A recommended person in the same frame: the story line "<slug> buys what you buy." with the slug as a link,
+   the body's lines (what they own of yours, what you don't), Play (their known purchases as a run) beside them,
+   Follow and Not for me in the actions row, and the footer. The id is never in the copy or an attribute (AC-18). */
+export function FanCard({ url, label, sharedLine, unownedLine, count, playing = false, following = false, followBusy = false, followError, footer, onPlay, onFollow, onNotForMe }) {
+  const [hov, setHov] = React.useState(false);
+  const name = url ? <a href={url} target="_blank" rel="noopener noreferrer" style={{ fontWeight: 700, color: HOST.title, textDecoration: 'none' }}>{label}</a> : <span style={{ fontWeight: 700, color: HOST.title }}>{label}</span>;
+  return (
+    <Story title={<React.Fragment>{name} buys what you buy.</React.Fragment>} stamp="fan to follow" footer={footer ?? 'recommended'}>
+      <div style={{ display: 'flex', gap: HOST.cardPad, alignItems: 'flex-start' }}>
+        <button type="button" onClick={onPlay} aria-label={playing ? 'Pause' : 'Play'} aria-pressed={String(!!playing)} disabled={!count}
+          onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
+          style={{ ...RESET, width: HOST.play, minHeight: HOST.play, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', ...FILL(), opacity: count ? 1 : 0.5, boxShadow: hov && count ? `inset 0 0 0 2px ${BP.ink}` : 'none' }}>
+          {playing ? <IconPause size={18} /> : <IconPlay size={18} />}
+        </button>
+        <div style={{ minWidth: 0, flexGrow: 1, font: HOST.meta, color: HOST.cardText, display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <div>{sharedLine}</div>
+          {unownedLine ? <div>{unownedLine}</div> : null}
+          <div>{count ? `Play queues ${n(count)} of their recent ${count === 1 ? 'purchase' : 'purchases'}` : 'Nothing to play yet'}</div>
+          {followError ? <div style={{ ...text(400, 12, BP.ink, 1.4) }}>{followError}</div> : null}
+        </div>
+      </div>
+      <div style={{ margin: `0 ${-HOST.cardPad}px ${-HOST.bodyPadY}px` }}>
+        <Actions>
+          <Action onClick={() => onFollow?.(!following)} pressed={following} busy={followBusy} blocked={followBusy}>{followBusy ? 'Following…' : following ? 'Following' : 'Follow'}</Action>
+          <Action onClick={onNotForMe}>Not for me</Action>
+        </Actions>
+      </div>
+    </Story>
   );
 }
 
@@ -160,7 +229,7 @@ export function RecommendFeed({ cards = [], more = false, loading = false, empty
         </React.Fragment> : null}
       </div>
       {empty ? (
-        <div style={{ marginLeft: HOST.sidebar, width: HOST.cardW, boxSizing: 'border-box', background: HOST.card, border: `1px solid ${accent().ochre}`, borderLeft: `3px solid ${accent().ochre}`, padding: HOST.cardPad, ...text(400, 13, BP.ink, 1.45), display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', fontFamily: BP.ui }}>
+        <div style={{ marginLeft: HOST.sidebar, width: HOST.cardW, boxSizing: 'border-box', background: HOST.card, border: `1px solid ${accent().ochre}`, borderLeft: `3px solid ${accent().ochre}`, padding: `${HOST.bodyPadY}px ${HOST.cardPad}px`, ...text(400, 13, BP.ink, 1.45), display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', fontFamily: BP.ui }}>
           <span>{empty.text}</span>
           {empty.action ? <Action onClick={empty.action.onPress}>{empty.action.label}</Action> : null}
         </div>

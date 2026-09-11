@@ -27,16 +27,20 @@ const waitFor = <T,>(fn: () => T | Promise<T>) => vi.waitFor(fn, { timeout: 5_00
 describe("startRecommend", () => {
   let deps: RecommendDeps; let handle: RecommendHandle | null; let states: Array<(s: { type: "generateState"; state: "running" | "done" | "failed" | "cancelled"; progress?: { done: number; of: number } }) => void>;
   const plays: Array<[StoryCard, StoryCard[]]> = []; const follows: unknown[] = []; const wishes: unknown[] = []; const announced: string[] = []; const generated: unknown[] = []; let sentinelCb: (() => void) | null = null;
+  // The player's broadcast view, as the feed wiring hands it over: the key while it plays, and a change notice.
+  let playingKey: string | undefined; let pauses = 0; const playingListeners = new Set<() => void>();
+  const viewChanged = () => { for (const cb of playingListeners) cb(); };
   const cached = new Map<string, { key: string; type: "a"; id: number; albumId: number; bandId: number; title: string; artist: string; trackCount: number; tracks: Array<{ id: number; title: string; duration: number; num: number }>; artId: number; label: string; releaseDate: number; purchasable?: boolean }>();
   beforeEach(async () => {
-    fakeBrowser.reset(); document.body.innerHTML = fixture; plays.length = 0; follows.length = 0; wishes.length = 0; announced.length = 0; generated.length = 0; states = []; sentinelCb = null; cached.clear();
+    fakeBrowser.reset(); document.body.innerHTML = fixture; plays.length = 0; follows.length = 0; wishes.length = 0; announced.length = 0; generated.length = 0; states = []; sentinelCb = null; cached.clear(); playingKey = undefined; pauses = 0; playingListeners.clear();
     cached.set("a1", { key: "a1", type: "a", id: 1, albumId: 1, bandId: 11, title: "Title 1", artist: "Arc", trackCount: 1, tracks: [{ id: 501, title: "One", duration: 100, num: 1 }], artId: 101, label: "", releaseDate: 0, purchasable: true });
     cached.set("a2", { key: "a2", type: "a", id: 2, albumId: 2, bandId: 12, title: "Title 2", artist: "Arc", trackCount: 1, tracks: [{ id: 502, title: "Two", duration: 100, num: 1 }], artId: 102, label: "", releaseDate: 0, purchasable: false });
     cached.set("a900", { key: "a900", type: "a", id: 900, albumId: 900, bandId: 1, title: "Fan pick 0", artist: "X", trackCount: 1, tracks: [{ id: 9001, title: "Pick", duration: 100, num: 1 }], artId: 1, label: "", releaseDate: 0 });
     await fakeBrowser.storage.local.set({ settings: settings(), "recommend:result:9": result(), "recommend:ui:9": { tab: "recs", unheard: false, purchasable: false, albumsOnly: false }, "collection:9": { writtenAt: NOW, owned: [], wishlisted: ["a2"], following: [2_000_003], purchasedAt: {} }, "seen:9": { writtenAt: NOW, keys: { a3: 1 } } });
     deps = {
       doc: document, fanId: 9, getURL: (p) => p, now: () => NOW,
-      play: async (card, source) => { plays.push([card, source]); }, playingKey: () => undefined,
+      play: async (card, source) => { plays.push([card, source]); }, playingKey: () => playingKey, pause: () => { pauses++; },
+      onPlayingChange: (cb) => { playingListeners.add(cb); return () => { playingListeners.delete(cb); }; },
       getRelease: async (key) => cached.get(key) ?? null, enqueueRelease: async () => undefined,
       cart: { add: async () => ({ ok: true }), inCart: () => false, pending: () => false },
       wishlist: async (item, on) => { wishes.push([item, on]); return { ok: true, value: true }; },
@@ -54,6 +58,8 @@ describe("startRecommend", () => {
   const root = () => handle!.root()!;
   const text = () => root().textContent ?? "";
   const buttons = (re: RegExp) => [...root().querySelectorAll("button")].filter((b) => re.test((b.textContent ?? "").trim()) || re.test(b.getAttribute("aria-label") ?? ""));
+  /** The text of the smallest block around a control that names a card. */
+  const around = (el: Element): string => { let e: Element | null = el; while (e && !/Title \d|Fan pick/.test(e.textContent ?? "")) e = e.parentElement; return e?.textContent ?? ""; };
 
   it("in the recommendations tab it hides Bandcamp's list with one inline style, draws twenty cards with a person after every fourth release, names no id in an attribute, and the rail slice carries the tabs, the controls and Build feed", async () => {
     handle = startRecommend(deps);
@@ -136,14 +142,14 @@ describe("startRecommend", () => {
     await fakeBrowser.storage.local.set({ "recommend:result:9": { ...result(), generatedAt: NOW - 60_000 } });
     handle = startRecommend(deps);
     await waitFor(() => expect(host()).not.toBeNull());
-    // Build feed is idle while the settings match the feed's own; a change enables it, and a build starts from the first twenty.
-    expect(handle.rail().applyDisabled).toBe(true);
+    // Build feed is always live (2026-09-10 night): a press with the feed's own settings rebuilds on today's graph, a changed setting rebuilds with it; each starts from the first twenty.
+    expect(handle.rail().dirty).toBe(false); expect(handle.rail().applyDisabled).toBe(false);
     handle.rail().onApply();
-    expect(generated.length).toBe(0);
+    expect(generated[0]).toEqual([9, result().settings]);
     handle.rail().recs!.onChange!({ what: "fans", taste: 2, seed: "30d" });
     expect(handle.rail().dirty).toBe(true); expect(handle.rail().applyDisabled).toBe(false);
     handle.rail().onApply();
-    expect(generated[0]).toEqual([9, { what: "fans", taste: 2, seed: "30d" }]);
+    expect(generated[1]).toEqual([9, { what: "fans", taste: 2, seed: "30d" }]);
     for (const cb of states) cb({ type: "generateState", state: "running" });
     expect(handle.rail().scanning).toMatchObject({ label: "Building" });
     expect(announced).toContain("Building the feed");
@@ -177,5 +183,47 @@ describe("startRecommend", () => {
     await waitFor(() => expect(plays.length).toBe(1));
     expect(plays[0]![0]).toMatchObject({ key: "a1", featuredTrackId: 501 });
     expect(plays[0]![1].length).toBeGreaterThan(20);
+  });
+  it("the rail's status reads the shared pass record when another tab holds the pass, so the counts move in every tab (2026-09-10 night)", async () => {
+    await fakeBrowser.storage.local.set({ settings: { ...settings(), background: true }, pass: { holder: "other-tab", heartbeatAt: NOW - 1_000, startedAt: NOW - 60_000, fanId: 9, kind: "recommend", progress: { phase: "buyers", calls: 12, fans: 3, buyers: { done: 12, of: 40 } } } });
+    handle = startRecommend(deps);
+    await waitFor(() => expect(host()).not.toBeNull());
+    await waitFor(() => expect(handle!.rail().recs?.collecting).toBe("collecting buyer lists · 12 of 40"));
+    // The record moves on; the next poll picks it up without any event from this tab.
+    await fakeBrowser.storage.local.set({ pass: { holder: "other-tab", heartbeatAt: NOW - 500, startedAt: NOW - 60_000, fanId: 9, kind: "recommend", progress: { phase: "fans", calls: 50, fans: 9 } } });
+    await waitFor(() => expect(handle!.rail().recs?.collecting).toBe("collecting fan pages · 9 so far"));
+  });
+  it("a play press reads Pause at once; Pause on it pauses the player; the view's own change re-renders the cards with no other event", async () => {
+    handle = startRecommend(deps);
+    await waitFor(() => expect(host()).not.toBeNull());
+    expect(buttons(/^pause$/i).length).toBe(0);
+    buttons(/^play$/i)[0]!.click();
+    // Optimistic: the control flips before the player has answered.
+    expect(buttons(/^pause$/i).length).toBe(1);
+    expect(around(buttons(/^pause$/i)[0]!)).toMatch(/Title 1/);
+    await waitFor(() => expect(plays.length).toBe(1));
+    // A Pause press while it is still pending goes to the player and the control reads Play again.
+    buttons(/^pause$/i)[0]!.click();
+    expect(pauses).toBe(1);
+    expect(buttons(/^pause$/i).length).toBe(0);
+    expect(plays.length).toBe(1);
+    // The view alone moves the control: first to the first card, then to the second, then away.
+    playingKey = "a1"; viewChanged();
+    expect(buttons(/^pause$/i).length).toBe(1);
+    expect(around(buttons(/^pause$/i)[0]!)).toMatch(/Title 1/);
+    playingKey = "a2"; viewChanged();
+    expect(buttons(/^pause$/i).length).toBe(1);
+    expect(around(buttons(/^pause$/i)[0]!)).toMatch(/Title 2/);
+    buttons(/^pause$/i)[0]!.click();
+    expect(pauses).toBe(2);
+    playingKey = undefined; viewChanged();
+    expect(buttons(/^pause$/i).length).toBe(0);
+    // Play on a card the view has confirmed is a plain play, not a pause.
+    playingKey = "a2"; viewChanged();
+    buttons(/^play$/i)[0]!.click();
+    await waitFor(() => expect(plays.length).toBe(2));
+    expect(plays[1]![0]).toMatchObject({ key: "a1" });
+    handle.stop();
+    playingKey = "a1"; viewChanged();
   });
 });

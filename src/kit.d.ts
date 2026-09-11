@@ -3,7 +3,12 @@
 declare module "@kit/theme" {
   /** 009: the recommendations mode's accent and its switch (see kit/theme.js). */
   export const RECS: { ochre: string; ochreLight: string; passband: string; passbandSoft: string; hairline: string; ruleOchre: string };
-  export const HOST: { page: string; card: string; tagrow: string; rule: string; text: string; cardText: string; title: string; heading: string; link: string; timestamp: string; tagLabel: string; font: string; storiesCol: number; cardW: number; cardPad: number; cardGap: number; art: number; sidebar: number };
+  export const HOST: {
+    page: string; card: string; tagrow: string; rule: string; text: string; cardText: string; title: string; heading: string; link: string; timestamp: string; tagLabel: string; dot: string; artOutline: string;
+    font: string; story: string; item: string; meta: string; stamp: string; action: string; deetsHeader: string;
+    storiesCol: number; cardW: number; cardPad: number; cardGap: number; art: number; sidebar: number;
+    avatar: number; bodyPadY: number; titleGap: number; artGap: number; colGap: number; play: number; playInset: number; tailW: number; tailH: number; actionsGap: number; footerH: number;
+  };
   export function accent(): typeof BP;
   export function setAccent(a: Partial<typeof BP> | null): void;
   export const BP: {

@@ -20,7 +20,7 @@ import { SCHEDULER } from "../scheduler/config";
 import { getSettings, onSettingsChanged, type Settings } from "../storage/settings";
 import type { Seen } from "../feed/seenStore";
 import type { PassProgress } from "./pass";
-import { addNegative, clearNegatives, DEFAULT_UI, describeProgress, describeWaiting, onResultChanged, readDriverState, readNegatives, readResult, readUi, removeNegative, writeUi, type DriverState, type RecsUi, type ResultRecord } from "./stores";
+import { addNegative, clearNegatives, DEFAULT_UI, describeProgress, describeWaiting, onResultChanged, readDriverState, readNegatives, readResult, readUi, removeNegative, writeUi, type DriverState, type RecsUi, type ResultRecord, readPassProgress } from "./stores";
 
 export const BLOCK_HOST_SELECTOR = '[data-bandpass="recommend"]';
 type GenerateState = Extract<WorkerToFeed, { type: "generateState" }>;
@@ -28,7 +28,13 @@ const PAGE = 20;
 
 export interface RecommendDeps {
   doc: Document; fanId: number; getURL(p: string): string; now?(): number;
-  play(card: StoryCard, source: StoryCard[]): Promise<void>; playingKey(): string | undefined;
+  play(card: StoryCard, source: StoryCard[]): Promise<void>;
+  /** The key of the card in the Bandpass player while it plays (the worker's broadcast view); undefined when paused or empty. */
+  playingKey(): string | undefined;
+  /** Pauses the player. */
+  pause(): void;
+  /** Fires when the player's view changes; the cards' play controls follow it. */
+  onPlayingChange?(cb: () => void): () => void;
   getRelease(key: string): Promise<Release | null>;
   /** Asks the queue for a release at person priority; the feed asks for at most fifty per page session (AC-6). */
   enqueueRelease(card: { type: "a" | "t"; tralbumId: number; bandId: number }): Promise<void>;
@@ -90,11 +96,14 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   let panelSettings: GenerateSettings = DEFAULT_SETTINGS;
   let counts: { fans: number; items: number } | null = null;
   let driver: DriverState | null = null;
+  let passProgress: Awaited<ReturnType<typeof readPassProgress>> = null;
   let undo: { label: string; run: () => Promise<void> } | null = null;
   const following = new Map<number, { on: boolean; busy: boolean; error?: string }>();
   const wishBusy = new Set<string>();
   const asked = new Map<string, number>();
   let page = 1; let pendingFanPlay: number | null = null;
+  // Optimistic play (fix 2026-09-10): the pressed card reads Pause at once, until the view confirms it, three seconds pass, or Pause is pressed.
+  let pendingPlay: { key: string; timer: ReturnType<typeof setTimeout> } | null = null;
   let announceTick = false; let genTimer: ReturnType<typeof setTimeout> | null = null;
   let host: HTMLElement | null = null; let root: Root | null = null; let shadow: ShadowRoot | null = null; let removeFonts: () => void = () => undefined;
   let hidden: { list: HTMLElement; display: string | null } | null = null;
@@ -131,6 +140,15 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     return out;
   };
   const cards = (): StoryCard[] => visibleReleases().map((r) => cardOf(r.key, r.item!));
+  const clearPending = () => { if (!pendingPlay) return; clearTimeout(pendingPlay.timer); pendingPlay = null; };
+  const markPending = (key: string) => { clearPending(); pendingPlay = { key, timer: setTimeout(() => { pendingPlay = null; render(); }, 3_000) }; };
+  /** The key that reads Pause: the pending one while a press waits on the player, else the view's. */
+  const playingNow = (): string | undefined => (pendingPlay ? pendingPlay.key : d.playingKey());
+  /** Play on the playing card pauses; on any other it starts, optimistically. */
+  const pressPlay = (key: string, start: () => void) => {
+    if (playingNow() === key) { clearPending(); d.pause(); render(); return; }
+    markPending(key); render(); start();
+  };
   const shownItems = () => mixed().slice(0, PAGE * page);
 
   const askReleases = () => {
@@ -164,9 +182,9 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     return {
       kind: "release", id: r.key, title: card.title || "Loading the details", artist: card.artist, artUrl: i.artId ? artUrl(i.artId, 5) ?? null : rel?.artId ? artUrl(rel.artId, 5) ?? null : null, itemUrl: d.releaseUrl?.(r.key) ?? null,
       reason: `${r.neighbours} ${r.neighbours === 1 ? "fan" : "fans"} who own ${r.shared} of yours`, supporters: i.supporters,
-      playing: d.playingKey() === r.key, wishlisted: wishlisted.has(r.key), wishlistBusy: wishBusy.has(r.key),
+      playing: playingNow() === r.key, wishlisted: wishlisted.has(r.key), wishlistBusy: wishBusy.has(r.key),
       extras,
-      onPlay: () => { if (!rel) { askReleases(); announce("Loading the tracks"); return; } void d.play(card, cards()).catch(() => undefined); },
+      onPlay: () => { if (playingNow() !== r.key && !rel) { askReleases(); announce("Loading the tracks"); return; } pressPlay(r.key, () => { void d.play(card, cards()).catch(() => undefined); }); },
       onWishlist: (on) => { const item = wishItem(r); if (!item || wishBusy.has(r.key)) return; wishBusy.add(r.key); render(); void d.wishlist(item, on).then((res) => { if (res.ok) { if (on) wishlisted.add(r.key); else wishlisted.delete(r.key); } else announce("Could not change the wishlist. Try again"); }).catch(() => undefined).finally(() => { wishBusy.delete(r.key); render(); }); },
       onNotForMe: () => { void notForMe({ item: r.key }); },
     };
@@ -178,21 +196,24 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     const run = fanRun(f);
     if (!run.length) return;
     pendingFanPlay = null;
+    markPending(run[0]!.key);
     void d.play(run[0]!, run).catch(() => undefined);
   };
   const fanCard = (f: Fan): FanCardProps => {
     const st = following.get(f.fanId) ?? { on: false, busy: false };
-    const playingKey = d.playingKey();
+    const playingKey = playingNow();
+    const playing = playingKey !== undefined && f.items.some((i) => i.key === playingKey);
     return {
       kind: "fan", id: f.fanId, url: f.slug ? fanUrl(f.slug) : null, label: f.slug ?? "A fan",
       sharedLine: f.total !== undefined ? `owns ${f.shared} of yours · ${f.total.toLocaleString()} items` : `owns ${f.shared} of yours`,
       ...(f.unowned > 0 ? { unownedLine: `${f.unowned} recent ${f.unowned === 1 ? "purchase" : "purchases"} you don't own` } : {}),
-      count: f.items.length, playing: playingKey !== undefined && f.items.some((i) => i.key === playingKey),
+      count: f.items.length, playing,
       following: st.on, followBusy: st.busy, ...(st.error ? { followError: st.error } : {}),
       onPlay: () => {
         if (!f.items.length) return;
+        if (playing) { clearPending(); d.pause(); render(); return; }
         const run = fanRun(f);
-        if (run.length) { void d.play(run[0]!, run).catch(() => undefined); return; }
+        if (run.length) { pressPlay(run[0]!.key, () => { void d.play(run[0]!, run).catch(() => undefined); }); return; }
         pendingFanPlay = f.fanId;
         for (const i of f.items) { if (!asked.has(i.key) && asked.size < 120) { asked.set(i.key, now()); void d.enqueueRelease({ type: i.type, tralbumId: i.id, bandId: i.bandId }).catch(() => undefined); } }
         announce("Loading their purchases");
@@ -271,9 +292,10 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   };
 
   // ---- the rail ----
-  /** The settings differ from the ones the feed was built with (or there is no feed): the one case Build feed does anything; a build starts again from the first twenty. */
+  /** The settings differ from the ones the feed was built with (or there is no feed); the slice reports it, nothing gates on it. */
   const dirty = () => !record || record.settings.what !== panelSettings.what || record.settings.taste !== panelSettings.taste || record.settings.seed !== panelSettings.seed;
-  const build = () => { if (genState === "running" || (!dirty() && !stale())) return; page = 1; d.client.generate(d.fanId, panelSettings); };
+  /** Build feed is always live (the person, 2026-09-10 night): every press rebuilds on the graph as it is now, with a fresh held-out sample, and the feed starts again from the first twenty. */
+  const build = () => { if (genState === "running") return; page = 1; d.client.generate(d.fanId, panelSettings); };
   /** No feed yet, or one older than half an hour: the tab builds on its own when opened (2026-09-10 evening). */
   const stale = () => !record || now() - record.generatedAt > 30 * 60_000;
   const setUi = (patch: Partial<RecsUi>) => { ui = { ...ui, ...patch }; void writeUi(d.fanId, ui).catch(() => undefined); page = 1; render(); askReleases(); void loadReleases(); };
@@ -283,12 +305,12 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     const count = (pred: (r: Rel) => boolean) => (record?.releases ?? []).filter((r) => r.item && !negatives.items.includes(r.key) && pred(r)).length;
     return {
       // The tabs appear once the stored tab and the feed are read, so a switch never races the first load.
-      tabs: on() && loaded ? { active: ui.tab, onSwitch: (tab) => { if (tab === ui.tab) return; setUi({ tab }); announce(tab === "recs" ? "Recommendations" : "Bandcamp's feed"); if (tab === "recs") { refreshDriver(); if (!counts) void d.client.read("counts").then((a) => { counts = a?.counts ?? counts; d.onRailChange(); }); if (stale()) build(); } } } : null,
+      tabs: on() && loaded ? { active: ui.tab, onSwitch: (tab) => { if (tab === ui.tab) return; setUi({ tab }); announce(tab === "recs" ? "Recommendations" : "Bandcamp's feed"); if (tab === "recs") { refreshDriver(); refreshStatus(); if (!counts) void d.client.read("counts").then((a) => { counts = a?.counts ?? counts; d.onRailChange(); }); if (stale()) build(); } } } : null,
       recsActive: active,
-      recs: active ? { built: built(), settings: panelSettings, explore: settings?.recommendExplore ?? "normal", graph: counts, collecting: settings?.background ? (describeProgress(d.collecting()) ?? describeWaiting(driver) ?? false) : false, state: genState === "running" ? "generating" : genState === "done" ? "done" : genState === "failed" ? "failed" : "idle", hiddenCount: negatives.items.length + negatives.fans.length, onChange: (s) => { panelSettings = s; d.onRailChange(); }, onOpenOptions: () => d.client.openOptions(), onClearHidden: () => { void clearNegatives(d.fanId).then(async () => { negatives = await readNegatives(d.fanId); render(); }); } } : null,
+      recs: active ? { built: built(), settings: panelSettings, explore: settings?.recommendExplore ?? "normal", graph: counts, collecting: settings?.background ? (describeProgress(d.collecting() ?? passProgress) ?? describeWaiting(driver) ?? false) : false, state: genState === "running" ? "generating" : genState === "done" ? "done" : genState === "failed" ? "failed" : "idle", hiddenCount: negatives.items.length + negatives.fans.length, onChange: (s) => { panelSettings = s; d.onRailChange(); }, onOpenOptions: () => d.client.openOptions(), onClearHidden: () => { void clearNegatives(d.fanId).then(async () => { negatives = await readNegatives(d.fanId); render(); }); } } : null,
       accent: active ? RECS : null,
       applyLabel: active ? "Build feed" : "Rebuild feed",
-      applyDisabled: active && !dirty() && !stale(),
+      applyDisabled: false,
       ...(active && genState === "running" ? { scanning: { label: "Building", done: progress?.done ?? 0, of: progress?.of ?? 1 } } : {}),
       onApply: build, onCancel: () => d.client.cancel(), onReset: () => { panelSettings = DEFAULT_SETTINGS; setUi({ unheard: false, purchasable: false, albumsOnly: false }); },
       filters: active ? [{ id: "purchasable", label: "Purchasable", count: count((r) => releases.get(r.key)?.purchasable !== false), on: ui.purchasable }, { id: "albumsOnly", label: "Albums only", count: count((r) => r.item!.type === "a"), on: ui.albumsOnly }] : [],
@@ -318,9 +340,13 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     render();
   }));
   const refreshDriver = () => { void readDriverState().then((st) => { driver = st; d.onRailChange(); }).catch(() => undefined); };
+  /** The shared pass record's progress, so the counts move in every tab, not only the one running the pass (2026-09-10 night: the person read a still count as a stuck pass). */
+  const refreshStatus = () => { void readPassProgress(now()).then((p) => { passProgress = p; d.onRailChange(); }).catch(() => undefined); };
   cleanups.push(d.onCollecting(() => { refreshDriver(); }));
   { const t = setInterval(refreshDriver, 60_000); cleanups.push(() => clearInterval(t)); }
+  { const t = setInterval(() => { if (recsActive()) refreshStatus(); }, 3_000); cleanups.push(() => clearInterval(t)); }
   cleanups.push(d.onSeenChanged((s) => { seen = s; render(); }));
+  if (d.onPlayingChange) cleanups.push(d.onPlayingChange(() => { if (pendingPlay && d.playingKey() === pendingPlay.key) clearPending(); render(); }));
   if (d.onReleasesChanged) cleanups.push(d.onReleasesChanged(() => { void loadReleases(); }));
   cleanups.push(onSettingsChanged((s) => { settings = s; if (!on() && ui.tab === "recs") ui = { ...ui, tab: "feed" }; render(); }));
   void getSettings().then(async (s) => {
@@ -328,12 +354,12 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     try { seen = await d.seen(); } catch { /* none */ }
     try { const { collection } = await import("../feed/collectionCache"); const c = await collection(d.fanId); if (c) { wishlisted = new Set(c.wishlisted); owned = new Set(c.owned); for (const id of c.following) following.set(id, { on: true, busy: false }); } } catch { /* none */ }
     await reload();
-    refreshDriver();
+    refreshDriver(); if (recsActive()) refreshStatus();
     if (recsActive() && stale()) build();
   });
 
   return {
     rail, root: () => shadow,
-    stop: () => { stopped = true; if (genTimer) clearTimeout(genTimer); for (const c of cleanups.splice(0)) { try { c(); } catch { /* best effort */ } } detach(); },
+    stop: () => { stopped = true; if (genTimer) clearTimeout(genTimer); clearPending(); for (const c of cleanups.splice(0)) { try { c(); } catch { /* best effort */ } } detach(); },
   };
 }

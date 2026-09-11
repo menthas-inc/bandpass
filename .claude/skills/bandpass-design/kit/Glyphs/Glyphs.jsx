@@ -26,10 +26,6 @@ export function IconExternal({ size = 15 }) {
 export function IconClose({ size = 11 }) {
   return <svg style={box(size, size)} viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M1 1l10 10M11 1L1 11"></path></svg>;
 }
-/* A circular arrow: rebuild the model on today's graph (009, 2026-09-10). Stroke only, takes currentColor. */
-export function IconRefresh({ size = 13 }) {
-  return <svg style={box(size, size)} viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 7a5 5 0 1 1-1.5-3.6"></path><path d="M12 1.5V5H8.5"></path></svg>;
-}
 /* A dollar sign in a ring: the cart (2026-09-08). Filled ring when the item is in the cart. */
 export function IconCart({ size = 16, filled = false }) {
   return <svg style={box(size, size)} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><circle cx="8" cy="8" r="6.8" fill={filled ? 'currentColor' : 'none'}></circle><path d="M8 3.6v8.8M10.2 6.1c0-1-1-1.6-2.2-1.6s-2.2.6-2.2 1.5c0 2.2 4.4 1 4.4 3.2 0 .9-1 1.6-2.2 1.6s-2.2-.7-2.2-1.6" stroke={filled ? BP.ink : 'currentColor'} strokeLinecap="round"></path></svg>;

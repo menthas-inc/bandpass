@@ -329,7 +329,9 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
     rail = mountRail(doc, RailView, railProps, getURL);
     recommend = startRecommend({
       doc, fanId, getURL,
-      play: (card, source) => client.play(card, source), playingKey: () => view?.current?.storyKey, releaseUrl: (key) => client.releaseUrl(key),
+      play: (card, source) => client.play(card, source), playingKey: () => (view?.current && view.playing ? view.current.storyKey : undefined), releaseUrl: (key) => client.releaseUrl(key),
+      pause: () => client.command({ command: "pause" }),
+      onPlayingChange: (cb) => { viewListeners.add(cb); return () => { viewListeners.delete(cb); }; },
       getRelease: (key) => getRelease(key), onReleasesChanged: (cb) => onReleasesChanged(cb),
       enqueueRelease: async (c) => { const task: Task = { kind: "release", tralbumType: c.type, tralbumId: c.tralbumId, bandId: c.bandId, priority: 1 }; await updateState((s) => (s.queue.some((t) => taskKey(t) === taskKey(task)) ? raise(s, taskKey(task), 1) : enqueue(s, task))); },
       cart: { add: (item) => cart.add(item), inCart: (key) => cart.inCart(key), pending: (key) => cart.pending(key) },

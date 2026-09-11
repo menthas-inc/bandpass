@@ -84,15 +84,86 @@ describe("RecommendFeed", () => {
 
 describe("RecCard and FanCard", () => {
   afterEach(cleanup);
+  /** The style attribute with the font shorthand's slash unspaced, as the token writes it. */
+  const style = (el: Element | null) => (el?.getAttribute("style") ?? "").replace(/\s*\/\s*/g, "/");
+  it("a release card is laid out as the host's story card: the sidebar mark, the title line and stamp, the art with the play control at the host's spot, the item title and artist in the host's type, supported by with the reason, the actions row, the footer line; the moss edges are the only tell", () => {
+    const onAddToCart = vi.fn();
+    const { container } = render(<RecommendFeed accent={RECS} cards={[release("a1", { itemUrl: "https://x.bandcamp.com/album/y", supporters: 1_284, extras: { artist: "Artist", albumTitle: "Title a1", price: 7, currency: "USD", cartState: "idle", tracks: [{ id: 1, n: 1, title: "One", duration: 100 }], onAddToCart } })]} />);
+    const card = [...container.querySelectorAll<HTMLElement>("section > div > div")].find((d) => d.style.borderLeftWidth === "3px")!;
+    expect(card.style.borderTopWidth).toBe("1px"); expect(card.style.borderRightWidth).toBe("1px"); expect(card.style.borderBottomWidth).toBe("1px");
+    expect(rgba(card.style.borderTopColor)).toBe(rgba(RECS.ochre)); expect(rgba(card.style.borderLeftColor)).toBe(rgba(RECS.ochre));
+    expect(card.style.width).toBe(`${HOST.cardW}px`); expect(rgba(card.style.background)).toBe(rgba(HOST.card));
+    // The sidebar is the host's 50 px with the mark in the avatar's 42 px box, and no gap before the card.
+    const row = card.parentElement!; const sidebar = row.firstElementChild as HTMLElement;
+    expect(sidebar.style.width).toBe(`${HOST.sidebar}px`); expect(row.style.gap).toBe("");
+    expect(sidebar.querySelector("svg")).toBeTruthy();
+    expect((sidebar.firstElementChild as HTMLElement).style.width).toBe(`${HOST.avatar}px`);
+    // The title line: the actor in 700, the rest in the host's story type; the stamp in the date's style.
+    const actor = screen.getByText("Fans like you");
+    expect(style(actor)).toMatch(/font-weight:\s*700/);
+    expect(style(actor.parentElement)).toContain(HOST.story);
+    expect(actor.parentElement!.textContent).toBe("Fans like you bought this.");
+    const stamp = screen.getByText("recommended");
+    expect(style(stamp)).toContain(HOST.stamp); expect(rgba(stamp.style.color)).toBe(rgba(HOST.timestamp));
+    // The art at the host's size, the play control at the host's spot in our fill.
+    const play = screen.getByRole("button", { name: "Play" });
+    const art = play.parentElement as HTMLElement;
+    expect(art.style.width).toBe(`${HOST.art}px`); expect(art.style.height).toBe(`${HOST.art}px`);
+    expect(play.style.position).toBe("absolute"); expect(play.style.left).toBe(`${HOST.playInset}px`); expect(play.style.bottom).toBe(`${HOST.playInset}px`);
+    expect(play.style.width).toBe(`${HOST.play}px`); expect(play.style.minHeight).toBe(`${HOST.play}px`);
+    expect(rgba(play.style.background)).toBe(rgba(RECS.ochreLight));
+    // The item title and artist in the host's exact type and colour, under the art.
+    const title = screen.getByText("Title a1"); const artist = screen.getByText("by Artist", { selector: "div" });
+    expect(style(title)).toContain(HOST.item); expect(rgba(title.style.color)).toBe(rgba(HOST.cardText));
+    expect(style(artist)).toContain(HOST.meta); expect(rgba(artist.style.color)).toBe(rgba(HOST.cardText));
+    expect(title.compareDocumentPosition(art) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    // Supported by, right of the art, holds the reason and the count in the deets type.
+    const header = screen.getByText("supported by");
+    expect(style(header)).toContain(HOST.deetsHeader); expect(rgba(header.style.color)).toBe(rgba(HOST.tagLabel));
+    const deets = header.nextElementSibling as HTMLElement;
+    expect(style(deets)).toContain(HOST.meta);
+    expect(deets.textContent).toContain("3 fans who own 2 of yours"); expect(deets.textContent).toContain("1,284 supporters");
+    // The actions row: buy now as the host draws it, through our cart callback with the price; then the wishlist control and Not for me.
+    const buy = screen.getByRole("button", { name: "buy now $7" });
+    expect(style(buy)).toContain(HOST.action); expect(rgba(buy.style.color)).toBe(rgba(HOST.link));
+    fireEvent.click(buy); expect(onAddToCart).toHaveBeenCalled();
+    const actions = buy.parentElement!;
+    expect([...actions.querySelectorAll("button")].map((b) => b.textContent?.trim())).toEqual(["buy now $7", "Wishlist", "Not for me"]);
+    // The track list sits under the art where the host's tracklist goes, with no cart row or artist line of its own.
+    expect(screen.getByRole("group", { name: "Tracks on Title a1" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Add to cart/ })).toBeNull();
+    expect(screen.getAllByText(/by Artist/).length).toBe(1);
+    // The footer in the host's grey with our line where the tags sit.
+    const footer = screen.getByText("recommended · 1,284 supporters").closest("div")!;
+    expect(rgba(footer.style.background)).toBe(rgba(HOST.tagrow)); expect(rgba(footer.style.borderTopColor)).toBe(rgba(HOST.rule));
+    expect(footer.style.padding).toBe(`${HOST.bodyPadY}px ${HOST.cardPad}px`); expect(rgba(footer.style.color)).toBe(rgba(HOST.tagLabel));
+    expect(footer).toBe(card.lastElementChild);
+    // Nothing in the card carries a radius, a shadow at rest or a transition.
+    expect(container.innerHTML).not.toMatch(/border-radius|transition/);
+  });
+  it("a person card keeps the frame: the sidebar, the title line with the slug as a link, the body, Play, Follow, Not for me, and the footer", () => {
+    const { container } = render(<RecommendFeed accent={RECS} cards={[fan(2, { unownedLine: "12 recent purchases you don't own", footer: "recommended · owns 23 of yours" })]} />);
+    const card = [...container.querySelectorAll<HTMLElement>("section > div > div")].find((d) => d.style.borderLeftWidth === "3px")!;
+    expect((card.parentElement!.firstElementChild as HTMLElement).style.width).toBe(`${HOST.sidebar}px`);
+    const slug = screen.getByText("fantwo") as HTMLAnchorElement;
+    expect(slug.tagName).toBe("A"); expect(style(slug)).toMatch(/font-weight:\s*700/);
+    expect(slug.parentElement!.textContent).toBe("fantwo buys what you buy.");
+    expect(style(screen.getByText("fan to follow"))).toContain(HOST.stamp);
+    expect(screen.getByText("owns 23 of yours · 3,918 items")).toBeTruthy(); expect(screen.getByText("12 recent purchases you don't own")).toBeTruthy();
+    expect([...card.querySelectorAll("button")].map((b) => b.getAttribute("aria-label") ?? b.textContent?.trim())).toEqual(["Play", "Follow", "Not for me"]);
+    const footer = screen.getByText("recommended · owns 23 of yours").closest("div")!;
+    expect(rgba(footer.style.background)).toBe(rgba(HOST.tagrow)); expect(footer).toBe(card.lastElementChild);
+  });
   it("a release card plays, wishlists, removes, and links only when it has a url", () => {
     const onPlay = vi.fn(); const onWishlist = vi.fn(); const onNotForMe = vi.fn();
     const { rerender } = render(<RecCard {...release("a1", { onPlay, onWishlist, onNotForMe })} />);
     fireEvent.click(screen.getByRole("button", { name: "Play" })); expect(onPlay).toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Wishlist" })); expect(onWishlist).toHaveBeenCalledWith(true);
     fireEvent.click(screen.getByRole("button", { name: "Not for me" })); expect(onNotForMe).toHaveBeenCalled();
-    expect(screen.queryByText("Open on Bandcamp")).toBeNull();
+    expect(screen.getByText("Title a1").closest("a")).toBeNull();
     rerender(<RecCard {...release("a1", { itemUrl: "https://x.bandcamp.com/album/y", wishlisted: true, playing: true })} />);
-    expect((screen.getByText("Open on Bandcamp") as HTMLAnchorElement).rel).toBe("noopener noreferrer");
+    const link = screen.getByText("Title a1").closest("a")!;
+    expect(link.rel).toBe("noopener noreferrer"); expect(link.href).toBe("https://x.bandcamp.com/album/y");
     expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
     expect(screen.getByText("Wishlisted")).toBeTruthy();
   });

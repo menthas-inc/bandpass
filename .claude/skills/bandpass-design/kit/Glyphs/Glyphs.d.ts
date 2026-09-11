@@ -7,8 +7,6 @@ export declare function IconPause(props: GlyphProps): JSX.Element;
 export declare function IconHeart(props: GlyphProps): JSX.Element;
 export declare function IconExternal(props: GlyphProps): JSX.Element;
 export declare function IconClose(props: GlyphProps): JSX.Element;
-/** A circular arrow: rebuild on today's graph (009). */
-export declare function IconRefresh(props: GlyphProps): JSX.Element;
 /** A dollar sign in a ring; `filled` when the item is in the cart (2026-09-08). */
 export declare function IconCart(props: GlyphProps): JSX.Element;
 /** A person and a plus; `filled` when following (2026-09-08). */

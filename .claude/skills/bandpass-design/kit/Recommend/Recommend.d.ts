@@ -12,8 +12,12 @@ export interface RecCardProps {
   reason: string;
   supporters?: number;
   playing?: boolean; wishlisted?: boolean; wishlistBusy?: boolean;
-  /** The track list and cart row, composed from kit/WishlistExtras (tracks load on dwell; `loading`, `note`). */
+  /** The track list under the art, composed from kit/WishlistExtras (tracks load on dwell; `loading`, `note`). Its
+      `price`, `currency`, `cartState` and `onAddToCart` draw the actions row's buy now; its own artist line and cart row are not drawn. */
   extras?: WishlistExtrasProps;
+  /** The footer's line where the host's tags sit; "recommended · 1,284 supporters" (from `supporters`) when omitted. */
+  footer?: string;
+  /** Play on the playing card (`playing`) reads Pause and the caller pauses. */
   onPlay?: () => void; onWishlist?: (on: boolean) => void; onNotForMe?: () => void;
 }
 export interface FanCardProps {
@@ -31,6 +35,8 @@ export interface FanCardProps {
   /** Follow reads "Following…", is aria-disabled and aria-busy, and ignores a press; never natively `disabled`. */
   followBusy?: boolean;
   followError?: string;
+  /** The footer's line; "recommended" when omitted. */
+  footer?: string;
   onPlay?: () => void; onFollow?: (on: boolean) => void; onNotForMe?: () => void;
 }
 /** What the feed was built from, shown in the rail above the controls (2026-09-10 evening). */
@@ -63,7 +69,9 @@ export interface RecsControlsProps {
 }
 
 export declare function ago(t: number, now: number): string;
+/** A recommended release in Bandcamp's own story card, measurement for measurement; the accent's edges are the only tell. */
 export declare function RecCard(p: RecCardProps): JSX.Element;
+/** A recommended person in the same story frame. */
 export declare function FanCard(p: FanCardProps): JSX.Element;
 /** The recommendations feed, in a closed root of the caller's in place of Bandcamp's story list: story-shaped cards one under another, each with the accent's edge; nothing above them. */
 export declare function RecommendFeed(p: RecommendFeedProps): JSX.Element;
