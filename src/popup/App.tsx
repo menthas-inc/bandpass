@@ -128,8 +128,6 @@ export function App({ queryPageState = queryActiveTab, querySchedulerStatus = re
   useEffect(() => {
     getSettings().then(setLocal);
     readRateLimits().then((r) => setLimit(r.undismissed), () => undefined);
-    readPassProgress().then(setPassProgress, () => undefined);
-    readDriverState().then(setDriver, () => undefined);
     queryPageState().then(
       (state) => setQuery({ pending: false, state }),
       () => setQuery({ pending: false, state: undefined }),
@@ -143,6 +141,14 @@ export function App({ queryPageState = queryActiveTab, querySchedulerStatus = re
       () => setUsage({ bytes: null, queued: 0 }),
     );
   }, [queryPageState, querySchedulerStatus, queryHasTab, queryStorageBytes, queryQueueLength]);
+
+  // The pass moves while the popup is open: its line re-reads every three seconds (the number looked stuck, 2026-09-10).
+  useEffect(() => {
+    const readPass = () => { readPassProgress().then(setPassProgress, () => undefined); readDriverState().then(setDriver, () => undefined); };
+    readPass();
+    const t = setInterval(readPass, 3_000);
+    return () => clearInterval(t);
+  }, []);
 
   const enabled = settings?.enabled ?? null;
   const toggle = async (on: boolean) => {
