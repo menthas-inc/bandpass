@@ -238,8 +238,15 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
       onMore, width: HOST_STORY_COLUMN_WIDTH, accent: RECS,
     };
   };
-  const hideHost = () => { const list = findStoryList(d.doc); if (!list || hidden) return; hidden = { list, display: list.style.display || null }; list.style.display = "none"; };
-  const restoreHost = () => { if (!hidden) return; if (hidden.display === null) hidden.list.style.removeProperty("display"); else hidden.list.style.display = hidden.display; hidden = null; };
+  // Bandcamp's own infinite scroll posts for older stories whenever the window is within a thousand pixels of the
+  // document's end and draws its spinner while the request runs. With its list hidden that fires under our feed, so
+  // while the tab is active the scroll event is stopped in the capture phase before the page's handler sees it: a
+  // named takeover (BP-1 as amended), lifted the moment the list is restored. Our own paging watches the viewport, not the event.
+  let stopScroll: ((e: Event) => void) | null = null;
+  const takeScroll = () => { if (stopScroll) return; const win = d.doc.defaultView; if (!win) return; stopScroll = (e) => { e.stopImmediatePropagation(); }; win.addEventListener("scroll", stopScroll, true); };
+  const giveScroll = () => { if (!stopScroll) return; try { d.doc.defaultView?.removeEventListener("scroll", stopScroll, true); } catch { /* gone */ } stopScroll = null; };
+  const hideHost = () => { const list = findStoryList(d.doc); if (!list || hidden) return; hidden = { list, display: list.style.display || null }; list.style.display = "none"; takeScroll(); };
+  const restoreHost = () => { giveScroll(); if (!hidden) return; if (hidden.display === null) hidden.list.style.removeProperty("display"); else hidden.list.style.display = hidden.display; hidden = null; };
   const detach = () => { unobserve(); unobserve = () => undefined; try { root?.unmount(); } catch { /* stale */ } root = null; shadow = null; host?.remove(); host = null; removeFonts(); removeFonts = () => undefined; restoreHost(); };
   const attach = (): boolean => {
     const list = findStoryList(d.doc); if (!list?.parentElement) { debug("no story list; the feed stays absent"); return false; }

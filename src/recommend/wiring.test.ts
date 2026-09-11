@@ -109,6 +109,19 @@ describe("startRecommend", () => {
     await new Promise((r) => setTimeout(r, 30));
     expect(generated.length).toBe(0);
   });
+  it("while the tab is active a window scroll never reaches Bandcamp's handler; back in the Feed tab it does again", async () => {
+    const heard = vi.fn();
+    window.addEventListener("scroll", heard);
+    handle = startRecommend(deps);
+    await vi.waitFor(() => expect(host()).not.toBeNull());
+    document.dispatchEvent(new Event("scroll", { bubbles: true }));
+    expect(heard).not.toHaveBeenCalled();
+    handle.rail().tabs!.onSwitch("feed");
+    await vi.waitFor(() => expect(host()).toBeNull());
+    document.dispatchEvent(new Event("scroll", { bubbles: true }));
+    expect(heard).toHaveBeenCalledTimes(1);
+    window.removeEventListener("scroll", heard);
+  });
   it("with recommendations off there are no tabs and nothing is drawn; turning off while in the tab restores the list", async () => {
     handle = startRecommend(deps);
     await vi.waitFor(() => expect(host()).not.toBeNull());
