@@ -24,7 +24,7 @@ function world(over: Partial<{ collectors: Record<string, number[]>; pages: Reco
     collection: async () => ({ fanId: 9, owned: over.owned ?? ["aA", "aB"], wishlisted: over.wished ?? ["aW"], following: [7], purchasedAt: { aA: NOW - 1 * DAY, aB: NOW - 5 * DAY }, bandIds: { aB: 55 } }),
     collectors: {
       getMany: async (keys) => new Map(keys.filter((k) => stored[k]).map((k) => [k, { fanIds: stored[k]!, total: stored[k]!.length, complete: true, writtenAt: NOW, lastUsedAt: NOW }])),
-      fetch: async (key, bandId) => { w.calls.push(`buyers:${key}${bandId !== undefined ? `@${bandId}` : ""}`); const ids = { aB: [3, 4], aW: [4, 5], aE: [6] }[key] ?? []; stored[key] = ids; return ok(col(ids)); },
+      fetch: async (key, bandId) => { w.calls.push(`buyers:${key}${bandId !== undefined ? `@${bandId}` : ""}`); const ids = ({ aB: [3, 4], aW: [4, 5], aE: [6] } as Record<string, number[]>)[key] ?? []; stored[key] = ids; return ok(col(ids)); },
     },
     slugOf: (id) => (id === 3 ? "three" : undefined),
     fetchFanPage: async (fanId) => { w.calls.push(`page:${fanId}`); return over.pages?.[fanId] ?? ok(page(fanId, [`a${fanId}00`, `a${fanId}01`])); },
@@ -44,10 +44,10 @@ function world(over: Partial<{ collectors: Record<string, number[]>; pages: Reco
 }
 
 describe("runPass", () => {
-  it("phase one: buyer lists for owned then wished items without a fresh list, most recent purchase first, one page each, five seconds apart, one run recorded per call", async () => {
-    const { w, deps } = world({ collectors: { aA: [1, 2, 3] }, pages: { 3: ok(page(3, [])), 4: ok(page(4, [])), 5: ok(page(5, [])) } });
+  it("phase one: buyer lists for owned then wished items without a fresh list, most recent purchase first, one page each, five seconds apart, one run recorded per call; a fan page after every three lists once there are candidates", async () => {
+    const { w, deps } = world({ collectors: { aA: [1, 2, 3] }, owned: ["aA", "aB", "aC", "aD", "aE2"], pages: { 1: ok(page(1, [])), 2: ok(page(2, [])), 3: ok(page(3, [])), 4: ok(page(4, [])), 5: ok(page(5, [])) } });
     const r = await runPass(deps);
-    expect(w.calls.slice(0, 2)).toEqual(["buyers:aB@55", "buyers:aW"]);
+    expect(w.calls.slice(0, 5)).toEqual(["buyers:aB@55", "buyers:aC", "buyers:aD", "page:3", "buyers:aE2"]);
     expect(r.stopped).toBe("done");
     expect(w.sleeps.every((ms) => ms === 5_000)).toBe(true);
     expect(w.runs).toBe(w.calls.length);

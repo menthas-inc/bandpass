@@ -101,10 +101,20 @@ export async function runPass(d: PassDeps): Promise<PassResult> {
     if (stored.length >= level.fanCap) { const min = Math.min(...stored.map((f) => f.shared)); units = units.filter((u) => (shared.get((u as { fanId: number }).fanId) ?? 0) > min); }
     return units;
   };
+  // The buyer-list phase is long (one call per owned item), so a fan page is read after every three lists once the
+  // frontier has candidates: releases from outside the feed reach the model within minutes, not hours (2026-09-10 evening).
+  let listsSinceFrontier = 0;
   const plan = async (): Promise<Unit | null> => {
     if (cursor.phase === "buyers") {
-      for (const key of [...engaged, ...seeds]) if (!lists.has(key)) return { kind: "buyers", key };
-      cursor.phase = "fans";
+      const next = [...engaged, ...seeds].find((key) => !lists.has(key));
+      if (next !== undefined) {
+        if (calls % 4 === 3) {
+          if (!frontier || listsSinceFrontier >= 12) { frontier = await buildFrontier(); listsSinceFrontier = 0; }
+          while (frontier.length) { const u = frontier.shift()!; if (u.kind === "page" && done.has(u.fanId)) continue; return u; }
+        }
+        return { kind: "buyers", key: next };
+      }
+      cursor.phase = "fans"; frontier = null;
     }
     if (cursor.phase === "fans") {
       frontier ??= await buildFrontier();
@@ -154,7 +164,7 @@ export async function runPass(d: PassDeps): Promise<PassResult> {
       if (unit.kind === "buyers") {
         const r = await d.collectors.fetch(unit.key, c.bandIds?.[unit.key]);
         await d.scheduler.recordRun();
-        if (!r.ok) failure = r.failure; else { consecutiveShape = 0; cursor.engaged = cursor.engaged.filter((k) => k !== unit.key); await reloadLists(); }
+        if (!r.ok) failure = r.failure; else { consecutiveShape = 0; cursor.engaged = cursor.engaged.filter((k) => k !== unit.key); await reloadLists(); listsSinceFrontier++; }
       } else if (unit.kind === "following") {
         const r = await d.fetchFollowingFans(unit.fanId, level.followed);
         await d.scheduler.recordRun();
