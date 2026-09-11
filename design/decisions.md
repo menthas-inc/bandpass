@@ -17,6 +17,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 
 ## Log
 
+### 2026-09-10 · A card's track list is as tall as its tracks, under the cap
+**Surface:** Host page (the recommendation cards; the wishlist grid's extras share the component)
+**Was:** `WishlistExtras` fixed its track list at 130 px, so a single track sat over 100 px of nothing.
+**Is:** 130 px is the cap; a shorter list takes its content's height and a longer one scrolls inside it.
+**Why:** The person, on a one-track release in the recommendations.
+**Design system impact:** `WishlistExtras` `listHeight` means the cap; its `.d.ts` says so.
+
 ### 2026-09-10 · The recommendation card's sidebar is the band's own photo; a receipt line above the recommendations
 **Surface:** Host page (feed: the story column and the rail in the Recommendations tab)
 **Was:** The card's sidebar carried the Bandpass mark where Bandcamp draws the actor's avatar; nothing above the cards said where the page came from; the rail's status named the pass only.
