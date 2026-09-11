@@ -3,7 +3,7 @@
   "name": "Bandpass on Bandcamp",
   "short_name": "Bandpass",
   "description": "A better way to dig on Bandcamp",
-  "version": "1.8.0",
+  "version": "2.0.0",
   "minimum_chrome_version": "116",
   "icons": {
     "16": "icon/16.png",
