@@ -272,6 +272,16 @@ describe("startRecommend", () => {
     fireEvent.click(two);
     await waitFor(() => expect(carted[1]).toEqual({ key: "t502", itemType: "t", itemId: 502, bandId: 12, unitPrice: 1, currency: "USD" }));
   });
+  it("every card in a run has its own identity, so the run's cursor is the pressed card and Next moves down the feed (2026-09-10 night: all cards shared one element and Next had nowhere to go)", async () => {
+    handle = startRecommend(deps);
+    await waitFor(() => expect(host()).not.toBeNull());
+    buttons(/^play$/i)[1]!.click();
+    await waitFor(() => expect(plays.length).toBe(1));
+    const [pressed, source] = plays[0]!;
+    expect(source.filter((c) => c.li === pressed.li).length).toBe(1);
+    expect(new Set(source.map((c) => c.li)).size).toBe(source.length);
+    expect(source.findIndex((c) => c.li === pressed.li)).toBe(1);
+  });
   it("a play press reads Pause at once; Pause on it pauses the player; the view's own change re-renders the cards with no other event", async () => {
     handle = startRecommend(deps);
     await waitFor(() => expect(host()).not.toBeNull());

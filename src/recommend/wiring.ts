@@ -136,9 +136,12 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
 
   // ---- the cards ----
   type Rel = ResultRecord["releases"][number]; type Fan = ResultRecord["fans"][number];
+  // One detached element per key: the run finds the pressed card by its element, so every card needs its own (2026-09-10 night: one shared element put the cursor on the last card and Next had nowhere to go).
+  const identities = new Map<string, HTMLElement>();
+  const identityOf = (key: string): HTMLElement => { let el = identities.get(key); if (!el) { el = d.doc.createElement("div"); identities.set(key, el); } return el; };
   const cardOf = (key: string, i: { type: "a" | "t"; id: number; bandId: number; artId: number; title: string; artist: string }): StoryCard => {
     const rel = releases.get(key);
-    return { li: host ?? d.doc.createElement("div"), key, type: i.type, tralbumId: i.id, bandId: i.bandId, art: null, storyType: "", fanId: 0, fanName: "", fanImage: null, supportedBy: null, supportedByHeader: null, playButton: null, featuredTrackId: rel?.tracks[0]?.id ?? 0, collect: null, collectList: null, itemUrl: null, title: i.title || rel?.title || "", artist: i.artist || rel?.artist || "", artId: i.artId };
+    return { li: identityOf(key), key, type: i.type, tralbumId: i.id, bandId: i.bandId, art: null, storyType: "", fanId: 0, fanName: "", fanImage: null, supportedBy: null, supportedByHeader: null, playButton: null, featuredTrackId: rel?.tracks[0]?.id ?? 0, collect: null, collectList: null, itemUrl: null, title: i.title || rel?.title || "", artist: i.artist || rel?.artist || "", artId: i.artId };
   };
   const passes = (r: Rel): boolean => {
     if (!r.item || negatives.items.includes(r.key)) return false;

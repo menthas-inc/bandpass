@@ -74,6 +74,7 @@ Ordered. Each task names the failing test it starts with (QUAL-3), the acceptanc
 - [x] **R15** (2026-09-10 night) A track recommendation draws no track list; its row carries our "Add track $2" beside Bandcamp's buy now, which is now Bandcamp's own link to the item (the release call's page url is the one url the projection keeps, https only) and takes over nothing; an album's track list adds a track through its own control (`onBuyTrack`, `trackStates`). Tests: `release.test.ts`, `kit.test.tsx`, `wiring.test.ts`.
 - [x] **R16** (2026-09-10 night) The card's artist line links to the band's page, the item page's origin (`bandUrl`); the title already links to the item. Tests: `release.test.ts`, `kit.test.tsx`, `wiring.test.ts`.
 - [x] **R17** (2026-09-10 night) The item title at the host's story size: `.collection-item-title` is 1.1667em bold on the 12 px base, so `HOST.item` and `--host-item` are 700 14px/16px (the 12 px came from the sidebar's h3). The artist line links to the band's page.
+- [x] **R18** (2026-09-10 night) Next in the bar moves down the recommendations: every card the run is built from has its own element identity (one shared placeholder put the run's cursor on the last card). Test: `wiring.test.ts`.
 - [ ] **R5** Live pass 2: the tabs and the recolour on the real rail, the feed replacing Bandcamp's list and back, paging, a person card's play, the popup's single row and progress line.
 
 ## Open after the build
