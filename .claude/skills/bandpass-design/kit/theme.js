@@ -18,6 +18,18 @@ export const BP = {
   wordmark: '"Inter Tight", Inter, "Helvetica Neue", Helvetica, Arial, sans-serif',
   mono: '"IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace',
 };
+/* 009 (2026-09-10): the recommendations mode's accent, moss, beside ochre. The rail and the cards
+   read the accent through `accent()`, set by the root that renders them; the player and the marks
+   keep ochre. Mirrors `--bp-recs-*` in styles.css. */
+export const RECS = {
+  ochre: '#3D7A57', ochreLight: '#BFD9C8',
+  passband: 'rgba(61,122,87,0.22)', passbandSoft: 'rgba(61,122,87,0.09)', hairline: 'rgba(61,122,87,0.38)', ruleOchre: 'rgba(61,122,87,0.16)',
+};
+let current = BP;
+/** The accent in force for the root being rendered: BP, or BP with RECS over it. */
+export const accent = () => current;
+/** Set by a root component at the top of its render; null restores ochre. */
+export function setAccent(a) { current = a ? { ...BP, ...a } : BP; }
 export const micro = { font: `500 11px/1.4 ${BP.ui}`, letterSpacing: '.5px', textTransform: 'uppercase' };
 export const numeric = { font: `12px/1 ${BP.mono}`, fontVariantNumeric: 'tabular-nums' };
 export const hatch = (a = '#e3e1dc', b = '#dcdad4') =>

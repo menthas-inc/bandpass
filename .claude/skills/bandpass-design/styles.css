@@ -7,6 +7,7 @@
 /* Brand color */
 --bp-ochre:#BA7517;--bp-ochre-light:#EF9F27;--bp-ink:#2C2C2A;--bp-paper:#F1EFE8;--bp-muted:#5F5E5A;
 --bp-passband:rgba(186,117,23,0.22);--bp-passband-soft:rgba(186,117,23,0.09);--bp-hairline:rgba(186,117,23,0.38);
+--bp-recs:#3D7A57;--bp-recs-light:#BFD9C8;--bp-recs-passband:rgba(61,122,87,0.22);--bp-recs-passband-soft:rgba(61,122,87,0.09);--bp-recs-hairline:rgba(61,122,87,0.38);--bp-recs-rule:rgba(61,122,87,0.16);
 --bp-on-ink:#9a978f;--bp-rule-ink:rgba(241,239,232,0.12);--bp-rule-ochre:rgba(186,117,23,0.16);
 /* Brand type */
 --bp-font-wordmark:"Inter Tight",Inter,"Helvetica Neue",Helvetica,Arial,sans-serif;

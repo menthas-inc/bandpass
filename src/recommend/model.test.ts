@@ -21,7 +21,7 @@ function graph(over: Partial<Snapshot> = {}): Snapshot {
     ...over,
   };
 }
-const base = { what: "both" as const, taste: 0 as const, seed: "all" as const, recent: false, count: 20 as const };
+const base = { what: "both" as const, taste: 0 as const, seed: "all" as const };
 
 describe("releases: the three-step walk (AC-7)", () => {
   it("scores the worked example: X first from two neighbours who own two of yours, Y and Z tied, f4's items unreachable", () => {
@@ -42,13 +42,13 @@ describe("releases: the three-step walk (AC-7)", () => {
     expect(generate(g, base, { now: NOW, seed: 1 }).releases[0]!.key).toBe("aX");
     expect(generate(g, { ...base, taste: 2 }, { now: NOW, seed: 1 }).releases[0]!.key).not.toBe("aX");
   });
-  it("excludes owned, wished and Not for me; Seed 90d keeps only recent purchases as seeds; Recent keeps items neighbours bought in the last 90 days", () => {
+  it("excludes owned, wished and Not for me; Seed 90d keeps only recent purchases as seeds and only what neighbours bought in that window; 30d narrows both", () => {
     expect(generate(graph({ wished: ["aX"] }), base, { now: NOW, seed: 1 }).releases.map((x) => x.key)).not.toContain("aX");
     expect(generate(graph({ negatives: { items: ["aX"], fans: [] } }), base, { now: NOW, seed: 1 }).releases.map((x) => x.key)).not.toContain("aX");
-    // Seed 90d: only A is recent, so only A's buyers (f1, f2) walk: Z (via f3) disappears.
-    expect(generate(graph(), { ...base, seed: "90d" }, { now: NOW, seed: 1 }).releases.map((x) => x.key)).toEqual(["aX", "aY"]);
-    // Recent: X was bought by f1 this month, Y by f2 in May, Z by f3 in August (within 90 days of 2026-09-10).
-    expect(generate(graph(), { ...base, recent: true }, { now: NOW, seed: 1 }).releases.map((x) => x.key)).toEqual(["aX", "aZ"]);
+    // Seed 90d: only A is recent, so only A's buyers (f1, f2) walk; and Y (bought by f2 in May) is outside the window, so X alone remains.
+    expect(generate(graph(), { ...base, seed: "90d" }, { now: NOW, seed: 1 }).releases.map((x) => x.key)).toEqual(["aX"]);
+    // Seed 30d: still A alone (10 days old); X was bought by f1 this month, so it stays.
+    expect(generate(graph(), { ...base, seed: "30d" }, { now: NOW, seed: 1 }).releases.map((x) => x.key)).toEqual(["aX"]);
   });
   it("the wishlist seeds the walk at half weight (the person's call, 2026-09-10): with B only wished, Z falls behind Y", () => {
     const r = generate(graph({ owned: ["aA"], wished: ["aB"] }), base, { now: NOW, seed: 1 });
@@ -58,9 +58,11 @@ describe("releases: the three-step walk (AC-7)", () => {
     expect(r.releases[0]).toMatchObject({ neighbours: 2, shared: 2 });
     expect(r.fans[0]).toMatchObject({ fanId: 2, shared: 2 });
   });
-  it("caps the list at the asked count", () => {
-    const r = generate(graph(), { ...base, count: 20 }, { now: NOW, seed: 1 });
-    expect(r.releases.length).toBeLessThanOrEqual(20);
+  it("caps the lists at two hundred releases and a hundred fans, and a fan carries its page items", () => {
+    const r = generate(graph(), base, { now: NOW, seed: 1 });
+    expect(r.releases.length).toBeLessThanOrEqual(200);
+    expect(r.fans.length).toBeLessThanOrEqual(100);
+    expect(r.fans[0]!.items).toEqual(["aX", "aY"]);
   });
 });
 

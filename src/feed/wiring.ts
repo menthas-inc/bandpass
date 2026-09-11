@@ -34,9 +34,9 @@ import { RailController } from "../rail/controller";
 import { collection } from "./collectionCache";
 import { getCollectorsMany, onCollectorsChanged } from "./collectorsStore";
 import { createFeedInfo } from "./info";
-import { getRelease } from "./releaseCache";
+import { getRelease, onReleasesChanged } from "./releaseCache";
 import { startRecommend, type RecommendHandle } from "../recommend/wiring";
-import { RAIL_HOST_SELECTOR } from "../rail/mount";
+import { readSeen, onSeenChanged } from "./seenStore";
 import { GraphClient } from "../recommend/client";
 import { collectProgress, onCollectProgress } from "../recommend/collect";
 import { setFanFollowed } from "../host/fan";
@@ -311,32 +311,38 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
     const onPlayingForRail = () => { const key = view?.current?.storyKey; if (key !== lastPlayingKey) { lastPlayingKey = key; controller.playingChanged(); } };
     viewListeners.add(onPlayingForRail);
     cleanups.push(() => { viewListeners.delete(onPlayingForRail); });
-    // 009: the recommendations block above the list, the rail's row and its panel; the block's announcements ride the rail's live region for a moment.
+    // 009 (2026-09-10 rework): the feed's two sources. The rail's tabs, and in the recommendations tab its controls, filters
+    // and footer action, come from the recommend wiring; the receipt belongs to the feed tab only. The block's announcements
+    // ride the rail's live region for a moment.
     let recommend: RecommendHandle | null = null;
     let recAnnounce: { text: string; at: number } | null = null;
     const graphClient = new GraphClient(() => browser.runtime.connect({ name: PORT_FEED }) as never);
     const railProps = (width: number) => {
+      const slice = recommend?.rail();
       const base = controller.railProps();
       const announce = recAnnounce && Date.now() - recAnnounce.at < 5_000 ? recAnnounce.text : base.announce;
-      return { rail: { ...base, width, background: backgroundRow(), recommend: recommend?.railRow() ?? null, extra: recommend?.railExtra() ?? null, ...(announce !== undefined ? { announce } : {}) } };
+      const rail = slice?.recsActive
+        ? { width, background: backgroundRow(), tabs: slice.tabs, recs: slice.recs, accent: slice.accent, applyLabel: slice.applyLabel, ...(slice.scanning ? { scanning: slice.scanning } : {}), onApply: slice.onApply, onCancel: slice.onCancel, onReset: slice.onReset, filters: slice.filters, onFilter: slice.onFilter, newOnly: slice.newOnly, newCount: slice.newCount, onNewOnly: slice.onNewOnly, shown: slice.shown, total: slice.total, dirty: slice.dirty }
+        : { ...base, width, background: backgroundRow(), tabs: slice?.tabs ?? null, accent: null, applyLabel: "Rebuild feed" as const };
+      return { rail: { ...rail, ...(announce !== undefined ? { announce } : {}) } };
     };
     rail = mountRail(doc, RailView, railProps, getURL);
     recommend = startRecommend({
       doc, fanId, getURL,
       play: (card, source) => client.play(card, source), playingKey: () => view?.current?.storyKey, releaseUrl: (key) => client.releaseUrl(key),
-      focusRailRow: () => { try { const h = doc.querySelector<HTMLElement>(RAIL_HOST_SELECTOR); const b = h?.shadowRoot?.querySelector<HTMLElement>('[data-bandpass-row="recommend"] button'); b?.focus(); } catch { /* fine */ } },
-      getRelease: (key) => getRelease(key),
+      getRelease: (key) => getRelease(key), onReleasesChanged: (cb) => onReleasesChanged(cb),
       enqueueRelease: async (c) => { const task: Task = { kind: "release", tralbumType: c.type, tralbumId: c.tralbumId, bandId: c.bandId, priority: 1 }; await updateState((s) => (s.queue.some((t) => taskKey(t) === taskKey(task)) ? raise(s, taskKey(task), 1) : enqueue(s, task))); },
       cart: { add: (item) => cart.add(item), inCart: (key) => cart.inCart(key), pending: (key) => cart.pending(key) },
       wishlist: (item, on) => setWishlistedItem(item, on, doc),
       follow: (target, on) => setFanFollowed(target, on, doc),
       client: graphClient,
       announce: (text) => { recAnnounce = { text, at: Date.now() }; rail?.refresh(); },
-      onRailChange: () => rail?.refresh(),
+      onRailChange: () => { rail?.refresh(); receipt?.refresh(); },
       collecting: collectProgress, onCollecting: onCollectProgress,
+      seen: () => readSeen(fanId), onSeenChanged: (cb) => onSeenChanged(fanId, cb),
     });
     cleanups.push(() => { recommend?.stop(); recommend = null; graphClient.close(); });
-    receipt = mountReceipt(doc, () => controller.receiptProps(), getURL);
+    receipt = mountReceipt(doc, () => (recommend?.rail().recsActive ? null : controller.receiptProps()), getURL);
     void controller.start().catch((e) => { if (import.meta.env.DEV) console.debug(`[bandpass] rail start failed: ${(e as Error).name}: ${(e as Error).message}`); });
     reasonOf = (key) => controller.reasonFor(key);
     cleanups.push(() => { controller.stop(); rail?.unmount(); receipt?.unmount(); });

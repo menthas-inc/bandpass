@@ -19,6 +19,6 @@ export async function similarStories(keys: string[], fanId: number, now: number)
   const s = await buyersSnapshot(fanId);
   if (!s) return { order: [], reasons: new Map(), score: null };
   const r = rankStories(keys, s);
-  const score = generate(s, { what: "releases", taste: 1, seed: "all", recent: false, count: 20 }, { now, seed: 1 }).score;
+  const score = generate(s, { what: "releases", taste: 1, seed: "all" }, { now, seed: 1 }).score;
   return { order: r.order.filter((k) => r.reasons.has(k)), reasons: r.reasons, score };
 }

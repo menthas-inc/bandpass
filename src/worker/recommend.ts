@@ -157,7 +157,12 @@ export class RecommendHub {
       if (w) return { ...r, item: { type: w.type, id: w.id, bandId: w.bandId, artId: w.artId, title: "", artist: "", supporters } };
       return r;
     }));
-    const record = { v: 1, generatedAt: this.d.now(), settings: p.settings, graph: { fans: result.graph.fans, items: result.graph.items, extendedAt }, score: result.score, releases, fans: result.fans };
+    // A person card plays their known purchases: the catalogue of each fan's page items, from the item store.
+    const fanItems = await Promise.all(result.fans.map(async (f) => {
+      const rows = await s.getItems(f.items.slice(0, 20));
+      return { ...f, items: rows.map((i) => ({ key: i.key, type: i.type, id: i.id, bandId: i.bandId, artId: i.artId, title: i.title, artist: i.artist })) };
+    }));
+    const record = { v: 1, generatedAt: this.d.now(), settings: p.settings, graph: { fans: result.graph.fans, items: result.graph.items, extendedAt }, score: result.score, releases, fans: fanItems };
     try { await browser.storage.local.set({ [RESULT(p.fanId)]: record }); } catch (e) { debug(`result write failed: ${(e as Error).name}`); }
     this.d.broadcastFeeds({ type: "generateState", state: "done" });
   }
@@ -167,7 +172,7 @@ export class RecommendHub {
     const s = await this.d.store();
     let bytes = await s.bytes().catch(() => 0);
     // The switches go off first, so a pass in flight is cancelled by its own settings subscription before the stores empty.
-    try { await setRecommend({ collect: false, show: false, explore: "normal" }); } catch { /* settings gone */ }
+    try { await setRecommend({ on: false, explore: "normal" }); } catch { /* settings gone */ }
     try {
       const all = await browser.storage.local.get(null);
       const keys = Object.keys(all).filter((k) => k.startsWith("recommend:") || k === "ratelimit" || k === "pass");

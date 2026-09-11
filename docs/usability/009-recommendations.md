@@ -7,9 +7,9 @@ Run with `/usability-test` on the live feed with the extension loaded, BES insta
 **Person:** a fan with 1,600 items who opens the feed daily on a laptop.
 **Starts at:** https://bandcamp.com/<fan>/feed, top, rail visible, both recommendation switches off.
 **Wants to:** see what fans like them are buying, without reading a manual.
-**Done when:** they find the popup switches, turn both on, open the panel from the rail's Recommendations row, press Generate, and a block appears above the feed with an "early" line or a list.
-**Watch for:** whether the rail row is noticed at all; whether "Collect for recommendations" and "Show recommendations" read as two different things; the first thing they press in the panel; whether the header's two lines are read or skipped; whether the collapsed strip plus Show all is understood.
-**Must not:** Bandcamp's story list moves or reflows while the block mounts; the receipt and the rail keep working; scroll position holds.
+**Done when:** they find the popup's Recommendations switch, turn it on, see the two tabs appear in the rail, open the Recommendations tab (the rail turns moss and Bandcamp's stories give way to our cards or the "Build feed" prompt), press Build feed, and cards with the moss edge fill the column.
+**Watch for:** whether the tabs are noticed; whether the colour change reads as "a different feed"; the first thing they press in the tab; whether the header's two lines are read or skipped; whether scrolling to the next twenty feels like the feed's own loading.
+**Must not:** switching back to the Feed tab shows Bandcamp's list exactly as before, order and all; the receipt returns; the player keeps its colours in both tabs.
 
 ## S2 · Hear, wishlist and buy from a card
 

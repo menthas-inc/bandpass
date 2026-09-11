@@ -2,7 +2,7 @@
 // (validated on read), the rate-limit events, and the cross-tab pass record.
 import { beforeEach, describe, expect, it } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
-import { addNegative, claimPass, clearNegatives, dismissRateLimit, heartbeatPass, noteEngaged, readCursor, readNegatives, readRateLimits, readResult, recordRateLimit, releasePass, removeNegative, writeCursor } from "./stores";
+import { addNegative, claimPass, clearNegatives, dismissRateLimit, heartbeatPass, noteEngaged, readCursor, readNegatives, readPassProgress, readRateLimits, readResult, readUi, recordRateLimit, releasePass, removeNegative, writeCursor, writeUi } from "./stores";
 
 const NOW = 1_757_500_000_000;
 describe("recommend stores", () => {
@@ -28,7 +28,7 @@ describe("recommend stores", () => {
     expect(await readNegatives(9)).toEqual({ items: [], fans: [] });
   });
   it("result: validated on read, an older or malformed record reads as null", async () => {
-    const record = { v: 1, generatedAt: NOW, settings: { what: "both", taste: 1, seed: "all", recent: false, count: 20 }, graph: { fans: 1, items: 2, extendedAt: NOW }, score: null, releases: [{ key: "a1", score: 0.1, neighbours: 1, shared: 1 }], fans: [] };
+    const record = { v: 1, generatedAt: NOW, settings: { what: "both", taste: 1, seed: "all" }, graph: { fans: 1, items: 2, extendedAt: NOW }, score: null, releases: [{ key: "a1", score: 0.1, neighbours: 1, shared: 1 }], fans: [] };
     await fakeBrowser.storage.local.set({ "recommend:result:9": record });
     expect(await readResult(9)).toEqual(record);
     await fakeBrowser.storage.local.set({ "recommend:result:9": { ...record, v: 0 } });
@@ -57,5 +57,22 @@ describe("recommend stores", () => {
     expect(await claimPass({ holder: "a", fanId: 9, kind: "recommend" }, NOW + 56_000)).toBe("ok");
     await releasePass("a");
     expect(await claimPass({ holder: "c", fanId: 9, kind: "recommend" }, NOW + 57_000)).toBe("ok");
+  });
+});
+
+describe("the tab record and the pass's progress (2026-09-10 rework)", () => {
+  beforeEach(() => fakeBrowser.reset());
+  it("ui: defaults to the feed tab with no filters, round-trips, and reads a malformed record as the default", async () => {
+    expect(await readUi(9)).toEqual({ tab: "feed", unheard: false, purchasable: false, albumsOnly: false });
+    await writeUi(9, { tab: "recs", unheard: true, purchasable: false, albumsOnly: true });
+    expect(await readUi(9)).toMatchObject({ tab: "recs", unheard: true, albumsOnly: true });
+    await fakeBrowser.storage.local.set({ "recommend:ui:9": { tab: "nope" } });
+    expect((await readUi(9)).tab).toBe("feed");
+  });
+  it("progress rides the heartbeat and reads back only while the pass is alive", async () => {
+    await claimPass({ holder: "a", fanId: 9, kind: "recommend" }, NOW);
+    await heartbeatPass("a", NOW + 1_000, { phase: "buyers", calls: 12, fans: 0 });
+    expect(await readPassProgress(NOW + 2_000)).toEqual({ phase: "buyers", calls: 12, fans: 0 });
+    expect(await readPassProgress(NOW + 60_000)).toBeNull();
   });
 });

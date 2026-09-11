@@ -1,5 +1,6 @@
-// The recommendations block, panel and rail row on the feed (009 AC-1, AC-6, AC-10 to AC-14, AC-18): drawn
-// from the stored result, acting through the page, off with the switch. Fake page actions, real stores.
+// The recommendations feed on the feed page (009, 2026-09-10 rework): the tab hides Bandcamp's list
+// and draws ours in a closed root from the stored result, twenty a page, releases and people mixed,
+// acting through the page; the rail slice by tab; off with the switch. Fake page actions, real stores.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,121 +11,133 @@ import type { StoryCard } from "../host/feed";
 
 const fixture = readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/feed.html"), "utf8");
 const NOW = 1_757_500_000_000;
-const settings = (over: Partial<{ recommendShow: boolean; recommendCollect: boolean }> = {}) => ({ enabled: true, background: true, recommendCollect: true, recommendShow: true, recommendExplore: "normal" as const, ...over });
-const result = () => ({
-  v: 1, generatedAt: NOW - 7_200_000, settings: { what: "both", taste: 1, seed: "all", recent: false, count: 20 },
+const settings = (over: Partial<{ recommend: boolean }> = {}) => ({ enabled: true, background: true, recommend: true, recommendExplore: "normal" as const, ...over });
+const rel = (n: number) => ({ key: `a${n}`, score: 1 / n, neighbours: 3, shared: 2, item: { type: "a", id: n, bandId: 10 + n, artId: 100 + n, title: `Title ${n}`, artist: "Arc", supporters: 20 } });
+const result = (releases = 30, fans = 3) => ({
+  v: 1, generatedAt: NOW - 7_200_000, settings: { what: "both", taste: 1, seed: "all" },
   graph: { fans: 1_240, items: 9_800, extendedAt: NOW - 3_600_000 }, score: { heldOut: 100, recovered: 23, k: 100 },
-  releases: [
-    { key: "a1", score: 0.5, neighbours: 14, shared: 6, item: { type: "a", id: 1, bandId: 10, artId: 100, title: "First Light", artist: "Arc", supporters: 133 } },
-    { key: "a2", score: 0.4, neighbours: 3, shared: 2, item: { type: "a", id: 2, bandId: 11, artId: 101, title: "Second", artist: "Bee", supporters: 12 } },
-    { key: "a3", score: 0.3, neighbours: 1, shared: 1 },
-  ],
-  fans: [{ fanId: 2000001, slug: "fantwo", score: 0.3, shared: 23, total: 3_918, unowned: 12 }, { fanId: 2000002, score: 0.2, shared: 4, unowned: 1 }],
+  releases: Array.from({ length: releases }, (_, i) => rel(i + 1)),
+  fans: Array.from({ length: fans }, (_, i) => ({ fanId: 2_000_001 + i, ...(i === 0 ? { slug: "fantwo" } : {}), score: 0.3, shared: 5, total: 900, unowned: 4, items: [{ key: `a${900 + i}`, type: "a", id: 900 + i, bandId: 1, artId: 1, title: `Fan pick ${i}`, artist: "X" }] })),
 });
 
 describe("startRecommend", () => {
   let deps: RecommendDeps; let handle: RecommendHandle | null; let states: Array<(s: { type: "generateState"; state: "running" | "done" | "failed" | "cancelled"; progress?: { done: number; of: number } }) => void>;
-  const plays: StoryCard[] = []; const follows: unknown[] = []; const wishes: unknown[] = []; const announced: string[] = []; const generated: unknown[] = [];
-  // The block alternates a zero-width space so the rail's live region re-reads a repeat; the tests compare without it.
+  const plays: Array<[StoryCard, StoryCard[]]> = []; const follows: unknown[] = []; const wishes: unknown[] = []; const announced: string[] = []; const generated: unknown[] = []; let sentinelCb: (() => void) | null = null;
+  const cached = new Map<string, { key: string; type: "a"; id: number; albumId: number; bandId: number; title: string; artist: string; trackCount: number; tracks: Array<{ id: number; title: string; duration: number; num: number }>; artId: number; label: string; releaseDate: number; purchasable?: boolean }>();
   beforeEach(async () => {
-    fakeBrowser.reset(); document.body.innerHTML = fixture; plays.length = 0; follows.length = 0; wishes.length = 0; announced.length = 0; generated.length = 0; states = [];
-    await fakeBrowser.storage.local.set({ settings: settings(), "recommend:result:9": result(), "collection:9": { writtenAt: NOW, owned: [], wishlisted: ["a2"], following: [], purchasedAt: {} } });
+    fakeBrowser.reset(); document.body.innerHTML = fixture; plays.length = 0; follows.length = 0; wishes.length = 0; announced.length = 0; generated.length = 0; states = []; sentinelCb = null; cached.clear();
+    cached.set("a1", { key: "a1", type: "a", id: 1, albumId: 1, bandId: 11, title: "Title 1", artist: "Arc", trackCount: 1, tracks: [{ id: 501, title: "One", duration: 100, num: 1 }], artId: 101, label: "", releaseDate: 0, purchasable: true });
+    cached.set("a2", { key: "a2", type: "a", id: 2, albumId: 2, bandId: 12, title: "Title 2", artist: "Arc", trackCount: 1, tracks: [{ id: 502, title: "Two", duration: 100, num: 1 }], artId: 102, label: "", releaseDate: 0, purchasable: false });
+    cached.set("a900", { key: "a900", type: "a", id: 900, albumId: 900, bandId: 1, title: "Fan pick 0", artist: "X", trackCount: 1, tracks: [{ id: 9001, title: "Pick", duration: 100, num: 1 }], artId: 1, label: "", releaseDate: 0 });
+    await fakeBrowser.storage.local.set({ settings: settings(), "recommend:result:9": result(), "recommend:ui:9": { tab: "recs", unheard: false, purchasable: false, albumsOnly: false }, "collection:9": { writtenAt: NOW, owned: [], wishlisted: ["a2"], following: [2_000_003], purchasedAt: {} }, "seen:9": { writtenAt: NOW, keys: { a3: 1 } } });
     deps = {
       doc: document, fanId: 9, getURL: (p) => p, now: () => NOW,
-      play: async (card) => { plays.push(card); }, playingKey: () => undefined,
-      getRelease: async (key) => (key === "a1" ? { key, type: "a", id: 1, albumId: 1, bandId: 10, title: "First Light", artist: "Arc", trackCount: 1, tracks: [{ id: 501, title: "One", duration: 100, num: 1, price: 1 }], artId: 100, label: "", releaseDate: 0, price: 7, currency: "USD", purchasable: true } : null),
-      enqueueRelease: async () => undefined,
+      play: async (card, source) => { plays.push([card, source]); }, playingKey: () => undefined,
+      getRelease: async (key) => cached.get(key) ?? null, enqueueRelease: async () => undefined,
       cart: { add: async () => ({ ok: true }), inCart: () => false, pending: () => false },
       wishlist: async (item, on) => { wishes.push([item, on]); return { ok: true, value: true }; },
-      follow: async (t, on) => { follows.push([t, on]); return t.followId === 2000002 ? { ok: true, value: { following: !on, refused: "read_only" } } : { ok: true, value: { following: on } }; },
+      follow: async (t, on) => { follows.push([t, on]); return t.followId === 2_000_002 ? { ok: true, value: { following: !on, refused: "read_only" } } : { ok: true, value: { following: on } }; },
       client: { generate: (fanId, s) => { generated.push([fanId, s]); }, cancel: () => undefined, onState: (cb) => { states.push(cb); return () => undefined; }, read: async () => ({ type: "graph", requestId: 1, counts: { fans: 1_240, items: 9_800 } }), openOptions: () => undefined },
       announce: (t) => { announced.push(t.replace(/\u200B/g, "")); }, onRailChange: () => undefined, collecting: () => null, onCollecting: () => () => undefined,
+      seen: async () => ({ a3: 1 }), onSeenChanged: () => () => undefined,
+      observe: (_el, cb) => { sentinelCb = cb; return () => { sentinelCb = null; }; },
     };
     handle = null;
   });
   afterEach(() => { handle?.stop(); document.body.innerHTML = ""; });
   const host = () => document.querySelector<HTMLElement>(BLOCK_HOST_SELECTOR);
+  const list = () => document.querySelector<HTMLElement>("ol#story-list")!;
   const root = () => handle!.root()!;
   const text = () => root().textContent ?? "";
+  const buttons = (re: RegExp) => [...root().querySelectorAll("button")].filter((b) => re.test((b.textContent ?? "").trim()) || re.test(b.getAttribute("aria-label") ?? ""));
 
-  it("mounts one closed root before the story list from the stored result, draws only releases with catalogue fields, names no key or id in an attribute", async () => {
+  it("in the recommendations tab it hides Bandcamp's list with one inline style, draws twenty cards with a person after every fourth release, names no id in an attribute, and the rail slice carries the tabs, the controls and Build feed", async () => {
     handle = startRecommend(deps);
     await vi.waitFor(() => expect(host()).not.toBeNull());
-    const h = host()!;
-    expect(h.nextElementSibling?.matches("ol#story-list")).toBe(true);
-    expect(h.shadowRoot).toBeNull();
-    expect(text()).toContain("First Light"); expect(text()).toContain("14 fans who own 6 of yours");
-    expect(text()).toContain("Second"); expect(text()).not.toContain("a3");
+    expect(list().style.display).toBe("none");
+    expect(host()!.nextElementSibling).toBe(list());
+    expect(host()!.shadowRoot).toBeNull();
+    const notForMe = buttons(/not for me/i);
+    expect(notForMe.length).toBe(20);
+    expect(text()).toContain("Title 1"); expect(text()).toContain("fantwo"); expect(text()).toContain("A fan");
     expect(text()).toContain("Of 100 purchases held back, 23 came back in the top 100");
-    expect(text()).toContain("fantwo"); expect(text()).toContain("owns 23 of yours · 3,918 items"); expect(text()).toContain("A fan");
     expect(root().innerHTML).not.toMatch(/2000001|2000002|"a1"|data-key/);
-    expect(handle.railRow()?.line).toBe("Generated 2 h ago");
+    const slice = handle.rail();
+    expect(slice.tabs?.active).toBe("recs"); expect(slice.recsActive).toBe(true); expect(slice.applyLabel).toBe("Build feed"); expect(slice.accent).not.toBeNull();
+    expect(slice.filters.map((f) => f.id)).toEqual(["purchasable", "albumsOnly"]);
+    expect(slice.shown).toBe(33); expect(slice.total).toBe(33);
   });
-  it("draws nothing with Show off, and removes everything when it goes off", async () => {
-    await fakeBrowser.storage.local.set({ settings: settings({ recommendShow: false }) });
+  it("the sentinel pages twenty more, and the end says so", async () => {
     handle = startRecommend(deps);
-    await new Promise((r) => setTimeout(r, 20));
-    expect(host()).toBeNull();
-    expect(handle.railRow()).toBeNull();
-    await fakeBrowser.storage.local.set({ settings: settings() });
     await vi.waitFor(() => expect(host()).not.toBeNull());
-    await fakeBrowser.storage.local.set({ settings: settings({ recommendShow: false }) });
+    expect(sentinelCb).not.toBeNull();
+    sentinelCb!();
+    await vi.waitFor(() => expect(buttons(/not for me/i).length).toBe(33));
+    expect(text()).toContain("That's all Bandpass can rank for now");
+  });
+  it("Unheard only, Purchasable and Albums only filter the list and persist; the feed tab restores Bandcamp's list exactly and the slice reverts", async () => {
+    list().style.display = "block";
+    handle = startRecommend(deps);
+    await vi.waitFor(() => expect(host()).not.toBeNull());
+    expect(list().style.display).toBe("none");
+    handle.rail().onNewOnly(true);
+    await vi.waitFor(() => expect(text()).not.toContain("Title 3"));
+    handle.rail().onFilter("purchasable", true);
+    await vi.waitFor(() => expect(text()).not.toContain("Title 2"));
+    expect((await fakeBrowser.storage.local.get("recommend:ui:9"))["recommend:ui:9"]).toMatchObject({ unheard: true, purchasable: true });
+    handle.rail().tabs!.onSwitch("feed");
     await vi.waitFor(() => expect(host()).toBeNull());
-    expect(document.querySelectorAll("ol#story-list > li.story").length).toBeGreaterThan(0);
+    expect(list().style.display).toBe("block");
+    expect(handle.rail().recsActive).toBe(false); expect(handle.rail().applyLabel).toBe("Rebuild feed"); expect(handle.rail().tabs?.active).toBe("feed");
+    expect(announced).toContain("Bandcamp's feed");
   });
-  it("Generate sends the panel's settings, the row works while running, and Generated returns on done", async () => {
+  it("with recommendations off there are no tabs and nothing is drawn; turning off while in the tab restores the list", async () => {
     handle = startRecommend(deps);
     await vi.waitFor(() => expect(host()).not.toBeNull());
-    handle.openPanel();
-    const panel = document.createElement("div"); document.body.append(panel);
-    const { render } = await import("preact");
-    render(handle.railExtra(), panel);
-    const gen = [...panel.querySelectorAll("button")].find((b) => /generate/i.test(b.textContent ?? ""))!;
-    gen.click();
-    expect(generated[0]).toEqual([9, { what: "both", taste: 1, seed: "all", recent: false, count: 20 }]);
+    await fakeBrowser.storage.local.set({ settings: settings({ recommend: false }) });
+    await vi.waitFor(() => expect(host()).toBeNull());
+    expect(list().style.display).toBe("");
+    expect(handle.rail().tabs).toBeNull();
+  });
+  it("Build feed sends the controls' settings; the slice reads Cancel while running; a person card plays their known purchases as a run", async () => {
+    handle = startRecommend(deps);
+    await vi.waitFor(() => expect(host()).not.toBeNull());
+    handle.rail().recs!.onChange!({ what: "fans", taste: 2, seed: "30d" });
+    expect(handle.rail().dirty).toBe(true);
+    handle.rail().onApply();
+    expect(generated[0]).toEqual([9, { what: "fans", taste: 2, seed: "30d" }]);
     for (const cb of states) cb({ type: "generateState", state: "running" });
-    expect(handle.railRow()?.working).toBe(true);
-    expect(announced).toContain("Generating");
+    expect(handle.rail().scanning).toMatchObject({ label: "Building" });
+    expect(announced).toContain("Building the feed");
     for (const cb of states) cb({ type: "generateState", state: "done" });
-    expect(handle.railRow()?.working).toBe(false);
-    expect(announced).toContain("Generated");
-  });
-  it("Not for me removes the card, stores the negative, announces, offers undo, and undo restores", async () => {
-    handle = startRecommend(deps);
-    await vi.waitFor(() => expect(host()).not.toBeNull());
-    const notForMe = [...root().querySelectorAll("button")].filter((b) => /not for me/i.test(b.textContent ?? ""));
-    notForMe[0]!.click();
-    await vi.waitFor(async () => expect((await readNegatives(9)).items).toEqual(["a1"]));
-    expect(text()).not.toContain("First Light");
-    expect(announced.at(-1)).toMatch(/Removed/);
-    const undo = [...root().querySelectorAll("button")].find((b) => /undo/i.test(b.textContent ?? ""))!;
-    undo.click();
-    await vi.waitFor(async () => expect((await readNegatives(9)).items).toEqual([]));
-    expect(text()).toContain("First Light");
-  });
-  it("Follow posts through the page and reverts with the read-only line when refused; Wishlist posts the item", async () => {
-    handle = startRecommend(deps);
-    await vi.waitFor(() => expect(host()).not.toBeNull());
-    const followButtons = [...root().querySelectorAll("button")].filter((b) => /^follow$/i.test((b.textContent ?? "").trim()));
-    followButtons[0]!.click();
-    await vi.waitFor(() => expect(follows[0]).toEqual([{ fanId: 9, followId: 2000001 }, true]));
-    await vi.waitFor(() => expect(text()).toContain("Following"));
-    followButtons[1]!.click();
-    await vi.waitFor(() => expect(text()).toMatch(/read only/i));
-    const wish = [...root().querySelectorAll("button")].find((b) => /^wishlist$/i.test((b.textContent ?? "").trim()))!;
-    wish.click();
-    await vi.waitFor(() => expect(wishes[0]).toEqual([{ fanId: 9, itemId: 1, itemType: "a", bandId: 10 }, true]));
-  });
-  it("Play hands the card to the player with the block as its run once its release is cached; Skip focuses the story list", async () => {
-    handle = startRecommend(deps);
-    await vi.waitFor(() => expect(host()).not.toBeNull());
-    await vi.waitFor(() => expect(text()).toContain("One"));
-    const play = [...root().querySelectorAll("button")].find((b) => /^play$/i.test((b.textContent ?? "").trim()) || b.getAttribute("aria-label") === "Play")!;
-    play.click();
+    expect(handle.rail().scanning).toBeUndefined();
+    await vi.waitFor(() => expect(text()).toContain("1 recent purchase to play"));
+    const plays0 = buttons(/^play$/i);
+    // The fifth card is the first person (after four releases); its play queues their picks.
+    plays0[4]!.click();
     await vi.waitFor(() => expect(plays.length).toBe(1));
-    expect(plays[0]).toMatchObject({ key: "a1", featuredTrackId: 501, title: "First Light" });
-    const skip = [...root().querySelectorAll("button")].find((b) => /skip to the feed/i.test(b.textContent ?? ""))!;
-    skip.click();
-    expect(document.activeElement?.closest("ol#story-list")).toBeTruthy();
+    expect(plays[0]![0]).toMatchObject({ key: "a900", featuredTrackId: 9001, title: "Fan pick 0" });
+    expect(plays[0]![1].map((c) => c.key)).toEqual(["a900"]);
+  });
+  it("Not for me stores the negative with undo; Follow posts and reverts with the read-only line; Wishlist posts the item; release play carries the feed as its run", async () => {
+    handle = startRecommend(deps);
+    await vi.waitFor(() => expect(host()).not.toBeNull());
+    buttons(/not for me/i)[0]!.click();
+    await vi.waitFor(async () => expect((await readNegatives(9)).items).toEqual(["a1"]));
+    expect(text()).not.toMatch(/Title 1\b/);
+    buttons(/^undo$/i)[0]!.click();
+    await vi.waitFor(async () => expect((await readNegatives(9)).items).toEqual([]));
+    const follow = buttons(/^follow$/i);
+    follow[0]!.click();
+    await vi.waitFor(() => expect(follows[0]).toEqual([{ fanId: 9, followId: 2_000_001 }, true]));
+    follow[1]!.click();
+    await vi.waitFor(() => expect(text()).toMatch(/read only/i));
+    expect(text()).toContain("Following");
+    buttons(/^wishlist$/i)[0]!.click();
+    await vi.waitFor(() => expect(wishes[0]).toEqual([{ fanId: 9, itemId: 1, itemType: "a", bandId: 11 }, true]));
+    buttons(/^play$/i)[0]!.click();
+    await vi.waitFor(() => expect(plays.length).toBe(1));
+    expect(plays[0]![0]).toMatchObject({ key: "a1", featuredTrackId: 501 });
+    expect(plays[0]![1].length).toBeGreaterThan(20);
   });
 });

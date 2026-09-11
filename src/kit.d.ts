@@ -1,6 +1,10 @@
 // Types for the kit modules that ship without a .d.ts. The component contracts
 // (Glyphs.d.ts and friends) resolve through the @kit path on their own.
 declare module "@kit/theme" {
+  /** 009: the recommendations mode's accent and its switch (see kit/theme.js). */
+  export const RECS: { ochre: string; ochreLight: string; passband: string; passbandSoft: string; hairline: string; ruleOchre: string };
+  export function accent(): typeof BP;
+  export function setAccent(a: Partial<typeof BP> | null): void;
   export const BP: {
     ochre: string; ochreLight: string; ink: string; paper: string; muted: string;
     passband: string; passbandSoft: string; hairline: string;

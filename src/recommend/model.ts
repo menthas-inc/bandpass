@@ -13,15 +13,20 @@ export interface Snapshot {
   fans: FanRecord[];
   items: Record<string, ItemRecord>;
 }
-export interface GenerateSettings { what: "releases" | "fans" | "both"; taste: 0 | 1 | 2; seed: "all" | "90d"; recent: boolean; count: 20 | 50 }
+/** The seed window also bounds Recent: under 30d or 90d only what the neighbours bought in that window is a candidate (2026-09-10 rework). */
+export interface GenerateSettings { what: "releases" | "fans" | "both"; taste: 0 | 1 | 2; seed: "all" | "30d" | "90d" }
 export interface ReleaseRec { key: string; score: number; neighbours: number; shared: number }
-export interface FanRec { fanId: number; slug?: string; score: number; shared: number; total?: number; unowned: number }
+export interface FanRec { fanId: number; slug?: string; score: number; shared: number; total?: number; unowned: number; /** The fan's own page items, for the person card's run. */ items: string[] }
 export interface GenerateResult { releases: ReleaseRec[]; fans: FanRec[]; score: { heldOut: number; recovered: number; k: number } | null; graph: { fans: number; items: number } }
 
 const BETA = [0, 0.5, 1] as const;
 const GAMMA = 0.5;
 const K = 100;
-const NINETY_DAYS = 90 * 86_400_000;
+/** The feed pages twenty at a time from these. */
+const RELEASES = 200;
+const FANS = 100;
+const DAY = 86_400_000;
+const windowOf = (seed: GenerateSettings["seed"]): number | null => (seed === "all" ? null : seed === "30d" ? 30 * DAY : 90 * DAY);
 
 /** A small seeded generator so a Generate reproduces its held-out sample. */
 function mulberry32(seed: number): () => number {
@@ -100,7 +105,8 @@ function reason(g: Graph, acc: Float64Array, seedSet: Set<string>, key: string):
 
 /** Owned items at full weight (the last 90 days only under Seed 90d, all when none are that recent), the wishlist at WISH. */
 function seedsFor(s: Snapshot, setting: GenerateSettings["seed"], now: number): Seeds {
-  const recent = setting === "90d" ? s.owned.filter((k) => (s.purchasedAt[k] ?? 0) >= now - NINETY_DAYS) : s.owned;
+  const w = windowOf(setting);
+  const recent = w !== null ? s.owned.filter((k) => (s.purchasedAt[k] ?? 0) >= now - w) : s.owned;
   const owned = recent.length ? recent : s.owned;
   const seeds: Seeds = new Map(owned.map((k) => [k, 1]));
   for (const k of s.wished) if (!seeds.has(k)) seeds.set(k, WISH);
@@ -109,7 +115,8 @@ function seedsFor(s: Snapshot, setting: GenerateSettings["seed"], now: number): 
 
 function releasesFrom(s: Snapshot, g: Graph, seeds: Seeds, exclude: Set<string>, settings: GenerateSettings, now: number, n: number): ReleaseRec[] {
   const acc = twoStep(s, g, seeds);
-  const score = threeStep(s, g, acc, exclude, BETA[settings.taste], settings.recent ? monthFloor(now - NINETY_DAYS) : null);
+  const w = windowOf(settings.seed);
+  const score = threeStep(s, g, acc, exclude, BETA[settings.taste], w !== null ? monthFloor(now - w) : null);
   const seedSet = new Set(seeds.keys());
   return top(score, n).map(([key, v]) => ({ key, score: v, ...reason(g, acc, seedSet, key) }));
 }
@@ -127,7 +134,7 @@ function fansFrom(s: Snapshot, g: Graph, seeds: Seeds, n: number): FanRec[] {
     const items = g.itemsOf[i]!;
     let shared = 0; for (const k of items) if (seedSet.has(k)) shared++;
     let unowned = 0; for (const k of g.page[i]!) if (!mine.has(k)) unowned++;
-    out.push({ fanId: id, ...(rec.slug ? { slug: rec.slug } : {}), score: a / Math.pow(items.length, GAMMA), shared, ...(rec.total !== undefined ? { total: rec.total } : {}), unowned });
+    out.push({ fanId: id, ...(rec.slug ? { slug: rec.slug } : {}), score: a / Math.pow(items.length, GAMMA), shared, ...(rec.total !== undefined ? { total: rec.total } : {}), unowned, items: [...g.page[i]!].slice(0, 20) });
   }
   return out.sort((x, y) => y.score - x.score || x.fanId - y.fanId).slice(0, n);
 }
@@ -157,8 +164,8 @@ export function generate(s: Snapshot, settings: GenerateSettings, o: { now: numb
     }
   }
   return {
-    releases: wantReleases ? releasesFrom(s, g, seeds, exclude, settings, o.now, settings.count) : [],
-    fans: wantFans ? fansFrom(s, g, seeds, settings.count) : [],
+    releases: wantReleases ? releasesFrom(s, g, seeds, exclude, settings, o.now, RELEASES) : [],
+    fans: wantFans ? fansFrom(s, g, seeds, FANS) : [],
     score,
     graph: { fans: g.fanOf.length, items: new Set([...Object.keys(s.items), ...Object.keys(s.buyers)]).size },
   };

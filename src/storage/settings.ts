@@ -5,11 +5,12 @@ import * as z from "zod/mini";
 
 export const EXPLORE_LEVELS = ["light", "normal", "wide"] as const;
 export type ExploreLevel = (typeof EXPLORE_LEVELS)[number];
-export const SettingsSchema = z.object({ enabled: z.boolean(), background: z.boolean(), recommendCollect: z.boolean(), recommendShow: z.boolean(), recommendExplore: z.enum(EXPLORE_LEVELS) });
+/** 009: one switch, `recommend`, collects and shows (the person's call, 2026-09-10; the two earlier switches read as one). */
+export const SettingsSchema = z.object({ enabled: z.boolean(), background: z.boolean(), recommend: z.boolean(), recommendExplore: z.enum(EXPLORE_LEVELS) });
 export type Settings = z.infer<typeof SettingsSchema>;
 
 const KEY = "settings";
-const DEFAULTS: Settings = { enabled: true, background: true, recommendCollect: false, recommendShow: false, recommendExplore: "normal" };
+const DEFAULTS: Settings = { enabled: true, background: true, recommend: false, recommendExplore: "normal" };
 
 function debug(message: string): void {
   if (import.meta.env.DEV) console.debug(`[bandpass] ${message}`);
@@ -21,8 +22,7 @@ function coerce(raw: unknown): Settings {
   return {
     enabled: typeof r.enabled === "boolean" ? r.enabled : DEFAULTS.enabled,
     background: typeof r.background === "boolean" ? r.background : DEFAULTS.background,
-    recommendCollect: typeof r.recommendCollect === "boolean" ? r.recommendCollect : DEFAULTS.recommendCollect,
-    recommendShow: typeof r.recommendShow === "boolean" ? r.recommendShow : DEFAULTS.recommendShow,
+    recommend: typeof r.recommend === "boolean" ? r.recommend : (r.recommendCollect === true || r.recommendShow === true),
     recommendExplore: (EXPLORE_LEVELS as readonly string[]).includes(r.recommendExplore as string) ? (r.recommendExplore as ExploreLevel) : DEFAULTS.recommendExplore,
   };
 }
@@ -48,9 +48,9 @@ function patch(p: Partial<Settings>): Promise<void> {
 
 export const setEnabled = (enabled: boolean) => patch({ enabled });
 export const setBackground = (background: boolean) => patch({ background });
-/** 009: the two switches and the Exploration level, any subset. */
-export const setRecommend = (p: { collect?: boolean; show?: boolean; explore?: ExploreLevel }) =>
-  patch({ ...(p.collect !== undefined ? { recommendCollect: p.collect } : {}), ...(p.show !== undefined ? { recommendShow: p.show } : {}), ...(p.explore !== undefined ? { recommendExplore: p.explore } : {}) });
+/** 009: the switch and the Exploration level, either or both. */
+export const setRecommend = (p: { on?: boolean; explore?: ExploreLevel }) =>
+  patch({ ...(p.on !== undefined ? { recommend: p.on } : {}), ...(p.explore !== undefined ? { recommendExplore: p.explore } : {}) });
 
 /** Fires with the new settings on every change to the key; returns the unsubscribe. */
 export function onSettingsChanged(cb: (settings: Settings) => void): () => void {

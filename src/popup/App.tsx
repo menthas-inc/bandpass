@@ -7,7 +7,7 @@ import { IconMark } from "@kit/Glyphs/Glyphs";
 import { storiesLabel } from "./labels";
 import { PAGE_STATE, PageState } from "../messages";
 import { getSettings, setBackground, setEnabled, setRecommend, type Settings } from "../storage/settings";
-import { dismissRateLimit, readRateLimits } from "../recommend/stores";
+import { dismissRateLimit, readPassProgress, readRateLimits } from "../recommend/stores";
 import { formatBytes } from "./background";
 import type { RateLimitEvent } from "../recommend/pass";
 import { readState } from "../scheduler/store";
@@ -102,6 +102,7 @@ export function App({ queryPageState = queryActiveTab, querySchedulerStatus = re
   // 009: Forget's three states, and the last rate-limit event until dismissed.
   const [forget, setForget] = useState<{ step: "idle" } | { step: "confirm"; bytes: number | null } | { step: "done"; bytes: number }>({ step: "idle" });
   const [limit, setLimit] = useState<RateLimitEvent | null>(null);
+  const [passProgress, setPassProgress] = useState<{ phase: string; calls: number; fans: number } | null>(null);
 
   useEffect(() => {
     const p = connect();
@@ -115,6 +116,7 @@ export function App({ queryPageState = queryActiveTab, querySchedulerStatus = re
   useEffect(() => {
     getSettings().then(setLocal);
     readRateLimits().then((r) => setLimit(r.undismissed), () => undefined);
+    readPassProgress().then(setPassProgress, () => undefined);
     queryPageState().then(
       (state) => setQuery({ pending: false, state }),
       () => setQuery({ pending: false, state: undefined }),
@@ -138,9 +140,9 @@ export function App({ queryPageState = queryActiveTab, querySchedulerStatus = re
     setLocal((s) => (s ? { ...s, background: on } : s));
     await setBackground(on);
   };
-  const toggleRecommend = async (which: "collect" | "show", on: boolean) => {
-    setLocal((s) => (s ? { ...s, ...(which === "collect" ? { recommendCollect: on } : { recommendShow: on }) } : s));
-    await setRecommend({ [which]: on });
+  const toggleRecommend = async (on: boolean) => {
+    setLocal((s) => (s ? { ...s, recommend: on } : s));
+    await setRecommend({ on });
   };
   const askForget = async () => { setForget({ step: "confirm", bytes: null }); const bytes = await queryGraphBytes().catch(() => null); setForget((f) => (f.step === "confirm" ? { step: "confirm", bytes } : f)); };
   const doForget = () => { try { port?.postMessage({ type: "forget" }); } catch { /* gone */ } };
@@ -192,9 +194,8 @@ export function App({ queryPageState = queryActiveTab, querySchedulerStatus = re
           />
         )}
       </label>
-      {switchRow("Collect for recommendations", settings?.recommendCollect ?? false, (on) => void toggleRecommend("collect", on))}
-      {settings?.recommendCollect && !settings.background ? <p style={{ margin: "2px 0 0", font: `400 12px/1.4 ${BP.ui}`, color: BP.muted }}>Collecting needs background fetching on</p> : null}
-      {switchRow("Show recommendations", settings?.recommendShow ?? false, (on) => void toggleRecommend("show", on))}
+      {switchRow("Recommendations", settings?.recommend ?? false, (on) => void toggleRecommend(on))}
+      {settings?.recommend && !settings.background ? <p style={{ margin: "2px 0 0", font: `400 12px/1.4 ${BP.ui}`, color: BP.muted }}>Collecting needs background fetching on</p> : null}
       <div style={{ minHeight: 32, display: "flex", alignItems: "center", flexWrap: "wrap", gap: 4, font: `400 13px/1.45 ${BP.ui}`, color: BP.muted }} aria-live="polite">
         {forget.step === "idle" ? textButton("Forget collected data", () => void askForget()) : null}
         {forget.step === "confirm" ? (<>
@@ -217,7 +218,7 @@ export function App({ queryPageState = queryActiveTab, querySchedulerStatus = re
         {bg === null || settings === null ? "" : describeBackground(bg.status, { background: settings.enabled && settings.background, hasTab: bg.hasTab })}
       </p>
       <p style={{ margin: "4px 0 0", minHeight: 19, font: `400 13px/1.45 ${BP.ui}`, color: BP.muted }}>
-        {usage === null ? "" : describeStorage(usage.bytes, usage.queued)}
+        {usage === null ? "" : describeStorage(usage.bytes, usage.queued, passProgress ?? undefined)}
       </p>
       <button type="button" onClick={openOptions}
         style={{ display: "block", marginTop: 10, padding: 0, minHeight: 32, font: `500 13px/1.4 ${BP.ui}`, color: BP.ink, background: "transparent", border: 0, cursor: "pointer", textDecoration: "underline", textDecorationColor: BP.ochre, textUnderlineOffset: 3 }}>

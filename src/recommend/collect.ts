@@ -76,7 +76,7 @@ export function buildPassDeps(o: { fanId: number; holder: string; signal: AbortS
       nextRunAt: async () => nextRunAt(await readState(), now()),
       queued: async () => (await readState()).queue.length,
     },
-    pass: { claim: () => claimPass({ holder: o.holder, fanId: o.fanId, kind: "recommend" }, now()), heartbeat: () => heartbeatPass(o.holder, now()), release: () => releasePass(o.holder) },
+    pass: { claim: () => claimPass({ holder: o.holder, fanId: o.fanId, kind: "recommend" }, now()), heartbeat: (p) => heartbeatPass(o.holder, now(), p), release: () => releasePass(o.holder) },
     onRateLimit: (ev) => recordRateLimit(ev),
     report: o.report,
   };
@@ -114,7 +114,7 @@ export function startCollecting(o: CollectOptions): CollectHandle {
   };
   const apply = (s: Settings) => {
     cachedSettings = s;
-    const on = s.enabled && s.background && s.recommendCollect;
+    const on = s.enabled && s.background && s.recommend;
     if (on === wanted) return;
     wanted = on;
     if (on) void loop();

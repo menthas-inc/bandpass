@@ -26,8 +26,10 @@ export function formatBytes(n: number): string {
 }
 
 /** The popup's third line (2026-09-10): what the extension stores on this device and how long the shared queue is. */
-export function describeStorage(bytes: number | null, queued: number): string {
+export function describeStorage(bytes: number | null, queued: number, pass?: { phase: string; calls: number; fans: number }): string {
   const size = bytes === null ? "unknown" : formatBytes(bytes);
   const q = queued === 0 ? "queue empty" : `${queued} ${queued === 1 ? "task" : "tasks"} in the queue`;
-  return `Storage · ${size} · ${q}`;
+  // 009: the recommendations pass is not a queue task; while it runs its own counts join the line.
+  const p = pass ? ` · collecting: ${pass.calls} ${pass.calls === 1 ? "call" : "calls"}, ${pass.fans} fan ${pass.fans === 1 ? "page" : "pages"}` : "";
+  return `Storage · ${size} · ${q}${p}`;
 }

@@ -1,22 +1,22 @@
-import { BP, micro } from '../theme.js';
+import { BP, micro, accent, setAccent } from '../theme.js';
 import { IconMark, IconPlay, IconPause } from '../Glyphs/Glyphs.jsx';
 import { WishlistExtras } from '../WishlistExtras/WishlistExtras.jsx';
 
-/* 009 Recommendations: the block above the story list, its cards and fan rows, and the
-   panel that lives in the rail. Everything inline from the tokens, no class names, no
+/* 009 Recommendations (2026-09-10 rework): the recommendations feed that replaces Bandcamp's
+   stories while its tab is active, its release and person cards, and the controls in the rail. Everything inline from the tokens, no class names, no
    stylesheet, so the host's CSS (and Bandcamp Enhancement Suite's) cannot reach in.
    Ochre carries no text anywhere here (AC-15): it is the block's one top edge, the mark,
    the underline under an action, and the fill behind ink on the filled controls. */
 
-const RULE = `1px solid ${BP.ruleOchre}`;
+const RULE = () => `1px solid ${accent().ruleOchre}`;
 const RESET = { appearance: 'none', font: 'inherit', color: 'inherit', background: 'transparent', border: 0, margin: 0, padding: 0, textAlign: 'left', boxSizing: 'border-box', cursor: 'pointer' };
 /* The accessible fill: ink on ochreLight clears 4.5:1, ink or white on ochre does not. */
-const FILL = { background: BP.ochreLight, color: BP.ink };
+const FILL = () => ({ background: accent().ochreLight, color: BP.ink });
 const text = (weight, size, color, lh = 1.4) => ({ font: `${weight} ${size}px/${lh} ${BP.ui}`, color });
 const clip = { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 };
 /* Counts in prose take the locale's separator, in Inter: mono is for durations only. */
 const n = (x) => (x == null ? '' : Number(x).toLocaleString());
-const link = { ...text(500, 12, BP.ink, 1.3), textDecoration: 'underline', textDecorationColor: BP.ochre, textUnderlineOffset: 3 };
+const link = () => ({ ...text(500, 12, BP.ink, 1.3), textDecoration: 'underline', textDecorationColor: accent().ochre, textUnderlineOffset: 3 });
 
 /* "2 h ago" for the header's extension time and the caller's generated label. */
 export function ago(t, now) {
@@ -42,7 +42,7 @@ function Action({ children, onClick, blocked = false, busy = false, pressed, lab
       style={{ ...RESET, ...link, fontSize: small ? 11 : 12, display: 'inline-flex', alignItems: 'center', minHeight: 44, whiteSpace: 'nowrap',
         /* `tight`: two rows of actions on a card sit at a 34 px pitch, the hit boxes overlapping by 10 px as the rail's Open does. */
         margin: tight ? '-5px 0' : 0,
-        cursor: blocked ? 'default' : 'pointer', color: blocked ? BP.muted : BP.ink, background: hov && !blocked ? BP.passbandSoft : 'transparent' }}>
+        cursor: blocked ? 'default' : 'pointer', color: blocked ? BP.muted : BP.ink, background: hov && !blocked ? accent().passbandSoft : 'transparent' }}>
       {children}
     </button>
   );
@@ -62,19 +62,18 @@ function Disclosure({ summary, children }) {
   );
 }
 
-/* One release. Art square, the play control over it in the filled idiom, then the four
-   lines and the actions; `extras` composes WishlistExtras for the track list and the cart
-   row once the release lands (tracks load on dwell, so it is usually absent at first paint).
-   No ochre edge: the block carries the one mark for all of them. */
+/* One release. Art square, the play control over it in the filled idiom, the four lines and the
+   actions, then `extras` (WishlistExtras) once the release lands. A 1 px edge in the accent says the
+   card is Bandpass's, not Bandcamp's: in the recommendations feed every card carries it. */
 export function RecCard({ title, artist, artUrl, itemUrl, reason, supporters, playing = false, wishlisted = false, wishlistBusy = false, extras, onPlay, onWishlist, onNotForMe }) {
   const [hov, setHov] = React.useState(false);
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0, padding: 4, background: playing ? BP.passbandSoft : 'transparent', fontFamily: BP.ui }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0, padding: 6, background: playing ? accent().passbandSoft : BP.ground, border: `1px solid ${accent().ochre}`, boxSizing: 'border-box', fontFamily: BP.ui }}>
       <div style={{ position: 'relative', aspectRatio: '1 / 1', background: BP.rule }}>
         {artUrl ? <img src={artUrl} alt="" style={{ display: 'block', width: '100%', height: '100%', objectFit: 'cover' }} /> : null}
         <button type="button" onClick={onPlay} aria-label={playing ? 'Pause' : 'Play'} aria-pressed={String(!!playing)}
           onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
-          style={{ ...RESET, position: 'absolute', left: 0, bottom: 0, width: 44, minHeight: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', ...FILL, boxShadow: hov ? `inset 0 0 0 2px ${BP.ink}` : 'none' }}>
+          style={{ ...RESET, position: 'absolute', left: 0, bottom: 0, width: 44, minHeight: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', ...FILL(), boxShadow: hov ? `inset 0 0 0 2px ${BP.ink}` : 'none' }}>
           {playing ? <IconPause size={14} /> : <IconPlay size={14} />}
         </button>
       </div>
@@ -85,78 +84,68 @@ export function RecCard({ title, artist, artUrl, itemUrl, reason, supporters, pl
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0 12px', padding: '5px 0' }}>
         <Action tight onClick={() => onWishlist?.(!wishlisted)} pressed={wishlisted} busy={wishlistBusy} blocked={wishlistBusy}>{wishlisted ? 'Wishlisted' : 'Wishlist'}</Action>
         <Action tight onClick={onNotForMe}>Not for me</Action>
-        {itemUrl ? <a href={itemUrl} target="_blank" rel="noopener noreferrer" style={{ ...link, display: 'inline-flex', alignItems: 'center', minHeight: 44, margin: '-5px 0', whiteSpace: 'nowrap' }}>Open on Bandcamp</a> : null}
+        {itemUrl ? <a href={itemUrl} target="_blank" rel="noopener noreferrer" style={{ ...link(), display: 'inline-flex', alignItems: 'center', minHeight: 44, margin: '-5px 0', whiteSpace: 'nowrap' }}>Open on Bandcamp</a> : null}
       </div>
       {extras ? <WishlistExtras {...extras} /> : null}
     </div>
   );
 }
 
-/* One fan. The label is the username slug or "A fan"; the id is never in the copy or in
-   an attribute (AC-18). Follow toggles in place; the error line sits under the row. */
-export function FanRow({ url, label, sharedLine, unownedLine, following, followBusy = false, followError, onFollow, onNotForMe }) {
+/* One person: a smaller card in the same grid. No art; the label (their page slug, or "A fan"),
+   the shared and unowned lines, then Play, which queues their known purchases as a run, Follow,
+   and Not for me. The id is never in the copy or an attribute (AC-18). */
+export function FanCard({ url, label, sharedLine, unownedLine, count, playing = false, following = false, followBusy = false, followError, onPlay, onFollow, onNotForMe }) {
+  const [hov, setHov] = React.useState(false);
   return (
-    <div style={{ borderTop: RULE, padding: '2px 4px', fontFamily: BP.ui }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 44 }}>
-        <div style={{ flexGrow: 1, minWidth: 0 }}>
-          {url
-            ? <a href={url} target="_blank" rel="noopener noreferrer" style={{ ...text(500, 13, BP.ink, 1.3), textDecoration: 'underline', textDecorationColor: BP.ochre, textUnderlineOffset: 3 }}>{label}</a>
-            : <span style={text(500, 13, BP.ink, 1.3)}>{label}</span>}
-          <div style={text(400, 12, BP.muted, 1.35)}>{sharedLine}</div>
-          {unownedLine ? <div style={text(400, 12, BP.muted, 1.35)}>{unownedLine}</div> : null}
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, padding: 6, background: playing ? accent().passbandSoft : BP.ground, border: `1px solid ${accent().ochre}`, boxSizing: 'border-box', fontFamily: BP.ui }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <button type="button" onClick={onPlay} aria-label={playing ? 'Pause' : 'Play'} aria-pressed={String(!!playing)} disabled={!count}
+          onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
+          style={{ ...RESET, width: 44, minHeight: 44, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', ...FILL(), opacity: count ? 1 : 0.5, boxShadow: hov && count ? `inset 0 0 0 2px ${BP.ink}` : 'none' }}>
+          {playing ? <IconPause size={14} /> : <IconPlay size={14} />}
+        </button>
+        <div style={{ minWidth: 0 }}>
+          {url ? <a href={url} target="_blank" rel="noopener noreferrer" style={{ ...link(), ...clip, display: 'block', fontSize: 13 }}>{label}</a> : <span style={{ ...text(500, 13, BP.ink, 1.3), ...clip, display: 'block' }}>{label}</span>}
+          <span style={{ ...text(400, 11, BP.muted, 1.3), display: 'block' }}>{count ? `${n(count)} recent ${count === 1 ? 'purchase' : 'purchases'} to play` : 'Nothing to play yet'}</span>
         </div>
-        <Action onClick={() => onFollow?.(!following)} pressed={following} busy={followBusy} blocked={followBusy}>
-          {followBusy ? 'Following…' : following ? 'Following' : 'Follow'}
-        </Action>
-        <Action onClick={onNotForMe}>Not for me</Action>
       </div>
-      {followError ? <div style={{ ...text(400, 12, BP.ink, 1.4), paddingBottom: 6 }}>{followError}</div> : null}
+      <div style={text(400, 12, BP.muted, 1.35)}>{sharedLine}</div>
+      {unownedLine ? <div style={text(400, 12, BP.muted, 1.35)}>{unownedLine}</div> : null}
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0 12px', padding: '3px 0 0' }}>
+        <Action tight onClick={() => onFollow?.(!following)} pressed={following} busy={followBusy} blocked={followBusy}>{followBusy ? 'Following…' : following ? 'Following' : 'Follow'}</Action>
+        <Action tight onClick={onNotForMe}>Not for me</Action>
+      </div>
+      {followError ? <div style={{ ...text(400, 12, BP.ink, 1.4), paddingTop: 2 }}>{followError}</div> : null}
     </div>
   );
 }
 
-/* The block above the story list, in the story column's 645 px. Tier 1: one 2 px ochre top
-   edge on the whole block and the mark at the rail's size on its left; the cards and rows
-   inside carry none. Collapsed it is the header plus one strip of `strip` cards; Show all N
-   expands in place; a strip of 0 is the header alone (Hide). The skip control is the first
-   focusable so a keyboard reaches Bandcamp's first story in one press. */
-export function RecommendBlock({ header, releases = [], fans = [], expanded = false, strip = 6, undo, empty, onShowAll, onHide, onOpenPanel, onSkip, reducedMotion = false, width = 645 }) {
-  const cards = expanded ? releases : releases.slice(0, strip);
-  /* Collapsed, fan rows show only where the strip has room left after the cards (one strip tall, AC-15). */
-  const rows = expanded ? fans : fans.slice(0, Math.max(0, strip - cards.length));
-  const total = releases.length + fans.length;
-  const hidden = total - cards.length - rows.length;
+/* The recommendations feed: replaces Bandcamp's story list while its tab is active. A short header
+   (how the list was built, and the held-out score behind a disclosure), then the cards three to a
+   row, twenty at a time; the sentinel at the end asks for the next page as it comes into view. */
+export function RecommendFeed({ header, cards = [], more = false, loading = false, empty, undo, onMore, reducedMotion = false, width = 645, accent: accentProp }) {
+  setAccent(accentProp ?? null);
   const h = header;
   const extended = h.extendedAt == null ? 'not updated yet' : `updated ${ago(h.extendedAt, h.now)}`;
   const scored = h.score ? `Of ${n(h.score.heldOut)} purchases held back, ${n(h.score.recovered)} came back in the top ${n(h.score.k)}` : 'Not scored yet';
-  const early = h.early || (h.fans != null && h.fans < 100);
+  const early = h.early || h.fans < (h.earlyFans ?? 100);
+  const sentinel = React.useRef(null);
+  React.useEffect(() => { onMore?.(sentinel.current); }, [onMore]);
   return (
-    <section aria-label="Recommendations from Bandpass"
-      style={{ position: 'relative', width, boxSizing: 'border-box', background: BP.ground, border: `1px solid ${BP.hairline}`, borderTop: `3px solid ${BP.ochre}`, padding: '8px 12px 10px', marginBottom: 12, fontFamily: BP.ui }}>
-      <div style={{ position: 'absolute', top: 0, right: 12 }}>
-        <Action onClick={onSkip} small>Skip to the feed</Action>
-      </div>
-      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 9, paddingRight: 110 }}>
-        <span style={{ paddingTop: 3 }}><IconMark size={14} /></span>
-        <div style={{ minWidth: 0 }}>
-          <div style={text(400, 13, BP.ink)}>Built from {n(h.fans)} fans and {n(h.items)} releases · {extended}</div>
-          <div style={{ ...text(400, 12, BP.muted), display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '0 8px' }}>
-            <span>{scored}</span>
+    <section aria-label="Recommendations" style={{ position: 'relative', width, boxSizing: 'border-box', background: BP.ground, border: `1px solid ${accent().hairline}`, borderTop: `3px solid ${accent().ochre}`, padding: '8px 12px 10px', marginBottom: 12, fontFamily: BP.ui }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+        <span style={{ display: 'inline-flex', paddingTop: 3 }}><IconMark size={14} /></span>
+        <div style={{ minWidth: 0, flexGrow: 1 }}>
+          <div style={text(400, 13, BP.ink, 1.4)}>Built from {n(h.fans)} fans and {n(h.items)} releases · {extended}</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            <span style={text(400, 12, BP.muted, 1.4)}>{scored}</span>
             <Disclosure summary="How this is scored">
-              <div style={{ ...text(400, 12, BP.muted), maxWidth: '60ch', padding: '2px 0 4px' }}>
-                Before each list, a random tenth of your purchases (at most 100) is set aside. A model built without them ranks everything; the count is how many of those purchases it put in its top {n(h.score?.k ?? 100)}. The list you see is then built from everything. A higher count after a change in taste, seed or graph means the change helped.
-              </div>
+              <p style={{ ...text(400, 12, BP.muted, 1.45), margin: '4px 0 0' }}>Before building the list, a random tenth of your purchases (at most 100) is held back; the walk runs without them, and the score is how many of them it puts in its top 100 anyway. Then the list you see is built with everything.</p>
             </Disclosure>
           </div>
           {early ? <div style={text(400, 12, BP.ink)}>Early: Bandpass has {n(h.fans)} fans of the {n(h.earlyFans ?? 100)} it needs</div> : null}
-          <div style={text(400, 12, BP.muted)}>{h.asked} · Exploration {h.explore} · {h.generatedLabel}</div>
+          <div style={{ ...text(400, 12, BP.muted, 1.4) }}>{h.asked} · {h.generatedLabel}</div>
         </div>
-      </div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 2 }}>
-        {hidden > 0 ? <Action onClick={onShowAll}>Show all {n(total)}</Action> : null}
-        {cards.length || rows.length ? <Action onClick={onHide}>Hide</Action> : null}
-        <Action onClick={onOpenPanel}>Open panel</Action>
-        {/* The undo slot keeps its width whether or not an undo is waiting, so the row never reflows on a removal (item 9). */}
         <div data-bandpass-slot="undo" style={{ marginLeft: 'auto', width: 150, flexShrink: 0, minHeight: 44, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8 }}>
           {undo ? <React.Fragment>
             <span style={{ ...text(400, 12, BP.muted, 1.3), ...clip }}>{undo.label}</span>
@@ -165,105 +154,62 @@ export function RecommendBlock({ header, releases = [], fans = [], expanded = fa
         </div>
       </div>
       {empty ? (
-        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0 12px', borderTop: RULE, paddingTop: 4 }}>
-          <span style={text(400, 13, BP.ink)}>{empty.text}</span>
+        <div style={{ ...text(400, 13, BP.ink, 1.45), borderTop: RULE(), paddingTop: 10, marginTop: 6, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <span>{empty.text}</span>
           {empty.action ? <Action onClick={empty.action.onPress}>{empty.action.label}</Action> : null}
         </div>
-      ) : null}
-      {cards.length ? (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', columnGap: 15, rowGap: 10, borderTop: RULE, paddingTop: 10 }}>
-          {cards.map((c) => <RecCard key={c.id} {...c} />)}
+      ) : (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', columnGap: 12, rowGap: 12, borderTop: RULE(), paddingTop: 10, marginTop: 6 }}>
+          {cards.map((c) => (c.kind === 'fan' ? <FanCard key={`f${c.id}`} {...c} /> : <RecCard key={c.id} {...c} />))}
         </div>
-      ) : null}
-      {rows.length ? (
-        <div style={{ marginTop: cards.length ? 8 : 0 }}>
-          {rows.map((f) => <FanRow key={f.fanId} {...f} />)}
-        </div>
-      ) : null}
+      )}
+      <div ref={sentinel} data-bandpass-slot="more" style={{ minHeight: 24, display: 'flex', alignItems: 'center', justifyContent: 'center', marginTop: 8 }}>
+        <span style={text(400, 12, BP.muted, 1.3)}>{loading ? 'Loading more' : more ? '' : cards.length ? "That's all Bandpass can rank for now" : ''}</span>
+      </div>
     </section>
   );
 }
 
-/* One option of a segmented row: a real radio button drawn small inside its 44 px hit box. */
 function Seg({ children, on, onClick, innerRef }) {
   const [hov, setHov] = React.useState(false);
   return (
-    <button type="button" role="radio" aria-checked={String(!!on)} ref={innerRef} onClick={onClick}
+    <button type="button" role="radio" aria-checked={String(!!on)} onClick={onClick} ref={innerRef}
       onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
-      style={{ ...RESET, flexGrow: 1, minHeight: 44, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
-      <span style={{ ...text(500, 12, BP.ink, 1), display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '100%', minHeight: 26, padding: '0 6px', boxSizing: 'border-box', whiteSpace: 'nowrap',
-        ...(on ? FILL : { background: hov ? BP.passbandSoft : 'transparent', color: BP.ink }), boxShadow: on ? 'none' : `inset 0 0 0 1px ${BP.hairline}` }}>
-        {children}
-      </span>
+      style={{ ...RESET, flex: '1 1 0', minHeight: 44, padding: '0 6px', ...text(on ? 500 : 400, 12, BP.ink, 1.2), textAlign: 'center', ...(on ? FILL() : { background: 'transparent' }), boxShadow: hov ? `inset 0 0 0 2px ${BP.ink}` : `inset 0 0 0 1px ${accent().hairline}` }}>
+      {children}
     </button>
   );
 }
 function Segmented({ label, options, value, onPick, firstRef }) {
   return (
-    <div style={{ padding: '4px 0' }}>
-      <div style={{ ...micro, color: BP.muted, marginBottom: 2 }}>{label}</div>
+    <div style={{ padding: '6px 0 2px' }}>
+      <div style={{ ...micro, color: BP.muted, marginBottom: 4 }}>{label}</div>
       <div role="radiogroup" aria-label={label} style={{ display: 'flex', gap: 4 }}>
-        {options.map(([v, name], i) => <Seg key={String(v)} on={v === value} onClick={() => onPick(v)} innerRef={i === 0 ? firstRef : undefined}>{name}</Seg>)}
+        {options.map((o, i) => <Seg key={String(o.value)} on={o.value === value} onClick={() => onPick(o.value)} innerRef={i === 0 ? firstRef : undefined}>{o.label}</Seg>)}
       </div>
     </div>
   );
 }
+const WHAT = [{ value: 'releases', label: 'Releases' }, { value: 'fans', label: 'Fans' }, { value: 'both', label: 'Both' }];
+const TASTE = [{ value: 0, label: 'Familiar' }, { value: 1, label: 'Balanced' }, { value: 2, label: 'Adventurous' }];
+const SEED = [{ value: 'all', label: 'All' }, { value: '30d', label: 'Last 30 days' }, { value: '90d', label: 'Last 90 days' }];
 
-const WHAT = [['releases', 'Releases'], ['fans', 'Fans'], ['both', 'Both']];
-const TASTE = [[0, 'Familiar'], [1, 'Balanced'], [2, 'Adventurous']];
-const SEED = [['all', 'Whole collection'], ['90d', 'Last 90 days']];
-const COUNT = [[20, '20'], [50, '50']];
-
-/* The panel, drawn by the caller in the rail's `extra` slot under the Recommendations row so
-   it pushes the rail's own rows down and never covers the host's block. Focus moves to the
-   first control on mount; Escape and Close call onClose and the caller returns focus to Open. */
-export function RecommendPanel({ settings, explore, graph, collecting = false, state = 'idle', progress, hiddenCount = 0, reducedMotion = false, onChange, onGenerate, onCancel, onClose, onOpenOptions, onClearHidden }) {
-  const first = React.useRef(null);
-  React.useEffect(() => { first.current?.focus?.(); }, []);
+/* The recommendations tab's controls in the rail: what to build the feed from. Build feed is the
+   rail's footer action (the caller's `applyLabel`), so this block carries no button of its own. */
+export function RecsControls({ settings, explore, graph, collecting = false, state = 'idle', hiddenCount = 0, onChange, onOpenOptions, onClearHidden }) {
   const set = (patch) => onChange?.({ ...settings, ...patch });
-  const generating = state === 'generating';
-  const pct = progress && progress.of > 0 ? Math.min(100, Math.round((progress.done / progress.of) * 100)) : 0;
   const status = graph ? `Fan pages collected: ${n(graph.fans)}${collecting ? ' · collecting' : ''}` : 'Nothing collected yet';
-  const [genHov, setGenHov] = React.useState(false);
   return (
-    <div role="group" aria-label="Generate recommendations" data-bandpass-row="recommend-panel"
-      onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose?.(); } }}
-      style={{ padding: '6px 11px 8px', background: BP.passbandSoft, borderBottom: RULE, flexShrink: 0, fontFamily: BP.ui }}>
-      <Segmented label="What" options={WHAT} value={settings.what} onPick={(v) => set({ what: v })} firstRef={first} />
+    <div role="group" aria-label="Build the recommendations" data-bandpass-row="recs-controls" style={{ padding: '4px 11px 8px', borderBottom: RULE(), fontFamily: BP.ui }}>
+      <Segmented label="What" options={WHAT} value={settings.what} onPick={(v) => set({ what: v })} />
       <Segmented label="Taste" options={TASTE} value={settings.taste} onPick={(v) => set({ taste: v })} />
       <Segmented label="Seed" options={SEED} value={settings.seed} onPick={(v) => set({ seed: v })} />
-      <button type="button" role="switch" aria-checked={String(!!settings.recent)} aria-label="Recent" onClick={() => set({ recent: !settings.recent })}
-        style={{ ...RESET, display: 'flex', alignItems: 'center', gap: 9, width: '100%', minHeight: 44 }}>
-        <span style={{ width: 13, height: 13, flexShrink: 0, background: settings.recent ? BP.ochre : 'transparent', boxShadow: `inset 0 0 0 1px ${settings.recent ? BP.ochre : BP.hairline}` }}></span>
-        <span style={{ flexGrow: 1, minWidth: 0 }}>
-          <span style={text(settings.recent ? 500 : 400, 13, BP.ink, 1.3)}>Recent</span>
-          <span style={{ ...text(400, 11.5, BP.muted, 1.3), display: 'block' }}>Bought by your neighbours in the last 90 days</span>
-        </span>
-      </button>
-      <Segmented label="Count" options={COUNT} value={settings.count} onPick={(v) => set({ count: v })} />
-      <div style={{ ...text(400, 12, BP.muted), display: 'flex', alignItems: 'center', gap: 6 }}>
+      <div style={{ ...text(400, 11, BP.muted, 1.35), marginTop: 2 }}>{settings.seed === 'all' ? 'Every purchase seeds the walk; the wishlist at half weight' : `Purchases in the window seed the walk, and only what neighbours bought in it can come back`}</div>
+      <div style={{ ...text(400, 12, BP.muted), display: 'flex', alignItems: 'center', gap: 6, marginTop: 6 }}>
         <span>Exploration {explore} ·</span>
         <Action onClick={onOpenOptions}>change</Action>
       </div>
-      <div style={text(400, 12, BP.muted)}>
-        {state === 'failed' ? 'Could not generate. Try again' : status}
-      </div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 4 }}>
-        <button type="button" onClick={generating ? onCancel : onGenerate}
-          onMouseEnter={() => setGenHov(true)} onMouseLeave={() => setGenHov(false)}
-          style={{ ...RESET, display: 'inline-flex', alignItems: 'center', minHeight: 44 }}>
-          <span style={{ ...micro, fontFamily: BP.ui, ...FILL, padding: '6px 10px', whiteSpace: 'nowrap', boxShadow: genHov ? `inset 0 0 0 2px ${BP.ink}` : 'none' }}>
-            {generating ? 'Cancel' : state === 'done' ? 'Regenerate' : 'Generate'}
-          </span>
-        </button>
-        {generating ? (
-          <div role="progressbar" aria-label="Generating" aria-valuemin="0" aria-valuemax={progress?.of ?? 0} aria-valuenow={progress?.done ?? 0}
-            style={{ height: 2, flexGrow: 1, background: BP.passband }}>
-            <div style={{ height: '100%', width: `${pct}%`, background: BP.ochre, transition: reducedMotion ? 'none' : 'width 240ms' }}></div>
-          </div>
-        ) : null}
-        <span style={{ marginLeft: 'auto' }}><Action onClick={onClose}>Close</Action></span>
-      </div>
+      <div style={text(400, 12, BP.muted)}>{state === 'failed' ? 'Could not build. Try again' : status}</div>
       {hiddenCount ? (
         <div style={{ ...text(400, 12, BP.muted), display: 'flex', alignItems: 'center', gap: 6 }}>
           <span>Hidden: {n(hiddenCount)} ·</span>

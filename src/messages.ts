@@ -125,7 +125,8 @@ export const FanRowSchema = z.object({ fanId: Id, /** Known from a supporter thu
 export const ItemRowSchema = z.object({ key: StoryKey, type: ItemType, id: Id, bandId: Id, artId: Id, title: Short, artist: Short, supporters: Id, releasedAt: z.optional(z.number()), seenAt: z.number() });
 export const FetchRowSchema = z.object({ fanId: Id, fetchedAt: z.number(), state: z.union([z.literal("ok"), z.literal("nodata")]) });
 export const ListenRowSchema = z.object({ id: z.optional(z.number()), key: StoryKey, at: z.number(), seconds: z.number().check(z.minimum(0)), outcome: z.union([z.literal("ended"), z.literal("skipped")]), followed: z.optional(z.union([z.literal("wishlist"), z.literal("purchase"), z.literal("none")])), checkedAt: z.optional(z.number()) });
-export const GenerateSettingsSchema = z.object({ what: z.union([z.literal("releases"), z.literal("fans"), z.literal("both")]), taste: z.union([z.literal(0), z.literal(1), z.literal(2)]), seed: z.union([z.literal("all"), z.literal("90d")]), recent: z.boolean(), count: z.union([z.literal(20), z.literal(50)]) });
+/** 009 (2026-09-10 rework): the seed window also bounds Recent; the feed pages twenty at a time, so no count. */
+export const GenerateSettingsSchema = z.object({ what: z.union([z.literal("releases"), z.literal("fans"), z.literal("both")]), taste: z.union([z.literal(0), z.literal(1), z.literal(2)]), seed: z.union([z.literal("all"), z.literal("30d"), z.literal("90d")]) });
 export type GenerateSettings = z.infer<typeof GenerateSettingsSchema>;
 export const SnapshotSchema = z.object({
   fanId: Id, owned: z.array(StoryKey).check(z.maxLength(50_000)), purchasedAt: z.record(z.string(), z.number()), wished: z.array(StoryKey).check(z.maxLength(50_000)), followed: z.array(Id).check(z.maxLength(50_000)),
@@ -136,8 +137,8 @@ export const SnapshotSchema = z.object({
 });
 export type SnapshotMessage = z.infer<typeof SnapshotSchema>;
 export const GenerateResultSchema = z.object({
-  releases: z.array(z.object({ key: StoryKey, score: z.number(), neighbours: Id, shared: Id })).check(z.maxLength(100)),
-  fans: z.array(z.object({ fanId: Id, slug: z.optional(Slug), score: z.number(), shared: Id, total: z.optional(Id), unowned: Id })).check(z.maxLength(100)),
+  releases: z.array(z.object({ key: StoryKey, score: z.number(), neighbours: Id, shared: Id })).check(z.maxLength(200)),
+  fans: z.array(z.object({ fanId: Id, slug: z.optional(Slug), score: z.number(), shared: Id, total: z.optional(Id), unowned: Id, /** The fan's page items, for the person card's run. */ items: z.array(StoryKey).check(z.maxLength(20)) })).check(z.maxLength(100)),
   score: z.nullable(z.object({ heldOut: Id, recovered: Id, k: Id })),
   graph: z.object({ fans: Id, items: Id }),
 });

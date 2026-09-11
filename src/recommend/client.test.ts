@@ -25,7 +25,7 @@ describe("GraphClient", () => {
     const c = new GraphClient(() => port as never);
     const states: string[] = [];
     c.onState((s) => states.push(s.state));
-    c.generate(9, { what: "both", taste: 1, seed: "all", recent: false, count: 20 });
+    c.generate(9, { what: "both", taste: 1, seed: "all" });
     expect(port.sent.at(-1)).toMatchObject({ type: "generate", fanId: 9 });
     port.receive({ type: "generateState", state: "running" });
     port.receive({ type: "generateState", state: "done" });

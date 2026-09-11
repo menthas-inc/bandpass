@@ -27,6 +27,16 @@ export async function noteEngaged(fanId: number, key: string, now = Date.now()):
   await writeCursor(fanId, { ...c, engaged: [...c.engaged, key] });
 }
 
+// ---- the tab and the recs filters, per fan (2026-09-10 rework) ----
+const UiSchema = z.object({ tab: z.union([z.literal("feed"), z.literal("recs")]), unheard: z.boolean(), purchasable: z.boolean(), albumsOnly: z.boolean() });
+export type RecsUi = z.infer<typeof UiSchema>;
+export const DEFAULT_UI: RecsUi = { tab: "feed", unheard: false, purchasable: false, albumsOnly: false };
+const UI = (fanId: number) => `recommend:ui:${fanId}`;
+export async function readUi(fanId: number): Promise<RecsUi> {
+  try { const p = UiSchema.safeParse((await browser.storage.local.get(UI(fanId)))[UI(fanId)]); return p.success ? p.data : DEFAULT_UI; } catch { return DEFAULT_UI; }
+}
+export async function writeUi(fanId: number, ui: RecsUi): Promise<void> { await browser.storage.local.set({ [UI(fanId)]: ui }); }
+
 // ---- negatives ----
 const NegativesSchema = z.object({ writtenAt: z.number(), items: z.array(Key).check(z.maxLength(2_000)), fans: z.array(Id).check(z.maxLength(2_000)) });
 const NEG = (fanId: number) => `recommend:negatives:${fanId}`;
@@ -47,8 +57,8 @@ export const ResultSchema = z.object({
   v: z.literal(1), generatedAt: z.number(), settings: GenerateSettingsSchema,
   graph: z.object({ fans: Id, items: Id, extendedAt: z.number() }),
   score: z.nullable(z.object({ heldOut: Id, recovered: Id, k: Id })),
-  releases: z.array(z.object({ key: Key, score: z.number(), neighbours: Id, shared: Id, /** The item's catalogue fields from the graph, so a card draws without a call (AC-6); absent when the item store had none. */ item: z.optional(z.object({ type: z.union([z.literal("a"), z.literal("t")]), id: Id, bandId: Id, artId: Id, title: z.string().check(z.maxLength(400)), artist: z.string().check(z.maxLength(400)), supporters: Id })) })).check(z.maxLength(100)),
-  fans: z.array(z.object({ fanId: Id, slug: z.optional(Slug), score: z.number(), shared: Id, total: z.optional(Id), unowned: Id })).check(z.maxLength(100)),
+  releases: z.array(z.object({ key: Key, score: z.number(), neighbours: Id, shared: Id, /** The item's catalogue fields from the graph, so a card draws without a call (AC-6); absent when the item store had none. */ item: z.optional(z.object({ type: z.union([z.literal("a"), z.literal("t")]), id: Id, bandId: Id, artId: Id, title: z.string().check(z.maxLength(400)), artist: z.string().check(z.maxLength(400)), supporters: Id })) })).check(z.maxLength(200)),
+  fans: z.array(z.object({ fanId: Id, slug: z.optional(Slug), score: z.number(), shared: Id, total: z.optional(Id), unowned: Id, /** The fan's page items with their catalogue fields, the person card's run. */ items: z.array(z.object({ key: Key, type: z.union([z.literal("a"), z.literal("t")]), id: Id, bandId: Id, artId: Id, title: z.string().check(z.maxLength(400)), artist: z.string().check(z.maxLength(400)) })).check(z.maxLength(20)) })).check(z.maxLength(100)),
 });
 export type ResultRecord = z.infer<typeof ResultSchema>;
 const RESULT = (fanId: number) => `recommend:result:${fanId}`;
@@ -84,7 +94,8 @@ export async function dismissRateLimit(at: number): Promise<void> {
 }
 
 // ---- the cross-tab pass record ----
-const PassSchema = z.object({ holder: z.string(), heartbeatAt: z.number(), startedAt: z.number(), fanId: Id, kind: z.union([z.literal("recommend"), z.literal("following")]) });
+const ProgressSchema = z.object({ phase: z.string().check(z.maxLength(20)), calls: Id, fans: Id });
+const PassSchema = z.object({ holder: z.string(), heartbeatAt: z.number(), startedAt: z.number(), fanId: Id, kind: z.union([z.literal("recommend"), z.literal("following")]), /** The pass's own progress, for the popup's line (counts only). */ progress: z.optional(ProgressSchema) });
 const PASS = "pass";
 const DEAD_MS = 45_000;
 export async function claimPass(p: { holder: string; fanId: number; kind: "recommend" | "following" }, now = Date.now()): Promise<"ok" | "other-tab"> {
@@ -100,8 +111,12 @@ export async function claimPass(p: { holder: string; fanId: number; kind: "recom
     return won.success && won.data.holder === p.holder ? "ok" : "other-tab";
   } catch { return "other-tab"; }
 }
-export async function heartbeatPass(holder: string, now = Date.now()): Promise<void> {
-  try { const cur = PassSchema.safeParse((await browser.storage.local.get(PASS))[PASS]); if (cur.success && cur.data.holder === holder) await browser.storage.local.set({ [PASS]: { ...cur.data, heartbeatAt: now } }); } catch { /* gone */ }
+export async function heartbeatPass(holder: string, now = Date.now(), progress?: { phase: string; calls: number; fans: number }): Promise<void> {
+  try { const cur = PassSchema.safeParse((await browser.storage.local.get(PASS))[PASS]); if (cur.success && cur.data.holder === holder) await browser.storage.local.set({ [PASS]: { ...cur.data, heartbeatAt: now, ...(progress ? { progress } : {}) } }); } catch { /* gone */ }
+}
+/** The running pass's progress, if a pass is alive (the popup's line). */
+export async function readPassProgress(now = Date.now()): Promise<{ phase: string; calls: number; fans: number } | null> {
+  try { const cur = PassSchema.safeParse((await browser.storage.local.get(PASS))[PASS]); return cur.success && cur.data.progress && now - cur.data.heartbeatAt < DEAD_MS ? cur.data.progress : null; } catch { return null; }
 }
 export async function releasePass(holder: string): Promise<void> {
   try { const cur = PassSchema.safeParse((await browser.storage.local.get(PASS))[PASS]); if (cur.success && cur.data.holder === holder) await browser.storage.local.remove(PASS); } catch { /* gone */ }

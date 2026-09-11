@@ -33,7 +33,7 @@ export interface PassDeps {
   graph: { fetchStates(): Promise<FetchRow[]>; fans(): Promise<Array<{ fanId: number; shared: number; fetchedAt: number; source: "buyers" | "followed" }>>; write(m: GraphWrite): Promise<void> };
   cursor: { read(): Promise<PassCursor | null>; write(c: PassCursor): Promise<void> };
   scheduler: { claim(): Promise<boolean>; release(): Promise<void>; runsInHour(): Promise<number>; recordRun(): Promise<void>; recordFailure(f: Failure): Promise<void>; nextRunAt(): Promise<number>; /** Tasks waiting in the shared queue: on-screen work goes first (AC-2). */ queued(): Promise<number> };
-  pass: { claim(): Promise<"ok" | "other-tab">; heartbeat(): Promise<void>; release(): Promise<void> };
+  pass: { claim(): Promise<"ok" | "other-tab">; heartbeat(progress?: PassProgress): Promise<void>; release(): Promise<void> };
   onRateLimit(ev: RateLimitEvent): Promise<void>;
   report(p: PassProgress): void;
 }
@@ -65,6 +65,7 @@ export async function runPass(d: PassDeps): Promise<PassResult> {
   let frontier: Unit[] | null = null;
   const followedQueue: Array<{ fanId: number; slug?: string }> = [];
   let consecutiveShape = 0;
+  let lastFans = 0;
 
   const fresh = (states: Map<number, FetchRow>, id: number): boolean => {
     const s = states.get(id); if (!s) return false;
@@ -146,7 +147,7 @@ export async function runPass(d: PassDeps): Promise<PassResult> {
     if (calls > 0) await sleep(SCHEDULER.recommendIntervalMs);
     if (d.signal?.aborted) return finish("cancelled");
     for (let i = 0; !(await d.scheduler.claim()); i++) { if (d.signal?.aborted || i > 60) return finish("cancelled"); await sleep(SCHEDULER.leaseMs / 3); }
-    await d.pass.heartbeat();
+    await d.pass.heartbeat({ phase: cursor.phase, calls, fans: lastFans });
     let failure: Failure | null = null;
     try {
       calls++;
@@ -180,7 +181,8 @@ export async function runPass(d: PassDeps): Promise<PassResult> {
       }
     } finally { await d.scheduler.release(); }
     await d.cursor.write({ ...cursor, lastTickAt: d.now() });
-    d.report({ phase: cursor.phase, calls, fans: (await d.graph.fans()).length });
+    lastFans = (await d.graph.fans()).length;
+    d.report({ phase: cursor.phase, calls, fans: lastFans });
     if (failure) {
       // A moved shape is the adapter's problem, not the fan's: no no-data record (a fixed adapter asks again), three in a row stop the pass.
       if (failure.kind === "shape") { const stop = await shapeFailed(); if (stop) return finish(stop); continue; }

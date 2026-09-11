@@ -56,6 +56,14 @@ Ordered. Each task names the failing test it starts with (QUAL-3), the acceptanc
 - [x] **G2** BP-6 grep. Test: `egress.test.ts` scans `src/recommend/**` for console lines carrying `key`, `title`, `artist`, `slug`, `fanId` interpolations. AC-18.
 - [x] **G3** Bundle gate. Measured 283 KB with the block, the panel, the model and the pass in the one script; the line moved to 300 KB for 009 (decision on main, 2026-09-10) and the per-page split stays the next saving, as an open task below.
 
+## Reworked 2026-09-10 evening (the person's calls after the first live pass)
+
+- [x] **R1** One switch (`recommend`), the popup's single row, the pass driver's gate, the popup's storage line with the pass's progress from the `pass` record.
+- [x] **R2** Settings: Seed All / 30d / 90d bounding Recent; no count; the model ranks 200 releases and 100 fans and carries each fan's page items.
+- [x] **R3** Kit: the accent mechanism (`RECS`, `accent()`, `setAccent`), the rail's tabs and `recs` body with Build feed in the footer, `RecCard` with the accent edge, `FanCard`, `RecommendFeed` with the paging sentinel; `RecommendBlock`, `RecommendPanel`, `FanRow` and the rail's row retired.
+- [x] **R4** Wiring: the tab persisted per fan, Bandcamp's list hidden and restored, twenty a page, releases and people interleaved, the three filters, the person card's run, the rail slice composed by tab in the feed wiring, the receipt in the Feed tab only.
+- [ ] **R5** Live pass 2: the tabs and the recolour on the real rail, the feed replacing Bandcamp's list and back, paging, a person card's play, the popup's single row and progress line.
+
 ## Open after the build
 
 - [ ] **G4** The per-page split of the content script (`import()` of the feed bundle from the entry, `web_accessible_resources` for the chunk), which brings the line back under 256 KB.

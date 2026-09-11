@@ -20,7 +20,7 @@ describe("waitAfter", () => {
 
 describe("startCollecting", () => {
   beforeEach(() => { fakeBrowser.reset(); vi.useFakeTimers(); });
-  const settings = (over: Partial<{ enabled: boolean; background: boolean; recommendCollect: boolean }> = {}) => ({ enabled: true, background: true, recommendCollect: true, recommendShow: false, recommendExplore: "normal" as const, ...over });
+  const settings = (over: Partial<{ enabled: boolean; background: boolean; recommend: boolean }> = {}) => ({ enabled: true, background: true, recommend: true, recommendExplore: "normal" as const, ...over });
   it("runs the pass when every switch is on, waits after a stop, and cancels on switch-off", async () => {
     await fakeBrowser.storage.local.set({ settings: settings() });
     let signal: AbortSignal | undefined;
@@ -35,7 +35,7 @@ describe("startCollecting", () => {
     expect(run).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(30 * 60_000 + 10);
     expect(run).toHaveBeenCalledTimes(2);
-    await fakeBrowser.storage.local.set({ settings: settings({ recommendCollect: false }) });
+    await fakeBrowser.storage.local.set({ settings: settings({ recommend: false }) });
     await vi.advanceTimersByTimeAsync(10);
     expect(signal?.aborted).toBe(true);
     await vi.advanceTimersByTimeAsync(60 * 60_000);

@@ -5,14 +5,16 @@ import { getSettings, onSettingsChanged, setBackground, setEnabled, setRecommend
 describe("settings storage", () => {
   beforeEach(() => fakeBrowser.reset());
 
-  it("defaults to enabled with background on, and the recommendation switches off at Normal exploration (009 AC-1, AC-3a)", async () => {
-    expect(await getSettings()).toEqual({ enabled: true, background: true, recommendCollect: false, recommendShow: false, recommendExplore: "normal" });
+  it("defaults to enabled with background on, and recommendations off at Normal exploration (009 AC-1, AC-3a)", async () => {
+    expect(await getSettings()).toEqual({ enabled: true, background: true, recommend: false, recommendExplore: "normal" });
   });
-  it("round-trips the recommendation settings and reads a malformed exploration level as normal (009 AC-3a)", async () => {
-    await setRecommend({ collect: true, show: true, explore: "wide" });
-    expect(await getSettings()).toMatchObject({ recommendCollect: true, recommendShow: true, recommendExplore: "wide" });
-    await fakeBrowser.storage.local.set({ settings: { enabled: true, background: true, recommendCollect: true, recommendShow: 1, recommendExplore: "huge" } });
-    expect(await getSettings()).toMatchObject({ recommendCollect: true, recommendShow: false, recommendExplore: "normal" });
+  it("round-trips the recommendation settings, reads a malformed exploration level as normal, and reads the two earlier switches as one (009 AC-3a)", async () => {
+    await setRecommend({ on: true, explore: "wide" });
+    expect(await getSettings()).toMatchObject({ recommend: true, recommendExplore: "wide" });
+    await fakeBrowser.storage.local.set({ settings: { enabled: true, background: true, recommend: 1, recommendExplore: "huge" } });
+    expect(await getSettings()).toMatchObject({ recommend: false, recommendExplore: "normal" });
+    await fakeBrowser.storage.local.set({ settings: { enabled: true, background: true, recommendCollect: false, recommendShow: true } });
+    expect(await getSettings()).toMatchObject({ recommend: true });
   });
   it("fills a partial or malformed value with defaults (001's shape still reads)", async () => {
     await fakeBrowser.storage.local.set({ settings: { enabled: false } });
