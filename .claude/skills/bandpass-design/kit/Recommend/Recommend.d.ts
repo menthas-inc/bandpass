@@ -33,18 +33,14 @@ export interface FanCardProps {
   followError?: string;
   onPlay?: () => void; onFollow?: (on: boolean) => void; onNotForMe?: () => void;
 }
-export interface RecommendHeader {
-  fans: number; items: number;
-  extendedAt: number | null; now: number;
+/** What the feed was built from, shown in the rail above the controls (2026-09-10 evening). */
+export interface BuiltInfo {
+  /** "Built 30 min ago from 7,975 fans and 1,030 releases · Balanced · whole collection" */
+  line: string;
+  fans: number; early?: boolean; earlyFans?: number;
   score: { heldOut: number; recovered: number; k: number } | null;
-  early?: boolean; earlyFans?: number;
-  /** "Balanced · whole collection" */
-  asked: string;
-  /** "Built 2 h ago" */
-  generatedLabel: string;
 }
 export interface RecommendFeedProps {
-  header: RecommendHeader;
   cards: Array<RecCardProps | FanCardProps>;
   /** More pages exist; the caller observes the sentinel `[data-bandpass-slot="more"]` and appends. */
   more?: boolean; loading?: boolean;
@@ -52,13 +48,15 @@ export interface RecommendFeedProps {
   empty?: { text: string; action?: { label: string; onPress: () => void } };
   /** Called once with the sentinel element on mount, for the caller's IntersectionObserver. */
   onMore?: (sentinel: HTMLElement | null) => void;
-  reducedMotion?: boolean;
   width?: number;
   accent?: Accent | null;
 }
 export interface RecsControlsProps {
+  built?: BuiltInfo | null;
   settings: GenerateSettings; explore: ExploreLevel;
-  graph: { fans: number; items: number } | null; collecting: boolean;
+  graph: { fans: number; items: number } | null;
+  /** The pass's own line while it runs ("collecting buyer lists · 312 of 1,916"), true for a bare "collecting", false while it rests. */
+  collecting: boolean | string;
   state: 'idle' | 'generating' | 'done' | 'failed';
   hiddenCount?: number;
   onChange?: (s: GenerateSettings) => void; onOpenOptions?: () => void; onClearHidden?: () => void;
@@ -67,7 +65,7 @@ export interface RecsControlsProps {
 export declare function ago(t: number, now: number): string;
 export declare function RecCard(p: RecCardProps): JSX.Element;
 export declare function FanCard(p: FanCardProps): JSX.Element;
-/** The recommendations feed, in a closed root of the caller's in place of Bandcamp's story list; one 3 px accent top edge, a 1 px accent edge on every card. */
+/** The recommendations feed, in a closed root of the caller's in place of Bandcamp's story list: story-shaped cards one under another, each with the accent's edge; nothing above them. */
 export declare function RecommendFeed(p: RecommendFeedProps): JSX.Element;
 /** The recommendations tab's controls in the rail (What, Taste, Seed, the exploration line, the status, Hidden · Clear); Build feed is the rail's footer. */
 export declare function RecsControls(p: RecsControlsProps): JSX.Element;

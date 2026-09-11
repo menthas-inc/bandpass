@@ -30,6 +30,13 @@ let current = BP;
 export const accent = () => current;
 /** Set by a root component at the top of its render; null restores ochre. */
 export function setAccent(a) { current = a ? { ...BP, ...a } : BP; }
+/* The host's measured values (styles.css `--host-*`, bandcamp.com/<fan>/feed 2026-09-07), for UI drawn in
+   the host's own idiom: the recommendations feed's story-shaped cards (2026-09-10 evening). */
+export const HOST = {
+  page: '#f0f0f0', card: '#ffffff', tagrow: '#fcfdfd', rule: '#e4e8e8', text: '#000000', cardText: '#50595a', title: '#333333', heading: '#3c5a65', link: '#0687f5', timestamp: '#cccccc', tagLabel: '#999999',
+  font: '"Helvetica Neue", Helvetica, Arial, sans-serif',
+  storiesCol: 645, cardW: 595, cardPad: 15, cardGap: 15, art: 300, sidebar: 50,
+};
 export const micro = { font: `500 11px/1.4 ${BP.ui}`, letterSpacing: '.5px', textTransform: 'uppercase' };
 export const numeric = { font: `12px/1 ${BP.mono}`, fontVariantNumeric: 'tabular-nums' };
 export const hatch = (a = '#e3e1dc', b = '#dcdad4') =>

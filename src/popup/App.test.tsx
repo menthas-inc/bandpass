@@ -131,14 +131,14 @@ describe("App recommendations (009 AC-1, AC-5, AC-13)", () => {
   beforeEach(() => fakeBrowser.reset());
   afterEach(cleanup);
   it("renders one Recommendations switch, off by default, and writes it; the storage line carries the pass's progress", async () => {
-    await fakeBrowser.storage.local.set({ pass: { holder: "a", heartbeatAt: Date.now(), startedAt: 1, fanId: 9, kind: "recommend", progress: { phase: "buyers", calls: 84, fans: 12 } } });
+    await fakeBrowser.storage.local.set({ pass: { holder: "a", heartbeatAt: Date.now(), startedAt: 1, fanId: 9, kind: "recommend", progress: { phase: "buyers", calls: 84, fans: 0, buyers: { done: 312, of: 1916 } } } });
     render(<App queryPageState={async () => undefined} querySchedulerStatus={async () => ({ kind: "idle" })} queryQueueLength={async () => 0} queryStorageBytes={async () => 1_234_567} queryHasTab={async () => true} connectPlayer={() => null} />);
     const sw = await screen.findByRole("switch", { name: "Recommendations" });
     expect((sw as HTMLInputElement).checked).toBe(false);
     expect(screen.queryByRole("switch", { name: "Show recommendations" })).toBeNull();
     fireEvent.click(sw);
     await waitFor(async () => expect(await getSettings()).toMatchObject({ recommend: true }));
-    await waitFor(() => expect(screen.getByText("Storage · 1.2 MB · queue empty · collecting: 84 calls, 12 fan pages")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Storage · 1.2 MB · queue empty · collecting buyer lists · 312 of 1,916")).toBeTruthy());
   });
   it("Forget asks inline with the size, sends the command on confirm, and says what it freed; Cancel keeps everything", async () => {
     const forgotten: Array<() => void> = [];

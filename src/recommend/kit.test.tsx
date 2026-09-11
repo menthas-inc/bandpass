@@ -3,12 +3,12 @@
 // an attribute.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/preact";
-import { BP, RECS } from "@kit/theme";
+import { BP, HOST, RECS } from "@kit/theme";
 import { FanCard, RecCard, RecommendFeed, RecsControls, ago } from "@kit/Recommend/Recommend";
 import { FilterRail } from "@kit/FilterRail/FilterRail";
 
 const NOW = 1_757_500_000_000;
-const tokens = new Set(Object.values(BP).concat(Object.values(RECS)).filter((v) => typeof v === "string" && /^(#|rgba?\()/.test(v)).map((v) => v.toLowerCase().replace(/\s+/g, "")));
+const tokens = new Set([...Object.values(BP), ...Object.values(RECS), ...Object.values(HOST)].filter((v): v is string => typeof v === "string" && /^(#|rgba?\()/.test(v)).map((v) => v.toLowerCase().replace(/\s+/g, "")));
 const rgba = (s: string) => s.toLowerCase().replace(/\s+/g, "");
 const HEX = /#[0-9a-f]{3,8}\b|rgba?\([^)]*\)/gi;
 function colours(root: HTMLElement): string[] {
@@ -18,12 +18,12 @@ function colours(root: HTMLElement): string[] {
 }
 const release = (id: string, over: Partial<Parameters<typeof RecCard>[0]> = {}) => ({ id, title: `Title ${id}`, artist: "Artist", artUrl: null, itemUrl: null, reason: "3 fans who own 2 of yours", supporters: 12, ...over });
 const fan = (id: number, over: Partial<Parameters<typeof FanCard>[0]> = {}) => ({ kind: "fan" as const, id, url: "https://bandcamp.com/fantwo", label: "fantwo", sharedLine: "owns 23 of yours · 3,918 items", count: 12, ...over });
-const header = (over: Partial<Parameters<typeof RecommendFeed>[0]["header"]> = {}) => ({ fans: 1_240, items: 9_800, extendedAt: NOW - 7_200_000, now: NOW, score: { heldOut: 100, recovered: 23, k: 100 }, asked: "Balanced · whole collection", generatedLabel: "Built 2 h ago", ...over });
+const built = (over: Partial<NonNullable<Parameters<typeof RecsControls>[0]["built"]>> = {}) => ({ line: "Built 2 h ago from 1,240 fans and 9,800 releases · Balanced · whole collection", fans: 1_240, score: { heldOut: 100, recovered: 23, k: 100 }, ...over });
 
 describe("tokens, hits and attributes", () => {
   afterEach(cleanup);
   it("renders no class or stylesheet, every colour a token, ochre never on text under 19 px, every button at least 44 px", () => {
-    const { container } = render(<div><RecommendFeed header={header()} cards={[release("a1"), fan(2)]} accent={RECS} /><RecsControls settings={{ what: "both", taste: 1, seed: "all" }} explore="normal" graph={{ fans: 1, items: 2 }} collecting state="idle" /></div>);
+    const { container } = render(<div><RecommendFeed cards={[release("a1"), fan(2)]} accent={RECS} /><RecsControls settings={{ what: "both", taste: 1, seed: "all" }} explore="normal" graph={{ fans: 1, items: 2 }} collecting state="idle" built={built()} /></div>);
     expect(container.querySelectorAll("[class], style, link").length).toBe(0);
     for (const c of colours(container as HTMLElement)) expect(tokens.has(rgba(c)), c).toBe(true);
     for (const el of container.querySelectorAll<HTMLElement>("*")) {
@@ -38,46 +38,45 @@ describe("tokens, hits and attributes", () => {
 
 describe("RecommendFeed", () => {
   afterEach(cleanup);
-  it("carries the accent's 3 px top edge and a 1 px accent edge on every card, and no transition", () => {
-    const { container } = render(<RecommendFeed header={header()} cards={[release("a1"), fan(2)]} accent={RECS} reducedMotion />);
+  it("draws each card in Bandcamp's story shape with the accent's edge and nothing above the list", () => {
+    const { container } = render(<RecommendFeed cards={[release("a1"), fan(2)]} accent={RECS} />);
     const section = container.querySelector<HTMLElement>("section")!;
-    expect(section.style.borderTopWidth).toBe("3px");
-    expect(rgba(section.style.borderTopColor)).toBe(rgba(RECS.ochre));
-    const cards = [...section.querySelectorAll<HTMLElement>("section > div > div")].filter((d) => d.style.borderWidth === "1px");
+    expect(section.style.borderTopWidth).toBe("");
+    const cards = [...section.querySelectorAll<HTMLElement>("section > div > div")].filter((d) => d.style.borderLeftWidth === "3px");
     expect(cards.length).toBe(2);
-    for (const c of cards) expect(rgba(c.style.borderColor)).toBe(rgba(RECS.ochre));
+    for (const c of cards) { expect(rgba(c.style.borderLeftColor)).toBe(rgba(RECS.ochre)); expect(c.style.width).toBe("595px"); expect(rgba(c.style.background)).toBe(rgba("#ffffff")); }
+    expect(screen.getByText("bought this.", { exact: false })).toBeTruthy();
+    expect(screen.getByText("buys what you buy.", { exact: false })).toBeTruthy();
     expect(container.innerHTML).not.toMatch(/transition/);
   });
-  it("shows the header lines, the scored disclosure, the early line under the threshold, and the asked line", () => {
-    render(<RecommendFeed header={header()} cards={[]} />);
-    expect(screen.getByText("Built from 1,240 fans and 9,800 releases · updated 2 h ago")).toBeTruthy();
+  it("the rail's controls carry what the feed was built from, the scored disclosure and the early line", () => {
+    render(<RecsControls settings={{ what: "both", taste: 1, seed: "all" }} explore="normal" graph={null} collecting={false} state="idle" built={built()} />);
+    expect(screen.getByText("Built 2 h ago from 1,240 fans and 9,800 releases · Balanced · whole collection")).toBeTruthy();
     expect(screen.getByText("Of 100 purchases held back, 23 came back in the top 100")).toBeTruthy();
     expect(screen.getByText("How this is scored")).toBeTruthy();
-    expect(screen.getByText("Balanced · whole collection · Built 2 h ago")).toBeTruthy();
     cleanup();
-    render(<RecommendFeed header={header({ fans: 12, extendedAt: null, score: null, earlyFans: 100 })} cards={[]} />);
-    expect(screen.getByText(/not updated yet/)).toBeTruthy();
-    expect(screen.getByText("Not scored yet")).toBeTruthy();
-    expect(screen.getByText("Early: Bandpass has 12 fans of the 100 it needs")).toBeTruthy();
+    render(<RecsControls settings={{ what: "both", taste: 1, seed: "all" }} explore="normal" graph={null} collecting={false} state="idle" built={built({ fans: 12, early: true, earlyFans: 100, score: null })} />);
+    expect(screen.getByText("Early: 12 fans of the 100 it needs")).toBeTruthy();
+    expect(screen.queryByText(/held back/)).toBeNull();
   });
   it("hands the caller its sentinel, says Loading more while loading and That's all when no more", () => {
     const onMore = vi.fn();
-    const { rerender } = render(<RecommendFeed header={header()} cards={[release("a1")]} more loading onMore={onMore} />);
+    const { rerender } = render(<RecommendFeed cards={[release("a1")]} more loading onMore={onMore} />);
     expect(onMore).toHaveBeenCalledWith(expect.any(HTMLElement));
     expect((onMore.mock.calls[0]![0] as HTMLElement).getAttribute("data-bandpass-slot")).toBe("more");
     expect(screen.getByText("Loading more")).toBeTruthy();
-    rerender(<RecommendFeed header={header()} cards={[release("a1")]} more={false} onMore={onMore} />);
+    rerender(<RecommendFeed cards={[release("a1")]} more={false} onMore={onMore} />);
     expect(screen.getByText("That's all Bandpass can rank for now")).toBeTruthy();
   });
-  it("the undo slot keeps its width with and without an undo, and the empty state offers its action", () => {
+  it("the undo line appears only while an undo waits, and the empty state offers its action", () => {
     const onUndo = vi.fn(); const onPress = vi.fn();
-    const { container, rerender } = render(<RecommendFeed header={header()} cards={[release("a1")]} undo={{ label: "Release removed", onUndo }} />);
+    const { container, rerender } = render(<RecommendFeed cards={[release("a1")]} undo={{ label: "Release removed", onUndo }} />);
     const slot = () => container.querySelector<HTMLElement>('[data-bandpass-slot="undo"]')!;
-    const w = slot().style.width;
+    expect(slot().style.minHeight).toBe("44px");
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     expect(onUndo).toHaveBeenCalled();
-    rerender(<RecommendFeed header={header()} cards={[]} empty={{ text: "Nothing to recommend yet.", action: { label: "Turn on recommendations", onPress } }} />);
-    expect(slot().style.width).toBe(w);
+    rerender(<RecommendFeed cards={[]} empty={{ text: "Nothing to recommend yet.", action: { label: "Turn on recommendations", onPress } }} />);
+    expect(slot().style.minHeight).toBe("0px");
     fireEvent.click(screen.getByRole("button", { name: "Turn on recommendations" }));
     expect(onPress).toHaveBeenCalled();
   });
@@ -101,7 +100,7 @@ describe("RecCard and FanCard", () => {
     const onPlay = vi.fn(); const onFollow = vi.fn();
     const { rerender } = render(<FanCard {...fan(2, { onPlay, onFollow })} />);
     expect((screen.getByText("fantwo") as HTMLAnchorElement).href).toBe("https://bandcamp.com/fantwo");
-    expect(screen.getByText("12 recent purchases to play")).toBeTruthy();
+    expect(screen.getByText("Play queues 12 of their recent purchases")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Play" })); expect(onPlay).toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Follow" })); expect(onFollow).toHaveBeenCalledWith(true);
     rerender(<FanCard {...fan(2, { url: null, label: "A fan", count: 0, followBusy: true })} />);
@@ -120,11 +119,11 @@ describe("RecsControls and the rail's tabs", () => {
   afterEach(cleanup);
   it("each segmented press reports the new settings; the seed line explains the window; hidden offers Clear", () => {
     const onChange = vi.fn(); const onClearHidden = vi.fn();
-    render(<RecsControls settings={{ what: "both", taste: 1, seed: "all" }} explore="wide" graph={{ fans: 1_240, items: 9_800 }} collecting state="idle" hiddenCount={2} onChange={onChange} onClearHidden={onClearHidden} />);
+    render(<RecsControls settings={{ what: "both", taste: 1, seed: "all" }} explore="wide" graph={{ fans: 1_240, items: 9_800 }} collecting="collecting buyer lists · 312 of 1,916" state="idle" hiddenCount={2} onChange={onChange} onClearHidden={onClearHidden} />);
     fireEvent.click(screen.getByRole("radio", { name: "Fans" })); expect(onChange).toHaveBeenLastCalledWith({ what: "fans", taste: 1, seed: "all" });
     fireEvent.click(screen.getByRole("radio", { name: "Adventurous" })); expect(onChange).toHaveBeenLastCalledWith({ what: "both", taste: 2, seed: "all" });
     fireEvent.click(screen.getByRole("radio", { name: "Last 30 days" })); expect(onChange).toHaveBeenLastCalledWith({ what: "both", taste: 1, seed: "30d" });
-    expect(screen.getByText("Fan pages collected: 1,240 · collecting")).toBeTruthy();
+    expect(screen.getByText("Fan pages: 1,240 · collecting buyer lists · 312 of 1,916")).toBeTruthy();
     expect(screen.getByText(/Exploration wide/)).toBeTruthy();
     expect(screen.queryByRole("radiogroup", { name: "Count" })).toBeNull();
     expect(screen.queryByRole("switch", { name: "Recent" })).toBeNull();

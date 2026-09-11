@@ -1,5 +1,6 @@
 // The popup's one line about the scheduler. Counts and durations only (BP-6).
 import type { SchedulerStatus } from "../scheduler/queue";
+import { describeProgress } from "../recommend/stores";
 
 export function describeBackground(status: SchedulerStatus, ctx: { background: boolean; hasTab: boolean }): string {
   if (!ctx.background) return "Background · off";
@@ -26,10 +27,10 @@ export function formatBytes(n: number): string {
 }
 
 /** The popup's third line (2026-09-10): what the extension stores on this device and how long the shared queue is. */
-export function describeStorage(bytes: number | null, queued: number, pass?: { phase: string; calls: number; fans: number }): string {
+export function describeStorage(bytes: number | null, queued: number, pass?: { phase: string; calls: number; fans: number; buyers?: { done: number; of: number } }): string {
   const size = bytes === null ? "unknown" : formatBytes(bytes);
   const q = queued === 0 ? "queue empty" : `${queued} ${queued === 1 ? "task" : "tasks"} in the queue`;
-  // 009: the recommendations pass is not a queue task; while it runs its own counts join the line.
-  const p = pass ? ` · collecting: ${pass.calls} ${pass.calls === 1 ? "call" : "calls"}, ${pass.fans} fan ${pass.fans === 1 ? "page" : "pages"}` : "";
+  // 009: the recommendations pass is not a queue task; while it runs, its own line joins this one.
+  const p = pass ? ` · ${describeProgress(pass)}` : "";
   return `Storage · ${size} · ${q}${p}`;
 }

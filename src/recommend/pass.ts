@@ -18,7 +18,7 @@ import type { FeedToWorker } from "../messages";
 
 export interface PassCursor { phase: "buyers" | "fans" | "followed" | "refresh"; engaged: string[]; followedDone: number[]; takenPerItem: Record<string, number>; startedAt: number; lastTickAt: number }
 export interface RateLimitEvent { at: number; kind: "429" | "network" | "changed"; runsInHour: number; intervalMs: number; pass: "recommend" | "following" }
-export interface PassProgress { phase: PassCursor["phase"]; calls: number; fans: number }
+export interface PassProgress { phase: PassCursor["phase"]; calls: number; fans: number; /** The buyer-list phase: seeds with a list, of all seeds and engaged items. */ buyers?: { done: number; of: number } }
 export type GraphWrite = Omit<Extract<FeedToWorker, { type: "graphWrite" }>, "type">;
 export interface PassDeps {
   fanId: number; holder: string; signal?: AbortSignal;
@@ -147,7 +147,7 @@ export async function runPass(d: PassDeps): Promise<PassResult> {
     if (calls > 0) await sleep(SCHEDULER.recommendIntervalMs);
     if (d.signal?.aborted) return finish("cancelled");
     for (let i = 0; !(await d.scheduler.claim()); i++) { if (d.signal?.aborted || i > 60) return finish("cancelled"); await sleep(SCHEDULER.leaseMs / 3); }
-    await d.pass.heartbeat({ phase: cursor.phase, calls, fans: lastFans });
+    await d.pass.heartbeat({ phase: cursor.phase, calls, fans: lastFans, buyers: { done: lists.size, of: seeds.length + engaged.length } });
     let failure: Failure | null = null;
     try {
       calls++;
@@ -182,7 +182,7 @@ export async function runPass(d: PassDeps): Promise<PassResult> {
     } finally { await d.scheduler.release(); }
     await d.cursor.write({ ...cursor, lastTickAt: d.now() });
     lastFans = (await d.graph.fans()).length;
-    d.report({ phase: cursor.phase, calls, fans: lastFans });
+    d.report({ phase: cursor.phase, calls, fans: lastFans, buyers: { done: lists.size, of: seeds.length + engaged.length } });
     if (failure) {
       // A moved shape is the adapter's problem, not the fan's: no no-data record (a fixed adapter asks again), three in a row stop the pass.
       if (failure.kind === "shape") { const stop = await shapeFailed(); if (stop) return finish(stop); continue; }

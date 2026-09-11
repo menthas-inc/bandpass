@@ -62,6 +62,7 @@ Ordered. Each task names the failing test it starts with (QUAL-3), the acceptanc
 - [x] **R2** Settings: Seed All / 30d / 90d bounding Recent; no count; the model ranks 200 releases and 100 fans and carries each fan's page items.
 - [x] **R3** Kit: the accent mechanism (`RECS`, `accent()`, `setAccent`), the rail's tabs and `recs` body with Build feed in the footer, `RecCard` with the accent edge, `FanCard`, `RecommendFeed` with the paging sentinel; `RecommendBlock`, `RecommendPanel`, `FanRow` and the rail's row retired.
 - [x] **R4** Wiring: the tab persisted per fan, Bandcamp's list hidden and restored, twenty a page, releases and people interleaved, the three filters, the person card's run, the rail slice composed by tab in the feed wiring, the receipt in the Feed tab only.
+- [x] **R6** Cards in Bandcamp's story shape (the sidebar mark, the 595 px white card, the 300 px art, the host's type), nothing above the list; what the feed was built from and the score in the rail's controls; the tab builds on its own when the feed is absent or older than half an hour; the pass's phase and count in the rail's status and the popup's line (the person, after the second live look: "more recs, in Bandcamp's native cards, and remove that top box").
 - [ ] **R5** Live pass 2: the tabs and the recolour on the real rail, the feed replacing Bandcamp's list and back, paging, a person card's play, the popup's single row and progress line.
 
 ## Open after the build

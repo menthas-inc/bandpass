@@ -20,7 +20,7 @@ import { SCHEDULER } from "../scheduler/config";
 import { getSettings, onSettingsChanged, type Settings } from "../storage/settings";
 import type { Seen } from "../feed/seenStore";
 import type { PassProgress } from "./pass";
-import { addNegative, clearNegatives, DEFAULT_UI, onResultChanged, readNegatives, readResult, readUi, removeNegative, writeUi, type RecsUi, type ResultRecord } from "./stores";
+import { addNegative, clearNegatives, DEFAULT_UI, describeProgress, onResultChanged, readNegatives, readResult, readUi, removeNegative, writeUi, type RecsUi, type ResultRecord } from "./stores";
 
 export const BLOCK_HOST_SELECTOR = '[data-bandpass="recommend"]';
 type GenerateState = Extract<WorkerToFeed, { type: "generateState" }>;
@@ -97,7 +97,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   let host: HTMLElement | null = null; let root: Root | null = null; let shadow: ShadowRoot | null = null; let removeFonts: () => void = () => undefined;
   let hidden: { list: HTMLElement; display: string | null } | null = null;
   let unobserve: () => void = () => undefined;
-  let stopped = false;
+  let stopped = false; let loaded = false;
 
   const on = () => Boolean(settings?.enabled && settings.recommend);
   const recsActive = () => on() && ui.tab === "recs";
@@ -217,22 +217,22 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   };
 
   // ---- the feed ----
-  const header = (): RecommendFeedProps["header"] | null => {
+  /** What the feed was built from, for the rail (2026-09-10 evening: nothing sits above the cards). */
+  const built = (): RecsControlsProps["built"] => {
     if (!record) return null;
     const s = record.settings;
-    return { fans: record.graph.fans, items: record.graph.items, extendedAt: record.graph.extendedAt || null, now: now(), score: record.score, early: record.graph.fans < SCHEDULER.recommendEarlyFans, earlyFans: SCHEDULER.recommendEarlyFans, asked: `${TASTE[s.taste]} · ${SEED_LABEL[s.seed]}`, generatedLabel: `Built ${ago(record.generatedAt, now())}` };
+    return { line: `Built ${ago(record.generatedAt, now())} from ${record.graph.fans.toLocaleString()} fans and ${record.graph.items.toLocaleString()} releases · ${TASTE[s.taste]} · ${SEED_LABEL[s.seed]}`, fans: record.graph.fans, early: record.graph.fans < SCHEDULER.recommendEarlyFans, earlyFans: SCHEDULER.recommendEarlyFans, score: record.score };
   };
   const onMore = (sentinel: HTMLElement | null) => { unobserve(); if (!sentinel) return; unobserve = observe(sentinel, () => { if (shownItems().length < mixed().length) { page++; askReleases(); render(); void loadReleases(); } }); };
   const feedProps = (): RecommendFeedProps => {
     const all = mixed(); const show = all.slice(0, PAGE * page);
-    const h = header() ?? { fans: 0, items: 0, extendedAt: null, now: now(), score: null, early: true, earlyFans: SCHEDULER.recommendEarlyFans, asked: `${TASTE[panelSettings.taste]} · ${SEED_LABEL[panelSettings.seed]}`, generatedLabel: "Not built yet" };
-    const empty = !record ? { text: "Press Build feed to see what fans like you are buying.", action: { label: "Build feed", onPress: build } }
+    const empty = !record ? { text: genState === "running" ? "Building your feed from what fans like you are buying." : "Press Build feed to see what fans like you are buying.", ...(genState === "running" ? {} : { action: { label: "Build feed", onPress: build } }) }
       : all.length === 0 ? { text: record.graph.fans >= SCHEDULER.recommendEarlyFans ? "Nothing new to recommend. Try a wider taste, or clear the hidden list." : record.graph.fans === 0 ? "Nothing to recommend yet. Bandpass has no fans in its graph." : `Nothing to recommend yet. Bandpass has ${record.graph.fans.toLocaleString()} fans of the ${SCHEDULER.recommendEarlyFans} it needs.` }
       : undefined;
     return {
-      header: h, cards: show.map((it) => (it.kind === "release" ? releaseCard(it.r) : fanCard(it.f))), more: show.length < all.length, loading: genState === "running",
+      cards: show.map((it) => (it.kind === "release" ? releaseCard(it.r) : fanCard(it.f))), more: show.length < all.length, loading: genState === "running",
       ...(undo ? { undo: { label: undo.label, onUndo: () => { void undo?.run(); } } } : {}), ...(empty ? { empty } : {}),
-      onMore, reducedMotion: (() => { try { return d.doc.defaultView?.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false; } catch { return false; } })(), width: HOST_STORY_COLUMN_WIDTH, accent: RECS,
+      onMore, width: HOST_STORY_COLUMN_WIDTH, accent: RECS,
     };
   };
   const hideHost = () => { const list = findStoryList(d.doc); if (!list || hidden) return; hidden = { list, display: list.style.display || null }; list.style.display = "none"; };
@@ -263,15 +263,17 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
 
   // ---- the rail ----
   const build = () => { if (genState === "running") return; d.client.generate(d.fanId, panelSettings); dirty = false; };
+  /** No feed yet, or one older than half an hour: the tab builds on its own when opened (2026-09-10 evening). */
+  const stale = () => !record || now() - record.generatedAt > 30 * 60_000;
   const setUi = (patch: Partial<RecsUi>) => { ui = { ...ui, ...patch }; void writeUi(d.fanId, ui).catch(() => undefined); page = 1; render(); askReleases(); void loadReleases(); };
   const rail = (): RailSlice => {
     const active = recsActive();
     const all = active ? mixed() : [];
     const count = (pred: (r: Rel) => boolean) => (record?.releases ?? []).filter((r) => r.item && !negatives.items.includes(r.key) && pred(r)).length;
     return {
-      tabs: on() ? { active: ui.tab, onSwitch: (tab) => { if (tab === ui.tab) return; setUi({ tab }); announce(tab === "recs" ? "Recommendations" : "Bandcamp's feed"); if (tab === "recs" && !counts) void d.client.read("counts").then((a) => { counts = a?.counts ?? counts; d.onRailChange(); }); } } : null,
+      tabs: on() ? { active: ui.tab, onSwitch: (tab) => { if (tab === ui.tab) return; setUi({ tab }); announce(tab === "recs" ? "Recommendations" : "Bandcamp's feed"); if (tab === "recs") { if (!counts) void d.client.read("counts").then((a) => { counts = a?.counts ?? counts; d.onRailChange(); }); if (loaded && stale()) build(); } } } : null,
       recsActive: active,
-      recs: active ? { settings: panelSettings, explore: settings?.recommendExplore ?? "normal", graph: counts, collecting: Boolean(settings?.background && d.collecting()), state: genState === "running" ? "generating" : genState === "done" ? "done" : genState === "failed" ? "failed" : "idle", hiddenCount: negatives.items.length + negatives.fans.length, onChange: (s) => { panelSettings = s; dirty = true; d.onRailChange(); }, onOpenOptions: () => d.client.openOptions(), onClearHidden: () => { void clearNegatives(d.fanId).then(async () => { negatives = await readNegatives(d.fanId); render(); }); } } : null,
+      recs: active ? { built: built(), settings: panelSettings, explore: settings?.recommendExplore ?? "normal", graph: counts, collecting: settings?.background ? (describeProgress(d.collecting()) ?? false) : false, state: genState === "running" ? "generating" : genState === "done" ? "done" : genState === "failed" ? "failed" : "idle", hiddenCount: negatives.items.length + negatives.fans.length, onChange: (s) => { panelSettings = s; dirty = true; d.onRailChange(); }, onOpenOptions: () => d.client.openOptions(), onClearHidden: () => { void clearNegatives(d.fanId).then(async () => { negatives = await readNegatives(d.fanId); render(); }); } } : null,
       accent: active ? RECS : null,
       applyLabel: active ? "Build feed" : "Rebuild feed",
       ...(active && genState === "running" ? { scanning: { label: "Building", done: progress?.done ?? 0, of: progress?.of ?? 1 } } : {}),
@@ -310,6 +312,8 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     try { seen = await d.seen(); } catch { /* none */ }
     try { const { collection } = await import("../feed/collectionCache"); const c = await collection(d.fanId); if (c) { wishlisted = new Set(c.wishlisted); owned = new Set(c.owned); for (const id of c.following) following.set(id, { on: true, busy: false }); } } catch { /* none */ }
     await reload();
+    loaded = true;
+    if (recsActive() && stale()) build();
   });
 
   return {

@@ -94,7 +94,7 @@ export async function dismissRateLimit(at: number): Promise<void> {
 }
 
 // ---- the cross-tab pass record ----
-const ProgressSchema = z.object({ phase: z.string().check(z.maxLength(20)), calls: Id, fans: Id });
+const ProgressSchema = z.object({ phase: z.string().check(z.maxLength(20)), calls: Id, fans: Id, buyers: z.optional(z.object({ done: Id, of: Id })) });
 const PassSchema = z.object({ holder: z.string(), heartbeatAt: z.number(), startedAt: z.number(), fanId: Id, kind: z.union([z.literal("recommend"), z.literal("following")]), /** The pass's own progress, for the popup's line (counts only). */ progress: z.optional(ProgressSchema) });
 const PASS = "pass";
 const DEAD_MS = 45_000;
@@ -111,13 +111,26 @@ export async function claimPass(p: { holder: string; fanId: number; kind: "recom
     return won.success && won.data.holder === p.holder ? "ok" : "other-tab";
   } catch { return "other-tab"; }
 }
-export async function heartbeatPass(holder: string, now = Date.now(), progress?: { phase: string; calls: number; fans: number }): Promise<void> {
+export async function heartbeatPass(holder: string, now = Date.now(), progress?: { phase: string; calls: number; fans: number; buyers?: { done: number; of: number } }): Promise<void> {
   try { const cur = PassSchema.safeParse((await browser.storage.local.get(PASS))[PASS]); if (cur.success && cur.data.holder === holder) await browser.storage.local.set({ [PASS]: { ...cur.data, heartbeatAt: now, ...(progress ? { progress } : {}) } }); } catch { /* gone */ }
 }
 /** The running pass's progress, if a pass is alive (the popup's line). */
-export async function readPassProgress(now = Date.now()): Promise<{ phase: string; calls: number; fans: number } | null> {
+export async function readPassProgress(now = Date.now()): Promise<{ phase: string; calls: number; fans: number; buyers?: { done: number; of: number } } | null> {
   try { const cur = PassSchema.safeParse((await browser.storage.local.get(PASS))[PASS]); return cur.success && cur.data.progress && now - cur.data.heartbeatAt < DEAD_MS ? cur.data.progress : null; } catch { return null; }
 }
 export async function releasePass(holder: string): Promise<void> {
   try { const cur = PassSchema.safeParse((await browser.storage.local.get(PASS))[PASS]); if (cur.success && cur.data.holder === holder) await browser.storage.local.remove(PASS); } catch { /* gone */ }
+}
+
+/** One line for what the pass is doing, for the rail and the popup (counts only). */
+export function describeProgress(p: { phase: string; calls: number; fans: number; buyers?: { done: number; of: number } } | null): string | null {
+  if (!p) return null;
+  const n = (x: number) => x.toLocaleString();
+  switch (p.phase) {
+    case "buyers": return p.buyers ? `collecting buyer lists · ${n(p.buyers.done)} of ${n(p.buyers.of)}` : "collecting buyer lists";
+    case "fans": return `collecting fan pages · ${n(p.fans)} so far`;
+    case "followed": return `collecting followed fans · ${n(p.fans)} pages`;
+    case "refresh": return `refreshing fan pages · ${n(p.fans)}`;
+    default: return `collecting · ${n(p.calls)} calls`;
+  }
 }

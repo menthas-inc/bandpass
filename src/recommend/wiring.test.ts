@@ -20,6 +20,8 @@ const result = (releases = 30, fans = 3) => ({
   fans: Array.from({ length: fans }, (_, i) => ({ fanId: 2_000_001 + i, ...(i === 0 ? { slug: "fantwo" } : {}), score: 0.3, shared: 5, total: 900, unowned: 4, items: [{ key: `a${900 + i}`, type: "a", id: 900 + i, bandId: 1, artId: 1, title: `Fan pick ${i}`, artist: "X" }] })),
 });
 
+const slice0 = (h: RecommendHandle) => h.rail();
+
 describe("startRecommend", () => {
   let deps: RecommendDeps; let handle: RecommendHandle | null; let states: Array<(s: { type: "generateState"; state: "running" | "done" | "failed" | "cancelled"; progress?: { done: number; of: number } }) => void>;
   const plays: Array<[StoryCard, StoryCard[]]> = []; const follows: unknown[] = []; const wishes: unknown[] = []; const announced: string[] = []; const generated: unknown[] = []; let sentinelCb: (() => void) | null = null;
@@ -60,7 +62,8 @@ describe("startRecommend", () => {
     const notForMe = buttons(/not for me/i);
     expect(notForMe.length).toBe(20);
     expect(text()).toContain("Title 1"); expect(text()).toContain("fantwo"); expect(text()).toContain("A fan");
-    expect(text()).toContain("Of 100 purchases held back, 23 came back in the top 100");
+    expect(text()).not.toContain("held back");
+    expect(slice0(handle).recs?.built?.line).toBe("Built 2 h ago from 1,240 fans and 9,800 releases · Balanced · whole collection");
     expect(root().innerHTML).not.toMatch(/2000001|2000002|"a1"|data-key/);
     const slice = handle.rail();
     expect(slice.tabs?.active).toBe("recs"); expect(slice.recsActive).toBe(true); expect(slice.applyLabel).toBe("Build feed"); expect(slice.accent).not.toBeNull();
@@ -91,6 +94,21 @@ describe("startRecommend", () => {
     expect(handle.rail().recsActive).toBe(false); expect(handle.rail().applyLabel).toBe("Rebuild feed"); expect(handle.rail().tabs?.active).toBe("feed");
     expect(announced).toContain("Bandcamp's feed");
   });
+  it("opening the tab with a stale feed builds on its own; a fresh one does not", async () => {
+    await fakeBrowser.storage.local.set({ "recommend:ui:9": { tab: "feed", unheard: false, purchasable: false, albumsOnly: false } });
+    handle = startRecommend(deps);
+    await vi.waitFor(() => expect(handle!.rail().tabs).not.toBeNull());
+    handle.rail().tabs!.onSwitch("recs");
+    await vi.waitFor(() => expect(generated.length).toBe(1));
+    handle.stop();
+    generated.length = 0;
+    await fakeBrowser.storage.local.set({ "recommend:result:9": { ...result(), generatedAt: NOW - 60_000 }, "recommend:ui:9": { tab: "feed", unheard: false, purchasable: false, albumsOnly: false } });
+    handle = startRecommend(deps);
+    await vi.waitFor(() => expect(handle!.rail().tabs).not.toBeNull());
+    handle.rail().tabs!.onSwitch("recs");
+    await new Promise((r) => setTimeout(r, 30));
+    expect(generated.length).toBe(0);
+  });
   it("with recommendations off there are no tabs and nothing is drawn; turning off while in the tab restores the list", async () => {
     handle = startRecommend(deps);
     await vi.waitFor(() => expect(host()).not.toBeNull());
@@ -100,6 +118,7 @@ describe("startRecommend", () => {
     expect(handle.rail().tabs).toBeNull();
   });
   it("Build feed sends the controls' settings; the slice reads Cancel while running; a person card plays their known purchases as a run", async () => {
+    await fakeBrowser.storage.local.set({ "recommend:result:9": { ...result(), generatedAt: NOW - 60_000 } });
     handle = startRecommend(deps);
     await vi.waitFor(() => expect(host()).not.toBeNull());
     handle.rail().recs!.onChange!({ what: "fans", taste: 2, seed: "30d" });
@@ -111,7 +130,7 @@ describe("startRecommend", () => {
     expect(announced).toContain("Building the feed");
     for (const cb of states) cb({ type: "generateState", state: "done" });
     expect(handle.rail().scanning).toBeUndefined();
-    await vi.waitFor(() => expect(text()).toContain("1 recent purchase to play"));
+    await vi.waitFor(() => expect(text()).toContain("Play queues 1 of their recent purchase"));
     const plays0 = buttons(/^play$/i);
     // The fifth card is the first person (after four releases); its play queues their picks.
     plays0[4]!.click();
