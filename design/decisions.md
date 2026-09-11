@@ -17,6 +17,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 
 ## Log
 
+### 2026-09-10 · A track recommendation's row: Bandcamp's buy now, our Add track, no list
+**Surface:** Host page (the recommendation cards)
+**Was:** Every recommendation drew the track list under the art, a one-row list for a track; buy now in the row added the release to our cart.
+**Is:** Buy now is Bandcamp's own link to the item's page, in the row's type and blue, and takes over nothing. A track recommendation draws no list; its row carries our "Add track $2" (ink, the moss underline; then "Adding…", "In cart"; "You own this" in 400) beside buy now. An album keeps its list, whose per-track controls add a track to the cart.
+**Why:** The person, on one-row lists: those are track recommendations; "add the buy track button to the row with buy now, don't take over buy now".
+**Design system impact:** `RecCard` gains `track` and its buy now became `BuyNowLink` to `itemUrl`; `extras` no longer drives the row; the card.html example follows on the next sync.
+
 ### 2026-09-10 · A card's track list is as tall as its tracks, under the cap
 **Surface:** Host page (the recommendation cards; the wishlist grid's extras share the component)
 **Was:** `WishlistExtras` fixed its track list at 130 px, so a single track sat over 100 px of nothing.
