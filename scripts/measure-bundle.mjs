@@ -1,6 +1,7 @@
 // AC-15: the content-script bundle is measured on every production build.
 // The line was 200 KB while React was the fallback question; preact/compat landed in 003.
 // Since 005 the line was 256 KB; 009 moved it to 300 KB with the block, the panel, the model and the pass in the one script (docs/tech/decisions.md, 2026-09-10). The per-page split is the next saving; crossing this line means splitting, not warning.
+// 2026-09-10 night: the content script is split by page (feed, fan pages, discover, the watcher on artists' pages); each file is measured on its own.
 import { readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";

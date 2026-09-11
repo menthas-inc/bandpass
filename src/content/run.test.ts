@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
+import { ALL_PAGES } from "./allPages";
 import { RAIL_HOST_SELECTOR } from "../rail/mount";
 import { setBackground, setEnabled } from "../storage/settings";
 import { MARKS_HOST_SELECTOR } from "../marks/artMarks";
@@ -35,32 +36,32 @@ describe("startBandpass", () => {
   it("starts the collection pass driver with the logged-in fan id on an apex page, and stops it with the script (009)", async () => {
     const stop = vi.fn();
     const startCollecting = vi.fn<(o: { fanId: number; holder: string }) => { stop(): void; running(): boolean }>(() => ({ stop, running: () => false }));
-    controller = await startBandpass(document, FEED, getURL, { startCollecting });
+    controller = await startBandpass(document, FEED, getURL, { startCollecting, pages: ALL_PAGES });
     expect(startCollecting).toHaveBeenCalledTimes(1);
     expect(startCollecting.mock.calls[0]![0]).toMatchObject({ fanId: expect.any(Number) });
     controller.stop();
     expect(stop).toHaveBeenCalled();
   });
   it("mounts on the feed when enabled, with the live count", async () => {
-    controller = await startBandpass(document, FEED, getURL);
+    controller = await startBandpass(document, FEED, getURL, { pages: ALL_PAGES });
     expect(hosts()).toBe(1);
     expect(controller.state()).toEqual({ kind: "feed", stories: 10, mounted: true });
   });
   it("does not mount when disabled, but still reports the page", async () => {
     await setEnabled(false);
-    controller = await startBandpass(document, FEED, getURL);
+    controller = await startBandpass(document, FEED, getURL, { pages: ALL_PAGES });
     expect(hosts()).toBe(0);
     expect(controller.state()).toEqual({ kind: "feed", stories: 10, mounted: false });
   });
   it("follows the switch without a reload, in both directions", async () => {
-    controller = await startBandpass(document, FEED, getURL);
+    controller = await startBandpass(document, FEED, getURL, { pages: ALL_PAGES });
     await setEnabled(false);
     expect(hosts()).toBe(0);
     await setEnabled(true);
     expect(hosts()).toBe(1);
   });
   it("tracks the list as Bandcamp refills it", async () => {
-    controller = await startBandpass(document, FEED, getURL);
+    controller = await startBandpass(document, FEED, getURL, { pages: ALL_PAGES });
     const list = document.querySelector("ol#story-list")!;
     const li = document.createElement("li"); li.className = "story fp"; li.append(Object.assign(document.createElement("div"), { className: "story-innards" })); list.append(li);
     await new Promise((r) => setTimeout(r, 0));
@@ -68,18 +69,18 @@ describe("startBandpass", () => {
   });
   it("mounts nothing when the page data is missing, and says so through mounted", async () => {
     document.querySelector("#pagedata")!.remove();
-    controller = await startBandpass(document, FEED, getURL);
+    controller = await startBandpass(document, FEED, getURL, { pages: ALL_PAGES });
     expect(hosts()).toBe(0);
     expect(controller.state()).toEqual({ kind: "feed", stories: 10, mounted: false });
   });
   it("mounts nothing on a feed url without the list and says so", async () => {
     document.body.innerHTML = "<div id='dash-container'></div>";
-    controller = await startBandpass(document, FEED, getURL);
+    controller = await startBandpass(document, FEED, getURL, { pages: ALL_PAGES });
     expect(hosts()).toBe(0);
     expect(controller.state()).toEqual({ kind: "feed-unreadable" });
   });
   it("mounts nothing off the feed and answers 'bandcamp'", async () => {
-    controller = await startBandpass(document, ALBUM, getURL);
+    controller = await startBandpass(document, ALBUM, getURL, { pages: ALL_PAGES });
     expect(hosts()).toBe(0);
     expect(controller.state()).toEqual({ kind: "bandcamp" });
   });
@@ -93,7 +94,7 @@ describe("startBandpass", () => {
     // Background off, so the only request this test could see would be the marks fetching the collection.
     await setBackground(false);
     const fetchSpy = vi.spyOn(globalThis, "fetch");
-    controller = await startBandpass(document, FEED, getURL);
+    controller = await startBandpass(document, FEED, getURL, { pages: ALL_PAGES });
     for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(document.querySelectorAll(MARKS_HOST_SELECTOR).length).toBe(1);
@@ -104,7 +105,7 @@ describe("startBandpass", () => {
     expect(hosts()).toBe(0);
   });
   it("stop removes everything and stops listening", async () => {
-    controller = await startBandpass(document, FEED, getURL);
+    controller = await startBandpass(document, FEED, getURL, { pages: ALL_PAGES });
     controller.stop();
     expect(hosts()).toBe(0);
     await setEnabled(false); await setEnabled(true);
@@ -138,7 +139,7 @@ describe("extension context invalidation", () => {
   afterEach(() => { document.body.innerHTML = ""; vi.restoreAllMocks(); });
 
   it("a dead context ignores messages and unhooks instead of throwing", async () => {
-    const c = await startBandpass(document, FEED, getURL);
+    const c = await startBandpass(document, FEED, getURL, { pages: ALL_PAGES });
     const idSpy = vi.spyOn(fakeBrowser.runtime, "id", "get").mockReturnValue(undefined as never);
     const respond = vi.fn();
     expect(() => fakeBrowser.runtime.onMessage.trigger({ type: PAGE_STATE }, { id: "x" }, respond)).not.toThrow();
@@ -151,7 +152,7 @@ describe("extension context invalidation", () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => { release = r; });
     vi.spyOn(fakeBrowser.storage.local, "get").mockImplementationOnce(async (...args: unknown[]) => { await gate; return original(...(args as [never])); });
-    const starting = startBandpass(document, FEED, getURL);
+    const starting = startBandpass(document, FEED, getURL, { pages: ALL_PAGES });
     await setEnabled(false);
     release();
     const c = await starting;
@@ -174,7 +175,7 @@ describe("handover between content scripts (2026-09-08, the orphaned script)", (
   it("a fresh script announces itself on the document first, and a running one tears down when it hears that", async () => {
     const heard: string[] = [];
     document.addEventListener(HANDOVER_EVENT, () => heard.push(`${hosts()}`));
-    controller = await startBandpass(document, FEED, getURL);
+    controller = await startBandpass(document, FEED, getURL, { pages: ALL_PAGES });
     expect(heard).toEqual(["0"]); // announced before anything of ours was in the page
     expect(hosts()).toBe(1);
     document.dispatchEvent(new CustomEvent(HANDOVER_EVENT));
@@ -203,7 +204,7 @@ describe("the person's own fan page (005 D6)", () => {
   afterEach(() => { fan?.stop(); fan = undefined; document.body.innerHTML = ""; });
 
   it("treats the cards when enabled, and answers 'bandcamp' to the popup", async () => {
-    fan = await startBandpass(document, WISHLIST, getURL);
+    fan = await startBandpass(document, WISHLIST, getURL, { pages: ALL_PAGES });
     await new Promise((r) => setTimeout(r, 0)); // the tracker's rescan
     expect(extras()).toBeGreaterThan(0);
     expect(styled()).toBeGreaterThan(0);
@@ -211,7 +212,7 @@ describe("the person's own fan page (005 D6)", () => {
   });
   it("mounts nothing when disabled, and follows the switch both ways without a reload", async () => {
     await setEnabled(false);
-    fan = await startBandpass(document, WISHLIST, getURL);
+    fan = await startBandpass(document, WISHLIST, getURL, { pages: ALL_PAGES });
     expect(extras()).toBe(0);
     expect(styled()).toBe(0);
     await setEnabled(true);
@@ -229,7 +230,7 @@ describe("the person's own fan page (005 D6)", () => {
     expect(document.querySelectorAll("[data-bandpass]").length).toBe(0);
   });
   it("stop removes everything", async () => {
-    fan = await startBandpass(document, WISHLIST, getURL);
+    fan = await startBandpass(document, WISHLIST, getURL, { pages: ALL_PAGES });
     fan.stop(); fan = undefined;
     expect(document.querySelectorAll("[data-bandpass]").length).toBe(0);
     expect(styled()).toBe(0);
@@ -253,7 +254,7 @@ describe("the discover page (007 B4)", () => {
   afterEach(() => { d?.stop(); d = undefined; document.body.innerHTML = ""; });
 
   it("mounts the layout on /discover when enabled and answers 'bandcamp'; follows the switch both ways", async () => {
-    d = await startBandpass(document, DISCOVER, getURL);
+    d = await startBandpass(document, DISCOVER, getURL, { pages: ALL_PAGES });
     expect(focusedStyle()).toBe("none");
     expect(findResultsContainer(document)!.style.gridTemplateColumns).toBe("1fr");
     expect(d.state()).toEqual({ kind: "bandcamp" });
@@ -268,7 +269,7 @@ describe("the discover page (007 B4)", () => {
     expect(focusedStyle()).toBe("");
     d.stop();
     document.getElementById("DiscoverApp")!.removeAttribute("data-blob");
-    d = await startBandpass(document, DISCOVER, getURL);
+    d = await startBandpass(document, DISCOVER, getURL, { pages: ALL_PAGES });
     expect(focusedStyle()).toBe("");
   });
 });

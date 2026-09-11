@@ -43,11 +43,45 @@
   "content_scripts": [
     {
       "matches": [
-        "https://*.bandcamp.com/*"
+        "https://bandcamp.com/discover*"
       ],
       "run_at": "document_idle",
       "js": [
-        "content-scripts/bandcamp.js"
+        "content-scripts/discover.js"
+      ]
+    },
+    {
+      "matches": [
+        "https://bandcamp.com/*"
+      ],
+      "exclude_matches": [
+        "https://bandcamp.com/*/feed*",
+        "https://bandcamp.com/discover*"
+      ],
+      "run_at": "document_idle",
+      "js": [
+        "content-scripts/fan.js"
+      ]
+    },
+    {
+      "matches": [
+        "https://bandcamp.com/*/feed*"
+      ],
+      "run_at": "document_idle",
+      "js": [
+        "content-scripts/feed.js"
+      ]
+    },
+    {
+      "matches": [
+        "https://*.bandcamp.com/*"
+      ],
+      "exclude_matches": [
+        "https://bandcamp.com/*"
+      ],
+      "run_at": "document_idle",
+      "js": [
+        "content-scripts/host.js"
       ]
     }
   ],
