@@ -235,11 +235,11 @@ export function RecCard({ title, artist, artUrl, itemUrl, artistUrl, avatarUrl, 
 /* A recommended person in the same frame: the story line "<slug> buys what you buy." with the slug as a link,
    the body's lines (what they own of yours, what you don't), Play (their known purchases as a run) beside them,
    Follow and Not for me in the actions row, and the footer. The id is never in the copy or an attribute (AC-18). */
-export function FanCard({ url, label, sharedLine, unownedLine, count, playing = false, following = false, followBusy = false, followError, footer, onPlay, onFollow, onNotForMe }) {
+export function FanCard({ url, label, avatarUrl, sharedLine, unownedLine, count, playing = false, following = false, followBusy = false, followError, footer, onPlay, onFollow, onNotForMe }) {
   const [hov, setHov] = React.useState(false);
   const name = url ? <a href={url} target="_blank" rel="noopener noreferrer" style={{ fontWeight: 700, color: HOST.title, textDecoration: 'none' }}>{label}</a> : <span style={{ fontWeight: 700, color: HOST.title }}>{label}</span>;
   return (
-    <Story title={<React.Fragment>{name} buys what you buy.</React.Fragment>} stamp="fan to follow" footer={footer ?? 'recommended'}>
+    <Story title={<React.Fragment>{name} buys what you buy.</React.Fragment>} stamp="fan to follow" footer={footer ?? 'recommended'} avatarUrl={avatarUrl} avatarHref={url}>
       <div style={{ display: 'flex', gap: HOST.cardPad, alignItems: 'flex-start' }}>
         <button type="button" onClick={onPlay} aria-label={playing ? 'Pause' : 'Play'} aria-pressed={String(!!playing)} disabled={!count}
           onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}

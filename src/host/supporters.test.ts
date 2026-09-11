@@ -42,7 +42,7 @@ describe("fetchCollectors (003 AC-12)", () => {
     expect(Object.keys(r.value).sort()).toEqual(["complete", "fanIds", "fans", "thumbs", "total"]);
     // The fans' slugs ride along for the page session's directory (never stored: the store writes named fields).
     expect(r.value.fans!.length).toBe(r.value.fanIds.length);
-    expect(r.value.fans![0]).toEqual({ id: r.value.fanIds[0], slug: "fan" });
+    expect(r.value.fans![0]).toEqual({ id: r.value.fanIds[0], slug: "fan", imageId: 0 }); // the photo id rides along too (2026-09-10 night: the person card's avatar)
     // The thumbs (id, slug, image id, name) are the page session's and never the store's (009); everything else Bandcamp sent stays out.
     const json = JSON.stringify({ ...r.value, thumbs: undefined });
     for (const bad of ["name", "username", "token", "why", "image_id", "fav_track", "mod_date"]) expect(json).not.toContain(bad);

@@ -109,4 +109,16 @@ describe("executor", () => {
     await vi.advanceTimersByTimeAsync(SCHEDULER.minIntervalMs * 3);
     expect(runner).toHaveBeenCalledTimes(1);
   });
+  it("backoff escalates across consecutive failures: the run's record does not wipe the attempt count before the failure is counted (review 2026-09-10 night)", async () => {
+    await writeState(enqueue(enqueue(emptyState(), t(1)), t(2)));
+    runner = vi.fn(async () => ({ ok: false as const, failure: { kind: "http" as const, status: 500 } }));
+    const stop = startExecutor({ holder: "me", runner, enabled: () => true });
+    await vi.advanceTimersByTimeAsync(10);
+    const first = await readState();
+    expect(first.backoff!.attempt).toBe(1);
+    await vi.advanceTimersByTimeAsync(first.backoff!.until - Date.now() + SCHEDULER.minIntervalMs + 10);
+    expect(runner).toHaveBeenCalledTimes(2);
+    expect((await readState()).backoff!.attempt).toBe(2);
+    stop();
+  });
 });

@@ -84,7 +84,9 @@ export async function startBandpass(doc: Document, loc: URL | Location, getURL: 
   try {
     const host = (loc as URL).host ?? (loc as Location).host;
     const fanId = host === "bandcamp.com" ? readLoggedInFanId(doc) : null;
-    if (fanId !== null) {
+    // Only on the pages Bandpass draws on, where the rail or the grid can show the pass's state (host-page review 2026-09-10 night); never on /cart or /search.
+    const ours = isFeedUrl(loc) || isFanPageUrl(loc) || isDiscoverUrl(loc);
+    if (fanId !== null && ours) {
       const holder = `pass-${Math.random().toString(36).slice(2, 10)}`;
       const collecting = (hooks.startCollecting ?? startCollecting)({ fanId, holder });
       cleanups.push(() => collecting.stop());

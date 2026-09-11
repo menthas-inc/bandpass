@@ -12,7 +12,7 @@ const DAY = 86_400_000;
 const NOW = 1_757_500_000_000;
 const ok = <T>(value: T): Result<T> => ({ ok: true, value });
 const page = (fanId: number, keys: string[], over: Partial<FanPage> = {}): FanPage => ({ items: keys.map((key) => ({ key, type: "a", id: Number(key.slice(1)), bandId: 1, artId: 1, title: key, artist: "x", supporters: 3, month: 202609 })), dropped: 0, private: false, more: false, token: null, ...over });
-const col = (ids: number[]): Collectors => ({ fanIds: ids, total: ids.length, complete: true, fans: ids.map((id) => ({ id, slug: `f${id}` })) });
+const col = (ids: number[]): Collectors => ({ fanIds: ids, total: ids.length, complete: true, fans: ids.map((id) => ({ id, slug: `f${id}`, imageId: id * 10 })) });
 
 interface World { calls: string[]; writes: unknown[]; cursor: PassCursor | null; fetchStates: FetchRow[]; fans: Array<{ fanId: number; shared: number; fetchedAt: number; source: "buyers" | "followed" }>; runs: number; sleeps: number[]; rate: unknown[]; failures: unknown[]; queued: number[] }
 function world(over: Partial<{ collectors: Record<string, number[]>; pages: Record<number, Result<FanPage>>; following: Record<number, Result<FollowingFans>>; fetchStates: FetchRow[]; fans: World["fans"]; explore: "light" | "normal" | "wide"; runsInHour: number; cursor: PassCursor | null; passClaim: "ok" | "other-tab"; owned: string[]; wished: string[] }> = {}) {
@@ -53,7 +53,7 @@ describe("runPass", () => {
     expect(w.runs).toBe(w.calls.length);
   });
   it("phase two: first pages of the seeds' buyers ranked by shared items, never-asked before expired, skipping fans fetched within their window; a page writes fan, items and a fetch record with the level's cap; the error envelope is no data", async () => {
-    const { w, deps } = world({ collectors: { aA: [1, 2, 3], aB: [3, 4], aW: [4, 5] }, fetchStates: [{ fanId: 1, fetchedAt: NOW - 1 * DAY, state: "ok" }, { fanId: 2, fetchedAt: NOW - 91 * DAY, state: "nodata" }], pages: { 4: ok(page(4, [], { private: true })), 2: ok({ ...page(2, []), private: true, error: true }), 5: { ok: false, failure: { kind: "shape" } } } });
+    const { w, deps } = world({ collectors: { aA: [1, 2, 3], aB: [3, 4], aW: [4, 5] }, fetchStates: [{ fanId: 1, fetchedAt: NOW - 1 * DAY, state: "ok" }, { fanId: 2, fetchedAt: NOW - 91 * DAY, state: "nodata" }], pages: { 4: ok(page(4, [], { private: true, dropped: 3 })), 2: ok({ ...page(2, []), private: true, error: true }), 5: { ok: false, failure: { kind: "shape" } } } });
     await runPass(deps);
     // 3 shares two (aA, aB); 4 shares aB and aW (two); 5 one and never asked; 2's no-data is older than ninety days so it is asked again, after the never-asked; 1 is fresh.
     expect(w.calls).toEqual(["page:3", "page:4", "page:5", "page:2"]);
@@ -63,7 +63,8 @@ describe("runPass", () => {
     expect(fanWrite.items.length).toBe(2);
     expect(fanWrite.fanCap).toBe(5_000);
     expect(w.fetchStates.find((s) => s.fanId === 4)).toMatchObject({ state: "nodata" });
-    expect(w.fetchStates.find((s) => s.fanId === 2)).toMatchObject({ state: "nodata", fetchedAt: NOW });
+    // Fan 2 answered an error envelope: no new record (a fixed adapter asks again; three in a row stop the pass), the old one stays (host-page review 2026-09-10 night).
+    expect(w.fetchStates.find((s) => s.fanId === 2)).toMatchObject({ state: "nodata", fetchedAt: NOW - 91 * DAY });
     // A moved shape leaves no record for the fan (a fixed adapter asks again) and counts toward "changed".
     expect(w.fetchStates.find((s) => s.fanId === 5)).toBeUndefined();
   });
@@ -73,7 +74,7 @@ describe("runPass", () => {
     await runPass(light.deps);
     expect(light.w.calls.filter((c) => c.startsWith("page:")).length).toBe(5);
     expect(light.w.calls.some((c) => c.startsWith("following:"))).toBe(false);
-    const wide = world({ explore: "wide", collectors: { aA: [3], aB: [3], aW: [] }, following: { 3: ok({ fans: [{ fanId: 50, slug: "fifty" }, { fanId: 51, slug: "fifty-one" }], more: true, token: "t" }) }, pages: { 3: ok(page(3, [])), 50: ok(page(50, ["aA"])), 51: ok(page(51, [])) } });
+    const wide = world({ explore: "wide", collectors: { aA: [3], aB: [3], aW: [] }, following: { 3: ok({ fans: [{ fanId: 50, slug: "fifty", imageId: 0 }, { fanId: 51, slug: "fifty-one", imageId: 0 }], more: true, token: "t" }) }, pages: { 3: ok(page(3, [])), 50: ok(page(50, ["aA"])), 51: ok(page(51, [])) } });
     await runPass(wide.deps);
     expect(wide.w.calls).toEqual(["page:3", "following:3", "page:50", "page:51"]);
     const w50 = wide.w.writes.find((m) => (m as { fans?: Array<{ fanId: number }> }).fans?.[0]?.fanId === 50) as { fans: Array<{ source: string; shared: number; slug?: string }> };
@@ -138,5 +139,30 @@ describe("runPass", () => {
     expect((await runPass(deps)).stopped).toBe("cancelled");
     expect(w.calls).toEqual(["page:3"]);
     expect(w.writes.some((m) => (m as { fans?: unknown[] }).fans?.length)).toBe(true);
+  });
+  it("a fan's photo id seen in a buyer list reaches the graph: patched onto rows already there, and written with the fan's own row (2026-09-10 night: the person card's avatar)", async () => {
+    const { w, deps } = world({ collectors: { aA: [1, 2, 3] }, owned: ["aA", "aB"], pages: { 1: ok(page(1, [])), 2: ok(page(2, [])), 3: ok(page(3, [])), 4: ok(page(4, [])) } });
+    await runPass(deps);
+    expect(w.calls).toContain("buyers:aB@55");
+    const patch = w.writes.find((m) => (m as { fanImages?: unknown[] }).fanImages?.length) as { fanImages: Array<{ fanId: number; imageId: number }> } | undefined;
+    expect(patch?.fanImages).toEqual(expect.arrayContaining([{ fanId: 3, imageId: 30 }, { fanId: 4, imageId: 40 }]));
+    const rows = w.writes.flatMap((m) => ((m as { fans?: Array<{ fanId: number; imageId?: number }> }).fans ?? []));
+    for (const row of rows) if (row.fanId === 3 || row.fanId === 4) expect(row.imageId).toBe(row.fanId * 10);
+    expect(rows.some((r) => r.fanId === 3 || r.fanId === 4)).toBe(true);
+  });
+  it("three fan pages refused in a row stop the pass as changed, and an error envelope counts as a refusal (host-page review 2026-09-10 night)", async () => {
+    const refused = { ok: false as const, failure: { kind: "http" as const, status: 403 } };
+    const { w, deps } = world({ collectors: { aA: [1, 2, 3], aB: [3, 4] }, pages: { 1: refused, 2: refused, 3: refused, 4: refused } });
+    const out = await runPass(deps);
+    expect(out.stopped).toBe("changed");
+    expect(w.calls.filter((c) => c.startsWith("page:")).length).toBe(3);
+  });
+  it("a heartbeat that finds another tab holding the record stops this walk (host-page review 2026-09-10 night)", async () => {
+    const { w, deps } = world({ collectors: { aA: [1, 2, 3] }, pages: { 1: ok(page(1, [])), 2: ok(page(2, [])), 3: ok(page(3, [])) } });
+    let beats = 0;
+    deps.pass = { ...deps.pass, heartbeat: async () => { beats++; return beats < 2; } };
+    const out = await runPass(deps);
+    expect(out.stopped).toBe("other-tab");
+    expect(w.calls.length).toBeLessThanOrEqual(2);
   });
 });

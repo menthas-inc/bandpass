@@ -58,7 +58,7 @@ export const ResultSchema = z.object({
   graph: z.object({ fans: Id, items: Id, /** Buyer lists the model walked over (009, second look). */ lists: z.optional(Id), extendedAt: z.number() }),
   score: z.nullable(z.object({ heldOut: Id, recovered: Id, k: Id })),
   releases: z.array(z.object({ key: Key, score: z.number(), neighbours: Id, shared: Id, /** The item's catalogue fields from the graph, so a card draws without a call (AC-6); absent when the item store had none. */ item: z.optional(z.object({ type: z.union([z.literal("a"), z.literal("t")]), id: Id, bandId: Id, artId: Id, title: z.string().check(z.maxLength(400)), artist: z.string().check(z.maxLength(400)), supporters: Id })) })).check(z.maxLength(200)),
-  fans: z.array(z.object({ fanId: Id, slug: z.optional(Slug), score: z.number(), shared: Id, total: z.optional(Id), unowned: Id, /** The fan's page items with their catalogue fields, the person card's run. */ items: z.array(z.object({ key: Key, type: z.union([z.literal("a"), z.literal("t")]), id: Id, bandId: Id, artId: Id, title: z.string().check(z.maxLength(400)), artist: z.string().check(z.maxLength(400)) })).check(z.maxLength(20)) })).check(z.maxLength(100)),
+  fans: z.array(z.object({ fanId: Id, slug: z.optional(Slug), /** The fan's photo id from the graph (2026-09-10 night). */ imageId: z.optional(Id), score: z.number(), shared: Id, total: z.optional(Id), unowned: Id, /** The fan's page items with their catalogue fields, the person card's run. */ items: z.array(z.object({ key: Key, type: z.union([z.literal("a"), z.literal("t")]), id: Id, bandId: Id, artId: Id, title: z.string().check(z.maxLength(400)), artist: z.string().check(z.maxLength(400)) })).check(z.maxLength(20)) })).check(z.maxLength(100)),
 });
 export type ResultRecord = z.infer<typeof ResultSchema>;
 const RESULT = (fanId: number) => `recommend:result:${fanId}`;
@@ -138,8 +138,9 @@ export async function claimPass(p: { holder: string; fanId: number; kind: "recom
     return won.success && won.data.holder === p.holder ? "ok" : "other-tab";
   } catch { return "other-tab"; }
 }
-export async function heartbeatPass(holder: string, now = Date.now(), progress?: { phase: string; calls: number; fans: number; buyers?: { done: number; of: number } }): Promise<void> {
-  try { const cur = PassSchema.safeParse((await browser.storage.local.get(PASS))[PASS]); if (cur.success && cur.data.holder === holder) await browser.storage.local.set({ [PASS]: { ...cur.data, heartbeatAt: now, ...(progress ? { progress } : {}) } }); } catch { /* gone */ }
+/** True while this holder still owns the record; false when another tab took it over (host-page review 2026-09-10 night: the walk stops rather than run beside it). */
+export async function heartbeatPass(holder: string, now = Date.now(), progress?: { phase: string; calls: number; fans: number; buyers?: { done: number; of: number } }): Promise<boolean> {
+  try { const cur = PassSchema.safeParse((await browser.storage.local.get(PASS))[PASS]); if (!cur.success || cur.data.holder !== holder) return false; await browser.storage.local.set({ [PASS]: { ...cur.data, heartbeatAt: now, ...(progress ? { progress } : {}) } }); return true; } catch { return true; }
 }
 /** The running pass's progress, if a pass is alive (the popup's line). */
 export async function readPassProgress(now = Date.now()): Promise<{ phase: string; calls: number; fans: number; buyers?: { done: number; of: number } } | null> {

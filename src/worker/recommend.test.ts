@@ -114,4 +114,18 @@ describe("RecommendHub", () => {
     await hub.idle();
     expect((await store.allFans()).map((f) => f.fanId)).toEqual([2]);
   });
+  it("a fan's photo id from a list is patched onto the row already in the graph and rides the result's fans; a fan the graph does not hold gets no row (2026-09-10 night)", async () => {
+    const p = port();
+    hub.onFeed(p, { type: "graphWrite", fans: [fan(1)], items: [item] });
+    hub.onFeed(p, { type: "graphWrite", fanImages: [{ fanId: 1, imageId: 77 }, { fanId: 9, imageId: 5 }] });
+    await hub.idle();
+    expect((await store.getFans([1]))[0]!.imageId).toBe(77);
+    expect(await store.getFans([9])).toEqual([]);
+    hub.onFeed(p, { type: "generate", fanId: 9, settings: { what: "both", taste: 1, seed: "all" } });
+    await hub.idle();
+    expect(hub.onOffscreen({ type: "modelResult", result: { releases: [], fans: [{ fanId: 1, slug: "f1", score: 0.2, shared: 1, unowned: 0, items: ["aX"] }], score: null, graph: { fans: 1, items: 1, extendedAt: NOW } } })).toBe(true);
+    await hub.idle();
+    const stored = (await fakeBrowser.storage.local.get("recommend:result:9"))["recommend:result:9"] as { fans: Array<{ fanId: number; imageId?: number }> };
+    expect(stored.fans[0]).toMatchObject({ fanId: 1, imageId: 77 });
+  });
 });

@@ -121,7 +121,7 @@ export type PopupView = z.infer<typeof PopupView>;
 // 009 recommendations: the graph rows the pass writes, the snapshot the model reads, the settings and the result.
 const Slug = z.string().check(z.regex(/^[a-z0-9_.-]{1,64}$/i));
 const Month = z.nullable(z.number().check(z.int(), z.minimum(190001), z.maximum(299912)));
-export const FanRowSchema = z.object({ fanId: Id, /** Known from a supporter thumb or a follow list; a fan reached by id alone has none yet. */ slug: z.optional(Slug), fetchedAt: z.number(), items: z.array(z.object({ key: StoryKey, month: Month })).check(z.maxLength(40)), shared: z.number().check(z.minimum(0)), source: z.union([z.literal("buyers"), z.literal("followed")]), total: z.optional(Id) });
+export const FanRowSchema = z.object({ fanId: Id, /** Known from a supporter thumb or a follow list; a fan reached by id alone has none yet. */ slug: z.optional(Slug), /** The fan's photo id from the same lists (2026-09-10 night); the person card's avatar. */ imageId: z.optional(Id), fetchedAt: z.number(), items: z.array(z.object({ key: StoryKey, month: Month })).check(z.maxLength(40)), shared: z.number().check(z.minimum(0)), source: z.union([z.literal("buyers"), z.literal("followed")]), total: z.optional(Id) });
 export const ItemRowSchema = z.object({ key: StoryKey, type: ItemType, id: Id, bandId: Id, artId: Id, title: Short, artist: Short, supporters: Id, releasedAt: z.optional(z.number()), seenAt: z.number() });
 export const FetchRowSchema = z.object({ fanId: Id, fetchedAt: z.number(), state: z.union([z.literal("ok"), z.literal("nodata")]) });
 export const ListenRowSchema = z.object({ id: z.optional(z.number()), key: StoryKey, at: z.number(), seconds: z.number().check(z.minimum(0)), outcome: z.union([z.literal("ended"), z.literal("skipped")]), followed: z.optional(z.union([z.literal("wishlist"), z.literal("purchase"), z.literal("none")])), checkedAt: z.optional(z.number()) });
@@ -158,7 +158,7 @@ export const FeedToWorker = z.discriminatedUnion("type", [
   z.object({ type: z.literal("command"), command: PlayerCommand }),
   z.object({ type: z.literal("hostPlaying") }),
   // 009: the pass writes the graph through the worker (a content script sees the host's IndexedDB, not ours); the block asks for a Generate.
-  z.object({ type: z.literal("graphWrite"), fans: z.optional(z.array(FanRowSchema).check(z.maxLength(50))), items: z.optional(z.array(ItemRowSchema).check(z.maxLength(200))), fetch: z.optional(FetchRowSchema), /** The Exploration level's cap: fans beyond it go, lowest shared first (AC-3). */ fanCap: z.optional(Id) }),
+  z.object({ type: z.literal("graphWrite"), fans: z.optional(z.array(FanRowSchema).check(z.maxLength(50))), /** Photo ids seen in a buyer or follow list, patched onto the rows already in the graph (2026-09-10 night). */ fanImages: z.optional(z.array(z.object({ fanId: Id, imageId: Id })).check(z.maxLength(500))), items: z.optional(z.array(ItemRowSchema).check(z.maxLength(200))), fetch: z.optional(FetchRowSchema), /** The Exploration level's cap: fans beyond it go, lowest shared first (AC-3). */ fanCap: z.optional(Id) }),
   z.object({ type: z.literal("graphRead"), kind: z.union([z.literal("fetchStates"), z.literal("fans"), z.literal("counts")]), requestId: Id }),
   z.object({ type: z.literal("generate"), fanId: Id, settings: GenerateSettingsSchema }),
   z.object({ type: z.literal("cancelGenerate") }),

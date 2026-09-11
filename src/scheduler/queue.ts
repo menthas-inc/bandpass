@@ -93,16 +93,17 @@ export function clearQueue(state: SchedulerState): SchedulerState {
   return { ...state, queue: [] };
 }
 
+/** The run is counted whatever happened; the backoff record stays until a success clears it, so a failure right after can escalate it (review 2026-09-10 night). */
 export function recordRun(state: SchedulerState, now: number): SchedulerState {
-  return { ...state, runs: [...recentRuns(state, now), now], backoff: null };
+  return { ...state, runs: [...recentRuns(state, now), now] };
 }
 
 export function recordSuccess(state: SchedulerState, key: string): SchedulerState {
-  return remove(state, key);
+  return { ...remove(state, key), backoff: null };
 }
 
 /** What pauses the queue: Bandcamp pushing back or the network gone. A shape answer or a 4xx is that one item's own problem: its attempts count, nothing else waits (2026-09-10 night; decisions.md names 429 and network). */
-const pauses = (f: Failure): boolean => f.kind === "rate-limited" || f.kind === "network" || (f.kind === "http" && f.status >= 500);
+const pauses = (f: Failure): boolean => f.kind === "rate-limited" || f.kind === "network" || (f.kind === "http" && (f.status >= 500 || f.status === 401 || f.status === 403));
 
 export function recordFailure(state: SchedulerState, key: string, now: number, failure: Failure): SchedulerState {
   const queueAfter = (q: Task[]) => q.map((t) => (taskKey(t) === key ? { ...t, attempts: (t.attempts ?? 0) + 1 } : t)).filter((t) => (t.attempts ?? 0) < SCHEDULER.maxAttempts);

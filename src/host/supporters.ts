@@ -23,7 +23,7 @@ export interface Collectors {
   /** False when the page cap or the ids cap stopped the walk before Bandcamp ran out. */
   complete: boolean;
   /** The fans' page slugs beside their ids, for the page session's directory that matches Bandcamp's thumbs (2026-09-10). Memory only: the collectors store writes named fields and never this. */
-  fans?: Array<{ id: number; slug: string }>;
+  fans?: Array<{ id: number; slug: string; /** The fan's photo id, 0 for none (2026-09-10 night: the person card's avatar). */ imageId: number }>;
   /** The first six buyers as the host's row draws them (009): id, slug (empty when not a page slug), image id (0 for none), name. Memory only. */
   thumbs?: Array<{ id: number; slug: string; imageId: number; name: string }>;
 }
@@ -34,7 +34,7 @@ export async function fetchCollectors(type: "a" | "t", id: number, o: { pageCap?
   if ((type !== "a" && type !== "t") || !Number.isInteger(id) || id < 0) return { ok: false, failure: { kind: "shape" } };
   const size = SCHEDULER.collectorsPageSize;
   const ids: number[] = [];
-  const fans: Array<{ id: number; slug: string }> = [];
+  const fans: Array<{ id: number; slug: string; imageId: number }> = [];
   const thumbs: Array<{ id: number; slug: string; imageId: number; name: string }> = [];
   const seen = new Set<number>();
   let token: string | null = null;
@@ -54,7 +54,7 @@ export async function fetchCollectors(type: "a" | "t", id: number, o: { pageCap?
       if (ids.length < SCHEDULER.collectorsIdsCap) {
         ids.push(p.data.fan_id);
         const slug = typeof p.data.username === "string" ? p.data.username.toLowerCase() : "";
-        if (SLUG.test(slug)) fans.push({ id: p.data.fan_id, slug });
+        if (SLUG.test(slug)) fans.push({ id: p.data.fan_id, slug, imageId: Number.isInteger(p.data.image_id) && (p.data.image_id as number) > 0 ? (p.data.image_id as number) : 0 });
         if (thumbs.length < THUMBS) thumbs.push({ id: p.data.fan_id, slug: SLUG.test(slug) ? slug : "", imageId: Number.isInteger(p.data.image_id) && (p.data.image_id as number) > 0 ? (p.data.image_id as number) : 0, name: typeof p.data.name === "string" ? p.data.name.slice(0, 100) : "" });
       }
     }

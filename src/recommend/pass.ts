@@ -33,7 +33,7 @@ export interface PassDeps {
   graph: { fetchStates(): Promise<FetchRow[]>; fans(): Promise<Array<{ fanId: number; shared: number; fetchedAt: number; source: "buyers" | "followed" }>>; write(m: GraphWrite): Promise<void> };
   cursor: { read(): Promise<PassCursor | null>; write(c: PassCursor): Promise<void> };
   scheduler: { claim(): Promise<boolean>; release(): Promise<void>; runsInHour(): Promise<number>; recordRun(): Promise<void>; recordFailure(f: Failure): Promise<void>; nextRunAt(): Promise<number>; /** Tasks waiting in the shared queue: on-screen work goes first (AC-2). */ queued(): Promise<number> };
-  pass: { claim(): Promise<"ok" | "other-tab">; heartbeat(progress?: PassProgress): Promise<void>; release(): Promise<void> };
+  pass: { claim(): Promise<"ok" | "other-tab">; /** False when another tab holds the record now: this walk stops. */ heartbeat(progress?: PassProgress): Promise<boolean | void>; release(): Promise<void> };
   onRateLimit(ev: RateLimitEvent): Promise<void>;
   report(p: PassProgress): void;
 }
@@ -64,7 +64,12 @@ export async function runPass(d: PassDeps): Promise<PassResult> {
   const done = new Set<number>();
   let frontier: Unit[] | null = null;
   const followedQueue: Array<{ fanId: number; slug?: string }> = [];
+  /** Photo ids seen in the run's lists, for the fan rows written later (2026-09-10 night). */
+  const images = new Map<number, number>();
+  const noteImages = async (fans: Array<{ fanId: number; imageId?: number }>) => { const seen = fans.filter((f) => f.imageId).slice(0, 500); for (const f of seen) images.set(f.fanId, f.imageId!); if (seen.length) await d.graph.write({ fanImages: seen.map((f) => ({ fanId: f.fanId, imageId: f.imageId! })) }); };
   let consecutiveShape = 0;
+  /** Fan pages refused (a 4xx, or an error envelope with nothing parsed) in a row: three stop the pass as "changed" rather than burn the frontier as no-data (host-page review 2026-09-10 night). */
+  let consecutiveRefused = 0;
   let lastFans = 0;
 
   const fresh = (states: Map<number, FetchRow>, id: number): boolean => {
@@ -157,33 +162,38 @@ export async function runPass(d: PassDeps): Promise<PassResult> {
     if (calls > 0) await sleep(SCHEDULER.recommendIntervalMs);
     if (d.signal?.aborted) return finish("cancelled");
     for (let i = 0; !(await d.scheduler.claim()); i++) { if (d.signal?.aborted || i > 60) return finish("cancelled"); await sleep(SCHEDULER.leaseMs / 3); }
-    await d.pass.heartbeat({ phase: cursor.phase, calls, fans: lastFans, buyers: { done: lists.size, of: seeds.length + engaged.length } });
+    if ((await d.pass.heartbeat({ phase: cursor.phase, calls, fans: lastFans, buyers: { done: lists.size, of: seeds.length + engaged.length } })) === false) return finish("other-tab");
     let failure: Failure | null = null;
     try {
       calls++;
       if (unit.kind === "buyers") {
         const r = await d.collectors.fetch(unit.key, c.bandIds?.[unit.key]);
         await d.scheduler.recordRun();
-        if (!r.ok) failure = r.failure; else { consecutiveShape = 0; cursor.engaged = cursor.engaged.filter((k) => k !== unit.key); await reloadLists(); listsSinceFrontier++; }
+        if (!r.ok) failure = r.failure; else { consecutiveShape = 0; cursor.engaged = cursor.engaged.filter((k) => k !== unit.key); await noteImages((r.value.fans ?? []).map((f) => ({ fanId: f.id, imageId: f.imageId }))); await reloadLists(); listsSinceFrontier++; }
       } else if (unit.kind === "following") {
         const r = await d.fetchFollowingFans(unit.fanId, level.followed);
         await d.scheduler.recordRun();
         cursor.followedDone.push(unit.fanId);
-        if (!r.ok) failure = r.failure; else { consecutiveShape = 0; followedQueue.push(...r.value.fans.filter((f) => f.fanId !== d.fanId)); }
+        if (!r.ok) failure = r.failure; else { consecutiveShape = 0; followedQueue.push(...r.value.fans.filter((f) => f.fanId !== d.fanId)); await noteImages(r.value.fans); }
       } else {
         const r = await d.fetchFanPage(unit.fanId);
         await d.scheduler.recordRun();
         done.add(unit.fanId);
         if (unit.via) cursor.takenPerItem[unit.via] = (cursor.takenPerItem[unit.via] ?? 0) + 1;
         if (!r.ok) failure = r.failure;
-        else if (r.value.private) { consecutiveShape = 0; await d.graph.write({ fetch: { fanId: unit.fanId, fetchedAt: d.now(), state: "nodata" } }); }
+        else if (r.value.private && r.value.dropped === 0) {
+          // An error envelope, not a private page: no record for the fan (a fixed adapter asks again); three in a row and the pass stops.
+          consecutiveShape = 0; consecutiveRefused++;
+          if (consecutiveRefused >= 3) { await d.onRateLimit({ at: d.now(), kind: "changed", runsInHour: await d.scheduler.runsInHour(), intervalMs: SCHEDULER.recommendIntervalMs, pass: "recommend" }); return finish("changed"); }
+        }
+        else if (r.value.private) { consecutiveShape = 0; consecutiveRefused = 0; await d.graph.write({ fetch: { fanId: unit.fanId, fetchedAt: d.now(), state: "nodata" } }); }
         else {
-          consecutiveShape = 0;
+          consecutiveShape = 0; consecutiveRefused = 0;
           const lists = await seedLists();
           const shared = sharedWith(lists, unit.fanId, r.value.items.map((i) => i.key));
           const now = d.now();
           await d.graph.write({
-            fans: [{ fanId: unit.fanId, ...(unit.slug ? { slug: unit.slug } : {}), fetchedAt: now, items: r.value.items.map((i) => ({ key: i.key, month: i.month })), shared, source: unit.source }],
+            fans: [{ fanId: unit.fanId, ...(unit.slug ? { slug: unit.slug } : {}), ...(images.get(unit.fanId) ? { imageId: images.get(unit.fanId)! } : {}), fetchedAt: now, items: r.value.items.map((i) => ({ key: i.key, month: i.month })), shared, source: unit.source }],
             items: r.value.items.map((i) => ({ key: i.key, type: i.type, id: i.id, bandId: i.bandId, artId: i.artId, title: i.title, artist: i.artist, supporters: i.supporters, seenAt: now })),
             fanCap: level.fanCap,
           });
@@ -197,6 +207,7 @@ export async function runPass(d: PassDeps): Promise<PassResult> {
       // A moved shape is the adapter's problem, not the fan's: no no-data record (a fixed adapter asks again), three in a row stop the pass.
       if (failure.kind === "shape") { const stop = await shapeFailed(); if (stop) return finish(stop); continue; }
       await d.scheduler.recordFailure(failure);
+      if (failure.kind === "http" && unit.kind === "page") { consecutiveRefused++; if (consecutiveRefused >= 3) { await d.onRateLimit({ at: d.now(), kind: "changed", runsInHour: await d.scheduler.runsInHour(), intervalMs: SCHEDULER.recommendIntervalMs, pass: "recommend" }); return finish("changed"); } }
       if (failure.kind === "rate-limited") { await d.onRateLimit({ at: d.now(), kind: "429", runsInHour: await d.scheduler.runsInHour(), intervalMs: SCHEDULER.recommendIntervalMs, pass: "recommend" }); return finish("rate-limited"); }
       if (failure.kind === "network") { await d.onRateLimit({ at: d.now(), kind: "network", runsInHour: await d.scheduler.runsInHour(), intervalMs: SCHEDULER.recommendIntervalMs, pass: "recommend" }); return finish("network"); }
       continue;

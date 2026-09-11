@@ -175,6 +175,8 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   const shownItems = () => mixed().slice(0, PAGE * page);
 
   const askReleases = () => {
+    // Only while the tab is open and the switch on: a stored feed under the Feed tab asks Bandcamp for nothing (host-page review 2026-09-10 night).
+    if (!recsActive()) return;
     for (const it of shownItems()) {
       if (it.kind !== "release") continue;
       const r = it.r;
@@ -224,7 +226,8 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     };
   };
   /** A person's run: their known purchases whose releases are cached, in their order. */
-  const fanRun = (f: Fan): StoryCard[] => f.items.map((i) => cardOf(i.key, i)).filter((c) => c.featuredTrackId > 0);
+  /** Their known purchases as a run, loaded or not: the player resolves each at its turn (2026-09-10 night: "20 of their tracks"). */
+  const fanRun = (f: Fan): StoryCard[] => f.items.map((i) => cardOf(i.key, i));
   const tryFanPlay = (fanId: number) => {
     const f = visibleFans().find((x) => x.fanId === fanId); if (!f) { pendingFanPlay = null; return; }
     const run = fanRun(f);
@@ -238,7 +241,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     const playingKey = playingNow();
     const playing = playingKey !== undefined && f.items.some((i) => i.key === playingKey);
     return {
-      kind: "fan", id: f.fanId, url: f.slug ? fanUrl(f.slug) : null, label: f.slug ?? "A fan",
+      kind: "fan", id: f.fanId, url: f.slug ? fanUrl(f.slug) : null, label: f.slug ?? "A fan", avatarUrl: f.imageId ? avatarUrl(f.imageId) ?? null : null,
       sharedLine: f.total !== undefined ? `owns ${f.shared} of yours · ${f.total.toLocaleString()} items` : `owns ${f.shared} of yours`,
       ...(f.unowned > 0 ? { unownedLine: `${f.unowned} recent ${f.unowned === 1 ? "purchase" : "purchases"} you don't own` } : {}),
       count: f.items.length, playing,

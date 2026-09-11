@@ -62,7 +62,11 @@ describe("fetchFollowingFans", () => {
     const { fetchFollowingFans } = await import("./fan");
     answers = [{ ok: true, value: following.ok }];
     const r = await fetchFollowingFans(1000001, null, 10, { now: () => 1_757_500_000_000 });
-    expect(r).toEqual({ ok: true, value: { fans: [{ fanId: 2000001, slug: "fantwo" }, { fanId: 2000002, slug: "fan-three" }], more: true, token: following.ok.last_token } });
+    expect(r.ok && r.value.more).toBe(true); expect(r.ok && r.value.token).toBe(following.ok.last_token);
+    // Each followed fan with their page slug and photo id (2026-09-10 night: the person card's avatar), nothing else of the row.
+    expect(r.ok && r.value.fans[0]).toEqual({ fanId: 2000001, slug: "fantwo", imageId: 123 });
+    expect(r.ok && r.value.fans.map((f) => f.fanId)).toEqual([2000001, 2000002]);
+    expect(r.ok && Object.keys(r.value.fans[1]!).sort()).toEqual(["fanId", "imageId", "slug"]);
     expect(calls[0]!.json).toEqual({ fan_id: 1000001, older_than_token: "1757500000::a::", count: 10 });
     expect(JSON.stringify(r)).not.toMatch(/Fan Name|image_id|Somewhere/);
   });
@@ -116,4 +120,14 @@ describe("avatarUrl (009: the card's supporter thumbs and the band's sidebar ima
     expect(avatarUrl(22536411)).toBe("https://f4.bcbits.com/img/0022536411_42.jpg");
     expect(avatarUrl(0)).toBeUndefined(); expect(avatarUrl(-1)).toBeUndefined(); expect(avatarUrl(1.5)).toBeUndefined();
   });
+
+describe("a last page without more_available (host-page review 2026-09-10 night)", () => {
+  it("reads as the last page, not as a moved shape", async () => {
+    const { fetchFanPage } = await import("./fan");
+    const http = await import("./http");
+    (http.bandcampFetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ ok: true, value: { items: [], last_token: null } });
+    const r = await fetchFanPage(1, null);
+    expect(r.ok && r.value.more).toBe(false);
+  });
+});
 });

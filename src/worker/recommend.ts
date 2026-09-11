@@ -85,6 +85,11 @@ export class RecommendHub {
     const s = await this.d.store();
     if (m.items?.length) await s.putItems(m.items);
     for (const f of m.fans ?? []) await s.putFan(f);
+    if (m.fanImages?.length) {
+      // A photo id for a fan already in the graph: patched in place, nothing new written for fans the graph does not hold.
+      const rows = await s.getFans(m.fanImages.map((f) => f.fanId));
+      for (const row of rows) { const img = m.fanImages.find((f) => f.fanId === row.fanId)?.imageId; if (img && row.imageId !== img) await s.putFan({ ...row, imageId: img }); }
+    }
     if (m.fetch) await s.putFetch(m.fetch.fanId, m.fetch.fetchedAt, m.fetch.state);
     if (m.fans?.length) {
       // The cap by a count, the byte sweep every twenty-fifth fan write: both scan the store, neither needs to run per fan.
@@ -161,9 +166,11 @@ export class RecommendHub {
       return r;
     }));
     // A person card plays their known purchases: the catalogue of each fan's page items, from the item store.
+    const fanRows = new Map((await s.getFans(result.fans.map((f) => f.fanId))).map((r) => [r.fanId, r]));
     const fanItems = await Promise.all(result.fans.map(async (f) => {
       const rows = await s.getItems(f.items.slice(0, 20));
-      return { ...f, items: rows.map((i) => ({ key: i.key, type: i.type, id: i.id, bandId: i.bandId, artId: i.artId, title: i.title, artist: i.artist })) };
+      const img = fanRows.get(f.fanId)?.imageId;
+      return { ...f, ...(img ? { imageId: img } : {}), items: rows.map((i) => ({ key: i.key, type: i.type, id: i.id, bandId: i.bandId, artId: i.artId, title: i.title, artist: i.artist })) };
     }));
     const lists = (await allCollectors(this.d.now())).size;
     const record = { v: 1, generatedAt: this.d.now(), settings: p.settings, graph: { fans: result.graph.fans, items: result.graph.items, lists, extendedAt }, score: result.score, releases, fans: fanItems };

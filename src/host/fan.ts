@@ -14,9 +14,10 @@ const RawItem = z.object({
   item_title: z.nullable(z.optional(Short)), band_name: z.nullable(z.optional(Short)), item_art_id: z.nullable(z.optional(Id)),
   also_collected_count: z.nullable(z.optional(Id)), purchased: z.nullable(z.optional(z.string())), is_private: z.nullable(z.optional(z.boolean())),
 });
-const Page = z.object({ items: z.array(z.unknown()), more_available: z.boolean(), last_token: z.nullable(z.optional(z.string())) });
-const RawFan = z.object({ fan_id: Id, trackpipe_url: z.nullable(z.optional(z.string())) });
-const Follows = z.object({ followeers: z.array(z.unknown()), more_available: z.boolean(), last_token: z.nullable(z.optional(z.string())) });
+// `more_available` missing on a last page reads as false, not as a moved shape (host-page review 2026-09-10 night).
+const Page = z.object({ items: z.array(z.unknown()), more_available: z.nullable(z.optional(z.boolean())), last_token: z.nullable(z.optional(z.string())) });
+const RawFan = z.object({ fan_id: Id, trackpipe_url: z.nullable(z.optional(z.string())), image_id: z.nullable(z.optional(z.number())) });
+const Follows = z.object({ followeers: z.array(z.unknown()), more_available: z.nullable(z.optional(z.boolean())), last_token: z.nullable(z.optional(z.string())) });
 const FollowAnswer = CrumbAnswer;
 
 export interface FanPageItem { key: string; type: "a" | "t"; id: number; bandId: number; artId: number; title: string; artist: string; supporters: number; /** yyyymm of the purchase, null when the date did not parse. */ month: number | null }
@@ -55,7 +56,7 @@ export function parseFanPage(raw: unknown): Result<FanPage> {
   }
   if (p.data.items.length > 0 && parsed === 0) return { ok: false, failure: { kind: "shape" } };
   const priv = parsed > 0 && items.length === 0;
-  return { ok: true, value: { items, dropped, private: priv, more: priv ? false : p.data.more_available, token: priv ? null : (p.data.last_token ?? null) } };
+  return { ok: true, value: { items, dropped, private: priv, more: priv ? false : (p.data.more_available ?? false), token: priv ? null : (p.data.last_token ?? null) } };
 }
 
 /** Bandcamp's paging cursor is `<unix seconds>:<item id>:<type>::`; with no page in hand the first ask uses the clock and no id (settled by the H1 live probe). */
@@ -67,7 +68,7 @@ export async function fetchFanPage(fanId: number, cursor: string | null, o: { no
   return r.ok ? parseFanPage(r.value) : r;
 }
 
-export interface FollowingFans { fans: Array<{ fanId: number; slug: string }>; more: boolean; token: string | null }
+export interface FollowingFans { fans: Array<{ fanId: number; slug: string; /** The fan's photo id, 0 for none (2026-09-10 night). */ imageId: number }>; more: boolean; token: string | null }
 
 export function parseFollowingFans(raw: unknown): Result<FollowingFans> {
   const p = Follows.safeParse(raw);
@@ -79,9 +80,9 @@ export function parseFollowingFans(raw: unknown): Result<FollowingFans> {
     const m = f.data.trackpipe_url?.match(/^https:\/\/bandcamp\.com\/([^/?#]+)\/?$/);
     const slug = m?.[1];
     if (!slug || !SLUG.test(slug)) continue;
-    fans.push({ fanId: f.data.fan_id, slug: slug.toLowerCase() });
+    fans.push({ fanId: f.data.fan_id, slug: slug.toLowerCase(), imageId: Number.isInteger(f.data.image_id) && (f.data.image_id as number) > 0 ? (f.data.image_id as number) : 0 });
   }
-  return { ok: true, value: { fans, more: p.data.more_available, token: p.data.last_token ?? null } };
+  return { ok: true, value: { fans, more: p.data.more_available ?? false, token: p.data.last_token ?? null } };
 }
 
 export async function fetchFollowingFans(fanId: number, cursor: string | null, count: number, o: { now?: () => number } = {}): Promise<Result<FollowingFans>> {

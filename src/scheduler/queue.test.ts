@@ -108,6 +108,8 @@ describe("clearQueue (the rail's clear button, 2026-09-09)", () => {
     expect(s.backoff).toBeNull(); expect(s.queue.find((x) => taskKey(x) === taskKey(t(1, 1)))!.attempts).toBe(1);
     s = recordFailure(s, taskKey(t(1, 1)), 0, { kind: "http", status: 404 });
     expect(s.backoff).toBeNull();
+    // A refusal (401, 403) is Bandcamp pushing back: it pauses like a 429 (host-page review 2026-09-10 night).
+    expect(recordFailure(s, taskKey(t(2, 1)), 0, { kind: "http", status: 403 }).backoff).not.toBeNull();
     s = recordFailure(s, taskKey(t(1, 1)), 0, { kind: "shape" });
     expect(s.queue.map(taskKey)).toEqual([taskKey(t(2, 1))]);
     expect(recordFailure(s, taskKey(t(2, 1)), 0, { kind: "http", status: 502 }).backoff).not.toBeNull();

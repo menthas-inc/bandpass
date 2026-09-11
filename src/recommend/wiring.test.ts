@@ -20,7 +20,7 @@ const result = (releases = 30, fans = 3) => ({
   v: 1, generatedAt: NOW - 7_200_000, settings: { what: "both", taste: 1, seed: "all" },
   graph: { fans: 1_240, items: 9_800, extendedAt: NOW - 3_600_000 }, score: { heldOut: 100, recovered: 23, k: 100 },
   releases: Array.from({ length: releases }, (_, i) => rel(i + 1)),
-  fans: Array.from({ length: fans }, (_, i) => ({ fanId: 2_000_001 + i, ...(i === 0 ? { slug: "fantwo" } : {}), score: 0.3, shared: 5, total: 900, unowned: 4, items: [{ key: `a${900 + i}`, type: "a", id: 900 + i, bandId: 1, artId: 1, title: `Fan pick ${i}`, artist: "X" }] })),
+  fans: Array.from({ length: fans }, (_, i) => ({ fanId: 2_000_001 + i, ...(i === 0 ? { slug: "fantwo", imageId: 22536411 } : {}), score: 0.3, shared: 5, total: 900, unowned: 4, items: [{ key: `a${900 + i}`, type: "a", id: 900 + i, bandId: 1, artId: 1, title: `Fan pick ${i}`, artist: "X" }] })),
 });
 
 const slice0 = (h: RecommendHandle) => h.rail();
@@ -33,12 +33,12 @@ describe("startRecommend", () => {
   // The player's broadcast view, as the feed wiring hands it over: the key while it plays, and a change notice.
   let playingKey: string | undefined; let pauses = 0; const playingListeners = new Set<() => void>();
   const followed: Array<[number, boolean]> = []; const bandFollows = new Map<number, boolean>(); let queueStatusValue: { kind: "idle" } | { kind: "waiting"; count: number } | { kind: "paused"; untilMs: number } | { kind: "budget"; untilMs: number } = { kind: "idle" };
-  const carted: unknown[] = [];
+  const carted: unknown[] = []; const releasesAsked: unknown[] = [];
   const collectorsAsked: Array<{ type: "a" | "t"; tralbumId: number; bandId: number }> = []; const thumbs = new Map<string, Array<{ id: number; slug: string; imageId: number; name: string }>>(); const thumbListeners = new Set<(key: string) => void>();
   const viewChanged = () => { for (const cb of playingListeners) cb(); };
   const cached = new Map<string, { key: string; type: "a"; id: number; albumId: number; bandId: number; title: string; artist: string; trackCount: number; tracks: Array<{ id: number; title: string; duration: number; num: number }>; artId: number; label: string; releaseDate: number; purchasable?: boolean }>();
   beforeEach(async () => {
-    fakeBrowser.reset(); document.body.innerHTML = fixture; plays.length = 0; follows.length = 0; wishes.length = 0; announced.length = 0; generated.length = 0; states = []; sentinelCb = null; cached.clear(); playingKey = undefined; pauses = 0; playingListeners.clear(); carted.length = 0; collectorsAsked.length = 0; thumbs.clear(); thumbListeners.clear(); followed.length = 0; bandFollows.clear(); queueStatusValue = { kind: "idle" };
+    fakeBrowser.reset(); document.body.innerHTML = fixture; plays.length = 0; follows.length = 0; wishes.length = 0; announced.length = 0; generated.length = 0; states = []; sentinelCb = null; cached.clear(); playingKey = undefined; pauses = 0; playingListeners.clear(); carted.length = 0; releasesAsked.length = 0; collectorsAsked.length = 0; thumbs.clear(); thumbListeners.clear(); followed.length = 0; bandFollows.clear(); queueStatusValue = { kind: "idle" };
     cached.set("a1", { key: "a1", type: "a", id: 1, albumId: 1, bandId: 11, title: "Title 1", artist: "Arc", trackCount: 1, tracks: [{ id: 501, title: "One", duration: 100, num: 1 }], artId: 101, label: "", releaseDate: 0, purchasable: true });
     cached.set("a2", { key: "a2", type: "a", id: 2, albumId: 2, bandId: 12, title: "Title 2", artist: "Arc", trackCount: 1, tracks: [{ id: 502, title: "Two", duration: 100, num: 1 }], artId: 102, label: "", releaseDate: 0, purchasable: false });
     cached.set("a900", { key: "a900", type: "a", id: 900, albumId: 900, bandId: 1, title: "Fan pick 0", artist: "X", trackCount: 1, tracks: [{ id: 9001, title: "Pick", duration: 100, num: 1 }], artId: 1, label: "", releaseDate: 0 });
@@ -49,7 +49,7 @@ describe("startRecommend", () => {
       onPlayingChange: (cb) => { playingListeners.add(cb); return () => { playingListeners.delete(cb); }; },
       bandFollowed: (id) => bandFollows.get(id) ?? false, followBand: async (id, on) => { followed.push([id, on]); bandFollows.set(id, on); return on; }, queueStatus: async () => ({ status: queueStatusValue }),
       enqueueCollectors: async (c) => { collectorsAsked.push(c); }, thumbsOf: (k) => thumbs.get(k), onThumbsChanged: (cb) => { thumbListeners.add(cb); return () => { thumbListeners.delete(cb); }; },
-      getRelease: async (key) => cached.get(key) ?? null, enqueueRelease: async () => undefined,
+      getRelease: async (key) => cached.get(key) ?? null, enqueueRelease: async (c) => { releasesAsked.push(c); },
       cart: { add: async (item) => { carted.push(item); return { ok: true }; }, inCart: () => false, pending: () => false },
       wishlist: async (item, on) => { wishes.push([item, on]); return { ok: true, value: true }; },
       follow: async (t, on) => { follows.push([t, on]); return t.followId === 2_000_002 ? { ok: true, value: { following: !on, refused: "read_only" } } : { ok: true, value: { following: on } }; },
@@ -171,6 +171,13 @@ describe("startRecommend", () => {
     await waitFor(() => expect(plays.length).toBe(1));
     expect(plays[0]![0]).toMatchObject({ key: "a900", featuredTrackId: 9001, title: "Fan pick 0" });
     expect(plays[0]![1].map((c) => c.key)).toEqual(["a900"]);
+    // A person whose purchases have not loaded still plays: the run keeps them and the player resolves each (2026-09-10 night: "20 of their tracks").
+    // The first person's control now reads Pause, so the second person is the ninth Play (four releases, a person, four releases, a person).
+    const plays1 = buttons(/^play$/i);
+    plays1[8]!.click();
+    await waitFor(() => expect(plays.length).toBe(2));
+    expect(plays[1]![0]).toMatchObject({ key: "a901", featuredTrackId: 0 });
+    expect(plays[1]![1].map((c) => c.key)).toEqual(["a901"]);
   });
   it("Not for me stores the negative with undo; Follow posts and reverts with the read-only line; Wishlist posts the item; release play carries the feed as its run", async () => {
     handle = startRecommend(deps);
@@ -281,6 +288,25 @@ describe("startRecommend", () => {
     expect(source.filter((c) => c.li === pressed.li).length).toBe(1);
     expect(new Set(source.map((c) => c.li)).size).toBe(source.length);
     expect(source.findIndex((c) => c.li === pressed.li)).toBe(1);
+  });
+  it("a person card shows the fan's photo from the result (2026-09-10 night)", async () => {
+    handle = startRecommend(deps);
+    await waitFor(() => expect(host()).not.toBeNull());
+    expect(root().querySelector('img[src="https://f4.bcbits.com/img/0022536411_42.jpg"]')).not.toBeNull();
+  });
+  it("in the Feed tab, and with the switch off, nothing is asked of Bandcamp for the stored feed (host-page review 2026-09-10 night)", async () => {
+    await fakeBrowser.storage.local.set({ "recommend:ui:9": { tab: "feed", unheard: false, purchasable: false, albumsOnly: false } });
+    handle = startRecommend(deps);
+    await waitFor(() => expect(handle!.rail().tabs).not.toBeNull());
+    await new Promise((r) => setTimeout(r, 50));
+    expect(releasesAsked.length).toBe(0); expect(collectorsAsked.length).toBe(0);
+    handle.rail().tabs!.onSwitch("recs");
+    await waitFor(() => expect(releasesAsked.length).toBeGreaterThan(0));
+    handle.stop(); releasesAsked.length = 0; collectorsAsked.length = 0;
+    await fakeBrowser.storage.local.set({ settings: settings({ recommend: false }), "recommend:ui:9": { tab: "recs", unheard: false, purchasable: false, albumsOnly: false } });
+    handle = startRecommend(deps);
+    await new Promise((r) => setTimeout(r, 100));
+    expect(releasesAsked.length).toBe(0); expect(collectorsAsked.length).toBe(0);
   });
   it("a play press reads Pause at once; Pause on it pauses the player; the view's own change re-renders the cards with no other event", async () => {
     handle = startRecommend(deps);

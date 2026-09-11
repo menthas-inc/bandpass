@@ -32,8 +32,9 @@ export interface RecCardProps {
   /** Play on the playing card (`playing`) reads Pause and the caller pauses. */
   onPlay?: () => void; onWishlist?: (on: boolean) => void; onNotForMe?: () => void;
 }
-/** A person card's sidebar is a blank box: the graph keeps no photo of a fan. */
+/** A person card's sidebar shows the fan's photo when a buyer or follow list carried its id; a blank box otherwise. */
 export interface FanCardProps {
+  avatarUrl?: string | null;
   kind: 'fan';
   id: number; url: string | null;
   /** The username slug or, without one, "A fan" (never an id in the copy or in an attribute, AC-18). */
