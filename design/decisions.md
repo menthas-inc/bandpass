@@ -17,6 +17,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 
 ## Log
 
+### 2026-09-10 · Recommendations are a second feed behind a tab, in moss, not a block above the feed
+**Surface:** Host page (feed: the rail, the story column); popup
+**Was:** The recommendations block above Bandcamp's story list with a rail row and a panel (the morning's entry below); two popup switches.
+**Is:** The rail gains a tab row, Feed and Recommendations, only while the one Recommendations switch is on. In the Recommendations tab the rail's accent turns from ochre to moss (`--bp-recs` #3D7A57, with light, passband, hairline and rule variants mirroring ochre's), Bandcamp's story list is hidden and our own feed takes the column: release cards as before and smaller person cards (page link, what they own of yours, Play queuing their purchases as a run, Follow, Not for me), every card with a 1 px moss edge, twenty a page as the person scrolls. The mark stays ochre and the player keeps its colours: the colour of the rail and the cards is the sign of which source the feed shows. The tab's controls are What, Taste, Seed (All, Last 30 days, Last 90 days, also the Recent window), the exploration and status lines, Hidden · Clear, and the filters that apply; Build feed sits in the footer where Rebuild feed sits in the Feed tab.
+**Why:** The person, after the first live pass: the person must know at any point which feed they are looking at, so the source is a tab and a colour, not a block; one switch, since collecting and showing are one decision; the seed window is the recency; a feed loads as it scrolls, so no count.
+**Design system impact:** `theme.js` gains `RECS`, `accent()` and `setAccent()`; `styles.css` gains `--bp-recs-*`; `FilterRail` gains `tabs`, `recs`, `applyLabel` and `accent` and loses `recommend` and `extra`; `Recommend` now exports `RecommendFeed`, `RecCard`, `FanCard` and `RecsControls` (`RecommendBlock`, `RecommendPanel` and `FanRow` retired); the popup card has one Recommendations row. Sync on the next `/sync-design`. BRAND.md's "never a second accent" is amended by this entry: moss is the state colour of the recommendations feed, ochre stays the brand.
+
 ### 2026-09-10 · The Fans like you reason on the supporters note, and the kit's calls while building 009
 **Surface:** Host page (feed: the supporters note on a story, the recommendations block, the rail row and panel); popup; options page
 **Was:** The supporters note read "30 supporters · +1 more you follow". The 009 planning entry below named the four kit pieces without their details.
