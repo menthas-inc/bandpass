@@ -5,7 +5,7 @@ import type { PageData } from "../host/pagedata";
 import { findStoryList, findNewReleases, newReleases, isShown } from "../host/feed";
 import { observePlayback } from "../host/player";
 import { startExecutor } from "../scheduler/executor";
-import { clearQueue, enqueue, raise, taskKey, type Task } from "../scheduler/queue";
+import { clearQueue, enqueue, raise, status as queueStatus, taskKey, type Task } from "../scheduler/queue";
 import { updateState } from "../scheduler/store";
 import { startArtMarks } from "../marks/artMarks";
 import { fanIdOf, rememberFans } from "./fanDirectory";
@@ -337,6 +337,9 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
       enqueueRelease: async (c) => { const task: Task = { kind: "release", tralbumType: c.type, tralbumId: c.tralbumId, bandId: c.bandId, priority: 1 }; await updateState((s) => (s.queue.some((t) => taskKey(t) === taskKey(task)) ? raise(s, taskKey(task), 1) : enqueue(s, task))); },
       enqueueCollectors: async (c) => { const task: Task = { kind: "collectors", tralbumType: c.type, tralbumId: c.tralbumId, bandId: c.bandId, priority: 1 }; await updateState((s) => (s.queue.some((t) => taskKey(t) === taskKey(task)) ? raise(s, taskKey(task), 1) : enqueue(s, task))); },
       thumbsOf: (key) => thumbsOf(key), onThumbsChanged: (cb) => onThumbsChanged(cb),
+      bandFollowed: (bandId) => followOverrides.get(bandId) ?? pageData.followingBands[String(bandId)] ?? false,
+      followBand: async (bandId, on) => { const r = await setFollowing({ fanId, bandId }, on, doc).catch(() => ({ ok: false as const })); if (r.ok) followOverrides.set(bandId, r.value); if (import.meta.env.DEV) console.debug(`[bandpass] ${on ? "follow" : "unfollow"} artist (recs): ${r.ok ? `ok (following=${String(r.value)})` : "failed"}`); return r.ok ? r.value : null; },
+      queueStatus: async () => queueStatus(await readState(), Date.now()),
       cart: { add: (item) => cart.add(item), inCart: (key) => cart.inCart(key), pending: (key) => cart.pending(key) },
       wishlist: (item, on) => setWishlistedItem(item, on, doc),
       follow: (target, on) => setFanFollowed(target, on, doc),

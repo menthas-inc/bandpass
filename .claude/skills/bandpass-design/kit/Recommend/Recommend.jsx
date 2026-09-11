@@ -1,7 +1,7 @@
 import { BP, HOST, micro, accent, setAccent, fmtPrice } from '../theme.js';
-import { IconMark, IconPlay, IconPause, IconHeart } from '../Glyphs/Glyphs.jsx';
+import { IconPlay, IconPause, IconHeart } from '../Glyphs/Glyphs.jsx';
 import { WishlistExtras } from '../WishlistExtras/WishlistExtras.jsx';
-import { SupportersNote } from '../FeedMarks/FeedMarks.jsx';
+import { FeedReceipt, SupportersNote } from '../FeedMarks/FeedMarks.jsx';
 
 /* 009 Recommendations (2026-09-10 rework): the recommendations feed that replaces Bandcamp's
    stories while its tab is active, its release and person cards, and the controls in the rail. Everything inline from the tokens, no class names, no
@@ -68,17 +68,34 @@ function Disclosure({ summary, children }) {
    top left, the story line with the stamp floated right in the date's style, the body, then the footer in the
    host's grey. Every measurement is HOST's; the 1 px edge around the card, the 3 px left edge and the tail's
    colour are the accent's, and they are the only tell that this card is Bandpass's. */
-function Sidebar() {
+/* The sidebar as the host's: the actor's 42 px photo (the band's, once the release is known; a blank box before, and
+   for a person, whose photo the graph never keeps; never the mark, since the work is theirs), and under it the host's
+   follow link (`.story-sidebar .follow-fan`: 11 px, #ccc, underlined #999 on hover), a button with its pressed state. */
+function FollowLink({ on, busy = false, onToggle }) {
+  const [hov, setHov] = React.useState(false);
   return (
-    <div aria-hidden="true" style={{ width: HOST.sidebar, flexShrink: 0, display: 'flex', justifyContent: 'center', alignItems: 'flex-start' }}>
-      <div style={{ width: HOST.avatar, height: HOST.avatar, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><IconMark size={HOST.avatar} /></div>
+    <button type="button" onClick={() => { if (!busy) onToggle?.(!on); }} aria-pressed={String(!!on)} aria-busy={busy ? 'true' : undefined}
+      onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
+      style={{ ...RESET, display: 'block', fontFamily: HOST.font, fontSize: 11, lineHeight: '14px', fontWeight: 400, color: hov ? HOST.tagLabel : HOST.sidebarFollow, textDecoration: hov ? 'underline' : 'none', minHeight: 44, marginTop: -15, cursor: busy ? 'default' : 'pointer' }}>
+      {on ? 'Following' : 'Follow'}
+    </button>
+  );
+}
+function Sidebar({ avatarUrl, avatarHref, follow }) {
+  const pic = avatarUrl
+    ? <img src={avatarUrl} alt="" style={{ display: 'block', width: HOST.avatar, height: HOST.avatar, outline: `1px solid ${HOST.artOutline}`, outlineOffset: -1 }} />
+    : <span aria-hidden="true" style={{ display: 'block', width: HOST.avatar, height: HOST.avatar, background: HOST.rule }}></span>;
+  return (
+    <div style={{ width: HOST.sidebar, flexShrink: 0 }}>
+      {avatarHref && avatarUrl ? <a href={avatarHref} target="_blank" rel="noopener noreferrer" aria-hidden="true" tabIndex={-1} style={{ display: 'block', width: HOST.avatar }}>{pic}</a> : pic}
+      {follow ? <FollowLink on={follow.on} busy={follow.busy} onToggle={follow.onToggle} /> : null}
     </div>
   );
 }
-function Story({ title, stamp, footer, children }) {
+function Story({ title, stamp, footer, avatarUrl, avatarHref, follow, children }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'row', marginBottom: HOST.storyGap, fontFamily: HOST.font }}>
-      <Sidebar />
+      <Sidebar avatarUrl={avatarUrl} avatarHref={avatarHref} follow={follow} />
       <div style={{ position: 'relative', width: HOST.cardW, flexShrink: 0, boxSizing: 'border-box', background: HOST.card, border: `1px solid ${accent().ochre}`, borderLeft: `3px solid ${accent().ochre}` }}>
         <span aria-hidden="true" style={{ position: 'absolute', top: -1, left: -(HOST.tailW + 3), width: 0, height: 0, borderStyle: 'solid', borderWidth: `0 0 ${HOST.tailH}px ${HOST.tailW}px`, borderColor: `transparent transparent ${accent().ochre} transparent` }}></span>
         <div style={{ padding: `${HOST.bodyPadY}px ${HOST.cardPad}px`, color: HOST.cardText }}>
@@ -152,14 +169,14 @@ const NO_CART = 'unpurchasable';
    the host's type, "supported by" on the right with our note (count and reason) and the first supporters' thumbs,
    the host's actions row (buy now, the heart and wishlist, Not for me), the track list under the art where the
    host's tracklist goes once the release lands, and the tags in the footer as the host draws them. */
-export function RecCard({ title, artist, artUrl, itemUrl, reason, supporters, thumbs, tags, playing = false, wishlisted = false, wishlistBusy = false, extras, footer, onPlay, onWishlist, onNotForMe }) {
+export function RecCard({ title, artist, artUrl, itemUrl, avatarUrl, follow, reason, supporters, thumbs, tags, playing = false, wishlisted = false, wishlistBusy = false, extras, footer, onPlay, onWishlist, onNotForMe }) {
   const titleNode = <div style={{ font: HOST.item, color: HOST.cardText, marginBottom: 2 }}>{title}</div>;
   /* The footer as the host's: "tags: " and the tag links in the host's blue; the given line until the tags are known. */
   const line = tags && tags.length
     ? <div style={{ font: HOST.meta, color: HOST.tagLabel }}>tags: {tags.map((t, i) => <React.Fragment key={t.url}>{i ? ', ' : ''}<a href={t.url} target="_blank" rel="noopener noreferrer" style={{ color: HOST.link, textDecoration: 'none' }}>{t.name}</a></React.Fragment>)}</div>
     : (footer ?? (supporters != null ? `recommended · ${n(supporters)} supporters` : 'recommended'));
   return (
-    <Story title={<React.Fragment><span style={{ fontWeight: 700, color: HOST.title }}>Fans like you</span> bought this.</React.Fragment>} stamp="recommended" footer={line}>
+    <Story title={<React.Fragment><span style={{ fontWeight: 700, color: HOST.title }}>Fans like you</span> bought this.</React.Fragment>} stamp="recommended" footer={line} avatarUrl={avatarUrl} avatarHref={itemUrl} follow={follow}>
       <div style={{ display: 'flex', alignItems: 'flex-start' }}>
         <div style={{ width: HOST.art, flexShrink: 0 }}>
           <div style={{ position: 'relative', width: HOST.art, height: HOST.art, marginBottom: HOST.artGap, background: BP.rule, outline: `1px solid ${HOST.artOutline}`, outlineOffset: -1 }}>
@@ -239,12 +256,14 @@ export function FanCard({ url, label, sharedLine, unownedLine, count, playing = 
    host's own rhythm, nothing above them (what the list was built from lives in the rail), the undo
    line when a card was just removed, twenty at a time; the sentinel at the end asks for the next
    page as it comes into view. */
-export function RecommendFeed({ cards = [], more = false, loading = false, empty, undo, onMore, width = 645, accent: accentProp }) {
+export function RecommendFeed({ cards = [], more = false, loading = false, empty, undo, onMore, width = 645, accent: accentProp, receipt }) {
   setAccent(accentProp ?? null);
   const sentinel = React.useRef(null);
   React.useEffect(() => { onMore?.(sentinel.current); }, [onMore]);
   return (
     <section aria-label="Recommendations" style={{ width, boxSizing: 'border-box', paddingTop: HOST.storyGap, fontFamily: HOST.font }}>
+      {/* The receipt, as the Feed tab's toast above its list: one sentence on where this page came from (the person, 2026-09-10 night). */}
+      {receipt ? <FeedReceipt toast message={receipt} accent={accent()} /> : null}
       <div data-bandpass-slot="undo" style={{ minHeight: undo ? 44 : 0, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8, paddingRight: 4, fontFamily: BP.ui }}>
         {undo ? <React.Fragment>
           <span style={{ ...text(400, 12, BP.muted, 1.3), ...clip }}>{undo.label}</span>
@@ -290,7 +309,7 @@ const SEED = [{ value: 'all', label: 'All' }, { value: '30d', label: 'Last 30 da
 
 /* The recommendations tab's controls in the rail: what to build the feed from. Build feed is the
    rail's footer action (the caller's `applyLabel`), so this block carries no button of its own. */
-export function RecsControls({ settings, explore, graph, collecting = false, state = 'idle', hiddenCount = 0, built, onChange, onOpenOptions, onClearHidden }) {
+export function RecsControls({ settings, explore, graph, collecting = false, state = 'idle', hiddenCount = 0, built, queue, onChange, onOpenOptions, onClearHidden }) {
   const set = (patch) => onChange?.({ ...settings, ...patch });
   /* `collecting` is the pass's own line ("collecting buyer lists · 312 of 1,916") or false while it rests. */
   const status = typeof collecting === 'string' && collecting ? `Fan pages: ${n(graph?.fans ?? 0)} · ${collecting}` : graph ? `Fan pages collected: ${n(graph.fans)}${collecting ? ' · collecting' : ''}` : 'Nothing collected yet';
@@ -318,6 +337,7 @@ export function RecsControls({ settings, explore, graph, collecting = false, sta
         <Action onClick={onOpenOptions}>change</Action>
       </div>
       <div style={text(400, 12, BP.muted)}>{state === 'failed' ? 'Could not build. Try again' : status}</div>
+      {queue ? <div style={text(400, 12, BP.muted)}>{queue}</div> : null}
       {hiddenCount ? (
         <div style={{ ...text(400, 12, BP.muted), display: 'flex', alignItems: 'center', gap: 6 }}>
           <span>Hidden: {n(hiddenCount)} ·</span>

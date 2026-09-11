@@ -99,17 +99,19 @@ export function recordSuccess(state: SchedulerState, key: string): SchedulerStat
   return remove(state, key);
 }
 
+/** What pauses the queue: Bandcamp pushing back or the network gone. A shape answer or a 4xx is that one item's own problem: its attempts count, nothing else waits (2026-09-10 night; decisions.md names 429 and network). */
+const pauses = (f: Failure): boolean => f.kind === "rate-limited" || f.kind === "network" || (f.kind === "http" && f.status >= 500);
+
 export function recordFailure(state: SchedulerState, key: string, now: number, failure: Failure): SchedulerState {
+  const queueAfter = (q: Task[]) => q.map((t) => (taskKey(t) === key ? { ...t, attempts: (t.attempts ?? 0) + 1 } : t)).filter((t) => (t.attempts ?? 0) < SCHEDULER.maxAttempts);
+  if (!pauses(failure)) return { ...state, queue: queueAfter(state.queue) };
   const attempt = (state.backoff?.attempt ?? 0) + 1;
   const exponential = Math.min(SCHEDULER.backoffBaseMs * 2 ** (attempt - 1), SCHEDULER.backoffMaxMs);
   const retryAfter = failure.kind === "rate-limited" ? failure.retryAfterMs ?? 0 : 0;
   const base = Math.max(exponential, retryAfter);
   const jitter = base * (0.1 + Math.random() * 0.4);
   const until = now + base + jitter;
-  const queue = state.queue
-    .map((t) => (taskKey(t) === key ? { ...t, attempts: (t.attempts ?? 0) + 1 } : t))
-    .filter((t) => (t.attempts ?? 0) < SCHEDULER.maxAttempts);
-  return { ...state, queue, backoff: { until, attempt } };
+  return { ...state, queue: queueAfter(state.queue), backoff: { until, attempt } };
 }
 
 export function status(state: SchedulerState, now: number): SchedulerStatus {

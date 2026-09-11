@@ -21,7 +21,7 @@
 --host-body:400 13px/16px var(--host-font);--host-story:400 14px/17px var(--host-font);--host-item:700 12px/14px var(--host-font);--host-meta:400 12px/14px var(--host-font);--host-stamp:400 11px/20px var(--host-font);--host-action:700 14px/17px var(--host-font);--host-deets-header:400 13px/16px var(--host-font);
 --host-container:975px;--host-stories-col:645px;--host-card-w:595px;--host-sidebar:290px;--host-gutter:40px;--host-card-pad:15px;--host-card-gap:15px;--host-art:300px;--host-menubar:53px;--host-radius:0;
 /* Host page — the story card's inner measurements (fan_dash.css, 2026-09-10) */
---host-avatar:42px;--host-body-pad-y:10px;--host-title-gap:10px;--host-art-gap:8px;--host-col-gap:30px;--host-play:50px;--host-play-inset:8px;--host-tail-w:7px;--host-tail-h:12px;--host-actions-gap:25px;--host-footer-h:35px;--host-story-gap:20px;--host-thumb:28px;
+--host-avatar:42px;--host-body-pad-y:10px;--host-title-gap:10px;--host-art-gap:8px;--host-col-gap:30px;--host-play:50px;--host-play-inset:8px;--host-tail-w:7px;--host-tail-h:12px;--host-actions-gap:25px;--host-footer-h:35px;--host-story-gap:20px;--host-thumb:28px;--host-sidebar-follow:#cccccc;
 /* Injection marker */
 --mark-edge:3px;--mark-edge-color:var(--bp-ochre);--mark-glyph:14px;--mark-action:var(--bp-ochre);--mark-ground:#FDFBF6;--mark-border:1px solid var(--bp-hairline);
 /* Kit metrics — measured on the built components; keep in step with kit/theme.js */

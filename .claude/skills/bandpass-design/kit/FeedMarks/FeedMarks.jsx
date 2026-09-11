@@ -149,8 +149,11 @@ export function TrackCount({ count, itemType = 'album', corner = 'top-left', inl
 /* Tier 2 — the receipt above a reordered story list, with the way back to
    Bandcamp's own order always one click away. The same node carries Rebuild's
    progress, so nothing swaps or jumps when scanning ends. */
-export function FeedReceipt({ orderLabel, rangeLabel, filtersLabel, shown, total, olderHidden, note, progress, onCancel, onRerank, rerankLabel = 'Re-rank', width = '100%', compact = false, toast = false, onReset, resetLabel = 'Bandcamp order' }) {
-  const action = { font: `500 13px/1.4 ${BP.ui}`, color: BP.ink, background: 'transparent', border: 0, padding: 0, cursor: 'pointer', textDecoration: 'underline', textDecorationColor: BP.ochre, textUnderlineOffset: 3 };
+/* `message` replaces the filter text with one sentence (the recommendations tab's receipt, 2026-09-10 night: "Everything on this page was generated…");
+   `accent` recolours the edge for that tab (moss), the ochre otherwise. */
+export function FeedReceipt({ orderLabel, rangeLabel, filtersLabel, shown, total, olderHidden, note, progress, onCancel, onRerank, rerankLabel = 'Re-rank', width = '100%', compact = false, toast = false, onReset, resetLabel = 'Bandcamp order', message, accent }) {
+  const edge = accent?.ochre ?? BP.ochre;
+  const action = { font: `500 13px/1.4 ${BP.ui}`, color: BP.ink, background: 'transparent', border: 0, padding: 0, cursor: 'pointer', textDecoration: 'underline', textDecorationColor: edge, textUnderlineOffset: 3 };
   /* The toast's way back is a drawn button, not a link: it is the one control on the row (2026-09-09). */
   const drawn = { font: `500 12px/1 ${BP.ui}`, color: BP.ink, background: 'transparent', border: 0, boxShadow: `inset 0 0 0 1px ${BP.hairline}`, padding: '0 10px', minHeight: 32, cursor: 'pointer', whiteSpace: 'nowrap' };
   const pct = progress && progress.of > 0 ? Math.min(100, Math.round((progress.done / progress.of) * 100)) : 0;
@@ -158,7 +161,7 @@ export function FeedReceipt({ orderLabel, rangeLabel, filtersLabel, shown, total
   const count = total ? (shown === total
     ? <React.Fragment> · <span style={{ ...numeric }}>{total}</span> {total === 1 ? 'story' : 'stories'}</React.Fragment>
     : <React.Fragment> · <span style={{ ...numeric }}>{shown}</span> of <span style={{ ...numeric }}>{total}</span> stories</React.Fragment>) : null;
-  const text = progress
+  const text = message ? message : progress
     ? <React.Fragment>{progress.label} · <span style={{ ...numeric }}>{progress.done}</span> of <span style={{ ...numeric }}>{progress.of}</span></React.Fragment>
     : <React.Fragment>
         {orderLabel ? <React.Fragment>Reordered by <b style={{ fontWeight: 500 }}>{orderLabel}</b></React.Fragment> : 'Filtered'}
@@ -180,8 +183,8 @@ export function FeedReceipt({ orderLabel, rangeLabel, filtersLabel, shown, total
       style={{ width, boxSizing: 'border-box', display: 'flex', flexDirection: compact ? 'column' : 'row', alignItems: compact ? 'stretch' : 'center', gap: compact ? 6 : 9, padding: compact ? '9px 11px 9px 8px' : (toast ? '10px 12px' : '8px 12px'),
         /* The toast sits on the host surface above the list: a bordered row on our ground with the ochre left edge (tier 2), so it reads as ours before the cards do. */
         ...(toast ? { border: `1px solid ${BP.hairline}`, marginBottom: 12 } : {}),
-        borderLeft: `3px solid ${BP.ochre}`, background: toast ? BP.ground : BP.passbandSoft, fontFamily: BP.ui, position: 'relative', overflow: 'hidden' }}>
-      {progress ? <div aria-hidden="true" style={{ position: 'absolute', left: 0, bottom: 0, height: 2, width: `${pct}%`, background: BP.ochre, transition: 'width .3s linear' }}></div> : null}
+        borderLeft: `3px solid ${edge}`, background: toast ? BP.ground : BP.passbandSoft, fontFamily: BP.ui, position: 'relative', overflow: 'hidden' }}>
+      {progress ? <div aria-hidden="true" style={{ position: 'absolute', left: 0, bottom: 0, height: 2, width: `${pct}%`, background: edge, transition: 'width .3s linear' }}></div> : null}
       <span style={{ display: 'flex', alignItems: 'flex-start', gap: compact ? 7 : 9 }}>
         <span style={{ paddingTop: compact ? 3 : 0 }}><IconMark size={14} /></span>
         <span style={{ font: `400 ${compact ? 12 : 13}px/1.4 ${BP.ui}`, color: BP.ink, minWidth: 0 }}>{text}</span>

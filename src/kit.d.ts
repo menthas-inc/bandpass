@@ -8,7 +8,7 @@ declare module "@kit/theme" {
     font: string; story: string; item: string; meta: string; stamp: string; action: string; deetsHeader: string;
     storiesCol: number; cardW: number; cardPad: number; cardGap: number; art: number; sidebar: number;
     avatar: number; bodyPadY: number; titleGap: number; artGap: number; colGap: number; play: number; playInset: number; tailW: number; tailH: number; actionsGap: number; footerH: number;
-    storyGap: number; thumb: number;
+    storyGap: number; thumb: number; sidebarFollow: string;
   };
   export function accent(): typeof BP;
   export function setAccent(a: Partial<typeof BP> | null): void;

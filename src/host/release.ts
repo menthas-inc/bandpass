@@ -19,7 +19,7 @@ const Raw = z.object({
   art_id: z.nullable(z.optional(Id)),
   label: Str,
   release_date: z.nullable(z.optional(z.number())),
-  band: z.optional(z.nullable(z.object({ band_id: z.optional(z.nullable(Id)) }))),
+  band: z.optional(z.nullable(z.object({ band_id: z.optional(z.nullable(Id)), image_id: z.optional(z.nullable(z.number())) }))),
   tracks: z.array(z.unknown()),
   price: z.nullable(z.optional(z.number())),
   currency: Str,
@@ -50,6 +50,8 @@ export interface Release {
   purchasable?: boolean;
   /** The release's tags, at most twenty; absent when Bandcamp gave none. */
   tags?: ReleaseTag[];
+  /** The band's photo id for the card's sidebar (`avatarUrl`), 0 when none (2026-09-10 night); absent on an older cached entry. */
+  bandImageId?: number;
 }
 
 export function projectRelease(raw: unknown): Result<Release> {
@@ -77,6 +79,7 @@ export function projectRelease(raw: unknown): Result<Release> {
       id: d.id,
       albumId: d.album_id ?? (type === "a" ? d.id : 0),
       bandId: d.band?.band_id ?? 0,
+      bandImageId: Number.isInteger(d.band?.image_id) && (d.band!.image_id as number) > 0 ? (d.band!.image_id as number) : 0,
       title: d.title ?? "",
       artist: d.tralbum_artist ?? "",
       trackCount: tracks.length,

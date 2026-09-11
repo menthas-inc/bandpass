@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SchedulerState, Task } from "./queue";
-import { jobRow, trackJob, type Job } from "./job";
+import { describeQueue, jobRow, trackJob, type Job } from "./job";
 
 const t = (id: number): Task => ({ kind: "collectors", tralbumType: "a", tralbumId: id, priority: 2 });
 const state = (n: number, over: Partial<SchedulerState> = {}): SchedulerState => ({ queue: Array.from({ length: n }, (_, i) => t(i)), lease: null, runs: [], backoff: null, ...over });
@@ -46,5 +46,15 @@ describe("jobRow: what the rail shows for it", () => {
     expect(jobRow(state(37), { total: 120, remaining: 37 }, { background: true, now, visible: true })!.label).toBe("Fetching buyer lists");
     // A pause or a spent budget is the reason whatever the tab does.
     expect(jobRow(state(9, { backoff: { until: now + 5 * 60_000, attempt: 1 } }), { total: 9, remaining: 9 }, { background: true, now, visible: false })!.label).toBe("Paused · retrying in 5 min");
+  });
+});
+
+describe("describeQueue: the recommendations tab's line for the queue (2026-09-10 night)", () => {
+  it("names waiting, paused and budget, and nothing when idle", () => {
+    expect(describeQueue({ kind: "idle" })).toBeNull();
+    expect(describeQueue({ kind: "waiting", count: 12 })).toBe("Queue: 12 waiting");
+    expect(describeQueue({ kind: "paused", untilMs: 4 * 60_000 })).toBe("Queue paused · retrying in 4 min");
+    expect(describeQueue({ kind: "paused", untilMs: 20_000 })).toBe("Queue paused · retrying in a minute");
+    expect(describeQueue({ kind: "budget", untilMs: 10 * 60_000 })).toBe("Queue: done for this hour · 10 min");
   });
 });

@@ -102,4 +102,16 @@ describe("clearQueue (the rail's clear button, 2026-09-09)", () => {
     expect(cleared.backoff).toEqual(s.backoff);
     expect(status(cleared, now).kind).toBe("idle");
   });
+  it("a shape answer or a 4xx counts the task's attempts and pauses nothing; a 5xx, a 429 and a network failure back off (2026-09-10 night: one bad item must not hold every card's tracks)", () => {
+    let s = enqueue(enqueue(emptyState(), t(1, 1)), t(2, 1));
+    s = recordFailure(s, taskKey(t(1, 1)), 0, { kind: "shape" });
+    expect(s.backoff).toBeNull(); expect(s.queue.find((x) => taskKey(x) === taskKey(t(1, 1)))!.attempts).toBe(1);
+    s = recordFailure(s, taskKey(t(1, 1)), 0, { kind: "http", status: 404 });
+    expect(s.backoff).toBeNull();
+    s = recordFailure(s, taskKey(t(1, 1)), 0, { kind: "shape" });
+    expect(s.queue.map(taskKey)).toEqual([taskKey(t(2, 1))]);
+    expect(recordFailure(s, taskKey(t(2, 1)), 0, { kind: "http", status: 502 }).backoff).not.toBeNull();
+    expect(recordFailure(s, taskKey(t(2, 1)), 0, { kind: "network" }).backoff).not.toBeNull();
+    expect(recordFailure(s, taskKey(t(2, 1)), 0, { kind: "rate-limited", status: 429 }).backoff).not.toBeNull();
+  });
 });

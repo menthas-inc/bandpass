@@ -56,6 +56,10 @@ export interface TrackCountProps {
 export declare function TrackCount(props: TrackCountProps): JSX.Element | null;
 
 export interface FeedReceiptProps {
+  /** One sentence in place of the filter text (the recommendations tab's receipt, 2026-09-10 night). */
+  message?: string;
+  /** The edge's colour for another mode (moss in the recommendations tab); ochre when omitted. */
+  accent?: { ochre: string } | null;
   /** Absent means the order is Bandcamp's and the receipt reads "Filtered". */
   orderLabel?: string;
   rangeLabel?: string;

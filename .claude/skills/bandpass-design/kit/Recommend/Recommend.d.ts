@@ -15,6 +15,10 @@ export interface RecCardProps {
   /** The track list under the art, composed from kit/WishlistExtras (tracks load on dwell; `loading`, `note`). Its
       `price`, `currency`, `cartState` and `onAddToCart` draw the actions row's buy now; its own artist line and cart row are not drawn. */
   extras?: WishlistExtrasProps;
+  /** The band's photo for the sidebar, where the host draws the actor's; a blank box until the release is known. Never the mark: the work is theirs. */
+  avatarUrl?: string | null;
+  /** The host's follow link under the avatar: Follow / Following for the band; `busy` while a press waits. */
+  follow?: { on: boolean; busy?: boolean; onToggle: (on: boolean) => void };
   /** The first supporters as the host's row draws them: the 42 px image (null for none), the fan's page (null when unknown), the name. Absent until the buyer list ran. */
   thumbs?: Array<{ url: string | null; href: string | null; name: string }>;
   /** The release's tags for the footer, as the host's story footer draws them; the footer reads `footer` ("recommended") until they are known. */
@@ -24,6 +28,7 @@ export interface RecCardProps {
   /** Play on the playing card (`playing`) reads Pause and the caller pauses. */
   onPlay?: () => void; onWishlist?: (on: boolean) => void; onNotForMe?: () => void;
 }
+/** A person card's sidebar is a blank box: the graph keeps no photo of a fan. */
 export interface FanCardProps {
   kind: 'fan';
   id: number; url: string | null;
@@ -51,6 +56,8 @@ export interface BuiltInfo {
   score: { heldOut: number; recovered: number; k: number } | null;
 }
 export interface RecommendFeedProps {
+  /** One sentence above the cards in the Feed tab's receipt frame, with the accent's edge: where this page came from (2026-09-10 night). */
+  receipt?: string;
   cards: Array<RecCardProps | FanCardProps>;
   /** More pages exist; the caller observes the sentinel `[data-bandpass-slot="more"]` and appends. */
   more?: boolean; loading?: boolean;
@@ -69,6 +76,8 @@ export interface RecsControlsProps {
   collecting: boolean | string;
   state: 'idle' | 'generating' | 'done' | 'failed';
   hiddenCount?: number;
+  /** The queue's own line under the status ("Queue: 12 waiting", "Queue paused · retrying in 4 min"); nothing when idle (2026-09-10 night). */
+  queue?: string | null;
   onChange?: (s: GenerateSettings) => void; onOpenOptions?: () => void; onClearHidden?: () => void;
 }
 

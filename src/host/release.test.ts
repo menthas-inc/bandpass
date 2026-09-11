@@ -32,6 +32,12 @@ describe("release projection", () => {
     expect(tagUrl("new-york")).toBe("https://bandcamp.com/discover/new-york");
     expect(tagUrl("../x")).toBeUndefined();
   });
+  it("keeps the band's image id for the card's sidebar, 0 when none (2026-09-10 night)", () => {
+    const r = projectRelease({ ...td, band: { ...td.band, image_id: 22536411 } });
+    expect(r.ok && r.value.bandImageId).toBe(22536411);
+    const none = projectRelease({ ...td, band: { band_id: td.band.band_id } });
+    expect(none.ok && none.value.bandImageId).toBe(0);
+  });
   it("drops stream urls even when the raw record carries them", () => {
     const raw = { ...td, tracks: td.tracks.map((t: object) => ({ ...t, streaming_url: { "mp3-128": "https://t4.bcbits.com/stream/x?token=y" } })) };
     const r = projectRelease(raw);

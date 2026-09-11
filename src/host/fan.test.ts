@@ -110,10 +110,10 @@ describe("fanUrl", () => {
   });
 });
 
-describe("fanImageUrl (009: the card's supporter thumbs)", () => {
+describe("avatarUrl (009: the card's supporter thumbs and the band's sidebar image)", () => {
   it("builds the host's fan image url from an image id, ten digits zero-padded, at the 42 px size; none for no image", async () => {
-    const { fanImageUrl } = await import("./fan");
-    expect(fanImageUrl(22536411)).toBe("https://f4.bcbits.com/img/0022536411_42.jpg");
-    expect(fanImageUrl(0)).toBeUndefined(); expect(fanImageUrl(-1)).toBeUndefined(); expect(fanImageUrl(1.5)).toBeUndefined();
+    const { avatarUrl } = await import("./fan");
+    expect(avatarUrl(22536411)).toBe("https://f4.bcbits.com/img/0022536411_42.jpg");
+    expect(avatarUrl(0)).toBeUndefined(); expect(avatarUrl(-1)).toBeUndefined(); expect(avatarUrl(1.5)).toBeUndefined();
   });
 });

@@ -17,6 +17,7 @@ const ReleaseSchema = z.object({
   price: z.optional(z.number()), currency: z.optional(z.string().check(z.regex(/^[A-Z]{3}$/))), purchasable: z.optional(z.boolean()),
   // The tags (009: the recommendation card's footer); absent on entries written before them.
   tags: z.optional(z.array(z.object({ name: Short, slug: z.string().check(z.maxLength(64)) })).check(z.maxLength(20))),
+  bandImageId: z.optional(Id),
 });
 /**
  * Bumped when the projection's meaning changes (2: buyability from has_digital_download, 2026-09-09). An older

@@ -103,8 +103,8 @@ export async function setFanFollowed(target: FanFollowTarget, on: boolean, doc: 
   return r;
 }
 
-/** Bandcamp's image host for a fan's image id, ten digits zero-padded at the 42 px thumb size (009: the supporter row); undefined for none. */
-export function fanImageUrl(imageId: number): string | undefined {
+/** Bandcamp's image host for a fan's or a band's photo id, ten digits zero-padded at the 42 px thumb size (009: the supporter row, the card's sidebar); undefined for none. */
+export function avatarUrl(imageId: number): string | undefined {
   return Number.isInteger(imageId) && imageId > 0 && imageId < 1e10 ? `https://f4.bcbits.com/img/${String(imageId).padStart(10, "0")}_42.jpg` : undefined;
 }
 
