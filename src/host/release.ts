@@ -6,6 +6,9 @@ import { bandcampFetch, type Result } from "./http";
 const Id = z.number().check(z.int(), z.minimum(0), z.maximum(2 ** 53));
 const Str = z.nullable(z.optional(z.string()));
 
+const RawTag = z.object({ name: Str, norm_name: Str });
+/** A tag's slug as Bandcamp's discover path takes it. */
+const TAG = /^[a-z0-9._-]{1,64}$/;
 const RawTrack = z.object({ track_id: Id, title: Str, duration: z.nullable(z.optional(z.number())), track_num: z.nullable(z.optional(z.number())), price: z.nullable(z.optional(z.number())), has_digital_download: z.nullable(z.optional(z.boolean())), is_streamable: z.nullable(z.optional(z.boolean())) });
 const Raw = z.object({
   id: Id,
@@ -22,8 +25,11 @@ const Raw = z.object({
   currency: Str,
   is_purchasable: z.nullable(z.optional(z.boolean())),
   has_digital_download: z.nullable(z.optional(z.boolean())),
+  tags: z.nullable(z.optional(z.array(z.unknown()))),
 });
 
+/** A tag as the story footer shows it (009): its name and its discover slug; the url is `tagUrl`'s alone. */
+export interface ReleaseTag { name: string; slug: string }
 export interface ReleaseTrack { id: number; title: string; duration: number; num: number; price?: number }
 export interface Release {
   key: string;
@@ -42,6 +48,8 @@ export interface Release {
   price?: number;
   currency?: string;
   purchasable?: boolean;
+  /** The release's tags, at most twenty; absent when Bandcamp gave none. */
+  tags?: ReleaseTag[];
 }
 
 export function projectRelease(raw: unknown): Result<Release> {
@@ -55,6 +63,11 @@ export function projectRelease(raw: unknown): Result<Release> {
     // A track is sold on its own when it has a digital download, a price and is streamable (a preorder's unreleased tracks carry a price
     // but no stream and no "buy track"); the mobile API's per-track `is_purchasable` is not the web's answer (research 2026-09-09).
     if (r.success) tracks.push({ id: r.data.track_id, title: r.data.title ?? "", duration: Math.max(0, Math.trunc(r.data.duration ?? 0)), num: Math.max(0, Math.trunc(r.data.track_num ?? 0)), ...(typeof r.data.price === "number" && r.data.has_digital_download !== false && r.data.is_streamable !== false ? { price: Math.max(0, r.data.price) } : {}) });
+  }
+  const tags: ReleaseTag[] = [];
+  for (const t of d.tags ?? []) {
+    const r = RawTag.safeParse(t);
+    if (r.success && typeof r.data.name === "string" && r.data.name.trim() && typeof r.data.norm_name === "string" && TAG.test(r.data.norm_name) && tags.length < 20) tags.push({ name: r.data.name.trim().slice(0, 100), slug: r.data.norm_name });
   }
   return {
     ok: true,
@@ -75,6 +88,7 @@ export function projectRelease(raw: unknown): Result<Release> {
       ...(typeof d.price === "number" ? { price: Math.max(0, d.price) } : {}),
       ...(typeof d.currency === "string" && /^[A-Z]{3}$/.test(d.currency) ? { currency: d.currency } : {}),
       purchasable: webPurchasable(d.has_digital_download, d.is_purchasable),
+      ...(Array.isArray(d.tags) ? { tags } : {}),
     },
   };
 }
@@ -87,6 +101,11 @@ export function projectRelease(raw: unknown): Result<Release> {
 export function webPurchasable(hasDigitalDownload: boolean | null | undefined, isPurchasable: boolean | null | undefined): boolean {
   if (typeof hasDigitalDownload === "boolean") return hasDigitalDownload;
   return isPurchasable !== false;
+}
+
+/** The discover page for a tag slug the adapter vetted; undefined for anything else (SEC-1). */
+export function tagUrl(slug: string): string | undefined {
+  return TAG.test(slug) ? `https://bandcamp.com/discover/${slug}` : undefined;
 }
 
 export async function fetchRelease(type: "a" | "t", id: number, bandId: number): Promise<Result<Release>> {

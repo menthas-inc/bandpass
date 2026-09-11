@@ -35,6 +35,7 @@ import { collection } from "./collectionCache";
 import { getCollectorsMany, onCollectorsChanged } from "./collectorsStore";
 import { createFeedInfo } from "./info";
 import { getRelease, onReleasesChanged } from "./releaseCache";
+import { onThumbsChanged, thumbsOf } from "./supportersPreview";
 import { startRecommend, type RecommendHandle } from "../recommend/wiring";
 import { readSeen, onSeenChanged } from "./seenStore";
 import { GraphClient } from "../recommend/client";
@@ -334,6 +335,8 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
       onPlayingChange: (cb) => { viewListeners.add(cb); return () => { viewListeners.delete(cb); }; },
       getRelease: (key) => getRelease(key), onReleasesChanged: (cb) => onReleasesChanged(cb),
       enqueueRelease: async (c) => { const task: Task = { kind: "release", tralbumType: c.type, tralbumId: c.tralbumId, bandId: c.bandId, priority: 1 }; await updateState((s) => (s.queue.some((t) => taskKey(t) === taskKey(task)) ? raise(s, taskKey(task), 1) : enqueue(s, task))); },
+      enqueueCollectors: async (c) => { const task: Task = { kind: "collectors", tralbumType: c.type, tralbumId: c.tralbumId, bandId: c.bandId, priority: 1 }; await updateState((s) => (s.queue.some((t) => taskKey(t) === taskKey(task)) ? raise(s, taskKey(task), 1) : enqueue(s, task))); },
+      thumbsOf: (key) => thumbsOf(key), onThumbsChanged: (cb) => onThumbsChanged(cb),
       cart: { add: (item) => cart.add(item), inCart: (key) => cart.inCart(key), pending: (key) => cart.pending(key) },
       wishlist: (item, on) => setWishlistedItem(item, on, doc),
       follow: (target, on) => setFanFollowed(target, on, doc),

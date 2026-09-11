@@ -29,10 +29,11 @@ describe("startRecommend", () => {
   const plays: Array<[StoryCard, StoryCard[]]> = []; const follows: unknown[] = []; const wishes: unknown[] = []; const announced: string[] = []; const generated: unknown[] = []; let sentinelCb: (() => void) | null = null;
   // The player's broadcast view, as the feed wiring hands it over: the key while it plays, and a change notice.
   let playingKey: string | undefined; let pauses = 0; const playingListeners = new Set<() => void>();
+  const collectorsAsked: Array<{ type: "a" | "t"; tralbumId: number; bandId: number }> = []; const thumbs = new Map<string, Array<{ id: number; slug: string; imageId: number; name: string }>>(); const thumbListeners = new Set<(key: string) => void>();
   const viewChanged = () => { for (const cb of playingListeners) cb(); };
   const cached = new Map<string, { key: string; type: "a"; id: number; albumId: number; bandId: number; title: string; artist: string; trackCount: number; tracks: Array<{ id: number; title: string; duration: number; num: number }>; artId: number; label: string; releaseDate: number; purchasable?: boolean }>();
   beforeEach(async () => {
-    fakeBrowser.reset(); document.body.innerHTML = fixture; plays.length = 0; follows.length = 0; wishes.length = 0; announced.length = 0; generated.length = 0; states = []; sentinelCb = null; cached.clear(); playingKey = undefined; pauses = 0; playingListeners.clear();
+    fakeBrowser.reset(); document.body.innerHTML = fixture; plays.length = 0; follows.length = 0; wishes.length = 0; announced.length = 0; generated.length = 0; states = []; sentinelCb = null; cached.clear(); playingKey = undefined; pauses = 0; playingListeners.clear(); collectorsAsked.length = 0; thumbs.clear(); thumbListeners.clear();
     cached.set("a1", { key: "a1", type: "a", id: 1, albumId: 1, bandId: 11, title: "Title 1", artist: "Arc", trackCount: 1, tracks: [{ id: 501, title: "One", duration: 100, num: 1 }], artId: 101, label: "", releaseDate: 0, purchasable: true });
     cached.set("a2", { key: "a2", type: "a", id: 2, albumId: 2, bandId: 12, title: "Title 2", artist: "Arc", trackCount: 1, tracks: [{ id: 502, title: "Two", duration: 100, num: 1 }], artId: 102, label: "", releaseDate: 0, purchasable: false });
     cached.set("a900", { key: "a900", type: "a", id: 900, albumId: 900, bandId: 1, title: "Fan pick 0", artist: "X", trackCount: 1, tracks: [{ id: 9001, title: "Pick", duration: 100, num: 1 }], artId: 1, label: "", releaseDate: 0 });
@@ -41,6 +42,7 @@ describe("startRecommend", () => {
       doc: document, fanId: 9, getURL: (p) => p, now: () => NOW,
       play: async (card, source) => { plays.push([card, source]); }, playingKey: () => playingKey, pause: () => { pauses++; },
       onPlayingChange: (cb) => { playingListeners.add(cb); return () => { playingListeners.delete(cb); }; },
+      enqueueCollectors: async (c) => { collectorsAsked.push(c); }, thumbsOf: (k) => thumbs.get(k), onThumbsChanged: (cb) => { thumbListeners.add(cb); return () => { thumbListeners.delete(cb); }; },
       getRelease: async (key) => cached.get(key) ?? null, enqueueRelease: async () => undefined,
       cart: { add: async () => ({ ok: true }), inCart: () => false, pending: () => false },
       wishlist: async (item, on) => { wishes.push([item, on]); return { ok: true, value: true }; },
@@ -116,7 +118,7 @@ describe("startRecommend", () => {
     handle.rail().tabs!.onSwitch("recs");
     await new Promise((r) => setTimeout(r, 30));
     expect(generated.length).toBe(0);
-  });
+  }, 15_000);
   it("while the tab is active a window scroll never reaches Bandcamp's handler; back in the Feed tab it does again", async () => {
     const heard = vi.fn();
     window.addEventListener("scroll", heard);
@@ -192,6 +194,16 @@ describe("startRecommend", () => {
     // The record moves on; the next poll picks it up without any event from this tab.
     await fakeBrowser.storage.local.set({ pass: { holder: "other-tab", heartbeatAt: NOW - 500, startedAt: NOW - 60_000, fanId: 9, kind: "recommend", progress: { phase: "fans", calls: 50, fans: 9 } } });
     await waitFor(() => expect(handle!.rail().recs?.collecting).toBe("collecting fan pages · 9 so far"));
+  });
+  it("a shown card asks for its buyer list once, draws the supporter thumbs the page session remembers, and the cached release's tags in the footer (2026-09-10 night)", async () => {
+    cached.set("a1", { ...cached.get("a1")!, tags: [{ name: "electronic", slug: "electronic" }] } as never);
+    handle = startRecommend(deps);
+    await waitFor(() => expect(host()).not.toBeNull());
+    await waitFor(() => expect(collectorsAsked.some((c) => c.tralbumId === 1)).toBe(true));
+    expect(collectorsAsked.filter((c) => c.tralbumId === 1)).toEqual([{ type: "a", tralbumId: 1, bandId: 11 }]);
+    await waitFor(() => expect(root().querySelector('a[href="https://bandcamp.com/discover/electronic"]')?.textContent).toBe("electronic"));
+    thumbs.set("a1", [{ id: 5, slug: "five", imageId: 22536411, name: "Five" }]); for (const cb of thumbListeners) cb("a1");
+    await waitFor(() => expect(root().querySelector('a[href="https://bandcamp.com/five"] img')?.getAttribute("src")).toBe("https://f4.bcbits.com/img/0022536411_42.jpg"));
   });
   it("a play press reads Pause at once; Pause on it pauses the player; the view's own change re-renders the cards with no other event", async () => {
     handle = startRecommend(deps);

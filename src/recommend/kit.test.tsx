@@ -86,6 +86,25 @@ describe("RecCard and FanCard", () => {
   afterEach(cleanup);
   /** The style attribute with the font shorthand's slash unspaced, as the token writes it. */
   const style = (el: Element | null) => (el?.getAttribute("style") ?? "").replace(/\s*\/\s*/g, "/");
+  it("the actions row is the host's (14 px 700; buy now and wishlist in the host's blue with the heart, the dot between; Not for me ours in ink with the accent's underline), the supporters block carries the header, our note with the reason, the 28 px thumbs and more..., the footer carries the tags as the host's links, and the list starts the host's 20 px under the heading (2026-09-10 night)", () => {
+    const thumbs = [{ url: "https://f4.bcbits.com/img/0022536411_42.jpg", href: "https://bandcamp.com/five", name: "Five" }];
+    const tags = [{ name: "electronic", url: "https://bandcamp.com/discover/electronic" }, { name: "Leeds", url: "https://bandcamp.com/discover/leeds" }];
+    const card = (wishlisted: boolean) => release("a1", { itemUrl: "https://x.bandcamp.com/album/y", supporters: 7, wishlisted, thumbs, tags, extras: { artist: "Artist", albumTitle: "Title a1", price: 7, currency: "USD", cartState: "idle", tracks: [], onAddToCart: vi.fn() } });
+    const { container, rerender } = render(<RecommendFeed accent={RECS} cards={[card(false)]} />);
+    expect(container.querySelector("section")!.style.paddingTop).toBe(`${HOST.storyGap}px`);
+    const buy = screen.getByRole("button", { name: "buy now" }); expect(style(buy)).toContain(HOST.action); expect(rgba(buy.style.color)).toBe(rgba(HOST.link));
+    const wish = screen.getByRole("button", { name: "wishlist" }); expect(style(wish)).toContain(HOST.action); expect(rgba(wish.style.color)).toBe(rgba(HOST.link)); expect(wish.querySelector("svg")).toBeTruthy();
+    const not = screen.getByRole("button", { name: "Not for me" }); expect(style(not)).toContain(HOST.action); expect(rgba(not.style.color)).toBe(rgba(BP.ink)); expect(rgba(not.style.textDecorationColor)).toBe(rgba(RECS.ochre));
+    const dot = [...buy.parentElement!.querySelectorAll("span")].find((el) => el.textContent === "\u00b7")!; expect(rgba(dot.style.color)).toBe(rgba(HOST.dot));
+    const note = screen.getByText("7 supporters"); expect(note.parentElement!.querySelector("svg")).toBeTruthy(); expect(note.parentElement!.textContent).toContain("3 fans who own 2 of yours");
+    const thumb = screen.getByRole("link", { name: "Five" }); expect(thumb.getAttribute("href")).toBe("https://bandcamp.com/five");
+    const img = thumb.querySelector("img")!; expect(img.getAttribute("src")).toBe(thumbs[0]!.url); expect(img.style.width).toBe("28px"); expect(img.style.height).toBe("28px");
+    expect(screen.getByRole("link", { name: "more..." }).getAttribute("href")).toBe("https://x.bandcamp.com/album/y");
+    const tag = screen.getByRole("link", { name: "electronic" }); expect(tag.getAttribute("href")).toBe(tags[0]!.url); expect(rgba(tag.style.color)).toBe(rgba(HOST.link));
+    expect(tag.parentElement!.textContent).toBe("tags: electronic, Leeds");
+    rerender(<RecommendFeed accent={RECS} cards={[card(true)]} />);
+    expect(screen.getByRole("button", { name: "in wishlist" })).toBeTruthy();
+  });
   it("a release card is laid out as the host's story card: the sidebar mark, the title line and stamp, the art with the play control at the host's spot, the item title and artist in the host's type, supported by with the reason, the actions row, the footer line; the moss edges are the only tell", () => {
     const onAddToCart = vi.fn();
     const { container } = render(<RecommendFeed accent={RECS} cards={[release("a1", { itemUrl: "https://x.bandcamp.com/album/y", supporters: 1_284, extras: { artist: "Artist", albumTitle: "Title a1", price: 7, currency: "USD", cartState: "idle", tracks: [{ id: 1, n: 1, title: "One", duration: 100 }], onAddToCart } })]} />);
@@ -122,13 +141,13 @@ describe("RecCard and FanCard", () => {
     expect(style(header)).toContain(HOST.deetsHeader); expect(rgba(header.style.color)).toBe(rgba(HOST.tagLabel));
     const deets = header.nextElementSibling as HTMLElement;
     expect(style(deets)).toContain(HOST.meta);
-    expect(deets.textContent).toContain("3 fans who own 2 of yours"); expect(deets.textContent).toContain("1,284 supporters");
-    // The actions row: buy now as the host draws it, through our cart callback with the price; then the wishlist control and Not for me.
-    const buy = screen.getByRole("button", { name: "buy now $7" });
+    expect(deets.textContent).toContain("3 fans who own 2 of yours"); expect(deets.textContent).toMatch(/1.284 supporters/); // the kit's own note, with its digit grouping
+    // The actions row: buy now as the host's row reads it, through our cart callback; then wishlist and Not for me.
+    const buy = screen.getByRole("button", { name: "buy now" });
     expect(style(buy)).toContain(HOST.action); expect(rgba(buy.style.color)).toBe(rgba(HOST.link));
     fireEvent.click(buy); expect(onAddToCart).toHaveBeenCalled();
     const actions = buy.parentElement!;
-    expect([...actions.querySelectorAll("button")].map((b) => b.textContent?.trim())).toEqual(["buy now $7", "Wishlist", "Not for me"]);
+    expect([...actions.querySelectorAll("button")].map((b) => b.textContent?.trim())).toEqual(["buy now", "wishlist", "Not for me"]);
     // The track list sits under the art where the host's tracklist goes, with no cart row or artist line of its own.
     expect(screen.getByRole("group", { name: "Tracks on Title a1" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Add to cart/ })).toBeNull();
@@ -158,14 +177,14 @@ describe("RecCard and FanCard", () => {
     const onPlay = vi.fn(); const onWishlist = vi.fn(); const onNotForMe = vi.fn();
     const { rerender } = render(<RecCard {...release("a1", { onPlay, onWishlist, onNotForMe })} />);
     fireEvent.click(screen.getByRole("button", { name: "Play" })); expect(onPlay).toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Wishlist" })); expect(onWishlist).toHaveBeenCalledWith(true);
+    fireEvent.click(screen.getByRole("button", { name: "wishlist" })); expect(onWishlist).toHaveBeenCalledWith(true);
     fireEvent.click(screen.getByRole("button", { name: "Not for me" })); expect(onNotForMe).toHaveBeenCalled();
     expect(screen.getByText("Title a1").closest("a")).toBeNull();
     rerender(<RecCard {...release("a1", { itemUrl: "https://x.bandcamp.com/album/y", wishlisted: true, playing: true })} />);
     const link = screen.getByText("Title a1").closest("a")!;
     expect(link.rel).toBe("noopener noreferrer"); expect(link.href).toBe("https://x.bandcamp.com/album/y");
     expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
-    expect(screen.getByText("Wishlisted")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "in wishlist" })).toBeTruthy();
   });
   it("a fan card names the fan as a link or plain text, plays only with purchases, follows with the busy and error states", () => {
     const onPlay = vi.fn(); const onFollow = vi.fn();

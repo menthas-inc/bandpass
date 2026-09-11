@@ -15,7 +15,11 @@ export interface RecCardProps {
   /** The track list under the art, composed from kit/WishlistExtras (tracks load on dwell; `loading`, `note`). Its
       `price`, `currency`, `cartState` and `onAddToCart` draw the actions row's buy now; its own artist line and cart row are not drawn. */
   extras?: WishlistExtrasProps;
-  /** The footer's line where the host's tags sit; "recommended · 1,284 supporters" (from `supporters`) when omitted. */
+  /** The first supporters as the host's row draws them: the 42 px image (null for none), the fan's page (null when unknown), the name. Absent until the buyer list ran. */
+  thumbs?: Array<{ url: string | null; href: string | null; name: string }>;
+  /** The release's tags for the footer, as the host's story footer draws them; the footer reads `footer` ("recommended") until they are known. */
+  tags?: Array<{ name: string; url: string }>;
+  /** The footer's line while the tags are unknown; "recommended · 1,284 supporters" (from `supporters`) when omitted. */
   footer?: string;
   /** Play on the playing card (`playing`) reads Pause and the caller pauses. */
   onPlay?: () => void; onWishlist?: (on: boolean) => void; onNotForMe?: () => void;

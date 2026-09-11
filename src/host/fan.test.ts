@@ -109,3 +109,11 @@ describe("fanUrl", () => {
     expect(fanUrl("../feed")).toBeNull();
   });
 });
+
+describe("fanImageUrl (009: the card's supporter thumbs)", () => {
+  it("builds the host's fan image url from an image id, ten digits zero-padded, at the 42 px size; none for no image", async () => {
+    const { fanImageUrl } = await import("./fan");
+    expect(fanImageUrl(22536411)).toBe("https://f4.bcbits.com/img/0022536411_42.jpg");
+    expect(fanImageUrl(0)).toBeUndefined(); expect(fanImageUrl(-1)).toBeUndefined(); expect(fanImageUrl(1.5)).toBeUndefined();
+  });
+});

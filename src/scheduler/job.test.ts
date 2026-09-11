@@ -38,7 +38,7 @@ describe("jobRow: what the rail shows for it", () => {
     expect(jobRow(mixed, { total: 4, remaining: 2 }, { background: true, now })!.label).toBe("Fetching buyer lists and details");
     expect(jobRow(state(9, { backoff: { until: now + 5 * 60_000, attempt: 1 } }), { total: 9, remaining: 9 }, { background: true, now })).toEqual({ label: "Paused · retrying in 5 min", done: 0, of: 9 });
     expect(jobRow(state(9, { backoff: { until: now + 20_000, attempt: 1 } }), { total: 9, remaining: 9 }, { background: true, now })!.label).toBe("Paused · retrying in a minute");
-    const spent = state(9, { runs: Array.from({ length: 600 }, () => now - 1000) });
+    const spent = state(9, { runs: Array.from({ length: 1_000 }, () => now - 1000) });
     expect(jobRow(spent, { total: 9, remaining: 9 }, { background: true, now })!.label).toBe("Done for this hour · 9 waiting");
   });
   it("says the page is what holds the queue when the tab is hidden: nothing fetches from a hidden tab", () => {

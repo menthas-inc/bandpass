@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fetchRelease, projectRelease } from "./release";
+import { fetchRelease, projectRelease, tagUrl } from "./release";
 
 const td = JSON.parse(readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/tralbum-details.json"), "utf8"));
 
@@ -19,6 +19,18 @@ describe("release projection", () => {
     expect(r.value.releaseDate).toBe(td.release_date);
     const json = JSON.stringify(r.value);
     expect(json).not.toMatch(/url|https?:|about|credits|bio|location/i);
+  });
+  it("keeps the tags as names and slugs, never their urls; the url is built by the adapter alone (009: the card's footer, 2026-09-10 night)", () => {
+    const r = projectRelease(td);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.value.tags!.length).toBe(td.tags.length);
+    expect(r.value.tags![0]).toEqual({ name: td.tags[0].name, slug: td.tags[0].norm_name });
+    expect(JSON.stringify(r.value.tags)).not.toMatch(/discover|url/);
+    const none = projectRelease({ ...td, tags: undefined });
+    expect(none.ok && none.value.tags).toBeUndefined();
+    expect(tagUrl("new-york")).toBe("https://bandcamp.com/discover/new-york");
+    expect(tagUrl("../x")).toBeUndefined();
   });
   it("drops stream urls even when the raw record carries them", () => {
     const raw = { ...td, tracks: td.tracks.map((t: object) => ({ ...t, streaming_url: { "mp3-128": "https://t4.bcbits.com/stream/x?token=y" } })) };

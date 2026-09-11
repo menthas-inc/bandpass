@@ -10,8 +10,9 @@ import { RECS } from "@kit/theme";
 import { ago, RecommendFeed, type RecCardProps, type FanCardProps, type RecommendFeedProps, type RecsControlsProps, type Accent } from "@kit/Recommend/Recommend";
 import { registerFonts } from "../fonts";
 import { findStoryList, HOST_STORY_COLUMN_WIDTH, type StoryCard } from "../host/feed";
-import { fanUrl, type FanFollowOutcome, type FanFollowTarget } from "../host/fan";
-import type { Release } from "../host/release";
+import { fanImageUrl, fanUrl, type FanFollowOutcome, type FanFollowTarget } from "../host/fan";
+import { tagUrl, type Release } from "../host/release";
+import type { SupporterThumb } from "../feed/supportersPreview";
 import type { Result } from "../host/http";
 import type { WishlistItem } from "../host/wishlist";
 import { artUrl, type GenerateSettings, type WorkerToFeed } from "../messages";
@@ -38,6 +39,11 @@ export interface RecommendDeps {
   getRelease(key: string): Promise<Release | null>;
   /** Asks the queue for a release at person priority; the feed asks for at most fifty per page session (AC-6). */
   enqueueRelease(card: { type: "a" | "t"; tralbumId: number; bandId: number }): Promise<void>;
+  /** Asks the queue for an item's buyer list at person priority, so the card's supporter row can draw the first six (2026-09-10 night); the same cap as releases. */
+  enqueueCollectors(card: { type: "a" | "t"; tralbumId: number; bandId: number }): Promise<void>;
+  /** The page session's supporter thumbs for an item, once its buyer list ran in this tab. */
+  thumbsOf(key: string): SupporterThumb[] | undefined;
+  onThumbsChanged(cb: (key: string) => void): () => void;
   /** Fires when a release lands in the cache. */
   onReleasesChanged?(cb: () => void): () => void;
   releaseUrl?(key: string): string | null;
@@ -101,6 +107,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   const following = new Map<number, { on: boolean; busy: boolean; error?: string }>();
   const wishBusy = new Set<string>();
   const asked = new Map<string, number>();
+  const askedThumbs = new Set<string>();
   let page = 1; let pendingFanPlay: number | null = null;
   // Optimistic play (fix 2026-09-10): the pressed card reads Pause at once, until the view confirms it, three seconds pass, or Pause is pressed.
   let pendingPlay: { key: string; timer: ReturnType<typeof setTimeout> } | null = null;
@@ -155,7 +162,9 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     for (const it of shownItems()) {
       if (it.kind !== "release") continue;
       const r = it.r;
-      if (!r.item || releases.has(r.key) || asked.has(r.key) || asked.size >= 120) continue;
+      if (!r.item) continue;
+      if (!d.thumbsOf(r.key) && !askedThumbs.has(r.key) && askedThumbs.size < 120) { askedThumbs.add(r.key); void d.enqueueCollectors({ type: r.item.type, tralbumId: r.item.id, bandId: r.item.bandId }).catch(() => undefined); }
+      if (releases.has(r.key) || asked.has(r.key) || asked.size >= 120) continue;
       asked.set(r.key, now());
       void d.enqueueRelease({ type: r.item.type, tralbumId: r.item.id, bandId: r.item.bandId }).catch(() => undefined);
     }
@@ -172,6 +181,8 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   const releaseCard = (r: Rel): RecCardProps => {
     const i = r.item!; const rel = releases.get(r.key); const card = cardOf(r.key, i);
     const askedAt = asked.get(r.key); const failed = !rel && askedAt !== undefined && now() - askedAt > 10 * 60_000;
+    const thumbs = d.thumbsOf(r.key)?.map((t) => ({ url: fanImageUrl(t.imageId) ?? null, href: t.slug ? fanUrl(t.slug) : null, name: t.name }));
+    const tags = rel?.tags?.flatMap((t) => { const url = tagUrl(t.slug); return url ? [{ name: t.name, url }] : []; });
     const extras = rel ? {
       artist: card.artist, tracks: rel.tracks.map((t) => ({ id: t.id, n: t.num, title: t.title, duration: t.duration, ...(t.price !== undefined ? { price: t.price } : {}) })), trackCount: rel.trackCount,
       currency: rel.currency, price: rel.price, albumTitle: card.title,
@@ -182,6 +193,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     return {
       kind: "release", id: r.key, title: card.title || "Loading the details", artist: card.artist, artUrl: i.artId ? artUrl(i.artId, 5) ?? null : rel?.artId ? artUrl(rel.artId, 5) ?? null : null, itemUrl: d.releaseUrl?.(r.key) ?? null,
       reason: `${r.neighbours} ${r.neighbours === 1 ? "fan" : "fans"} who own ${r.shared} of yours`, supporters: i.supporters,
+      ...(thumbs ? { thumbs } : {}), ...(tags ? { tags } : {}),
       playing: playingNow() === r.key, wishlisted: wishlisted.has(r.key), wishlistBusy: wishBusy.has(r.key),
       extras,
       onPlay: () => { if (playingNow() !== r.key && !rel) { askReleases(); announce("Loading the tracks"); return; } pressPlay(r.key, () => { void d.play(card, cards()).catch(() => undefined); }); },
@@ -348,6 +360,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   cleanups.push(d.onSeenChanged((s) => { seen = s; render(); }));
   if (d.onPlayingChange) cleanups.push(d.onPlayingChange(() => { if (pendingPlay && d.playingKey() === pendingPlay.key) clearPending(); render(); }));
   if (d.onReleasesChanged) cleanups.push(d.onReleasesChanged(() => { void loadReleases(); }));
+  cleanups.push(d.onThumbsChanged(() => render()));
   cleanups.push(onSettingsChanged((s) => { settings = s; if (!on() && ui.tab === "recs") ui = { ...ui, tab: "feed" }; render(); }));
   void getSettings().then(async (s) => {
     settings = s; ui = await readUi(d.fanId); if (!on()) ui = { ...ui, tab: "feed" };

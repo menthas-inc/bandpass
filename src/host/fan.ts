@@ -103,6 +103,11 @@ export async function setFanFollowed(target: FanFollowTarget, on: boolean, doc: 
   return r;
 }
 
+/** Bandcamp's image host for a fan's image id, ten digits zero-padded at the 42 px thumb size (009: the supporter row); undefined for none. */
+export function fanImageUrl(imageId: number): string | undefined {
+  return Number.isInteger(imageId) && imageId > 0 && imageId < 1e10 ? `https://f4.bcbits.com/img/${String(imageId).padStart(10, "0")}_42.jpg` : undefined;
+}
+
 /** The fan's page for a slug the adapter vetted; null for anything else (SEC-1, AC-11). */
 export function fanUrl(slug: string): string | null {
   return SLUG.test(slug) ? `https://bandcamp.com/${slug}` : null;

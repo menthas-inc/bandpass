@@ -1,6 +1,7 @@
 import { BP, HOST, micro, accent, setAccent, fmtPrice } from '../theme.js';
-import { IconMark, IconPlay, IconPause } from '../Glyphs/Glyphs.jsx';
+import { IconMark, IconPlay, IconPause, IconHeart } from '../Glyphs/Glyphs.jsx';
 import { WishlistExtras } from '../WishlistExtras/WishlistExtras.jsx';
+import { SupportersNote } from '../FeedMarks/FeedMarks.jsx';
 
 /* 009 Recommendations (2026-09-10 rework): the recommendations feed that replaces Bandcamp's
    stories while its tab is active, its release and person cards, and the controls in the rail. Everything inline from the tokens, no class names, no
@@ -76,7 +77,7 @@ function Sidebar() {
 }
 function Story({ title, stamp, footer, children }) {
   return (
-    <div style={{ display: 'flex', flexDirection: 'row', marginBottom: HOST.cardGap, fontFamily: HOST.font }}>
+    <div style={{ display: 'flex', flexDirection: 'row', marginBottom: HOST.storyGap, fontFamily: HOST.font }}>
       <Sidebar />
       <div style={{ position: 'relative', width: HOST.cardW, flexShrink: 0, boxSizing: 'border-box', background: HOST.card, border: `1px solid ${accent().ochre}`, borderLeft: `3px solid ${accent().ochre}` }}>
         <span aria-hidden="true" style={{ position: 'absolute', top: -1, left: -(HOST.tailW + 3), width: 0, height: 0, borderStyle: 'solid', borderWidth: `0 0 ${HOST.tailH}px ${HOST.tailW}px`, borderColor: `transparent transparent ${accent().ochre} transparent` }}></span>
@@ -102,28 +103,34 @@ function Actions({ children }) {
     <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', padding: `0 ${HOST.cardPad}px`, margin: `${HOST.bodyPadY - HIT_OVER}px 0 ${HOST.actionsGap - HIT_OVER}px` }}>
       {items.map((c, i) => (
         <React.Fragment key={i}>
-          {i ? <span aria-hidden="true" style={{ font: HOST.meta, color: HOST.dot, padding: '0 0.75em' }}>·</span> : null}
+          {i ? <span aria-hidden="true" style={{ font: HOST.meta, color: HOST.dot, padding: '0 0.75em' }}>{'\u00b7'}</span> : null}
           {c}
         </React.Fragment>
       ))}
     </div>
   );
 }
-/* Buy now as the host draws it (`li.buy-now a`: 14 px, 700, the host's blue), through our cart callback; the
-   price follows in the meta type. The host's own row carries "You own this" in 400 for an owned item. */
-function BuyNow({ price, currency, state = 'idle', onAdd }) {
+/* One item of the host's actions row (`.collect-item li a`, 14 px 700): buy now and wishlist in the host's blue,
+   as Bandcamp's own; `ours` (Not for me) in ink with the accent's underline, the way Queue sits in that row on
+   Bandcamp's cards. 44 px tall around 17 px of text; `blocked` and `busy` through aria, never `disabled`. */
+function HostAction({ children, onClick, blocked = false, busy = false, pressed, ours = false, icon }) {
   const [hov, setHov] = React.useState(false);
+  return (
+    <button type="button" onClick={() => { if (!blocked) onClick?.(); }} onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
+      aria-pressed={pressed === undefined ? undefined : String(!!pressed)} aria-busy={busy ? 'true' : undefined} aria-disabled={blocked ? 'true' : undefined}
+      style={{ ...RESET, font: HOST.action, color: ours ? BP.ink : HOST.link, display: 'inline-flex', alignItems: 'center', gap: 4, minHeight: 44, whiteSpace: 'nowrap', cursor: blocked ? 'default' : 'pointer',
+        textDecoration: ours || (hov && !blocked) ? 'underline' : 'none', textDecorationColor: ours ? accent().ochre : HOST.link, textUnderlineOffset: 3, opacity: blocked && !busy ? 0.6 : 1 }}>
+      {icon}{children}
+    </button>
+  );
+}
+/* Buy now as the host's row reads it ("buy now", no price in the row), through our cart callback; "You own this" in 400 as
+   the host's `.purchased-msg-text`; nothing for an item the web does not sell. */
+function BuyNow({ price, state = 'idle', onAdd }) {
   if (state === 'unpurchasable' || state === 'preorder') return null;
   if (state === 'owned') return <span style={{ font: HOST.meta, color: HOST.cardText, minHeight: 44, display: 'inline-flex', alignItems: 'center' }}>You own this</span>;
   const blocked = state !== 'idle' || price === undefined;
-  const verb = state === 'incart' ? 'In cart' : state === 'pending' ? 'Adding…' : 'buy now';
-  return (
-    <button type="button" onClick={() => { if (!blocked) onAdd?.(); }} onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
-      aria-busy={state === 'pending' ? 'true' : undefined} aria-disabled={blocked ? 'true' : undefined}
-      style={{ ...RESET, font: HOST.action, color: HOST.link, display: 'inline-flex', alignItems: 'baseline', minHeight: 44, whiteSpace: 'pre', cursor: blocked ? 'default' : 'pointer', textDecoration: hov && !blocked ? 'underline' : 'none' }}>
-      {verb}{price !== undefined && state === 'idle' ? <span style={{ font: HOST.meta, color: HOST.cardText }}> {fmtPrice(price, currency)}</span> : null}
-    </button>
-  );
+  return <HostAction onClick={onAdd} blocked={blocked} busy={state === 'pending'}>{state === 'incart' ? 'In cart' : state === 'pending' ? 'Adding…' : 'buy now'}</HostAction>;
 }
 /* The play control where the host's sits: 50 px, 8 px in from the art's bottom left, in our fill. */
 function PlayOnArt({ playing, onPlay }) {
@@ -142,12 +149,15 @@ const NO_CART = 'unpurchasable';
 
 /* A recommended release, laid out exactly as Bandcamp's own story card: the story line "Fans like you bought this."
    with the stamp, the 300 px art with the play control at the host's spot, the item title and artist under it in
-   the host's type, "supported by" on the right holding our reason and the count in the deets type, the actions row
-   (buy now, the wishlist control, Not for me), the track list under the art where the host's tracklist goes once
-   the release lands, and the footer's line where the tags sit. */
-export function RecCard({ title, artist, artUrl, itemUrl, reason, supporters, playing = false, wishlisted = false, wishlistBusy = false, extras, footer, onPlay, onWishlist, onNotForMe }) {
-  const line = footer ?? (supporters != null ? `recommended · ${n(supporters)} supporters` : 'recommended');
+   the host's type, "supported by" on the right with our note (count and reason) and the first supporters' thumbs,
+   the host's actions row (buy now, the heart and wishlist, Not for me), the track list under the art where the
+   host's tracklist goes once the release lands, and the tags in the footer as the host draws them. */
+export function RecCard({ title, artist, artUrl, itemUrl, reason, supporters, thumbs, tags, playing = false, wishlisted = false, wishlistBusy = false, extras, footer, onPlay, onWishlist, onNotForMe }) {
   const titleNode = <div style={{ font: HOST.item, color: HOST.cardText, marginBottom: 2 }}>{title}</div>;
+  /* The footer as the host's: "tags: " and the tag links in the host's blue; the given line until the tags are known. */
+  const line = tags && tags.length
+    ? <div style={{ font: HOST.meta, color: HOST.tagLabel }}>tags: {tags.map((t, i) => <React.Fragment key={t.url}>{i ? ', ' : ''}<a href={t.url} target="_blank" rel="noopener noreferrer" style={{ color: HOST.link, textDecoration: 'none' }}>{t.name}</a></React.Fragment>)}</div>
+    : (footer ?? (supporters != null ? `recommended · ${n(supporters)} supporters` : 'recommended'));
   return (
     <Story title={<React.Fragment><span style={{ fontWeight: 700, color: HOST.title }}>Fans like you</span> bought this.</React.Fragment>} stamp="recommended" footer={line}>
       <div style={{ display: 'flex', alignItems: 'flex-start' }}>
@@ -162,19 +172,32 @@ export function RecCard({ title, artist, artUrl, itemUrl, reason, supporters, pl
             {extras ? <WishlistExtras {...extras} artist={undefined} artistUrl={undefined} label={undefined} cartState={NO_CART} /> : null}
           </div>
         </div>
+        {/* Supported by, as the host's `.collected-by`: the header, our note (the mark, the count, the reason) where
+            Bandpass draws it on Bandcamp's own cards, the first thumbs at 28 px in the host's rhythm, and more... to the item. */}
         <div style={{ marginLeft: HOST.colGap, minWidth: 0, flexGrow: 1 }}>
           <div style={{ font: HOST.deetsHeader, color: HOST.tagLabel }}>supported by</div>
           <div style={{ font: HOST.meta, color: HOST.cardText, marginTop: HOST.titleGap }}>
-            <div>{reason}</div>
-            {supporters != null ? <div style={{ marginTop: 4 }}>{n(supporters)} supporters</div> : null}
+            <SupportersNote supporters={supporters} reason={reason} />
+            {thumbs && thumbs.length ? (
+              <div style={{ marginLeft: -5, fontSize: 0 }}>
+                {thumbs.map((t, i) => (
+                  <a key={`${t.href ?? ''}#${i}`} href={t.href ?? undefined} target={t.href ? '_blank' : undefined} rel="noopener noreferrer" aria-label={t.name || 'A fan'} title={t.name || undefined}
+                    style={{ display: 'inline-block', width: HOST.thumb, height: HOST.thumb, margin: '0 3px 6px 3px', verticalAlign: 'top' }}>
+                    {t.url ? <img src={t.url} alt="" style={{ display: 'block', width: HOST.thumb, height: HOST.thumb, outline: `1px solid ${HOST.artOutline}`, outlineOffset: -1 }} />
+                      : <span aria-hidden="true" style={{ display: 'block', width: HOST.thumb, height: HOST.thumb, background: BP.rule }}></span>}
+                  </a>
+                ))}
+                {itemUrl ? <a href={itemUrl} target="_blank" rel="noopener noreferrer" style={{ display: 'block', margin: '2px 0 0 3px', font: HOST.meta, color: HOST.link, textDecoration: 'none' }}>more...</a> : null}
+              </div>
+            ) : null}
           </div>
         </div>
       </div>
       <div style={{ margin: `0 ${-HOST.cardPad}px ${-HOST.bodyPadY}px` }}>
         <Actions>
-          {extras ? <BuyNow price={extras.price} currency={extras.currency} state={extras.cartState} onAdd={extras.onAddToCart} /> : null}
-          <Action onClick={() => onWishlist?.(!wishlisted)} pressed={wishlisted} busy={wishlistBusy} blocked={wishlistBusy}>{wishlisted ? 'Wishlisted' : 'Wishlist'}</Action>
-          <Action onClick={onNotForMe}>Not for me</Action>
+          {extras ? <BuyNow price={extras.price} state={extras.cartState} onAdd={extras.onAddToCart} /> : null}
+          <HostAction onClick={() => onWishlist?.(!wishlisted)} pressed={wishlisted} busy={wishlistBusy} blocked={wishlistBusy} icon={<IconHeart size={14} filled={wishlisted} />}>{wishlisted ? 'in wishlist' : 'wishlist'}</HostAction>
+          <HostAction onClick={onNotForMe} ours>Not for me</HostAction>
         </Actions>
       </div>
     </Story>
@@ -221,7 +244,7 @@ export function RecommendFeed({ cards = [], more = false, loading = false, empty
   const sentinel = React.useRef(null);
   React.useEffect(() => { onMore?.(sentinel.current); }, [onMore]);
   return (
-    <section aria-label="Recommendations" style={{ width, boxSizing: 'border-box', fontFamily: HOST.font }}>
+    <section aria-label="Recommendations" style={{ width, boxSizing: 'border-box', paddingTop: HOST.storyGap, fontFamily: HOST.font }}>
       <div data-bandpass-slot="undo" style={{ minHeight: undo ? 44 : 0, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8, paddingRight: 4, fontFamily: BP.ui }}>
         {undo ? <React.Fragment>
           <span style={{ ...text(400, 12, BP.muted, 1.3), ...clip }}>{undo.label}</span>
