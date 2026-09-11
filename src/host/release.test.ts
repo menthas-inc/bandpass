@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fetchRelease, projectRelease } from "./release";
+import { bandUrl, fetchRelease, projectRelease, tagUrl } from "./release";
 
 const td = JSON.parse(readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/tralbum-details.json"), "utf8"));
 
@@ -17,8 +17,42 @@ describe("release projection", () => {
     expect(r.value.artId).toBe(td.art_id);
     expect(r.value.label).toBe("GBJM STUFF");
     expect(r.value.releaseDate).toBe(td.release_date);
-    const json = JSON.stringify(r.value);
+    // The item's own page is the one url kept (2026-09-10 night: the card's buy now is Bandcamp's link); nothing else that is a url survives.
+    expect(r.value.pageUrl).toBe(td.bandcamp_url);
+    const json = JSON.stringify({ ...r.value, pageUrl: undefined });
     expect(json).not.toMatch(/url|https?:|about|credits|bio|location/i);
+  });
+  it("keeps the tags as names and slugs, never their urls; the url is built by the adapter alone (009: the card's footer, 2026-09-10 night)", () => {
+    const r = projectRelease(td);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.value.tags!.length).toBe(td.tags.length);
+    expect(r.value.tags![0]).toEqual({ name: td.tags[0].name, slug: td.tags[0].norm_name });
+    expect(JSON.stringify(r.value.tags)).not.toMatch(/discover|url/);
+    const none = projectRelease({ ...td, tags: undefined });
+    expect(none.ok && none.value.tags).toBeUndefined();
+    expect(tagUrl("new-york")).toBe("https://bandcamp.com/discover/new-york");
+    expect(tagUrl("../x")).toBeUndefined();
+  });
+  it("keeps the band's image id for the card's sidebar, 0 when none (2026-09-10 night)", () => {
+    const r = projectRelease({ ...td, band: { ...td.band, image_id: 22536411 } });
+    expect(r.ok && r.value.bandImageId).toBe(22536411);
+    const none = projectRelease({ ...td, band: { band_id: td.band.band_id } });
+    expect(none.ok && none.value.bandImageId).toBe(0);
+  });
+  it("keeps the item's page only as an https url, never anything else (SEC-1)", () => {
+    const page = (over: Record<string, unknown>) => { const r = projectRelease({ ...td, ...over }); return r.ok ? r.value.pageUrl : "not ok"; };
+    expect(page({ bandcamp_url: "http://example.invalid/r" })).toBeUndefined();
+    expect(page({ bandcamp_url: "javascript:alert(1)" })).toBeUndefined();
+    expect(page({ bandcamp_url: null })).toBeUndefined();
+    expect(page({ bandcamp_url: "https://arc.bandcamp.com/album/one?from=x#y" })).toBe("https://arc.bandcamp.com/album/one");
+    expect(page({ bandcamp_url: "https://user:pw@arc.bandcamp.com/album/one" })).toBeUndefined();
+  });
+  it("the band's page is the item page's origin (2026-09-10 night: the card's artist link)", () => {
+    expect(bandUrl("https://arc.bandcamp.com/album/one")).toBe("https://arc.bandcamp.com");
+    expect(bandUrl("https://music.example.com/track/two")).toBe("https://music.example.com");
+    expect(bandUrl("http://arc.bandcamp.com/album/one")).toBeUndefined();
+    expect(bandUrl("nope")).toBeUndefined();
   });
   it("drops stream urls even when the raw record carries them", () => {
     const raw = { ...td, tracks: td.tracks.map((t: object) => ({ ...t, streaming_url: { "mp3-128": "https://t4.bcbits.com/stream/x?token=y" } })) };

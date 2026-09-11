@@ -67,6 +67,8 @@ describe("storage hygiene after a session (002 AC-8, AC-15; 003 AC-18)", () => {
     await cart.load();
     expect((await cart.add({ key: "a5", itemType: "a", itemId: 5, bandId: 3, unitPrice: 9.5, currency: "USD" })).ok).toBe(true);
     const all = await fakeBrowser.storage.local.get(null);
+    // The one url storage holds: a release's own page, origin and path, https (2026-09-10 night); everything else below is checked without it.
+    for (const [k, v] of Object.entries(all)) if (k.startsWith("release:")) { const page = (v as { release?: { pageUrl?: string } }).release?.pageUrl; if (page !== undefined) { expect(page, k).toMatch(/^https:\/\/[a-z0-9.-]+\/[^?#]*$/i); delete (v as { release: { pageUrl?: string } }).release.pageUrl; } }
     const json = JSON.stringify(all);
     for (const bad of [/unit_price/, /9\.5/, /item_title/, /USD/, /band_id/, /DISTINCTIVE/]) expect(JSON.stringify(all["cart:1"]), String(bad)).not.toMatch(bad);
     expect(all["cart:1"]).toMatchObject({ version: 1, items: { a5: expect.any(Number) }, pending: {}, syncNum: 3 });

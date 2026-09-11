@@ -1,4 +1,4 @@
-import { BP, fmt, fmtPrice } from '../theme.js';
+import { BP, accent, fmt, fmtPrice } from '../theme.js';
 
 const mono11 = { font: `11px/1 ${BP.mono}`, fontVariantNumeric: 'tabular-nums' };
 const DWELL_MS = 150;
@@ -66,7 +66,7 @@ function Track({ t, playing, state, currency, coarse, onPlay, onBuy, P }) {
           border: 0, font: 'inherit', textAlign: 'left', cursor: 'pointer', background: 'transparent',
           boxShadow: focusRing ? `inset 0 0 0 2px ${P.ink}` : 'none',
         }}>
-        <span style={{ ...mono11, width: 14, flexShrink: 0, textAlign: 'right', color: playing ? BP.ochre : P.muted }}>{t.n}</span>
+        <span style={{ ...mono11, width: 14, flexShrink: 0, textAlign: 'right', color: playing ? accent().ochre : P.muted }}>{t.n}</span>
         <span style={{ flexGrow: 1, minWidth: 0, font: `${playing ? 500 : 400} 12px/1.35 ${BP.ui}`, color: P.ink, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.title}</span>
       </button>
       <span style={{ position: 'relative', flexShrink: 0, minWidth: 56, display: 'inline-block', textAlign: 'right' }}>
@@ -80,7 +80,7 @@ function Track({ t, playing, state, currency, coarse, onPlay, onBuy, P }) {
               position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'flex-end',
               font: `500 11px/1 ${BP.ui}`, border: 0, padding: '0 3px', margin: 0, whiteSpace: 'nowrap',
               /* The fill on hover is what says "button" (the person, 2026-09-09); settled states stay flat. */
-              color: P.ink, background: buyHov && !settled ? BP.ochreLight : 'transparent', cursor: settled ? 'default' : 'pointer',
+              color: P.ink, background: buyHov && !settled ? accent().ochreLight : 'transparent', cursor: settled ? 'default' : 'pointer',
               opacity: revealed ? 1 : 0,
               pointerEvents: revealed && armed ? 'auto' : 'none',
               boxShadow: buyFocus ? `inset 0 0 0 2px ${P.ink}` : 'none',
@@ -128,7 +128,7 @@ function CartRow({ state, price, currency, cartError, onAdd, onViewCart, P }) {
             /* Filled controls keep ochreLight at rest and on hover — ink on ochreLight clears
                4.5:1, ink on the darker ochre does not (review finding 2). Hover signals with
                an inset ink edge instead. The muted grey is reserved for the unpriced state. */
-            background: unpriced ? P.rule : BP.ochreLight,
+            background: unpriced ? P.rule : accent().ochreLight,
             boxShadow: !unpriced && hov ? `inset 0 0 0 2px ${P.ink}` : 'none',
             opacity: unpriced ? .7 : 1,
           }}>
@@ -137,7 +137,7 @@ function CartRow({ state, price, currency, cartError, onAdd, onViewCart, P }) {
         </button>
         {incart ? (
           <a href="https://bandcamp.com/cart" target="_blank" rel="noopener noreferrer" onClick={onViewCart}
-            style={{ font: `500 12px/1.3 ${BP.ui}`, color: P.ink, textDecoration: 'underline', textDecorationColor: BP.ochre }}>
+            style={{ font: `500 12px/1.3 ${BP.ui}`, color: P.ink, textDecoration: 'underline', textDecorationColor: accent().ochre }}>
             View cart
           </a>
         ) : null}
@@ -178,14 +178,15 @@ export function WishlistExtras({
   return (
     <div style={{ fontFamily: BP.ui }}>
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 6, paddingBottom: 6 }}>
-        <a href={artistUrl || undefined} target="_blank" rel="noopener noreferrer" onClick={onArtist}
-          style={{ font: `400 12px/1.35 ${BP.ui}`, color: P.ink, textDecoration: 'underline', textDecorationColor: BP.ochre, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+        {/* No artist given (the recommendation card, which draws the host's own artist line above): the row keeps only the count. */}
+        {artist ? <a href={artistUrl || undefined} target="_blank" rel="noopener noreferrer" onClick={onArtist}
+          style={{ font: `400 12px/1.35 ${BP.ui}`, color: P.ink, textDecoration: 'underline', textDecorationColor: accent().ochre, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
           by {artist}{label ? <span style={{ color: P.muted }}> on {label}</span> : null}
-        </a>
+        </a> : <span />}
         <span style={{ font: `12px/1 ${BP.mono}`, fontVariantNumeric: 'tabular-nums', color: P.muted, flexShrink: 0 }}>{known ?? ''}</span>
       </div>
       <div ref={listRef} role="group" aria-label={groupLabel}
-        style={{ height: listHeight, overflowY: 'auto', scrollbarGutter: 'stable', paddingRight: 6, borderTop: `1px solid ${P.rule}`, paddingTop: 3 }}>
+        style={{ maxHeight: listHeight, overflowY: 'auto', scrollbarGutter: 'stable', paddingRight: 6, borderTop: `1px solid ${P.rule}`, paddingTop: 3 }}>
         {tracks.map((t) => (
           <Track key={t.id ?? t.n} t={t} playing={t.id === playingTrackId} state={trackStates[t.id] || 'idle'}
             currency={currency} coarse={coarse} onPlay={onPlayTrack} onBuy={onBuyTrack} P={P} />

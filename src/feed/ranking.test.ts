@@ -37,6 +37,12 @@ describe("rank (003 AC-9, AC-10, AC-11)", () => {
     expect(r.total).toBe(5);
     expect(r.olderHidden).toBe(1);
   });
+  it("Fans like you (009 AC-20): the walk's order first, cards it does not score after in Bandcamp's order", () => {
+    const similar = new Map([["a2", 0], ["t3", 1]]);
+    const r = rank(cards, data, sel({ order: "similar" }), ctx({ similar }));
+    expect(ids(r.ordered)).toEqual(["c1", "c3", "c2", "c0", "c4"]);
+    expect(ids(rank(cards, data, sel({ order: "similar" }), ctx()).ordered)).toEqual(["c0", "c1", "c2", "c3", "c4"]);
+  });
   it("supporters orders by the count, ties by position", () => {
     expect(ids(rank(cards, data, sel({ order: "supporters" }), ctx()).ordered)).toEqual(["c1", "c3", "c2", "c0", "c4"]);
   });

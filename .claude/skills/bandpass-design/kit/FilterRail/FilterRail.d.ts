@@ -38,7 +38,7 @@ export interface FilterRailProps {
   /** While Rebuild runs: the footer button reads "Cancel scan" and the live region reads the progress. */
   scanning?: { label: string; done: number; of: number };
   onCancel?: () => void;
-  /** The background queue as one job, in its own row directly under the header (moved from above the footer 2026-09-09): the passband fill, a pulsing mark, two lines: a working glyph (three squares lighting in turn), the label and the clear button; then the 2 px ochre progress with its count beside it. Null or omitted hides the row. A "Filters" header sits above the switches since the same day. The receipt no longer rides in the rail; it is a row above the story list (`FeedReceipt` with `toast`). */
+  /** The background queue as one job, in its own row directly under the header. */
   background?: { label: string; done: number; of: number; /** Drawn as an X on the label's line, "Clear the queue" (2026-09-09); omitted, no button. */ onClear?: () => void } | null;
   /** Shown in its own row above the footer while an undo is available; replaces Mark all as seen. */
   undo?: { label: string; onUndo: () => void };
@@ -56,5 +56,15 @@ export interface FilterRailProps {
   onOther?: (on: boolean) => void;
   onReset?: () => void;
   onApply?: () => void;
+  /** 009 (2026-09-10 rework): the two feed sources, shown only while recommendations are on. */
+  tabs?: { active: 'feed' | 'recs'; onSwitch?: (tab: 'feed' | 'recs') => void } | null;
+  /** The recommendations tab's controls, drawn first in the scrolling middle. */
+  recs?: import('../Recommend/Recommend').RecsControlsProps | null;
+  /** The footer action's label: "Rebuild feed" (default) or "Build feed"; while `scanning` it reads "Cancel scan" or "Cancel". */
+  applyLabel?: 'Rebuild feed' | 'Build feed';
+  /** The footer action is `aria-disabled` and ignores a press (never natively disabled): Build feed until the settings change (2026-09-10 evening). */
+  applyDisabled?: boolean;
+  /** The accent in force: null for ochre, the kit's RECS for the recommendations tab. */
+  accent?: import('../Recommend/Recommend').Accent | null;
 }
 export declare function FilterRail(props: FilterRailProps): JSX.Element;

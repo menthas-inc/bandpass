@@ -1,0 +1,198 @@
+// The recommendations hub in the service worker (009): the graph store's only writer, the
+// snapshot builder, Generate through the offscreen document's model worker, the listen log fed
+// by the player, and Forget. Holds nothing that must survive: the graph, the result and the
+// cursor are in storage (BP-8). Never calls Bandcamp; the pass in the tab does (decisions.md).
+import { browser } from "wxt/browser";
+import { readCollection } from "../feed/collectionCache";
+import { allCollectors, getCollectors } from "../feed/collectorsStore";
+import { getRelease } from "../feed/releaseCache";
+import { readWalk } from "../feed/walkStore";
+import { GraphStore, type ListenRow } from "../recommend/graphStore";
+import { noteEngaged } from "../recommend/stores";
+import { setRecommend } from "../storage/settings";
+import { SCHEDULER } from "../scheduler/config";
+import type { FeedToWorker, GenerateResultMessage, GenerateSettings, SnapshotMessage, WorkerToFeed, WorkerToOffscreen, WorkerToPopup } from "../messages";
+import * as z from "zod/mini";
+
+export interface HubDeps { store(): Promise<GraphStore>; toOffscreen(m: WorkerToOffscreen): Promise<void>; broadcastFeeds(m: WorkerToFeed): void; broadcastPopups?(m: WorkerToPopup): void; now(): number; budgetBytes?: number; /** The byte sweep runs every this many fan writes (25). */ sweepEvery?: number }
+interface PortOut { postMessage(m: unknown): void }
+export type TrackEvent = { kind: "tick"; key: string; position: number } | { kind: "seen"; key: string; fanId?: number } | { kind: "ended"; key: string };
+
+const Negatives = z.object({ writtenAt: z.number(), items: z.array(z.string()), fans: z.array(z.number()) });
+const RESULT = (fanId: number) => `recommend:result:${fanId}`;
+const NEGATIVES = (fanId: number) => `recommend:negatives:${fanId}`;
+const WEEK = 7 * 86_400_000;
+
+function debug(message: string): void { if (import.meta.env.DEV) console.debug(`[bandpass] recommend: ${message}`); }
+
+export class RecommendHub {
+  private chain: Promise<unknown> = Promise.resolve();
+  private pending: { fanId: number; settings: GenerateSettings } | null = null;
+  // The listen log's in-flight play: key, last position, and whether it crossed the seen mark.
+  private playing: { key: string; position: number; seen: boolean } | null = null;
+  private writes = 0;
+
+  constructor(private d: HubDeps) {}
+
+  /** Serialises the hub's work; tests await it. */
+  idle(): Promise<void> { return this.chain.then(() => undefined, () => undefined); }
+  private run(fn: () => Promise<void>): void { this.chain = this.chain.then(fn, fn).catch((e) => debug(`failed: ${(e as Error).name}`)); }
+
+  onFeed(port: PortOut, m: FeedToWorker): boolean {
+    switch (m.type) {
+      case "graphWrite": this.run(() => this.write(m)); return true;
+      case "graphRead": this.run(() => this.read(port, m)); return true;
+      case "generate": this.run(() => this.generate(m.fanId, m.settings)); return true;
+      case "cancelGenerate": this.run(async () => { this.pending = null; await this.d.toOffscreen({ type: "model", command: "cancel" }); this.d.broadcastFeeds({ type: "generateState", state: "cancelled" }); }); return true;
+      case "forget": this.run(() => this.forget()); return true;
+      default: return false;
+    }
+  }
+  /** The offscreen document reconnected (a worker restart or a reload): a Generate in flight is lost, and the tabs must not wait forever. */
+  onOffscreenReset(): void { if (this.pending) { this.pending = null; this.d.broadcastFeeds({ type: "generateState", state: "failed" }); } }
+  onOffscreen(m: { type: string } & Record<string, unknown>): boolean {
+    switch (m.type) {
+      case "modelProgress": this.d.broadcastFeeds({ type: "generateState", state: "running", progress: { done: m.done as number, of: m.of as number } }); return true;
+      case "modelResult": this.run(() => this.finish(m.result as GenerateResultMessage)); return true;
+      case "modelError": this.run(async () => { this.pending = null; this.d.broadcastFeeds({ type: "generateState", state: "failed" }); }); return true;
+      default: return false;
+    }
+  }
+
+  /** The player's events, in order; a row is written only for a play that crossed the seen mark. */
+  track(ev: TrackEvent): void {
+    const p = this.playing;
+    if (ev.kind === "tick") {
+      if (p && p.key === ev.key) { p.position = ev.position; return; }
+      if (p?.seen) this.log(p.key, p.position, "skipped");
+      this.playing = { key: ev.key, position: ev.position, seen: false };
+      return;
+    }
+    if (ev.kind === "seen") {
+      if (p && p.key === ev.key) p.seen = true; else this.playing = { key: ev.key, position: 0, seen: true };
+      // A play past the seen mark is an engagement: its buyers join the graph at the pass's next tick (AC-3).
+      if (ev.fanId !== undefined) this.run(() => noteEngaged(ev.fanId!, ev.key, this.d.now()).catch(() => undefined));
+      return;
+    }
+    if (p && p.key === ev.key) { if (p.seen) this.log(p.key, p.position, "ended"); this.playing = null; }
+  }
+  private log(key: string, seconds: number, outcome: ListenRow["outcome"]): void {
+    const row: ListenRow = { key, at: this.d.now(), seconds: Math.max(0, Math.round(seconds)), outcome };
+    this.run(async () => { const s = await this.d.store(); await s.putListen(row, { cap: SCHEDULER.listenCap, maxAgeMs: SCHEDULER.listenMaxAgeMs }); });
+  }
+
+  private async write(m: Extract<FeedToWorker, { type: "graphWrite" }>): Promise<void> {
+    const s = await this.d.store();
+    if (m.items?.length) await s.putItems(m.items);
+    for (const f of m.fans ?? []) await s.putFan(f);
+    if (m.fanImages?.length) {
+      // A photo id for a fan already in the graph: patched in place, nothing new written for fans the graph does not hold.
+      const rows = await s.getFans(m.fanImages.map((f) => f.fanId));
+      for (const row of rows) { const img = m.fanImages.find((f) => f.fanId === row.fanId)?.imageId; if (img && row.imageId !== img) await s.putFan({ ...row, imageId: img }); }
+    }
+    if (m.fetch) await s.putFetch(m.fetch.fanId, m.fetch.fetchedAt, m.fetch.state);
+    if (m.fans?.length) {
+      // The cap by a count, the byte sweep every twenty-fifth fan write: both scan the store, neither needs to run per fan.
+      this.writes += m.fans.length;
+      const { fans } = await s.counts();
+      const capped = m.fanCap !== undefined && fans > m.fanCap ? await s.capFans(m.fanCap) : [];
+      const every = this.d.sweepEvery ?? 25;
+      const gone = this.writes >= every ? await s.sweep(this.d.budgetBytes ?? SCHEDULER.graphBudgetBytes) : [];
+      if (this.writes >= every) this.writes = 0;
+      if (capped.length || gone.length) debug(`evicted ${capped.length + gone.length} fans`);
+    }
+  }
+  private async read(port: PortOut, m: Extract<FeedToWorker, { type: "graphRead" }>): Promise<void> {
+    const s = await this.d.store();
+    const out: WorkerToFeed = { type: "graph", requestId: m.requestId };
+    if (m.kind === "fetchStates") out.fetchStates = await s.allFetches();
+    else if (m.kind === "fans") out.fans = (await s.allFans()).map((f) => ({ fanId: f.fanId, shared: f.shared, fetchedAt: f.fetchedAt, source: f.source }));
+    else out.counts = await s.counts();
+    try { port.postMessage(out); } catch { /* tab gone */ }
+  }
+  private async negatives(fanId: number): Promise<{ items: string[]; fans: number[] }> {
+    try { const p = Negatives.safeParse((await browser.storage.local.get(NEGATIVES(fanId)))[NEGATIVES(fanId)]); return p.success ? { items: p.data.items, fans: p.data.fans } : { items: [], fans: [] }; } catch { return { items: [], fans: [] }; }
+  }
+  /** The graph, 003's buyer lists, the person's collection and the negatives, as the model reads them. */
+  private async snapshot(fanId: number): Promise<SnapshotMessage> {
+    const s = await this.d.store();
+    const c = await readCollection(fanId, this.d.now());
+    const buyers: Record<string, number[]> = {};
+    for (const [k, v] of await allCollectors(this.d.now())) buyers[k] = v.fanIds;
+    const fans = (await s.allFans()).map((f) => ({ fanId: f.fanId, ...(f.slug ? { slug: f.slug } : {}), items: f.items, ...(f.total !== undefined ? { total: f.total } : {}) }));
+    const items: SnapshotMessage["items"] = {};
+    for (const i of await s.allItems()) items[i.key] = { key: i.key, type: i.type, id: i.id, bandId: i.bandId, artId: i.artId, title: i.title, artist: i.artist, supporters: i.supporters, ...(i.releasedAt !== undefined ? { releasedAt: i.releasedAt } : {}) };
+    return { fanId, owned: c?.owned ?? [], purchasedAt: c?.purchasedAt ?? {}, wished: c?.wishlisted ?? [], followed: c?.following ?? [], negatives: await this.negatives(fanId), buyers, fans, items };
+  }
+  /** The listen log's look-forward: a week after a play, was the item wishlisted or bought? Once per row, no call. */
+  private async lookForward(fanId: number, s: GraphStore): Promise<void> {
+    const c = await readCollection(fanId, this.d.now()); if (!c) return;
+    const owned = new Set(c.owned), wished = new Set(c.wishlisted); const now = this.d.now();
+    for (const row of await s.listens(0)) {
+      if (row.checkedAt !== undefined || now - row.at < WEEK) continue;
+      await s.updateListen({ ...row, checkedAt: now, followed: owned.has(row.key) ? "purchase" : wished.has(row.key) ? "wishlist" : "none" });
+    }
+  }
+  private async generate(fanId: number, settings: GenerateSettings): Promise<void> {
+    const s = await this.d.store();
+    await this.lookForward(fanId, s).catch(() => undefined);
+    const snapshot = await this.snapshot(fanId);
+    this.pending = { fanId, settings };
+    this.d.broadcastFeeds({ type: "generateState", state: "running" });
+    await this.d.toOffscreen({ type: "model", command: "generate", snapshot, settings, now: this.d.now(), seed: this.d.now() % 2_147_483_647 });
+  }
+  private async finish(result: GenerateResultMessage): Promise<void> {
+    const p = this.pending; if (!p) return;
+    this.pending = null;
+    const s = await this.d.store();
+    const fans = await s.allFans();
+    const extendedAt = fans.reduce((m, f) => Math.max(m, f.fetchedAt), 0) || this.d.now();
+    // A card's catalogue fields: the graph's item store, else the feed's release cache (the feed's own items are the whole universe until fan pages land).
+    const items = new Map((await s.getItems(result.releases.map((r) => r.key))).map((i) => [i.key, i]));
+    // Else the walk store (003's reduced stories: ids and art, no titles): enough for the block to ask the release and draw the card once it lands.
+    const walked = new Map<string, { bandId: number; artId: number; type: "a" | "t"; id: number }>();
+    try { for (const w of (await readWalk(p.fanId)).stories) if (!walked.has(w.key)) walked.set(w.key, { bandId: w.bandId, artId: w.artId, type: w.itemType, id: w.itemId }); } catch { /* none */ }
+    const releases = await Promise.all(result.releases.map(async (r) => {
+      const i = items.get(r.key);
+      if (i) return { ...r, item: { type: i.type, id: i.id, bandId: i.bandId, artId: i.artId, title: i.title, artist: i.artist, supporters: i.supporters } };
+      const supporters = (await getCollectors(r.key, this.d.now()).catch(() => null))?.total ?? 0;
+      const rel = await getRelease(r.key, this.d.now()).catch(() => null);
+      if (rel) return { ...r, item: { type: rel.type, id: rel.id, bandId: rel.bandId, artId: rel.artId, title: rel.title, artist: rel.artist, supporters } };
+      const w = walked.get(r.key);
+      if (w) return { ...r, item: { type: w.type, id: w.id, bandId: w.bandId, artId: w.artId, title: "", artist: "", supporters } };
+      // Else the buyer list itself, when it kept the item's band: ids alone, and the feed asks for the release.
+      const c = await getCollectors(r.key, this.d.now()).catch(() => null);
+      if (c?.bandId !== undefined) return { ...r, item: { type: r.key[0] as "a" | "t", id: Number(r.key.slice(1)) || 0, bandId: c.bandId, artId: 0, title: "", artist: "", supporters } };
+      return r;
+    }));
+    // A person card plays their known purchases: the catalogue of each fan's page items, from the item store.
+    const fanRows = new Map((await s.getFans(result.fans.map((f) => f.fanId))).map((r) => [r.fanId, r]));
+    const fanItems = await Promise.all(result.fans.map(async (f) => {
+      const rows = await s.getItems(f.items.slice(0, 20));
+      const img = fanRows.get(f.fanId)?.imageId;
+      return { ...f, ...(img ? { imageId: img } : {}), items: rows.map((i) => ({ key: i.key, type: i.type, id: i.id, bandId: i.bandId, artId: i.artId, title: i.title, artist: i.artist })) };
+    }));
+    const lists = (await allCollectors(this.d.now())).size;
+    const record = { v: 1, generatedAt: this.d.now(), settings: p.settings, graph: { fans: result.graph.fans, items: result.graph.items, lists, extendedAt }, score: result.score, releases, fans: fanItems };
+    try { await browser.storage.local.set({ [RESULT(p.fanId)]: record }); } catch (e) { debug(`result write failed: ${(e as Error).name}`); }
+    this.d.broadcastFeeds({ type: "generateState", state: "done" });
+  }
+  /** Forget (AC-5): the graph, every `recommend:` key and the rate-limit events; says what it freed. */
+  private async forget(): Promise<void> {
+    this.pending = null;
+    const s = await this.d.store();
+    let bytes = await s.bytes().catch(() => 0);
+    // The switches go off first, so a pass in flight is cancelled by its own settings subscription before the stores empty.
+    try { await setRecommend({ on: false, explore: "normal" }); } catch { /* settings gone */ }
+    try {
+      const all = await browser.storage.local.get(null);
+      // The buyer lists too: the pass is what filled them (security review 2026-09-10 night; AC-5 promises every key of the feature).
+      const keys = Object.keys(all).filter((k) => k.startsWith("recommend:") || k.startsWith("collectors:") || k === "ratelimit" || k === "pass");
+      for (const k of keys) bytes += k.length + JSON.stringify(all[k] ?? null).length;
+      if (keys.length) await browser.storage.local.remove(keys);
+    } catch (e) { debug(`forget keys failed: ${(e as Error).name}`); }
+    await s.forget();
+    this.d.broadcastFeeds({ type: "forgotten", bytes });
+    this.d.broadcastPopups?.({ type: "forgotten", bytes });
+  }
+}

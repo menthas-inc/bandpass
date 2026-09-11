@@ -3,6 +3,9 @@
 import { defineBackground } from "wxt/utils/define-background";
 import { browser } from "wxt/browser";
 import { PlayerWorker } from "@/src/worker/player";
+import { RecommendHub } from "@/src/worker/recommend";
+import { GraphStore } from "@/src/recommend/graphStore";
+import { OFFSCREEN_REASONS } from "@/src/messages";
 
 const OFFSCREEN_URL = "/offscreen.html";
 let creating: Promise<void> | null = null;
@@ -21,7 +24,7 @@ async function ensureOffscreen(): Promise<void> {
     // A createDocument that never settles would otherwise hold every later call on this one promise for the
     // worker's whole life (usability run 1, 2026-09-09: twenty minutes with nothing answering). Ten seconds, then
     // the document is closed if it exists and the next call starts afresh.
-    const create = offscreen.createDocument({ url: OFFSCREEN_URL, reasons: ["AUDIO_PLAYBACK"], justification: "Plays Bandcamp streams across page navigations" })
+    const create = offscreen.createDocument({ url: OFFSCREEN_URL, reasons: [...OFFSCREEN_REASONS], justification: "Plays Bandcamp streams across page navigations and runs the recommendations model in a worker" })
       .catch((e: unknown) => { if (!/already exists|single offscreen/i.test(String(e))) throw e; });
     let timer: ReturnType<typeof setTimeout> | null = null;
     const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("offscreen document did not start in time")), 10_000); });
@@ -40,6 +43,10 @@ async function closeOffscreen(): Promise<void> {
 
 export default defineBackground(() => {
   const worker = new PlayerWorker({ ownId: browser.runtime.id, ensureOffscreen, closeOffscreen });
+  // 009: the graph store opens once per worker life; the hub routes through the player's ports.
+  let graph: Promise<GraphStore> | null = null;
+  const store = () => (graph ??= GraphStore.open().catch((e) => { graph = null; throw e; }));
+  worker.attachRecommend(new RecommendHub({ store, toOffscreen: (m) => worker.sendOffscreen(m), broadcastFeeds: (m) => worker.sendFeeds(m), broadcastPopups: (m) => worker.sendPopups(m), now: Date.now }));
   browser.runtime.onConnect.addListener((port) => worker.accept(port as unknown as Parameters<PlayerWorker["accept"]>[0]));
   // A new browser session gets a new id; stores that must not outlive the session compare against it (005).
   try { browser.runtime.onStartup.addListener(() => { void worker.onStartup(); }); } catch { /* not in this runtime */ }

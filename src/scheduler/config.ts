@@ -7,7 +7,7 @@ export const SCHEDULER = {
   /** The interval when the next task is the person's (priority 1 or better: cards on screen, the grids, a Rebuild's own asks); tweak 2026-09-09. */
   userIntervalMs: 1_000,
   /** At most this many background requests per rolling hour, walk included. Unmeasured against Bandcamp's 429 line (decisions.md). */
-  hourlyBudget: 600,
+  hourlyBudget: 1000,
   /** A tab holds the executor lease this long; an older lease may be taken over. */
   leaseMs: 15_000,
   /** Queue cap; the lowest priority is dropped first. Fits a render cap of supporters tasks plus their albums. */
@@ -40,4 +40,25 @@ export const SCHEDULER = {
   loadStallMs: 15_000,
   /** 003: the seen rule, in seconds of playback (ten until 2026-09-09; three since, the person's call). */
   seenAfterSeconds: 3,
+  /** 009: the recommendations pass, the person's call (2026-09-10): five seconds, and the hour's last 200 stay for on-screen work. */
+  recommendIntervalMs: 5_000,
+  passReserve: 200,
+  /** 009: a fan's page is asked again after thirty days; a private or moved answer waits ninety. */
+  fanFreshMs: 30 * 24 * 3_600_000,
+  fanNoDataMs: 90 * 24 * 3_600_000,
+  /** 009: the listen log's bounds. */
+  listenCap: 5_000,
+  listenMaxAgeMs: 180 * 24 * 3_600_000,
+  /** 009: under this many fans the block calls its list early. */
+  recommendEarlyFans: 100,
+  /** 009: the graph's byte budget; over it whole fans go, fewest shared first, down to 80 percent. */
+  graphBudgetBytes: 30 * 1024 * 1024,
+  graphFollowedPerFan: 10,
+  /** 009 AC-3a: the Exploration levels, each a combination of the pass's limits; nothing in the pass reads a literal. */
+  recommendExplore: {
+    light: { fanCap: 1_000, perItem: 5, followed: 0, close: Infinity },
+    normal: { fanCap: 5_000, perItem: 15, followed: 10, close: 3 },
+    wide: { fanCap: 15_000, perItem: 30, followed: 10, close: 2 },
+  },
 } as const;
+export type ExploreLevel = keyof typeof SCHEDULER.recommendExplore;

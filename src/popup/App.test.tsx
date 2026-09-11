@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { App, describeTab } from "./App";
-import { getSettings, setEnabled } from "../storage/settings";
+import { getSettings, setEnabled, setRecommend } from "../storage/settings";
+import { SCHEDULER } from "../scheduler/config";
 
 describe("describeTab", () => {
   it.each([
@@ -124,5 +125,55 @@ describe("App background row", () => {
     fireEvent.click(sw);
     await waitFor(async () => expect((await getSettings()).background).toBe(false));
     await waitFor(() => expect(screen.getByText("Background · off")).toBeTruthy());
+  });
+});
+
+describe("App recommendations (009 AC-1, AC-5, AC-13)", () => {
+  beforeEach(() => fakeBrowser.reset());
+  afterEach(cleanup);
+  it("renders one Recommendations switch, off by default, and writes it; the storage line carries the pass's progress", async () => {
+    await fakeBrowser.storage.local.set({ pass: { holder: "a", heartbeatAt: Date.now(), startedAt: 1, fanId: 9, kind: "recommend", progress: { phase: "buyers", calls: 84, fans: 0, buyers: { done: 312, of: 1916 } } } });
+    render(<App queryPageState={async () => undefined} querySchedulerStatus={async () => ({ kind: "idle" })} queryQueueLength={async () => 0} queryStorageBytes={async () => 1_234_567} queryHasTab={async () => true} connectPlayer={() => null} />);
+    const sw = await screen.findByRole("switch", { name: "Recommendations" });
+    expect((sw as HTMLInputElement).checked).toBe(false);
+    expect(screen.queryByRole("switch", { name: "Show recommendations" })).toBeNull();
+    fireEvent.click(sw);
+    await waitFor(async () => expect(await getSettings()).toMatchObject({ recommend: true }));
+    await waitFor(() => expect(screen.getByText("Recommendations · collecting buyer lists · 312 of 1,916")).toBeTruthy());
+  });
+  it("Forget asks inline with the size, sends the command on confirm, and says what it freed; Cancel keeps everything", async () => {
+    const forgotten: Array<() => void> = [];
+    const port = { postMessage: vi.fn(), onMessage: { addListener: (cb: (m: unknown) => void) => { forgotten.push(() => cb({ type: "forgotten", bytes: 12_400_000 })); } }, disconnect: () => undefined };
+    // Forget is offered only once Recommendations has been on (UX review 2026-09-10 night).
+    await setRecommend({ on: true, explore: "normal" });
+    render(<App queryPageState={async () => undefined} connectPlayer={() => port as never} queryGraphBytes={async () => 12_400_000} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Forget collected data" }));
+    expect(await screen.findByText("Forget 11.8 MB of collected data?")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByText("Forget 11.8 MB of collected data?")).toBeNull();
+    expect(port.postMessage).not.toHaveBeenCalledWith({ type: "forget" });
+    fireEvent.click(screen.getByRole("button", { name: "Forget collected data" }));
+    fireEvent.click(screen.getByRole("button", { name: "Forget" }));
+    expect(port.postMessage).toHaveBeenCalledWith({ type: "forget" });
+    for (const f of forgotten) f();
+    await waitFor(() => expect(screen.getByText("Freed 11.8 MB")).toBeTruthy());
+  });
+  it("has its own Recommendations line: the limit when reached, the progress while running, nothing while off", async () => {
+    await fakeBrowser.storage.local.set({ settings: { enabled: true, background: true, recommend: true, recommendExplore: "normal" }, "recommend:driver": { state: "waiting", reason: "budget", until: Date.now() + 3_600_000, at: Date.now() } });
+    const { unmount } = render(<App queryPageState={async () => undefined} querySchedulerStatus={async () => ({ kind: "idle" })} queryQueueLength={async () => 0} queryStorageBytes={async () => 1_234_567} queryHasTab={async () => true} connectPlayer={() => null} />);
+    await waitFor(() => expect(screen.getByText(new RegExp(`^Recommendations · limit reached: the hour's ${SCHEDULER.hourlyBudget - SCHEDULER.passReserve} calls are spent; collecting resumes at \\d\\d:\\d\\d$`))).toBeTruthy());
+    expect(screen.getByText("Storage · 1.2 MB · queue empty")).toBeTruthy();
+    unmount();
+    await fakeBrowser.storage.local.set({ "recommend:driver": { state: "running", at: Date.now() }, pass: { holder: "a", heartbeatAt: Date.now(), startedAt: 1, fanId: 9, kind: "recommend", progress: { phase: "fans", calls: 40, fans: 7 } } });
+    render(<App queryPageState={async () => undefined} connectPlayer={() => null} />);
+    await waitFor(() => expect(screen.getByText("Recommendations · collecting fan pages · 7 so far")).toBeTruthy());
+  });
+  it("shows the last rate-limit event until dismissed", async () => {
+    await fakeBrowser.storage.local.set({ ratelimit: { events: [{ at: Date.UTC(2026, 8, 10, 17, 42), kind: "429", runsInHour: 412, intervalMs: 5_000, pass: "recommend" }] } });
+    render(<App queryPageState={async () => undefined} connectPlayer={() => null} />);
+    const line = await screen.findByText(/Bandcamp asked us to slow down/);
+    expect(line.textContent).toContain("412 calls that hour");
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    await waitFor(() => expect(screen.queryByText(/Bandcamp asked us to slow down/)).toBeNull());
   });
 });

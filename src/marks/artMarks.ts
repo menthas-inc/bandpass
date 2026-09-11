@@ -38,6 +38,9 @@ export interface ArtMarksDeps {
   onPlayingChange?(cb: () => void): () => void;
   /** The sidebar's tiles (004 AC-20): they get the playing cover only, never a task on their account. */
   tiles?(): StoryCard[];
+  /** 009 slice 0: the Fans like you reason for a story key, on the supporters note; `onReasonsChange` fires when the set changes. */
+  reason?(key: string): string | undefined;
+  onReasonsChange?(cb: () => void): () => void;
 }
 
 function debug(message: string): void {
@@ -59,11 +62,11 @@ export function startArtMarks(doc: Document, deps: ArtMarksDeps): () => void {
   // An item the person owns is not a purchase to weigh: no buyer list for it, nor for its album (an album still gets its release task for the track count).
   const tasksFor = (card: StoryCard, priority: number, owned: Set<string> | null): Task[] => {
     const out: Task[] = [];
-    if (!owned?.has(card.key)) out.push({ kind: "collectors", tralbumType: card.type, tralbumId: card.tralbumId, priority });
+    if (!owned?.has(card.key)) out.push({ kind: "collectors", tralbumType: card.type, tralbumId: card.tralbumId, priority, bandId: card.bandId });
     if (card.type === "a") out.push({ kind: "release", tralbumType: "a", tralbumId: card.tralbumId, bandId: card.bandId, priority });
     else {
       const albumId = deps.info.albumIdOf(card.key);
-      if (albumId && !owned?.has(card.key) && !owned?.has(`a${albumId}`)) out.push({ kind: "collectors", tralbumType: "a", tralbumId: albumId, priority });
+      if (albumId && !owned?.has(card.key) && !owned?.has(`a${albumId}`)) out.push({ kind: "collectors", tralbumType: "a", tralbumId: albumId, priority, bandId: card.bandId });
     }
     return out;
   };
@@ -161,7 +164,7 @@ export function startArtMarks(doc: Document, deps: ArtMarksDeps): () => void {
     originalOrder.clear();
   };
 
-  const notes = new Map<string, { host: HTMLElement; root: Root; last: number }>();
+  const notes = new Map<string, { host: HTMLElement; root: Root; last: string }>();
   const unmountNote = (id: string) => {
     const n = notes.get(id);
     if (!n) return;
@@ -172,11 +175,13 @@ export function startArtMarks(doc: Document, deps: ArtMarksDeps): () => void {
   const noteFor = (card: StoryCard, supporters: number | undefined, following: number | undefined) => {
     const id = card.key + "@" + card.fanId;
     const more = following !== undefined && following > 1 ? following : 0;
-    const sig = (supporters ?? -1) * 10_000 + more;
+    const reason = deps.reason?.(card.key);
+    const sig = `${supporters ?? -1}:${more}:${reason ?? ""}`;
     const existing = notes.get(id);
-    if ((supporters === undefined && !more) || !card.supportedBy) { if (existing) unmountNote(id); return; }
+    if ((supporters === undefined && !more && !reason) || !card.supportedBy) { if (existing) unmountNote(id); return; }
+    const props = { supporters, following: more || undefined, ...(reason ? { reason } : {}) };
     if (existing && existing.host.isConnected && card.supportedBy.contains(existing.host)) {
-      if (existing.last !== sig) { existing.last = sig; flushSync(() => existing.root.render(createElement(SupportersNote, { supporters, following: more || undefined }))); }
+      if (existing.last !== sig) { existing.last = sig; flushSync(() => existing.root.render(createElement(SupportersNote, props))); }
       return;
     }
     if (existing) unmountNote(id);
@@ -184,7 +189,7 @@ export function startArtMarks(doc: Document, deps: ArtMarksDeps): () => void {
     host.setAttribute("data-bandpass", "supporters-note");
     const root = createRoot(host.attachShadow({ mode: "open" }));
     notes.set(id, { host, root, last: sig });
-    flushSync(() => root.render(createElement(SupportersNote, { supporters, following: more || undefined })));
+    flushSync(() => root.render(createElement(SupportersNote, props)));
     // Between Bandcamp's header line and its thumbs; after the header when it is there, first otherwise.
     if (card.supportedByHeader && card.supportedByHeader.parentElement === card.supportedBy) card.supportedByHeader.after(host);
     else card.supportedBy.prepend(host);
@@ -280,6 +285,7 @@ export function startArtMarks(doc: Document, deps: ArtMarksDeps): () => void {
   }
   const onData = debounce(() => void scan(), deps.dataDebounceMs ?? 1_500);
   cleanups.push(deps.onDataChange(onData));
+  if (deps.onReasonsChange) cleanups.push(deps.onReasonsChange(() => void scan()));
   if (deps.onPlayingChange) cleanups.push(deps.onPlayingChange(() => void scan()));
   cleanups.push(() => onData.cancel());
   if (io) cleanups.push(() => io.disconnect());

@@ -133,11 +133,12 @@ export class PlayerClient {
   }
 
   /** The person pressed play on a card: build the run from `source` (the story list by default), fetch the item, send it. */
-  async play(card: StoryCard, source: StoryCard[] = this.d.cards(), opts: { expand?: boolean; startTrackId?: number } = {}): Promise<void> {
+  /** `anyTrack`: cards whose track is not known yet stay in the run and play from their first streamable track (the recommendations). */
+  async play(card: StoryCard, source: StoryCard[] = this.d.cards(), opts: { expand?: boolean; startTrackId?: number; anyTrack?: boolean } = {}): Promise<void> {
     debug(`play pressed on ${card.key} (track ${card.featuredTrackId})`);
     const cur = this.view?.current;
     if (cur && cur.storyKey === card.key && this.view) { this.command({ command: this.view.playing ? "pause" : "resume" }); return; }
-    const run = buildRun(source, card, 800, { window: Boolean(opts.expand) });
+    const run = buildRun(source, card, 800, { window: Boolean(opts.expand), ...(opts.anyTrack ? { anyTrack: true } : {}) });
     if (!run) { debug("no run"); this.d.onNote?.("Nothing to play on this card"); return; }
     const t0 = Date.now();
     const r = await this.release(card.type, card.tralbumId, card.bandId);

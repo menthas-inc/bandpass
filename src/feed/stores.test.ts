@@ -3,7 +3,7 @@ import { fakeBrowser } from "wxt/testing/fake-browser";
 import { SCHEDULER } from "../scheduler/config";
 import { DEFAULT_SELECTION, getSelection, isDefaultSelection, onSelectionChanged, setSelection } from "./selectionStore";
 import { appendWalk, readWalk, toWalked, type WalkedStory } from "./walkStore";
-import { getCollectors, putCollectors, unionCollectors } from "./collectorsStore";
+import { allCollectors, getCollectors, putCollectors, unionCollectors } from "./collectorsStore";
 import { markAllSeen, markSeen, readSeen, replaceSeen } from "./seenStore";
 import type { Story } from "../host/stories";
 
@@ -70,6 +70,20 @@ describe("walk store (AC-6, AC-18)", () => {
 });
 
 describe("collectors store (AC-12)", () => {
+  it("keeps the item's band with its list when given, and reads it back (009)", async () => {
+    await putCollectors("a7", { fanIds: [1], total: 1, complete: true }, 1_000, 4242);
+    expect((await getCollectors("a7", 1_000))?.bandId).toBe(4242);
+    await putCollectors("a8", { fanIds: [1], total: 1, complete: true }, 1_000);
+    expect((await getCollectors("a8", 1_000))?.bandId).toBeUndefined();
+  });
+  it("reads every stored list at once, skipping expired ones (009 AC-20)", async () => {
+    const now = 1_000_000_000;
+    await putCollectors("t1", { fanIds: [1, 2], total: 2, complete: true }, now);
+    await putCollectors("a20", { fanIds: [2, 3], total: 3, complete: false }, now - SCHEDULER.collectorsTtlMs - 1);
+    const all = await allCollectors(now);
+    expect([...all.keys()]).toEqual(["t1"]);
+    expect(all.get("t1")!.fanIds).toEqual([1, 2]);
+  });
   beforeEach(() => fakeBrowser.reset());
   it("round-trips a record with timestamps, expires after the window, and unions track with album", async () => {
     const now = 1_000_000;

@@ -7,6 +7,7 @@
 /* Brand color */
 --bp-ochre:#BA7517;--bp-ochre-light:#EF9F27;--bp-ink:#2C2C2A;--bp-paper:#F1EFE8;--bp-muted:#5F5E5A;
 --bp-passband:rgba(186,117,23,0.22);--bp-passband-soft:rgba(186,117,23,0.09);--bp-hairline:rgba(186,117,23,0.38);
+--bp-recs:#3D7A57;--bp-recs-light:#BFD9C8;--bp-recs-ground:#F5FAF7;--bp-recs-passband:rgba(61,122,87,0.22);--bp-recs-passband-soft:rgba(61,122,87,0.09);--bp-recs-hairline:rgba(61,122,87,0.38);--bp-recs-rule:rgba(61,122,87,0.16);
 --bp-on-ink:#9a978f;--bp-rule-ink:rgba(241,239,232,0.12);--bp-rule-ochre:rgba(186,117,23,0.16);
 /* Brand type */
 --bp-font-wordmark:"Inter Tight",Inter,"Helvetica Neue",Helvetica,Arial,sans-serif;
@@ -14,11 +15,13 @@
 --bp-font-numeric:"IBM Plex Mono",ui-monospace,"SF Mono",Menlo,monospace;
 --bp-display:500 28px/1.2 var(--bp-font-ui);--bp-h1:500 20px/1.3 var(--bp-font-ui);--bp-body:400 15px/1.5 var(--bp-font-ui);--bp-small:400 13px/1.45 var(--bp-font-ui);--bp-micro:500 11px/1.4 var(--bp-font-ui);
 /* Host page — color */
---host-page:#f0f0f0;--host-card:#ffffff;--host-tagrow:#fcfdfd;--host-rule:#e4e8e8;--host-text:#000000;--host-card-text:#50595a;--host-title:#333333;--host-heading:#3c5a65;--host-link:#0687f5;--host-timestamp:#cccccc;--host-taglabel:#999999;--host-banner:#1f1d1a;
+--host-page:#f0f0f0;--host-card:#ffffff;--host-tagrow:#fcfdfd;--host-rule:#e4e8e8;--host-text:#000000;--host-card-text:#50595a;--host-title:#333333;--host-heading:#3c5a65;--host-link:#0687f5;--host-timestamp:#cccccc;--host-taglabel:#999999;--host-banner:#1f1d1a;--host-dot:#bebebe;--host-art-outline:rgba(0,0,0,0.05);
 /* Host page — type and metrics */
 --host-font:"Helvetica Neue",Helvetica,Arial,sans-serif;
---host-body:400 13px/16px var(--host-font);--host-story:400 14px/17px var(--host-font);--host-item:700 12px/14px var(--host-font);--host-meta:400 12px/14px var(--host-font);--host-stamp:400 11px/20px var(--host-font);
+--host-body:400 13px/16px var(--host-font);--host-story:400 14px/17px var(--host-font);--host-item:700 14px/16px var(--host-font);--host-meta:400 12px/14px var(--host-font);--host-stamp:400 11px/20px var(--host-font);--host-action:700 14px/17px var(--host-font);--host-deets-header:400 13px/16px var(--host-font);
 --host-container:975px;--host-stories-col:645px;--host-card-w:595px;--host-sidebar:290px;--host-gutter:40px;--host-card-pad:15px;--host-card-gap:15px;--host-art:300px;--host-menubar:53px;--host-radius:0;
+/* Host page — the story card's inner measurements (fan_dash.css, 2026-09-10) */
+--host-avatar:42px;--host-body-pad-y:10px;--host-title-gap:10px;--host-art-gap:8px;--host-col-gap:30px;--host-play:50px;--host-play-inset:8px;--host-tail-w:7px;--host-tail-h:12px;--host-actions-gap:25px;--host-footer-h:35px;--host-story-gap:20px;--host-thumb:28px;--host-sidebar-follow:#cccccc;
 /* Injection marker */
 --mark-edge:3px;--mark-edge-color:var(--bp-ochre);--mark-glyph:14px;--mark-action:var(--bp-ochre);--mark-ground:#FDFBF6;--mark-border:1px solid var(--bp-hairline);
 /* Kit metrics — measured on the built components; keep in step with kit/theme.js */

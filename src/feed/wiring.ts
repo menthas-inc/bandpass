@@ -5,7 +5,7 @@ import type { PageData } from "../host/pagedata";
 import { findStoryList, findNewReleases, newReleases, isShown } from "../host/feed";
 import { observePlayback } from "../host/player";
 import { startExecutor } from "../scheduler/executor";
-import { clearQueue, enqueue, raise, taskKey } from "../scheduler/queue";
+import { clearQueue, enqueue, raise, status as queueStatus, taskKey, type Task } from "../scheduler/queue";
 import { updateState } from "../scheduler/store";
 import { startArtMarks } from "../marks/artMarks";
 import { fanIdOf, rememberFans } from "./fanDirectory";
@@ -28,12 +28,20 @@ import { startShortcuts } from "../player/shortcuts";
 import type { SchedulerState } from "../scheduler/queue";
 import { stories } from "../host/feed";
 import type { PlayerView, Current } from "../messages";
+import { PORT_FEED } from "../messages";
 import { invalidateCollection } from "./collectionCache";
 import { RailController } from "../rail/controller";
 import { collection } from "./collectionCache";
 import { getCollectorsMany, onCollectorsChanged } from "./collectorsStore";
 import { createFeedInfo } from "./info";
-import { getRelease } from "./releaseCache";
+import { getRelease, onReleasesChanged } from "./releaseCache";
+import { onThumbsChanged, thumbsOf } from "./supportersPreview";
+import { startRecommend, type RecommendHandle } from "../recommend/wiring";
+import { readSeen, onSeenChanged } from "./seenStore";
+import { GraphClient } from "../recommend/client";
+import { collectProgress, onCollectProgress } from "../recommend/collect";
+import { setFanFollowed } from "../host/fan";
+import { setWishlisted as setWishlistedItem } from "../host/wishlist";
 import { markSeen } from "./seenStore";
 import { runTask } from "./tasks";
 import type { Settings } from "../storage/settings";
@@ -49,7 +57,7 @@ export interface FeedDataHooks {
   onDead?(): void;
 }
 
-export function startFeedData(doc: Document, settings: Settings, pageData: PageData, getURL: (p: string) => string = (p) => p, hooks: FeedDataHooks = {}): FeedDataHandles {
+export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" | "background">, pageData: PageData, getURL: (p: string) => string = (p) => p, hooks: FeedDataHooks = {}): FeedDataHandles {
   let background = settings.background;
   let stopExecutor: (() => void) | null = null;
   const holder = holderId();
@@ -92,9 +100,12 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
   /** A Preview press opens the album drawer once its release is in the bar. */
   let drawerFor: string | null = null;
   let bar: BarHandle | null = null;
+  let recommend: RecommendHandle | null = null;
   let wishlistPending = false;
   let wishlistOverride: { key: string; on: boolean } | null = null;
   const currentKey = () => view?.current?.storyKey;
+  /** A wishlist change made elsewhere on the page (a recommendation card) for the playing release: the bar's heart follows (2026-09-10 night). */
+  const noteWishlisted = (key: string, on: boolean) => { if (currentKey() === key) wishlistOverride = { key, on }; void invalidateCollection(fanId).catch(() => undefined); collectionCache = null; refreshCollection(); };
   const wishlisted = () => {
     const key = currentKey(); if (!key) return false;
     if (wishlistOverride?.key === key) return wishlistOverride.on;
@@ -203,7 +214,7 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
     const r = await setWishlisted(item, on, doc).catch(() => ({ ok: false as const }));
     wishlistPending = false;
     if (import.meta.env.DEV) console.debug(`[bandpass] wishlist ${on ? "add" : "remove"} ${item.itemType}: ${r.ok ? "ok" : `failed (${"failure" in r ? r.failure.kind : "thrown"})`}`);
-    if (r.ok) { wishlistOverride = { key: c.storyKey, on }; reflectWishlisted(card?.collect ?? null, on); await invalidateCollection(fanId).catch(() => undefined); collectionCache = null; refreshCollection(); }
+    if (r.ok) { wishlistOverride = { key: c.storyKey, on }; reflectWishlisted(card?.collect ?? null, on); await invalidateCollection(fanId).catch(() => undefined); collectionCache = null; refreshCollection(); recommend?.noteWishlisted(c.storyKey, on); }
     else if (view) { view = { ...view, note: "Could not change the wishlist" }; }
     bar?.setWishlistPending(false);
     if (view) bar?.render(view);
@@ -252,7 +263,12 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
     if (!followedPending) followedPending = collection(fanId).then((c) => { if (c) followed = new Set(c.following); return followed; }).catch(() => null).finally(() => { followedPending = null; });
     return followedPending;
   };
+  // 009 slice 0: the Fans like you reason per story, read from the rail controller once it exists; the controller's render tells the marks to re-scan.
+  let reasonOf: (key: string) => string | undefined = () => undefined;
+  const reasonListeners = new Set<() => void>();
   cleanups.push(startArtMarks(doc, {
+    reason: (key) => reasonOf(key),
+    onReasonsChange: (cb) => { reasonListeners.add(cb); return () => { reasonListeners.delete(cb); }; },
     enqueue: async (task) => { await updateState((s) => (s.queue.some((t) => taskKey(t) === taskKey(task)) ? raise(s, taskKey(task), task.priority) : enqueue(s, task))); },
     getRelease: (key) => getRelease(key),
     getCollectors: (keys) => getCollectorsMany(keys),
@@ -274,7 +290,7 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
     const controller = new RailController({
       doc, list, fanId, holder, newestStoryDate: pageData.newestStoryDate, info,
       playing: playingNow,
-      render: () => { rail?.refresh(); receipt?.refresh(); },
+      render: () => { rail?.refresh(); receipt?.refresh(); for (const cb of reasonListeners) { try { cb(); } catch { /* a mark's own error stays its own */ } } },
       onBusy: (busy) => { rebuilding = busy; if (!busy) void updateState((s) => s).catch(() => undefined); /* wakes the executor */ },
       // After a Rebuild the page has scrolled to the bottom loading cards; go all the way back up.
       scrollToReceipt: () => { try { window.scrollTo(0, 0); } catch { /* fine */ } },
@@ -299,9 +315,50 @@ export function startFeedData(doc: Document, settings: Settings, pageData: PageD
     const onPlayingForRail = () => { const key = view?.current?.storyKey; if (key !== lastPlayingKey) { lastPlayingKey = key; controller.playingChanged(); } };
     viewListeners.add(onPlayingForRail);
     cleanups.push(() => { viewListeners.delete(onPlayingForRail); });
-    rail = mountRail(doc, RailView, (width) => ({ rail: { ...controller.railProps(), width, background: backgroundRow() } }), getURL);
-    receipt = mountReceipt(doc, () => controller.receiptProps(), getURL);
+    // 009 (2026-09-10 rework): the feed's two sources. The rail's tabs, and in the recommendations tab its controls, filters
+    // and footer action, come from the recommend wiring; the receipt belongs to the feed tab only. The block's announcements
+    // ride the rail's live region for a moment.
+    // (declared at the top of startFeedData: the bar's wishlist toggle reaches it too)
+    let recAnnounce: { text: string; at: number } | null = null;
+    const graphClient = new GraphClient(() => browser.runtime.connect({ name: PORT_FEED }) as never);
+    const railProps = (width: number) => {
+      const slice = recommend?.rail();
+      const base = controller.railProps();
+      const announce = recAnnounce && Date.now() - recAnnounce.at < 5_000 ? recAnnounce.text : base.announce;
+      const rail = slice?.recsActive
+        ? { width, background: backgroundRow(), tabs: slice.tabs, recs: slice.recs, accent: slice.accent, applyLabel: slice.applyLabel, applyDisabled: slice.applyDisabled, ...(slice.undo ? { undo: slice.undo } : {}), ...(slice.scanning ? { scanning: slice.scanning } : {}), onApply: slice.onApply, onCancel: slice.onCancel, onReset: slice.onReset, filters: slice.filters, onFilter: slice.onFilter, newOnly: slice.newOnly, newCount: slice.newCount, onNewOnly: slice.onNewOnly, shown: slice.shown, total: slice.total, dirty: slice.dirty }
+        : { ...base, width, background: backgroundRow(), tabs: slice?.tabs ?? null, accent: null, applyLabel: "Rebuild feed" as const };
+      return { rail: { ...rail, ...(announce !== undefined ? { announce } : {}) } };
+    };
+    rail = mountRail(doc, RailView, railProps, getURL);
+    recommend = startRecommend({
+      doc, fanId, getURL,
+      // The run keeps every shown recommendation, loaded or not; each plays from its first track (2026-09-10 night).
+      play: (card, source) => client.play(card, source, { anyTrack: true }), playingKey: () => (view?.current && view.playing ? view.current.storyKey : undefined), releaseUrl: (key) => client.releaseUrl(key),
+      pause: () => client.command({ command: "pause" }),
+      onPlayingChange: (cb) => { viewListeners.add(cb); return () => { viewListeners.delete(cb); }; },
+      getRelease: (key) => getRelease(key), onReleasesChanged: (cb) => onReleasesChanged(cb),
+      enqueueRelease: async (c) => { const task: Task = { kind: "release", tralbumType: c.type, tralbumId: c.tralbumId, bandId: c.bandId, priority: 1 }; await updateState((s) => (s.queue.some((t) => taskKey(t) === taskKey(task)) ? raise(s, taskKey(task), 1) : enqueue(s, task))); },
+      enqueueCollectors: async (c) => { const task: Task = { kind: "collectors", tralbumType: c.type, tralbumId: c.tralbumId, bandId: c.bandId, priority: 1 }; await updateState((s) => (s.queue.some((t) => taskKey(t) === taskKey(task)) ? raise(s, taskKey(task), 1) : enqueue(s, task))); },
+      thumbsOf: (key) => thumbsOf(key), onThumbsChanged: (cb) => onThumbsChanged(cb),
+      bandFollowed: (bandId) => followOverrides.get(bandId) ?? pageData.followingBands[String(bandId)] ?? false,
+      followBand: async (bandId, on) => { const r = await setFollowing({ fanId, bandId }, on, doc).catch(() => ({ ok: false as const })); if (r.ok) followOverrides.set(bandId, r.value); if (import.meta.env.DEV) console.debug(`[bandpass] ${on ? "follow" : "unfollow"} artist (recs): ${r.ok ? `ok (following=${String(r.value)})` : "failed"}`); return r.ok ? r.value : null; },
+      queueStatus: async () => { const s = await readState(); return { status: queueStatus(s, Date.now()), ...(s.last ? { last: s.last } : {}) }; },
+      cart: { add: (item) => cart.add(item), inCart: (key) => cart.inCart(key), pending: (key) => cart.pending(key) },
+      // A wishlist press on a recommendation card reaches the bar's heart when that release plays (2026-09-10 night).
+      wishlist: async (item, on) => { const r = await setWishlistedItem(item, on, doc); if (r.ok) noteWishlisted(`${item.itemType}${item.itemId}`, on); return r; },
+      follow: (target, on) => setFanFollowed(target, on, doc),
+      client: graphClient,
+      announce: (text) => { recAnnounce = { text, at: Date.now() }; rail?.refresh(); },
+      onRailChange: () => { rail?.refresh(); receipt?.refresh(); },
+      collecting: collectProgress, onCollecting: onCollectProgress,
+      seen: () => readSeen(fanId), onSeenChanged: (cb) => onSeenChanged(fanId, cb),
+    });
+    cleanups.push(() => { recommend?.stop(); recommend = null; graphClient.close(); });
+    // In the Recommendations tab the same mount, above "Fan Activity", carries that tab's one line in moss (2026-09-10 night).
+    receipt = mountReceipt(doc, () => { const r = recommend?.rail(); return r?.recsActive ? r.receipt : controller.receiptProps(); }, getURL);
     void controller.start().catch((e) => { if (import.meta.env.DEV) console.debug(`[bandpass] rail start failed: ${(e as Error).name}: ${(e as Error).message}`); });
+    reasonOf = (key) => controller.reasonFor(key);
     cleanups.push(() => { controller.stop(); rail?.unmount(); receipt?.unmount(); });
     // Bandcamp's own player: its plays still mark seen unless Bandpass owns play; and when it starts, Bandpass pauses.
     cleanups.push(observePlayback(doc, (key) => { void markSeen(fanId, key, Math.floor(Date.now() / 1000)).catch(() => undefined); }, {

@@ -1,0 +1,28 @@
+{
+  "note": "Hand-built 2026-09-10 from the observed shape in research/fan/FAN_REFERENCE.md (POST /api/fancollection/1/collection_items for another fan, count 5; the live answer was not saved). Items carry the fields the adapter names plus a few it must drop (item_url, band_image_id); one item is private. Identifiers are placeholders: the page fan is 1000001, tokens are placeholders.",
+  "ok": {
+    "items": [
+      { "fan_id": 1000001, "item_id": 1578305624, "item_type": "album", "tralbum_id": 1578305624, "tralbum_type": "a", "album_id": null, "band_id": 1101871858, "item_title": "Vagali EP", "band_name": "Sindh", "item_art_id": 3121170563, "also_collected_count": 133, "purchased": "05 Sep 2026 23:25:18 GMT", "added": "05 Sep 2026 23:25:18 GMT", "updated": "05 Sep 2026 23:25:18 GMT", "is_private": false, "genre_id": 10, "hidden": null, "why": null, "item_url": "https://sindh.bandcamp.com/album/vagali-ep", "band_image_id": 12, "num_streamable_tracks": 4, "is_purchasable": true, "is_preorder": false, "has_digital_download": true },
+      { "fan_id": 1000001, "item_id": 1148443452, "item_type": "track", "tralbum_id": 1148443452, "tralbum_type": "t", "album_id": 3272020696, "band_id": 2660987452, "item_title": "Essence", "band_name": "Ana Fable", "item_art_id": 2977105690, "also_collected_count": 41, "purchased": "02 Sep 2026 11:04:00 GMT", "added": "02 Sep 2026 11:04:00 GMT", "updated": "02 Sep 2026 11:04:00 GMT", "is_private": false, "genre_id": 10, "hidden": null, "why": null, "item_url": "https://anafable.bandcamp.com/track/essence", "band_image_id": 13 },
+      { "fan_id": 1000001, "item_id": 2456807400, "item_type": "album", "tralbum_id": 2456807400, "tralbum_type": "a", "album_id": null, "band_id": 3456789012, "item_title": "Private Press", "band_name": "Nobody", "item_art_id": 1111111111, "also_collected_count": 2, "purchased": "01 Sep 2026 08:00:00 GMT", "added": "01 Sep 2026 08:00:00 GMT", "updated": "01 Sep 2026 08:00:00 GMT", "is_private": true, "genre_id": 10, "hidden": null, "why": null },
+      { "fan_id": 1000001, "item_id": 1989708699, "item_type": "album", "tralbum_id": 1989708699, "tralbum_type": "a", "album_id": null, "band_id": 4567890123, "item_title": "Split Ends", "band_name": "Hunter Opera", "item_art_id": 2222222222, "also_collected_count": 810, "purchased": "31 Aug 2026 19:30:00 GMT", "added": "31 Aug 2026 19:30:00 GMT", "updated": "31 Aug 2026 19:30:00 GMT", "is_private": false, "genre_id": 3, "hidden": null, "why": null },
+      { "fan_id": 1000001, "item_id": 965592128, "item_type": "album", "tralbum_id": 965592128, "tralbum_type": "a", "album_id": null, "band_id": 5678901234, "item_title": "Unparseable Date", "band_name": "Odd", "item_art_id": 3333333333, "also_collected_count": 9, "purchased": "sometime", "added": "sometime", "updated": "sometime", "is_private": false, "genre_id": 3, "hidden": null, "why": null }
+    ],
+    "item_lookup": { "1148443452": { "item_type": "t", "purchased": true } },
+    "last_token": "1756600000:965592128:a::",
+    "more_available": true,
+    "collectors": {},
+    "purchase_infos": {},
+    "redownload_urls": {},
+    "tracklists": { "t1148443452": [ { "id": 1148443452, "title": "Essence", "track_number": 1, "duration": 240.0, "artist": "Ana Fable", "file": {} } ] }
+  },
+  "allPrivate": {
+    "items": [
+      { "fan_id": 1000002, "item_id": 11, "item_type": "album", "tralbum_id": 11, "tralbum_type": "a", "band_id": 12, "item_title": "Hidden", "band_name": "Hidden", "item_art_id": 13, "also_collected_count": 1, "purchased": "01 Sep 2026 08:00:00 GMT", "is_private": true }
+    ],
+    "item_lookup": {}, "last_token": "1756600000:11:a::", "more_available": false, "collectors": {}, "purchase_infos": {}, "redownload_urls": {}, "tracklists": {}
+  },
+  "empty": { "items": [], "item_lookup": {}, "last_token": null, "more_available": false, "collectors": {}, "purchase_infos": {}, "redownload_urls": {}, "tracklists": {} },
+  "moved": { "items": "nope" },
+  "errorEnvelope": { "error": true, "error_message": "fan not found" }
+}

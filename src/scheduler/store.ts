@@ -20,6 +20,7 @@ const StateSchema = z.object({
   lease: z.nullable(z.object({ holder: z.string(), until: z.number() })),
   runs: z.array(z.number()),
   backoff: z.nullable(z.object({ until: z.number(), attempt: z.number() })),
+  last: z.optional(z.object({ key: z.string(), ok: z.boolean(), failure: z.optional(z.string()), at: z.number() })),
 });
 
 export async function readState(): Promise<SchedulerState> {
@@ -36,11 +37,16 @@ export async function writeState(state: SchedulerState): Promise<void> {
   await browser.storage.local.set({ [KEY]: state });
 }
 
-/** Read, transform, write. Not atomic across tabs; the lease protocol tolerates one lost race per collision. */
-export async function updateState(fn: (s: SchedulerState) => SchedulerState): Promise<SchedulerState> {
-  const next = fn(await readState());
-  await writeState(next);
-  return next;
+/**
+ * Read, transform, write, one at a time within this context: a burst of updates (the recommendations tab asking
+ * forty tasks at once, 2026-09-10 night) each read the same record and the last write won, so one task survived.
+ * Not atomic across tabs; the lease protocol tolerates one lost race per collision.
+ */
+let chain: Promise<unknown> = Promise.resolve();
+export function updateState(fn: (s: SchedulerState) => SchedulerState): Promise<SchedulerState> {
+  const run = chain.then(async () => { const next = fn(await readState()); await writeState(next); return next; });
+  chain = run.catch(() => undefined);
+  return run;
 }
 
 export function onStateChanged(cb: (s: SchedulerState) => void): () => void {

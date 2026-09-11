@@ -13,7 +13,7 @@ interface TaskBase {
 /** A release projection (002) or an item's buyer list (003). Ids only: the queue record is readable by anything with profile access. */
 export type Task =
   | (TaskBase & { kind: "release"; bandId: number })
-  | (TaskBase & { kind: "collectors" });
+  | (TaskBase & { kind: "collectors"; /** The item's band, kept with its buyer list so a recommendation can be asked for by release (009). */ bandId?: number });
 
 export interface SchedulerState {
   queue: Task[];
@@ -21,6 +21,8 @@ export interface SchedulerState {
   /** Unix ms of the runs in the trailing hour. */
   runs: number[];
   backoff: { until: number; attempt: number } | null;
+  /** The last task the executor ran and how it went (2026-09-10 night): what the rail shows when a card's details never come. */
+  last?: { key: string; ok: boolean; failure?: string; at: number };
 }
 
 export type SchedulerStatus =
@@ -91,25 +93,28 @@ export function clearQueue(state: SchedulerState): SchedulerState {
   return { ...state, queue: [] };
 }
 
+/** The run is counted whatever happened; the backoff record stays until a success clears it, so a failure right after can escalate it (review 2026-09-10 night). */
 export function recordRun(state: SchedulerState, now: number): SchedulerState {
-  return { ...state, runs: [...recentRuns(state, now), now], backoff: null };
+  return { ...state, runs: [...recentRuns(state, now), now] };
 }
 
 export function recordSuccess(state: SchedulerState, key: string): SchedulerState {
-  return remove(state, key);
+  return { ...remove(state, key), backoff: null };
 }
 
+/** What pauses the queue: Bandcamp pushing back or the network gone. A shape answer or a 4xx is that one item's own problem: its attempts count, nothing else waits (2026-09-10 night; decisions.md names 429 and network). */
+const pauses = (f: Failure): boolean => f.kind === "rate-limited" || f.kind === "network" || (f.kind === "http" && (f.status >= 500 || f.status === 401 || f.status === 403));
+
 export function recordFailure(state: SchedulerState, key: string, now: number, failure: Failure): SchedulerState {
+  const queueAfter = (q: Task[]) => q.map((t) => (taskKey(t) === key ? { ...t, attempts: (t.attempts ?? 0) + 1 } : t)).filter((t) => (t.attempts ?? 0) < SCHEDULER.maxAttempts);
+  if (!pauses(failure)) return { ...state, queue: queueAfter(state.queue) };
   const attempt = (state.backoff?.attempt ?? 0) + 1;
   const exponential = Math.min(SCHEDULER.backoffBaseMs * 2 ** (attempt - 1), SCHEDULER.backoffMaxMs);
   const retryAfter = failure.kind === "rate-limited" ? failure.retryAfterMs ?? 0 : 0;
   const base = Math.max(exponential, retryAfter);
   const jitter = base * (0.1 + Math.random() * 0.4);
   const until = now + base + jitter;
-  const queue = state.queue
-    .map((t) => (taskKey(t) === key ? { ...t, attempts: (t.attempts ?? 0) + 1 } : t))
-    .filter((t) => (t.attempts ?? 0) < SCHEDULER.maxAttempts);
-  return { ...state, queue, backoff: { until, attempt } };
+  return { ...state, queue: queueAfter(state.queue), backoff: { until, attempt } };
 }
 
 export function status(state: SchedulerState, now: number): SchedulerStatus {

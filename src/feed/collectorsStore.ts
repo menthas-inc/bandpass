@@ -9,7 +9,7 @@ import { SCHEDULER } from "../scheduler/config";
 
 const PREFIX = "collectors:";
 const Id = z.number().check(z.int(), z.minimum(0));
-const Entry = z.object({ fanIds: z.array(Id), total: Id, complete: z.boolean(), writtenAt: z.number(), lastUsedAt: z.number() });
+const Entry = z.object({ fanIds: z.array(Id), total: Id, complete: z.boolean(), writtenAt: z.number(), lastUsedAt: z.number(), /** The item's band (009): an item attribute, so a recommendation can be asked for by release. */ bandId: z.optional(Id) });
 export type CollectorsEntry = z.infer<typeof Entry>;
 
 export async function getCollectors(key: string, now = Date.now()): Promise<CollectorsEntry | null> {
@@ -46,8 +46,8 @@ async function evictUntilUnderBudget(): Promise<void> {
   }
 }
 
-export async function putCollectors(key: string, value: Collectors, now = Date.now()): Promise<void> {
-  const entry: CollectorsEntry = { fanIds: value.fanIds.slice(0, SCHEDULER.collectorsIdsCap), total: value.total, complete: value.complete, writtenAt: now, lastUsedAt: now };
+export async function putCollectors(key: string, value: Collectors, now = Date.now(), bandId?: number): Promise<void> {
+  const entry: CollectorsEntry = { fanIds: value.fanIds.slice(0, SCHEDULER.collectorsIdsCap), total: value.total, complete: value.complete, writtenAt: now, lastUsedAt: now, ...(bandId !== undefined && Number.isInteger(bandId) && bandId >= 0 ? { bandId } : {}) };
   await evictUntilUnderBudget();
   try {
     await browser.storage.local.set({ [PREFIX + key]: entry });
@@ -78,6 +78,20 @@ export async function getCollectorsMany(keys: string[], now = Date.now()): Promi
     for (const k of keys) {
       const p = Entry.safeParse(raw[PREFIX + k]);
       if (p.success && now - p.data.writtenAt <= SCHEDULER.collectorsTtlMs) out.set(k, p.data);
+    }
+  } catch { /* empty */ }
+  return out;
+}
+
+/** Every stored list, expired ones skipped: the graph's buyer side for slice 0 and the pass (009). */
+export async function allCollectors(now = Date.now()): Promise<Map<string, CollectorsEntry>> {
+  const out = new Map<string, CollectorsEntry>();
+  try {
+    const raw = await browser.storage.local.get(null);
+    for (const [k, v] of Object.entries(raw)) {
+      if (!k.startsWith(PREFIX)) continue;
+      const p = Entry.safeParse(v);
+      if (p.success && now - p.data.writtenAt <= SCHEDULER.collectorsTtlMs) out.set(k.slice(PREFIX.length), p.data);
     }
   } catch { /* empty */ }
   return out;

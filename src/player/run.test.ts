@@ -66,4 +66,17 @@ describe("run (004 AC-4)", () => {
     // Without the window the old rule holds: a pressed card past the cap is no run.
     expect(buildRun(cards, cards[7]!, 4)).toBeNull();
   });
+  it("with anyTrack a card without a track id stays in the run with 0 as its start, so the player takes its first streamable track when it gets there (the recommendations, 2026-09-10 night)", () => {
+    document.body.innerHTML = fixture;
+    const list = findStoryList(document)!;
+    const cards = stories(list);
+    cards[3]!.li.querySelector<HTMLElement>(".story-innards")!.removeAttribute("data-trackid");
+    const fresh = stories(list);
+    expect(fresh[3]!.featuredTrackId).toBe(0);
+    const run = buildRun(fresh, fresh[2]!, 800, { anyTrack: true })!;
+    expect(run.items.map((i) => i.key)).toContain(fresh[3]!.key);
+    expect(run.items.find((i) => i.key === fresh[3]!.key)!.featuredTrackId).toBe(0);
+    expect(buildRun(fresh, fresh[3]!, 800, { anyTrack: true })!.items[run.cursor + 1]!.key).toBe(fresh[3]!.key);
+    expect(buildRun(fresh, fresh[3]!)).toBeNull();
+  });
 });

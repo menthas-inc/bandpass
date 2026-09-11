@@ -94,3 +94,15 @@ export function readPageData(doc: Document): PageData | null {
     return null;
   }
 }
+
+const LoggedIn = z.object({ identities: z.optional(z.nullable(z.object({ fan: z.optional(z.nullable(z.object({ id: Id }))) }))), fan_info: z.optional(z.nullable(z.object({ fan_id: Id }))) });
+/** The logged-in fan's id on any bandcamp.com page that carries `#pagedata` (`identities.fan.id`, else the feed's `fan_info`); null when logged out or unreadable (009: the pass runs in any apex tab). */
+export function readLoggedInFanId(doc: Document): number | null {
+  try {
+    const raw = doc.querySelector<HTMLElement>("#pagedata")?.getAttribute("data-blob");
+    if (!raw) return null;
+    const p = LoggedIn.safeParse(JSON.parse(raw));
+    if (!p.success) return null;
+    return p.data.identities?.fan?.id ?? p.data.fan_info?.fan_id ?? null;
+  } catch { return null; }
+}

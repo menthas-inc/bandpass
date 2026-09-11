@@ -31,7 +31,7 @@
     }
   ],
   "content_security_policy": {
-    "extension_pages": "script-src 'self'; object-src 'self'; media-src https://*.bcbits.com https://bandcamp.com; img-src https://*.bcbits.com; connect-src https://bandcamp.com; frame-src 'none'"
+    "extension_pages": "script-src 'self'; object-src 'self'; worker-src 'self'; media-src https://*.bcbits.com https://bandcamp.com; img-src https://*.bcbits.com; connect-src https://bandcamp.com; frame-src 'none'"
   },
   "action": {
     "default_title": "Bandpass",
@@ -43,11 +43,45 @@
   "content_scripts": [
     {
       "matches": [
-        "https://*.bandcamp.com/*"
+        "https://bandcamp.com/discover*"
       ],
       "run_at": "document_idle",
       "js": [
-        "content-scripts/bandcamp.js"
+        "content-scripts/discover.js"
+      ]
+    },
+    {
+      "matches": [
+        "https://bandcamp.com/*"
+      ],
+      "exclude_matches": [
+        "https://bandcamp.com/*/feed*",
+        "https://bandcamp.com/discover*"
+      ],
+      "run_at": "document_idle",
+      "js": [
+        "content-scripts/fan.js"
+      ]
+    },
+    {
+      "matches": [
+        "https://bandcamp.com/*/feed*"
+      ],
+      "run_at": "document_idle",
+      "js": [
+        "content-scripts/feed.js"
+      ]
+    },
+    {
+      "matches": [
+        "https://*.bandcamp.com/*"
+      ],
+      "exclude_matches": [
+        "https://bandcamp.com/*"
+      ],
+      "run_at": "document_idle",
+      "js": [
+        "content-scripts/host.js"
       ]
     }
   ],

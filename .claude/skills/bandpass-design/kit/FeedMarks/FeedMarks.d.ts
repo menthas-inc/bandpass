@@ -25,7 +25,7 @@ export interface NowPlayingProps { playing?: boolean; inline?: boolean; corner?:
 export interface PlayCoverProps { playing?: boolean; box?: { left: number; bottom: number; width: number; height: number } }
 /** Bandpass's play state drawn over Bandcamp's own play control while the card is in the player. */
 export declare function PlayCover(props: PlayCoverProps): JSX.Element;
-export interface SupportersNoteProps { supporters?: number; following?: number; label?: string }
+export interface SupportersNoteProps { supporters?: number; following?: number; label?: string; /** 009 slice 0: the Fans like you reason, "3 fans who own 2 of yours", after the counts. */ reason?: string }
 /** The line between Bandcamp's "supported by" header and its thumbs: "30 supporters · +1 more you follow". */
 export declare function SupportersNote(props: SupportersNoteProps): JSX.Element | null;
 /** The chip on the card whose track is in the Bandpass player. */
@@ -56,6 +56,10 @@ export interface TrackCountProps {
 export declare function TrackCount(props: TrackCountProps): JSX.Element | null;
 
 export interface FeedReceiptProps {
+  /** One sentence in place of the filter text (the recommendations tab's receipt, 2026-09-10 night). */
+  message?: string;
+  /** The edge's colour for another mode (moss in the recommendations tab); ochre when omitted. */
+  accent?: { ochre: string; hairline?: string; ground?: string; passbandSoft?: string } | null;
   /** Absent means the order is Bandcamp's and the receipt reads "Filtered". */
   orderLabel?: string;
   rangeLabel?: string;

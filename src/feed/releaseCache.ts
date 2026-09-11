@@ -1,5 +1,5 @@
 // Release projections in extension storage: thirty days, five hundred entries,
-// least recently used out first. Never a url (the projection has none).
+// least recently used out first. One url, the item's own page (2026-09-10 night); never a stream's.
 import * as z from "zod/mini";
 import { browser } from "wxt/browser";
 import type { Release } from "../host/release";
@@ -15,6 +15,10 @@ const ReleaseSchema = z.object({
   artId: Id, label: Short, releaseDate: Id,
   // The minimums and the currency (005); absent on entries written before them.
   price: z.optional(z.number()), currency: z.optional(z.string().check(z.regex(/^[A-Z]{3}$/))), purchasable: z.optional(z.boolean()),
+  // The tags (009: the recommendation card's footer); absent on entries written before them.
+  tags: z.optional(z.array(z.object({ name: Short, slug: z.string().check(z.maxLength(64)) })).check(z.maxLength(20))),
+  bandImageId: z.optional(Id),
+  pageUrl: z.optional(z.string().check(z.maxLength(400), z.regex(/^https:\/\//))),
 });
 /**
  * Bumped when the projection's meaning changes (2: buyability from has_digital_download, 2026-09-09). An older

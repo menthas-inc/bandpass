@@ -39,7 +39,7 @@ export interface FanPageHandles { stop(): void; setBackground(on: boolean): void
 const holderId = () => `h${Math.random().toString(36).slice(2, 10)}`;
 function debug(message: string): void { if (import.meta.env.DEV) console.debug(`[bandpass] fan page: ${message}`); }
 
-export function startFanPage(doc: Document, settings: Settings, data: FanPageData, getURL: (p: string) => string = (p) => p, hooks: FanPageHooks = {}): FanPageHandles {
+export function startFanPage(doc: Document, settings: Pick<Settings, "enabled" | "background">, data: FanPageData, getURL: (p: string) => string = (p) => p, hooks: FanPageHooks = {}): FanPageHandles {
   const noop: FanPageHandles = { stop: () => undefined, setBackground: () => undefined };
   const container = findFanContainer(doc);
   if (!container || !isOwnPage(container) || !data.ownPage) return noop;

@@ -4,7 +4,7 @@ import { SCHEDULER } from "./config";
 describe("scheduler defaults (docs/tech/decisions.md, tightened for 003)", () => {
   it("pins the numbers the decision names (002 AC-10, 003 AC-13)", () => {
     expect(SCHEDULER.minIntervalMs).toBe(2_000);
-    expect(SCHEDULER.hourlyBudget).toBe(600);
+    expect(SCHEDULER.hourlyBudget).toBe(1000);
     expect(SCHEDULER.leaseMs).toBe(15_000);
     expect(SCHEDULER.maxQueue).toBe(1_500);
     expect(SCHEDULER.maxAttempts).toBe(3);
@@ -26,5 +26,24 @@ describe("scheduler defaults (docs/tech/decisions.md, tightened for 003)", () =>
     expect(SCHEDULER.renderCap).toBe(800);
     expect(SCHEDULER.loadStallMs).toBe(15_000);
     expect(SCHEDULER.seenAfterSeconds).toBe(3); // was 10; the person, 2026-09-09
+  });
+});
+
+describe("009 recommendations defaults", () => {
+  it("pins the pass's pace, reserve, freshness and the Exploration table (AC-2, AC-3a, AC-4)", () => {
+    expect(SCHEDULER.recommendIntervalMs).toBe(5_000);
+    expect(SCHEDULER.passReserve).toBe(200);
+    expect(SCHEDULER.fanFreshMs).toBe(30 * 24 * 3_600_000);
+    expect(SCHEDULER.fanNoDataMs).toBe(90 * 24 * 3_600_000);
+    expect(SCHEDULER.listenCap).toBe(5_000);
+    expect(SCHEDULER.listenMaxAgeMs).toBe(180 * 24 * 3_600_000);
+    expect(SCHEDULER.recommendEarlyFans).toBe(100);
+    expect(SCHEDULER.graphBudgetBytes).toBe(30 * 1024 * 1024);
+    expect(SCHEDULER.graphFollowedPerFan).toBe(10);
+    expect(SCHEDULER.recommendExplore).toEqual({
+      light: { fanCap: 1_000, perItem: 5, followed: 0, close: Infinity },
+      normal: { fanCap: 5_000, perItem: 15, followed: 10, close: 3 },
+      wide: { fanCap: 15_000, perItem: 30, followed: 10, close: 2 },
+    });
   });
 });

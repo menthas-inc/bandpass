@@ -1,0 +1,131 @@
+// The recommendations hub in the worker (009 AC-4, AC-5, AC-6, AC-10, AC-19): graph writes and
+// reads for the pass, Generate through the offscreen model worker, the listen log, Forget.
+import "fake-indexeddb/auto";
+import { IDBFactory } from "fake-indexeddb";
+import { beforeEach, describe, expect, it } from "vitest";
+import { fakeBrowser } from "wxt/testing/fake-browser";
+import { RecommendHub } from "./recommend";
+import { GraphStore } from "../recommend/graphStore";
+import { putCollectors } from "../feed/collectorsStore";
+import type { WorkerToFeed, WorkerToOffscreen } from "../messages";
+
+const NOW = 1_757_500_000_000;
+const port = () => { const sent: WorkerToFeed[] = []; return { sent, postMessage: (m: unknown) => { sent.push(m as WorkerToFeed); } }; };
+const fan = (fanId: number, shared = 1) => ({ fanId, slug: `f${fanId}`, fetchedAt: NOW, items: [{ key: "aX", month: 202609 }], shared, source: "buyers" as const });
+const item = { key: "aX", type: "a" as const, id: 1, bandId: 1, artId: 1, title: "X", artist: "x", supporters: 3, seenAt: NOW };
+
+describe("RecommendHub", () => {
+  let hub: RecommendHub; let off: WorkerToOffscreen[]; let feeds: WorkerToFeed[]; let store: GraphStore;
+  beforeEach(async () => {
+    fakeBrowser.reset(); Object.defineProperty(globalThis, "indexedDB", { value: new IDBFactory(), configurable: true });
+    off = []; feeds = [];
+    store = await GraphStore.open();
+    hub = new RecommendHub({ store: async () => store, toOffscreen: async (m) => { off.push(m); }, broadcastFeeds: (m) => { feeds.push(m); }, now: () => NOW, budgetBytes: 10_000_000 });
+    await fakeBrowser.storage.local.set({ "collection:9": { writtenAt: NOW, owned: ["aA"], wishlisted: ["aW"], following: [7], purchasedAt: { aA: NOW - 1 } } });
+    await putCollectors("aA", { fanIds: [1, 2], total: 2, complete: true }, NOW);
+  });
+
+  it("writes fans, items and fetch records from the pass, and answers fetch states and counts", async () => {
+    const p = port();
+    expect(hub.onFeed(p, { type: "graphWrite", fans: [fan(1)], items: [item], fetch: { fanId: 5, fetchedAt: NOW, state: "nodata" } })).toBe(true);
+    await hub.idle();
+    expect((await store.getFans([1])).length).toBe(1);
+    expect(await store.fetchState(5)).toMatchObject({ state: "nodata" });
+    hub.onFeed(p, { type: "graphRead", kind: "fetchStates", requestId: 3 });
+    await hub.idle();
+    expect(p.sent.at(-1)).toMatchObject({ type: "graph", requestId: 3, fetchStates: [{ fanId: 1, state: "ok" }, { fanId: 5, state: "nodata" }] });
+    hub.onFeed(p, { type: "graphRead", kind: "counts", requestId: 4 });
+    await hub.idle();
+    expect(p.sent.at(-1)).toMatchObject({ type: "graph", requestId: 4, counts: { fans: 1, items: 1 } });
+  });
+  it("a player message it does not own is not handled", () => {
+    expect(hub.onFeed(port(), { type: "hostPlaying" })).toBe(false);
+  });
+  it("Generate sends the snapshot and settings to the model worker, stores the result and broadcasts; a failure keeps the old result; cancel forwards", async () => {
+    const p = port();
+    hub.onFeed(p, { type: "graphWrite", fans: [fan(1)], items: [item] });
+    const settings = { what: "both" as const, taste: 1 as const, seed: "all" as const };
+    hub.onFeed(p, { type: "generate", fanId: 9, settings });
+    await hub.idle();
+    expect(off.at(-1)).toMatchObject({ type: "model", command: "generate", settings, now: NOW });
+    expect(feeds.at(-1)).toMatchObject({ type: "generateState", state: "running" });
+    // aY is not in the graph's item store but the feed's release cache knows it: the card draws from there, with the buyer list's total as its supporters.
+    await fakeBrowser.storage.local.set({ "release:aY": { v: 2, writtenAt: NOW, lastUsedAt: NOW, release: { key: "aY", type: "a", id: 2, albumId: 2, bandId: 5, title: "Y", artist: "y", trackCount: 1, tracks: [], artId: 7, label: "", releaseDate: 0 } } });
+    await putCollectors("aY", { fanIds: [1, 2, 3], total: 3, complete: true }, NOW);
+    // aZ has only a buyer list with the item's band: ids alone, so the feed can ask for the release.
+    await putCollectors("aZ", { fanIds: [1], total: 1, complete: true }, NOW, 777);
+    const result = { releases: [{ key: "aX", score: 0.5, neighbours: 1, shared: 1 }, { key: "aY", score: 0.4, neighbours: 1, shared: 1 }, { key: "aZ", score: 0.1, neighbours: 1, shared: 1 }], fans: [{ fanId: 1, slug: "f1", score: 0.2, shared: 1, unowned: 1, items: ["aX", "aQ"] }], score: { heldOut: 0, recovered: 0, k: 100 }, graph: { fans: 1, items: 1 } };
+    expect(hub.onOffscreen({ type: "modelResult", result })).toBe(true);
+    await hub.idle();
+    const stored = (await fakeBrowser.storage.local.get("recommend:result:9"))["recommend:result:9"] as { v: number; generatedAt: number; releases: unknown[]; settings: unknown };
+    expect(stored).toMatchObject({ v: 1, generatedAt: NOW, settings, releases: [{ ...result.releases[0], item: { type: "a", id: 1, bandId: 1, artId: 1, title: "X", artist: "x", supporters: 3 } }, { ...result.releases[1], item: { type: "a", id: 2, bandId: 5, artId: 7, title: "Y", artist: "y", supporters: 3 } }, { ...result.releases[2], item: { type: "a", id: 0, bandId: 777, artId: 0, title: "", artist: "", supporters: 1 } }], fans: [{ fanId: 1, items: [{ key: "aX", type: "a", id: 1, bandId: 1, artId: 1, title: "X", artist: "x" }] }], graph: { fans: 1, items: 1, extendedAt: NOW } });
+    expect(feeds.at(-1)).toMatchObject({ type: "generateState", state: "done" });
+    hub.onFeed(p, { type: "generate", fanId: 9, settings });
+    await hub.idle();
+    hub.onOffscreen({ type: "modelError" });
+    await hub.idle();
+    expect(((await fakeBrowser.storage.local.get("recommend:result:9"))["recommend:result:9"] as { releases: unknown[] }).releases.length).toBe(3);
+    expect(feeds.at(-1)).toMatchObject({ type: "generateState", state: "failed" });
+    hub.onFeed(p, { type: "generate", fanId: 9, settings }); await hub.idle();
+    hub.onFeed(p, { type: "cancelGenerate" }); await hub.idle();
+    expect(off.at(-1)).toEqual({ type: "model", command: "cancel" });
+    expect(feeds.at(-1)).toMatchObject({ type: "generateState", state: "cancelled" });
+  });
+  it("the listen log: a play past the seen mark that ends is `ended`, one left for another is `skipped` with its seconds, one that never reached the mark writes nothing; a seen play with a fan id is an engaged note", async () => {
+    hub.track({ kind: "tick", key: "a1", position: 1 });
+    hub.track({ kind: "seen", key: "a1", fanId: 9 });
+    await hub.idle();
+    expect(((await fakeBrowser.storage.local.get("recommend:pass:9"))["recommend:pass:9"] as { engaged: string[] }).engaged).toEqual(["a1"]);
+    hub.track({ kind: "ended", key: "a1" });
+    await hub.idle();
+    hub.track({ kind: "tick", key: "aA", position: 1 });
+    hub.track({ kind: "tick", key: "aB", position: 2 });        // aA never reached the mark: no row
+    hub.track({ kind: "seen", key: "aB" });
+    hub.track({ kind: "tick", key: "aB", position: 40 });
+    hub.track({ kind: "ended", key: "aB" });
+    hub.track({ kind: "seen", key: "aC" });
+    hub.track({ kind: "tick", key: "aC", position: 12 });
+    hub.track({ kind: "tick", key: "aD", position: 0 });        // left aC at 12 s
+    await hub.idle();
+    const rows = await store.listens(0);
+    expect(rows.map((r) => [r.key, r.outcome, r.seconds])).toEqual([["a1", "ended", 1], ["aB", "ended", 40], ["aC", "skipped", 12]]);
+    expect(rows.every((r) => r.at === NOW)).toBe(true);
+  });
+  it("Forget empties the graph and every key of the feature, then says what it freed", async () => {
+    const p = port();
+    hub.onFeed(p, { type: "graphWrite", fans: [fan(1)], items: [item] });
+    await fakeBrowser.storage.local.set({ "recommend:result:9": { v: 1 }, "recommend:negatives:9": { writtenAt: 1, items: [], fans: [] }, "recommend:pass:9": { phase: "fans" }, ratelimit: { events: [] }, pass: { holder: "x" }, "collectors:aA": { fanIds: [1] }, settings: { enabled: true, background: true, recommend: true, recommendExplore: "wide" } });
+    hub.track({ kind: "seen", key: "aA" }); hub.track({ kind: "tick", key: "aA", position: 5 }); hub.track({ kind: "ended", key: "aA" });
+    await hub.idle();
+    hub.onFeed(p, { type: "forget" });
+    await hub.idle();
+    expect(await store.allFans()).toEqual([]); expect(await store.allItems()).toEqual([]); expect(await store.allFetches()).toEqual([]); expect(await store.listens(0)).toEqual([]);
+    const all = await fakeBrowser.storage.local.get(null);
+    expect(Object.keys(all).filter((k) => k.startsWith("recommend:") || k === "ratelimit" || k === "pass")).toEqual([]);
+    expect(all.settings).toMatchObject({ recommend: false, recommendExplore: "normal" });
+    expect(all["collectors:aA"]).toBeUndefined(); // the buyer lists go too (security review 2026-09-10 night)
+    expect(feeds.at(-1)).toMatchObject({ type: "forgotten" });
+    expect((feeds.at(-1) as { bytes: number }).bytes).toBeGreaterThan(0);
+  });
+  it("sweeps to the budget after a write", async () => {
+    hub = new RecommendHub({ store: async () => store, toOffscreen: async (m) => { off.push(m); }, broadcastFeeds: (m) => { feeds.push(m); }, now: () => NOW, budgetBytes: 150, sweepEvery: 1 });
+    const p = port();
+    hub.onFeed(p, { type: "graphWrite", fans: [fan(1, 1), fan(2, 5), fan(3, 2)] });
+    await hub.idle();
+    expect((await store.allFans()).map((f) => f.fanId)).toEqual([2]);
+  });
+  it("a fan's photo id from a list is patched onto the row already in the graph and rides the result's fans; a fan the graph does not hold gets no row (2026-09-10 night)", async () => {
+    const p = port();
+    hub.onFeed(p, { type: "graphWrite", fans: [fan(1)], items: [item] });
+    hub.onFeed(p, { type: "graphWrite", fanImages: [{ fanId: 1, imageId: 77 }, { fanId: 9, imageId: 5 }] });
+    await hub.idle();
+    expect((await store.getFans([1]))[0]!.imageId).toBe(77);
+    expect(await store.getFans([9])).toEqual([]);
+    hub.onFeed(p, { type: "generate", fanId: 9, settings: { what: "both", taste: 1, seed: "all" } });
+    await hub.idle();
+    expect(hub.onOffscreen({ type: "modelResult", result: { releases: [], fans: [{ fanId: 1, slug: "f1", score: 0.2, shared: 1, unowned: 0, items: ["aX"] }], score: null, graph: { fans: 1, items: 1, extendedAt: NOW } } })).toBe(true);
+    await hub.idle();
+    const stored = (await fakeBrowser.storage.local.get("recommend:result:9"))["recommend:result:9"] as { fans: Array<{ fanId: number; imageId?: number }> };
+    expect(stored.fans[0]).toMatchObject({ fanId: 1, imageId: 77 });
+  });
+});

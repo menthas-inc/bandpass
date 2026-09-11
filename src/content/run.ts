@@ -1,17 +1,14 @@
 // The content script's whole behaviour, kept apart from WXT's wrapper so it can be
-// tested against the fixture. Runs on every https bandcamp.com page; mounts only on
-// the feed, only when enabled; idles otherwise (BP-1).
+// tested against the fixture. One entrypoint per page hands in its page module (the per-page
+// split, 2026-09-10 night); this dispatcher owns the handover, the popup's channel, the pass
+// driver and the watcher that idles on any other page (BP-1).
 import { browser } from "wxt/browser";
-import { countStories, findStoryList, isFeedUrl } from "../host/feed";
 import { PageState, PageStateRequest } from "../messages";
 import { getSettings, onSettingsChanged } from "../storage/settings";
-import { readPageData } from "../host/pagedata";
-import { startFeedData, type FeedDataHandles } from "../feed/wiring";
-import { isFanPageUrl, readFanPageData } from "../host/fanpage";
-import { startFanPage, type FanPageHandles } from "../wishlist/wiring";
-import { isDiscoverUrl, readDiscoverContext } from "../host/discover";
-import { startDiscover, type DiscoverHandles } from "../discover/wiring";
 import { watchHostAudio } from "../player/hostWatch";
+import { readLoggedInFanId } from "../host/pagedata";
+import { startCollecting, type CollectHandle, type CollectOptions } from "../recommend/collect";
+import type { PageModule } from "./pages";
 
 export interface Controller {
   state(): PageState;
@@ -46,7 +43,14 @@ export function alive(): boolean {
   try { return Boolean(browser.runtime?.id); } catch { return false; }
 }
 
-export async function startBandpass(doc: Document, loc: URL | Location, getURL: (p: string) => string): Promise<Controller> {
+export interface StartHooks {
+  /** 009: the collection pass driver; tests hand in a fake. */
+  startCollecting?: (o: CollectOptions) => CollectHandle;
+  /** The page modules this script can draw with, in dispatch order; a shipped entrypoint hands in one, the tests all. */
+  pages?: PageModule[];
+}
+
+export async function startBandpass(doc: Document, loc: URL | Location, getURL: (p: string) => string, hooks: StartHooks = {}): Promise<Controller> {
   // Whoever ran here before us goes first; then we listen for whoever comes after.
   try { doc.dispatchEvent(new CustomEvent(HANDOVER_EVENT)); } catch { /* fine */ }
   // One attribute naming the build, so a person or a driver can tell which build a page runs.
@@ -73,78 +77,33 @@ export async function startBandpass(doc: Document, loc: URL | Location, getURL: 
 
   const controller: Controller = { state: () => state(), stop: cleanup };
 
+  const pages = hooks.pages ?? [];
+  // 009: the collection pass runs only where Bandpass draws (the rail or the grid shows its state); the driver watches the switches itself.
   try {
-    // The discover page (007): the layout, the cards and the player, joined to the page's own results call.
-    const discoverCtx = isDiscoverUrl(loc) ? readDiscoverContext(doc) : null;
-    if (discoverCtx) {
-      let disc: DiscoverHandles | null = null;
-      const mountDisc = (s: { background: boolean }) => { if (!disc) disc = startDiscover(doc, { enabled: true, background: s.background }, discoverCtx, getURL, { alive, onDead: () => { debug("extension context gone; tearing down"); cleanup(); } }); else disc.setBackground(s.background); };
-      const unmountDisc = () => { disc?.stop(); disc = null; };
-      cleanups.push(unmountDisc);
-      let wantedDisc: { enabled: boolean; background: boolean } | null = null;
-      const applyDisc = (s: { enabled: boolean; background: boolean }) => { if (s.enabled) mountDisc(s); else unmountDisc(); };
-      cleanups.push(onSettingsChanged((s) => { if (!alive()) { cleanup(); return; } wantedDisc = s; applyDisc(s); }));
-      const s0 = await getSettings();
-      applyDisc(wantedDisc ?? s0);
-      return controller;
+    const host = (loc as URL).host ?? (loc as Location).host;
+    const fanId = host === "bandcamp.com" ? readLoggedInFanId(doc) : null;
+    if (fanId !== null && pages.some((p) => p.matches(loc))) {
+      const holder = `pass-${Math.random().toString(36).slice(2, 10)}`;
+      const collecting = (hooks.startCollecting ?? startCollecting)({ fanId, holder });
+      cleanups.push(() => collecting.stop());
     }
-    // The person's own fan page (005): the wishlist and collection grids get the toolbar, the cards and the player.
-    const fanData = isFanPageUrl(loc) ? readFanPageData(doc) : null;
-    if (fanData) {
-      let fan: FanPageHandles | null = null;
-      const mountFan = (s: { background: boolean }) => { if (!fan) fan = startFanPage(doc, { enabled: true, background: s.background }, fanData, getURL, { alive, onDead: () => { debug("extension context gone; tearing down"); cleanup(); } }); else fan.setBackground(s.background); };
-      const unmountFan = () => { fan?.stop(); fan = null; };
-      cleanups.push(unmountFan);
-      let wantedFan: { enabled: boolean; background: boolean } | null = null;
-      const applyFan = (s: { enabled: boolean; background: boolean }) => { if (s.enabled) mountFan(s); else unmountFan(); };
-      cleanups.push(onSettingsChanged((s) => { if (!alive()) { cleanup(); return; } wantedFan = s; applyFan(s); }));
-      const s0 = await getSettings();
-      applyFan(wantedFan ?? s0);
-      return controller;
-    }
-    if (!isFeedUrl(loc)) {
-      // Any other bandcamp.com page: only the watcher that pauses Bandpass when Bandcamp's player starts (004 AC-3).
-      let stopWatch: (() => void) | null = null;
-      const applyWatch = (s: { enabled: boolean }) => {
-        if (s.enabled && !stopWatch) stopWatch = watchHostAudio(doc, (name) => browser.runtime.connect({ name }) as never);
-        else if (!s.enabled && stopWatch) { stopWatch(); stopWatch = null; }
-      };
-      cleanups.push(() => { stopWatch?.(); stopWatch = null; });
-      cleanups.push(onSettingsChanged((s) => { if (!alive()) { cleanup(); return; } applyWatch(s); }));
-      applyWatch(await getSettings());
-      return controller;
-    }
+  } catch (e) { debug(`collect not started: ${(e as Error).name}`); }
 
-    const list = findStoryList(doc);
-    if (!list) {
-      state = () => ({ kind: "feed-unreadable" });
-      debug("feed url without a story list; nothing mounted");
-      return controller;
+  try {
+    const ctx = { getURL, alive, teardown: cleanup, debug, cleanups, setState: (s: () => PageState) => { state = s; } };
+    for (const page of pages) {
+      if (!page.matches(loc)) continue;
+      if (await page.mount(doc, loc, ctx)) return controller;
     }
-
-    let feedData: FeedDataHandles | null = null;
-    const count = () => countStories(list);
-    state = () => ({ kind: "feed", stories: count(), mounted: feedData !== null });
-    // Page data gates everything: the rail needs the fan id, the marks need the track list.
-    const pageData = readPageData(doc);
-
-    const mount = (settings: { background: boolean }) => {
-      if (pageData && !feedData) feedData = startFeedData(doc, { enabled: true, background: settings.background }, pageData, getURL, { alive, onDead: () => { debug("extension context gone; tearing down"); cleanup(); } });
-      else feedData?.setBackground(settings.background);
+    // Any other bandcamp.com page: only the watcher that pauses Bandpass when Bandcamp's player starts (004 AC-3).
+    let stopWatch: (() => void) | null = null;
+    const applyWatch = (s: { enabled: boolean }) => {
+      if (s.enabled && !stopWatch) stopWatch = watchHostAudio(doc, (name) => browser.runtime.connect({ name }) as never);
+      else if (!s.enabled && stopWatch) { stopWatch(); stopWatch = null; }
     };
-    const unmount = () => { feedData?.stop(); feedData = null; };
-    cleanups.push(unmount);
-
-    // Subscribe before the first read so a toggle during the read is not lost.
-    let wanted: { enabled: boolean; background: boolean } | null = null;
-    const apply = (s: { enabled: boolean; background: boolean }) => { if (s.enabled) mount(s); else unmount(); };
-    cleanups.push(onSettingsChanged((s) => {
-      if (!alive()) { cleanup(); return; }
-      wanted = s;
-      apply(s);
-    }));
-    const settings = await getSettings();
-    apply(wanted ?? settings);
+    cleanups.push(() => { stopWatch?.(); stopWatch = null; });
+    cleanups.push(onSettingsChanged((s) => { if (!alive()) { cleanup(); return; } applyWatch(s); }));
+    applyWatch(await getSettings());
   } catch (e) {
     debug(`not started: ${(e as Error).name}`);
     // Keep answering the popup; only the badge goes.

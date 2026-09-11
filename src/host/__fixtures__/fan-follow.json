@@ -1,0 +1,7 @@
+{
+  "note": "Hand-written 2026-09-10 from research/fan/FAN_REFERENCE.md (POST /fan_follow_cb {fan_id, follow_id, action}; ok:false with reason read_only maps to Bandcamp's own 'fans are currently read only' line) and Bandcamp's Crumb.ajax protocol; the crumb is a placeholder. Whether the feed page publishes a fan_follow_cb crumb is the H1 live probe.",
+  "ok": { "ok": true },
+  "challenge": { "error": "invalid_crumb", "crumb": "c" },
+  "readOnly": { "ok": false, "reason": "read_only" },
+  "refused": { "ok": false, "error": "not_allowed" }
+}

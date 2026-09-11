@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/pr
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { App } from "./App";
 import { DEFAULT_SHORTCUTS, getShortcuts } from "../storage/shortcuts";
+import { getSettings } from "../storage/settings";
 
 describe("options: the keyboard shortcuts (2026-09-09)", () => {
   beforeEach(() => fakeBrowser.reset());
@@ -48,5 +49,25 @@ describe("options: the keyboard shortcuts (2026-09-09)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reset to defaults" }));
     await waitFor(async () => expect(await getShortcuts()).toEqual(DEFAULT_SHORTCUTS));
     expect(screen.getByRole("button", { name: "Play / pause: Space" })).toBeTruthy();
+  });
+});
+
+describe("options: Exploration (009 AC-3a)", () => {
+  beforeEach(() => fakeBrowser.reset());
+  afterEach(cleanup);
+  it("renders the three levels at Normal with a cost line each, writes the level on press, and reads a stored level back", async () => {
+    render(<App />);
+    expect(await screen.findByText("Recommendations")).toBeTruthy();
+    const normal = screen.getByRole("radio", { name: /^Normal/ });
+    expect((normal as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByText(/^5,000 fans/)).toBeTruthy();
+    expect(screen.getByText(/^1,000 fans/)).toBeTruthy();
+    expect(screen.getByText(/^15,000 fans/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: /^Wide/ }));
+    await waitFor(async () => expect((await getSettings()).recommendExplore).toBe("wide"));
+    cleanup();
+    render(<App />);
+    await waitFor(() => expect((screen.getByRole("radio", { name: /^Wide/ }) as HTMLInputElement).checked).toBe(true));
+    expect(parseInt((screen.getByRole("radio", { name: /^Wide/ }).closest("label") as HTMLElement).style.minHeight)).toBeGreaterThanOrEqual(44);
   });
 });

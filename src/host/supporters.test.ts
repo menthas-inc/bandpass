@@ -39,12 +39,14 @@ describe("fetchCollectors (003 AC-12)", () => {
     expect(new Set(r.value.fanIds).size).toBe(14);
     expect(r.value.total).toBe(14);
     expect(r.value.complete).toBe(true);
-    expect(Object.keys(r.value).sort()).toEqual(["complete", "fanIds", "fans", "total"]);
+    expect(Object.keys(r.value).sort()).toEqual(["complete", "fanIds", "fans", "thumbs", "total"]);
     // The fans' slugs ride along for the page session's directory (never stored: the store writes named fields).
     expect(r.value.fans!.length).toBe(r.value.fanIds.length);
-    expect(r.value.fans![0]).toEqual({ id: r.value.fanIds[0], slug: "fan" });
-    const json = JSON.stringify(r.value);
+    expect(r.value.fans![0]).toEqual({ id: r.value.fanIds[0], slug: "fan", imageId: 0 }); // the photo id rides along too (2026-09-10 night: the person card's avatar)
+    // The thumbs (id, slug, image id, name) are the page session's and never the store's (009); everything else Bandcamp sent stays out.
+    const json = JSON.stringify({ ...r.value, thumbs: undefined });
     for (const bad of ["name", "username", "token", "why", "image_id", "fav_track", "mod_date"]) expect(json).not.toContain(bad);
+    expect(r.value.thumbs!.length).toBe(6);
   });
   it("stops at the page cap with complete false", async () => {
     vi.doMock("../scheduler/config", () => ({ SCHEDULER: { collectorsPageCap: 2, collectorsPageSize: 500, collectorsIdsCap: 5_000 } }));
@@ -59,7 +61,8 @@ describe("fetchCollectors (003 AC-12)", () => {
   it("stops paging when a page adds nothing new, and marks the list incomplete", async () => {
     const http = await import("./http");
     const fetchMock = http.bandcampFetch as unknown as ReturnType<typeof vi.fn>;
-    fetchMock.mockResolvedValueOnce({ ok: true, value: initial }).mockResolvedValueOnce({ ok: true, value: { results: initial.thumbs, more_available: true } }).mockResolvedValueOnce({ ok: true, value: { results: initial.thumbs, more_available: true } });
+    // Two answers for the two calls the walk makes; a third would queue for the next case.
+    fetchMock.mockResolvedValueOnce({ ok: true, value: initial }).mockResolvedValueOnce({ ok: true, value: { results: initial.thumbs, more_available: true } });
     const before = fetchMock.mock.calls.length;
     const { fetchCollectors } = await import("./supporters");
     const r = await fetchCollectors("a", 3);
@@ -82,5 +85,16 @@ describe("fetchCollectors (003 AC-12)", () => {
     (http.bandcampFetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ ok: true, value: { nope: 1 } });
     const bad = await fetchCollectors("t", 2);
     expect(bad.ok === false && bad.failure.kind).toBe("shape");
+  });
+  it("carries the first six thumbs (id, slug, image id, name) beside the ids for the page session's supporter row; memory only, the store never sees them (009, 2026-09-10 night)", async () => {
+    // A queued once-answer left by an earlier case would land here; the initial page must be the fixture's.
+    const http = await import("./http");
+    (http.bandcampFetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ ok: true, value: initial });
+    const { fetchCollectors } = await import("./supporters");
+    const r = await fetchCollectors("a", 429290614, { pageCap: 1 });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.value.thumbs!.length).toBe(5);
+    expect(r.value.thumbs![0]).toEqual({ id: initial.thumbs[0].fan_id, slug: "fan", imageId: 0, name: "Fan Name" });
   });
 });

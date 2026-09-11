@@ -1,0 +1,22 @@
+// The never-sync registry (009 AC-4). One list of `chrome.storage.local` key prefixes, bare keys and
+// IndexedDB database names (as `idb:<name>`) that the account and sync spec (006) must never migrate:
+// bulk copies of a feed, of other people's purchases and of what the person played stay on the device
+// (BP-3). MIGRATES is 006's list: the person's own Bandpass data. `registry.test.ts` scans src/ and fails
+// when a key is written that is in neither list.
+export const NEVER_SYNC: readonly string[] = [
+  // 003: walked stories, buyer lists per item, the seen record; 004: the player record.
+  "walk:", "collectors:", "seen:", "player",
+  // 008: the follow graph and other people's catalogues; the pass record shared with 009.
+  "follows:", "band:", "followpass", "pass",
+  // 009: the graph, its results, negatives, the pass cursor and the rate-limit events.
+  "recommend:", "ratelimit", "idb:bandpass-graph",
+  // Operational, never meaningful off this device: the scheduler, the session id, the cart memory, releases and the collection cache.
+  "scheduler", "session", "cart", "release:", "collection:", "update:",
+];
+
+/** 006 migrates these: the person's own settings and choices. */
+export const MIGRATES: readonly string[] = ["settings", "shortcuts", "volume", "selection:"];
+
+export function isNeverSynced(key: string): boolean {
+  return NEVER_SYNC.some((p) => (p.endsWith(":") ? key.startsWith(p) : key === p));
+}

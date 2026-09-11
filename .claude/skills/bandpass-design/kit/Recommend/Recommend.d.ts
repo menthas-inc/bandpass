@@ -1,0 +1,94 @@
+import type { WishlistExtrasProps } from '../WishlistExtras/WishlistExtras';
+
+export type ExploreLevel = 'light' | 'normal' | 'wide';
+/** The seed window also bounds Recent (2026-09-10 rework); the feed pages twenty at a time. */
+export interface GenerateSettings { what: 'releases' | 'fans' | 'both'; taste: 0 | 1 | 2; seed: 'all' | '30d' | '90d' }
+export interface Accent { ochre: string; ochreLight: string; passband: string; passbandSoft: string; hairline: string; ruleOchre: string }
+
+export interface RecCardProps {
+  kind?: 'release';
+  id: string; title: string; artist: string; artUrl: string | null; itemUrl: string | null;
+  /** "14 fans who own 6 of yours" */
+  reason: string;
+  supporters?: number;
+  playing?: boolean; wishlisted?: boolean; wishlistBusy?: boolean;
+  /** The track list under the art for an album, composed from kit/WishlistExtras (tracks load on dwell; `loading`, `note`;
+      `onBuyTrack` and `trackStates` for its per-track adds). Its own artist line and cart row are not drawn. Omit for a track. */
+  extras?: WishlistExtrasProps;
+  /** A track recommendation's own cart control in the row, in place of a one-row list (2026-09-10 night): "Add track $2". Buy now itself is Bandcamp's link to `itemUrl`. */
+  track?: { price?: number; currency?: string; state: 'idle' | 'pending' | 'incart' | 'owned' | 'unpurchasable'; onAdd: () => void };
+  /** The band's page for the artist line (the item page's origin); plain text when unknown. */
+  artistUrl?: string | null;
+  /** The band's photo for the sidebar, where the host draws the actor's; a blank box until the release is known. Never the mark: the work is theirs. */
+  avatarUrl?: string | null;
+  /** The host's follow link under the avatar: Follow / Following for the band; `busy` while a press waits. */
+  follow?: { on: boolean; busy?: boolean; onToggle: (on: boolean) => void };
+  /** The first supporters as the host's row draws them: the 42 px image (null for none), the fan's page (null when unknown), the name. Absent until the buyer list ran. */
+  thumbs?: Array<{ url: string | null; href: string | null; name: string }>;
+  /** The release's tags for the footer, as the host's story footer draws them; the footer reads `footer` ("recommended") until they are known. */
+  tags?: Array<{ name: string; url: string }>;
+  /** The footer's line while the tags are unknown; "recommended · 1,284 supporters" (from `supporters`) when omitted. */
+  footer?: string;
+  /** Play on the playing card (`playing`) reads Pause and the caller pauses. */
+  onPlay?: () => void; onWishlist?: (on: boolean) => void; onNotForMe?: () => void;
+}
+/** A person card's sidebar shows the fan's photo when a buyer or follow list carried its id; a blank box otherwise. */
+export interface FanCardProps {
+  avatarUrl?: string | null;
+  kind: 'fan';
+  id: number; url: string | null;
+  /** The username slug or, without one, "A fan" (never an id in the copy or in an attribute, AC-18). */
+  label: string;
+  /** "owns 23 of yours · 3,918 items" or "owns 23 of yours" */
+  sharedLine: string;
+  /** "12 recent purchases you don't own" */
+  unownedLine?: string;
+  /** How many of their purchases Play queues; 0 disables Play. */
+  count: number;
+  playing?: boolean; following?: boolean;
+  /** Follow reads "Following…", is aria-disabled and aria-busy, and ignores a press; never natively `disabled`. */
+  followBusy?: boolean;
+  followError?: string;
+  /** The footer's line; "recommended" when omitted. */
+  footer?: string;
+  onPlay?: () => void; onFollow?: (on: boolean) => void; onNotForMe?: () => void;
+}
+/** What the feed was built from, shown in the rail above the controls (2026-09-10 evening). */
+export interface BuiltInfo {
+  /** "Built 30 min ago from 7,975 fans and 1,030 releases · Balanced · whole collection" */
+  line: string;
+  fans: number; early?: boolean; earlyFans?: number;
+  score: { heldOut: number; recovered: number; k: number } | null;
+}
+export interface RecommendFeedProps {
+  cards: Array<RecCardProps | FanCardProps>;
+  /** More pages exist; the caller observes the sentinel `[data-bandpass-slot="more"]` and appends. */
+  more?: boolean; loading?: boolean;
+  empty?: { text: string; action?: { label: string; onPress: () => void } };
+  /** Called once with the sentinel element on mount, for the caller's IntersectionObserver. */
+  onMore?: (sentinel: HTMLElement | null) => void;
+  width?: number;
+  accent?: Accent | null;
+}
+export interface RecsControlsProps {
+  built?: BuiltInfo | null;
+  settings: GenerateSettings; explore: ExploreLevel;
+  graph: { fans: number; items: number } | null;
+  /** The pass's own line while it runs ("collecting buyer lists · 312 of 1,916"), true for a bare "collecting", false while it rests. */
+  collecting: boolean | string;
+  state: 'idle' | 'generating' | 'done' | 'failed';
+  hiddenCount?: number;
+  /** The queue's own line under the status ("Queue: 12 waiting", "Queue paused · retrying in 4 min"); nothing when idle (2026-09-10 night). */
+  queue?: string | null;
+  onChange?: (s: GenerateSettings) => void; onOpenOptions?: () => void; onClearHidden?: () => void;
+}
+
+export declare function ago(t: number, now: number): string;
+/** A recommended release in Bandcamp's own story card, measurement for measurement; the accent's edges are the only tell. */
+export declare function RecCard(p: RecCardProps): JSX.Element;
+/** A recommended person in the same story frame. */
+export declare function FanCard(p: FanCardProps): JSX.Element;
+/** The recommendations feed, in a closed root of the caller's in place of Bandcamp's story list: story-shaped cards one under another, each with the accent's edge; nothing above them. */
+export declare function RecommendFeed(p: RecommendFeedProps): JSX.Element;
+/** The recommendations tab's controls in the rail (What, Taste, Seed, the exploration line, the status, Hidden · Clear); Build feed is the rail's footer. */
+export declare function RecsControls(p: RecsControlsProps): JSX.Element;

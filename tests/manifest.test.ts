@@ -13,13 +13,21 @@ describe("expected manifest (AC-9)", () => {
     expect(expected.host_permissions.some((h: string) => /bcbits/.test(h))).toBe(false);
     expect(expected.host_permissions).toEqual(["https://*.bandcamp.com/*"]);
   });
-  it("runs one content script on https bandcamp only, with no css and no MAIN world", () => {
-    expect(expected.content_scripts).toHaveLength(1);
-    const cs = expected.content_scripts[0];
-    expect(cs.matches).toEqual(["https://*.bandcamp.com/*"]);
-    expect(cs.css).toBeUndefined();
-    expect(cs.world).toBeUndefined();
-    expect(cs.run_at).toBe("document_idle");
+  it("runs four content scripts, one per page, on https bandcamp only, with no css and no MAIN world (the per-page split, 2026-09-10 night)", () => {
+    expect(expected.content_scripts).toHaveLength(4);
+    const byJs = Object.fromEntries(expected.content_scripts.map((cs: { js: string[] }) => [cs.js[0], cs]));
+    expect(Object.keys(byJs).sort()).toEqual(["content-scripts/discover.js", "content-scripts/fan.js", "content-scripts/feed.js", "content-scripts/host.js"]);
+    for (const cs of expected.content_scripts) {
+      expect(cs.matches.every((m: string) => /^https:\/\/(\*\.)?bandcamp\.com\//.test(m))).toBe(true);
+      expect(cs.css).toBeUndefined();
+      expect(cs.world).toBeUndefined();
+      expect(cs.run_at).toBe("document_idle");
+    }
+    // The apex is carved so one script runs per page: the feed and discover scripts on their paths, the fan script on the rest, the watcher on artists' subdomains only.
+    expect(byJs["content-scripts/feed.js"].matches).toEqual(["https://bandcamp.com/*/feed*"]);
+    expect(byJs["content-scripts/discover.js"].matches).toEqual(["https://bandcamp.com/discover*"]);
+    expect(byJs["content-scripts/fan.js"].exclude_matches).toEqual(["https://bandcamp.com/*/feed*", "https://bandcamp.com/discover*"]);
+    expect(byJs["content-scripts/host.js"].exclude_matches).toEqual(["https://bandcamp.com/*"]);
   });
   it("exposes only the fonts, to bandcamp only", () => {
     expect(expected.web_accessible_resources).toHaveLength(1);
@@ -41,7 +49,7 @@ describe("expected manifest (AC-9)", () => {
     expect(expected.action).toEqual({ default_title: "Bandpass", default_popup: "popup.html" });
   });
   it("locks the CSP, has one service worker and none of the keys 001 forbids", () => {
-    expect(expected.content_security_policy).toEqual({ extension_pages: "script-src 'self'; object-src 'self'; media-src https://*.bcbits.com https://bandcamp.com; img-src https://*.bcbits.com; connect-src https://bandcamp.com; frame-src 'none'" });
+    expect(expected.content_security_policy).toEqual({ extension_pages: "script-src 'self'; object-src 'self'; worker-src 'self'; media-src https://*.bcbits.com https://bandcamp.com; img-src https://*.bcbits.com; connect-src https://bandcamp.com; frame-src 'none'" });
     expect(expected.background).toEqual({ service_worker: "background.js" });
     for (const k of ["externally_connectable", "optional_permissions", "optional_host_permissions"]) {
       expect(expected[k]).toBeUndefined();

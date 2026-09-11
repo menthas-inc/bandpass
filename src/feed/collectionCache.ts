@@ -6,7 +6,7 @@ import { fetchCollection, type Collection } from "../host/collection";
 import { SCHEDULER } from "../scheduler/config";
 
 const key = (fanId: number) => `collection:${fanId}`;
-const Entry = z.object({ writtenAt: z.number(), owned: z.array(z.string()), wishlisted: z.array(z.string()), following: z.array(z.number()) });
+const Entry = z.object({ writtenAt: z.number(), owned: z.array(z.string()), wishlisted: z.array(z.string()), following: z.array(z.number()), /** 009: purchase times per owned key; absent on entries written before. */ purchasedAt: z.optional(z.record(z.string(), z.number())), bandIds: z.optional(z.record(z.string(), z.number())) });
 
 const inflight = new Map<number, Promise<Collection | null>>();
 
@@ -14,14 +14,14 @@ export async function collection(fanId: number, now = Date.now()): Promise<Colle
   try {
     const raw = await browser.storage.local.get(key(fanId));
     const p = Entry.safeParse(raw[key(fanId)]);
-    if (p.success && now - p.data.writtenAt <= SCHEDULER.collectionTtlMs) return { fanId, owned: p.data.owned, wishlisted: p.data.wishlisted, following: p.data.following };
+    if (p.success && now - p.data.writtenAt <= SCHEDULER.collectionTtlMs) return { fanId, owned: p.data.owned, wishlisted: p.data.wishlisted, following: p.data.following, purchasedAt: p.data.purchasedAt ?? {}, bandIds: p.data.bandIds ?? {} };
   } catch { /* fall through to fetch */ }
   const pending = inflight.get(fanId);
   if (pending) return pending;
   const job = (async () => {
     const r = await fetchCollection();
     if (!r.ok || r.value.fanId !== fanId) return null;
-    await browser.storage.local.set({ [key(fanId)]: { writtenAt: now, owned: r.value.owned, wishlisted: r.value.wishlisted, following: r.value.following } });
+    await browser.storage.local.set({ [key(fanId)]: { writtenAt: now, owned: r.value.owned, wishlisted: r.value.wishlisted, following: r.value.following, purchasedAt: r.value.purchasedAt, bandIds: r.value.bandIds } });
     return r.value;
   })().finally(() => inflight.delete(fanId));
   inflight.set(fanId, job);
@@ -30,4 +30,14 @@ export async function collection(fanId: number, now = Date.now()): Promise<Colle
 
 export async function invalidateCollection(fanId: number): Promise<void> {
   await browser.storage.local.remove(key(fanId));
+}
+
+/** The stored summary without a fetch (009: the worker reads it for a snapshot and never calls Bandcamp). */
+export async function readCollection(fanId: number, now = Date.now()): Promise<Collection | null> {
+  try {
+    const raw = await browser.storage.local.get(key(fanId));
+    const p = Entry.safeParse(raw[key(fanId)]);
+    if (p.success && now - p.data.writtenAt <= SCHEDULER.collectionTtlMs * 4) return { fanId, owned: p.data.owned, wishlisted: p.data.wishlisted, following: p.data.following, purchasedAt: p.data.purchasedAt ?? {}, bandIds: p.data.bandIds ?? {} };
+  } catch { /* none */ }
+  return null;
 }

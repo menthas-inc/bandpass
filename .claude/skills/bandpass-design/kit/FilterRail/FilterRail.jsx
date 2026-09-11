@@ -1,25 +1,26 @@
-import { BP, micro, numeric, hatch } from '../theme.js';
+import { BP, micro, numeric, hatch, accent, setAccent } from '../theme.js';
+import { RecsControls } from '../Recommend/Recommend.jsx';
 import { IconMark, IconClose } from '../Glyphs/Glyphs.jsx';
 
-const RULE = `1px solid ${BP.ruleOchre}`;
+const RULE = () => `1px solid ${accent().ruleOchre}`;
 /* Every control is a real button so Enter, Space and assistive tech work; the
    button chrome is reset here and the row styles are the design's. */
 const RESET = { appearance: 'none', font: 'inherit', color: 'inherit', background: 'transparent', border: 0, margin: 0, textAlign: 'left', width: '100%', boxSizing: 'border-box' };
 /* The accessible fill: ink on ochreLight clears 4.5:1, ink or white on ochre does not.
    Ochre stays for edges, rules and the mark. */
-const FILL = { background: BP.ochreLight, color: BP.ink };
-const CHECK = (on) => ({ width: 10, height: 10, flexShrink: 0, background: on ? BP.ochre : 'transparent', boxShadow: `inset 0 0 0 1px ${on ? BP.ochre : '#c5bfb3'}` });
+const FILL = () => ({ background: accent().ochreLight, color: BP.ink });
+const CHECK = (on) => ({ width: 10, height: 10, flexShrink: 0, background: on ? accent().ochre : 'transparent', boxShadow: `inset 0 0 0 1px ${on ? accent().ochre : '#c5bfb3'}` });
 const SR_ONLY = { position: 'absolute', width: 1, height: 1, padding: 0, margin: -1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap', border: 0 };
 
 function Section({ children }) {
-  return <div style={{ padding: '12px 11px 6px', borderTop: RULE }}><span style={{ ...micro, color: BP.ochre }}>{children}</span></div>;
+  return <div style={{ padding: '12px 11px 6px', borderTop: RULE() }}><span style={{ ...micro, color: accent().ochre }}>{children}</span></div>;
 }
 function Opt({ children, count, on, onClick, role = 'radio' }) {
   const [h, setH] = React.useState(false);
   const pressed = role === 'checkbox' ? { role: 'checkbox', 'aria-checked': !!on } : { role: 'radio', 'aria-checked': !!on };
   return (
     <button type="button" {...pressed} onClick={onClick} onMouseEnter={() => setH(true)} onMouseLeave={() => setH(false)}
-      style={{ ...RESET, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '7px 11px', font: `${on ? 500 : 400} 13px/1.3 ${BP.ui}`, color: BP.ink, cursor: 'pointer', background: on ? BP.passband : (h ? BP.passbandSoft : 'transparent') }}>
+      style={{ ...RESET, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '7px 11px', font: `${on ? 500 : 400} 13px/1.3 ${BP.ui}`, color: BP.ink, cursor: 'pointer', background: on ? accent().passband : (h ? accent().passbandSoft : 'transparent') }}>
       <span>{children}</span>
       {count != null ? <span style={{ ...numeric, color: on ? BP.ink : BP.muted }}>{count}</span> : null}
     </button>
@@ -28,7 +29,7 @@ function Opt({ children, count, on, onClick, role = 'radio' }) {
 function Chip({ children, on, onClick }) {
   const [h, setH] = React.useState(false);
   return <button type="button" role="radio" aria-checked={!!on} onClick={onClick} onMouseEnter={() => setH(true)} onMouseLeave={() => setH(false)}
-    style={{ font: `500 12px/1 ${BP.ui}`, padding: '6px 8px', cursor: 'pointer', whiteSpace: 'nowrap', flexShrink: 0, background: on ? BP.ochreLight : '#fff', border: `1px solid ${on ? BP.ochre : (h ? BP.hairline : '#dcd7cd')}`, color: on ? BP.ink : (h ? BP.ink : BP.muted) }}>{children}</button>;
+    style={{ font: `500 12px/1 ${BP.ui}`, padding: '6px 8px', cursor: 'pointer', whiteSpace: 'nowrap', flexShrink: 0, background: on ? accent().ochreLight : '#fff', border: `1px solid ${on ? accent().ochre : (h ? accent().hairline : '#dcd7cd')}`, color: on ? BP.ink : (h ? BP.ink : BP.muted) }}>{children}</button>;
 }
 
 /* The one switch that gets flipped every visit, so it sits above everything it
@@ -42,10 +43,10 @@ function Switch({ label, title, on, count, onClick }) {
     <button type="button" role="checkbox" aria-checked={!!on} onClick={onClick}
       onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
       title={title}
-      style={{ ...RESET, display: 'flex', alignItems: 'center', gap: 9, padding: '9px 11px 9px 8px', cursor: 'pointer', borderBottom: RULE, borderLeft: `3px solid ${on ? BP.ochre : 'transparent'}`, background: on ? BP.passband : (hov ? BP.passbandSoft : 'transparent') }}>
+      style={{ ...RESET, display: 'flex', alignItems: 'center', gap: 9, padding: '9px 11px 9px 8px', cursor: 'pointer', borderBottom: RULE(), borderLeft: `3px solid ${on ? accent().ochre : 'transparent'}`, background: on ? accent().passband : (hov ? accent().passbandSoft : 'transparent') }}>
       <span style={{ ...CHECK(on), width: 13, height: 13 }}></span>
       <span style={{ flexGrow: 1, font: `${on ? 500 : 400} 13px/1.3 ${BP.ui}`, color: on ? BP.ink : BP.muted }}>{label}</span>
-      {count != null ? <span style={{ ...numeric, color: on ? BP.ochre : BP.muted }}>{count}</span> : null}
+      {count != null ? <span style={{ ...numeric, color: on ? accent().ochre : BP.muted }}>{count}</span> : null}
     </button>
   );
 }
@@ -59,7 +60,7 @@ function FanRow({ fan, onToggle, onOnly }) {
   const on = fan.on !== false;
   return (
     <div onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
-      style={{ display: 'flex', alignItems: 'center', background: hov ? BP.passbandSoft : 'transparent' }}>
+      style={{ display: 'flex', alignItems: 'center', background: hov ? accent().passbandSoft : 'transparent' }}>
       <button type="button" role="checkbox" aria-checked={on} onClick={() => onToggle?.(fan.id, !on)}
         title={`${fan.name} · ${fan.count} in this feed`}
         style={{ ...RESET, display: 'flex', alignItems: 'center', gap: 9, padding: '4px 4px 4px 11px', minHeight: 44, cursor: 'pointer', minWidth: 0 }}>
@@ -96,7 +97,7 @@ function WorkingDots() {
   }, []);
   return (
     <span ref={ref} data-bandpass-working="" aria-hidden="true" style={{ display: 'flex', gap: 3, flexShrink: 0 }}>
-      {[0, 1, 2].map((i) => <span key={i} style={{ width: 4, height: 4, background: BP.ochre, opacity: .25 }}></span>)}
+      {[0, 1, 2].map((i) => <span key={i} style={{ width: 4, height: 4, background: accent().ochre, opacity: .25 }}></span>)}
     </span>
   );
 }
@@ -109,7 +110,7 @@ function BackgroundRow({ background }) {
   const pct = background.of ? Math.min(100, Math.round((background.done / background.of) * 100)) : 0;
   const [hov, setHov] = React.useState(false);
   return (
-    <div data-bandpass-row="background" style={{ padding: '7px 4px 9px 11px', background: BP.passband, borderBottom: RULE, flexShrink: 0 }}>
+    <div data-bandpass-row="background" style={{ padding: '7px 4px 9px 11px', background: accent().passband, borderBottom: RULE(), flexShrink: 0 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 28 }}>
         <WorkingDots />
         <div style={{ font: `500 12px/1.35 ${BP.ui}`, color: BP.ink, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0, flexGrow: 1 }}>{background.label}</div>
@@ -125,7 +126,7 @@ function BackgroundRow({ background }) {
       <div data-bandpass-row="background-progress" style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4, paddingRight: 7 }}>
         <div role="progressbar" aria-label={background.label} aria-valuemin="0" aria-valuemax={background.of} aria-valuenow={background.done}
           style={{ height: 2, flexGrow: 1, background: 'rgba(255,255,255,0.6)' }}>
-          <div style={{ height: '100%', width: `${pct}%`, background: BP.ochre, transition: 'width 240ms' }}></div>
+          <div style={{ height: '100%', width: `${pct}%`, background: accent().ochre, transition: 'width 240ms' }}></div>
         </div>
         <span style={{ ...numeric, fontSize: 11, color: BP.ink, flexShrink: 0 }}>{background.done} of {background.of}</span>
       </div>
@@ -133,41 +134,67 @@ function BackgroundRow({ background }) {
   );
 }
 
+
 /* Lives in the 232 px of dead gutter at 1440, so the host's 975 px block never moves.
    Only Order and Range set `dirty`: they need more of the feed than the page holds.
    Filters, fans and New only apply live. */
+
+/* 009: the two sources of the feed, only while recommendations are on. The active tab carries the
+   accent's fill; the other is ink on the ground. Real buttons in a tablist, 44 px each. */
+function Tabs({ tabs }) {
+  const items = [{ id: 'feed', label: 'Feed' }, { id: 'recs', label: 'Recommendations' }];
+  return (
+    <div role="tablist" aria-label="Feed source" style={{ display: 'flex', borderBottom: RULE(), flexShrink: 0 }}>
+      {items.map((t) => {
+        const on = tabs.active === t.id;
+        return (
+          <button key={t.id} type="button" role="tab" aria-selected={String(on)} onClick={() => { if (!on) tabs.onSwitch?.(t.id); }}
+            style={{ ...RESET, flex: '1 1 0', minHeight: 44, ...micro, fontFamily: BP.ui, textAlign: 'center', color: BP.ink, ...(on ? FILL() : { background: 'transparent' }), boxShadow: on ? 'none' : `inset 0 -1px 0 ${accent().ruleOchre}`, cursor: on ? 'default' : 'pointer' }}>
+            {t.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function FilterRail({
   width = 274, maxHeight, orders = [], order, ranges = [], range, filters = [],
   newOnly = false, newCount, onNewOnly, releasesOnly = false, releasesCount, onReleasesOnly,
   fans = [], fanListHeight = 196, otherFans = 0, otherCount = 0, otherOn = true,
   shown = 0, total = 0, dirty = false,
   scanning, onCancel, undo, onMarkAllSeen, announce, background,
+  /* 009 (2026-09-10 rework): two tabs, Feed and Recommendations, only while recommendations are on; the recs body under them. */
+  tabs, recs, applyLabel, applyDisabled = false, accent: accentProp,
   onOrder, onRange, onFilter, onFan, onFansAll, onFanOnly, onOther, onReset, onApply,
 }) {
+  setAccent(accentProp ?? null);
   const offCount = fans.filter((f) => f.on === false).length;
   const allOn = offCount === 0 && otherOn !== false;
   /* The footer is always the action; counts live in the receipt. `dirty` only emphasises it. */
-  const label = scanning ? 'Cancel scan' : 'Rebuild feed';
+  const label = scanning ? (applyLabel === 'Build feed' ? 'Cancel' : 'Cancel scan') : (applyLabel ?? 'Rebuild feed');
   return (
-    <div style={{ width, maxHeight, display: 'flex', flexDirection: 'column', background: BP.ground, border: `1px solid ${BP.hairline}`, borderTop: `3px solid ${BP.ochre}`, boxSizing: 'border-box', fontFamily: BP.ui }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 11px 9px', borderBottom: RULE, flexShrink: 0 }}>
+    <div style={{ width, maxHeight, display: 'flex', flexDirection: 'column', background: BP.ground, border: `1px solid ${accent().hairline}`, borderTop: `3px solid ${accent().ochre}`, boxSizing: 'border-box', fontFamily: BP.ui }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 11px 9px', borderBottom: RULE(), flexShrink: 0 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <IconMark size={14} />
           <span style={{ font: `600 15px/1 ${BP.wordmark}`, letterSpacing: '-.3px', color: BP.ink }}>bandpass</span>
         </div>
-        <span style={{ ...numeric, color: BP.ochre }}>{shown}</span>
+        <span style={{ ...numeric, color: accent().ochre }}>{shown}</span>
       </div>
+      {tabs ? <Tabs tabs={tabs} /> : null}
       {background ? <BackgroundRow background={background} /> : null}
       <div style={{ overflowY: 'auto', flex: '1 1 auto', minHeight: 0 }}>
+        {recs ? <RecsControls {...recs} /> : null}
         {onNewOnly || onReleasesOnly || filters.length ? (
           <div>
-            <div style={{ padding: '11px 11px 4px' }}><span style={{ ...micro, color: BP.ochre }}>Filters</span></div>
+            <div style={{ padding: '11px 11px 4px' }}><span style={{ ...micro, color: accent().ochre }}>Filters</span></div>
             {onNewOnly ? <Switch label="Unheard only" title="Hide anything you have already heard or marked as seen" on={newOnly} count={newCount} onClick={() => onNewOnly(!newOnly)} /> : null}
             {onReleasesOnly ? <Switch label="New releases only" title="Only what artists you follow put out; hide what fans bought" on={releasesOnly} count={releasesCount} onClick={() => onReleasesOnly(!releasesOnly)} /> : null}
             {filters.map((f) => <Switch key={f.id} label={f.label} on={!!f.on} count={f.count} onClick={() => onFilter?.(f.id, !f.on)} />)}
           </div>
         ) : null}
-        {orders.length ? <div style={{ padding: '11px 11px 4px' }}><span style={{ ...micro, color: BP.ochre }}>Order</span></div> : null}
+        {orders.length ? <div style={{ padding: '11px 11px 4px' }}><span style={{ ...micro, color: accent().ochre }}>Order</span></div> : null}
         {orders.length ? <div role="radiogroup" aria-label="Order">{orders.map((o) => <Opt key={o.id} on={o.id === order} count={o.count} onClick={() => onOrder?.(o.id)}>{o.label}</Opt>)}</div> : null}
         {ranges.length ? <React.Fragment>
           <Section>Range</Section>
@@ -176,8 +203,8 @@ export function FilterRail({
           </div>
         </React.Fragment> : null}
         {fans.length ? <React.Fragment>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 11px 6px', borderTop: RULE }}>
-            <span style={{ ...micro, color: BP.ochre }}>Who bought</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 11px 6px', borderTop: RULE() }}>
+            <span style={{ ...micro, color: accent().ochre }}>Who bought</span>
             {offCount ? <span style={{ ...numeric, fontSize: 11, color: BP.muted }}>{offCount} hidden</span> : null}
             <button type="button" onClick={() => onFansAll?.(!allOn)}
               style={{ marginLeft: 'auto', ...micro, fontFamily: BP.ui, color: BP.ink, background: 'transparent', border: 0, padding: 0, cursor: 'pointer' }}>
@@ -189,7 +216,7 @@ export function FilterRail({
           </div>
           {otherFans ? (
             <button type="button" role="checkbox" aria-checked={otherOn !== false} onClick={() => onOther?.(otherOn === false)}
-              style={{ ...RESET, display: 'flex', alignItems: 'center', gap: 8, padding: '6px 11px', borderTop: RULE, cursor: 'pointer' }}>
+              style={{ ...RESET, display: 'flex', alignItems: 'center', gap: 8, padding: '6px 11px', borderTop: RULE(), cursor: 'pointer' }}>
               <span style={CHECK(otherOn !== false)}></span>
               <span style={{ flexGrow: 1, font: `400 12px/1.35 ${BP.ui}`, color: otherOn !== false ? BP.ink : BP.muted, textDecoration: otherOn !== false ? 'none' : 'line-through' }}>
                 Everyone else <span style={{ color: BP.muted }}>({otherFans})</span>
@@ -200,19 +227,19 @@ export function FilterRail({
         </React.Fragment> : null}
       </div>
       {onMarkAllSeen || undo ? (
-        <div style={{ padding: '8px 11px', borderTop: RULE, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ padding: '8px 11px', borderTop: RULE(), flexShrink: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
           {undo
             ? <React.Fragment>
                 <span style={{ font: `400 12px/1.35 ${BP.ui}`, color: BP.muted, flexGrow: 1 }}>{undo.label}</span>
-                <button type="button" onClick={undo.onUndo} style={{ ...micro, fontFamily: BP.ui, color: BP.ink, background: 'transparent', border: `1px solid ${BP.hairline}`, padding: '4px 8px', cursor: 'pointer' }}>Undo</button>
+                <button type="button" onClick={undo.onUndo} style={{ ...micro, fontFamily: BP.ui, color: BP.ink, background: 'transparent', border: `1px solid ${accent().hairline}`, padding: '4px 8px', cursor: 'pointer' }}>Undo</button>
               </React.Fragment>
             : <button type="button" onClick={onMarkAllSeen} style={{ ...RESET, ...micro, fontFamily: BP.ui, color: BP.ink, cursor: 'pointer', width: 'auto' }}>Mark all as seen</button>}
         </div>
       ) : null}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: 11, borderTop: RULE, flexShrink: 0 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: 11, borderTop: RULE(), flexShrink: 0 }}>
         <button type="button" onClick={onReset} style={{ ...micro, fontFamily: BP.ui, color: BP.muted, background: 'transparent', border: 0, padding: 0, cursor: 'pointer' }}>Reset</button>
-        <button type="button" onClick={scanning ? onCancel : onApply} aria-live={scanning ? 'polite' : undefined}
-          style={{ ...micro, fontFamily: BP.ui, ...(dirty || scanning ? FILL : { background: 'transparent', color: BP.ink, boxShadow: `inset 0 0 0 1px ${BP.hairline}` }), border: 0, padding: '6px 10px', cursor: 'pointer' }}>
+        <button type="button" onClick={scanning ? onCancel : applyDisabled ? undefined : onApply} aria-live={scanning ? 'polite' : undefined} aria-disabled={applyDisabled && !scanning ? 'true' : undefined}
+          style={{ ...micro, fontFamily: BP.ui, ...(dirty || scanning ? FILL() : { background: 'transparent', color: applyDisabled ? BP.muted : BP.ink, boxShadow: `inset 0 0 0 1px ${accent().hairline}` }), border: 0, padding: '6px 10px', cursor: applyDisabled && !scanning ? 'default' : 'pointer' }}>
           {label}
         </button>
       </div>
