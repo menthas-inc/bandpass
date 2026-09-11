@@ -17,6 +17,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 
 ## Log
 
+### 2026-09-10 · The recommendation card's row, supporters and footer as Bandcamp draws them
+**Surface:** Host page (feed: the story column in the Recommendations tab)
+**Was:** The card's actions row mixed the host's blue buy now with our Inter text actions on a different baseline; "supported by" held two lines of text and no thumbs; the footer read "recommended · 184 supporters"; the first card touched the "Fan Activity" heading.
+**Is:** The actions row is the host's `.collect-item` row: 14 px 700, buy now and wishlist in Bandcamp's blue with the heart glyph (outline, filled "in wishlist"), the host's `#bebebe` dot between; Not for me is ours in ink with the moss underline, the way Queue sits in that row on Bandcamp's own cards; no price in the row. Under "supported by": our note (the mark, the count in the mono face, the reason) as on Bandcamp's cards, then the first six supporters' thumbs at the host's 28 px in its rhythm with more... to the item. The footer carries "tags: " and the tag links in the host's blue, from the release call, and reads "recommended · N supporters" until they load. The list starts the host's 20 px under the heading and the cards sit 20 px apart.
+**Why:** The person, after the fourth live look, with Bandcamp's card beside ours: the row, the supporters and the tags read differently. The thumbs need what the buyer list carries (image ids, slugs, names); they stay in the page session only, never in storage.
+**Design system impact:** `HOST` gains `storyGap` (20) and `thumb` (28), mirrored as `--host-story-gap` and `--host-thumb`; `RecCard` gains `thumbs` and `tags`, draws `FeedMarks.SupportersNote`, and its row items are host-styled (`HostAction`) rather than the kit's `Action`; `Glyphs.IconHeart` joins the card. Sync on the next `/sync-design`.
+
 ### 2026-09-10 · The recommendation cards are Bandcamp's story card, measurement for measurement; the moss edges the only tell
 **Surface:** Host page (feed: the story column in the Recommendations tab, the rail's footer and status)
 **Was:** The evening's story-shaped cards approximated the host's frame (the sidebar, the white card, the art, the host's type) with our own rows around it and an "Open on Bandcamp" link; the play control lagged the player by seconds; Build feed was enabled only when a setting had changed; the rail's status counted only this tab's own pass.
