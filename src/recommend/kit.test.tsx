@@ -143,6 +143,11 @@ describe("RecsControls and the rail's tabs", () => {
     const root = container.firstElementChild as HTMLElement;
     expect(rgba(root.style.borderTopColor)).toBe(rgba(RECS.ochre));
     expect(screen.getByText("Purchasable")).toBeTruthy();
+    rerender(<FilterRail shown={0} total={0} tabs={{ active: "recs", onSwitch }} accent={RECS} applyLabel="Build feed" applyDisabled onApply={onApply} />);
+    const idle = screen.getByRole("button", { name: "Build feed" });
+    expect(idle.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(idle);
+    expect(onApply).not.toHaveBeenCalled();
     rerender(<FilterRail shown={3} total={3} />);
     expect(container.querySelector('[role="tablist"]')).toBeNull();
     expect(rgba(root.style.borderTopColor)).toBe(rgba(BP.ochre));

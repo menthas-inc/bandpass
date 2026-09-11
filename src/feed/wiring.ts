@@ -322,7 +322,7 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
       const base = controller.railProps();
       const announce = recAnnounce && Date.now() - recAnnounce.at < 5_000 ? recAnnounce.text : base.announce;
       const rail = slice?.recsActive
-        ? { width, background: backgroundRow(), tabs: slice.tabs, recs: slice.recs, accent: slice.accent, applyLabel: slice.applyLabel, ...(slice.scanning ? { scanning: slice.scanning } : {}), onApply: slice.onApply, onCancel: slice.onCancel, onReset: slice.onReset, filters: slice.filters, onFilter: slice.onFilter, newOnly: slice.newOnly, newCount: slice.newCount, onNewOnly: slice.onNewOnly, shown: slice.shown, total: slice.total, dirty: slice.dirty }
+        ? { width, background: backgroundRow(), tabs: slice.tabs, recs: slice.recs, accent: slice.accent, applyLabel: slice.applyLabel, applyDisabled: slice.applyDisabled, ...(slice.scanning ? { scanning: slice.scanning } : {}), onApply: slice.onApply, onCancel: slice.onCancel, onReset: slice.onReset, filters: slice.filters, onFilter: slice.onFilter, newOnly: slice.newOnly, newCount: slice.newCount, onNewOnly: slice.onNewOnly, shown: slice.shown, total: slice.total, dirty: slice.dirty }
         : { ...base, width, background: backgroundRow(), tabs: slice?.tabs ?? null, accent: null, applyLabel: "Rebuild feed" as const };
       return { rail: { ...rail, ...(announce !== undefined ? { announce } : {}) } };
     };

@@ -165,7 +165,7 @@ export function FilterRail({
   shown = 0, total = 0, dirty = false,
   scanning, onCancel, undo, onMarkAllSeen, announce, background,
   /* 009 (2026-09-10 rework): two tabs, Feed and Recommendations, only while recommendations are on; the recs body under them. */
-  tabs, recs, applyLabel, accent: accentProp,
+  tabs, recs, applyLabel, applyDisabled = false, accent: accentProp,
   onOrder, onRange, onFilter, onFan, onFansAll, onFanOnly, onOther, onReset, onApply,
 }) {
   setAccent(accentProp ?? null);
@@ -238,8 +238,8 @@ export function FilterRail({
       ) : null}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: 11, borderTop: RULE(), flexShrink: 0 }}>
         <button type="button" onClick={onReset} style={{ ...micro, fontFamily: BP.ui, color: BP.muted, background: 'transparent', border: 0, padding: 0, cursor: 'pointer' }}>Reset</button>
-        <button type="button" onClick={scanning ? onCancel : onApply} aria-live={scanning ? 'polite' : undefined}
-          style={{ ...micro, fontFamily: BP.ui, ...(dirty || scanning ? FILL() : { background: 'transparent', color: BP.ink, boxShadow: `inset 0 0 0 1px ${accent().hairline}` }), border: 0, padding: '6px 10px', cursor: 'pointer' }}>
+        <button type="button" onClick={scanning ? onCancel : applyDisabled ? undefined : onApply} aria-live={scanning ? 'polite' : undefined} aria-disabled={applyDisabled && !scanning ? 'true' : undefined}
+          style={{ ...micro, fontFamily: BP.ui, ...(dirty || scanning ? FILL() : { background: 'transparent', color: applyDisabled ? BP.muted : BP.ink, boxShadow: `inset 0 0 0 1px ${accent().hairline}` }), border: 0, padding: '6px 10px', cursor: applyDisabled && !scanning ? 'default' : 'pointer' }}>
           {label}
         </button>
       </div>

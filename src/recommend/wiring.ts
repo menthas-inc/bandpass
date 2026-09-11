@@ -54,6 +54,8 @@ export interface RailSlice {
   recs: RecsControlsProps | null;
   accent: Accent | null;
   applyLabel: "Rebuild feed" | "Build feed";
+  /** Build feed only when the settings differ from the feed's own, or there is no feed yet. */
+  applyDisabled: boolean;
   scanning?: { label: string; done: number; of: number };
   onApply: () => void; onCancel: () => void; onReset: () => void;
   filters: Array<{ id: string; label: string; count?: number; on?: boolean }>;
@@ -69,7 +71,8 @@ const SEED_LABEL = { all: "whole collection", "30d": "last 30 days", "90d": "las
 function debug(message: string): void { if (import.meta.env.DEV) console.debug(`[bandpass] recommend: ${message}`); }
 const defaultObserve = (el: Element, cb: () => void): (() => void) => {
   if (typeof IntersectionObserver === "undefined") return () => undefined;
-  const io = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) cb(); }, { rootMargin: "300px 0px" });
+  // The next page comes when the end of the list reaches the viewport, as Bandcamp's own loader does.
+  const io = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) cb(); }, { rootMargin: "0px 0px 120px 0px" });
   io.observe(el);
   return () => io.disconnect();
 };
@@ -86,7 +89,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   let wishlisted = new Set<string>(); let owned = new Set<string>();
   const releases = new Map<string, Release>();
   let genState: GenerateState["state"] | "idle" = "idle"; let progress: { done: number; of: number } | undefined;
-  let panelSettings: GenerateSettings = DEFAULT_SETTINGS; let dirty = false;
+  let panelSettings: GenerateSettings = DEFAULT_SETTINGS;
   let counts: { fans: number; items: number } | null = null;
   let undo: { label: string; run: () => Promise<void> } | null = null;
   const following = new Map<number, { on: boolean; busy: boolean; error?: string }>();
@@ -262,7 +265,9 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   };
 
   // ---- the rail ----
-  const build = () => { if (genState === "running") return; d.client.generate(d.fanId, panelSettings); dirty = false; };
+  /** The settings differ from the ones the feed was built with (or there is no feed): the one case Build feed does anything; a build starts again from the first twenty. */
+  const dirty = () => !record || record.settings.what !== panelSettings.what || record.settings.taste !== panelSettings.taste || record.settings.seed !== panelSettings.seed;
+  const build = () => { if (genState === "running" || (!dirty() && !stale())) return; page = 1; d.client.generate(d.fanId, panelSettings); };
   /** No feed yet, or one older than half an hour: the tab builds on its own when opened (2026-09-10 evening). */
   const stale = () => !record || now() - record.generatedAt > 30 * 60_000;
   const setUi = (patch: Partial<RecsUi>) => { ui = { ...ui, ...patch }; void writeUi(d.fanId, ui).catch(() => undefined); page = 1; render(); askReleases(); void loadReleases(); };
@@ -273,15 +278,16 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     return {
       tabs: on() ? { active: ui.tab, onSwitch: (tab) => { if (tab === ui.tab) return; setUi({ tab }); announce(tab === "recs" ? "Recommendations" : "Bandcamp's feed"); if (tab === "recs") { if (!counts) void d.client.read("counts").then((a) => { counts = a?.counts ?? counts; d.onRailChange(); }); if (loaded && stale()) build(); } } } : null,
       recsActive: active,
-      recs: active ? { built: built(), settings: panelSettings, explore: settings?.recommendExplore ?? "normal", graph: counts, collecting: settings?.background ? (describeProgress(d.collecting()) ?? false) : false, state: genState === "running" ? "generating" : genState === "done" ? "done" : genState === "failed" ? "failed" : "idle", hiddenCount: negatives.items.length + negatives.fans.length, onChange: (s) => { panelSettings = s; dirty = true; d.onRailChange(); }, onOpenOptions: () => d.client.openOptions(), onClearHidden: () => { void clearNegatives(d.fanId).then(async () => { negatives = await readNegatives(d.fanId); render(); }); } } : null,
+      recs: active ? { built: built(), settings: panelSettings, explore: settings?.recommendExplore ?? "normal", graph: counts, collecting: settings?.background ? (describeProgress(d.collecting()) ?? false) : false, state: genState === "running" ? "generating" : genState === "done" ? "done" : genState === "failed" ? "failed" : "idle", hiddenCount: negatives.items.length + negatives.fans.length, onChange: (s) => { panelSettings = s; d.onRailChange(); }, onOpenOptions: () => d.client.openOptions(), onClearHidden: () => { void clearNegatives(d.fanId).then(async () => { negatives = await readNegatives(d.fanId); render(); }); } } : null,
       accent: active ? RECS : null,
       applyLabel: active ? "Build feed" : "Rebuild feed",
+      applyDisabled: active && !dirty() && !stale(),
       ...(active && genState === "running" ? { scanning: { label: "Building", done: progress?.done ?? 0, of: progress?.of ?? 1 } } : {}),
       onApply: build, onCancel: () => d.client.cancel(), onReset: () => { panelSettings = DEFAULT_SETTINGS; setUi({ unheard: false, purchasable: false, albumsOnly: false }); },
       filters: active ? [{ id: "purchasable", label: "Purchasable", count: count((r) => releases.get(r.key)?.purchasable !== false), on: ui.purchasable }, { id: "albumsOnly", label: "Albums only", count: count((r) => r.item!.type === "a"), on: ui.albumsOnly }] : [],
       onFilter: (id, on) => { if (id === "purchasable" || id === "albumsOnly") setUi({ [id]: on }); },
       newOnly: ui.unheard, newCount: count((r) => seen[r.key] === undefined), onNewOnly: (on) => setUi({ unheard: on }),
-      shown: all.length, total: (record?.releases.filter((r) => r.item).length ?? 0) + (record?.fans.length ?? 0), dirty,
+      shown: all.length, total: (record?.releases.filter((r) => r.item).length ?? 0) + (record?.fans.length ?? 0), dirty: dirty(),
     };
   };
 

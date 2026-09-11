@@ -64,6 +64,8 @@ export interface FilterRailProps {
   recs?: import('../Recommend/Recommend').RecsControlsProps | null;
   /** The footer action's label: "Rebuild feed" (default) or "Build feed"; while `scanning` it reads "Cancel scan" or "Cancel". */
   applyLabel?: 'Rebuild feed' | 'Build feed';
+  /** The footer action is `aria-disabled` and ignores a press (never natively disabled): Build feed until the settings change (2026-09-10 evening). */
+  applyDisabled?: boolean;
   /** The accent in force: null for ochre, the kit's RECS for the recommendations tab. */
   accent?: import('../Recommend/Recommend').Accent | null;
 }

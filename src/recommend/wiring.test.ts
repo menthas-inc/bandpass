@@ -121,8 +121,12 @@ describe("startRecommend", () => {
     await fakeBrowser.storage.local.set({ "recommend:result:9": { ...result(), generatedAt: NOW - 60_000 } });
     handle = startRecommend(deps);
     await vi.waitFor(() => expect(host()).not.toBeNull());
+    // Build feed is idle while the settings match the feed's own; a change enables it, and a build starts from the first twenty.
+    expect(handle.rail().applyDisabled).toBe(true);
+    handle.rail().onApply();
+    expect(generated.length).toBe(0);
     handle.rail().recs!.onChange!({ what: "fans", taste: 2, seed: "30d" });
-    expect(handle.rail().dirty).toBe(true);
+    expect(handle.rail().dirty).toBe(true); expect(handle.rail().applyDisabled).toBe(false);
     handle.rail().onApply();
     expect(generated[0]).toEqual([9, { what: "fans", taste: 2, seed: "30d" }]);
     for (const cb of states) cb({ type: "generateState", state: "running" });
