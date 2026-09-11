@@ -17,6 +17,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 
 ## Log
 
+### 2026-09-10 · The story's item title is 14 px, not 12
+**Surface:** Host page (the recommendation cards)
+**Was:** `HOST.item` / `--host-item` read 700 12px/14px, measured on the sidebar's new-release h3, so our card's title sat smaller than the feed's.
+**Is:** 700 14px/16px: the story's `.collection-item-title` is 1.1667em bold on the 12 px base. The artist line stays 12 px and links to the band's page.
+**Why:** The person, with the two feeds side by side.
+**Design system impact:** `HOST.item` and `--host-item` corrected; the feed reference's anatomy row for the item title should read 14px/700 on the next sync.
+
 ### 2026-09-10 · A track recommendation's row: Bandcamp's buy now, our Add track, no list
 **Surface:** Host page (the recommendation cards)
 **Was:** Every recommendation drew the track list under the art, a one-row list for a track; buy now in the row added the release to our cart.
