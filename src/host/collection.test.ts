@@ -23,6 +23,7 @@ describe("collection summary", () => {
     if (!c.ok) return;
     const owned = c.value.owned[0]!;
     expect(c.value.purchasedAt[owned]).toEqual(expect.any(Number));
+    expect(c.value.bandIds![owned]).toEqual(expect.any(Number));
     expect(Object.keys(c.value.purchasedAt).every((k) => c.value.owned.includes(k))).toBe(true);
     const odd = parseCollection({ ...cs, collection_summary: { ...cs.collection_summary, tralbum_lookup: { a1: { item_type: "a", item_id: 1, purchased: "sometime" }, a2: { item_type: "a", item_id: 2, purchased: null } } } });
     expect(odd.ok && odd.value.owned).toEqual(["a1"]);

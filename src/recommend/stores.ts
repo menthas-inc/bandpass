@@ -55,7 +55,7 @@ export async function clearNegatives(fanId: number): Promise<void> { await brows
 // ---- the result ----
 export const ResultSchema = z.object({
   v: z.literal(1), generatedAt: z.number(), settings: GenerateSettingsSchema,
-  graph: z.object({ fans: Id, items: Id, extendedAt: z.number() }),
+  graph: z.object({ fans: Id, items: Id, /** Buyer lists the model walked over (009, second look). */ lists: z.optional(Id), extendedAt: z.number() }),
   score: z.nullable(z.object({ heldOut: Id, recovered: Id, k: Id })),
   releases: z.array(z.object({ key: Key, score: z.number(), neighbours: Id, shared: Id, /** The item's catalogue fields from the graph, so a card draws without a call (AC-6); absent when the item store had none. */ item: z.optional(z.object({ type: z.union([z.literal("a"), z.literal("t")]), id: Id, bandId: Id, artId: Id, title: z.string().check(z.maxLength(400)), artist: z.string().check(z.maxLength(400)), supporters: Id })) })).check(z.maxLength(200)),
   fans: z.array(z.object({ fanId: Id, slug: z.optional(Slug), score: z.number(), shared: Id, total: z.optional(Id), unowned: Id, /** The fan's page items with their catalogue fields, the person card's run. */ items: z.array(z.object({ key: Key, type: z.union([z.literal("a"), z.literal("t")]), id: Id, bandId: Id, artId: Id, title: z.string().check(z.maxLength(400)), artist: z.string().check(z.maxLength(400)) })).check(z.maxLength(20)) })).check(z.maxLength(100)),

@@ -62,11 +62,11 @@ export function startArtMarks(doc: Document, deps: ArtMarksDeps): () => void {
   // An item the person owns is not a purchase to weigh: no buyer list for it, nor for its album (an album still gets its release task for the track count).
   const tasksFor = (card: StoryCard, priority: number, owned: Set<string> | null): Task[] => {
     const out: Task[] = [];
-    if (!owned?.has(card.key)) out.push({ kind: "collectors", tralbumType: card.type, tralbumId: card.tralbumId, priority });
+    if (!owned?.has(card.key)) out.push({ kind: "collectors", tralbumType: card.type, tralbumId: card.tralbumId, priority, bandId: card.bandId });
     if (card.type === "a") out.push({ kind: "release", tralbumType: "a", tralbumId: card.tralbumId, bandId: card.bandId, priority });
     else {
       const albumId = deps.info.albumIdOf(card.key);
-      if (albumId && !owned?.has(card.key) && !owned?.has(`a${albumId}`)) out.push({ kind: "collectors", tralbumType: "a", tralbumId: albumId, priority });
+      if (albumId && !owned?.has(card.key) && !owned?.has(`a${albumId}`)) out.push({ kind: "collectors", tralbumType: "a", tralbumId: albumId, priority, bandId: card.bandId });
     }
     return out;
   };

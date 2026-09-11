@@ -23,7 +23,7 @@ export async function runTask(task: Task): Promise<TaskResult> {
       const r = await fetchCollectors(task.tralbumType, task.tralbumId);
       if (!r.ok) return r;
       rememberFans(r.value.fans ?? []);
-      await putCollectors(`${task.tralbumType}${task.tralbumId}`, r.value);
+      await putCollectors(`${task.tralbumType}${task.tralbumId}`, r.value, Date.now(), task.bandId);
       return { ok: true };
     }
   }

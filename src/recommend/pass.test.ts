@@ -21,10 +21,10 @@ function world(over: Partial<{ collectors: Record<string, number[]>; pages: Reco
   const deps: PassDeps = {
     fanId: 9, holder: "h", isVisible: () => true, now: () => NOW, sleep: async (ms) => { w.sleeps.push(ms); },
     explore: () => over.explore ?? "normal",
-    collection: async () => ({ fanId: 9, owned: over.owned ?? ["aA", "aB"], wishlisted: over.wished ?? ["aW"], following: [7], purchasedAt: { aA: NOW - 1 * DAY, aB: NOW - 5 * DAY } }),
+    collection: async () => ({ fanId: 9, owned: over.owned ?? ["aA", "aB"], wishlisted: over.wished ?? ["aW"], following: [7], purchasedAt: { aA: NOW - 1 * DAY, aB: NOW - 5 * DAY }, bandIds: { aB: 55 } }),
     collectors: {
       getMany: async (keys) => new Map(keys.filter((k) => stored[k]).map((k) => [k, { fanIds: stored[k]!, total: stored[k]!.length, complete: true, writtenAt: NOW, lastUsedAt: NOW }])),
-      fetch: async (key) => { w.calls.push(`buyers:${key}`); const ids = { aB: [3, 4], aW: [4, 5], aE: [6] }[key] ?? []; stored[key] = ids; return ok(col(ids)); },
+      fetch: async (key, bandId) => { w.calls.push(`buyers:${key}${bandId !== undefined ? `@${bandId}` : ""}`); const ids = { aB: [3, 4], aW: [4, 5], aE: [6] }[key] ?? []; stored[key] = ids; return ok(col(ids)); },
     },
     slugOf: (id) => (id === 3 ? "three" : undefined),
     fetchFanPage: async (fanId) => { w.calls.push(`page:${fanId}`); return over.pages?.[fanId] ?? ok(page(fanId, [`a${fanId}00`, `a${fanId}01`])); },
@@ -47,7 +47,7 @@ describe("runPass", () => {
   it("phase one: buyer lists for owned then wished items without a fresh list, most recent purchase first, one page each, five seconds apart, one run recorded per call", async () => {
     const { w, deps } = world({ collectors: { aA: [1, 2, 3] }, pages: { 3: ok(page(3, [])), 4: ok(page(4, [])), 5: ok(page(5, [])) } });
     const r = await runPass(deps);
-    expect(w.calls.slice(0, 2)).toEqual(["buyers:aB", "buyers:aW"]);
+    expect(w.calls.slice(0, 2)).toEqual(["buyers:aB@55", "buyers:aW"]);
     expect(r.stopped).toBe("done");
     expect(w.sleeps.every((ms) => ms === 5_000)).toBe(true);
     expect(w.runs).toBe(w.calls.length);

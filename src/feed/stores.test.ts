@@ -70,6 +70,12 @@ describe("walk store (AC-6, AC-18)", () => {
 });
 
 describe("collectors store (AC-12)", () => {
+  it("keeps the item's band with its list when given, and reads it back (009)", async () => {
+    await putCollectors("a7", { fanIds: [1], total: 1, complete: true }, 1_000, 4242);
+    expect((await getCollectors("a7", 1_000))?.bandId).toBe(4242);
+    await putCollectors("a8", { fanIds: [1], total: 1, complete: true }, 1_000);
+    expect((await getCollectors("a8", 1_000))?.bandId).toBeUndefined();
+  });
   it("reads every stored list at once, skipping expired ones (009 AC-20)", async () => {
     const now = 1_000_000_000;
     await putCollectors("t1", { fanIds: [1, 2], total: 2, complete: true }, now);

@@ -135,7 +135,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     for (const it of shownItems()) {
       if (it.kind !== "release") continue;
       const r = it.r;
-      if (!r.item || releases.has(r.key) || asked.has(r.key) || asked.size >= 50) continue;
+      if (!r.item || releases.has(r.key) || asked.has(r.key) || asked.size >= 120) continue;
       asked.set(r.key, now());
       void d.enqueueRelease({ type: r.item.type, tralbumId: r.item.id, bandId: r.item.bandId }).catch(() => undefined);
     }
@@ -158,9 +158,9 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
       cartState: (owned.has(r.key) ? "owned" : rel.purchasable === false ? "unpurchasable" : d.cart.inCart(r.key) ? "incart" : d.cart.pending(r.key) ? "pending" : "idle") as "idle" | "pending" | "incart" | "owned" | "unpurchasable",
       onPlayTrack: (t: { id?: number | string }) => { void d.play({ ...card, featuredTrackId: Number(t.id) || card.featuredTrackId }, cards()).catch(() => undefined); },
       onAddToCart: () => { if (rel.price === undefined) return; void d.cart.add({ key: r.key, itemType: i.type, itemId: i.id, bandId: i.bandId, unitPrice: rel.price, currency: rel.currency }).then(() => render()).catch(() => undefined); },
-    } : { loading: asked.has(r.key) && !failed, note: failed ? "Tracks could not load" : asked.has(r.key) ? undefined : asked.size >= 50 ? "Tracks load when played" : undefined };
+    } : { loading: asked.has(r.key) && !failed, note: failed ? "Tracks could not load" : asked.has(r.key) ? undefined : asked.size >= 120 ? "Tracks load when played" : undefined };
     return {
-      kind: "release", id: r.key, title: card.title || "Loading the details", artist: card.artist, artUrl: artUrl(i.artId, 5) ?? null, itemUrl: d.releaseUrl?.(r.key) ?? null,
+      kind: "release", id: r.key, title: card.title || "Loading the details", artist: card.artist, artUrl: i.artId ? artUrl(i.artId, 5) ?? null : rel?.artId ? artUrl(rel.artId, 5) ?? null : null, itemUrl: d.releaseUrl?.(r.key) ?? null,
       reason: `${r.neighbours} ${r.neighbours === 1 ? "fan" : "fans"} who own ${r.shared} of yours`, supporters: i.supporters,
       playing: d.playingKey() === r.key, wishlisted: wishlisted.has(r.key), wishlistBusy: wishBusy.has(r.key),
       extras,
@@ -192,7 +192,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
         const run = fanRun(f);
         if (run.length) { void d.play(run[0]!, run).catch(() => undefined); return; }
         pendingFanPlay = f.fanId;
-        for (const i of f.items) { if (!asked.has(i.key) && asked.size < 50) { asked.set(i.key, now()); void d.enqueueRelease({ type: i.type, tralbumId: i.id, bandId: i.bandId }).catch(() => undefined); } }
+        for (const i of f.items) { if (!asked.has(i.key) && asked.size < 120) { asked.set(i.key, now()); void d.enqueueRelease({ type: i.type, tralbumId: i.id, bandId: i.bandId }).catch(() => undefined); } }
         announce("Loading their purchases");
       },
       onFollow: (on) => { if (st.busy) return; following.set(f.fanId, { on, busy: true }); render(); void d.follow({ fanId: d.fanId, followId: f.fanId }, on).then((res) => {
@@ -221,7 +221,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   const built = (): RecsControlsProps["built"] => {
     if (!record) return null;
     const s = record.settings;
-    return { line: `Built ${ago(record.generatedAt, now())} from ${record.graph.fans.toLocaleString()} fans and ${record.graph.items.toLocaleString()} releases · ${TASTE[s.taste]} · ${SEED_LABEL[s.seed]}`, fans: record.graph.fans, early: record.graph.fans < SCHEDULER.recommendEarlyFans, earlyFans: SCHEDULER.recommendEarlyFans, score: record.score };
+    return { line: `Built ${ago(record.generatedAt, now())} from ${record.graph.fans.toLocaleString()} fans, ${record.graph.items.toLocaleString()} releases${record.graph.lists !== undefined ? ` and ${record.graph.lists.toLocaleString()} buyer lists` : ""} · ${TASTE[s.taste]} · ${SEED_LABEL[s.seed]}`, fans: record.graph.fans, early: record.graph.fans < SCHEDULER.recommendEarlyFans, earlyFans: SCHEDULER.recommendEarlyFans, score: record.score };
   };
   const onMore = (sentinel: HTMLElement | null) => { unobserve(); if (!sentinel) return; unobserve = observe(sentinel, () => { if (shownItems().length < mixed().length) { page++; askReleases(); render(); void loadReleases(); } }); };
   const feedProps = (): RecommendFeedProps => {

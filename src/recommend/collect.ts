@@ -51,10 +51,10 @@ export function buildPassDeps(o: { fanId: number; holder: string; signal: AbortS
     collection: () => readCollection(o.fanId, now()),
     collectors: {
       getMany: (keys) => getCollectorsMany(keys),
-      fetch: async (key) => {
+      fetch: async (key, bandId) => {
         const type = key[0] as "a" | "t"; const id = Number(key.slice(1));
         const r = await fetchCollectors(type, id, { pageCap: 1 });
-        if (r.ok) { rememberFans(r.value.fans ?? []); await putCollectors(key, r.value); }
+        if (r.ok) { rememberFans(r.value.fans ?? []); await putCollectors(key, r.value, now(), bandId); }
         return r;
       },
     },

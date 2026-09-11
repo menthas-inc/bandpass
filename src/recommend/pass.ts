@@ -25,7 +25,7 @@ export interface PassDeps {
   isVisible(): boolean; now(): number; sleep?(ms: number): Promise<void>;
   explore(): ExploreLevel;
   collection(): Promise<Collection | null>;
-  collectors: { /** Every stored list for the keys, in one read; the pass keeps the map for the run. */ getMany(keys: string[]): Promise<Map<string, CollectorsEntry>>; fetch(key: string): Promise<Result<Collectors>> };
+  collectors: { /** Every stored list for the keys, in one read; the pass keeps the map for the run. */ getMany(keys: string[]): Promise<Map<string, CollectorsEntry>>; /** Fetches and stores one page of buyers, keeping the item's band with it when known. */ fetch(key: string, bandId?: number): Promise<Result<Collectors>> };
   /** A fan's page slug when the session has seen it (the thumbs directory); undefined otherwise. */
   slugOf(fanId: number): string | undefined;
   fetchFanPage(fanId: number): Promise<Result<FanPage>>;
@@ -152,7 +152,7 @@ export async function runPass(d: PassDeps): Promise<PassResult> {
     try {
       calls++;
       if (unit.kind === "buyers") {
-        const r = await d.collectors.fetch(unit.key);
+        const r = await d.collectors.fetch(unit.key, c.bandIds?.[unit.key]);
         await d.scheduler.recordRun();
         if (!r.ok) failure = r.failure; else { consecutiveShape = 0; cursor.engaged = cursor.engaged.filter((k) => k !== unit.key); await reloadLists(); }
       } else if (unit.kind === "following") {

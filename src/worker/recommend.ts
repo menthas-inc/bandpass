@@ -155,6 +155,9 @@ export class RecommendHub {
       if (rel) return { ...r, item: { type: rel.type, id: rel.id, bandId: rel.bandId, artId: rel.artId, title: rel.title, artist: rel.artist, supporters } };
       const w = walked.get(r.key);
       if (w) return { ...r, item: { type: w.type, id: w.id, bandId: w.bandId, artId: w.artId, title: "", artist: "", supporters } };
+      // Else the buyer list itself, when it kept the item's band: ids alone, and the feed asks for the release.
+      const c = await getCollectors(r.key, this.d.now()).catch(() => null);
+      if (c?.bandId !== undefined) return { ...r, item: { type: r.key[0] as "a" | "t", id: Number(r.key.slice(1)) || 0, bandId: c.bandId, artId: 0, title: "", artist: "", supporters } };
       return r;
     }));
     // A person card plays their known purchases: the catalogue of each fan's page items, from the item store.
@@ -162,7 +165,8 @@ export class RecommendHub {
       const rows = await s.getItems(f.items.slice(0, 20));
       return { ...f, items: rows.map((i) => ({ key: i.key, type: i.type, id: i.id, bandId: i.bandId, artId: i.artId, title: i.title, artist: i.artist })) };
     }));
-    const record = { v: 1, generatedAt: this.d.now(), settings: p.settings, graph: { fans: result.graph.fans, items: result.graph.items, extendedAt }, score: result.score, releases, fans: fanItems };
+    const lists = (await allCollectors(this.d.now())).size;
+    const record = { v: 1, generatedAt: this.d.now(), settings: p.settings, graph: { fans: result.graph.fans, items: result.graph.items, lists, extendedAt }, score: result.score, releases, fans: fanItems };
     try { await browser.storage.local.set({ [RESULT(p.fanId)]: record }); } catch (e) { debug(`result write failed: ${(e as Error).name}`); }
     this.d.broadcastFeeds({ type: "generateState", state: "done" });
   }

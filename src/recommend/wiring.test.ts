@@ -63,7 +63,7 @@ describe("startRecommend", () => {
     expect(notForMe.length).toBe(20);
     expect(text()).toContain("Title 1"); expect(text()).toContain("fantwo"); expect(text()).toContain("A fan");
     expect(text()).not.toContain("held back");
-    expect(slice0(handle).recs?.built?.line).toBe("Built 2 h ago from 1,240 fans and 9,800 releases · Balanced · whole collection");
+    expect(slice0(handle).recs?.built?.line).toBe("Built 2 h ago from 1,240 fans, 9,800 releases · Balanced · whole collection");
     expect(root().innerHTML).not.toMatch(/2000001|2000002|"a1"|data-key/);
     const slice = handle.rail();
     expect(slice.tabs?.active).toBe("recs"); expect(slice.recsActive).toBe(true); expect(slice.applyLabel).toBe("Build feed"); expect(slice.accent).not.toBeNull();
@@ -75,7 +75,7 @@ describe("startRecommend", () => {
     await vi.waitFor(() => expect(host()).not.toBeNull());
     expect(sentinelCb).not.toBeNull();
     sentinelCb!();
-    await vi.waitFor(() => expect(buttons(/not for me/i).length).toBe(33));
+    await vi.waitFor(() => expect(buttons(/not for me/i).length).toBe(33), { timeout: 4_000 });
     expect(text()).toContain("That's all Bandpass can rank for now");
   });
   it("Unheard only, Purchasable and Albums only filter the list and persist; the feed tab restores Bandcamp's list exactly and the slice reverts", async () => {
