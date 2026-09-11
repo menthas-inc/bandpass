@@ -63,7 +63,7 @@ describe("startRecommend", () => {
     expect(notForMe.length).toBe(20);
     expect(text()).toContain("Title 1"); expect(text()).toContain("fantwo"); expect(text()).toContain("A fan");
     expect(text()).not.toContain("held back");
-    expect(slice0(handle).recs?.built?.line).toBe("Built 2 h ago from 1,240 fans, 9,800 releases · Balanced · whole collection");
+    expect(slice0(handle).recs?.built?.line).toBe("Built 2 h ago");
     expect(root().innerHTML).not.toMatch(/2000001|2000002|"a1"|data-key/);
     const slice = handle.rail();
     expect(slice.tabs?.active).toBe("recs"); expect(slice.recsActive).toBe(true); expect(slice.applyLabel).toBe("Build feed"); expect(slice.accent).not.toBeNull();

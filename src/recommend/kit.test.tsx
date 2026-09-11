@@ -155,5 +155,7 @@ describe("RecsControls and the rail's tabs", () => {
   it("ago", () => {
     expect(ago(NOW - 10_000, NOW)).toBe("just now");
     expect(ago(NOW - 7_200_000, NOW)).toBe("2 h ago");
+    expect(ago(NOW - 13 * 60_000, NOW)).toBe("13 mins ago");
+    expect(ago(NOW - 60_000, NOW)).toBe("1 min ago");
   });
 });

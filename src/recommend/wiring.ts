@@ -66,8 +66,6 @@ export interface RailSlice {
 export interface RecommendHandle { rail(): RailSlice; root(): ShadowRoot | null; stop(): void }
 
 const DEFAULT_SETTINGS: GenerateSettings = { what: "both", taste: 1, seed: "all" };
-const TASTE = ["Familiar", "Balanced", "Adventurous"] as const;
-const SEED_LABEL = { all: "whole collection", "30d": "last 30 days", "90d": "last 90 days" } as const;
 function debug(message: string): void { if (import.meta.env.DEV) console.debug(`[bandpass] recommend: ${message}`); }
 const defaultObserve = (el: Element, cb: () => void): (() => void) => {
   if (typeof IntersectionObserver === "undefined") return () => undefined;
@@ -223,8 +221,8 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   /** What the feed was built from, for the rail (2026-09-10 evening: nothing sits above the cards). */
   const built = (): RecsControlsProps["built"] => {
     if (!record) return null;
-    const s = record.settings;
-    return { line: `Built ${ago(record.generatedAt, now())} from ${record.graph.fans.toLocaleString()} fans, ${record.graph.items.toLocaleString()} releases${record.graph.lists !== undefined ? ` and ${record.graph.lists.toLocaleString()} buyer lists` : ""} · ${TASTE[s.taste]} · ${SEED_LABEL[s.seed]}`, fans: record.graph.fans, early: record.graph.fans < SCHEDULER.recommendEarlyFans, earlyFans: SCHEDULER.recommendEarlyFans, score: record.score };
+    // The person's call (2026-09-10): the built line says only when; the graph's size and the settings are the rail's own rows.
+    return { line: `Built ${ago(record.generatedAt, now())}`, fans: record.graph.fans, early: record.graph.fans < SCHEDULER.recommendEarlyFans, earlyFans: SCHEDULER.recommendEarlyFans, score: record.score };
   };
   const onMore = (sentinel: HTMLElement | null) => { unobserve(); if (!sentinel) return; unobserve = observe(sentinel, () => { if (shownItems().length < mixed().length) { page++; askReleases(); render(); void loadReleases(); } }); };
   const feedProps = (): RecommendFeedProps => {
