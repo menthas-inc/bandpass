@@ -13,7 +13,7 @@ import { readState, updateState } from "../scheduler/store";
 import { getSettings, onSettingsChanged, type Settings } from "../storage/settings";
 import { GraphClient } from "./client";
 import { runPass, type PassDeps, type PassProgress, type PassResult, type PassStop } from "./pass";
-import { claimPass, heartbeatPass, readCursor, recordRateLimit, releasePass, writeCursor } from "./stores";
+import { claimPass, heartbeatPass, readCursor, recordRateLimit, releasePass, writeCursor, writeDriverState } from "./stores";
 
 const HOUR = 3_600_000;
 function debug(message: string): void { if (import.meta.env.DEV) console.debug(`[bandpass] collect: ${message}`); }
@@ -102,12 +102,15 @@ export function startCollecting(o: CollectOptions): CollectHandle {
   const loop = async (): Promise<void> => {
     if (stopped || !wanted || ctl) return;
     const c = new AbortController(); ctl = c;
+    void writeDriverState({ state: "running", at: Date.now() });
     let result: PassResult;
     try { result = await run({ signal: c.signal, report: (p) => { setProgress(p); o.onProgress?.(p); } }); }
     catch (e) { debug(`pass threw: ${(e as Error).name}`); result = { stopped: "network", calls: 0 }; }
     finally { if (ctl === c) ctl = null; setProgress(null); o.onProgress?.(null); }
-    if (stopped || !wanted || c.signal.aborted) return;
+    if (stopped || !wanted || c.signal.aborted) { void writeDriverState(null); return; }
     const wait = waitAfter(result.stopped);
+    // Another tab holds the pass: its own state stands; this tab writes nothing over it.
+    if (result.stopped !== "other-tab") void writeDriverState({ state: "waiting", reason: result.stopped, ...(wait !== null ? { until: Date.now() + wait } : {}), at: Date.now() });
     if (wait === null) { debug(`pass ended: ${result.stopped}`); return; }
     clearTimer();
     timer = setTimeout(() => { timer = null; void loop(); }, wait);
@@ -118,12 +121,12 @@ export function startCollecting(o: CollectOptions): CollectHandle {
     if (on === wanted) return;
     wanted = on;
     if (on) void loop();
-    else { clearTimer(); ctl?.abort(); }
+    else { clearTimer(); ctl?.abort(); void writeDriverState(null); }
   };
   const off = onSettingsChanged(apply);
   void getSettings().then((s) => { if (!stopped) apply(s); });
   return {
-    stop: () => { stopped = true; wanted = false; off(); clearTimer(); ctl?.abort(); client.close(); void releasePass(o.holder); },
+    stop: () => { stopped = true; wanted = false; off(); clearTimer(); if (ctl) { ctl.abort(); void writeDriverState(null); } client.close(); void releasePass(o.holder); },
     running: () => ctl !== null,
   };
 }

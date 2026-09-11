@@ -155,6 +155,11 @@ describe("App recommendations (009 AC-1, AC-5, AC-13)", () => {
     for (const f of forgotten) f();
     await waitFor(() => expect(screen.getByText("Freed 11.8 MB")).toBeTruthy());
   });
+  it("says why the pass waits when it is not running", async () => {
+    await fakeBrowser.storage.local.set({ "recommend:driver": { state: "waiting", reason: "budget", until: Date.now() + 3_600_000, at: Date.now() } });
+    render(<App queryPageState={async () => undefined} querySchedulerStatus={async () => ({ kind: "idle" })} queryQueueLength={async () => 0} queryStorageBytes={async () => 1_234_567} queryHasTab={async () => true} connectPlayer={() => null} />);
+    await waitFor(() => expect(screen.getByText(/queue empty · collecting paused, the hour's budget is spent · resumes at/)).toBeTruthy());
+  });
   it("shows the last rate-limit event until dismissed", async () => {
     await fakeBrowser.storage.local.set({ ratelimit: { events: [{ at: Date.UTC(2026, 8, 10, 17, 42), kind: "429", runsInHour: 412, intervalMs: 5_000, pass: "recommend" }] } });
     render(<App queryPageState={async () => undefined} connectPlayer={() => null} />);

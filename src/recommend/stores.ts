@@ -93,6 +93,33 @@ export async function dismissRateLimit(at: number): Promise<void> {
   await browser.storage.local.set({ [RATE]: { events: r.events, dismissedAt: at } });
 }
 
+// ---- the driver's state (2026-09-10 evening): running, or waiting and why, so a resting pass is never invisible ----
+const DriverSchema = z.object({ state: z.union([z.literal("running"), z.literal("waiting")]), reason: z.optional(z.string().check(z.maxLength(20))), until: z.optional(z.number()), at: z.number() });
+export type DriverState = z.infer<typeof DriverSchema>;
+const DRIVER = "recommend:driver";
+export async function writeDriverState(d: DriverState | null): Promise<void> {
+  try { if (d) await browser.storage.local.set({ [DRIVER]: d }); else await browser.storage.local.remove(DRIVER); } catch { /* gone */ }
+}
+export async function readDriverState(now = Date.now()): Promise<DriverState | null> {
+  try { const p = DriverSchema.safeParse((await browser.storage.local.get(DRIVER))[DRIVER]); if (!p.success) return null; if (p.data.state === "running" && now - p.data.at > 2 * DEAD_MS) return null; return p.data; } catch { return null; }
+}
+/** One line for the pass at rest: why it waits and when it looks again. */
+export function describeWaiting(d: DriverState | null): string | null {
+  if (!d || d.state !== "waiting") return null;
+  const at = d.until !== undefined ? new Date(d.until) : null;
+  const when = at ? ` · resumes at ${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}` : "";
+  switch (d.reason) {
+    case "budget": return `collecting paused, the hour's budget is spent${when}`;
+    case "rate-limited": return `collecting paused, Bandcamp asked us to slow down${when}`;
+    case "network": return `collecting paused, the connection was lost${when}`;
+    case "other-tab": return "collecting in another tab";
+    case "off": return `waiting for your collection to load${when}`;
+    case "done": return `everything is fresh${when}`;
+    case "changed": return "collecting stopped: Bandcamp changed";
+    default: return `collecting paused${when}`;
+  }
+}
+
 // ---- the cross-tab pass record ----
 const ProgressSchema = z.object({ phase: z.string().check(z.maxLength(20)), calls: Id, fans: Id, buyers: z.optional(z.object({ done: Id, of: Id })) });
 const PassSchema = z.object({ holder: z.string(), heartbeatAt: z.number(), startedAt: z.number(), fanId: Id, kind: z.union([z.literal("recommend"), z.literal("following")]), /** The pass's own progress, for the popup's line (counts only). */ progress: z.optional(ProgressSchema) });

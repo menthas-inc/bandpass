@@ -3,6 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { startCollecting, waitAfter } from "./collect";
+import { readDriverState } from "./stores";
 import type { PassResult } from "./pass";
 
 describe("waitAfter", () => {
@@ -33,6 +34,7 @@ describe("startCollecting", () => {
     const h = startCollecting({ fanId: 9, holder: "h", run });
     await vi.advanceTimersByTimeAsync(10);
     expect(run).toHaveBeenCalledTimes(1);
+    expect(await readDriverState(Date.now())).toMatchObject({ state: "waiting", reason: "done" });
     await vi.advanceTimersByTimeAsync(30 * 60_000 + 10);
     expect(run).toHaveBeenCalledTimes(2);
     await fakeBrowser.storage.local.set({ settings: settings({ recommend: false }) });

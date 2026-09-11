@@ -21,6 +21,8 @@ const result = (releases = 30, fans = 3) => ({
 });
 
 const slice0 = (h: RecommendHandle) => h.rail();
+// The suite runs this file beside eighty others; storage round-trips under load need more than the default second.
+const waitFor = <T,>(fn: () => T | Promise<T>) => vi.waitFor(fn, { timeout: 5_000 });
 
 describe("startRecommend", () => {
   let deps: RecommendDeps; let handle: RecommendHandle | null; let states: Array<(s: { type: "generateState"; state: "running" | "done" | "failed" | "cancelled"; progress?: { done: number; of: number } }) => void>;
@@ -55,7 +57,7 @@ describe("startRecommend", () => {
 
   it("in the recommendations tab it hides Bandcamp's list with one inline style, draws twenty cards with a person after every fourth release, names no id in an attribute, and the rail slice carries the tabs, the controls and Build feed", async () => {
     handle = startRecommend(deps);
-    await vi.waitFor(() => expect(host()).not.toBeNull());
+    await waitFor(() => expect(host()).not.toBeNull());
     expect(list().style.display).toBe("none");
     expect(host()!.nextElementSibling).toBe(list());
     expect(host()!.shadowRoot).toBeNull();
@@ -72,7 +74,7 @@ describe("startRecommend", () => {
   });
   it("the sentinel pages twenty more, and the end says so", async () => {
     handle = startRecommend(deps);
-    await vi.waitFor(() => expect(host()).not.toBeNull());
+    await waitFor(() => expect(host()).not.toBeNull());
     expect(sentinelCb).not.toBeNull();
     sentinelCb!();
     await vi.waitFor(() => expect(buttons(/not for me/i).length).toBe(33), { timeout: 4_000 });
@@ -81,15 +83,15 @@ describe("startRecommend", () => {
   it("Unheard only, Purchasable and Albums only filter the list and persist; the feed tab restores Bandcamp's list exactly and the slice reverts", async () => {
     list().style.display = "block";
     handle = startRecommend(deps);
-    await vi.waitFor(() => expect(host()).not.toBeNull());
+    await waitFor(() => expect(host()).not.toBeNull());
     expect(list().style.display).toBe("none");
     handle.rail().onNewOnly(true);
-    await vi.waitFor(() => expect(text()).not.toContain("Title 3"));
+    await waitFor(() => expect(text()).not.toContain("Title 3"));
     handle.rail().onFilter("purchasable", true);
-    await vi.waitFor(() => expect(text()).not.toContain("Title 2"));
+    await waitFor(() => expect(text()).not.toContain("Title 2"));
     expect((await fakeBrowser.storage.local.get("recommend:ui:9"))["recommend:ui:9"]).toMatchObject({ unheard: true, purchasable: true });
     handle.rail().tabs!.onSwitch("feed");
-    await vi.waitFor(() => expect(host()).toBeNull());
+    await waitFor(() => expect(host()).toBeNull());
     expect(list().style.display).toBe("block");
     expect(handle.rail().recsActive).toBe(false); expect(handle.rail().applyLabel).toBe("Rebuild feed"); expect(handle.rail().tabs?.active).toBe("feed");
     expect(announced).toContain("Bandcamp's feed");
@@ -97,14 +99,14 @@ describe("startRecommend", () => {
   it("opening the tab with a stale feed builds on its own; a fresh one does not", async () => {
     await fakeBrowser.storage.local.set({ "recommend:ui:9": { tab: "feed", unheard: false, purchasable: false, albumsOnly: false } });
     handle = startRecommend(deps);
-    await vi.waitFor(() => expect(handle!.rail().tabs).not.toBeNull());
+    await waitFor(() => expect(handle!.rail().tabs).not.toBeNull());
     handle.rail().tabs!.onSwitch("recs");
-    await vi.waitFor(() => expect(generated.length).toBe(1));
+    await waitFor(() => expect(generated.length).toBe(1));
     handle.stop();
     generated.length = 0;
     await fakeBrowser.storage.local.set({ "recommend:result:9": { ...result(), generatedAt: NOW - 60_000 }, "recommend:ui:9": { tab: "feed", unheard: false, purchasable: false, albumsOnly: false } });
     handle = startRecommend(deps);
-    await vi.waitFor(() => expect(handle!.rail().tabs).not.toBeNull());
+    await waitFor(() => expect(handle!.rail().tabs).not.toBeNull());
     handle.rail().tabs!.onSwitch("recs");
     await new Promise((r) => setTimeout(r, 30));
     expect(generated.length).toBe(0);
@@ -113,27 +115,27 @@ describe("startRecommend", () => {
     const heard = vi.fn();
     window.addEventListener("scroll", heard);
     handle = startRecommend(deps);
-    await vi.waitFor(() => expect(host()).not.toBeNull());
+    await waitFor(() => expect(host()).not.toBeNull());
     document.dispatchEvent(new Event("scroll", { bubbles: true }));
     expect(heard).not.toHaveBeenCalled();
     handle.rail().tabs!.onSwitch("feed");
-    await vi.waitFor(() => expect(host()).toBeNull());
+    await waitFor(() => expect(host()).toBeNull());
     document.dispatchEvent(new Event("scroll", { bubbles: true }));
     expect(heard).toHaveBeenCalledTimes(1);
     window.removeEventListener("scroll", heard);
   });
   it("with recommendations off there are no tabs and nothing is drawn; turning off while in the tab restores the list", async () => {
     handle = startRecommend(deps);
-    await vi.waitFor(() => expect(host()).not.toBeNull());
+    await waitFor(() => expect(host()).not.toBeNull());
     await fakeBrowser.storage.local.set({ settings: settings({ recommend: false }) });
-    await vi.waitFor(() => expect(host()).toBeNull());
+    await waitFor(() => expect(host()).toBeNull());
     expect(list().style.display).toBe("");
     expect(handle.rail().tabs).toBeNull();
   });
   it("Build feed sends the controls' settings; the slice reads Cancel while running; a person card plays their known purchases as a run", async () => {
     await fakeBrowser.storage.local.set({ "recommend:result:9": { ...result(), generatedAt: NOW - 60_000 } });
     handle = startRecommend(deps);
-    await vi.waitFor(() => expect(host()).not.toBeNull());
+    await waitFor(() => expect(host()).not.toBeNull());
     // Build feed is idle while the settings match the feed's own; a change enables it, and a build starts from the first twenty.
     expect(handle.rail().applyDisabled).toBe(true);
     handle.rail().onApply();
@@ -147,32 +149,32 @@ describe("startRecommend", () => {
     expect(announced).toContain("Building the feed");
     for (const cb of states) cb({ type: "generateState", state: "done" });
     expect(handle.rail().scanning).toBeUndefined();
-    await vi.waitFor(() => expect(text()).toContain("Play queues 1 of their recent purchase"));
+    await waitFor(() => expect(text()).toContain("Play queues 1 of their recent purchase"));
     const plays0 = buttons(/^play$/i);
     // The fifth card is the first person (after four releases); its play queues their picks.
     plays0[4]!.click();
-    await vi.waitFor(() => expect(plays.length).toBe(1));
+    await waitFor(() => expect(plays.length).toBe(1));
     expect(plays[0]![0]).toMatchObject({ key: "a900", featuredTrackId: 9001, title: "Fan pick 0" });
     expect(plays[0]![1].map((c) => c.key)).toEqual(["a900"]);
   });
   it("Not for me stores the negative with undo; Follow posts and reverts with the read-only line; Wishlist posts the item; release play carries the feed as its run", async () => {
     handle = startRecommend(deps);
-    await vi.waitFor(() => expect(host()).not.toBeNull());
+    await waitFor(() => expect(host()).not.toBeNull());
     buttons(/not for me/i)[0]!.click();
-    await vi.waitFor(async () => expect((await readNegatives(9)).items).toEqual(["a1"]));
+    await waitFor(async () => expect((await readNegatives(9)).items).toEqual(["a1"]));
     expect(text()).not.toMatch(/Title 1\b/);
     buttons(/^undo$/i)[0]!.click();
-    await vi.waitFor(async () => expect((await readNegatives(9)).items).toEqual([]));
+    await waitFor(async () => expect((await readNegatives(9)).items).toEqual([]));
     const follow = buttons(/^follow$/i);
     follow[0]!.click();
     await vi.waitFor(() => expect(follows[0]).toEqual([{ fanId: 9, followId: 2_000_001 }, true]));
     follow[1]!.click();
-    await vi.waitFor(() => expect(text()).toMatch(/read only/i));
+    await waitFor(() => expect(text()).toMatch(/read only/i));
     expect(text()).toContain("Following");
     buttons(/^wishlist$/i)[0]!.click();
     await vi.waitFor(() => expect(wishes[0]).toEqual([{ fanId: 9, itemId: 1, itemType: "a", bandId: 11 }, true]));
     buttons(/^play$/i)[0]!.click();
-    await vi.waitFor(() => expect(plays.length).toBe(1));
+    await waitFor(() => expect(plays.length).toBe(1));
     expect(plays[0]![0]).toMatchObject({ key: "a1", featuredTrackId: 501 });
     expect(plays[0]![1].length).toBeGreaterThan(20);
   });

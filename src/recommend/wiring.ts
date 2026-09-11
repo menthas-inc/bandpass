@@ -20,7 +20,7 @@ import { SCHEDULER } from "../scheduler/config";
 import { getSettings, onSettingsChanged, type Settings } from "../storage/settings";
 import type { Seen } from "../feed/seenStore";
 import type { PassProgress } from "./pass";
-import { addNegative, clearNegatives, DEFAULT_UI, describeProgress, onResultChanged, readNegatives, readResult, readUi, removeNegative, writeUi, type RecsUi, type ResultRecord } from "./stores";
+import { addNegative, clearNegatives, DEFAULT_UI, describeProgress, describeWaiting, onResultChanged, readDriverState, readNegatives, readResult, readUi, removeNegative, writeUi, type DriverState, type RecsUi, type ResultRecord } from "./stores";
 
 export const BLOCK_HOST_SELECTOR = '[data-bandpass="recommend"]';
 type GenerateState = Extract<WorkerToFeed, { type: "generateState" }>;
@@ -89,6 +89,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   let genState: GenerateState["state"] | "idle" = "idle"; let progress: { done: number; of: number } | undefined;
   let panelSettings: GenerateSettings = DEFAULT_SETTINGS;
   let counts: { fans: number; items: number } | null = null;
+  let driver: DriverState | null = null;
   let undo: { label: string; run: () => Promise<void> } | null = null;
   const following = new Map<number, { on: boolean; busy: boolean; error?: string }>();
   const wishBusy = new Set<string>();
@@ -281,9 +282,10 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     const all = active ? mixed() : [];
     const count = (pred: (r: Rel) => boolean) => (record?.releases ?? []).filter((r) => r.item && !negatives.items.includes(r.key) && pred(r)).length;
     return {
-      tabs: on() ? { active: ui.tab, onSwitch: (tab) => { if (tab === ui.tab) return; setUi({ tab }); announce(tab === "recs" ? "Recommendations" : "Bandcamp's feed"); if (tab === "recs") { if (!counts) void d.client.read("counts").then((a) => { counts = a?.counts ?? counts; d.onRailChange(); }); if (loaded && stale()) build(); } } } : null,
+      // The tabs appear once the stored tab and the feed are read, so a switch never races the first load.
+      tabs: on() && loaded ? { active: ui.tab, onSwitch: (tab) => { if (tab === ui.tab) return; setUi({ tab }); announce(tab === "recs" ? "Recommendations" : "Bandcamp's feed"); if (tab === "recs") { refreshDriver(); if (!counts) void d.client.read("counts").then((a) => { counts = a?.counts ?? counts; d.onRailChange(); }); if (stale()) build(); } } } : null,
       recsActive: active,
-      recs: active ? { built: built(), settings: panelSettings, explore: settings?.recommendExplore ?? "normal", graph: counts, collecting: settings?.background ? (describeProgress(d.collecting()) ?? false) : false, state: genState === "running" ? "generating" : genState === "done" ? "done" : genState === "failed" ? "failed" : "idle", hiddenCount: negatives.items.length + negatives.fans.length, onChange: (s) => { panelSettings = s; d.onRailChange(); }, onOpenOptions: () => d.client.openOptions(), onClearHidden: () => { void clearNegatives(d.fanId).then(async () => { negatives = await readNegatives(d.fanId); render(); }); } } : null,
+      recs: active ? { built: built(), settings: panelSettings, explore: settings?.recommendExplore ?? "normal", graph: counts, collecting: settings?.background ? (describeProgress(d.collecting()) ?? describeWaiting(driver) ?? false) : false, state: genState === "running" ? "generating" : genState === "done" ? "done" : genState === "failed" ? "failed" : "idle", hiddenCount: negatives.items.length + negatives.fans.length, onChange: (s) => { panelSettings = s; d.onRailChange(); }, onOpenOptions: () => d.client.openOptions(), onClearHidden: () => { void clearNegatives(d.fanId).then(async () => { negatives = await readNegatives(d.fanId); render(); }); } } : null,
       accent: active ? RECS : null,
       applyLabel: active ? "Build feed" : "Rebuild feed",
       applyDisabled: active && !dirty() && !stale(),
@@ -301,6 +303,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     record = await readResult(d.fanId);
     if (record) panelSettings = record.settings;
     negatives = await readNegatives(d.fanId);
+    loaded = true;
     page = 1; render(); askReleases(); void loadReleases();
   };
   cleanups.push(onResultChanged(d.fanId, () => { void reload(); }));
@@ -314,7 +317,9 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     if (s.state === "cancelled") announce("Build cancelled");
     render();
   }));
-  cleanups.push(d.onCollecting(() => d.onRailChange()));
+  const refreshDriver = () => { void readDriverState().then((st) => { driver = st; d.onRailChange(); }).catch(() => undefined); };
+  cleanups.push(d.onCollecting(() => { refreshDriver(); }));
+  { const t = setInterval(refreshDriver, 60_000); cleanups.push(() => clearInterval(t)); }
   cleanups.push(d.onSeenChanged((s) => { seen = s; render(); }));
   if (d.onReleasesChanged) cleanups.push(d.onReleasesChanged(() => { void loadReleases(); }));
   cleanups.push(onSettingsChanged((s) => { settings = s; if (!on() && ui.tab === "recs") ui = { ...ui, tab: "feed" }; render(); }));
@@ -323,7 +328,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     try { seen = await d.seen(); } catch { /* none */ }
     try { const { collection } = await import("../feed/collectionCache"); const c = await collection(d.fanId); if (c) { wishlisted = new Set(c.wishlisted); owned = new Set(c.owned); for (const id of c.following) following.set(id, { on: true, busy: false }); } } catch { /* none */ }
     await reload();
-    loaded = true;
+    refreshDriver();
     if (recsActive() && stale()) build();
   });
 

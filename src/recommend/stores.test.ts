@@ -2,7 +2,7 @@
 // (validated on read), the rate-limit events, and the cross-tab pass record.
 import { beforeEach, describe, expect, it } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
-import { addNegative, claimPass, clearNegatives, dismissRateLimit, heartbeatPass, noteEngaged, readCursor, readNegatives, readPassProgress, readRateLimits, readResult, readUi, recordRateLimit, releasePass, removeNegative, writeCursor, writeUi } from "./stores";
+import { addNegative, claimPass, describeWaiting, readDriverState, writeDriverState, clearNegatives, dismissRateLimit, heartbeatPass, noteEngaged, readCursor, readNegatives, readPassProgress, readRateLimits, readResult, readUi, recordRateLimit, releasePass, removeNegative, writeCursor, writeUi } from "./stores";
 
 const NOW = 1_757_500_000_000;
 describe("recommend stores", () => {
@@ -74,5 +74,22 @@ describe("the tab record and the pass's progress (2026-09-10 rework)", () => {
     await heartbeatPass("a", NOW + 1_000, { phase: "buyers", calls: 12, fans: 0 });
     expect(await readPassProgress(NOW + 2_000)).toEqual({ phase: "buyers", calls: 12, fans: 0 });
     expect(await readPassProgress(NOW + 60_000)).toBeNull();
+  });
+});
+
+describe("the driver's state (2026-09-10 evening)", () => {
+  beforeEach(() => fakeBrowser.reset());
+  it("round-trips, reads a stale running state as nothing, and says why the pass waits", async () => {
+    expect(await readDriverState()).toBeNull();
+    await writeDriverState({ state: "waiting", reason: "budget", until: Date.UTC(2026, 8, 11, 0, 34), at: NOW });
+    const d = await readDriverState(NOW);
+    expect(d).toMatchObject({ state: "waiting", reason: "budget" });
+    expect(describeWaiting(d)).toMatch(/^collecting paused, the hour's budget is spent · resumes at \d\d:\d\d$/);
+    expect(describeWaiting({ state: "waiting", reason: "other-tab", at: NOW })).toBe("collecting in another tab");
+    expect(describeWaiting({ state: "running", at: NOW })).toBeNull();
+    await writeDriverState({ state: "running", at: NOW - 3 * 60_000 });
+    expect(await readDriverState(NOW)).toBeNull();
+    await writeDriverState(null);
+    expect(await readDriverState()).toBeNull();
   });
 });

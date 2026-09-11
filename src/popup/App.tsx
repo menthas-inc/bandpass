@@ -7,7 +7,7 @@ import { IconMark } from "@kit/Glyphs/Glyphs";
 import { storiesLabel } from "./labels";
 import { PAGE_STATE, PageState } from "../messages";
 import { getSettings, setBackground, setEnabled, setRecommend, type Settings } from "../storage/settings";
-import { dismissRateLimit, readPassProgress, readRateLimits } from "../recommend/stores";
+import { describeWaiting, dismissRateLimit, readDriverState, readPassProgress, readRateLimits, type DriverState } from "../recommend/stores";
 import { formatBytes } from "./background";
 import type { RateLimitEvent } from "../recommend/pass";
 import { readState } from "../scheduler/store";
@@ -103,6 +103,7 @@ export function App({ queryPageState = queryActiveTab, querySchedulerStatus = re
   const [forget, setForget] = useState<{ step: "idle" } | { step: "confirm"; bytes: number | null } | { step: "done"; bytes: number }>({ step: "idle" });
   const [limit, setLimit] = useState<RateLimitEvent | null>(null);
   const [passProgress, setPassProgress] = useState<{ phase: string; calls: number; fans: number } | null>(null);
+  const [driver, setDriver] = useState<DriverState | null>(null);
 
   useEffect(() => {
     const p = connect();
@@ -117,6 +118,7 @@ export function App({ queryPageState = queryActiveTab, querySchedulerStatus = re
     getSettings().then(setLocal);
     readRateLimits().then((r) => setLimit(r.undismissed), () => undefined);
     readPassProgress().then(setPassProgress, () => undefined);
+    readDriverState().then(setDriver, () => undefined);
     queryPageState().then(
       (state) => setQuery({ pending: false, state }),
       () => setQuery({ pending: false, state: undefined }),
@@ -218,7 +220,7 @@ export function App({ queryPageState = queryActiveTab, querySchedulerStatus = re
         {bg === null || settings === null ? "" : describeBackground(bg.status, { background: settings.enabled && settings.background, hasTab: bg.hasTab })}
       </p>
       <p style={{ margin: "4px 0 0", minHeight: 19, font: `400 13px/1.45 ${BP.ui}`, color: BP.muted }}>
-        {usage === null ? "" : describeStorage(usage.bytes, usage.queued, passProgress ?? undefined)}
+        {usage === null ? "" : describeStorage(usage.bytes, usage.queued, passProgress ?? undefined, passProgress ? null : describeWaiting(driver))}
       </p>
       <button type="button" onClick={openOptions}
         style={{ display: "block", marginTop: 10, padding: 0, minHeight: 32, font: `500 13px/1.4 ${BP.ui}`, color: BP.ink, background: "transparent", border: 0, cursor: "pointer", textDecoration: "underline", textDecorationColor: BP.ochre, textUnderlineOffset: 3 }}>
