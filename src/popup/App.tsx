@@ -12,6 +12,7 @@ import { formatBytes } from "./background";
 import type { RateLimitEvent } from "../recommend/pass";
 import { readState } from "../scheduler/store";
 import { status as schedulerStatus, type SchedulerStatus } from "../scheduler/queue";
+import { SCHEDULER } from "../scheduler/config";
 import { describeBackground, describeStorage } from "./background";
 import { MiniPlayer } from "@kit/MiniPlayer/MiniPlayer";
 import { artUrl, PORT_POPUP, WorkerToPopup, type PopupView } from "../messages";
@@ -87,7 +88,7 @@ export async function readGraphBytes(): Promise<number | null> {
 export function describeRecommendations(background: boolean, pass: { phase: string; calls: number; fans: number; buyers?: { done: number; of: number } } | null, driver: DriverState | null): string {
   if (!background) return "Recommendations · collecting needs background fetching on";
   if (pass) return `Recommendations · ${describeProgress(pass)}`;
-  if (driver?.state === "waiting" && driver.reason === "budget") return `Recommendations · limit reached: the hour's 400 calls are spent${driver.until !== undefined ? `; collecting resumes at ${clock(driver.until)}` : ""}`;
+  if (driver?.state === "waiting" && driver.reason === "budget") return `Recommendations · limit reached: the hour's ${SCHEDULER.hourlyBudget - SCHEDULER.passReserve} calls are spent${driver.until !== undefined ? `; collecting resumes at ${clock(driver.until)}` : ""}`;
   const w = describeWaiting(driver);
   if (w) return `Recommendations · ${w}`;
   return "Recommendations · waiting for a Bandcamp tab";
@@ -220,7 +221,7 @@ export function App({ queryPageState = queryActiveTab, querySchedulerStatus = re
         </p>
       ) : null}
       <div style={{ minHeight: 32, display: "flex", alignItems: "center", flexWrap: "wrap", gap: 4, font: `400 13px/1.45 ${BP.ui}`, color: BP.muted }} aria-live="polite">
-        {forget.step === "idle" ? textButton("Forget collected data", () => void askForget()) : null}
+        {forget.step === "idle" && settings?.recommend ? textButton("Forget collected data", () => void askForget()) : null}
         {forget.step === "confirm" ? (<>
           <span>{forget.bytes === null ? "Forget the collected data?" : `Forget ${formatBytes(forget.bytes)} of collected data?`}</span>
           {textButton("Cancel", () => setForget({ step: "idle" }))}

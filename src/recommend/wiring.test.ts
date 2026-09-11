@@ -185,8 +185,12 @@ describe("startRecommend", () => {
     buttons(/not for me/i)[0]!.click();
     await waitFor(async () => expect((await readNegatives(9)).items).toEqual(["a1"]));
     expect(text()).not.toMatch(/Title 1\b/);
-    buttons(/^undo$/i)[0]!.click();
+    // Undo lives in the rail's own row now (UX review 2026-09-10 night), always in view.
+    expect(announced).toContain("Removed. Undo in the rail");
+    expect(handle.rail().undo?.label).toBe("Release removed");
+    handle.rail().undo!.onUndo();
     await waitFor(async () => expect((await readNegatives(9)).items).toEqual([]));
+    expect(handle.rail().undo).toBeUndefined();
     // The person cards' Follow, not the release sidebars' (those are the host's block-level link, 2026-09-10 night).
     const follow = buttons(/^follow$/i).filter((b) => b.style.display !== "block");
     follow[0]!.click();
@@ -307,6 +311,28 @@ describe("startRecommend", () => {
     handle = startRecommend(deps);
     await new Promise((r) => setTimeout(r, 100));
     expect(releasesAsked.length).toBe(0); expect(collectorsAsked.length).toBe(0);
+  });
+  it("the recommendations tab hides Bandcamp's heading with its list and restores both; a rebuild over a feed shows Building, not Loading more; collecting off is said in the rail (UX review 2026-09-10 night)", async () => {
+    handle = startRecommend(deps);
+    await waitFor(() => expect(host()).not.toBeNull());
+    const heading = document.querySelector<HTMLElement>("#stories > h2")!;
+    expect(heading.style.display).toBe("none");
+    for (const cb of states) cb({ type: "generateState", state: "running", progress: { done: 1, of: 4 } });
+    expect(text()).not.toContain("Loading more");
+    expect(handle.rail().recs?.state).toBe("generating");
+    for (const cb of states) cb({ type: "generateState", state: "done" });
+    await fakeBrowser.storage.local.set({ settings: { ...settings(), background: false } });
+    await waitFor(() => expect(handle!.rail().recs?.collecting).toBe("collecting needs Background fetching on"));
+    handle.rail().tabs!.onSwitch("feed");
+    await waitFor(() => expect(host()).toBeNull());
+    expect(heading.style.display).toBe("block"); // the fixture's own inline value, restored exactly
+  });
+  it("when the page has no story list the tab falls back to the feed and says so, rather than a moss rail over Bandcamp's stories (UX review 2026-09-10 night)", async () => {
+    document.querySelector("#story-list")!.remove();
+    handle = startRecommend(deps);
+    await waitFor(() => expect(handle!.rail().tabs).not.toBeNull());
+    await waitFor(() => expect(handle!.rail().tabs!.active).toBe("feed"));
+    expect(announced.some((a) => /could not draw/i.test(a))).toBe(true);
   });
   it("a play press reads Pause at once; Pause on it pauses the player; the view's own change re-renders the cards with no other event", async () => {
     handle = startRecommend(deps);

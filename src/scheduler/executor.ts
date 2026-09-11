@@ -66,7 +66,7 @@ export function startExecutor(opts: ExecutorOptions): () => void {
         await updateState((s) => ({ ...recordRun(s, now()), lease: s.lease?.holder === opts.holder ? null : s.lease })).catch(() => undefined);
       }
       const failure = result.ok ? undefined : `${result.failure.kind}${"status" in result.failure && result.failure.status ? ` ${result.failure.status}` : ""}`;
-      debug(failure ? `${key} failed: ${failure}` : `${key} ok`);
+      debug(failure ? `${key.split(":")[0]} failed: ${failure}` : `${key.split(":")[0]} ok`); // the kind, never the item's key (AC-18)
       const outcome = result;
       await updateState((s) => ({ ...(outcome.ok ? recordSuccess(s, key) : recordFailure(s, key, now(), outcome.failure)), last: { key, ok: outcome.ok, ...(failure ? { failure } : {}), at: now() } }));
       holding = false;

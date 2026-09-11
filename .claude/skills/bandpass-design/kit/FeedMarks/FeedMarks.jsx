@@ -156,7 +156,7 @@ export function FeedReceipt({ orderLabel, rangeLabel, filtersLabel, shown, total
   const edge = accent?.ochre ?? BP.ochre; const hairline = accent?.hairline ?? BP.hairline; const ground = accent?.ground ?? BP.ground;
   const action = { font: `500 13px/1.4 ${BP.ui}`, color: BP.ink, background: 'transparent', border: 0, padding: 0, cursor: 'pointer', textDecoration: 'underline', textDecorationColor: edge, textUnderlineOffset: 3 };
   /* The toast's way back is a drawn button, not a link: it is the one control on the row (2026-09-09). */
-  const drawn = { font: `500 12px/1 ${BP.ui}`, color: BP.ink, background: 'transparent', border: 0, boxShadow: `inset 0 0 0 1px ${BP.hairline}`, padding: '0 10px', minHeight: 32, cursor: 'pointer', whiteSpace: 'nowrap' };
+  const drawn = { font: `500 12px/1 ${BP.ui}`, color: BP.ink, background: 'transparent', border: 0, boxShadow: `inset 0 0 0 1px ${hairline}`, padding: '0 10px', minHeight: 32, cursor: 'pointer', whiteSpace: 'nowrap' };
   const pct = progress && progress.of > 0 ? Math.min(100, Math.round((progress.done / progress.of) * 100)) : 0;
   /* "30 stories" when nothing is filtered out, "4 of 10 stories" when something is. */
   const count = total ? (shown === total

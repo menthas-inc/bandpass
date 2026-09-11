@@ -186,7 +186,8 @@ export class RecommendHub {
     try { await setRecommend({ on: false, explore: "normal" }); } catch { /* settings gone */ }
     try {
       const all = await browser.storage.local.get(null);
-      const keys = Object.keys(all).filter((k) => k.startsWith("recommend:") || k === "ratelimit" || k === "pass");
+      // The buyer lists too: the pass is what filled them (security review 2026-09-10 night; AC-5 promises every key of the feature).
+      const keys = Object.keys(all).filter((k) => k.startsWith("recommend:") || k.startsWith("collectors:") || k === "ratelimit" || k === "pass");
       for (const k of keys) bytes += k.length + JSON.stringify(all[k] ?? null).length;
       if (keys.length) await browser.storage.local.remove(keys);
     } catch (e) { debug(`forget keys failed: ${(e as Error).name}`); }

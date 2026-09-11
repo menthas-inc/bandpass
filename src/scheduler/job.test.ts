@@ -58,7 +58,8 @@ describe("describeQueue: the recommendations tab's line for the queue (2026-09-1
     expect(describeQueue({ kind: "budget", untilMs: 10 * 60_000 })).toBe("Queue: done for this hour · 10 min");
   });
   it("names the last task's outcome after the line, and alone when the queue is idle, so a failing item is visible without the console", () => {
-    expect(describeQueue({ kind: "waiting", count: 3 }, { key: "release:a1", ok: false, failure: "shape 200", at: 0 })).toBe("Queue: 3 waiting · last release:a1 failed: shape 200");
-    expect(describeQueue({ kind: "idle" }, { key: "collectors:a2", ok: true, at: 0 })).toBe("Queue idle · last collectors:a2 ok");
+    // The outcome in words, never the item's key (AC-18; security and UX reviews 2026-09-10 night).
+    expect(describeQueue({ kind: "waiting", count: 3 }, { key: "release:a1", ok: false, failure: "shape 200", at: 0 })).toBe("Queue: 3 waiting · last: a release, failed (shape 200)");
+    expect(describeQueue({ kind: "idle" }, { key: "collectors:a2", ok: true, at: 0 })).toBe("Queue idle · last: a buyer list, ok");
   });
 });

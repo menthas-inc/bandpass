@@ -208,7 +208,7 @@ export function RecCard({ title, artist, artUrl, itemUrl, artistUrl, avatarUrl, 
             {thumbs && thumbs.length ? (
               <div style={{ marginLeft: -5, fontSize: 0 }}>
                 {thumbs.map((t, i) => (
-                  <a key={`${t.href ?? ''}#${i}`} href={t.href ?? undefined} target={t.href ? '_blank' : undefined} rel="noopener noreferrer" aria-label={t.name || 'A fan'} title={t.name || undefined}
+                  <a key={`${t.href ?? ''}#${i}`} href={t.href ?? undefined} target={t.href ? '_blank' : undefined} rel="noopener noreferrer" aria-label={t.name || 'A fan'}
                     style={{ display: 'inline-block', width: HOST.thumb, height: HOST.thumb, margin: '0 3px 6px 3px', verticalAlign: 'top' }}>
                     {t.url ? <img src={t.url} alt="" style={{ display: 'block', width: HOST.thumb, height: HOST.thumb, outline: `1px solid ${HOST.artOutline}`, outlineOffset: -1 }} />
                       : <span aria-hidden="true" style={{ display: 'block', width: HOST.thumb, height: HOST.thumb, background: BP.rule }}></span>}
@@ -241,7 +241,7 @@ export function FanCard({ url, label, avatarUrl, sharedLine, unownedLine, count,
   return (
     <Story title={<React.Fragment>{name} buys what you buy.</React.Fragment>} stamp="fan to follow" footer={footer ?? 'recommended'} avatarUrl={avatarUrl} avatarHref={url}>
       <div style={{ display: 'flex', gap: HOST.cardPad, alignItems: 'flex-start' }}>
-        <button type="button" onClick={onPlay} aria-label={playing ? 'Pause' : 'Play'} aria-pressed={String(!!playing)} disabled={!count}
+        <button type="button" onClick={() => { if (count) onPlay?.(); }} aria-label={playing ? 'Pause' : 'Play'} aria-pressed={String(!!playing)} aria-disabled={count ? undefined : 'true'}
           onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
           style={{ ...RESET, width: HOST.play, minHeight: HOST.play, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', ...FILL(), opacity: count ? 1 : 0.5, boxShadow: hov && count ? `inset 0 0 0 2px ${BP.ink}` : 'none' }}>
           {playing ? <IconPause size={18} /> : <IconPlay size={18} />}
@@ -255,8 +255,8 @@ export function FanCard({ url, label, avatarUrl, sharedLine, unownedLine, count,
       </div>
       <div style={{ margin: `0 ${-HOST.cardPad}px ${-HOST.bodyPadY}px` }}>
         <Actions>
-          <Action onClick={() => onFollow?.(!following)} pressed={following} busy={followBusy} blocked={followBusy}>{followBusy ? 'Following…' : following ? 'Following' : 'Follow'}</Action>
-          <Action onClick={onNotForMe}>Not for me</Action>
+          <HostAction onClick={() => onFollow?.(!following)} pressed={following} busy={followBusy} blocked={followBusy}>{followBusy ? 'Following…' : following ? 'Following' : 'Follow'}</HostAction>
+          <HostAction onClick={onNotForMe} ours>Not for me</HostAction>
         </Actions>
       </div>
     </Story>
@@ -267,18 +267,12 @@ export function FanCard({ url, label, avatarUrl, sharedLine, unownedLine, count,
    host's own rhythm, nothing above them (what the list was built from lives in the rail), the undo
    line when a card was just removed, twenty at a time; the sentinel at the end asks for the next
    page as it comes into view. */
-export function RecommendFeed({ cards = [], more = false, loading = false, empty, undo, onMore, width = 645, accent: accentProp }) {
+export function RecommendFeed({ cards = [], more = false, loading = false, empty, onMore, width = 645, accent: accentProp }) {
   setAccent(accentProp ?? null);
   const sentinel = React.useRef(null);
   React.useEffect(() => { onMore?.(sentinel.current); }, [onMore]);
   return (
     <section aria-label="Recommendations" style={{ width, boxSizing: 'border-box', paddingTop: HOST.storyGap, fontFamily: HOST.font }}>
-      <div data-bandpass-slot="undo" style={{ minHeight: undo ? 44 : 0, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8, paddingRight: 4, fontFamily: BP.ui }}>
-        {undo ? <React.Fragment>
-          <span style={{ ...text(400, 12, BP.muted, 1.3), ...clip }}>{undo.label}</span>
-          <Action onClick={undo.onUndo}>Undo</Action>
-        </React.Fragment> : null}
-      </div>
       {empty ? (
         <div style={{ marginLeft: HOST.sidebar, width: HOST.cardW, boxSizing: 'border-box', background: HOST.card, border: `1px solid ${accent().ochre}`, borderLeft: `3px solid ${accent().ochre}`, padding: `${HOST.bodyPadY}px ${HOST.cardPad}px`, ...text(400, 13, BP.ink, 1.45), display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', fontFamily: BP.ui }}>
           <span>{empty.text}</span>
@@ -345,7 +339,7 @@ export function RecsControls({ settings, explore, graph, collecting = false, sta
         <span>Exploration {explore} ·</span>
         <Action onClick={onOpenOptions}>change</Action>
       </div>
-      <div style={text(400, 12, BP.muted)}>{state === 'failed' ? 'Could not build. Try again' : status}</div>
+      <div style={text(400, 12, BP.muted)}>{state === 'generating' ? 'Building the feed…' : state === 'failed' ? 'Could not build. Try again' : status}</div>
       {queue ? <div style={text(400, 12, BP.muted)}>{queue}</div> : null}
       {hiddenCount ? (
         <div style={{ ...text(400, 12, BP.muted), display: 'flex', alignItems: 'center', gap: 6 }}>

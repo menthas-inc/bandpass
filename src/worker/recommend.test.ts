@@ -103,7 +103,7 @@ describe("RecommendHub", () => {
     const all = await fakeBrowser.storage.local.get(null);
     expect(Object.keys(all).filter((k) => k.startsWith("recommend:") || k === "ratelimit" || k === "pass")).toEqual([]);
     expect(all.settings).toMatchObject({ recommend: false, recommendExplore: "normal" });
-    expect(all["collectors:aA"]).toBeTruthy();
+    expect(all["collectors:aA"]).toBeUndefined(); // the buyer lists go too (security review 2026-09-10 night)
     expect(feeds.at(-1)).toMatchObject({ type: "forgotten" });
     expect((feeds.at(-1) as { bytes: number }).bytes).toBeGreaterThan(0);
   });

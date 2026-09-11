@@ -24,7 +24,8 @@ const built = (over: Partial<NonNullable<Parameters<typeof RecsControls>[0]["bui
 describe("tokens, hits and attributes", () => {
   afterEach(cleanup);
   it("renders no class or stylesheet, every colour a token, ochre never on text under 19 px, every button at least 44 px", () => {
-    const { container } = render(<div><RecommendFeed cards={[release("a1"), fan(2)]} accent={RECS} /><RecsControls settings={{ what: "both", taste: 1, seed: "all" }} explore="normal" graph={{ fans: 1, items: 2 }} collecting state="idle" built={built()} /></div>);
+    // The supporter thumbs are the one path that carries a stranger's name: rendered here so the guard below sees it (security review 2026-09-10 night).
+    const { container } = render(<div><RecommendFeed cards={[release("a1", { thumbs: [{ url: "https://f4.bcbits.com/img/0022536411_42.jpg", href: "https://bandcamp.com/five", name: "Five" }] }), fan(2)]} accent={RECS} /><RecsControls settings={{ what: "both", taste: 1, seed: "all" }} explore="normal" graph={{ fans: 1, items: 2 }} collecting state="idle" built={built()} /></div>);
     expect(container.querySelectorAll("[class], style, link").length).toBe(0);
     for (const c of colours(container as HTMLElement)) expect(tokens.has(rgba(c)), c).toBe(true);
     for (const el of container.querySelectorAll<HTMLElement>("*")) {
@@ -69,15 +70,10 @@ describe("RecommendFeed", () => {
     rerender(<RecommendFeed cards={[release("a1")]} more={false} onMore={onMore} />);
     expect(screen.getByText("That's all Bandpass can rank for now")).toBeTruthy();
   });
-  it("the undo line appears only while an undo waits, and the empty state offers its action", () => {
-    const onUndo = vi.fn(); const onPress = vi.fn();
-    const { container, rerender } = render(<RecommendFeed cards={[release("a1")]} undo={{ label: "Release removed", onUndo }} />);
-    const slot = () => container.querySelector<HTMLElement>('[data-bandpass-slot="undo"]')!;
-    expect(slot().style.minHeight).toBe("44px");
-    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
-    expect(onUndo).toHaveBeenCalled();
-    rerender(<RecommendFeed cards={[]} empty={{ text: "Nothing to recommend yet.", action: { label: "Turn on recommendations", onPress } }} />);
-    expect(slot().style.minHeight).toBe("0px");
+  it("the empty state offers its action; the feed carries no undo slot of its own (the rail's row holds it, UX review 2026-09-10 night)", () => {
+    const onPress = vi.fn();
+    const { container } = render(<RecommendFeed cards={[]} empty={{ text: "Nothing to recommend yet.", action: { label: "Turn on recommendations", onPress } }} />);
+    expect(container.querySelector('[data-bandpass-slot="undo"]')).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Turn on recommendations" }));
     expect(onPress).toHaveBeenCalled();
   });
@@ -252,7 +248,7 @@ describe("RecCard and FanCard", () => {
     rerender(<FanCard {...fan(2, { url: null, label: "A fan", count: 0, followBusy: true })} />);
     expect(screen.getByText("A fan").tagName).toBe("SPAN");
     expect(screen.getByText("Nothing to play yet")).toBeTruthy();
-    expect((screen.getByRole("button", { name: "Play" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Play" }) as HTMLButtonElement).disabled).toBe(false); expect(screen.getByRole("button", { name: "Play" }).getAttribute("aria-disabled")).toBe("true"); // aria, never natively disabled (UX review 2026-09-10 night)
     const following = screen.getByRole("button", { name: "Following…" });
     expect(following.getAttribute("aria-disabled")).toBe("true");
     rerender(<FanCard {...fan(2, { following: true, followError: "Could not follow. Try again" })} />);

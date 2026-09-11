@@ -64,7 +64,6 @@ export interface RecommendFeedProps {
   cards: Array<RecCardProps | FanCardProps>;
   /** More pages exist; the caller observes the sentinel `[data-bandpass-slot="more"]` and appends. */
   more?: boolean; loading?: boolean;
-  undo?: { label: string; onUndo: () => void };
   empty?: { text: string; action?: { label: string; onPress: () => void } };
   /** Called once with the sentinel element on mount, for the caller's IntersectionObserver. */
   onMore?: (sentinel: HTMLElement | null) => void;

@@ -9,7 +9,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { RECS } from "@kit/theme";
 import { ago, RecommendFeed, type RecCardProps, type FanCardProps, type RecommendFeedProps, type RecsControlsProps, type Accent } from "@kit/Recommend/Recommend";
 import { registerFonts } from "../fonts";
-import { findStoryList, HOST_STORY_COLUMN_WIDTH, type StoryCard } from "../host/feed";
+import { findStoriesHeader, findStoryList, HOST_STORY_COLUMN_WIDTH, type StoryCard } from "../host/feed";
 import { avatarUrl, fanUrl, type FanFollowOutcome, type FanFollowTarget } from "../host/fan";
 import { bandUrl, tagUrl, type Release } from "../host/release";
 import type { SupporterThumb } from "../feed/supportersPreview";
@@ -75,8 +75,10 @@ export interface RailSlice {
   recs: RecsControlsProps | null;
   accent: Accent | null;
   applyLabel: "Rebuild feed" | "Build feed";
-  /** Build feed only when the settings differ from the feed's own, or there is no feed yet. */
+  /** Always false since 2026-09-10 night: Build feed is always live. */
   applyDisabled: boolean;
+  /** The rail's own undo row while a card was just removed (UX review 2026-09-10 night: the feed's slot was off-screen for a card low in the list). */
+  undo?: { label: string; onUndo: () => void };
   /** What the feed wiring's receipt mount draws above the heading while the tab is active; null in the Feed tab (its own receipt then). */
   receipt: { message: string; accent: Accent } | null;
   scanning?: { label: string; done: number; of: number };
@@ -126,7 +128,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   let pendingPlay: { key: string; timer: ReturnType<typeof setTimeout> } | null = null;
   let announceTick = false; let genTimer: ReturnType<typeof setTimeout> | null = null;
   let host: HTMLElement | null = null; let root: Root | null = null; let shadow: ShadowRoot | null = null; let removeFonts: () => void = () => undefined;
-  let hidden: { list: HTMLElement; display: string | null } | null = null;
+  let hidden: { list: HTMLElement; display: string | null; heading: HTMLElement | null; headingDisplay: string | null } | null = null;
   let unobserve: () => void = () => undefined;
   let stopped = false; let loaded = false;
 
@@ -273,7 +275,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     render();
     const next = notForMeButtons(); const target = next[Math.min(Math.max(index, 0), next.length - 1)] ?? (shadow ? [...shadow.querySelectorAll<HTMLButtonElement>("button")].find((b) => /undo/i.test(b.textContent ?? "")) : undefined);
     try { target?.focus(); } catch { /* fine */ }
-    announce("Removed. Undo in the header");
+    announce("Removed. Undo in the rail");
   };
 
   // ---- the feed ----
@@ -290,8 +292,8 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
       : all.length === 0 ? { text: record.graph.fans >= SCHEDULER.recommendEarlyFans ? "Nothing new to recommend. Try a wider taste, or clear the hidden list." : record.graph.fans === 0 ? "Nothing to recommend yet. Bandpass has no fans in its graph." : `Nothing to recommend yet. Bandpass has ${record.graph.fans.toLocaleString()} fans of the ${SCHEDULER.recommendEarlyFans} it needs.` }
       : undefined;
     return {
-      cards: show.map((it) => (it.kind === "release" ? releaseCard(it.r) : fanCard(it.f))), more: show.length < all.length, loading: genState === "running",
-      ...(undo ? { undo: { label: undo.label, onUndo: () => { void undo?.run(); } } } : {}), ...(empty ? { empty } : {}),
+      cards: show.map((it) => (it.kind === "release" ? releaseCard(it.r) : fanCard(it.f))), more: show.length < all.length, loading: genState === "running" && !record,
+      ...(empty ? { empty } : {}),
       onMore, width: HOST_STORY_COLUMN_WIDTH, accent: RECS,
     };
   };
@@ -302,8 +304,9 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   let stopScroll: ((e: Event) => void) | null = null;
   const takeScroll = () => { if (stopScroll) return; const win = d.doc.defaultView; if (!win) return; stopScroll = (e) => { e.stopImmediatePropagation(); }; win.addEventListener("scroll", stopScroll, true); };
   const giveScroll = () => { if (!stopScroll) return; try { d.doc.defaultView?.removeEventListener("scroll", stopScroll, true); } catch { /* gone */ } stopScroll = null; };
-  const hideHost = () => { const list = findStoryList(d.doc); if (!list || hidden) return; hidden = { list, display: list.style.display || null }; list.style.display = "none"; takeScroll(); };
-  const restoreHost = () => { giveScroll(); if (!hidden) return; if (hidden.display === null) hidden.list.style.removeProperty("display"); else hidden.list.style.display = hidden.display; hidden = null; };
+  // Bandcamp's heading goes with its list (UX review 2026-09-10 night: it was labelling our cards), both restored exactly.
+  const hideHost = () => { const list = findStoryList(d.doc); if (!list || hidden) return; const heading = findStoriesHeader(d.doc); hidden = { list, display: list.style.display || null, heading, headingDisplay: heading?.style.display || null }; list.style.display = "none"; if (heading) heading.style.display = "none"; takeScroll(); };
+  const restoreHost = () => { giveScroll(); if (!hidden) return; if (hidden.display === null) hidden.list.style.removeProperty("display"); else hidden.list.style.display = hidden.display; if (hidden.heading) { if (hidden.headingDisplay === null) hidden.heading.style.removeProperty("display"); else hidden.heading.style.display = hidden.headingDisplay; } hidden = null; };
   const detach = () => { unobserve(); unobserve = () => undefined; try { root?.unmount(); } catch { /* stale */ } root = null; shadow = null; host?.remove(); host = null; removeFonts(); removeFonts = () => undefined; restoreHost(); };
   const attach = (): boolean => {
     const list = findStoryList(d.doc); if (!list?.parentElement) { debug("no story list; the feed stays absent"); return false; }
@@ -318,14 +321,16 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     hideHost();
     return true;
   };
+  /** The page could not take our feed (no story list, a render that threw): back to the Feed tab, said aloud, rather than a moss rail over Bandcamp's stories (UX review 2026-09-10 night). */
+  const fallBack = () => { if (ui.tab !== "recs") return; ui = { ...ui, tab: "feed" }; void writeUi(d.fanId, ui).catch(() => undefined); announce("Recommendations could not draw on this page"); d.onRailChange(); };
   const render = () => {
     if (stopped) return;
     try {
       if (!recsActive()) { if (host) detach(); d.onRailChange(); return; }
-      if (!host && !attach()) return;
+      if (!host && !attach()) { fallBack(); return; }
       flushSync(() => root!.render(createElement(RecommendFeed, feedProps())));
       d.onRailChange();
-    } catch (e) { debug(`render failed: ${(e as Error).name}`); try { detach(); } catch { /* nothing left */ } }
+    } catch (e) { debug(`render failed: ${(e as Error).name}`); try { detach(); } catch { /* nothing left */ } fallBack(); }
   };
 
   // ---- the rail ----
@@ -344,11 +349,12 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
       // The tabs appear once the stored tab and the feed are read, so a switch never races the first load.
       tabs: on() && loaded ? { active: ui.tab, onSwitch: (tab) => { if (tab === ui.tab) return; setUi({ tab }); announce(tab === "recs" ? "Recommendations" : "Bandcamp's feed"); if (tab === "recs") { refreshDriver(); refreshStatus(); readCounts(); if (stale()) build(); } } } : null,
       recsActive: active,
-      recs: active ? { built: built(), settings: panelSettings, explore: settings?.recommendExplore ?? "normal", graph: counts, collecting: settings?.background ? (describeProgress(d.collecting() ?? passProgress) ?? describeWaiting(driver) ?? false) : false, state: genState === "running" ? "generating" : genState === "done" ? "done" : genState === "failed" ? "failed" : "idle", hiddenCount: negatives.items.length + negatives.fans.length, queue: queueLine, onChange: (s) => { panelSettings = s; d.onRailChange(); }, onOpenOptions: () => d.client.openOptions(), onClearHidden: () => { void clearNegatives(d.fanId).then(async () => { negatives = await readNegatives(d.fanId); render(); }); } } : null,
+      recs: active ? { built: built(), settings: panelSettings, explore: settings?.recommendExplore ?? "normal", graph: counts, collecting: settings?.background ? (describeProgress(d.collecting() ?? passProgress) ?? describeWaiting(driver) ?? false) : "collecting needs Background fetching on", state: genState === "running" ? "generating" : genState === "done" ? "done" : genState === "failed" ? "failed" : "idle", hiddenCount: negatives.items.length + negatives.fans.length, queue: queueLine, onChange: (s) => { panelSettings = s; d.onRailChange(); }, onOpenOptions: () => d.client.openOptions(), onClearHidden: () => { void clearNegatives(d.fanId).then(async () => { negatives = await readNegatives(d.fanId); render(); }); } } : null,
       accent: active ? RECS : null,
       receipt: active ? { message: RECEIPT, accent: RECS } : null,
       applyLabel: active ? "Build feed" : "Rebuild feed",
       applyDisabled: false,
+      ...(active && undo ? { undo: { label: undo.label, onUndo: () => { void undo?.run(); } } } : {}),
       ...(active && genState === "running" ? { scanning: { label: "Building", done: progress?.done ?? 0, of: progress?.of ?? 1 } } : {}),
       onApply: build, onCancel: () => d.client.cancel(), onReset: () => { panelSettings = DEFAULT_SETTINGS; setUi({ unheard: false, purchasable: false, albumsOnly: false }); },
       filters: active ? [{ id: "purchasable", label: "Purchasable", count: count((r) => releases.get(r.key)?.purchasable !== false), on: ui.purchasable }, { id: "albumsOnly", label: "Albums only", count: count((r) => r.item!.type === "a"), on: ui.albumsOnly }] : [],

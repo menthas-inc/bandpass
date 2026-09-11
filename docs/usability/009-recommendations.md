@@ -14,20 +14,20 @@ Run with `/usability-test` on the live feed with the extension loaded, BES insta
 ## S2 · Hear, wishlist and buy from a card
 
 **Person:** the same fan, a list generated.
-**Starts at:** the feed with the block showing six cards.
-**Wants to:** play a card, add it to the wishlist, then add it to the cart.
-**Done when:** the Bandpass bar plays the card's track, the heart reflects Bandcamp's own wishlist state, the cart row confirms the add, and "Not for me" on another card removes it with focus landing on the next card.
-**Watch for:** confusion between the card's play and Bandcamp's story play below; whether the reason line ("14 fans who own 6 of yours") reads as a reason; whether Undo in the header is found after a "Not for me".
-**Must not:** Bandcamp's own play on the first story below still works; buy now on a story still opens the item; the bar's transport still steps through the block as a run.
+**Starts at:** the Recommendations tab with twenty cards drawn.
+**Wants to:** play a card, wishlist it, add a track to the cart, then press Next in the bar.
+**Done when:** the card's play control flips at the press and the Bandpass bar plays the card's first track; wishlist on the card reads "in wishlist" and the bar's heart follows; a track recommendation's "Add track" (or an album's per-track control in its list) confirms the add; Next moves to the next card down the feed and that card's control reads Pause; "Not for me" removes a card with focus landing on the next card and Undo in the rail's row.
+**Watch for:** whether the card reads as Bandcamp's own with the moss edge the only tell; whether "117 fans who own 122 of yours" reads as a reason; whether the supporter thumbs and the band's photo arrive within a minute; whether buy now is understood as Bandcamp's own link.
+**Must not:** Bandcamp's own feed, back in the Feed tab, keeps its play and buy now; the bar's transport steps through the recommendations as a run.
 
 ## S3 · Follow a fan from a row, and Bandcamp's own follow beside it
 
 **Person:** the same fan.
-**Starts at:** the block expanded to the fan rows.
-**Wants to:** follow one suggested fan, then open their page and confirm.
-**Done when:** the row reads "Following" after the press, the fan's page shows Bandcamp's own button as following, and pressing Bandcamp's follow on a feed story's sidebar (`a.follow-fan`) still works and updates.
-**Watch for:** whether "owns 23 of yours · 3,918 items" makes the suggestion credible; the failure copy if the follow is refused; whether the row's link opens in the same tab (it should) and the way back.
-**Must not:** Bandcamp's own follow control on any story regresses; the menubar's Vue writes to that button are not fought.
+**Starts at:** the Recommendations tab, a person card in view (after every fourth release).
+**Wants to:** follow one suggested fan from the card, play their purchases, then open their page and confirm.
+**Done when:** Follow on the card reads "Following" after the press, the fan's page shows Bandcamp's own button as following, Play queues their known purchases as a run (the bar steps through them), and Follow under a release card's band photo follows the band the way the feed's sidebar link does.
+**Watch for:** whether "owns 23 of yours · 3,918 items" makes the suggestion credible; the failure copy if the follow is refused; whether the person's photo is there (it arrives once a list has carried it).
+**Must not:** Bandcamp's own follow control on any story in the Feed tab regresses; the menubar's Vue writes to that button are not fought.
 
 ## S4 · The pass at work, and the loud stop
 
@@ -41,8 +41,8 @@ Run with `/usability-test` on the live feed with the extension loaded, BES insta
 ## S5 · Off, and Forget
 
 **Person:** the same fan.
-**Starts at:** the feed with a list showing.
-**Wants to:** switch Show off, then on again, then Forget everything.
-**Done when:** off removes the row, panel and block with the feed exactly as before; on restores the same list without a request; Forget asks inline with the size, then the rail row reads "Off" and Generate says the graph is empty with the control to turn collecting on.
-**Watch for:** any Bandpass residue after off (an inline style, a gap above the list); whether the Forget confirmation is understood as permanent; whether the freed size is believed.
+**Starts at:** the Recommendations tab with a feed showing.
+**Wants to:** switch Recommendations off in the popup, then on again, then Forget everything.
+**Done when:** off removes the tabs, the receipt line and our feed with Bandcamp's list and heading exactly as before; on brings the tabs back and the same feed without a request; Forget (offered only while the switch has been on) asks inline with the size, frees it (the buyer lists included), turns the switch off and leaves the tab reading that there is nothing to recommend yet.
+**Watch for:** any Bandpass residue after off (an inline style, a gap above the list, the heading still hidden); whether the Forget confirmation is understood as permanent; whether the freed size is believed.
 **Must not:** Bandcamp's feed, rail-independent, keeps every control; the player keeps playing across the switch.

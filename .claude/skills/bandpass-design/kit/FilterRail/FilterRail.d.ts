@@ -40,8 +40,6 @@ export interface FilterRailProps {
   onCancel?: () => void;
   /** The background queue as one job, in its own row directly under the header. */
   background?: { label: string; done: number; of: number; /** Drawn as an X on the label's line, "Clear the queue" (2026-09-09); omitted, no button. */ onClear?: () => void } | null;
-  /** The Recommendations entry point (009), a static row directly under the job row: the label ("Recommendations" unless `label`), one state line ("Off", "Collecting · 1,240 fans", "Generated 2 h ago") and an Open text button (omitted without `onOpen`). `working` draws the job idiom: passband fill, the working glyph and a 2 px ochre progress, determinate with `progress` and a pulsing full bar without; no pulse under reduced motion. Null or omitted hides the row. */
-  /** Rendered directly under the Recommendations row, above the scrolling middle: the Generate panel (`RecommendPanel`) goes here so it pushes the rail's own rows down and never covers the host. */
   /** Shown in its own row above the footer while an undo is available; replaces Mark all as seen. */
   undo?: { label: string; onUndo: () => void };
   onMarkAllSeen?: () => void;

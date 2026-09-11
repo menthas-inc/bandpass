@@ -49,7 +49,7 @@ describe("expected manifest (AC-9)", () => {
     expect(expected.action).toEqual({ default_title: "Bandpass", default_popup: "popup.html" });
   });
   it("locks the CSP, has one service worker and none of the keys 001 forbids", () => {
-    expect(expected.content_security_policy).toEqual({ extension_pages: "script-src 'self'; object-src 'self'; media-src https://*.bcbits.com https://bandcamp.com; img-src https://*.bcbits.com; connect-src https://bandcamp.com; frame-src 'none'" });
+    expect(expected.content_security_policy).toEqual({ extension_pages: "script-src 'self'; object-src 'self'; worker-src 'self'; media-src https://*.bcbits.com https://bandcamp.com; img-src https://*.bcbits.com; connect-src https://bandcamp.com; frame-src 'none'" });
     expect(expected.background).toEqual({ service_worker: "background.js" });
     for (const k of ["externally_connectable", "optional_permissions", "optional_host_permissions"]) {
       expect(expected[k]).toBeUndefined();

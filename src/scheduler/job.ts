@@ -39,7 +39,9 @@ export function jobRow(state: SchedulerState, job: Job, ctx: { background: boole
 
 /** One line for the queue in the recommendations tab (2026-09-10 night): what it holds, or why it is not moving. Null when idle. */
 export function describeQueue(st: SchedulerStatus, last?: SchedulerState["last"]): string | null {
-  const tail = last ? ` · last ${last.key} ${last.ok ? "ok" : `failed: ${last.failure ?? "unknown"}`}` : "";
+  // The kind in words, never the item's key (AC-18): "a release", "a buyer list".
+  const kind = last ? (last.key.startsWith("release:") ? "a release" : last.key.startsWith("collectors:") ? "a buyer list" : "a request") : "";
+  const tail = last ? ` · last: ${kind}, ${last.ok ? "ok" : `failed (${last.failure ?? "unknown"})`}` : "";
   switch (st.kind) {
     case "idle": return last ? `Queue idle${tail}` : null;
     case "waiting": return `Queue: ${st.count.toLocaleString()} waiting${tail}`;

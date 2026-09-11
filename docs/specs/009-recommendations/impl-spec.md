@@ -53,6 +53,7 @@ Server: none. Never sent: everything above.
 
 ## Permissions
 
+- **`worker-src 'self'` in the extension pages' CSP (security review 2026-09-10 night, BP-5).** 009 is the first `new Worker(...)` in the extension (the model worker under the offscreen document); the token says the worker must be our own bundled file, which it is.
 - **Content scripts, four instead of one (2026-09-10 night, BP-5).** No permission changes; the manifest's `content_scripts` now names one script per page so each bundles only its page: `feed.js` on `https://bandcamp.com/*/feed*`, `discover.js` on `https://bandcamp.com/discover*`, `fan.js` on `https://bandcamp.com/*` excluding those two (fan pages; idle with the watcher on `/cart`, `/search` and the rest), and `host.js` on `https://*.bandcamp.com/*` excluding the apex (artists' pages: the watcher that pauses Bandpass when Bandcamp's player starts, 004 AC-3). The same pages as before run Bandpass code; the guard is `manifest.expected.json`.
 
 None added. Host permission `https://*.bandcamp.com/*` covers every call; `storage`, `unlimitedStorage` and `offscreen` exist. `entrypoints/background.ts`'s `createDocument` gains `reasons: ["AUDIO_PLAYBACK", "WORKERS"]` with a justification naming the model worker; a reason is not a permission and `manifest.expected.json` is unchanged (the build gate proves it). No custom artist domain is touched. The CSP stays `script-src 'self'`: the model worker is a bundled file loaded by extension URL (AC-19); no WASM in this spec.
