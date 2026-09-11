@@ -40,7 +40,8 @@ export const HOST = {
   font: HOST_FONT,
   /* The story card's type, as styles.css names it: the story line, the item title, the meta line, the date stamp,
      the actions row (`.collect-item li`) and the "supported by" header (`.collected-by-header`). */
-  story: `400 14px/17px ${HOST_FONT}`, item: `700 12px/14px ${HOST_FONT}`, meta: `400 12px/14px ${HOST_FONT}`, stamp: `400 11px/20px ${HOST_FONT}`,
+  /* The story's item title is `.collection-item-title`: 1.1667em bold on the 12 px base, 14 px on a 16 px line (fan_dash.css; corrected 2026-09-10 night, the 12 px was the sidebar's h3). */
+  story: `400 14px/17px ${HOST_FONT}`, item: `700 14px/16px ${HOST_FONT}`, meta: `400 12px/14px ${HOST_FONT}`, stamp: `400 11px/20px ${HOST_FONT}`,
   action: `700 14px/17px ${HOST_FONT}`, deetsHeader: `400 13px/16px ${HOST_FONT}`,
   storiesCol: 645, cardW: 595, cardPad: 15, cardGap: 15, art: 300, sidebar: 50,
   /* The story's inner measurements (fan_dash.css, 2026-09-10): the 42 px avatar, the body's 10 px vertical padding,
