@@ -186,7 +186,7 @@ export function WishlistExtras({
         <span style={{ font: `12px/1 ${BP.mono}`, fontVariantNumeric: 'tabular-nums', color: P.muted, flexShrink: 0 }}>{known ?? ''}</span>
       </div>
       <div ref={listRef} role="group" aria-label={groupLabel}
-        style={{ height: listHeight, overflowY: 'auto', scrollbarGutter: 'stable', paddingRight: 6, borderTop: `1px solid ${P.rule}`, paddingTop: 3 }}>
+        style={{ maxHeight: listHeight, overflowY: 'auto', scrollbarGutter: 'stable', paddingRight: 6, borderTop: `1px solid ${P.rule}`, paddingTop: 3 }}>
         {tracks.map((t) => (
           <Track key={t.id ?? t.n} t={t} playing={t.id === playingTrackId} state={trackStates[t.id] || 'idle'}
             currency={currency} coarse={coarse} onPlay={onPlayTrack} onBuy={onBuyTrack} P={P} />

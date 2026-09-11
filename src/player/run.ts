@@ -5,8 +5,9 @@ import type { StoryCard } from "../host/feed";
 import type { Current, QueueItem, RunItem, Stream } from "../messages";
 import type { ReleaseStreams } from "../host/streams";
 
-export function toRunItem(card: StoryCard): RunItem | null {
-  if (!card.featuredTrackId) return null;
+/** `anyTrack` (the recommendations, 2026-09-10 night): a card whose track is not known yet stays in the run with 0, and the player takes its first streamable track when it gets there. */
+export function toRunItem(card: StoryCard, anyTrack = false): RunItem | null {
+  if (!card.featuredTrackId && !anyTrack) return null;
   return { key: card.key, type: card.type, id: card.tralbumId, bandId: card.bandId, featuredTrackId: card.featuredTrackId, title: card.title, artist: card.artist, artId: card.artId };
 }
 
@@ -15,14 +16,14 @@ export function toRunItem(card: StoryCard): RunItem | null {
  * (the grids, 005) a list longer than the cap is cut around the pressed card so play past
  * the cap works; without it the cap cuts from the top (the feed's rule).
  */
-export function buildRun(cards: StoryCard[], pressed: StoryCard, cap = 800, opts: { window?: boolean } = {}): { items: RunItem[]; cursor: number } | null {
+export function buildRun(cards: StoryCard[], pressed: StoryCard, cap = 800, opts: { window?: boolean; anyTrack?: boolean } = {}): { items: RunItem[]; cursor: number } | null {
   const all: RunItem[] = [];
   let cursor = -1;
   // Cards are re-read from the page on every scan, so the pressed one is matched by its element.
   for (const c of cards) {
     const isPressed = c.li === pressed.li;
     if (c.li.hasAttribute("data-bandpass-hidden") && !isPressed) continue;
-    const item = toRunItem(c);
+    const item = toRunItem(c, opts.anyTrack);
     if (!item) continue;
     if (isPressed) cursor = all.length;
     all.push(item);

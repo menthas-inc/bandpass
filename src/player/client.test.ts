@@ -155,4 +155,18 @@ describe("PlayerClient (004 AC-1, AC-4, AC-16)", () => {
     c2.stop();
     vi.useRealTimers();
   });
+  it("play with anyTrack keeps cards without a track id in the run and starts a pressed one at its first streamable track (the recommendations, 2026-09-10 night)", async () => {
+    const cards = stories(findStoryList(document)!);
+    cards[3]!.li.querySelector<HTMLElement>(".story-innards")!.removeAttribute("data-trackid");
+    const fresh = stories(findStoryList(document)!);
+    expect(fresh[3]!.featuredTrackId).toBe(0);
+    await client.play(fresh[3]!, fresh, { anyTrack: true });
+    await tick();
+    const play = port.last<{ run: Array<{ key: string; featuredTrackId: number }>; cursor: number; current: { storyKey: string; trackId: number } }>("play");
+    expect(play).toBeTruthy();
+    expect(play.run[play.cursor]!.key).toBe(fresh[3]!.key);
+    expect(play.run[play.cursor]!.featuredTrackId).toBe(0);
+    expect(play.current.storyKey).toBe(fresh[3]!.key);
+    expect(play.current.trackId).toBe(release(fresh[3]!.tralbumId, fresh[3]!.type).tracks[0]!.id);
+  });
 });

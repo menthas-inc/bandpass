@@ -86,7 +86,7 @@ export interface RailSlice {
   newOnly: boolean; newCount: number; onNewOnly: (on: boolean) => void;
   shown: number; total: number; dirty: boolean;
 }
-export interface RecommendHandle { rail(): RailSlice; root(): ShadowRoot | null; stop(): void }
+export interface RecommendHandle { rail(): RailSlice; root(): ShadowRoot | null; stop(): void; /** The bar's own heart changed a release's wishlist state: the card's control follows (2026-09-10 night). */ noteWishlisted(key: string, on: boolean): void }
 
 const DEFAULT_SETTINGS: GenerateSettings = { what: "both", taste: 1, seed: "all" };
 function debug(message: string): void { if (import.meta.env.DEV) console.debug(`[bandpass] recommend: ${message}`); }
@@ -390,6 +390,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
 
   return {
     rail, root: () => shadow,
+    noteWishlisted: (key, on) => { if (on) wishlisted.add(key); else wishlisted.delete(key); render(); },
     stop: () => { stopped = true; if (genTimer) clearTimeout(genTimer); clearPending(); for (const c of cleanups.splice(0)) { try { c(); } catch { /* best effort */ } } detach(); },
   };
 }

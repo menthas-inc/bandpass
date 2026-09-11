@@ -241,6 +241,15 @@ describe("startRecommend", () => {
     rememberThumbs("a1", [{ id: 5, slug: "five", imageId: 22536411, name: "Five" }]);
     await waitFor(() => expect(root().querySelector('a[href="https://bandcamp.com/five"] img')).not.toBeNull());
   });
+  it("noteWishlisted from the bar's own heart flips the card's control (2026-09-10 night)", async () => {
+    handle = startRecommend(deps);
+    await waitFor(() => expect(host()).not.toBeNull());
+    expect(buttons(/^in wishlist$/i).length).toBe(1); // a2, from the collection
+    handle.noteWishlisted("a1", true);
+    expect(buttons(/^in wishlist$/i).length).toBe(2);
+    handle.noteWishlisted("a2", false);
+    expect(buttons(/^in wishlist$/i).length).toBe(1);
+  });
   it("a play press reads Pause at once; Pause on it pauses the player; the view's own change re-renders the cards with no other event", async () => {
     handle = startRecommend(deps);
     await waitFor(() => expect(host()).not.toBeNull());

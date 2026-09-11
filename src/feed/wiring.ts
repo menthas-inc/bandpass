@@ -103,6 +103,8 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
   let wishlistPending = false;
   let wishlistOverride: { key: string; on: boolean } | null = null;
   const currentKey = () => view?.current?.storyKey;
+  /** A wishlist change made elsewhere on the page (a recommendation card) for the playing release: the bar's heart follows (2026-09-10 night). */
+  const noteWishlisted = (key: string, on: boolean) => { if (currentKey() === key) wishlistOverride = { key, on }; void invalidateCollection(fanId).catch(() => undefined); collectionCache = null; refreshCollection(); };
   const wishlisted = () => {
     const key = currentKey(); if (!key) return false;
     if (wishlistOverride?.key === key) return wishlistOverride.on;
@@ -211,7 +213,7 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
     const r = await setWishlisted(item, on, doc).catch(() => ({ ok: false as const }));
     wishlistPending = false;
     if (import.meta.env.DEV) console.debug(`[bandpass] wishlist ${on ? "add" : "remove"} ${item.itemType}: ${r.ok ? "ok" : `failed (${"failure" in r ? r.failure.kind : "thrown"})`}`);
-    if (r.ok) { wishlistOverride = { key: c.storyKey, on }; reflectWishlisted(card?.collect ?? null, on); await invalidateCollection(fanId).catch(() => undefined); collectionCache = null; refreshCollection(); }
+    if (r.ok) { wishlistOverride = { key: c.storyKey, on }; reflectWishlisted(card?.collect ?? null, on); await invalidateCollection(fanId).catch(() => undefined); collectionCache = null; refreshCollection(); recommend?.noteWishlisted(c.storyKey, on); }
     else if (view) { view = { ...view, note: "Could not change the wishlist" }; }
     bar?.setWishlistPending(false);
     if (view) bar?.render(view);
@@ -330,7 +332,8 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
     rail = mountRail(doc, RailView, railProps, getURL);
     recommend = startRecommend({
       doc, fanId, getURL,
-      play: (card, source) => client.play(card, source), playingKey: () => (view?.current && view.playing ? view.current.storyKey : undefined), releaseUrl: (key) => client.releaseUrl(key),
+      // The run keeps every shown recommendation, loaded or not; each plays from its first track (2026-09-10 night).
+      play: (card, source) => client.play(card, source, { anyTrack: true }), playingKey: () => (view?.current && view.playing ? view.current.storyKey : undefined), releaseUrl: (key) => client.releaseUrl(key),
       pause: () => client.command({ command: "pause" }),
       onPlayingChange: (cb) => { viewListeners.add(cb); return () => { viewListeners.delete(cb); }; },
       getRelease: (key) => getRelease(key), onReleasesChanged: (cb) => onReleasesChanged(cb),
@@ -341,7 +344,8 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
       followBand: async (bandId, on) => { const r = await setFollowing({ fanId, bandId }, on, doc).catch(() => ({ ok: false as const })); if (r.ok) followOverrides.set(bandId, r.value); if (import.meta.env.DEV) console.debug(`[bandpass] ${on ? "follow" : "unfollow"} artist (recs): ${r.ok ? `ok (following=${String(r.value)})` : "failed"}`); return r.ok ? r.value : null; },
       queueStatus: async () => { const s = await readState(); return { status: queueStatus(s, Date.now()), ...(s.last ? { last: s.last } : {}) }; },
       cart: { add: (item) => cart.add(item), inCart: (key) => cart.inCart(key), pending: (key) => cart.pending(key) },
-      wishlist: (item, on) => setWishlistedItem(item, on, doc),
+      // A wishlist press on a recommendation card reaches the bar's heart when that release plays (2026-09-10 night).
+      wishlist: async (item, on) => { const r = await setWishlistedItem(item, on, doc); if (r.ok) noteWishlisted(`${item.itemType}${item.itemId}`, on); return r; },
       follow: (target, on) => setFanFollowed(target, on, doc),
       client: graphClient,
       announce: (text) => { recAnnounce = { text, at: Date.now() }; rail?.refresh(); },

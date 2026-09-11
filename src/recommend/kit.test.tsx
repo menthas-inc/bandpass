@@ -175,7 +175,9 @@ describe("RecCard and FanCard", () => {
     const actions = buy.parentElement!;
     expect([...actions.querySelectorAll("button")].map((b) => b.textContent?.trim())).toEqual(["buy now", "wishlist", "Not for me"]);
     // The track list sits under the art where the host's tracklist goes, with no cart row or artist line of its own.
-    expect(screen.getByRole("group", { name: "Tracks on Title a1" })).toBeTruthy();
+    const group = screen.getByRole("group", { name: "Tracks on Title a1" }) as HTMLElement;
+    // One track: the list is as tall as its content, under the cap (the person, 2026-09-10 night).
+    expect(group.style.maxHeight).toBe("130px"); expect(group.style.height).toBe("");
     expect(screen.queryByRole("button", { name: /Add to cart/ })).toBeNull();
     expect(screen.getAllByText(/by Artist/).length).toBe(1);
     // The footer in the host's grey with our line where the tags sit.
