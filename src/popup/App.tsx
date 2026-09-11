@@ -7,7 +7,7 @@ import { IconMark } from "@kit/Glyphs/Glyphs";
 import { storiesLabel } from "./labels";
 import { PAGE_STATE, PageState } from "../messages";
 import { getSettings, setBackground, setEnabled, setRecommend, type Settings } from "../storage/settings";
-import { describeWaiting, dismissRateLimit, readDriverState, readPassProgress, readRateLimits, type DriverState } from "../recommend/stores";
+import { describeProgress, describeWaiting, dismissRateLimit, readDriverState, readPassProgress, readRateLimits, type DriverState } from "../recommend/stores";
 import { formatBytes } from "./background";
 import type { RateLimitEvent } from "../recommend/pass";
 import { readState } from "../scheduler/store";
@@ -82,6 +82,17 @@ export interface AppProps {
 export async function readGraphBytes(): Promise<number | null> {
   try { const { GraphStore } = await import("../recommend/graphStore"); const s = await GraphStore.open(); const n = await s.bytes(); s.close(); return n; } catch { return null; }
 }
+
+/** The popup's Recommendations line (2026-09-10 evening, the person's ask): running with its progress, or the limit it waits on, in plain words. */
+export function describeRecommendations(background: boolean, pass: { phase: string; calls: number; fans: number; buyers?: { done: number; of: number } } | null, driver: DriverState | null): string {
+  if (!background) return "Recommendations · collecting needs background fetching on";
+  if (pass) return `Recommendations · ${describeProgress(pass)}`;
+  if (driver?.state === "waiting" && driver.reason === "budget") return `Recommendations · limit reached: the hour's 400 calls are spent${driver.until !== undefined ? `; collecting resumes at ${clock(driver.until)}` : ""}`;
+  const w = describeWaiting(driver);
+  if (w) return `Recommendations · ${w}`;
+  return "Recommendations · waiting for a Bandcamp tab";
+}
+const clock = (t: number) => { const d = new Date(t); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
 
 /** The popup's rate-limit line (009 AC-13): counts and times only. */
 export function describeRateLimit(ev: RateLimitEvent): string {
@@ -197,7 +208,11 @@ export function App({ queryPageState = queryActiveTab, querySchedulerStatus = re
         )}
       </label>
       {switchRow("Recommendations", settings?.recommend ?? false, (on) => void toggleRecommend(on))}
-      {settings?.recommend && !settings.background ? <p style={{ margin: "2px 0 0", font: `400 12px/1.4 ${BP.ui}`, color: BP.muted }}>Collecting needs background fetching on</p> : null}
+      {settings?.recommend ? (
+        <p style={{ margin: "4px 0 0", minHeight: 19, font: `400 13px/1.45 ${BP.ui}`, color: driver?.state === "waiting" && driver.reason !== "done" ? BP.ink : BP.muted }} aria-live="polite">
+          {describeRecommendations(settings.background, passProgress, driver)}
+        </p>
+      ) : null}
       <div style={{ minHeight: 32, display: "flex", alignItems: "center", flexWrap: "wrap", gap: 4, font: `400 13px/1.45 ${BP.ui}`, color: BP.muted }} aria-live="polite">
         {forget.step === "idle" ? textButton("Forget collected data", () => void askForget()) : null}
         {forget.step === "confirm" ? (<>
@@ -220,7 +235,7 @@ export function App({ queryPageState = queryActiveTab, querySchedulerStatus = re
         {bg === null || settings === null ? "" : describeBackground(bg.status, { background: settings.enabled && settings.background, hasTab: bg.hasTab })}
       </p>
       <p style={{ margin: "4px 0 0", minHeight: 19, font: `400 13px/1.45 ${BP.ui}`, color: BP.muted }}>
-        {usage === null ? "" : describeStorage(usage.bytes, usage.queued, passProgress ?? undefined, passProgress ? null : describeWaiting(driver))}
+        {usage === null ? "" : describeStorage(usage.bytes, usage.queued)}
       </p>
       <button type="button" onClick={openOptions}
         style={{ display: "block", marginTop: 10, padding: 0, minHeight: 32, font: `500 13px/1.4 ${BP.ui}`, color: BP.ink, background: "transparent", border: 0, cursor: "pointer", textDecoration: "underline", textDecorationColor: BP.ochre, textUnderlineOffset: 3 }}>

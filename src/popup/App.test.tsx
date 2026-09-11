@@ -138,7 +138,7 @@ describe("App recommendations (009 AC-1, AC-5, AC-13)", () => {
     expect(screen.queryByRole("switch", { name: "Show recommendations" })).toBeNull();
     fireEvent.click(sw);
     await waitFor(async () => expect(await getSettings()).toMatchObject({ recommend: true }));
-    await waitFor(() => expect(screen.getByText("Storage · 1.2 MB · queue empty · collecting buyer lists · 312 of 1,916")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Recommendations · collecting buyer lists · 312 of 1,916")).toBeTruthy());
   });
   it("Forget asks inline with the size, sends the command on confirm, and says what it freed; Cancel keeps everything", async () => {
     const forgotten: Array<() => void> = [];
@@ -155,10 +155,15 @@ describe("App recommendations (009 AC-1, AC-5, AC-13)", () => {
     for (const f of forgotten) f();
     await waitFor(() => expect(screen.getByText("Freed 11.8 MB")).toBeTruthy());
   });
-  it("says why the pass waits when it is not running", async () => {
-    await fakeBrowser.storage.local.set({ "recommend:driver": { state: "waiting", reason: "budget", until: Date.now() + 3_600_000, at: Date.now() } });
-    render(<App queryPageState={async () => undefined} querySchedulerStatus={async () => ({ kind: "idle" })} queryQueueLength={async () => 0} queryStorageBytes={async () => 1_234_567} queryHasTab={async () => true} connectPlayer={() => null} />);
-    await waitFor(() => expect(screen.getByText(/queue empty · collecting paused, the hour's budget is spent · resumes at/)).toBeTruthy());
+  it("has its own Recommendations line: the limit when reached, the progress while running, nothing while off", async () => {
+    await fakeBrowser.storage.local.set({ settings: { enabled: true, background: true, recommend: true, recommendExplore: "normal" }, "recommend:driver": { state: "waiting", reason: "budget", until: Date.now() + 3_600_000, at: Date.now() } });
+    const { unmount } = render(<App queryPageState={async () => undefined} querySchedulerStatus={async () => ({ kind: "idle" })} queryQueueLength={async () => 0} queryStorageBytes={async () => 1_234_567} queryHasTab={async () => true} connectPlayer={() => null} />);
+    await waitFor(() => expect(screen.getByText(/^Recommendations · limit reached: the hour's 400 calls are spent; collecting resumes at \d\d:\d\d$/)).toBeTruthy());
+    expect(screen.getByText("Storage · 1.2 MB · queue empty")).toBeTruthy();
+    unmount();
+    await fakeBrowser.storage.local.set({ "recommend:driver": { state: "running", at: Date.now() }, pass: { holder: "a", heartbeatAt: Date.now(), startedAt: 1, fanId: 9, kind: "recommend", progress: { phase: "fans", calls: 40, fans: 7 } } });
+    render(<App queryPageState={async () => undefined} connectPlayer={() => null} />);
+    await waitFor(() => expect(screen.getByText("Recommendations · collecting fan pages · 7 so far")).toBeTruthy());
   });
   it("shows the last rate-limit event until dismissed", async () => {
     await fakeBrowser.storage.local.set({ ratelimit: { events: [{ at: Date.UTC(2026, 8, 10, 17, 42), kind: "429", runsInHour: 412, intervalMs: 5_000, pass: "recommend" }] } });
