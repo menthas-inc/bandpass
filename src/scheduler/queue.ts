@@ -21,6 +21,8 @@ export interface SchedulerState {
   /** Unix ms of the runs in the trailing hour. */
   runs: number[];
   backoff: { until: number; attempt: number } | null;
+  /** The last task the executor ran and how it went (2026-09-10 night): what the rail shows when a card's details never come. */
+  last?: { key: string; ok: boolean; failure?: string; at: number };
 }
 
 export type SchedulerStatus =

@@ -43,7 +43,7 @@ describe("startRecommend", () => {
       doc: document, fanId: 9, getURL: (p) => p, now: () => NOW,
       play: async (card, source) => { plays.push([card, source]); }, playingKey: () => playingKey, pause: () => { pauses++; },
       onPlayingChange: (cb) => { playingListeners.add(cb); return () => { playingListeners.delete(cb); }; },
-      bandFollowed: (id) => bandFollows.get(id) ?? false, followBand: async (id, on) => { followed.push([id, on]); bandFollows.set(id, on); return on; }, queueStatus: async () => queueStatusValue,
+      bandFollowed: (id) => bandFollows.get(id) ?? false, followBand: async (id, on) => { followed.push([id, on]); bandFollows.set(id, on); return on; }, queueStatus: async () => ({ status: queueStatusValue }),
       enqueueCollectors: async (c) => { collectorsAsked.push(c); }, thumbsOf: (k) => thumbs.get(k), onThumbsChanged: (cb) => { thumbListeners.add(cb); return () => { thumbListeners.delete(cb); }; },
       getRelease: async (key) => cached.get(key) ?? null, enqueueRelease: async () => undefined,
       cart: { add: async () => ({ ok: true }), inCart: () => false, pending: () => false },
@@ -221,6 +221,11 @@ describe("startRecommend", () => {
     buttons(/^follow$/i)[0]!.click();
     await waitFor(() => expect(followed).toEqual([[11, true]]));
     await waitFor(() => expect(buttons(/^following$/i).length).toBe(before + 1));
+  });
+  it("opening the page in the recommendations tab reads the graph's counts at once, so the status never reads Nothing collected yet over a built feed (2026-09-10 night)", async () => {
+    handle = startRecommend(deps);
+    await waitFor(() => expect(host()).not.toBeNull());
+    await waitFor(() => expect(handle!.rail().recs?.graph).toEqual({ fans: 1_240, items: 9_800 }));
   });
   it("a play press reads Pause at once; Pause on it pauses the player; the view's own change re-renders the cards with no other event", async () => {
     handle = startRecommend(deps);

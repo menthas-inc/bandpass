@@ -38,11 +38,12 @@ export function jobRow(state: SchedulerState, job: Job, ctx: { background: boole
 }
 
 /** One line for the queue in the recommendations tab (2026-09-10 night): what it holds, or why it is not moving. Null when idle. */
-export function describeQueue(st: SchedulerStatus): string | null {
+export function describeQueue(st: SchedulerStatus, last?: SchedulerState["last"]): string | null {
+  const tail = last ? ` · last ${last.key} ${last.ok ? "ok" : `failed: ${last.failure ?? "unknown"}`}` : "";
   switch (st.kind) {
-    case "idle": return null;
-    case "waiting": return `Queue: ${st.count.toLocaleString()} waiting`;
-    case "paused": { const m = Math.round(st.untilMs / 60_000); return m <= 1 ? "Queue paused · retrying in a minute" : `Queue paused · retrying in ${m} min`; }
-    case "budget": return `Queue: done for this hour · ${Math.max(1, Math.round(st.untilMs / 60_000))} min`;
+    case "idle": return last ? `Queue idle${tail}` : null;
+    case "waiting": return `Queue: ${st.count.toLocaleString()} waiting${tail}`;
+    case "paused": { const m = Math.round(st.untilMs / 60_000); return (m <= 1 ? "Queue paused · retrying in a minute" : `Queue paused · retrying in ${m} min`) + tail; }
+    case "budget": return `Queue: done for this hour · ${Math.max(1, Math.round(st.untilMs / 60_000))} min${tail}`;
   }
 }

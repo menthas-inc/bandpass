@@ -28,6 +28,7 @@ describe("executor", () => {
     expect(s.queue.length).toBe(0);
     expect(s.runs.length).toBe(1);
     expect(s.lease).toBeNull();
+    expect(s.last).toEqual({ key: "release:a1", ok: true, at: expect.any(Number) });
     stop();
   });
   it("waits the interval between two tasks (the person's interval: these are priority-1 tasks)", async () => {
@@ -68,6 +69,7 @@ describe("executor", () => {
     const s = await readState();
     expect(s.backoff).not.toBeNull();
     expect(s.queue[0]!.attempts).toBe(1);
+    expect(s.last).toMatchObject({ key: "release:a1", ok: false, failure: "http 500" });
     await vi.advanceTimersByTimeAsync(SCHEDULER.minIntervalMs * 2);
     expect(runner).toHaveBeenCalledTimes(1);
     stop();

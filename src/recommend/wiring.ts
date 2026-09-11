@@ -19,7 +19,7 @@ import { artUrl, type GenerateSettings, type WorkerToFeed } from "../messages";
 import type { AddResult } from "../player/cartFlow";
 import { SCHEDULER } from "../scheduler/config";
 import { describeQueue } from "../scheduler/job";
-import type { SchedulerStatus } from "../scheduler/queue";
+import type { SchedulerState, SchedulerStatus } from "../scheduler/queue";
 import { getSettings, onSettingsChanged, type Settings } from "../storage/settings";
 import type { Seen } from "../feed/seenStore";
 import type { PassProgress } from "./pass";
@@ -51,8 +51,8 @@ export interface RecommendDeps {
   /** Whether the person follows a band (the page's own list plus what they toggled), and the toggle itself; null when the post failed (2026-09-10 night: the sidebar's follow link). */
   bandFollowed(bandId: number): boolean;
   followBand(bandId: number, on: boolean): Promise<boolean | null>;
-  /** The queue's state, for the rail's line: what waits, or why nothing moves. */
-  queueStatus(): Promise<SchedulerStatus>;
+  /** The queue's state and its last task's outcome, for the rail's line: what waits, why nothing moves, what last happened. */
+  queueStatus(): Promise<{ status: SchedulerStatus; last?: SchedulerState["last"] }>;
   /** Fires when a release lands in the cache. */
   onReleasesChanged?(cb: () => void): () => void;
   releaseUrl?(key: string): string | null;
@@ -331,7 +331,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     const count = (pred: (r: Rel) => boolean) => (record?.releases ?? []).filter((r) => r.item && !negatives.items.includes(r.key) && pred(r)).length;
     return {
       // The tabs appear once the stored tab and the feed are read, so a switch never races the first load.
-      tabs: on() && loaded ? { active: ui.tab, onSwitch: (tab) => { if (tab === ui.tab) return; setUi({ tab }); announce(tab === "recs" ? "Recommendations" : "Bandcamp's feed"); if (tab === "recs") { refreshDriver(); refreshStatus(); if (!counts) void d.client.read("counts").then((a) => { counts = a?.counts ?? counts; d.onRailChange(); }); if (stale()) build(); } } } : null,
+      tabs: on() && loaded ? { active: ui.tab, onSwitch: (tab) => { if (tab === ui.tab) return; setUi({ tab }); announce(tab === "recs" ? "Recommendations" : "Bandcamp's feed"); if (tab === "recs") { refreshDriver(); refreshStatus(); readCounts(); if (stale()) build(); } } } : null,
       recsActive: active,
       recs: active ? { built: built(), settings: panelSettings, explore: settings?.recommendExplore ?? "normal", graph: counts, collecting: settings?.background ? (describeProgress(d.collecting() ?? passProgress) ?? describeWaiting(driver) ?? false) : false, state: genState === "running" ? "generating" : genState === "done" ? "done" : genState === "failed" ? "failed" : "idle", hiddenCount: negatives.items.length + negatives.fans.length, queue: queueLine, onChange: (s) => { panelSettings = s; d.onRailChange(); }, onOpenOptions: () => d.client.openOptions(), onClearHidden: () => { void clearNegatives(d.fanId).then(async () => { negatives = await readNegatives(d.fanId); render(); }); } } : null,
       accent: active ? RECS : null,
@@ -368,7 +368,9 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   }));
   const refreshDriver = () => { void readDriverState().then((st) => { driver = st; d.onRailChange(); }).catch(() => undefined); };
   /** The shared pass record's progress, so the counts move in every tab, not only the one running the pass (2026-09-10 night: the person read a still count as a stuck pass). */
-  const refreshStatus = () => { void Promise.all([readPassProgress(now()), d.queueStatus()]).then(([p, q]) => { passProgress = p; queueLine = describeQueue(q); d.onRailChange(); }).catch(() => undefined); };
+  /** The graph's size for the status row, once per page (2026-09-10 night: the row read "Nothing collected yet" over a built feed when the page opened in this tab). */
+  const readCounts = () => { if (counts) return; void d.client.read("counts").then((a) => { counts = a?.counts ?? counts; d.onRailChange(); }).catch(() => undefined); };
+  const refreshStatus = () => { void Promise.all([readPassProgress(now()), d.queueStatus()]).then(([p, q]) => { passProgress = p; queueLine = describeQueue(q.status, q.last); d.onRailChange(); }).catch(() => undefined); };
   cleanups.push(d.onCollecting(() => { refreshDriver(); }));
   { const t = setInterval(refreshDriver, 60_000); cleanups.push(() => clearInterval(t)); }
   { const t = setInterval(() => { if (recsActive()) refreshStatus(); }, 3_000); cleanups.push(() => clearInterval(t)); }
@@ -382,7 +384,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     try { seen = await d.seen(); } catch { /* none */ }
     try { const { collection } = await import("../feed/collectionCache"); const c = await collection(d.fanId); if (c) { wishlisted = new Set(c.wishlisted); owned = new Set(c.owned); for (const id of c.following) following.set(id, { on: true, busy: false }); } } catch { /* none */ }
     await reload();
-    refreshDriver(); if (recsActive()) refreshStatus();
+    refreshDriver(); if (recsActive()) { refreshStatus(); readCounts(); }
     if (recsActive() && stale()) build();
   });
 

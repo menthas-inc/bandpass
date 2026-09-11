@@ -65,8 +65,10 @@ export function startExecutor(opts: ExecutorOptions): () => void {
         // Whatever happened, the request was made: count it and give the lease back.
         await updateState((s) => ({ ...recordRun(s, now()), lease: s.lease?.holder === opts.holder ? null : s.lease })).catch(() => undefined);
       }
-      debug(result.ok ? `${key} ok` : `${key} failed: ${result.failure.kind}${"status" in result.failure && result.failure.status ? ` ${result.failure.status}` : ""}`);
-      await updateState((s) => (result.ok ? recordSuccess(s, key) : recordFailure(s, key, now(), result.failure)));
+      const failure = result.ok ? undefined : `${result.failure.kind}${"status" in result.failure && result.failure.status ? ` ${result.failure.status}` : ""}`;
+      debug(failure ? `${key} failed: ${failure}` : `${key} ok`);
+      const outcome = result;
+      await updateState((s) => ({ ...(outcome.ok ? recordSuccess(s, key) : recordFailure(s, key, now(), outcome.failure)), last: { key, ok: outcome.ok, ...(failure ? { failure } : {}), at: now() } }));
       holding = false;
       const fresh = await readState();
       schedule(nextRunAt(fresh, now()) - now());

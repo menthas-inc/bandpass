@@ -22,7 +22,7 @@ export const BP = {
    read the accent through `accent()`, set by the root that renders them; the player and the marks
    keep ochre. Mirrors `--bp-recs-*` in styles.css. */
 export const RECS = {
-  ochre: '#3D7A57', ochreLight: '#BFD9C8',
+  ochre: '#3D7A57', ochreLight: '#BFD9C8', ground: '#F5FAF7',
   passband: 'rgba(61,122,87,0.22)', passbandSoft: 'rgba(61,122,87,0.09)', hairline: 'rgba(61,122,87,0.38)', ruleOchre: 'rgba(61,122,87,0.16)',
 };
 let current = BP;

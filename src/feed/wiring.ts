@@ -339,7 +339,7 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
       thumbsOf: (key) => thumbsOf(key), onThumbsChanged: (cb) => onThumbsChanged(cb),
       bandFollowed: (bandId) => followOverrides.get(bandId) ?? pageData.followingBands[String(bandId)] ?? false,
       followBand: async (bandId, on) => { const r = await setFollowing({ fanId, bandId }, on, doc).catch(() => ({ ok: false as const })); if (r.ok) followOverrides.set(bandId, r.value); if (import.meta.env.DEV) console.debug(`[bandpass] ${on ? "follow" : "unfollow"} artist (recs): ${r.ok ? `ok (following=${String(r.value)})` : "failed"}`); return r.ok ? r.value : null; },
-      queueStatus: async () => queueStatus(await readState(), Date.now()),
+      queueStatus: async () => { const s = await readState(); return { status: queueStatus(s, Date.now()), ...(s.last ? { last: s.last } : {}) }; },
       cart: { add: (item) => cart.add(item), inCart: (key) => cart.inCart(key), pending: (key) => cart.pending(key) },
       wishlist: (item, on) => setWishlistedItem(item, on, doc),
       follow: (target, on) => setFanFollowed(target, on, doc),
