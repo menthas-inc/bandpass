@@ -178,7 +178,7 @@ const NO_CART = 'unpurchasable';
    the host's type, "supported by" on the right with our note (count and reason) and the first supporters' thumbs,
    the host's actions row (buy now, the heart and wishlist, Not for me), the track list under the art where the
    host's tracklist goes once the release lands, and the tags in the footer as the host draws them. */
-export function RecCard({ title, artist, artUrl, itemUrl, avatarUrl, follow, reason, supporters, thumbs, tags, track, playing = false, wishlisted = false, wishlistBusy = false, extras, footer, onPlay, onWishlist, onNotForMe }) {
+export function RecCard({ title, artist, artUrl, itemUrl, artistUrl, avatarUrl, follow, reason, supporters, thumbs, tags, track, playing = false, wishlisted = false, wishlistBusy = false, extras, footer, onPlay, onWishlist, onNotForMe }) {
   const titleNode = <div style={{ font: HOST.item, color: HOST.cardText, marginBottom: 2 }}>{title}</div>;
   /* The footer as the host's: "tags: " and the tag links in the host's blue; the given line until the tags are known. */
   const line = tags && tags.length
@@ -194,7 +194,8 @@ export function RecCard({ title, artist, artUrl, itemUrl, avatarUrl, follow, rea
           </div>
           <div style={{ width: HOST.art }}>
             {itemUrl ? <a href={itemUrl} target="_blank" rel="noopener noreferrer" style={{ color: HOST.cardText, textDecoration: 'none' }}>{titleNode}</a> : titleNode}
-            <div style={{ font: HOST.meta, color: HOST.cardText, marginBottom: HOST.titleGap }}>{artist ? `by ${artist}` : ''}</div>
+            {/* The artist line links to the band's page when known, as the host's item link does: the host's colour, no underline (2026-09-10 night). */}
+            <div style={{ font: HOST.meta, color: HOST.cardText, marginBottom: HOST.titleGap }}>{artist ? (artistUrl ? <a href={artistUrl} target="_blank" rel="noopener noreferrer" style={{ color: HOST.cardText, textDecoration: 'none' }}>by {artist}</a> : `by ${artist}`) : ''}</div>
             {extras ? <WishlistExtras {...extras} artist={undefined} artistUrl={undefined} label={undefined} cartState={NO_CART} /> : null}
           </div>
         </div>

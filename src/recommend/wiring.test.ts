@@ -262,6 +262,7 @@ describe("startRecommend", () => {
     await waitFor(() => expect(buttons(/^Add track \$2$/).length).toBe(1));
     expect(root().querySelector('[role="group"][aria-label="Tracks on Title 1"]')).toBeNull();
     expect([...root().querySelectorAll("a")].filter((a) => a.textContent === "buy now").map((a) => a.getAttribute("href"))).toEqual(["https://arc.bandcamp.com/track/one", "https://arc.bandcamp.com/album/two"]);
+    expect([...root().querySelectorAll("a")].filter((a) => a.textContent === "by Arc").map((a) => a.getAttribute("href"))).toEqual(["https://arc.bandcamp.com", "https://arc.bandcamp.com"]);
     buttons(/^Add track \$2$/)[0]!.click();
     await waitFor(() => expect(carted[0]).toEqual({ key: "t1", itemType: "t", itemId: 1, bandId: 11, unitPrice: 2, currency: "USD" }));
     // The per-track control arms 150 ms after the pointer enters its row (the kit's dwell guard).

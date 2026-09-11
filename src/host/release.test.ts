@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fetchRelease, projectRelease, tagUrl } from "./release";
+import { bandUrl, fetchRelease, projectRelease, tagUrl } from "./release";
 
 const td = JSON.parse(readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/tralbum-details.json"), "utf8"));
 
@@ -47,6 +47,12 @@ describe("release projection", () => {
     expect(page({ bandcamp_url: null })).toBeUndefined();
     expect(page({ bandcamp_url: "https://arc.bandcamp.com/album/one?from=x#y" })).toBe("https://arc.bandcamp.com/album/one");
     expect(page({ bandcamp_url: "https://user:pw@arc.bandcamp.com/album/one" })).toBeUndefined();
+  });
+  it("the band's page is the item page's origin (2026-09-10 night: the card's artist link)", () => {
+    expect(bandUrl("https://arc.bandcamp.com/album/one")).toBe("https://arc.bandcamp.com");
+    expect(bandUrl("https://music.example.com/track/two")).toBe("https://music.example.com");
+    expect(bandUrl("http://arc.bandcamp.com/album/one")).toBeUndefined();
+    expect(bandUrl("nope")).toBeUndefined();
   });
   it("drops stream urls even when the raw record carries them", () => {
     const raw = { ...td, tracks: td.tracks.map((t: object) => ({ ...t, streaming_url: { "mp3-128": "https://t4.bcbits.com/stream/x?token=y" } })) };

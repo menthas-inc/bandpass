@@ -121,6 +121,11 @@ export function webPurchasable(hasDigitalDownload: boolean | null | undefined, i
   return isPurchasable !== false;
 }
 
+/** The band's page: the origin of the item's page (a bandcamp.com subdomain or the band's own domain), https only; undefined otherwise (2026-09-10 night). */
+export function bandUrl(pageUrl: string): string | undefined {
+  try { const u = new URL(pageUrl); return u.protocol === "https:" ? u.origin : undefined; } catch { return undefined; }
+}
+
 /** The discover page for a tag slug the adapter vetted; undefined for anything else (SEC-1). */
 export function tagUrl(slug: string): string | undefined {
   return TAG.test(slug) ? `https://bandcamp.com/discover/${slug}` : undefined;

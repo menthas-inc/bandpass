@@ -11,7 +11,7 @@ import { ago, RecommendFeed, type RecCardProps, type FanCardProps, type Recommen
 import { registerFonts } from "../fonts";
 import { findStoryList, HOST_STORY_COLUMN_WIDTH, type StoryCard } from "../host/feed";
 import { avatarUrl, fanUrl, type FanFollowOutcome, type FanFollowTarget } from "../host/fan";
-import { tagUrl, type Release } from "../host/release";
+import { bandUrl, tagUrl, type Release } from "../host/release";
 import type { SupporterThumb } from "../feed/supportersPreview";
 import type { Result } from "../host/http";
 import type { WishlistItem } from "../host/wishlist";
@@ -210,7 +210,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
       onBuyTrack: (t: { id?: number | string; price?: number }) => { const id = Number(t.id); if (!id || t.price === undefined) return; void d.cart.add({ key: `t${id}`, itemType: "t", itemId: id, bandId: i.bandId, unitPrice: t.price, currency: rel.currency }).then(() => render()).catch(() => undefined); },
     } : { loading: asked.has(r.key) && !failed, note: failed ? "Tracks could not load" : asked.has(r.key) ? undefined : asked.size >= 120 ? "Tracks load when played" : undefined };
     return {
-      kind: "release", id: r.key, title: card.title || "Loading the details", artist: card.artist, artUrl: i.artId ? artUrl(i.artId, 5) ?? null : rel?.artId ? artUrl(rel.artId, 5) ?? null : null, itemUrl: rel?.pageUrl ?? d.releaseUrl?.(r.key) ?? null,
+      kind: "release", id: r.key, title: card.title || "Loading the details", artist: card.artist, artUrl: i.artId ? artUrl(i.artId, 5) ?? null : rel?.artId ? artUrl(rel.artId, 5) ?? null : null, itemUrl: rel?.pageUrl ?? d.releaseUrl?.(r.key) ?? null, artistUrl: rel?.pageUrl ? bandUrl(rel.pageUrl) ?? null : null,
       reason: `${r.neighbours} ${r.neighbours === 1 ? "fan" : "fans"} who own ${r.shared} of yours`, supporters: i.supporters,
       ...(thumbs ? { thumbs } : {}), ...(tags ? { tags } : {}), ...(track ? { track } : {}), ...(rel?.bandImageId ? { avatarUrl: avatarUrl(rel.bandImageId) ?? null } : {}), ...(follow ? { follow } : {}),
       playing: playingNow() === r.key, wishlisted: wishlisted.has(r.key), wishlistBusy: wishBusy.has(r.key),
