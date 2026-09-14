@@ -28,6 +28,18 @@ describe("startModelRelay", () => {
     expect(sent.map((m) => m.type)).toEqual(["modelProgress", "modelResult"]);
     expect(workers[0]!.terminated).toBe(true);
   });
+  it("a cancel, or a second generate, arriving while the stage marker is still being written stops the pending spawn: only the latest ask spawns (review 2026-09-14 evening)", async () => {
+    const { workers, handle } = setup();
+    handle({ type: "model", command: "generate", snapshot, settings, now: 1, seed: 1 });
+    handle({ type: "model", command: "cancel" });
+    await tick();
+    expect(workers.length).toBe(0);
+    handle({ type: "model", command: "generate", snapshot, settings, now: 1, seed: 1 });
+    handle({ type: "model", command: "generate", snapshot, settings, now: 2, seed: 2 });
+    await tick();
+    expect(workers.length).toBe(1);
+    expect(workers[0]!.posted[0]).toMatchObject({ command: "generate", seed: 2 });
+  });
   it("cancel terminates the worker and says so; an error is reported as modelError", async () => {
     const { workers, sent, handle } = setup();
     handle({ type: "model", command: "generate", snapshot, settings, now: 1, seed: 1 });

@@ -32,20 +32,23 @@ const defaultFactory: WorkerFactory = import.meta.env.DEV ? inlineFactory : work
 
 export function startModelRelay(port: PortOut, factory: WorkerFactory = defaultFactory): { handle(m: WorkerToOffscreen): boolean; stop(): void } {
   let worker: WorkerLike | null = null;
+  /** Bumped by every ask and every cancel: a spawn deferred behind the marker's write checks it, so a cancel or a newer ask in that window wins (review 2026-09-14 evening). */
+  let generation = 0;
   const send = (m: OffscreenToWorker) => { try { port.postMessage(m); } catch { /* worker gone */ } };
   const kill = () => { if (worker) { try { worker.terminate(); } catch { /* already */ } worker = null; } };
   return {
     handle(m) {
       if (m.type !== "model") return false;
-      if (m.command === "cancel") { kill(); return true; }
+      if (m.command === "cancel") { generation++; kill(); return true; }
       if (!m.snapshot || !m.settings) return true;
       kill();
+      const mine = ++generation;
       const t0 = Date.now();
       debug(`spawning the model worker: ${m.snapshot.fans.length} fans, ${Object.keys(m.snapshot.items).length} items, ${Object.keys(m.snapshot.buyers).length} lists`);
       // The marker is awaited before the spawn, so a crash in the spawn itself leaves it behind (2026-09-14).
       const snapshot = m.snapshot; const settings = m.settings; const now = m.now ?? Date.now(); const seed = m.seed ?? 1;
       void writeDiag("spawning the model worker", `${snapshot.fans.length} fans, ${Object.keys(snapshot.items).length} items, ${Object.keys(snapshot.buyers).length} lists`).then(() => {
-      if (worker !== null) return; // cancelled or replaced while the marker was written
+      if (generation !== mine) return; // cancelled or replaced while the marker was written
       const w = factory(); worker = w;
       w.onmessage = (e) => {
         const p = Out.safeParse(e.data);
