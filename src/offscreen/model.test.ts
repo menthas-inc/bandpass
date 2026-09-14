@@ -15,9 +15,11 @@ describe("startModelRelay", () => {
     const relay = startModelRelay({ postMessage: (m) => { sent.push(m as OffscreenToWorker); } }, factory);
     return { workers, sent, relay, handle: (m: WorkerToOffscreen) => relay.handle(m) };
   };
-  it("spawns the worker on generate, relays validated progress and result, and terminates it after", () => {
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+  it("spawns the worker on generate, relays validated progress and result, and terminates it after", async () => {
     const { workers, sent, handle } = setup();
     expect(handle({ type: "model", command: "generate", snapshot, settings, now: 1, seed: 1 })).toBe(true);
+    await tick(); // the spawn follows the stage marker's write (2026-09-14)
     expect(workers.length).toBe(1);
     expect(workers[0]!.posted[0]).toMatchObject({ command: "generate", settings });
     workers[0]!.emit({ type: "progress", done: 1, of: 2 });
@@ -26,12 +28,14 @@ describe("startModelRelay", () => {
     expect(sent.map((m) => m.type)).toEqual(["modelProgress", "modelResult"]);
     expect(workers[0]!.terminated).toBe(true);
   });
-  it("cancel terminates the worker and says so; an error is reported as modelError", () => {
+  it("cancel terminates the worker and says so; an error is reported as modelError", async () => {
     const { workers, sent, handle } = setup();
     handle({ type: "model", command: "generate", snapshot, settings, now: 1, seed: 1 });
+    await tick();
     handle({ type: "model", command: "cancel" });
     expect(workers[0]!.terminated).toBe(true);
     handle({ type: "model", command: "generate", snapshot, settings, now: 1, seed: 1 });
+    await tick();
     workers[1]!.onerror?.({ message: "boom" } as ErrorEvent);
     expect(sent.at(-1)).toEqual({ type: "modelError" });
     expect(workers[1]!.terminated).toBe(true);

@@ -30,7 +30,10 @@ export function startModelRelay(port: PortOut, factory: WorkerFactory = defaultF
       kill();
       const t0 = Date.now();
       debug(`spawning the model worker: ${m.snapshot.fans.length} fans, ${Object.keys(m.snapshot.items).length} items, ${Object.keys(m.snapshot.buyers).length} lists`);
-      void writeDiag("spawning the model worker", `${m.snapshot.fans.length} fans, ${Object.keys(m.snapshot.items).length} items, ${Object.keys(m.snapshot.buyers).length} lists`);
+      // The marker is awaited before the spawn, so a crash in the spawn itself leaves it behind (2026-09-14).
+      const snapshot = m.snapshot; const settings = m.settings; const now = m.now ?? Date.now(); const seed = m.seed ?? 1;
+      void writeDiag("spawning the model worker", `${snapshot.fans.length} fans, ${Object.keys(snapshot.items).length} items, ${Object.keys(snapshot.buyers).length} lists`).then(() => {
+      if (worker !== null) return; // cancelled or replaced while the marker was written
       const w = factory(); worker = w;
       w.onmessage = (e) => {
         const p = Out.safeParse(e.data);
@@ -39,7 +42,8 @@ export function startModelRelay(port: PortOut, factory: WorkerFactory = defaultF
         else { debug(`result: ${p.data.result.releases.length} releases, ${p.data.result.fans.length} fans at ${Date.now() - t0} ms`); void writeDiag("model worker answered", `${p.data.result.releases.length} releases in ${Date.now() - t0} ms`); send({ type: "modelResult", result: p.data.result }); if (worker === w) kill(); }
       };
       w.onerror = (e) => { debug(`worker error at ${Date.now() - t0} ms: ${e?.message ?? "?"}`); void writeDiag("model worker error", `${Date.now() - t0} ms in`); send({ type: "modelError" }); if (worker === w) kill(); };
-      w.postMessage({ command: "generate", snapshot: m.snapshot, settings: m.settings, now: m.now ?? Date.now(), seed: m.seed ?? 1 });
+      w.postMessage({ command: "generate", snapshot, settings, now, seed });
+      });
       return true;
     },
     stop: kill,
