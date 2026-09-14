@@ -315,7 +315,7 @@ const SEED = [{ value: 'all', label: 'All' }, { value: '30d', label: 'Last 30 da
 
 /* The recommendations tab's controls in the rail: what to build the feed from. Build feed is the
    rail's footer action (the caller's `applyLabel`), so this block carries no button of its own. */
-export function RecsControls({ settings, explore, graph, collecting = false, state = 'idle', hiddenCount = 0, built, queue, onChange, onOpenOptions, onClearHidden }) {
+export function RecsControls({ settings, explore, graph, collecting = false, state = 'idle', hiddenCount = 0, built, onChange, onOpenOptions, onClearHidden }) {
   const set = (patch) => onChange?.({ ...settings, ...patch });
   /* `collecting` is the pass's own line ("collecting buyer lists · 312 of 1,916") or false while it rests. */
   const status = typeof collecting === 'string' && collecting ? `Fan pages: ${n(graph?.fans ?? 0)} · ${collecting}` : graph ? `Fan pages collected: ${n(graph.fans)}${collecting ? ' · collecting' : ''}` : 'Nothing collected yet';
@@ -343,7 +343,6 @@ export function RecsControls({ settings, explore, graph, collecting = false, sta
         <Action onClick={onOpenOptions}>change</Action>
       </div>
       <div style={text(400, 12, BP.muted)}>{state === 'generating' ? 'Building the feed…' : state === 'failed' ? 'Could not build. Try again' : status}</div>
-      {queue ? <div style={text(400, 12, BP.muted)}>{queue}</div> : null}
       {hiddenCount ? (
         <div style={{ ...text(400, 12, BP.muted), display: 'flex', alignItems: 'center', gap: 6 }}>
           <span>Hidden: {n(hiddenCount)} ·</span>

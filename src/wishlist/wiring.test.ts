@@ -84,9 +84,16 @@ describe("startFanPage (005 D4, D5, D6)", () => {
     await tick(4);
     expect(first.querySelector(ART_HOST_SELECTOR)!.shadowRoot!.querySelector("button[aria-label='Pause']")).not.toBeNull();
     expect(extras.querySelector("button[aria-current='true']")!.getAttribute("aria-label")).toMatch(/^2\. Two/);
-    // The bar on this page has no Album pill: the cards carry the tracks (2026-09-09).
-    const barButtons = Array.from(document.querySelector('[data-bandpass="player"]')!.shadowRoot!.querySelectorAll("button"));
-    expect(barButtons.some((b) => /^Albm/.test(b.textContent ?? ""))).toBe(false);
+    // The Album pill and its drawer are on the grids too (the person, 2026-09-14 evening): the release's three tracks, the playing one lit.
+    const sr = document.querySelector('[data-bandpass="player"]')!.shadowRoot!;
+    const pill = Array.from(sr.querySelectorAll("button")).find((b) => /^Albm/.test(b.textContent ?? ""))!;
+    expect(pill.textContent).toBe("Albm · 3");
+    pill.click();
+    await tick(6);
+    expect(sr.querySelector("#bp-drawer [aria-current='true']")!.textContent).toContain("Two");
+    expect(port.last<{ command: { command: string; on: boolean } }>("command").command).toEqual({ command: "expand", on: true });
+    // Follow is on the bar here too; nothing on this page names the followed bands, so it starts as not following.
+    expect(sr.querySelector("button[aria-label='Follow Band']")!.getAttribute("aria-pressed")).toBe("false");
   });
   it("add to cart posts the release at its minimum through the shared flow and the row reads In cart; a track buy posts the track; owned cards get no cart row", async () => {
     const container = findFanContainer(document)!;

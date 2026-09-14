@@ -5,6 +5,10 @@ import { browser } from "wxt/browser";
 import { applyDiscoverLayout, discoverCards, extrasMountPoint, findCardGrid, findResultsContainer, interceptDiscoverPlay, observeResults, queryFromUrl, treatDiscoverCard, withItem, type DiscoverCard, type DiscoverContext, type DiscoverItem } from "../host/discover";
 import { HOST_STORY_COLUMN_WIDTH } from "../host/feed";
 import { pauseHostAudio } from "../host/takeover";
+import { setWishlisted } from "../host/wishlist";
+import { setFollowing } from "../host/follow";
+import { albumOf } from "../player/PlayerView";
+import { collection, invalidateCollection } from "../feed/collectionCache";
 import { getRelease, onReleasesChanged } from "../feed/releaseCache";
 import { enqueue, raise, remove, taskKey, type Task } from "../scheduler/queue";
 import { onStateChanged, readState, updateState } from "../scheduler/store";
@@ -71,12 +75,58 @@ export function startDiscover(doc: Document, settings: Pick<Settings, "enabled" 
   const refreshAll = () => { cardsHandle?.refresh(); };
   // The bar's heart reads the results' own flag (fix 2026-09-10; it always read false). Discover's cards carry no wishlist
   // control of Bandcamp's (the button sits in the focused-result column the layout hides), so there is nothing else to follow.
-  const wishlisted = () => { const key = view?.current?.storyKey; return Boolean(key && items.get(key)?.wishlisted); };
+  // A press on the bar's heart goes to Bandcamp as on the feed (2026-09-14 evening); the override holds until the page reloads.
+  let wishlistPending = false;
+  let wishlistOverride: { key: string; on: boolean } | null = null;
+  const wishlisted = () => { const key = view?.current?.storyKey; if (!key) return false; if (wishlistOverride?.key === key) return wishlistOverride.on; return Boolean(items.get(key)?.wishlisted); };
+  const toggleWishlist = async (kind: "track" | "release") => {
+    const c = view?.current; if (!c || wishlistPending) return;
+    const on = !wishlisted();
+    const item = kind === "track" ? { itemId: c.trackId, itemType: "t" as const } : { itemId: c.releaseType === "t" ? c.trackId : c.albumId, itemType: (c.releaseType ?? "a") as "a" | "t" };
+    wishlistPending = true; bar?.setWishlistPending(true);
+    const r = await setWishlisted({ fanId, ...item, bandId: c.bandId }, on, doc).catch(() => ({ ok: false as const }));
+    wishlistPending = false;
+    if (r.ok) { wishlistOverride = { key: c.storyKey, on }; await invalidateCollection(fanId).catch(() => undefined); collectionCache = null; refreshCollection(); }
+    else if (view) view = { ...view, note: "Could not change the wishlist" };
+    bar?.setWishlistPending(false);
+    if (view) bar?.render(view);
+  };
+  // The person's collection summary, for the drawer's hearts and the cart's owned check (2026-09-14 evening), as the wishlist page reads it.
+  let collectionCache: { wishlisted: string[]; owned: string[] } | null = null;
+  const refreshCollection = () => { void collection(fanId).then((c) => { collectionCache = c ? { wishlisted: c.wishlisted, owned: c.owned } : null; if (view) bar?.render(view); }).catch(() => undefined); };
+  // ---- follow, the album drawer and the drawer's hearts: the bar alike on every page (the person, 2026-09-14 evening) ----
+  // No page data here names the bands the person follows (the follow list is 008's): until a press answers, unknown reads as not
+  // following, the feed's own fallback for a band outside its page data; the server's answer corrects the control.
+  const followOverrides = new Map<number, boolean>();
+  let followPending = false;
+  const following = (): boolean | null => { const c = view?.current; return c?.bandId ? followOverrides.get(c.bandId) ?? false : null; };
+  const toggleFollow = async () => {
+    const c = view?.current; if (!c?.bandId || followPending) return;
+    const on = !following();
+    followPending = true; bar?.setFollowPending(true);
+    const r = await setFollowing({ fanId, bandId: c.bandId }, on, doc).catch(() => ({ ok: false as const }));
+    followPending = false;
+    if (r.ok) followOverrides.set(c.bandId, r.value);
+    else if (view) view = { ...view, note: on ? "Could not follow this artist" : "Could not unfollow this artist" };
+    bar?.setFollowPending(false);
+    if (view) bar?.render(view);
+  };
+  const trackWishOverrides = new Map<number, boolean>();
+  const trackWishlisted = (id: number) => trackWishOverrides.get(id) ?? collectionCache?.wishlisted.includes(`t${id}`) ?? false;
+  const toggleTrackWishlist = async (trackId: number) => {
+    const c = view?.current; if (!c) return;
+    const on = !trackWishlisted(trackId);
+    const r = await setWishlisted({ fanId, itemId: trackId, itemType: "t", bandId: c.bandId }, on, doc).catch(() => ({ ok: false as const }));
+    if (r.ok) { trackWishOverrides.set(trackId, on); await invalidateCollection(fanId).catch(() => undefined); collectionCache = null; refreshCollection(); }
+    else if (view) view = { ...view, note: "Could not change the wishlist" };
+    if (view) bar?.render(view);
+  };
+  const loadAlbum = () => { const c = view?.current; if (!c || albumOf(c, client.albumOf(c)).known) return; void client.loadAlbum(c).then((a) => { if (a && view) bar?.render(view); }); };
   const client = new PlayerClient({
     fanId, holder, connect: (name) => (hooks.connect ? hooks.connect(name) : (browser.runtime.connect({ name }) as never)),
     cards, lookup: (key) => cardFor(key) ?? undefined,
     onBusy: (busy) => { playerFetching = busy; if (!busy) void updateState((s) => s).catch(() => undefined); },
-    onView: (v) => { view = v; if (v.current) { if (!bar) bar = makeBar(); bar.render(v); } else bar?.render(v); refreshAll(); },
+    onView: (v) => { view = v; if (v.current) { if (!bar) bar = makeBar(); bar.render(v); if (!collectionCache) refreshCollection(); } else bar?.render(v); refreshAll(); },
     onPosition: (p) => { if (view) { view = { ...view, ...p }; bar?.render(view); } },
     onNote: (note) => { if (view) { view = { ...view, note }; bar?.render(view); } },
     alive: hooks.alive, onDead: hooks.onDead,
@@ -127,12 +177,15 @@ export function startDiscover(doc: Document, settings: Pick<Settings, "enabled" 
   const linkFor = (kind: "track" | "release") => { const key = view?.current?.storyKey; return kind === "release" ? client.releaseUrl(key) ?? cardFor(key)?.itemUrl : cardFor(key)?.itemUrl ?? client.releaseUrl(key); };
   const makeBar = () => mountBar(doc, {
     getURL,
-    albumDrawer: false,
     column: () => { const r = grid?.getBoundingClientRect(); return r && r.width > 0 ? { left: r.left + r.width / 2 - HOST_STORY_COLUMN_WIDTH / 2, width: HOST_STORY_COLUMN_WIDTH } : null; },
     onCommand: (c) => client.command(c),
-    // The page hands over no wishlist control of its own here; the bar's stays off (out of scope, feature-spec).
-    onWishlist: () => undefined,
-    onFollow: () => undefined,
+    onWishlist: (kind) => { void toggleWishlist(kind); },
+    onFollow: () => { void toggleFollow(); },
+    following,
+    // The album drawer open: the current album's rest plays ahead of the run; closed: card by card (as on the feed).
+    onDrawerChange: (d) => { client.command({ command: "expand", on: d === "album" }); },
+    album: (c) => client.albumOf(c), onAlbumOpen: loadAlbum, onPlayIn: (trackId) => { const c = view?.current; if (c) void client.playIn(c, trackId); },
+    trackWishlisted, onWishlistTrack: (id) => { void toggleTrackWishlist(id); },
     onCart: (kind, trackId) => {
       const c = view?.current; if (!c) return;
       const price = cartPrice(kind, trackId); if (!price) return;
@@ -143,7 +196,6 @@ export function startDiscover(doc: Document, settings: Pick<Settings, "enabled" 
     cartPrice,
     onOpen: (kind) => { const url = linkFor(kind); if (url) { try { window.open(url, "_blank", "noopener"); } catch { /* blocked */ } } },
     wishlisted,
-    following: () => null,
     hasLink: (kind) => Boolean(linkFor(kind)),
   });
 

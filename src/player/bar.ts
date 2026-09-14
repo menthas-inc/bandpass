@@ -40,7 +40,7 @@ export interface BarDeps {
   /** Null when the artist is unknown: no follow control. */
   following(): boolean | null;
   hasLink(kind: "track" | "release"): boolean;
-  /** False on the grids: no Album pill and no album drawer; the cards carry the tracks. Default true. */
+  /** False: no Album pill and no album drawer. Default true; every page keeps it on since 2026-09-14 (the bars alike). */
   albumDrawer?: boolean;
   /** The album a single track belongs to, once the wiring has it (2026-09-09); null until then. */
   album?(c: Current): Current | null;

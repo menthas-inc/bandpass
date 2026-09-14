@@ -32,13 +32,13 @@ describe("startRecommend", () => {
   const plays: Array<[StoryCard, StoryCard[]]> = []; const follows: unknown[] = []; const wishes: unknown[] = []; const announced: string[] = []; const generated: unknown[] = []; let sentinelCb: (() => void) | null = null;
   // The player's broadcast view, as the feed wiring hands it over: the key while it plays, and a change notice.
   let playingKey: string | undefined; let pauses = 0; const playingListeners = new Set<() => void>();
-  const followed: Array<[number, boolean]> = []; const bandFollows = new Map<number, boolean>(); let queueStatusValue: { kind: "idle" } | { kind: "waiting"; count: number } | { kind: "paused"; untilMs: number } | { kind: "budget"; untilMs: number } = { kind: "idle" };
+  const followed: Array<[number, boolean]> = []; const bandFollows = new Map<number, boolean>();
   const carted: unknown[] = []; const releasesAsked: unknown[] = [];
   const collectorsAsked: Array<{ type: "a" | "t"; tralbumId: number; bandId: number }> = []; const thumbs = new Map<string, Array<{ id: number; slug: string; imageId: number; name: string }>>(); const thumbListeners = new Set<(key: string) => void>();
   const viewChanged = () => { for (const cb of playingListeners) cb(); };
   const cached = new Map<string, { key: string; type: "a"; id: number; albumId: number; bandId: number; title: string; artist: string; trackCount: number; tracks: Array<{ id: number; title: string; duration: number; num: number }>; artId: number; label: string; releaseDate: number; purchasable?: boolean }>();
   beforeEach(async () => {
-    fakeBrowser.reset(); document.body.innerHTML = fixture; plays.length = 0; follows.length = 0; wishes.length = 0; announced.length = 0; generated.length = 0; states = []; sentinelCb = null; cached.clear(); playingKey = undefined; pauses = 0; playingListeners.clear(); carted.length = 0; releasesAsked.length = 0; collectorsAsked.length = 0; thumbs.clear(); thumbListeners.clear(); followed.length = 0; bandFollows.clear(); queueStatusValue = { kind: "idle" };
+    fakeBrowser.reset(); document.body.innerHTML = fixture; plays.length = 0; follows.length = 0; wishes.length = 0; announced.length = 0; generated.length = 0; states = []; sentinelCb = null; cached.clear(); playingKey = undefined; pauses = 0; playingListeners.clear(); carted.length = 0; releasesAsked.length = 0; collectorsAsked.length = 0; thumbs.clear(); thumbListeners.clear(); followed.length = 0; bandFollows.clear();
     cached.set("a1", { key: "a1", type: "a", id: 1, albumId: 1, bandId: 11, title: "Title 1", artist: "Arc", trackCount: 1, tracks: [{ id: 501, title: "One", duration: 100, num: 1 }], artId: 101, label: "", releaseDate: 0, purchasable: true });
     cached.set("a2", { key: "a2", type: "a", id: 2, albumId: 2, bandId: 12, title: "Title 2", artist: "Arc", trackCount: 1, tracks: [{ id: 502, title: "Two", duration: 100, num: 1 }], artId: 102, label: "", releaseDate: 0, purchasable: false });
     cached.set("a900", { key: "a900", type: "a", id: 900, albumId: 900, bandId: 1, title: "Fan pick 0", artist: "X", trackCount: 1, tracks: [{ id: 9001, title: "Pick", duration: 100, num: 1 }], artId: 1, label: "", releaseDate: 0 });
@@ -47,7 +47,7 @@ describe("startRecommend", () => {
       doc: document, fanId: 9, getURL: (p) => p, now: () => NOW,
       play: async (card, source) => { plays.push([card, source]); }, playingKey: () => playingKey, pause: () => { pauses++; },
       onPlayingChange: (cb) => { playingListeners.add(cb); return () => { playingListeners.delete(cb); }; },
-      bandFollowed: (id) => bandFollows.get(id) ?? false, followBand: async (id, on) => { followed.push([id, on]); bandFollows.set(id, on); return on; }, queueStatus: async () => ({ status: queueStatusValue }),
+      bandFollowed: (id) => bandFollows.get(id) ?? false, followBand: async (id, on) => { followed.push([id, on]); bandFollows.set(id, on); return on; },
       enqueueCollectors: async (c) => { collectorsAsked.push(c); }, thumbsOf: (k) => thumbs.get(k), onThumbsChanged: (cb) => { thumbListeners.add(cb); return () => { thumbListeners.delete(cb); }; },
       getRelease: async (key) => cached.get(key) ?? null, enqueueRelease: async (c) => { releasesAsked.push(c); },
       cart: { add: async (item) => { carted.push(item); return { ok: true }; }, inCart: () => false, pending: () => false },
@@ -69,6 +69,12 @@ describe("startRecommend", () => {
   /** The text of the smallest block around a control that names a card. */
   const around = (el: Element): string => { let e: Element | null = el; while (e && !/Title \d|Fan pick/.test(e.textContent ?? "")) e = e.parentElement; return e?.textContent ?? ""; };
 
+  it("the recommendations controls carry no queue line: the queue's state is the popup's, the panel is not a debug view (the person, 2026-09-14 evening)", async () => {
+    handle = startRecommend(deps);
+    await waitFor(() => expect(slice0(handle!).recs).not.toBeNull());
+    await new Promise((r) => setTimeout(r, 0));
+    expect((slice0(handle!).recs as { queue?: unknown } | null)?.queue).toBeUndefined();
+  });
   it("in the recommendations tab it hides Bandcamp's list with one inline style, draws twenty cards with a person after every fourth release, names no id in an attribute, and the rail slice carries the tabs, the controls and Build feed", async () => {
     handle = startRecommend(deps);
     await waitFor(() => expect(host()).not.toBeNull());
@@ -228,14 +234,12 @@ describe("startRecommend", () => {
     thumbs.set("a1", [{ id: 5, slug: "five", imageId: 22536411, name: "Five" }]); for (const cb of thumbListeners) cb("a1");
     await waitFor(() => expect(root().querySelector('a[href="https://bandcamp.com/five"] img')?.getAttribute("src")).toBe("https://f4.bcbits.com/img/0022536411_42.jpg"));
   });
-  it("the card's sidebar carries the band's avatar once the release is cached, Follow under it follows the band, and the rail carries the queue's line (2026-09-10 night)", async () => {
+  it("the card's sidebar carries the band's avatar once the release is cached, Follow under it follows the band (2026-09-10 night)", async () => {
     cached.set("a1", { ...cached.get("a1")!, bandImageId: 22536411 } as never);
-    queueStatusValue = { kind: "waiting", count: 3 };
     handle = startRecommend(deps);
     await waitFor(() => expect(host()).not.toBeNull());
     expect(handle.rail().receipt).toEqual({ message: "Everything on this page was generated by a model trained only on your activity", accent: expect.objectContaining({ ochre: expect.any(String) }) });
     await waitFor(() => expect(root().querySelector('img[src="https://f4.bcbits.com/img/0022536411_42.jpg"]')).not.toBeNull());
-    await waitFor(() => expect(handle!.rail().recs?.queue).toBe("Queue: 3 waiting"));
     const before = buttons(/^following$/i).length;
     buttons(/^follow$/i)[0]!.click();
     await waitFor(() => expect(followed).toEqual([[11, true]]));

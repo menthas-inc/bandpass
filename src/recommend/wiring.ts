@@ -18,8 +18,6 @@ import type { WishlistItem } from "../host/wishlist";
 import { artUrl, type GenerateSettings, type WorkerToFeed } from "../messages";
 import type { AddResult } from "../player/cartFlow";
 import { SCHEDULER } from "../scheduler/config";
-import { describeQueue } from "../scheduler/job";
-import type { SchedulerState, SchedulerStatus } from "../scheduler/queue";
 import { getSettings, onSettingsChanged, type Settings } from "../storage/settings";
 import type { Seen } from "../feed/seenStore";
 import type { PassProgress } from "./pass";
@@ -51,8 +49,6 @@ export interface RecommendDeps {
   /** Whether the person follows a band (the page's own list plus what they toggled), and the toggle itself; null when the post failed (2026-09-10 night: the sidebar's follow link). */
   bandFollowed(bandId: number): boolean;
   followBand(bandId: number, on: boolean): Promise<boolean | null>;
-  /** The queue's state and its last task's outcome, for the rail's line: what waits, why nothing moves, what last happened. */
-  queueStatus(): Promise<{ status: SchedulerStatus; last?: SchedulerState["last"] }>;
   /** Fires when a release lands in the cache. */
   onReleasesChanged?(cb: () => void): () => void;
   releaseUrl?(key: string): string | null;
@@ -122,7 +118,6 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   const asked = new Map<string, number>();
   const askedThumbs = new Set<string>();
   const bandFollows = new Map<number, boolean>(); const bandBusy = new Set<number>();
-  let queueLine: string | null = null;
   let page = 1; let pendingFanPlay: number | null = null;
   // Optimistic play (fix 2026-09-10): the pressed card reads Pause at once, until the view confirms it, three seconds pass, or Pause is pressed.
   let pendingPlay: { key: string; timer: ReturnType<typeof setTimeout> } | null = null;
@@ -349,7 +344,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
       // The tabs appear once the stored tab and the feed are read, so a switch never races the first load.
       tabs: on() && loaded ? { active: ui.tab, onSwitch: (tab) => { if (tab === ui.tab) return; setUi({ tab }); announce(tab === "recs" ? "Recommendations" : "Bandcamp's feed"); if (tab === "recs") { refreshDriver(); refreshStatus(); readCounts(); if (stale()) build(); } } } : null,
       recsActive: active,
-      recs: active ? { built: built(), settings: panelSettings, explore: settings?.recommendExplore ?? "normal", graph: counts, collecting: settings?.background ? (describeProgress(d.collecting() ?? passProgress) ?? describeWaiting(driver) ?? false) : "collecting needs Background fetching on", state: genState === "running" ? "generating" : genState === "done" ? "done" : genState === "failed" ? "failed" : "idle", hiddenCount: negatives.items.length + negatives.fans.length, queue: queueLine, onChange: (s) => { panelSettings = s; d.onRailChange(); }, onOpenOptions: () => d.client.openOptions(), onClearHidden: () => { void clearNegatives(d.fanId).then(async () => { negatives = await readNegatives(d.fanId); render(); }); } } : null,
+      recs: active ? { built: built(), settings: panelSettings, explore: settings?.recommendExplore ?? "normal", graph: counts, collecting: settings?.background ? (describeProgress(d.collecting() ?? passProgress) ?? describeWaiting(driver) ?? false) : "collecting needs Background fetching on", state: genState === "running" ? "generating" : genState === "done" ? "done" : genState === "failed" ? "failed" : "idle", hiddenCount: negatives.items.length + negatives.fans.length, onChange: (s) => { panelSettings = s; d.onRailChange(); }, onOpenOptions: () => d.client.openOptions(), onClearHidden: () => { void clearNegatives(d.fanId).then(async () => { negatives = await readNegatives(d.fanId); render(); }); } } : null,
       accent: active ? RECS : null,
       receipt: active ? { message: RECEIPT, accent: RECS } : null,
       applyLabel: active ? "Build feed" : "Rebuild feed",
@@ -387,7 +382,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   /** The shared pass record's progress, so the counts move in every tab, not only the one running the pass (2026-09-10 night: the person read a still count as a stuck pass). */
   /** The graph's size for the status row, once per page (2026-09-10 night: the row read "Nothing collected yet" over a built feed when the page opened in this tab). */
   const readCounts = () => { if (counts) return; void d.client.read("counts").then((a) => { counts = a?.counts ?? counts; d.onRailChange(); }).catch(() => undefined); };
-  const refreshStatus = () => { void Promise.all([readPassProgress(now()), d.queueStatus()]).then(([p, q]) => { passProgress = p; queueLine = describeQueue(q.status, q.last); d.onRailChange(); }).catch(() => undefined); };
+  const refreshStatus = () => { void readPassProgress(now()).then((p) => { passProgress = p; d.onRailChange(); }).catch(() => undefined); };
   cleanups.push(d.onCollecting(() => { refreshDriver(); }));
   { const t = setInterval(refreshDriver, 60_000); cleanups.push(() => clearInterval(t)); }
   { const t = setInterval(() => { if (recsActive()) refreshStatus(); }, 3_000); cleanups.push(() => clearInterval(t)); }

@@ -176,10 +176,12 @@ describe("App recommendations (009 AC-1, AC-5, AC-13)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     await waitFor(() => expect(screen.queryByText(/Bandcamp asked us to slow down/)).toBeNull());
   });
-  it("shows the model pipeline's last stage under the recommendations line, so a crash of the extension process leaves its trace (2026-09-14)", async () => {
+  it("the model pipeline's stage marker stays in storage for debugging but is not drawn in the popup (the person, 2026-09-14 evening)", async () => {
     await fakeBrowser.storage.local.set({ settings: { enabled: true, background: true, recommend: true, recommendExplore: "normal" }, "diag:model": { stage: "spawning the model worker", note: "820 fans, 16000 items, 1300 lists", at: Date.now() - 4_000 } });
     const { unmount } = render(<App queryPageState={async () => undefined} querySchedulerStatus={async () => ({ kind: "idle" })} queryQueueLength={async () => 0} queryStorageBytes={async () => 0} />);
-    await waitFor(() => expect(screen.getByText(/^Model: spawning the model worker \(820 fans, 16000 items, 1300 lists\) · \d+ s ago$/)).toBeTruthy());
+    await screen.findByRole("switch", { name: "Recommendations" });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByText(/^Model:/)).toBeNull();
     unmount();
   });
   it("Buy at the minimum is a switch in the popup, on by default; off asks a price before every cart add (2026-09-14)", async () => {
@@ -188,6 +190,10 @@ describe("App recommendations (009 AC-1, AC-5, AC-13)", () => {
     expect(sw.checked).toBe(true);
     fireEvent.click(sw);
     await waitFor(async () => expect((await getSettings()).buyAtMinimum).toBe(false));
+    // The popup's own state follows the press; a rerender (another switch pressed) must not snap it back (bug 2026-09-14 evening).
+    fireEvent.click(screen.getByRole("switch", { name: "Recommendations" }));
+    await new Promise((r) => setTimeout(r, 0));
+    expect((screen.getByRole("switch", { name: "Buy at the minimum" }) as HTMLInputElement).checked).toBe(false);
     unmount();
   });
 });

@@ -94,7 +94,7 @@ function App() {
       h(PlayerBar, {
         track: { title: cur.track.title, artist: cur.item.artist, album: cur.item.title, duration: cur.track.duration },
         position: s.pos, buffered: .62, playing: s.playing, wishlisted: s.wish,
-        queueCount: RUN.length - s.i - 1, albumCount: cur.item.tracks.length, drawer: s.drawer,
+        albumCount: cur.item.tracks.length, drawer: s.drawer,
         fixed: false, width: 774,
         onPlayPause: () => up({ playing: !s.playing }), onSeek: (v) => up({ pos: v }),
         onPrev: () => up({ i: Math.max(0, s.i - 1), pos: 0 }),

@@ -176,7 +176,7 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
     bar.render(view());
     const sr = document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!.shadowRoot!;
     const queuePill = Array.from(sr.querySelectorAll("button")).find((b) => /^Que( · \d+)?$/.test(b.textContent ?? ""))!;
-    expect(queuePill.textContent).toBe("Que · 2");
+    expect(queuePill.textContent).toBe("Que");
     queuePill.click();
     await new Promise((r) => setTimeout(r, 0));
     const drawer = sr.querySelector("#bp-drawer")!;

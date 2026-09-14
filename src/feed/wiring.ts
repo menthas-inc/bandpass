@@ -5,7 +5,7 @@ import type { PageData } from "../host/pagedata";
 import { findStoryList, findNewReleases, newReleases, isShown } from "../host/feed";
 import { observePlayback } from "../host/player";
 import { startExecutor } from "../scheduler/executor";
-import { clearQueue, enqueue, raise, status as queueStatus, taskKey, type Task } from "../scheduler/queue";
+import { clearQueue, enqueue, raise, taskKey, type Task } from "../scheduler/queue";
 import { updateState } from "../scheduler/store";
 import { startArtMarks } from "../marks/artMarks";
 import { fanIdOf, rememberFans } from "./fanDirectory";
@@ -361,7 +361,6 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
       thumbsOf: (key) => thumbsOf(key), onThumbsChanged: (cb) => onThumbsChanged(cb),
       bandFollowed: (bandId) => followOverrides.get(bandId) ?? pageData.followingBands[String(bandId)] ?? false,
       followBand: async (bandId, on) => { const r = await setFollowing({ fanId, bandId }, on, doc).catch(() => ({ ok: false as const })); if (r.ok) followOverrides.set(bandId, r.value); if (import.meta.env.DEV) console.debug(`[bandpass] ${on ? "follow" : "unfollow"} artist (recs): ${r.ok ? `ok (following=${String(r.value)})` : "failed"}`); return r.ok ? r.value : null; },
-      queueStatus: async () => { const s = await readState(); return { status: queueStatus(s, Date.now()), ...(s.last ? { last: s.last } : {}) }; },
       cart: { add: (item) => cart.add(item), inCart: (key) => cart.inCart(key), pending: (key) => cart.pending(key) },
       // A wishlist press on a recommendation card reaches the bar's heart when that release plays (2026-09-10 night).
       wishlist: async (item, on) => { const r = await setWishlistedItem(item, on, doc); if (r.ok) noteWishlisted(`${item.itemType}${item.itemId}`, on); return r; },

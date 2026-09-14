@@ -7,7 +7,7 @@ import { IconMark } from "@kit/Glyphs/Glyphs";
 import { storiesLabel } from "./labels";
 import { PAGE_STATE, PageState } from "../messages";
 import { getSettings, setBackground, setBuyAtMinimum, setEnabled, setRecommend, type Settings } from "../storage/settings";
-import { describeProgress, describeWaiting, dismissRateLimit, readDiag, readDriverState, readPassProgress, readRateLimits, type Diag, type DriverState } from "../recommend/stores";
+import { describeProgress, describeWaiting, dismissRateLimit, readDriverState, readPassProgress, readRateLimits, type DriverState } from "../recommend/stores";
 import { formatBytes } from "./background";
 import type { RateLimitEvent } from "../recommend/pass";
 import { readState } from "../scheduler/store";
@@ -86,7 +86,6 @@ export async function readGraphBytes(): Promise<number | null> {
 
 /** The popup's Recommendations line (2026-09-10 evening, the person's ask): running with its progress, or the limit it waits on, in plain words. */
 /** "3 s ago", "2 min ago": the model stage marker's age (2026-09-14). */
-function ago(at: number, now = Date.now()): string { const s = Math.max(0, Math.round((now - at) / 1000)); return s < 60 ? `${s} s ago` : `${Math.round(s / 60)} min ago`; }
 
 export function describeRecommendations(background: boolean, pass: { phase: string; calls: number; fans: number; buyers?: { done: number; of: number } } | null, driver: DriverState | null): string {
   if (!background) return "Recommendations · collecting needs background fetching on";
@@ -119,7 +118,6 @@ export function App({ queryPageState = queryActiveTab, querySchedulerStatus = re
   const [limit, setLimit] = useState<RateLimitEvent | null>(null);
   const [passProgress, setPassProgress] = useState<{ phase: string; calls: number; fans: number } | null>(null);
   const [driver, setDriver] = useState<DriverState | null>(null);
-  const [diag, setDiag] = useState<Diag | null>(null);
 
   useEffect(() => {
     const p = connect();
@@ -149,7 +147,7 @@ export function App({ queryPageState = queryActiveTab, querySchedulerStatus = re
 
   // The pass moves while the popup is open: its line re-reads every three seconds (the number looked stuck, 2026-09-10).
   useEffect(() => {
-    const readPass = () => { readPassProgress().then(setPassProgress, () => undefined); readDriverState().then(setDriver, () => undefined); readDiag().then(setDiag, () => undefined); };
+    const readPass = () => { readPassProgress().then(setPassProgress, () => undefined); readDriverState().then(setDriver, () => undefined); };
     readPass();
     const t = setInterval(readPass, 3_000);
     return () => clearInterval(t);
@@ -167,6 +165,11 @@ export function App({ queryPageState = queryActiveTab, querySchedulerStatus = re
   const toggleRecommend = async (on: boolean) => {
     setLocal((s) => (s ? { ...s, recommend: on } : s));
     await setRecommend({ on });
+  };
+  // The popup's own copy moves with the press (bug 2026-09-14 evening: the controlled switch snapped back on the next repaint).
+  const toggleBuyAtMinimum = async (on: boolean) => {
+    setLocal((s) => (s ? { ...s, buyAtMinimum: on } : s));
+    await setBuyAtMinimum(on);
   };
   const askForget = async () => { setForget({ step: "confirm", bytes: null }); const bytes = await queryGraphBytes().catch(() => null); setForget((f) => (f.step === "confirm" ? { step: "confirm", bytes } : f)); };
   const doForget = () => { try { port?.postMessage({ type: "forget" }); } catch { /* gone */ } };
@@ -224,10 +227,7 @@ export function App({ queryPageState = queryActiveTab, querySchedulerStatus = re
           {describeRecommendations(settings.background, passProgress, driver)}
         </p>
       ) : null}
-      {settings?.recommend && diag ? (
-        <p style={{ margin: "2px 0 0", font: `400 12px/1.45 ${BP.ui}`, color: BP.muted }}>{`Model: ${diag.stage}${diag.note ? ` (${diag.note})` : ""} · ${ago(diag.at)}`}</p>
-      ) : null}
-      {switchRow("Buy at the minimum", settings?.buyAtMinimum ?? true, (on) => void setBuyAtMinimum(on))}
+      {switchRow("Buy at the minimum", settings?.buyAtMinimum ?? true, (on) => void toggleBuyAtMinimum(on))}
       <div style={{ minHeight: 32, display: "flex", alignItems: "center", flexWrap: "wrap", gap: 4, font: `400 13px/1.45 ${BP.ui}`, color: BP.muted }} aria-live="polite">
         {forget.step === "idle" && settings?.recommend ? textButton("Forget collected data", () => void askForget()) : null}
         {forget.step === "confirm" ? (<>

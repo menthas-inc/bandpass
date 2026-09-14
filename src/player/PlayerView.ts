@@ -70,7 +70,7 @@ export function barProps(view: PlayerView, ctx: BarContext): PlayerBarProps {
     wishlisted: ctx.wishlisted, wishlistPending: ctx.wishlistPending,
     following: ctx.following ?? false, followPending: ctx.followPending,
     busy: view.busy, restored: view.restored, note: view.needsFeed ? "Open the feed or your wishlist to resume" : view.note, nextDisabled, announce: ctx.announce,
-    queueCount: view.queue.length + view.upcoming.length, albumCount: album?.known ? album.release.tracks.length : 0, albumPill: album !== null,
+    albumCount: album?.known ? album.release.tracks.length : 0, albumPill: album !== null,
     drawer: ctx.drawer,
     // The host is what is fixed and placed under the cards; the kit draws in it.
     fixed: false,

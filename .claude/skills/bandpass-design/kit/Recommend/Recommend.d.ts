@@ -80,8 +80,6 @@ export interface RecsControlsProps {
   collecting: boolean | string;
   state: 'idle' | 'generating' | 'done' | 'failed';
   hiddenCount?: number;
-  /** The queue's own line under the status ("Queue: 12 waiting", "Queue paused · retrying in 4 min"); nothing when idle (2026-09-10 night). */
-  queue?: string | null;
   onChange?: (s: GenerateSettings) => void; onOpenOptions?: () => void; onClearHidden?: () => void;
 }
 

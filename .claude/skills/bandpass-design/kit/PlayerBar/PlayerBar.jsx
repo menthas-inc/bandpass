@@ -89,7 +89,7 @@ function VolumeColumn({ volume, onVolume }) {
 export function PlayerBar({
   track = {}, position = 0, buffered = 0, playing = false, wishlisted = false, wishlistPending = false,
   following = false, followPending = false, cartLabel, inCart = false, cartPending = false, busy = false, restored = false, note, nextDisabled = false, announce,
-  queueCount = 0, albumCount = 0, albumPill = false, drawer = 'none',
+  albumCount = 0, albumPill = false, drawer = 'none',
   volume = 1, onVolume,
   onPlayPause, onPrev, onNext, onSeek, onWishlist, onFollow, onCart, onOpen, onDrawer,
   /* The price picker above the actions while a cart press waits for an amount (2026-09-14). */
@@ -131,7 +131,7 @@ export function PlayerBar({
           {onOpen ? <IconBtn onClick={onOpen} title="Open on Bandcamp in a new tab"><IconExternal /></IconBtn> : null}
           {/* The pills are abbreviated to keep the narrower bar's controls together (the person, 2026-09-09); the drawer region keeps the full words for its name. */}
           {albumPill || albumCount ? <Pill on={drawer === 'album'} controls="bp-drawer" onClick={() => onDrawer?.(drawer === 'album' ? 'none' : 'album')}>{albumCount ? `Albm · ${albumCount}` : 'Albm'}</Pill> : null}
-          {onDrawer ? <Pill on={drawer === 'queue'} controls="bp-drawer" onClick={() => onDrawer?.(drawer === 'queue' ? 'none' : 'queue')}>{queueCount ? `Que · ${queueCount}` : 'Que'}</Pill> : null}
+          {onDrawer ? <Pill on={drawer === 'queue'} controls="bp-drawer" onClick={() => onDrawer?.(drawer === 'queue' ? 'none' : 'queue')}>Que</Pill> : null}
           {showMark ? <span style={{ display: 'flex', alignItems: 'center', marginLeft: 6, opacity: .9 }}><IconMark size={15} fill={BP.ochre} /></span> : null}
         </div>
       </div>

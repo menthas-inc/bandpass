@@ -102,10 +102,10 @@ describe("RecCard and FanCard", () => {
     rerender(<RecommendFeed accent={RECS} cards={[card(true)]} />);
     expect(screen.getByRole("button", { name: "in wishlist" })).toBeTruthy();
   });
-  it("the sidebar shows the release's own avatar, never the mark, with the host's follow link under it; a person card's sidebar is a blank box; the controls draw the queue's line (2026-09-10 night)", () => {
+  it("the sidebar shows the release's own avatar, never the mark, with the host's follow link under it; a person card's sidebar is a blank box (2026-09-10 night)", () => {
     const onToggle = vi.fn();
     const card = (on: boolean) => release("a1", { avatarUrl: "https://f4.bcbits.com/img/0022536411_42.jpg", follow: { on, onToggle } });
-    const { container, rerender } = render(<div><RecommendFeed accent={RECS} cards={[card(false), fan(2)]} /><RecsControls settings={{ what: "both", taste: 1, seed: "all" }} explore="normal" graph={null} collecting={false} state="idle" queue="Queue: 12 waiting" /></div>);
+    const { container, rerender } = render(<div><RecommendFeed accent={RECS} cards={[card(false), fan(2)]} /><RecsControls settings={{ what: "both", taste: 1, seed: "all" }} explore="normal" graph={null} collecting={false} state="idle" /></div>);
     const sidebars = [...container.querySelectorAll<HTMLElement>("section > div > div:first-child")].filter((d) => d.style.width === `${HOST.sidebar}px`);
     expect(sidebars.length).toBe(2);
     const img = sidebars[0]!.querySelector("img")!;
@@ -114,11 +114,10 @@ describe("RecCard and FanCard", () => {
     rerender(<div><RecommendFeed accent={RECS} cards={[fan(3, { avatarUrl: "https://f4.bcbits.com/img/0000000123_42.jpg" })]} /></div>);
     const fanSidebar = [...container.querySelectorAll<HTMLElement>("section > div > div:first-child")].find((d) => d.style.width === `${HOST.sidebar}px`)!;
     expect(fanSidebar.querySelector("img")!.getAttribute("src")).toBe("https://f4.bcbits.com/img/0000000123_42.jpg");
-    rerender(<div><RecommendFeed accent={RECS} cards={[card(false), fan(2)]} /><RecsControls settings={{ what: "both", taste: 1, seed: "all" }} explore="normal" graph={null} collecting={false} state="idle" queue="Queue: 12 waiting" /></div>);
+    rerender(<div><RecommendFeed accent={RECS} cards={[card(false), fan(2)]} /><RecsControls settings={{ what: "both", taste: 1, seed: "all" }} explore="normal" graph={null} collecting={false} state="idle" /></div>);
     const follow = within(sidebars[0]!).getByRole("button", { name: "Follow" });
     expect(rgba(follow.style.color)).toBe(rgba(HOST.sidebarFollow)); expect(follow.style.fontSize).toBe("11px"); expect(follow.getAttribute("aria-pressed")).toBe("false");
     fireEvent.click(follow); expect(onToggle).toHaveBeenCalledWith(true);
-    expect(screen.getByText("Queue: 12 waiting")).toBeTruthy();
     rerender(<div><RecommendFeed accent={RECS} cards={[card(true), fan(2)]} /></div>);
     const again = [...container.querySelectorAll<HTMLElement>("section > div > div:first-child")].filter((d) => d.style.width === `${HOST.sidebar}px`);
     expect(within(again[0]!).getByRole("button", { name: "Following" }).getAttribute("aria-pressed")).toBe("true");

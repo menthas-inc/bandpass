@@ -28,7 +28,7 @@ function Demo(){
     ? h(AlbumDrawer,{album:D.album,tracks:D.albumTracks,currentId:2})
     : null;
   return h(PlayerBar,{track:D.track,position:s.pos,buffered:.62,playing:s.playing,wishlisted:s.wish,
-    queueCount:s.queue.length,albumCount:D.albumTracks.length,drawer:s.drawer,fixed:false,
+    albumCount:D.albumTracks.length,drawer:s.drawer,fixed:false,
     onPlayPause:()=>up({playing:!s.playing}),onSeek:(v)=>up({pos:v}),
     onWishlist:()=>up({wish:!s.wish}),onDrawer:(d)=>up({drawer:d})},drawer);
 }

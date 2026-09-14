@@ -5,6 +5,27 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 ## Format
 
 ```markdown
+### 2026-09-14 · The player bar is the same on every page: Album pill and drawer, Follow, the heart, on the grids too
+**Surface:** Host page (wishlist and collection grids, discover)
+**Was:** The grids' bar had no Album pill (the cards carry the tracks), no Follow control (no page data names the followed bands), and discover's heart did nothing.
+**Is:** All three bars draw the same controls: heart, Follow, cart, open, Albm, Que. The album drawer opens with its hearts and cart rows, and expands the current album ahead of the run while open, as on the feed. Follow on the grids starts as not following until a press answers (the feed's own fallback for a band outside its page data); the follow list itself is 008's.
+**Why:** The person: "generally the players between the pages should be similar."
+**Design system impact:** none to the kit; `PlayerBar.d.ts`'s `albumDrawer` note in `src/player/bar.ts` updated.
+
+### 2026-09-14 · The Que pill carries no count
+**Surface:** Host page (player bar, every page)
+**Was:** "Que · 12", queued plus what the run has next.
+**Is:** "Que".
+**Why:** The person: the number is not needed; the drawer shows the queue.
+**Design system impact:** `PlayerBar` loses the `queueCount` prop (`.jsx`, `.d.ts`, the demos).
+
+### 2026-09-14 · The recommendations panel loses the queue's line, the popup loses the model's stage line
+**Surface:** Rail (recommendations tab), popup
+**Was:** "Queue: 12 waiting · last: a release, ok" under the panel's status; "Model: sent to the offscreen document (…) · 13 s ago" under the popup's recommendations line.
+**Is:** Neither is drawn. The queue's state stays in the popup's job row; the model's stage marker stays in storage for a debugging session.
+**Why:** The person: debugging artifacts. Both were added during the 2026-09-10 and 2026-09-14 live debugging.
+**Design system impact:** `RecsControls` loses the `queue` prop (`Recommend.jsx`, `.d.ts`).
+
 ### 2026-09-07 · Per-story controls sit in the actions row, not the footer
 **Surface:** Host page (feed)
 **Was:** Sketch placed them in the tag footer.

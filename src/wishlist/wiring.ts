@@ -7,6 +7,8 @@ import { activeGrid, artistUrl, collectorsOpen, findFanContainer, gridCards, int
 import { HOST_STORY_COLUMN_WIDTH } from "../host/feed";
 import { pauseHostAudio } from "../host/takeover";
 import { setWishlisted, reflectWishlisted, isPurchased, isWishlisted, observeWishlisted } from "../host/wishlist";
+import { setFollowing } from "../host/follow";
+import { albumOf } from "../player/PlayerView";
 import { getRelease, onReleasesChanged } from "../feed/releaseCache";
 import { collection, invalidateCollection } from "../feed/collectionCache";
 import { enqueue, raise, remove, taskKey, type Task } from "../scheduler/queue";
@@ -109,6 +111,35 @@ export function startFanPage(doc: Document, settings: Pick<Settings, "enabled" |
     refreshAll();
   };
 
+  // ---- follow, the album drawer and the drawer's hearts: the bar alike on every page (the person, 2026-09-14 evening) ----
+  // No page data here names the bands the person follows (the follow list is 008's): until a press answers, unknown reads as not
+  // following, the feed's own fallback for a band outside its page data; the server's answer corrects the control.
+  const followOverrides = new Map<number, boolean>();
+  let followPending = false;
+  const following = (): boolean | null => { const c = view?.current; return c?.bandId ? followOverrides.get(c.bandId) ?? false : null; };
+  const toggleFollow = async () => {
+    const c = view?.current; if (!c?.bandId || followPending) return;
+    const on = !following();
+    followPending = true; bar?.setFollowPending(true);
+    const r = await setFollowing({ fanId, bandId: c.bandId }, on, doc).catch(() => ({ ok: false as const }));
+    followPending = false;
+    if (r.ok) followOverrides.set(c.bandId, r.value);
+    else if (view) view = { ...view, note: on ? "Could not follow this artist" : "Could not unfollow this artist" };
+    bar?.setFollowPending(false);
+    if (view) bar?.render(view);
+  };
+  const trackWishOverrides = new Map<number, boolean>();
+  const trackWishlisted = (id: number) => trackWishOverrides.get(id) ?? collectionCache?.wishlisted.includes(`t${id}`) ?? false;
+  const toggleTrackWishlist = async (trackId: number) => {
+    const c = view?.current; if (!c) return;
+    const on = !trackWishlisted(trackId);
+    const r = await setWishlisted({ fanId, itemId: trackId, itemType: "t", bandId: c.bandId }, on, doc).catch(() => ({ ok: false as const }));
+    if (r.ok) { trackWishOverrides.set(trackId, on); await invalidateCollection(fanId).catch(() => undefined); collectionCache = null; refreshCollection(); }
+    else if (view) view = { ...view, note: "Could not change the wishlist" };
+    if (view) bar?.render(view);
+  };
+  const loadAlbum = () => { const c = view?.current; if (!c || albumOf(c, client.albumOf(c)).known) return; void client.loadAlbum(c).then((a) => { if (a && view) bar?.render(view); }); };
+
   // ---- the bar (004's, with this page's state) ----
   let wishlistPending = false;
   let wishlistOverride: { key: string; on: boolean } | null = null;
@@ -133,12 +164,16 @@ export function startFanPage(doc: Document, settings: Pick<Settings, "enabled" |
   };
   const makeBar = () => mountBar(doc, {
     getURL,
-    albumDrawer: false,
     // The bar sits at the feed's width, centred on the grid (AC-5).
     column: () => { const r = grid?.list.getBoundingClientRect(); return r && r.width > 0 ? { left: r.left + r.width / 2 - HOST_STORY_COLUMN_WIDTH / 2, width: HOST_STORY_COLUMN_WIDTH } : null; },
     onCommand: (c) => client.command(c),
     onWishlist: (kind) => { void toggleWishlist(kind); },
-    onFollow: () => undefined,
+    onFollow: () => { void toggleFollow(); },
+    following,
+    // The album drawer open: the current album's rest plays ahead of the run; closed: card by card (as on the feed).
+    onDrawerChange: (d) => { client.command({ command: "expand", on: d === "album" }); },
+    album: (c) => client.albumOf(c), onAlbumOpen: loadAlbum, onPlayIn: (trackId) => { const c = view?.current; if (c) void client.playIn(c, trackId); },
+    trackWishlisted, onWishlistTrack: (id) => { void toggleTrackWishlist(id); },
     onCart: (kind, trackId) => {
       const c = view?.current; if (!c) return;
       const price = cartPrice(kind, trackId); if (!price) return;
@@ -149,8 +184,6 @@ export function startFanPage(doc: Document, settings: Pick<Settings, "enabled" |
     cartPrice,
     onOpen: (kind) => { const url = linkFor(kind); if (url) { try { window.open(url, "_blank", "noopener"); } catch { /* blocked */ } } },
     wishlisted,
-    // Band-follow state is not on this page's data; the follow control stays off here (recorded in the impl-spec).
-    following: () => null,
     hasLink: (kind) => Boolean(linkFor(kind)),
   });
   const linkFor = (kind: "track" | "release") => { const key = view?.current?.storyKey; return kind === "release" ? client.releaseUrl(key) ?? cardFor(key)?.itemUrl : cardFor(key)?.itemUrl ?? client.releaseUrl(key); };

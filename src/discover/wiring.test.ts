@@ -95,7 +95,13 @@ describe("startDiscover (007 B3)", () => {
     expect(cards[2]!.querySelector(ART_HOST_SELECTOR)!.shadowRoot!.querySelector("button[aria-label='Pause']")).not.toBeNull();
     const bar = document.querySelector('[data-bandpass="player"]')!;
     expect(bar).not.toBeNull();
-    expect(Array.from(bar.shadowRoot!.querySelectorAll("button")).some((b) => /^Albm/.test(b.textContent ?? ""))).toBe(false);
+    // The Album pill and its drawer are on the grids too (the person, 2026-09-14 evening).
+    expect(Array.from(bar.shadowRoot!.querySelectorAll("button")).some((b) => /^Albm/.test(b.textContent ?? ""))).toBe(true);
+    expect(bar.shadowRoot!.querySelector("button[aria-label='Follow Band']")).not.toBeNull();
+    // The heart goes to Bandcamp as on the feed: the album's wishlist call (it fails here, the mock answers 500, and the bar says so).
+    (bar.shadowRoot!.querySelector("button[aria-label='Add to wishlist']") as HTMLElement).click();
+    await tick(6);
+    expect(httpCalls.some((p) => p.includes("collect_item_cb"))).toBe(true);
     cards[3]!.querySelector<HTMLElement>("div.focus-target")!.click();
     await tick(10);
     expect(port.last<{ current: { storyKey: string } }>("play").current.storyKey).toBe("a3533068293");

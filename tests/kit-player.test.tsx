@@ -48,7 +48,7 @@ describe("PlayerBar (004 AC-7, AC-8, AC-12)", () => {
     expect(container.querySelector("[data-bandpass-volume]")).toBeNull();
   });
   it("every control is a named button of at least 44 px; art is an img; the drawer pills carry expanded state", () => {
-    const { container, getByLabelText } = render(<PlayerBar track={track} playing queueCount={2} albumCount={9} drawer="queue" onDrawer={() => undefined}><div>drawer</div></PlayerBar>);
+    const { container, getByLabelText } = render(<PlayerBar track={track} playing albumCount={9} drawer="queue" onDrawer={() => undefined}><div>drawer</div></PlayerBar>);
     for (const b of container.querySelectorAll("button")) {
       expect(b.getAttribute("aria-label") || b.textContent!.trim()).toBeTruthy();
       const h = parseInt((b as HTMLElement).style.height || (b as HTMLElement).style.minHeight || "0");
@@ -216,18 +216,18 @@ describe("queue drawer with history and what comes next (tweak 2026-09-08)", () 
   });
   it("the pills read Albm and Que with their counts (tweak 2026-09-09); albumPill keeps the Album pill before its count is known; no Album pill with neither", () => {
     const texts = (c: Element) => Array.from(c.querySelectorAll("button")).map((b) => b.textContent);
-    const { container, rerender } = render(<PlayerBar track={track} queueCount={2} albumCount={9} onDrawer={() => undefined} fixed={false} />);
+    const { container, rerender } = render(<PlayerBar track={track} albumCount={9} onDrawer={() => undefined} fixed={false} />);
     expect(texts(container)).toContain("Albm · 9");
-    expect(texts(container)).toContain("Que · 2");
+    expect(texts(container)).toContain("Que"); // the pill carries no count (the person, 2026-09-14 evening)
     expect(container.textContent).not.toMatch(/Album ·|Queue/);
-    rerender(<PlayerBar track={track} albumPill queueCount={0} onDrawer={() => undefined} fixed={false} />);
+    rerender(<PlayerBar track={track} albumPill onDrawer={() => undefined} fixed={false} />);
     expect(texts(container)).toContain("Albm");
     expect(texts(container)).toContain("Que");
     rerender(<PlayerBar track={track} albumCount={0} onDrawer={() => undefined} fixed={false} />);
     expect(texts(container).some((t) => /^Albm/.test(t ?? ""))).toBe(false);
   });
   it("the Queue pill shows without a count when nothing is queued", () => {
-    const { container } = render(<PlayerBar track={track} queueCount={0} onDrawer={() => undefined} fixed={false} />);
+    const { container } = render(<PlayerBar track={track} onDrawer={() => undefined} fixed={false} />);
     expect(Array.from(container.querySelectorAll("button")).some((b) => b.textContent === "Que")).toBe(true);
   });
 });
