@@ -234,6 +234,18 @@ describe("RailController (003 AC-2, AC-3, AC-8, AC-9, AC-15, AC-17)", () => {
     expect(calls[calls.length - 1]).toBe("hide");
     expect(document.querySelectorAll('[data-bandpass="curtain"]').length).toBe(0);
   });
+  it("a walk that throws still ends the busy window, so the queue is not held until a reload (2026-09-14: the buyer lists stuck at 0 after a Rebuild)", async () => {
+    const busy: boolean[] = [];
+    controller = make({ walk: async () => { throw new Error("boom"); }, onBusy: (b) => { busy.push(b); } });
+    await controller.start();
+    controller.setOrder("supporters");
+    await tick();
+    controller.rebuild();
+    for (let i = 0; i < 10; i++) await tick();
+    expect(busy).toEqual([true, false]);
+    expect(controller.railProps().scanning).toBeUndefined();
+    expect(controller.receiptProps()?.note ?? controller.railProps().dirty).toBeTruthy();
+  });
   it("a cancelled or rate-limited walk leaves the page untouched and says so", async () => {
     controller = make({ walk: async () => ({ stopped: "rate-limited", inRange: 0, walk: { oldest: null, newest: null, end: false, stories: [] } }) });
     await controller.start();

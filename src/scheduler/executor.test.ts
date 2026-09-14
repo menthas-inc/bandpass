@@ -121,4 +121,15 @@ describe("executor", () => {
     expect((await readState()).backoff!.attempt).toBe(2);
     stop();
   });
+  it("while disabled it keeps polling, so it runs again when the switch returns with no storage change to wake it (2026-09-14: the queue slept after a Rebuild until a reload)", async () => {
+    await writeState(enqueue(emptyState(), t(1)));
+    let enabled = false;
+    const stop = startExecutor({ holder: "me", runner, enabled: () => enabled });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(runner).not.toHaveBeenCalled();
+    enabled = true;
+    await vi.advanceTimersByTimeAsync(SCHEDULER.leaseMs);
+    expect(runner).toHaveBeenCalledTimes(1);
+    stop();
+  });
 });

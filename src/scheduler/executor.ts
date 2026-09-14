@@ -44,7 +44,10 @@ export function startExecutor(opts: ExecutorOptions): () => void {
   };
 
   const tick = async () => {
-    if (busy || !canRun()) return;
+    if (busy) return;
+    // Blocked (a Rebuild, the player fetching, the tab hidden): look again in a while rather than wait for a storage change,
+    // which a write of an unchanged record never fires (2026-09-14: the queue slept after a Rebuild until the tab was reloaded).
+    if (!canRun()) { if (!stopped && document.visibilityState === "visible") schedule(SCHEDULER.leaseMs / 3); return; }
     busy = true;
     try {
       const state = await readState();
