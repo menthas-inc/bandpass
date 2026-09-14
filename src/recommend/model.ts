@@ -36,11 +36,15 @@ function mulberry32(seed: number): () => number {
 
 /** Fan → the items we know they bought: their page plus every buyer list they appear in. */
 interface Graph { fanIndex: Map<number, number>; fanOf: number[]; itemsOf: string[][]; monthOf: Map<string, number | null>[]; /** Every known item of the fan, for O(1) membership. */ pageOf: Set<string>[]; /** The fan's own page only (their recent purchases), for the unowned count. */ page: Set<string>[] }
-function build(s: Snapshot): Graph {
+/** Exported for its test. A fan with no page of their own who appears in one buyer list alone can carry mass nowhere (the walk would only lead back to that seed), so they are not allocated: with the feed's enrichment storing up to a thousand buyers per story, that was 300 000 fans and the extension process ran out of memory (2026-09-14). */
+export function build(s: Snapshot): Graph {
+  const paged = new Set(s.fans.map((f) => f.fanId));
+  const listed = new Map<number, number>();
+  for (const ids of Object.values(s.buyers)) for (const id of ids) listed.set(id, (listed.get(id) ?? 0) + 1);
   const fanIndex = new Map<number, number>(); const fanOf: number[] = []; const itemsOf: string[][] = []; const monthOf: Map<string, number | null>[] = []; const pageOf: Set<string>[] = []; const page: Set<string>[] = [];
   const at = (id: number): number => { let i = fanIndex.get(id); if (i === undefined) { i = fanOf.length; fanIndex.set(id, i); fanOf.push(id); itemsOf.push([]); monthOf.push(new Map()); pageOf.push(new Set()); page.push(new Set()); } return i; };
   for (const f of s.fans) { const i = at(f.fanId); for (const it of f.items) { page[i]!.add(it.key); if (!pageOf[i]!.has(it.key)) { pageOf[i]!.add(it.key); itemsOf[i]!.push(it.key); } monthOf[i]!.set(it.key, it.month); } }
-  for (const [key, ids] of Object.entries(s.buyers)) for (const id of ids) { const i = at(id); if (!pageOf[i]!.has(key)) { pageOf[i]!.add(key); itemsOf[i]!.push(key); } }
+  for (const [key, ids] of Object.entries(s.buyers)) for (const id of ids) { if (!paged.has(id) && (listed.get(id) ?? 0) < 2) continue; const i = at(id); if (!pageOf[i]!.has(key)) { pageOf[i]!.add(key); itemsOf[i]!.push(key); } }
   return { fanIndex, fanOf, itemsOf, monthOf, pageOf, page };
 }
 

@@ -1,7 +1,7 @@
 // The two trivial algorithms (009 AC-7, AC-8, AC-9, AC-20): a three-step walk with a popularity
 // penalty for releases, a two-step walk with a size discount for fans, on a synthetic graph.
 import { describe, expect, it } from "vitest";
-import { generate, rankStories, type Snapshot } from "./model";
+import { build, generate, rankStories, type Snapshot } from "./model";
 
 const NOW = Date.UTC(2026, 8, 10);
 const item = (key: string, supporters: number) => ({ key, type: "a" as const, id: Number(key.slice(1)), bandId: 1, artId: 1, title: key, artist: "x", supporters });
@@ -113,5 +113,16 @@ describe("slice 0: ranking loaded stories (AC-20)", () => {
 describe("the graph summary", () => {
   it("counts fans and items", () => {
     expect(generate(graph(), base, { now: NOW, seed: 1 }).graph).toEqual({ fans: 4, items: 13 });  // 13 items known, the two buyer-list keys among them
+  });
+  it("the graph keeps only fans who can carry mass: those with a page, or seen in two or more buyer lists; a buyer of one item alone is not allocated (2026-09-14: 300 000 such fans crashed the extension process)", () => {
+    const items: Record<string, { key: string; type: "a"; id: number; bandId: number; artId: number; title: string; artist: string; supporters: number }> = {};
+    for (const k of ["a1", "a2", "a3"]) items[k] = { key: k, type: "a", id: 1, bandId: 1, artId: 1, title: "t", artist: "a", supporters: 5 };
+    const s = { fanId: 9, owned: ["a1", "a2"], purchasedAt: {}, wished: [], followed: [], negatives: { items: [], fans: [] },
+      buyers: { a1: [101, 102, 103], a2: [102, 104] }, fans: [{ fanId: 104, items: [{ key: "a3", month: null }] }], items };
+    const g = build(s as never);
+    expect([...g.fanIndex.keys()].sort()).toEqual([102, 104]);
+    // The walk still normalises by the list's full length, so the dropped buyers keep their share of the mass out of the reached ones.
+    const r = generate(s as never, { what: "releases", taste: 0, seed: "all" }, { now: 0, seed: 1 });
+    expect(r.releases.map((x) => x.key)).toEqual(["a3"]);
   });
 });
