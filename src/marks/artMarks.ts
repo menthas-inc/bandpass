@@ -24,7 +24,7 @@ export const NOTE_HOST_SELECTOR = '[data-bandpass="supporters-note"]';
 
 export interface ArtMarksDeps {
   enqueue(task: Task): Promise<void>;
-  getRelease(key: string): Promise<Release | null>;
+  getRelease(key: string): Promise<(Release & { stale?: boolean }) | null>;
   getCollectors(keys: string[]): Promise<Map<string, CollectorsEntry>>;
   /** Null until the collection summary has answered; the badge then shows supporters only. */
   followedFans(): Promise<Set<number> | null>;
@@ -84,7 +84,7 @@ export function startArtMarks(doc: Document, deps: ArtMarksDeps): () => void {
           void (async () => {
             const [release, lists, owned] = await Promise.all([card.type === "a" ? deps.getRelease(card.key) : Promise.resolve(null), deps.getCollectors([card.key]), ownedKeys()]);
             for (const t of tasksFor(card, 1, owned)) {
-              if (t.kind === "release" && release) continue;
+              if (t.kind === "release" && release && !release.stale) continue;
               if (t.kind === "collectors" && `${t.tralbumType}${t.tralbumId}` === card.key && lists.has(card.key)) continue;
               await deps.enqueue(t);
             }

@@ -18,6 +18,16 @@ describe("runTask (003 C4)", () => {
     const { fanIdOf } = await import("./fanDirectory");
     expect(fanIdOf("one")).toBe(1);
   });
+  it("stamps a buyer list with the release date the release cache knows, so a young release's list expires early (tweak 2026-09-14)", async () => {
+    const { putRelease } = await import("./releaseCache");
+    const { runTask } = await import("./tasks");
+    await putRelease({ key: "a6", type: "a", id: 6, albumId: 6, bandId: 1, title: "T", artist: "A", trackCount: 0, tracks: [], artId: 0, label: "", releaseDate: 1_757_000_000 });
+    await runTask({ kind: "collectors", tralbumType: "a", tralbumId: 6, priority: 2 });
+    const all = await fakeBrowser.storage.local.get(null);
+    expect((all["collectors:a6"] as { releasedAt?: number }).releasedAt).toBe(1_757_000_000_000);
+    await runTask({ kind: "collectors", tralbumType: "a", tralbumId: 7, priority: 2 });
+    expect((await fakeBrowser.storage.local.get(null))["collectors:a7"]).not.toHaveProperty("releasedAt");
+  });
   it("still dispatches release tasks and passes their failure through", async () => {
     const { runTask } = await import("./tasks");
     const r = await runTask({ kind: "release", tralbumType: "a", tralbumId: 5, bandId: 1, priority: 2 });

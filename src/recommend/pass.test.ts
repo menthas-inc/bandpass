@@ -1,6 +1,7 @@
 // The collection pass (009 AC-2, AC-3, AC-3a, AC-13): walk-shaped, five seconds apart, phases in
 // order, the frontier ranked by shared items, the Exploration level's limits, fetch records, the
 // followed-fans hop, the refresh, the loud stops. Fake adapters and a fake clock.
+import { SCHEDULER } from "../scheduler/config";
 import { describe, expect, it, vi } from "vitest";
 import { runPass, type PassCursor, type PassDeps } from "./pass";
 import type { FetchRow } from "./graphStore";
@@ -93,6 +94,13 @@ describe("runPass", () => {
     expect(w.calls).toEqual(["buyers:aE", "page:1", "page:6", "following:1"]);
     expect(w.cursor?.engaged).toEqual([]);
     expect(w.cursor?.followedDone).toEqual([1]);
+  });
+  it("the refresh re-asks a close fan (three shared items or more) after seven days, a distant one only after thirty (tweak 2026-09-14)", async () => {
+    const { w, deps } = world({ collectors: { aA: [], aB: [], aW: [] }, cursor: { phase: "refresh", engaged: [], followedDone: [1, 6], takenPerItem: {}, startedAt: NOW, lastTickAt: NOW }, fetchStates: [{ fanId: 1, fetchedAt: NOW - 8 * DAY, state: "ok" }, { fanId: 6, fetchedAt: NOW - 8 * DAY, state: "ok" }], fans: [{ fanId: 1, shared: 3, fetchedAt: NOW - 8 * DAY, source: "buyers" }, { fanId: 6, shared: 1, fetchedAt: NOW - 8 * DAY, source: "buyers" }], pages: { 1: ok(page(1, [])) } });
+    await runPass(deps);
+    expect(w.calls).toEqual(["page:1"]);
+    expect(SCHEDULER.fanCloseFreshMs).toBe(7 * DAY);
+    expect(SCHEDULER.fanCloseShared).toBe(3);
   });
   it("yields while on-screen work waits in the queue: a short wait, then the call", async () => {
     const { w, deps } = world({ collectors: { aA: [3], aB: [], aW: [] }, pages: { 3: ok(page(3, [])) } });

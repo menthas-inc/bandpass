@@ -83,6 +83,12 @@ describe("art marks (003 AC-12, AC-14)", () => {
     const raised = deps.enqueue.mock.calls.slice(before).map((c) => c[0] as { priority: number; kind: string });
     expect(raised.length).toBe(2);
     expect(raised.every((t) => t.priority === 1)).toBe(true);
+    // A stale entry (a young release past its day) draws the card but asks the release again (tweak 2026-09-14).
+    releases.set(`a${ids[0]}`, { ...rel(Number(ids[0]), 4), stale: true } as Release);
+    const mid = deps.enqueue.mock.calls.length;
+    ioCallbacks[0]!([{ target: document.querySelectorAll("ol#story-list > li.story")[0]!, isIntersecting: true }]);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(deps.enqueue.mock.calls.slice(mid).map((c) => (c[0] as { kind: string }).kind)).toEqual(["release"]);
     stop();
   });
   it("puts the track count on the art and the supporters line between Bandcamp's header and its thumbs", async () => {

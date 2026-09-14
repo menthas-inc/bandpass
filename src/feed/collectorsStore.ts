@@ -6,17 +6,19 @@ import * as z from "zod/mini";
 import { browser } from "wxt/browser";
 import type { Collectors } from "../host/supporters";
 import { SCHEDULER } from "../scheduler/config";
+import { isNew } from "./releaseCache";
 
 const PREFIX = "collectors:";
 const Id = z.number().check(z.int(), z.minimum(0));
-const Entry = z.object({ fanIds: z.array(Id), total: Id, complete: z.boolean(), writtenAt: z.number(), lastUsedAt: z.number(), /** The item's band (009): an item attribute, so a recommendation can be asked for by release. */ bandId: z.optional(Id) });
+const Entry = z.object({ fanIds: z.array(Id), total: Id, complete: z.boolean(), writtenAt: z.number(), lastUsedAt: z.number(), /** The item's band (009): an item attribute, so a recommendation can be asked for by release. */ bandId: z.optional(Id), /** The item's release date in ms when the release cache knew it at write time: a list of a release in its first fourteen days expires after seven days, not thirty (tweak 2026-09-14). */ releasedAt: z.optional(z.number()) });
 export type CollectorsEntry = z.infer<typeof Entry>;
+const live = (e: CollectorsEntry, now: number): boolean => now - e.writtenAt <= (e.releasedAt !== undefined && isNew(e.releasedAt, now) ? SCHEDULER.collectorsNewTtlMs : SCHEDULER.collectorsTtlMs);
 
 export async function getCollectors(key: string, now = Date.now()): Promise<CollectorsEntry | null> {
   try {
     const raw = await browser.storage.local.get(PREFIX + key);
     const p = Entry.safeParse(raw[PREFIX + key]);
-    if (!p.success || now - p.data.writtenAt > SCHEDULER.collectorsTtlMs) return null;
+    if (!p.success || !live(p.data, now)) return null;
     if (now - p.data.lastUsedAt > 60_000) void browser.storage.local.set({ [PREFIX + key]: { ...p.data, lastUsedAt: now } }).catch(() => undefined);
     return p.data;
   } catch { return null; }
@@ -46,8 +48,8 @@ async function evictUntilUnderBudget(): Promise<void> {
   }
 }
 
-export async function putCollectors(key: string, value: Collectors, now = Date.now(), bandId?: number): Promise<void> {
-  const entry: CollectorsEntry = { fanIds: value.fanIds.slice(0, SCHEDULER.collectorsIdsCap), total: value.total, complete: value.complete, writtenAt: now, lastUsedAt: now, ...(bandId !== undefined && Number.isInteger(bandId) && bandId >= 0 ? { bandId } : {}) };
+export async function putCollectors(key: string, value: Collectors, now = Date.now(), bandId?: number, releasedAt?: number): Promise<void> {
+  const entry: CollectorsEntry = { fanIds: value.fanIds.slice(0, SCHEDULER.collectorsIdsCap), total: value.total, complete: value.complete, writtenAt: now, lastUsedAt: now, ...(bandId !== undefined && Number.isInteger(bandId) && bandId >= 0 ? { bandId } : {}), ...(releasedAt !== undefined && Number.isFinite(releasedAt) ? { releasedAt } : {}) };
   await evictUntilUnderBudget();
   try {
     await browser.storage.local.set({ [PREFIX + key]: entry });
@@ -77,7 +79,7 @@ export async function getCollectorsMany(keys: string[], now = Date.now()): Promi
     const raw = await browser.storage.local.get(keys.map((k) => PREFIX + k));
     for (const k of keys) {
       const p = Entry.safeParse(raw[PREFIX + k]);
-      if (p.success && now - p.data.writtenAt <= SCHEDULER.collectorsTtlMs) out.set(k, p.data);
+      if (p.success && live(p.data, now)) out.set(k, p.data);
     }
   } catch { /* empty */ }
   return out;
@@ -95,7 +97,7 @@ export async function allCollectors(now = Date.now()): Promise<Map<string, Colle
     for (const [k, v] of Object.entries(raw)) {
       if (!k.startsWith(PREFIX)) continue;
       const p = Entry.safeParse(v);
-      if (p.success && now - p.data.writtenAt <= SCHEDULER.collectorsTtlMs) out.set(k.slice(PREFIX.length), p.data);
+      if (p.success && live(p.data, now)) out.set(k.slice(PREFIX.length), p.data);
     }
   } catch { /* empty */ }
   return out;

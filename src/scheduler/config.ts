@@ -20,6 +20,10 @@ export const SCHEDULER = {
   /** Release projection cache. */
   releaseTtlMs: 30 * 24 * 3_600_000,
   releaseCap: 2_000,
+  /** What changes inside thirty days (tweak 2026-09-14; the feed's stories were 0 to 1 days old, six of nine): a release in its first fourteen days, or dated ahead, is read again after a day and its buyer list after seven. */
+  releaseNewMs: 14 * 24 * 3_600_000,
+  releaseNewTtlMs: 24 * 3_600_000,
+  collectorsNewTtlMs: 7 * 24 * 3_600_000,
   /** Collection summary cache, per fan id. */
   collectionTtlMs: 6 * 3_600_000,
   /** 003: walked stories per fan, by story date. */
@@ -46,6 +50,9 @@ export const SCHEDULER = {
   /** 009: a fan's page is asked again after thirty days; a private or moved answer waits ninety. */
   fanFreshMs: 30 * 24 * 3_600_000,
   fanNoDataMs: 90 * 24 * 3_600_000,
+  /** A close fan (this many shared items or more) buys what the person may want next: their page is asked again after seven days (tweak 2026-09-14). */
+  fanCloseShared: 3,
+  fanCloseFreshMs: 7 * 24 * 3_600_000,
   /** 009: the listen log's bounds. */
   listenCap: 5_000,
   listenMaxAgeMs: 180 * 24 * 3_600_000,

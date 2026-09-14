@@ -52,4 +52,19 @@ describe("releaseCache", () => {
     expect(back?.stale).toBe(true);
     expect(back?.tracks.length).toBe(3);
   });
+  it("a release in its first fourteen days, or dated in the future, reads stale after a day so the card draws while one refresh is asked; an older release keeps the thirty-day window (tweak 2026-09-14)", async () => {
+    const DAY = 86_400_000;
+    const now = 1_757_500_000_000;
+    const young = { ...rel(10), releaseDate: Math.floor((now - 3 * DAY) / 1000) };
+    const future = { ...rel(11), releaseDate: Math.floor((now + 10 * DAY) / 1000) };
+    const old = { ...rel(12), releaseDate: Math.floor((now - 60 * DAY) / 1000) };
+    for (const r of [young, future, old]) await putRelease(r, now - 2 * DAY);
+    expect((await getRelease("a10", now))?.stale).toBe(true);
+    expect((await getRelease("a11", now))?.stale).toBe(true);
+    expect((await getRelease("a12", now))?.stale).toBeUndefined();
+    await putRelease(young, now - 3_600_000);
+    expect((await getRelease("a10", now))?.stale).toBeUndefined();
+    expect(SCHEDULER.releaseNewMs).toBe(14 * DAY);
+    expect(SCHEDULER.releaseNewTtlMs).toBe(DAY);
+  });
 });

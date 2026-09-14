@@ -72,9 +72,11 @@ export async function runPass(d: PassDeps): Promise<PassResult> {
   let consecutiveRefused = 0;
   let lastFans = 0;
 
-  const fresh = (states: Map<number, FetchRow>, id: number): boolean => {
+  /** A page's window: ninety days for a private or moved answer, seven for a close fan (tweak 2026-09-14), thirty otherwise. */
+  const freshMs = (state: FetchRow["state"] | undefined, shared: number): number => state === "nodata" ? SCHEDULER.fanNoDataMs : shared >= SCHEDULER.fanCloseShared ? SCHEDULER.fanCloseFreshMs : SCHEDULER.fanFreshMs;
+  const fresh = (states: Map<number, FetchRow>, id: number, shared = 0): boolean => {
     const s = states.get(id); if (!s) return false;
-    return d.now() - s.fetchedAt < (s.state === "nodata" ? SCHEDULER.fanNoDataMs : SCHEDULER.fanFreshMs);
+    return d.now() - s.fetchedAt < freshMs(s.state, shared);
   };
   /** Shared items of a fan with the seeds: buyer-list memberships plus a page's items. */
   const sharedWith = (lists: Map<string, number[]>, fanId: number, pageKeys: string[]): number => {
@@ -98,7 +100,7 @@ export async function runPass(d: PassDeps): Promise<PassResult> {
     const chosen = new Map<number, Unit>();
     for (const [key, ids] of lists) {
       let room = level.perItem - (cursor.takenPerItem[key] ?? 0);
-      const ranked = ids.filter((id) => id !== d.fanId && !fresh(states, id) && !done.has(id)).sort((a, b) => (shared.get(b) ?? 0) - (shared.get(a) ?? 0) || (states.has(a) ? 1 : 0) - (states.has(b) ? 1 : 0) || a - b);
+      const ranked = ids.filter((id) => id !== d.fanId && !fresh(states, id, shared.get(id) ?? 0) && !done.has(id)).sort((a, b) => (shared.get(b) ?? 0) - (shared.get(a) ?? 0) || (states.has(a) ? 1 : 0) - (states.has(b) ? 1 : 0) || a - b);
       for (const id of ranked) { if (room <= 0) break; if (chosen.has(id)) continue; chosen.set(id, { kind: "page", fanId: id, ...(d.slugOf(id) ? { slug: d.slugOf(id) } : {}), source: "buyers", via: key }); room--; }
     }
     let units = [...chosen.values()].sort((a, b) => { const x = a as { fanId: number }, y = b as { fanId: number }; return (shared.get(y.fanId) ?? 0) - (shared.get(x.fanId) ?? 0) || (states.has(x.fanId) ? 1 : 0) - (states.has(y.fanId) ? 1 : 0) || x.fanId - y.fanId; });
@@ -137,7 +139,7 @@ export async function runPass(d: PassDeps): Promise<PassResult> {
       cursor.phase = "refresh";
     }
     if (cursor.phase === "refresh") {
-      const stale = (await d.graph.fans()).filter((f) => !done.has(f.fanId) && d.now() - f.fetchedAt >= SCHEDULER.fanFreshMs).sort((a, b) => a.fetchedAt - b.fetchedAt);
+      const stale = (await d.graph.fans()).filter((f) => !done.has(f.fanId) && d.now() - f.fetchedAt >= freshMs("ok", f.shared)).sort((a, b) => a.fetchedAt - b.fetchedAt);
       if (stale.length) return { kind: "page", fanId: stale[0]!.fanId, ...(d.slugOf(stale[0]!.fanId) ? { slug: d.slugOf(stale[0]!.fanId) } : {}), source: stale[0]!.source };
     }
     return null;

@@ -26,6 +26,8 @@ const ReleaseSchema = z.object({
  * as a miss made a card wait forever when another tab on an older bundle kept answering in the old shape.
  */
 const PROJECTION = 2;
+/** A release date (ms) inside the last `releaseNewMs`, or ahead of now. */
+export const isNew = (releasedAt: number, now: number): boolean => releasedAt > now - SCHEDULER.releaseNewMs;
 const Entry = z.object({ v: z.optional(z.number()), writtenAt: z.number(), lastUsedAt: z.number(), release: ReleaseSchema });
 
 export async function getRelease(key: string, now = Date.now()): Promise<(Release & { stale?: boolean }) | null> {
@@ -34,7 +36,9 @@ export async function getRelease(key: string, now = Date.now()): Promise<(Releas
     const p = Entry.safeParse(raw[PREFIX + key]);
     if (!p.success || now - p.data.writtenAt > SCHEDULER.releaseTtlMs) return null;
     if (now - p.data.lastUsedAt > 60_000) void browser.storage.local.set({ [PREFIX + key]: { ...p.data, lastUsedAt: now } }).catch(() => undefined);
-    return p.data.v === PROJECTION ? p.data.release : { ...p.data.release, stale: true };
+    // A release in its first fourteen days, or dated ahead (a preorder), changes: its entry reads stale after a day (tweak 2026-09-14).
+    const young = isNew(p.data.release.releaseDate * 1000, now) && now - p.data.writtenAt > SCHEDULER.releaseNewTtlMs;
+    return p.data.v === PROJECTION && !young ? p.data.release : { ...p.data.release, stale: true };
   } catch {
     return null;
   }

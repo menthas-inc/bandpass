@@ -3,7 +3,7 @@ import { fakeBrowser } from "wxt/testing/fake-browser";
 import { SCHEDULER } from "../scheduler/config";
 import { DEFAULT_SELECTION, getSelection, isDefaultSelection, onSelectionChanged, setSelection } from "./selectionStore";
 import { appendWalk, readWalk, toWalked, type WalkedStory } from "./walkStore";
-import { allCollectors, getCollectors, putCollectors, unionCollectors } from "./collectorsStore";
+import { allCollectors, getCollectors, getCollectorsMany, putCollectors, unionCollectors } from "./collectorsStore";
 import { markAllSeen, markSeen, readSeen, replaceSeen } from "./seenStore";
 import type { Story } from "../host/stories";
 
@@ -83,6 +83,23 @@ describe("collectors store (AC-12)", () => {
     const all = await allCollectors(now);
     expect([...all.keys()]).toEqual(["t1"]);
     expect(all.get("t1")!.fanIds).toEqual([1, 2]);
+  });
+  it("a list stamped with a release date in the last fourteen days, or ahead, expires after seven days on every read path; an unstamped or older one keeps thirty (tweak 2026-09-14)", async () => {
+    const DAY = 86_400_000;
+    const now = 1_757_500_000_000;
+    await putCollectors("a30", { fanIds: [1], total: 1, complete: true }, now - 8 * DAY, 1, now - 3 * DAY);
+    await putCollectors("a31", { fanIds: [2], total: 1, complete: true }, now - 8 * DAY, 1, now + 5 * DAY);
+    await putCollectors("a32", { fanIds: [3], total: 1, complete: true }, now - 8 * DAY, 1, now - 60 * DAY);
+    await putCollectors("a33", { fanIds: [4], total: 1, complete: true }, now - 8 * DAY);
+    await putCollectors("a34", { fanIds: [5], total: 1, complete: true }, now - 6 * DAY, 1, now - 3 * DAY);
+    expect(await getCollectors("a30", now)).toBeNull();
+    expect(await getCollectors("a31", now)).toBeNull();
+    expect((await getCollectors("a32", now))?.fanIds).toEqual([3]);
+    expect((await getCollectors("a33", now))?.fanIds).toEqual([4]);
+    expect((await getCollectors("a34", now))?.releasedAt).toBe(now - 3 * DAY);
+    expect([...(await getCollectorsMany(["a30", "a31", "a32", "a33", "a34"], now)).keys()]).toEqual(["a32", "a33", "a34"]);
+    expect([...(await allCollectors(now)).keys()].sort()).toEqual(["a32", "a33", "a34"]);
+    expect(SCHEDULER.collectorsNewTtlMs).toBe(7 * DAY);
   });
   beforeEach(() => fakeBrowser.reset());
   it("round-trips a record with timestamps, expires after the window, and unions track with album", async () => {

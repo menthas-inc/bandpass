@@ -40,7 +40,7 @@ export interface RecommendDeps {
   pause(): void;
   /** Fires when the player's view changes; the cards' play controls follow it. */
   onPlayingChange?(cb: () => void): () => void;
-  getRelease(key: string): Promise<Release | null>;
+  getRelease(key: string): Promise<(Release & { stale?: boolean }) | null>;
   /** Asks the queue for a release at person priority; the feed asks for at most fifty per page session (AC-6). */
   enqueueRelease(card: { type: "a" | "t"; tralbumId: number; bandId: number }): Promise<void>;
   /** Asks the queue for an item's buyer list at person priority, so the card's supporter row can draw the first six (2026-09-10 night); the same cap as releases. */
@@ -110,7 +110,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   let negatives: { items: string[]; fans: number[] } = { items: [], fans: [] };
   let seen: Seen = {};
   let wishlisted = new Set<string>(); let owned = new Set<string>();
-  const releases = new Map<string, Release>();
+  const releases = new Map<string, Release & { stale?: boolean }>();
   let genState: GenerateState["state"] | "idle" = "idle"; let progress: { done: number; of: number } | undefined;
   let panelSettings: GenerateSettings = DEFAULT_SETTINGS;
   let counts: { fans: number; items: number } | null = null;
@@ -184,7 +184,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
       const r = it.r;
       if (!r.item) continue;
       if (!d.thumbsOf(r.key) && !askedThumbs.has(r.key) && askedThumbs.size < 120) { askedThumbs.add(r.key); void d.enqueueCollectors({ type: r.item.type, tralbumId: r.item.id, bandId: r.item.bandId }).catch(() => undefined); }
-      if (releases.has(r.key) || asked.has(r.key) || asked.size >= 120) continue;
+      if ((releases.has(r.key) && !releases.get(r.key)?.stale) || asked.has(r.key) || asked.size >= 120) continue;
       asked.set(r.key, now());
       void d.enqueueRelease({ type: r.item.type, tralbumId: r.item.id, bandId: r.item.bandId }).catch(() => undefined);
     }
