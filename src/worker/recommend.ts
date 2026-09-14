@@ -117,12 +117,15 @@ export class RecommendHub {
   private async snapshot(fanId: number): Promise<SnapshotMessage> {
     const s = await this.d.store();
     const c = await readCollection(fanId, this.d.now());
-    const buyers: Record<string, number[]> = {};
-    for (const [k, v] of await allCollectors(this.d.now())) buyers[k] = v.fanIds;
     const fans = (await s.allFans()).map((f) => ({ fanId: f.fanId, ...(f.slug ? { slug: f.slug } : {}), items: f.items, ...(f.total !== undefined ? { total: f.total } : {}) }));
+    // A seed's list goes whole (the walk starts there and normalises by its length); every other list, the feed's stories among them, only the buyers the graph holds a page for, with the full count beside it. The whole lists, up to a thousand buyers each over hundreds of stories, put the extension process out of memory (2026-09-14).
+    const seeds = new Set([...(c?.owned ?? []), ...(c?.wishlisted ?? [])]);
+    const paged = new Set(fans.map((f) => f.fanId));
+    const buyers: Record<string, number[]> = {}; const buyerCounts: Record<string, number> = {};
+    for (const [k, v] of await allCollectors(this.d.now())) { if (seeds.has(k)) buyers[k] = v.fanIds; else { buyers[k] = v.fanIds.filter((id) => paged.has(id)); buyerCounts[k] = v.total || v.fanIds.length; } }
     const items: SnapshotMessage["items"] = {};
     for (const i of await s.allItems()) items[i.key] = { key: i.key, type: i.type, id: i.id, bandId: i.bandId, artId: i.artId, title: i.title, artist: i.artist, supporters: i.supporters, ...(i.releasedAt !== undefined ? { releasedAt: i.releasedAt } : {}) };
-    return { fanId, owned: c?.owned ?? [], purchasedAt: c?.purchasedAt ?? {}, wished: c?.wishlisted ?? [], followed: c?.following ?? [], negatives: await this.negatives(fanId), buyers, fans, items };
+    return { fanId, owned: c?.owned ?? [], purchasedAt: c?.purchasedAt ?? {}, wished: c?.wishlisted ?? [], followed: c?.following ?? [], negatives: await this.negatives(fanId), buyers, buyerCounts, fans, items };
   }
   /** The listen log's look-forward: a week after a play, was the item wishlisted or bought? Once per row, no call. */
   private async lookForward(fanId: number, s: GraphStore): Promise<void> {

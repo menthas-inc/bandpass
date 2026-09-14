@@ -132,6 +132,8 @@ export const SnapshotSchema = z.object({
   fanId: Id, owned: z.array(StoryKey).check(z.maxLength(50_000)), purchasedAt: z.record(z.string(), z.number()), wished: z.array(StoryKey).check(z.maxLength(50_000)), followed: z.array(Id).check(z.maxLength(50_000)),
   negatives: z.object({ items: z.array(StoryKey).check(z.maxLength(2_000)), fans: z.array(Id).check(z.maxLength(2_000)) }),
   buyers: z.record(z.string(), z.array(Id).check(z.maxLength(5_000))),
+  /** A list's full length where `buyers` carries only the fans the graph holds a page for (every non-seed list, 2026-09-14), so popularity is unchanged by the trimming. */
+  buyerCounts: z.optional(z.record(z.string(), Id)),
   fans: z.array(z.object({ fanId: Id, slug: z.optional(Slug), items: z.array(z.object({ key: StoryKey, month: Month })), total: z.optional(Id) })).check(z.maxLength(20_000)),
   items: z.record(z.string(), z.object({ key: StoryKey, type: ItemType, id: Id, bandId: Id, artId: Id, title: Short, artist: Short, supporters: Id, releasedAt: z.optional(z.number()) })),
 });

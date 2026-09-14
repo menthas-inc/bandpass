@@ -128,4 +128,15 @@ describe("RecommendHub", () => {
     const stored = (await fakeBrowser.storage.local.get("recommend:result:9"))["recommend:result:9"] as { fans: Array<{ fanId: number; imageId?: number }> };
     expect(stored.fans[0]).toMatchObject({ fanId: 1, imageId: 77 });
   });
+  it("the snapshot sends a seed's buyer list whole, and of every other list only the buyers the graph holds a page for, with the list's full count beside it (2026-09-14: the whole lists put the extension process out of memory)", async () => {
+    const p = port();
+    hub.onFeed(p, { type: "graphWrite", fans: [fan(1), fan(2)], items: [item] });
+    await putCollectors("aX", { fanIds: [1, 7, 8, 9], total: 4, complete: true }, NOW);
+    hub.onFeed(p, { type: "generate", fanId: 9, settings: { what: "both", taste: 1, seed: "all" } });
+    await hub.idle();
+    const msg = off.at(-1) as { snapshot: { buyers: Record<string, number[]>; buyerCounts?: Record<string, number> } };
+    expect(msg.snapshot.buyers.aA).toEqual([1, 2]); // the person's own item: whole
+    expect(msg.snapshot.buyers.aX).toEqual([1]); // a feed story's list: fan 1 has a page, 7, 8 and 9 do not
+    expect(msg.snapshot.buyerCounts?.aX).toBe(4);
+  });
 });

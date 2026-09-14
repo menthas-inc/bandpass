@@ -10,6 +10,8 @@ export interface Snapshot {
   negatives: { items: string[]; fans: number[] };
   /** 003's buyer lists: item key → fan ids. */
   buyers: Record<string, number[]>;
+  /** Full list lengths for the lists sent trimmed (see the hub's snapshot). */
+  buyerCounts?: Record<string, number>;
   fans: FanRecord[];
   items: Record<string, ItemRecord>;
 }
@@ -70,7 +72,7 @@ function twoStep(s: Snapshot, g: Graph, seeds: Seeds): Float64Array {
 function popularity(s: Snapshot, key: string): number {
   const known = s.items[key]?.supporters;
   if (known && known > 0) return known;
-  const b = s.buyers[key]?.length;
+  const b = s.buyerCounts?.[key] ?? s.buyers[key]?.length;
   return b && b > 0 ? b : 1;
 }
 

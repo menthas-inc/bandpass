@@ -125,4 +125,16 @@ describe("the graph summary", () => {
     const r = generate(s as never, { what: "releases", taste: 0, seed: "all" }, { now: 0, seed: 1 });
     expect(r.releases.map((x) => x.key)).toEqual(["a3"]);
   });
+  it("popularity reads a filtered list's full count from buyerCounts, so the taste discount is unchanged by the trimming (2026-09-14)", () => {
+    const items: Record<string, { key: string; type: "a"; id: number; bandId: number; artId: number; title: string; artist: string; supporters: number }> = {};
+    for (const k of ["a1", "a2", "a3"]) items[k] = { key: k, type: "a", id: 1, bandId: 1, artId: 1, title: "t", artist: "a", supporters: 0 };
+    const base = { fanId: 9, owned: ["a1"], purchasedAt: {}, wished: [], followed: [], negatives: { items: [], fans: [] }, items,
+      fans: [{ fanId: 102, items: [{ key: "a2", month: null }, { key: "a3", month: null }] }] };
+    // Both candidates reached through fan 102 with the same mass; a3 is far more popular by its full count, so under taste 2 it ranks below a2.
+    const s = { ...base, buyers: { a1: [102], a2: [102], a3: [102] }, buyerCounts: { a2: 1000 } };
+    const r = generate(s as never, { what: "releases", taste: 2, seed: "all" }, { now: 0, seed: 1 });
+    expect(r.releases.map((x) => x.key)).toEqual(["a3", "a2"]);
+    const flat = generate({ ...base, buyers: { a1: [102], a2: [102], a3: [102] } } as never, { what: "releases", taste: 2, seed: "all" }, { now: 0, seed: 1 });
+    expect(flat.releases.map((x) => x.score)[0]).toBe(flat.releases.map((x) => x.score)[1]);
+  });
 });
