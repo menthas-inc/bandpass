@@ -15,6 +15,10 @@ import type { CollectorsEntry } from "../feed/collectorsStore";
 import type { FeedInfo } from "../feed/info";
 import { debounce } from "../feed/debounce";
 
+const shadows = new WeakMap<HTMLElement, ShadowRoot>();
+/** A mark's closed root (the chips, the supporters note with its reason), for tests and for nothing on the page (security review 2026-09-10). */
+export function markShadow(host: HTMLElement): ShadowRoot | undefined { return shadows.get(host); }
+
 export const MARKS_HOST_SELECTOR = '[data-bandpass="art-marks"]';
 export const NOTE_HOST_SELECTOR = '[data-bandpass="supporters-note"]';
 
@@ -187,7 +191,7 @@ export function startArtMarks(doc: Document, deps: ArtMarksDeps): () => void {
     if (existing) unmountNote(id);
     const host = doc.createElement("div");
     host.setAttribute("data-bandpass", "supporters-note");
-    const root = createRoot(host.attachShadow({ mode: "open" }));
+    const shadow = host.attachShadow({ mode: "closed" }); shadows.set(host, shadow); const root = createRoot(shadow);
     notes.set(id, { host, root, last: sig });
     flushSync(() => root.render(createElement(SupportersNote, props)));
     // Between Bandcamp's header line and its thumbs; after the header when it is there, first otherwise.
@@ -211,7 +215,7 @@ export function startArtMarks(doc: Document, deps: ArtMarksDeps): () => void {
     host.setAttribute("aria-hidden", "true");
     // A transparent layer the size of the art: Bandcamp's stylesheet positions the art container.
     Object.assign(host.style, { position: "absolute", top: "0px", right: "0px", bottom: "0px", left: "0px", zIndex: "2", pointerEvents: "none" });
-    const root = createRoot(host.attachShadow({ mode: "open" }));
+    const shadow = host.attachShadow({ mode: "closed" }); shadows.set(host, shadow); const root = createRoot(shadow);
     roots.set(id, { host, root, last: sig });
     flushSync(() => root.render(view(card, m)));
     card.art.append(host);

@@ -302,7 +302,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   // while the tab is active the scroll event is stopped in the capture phase before the page's handler sees it: a
   // named takeover (BP-1 as amended), lifted the moment the list is restored. Our own paging watches the viewport, not the event.
   let stopScroll: ((e: Event) => void) | null = null;
-  const takeScroll = () => { if (stopScroll) return; const win = d.doc.defaultView; if (!win) return; stopScroll = (e) => { e.stopImmediatePropagation(); }; win.addEventListener("scroll", stopScroll, true); };
+  const takeScroll = () => { if (stopScroll) return; const win = d.doc.defaultView; if (!win) return; stopScroll = (e) => { if (e.target === d.doc || e.target === win) e.stopImmediatePropagation(); }; win.addEventListener("scroll", stopScroll, true); };
   const giveScroll = () => { if (!stopScroll) return; try { d.doc.defaultView?.removeEventListener("scroll", stopScroll, true); } catch { /* gone */ } stopScroll = null; };
   // Bandcamp's heading goes with its list (UX review 2026-09-10 night: it was labelling our cards), both restored exactly.
   const hideHost = () => { const list = findStoryList(d.doc); if (!list || hidden) return; const heading = findStoriesHeader(d.doc); hidden = { list, display: list.style.display || null, heading, headingDisplay: heading?.style.display || null }; list.style.display = "none"; if (heading) heading.style.display = "none"; takeScroll(); };

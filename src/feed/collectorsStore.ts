@@ -87,7 +87,11 @@ export async function getCollectorsMany(keys: string[], now = Date.now()): Promi
 export async function allCollectors(now = Date.now()): Promise<Map<string, CollectorsEntry>> {
   const out = new Map<string, CollectorsEntry>();
   try {
-    const raw = await browser.storage.local.get(null);
+    // Chrome 130+ lists keys without their values; older Chrome reads everything once (host-page review 2026-09-10).
+    const local = browser.storage.local as { getKeys?: () => Promise<string[]> };
+    let keys: string[] | null = null;
+    try { if (typeof local.getKeys === "function") keys = (await local.getKeys()).filter((k) => k.startsWith(PREFIX)); } catch { keys = null; }
+    const raw = keys ? (keys.length ? await browser.storage.local.get(keys) : {}) : await browser.storage.local.get(null);
     for (const [k, v] of Object.entries(raw)) {
       if (!k.startsWith(PREFIX)) continue;
       const p = Entry.safeParse(v);

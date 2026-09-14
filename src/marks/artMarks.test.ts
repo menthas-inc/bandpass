@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Release } from "../host/release";
 import type { CollectorsEntry } from "../feed/collectorsStore";
 import { createFeedInfo } from "../feed/info";
-import { MARKS_HOST_SELECTOR, NOTE_HOST_SELECTOR, startArtMarks, type ArtMarksDeps } from "./artMarks";
+import { MARKS_HOST_SELECTOR, NOTE_HOST_SELECTOR, startArtMarks, type ArtMarksDeps, markShadow } from "./artMarks";
 
 const fixture = readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/feed.html"), "utf8");
 const rel = (id: number, tracks: number): Release => ({ key: `a${id}`, type: "a", id, albumId: id, bandId: 1, title: "T", artist: "A", trackCount: tracks, tracks: [], artId: 0, label: "", releaseDate: 0 });
@@ -98,12 +98,12 @@ describe("art marks (003 AC-12, AC-14)", () => {
     expect(first.parentElement!.classList.contains("tralbum-art-container")).toBe(true);
     expect(first.style.pointerEvents).toBe("none");
     expect(first.getAttribute("aria-hidden")).toBe("true");
-    expect(first.shadowRoot!.textContent).toContain("9 tracks");
-    expect(first.shadowRoot!.textContent).not.toContain("supporters");
+    expect(markShadow(first)!.textContent).toContain("9 tracks");
+    expect(markShadow(first)!.textContent).not.toContain("supporters");
     const notes = document.querySelectorAll<HTMLElement>(NOTE_HOST_SELECTOR);
     expect(notes.length).toBe(2);
     expect(notes[0]!.previousElementSibling!.classList.contains("collected-by-header")).toBe(true);
-    expect(notes[0]!.shadowRoot!.textContent).toBe("3 supporters"); // one followed buyer is the story itself: no "+N"
+    expect(markShadow(notes[0]!)!.textContent).toBe("3 supporters"); // one followed buyer is the story itself: no "+N"
     stop();
     expect(document.querySelectorAll(`${MARKS_HOST_SELECTOR}, ${NOTE_HOST_SELECTOR}`).length).toBe(0);
   });
@@ -114,8 +114,8 @@ describe("art marks (003 AC-12, AC-14)", () => {
     await new Promise((r) => setTimeout(r, 0));
     const li = document.querySelectorAll("ol#story-list > li.story")[1]!;
     const host = li.querySelector<HTMLElement>(MARKS_HOST_SELECTOR)!;
-    expect(host.shadowRoot!.textContent).toContain("playing");
-    expect(host.shadowRoot!.querySelector("svg rect")).not.toBeNull(); // the pause glyph of the cover
+    expect(markShadow(host)!.textContent).toContain("playing");
+    expect(markShadow(host)!.querySelector("svg rect")).not.toBeNull(); // the pause glyph of the cover
     stop();
   });
   it("covers a sidebar tile's play control while the tile plays, asks the queue for nothing on its account, and drops the cover after (AC-20)", async () => {
@@ -130,7 +130,7 @@ describe("art marks (003 AC-12, AC-14)", () => {
     await new Promise((r) => setTimeout(r, 0));
     const host = tile.art!.querySelector<HTMLElement>(MARKS_HOST_SELECTOR);
     expect(host).not.toBeNull();
-    expect(host!.shadowRoot!.textContent).toContain("playing");
+    expect(markShadow(host!)!.textContent).toContain("playing");
     expect(deps.enqueue.mock.calls.some((c) => (c[0] as { tralbumId: number }).tralbumId === tile.tralbumId)).toBe(false);
     now = null; onPlaying!();
     await new Promise((r) => setTimeout(r, 0));
@@ -147,11 +147,11 @@ describe("art marks (003 AC-12, AC-14)", () => {
     const stop = startArtMarks(document, deps);
     await new Promise((r) => setTimeout(r, 0));
     const note = document.querySelector<HTMLElement>(NOTE_HOST_SELECTOR)!;
-    expect(note.shadowRoot!.textContent).toBe("2 supporters");
+    expect(markShadow(note)!.textContent).toBe("2 supporters");
     reasons = new Map([[`a${ids[0]}`, "3 fans who own 2 of yours"]]);
     onReasons!();
     await new Promise((r) => setTimeout(r, 0));
-    expect(document.querySelector<HTMLElement>(NOTE_HOST_SELECTOR)!.shadowRoot!.textContent).toBe("2 supporters·3 fans who own 2 of yours");
+    expect(markShadow(document.querySelector<HTMLElement>(NOTE_HOST_SELECTOR)!)!.textContent).toBe("2 supporters·3 fans who own 2 of yours");
     stop();
   });
   it("shows supporters only while the followed set is unknown", async () => {
@@ -160,8 +160,8 @@ describe("art marks (003 AC-12, AC-14)", () => {
     const stop = startArtMarks(document, deps);
     await new Promise((r) => setTimeout(r, 0));
     const note = document.querySelector<HTMLElement>(NOTE_HOST_SELECTOR)!;
-    expect(note.shadowRoot!.textContent).toBe("2 supporters");
-    expect(note.shadowRoot!.textContent).not.toContain("you follow");
+    expect(markShadow(note)!.textContent).toBe("2 supporters");
+    expect(markShadow(note)!.textContent).not.toContain("you follow");
     stop();
   });
   it("a track's following count unions its album's list, and a badge appears once a list lands", async () => {
@@ -173,9 +173,9 @@ describe("art marks (003 AC-12, AC-14)", () => {
     notify!();
     await new Promise((r) => setTimeout(r, 0));
     const notes = Array.from(document.querySelectorAll<HTMLElement>(NOTE_HOST_SELECTOR));
-    const note = notes.find((n) => /more you follow/.test(n.shadowRoot!.textContent ?? ""))!;
+    const note = notes.find((n) => /more you follow/.test(markShadow(n)?.textContent ?? ""))!;
     expect(note.parentElement!.classList.contains("collected-by")).toBe(true);
-    expect(note.shadowRoot!.textContent).toBe("1 supporters·+1 more you follow"); // the track's own count; the album's list only adds to "you follow"
+    expect(markShadow(note)!.textContent).toBe("1 supporters·+1 more you follow"); // the track's own count; the album's list only adds to "you follow"
     stop();
     expect(document.querySelectorAll(NOTE_HOST_SELECTOR).length).toBe(0);
   });

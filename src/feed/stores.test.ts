@@ -133,4 +133,19 @@ describe("seen store (AC-15)", () => {
     expect(seen.t0).toBeUndefined();
     expect(seen[keys[keys.length - 1]!]).toBe(2);
   });
+  it("allCollectors lists the buyer lists' keys through getKeys where Chrome offers it, instead of reading all of local storage (host-page review 2026-09-10)", async () => {
+    const { allCollectors } = await import("./collectorsStore");
+    const now = Date.now();
+    const entry = { fanIds: [1], total: 1, complete: true, writtenAt: now, lastUsedAt: now };
+    const local = fakeBrowser.storage.local as unknown as { getKeys: () => Promise<string[]>; get: (k: unknown) => Promise<Record<string, unknown>> };
+    const keys = vi.spyOn(local, "getKeys").mockResolvedValue(["collectors:aK", "release:big"]);
+    const asked: unknown[] = [];
+    const get = vi.spyOn(local, "get").mockImplementation(async (k) => { asked.push(k); return Array.isArray(k) && k.includes("collectors:aK") ? { "collectors:aK": entry } : {}; });
+    try {
+      const out = await allCollectors(now);
+      expect([...out.keys()]).toEqual(["aK"]);
+      // One read, of the listed keys alone: never the whole of local storage.
+      expect(asked).toEqual([["collectors:aK"]]);
+    } finally { get.mockRestore(); keys.mockRestore(); }
+  });
 });

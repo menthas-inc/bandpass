@@ -132,6 +132,10 @@ describe("startRecommend", () => {
     await waitFor(() => expect(host()).not.toBeNull());
     document.dispatchEvent(new Event("scroll", { bubbles: true }));
     expect(heard).not.toHaveBeenCalled();
+    // An element's own scroll (a drawer, the rail, the other extension's panel) still reaches its listeners: only the window's scroll is held (host-page and UX reviews 2026-09-10).
+    const box = document.createElement("div"); document.body.append(box); const heardBox = vi.fn(); box.addEventListener("scroll", heardBox);
+    box.dispatchEvent(new Event("scroll"));
+    expect(heardBox).toHaveBeenCalledTimes(1); box.remove();
     handle.rail().tabs!.onSwitch("feed");
     await waitFor(() => expect(host()).toBeNull());
     expect(handle.rail().receipt).toBeNull();

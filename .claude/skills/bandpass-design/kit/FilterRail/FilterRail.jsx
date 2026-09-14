@@ -143,12 +143,20 @@ function BackgroundRow({ background }) {
    accent's fill; the other is ink on the ground. Real buttons in a tablist, 44 px each. */
 function Tabs({ tabs }) {
   const items = [{ id: 'feed', label: 'Feed' }, { id: 'recs', label: 'Recommendations' }];
+  /* One tab stop (the active tab); the arrows, Home and End move the selection (UX review 2026-09-10). */
+  const onKey = (e) => {
+    const i = items.findIndex((t) => t.id === tabs.active);
+    const next = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? items[(i + 1) % items.length] : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? items[(i - 1 + items.length) % items.length] : e.key === 'Home' ? items[0] : e.key === 'End' ? items[items.length - 1] : null;
+    if (!next || next.id === tabs.active) return;
+    e.preventDefault(); tabs.onSwitch?.(next.id);
+    const el = e.currentTarget.parentElement?.querySelector(`[data-tab="${next.id}"]`); el?.focus();
+  };
   return (
     <div role="tablist" aria-label="Feed source" style={{ display: 'flex', borderBottom: RULE(), flexShrink: 0 }}>
       {items.map((t) => {
         const on = tabs.active === t.id;
         return (
-          <button key={t.id} type="button" role="tab" aria-selected={String(on)} onClick={() => { if (!on) tabs.onSwitch?.(t.id); }}
+          <button key={t.id} type="button" role="tab" data-tab={t.id} aria-selected={String(on)} tabIndex={on ? 0 : -1} onKeyDown={onKey} onClick={() => { if (!on) tabs.onSwitch?.(t.id); }}
             style={{ ...RESET, flex: '1 1 0', minHeight: 44, ...micro, fontFamily: BP.ui, textAlign: 'center', color: BP.ink, ...(on ? FILL() : { background: 'transparent' }), boxShadow: on ? 'none' : `inset 0 -1px 0 ${accent().ruleOchre}`, cursor: on ? 'default' : 'pointer' }}>
             {t.label}
           </button>

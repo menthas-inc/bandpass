@@ -1,9 +1,9 @@
 {
  "fan_info": {
-  "fan_id": 9000001
+  "fan_id": 1000001
  },
  "feed": {
-  "dash_fan_id": 9000001,
+  "dash_fan_id": 1000001,
   "dash_fan_trackpipe_url": "https://example.invalid/r",
   "generated_date": 1788843319,
   "oldest_story_date": 1788804463,

@@ -278,6 +278,11 @@ describe("RecsControls and the rail's tabs", () => {
     expect(within(tabs).getByRole("tab", { name: "Feed" }).getAttribute("aria-selected")).toBe("true");
     fireEvent.click(within(tabs).getByRole("tab", { name: "Recommendations" }));
     expect(onSwitch).toHaveBeenCalledWith("recs");
+    // A tablist: one tab stop, the arrows move the selection (UX review 2026-09-10).
+    expect(within(tabs).getByRole("tab", { name: "Feed" }).getAttribute("tabindex")).toBe("0"); expect(within(tabs).getByRole("tab", { name: "Recommendations" }).getAttribute("tabindex")).toBe("-1");
+    onSwitch.mockClear(); fireEvent.keyDown(within(tabs).getByRole("tab", { name: "Feed" }), { key: "ArrowRight" }); expect(onSwitch).toHaveBeenCalledWith("recs");
+    onSwitch.mockClear(); fireEvent.keyDown(within(tabs).getByRole("tab", { name: "Feed" }), { key: "ArrowLeft" }); expect(onSwitch).toHaveBeenCalledWith("recs");
+    onSwitch.mockClear(); fireEvent.keyDown(within(tabs).getByRole("tab", { name: "Feed" }), { key: "End" }); expect(onSwitch).toHaveBeenCalledWith("recs");
     expect(screen.getByRole("button", { name: "Rebuild feed" })).toBeTruthy();
     rerender(<FilterRail shown={0} total={0} tabs={{ active: "recs", onSwitch }} accent={RECS} applyLabel="Build feed" onApply={onApply} recs={{ settings: { what: "both", taste: 1, seed: "all" }, explore: "normal", graph: null, collecting: false, state: "idle" }} filters={[{ id: "purchasable", label: "Purchasable", on: false }]} />);
     expect(container.querySelector('[data-bandpass-row="recs-controls"]')).toBeTruthy();

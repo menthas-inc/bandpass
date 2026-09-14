@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mountRail, MIN_VIEWPORT, MIN_VIEWPORT_NARROW, RAIL_HOST_SELECTOR } from "./mount";
+import { mountRail, MIN_VIEWPORT, MIN_VIEWPORT_NARROW, RAIL_HOST_SELECTOR, railShadow } from "./mount";
 
 const fixture = readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/feed.html"), "utf8");
 const View = ({ n }: { n: number }) => createElement("button", null, `${n} shown`);
@@ -31,7 +31,7 @@ describe("mountRail (003 AC-1, AC-4)", () => {
     expect(hosts.length).toBe(1);
     const host = hosts[0]!;
     expect(document.body.firstElementChild).toBe(host);
-    expect(host.shadowRoot!.textContent).toContain("10 shown");
+    expect(railShadow(host)!.textContent).toContain("10 shown");
     expect(host.style.position).toBe("fixed");
     expect(host.style.left).toBe("8px");
     expect(host.style.width).toBe("274px");
@@ -39,7 +39,7 @@ describe("mountRail (003 AC-1, AC-4)", () => {
     expect(host.style.zIndex).toBe("2147482000");
     expect(document.querySelectorAll("style, link[rel=stylesheet]").length).toBe(0);
     n = 11; h.refresh();
-    expect(host.shadowRoot!.textContent).toContain("11 shown");
+    expect(railShadow(host)!.textContent).toContain("11 shown");
     expect(h.mounted()).toBe(true);
     h.unmount();
     expect(document.querySelectorAll(RAIL_HOST_SELECTOR).length).toBe(0);
@@ -97,10 +97,10 @@ describe("mountRail narrower floor (003 follow-up, 2026-09-08)", () => {
     const h = mountRail(document, View, (w) => { widths.push(w); return { n: w }; });
     const host = () => document.querySelector<HTMLElement>(RAIL_HOST_SELECTOR);
     expect(host()!.style.width).toBe("274px");
-    expect(host()!.shadowRoot!.textContent).toContain("274 shown");
+    expect(railShadow(host()!)!.textContent).toContain("274 shown");
     q.resize(1500);
     expect(host()!.style.width).toBe("216px");
-    expect(host()!.shadowRoot!.textContent).toContain("216 shown");
+    expect(railShadow(host()!)!.textContent).toContain("216 shown");
     q.resize(1400);
     expect(host()).toBeNull();
     expect(h.mounted()).toBe(false);
@@ -111,5 +111,13 @@ describe("mountRail narrower floor (003 follow-up, 2026-09-08)", () => {
     h.unmount();
     expect(MIN_VIEWPORT).toBe(1539);
     expect(MIN_VIEWPORT_NARROW).toBe(1423);
+  });
+  it("the rail's root is closed to the page (a page script cannot read the graph's counts or the score); the seam reads it (security review 2026-09-10)", async () => {
+    const handle = mountRail(document, View, () => ({ n: 10 }));
+    await new Promise((r) => setTimeout(r, 0));
+    const host = document.querySelector<HTMLElement>(RAIL_HOST_SELECTOR)!;
+    expect(host.shadowRoot).toBeNull();
+    expect(railShadow(host)!.textContent).toContain("10 shown");
+    handle.unmount();
   });
 });

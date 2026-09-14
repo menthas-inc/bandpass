@@ -7,6 +7,10 @@ import { createRoot, type Root } from "react-dom/client";
 import { registerFonts } from "../fonts";
 import { HOST_CONTAINER_TOP_FALLBACK, HOST_CONTAINER_WIDTH, hostContainerTop } from "../host/feed";
 
+const shadows = new WeakMap<HTMLElement, ShadowRoot>();
+/** The rail's closed root, for tests and for nothing on the page (module scope is ours alone). */
+export function railShadow(host: HTMLElement): ShadowRoot | undefined { return shadows.get(host); }
+
 export const RAIL_HOST_SELECTOR = '[data-bandpass="rail"]';
 /** The rail's width, `--rail-w` in the design system's styles.css (274 since 2026-09-08; was 216, then 238). */
 export const RAIL_WIDTH = 274;
@@ -78,7 +82,10 @@ export function mountRail<P extends object>(doc: Document, Component: ComponentT
     el.setAttribute("data-bandpass", "rail");
     Object.assign(el.style, { position: "fixed", left: `${RAIL_LEFT}px`, width: `${width}px`, display: "flex", zIndex: Z_INDEX });
     place(el);
-    const root = createRoot(el.attachShadow({ mode: "open" }));
+    // Closed: a page script cannot read the graph's counts or the score off the rail (security review 2026-09-10); the tests read it through `railShadow`.
+    const shadow = el.attachShadow({ mode: "closed" });
+    shadows.set(el, shadow);
+    const root = createRoot(shadow);
     roots.set(el, root);
     host = el;
     removeFonts = registerFonts(doc, getURL);
