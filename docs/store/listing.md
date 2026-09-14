@@ -1,6 +1,6 @@
 # Chrome Web Store listing
 
-Source for every field in the developer dashboard. Edit here first, paste there second. Rewritten 2026-09-14 for the public 2.1.1 release from the person's answers in `listing-questionnaire.md`.
+Source for every field in the developer dashboard. Edit here first, paste there second. Rewritten 2026-09-14 for the public 2.1.2 release from the person's answers in `listing-questionnaire.md`.
 
 ## Store listing tab
 
