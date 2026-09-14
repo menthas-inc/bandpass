@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Current, PlayerView } from "../messages";
-import { BAR_HOST_SELECTOR, mountBar, SPACER_SELECTOR, type BarDeps } from "./bar";
+import { BAR_HOST_SELECTOR, barShadow, mountBar, SPACER_SELECTOR, type BarDeps } from "./bar";
 
 const fixture = readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/feed.html"), "utf8");
 const view = (over: Partial<PlayerView> = {}): PlayerView => ({
@@ -17,7 +17,7 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
   let deps: BarDeps & { onCommand: ReturnType<typeof vi.fn<BarDeps["onCommand"]>> };
   beforeEach(() => {
     document.body.innerHTML = fixture; // the fixture carries #pgBd
-    deps = { onCommand: vi.fn<BarDeps["onCommand"]>(), onWishlist: vi.fn(), onOpen: vi.fn(), onDrawerChange: vi.fn(), trackWishlisted: (id: number) => id === 2, onWishlistTrack: vi.fn(), onFollow: vi.fn(), onCart: vi.fn(), wishlisted: () => false, following: () => false, inCart: () => false, cartPrice: (kind) => (kind === "release" ? { amount: 9, currency: "EUR" } : { amount: 1.5, currency: "EUR" }), hasLink: () => true };
+    deps = { onCommand: vi.fn<BarDeps["onCommand"]>(), onWishlist: vi.fn(), onOpen: vi.fn(), onDrawerChange: vi.fn(), trackWishlisted: (id: number) => id === 2, onWishlistTrack: vi.fn(), onFollow: vi.fn(), onCart: vi.fn(), wishlisted: () => false, following: () => false, inCart: () => false, cartPrice: (kind) => (kind === "release" ? { amount: 9, currency: "EUR" } : { amount: 1.5, currency: "EUR" }), hasLink: () => true, trusted: () => true };
   });
   afterEach(() => { document.body.innerHTML = ""; });
 
@@ -28,9 +28,9 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
     expect(host.style.position).toBe("fixed"); expect(host.style.bottom).toBe("0px");
     const spacer = document.querySelector<HTMLElement>(SPACER_SELECTOR)!;
     expect(spacer.parentElement!.id).toBe("pgBd"); expect(spacer.style.height).toBe("104px");
-    expect(host.shadowRoot!.textContent).toContain("Song");
-    expect(host.shadowRoot!.querySelector("[role=status]")!.textContent).toBe("Now playing Song by Band");
-    expect(host.shadowRoot!.querySelector("img")!.getAttribute("src")).toBe("https://f4.bcbits.com/img/a5_3.jpg");
+    expect(barShadow(host)!.textContent).toContain("Song");
+    expect(barShadow(host)!.querySelector("[role=status]")!.textContent).toBe("Now playing Song by Band");
+    expect(barShadow(host)!.querySelector("img")!.getAttribute("src")).toBe("https://f4.bcbits.com/img/a5_3.jpg");
     bar.unmount();
     expect(document.querySelectorAll(`${BAR_HOST_SELECTOR}, ${SPACER_SELECTOR}`).length).toBe(0);
   });
@@ -57,7 +57,7 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
   it("routes the transport to commands and opens, focuses and closes drawers with Escape returning focus to the pill", async () => {
     const bar = mountBar(document, deps);
     bar.render(view());
-    const sr = document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!.shadowRoot!;
+    const sr = barShadow(document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!)!;
     (sr.querySelector("[aria-label='Pause']") as HTMLElement).click();
     expect(deps.onCommand).toHaveBeenCalledWith({ command: "pause" });
     const queuePill = Array.from(sr.querySelectorAll("button")).find((b) => /^Que( · \d+)?$/.test(b.textContent ?? ""))!;
@@ -89,7 +89,7 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
   it("shows end of feed with next disabled, needs-feed; the Queue pill and drawer stay with an empty queue (tweak 2026-09-08); unmounts when nothing is loaded", async () => {
     const bar = mountBar(document, deps);
     bar.render(view({ note: "End of the feed", queue: [], upcoming: [] }));
-    const sr = document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!.shadowRoot!;
+    const sr = barShadow(document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!)!;
     expect(sr.textContent).toContain("End of the feed");
     expect((sr.querySelector("[aria-label='Next track']") as HTMLButtonElement).disabled).toBe(true);
     const queuePill = Array.from(sr.querySelectorAll("button")).find((b) => /^Que( · \d+)?$/.test(b.textContent ?? ""))!;
@@ -108,7 +108,7 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
     deps.following = () => following;
     const bar = mountBar(document, deps);
     bar.render(view());
-    const sr = document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!.shadowRoot!;
+    const sr = barShadow(document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!)!;
     const follow = () => sr.querySelector<HTMLButtonElement>("button[aria-pressed][aria-label='Follow Band']")!;
     expect(follow().getAttribute("aria-pressed")).toBe("false");
     follow().click();
@@ -143,7 +143,7 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
     window.dispatchEvent(new Event("resize"));
     expect(host.style.left).toBe("235px");
     // The kit's own fixed mode is off: the host is what is fixed.
-    const inner = host.shadowRoot!.firstElementChild as HTMLElement;
+    const inner = barShadow(host)!.firstElementChild as HTMLElement;
     expect(inner.style.position).not.toBe("fixed");
     bar.unmount();
     widthSpy.mockReturnValue(1024);
@@ -160,7 +160,7 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
   it("lists queue and album tracks in one column with a taller scrolling list (2026-09-08)", async () => {
     const bar = mountBar(document, deps);
     bar.render(view());
-    const sr = document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!.shadowRoot!;
+    const sr = barShadow(document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!)!;
     Array.from(sr.querySelectorAll("button")).find((b) => /^Que( · \d+)?$/.test(b.textContent ?? ""))!.click();
     await new Promise((r) => setTimeout(r, 0));
     const grid = () => sr.querySelector<HTMLElement>("#bp-drawer [style*='grid-template-columns']")!;
@@ -174,7 +174,7 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
   it("the queue drawer lists history, the current track and what comes next; skip and jump go to the worker (tweak 2026-09-08)", async () => {
     const bar = mountBar(document, deps);
     bar.render(view());
-    const sr = document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!.shadowRoot!;
+    const sr = barShadow(document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!)!;
     const queuePill = Array.from(sr.querySelectorAll("button")).find((b) => /^Que( · \d+)?$/.test(b.textContent ?? ""))!;
     expect(queuePill.textContent).toBe("Que");
     queuePill.click();
@@ -193,11 +193,45 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
     (drawer.querySelector("[aria-label='Remove Queued from queue']") as HTMLElement).click();
     expect(deps.onCommand).toHaveBeenCalledWith({ command: "dequeue", index: 0 });
   });
+  it("the root is closed and a press is the person's: a synthetic click on the heart, Follow, the cart or a drawer heart posts nothing without a trusted event (security review 2026-09-14 evening, SEC-1)", async () => {
+    const { trusted: _t, ...plain } = deps; void _t;
+    const bar = mountBar(document, plain);
+    bar.render(view());
+    const host = document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!;
+    expect(host.shadowRoot).toBeNull();
+    const sr = barShadow(host)!;
+    sr.querySelector<HTMLButtonElement>("button[aria-label='Add to wishlist']")!.click();
+    sr.querySelector<HTMLButtonElement>("button[aria-label='Follow Band']")!.click();
+    sr.querySelector<HTMLButtonElement>("button[aria-label^='Add LP to cart']")!.click();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(deps.onWishlist).not.toHaveBeenCalled(); expect(deps.onFollow).not.toHaveBeenCalled(); expect(deps.onCart).not.toHaveBeenCalled();
+    bar.unmount();
+  });
+  it("an open price picker closes when the current changes, so an amount chosen for one track is never posted against the next; a press on something already in the cart skips the picker (UX review 2026-09-14 evening)", async () => {
+    deps.askPrice = () => true;
+    const bar = mountBar(document, deps);
+    const v = view();
+    bar.render(v);
+    const sr = barShadow(document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!)!;
+    sr.querySelector<HTMLButtonElement>("button[aria-label^='Add LP to cart']")!.click();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(sr.querySelector("[role='group'][aria-label='Your price']")).not.toBeNull();
+    bar.render({ ...v, current: { ...v.current!, trackId: 2, storyKey: "a99", title: "Other" } });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(sr.querySelector("[role='group'][aria-label='Your price']")).toBeNull();
+    deps.inCart = () => true;
+    bar.render({ ...v, current: { ...v.current!, trackId: 2, storyKey: "a99", title: "Other" } });
+    sr.querySelector<HTMLButtonElement>("button[aria-label='In your cart']")!.click();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(sr.querySelector("[role='group'][aria-label='Your price']")).toBeNull();
+    expect(deps.onCart).toHaveBeenCalledWith("release", undefined);
+    bar.unmount();
+  });
   it("with askPrice the bar's cart press opens the price picker above the actions; Add confirms with the amount (2026-09-14)", async () => {
     deps.askPrice = () => true;
     const bar = mountBar(document, deps);
     bar.render(view());
-    const sr = document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!.shadowRoot!;
+    const sr = barShadow(document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!)!;
     sr.querySelector<HTMLButtonElement>("button[aria-label^='Add LP to cart']")!.click();
     await new Promise((r) => setTimeout(r, 0));
     expect(deps.onCart).not.toHaveBeenCalled();
@@ -226,7 +260,7 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
   it("the cart buttons: an icon on the bar for the release and one per album track, with the price in the name; in-cart state; follow is an icon (tweak 2026-09-08)", async () => {
     const bar = mountBar(document, deps);
     bar.render(view());
-    const sr = document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!.shadowRoot!;
+    const sr = barShadow(document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!)!;
     const cart = sr.querySelector<HTMLButtonElement>("button[aria-label^='Add LP to cart']")!;
     expect(cart.getAttribute("aria-label")).toBe("Add LP to cart · €9");
     cart.click();
@@ -247,7 +281,7 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
   it("a press outside the bar closes an open drawer (005 AC-5)", async () => {
     const bar = mountBar(document, deps);
     bar.render(view());
-    const sr = document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!.shadowRoot!;
+    const sr = barShadow(document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!)!;
     Array.from(sr.querySelectorAll("button")).find((b) => /^Que( · \d+)?$/.test(b.textContent ?? ""))!.click();
     await new Promise((r) => setTimeout(r, 0));
     expect(sr.querySelector("#bp-drawer")).not.toBeNull();
@@ -279,7 +313,7 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
     const onAlbumOpen = vi.fn(); const onPlayIn = vi.fn();
     const bar = mountBar(document, { ...deps, album: () => album, onAlbumOpen, onPlayIn });
     bar.render(single());
-    const sr = document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!.shadowRoot!;
+    const sr = barShadow(document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!)!;
     const pill = () => Array.from(sr.querySelectorAll("button")).find((b) => /^Albm/.test(b.textContent ?? ""))!;
     expect(pill().textContent).toBe("Albm");
     pill().click();
@@ -311,7 +345,7 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
   it("with albumDrawer off (the grids, where the cards show the tracks) the bar has no Album pill; the cart button names what plays: the album for an album, the track for a track (2026-09-09)", () => {
     const bar = mountBar(document, { ...deps, albumDrawer: false });
     bar.render(view());
-    const sr = document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!.shadowRoot!;
+    const sr = barShadow(document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!)!;
     expect(Array.from(sr.querySelectorAll("button")).some((b) => /^Albm/.test(b.textContent ?? ""))).toBe(false);
     expect(Array.from(sr.querySelectorAll("button")).some((b) => /^Que/.test(b.textContent ?? ""))).toBe(true);
     expect(sr.querySelector("button[aria-label='Add LP to cart · €9']")).not.toBeNull(); // an album: the whole album
@@ -328,7 +362,7 @@ describe("the volume column (2026-09-09)", () => {
     const onCommand = vi.fn<BarDeps["onCommand"]>();
     const bar = mountBar(document, { onCommand, onWishlist: vi.fn(), onOpen: vi.fn(), onFollow: vi.fn(), onCart: vi.fn(), wishlisted: () => false, following: () => false, inCart: () => false, cartPrice: () => null, hasLink: () => true });
     bar.render(view({ volume: 0.25 }));
-    const sr = document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!.shadowRoot!;
+    const sr = barShadow(document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!)!;
     const slider = sr.querySelector<HTMLElement>("[role=slider][aria-label=Volume]")!;
     expect(slider.getAttribute("aria-valuenow")).toBe("25");
     slider.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
@@ -343,7 +377,7 @@ describe("a press outside the bar closes a drawer, but a play that follows bring
     document.body.innerHTML = fixture;
     const bar = mountBar(document, { onCommand: vi.fn(), onWishlist: vi.fn(), onOpen: vi.fn(), onFollow: vi.fn(), onCart: vi.fn(), wishlisted: () => false, following: () => false, inCart: () => false, cartPrice: () => null, hasLink: () => true });
     bar.render(view());
-    const sr = document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!.shadowRoot!;
+    const sr = barShadow(document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!)!;
     bar.setDrawer("album");
     expect(sr.querySelector("#bp-drawer [aria-label='Album']") ?? sr.querySelector("#bp-drawer")).not.toBeNull();
     let now = 1_000_000;

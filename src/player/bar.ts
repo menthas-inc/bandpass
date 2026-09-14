@@ -7,9 +7,12 @@ import { createRoot, type Root } from "react-dom/client";
 import { HOST_CONTAINER_WIDTH, HOST_STORY_COLUMN_WIDTH, pageBody, storyColumn } from "../host/feed";
 import { registerFonts } from "../fonts";
 import type { Current, PlayerCommand, PlayerView } from "../messages";
-import { renderBar, type Drawer } from "./PlayerView";
+import { albumOf, renderBar, type Drawer } from "./PlayerView";
 
 export const BAR_HOST_SELECTOR = '[data-bandpass="player"]';
+/** The bar's shadow root is closed (security review 2026-09-14 evening): a page script cannot reach its buttons. This seam is for tests. */
+const shadows = new WeakMap<HTMLElement, ShadowRoot>();
+export function barShadow(host: HTMLElement): ShadowRoot | undefined { return shadows.get(host); }
 export const SPACER_SELECTOR = '[data-bandpass="bar-spacer"]';
 export const BAR_HEIGHT = 104;
 /** The bar is a fifth wider than the story column and centred on it (2026-09-08, the person: a full-width bar put the controls too far apart). */
@@ -42,6 +45,8 @@ export interface BarDeps {
   hasLink(kind: "track" | "release"): boolean;
   /** False: no Album pill and no album drawer. Default true; every page keeps it on since 2026-09-14 (the bars alike). */
   albumDrawer?: boolean;
+  /** Which events count as the person's; default `isTrusted`. A press that is not theirs never follows, wishlists or adds to the cart (SEC-1). Injectable for tests. */
+  trusted?(e: Event): boolean;
   /** The album a single track belongs to, once the wiring has it (2026-09-09); null until then. */
   album?(c: Current): Current | null;
   /** The album drawer was opened: the wiring loads a single track's album. */
@@ -66,7 +71,14 @@ export function mountBar(doc: Document, deps: BarDeps): BarHandle {
   let removeFonts: () => void = () => undefined;
   let drawer: Drawer = "none";
   let wishlistPending = false;
-  let picking: { kind: "track" | "release"; trackId?: number; amount: number; min: number; currency: string; label?: string } | null = null;
+  /** The open price picker, tied to the current it opened for: a change of track closes it, so an amount chosen for one is never posted against the next (UX review 2026-09-14 evening). */
+  let picking: { kind: "track" | "release"; trackId?: number; amount: number; min: number; currency: string; label?: string; forKey: string; forTrack: number } | null = null;
+  // Set in the capture phase before any handler, cleared in the bubble phase after them; never a microtask (see cards.ts).
+  const trusted = deps.trusted ?? ((e: Event) => e.isTrusted);
+  let lastTrusted = false;
+  const guard = <A extends unknown[]>(fn: ((...a: A) => void) | undefined) => (...a: A) => { if (lastTrusted) fn?.(...a); };
+  const onWishlist = guard(deps.onWishlist.bind(deps)); const onFollow = guard(deps.onFollow.bind(deps)); const onCartPress = guard(deps.onCart.bind(deps));
+  const onWishlistTrack = deps.onWishlistTrack ? guard(deps.onWishlistTrack.bind(deps)) : undefined;
   let followPending = false;
   let cartPending: "release" | number | null = null;
   let announce = "";
@@ -95,14 +107,23 @@ export function mountBar(doc: Document, deps: BarDeps): BarHandle {
     try {
       const run = () => root!.render(renderBar(view!, {
         drawer, wishlisted: deps.wishlisted(), wishlistPending, following: deps.following(), followPending, announce,
-        onCart: (kind, trackId) => { if (!deps.askPrice?.()) { deps.onCart(kind, trackId); return; } const p = deps.cartPrice(kind, trackId); if (!p) return; picking = { kind, ...(trackId !== undefined ? { trackId } : {}), amount: p.amount, min: p.amount, currency: p.currency, ...(kind === "track" ? { label: view!.current?.tracks.find((t) => t.trackId === trackId)?.title } : {}) }; paint(); },
-        pricePicker: picking ? { amount: picking.amount, min: picking.min, currency: picking.currency, label: picking.label, onChange: (amount: number) => { if (picking) picking = { ...picking, amount }; paint(); }, onCancel: () => { picking = null; paint(); }, onConfirm: () => { const p = picking; picking = null; paint(); if (p) deps.onCart(p.kind, p.trackId, p.amount); } } : null,
+        onCart: (kind, trackId) => {
+          if (!lastTrusted) return;
+          const c = view!.current;
+          // Already in the cart, or the setting off: post as before; the wiring answers with its note.
+          if (!c || !deps.askPrice?.() || deps.inCart(kind, trackId)) { onCartPress(kind, trackId); return; }
+          const p = deps.cartPrice(kind, trackId); if (!p) return;
+          const tracks = albumOf(c, deps.album?.(c) ?? null).release.tracks;
+          picking = { kind, ...(trackId !== undefined ? { trackId } : {}), amount: p.amount, min: p.amount, currency: p.currency, ...(kind === "track" ? { label: tracks.find((t) => t.trackId === trackId)?.title } : {}), forKey: c.storyKey, forTrack: c.trackId };
+          paint();
+        },
+        pricePicker: picking ? { amount: picking.amount, min: picking.min, currency: picking.currency, label: picking.label, onChange: (amount: number) => { if (picking) picking = { ...picking, amount }; paint(); }, onCancel: () => { picking = null; paint(); }, onConfirm: () => { const p = picking; picking = null; paint(); if (p) onCartPress(p.kind, p.trackId, p.amount); } } : null,
         inCart: deps.inCart, cartPrice: deps.cartPrice, cartPending,
         hasTrackLink: deps.hasLink("track"), hasReleaseLink: deps.hasLink("release"), albumDrawer: deps.albumDrawer !== false,
         album: view!.current ? deps.album?.(view!.current) ?? null : null, onPlayIn: (id) => deps.onPlayIn?.(id),
         onCommand: deps.onCommand,
         onDrawer: (d) => { const opening = d !== "none"; const wasOpen = drawer !== "none"; if (opening) opener = d; drawer = d; closedByPress = null; paint(); if (opening) focusDrawer(); else if (wasOpen) focusPill(); if (d === "album") deps.onAlbumOpen?.(); deps.onDrawerChange?.(d); },
-        onWishlist: deps.onWishlist, onFollow: deps.onFollow, onOpen: deps.onOpen, trackWishlisted: deps.trackWishlisted, onWishlistTrack: deps.onWishlistTrack,
+        onWishlist, onFollow, onOpen: deps.onOpen, trackWishlisted: deps.trackWishlisted, onWishlistTrack,
       }));
       // Position ticks arrive four times a second: those render on Preact's own schedule; changes that focus or announce render at once.
       if (sync) flushSync(run); else run();
@@ -151,8 +172,11 @@ export function mountBar(doc: Document, deps: BarDeps): BarHandle {
     el.setAttribute("data-bandpass", "player");
     Object.assign(el.style, { position: "fixed", bottom: "0px", zIndex: Z_INDEX });
     placeBar(el);
-    const shadow = el.attachShadow({ mode: "open" });
+    const shadow = el.attachShadow({ mode: "closed" });
+    shadows.set(el, shadow);
     shadow.addEventListener("keydown", onKey);
+    shadow.addEventListener("click", (e) => { lastTrusted = trusted(e); }, true);
+    shadow.addEventListener("click", () => { lastTrusted = false; }, false);
     doc.addEventListener("pointerdown", onOutside, true);
     root = createRoot(shadow);
     host = el;
@@ -172,6 +196,7 @@ export function mountBar(doc: Document, deps: BarDeps): BarHandle {
   return {
     render(v) {
       view = v;
+      if (picking && (v.current?.storyKey !== picking.forKey || v.current.trackId !== picking.forTrack)) picking = null;
       if (!v.current) { this.unmount(); return; }
       attach();
       const changed = v.current.trackId !== lastTrack;

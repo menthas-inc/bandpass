@@ -9,7 +9,7 @@ import { fakeBrowser } from "wxt/testing/fake-browser";
 import { readPageData } from "../host/pagedata";
 import { findStoryList, stories } from "../host/feed";
 import { fetchStreams } from "../host/streams";
-import { BAR_HOST_SELECTOR } from "../player/bar";
+import { BAR_HOST_SELECTOR, barShadow } from "../player/bar";
 import { startFeedData, type FeedDataHandles } from "./wiring";
 
 const fixture = readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/feed.html"), "utf8");
@@ -66,7 +66,7 @@ describe("startFeedData: the album of a single track (tweak 2026-09-09)", () => 
 
   it("keeps the Album pill on a track story, loads the album on open, lists it with the track lit and cart rows, and a press plays in the album under the story's key", async () => {
     const data = readPageData(document)!;
-    handles = startFeedData(document, { enabled: true, background: false }, data, getURL);
+    handles = startFeedData(document, { enabled: true, background: false }, data, getURL, { trusted: () => true });
     const list = findStoryList(document)!;
     const card = stories(list).find((c) => c.type === "t")!;
     card.li.querySelector<HTMLElement>(".tralbum-art-container .play-icon")!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
@@ -78,7 +78,7 @@ describe("startFeedData: the album of a single track (tweak 2026-09-09)", () => 
     port.receive(state(play.current));
     await tick(4);
 
-    const sr = document.querySelector(BAR_HOST_SELECTOR)!.shadowRoot!;
+    const sr = barShadow(document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!)!;
     const pill = () => Array.from(sr.querySelectorAll("button")).find((b) => /^Albm/.test(b.textContent ?? ""))!;
     // The album loads the moment the track starts (fix 2026-09-10), so the pill already carries the count; opening asks nothing more.
     await tick(8);
@@ -114,7 +114,7 @@ describe("startFeedData: the album of a single track (tweak 2026-09-09)", () => 
 
   it("loads a single track's album the moment it starts, so the pill has its count and an open drawer fills without a press (fix 2026-09-10)", async () => {
     const data = readPageData(document)!;
-    handles = startFeedData(document, { enabled: true, background: false }, data, getURL);
+    handles = startFeedData(document, { enabled: true, background: false }, data, getURL, { trusted: () => true });
     const list = findStoryList(document)!;
     const card = stories(list).find((c) => c.type === "t")!;
     card.li.querySelector<HTMLElement>(".tralbum-art-container .play-icon")!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
@@ -124,13 +124,13 @@ describe("startFeedData: the album of a single track (tweak 2026-09-09)", () => 
     port.receive(state(play.current));
     await tick(12);
     expect(vi.mocked(fetchStreams)).toHaveBeenCalledWith("a", ALBUM, play.current.bandId);
-    const sr = document.querySelector(BAR_HOST_SELECTOR)!.shadowRoot!;
+    const sr = barShadow(document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!)!;
     const pill = Array.from(sr.querySelectorAll("button")).find((b) => /^Albm/.test(b.textContent ?? ""))!;
     expect(pill.textContent).toBe("Albm · 3");
   });
   it("the bar's heart follows a wishlist toggled on Bandcamp's own card (fix 2026-09-10)", async () => {
     const data = readPageData(document)!;
-    handles = startFeedData(document, { enabled: true, background: false }, data, getURL);
+    handles = startFeedData(document, { enabled: true, background: false }, data, getURL, { trusted: () => true });
     const list = findStoryList(document)!;
     const card = stories(list).find((c) => c.type === "t" && c.collect)!;
     card.li.querySelector<HTMLElement>(".tralbum-art-container .play-icon")!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
@@ -138,7 +138,7 @@ describe("startFeedData: the album of a single track (tweak 2026-09-09)", () => 
     const play = port.last<{ current: { storyKey: string } }>("play");
     port.receive({ type: "state", view: { current: play.current, position: 0, duration: 100, buffered: 0, playing: true, busy: false, restored: false, needsFeed: false, note: null, queue: [], run: { length: 1, cursor: 0 }, history: [], upcoming: [] } });
     await tick(6);
-    const sr = document.querySelector(BAR_HOST_SELECTOR)!.shadowRoot!;
+    const sr = barShadow(document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!)!;
     expect(sr.querySelector("[aria-label='Add to wishlist']")).not.toBeNull();
     card.collect!.classList.add("wishlisted");
     await tick(6);

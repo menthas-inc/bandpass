@@ -10,7 +10,7 @@ import { setWishlisted, reflectWishlisted, isPurchased, isWishlisted, observeWis
 import { setFollowing } from "../host/follow";
 import { albumOf } from "../player/PlayerView";
 import { getRelease, onReleasesChanged } from "../feed/releaseCache";
-import { collection, invalidateCollection } from "../feed/collectionCache";
+import { collection, invalidateCollection, patchCollection } from "../feed/collectionCache";
 import { enqueue, raise, remove, taskKey, type Task } from "../scheduler/queue";
 import { onStateChanged, readState, updateState } from "../scheduler/store";
 import { status as schedulerStatus, type SchedulerState } from "../scheduler/queue";
@@ -135,7 +135,7 @@ export function startFanPage(doc: Document, settings: Pick<Settings, "enabled" |
     const c = view?.current; if (!c) return;
     const on = !trackWishlisted(trackId);
     const r = await setWishlisted({ fanId, itemId: trackId, itemType: "t", bandId: c.bandId }, on, doc).catch(() => ({ ok: false as const }));
-    if (r.ok) { trackWishOverrides.set(trackId, on); await invalidateCollection(fanId).catch(() => undefined); collectionCache = null; refreshCollection(); }
+    if (r.ok) { trackWishOverrides.set(trackId, on); await patchCollection(fanId, `t${trackId}`, on).catch(() => undefined); collectionCache = null; refreshCollection(); }
     else if (view) view = { ...view, note: "Could not change the wishlist" };
     if (view) bar?.render(view);
   };
@@ -166,7 +166,7 @@ export function startFanPage(doc: Document, settings: Pick<Settings, "enabled" |
     return !t || t.price === undefined || collectionCache?.owned.includes(`t${t.trackId}`) ? null : { amount: t.price, currency: a.currency ?? c.currency };
   };
   const makeBar = () => mountBar(doc, {
-    getURL,
+    getURL, ...(hooks.trusted ? { trusted: hooks.trusted } : {}),
     // The bar sits at the feed's width, centred on the grid (AC-5).
     column: () => { const r = grid?.list.getBoundingClientRect(); return r && r.width > 0 ? { left: r.left + r.width / 2 - HOST_STORY_COLUMN_WIDTH / 2, width: HOST_STORY_COLUMN_WIDTH } : null; },
     onCommand: (c) => client.command(c),
@@ -182,7 +182,7 @@ export function startFanPage(doc: Document, settings: Pick<Settings, "enabled" |
       const c = view?.current; if (!c) return;
       const price = cartPrice(kind, trackId); if (!price) return;
       const key = kind === "release" ? releaseKey(c) : `t${trackId}`;
-      void cartAdd(key, kind === "release" ? { itemType: (c.releaseType ?? "a") as "a" | "t", itemId: c.releaseType === "t" ? c.trackId : c.albumId, bandId: c.bandId, unitPrice: amount ?? price.amount, currency: price.currency } : { itemType: "t", itemId: trackId!, bandId: c.bandId, unitPrice: amount ?? price.amount, currency: price.currency }, kind === "release" ? c.album || c.title : c.tracks.find((t) => t.trackId === trackId)?.title ?? c.title).then(() => { if (view && cart.inCart(key)) { view = { ...view, note: `Added to your cart · ${formatMoney(amount ?? price.amount, price.currency)}` }; bar?.render(view); } });
+      void cartAdd(key, kind === "release" ? { itemType: (c.releaseType ?? "a") as "a" | "t", itemId: c.releaseType === "t" ? c.trackId : c.albumId, bandId: c.bandId, unitPrice: Math.max(price.amount, amount ?? price.amount), currency: price.currency } : { itemType: "t", itemId: trackId!, bandId: c.bandId, unitPrice: Math.max(price.amount, amount ?? price.amount), currency: price.currency }, kind === "release" ? c.album || c.title : c.tracks.find((t) => t.trackId === trackId)?.title ?? c.title).then(() => { if (view && cart.inCart(key)) { view = { ...view, note: `Added to your cart · ${formatMoney(amount ?? price.amount, price.currency)}` }; bar?.render(view); } });
     },
     inCart: (kind, trackId) => { const c = view?.current; return Boolean(c && cart.inCart(kind === "release" ? releaseKey(c) : `t${trackId}`)); },
     cartPrice,

@@ -7,6 +7,7 @@ import { putRelease } from "../feed/releaseCache";
 import type { Release } from "../host/release";
 import { EXTRAS_HOST_SELECTOR, ART_HOST_SELECTOR } from "./cards";
 import { startFanPage, type FanPageHandles } from "./wiring";
+import { barShadow } from "../player/bar";
 
 const fx = (f: string) => readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__", f), "utf8");
 const blob = fx("wishlist-pagedata.json");
@@ -85,7 +86,7 @@ describe("startFanPage (005 D4, D5, D6)", () => {
     expect(first.querySelector(ART_HOST_SELECTOR)!.shadowRoot!.querySelector("button[aria-label='Pause']")).not.toBeNull();
     expect(extras.querySelector("button[aria-current='true']")!.getAttribute("aria-label")).toMatch(/^2\. Two/);
     // The Album pill and its drawer are on the grids too (the person, 2026-09-14 evening): the release's three tracks, the playing one lit.
-    const sr = document.querySelector('[data-bandpass="player"]')!.shadowRoot!;
+    const sr = barShadow(document.querySelector<HTMLElement>('[data-bandpass="player"]')!)!;
     const pill = Array.from(sr.querySelectorAll("button")).find((b) => /^Albm/.test(b.textContent ?? ""))!;
     expect(pill.textContent).toBe("Albm · 3");
     pill.click();
@@ -110,7 +111,7 @@ describe("startFanPage (005 D4, D5, D6)", () => {
     port.receive({ type: "state", view: { current: { ...play.current, albumId: 1, bandId: 1, releaseType: "t", title: "Two", artist: "Band", album: "Rel", artId: 1, duration: 90, num: 2, price: 7, currency: "USD", purchasable: true, tracks: [{ trackId: 102, albumId: 1, bandId: 1, title: "Two", artist: "Band", artId: 1, duration: 90, num: 2, price: 1 }] }, position: 0, duration: 90, buffered: 0, playing: true, busy: false, restored: false, needsFeed: false, note: null, queue: [], run: { length: 10, cursor: 0, expand: true }, history: [], upcoming: [] } });
     await tick(12);
     expect(vi.mocked(fetchStreams).mock.calls.slice(before).some(([type, id]) => type === "a" && id === 1)).toBe(true);
-    const sr = document.querySelector('[data-bandpass="player"]')!.shadowRoot!;
+    const sr = barShadow(document.querySelector<HTMLElement>('[data-bandpass="player"]')!)!;
     const pill = Array.from(sr.querySelectorAll("button")).find((b) => /^Albm/.test(b.textContent ?? ""))!;
     expect(pill.textContent).toBe("Albm · 3");
     pill.click();

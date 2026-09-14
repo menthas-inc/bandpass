@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { readPageData } from "../host/pagedata";
 import { findStoryList } from "../host/feed";
-import { BAR_HOST_SELECTOR } from "../player/bar";
+import { BAR_HOST_SELECTOR, barShadow } from "../player/bar";
 import { startFeedData, type FeedDataHandles } from "./wiring";
 
 const fixture = readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/feed.html"), "utf8");
@@ -75,11 +75,11 @@ describe("startFeedData cart (review 2026-09-08, MEDIUM 3: migrated to the share
 
   const start = (): FeedDataHandles => {
     const data = readPageData(document)!;
-    handles = startFeedData(document, { enabled: true, background: false }, data, getURL);
+    handles = startFeedData(document, { enabled: true, background: false }, data, getURL, { trusted: () => true });
     return handles;
   };
   const press = () => {
-    const sr = document.querySelector(BAR_HOST_SELECTOR)!.shadowRoot!;
+    const sr = barShadow(document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!)!;
     const btn = Array.from(sr.querySelectorAll("button")).find((b) => /to cart|your cart/i.test(b.getAttribute("aria-label") ?? ""))!;
     btn.click();
     return btn;
@@ -99,7 +99,7 @@ describe("startFeedData cart (review 2026-09-08, MEDIUM 3: migrated to the share
     } });
     await tick(4);
 
-    const sr = document.querySelector(BAR_HOST_SELECTOR)!.shadowRoot!;
+    const sr = barShadow(document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!)!;
     const cart = Array.from(sr.querySelectorAll("button")).find((b) => /^Add .+ to cart/.test(b.getAttribute("aria-label") ?? ""))!;
     expect(cart.getAttribute("aria-label")).toMatch(/^Add .+ to cart · \$7$/);
 
@@ -109,7 +109,7 @@ describe("startFeedData cart (review 2026-09-08, MEDIUM 3: migrated to the share
     const isTrack = play.current.releaseType === "t";
     expect(adds[0]).toMatchObject({ itemType: isTrack ? "t" : "a", itemId: isTrack ? play.current.trackId : play.current.albumId, bandId: play.current.bandId, unitPrice: 7, currency: "USD" });
     // the row now reads "in cart"; the same release's control does not post a second time
-    expect(document.querySelector(BAR_HOST_SELECTOR)!.shadowRoot!.querySelector("button[aria-label='In your cart']")).not.toBeNull();
+    expect(barShadow(document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!)!.querySelector("button[aria-label='In your cart']")).not.toBeNull();
 
     press();
     await tick(8);

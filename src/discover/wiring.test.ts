@@ -5,6 +5,7 @@ import { fakeBrowser } from "wxt/testing/fake-browser";
 import { findCardGrid, findResultsContainer, readDiscoverContext, DISCOVER_PATH } from "../host/discover";
 import { EXTRAS_HOST_SELECTOR, ART_HOST_SELECTOR } from "../wishlist/cards";
 import { startDiscover, type DiscoverHandles } from "./wiring";
+import { barShadow } from "../player/bar";
 
 const fx = (f: string) => readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__", f), "utf8");
 const results = JSON.parse(fx("discover-results.json"));
@@ -96,13 +97,13 @@ describe("startDiscover (007 B3)", () => {
     const bar = document.querySelector('[data-bandpass="player"]')!;
     expect(bar).not.toBeNull();
     // The Album pill and its drawer are on the grids too (the person, 2026-09-14 evening).
-    expect(Array.from(bar.shadowRoot!.querySelectorAll("button")).some((b) => /^Albm/.test(b.textContent ?? ""))).toBe(true);
-    expect(bar.shadowRoot!.querySelector("button[aria-label='Follow Band']")).not.toBeNull();
+    expect(Array.from(barShadow(bar as HTMLElement)!.querySelectorAll("button")).some((b) => /^Albm/.test(b.textContent ?? ""))).toBe(true);
+    expect(barShadow(bar as HTMLElement)!.querySelector("button[aria-label='Follow Band']")).not.toBeNull();
     // A card press loads the album the moment its track plays, as on the feed (parity, 2026-09-14 evening).
     const { fetchStreams } = await import("../host/streams");
     expect(vi.mocked(fetchStreams).mock.calls.some(([type, id]) => type === "a" && id === 3543734916)).toBe(true);
     // The heart goes to Bandcamp as on the feed: the album's wishlist call (it fails here, the mock answers 500, and the bar says so).
-    (bar.shadowRoot!.querySelector("button[aria-label='Add to wishlist']") as HTMLElement).click();
+    (barShadow(bar as HTMLElement)!.querySelector("button[aria-label='Add to wishlist']") as HTMLElement).click();
     await tick(6);
     expect(httpCalls.some((p) => p.includes("collect_item_cb"))).toBe(true);
     cards[3]!.querySelector<HTMLElement>("div.focus-target")!.click();

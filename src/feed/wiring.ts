@@ -29,9 +29,8 @@ import type { SchedulerState } from "../scheduler/queue";
 import { stories } from "../host/feed";
 import type { PlayerView, Current } from "../messages";
 import { PORT_FEED } from "../messages";
-import { invalidateCollection } from "./collectionCache";
 import { RailController } from "../rail/controller";
-import { collection } from "./collectionCache";
+import { collection, invalidateCollection, patchCollection } from "./collectionCache";
 import { getCollectorsMany, onCollectorsChanged } from "./collectorsStore";
 import { createFeedInfo } from "./info";
 import { getRelease, onReleasesChanged } from "./releaseCache";
@@ -55,6 +54,8 @@ export interface FeedDataHooks {
   alive?(): boolean;
   /** The context is gone (the extension reloaded or updated under an open tab): the caller tears everything down. */
   onDead?(): void;
+  /** Which events count as the person's on the bar; default `isTrusted`. For tests. */
+  trusted?(e: Event): boolean;
 }
 
 export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" | "background">, pageData: PageData, getURL: (p: string) => string = (p) => p, hooks: FeedDataHooks = {}): FeedDataHandles {
@@ -163,7 +164,7 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
     if (cart.pending(key)) return;
     if (cart.inCart(key)) { if (view) { view = { ...view, note: "Already in your cart" }; bar?.render(view); } return; }
     const price = cartPrice(kind, trackId); if (!price) return;
-    const item = kind === "release" ? { itemType: (c.releaseType ?? "a") as "a" | "t", itemId: c.releaseType === "t" ? c.trackId : c.albumId, bandId: c.bandId, unitPrice: amount ?? price.amount, currency: price.currency } : { itemType: "t" as const, itemId: trackId!, bandId: c.bandId, unitPrice: amount ?? price.amount, currency: price.currency };
+    const item = kind === "release" ? { itemType: (c.releaseType ?? "a") as "a" | "t", itemId: c.releaseType === "t" ? c.trackId : c.albumId, bandId: c.bandId, unitPrice: Math.max(price.amount, amount ?? price.amount), currency: price.currency } : { itemType: "t" as const, itemId: trackId!, bandId: c.bandId, unitPrice: Math.max(price.amount, amount ?? price.amount), currency: price.currency };
     bar?.setCartPending(kind === "release" ? "release" : trackId!);
     const r = await cart.add({ key, ...item });
     bar?.setCartPending(null);
@@ -191,7 +192,7 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
     onNote: (note) => { if (view) { view = { ...view, note }; bar?.render(view); } },
   });
   const makeBar = () => mountBar(doc, {
-    getURL,
+    getURL, ...(hooks.trusted ? { trusted: hooks.trusted } : {}),
     onCommand: (c) => client.command(c),
     onWishlist: (kind) => { void toggleWishlist(kind); },
     onFollow: () => { void toggleFollow(); },
@@ -218,7 +219,7 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
     const c = view?.current; if (!c) return;
     const on = !(trackWishOverrides.get(trackId) ?? collectionCache?.wishlisted.includes(`t${trackId}`) ?? false);
     const r = await setWishlisted({ fanId, itemId: trackId, itemType: "t", bandId: c.bandId }, on, doc).catch(() => ({ ok: false as const }));
-    if (r.ok) { trackWishOverrides.set(trackId, on); await invalidateCollection(fanId).catch(() => undefined); collectionCache = null; refreshCollection(); }
+    if (r.ok) { trackWishOverrides.set(trackId, on); await patchCollection(fanId, `t${trackId}`, on).catch(() => undefined); collectionCache = null; refreshCollection(); }
     else if (view) { view = { ...view, note: "Could not change the wishlist" }; }
     if (view) bar?.render(view);
   };

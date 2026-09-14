@@ -28,6 +28,18 @@ export async function collection(fanId: number, now = Date.now()): Promise<Colle
   return job;
 }
 
+/** A wishlist press mirrored into the stored summary, in place: no refetch of the 1,600-item payload per heart (host-page review 2026-09-14 evening). A missing or stale entry is left alone. */
+export async function patchCollection(fanId: number, itemKey: string, wishlisted: boolean): Promise<void> {
+  try {
+    const raw = await browser.storage.local.get(key(fanId));
+    const p = Entry.safeParse(raw[key(fanId)]);
+    if (!p.success) return;
+    const list = p.data.wishlisted.filter((k) => k !== itemKey);
+    if (wishlisted) list.push(itemKey);
+    await browser.storage.local.set({ [key(fanId)]: { ...p.data, wishlisted: list } });
+  } catch { /* the next fetch settles it */ }
+}
+
 export async function invalidateCollection(fanId: number): Promise<void> {
   await browser.storage.local.remove(key(fanId));
 }

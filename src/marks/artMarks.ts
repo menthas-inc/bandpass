@@ -58,6 +58,8 @@ export function startArtMarks(doc: Document, deps: ArtMarksDeps): () => void {
   if (!list) return () => undefined;
   const roots = new Map<string, { host: HTMLElement; root: Root; last: string }>();
   const asked = new Set<string>();
+  /** Stale entries asked again once per page session (host-page review 2026-09-14 evening): a failing refresh must not be re-asked on every scroll past the card. */
+  const refreshed = new Set<string>();
   const observedLis = new WeakSet<Element>();
   const cleanups: Array<() => void> = [];
   let stopped = false;
@@ -84,7 +86,7 @@ export function startArtMarks(doc: Document, deps: ArtMarksDeps): () => void {
           void (async () => {
             const [release, lists, owned] = await Promise.all([card.type === "a" ? deps.getRelease(card.key) : Promise.resolve(null), deps.getCollectors([card.key]), ownedKeys()]);
             for (const t of tasksFor(card, 1, owned)) {
-              if (t.kind === "release" && release && !release.stale) continue;
+              if (t.kind === "release" && release) { if (!release.stale || refreshed.has(card.key)) continue; refreshed.add(card.key); }
               if (t.kind === "collectors" && `${t.tralbumType}${t.tralbumId}` === card.key && lists.has(card.key)) continue;
               await deps.enqueue(t);
             }

@@ -89,6 +89,10 @@ describe("art marks (003 AC-12, AC-14)", () => {
     ioCallbacks[0]!([{ target: document.querySelectorAll("ol#story-list > li.story")[0]!, isIntersecting: true }]);
     await new Promise((r) => setTimeout(r, 0));
     expect(deps.enqueue.mock.calls.slice(mid).map((c) => (c[0] as { kind: string }).kind)).toEqual(["release"]);
+    // Once per key per page session (host-page review 2026-09-14 evening): a second scroll past a still-stale card asks nothing more.
+    ioCallbacks[0]!([{ target: document.querySelectorAll("ol#story-list > li.story")[0]!, isIntersecting: true }]);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(deps.enqueue.mock.calls.slice(mid).length).toBe(1);
     stop();
   });
   it("puts the track count on the art and the supporters line between Bandcamp's header and its thumbs", async () => {
