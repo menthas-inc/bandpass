@@ -18,6 +18,7 @@ import { runTask } from "../feed/tasks";
 import { PlayerClient, type ClientPort } from "../player/client";
 import { startShortcuts } from "../player/shortcuts";
 import { mountBar, type BarHandle } from "../player/bar";
+import { formatMoney } from "../host/cart";
 import { CartFlow } from "../player/cartFlow";
 import type { PlayerView } from "../messages";
 import { getSettings, onSettingsChanged, type Settings } from "../storage/settings";
@@ -126,7 +127,7 @@ export function startDiscover(doc: Document, settings: Pick<Settings, "enabled" 
     fanId, holder, connect: (name) => (hooks.connect ? hooks.connect(name) : (browser.runtime.connect({ name }) as never)),
     cards, lookup: (key) => cardFor(key) ?? undefined,
     onBusy: (busy) => { playerFetching = busy; if (!busy) void updateState((s) => s).catch(() => undefined); },
-    onView: (v) => { view = v; if (v.current) { if (!bar) bar = makeBar(); bar.render(v); if (!collectionCache) refreshCollection(); } else bar?.render(v); refreshAll(); },
+    onView: (v) => { const had = view?.current?.storyKey; view = v; if (v.current) { if (!bar) bar = makeBar(); bar.render(v); if (!collectionCache) refreshCollection(); if (had !== v.current.storyKey) { loadAlbum(); if (bar.drawer() === "album") client.command({ command: "expand", on: true }); } } else bar?.render(v); refreshAll(); },
     onPosition: (p) => { if (view) { view = { ...view, ...p }; bar?.render(view); } },
     onNote: (note) => { if (view) { view = { ...view, note }; bar?.render(view); } },
     alive: hooks.alive, onDead: hooks.onDead,
@@ -171,8 +172,10 @@ export function startDiscover(doc: Document, settings: Pick<Settings, "enabled" 
     const c = view?.current; if (!c || c.purchasable === false || !c.currency) return null;
     const item = items.get(c.storyKey);
     if (kind === "release") return c.price === undefined || item?.owned ? null : { amount: c.price, currency: c.currency };
-    const t = c.tracks.find((x) => x.trackId === trackId);
-    return !t || t.price === undefined || item?.owned ? null : { amount: t.price, currency: c.currency };
+    // A single track's rows come from its loaded album, as on the feed (parity, 2026-09-14 evening).
+    const a = albumOf(c, client.albumOf(c)).release;
+    const t = a.tracks.find((x) => x.trackId === trackId);
+    return !t || t.price === undefined || item?.owned ? null : { amount: t.price, currency: a.currency ?? c.currency };
   };
   const linkFor = (kind: "track" | "release") => { const key = view?.current?.storyKey; return kind === "release" ? client.releaseUrl(key) ?? cardFor(key)?.itemUrl : cardFor(key)?.itemUrl ?? client.releaseUrl(key); };
   const makeBar = () => mountBar(doc, {
@@ -186,11 +189,12 @@ export function startDiscover(doc: Document, settings: Pick<Settings, "enabled" 
     onDrawerChange: (d) => { client.command({ command: "expand", on: d === "album" }); },
     album: (c) => client.albumOf(c), onAlbumOpen: loadAlbum, onPlayIn: (trackId) => { const c = view?.current; if (c) void client.playIn(c, trackId); },
     trackWishlisted, onWishlistTrack: (id) => { void toggleTrackWishlist(id); },
-    onCart: (kind, trackId) => {
+    askPrice: () => askPrice,
+    onCart: (kind, trackId, amount) => {
       const c = view?.current; if (!c) return;
       const price = cartPrice(kind, trackId); if (!price) return;
       const key = kind === "release" ? releaseKey(c) : `t${trackId}`;
-      void cartAdd(key, kind === "release" ? { itemType: (c.releaseType ?? "a") as "a" | "t", itemId: c.releaseType === "t" ? c.trackId : c.albumId, bandId: c.bandId, unitPrice: price.amount, currency: price.currency } : { itemType: "t", itemId: trackId!, bandId: c.bandId, unitPrice: price.amount, currency: price.currency });
+      void cartAdd(key, kind === "release" ? { itemType: (c.releaseType ?? "a") as "a" | "t", itemId: c.releaseType === "t" ? c.trackId : c.albumId, bandId: c.bandId, unitPrice: amount ?? price.amount, currency: price.currency } : { itemType: "t", itemId: trackId!, bandId: c.bandId, unitPrice: amount ?? price.amount, currency: price.currency }).then(() => { if (view && cart.inCart(key)) { view = { ...view, note: `Added to your cart · ${formatMoney(amount ?? price.amount, price.currency)}` }; bar?.render(view); } });
     },
     inCart: (kind, trackId) => { const c = view?.current; return Boolean(c && cart.inCart(kind === "release" ? releaseKey(c) : `t${trackId}`)); },
     cartPrice,

@@ -5,6 +5,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 ## Format
 
 ```markdown
+### 2026-09-14 · The price picker's amount is a text field, the currency sign outside it; the grids' bars reach parity with the feed's
+**Surface:** Host page (price picker everywhere; the wishlist, collection and discover bars)
+**Was:** The picker showed the amount as text between Less and More. On the grids the bar posted the minimum whatever the setting, a single track's album drawer had no cart rows and did not load until opened, and a cart add left no note on the bar.
+**Is:** The amount is a text field (`Amount in <ISO>`), the sign drawn beside it so nobody types one; a typed value commits on blur or Enter and never goes under the minimum. On the grids the bar asks the price when Buy at the minimum is off, the drawer's rows price from the loaded album, the album loads the moment its track plays, and an add notes "Added to your cart · $x" as on the feed.
+**Why:** The person: type the price directly, no currency to type; "I want parity with feed."
+**Design system impact:** `PricePicker` (`.jsx`, `.d.ts`): the field and the sign; none to the brand.
+
 ### 2026-09-14 · The player bar is the same on every page: Album pill and drawer, Follow, the heart, on the grids too
 **Surface:** Host page (wishlist and collection grids, discover)
 **Was:** The grids' bar had no Album pill (the cards carry the tracks), no Follow control (no page data names the followed bands), and discover's heart did nothing.

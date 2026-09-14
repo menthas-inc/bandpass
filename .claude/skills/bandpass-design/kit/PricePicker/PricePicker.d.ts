@@ -16,5 +16,5 @@ export interface PricePickerProps {
   onConfirm?: () => void;
   onCancel?: () => void;
 }
-/** The price picker (2026-09-14): opens beside a cart control when "Buy at the minimum" is off; Escape cancels; focus lands on Add. */
+/** The price picker (2026-09-14): opens beside a cart control when "Buy at the minimum" is off; the amount is a text field too (`Amount in <ISO>`), the currency sign drawn outside it, committed on blur or Enter and clamped to the minimum; Escape cancels; focus lands on Add. */
 export declare function PricePicker(props: PricePickerProps): JSX.Element;

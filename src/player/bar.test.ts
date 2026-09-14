@@ -205,8 +205,22 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
     expect(picker).not.toBeNull();
     (Array.from(picker.querySelectorAll("button")).find((b: Element) => b.getAttribute("aria-label") === "More") as HTMLElement).click();
     await new Promise((r) => setTimeout(r, 0));
-    (Array.from(sr.querySelectorAll("button")).find((b: Element) => b.textContent === "Add · €10") as HTMLElement).click();
-    expect(deps.onCart).toHaveBeenCalledWith("release", undefined, 10);
+    // The amount is a text field too, the sign outside it; a typed value commits on Enter (or blur), under the minimum it clamps (the person, 2026-09-14 evening).
+    const field = picker.querySelector<HTMLInputElement>("input[aria-label='Amount in EUR']")!;
+    expect(field.value).toBe("10");
+    expect(picker.textContent).toContain("€");
+    field.value = "12.5"; field.dispatchEvent(new Event("input", { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 0));
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(Array.from(sr.querySelectorAll("button")).some((b: Element) => b.textContent === "Add · €12.50")).toBe(true);
+    field.value = "2"; field.dispatchEvent(new Event("input", { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 0));
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(field.value).toBe("9");
+    (Array.from(sr.querySelectorAll("button")).find((b: Element) => b.textContent === "Add · €9") as HTMLElement).click();
+    expect(deps.onCart).toHaveBeenCalledWith("release", undefined, 9);
     bar.unmount();
   });
   it("the cart buttons: an icon on the bar for the release and one per album track, with the price in the name; in-cart state; follow is an icon (tweak 2026-09-08)", async () => {

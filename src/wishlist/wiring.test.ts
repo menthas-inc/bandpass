@@ -95,6 +95,42 @@ describe("startFanPage (005 D4, D5, D6)", () => {
     // Follow is on the bar here too; nothing on this page names the followed bands, so it starts as not following.
     expect(sr.querySelector("button[aria-label='Follow Band']")!.getAttribute("aria-pressed")).toBe("false");
   });
+  it("the bar matches the feed's (parity, 2026-09-14 evening): with Buy at the minimum off its cart press opens the picker and Add posts the typed amount; a single track's album loads the moment it plays, and the drawer's rows carry cart buttons at the album's prices", async () => {
+    await fakeBrowser.storage.local.set({ settings: { enabled: true, background: false, recommend: false, recommendExplore: "normal", buyAtMinimum: false } });
+    const container = findFanContainer(document)!;
+    const first = container.querySelector<HTMLElement>("#wishlist-grid li.collection-item-container")!;
+    start();
+    await tick(6);
+    (first.querySelector("a.track_play_auxiliary") as HTMLElement).click();
+    await tick(10);
+    const play = port.last<{ current: { trackId: number; storyKey: string; bandId: number } }>("play");
+    const { fetchStreams } = await import("../host/streams");
+    const before = vi.mocked(fetchStreams).mock.calls.length;
+    // A single track plays (its album unknown): the album loads at once, without the drawer.
+    port.receive({ type: "state", view: { current: { ...play.current, albumId: 1, bandId: 1, releaseType: "t", title: "Two", artist: "Band", album: "Rel", artId: 1, duration: 90, num: 2, price: 7, currency: "USD", purchasable: true, tracks: [{ trackId: 102, albumId: 1, bandId: 1, title: "Two", artist: "Band", artId: 1, duration: 90, num: 2, price: 1 }] }, position: 0, duration: 90, buffered: 0, playing: true, busy: false, restored: false, needsFeed: false, note: null, queue: [], run: { length: 10, cursor: 0, expand: true }, history: [], upcoming: [] } });
+    await tick(12);
+    expect(vi.mocked(fetchStreams).mock.calls.slice(before).some(([type, id]) => type === "a" && id === 1)).toBe(true);
+    const sr = document.querySelector('[data-bandpass="player"]')!.shadowRoot!;
+    const pill = Array.from(sr.querySelectorAll("button")).find((b) => /^Albm/.test(b.textContent ?? ""))!;
+    expect(pill.textContent).toBe("Albm · 3");
+    pill.click();
+    await tick(6);
+    expect(sr.querySelector("#bp-drawer button[aria-label='Add One to cart · $1']")).not.toBeNull();
+    // The bar's own cart press asks the price first, and Add posts the typed amount.
+    sr.querySelector<HTMLButtonElement>("button[aria-label^='Add Two to cart']")!.click();
+    await tick(2);
+    expect(adds.length).toBe(0);
+    const field = sr.querySelector<HTMLInputElement>("input[aria-label='Amount in USD']")!;
+    field.value = "11"; field.dispatchEvent(new Event("input", { bubbles: true }));
+    await tick(2);
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await tick(2);
+    (Array.from(sr.querySelectorAll("button")).find((b) => b.textContent === "Add · $11") as HTMLElement).click();
+    await tick(8);
+    expect(adds).toHaveLength(1);
+    expect(adds[0]).toMatchObject({ unitPrice: 11, itemType: "t" });
+    expect(sr.textContent).toContain("Added to your cart · $11");
+  });
   it("add to cart posts the release at its minimum through the shared flow and the row reads In cart; a track buy posts the track; owned cards get no cart row", async () => {
     const container = findFanContainer(document)!;
     const cards = Array.from(container.querySelectorAll<HTMLElement>("#wishlist-grid li.collection-item-container"));
