@@ -9,7 +9,7 @@ export const NEVER_SYNC: readonly string[] = [
   // 008: the follow graph and other people's catalogues; the pass record shared with 009.
   "follows:", "band:", "followpass", "pass",
   // 009: the graph, its results, negatives, the pass cursor and the rate-limit events.
-  "recommend:", "ratelimit", "idb:bandpass-graph",
+  "recommend:", "ratelimit", "idb:bandpass-graph", "diag:",
   // Operational, never meaningful off this device: the scheduler, the session id, the cart memory, releases and the collection cache.
   "scheduler", "session", "cart", "release:", "collection:", "update:",
 ];

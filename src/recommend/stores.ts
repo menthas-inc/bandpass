@@ -162,3 +162,13 @@ export function describeProgress(p: { phase: string; calls: number; fans: number
     default: return `collecting · ${n(p.calls)} calls`;
   }
 }
+
+/** The model pipeline's last stage marker (2026-09-14): written before each step so a crash of the extension process leaves the stage it reached in storage; the popup shows it. */
+const DIAG = "diag:model";
+export interface Diag { stage: string; note?: string; at: number }
+export async function writeDiag(stage: string, note?: string, now = Date.now()): Promise<void> {
+  try { await browser.storage.local.set({ [DIAG]: { stage, ...(note ? { note } : {}), at: now } }); } catch { /* gone */ }
+}
+export async function readDiag(): Promise<Diag | null> {
+  try { const v = (await browser.storage.local.get(DIAG))[DIAG] as Diag | undefined; return v && typeof v.stage === "string" && typeof v.at === "number" ? v : null; } catch { return null; }
+}

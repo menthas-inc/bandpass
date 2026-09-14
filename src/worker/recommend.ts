@@ -8,7 +8,7 @@ import { allCollectors, getCollectors } from "../feed/collectorsStore";
 import { getRelease } from "../feed/releaseCache";
 import { readWalk } from "../feed/walkStore";
 import { GraphStore, type ListenRow } from "../recommend/graphStore";
-import { noteEngaged } from "../recommend/stores";
+import { noteEngaged, writeDiag } from "../recommend/stores";
 import { setRecommend } from "../storage/settings";
 import { SCHEDULER } from "../scheduler/config";
 import type { FeedToWorker, GenerateResultMessage, GenerateSettings, SnapshotMessage, WorkerToFeed, WorkerToOffscreen, WorkerToPopup } from "../messages";
@@ -141,7 +141,10 @@ export class RecommendHub {
     await this.lookForward(fanId, s).catch(() => undefined);
     const t0 = this.d.now();
     const snapshot = await this.snapshot(fanId);
-    if (import.meta.env.DEV) { const ids = Object.values(snapshot.buyers).reduce((n, l) => n + l.length, 0); debug(`snapshot in ${this.d.now() - t0} ms: ${snapshot.fans.length} fans, ${Object.keys(snapshot.items).length} items, ${Object.keys(snapshot.buyers).length} lists holding ${ids} ids, ~${Math.round(JSON.stringify(snapshot).length / 1e6)} MB`); }
+    const ids = Object.values(snapshot.buyers).reduce((n, l) => n + l.length, 0);
+    const sizes = `${snapshot.fans.length} fans, ${Object.keys(snapshot.items).length} items, ${Object.keys(snapshot.buyers).length} lists holding ${ids} ids, ~${Math.round(JSON.stringify(snapshot).length / 1e6)} MB, built in ${this.d.now() - t0} ms`;
+    debug(`snapshot: ${sizes}`);
+    await writeDiag("sent to the offscreen document", sizes, this.d.now());
     this.pending = { fanId, settings };
     this.d.broadcastFeeds({ type: "generateState", state: "running" });
     await this.d.toOffscreen({ type: "model", command: "generate", snapshot, settings, now: this.d.now(), seed: this.d.now() % 2_147_483_647 });
@@ -150,6 +153,7 @@ export class RecommendHub {
     const p = this.pending; if (!p) return;
     this.pending = null;
     debug(`result received: ${result.releases.length} releases, ${result.fans.length} fans`);
+    await writeDiag("result received by the worker", `${result.releases.length} releases, ${result.fans.length} fans`, this.d.now());
     const s = await this.d.store();
     const fans = await s.allFans();
     const extendedAt = fans.reduce((m, f) => Math.max(m, f.fetchedAt), 0) || this.d.now();

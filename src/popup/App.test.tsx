@@ -176,4 +176,10 @@ describe("App recommendations (009 AC-1, AC-5, AC-13)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     await waitFor(() => expect(screen.queryByText(/Bandcamp asked us to slow down/)).toBeNull());
   });
+  it("shows the model pipeline's last stage under the recommendations line, so a crash of the extension process leaves its trace (2026-09-14)", async () => {
+    await fakeBrowser.storage.local.set({ settings: { enabled: true, background: true, recommend: true, recommendExplore: "normal" }, "diag:model": { stage: "spawning the model worker", note: "820 fans, 16000 items, 1300 lists", at: Date.now() - 4_000 } });
+    const { unmount } = render(<App queryPageState={async () => undefined} querySchedulerStatus={async () => ({ kind: "idle" })} queryQueueLength={async () => 0} queryStorageBytes={async () => 0} />);
+    await waitFor(() => expect(screen.getByText(/^Model: spawning the model worker \(820 fans, 16000 items, 1300 lists\) · \d+ s ago$/)).toBeTruthy());
+    unmount();
+  });
 });
