@@ -185,7 +185,7 @@ describe("art marks (003 AC-12, AC-14)", () => {
     const notes = Array.from(document.querySelectorAll<HTMLElement>(NOTE_HOST_SELECTOR));
     const note = notes.find((n) => /more you follow/.test(markShadow(n)?.textContent ?? ""))!;
     expect(note.parentElement!.classList.contains("collected-by")).toBe(true);
-    expect(markShadow(note)!.textContent).toBe("1 supporters·+1 more you follow"); // the track's own count; the album's list only adds to "you follow"
+    expect(markShadow(note)!.textContent).toBe("1 supporter·+1 more you follow"); // the track's own count; the album's list only adds to "you follow"
     stop();
     expect(document.querySelectorAll(NOTE_HOST_SELECTOR).length).toBe(0);
   });

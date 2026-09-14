@@ -186,7 +186,7 @@ export function RecCard({ title, artist, artUrl, itemUrl, artistUrl, avatarUrl, 
   /* The footer as the host's: "tags: " and the tag links in the host's blue; the given line until the tags are known. */
   const line = tags && tags.length
     ? <div style={{ font: HOST.meta, color: HOST.tagLabel }}>tags: {tags.map((t, i) => <React.Fragment key={t.url}>{i ? ', ' : ''}<a href={t.url} target="_blank" rel="noopener noreferrer" style={{ color: HOST.link, textDecoration: 'none' }}>{t.name}</a></React.Fragment>)}</div>
-    : (footer ?? (supporters != null ? `recommended · ${n(supporters)} supporters` : 'recommended'));
+    : (footer ?? (supporters != null ? `recommended · ${n(supporters)} ${supporters === 1 ? 'supporter' : 'supporters'}` : 'recommended'));
   return (
     <Story title={<React.Fragment><span style={{ fontWeight: 700, color: HOST.title }}>Fans like you</span> bought this.</React.Fragment>} stamp="recommended" footer={line} avatarUrl={avatarUrl} avatarHref={itemUrl} follow={follow}>
       <div style={{ display: 'flex', alignItems: 'flex-start' }}>

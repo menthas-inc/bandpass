@@ -102,6 +102,11 @@ describe("RecCard and FanCard", () => {
     rerender(<RecommendFeed accent={RECS} cards={[card(true)]} />);
     expect(screen.getByRole("button", { name: "in wishlist" })).toBeTruthy();
   });
+  it("the supporters note counts in the singular (usability run 3, 2026-09-14: '1 supporters')", () => {
+    const { container } = render(<RecommendFeed accent={RECS} cards={[release("a1", { supporters: 1, reason: "1 fan who owns 9 of yours" })]} />);
+    expect(container.textContent).toMatch(/1 supporter\b/);
+    expect(container.textContent).not.toContain("1 supporters");
+  });
   it("the sidebar shows the release's own avatar, never the mark, with the host's follow link under it; a person card's sidebar is a blank box (2026-09-10 night)", () => {
     const onToggle = vi.fn();
     const card = (on: boolean) => release("a1", { avatarUrl: "https://f4.bcbits.com/img/0022536411_42.jpg", follow: { on, onToggle } });

@@ -32,7 +32,7 @@ export function StoryBadge({ supporters, following, label = 'more you follow', c
   const content = (
     <React.Fragment>
       <IconMark size={12} fill={BP.ochreLight} />
-      {supporters != null ? <span style={{ ...mono, color: BP.paper }}>{group(supporters)} supporters</span> : null}
+      {supporters != null ? <span style={{ ...mono, color: BP.paper }}>{group(supporters)} {supporters === 1 ? 'supporter' : 'supporters'}</span> : null}
       {supporters != null && others != null ? <span style={{ ...mono, color: BP.paperFaint }}>·</span> : null}
       {others != null ? <span style={{ ...mono, color: BP.ochreLight }}>+{others} {label}</span> : null}
     </React.Fragment>
@@ -96,7 +96,7 @@ export function SupportersNote({ supporters, following, label = 'more you follow
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 6, margin: '2px 0 8px', fontFamily: BP.ui }}>
       <IconMark size={11} />
-      {supporters != null ? <span style={{ ...numeric, fontSize: 12, color: BP.ink }}>{group(supporters)} supporters</span> : null}
+      {supporters != null ? <span style={{ ...numeric, fontSize: 12, color: BP.ink }}>{group(supporters)} {supporters === 1 ? 'supporter' : 'supporters'}</span> : null}
       {supporters != null && more ? <span style={{ font: `400 12px/1.3 ${BP.ui}`, color: BP.muted }}>·</span> : null}
       {more ? <span style={{ font: `500 12px/1.3 ${BP.ui}`, color: BP.ink }}>+{more} {label}</span> : null}
       {reason && (supporters != null || more) ? <span style={{ font: `400 12px/1.3 ${BP.ui}`, color: BP.muted }}>·</span> : null}

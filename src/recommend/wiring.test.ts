@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { fireEvent } from "@testing-library/preact";
-import { BLOCK_HOST_SELECTOR, startRecommend, type RecommendDeps, type RecommendHandle } from "./wiring";
+import { BLOCK_HOST_SELECTOR, reasonFor, startRecommend, type RecommendDeps, type RecommendHandle } from "./wiring";
 import { readNegatives } from "./stores";
 import type { StoryCard } from "../host/feed";
 import { getRelease as cacheGet, onReleasesChanged as cacheChanged, putRelease } from "../feed/releaseCache";
@@ -69,6 +69,10 @@ describe("startRecommend", () => {
   /** The text of the smallest block around a control that names a card. */
   const around = (el: Element): string => { let e: Element | null = el; while (e && !/Title \d|Fan pick/.test(e.textContent ?? "")) e = e.parentElement; return e?.textContent ?? ""; };
 
+  it("a card's reason agrees in number: one fan owns, two fans own (usability run 3, 2026-09-14)", () => {
+    expect(reasonFor(1, 9)).toBe("1 fan who owns 9 of yours");
+    expect(reasonFor(2, 1)).toBe("2 fans who own 1 of yours");
+  });
   it("the recommendations controls carry no queue line: the queue's state is the popup's, the panel is not a debug view (the person, 2026-09-14 evening)", async () => {
     handle = startRecommend(deps);
     await waitFor(() => expect(slice0(handle!).recs).not.toBeNull());
