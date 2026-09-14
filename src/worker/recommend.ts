@@ -139,7 +139,9 @@ export class RecommendHub {
   private async generate(fanId: number, settings: GenerateSettings): Promise<void> {
     const s = await this.d.store();
     await this.lookForward(fanId, s).catch(() => undefined);
+    const t0 = this.d.now();
     const snapshot = await this.snapshot(fanId);
+    if (import.meta.env.DEV) { const ids = Object.values(snapshot.buyers).reduce((n, l) => n + l.length, 0); debug(`snapshot in ${this.d.now() - t0} ms: ${snapshot.fans.length} fans, ${Object.keys(snapshot.items).length} items, ${Object.keys(snapshot.buyers).length} lists holding ${ids} ids, ~${Math.round(JSON.stringify(snapshot).length / 1e6)} MB`); }
     this.pending = { fanId, settings };
     this.d.broadcastFeeds({ type: "generateState", state: "running" });
     await this.d.toOffscreen({ type: "model", command: "generate", snapshot, settings, now: this.d.now(), seed: this.d.now() % 2_147_483_647 });
@@ -147,6 +149,7 @@ export class RecommendHub {
   private async finish(result: GenerateResultMessage): Promise<void> {
     const p = this.pending; if (!p) return;
     this.pending = null;
+    debug(`result received: ${result.releases.length} releases, ${result.fans.length} fans`);
     const s = await this.d.store();
     const fans = await s.allFans();
     const extendedAt = fans.reduce((m, f) => Math.max(m, f.fetchedAt), 0) || this.d.now();
