@@ -31,14 +31,14 @@ function Track({ t, current, onPlay, cart, wish }) {
       {wish ? (
         <button type="button" onClick={wish.onClick} aria-label={wish.label} title={wish.label} aria-pressed={wish.on ? 'true' : 'false'}
           onMouseEnter={() => setHw(true)} onMouseLeave={() => setHw(false)}
-          style={{ width: 44, height: 44, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', border: 0, padding: 0, cursor: 'pointer', color: wish.on ? BP.ochreLight : BP.onInk, background: hw ? 'rgba(186,117,23,0.28)' : 'transparent' }}>
+          style={{ width: 44, minHeight: 44, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', border: 0, padding: 0, cursor: 'pointer', color: wish.on ? BP.ochreLight : BP.onInk, background: hw ? 'rgba(186,117,23,0.28)' : 'transparent' }}>
           <IconHeart size={15} filled={wish.on} />
         </button>
       ) : null}
       {cart ? (
         <button type="button" onClick={cart.onClick} aria-label={cart.label} title={cart.label} aria-pressed={cart.on ? 'true' : undefined} aria-busy={cart.pending ? 'true' : undefined}
           onMouseEnter={() => setHc(true)} onMouseLeave={() => setHc(false)}
-          style={{ width: 44, height: 44, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', border: 0, padding: 0, cursor: 'pointer', color: cart.on ? BP.ochreLight : BP.onInk, background: hc ? 'rgba(186,117,23,0.28)' : 'transparent', opacity: cart.pending ? .5 : 1 }}>
+          style={{ width: 44, minHeight: 44, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', border: 0, padding: 0, cursor: 'pointer', color: cart.on ? BP.ochreLight : BP.onInk, background: hc ? 'rgba(186,117,23,0.28)' : 'transparent', opacity: cart.pending ? .5 : 1 }}>
           <IconCart size={15} filled={cart.on} />
         </button>
       ) : null}
@@ -66,8 +66,8 @@ export function AlbumDrawer({ album = {}, tracks = [], currentId, columns = 2, m
     <div style={{ fontFamily: BP.ui }}>
       <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px 16px', padding: '13px 20px 11px' }}>
         {album.artUrl
-          ? <img src={album.artUrl} alt="" width="44" height="44" style={{ width: 44, height: 44, flexShrink: 0, objectFit: 'cover', display: 'block' }} />
-          : <div aria-hidden="true" style={{ width: 44, height: 44, flexShrink: 0, background: hatch('#4a4845', '#403e3b') }}></div>}
+          ? <img src={album.artUrl} alt="" width="44" height="44" style={{ width: 44, minHeight: 44, flexShrink: 0, objectFit: 'cover', display: 'block' }} />
+          : <div aria-hidden="true" style={{ width: 44, minHeight: 44, flexShrink: 0, background: hatch('#4a4845', '#403e3b') }}></div>}
         <div style={{ minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <IconMark size={13} fill={BP.ochre} />

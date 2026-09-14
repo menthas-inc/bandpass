@@ -85,7 +85,6 @@ export async function readGraphBytes(): Promise<number | null> {
 }
 
 /** The popup's Recommendations line (2026-09-10 evening, the person's ask): running with its progress, or the limit it waits on, in plain words. */
-/** "3 s ago", "2 min ago": the model stage marker's age (2026-09-14). */
 
 export function describeRecommendations(background: boolean, pass: { phase: string; calls: number; fans: number; buyers?: { done: number; of: number } } | null, driver: DriverState | null): string {
   if (!background) return "Recommendations · collecting needs background fetching on";
@@ -227,7 +226,6 @@ export function App({ queryPageState = queryActiveTab, querySchedulerStatus = re
           {describeRecommendations(settings.background, passProgress, driver)}
         </p>
       ) : null}
-      {switchRow("Buy at the minimum", settings?.buyAtMinimum ?? true, (on) => void toggleBuyAtMinimum(on))}
       <div style={{ minHeight: 32, display: "flex", alignItems: "center", flexWrap: "wrap", gap: 4, font: `400 13px/1.45 ${BP.ui}`, color: BP.muted }} aria-live="polite">
         {forget.step === "idle" && settings?.recommend ? textButton("Forget collected data", () => void askForget()) : null}
         {forget.step === "confirm" ? (<>
@@ -237,6 +235,8 @@ export function App({ queryPageState = queryActiveTab, querySchedulerStatus = re
         </>) : null}
         {forget.step === "done" ? <span>{`Freed ${formatBytes(forget.bytes)}`}</span> : null}
       </div>
+      {switchRow("Buy at the minimum", settings?.buyAtMinimum ?? true, (on) => void toggleBuyAtMinimum(on))}
+      <p style={{ margin: "2px 0 0", font: `400 12px/1.45 ${BP.ui}`, color: BP.muted }}>Off, a price picker opens beside every cart control.</p>
       {limit ? (
         <div style={{ display: "flex", alignItems: "flex-start", gap: 4, margin: "4px 0 0", font: `400 13px/1.45 ${BP.ui}`, color: BP.ink }}>
           <span>{describeRateLimit(limit)}</span>

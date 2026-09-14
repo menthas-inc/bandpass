@@ -177,7 +177,8 @@ export function startFanPage(doc: Document, settings: Pick<Settings, "enabled" |
     onDrawerChange: (d) => { client.command({ command: "expand", on: d === "album" }); },
     album: (c) => client.albumOf(c), onAlbumOpen: loadAlbum, onPlayIn: (trackId) => { const c = view?.current; if (c) void client.playIn(c, trackId); },
     trackWishlisted, onWishlistTrack: (id) => { void toggleTrackWishlist(id); },
-    askPrice: () => askPrice,
+    // A set-price release posts as it is even with the setting off (UX review 2026-09-14 evening).
+    askPrice: () => askPrice && !view?.current?.setPrice,
     onCart: (kind, trackId, amount) => {
       const c = view?.current; if (!c) return;
       const price = cartPrice(kind, trackId); if (!price) return;
@@ -253,7 +254,7 @@ export function startFanPage(doc: Document, settings: Pick<Settings, "enabled" |
     const cur = view?.current;
     const playing = cur && cur.storyKey === card.key;
     return {
-      tracks: st.tracks, trackCount: st.trackCount ?? item?.trackCount, price: st.price, currency: st.currency, loading: st.status === "loading", status: st.status,
+      tracks: st.tracks, trackCount: st.trackCount ?? item?.trackCount, setPrice: st.setPrice, price: st.price, currency: st.currency, loading: st.status === "loading", status: st.status,
       cartState: state, trackStates, cartError: cartErrors.get(card.key), note: loadingNote(card, st),
       playingTrackId: playing ? cur.trackId : undefined, cover: playing ? { playing: Boolean(view?.playing) } : null,
       supporters: card.supportersFromLine ?? (item && item.supporters >= 0 ? item.supporters : null),
@@ -270,12 +271,12 @@ export function startFanPage(doc: Document, settings: Pick<Settings, "enabled" |
     onBuyTrack: (card, trackId, amount) => {
       const st = enrichment.stateFor(card); const t = st.tracks.find((x) => x.id === trackId);
       if (!t || t.price === undefined) return;
-      void cartAdd(`t${trackId}`, { itemType: "t", itemId: trackId, bandId: card.bandId, unitPrice: amount ?? t.price, ...(st.currency ? { currency: st.currency } : {}) }, t.title, card.key);
+      void cartAdd(`t${trackId}`, { itemType: "t", itemId: trackId, bandId: card.bandId, unitPrice: Math.max(t.price, amount ?? t.price), ...(st.currency ? { currency: st.currency } : {}) }, t.title, card.key);
     },
     onAddToCart: (card, amount) => {
       const st = enrichment.stateFor(card);
       if (st.price === undefined) return;
-      void cartAdd(card.key, { itemType: card.type, itemId: card.tralbumId, bandId: card.bandId, unitPrice: amount ?? st.price, ...(st.currency ? { currency: st.currency } : {}) }, card.title);
+      void cartAdd(card.key, { itemType: card.type, itemId: card.tralbumId, bandId: card.bandId, unitPrice: Math.max(st.price, amount ?? st.price), ...(st.currency ? { currency: st.currency } : {}) }, card.title);
     },
     onCover: (card) => playCard(card, 0),
     onChip: (card) => { const now = Date.now(); if (now - (collectorsPressedAt.get(card.key) ?? 0) < 2_000) return; if (pressCollectors(card)) collectorsPressedAt.set(card.key, now); },

@@ -51,7 +51,7 @@ export function toCurrent(storyKey: string, release: ReleaseStreams, startTrackI
     title: start.title || fallback.title, artist, album: release.type === "a" ? release.title : "", artId: release.artId || fallback.artId,
     duration: start.duration, num: start.num, tracks, streamingLimit: release.streamingLimit,
     label: release.label || undefined, year: release.releaseDate ? new Date(release.releaseDate * 1000).getUTCFullYear() : undefined,
-    releaseType: release.type, purchasable: release.purchasable,
+    releaseType: release.type, purchasable: release.purchasable, ...(release.setPrice !== undefined ? { setPrice: release.setPrice } : {}),
     ...(release.price !== undefined ? { price: release.price } : {}), ...(release.currency ? { currency: release.currency } : {}),
   };
   return { current, streams, startTrackId: start.trackId };

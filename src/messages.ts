@@ -56,6 +56,8 @@ export const Current = z.object({
   price: z.optional(z.number().check(z.minimum(0))),
   currency: z.optional(z.string().check(z.regex(/^[A-Z]{3}$/))),
   purchasable: z.optional(z.boolean()),
+  /** A fixed price (Bandcamp's `is_set_price`): the cart posts it as is, no picker (2026-09-14 evening). */
+  setPrice: z.optional(z.boolean()),
 });
 export type Current = z.infer<typeof Current>;
 

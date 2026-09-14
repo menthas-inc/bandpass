@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "Bandpass on Bandcamp",
+  "name": "Bandpass - Bandcamp digging tools",
   "short_name": "Bandpass",
-  "description": "A better way to dig on Bandcamp",
-  "version": "2.1.0",
+  "description": "A better player, filters, navigation and recommendations",
+  "version": "2.1.1",
   "minimum_chrome_version": "116",
   "icons": {
     "16": "icon/16.png",

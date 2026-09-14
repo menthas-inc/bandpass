@@ -13,9 +13,9 @@ export default defineConfig({
   // worker-src for the model worker Vite serves from the dev server (2026-09-14: 'self' alone blocked it in dev).
   manifest: (env) => ({
     // The store title comes from the manifest; the descriptor form is the one in BRAND.md, Naming and legal. No em-dash in anything shipped.
-    name: "Bandpass on Bandcamp",
+    name: "Bandpass - Bandcamp digging tools",
     short_name: "Bandpass",
-    description: "A better way to dig on Bandcamp",
+    description: "A better player, filters, navigation and recommendations",
     // 116: chrome.runtime.getContexts, the race-free check for the offscreen document (004).
     minimum_chrome_version: "116",
     permissions: ["storage", "unlimitedStorage", "offscreen"],

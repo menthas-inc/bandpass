@@ -16,7 +16,7 @@ const Raw = z.object({
   id: Id, type: z.string(), title: Str, tralbum_artist: Str, album_id: z.nullable(z.optional(Id)), art_id: z.nullable(z.optional(Id)),
   label: Str, release_date: z.nullable(z.optional(z.number())), featured_track_id: z.nullable(z.optional(Id)),
   streaming_limit: z.nullable(z.optional(z.number())), bandcamp_url: Str,
-  price: z.nullable(z.optional(z.number())), currency: Str, is_purchasable: z.nullable(z.optional(z.boolean())), has_digital_download: z.nullable(z.optional(z.boolean())),
+  price: z.nullable(z.optional(z.number())), currency: Str, is_purchasable: z.nullable(z.optional(z.boolean())), has_digital_download: z.nullable(z.optional(z.boolean())), is_set_price: z.nullable(z.optional(z.boolean())),
   band: z.optional(z.nullable(z.object({ band_id: z.optional(z.nullable(Id)) }))), tracks: z.array(z.unknown()),
 });
 
@@ -33,6 +33,8 @@ export interface ReleaseStreams {
   currency?: string;
   /** False when Bandcamp says the release cannot be bought; undefined reads as purchasable. */
   purchasable?: boolean;
+  /** A fixed price: no price picker (2026-09-14 evening). */
+  setPrice?: boolean;
 }
 const RELEASE_URL = /^https:\/\/[a-z0-9-]+\.bandcamp\.com\/(album|track)\/[^\s"'<>?]+$/i;
 
@@ -62,6 +64,7 @@ export function projectStreams(raw: unknown): Result<ReleaseStreams> {
       ...(typeof d.price === "number" && d.price >= 0 ? { price: d.price } : {}),
       ...(d.currency && /^[A-Z]{3}$/.test(d.currency) ? { currency: d.currency } : {}),
       purchasable: webPurchasable(d.has_digital_download, d.is_purchasable),
+      ...(typeof d.is_set_price === "boolean" ? { setPrice: d.is_set_price } : {}),
     },
   };
 }

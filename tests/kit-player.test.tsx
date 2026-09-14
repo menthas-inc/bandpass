@@ -242,7 +242,7 @@ describe("cart and follow as icons (tweak 2026-09-08)", () => {
     fireEvent.click(cart);
     expect(onCart).toHaveBeenCalledTimes(1);
     const follow = container.querySelector<HTMLButtonElement>("button[aria-pressed='true']")!;
-    expect(follow.getAttribute("aria-label")).toBe("Follow Band");
+    expect(follow.getAttribute("aria-label")).toBe("Following Band"); // the name carries the state too (UX review 2026-09-14 evening)
     expect(follow.textContent!.trim()).toBe("");
     rerender(<PlayerBar track={track} inCart cartLabel="In your cart" onCart={onCart} fixed={false} />);
     expect(container.querySelector("button[aria-label='In your cart']")!.getAttribute("aria-pressed")).toBe("true");

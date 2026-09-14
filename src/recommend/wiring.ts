@@ -214,7 +214,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     return {
       kind: "release", id: r.key, title: card.title || "Loading the details", artist: card.artist, artUrl: i.artId ? artUrl(i.artId, 5) ?? null : rel?.artId ? artUrl(rel.artId, 5) ?? null : null, itemUrl: rel?.pageUrl ?? d.releaseUrl?.(r.key) ?? null, artistUrl: rel?.pageUrl ? bandUrl(rel.pageUrl) ?? null : null,
       reason: `${r.neighbours} ${r.neighbours === 1 ? "fan" : "fans"} who own ${r.shared} of yours`, supporters: i.supporters,
-      ...(thumbs ? { thumbs } : {}), ...(tags ? { tags } : {}), ...(track ? { track } : {}), ...(rel?.bandImageId ? { avatarUrl: avatarUrl(rel.bandImageId) ?? null } : {}), ...(follow ? { follow } : {}), askPrice: !(settings?.buyAtMinimum ?? true),
+      ...(thumbs ? { thumbs } : {}), ...(tags ? { tags } : {}), ...(track ? { track } : {}), ...(rel?.bandImageId ? { avatarUrl: avatarUrl(rel.bandImageId) ?? null } : {}), ...(follow ? { follow } : {}), askPrice: !(settings?.buyAtMinimum ?? true) && !rel?.setPrice,
       playing: playingNow() === r.key, wishlisted: wishlisted.has(r.key), wishlistBusy: wishBusy.has(r.key),
       extras,
       onPlay: () => { if (playingNow() !== r.key && !rel) { askReleases(); announce("Loading the tracks"); return; } pressPlay(r.key, () => { void d.play(card, cards()).catch(() => undefined); }); },

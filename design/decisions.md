@@ -5,6 +5,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 ## Format
 
 ```markdown
+### 2026-09-14 · The release round: the picker's manners, the bar's picker row, the Follow name, the popup's switch, the store name
+**Surface:** Host page (price picker, player bar, album drawer), popup, the store listing
+**Was:** The picker's label and Add chip in the uppercase micro style, the amount in the mono face, Less disabled one step above the minimum, one-unit steps in every currency, focus lost on close, the same paper block on discover's black cards; the bar's picker drawn over an open drawer's last rows; the Follow button named "Follow" while following; the popup's "Buy at the minimum" switch between the recommendations line and Forget, unexplained; the store name "Bandpass on Bandcamp".
+**Is:** Sentence case in the UI face with tabular figures; Less disabled only at the minimum; a hundred-unit step in currencies without a minor unit; focus back to the control that opened the picker; the picker on ink when the card's palette has light ink; with a drawer open, the picker takes a row of its own under the drawer; "Following <artist>" when pressed; the switch below the Forget block with one line under it; a set-price release never offers the picker; the name "Bandpass - Bandcamp digging tools" (the person's call), summary "A better player, filters, navigation and recommendations".
+**Why:** The UX review of 2026-09-14 evening; the person's naming call for the public release.
+**Design system impact:** `PricePicker` (`.jsx`, `.d.ts`), `PlayerBar.jsx`, `AlbumDrawer.jsx` (min-height on the row buttons), `WishlistExtras` (`setPrice`, the dark picker); BRAND.md's Naming and legal line. The mono-money question is closed the kit's way: money is UI type with tabular figures, mono stays for audio data.
+
 ### 2026-09-14 · The price picker's amount is a text field, the currency sign outside it; the grids' bars reach parity with the feed's
 **Surface:** Host page (price picker everywhere; the wishlist, collection and discover bars)
 **Was:** The picker showed the amount as text between Less and More. On the grids the bar posted the minimum whatever the setting, a single track's album drawer had no cart rows and did not load until opened, and a cart add left no note on the bar.

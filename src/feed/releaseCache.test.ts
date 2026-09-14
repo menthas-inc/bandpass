@@ -52,6 +52,10 @@ describe("releaseCache", () => {
     expect(back?.stale).toBe(true);
     expect(back?.tracks.length).toBe(3);
   });
+  it("keeps the set-price flag (2026-09-14 evening)", async () => {
+    await putRelease({ ...rel(13), setPrice: true }, 1_000);
+    expect((await getRelease("a13", 2_000))?.setPrice).toBe(true);
+  });
   it("a release in its first fourteen days, or dated in the future, reads stale after a day so the card draws while one refresh is asked; an older release keeps the thirty-day window (tweak 2026-09-14)", async () => {
     const DAY = 86_400_000;
     const now = 1_757_500_000_000;

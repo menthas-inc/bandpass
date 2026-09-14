@@ -102,6 +102,16 @@ describe("startDiscover (007 B3)", () => {
     // A card press loads the album the moment its track plays, as on the feed (parity, 2026-09-14 evening).
     const { fetchStreams } = await import("../host/streams");
     expect(vi.mocked(fetchStreams).mock.calls.some(([type, id]) => type === "a" && id === 3543734916)).toBe(true);
+    // A set-price release: the bar's cart press posts at its price even with Buy at the minimum off (UX review 2026-09-14 evening).
+    await fakeBrowser.storage.local.set({ settings: { enabled: true, background: false, recommend: false, recommendExplore: "normal", buyAtMinimum: false } });
+    await tick(4);
+    port.receive({ type: "state", view: { current: { ...play.current, albumId: 3543734916, bandId: 1349082205, title: "One", artist: "Band", album: "Rel", artId: 1, duration: 100, num: 1, tracks: [], price: 7, currency: "USD", purchasable: true, setPrice: true }, position: 0, duration: 100, buffered: 0, playing: true, busy: false, restored: false, needsFeed: false, note: null, queue: [], run: { length: 6, cursor: 2, expand: true }, history: [], upcoming: [] } });
+    await tick(4);
+    (barShadow(bar as HTMLElement)!.querySelector("button[aria-label^='Add Rel to cart']") as HTMLElement).click();
+    await tick(8);
+    expect(barShadow(bar as HTMLElement)!.querySelector("[role='group'][aria-label='Your price']")).toBeNull();
+    expect(adds).toHaveLength(1);
+    expect(adds[0]).toMatchObject({ unitPrice: 7 });
     // The heart goes to Bandcamp as on the feed: the album's wishlist call (it fails here, the mock answers 500, and the bar says so).
     (barShadow(bar as HTMLElement)!.querySelector("button[aria-label='Add to wishlist']") as HTMLElement).click();
     await tick(6);

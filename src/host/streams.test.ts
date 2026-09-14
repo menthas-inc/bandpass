@@ -38,6 +38,10 @@ describe("projectStreams (004 AC-2, AC-16)", () => {
     expect(r.ok && r.value.currency).toBe("EUR");
     expect(r.ok && r.value.purchasable).toBe(true);
     expect(r.ok && r.value.tracks[0]!.price).toBe(1.5);
+    // A set-price release says so, so no price picker is offered for it (UX review 2026-09-14 evening).
+    expect(r.ok && r.value.setPrice).toBe(false);
+    const set = projectStreams({ ...withUrls(td), is_set_price: true });
+    expect(set.ok && set.value.setPrice).toBe(true);
     const free = projectStreams({ ...withUrls(td), price: 0, is_purchasable: false, has_digital_download: false });
     expect(free.ok && free.value.price).toBe(0);
     expect(free.ok && free.value.purchasable).toBe(false);

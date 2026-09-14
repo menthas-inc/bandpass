@@ -24,6 +24,7 @@ export interface CardView {
   trackCount?: number;
   price?: number;
   currency?: string;
+  setPrice?: boolean;
   loading: boolean;
   status: "idle" | "loading" | "loaded" | "capped" | "failed";
   cartState: CartState;
@@ -156,7 +157,7 @@ export function startCards(deps: CardsDeps): CardsHandle {
       palette: v.palette,
       coarse: deps.coarse,
       onPlayTrack: (t: { id?: number | string }) => guarded.onPlayTrack(entry.card, Number(t.id)),
-      askPrice: deps.askPrice?.() ?? false,
+      askPrice: deps.askPrice?.() ?? false, setPrice: v.setPrice ?? false,
       onBuyTrack: (t: { id?: number | string }, amount?: number) => guarded.onBuyTrack(entry.card, Number(t.id), amount),
       onAddToCart: (amount?: number) => guarded.onAddToCart(entry.card, amount),
     };

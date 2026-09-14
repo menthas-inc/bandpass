@@ -35,11 +35,12 @@ describe("expected manifest (AC-9)", () => {
     expect(war.matches).toEqual(["https://*.bandcamp.com/*"]);
     expect(war.resources.every((r: string) => r.startsWith("fonts/") && r.endsWith(".woff2"))).toBe(true);
   });
-  it("is named in the descriptor form the store shows, with the plain name where space is short (BRAND.md, Naming and legal)", () => {
-    expect(expected.name).toBe("Bandpass on Bandcamp");
+  it("is named as the store shows it (the person's call, 2026-09-14: the plain hyphen, never an em-dash), with the plain name where space is short (BRAND.md, Naming and legal)", () => {
+    expect(expected.name).toBe("Bandpass - Bandcamp digging tools");
     expect(expected.short_name).toBe("Bandpass");
     // The store's summary line is this field, 132 characters at most.
-    expect(expected.description).toBe("A better way to dig on Bandcamp");
+    expect(expected.description).toBe("A better player, filters, navigation and recommendations");
+    expect(expected.description.length).toBeLessThanOrEqual(132);
   });
   it("ships no em-dash in any string Chrome shows", () => {
     expect(JSON.stringify(expected)).not.toContain("\u2014");

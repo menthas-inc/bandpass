@@ -105,6 +105,8 @@ export function PlayerBar({
       background: BP.ink, borderTop: `3px solid ${BP.ochre}`, fontFamily: BP.ui, boxSizing: 'border-box',
     }}>
       {children ? <div id="bp-drawer" role="region" aria-label={drawer === 'queue' ? 'Queue' : 'Album'} tabIndex="-1" style={{ outline: 'none' }}>{children}</div> : null}
+      {/* With a drawer open the picker takes a row of its own under it rather than covering the drawer's last rows (UX review 2026-09-14 evening). */}
+      {pricePicker && children ? <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '6px 20px', borderTop: `1px solid ${BP.ruleInk}` }}><PricePicker dark {...pricePicker} /></div> : null}
       <div style={{ display: 'flex', alignItems: 'stretch' }}>
       <div style={{ flex: '1 1 auto', minWidth: 0 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 14, height: 56, padding: '0 20px', borderTop: children ? `1px solid ${BP.ruleInk}` : 'none' }}>
@@ -124,9 +126,9 @@ export function PlayerBar({
           <IconBtn onClick={onNext} title="Next track" disabled={nextDisabled}><IconNext /></IconBtn>
         </div>
         <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8, position: 'relative' }}>
-          {pricePicker ? <div style={{ position: 'absolute', right: 0, bottom: '100%', marginBottom: 6, zIndex: 2 }}><PricePicker dark {...pricePicker} /></div> : null}
+          {pricePicker && !children ? <div style={{ position: 'absolute', right: 0, bottom: '100%', marginBottom: 6, zIndex: 2 }}><PricePicker dark {...pricePicker} /></div> : null}
           <IconBtn onClick={onWishlist} title={wishlisted ? 'In your wishlist' : 'Add to wishlist'} on={wishlisted} pending={wishlistPending}><IconHeart filled={wishlisted} /></IconBtn>
-          {onFollow ? <IconBtn onClick={onFollow} title={`Follow ${track.artist || 'this artist'}`} on={following} pressed={following} pending={followPending}><IconFollow filled={following} /></IconBtn> : null}
+          {onFollow ? <IconBtn onClick={onFollow} title={`${following ? 'Following' : 'Follow'} ${track.artist || 'this artist'}`} on={following} pressed={following} pending={followPending}><IconFollow filled={following} /></IconBtn> : null}
           {onCart ? <IconBtn onClick={onCart} title={cartLabel || 'Add to cart'} on={inCart} pressed={inCart ? true : undefined} pending={cartPending}><IconCart filled={inCart} /></IconBtn> : null}
           {onOpen ? <IconBtn onClick={onOpen} title="Open on Bandcamp in a new tab"><IconExternal /></IconBtn> : null}
           {/* The pills are abbreviated to keep the narrower bar's controls together (the person, 2026-09-09); the drawer region keeps the full words for its name. */}

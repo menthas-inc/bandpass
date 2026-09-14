@@ -109,7 +109,8 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
     const bar = mountBar(document, deps);
     bar.render(view());
     const sr = barShadow(document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!)!;
-    const follow = () => sr.querySelector<HTMLButtonElement>("button[aria-pressed][aria-label='Follow Band']")!;
+    // The name carries the state: "Follow Band" until pressed, "Following Band" after (UX review 2026-09-14 evening).
+    const follow = () => sr.querySelector<HTMLButtonElement>("button[aria-pressed][aria-label='Follow Band'], button[aria-pressed][aria-label='Following Band']")!;
     expect(follow().getAttribute("aria-pressed")).toBe("false");
     follow().click();
     expect(deps.onFollow).toHaveBeenCalledTimes(1);

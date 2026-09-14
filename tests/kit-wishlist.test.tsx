@@ -334,6 +334,13 @@ describe("WishlistExtras palette (007 fix: dark pages)", () => {
     const title2 = Array.from(row2.querySelectorAll("span")).find((s) => s.textContent === "Intro") as HTMLSpanElement;
     expect(title2.style.color).not.toBe("rgb(255, 255, 255)");
   });
+  it("a set-price release posts at once even with askPrice: paying more is not a thing Bandcamp offers there (UX review 2026-09-14 evening)", () => {
+    const onAdd = vi.fn();
+    const { getByRole, queryByRole } = render(<WishlistExtras artist="Band" tracks={tracks} trackStates={{ 1: "idle" }} price={7} currency="USD" cartState="idle" askPrice setPrice onAddToCart={onAdd} onBuyTrack={() => undefined} />);
+    fireEvent.click(getByRole("button", { name: /^Add to cart/ }));
+    expect(onAdd).toHaveBeenCalledTimes(1);
+    expect(queryByRole("group", { name: "Your price" })).toBeNull();
+  });
   it("with askPrice a cart press opens the price picker at the minimum instead of adding; minus never goes under it, plus steps a unit, Add confirms with the amount, Cancel closes (2026-09-14)", () => {
     const onAdd = vi.fn(); const onBuy = vi.fn();
     const { getByRole, getByLabelText, queryByRole } = render(<WishlistExtras artist="Band" tracks={tracks} trackStates={{ 1: "idle" }} price={7} currency="USD" cartState="idle" askPrice onAddToCart={onAdd} onBuyTrack={onBuy} />);

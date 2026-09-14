@@ -17,6 +17,7 @@ export interface CardTracks {
   price?: number;
   currency?: string;
   purchasable?: boolean;
+  setPrice?: boolean;
   status: "loading" | "loaded" | "capped" | "failed" | "idle";
 }
 
@@ -189,6 +190,7 @@ export function startEnrichment(deps: EnrichmentDeps): EnrichmentHandle {
         ...(e.release.price !== undefined ? { price: e.release.price } : {}),
         ...(e.release.currency !== undefined ? { currency: e.release.currency } : {}),
         ...(e.release.purchasable !== undefined ? { purchasable: e.release.purchasable } : {}),
+        ...(e.release.setPrice !== undefined ? { setPrice: e.release.setPrice } : {}),
         status: "loaded",
       };
     }

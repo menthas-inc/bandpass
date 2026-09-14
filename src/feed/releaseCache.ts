@@ -14,7 +14,7 @@ const ReleaseSchema = z.object({
   tracks: z.array(z.object({ id: Id, title: Short, duration: Id, num: Id, price: z.optional(z.number()) })).check(z.maxLength(1_000)),
   artId: Id, label: Short, releaseDate: Id,
   // The minimums and the currency (005); absent on entries written before them.
-  price: z.optional(z.number()), currency: z.optional(z.string().check(z.regex(/^[A-Z]{3}$/))), purchasable: z.optional(z.boolean()),
+  price: z.optional(z.number()), currency: z.optional(z.string().check(z.regex(/^[A-Z]{3}$/))), purchasable: z.optional(z.boolean()), setPrice: z.optional(z.boolean()),
   // The tags (009: the recommendation card's footer); absent on entries written before them.
   tags: z.optional(z.array(z.object({ name: Short, slug: z.string().check(z.maxLength(64)) })).check(z.maxLength(20))),
   bandImageId: z.optional(Id),

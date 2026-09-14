@@ -49,6 +49,8 @@ export interface WishlistExtrasProps {
   onPlayTrack?: (track: WishlistTrack) => void;
   /** With `askPrice` the picker opens first and the amount comes with the callback (2026-09-14). */
   askPrice?: boolean;
+  /** Bandcamp's `is_set_price`: the picker is never offered, the press posts (2026-09-14 evening). */
+  setPrice?: boolean;
   onBuyTrack?: (track: WishlistTrack, amount?: number) => void;
   onAddToCart?: (amount?: number) => void;
   onArtist?: () => void;

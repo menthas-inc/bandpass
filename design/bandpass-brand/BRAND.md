@@ -81,7 +81,7 @@ Minimum lockup width 96px. Below that, use the mark alone.
 
 ## Naming and legal
 
-The product is **Bandpass**. The Chrome Web Store listing title, and the manifest `name` it comes from, is `Bandpass on Bandcamp` (`short_name` `Bandpass`). No em-dash in any public string: a name, a listing, a UI label. Never "Bandcamp Bandpass" and never a lockup that sets the two words at the same weight: the descriptor form is nominative fair use, the compound reads as endorsement and is what gets extensions pulled.
+The product is **Bandpass**. The Chrome Web Store listing title, and the manifest `name` it comes from, is `Bandpass - Bandcamp digging tools` (`short_name` `Bandpass`; a plain hyphen, the person's call for the public release, 2026-09-14; `Bandpass on Bandcamp` before that). No em-dash in any public string: a name, a listing, a UI label. Never "Bandcamp Bandpass" and never a lockup that sets the two words at the same weight: the descriptor form is nominative fair use, the compound reads as endorsement and is what gets extensions pulled.
 
 Bandcamp's own marks and wordmark never appear in ours. If a Bandcamp logo is needed in a screenshot or a store listing, it appears as part of a screenshot of their site, never as a graphic element beside our mark.
 

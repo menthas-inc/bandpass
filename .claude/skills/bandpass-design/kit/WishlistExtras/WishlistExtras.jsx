@@ -157,20 +157,24 @@ function CartRow({ state, price, currency, cartError, onAdd, onViewCart, P }) {
    send as gift are always reachable and we add no equivalents of our own.
    Treatment 2C: no container and no ochre edge, only a hairline and the type switch;
    ochre is spent on the three things you can click. Sized for the 212 px inner column. */
+/* A palette whose ink is light (discover's black cards) gets the picker on ink rather than on paper (UX review 2026-09-14 evening). */
+const lightInk = (ink) => { const m = /^#([0-9a-f]{6})$/i.exec(ink || ''); if (!m) return false; const n = parseInt(m[1], 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) > 140; };
 const noteRow = (P) => ({ font: `400 11.5px/1.4 ${BP.ui}`, color: P.muted, padding: '5px 0' });
 
 export function WishlistExtras({
   artist, artistUrl, label, tracks = [], trackCount, currency = 'USD',
   price, cartState = 'idle', trackStates = {}, playingTrackId,
   listHeight = 130, loading = false, coarse = false, albumTitle, cartError, note,
-  palette, askPrice = false,
+  palette, askPrice = false, setPrice = false,
   onPlayTrack, onBuyTrack, onAddToCart, onArtist, onViewCart,
 }) {
   /* With askPrice (2026-09-14: "Buy at the minimum" off) a cart press opens the picker here instead of posting; the amount is the caller's on confirm. */
   const [picking, setPicking] = React.useState(null);
-  const buyRelease = () => { if (askPrice && price !== undefined) setPicking({ kind: 'release', amount: price, min: price }); else onAddToCart?.(); };
-  const buyTrack = (t) => { if (askPrice && t.price !== undefined) setPicking({ kind: 'track', t, amount: t.price, min: t.price }); else onBuyTrack?.(t); };
-  const picker = picking ? <div style={{ padding: '6px 0 2px' }}><PricePicker amount={picking.amount} min={picking.min} currency={currency} label={picking.kind === 'track' ? picking.t.title : undefined} onChange={(amount) => setPicking({ ...picking, amount })} onCancel={() => setPicking(null)} onConfirm={() => { const p = picking; setPicking(null); if (p.kind === 'track') onBuyTrack?.(p.t, p.amount); else onAddToCart?.(p.amount); }} /></div> : null;
+  /* A set-price release posts as it is: Bandcamp offers no paying more there (UX review 2026-09-14 evening). */
+  const ask = askPrice && !setPrice;
+  const buyRelease = () => { if (ask && price !== undefined) setPicking({ kind: 'release', amount: price, min: price }); else onAddToCart?.(); };
+  const buyTrack = (t) => { if (ask && t.price !== undefined) setPicking({ kind: 'track', t, amount: t.price, min: t.price }); else onBuyTrack?.(t); };
+  const picker = picking ? <div style={{ padding: '6px 0 2px' }}><PricePicker dark={lightInk(palette?.ink)} amount={picking.amount} min={picking.min} currency={currency} label={picking.kind === 'track' ? picking.t.title : undefined} onChange={(amount) => setPicking({ ...picking, amount })} onCancel={() => setPicking(null)} onConfirm={() => { const p = picking; setPicking(null); if (p.kind === 'track') onBuyTrack?.(p.t, p.amount); else onAddToCart?.(p.amount); }} /></div> : null;
   /* The host's colours when the page's ground is not the kit's paper (discover, 007); the tokens otherwise. */
   const P = { ink: palette?.ink ?? BP.ink, muted: palette?.muted ?? BP.muted, rule: palette?.rule ?? BP.rule, passband: palette?.passband ?? BP.passband, passbandSoft: palette?.passbandSoft ?? BP.passbandSoft };
   const known = trackCount != null ? trackCount : (tracks.length || null);

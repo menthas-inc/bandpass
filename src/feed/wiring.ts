@@ -197,7 +197,7 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
     onWishlist: (kind) => { void toggleWishlist(kind); },
     onFollow: () => { void toggleFollow(); },
     onCart: (kind, trackId, amount) => { void toggleCart(kind, trackId, amount); },
-    askPrice: () => askPrice,
+    askPrice: () => askPrice && !view?.current?.setPrice,
     inCart, cartPrice,
     // The track link is the card's own; the release link comes with the release call and lives in the client's memory.
     onOpen: (kind) => { const url = kind === "release" ? client.releaseUrl(currentKey()) ?? cardFor(currentKey())?.itemUrl : cardFor(currentKey())?.itemUrl ?? client.releaseUrl(currentKey()); if (url) { try { window.open(url, "_blank", "noopener"); } catch { /* blocked */ } } },

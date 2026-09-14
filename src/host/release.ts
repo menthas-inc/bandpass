@@ -25,6 +25,7 @@ const Raw = z.object({
   currency: Str,
   is_purchasable: z.nullable(z.optional(z.boolean())),
   has_digital_download: z.nullable(z.optional(z.boolean())),
+  is_set_price: z.nullable(z.optional(z.boolean())),
   tags: z.nullable(z.optional(z.array(z.unknown()))),
   bandcamp_url: Str,
 });
@@ -49,6 +50,8 @@ export interface Release {
   price?: number;
   currency?: string;
   purchasable?: boolean;
+  /** Bandcamp's `is_set_price`: a fixed price, so no price picker is offered (2026-09-14 evening); absent on an older cached entry. */
+  setPrice?: boolean;
   /** The release's tags, at most twenty; absent when Bandcamp gave none. */
   tags?: ReleaseTag[];
   /** The band's photo id for the card's sidebar (`avatarUrl`), 0 when none (2026-09-10 night); absent on an older cached entry. */
@@ -105,6 +108,7 @@ export function projectRelease(raw: unknown): Result<Release> {
       ...(typeof d.price === "number" ? { price: Math.max(0, d.price) } : {}),
       ...(typeof d.currency === "string" && /^[A-Z]{3}$/.test(d.currency) ? { currency: d.currency } : {}),
       purchasable: webPurchasable(d.has_digital_download, d.is_purchasable),
+      ...(typeof d.is_set_price === "boolean" ? { setPrice: d.is_set_price } : {}),
       ...(Array.isArray(d.tags) ? { tags } : {}),
       ...(pageUrlOf(d.bandcamp_url)),
     },

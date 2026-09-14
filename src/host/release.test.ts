@@ -71,6 +71,10 @@ describe("release projection", () => {
     expect(r.value.currency).toBe(td.currency);
     expect(r.value.purchasable).toBe(true);
     expect(r.value.tracks[0]!.price).toBe(td.tracks[0].price);
+    // A set-price release says so (UX review 2026-09-14 evening: no picker where paying more is not a thing).
+    expect(r.value.setPrice).toBe(false);
+    const set = projectRelease({ ...td, is_set_price: true });
+    expect(set.ok && set.value.setPrice).toBe(true);
   });
   it("leaves the price undefined when Bandcamp gives none, and the currency undefined unless it is an ISO code: neither becomes a money value (review 2026-09-09)", () => {
     const raw = { ...td, price: null, currency: "usd", tracks: td.tracks.map((t: { price?: number }) => { const { price: _p, ...rest } = t; void _p; return rest; }) };
