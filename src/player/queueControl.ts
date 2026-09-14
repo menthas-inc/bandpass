@@ -6,6 +6,12 @@ import { createRoot, type Root } from "react-dom/client";
 import { QueueButton } from "@kit/FeedMarks/FeedMarks";
 import { findStoryList, observeStories, stories, type StoryCard } from "../host/feed";
 
+/** The keys a queue marks as queued: each track's, and its album's, so an album story reads Queued once any of its tracks is in the queue (usability run 2, 2026-09-14). */
+export function queuedKeysOf(queue: ReadonlyArray<{ trackId: number; albumId: number }>): Set<string> {
+  const out = new Set<string>();
+  for (const q of queue) { out.add(`t${q.trackId}`); if (q.albumId) out.add(`a${q.albumId}`); }
+  return out;
+}
 export const QUEUE_HOST_SELECTOR = 'li[data-bandpass="queue"]';
 
 export interface QueueControlDeps {

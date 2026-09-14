@@ -5,6 +5,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 ## Format
 
 ```markdown
+### 2026-09-14 · The bar's open button keeps its place; the pills have full names; recommendation cards count supporters from the buyer list; an album story reads Queued
+**Surface:** Host page (player bar, feed cards, recommendations cards)
+**Was:** "Open on Bandcamp" appeared only with a link, so the transport shifted about 50 px between a card's track and a restored one, and a press landed on the wrong control; "Albm" and "Que" had no full name for a reader; every recommendation card read "0 supporters" (the graph's item count, a fan page's); an album story's Queue control never read "Queued" (the queue holds track keys).
+**Is:** The open button is always drawn, disabled without a link; the pills are named Album and Queue; a card shows the larger of the item's count and its buyer list's total; the queued keys cover a track and its album.
+**Why:** Usability run 2, 2026-09-14 evening.
+**Design system impact:** `PlayerBar.jsx` (the open button's disabled state, the pills' labels); none to the brand.
+
 ### 2026-09-14 · The release round: the picker's manners, the bar's picker row, the Follow name, the popup's switch, the store name
 **Surface:** Host page (price picker, player bar, album drawer), popup, the store listing
 **Was:** The picker's label and Add chip in the uppercase micro style, the amount in the mono face, Less disabled one step above the minimum, one-unit steps in every currency, focus lost on close, the same paper block on discover's black cards; the bar's picker drawn over an open drawer's last rows; the Follow button named "Follow" while following; the popup's "Buy at the minimum" switch between the recommendations line and Forget, unexplained; the store name "Bandpass on Bandcamp".

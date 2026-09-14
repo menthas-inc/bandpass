@@ -234,6 +234,16 @@ describe("queue drawer with history and what comes next (tweak 2026-09-08)", () 
 
 describe("cart and follow as icons (tweak 2026-09-08)", () => {
   afterEach(cleanup);
+  it("the open button keeps its place when there is no link (disabled, never absent) so the transport never shifts under the pointer; the pills carry full names (usability run 2, 2026-09-14)", () => {
+    const { container, rerender } = render(<PlayerBar track={track} onDrawer={() => undefined} albumPill fixed={false} />);
+    const open = () => container.querySelector<HTMLButtonElement>("button[aria-label='Open on Bandcamp in a new tab']")!;
+    expect(open()).not.toBeNull();
+    expect(open().disabled).toBe(true);
+    rerender(<PlayerBar track={track} onOpen={() => undefined} onDrawer={() => undefined} albumPill fixed={false} />);
+    expect(open().disabled).toBe(false);
+    expect(container.querySelector("button[aria-label='Queue']")!.textContent).toBe("Que");
+    expect(container.querySelector("button[aria-label='Album']")!.textContent).toBe("Albm");
+  });
   it("the bar shows a dollar-sign button named with the price, an in-cart state, and an icon follow button; nothing without handlers", () => {
     const onCart = vi.fn(), onFollow = vi.fn();
     const { container, rerender } = render(<PlayerBar track={track} cartLabel="Add Album to cart · $9" onCart={onCart} following onFollow={onFollow} fixed={false} />);

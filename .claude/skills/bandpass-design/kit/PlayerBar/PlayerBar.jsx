@@ -130,10 +130,11 @@ export function PlayerBar({
           <IconBtn onClick={onWishlist} title={wishlisted ? 'In your wishlist' : 'Add to wishlist'} on={wishlisted} pending={wishlistPending}><IconHeart filled={wishlisted} /></IconBtn>
           {onFollow ? <IconBtn onClick={onFollow} title={`${following ? 'Following' : 'Follow'} ${track.artist || 'this artist'}`} on={following} pressed={following} pending={followPending}><IconFollow filled={following} /></IconBtn> : null}
           {onCart ? <IconBtn onClick={onCart} title={cartLabel || 'Add to cart'} on={inCart} pressed={inCart ? true : undefined} pending={cartPending}><IconCart filled={inCart} /></IconBtn> : null}
-          {onOpen ? <IconBtn onClick={onOpen} title="Open on Bandcamp in a new tab"><IconExternal /></IconBtn> : null}
+          {/* Always in place, disabled without a link: the transport must not shift under the pointer between a card's track and a restored one (usability run 2, 2026-09-14). */}
+          <IconBtn onClick={onOpen} disabled={!onOpen} title="Open on Bandcamp in a new tab"><IconExternal /></IconBtn>
           {/* The pills are abbreviated to keep the narrower bar's controls together (the person, 2026-09-09); the drawer region keeps the full words for its name. */}
-          {albumPill || albumCount ? <Pill on={drawer === 'album'} controls="bp-drawer" onClick={() => onDrawer?.(drawer === 'album' ? 'none' : 'album')}>{albumCount ? `Albm · ${albumCount}` : 'Albm'}</Pill> : null}
-          {onDrawer ? <Pill on={drawer === 'queue'} controls="bp-drawer" onClick={() => onDrawer?.(drawer === 'queue' ? 'none' : 'queue')}>Que</Pill> : null}
+          {albumPill || albumCount ? <Pill on={drawer === 'album'} controls="bp-drawer" label="Album" onClick={() => onDrawer?.(drawer === 'album' ? 'none' : 'album')}>{albumCount ? `Albm · ${albumCount}` : 'Albm'}</Pill> : null}
+          {onDrawer ? <Pill on={drawer === 'queue'} controls="bp-drawer" label="Queue" onClick={() => onDrawer?.(drawer === 'queue' ? 'none' : 'queue')}>Que</Pill> : null}
           {showMark ? <span style={{ display: 'flex', alignItems: 'center', marginLeft: 6, opacity: .9 }}><IconMark size={15} fill={BP.ochre} /></span> : null}
         </div>
       </div>

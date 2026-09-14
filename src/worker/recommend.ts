@@ -164,8 +164,9 @@ export class RecommendHub {
     try { for (const w of (await readWalk(p.fanId)).stories) if (!walked.has(w.key)) walked.set(w.key, { bandId: w.bandId, artId: w.artId, type: w.itemType, id: w.itemId }); } catch { /* none */ }
     const releases = await Promise.all(result.releases.map(async (r) => {
       const i = items.get(r.key);
-      if (i) return { ...r, item: { type: i.type, id: i.id, bandId: i.bandId, artId: i.artId, title: i.title, artist: i.artist, supporters: i.supporters } };
+      // The larger of the item store's count (a fan page's, often 0) and the buyer list's total (usability run 2, 2026-09-14).
       const supporters = (await getCollectors(r.key, this.d.now()).catch(() => null))?.total ?? 0;
+      if (i) return { ...r, item: { type: i.type, id: i.id, bandId: i.bandId, artId: i.artId, title: i.title, artist: i.artist, supporters: Math.max(i.supporters, supporters) } };
       const rel = await getRelease(r.key, this.d.now()).catch(() => null);
       if (rel) return { ...r, item: { type: rel.type, id: rel.id, bandId: rel.bandId, artId: rel.artId, title: rel.title, artist: rel.artist, supporters } };
       const w = walked.get(r.key);

@@ -6,7 +6,7 @@ Feature: `docs/specs/005-wishlist/`. Protocol: `docs/usability/README.md`.
 
 **Person:** a fan with sixteen items in the wishlist and 1 646 in the collection, on a 2056 px display, Bandpass on, BES installed.
 **Starts at:** `bandcamp.com/<fan>/wishlist`, top, nothing playing.
-**Wants to:** press one thing and hear the whole list, in order.
+**Wants to:** press one thing and hear the whole list, in order. (Amended 2026-09-14: the toolbar and Play all left with the design entry that dropped the row; the one thing is the first card's play control, which starts the grid as a run.)
 **Done when:** Play all starts the first card's first track, the bar appears 774 px wide under the grid, the playing card's art carries the cover under its supporters chip, its row is marked, the toolbar reads "playing 1 of k", and the next release starts on its own after the last track of the first.
 **Watch for:** whether Play all reads as ours; the first-play delay; the cover's size on a 210 px art next to a preorder ribbon; whether the drawer covers cards the person needs.
 **Must not:** Bandcamp's own player and Bandpass at once; the grid reflowing when the bar mounts.
