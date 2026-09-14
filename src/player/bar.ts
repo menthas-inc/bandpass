@@ -24,7 +24,10 @@ export interface BarDeps {
   onCommand(c: PlayerCommand): void;
   onWishlist(kind: "track" | "release"): void;
   onFollow(): void;
-  onCart(kind: "track" | "release", trackId?: number): void;
+  /** `amount` when the person chose one in the picker (2026-09-14); the minimum otherwise. */
+  onCart(kind: "track" | "release", trackId?: number, amount?: number): void;
+  /** "Buy at the minimum" off: a cart press opens the picker first (2026-09-14). */
+  askPrice?(): boolean;
   inCart(kind: "track" | "release", trackId?: number): boolean;
   cartPrice(kind: "track" | "release", trackId?: number): { amount: number; currency: string } | null;
   onOpen(kind: "track" | "release"): void;
@@ -63,6 +66,7 @@ export function mountBar(doc: Document, deps: BarDeps): BarHandle {
   let removeFonts: () => void = () => undefined;
   let drawer: Drawer = "none";
   let wishlistPending = false;
+  let picking: { kind: "track" | "release"; trackId?: number; amount: number; min: number; currency: string; label?: string } | null = null;
   let followPending = false;
   let cartPending: "release" | number | null = null;
   let announce = "";
@@ -91,7 +95,9 @@ export function mountBar(doc: Document, deps: BarDeps): BarHandle {
     try {
       const run = () => root!.render(renderBar(view!, {
         drawer, wishlisted: deps.wishlisted(), wishlistPending, following: deps.following(), followPending, announce,
-        onCart: deps.onCart, inCart: deps.inCart, cartPrice: deps.cartPrice, cartPending,
+        onCart: (kind, trackId) => { if (!deps.askPrice?.()) { deps.onCart(kind, trackId); return; } const p = deps.cartPrice(kind, trackId); if (!p) return; picking = { kind, ...(trackId !== undefined ? { trackId } : {}), amount: p.amount, min: p.amount, currency: p.currency, ...(kind === "track" ? { label: view!.current?.tracks.find((t) => t.trackId === trackId)?.title } : {}) }; paint(); },
+        pricePicker: picking ? { amount: picking.amount, min: picking.min, currency: picking.currency, label: picking.label, onChange: (amount: number) => { if (picking) picking = { ...picking, amount }; paint(); }, onCancel: () => { picking = null; paint(); }, onConfirm: () => { const p = picking; picking = null; paint(); if (p) deps.onCart(p.kind, p.trackId, p.amount); } } : null,
+        inCart: deps.inCart, cartPrice: deps.cartPrice, cartPending,
         hasTrackLink: deps.hasLink("track"), hasReleaseLink: deps.hasLink("release"), albumDrawer: deps.albumDrawer !== false,
         album: view!.current ? deps.album?.(view!.current) ?? null : null, onPlayIn: (id) => deps.onPlayIn?.(id),
         onCommand: deps.onCommand,

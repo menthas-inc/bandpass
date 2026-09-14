@@ -44,7 +44,7 @@ import { setFanFollowed } from "../host/fan";
 import { setWishlisted as setWishlistedItem } from "../host/wishlist";
 import { markSeen } from "./seenStore";
 import { runTask } from "./tasks";
-import type { Settings } from "../storage/settings";
+import { getSettings, onSettingsChanged, type Settings } from "../storage/settings";
 
 const holderId = () => `h${Math.random().toString(36).slice(2, 10)}`;
 
@@ -153,19 +153,23 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
     return { amount: t.price, currency: a.currency ?? c.currency };
   };
   const inCart = (kind: "track" | "release", trackId?: number) => { const c = view?.current; return Boolean(c && cart.inCart(kind === "release" ? releaseKey(c) : `t${trackId}`)); };
-  const toggleCart = async (kind: "track" | "release", trackId?: number) => {
+  // "Buy at the minimum" (2026-09-14): off, the bar's cart press opens the picker and the amount arrives here.
+  let askPrice = false;
+  void getSettings().then((s) => { askPrice = !s.buyAtMinimum; }).catch(() => undefined);
+  cleanups.push(onSettingsChanged((s) => { askPrice = !s.buyAtMinimum; }));
+  const toggleCart = async (kind: "track" | "release", trackId?: number, amount?: number) => {
     const c = view?.current; if (!c) return;
     const key = kind === "release" ? releaseKey(c) : `t${trackId}`;
     if (cart.pending(key)) return;
     if (cart.inCart(key)) { if (view) { view = { ...view, note: "Already in your cart" }; bar?.render(view); } return; }
     const price = cartPrice(kind, trackId); if (!price) return;
-    const item = kind === "release" ? { itemType: (c.releaseType ?? "a") as "a" | "t", itemId: c.releaseType === "t" ? c.trackId : c.albumId, bandId: c.bandId, unitPrice: price.amount, currency: price.currency } : { itemType: "t" as const, itemId: trackId!, bandId: c.bandId, unitPrice: price.amount, currency: price.currency };
+    const item = kind === "release" ? { itemType: (c.releaseType ?? "a") as "a" | "t", itemId: c.releaseType === "t" ? c.trackId : c.albumId, bandId: c.bandId, unitPrice: amount ?? price.amount, currency: price.currency } : { itemType: "t" as const, itemId: trackId!, bandId: c.bandId, unitPrice: amount ?? price.amount, currency: price.currency };
     bar?.setCartPending(kind === "release" ? "release" : trackId!);
     const r = await cart.add({ key, ...item });
     bar?.setCartPending(null);
     if (import.meta.env.DEV) console.debug(`[bandpass] cart add ${item.itemType}: ${r.ok ? "ok" : `failed (${r.reason})`}`);
     if (view) {
-      view = { ...view, note: r.ok ? `Added to your cart · ${formatMoney(price.amount, price.currency)}` : r.reason === "inCart" ? "Already in your cart" : r.reason === "rate-limited" ? "Bandcamp asked us to wait a moment" : "Could not add to the cart" };
+      view = { ...view, note: r.ok ? `Added to your cart · ${formatMoney(amount ?? price.amount, price.currency)}` : r.reason === "inCart" ? "Already in your cart" : r.reason === "rate-limited" ? "Bandcamp asked us to wait a moment" : "Could not add to the cart" };
       bar?.render(view);
     }
   };
@@ -191,7 +195,8 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
     onCommand: (c) => client.command(c),
     onWishlist: (kind) => { void toggleWishlist(kind); },
     onFollow: () => { void toggleFollow(); },
-    onCart: (kind, trackId) => { void toggleCart(kind, trackId); },
+    onCart: (kind, trackId, amount) => { void toggleCart(kind, trackId, amount); },
+    askPrice: () => askPrice,
     inCart, cartPrice,
     // The track link is the card's own; the release link comes with the release call and lives in the client's memory.
     onOpen: (kind) => { const url = kind === "release" ? client.releaseUrl(currentKey()) ?? cardFor(currentKey())?.itemUrl : cardFor(currentKey())?.itemUrl ?? client.releaseUrl(currentKey()); if (url) { try { window.open(url, "_blank", "noopener"); } catch { /* blocked */ } } },

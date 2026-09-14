@@ -6,7 +6,7 @@ describe("settings storage", () => {
   beforeEach(() => fakeBrowser.reset());
 
   it("defaults to enabled with background on, and recommendations off at Normal exploration (009 AC-1, AC-3a)", async () => {
-    expect(await getSettings()).toEqual({ enabled: true, background: true, recommend: false, recommendExplore: "normal" });
+    expect(await getSettings()).toEqual({ enabled: true, background: true, recommend: false, recommendExplore: "normal", buyAtMinimum: true });
   });
   it("round-trips the recommendation settings, reads a malformed exploration level as normal, and reads the two earlier switches as one (009 AC-3a)", async () => {
     await setRecommend({ on: true, explore: "wide" });
@@ -39,5 +39,11 @@ describe("settings storage", () => {
     off();
     await setEnabled(true);
     expect(cb).toHaveBeenCalledTimes(1);
+  });
+  it("buys at the minimum by default; the switch round-trips (2026-09-14)", async () => {
+    const { getSettings, setBuyAtMinimum } = await import("./settings");
+    expect((await getSettings()).buyAtMinimum).toBe(true);
+    await setBuyAtMinimum(false);
+    expect((await getSettings()).buyAtMinimum).toBe(false);
   });
 });

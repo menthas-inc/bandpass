@@ -47,8 +47,10 @@ export interface WishlistExtrasProps {
       two row tints, derived from the card's own text colour. Omit on light pages: the tokens draw. */
   palette?: { ink: string; muted: string; rule: string; passband: string; passbandSoft: string };
   onPlayTrack?: (track: WishlistTrack) => void;
-  onBuyTrack?: (track: WishlistTrack) => void;
-  onAddToCart?: () => void;
+  /** With `askPrice` the picker opens first and the amount comes with the callback (2026-09-14). */
+  askPrice?: boolean;
+  onBuyTrack?: (track: WishlistTrack, amount?: number) => void;
+  onAddToCart?: (amount?: number) => void;
   onArtist?: () => void;
   /** Fires when the "View cart" link (shown once the release is in the cart) is pressed. */
   onViewCart?: () => void;

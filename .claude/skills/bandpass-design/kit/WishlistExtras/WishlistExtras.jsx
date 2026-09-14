@@ -1,4 +1,5 @@
 import { BP, accent, fmt, fmtPrice } from '../theme.js';
+import { PricePicker } from '../PricePicker/PricePicker.jsx';
 
 const mono11 = { font: `11px/1 ${BP.mono}`, fontVariantNumeric: 'tabular-nums' };
 const DWELL_MS = 150;
@@ -162,9 +163,14 @@ export function WishlistExtras({
   artist, artistUrl, label, tracks = [], trackCount, currency = 'USD',
   price, cartState = 'idle', trackStates = {}, playingTrackId,
   listHeight = 130, loading = false, coarse = false, albumTitle, cartError, note,
-  palette,
+  palette, askPrice = false,
   onPlayTrack, onBuyTrack, onAddToCart, onArtist, onViewCart,
 }) {
+  /* With askPrice (2026-09-14: "Buy at the minimum" off) a cart press opens the picker here instead of posting; the amount is the caller's on confirm. */
+  const [picking, setPicking] = React.useState(null);
+  const buyRelease = () => { if (askPrice && price !== undefined) setPicking({ kind: 'release', amount: price, min: price }); else onAddToCart?.(); };
+  const buyTrack = (t) => { if (askPrice && t.price !== undefined) setPicking({ kind: 'track', t, amount: t.price, min: t.price }); else onBuyTrack?.(t); };
+  const picker = picking ? <div style={{ padding: '6px 0 2px' }}><PricePicker amount={picking.amount} min={picking.min} currency={currency} label={picking.kind === 'track' ? picking.t.title : undefined} onChange={(amount) => setPicking({ ...picking, amount })} onCancel={() => setPicking(null)} onConfirm={() => { const p = picking; setPicking(null); if (p.kind === 'track') onBuyTrack?.(p.t, p.amount); else onAddToCart?.(p.amount); }} /></div> : null;
   /* The host's colours when the page's ground is not the kit's paper (discover, 007); the tokens otherwise. */
   const P = { ink: palette?.ink ?? BP.ink, muted: palette?.muted ?? BP.muted, rule: palette?.rule ?? BP.rule, passband: palette?.passband ?? BP.passband, passbandSoft: palette?.passbandSoft ?? BP.passbandSoft };
   const known = trackCount != null ? trackCount : (tracks.length || null);
@@ -189,12 +195,14 @@ export function WishlistExtras({
         style={{ maxHeight: listHeight, overflowY: 'auto', scrollbarGutter: 'stable', paddingRight: 6, borderTop: `1px solid ${P.rule}`, paddingTop: 3 }}>
         {tracks.map((t) => (
           <Track key={t.id ?? t.n} t={t} playing={t.id === playingTrackId} state={trackStates[t.id] || 'idle'}
-            currency={currency} coarse={coarse} onPlay={onPlayTrack} onBuy={onBuyTrack} P={P} />
+            currency={currency} coarse={coarse} onPlay={onPlayTrack} onBuy={buyTrack} P={P} />
         ))}
         {loading ? <div style={noteRow(P)}>Loading the rest of the tracks…</div> : null}
         {note ? <div style={noteRow(P)}>{note}</div> : null}
       </div>
-      <CartRow state={cartState} price={price} currency={currency} cartError={cartError} onAdd={onAddToCart} onViewCart={onViewCart} P={P} />
+      {picking?.kind === 'track' ? picker : null}
+      <CartRow state={cartState} price={price} currency={currency} cartError={cartError} onAdd={buyRelease} onViewCart={onViewCart} P={P} />
+      {picking?.kind === 'release' ? picker : null}
     </div>
   );
 }

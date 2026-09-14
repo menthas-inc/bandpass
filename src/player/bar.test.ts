@@ -193,6 +193,22 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
     (drawer.querySelector("[aria-label='Remove Queued from queue']") as HTMLElement).click();
     expect(deps.onCommand).toHaveBeenCalledWith({ command: "dequeue", index: 0 });
   });
+  it("with askPrice the bar's cart press opens the price picker above the actions; Add confirms with the amount (2026-09-14)", async () => {
+    deps.askPrice = () => true;
+    const bar = mountBar(document, deps);
+    bar.render(view());
+    const sr = document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!.shadowRoot!;
+    sr.querySelector<HTMLButtonElement>("button[aria-label^='Add LP to cart']")!.click();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(deps.onCart).not.toHaveBeenCalled();
+    const picker = sr.querySelector("[role='group'][aria-label='Your price']")!;
+    expect(picker).not.toBeNull();
+    (Array.from(picker.querySelectorAll("button")).find((b: Element) => b.getAttribute("aria-label") === "More") as HTMLElement).click();
+    await new Promise((r) => setTimeout(r, 0));
+    (Array.from(sr.querySelectorAll("button")).find((b: Element) => b.textContent === "Add · €10") as HTMLElement).click();
+    expect(deps.onCart).toHaveBeenCalledWith("release", undefined, 10);
+    bar.unmount();
+  });
   it("the cart buttons: an icon on the bar for the release and one per album track, with the price in the name; in-cart state; follow is an icon (tweak 2026-09-08)", async () => {
     const bar = mountBar(document, deps);
     bar.render(view());
@@ -200,7 +216,7 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
     const cart = sr.querySelector<HTMLButtonElement>("button[aria-label^='Add LP to cart']")!;
     expect(cart.getAttribute("aria-label")).toBe("Add LP to cart · €9");
     cart.click();
-    expect(deps.onCart).toHaveBeenCalledWith("release");
+    expect(deps.onCart).toHaveBeenCalledWith("release", undefined);
     const follow = sr.querySelector<HTMLButtonElement>("button[aria-pressed][aria-label='Follow Band']")!;
     expect(follow.textContent!.trim()).toBe(""); // an icon, no label text
     expect(follow.querySelector("svg")).not.toBeNull();

@@ -42,6 +42,8 @@ export interface PlayerBarProps {
   onFollow?: () => void;
   /** Add the release to Bandcamp's cart at its minimum; omit to hide the button. */
   onCart?: () => void;
+  /** The price picker above the actions while a cart press waits for an amount (2026-09-14); null when none. */
+  pricePicker?: import('../PricePicker/PricePicker').PricePickerProps | null;
   /** Open the track on Bandcamp in a new tab; omit to hide the control. */
   onOpen?: () => void;
   onDrawer?: (drawer: 'none' | 'queue' | 'album') => void;

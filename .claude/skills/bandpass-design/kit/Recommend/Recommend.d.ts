@@ -16,7 +16,9 @@ export interface RecCardProps {
       `onBuyTrack` and `trackStates` for its per-track adds). Its own artist line and cart row are not drawn. Omit for a track. */
   extras?: WishlistExtrasProps;
   /** A track recommendation's own cart control in the row, in place of a one-row list (2026-09-10 night): "Add track $2". Buy now itself is Bandcamp's link to `itemUrl`. */
-  track?: { price?: number; currency?: string; state: 'idle' | 'pending' | 'incart' | 'owned' | 'unpurchasable'; onAdd: () => void };
+  track?: { price?: number; currency?: string; state: 'idle' | 'pending' | 'incart' | 'owned' | 'unpurchasable'; onAdd: (amount?: number) => void };
+  /** "Buy at the minimum" off: every cart control on the card asks the price first (2026-09-14). */
+  askPrice?: boolean;
   /** The band's page for the artist line (the item page's origin); plain text when unknown. */
   artistUrl?: string | null;
   /** The band's photo for the sidebar, where the host draws the actor's; a blank box until the release is known. Never the mark: the work is theirs. */

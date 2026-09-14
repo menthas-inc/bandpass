@@ -207,19 +207,19 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     // A track recommendation has no list of its own: its cart control sits in the row (the person, 2026-09-10 night).
     const isTrack = i.type === "t";
     const cartState = (key: string): "idle" | "pending" | "incart" | "owned" | "unpurchasable" => (owned.has(key) ? "owned" : rel?.purchasable === false ? "unpurchasable" : d.cart.inCart(key) ? "incart" : d.cart.pending(key) ? "pending" : "idle");
-    const track = isTrack && rel ? { price: rel.price, currency: rel.currency, state: cartState(r.key), onAdd: () => { if (rel.price === undefined) return; void d.cart.add({ key: r.key, itemType: "t", itemId: i.id, bandId: i.bandId, unitPrice: rel.price, currency: rel.currency }).then(() => render()).catch(() => undefined); } } : undefined;
+    const track = isTrack && rel ? { price: rel.price, currency: rel.currency, state: cartState(r.key), onAdd: (amount?: number) => { if (rel.price === undefined) return; void d.cart.add({ key: r.key, itemType: "t", itemId: i.id, bandId: i.bandId, unitPrice: amount ?? rel.price, currency: rel.currency }).then(() => render()).catch(() => undefined); } } : undefined;
     const extras = isTrack ? undefined : rel ? {
       artist: card.artist, tracks: rel.tracks.map((t) => ({ id: t.id, n: t.num, title: t.title, duration: t.duration, ...(t.price !== undefined ? { price: t.price } : {}) })), trackCount: rel.trackCount,
       currency: rel.currency, price: rel.price, albumTitle: card.title,
       cartState: (owned.has(r.key) ? "owned" : rel.purchasable === false ? "unpurchasable" : d.cart.inCart(r.key) ? "incart" : d.cart.pending(r.key) ? "pending" : "idle") as "idle" | "pending" | "incart" | "owned" | "unpurchasable",
       onPlayTrack: (t: { id?: number | string }) => { void d.play({ ...card, featuredTrackId: Number(t.id) || card.featuredTrackId }, cards()).catch(() => undefined); },
       trackStates: Object.fromEntries(rel.tracks.map((t): [string, "idle" | "pending" | "incart"] => { const s = cartState(`t${t.id}`); return [String(t.id), s === "incart" || s === "pending" ? s : "idle"]; })),
-      onBuyTrack: (t: { id?: number | string; price?: number }) => { const id = Number(t.id); if (!id || t.price === undefined) return; void d.cart.add({ key: `t${id}`, itemType: "t", itemId: id, bandId: i.bandId, unitPrice: t.price, currency: rel.currency }).then(() => render()).catch(() => undefined); },
+      onBuyTrack: (t: { id?: number | string; price?: number }, amount?: number) => { const id = Number(t.id); if (!id || t.price === undefined) return; void d.cart.add({ key: `t${id}`, itemType: "t", itemId: id, bandId: i.bandId, unitPrice: amount ?? t.price, currency: rel.currency }).then(() => render()).catch(() => undefined); },
     } : { loading: asked.has(r.key) && !failed, note: failed ? "Tracks could not load" : asked.has(r.key) ? undefined : asked.size >= 120 ? "Tracks load when played" : undefined };
     return {
       kind: "release", id: r.key, title: card.title || "Loading the details", artist: card.artist, artUrl: i.artId ? artUrl(i.artId, 5) ?? null : rel?.artId ? artUrl(rel.artId, 5) ?? null : null, itemUrl: rel?.pageUrl ?? d.releaseUrl?.(r.key) ?? null, artistUrl: rel?.pageUrl ? bandUrl(rel.pageUrl) ?? null : null,
       reason: `${r.neighbours} ${r.neighbours === 1 ? "fan" : "fans"} who own ${r.shared} of yours`, supporters: i.supporters,
-      ...(thumbs ? { thumbs } : {}), ...(tags ? { tags } : {}), ...(track ? { track } : {}), ...(rel?.bandImageId ? { avatarUrl: avatarUrl(rel.bandImageId) ?? null } : {}), ...(follow ? { follow } : {}),
+      ...(thumbs ? { thumbs } : {}), ...(tags ? { tags } : {}), ...(track ? { track } : {}), ...(rel?.bandImageId ? { avatarUrl: avatarUrl(rel.bandImageId) ?? null } : {}), ...(follow ? { follow } : {}), askPrice: !(settings?.buyAtMinimum ?? true),
       playing: playingNow() === r.key, wishlisted: wishlisted.has(r.key), wishlistBusy: wishBusy.has(r.key),
       extras,
       onPlay: () => { if (playingNow() !== r.key && !rel) { askReleases(); announce("Loading the tracks"); return; } pressPlay(r.key, () => { void d.play(card, cards()).catch(() => undefined); }); },

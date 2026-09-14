@@ -53,8 +53,11 @@ export interface CardsDeps {
       near, and a second with rootMargin "400%" whose exit marks far. */
   near?(li: HTMLElement): "near" | "far" | "gone";
   onPlayTrack(card: GridCard, trackId: number): void;
-  onBuyTrack(card: GridCard, trackId: number): void;
-  onAddToCart(card: GridCard): void;
+  /** `amount` when the person chose one in the picker (2026-09-14); the minimum otherwise. */
+  onBuyTrack(card: GridCard, trackId: number, amount?: number): void;
+  onAddToCart(card: GridCard, amount?: number): void;
+  /** "Buy at the minimum" off: the cards' cart controls open the picker first (2026-09-14). */
+  askPrice?(): boolean;
   onCover(card: GridCard): void;
   onChip(card: GridCard): void;
   /** Which events count as the person's; default `isTrusted`. Injectable for tests (review 2026-09-09, SEC-1). */
@@ -153,8 +156,9 @@ export function startCards(deps: CardsDeps): CardsHandle {
       palette: v.palette,
       coarse: deps.coarse,
       onPlayTrack: (t: { id?: number | string }) => guarded.onPlayTrack(entry.card, Number(t.id)),
-      onBuyTrack: (t: { id?: number | string }) => guarded.onBuyTrack(entry.card, Number(t.id)),
-      onAddToCart: () => guarded.onAddToCart(entry.card),
+      askPrice: deps.askPrice?.() ?? false,
+      onBuyTrack: (t: { id?: number | string }, amount?: number) => guarded.onBuyTrack(entry.card, Number(t.id), amount),
+      onAddToCart: (amount?: number) => guarded.onAddToCart(entry.card, amount),
     };
     try { flushSync(() => entry.extrasRoot.render(createElement(WishlistExtras, props))); } catch { /* the page keeps working */ }
   };

@@ -334,4 +334,26 @@ describe("WishlistExtras palette (007 fix: dark pages)", () => {
     const title2 = Array.from(row2.querySelectorAll("span")).find((s) => s.textContent === "Intro") as HTMLSpanElement;
     expect(title2.style.color).not.toBe("rgb(255, 255, 255)");
   });
+  it("with askPrice a cart press opens the price picker at the minimum instead of adding; minus never goes under it, plus steps a unit, Add confirms with the amount, Cancel closes (2026-09-14)", () => {
+    const onAdd = vi.fn(); const onBuy = vi.fn();
+    const { getByRole, getByLabelText, queryByRole } = render(<WishlistExtras artist="Band" tracks={tracks} trackStates={{ 1: "idle" }} price={7} currency="USD" cartState="idle" askPrice onAddToCart={onAdd} onBuyTrack={onBuy} />);
+    fireEvent.click(getByRole("button", { name: /^Add to cart/ }));
+    expect(onAdd).not.toHaveBeenCalled();
+    const picker = getByRole("group", { name: "Your price" });
+    expect(picker.textContent).toContain("$7");
+    fireEvent.click(getByRole("button", { name: "Less" }));
+    expect(picker.textContent).toContain("$7");
+    fireEvent.click(getByRole("button", { name: "More" })); fireEvent.click(getByRole("button", { name: "More" }));
+    fireEvent.click(getByRole("button", { name: "Add · $9" }));
+    expect(onAdd).toHaveBeenCalledWith(9);
+    expect(queryByRole("group", { name: "Your price" })).toBeNull();
+    // A track's own buy asks too, and names the track.
+    const buy = getByLabelText("Add Intro to cart for $1") as HTMLButtonElement;
+    fireEvent.focusIn(buy); fireEvent.click(buy);
+    expect(onBuy).not.toHaveBeenCalled();
+    const trackPicker = getByRole("group", { name: "Your price" });
+    expect(trackPicker.textContent).toContain("Intro");
+    fireEvent.click(getByRole("button", { name: "Cancel" }));
+    expect(queryByRole("group", { name: "Your price" })).toBeNull();
+  });
 });

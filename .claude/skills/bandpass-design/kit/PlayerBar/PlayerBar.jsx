@@ -1,4 +1,5 @@
 import { BP, micro, numeric, hatch } from '../theme.js';
+import { PricePicker } from '../PricePicker/PricePicker.jsx';
 import { IconPrev, IconNext, IconPlay, IconPause, IconHeart, IconExternal, IconMark, IconCart, IconFollow, IconSpeaker } from '../Glyphs/Glyphs.jsx';
 import { Scrubber } from '../Scrubber/Scrubber.jsx';
 
@@ -91,6 +92,8 @@ export function PlayerBar({
   queueCount = 0, albumCount = 0, albumPill = false, drawer = 'none',
   volume = 1, onVolume,
   onPlayPause, onPrev, onNext, onSeek, onWishlist, onFollow, onCart, onOpen, onDrawer,
+  /* The price picker above the actions while a cart press waits for an amount (2026-09-14). */
+  pricePicker = null,
   fixed = true, showMark = true, children,
 }) {
   const duration = track.duration || 0;
@@ -120,7 +123,8 @@ export function PlayerBar({
           </button>
           <IconBtn onClick={onNext} title="Next track" disabled={nextDisabled}><IconNext /></IconBtn>
         </div>
-        <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8, position: 'relative' }}>
+          {pricePicker ? <div style={{ position: 'absolute', right: 0, bottom: '100%', marginBottom: 6, zIndex: 2 }}><PricePicker dark {...pricePicker} /></div> : null}
           <IconBtn onClick={onWishlist} title={wishlisted ? 'In your wishlist' : 'Add to wishlist'} on={wishlisted} pending={wishlistPending}><IconHeart filled={wishlisted} /></IconBtn>
           {onFollow ? <IconBtn onClick={onFollow} title={`Follow ${track.artist || 'this artist'}`} on={following} pressed={following} pending={followPending}><IconFollow filled={following} /></IconBtn> : null}
           {onCart ? <IconBtn onClick={onCart} title={cartLabel || 'Add to cart'} on={inCart} pressed={inCart ? true : undefined} pending={cartPending}><IconCart filled={inCart} /></IconBtn> : null}

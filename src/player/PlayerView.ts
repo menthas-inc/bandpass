@@ -43,6 +43,8 @@ export interface BarContext {
   onFollow(): void;
   /** Add to Bandcamp's cart at the minimum: the release behind the bar, or one of its tracks (2026-09-08). */
   onCart(kind: "track" | "release", trackId?: number): void;
+  /** The bar's price picker while a cart press waits for an amount (2026-09-14). */
+  pricePicker?: { amount: number; min: number; currency: string; label?: string; onChange: (amount: number) => void; onCancel: () => void; onConfirm: () => void } | null;
   inCart(kind: "track" | "release", trackId?: number): boolean;
   /** Null when there is nothing to buy (no price known, not purchasable, already owned). */
   cartPrice(kind: "track" | "release", trackId?: number): { amount: number; currency: string } | null;
@@ -81,6 +83,7 @@ export function barProps(view: PlayerView, ctx: BarContext): PlayerBarProps {
     onWishlist: () => ctx.onWishlist("track"),
     onFollow: ctx.following === null ? undefined : () => ctx.onFollow(),
     ...cartProps(view, ctx),
+    pricePicker: ctx.pricePicker ?? null,
     onOpen: ctx.hasTrackLink ? () => ctx.onOpen("track") : undefined,
     onDrawer: (d) => ctx.onDrawer(d),
   };

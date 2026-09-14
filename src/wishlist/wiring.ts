@@ -19,7 +19,7 @@ import { startShortcuts } from "../player/shortcuts";
 import { mountBar, type BarHandle } from "../player/bar";
 import { CartFlow } from "../player/cartFlow";
 import type { PlayerView } from "../messages";
-import type { Settings } from "../storage/settings";
+import { getSettings, onSettingsChanged, type Settings } from "../storage/settings";
 import { queueNote } from "./queueNote";
 import { startEnrichment, type CardTracks } from "./enrichment";
 import { startCards, type CardView, type CartState } from "./cards";
@@ -92,6 +92,10 @@ export function startFanPage(doc: Document, settings: Pick<Settings, "enabled" |
 
   // ---- cart ----
   const cart = new CartFlow({ fanId, doc });
+  // "Buy at the minimum" (2026-09-14): off, a card's cart control opens the picker and the amount arrives with the callback.
+  let askPrice = false;
+  void getSettings().then((s) => { askPrice = !s.buyAtMinimum; refreshAll(); }).catch(() => undefined);
+  cleanups.push(onSettingsChanged((s) => { askPrice = !s.buyAtMinimum; refreshAll(); }));
   const cartErrors = new Map<string, string>();
   cleanups.push(cart.onChange(() => refreshAll()));
   void cart.load();
@@ -225,15 +229,16 @@ export function startFanPage(doc: Document, settings: Pick<Settings, "enabled" |
   const cardsHandle = startCards({
     doc, container, cards, view: viewFor, ...(hooks.near ? { near: hooks.near } : {}), ...(hooks.trusted ? { trusted: hooks.trusted } : {}), getURL, coarse,
     onPlayTrack: (card, trackId) => playCard(card, trackId),
-    onBuyTrack: (card, trackId) => {
+    askPrice: () => askPrice,
+    onBuyTrack: (card, trackId, amount) => {
       const st = enrichment.stateFor(card); const t = st.tracks.find((x) => x.id === trackId);
       if (!t || t.price === undefined) return;
-      void cartAdd(`t${trackId}`, { itemType: "t", itemId: trackId, bandId: card.bandId, unitPrice: t.price, ...(st.currency ? { currency: st.currency } : {}) }, t.title, card.key);
+      void cartAdd(`t${trackId}`, { itemType: "t", itemId: trackId, bandId: card.bandId, unitPrice: amount ?? t.price, ...(st.currency ? { currency: st.currency } : {}) }, t.title, card.key);
     },
-    onAddToCart: (card) => {
+    onAddToCart: (card, amount) => {
       const st = enrichment.stateFor(card);
       if (st.price === undefined) return;
-      void cartAdd(card.key, { itemType: card.type, itemId: card.tralbumId, bandId: card.bandId, unitPrice: st.price, ...(st.currency ? { currency: st.currency } : {}) }, card.title);
+      void cartAdd(card.key, { itemType: card.type, itemId: card.tralbumId, bandId: card.bandId, unitPrice: amount ?? st.price, ...(st.currency ? { currency: st.currency } : {}) }, card.title);
     },
     onCover: (card) => playCard(card, 0),
     onChip: (card) => { const now = Date.now(); if (now - (collectorsPressedAt.get(card.key) ?? 0) < 2_000) return; if (pressCollectors(card)) collectorsPressedAt.set(card.key, now); },

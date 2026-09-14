@@ -17,6 +17,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 
 ## Log
 
+### 2026-09-14 · A price picker beside every cart control, behind one popup switch
+**Surface:** Popup; the player bar and its album drawer; the wishlist, collection and discover cards; the recommendation cards
+**Was:** Every cart add posted the item's minimum.
+**Is:** A popup switch, "Buy at the minimum", on by default. Off, every cart control opens a small block beside itself before anything posts: the mark, the item's name where the control is not beside it, Less and More stepping one unit of the currency and never under the minimum, the amount in the mono face, "Add · $9" filled, Cancel underlined; Escape cancels and focus lands on Add. On our ground with the ochre top edge; on the bar's ink in its dark form, above the actions.
+**Why:** The person, 2026-09-14: pay more than the minimum without leaving the page, and the extra press only for those who want it.
+**Design system impact:** New kit component `PricePicker` (`kit/PricePicker/`, with `card.html`); `WishlistExtras` gains `askPrice` and its two callbacks carry an `amount`; `PlayerBar` gains `pricePicker`; `RecCard` gains `askPrice` and `track.onAdd(amount)`. Sync on the next `/sync-design`.
+
 ### 2026-09-14 · The album drawer: a heart per track, no Queue all, and the drawer itself decides what Next means
 **Surface:** Host page (the player's album drawer, all pages)
 **Was:** The drawer's header carried "Queue all"; rows had play and cart only; Next always moved to the next card, and hearing the rest of an album meant Queue all or pressing its first track.

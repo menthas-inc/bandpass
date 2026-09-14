@@ -6,7 +6,7 @@ import { BP } from "@kit/theme";
 import { IconMark } from "@kit/Glyphs/Glyphs";
 import { storiesLabel } from "./labels";
 import { PAGE_STATE, PageState } from "../messages";
-import { getSettings, setBackground, setEnabled, setRecommend, type Settings } from "../storage/settings";
+import { getSettings, setBackground, setBuyAtMinimum, setEnabled, setRecommend, type Settings } from "../storage/settings";
 import { describeProgress, describeWaiting, dismissRateLimit, readDiag, readDriverState, readPassProgress, readRateLimits, type Diag, type DriverState } from "../recommend/stores";
 import { formatBytes } from "./background";
 import type { RateLimitEvent } from "../recommend/pass";
@@ -227,6 +227,7 @@ export function App({ queryPageState = queryActiveTab, querySchedulerStatus = re
       {settings?.recommend && diag ? (
         <p style={{ margin: "2px 0 0", font: `400 12px/1.45 ${BP.ui}`, color: BP.muted }}>{`Model: ${diag.stage}${diag.note ? ` (${diag.note})` : ""} · ${ago(diag.at)}`}</p>
       ) : null}
+      {switchRow("Buy at the minimum", settings?.buyAtMinimum ?? true, (on) => void setBuyAtMinimum(on))}
       <div style={{ minHeight: 32, display: "flex", alignItems: "center", flexWrap: "wrap", gap: 4, font: `400 13px/1.45 ${BP.ui}`, color: BP.muted }} aria-live="polite">
         {forget.step === "idle" && settings?.recommend ? textButton("Forget collected data", () => void askForget()) : null}
         {forget.step === "confirm" ? (<>

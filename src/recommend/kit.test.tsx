@@ -155,6 +155,15 @@ describe("RecCard and FanCard", () => {
     expect(rgba(artist.style.color)).toBe(rgba(HOST.cardText)); expect(artist.style.textDecoration).toBe("none");
     expect(screen.getByText("Title a1").closest("a")!.getAttribute("href")).toBe("https://arc.bandcamp.com/album/one");
   });
+  it("a track recommendation's Add track asks the price first when askPrice is on (2026-09-14)", () => {
+    const onAdd = vi.fn();
+    render(<RecommendFeed accent={RECS} cards={[release("t1", { itemUrl: "https://x.bandcamp.com/track/y", track: { price: 2, currency: "USD", state: "idle", onAdd }, askPrice: true })]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Add track $2" }));
+    expect(onAdd).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add · $3" }));
+    expect(onAdd).toHaveBeenCalledWith(3);
+  });
   it("a release card is laid out as the host's story card: the sidebar mark, the title line and stamp, the art with the play control at the host's spot, the item title and artist in the host's type, supported by with the reason, the actions row, the footer line; the moss edges are the only tell", () => {
     const onAddToCart = vi.fn();
     const { container } = render(<RecommendFeed accent={RECS} cards={[release("a1", { itemUrl: "https://x.bandcamp.com/album/y", supporters: 1_284, extras: { artist: "Artist", albumTitle: "Title a1", price: 7, currency: "USD", cartState: "idle", tracks: [{ id: 1, n: 1, title: "One", duration: 100 }], onAddToCart } })]} />);

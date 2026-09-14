@@ -1,0 +1,19 @@
+<!-- @dsCard group="Components" name="PricePicker" -->
+<!doctype html>
+<html><head><meta charset="utf-8"><title>PricePicker</title><script src="../../_ds_bundle.js"></script></head>
+<body style="margin:0;padding:24px;background:#FDFBF6;font-family:Inter,sans-serif">
+<p style="font:400 13px/1.5 Inter,sans-serif;color:#6b6a66;margin:0 0 12px">When "Buy at the minimum" is off, a cart press opens this beside the control. Less never goes under the minimum; Add posts the shown amount.</p>
+<div id="light"></div>
+<div id="dark" style="margin-top:16px;padding:12px;background:#1F1D1A"></div>
+<script>
+  (function () {
+    var K = window.BandpassKit; if (!K) return;
+    function mount(id, dark) {
+      var amount = 7;
+      var render = function () { K.render(K.h(K.PricePicker, { amount: amount, min: 7, currency: 'USD', label: dark ? 'Sacred Mountain' : undefined, dark: dark, onChange: function (n) { amount = n; render(); }, onConfirm: function () {}, onCancel: function () {} }), document.getElementById(id)); };
+      render();
+    }
+    mount('light', false); mount('dark', true);
+  })();
+</script>
+</body></html>

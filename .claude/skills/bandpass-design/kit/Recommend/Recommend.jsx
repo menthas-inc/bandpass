@@ -2,6 +2,7 @@ import { BP, HOST, micro, accent, setAccent, fmtPrice } from '../theme.js';
 import { IconPlay, IconPause, IconHeart } from '../Glyphs/Glyphs.jsx';
 import { WishlistExtras } from '../WishlistExtras/WishlistExtras.jsx';
 import { SupportersNote } from '../FeedMarks/FeedMarks.jsx';
+import { PricePicker } from '../PricePicker/PricePicker.jsx';
 
 /* 009 Recommendations (2026-09-10 rework): the recommendations feed that replaces Bandcamp's
    stories while its tab is active, its release and person cards, and the controls in the rail. Everything inline from the tokens, no class names, no
@@ -153,10 +154,12 @@ function BuyNowLink({ href }) {
 }
 /* A track recommendation's own cart control, ours, in the row where its track list would have been: "Add track $2",
    then "Adding…", "In cart"; "You own this" in 400 as the host's `.purchased-msg-text`; nothing for one the web does not sell. */
-function TrackAdd({ price, currency, state = 'idle', onAdd }) {
+function TrackAdd({ price, currency, state = 'idle', askPrice = false, onAdd }) {
+  const [amount, setAmount] = React.useState(null);
   if (state === 'unpurchasable' || state === 'preorder' || price === undefined) return null;
   if (state === 'owned') return <span style={{ font: HOST.meta, color: HOST.cardText, minHeight: 44, display: 'inline-flex', alignItems: 'center' }}>You own this</span>;
-  return <HostAction ours onClick={onAdd} blocked={state !== 'idle'} busy={state === 'pending'}>{state === 'incart' ? 'In cart' : state === 'pending' ? 'Adding…' : `Add track ${fmtPrice(price, currency)}`}</HostAction>;
+  if (amount !== null) return <PricePicker amount={amount} min={price} currency={currency} onChange={setAmount} onCancel={() => setAmount(null)} onConfirm={() => { const a = amount; setAmount(null); onAdd?.(a); }} />;
+  return <HostAction ours onClick={() => { if (askPrice) setAmount(price); else onAdd?.(); }} blocked={state !== 'idle'} busy={state === 'pending'}>{state === 'incart' ? 'In cart' : state === 'pending' ? 'Adding…' : `Add track ${fmtPrice(price, currency)}`}</HostAction>;
 }
 /* The play control where the host's sits: 50 px, 8 px in from the art's bottom left, in our fill. */
 function PlayOnArt({ playing, onPlay }) {
@@ -178,7 +181,7 @@ const NO_CART = 'unpurchasable';
    the host's type, "supported by" on the right with our note (count and reason) and the first supporters' thumbs,
    the host's actions row (buy now, the heart and wishlist, Not for me), the track list under the art where the
    host's tracklist goes once the release lands, and the tags in the footer as the host draws them. */
-export function RecCard({ title, artist, artUrl, itemUrl, artistUrl, avatarUrl, follow, reason, supporters, thumbs, tags, track, playing = false, wishlisted = false, wishlistBusy = false, extras, footer, onPlay, onWishlist, onNotForMe }) {
+export function RecCard({ title, artist, artUrl, itemUrl, artistUrl, avatarUrl, follow, reason, supporters, thumbs, tags, track, askPrice = false, playing = false, wishlisted = false, wishlistBusy = false, extras, footer, onPlay, onWishlist, onNotForMe }) {
   const titleNode = <div style={{ font: HOST.item, color: HOST.cardText, marginBottom: 2 }}>{title}</div>;
   /* The footer as the host's: "tags: " and the tag links in the host's blue; the given line until the tags are known. */
   const line = tags && tags.length
@@ -196,7 +199,7 @@ export function RecCard({ title, artist, artUrl, itemUrl, artistUrl, avatarUrl, 
             {itemUrl ? <a href={itemUrl} target="_blank" rel="noopener noreferrer" style={{ color: HOST.cardText, textDecoration: 'none' }}>{titleNode}</a> : titleNode}
             {/* The artist line links to the band's page when known, as the host's item link does: the host's colour, no underline (2026-09-10 night). */}
             <div style={{ font: HOST.meta, color: HOST.cardText, marginBottom: HOST.titleGap }}>{artist ? (artistUrl ? <a href={artistUrl} target="_blank" rel="noopener noreferrer" style={{ color: HOST.cardText, textDecoration: 'none' }}>by {artist}</a> : `by ${artist}`) : ''}</div>
-            {extras ? <WishlistExtras {...extras} artist={undefined} artistUrl={undefined} label={undefined} cartState={NO_CART} /> : null}
+            {extras ? <WishlistExtras {...extras} askPrice={askPrice} artist={undefined} artistUrl={undefined} label={undefined} cartState={NO_CART} /> : null}
           </div>
         </div>
         {/* Supported by, as the host's `.collected-by`: the header, our note (the mark, the count, the reason) where
@@ -223,7 +226,7 @@ export function RecCard({ title, artist, artUrl, itemUrl, artistUrl, avatarUrl, 
       <div style={{ margin: `0 ${-HOST.cardPad}px ${-HOST.bodyPadY}px` }}>
         <Actions>
           <BuyNowLink href={itemUrl} />
-          {track ? <TrackAdd price={track.price} currency={track.currency} state={track.state} onAdd={track.onAdd} /> : null}
+          {track ? <TrackAdd price={track.price} currency={track.currency} state={track.state} askPrice={askPrice} onAdd={track.onAdd} /> : null}
           <HostAction onClick={() => onWishlist?.(!wishlisted)} pressed={wishlisted} busy={wishlistBusy} blocked={wishlistBusy} icon={<IconHeart size={14} filled={wishlisted} />}>{wishlisted ? 'in wishlist' : 'wishlist'}</HostAction>
           <HostAction onClick={onNotForMe} ours>Not for me</HostAction>
         </Actions>
