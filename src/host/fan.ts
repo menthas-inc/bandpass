@@ -59,7 +59,7 @@ export function parseFanPage(raw: unknown): Result<FanPage> {
   return { ok: true, value: { items, dropped, private: priv, more: priv ? false : (p.data.more_available ?? false), token: priv ? null : (p.data.last_token ?? null) } };
 }
 
-/** Bandcamp's paging cursor is `<unix seconds>:<item id>:<type>::`; with no page in hand the first ask uses the clock and no id (settled by the H1 live probe). */
+/** Bandcamp's paging cursor is `<unix seconds>:<item id>:<type>::`; with no page in hand the first ask uses the clock and no id (accepted live 2026-09-14: twenty items and more, see `research/fan/FAN_REFERENCE.md`). */
 export const firstCursor = (nowMs: number): string => `${Math.floor(nowMs / 1000)}::a::`;
 
 export async function fetchFanPage(fanId: number, cursor: string | null, o: { now?: () => number } = {}): Promise<Result<FanPage>> {
