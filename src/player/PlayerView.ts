@@ -48,7 +48,8 @@ export interface BarContext {
   cartPrice(kind: "track" | "release", trackId?: number): { amount: number; currency: string } | null;
   cartPending: "release" | number | null;
   onOpen(kind: "track" | "release"): void;
-  onQueueAll(): void;
+  trackWishlisted?(trackId: number): boolean;
+  onWishlistTrack?(trackId: number): void;
 }
 
 export const END_NOTE = "End of the feed";
@@ -125,7 +126,8 @@ export function renderBar(view: PlayerView, ctx: BarContext) {
       cartPendingId: typeof ctx.cartPending === "number" ? ctx.cartPending : undefined,
       onCartTrack: (t: object) => ctx.onCart("track", (t as { id: number }).id),
       following: ctx.following ?? false, followPending: ctx.followPending,
-      onQueueAll: () => ctx.onQueueAll(),
+      wishlistedTrackIds: ctx.trackWishlisted ? rel.tracks.filter((t) => ctx.trackWishlisted!(t.trackId)).map((t) => t.trackId) : [],
+      onWishlistTrack: ctx.onWishlistTrack ? (t: object) => ctx.onWishlistTrack!((t as { id: number }).id) : undefined,
       onFollow: ctx.following === null ? undefined : () => ctx.onFollow(),
       onOpen: ctx.hasReleaseLink ? () => ctx.onOpen("release") : undefined,
       onPlayTrack: (t: object) => { const id = (t as { id: number }).id; if (a.own) ctx.onCommand({ command: "playTrack", trackId: id }); else ctx.onPlayIn(id); },

@@ -180,10 +180,11 @@ describe("narrow bar (2026-09-08): flexible title, one-column drawers", () => {
 describe("album drawer header in the narrow bar (2026-09-08)", () => {
   afterEach(cleanup);
   it("keeps each action on one line and lets the row wrap under the title instead", () => {
-    const { container } = render(<AlbumDrawer album={{ title: "A", artist: "B" }} tracks={[{ id: 1, n: 1, title: "One", duration: 5 }]} following onFollow={() => undefined} onOpen={() => undefined} onWishlist={() => undefined} onQueueAll={() => undefined} />);
-    const queueAll = Array.from(container.querySelectorAll<HTMLElement>("button")).find((b) => b.textContent === "Queue all")!;
-    expect(queueAll.style.whiteSpace).toBe("nowrap");
-    const header = queueAll.parentElement!.parentElement!;
+    const { container } = render(<AlbumDrawer album={{ title: "A", artist: "B" }} tracks={[{ id: 1, n: 1, title: "One", duration: 5 }]} following onFollow={() => undefined} onOpen={() => undefined} onWishlist={() => undefined} />);
+    // Queue all is gone (2026-09-14); the wishlist button stands in the same row.
+    const wishlist = Array.from(container.querySelectorAll<HTMLElement>("button")).find((b) => b.textContent === "Wishlist album")!;
+    expect(wishlist.style.whiteSpace).toBe("nowrap");
+    const header = wishlist.parentElement!.parentElement!;
     expect(header.style.flexWrap).toBe("wrap");
   });
 });
@@ -191,7 +192,7 @@ describe("album drawer header in the narrow bar (2026-09-08)", () => {
 describe("album drawer without the wishlist action (tweak 2026-09-08)", () => {
   afterEach(cleanup);
   it("shows no Wishlist album button when the caller passes no handler; the heart on the bar covers it", () => {
-    const { container } = render(<AlbumDrawer album={{ title: "A" }} tracks={[{ id: 1, n: 1, title: "One", duration: 5 }]} onQueueAll={() => undefined} />);
+    const { container } = render(<AlbumDrawer album={{ title: "A" }} tracks={[{ id: 1, n: 1, title: "One", duration: 5 }]} />);
     expect(Array.from(container.querySelectorAll("button")).some((b) => /Wishlist/.test(b.textContent ?? ""))).toBe(false);
   });
 });

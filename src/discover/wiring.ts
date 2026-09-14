@@ -138,7 +138,6 @@ export function startDiscover(doc: Document, settings: Pick<Settings, "enabled" 
     inCart: (kind, trackId) => { const c = view?.current; return Boolean(c && cart.inCart(kind === "release" ? releaseKey(c) : `t${trackId}`)); },
     cartPrice,
     onOpen: (kind) => { const url = linkFor(kind); if (url) { try { window.open(url, "_blank", "noopener"); } catch { /* blocked */ } } },
-    onQueueAll: () => { const c = view?.current; if (!c) return; for (const t of c.tracks) if (t.trackId !== c.trackId) client.command({ command: "queue", item: t }); },
     wishlisted,
     following: () => null,
     hasLink: (kind) => Boolean(linkFor(kind)),

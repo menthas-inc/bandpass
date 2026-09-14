@@ -17,6 +17,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 
 ## Log
 
+### 2026-09-14 · The album drawer: a heart per track, no Queue all, and the drawer itself decides what Next means
+**Surface:** Host page (the player's album drawer, all pages)
+**Was:** The drawer's header carried "Queue all"; rows had play and cart only; Next always moved to the next card, and hearing the rest of an album meant Queue all or pressing its first track.
+**Is:** Each row carries the track's own heart (Bandcamp keeps a track in the wishlist under its own key, probed live 2026-09-14), filled and pressed when wishlisted. Queue all is gone: the first track pressed queues the rest. While the album drawer is open, the current album's remaining tracks sit ahead of the run, so Next steps through the album and the last track hands over to the next card; closing the drawer takes those back and Next is card to card again. A new card starting with the drawer open expands the same way.
+**Why:** The person, 2026-09-14: wishlist per track; the drawer open should mean "I am listening to this album"; Queue all was redundant.
+**Design system impact:** `AlbumDrawer` loses `onQueueAll`, gains `wishlistedTrackIds` and `onWishlistTrack` (a 44 px heart button per row in the cart button's idiom); the player's `expand` command and the queue item's `auto` flag are technical. Sync on the next `/sync-design`.
+
 ### 2026-09-11 · Review round on the recommendations: Undo in the rail, Building said, the heading hidden, the row in one idiom
 **Surface:** Host page (the recommendations tab: the rail and the cards); popup
 **Was:** Undo sat in a slot at the top of our feed, off-screen for a card low in the list; a build over an existing feed showed only "Cancel" in the footer and "Loading more" at the list's end; Bandcamp's "Fan Activity" heading stayed above our cards and labelled them; the track list inside a moss card kept ochre on its playing number, buy control and underline; the person card's row used the kit's Inter actions beside the release card's host row, and its Play was natively disabled; the rail said nothing when Background fetching was off; a page that could not take our feed left the tab selected and moss over Bandcamp's stories; the queue line printed item keys; the popup offered Forget before the switch had ever been on and named a budget that was not the budget.

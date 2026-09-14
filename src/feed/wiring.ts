@@ -179,7 +179,7 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
     onView: (v) => {
       const had = view?.current?.storyKey; view = v;
       if (v.current) { if (!bar) bar = makeBar(); bar.render(v); if (!collectionCache) refreshCollection(); } else bar?.render(v);
-      if (had !== v.current?.storyKey) { wishlistOverride = null; watchCard(v.current?.storyKey); loadAlbumNow(v.current); }
+      if (had !== v.current?.storyKey) { wishlistOverride = null; watchCard(v.current?.storyKey); loadAlbumNow(v.current); if (bar?.drawer() === "album") client.command({ command: "expand", on: true }); }
       if (drawerFor && v.current?.storyKey === drawerFor) { drawerFor = null; if (v.current.tracks.length > 1) bar?.setDrawer("album"); }
       notify();
     },
@@ -195,7 +195,10 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
     inCart, cartPrice,
     // The track link is the card's own; the release link comes with the release call and lives in the client's memory.
     onOpen: (kind) => { const url = kind === "release" ? client.releaseUrl(currentKey()) ?? cardFor(currentKey())?.itemUrl : cardFor(currentKey())?.itemUrl ?? client.releaseUrl(currentKey()); if (url) { try { window.open(url, "_blank", "noopener"); } catch { /* blocked */ } } },
-    onQueueAll: () => { const c = view?.current; if (!c) return; for (const t of albumRelease(c).tracks) if (t.trackId !== c.trackId) client.command({ command: "queue", item: t }); },
+    // The album drawer open: the current album's rest plays ahead of the run; closed: back to card by card (the person, 2026-09-14).
+    onDrawerChange: (d) => { client.command({ command: "expand", on: d === "album" }); },
+    trackWishlisted: (id) => trackWishOverrides.get(id) ?? collectionCache?.wishlisted.includes(`t${id}`) ?? false,
+    onWishlistTrack: (id) => { void toggleTrackWishlist(id); },
     // A single track's album (2026-09-09): loaded once when its drawer opens, a press in it plays in the album.
     album: (c) => client.albumOf(c),
     onAlbumOpen: () => { const c = view?.current; if (!c || albumOf(c, client.albumOf(c)).known) return; void client.loadAlbum(c).then((a) => { if (a && view) bar?.render(view); }); },
@@ -204,6 +207,16 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
     following,
     hasLink: (kind) => Boolean(kind === "release" ? client.releaseUrl(currentKey()) ?? cardFor(currentKey())?.itemUrl : cardFor(currentKey())?.itemUrl ?? client.releaseUrl(currentKey())),
   });
+  // A track's own wishlist state from the drawer's rows (2026-09-14): the collection cache knows `t<id>` keys, a press overrides until it refreshes.
+  const trackWishOverrides = new Map<number, boolean>();
+  const toggleTrackWishlist = async (trackId: number) => {
+    const c = view?.current; if (!c) return;
+    const on = !(trackWishOverrides.get(trackId) ?? collectionCache?.wishlisted.includes(`t${trackId}`) ?? false);
+    const r = await setWishlisted({ fanId, itemId: trackId, itemType: "t", bandId: c.bandId }, on, doc).catch(() => ({ ok: false as const }));
+    if (r.ok) { trackWishOverrides.set(trackId, on); await invalidateCollection(fanId).catch(() => undefined); collectionCache = null; refreshCollection(); }
+    else if (view) { view = { ...view, note: "Could not change the wishlist" }; }
+    if (view) bar?.render(view);
+  };
   const toggleWishlist = async (kind: "track" | "release") => {
     const c = view?.current; const card = cardFor(currentKey());
     if (!c || wishlistPending) return;

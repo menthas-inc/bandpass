@@ -17,7 +17,7 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
   let deps: BarDeps & { onCommand: ReturnType<typeof vi.fn<BarDeps["onCommand"]>> };
   beforeEach(() => {
     document.body.innerHTML = fixture; // the fixture carries #pgBd
-    deps = { onCommand: vi.fn<BarDeps["onCommand"]>(), onWishlist: vi.fn(), onOpen: vi.fn(), onQueueAll: vi.fn(), onFollow: vi.fn(), onCart: vi.fn(), wishlisted: () => false, following: () => false, inCart: () => false, cartPrice: (kind) => (kind === "release" ? { amount: 9, currency: "EUR" } : { amount: 1.5, currency: "EUR" }), hasLink: () => true };
+    deps = { onCommand: vi.fn<BarDeps["onCommand"]>(), onWishlist: vi.fn(), onOpen: vi.fn(), onDrawerChange: vi.fn(), trackWishlisted: (id: number) => id === 2, onWishlistTrack: vi.fn(), onFollow: vi.fn(), onCart: vi.fn(), wishlisted: () => false, following: () => false, inCart: () => false, cartPrice: (kind) => (kind === "release" ? { amount: 9, currency: "EUR" } : { amount: 1.5, currency: "EUR" }), hasLink: () => true };
   });
   afterEach(() => { document.body.innerHTML = ""; });
 
@@ -75,8 +75,16 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
     await new Promise((r) => setTimeout(r, 0));
     (sr.querySelector("#bp-drawer [aria-label='Play Two']") as HTMLElement).click();
     expect(deps.onCommand).toHaveBeenCalledWith({ command: "playTrack", trackId: 2 });
-    Array.from(sr.querySelectorAll("button")).find((b) => b.textContent === "Queue all")!.click();
-    expect(deps.onQueueAll).toHaveBeenCalled();
+    // No Queue all (the person, 2026-09-14): the first track pressed queues the rest. A heart per row wishlists that track (Bandcamp keeps a track under its own key, probed live 2026-09-14).
+    expect(Array.from(sr.querySelectorAll("button")).find((b) => b.textContent === "Queue all")).toBeUndefined();
+    expect(deps.onDrawerChange).toHaveBeenLastCalledWith("album");
+    const heartTwo = sr.querySelector("#bp-drawer [aria-label='Two is in your wishlist']") as HTMLElement;
+    expect(heartTwo.getAttribute("aria-pressed")).toBe("true");
+    (sr.querySelector("#bp-drawer [aria-label='Add Song to your wishlist']") as HTMLElement).click();
+    expect(deps.onWishlistTrack).toHaveBeenCalledWith(1);
+    sr.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(deps.onDrawerChange).toHaveBeenLastCalledWith("none");
   });
   it("shows end of feed with next disabled, needs-feed; the Queue pill and drawer stay with an empty queue (tweak 2026-09-08); unmounts when nothing is loaded", async () => {
     const bar = mountBar(document, deps);
@@ -235,7 +243,7 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
     } finally { widthSpy.mockRestore(); }
   });
 
-  it("a single track keeps the Album pill (tweak 2026-09-09): Albm until its album is known, then the album's count; the drawer lists the album with the track highlighted, a press plays in the album, Queue all queues it; a standalone single reads Albm · 1", async () => {
+  it("a single track keeps the Album pill (tweak 2026-09-09): Albm until its album is known, then the album's count; the drawer lists the album with the track highlighted, a press plays in the album, a standalone single reads Albm · 1", async () => {
     const single = (over: Partial<Current> = {}): PlayerView => { const v = view(); const t = v.current!.tracks[0]!; return { ...v, current: { ...v.current!, album: "", releaseType: "t", albumId: 9, tracks: [t], ...over } }; };
     let album: Current | null = null;
     const onAlbumOpen = vi.fn(); const onPlayIn = vi.fn();
@@ -260,8 +268,7 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
     (drawer().querySelector("[aria-label='Play Two']") as HTMLElement).click();
     expect(onPlayIn).toHaveBeenCalledWith(2);
     expect(deps.onCommand).not.toHaveBeenCalledWith(expect.objectContaining({ command: "playTrack" }));
-    Array.from(sr.querySelectorAll("button")).find((b) => b.textContent === "Queue all")!.click();
-    expect(deps.onQueueAll).toHaveBeenCalled();
+    expect(Array.from(sr.querySelectorAll("button")).find((b) => b.textContent === "Queue all")).toBeUndefined(); // gone 2026-09-14
     album = null;
     bar.render(single({ albumId: 0 }));
     await new Promise((r) => setTimeout(r, 0));
@@ -289,7 +296,7 @@ describe("the volume column (2026-09-09)", () => {
   it("shows the view's volume and sends a volume command", () => {
     document.body.innerHTML = fixture;
     const onCommand = vi.fn<BarDeps["onCommand"]>();
-    const bar = mountBar(document, { onCommand, onWishlist: vi.fn(), onOpen: vi.fn(), onQueueAll: vi.fn(), onFollow: vi.fn(), onCart: vi.fn(), wishlisted: () => false, following: () => false, inCart: () => false, cartPrice: () => null, hasLink: () => true });
+    const bar = mountBar(document, { onCommand, onWishlist: vi.fn(), onOpen: vi.fn(), onFollow: vi.fn(), onCart: vi.fn(), wishlisted: () => false, following: () => false, inCart: () => false, cartPrice: () => null, hasLink: () => true });
     bar.render(view({ volume: 0.25 }));
     const sr = document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!.shadowRoot!;
     const slider = sr.querySelector<HTMLElement>("[role=slider][aria-label=Volume]")!;
@@ -304,7 +311,7 @@ describe("the volume column (2026-09-09)", () => {
 describe("a press outside the bar closes a drawer, but a play that follows brings it back (fix 2026-09-10)", () => {
   it("restoreDrawer reopens the drawer the last outside press closed, within three seconds only", () => {
     document.body.innerHTML = fixture;
-    const bar = mountBar(document, { onCommand: vi.fn(), onWishlist: vi.fn(), onOpen: vi.fn(), onQueueAll: vi.fn(), onFollow: vi.fn(), onCart: vi.fn(), wishlisted: () => false, following: () => false, inCart: () => false, cartPrice: () => null, hasLink: () => true });
+    const bar = mountBar(document, { onCommand: vi.fn(), onWishlist: vi.fn(), onOpen: vi.fn(), onFollow: vi.fn(), onCart: vi.fn(), wishlisted: () => false, following: () => false, inCart: () => false, cartPrice: () => null, hasLink: () => true });
     bar.render(view());
     const sr = document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!.shadowRoot!;
     bar.setDrawer("album");

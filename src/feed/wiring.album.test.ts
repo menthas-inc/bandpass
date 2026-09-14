@@ -103,12 +103,13 @@ describe("startFeedData: the album of a single track (tweak 2026-09-09)", () => 
     expect(playIn.current.trackId).toBe(101);
     expect(playIn.current.tracks.length).toBe(3);
     expect(playIn.streams.length).toBe(3);
-    expect(port.all("command").length).toBe(0); // not a playTrack: the worker's current has one track
-
-    // Queue all queues the album's other two tracks.
-    Array.from(sr.querySelectorAll("button")).find((b) => b.textContent === "Queue all")!.click();
-    const queued = port.all<{ command: { command: string; item: { trackId: number } } }>("command").filter((m) => m.command.command === "queue").map((m) => m.command.item.trackId);
-    expect(queued).toEqual([101, 103]);
+    const commands = () => port.all<{ command: { command: string; on?: boolean } }>("command").map((m) => m.command);
+    expect(commands().filter((c) => c.command !== "expand").length).toBe(0); // not a playTrack: the worker's current has one track
+    // The open drawer told the worker to expand the album ahead of the run (2026-09-14); Escape closes it and takes that back.
+    expect(commands().at(-1)).toEqual({ command: "expand", on: true });
+    sr.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await tick(2);
+    expect(commands().at(-1)).toEqual({ command: "expand", on: false });
   });
 
   it("loads a single track's album the moment it starts, so the pill has its count and an open drawer fills without a press (fix 2026-09-10)", async () => {

@@ -19,7 +19,10 @@ export interface AlbumDrawerProps {
   /** The person follows the artist; the button reads "Following" and is pressed. */
   following?: boolean;
   followPending?: boolean;
-  onQueueAll?: () => void;
+  /** Track ids in the person's wishlist: their heart is filled and pressed (2026-09-14). */
+  wishlistedTrackIds?: Array<number | string>;
+  /** Toggle one track in the wishlist; omit to hide the row hearts. Queue all is gone: the first track pressed queues the rest. */
+  onWishlistTrack?: (track: object) => void;
   /** Omit to hide "Wishlist album" (the extension does since 2026-09-08: the bar's heart covers it). */
   onWishlist?: () => void;
   /** Follow or unfollow the artist; omit to hide the button. */

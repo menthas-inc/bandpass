@@ -34,7 +34,7 @@ const StreamUrl = z.string().check(z.regex(/^https:\/\/([a-z0-9-]+\.bcbits\.com\
 export const Stream = z.object({ trackId: Id, url: StreamUrl });
 export type Stream = z.infer<typeof Stream>;
 
-export const QueueItem = z.object({ trackId: Id, albumId: Id, bandId: Id, title: Short, artist: Short, artId: Id, duration: z.number().check(z.minimum(0)), num: Id, /** The track's own price, for the cart button (2026-09-08). */ price: z.optional(z.number().check(z.minimum(0))) });
+export const QueueItem = z.object({ trackId: Id, albumId: Id, bandId: Id, title: Short, artist: Short, artId: Id, duration: z.number().check(z.minimum(0)), num: Id, /** The track's own price, for the cart button (2026-09-08). */ price: z.optional(z.number().check(z.minimum(0))), /** Queued by the album drawer being open, not by the person (2026-09-14): dropped when it closes. */ auto: z.optional(z.boolean()) });
 export type QueueItem = z.infer<typeof QueueItem>;
 
 export const RunItem = z.object({ key: z.string().check(z.regex(/^[at]\d{1,16}$/)), type: ItemType, id: Id, bandId: Id, featuredTrackId: Id, title: Short, artist: Short, artId: Id });
@@ -100,6 +100,8 @@ export const PlayerCommand = z.discriminatedUnion("command", [
   /** Jump the run to one of its cards. */
   z.object({ command: z.literal("playRun"), key: StoryKey }),
   z.object({ command: z.literal("stop") }),
+  /** The album drawer open (on) or closed (off): the current album's remaining tracks ahead of the run while it is open (2026-09-14). */
+  z.object({ command: z.literal("expand"), on: z.boolean() }),
 ]);
 export type PlayerCommand = z.infer<typeof PlayerCommand>;
 

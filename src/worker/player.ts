@@ -277,6 +277,7 @@ export class PlayerWorker {
       case "queue": if (r) { r.queue = [...r.queue, c.item].slice(0, 200); this.note = null; await this.save(); this.broadcast(); } return;
       case "dequeue": if (r) { r.queue = r.queue.filter((_, i) => i !== c.index); await this.save(); this.broadcast(); } return;
       // Clear empties what you queued and drops the rest of the run; the current track plays on and the end follows it (the person, 2026-09-08).
+      case "expand": if (r) { r.queue = r.queue.filter((q) => !q.auto); if (c.on) this.queueRest(true); await this.save(); this.broadcast(); } return;
       case "clear": if (r) { r.queue = []; if (r.run) r.run = { ...r.run, items: r.run.items.slice(0, r.run.cursor + 1) }; await this.save(); this.broadcast(); } return;
       case "skipRun": if (r?.run) { const cur = r.run.cursor; r.run = { ...r.run, items: r.run.items.filter((it, i) => i <= cur || it.key !== c.key) }; await this.save(); this.broadcast(); } return;
       case "playRun": {
@@ -378,11 +379,12 @@ export class PlayerWorker {
   }
 
   /** The current release's tracks after the current one go to the front of the queue, replacing any of that release's already there. */
-  private queueRest(): void {
+  /** `auto`: queued by the open album drawer, marked so closing it takes them back (2026-09-14). */
+  private queueRest(auto = false): void {
     const r = this.record; const c = r?.current; if (!r || !c) return;
     const at = c.tracks.findIndex((t) => t.trackId === c.trackId);
     if (at < 0) return;
-    const rest = c.tracks.slice(at + 1);
+    const rest = c.tracks.slice(at + 1).map((t) => (auto ? { ...t, auto: true } : t));
     r.queue = [...rest, ...r.queue.filter((q) => q.albumId !== c.albumId)].slice(0, 200);
   }
 

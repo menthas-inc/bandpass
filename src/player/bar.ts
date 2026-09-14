@@ -28,7 +28,11 @@ export interface BarDeps {
   inCart(kind: "track" | "release", trackId?: number): boolean;
   cartPrice(kind: "track" | "release", trackId?: number): { amount: number; currency: string } | null;
   onOpen(kind: "track" | "release"): void;
-  onQueueAll(): void;
+  /** The drawer opened or closed (2026-09-14): the wiring expands the current album ahead of the run while the album drawer is open. */
+  onDrawerChange?(d: Drawer): void;
+  /** A track of the drawer's album in the person's wishlist, and the toggle for one (2026-09-14: Bandcamp keeps a track under its own key). */
+  trackWishlisted?(trackId: number): boolean;
+  onWishlistTrack?(trackId: number): void;
   wishlisted(): boolean;
   /** Null when the artist is unknown: no follow control. */
   following(): boolean | null;
@@ -45,7 +49,7 @@ export interface BarDeps {
   column?(): { left: number; width: number } | null;
 }
 export interface BarHandle {
-  render(view: PlayerView): void; setWishlistPending(on: boolean): void; setFollowPending(on: boolean): void; setCartPending(p: "release" | number | null): void; setDrawer(d: Drawer): void; unmount(): void; mounted(): boolean;
+  render(view: PlayerView): void; setWishlistPending(on: boolean): void; setFollowPending(on: boolean): void; setCartPending(p: "release" | number | null): void; setDrawer(d: Drawer): void; /** Which drawer is open now (2026-09-14). */ drawer(): Drawer; unmount(): void; mounted(): boolean;
   /** A press outside the bar closes a drawer; a play that follows within three seconds calls this to bring it back (fix 2026-09-10: pressing play on a card must not lose the player's state). */
   restoreDrawer(): void;
 }
@@ -91,8 +95,8 @@ export function mountBar(doc: Document, deps: BarDeps): BarHandle {
         hasTrackLink: deps.hasLink("track"), hasReleaseLink: deps.hasLink("release"), albumDrawer: deps.albumDrawer !== false,
         album: view!.current ? deps.album?.(view!.current) ?? null : null, onPlayIn: (id) => deps.onPlayIn?.(id),
         onCommand: deps.onCommand,
-        onDrawer: (d) => { const opening = d !== "none"; const wasOpen = drawer !== "none"; if (opening) opener = d; drawer = d; closedByPress = null; paint(); if (opening) focusDrawer(); else if (wasOpen) focusPill(); if (d === "album") deps.onAlbumOpen?.(); },
-        onWishlist: deps.onWishlist, onFollow: deps.onFollow, onOpen: deps.onOpen, onQueueAll: deps.onQueueAll,
+        onDrawer: (d) => { const opening = d !== "none"; const wasOpen = drawer !== "none"; if (opening) opener = d; drawer = d; closedByPress = null; paint(); if (opening) focusDrawer(); else if (wasOpen) focusPill(); if (d === "album") deps.onAlbumOpen?.(); deps.onDrawerChange?.(d); },
+        onWishlist: deps.onWishlist, onFollow: deps.onFollow, onOpen: deps.onOpen, trackWishlisted: deps.trackWishlisted, onWishlistTrack: deps.onWishlistTrack,
       }));
       // Position ticks arrive four times a second: those render on Preact's own schedule; changes that focus or announce render at once.
       if (sync) flushSync(run); else run();
@@ -109,7 +113,7 @@ export function mountBar(doc: Document, deps: BarDeps): BarHandle {
     } catch { /* fine */ }
   };
   const onKey = (e: Event) => {
-    if ((e as KeyboardEvent).key === "Escape" && drawer !== "none") { e.stopPropagation(); drawer = "none"; closedByPress = null; paint(); focusPill(); }
+    if ((e as KeyboardEvent).key === "Escape" && drawer !== "none") { e.stopPropagation(); drawer = "none"; closedByPress = null; paint(); focusPill(); deps.onDrawerChange?.("none"); }
   };
   // A press anywhere outside the bar closes an open drawer (the grids sit under it, 005 AC-5).
   let closedByPress: { drawer: Drawer; at: number } | null = null;
@@ -118,7 +122,7 @@ export function mountBar(doc: Document, deps: BarDeps): BarHandle {
     const path = typeof e.composedPath === "function" ? e.composedPath() : [];
     if (path.includes(host)) return;
     closedByPress = { drawer, at: Date.now() };
-    drawer = "none"; paint(false);
+    drawer = "none"; paint(false); deps.onDrawerChange?.("none");
   };
 
   /** Under the cards: the measured story column, or the design's geometry when the page cannot be measured; clamped to the viewport. */
@@ -172,7 +176,8 @@ export function mountBar(doc: Document, deps: BarDeps): BarHandle {
     setWishlistPending(on) { wishlistPending = on; paint(); },
     setFollowPending(on) { followPending = on; paint(); },
     setCartPending(p) { cartPending = p; paint(); },
-    setDrawer(d) { if (!host) return; const opening = d !== "none"; if (opening) opener = d; drawer = d; closedByPress = null; paint(); if (opening) focusDrawer(); if (d === "album") deps.onAlbumOpen?.(); },
+    setDrawer(d) { if (!host) return; const opening = d !== "none"; if (opening) opener = d; drawer = d; closedByPress = null; paint(); if (opening) focusDrawer(); if (d === "album") deps.onAlbumOpen?.(); deps.onDrawerChange?.(d); },
+    drawer: () => drawer,
     restoreDrawer() {
       const c = closedByPress; closedByPress = null;
       if (!c || !host || drawer !== "none" || Date.now() - c.at > RESTORE_WINDOW_MS) return;

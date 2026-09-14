@@ -1,5 +1,5 @@
 import { BP, micro, numeric, hatch } from '../theme.js';
-import { IconMark, IconCart } from '../Glyphs/Glyphs.jsx';
+import { IconMark, IconCart, IconHeart } from '../Glyphs/Glyphs.jsx';
 import { fmt, fmtPrice } from '../theme.js';
 
 function Btn({ children, onClick, solid, pending, pressed }) {
@@ -14,9 +14,10 @@ function Btn({ children, onClick, solid, pending, pressed }) {
     }}>{children}</button>;
 }
 
-function Track({ t, current, onPlay, cart }) {
+function Track({ t, current, onPlay, cart, wish }) {
   const [h, setH] = React.useState(false);
   const [hc, setHc] = React.useState(false);
+  const [hw, setHw] = React.useState(false);
   return (
     <div onMouseEnter={() => setH(true)} onMouseLeave={() => setH(false)}
       style={{ display: 'flex', alignItems: 'center', borderTop: `1px solid ${BP.ruleInk}`, background: current ? BP.passband : (h ? 'rgba(186,117,23,0.14)' : 'transparent') }}>
@@ -26,6 +27,14 @@ function Track({ t, current, onPlay, cart }) {
         <span style={{ flexGrow: 1, minWidth: 0, font: `${current ? 500 : 400} 13px/1.35 ${BP.ui}`, color: BP.paper, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.title}</span>
         <span style={{ ...numeric, paddingRight: 4, color: current ? BP.paper : BP.onInk }}>{fmt(t.duration)}</span>
       </button>
+      {/* The track's own wishlist heart (2026-09-14: Bandcamp keeps a track under its own key). */}
+      {wish ? (
+        <button type="button" onClick={wish.onClick} aria-label={wish.label} title={wish.label} aria-pressed={wish.on ? 'true' : 'false'}
+          onMouseEnter={() => setHw(true)} onMouseLeave={() => setHw(false)}
+          style={{ width: 44, height: 44, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', border: 0, padding: 0, cursor: 'pointer', color: wish.on ? BP.ochreLight : BP.onInk, background: hw ? 'rgba(186,117,23,0.28)' : 'transparent' }}>
+          <IconHeart size={15} filled={wish.on} />
+        </button>
+      ) : null}
       {cart ? (
         <button type="button" onClick={cart.onClick} aria-label={cart.label} title={cart.label} aria-pressed={cart.on ? 'true' : undefined} aria-busy={cart.pending ? 'true' : undefined}
           onMouseEnter={() => setHc(true)} onMouseLeave={() => setHc(false)}
@@ -39,11 +48,16 @@ function Track({ t, current, onPlay, cart }) {
 
 /* The reason this drawer exists: a feed story shows one track, and you want to
    hear the other eight without leaving the page. */
-export function AlbumDrawer({ album = {}, tracks = [], currentId, columns = 2, maxHeight = 240, wishlistPending = false, following = false, followPending = false, currency, inCartIds = [], cartPendingId, onQueueAll, onWishlist, onFollow, onOpen, onPlayTrack, onCartTrack }) {
+export function AlbumDrawer({ album = {}, tracks = [], currentId, columns = 2, maxHeight = 240, wishlistPending = false, following = false, followPending = false, currency, inCartIds = [], cartPendingId, wishlistedTrackIds = [], onWishlistTrack, onWishlist, onFollow, onOpen, onPlayTrack, onCartTrack }) {
   const cartFor = (t) => {
     if (!onCartTrack || t.price == null) return null;
     const on = inCartIds.includes(t.id);
     return { on, pending: cartPendingId === t.id, label: on ? `${t.title || 'Track'} is in your cart` : `Add ${t.title || 'track'} to cart · ${fmtPrice(t.price, currency)}`, onClick: () => onCartTrack(t) };
+  };
+  const wishFor = (t) => {
+    if (!onWishlistTrack || t.id == null) return null;
+    const on = wishlistedTrackIds.includes(t.id);
+    return { on, label: on ? `${t.title || 'Track'} is in your wishlist` : `Add ${t.title || 'track'} to your wishlist`, onClick: () => onWishlistTrack(t) };
   };
   const half = Math.ceil(tracks.length / columns);
   const ordered = [];
@@ -67,11 +81,10 @@ export function AlbumDrawer({ album = {}, tracks = [], currentId, columns = 2, m
           {onOpen ? <Btn onClick={onOpen}>Open on Bandcamp</Btn> : null}
           {onFollow ? <Btn onClick={onFollow} pressed={following} pending={followPending}>{following ? 'Following' : 'Follow artist'}</Btn> : null}
           {onWishlist ? <Btn onClick={onWishlist} pending={wishlistPending}>Wishlist album</Btn> : null}
-          <Btn solid onClick={onQueueAll}>Queue all</Btn>
         </div>
       </div>
       <div style={{ padding: '0 20px 10px', display: 'grid', gridTemplateColumns: `repeat(${columns}, minmax(0,1fr))`, gap: '0 40px', maxHeight, overflowY: 'auto' }}>
-        {ordered.map((t) => <Track key={t.id ?? t.n} t={t} current={t.id === currentId} onPlay={() => onPlayTrack?.(t)} cart={cartFor(t)} />)}
+        {ordered.map((t) => <Track key={t.id ?? t.n} t={t} current={t.id === currentId} onPlay={() => onPlayTrack?.(t)} cart={cartFor(t)} wish={wishFor(t)} />)}
       </div>
     </div>
   );

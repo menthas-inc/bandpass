@@ -190,6 +190,24 @@ describe("PlayerWorker (004)", () => {
     await worker.stop();
     expect(await fakeBrowser.action.getBadgeText({})).toBe("");
   });
+  it("expand on queues the rest of the current album ahead of the run and marks it auto; expand off drops only those; a new current with expand on gets its own rest (the album drawer, 2026-09-14)", async () => {
+    const album = current(10, "a900", [track(10, 1), track(11, 2), track(12, 3)]);
+    feed.receive({ type: "play", fanId: 1, run: [runItem("a900", "a", 900, 10), runItem("t2", "t", 2, 2)], cursor: 0, current: album, streams: [stream(10), stream(11), stream(12)] });
+    await tick();
+    feed.receive({ type: "command", command: { command: "queue", item: { ...track(50), albumId: 1 } } });
+    feed.receive({ type: "command", command: { command: "expand", on: true } });
+    await tick();
+    expect(worker.view().queue.map((q) => q.trackId)).toEqual([11, 12, 50]);
+    feed.receive({ type: "command", command: { command: "expand", on: false } });
+    await tick();
+    expect(worker.view().queue.map((q) => q.trackId)).toEqual([50]);
+    feed.receive({ type: "command", command: { command: "expand", on: true } });
+    await tick();
+    off.receive({ type: "ended" });
+    await tick();
+    expect(off.last<{ stream: { trackId: number } }>("load")!.stream.trackId).toBe(11);
+    expect(worker.view().queue.map((q) => q.trackId)).toEqual([12, 50]);
+  });
   it("restores a saved record paused, marks it restored, and asks the feed for a fresh stream on resume (AC-10)", async () => {
     await fakeBrowser.storage.local.set({ [PLAYER_KEY]: { version: 1, fanId: 1, run: { items: [runItem("t1", "t", 1, 1)], cursor: 0 }, queue: [], current: current(1, "t1"), position: 33, playing: true, restored: false, updatedAt: 1 } });
     const w2 = new PlayerWorker({ ownId: OWN, ensureOffscreen: ensure, closeOffscreen: close });
