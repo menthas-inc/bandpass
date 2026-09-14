@@ -44,4 +44,12 @@ describe("startModelRelay", () => {
     const { handle } = setup();
     expect(handle({ type: "pause" })).toBe(false);
   });
+  it("with no factory given, a development build runs the model inline in the document and still relays progress and result (2026-09-14: the dev server's module worker took the extension process down)", async () => {
+    const sent: unknown[] = [];
+    const relay = startModelRelay({ postMessage: (m) => { sent.push(m); } });
+    expect(relay.handle({ type: "model", command: "generate", snapshot, settings, now: 1, seed: 1 })).toBe(true);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(sent.map((m) => (m as { type: string }).type)).toEqual(["modelProgress", "modelResult"]);
+    relay.stop();
+  });
 });

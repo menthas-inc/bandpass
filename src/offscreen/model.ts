@@ -4,6 +4,7 @@
 import * as z from "zod/mini";
 import { GenerateResultSchema, OffscreenToWorker, WorkerToOffscreen } from "../messages";
 import { writeDiag } from "../recommend/stores";
+import { runModel } from "../recommend/modelRun";
 
 function debug(message: string): void { if (import.meta.env.DEV) console.debug(`[bandpass] model relay: ${message}`); }
 
@@ -16,7 +17,18 @@ const Out = z.discriminatedUnion("type", [
   z.object({ type: z.literal("result"), result: GenerateResultSchema }),
 ]);
 
-const defaultFactory: WorkerFactory = () => new Worker(new URL("../recommend/model.worker.ts", import.meta.url), { type: "module" }) as unknown as WorkerLike;
+const workerFactory: WorkerFactory = () => new Worker(new URL("../recommend/model.worker.ts", import.meta.url), { type: "module" }) as unknown as WorkerLike;
+/* The development build runs the model in this document on a timer instead of a Worker: the module worker the dev
+   server serves took the whole extension process down on spawn (2026-09-14). The release build keeps the Worker (AC-19). */
+const inlineFactory: WorkerFactory = () => {
+  const w: WorkerLike & { alive: boolean } = {
+    alive: true, onmessage: null, onerror: null,
+    postMessage(m) { setTimeout(() => { if (!w.alive) return; try { runModel(m, (o) => { if (w.alive) w.onmessage?.({ data: o } as MessageEvent); }); } catch (e) { w.onerror?.({ message: (e as Error).message } as ErrorEvent); } }, 0); },
+    terminate() { w.alive = false; },
+  };
+  return w;
+};
+const defaultFactory: WorkerFactory = import.meta.env.DEV ? inlineFactory : workerFactory;
 
 export function startModelRelay(port: PortOut, factory: WorkerFactory = defaultFactory): { handle(m: WorkerToOffscreen): boolean; stop(): void } {
   let worker: WorkerLike | null = null;
