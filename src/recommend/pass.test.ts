@@ -110,7 +110,7 @@ describe("runPass", () => {
     expect(w.sleeps.filter((ms) => ms === 2_000).length).toBe(2);
   });
   it("stops for the hour at the budget less the reserve, before any call", async () => {
-    const { w, deps } = world({ runsInHour: 800 });
+    const { w, deps } = world({ runsInHour: SCHEDULER.hourlyBudget - SCHEDULER.passReserve });
     expect((await runPass(deps)).stopped).toBe("budget");
     expect(w.calls).toEqual([]);
   });

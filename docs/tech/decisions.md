@@ -90,6 +90,8 @@ Bandpass starts from offload's harness, not its stack: the spec cycle, the revie
 
 - ✅ **What changes inside thirty days is read again sooner (2026-09-14, the person's ask).** A quick look at the feed: six of nine stories were released 0 to 1 days ago, one was a preorder dated ahead, two were three years old. So the thirty-day caches keep three windows in `src/scheduler/config.ts`: a release in its first fourteen days, or dated ahead, reads `stale` after a day (the card draws from the entry while the feed, the marks and the recommendations ask it once more, as the projection bump already did); its buyer list expires after seven days, through a `releasedAt` stamp the collectors task takes from the release cache when it knows the release (an album's release task lands first as a rule; a list without the stamp keeps thirty); a close fan, three shared items or more, has their page asked again after seven days in the pass's refresh phase, a distant one after thirty as before. The person's own collection summary stays at six hours.
 
+- ✅ **The hourly budget is 2,000 (2026-09-14, the person's call).** Two weeks of daily passes at 1,000 an hour, five seconds apart, never met a 429 from Bandcamp; the ceiling doubles, the pace, the lease, the reserve of 200 and the first-429 stop stay. `SCHEDULER.hourlyBudget`; the pass stops at 1,800. If a rate limit ever shows in `research/`, halve it back.
+
 ## Open, in the order they block work
 
 1. ~~A narrower rail floor for smaller screens~~ Done 2026-09-08: a 216 px variant between 1423 and 1539 px (`src/rail/mount.ts`, `design/decisions.md`). The collapsed button under 1423 px stays with the designer.

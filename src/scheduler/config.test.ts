@@ -4,7 +4,7 @@ import { SCHEDULER } from "./config";
 describe("scheduler defaults (docs/tech/decisions.md, tightened for 003)", () => {
   it("pins the numbers the decision names (002 AC-10, 003 AC-13)", () => {
     expect(SCHEDULER.minIntervalMs).toBe(2_000);
-    expect(SCHEDULER.hourlyBudget).toBe(1000);
+    expect(SCHEDULER.hourlyBudget).toBe(2000); // 2026-09-14, the person's call: no rate limit observed in two weeks at 1,000
     expect(SCHEDULER.leaseMs).toBe(15_000);
     expect(SCHEDULER.maxQueue).toBe(1_500);
     expect(SCHEDULER.maxAttempts).toBe(3);

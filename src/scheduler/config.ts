@@ -6,8 +6,8 @@ export const SCHEDULER = {
   minIntervalMs: 2_000,
   /** The interval when the next task is the person's (priority 1 or better: cards on screen, the grids, a Rebuild's own asks); tweak 2026-09-09. */
   userIntervalMs: 1_000,
-  /** At most this many background requests per rolling hour, walk included. Unmeasured against Bandcamp's 429 line (decisions.md). */
-  hourlyBudget: 1000,
+  /** At most this many background requests per rolling hour, walk included. 1,000 until 2026-09-14 with no rate limit seen in two weeks of daily passes; 2,000 since, the person's call (decisions.md). */
+  hourlyBudget: 2000,
   /** A tab holds the executor lease this long; an older lease may be taken over. */
   leaseMs: 15_000,
   /** Queue cap; the lowest priority is dropped first. Fits a render cap of supporters tasks plus their albums. */
