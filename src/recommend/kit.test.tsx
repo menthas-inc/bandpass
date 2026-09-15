@@ -107,6 +107,7 @@ describe("RecCard and FanCard", () => {
     const [taste, fans] = [...container.querySelectorAll("section > div")]; // the cards are the feed section's children
     expect(taste!.textContent).toContain("Close to what you buy.");
     expect(taste!.textContent).not.toContain("supporters");
+    expect(taste!.textContent).not.toContain("supported by");
     expect(taste!.querySelector("img[src*='_42']")).toBeNull();
     expect(fans!.textContent).toContain("Fans like you bought this.");
     const reason = [...fans!.querySelectorAll("span")].find((e) => e.textContent === "more from Band · 3 fans like you")!;
@@ -289,7 +290,9 @@ describe("RecsControls and the rail's tabs", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Fans" })); expect(onChange).toHaveBeenLastCalledWith({ what: "fans", taste: 1, seed: "all" });
     fireEvent.click(screen.getByRole("radio", { name: "Adventurous" })); expect(onChange).toHaveBeenLastCalledWith({ what: "both", taste: 2, seed: "all" });
     fireEvent.click(screen.getByRole("radio", { name: "Last 30 days" })); expect(onChange).toHaveBeenLastCalledWith({ what: "both", taste: 1, seed: "30d" });
-    expect(screen.getByText("Fan pages: 1,240 · collecting buyer lists · 312 of 1,916")).toBeTruthy();
+    // 010: the counts on one line, the pass's clause on its own under it.
+    expect(screen.getByText(/^1,240 fans · /)).toBeTruthy();
+    expect(screen.getByText("collecting buyer lists · 312 of 1,916")).toBeTruthy();
     expect(screen.getByText(/Exploration wide/)).toBeTruthy();
     expect(screen.queryByRole("radiogroup", { name: "Count" })).toBeNull();
     expect(screen.queryByRole("switch", { name: "Recent" })).toBeNull();

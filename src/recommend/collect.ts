@@ -3,7 +3,7 @@
 // the moment a switch goes off. Any apex bandcamp.com tab may hold it; the pass record in storage
 // keeps it to one tab at a time. Wires the real adapters, stores and scheduler into the pass.
 import { fetchBandDetails } from "../host/band";
-import { getBand, putBand, tombstoneBand } from "./bandStore";
+import { allBandRecords, storeBand, tombstoneBand } from "./bandStore";
 import { readCollection } from "../feed/collectionCache";
 import { getCollectorsMany, putCollectors } from "../feed/collectorsStore";
 import { rememberFans, slugOf } from "../feed/fanDirectory";
@@ -73,7 +73,7 @@ export function buildPassDeps(o: { fanId: number; holder: string; signal: AbortS
     },
     followedBands: () => o.followedBands?.() ?? [],
     fetchBand: (bandId) => fetchBandDetails(bandId, now()),
-    bands: { get: (id) => getBand(id, now()), put: (b) => putBand(b, now()), tombstone: (id) => tombstoneBand(id, now()) },
+    bands: { all: () => allBandRecords(now()), put: (b) => storeBand(b, now()), tombstone: (id) => tombstoneBand(id, now()) },
     cursor: { read: () => readCursor(o.fanId), write: (c) => writeCursor(o.fanId, c) },
     scheduler: {
       claim: () => claimLease(o.holder, now()),

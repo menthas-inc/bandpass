@@ -190,7 +190,7 @@ export function RecCard({ title, artist, artUrl, itemUrl, artistUrl, avatarUrl, 
     ? <div style={{ font: HOST.meta, color: HOST.tagLabel }}>tags: {tags.map((t, i) => <React.Fragment key={t.url}>{i ? ', ' : ''}<a href={t.url} target="_blank" rel="noopener noreferrer" style={{ color: HOST.link, textDecoration: 'none' }}>{t.name}</a></React.Fragment>)}</div>
     : (footer ?? (supporters != null && !taste ? `recommended · ${n(supporters)} ${supporters === 1 ? 'supporter' : 'supporters'}` : 'recommended'));
   return (
-    <Story title={taste ? <React.Fragment><span style={{ fontWeight: 700, color: HOST.title }}>Close</span> to what you buy.</React.Fragment> : <React.Fragment><span style={{ fontWeight: 700, color: HOST.title }}>Fans like you</span> bought this.</React.Fragment>} stamp="recommended" footer={line} avatarUrl={avatarUrl} avatarHref={itemUrl} follow={follow}>
+    <Story title={taste ? <span style={{ fontWeight: 700, color: HOST.title }}>Close to what you buy.</span> : <React.Fragment><span style={{ fontWeight: 700, color: HOST.title }}>Fans like you</span> bought this.</React.Fragment>} stamp="recommended" footer={line} avatarUrl={avatarUrl} avatarHref={itemUrl} follow={follow}>
       <div style={{ display: 'flex', alignItems: 'flex-start' }}>
         <div style={{ width: HOST.art, flexShrink: 0 }}>
           <div style={{ position: 'relative', width: HOST.art, height: HOST.art, marginBottom: HOST.artGap, background: BP.rule, outline: `1px solid ${HOST.artOutline}`, outlineOffset: -1 }}>
@@ -207,7 +207,8 @@ export function RecCard({ title, artist, artUrl, itemUrl, artistUrl, avatarUrl, 
         {/* Supported by, as the host's `.collected-by`: the header, our note (the mark, the count, the reason) where
             Bandpass draws it on Bandcamp's own cards, the first thumbs at 28 px in the host's rhythm, and more... to the item. */}
         <div style={{ marginLeft: HOST.colGap, minWidth: 0, flexGrow: 1 }}>
-          <div style={{ font: HOST.deetsHeader, color: HOST.tagLabel }}>supported by</div>
+          {/* The host's header labels buyers; a card only tags back has none to label (UX review 2026-09-14). */}
+          {taste ? null : <div style={{ font: HOST.deetsHeader, color: HOST.tagLabel }}>supported by</div>}
           <div style={{ font: HOST.meta, color: HOST.cardText, marginTop: HOST.titleGap }}>
             <SupportersNote supporters={taste ? undefined : supporters} reason={reason} />
             {thumbs && thumbs.length && !taste ? (
@@ -320,9 +321,10 @@ const SEED = [{ value: 'all', label: 'All' }, { value: '30d', label: 'Last 30 da
 export function RecsControls({ settings, explore, graph, collecting = false, state = 'idle', hiddenCount = 0, built, bandsLine, onChange, onOpenOptions, onClearHidden }) {
   const set = (patch) => onChange?.({ ...settings, ...patch });
   /* `collecting` is the pass's own line ("collecting buyer lists · 312 of 1,916") or false while it rests. */
-  /* 010: the graph's bands and labels after the fan pages. */
-  const held = graph ? [graph.bands ? `${n(graph.bands)} ${graph.bands === 1 ? 'band' : 'bands'}` : null, graph.labels ? `${n(graph.labels)} ${graph.labels === 1 ? 'label' : 'labels'}` : null].filter(Boolean).map((x) => ` · ${x}`).join('') : '';
-  const status = typeof collecting === 'string' && collecting ? `Fan pages: ${n(graph?.fans ?? 0)}${held} · ${collecting}` : graph ? `Fan pages collected: ${n(graph.fans)}${held}${collecting ? ' · collecting' : ''}` : 'Nothing collected yet';
+  /* 010: what the graph holds, every count from one read ("7,975 fans · 1,030 releases · 412 bands · 96 labels"); the pass's own clause on a line of its own under it. */
+  const held = graph ? [`${n(graph.fans)} ${graph.fans === 1 ? 'fan' : 'fans'}`, `${n(graph.items)} ${graph.items === 1 ? 'release' : 'releases'}`, graph.bands ? `${n(graph.bands)} ${graph.bands === 1 ? 'band' : 'bands'}` : null, graph.labels ? `${n(graph.labels)} ${graph.labels === 1 ? 'label' : 'labels'}` : null].filter(Boolean).join(' · ') : null;
+  const status = held ?? 'Nothing collected yet';
+  const phase = typeof collecting === 'string' && collecting ? collecting : collecting ? 'collecting' : null;
   const scored = built?.score ? `Of ${n(built.score.heldOut)} purchases held back, ${n(built.score.recovered)} came back in the top ${n(built.score.k)}` : null;
   return (
     <div role="group" aria-label="Build the recommendations" data-bandpass-row="recs-controls" style={{ padding: '4px 11px 8px', borderBottom: RULE(), fontFamily: BP.ui }}>
@@ -347,6 +349,7 @@ export function RecsControls({ settings, explore, graph, collecting = false, sta
         <Action onClick={onOpenOptions}>change</Action>
       </div>
       <div style={text(400, 12, BP.muted)}>{state === 'generating' ? 'Building the feed…' : state === 'failed' ? 'Could not build. Try again' : status}</div>
+      {phase && state !== 'generating' ? <div style={text(400, 12, BP.muted)}>{phase}</div> : null}
       {bandsLine ? <div style={text(400, 12, BP.muted)}>{bandsLine}</div> : null}
       {hiddenCount ? (
         <div style={{ ...text(400, 12, BP.muted), display: 'flex', alignItems: 'center', gap: 6 }}>

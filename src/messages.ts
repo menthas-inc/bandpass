@@ -198,7 +198,7 @@ export const WorkerToFeed = z.discriminatedUnion("type", [
   z.object({ type: z.literal("position"), position: z.number(), buffered: z.number(), duration: z.number() }),
   z.object({ type: z.literal("needItem"), key: StoryKey, itemType: ItemType, id: Id, bandId: Id, startTrackId: Id }),
   // 009
-  z.object({ type: z.literal("graph"), requestId: Id, fetchStates: z.optional(z.array(FetchRowSchema)), fans: z.optional(z.array(z.object({ fanId: Id, shared: z.number(), fetchedAt: z.number(), source: z.union([z.literal("buyers"), z.literal("followed")]) }))), counts: z.optional(z.object({ fans: Id, items: Id })), /** 010: the bands fans like you buy from, by weight. */ bands: z.optional(z.array(z.object({ bandId: Id, weight: z.number() })).check(z.maxLength(200))) }),
+  z.object({ type: z.literal("graph"), requestId: Id, fetchStates: z.optional(z.array(FetchRowSchema)), fans: z.optional(z.array(z.object({ fanId: Id, shared: z.number(), fetchedAt: z.number(), source: z.union([z.literal("buyers"), z.literal("followed")]) }))), counts: z.optional(z.object({ fans: Id, items: Id, /** 010: cached discographies held. */ bands: z.optional(Id) })), /** 010: the bands fans like you buy from, by weight. */ bands: z.optional(z.array(z.object({ bandId: Id, weight: z.number() })).check(z.maxLength(200))) }),
   z.object({ type: z.literal("generateState"), state: GenerateState, progress: z.optional(z.object({ done: Id, of: Id })) }),
   z.object({ type: z.literal("forgotten"), bytes: z.number() }),
 ]);

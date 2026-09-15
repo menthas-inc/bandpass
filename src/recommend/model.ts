@@ -176,7 +176,6 @@ function bandModel(s: Snapshot, g: Graph, seedKeys: string[], exclude: Set<strin
   const w = windowOf(settings.seed);
   const recentMonth = w !== null ? monthFloor(now - w) : null;
   const bandOf = (key: string, fallback: number): number => s.items[key]?.bandId || fallback;
-  const releasedAt = new Map<string, number | null>();
   const candidates = new Map<string, { bandId: number; via: number | null }>();
   for (const { f, c } of fans) for (const i of f.items) {
     if (exclude.has(i.key) || c <= 0) continue;
@@ -185,20 +184,21 @@ function bandModel(s: Snapshot, g: Graph, seedKeys: string[], exclude: Set<strin
   }
   for (const b of Object.values(s.bands ?? {})) for (const r of b.releases) {
     if (exclude.has(r.key)) continue;
-    releasedAt.set(r.key, r.releasedAt);
     if (recentMonth !== null && (r.releasedAt === null || r.releasedAt < now - w!)) continue;
     if (!candidates.has(r.key)) candidates.set(r.key, { bandId: bandOf(r.key, b.id), via: null });
   }
   // The score: the band's weight, the label's, the tags' affinity, and the walk as a bonus on the band term's scale.
-  const bandMax = Math.max(0, ...bandW.values());
-  const walkMax = Math.max(0, ...walkScore.values());
-  const ownedTags = new Map<string, number>(); for (const k of [...s.owned, ...s.wished]) for (const t of new Set(s.tags?.[k] ?? [])) ownedTags.set(t, (ownedTags.get(t) ?? 0) + 1);
+  let bandMax = 0; for (const v of bandW.values()) if (v > bandMax) bandMax = v;
+  let walkMax = 0; for (const v of walkScore.values()) if (v > walkMax) walkMax = v;
+  // Which of the person's items carry each tag, so the tags form counts distinct items (UX review 2026-09-14).
+  const ownedByTag = new Map<string, Set<string>>(); for (const k of [...s.owned, ...s.wished]) for (const t of new Set(s.tags?.[k] ?? [])) { const set = ownedByTag.get(t) ?? new Set<string>(); set.add(k); ownedByTag.set(t, set); }
   const scored: Array<{ key: string; score: number; bandId: number; via: number | null; tagItems: number }> = [];
   for (const [key, c] of candidates) {
     let score = bandW.get(c.bandId) ?? 0;
     const label = s.labels?.[key]; if (label) score += labelW.get(label) ?? 0;
-    let tagAff = 0, tagItems = 0;
-    for (const t of new Set(s.tags?.[key] ?? [])) { const p = person.tags.get(t); if (p) { tagAff += p; tagItems += ownedTags.get(t) ?? 0; } }
+    let tagAff = 0; const tagged = new Set<string>();
+    for (const t of new Set(s.tags?.[key] ?? [])) { const p = person.tags.get(t); if (p) { tagAff += p; for (const k of ownedByTag.get(t) ?? []) tagged.add(k); } }
+    const tagItems = tagged.size;
     score += tagAff;
     const walk = walkScore.get(key) ?? 0;
     if (walk > 0 && walkMax > 0) score += 0.5 * bandMax * (walk / walkMax);
@@ -222,8 +222,9 @@ function bandModel(s: Snapshot, g: Graph, seedKeys: string[], exclude: Set<strin
     const name = (s.bands?.[String(x.bandId)]?.name || ownBandName.get(x.bandId) || "").slice(0, NAME_MAX);
     const label = s.labels?.[x.key];
     const labelName = label !== undefined ? (s.bands?.[String(label)]?.name ?? "").slice(0, NAME_MAX) : "";
-    const why: Reason = name ? { form: "band", name, fans: closeFansPerBand.get(x.bandId) ?? 0 }
-      : labelName ? { form: "label", name: labelName, fans: closeFansPerLabel.get(label!) ?? 0 }
+    // The form follows the term that carried the score (UX review 2026-09-14): a band only when its weight is above zero, a label likewise, then the walk, then the tags.
+    const why: Reason = name && (bandW.get(x.bandId) ?? 0) > 0 ? { form: "band", name, fans: closeFansPerBand.get(x.bandId) ?? 0 }
+      : labelName && (labelW.get(label!) ?? 0) > 0 ? { form: "label", name: labelName, fans: closeFansPerLabel.get(label!) ?? 0 }
       : r.neighbours > 0 ? { form: "walk", fans: r.neighbours }
       : { form: "tags", items: x.tagItems };
     return { key: x.key, score: x.score, ...r, bandId: x.bandId, reason: why };
@@ -236,6 +237,7 @@ function bandModel(s: Snapshot, g: Graph, seedKeys: string[], exclude: Set<strin
     if (c <= 0 || skip.has(f.fanId)) continue;
     let bands = 0; for (const b of bag.bands.keys()) if (person.bands.has(b)) bands++;
     let labels = 0; for (const l of bag.labels.keys()) if (person.labels.has(l)) labels++;
+    if (bands === 0 && labels === 0) continue; // tags alone make no fan like you (What 7)
     // Shared: over everything the graph knows the fan bought (their page and the seeds' lists); unowned: their page alone.
     const gi = g.fanIndex.get(f.fanId);
     let shared = 0, unowned = 0;

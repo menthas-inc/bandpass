@@ -109,7 +109,7 @@ export class RecommendHub {
     if (m.kind === "fetchStates") out.fetchStates = await s.allFetches();
     else if (m.kind === "fans") out.fans = (await s.allFans()).map((f) => ({ fanId: f.fanId, shared: f.shared, fetchedAt: f.fetchedAt, source: f.source }));
     else if (m.kind === "bands") out.bands = await this.neighbourBands(s);
-    else out.counts = await s.counts();
+    else { const c = await s.counts(); out.counts = { ...c, bands: (await allBands(this.d.now())).size }; }
     try { port.postMessage(out); } catch { /* tab gone */ }
   }
   /** 010: the bands fans like you buy from, weighted by those fans' shared items; the pass asks their discographies after the fan pages. */
@@ -184,7 +184,7 @@ export class RecommendHub {
       const i = items.get(r.key);
       // The larger of the item store's count (a fan page's, often 0) and the buyer list's total (usability run 2, 2026-09-14).
       const supporters = (await getCollectors(r.key, this.d.now()).catch(() => null))?.total ?? 0;
-      if (i) return { ...r, item: { type: i.type, id: i.id, bandId: i.bandId, artId: i.artId, title: i.title, artist: i.artist, supporters: Math.max(i.supporters, supporters), ...(i.source ? { source: i.source } : {}) } };
+      if (i) return { ...r, item: { type: i.type, id: i.id, bandId: i.bandId, artId: i.artId, title: i.title, artist: i.artist, supporters: Math.max(i.supporters, supporters), ...(i.source ? { source: i.source } : {}), ...(i.releasedAt !== undefined ? { releasedAt: i.releasedAt } : {}) } };
       const rel = await getRelease(r.key, this.d.now()).catch(() => null);
       if (rel) return { ...r, item: { type: rel.type, id: rel.id, bandId: rel.bandId, artId: rel.artId, title: rel.title, artist: rel.artist, supporters } };
       const w = walked.get(r.key);
@@ -216,7 +216,7 @@ export class RecommendHub {
     try {
       const all = await browser.storage.local.get(null);
       // The buyer lists too: the pass is what filled them (security review 2026-09-10 night; AC-5 promises every key of the feature).
-      const keys = Object.keys(all).filter((k) => k.startsWith("recommend:") || k.startsWith("collectors:") || k === "ratelimit" || k === "pass");
+      const keys = Object.keys(all).filter((k) => k.startsWith("recommend:") || k.startsWith("collectors:") || k.startsWith("band:") || k === "ratelimit" || k === "pass");
       for (const k of keys) bytes += k.length + JSON.stringify(all[k] ?? null).length;
       if (keys.length) await browser.storage.local.remove(keys);
     } catch (e) { debug(`forget keys failed: ${(e as Error).name}`); }

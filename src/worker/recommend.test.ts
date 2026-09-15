@@ -99,6 +99,7 @@ describe("RecommendHub", () => {
     await fakeBrowser.storage.local.set({ "recommend:result:9": { v: 1 }, "recommend:negatives:9": { writtenAt: 1, items: [], fans: [] }, "recommend:pass:9": { phase: "fans" }, ratelimit: { events: [] }, pass: { holder: "x" }, "collectors:aA": { fanIds: [1] }, settings: { enabled: true, background: true, recommend: true, recommendExplore: "wide" } });
     hub.track({ kind: "seen", key: "aA" }); hub.track({ kind: "tick", key: "aA", position: 5 }); hub.track({ kind: "ended", key: "aA" });
     await hub.idle();
+    await fakeBrowser.storage.local.set({ "band:77": { v: 2, checkedAt: NOW, newestAt: null, name: "B", kind: "artist", count: 0, releases: [] } }); // 010: the band cache goes with the rest
     hub.onFeed(p, { type: "forget" });
     await hub.idle();
     expect(await store.allFans()).toEqual([]); expect(await store.allItems()).toEqual([]); expect(await store.allFetches()).toEqual([]); expect(await store.listens(0)).toEqual([]);
@@ -108,6 +109,7 @@ describe("RecommendHub", () => {
     expect(all["collectors:aA"]).toBeUndefined(); // the buyer lists go too (security review 2026-09-10 night)
     expect(feeds.at(-1)).toMatchObject({ type: "forgotten" });
     expect((feeds.at(-1) as { bytes: number }).bytes).toBeGreaterThan(0);
+    expect((await fakeBrowser.storage.local.get("band:77"))["band:77"]).toBeUndefined();
   });
   it("sweeps to the budget after a write", async () => {
     hub = new RecommendHub({ store: async () => store, toOffscreen: async (m) => { off.push(m); }, broadcastFeeds: (m) => { feeds.push(m); }, now: () => NOW, budgetBytes: 150, sweepEvery: 1 });

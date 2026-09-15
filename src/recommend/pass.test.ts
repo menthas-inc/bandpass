@@ -47,7 +47,7 @@ function world(over: Partial<{ collectors: Record<string, number[]>; pages: Reco
     followedBands: () => over.followedBands ?? [],
     fetchBand: async (bandId) => { w.calls.push(`band:${bandId}`); const r = over.bandAnswers?.[bandId]; return r ?? ok({ id: bandId, name: `Band ${bandId}`, kind: "artist", dropped: 0, releases: [{ key: `a${bandId}9`, type: "a", title: `T${bandId}`, artist: `Band ${bandId}`, artId: 1, bandId, releasedAt: NOW - DAY }] }); },
     bands: {
-      get: async (bandId) => { if (over.bands && bandId in over.bands) return over.bands[bandId] ?? null; return over.bandsStale ? null : { id: bandId, checkedAt: NOW, newestAt: NOW - DAY, name: "x", kind: "artist", releases: [] }; },
+      all: async () => { const m = new Map<number, BandRecord>(); for (const [k, v] of Object.entries(over.bands ?? {})) if (v) m.set(Number(k), v); if (!over.bandsStale) for (const b of [4, 1, 2, 3, 5, 6, 11, 55, 66, 77, 80, 90]) if (!m.has(b) && !(over.bands && b in over.bands)) m.set(b, { id: b, checkedAt: NOW, newestAt: NOW - DAY, name: "x", kind: "artist", releases: [] }); return m; },
       put: async (b) => { w.bandsPut.push(b.id); },
       tombstone: async (bandId) => { w.tombstones.push(bandId); },
     },

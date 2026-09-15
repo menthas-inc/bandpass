@@ -70,6 +70,28 @@
    "band_id": 1349082205
   },
   {
+   "item_id": 9000000005,
+   "item_type": "album",
+   "artist_name": null,
+   "band_name": "Chat Pile",
+   "title": "No band id",
+   "art_id": 7,
+   "release_date": "31 Oct 2024 00:00:00 GMT",
+   "is_purchasable": true,
+   "band_id": null
+  },
+  {
+   "item_id": 9000000006,
+   "item_type": "track",
+   "artist_name": null,
+   "band_name": "Chat Pile",
+   "title": "Bad date",
+   "art_id": 8,
+   "release_date": "not a date",
+   "is_purchasable": true,
+   "band_id": 1349082205
+  },
+  {
    "item_id": 9000000003,
    "item_type": "album",
    "artist_name": "portrayal of guilt / Chat Pile",

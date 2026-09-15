@@ -7,7 +7,7 @@ Run with `/usability-test 010-band-recommendations` on the live feed, the extens
 **Person:** a fan with a large collection and a day of collecting behind them.
 **Starts at:** the feed, the Recommendations tab.
 **Wants to:** see why each card is there.
-**Done when:** the top twenty draw from several bands and several fans; the reasons read "more from <band> · 3 fans like you", "on <label> · 4 fans like you", "3 fans like you" or "Shares tags with 12 of yours"; no two adjacent cards carry the same fan count for the same reason form; a name clips with an ellipsis and the count stays whole.
+**Done when:** the top twenty draw from several bands and several fans; the reasons read "more from <band> · 3 fans like you", "on <label> · 4 fans like you", "3 fans like you" or "Shares tags with 12 of yours"; no two adjacent cards carry the same fan count for the same reason form; a long name wraps under the count rather than pushing it out, and the count stays whole.
 **Watch for:** a band name that reads as a fan's name; a reason that wraps under the count; whether a person tries to click the name.
 
 ## S2 · A tag-only card beside fan-backed ones

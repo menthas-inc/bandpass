@@ -53,11 +53,12 @@ Ordered. Each task names the failing test it starts with (QUAL-3), the acceptanc
 
 ## Reviews and usability
 
-- [ ] **R1** `code-reviewer`, `host-page-reviewer`, `security-reviewer`, `ux-reviewer` on the diff; resolve or defer each finding here.
+- [x] **R1** The four reviews (2026-09-14): resolved Forget and eviction, the error envelope and the optional discography, the spread max, one band read per run, no buyer list for a future date, the form by the term that scored, fans needing band or label overlap, distinct tag items, the copy (band-form fans "buy from them", the fan line's verb, grouped counts, the leading capital, the cap line from the oldest call, "Tracks and price load when played", no header on a tags-only card, the note's alignment), the fixture cases; deferred as listed under Open after the build.
 - [ ] **U1** `docs/usability/010-band-recommendations.md`, five scenarios, run with `/usability-test` before close. QUAL-4.
 
 ## Open after the build
 
+- From the build reviews (2026-09-14): the pass's neighbour order comes from the hub's proxy (fans' shared counts over their items' bands), not the model's `neighbourBands` list, which is computed and dropped; the fan-page interleave in `pass.ts` is a literal beside `bandInterleave`; `bandStore.readAll` falls back to `storage.local.get(null)` on Chrome below 130 (as the collectors store does); "on <label>" renders only when the label also sells (its own band id in the store), since labels are never called by `label_id`.
 - M8's second half: a recorded snapshot of the person's graph (counts and keys, names replaced) cut into `src/recommend/__fixtures__/`, and the diversity assertion on it (AC-3). Needs an export path from the worker.
 
 - The dual run's expiry: the next spec after the person's call on the walk.

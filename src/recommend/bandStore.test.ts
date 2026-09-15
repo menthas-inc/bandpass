@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { SCHEDULER } from "../scheduler/config";
-import { allBands, bandFresh, evictBands, getBand, putBand, tombstoneBand } from "./bandStore";
+import { allBands, bandFresh, evictBands, getBand, putBand, storeBand, tombstoneBand } from "./bandStore";
 import type { BandDetails } from "../host/band";
 
 const DAY = 86_400_000;
@@ -41,5 +41,10 @@ describe("bandStore", () => {
     expect((await getBand(5, NOW + 10))?.releases.length).toBe(3);
     const all = await allBands(NOW + 10);
     expect([...all.keys()].sort()).toEqual([3, 4, 5]);
+  });
+  it("storeBand writes and sweeps: past the cap the least recently checked record collapses (security review 2026-09-14: eviction had no caller)", async () => {
+    for (let i = 1; i <= 4; i++) await storeBand(band(i, NOW - DAY), NOW + i, { cap: 3 });
+    expect((await getBand(1, NOW + 10))?.evicted).toBe(true);
+    expect((await getBand(4, NOW + 10))?.releases.length).toBe(3);
   });
 });

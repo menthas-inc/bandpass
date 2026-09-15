@@ -13,13 +13,15 @@ describe("projectBandDetails", () => {
     expect(b).not.toBeNull();
     expect(b.id).toBe(1349082205); expect(b.name).toBe("Chat Pile"); expect(b.kind).toBe("artist");
     const keys = b.releases.map((r) => r.key);
-    expect(keys).toEqual(["a9000000001", "a3543734916", "a2588797310", "a3437885499", "a9000000003", "t4005633845", "a2574594439", "a9000000002"]);
+    expect(keys).toEqual(["a9000000001", "a3543734916", "a2588797310", "a3437885499", "a9000000003", "a9000000005", "t4005633845", "a2574594439", "a9000000002", "t9000000006"]);
+    expect(b.releases.find((r) => r.key === "a9000000005")!.bandId).toBe(1349082205); // a null band_id falls back to the queried band
+    expect(b.releases.find((r) => r.key === "t9000000006")!.releasedAt).toBeNull(); // a malformed date
     expect(b.releases[1]!.artist).toBe("Chat Pile");
     expect(b.releases[3]!.artist).toBe("Chat Pile & Hayden Pedigo");
     expect(b.releases[0]!.releasedAt).toBe(Date.UTC(2027, 11, 25));
     expect(b.releases.at(-1)!.releasedAt).toBeNull();
     expect(b.releases[4]!.bandId).toBe(4005633845);
-    expect(b.releases[0]!.artId).toBe(0); expect(b.releases.at(-1)!.artId).toBe(0);
+    expect(b.releases[0]!.artId).toBe(0); expect(b.releases.find((r) => r.key === "a9000000002")!.artId).toBe(0); // art_id 0 and null both read as 0
     expect(b.releases.some((r) => r.title === "Odd")).toBe(false);
     expect(b.dropped).toBe(1);
   });
@@ -39,7 +41,8 @@ describe("projectBandDetails", () => {
     expect(Object.keys(b.releases[1]!).sort()).toEqual(["artId", "artist", "bandId", "key", "releasedAt", "title", "type"]);
   });
   it("refuses a shape it does not know, an id mismatch and a missing discography", () => {
-    expect(projectBandDetails({ id: 1349082205, name: "x" }, 1349082205, NOW)).toBeNull();
+    // A missing discography is an empty record of unknown kind (a label hosting nothing), not a shape failure.
+    expect(projectBandDetails({ id: 1349082205, name: "x" }, 1349082205, NOW)).toEqual({ id: 1349082205, name: "x", kind: "unknown", releases: [], dropped: 0 });
     expect(projectBandDetails(fx("band-details.json"), 999, NOW)).toBeNull();
     expect(projectBandDetails("nope", 1349082205, NOW)).toBeNull();
   });
@@ -55,7 +58,10 @@ describe("fetchBandDetails", () => {
     expect(r.ok && r.value.name).toBe("Chat Pile");
     spy.mockResolvedValueOnce({ ok: false, failure: { kind: "http", status: 404 } });
     expect(await fetchBandDetails(1, NOW)).toEqual({ ok: false, failure: { kind: "http", status: 404 } });
+    // The error envelope comes with a 200: a gone band, for the pass to tombstone.
     spy.mockResolvedValueOnce({ ok: true, value: fx("band-details-404.json") });
+    expect(await fetchBandDetails(1, NOW)).toEqual({ ok: false, failure: { kind: "http", status: 404 } });
+    spy.mockResolvedValueOnce({ ok: true, value: { id: 1, name: "x", discography: "nope" } });
     expect(await fetchBandDetails(1, NOW)).toEqual({ ok: false, failure: { kind: "shape" } });
     spy.mockRestore();
   });

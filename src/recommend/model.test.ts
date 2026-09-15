@@ -221,6 +221,10 @@ describe("010: the band model", () => {
     const r = generate(s, base, { now: NOW, seed: 1 });
     expect(r.score).toEqual({ heldOut: 1, recovered: 0, k: 100, walk: { heldOut: 1, recovered: expect.any(Number), k: 100 } });
     expect(JSON.stringify(r.score)).not.toMatch(/a9\d/);
+    // The label half: two held purchases on different bands but one label take every item of that label out of the profile too.
+    const l = bands({ owned, purchasedAt: Object.fromEntries(owned.map((k) => [k, NOW])), bandIds: Object.fromEntries(owned.map((k, i) => [k, 900 + i])), labels: Object.fromEntries(owned.map((k) => [k, 7000])), buyers: Object.fromEntries(owned.map((k) => [k, [1]])) });
+    for (const k of owned) l.items[k] = bitem(k, 900 + Number(k.slice(2)));
+    expect(generate(l, base, { now: NOW, seed: 1 }).score).toMatchObject({ heldOut: 1, recovered: 0 });
   });
   it("M8: a sparse collection (ten items, no shared item with any fan, one cached discography) still yields recommendations with reasons", () => {
     const owned = Array.from({ length: 10 }, (_, i) => `a8${i}`);

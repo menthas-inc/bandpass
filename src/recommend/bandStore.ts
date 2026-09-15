@@ -39,6 +39,12 @@ export async function putBand(b: BandDetails, now = Date.now()): Promise<void> {
   try { await browser.storage.local.set({ [key(b.id)]: entry }); } catch { /* the next pass asks again */ }
 }
 
+/** A write followed by the sweep, the pass's way in: the store stays under its cap and budget (security review 2026-09-14). */
+export async function storeBand(b: BandDetails, now = Date.now(), o: { cap?: number; budgetBytes?: number } = {}): Promise<void> {
+  await putBand(b, now);
+  await evictBands(now, o);
+}
+
 export async function tombstoneBand(id: number, now = Date.now()): Promise<void> {
   try { await browser.storage.local.set({ [key(id)]: { v: 2, checkedAt: now, newestAt: null, gone: true } satisfies z.infer<typeof Entry> }); } catch { /* fine */ }
 }
@@ -54,6 +60,14 @@ async function readAll(): Promise<Array<[number, z.infer<typeof Entry>]>> {
     const id = Number(k.slice(PREFIX.length)); const p = Entry.safeParse(v);
     if (Number.isInteger(id) && p.success) out.push([id, p.data]);
   }
+  return out;
+}
+
+/** Every record, tombstones and check records included: the pass's freshness map, one read per run. */
+export async function allBandRecords(_now = Date.now()): Promise<Map<number, BandRecord>> {
+  void _now;
+  const out = new Map<number, BandRecord>();
+  try { for (const [id, e] of await readAll()) out.set(id, fromEntry(id, e)); } catch { /* empty */ }
   return out;
 }
 

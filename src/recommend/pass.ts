@@ -35,7 +35,7 @@ export interface PassDeps {
   /** 010: the band phase. The person's followed bands as the page knows them (a partial map); a discography call; the band store. */
   followedBands(): number[];
   fetchBand(bandId: number): Promise<Result<BandDetails>>;
-  bands: { get(bandId: number): Promise<BandRecord | null>; put(b: BandDetails): Promise<void>; tombstone(bandId: number): Promise<void> };
+  bands: { /** Every record, tombstones and check records included, read once per run. */ all(): Promise<Map<number, BandRecord>>; put(b: BandDetails): Promise<void>; tombstone(bandId: number): Promise<void> };
   graph: { fetchStates(): Promise<FetchRow[]>; fans(): Promise<Array<{ fanId: number; shared: number; fetchedAt: number; source: "buyers" | "followed" }>>; /** 010: the bands fans like you buy from, by weight. */ neighbourBands(): Promise<Array<{ bandId: number; weight: number }>>; write(m: GraphWrite): Promise<void> };
   cursor: { read(): Promise<PassCursor | null>; write(c: PassCursor): Promise<void> };
   scheduler: { claim(): Promise<boolean>; release(): Promise<void>; runsInHour(): Promise<number>; recordRun(): Promise<void>; /** 010: the rolling day of band calls. */ bandCallsToday(): Promise<number>; recordBandCall(): Promise<void>; recordFailure(f: Failure): Promise<void>; nextRunAt(): Promise<number>; /** Tasks waiting in the shared queue: on-screen work goes first (AC-2). */ queued(): Promise<number> };
@@ -102,9 +102,11 @@ export async function runPass(d: PassDeps): Promise<PassResult> {
   const ownQueue = [...ownBands.filter((b) => !followedSet.has(b)), ...ownBands.filter((b) => followedSet.has(b))];
   let neighbourQueue: number[] | null = null;
   const bandAllowed = async (): Promise<boolean> => { if (bandsCapped) return false; if ((await d.scheduler.bandCallsToday()) >= SCHEDULER.bandDailyCap) { bandsCapped = true; return false; } return true; };
-  const askable = async (bandId: number): Promise<boolean> => { if (bandsDone.has(bandId)) return false; const r = await d.bands.get(bandId); return !(r && bandFresh(r, d.now())); };
+  // One read of the band records per run (host-page review 2026-09-14: a read per candidate per planning step); a put or a tombstone updates the map.
+  const bandRecords = await d.bands.all();
+  const askable = (bandId: number): boolean => { if (bandsDone.has(bandId)) return false; const r = bandRecords.get(bandId); return !(r && bandFresh(r, d.now())); };
   const nextBand = async (queue: number[], own: boolean, unfollowedOnly = false): Promise<Unit | null> => {
-    for (const b of queue) { if (unfollowedOnly && followedSet.has(b)) continue; if (await askable(b)) return { kind: "band", bandId: b, own }; }
+    for (const b of queue) { if (unfollowedOnly && followedSet.has(b)) continue; if (askable(b)) return { kind: "band", bandId: b, own }; }
     return null;
   };
   // The buyer lists of the seeds and the engaged items, read once per run and refreshed after each list lands.
@@ -209,11 +211,12 @@ export async function runPass(d: PassDeps): Promise<PassResult> {
         bandsDone.add(unit.bandId); cursor.bandsDone = [...bandsDone];
         if (!r.ok) {
           // A band that is gone is a tombstone, never a count toward "changed"; anything else is the pass's usual failure.
-          if (r.failure.kind === "http" && (r.failure.status === 404 || r.failure.status === 410)) await d.bands.tombstone(unit.bandId); else failure = r.failure;
+          if (r.failure.kind === "http" && (r.failure.status === 404 || r.failure.status === 410)) { await d.bands.tombstone(unit.bandId); bandRecords.set(unit.bandId, { id: unit.bandId, checkedAt: d.now(), newestAt: null, name: "", kind: "unknown", gone: true, releases: [] }); } else failure = r.failure;
         } else {
           shape[unit.kind] = 0;
           await d.bands.put(r.value);
           const now = d.now();
+          bandRecords.set(unit.bandId, { id: unit.bandId, checkedAt: now, newestAt: r.value.releases.reduce<number | null>((m, x) => (x.releasedAt !== null && (m === null || x.releasedAt > m) ? x.releasedAt : m), null), name: r.value.name, kind: r.value.kind, releases: [] });
           if (r.value.releases.length) await d.graph.write({ items: r.value.releases.map((x) => ({ key: x.key, type: x.type, id: Number(x.key.slice(1)) || 0, bandId: x.bandId, artId: x.artId, title: x.title, artist: x.artist, supporters: 0, ...(x.releasedAt !== null ? { releasedAt: x.releasedAt } : {}), seenAt: now, source: "band" as const })) });
         }
       } else if (unit.kind === "following") {
