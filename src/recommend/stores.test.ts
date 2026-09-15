@@ -63,7 +63,7 @@ describe("recommend stores", () => {
 describe("the tab record and the pass's progress (2026-09-10 rework)", () => {
   beforeEach(() => fakeBrowser.reset());
   it("ui: defaults to the feed tab with no filters, round-trips, and reads a malformed record as the default", async () => {
-    expect(await readUi(9)).toEqual({ tab: "feed", unheard: false, purchasable: false, albumsOnly: false });
+    expect(await readUi(9)).toEqual({ tab: "feed", unheard: false, purchasable: false, albumsOnly: false, newToMe: false });
     await writeUi(9, { tab: "recs", unheard: true, purchasable: false, albumsOnly: true });
     expect(await readUi(9)).toMatchObject({ tab: "recs", unheard: true, albumsOnly: true });
     await fakeBrowser.storage.local.set({ "recommend:ui:9": { tab: "nope" } });

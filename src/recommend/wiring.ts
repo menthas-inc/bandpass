@@ -125,6 +125,8 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   let negatives: { items: string[]; fans: number[] } = { items: [], fans: [] };
   let seen: Seen = {};
   let wishlisted = new Set<string>(); let owned = new Set<string>();
+  /** The bands the person buys from (the collection summary's band ids), for the New to me filter (2026-09-15). */
+  let ownBands = new Set<number>();
   const releases = new Map<string, Release & { stale?: boolean }>();
   let genState: GenerateState["state"] | "idle" = "idle"; let progress: { done: number; of: number } | undefined;
   let panelSettings: GenerateSettings = DEFAULT_SETTINGS;
@@ -163,6 +165,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     if (!r.item || negatives.items.includes(r.key)) return false;
     if (ui.unheard && seen[r.key] !== undefined) return false;
     if (ui.albumsOnly && r.item.type !== "a") return false;
+    if (ui.newToMe && !newToMe(r)) return false;
     if (ui.purchasable) { const rel = releases.get(r.key); if (rel && rel.purchasable === false) return false; }
     return true;
   };
@@ -188,6 +191,8 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     if (playingNow() === key) { clearPending(); d.pause(); render(); return; }
     markPending(key); render(); start();
   };
+  /** New to me: a release by a band the person neither buys from nor follows (2026-09-15, the person's ask). */
+  const newToMe = (r: Rel): boolean => !(r.item?.bandId && (ownBands.has(r.item.bandId) || d.bandFollowed(r.item.bandId)));
   const shownItems = () => mixed().slice(0, PAGE * page);
 
   const askReleases = () => {
@@ -377,9 +382,9 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
       applyDisabled: false,
       ...(active && undo ? { undo: { label: undo.label, onUndo: () => { void undo?.run(); } } } : {}),
       ...(active && genState === "running" ? { scanning: { label: "Building", done: progress?.done ?? 0, of: progress?.of ?? 1 } } : {}),
-      onApply: build, onCancel: () => d.client.cancel(), onReset: () => { panelSettings = DEFAULT_SETTINGS; setUi({ unheard: false, purchasable: false, albumsOnly: false }); },
-      filters: active ? [{ id: "purchasable", label: "Purchasable", count: count((r) => releases.get(r.key)?.purchasable !== false), on: ui.purchasable }, { id: "albumsOnly", label: "Albums only", count: count((r) => r.item!.type === "a"), on: ui.albumsOnly }] : [],
-      onFilter: (id, on) => { if (id === "purchasable" || id === "albumsOnly") setUi({ [id]: on }); },
+      onApply: build, onCancel: () => d.client.cancel(), onReset: () => { panelSettings = DEFAULT_SETTINGS; setUi({ unheard: false, purchasable: false, albumsOnly: false, newToMe: false }); },
+      filters: active ? [{ id: "purchasable", label: "Purchasable", count: count((r) => releases.get(r.key)?.purchasable !== false), on: ui.purchasable }, { id: "albumsOnly", label: "Albums only", count: count((r) => r.item!.type === "a"), on: ui.albumsOnly }, { id: "newToMe", label: "New to me", count: count(newToMe), on: ui.newToMe ?? false }] : [],
+      onFilter: (id, on) => { if (id === "purchasable" || id === "albumsOnly" || id === "newToMe") setUi({ [id]: on }); },
       newOnly: ui.unheard, newCount: count((r) => seen[r.key] === undefined), onNewOnly: (on) => setUi({ unheard: on }),
       shown: all.length, total: (record?.releases.filter((r) => r.item).length ?? 0) + (record?.fans.length ?? 0), dirty: dirty(),
     };
@@ -431,7 +436,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   void getSettings().then(async (s) => {
     settings = s; ui = await readUi(d.fanId); if (!on()) ui = { ...ui, tab: "feed" };
     try { seen = await d.seen(); } catch { /* none */ }
-    try { const { collection } = await import("../feed/collectionCache"); const c = await collection(d.fanId); if (c) { wishlisted = new Set(c.wishlisted); owned = new Set(c.owned); for (const id of c.following) following.set(id, { on: true, busy: false }); } } catch { /* none */ }
+    try { const { collection } = await import("../feed/collectionCache"); const c = await collection(d.fanId); if (c) { wishlisted = new Set(c.wishlisted); owned = new Set(c.owned); ownBands = new Set(Object.values(c.bandIds ?? {})); for (const id of c.following) following.set(id, { on: true, busy: false }); } } catch { /* none */ }
     await reload();
     refreshDriver(); if (recsActive()) { refreshStatus(); readCounts(); }
     if (recsActive() && stale()) build();

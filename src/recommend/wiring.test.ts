@@ -93,7 +93,7 @@ describe("startRecommend", () => {
     expect(root().innerHTML).not.toMatch(/2000001|2000002|"a1"|data-key/);
     const slice = handle.rail();
     expect(slice.tabs?.active).toBe("recs"); expect(slice.recsActive).toBe(true); expect(slice.applyLabel).toBe("Build feed"); expect(slice.accent).not.toBeNull();
-    expect(slice.filters.map((f) => f.id)).toEqual(["purchasable", "albumsOnly"]);
+    expect(slice.filters.map((f) => f.id)).toEqual(["purchasable", "albumsOnly", "newToMe"]);
     expect(slice.shown).toBe(33); expect(slice.total).toBe(33);
   });
   it("the sentinel pages twenty more, and the end says so", async () => {
@@ -416,6 +416,23 @@ describe("010: the tab", () => {
     // The name is text, never a link, never in an attribute (009 AC-18).
     const reasonEl = [...root().querySelectorAll("span")].find((e) => e.textContent === "more from Hyperdub · 4 fans like you buy from them");
     expect(reasonEl).toBeTruthy(); expect(reasonEl!.closest("a")).toBeNull(); expect(reasonEl!.hasAttribute("title")).toBe(false);
+  });
+  it("2026-09-15: the New to me filter hides releases from bands the person buys from or follows, counts the rest, and persists", async () => {
+    // Dated by the real clock: the summary cache is six hours, and the fixture's NOW is a year back.
+    await fakeBrowser.storage.local.set({ "collection:9": { writtenAt: Date.now(), owned: ["a9"], wishlisted: [], following: [], purchasedAt: {}, bandIds: { a9: 11 } } });
+    bandFollows.set(12, true);
+    await setup({ releases: [
+      { key: "a1", score: 1, neighbours: 1, shared: 1, item: item(1), bandId: 11, reason: { form: "band", name: "Own", fans: 0 } },
+      { key: "a2", score: 0.9, neighbours: 1, shared: 1, item: item(2), bandId: 12, reason: { form: "band", name: "Followed", fans: 2 } },
+      { key: "a3", score: 0.8, neighbours: 1, shared: 1, item: item(3), bandId: 13, reason: { form: "walk", fans: 3 } },
+    ] });
+    // The count settles once the collection summary (the person's bands) has been read.
+    await waitFor(() => expect(handle!.rail().filters.find((f) => f.id === "newToMe")).toMatchObject({ label: "New to me", count: 1, on: false }));
+    handle!.rail().onFilter("newToMe", true);
+    await waitFor(() => expect(root().textContent).not.toContain("Title 1"));
+    expect(root().textContent).not.toContain("Title 2");
+    expect(root().textContent).toContain("Title 3");
+    expect((await fakeBrowser.storage.local.get("recommend:ui:9"))["recommend:ui:9"]).toMatchObject({ newToMe: true });
   });
   it("T2: a fan's line counts your labels and bands they buy from, a zero term dropped, the collection size after; 009's line stands without them", async () => {
     await setup({ fans: [

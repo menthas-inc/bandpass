@@ -5,6 +5,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 ## Format
 
 ```markdown
+### 2026-09-15 · A "New to me" filter in the recommendations tab
+**Surface:** Rail (the recommendations tab's filters)
+**Was:** Two filters, Purchasable and Albums only.
+**Is:** A third, New to me: hides releases by bands the person already buys from (the collection summary's band ids) or follows (the page's follow map), with its count; persisted with the other two; reset with them.
+**Why:** The person's ask, 2026-09-15: the top of the list leaned on labels and bands they already know.
+**Design system impact:** none (a row in the existing filter list).
+
 ### 2026-09-15 · The recommendations panel loses its implementation lines
 **Surface:** Rail (the recommendations tab's controls), the feed receipt on the Fans like you order
 **Was:** "Of 100 purchases held back, 9 came back in the top 100" with a "How this is scored" disclosure under the built line; "Every purchase seeds the walk; the wishlist at half weight" under the Seed control; the same score sentence in the feed's receipt on the Fans like you order.

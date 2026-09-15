@@ -29,9 +29,9 @@ export async function noteEngaged(fanId: number, key: string, now = Date.now()):
 }
 
 // ---- the tab and the recs filters, per fan (2026-09-10 rework) ----
-const UiSchema = z.object({ tab: z.union([z.literal("feed"), z.literal("recs")]), unheard: z.boolean(), purchasable: z.boolean(), albumsOnly: z.boolean() });
+const UiSchema = z.object({ tab: z.union([z.literal("feed"), z.literal("recs")]), unheard: z.boolean(), purchasable: z.boolean(), albumsOnly: z.boolean(), /** 2026-09-15: hide releases from bands the person buys from or follows; absent on a record written before. */ newToMe: z.optional(z.boolean()) });
 export type RecsUi = z.infer<typeof UiSchema>;
-export const DEFAULT_UI: RecsUi = { tab: "feed", unheard: false, purchasable: false, albumsOnly: false };
+export const DEFAULT_UI: RecsUi = { tab: "feed", unheard: false, purchasable: false, albumsOnly: false, newToMe: false };
 const UI = (fanId: number) => `recommend:ui:${fanId}`;
 export async function readUi(fanId: number): Promise<RecsUi> {
   try { const p = UiSchema.safeParse((await browser.storage.local.get(UI(fanId)))[UI(fanId)]); return p.success ? p.data : DEFAULT_UI; } catch { return DEFAULT_UI; }
