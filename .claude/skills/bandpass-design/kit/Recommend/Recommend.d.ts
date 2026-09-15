@@ -84,6 +84,8 @@ export interface RecsControlsProps {
   collecting: boolean | string;
   /** 010: "Bands last asked 2 h ago", "No band asked yet · reasons improve after the next pass", or "Bands: daily limit reached · resumes in 6 h". */
   bandsLine?: string;
+  /** 2026-09-15: why the last build failed, a path and a code, never content. */
+  failedReason?: string;
   state: 'idle' | 'generating' | 'done' | 'failed';
   hiddenCount?: number;
   onChange?: (s: GenerateSettings) => void; onOpenOptions?: () => void; onClearHidden?: () => void;

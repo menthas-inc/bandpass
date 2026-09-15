@@ -4,7 +4,7 @@
 import * as z from "zod/mini";
 import { GenerateResultSchema, OffscreenToWorker, WorkerToOffscreen } from "../messages";
 import { writeDiag } from "../recommend/stores";
-import { runModel } from "../recommend/modelRun";
+import { issueReason, runModel } from "../recommend/modelRun";
 
 function debug(message: string): void { if (import.meta.env.DEV) console.debug(`[bandpass] model relay: ${message}`); }
 
@@ -15,6 +15,7 @@ interface PortOut { postMessage(m: unknown): void }
 const Out = z.discriminatedUnion("type", [
   z.object({ type: z.literal("progress"), done: z.number().check(z.int(), z.minimum(0)), of: z.number().check(z.int(), z.minimum(0)) }),
   z.object({ type: z.literal("result"), result: GenerateResultSchema }),
+  z.object({ type: z.literal("error"), reason: z.string().check(z.maxLength(200)) }),
 ]);
 
 const workerFactory: WorkerFactory = () => new Worker(new URL("../recommend/model.worker.ts", import.meta.url), { type: "module" }) as unknown as WorkerLike;
@@ -52,7 +53,9 @@ export function startModelRelay(port: PortOut, factory: WorkerFactory = defaultF
       const w = factory(); worker = w;
       w.onmessage = (e) => {
         const p = Out.safeParse(e.data);
-        if (!p.success) return;
+        // An answer in another shape is said aloud, never dropped (2026-09-15): the worker hears why.
+        if (!p.success) { const reason = `result: ${issueReason(p.error.issues)}`; debug(`model answer rejected: ${reason}`); void writeDiag("model answer rejected", reason); send({ type: "modelError", reason }); if (worker === w) kill(); return; }
+        if (p.data.type === "error") { debug(`model input rejected: ${p.data.reason}`); void writeDiag("model input rejected", p.data.reason); send({ type: "modelError", reason: p.data.reason }); if (worker === w) kill(); return; }
         if (p.data.type === "progress") { debug(`progress ${p.data.done} of ${p.data.of} at ${Date.now() - t0} ms`); void writeDiag("model worker running", `${Date.now() - t0} ms in`); send({ type: "modelProgress", done: p.data.done, of: p.data.of }); }
         else { debug(`result: ${p.data.result.releases.length} releases, ${p.data.result.fans.length} fans at ${Date.now() - t0} ms`); void writeDiag("model worker answered", `${p.data.result.releases.length} releases in ${Date.now() - t0} ms`); send({ type: "modelResult", result: p.data.result }); if (worker === w) kill(); }
       };

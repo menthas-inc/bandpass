@@ -171,7 +171,8 @@ function bandModel(s: Snapshot, g: Graph, seedKeys: string[], exclude: Set<strin
     for (const [b, w] of bandW) bandW.set(b, w / Math.pow(Math.max(1, fansPerBand.get(b) ?? 0), beta));
     for (const [l, w] of labelW) labelW.set(l, w / Math.pow(Math.max(1, fansPerLabel.get(l) ?? 0), beta));
   }
-  const neighbourBands = [...bandW].map(([bandId, weight]) => ({ bandId, weight })).sort((a, b) => b.weight - a.weight || a.bandId - b.bandId);
+  // Bounded for the message (2026-09-15: an unbounded list failed the result's schema on a real graph and the relay dropped it silently).
+  const neighbourBands = [...bandW].map(([bandId, weight]) => ({ bandId, weight })).sort((a, b) => b.weight - a.weight || a.bandId - b.bandId).slice(0, 200);
   // Candidates: the fans' pages and the cached discographies, minus the exclusions; under Recent, bought or released inside the window.
   const w = windowOf(settings.seed);
   const recentMonth = w !== null ? monthFloor(now - w) : null;

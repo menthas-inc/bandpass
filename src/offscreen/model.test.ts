@@ -23,7 +23,6 @@ describe("startModelRelay", () => {
     expect(workers.length).toBe(1);
     expect(workers[0]!.posted[0]).toMatchObject({ command: "generate", settings });
     workers[0]!.emit({ type: "progress", done: 1, of: 2 });
-    workers[0]!.emit({ type: "nonsense" });
     workers[0]!.emit({ type: "result", result: { releases: [], fans: [], score: null, graph: { fans: 0, items: 0 } } });
     expect(sent.map((m) => m.type)).toEqual(["modelProgress", "modelResult"]);
     expect(workers[0]!.terminated).toBe(true);
@@ -39,6 +38,20 @@ describe("startModelRelay", () => {
     await tick();
     expect(workers.length).toBe(1);
     expect(workers[0]!.posted[0]).toMatchObject({ command: "generate", seed: 2 });
+  });
+  it("2026-09-15: an input the model refuses, or an answer the relay refuses, comes back as modelError with the reason, never silence", async () => {
+    const { workers, sent, handle } = setup();
+    handle({ type: "model", command: "generate", snapshot, settings, now: 1, seed: 1 });
+    await tick();
+    workers[0]!.emit({ type: "error", reason: "snapshot: bands.3 invalid_type" });
+    expect(sent.at(-1)).toEqual({ type: "modelError", reason: "snapshot: bands.3 invalid_type" });
+    expect(workers[0]!.terminated).toBe(true);
+    handle({ type: "model", command: "generate", snapshot, settings, now: 1, seed: 1 });
+    await tick();
+    workers[1]!.emit({ type: "result", result: { releases: [], fans: [], score: null, graph: { fans: 0, items: 0 }, neighbourBands: Array.from({ length: 2_001 }, (_, i) => ({ bandId: i + 1, weight: 1 })) } });
+    const last = sent.at(-1) as { type: string; reason?: string };
+    expect(last.type).toBe("modelError");
+    expect(last.reason ?? "").toMatch(/^result: /);
   });
   it("cancel terminates the worker and says so; an error is reported as modelError", async () => {
     const { workers, sent, handle } = setup();

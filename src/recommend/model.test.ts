@@ -160,6 +160,7 @@ describe("010: the band model", () => {
   }
   it("M2: a band bought by close fans outranks one bought by a distant fan, and a band everyone buys from is discounted by that count; Taste strengthens the discount", () => {
     const { neighbourBands } = generate(bands(), base, { now: NOW, seed: 1 });
+    expect(neighbourBands.length).toBeLessThanOrEqual(200); // bounded for the message
     const order = neighbourBands.map((b) => b.bandId);
     expect(order.indexOf(30)).toBeLessThan(order.indexOf(50));
     expect(order.indexOf(30)).toBeLessThan(order.indexOf(40));

@@ -144,6 +144,14 @@ describe("RecommendHub", () => {
     expect(msg.snapshot.buyerCounts?.aX).toBe(4);
   });
 
+  it("2026-09-15: a modelError's reason reaches the feeds as the failed state's reason", async () => {
+    const p = port();
+    hub.onFeed(p, { type: "generate", fanId: 9, settings: { what: "both", taste: 1, seed: "all" } });
+    await hub.idle();
+    hub.onOffscreen({ type: "modelError", reason: "snapshot: tags.a1.0 too_big" });
+    await hub.idle();
+    expect(feeds.at(-1)).toEqual({ type: "generateState", state: "failed", reason: "snapshot: tags.a1.0 too_big" });
+  });
   it("010 B1: the snapshot carries the person's band ids, the cached labels and tags, the band store and the page's followed bands, bounded", async () => {
     const { putBand } = await import("../recommend/bandStore");
     const { putRelease } = await import("../feed/releaseCache");

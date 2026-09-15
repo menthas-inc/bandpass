@@ -7,12 +7,15 @@ import { GenerateSettingsSchema, SnapshotSchema } from "../messages";
 
 const In = z.object({ command: z.literal("generate"), snapshot: SnapshotSchema, settings: GenerateSettingsSchema, now: z.number(), seed: z.number() });
 
-export type ModelOut = { type: "progress"; done: number; of: number } | { type: "result"; result: ReturnType<typeof generate> };
+export type ModelOut = { type: "progress"; done: number; of: number } | { type: "result"; result: ReturnType<typeof generate> } | { type: "error"; reason: string };
 
-/** Validates the input, posts one progress mark, then the result; posts nothing for an input in another shape. */
+/** The first issue's place, as a path and a code: never content (2026-09-15, a silent drop left Build on Cancel for good). */
+export const issueReason = (issues: ReadonlyArray<{ path: PropertyKey[]; code: string }>): string => { const i = issues[0]; return i ? `${i.path.map(String).join(".") || "input"} ${i.code}`.slice(0, 200) : "invalid"; };
+
+/** Validates the input, posts one progress mark, then the result; an input in another shape posts an error with the failing path. */
 export function runModel(input: unknown, post: (o: ModelOut) => void): void {
   const p = In.safeParse(input);
-  if (!p.success) return;
+  if (!p.success) { post({ type: "error", reason: `snapshot: ${issueReason(p.error.issues)}` }); return; }
   const m = p.data;
   post({ type: "progress", done: 0, of: 1 });
   post({ type: "result", result: generate(m.snapshot, m.settings, { now: m.now, seed: m.seed }) });

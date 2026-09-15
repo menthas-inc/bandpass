@@ -43,7 +43,7 @@ export class RecommendHub {
     switch (m.type) {
       case "graphWrite": this.run(() => this.write(m)); return true;
       case "graphRead": this.run(() => this.read(port, m)); return true;
-      case "generate": this.run(() => this.generate(m.fanId, m.settings, m.followedBands)); return true;
+      case "generate": this.run(() => this.generate(m.fanId, m.settings, m.followedBands).catch((e) => { this.pending = null; this.d.broadcastFeeds({ type: "generateState", state: "failed", reason: `worker: ${(e as Error).name}` }); })); return true;
       case "cancelGenerate": this.run(async () => { this.pending = null; await this.d.toOffscreen({ type: "model", command: "cancel" }); this.d.broadcastFeeds({ type: "generateState", state: "cancelled" }); }); return true;
       case "forget": this.run(() => this.forget()); return true;
       default: return false;
@@ -55,7 +55,7 @@ export class RecommendHub {
     switch (m.type) {
       case "modelProgress": this.d.broadcastFeeds({ type: "generateState", state: "running", progress: { done: m.done as number, of: m.of as number } }); return true;
       case "modelResult": this.run(() => this.finish(m.result as GenerateResultMessage)); return true;
-      case "modelError": this.run(async () => { this.pending = null; this.d.broadcastFeeds({ type: "generateState", state: "failed" }); }); return true;
+      case "modelError": { const reason = typeof m.reason === "string" ? m.reason : undefined; this.run(async () => { this.pending = null; this.d.broadcastFeeds({ type: "generateState", state: "failed", ...(reason !== undefined ? { reason } : {}) }); }); return true; }
       default: return false;
     }
   }

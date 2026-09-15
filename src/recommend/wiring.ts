@@ -370,7 +370,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
       // The tabs appear once the stored tab and the feed are read, so a switch never races the first load.
       tabs: on() && loaded ? { active: ui.tab, onSwitch: (tab) => { if (tab === ui.tab) return; setUi({ tab }); announce(tab === "recs" ? "Recommendations" : "Bandcamp's feed"); if (tab === "recs") { refreshDriver(); refreshStatus(); readCounts(); if (stale()) build(); } } } : null,
       recsActive: active,
-      recs: active ? { built: built(), settings: panelSettings, explore: settings?.recommendExplore ?? "normal", graph: counts ? { ...counts, ...(record?.graph.labels !== undefined ? { labels: record.graph.labels } : {}) } : null, bandsLine, collecting: settings?.background ? (describeProgress(d.collecting() ?? passProgress) ?? describeWaiting(driver) ?? false) : "collecting needs Background fetching on", state: genState === "running" ? "generating" : genState === "done" ? "done" : genState === "failed" ? "failed" : "idle", hiddenCount: negatives.items.length + negatives.fans.length, onChange: (s) => { panelSettings = s; d.onRailChange(); }, onOpenOptions: () => d.client.openOptions(), onClearHidden: () => { void clearNegatives(d.fanId).then(async () => { negatives = await readNegatives(d.fanId); render(); }); } } : null,
+      recs: active ? { built: built(), settings: panelSettings, explore: settings?.recommendExplore ?? "normal", graph: counts ? { ...counts, ...(record?.graph.labels !== undefined ? { labels: record.graph.labels } : {}) } : null, bandsLine, failedReason, collecting: settings?.background ? (describeProgress(d.collecting() ?? passProgress) ?? describeWaiting(driver) ?? false) : "collecting needs Background fetching on", state: genState === "running" ? "generating" : genState === "done" ? "done" : genState === "failed" ? "failed" : "idle", hiddenCount: negatives.items.length + negatives.fans.length, onChange: (s) => { panelSettings = s; d.onRailChange(); }, onOpenOptions: () => d.client.openOptions(), onClearHidden: () => { void clearNegatives(d.fanId).then(async () => { negatives = await readNegatives(d.fanId); render(); }); } } : null,
       accent: active ? RECS : null,
       receipt: active ? { message: RECEIPT, accent: RECS } : null,
       applyLabel: active ? "Build feed" : "Rebuild feed",
@@ -400,7 +400,8 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     if (s.state === "running") genTimer = setTimeout(() => { genTimer = null; if (genState === "running") { genState = "failed"; announce("Could not build the feed; the previous one is kept"); render(); } }, 5 * 60_000);
     if (s.state === "running" && !s.progress) announce("Building the feed");
     if (s.state === "done") announce("Feed built");
-    if (s.state === "failed") announce("Could not build the feed; the previous one is kept");
+    failedReason = s.state === "failed" ? s.reason : undefined;
+    if (s.state === "failed") announce(`Could not build the feed; the previous one is kept${s.reason ? ` (${s.reason})` : ""}`);
     if (s.state === "cancelled") announce("Build cancelled");
     render();
   }));
@@ -409,6 +410,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   /** The graph's size for the status row, once per page (2026-09-10 night: the row read "Nothing collected yet" over a built feed when the page opened in this tab). */
   const readCounts = () => { if (counts) return; void d.client.read("counts").then((a) => { counts = a?.counts ?? counts; d.onRailChange(); }).catch(() => undefined); };
   let bandsLine: string | undefined;
+  let failedReason: string | undefined;
   /** 010: "Bands last asked 2 h ago", the first-run state, or the cap; from the shared scheduler state. */
   const describeBands = (b: { lastAt: number | null; oldestAt: number | null; today: number; capped: boolean }): string => {
     // The window rolls: the cap frees when the oldest call in it ages out (UX review 2026-09-14).
