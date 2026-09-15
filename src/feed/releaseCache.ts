@@ -14,7 +14,7 @@ const ReleaseSchema = z.object({
   tracks: z.array(z.object({ id: Id, title: Short, duration: Id, num: Id, price: z.optional(z.number()) })).check(z.maxLength(1_000)),
   artId: Id, label: Short, releaseDate: Id,
   // The minimums and the currency (005); absent on entries written before them.
-  price: z.optional(z.number()), currency: z.optional(z.string().check(z.regex(/^[A-Z]{3}$/))), purchasable: z.optional(z.boolean()), setPrice: z.optional(z.boolean()),
+  price: z.optional(z.number()), currency: z.optional(z.string().check(z.regex(/^[A-Z]{3}$/))), purchasable: z.optional(z.boolean()), setPrice: z.optional(z.boolean()), labelId: z.optional(Id),
   // The tags (009: the recommendation card's footer); absent on entries written before them.
   tags: z.optional(z.array(z.object({ name: Short, slug: z.string().check(z.maxLength(64)) })).check(z.maxLength(20))),
   bandImageId: z.optional(Id),
@@ -42,6 +42,23 @@ export async function getRelease(key: string, now = Date.now()): Promise<(Releas
   } catch {
     return null;
   }
+}
+
+/** 010: the label id and the tags the cache holds for these keys, in one read, touching nothing. */
+export async function releaseFacets(keys: string[]): Promise<Map<string, { labelId?: number; tags?: string[] }>> {
+  const out = new Map<string, { labelId?: number; tags?: string[] }>();
+  if (!keys.length) return out;
+  try {
+    const raw = await browser.storage.local.get(keys.map((k) => PREFIX + k));
+    for (const k of keys) {
+      const p = Entry.safeParse(raw[PREFIX + k]); if (!p.success) continue;
+      const r = p.data.release; const f: { labelId?: number; tags?: string[] } = {};
+      if (r.labelId) f.labelId = r.labelId;
+      if (r.tags?.length) f.tags = r.tags.map((t) => t.slug);
+      if (f.labelId || f.tags) out.set(k, f);
+    }
+  } catch { /* empty */ }
+  return out;
 }
 
 export async function releaseKeys(): Promise<string[]> {

@@ -47,6 +47,11 @@ describe("storage hygiene after a session (002 AC-8, AC-15; 003 AC-18)", () => {
     const walked = await walk({ fanId: 1, holder: "t", untilSeconds: nowS - 86_400 * 30, daysAsked: 30, newestOnPage: nowS, fetchPage: async () => (calls++ === 0 ? page : { ok: true, value: { stories: [], oldest: 0, newest: 0, end: true } }), isVisible: () => true });
     expect(walked.stopped).toBe("end");
     expect(walked.walk.stories.length).toBeGreaterThan(0);
+    // 010: a label's discography through the band adapter and store; its names and titles may live under `band:` alone.
+    const { projectBandDetails } = await import("../src/host/band");
+    const { putBand } = await import("../src/recommend/bandStore");
+    const labelRaw = JSON.parse(readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/band-details-label.json"), "utf8"));
+    await putBand(projectBandDetails(labelRaw, 1096119241, Date.now())!, Date.now());
     const { runTask } = await import("../src/feed/tasks");
     expect((await runTask({ kind: "collectors", tralbumType: "a", tralbumId: 429290614, priority: 2 })).ok).toBe(true);
     await setSelection(1, { ...DEFAULT_SELECTION, order: "following", fansOff: [5] });
@@ -74,11 +79,14 @@ describe("storage hygiene after a session (002 AC-8, AC-15; 003 AC-18)", () => {
     expect(all["cart:1"]).toMatchObject({ version: 1, items: { a5: expect.any(Number) }, pending: {}, syncNum: 3 });
     for (const bad of [/streaming_url/, /stream_redirect/, /https?:/, /username/, /"about"/, /"credits"/, /"bio"/, /email/, /SECRET-TOKEN/, /SECRET-STREAM/, /SIGNATURE/, /bcbits/, /crumb/, /buyer comment/, /424242/, /"token"/, /"why"/, /image_id/]) expect(json, String(bad)).not.toMatch(bad);
     // The walk keeps no name or title from Bandcamp; the player record keeps the titles the drawers show, and nothing else.
-    const { [PLAYER_KEY]: player, ...rest } = all as Record<string, unknown>;
+    const { [PLAYER_KEY]: player, "band:1096119241": bandRecord, ...rest } = all as Record<string, unknown>;
+    expect(JSON.stringify(bandRecord)).toContain("Dance Fountain");
+    for (const bad of [/Hyperdub/, /Dance Fountain/, /REDACTED/, /bandcamp_url/, /"bio"/]) expect(JSON.stringify(rest), String(bad)).not.toMatch(bad);
+    for (const bad of [/REDACTED/, /bandcamp_url/, /"bio"/, /https?:/]) expect(JSON.stringify(bandRecord), String(bad)).not.toMatch(bad);
     for (const bad of [/DISTINCTIVE/, /distinctive/]) expect(JSON.stringify(rest), String(bad)).not.toMatch(bad);
     const rec = PlayerRecord.safeParse(player);
     expect(rec.success).toBe(true);
     expect(rec.success && rec.data.queue.length).toBe(1);
-    expect(Object.keys(all).sort()).toEqual(["cart:1", "collection:1", "collectors:a429290614", "player", "release:a" + r.value.id, "scheduler", "seen:1", "selection:1", "session", "settings", "walk:1"].sort());
+    expect(Object.keys(all).sort()).toEqual(["cart:1", "collection:1", "collectors:a429290614", "player", "release:a" + r.value.id, "band:1096119241", "scheduler", "seen:1", "selection:1", "session", "settings", "walk:1"].sort());
   });
 });

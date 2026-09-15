@@ -60,7 +60,7 @@ describe("RecommendHub", () => {
     expect(hub.onOffscreen({ type: "modelResult", result })).toBe(true);
     await hub.idle();
     const stored = (await fakeBrowser.storage.local.get("recommend:result:9"))["recommend:result:9"] as { v: number; generatedAt: number; releases: unknown[]; settings: unknown };
-    expect(stored).toMatchObject({ v: 1, generatedAt: NOW, settings, releases: [{ ...result.releases[0], item: { type: "a", id: 1, bandId: 1, artId: 1, title: "X", artist: "x", supporters: 5 } }, { ...result.releases[1], item: { type: "a", id: 2, bandId: 5, artId: 7, title: "Y", artist: "y", supporters: 3 } }, { ...result.releases[2], item: { type: "a", id: 0, bandId: 777, artId: 0, title: "", artist: "", supporters: 1 } }], fans: [{ fanId: 1, items: [{ key: "aX", type: "a", id: 1, bandId: 1, artId: 1, title: "X", artist: "x" }] }], graph: { fans: 1, items: 1, extendedAt: NOW } });
+    expect(stored).toMatchObject({ v: 2, generatedAt: NOW, settings, releases: [{ ...result.releases[0], item: { type: "a", id: 1, bandId: 1, artId: 1, title: "X", artist: "x", supporters: 5 } }, { ...result.releases[1], item: { type: "a", id: 2, bandId: 5, artId: 7, title: "Y", artist: "y", supporters: 3 } }, { ...result.releases[2], item: { type: "a", id: 0, bandId: 777, artId: 0, title: "", artist: "", supporters: 1 } }], fans: [{ fanId: 1, items: [{ key: "aX", type: "a", id: 1, bandId: 1, artId: 1, title: "X", artist: "x" }] }], graph: { fans: 1, items: 1, extendedAt: NOW } });
     expect(feeds.at(-1)).toMatchObject({ type: "generateState", state: "done" });
     hub.onFeed(p, { type: "generate", fanId: 9, settings });
     await hub.idle();
@@ -140,5 +140,40 @@ describe("RecommendHub", () => {
     expect(msg.snapshot.buyers.aA).toEqual([1, 2]); // the person's own item: whole
     expect(msg.snapshot.buyers.aX).toEqual([1]); // a feed story's list: fan 1 has a page, 7, 8 and 9 do not
     expect(msg.snapshot.buyerCounts?.aX).toBe(4);
+  });
+
+  it("010 B1: the snapshot carries the person's band ids, the cached labels and tags, the band store and the page's followed bands, bounded", async () => {
+    const { putBand } = await import("../recommend/bandStore");
+    const { putRelease } = await import("../feed/releaseCache");
+    await fakeBrowser.storage.local.set({ "collection:9": { writtenAt: NOW, owned: ["aA"], wishlisted: ["aW"], following: [7], purchasedAt: { aA: NOW - 1 }, bandIds: { aA: 5, aW: 6 } } });
+    await putRelease({ key: "aA", type: "a", id: 1, albumId: 1, bandId: 5, title: "A", artist: "a", trackCount: 0, tracks: [], artId: 0, label: "L", releaseDate: 0, labelId: 77, tags: [{ name: "ambient", slug: "ambient" }, { name: "drone", slug: "drone" }] }, NOW);
+    await putBand({ id: 3, name: "Band 3", kind: "artist", dropped: 0, releases: [{ key: "a31", type: "a", title: "T", artist: "Band 3", artId: 1, bandId: 3, releasedAt: NOW - 1 }] }, NOW);
+    const p = port();
+    hub.onFeed(p, { type: "graphWrite", fans: [fan(1)], items: [item] });
+    hub.onFeed(p, { type: "generate", fanId: 9, settings: { what: "both", taste: 1, seed: "all" }, followedBands: [6] });
+    await hub.idle();
+    const m = off.at(-1) as Extract<WorkerToOffscreen, { type: "model" }>;
+    expect(m.snapshot?.bandIds).toEqual({ aA: 5, aW: 6 });
+    expect(m.snapshot?.labels).toEqual({ aA: 77 });
+    expect(m.snapshot?.tags).toEqual({ aA: ["ambient", "drone"] });
+    expect(m.snapshot?.bands).toEqual({ "3": { id: 3, name: "Band 3", kind: "artist", releases: [{ key: "a31", releasedAt: NOW - 1 }] } });
+    expect(m.snapshot?.followedBands).toEqual([6]);
+  });
+  it("010 B2: the result record keeps each release's reason and band, each fan's labels and bands, and the walk's score; a v1 record still reads", async () => {
+    const { readResult } = await import("../recommend/stores");
+    const p = port();
+    hub.onFeed(p, { type: "graphWrite", fans: [fan(1)], items: [item] });
+    hub.onFeed(p, { type: "generate", fanId: 9, settings: { what: "both", taste: 1, seed: "all" } });
+    await hub.idle();
+    const result = { releases: [{ key: "a1", score: 0.5, neighbours: 1, shared: 1, bandId: 1, reason: { form: "band" as const, name: "Band 1", fans: 2 } }], fans: [{ fanId: 1, slug: "f1", score: 0.2, shared: 1, unowned: 1, items: ["a1"], labels: 2, bands: 3, total: 40 }], score: { heldOut: 10, recovered: 2, k: 100, walk: { heldOut: 10, recovered: 1, k: 100 } }, graph: { fans: 1, items: 1 } };
+    expect(hub.onOffscreen({ type: "modelResult", result })).toBe(true);
+    await hub.idle();
+    const stored = await readResult(9);
+    expect(stored?.v).toBe(2);
+    expect(stored?.releases[0]).toMatchObject({ key: "a1", bandId: 1, reason: { form: "band", name: "Band 1", fans: 2 } });
+    expect(stored?.fans[0]).toMatchObject({ fanId: 1, labels: 2, bands: 3, total: 40 });
+    expect(stored?.score).toEqual({ heldOut: 10, recovered: 2, k: 100, walk: { heldOut: 10, recovered: 1, k: 100 } });
+    await fakeBrowser.storage.local.set({ "recommend:result:9": { v: 1, generatedAt: NOW, settings: { what: "both", taste: 1, seed: "all" }, graph: { fans: 1, items: 1, extendedAt: NOW }, score: null, releases: [{ key: "a1", score: 0.5, neighbours: 1, shared: 1 }], fans: [] } });
+    expect((await readResult(9))?.releases[0]).toMatchObject({ key: "a1", neighbours: 1 });
   });
 });

@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import { build, generate, rankStories, type Snapshot } from "./model";
 
 const NOW = Date.UTC(2026, 8, 10);
-const item = (key: string, supporters: number) => ({ key, type: "a" as const, id: Number(key.slice(1)), bandId: 1, artId: 1, title: key, artist: "x", supporters });
+// 010: every item on its own band, so the band model sees the same neighbourhood the walk did.
+const item = (key: string, supporters: number) => ({ key, type: "a" as const, id: Number(key.slice(1)), bandId: key.charCodeAt(1) * 100 + (key.charCodeAt(2) || 0), artId: 1, title: key, artist: "x", supporters });
 /** You own A and B. f1: A, X. f2: A, B, X, Y. f3: B, Z. f4: ten items, none of yours. */
 function graph(over: Partial<Snapshot> = {}): Snapshot {
   const f4items = ["aY", "aZ", "aQ", "aR", "aT", "aV", "aW", "aK", "aL", "aM"].map((k) => ({ key: k, month: 202609 }));
@@ -28,9 +29,9 @@ describe("releases: the three-step walk (AC-7)", () => {
     const r = generate(graph(), base, { now: NOW, seed: 1 });
     expect(r.releases.map((x) => x.key).slice(0, 3)).toEqual(["aX", "aY", "aZ"]);
     expect(r.releases[0]).toMatchObject({ key: "aX", neighbours: 2, shared: 2 });
-    expect(r.releases[0]!.score).toBeCloseTo(0.25, 6);
-    expect(r.releases[1]!.score).toBeCloseTo(0.125, 6);
-    expect(r.releases[2]!.score).toBeCloseTo(0.125, 6);
+    // 010: the scores are the band model's (closeness sums plus the walk's bonus); the order the walk gave holds, X above the tie.
+    expect(r.releases[0]!.score).toBeGreaterThan(r.releases[1]!.score);
+    expect(r.releases[1]!.score).toBeGreaterThan(r.releases[2]!.score); // the walk tied Y and Z; closeness ranks f2, who shares both bands, above f3
     expect(r.releases.map((x) => x.key)).not.toContain("aQ");
     expect(r.releases.map((x) => x.key)).not.toContain("aA");
   });
@@ -53,8 +54,7 @@ describe("releases: the three-step walk (AC-7)", () => {
   it("the wishlist seeds the walk at half weight (the person's call, 2026-09-10): with B only wished, Z falls behind Y", () => {
     const r = generate(graph({ owned: ["aA"], wished: ["aB"] }), base, { now: NOW, seed: 1 });
     expect(r.releases.map((x) => x.key)).toEqual(["aX", "aY", "aZ"]);
-    expect(r.releases[0]!.score).toBeCloseTo(1 / 3 / 2 + 0.5 / 4, 6);
-    expect(r.releases[1]!.score).toBeGreaterThan(r.releases[2]!.score);
+    expect(r.releases[1]!.score).toBeGreaterThan(r.releases[2]!.score); // 010: Z behind Y still, the wished B at half weight in the profile
     expect(r.releases[0]).toMatchObject({ neighbours: 2, shared: 2 });
     expect(r.fans[0]).toMatchObject({ fanId: 2, shared: 2 });
   });
@@ -71,8 +71,8 @@ describe("fans: the two-step walk with a size discount (AC-8)", () => {
     const r = generate(graph(), base, { now: NOW, seed: 1 });
     expect(r.fans.map((f) => f.fanId)).toEqual([2, 1, 3]);
     expect(r.fans[0]).toMatchObject({ fanId: 2, slug: "two", shared: 2, unowned: 2 });
-    expect(r.fans[0]!.score).toBeCloseTo(0.25, 6);
-    expect(r.fans[1]!.score).toBeCloseTo(0.25 / Math.SQRT2, 6);
+    expect(r.fans[0]!.score).toBeGreaterThan(r.fans[1]!.score); // 010: closeness, f2 shares both bands
+    expect(r.fans[1]!.score).toBeCloseTo(r.fans[2]!.score, 6);
   });
   it("two large collections with few shared items rank below two small ones with the same overlap", () => {
     const big = graph({ fans: [...graph().fans.filter((f) => f.fanId !== 2), { fanId: 2, slug: "two", items: Array.from({ length: 398 }, (_, i) => ({ key: `aBig${i}`, month: 202601 })).concat([{ key: "aX", month: 202606 }, { key: "aY", month: 202605 }]) }] });
@@ -138,3 +138,98 @@ describe("the graph summary", () => {
     expect(flat.releases.map((x) => x.score)[0]).toBe(flat.releases.map((x) => x.score)[1]);
   });
 });
+
+// 010: the band model on a named synthetic graph. Bands: 10 (yours, a1 a2), 20 (yours, a3), 30 (fans 1 and 2 buy from it),
+// 40 (every fan buys from it), 50 (fan 3 alone). Fans: 1 close (owns a1, a2), 2 close (owns a1), 3 distant (nothing of yours).
+describe("010: the band model", () => {
+  const bitem = (key: string, bandId: number, supporters = 1) => ({ key, type: "a" as const, id: Number(key.slice(1)), bandId, artId: 1, title: key, artist: `Band ${bandId}`, supporters });
+  const band = (id: number, keys: string[], name = `Band ${id}`, kind: "artist" | "label" = "artist") => ({ id, name, kind, releases: keys.map((key, i) => ({ key, releasedAt: NOW - i * 86_400_000 })) });
+  function bands(over: Partial<Snapshot> = {}): Snapshot {
+    return {
+      fanId: 9, owned: ["a1", "a2", "a3"], purchasedAt: { a1: NOW, a2: NOW, a3: NOW }, wished: [], followed: [], negatives: { items: [], fans: [] },
+      buyers: { a1: [1, 2], a2: [1], a3: [] },
+      fans: [
+        { fanId: 1, slug: "one", items: [{ key: "a1", month: 202609 }, { key: "a2", month: 202609 }, { key: "a31", month: 202609 }, { key: "a41", month: 202609 }], total: 10 },
+        { fanId: 2, slug: "two", items: [{ key: "a1", month: 202609 }, { key: "a32", month: 202609 }, { key: "a42", month: 202609 }], total: 10 },
+        { fanId: 3, slug: "three", items: [{ key: "a51", month: 202609 }, { key: "a43", month: 202609 }], total: 10 },
+      ],
+      items: Object.fromEntries([["a1", bitem("a1", 10)], ["a2", bitem("a2", 10)], ["a3", bitem("a3", 20)], ["a31", bitem("a31", 30)], ["a32", bitem("a32", 30)], ["a41", bitem("a41", 40, 50)], ["a42", bitem("a42", 40, 50)], ["a43", bitem("a43", 40, 50)], ["a51", bitem("a51", 50)], ["a11", bitem("a11", 10)], ["a33", bitem("a33", 30)], ["a34", bitem("a34", 30)], ["a35", bitem("a35", 30)], ["a36", bitem("a36", 30)]]),
+      bandIds: { a1: 10, a2: 10, a3: 20 }, labels: {}, tags: {}, bands: { 10: band(10, ["a11", "a1", "a2"]), 30: band(30, ["a33", "a34", "a35", "a36", "a31", "a32"]) }, followedBands: [],
+      ...over,
+    };
+  }
+  it("M2: a band bought by close fans outranks one bought by a distant fan, and a band everyone buys from is discounted by that count; Taste strengthens the discount", () => {
+    const { neighbourBands } = generate(bands(), base, { now: NOW, seed: 1 });
+    const order = neighbourBands.map((b) => b.bandId);
+    expect(order.indexOf(30)).toBeLessThan(order.indexOf(50));
+    expect(order.indexOf(30)).toBeLessThan(order.indexOf(40));
+    const balanced = generate(bands(), { ...base, taste: 1 }, { now: NOW, seed: 1 }).neighbourBands;
+    const w = (list: typeof balanced, id: number) => list.find((b) => b.bandId === id)!.weight;
+    expect(w(balanced, 40) / w(balanced, 30)).toBeLessThan(w(neighbourBands, 40) / w(neighbourBands, 30));
+  });
+  it("M3: candidates come from fan pages and cached discographies, owned and negatives excluded, scored by band then label and tags, the walk as a bonus only where item neighbours exist, ties by key", () => {
+    const r = generate(bands({ negatives: { items: ["a36"], fans: [] } }), base, { now: NOW, seed: 1 });
+    const keys = r.releases.map((x) => x.key);
+    expect(keys).not.toContain("a1"); expect(keys).not.toContain("a36");
+    expect(keys).toContain("a11"); // from band 10's discography, your own band
+    expect(keys).toContain("a33"); // from band 30's discography, a neighbour
+    // a31 and a32 are on band 30 and were bought by close fans: the walk bonus lifts them above a33 (discography only)
+    expect(keys.indexOf("a31")).toBeLessThan(keys.indexOf("a33"));
+    // ties among band 30's discography-only releases break by key
+    const disc = ["a33", "a34", "a35"].map((k) => keys.indexOf(k));
+    expect(disc).toEqual([...disc].sort((a, b) => a - b));
+  });
+  it("M4: no band, label or fan page over three in the top twenty when others exist; the fill is deterministic", () => {
+    // Band 30 has twelve releases in the cache, bands 60 to 67 two each: enough candidates for the cap to bite.
+    const extra: Record<string, ReturnType<typeof band>> = { 30: band(30, Array.from({ length: 12 }, (_, i) => `a3${i + 3}`)) };
+    for (let b = 60; b < 68; b++) extra[b] = band(b, [`a${b}1`, `a${b}2`, `a${b}3`]);
+    // Two close fans hold one release from each of the eight bands (four each, so the per-fan cap does not decide alone).
+    const many = bands({ bands: extra, fans: [...bands().fans, { fanId: 4, slug: "four", items: Array.from({ length: 4 }, (_, i) => ({ key: `a${60 + i}1`, month: 202609 })), total: 10 }, { fanId: 5, slug: "five", items: Array.from({ length: 4 }, (_, i) => ({ key: `a${64 + i}1`, month: 202609 })), total: 10 }], buyers: { a1: [1, 2, 4, 5], a2: [1], a3: [] } });
+    for (let i = 3; i < 15; i++) many.items[`a3${i}`] = bitem(`a3${i}`, 30);
+    for (let b = 60; b < 68; b++) for (const n of [1, 2, 3]) many.items[`a${b}${n}`] = bitem(`a${b}${n}`, b);
+    const r = generate(many, base, { now: NOW, seed: 1 });
+    const top = r.releases.slice(0, 20);
+    const perBand = new Map<number, number>();
+    for (const x of top) perBand.set(x.bandId!, (perBand.get(x.bandId!) ?? 0) + 1);
+    expect(Math.max(...perBand.values())).toBeLessThanOrEqual(3);
+    expect(generate(many, base, { now: NOW, seed: 1 }).releases.map((x) => x.key)).toEqual(r.releases.map((x) => x.key));
+  });
+  it("M5: the reason names the source in order: the band with its fans, the label, the walk, the tags; a name bounded at 120", () => {
+    const s = bands({ labels: { a51: 700, a1: 700 }, tags: { a43: ["dub"], a1: ["dub"] }, bands: { 30: band(30, ["a33"]), 700: band(700, ["a71"], "L".repeat(200), "label") } });
+    s.items.a71 = bitem("a71", 88); s.labels!.a71 = 700;
+    const r = generate(s, base, { now: NOW, seed: 1 });
+    const by = (k: string) => r.releases.find((x) => x.key === k)!.reason!;
+    const nameOf = (k: string) => (by(k) as { name: string }).name;
+    expect(by("a33")).toEqual({ form: "band", name: "Band 30", fans: 2 });
+    expect(by("a71")).toMatchObject({ form: "label", fans: 3 }); // fans 1 and 2 own a1 on label 700; fan 3's a51 is on it too, which makes them close
+    expect(nameOf("a71").length).toBe(120);
+    expect(by("a43")).toMatchObject({ form: "tags", items: 1 });
+    // No band record and not your own band: nothing to name, so the walk form with the fans who bought that release.
+    const walkOnly = generate(bands({ bands: {} }), base, { now: NOW, seed: 1 }).releases.find((x) => x.key === "a31")!.reason;
+    expect(walkOnly).toEqual({ form: "walk", fans: 1 });
+  });
+  it("M6: fans rank by bag overlap discounted by collection size, with the labels and bands shared; a fan with neither is not a candidate", () => {
+    const r = generate(bands({ labels: { a1: 700, a31: 700 } }), base, { now: NOW, seed: 1 });
+    expect(r.fans.map((f) => f.fanId)).toEqual([1, 2]);
+    expect(r.fans[0]).toMatchObject({ fanId: 1, bands: 1, labels: 1 });
+    expect(r.fans[1]).toMatchObject({ fanId: 2, bands: 1, labels: 1 }); // a1 is on label 700 too
+  });
+  it("M7: the hold-out leaves a whole band out: every item of the held purchase's band and label leaves the profile for the score pass, for both models on one sample; the sample is not in the result", () => {
+    const owned = Array.from({ length: 10 }, (_, i) => `a9${i}`);
+    const s = bands({ owned, purchasedAt: Object.fromEntries(owned.map((k) => [k, NOW])), bandIds: Object.fromEntries(owned.map((k, i) => [k, 900 + (i % 2)])), buyers: Object.fromEntries(owned.map((k) => [k, [1]])) });
+    for (const k of owned) s.items[k] = bitem(k, 900 + (Number(k.slice(2)) % 2));
+    const r = generate(s, base, { now: NOW, seed: 1 });
+    expect(r.score).toEqual({ heldOut: 1, recovered: 0, k: 100, walk: { heldOut: 1, recovered: expect.any(Number), k: 100 } });
+    expect(JSON.stringify(r.score)).not.toMatch(/a9\d/);
+  });
+  it("M8: a sparse collection (ten items, no shared item with any fan, one cached discography) still yields recommendations with reasons", () => {
+    const owned = Array.from({ length: 10 }, (_, i) => `a8${i}`);
+    const s = bands({ owned, purchasedAt: {}, bandIds: Object.fromEntries(owned.map((k) => [k, 80])), buyers: {}, fans: [], items: Object.fromEntries(owned.map((k) => [k, bitem(k, 80)])), bands: { 80: band(80, Array.from({ length: 20 }, (_, i) => `a8${i + 10}`)) } });
+    for (let i = 10; i < 30; i++) s.items[`a8${i}`] = bitem(`a8${i}`, 80);
+    const r = generate(s, base, { now: NOW, seed: 1 });
+    expect(r.releases.length).toBeGreaterThan(0);
+    expect(r.releases.every((x) => x.reason?.form === "band" && (x.reason as { name: string }).name === "Band 80")).toBe(true);
+    expect(generate({ ...s, bands: {} }, base, { now: NOW, seed: 1 }).releases.length).toBe(0);
+  });
+});
+

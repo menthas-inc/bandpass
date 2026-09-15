@@ -3,6 +3,8 @@
 // followed-fans hop, the refresh, the loud stops. Fake adapters and a fake clock.
 import { SCHEDULER } from "../scheduler/config";
 import { describe, expect, it, vi } from "vitest";
+import type { BandDetails } from "../host/band";
+import type { BandRecord } from "./bandStore";
 import { runPass, type PassCursor, type PassDeps } from "./pass";
 import type { FetchRow } from "./graphStore";
 import type { FanPage, FollowingFans } from "../host/fan";
@@ -15,10 +17,10 @@ const ok = <T>(value: T): Result<T> => ({ ok: true, value });
 const page = (fanId: number, keys: string[], over: Partial<FanPage> = {}): FanPage => ({ items: keys.map((key) => ({ key, type: "a", id: Number(key.slice(1)), bandId: 1, artId: 1, title: key, artist: "x", supporters: 3, month: 202609 })), dropped: 0, private: false, more: false, token: null, ...over });
 const col = (ids: number[]): Collectors => ({ fanIds: ids, total: ids.length, complete: true, fans: ids.map((id) => ({ id, slug: `f${id}`, imageId: id * 10 })) });
 
-interface World { calls: string[]; writes: unknown[]; cursor: PassCursor | null; fetchStates: FetchRow[]; fans: Array<{ fanId: number; shared: number; fetchedAt: number; source: "buyers" | "followed" }>; runs: number; sleeps: number[]; rate: unknown[]; failures: unknown[]; queued: number[] }
-function world(over: Partial<{ collectors: Record<string, number[]>; pages: Record<number, Result<FanPage>>; following: Record<number, Result<FollowingFans>>; fetchStates: FetchRow[]; fans: World["fans"]; explore: "light" | "normal" | "wide"; runsInHour: number; cursor: PassCursor | null; passClaim: "ok" | "other-tab"; owned: string[]; wished: string[] }> = {}) {
+interface World { calls: string[]; writes: unknown[]; bandsPut: number[]; tombstones: number[]; bandCalls: number; cursor: PassCursor | null; fetchStates: FetchRow[]; fans: Array<{ fanId: number; shared: number; fetchedAt: number; source: "buyers" | "followed" }>; runs: number; sleeps: number[]; rate: unknown[]; failures: unknown[]; queued: number[] }
+function world(over: Partial<{ collectors: Record<string, number[]>; pages: Record<number, Result<FanPage>>; following: Record<number, Result<FollowingFans>>; fetchStates: FetchRow[]; fans: World["fans"]; explore: "light" | "normal" | "wide"; runsInHour: number; cursor: PassCursor | null; passClaim: "ok" | "other-tab"; followedBands: number[]; bandAnswers: Record<number, Result<BandDetails>>; bands: Record<number, BandRecord | null>; bandsStale: boolean; bandCallsToday: number; neighbourBands: Array<{ bandId: number; weight: number }>; owned: string[]; wished: string[] }> = {}) {
   const stored: Record<string, number[]> = { ...(over.collectors ?? {}) };
-  const w: World = { calls: [], writes: [], cursor: over.cursor ?? null, fetchStates: over.fetchStates ?? [], fans: over.fans ?? [], runs: over.runsInHour ?? 0, sleeps: [], rate: [], failures: [], queued: [] };
+  const w: World = { calls: [], writes: [], bandsPut: [], tombstones: [], bandCalls: 0, cursor: over.cursor ?? null, fetchStates: over.fetchStates ?? [], fans: over.fans ?? [], runs: over.runsInHour ?? 0, sleeps: [], rate: [], failures: [], queued: [] };
   const deps: PassDeps = {
     fanId: 9, holder: "h", isVisible: () => true, now: () => NOW, sleep: async (ms) => { w.sleeps.push(ms); },
     explore: () => over.explore ?? "normal",
@@ -33,13 +35,22 @@ function world(over: Partial<{ collectors: Record<string, number[]>; pages: Reco
     graph: {
       fetchStates: async () => w.fetchStates,
       fans: async () => w.fans,
+      neighbourBands: async () => over.neighbourBands ?? [],
       write: async (m) => { w.writes.push(m); for (const f of m.fans ?? []) { w.fetchStates = w.fetchStates.filter((s) => s.fanId !== f.fanId).concat({ fanId: f.fanId, fetchedAt: f.fetchedAt, state: "ok" }); w.fans = w.fans.filter((x) => x.fanId !== f.fanId).concat({ fanId: f.fanId, shared: f.shared, fetchedAt: f.fetchedAt, source: f.source }); } if (m.fetch) w.fetchStates = w.fetchStates.filter((s) => s.fanId !== m.fetch!.fanId).concat(m.fetch); },
     },
     cursor: { read: async () => w.cursor, write: async (c) => { w.cursor = c; } },
-    scheduler: { claim: async () => true, release: async () => undefined, runsInHour: async () => w.runs, recordRun: async () => { w.runs++; }, recordFailure: async (f) => { w.failures.push(f); }, nextRunAt: async () => 0, queued: async () => w.queued.shift() ?? 0 },
+    scheduler: { claim: async () => true, release: async () => undefined, runsInHour: async () => w.runs, recordRun: async () => { w.runs++; }, bandCallsToday: async () => over.bandCallsToday ?? 0, recordBandCall: async () => { w.bandCalls++; }, recordFailure: async (f) => { w.failures.push(f); }, nextRunAt: async () => 0, queued: async () => w.queued.shift() ?? 0 },
     pass: { claim: async () => over.passClaim ?? "ok", heartbeat: async () => undefined, release: async () => undefined },
     onRateLimit: async (ev) => { w.rate.push(ev); },
     report: vi.fn(),
+    // 010: the band phase. Every band reads fresh unless the test says otherwise, so 009's sequences hold.
+    followedBands: () => over.followedBands ?? [],
+    fetchBand: async (bandId) => { w.calls.push(`band:${bandId}`); const r = over.bandAnswers?.[bandId]; return r ?? ok({ id: bandId, name: `Band ${bandId}`, kind: "artist", dropped: 0, releases: [{ key: `a${bandId}9`, type: "a", title: `T${bandId}`, artist: `Band ${bandId}`, artId: 1, bandId, releasedAt: NOW - DAY }] }); },
+    bands: {
+      get: async (bandId) => { if (over.bands && bandId in over.bands) return over.bands[bandId] ?? null; return over.bandsStale ? null : { id: bandId, checkedAt: NOW, newestAt: NOW - DAY, name: "x", kind: "artist", releases: [] }; },
+      put: async (b) => { w.bandsPut.push(b.id); },
+      tombstone: async (bandId) => { w.tombstones.push(bandId); },
+    },
   };
   return { w, deps };
 }
@@ -173,4 +184,44 @@ describe("runPass", () => {
     expect(out.stopped).toBe("other-tab");
     expect(w.calls.length).toBeLessThanOrEqual(2);
   });
+
+describe("010: the band phase", () => {
+  const bandWorld = (over: Parameters<typeof world>[0] = {}) => world({ collectors: { aA: [3], aB: [], aW: [] }, pages: { 3: ok(page(3, [])) }, bandsStale: true, ...over });
+  it("P1: at the daily cap no band is asked and the pass says so", async () => {
+    const { w, deps } = bandWorld({ bandCallsToday: 300 });
+    const r = await runPass(deps);
+    expect(w.calls.filter((c) => c.startsWith("band:"))).toEqual([]);
+    expect(r.bandsCapped).toBe(true);
+  });
+  it("P2: one own band in four during the buyers phase, unfollowed before followed, neighbours after the fan pages most-neighbouring first; fresh and tombstoned bands skipped; bandsDone in the cursor", async () => {
+    // Seeds: aA (band 11), aB (band 55, followed), aW (band 77). Neighbours 90 (weight 2) and 80 (weight 5). Band 11 fresh, 90 tombstoned.
+    const { w, deps } = bandWorld({ owned: ["aA", "aB", "aC", "aD"], collectors: { aA: [3], aC: [], aD: [] }, followedBands: [55], neighbourBands: [{ bandId: 90, weight: 2 }, { bandId: 80, weight: 5 }], bands: { 11: { id: 11, checkedAt: NOW, newestAt: NOW - DAY, name: "x", kind: "artist", releases: [] }, 90: { id: 90, checkedAt: NOW, newestAt: null, name: "", kind: "unknown", gone: true, releases: [] } } });
+    deps.collection = async () => ({ fanId: 9, owned: ["aA", "aB", "aC", "aD"], wishlisted: ["aW"], following: [], purchasedAt: {}, bandIds: { aA: 11, aB: 55, aC: 66, aD: 66, aW: 77 } });
+    await runPass(deps);
+    const bands = w.calls.filter((c) => c.startsWith("band:"));
+    expect(bands).toEqual(["band:66", "band:77", "band:80", "band:55"]);
+    const firstBand = w.calls.indexOf("band:66");
+    expect(firstBand).toBeGreaterThan(0); expect(firstBand).toBeLessThan(4);
+    expect(w.bandsPut).toEqual([66, 77, 80, 55]);
+    expect(w.cursor?.bandsDone).toEqual([66, 77, 80, 55]);
+    expect(w.bandCalls).toBe(4);
+  });
+  it("P3: three band shape failures in a row stop the pass as changed while fan pages keep succeeding; a 404 tombstones and never counts", async () => {
+    const shape = { ok: false as const, failure: { kind: "shape" as const } };
+    const { w, deps } = bandWorld({ owned: ["aA", "aB", "aC", "aD", "aE2", "aF"], collectors: { aA: [3], aB: [], aC: [], aD: [], aE2: [], aF: [] }, bandAnswers: { 1: shape, 2: shape, 3: shape, 4: { ok: false, failure: { kind: "http", status: 404 } } } });
+    deps.collection = async () => ({ fanId: 9, owned: ["aA", "aB", "aC", "aD", "aE2", "aF"], wishlisted: [], following: [], purchasedAt: {}, bandIds: { aA: 4, aB: 1, aC: 2, aD: 3, aE2: 5, aF: 6 } });
+    const r = await runPass(deps);
+    expect(w.tombstones).toEqual([4]);
+    expect(r.stopped).toBe("changed");
+    expect(w.calls.filter((c) => c.startsWith("band:"))).toEqual(["band:4", "band:1", "band:2", "band:3"]);
+  });
+  it("P4: a band's releases join the graph's items with source band, no supporters, the artist from the adapter", async () => {
+    const { w, deps } = bandWorld({ owned: ["aA", "aB"] });
+    deps.collection = async () => ({ fanId: 9, owned: ["aA", "aB"], wishlisted: [], following: [], purchasedAt: {}, bandIds: { aA: 11, aB: 55 } });
+    await runPass(deps);
+    const write = w.writes.find((m) => (m as { items?: Array<{ source?: string }> }).items?.some((i) => i.source === "band")) as { items: Array<{ key: string; bandId: number; supporters: number; artist: string; source?: string }> };
+    expect(write).toBeTruthy();
+    expect(write.items[0]).toMatchObject({ key: "a119", bandId: 11, supporters: 0, artist: "Band 11", source: "band" });
+  });
+});
 });

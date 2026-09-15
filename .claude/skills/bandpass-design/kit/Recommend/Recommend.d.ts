@@ -9,7 +9,10 @@ export interface RecCardProps {
   kind?: 'release';
   id: string; title: string; artist: string; artUrl: string | null; itemUrl: string | null;
   /** "14 fans who own 6 of yours" */
+  /** Why the card is there, by source (010): "more from Hyperdub · 4 fans like you", "on Sacred Bones Records · 1 fan like you", "3 fans like you", "Shares tags with 12 of yours"; 009's "14 fans who own 6 of yours" on an older record. Text, wrapping at the column's width; never in an attribute. */
   reason: string;
+  /** 010: the story line by source: "Fans like you bought this." (fan-backed) or "Close to what you buy." (tags alone, no supporters note, no thumbs). */
+  story?: 'fans' | 'taste';
   supporters?: number;
   playing?: boolean; wishlisted?: boolean; wishlistBusy?: boolean;
   /** The track list under the art for an album, composed from kit/WishlistExtras (tracks load on dwell; `loading`, `note`;
@@ -42,6 +45,7 @@ export interface FanCardProps {
   /** The username slug or, without one, "A fan" (never an id in the copy or in an attribute, AC-18). */
   label: string;
   /** "owns 23 of yours · 3,918 items" or "owns 23 of yours" */
+  /** 010: "6 of your labels and 14 of your bands · 3,918 items", a zero term dropped; 009's "owns 23 of yours · 3,918 items" on an older record. */
   sharedLine: string;
   /** "12 recent purchases you don't own" */
   unownedLine?: string;
@@ -75,9 +79,11 @@ export interface RecommendFeedProps {
 export interface RecsControlsProps {
   built?: BuiltInfo | null;
   settings: GenerateSettings; explore: ExploreLevel;
-  graph: { fans: number; items: number } | null;
+  graph: { fans: number; items: number; /** 010 */ bands?: number; labels?: number } | null;
   /** The pass's own line while it runs ("collecting buyer lists · 312 of 1,916"), true for a bare "collecting", false while it rests. */
   collecting: boolean | string;
+  /** 010: "Bands last asked 2 h ago", "No band asked yet · reasons improve after the next pass", or "Bands: daily limit reached · resumes in 6 h". */
+  bandsLine?: string;
   state: 'idle' | 'generating' | 'done' | 'failed';
   hiddenCount?: number;
   onChange?: (s: GenerateSettings) => void; onOpenOptions?: () => void; onClearHidden?: () => void;

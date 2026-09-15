@@ -1,0 +1,117 @@
+{
+ "id": 1349082205,
+ "name": "Chat Pile",
+ "bio_image_id": 0,
+ "bio_image_width": 0,
+ "bio_image_height": 0,
+ "bio": "REDACTED",
+ "bandcamp_url": "https://chatpile.bandcamp.com",
+ "sites": [],
+ "location": "REDACTED",
+ "header_image_id": 0,
+ "shows": [],
+ "navbar_titles": {},
+ "merch": [],
+ "artists": [],
+ "discography": [
+  {
+   "item_id": 3543734916,
+   "item_type": "album",
+   "artist_name": null,
+   "band_name": "Chat Pile",
+   "title": "Who Loves The Sun",
+   "art_id": 1878873385,
+   "release_date": "04 Sep 2026 00:00:00 GMT",
+   "is_purchasable": true,
+   "band_id": 1349082205
+  },
+  {
+   "item_id": 2588797310,
+   "item_type": "album",
+   "artist_name": null,
+   "band_name": "Chat Pile",
+   "title": "Masks",
+   "art_id": 493267292,
+   "release_date": "06 Feb 2026 00:00:00 GMT",
+   "is_purchasable": true,
+   "band_id": 1349082205
+  },
+  {
+   "item_id": 3437885499,
+   "item_type": "album",
+   "artist_name": "Chat Pile & Hayden Pedigo",
+   "band_name": "Chat Pile",
+   "title": "In The Earth Again",
+   "art_id": 1591993368,
+   "release_date": "31 Oct 2025 00:00:00 GMT",
+   "is_purchasable": true,
+   "band_id": 1349082205
+  },
+  {
+   "item_id": 9000000001,
+   "item_type": "album",
+   "artist_name": null,
+   "band_name": "Chat Pile",
+   "title": "Announced",
+   "art_id": 0,
+   "release_date": "25 Dec 2027 00:00:00 GMT",
+   "is_purchasable": true,
+   "band_id": 1349082205
+  },
+  {
+   "item_id": 9000000002,
+   "item_type": "album",
+   "artist_name": null,
+   "band_name": "Chat Pile",
+   "title": "Undated",
+   "art_id": null,
+   "release_date": "",
+   "is_purchasable": true,
+   "band_id": 1349082205
+  },
+  {
+   "item_id": 9000000003,
+   "item_type": "album",
+   "artist_name": "portrayal of guilt / Chat Pile",
+   "band_name": "portrayal of guilt",
+   "title": "Split",
+   "art_id": 2834069887,
+   "release_date": "07 Apr 2025 00:00:00 GMT",
+   "is_purchasable": true,
+   "band_id": 4005633845
+  },
+  {
+   "item_id": 9000000004,
+   "item_type": "merch",
+   "artist_name": null,
+   "band_name": "Chat Pile",
+   "title": "Odd",
+   "art_id": 1,
+   "release_date": "02 Apr 2025 00:00:00 GMT",
+   "is_purchasable": true,
+   "band_id": 1349082205
+  },
+  {
+   "item_id": 4005633845,
+   "item_type": "track",
+   "artist_name": null,
+   "band_name": "Chat Pile",
+   "title": "portrayal of guilt / Chat Pile",
+   "art_id": 2834069887,
+   "release_date": "17 Aug 2021 00:00:00 GMT",
+   "is_purchasable": true,
+   "band_id": 1349082205
+  },
+  {
+   "item_id": 2574594439,
+   "item_type": "album",
+   "artist_name": null,
+   "band_name": "Chat Pile",
+   "title": "Roots Bloody Roots",
+   "art_id": 2623220229,
+   "release_date": "14 Jul 2021 00:00:00 GMT",
+   "is_purchasable": true,
+   "band_id": 1349082205
+  }
+ ]
+}

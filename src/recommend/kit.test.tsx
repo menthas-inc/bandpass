@@ -102,6 +102,17 @@ describe("RecCard and FanCard", () => {
     rerender(<RecommendFeed accent={RECS} cards={[card(true)]} />);
     expect(screen.getByRole("button", { name: "in wishlist" })).toBeTruthy();
   });
+  it("010: a card's story line follows its source: 'Close to what you buy.' with no supporters note or thumbs when only tags back it", () => {
+    const { container } = render(<RecommendFeed accent={RECS} cards={[release("a1", { story: "taste", reason: "Shares tags with 12 of yours", supporters: 12, thumbs: [{ url: null, href: null, name: "x" }] }), release("a2", { reason: "more from Band · 3 fans like you" })]} />);
+    const [taste, fans] = [...container.querySelectorAll("section > div")]; // the cards are the feed section's children
+    expect(taste!.textContent).toContain("Close to what you buy.");
+    expect(taste!.textContent).not.toContain("supporters");
+    expect(taste!.querySelector("img[src*='_42']")).toBeNull();
+    expect(fans!.textContent).toContain("Fans like you bought this.");
+    const reason = [...fans!.querySelectorAll("span")].find((e) => e.textContent === "more from Band · 3 fans like you")!;
+    expect(reason.closest("a")).toBeNull(); // text, never a link, never an attribute (009 AC-18)
+    expect(fans!.querySelector("[title]")).toBeNull();
+  });
   it("the supporters note counts in the singular (usability run 3, 2026-09-14: '1 supporters')", () => {
     const { container } = render(<RecommendFeed accent={RECS} cards={[release("a1", { supporters: 1, reason: "1 fan who owns 9 of yours" })]} />);
     expect(container.textContent).toMatch(/1 supporter\b/);

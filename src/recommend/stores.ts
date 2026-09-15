@@ -4,7 +4,8 @@
 // the never-sync registry; Forget removes every `recommend:` key and `ratelimit`.
 import * as z from "zod/mini";
 import { browser } from "wxt/browser";
-import { GenerateSettingsSchema, StoryKey as Key } from "../messages";
+import { SCHEDULER } from "../scheduler/config";
+import { GenerateSettingsSchema, StoryKey as Key, ReasonSchema } from "../messages";
 import type { PassCursor, RateLimitEvent } from "./pass";
 
 const Id = z.number().check(z.int(), z.minimum(0));
@@ -54,11 +55,11 @@ export async function clearNegatives(fanId: number): Promise<void> { await brows
 
 // ---- the result ----
 export const ResultSchema = z.object({
-  v: z.literal(1), generatedAt: z.number(), settings: GenerateSettingsSchema,
-  graph: z.object({ fans: Id, items: Id, /** Buyer lists the model walked over (009, second look). */ lists: z.optional(Id), extendedAt: z.number() }),
-  score: z.nullable(z.object({ heldOut: Id, recovered: Id, k: Id })),
-  releases: z.array(z.object({ key: Key, score: z.number(), neighbours: Id, shared: Id, /** The item's catalogue fields from the graph, so a card draws without a call (AC-6); absent when the item store had none. */ item: z.optional(z.object({ type: z.union([z.literal("a"), z.literal("t")]), id: Id, bandId: Id, artId: Id, title: z.string().check(z.maxLength(400)), artist: z.string().check(z.maxLength(400)), supporters: Id })) })).check(z.maxLength(200)),
-  fans: z.array(z.object({ fanId: Id, slug: z.optional(Slug), /** The fan's photo id from the graph (2026-09-10 night). */ imageId: z.optional(Id), score: z.number(), shared: Id, total: z.optional(Id), unowned: Id, /** The fan's page items with their catalogue fields, the person card's run. */ items: z.array(z.object({ key: Key, type: z.union([z.literal("a"), z.literal("t")]), id: Id, bandId: Id, artId: Id, title: z.string().check(z.maxLength(400)), artist: z.string().check(z.maxLength(400)) })).check(z.maxLength(20)) })).check(z.maxLength(100)),
+  v: z.union([z.literal(1), z.literal(2)]), generatedAt: z.number(), settings: GenerateSettingsSchema,
+  graph: z.object({ fans: Id, items: Id, /** Buyer lists the model walked over (009, second look). */ lists: z.optional(Id), extendedAt: z.number(), /** 010: cached discographies and distinct labels known. */ bands: z.optional(Id), labels: z.optional(Id) }),
+  score: z.nullable(z.object({ heldOut: Id, recovered: Id, k: Id, /** 010: the walk on the same hold-out. */ walk: z.optional(z.object({ heldOut: Id, recovered: Id, k: Id })) })),
+  releases: z.array(z.object({ key: Key, score: z.number(), neighbours: Id, shared: Id, /** 010 */ bandId: z.optional(Id), reason: z.optional(ReasonSchema), /** The item's catalogue fields from the graph, so a card draws without a call (AC-6); absent when the item store had none. */ item: z.optional(z.object({ type: z.union([z.literal("a"), z.literal("t")]), id: Id, bandId: Id, artId: Id, title: z.string().check(z.maxLength(400)), artist: z.string().check(z.maxLength(400)), supporters: Id, /** 010: from a band's discography, no release call yet: buyability unknown. */ source: z.optional(z.literal("band")) })) })).check(z.maxLength(200)),
+  fans: z.array(z.object({ fanId: Id, slug: z.optional(Slug), /** The fan's photo id from the graph (2026-09-10 night). */ imageId: z.optional(Id), score: z.number(), shared: Id, total: z.optional(Id), unowned: Id, /** 010: of the person's labels and bands, how many the fan buys from. */ labels: z.optional(Id), bands: z.optional(Id), /** The fan's page items with their catalogue fields, the person card's run. */ items: z.array(z.object({ key: Key, type: z.union([z.literal("a"), z.literal("t")]), id: Id, bandId: Id, artId: Id, title: z.string().check(z.maxLength(400)), artist: z.string().check(z.maxLength(400)) })).check(z.maxLength(20)) })).check(z.maxLength(100)),
 });
 export type ResultRecord = z.infer<typeof ResultSchema>;
 const RESULT = (fanId: number) => `recommend:result:${fanId}`;
@@ -151,10 +152,11 @@ export async function releasePass(holder: string): Promise<void> {
 }
 
 /** One line for what the pass is doing, for the rail and the popup (counts only). */
-export function describeProgress(p: { phase: string; calls: number; fans: number; buyers?: { done: number; of: number } } | null): string | null {
+export function describeProgress(p: { phase: string; calls: number; fans: number; buyers?: { done: number; of: number }; bands?: { done: number; capped: boolean } } | null): string | null {
   if (!p) return null;
   const n = (x: number) => x.toLocaleString();
   switch (p.phase) {
+    case "bands": return p.bands?.capped ? "asking discographies · daily limit reached" : `asking discographies · ${n(p.bands?.done ?? 0)} of ${n(SCHEDULER.bandDailyCap)}`;
     case "buyers": return p.buyers ? `collecting buyer lists · ${n(p.buyers.done)} of ${n(p.buyers.of)}` : "collecting buyer lists";
     case "fans": return `collecting fan pages · ${n(p.fans)} so far`;
     case "followed": return `collecting followed fans · ${n(p.fans)} pages`;

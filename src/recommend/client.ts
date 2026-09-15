@@ -37,7 +37,7 @@ export class GraphClient {
   }
   private send(m: FeedToWorker): boolean { const p = this.ensure(); if (!p) return false; try { p.postMessage(m); return true; } catch { this.port = null; return false; } }
 
-  read(kind: "fetchStates" | "fans" | "counts"): Promise<Answer | null> {
+  read(kind: "fetchStates" | "fans" | "counts" | "bands"): Promise<Answer | null> {
     const requestId = this.nextId++;
     return new Promise((resolve) => {
       const timer = setTimeout(() => { this.waiting.delete(requestId); resolve(null); }, this.timeoutMs);
@@ -46,7 +46,7 @@ export class GraphClient {
     });
   }
   async write(m: Omit<Extract<FeedToWorker, { type: "graphWrite" }>, "type">): Promise<void> { this.send({ type: "graphWrite", ...m }); }
-  generate(fanId: number, settings: GenerateSettings): void { this.send({ type: "generate", fanId, settings }); }
+  generate(fanId: number, settings: GenerateSettings, followedBands?: number[]): void { this.send({ type: "generate", fanId, settings, ...(followedBands?.length ? { followedBands } : {}) }); }
   cancel(): void { this.send({ type: "cancelGenerate" }); }
   /** The worker opens the options page; a content script cannot (009). */
   openOptions(): void { this.send({ type: "openOptions" }); }

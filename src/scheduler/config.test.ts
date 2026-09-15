@@ -40,6 +40,15 @@ describe("009 recommendations defaults", () => {
     expect(SCHEDULER.recommendEarlyFans).toBe(100);
     expect(SCHEDULER.graphBudgetBytes).toBe(30 * 1024 * 1024);
     expect(SCHEDULER.graphFollowedPerFan).toBe(10);
+    // 010: the band phase and the band store (2026-09-14).
+    expect(SCHEDULER.bandDailyCap).toBe(300);
+    expect(SCHEDULER.bandKeep).toBe(20);
+    expect(SCHEDULER.bandCap).toBe(2_000);
+    expect(SCHEDULER.bandBudgetBytes).toBe(10 * 1024 * 1024);
+    expect(SCHEDULER.bandFreshActiveMs).toBe(24 * 3_600_000);
+    expect(SCHEDULER.bandFreshQuietMs).toBe(7 * 24 * 3_600_000);
+    expect(SCHEDULER.bandActiveWindowMs).toBe(90 * 24 * 3_600_000);
+    expect(SCHEDULER.bandInterleave).toBe(4);
     expect(SCHEDULER.recommendExplore).toEqual({
       light: { fanCap: 1_000, perItem: 5, followed: 0, close: Infinity },
       normal: { fanCap: 5_000, perItem: 15, followed: 10, close: 3 },

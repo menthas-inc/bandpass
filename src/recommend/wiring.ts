@@ -55,11 +55,15 @@ export interface RecommendDeps {
   cart: { add(item: { key: string; itemType: "a" | "t"; itemId: number; bandId: number; unitPrice: number; currency?: string }): Promise<AddResult>; inCart(key: string): boolean; pending(key: string): boolean };
   wishlist(item: WishlistItem, on: boolean): Promise<Result<true>>;
   follow(target: FanFollowTarget, on: boolean): Promise<Result<FanFollowOutcome>>;
-  client: { generate(fanId: number, s: GenerateSettings): void; cancel(): void; onState(cb: (s: GenerateState) => void): () => void; read(kind: "counts"): Promise<{ counts?: { fans: number; items: number } } | null>; openOptions(): void };
+  client: { generate(fanId: number, s: GenerateSettings, followedBands?: number[]): void; cancel(): void; onState(cb: (s: GenerateState) => void): () => void; read(kind: "counts"): Promise<{ counts?: { fans: number; items: number } } | null>; openOptions(): void };
   announce(text: string): void;
   /** The rail re-renders (its tabs, controls and footer come from `rail()`). */
   onRailChange(): void;
   collecting(): PassProgress | null; onCollecting(cb: () => void): () => void;
+  /** 010: the band phase's day: the last discography call, the count, and whether the cap stopped it. */
+  bandStatus?(): Promise<{ lastAt: number | null; today: number; capped: boolean }>;
+  /** 010: the bands the person follows as the page knows them, for Generate. */
+  followedBands?(): number[];
   seen(): Promise<Seen>; onSeenChanged(cb: (s: Seen) => void): () => void;
   /** An IntersectionObserver factory, for tests. */
   observe?(el: Element, cb: () => void): () => void;
@@ -97,6 +101,16 @@ const defaultObserve = (el: Element, cb: () => void): (() => void) => {
 };
 
 /** A card's reason, agreeing in number (usability run 3, 2026-09-14: "1 fan who own"). */
+/** 010: the four short forms, singularised; a band the person buys from with no fan behind it names the band alone. */
+export function reasonText(r: { form: "band" | "label"; name: string; fans: number } | { form: "walk"; fans: number } | { form: "tags"; items: number }): string {
+  const fans = (n: number) => `${n} ${n === 1 ? "fan" : "fans"} like you`;
+  switch (r.form) {
+    case "band": return r.fans > 0 ? `more from ${r.name} · ${fans(r.fans)}` : `more from ${r.name}`;
+    case "label": return r.fans > 0 ? `on ${r.name} · ${fans(r.fans)}` : `on ${r.name}`;
+    case "walk": return fans(r.fans);
+    case "tags": return `Shares tags with ${r.items} of yours`;
+  }
+}
 export function reasonFor(neighbours: number, shared: number): string { return `${neighbours} ${neighbours === 1 ? "fan who owns" : "fans who own"} ${shared} of yours`; }
 
 export function startRecommend(d: RecommendDeps): RecommendHandle {
@@ -213,10 +227,10 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
       onPlayTrack: (t: { id?: number | string }) => { void d.play({ ...card, featuredTrackId: Number(t.id) || card.featuredTrackId }, cards()).catch(() => undefined); },
       trackStates: Object.fromEntries(rel.tracks.map((t): [string, "idle" | "pending" | "incart"] => { const s = cartState(`t${t.id}`); return [String(t.id), s === "incart" || s === "pending" ? s : "idle"]; })),
       onBuyTrack: (t: { id?: number | string; price?: number }, amount?: number) => { const id = Number(t.id); if (!id || t.price === undefined) return; void d.cart.add({ key: `t${id}`, itemType: "t", itemId: id, bandId: i.bandId, unitPrice: Math.max(t.price, amount ?? t.price), currency: rel.currency }).then(() => render()).catch(() => undefined); },
-    } : { loading: asked.has(r.key) && !failed, note: failed ? "Tracks could not load" : asked.has(r.key) ? undefined : asked.size >= 120 ? "Tracks load when played" : undefined };
+    } : { loading: asked.has(r.key) && !failed, note: failed ? "Tracks could not load" : i.source === "band" && !asked.has(r.key) ? "Not yet judged · the price comes with the tracks" : asked.has(r.key) ? undefined : asked.size >= 120 ? "Tracks load when played" : undefined };
     return {
       kind: "release", id: r.key, title: card.title || "Loading the details", artist: card.artist, artUrl: i.artId ? artUrl(i.artId, 5) ?? null : rel?.artId ? artUrl(rel.artId, 5) ?? null : null, itemUrl: rel?.pageUrl ?? d.releaseUrl?.(r.key) ?? null, artistUrl: rel?.pageUrl ? bandUrl(rel.pageUrl) ?? null : null,
-      reason: reasonFor(r.neighbours, r.shared), supporters: i.supporters,
+      reason: r.reason ? reasonText(r.reason) : reasonFor(r.neighbours, r.shared), story: r.reason?.form === "tags" ? "taste" as const : "fans" as const, supporters: i.supporters,
       ...(thumbs ? { thumbs } : {}), ...(tags ? { tags } : {}), ...(track ? { track } : {}), ...(rel?.bandImageId ? { avatarUrl: avatarUrl(rel.bandImageId) ?? null } : {}), ...(follow ? { follow } : {}), askPrice: !(settings?.buyAtMinimum ?? true) && !rel?.setPrice,
       playing: playingNow() === r.key, wishlisted: wishlisted.has(r.key), wishlistBusy: wishBusy.has(r.key),
       extras,
@@ -236,13 +250,19 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     markPending(run[0]!.key);
     void d.play(run[0]!, run).catch(() => undefined);
   };
+  /** 010: "6 of your labels and 14 of your bands · 3,918 items", a zero term dropped; 009's line where the record has no counts. */
+  const fanLine = (f: Fan): string => {
+    const parts = [f.labels ? `${f.labels} of your ${f.labels === 1 ? "label" : "labels"}` : null, f.bands ? `${f.bands} of your ${f.bands === 1 ? "band" : "bands"}` : null].filter((x): x is string => x !== null);
+    const head = parts.length ? parts.join(" and ") : `owns ${f.shared} of yours`;
+    return f.total !== undefined ? `${head} · ${f.total.toLocaleString()} items` : head;
+  };
   const fanCard = (f: Fan): FanCardProps => {
     const st = following.get(f.fanId) ?? { on: false, busy: false };
     const playingKey = playingNow();
     const playing = playingKey !== undefined && f.items.some((i) => i.key === playingKey);
     return {
       kind: "fan", id: f.fanId, url: f.slug ? fanUrl(f.slug) : null, label: f.slug ?? "A fan", avatarUrl: f.imageId ? avatarUrl(f.imageId) ?? null : null,
-      sharedLine: f.total !== undefined ? `owns ${f.shared} of yours · ${f.total.toLocaleString()} items` : `owns ${f.shared} of yours`,
+      sharedLine: fanLine(f),
       ...(f.unowned > 0 ? { unownedLine: `${f.unowned} recent ${f.unowned === 1 ? "purchase" : "purchases"} you don't own` } : {}),
       count: f.items.length, playing,
       following: st.on, followBusy: st.busy, ...(st.error ? { followError: st.error } : {}),
@@ -335,7 +355,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   /** The settings differ from the ones the feed was built with (or there is no feed); the slice reports it, nothing gates on it. */
   const dirty = () => !record || record.settings.what !== panelSettings.what || record.settings.taste !== panelSettings.taste || record.settings.seed !== panelSettings.seed;
   /** Build feed is always live (the person, 2026-09-10 night): every press rebuilds on the graph as it is now, with a fresh held-out sample, and the feed starts again from the first twenty. */
-  const build = () => { if (genState === "running") return; page = 1; d.client.generate(d.fanId, panelSettings); };
+  const build = () => { if (genState === "running") return; page = 1; d.client.generate(d.fanId, panelSettings, d.followedBands?.()); };
   /** No feed yet, or one older than half an hour: the tab builds on its own when opened (2026-09-10 evening). */
   const stale = () => !record || now() - record.generatedAt > 30 * 60_000;
   const setUi = (patch: Partial<RecsUi>) => { ui = { ...ui, ...patch }; void writeUi(d.fanId, ui).catch(() => undefined); page = 1; render(); askReleases(); void loadReleases(); };
@@ -347,7 +367,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
       // The tabs appear once the stored tab and the feed are read, so a switch never races the first load.
       tabs: on() && loaded ? { active: ui.tab, onSwitch: (tab) => { if (tab === ui.tab) return; setUi({ tab }); announce(tab === "recs" ? "Recommendations" : "Bandcamp's feed"); if (tab === "recs") { refreshDriver(); refreshStatus(); readCounts(); if (stale()) build(); } } } : null,
       recsActive: active,
-      recs: active ? { built: built(), settings: panelSettings, explore: settings?.recommendExplore ?? "normal", graph: counts, collecting: settings?.background ? (describeProgress(d.collecting() ?? passProgress) ?? describeWaiting(driver) ?? false) : "collecting needs Background fetching on", state: genState === "running" ? "generating" : genState === "done" ? "done" : genState === "failed" ? "failed" : "idle", hiddenCount: negatives.items.length + negatives.fans.length, onChange: (s) => { panelSettings = s; d.onRailChange(); }, onOpenOptions: () => d.client.openOptions(), onClearHidden: () => { void clearNegatives(d.fanId).then(async () => { negatives = await readNegatives(d.fanId); render(); }); } } : null,
+      recs: active ? { built: built(), settings: panelSettings, explore: settings?.recommendExplore ?? "normal", graph: counts ? { ...counts, ...(record?.graph.bands !== undefined ? { bands: record.graph.bands } : {}), ...(record?.graph.labels !== undefined ? { labels: record.graph.labels } : {}) } : null, bandsLine, collecting: settings?.background ? (describeProgress(d.collecting() ?? passProgress) ?? describeWaiting(driver) ?? false) : "collecting needs Background fetching on", state: genState === "running" ? "generating" : genState === "done" ? "done" : genState === "failed" ? "failed" : "idle", hiddenCount: negatives.items.length + negatives.fans.length, onChange: (s) => { panelSettings = s; d.onRailChange(); }, onOpenOptions: () => d.client.openOptions(), onClearHidden: () => { void clearNegatives(d.fanId).then(async () => { negatives = await readNegatives(d.fanId); render(); }); } } : null,
       accent: active ? RECS : null,
       receipt: active ? { message: RECEIPT, accent: RECS } : null,
       applyLabel: active ? "Build feed" : "Rebuild feed",
@@ -385,7 +405,15 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   /** The shared pass record's progress, so the counts move in every tab, not only the one running the pass (2026-09-10 night: the person read a still count as a stuck pass). */
   /** The graph's size for the status row, once per page (2026-09-10 night: the row read "Nothing collected yet" over a built feed when the page opened in this tab). */
   const readCounts = () => { if (counts) return; void d.client.read("counts").then((a) => { counts = a?.counts ?? counts; d.onRailChange(); }).catch(() => undefined); };
-  const refreshStatus = () => { void readPassProgress(now()).then((p) => { passProgress = p; d.onRailChange(); }).catch(() => undefined); };
+  let bandsLine: string | undefined;
+  /** 010: "Bands last asked 2 h ago", the first-run state, or the cap; from the shared scheduler state. */
+  const describeBands = (b: { lastAt: number | null; today: number; capped: boolean }): string => {
+    if (b.capped) { const h = Math.max(1, Math.ceil((24 * 3_600_000 - (now() - (b.lastAt ?? now()))) / 3_600_000)); return `Bands: daily limit reached · resumes in ${h} h`; }
+    if (b.lastAt === null) return "No band asked yet · reasons improve after the next pass";
+    return `Bands last asked ${ago(b.lastAt, now())}`;
+  };
+  const refreshStatus = () => { void Promise.all([readPassProgress(now()), d.bandStatus?.() ?? Promise.resolve(null)]).then(([p, b]) => { passProgress = p; if (b) bandsLine = describeBands(b); d.onRailChange(); }).catch(() => undefined); };
+  refreshStatus();
   cleanups.push(d.onCollecting(() => { refreshDriver(); }));
   { const t = setInterval(refreshDriver, 60_000); cleanups.push(() => clearInterval(t)); }
   { const t = setInterval(() => { if (recsActive()) refreshStatus(); }, 3_000); cleanups.push(() => clearInterval(t)); }

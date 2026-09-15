@@ -2,13 +2,15 @@
 // and Bandpass are all on, waits after each stop for as long as the stop deserves, and cancels
 // the moment a switch goes off. Any apex bandcamp.com tab may hold it; the pass record in storage
 // keeps it to one tab at a time. Wires the real adapters, stores and scheduler into the pass.
+import { fetchBandDetails } from "../host/band";
+import { getBand, putBand, tombstoneBand } from "./bandStore";
 import { readCollection } from "../feed/collectionCache";
 import { getCollectorsMany, putCollectors } from "../feed/collectorsStore";
 import { rememberFans, slugOf } from "../feed/fanDirectory";
 import { fetchFanPage, fetchFollowingFans } from "../host/fan";
 import { fetchCollectors } from "../host/supporters";
 import { claimLease, releaseLease } from "../scheduler/lease";
-import { nextRunAt, recordFailure, recordRun } from "../scheduler/queue";
+import { nextRunAt, recordFailure, recordRun, bandCallsToday, recordBandCall } from "../scheduler/queue";
 import { readState, updateState } from "../scheduler/store";
 import { getSettings, onSettingsChanged, type Settings } from "../storage/settings";
 import { GraphClient } from "./client";
@@ -37,11 +39,13 @@ export interface CollectOptions {
   onProgress?(p: PassProgress | null): void;
   client?: GraphClient;
   isVisible?(): boolean;
+  /** 010: the bands the person follows as the page knows them; their own bands not followed are asked first. */
+  followedBands?(): number[];
 }
 export interface CollectHandle { stop(): void; running(): boolean }
 
 /** The real dependencies of the pass for this tab. */
-export function buildPassDeps(o: { fanId: number; holder: string; signal: AbortSignal; client: GraphClient; isVisible?(): boolean; report(p: PassProgress): void }): PassDeps {
+export function buildPassDeps(o: { fanId: number; holder: string; signal: AbortSignal; client: GraphClient; isVisible?(): boolean; report(p: PassProgress): void; /** 010: the bands the person follows as the page knows them (the feed page's partial map); their own bands not followed are asked first. */ followedBands?(): number[] }): PassDeps {
   const now = () => Date.now();
   return {
     fanId: o.fanId, holder: o.holder, signal: o.signal,
@@ -64,14 +68,20 @@ export function buildPassDeps(o: { fanId: number; holder: string; signal: AbortS
     graph: {
       fetchStates: async () => (await o.client.read("fetchStates"))?.fetchStates ?? [],
       fans: async () => (await o.client.read("fans"))?.fans ?? [],
+      neighbourBands: async () => (await o.client.read("bands"))?.bands ?? [],
       write: (m) => o.client.write(m),
     },
+    followedBands: () => o.followedBands?.() ?? [],
+    fetchBand: (bandId) => fetchBandDetails(bandId, now()),
+    bands: { get: (id) => getBand(id, now()), put: (b) => putBand(b, now()), tombstone: (id) => tombstoneBand(id, now()) },
     cursor: { read: () => readCursor(o.fanId), write: (c) => writeCursor(o.fanId, c) },
     scheduler: {
       claim: () => claimLease(o.holder, now()),
       release: () => releaseLease(o.holder),
       runsInHour: async () => { const s = await readState(); const t = now(); return s.runs.filter((r) => t - r < HOUR).length; },
       recordRun: async () => { await updateState((s) => recordRun(s, now())); },
+      bandCallsToday: async () => bandCallsToday(await readState(), now()),
+      recordBandCall: async () => { await updateState((s) => recordBandCall(s, now())); },
       recordFailure: async (f) => { await updateState((s) => recordFailure(s, "recommend", now(), f)); },
       nextRunAt: async () => nextRunAt(await readState(), now()),
       queued: async () => (await readState()).queue.length,
@@ -96,7 +106,7 @@ export function startCollecting(o: CollectOptions): CollectHandle {
   let timer: ReturnType<typeof setTimeout> | null = null;
   let stopped = false;
   let wanted = false;
-  const run = o.run ?? ((r) => runPass(buildPassDeps({ fanId: o.fanId, holder: o.holder, signal: r.signal, client, ...(o.isVisible ? { isVisible: o.isVisible } : {}), report: r.report })));
+  const run = o.run ?? ((r) => runPass(buildPassDeps({ fanId: o.fanId, holder: o.holder, signal: r.signal, client, ...(o.isVisible ? { isVisible: o.isVisible } : {}), ...(o.followedBands ? { followedBands: o.followedBands } : {}), report: r.report })));
 
   const clearTimer = () => { if (timer) { clearTimeout(timer); timer = null; } };
   const loop = async (): Promise<void> => {

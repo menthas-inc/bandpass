@@ -53,6 +53,15 @@ export const SCHEDULER = {
   /** A close fan (this many shared items or more) buys what the person may want next: their page is asked again after seven days (tweak 2026-09-14). */
   fanCloseShared: 3,
   fanCloseFreshMs: 7 * 24 * 3_600_000,
+  /** 010 (2026-09-14): the band phase and the band store. One discography call per band, at most this many in any rolling 24 hours; 008's freshness rule (a day inside 90 days of a release, seven otherwise); the last twenty releases kept per band; one band call in four during the buyers phase. */
+  bandDailyCap: 300,
+  bandKeep: 20,
+  bandCap: 2_000,
+  bandBudgetBytes: 10 * 1024 * 1024,
+  bandFreshActiveMs: 24 * 3_600_000,
+  bandFreshQuietMs: 7 * 24 * 3_600_000,
+  bandActiveWindowMs: 90 * 24 * 3_600_000,
+  bandInterleave: 4,
   /** 009: the listen log's bounds. */
   listenCap: 5_000,
   listenMaxAgeMs: 180 * 24 * 3_600_000,

@@ -2,7 +2,7 @@
 // (validated on read), the rate-limit events, and the cross-tab pass record.
 import { beforeEach, describe, expect, it } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
-import { addNegative, claimPass, describeWaiting, readDriverState, writeDriverState, clearNegatives, dismissRateLimit, heartbeatPass, noteEngaged, readCursor, readNegatives, readPassProgress, readRateLimits, readResult, readUi, recordRateLimit, releasePass, removeNegative, writeCursor, writeUi } from "./stores";
+import { addNegative, claimPass, describeProgress, describeWaiting, readDriverState, writeDriverState, clearNegatives, dismissRateLimit, heartbeatPass, noteEngaged, readCursor, readNegatives, readPassProgress, readRateLimits, readResult, readUi, recordRateLimit, releasePass, removeNegative, writeCursor, writeUi } from "./stores";
 
 const NOW = 1_757_500_000_000;
 describe("recommend stores", () => {
@@ -91,5 +91,9 @@ describe("the driver's state (2026-09-10 evening)", () => {
     expect(await readDriverState(NOW)).toBeNull();
     await writeDriverState(null);
     expect(await readDriverState()).toBeNull();
+  });
+  it("010: the phase line names the band phase by counts alone", () => {
+    expect(describeProgress({ phase: "bands", calls: 40, fans: 12, bands: { done: 12, capped: false } })).toBe("asking discographies · 12 of 300");
+    expect(describeProgress({ phase: "bands", calls: 40, fans: 12, bands: { done: 300, capped: true } })).toBe("asking discographies · daily limit reached");
   });
 });

@@ -73,6 +73,7 @@ describe("release projection", () => {
     expect(r.value.tracks[0]!.price).toBe(td.tracks[0].price);
     // A set-price release says so (UX review 2026-09-14 evening: no picker where paying more is not a thing).
     expect(r.value.setPrice).toBe(false);
+    expect(r.value.labelId).toBe(td.label_id); // 010: the label's own band id
     const set = projectRelease({ ...td, is_set_price: true });
     expect(set.ok && set.value.setPrice).toBe(true);
   });

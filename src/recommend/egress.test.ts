@@ -12,7 +12,7 @@ describe("no content in diagnostics (009 AC-18)", () => {
     const text = readFileSync(path.resolve(process.cwd(), rel), "utf8");
     // Every diagnostic call site: the console directly, or the file's own `debug(...)` wrapper. Template holes may carry counts and kinds, never content.
     for (const m of text.matchAll(/\b(?:console\.(?:debug|log|warn|error)|debug)\((`(?:[^`\\]|\\.)*`|"[^"]*"|'[^']*')/g)) {
-      expect(m[1], `${rel}: ${m[0].slice(0, 80)}`).not.toMatch(/\$\{[^}]*\b(key|title|artist|slug|fanId|username|url|fanName|storyKey|releaseUrl)\b[^}]*\}/);
+      expect(m[1], `${rel}: ${m[0].slice(0, 80)}`).not.toMatch(/\$\{[^}]*\b(key|title|artist|slug|fanId|username|url|fanName|storyKey|releaseUrl|band|bandName|label|labelName|tag|reason)\b[^}]*\}/);
     }
   });
 });
