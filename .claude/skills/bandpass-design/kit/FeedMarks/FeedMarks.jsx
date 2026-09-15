@@ -94,13 +94,14 @@ export function SupportersNote({ supporters, following, label = 'more you follow
   const more = following != null && following > 1 ? following - 1 : 0;
   if (supporters == null && !more && !reason) return null;
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 6, margin: '2px 0 8px', fontFamily: BP.ui }}>
+    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 6, margin: '2px 0 8px', fontFamily: BP.ui }}>
       <IconMark size={11} />
-      {supporters != null ? <span style={{ ...numeric, fontSize: 12, color: BP.ink }}>{group(supporters)} {supporters === 1 ? 'supporter' : 'supporters'}</span> : null}
+      {supporters != null ? <span style={{ ...numeric, fontSize: 12, color: BP.ink, flexShrink: 0 }}>{group(supporters)} {supporters === 1 ? 'supporter' : 'supporters'}</span> : null}
       {supporters != null && more ? <span style={{ font: `400 12px/1.3 ${BP.ui}`, color: BP.muted }}>·</span> : null}
-      {more ? <span style={{ font: `500 12px/1.3 ${BP.ui}`, color: BP.ink }}>+{more} {label}</span> : null}
-      {reason && (supporters != null || more) ? <span style={{ font: `400 12px/1.3 ${BP.ui}`, color: BP.muted }}>·</span> : null}
-      {reason ? <span style={{ font: `400 12px/1.3 ${BP.ui}`, color: BP.ink }}>{reason}</span> : null}
+      {more ? <span style={{ font: `500 12px/1.3 ${BP.ui}`, color: BP.ink, flexShrink: 0 }}>+{more} {label}</span> : null}
+      {/* 010: a reason that carries its own middot ("on Hyperdub · 4 fans like you buy from it") follows the count after the gap alone, one unit; it wraps at the column's width rather than push the count out (no title attribute: content never sits in an attribute, 009 AC-18); it leads with a capital when nothing precedes it. */}
+      {reason && (supporters != null || more) && !reason.includes('·') ? <span style={{ font: `400 12px/1.3 ${BP.ui}`, color: BP.muted }}>·</span> : null}
+      {reason ? <span style={{ font: `400 12px/1.3 ${BP.ui}`, color: BP.ink, minWidth: 0 }}>{supporters == null && !more ? reason.charAt(0).toUpperCase() + reason.slice(1) : reason}</span> : null}
     </div>
   );
 }

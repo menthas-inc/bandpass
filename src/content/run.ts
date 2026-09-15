@@ -6,7 +6,7 @@ import { browser } from "wxt/browser";
 import { PageState, PageStateRequest } from "../messages";
 import { getSettings, onSettingsChanged } from "../storage/settings";
 import { watchHostAudio } from "../player/hostWatch";
-import { readLoggedInFanId } from "../host/pagedata";
+import { readLoggedInFanId, readPageData } from "../host/pagedata";
 import { startCollecting, type CollectHandle, type CollectOptions } from "../recommend/collect";
 import type { PageModule } from "./pages";
 
@@ -84,7 +84,9 @@ export async function startBandpass(doc: Document, loc: URL | Location, getURL: 
     const fanId = host === "bandcamp.com" ? readLoggedInFanId(doc) : null;
     if (fanId !== null && pages.some((p) => p.matches(loc))) {
       const holder = `pass-${Math.random().toString(36).slice(2, 10)}`;
-      const collecting = (hooks.startCollecting ?? startCollecting)({ fanId, holder });
+      // 010: the followed bands the page knows (the feed's partial map), so the person's own unfollowed bands are asked first.
+      const followedBands = () => { try { const pd = readPageData(doc); return pd ? Object.keys(pd.followingBands).filter((k) => pd.followingBands[k]).map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 5_000) : []; } catch { return []; } };
+      const collecting = (hooks.startCollecting ?? startCollecting)({ fanId, holder, followedBands });
       cleanups.push(() => collecting.stop());
     }
   } catch (e) { debug(`collect not started: ${(e as Error).name}`); }

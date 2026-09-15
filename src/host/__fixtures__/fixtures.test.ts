@@ -25,7 +25,7 @@ const RESEARCH_HTML = walk(researchDir);
 describe("recorded fixtures are redacted (AC-3, AC-14, AC-15)", () => {
   it("lists every fixture in the folder", () => {
     expect(ALL.length).toBeGreaterThanOrEqual(18);
-    for (const f of ["pagedata.json", "feed-updates.json", "collection-summary.json", "tralbum-details.json", "supporters-initial.json", "supporters-thumbs.json", "feed.html", "player.html", "collect-item.json", "follow-band.json", "cart-add.json", "wishlist.html", "wishlist-not-mine.html", "wishlist-pagedata.json", "fan-collection-items.json", "fan-following-fans.json", "fan-followers.json", "fan-follow.json"]) expect(ALL).toContain(f);
+    for (const f of ["pagedata.json", "feed-updates.json", "collection-summary.json", "tralbum-details.json", "band-details.json", "band-details-label.json", "band-details-404.json", "supporters-initial.json", "supporters-thumbs.json", "feed.html", "player.html", "collect-item.json", "follow-band.json", "cart-add.json", "wishlist.html", "wishlist-not-mine.html", "wishlist-pagedata.json", "fan-collection-items.json", "fan-following-fans.json", "fan-followers.json", "fan-follow.json"]) expect(ALL).toContain(f);
   });
   it.each(readdirSync(dir).filter((f) => /\.(json|html)$/.test(f)))("%s carries no stream url, email or the fan's username", (f) => {
     const text = read(f);

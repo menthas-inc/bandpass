@@ -181,14 +181,16 @@ const NO_CART = 'unpurchasable';
    the host's type, "supported by" on the right with our note (count and reason) and the first supporters' thumbs,
    the host's actions row (buy now, the heart and wishlist, Not for me), the track list under the art where the
    host's tracklist goes once the release lands, and the tags in the footer as the host draws them. */
-export function RecCard({ title, artist, artUrl, itemUrl, artistUrl, avatarUrl, follow, reason, supporters, thumbs, tags, track, askPrice = false, playing = false, wishlisted = false, wishlistBusy = false, extras, footer, onPlay, onWishlist, onNotForMe }) {
+export function RecCard({ title, artist, artUrl, itemUrl, artistUrl, avatarUrl, follow, reason, supporters, thumbs, tags, track, askPrice = false, playing = false, wishlisted = false, wishlistBusy = false, extras, footer, story = 'fans', onPlay, onWishlist, onNotForMe }) {
+  /* 010: the story line follows the source. A card only tags back draws no supporters note and no thumbs: no fan is counted. */
+  const taste = story === 'taste';
   const titleNode = <div style={{ font: HOST.item, color: HOST.cardText, marginBottom: 2 }}>{title}</div>;
   /* The footer as the host's: "tags: " and the tag links in the host's blue; the given line until the tags are known. */
   const line = tags && tags.length
     ? <div style={{ font: HOST.meta, color: HOST.tagLabel }}>tags: {tags.map((t, i) => <React.Fragment key={t.url}>{i ? ', ' : ''}<a href={t.url} target="_blank" rel="noopener noreferrer" style={{ color: HOST.link, textDecoration: 'none' }}>{t.name}</a></React.Fragment>)}</div>
-    : (footer ?? (supporters != null ? `recommended · ${n(supporters)} ${supporters === 1 ? 'supporter' : 'supporters'}` : 'recommended'));
+    : (footer ?? (supporters != null && !taste ? `recommended · ${n(supporters)} ${supporters === 1 ? 'supporter' : 'supporters'}` : 'recommended'));
   return (
-    <Story title={<React.Fragment><span style={{ fontWeight: 700, color: HOST.title }}>Fans like you</span> bought this.</React.Fragment>} stamp="recommended" footer={line} avatarUrl={avatarUrl} avatarHref={itemUrl} follow={follow}>
+    <Story title={taste ? <span style={{ fontWeight: 700, color: HOST.title }}>Close to what you buy.</span> : <React.Fragment><span style={{ fontWeight: 700, color: HOST.title }}>Fans like you</span> bought this.</React.Fragment>} stamp="recommended" footer={line} avatarUrl={avatarUrl} avatarHref={itemUrl} follow={follow}>
       <div style={{ display: 'flex', alignItems: 'flex-start' }}>
         <div style={{ width: HOST.art, flexShrink: 0 }}>
           <div style={{ position: 'relative', width: HOST.art, height: HOST.art, marginBottom: HOST.artGap, background: BP.rule, outline: `1px solid ${HOST.artOutline}`, outlineOffset: -1 }}>
@@ -205,10 +207,11 @@ export function RecCard({ title, artist, artUrl, itemUrl, artistUrl, avatarUrl, 
         {/* Supported by, as the host's `.collected-by`: the header, our note (the mark, the count, the reason) where
             Bandpass draws it on Bandcamp's own cards, the first thumbs at 28 px in the host's rhythm, and more... to the item. */}
         <div style={{ marginLeft: HOST.colGap, minWidth: 0, flexGrow: 1 }}>
-          <div style={{ font: HOST.deetsHeader, color: HOST.tagLabel }}>supported by</div>
+          {/* The host's header labels buyers; a card only tags back has none to label (UX review 2026-09-14). */}
+          {taste ? null : <div style={{ font: HOST.deetsHeader, color: HOST.tagLabel }}>supported by</div>}
           <div style={{ font: HOST.meta, color: HOST.cardText, marginTop: HOST.titleGap }}>
-            <SupportersNote supporters={supporters} reason={reason} />
-            {thumbs && thumbs.length ? (
+            <SupportersNote supporters={taste ? undefined : supporters} reason={reason} />
+            {thumbs && thumbs.length && !taste ? (
               <div style={{ marginLeft: -5, fontSize: 0 }}>
                 {thumbs.map((t, i) => (
                   <a key={`${t.href ?? ''}#${i}`} href={t.href ?? undefined} target={t.href ? '_blank' : undefined} rel="noopener noreferrer" aria-label={t.name || 'A fan'}
@@ -315,10 +318,13 @@ const SEED = [{ value: 'all', label: 'All' }, { value: '30d', label: 'Last 30 da
 
 /* The recommendations tab's controls in the rail: what to build the feed from. Build feed is the
    rail's footer action (the caller's `applyLabel`), so this block carries no button of its own. */
-export function RecsControls({ settings, explore, graph, collecting = false, state = 'idle', hiddenCount = 0, built, onChange, onOpenOptions, onClearHidden }) {
+export function RecsControls({ settings, explore, graph, collecting = false, state = 'idle', hiddenCount = 0, built, bandsLine, onChange, onOpenOptions, onClearHidden }) {
   const set = (patch) => onChange?.({ ...settings, ...patch });
   /* `collecting` is the pass's own line ("collecting buyer lists · 312 of 1,916") or false while it rests. */
-  const status = typeof collecting === 'string' && collecting ? `Fan pages: ${n(graph?.fans ?? 0)} · ${collecting}` : graph ? `Fan pages collected: ${n(graph.fans)}${collecting ? ' · collecting' : ''}` : 'Nothing collected yet';
+  /* 010: what the graph holds, every count from one read ("7,975 fans · 1,030 releases · 412 bands · 96 labels"); the pass's own clause on a line of its own under it. */
+  const held = graph ? [`${n(graph.fans)} ${graph.fans === 1 ? 'fan' : 'fans'}`, `${n(graph.items)} ${graph.items === 1 ? 'release' : 'releases'}`, graph.bands ? `${n(graph.bands)} ${graph.bands === 1 ? 'band' : 'bands'}` : null, graph.labels ? `${n(graph.labels)} ${graph.labels === 1 ? 'label' : 'labels'}` : null].filter(Boolean).join(' · ') : null;
+  const status = held ?? 'Nothing collected yet';
+  const phase = typeof collecting === 'string' && collecting ? collecting : collecting ? 'collecting' : null;
   const scored = built?.score ? `Of ${n(built.score.heldOut)} purchases held back, ${n(built.score.recovered)} came back in the top ${n(built.score.k)}` : null;
   return (
     <div role="group" aria-label="Build the recommendations" data-bandpass-row="recs-controls" style={{ padding: '4px 11px 8px', borderBottom: RULE(), fontFamily: BP.ui }}>
@@ -343,6 +349,8 @@ export function RecsControls({ settings, explore, graph, collecting = false, sta
         <Action onClick={onOpenOptions}>change</Action>
       </div>
       <div style={text(400, 12, BP.muted)}>{state === 'generating' ? 'Building the feed…' : state === 'failed' ? 'Could not build. Try again' : status}</div>
+      {phase && state !== 'generating' ? <div style={text(400, 12, BP.muted)}>{phase}</div> : null}
+      {bandsLine ? <div style={text(400, 12, BP.muted)}>{bandsLine}</div> : null}
       {hiddenCount ? (
         <div style={{ ...text(400, 12, BP.muted), display: 'flex', alignItems: 'center', gap: 6 }}>
           <span>Hidden: {n(hiddenCount)} ·</span>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SCHEDULER } from "./config";
-import { clearQueue, emptyState, enqueue, next, raise, recordFailure, recordRun, recordSuccess, status, taskKey, type Task } from "./queue";
+import { bandCallsToday, clearQueue, emptyState, enqueue, next, raise, recordBandCall, recordFailure, recordRun, recordSuccess, status, taskKey, type Task } from "./queue";
 
 const t = (id: number, priority = 2): Task => ({ kind: "release", tralbumType: "a", tralbumId: id, bandId: 7, priority });
 const HOUR = 3_600_000;
@@ -38,6 +38,15 @@ describe("queue", () => {
     expect(next(s, now)).toBeNull();
     expect(status(s, now).kind).toBe("budget");
     expect(next(s, HOUR + 1)).not.toBeNull();
+  });
+  it("010: band calls are counted in a rolling day, pruned on write, apart from the hour's runs", () => {
+    let s = emptyState();
+    for (let i = 0; i < 5; i++) s = recordBandCall(s, i * 3_600_000);
+    expect(bandCallsToday(s, 4 * 3_600_000 + 1)).toBe(5);
+    expect(bandCallsToday(s, 24 * 3_600_000 + 1)).toBe(4);
+    s = recordBandCall(s, 30 * 3_600_000);
+    expect(s.bandCalls?.length).toBe(1);
+    expect(s.runs.length).toBe(0);
   });
   it("backs off on failure with a floor, a cap and Retry-After honoured", () => {
     let s = enqueue(emptyState(), t(1));

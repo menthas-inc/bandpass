@@ -5,7 +5,8 @@ import type { PageData } from "../host/pagedata";
 import { findStoryList, findNewReleases, newReleases, isShown } from "../host/feed";
 import { observePlayback } from "../host/player";
 import { startExecutor } from "../scheduler/executor";
-import { clearQueue, enqueue, raise, taskKey, type Task } from "../scheduler/queue";
+import { SCHEDULER } from "../scheduler/config";
+import { clearQueue, enqueue, raise, taskKey, type Task, bandCallsToday } from "../scheduler/queue";
 import { updateState } from "../scheduler/store";
 import { startArtMarks } from "../marks/artMarks";
 import { fanIdOf, rememberFans } from "./fanDirectory";
@@ -358,6 +359,9 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
       onPlayingChange: (cb) => { viewListeners.add(cb); return () => { viewListeners.delete(cb); }; },
       getRelease: (key) => getRelease(key), onReleasesChanged: (cb) => onReleasesChanged(cb),
       enqueueRelease: async (c) => { const task: Task = { kind: "release", tralbumType: c.type, tralbumId: c.tralbumId, bandId: c.bandId, priority: 1 }; await updateState((s) => (s.queue.some((t) => taskKey(t) === taskKey(task)) ? raise(s, taskKey(task), 1) : enqueue(s, task))); },
+      // 010: the band phase's day from the shared scheduler state; the followed bands the page knows.
+      bandStatus: async () => { const s = await readState(); const t = Date.now(); const today = bandCallsToday(s, t); const inWindow = (s.bandCalls ?? []).filter((r) => t - r < 24 * 3_600_000); return { lastAt: inWindow.length ? Math.max(...inWindow) : null, oldestAt: inWindow.length ? Math.min(...inWindow) : null, today, capped: today >= SCHEDULER.bandDailyCap }; },
+      followedBands: () => Object.keys(pageData.followingBands).filter((k) => pageData.followingBands[k]).map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 5_000),
       enqueueCollectors: async (c) => { const task: Task = { kind: "collectors", tralbumType: c.type, tralbumId: c.tralbumId, bandId: c.bandId, priority: 1 }; await updateState((s) => (s.queue.some((t) => taskKey(t) === taskKey(task)) ? raise(s, taskKey(task), 1) : enqueue(s, task))); },
       thumbsOf: (key) => thumbsOf(key), onThumbsChanged: (cb) => onThumbsChanged(cb),
       bandFollowed: (bandId) => followOverrides.get(bandId) ?? pageData.followingBands[String(bandId)] ?? false,

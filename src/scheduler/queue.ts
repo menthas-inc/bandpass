@@ -21,6 +21,8 @@ export interface SchedulerState {
   /** Unix ms of the runs in the trailing hour. */
   runs: number[];
   backoff: { until: number; attempt: number } | null;
+  /** 010: unix ms of the band discography calls in the trailing day, across passes and tabs; absent on a state written before. */
+  bandCalls?: number[];
   /** The last task the executor ran and how it went (2026-09-10 night): what the rail shows when a card's details never come. */
   last?: { key: string; ok: boolean; failure?: string; at: number };
 }
@@ -96,6 +98,16 @@ export function clearQueue(state: SchedulerState): SchedulerState {
 /** The run is counted whatever happened; the backoff record stays until a success clears it, so a failure right after can escalate it (review 2026-09-10 night). */
 export function recordRun(state: SchedulerState, now: number): SchedulerState {
   return { ...state, runs: [...recentRuns(state, now), now] };
+}
+
+const DAY = 24 * HOUR;
+const recentBandCalls = (state: SchedulerState, now: number): number[] => (state.bandCalls ?? []).filter((r) => now - r < DAY);
+/** 010: a band discography call, counted in its own rolling day (the hour's runs count it too, through `recordRun`). */
+export function recordBandCall(state: SchedulerState, now: number): SchedulerState {
+  return { ...state, bandCalls: [...recentBandCalls(state, now), now] };
+}
+export function bandCallsToday(state: SchedulerState, now: number): number {
+  return recentBandCalls(state, now).length;
 }
 
 export function recordSuccess(state: SchedulerState, key: string): SchedulerState {

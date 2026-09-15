@@ -14,11 +14,13 @@ import type { Collectors } from "../host/supporters";
 import type { FanPage, FollowingFans } from "../host/fan";
 import type { Failure, Result } from "../host/http";
 import type { FetchRow } from "./graphStore";
+import type { BandDetails } from "../host/band";
+import { bandFresh, type BandRecord } from "./bandStore";
 import type { FeedToWorker } from "../messages";
 
-export interface PassCursor { phase: "buyers" | "fans" | "followed" | "refresh"; engaged: string[]; followedDone: number[]; takenPerItem: Record<string, number>; startedAt: number; lastTickAt: number }
+export interface PassCursor { phase: "buyers" | "fans" | "followed" | "bands" | "refresh"; engaged: string[]; followedDone: number[]; takenPerItem: Record<string, number>; startedAt: number; lastTickAt: number; /** 010: the bands asked this pass; absent on a cursor written before. */ bandsDone?: number[] }
 export interface RateLimitEvent { at: number; kind: "429" | "network" | "changed"; runsInHour: number; intervalMs: number; pass: "recommend" | "following" }
-export interface PassProgress { phase: PassCursor["phase"]; calls: number; fans: number; /** The buyer-list phase: seeds with a list, of all seeds and engaged items. */ buyers?: { done: number; of: number } }
+export interface PassProgress { phase: PassCursor["phase"]; calls: number; fans: number; /** The buyer-list phase: seeds with a list, of all seeds and engaged items. */ buyers?: { done: number; of: number }; /** 010: bands asked this pass, and whether the day's cap stopped them. */ bands?: { done: number; capped: boolean } }
 export type GraphWrite = Omit<Extract<FeedToWorker, { type: "graphWrite" }>, "type">;
 export interface PassDeps {
   fanId: number; holder: string; signal?: AbortSignal;
@@ -30,17 +32,21 @@ export interface PassDeps {
   slugOf(fanId: number): string | undefined;
   fetchFanPage(fanId: number): Promise<Result<FanPage>>;
   fetchFollowingFans(fanId: number, count: number): Promise<Result<FollowingFans>>;
-  graph: { fetchStates(): Promise<FetchRow[]>; fans(): Promise<Array<{ fanId: number; shared: number; fetchedAt: number; source: "buyers" | "followed" }>>; write(m: GraphWrite): Promise<void> };
+  /** 010: the band phase. The person's followed bands as the page knows them (a partial map); a discography call; the band store. */
+  followedBands(): number[];
+  fetchBand(bandId: number): Promise<Result<BandDetails>>;
+  bands: { /** Every record, tombstones and check records included, read once per run. */ all(): Promise<Map<number, BandRecord>>; put(b: BandDetails): Promise<void>; tombstone(bandId: number): Promise<void> };
+  graph: { fetchStates(): Promise<FetchRow[]>; fans(): Promise<Array<{ fanId: number; shared: number; fetchedAt: number; source: "buyers" | "followed" }>>; /** 010: the bands fans like you buy from, by weight. */ neighbourBands(): Promise<Array<{ bandId: number; weight: number }>>; write(m: GraphWrite): Promise<void> };
   cursor: { read(): Promise<PassCursor | null>; write(c: PassCursor): Promise<void> };
-  scheduler: { claim(): Promise<boolean>; release(): Promise<void>; runsInHour(): Promise<number>; recordRun(): Promise<void>; recordFailure(f: Failure): Promise<void>; nextRunAt(): Promise<number>; /** Tasks waiting in the shared queue: on-screen work goes first (AC-2). */ queued(): Promise<number> };
+  scheduler: { claim(): Promise<boolean>; release(): Promise<void>; runsInHour(): Promise<number>; recordRun(): Promise<void>; /** 010: the rolling day of band calls. */ bandCallsToday(): Promise<number>; recordBandCall(): Promise<void>; recordFailure(f: Failure): Promise<void>; nextRunAt(): Promise<number>; /** Tasks waiting in the shared queue: on-screen work goes first (AC-2). */ queued(): Promise<number> };
   pass: { claim(): Promise<"ok" | "other-tab">; /** False when another tab holds the record now: this walk stops. */ heartbeat(progress?: PassProgress): Promise<boolean | void>; release(): Promise<void> };
   onRateLimit(ev: RateLimitEvent): Promise<void>;
   report(p: PassProgress): void;
 }
 export type PassStop = "done" | "cancelled" | "budget" | "changed" | "other-tab" | "rate-limited" | "network" | "off";
-export interface PassResult { stopped: PassStop; calls: number }
+export interface PassResult { stopped: PassStop; calls: number; /** 010: the day's band cap stopped the band phase. */ bandsCapped?: boolean }
 
-type Unit = { kind: "buyers"; key: string } | { kind: "page"; fanId: number; slug?: string; source: "buyers" | "followed"; via?: string } | { kind: "following"; fanId: number };
+type Unit = { kind: "buyers"; key: string } | { kind: "page"; fanId: number; slug?: string; source: "buyers" | "followed"; via?: string } | { kind: "following"; fanId: number } | { kind: "band"; bandId: number; own: boolean };
 
 const freshCursor = (now: number): PassCursor => ({ phase: "buyers", engaged: [], followedDone: [], takenPerItem: {}, startedAt: now, lastTickAt: now });
 const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -50,7 +56,8 @@ export async function runPass(d: PassDeps): Promise<PassResult> {
   const level = SCHEDULER.recommendExplore[d.explore()];
   if ((await d.pass.claim()) === "other-tab") return { stopped: "other-tab", calls: 0 };
   let calls = 0;
-  const finish = async (stopped: PassStop): Promise<PassResult> => { await d.pass.release().catch(() => undefined); return { stopped, calls }; };
+  let bandsCapped = false;
+  const finish = async (stopped: PassStop): Promise<PassResult> => { await d.pass.release().catch(() => undefined); return { stopped, calls, ...(bandsCapped ? { bandsCapped: true } : {}) }; };
   const cursor = (await d.cursor.read()) ?? freshCursor(d.now());
   const c = await d.collection();
   if (!c) return finish("off");
@@ -67,7 +74,8 @@ export async function runPass(d: PassDeps): Promise<PassResult> {
   /** Photo ids seen in the run's lists, for the fan rows written later (2026-09-10 night). */
   const images = new Map<number, number>();
   const noteImages = async (fans: Array<{ fanId: number; imageId?: number }>) => { const seen = fans.filter((f) => f.imageId).slice(0, 500); for (const f of seen) images.set(f.fanId, f.imageId!); if (seen.length) await d.graph.write({ fanImages: seen.map((f) => ({ fanId: f.fanId, imageId: f.imageId! })) }); };
-  let consecutiveShape = 0;
+  /** Shape failures in a row, per call kind (010 AC-11): a moved band answer stops the pass on its own count. */
+  const shape: Record<string, number> = {};
   /** Fan pages refused (a 4xx, or an error envelope with nothing parsed) in a row: three stop the pass as "changed" rather than burn the frontier as no-data (host-page review 2026-09-10 night). */
   let consecutiveRefused = 0;
   let lastFans = 0;
@@ -84,6 +92,22 @@ export async function runPass(d: PassDeps): Promise<PassResult> {
     for (const [key, ids] of lists) if (ids.includes(fanId)) keys.add(key);
     for (const k of pageKeys) if (seedSet.has(k)) keys.add(k);
     return keys.size;
+  };
+  // 010: the bands. The person's own bands in seed order, those they do not follow first (followed bands' releases reach the
+  // feed already); neighbouring bands after the fan pages, most-neighbouring first. A fresh record, a tombstone or a check
+  // record skips the band; the day's cap ends the phase and says so.
+  const bandsDone = new Set<number>(cursor.bandsDone ?? []);
+  const followedSet = new Set(d.followedBands());
+  const ownBands: number[] = []; for (const k of seeds) { const b = c.bandIds?.[k]; if (b && !ownBands.includes(b)) ownBands.push(b); }
+  const ownQueue = [...ownBands.filter((b) => !followedSet.has(b)), ...ownBands.filter((b) => followedSet.has(b))];
+  let neighbourQueue: number[] | null = null;
+  const bandAllowed = async (): Promise<boolean> => { if (bandsCapped) return false; if ((await d.scheduler.bandCallsToday()) >= SCHEDULER.bandDailyCap) { bandsCapped = true; return false; } return true; };
+  // One read of the band records per run (host-page review 2026-09-14: a read per candidate per planning step); a put or a tombstone updates the map.
+  const bandRecords = await d.bands.all();
+  const askable = (bandId: number): boolean => { if (bandsDone.has(bandId)) return false; const r = bandRecords.get(bandId); return !(r && bandFresh(r, d.now())); };
+  const nextBand = async (queue: number[], own: boolean, unfollowedOnly = false): Promise<Unit | null> => {
+    for (const b of queue) { if (unfollowedOnly && followedSet.has(b)) continue; if (askable(b)) return { kind: "band", bandId: b, own }; }
+    return null;
   };
   // The buyer lists of the seeds and the engaged items, read once per run and refreshed after each list lands.
   let lists = new Map<string, number[]>();
@@ -115,6 +139,7 @@ export async function runPass(d: PassDeps): Promise<PassResult> {
     if (cursor.phase === "buyers") {
       const next = [...engaged, ...seeds].find((key) => !lists.has(key));
       if (next !== undefined) {
+        if (calls % SCHEDULER.bandInterleave === 1 && (await bandAllowed())) { const u = await nextBand(ownQueue, true, true); if (u) return u; }
         if (calls % 4 === 3) {
           if (!frontier || listsSinceFrontier >= 12) { frontier = await buildFrontier(); listsSinceFrontier = 0; }
           while (frontier.length) { const u = frontier.shift()!; if (u.kind === "page" && done.has(u.fanId)) continue; return u; }
@@ -136,6 +161,14 @@ export async function runPass(d: PassDeps): Promise<PassResult> {
         if (close.length) return { kind: "following", fanId: close[0]!.fanId };
         while (followedQueue.length) { const f = followedQueue.shift()!; if (!done.has(f.fanId) && !fresh(states, f.fanId)) return { kind: "page", fanId: f.fanId, ...(f.slug ? { slug: f.slug } : {}), source: "followed" }; }
       }
+      cursor.phase = "bands";
+    }
+    if (cursor.phase === "bands") {
+      if (await bandAllowed()) {
+        neighbourQueue ??= (await d.graph.neighbourBands()).slice().sort((a, b) => b.weight - a.weight || a.bandId - b.bandId).map((n) => n.bandId);
+        const u = (await nextBand(ownQueue, true, true)) ?? (await nextBand(neighbourQueue, false)) ?? (await nextBand(ownQueue, true));
+        if (u) return u;
+      }
       cursor.phase = "refresh";
     }
     if (cursor.phase === "refresh") {
@@ -144,9 +177,9 @@ export async function runPass(d: PassDeps): Promise<PassResult> {
     }
     return null;
   };
-  const shapeFailed = async (): Promise<PassStop | null> => {
-    consecutiveShape++;
-    if (consecutiveShape < 3) return null;
+  const shapeFailed = async (kind: Unit["kind"]): Promise<PassStop | null> => {
+    shape[kind] = (shape[kind] ?? 0) + 1;
+    if (shape[kind]! < 3) return null;
     await d.onRateLimit({ at: d.now(), kind: "changed", runsInHour: await d.scheduler.runsInHour(), intervalMs: SCHEDULER.recommendIntervalMs, pass: "recommend" });
     return "changed";
   };
@@ -164,19 +197,33 @@ export async function runPass(d: PassDeps): Promise<PassResult> {
     if (calls > 0) await sleep(SCHEDULER.recommendIntervalMs);
     if (d.signal?.aborted) return finish("cancelled");
     for (let i = 0; !(await d.scheduler.claim()); i++) { if (d.signal?.aborted || i > 60) return finish("cancelled"); await sleep(SCHEDULER.leaseMs / 3); }
-    if ((await d.pass.heartbeat({ phase: cursor.phase, calls, fans: lastFans, buyers: { done: lists.size, of: seeds.length + engaged.length } })) === false) return finish("other-tab");
+    if ((await d.pass.heartbeat({ phase: cursor.phase, calls, fans: lastFans, buyers: { done: lists.size, of: seeds.length + engaged.length }, bands: { done: bandsDone.size, capped: bandsCapped } })) === false) return finish("other-tab");
     let failure: Failure | null = null;
     try {
       calls++;
       if (unit.kind === "buyers") {
         const r = await d.collectors.fetch(unit.key, c.bandIds?.[unit.key]);
         await d.scheduler.recordRun();
-        if (!r.ok) failure = r.failure; else { consecutiveShape = 0; cursor.engaged = cursor.engaged.filter((k) => k !== unit.key); await noteImages((r.value.fans ?? []).map((f) => ({ fanId: f.id, imageId: f.imageId }))); await reloadLists(); listsSinceFrontier++; }
+        if (!r.ok) failure = r.failure; else { shape[unit.kind] = 0; cursor.engaged = cursor.engaged.filter((k) => k !== unit.key); await noteImages((r.value.fans ?? []).map((f) => ({ fanId: f.id, imageId: f.imageId }))); await reloadLists(); listsSinceFrontier++; }
+      } else if (unit.kind === "band") {
+        const r = await d.fetchBand(unit.bandId);
+        await d.scheduler.recordRun(); await d.scheduler.recordBandCall();
+        bandsDone.add(unit.bandId); cursor.bandsDone = [...bandsDone];
+        if (!r.ok) {
+          // A band that is gone is a tombstone, never a count toward "changed"; anything else is the pass's usual failure.
+          if (r.failure.kind === "http" && (r.failure.status === 404 || r.failure.status === 410)) { await d.bands.tombstone(unit.bandId); bandRecords.set(unit.bandId, { id: unit.bandId, checkedAt: d.now(), newestAt: null, name: "", kind: "unknown", gone: true, releases: [] }); } else failure = r.failure;
+        } else {
+          shape[unit.kind] = 0;
+          await d.bands.put(r.value);
+          const now = d.now();
+          bandRecords.set(unit.bandId, { id: unit.bandId, checkedAt: now, newestAt: r.value.releases.reduce<number | null>((m, x) => (x.releasedAt !== null && (m === null || x.releasedAt > m) ? x.releasedAt : m), null), name: r.value.name, kind: r.value.kind, releases: [] });
+          if (r.value.releases.length) await d.graph.write({ items: r.value.releases.map((x) => ({ key: x.key, type: x.type, id: Number(x.key.slice(1)) || 0, bandId: x.bandId, artId: x.artId, title: x.title, artist: x.artist, supporters: 0, ...(x.releasedAt !== null ? { releasedAt: x.releasedAt } : {}), seenAt: now, source: "band" as const })) });
+        }
       } else if (unit.kind === "following") {
         const r = await d.fetchFollowingFans(unit.fanId, level.followed);
         await d.scheduler.recordRun();
         cursor.followedDone.push(unit.fanId);
-        if (!r.ok) failure = r.failure; else { consecutiveShape = 0; followedQueue.push(...r.value.fans.filter((f) => f.fanId !== d.fanId)); await noteImages(r.value.fans); }
+        if (!r.ok) failure = r.failure; else { shape[unit.kind] = 0; followedQueue.push(...r.value.fans.filter((f) => f.fanId !== d.fanId)); await noteImages(r.value.fans); }
       } else {
         const r = await d.fetchFanPage(unit.fanId);
         await d.scheduler.recordRun();
@@ -185,12 +232,12 @@ export async function runPass(d: PassDeps): Promise<PassResult> {
         if (!r.ok) failure = r.failure;
         else if (r.value.private && r.value.dropped === 0) {
           // An error envelope, not a private page: no record for the fan (a fixed adapter asks again); three in a row and the pass stops.
-          consecutiveShape = 0; consecutiveRefused++;
+          shape[unit.kind] = 0; consecutiveRefused++;
           if (consecutiveRefused >= 3) { await d.onRateLimit({ at: d.now(), kind: "changed", runsInHour: await d.scheduler.runsInHour(), intervalMs: SCHEDULER.recommendIntervalMs, pass: "recommend" }); return finish("changed"); }
         }
-        else if (r.value.private) { consecutiveShape = 0; consecutiveRefused = 0; await d.graph.write({ fetch: { fanId: unit.fanId, fetchedAt: d.now(), state: "nodata" } }); }
+        else if (r.value.private) { shape[unit.kind] = 0; consecutiveRefused = 0; await d.graph.write({ fetch: { fanId: unit.fanId, fetchedAt: d.now(), state: "nodata" } }); }
         else {
-          consecutiveShape = 0; consecutiveRefused = 0;
+          shape[unit.kind] = 0; consecutiveRefused = 0;
           const lists = await seedLists();
           const shared = sharedWith(lists, unit.fanId, r.value.items.map((i) => i.key));
           const now = d.now();
@@ -204,10 +251,10 @@ export async function runPass(d: PassDeps): Promise<PassResult> {
     } finally { await d.scheduler.release(); }
     await d.cursor.write({ ...cursor, lastTickAt: d.now() });
     lastFans = (await d.graph.fans()).length;
-    d.report({ phase: cursor.phase, calls, fans: lastFans, buyers: { done: lists.size, of: seeds.length + engaged.length } });
+    d.report({ phase: cursor.phase, calls, fans: lastFans, buyers: { done: lists.size, of: seeds.length + engaged.length }, bands: { done: bandsDone.size, capped: bandsCapped } });
     if (failure) {
       // A moved shape is the adapter's problem, not the fan's: no no-data record (a fixed adapter asks again), three in a row stop the pass.
-      if (failure.kind === "shape") { const stop = await shapeFailed(); if (stop) return finish(stop); continue; }
+      if (failure.kind === "shape") { const stop = await shapeFailed(unit.kind); if (stop) return finish(stop); continue; }
       await d.scheduler.recordFailure(failure);
       if (failure.kind === "http" && unit.kind === "page") { consecutiveRefused++; if (consecutiveRefused >= 3) { await d.onRateLimit({ at: d.now(), kind: "changed", runsInHour: await d.scheduler.runsInHour(), intervalMs: SCHEDULER.recommendIntervalMs, pass: "recommend" }); return finish("changed"); } }
       if (failure.kind === "rate-limited") { await d.onRateLimit({ at: d.now(), kind: "429", runsInHour: await d.scheduler.runsInHour(), intervalMs: SCHEDULER.recommendIntervalMs, pass: "recommend" }); return finish("rate-limited"); }

@@ -379,4 +379,67 @@ describe("startRecommend", () => {
     handle.stop();
     playingKey = "a1"; viewChanged();
   });
+
+describe("010: the tab", () => {
+  // The same world as above, in short: the fixture feed, the stored result, fake deps.
+  const setup = async (over: { releases?: unknown[]; fans?: unknown[]; graph?: object; bandStatus?: { lastAt: number | null; oldestAt: number | null; today: number; capped: boolean } } = {}) => {
+    const rec = result(3, 1) as unknown as { releases: unknown[]; fans: unknown[]; graph: object; v: number };
+    await fakeBrowser.storage.local.set({ "recommend:result:9": { ...rec, v: 2, ...(over.graph ? { graph: { ...rec.graph, ...over.graph } } : {}), ...(over.releases ? { releases: over.releases } : {}), ...(over.fans ? { fans: over.fans } : {}) } });
+    (deps as RecommendDeps & { bandStatus?: () => Promise<{ lastAt: number | null; oldestAt: number | null; today: number; capped: boolean }> }).bandStatus = async () => over.bandStatus ?? { lastAt: null, oldestAt: null, today: 0, capped: false };
+    handle = startRecommend(deps);
+    await waitFor(() => expect(host()).not.toBeNull());
+    return handle;
+  };
+  const item = (n: number, over: object = {}) => ({ type: "a", id: n, bandId: 10 + n, artId: 100 + n, title: `Title ${n}`, artist: "Arc", supporters: 20, ...over });
+  it("T1: the reason reads by source and the story line follows it; a tags-only card carries no supporters note; a v1 reason still reads (AC-7)", async () => {
+    await setup({ releases: [
+      { key: "a1", score: 1, neighbours: 1, shared: 1, item: item(1), bandId: 11, reason: { form: "band", name: "Hyperdub", fans: 4 } },
+      { key: "a2", score: 0.9, neighbours: 1, shared: 1, item: item(2), bandId: 12, reason: { form: "label", name: "Sacred Bones Records", fans: 1 } },
+      { key: "a3", score: 0.8, neighbours: 1, shared: 1, item: item(3), bandId: 13, reason: { form: "walk", fans: 3 } },
+      { key: "a4", score: 0.7, neighbours: 0, shared: 0, item: item(4), bandId: 14, reason: { form: "tags", items: 12 } },
+      { key: "a5", score: 0.6, neighbours: 2, shared: 3, item: item(5), bandId: 15, reason: { form: "band", name: "Own Band", fans: 0 } },
+      { key: "a6", score: 0.5, neighbours: 2, shared: 3, item: item(6) },
+    ] });
+    const text = root().textContent ?? "";
+    expect(text).toContain("more from Hyperdub · 4 fans like you buy from them");
+    expect(text).toContain("on Sacred Bones Records · 1 fan like you buys from it");
+    expect(text).toContain("3 fans like you");
+    expect(text).toContain("Shares tags with 12 of yours"); // a tags-only card has no count before the reason, so it leads with a capital
+    expect(text).toContain("more from Own Band");
+    expect(text).toContain("2 fans who own 3 of yours");
+    const cards = [...root().querySelectorAll("section > div")];
+    const tagCard = cards.find((c) => c.textContent?.includes("Title 4"))!;
+    expect(tagCard.textContent).toContain("Close to what you buy.");
+    expect(tagCard.textContent).not.toContain("supporters");
+    expect(tagCard.textContent).not.toContain("supported by");
+    expect(cards.find((c) => c.textContent?.includes("Title 1"))!.textContent).toContain("Fans like you bought this.");
+    // The name is text, never a link, never in an attribute (009 AC-18).
+    const reasonEl = [...root().querySelectorAll("span")].find((e) => e.textContent === "more from Hyperdub · 4 fans like you buy from them");
+    expect(reasonEl).toBeTruthy(); expect(reasonEl!.closest("a")).toBeNull(); expect(reasonEl!.hasAttribute("title")).toBe(false);
+  });
+  it("T2: a fan's line counts your labels and bands they buy from, a zero term dropped, the collection size after; 009's line stands without them", async () => {
+    await setup({ fans: [
+      { fanId: 2_000_001, slug: "fantwo", score: 0.3, shared: 5, total: 3918, unowned: 4, items: [], labels: 6, bands: 14 },
+      { fanId: 2_000_002, slug: "fanthree", score: 0.2, shared: 2, total: 40, unowned: 1, items: [], labels: 0, bands: 3 },
+      { fanId: 2_000_003, slug: "fanfour", score: 0.1, shared: 2, total: 40, unowned: 1, items: [] },
+    ] });
+    const text = root().textContent ?? "";
+    expect(text).toContain("buys from 6 of your labels and 14 of your bands · 3,918 items");
+    expect(text).toContain("buys from 3 of your bands · 40 items");
+    expect(text).toContain("owns 2 of yours · 40 items");
+  });
+  it("T3: the status row counts bands and labels, and the bands line reads the last call, the first-run state or the cap (AC-13)", async () => {
+    // The bands held come from the worker's counts read; the labels from the last build's record.
+    deps.client = { ...deps.client, read: async () => ({ type: "graph", requestId: 1, counts: { fans: 1_240, items: 9_800, bands: 412 } }) };
+    const h = await setup({ graph: { bands: 412, labels: 96 }, bandStatus: { lastAt: NOW - 7_200_000, oldestAt: NOW - 8_000_000, today: 12, capped: false } });
+    await waitFor(() => expect(slice0(h).recs?.bandsLine).toBe("Bands last asked 2 h ago"));
+    expect(slice0(h).recs?.graph).toMatchObject({ bands: 412, labels: 96 });
+    handle!.stop();
+    const h2 = await setup({ bandStatus: { lastAt: null, oldestAt: null, today: 0, capped: false } });
+    await waitFor(() => expect(slice0(h2).recs?.bandsLine).toBe("No band asked yet · reasons improve after the next pass"));
+    handle!.stop();
+    const h3 = await setup({ bandStatus: { lastAt: NOW - 60_000, oldestAt: NOW - 23 * 3_600_000 - 1_800_000, today: 300, capped: true } });
+    await waitFor(() => expect(slice0(h3).recs?.bandsLine).toBe("Band limit reached for today · resumes in 1 h")); // the window frees when its oldest call ages out
+  });
+});
 });

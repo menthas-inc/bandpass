@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { artUrl, Current, FeedToWorker, PageState, PageStateRequest, PlayerRecord, PlayerView, PopupView, Stream, WorkerToFeed, WorkerToOffscreen } from "./messages";
+import { artUrl, BandRecordSchema, Current, FeedToWorker, PageState, PageStateRequest, PlayerRecord, PlayerView, PopupView, Stream, WorkerToFeed, WorkerToOffscreen } from "./messages";
 
 describe("messages", () => {
   it("accepts the page-state request and rejects extras", () => {
@@ -49,5 +49,14 @@ describe("009 recommendations messages", () => {
     expect(WorkerToOffscreen.safeParse({ type: "model", command: "cancel" }).success).toBe(true);
     expect(OffscreenToWorker.safeParse({ type: "modelProgress", done: 1, of: 2 }).success).toBe(true);
     expect(OffscreenToWorker.safeParse({ type: "modelResult", result: { releases: [], fans: [], score: null, graph: { fans: 0, items: 0 } } }).success).toBe(true);
+  });
+  it("010: a band record is admitted with an integer id, a kind from the enum, a bounded name and release keys of the story form; anything else is dropped", () => {
+    const ok = { id: 1096119241, name: "Hyperdub", kind: "label", releases: [{ key: "a1263856049", releasedAt: 1_785_000_000_000 }, { key: "t5", releasedAt: null }] };
+    expect(BandRecordSchema.safeParse(ok).success).toBe(true);
+    expect(BandRecordSchema.safeParse({ ...ok, id: 1.5 }).success).toBe(false);
+    expect(BandRecordSchema.safeParse({ ...ok, kind: "shop" }).success).toBe(false);
+    expect(BandRecordSchema.safeParse({ ...ok, name: "x".repeat(401) }).success).toBe(false);
+    expect(BandRecordSchema.safeParse({ ...ok, releases: [{ key: "x1", releasedAt: null }] }).success).toBe(false);
+    expect(BandRecordSchema.safeParse({ ...ok, releases: [{ key: "a1", releasedAt: null, url: "https://x" }] }).success).toBe(false);
   });
 });

@@ -19,6 +19,7 @@ const StateSchema = z.object({
   queue: z.array(TaskSchema),
   lease: z.nullable(z.object({ holder: z.string(), until: z.number() })),
   runs: z.array(z.number()),
+  bandCalls: z.optional(z.array(z.number())),
   backoff: z.nullable(z.object({ until: z.number(), attempt: z.number() })),
   last: z.optional(z.object({ key: z.string(), ok: z.boolean(), failure: z.optional(z.string()), at: z.number() })),
 });

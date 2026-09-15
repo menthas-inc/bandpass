@@ -1,0 +1,306 @@
+{
+ "id": 1096119241,
+ "name": "Hyperdub",
+ "bio_image_id": 0,
+ "bio_image_width": 0,
+ "bio_image_height": 0,
+ "bio": "REDACTED",
+ "bandcamp_url": "https://hyperdub.bandcamp.com",
+ "sites": [],
+ "location": "REDACTED",
+ "header_image_id": 0,
+ "shows": [],
+ "navbar_titles": {},
+ "merch": [],
+ "artists": [
+  {
+   "band_id": 378956343,
+   "name": "Dance Fountain"
+  },
+  {
+   "band_id": 3927545343,
+   "name": "foodman"
+  },
+  {
+   "band_id": 3934775866,
+   "name": "Dj Manny"
+  }
+ ],
+ "discography": [
+  {
+   "item_id": 1263856049,
+   "item_type": "album",
+   "artist_name": "Dance Fountain",
+   "band_name": "Dance Fountain",
+   "title": "Release 1",
+   "art_id": 174686934,
+   "release_date": "07 Aug 2026 00:00:00 GMT",
+   "is_purchasable": true,
+   "band_id": 378956343
+  },
+  {
+   "item_id": 1263856050,
+   "item_type": "album",
+   "artist_name": "foodman",
+   "band_name": "foodman",
+   "title": "Release 2",
+   "art_id": 174686935,
+   "release_date": "25 Jul 2026 00:00:00 GMT",
+   "is_purchasable": true,
+   "band_id": 3927545343
+  },
+  {
+   "item_id": 1263856051,
+   "item_type": "album",
+   "artist_name": "Dj Manny",
+   "band_name": "Dj Manny",
+   "title": "Release 3",
+   "art_id": 174686936,
+   "release_date": "12 Jul 2026 00:00:00 GMT",
+   "is_purchasable": true,
+   "band_id": 3934775866
+  },
+  {
+   "item_id": 1263856052,
+   "item_type": "track",
+   "artist_name": "Burial",
+   "band_name": "Burial",
+   "title": "Release 4",
+   "art_id": 174686937,
+   "release_date": "29 Jun 2026 00:00:00 GMT",
+   "is_purchasable": true,
+   "band_id": 1429204149
+  },
+  {
+   "item_id": 1263856053,
+   "item_type": "album",
+   "artist_name": "Ikonika",
+   "band_name": "Ikonika",
+   "title": "Release 5",
+   "art_id": 174686938,
+   "release_date": "16 Jun 2026 00:00:00 GMT",
+   "is_purchasable": true,
+   "band_id": 2941271174
+  },
+  {
+   "item_id": 1263856054,
+   "item_type": "album",
+   "artist_name": "Laurel Halo",
+   "band_name": "Laurel Halo",
+   "title": "Release 6",
+   "art_id": 174686939,
+   "release_date": "03 Jun 2026 00:00:00 GMT",
+   "is_purchasable": true,
+   "band_id": 2559907049
+  },
+  {
+   "item_id": 1263856055,
+   "item_type": "album",
+   "artist_name": "Kode9",
+   "band_name": "Kode9",
+   "title": "Release 7",
+   "art_id": 174686940,
+   "release_date": "21 May 2026 00:00:00 GMT",
+   "is_purchasable": true,
+   "band_id": 111
+  },
+  {
+   "item_id": 1263856056,
+   "item_type": "album",
+   "artist_name": "Nazar",
+   "band_name": "Nazar",
+   "title": "Release 8",
+   "art_id": 174686941,
+   "release_date": "08 May 2026 00:00:00 GMT",
+   "is_purchasable": true,
+   "band_id": 222
+  },
+  {
+   "item_id": 1263856057,
+   "item_type": "album",
+   "artist_name": "Loraine James",
+   "band_name": "Loraine James",
+   "title": "Release 9",
+   "art_id": 174686942,
+   "release_date": "25 Apr 2026 00:00:00 GMT",
+   "is_purchasable": true,
+   "band_id": 333
+  },
+  {
+   "item_id": 1263856058,
+   "item_type": "album",
+   "artist_name": "DJ Rashad",
+   "band_name": "DJ Rashad",
+   "title": "Release 10",
+   "art_id": 174686943,
+   "release_date": "12 Apr 2026 00:00:00 GMT",
+   "is_purchasable": true,
+   "band_id": 444
+  },
+  {
+   "item_id": 1263856059,
+   "item_type": "track",
+   "artist_name": "Dance Fountain",
+   "band_name": "Dance Fountain",
+   "title": "Release 11",
+   "art_id": 174686944,
+   "release_date": "30 Mar 2026 00:00:00 GMT",
+   "is_purchasable": true,
+   "band_id": 378956343
+  },
+  {
+   "item_id": 1263856060,
+   "item_type": "album",
+   "artist_name": "foodman",
+   "band_name": "foodman",
+   "title": "Release 12",
+   "art_id": 174686945,
+   "release_date": "17 Mar 2026 00:00:00 GMT",
+   "is_purchasable": true,
+   "band_id": 3927545343
+  },
+  {
+   "item_id": 1263856061,
+   "item_type": "album",
+   "artist_name": "Dj Manny",
+   "band_name": "Dj Manny",
+   "title": "Release 13",
+   "art_id": 174686946,
+   "release_date": "04 Mar 2026 00:00:00 GMT",
+   "is_purchasable": true,
+   "band_id": 3934775866
+  },
+  {
+   "item_id": 1263856062,
+   "item_type": "album",
+   "artist_name": "Burial",
+   "band_name": "Burial",
+   "title": "Release 14",
+   "art_id": 174686947,
+   "release_date": "19 Feb 2026 00:00:00 GMT",
+   "is_purchasable": true,
+   "band_id": 1429204149
+  },
+  {
+   "item_id": 1263856063,
+   "item_type": "album",
+   "artist_name": "Ikonika",
+   "band_name": "Ikonika",
+   "title": "Release 15",
+   "art_id": 174686948,
+   "release_date": "06 Feb 2026 00:00:00 GMT",
+   "is_purchasable": true,
+   "band_id": 2941271174
+  },
+  {
+   "item_id": 1263856064,
+   "item_type": "album",
+   "artist_name": "Laurel Halo",
+   "band_name": "Laurel Halo",
+   "title": "Release 16",
+   "art_id": 174686949,
+   "release_date": "24 Jan 2026 00:00:00 GMT",
+   "is_purchasable": true,
+   "band_id": 2559907049
+  },
+  {
+   "item_id": 1263856065,
+   "item_type": "album",
+   "artist_name": "Kode9",
+   "band_name": "Kode9",
+   "title": "Release 17",
+   "art_id": 174686950,
+   "release_date": "11 Jan 2026 00:00:00 GMT",
+   "is_purchasable": true,
+   "band_id": 111
+  },
+  {
+   "item_id": 1263856066,
+   "item_type": "track",
+   "artist_name": "Nazar",
+   "band_name": "Nazar",
+   "title": "Release 18",
+   "art_id": 174686951,
+   "release_date": "29 Dec 2025 00:00:00 GMT",
+   "is_purchasable": true,
+   "band_id": 222
+  },
+  {
+   "item_id": 1263856067,
+   "item_type": "album",
+   "artist_name": "Loraine James",
+   "band_name": "Loraine James",
+   "title": "Release 19",
+   "art_id": 174686952,
+   "release_date": "16 Dec 2025 00:00:00 GMT",
+   "is_purchasable": true,
+   "band_id": 333
+  },
+  {
+   "item_id": 1263856068,
+   "item_type": "album",
+   "artist_name": "DJ Rashad",
+   "band_name": "DJ Rashad",
+   "title": "Release 20",
+   "art_id": 174686953,
+   "release_date": "03 Dec 2025 00:00:00 GMT",
+   "is_purchasable": true,
+   "band_id": 444
+  },
+  {
+   "item_id": 1263856069,
+   "item_type": "album",
+   "artist_name": "Dance Fountain",
+   "band_name": "Dance Fountain",
+   "title": "Release 21",
+   "art_id": 174686954,
+   "release_date": "20 Nov 2025 00:00:00 GMT",
+   "is_purchasable": true,
+   "band_id": 378956343
+  },
+  {
+   "item_id": 1263856070,
+   "item_type": "album",
+   "artist_name": "foodman",
+   "band_name": "foodman",
+   "title": "Release 22",
+   "art_id": 174686955,
+   "release_date": "07 Nov 2025 00:00:00 GMT",
+   "is_purchasable": true,
+   "band_id": 3927545343
+  },
+  {
+   "item_id": 1263856071,
+   "item_type": "album",
+   "artist_name": "Dj Manny",
+   "band_name": "Dj Manny",
+   "title": "Release 23",
+   "art_id": 174686956,
+   "release_date": "25 Oct 2025 00:00:00 GMT",
+   "is_purchasable": true,
+   "band_id": 3934775866
+  },
+  {
+   "item_id": 1263856072,
+   "item_type": "album",
+   "artist_name": "Burial",
+   "band_name": "Burial",
+   "title": "Release 24",
+   "art_id": 174686957,
+   "release_date": "12 Oct 2025 00:00:00 GMT",
+   "is_purchasable": true,
+   "band_id": 1429204149
+  },
+  {
+   "item_id": 1263856073,
+   "item_type": "track",
+   "artist_name": "Ikonika",
+   "band_name": "Ikonika",
+   "title": "Release 25",
+   "art_id": 174686958,
+   "release_date": "29 Sep 2025 00:00:00 GMT",
+   "is_purchasable": true,
+   "band_id": 2941271174
+  }
+ ]
+}

@@ -8,7 +8,7 @@ const VERSION = 1;
 
 export interface FanRow { fanId: number; slug?: string; /** The fan's photo id when a list carried it (2026-09-10 night). */ imageId?: number; fetchedAt: number; items: Array<{ key: string; month: number | null }>; shared: number; source: "buyers" | "followed"; total?: number }
 export interface FetchRow { fanId: number; fetchedAt: number; state: "ok" | "nodata" }
-export interface ItemRow { key: string; type: "a" | "t"; id: number; bandId: number; artId: number; title: string; artist: string; supporters: number; releasedAt?: number; seenAt: number }
+export interface ItemRow { key: string; type: "a" | "t"; id: number; bandId: number; artId: number; title: string; artist: string; supporters: number; releasedAt?: number; seenAt: number; /** 010: from a band's discography, no buyer list yet. */ source?: "band" }
 export interface ListenRow { id?: number; key: string; at: number; seconds: number; outcome: "ended" | "skipped"; followed?: "wishlist" | "purchase" | "none"; checkedAt?: number }
 
 const req = <T>(r: IDBRequest<T>): Promise<T> => new Promise((resolve, reject) => { r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); });

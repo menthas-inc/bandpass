@@ -5,8 +5,9 @@
 import { browser } from "wxt/browser";
 import { readCollection } from "../feed/collectionCache";
 import { allCollectors, getCollectors } from "../feed/collectorsStore";
-import { getRelease } from "../feed/releaseCache";
+import { getRelease, releaseFacets } from "../feed/releaseCache";
 import { readWalk } from "../feed/walkStore";
+import { allBands } from "../recommend/bandStore";
 import { GraphStore, type ListenRow } from "../recommend/graphStore";
 import { noteEngaged, writeDiag } from "../recommend/stores";
 import { setRecommend } from "../storage/settings";
@@ -27,7 +28,7 @@ function debug(message: string): void { if (import.meta.env.DEV) console.debug(`
 
 export class RecommendHub {
   private chain: Promise<unknown> = Promise.resolve();
-  private pending: { fanId: number; settings: GenerateSettings } | null = null;
+  private pending: { fanId: number; settings: GenerateSettings ; /** 010: the snapshot's band and label counts, for the record. */ bands?: number; labels?: number } | null = null;
   // The listen log's in-flight play: key, last position, and whether it crossed the seen mark.
   private playing: { key: string; position: number; seen: boolean } | null = null;
   private writes = 0;
@@ -42,7 +43,7 @@ export class RecommendHub {
     switch (m.type) {
       case "graphWrite": this.run(() => this.write(m)); return true;
       case "graphRead": this.run(() => this.read(port, m)); return true;
-      case "generate": this.run(() => this.generate(m.fanId, m.settings)); return true;
+      case "generate": this.run(() => this.generate(m.fanId, m.settings, m.followedBands)); return true;
       case "cancelGenerate": this.run(async () => { this.pending = null; await this.d.toOffscreen({ type: "model", command: "cancel" }); this.d.broadcastFeeds({ type: "generateState", state: "cancelled" }); }); return true;
       case "forget": this.run(() => this.forget()); return true;
       default: return false;
@@ -107,14 +108,24 @@ export class RecommendHub {
     const out: WorkerToFeed = { type: "graph", requestId: m.requestId };
     if (m.kind === "fetchStates") out.fetchStates = await s.allFetches();
     else if (m.kind === "fans") out.fans = (await s.allFans()).map((f) => ({ fanId: f.fanId, shared: f.shared, fetchedAt: f.fetchedAt, source: f.source }));
-    else out.counts = await s.counts();
+    else if (m.kind === "bands") out.bands = await this.neighbourBands(s);
+    else { const c = await s.counts(); out.counts = { ...c, bands: (await allBands(this.d.now())).size }; }
     try { port.postMessage(out); } catch { /* tab gone */ }
+  }
+  /** 010: the bands fans like you buy from, weighted by those fans' shared items; the pass asks their discographies after the fan pages. */
+  private async neighbourBands(s: Awaited<ReturnType<HubDeps["store"]>>): Promise<Array<{ bandId: number; weight: number }>> {
+    const fans = (await s.allFans()).filter((f) => f.shared > 0);
+    const keys = new Set<string>(); for (const f of fans) for (const i of f.items) keys.add(i.key);
+    const bandOf = new Map((await s.getItems([...keys])).map((i) => [i.key, i.bandId]));
+    const weight = new Map<number, number>();
+    for (const f of fans) { const seen = new Set<number>(); for (const i of f.items) { const b = bandOf.get(i.key); if (!b || seen.has(b)) continue; seen.add(b); weight.set(b, (weight.get(b) ?? 0) + f.shared); } }
+    return [...weight].map(([bandId, w]) => ({ bandId, weight: w })).sort((a, b) => b.weight - a.weight || a.bandId - b.bandId).slice(0, 200);
   }
   private async negatives(fanId: number): Promise<{ items: string[]; fans: number[] }> {
     try { const p = Negatives.safeParse((await browser.storage.local.get(NEGATIVES(fanId)))[NEGATIVES(fanId)]); return p.success ? { items: p.data.items, fans: p.data.fans } : { items: [], fans: [] }; } catch { return { items: [], fans: [] }; }
   }
   /** The graph, 003's buyer lists, the person's collection and the negatives, as the model reads them. */
-  private async snapshot(fanId: number): Promise<SnapshotMessage> {
+  private async snapshot(fanId: number, followedBands: number[] = []): Promise<SnapshotMessage> {
     const s = await this.d.store();
     const c = await readCollection(fanId, this.d.now());
     const fans = (await s.allFans()).map((f) => ({ fanId: f.fanId, ...(f.slug ? { slug: f.slug } : {}), items: f.items, ...(f.total !== undefined ? { total: f.total } : {}) }));
@@ -125,7 +136,14 @@ export class RecommendHub {
     for (const [k, v] of await allCollectors(this.d.now())) { if (seeds.has(k)) buyers[k] = v.fanIds; else { buyers[k] = v.fanIds.filter((id) => paged.has(id)); buyerCounts[k] = v.total || v.fanIds.length; } }
     const items: SnapshotMessage["items"] = {};
     for (const i of await s.allItems()) items[i.key] = { key: i.key, type: i.type, id: i.id, bandId: i.bandId, artId: i.artId, title: i.title, artist: i.artist, supporters: i.supporters, ...(i.releasedAt !== undefined ? { releasedAt: i.releasedAt } : {}) };
-    return { fanId, owned: c?.owned ?? [], purchasedAt: c?.purchasedAt ?? {}, wished: c?.wishlisted ?? [], followed: c?.following ?? [], negatives: await this.negatives(fanId), buyers, buyerCounts, fans, items };
+    // 010: the person's seller bands from the summary; label ids and tags for every cached release among the person's items and the candidates; the cached discographies; the page's followed bands.
+    const bandIds: Record<string, number> = {}; for (const k of [...(c?.owned ?? []), ...(c?.wishlisted ?? [])]) { const b = c?.bandIds?.[k]; if (b) bandIds[k] = b; }
+    const bands: NonNullable<SnapshotMessage["bands"]> = {};
+    for (const [id, b] of await allBands(this.d.now())) bands[String(id)] = { id, name: b.name, kind: b.kind, releases: b.releases.map((r) => ({ key: `${r.type}${r.itemId}`, releasedAt: r.releasedAt })) };
+    const facetKeys = new Set<string>([...(c?.owned ?? []), ...(c?.wishlisted ?? []), ...Object.keys(items), ...Object.values(bands).flatMap((b) => b.releases.map((r) => r.key))]);
+    const labels: Record<string, number> = {}; const tags: Record<string, string[]> = {};
+    for (const [k, f] of await releaseFacets([...facetKeys].slice(0, 20_000))) { if (f.labelId) labels[k] = f.labelId; if (f.tags) tags[k] = f.tags.slice(0, 20); }
+    return { fanId, owned: c?.owned ?? [], purchasedAt: c?.purchasedAt ?? {}, wished: c?.wishlisted ?? [], followed: c?.following ?? [], negatives: await this.negatives(fanId), buyers, buyerCounts, fans, items, bandIds, labels, tags, bands, followedBands: followedBands.slice(0, 5_000) };
   }
   /** The listen log's look-forward: a week after a play, was the item wishlisted or bought? Once per row, no call. */
   private async lookForward(fanId: number, s: GraphStore): Promise<void> {
@@ -136,16 +154,16 @@ export class RecommendHub {
       await s.updateListen({ ...row, checkedAt: now, followed: owned.has(row.key) ? "purchase" : wished.has(row.key) ? "wishlist" : "none" });
     }
   }
-  private async generate(fanId: number, settings: GenerateSettings): Promise<void> {
+  private async generate(fanId: number, settings: GenerateSettings, followedBands?: number[]): Promise<void> {
     const s = await this.d.store();
     await this.lookForward(fanId, s).catch(() => undefined);
     const t0 = this.d.now();
-    const snapshot = await this.snapshot(fanId);
+    const snapshot = await this.snapshot(fanId, followedBands);
     const ids = Object.values(snapshot.buyers).reduce((n, l) => n + l.length, 0);
     const sizes = `${snapshot.fans.length} fans, ${Object.keys(snapshot.items).length} items, ${Object.keys(snapshot.buyers).length} lists holding ${ids} ids, ~${Math.round(JSON.stringify(snapshot).length / 1e6)} MB, built in ${this.d.now() - t0} ms`;
     debug(`snapshot: ${sizes}`);
     await writeDiag("sent to the offscreen document", sizes, this.d.now());
-    this.pending = { fanId, settings };
+    this.pending = { fanId, settings, bands: Object.keys(snapshot.bands ?? {}).length, labels: new Set(Object.values(snapshot.labels ?? {})).size };
     this.d.broadcastFeeds({ type: "generateState", state: "running" });
     await this.d.toOffscreen({ type: "model", command: "generate", snapshot, settings, now: this.d.now(), seed: this.d.now() % 2_147_483_647 });
   }
@@ -166,7 +184,7 @@ export class RecommendHub {
       const i = items.get(r.key);
       // The larger of the item store's count (a fan page's, often 0) and the buyer list's total (usability run 2, 2026-09-14).
       const supporters = (await getCollectors(r.key, this.d.now()).catch(() => null))?.total ?? 0;
-      if (i) return { ...r, item: { type: i.type, id: i.id, bandId: i.bandId, artId: i.artId, title: i.title, artist: i.artist, supporters: Math.max(i.supporters, supporters) } };
+      if (i) return { ...r, item: { type: i.type, id: i.id, bandId: i.bandId, artId: i.artId, title: i.title, artist: i.artist, supporters: Math.max(i.supporters, supporters), ...(i.source ? { source: i.source } : {}), ...(i.releasedAt !== undefined ? { releasedAt: i.releasedAt } : {}) } };
       const rel = await getRelease(r.key, this.d.now()).catch(() => null);
       if (rel) return { ...r, item: { type: rel.type, id: rel.id, bandId: rel.bandId, artId: rel.artId, title: rel.title, artist: rel.artist, supporters } };
       const w = walked.get(r.key);
@@ -184,7 +202,7 @@ export class RecommendHub {
       return { ...f, ...(img ? { imageId: img } : {}), items: rows.map((i) => ({ key: i.key, type: i.type, id: i.id, bandId: i.bandId, artId: i.artId, title: i.title, artist: i.artist })) };
     }));
     const lists = (await allCollectors(this.d.now())).size;
-    const record = { v: 1, generatedAt: this.d.now(), settings: p.settings, graph: { fans: result.graph.fans, items: result.graph.items, lists, extendedAt }, score: result.score, releases, fans: fanItems };
+    const record = { v: 2 as const, generatedAt: this.d.now(), settings: p.settings, graph: { fans: result.graph.fans, items: result.graph.items, lists, extendedAt, bands: p.bands, labels: p.labels }, score: result.score, releases, fans: fanItems };
     try { await browser.storage.local.set({ [RESULT(p.fanId)]: record }); } catch (e) { debug(`result write failed: ${(e as Error).name}`); }
     this.d.broadcastFeeds({ type: "generateState", state: "done" });
   }
@@ -198,7 +216,7 @@ export class RecommendHub {
     try {
       const all = await browser.storage.local.get(null);
       // The buyer lists too: the pass is what filled them (security review 2026-09-10 night; AC-5 promises every key of the feature).
-      const keys = Object.keys(all).filter((k) => k.startsWith("recommend:") || k.startsWith("collectors:") || k === "ratelimit" || k === "pass");
+      const keys = Object.keys(all).filter((k) => k.startsWith("recommend:") || k.startsWith("collectors:") || k.startsWith("band:") || k === "ratelimit" || k === "pass");
       for (const k of keys) bytes += k.length + JSON.stringify(all[k] ?? null).length;
       if (keys.length) await browser.storage.local.remove(keys);
     } catch (e) { debug(`forget keys failed: ${(e as Error).name}`); }
