@@ -21,12 +21,12 @@ Bandpass never reads your cookies, your password or anything outside bandcamp.co
 - **Your listen log.** For each play: the item's id, how long it played, whether it ended or was skipped, and a week later whether you wishlisted or bought it. The recommendations model reads it; nothing else does.
 - **Your walked feed.** A reduced copy of feed stories, as ids, dates, prices and flags, for filtering and reordering. No names or titles. Thirty days, capped.
 - **Buyer lists.** For releases in your feed, on your wishlist, collection and discover pages, and for recommendation seeds: the ids of fans who bought them. Thirty days, or seven for a release under two weeks old; capped.
-- **Release projections.** Track counts, durations and prices for releases you have seen, so they are not fetched twice. Thirty days, or one day for a release under two weeks old; capped.
+- **Release projections.** Track counts, durations, prices, tags and the label's id for releases you have seen, so they are not fetched twice. Thirty days, or one day for a release under two weeks old; capped.
 - **Your collection summary.** A six-hour cache of the same summary Bandcamp's page loads on every visit.
 - **Your rail selection.** Which filters and order you chose.
 - **The player record.** What is queued and playing, with titles, artists, art ids and durations, so the player survives a page change.
 - **The recommendations graph** (IndexedDB, with Recommendations on). Other fans' public ids, usernames and photo ids, the items each bought in the last month with those items' titles and artists, when each fan's page was last read, the recent releases of bands the model reached (titles, artists, art ids and dates) and, once shown to you, who bought them, and the items and fans you marked "Not for me". It is bounded, refreshed every one to thirty days, and deleted by "Forget collected data".
-- **The band cache.** For bands and labels you buy from and bands the model reached: the band's name, whether it is a label, and its last twenty releases with their dates; at most 2,000 bands, deleted by "Forget collected data".
+- **The band cache.** For bands and labels you buy from and bands the model reached: the band's name, whether it is a label, and its last twenty releases with their titles, artists, art ids and dates; at most 2,000 bands, deleted by "Forget collected data".
 - **The recommendations result.** The last list of recommendations and its score, on this device.
 - **Housekeeping.** Where the collection pass stopped, Bandcamp's last rate limit, and the stage the model reached, as counts and times.
 
