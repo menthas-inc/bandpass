@@ -210,8 +210,10 @@ describe("RailController (003 AC-2, AC-3, AC-8, AC-9, AC-15, AC-17)", () => {
     expect(r.filtersLabel).toContain("new releases only");
     controller.setReleasesOnly(false);
     for (let i = 0; i < 6; i++) await tick();
-    expect(list.querySelectorAll("[data-bandpass-hidden]").length).toBe(0);
-    expect(controller.receiptProps()?.shown ?? controller.railProps().shown).toBe(14);
+    // The release card and a purchase card share one item: one card per item (2026-09-14), the purchase stands (first in Bandcamp's order), the release hides and the receipt says so.
+    expect(list.querySelectorAll("[data-bandpass-hidden]").length).toBe(1);
+    expect(controller.receiptProps()?.shown ?? controller.railProps().shown).toBe(13);
+    expect(controller.receiptProps()?.duplicatesHidden).toBe(1);
     // Switch-off with the filter on leaves nothing hidden, notices included.
     controller.setReleasesOnly(true);
     for (let i = 0; i < 6; i++) await tick();

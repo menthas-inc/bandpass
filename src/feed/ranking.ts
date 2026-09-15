@@ -41,6 +41,8 @@ export interface Ranked {
   olderHidden: number;
   /** Release stories (nr, np) among the cards, hidden or not. */
   releases: number;
+  /** Cards hidden as a second story of an item already shown (the person, 2026-09-14): the latest story stands. */
+  duplicates: number;
   /** How many cards each of the three filters would keep on its own: the count on its rail row. */
   counts: { notOwned: number; purchasable: number; albumsOnly: number };
   fans: FanRow[];
@@ -151,6 +153,28 @@ export function rank(cards: StoryCard[], walked: WalkedStory[], selection: Selec
     if (selection.releasesOnly && !RELEASE_STORY_TYPES.has(r.card.storyType)) hidden.add(el);
   }
 
+  // One card per item (the person, 2026-09-14): a release announced and then bought, or bought by two fans, is one story. The
+  // latest stands: by story date when the walk knows it, else by Bandcamp's own order (newest first). Only cards the filters
+  // kept compete: a card the filters hid is neither a duplicate nor the one that stands.
+  const later = (a: Row, b: Row): boolean => {
+    if (a.data && b.data) return a.data.storyDate !== b.data.storyDate ? a.data.storyDate > b.data.storyDate : a.index < b.index;
+    if (a.data !== null || b.data !== null) return a.data !== null; // a dated story over an undated one
+    return a.index < b.index;
+  };
+  const standing = new Map<string, Row>();
+  const wasHidden = new Set(hidden);
+  for (const r of rows) {
+    if (wasHidden.has(r.card.li)) continue;
+    const s = standing.get(r.card.key);
+    if (!s) { standing.set(r.card.key, r); continue; }
+    if (later(r, s)) standing.set(r.card.key, r);
+  }
+  let duplicates = 0;
+  for (const r of rows) {
+    if (wasHidden.has(r.card.li) || standing.get(r.card.key) === r) continue;
+    duplicates++;
+    hidden.add(r.card.li);
+  }
   return {
     ordered: ordered.map((r) => r.card.li),
     hidden,
@@ -159,6 +183,7 @@ export function rank(cards: StoryCard[], walked: WalkedStory[], selection: Selec
     knownLists, unknownLists, knownDates, unknownDates, following, fans,
     olderHidden: older.size,
     releases: rows.filter((r) => RELEASE_STORY_TYPES.has(r.card.storyType)).length,
+    duplicates,
     counts: keep,
     otherFans: tail.length,
     otherCount: tail.reduce((n, f) => n + f.count, 0),

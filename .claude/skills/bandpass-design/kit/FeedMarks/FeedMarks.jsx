@@ -151,7 +151,7 @@ export function TrackCount({ count, itemType = 'album', corner = 'top-left', inl
    progress, so nothing swaps or jumps when scanning ends. */
 /* `message` replaces the filter text with one sentence (the recommendations tab's receipt, 2026-09-10 night: "Everything on this page was generated…");
    `accent` recolours the edge for that tab (moss), the ochre otherwise. */
-export function FeedReceipt({ orderLabel, rangeLabel, filtersLabel, shown, total, olderHidden, note, progress, onCancel, onRerank, rerankLabel = 'Re-rank', width = '100%', compact = false, toast = false, onReset, resetLabel = 'Bandcamp order', message, accent }) {
+export function FeedReceipt({ orderLabel, rangeLabel, filtersLabel, shown, total, olderHidden, duplicatesHidden, note, progress, onCancel, onRerank, rerankLabel = 'Re-rank', width = '100%', compact = false, toast = false, onReset, resetLabel = 'Bandcamp order', message, accent }) {
   /* The whole frame follows the accent, not only the edge: its ground, its hairline and the mark (2026-09-10 night). */
   const edge = accent?.ochre ?? BP.ochre; const hairline = accent?.hairline ?? BP.hairline; const ground = accent?.ground ?? BP.ground;
   const action = { font: `500 13px/1.4 ${BP.ui}`, color: BP.ink, background: 'transparent', border: 0, padding: 0, cursor: 'pointer', textDecoration: 'underline', textDecorationColor: edge, textUnderlineOffset: 3 };
@@ -170,6 +170,8 @@ export function FeedReceipt({ orderLabel, rangeLabel, filtersLabel, shown, total
         {filtersLabel ? <React.Fragment> · {filtersLabel}</React.Fragment> : null}
         {count}
         {olderHidden ? <span style={{ color: BP.muted }}> · <span style={{ ...numeric }}>{olderHidden}</span> older hidden</span> : null}
+        {/* One card per item (2026-09-14): the later stories of an item already shown. */}
+        {duplicatesHidden ? <span style={{ color: BP.muted }}> · <span style={{ ...numeric }}>{duplicatesHidden}</span> {duplicatesHidden === 1 ? 'duplicate' : 'duplicates'} hidden</span> : null}
         {note ? <span style={{ color: BP.muted }}> · {note}</span> : null}
       </React.Fragment>;
   const actions = (

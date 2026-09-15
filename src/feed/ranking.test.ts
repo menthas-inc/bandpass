@@ -32,8 +32,8 @@ describe("rank (003 AC-9, AC-10, AC-11)", () => {
   it("newest keeps Bandcamp's order and hides cards older than the range", () => {
     const r = rank(cards, data, sel(), ctx());
     expect(ids(r.ordered)).toEqual(["c0", "c1", "c2", "c3", "c4"]);
-    expect(Array.from(r.hidden).map((e) => e.id)).toEqual(["c4"]);
-    expect(r.shown).toBe(4);
+    expect(Array.from(r.hidden).map((e) => e.id).sort()).toEqual(["c3", "c4"]); // c3 is a2 bought again, earlier than c1: hidden as a duplicate (2026-09-14)
+    expect(r.shown).toBe(3);
     expect(r.total).toBe(5);
     expect(r.olderHidden).toBe(1);
   });
@@ -70,6 +70,29 @@ describe("rank (003 AC-9, AC-10, AC-11)", () => {
     expect(ids(none.ordered)).toEqual(["c0", "c1", "c2", "c3", "c4"]);
     expect(none.knownDates).toBe(0);
   });
+  it("one card per item: a release announced and then bought, or bought twice, shows once, the latest story standing; without dates Bandcamp's order decides; a duplicate of a filtered-out card hides with it (the person, 2026-09-14)", () => {
+    // a2 by fan 6 (NOW-20) and by fan 7 (NOW-40): the later stands.
+    const r = rank(cards, data, sel(), ctx());
+    expect(Array.from(r.hidden).map((e) => e.id).sort()).toEqual(["c3", "c4"]); // c4 is older than the range
+    expect(r.duplicates).toBe(1);
+    expect(r.shown).toBe(3);
+    // Announced (nr, no fan) then bought: the purchase is the later story.
+    const both = [card(0, "a9", 0, "a", "nr"), card(1, "a9", 5)];
+    const dd = [walked("a9", 0, { storyType: "nr", storyDate: NOW - 500 }), walked("a9", 5, { storyDate: NOW - 5 })];
+    const r2 = rank(both, dd, sel(), ctx({ untilSeconds: 0 }));
+    expect(Array.from(r2.hidden).map((e) => e.id)).toEqual(["c0"]);
+    // No walked data: Bandcamp lists newest first, so the first card stands.
+    const r3 = rank(both, [], sel(), ctx({ untilSeconds: 0 }));
+    expect(Array.from(r3.hidden).map((e) => e.id)).toEqual(["c1"]);
+    // Owned and filtered out: the filter hides both by key; neither counts as a duplicate.
+    const r4 = rank(both, dd, sel({ filters: { notOwned: true, purchasable: false, albumsOnly: false } }), ctx({ untilSeconds: 0, owned: new Set(["a9"]) }));
+    expect(r4.hidden.size).toBe(2);
+    expect(r4.duplicates).toBe(0);
+    // A fan switched off: their later purchase hides, and the announcement stands in for the item.
+    const r5 = rank(both, dd, sel({ fansOff: [5] }), ctx({ untilSeconds: 0 }));
+    expect(Array.from(r5.hidden).map((e) => e.id)).toEqual(["c1"]);
+    expect(r5.duplicates).toBe(0);
+  });
   it("new releases only keeps nr cards and hides purchases, np included: it is the compact also-bought notice (tweak 2026-09-08)", () => {
     const mixed = [card(0, "t1", 5), card(1, "a2", 0, "a", "nr"), card(2, "t3", 5), card(3, "a5", 5, "a", "np")];
     const r = rank(mixed, [], sel({ releasesOnly: true }), ctx({ untilSeconds: 0 }));
@@ -82,9 +105,9 @@ describe("rank (003 AC-9, AC-10, AC-11)", () => {
   it("filters: not owned, purchasable, albums only, fans off, everyone else, new only", () => {
     const hidden = (s: Selection, c = ctx()) => Array.from(rank(cards, data, s, c).hidden).map((e) => e.id).filter((id) => id !== "c4");
     expect(hidden(sel({ filters: { notOwned: true, purchasable: false, albumsOnly: false } }), ctx({ owned: new Set(["a2"]) }))).toEqual(["c1", "c3"]);
-    expect(hidden(sel({ filters: { notOwned: false, purchasable: true, albumsOnly: false } }))).toEqual(["c2"]);
-    expect(hidden(sel({ filters: { notOwned: false, purchasable: false, albumsOnly: true } }))).toEqual(["c0", "c2"]);
-    expect(hidden(sel({ fansOff: [5] }))).toEqual(["c0", "c2"]);
+    expect(hidden(sel({ filters: { notOwned: false, purchasable: true, albumsOnly: false } }))).toEqual(["c2", "c3"]);
+    expect(hidden(sel({ filters: { notOwned: false, purchasable: false, albumsOnly: true } }))).toEqual(["c0", "c2", "c3"]); // c3: a2 again, the duplicate
+    expect(hidden(sel({ fansOff: [5] }))).toEqual(["c0", "c2", "c3"]);
     expect(hidden(sel({ newOnly: true }), ctx({ seen: { t1: 1, a2: 2 } }))).toEqual(["c0", "c1", "c3"]);
   });
   it("counts how many cards each of the three filters would keep on its own, for the rail's rows (tweak 2026-09-09)", () => {

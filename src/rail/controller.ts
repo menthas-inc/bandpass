@@ -374,7 +374,8 @@ export class RailController {
   receiptProps(): FeedReceiptProps | null {
     const s = this.selection; const r = this.ranked;
     if (this.progress) return { orderLabel: ORDER_LABELS[s.order].toLowerCase(), progress: { label: this.progress.label, done: this.progress.done, of: this.progress.of }, onCancel: this.cancel };
-    if (!this.reordered && !this.liveFiltersActive() && !this.note) return null;
+    // Duplicates hide in Bandcamp's own order too (2026-09-14), and the receipt says so even with nothing else on.
+    if (!this.reordered && !this.liveFiltersActive() && !this.note && !r?.duplicates) return null;
     // Cards older than the range are not part of the count: "30 stories · 80 older hidden".
     const older = this.reordered ? (r?.olderHidden ?? 0) : 0;
     const filters = (Object.keys(FILTER_LABELS) as Array<keyof typeof FILTER_LABELS>).filter((k) => s.filters[k]).map((k) => FILTER_LABELS[k].toLowerCase());
@@ -391,6 +392,7 @@ export class RailController {
       filtersLabel: filters.length ? filters.join(", ") : undefined,
       shown: (r?.shown ?? 0) + this.othersShown(), total: (r?.total ?? 0) + this.others - older,
       olderHidden: older || undefined,
+      duplicatesHidden: r?.duplicates || undefined,
       note: [this.note, this.reordered && this.applied.order === "similar" ? this.scoreNote() : null].filter(Boolean).join("; ") || undefined,
       onRerank: rerank ? this.rerank : undefined,
       rerankLabel: r ? (this.applied.order === "released" ? `Re-rank (${r.knownDates} of ${r.knownDates + r.unknownDates} dates known)` : `Re-rank (${r.knownLists} of ${r.knownLists + r.unknownLists} lists known)`) : undefined,

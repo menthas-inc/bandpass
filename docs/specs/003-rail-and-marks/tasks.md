@@ -56,3 +56,5 @@ Test first, every task (QUAL-3). Fixtures and the runtime swap come first becaus
 - 2026-09-09 · The seen threshold is three seconds of playback, not ten (`SCHEDULER.seenAfterSeconds`; Bandcamp's player observer and the Bandpass player's offscreen tick both read it). Test: `config.test.ts`, `host/player.test.ts`, the offscreen test.
 
 - **Tweak 2026-09-09: one switch block.** The three story filters moved from the "Only show" section into the top block with Unheard only and New releases only, same `Switch` row, each with the count of cards it alone would keep (`rank().counts`). Tests: `ranking.test.ts` counts, `controller.test.ts` filters with counts, `kit-a11y.test.tsx` rows and order. Live check on the feed pending the person's extension reload.
+
+- 2026-09-14 · One card per item (AC-19): `rank()` hides the later-listed stories of an item already standing (`duplicates` in `Ranked`, `duplicatesHidden` on the receipt). The person: "someone announcing an album and someone else buying it should not be two cards. always default to the latest."

@@ -56,6 +56,7 @@ Gates:
 
 - **AC-16** The content script is under 200 KB with Preact; every existing test passes without change beyond the runtime import.
 - **AC-17** Switch-off unmounts rail, receipt, badges and chips, restores Bandcamp's element order, and cancels a running Rebuild. The persisted selection and stores are kept.
+- **AC-19** (added 2026-09-14) One card per item: when an item appears in more than one story (a release announced by an artist and bought by a fan, or bought by two fans), only the latest story is shown, by story date when the walk knows it and by Bandcamp's own order otherwise; the rest are hidden in every order, Bandcamp's own included, and the receipt counts them ("2 duplicates hidden"). A hidden card's duplicate never stands in for it.
 - **AC-18** Every new Bandcamp call and every new selector lives in `src/host/` with a fixture test; nothing new in storage carries a username, a URL, a title, a token or comment text; the walked-stories store, the supporters store and the seen store are marked local-only and never synced by a later spec. The manifest lock changes in two ways: `unlimitedStorage`, justified in `impl-spec.md`, and `minimum_chrome_version` 105 for the `:has()` story selector.
 
 ## The switch-off story

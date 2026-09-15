@@ -5,6 +5,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 ## Format
 
 ```markdown
+### 2026-09-14 · One card per item in the feed
+**Surface:** Host page (feed)
+**Was:** An album announced by the artist and then bought by a fan, or bought by two fans, was two or three cards.
+**Is:** The latest story stands and the others hide, in every order including Bandcamp's own; the receipt reads "· 2 duplicates hidden" and appears for that alone when nothing else is on.
+**Why:** The person's ask, 2026-09-14 evening.
+**Design system impact:** `FeedReceipt` gains `duplicatesHidden` (`FeedMarks.jsx`, `.d.ts`).
+
 ### 2026-09-14 · The bar's open button keeps its place; the pills have full names; recommendation cards count supporters from the buyer list; an album story reads Queued
 **Surface:** Host page (player bar, feed cards, recommendations cards)
 **Was:** "Open on Bandcamp" appeared only with a link, so the transport shifted about 50 px between a card's track and a restored one, and a press landed on the wrong control; "Albm" and "Que" had no full name for a reader; every recommendation card read "0 supporters" (the graph's item count, a fan page's); an album story's Queue control never read "Queued" (the queue holds track keys).

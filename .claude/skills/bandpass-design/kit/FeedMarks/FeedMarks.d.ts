@@ -70,6 +70,8 @@ export interface FeedReceiptProps {
   total?: number;
   /** Loaded cards older than the range, hidden by the rebuild; read as "N older hidden". */
   olderHidden?: number;
+  /** Second stories of an item already shown, hidden (2026-09-14): "· 3 duplicates hidden". */
+  duplicatesHidden?: number;
   /** Why the numbers are what they are: the feed ended, the cap was reached, the walk was cut short. */
   note?: string;
   /** Rebuild's progress; replaces the receipt text in the same node. */

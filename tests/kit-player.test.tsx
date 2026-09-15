@@ -4,7 +4,7 @@ import { PlayerBar } from "@kit/PlayerBar/PlayerBar";
 import { QueueDrawer } from "@kit/QueueDrawer/QueueDrawer";
 import { AlbumDrawer } from "@kit/AlbumDrawer/AlbumDrawer";
 import { Scrubber } from "@kit/Scrubber/Scrubber";
-import { NowPlaying, QueueButton } from "@kit/FeedMarks/FeedMarks";
+import { FeedReceipt, NowPlaying, QueueButton } from "@kit/FeedMarks/FeedMarks";
 import { MiniPlayer } from "@kit/MiniPlayer/MiniPlayer";
 
 const track = { id: 1, title: "Track", artist: "Band", album: "Album", artUrl: "https://f4.bcbits.com/img/a1_3.jpg", duration: 200 };
@@ -234,6 +234,14 @@ describe("queue drawer with history and what comes next (tweak 2026-09-08)", () 
 
 describe("cart and follow as icons (tweak 2026-09-08)", () => {
   afterEach(cleanup);
+  it("the receipt names hidden duplicates, singular and plural (the person, 2026-09-14: one card per item)", () => {
+    const { container, rerender } = render(<FeedReceipt shown={28} total={30} duplicatesHidden={2} />);
+    expect(container.textContent).toContain("2 duplicates hidden");
+    rerender(<FeedReceipt shown={29} total={30} duplicatesHidden={1} />);
+    expect(container.textContent).toContain("1 duplicate hidden");
+    rerender(<FeedReceipt shown={30} total={30} />);
+    expect(container.textContent).not.toContain("duplicate");
+  });
   it("the open button keeps its place when there is no link (disabled, never absent) so the transport never shifts under the pointer; the pills carry full names (usability run 2, 2026-09-14)", () => {
     const { container, rerender } = render(<PlayerBar track={track} onDrawer={() => undefined} albumPill fixed={false} />);
     const open = () => container.querySelector<HTMLButtonElement>("button[aria-label='Open on Bandcamp in a new tab']")!;
