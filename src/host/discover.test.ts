@@ -113,6 +113,38 @@ describe("discover adapter (007 A2-A5)", () => {
     expect(container.getAttribute("style") ?? "").toBe("");
     expect(grid.getAttribute("style") ?? "").toBe("");
   });
+  it("the layout survives Bandcamp drawing the region late: the grid, divider and focused result rendered after the layout was applied, or replaced, are still hidden and five columns; off restores and stops watching", async () => {
+    // The SSR payload carries only div.results-grid; Vue draws ul.card-grid, div.divider and div.focused-result client-side (observed 2026-09-14).
+    const { container, grid } = mount();
+    const resultsGrid = grid.parentElement!;
+    const focused = container.querySelector<HTMLElement>(":scope > .focused-result")!;
+    const divider = container.querySelector<HTMLElement>(":scope > .divider")!;
+    grid.remove(); focused.remove(); divider.remove();
+    const wide = (el: HTMLElement) => { el.getBoundingClientRect = () => ({ width: 1576, left: 0, top: 0, right: 1576, bottom: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect; };
+    wide(grid);
+    const tick = () => new Promise((r) => setTimeout(r, 0));
+    applyDiscoverLayout(document, true, { minGridWidth: 1250 });
+    expect(container.style.gridTemplateColumns).toBe("1fr");
+    resultsGrid.prepend(grid);
+    container.append(divider, focused);
+    await tick();
+    expect(focused.style.display).toBe("none");
+    expect(divider.style.display).toBe("none");
+    expect(grid.style.gridTemplateColumns).toContain("repeat(5");
+    // A filter change replaces the grid and the focused result with fresh nodes.
+    const grid2 = grid.cloneNode(true) as HTMLElement; wide(grid2); grid2.removeAttribute("style");
+    const focused2 = focused.cloneNode(true) as HTMLElement; focused2.removeAttribute("style");
+    grid.replaceWith(grid2); focused.replaceWith(focused2);
+    await tick();
+    expect(grid2.style.gridTemplateColumns).toContain("repeat(5");
+    expect(focused2.style.display).toBe("none");
+    applyDiscoverLayout(document, false);
+    for (const el of [container, grid, grid2, divider, focused, focused2]) expect(el.getAttribute("style") ?? "").toBe("");
+    const focused3 = focused.cloneNode(true) as HTMLElement;
+    focused2.replaceWith(focused3);
+    await tick();
+    expect(focused3.getAttribute("style") ?? "").toBe("");
+  });
   it("treatDiscoverCard positions a static art container and restores it", () => {
     const { grid } = mount();
     const c = discoverCards(grid)[0]!;

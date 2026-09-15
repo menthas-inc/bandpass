@@ -213,22 +213,44 @@ export function treatDiscoverCard(card: DiscoverCard, on: boolean): void {
  * The details column and its divider go, the container becomes one column, and the grid takes
  * five columns when it is wide enough (the person, 2026-09-09). Returns `relayout` for resizes;
  * `on: false` restores every inline value to what it was.
+ *
+ * The SSR payload carries only `div.results-grid`; Vue draws `ul.card-grid`, `div.divider` and
+ * `div.focused-result` client-side after mount, and a filter change replaces the grid (observed
+ * 2026-09-14). So the nodes are resolved on every pass, the container is watched, and every node
+ * styled is remembered for the restore.
  */
+const layouts = new WeakMap<Document, { styled: Set<HTMLElement>; observer: MutationObserver | null }>();
 export function applyDiscoverLayout(doc: Document, on: boolean, opts: { minGridWidth?: number } = {}): () => void {
   const min = opts.minGridWidth ?? 1250;
   const container = findResultsContainer(doc);
-  const grid = findCardGrid(doc);
-  const divider = container?.querySelector<HTMLElement>(DIVIDER) ?? null;
-  const focused = container?.querySelector<HTMLElement>(FOCUSED) ?? null;
+  if (!on) {
+    const state = layouts.get(doc);
+    state?.observer?.disconnect();
+    for (const el of state?.styled ?? []) for (const prop of ["display", "grid-template-columns"]) setStyle(el, prop, "", false);
+    layouts.delete(doc);
+    return () => undefined;
+  }
+  const state = layouts.get(doc) ?? { styled: new Set<HTMLElement>(), observer: null };
+  layouts.set(doc, state);
+  const hide = (el: HTMLElement | null) => { if (el) { state.styled.add(el); setStyle(el, "display", "none", true); } };
   const relayout = () => {
+    const grid = findCardGrid(doc);
     if (!grid) return;
-    const wide = grid.getBoundingClientRect().width >= min;
-    setStyle(grid, "grid-template-columns", "repeat(5, minmax(0, 1fr))", wide);
+    state.styled.add(grid);
+    setStyle(grid, "grid-template-columns", "repeat(5, minmax(0, 1fr))", grid.getBoundingClientRect().width >= min);
   };
-  setStyle(divider, "display", "none", on);
-  setStyle(focused, "display", "none", on);
-  setStyle(container, "grid-template-columns", "1fr", on);
-  if (on) relayout(); else setStyle(grid, "grid-template-columns", "", false);
+  const pass = () => {
+    hide(container?.querySelector<HTMLElement>(DIVIDER) ?? null);
+    hide(container?.querySelector<HTMLElement>(FOCUSED) ?? null);
+    relayout();
+  };
+  if (container) { state.styled.add(container); setStyle(container, "grid-template-columns", "1fr", true); }
+  pass();
+  if (container && !state.observer) {
+    // The grid sits one level down (div.results-grid > ul.card-grid), so the subtree is watched; an inline style is not a childList change.
+    state.observer = new MutationObserver(() => { try { pass(); } catch { /* the next pass */ } });
+    state.observer.observe(container, { childList: true, subtree: true });
+  }
   return relayout;
 }
 
