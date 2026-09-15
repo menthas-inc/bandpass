@@ -5,6 +5,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 ## Format
 
 ```markdown
+### 2026-09-14 · Recommendation cards say their source; the fan line counts labels and bands; the rail's status counts bands
+**Surface:** Host page (the recommendations tab), rail
+**Was:** Every card read "N fans who own M of yours" under "Fans like you bought this."; a fan card read "owns 23 of yours · 3,918 items"; the status counted fan pages alone.
+**Is:** The reason is one of four short forms by source: "more from <band> · 3 fans like you", "on <label> · 1 fan like you", "3 fans like you", "Shares tags with 12 of yours" ("more from <band>" alone for the person's own band with no fan behind it); the story line follows the source, "Close to what you buy." for a card only tags back, which draws no supporters note and no thumbs; the note's separator before a reason that carries its own middot is an en space, and the reason wraps at the column's width (no title attribute: content never sits in an attribute, 009 AC-18); the fan line reads "6 of your labels and 14 of your bands · 3,918 items", a zero term dropped; the status row adds "· 412 bands · 96 labels" and a line of its own: "Bands last asked 2 h ago", "No band asked yet · reasons improve after the next pass" or "Bands: daily limit reached · resumes in 6 h"; a band-sourced card without its release call notes "Not yet judged · the price comes with the tracks".
+**Why:** Spec 010 (the person's call, 2026-09-14): the model scores at the band level, so the cards can say where a recommendation came from.
+**Design system impact:** `Recommend.jsx` (`RecCard.story`, `RecsControls.bandsLine`, the graph counts), `Recommend.d.ts` (the example strings), `FeedMarks.jsx` (`SupportersNote`'s separator and wrapping reason); none to the brand.
+
 ### 2026-09-14 · One card per item in the feed
 **Surface:** Host page (feed)
 **Was:** An album announced by the artist and then bought by a fan, or bought by two fans, was two or three cards.
