@@ -204,6 +204,22 @@ describe("010: the band model", () => {
     }
     expect(r.releases.length).toBeGreaterThan(40);
   });
+  it("2026-09-15: a release from a label's discography carries that label for the cap and the label term, so one label cannot own a page through twenty artists", () => {
+    const keys = Array.from({ length: 20 }, (_, i) => `a7${i}`);
+    // Beside it, band 30 with twenty releases of its own: two deep sources, so the page must share between them.
+    const thirty = Array.from({ length: 20 }, (_, i) => `a3${i + 3}`);
+    const s = bands({ bands: { 700: { id: 700, name: "Big Label", kind: "label", releases: keys.map((key, i) => ({ key, releasedAt: NOW - i })) }, 30: band(30, thirty) } });
+    keys.forEach((k, i) => { s.items[k] = bitem(k, 1000 + i); });
+    for (const k of thirty) s.items[k] = bitem(k, 30);
+    // Fans 1 and 2 (close) own one release of the label each: the label is a neighbour, and its twenty releases are candidates.
+    s.fans[0]!.items.push({ key: "a70", month: 202609 }); s.fans[1]!.items.push({ key: "a71", month: 202609 });
+    const r = generate(s, base, { now: NOW, seed: 1 });
+    const top = r.releases.slice(0, 20);
+    // Three under the cap, then the fill shares the page between the two sources: never more than half of it for one label.
+    expect(top.filter((x) => keys.includes(x.key)).length).toBeLessThanOrEqual(10);
+    expect(top.filter((x) => keys.includes(x.key)).length).toBeGreaterThanOrEqual(3);
+    expect(r.releases.find((x) => x.key === "a75")!.reason).toMatchObject({ form: "label", name: "Big Label" });
+  });
   it("M4: no band, label or fan page over three in the top twenty when others exist; the fill is deterministic", () => {
     // Band 30 has twelve releases in the cache, bands 60 to 67 two each: enough candidates for the cap to bite.
     const extra: Record<string, ReturnType<typeof band>> = { 30: band(30, Array.from({ length: 12 }, (_, i) => `a3${i + 3}`)) };

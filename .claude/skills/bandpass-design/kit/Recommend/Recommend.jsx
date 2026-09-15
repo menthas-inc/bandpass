@@ -325,25 +325,17 @@ export function RecsControls({ settings, explore, graph, collecting = false, sta
   const held = graph ? [`${n(graph.fans)} ${graph.fans === 1 ? 'fan' : 'fans'}`, `${n(graph.items)} ${graph.items === 1 ? 'release' : 'releases'}`, graph.bands ? `${n(graph.bands)} ${graph.bands === 1 ? 'band' : 'bands'}` : null, graph.labels ? `${n(graph.labels)} ${graph.labels === 1 ? 'label' : 'labels'}` : null].filter(Boolean).join(' · ') : null;
   const status = held ?? 'Nothing collected yet';
   const phase = typeof collecting === 'string' && collecting ? collecting : collecting ? 'collecting' : null;
-  const scored = built?.score ? `Of ${n(built.score.heldOut)} purchases held back, ${n(built.score.recovered)} came back in the top ${n(built.score.k)}` : null;
   return (
     <div role="group" aria-label="Build the recommendations" data-bandpass-row="recs-controls" style={{ padding: '4px 11px 8px', borderBottom: RULE(), fontFamily: BP.ui }}>
       {built ? (
         <div style={{ padding: '6px 0 4px', borderBottom: RULE(), marginBottom: 2 }}>
           <div style={text(400, 12, BP.ink, 1.4)}>{built.line}</div>
           {built.early ? <div style={text(400, 12, BP.ink, 1.4)}>Early: {n(built.fans)} fans of the {n(built.earlyFans ?? 100)} it needs</div> : null}
-          {scored ? <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-            <span style={text(400, 12, BP.muted, 1.4)}>{scored}</span>
-            <Disclosure summary="How this is scored">
-              <p style={{ ...text(400, 12, BP.muted, 1.45), margin: '4px 0 0' }}>Before building the feed, a random tenth of your purchases (at most 100) is held back; the walk runs without them, and the score is how many of them it puts in its top 100 anyway. Then the feed you see is built with everything.</p>
-            </Disclosure>
-          </div> : null}
         </div>
       ) : null}
       <Segmented label="What" options={WHAT} value={settings.what} onPick={(v) => set({ what: v })} />
       <Segmented label="Taste" options={TASTE} value={settings.taste} onPick={(v) => set({ taste: v })} />
       <Segmented label="Seed" options={SEED} value={settings.seed} onPick={(v) => set({ seed: v })} />
-      <div style={{ ...text(400, 11, BP.muted, 1.35), marginTop: 2 }}>{settings.seed === 'all' ? 'Every purchase seeds the walk; the wishlist at half weight' : `Purchases in the window seed the walk, and only what neighbours bought in it can come back`}</div>
       <div style={{ ...text(400, 12, BP.muted), display: 'flex', alignItems: 'center', gap: 6, marginTop: 6 }}>
         <span>Exploration {explore} ·</span>
         <Action onClick={onOpenOptions}>change</Action>

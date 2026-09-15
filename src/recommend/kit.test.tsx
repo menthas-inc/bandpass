@@ -51,11 +51,12 @@ describe("RecommendFeed", () => {
     expect(screen.getByText("buys what you buy.", { exact: false })).toBeTruthy();
     expect(container.innerHTML).not.toMatch(/transition/);
   });
-  it("the rail's controls carry what the feed was built from, the scored disclosure and the early line", () => {
+  it("the rail's controls carry what the feed was built from and the early line; the score and how it is made stay out of the rail (the person, 2026-09-15: no implementation detail in the UI)", () => {
     render(<RecsControls settings={{ what: "both", taste: 1, seed: "all" }} explore="normal" graph={null} collecting={false} state="idle" built={built()} />);
     expect(screen.getByText("Built 2 h ago from 1,240 fans and 9,800 releases · Balanced · whole collection")).toBeTruthy();
-    expect(screen.getByText("Of 100 purchases held back, 23 came back in the top 100")).toBeTruthy();
-    expect(screen.getByText("How this is scored")).toBeTruthy();
+    expect(screen.queryByText(/held back/)).toBeNull();
+    expect(screen.queryByText("How this is scored")).toBeNull();
+    expect(screen.queryByText(/seeds the walk/)).toBeNull();
     cleanup();
     render(<RecsControls settings={{ what: "both", taste: 1, seed: "all" }} explore="normal" graph={null} collecting={false} state="idle" built={built({ fans: 12, early: true, earlyFans: 100, score: null })} />);
     expect(screen.getByText("Early: 12 fans of the 100 it needs")).toBeTruthy();

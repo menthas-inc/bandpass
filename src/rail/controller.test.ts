@@ -144,7 +144,7 @@ describe("RailController (003 AC-2, AC-3, AC-8, AC-9, AC-15, AC-17)", () => {
     expect(similar).toHaveBeenCalled();
     const r = controller.receiptProps()!;
     expect(r.orderLabel).toBe("fans like you");
-    expect(r.note).toContain("Of 20 purchases held back, 4 came back in the top 100");
+    expect(r.note ?? "").not.toContain("held back"); // the score stays in the record, not the receipt (2026-09-15)
     expect(controller.reasonFor(cards0[4]!.key)).toBe("3 fans who own 2 of yours");
     expect(controller.reasonFor(cards0[0]!.key)).toBeUndefined();
   });

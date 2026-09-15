@@ -393,17 +393,13 @@ export class RailController {
       shown: (r?.shown ?? 0) + this.othersShown(), total: (r?.total ?? 0) + this.others - older,
       olderHidden: older || undefined,
       duplicatesHidden: r?.duplicates || undefined,
-      note: [this.note, this.reordered && this.applied.order === "similar" ? this.scoreNote() : null].filter(Boolean).join("; ") || undefined,
+      note: this.note || undefined,
       onRerank: rerank ? this.rerank : undefined,
       rerankLabel: r ? (this.applied.order === "released" ? `Re-rank (${r.knownDates} of ${r.knownDates + r.unknownDates} dates known)` : `Re-rank (${r.knownLists} of ${r.knownLists + r.unknownLists} lists known)`) : undefined,
       onReset: this.reordered ? this.bandcampOrder : undefined,
     };
   }
   /** 009 slice 0: the held-out score as the receipt's note. */
-  private scoreNote(): string | null {
-    const sc = this.similar?.score;
-    return sc ? `Of ${sc.heldOut} purchases held back, ${sc.recovered} came back in the top ${sc.k}` : null;
-  }
   /** 009 slice 0: the reason line for a story key under the Fans like you order, for the badge. */
   reasonFor(key: string): string | undefined {
     const r = this.similar?.reasons.get(key);

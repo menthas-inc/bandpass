@@ -151,7 +151,11 @@ function closeFans(s: Snapshot, g: Graph, person: Bag, freq: TagFreq): Array<{ f
   }
   return out;
 }
-function bandModel(s: Snapshot, g: Graph, seedKeys: string[], exclude: Set<string>, settings: GenerateSettings, now: number, n: number, walkScore: Map<string, number>, acc: Float64Array): BandModel {
+function bandModel(s0: Snapshot, g: Graph, seedKeys: string[], exclude: Set<string>, settings: GenerateSettings, now: number, n: number, walkScore: Map<string, number>, acc: Float64Array): BandModel {
+  // A release listed by a label's own discography carries that label (2026-09-15: a label's twenty artists owned a page); the cache's label ids come first.
+  const labels: Record<string, number> = { ...(s0.labels ?? {}) };
+  for (const b of Object.values(s0.bands ?? {})) if (b.kind === "label") for (const r of b.releases) if (labels[r.key] === undefined) labels[r.key] = b.id;
+  const s: Snapshot = { ...s0, labels };
   const freq = tagFrequency(s);
   const person = personBag(s, freq, seedKeys);
   const fans = closeFans(s, g, person, freq);
@@ -220,8 +224,19 @@ function bandModel(s: Snapshot, g: Graph, seedKeys: string[], exclude: Set<strin
       if (ok) { page.push(x); perBand.set(x.bandId, (perBand.get(x.bandId) ?? 0) + 1); if (label !== undefined) perLabel.set(label, (perLabel.get(label) ?? 0) + 1); if (x.via !== null) perFan.set(x.via, (perFan.get(x.via) ?? 0) + 1); }
       else later.push(x);
     }
-    // A page the caps close early fills its remaining slots with what was turned away, by score, so the feed's blocks of twenty line up with these pages.
-    while (page.length < TOP && later.length) page.push(later.shift()!);
+    // A page the caps close early fills its remaining slots from what was turned away with diminishing returns: each pick is the
+    // best of score over one plus how often its band, label and fan page already sit on the page (2026-09-15: with two deep
+    // sources in supply, raw score gave a page to one label), so the feed's blocks of twenty line up with these pages.
+    while (page.length < TOP && later.length) {
+      let best = 0, bestV = -1;
+      for (let i = 0; i < later.length; i++) {
+        const x = later[i]!; const label = s.labels?.[x.key];
+        const v = x.score / (1 + (perBand.get(x.bandId) ?? 0) + (label !== undefined ? perLabel.get(label) ?? 0 : 0) + (x.via !== null ? perFan.get(x.via) ?? 0 : 0));
+        if (v > bestV) { bestV = v; best = i; }
+      }
+      const [x] = later.splice(best, 1); const label = s.labels?.[x!.key];
+      page.push(x!); perBand.set(x!.bandId, (perBand.get(x!.bandId) ?? 0) + 1); if (label !== undefined) perLabel.set(label, (perLabel.get(label) ?? 0) + 1); if (x!.via !== null) perFan.set(x!.via, (perFan.get(x!.via) ?? 0) + 1);
+    }
     ordered.push(...page); waiting = later;
   }
   // Shared counts and the walk's reason count every seed, the wishlist included; the profile's owned side is `seedKeys`.
