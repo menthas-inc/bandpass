@@ -180,6 +180,30 @@ describe("010: the band model", () => {
     const disc = ["a33", "a34", "a35"].map((k) => keys.indexOf(k));
     expect(disc).toEqual([...disc].sort((a, b) => a - b));
   });
+  it("2026-09-15: a band the person owns many records from counts by the log of that count, not the count, so its back catalogue cannot flood the page", () => {
+    // Band 10: sixteen owned records; band 20: one. Linear weights would put them 16:1 apart; the log keeps it near 4:1.
+    const owned = [...Array.from({ length: 16 }, (_, i) => `a1${i}0`), "a3"];
+    const s = bands({ owned, purchasedAt: {}, bandIds: Object.fromEntries(owned.map((k) => [k, k === "a3" ? 20 : 10])), buyers: {}, fans: [] });
+    for (const k of owned) s.items[k] = bitem(k, k === "a3" ? 20 : 10);
+    const w = (id: number) => generate(s, base, { now: NOW, seed: 1 }).neighbourBands.find((b) => b.bandId === id)!.weight;
+    expect(w(10) / w(20)).toBeCloseTo(Math.log2(17), 3);
+  });
+  it("2026-09-15: the per-band cap holds on every page of twenty, not only the first", () => {
+    const extra: Record<string, ReturnType<typeof band>> = { 30: band(30, Array.from({ length: 20 }, (_, i) => `a3${i + 3}`)), 50: band(50, Array.from({ length: 20 }, (_, i) => `a5${i + 2}`)) };
+    // Eight neighbour bands with six releases each beside band 30's twenty: enough depth for three full pages under the caps.
+    for (let b = 60; b < 68; b++) extra[b] = band(b, [1, 2, 3, 4, 5, 6].map((n) => `a${b}${n}`));
+    const many = bands({ bands: extra, fans: [...bands().fans, { fanId: 4, slug: "four", items: Array.from({ length: 4 }, (_, i) => ({ key: `a${60 + i}1`, month: 202609 })), total: 10 }, { fanId: 5, slug: "five", items: Array.from({ length: 4 }, (_, i) => ({ key: `a${64 + i}1`, month: 202609 })), total: 10 }], buyers: { a1: [1, 2, 4, 5], a2: [1], a3: [] } });
+    for (let i = 3; i < 23; i++) many.items[`a3${i}`] = bitem(`a3${i}`, 30);
+    for (let b = 60; b < 68; b++) for (const n of [1, 2, 3, 4, 5, 6]) many.items[`a${b}${n}`] = bitem(`a${b}${n}`, b);
+    const r = generate(many, base, { now: NOW, seed: 1 });
+    // Two full pages with other bands still in supply; the third has run out of them and fills by score, as the rule says.
+    for (const page of [0, 1]) {
+      const perBand = new Map<number, number>();
+      for (const x of r.releases.slice(page * 20, page * 20 + 20)) perBand.set(x.bandId!, (perBand.get(x.bandId!) ?? 0) + 1);
+      expect(Math.max(...perBand.values()), `page ${page + 1}`).toBeLessThanOrEqual(3);
+    }
+    expect(r.releases.length).toBeGreaterThan(40);
+  });
   it("M4: no band, label or fan page over three in the top twenty when others exist; the fill is deterministic", () => {
     // Band 30 has twelve releases in the cache, bands 60 to 67 two each: enough candidates for the cap to bite.
     const extra: Record<string, ReturnType<typeof band>> = { 30: band(30, Array.from({ length: 12 }, (_, i) => `a3${i + 3}`)) };

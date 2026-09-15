@@ -164,8 +164,9 @@ function bandModel(s: Snapshot, g: Graph, seedKeys: string[], exclude: Set<strin
     for (const b of bag.bands.keys()) { fansPerBand.set(b, (fansPerBand.get(b) ?? 0) + 1); if (c > 0) { bandW.set(b, (bandW.get(b) ?? 0) + c); closeFansPerBand.set(b, (closeFansPerBand.get(b) ?? 0) + 1); } }
     for (const l of bag.labels.keys()) { fansPerLabel.set(l, (fansPerLabel.get(l) ?? 0) + 1); if (c > 0) { labelW.set(l, (labelW.get(l) ?? 0) + c); closeFansPerLabel.set(l, (closeFansPerLabel.get(l) ?? 0) + 1); } }
   }
-  for (const [b, w] of person.bands) bandW.set(b, (bandW.get(b) ?? 0) + w);
-  for (const [l, w] of person.labels) labelW.set(l, (labelW.get(l) ?? 0) + w);
+  // The person's own weight by the log of what they own from the band, not the count (2026-09-15: a band with twenty records flooded the page).
+  for (const [b, w] of person.bands) bandW.set(b, (bandW.get(b) ?? 0) + Math.log2(1 + w));
+  for (const [l, w] of person.labels) labelW.set(l, (labelW.get(l) ?? 0) + Math.log2(1 + w));
   for (const b of fansPerBand.keys()) if (!bandW.has(b)) bandW.set(b, 0);
   if (beta > 0) {
     for (const [b, w] of bandW) bandW.set(b, w / Math.pow(Math.max(1, fansPerBand.get(b) ?? 0), beta));
@@ -206,19 +207,27 @@ function bandModel(s: Snapshot, g: Graph, seedKeys: string[], exclude: Set<strin
     if (score > 0) scored.push({ key, score, bandId: c.bandId, via: c.via, tagItems });
   }
   scored.sort((a, b) => b.score - a.score || (a.key < b.key ? -1 : 1));
-  // Variety: the top twenty carries at most three from one band, one label or one fan's page; the rest by score.
-  const perBand = new Map<number, number>(), perLabel = new Map<number, number>(), perFan = new Map<number, number>();
-  const top: typeof scored = [], rest: typeof scored = [];
-  for (const x of scored) {
-    const label = s.labels?.[x.key];
-    const ok = top.length < TOP && (perBand.get(x.bandId) ?? 0) < TOP_PER && (label === undefined || (perLabel.get(label) ?? 0) < TOP_PER) && (x.via === null || (perFan.get(x.via) ?? 0) < TOP_PER);
-    if (ok) { top.push(x); perBand.set(x.bandId, (perBand.get(x.bandId) ?? 0) + 1); if (label !== undefined) perLabel.set(label, (perLabel.get(label) ?? 0) + 1); if (x.via !== null) perFan.set(x.via, (perFan.get(x.via) ?? 0) + 1); }
-    else rest.push(x);
+  // Variety, page by page (2026-09-15): each page of twenty carries at most three from one band, one label or one fan's page;
+  // what a page turns away waits for the next, by score, so no page anywhere is one band's discography.
+  const ordered: typeof scored = [];
+  let waiting = scored;
+  while (waiting.length && ordered.length < n) {
+    const perBand = new Map<number, number>(), perLabel = new Map<number, number>(), perFan = new Map<number, number>();
+    const page: typeof scored = [], later: typeof scored = [];
+    for (const x of waiting) {
+      const label = s.labels?.[x.key];
+      const ok = page.length < TOP && (perBand.get(x.bandId) ?? 0) < TOP_PER && (label === undefined || (perLabel.get(label) ?? 0) < TOP_PER) && (x.via === null || (perFan.get(x.via) ?? 0) < TOP_PER);
+      if (ok) { page.push(x); perBand.set(x.bandId, (perBand.get(x.bandId) ?? 0) + 1); if (label !== undefined) perLabel.set(label, (perLabel.get(label) ?? 0) + 1); if (x.via !== null) perFan.set(x.via, (perFan.get(x.via) ?? 0) + 1); }
+      else later.push(x);
+    }
+    // A page the caps close early fills its remaining slots with what was turned away, by score, so the feed's blocks of twenty line up with these pages.
+    while (page.length < TOP && later.length) page.push(later.shift()!);
+    ordered.push(...page); waiting = later;
   }
   // Shared counts and the walk's reason count every seed, the wishlist included; the profile's owned side is `seedKeys`.
   const seedSet = new Set([...seedKeys, ...s.wished]);
   const ownBandName = new Map<number, string>(); for (const k of s.owned) { const i = s.items[k]; if (i && !ownBandName.has(i.bandId)) ownBandName.set(i.bandId, i.artist); }
-  const releases: ReleaseRec[] = [...top, ...rest].slice(0, n).map((x) => {
+  const releases: ReleaseRec[] = ordered.slice(0, n).map((x) => {
     const r = reason(g, acc, seedSet, x.key);
     const name = (s.bands?.[String(x.bandId)]?.name || ownBandName.get(x.bandId) || "").slice(0, NAME_MAX);
     const label = s.labels?.[x.key];
