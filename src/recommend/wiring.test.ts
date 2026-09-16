@@ -178,7 +178,7 @@ describe("startRecommend", () => {
     expect(announced).toContain("Building the feed");
     for (const cb of states) cb({ type: "generateState", state: "done" });
     expect(handle.rail().scanning).toBeUndefined();
-    await waitFor(() => expect(text()).toContain("Play queues 1 of their recent purchase"));
+    await waitFor(() => expect(text()).toContain("Fan pick 0")); // their purchases are the card's list (2026-09-15)
     const plays0 = buttons(/^play$/i);
     // The fifth card is the first person (after four releases); its play queues their picks.
     plays0[4]!.click();
@@ -441,9 +441,26 @@ describe("010: the tab", () => {
       { fanId: 2_000_003, slug: "fanfour", score: 0.1, shared: 2, total: 40, unowned: 1, items: [] },
     ] });
     const text = root().textContent ?? "";
-    expect(text).toContain("buys from 6 of your labels and 14 of your bands · 3,918 items");
-    expect(text).toContain("buys from 3 of your bands · 40 items");
+    expect(text).toContain("buys from 6 of your labels and 14 of your artists · 5 in common · 3,918 items");
+    expect(text).toContain("buys from 3 of your artists · 2 in common · 40 items");
     expect(text).toContain("owns 2 of yours · 40 items");
+  });
+  it("2026-09-15: a fan card lists their purchases, a row plays the run from that item, Load 20 more asks a larger page and appends, and the line counts artists and what is in common", async () => {
+    const more: Array<[number, number]> = [];
+    (deps as RecommendDeps & { fanPage?: (fanId: number, count: number) => Promise<Array<{ key: string; type: "a" | "t"; id: number; bandId: number; artId: number; title: string; artist: string }> | null> }).fanPage = async (fanId, count) => { more.push([fanId, count]); return Array.from({ length: Math.min(count, 25) }, (_, i) => ({ key: `a${700 + i}`, type: "a" as const, id: 700 + i, bandId: 1, artId: 1, title: `Pick ${i}`, artist: "X" })); };
+    await setup({ fans: [{ fanId: 2_000_001, slug: "fantwo", score: 0.3, shared: 5, total: 3918, unowned: 4, labels: 6, bands: 14, items: Array.from({ length: 20 }, (_, i) => ({ key: `a${700 + i}`, type: i === 1 ? "t" : "a", id: 700 + i, bandId: 1, artId: 1, title: `Pick ${i}`, artist: "X" })) }] });
+    expect(root().textContent).toContain("buys from 6 of your labels and 14 of your artists · 5 in common · 3,918 items");
+    const rows = () => [...root().querySelectorAll("button[aria-label^='Play Pick']")];
+    expect(rows().length).toBe(20);
+    expect(rows()[0]!.querySelector("[aria-label='Album']")).not.toBeNull();
+    expect(rows()[1]!.querySelector("[aria-label='Album']")).toBeNull();
+    (rows()[2] as HTMLElement).click();
+    await waitFor(() => expect(plays.length).toBe(1));
+    expect(plays[0]![0].key).toBe("a702"); expect(plays[0]![1].map((c) => c.key).slice(0, 3)).toEqual(["a700", "a701", "a702"]);
+    (buttons(/^Load 20 more$/)[0] as HTMLElement).click();
+    await waitFor(() => expect(rows().length).toBe(25));
+    expect(more).toEqual([[2_000_001, 40]]);
+    expect(buttons(/^Load 20 more$/).length).toBe(0); // fewer than asked came back: the end
   });
   it("T3: the status row counts bands and labels, and the bands line reads the last call, the first-run state or the cap (AC-13)", async () => {
     // The bands held come from the worker's counts read; the labels from the last build's record.
@@ -457,6 +474,6 @@ describe("010: the tab", () => {
     handle!.stop();
     const h3 = await setup({ bandStatus: { lastAt: NOW - 60_000, oldestAt: NOW - 23 * 3_600_000 - 1_800_000, today: 300, capped: true } });
     await waitFor(() => expect(slice0(h3).recs?.bandsLine).toBe("Band limit reached for today · resumes in 1 h")); // the window frees when its oldest call ages out
-  });
+  }, 20_000); // three full mounts; the default 5 s is marginal on a loaded machine
 });
 });

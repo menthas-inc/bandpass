@@ -42,6 +42,14 @@ describe("fetchFanPage", () => {
     expect(parseFanPage(items.moved)).toEqual({ ok: false, failure: { kind: "shape" } });
     expect(parseFanPage(items.errorEnvelope)).toEqual({ ok: true, value: { items: [], dropped: 0, private: true, more: false, token: null, error: true } });
   });
+  it("2026-09-15: a person's Load 20 more asks a larger first page, bounded at a hundred", async () => {
+    const { fetchFanPage } = await import("./fan");
+    calls.length = 0;
+    await fetchFanPage(1000001, null, { now: () => 1_757_500_000_000, count: 40 });
+    expect((calls[0] as unknown as { json: { count: number } }).json.count).toBe(40);
+    await fetchFanPage(1000001, null, { now: () => 1_757_500_000_000, count: 500 });
+    expect((calls[1] as unknown as { json: { count: number } }).json.count).toBe(100);
+  });
   it("posts fan id, a cursor and count 20, building the first cursor from the clock when none is given, and gates ids", async () => {
     const { fetchFanPage } = await import("./fan");
     answers = [{ ok: true, value: items.ok }];

@@ -84,6 +84,20 @@ describe("RecCard and FanCard", () => {
   afterEach(cleanup);
   /** The style attribute with the font shorthand's slash unspaced, as the token writes it. */
   const style = (el: Element | null) => (el?.getAttribute("style") ?? "").replace(/\s*\/\s*/g, "/");
+  it("2026-09-15: a fan card lists their recent purchases as rows that play from there, marks an album with a glyph, offers Load 20 more, and never says what Play queues", () => {
+    const onPlayItem = vi.fn(); const onMore = vi.fn();
+    const items = [{ id: "a1", title: "First", artist: "A", album: true, playing: true }, { id: "t2", title: "Second", artist: "B" }];
+    const { container, getByRole, queryByText } = render(<RecommendFeed accent={RECS} cards={[fan(2, { items, onPlayItem, onMore, canMore: true })]} />);
+    const rows = [...container.querySelectorAll("button[aria-label^='Play ']")].filter((b) => b.getAttribute("aria-label") !== "Play" && b.getAttribute("aria-label") !== "Pause");
+    expect(rows.map((r) => r.getAttribute("aria-label"))).toEqual(["Play First", "Play Second"]);
+    expect(rows[0]!.getAttribute("aria-current")).toBe("true");
+    expect(rows[0]!.querySelector("[aria-label='Album']")).not.toBeNull();
+    expect(rows[1]!.querySelector("[aria-label='Album']")).toBeNull();
+    fireEvent.click(rows[1]!); expect(onPlayItem).toHaveBeenCalledWith(1);
+    fireEvent.click(getByRole("button", { name: "Load 20 more" })); expect(onMore).toHaveBeenCalledTimes(1);
+    expect(queryByText(/Play queues/)).toBeNull();
+    expect(container.textContent).toContain("by A");
+  });
   it("the actions row is the host's (14 px 700; buy now and wishlist in the host's blue with the heart, the dot between; Not for me ours in ink with the accent's underline), the supporters block carries the header, our note with the reason, the 28 px thumbs and more..., the footer carries the tags as the host's links, and the list starts the host's 20 px under the heading (2026-09-10 night)", () => {
     const thumbs = [{ url: "https://f4.bcbits.com/img/0022536411_42.jpg", href: "https://bandcamp.com/five", name: "Five" }];
     const tags = [{ name: "electronic", url: "https://bandcamp.com/discover/electronic" }, { name: "Leeds", url: "https://bandcamp.com/discover/leeds" }];
@@ -268,7 +282,7 @@ describe("RecCard and FanCard", () => {
     const onPlay = vi.fn(); const onFollow = vi.fn();
     const { rerender } = render(<FanCard {...fan(2, { onPlay, onFollow })} />);
     expect((screen.getByText("fantwo") as HTMLAnchorElement).href).toBe("https://bandcamp.com/fantwo");
-    expect(screen.getByText("Play queues 12 of their recent purchases")).toBeTruthy();
+    expect(screen.queryByText(/Play queues/)).toBeNull(); // gone 2026-09-15: the list itself says what plays
     fireEvent.click(screen.getByRole("button", { name: "Play" })); expect(onPlay).toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Follow" })); expect(onFollow).toHaveBeenCalledWith(true);
     rerender(<FanCard {...fan(2, { url: null, label: "A fan", count: 0, followBusy: true })} />);

@@ -12,3 +12,5 @@ export declare function IconCart(props: GlyphProps): JSX.Element;
 /** A person and a plus; `filled` when following (2026-09-08). */
 export declare function IconFollow(props: GlyphProps): JSX.Element;
 export declare function Glyphs(): null;
+/** A record among a fan's purchases (2026-09-15); announced as "Album". */
+export declare function IconAlbum(props: { size?: number }): JSX.Element;

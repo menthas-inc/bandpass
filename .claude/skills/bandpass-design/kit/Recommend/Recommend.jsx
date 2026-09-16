@@ -1,5 +1,5 @@
 import { BP, HOST, micro, accent, setAccent, fmtPrice } from '../theme.js';
-import { IconPlay, IconPause, IconHeart } from '../Glyphs/Glyphs.jsx';
+import { IconPlay, IconPause, IconHeart, IconAlbum } from '../Glyphs/Glyphs.jsx';
 import { WishlistExtras } from '../WishlistExtras/WishlistExtras.jsx';
 import { SupportersNote } from '../FeedMarks/FeedMarks.jsx';
 import { PricePicker } from '../PricePicker/PricePicker.jsx';
@@ -241,7 +241,7 @@ export function RecCard({ title, artist, artUrl, itemUrl, artistUrl, avatarUrl, 
 /* A recommended person in the same frame: the story line "<slug> buys what you buy." with the slug as a link,
    the body's lines (what they own of yours, what you don't), Play (their known purchases as a run) beside them,
    Follow and Not for me in the actions row, and the footer. The id is never in the copy or an attribute (AC-18). */
-export function FanCard({ url, label, avatarUrl, sharedLine, unownedLine, count, playing = false, following = false, followBusy = false, followError, footer, onPlay, onFollow, onNotForMe }) {
+export function FanCard({ url, label, avatarUrl, sharedLine, unownedLine, count, playing = false, following = false, followBusy = false, followError, footer, items = [], canMore = false, moreBusy = false, onPlay, onPlayItem, onMore, onFollow, onNotForMe }) {
   const [hov, setHov] = React.useState(false);
   const name = url ? <a href={url} target="_blank" rel="noopener noreferrer" style={{ fontWeight: 700, color: HOST.title, textDecoration: 'none' }}>{label}</a> : <span style={{ fontWeight: 700, color: HOST.title }}>{label}</span>;
   return (
@@ -255,10 +255,25 @@ export function FanCard({ url, label, avatarUrl, sharedLine, unownedLine, count,
         <div style={{ minWidth: 0, flexGrow: 1, font: HOST.meta, color: HOST.cardText, display: 'flex', flexDirection: 'column', gap: 4 }}>
           <div>{sharedLine}</div>
           {unownedLine ? <div>{unownedLine}</div> : null}
-          <div>{count ? `Play queues ${n(count)} of their recent ${count === 1 ? 'purchase' : 'purchases'}` : 'Nothing to play yet'}</div>
+          {!count && !items.length ? <div>Nothing to play yet</div> : null}
           {followError ? <div style={{ ...text(400, 12, BP.ink, 1.4) }}>{followError}</div> : null}
         </div>
       </div>
+      {/* Their recent purchases as rows in the host's list rhythm (2026-09-15): a press plays the run from that item; a record
+          carries the album glyph; the last row asks for twenty more. */}
+      {items.length ? (
+        <div role="group" aria-label="Their purchases" style={{ marginTop: HOST.titleGap, font: HOST.meta, color: HOST.cardText }}>
+          {items.map((it, i) => (
+            <button key={it.id} type="button" onClick={() => onPlayItem?.(i)} aria-label={`Play ${it.title}`} aria-current={it.playing ? 'true' : undefined}
+              style={{ ...RESET, display: 'flex', alignItems: 'center', gap: 6, width: '100%', minHeight: 24, padding: '2px 0', textAlign: 'left', color: it.playing ? HOST.title : HOST.cardText, fontWeight: it.playing ? 700 : 400 }}>
+              <span style={{ width: 18, flexShrink: 0, color: HOST.tagLabel, fontVariantNumeric: 'tabular-nums' }}>{i + 1}.</span>
+              {it.album ? <span style={{ display: 'inline-flex', flexShrink: 0, color: HOST.tagLabel }}><IconAlbum size={12} /></span> : null}
+              <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{it.title}{it.artist ? <span style={{ color: HOST.tagLabel }}> by {it.artist}</span> : null}</span>
+            </button>
+          ))}
+          {canMore ? <HostAction ours onClick={onMore} busy={moreBusy} blocked={moreBusy}>{moreBusy ? 'Loading…' : 'Load 20 more'}</HostAction> : null}
+        </div>
+      ) : null}
       <div style={{ margin: `0 ${-HOST.cardPad}px ${-HOST.bodyPadY}px` }}>
         <Actions>
           <HostAction onClick={() => onFollow?.(!following)} pressed={following} busy={followBusy} blocked={followBusy}>{followBusy ? 'Following…' : following ? 'Following' : 'Follow'}</HostAction>

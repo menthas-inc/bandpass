@@ -60,6 +60,8 @@ export interface RecommendDeps {
   /** The rail re-renders (its tabs, controls and footer come from `rail()`). */
   onRailChange(): void;
   collecting(): PassProgress | null; onCollecting(cb: () => void): () => void;
+  /** 2026-09-15: a fan's purchases, `count` most recent (at most a hundred), one call on the person's press of Load 20 more; null on failure. */
+  fanPage?(fanId: number, count: number): Promise<Array<{ key: string; type: "a" | "t"; id: number; bandId: number; artId: number; title: string; artist: string }> | null>;
   /** 010: the band phase's day: the last discography call, the count, and whether the cap stopped it. */
   bandStatus?(): Promise<{ lastAt: number | null; oldestAt: number | null; today: number; capped: boolean }>;
   /** 010: the bands the person follows as the page knows them, for Generate. */
@@ -249,7 +251,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   };
   /** A person's run: their known purchases whose releases are cached, in their order. */
   /** Their known purchases as a run, loaded or not: the player resolves each at its turn (2026-09-10 night: "20 of their tracks"). */
-  const fanRun = (f: Fan): StoryCard[] => f.items.map((i) => cardOf(i.key, i));
+  const fanRun = (f: Fan): StoryCard[] => itemsOf(f).map((i) => cardOf(i.key, i));
   const tryFanPlay = (fanId: number) => {
     const f = visibleFans().find((x) => x.fanId === fanId); if (!f) { pendingFanPlay = null; return; }
     const run = fanRun(f);
@@ -260,10 +262,16 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   };
   /** 010: "6 of your labels and 14 of your bands · 3,918 items", a zero term dropped; 009's line where the record has no counts. */
   const fanLine = (f: Fan): string => {
-    const parts = [f.labels ? `${f.labels} of your ${f.labels === 1 ? "label" : "labels"}` : null, f.bands ? `${f.bands} of your ${f.bands === 1 ? "band" : "bands"}` : null].filter((x): x is string => x !== null);
+    const parts = [f.labels ? `${f.labels} of your ${f.labels === 1 ? "label" : "labels"}` : null, f.bands ? `${f.bands} of your ${f.bands === 1 ? "artist" : "artists"}` : null].filter((x): x is string => x !== null);
     const head = parts.length ? `buys from ${parts.join(" and ")}` : `owns ${f.shared} of yours`;
-    return f.total !== undefined ? `${head} · ${f.total.toLocaleString()} items` : head;
+    const common = parts.length && f.shared ? ` · ${f.shared} in common` : "";
+    return f.total !== undefined ? `${head}${common} · ${f.total.toLocaleString()} items` : `${head}${common}`;
   };
+  /** Purchases loaded past the record's twenty, per fan, this page session (2026-09-15); and whether the last page said there is no more. */
+  const moreItems = new Map<number, Fan["items"]>();
+  const moreEnded = new Set<number>();
+  const moreBusy = new Set<number>();
+  const itemsOf = (f: Fan): Fan["items"] => [...f.items, ...(moreItems.get(f.fanId) ?? [])];
   const fanCard = (f: Fan): FanCardProps => {
     const st = following.get(f.fanId) ?? { on: false, busy: false };
     const playingKey = playingNow();
@@ -273,6 +281,23 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
       sharedLine: fanLine(f),
       ...(f.unowned > 0 ? { unownedLine: `${f.unowned} recent ${f.unowned === 1 ? "purchase" : "purchases"} you don't own` } : {}),
       count: f.items.length, playing,
+      items: itemsOf(f).map((i) => ({ id: i.key, title: i.title || "Loading the details", artist: i.artist, album: i.type === "a", playing: playingKey === i.key })),
+      canMore: Boolean(d.fanPage) && !moreEnded.has(f.fanId) && itemsOf(f).length < 100 && f.items.length >= 20, moreBusy: moreBusy.has(f.fanId),
+      onPlayItem: (index: number) => { const run = fanRun(f); const card = run[index]; if (!card) return; pressPlay(card.key, () => { void d.play(card, run).catch(() => undefined); }); },
+      onMore: () => {
+        if (!d.fanPage || moreBusy.has(f.fanId)) return;
+        const have = itemsOf(f).length; const want = Math.min(100, have + 20);
+        moreBusy.add(f.fanId); render();
+        void d.fanPage(f.fanId, want).then((items) => {
+          moreBusy.delete(f.fanId);
+          if (!items) { announce("Could not load more"); render(); return; }
+          const known = new Set(f.items.map((i) => i.key));
+          const extra = items.filter((i) => !known.has(i.key)).map((i) => ({ key: i.key, type: i.type, id: i.id, bandId: i.bandId, artId: i.artId, title: i.title, artist: i.artist }));
+          moreItems.set(f.fanId, extra);
+          if (items.length < want || itemsOf(f).length >= 100) moreEnded.add(f.fanId);
+          render();
+        }).catch(() => { moreBusy.delete(f.fanId); render(); });
+      },
       following: st.on, followBusy: st.busy, ...(st.error ? { followError: st.error } : {}),
       onPlay: () => {
         if (!f.items.length) return;

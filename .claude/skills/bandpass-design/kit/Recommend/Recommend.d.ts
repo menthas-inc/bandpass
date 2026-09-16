@@ -45,12 +45,17 @@ export interface FanCardProps {
   /** The username slug or, without one, "A fan" (never an id in the copy or in an attribute, AC-18). */
   label: string;
   /** "owns 23 of yours · 3,918 items" or "owns 23 of yours" */
-  /** 010: "6 of your labels and 14 of your bands · 3,918 items", a zero term dropped; 009's "owns 23 of yours · 3,918 items" on an older record. */
+  /** 010: "buys from 6 of your labels and 14 of your artists · 5 in common · 3,918 items", a zero term dropped; 009's "owns 23 of yours · 3,918 items" on an older record. */
   sharedLine: string;
   /** "12 recent purchases you don't own" */
   unownedLine?: string;
-  /** How many of their purchases Play queues; 0 disables Play. */
+  /** How many of their purchases the run holds; 0 disables Play and reads "Nothing to play yet". */
   count: number;
+  /** 2026-09-15: their recent purchases as rows, a record marked with the album glyph, the playing one lit; a press plays the run from that item. */
+  items?: Array<{ id: string; title: string; artist?: string; album?: boolean; playing?: boolean }>;
+  /** The last row asks for twenty more (one call, a larger first page) while more may exist. */
+  canMore?: boolean; moreBusy?: boolean;
+  onPlayItem?: (index: number) => void; onMore?: () => void;
   playing?: boolean; following?: boolean;
   /** Follow reads "Following…", is aria-disabled and aria-busy, and ignores a press; never natively `disabled`. */
   followBusy?: boolean;

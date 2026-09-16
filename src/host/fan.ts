@@ -62,9 +62,10 @@ export function parseFanPage(raw: unknown): Result<FanPage> {
 /** Bandcamp's paging cursor is `<unix seconds>:<item id>:<type>::`; with no page in hand the first ask uses the clock and no id (accepted live 2026-09-14: twenty items and more, see `research/fan/FAN_REFERENCE.md`). */
 export const firstCursor = (nowMs: number): string => `${Math.floor(nowMs / 1000)}::a::`;
 
-export async function fetchFanPage(fanId: number, cursor: string | null, o: { now?: () => number } = {}): Promise<Result<FanPage>> {
+export async function fetchFanPage(fanId: number, cursor: string | null, o: { now?: () => number; /** 2026-09-15: a person's "Load 20 more" asks a larger first page; bounded at a hundred. */ count?: number } = {}): Promise<Result<FanPage>> {
   if (!validIds(fanId)) return { ok: false, failure: { kind: "shape" } };
-  const r = await bandcampFetch("/api/fancollection/1/collection_items", { json: { fan_id: fanId, older_than_token: cursor ?? firstCursor((o.now ?? Date.now)()), count: 20 } });
+  const count = Math.max(1, Math.min(100, Math.trunc(o.count ?? 20)));
+  const r = await bandcampFetch("/api/fancollection/1/collection_items", { json: { fan_id: fanId, older_than_token: cursor ?? firstCursor((o.now ?? Date.now)()), count } });
   return r.ok ? parseFanPage(r.value) : r;
 }
 

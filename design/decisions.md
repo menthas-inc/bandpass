@@ -5,6 +5,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 ## Format
 
 ```markdown
+### 2026-09-15 · A fan card lists their purchases; the play is the list
+**Surface:** Host page (the recommendations tab's person cards)
+**Was:** A line "Play queues 20 of their recent purchases"; Play started a run of their page items with nothing to see; "buys from 6 of your labels and 14 of your bands · 3,918 items".
+**Is:** Their recent purchases as rows in the card, numbered, in the host's list rhythm, a record marked with an album glyph (announced "Album"), the playing row lit; a row plays the run from that item (an album plays its featured track; Next goes down the list while the album drawer is closed and through the album while it is open, as everywhere); the last row reads "Load 20 more" and asks their page for twenty more (one call, a larger first page, bounded at a hundred); the queue line is gone; the line reads "buys from 6 of your labels and 14 of your artists · 5 in common · 3,918 items".
+**Why:** The person's ask, 2026-09-15: the list is the thing they want to see and pick from.
+**Design system impact:** `FanCard` (`Recommend.jsx`, `.d.ts`: `items`, `canMore`, `moreBusy`, `onPlayItem`, `onMore`); `Glyphs.jsx` gains `IconAlbum`; none to the brand.
+
 ### 2026-09-15 · A "New to me" filter in the recommendations tab
 **Surface:** Rail (the recommendations tab's filters)
 **Was:** Two filters, Purchasable and Albums only.

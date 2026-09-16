@@ -38,4 +38,8 @@ export function IconFollow({ size = 16, filled = false }) {
 export function IconSpeaker({ size = 16, muted = false }) {
   return <svg style={box(size, size)} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M2 6h2.5L8 3v10l-3.5-3H2z" fill="currentColor" stroke="none"></path>{muted ? <path d="M10.5 6l4 4M14.5 6l-4 4" strokeLinecap="round"></path> : <path d="M10.5 5.5a3.5 3.5 0 0 1 0 5M12.5 3.5a6 6 0 0 1 0 9" strokeLinecap="round"></path>}</svg>;
 }
+/* A record: an album among a fan's purchases (2026-09-15). Announced as "Album"; the row's own label carries the title. */
+export function IconAlbum({ size = 12 }) {
+  return <svg style={box(size, size)} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" role="img" aria-label="Album"><circle cx="8" cy="8" r="6.5" /><circle cx="8" cy="8" r="1.6" fill="currentColor" stroke="none" /></svg>;
+}
 export function Glyphs() { return null; }
