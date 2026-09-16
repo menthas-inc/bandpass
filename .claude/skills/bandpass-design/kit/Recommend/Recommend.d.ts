@@ -53,7 +53,7 @@ export interface FanCardProps {
   count: number;
   /** 2026-09-15: their recent purchases as rows, ten tall and scrolling, a record marked with the album glyph after its title, the playing one lit;
       a press plays the run from that item. Each row carries its own heart and cart (evening): `cartState` 'unavailable' keeps the cart, disabled (owned,
-      unpurchasable), so the rows look alike; 'pending' also covers the release being asked for its price. `owned` draws the owned glyph after the title (night). */
+      unpurchasable), so the rows look alike; 'pending' also covers the release being asked for its price. `owned` draws the owned glyph in its own slot between the heart and the cart (night). */
   items?: Array<{ id: string; title: string; artist?: string; album?: boolean; owned?: boolean; playing?: boolean; wishlisted?: boolean; wishlistBusy?: boolean; cartState?: 'idle' | 'pending' | 'incart' | 'unavailable' }>;
   /** The last row asks for twenty more (one call, a larger first page) while more may exist. */
   canMore?: boolean; moreBusy?: boolean;

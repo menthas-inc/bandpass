@@ -36,9 +36,9 @@ function Track({ t, current, onPlay, cart, wish }) {
         </button>
       ) : null}
       {cart ? (
-        <button type="button" onClick={cart.onClick} aria-label={cart.label} title={cart.label} aria-pressed={cart.on ? 'true' : undefined} aria-busy={cart.pending ? 'true' : undefined}
+        <button type="button" onClick={cart.off ? undefined : cart.onClick} aria-label={cart.label} title={cart.label} aria-pressed={cart.on ? 'true' : undefined} aria-busy={cart.pending ? 'true' : undefined} aria-disabled={cart.off ? 'true' : undefined}
           onMouseEnter={() => setHc(true)} onMouseLeave={() => setHc(false)}
-          style={{ width: 44, minHeight: 44, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', border: 0, padding: 0, cursor: 'pointer', color: cart.on ? BP.ochreLight : BP.onInk, background: hc ? 'rgba(186,117,23,0.28)' : 'transparent', opacity: cart.pending ? .5 : 1 }}>
+          style={{ width: 44, minHeight: 44, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', border: 0, padding: 0, cursor: cart.off ? 'default' : 'pointer', color: cart.on ? BP.ochreLight : BP.onInk, background: hc && !cart.off ? 'rgba(186,117,23,0.28)' : 'transparent', opacity: cart.pending ? .5 : cart.off ? .35 : 1 }}>
           <IconCart size={15} filled={cart.on} />
         </button>
       ) : null}
@@ -50,7 +50,9 @@ function Track({ t, current, onPlay, cart, wish }) {
    hear the other eight without leaving the page. */
 export function AlbumDrawer({ album = {}, tracks = [], currentId, columns = 2, maxHeight = 240, wishlistPending = false, following = false, followPending = false, currency, inCartIds = [], cartPendingId, wishlistedTrackIds = [], onWishlistTrack, onWishlist, onFollow, onOpen, onPlayTrack, onCartTrack }) {
   const cartFor = (t) => {
-    if (!onCartTrack || t.price == null) return null;
+    if (!onCartTrack) return null;
+    // Nothing to buy (owned, not for sale, no price yet): the cart stays, disabled, so the rows look alike (the person, 2026-09-15 night).
+    if (t.price == null) return { on: false, off: true, label: `${t.title || 'Track'} can't be added to cart` };
     const on = inCartIds.includes(t.id);
     return { on, pending: cartPendingId === t.id, label: on ? `${t.title || 'Track'} is in your cart` : `Add ${t.title || 'track'} to cart · ${fmtPrice(t.price, currency)}`, onClick: () => onCartTrack(t) };
   };

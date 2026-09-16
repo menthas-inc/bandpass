@@ -239,7 +239,7 @@ export function RecCard({ title, artist, artUrl, itemUrl, artistUrl, avatarUrl, 
 }
 
 /* One of a person's purchases as a row (2026-09-15 evening): the number, the title, the album glyph after it so the titles
-   align, the artist, then the row's own heart and cart in the wishlist card's compact rhythm. The row plays; the two icons
+   align, the artist, then the row's own heart, the owned mark's slot and the cart in the wishlist card's compact rhythm. The row plays; the two icons
    are siblings, never nested. */
 const ROW_H = 28;
 function PurchaseRow({ it, i, onPlay, onWishlist, onCart }) {
@@ -257,7 +257,6 @@ function PurchaseRow({ it, i, onPlay, onWishlist, onCart }) {
         <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
           {it.title}
           {it.album ? <span style={{ display: 'inline-flex', verticalAlign: -1, marginLeft: 5, color: HOST.tagLabel }}><IconAlbum size={12} /></span> : null}
-          {it.owned ? <span style={{ display: 'inline-flex', verticalAlign: -1, marginLeft: 5, color: BP.ink }}><IconOwned size={12} /></span> : null}
           {it.artist ? <span style={{ color: HOST.tagLabel }}> by {it.artist}</span> : null}
         </span>
       </button>
@@ -265,6 +264,8 @@ function PurchaseRow({ it, i, onPlay, onWishlist, onCart }) {
         onMouseEnter={() => setHw(true)} onMouseLeave={() => setHw(false)} style={{ ...icon(hw, wishOn), opacity: it.wishlistBusy ? 0.5 : 1 }}>
         <IconHeart size={14} filled={wishOn} />
       </button>
+      {/* The owned mark in a slot of its own, right of the heart (the person, 2026-09-15 night); the slot stays so the carts align. */}
+      <span style={{ width: 20, minHeight: ROW_H, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: BP.ink }}>{it.owned ? <IconOwned size={12} /> : null}</span>
       {/* The cart stays on an owned or unpurchasable item so the rows look alike, disabled (the person, 2026-09-15 night). */}
       <button type="button" onClick={() => { if (cart === 'idle') onCart?.(); }} aria-label={cart === 'incart' ? `${it.title} is in your cart` : cart === 'unavailable' ? `${it.title} can't be added to cart` : `Add ${it.title} to cart`} aria-pressed={cart === 'incart' ? 'true' : undefined} aria-busy={cart === 'pending' ? 'true' : undefined} aria-disabled={cart === 'unavailable' ? 'true' : undefined}
         onMouseEnter={() => setHc(true)} onMouseLeave={() => setHc(false)} style={{ ...icon(hc && cart !== 'unavailable', cart === 'incart'), opacity: cart === 'pending' ? 0.5 : cart === 'unavailable' ? 0.35 : 1, cursor: cart === 'unavailable' ? 'default' : 'pointer' }}>

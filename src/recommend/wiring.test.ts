@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
-import { configure, fireEvent } from "@testing-library/preact";
+import { fireEvent } from "@testing-library/preact";
 import { BLOCK_HOST_SELECTOR, reasonFor, startRecommend, type RecommendDeps, type RecommendHandle } from "./wiring";
 import { readNegatives } from "./stores";
 import type { StoryCard } from "../host/feed";
@@ -27,10 +27,8 @@ const slice0 = (h: RecommendHandle) => h.rail();
 // The suite runs this file beside eighty others; storage round-trips under load need more than the default second.
 const waitFor = <T,>(fn: () => T | Promise<T>) => vi.waitFor(fn, { timeout: 5_000 });
 
-// Every test here mounts the whole tab on the fixture feed; under a parallel run a mount can pass testing-library's 1 s wait and the
-// slowest tests the 5 s default, so both get room once here.
+// Every test here mounts the whole tab on the fixture feed; the slowest sit past the 5 s default under a parallel run.
 vi.setConfig({ testTimeout: 20_000 });
-configure({ asyncUtilTimeout: 10_000 });
 
 describe("startRecommend", () => {
   let deps: RecommendDeps; let handle: RecommendHandle | null; let states: Array<(s: { type: "generateState"; state: "running" | "done" | "failed" | "cancelled"; progress?: { done: number; of: number } }) => void>;
@@ -47,7 +45,7 @@ describe("startRecommend", () => {
     cached.set("a1", { key: "a1", type: "a", id: 1, albumId: 1, bandId: 11, title: "Title 1", artist: "Arc", trackCount: 1, tracks: [{ id: 501, title: "One", duration: 100, num: 1 }], artId: 101, label: "", releaseDate: 0, purchasable: true });
     cached.set("a2", { key: "a2", type: "a", id: 2, albumId: 2, bandId: 12, title: "Title 2", artist: "Arc", trackCount: 1, tracks: [{ id: 502, title: "Two", duration: 100, num: 1 }], artId: 102, label: "", releaseDate: 0, purchasable: false });
     cached.set("a900", { key: "a900", type: "a", id: 900, albumId: 900, bandId: 1, title: "Fan pick 0", artist: "X", trackCount: 1, tracks: [{ id: 9001, title: "Pick", duration: 100, num: 1 }], artId: 1, label: "", releaseDate: 0 });
-    await fakeBrowser.storage.local.set({ settings: settings(), "recommend:result:9": result(), "recommend:ui:9": { tab: "recs", unheard: false, purchasable: false, albumsOnly: false }, "collection:9": { writtenAt: NOW, owned: [], wishlisted: ["a2"], following: [2_000_003], purchasedAt: {} }, "seen:9": { writtenAt: NOW, keys: { a3: 1 } } });
+    await fakeBrowser.storage.local.set({ settings: settings(), "recommend:result:9": result(), "recommend:ui:9": { tab: "recs", unheard: false, purchasable: false, albumsOnly: false }, "collection:9": { writtenAt: Date.now(), owned: [], wishlisted: ["a2"], following: [2_000_003], purchasedAt: {} }, "seen:9": { writtenAt: NOW, keys: { a3: 1 } } });
     deps = {
       doc: document, fanId: 9, getURL: (p) => p, now: () => NOW,
       play: async (card, source) => { plays.push([card, source]); }, playingKey: () => playingKey, pause: () => { pauses++; },

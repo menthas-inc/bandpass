@@ -8,6 +8,7 @@ export interface AlbumDrawerProps {
   inCartIds?: Array<number | string>;
   cartPendingId?: number | string;
   /** Add one track to the cart at its price; omit to hide the row buttons. */
+  /** A track without a price keeps its cart, disabled and named "<title> can't be added to cart" (2026-09-15 night). */
   onCartTrack?: (track: object) => void;
   /** id of the track currently playing; gets the passband fill. */
   currentId?: number | string;

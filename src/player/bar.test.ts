@@ -275,6 +275,12 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
     expect(trackCart).not.toBeNull();
     trackCart.click();
     expect(deps.onCart).toHaveBeenCalledWith("track", 2);
+    // A track with nothing to buy (owned, not for sale, no price) keeps its cart, disabled, so the rows look alike (the person, 2026-09-15 night).
+    deps.cartPrice = (kind, trackId) => (kind === "release" ? { amount: 9, currency: "EUR" } : trackId === 2 ? { amount: 1.5, currency: "EUR" } : null);
+    bar.render(view());
+    const off = sr.querySelector<HTMLButtonElement>("#bp-drawer button[aria-label=\"Song can't be added to cart\"]")!;
+    expect(off).not.toBeNull(); expect(off.getAttribute("aria-disabled")).toBe("true");
+    const calls = (deps.onCart as ReturnType<typeof vi.fn>).mock.calls.length; off.click(); expect((deps.onCart as ReturnType<typeof vi.fn>).mock.calls.length).toBe(calls);
     deps.inCart = () => true;
     bar.render(view());
     expect(sr.querySelector("button[aria-label='In your cart']")).not.toBeNull();
