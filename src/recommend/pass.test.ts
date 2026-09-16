@@ -206,6 +206,14 @@ describe("010: the band phase", () => {
     expect(w.cursor?.bandsDone).toEqual([66, 77, 80, 55]);
     expect(w.bandCalls).toBe(4);
   });
+  it("P4: a finished cycle asks the stale bands again from the refresh phase, and a refresh run starts its own done list (host-page review 2026-09-15: the ladder ran once)", async () => {
+    const { w, deps } = bandWorld({ owned: ["aA"], collectors: { aA: [3] }, cursor: { phase: "refresh", engaged: [], followedDone: [], bandsDone: [], takenPerItem: {}, startedAt: NOW - DAY, lastTickAt: NOW - DAY } });
+    deps.collection = async () => ({ fanId: 9, owned: ["aA"], wishlisted: [], following: [], purchasedAt: {}, bandIds: { aA: 11 } });
+    const r = await runPass(deps);
+    expect(w.calls.filter((c) => c.startsWith("band:"))).toEqual(["band:11"]);
+    expect(r.stopped).toBe("done");
+    expect(w.cursor?.phase).toBe("refresh"); expect(w.cursor?.bandsDone).toEqual([11]); // this run's list; the next refresh run starts its own
+  });
   it("P3: three band shape failures in a row stop the pass as changed while fan pages keep succeeding; a 404 tombstones and never counts", async () => {
     const shape = { ok: false as const, failure: { kind: "shape" as const } };
     const { w, deps } = bandWorld({ owned: ["aA", "aB", "aC", "aD", "aE2", "aF"], collectors: { aA: [3], aB: [], aC: [], aD: [], aE2: [], aF: [] }, bandAnswers: { 1: shape, 2: shape, 3: shape, 4: { ok: false, failure: { kind: "http", status: 404 } } } });

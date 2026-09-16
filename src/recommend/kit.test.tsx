@@ -89,7 +89,7 @@ describe("RecCard and FanCard", () => {
     const items = [{ id: "a1", title: "First", artist: "A", album: true, playing: true }, { id: "t2", title: "Second", artist: "B" }];
     const { container, getByRole, getByText, queryByText } = render(<RecommendFeed accent={RECS} cards={[fan(2, { items, onPlayItem, onMore, canMore: true })]} />);
     const rows = [...container.querySelectorAll("button[aria-label^='Play ']")].filter((b) => b.getAttribute("aria-label") !== "Play" && b.getAttribute("aria-label") !== "Pause");
-    expect(rows.map((r) => r.getAttribute("aria-label"))).toEqual(["Play First", "Play Second"]);
+    expect(rows.map((r) => r.getAttribute("aria-label"))).toEqual(["Play First by A, album", "Play Second by B"]); // the name says what the glyph shows (UX review 2026-09-15)
     expect(rows[0]!.getAttribute("aria-current")).toBe("true");
     expect(rows[0]!.querySelector("[aria-label='Album']")).not.toBeNull();
     expect(rows[1]!.querySelector("[aria-label='Album']")).toBeNull();
@@ -108,6 +108,7 @@ describe("RecCard and FanCard", () => {
     const { container: c2 } = render(<RecommendFeed accent={RECS} cards={[fan(3, { items: items2, onWishlistItem, onCartItem, pricing: { index: 1, amount: 7, min: 7, currency: "USD", onChange: () => undefined, onCancel: () => undefined, onConfirm: () => undefined } })]} />);
     const { getByRole: g2, getByLabelText } = within(c2 as HTMLElement);
     fireEvent.click(g2("button", { name: "First is in your wishlist" })); expect(onWishlistItem).toHaveBeenCalledWith(0, false);
+    expect(g2("button", { name: "First is in your wishlist" }).style.width).toBe("44px"); // the smallest targets in the product take the full width (UX review)
     fireEvent.click(g2("button", { name: "Add First to cart" })); expect(onCartItem).toHaveBeenCalledWith(0);
     expect(g2("button", { name: "Add Second to cart" }).getAttribute("aria-busy")).toBe("true");
     // Owned or unpurchasable (the person, 2026-09-15 night): the cart stays so the rows look alike, disabled; an owned item says so with a glyph.

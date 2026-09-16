@@ -248,16 +248,19 @@ function PurchaseRow({ it, i, onPlay, onWishlist, onCart }) {
   const [hc, setHc] = React.useState(false);
   const wishOn = Boolean(it.wishlisted);
   const cart = it.cartState ?? 'idle';
-  const icon = (hov, on) => ({ ...RESET, width: 32, minHeight: ROW_H, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: on ? BP.ink : HOST.tagLabel, background: hov ? HOST.rule : 'transparent' });
+  /* The icon slots take the row's full 44 px width, the smallest targets in the product (UX review 2026-09-15); the glyphs in the
+     card's own text ink, the hover in the accent's passband as everywhere Bandpass draws a control. */
+  const icon = (hov, on) => ({ ...RESET, width: 44, minHeight: ROW_H, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: on ? BP.ink : HOST.cardText, background: hov ? accent().passbandSoft : 'transparent' });
+  const name = `Play ${it.title}${it.artist ? ` by ${it.artist}` : ''}${it.album ? ', album' : ''}`;
   return (
-    <div onMouseEnter={() => setH(true)} onMouseLeave={() => setH(false)} style={{ display: 'flex', alignItems: 'center', background: it.playing ? HOST.tagrow : (h ? HOST.tagrow : 'transparent') }}>
-      <button type="button" onClick={onPlay} aria-label={`Play ${it.title}`} aria-current={it.playing ? 'true' : undefined}
+    <div onMouseEnter={() => setH(true)} onMouseLeave={() => setH(false)} style={{ display: 'flex', alignItems: 'center', background: it.playing ? accent().passband : (h ? HOST.tagrow : 'transparent') }}>
+      <button type="button" onClick={onPlay} aria-label={name} aria-current={it.playing ? 'true' : undefined}
         style={{ ...RESET, flexGrow: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 6, minHeight: ROW_H, padding: '2px 0', color: it.playing ? HOST.title : HOST.cardText, fontWeight: it.playing ? 700 : 400 }}>
         <span style={{ width: 18, flexShrink: 0, color: HOST.tagLabel, fontVariantNumeric: 'tabular-nums' }}>{i + 1}.</span>
         <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
           {it.title}
           {it.album ? <span style={{ display: 'inline-flex', verticalAlign: -1, marginLeft: 5, color: HOST.tagLabel }}><IconAlbum size={12} /></span> : null}
-          {it.artist ? <span style={{ color: HOST.tagLabel }}> by {it.artist}</span> : null}
+          {it.artist ? <span style={{ color: HOST.cardText }}> by {it.artist}</span> : null}
         </span>
       </button>
       <button type="button" onClick={() => { if (!it.wishlistBusy) onWishlist?.(!wishOn); }} aria-label={wishOn ? `${it.title} is in your wishlist` : `Add ${it.title} to your wishlist`} aria-pressed={String(wishOn)} aria-busy={it.wishlistBusy ? 'true' : undefined}

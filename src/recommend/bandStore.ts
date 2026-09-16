@@ -39,10 +39,11 @@ export async function putBand(b: BandDetails, now = Date.now()): Promise<void> {
   try { await browser.storage.local.set({ [key(b.id)]: entry }); } catch { /* the next pass asks again */ }
 }
 
-/** A write followed by the sweep, the pass's way in: the store stays under its cap and budget (security review 2026-09-14). */
-export async function storeBand(b: BandDetails, now = Date.now(), o: { cap?: number; budgetBytes?: number } = {}): Promise<void> {
+/** A write followed by the sweep, the pass's way in: the store stays under its cap and budget (security review 2026-09-14).
+    `sweep: false` skips the sweep (a full read of the store): the caller sweeps every so many puts (host-page review 2026-09-15). */
+export async function storeBand(b: BandDetails, now = Date.now(), o: { cap?: number; budgetBytes?: number; sweep?: boolean } = {}): Promise<void> {
   await putBand(b, now);
-  await evictBands(now, o);
+  if (o.sweep !== false) await evictBands(now, o);
 }
 
 export async function tombstoneBand(id: number, now = Date.now()): Promise<void> {

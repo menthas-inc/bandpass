@@ -196,9 +196,11 @@ function setStyle(el: HTMLElement | null, prop: string, value: string, on: boole
     if (!m.has(prop)) m.set(prop, el.style.getPropertyValue(prop));
     el.style.setProperty(prop, value);
   } else {
-    const m = prior.get(el); const was = m?.get(prop);
+    const m = prior.get(el);
+    if (!m || !m.has(prop)) return; // never ours: Bandcamp's own inline value stays (host-page review 2026-09-15)
+    const was = m.get(prop);
     if (was) el.style.setProperty(prop, was); else el.style.removeProperty(prop);
-    m?.delete(prop); if (m && m.size === 0) prior.delete(el);
+    m.delete(prop); if (m.size === 0) prior.delete(el);
     if (!el.getAttribute("style")) el.removeAttribute("style");
   }
 }
@@ -240,6 +242,7 @@ export function applyDiscoverLayout(doc: Document, on: boolean, opts: { minGridW
     setStyle(grid, "grid-template-columns", "repeat(5, minmax(0, 1fr))", grid.getBoundingClientRect().width >= min);
   };
   const pass = () => {
+    for (const el of state.styled) if (!el.isConnected) { state.styled.delete(el); prior.delete(el); } // Vue replaced it: nothing to restore, nothing to keep
     hide(container?.querySelector<HTMLElement>(DIVIDER) ?? null);
     hide(container?.querySelector<HTMLElement>(FOCUSED) ?? null);
     relayout();

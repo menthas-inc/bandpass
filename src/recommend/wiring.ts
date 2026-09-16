@@ -60,8 +60,8 @@ export interface RecommendDeps {
   /** The rail re-renders (its tabs, controls and footer come from `rail()`). */
   onRailChange(): void;
   collecting(): PassProgress | null; onCollecting(cb: () => void): () => void;
-  /** 2026-09-15: a fan's purchases, `count` most recent (at most a hundred), one call on the person's press of Load 20 more; null on failure. */
-  fanPage?(fanId: number, count: number): Promise<Array<{ key: string; type: "a" | "t"; id: number; bandId: number; artId: number; title: string; artist: string }> | null>;
+  /** 2026-09-15: a fan card's "Load 20 more", one page at the page's own size with its cursor, under the scheduler (`fanMore.ts`); null when not now or failed. */
+  fanPage?(fanId: number, cursor: string | null): Promise<{ items: Array<{ key: string; type: "a" | "t"; id: number; bandId: number; artId: number; title: string; artist: string }>; token: string | null; more: boolean } | null>;
   /** 010: the band phase's day: the last discography call, the count, and whether the cap stopped it. */
   bandStatus?(): Promise<{ lastAt: number | null; oldestAt: number | null; today: number; capped: boolean }>;
   /** 010: the bands the person follows as the page knows them, for Generate. */
@@ -241,7 +241,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     } : { loading: asked.has(r.key) && !failed, note: failed ? "Tracks could not load" : i.source === "band" && !asked.has(r.key) ? "Tracks and price load when played" : asked.has(r.key) ? undefined : asked.size >= 120 ? "Tracks load when played" : undefined };
     return {
       kind: "release", id: r.key, title: card.title || "Loading the details", artist: card.artist, artUrl: i.artId ? artUrl(i.artId, 5) ?? null : rel?.artId ? artUrl(rel.artId, 5) ?? null : null, itemUrl: rel?.pageUrl ?? d.releaseUrl?.(r.key) ?? null, artistUrl: rel?.pageUrl ? bandUrl(rel.pageUrl) ?? null : null,
-      reason: r.reason ? reasonText(r.reason) : reasonFor(r.neighbours, r.shared), story: r.reason?.form === "tags" ? "taste" as const : "fans" as const, supporters: i.supporters,
+      reason: r.reason ? reasonText(r.reason) : reasonFor(r.neighbours, r.shared), story: r.reason?.form === "tags" || (r.reason && r.reason.form !== "walk" && r.reason.fans === 0) ? "taste" as const : "fans" as const, supporters: i.supporters,
       ...(thumbs ? { thumbs } : {}), ...(tags ? { tags } : {}), ...(track ? { track } : {}), ...(rel?.bandImageId ? { avatarUrl: avatarUrl(rel.bandImageId) ?? null } : {}), ...(follow ? { follow } : {}), askPrice: !(settings?.buyAtMinimum ?? true) && !rel?.setPrice,
       playing: playingNow() === r.key, wishlisted: wishlisted.has(r.key), wishlistBusy: wishBusy.has(r.key),
       extras,
@@ -272,9 +272,13 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   const moreItems = new Map<number, Fan["items"]>();
   const moreEnded = new Set<number>();
   const moreBusy = new Set<number>();
+  /** The page's own cursor after the last page loaded, per fan; none before the first press. */
+  const moreToken = new Map<number, string>();
   const itemsOf = (f: Fan): Fan["items"] => [...f.items, ...(moreItems.get(f.fanId) ?? [])];
   /** A row's cart pressed before its price is known (2026-09-15 evening): the release is asked and the add follows the landing. */
-  const cartWanted = new Set<string>();
+  const cartWanted = new Map<string, number>();
+  const CART_WAIT_MS = 10 * 60_000;
+  const cartWaiting = (key: string): boolean => { const at = cartWanted.get(key); if (at === undefined) return false; if (now() - at > CART_WAIT_MS) { cartWanted.delete(key); return false; } return true; };
   /** The row's price picker, as on the bar: the person holds the amount. */
   let picking: { key: string; index: number; fanId: number; amount: number; min: number; currency?: string } | null = null;
   const addRow = (i: Fan["items"][number], rel: Release, amount?: number) => {
@@ -285,9 +289,10 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     const i = itemsOf(f)[index]; if (!i) return;
     const rel = releases.get(i.key);
     if (!rel) {
-      if (cartWanted.has(i.key)) return;
-      cartWanted.add(i.key);
-      if (!asked.has(i.key)) { asked.set(i.key, now()); void d.enqueueRelease({ type: i.type, tralbumId: i.id, bandId: i.bandId }).catch(() => undefined); }
+      if (cartWaiting(i.key)) return;
+      cartWanted.set(i.key, now());
+      // A second press after the wait ran out asks again (UX review 2026-09-15: a row must not sit busy for good).
+      if (!asked.has(i.key) || now() - (asked.get(i.key) ?? 0) > CART_WAIT_MS) { asked.set(i.key, now()); void d.enqueueRelease({ type: i.type, tralbumId: i.id, bandId: i.bandId }).catch(() => undefined); }
       render(); return;
     }
     if (rel.price === undefined || owned.has(i.key) || rel.purchasable === false || d.cart.inCart(i.key) || d.cart.pending(i.key)) return;
@@ -302,7 +307,8 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
         if (!cartWanted.has(i.key)) return;
         const rel = releases.get(i.key); if (!rel) return;
         cartWanted.delete(i.key);
-        if (rel.price === undefined) { announce("No price for this one"); return; }
+        // The same guard as a press with the release in hand (security review 2026-09-15).
+        if (rel.price === undefined || owned.has(i.key) || rel.purchasable === false || d.cart.inCart(i.key) || d.cart.pending(i.key)) { if (rel.price === undefined) announce("No price for this one"); return; }
         if (!(settings?.buyAtMinimum ?? true) && !rel.setPrice) { picking = { key: i.key, index, fanId: it.f.fanId, amount: rel.price, min: rel.price, currency: rel.currency }; return; }
         addRow(i, rel);
       });
@@ -310,15 +316,15 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   };
   const rowCartState = (i: Fan["items"][number]): "idle" | "pending" | "incart" | "unavailable" => {
     const rel = releases.get(i.key);
-    if (owned.has(i.key) || rel?.purchasable === false) return "unavailable";
+    if (owned.has(i.key) || rel?.purchasable === false || (rel && rel.price === undefined)) return "unavailable";
     if (d.cart.inCart(i.key)) return "incart";
-    if (d.cart.pending(i.key) || cartWanted.has(i.key)) return "pending";
+    if (d.cart.pending(i.key) || cartWaiting(i.key)) return "pending";
     return "idle";
   };
   const fanCard = (f: Fan): FanCardProps => {
     const st = following.get(f.fanId) ?? { on: false, busy: false };
     const playingKey = playingNow();
-    const playing = playingKey !== undefined && f.items.some((i) => i.key === playingKey);
+    const playing = playingKey !== undefined && itemsOf(f).some((i) => i.key === playingKey);
     return {
       kind: "fan", id: f.fanId, url: f.slug ? fanUrl(f.slug) : null, label: f.slug ?? "A fan", avatarUrl: f.imageId ? avatarUrl(f.imageId) ?? null : null,
       sharedLine: fanLine(f),
@@ -332,17 +338,26 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
       onPlayItem: (index: number) => { const run = fanRun(f); const card = run[index]; if (!card) return; pressPlay(card.key, () => { void d.play(card, run).catch(() => undefined); }); },
       onMore: () => {
         if (!d.fanPage || moreBusy.has(f.fanId)) return;
-        const have = itemsOf(f).length; const want = Math.min(100, have + 20);
         moreBusy.add(f.fanId); render();
-        void d.fanPage(f.fanId, want).then((items) => {
-          moreBusy.delete(f.fanId);
-          if (!items) { announce("Could not load more"); render(); return; }
-          const known = new Set(f.items.map((i) => i.key));
-          const extra = items.filter((i) => !known.has(i.key)).map((i) => ({ key: i.key, type: i.type, id: i.id, bandId: i.bandId, artId: i.artId, title: i.title, artist: i.artist }));
-          moreItems.set(f.fanId, extra);
-          if (items.length < want || itemsOf(f).length >= 100) moreEnded.add(f.fanId);
-          render();
-        }).catch(() => { moreBusy.delete(f.fanId); render(); });
+        // The page's own paging (host-page review 2026-09-15): the first press asks the page the record knows for its token and follows
+        // it once; a later press follows the last token. At most two calls a press, a hundred items a fan.
+        const known = () => new Set(itemsOf(f).map((i) => i.key));
+        const append = (items: NonNullable<Awaited<ReturnType<NonNullable<typeof d.fanPage>>>>["items"]) => {
+          const have = known();
+          const extra = items.filter((i) => !have.has(i.key)).map((i) => ({ key: i.key, type: i.type, id: i.id, bandId: i.bandId, artId: i.artId, title: i.title, artist: i.artist }));
+          moreItems.set(f.fanId, [...(moreItems.get(f.fanId) ?? []), ...extra].slice(0, 100 - f.items.length));
+          return extra.length;
+        };
+        void (async () => {
+          const first = await d.fanPage!(f.fanId, moreToken.get(f.fanId) ?? null);
+          if (!first) { announce("Could not load more"); return; }
+          let added = append(first.items); let more = first.more; if (first.token) moreToken.set(f.fanId, first.token);
+          if (added === 0 && more && first.token) {
+            const second = await d.fanPage!(f.fanId, first.token);
+            if (second) { added += append(second.items); more = second.more; if (second.token) moreToken.set(f.fanId, second.token); }
+          }
+          if (!more || itemsOf(f).length >= 100) moreEnded.add(f.fanId);
+        })().catch(() => { announce("Could not load more"); }).finally(() => { moreBusy.delete(f.fanId); render(); });
       },
       following: st.on, followBusy: st.busy, ...(st.error ? { followError: st.error } : {}),
       onPlay: () => {
@@ -476,8 +491,9 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     if (s.state === "running") genTimer = setTimeout(() => { genTimer = null; if (genState === "running") { genState = "failed"; announce("Could not build the feed; the previous one is kept"); render(); } }, 5 * 60_000);
     if (s.state === "running" && !s.progress) announce("Building the feed");
     if (s.state === "done") announce("Feed built");
-    failedReason = s.state === "failed" ? s.reason : undefined;
-    if (s.state === "failed") announce(`Could not build the feed; the previous one is kept${s.reason ? ` (${s.reason})` : ""}`);
+    // The reason is a schema path: diagnostics only (UX review 2026-09-15; the rail says "Could not build. Try again").
+    failedReason = undefined;
+    if (s.state === "failed") announce("Could not build the feed; the previous one is kept");
     if (s.state === "cancelled") announce("Build cancelled");
     render();
   }));

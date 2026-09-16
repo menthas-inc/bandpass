@@ -47,4 +47,10 @@ describe("bandStore", () => {
     expect((await getBand(1, NOW + 10))?.evicted).toBe(true);
     expect((await getBand(4, NOW + 10))?.releases.length).toBe(3);
   });
+  it("storeBand skips the sweep when told to (host-page review 2026-09-15: a full read per put on the page's thread); the next sweeping put catches up", async () => {
+    for (let i = 1; i <= 4; i++) await storeBand(band(i, NOW - DAY), NOW + i, { cap: 3, sweep: false });
+    expect((await getBand(1, NOW + 10))?.evicted).toBeUndefined();
+    await storeBand(band(5, NOW - DAY), NOW + 5, { cap: 3 });
+    expect((await getBand(1, NOW + 10))?.evicted).toBe(true); expect((await getBand(2, NOW + 10))?.evicted).toBe(true);
+  });
 });

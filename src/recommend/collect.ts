@@ -46,6 +46,7 @@ export interface CollectHandle { stop(): void; running(): boolean }
 
 /** The real dependencies of the pass for this tab. */
 export function buildPassDeps(o: { fanId: number; holder: string; signal: AbortSignal; client: GraphClient; isVisible?(): boolean; report(p: PassProgress): void; /** 010: the bands the person follows as the page knows them (the feed page's partial map); their own bands not followed are asked first. */ followedBands?(): number[] }): PassDeps {
+  let bandPuts = 0;
   const now = () => Date.now();
   return {
     fanId: o.fanId, holder: o.holder, signal: o.signal,
@@ -73,7 +74,8 @@ export function buildPassDeps(o: { fanId: number; holder: string; signal: AbortS
     },
     followedBands: () => o.followedBands?.() ?? [],
     fetchBand: (bandId) => fetchBandDetails(bandId, now()),
-    bands: { all: () => allBandRecords(now()), put: (b) => storeBand(b, now()), tombstone: (id) => tombstoneBand(id, now()) },
+    // The sweep reads the whole band store: every twenty-fifth put, not every one (host-page review 2026-09-15); a run's first put sweeps.
+    bands: { all: () => allBandRecords(now()), put: (b) => storeBand(b, now(), { sweep: bandPuts++ % 25 === 0 }), tombstone: (id) => tombstoneBand(id, now()) },
     cursor: { read: () => readCursor(o.fanId), write: (c) => writeCursor(o.fanId, c) },
     scheduler: {
       claim: () => claimLease(o.holder, now()),

@@ -94,7 +94,7 @@ export interface RecsControlsProps {
   graph: { fans: number; items: number; /** 010 */ bands?: number; labels?: number } | null;
   /** The pass's own line while it runs ("collecting buyer lists · 312 of 1,916"), true for a bare "collecting", false while it rests. */
   collecting: boolean | string;
-  /** 010: "Bands last asked 2 h ago", "No band asked yet · reasons improve after the next pass", or "Bands: daily limit reached · resumes in 6 h". */
+  /** 010: "Bands last asked 2 h ago", "No band asked yet · reasons improve after the next pass", or "Band limit reached for today · resumes in 6 h". */
   bandsLine?: string;
   /** 2026-09-15: why the last build failed, a path and a code, never content. */
   failedReason?: string;

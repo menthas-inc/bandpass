@@ -10,23 +10,29 @@ Source for every field in the developer dashboard. Edit here first, paste there 
 
 > A better player, filters, navigation and recommendations
 
-**Detailed description:**
+**Detailed description** (the person's own text, 2026-09-15, as pasted into the dashboard):
 
-> Bandpass adds the tools bandcamp.com is missing for diggers, right in the website.
+> Bandpass adds the controls bandcamp.com is missing.
 >
-> Your feed becomes sortable. Hide what you have already heard, what you own, what is not for sale, or everything but albums or new releases. Choose which fans' purchases you see. Reorder by newest, by the artists you follow, by supporters or by release date, over a day to a month, and Bandcamp's own order is one press away.
+> It takes over the bandcamp player so you don't have to leave your feed or wishlist. the player stays playing between pages and tabs and has a more consistent queue.
 >
-> A real player plays your feed, your wishlist, your collection or the discover page end to end. A queue you can see and reorder, an album drawer with every track and a heart and a cart button per track, playback that survives moving to another page, and one volume everywhere. Three seconds of play marks a story as heard.
+> personal feed is now sortable. you can hide what you have already heard, what you own, what is not for sale, or everything but albums or new releases. choose which fans' purchases you see. reorder by newest, by the artists you follow, by supporters or by release date, over a day to a month.
 >
-> Recommendations: a second feed in the rail, built on your own device from who bought what. Bandpass reads the buyer lists of what is in your feed and the public collections of fans who bought the same things, and a small model turns that into releases and fans for you, with a reason on every card and a thumbs-down to hide. Three exploration levels. Nothing is uploaded and nothing is downloaded; the graph and the model live in your browser.
+> every card on your wishlist, collection and discover page opens to its tracks so you can see everything in one place and is easier for listening to a lot of music.
 >
-> Your wishlist, collection and discover pages get the same player bar, and every card opens to its tracks. Keyboard shortcuts for play, next, previous and seek, with an options page to change them.
+> the usual shortcuts: up/down, left/right, space
+> and some new ones: 0..9 play start to the 90%th mark on the track for easy listening
 >
-> Bandpass is an independent project and is not affiliated with Bandcamp. It works only on bandcamp.com and only while you are logged in there. It has no server, no account and no analytics; everything it learns stays in your browser.
+> and, optionally, there is a recommendation engine if you want to try new things around you. the data stays on your browser, nothing is sent to anyone, including us. it takes longer to generate for that reason, but it's fully based on your taste and what you listen to and just expands that out.
+>
+> to try it, in the extension settings, turn recommendations on. you'll see a new tab in your feed.
+>
+> ------------------------------------
+> bandpass is an independent project and is not affiliated with Bandcamp. It works only on bandcamp.com and only while you are logged in there.
 
 **Category:** Entertainment. **Language:** English.
 
-**Icon:** `design/bandpass-brand/png/mark-ochre-128.png`. **Screenshots:** five at 1280x800, in this order: (1) the feed with the rail and the player bar, a story playing; (2) the recommendations tab; (3) the wishlist grid with a card's tracks and the album drawer open; (4) the discover page playing, the queue drawer open; (5) the price picker open on a card. Taken from the live page at 1440 wide, no profile header showing, other fans' names and avatars blurred, cropped to 16:10 and scaled (`publishing.md`). **Small promo tile** (440x280): the lockup on paper, no Bandcamp marks. No marquee.
+**Icon:** `design/bandpass-brand/png/mark-ochre-128.png`. **Screenshots:** four at 1280x800 (the fifth, the price picker, was not taken for 2.1.2), in this order: (1) the feed with the rail and the player bar, a story playing; (2) the recommendations tab; (3) the wishlist grid with a card's tracks and the album drawer open; (4) the discover page playing, the queue drawer open; (5) the price picker open on a card. Taken from the live page at 1440 wide, no profile header showing, other fans' names and avatars blurred, cropped to 16:10 and scaled (`publishing.md`). **Small promo tile** (440x280): the lockup on paper, no Bandcamp marks. No marquee.
 
 **Homepage URL:** none. **Support URL:** none (the store's own support tab).
 

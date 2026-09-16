@@ -96,7 +96,9 @@ export async function runPass(d: PassDeps): Promise<PassResult> {
   // 010: the bands. The person's own bands in seed order, those they do not follow first (followed bands' releases reach the
   // feed already); neighbouring bands after the fan pages, most-neighbouring first. A fresh record, a tombstone or a check
   // record skips the band; the day's cap ends the phase and says so.
-  const bandsDone = new Set<number>(cursor.bandsDone ?? []);
+  // The cycle's done list guards against asking a band twice in a cycle (a failed call has no record to gate on). A run in the refresh
+  // phase starts a new list: the previous cycle's must not block the freshness gate (host-page review 2026-09-15).
+  const bandsDone = new Set<number>(cursor.phase === "refresh" ? [] : cursor.bandsDone ?? []);
   const followedSet = new Set(d.followedBands());
   const ownBands: number[] = []; for (const k of seeds) { const b = c.bandIds?.[k]; if (b && !ownBands.includes(b)) ownBands.push(b); }
   const ownQueue = [...ownBands.filter((b) => !followedSet.has(b)), ...ownBands.filter((b) => followedSet.has(b))];
@@ -174,6 +176,12 @@ export async function runPass(d: PassDeps): Promise<PassResult> {
     if (cursor.phase === "refresh") {
       const stale = (await d.graph.fans()).filter((f) => !done.has(f.fanId) && d.now() - f.fetchedAt >= freshMs("ok", f.shared)).sort((a, b) => a.fetchedAt - b.fetchedAt);
       if (stale.length) return { kind: "page", fanId: stale[0]!.fanId, ...(d.slugOf(stale[0]!.fanId) ? { slug: d.slugOf(stale[0]!.fanId) } : {}), source: stale[0]!.source };
+      // The bands too (host-page review 2026-09-15: the ladder ran the band phase once and never again): under the day's cap, whatever is stale.
+      if (await bandAllowed()) {
+        neighbourQueue ??= (await d.graph.neighbourBands()).slice().sort((a, b) => b.weight - a.weight || a.bandId - b.bandId).map((n) => n.bandId);
+        const u = (await nextBand(ownQueue, true, true)) ?? (await nextBand(neighbourQueue, false)) ?? (await nextBand(ownQueue, true));
+        if (u) return u;
+      }
     }
     return null;
   };
@@ -187,6 +195,7 @@ export async function runPass(d: PassDeps): Promise<PassResult> {
   for (;;) {
     if (d.signal?.aborted) return finish("cancelled");
     const unit = await plan();
+    // A finished cycle: the next run's freshness gate decides again, so the cycle's done list goes.
     if (!unit) { cursor.phase = "refresh"; await d.cursor.write({ ...cursor, lastTickAt: d.now() }); return finish("done"); }
     // Pace: the hour's ceiling, a visible tab, the shared lease, the interval.
     if ((await d.scheduler.runsInHour()) >= SCHEDULER.hourlyBudget - SCHEDULER.passReserve) return finish("budget");

@@ -12,13 +12,13 @@ const Id = z.number().check(z.int(), z.minimum(0));
 const Slug = z.string().check(z.regex(/^[a-z0-9_.-]{1,64}$/i));
 
 // ---- the pass cursor ----
-const CursorSchema = z.object({ phase: z.union([z.literal("buyers"), z.literal("fans"), z.literal("followed"), z.literal("refresh")]), engaged: z.array(Key).check(z.maxLength(500)), followedDone: z.array(Id).check(z.maxLength(20_000)), takenPerItem: z.record(z.string(), Id), startedAt: z.number(), lastTickAt: z.number() });
+const CursorSchema = z.object({ phase: z.union([z.literal("buyers"), z.literal("fans"), z.literal("followed"), z.literal("bands"), z.literal("refresh")]), engaged: z.array(Key).check(z.maxLength(500)), followedDone: z.array(Id).check(z.maxLength(20_000)), bandsDone: z.optional(z.array(Id).check(z.maxLength(2_000))), takenPerItem: z.record(z.string(), Id), startedAt: z.number(), lastTickAt: z.number() });
 const CURSOR = (fanId: number) => `recommend:pass:${fanId}`;
 export async function readCursor(fanId: number): Promise<PassCursor | null> {
   try { const p = CursorSchema.safeParse((await browser.storage.local.get(CURSOR(fanId)))[CURSOR(fanId)]); return p.success ? p.data : null; } catch { return null; }
 }
 export async function writeCursor(fanId: number, c: PassCursor): Promise<void> {
-  await browser.storage.local.set({ [CURSOR(fanId)]: { ...c, engaged: c.engaged.slice(-500), followedDone: c.followedDone.slice(-20_000) } });
+  await browser.storage.local.set({ [CURSOR(fanId)]: { ...c, engaged: c.engaged.slice(-500), followedDone: c.followedDone.slice(-20_000), ...(c.bandsDone ? { bandsDone: c.bandsDone.slice(-2_000) } : {}) } });
 }
 /** An item the person played past the seen mark, wishlisted or bought: its buyers join the graph at the next tick (AC-3). */
 export async function noteEngaged(fanId: number, key: string, now = Date.now()): Promise<void> {

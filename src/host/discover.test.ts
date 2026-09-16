@@ -106,11 +106,13 @@ describe("discover adapter (007 A2-A5)", () => {
     expect(grid.style.gridTemplateColumns).toBe("");
     width = 1300; relayout();
     expect(grid.style.gridTemplateColumns).toContain("repeat(5");
+    container.style.display = "grid"; // Bandcamp's own inline value, never ours
     applyDiscoverLayout(document, false);
+    expect(container.style.display).toBe("grid"); // switch-off restores exactly (host-page review 2026-09-15)
     expect(focused.getAttribute("style") ?? "").toBe("");
     expect(divider.style.display).toBe("");
     expect(divider.style.opacity).toBe("0.5");
-    expect(container.getAttribute("style") ?? "").toBe("");
+    expect(container.style.gridTemplateColumns).toBe("");
     expect(grid.getAttribute("style") ?? "").toBe("");
   });
   it("the layout survives Bandcamp drawing the region late: the grid, divider and focused result rendered after the layout was applied, or replaced, are still hidden and five columns; off restores and stops watching", async () => {
@@ -139,8 +141,8 @@ describe("discover adapter (007 A2-A5)", () => {
     expect(grid2.style.gridTemplateColumns).toContain("repeat(5");
     expect(focused2.style.display).toBe("none");
     applyDiscoverLayout(document, false);
-    for (const el of [container, grid, grid2, divider, focused, focused2]) expect(el.getAttribute("style") ?? "").toBe("");
-    const focused3 = focused.cloneNode(true) as HTMLElement;
+    for (const el of [container, grid2, divider, focused2]) expect(el.getAttribute("style") ?? "").toBe(""); // the replaced nodes (grid, focused) are Vue's to drop; nothing is kept for them
+    const focused3 = focused2.cloneNode(true) as HTMLElement; // a fresh node after off (the replaced one keeps whatever it had: it is Vue's, not ours)
     focused2.replaceWith(focused3);
     await tick();
     expect(focused3.getAttribute("style") ?? "").toBe("");

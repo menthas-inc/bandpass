@@ -11,6 +11,11 @@ describe("recommend stores", () => {
     expect(await readCursor(9)).toBeNull();
     await writeCursor(9, { phase: "fans", engaged: [], followedDone: [1], takenPerItem: { a4: 2 }, startedAt: 1, lastTickAt: 2 });
     expect(await readCursor(9)).toMatchObject({ phase: "fans", followedDone: [1] });
+    // 010's bands phase and its done list survive the store (code review 2026-09-15: the schema had not been widened, so a pass mid-bands restarted from nothing on the next page).
+    await writeCursor(9, { phase: "bands", engaged: ["a1"], followedDone: [1], bandsDone: [11, 12], takenPerItem: {}, startedAt: 1, lastTickAt: 3 });
+    expect(await readCursor(9)).toMatchObject({ phase: "bands", bandsDone: [11, 12], engaged: ["a1"] });
+    await writeCursor(9, { phase: "bands", engaged: [], followedDone: [], bandsDone: Array.from({ length: 3_000 }, (_, i) => i + 1), takenPerItem: {}, startedAt: 1, lastTickAt: 3 });
+    expect((await readCursor(9))!.bandsDone!.length).toBe(2_000); // trimmed on write, never unreadable
     await noteEngaged(9, "a1"); await noteEngaged(9, "a1"); await noteEngaged(9, "a2");
     expect((await readCursor(9))!.engaged).toEqual(["a1", "a2"]);
     await noteEngaged(5, "a3");

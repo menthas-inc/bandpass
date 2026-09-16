@@ -408,7 +408,7 @@ describe("010: the tab", () => {
     expect(text).toContain("on Sacred Bones Records · 1 fan like you buys from it");
     expect(text).toContain("3 fans like you");
     expect(text).toContain("Shares tags with 12 of yours"); // a tags-only card has no count before the reason, so it leads with a capital
-    expect(text).toContain("more from Own Band");
+    expect(text).toContain("More from Own Band"); // no fan count before it, so it leads with a capital, like the tags line
     expect(text).toContain("2 fans who own 3 of yours");
     const cards = [...root().querySelectorAll("section > div")];
     const tagCard = cards.find((c) => c.textContent?.includes("Title 4"))!;
@@ -416,6 +416,7 @@ describe("010: the tab", () => {
     expect(tagCard.textContent).not.toContain("supporters");
     expect(tagCard.textContent).not.toContain("supported by");
     expect(cards.find((c) => c.textContent?.includes("Title 1"))!.textContent).toContain("Fans like you bought this.");
+    expect(cards.find((c) => c.textContent?.includes("Title 5"))!.textContent).toContain("Close to what you buy."); // no fan behind it: the story line must not claim one (UX review 2026-09-15)
     // The name is text, never a link, never in an attribute (009 AC-18).
     const reasonEl = [...root().querySelectorAll("span")].find((e) => e.textContent === "more from Hyperdub · 4 fans like you buy from them");
     expect(reasonEl).toBeTruthy(); expect(reasonEl!.closest("a")).toBeNull(); expect(reasonEl!.hasAttribute("title")).toBe(false);
@@ -448,30 +449,35 @@ describe("010: the tab", () => {
     expect(text).toContain("buys from 3 of your artists · 2 in common · 40 items");
     expect(text).toContain("owns 2 of yours · 40 items");
   });
-  it("2026-09-15: a fan card lists their purchases, a row plays the run from that item, Load 20 more asks a larger page and appends, and the line counts artists and what is in common", async () => {
-    const more: Array<[number, number]> = [];
-    (deps as RecommendDeps & { fanPage?: (fanId: number, count: number) => Promise<Array<{ key: string; type: "a" | "t"; id: number; bandId: number; artId: number; title: string; artist: string }> | null> }).fanPage = async (fanId, count) => { more.push([fanId, count]); return Array.from({ length: Math.min(count, 25) }, (_, i) => ({ key: `a${700 + i}`, type: "a" as const, id: 700 + i, bandId: 1, artId: 1, title: `Pick ${i}`, artist: "X" })); };
-    await setup({ fans: [{ fanId: 2_000_001, slug: "fantwo", score: 0.3, shared: 5, total: 3918, unowned: 4, labels: 6, bands: 14, items: Array.from({ length: 20 }, (_, i) => ({ key: `a${700 + i}`, type: i === 1 ? "t" : "a", id: 700 + i, bandId: 1, artId: 1, title: `Pick ${i}`, artist: "X" })) }] });
+  it("2026-09-15: a fan card lists their purchases, a row plays the run from that item, Load 20 more pages with the cursor at the page's own size and appends, and the line counts artists and what is in common", async () => {
+    const more: Array<[number, string | null]> = [];
+    const pick = (i: number) => ({ key: `a${700 + i}`, type: "a" as const, id: 700 + i, bandId: 1, artId: 1, title: `Pick ${i}`, artist: "X" });
+    // The first ask has no cursor and answers the page the record already knows plus its token; the token's page brings five new and no more.
+    (deps as RecommendDeps & { fanPage?: (fanId: number, cursor: string | null) => Promise<{ items: Array<ReturnType<typeof pick>>; token: string | null; more: boolean } | null> }).fanPage = async (fanId, cursor) => { more.push([fanId, cursor]); return cursor === null ? { items: Array.from({ length: 20 }, (_, i) => pick(i)), token: "tok1", more: true } : { items: Array.from({ length: 5 }, (_, i) => pick(20 + i)), token: "tok2", more: false }; };
+    await setup({ fans: [{ fanId: 2_000_001, slug: "fantwo", score: 0.3, shared: 5, total: 3918, unowned: 4, labels: 6, bands: 14, items: Array.from({ length: 20 }, (_, i) => ({ ...pick(i), type: i === 1 ? "t" : "a" })) }] });
     expect(root().textContent).toContain("buys from 6 of your labels and 14 of your artists · 5 in common · 3,918 items");
     const rows = () => [...root().querySelectorAll("button[aria-label^='Play Pick']")];
     expect(rows().length).toBe(20);
-    expect(rows()[0]!.querySelector("[aria-label='Album']")).not.toBeNull();
-    expect(rows()[1]!.querySelector("[aria-label='Album']")).toBeNull();
+    expect(rows()[0]!.getAttribute("aria-label")).toBe("Play Pick 0 by X, album"); expect(rows()[1]!.getAttribute("aria-label")).toBe("Play Pick 1 by X");
     (rows()[2] as HTMLElement).click();
     await waitFor(() => expect(plays.length).toBe(1));
     expect(plays[0]![0].key).toBe("a702"); expect(plays[0]![1].map((c) => c.key).slice(0, 3)).toEqual(["a700", "a701", "a702"]);
     (buttons(/^Load 20 more$/)[0] as HTMLElement).click();
     await waitFor(() => expect(rows().length).toBe(25));
-    expect(more).toEqual([[2_000_001, 40]]);
-    expect(buttons(/^Load 20 more$/).length).toBe(0); // fewer than asked came back: the end
+    expect(more).toEqual([[2_000_001, null], [2_000_001, "tok1"]]); // the known page once, then its token; never more than two calls a press
+    expect(buttons(/^Load 20 more$/).length).toBe(0); // the page said there is no more
+    playingKey = "a722"; viewChanged();
+    await waitFor(() => expect(root().querySelector("button[aria-label='Pause']")).not.toBeNull()); // the card's own control follows a loaded row too
   });
   it("2026-09-15 evening: a fan row's heart wishlists that item and its cart adds it at the minimum, asking for the release first when the price is unknown", async () => {
     let relCb: (() => void) | null = null;
     deps.onReleasesChanged = (cb) => { relCb = cb; return () => { relCb = null; }; };
     cached.set("a701", { key: "a701", type: "a", id: 701, albumId: 701, bandId: 1, title: "Pick 1", artist: "X", trackCount: 1, tracks: [{ id: 7011, title: "P", duration: 100, num: 1 }], artId: 1, label: "", releaseDate: 0, purchasable: true, price: 5, currency: "EUR" } as never);
+    cached.set("a703", { key: "a703", type: "a", id: 703, albumId: 703, bandId: 1, title: "Pick 3", artist: "X", trackCount: 1, tracks: [{ id: 7031, title: "P", duration: 100, num: 1 }], artId: 1, label: "", releaseDate: 0, purchasable: true } as never); // known, no price
     await fakeBrowser.storage.local.set({ "collection:9": { writtenAt: Date.now(), owned: ["a700"], wishlisted: [], following: [], purchasedAt: {} } }); // by the real clock: the fixture's NOW is past the cache's window
-    await setup({ fans: [{ fanId: 2_000_001, slug: "fantwo", score: 0.3, shared: 5, total: 40, unowned: 4, labels: 0, bands: 3, items: Array.from({ length: 3 }, (_, i) => ({ key: `a${700 + i}`, type: "a", id: 700 + i, bandId: 1, artId: 1, title: `Pick ${i}`, artist: "X" })) }] });
-    // An owned item: the cart is there, disabled; the owned glyph on the row (2026-09-15 night).
+    await setup({ fans: [{ fanId: 2_000_001, slug: "fantwo", score: 0.3, shared: 5, total: 40, unowned: 4, labels: 0, bands: 3, items: Array.from({ length: 4 }, (_, i) => ({ key: `a${700 + i}`, type: "a", id: 700 + i, bandId: 1, artId: 1, title: `Pick ${i}`, artist: "X" })) }] });
+    // An owned item: the cart is there, disabled; the owned glyph on the row (2026-09-15 night). A known release without a price the same (UX review).
+    expect(buttons(/^Pick 3 can't be added to cart$/)[0]!.getAttribute("aria-disabled")).toBe("true");
     await waitFor(() => expect(buttons(/^Pick 0 can't be added to cart$/)[0]!.getAttribute("aria-disabled")).toBe("true")); // the collection lands after the mount
     expect(root().querySelectorAll("[aria-label='You own this']").length).toBe(1);
     (buttons(/^Add Pick 0 to your wishlist$/)[0] as HTMLElement).click();
