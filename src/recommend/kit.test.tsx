@@ -104,13 +104,17 @@ describe("RecCard and FanCard", () => {
     const list = container.querySelector("[aria-label='Their purchases']") as HTMLElement;
     expect(list.style.overflowY).toBe("auto"); expect(parseInt(list.style.maxHeight, 10)).toBeGreaterThan(0);
     const onWishlistItem = vi.fn(); const onCartItem = vi.fn();
-    const items2 = [{ id: "a1", title: "First", album: true, wishlisted: true }, { id: "t2", title: "Second", cartState: "pending" as const }, { id: "t3", title: "Third", cartState: "none" as const, wishlistBusy: true }];
+    const items2 = [{ id: "a1", title: "First", album: true, wishlisted: true }, { id: "t2", title: "Second", cartState: "pending" as const }, { id: "t3", title: "Third", cartState: "unavailable" as const, wishlistBusy: true, owned: true }];
     const { container: c2 } = render(<RecommendFeed accent={RECS} cards={[fan(3, { items: items2, onWishlistItem, onCartItem, pricing: { index: 1, amount: 7, min: 7, currency: "USD", onChange: () => undefined, onCancel: () => undefined, onConfirm: () => undefined } })]} />);
     const { getByRole: g2, queryByRole: q2, getByLabelText } = within(c2 as HTMLElement);
     fireEvent.click(g2("button", { name: "First is in your wishlist" })); expect(onWishlistItem).toHaveBeenCalledWith(0, false);
     fireEvent.click(g2("button", { name: "Add First to cart" })); expect(onCartItem).toHaveBeenCalledWith(0);
     expect(g2("button", { name: "Add Second to cart" }).getAttribute("aria-busy")).toBe("true");
-    expect(q2("button", { name: /Third to cart/ })).toBeNull(); // owned or unpurchasable: no cart
+    // Owned or unpurchasable (the person, 2026-09-15 night): the cart stays so the rows look alike, disabled; an owned item says so with a glyph.
+    const off = g2("button", { name: "Third can't be added to cart" }); expect(off.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(off); expect(onCartItem).toHaveBeenCalledTimes(1);
+    expect(q2("button", { name: /^Add First/ })!.querySelector("[aria-label='You own this']")).toBeNull();
+    expect(c2.querySelectorAll("[aria-label='You own this']").length).toBe(1);
     expect(g2("button", { name: "Add Third to your wishlist" }).getAttribute("aria-busy")).toBe("true");
     expect(getByLabelText("Amount in USD")).toBeTruthy(); // the picker sits under the row it is for
     expect(c2.querySelectorAll("[aria-label='Their purchases'] button[aria-label^='Play ']").length).toBe(3);

@@ -42,4 +42,8 @@ export function IconSpeaker({ size = 16, muted = false }) {
 export function IconAlbum({ size = 12 }) {
   return <svg style={box(size, size)} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" role="img" aria-label="Album"><circle cx="8" cy="8" r="6.5" /><circle cx="8" cy="8" r="1.6" fill="currentColor" stroke="none" /></svg>;
 }
+/* You own this (2026-09-15 night): a check in a circle, the album glyph's frame, on a row of someone else's purchases. */
+export function IconOwned({ size = 12 }) {
+  return <svg style={box(size, size)} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" role="img" aria-label="You own this"><circle cx="8" cy="8" r="6.5" /><path d="M5 8.2l2 2 4-4.2" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+}
 export function Glyphs() { return null; }

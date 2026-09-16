@@ -308,9 +308,9 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
       });
     }
   };
-  const rowCartState = (i: Fan["items"][number]): "idle" | "pending" | "incart" | "none" => {
+  const rowCartState = (i: Fan["items"][number]): "idle" | "pending" | "incart" | "unavailable" => {
     const rel = releases.get(i.key);
-    if (owned.has(i.key) || rel?.purchasable === false) return "none";
+    if (owned.has(i.key) || rel?.purchasable === false) return "unavailable";
     if (d.cart.inCart(i.key)) return "incart";
     if (d.cart.pending(i.key) || cartWanted.has(i.key)) return "pending";
     return "idle";
@@ -324,7 +324,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
       sharedLine: fanLine(f),
       ...(f.unowned > 0 ? { unownedLine: `${f.unowned} recent ${f.unowned === 1 ? "purchase" : "purchases"} you don't own` } : {}),
       count: f.items.length, playing,
-      items: itemsOf(f).map((i) => ({ id: i.key, title: i.title || "Loading the details", artist: i.artist, album: i.type === "a", playing: playingKey === i.key, wishlisted: wishlisted.has(i.key), wishlistBusy: wishBusy.has(i.key), cartState: rowCartState(i) })),
+      items: itemsOf(f).map((i) => ({ id: i.key, title: i.title || "Loading the details", artist: i.artist, album: i.type === "a", owned: owned.has(i.key), playing: playingKey === i.key, wishlisted: wishlisted.has(i.key), wishlistBusy: wishBusy.has(i.key), cartState: rowCartState(i) })),
       pricing: picking && picking.fanId === f.fanId ? { index: picking.index, amount: picking.amount, min: picking.min, currency: picking.currency, onChange: (amount: number) => { if (picking) picking = { ...picking, amount }; render(); }, onCancel: () => { picking = null; render(); }, onConfirm: () => { const p = picking; picking = null; render(); const i = p ? itemsOf(f)[p.index] : undefined; const rel = i ? releases.get(i.key) : undefined; if (p && i && rel && i.key === p.key) addRow(i, rel, p.amount); } } : null,
       onWishlistItem: (index: number, on: boolean) => { const i = itemsOf(f)[index]; if (!i || wishBusy.has(i.key)) return; const item: WishlistItem = { fanId: d.fanId, itemId: i.id, itemType: i.type, bandId: i.bandId }; wishBusy.add(i.key); render(); void d.wishlist(item, on).then((res) => { if (res.ok) { if (on) wishlisted.add(i.key); else wishlisted.delete(i.key); } else announce("Could not change the wishlist. Try again"); }).catch(() => undefined).finally(() => { wishBusy.delete(i.key); render(); }); },
       onCartItem: (index: number) => pressCart(f, index),

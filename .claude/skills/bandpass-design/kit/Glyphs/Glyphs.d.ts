@@ -14,3 +14,5 @@ export declare function IconFollow(props: GlyphProps): JSX.Element;
 export declare function Glyphs(): null;
 /** A record among a fan's purchases (2026-09-15); announced as "Album". */
 export declare function IconAlbum(props: { size?: number }): JSX.Element;
+/** A check in the album glyph's frame, announced "You own this" (2026-09-15 night). */
+export declare function IconOwned(props: { size?: number }): JSX.Element;

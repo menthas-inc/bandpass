@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
-import { fireEvent } from "@testing-library/preact";
+import { configure, fireEvent } from "@testing-library/preact";
 import { BLOCK_HOST_SELECTOR, reasonFor, startRecommend, type RecommendDeps, type RecommendHandle } from "./wiring";
 import { readNegatives } from "./stores";
 import type { StoryCard } from "../host/feed";
@@ -27,8 +27,10 @@ const slice0 = (h: RecommendHandle) => h.rail();
 // The suite runs this file beside eighty others; storage round-trips under load need more than the default second.
 const waitFor = <T,>(fn: () => T | Promise<T>) => vi.waitFor(fn, { timeout: 5_000 });
 
-// Every test here mounts the whole tab on the fixture feed; the slowest sit just over the default 5 s when the suite runs in parallel.
+// Every test here mounts the whole tab on the fixture feed; under a parallel run a mount can pass testing-library's 1 s wait and the
+// slowest tests the 5 s default, so both get room once here.
 vi.setConfig({ testTimeout: 20_000 });
+configure({ asyncUtilTimeout: 10_000 });
 
 describe("startRecommend", () => {
   let deps: RecommendDeps; let handle: RecommendHandle | null; let states: Array<(s: { type: "generateState"; state: "running" | "done" | "failed" | "cancelled"; progress?: { done: number; of: number } }) => void>;
@@ -469,7 +471,11 @@ describe("010: the tab", () => {
     let relCb: (() => void) | null = null;
     deps.onReleasesChanged = (cb) => { relCb = cb; return () => { relCb = null; }; };
     cached.set("a701", { key: "a701", type: "a", id: 701, albumId: 701, bandId: 1, title: "Pick 1", artist: "X", trackCount: 1, tracks: [{ id: 7011, title: "P", duration: 100, num: 1 }], artId: 1, label: "", releaseDate: 0, purchasable: true, price: 5, currency: "EUR" } as never);
+    await fakeBrowser.storage.local.set({ "collection:9": { writtenAt: Date.now(), owned: ["a700"], wishlisted: [], following: [], purchasedAt: {} } }); // by the real clock: the fixture's NOW is past the cache's window
     await setup({ fans: [{ fanId: 2_000_001, slug: "fantwo", score: 0.3, shared: 5, total: 40, unowned: 4, labels: 0, bands: 3, items: Array.from({ length: 3 }, (_, i) => ({ key: `a${700 + i}`, type: "a", id: 700 + i, bandId: 1, artId: 1, title: `Pick ${i}`, artist: "X" })) }] });
+    // An owned item: the cart is there, disabled; the owned glyph on the row (2026-09-15 night).
+    await waitFor(() => expect(buttons(/^Pick 0 can't be added to cart$/)[0]!.getAttribute("aria-disabled")).toBe("true")); // the collection lands after the mount
+    expect(root().querySelectorAll("[aria-label='You own this']").length).toBe(1);
     (buttons(/^Add Pick 0 to your wishlist$/)[0] as HTMLElement).click();
     await waitFor(() => expect(buttons(/^Pick 0 is in your wishlist$/).length).toBe(1));
     expect(wishes).toEqual([[{ fanId: 9, itemId: 700, itemType: "a", bandId: 1 }, true]]);

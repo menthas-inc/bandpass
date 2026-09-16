@@ -52,9 +52,9 @@ export interface FanCardProps {
   /** How many of their purchases the run holds; 0 disables Play and reads "Nothing to play yet". */
   count: number;
   /** 2026-09-15: their recent purchases as rows, ten tall and scrolling, a record marked with the album glyph after its title, the playing one lit;
-      a press plays the run from that item. Each row carries its own heart and cart (evening): `cartState` 'none' hides the cart (owned, unpurchasable);
-      'pending' also covers the release being asked for its price. */
-  items?: Array<{ id: string; title: string; artist?: string; album?: boolean; playing?: boolean; wishlisted?: boolean; wishlistBusy?: boolean; cartState?: 'idle' | 'pending' | 'incart' | 'none' }>;
+      a press plays the run from that item. Each row carries its own heart and cart (evening): `cartState` 'unavailable' keeps the cart, disabled (owned,
+      unpurchasable), so the rows look alike; 'pending' also covers the release being asked for its price. `owned` draws the owned glyph after the title (night). */
+  items?: Array<{ id: string; title: string; artist?: string; album?: boolean; owned?: boolean; playing?: boolean; wishlisted?: boolean; wishlistBusy?: boolean; cartState?: 'idle' | 'pending' | 'incart' | 'unavailable' }>;
   /** The last row asks for twenty more (one call, a larger first page) while more may exist. */
   canMore?: boolean; moreBusy?: boolean;
   /** The price picker under row `index`, when "Buy at the minimum" is off; the caller holds the amount, as on the bar. */

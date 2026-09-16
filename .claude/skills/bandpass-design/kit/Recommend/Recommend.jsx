@@ -1,5 +1,5 @@
 import { BP, HOST, micro, accent, setAccent, fmtPrice } from '../theme.js';
-import { IconPlay, IconPause, IconHeart, IconCart, IconAlbum } from '../Glyphs/Glyphs.jsx';
+import { IconPlay, IconPause, IconHeart, IconCart, IconAlbum, IconOwned } from '../Glyphs/Glyphs.jsx';
 import { WishlistExtras } from '../WishlistExtras/WishlistExtras.jsx';
 import { SupportersNote } from '../FeedMarks/FeedMarks.jsx';
 import { PricePicker } from '../PricePicker/PricePicker.jsx';
@@ -257,6 +257,7 @@ function PurchaseRow({ it, i, onPlay, onWishlist, onCart }) {
         <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
           {it.title}
           {it.album ? <span style={{ display: 'inline-flex', verticalAlign: -1, marginLeft: 5, color: HOST.tagLabel }}><IconAlbum size={12} /></span> : null}
+          {it.owned ? <span style={{ display: 'inline-flex', verticalAlign: -1, marginLeft: 5, color: BP.ink }}><IconOwned size={12} /></span> : null}
           {it.artist ? <span style={{ color: HOST.tagLabel }}> by {it.artist}</span> : null}
         </span>
       </button>
@@ -264,12 +265,11 @@ function PurchaseRow({ it, i, onPlay, onWishlist, onCart }) {
         onMouseEnter={() => setHw(true)} onMouseLeave={() => setHw(false)} style={{ ...icon(hw, wishOn), opacity: it.wishlistBusy ? 0.5 : 1 }}>
         <IconHeart size={14} filled={wishOn} />
       </button>
-      {cart !== 'none' ? (
-        <button type="button" onClick={() => { if (cart === 'idle') onCart?.(); }} aria-label={cart === 'incart' ? `${it.title} is in your cart` : `Add ${it.title} to cart`} aria-pressed={cart === 'incart' ? 'true' : undefined} aria-busy={cart === 'pending' ? 'true' : undefined}
-          onMouseEnter={() => setHc(true)} onMouseLeave={() => setHc(false)} style={{ ...icon(hc, cart === 'incart'), opacity: cart === 'pending' ? 0.5 : 1 }}>
-          <IconCart size={14} filled={cart === 'incart'} />
-        </button>
-      ) : null}
+      {/* The cart stays on an owned or unpurchasable item so the rows look alike, disabled (the person, 2026-09-15 night). */}
+      <button type="button" onClick={() => { if (cart === 'idle') onCart?.(); }} aria-label={cart === 'incart' ? `${it.title} is in your cart` : cart === 'unavailable' ? `${it.title} can't be added to cart` : `Add ${it.title} to cart`} aria-pressed={cart === 'incart' ? 'true' : undefined} aria-busy={cart === 'pending' ? 'true' : undefined} aria-disabled={cart === 'unavailable' ? 'true' : undefined}
+        onMouseEnter={() => setHc(true)} onMouseLeave={() => setHc(false)} style={{ ...icon(hc && cart !== 'unavailable', cart === 'incart'), opacity: cart === 'pending' ? 0.5 : cart === 'unavailable' ? 0.35 : 1, cursor: cart === 'unavailable' ? 'default' : 'pointer' }}>
+        <IconCart size={14} filled={cart === 'incart'} />
+      </button>
     </div>
   );
 }
