@@ -187,6 +187,7 @@ describe("App recommendations (009 AC-1, AC-5, AC-13)", () => {
   it("Buy at the minimum is a switch in the popup, on by default; off asks a price before every cart add (2026-09-14)", async () => {
     const { unmount } = render(<App queryPageState={async () => undefined} querySchedulerStatus={async () => ({ kind: "idle" })} queryQueueLength={async () => 0} queryStorageBytes={async () => 0} />);
     const sw = await screen.findByRole("switch", { name: "Buy at the minimum" }) as HTMLInputElement;
+    expect(screen.queryByText(/price picker opens/)).toBeNull(); // the explainer read as a debug line (the person, 2026-09-15)
     expect(sw.checked).toBe(true);
     fireEvent.click(sw);
     await waitFor(async () => expect((await getSettings()).buyAtMinimum).toBe(false));

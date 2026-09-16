@@ -87,7 +87,7 @@ describe("RecCard and FanCard", () => {
   it("2026-09-15: a fan card lists their recent purchases as rows that play from there, marks an album with a glyph, offers Load 20 more, and never says what Play queues", () => {
     const onPlayItem = vi.fn(); const onMore = vi.fn();
     const items = [{ id: "a1", title: "First", artist: "A", album: true, playing: true }, { id: "t2", title: "Second", artist: "B" }];
-    const { container, getByRole, queryByText } = render(<RecommendFeed accent={RECS} cards={[fan(2, { items, onPlayItem, onMore, canMore: true })]} />);
+    const { container, getByRole, getByText, queryByText } = render(<RecommendFeed accent={RECS} cards={[fan(2, { items, onPlayItem, onMore, canMore: true })]} />);
     const rows = [...container.querySelectorAll("button[aria-label^='Play ']")].filter((b) => b.getAttribute("aria-label") !== "Play" && b.getAttribute("aria-label") !== "Pause");
     expect(rows.map((r) => r.getAttribute("aria-label"))).toEqual(["Play First", "Play Second"]);
     expect(rows[0]!.getAttribute("aria-current")).toBe("true");
@@ -97,6 +97,23 @@ describe("RecCard and FanCard", () => {
     fireEvent.click(getByRole("button", { name: "Load 20 more" })); expect(onMore).toHaveBeenCalledTimes(1);
     expect(queryByText(/Play queues/)).toBeNull();
     expect(container.textContent).toContain("by A");
+    // 2026-09-15 evening: the glyph follows the title so the titles align; each row carries its own heart and cart, in the
+    // wishlist card's compact rhythm; the list shows ten rows and scrolls for the rest.
+    const glyph = rows[0]!.querySelector("[aria-label='Album']")!; const title = getByText("First");
+    expect(title.compareDocumentPosition(glyph) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const list = container.querySelector("[aria-label='Their purchases']") as HTMLElement;
+    expect(list.style.overflowY).toBe("auto"); expect(parseInt(list.style.maxHeight, 10)).toBeGreaterThan(0);
+    const onWishlistItem = vi.fn(); const onCartItem = vi.fn();
+    const items2 = [{ id: "a1", title: "First", album: true, wishlisted: true }, { id: "t2", title: "Second", cartState: "pending" as const }, { id: "t3", title: "Third", cartState: "none" as const, wishlistBusy: true }];
+    const { container: c2 } = render(<RecommendFeed accent={RECS} cards={[fan(3, { items: items2, onWishlistItem, onCartItem, pricing: { index: 1, amount: 7, min: 7, currency: "USD", onChange: () => undefined, onCancel: () => undefined, onConfirm: () => undefined } })]} />);
+    const { getByRole: g2, queryByRole: q2, getByLabelText } = within(c2 as HTMLElement);
+    fireEvent.click(g2("button", { name: "First is in your wishlist" })); expect(onWishlistItem).toHaveBeenCalledWith(0, false);
+    fireEvent.click(g2("button", { name: "Add First to cart" })); expect(onCartItem).toHaveBeenCalledWith(0);
+    expect(g2("button", { name: "Add Second to cart" }).getAttribute("aria-busy")).toBe("true");
+    expect(q2("button", { name: /Third to cart/ })).toBeNull(); // owned or unpurchasable: no cart
+    expect(g2("button", { name: "Add Third to your wishlist" }).getAttribute("aria-busy")).toBe("true");
+    expect(getByLabelText("Amount in USD")).toBeTruthy(); // the picker sits under the row it is for
+    expect(c2.querySelectorAll("[aria-label='Their purchases'] button[aria-label^='Play ']").length).toBe(3);
   });
   it("the actions row is the host's (14 px 700; buy now and wishlist in the host's blue with the heart, the dot between; Not for me ours in ink with the accent's underline), the supporters block carries the header, our note with the reason, the 28 px thumbs and more..., the footer carries the tags as the host's links, and the list starts the host's 20 px under the heading (2026-09-10 night)", () => {
     const thumbs = [{ url: "https://f4.bcbits.com/img/0022536411_42.jpg", href: "https://bandcamp.com/five", name: "Five" }];

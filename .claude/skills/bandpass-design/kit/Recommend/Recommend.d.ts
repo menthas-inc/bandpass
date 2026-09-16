@@ -51,11 +51,18 @@ export interface FanCardProps {
   unownedLine?: string;
   /** How many of their purchases the run holds; 0 disables Play and reads "Nothing to play yet". */
   count: number;
-  /** 2026-09-15: their recent purchases as rows, a record marked with the album glyph, the playing one lit; a press plays the run from that item. */
-  items?: Array<{ id: string; title: string; artist?: string; album?: boolean; playing?: boolean }>;
+  /** 2026-09-15: their recent purchases as rows, ten tall and scrolling, a record marked with the album glyph after its title, the playing one lit;
+      a press plays the run from that item. Each row carries its own heart and cart (evening): `cartState` 'none' hides the cart (owned, unpurchasable);
+      'pending' also covers the release being asked for its price. */
+  items?: Array<{ id: string; title: string; artist?: string; album?: boolean; playing?: boolean; wishlisted?: boolean; wishlistBusy?: boolean; cartState?: 'idle' | 'pending' | 'incart' | 'none' }>;
   /** The last row asks for twenty more (one call, a larger first page) while more may exist. */
   canMore?: boolean; moreBusy?: boolean;
+  /** The price picker under row `index`, when "Buy at the minimum" is off; the caller holds the amount, as on the bar. */
+  pricing?: { index: number; amount: number; min: number; currency?: string; onChange: (amount: number) => void; onCancel: () => void; onConfirm: () => void } | null;
   onPlayItem?: (index: number) => void; onMore?: () => void;
+  onWishlistItem?: (index: number, on: boolean) => void;
+  /** A press on the row's cart; with the price unknown the caller asks for the release and adds when it lands. */
+  onCartItem?: (index: number) => void;
   playing?: boolean; following?: boolean;
   /** Follow reads "Following…", is aria-disabled and aria-busy, and ignores a press; never natively `disabled`. */
   followBusy?: boolean;

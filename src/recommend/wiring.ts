@@ -213,9 +213,10 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   };
   const loadReleases = async () => {
     const keys = new Set<string>();
-    for (const it of shownItems()) { if (it.kind === "release") keys.add(it.r.key); else for (const i of it.f.items) keys.add(i.key); }
+    for (const it of shownItems()) { if (it.kind === "release") keys.add(it.r.key); else for (const i of itemsOf(it.f)) keys.add(i.key); }
     for (const k of keys) { if (releases.has(k)) continue; const rel = await d.getRelease(k).catch(() => null); if (rel) releases.set(k, rel); }
     if (pendingFanPlay !== null) tryFanPlay(pendingFanPlay);
+    if (cartWanted.size) settleCartWanted();
     render();
   };
 
@@ -272,6 +273,48 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   const moreEnded = new Set<number>();
   const moreBusy = new Set<number>();
   const itemsOf = (f: Fan): Fan["items"] => [...f.items, ...(moreItems.get(f.fanId) ?? [])];
+  /** A row's cart pressed before its price is known (2026-09-15 evening): the release is asked and the add follows the landing. */
+  const cartWanted = new Set<string>();
+  /** The row's price picker, as on the bar: the person holds the amount. */
+  let picking: { key: string; index: number; fanId: number; amount: number; min: number; currency?: string } | null = null;
+  const addRow = (i: Fan["items"][number], rel: Release, amount?: number) => {
+    if (rel.price === undefined) return;
+    void d.cart.add({ key: i.key, itemType: i.type, itemId: i.id, bandId: i.bandId, unitPrice: Math.max(rel.price, amount ?? rel.price), currency: rel.currency }).then(() => render()).catch(() => undefined);
+  };
+  const pressCart = (f: Fan, index: number) => {
+    const i = itemsOf(f)[index]; if (!i) return;
+    const rel = releases.get(i.key);
+    if (!rel) {
+      if (cartWanted.has(i.key)) return;
+      cartWanted.add(i.key);
+      if (!asked.has(i.key)) { asked.set(i.key, now()); void d.enqueueRelease({ type: i.type, tralbumId: i.id, bandId: i.bandId }).catch(() => undefined); }
+      render(); return;
+    }
+    if (rel.price === undefined || owned.has(i.key) || rel.purchasable === false || d.cart.inCart(i.key) || d.cart.pending(i.key)) return;
+    if (!(settings?.buyAtMinimum ?? true) && !rel.setPrice) { picking = { key: i.key, index, fanId: f.fanId, amount: rel.price, min: rel.price, currency: rel.currency }; render(); return; }
+    addRow(i, rel);
+  };
+  /** Releases that landed for a waiting cart press: add at the minimum, or open the picker when the person asks for a price. */
+  const settleCartWanted = () => {
+    for (const it of shownItems()) {
+      if (it.kind !== "fan") continue;
+      itemsOf(it.f).forEach((i, index) => {
+        if (!cartWanted.has(i.key)) return;
+        const rel = releases.get(i.key); if (!rel) return;
+        cartWanted.delete(i.key);
+        if (rel.price === undefined) { announce("No price for this one"); return; }
+        if (!(settings?.buyAtMinimum ?? true) && !rel.setPrice) { picking = { key: i.key, index, fanId: it.f.fanId, amount: rel.price, min: rel.price, currency: rel.currency }; return; }
+        addRow(i, rel);
+      });
+    }
+  };
+  const rowCartState = (i: Fan["items"][number]): "idle" | "pending" | "incart" | "none" => {
+    const rel = releases.get(i.key);
+    if (owned.has(i.key) || rel?.purchasable === false) return "none";
+    if (d.cart.inCart(i.key)) return "incart";
+    if (d.cart.pending(i.key) || cartWanted.has(i.key)) return "pending";
+    return "idle";
+  };
   const fanCard = (f: Fan): FanCardProps => {
     const st = following.get(f.fanId) ?? { on: false, busy: false };
     const playingKey = playingNow();
@@ -281,7 +324,10 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
       sharedLine: fanLine(f),
       ...(f.unowned > 0 ? { unownedLine: `${f.unowned} recent ${f.unowned === 1 ? "purchase" : "purchases"} you don't own` } : {}),
       count: f.items.length, playing,
-      items: itemsOf(f).map((i) => ({ id: i.key, title: i.title || "Loading the details", artist: i.artist, album: i.type === "a", playing: playingKey === i.key })),
+      items: itemsOf(f).map((i) => ({ id: i.key, title: i.title || "Loading the details", artist: i.artist, album: i.type === "a", playing: playingKey === i.key, wishlisted: wishlisted.has(i.key), wishlistBusy: wishBusy.has(i.key), cartState: rowCartState(i) })),
+      pricing: picking && picking.fanId === f.fanId ? { index: picking.index, amount: picking.amount, min: picking.min, currency: picking.currency, onChange: (amount: number) => { if (picking) picking = { ...picking, amount }; render(); }, onCancel: () => { picking = null; render(); }, onConfirm: () => { const p = picking; picking = null; render(); const i = p ? itemsOf(f)[p.index] : undefined; const rel = i ? releases.get(i.key) : undefined; if (p && i && rel && i.key === p.key) addRow(i, rel, p.amount); } } : null,
+      onWishlistItem: (index: number, on: boolean) => { const i = itemsOf(f)[index]; if (!i || wishBusy.has(i.key)) return; const item: WishlistItem = { fanId: d.fanId, itemId: i.id, itemType: i.type, bandId: i.bandId }; wishBusy.add(i.key); render(); void d.wishlist(item, on).then((res) => { if (res.ok) { if (on) wishlisted.add(i.key); else wishlisted.delete(i.key); } else announce("Could not change the wishlist. Try again"); }).catch(() => undefined).finally(() => { wishBusy.delete(i.key); render(); }); },
+      onCartItem: (index: number) => pressCart(f, index),
       canMore: Boolean(d.fanPage) && !moreEnded.has(f.fanId) && itemsOf(f).length < 100 && f.items.length >= 20, moreBusy: moreBusy.has(f.fanId),
       onPlayItem: (index: number) => { const run = fanRun(f); const card = run[index]; if (!card) return; pressPlay(card.key, () => { void d.play(card, run).catch(() => undefined); }); },
       onMore: () => {

@@ -1,5 +1,5 @@
 import { BP, HOST, micro, accent, setAccent, fmtPrice } from '../theme.js';
-import { IconPlay, IconPause, IconHeart, IconAlbum } from '../Glyphs/Glyphs.jsx';
+import { IconPlay, IconPause, IconHeart, IconCart, IconAlbum } from '../Glyphs/Glyphs.jsx';
 import { WishlistExtras } from '../WishlistExtras/WishlistExtras.jsx';
 import { SupportersNote } from '../FeedMarks/FeedMarks.jsx';
 import { PricePicker } from '../PricePicker/PricePicker.jsx';
@@ -238,10 +238,46 @@ export function RecCard({ title, artist, artUrl, itemUrl, artistUrl, avatarUrl, 
   );
 }
 
+/* One of a person's purchases as a row (2026-09-15 evening): the number, the title, the album glyph after it so the titles
+   align, the artist, then the row's own heart and cart in the wishlist card's compact rhythm. The row plays; the two icons
+   are siblings, never nested. */
+const ROW_H = 28;
+function PurchaseRow({ it, i, onPlay, onWishlist, onCart }) {
+  const [h, setH] = React.useState(false);
+  const [hw, setHw] = React.useState(false);
+  const [hc, setHc] = React.useState(false);
+  const wishOn = Boolean(it.wishlisted);
+  const cart = it.cartState ?? 'idle';
+  const icon = (hov, on) => ({ ...RESET, width: 32, minHeight: ROW_H, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: on ? BP.ink : HOST.tagLabel, background: hov ? HOST.rule : 'transparent' });
+  return (
+    <div onMouseEnter={() => setH(true)} onMouseLeave={() => setH(false)} style={{ display: 'flex', alignItems: 'center', background: it.playing ? HOST.tagrow : (h ? HOST.tagrow : 'transparent') }}>
+      <button type="button" onClick={onPlay} aria-label={`Play ${it.title}`} aria-current={it.playing ? 'true' : undefined}
+        style={{ ...RESET, flexGrow: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 6, minHeight: ROW_H, padding: '2px 0', color: it.playing ? HOST.title : HOST.cardText, fontWeight: it.playing ? 700 : 400 }}>
+        <span style={{ width: 18, flexShrink: 0, color: HOST.tagLabel, fontVariantNumeric: 'tabular-nums' }}>{i + 1}.</span>
+        <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          {it.title}
+          {it.album ? <span style={{ display: 'inline-flex', verticalAlign: -1, marginLeft: 5, color: HOST.tagLabel }}><IconAlbum size={12} /></span> : null}
+          {it.artist ? <span style={{ color: HOST.tagLabel }}> by {it.artist}</span> : null}
+        </span>
+      </button>
+      <button type="button" onClick={() => { if (!it.wishlistBusy) onWishlist?.(!wishOn); }} aria-label={wishOn ? `${it.title} is in your wishlist` : `Add ${it.title} to your wishlist`} aria-pressed={String(wishOn)} aria-busy={it.wishlistBusy ? 'true' : undefined}
+        onMouseEnter={() => setHw(true)} onMouseLeave={() => setHw(false)} style={{ ...icon(hw, wishOn), opacity: it.wishlistBusy ? 0.5 : 1 }}>
+        <IconHeart size={14} filled={wishOn} />
+      </button>
+      {cart !== 'none' ? (
+        <button type="button" onClick={() => { if (cart === 'idle') onCart?.(); }} aria-label={cart === 'incart' ? `${it.title} is in your cart` : `Add ${it.title} to cart`} aria-pressed={cart === 'incart' ? 'true' : undefined} aria-busy={cart === 'pending' ? 'true' : undefined}
+          onMouseEnter={() => setHc(true)} onMouseLeave={() => setHc(false)} style={{ ...icon(hc, cart === 'incart'), opacity: cart === 'pending' ? 0.5 : 1 }}>
+          <IconCart size={14} filled={cart === 'incart'} />
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 /* A recommended person in the same frame: the story line "<slug> buys what you buy." with the slug as a link,
    the body's lines (what they own of yours, what you don't), Play (their known purchases as a run) beside them,
-   Follow and Not for me in the actions row, and the footer. The id is never in the copy or an attribute (AC-18). */
-export function FanCard({ url, label, avatarUrl, sharedLine, unownedLine, count, playing = false, following = false, followBusy = false, followError, footer, items = [], canMore = false, moreBusy = false, onPlay, onPlayItem, onMore, onFollow, onNotForMe }) {
+   their purchases as rows, Follow and Not for me in the actions row, and the footer. The id is never in the copy or an attribute (AC-18). */
+export function FanCard({ url, label, avatarUrl, sharedLine, unownedLine, count, playing = false, following = false, followBusy = false, followError, footer, items = [], canMore = false, moreBusy = false, pricing, onPlay, onPlayItem, onWishlistItem, onCartItem, onMore, onFollow, onNotForMe }) {
   const [hov, setHov] = React.useState(false);
   const name = url ? <a href={url} target="_blank" rel="noopener noreferrer" style={{ fontWeight: 700, color: HOST.title, textDecoration: 'none' }}>{label}</a> : <span style={{ fontWeight: 700, color: HOST.title }}>{label}</span>;
   return (
@@ -259,17 +295,15 @@ export function FanCard({ url, label, avatarUrl, sharedLine, unownedLine, count,
           {followError ? <div style={{ ...text(400, 12, BP.ink, 1.4) }}>{followError}</div> : null}
         </div>
       </div>
-      {/* Their recent purchases as rows in the host's list rhythm (2026-09-15): a press plays the run from that item; a record
-          carries the album glyph; the last row asks for twenty more. */}
+      {/* Their recent purchases as rows (2026-09-15): ten rows tall, the rest by scroll; a press plays the run from that item;
+          the last row asks for twenty more. The price picker, when the person asks for a price, sits under the row it is for. */}
       {items.length ? (
-        <div role="group" aria-label="Their purchases" style={{ marginTop: HOST.titleGap, font: HOST.meta, color: HOST.cardText }}>
+        <div role="group" aria-label="Their purchases" style={{ marginTop: HOST.titleGap, maxHeight: ROW_H * 10, overflowY: 'auto', font: HOST.meta, color: HOST.cardText }}>
           {items.map((it, i) => (
-            <button key={it.id} type="button" onClick={() => onPlayItem?.(i)} aria-label={`Play ${it.title}`} aria-current={it.playing ? 'true' : undefined}
-              style={{ ...RESET, display: 'flex', alignItems: 'center', gap: 6, width: '100%', minHeight: 24, padding: '2px 0', textAlign: 'left', color: it.playing ? HOST.title : HOST.cardText, fontWeight: it.playing ? 700 : 400 }}>
-              <span style={{ width: 18, flexShrink: 0, color: HOST.tagLabel, fontVariantNumeric: 'tabular-nums' }}>{i + 1}.</span>
-              {it.album ? <span style={{ display: 'inline-flex', flexShrink: 0, color: HOST.tagLabel }}><IconAlbum size={12} /></span> : null}
-              <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{it.title}{it.artist ? <span style={{ color: HOST.tagLabel }}> by {it.artist}</span> : null}</span>
-            </button>
+            <React.Fragment key={it.id}>
+              <PurchaseRow it={it} i={i} onPlay={() => onPlayItem?.(i)} onWishlist={(on) => onWishlistItem?.(i, on)} onCart={() => onCartItem?.(i)} />
+              {pricing && pricing.index === i ? <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '4px 0' }}><PricePicker amount={pricing.amount} min={pricing.min} currency={pricing.currency} label={it.title} onChange={pricing.onChange} onCancel={pricing.onCancel} onConfirm={pricing.onConfirm} /></div> : null}
+            </React.Fragment>
           ))}
           {canMore ? <HostAction ours onClick={onMore} busy={moreBusy} blocked={moreBusy}>{moreBusy ? 'Loading…' : 'Load 20 more'}</HostAction> : null}
         </div>

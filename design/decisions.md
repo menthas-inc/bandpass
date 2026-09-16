@@ -5,6 +5,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 ## Format
 
 ```markdown
+### 2026-09-15 (evening) · The fan card's list: ten rows, its own heart and cart per row, the glyph after the title
+**Surface:** Host page (the recommendations tab's person cards); the popup
+**Was:** The whole list of a fan's purchases at full height; the album glyph between the number and the title, so the titles did not align; a row played and nothing else; the popup carried "Off, a price picker opens beside every cart control" under Buy at the minimum.
+**Is:** The list shows ten rows and scrolls for the rest, Load 20 more at its end; the glyph follows the title, before "by <artist>"; each row carries a heart and a cart in the wishlist card's compact rhythm (28 px rows, 32 px icon slots), the cart hidden on an owned or unpurchasable item, waiting while the release is asked for its price, the picker under the row when "Buy at the minimum" is off; the popup's explainer is gone, the switch's name says it.
+**Why:** The person's ask, 2026-09-15 evening: the list was too tall, the titles misaligned, and the rows should buy and wishlist like the lists on the wishlist and discover cards; the popup line read as a debug note.
+**Design system impact:** `FanCard` (`Recommend.jsx`, `.d.ts`: rows gain `wishlisted`, `wishlistBusy`, `cartState`; `pricing`, `onWishlistItem`, `onCartItem`); the compact row precedent from `WishlistExtras` now applies on a host story card too; none to the brand.
+
 ### 2026-09-15 · A fan card lists their purchases; the play is the list
 **Surface:** Host page (the recommendations tab's person cards)
 **Was:** A line "Play queues 20 of their recent purchases"; Play started a run of their page items with nothing to see; "buys from 6 of your labels and 14 of your bands · 3,918 items".

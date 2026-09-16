@@ -27,6 +27,9 @@ const slice0 = (h: RecommendHandle) => h.rail();
 // The suite runs this file beside eighty others; storage round-trips under load need more than the default second.
 const waitFor = <T,>(fn: () => T | Promise<T>) => vi.waitFor(fn, { timeout: 5_000 });
 
+// Every test here mounts the whole tab on the fixture feed; the slowest sit just over the default 5 s when the suite runs in parallel.
+vi.setConfig({ testTimeout: 20_000 });
+
 describe("startRecommend", () => {
   let deps: RecommendDeps; let handle: RecommendHandle | null; let states: Array<(s: { type: "generateState"; state: "running" | "done" | "failed" | "cancelled"; progress?: { done: number; of: number } }) => void>;
   const plays: Array<[StoryCard, StoryCard[]]> = []; const follows: unknown[] = []; const wishes: unknown[] = []; const announced: string[] = []; const generated: unknown[] = []; let sentinelCb: (() => void) | null = null;
@@ -462,6 +465,27 @@ describe("010: the tab", () => {
     expect(more).toEqual([[2_000_001, 40]]);
     expect(buttons(/^Load 20 more$/).length).toBe(0); // fewer than asked came back: the end
   });
+  it("2026-09-15 evening: a fan row's heart wishlists that item and its cart adds it at the minimum, asking for the release first when the price is unknown", async () => {
+    let relCb: (() => void) | null = null;
+    deps.onReleasesChanged = (cb) => { relCb = cb; return () => { relCb = null; }; };
+    cached.set("a701", { key: "a701", type: "a", id: 701, albumId: 701, bandId: 1, title: "Pick 1", artist: "X", trackCount: 1, tracks: [{ id: 7011, title: "P", duration: 100, num: 1 }], artId: 1, label: "", releaseDate: 0, purchasable: true, price: 5, currency: "EUR" } as never);
+    await setup({ fans: [{ fanId: 2_000_001, slug: "fantwo", score: 0.3, shared: 5, total: 40, unowned: 4, labels: 0, bands: 3, items: Array.from({ length: 3 }, (_, i) => ({ key: `a${700 + i}`, type: "a", id: 700 + i, bandId: 1, artId: 1, title: `Pick ${i}`, artist: "X" })) }] });
+    (buttons(/^Add Pick 0 to your wishlist$/)[0] as HTMLElement).click();
+    await waitFor(() => expect(buttons(/^Pick 0 is in your wishlist$/).length).toBe(1));
+    expect(wishes).toEqual([[{ fanId: 9, itemId: 700, itemType: "a", bandId: 1 }, true]]);
+    // The price is known: one press adds at the minimum.
+    (buttons(/^Add Pick 1 to cart$/)[0] as HTMLElement).click();
+    await waitFor(() => expect(carted.length).toBe(1));
+    expect(carted[0]).toMatchObject({ key: "a701", itemType: "a", itemId: 701, bandId: 1, unitPrice: 5, currency: "EUR" });
+    // Unknown: the release is asked, the row waits, and the add follows the landing.
+    (buttons(/^Add Pick 2 to cart$/)[0] as HTMLElement).click();
+    await waitFor(() => expect(releasesAsked).toContainEqual({ type: "a", tralbumId: 702, bandId: 1 }));
+    expect(buttons(/^Add Pick 2 to cart$/)[0]!.getAttribute("aria-busy")).toBe("true");
+    cached.set("a702", { ...cached.get("a701")!, key: "a702", id: 702, albumId: 702, title: "Pick 2", price: 3 } as never);
+    relCb!();
+    await waitFor(() => expect(carted.length).toBe(2));
+    expect(carted[1]).toMatchObject({ key: "a702", itemId: 702, unitPrice: 3 });
+  });
   it("T3: the status row counts bands and labels, and the bands line reads the last call, the first-run state or the cap (AC-13)", async () => {
     // The bands held come from the worker's counts read; the labels from the last build's record.
     deps.client = { ...deps.client, read: async () => ({ type: "graph", requestId: 1, counts: { fans: 1_240, items: 9_800, bands: 412 } }) };
@@ -474,6 +498,6 @@ describe("010: the tab", () => {
     handle!.stop();
     const h3 = await setup({ bandStatus: { lastAt: NOW - 60_000, oldestAt: NOW - 23 * 3_600_000 - 1_800_000, today: 300, capped: true } });
     await waitFor(() => expect(slice0(h3).recs?.bandsLine).toBe("Band limit reached for today · resumes in 1 h")); // the window frees when its oldest call ages out
-  }, 20_000); // three full mounts; the default 5 s is marginal on a loaded machine
+  });
 });
 });

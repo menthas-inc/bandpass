@@ -236,7 +236,6 @@ export function App({ queryPageState = queryActiveTab, querySchedulerStatus = re
         {forget.step === "done" ? <span>{`Freed ${formatBytes(forget.bytes)}`}</span> : null}
       </div>
       {switchRow("Buy at the minimum", settings?.buyAtMinimum ?? true, (on) => void toggleBuyAtMinimum(on))}
-      <p style={{ margin: "2px 0 0", font: `400 12px/1.45 ${BP.ui}`, color: BP.muted }}>Off, a price picker opens beside every cart control.</p>
       {limit ? (
         <div style={{ display: "flex", alignItems: "flex-start", gap: 4, margin: "4px 0 0", font: `400 13px/1.45 ${BP.ui}`, color: BP.ink }}>
           <span>{describeRateLimit(limit)}</span>
