@@ -2,7 +2,7 @@
 // rail, the receipt above the story list, and the seen observer, all behind the two switches.
 import { browser } from "wxt/browser";
 import type { PageData } from "../host/pagedata";
-import { findStoryList, findNewReleases, newReleases, isShown } from "../host/feed";
+import { findStoryList, findNewReleases, newReleases, isShown, containStories } from "../host/feed";
 import { observePlayback } from "../host/player";
 import { startExecutor } from "../scheduler/executor";
 import { SCHEDULER } from "../scheduler/config";
@@ -287,6 +287,8 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
   // 009 slice 0: the Fans like you reason per story, read from the rail controller once it exists; the controller's render tells the marks to re-scan.
   let reasonOf: (key: string) => string | undefined = () => undefined;
   const reasonListeners = new Set<() => void>();
+  // Off-screen cards are skipped by the browser, not by us (2026-10-06); the rule goes with the feature.
+  containStories(doc, true); cleanups.push(() => containStories(doc, false));
   cleanups.push(startArtMarks(doc, {
     reason: (key) => reasonOf(key),
     onReasonsChange: (cb) => { reasonListeners.add(cb); return () => { reasonListeners.delete(cb); }; },

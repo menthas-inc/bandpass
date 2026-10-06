@@ -51,6 +51,23 @@ function realChange(records: MutationRecord[]): boolean {
 }
 
 /** Calls back with the new count whenever the list's children change, ignoring our own reorders. Scoped to the list, never to document. */
+/**
+ * One stylesheet rule, so the browser skips layout and paint for story cards off screen (the person, 2026-10-06:
+ * a feed rebuilt to hundreds of cards made the page slow). The DOM, Bandcamp's handlers and lazy images, the
+ * reorder adapter and our marks are untouched: a card is still there, only not rendered until it nears the
+ * viewport, with a placeholder height close to a card's so the scroll range holds. Off removes the rule, exactly.
+ */
+const CONTAINMENT = "story-containment";
+export function containStories(doc: Document, on: boolean): void {
+  const existing = doc.querySelector(`style[data-bandpass='${CONTAINMENT}']`);
+  if (!on) { existing?.remove(); return; }
+  if (existing) return;
+  const style = doc.createElement("style");
+  style.setAttribute("data-bandpass", CONTAINMENT);
+  style.textContent = `ol#story-list > li.story { content-visibility: auto; contain-intrinsic-size: auto 420px; }`;
+  (doc.head ?? doc.documentElement).append(style);
+}
+
 export function observeStories(list: HTMLOListElement, onCount: (n: number) => void): () => void {
   const observer = new MutationObserver((records) => { if (realChange(records)) onCount(countStories(list)); });
   observer.observe(list, { childList: true });

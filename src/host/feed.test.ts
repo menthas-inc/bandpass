@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { Window } from "happy-dom";
-import { albumStories, countStories, findStoriesHeader, findStoryList, hostContainerTop, isFeedUrl, observeStories, stories, supporterThumbs } from "./feed";
+import { albumStories, containStories, countStories, findStoriesHeader, findStoryList, hostContainerTop, isFeedUrl, observeStories, stories, supporterThumbs } from "./feed";
 
 const fixture = readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/feed.html"), "utf8");
 function feedDocument(html = fixture) {
@@ -23,6 +23,20 @@ describe("isFeedUrl", () => {
     ["http://bandcamp.com/examplefan/feed", false],
   ])("%s → %s", (url, expected) => {
     expect(isFeedUrl(new URL(url))).toBe(expected);
+  });
+});
+
+describe("containStories", () => {
+  it("adds one rule that lets the browser skip off-screen story cards, once, and removes it on off (the person, 2026-10-06: hundreds of loaded cards made the page slow)", () => {
+    const doc = feedDocument();
+    const rules = () => Array.from(doc.querySelectorAll("style[data-bandpass='story-containment']"));
+    containStories(doc, true); containStories(doc, true);
+    expect(rules().length).toBe(1);
+    expect(rules()[0]!.textContent).toContain("content-visibility: auto");
+    expect(rules()[0]!.textContent).toContain("li.story");
+    containStories(doc, false);
+    expect(rules().length).toBe(0);
+    containStories(doc, false); // nothing to remove: fine
   });
 });
 
