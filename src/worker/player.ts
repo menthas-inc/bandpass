@@ -50,6 +50,10 @@ export class PlayerWorker {
   private streams = new Map<number, string>();
   /** Releases that have been current this session, by story key, so a step back lands in its album (memory only, bounded). */
   private releases = new Map<string, Current>();
+  /** A single track's album as the page loaded it, by album id (bug 2026-10-06): the drawer's rest comes from here when the current knows only its one track. */
+  private albums = new Map<number, QueueItem[]>();
+  /** The album drawer is open somewhere: a current that becomes known queues its rest (the person, 2026-09-14; bug 2026-10-06). */
+  private albumOpen = false;
   private feeds = new Set<PortLike>();
   private lastFeed: PortLike | null = null;
   private offscreen: PortLike | null = null;
@@ -158,7 +162,7 @@ export class PlayerWorker {
         this.playedKeys = new Set([m.current.storyKey]); this.detour = null;
         this.streams.clear(); this.setStreams(m.streams); this.note = null; this.skips = 0; this.waiting = null;
         this.rememberRelease(m.current);
-        if (m.expand) this.queueRest();
+        if (m.expand) this.queueRest(); else if (this.albumOpen) this.queueRest(true);
         await this.load(m.current.trackId, 0, true);
         return;
       }
@@ -172,8 +176,17 @@ export class PlayerWorker {
         this.rememberRelease(m.current);
         // On the grids a release that becomes current through the run carries its remaining tracks in the queue (2026-09-09).
         const r0 = this.record;
-        if (r0.run?.expand && r0.run.items[r0.run.cursor]?.key === m.key) this.queueRest();
+        if (r0.run?.expand && r0.run.items[r0.run.cursor]?.key === m.key) this.queueRest(); else if (this.albumOpen) this.queueRest(true);
         await this.load(m.startTrackId, startAt, true);
+        return;
+      }
+      case "album": {
+        // The page loaded a single track's album (bug 2026-10-06): remembered so the drawer's rest and a queued track's home are known; no play.
+        const r = this.record; if (!r?.current || r.current.storyKey !== m.current.storyKey) return;
+        this.albums.set(m.current.albumId, m.current.tracks);
+        if (m.streams) this.setStreams(m.streams);
+        this.rememberRelease(m.current);
+        if (this.albumOpen) { this.queueRest(true); await this.save(); this.broadcast(); }
         return;
       }
       case "playIn": {
@@ -277,7 +290,7 @@ export class PlayerWorker {
       case "queue": if (r) { r.queue = [...r.queue, c.item].slice(0, 200); this.note = null; await this.save(); this.broadcast(); } return;
       case "dequeue": if (r) { r.queue = r.queue.filter((_, i) => i !== c.index); await this.save(); this.broadcast(); } return;
       // Clear empties what you queued and drops the rest of the run; the current track plays on and the end follows it (the person, 2026-09-08).
-      case "expand": if (r) { r.queue = r.queue.filter((q) => !q.auto); if (c.on) this.queueRest(true); await this.save(); this.broadcast(); } return;
+      case "expand": this.albumOpen = c.on; if (r) { r.queue = r.queue.filter((q) => !q.auto); if (c.on) this.queueRest(true); await this.save(); this.broadcast(); } return;
       case "clear": if (r) { r.queue = []; if (r.run) r.run = { ...r.run, items: r.run.items.slice(0, r.run.cursor + 1) }; await this.save(); this.broadcast(); } return;
       case "skipRun": if (r?.run) { const cur = r.run.cursor; r.run = { ...r.run, items: r.run.items.filter((it, i) => i <= cur || it.key !== c.key) }; await this.save(); this.broadcast(); } return;
       case "playRun": {
@@ -382,9 +395,10 @@ export class PlayerWorker {
   /** `auto`: queued by the open album drawer, marked so closing it takes them back (2026-09-14). */
   private queueRest(auto = false): void {
     const r = this.record; const c = r?.current; if (!r || !c) return;
-    const at = c.tracks.findIndex((t) => t.trackId === c.trackId);
+    const tracks = c.tracks.length > 1 ? c.tracks : this.albums.get(c.albumId) ?? c.tracks;
+    const at = tracks.findIndex((t) => t.trackId === c.trackId);
     if (at < 0) return;
-    const rest = c.tracks.slice(at + 1).map((t) => (auto ? { ...t, auto: true } : t));
+    const rest = tracks.slice(at + 1).map((t) => (auto ? { ...t, auto: true } : t));
     r.queue = [...rest, ...r.queue.filter((q) => q.albumId !== c.albumId)].slice(0, 200);
   }
 

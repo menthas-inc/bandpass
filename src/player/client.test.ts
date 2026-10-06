@@ -114,8 +114,14 @@ describe("PlayerClient (004 AC-1, AC-4, AC-16)", () => {
     expect(JSON.stringify(a)).not.toContain("bcbits");
     expect(client.albumOf(cur)).toBe(a);
     expect(client.releaseUrl("t11")).toBe("https://band.bandcamp.com/album/lp");
+    // The worker learns the album too (bug 2026-10-06): fresh streams with the load, none from the cache.
+    const told = port.last<{ type: string; current: Current; streams?: Array<{ trackId: number }> }>("album");
+    expect(told.current.storyKey).toBe("t11"); expect(told.current.tracks.map((x) => x.trackId)).toEqual([10, 11, 12]);
+    expect(told.streams!.map((x) => x.trackId)).toEqual([10, 11, 12]);
     await client.loadAlbum(cur);
     expect(fetcher).toHaveBeenCalledTimes(1); // cached for the page session
+    expect(port.sent.filter((m) => (m as { type: string }).type === "album").length).toBe(2);
+    expect(port.last<{ streams?: unknown }>("album").streams).toBeUndefined();
     await client.playIn(cur, 12);
     expect(fetcher).toHaveBeenCalledTimes(2); // fresh streams for the play
     const m = port.last<{ type: string; current: Current; streams: Array<{ trackId: number }>; startTrackId: number }>("playIn");

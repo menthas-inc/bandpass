@@ -208,6 +208,32 @@ describe("PlayerWorker (004)", () => {
     expect(off.last<{ stream: { trackId: number } }>("load")!.stream.trackId).toBe(11);
     expect(worker.view().queue.map((q) => q.trackId)).toEqual([12, 50]);
   });
+  it("a single track's album arriving after the drawer opened queues its rest; with the drawer closed nothing; the next single track with the drawer open gets its rest once its album is known (bug 2026-10-06)", async () => {
+    // A feed track: the worker knows one track until the page loads its album.
+    feed.receive({ type: "play", fanId: 1, run: [runItem("t11", "t", 11, 11), runItem("t21", "t", 21, 21)], cursor: 0, current: { ...current(11, "t11"), releaseType: "t" }, streams: [stream(11)] });
+    await tick();
+    feed.receive({ type: "command", command: { command: "expand", on: true } });
+    await tick();
+    expect(worker.view().queue).toEqual([]);
+    feed.receive({ type: "album", current: current(11, "t11", [track(10, 1), track(11, 2), track(12, 3)]), streams: [stream(10), stream(12)] });
+    await tick();
+    expect(worker.view().queue.map((q) => q.trackId)).toEqual([12]);
+    off.receive({ type: "ended" });
+    await tick();
+    expect(off.last<{ stream: { trackId: number } }>("load")!.stream.trackId).toBe(12); // the album, not the next feed story
+    expect(worker.view().current?.storyKey).toBe("t11");
+    // The drawer closed: an album that lands now queues nothing.
+    feed.receive({ type: "command", command: { command: "expand", on: false } });
+    feed.receive({ type: "play", fanId: 1, run: [runItem("t21", "t", 21, 21)], cursor: 0, current: { ...current(21, "t21"), albumId: 901, releaseType: "t" }, streams: [stream(21)] });
+    await tick();
+    feed.receive({ type: "album", current: { ...current(21, "t21", [{ ...track(21, 1), albumId: 901 }, { ...track(22, 2), albumId: 901 }]), albumId: 901 } });
+    await tick();
+    expect(worker.view().queue).toEqual([]);
+    // Open again: the known album's rest is queued at once.
+    feed.receive({ type: "command", command: { command: "expand", on: true } });
+    await tick();
+    expect(worker.view().queue.map((q) => q.trackId)).toEqual([22]);
+  });
   it("restores a saved record paused, marks it restored, and asks the feed for a fresh stream on resume (AC-10)", async () => {
     await fakeBrowser.storage.local.set({ [PLAYER_KEY]: { version: 1, fanId: 1, run: { items: [runItem("t1", "t", 1, 1)], cursor: 0 }, queue: [], current: current(1, "t1"), position: 33, playing: true, restored: false, updatedAt: 1 } });
     const w2 = new PlayerWorker({ ownId: OWN, ensureOffscreen: ensure, closeOffscreen: close });

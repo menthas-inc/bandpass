@@ -178,6 +178,8 @@ export const FeedToWorker = z.discriminatedUnion("type", [
   z.object({ type: z.literal("item"), key: StoryKey, current: Current, streams: z.array(Stream).check(z.maxLength(100)), startTrackId: Id }),
   /** A track pressed in a single track's album drawer (2026-09-09): the album's release replaces the current under the same story key; the run and its cursor stay. */
   z.object({ type: z.literal("playIn"), current: Current, streams: z.array(Stream).check(z.maxLength(100)), startTrackId: Id }),
+  /** A single track's album, loaded for the drawer (bug 2026-10-06): the worker learns its tracks so the open drawer can queue the rest; no play. Streams only when freshly fetched. */
+  z.object({ type: z.literal("album"), current: Current, streams: z.optional(z.array(Stream).check(z.maxLength(100))) }),
   z.object({ type: z.literal("itemFailed"), key: StoryKey, reason: z.union([z.literal("not-streamable"), z.literal("failed")]) }),
   z.object({ type: z.literal("command"), command: PlayerCommand }),
   z.object({ type: z.literal("hostPlaying") }),

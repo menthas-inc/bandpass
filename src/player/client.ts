@@ -53,11 +53,12 @@ export class PlayerClient {
 
   /** Loads a single track's album for the drawer, once per page session: the person opened it, so the lease's preempting path and no scheduler task. */
   loadAlbum(c: Current): Promise<Current | null> {
-    const cached = this.albumOf(c); if (cached) return Promise.resolve(cached);
+    // The worker learns the album too (bug 2026-10-06): an open drawer queues the rest from it; fresh streams go with a load, none from the cache.
+    const cached = this.albumOf(c); if (cached) { this.send({ type: "album", current: cached }); return Promise.resolve(cached); }
     if (!c.albumId) return Promise.resolve(null);
     const pending = this.albumLoads.get(c.albumId); if (pending) return pending;
     const load = this.albumRelease(c, c.trackId)
-      .then((built) => { if (built) this.albums.set(c.albumId, built.current); return built?.current ?? null; })
+      .then((built) => { if (built) { this.albums.set(c.albumId, built.current); this.send({ type: "album", current: built.current, streams: built.streams }); } return built?.current ?? null; })
       .finally(() => this.albumLoads.delete(c.albumId));
     this.albumLoads.set(c.albumId, load);
     return load;
