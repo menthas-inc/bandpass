@@ -244,8 +244,13 @@ export class PlayerWorker {
       }
       case "playedSeen": {
         const c = this.record?.current;
-        if (c && this.record) await markSeen(this.record.fanId, c.storyKey, Math.floor(this.now() / 1000)).catch(() => undefined);
-        if (c && this.record) this.recommend?.track({ kind: "seen", key: c.storyKey, fanId: this.record.fanId });
+        if (!c || !this.record) return;
+        const at = Math.floor(this.now() / 1000);
+        await markSeen(this.record.fanId, c.storyKey, at).catch(() => undefined);
+        // The track's own story too (bug 2026-10-06): heard from an album's drawer, it is heard in the feed as well, whatever played it.
+        const own = `t${c.trackId}`;
+        if (own !== c.storyKey) await markSeen(this.record.fanId, own, at).catch(() => undefined);
+        this.recommend?.track({ kind: "seen", key: c.storyKey, fanId: this.record.fanId });
         return;
       }
       case "mediaKey": return this.command({ command: m.command } as PlayerCommand);

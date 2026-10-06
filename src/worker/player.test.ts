@@ -258,6 +258,15 @@ describe("PlayerWorker (004)", () => {
     const seen = (await fakeBrowser.storage.local.get("seen:7"))["seen:7"] as { keys: Record<string, number> };
     expect(seen.keys.t1).toBeDefined();
     await worker.stop();
+  });
+  it("a track heard inside an album marks its own story heard too, whatever played it (bug 2026-10-06: the drawer's track stayed in the feed under Unheard only)", async () => {
+    // An album story plays its second track from the drawer; that track is also a story of its own in the feed.
+    feed.receive({ type: "play", fanId: 7, run: [runItem("a900", "a", 900, 10), runItem("t11", "t", 11, 11)], cursor: 0, current: current(11, "a900", [track(10, 1), track(11, 2)]), streams: [stream(10), stream(11)] });
+    await tick();
+    off.receive({ type: "playedSeen" }); await tick();
+    const seen = (await fakeBrowser.storage.local.get("seen:7"))["seen:7"] as { keys: Record<string, number> };
+    expect(seen.keys.a900).toBeDefined(); expect(seen.keys.t11).toBeDefined();
+    await worker.stop();
     expect(off.types().at(-1)).toBe("unload");
     expect(close).toHaveBeenCalled();
     const rec = (await fakeBrowser.storage.local.get(PLAYER_KEY))[PLAYER_KEY] as { playing: boolean; current: unknown };
