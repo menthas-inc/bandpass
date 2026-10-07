@@ -198,7 +198,7 @@ function bandModel(s0: Snapshot, g: Graph, seedKeys: string[], exclude: Set<stri
   let walkMax = 0; for (const v of walkScore.values()) if (v > walkMax) walkMax = v;
   // Which of the person's items carry each tag, so the tags form counts distinct items (UX review 2026-09-14).
   const ownedByTag = new Map<string, Set<string>>(); for (const k of [...s.owned, ...s.wished]) for (const t of new Set(s.tags?.[k] ?? [])) { const set = ownedByTag.get(t) ?? new Set<string>(); set.add(k); ownedByTag.set(t, set); }
-  const scored: Array<{ key: string; score: number; bandId: number; via: number | null; tagItems: number }> = [];
+  let scored: Array<{ key: string; score: number; bandId: number; via: number | null; tagItems: number }> = [];
   for (const [key, c] of candidates) {
     let score = bandW.get(c.bandId) ?? 0;
     const label = s.labels?.[key]; if (label) score += labelW.get(label) ?? 0;
@@ -211,6 +211,22 @@ function bandModel(s0: Snapshot, g: Graph, seedKeys: string[], exclude: Set<stri
     if (score > 0) scored.push({ key, score, bandId: c.bandId, via: c.via, tagItems });
   }
   scored.sort((a, b) => b.score - a.score || (a.key < b.key ? -1 : 1));
+  // An album and one of its tracks are one record to the person (2026-10-07: the same art twice on the page): a track whose
+  // album is in the list, same band and same art, goes, and the album takes the better of the two scores.
+  const artOf = (key: string): number => s.items[key]?.artId || 0;
+  const albumAt = new Map<string, number>();
+  scored.forEach((x, i) => { if (x.key.startsWith("a")) { const art = artOf(x.key); if (art && !albumAt.has(`${x.bandId}:${art}`)) albumAt.set(`${x.bandId}:${art}`, i); } });
+  if (albumAt.size) {
+    const drop = new Set<number>();
+    scored.forEach((x, i) => {
+      if (!x.key.startsWith("t")) return;
+      const art = artOf(x.key); const ai = art ? albumAt.get(`${x.bandId}:${art}`) : undefined;
+      if (ai === undefined) return;
+      const album = scored[ai]!; if (x.score > album.score) album.score = x.score;
+      drop.add(i);
+    });
+    if (drop.size) { scored = scored.filter((_, i) => !drop.has(i)); scored.sort((a, b) => b.score - a.score || (a.key < b.key ? -1 : 1)); }
+  }
   // Variety, page by page (2026-09-15): each page of twenty carries at most three from one band, one label or one fan's page;
   // what a page turns away waits for the next, by score, so no page anywhere is one band's discography.
   const ordered: typeof scored = [];

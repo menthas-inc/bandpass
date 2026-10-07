@@ -267,6 +267,17 @@ describe("010: the band model", () => {
     for (const k of owned) l.items[k] = bitem(k, 900 + Number(k.slice(2)));
     expect(generate(l, base, { now: NOW, seed: 1 }).score).toMatchObject({ heldOut: 1, recovered: 0 });
   });
+  it("M9: an album and one of its tracks, same band and same art, are one card: the track goes and the album takes the better score (2026-10-07: the same art twice on the page)", () => {
+    const s = bands();
+    s.fans[0]!.items.push({ key: "t310", month: 202609 }, { key: "a310", month: 202609 });
+    s.items.t310 = { ...bitem("t310", 30), type: "t", artId: 7 }; s.items.a310 = { ...bitem("a310", 30), artId: 7 };
+    s.items.t320 = { ...bitem("t320", 30), type: "t", artId: 8 }; s.fans[0]!.items.push({ key: "t320", month: 202609 }); // a track with no album in the list stays
+    const r = generate(s, base, { now: NOW, seed: 1 });
+    const keys = r.releases.map((x) => x.key);
+    expect(keys).toContain("a310"); expect(keys).not.toContain("t310"); expect(keys).toContain("t320");
+    const track = generate({ ...s, items: { ...s.items, a310: undefined as never } }, base, { now: NOW, seed: 1 }).releases.find((x) => x.key === "t310");
+    expect(r.releases.find((x) => x.key === "a310")!.score).toBeGreaterThanOrEqual(track?.score ?? 0);
+  });
   it("M8: a sparse collection (ten items, no shared item with any fan, one cached discography) still yields recommendations with reasons", () => {
     const owned = Array.from({ length: 10 }, (_, i) => `a8${i}`);
     const s = bands({ owned, purchasedAt: {}, bandIds: Object.fromEntries(owned.map((k) => [k, 80])), buyers: {}, fans: [], items: Object.fromEntries(owned.map((k) => [k, bitem(k, 80)])), bands: { 80: band(80, Array.from({ length: 20 }, (_, i) => `a8${i + 10}`)) } });
