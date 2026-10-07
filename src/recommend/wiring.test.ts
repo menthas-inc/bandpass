@@ -106,6 +106,11 @@ describe("startRecommend", () => {
     sentinelCb!();
     await vi.waitFor(() => expect(buttons(/not for me/i).length).toBe(33), { timeout: 4_000 });
     expect(text()).toContain("That's all Bandpass can rank for now");
+    // A result that lands while the person is reading (the stale build on open finishes minutes later) keeps the pages read: the list
+    // must not collapse to its first page under them (the person, 2026-10-07: "the first page again").
+    await fakeBrowser.storage.local.set({ "recommend:result:9": { ...result(), generatedAt: NOW + 1 } });
+    await new Promise((r) => setTimeout(r, 50));
+    await waitFor(() => expect(buttons(/not for me/i).length).toBe(33));
   });
   it("Unheard only keeps the playing card until play moves on, as the feed does (the person, 2026-10-07)", async () => {
     playingKey = "a3"; // a3 is seen

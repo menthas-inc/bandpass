@@ -483,7 +483,9 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     if (record) panelSettings = record.settings;
     negatives = await readNegatives(d.fanId);
     loaded = true;
-    page = 1; render(); askReleases(); void loadReleases();
+    // The pages read stay (2026-10-07): a build that finishes while the person is deep in the list must not collapse it to the first
+    // page under them. Build pressed and a filter change reset the page themselves.
+    render(); askReleases(); void loadReleases();
   };
   cleanups.push(onResultChanged(d.fanId, () => { void reload(); }));
   cleanups.push(d.client.onState((s) => {
