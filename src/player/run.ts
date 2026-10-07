@@ -39,7 +39,7 @@ export function buildRun(cards: StoryCard[], pressed: StoryCard, cap = 800, opts
 export function toCurrent(storyKey: string, release: ReleaseStreams, startTrackId: number, fallback: { title: string; artist: string; artId: number }): { current: Current; streams: Stream[]; startTrackId: number } | null {
   // The card's artist is what Bandcamp prints ("by Mata Disk"); the release call's `tralbum_artist` can be the label account.
   const artist = fallback.artist || release.artist;
-  const tracks: QueueItem[] = release.tracks.map((t) => ({ trackId: t.id, albumId: release.albumId, bandId: release.bandId, title: t.title, artist, artId: release.artId || fallback.artId, duration: t.duration, num: t.num, ...(t.price !== undefined ? { price: t.price } : {}) })).slice(0, 100);
+  const tracks: QueueItem[] = release.tracks.map((t) => ({ trackId: t.id, albumId: release.albumId, bandId: release.bandId, title: t.title, artist, artId: release.artId || fallback.artId, duration: t.duration, num: t.num, ...(t.price !== undefined ? { price: t.price } : {}), ...(t.url ? {} : { streamable: false }) })).slice(0, 100);
   const streams: Stream[] = release.tracks.filter((t) => t.url).map((t) => ({ trackId: t.id, url: t.url! }));
   const hasStream = (t: QueueItem) => streams.some((s) => s.trackId === t.trackId);
   const asked = tracks.find((t) => t.trackId === startTrackId);

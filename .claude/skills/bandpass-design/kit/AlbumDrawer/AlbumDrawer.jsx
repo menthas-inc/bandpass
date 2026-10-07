@@ -14,15 +14,18 @@ function Btn({ children, onClick, solid, pending, pressed }) {
     }}>{children}</button>;
 }
 
+/* A track Bandcamp streams no audio for (a pre-order's, an unavailable one) is drawn faded, named "<title> can't be played",
+   and its press does nothing; its heart and cart stay as they are (the person, 2026-10-07). */
 function Track({ t, current, onPlay, cart, wish }) {
   const [h, setH] = React.useState(false);
   const [hc, setHc] = React.useState(false);
   const [hw, setHw] = React.useState(false);
+  const off = t.streamable === false;
   return (
     <div onMouseEnter={() => setH(true)} onMouseLeave={() => setH(false)}
-      style={{ display: 'flex', alignItems: 'center', borderTop: `1px solid ${BP.ruleInk}`, background: current ? BP.passband : (h ? 'rgba(186,117,23,0.14)' : 'transparent') }}>
-      <button type="button" onClick={onPlay} aria-current={current ? 'true' : undefined} aria-label={`Play ${t.title || 'track'}`}
-        style={{ flexGrow: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 11, padding: '6px 0', minHeight: 44, border: 0, background: 'transparent', cursor: 'pointer', color: 'inherit', font: 'inherit', textAlign: 'left' }}>
+      style={{ display: 'flex', alignItems: 'center', borderTop: `1px solid ${BP.ruleInk}`, background: current ? BP.passband : (h && !off ? 'rgba(186,117,23,0.14)' : 'transparent') }}>
+      <button type="button" onClick={off ? undefined : onPlay} aria-current={current ? 'true' : undefined} aria-label={off ? `${t.title || 'Track'} can't be played` : `Play ${t.title || 'track'}`} aria-disabled={off ? 'true' : undefined}
+        style={{ flexGrow: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 11, padding: '6px 0', minHeight: 44, border: 0, background: 'transparent', cursor: off ? 'default' : 'pointer', color: 'inherit', font: 'inherit', textAlign: 'left', opacity: off ? 0.4 : 1 }}>
         <span style={{ ...numeric, width: 18, paddingLeft: 4, color: current ? BP.ochreLight : BP.onInk, textAlign: 'right' }}>{t.n}</span>
         <span style={{ flexGrow: 1, minWidth: 0, font: `${current ? 500 : 400} 13px/1.35 ${BP.ui}`, color: BP.paper, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.title}</span>
         <span style={{ ...numeric, paddingRight: 4, color: current ? BP.paper : BP.onInk }}>{fmt(t.duration)}</span>

@@ -34,7 +34,7 @@ const StreamUrl = z.string().check(z.regex(/^https:\/\/([a-z0-9-]+\.bcbits\.com\
 export const Stream = z.object({ trackId: Id, url: StreamUrl });
 export type Stream = z.infer<typeof Stream>;
 
-export const QueueItem = z.object({ trackId: Id, albumId: Id, bandId: Id, title: Short, artist: Short, artId: Id, duration: z.number().check(z.minimum(0)), num: Id, /** The track's own price, for the cart button (2026-09-08). */ price: z.optional(z.number().check(z.minimum(0))), /** Queued by the album drawer being open, not by the person (2026-09-14): dropped when it closes. */ auto: z.optional(z.boolean()) });
+export const QueueItem = z.object({ trackId: Id, albumId: Id, bandId: Id, title: Short, artist: Short, artId: Id, duration: z.number().check(z.minimum(0)), num: Id, /** False when Bandcamp streams no audio for it (a pre-order's, an unavailable one): the drawer draws it disabled (2026-10-07). */ streamable: z.optional(z.boolean()), /** The track's own price, for the cart button (2026-09-08). */ price: z.optional(z.number().check(z.minimum(0))), /** Queued by the album drawer being open, not by the person (2026-09-14): dropped when it closes. */ auto: z.optional(z.boolean()) });
 export type QueueItem = z.infer<typeof QueueItem>;
 
 export const RunItem = z.object({ key: z.string().check(z.regex(/^[at]\d{1,16}$/)), type: ItemType, id: Id, bandId: Id, featuredTrackId: Id, title: Short, artist: Short, artId: Id });

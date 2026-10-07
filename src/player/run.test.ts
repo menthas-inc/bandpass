@@ -39,6 +39,7 @@ describe("run (004 AC-4)", () => {
     expect(built.current.album).toBe("Album");
     expect(built.current.tracks.length).toBe(3);
     expect(built.streams.map((s) => s.trackId)).toEqual([10, 11]);
+    expect(built.current.tracks.map((t) => t.streamable)).toEqual([undefined, undefined, false]); // the one without a stream is marked for the drawer (the person, 2026-10-07)
     expect(JSON.stringify(built.current)).not.toContain("bcbits");
     expect(toCurrent("a900", release(), 12, { title: "t", artist: "a", artId: 0 })!.current.trackId).toBe(10); // falls to the first streamable
     expect(toCurrent("a900", release({ tracks: [{ id: 12, num: 1, title: "x", duration: 1, streamable: false, url: null }] }), 12, { title: "t", artist: "a", artId: 0 })).toBeNull();

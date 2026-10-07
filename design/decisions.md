@@ -5,6 +5,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 ## Format
 
 ```markdown
+### 2026-10-07 · A track with no audio is disabled in the album drawer
+**Surface:** Host page (the player's album drawer)
+**Was:** Every track row read "Play <title>" and a press on one Bandcamp does not stream skipped it with a note.
+**Is:** A track without a stream (a pre-order's, an unavailable one) is faded at 40 %, named "<title> can't be played", aria-disabled, no hover fill, and its press does nothing; its heart and cart stay.
+**Why:** The person's ask, 2026-10-07: a row that cannot play should not invite the press.
+**Design system impact:** `AlbumDrawer` (`AlbumDrawer.jsx`, `.d.ts`: `tracks[].streamable`); none to the brand.
+
 ### 2026-10-07 · The order rows run both ways
 **Surface:** Host page (the feed rail's Order section, the receipt)
 **Was:** Five orders, one direction each: newest, most supporters, newest release.

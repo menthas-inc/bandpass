@@ -1,7 +1,8 @@
 export interface AlbumDrawerProps {
   album?: { title?: string; artist?: string; label?: string; year?: number | string; artUrl?: string };
   /** `price` is the track's own (the minimum when name-your-price); a row without one gets no cart button (2026-09-08). */
-  tracks?: Array<{ id?: number | string; n?: number; title?: string; duration?: number; price?: number }>;
+  /** `streamable: false` (2026-10-07): Bandcamp streams no audio for it; the row is faded, named "<title> can't be played", and its press does nothing. */
+  tracks?: Array<{ id?: number | string; n?: number; title?: string; duration?: number; price?: number; streamable?: boolean }>;
   /** ISO code for the track prices. */
   currency?: string;
   /** Track ids already in the cart: their button is filled and pressed. */

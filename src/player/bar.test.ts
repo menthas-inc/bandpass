@@ -75,6 +75,13 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
     await new Promise((r) => setTimeout(r, 0));
     (sr.querySelector("#bp-drawer [aria-label='Play Two']") as HTMLElement).click();
     expect(deps.onCommand).toHaveBeenCalledWith({ command: "playTrack", trackId: 2 });
+    // A track Bandcamp does not stream (a pre-order's, an unavailable one) is drawn disabled and its press does nothing (the person, 2026-10-07).
+    const v3 = view(); v3.current!.tracks = [...v3.current!.tracks, { trackId: 3, albumId: 9, bandId: 2, title: "Three", artist: "Band", artId: 5, duration: 80, num: 3, streamable: false }];
+    bar.render(v3);
+    const off = sr.querySelector("#bp-drawer [aria-label=\"Three can't be played\"]") as HTMLElement;
+    expect(off).not.toBeNull(); expect(off.getAttribute("aria-disabled")).toBe("true");
+    const calls = (deps.onCommand as ReturnType<typeof vi.fn>).mock.calls.length; off.click();
+    expect((deps.onCommand as ReturnType<typeof vi.fn>).mock.calls.length).toBe(calls);
     // No Queue all (the person, 2026-09-14): the first track pressed queues the rest. A heart per row wishlists that track (Bandcamp keeps a track under its own key, probed live 2026-09-14).
     expect(Array.from(sr.querySelectorAll("button")).find((b) => b.textContent === "Queue all")).toBeUndefined();
     expect(deps.onDrawerChange).toHaveBeenLastCalledWith("album");
