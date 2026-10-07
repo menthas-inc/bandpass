@@ -42,9 +42,11 @@ describe("storage hygiene after a session (002 AC-8, AC-15; 003 AC-18)", () => {
     const page = parseFeedUpdates({ ...fu, fan_info: Object.fromEntries(Object.entries(fu.fan_info).map(([k, v]) => [k, { ...(v as object), name: "DISTINCTIVE FAN", username: "distinctive_fan" }])), stories: { ...fu.stories, entries: fu.stories.entries.map((e: object) => ({ ...e, item_title: "DISTINCTIVE TITLE", item_url: "https://x.bandcamp.com/track/distinctive", band_name: "DISTINCTIVE BAND" })) } });
     if (!page.ok) throw new Error("feed page failed");
     // The real walk, one page then the end, over the DISTINCTIVE page.
-    const nowS = Math.floor(Date.now() / 1000);
+    // Anchored to the fixture's own newest story, not the clock: by the real clock the captured page falls out of any range (2026-10-07).
+    const nowS = page.value.newest || Math.floor(Date.now() / 1000);
     let calls = 0;
-    const walked = await walk({ fanId: 1, holder: "t", untilSeconds: nowS - 86_400 * 30, daysAsked: 30, newestOnPage: nowS, fetchPage: async () => (calls++ === 0 ? page : { ok: true, value: { stories: [], oldest: 0, newest: 0, end: true } }), isVisible: () => true });
+    let clock = (nowS + 60) * 1000; // the fixture's own day, advancing ten seconds a look so the pacing never waits on the real clock
+    const walked = await walk({ fanId: 1, holder: "t", untilSeconds: nowS - 86_400 * 30, daysAsked: 30, newestOnPage: nowS, now: () => (clock += 10_000), fetchPage: async () => (calls++ === 0 ? page : { ok: true, value: { stories: [], oldest: 0, newest: 0, end: true } }), isVisible: () => true });
     expect(walked.stopped).toBe("end");
     expect(walked.walk.stories.length).toBeGreaterThan(0);
     // 010: a label's discography through the band adapter and store; its names and titles may live under `band:` alone.

@@ -30,7 +30,7 @@ describe("releaseCache", () => {
     expect(keys).toContain("a0");
     expect(keys).not.toContain("a1");
     expect(keys).toContain("a9999");
-  });
+  }, 30_000); // two thousand writes through the fake storage: past 5 s under a parallel run
 
   it("keeps the release's price, currency, purchasable flag and the tracks' prices across a write and a read (005)", async () => {
     const r: Release = { ...rel(7), price: 9.5, currency: "EUR", purchasable: false, tracks: [{ id: 1, title: "t", duration: 100, num: 1, price: 1.5 }] };
