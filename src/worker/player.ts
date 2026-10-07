@@ -370,6 +370,8 @@ export class PlayerWorker {
       this.lastLoaded = null;
       return this.playItem(back);
     }
+    // Next passes over queued tracks with no audio without asking for them.
+    while (dir === 1 && r.queue.length && r.queue[0]!.streamable === false) r.queue = r.queue.slice(1);
     if (dir === 1 && r.queue.length) {
       const item = r.queue[0]!; r.queue = r.queue.slice(1);
       // A track of the current release, or of one that was current earlier, plays in its album from memory; anything else as a queued track.
@@ -407,7 +409,8 @@ export class PlayerWorker {
     const tracks = c.tracks.length > 1 ? c.tracks : this.albums.get(c.albumId) ?? c.tracks;
     const at = tracks.findIndex((t) => t.trackId === c.trackId);
     if (at < 0) return;
-    const rest = tracks.slice(at + 1).map((t) => (auto ? { ...t, auto: true } : t));
+    // A track Bandcamp streams no audio for is never queued (the person, 2026-10-07): trying it fails, and a run of them stopped the player.
+    const rest = tracks.slice(at + 1).filter((t) => t.streamable !== false).map((t) => (auto ? { ...t, auto: true } : t));
     r.queue = [...rest, ...r.queue.filter((q) => q.albumId !== c.albumId)].slice(0, 200);
   }
 

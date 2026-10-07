@@ -208,6 +208,20 @@ describe("PlayerWorker (004)", () => {
     expect(off.last<{ stream: { trackId: number } }>("load")!.stream.trackId).toBe(11);
     expect(worker.view().queue.map((q) => q.trackId)).toEqual([12, 50]);
   });
+  it("tracks Bandcamp does not stream are never queued by the album's rest and are passed over by Next, so a run of them cannot stop the player (the person, 2026-10-07)", async () => {
+    const album = current(10, "a900", [track(10, 1), { ...track(11, 2), streamable: false }, { ...track(12, 3), streamable: false }, track(13, 4)]);
+    feed.receive({ type: "play", fanId: 1, run: [runItem("a900", "a", 900, 10)], cursor: 0, current: album, streams: [stream(10), stream(13)] }); await tick();
+    feed.receive({ type: "command", command: { command: "expand", on: true } }); await tick();
+    expect(worker.view().queue.map((q) => q.trackId)).toEqual([13]);
+    // Queued by hand all the same: Next passes over it without asking for a stream.
+    feed.receive({ type: "command", command: { command: "queue", item: { ...track(50), albumId: 1, streamable: false } } });
+    feed.receive({ type: "command", command: { command: "queue", item: { ...track(51), albumId: 1 } } }); await tick();
+    off.receive({ type: "ended" }); await tick();
+    expect(off.last<{ stream: { trackId: number } }>("load")!.stream.trackId).toBe(13);
+    off.receive({ type: "ended" }); await tick();
+    expect(feed.last<{ startTrackId: number }>("needItem")!.startTrackId).toBe(51); // 50 skipped, never asked
+    expect(worker.view().note).toBeNull();
+  });
   it("a single track's album arriving after the drawer opened queues its rest; with the drawer closed nothing; the next single track with the drawer open gets its rest once its album is known (bug 2026-10-06)", async () => {
     // A feed track: the worker knows one track until the page loads its album.
     feed.receive({ type: "play", fanId: 1, run: [runItem("t11", "t", 11, 11), runItem("t21", "t", 21, 21)], cursor: 0, current: { ...current(11, "t11"), releaseType: "t" }, streams: [stream(11)] });
