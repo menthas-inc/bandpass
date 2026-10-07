@@ -165,7 +165,8 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   };
   const passes = (r: Rel): boolean => {
     if (!r.item || negatives.items.includes(r.key)) return false;
-    if (ui.unheard && seen[r.key] !== undefined) return false;
+    // The playing card stays until play moves on, as the feed's rule (the person, 2026-10-07); the playing-change listener re-renders.
+    if (ui.unheard && seen[r.key] !== undefined && r.key !== playingNow()) return false;
     if (ui.albumsOnly && r.item.type !== "a") return false;
     if (ui.newToMe && !newToMe(r)) return false;
     if (ui.purchasable) { const rel = releases.get(r.key); if (rel && rel.purchasable === false) return false; }

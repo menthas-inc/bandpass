@@ -107,6 +107,17 @@ describe("startRecommend", () => {
     await vi.waitFor(() => expect(buttons(/not for me/i).length).toBe(33), { timeout: 4_000 });
     expect(text()).toContain("That's all Bandpass can rank for now");
   });
+  it("Unheard only keeps the playing card until play moves on, as the feed does (the person, 2026-10-07)", async () => {
+    playingKey = "a3"; // a3 is seen
+    handle = startRecommend(deps);
+    await waitFor(() => expect(host()).not.toBeNull());
+    handle.rail().onNewOnly(true);
+    await waitFor(async () => expect((await fakeBrowser.storage.local.get("recommend:ui:9"))["recommend:ui:9"]).toMatchObject({ unheard: true }));
+    await waitFor(() => expect(handle!.rail().newOnly).toBe(true));
+    expect(text()).toContain("Title 3"); // playing: stays
+    playingKey = "a1"; viewChanged();
+    await waitFor(() => expect(text()).not.toContain("Title 3")); // play moved on: hidden
+  });
   it("Unheard only, Purchasable and Albums only filter the list and persist; the feed tab restores Bandcamp's list exactly and the slice reverts", async () => {
     list().style.display = "block";
     handle = startRecommend(deps);
