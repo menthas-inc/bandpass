@@ -489,6 +489,19 @@ describe("the queue is a list with a cursor (2026-09-09): previous walks back th
     expect(worker.view().current?.trackId).toBe(21);
     expect(worker.view().history.map((h) => h.trackId)).toEqual([10, 11, 20]);
   });
+  it("a press on an upcoming run card passes over what was queued above it: the queue joins the past and Next follows the run (the person, 2026-10-07)", async () => {
+    const run = [1, 2, 3, 4].map((n) => runItem(`t${n}`, "t", n, n));
+    feed.receive({ type: "play", fanId: 1, run, cursor: 0, current: current(1, "t1"), streams: [stream(1)] }); await tick();
+    feed.receive({ type: "command", command: { command: "queue", item: { ...track(50), albumId: 1 } } });
+    feed.receive({ type: "command", command: { command: "queue", item: { ...track(51), albumId: 1 } } }); await tick();
+    expect(worker.view().queue.map((q) => q.trackId)).toEqual([50, 51]);
+    feed.receive({ type: "command", command: { command: "playRun", key: "t3" } }); await tick();
+    feed.receive({ type: "item", key: "t3", current: current(3, "t3"), streams: [stream(3)], startTrackId: 3 }); await tick();
+    expect(worker.view().queue).toEqual([]); // the two queued tracks were above the pressed card: skipped
+    expect(worker.view().history.map((h) => h.trackId)).toEqual([1, 50, 51]);
+    off.receive({ type: "ended" }); await tick();
+    expect(feed.last<{ key: string }>("needItem")!.key).toBe("t4"); // the run, not the skipped queue
+  });
   it("a jump to the fifth queued track advances the queue past the four before it: they join the past, the rest of the queue stays; previous then returns to the skipped one", async () => {
     feed.receive({ type: "play", fanId: 1, run: [runItem("a900", "a", 900, 1)], cursor: 0, current: current(1, "a900", [1, 2, 3, 4, 5, 6].map((n) => t(n, n))), streams: [1, 2, 3, 4, 5, 6].map(stream), expand: true }); await tick();
     expect(worker.view().queue.map((q) => q.trackId)).toEqual([2, 3, 4, 5, 6]);

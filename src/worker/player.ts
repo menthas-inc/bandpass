@@ -302,6 +302,10 @@ export class PlayerWorker {
         if (!r?.run) return;
         const idx = r.run.items.findIndex((it, i) => i !== r.run!.cursor && it.key === c.key); if (idx < 0) return;
         const item = r.run.items[idx]!;
+        // The list reads queue first, then the run: a press this far down passes over everything queued, which joins the past like a
+        // jump within the queue does (the person, 2026-10-07: the skipped ones still played next).
+        r.history = [...(r.history ?? []), ...(r.current ? [this.asQueueItem(r.current)] : []), ...r.queue].slice(-20);
+        r.queue = []; this.lastLoaded = null;
         r.run = { ...r.run, cursor: idx }; this.detour = null; this.note = null;
         return this.askFor(item.key, item, item.featuredTrackId);
       }
