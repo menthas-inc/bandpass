@@ -5,6 +5,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 ## Format
 
 ```markdown
+### 2026-10-07 · The order rows run both ways
+**Surface:** Host page (the feed rail's Order section, the receipt)
+**Was:** Five orders, one direction each: newest, most supporters, newest release.
+**Is:** The chosen order row carries a small ochre arrow after its label (down in the order's own direction, up reversed) and its accessible name says the direction ("Supporters, fewest first"); pressing the chosen row again flips it; the receipt reads "Reordered by fewest supporters first". Not stored: every load starts the order's own way.
+**Why:** The person's ask, 2026-10-07: to see the least supported and the oldest releases without a separate control; the press-again gesture keeps the section five rows.
+**Design system impact:** `FilterRail` (`FilterRail.jsx`, `.d.ts`: `orderReversed`, `orders[].names`; `Opt` gains `name` and `arrow`); none to the brand.
+
 ### 2026-09-15 (evening) · The fan card's list: ten rows, its own heart and cart per row, the glyph after the title
 **Surface:** Host page (the recommendations tab's person cards, the player's album drawer); the popup
 **Was:** The whole list of a fan's purchases at full height; the album glyph between the number and the title, so the titles did not align; a row played and nothing else; the popup carried "Off, a price picker opens beside every cart control" under Buy at the minimum.

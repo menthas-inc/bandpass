@@ -3,8 +3,11 @@ export interface FilterRailProps {
   width?: number;
   /** Viewport-bounded height; the middle scrolls, header and footer stay. */
   maxHeight?: number | string;
-  orders?: Array<{ id: string; label: string; count?: number | string }>;
+  /** `names` (2026-10-07): the chosen row's accessible name in each direction, e.g. "Supporters, most first" / "Supporters, fewest first". */
+  orders?: Array<{ id: string; label: string; count?: number | string; names?: { forward: string; reversed: string } }>;
   order?: string;
+  /** The chosen order runs the other way (2026-10-07): the row shows an up arrow and its reversed name. Pressing the chosen order again asks `onOrder` with the same id; the caller flips. */
+  orderReversed?: boolean;
   ranges?: Array<{ id: string; label: string }>;
   range?: string;
   /** The story filters (not owned, purchasable, albums only). Switch rows in the top block with Unheard only, one per row; `count` is how many cards the filter alone would keep (since 2026-09-09; was an "Only show" section of options). */

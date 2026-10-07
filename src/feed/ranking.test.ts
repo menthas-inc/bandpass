@@ -46,6 +46,12 @@ describe("rank (003 AC-9, AC-10, AC-11)", () => {
   it("supporters orders by the count, ties by position", () => {
     expect(ids(rank(cards, data, sel({ order: "supporters" }), ctx()).ordered)).toEqual(["c1", "c3", "c2", "c0", "c4"]);
   });
+  it("reversed: the fewest supporters first, ties still by position; release date oldest first with unknown dates still last; newest becomes oldest first (the person, 2026-10-07)", () => {
+    expect(ids(rank(cards, data, sel({ order: "supporters" }), ctx(), { reversed: true }).ordered)).toEqual(["c4", "c0", "c2", "c1", "c3"]);
+    const releaseDates = new Map<string, number>([["a2", NOW - 5_000], ["t3", NOW - 100], ["t4", NOW - 900_000]]);
+    expect(ids(rank(cards, data, sel({ order: "released" }), ctx({ releaseDates, untilSeconds: 0 }), { reversed: true }).ordered)).toEqual(["c4", "c1", "c3", "c2", "c0"]);
+    expect(ids(rank(cards, data, sel({ order: "newest" }), ctx({ untilSeconds: 0 }), { reversed: true }).ordered)).toEqual(["c4", "c3", "c2", "c1", "c0"]);
+  });
   it("fans you follow counts followed fans in the item's list union its album's, unknown lists last", () => {
     const collectors = new Map([
       ["t1", { fanIds: [100, 101, 5], known: true }],

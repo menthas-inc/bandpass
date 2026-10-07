@@ -20,7 +20,7 @@ describe("FilterRail accessibility (003 AC-4)", () => {
     expect(container.querySelectorAll("div[role=button], [tabindex]").length).toBe(0);
     const radios = container.querySelectorAll("button[role=radio]");
     expect(radios.length).toBe(4);
-    expect(container.querySelector("button[role=radio][aria-checked=true]")!.textContent).toBe("Newest first");
+    expect(container.querySelector("button[role=radio][aria-checked=true]")!.textContent!.replace(/[\u2191\u2193]$/, "")).toBe("Newest first"); // the chosen order's direction arrow is aria-hidden (2026-10-07)
     const checks = container.querySelectorAll("button[role=checkbox]");
     expect(checks.length).toBe(1 + 1 + 2 + 1); // new only, filter, two fans, everyone else
     expect(container.querySelectorAll("button[aria-label^='Only ']").length).toBe(2);

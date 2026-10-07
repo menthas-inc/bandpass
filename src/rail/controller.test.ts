@@ -127,6 +127,28 @@ describe("RailController (003 AC-2, AC-3, AC-8, AC-9, AC-15, AC-17)", () => {
     expect(stories(list).map((c) => c.li)).toEqual(before);
     expect(controller.railProps().order).toBe("newest");
   });
+  it("pressing the chosen order again reverses it: dirty, applied by Rebuild with the receipt saying so, never persisted, cleared by Reset (the person, 2026-10-07)", async () => {
+    controller = make();
+    await controller.start();
+    controller.setOrder("supporters"); await tick(); await tick();
+    expect(controller.railProps().orderReversed).toBe(false);
+    controller.setOrder("supporters"); await tick(); await tick();
+    expect(controller.railProps().orderReversed).toBe(true);
+    expect(controller.railProps().dirty).toBe(true);
+    expect(JSON.stringify((await fakeBrowser.storage.local.get("selection:1"))["selection:1"] ?? {})).not.toContain("reversed");
+    const before = stories(list).map((c) => c.li);
+    controller.rebuild();
+    for (let i = 0; i < 20; i++) await tick();
+    const after = stories(list).map((c) => c.li);
+    expect(after[after.length - 1]).toBe(before[before.length - 1]); // most supporters was the last card: reversed, it stays last
+    expect(controller.railProps().dirty).toBe(false);
+    expect(controller.receiptProps()!.orderLabel).toBe("fewest supporters first");
+    controller.setOrder("supporters"); await tick(); await tick();
+    expect(controller.railProps().orderReversed).toBe(false); expect(controller.railProps().dirty).toBe(true);
+    controller.setOrder("supporters"); await tick(); await tick();
+    controller.reset(); await tick(); await tick();
+    expect(controller.railProps().orderReversed).toBe(false); expect(controller.railProps().order).toBe("newest");
+  });
   it("Fans like you (009 AC-20): Rebuild orders by the walk's ranking, the receipt carries the held-out score, and the reasons are exposed", async () => {
     const cards0 = stories(list);
     const similar = vi.fn(async (keys: string[]) => ({ order: [keys[4]!, keys[2]!], reasons: new Map([[keys[4]!, { neighbours: 3, shared: 2 }]]), score: { heldOut: 20, recovered: 4, k: 100 } }));

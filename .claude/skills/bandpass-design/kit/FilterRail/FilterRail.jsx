@@ -15,13 +15,15 @@ const SR_ONLY = { position: 'absolute', width: 1, height: 1, padding: 0, margin:
 function Section({ children }) {
   return <div style={{ padding: '12px 11px 6px', borderTop: RULE() }}><span style={{ ...micro, color: accent().ochre }}>{children}</span></div>;
 }
-function Opt({ children, count, on, onClick, role = 'radio' }) {
+/* `name` replaces the row's accessible name and `arrow` draws after the label (2026-10-07): the chosen order row says and shows
+   which way it runs, and pressing it again flips the direction. */
+function Opt({ children, count, on, onClick, role = 'radio', name, arrow }) {
   const [h, setH] = React.useState(false);
   const pressed = role === 'checkbox' ? { role: 'checkbox', 'aria-checked': !!on } : { role: 'radio', 'aria-checked': !!on };
   return (
-    <button type="button" {...pressed} onClick={onClick} onMouseEnter={() => setH(true)} onMouseLeave={() => setH(false)}
+    <button type="button" {...pressed} aria-label={name} onClick={onClick} onMouseEnter={() => setH(true)} onMouseLeave={() => setH(false)}
       style={{ ...RESET, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '7px 11px', font: `${on ? 500 : 400} 13px/1.3 ${BP.ui}`, color: BP.ink, cursor: 'pointer', background: on ? accent().passband : (h ? accent().passbandSoft : 'transparent') }}>
-      <span>{children}</span>
+      <span>{children}{arrow ? <span aria-hidden="true" style={{ marginLeft: 6, color: accent().ochre }}>{arrow}</span> : null}</span>
       {count != null ? <span style={{ ...numeric, color: on ? BP.ink : BP.muted }}>{count}</span> : null}
     </button>
   );
@@ -167,7 +169,7 @@ function Tabs({ tabs }) {
 }
 
 export function FilterRail({
-  width = 274, maxHeight, orders = [], order, ranges = [], range, filters = [],
+  width = 274, maxHeight, orders = [], order, orderReversed = false, ranges = [], range, filters = [],
   newOnly = false, newCount, onNewOnly, releasesOnly = false, releasesCount, onReleasesOnly,
   fans = [], fanListHeight = 196, otherFans = 0, otherCount = 0, otherOn = true,
   shown = 0, total = 0, dirty = false,
@@ -203,7 +205,11 @@ export function FilterRail({
           </div>
         ) : null}
         {orders.length ? <div style={{ padding: '11px 11px 4px' }}><span style={{ ...micro, color: accent().ochre }}>Order</span></div> : null}
-        {orders.length ? <div role="radiogroup" aria-label="Order">{orders.map((o) => <Opt key={o.id} on={o.id === order} count={o.count} onClick={() => onOrder?.(o.id)}>{o.label}</Opt>)}</div> : null}
+        {orders.length ? <div role="radiogroup" aria-label="Order">{orders.map((o) => {
+          const on = o.id === order;
+          const name = on && o.names ? (orderReversed ? o.names.reversed : o.names.forward) : undefined;
+          return <Opt key={o.id} on={on} count={o.count} name={name} arrow={on ? (orderReversed ? '\u2191' : '\u2193') : undefined} onClick={() => onOrder?.(o.id)}>{o.label}</Opt>;
+        })}</div> : null}
         {ranges.length ? <React.Fragment>
           <Section>Range</Section>
           <div role="radiogroup" aria-label="Range" style={{ display: 'flex', gap: 5, padding: '4px 11px 12px', flexWrap: 'wrap' }}>

@@ -20,6 +20,13 @@ Feature: `docs/specs/003-rail-and-marks/`. Protocol: `docs/usability/README.md`.
 **Watch for:** whether the page scrolling itself during Loading cards reads as loading or as a bug; how long the whole thing takes (record it); whether "Cancel scan" is understood; whether the Re-rank affordance appears later and what they make of it.
 **Must not:** more than one Bandpass request in flight (network panel); the walk continuing while the tab is hidden; any 429 (record the first one with the rate); Bandcamp's page reloading on its own.
 
+## S2b · The other way round (2026-10-07)
+**Person:** the same, after S2.
+**Starts at:** the reordered list, Supporters chosen.
+**Wants to:** see the least supported records first.
+**Done when:** pressing Supporters again turns its arrow up and the footer reads "Rebuild feed"; after Rebuild the fewest-supported card leads and the receipt reads "Reordered by fewest supporters first"; a reload comes back in the order's own direction.
+**Watch for:** whether a person expects the flip to apply without Rebuild; whether the arrow reads as a control.
+
 ## S3 · Bandcamp order, and Bandcamp's own scroll afterwards
 
 **Person:** same, after S2.

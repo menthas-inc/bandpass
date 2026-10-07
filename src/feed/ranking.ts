@@ -22,7 +22,7 @@ export interface RankContext {
   /** 009 slice 0: the walk's rank per story key (0 first); a key it did not score sorts after, in Bandcamp's order. */
   similar?: Map<string, number>;
 }
-export interface RankOptions { fanCut?: number }
+export interface RankOptions { fanCut?: number; /** The order's other direction (2026-10-07): fewest first, oldest first, last first; unknown values stay last, ties stay by position. */ reversed?: boolean }
 export interface FanRow { id: number; name: string; count: number; on: boolean; avatarUrl?: string }
 export interface Ranked {
   ordered: HTMLElement[];
@@ -88,30 +88,32 @@ export function rank(cards: StoryCard[], walked: WalkedStory[], selection: Selec
 
   const date = (r: Row) => r.data?.storyDate ?? Number.MAX_SAFE_INTEGER;
   const byIndex = (a: Row, b: Row) => a.index - b.index;
-  const desc = (f: (r: Row) => number) => (a: Row, b: Row) => f(b) - f(a) || byIndex(a, b);
+  const desc = (f: (r: Row) => number, d = 1) => (a: Row, b: Row) => d * (f(b) - f(a)) || byIndex(a, b);
   let knownDates = 0, unknownDates = 0;
   for (const r of rows) {
     const d = ctx.releaseDates?.get(r.card.key);
     if (d !== undefined) { r.released = d; knownDates++; } else unknownDates++;
   }
+  // `dir` is the order's direction (2026-10-07): -1 reverses the term alone; what is unknown stays last and ties stay by position.
+  const dir = opts.reversed ? -1 : 1;
   const sorters: Record<Selection["order"], (a: Row, b: Row) => number> = {
-    newest: (a, b) => date(b) - date(a) || byIndex(a, b),
+    newest: (a, b) => dir * (date(b) - date(a)) || byIndex(a, b),
     released: (a, b) => {
       const ka = a.released !== null, kb = b.released !== null;
       if (ka !== kb) return ka ? -1 : 1;
-      return (b.released ?? 0) - (a.released ?? 0) || byIndex(a, b);
+      return dir * ((b.released ?? 0) - (a.released ?? 0)) || byIndex(a, b);
     },
-    supporters: desc((r) => r.data?.supporters ?? 0),
+    supporters: desc((r) => r.data?.supporters ?? 0, dir),
     following: (a, b) => {
       const ka = a.following !== null, kb = b.following !== null;
       if (ka !== kb) return ka ? -1 : 1;
-      return (b.following ?? 0) - (a.following ?? 0) || byIndex(a, b);
+      return dir * ((b.following ?? 0) - (a.following ?? 0)) || byIndex(a, b);
     },
     similar: (a, b) => {
       const ra = ctx.similar?.get(a.card.key), rb = ctx.similar?.get(b.card.key);
       const ka = ra !== undefined, kb = rb !== undefined;
       if (ka !== kb) return ka ? -1 : 1;
-      return (ra ?? 0) - (rb ?? 0) || byIndex(a, b);
+      return dir * ((ra ?? 0) - (rb ?? 0)) || byIndex(a, b);
     },
   };
   const ordered = rows.slice().sort(sorters[selection.order]);

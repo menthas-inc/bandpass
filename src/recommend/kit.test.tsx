@@ -322,6 +322,20 @@ describe("RecCard and FanCard", () => {
   });
 });
 
+describe("FilterRail's order direction (2026-10-07)", () => {
+  it("the chosen order row carries a direction arrow and says reversed in its name; the others carry neither", () => {
+    const onOrder = vi.fn();
+    const orders = [{ id: "newest", label: "Newest first", names: { forward: "Newest first", reversed: "Oldest first" } }, { id: "supporters", label: "Supporters", names: { forward: "Supporters, most first", reversed: "Supporters, fewest first" } }];
+    const { rerender } = render(<FilterRail shown={3} total={3} orders={orders} order="supporters" onOrder={onOrder} onApply={() => undefined} />);
+    expect(screen.getByRole("radio", { name: "Supporters, most first" })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "Newest first" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: "Supporters, most first" })); expect(onOrder).toHaveBeenCalledWith("supporters");
+    rerender(<FilterRail shown={3} total={3} orders={orders} order="supporters" orderReversed onOrder={onOrder} onApply={() => undefined} />);
+    const row = screen.getByRole("radio", { name: "Supporters, fewest first" });
+    expect(row.textContent).toContain("↑");
+  });
+});
+
 describe("RecsControls and the rail's tabs", () => {
   afterEach(cleanup);
   it("each segmented press reports the new settings; the seed line explains the window; hidden offers Clear", () => {
