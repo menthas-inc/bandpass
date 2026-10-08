@@ -159,11 +159,11 @@ export function startFanPage(doc: Document, settings: Pick<Settings, "enabled" |
   const releaseKey = (c: NonNullable<PlayerView["current"]>) => (c.releaseType === "t" ? `t${c.trackId}` : `a${c.albumId}`);
   const cartPrice = (kind: "track" | "release", trackId?: number) => {
     const c = view?.current; if (!c || c.purchasable === false || !c.currency) return null;
-    if (kind === "release") return c.price === undefined || collectionCache?.owned.includes(releaseKey(c)) ? null : { amount: c.price, currency: c.currency };
+    if (kind === "release") return !c.price || collectionCache?.owned.includes(releaseKey(c)) ? null : { amount: c.price, currency: c.currency };
     // A single track's rows come from its loaded album, as on the feed (parity, 2026-09-14 evening).
     const a = albumOf(c, client.albumOf(c)).release;
     const t = a.tracks.find((x) => x.trackId === trackId);
-    return !t || t.price === undefined || collectionCache?.owned.includes(`t${t.trackId}`) ? null : { amount: t.price, currency: a.currency ?? c.currency };
+    return !t || !t.price || collectionCache?.owned.includes(`t${t.trackId}`) ? null : { amount: t.price, currency: a.currency ?? c.currency };
   };
   const makeBar = () => mountBar(doc, {
     getURL, ...(hooks.trusted ? { trusted: hooks.trusted } : {}),
@@ -238,6 +238,7 @@ export function startFanPage(doc: Document, settings: Pick<Settings, "enabled" |
     if (card.ownedAttr || item?.owned || collectionCache?.owned.includes(card.key)) return "owned";
     if (item?.preorder) return "preorder";
     if (!card.purchasableAttr || item?.purchasable === false || st.purchasable === false || item?.packageOnly) return "unpurchasable";
+    if (st.price === 0) return "unpurchasable"; // a zero minimum: Bandcamp hands it out as a download, never as a cart line (2026-10-08)
     if (cart.inCart(card.key)) return "incart";
     if (cart.pending(card.key)) return "pending";
     return "idle";
@@ -250,7 +251,7 @@ export function startFanPage(doc: Document, settings: Pick<Settings, "enabled" |
     const buyable = state === "idle" || state === "pending" || state === "preorder";
     const trackStates: CardView["trackStates"] = {};
     // A track card offers its row buy as well as the cart row (the person, 2026-09-09; the cart flow keys both on the same item).
-    for (const t of st.tracks) trackStates[String(t.id)] = !buyable ? "none" : cart.inCart(`t${t.id}`) ? "incart" : cart.pending(`t${t.id}`) ? "pending" : "idle";
+    for (const t of st.tracks) trackStates[String(t.id)] = !buyable || t.price === 0 ? "none" : cart.inCart(`t${t.id}`) ? "incart" : cart.pending(`t${t.id}`) ? "pending" : "idle";
     const cur = view?.current;
     const playing = cur && cur.storyKey === card.key;
     return {

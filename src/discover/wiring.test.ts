@@ -65,13 +65,13 @@ describe("startDiscover (007 B3)", () => {
     expect(host.parentElement!.classList.contains("content")).toBe(true);
     expect(host.previousElementSibling!.classList.contains("header")).toBe(true);
   });
-  it("cart rows from the results: a preorder has none, a priced release shows its minimum in major units, a zero-priced one reads free; the featured track shows until the release lands", async () => {
+  it("cart rows from the results: a preorder has none, a priced release shows its minimum in major units, a zero-priced one has none either (Bandcamp hands it out as a download; 2026-10-08); the featured track shows until the release lands", async () => {
     start();
     await tick(8);
     const cards = Array.from(document.querySelectorAll<HTMLElement>("li.tralbum-card"));
     const texts = cards.map((c) => Array.from(c.querySelector(EXTRAS_HOST_SELECTOR)!.shadowRoot!.querySelectorAll("button")).filter((b) => /cart/i.test(b.textContent ?? "")).map((b) => b.textContent));
     expect(texts[0]).toEqual([]); // Wayfarer: a preorder
-    expect(texts[1]![0]).toContain("free"); // Alien Metal: 0 AUD
+    expect(texts[1]).toEqual([]); // Alien Metal: 0 AUD, no cart line
     expect(texts[2]![0]).toContain("$10.99"); // Chat Pile
     const rows = cards[2]!.querySelector(EXTRAS_HOST_SELECTOR)!.shadowRoot!.querySelectorAll("button[aria-label*='. ']");
     expect(rows.length).toBe(1); // the featured track only, until the release call lands

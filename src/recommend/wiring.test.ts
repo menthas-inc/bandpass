@@ -490,10 +490,12 @@ describe("010: the tab", () => {
     deps.onReleasesChanged = (cb) => { relCb = cb; return () => { relCb = null; }; };
     cached.set("a701", { key: "a701", type: "a", id: 701, albumId: 701, bandId: 1, title: "Pick 1", artist: "X", trackCount: 1, tracks: [{ id: 7011, title: "P", duration: 100, num: 1 }], artId: 1, label: "", releaseDate: 0, purchasable: true, price: 5, currency: "EUR" } as never);
     cached.set("a703", { key: "a703", type: "a", id: 703, albumId: 703, bandId: 1, title: "Pick 3", artist: "X", trackCount: 1, tracks: [{ id: 7031, title: "P", duration: 100, num: 1 }], artId: 1, label: "", releaseDate: 0, purchasable: true } as never); // known, no price
+    cached.set("a704", { key: "a704", type: "a", id: 704, albumId: 704, bandId: 1, title: "Pick 4", artist: "X", trackCount: 1, tracks: [{ id: 7041, title: "P", duration: 100, num: 1 }], artId: 1, label: "", releaseDate: 0, purchasable: true, price: 0, currency: "EUR" } as never); // a zero minimum
     await fakeBrowser.storage.local.set({ "collection:9": { writtenAt: Date.now(), owned: ["a700"], wishlisted: [], following: [], purchasedAt: {} } }); // by the real clock: the fixture's NOW is past the cache's window
-    await setup({ fans: [{ fanId: 2_000_001, slug: "fantwo", score: 0.3, shared: 5, total: 40, unowned: 4, labels: 0, bands: 3, items: Array.from({ length: 4 }, (_, i) => ({ key: `a${700 + i}`, type: "a", id: 700 + i, bandId: 1, artId: 1, title: `Pick ${i}`, artist: "X" })) }] });
+    await setup({ fans: [{ fanId: 2_000_001, slug: "fantwo", score: 0.3, shared: 5, total: 40, unowned: 4, labels: 0, bands: 3, items: Array.from({ length: 5 }, (_, i) => ({ key: `a${700 + i}`, type: "a", id: 700 + i, bandId: 1, artId: 1, title: `Pick ${i}`, artist: "X" })) }] });
     // An owned item: the cart is there, disabled; the owned glyph on the row (2026-09-15 night). A known release without a price the same (UX review).
     expect(buttons(/^Pick 3 can't be added to cart$/)[0]!.getAttribute("aria-disabled")).toBe("true");
+    expect(buttons(/^Pick 4 can't be added to cart$/)[0]!.getAttribute("aria-disabled")).toBe("true"); // a zero minimum (2026-10-08): Bandcamp hands it out as a download and refuses a $0 cart line
     await waitFor(() => expect(buttons(/^Pick 0 can't be added to cart$/)[0]!.getAttribute("aria-disabled")).toBe("true")); // the collection lands after the mount
     expect(root().querySelectorAll("[aria-label='You own this']").length).toBe(1);
     (buttons(/^Add Pick 0 to your wishlist$/)[0] as HTMLElement).click();

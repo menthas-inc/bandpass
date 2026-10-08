@@ -230,15 +230,15 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     const tags = rel?.tags?.flatMap((t) => { const url = tagUrl(t.slug); return url ? [{ name: t.name, url }] : []; });
     // A track recommendation has no list of its own: its cart control sits in the row (the person, 2026-09-10 night).
     const isTrack = i.type === "t";
-    const cartState = (key: string): "idle" | "pending" | "incart" | "owned" | "unpurchasable" => (owned.has(key) ? "owned" : rel?.purchasable === false ? "unpurchasable" : d.cart.inCart(key) ? "incart" : d.cart.pending(key) ? "pending" : "idle");
-    const track = isTrack && rel ? { price: rel.price, currency: rel.currency, state: cartState(r.key), onAdd: (amount?: number) => { if (rel.price === undefined) return; void d.cart.add({ key: r.key, itemType: "t", itemId: i.id, bandId: i.bandId, unitPrice: Math.max(rel.price, amount ?? rel.price), currency: rel.currency }).then(() => render()).catch(() => undefined); } } : undefined;
+    const cartState = (key: string): "idle" | "pending" | "incart" | "owned" | "unpurchasable" => (owned.has(key) ? "owned" : rel?.purchasable === false || rel?.price === 0 ? "unpurchasable" : d.cart.inCart(key) ? "incart" : d.cart.pending(key) ? "pending" : "idle");
+    const track = isTrack && rel ? { price: rel.price, currency: rel.currency, state: cartState(r.key), onAdd: (amount?: number) => { if (!rel.price) return; void d.cart.add({ key: r.key, itemType: "t", itemId: i.id, bandId: i.bandId, unitPrice: Math.max(rel.price, amount ?? rel.price), currency: rel.currency }).then(() => render()).catch(() => undefined); } } : undefined;
     const extras = isTrack ? undefined : rel ? {
       artist: card.artist, tracks: rel.tracks.map((t) => ({ id: t.id, n: t.num, title: t.title, duration: t.duration, ...(t.price !== undefined ? { price: t.price } : {}) })), trackCount: rel.trackCount,
       currency: rel.currency, price: rel.price, albumTitle: card.title,
-      cartState: (owned.has(r.key) ? "owned" : rel.purchasable === false ? "unpurchasable" : d.cart.inCart(r.key) ? "incart" : d.cart.pending(r.key) ? "pending" : "idle") as "idle" | "pending" | "incart" | "owned" | "unpurchasable",
+      cartState: (owned.has(r.key) ? "owned" : rel.purchasable === false || rel.price === 0 ? "unpurchasable" : d.cart.inCart(r.key) ? "incart" : d.cart.pending(r.key) ? "pending" : "idle") as "idle" | "pending" | "incart" | "owned" | "unpurchasable",
       onPlayTrack: (t: { id?: number | string }) => { void d.play({ ...card, featuredTrackId: Number(t.id) || card.featuredTrackId }, cards()).catch(() => undefined); },
-      trackStates: Object.fromEntries(rel.tracks.map((t): [string, "idle" | "pending" | "incart"] => { const s = cartState(`t${t.id}`); return [String(t.id), s === "incart" || s === "pending" ? s : "idle"]; })),
-      onBuyTrack: (t: { id?: number | string; price?: number }, amount?: number) => { const id = Number(t.id); if (!id || t.price === undefined) return; void d.cart.add({ key: `t${id}`, itemType: "t", itemId: id, bandId: i.bandId, unitPrice: Math.max(t.price, amount ?? t.price), currency: rel.currency }).then(() => render()).catch(() => undefined); },
+      trackStates: Object.fromEntries(rel.tracks.map((t): [string, "idle" | "pending" | "incart" | "none"] => { if (t.price === 0) return [String(t.id), "none"]; const s = cartState(`t${t.id}`); return [String(t.id), s === "incart" || s === "pending" ? s : "idle"]; })),
+      onBuyTrack: (t: { id?: number | string; price?: number }, amount?: number) => { const id = Number(t.id); if (!id || !t.price) return; void d.cart.add({ key: `t${id}`, itemType: "t", itemId: id, bandId: i.bandId, unitPrice: Math.max(t.price, amount ?? t.price), currency: rel.currency }).then(() => render()).catch(() => undefined); },
     } : { loading: asked.has(r.key) && !failed, note: failed ? "Tracks could not load" : i.source === "band" && !asked.has(r.key) ? "Tracks and price load when played" : asked.has(r.key) ? undefined : asked.size >= 120 ? "Tracks load when played" : undefined };
     return {
       kind: "release", id: r.key, title: card.title || "Loading the details", artist: card.artist, artUrl: i.artId ? artUrl(i.artId, 5) ?? null : rel?.artId ? artUrl(rel.artId, 5) ?? null : null, itemUrl: rel?.pageUrl ?? d.releaseUrl?.(r.key) ?? null, artistUrl: rel?.pageUrl ? bandUrl(rel.pageUrl) ?? null : null,
@@ -283,7 +283,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   /** The row's price picker, as on the bar: the person holds the amount. */
   let picking: { key: string; index: number; fanId: number; amount: number; min: number; currency?: string } | null = null;
   const addRow = (i: Fan["items"][number], rel: Release, amount?: number) => {
-    if (rel.price === undefined) return;
+    if (!rel.price) return;
     void d.cart.add({ key: i.key, itemType: i.type, itemId: i.id, bandId: i.bandId, unitPrice: Math.max(rel.price, amount ?? rel.price), currency: rel.currency }).then(() => render()).catch(() => undefined);
   };
   const pressCart = (f: Fan, index: number) => {
@@ -296,7 +296,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
       if (!asked.has(i.key) || now() - (asked.get(i.key) ?? 0) > CART_WAIT_MS) { asked.set(i.key, now()); void d.enqueueRelease({ type: i.type, tralbumId: i.id, bandId: i.bandId }).catch(() => undefined); }
       render(); return;
     }
-    if (rel.price === undefined || owned.has(i.key) || rel.purchasable === false || d.cart.inCart(i.key) || d.cart.pending(i.key)) return;
+    if (!rel.price || owned.has(i.key) || rel.purchasable === false || d.cart.inCart(i.key) || d.cart.pending(i.key)) return;
     if (!(settings?.buyAtMinimum ?? true) && !rel.setPrice) { picking = { key: i.key, index, fanId: f.fanId, amount: rel.price, min: rel.price, currency: rel.currency }; render(); return; }
     addRow(i, rel);
   };
@@ -309,7 +309,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
         const rel = releases.get(i.key); if (!rel) return;
         cartWanted.delete(i.key);
         // The same guard as a press with the release in hand (security review 2026-09-15).
-        if (rel.price === undefined || owned.has(i.key) || rel.purchasable === false || d.cart.inCart(i.key) || d.cart.pending(i.key)) { if (rel.price === undefined) announce("No price for this one"); return; }
+        if (!rel.price || owned.has(i.key) || rel.purchasable === false || d.cart.inCart(i.key) || d.cart.pending(i.key)) { if (!rel.price) announce("No price for this one"); return; }
         if (!(settings?.buyAtMinimum ?? true) && !rel.setPrice) { picking = { key: i.key, index, fanId: it.f.fanId, amount: rel.price, min: rel.price, currency: rel.currency }; return; }
         addRow(i, rel);
       });
@@ -317,7 +317,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   };
   const rowCartState = (i: Fan["items"][number]): "idle" | "pending" | "incart" | "unavailable" => {
     const rel = releases.get(i.key);
-    if (owned.has(i.key) || rel?.purchasable === false || (rel && rel.price === undefined)) return "unavailable";
+    if (owned.has(i.key) || rel?.purchasable === false || (rel && !rel.price)) return "unavailable"; // no price, or a zero minimum (2026-10-08)
     if (d.cart.inCart(i.key)) return "incart";
     if (d.cart.pending(i.key) || cartWaiting(i.key)) return "pending";
     return "idle";

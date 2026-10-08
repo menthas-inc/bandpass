@@ -21,7 +21,8 @@ export interface CartSync { syncNum?: number; cartLength?: number }
 
 /** Adds one line. `sync` carries the session's last answer forward (the client resyncs when they disagree); the answer's `syncNum` comes back for the next call. */
 export async function addToCart(item: CartItem, sync: CartSync = {}): Promise<Result<{ id: number; syncNum?: number }>> {
-  if (!validIds(item.itemId, item.bandId) || !Number.isFinite(item.unitPrice) || item.unitPrice < 0 || item.unitPrice > 1e6) return { ok: false, failure: { kind: "shape" } };
+  // A zero line is never posted (2026-10-08): Bandcamp hands a zero-minimum item out as a download and its checkout refused a $0 line as a changed price.
+  if (!validIds(item.itemId, item.bandId) || !Number.isFinite(item.unitPrice) || item.unitPrice <= 0 || item.unitPrice > 1e6) return { ok: false, failure: { kind: "shape" } };
   const form: Record<string, string> = {
     req: "add", local_id: String(Math.random()), item_type: item.itemType, item_id: String(item.itemId), unit_price: item.unitPrice.toFixed(minorDigits(item.currency)), quantity: "1",
     band_id: String(item.bandId), cart_length: String(Math.max(0, Math.trunc(sync.cartLength ?? 0))), is_cardable: "false", sync_num: String(Math.max(1, Math.trunc(sync.syncNum ?? 1))), req_id: String(Math.random()),

@@ -149,10 +149,11 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
   const albumRelease = (c: NonNullable<PlayerView["current"]>) => albumOf(c, client.albumOf(c)).release;
   const cartPrice = (kind: "track" | "release", trackId?: number): { amount: number; currency: string } | null => {
     const c = view?.current; if (!c || c.purchasable === false || !c.currency) return null;
-    if (kind === "release") { if (c.price === undefined || collectionCache?.owned.includes(releaseKey(c))) return null; return { amount: c.price, currency: c.currency }; }
+    // A zero minimum has no cart line (2026-10-08): Bandcamp hands it out as a download and refused a $0 line at checkout.
+    if (kind === "release") { if (!c.price || collectionCache?.owned.includes(releaseKey(c))) return null; return { amount: c.price, currency: c.currency }; }
     const a = albumRelease(c);
     const t = a.tracks.find((x) => x.trackId === trackId);
-    if (!t || t.price === undefined || collectionCache?.owned.includes(`t${t.trackId}`)) return null;
+    if (!t || !t.price || collectionCache?.owned.includes(`t${t.trackId}`)) return null;
     return { amount: t.price, currency: a.currency ?? c.currency };
   };
   const inCart = (kind: "track" | "release", trackId?: number) => { const c = view?.current; return Boolean(c && cart.inCart(kind === "release" ? releaseKey(c) : `t${trackId}`)); };

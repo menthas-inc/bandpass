@@ -21,6 +21,8 @@ Bandpass starts from offload's harness, not its stack: the spec cycle, the revie
 
 ## Extension
 
+- ✅ **A zero minimum is never a cart line (2026-10-08).** A name-your-price item whose minimum is 0 came back from `tralbum_details` as `price: 0`, Bandpass added it at $0, and Bandcamp's checkout refused the line as a changed price: Bandcamp hands such an item out as a download, never through the cart. The adapter (`src/host/cart.ts`) refuses a non-positive amount, and every cart control (the bars, the grid cards and their rows, the recommendation cards and fan rows, the drawer) treats a zero minimum as unavailable, leaving Bandcamp's own "free download" to the person. Until then the rule had been the opposite ("a zero minimum adds at 0.00", 2026-09-09), written before anyone had checked out such a line.
+
 - ✅ **WXT, TypeScript, React 18 with the kit as-is, Vitest, Playwright (2026-09-08).** The content-script bundle is measured on every production build (AC-15). **Measured 2026-09-08 at the end of 001: 160.8 KB minified; at the end of 002: 180.4 KB**, under the 200 KB line, after moving the schemas to `zod/mini` (the full zod build alone was 50 KB). 003 brings the rail and will cross the line unless React is swapped; plan for `preact/compat` in 003's scaffold task. `preact/compat` stays the fallback if a later spec crosses the line; React and ReactDOM are about 135 KB of the total, so the next real saving is there.
 - ✅ **Shadow DOM roots for injected UI, brand tokens as custom properties on the root.**
 - ✅ **Typed message bus, one schema per message, the worker as the only server client.**

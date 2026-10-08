@@ -171,11 +171,11 @@ export function startDiscover(doc: Document, settings: Pick<Settings, "enabled" 
   const cartPrice = (kind: "track" | "release", trackId?: number) => {
     const c = view?.current; if (!c || c.purchasable === false || !c.currency) return null;
     const item = items.get(c.storyKey);
-    if (kind === "release") return c.price === undefined || item?.owned ? null : { amount: c.price, currency: c.currency };
+    if (kind === "release") return !c.price || item?.owned ? null : { amount: c.price, currency: c.currency };
     // A single track's rows come from its loaded album, as on the feed (parity, 2026-09-14 evening).
     const a = albumOf(c, client.albumOf(c)).release;
     const t = a.tracks.find((x) => x.trackId === trackId);
-    return !t || t.price === undefined || item?.owned ? null : { amount: t.price, currency: a.currency ?? c.currency };
+    return !t || !t.price || item?.owned ? null : { amount: t.price, currency: a.currency ?? c.currency };
   };
   const linkFor = (kind: "track" | "release") => { const key = view?.current?.storyKey; return kind === "release" ? client.releaseUrl(key) ?? cardFor(key)?.itemUrl : cardFor(key)?.itemUrl ?? client.releaseUrl(key); };
   const makeBar = () => mountBar(doc, {
@@ -234,6 +234,7 @@ export function startDiscover(doc: Document, settings: Pick<Settings, "enabled" 
     if (item?.owned) return "owned";
     if (item?.preorder) return "preorder";
     if (item?.purchasable === false || st.purchasable === false) return "unpurchasable";
+    if (item?.price === 0 || st.price === 0) return "unpurchasable"; // a zero minimum: a download on Bandcamp, never a cart line (2026-10-08)
     if (cart.inCart(card.key)) return "incart";
     if (cart.pending(card.key)) return "pending";
     return "idle";
@@ -249,7 +250,7 @@ export function startDiscover(doc: Document, settings: Pick<Settings, "enabled" 
     const state = cartStateFor(card, item, st);
     const buyable = state === "idle" || state === "pending" || state === "preorder";
     const trackStates: CardView["trackStates"] = {};
-    for (const t of st.tracks) trackStates[String(t.id)] = !buyable ? "none" : cart.inCart(`t${t.id}`) ? "incart" : cart.pending(`t${t.id}`) ? "pending" : "idle";
+    for (const t of st.tracks) trackStates[String(t.id)] = !buyable || t.price === 0 ? "none" : cart.inCart(`t${t.id}`) ? "incart" : cart.pending(`t${t.id}`) ? "pending" : "idle";
     const cur = view?.current;
     const playing = cur && cur.storyKey === card.key;
     // The results give the minimum before the release call does; the release call wins once it lands (it also knows the tracks).

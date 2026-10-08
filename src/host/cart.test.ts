@@ -46,13 +46,13 @@ describe("addToCart (004 AC-21, tweak 2026-09-08)", () => {
     expect(calls[0]!.form).toMatchObject({ sync_num: "4", cart_length: "2" });
     expect(calls[0]!.headers).toMatchObject({ "x-requested-with": "XMLHttpRequest" });
   });
-  it("a zero minimum adds at 0.00; a currency without minor units posts a whole number; prices read in the currency's own shape", async () => {
+  it("a zero line is never posted (2026-10-08: Bandcamp's checkout refused a $0 line as a changed price); a currency without minor units posts a whole number; prices read in the currency's own shape", async () => {
     const { addToCart, formatMoney } = await import("./cart");
     answers = [{ ok: true, value: fx.added }, { ok: true, value: fx.added }];
-    await addToCart({ itemType: "a", itemId: 42, bandId: 7, unitPrice: 0 });
-    expect(calls[0]!.form!.unit_price).toBe("0.00");
+    const zero = await addToCart({ itemType: "a", itemId: 42, bandId: 7, unitPrice: 0 });
+    expect(zero.ok).toBe(false); expect(calls.length).toBe(0);
     await addToCart({ itemType: "t", itemId: 42, bandId: 7, unitPrice: 300, currency: "JPY" });
-    expect(calls[1]!.form!.unit_price).toBe("300");
+    expect(calls[0]!.form!.unit_price).toBe("300");
     expect(formatMoney(9, "EUR")).toBe("€9");
     expect(formatMoney(1.5, "USD")).toBe("$1.50");
     expect(formatMoney(300, "JPY")).toBe("¥300");
