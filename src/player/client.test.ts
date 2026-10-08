@@ -97,6 +97,13 @@ describe("PlayerClient (004 AC-1, AC-4, AC-16)", () => {
     client.hostPlaying();
     expect(port.types().at(-1)).toBe("hostPlaying");
   });
+  it("a page going away frees the lease its player held, so the next page's press is not kept waiting (2026-10-08)", async () => {
+    const { writeState } = await import("../scheduler/store");
+    await writeState({ ...(await readState()), lease: { holder: "h", until: Date.now() + 15_000 } });
+    window.dispatchEvent(new Event("pagehide"));
+    await new Promise((r) => setTimeout(r, 0));
+    expect((await readState()).lease).toBeNull();
+  });
   it("loadAlbum fetches a single track's album once under the lease and keeps it without urls; playIn fetches fresh and sends the album under the track's story key; a failed load is not kept (tweak 2026-09-09)", async () => {
     const t = (id: number, num: number, title: string) => ({ id, num, title, duration: 100, streamable: true, url: `https://t4.bcbits.com/s/${id}` });
     const lp: ReleaseStreams = { ...release(900, "a"), title: "LP", releaseUrl: "https://band.bandcamp.com/album/lp", tracks: [t(10, 1, "A"), t(11, 2, "B"), t(12, 3, "C")] };

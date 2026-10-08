@@ -27,7 +27,8 @@ export async function claimLease(holder: string, now: number): Promise<boolean> 
 export async function withLease<T>(holder: string, fn: () => Promise<Result<T>>, opts: { now?: () => number; maxWaitMs?: number; sleep?: (ms: number) => Promise<void>; preempt?: boolean } = {}): Promise<Result<T>> {
   const now = opts.now ?? Date.now;
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
-  const deadline = now() + (opts.maxWaitMs ?? (opts.preempt ? 5_000 : 20_000));
+  // A person's press waits out a whole lease rather than giving up before a stale one from a page that is gone can lapse (2026-10-08).
+  const deadline = now() + (opts.maxWaitMs ?? (opts.preempt ? SCHEDULER.leaseMs : 20_000));
   let held = false;
   for (;;) {
     if (!opts.preempt) {

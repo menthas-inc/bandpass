@@ -5,7 +5,7 @@
 import type { StoryCard } from "../host/feed";
 import { fetchStreams, type ReleaseStreams } from "../host/streams";
 import { FeedToWorker, PORT_FEED, WorkerToFeed, type Current, type PlayerCommand, type PlayerView, type QueueItem } from "../messages";
-import { withLease } from "../scheduler/lease";
+import { releaseLease, withLease } from "../scheduler/lease";
 import { buildRun, toCurrent, toQueueItem } from "./run";
 
 export interface ClientPort { postMessage(m: unknown): void; onMessage: { addListener(cb: (m: unknown) => void): void }; onDisconnect: { addListener(cb: () => void): void }; disconnect?(): void }
@@ -45,7 +45,11 @@ export class PlayerClient {
   /** The album a single track belongs to, by album id, as the drawer shows it (2026-09-09): no urls (BP-3), memory only, the page session's. */
   private albums = new Map<number, Current>();
   private albumLoads = new Map<number, Promise<Current | null>>();
-  constructor(private d: ClientDeps) {}
+  constructor(private d: ClientDeps) {
+    // A reload while a release call is in flight left the lease held for its full 15 s, and the next page's press gave up on it
+    // (2026-10-08): the page frees what it holds on its way out, like the executor does.
+    if (typeof window !== "undefined") window.addEventListener("pagehide", () => { void releaseLease(this.d.holder).catch(() => undefined); });
+  }
   releaseUrl(storyKey: string | undefined): string | null { return storyKey ? this.links.get(storyKey) ?? null : null; }
 
   /** The album a single track belongs to, once loaded; null until then. */
