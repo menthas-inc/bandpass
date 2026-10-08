@@ -322,6 +322,21 @@ describe("RecCard and FanCard", () => {
   });
 });
 
+describe("FanCard's list follows the playing row (2026-10-07)", () => {
+  it("a playing row below the ten shown scrolls into view in the list, and again when play moves on", () => {
+    const calls: string[] = [];
+    const orig = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) { calls.push(this.getAttribute("aria-label") ?? ""); };
+    try {
+      const items = (playing: number) => Array.from({ length: 15 }, (_, i) => ({ id: `a${i}`, title: `Pick ${i}`, playing: i === playing }));
+      const { rerender } = render(<RecommendFeed accent={RECS} cards={[fan(2, { items: items(12) })]} />);
+      expect(calls).toEqual(["Play Pick 12"]);
+      rerender(<RecommendFeed accent={RECS} cards={[fan(2, { items: items(13) })]} />);
+      expect(calls).toEqual(["Play Pick 12", "Play Pick 13"]);
+    } finally { Element.prototype.scrollIntoView = orig; }
+  });
+});
+
 describe("FilterRail's order direction (2026-10-07)", () => {
   it("the chosen order row carries a direction arrow and says reversed in its name; the others carry neither", () => {
     const onOrder = vi.fn();
