@@ -10,25 +10,26 @@ Source for every field in the developer dashboard. Edit here first, paste there 
 
 > A better player, filters, navigation and recommendations
 
-**Detailed description** (the person's own text, 2026-09-15, as pasted into the dashboard):
+**Detailed description** (the person's own text, 2026-10-08, as pasted into the dashboard; the short description above it on the store is the manifest's):
 
-Bandpass adds the controls bandcamp.com is missing.
-
-It takes over the bandcamp player so you don't have to leave your feed or wishlist. the player stays playing between pages and tabs and has a more consistent queue.
-
-personal feed is now sortable. you can hide what you have already heard, what you own, what is not for sale, or everything but albums or new releases. choose which fans' purchases you see. reorder by newest, by the artists you follow, by supporters or by release date, over a day to a month.
-
-every card on your wishlist, collection and discover page opens to its tracks so you can see everything in one place and is easier for listening to a lot of music.
-
-the usual shortcuts: up/down, left/right, space
-and some new ones: 0..9 play start to the 90%th mark on the track for easy listening
-
-and, optionally, there is a recommendation engine if you want to try new things around you. the data stays on your browser, nothing is sent to anyone, including us. it takes longer to generate for that reason, but it's fully based on your taste and what you listen to and just expands that out.
-
-to try it, in the extension settings, turn recommendations on. you'll see a new tab in your feed.
-
-------------------------------------
-bandpass is an independent project and is not affiliated with Bandcamp. It works only on bandcamp.com and only while you are logged in there.
+> ● the new player let's you listen to albums directly, you can purchase items, wishlist specific tracks and manage your queue easily. It continues playing as you navigate between tabs and pages.
+>
+> ● You can now sort and filter your personal feed, hide what you have already heard, what you own, or just look at albums and new releases. choose which fans' purchases you see. reorder by newest, by the artists you follow, by supporters or by release date, over a day to a month.
+>
+> ● every card on your wishlist, collection and discover page now shows all tracks in one view so you don't have to open tabs, you can easily listen and buy releases in one page.
+>
+> ● shortcuts to help you quickly dig.
+>   - ⬅ / ➡ previous and next track in queue
+>   - ⬆/⬇ previous and next album (jump tracks in the album)
+>   - space for pause/play
+>   - 1...9 for scrubbing the track quickly from start to finish
+>
+> ● optionally, there is a recommendation engine if you want to try new things around you. it's custom model trained from your data on your computer so nothing leaves your browser. for that reason it'll take some time to learn your taste, and it's a fun way to expand your listening. to try it, in the extension settings, turn recommendations on. you'll see a new tab in your feed.
+>
+> ------------------------------------
+> ► this extension was made with privacy in mind, nothing leaves your laptop, it doesn't send, sell or reveal your personal data. it is made by a digger for other diggers.
+>
+> ► bandpass is an independent project and is not affiliated with Bandcamp. It works only on bandcamp.com and only while you are logged in there.
 
 **Category:** Entertainment. **Language:** English.
 
