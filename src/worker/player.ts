@@ -314,6 +314,8 @@ export class PlayerWorker {
         if (!r?.run) return;
         const idx = r.run.cursor + c.delta;
         const item = r.run.items[idx]; if (!item) return;
+        // The album being left takes its queued rest with it (the person, 2026-10-10): tracks queued in a context go when the context does.
+        if (r.current) { const leaving = r.current.albumId; r.queue = r.queue.filter((q) => q.albumId !== leaving); }
         r.run = { ...r.run, cursor: idx }; this.detour = null; this.note = null; this.skips = 0;
         return this.askFor(item.key, item, r.run.expand ? 0 : item.featuredTrackId);
       }

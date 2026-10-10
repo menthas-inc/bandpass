@@ -222,6 +222,19 @@ describe("PlayerWorker (004)", () => {
     expect(feed.last<{ startTrackId: number }>("needItem")!.startTrackId).toBe(51); // 50 skipped, never asked
     expect(worker.view().note).toBeNull();
   });
+  it("stepping to another card drops the queued tracks of the album being left, so the run does not fall back to it; a track queued by hand from elsewhere stays (the person, 2026-10-10)", async () => {
+    const album = current(10, "a900", [track(10, 1), track(11, 2), track(12, 3)]);
+    feed.receive({ type: "play", fanId: 1, run: [runItem("a900", "a", 900, 10), runItem("t2", "t", 2, 2), runItem("t3", "t", 3, 3)], cursor: 0, current: album, streams: [stream(10), stream(11), stream(12)] }); await tick();
+    feed.receive({ type: "command", command: { command: "queue", item: { ...track(50), albumId: 1 } } }); await tick();
+    feed.receive({ type: "command", command: { command: "playTrack", trackId: 11 } }); await tick(); // the album view: the rest rides along
+    expect(worker.view().queue.map((q) => q.trackId)).toEqual([12, 50]);
+    feed.receive({ type: "command", command: { command: "runStep", delta: 1 } }); await tick();
+    expect(worker.view().queue.map((q) => q.trackId)).toEqual([50]); // the album's rest went with the album
+    feed.receive({ type: "item", key: "t2", current: { ...current(2, "t2"), albumId: 901 }, streams: [stream(2)], startTrackId: 2 }); await tick();
+    feed.receive({ type: "command", command: { command: "expand", on: true } }); await tick();
+    feed.receive({ type: "command", command: { command: "playRun", key: "t3" } }); await tick();
+    expect(worker.view().queue.map((q) => q.trackId)).toEqual([]); // a run press passes over the queue as before
+  });
   it("a single track's album arriving after the drawer opened queues its rest; with the drawer closed nothing; the next single track with the drawer open gets its rest once its album is known (bug 2026-10-06)", async () => {
     // A feed track: the worker knows one track until the page loads its album.
     feed.receive({ type: "play", fanId: 1, run: [runItem("t11", "t", 11, 11), runItem("t21", "t", 21, 21)], cursor: 0, current: { ...current(11, "t11"), releaseType: "t" }, streams: [stream(11)] });
