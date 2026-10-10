@@ -31,6 +31,18 @@ describe("run (004 AC-4)", () => {
     expect(run.items[0]!.featuredTrackId).toBeGreaterThan(0);
     document.body.innerHTML = "";
   });
+  it("a release with more tracks than the message carries keeps the first hundred and only their streams, so the play message still passes its schema (2026-10-10: a 150-track sample pack played nothing)", async () => {
+    const { FeedToWorker } = await import("../messages");
+    const many = release({ tracks: Array.from({ length: 150 }, (_, i) => ({ id: 1000 + i, num: i + 1, title: `S${i}`, duration: 5, streamable: true, url: `https://t4.bcbits.com/s/${1000 + i}` })) });
+    const built = toCurrent("a900", many, 1000, { title: "t", artist: "a", artId: 0 })!;
+    expect(built.current.tracks.length).toBe(100);
+    expect(built.streams.length).toBe(100);
+    expect(built.streams.every((st) => built.current.tracks.some((t) => t.trackId === st.trackId))).toBe(true);
+    const msg = { type: "play", fanId: 1, run: [{ key: "a900", type: "a", id: 900, bandId: 5, featuredTrackId: 1000, title: "t", artist: "a", artId: 0 }], cursor: 0, current: built.current, streams: built.streams };
+    expect(FeedToWorker.safeParse(msg).success).toBe(true);
+    // The asked track past the hundred: the first kept streamable one plays rather than nothing.
+    expect(toCurrent("a900", many, 1140, { title: "t", artist: "a", artId: 0 })!.current.trackId).toBe(1000);
+  });
   it("toCurrent starts at the asked track, keeps the release's streams, and refuses when the start is not streamable", () => {
     const built = toCurrent("a900", release(), 11, { title: "t", artist: "a", artId: 0 })!;
     expect(built.current.trackId).toBe(11);

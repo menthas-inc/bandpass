@@ -40,7 +40,9 @@ export function toCurrent(storyKey: string, release: ReleaseStreams, startTrackI
   // The card's artist is what Bandcamp prints ("by Mata Disk"); the release call's `tralbum_artist` can be the label account.
   const artist = fallback.artist || release.artist;
   const tracks: QueueItem[] = release.tracks.map((t) => ({ trackId: t.id, albumId: release.albumId, bandId: release.bandId, title: t.title, artist, artId: release.artId || fallback.artId, duration: t.duration, num: t.num, ...(t.price !== undefined ? { price: t.price } : {}), ...(t.url ? {} : { streamable: false }) })).slice(0, 100);
-  const streams: Stream[] = release.tracks.filter((t) => t.url).map((t) => ({ trackId: t.id, url: t.url! }));
+  // Only the kept tracks' streams (2026-10-10): a 150-track sample pack sent more streams than the message carries and nothing played.
+  const kept = new Set(tracks.map((t) => t.trackId));
+  const streams: Stream[] = release.tracks.filter((t) => t.url && kept.has(t.id)).map((t) => ({ trackId: t.id, url: t.url! }));
   const hasStream = (t: QueueItem) => streams.some((s) => s.trackId === t.trackId);
   const asked = tracks.find((t) => t.trackId === startTrackId);
   // The asked track, or the first streamable one after it, or the first streamable at all.
