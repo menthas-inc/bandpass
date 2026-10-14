@@ -10,7 +10,7 @@ Nothing Bandpass learns about you leaves your browser. It has no server, no acco
 
 ## What Bandpass reads
 
-Bandpass runs only on pages under `bandcamp.com`. On those pages it reads what the page already shows you as a logged-in fan: your feed, your wishlist and collection, the discover page, and a release's track list. To fill in what the page does not show, it calls the same Bandcamp endpoints the page itself calls, with your existing session, from the page: a release's details, the list of fans who bought a release ("supported by"), your own collection summary, and, with Recommendations on, the public collection pages and public follow lists of other fans who bought the same things you did, and the public discographies of bands and labels you buy from and of bands those fans buy from (one call per band, at most 300 a day). Those calls run one at a time, a few seconds apart, only while a Bandcamp tab is open, under an hourly ceiling, and they stop when Bandcamp asks them to.
+Bandpass runs only on pages under `bandcamp.com`. On those pages it reads what the page already shows you as a logged-in fan: your feed, your wishlist and collection, the discover page, artists' and labels' own pages, and a release's track list, including which track Bandcamp's own player is on when you play it there. To fill in what the page does not show, it calls the same Bandcamp endpoints the page itself calls, with your existing session, from the page: a release's details, the list of fans who bought a release ("supported by"), your own collection summary, and, with Recommendations on, the public collection pages and public follow lists of other fans who bought the same things you did, and the public discographies of bands and labels you buy from and of bands those fans buy from (one call per band, at most 300 a day). Those calls run one at a time, a few seconds apart, only while a Bandcamp tab is open, under an hourly ceiling, and they stop when Bandcamp asks them to.
 
 Bandpass never reads your cookies, your password or anything outside bandcamp.com.
 
@@ -18,6 +18,7 @@ Bandpass never reads your cookies, your password or anything outside bandcamp.co
 
 - **Settings.** The on switch, background fetching, Recommendations and its exploration level, "Buy at the minimum", and your keyboard shortcuts.
 - **Your seen record.** Which feed stories you have heard, as ids and times.
+- **Your heard record.** Which releases and tracks you have played for a few seconds, in Bandpass's player or in Bandcamp's own player on the feed or on a release's page, as ids and times; it draws the heard mark on the cards. Filled once from the listen log when it first appears, and deleted by "Forget collected data".
 - **Your listen log.** For each play: the item's id, how long it played, whether it ended or was skipped, and a week later whether you wishlisted or bought it. The recommendations model reads it; nothing else does.
 - **Your walked feed.** A reduced copy of feed stories, as ids, dates, prices and flags, for filtering and reordering. No names or titles. Thirty days, capped.
 - **Buyer lists.** For releases in your feed, on your wishlist, collection and discover pages, and for recommendation seeds: the ids of fans who bought them. Thirty days, or seven for a release under two weeks old; capped.
@@ -30,7 +31,7 @@ Bandpass never reads your cookies, your password or anything outside bandcamp.co
 - **The recommendations result.** The last list of recommendations, on this device: each card's item id, title and artist, the band or label name its reason names, and the list's score.
 - **Housekeeping.** Where the collection pass stopped, Bandcamp's last rate limit, and the stage the model reached, as counts and times.
 
-Your own records (the seen record, the listen log, the walked feed, the collection summary, the rail selection, the graph, the result and the housekeeping) are keyed to your Bandcamp fan id so that two fans in one profile do not mix. The catalogue caches (release projections, buyer lists and the band cache) describe public releases, not you, and are shared within the Chrome profile. Stream URLs are fetched fresh for each play and are never stored.
+Your own records (the seen record, the heard record, the listen log, the walked feed, the collection summary, the rail selection, the graph, the result and the housekeeping) are keyed to your Bandcamp fan id so that two fans in one profile do not mix. The catalogue caches (release projections, buyer lists and the band cache) describe public releases, not you, and are shared within the Chrome profile. Stream URLs are fetched fresh for each play and are never stored.
 
 ## Recommendations run on your device
 
@@ -39,7 +40,7 @@ The recommendations are computed on your device, in a worker inside the extensio
 ## What Bandpass never does
 
 - Sends any of the above, or anything else, to a server of ours or anyone else's.
-- Records what you listen to anywhere except in the local seen record and listen log above.
+- Records what you listen to anywhere except in the local seen record, heard record and listen log above.
 - Adds to your cart, wishlists, follows or buys anything without your press. With "Buy at the minimum" off, the amount you type is what Bandpass adds to your cart; it never completes a purchase, Bandcamp's own checkout does that.
 - Loads code from the network.
 - Sells or shares data. There is no data to sell.

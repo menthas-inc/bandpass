@@ -3,7 +3,7 @@
   "name": "Bandpass - Bandcamp digging tools",
   "short_name": "Bandpass",
   "description": "A better player, filters, navigation and recommendations",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "minimum_chrome_version": "116",
   "icons": {
     "16": "icon/16.png",
