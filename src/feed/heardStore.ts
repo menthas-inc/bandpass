@@ -29,8 +29,19 @@ function capped(heard: Heard): Heard {
   return Object.fromEntries(entries.slice(0, SCHEDULER.seenCap));
 }
 
+/**
+ * Writes in this process run one after another, so a burst of marks never reads the same record and loses one
+ * (the scheduler store's lesson). Across processes (the worker and a page's watcher) a lost write is still possible;
+ * the next play of that release marks it again.
+ */
+let chain: Promise<unknown> = Promise.resolve();
+function add(fanId: number, keys: string[], atSeconds: number): Promise<boolean> {
+  const run = chain.then(() => addNow(fanId, keys, atSeconds), () => addNow(fanId, keys, atSeconds));
+  chain = run.catch(() => undefined);
+  return run;
+}
 /** Adds the keys not yet in the record; returns whether anything was written. */
-async function add(fanId: number, keys: string[], atSeconds: number): Promise<boolean> {
+async function addNow(fanId: number, keys: string[], atSeconds: number): Promise<boolean> {
   if (!validFan(fanId) || !Number.isFinite(atSeconds)) return false;
   const fresh = keys.filter((k) => typeof k === "string" && KEY_SHAPE.test(k));
   if (!fresh.length) return false;

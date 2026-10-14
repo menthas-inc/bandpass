@@ -48,14 +48,18 @@ describe("startBandPage (011 A8)", () => {
 
   it("treats the cards with both ids, in closed roots, the extras inside the card after its link; the rest are Bandcamp's", async () => {
     start(); await tick();
-    expect(document.querySelectorAll(EXTRAS_HOST_SELECTOR).length).toBe(3);
-    expect(document.querySelectorAll(ART_HOST_SELECTOR).length).toBe(3);
+    expect(document.querySelectorAll(EXTRAS_HOST_SELECTOR).length).toBe(4); // the three grid cards and the featured MACO
+    expect(document.querySelectorAll(ART_HOST_SELECTOR).length).toBe(4);
+    expect(document.querySelector("li.featured-item [data-bandpass='wl-extras']")).not.toBeNull();
+    // The art host is the card's, beside Bandcamp's link, never inside it (a press on our control must not follow the link).
+    for (const h of document.querySelectorAll(ART_HOST_SELECTOR)) { expect(h.closest("a"), "inside the link").toBeNull(); expect(h.parentElement!.tagName).toBe("LI"); }
     const host = li("album-3301830414").querySelector<HTMLElement>(EXTRAS_HOST_SELECTOR)!;
     expect(host.shadowRoot).toBeNull();
     expect(host.previousElementSibling!.tagName).toBe("A");
     for (const id of ["album-4166876003", "album-55", "package-66"]) expect(li(id).querySelector("[data-bandpass]"), id).toBeNull();
     expect(art("track-1203017367").querySelector("button[aria-label=\"Play what it is (BIG J's flip)\"]")).not.toBeNull();
-    expect(extras("track-1203017367").textContent).toContain("by Doechii");
+    // Bandcamp prints the artist under the title on these cards; Bandpass does not print it again.
+    expect(extras("track-1203017367").textContent).not.toContain("Doechii");
   });
   it("a plain press on the art plays the release from its first track with the grid as the run; the album page does not open", async () => {
     start(); await tick();
@@ -65,20 +69,31 @@ describe("startBandPage (011 A8)", () => {
     expect(e.defaultPrevented).toBe(true);
     const play = port.last<{ run: Array<{ key: string; bandId: number }>; cursor: number; expand?: boolean; current: { trackId: number; storyKey: string } }>("play");
     expect(play.expand).toBe(true);
-    expect(play.run.map((r) => r.key)).toEqual(["a1428626305", "t1203017367", "a3301830414"]);
-    expect(play.cursor).toBe(2);
-    expect(play.run[2]!.bandId).toBe(3850193321);
+    expect(play.run.map((r) => r.key)).toEqual(["a4166876003", "a1428626305", "t1203017367", "a3301830414"]);
+    expect(play.cursor).toBe(3);
+    expect(play.run[3]!.bandId).toBe(3850193321);
     expect(play.current.trackId).toBe(101);
     // A modified press is Bandcamp's: a new tab.
     const cmd = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0, metaKey: true });
     li("album-1428626305").querySelector("div.art")!.dispatchEvent(cmd);
     expect(cmd.defaultPrevented).toBe(false);
   });
-  it("the drawn play control plays the card too", async () => {
+  it("the drawn play control plays the card too, and the page does not follow the link", async () => {
     start(); await tick();
+    let followed = false;
+    document.addEventListener("click", (e) => { if ((e.target as Element).closest?.("a[href]") && !e.defaultPrevented) followed = true; });
     art("album-1428626305").querySelector<HTMLButtonElement>("button[aria-label^='Play ']")!.click();
     await tick(10);
     expect(port.last<{ current: { storyKey: string } }>("play").current.storyKey).toBe("a1428626305");
+    expect(followed).toBe(false);
+  });
+  it("a featured release plays from its own art", async () => {
+    start(); await tick();
+    const e = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 });
+    document.querySelector("li.featured-item div.art img")!.dispatchEvent(e);
+    await tick(10);
+    expect(e.defaultPrevented).toBe(true);
+    expect(port.last<{ current: { storyKey: string }; cursor: number }>("play")).toMatchObject({ current: { storyKey: "a4166876003" }, cursor: 0 });
   });
   it("a known release: its tracks, an unstreamable one greyed, the label, the cart at its minimum; an owned one has no cart row", async () => {
     await putRelease(release("a3301830414", 3301830414, 3850193321), Date.now());
@@ -93,6 +108,18 @@ describe("startBandPage (011 A8)", () => {
     await tick(8);
     expect(adds[0]).toMatchObject({ itemType: "a", itemId: 3301830414, bandId: 3850193321, unitPrice: 7, currency: "USD" });
     expect(Array.from(extras("album-1428626305").querySelectorAll("button")).some((b) => /^Add to cart/.test(b.textContent ?? ""))).toBe(false);
+  });
+  it("an owned release says so where its cart row would be; a preorder says so too; a release with no streamable track has no play control", async () => {
+    await putRelease(release("a1428626305", 1428626305, 3172996493), Date.now());
+    await putRelease(release("a3301830414", 3301830414, 3850193321, { preorder: true }), Date.now());
+    const r = release("t1203017367", 1203017367, 3850193321);
+    await putRelease({ ...r, type: "t", tracks: r.tracks.map((t) => ({ ...t, streamable: false as const })) }, Date.now());
+    await fakeBrowser.storage.local.set({ [`collection:${FAN}`]: { writtenAt: Date.now(), owned: ["a1428626305"], wishlisted: [], following: [], purchasedAt: {} } });
+    start(); await tick(10);
+    expect(extras("album-1428626305").textContent).toContain("You own this");
+    expect(extras("album-3301830414").textContent).toContain("Pre-order");
+    expect(art("track-1203017367").querySelector("button[aria-label^='Play ']")).toBeNull();
+    expect(art("album-3301830414").querySelector("button[aria-label^='Play ']")).not.toBeNull();
   });
   it("a heard release carries the chip; a play elsewhere adds it", async () => {
     await markHeard(FAN, ["a3301830414"], 1);

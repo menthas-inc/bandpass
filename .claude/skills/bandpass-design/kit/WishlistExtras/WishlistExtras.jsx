@@ -73,7 +73,7 @@ function Track({ t, playing, state, currency, coarse, onPlay, onBuy, P, narrow }
         <span style={{ flexGrow: 1, minWidth: 0, font: `${playing ? 500 : 400} 12px/1.35 ${BP.ui}`, color: P.ink, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.title}</span>
       </button>
       <span style={{ position: 'relative', flexShrink: 0, minWidth: narrow ? 40 : 56, display: 'inline-block', textAlign: 'right' }}>
-        <span style={{ ...mono11, color: playing ? P.ink : P.muted, opacity: revealed && hasBuy ? 0 : 1 }}>{fmt(t.duration)}</span>
+        <span style={{ ...mono11, color: playing ? P.ink : P.muted, opacity: revealed && hasBuy ? 0 : off ? 0.4 : 1 }}>{fmt(t.duration)}</span>
         {hasBuy ? (
           <button type="button" onClick={handleBuyClick}
             onFocus={handleBuyFocus} onBlur={() => setBuyFocus(false)}
@@ -83,7 +83,8 @@ function Track({ t, playing, state, currency, coarse, onPlay, onBuy, P, narrow }
               position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'flex-end',
               font: `500 11px/1 ${BP.ui}`, border: 0, padding: '0 3px', margin: 0, whiteSpace: 'nowrap',
               /* The fill on hover is what says "button" (the person, 2026-09-09); settled states stay flat. */
-              color: P.ink, background: buyHov && !settled ? accent().ochreLight : 'transparent', cursor: settled ? 'default' : 'pointer',
+              /* Our ink on our ochre on any band (011 UX review): the host's light ink on ochre fails contrast. */
+              color: buyHov && !settled ? BP.ink : P.ink, background: buyHov && !settled ? accent().ochreLight : 'transparent', cursor: settled ? 'default' : 'pointer',
               opacity: revealed ? 1 : 0,
               pointerEvents: revealed && armed ? 'auto' : 'none',
               boxShadow: buyFocus ? `inset 0 0 0 2px ${P.ink}` : 'none',
@@ -133,6 +134,8 @@ function CartRow({ state, price, currency, cartError, onAdd, onViewCart, P, narr
                4.5:1, ink on the darker ochre does not (review finding 2). Hover signals with
                an inset ink edge instead. The muted grey is reserved for the unpriced state. */
             background: unpriced ? P.rule : accent().ochreLight,
+            /* The fill is our token, so its label is too (011 UX review): ink on ochre-light on every band. */
+            color: unpriced ? P.ink : BP.ink,
             boxShadow: !unpriced && hov ? `inset 0 0 0 2px ${P.ink}` : 'none',
             opacity: unpriced ? .7 : 1,
           }}>
@@ -161,7 +164,12 @@ function CartRow({ state, price, currency, cartError, onAdd, onViewCart, P, narr
    Treatment 2C: no container and no ochre edge, only a hairline and the type switch;
    ochre is spent on the three things you can click. Sized for the 212 px inner column. */
 /* A palette whose ink is light (discover's black cards) gets the picker on ink rather than on paper (UX review 2026-09-14 evening). */
-const lightInk = (ink) => { const m = /^#([0-9a-f]{6})$/i.exec(ink || ''); if (!m) return false; const n = parseInt(m[1], 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) > 140; };
+/* The host palette comes as `#rrggbb` or as `rgb(r, g, b)` (palette.ts reads a computed colour; 011 UX review). */
+const lightInk = (ink) => {
+  const hex = /^#([0-9a-f]{6})$/i.exec(ink || ''); const rgb = /^rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/i.exec(ink || '');
+  const [r, g, b] = hex ? [parseInt(hex[1], 16) >> 16, (parseInt(hex[1], 16) >> 8) & 255, parseInt(hex[1], 16) & 255] : rgb ? [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])] : [];
+  return r !== undefined && (0.299 * r + 0.587 * g + 0.114 * b) > 140;
+};
 const noteRow = (P) => ({ font: `400 11.5px/1.4 ${BP.ui}`, color: P.muted, padding: '5px 0' });
 
 export function WishlistExtras({
@@ -177,7 +185,7 @@ export function WishlistExtras({
   const ask = askPrice && !setPrice;
   const buyRelease = () => { if (ask && price !== undefined) setPicking({ kind: 'release', amount: price, min: price }); else onAddToCart?.(); };
   const buyTrack = (t) => { if (ask && t.price !== undefined) setPicking({ kind: 'track', t, amount: t.price, min: t.price }); else onBuyTrack?.(t); };
-  const picker = picking ? <div style={{ padding: '6px 0 2px' }}><PricePicker dark={lightInk(palette?.ink)} amount={picking.amount} min={picking.min} currency={currency} label={picking.kind === 'track' ? picking.t.title : undefined} onChange={(amount) => setPicking({ ...picking, amount })} onCancel={() => setPicking(null)} onConfirm={() => { const p = picking; setPicking(null); if (p.kind === 'track') onBuyTrack?.(p.t, p.amount); else onAddToCart?.(p.amount); }} /></div> : null;
+  const picker = picking ? <div style={{ padding: '6px 0 2px' }} data-dark={lightInk(palette?.ink) ? 'true' : undefined}><PricePicker dark={lightInk(palette?.ink)} amount={picking.amount} min={picking.min} currency={currency} label={picking.kind === 'track' ? picking.t.title : undefined} onChange={(amount) => setPicking({ ...picking, amount })} onCancel={() => setPicking(null)} onConfirm={() => { const p = picking; setPicking(null); if (p.kind === 'track') onBuyTrack?.(p.t, p.amount); else onAddToCart?.(p.amount); }} /></div> : null;
   /* The host's colours when the page's ground is not the kit's paper (discover, 007); the tokens otherwise. */
   const P = { ink: palette?.ink ?? BP.ink, muted: palette?.muted ?? BP.muted, rule: palette?.rule ?? BP.rule, passband: palette?.passband ?? BP.passband, passbandSoft: palette?.passbandSoft ?? BP.passbandSoft };
   const known = trackCount != null ? trackCount : (tracks.length || null);

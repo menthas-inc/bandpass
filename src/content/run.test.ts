@@ -294,7 +294,7 @@ describe("a band's own page (011 A9)", () => {
     const startCollecting = vi.fn(() => ({ stop: () => undefined, running: () => false }));
     c = await startBandpass(document, new URL("https://robsoulrecordings.bandcamp.com/music"), getURL, { pages: [bandPage], startCollecting });
     await new Promise((r) => setTimeout(r, 0));
-    expect(document.querySelectorAll(ART_HOST_SELECTOR).length).toBe(3);
+    expect(document.querySelectorAll(ART_HOST_SELECTOR).length).toBe(4); // three grid cards and the featured release
     expect(startCollecting).not.toHaveBeenCalled();
     expect(c.state()).toEqual({ kind: "bandcamp" });
     await setEnabled(false);

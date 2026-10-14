@@ -100,6 +100,7 @@ describe("RecommendHub", () => {
     hub.track({ kind: "seen", key: "aA" }); hub.track({ kind: "tick", key: "aA", position: 5 }); hub.track({ kind: "ended", key: "aA" });
     await hub.idle();
     await fakeBrowser.storage.local.set({ "band:77": { v: 2, checkedAt: NOW, newestAt: null, name: "B", kind: "artist", count: 0, releases: [] } }); // 010: the band cache goes with the rest
+    await fakeBrowser.storage.local.set({ "heard:9": { writtenAt: 1, keys: { aA: 1 } }, "heard:seeded:9": 1 });
     hub.onFeed(p, { type: "forget" });
     await hub.idle();
     expect(await store.allFans()).toEqual([]); expect(await store.allItems()).toEqual([]); expect(await store.allFetches()).toEqual([]); expect(await store.listens(0)).toEqual([]);
@@ -110,6 +111,8 @@ describe("RecommendHub", () => {
     expect(feeds.at(-1)).toMatchObject({ type: "forgotten" });
     expect((feeds.at(-1) as { bytes: number }).bytes).toBeGreaterThan(0);
     expect((await fakeBrowser.storage.local.get("band:77"))["band:77"]).toBeUndefined();
+    // 011: the heard record was seeded from the listen log; it goes with it (security review 2026-10-14).
+    expect(Object.keys(all).filter((k) => k.startsWith("heard:"))).toEqual([]);
   });
   it("sweeps to the budget after a write", async () => {
     hub = new RecommendHub({ store: async () => store, toOffscreen: async (m) => { off.push(m); }, broadcastFeeds: (m) => { feeds.push(m); }, now: () => NOW, budgetBytes: 150, sweepEvery: 1 });

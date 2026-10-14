@@ -363,4 +363,13 @@ describe("startCards (005 D2)", () => {
     expect(root.querySelector("button[aria-label=\"Two can't be played\"]")).not.toBeNull();
     h.stop();
   });
+  it("011: the narrow check is measured once per mount, not on every repaint", () => {
+    const card = makeCard(); cardList = [card];
+    const narrow = vi.fn(() => true);
+    const h = startCards({ ...deps, narrow }); h.scan();
+    h.refresh(); h.refresh(); h.refresh(card);
+    expect(narrow).toHaveBeenCalledTimes(1);
+    h.stop();
+  });
 });
+

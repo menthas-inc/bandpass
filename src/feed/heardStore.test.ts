@@ -64,5 +64,9 @@ describe("heard store (011)", () => {
     expect(w.has("t3")).toBe(false);
     expect(watchHeard(0, cb).has("a1")).toBe(false);
   });
+  it("concurrent marks in one process all survive (writes are serialized)", async () => {
+    await Promise.all([markHeard(1, ["t1"], 1), markHeard(1, ["t2"], 1), markHeard(1, ["a3"], 1)]);
+    expect(Object.keys(await readHeard(1)).sort()).toEqual(["a3", "t1", "t2"]);
+  });
 });
 

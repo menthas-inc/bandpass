@@ -3,7 +3,7 @@
 // without its layout and its results call: the cards carry their own ids, the release call the rest.
 // Every selector lives in src/host/bandpage.ts (BP-4); nothing of ours reaches the page's world (BP-1).
 import { browser } from "wxt/browser";
-import { extrasMountPoint, findMusicGrid, gridCards, interceptBandPlay, observeGrid, treatBandCard, type BandCard } from "../host/bandpage";
+import { artBox, bandCards, bandColumn, extrasMountPoint, findMusicGrid, interceptBandPlay, observeGrid, treatBandCard, type BandCard } from "../host/bandpage";
 import { HOST_STORY_COLUMN_WIDTH } from "../host/feed";
 import { pauseHostAudio } from "../host/takeover";
 import { setWishlisted } from "../host/wishlist";
@@ -49,6 +49,8 @@ export function startBandPage(doc: Document, settings: Pick<Settings, "enabled" 
   const grid = findMusicGrid(doc);
   if (!grid || !(ctx.fanId > 0)) return noop;
   const fanId = ctx.fanId;
+  // The featured releases and the grid share one column: the cards' hosts, the art press and the cleanup scan live there.
+  const column = bandColumn(grid);
   const holder = holderId();
   const cleanups: Array<() => void> = [];
   let background = settings.background;
@@ -229,8 +231,14 @@ export function startBandPage(doc: Document, settings: Pick<Settings, "enabled" 
     return "idle";
   };
   // The band's colours: the extras draw in the card's own computed title colour, read on every paint (never the band's design data).
+  // Read once per card: a band page's colours do not change under it, and a style read per card per repaint cost every refresh (host-page review 2026-10-14).
+  const palettes = new WeakMap<HTMLElement, Palette | undefined>();
   const paletteFor = (card: BandCard): Palette | undefined => {
-    try { return paletteFromColor(doc.defaultView?.getComputedStyle(card.header).color ?? ""); } catch { return undefined; }
+    if (palettes.has(card.header)) return palettes.get(card.header);
+    let p: Palette | undefined;
+    try { p = paletteFromColor(doc.defaultView?.getComputedStyle(card.header).color ?? ""); } catch { p = undefined; }
+    palettes.set(card.header, p);
+    return p;
   };
   const viewFor = (card: BandCard): CardView => {
     const st = enrichment.stateFor(card);
@@ -242,20 +250,24 @@ export function startBandPage(doc: Document, settings: Pick<Settings, "enabled" 
     const playing = cur && playsCard(cur, card.key);
     return {
       tracks: st.tracks, trackCount: st.trackCount, setPrice: st.setPrice, price: st.price, currency: st.currency, loading: st.status === "loading", status: st.status,
-      cartState: state, trackStates, cartError: cartErrors.get(card.key), note: loadingNote(card, st),
+      // The card has no Bandcamp row below to say why there is no cart row (UX review 2026-10-14): the note says it.
+      cartState: state, trackStates, cartError: cartErrors.get(card.key), note: loadingNote(card, st) ?? (state === "owned" ? "You own this" : state === "preorder" ? "Pre-order: no cart row until it is out" : undefined),
       playingTrackId: playing ? cur.trackId : undefined, cover: playing ? { playing: Boolean(view?.playing) } : null,
-      // The artist line only where the card prints one (a label's or a collaboration's release); on the band's own release the page says who.
-      supporters: null, artist: card.artist, artistUrl: null, label: card.artist ? st.label : undefined, albumTitle: card.title,
-      palette: paletteFor(card), heard: heard.has(card.key), playLabel: `Play ${card.title || "this release"}`,
+      // No artist line: where one is due (a label's or a collaboration's release) Bandcamp prints it under the title already (live pass 2026-10-14).
+      supporters: null, artist: "", artistUrl: null, albumTitle: card.title,
+      palette: paletteFor(card), heard: heard.has(card.key),
+      // The play control only where something can play: a loaded release with no streamable track gets none (UX review 2026-10-14).
+      ...(st.status === "loaded" && st.tracks.length > 0 && st.tracks.every((t) => t.streamable === false) ? {} : { playLabel: `Play ${card.title || "this release"}` }),
     };
   };
 
   // ---- mounts ----
   const coarse = (() => { try { return typeof globalThis.matchMedia === "function" && globalThis.matchMedia("(pointer: coarse)").matches; } catch { return false; } })();
   const cardsHandle = startCards({
-    doc, container: grid, cards, view: (c) => viewFor(c as BandCard), ...(hooks.near ? { near: hooks.near } : {}), ...(hooks.trusted ? { trusted: hooks.trusted } : {}), getURL, coarse, closed: true,
+    doc, container: column, cards, view: (c) => viewFor(c as BandCard), ...(hooks.near ? { near: hooks.near } : {}), ...(hooks.trusted ? { trusted: hooks.trusted } : {}), getURL, coarse, closed: true,
     narrow: (c) => { try { return c.li.getBoundingClientRect().width < NARROW_BELOW; } catch { return true; } },
     treat: (card, on) => treatBandCard(card as BandCard, on),
+    artPlace: (card) => ({ parent: card.li, box: () => artBox(card as BandCard) }),
     mountPoint: (card) => extrasMountPoint(card as BandCard),
     onPlayTrack: (card, trackId) => playCard(card as BandCard, trackId),
     askPrice: () => askPrice,
@@ -272,12 +284,12 @@ export function startBandPage(doc: Document, settings: Pick<Settings, "enabled" 
     onCover: (card) => playCard(card as BandCard, 0),
     onChip: () => undefined,
   });
-  cleanups.push(interceptBandPlay(grid, (card) => { const known = cardFor(card.key); if (known) playCard(known, 0); }, { ...(hooks.trusted ? { trusted: hooks.trusted } : {}), origin: ctx.origin }));
+  cleanups.push(interceptBandPlay(column, (card) => playCard(card, 0), { ...(hooks.trusted ? { trusted: hooks.trusted } : {}), cardOf: (li) => cards().find((c) => c.li === li) ?? null }));
 
   let observed = new Map<string, BandCard>();
   const sync = () => {
     try {
-      cardList = gridCards(grid, ctx.origin);
+      cardList = bandCards(doc, grid, ctx.origin);
       cardsHandle.scan();
       const present = new Map(cardList.map((c) => [c.key, c] as const));
       for (const [key, c] of observed) if (!present.has(key)) enrichment.unobserve(c);

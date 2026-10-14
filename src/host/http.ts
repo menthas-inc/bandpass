@@ -31,7 +31,8 @@ function retryAfterMs(res: Response): number | undefined {
   return Number.isFinite(at) ? Math.max(0, Math.min(at - Date.now(), 3_600_000)) : undefined;
 }
 
-const BANDCAMP_HOST = /^([a-z0-9-]{1,63}\.)?bandcamp\.com$/;
+/** The apex or a band's own subdomain (`www.` is not a band), the same rule as `isBandHost` (host-page review 2026-10-14). */
+const BANDCAMP_HOST = /^((?!www\.)[a-z0-9-]{1,63}\.)?bandcamp\.com$/;
 /** The origin a call goes to: the page's own on the apex or a band's subdomain, the apex off a bandcamp.com page, null on a bandcamp.com host it must not call from. */
 function pageOrigin(): string | null {
   if (typeof location === "undefined" || !/(^|\.)bandcamp\.com$/.test(location.hostname)) return ORIGIN;

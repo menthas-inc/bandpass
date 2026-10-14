@@ -77,6 +77,8 @@ export interface CardsDeps {
   narrow?(card: GridCard): boolean;
   /** 011: closed shadow roots (the band page); `cardShadow` reaches them for tests. */
   closed?: boolean;
+  /** 011: where the art host goes and over which box, when the art sits inside a host link (the band page): the card, beside the link. Default: inside `card.art`, over all of it. */
+  artPlace?(card: GridCard): { parent: HTMLElement; box(): { left: number; top: number; width: number; height: number } | null } | null;
 }
 
 const shadows = new WeakMap<HTMLElement, ShadowRoot>();
@@ -89,6 +91,8 @@ interface Entry {
   card: GridCard;
   /** 011: the card is hovered or holds focus: the art's play control is drawn. */
   revealed: boolean;
+  /** 011: the card is narrow, measured once at mount (a layout read per repaint cost every card on every refresh). */
+  narrow: boolean;
   unlisten: () => void;
   extrasHost: HTMLElement;
   extrasRoot: Root;
@@ -171,7 +175,7 @@ export function startCards(deps: CardsDeps): CardsHandle {
       note: v.status === "capped" ? CAPPED_NOTE : v.status === "failed" ? FAILED_NOTE : v.note,
       palette: v.palette,
       coarse: deps.coarse,
-      narrow: deps.narrow?.(entry.card) ?? false,
+      narrow: entry.narrow,
       onPlayTrack: (t: { id?: number | string }) => guarded.onPlayTrack(entry.card, Number(t.id)),
       askPrice: deps.askPrice?.() ?? false, setPrice: v.setPrice ?? false,
       onBuyTrack: (t: { id?: number | string }, amount?: number) => guarded.onBuyTrack(entry.card, Number(t.id), amount),
@@ -180,8 +184,15 @@ export function startCards(deps: CardsDeps): CardsHandle {
     try { flushSync(() => entry.extrasRoot.render(createElement(WishlistExtras, props))); } catch { /* the page keeps working */ }
   };
 
+  const placeArt = (entry: Entry) => {
+    const place = entry.artHost ? deps.artPlace?.(entry.card) : null;
+    const b = place?.box();
+    if (!entry.artHost || !b) return;
+    Object.assign(entry.artHost.style, { inset: "", left: `${b.left}px`, top: `${b.top}px`, width: `${b.width}px`, height: `${b.height}px` });
+  };
   const paintArt = (entry: Entry) => {
     if (!entry.artRoot) return;
+    placeArt(entry);
     const v = deps.view(entry.card);
     const children: Array<ReturnType<typeof createElement>> = [];
     if (v.supporters !== null) {
@@ -250,10 +261,13 @@ export function startCards(deps: CardsDeps): CardsHandle {
       const artShadow = artHost.attachShadow({ mode });
       shadows.set(artHost, artShadow);
       artRoot = createRoot(artShadow);
-      card.art.append(artHost);
+      const place = deps.artPlace?.(card);
+      if (place) place.parent.append(artHost); else card.art.append(artHost);
     }
 
-    const entry: Entry = { card, extrasHost, extrasRoot, artHost, artRoot, revealed: false, unlisten: () => undefined };
+    let narrow = false;
+    try { narrow = deps.narrow?.(card) ?? false; } catch { /* wide */ }
+    const entry: Entry = { card, extrasHost, extrasRoot, artHost, artRoot, revealed: false, unlisten: () => undefined, narrow };
     // 011: hover or focus within the card draws the art's play control; listened only where a card has one.
     if (deps.view(card).playLabel) {
       const reveal = (on: boolean) => () => { if (entry.revealed !== on) { entry.revealed = on; paintArt(entry); } };

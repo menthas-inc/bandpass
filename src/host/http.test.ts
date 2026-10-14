@@ -67,7 +67,7 @@ describe("bandcampFetch on a band's subdomain (011 AC-13)", () => {
     await bandcampFetch("/api/fan/2/collection_summary");
     expect(String(spy.mock.calls[0]![0])).toBe("https://bandcamp.com/api/fan/2/collection_summary");
   });
-  it.each(["https://a.b.bandcamp.com/music", "http://jialing.bandcamp.com/music", "https://jialing.bandcamp.com:8443/music"])("refuses %s without a request", async (href) => {
+  it.each(["https://www.bandcamp.com/", "https://a.b.bandcamp.com/music", "http://jialing.bandcamp.com/music", "https://jialing.bandcamp.com:8443/music"])("refuses %s without a request", async (href) => {
     vi.stubGlobal("location", new URL(href));
     const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(respond(200, { ok: true }));
     const r = await bandcampFetch("/api/fan/2/collection_summary");

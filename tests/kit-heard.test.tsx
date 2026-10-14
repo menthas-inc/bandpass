@@ -25,9 +25,12 @@ describe("HeardChip (011 AC-6)", () => {
     expect(chip.style.left).toBe("0px");
     expect(chip.style.top).toBe("0px");
   });
-  it("the glyph is its own, not the owned check", () => {
+  it("the glyph is headphones with a check (a bare headphone reads as playing now), and not the owned check", () => {
     const { container } = render(<IconHeadphones />);
-    expect(container.querySelector("svg")!.getAttribute("aria-hidden")).toBe("true");
+    const svg = container.querySelector("svg")!;
+    expect(svg.getAttribute("aria-hidden")).toBe("true");
+    expect(svg.querySelector("[data-part='check']")).not.toBeNull();
+    expect(svg.querySelectorAll("rect").length).toBe(2);
     expect(container.innerHTML).not.toContain("M5 8.2l2 2 4-4.2");
   });
 });
@@ -97,5 +100,27 @@ describe("RecCard heard (011 AC-6)", () => {
     expect(queryAllByRole("img", { name: "Heard" }).length).toBe(1);
     rerender(<RecCard id="a1" reason="" title="T" artist="A" artUrl={null} itemUrl={null} />);
     expect(queryAllByRole("img", { name: "Heard" }).length).toBe(0);
+  });
+});
+
+describe("WishlistExtras on a host palette (011 UX review)", () => {
+  afterEach(cleanup);
+  const light = { ink: "rgb(217, 217, 217)", muted: "rgba(217, 217, 217, 0.7)", rule: "rgba(217, 217, 217, 0.25)", passband: "rgba(217, 217, 217, 0.12)", passbandSoft: "rgba(217, 217, 217, 0.06)" };
+  it("the filled cart control keeps our ink on our ochre whatever the band's text colour", () => {
+    const { container } = render(<WishlistExtras palette={light} artist="Band" tracks={[]} price={5} currency="USD" cartState="idle" />);
+    const span = Array.from(container.querySelectorAll<HTMLElement>("button span")).find((x) => /Add to cart/.test(x.textContent ?? ""))!;
+    expect(span.style.color).not.toBe("");
+    expect(span.style.color).not.toBe("rgb(217, 217, 217)");
+  });
+  it("an unstreamable row fades its duration too", () => {
+    const { container } = render(<WishlistExtras artist="Band" tracks={[{ id: 2, n: 2, title: "Locked", duration: 200, streamable: false }]} trackStates={{}} />);
+    const time = Array.from(container.querySelectorAll<HTMLElement>("span")).find((x) => x.textContent === "3:20" && !x.querySelector("span"))!;
+    expect(time.style.opacity).toBe("0.4");
+  });
+  it("the price picker reads a light rgb ink as a dark ground", () => {
+    const { container } = render(<WishlistExtras palette={light} askPrice artist="Band" tracks={[]} price={5} currency="USD" cartState="idle" />);
+    const add = Array.from(container.querySelectorAll("button")).find((b) => /Add to cart/.test(b.textContent ?? ""))!;
+    fireEvent.click(add);
+    expect(container.querySelector("[data-dark='true']")).not.toBeNull();
   });
 });

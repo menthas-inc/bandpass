@@ -123,10 +123,17 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 
 ## Log
 
+### 2026-10-14 (evening) · The band page after its first live look and the review round
+**Surface:** Host page (a band's or a label's own page; every grid's cards for the colour fixes)
+**Was:** The featured releases above the grid were left as Bandcamp drew them; Bandpass printed "by <artist>" under Bandcamp's own artist line; an owned or preorder card lost its cart row with no word; the art host sat inside Bandcamp's link, so a press on our play control or pause cover also opened the album page; the filled cart control and the hovered buy drew the band's light text on our ochre; the price picker never took its dark form on a dark host.
+**Is:** The featured releases are cards like the rest, the art plays and the extras sit under them at their own width. No second artist line. "You own this" or the preorder line stands where the cart row would. The art host is the card's, beside the link, over the art's box. Our ochre fills carry our ink on every band; the picker reads an `rgb()` ink. An unstreamable row fades its duration with its title. A release with nothing to stream gets no play control.
+**Why:** The person, live pass 2026-10-14: the featured albums must get the treatment; the duplicated artist line was seen live; the rest from the UX and host-page reviews.
+**Design system impact:** `WishlistExtras` (`.jsx`: ink on the filled controls, `lightInk` reads `rgb()`, the faded duration); the art-host placement beside a host link is the band page's convention; none to the brand.
+
 ### 2026-10-14 · A heard chip on every card, one row along the art's top edge
 **Surface:** Host page (the feed's story cards, the wishlist and collection grids, discover, the recommendation cards, the band page)
 **Was:** No card said whether the person had heard it; the feed's Unheard filter hid stories but drew nothing. The wishlist's supporters chip sat at the art's top left; the feed's row held the playing chip or the track count.
-**Is:** A release the person has played (three seconds, in the Bandpass player or in Bandcamp's own on the feed or on the release's page) carries a bare ink chip with a headphones glyph in paper, no text, named "Heard", inert. The art's top edge is one row on every surface: heard at the left end, then the playing chip or the track count; the supporters chip moves to the right end on the wishlist. Mark all as seen draws nothing.
+**Is:** A release the person has played (three seconds, in the Bandpass player or in Bandcamp's own on the feed or on the release's page) carries a bare ink chip with a glyph in paper, headphones with a check between the cups, no text, named "Heard", inert. The person's call the same day: a bare headphone reads as "playing now"; a check alone would be the owned mark. The art's top edge is one row on every surface: heard at the left end, then the playing chip or the track count; the supporters chip moves to the right end on the wishlist. Mark all as seen draws nothing.
 **Why:** The person's ask, 2026-10-14: digging through a label's four hundred releases, every cover looks new; the mark must be the same everywhere.
 **Design system impact:** `Glyphs` gains `IconHeadphones`; `FeedMarks` gains `HeardChip` (`.jsx`, `.d.ts`, `card.html`); `Recommend`'s `RecCard` gains `heard`; the art's chip-row convention (heard first) is new; none to the brand.
 

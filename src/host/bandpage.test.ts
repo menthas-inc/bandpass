@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { extrasMountPoint, findMusicGrid, gridCards, interceptBandPlay, isBandHost, observeGrid, playingTrackOf, readTralbumPage, treatBandCard } from "./bandpage";
+import { bandCards, bandColumn, extrasMountPoint, findMusicGrid, gridCards, interceptBandPlay, isBandHost, observeGrid, playingTrackOf, readTralbumPage, treatBandCard } from "./bandpage";
 
 const fx = (f: string) => readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__", f), "utf8");
 const ORIGIN = "https://robsoulrecordings.bandcamp.com";
@@ -30,6 +30,37 @@ describe("band page adapter (011 A2)", () => {
     expect(label!.art?.matches("div.art")).toBe(true);
     expect(label!.header.matches("p.title")).toBe(true);
   });
+  it("a featured release above the grid is a card too, its ids from its hidden copy in the grid matched by link; one without a copy is left alone", () => {
+    const grid = mountGrid();
+    const cards = bandCards(document, grid, ORIGIN);
+    expect(cards.map((c) => c.key)).toEqual(["a4166876003", "a1428626305", "t1203017367", "a3301830414"]);
+    const maco = cards[0]!;
+    expect(maco.li.matches("li.featured-item")).toBe(true);
+    expect(maco).toMatchObject({ bandId: 3172996493, title: "MACO - TogetheR", artist: "Robsoul Recordings", artId: 304931744, itemUrl: `${ORIGIN}/album/maco-together` });
+    expect(cards.some((c) => c.itemUrl?.endsWith("demuir-i-wont-be-waiting-for-right"))).toBe(false);
+    expect(bandColumn(grid).matches("div.leftMiddleColumns")).toBe(true);
+  });
+  it("a featured release whose link two grid cards share takes no ids (the cart must not guess); an absolute link matches a relative one", () => {
+    const grid = mountGrid();
+    grid.insertAdjacentHTML("beforeend", '<li data-item-id="album-777" data-band-id="3172996493" class="music-grid-item square"><a href="/album/maco-together"><div class="art"></div><p class="title">Twin</p></a></li>');
+    expect(bandCards(document, grid, ORIGIN).map((c) => c.key)).not.toContain("a4166876003");
+    grid.querySelector('li[data-item-id="album-777"]')!.remove();
+    document.querySelector("li.featured-item a")!.setAttribute("href", `${ORIGIN}/album/maco-together`);
+    expect(bandCards(document, grid, ORIGIN)[0]!.key).toBe("a4166876003");
+  });
+  it("a featured release whose grid copy is shown is not a second card; featured items outside the band's column are not read", () => {
+    const grid = mountGrid();
+    const copy = grid.querySelector<HTMLElement>('li[data-item-id="album-4166876003"]')!;
+    copy.removeAttribute("style");
+    const keys = bandCards(document, grid, ORIGIN).map((c) => c.key);
+    expect(keys.filter((k) => k === "a4166876003").length).toBe(1);
+    expect(bandCards(document, grid, ORIGIN).find((c) => c.key === "a4166876003")!.li).toBe(copy); // the grid's own card, not the featured one
+    copy.setAttribute("style", "display:none");
+    const stray = document.createElement("div");
+    stray.innerHTML = "<ol class='featured-grid'><li class='featured-item'><a href='/album/maco-together'><div class='art'></div><p class='title'>Elsewhere</p></a></li></ol>";
+    document.body.append(stray);
+    expect(bandCards(document, grid, ORIGIN).filter((c) => c.key === "a4166876003").length).toBe(1);
+  });
   it("leaves the hidden featured duplicate, a card without a band id and a package alone", () => {
     const grid = mountGrid();
     const keys = gridCards(grid, ORIGIN).map((c) => c.key);
@@ -46,19 +77,17 @@ describe("band page adapter (011 A2)", () => {
     li.querySelector("a")!.setAttribute("href", "javascript:alert(1)");
     expect(gridCards(grid, ORIGIN).find((c) => c.key === "a3301830414")?.itemUrl).toBeNull();
   });
-  it("mounts the extras inside the card after its link; treats the art's position and restores it exactly", () => {
+  it("mounts the extras inside the card after its link; positions the card (not Bandcamp's link) and restores it exactly", () => {
     const grid = mountGrid();
     const card = gridCards(grid, ORIGIN)[0]!;
     const at = extrasMountPoint(card);
     expect(at.parent).toBe(card.li);
     expect(at.before).toBeNull();
-    card.art!.setAttribute("style", "color: red;");
+    const before = card.li.getAttribute("style");
     treatBandCard(card, true);
-    expect(card.art!.style.position).toBe("relative");
+    expect(card.li.style.position).toBe("relative");
     treatBandCard(card, false);
-    expect(card.art!.getAttribute("style")).toBe("color: red;");
-    card.art!.removeAttribute("style");
-    treatBandCard(card, true); treatBandCard(card, false);
+    expect(card.li.getAttribute("style")).toBe(before);
     expect(card.art!.hasAttribute("style")).toBe(false);
   });
 });
@@ -70,7 +99,7 @@ describe("the art press (011 A3)", () => {
   it("a plain primary press on a treated card's art plays it and does not navigate", () => {
     const grid = mountGrid();
     const played: string[] = [];
-    const stop = interceptBandPlay(grid, (c) => played.push(c.key), { trusted: () => true, origin: ORIGIN });
+    const stop = interceptBandPlay(grid, (c) => played.push(c.key), { trusted: () => true, cardOf: (li) => gridCards(grid, ORIGIN).find((c) => c.li === li) ?? null });
     const e = press(grid.querySelector('li[data-item-id="album-3301830414"] div.art img')!);
     expect(played).toEqual(["a3301830414"]);
     expect(e.defaultPrevented).toBe(true);
@@ -83,7 +112,7 @@ describe("the art press (011 A3)", () => {
     const grid = mountGrid();
     const played: string[] = [];
     let trusted = true;
-    interceptBandPlay(grid, (c) => played.push(c.key), { trusted: () => trusted, origin: ORIGIN });
+    interceptBandPlay(grid, (c) => played.push(c.key), { trusted: () => trusted, cardOf: (li) => gridCards(grid, ORIGIN).find((c) => c.li === li) ?? null });
     const art = grid.querySelector('li[data-item-id="album-3301830414"] div.art')!;
     for (const init of [{ metaKey: true }, { ctrlKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }]) expect(press(art, init).defaultPrevented).toBe(false);
     expect(press(grid.querySelector('li[data-item-id="album-3301830414"] p.title')!).defaultPrevented).toBe(false);
@@ -96,7 +125,7 @@ describe("the art press (011 A3)", () => {
   it("a press inside Bandpass's own host on the art is left to that host", () => {
     const grid = mountGrid();
     const played: string[] = [];
-    interceptBandPlay(grid, (c) => played.push(c.key), { trusted: () => true, origin: ORIGIN });
+    interceptBandPlay(grid, (c) => played.push(c.key), { trusted: () => true, cardOf: (li) => gridCards(grid, ORIGIN).find((c) => c.li === li) ?? null });
     const host = document.createElement("div"); host.setAttribute("data-bandpass", "wl-art");
     grid.querySelector('li[data-item-id="album-3301830414"] div.art')!.append(host);
     expect(press(host).defaultPrevented).toBe(false);
