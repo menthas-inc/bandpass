@@ -196,9 +196,17 @@ export function FilterRail({
       {background ? <BackgroundRow background={background} /> : null}
       <div style={{ overflowY: 'auto', flex: '1 1 auto', minHeight: 0 }}>
         {recs ? <RecsControls {...recs} /> : null}
+        {/* Range first (the person, 2026-10-14): how far back the feed reaches is the one choice to understand and set before
+            the rest, and with Order it is what Rebuild acts on. The first heading carries no rule; Filters under it takes one. */}
+        {ranges.length ? <React.Fragment>
+          <div style={{ padding: '11px 11px 4px' }}><span style={{ ...micro, color: accent().ochre }}>Range</span></div>
+          <div role="radiogroup" aria-label="Range" style={{ display: 'flex', gap: 5, padding: '4px 11px 12px', flexWrap: 'wrap' }}>
+            {ranges.map((r) => <Chip key={r.id} on={r.id === range} onClick={() => onRange?.(r.id)}>{r.label}</Chip>)}
+          </div>
+        </React.Fragment> : null}
         {onNewOnly || onReleasesOnly || filters.length ? (
           <div>
-            <div style={{ padding: '11px 11px 4px' }}><span style={{ ...micro, color: accent().ochre }}>Filters</span></div>
+            <div style={{ padding: '11px 11px 4px', ...(ranges.length ? { borderTop: RULE() } : {}) }}><span style={{ ...micro, color: accent().ochre }}>Filters</span></div>
             {onNewOnly ? <Switch label="Unheard only" title="Hide anything you have already heard or marked as seen" on={newOnly} count={newCount} onClick={() => onNewOnly(!newOnly)} /> : null}
             {onReleasesOnly ? <Switch label="New releases only" title="Only what artists you follow put out; hide what fans bought" on={releasesOnly} count={releasesCount} onClick={() => onReleasesOnly(!releasesOnly)} /> : null}
             {filters.map((f) => <Switch key={f.id} label={f.label} on={!!f.on} count={f.count} onClick={() => onFilter?.(f.id, !f.on)} />)}
@@ -210,12 +218,6 @@ export function FilterRail({
           const name = on && o.names ? (orderReversed ? o.names.reversed : o.names.forward) : undefined;
           return <Opt key={o.id} on={on} count={o.count} name={name} arrow={on ? (orderReversed ? '\u2191' : '\u2193') : undefined} onClick={() => onOrder?.(o.id)}>{o.label}</Opt>;
         })}</div> : null}
-        {ranges.length ? <React.Fragment>
-          <Section>Range</Section>
-          <div role="radiogroup" aria-label="Range" style={{ display: 'flex', gap: 5, padding: '4px 11px 12px', flexWrap: 'wrap' }}>
-            {ranges.map((r) => <Chip key={r.id} on={r.id === range} onClick={() => onRange?.(r.id)}>{r.label}</Chip>)}
-          </div>
-        </React.Fragment> : null}
         {fans.length ? <React.Fragment>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 11px 6px', borderTop: RULE() }}>
             <span style={{ ...micro, color: accent().ochre }}>Who bought</span>

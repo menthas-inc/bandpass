@@ -123,6 +123,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 
 ## Log
 
+### 2026-10-14 (night) · Range is the rail's first section
+**Surface:** Rail (the feed tab)
+**Was:** Filters, then Order, then Range, then Who bought.
+**Is:** Range first, under the background row, its heading without a rule; then Filters (now with the rule above it), Order and Who bought.
+**Why:** The person, 2026-10-14: the range is the most important choice to understand and set; it decides how much of the feed everything else works on.
+**Design system impact:** `FilterRail` (`FilterRail.jsx`: section order); none to the brand.
+
 ### 2026-10-14 (night) · The band page's play control stays bottom left while the card plays
 **Surface:** Host page (the band page's cards)
 **Was:** The play control sat at the art's bottom left; once the card played, the cover with a scrim and a centred pause square took its place.
