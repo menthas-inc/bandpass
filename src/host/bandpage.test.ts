@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { bandCards, bandColumn, extrasMountPoint, findMusicGrid, gridCards, interceptBandPlay, isBandHost, observeGrid, playingTrackOf, readTralbumPage, treatBandCard } from "./bandpage";
+import { bandCards, bandColumn, extrasMountPoint, openFeatured, findMusicGrid, gridCards, interceptBandPlay, isBandHost, observeGrid, playingTrackOf, readTralbumPage, treatBandCard } from "./bandpage";
 
 const fx = (f: string) => readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__", f), "utf8");
 const ORIGIN = "https://robsoulrecordings.bandcamp.com";
@@ -60,6 +60,20 @@ describe("band page adapter (011 A2)", () => {
     stray.innerHTML = "<ol class='featured-grid'><li class='featured-item'><a href='/album/maco-together'><div class='art'></div><p class='title'>Elsewhere</p></a></li></ol>";
     document.body.append(stray);
     expect(bandCards(document, grid, ORIGIN).filter((c) => c.key === "a4166876003").length).toBe(1);
+  });
+  it("the featured block grows with its cards (Bandcamp fixes it at 410 px) and is restored exactly", () => {
+    const grid = mountGrid();
+    const ol = document.querySelector<HTMLElement>("ol.featured-grid")!;
+    const lis = Array.from(ol.querySelectorAll<HTMLElement>("li.featured-item"));
+    lis[0]!.setAttribute("style", "color: red;");
+    openFeatured(grid, true);
+    expect(ol.style.height).toBe("auto");
+    expect(lis.every((li) => li.style.verticalAlign === "top")).toBe(true);
+    openFeatured(grid, true);
+    openFeatured(grid, false);
+    expect(ol.hasAttribute("style")).toBe(false);
+    expect(lis[0]!.getAttribute("style")).toBe("color: red;");
+    expect(lis[1]!.hasAttribute("style")).toBe(false);
   });
   it("leaves the hidden featured duplicate, a card without a band id and a package alone", () => {
     const grid = mountGrid();

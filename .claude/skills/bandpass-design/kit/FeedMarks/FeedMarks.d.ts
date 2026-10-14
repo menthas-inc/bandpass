@@ -52,7 +52,7 @@ export interface HeardChipProps {
   inline?: boolean;
   corner?: 'top-left' | 'top-right';
 }
-/** The person has heard this release (011): a bare ink chip with the headphones glyph, no text, `role="img"` named "Heard",
+/** The person has heard this release (011): the headphones-and-check glyph at 24 px in ink on light ochre, no text, `role="img"` named "Heard",
     inert to the pointer. Always the left end of the art's top row on every card surface. */
 export declare function HeardChip(props: HeardChipProps): JSX.Element;
 

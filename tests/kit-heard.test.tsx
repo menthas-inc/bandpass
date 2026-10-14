@@ -18,6 +18,14 @@ describe("HeardChip (011 AC-6)", () => {
     expect(container.querySelectorAll("svg").length).toBe(1);
     expect(container.querySelector("button")).toBeNull();
   });
+  it("draws the glyph at 24 px in Bandpass's colours: our ink on our light ochre (the person, 2026-10-14)", () => {
+    const { getByRole, container } = render(<HeardChip inline />);
+    const chip = getByRole("img", { name: "Heard" });
+    const probe = document.createElement("div"); probe.style.background = BP.ochreLight; probe.style.color = BP.ink;
+    expect(chip.style.background).toBe(probe.style.background);
+    expect(chip.style.color).toBe(probe.style.color);
+    expect(container.querySelector("svg")!.style.width).toBe("24px");
+  });
   it("sits at the art's top left unless laid out inline", () => {
     const { getByRole } = render(<HeardChip />);
     const chip = getByRole("img", { name: "Heard" });

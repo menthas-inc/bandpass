@@ -157,14 +157,15 @@ export function FollowedNote({ following, label = 'more you follow' }) {
 
 /* Tier 3 — how much release is behind the one track the story shows.
    Renders nothing under two tracks, so it can be dropped into every card. */
-/* Tier 3 — the person has heard this release (011, 2026-10-14): a bare ink chip with the headphones glyph in paper, no text,
+/* Tier 3 — the person has heard this release (011, 2026-10-14): our ink headphones-and-check glyph at 24 px on our light ochre, no text
+   (the person the same day: twice the size, in Bandpass's colours, to stand out on the art),
    named "Heard". The same chip on every card surface, always the left end of the art's top row: heard, then the playing chip
    or the track count; the supporters chip at the right end. Inert to the pointer. */
 export function HeardChip({ inline = false, corner = 'top-left' }) {
   const pos = corner === 'top-right' ? { top: 0, right: 0 } : { top: 0, left: 0 };
   return (
-    <div role="img" aria-label="Heard" style={{ ...place(inline, pos), padding: '5px 6px', color: BP.paper, pointerEvents: 'none' }}>
-      <IconHeadphones size={12} />
+    <div role="img" aria-label="Heard" style={{ ...place(inline, pos), padding: 5, background: BP.ochreLight, color: BP.ink, pointerEvents: 'none' }}>
+      <IconHeadphones size={24} />
     </div>
   );
 }

@@ -340,7 +340,7 @@ describe("startCards (005 D2)", () => {
     trusted = false; btn()!.click();
     expect(deps.onCover).toHaveBeenCalledTimes(1);
     viewFor.set(card.key, view({ playLabel: "Play LP", supporters: null, cover: { playing: true } })); h.refresh();
-    expect(btn()).toBeNull();
+    expect(btn()!.parentElement!.style.display).toBe("none"); // kept mounted under the cover, hidden (live pass 2026-10-14)
     expect(artShadow(card).querySelector("button[aria-label='Pause']")).not.toBeNull();
     h.stop();
     card.li.dispatchEvent(new MouseEvent("mouseenter")); // listeners gone with the card's hosts
@@ -369,6 +369,22 @@ describe("startCards (005 D2)", () => {
     const h = startCards({ ...deps, narrow }); h.scan();
     h.refresh(); h.refresh(); h.refresh(card);
     expect(narrow).toHaveBeenCalledTimes(1);
+    h.stop();
+  });
+  it("011: the cover replaces a focused play control and follows the player (live pass: it stayed on Play)", async () => {
+    const card = makeCard(); cardList = [card];
+    viewFor.set(card.key, view({ playLabel: "Play LP", supporters: null, heard: true }));
+    const h = startCards(deps); h.scan();
+    const root = () => cardShadow(card.art!.querySelector<HTMLElement>(ART_HOST_SELECTOR)!)!;
+    const play = root().querySelector<HTMLButtonElement>("button[aria-label='Play LP']")!;
+    play.focus(); play.dispatchEvent(new FocusEvent("focus")); play.click();
+    await new Promise((r) => setTimeout(r, 0));
+    viewFor.set(card.key, view({ playLabel: "Play LP", supporters: null, heard: true, cover: { playing: false } })); h.refresh();
+    await new Promise((r) => setTimeout(r, 0));
+    viewFor.set(card.key, view({ playLabel: "Play LP", supporters: null, heard: true, cover: { playing: true } })); h.refresh();
+    await new Promise((r) => setTimeout(r, 0));
+    const shown = Array.from(root().querySelectorAll("button")).filter((b) => b.parentElement?.style.display !== "none").map((b) => b.getAttribute("aria-label"));
+    expect(shown).toEqual(["Pause"]);
     h.stop();
   });
 });

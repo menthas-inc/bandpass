@@ -52,6 +52,7 @@ describe("startBandPage (011 A8)", () => {
     expect(document.querySelectorAll(ART_HOST_SELECTOR).length).toBe(4);
     expect(document.querySelector("li.featured-item [data-bandpass='wl-extras']")).not.toBeNull();
     // The art host is the card's, beside Bandcamp's link, never inside it (a press on our control must not follow the link).
+    expect(document.querySelector<HTMLElement>("ol.featured-grid")!.style.height).toBe("auto");
     for (const h of document.querySelectorAll(ART_HOST_SELECTOR)) { expect(h.closest("a"), "inside the link").toBeNull(); expect(h.parentElement!.tagName).toBe("LI"); }
     const host = li("album-3301830414").querySelector<HTMLElement>(EXTRAS_HOST_SELECTOR)!;
     expect(host.shadowRoot).toBeNull();
@@ -86,6 +87,17 @@ describe("startBandPage (011 A8)", () => {
     await tick(10);
     expect(port.last<{ current: { storyKey: string } }>("play").current.storyKey).toBe("a1428626305");
     expect(followed).toBe(false);
+  });
+  it("the playing card's cover shows pause while the player plays, play when it is paused", async () => {
+    start(); await tick();
+    li("album-3301830414").querySelector("div.art img")!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }));
+    await tick(10);
+    const play = port.last<{ current: Record<string, unknown> }>("play");
+    const state = (playing: boolean) => ({ type: "state", view: { current: { ...play.current, albumId: 3301830414, bandId: 3850193321, title: "One", artist: "Band", album: "Rel", artId: 1, duration: 100, num: 1, tracks: [] }, position: 0, duration: 100, buffered: 0, playing, busy: false, restored: false, needsFeed: false, note: null, queue: [], run: { length: 4, cursor: 3, expand: true }, history: [], upcoming: [] } });
+    port.receive(state(true)); await tick();
+    expect(art("album-3301830414").querySelector("button[aria-label='Pause']")).not.toBeNull();
+    port.receive(state(false)); await tick();
+    expect(art("album-3301830414").querySelector("button[aria-label='Play']")).not.toBeNull();
   });
   it("a featured release plays from its own art", async () => {
     start(); await tick();
@@ -137,6 +149,7 @@ describe("startBandPage (011 A8)", () => {
     handles!.stop(); handles = null;
     expect(document.querySelectorAll("[data-bandpass]").length).toBe(0);
     expect(grid.innerHTML).toBe(before);
+    expect(document.querySelector("ol.featured-grid")!.hasAttribute("style")).toBe(false);
     const e = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 });
     li("album-3301830414").querySelector("div.art")!.dispatchEvent(e);
     expect(e.defaultPrevented).toBe(false);

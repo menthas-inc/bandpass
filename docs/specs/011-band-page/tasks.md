@@ -40,3 +40,9 @@ Review round and first live look (2026-10-14 evening):
 - Security review: Forget clears the heard record; the featured match is by normalised path and unique. Deferred: the expired stream tokens in git history (`research/wishlist/probes/track-i-2.html`, commit 6e30e98) need a history rewrite only if the repository is ever made public; the secret-scan hook could block the token pattern at write time; the research scan could take the fixture scan's patterns.
 - Host-page review: featured items read from the band's column only and skipped when their grid copy is shown; `www.` refused by the call guard; one DEV line when a release page's data is absent or reshaped; the palette read once per card. Deferred: repainting only changed cards on a scheduler tick; a ResizeObserver for the art box (the art's height is fixed by `.square .art` in `tralbum.css`, so the box holds before the lazy art loads).
 - Still open: the first live cart add and heart on a subdomain with the subdomain's crumb (A11).
+
+Second live look (2026-10-14 evening):
+- The featured block is fixed at 410 px by `tralbum.css`; the extras under its covers spilled over the grid. While Bandpass is on it takes its content's height and its items align at the top (`openFeatured`), restored exactly on off.
+- The cover stayed on "Play" while the player played after a press on our play control: the control was unmounted while it held the press's focus, and the art root then committed one render behind (seen live with probes; happy-dom does not reproduce it). The control is now kept mounted under the cover, hidden, and the art row's children are keyed. Discover was checked live and was not affected.
+- The heard chip, at the person's word: the glyph at 24 px, ink on our light ochre.
+- Still open (A11): the first cart add and heart on a subdomain with its own crumb; they change the person's cart and wishlist, so they wait for the person.

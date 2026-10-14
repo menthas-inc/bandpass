@@ -3,7 +3,7 @@
 // without its layout and its results call: the cards carry their own ids, the release call the rest.
 // Every selector lives in src/host/bandpage.ts (BP-4); nothing of ours reaches the page's world (BP-1).
 import { browser } from "wxt/browser";
-import { artBox, bandCards, bandColumn, extrasMountPoint, findMusicGrid, interceptBandPlay, observeGrid, treatBandCard, type BandCard } from "../host/bandpage";
+import { artBox, bandCards, bandColumn, extrasMountPoint, findMusicGrid, interceptBandPlay, observeGrid, openFeatured, treatBandCard, type BandCard } from "../host/bandpage";
 import { HOST_STORY_COLUMN_WIDTH } from "../host/feed";
 import { pauseHostAudio } from "../host/takeover";
 import { setWishlisted } from "../host/wishlist";
@@ -53,6 +53,8 @@ export function startBandPage(doc: Document, settings: Pick<Settings, "enabled" 
   const column = bandColumn(grid);
   const holder = holderId();
   const cleanups: Array<() => void> = [];
+  openFeatured(grid, true);
+  cleanups.push(() => openFeatured(grid, false));
   let background = settings.background;
   let stopExecutor: (() => void) | null = null;
   let playerFetching = false;

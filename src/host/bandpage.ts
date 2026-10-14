@@ -116,6 +116,33 @@ export function artBox(card: BandCard): { left: number; top: number; width: numb
   } catch { return null; }
 }
 
+// ---- the featured block's size, remembered and restored ----
+const FEATURED_GRID = "ol.featured-grid";
+const featuredPrior = new WeakMap<HTMLElement, Map<string, string>>();
+function setRemembered(el: HTMLElement, prop: string, value: string, on: boolean): void {
+  if (on) {
+    let m = featuredPrior.get(el); if (!m) { m = new Map(); featuredPrior.set(el, m); }
+    if (!m.has(prop)) m.set(prop, el.style.getPropertyValue(prop));
+    el.style.setProperty(prop, value);
+  } else {
+    const m = featuredPrior.get(el); if (!m || !m.has(prop)) return;
+    const was = m.get(prop)!; m.delete(prop); if (!m.size) featuredPrior.delete(el);
+    if (was) el.style.setProperty(prop, was); else el.style.removeProperty(prop);
+    if (!el.getAttribute("style")) el.removeAttribute("style");
+  }
+}
+/**
+ * Bandcamp fixes the featured block's height (410 px for music, `tralbum.css`), so the extras under its covers spilled
+ * over the grid (live pass 2026-10-14): while Bandpass is on the block takes its content's height and its items align at
+ * the top. `on: false` restores every value exactly.
+ */
+export function openFeatured(grid: HTMLElement, on: boolean): void {
+  const ol = bandColumn(grid).querySelector<HTMLElement>(FEATURED_GRID);
+  if (!ol) return;
+  setRemembered(ol, "height", "auto", on);
+  for (const li of ol.querySelectorAll<HTMLElement>(":scope > li.featured-item")) setRemembered(li, "vertical-align", "top", on);
+}
+
 // ---- the card's position, remembered and restored (the art host is placed against it) ----
 const prior = new WeakMap<HTMLElement, string>();
 export function treatBandCard(card: BandCard, on: boolean): void {

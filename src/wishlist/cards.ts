@@ -196,9 +196,11 @@ export function startCards(deps: CardsDeps): CardsHandle {
     const v = deps.view(entry.card);
     const children: Array<ReturnType<typeof createElement>> = [];
     if (v.supporters !== null) {
+      // Keyed (live pass 2026-10-14): the row's children come and go (the play control gives way to the cover); unkeyed, preact
+      // patched the cover into the play control's node, which still held the press's focus state, and the cover stayed on "Play".
       children.push(createElement(
         "div",
-        { style: { pointerEvents: "auto" } },
+        { key: "supporters", style: { pointerEvents: "auto" } },
         createElement(StoryBadge, {
           supporters: v.supporters,
           // 011: the top row's left end is the heard chip's on every surface; the supporters chip takes the right.
@@ -210,15 +212,17 @@ export function startCards(deps: CardsDeps): CardsHandle {
       ));
     }
     if (v.heard) {
-      children.push(createElement("div", { style: { position: "absolute", top: "0px", left: "0px", display: "flex", zIndex: 1 } }, createElement(HeardChip, { inline: true })));
+      children.push(createElement("div", { key: "heard", style: { position: "absolute", top: "0px", left: "0px", display: "flex", zIndex: 1 } }, createElement(HeardChip, { inline: true })));
     }
-    if (v.playLabel && !v.cover) {
-      children.push(createElement(ArtPlay, { label: v.playLabel, revealed: Boolean(deps.coarse || entry.revealed), onClick: () => guarded.onCover(entry.card) }));
+    // Kept mounted under the cover rather than swapped out (live pass 2026-10-14): unmounting it while it held the press's
+    // focus left the art root one render behind, and the cover stayed on "Play" while the player played.
+    if (v.playLabel) {
+      children.push(createElement("div", { key: "play", style: { display: v.cover ? "none" : "contents" } }, createElement(ArtPlay, { label: v.playLabel, revealed: Boolean(deps.coarse || entry.revealed), onClick: () => guarded.onCover(entry.card) })));
     }
     if (v.cover) {
       children.push(createElement(
         "div",
-        { style: { pointerEvents: "auto", position: "absolute", inset: 0 } },
+        { key: "cover", style: { pointerEvents: "auto", position: "absolute", inset: 0 } },
         createElement(NowPlayingCover, {
           playing: v.cover.playing,
           onClick: () => guarded.onCover(entry.card),
