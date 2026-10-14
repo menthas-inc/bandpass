@@ -1,6 +1,6 @@
 # Bandpass privacy policy
 
-Last updated 2026-09-15 (for version 2.2.0). Applies to Bandpass version 2.1 and later until replaced.
+Last updated 2026-10-14 (for version 2.4.0). Applies to Bandpass version 2.1 and later until replaced.
 
 Bandpass is a Chrome extension that adds a player, feed filters, one-press buying and recommendations on top of bandcamp.com for a fan who is logged in there. It is not made by or affiliated with Bandcamp.
 
