@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { findStoryList, stories } from "../host/feed";
 import type { ReleaseStreams } from "../host/streams";
-import { buildRun, toCurrent, toQueueItem } from "./run";
+import { buildRun, playsCard, toCurrent, toQueueItem } from "./run";
 
 const fixture = readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/feed.html"), "utf8");
 const release = (over: Partial<ReleaseStreams> = {}): ReleaseStreams => ({
@@ -91,5 +91,21 @@ describe("run (004 AC-4)", () => {
     expect(run.items.find((i) => i.key === fresh[3]!.key)!.featuredTrackId).toBe(0);
     expect(buildRun(fresh, fresh[3]!, 800, { anyTrack: true })!.items[run.cursor + 1]!.key).toBe(fresh[3]!.key);
     expect(buildRun(fresh, fresh[3]!)).toBeNull();
+  });
+});
+
+describe("playsCard (bug 2026-10-14)", () => {
+  const cur = { storyKey: "t11", trackId: 12, albumId: 900 };
+  it("lights the card the play came from, the playing track's own card and its album's card, whichever track of the album plays", () => {
+    expect(playsCard(cur, "t11")).toBe(true);
+    expect(playsCard(cur, "t12")).toBe(true);
+    expect(playsCard(cur, "a900")).toBe(true);
+    expect(playsCard(cur, "t10")).toBe(false);
+    expect(playsCard(cur, "a901")).toBe(false);
+  });
+  it("a track on no album lights no album card, and nothing plays nothing", () => {
+    expect(playsCard({ storyKey: "t5", trackId: 5, albumId: 0 }, "a0")).toBe(false);
+    expect(playsCard(null, "t5")).toBe(false);
+    expect(playsCard(undefined, "t5")).toBe(false);
   });
 });

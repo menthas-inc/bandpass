@@ -97,6 +97,14 @@ describe("PlayerClient (004 AC-1, AC-4, AC-16)", () => {
     client.hostPlaying();
     expect(port.types().at(-1)).toBe("hostPlaying");
   });
+  it("play on an album's card while another card's track of that album plays pauses, the album's card being lit too (bug 2026-10-14)", async () => {
+    const album = { ...stories(findStoryList(document)!)[0]!, key: "a900", type: "a" as const, tralbumId: 900 };
+    port.receive({ type: "state", view: { current: { storyKey: "t1", trackId: 1, albumId: album.tralbumId, bandId: 3, title: "", artist: "", album: "", artId: 0, duration: 0, num: 1, tracks: [] }, position: 0, duration: 0, buffered: 0, playing: true, busy: false, restored: false, needsFeed: false, note: null, queue: [], run: null, history: [], upcoming: [] } });
+    await tick();
+    await client.play(album);
+    expect(port.types()).not.toContain("play");
+    expect(port.last<{ command: { command: string } }>("command").command.command).toBe("pause");
+  });
   it("a page going away frees the lease its player held, so the next page's press is not kept waiting (2026-10-08)", async () => {
     const { writeState } = await import("../scheduler/store");
     await writeState({ ...(await readState()), lease: { holder: "h", until: Date.now() + 15_000 } });

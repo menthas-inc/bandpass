@@ -119,7 +119,7 @@ describe("art marks (003 AC-12, AC-14)", () => {
   });
   it("covers Bandcamp's play control and shows the playing chip on the card in the player", async () => {
     const key = `t${document.querySelectorAll<HTMLElement>("ol#story-list > li.story > .story-innards")[1]!.dataset.tralbumid}`;
-    deps.playing = () => ({ key, playing: true });
+    deps.playing = () => ({ current: { storyKey: key, trackId: 1, albumId: 0 }, playing: true });
     const stop = startArtMarks(document, deps);
     await new Promise((r) => setTimeout(r, 0));
     const li = document.querySelectorAll("ol#story-list > li.story")[1]!;
@@ -128,10 +128,20 @@ describe("art marks (003 AC-12, AC-14)", () => {
     expect(markShadow(host)!.querySelector("svg rect")).not.toBeNull(); // the pause glyph of the cover
     stop();
   });
+  it("an album's card shows the playing chip while any of its tracks plays, whichever card started it (bug 2026-10-14)", async () => {
+    const { findStoryList, stories } = await import("../host/feed");
+    const album = stories(findStoryList(document)!).find((c) => c.type === "a")!;
+    deps.playing = () => ({ current: { storyKey: "t1", trackId: 1, albumId: album.tralbumId }, playing: true });
+    const stop = startArtMarks(document, deps);
+    await new Promise((r) => setTimeout(r, 0));
+    const host = album.li.querySelector<HTMLElement>(MARKS_HOST_SELECTOR)!;
+    expect(markShadow(host)!.textContent).toContain("playing");
+    stop();
+  });
   it("covers a sidebar tile's play control while the tile plays, asks the queue for nothing on its account, and drops the cover after (AC-20)", async () => {
     const { newReleases } = await import("../host/feed");
     const tile = newReleases(document)[0]!;
-    let now: { key: string; playing: boolean } | null = { key: tile.key, playing: true };
+    let now: { current: { storyKey: string; trackId: number; albumId: number }; playing: boolean } | null = { current: { storyKey: tile.key, trackId: 1, albumId: 0 }, playing: true };
     let onPlaying: (() => void) | null = null;
     deps.playing = () => now;
     deps.onPlayingChange = (cb) => { onPlaying = cb; return () => undefined; };

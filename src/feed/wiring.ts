@@ -276,7 +276,7 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
       onQueueChange: (cb) => { viewListeners.add(cb); return () => viewListeners.delete(cb); },
     }));
   }
-  const playingNow = () => (view?.current ? { key: view.current.storyKey, playing: view.playing } : null);
+  const playingNow = () => (view?.current ? { current: view.current, playing: view.playing } : null);
 
   let followed: Set<number> | null = null;
   let followedPending: Promise<Set<number> | null> | null = null;
@@ -358,7 +358,7 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
     recommend = startRecommend({
       doc, fanId, getURL,
       // The run keeps every shown recommendation, loaded or not; each plays from its first track (2026-09-10 night).
-      play: (card, source) => client.play(card, source, { anyTrack: true }), playingKey: () => (view?.current && view.playing ? view.current.storyKey : undefined), releaseUrl: (key) => client.releaseUrl(key),
+      play: (card, source) => client.play(card, source, { anyTrack: true }), playing: () => (view?.current && view.playing ? view.current : undefined), releaseUrl: (key) => client.releaseUrl(key),
       pause: () => client.command({ command: "pause" }),
       onPlayingChange: (cb) => { viewListeners.add(cb); return () => { viewListeners.delete(cb); }; },
       getRelease: (key) => getRelease(key), onReleasesChanged: (cb) => onReleasesChanged(cb),

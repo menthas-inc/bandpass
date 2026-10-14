@@ -5,6 +5,7 @@ import { RELEASE_STORY_TYPES, type StoryCard } from "../host/feed";
 import type { Selection } from "./selectionStore";
 import type { Seen } from "./seenStore";
 import type { WalkedStory } from "./walkStore";
+import { playsCard, type PlayingCard } from "../player/run";
 
 export interface RankContext {
   nowSeconds: number;
@@ -17,8 +18,8 @@ export interface RankContext {
   seen: Seen;
   /** Release dates (unix seconds) by card key, from the release cache; absent when the caller has none (2026-09-08). */
   releaseDates?: Map<string, number>;
-  /** The card in the Bandpass player: "unheard only" never hides it, even once the ten-second rule has marked it seen (tweak 2026-09-09). */
-  playingKey?: string;
+  /** What the Bandpass player plays: "unheard only" never hides its card, even once the ten-second rule has marked it seen (tweak 2026-09-09). */
+  playing?: PlayingCard;
   /** 009 slice 0: the walk's rank per story key (0 first); a key it did not score sorts after, in Bandcamp's order. */
   similar?: Map<string, number>;
 }
@@ -151,7 +152,7 @@ export function rank(cards: StoryCard[], walked: WalkedStory[], selection: Selec
     if (filters.notOwned && ctx.owned.has(r.card.key)) hidden.add(el);
     if (fansOff.has(r.card.fanId)) hidden.add(el);
     if (selection.otherOff && r.card.fanId && !topIds.has(r.card.fanId)) hidden.add(el);
-    if (selection.newOnly && ctx.seen[r.card.key] !== undefined && r.card.key !== ctx.playingKey) hidden.add(el);
+    if (selection.newOnly && ctx.seen[r.card.key] !== undefined && !playsCard(ctx.playing, r.card.key)) hidden.add(el);
     if (selection.releasesOnly && !RELEASE_STORY_TYPES.has(r.card.storyType)) hidden.add(el);
   }
 

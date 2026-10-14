@@ -21,6 +21,7 @@ import { markAllSeen, onSeenChanged, readSeen, replaceSeen, type Seen } from "..
 import { DEFAULT_SELECTION, getSelection, isDefaultSelection, onSelectionChanged, ORDERS, RANGE_DAYS, RANGE_SECONDS, RANGES, setSelection, type Order, type Range, type Selection } from "../feed/selectionStore";
 import { walk as defaultWalk, type WalkStop } from "../feed/walk";
 import { readWalk, type Walk } from "../feed/walkStore";
+import type { PlayingCard } from "../player/run";
 
 export const ORDER_LABELS: Record<Order, string> = { newest: "Newest first", following: "Bought by fans you follow", supporters: "Supporters", released: "Release date", similar: "Fans like you" };
 /** The order rows' accessible names by direction (2026-10-07): the chosen row says which way it runs. */
@@ -67,7 +68,7 @@ export interface ControllerDeps {
   dataDebounceMs?: number;
   now?: () => number;
   /** The card in the Bandpass player, if any: "unheard only" keeps it visible while it plays (tweak 2026-09-09). */
-  playing?(): { key: string; playing: boolean } | null;
+  playing?(): { current: PlayingCard; playing: boolean } | null;
   /** 009 slice 0: the walk over the stored buyer lists for the loaded story keys; the default reads the stores and runs the model. */
   similar?: typeof defaultSimilar;
 }
@@ -336,12 +337,12 @@ export class RailController {
     const now = Math.floor((this.d.now ?? Date.now)() / 1000);
     // The range is Rebuild's: without one, nothing is hidden for being older than the range.
     const untilSeconds = this.reordered ? now - RANGE_SECONDS[this.applied.range] : 0;
-    const playingKey = this.d.playing?.()?.key;
+    const playing = this.d.playing?.()?.current;
     if (s.order === "similar" || this.applied.order === "similar") {
       try { this.similar = await (this.d.similar ?? defaultSimilar)(cards.map((c) => c.key), this.d.fanId, (this.d.now ?? Date.now)()); } catch { this.similar = null; }
     }
     const similar = this.similar ? new Map(this.similar.order.map((k, i) => [k, i])) : undefined;
-    const ranked = rank(cards, this.walkData.stories, s, { nowSeconds: now, untilSeconds, owned: this.owned, followedFans: this.followedFans, collectors, seen: this.seen, releaseDates: dates, ...(playingKey ? { playingKey } : {}), ...(similar ? { similar } : {}) }, { reversed: this.reversed });
+    const ranked = rank(cards, this.walkData.stories, s, { nowSeconds: now, untilSeconds, owned: this.owned, followedFans: this.followedFans, collectors, seen: this.seen, releaseDates: dates, ...(playing ? { playing } : {}), ...(similar ? { similar } : {}) }, { reversed: this.reversed });
     const cardLis = new Set(cards.map((c) => c.li));
     this.otherEls = Array.from(this.d.list.querySelectorAll<HTMLElement>(":scope > li.story:has(> .story-innards)")).filter((li) => !cardLis.has(li));
     this.cards = cards; this.ranked = ranked; this.others = Math.max(0, countStories(this.d.list) - cards.length);

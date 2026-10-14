@@ -14,6 +14,7 @@ import type { Task } from "../scheduler/queue";
 import type { CollectorsEntry } from "../feed/collectorsStore";
 import type { FeedInfo } from "../feed/info";
 import { debounce } from "../feed/debounce";
+import { playsCard, type PlayingCard } from "../player/run";
 
 const shadows = new WeakMap<HTMLElement, ShadowRoot>();
 /** A mark's closed root (the chips, the supporters note with its reason), for tests and for nothing on the page (security review 2026-09-10). */
@@ -38,7 +39,7 @@ export interface ArtMarksDeps {
   /** How long to let data changes pile up before one scan. */
   dataDebounceMs?: number;
   /** The card in the Bandpass player, if any (004); `onPlayingChange` fires when it changes, undebounced. */
-  playing?(): { key: string; playing: boolean } | null;
+  playing?(): { current: PlayingCard; playing: boolean } | null;
   onPlayingChange?(cb: () => void): () => void;
   /** The sidebar's tiles (004 AC-20): they get the playing cover only, never a task on their account. */
   tiles?(): StoryCard[];
@@ -261,7 +262,7 @@ export function startArtMarks(doc: Document, deps: ArtMarksDeps): () => void {
         }
         const supporters = own?.total ?? deps.info.supportersOf(card.key);
         const now = deps.playing?.();
-        const playing = now && now.key === card.key ? now.playing : undefined;
+        const playing = now && playsCard(now.current, card.key) ? now.playing : undefined;
         const marks: Marks = { trackCount: release && release.trackCount >= 2 ? release.trackCount : undefined, playing, playBox: playing !== undefined ? playBox(card) : undefined };
         if (marks.trackCount === undefined && marks.playing === undefined) unmountKey(card.key + "@" + card.fanId);
         else mountFor(card, marks);
@@ -270,7 +271,7 @@ export function startArtMarks(doc: Document, deps: ArtMarksDeps): () => void {
       }
       const now = deps.playing?.();
       for (const tile of deps.tiles?.() ?? []) {
-        const playing = now && now.key === tile.key ? now.playing : undefined;
+        const playing = now && playsCard(now.current, tile.key) ? now.playing : undefined;
         if (playing === undefined) unmountKey(tile.key + "@" + tile.fanId);
         else mountFor(tile, { playing, playBox: playBox(tile) });
       }

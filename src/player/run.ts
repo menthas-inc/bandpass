@@ -59,6 +59,17 @@ export function toCurrent(storyKey: string, release: ReleaseStreams, startTrackI
   return { current, streams, startTrackId: start.trackId };
 }
 
+/** What a card is matched against: the player's current. */
+export type PlayingCard = Pick<Current, "storyKey" | "trackId" | "albumId">;
+/**
+ * Whether a card is the one playing (bug 2026-10-14): the card the play came from, the playing track's own card, and its
+ * album's card whichever of the album's tracks plays. Every surface lights its cards by this, not by the story key alone.
+ */
+export function playsCard(c: PlayingCard | null | undefined, key: string): boolean {
+  if (!c) return false;
+  return key === c.storyKey || key === `t${c.trackId}` || (c.albumId > 0 && key === `a${c.albumId}`);
+}
+
 export function toQueueItem(card: StoryCard, release: ReleaseStreams | null): QueueItem | null {
   const t = release?.tracks.find((x) => x.id === card.featuredTrackId);
   if (!t) return null;

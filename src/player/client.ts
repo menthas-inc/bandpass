@@ -6,7 +6,7 @@ import type { StoryCard } from "../host/feed";
 import { fetchStreams, type ReleaseStreams } from "../host/streams";
 import { FeedToWorker, PORT_FEED, WorkerToFeed, type Current, type PlayerCommand, type PlayerView, type QueueItem } from "../messages";
 import { releaseLease, withLease } from "../scheduler/lease";
-import { buildRun, toCurrent, toQueueItem } from "./run";
+import { buildRun, playsCard, toCurrent, toQueueItem } from "./run";
 
 export interface ClientPort { postMessage(m: unknown): void; onMessage: { addListener(cb: (m: unknown) => void): void }; onDisconnect: { addListener(cb: () => void): void }; disconnect?(): void }
 export interface ClientDeps {
@@ -142,7 +142,7 @@ export class PlayerClient {
   async play(card: StoryCard, source: StoryCard[] = this.d.cards(), opts: { expand?: boolean; startTrackId?: number; anyTrack?: boolean } = {}): Promise<void> {
     debug(`play pressed on ${card.key} (track ${card.featuredTrackId})`);
     const cur = this.view?.current;
-    if (cur && cur.storyKey === card.key && this.view) { this.command({ command: this.view.playing ? "pause" : "resume" }); return; }
+    if (cur && playsCard(cur, card.key) && (!opts.startTrackId || opts.startTrackId === cur.trackId) && this.view) { this.command({ command: this.view.playing ? "pause" : "resume" }); return; }
     const run = buildRun(source, card, 800, { window: Boolean(opts.expand), ...(opts.anyTrack ? { anyTrack: true } : {}) });
     if (!run) { debug("no run"); this.d.onNote?.("Nothing to play on this card"); return; }
     const t0 = Date.now();

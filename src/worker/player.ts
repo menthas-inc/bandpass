@@ -430,9 +430,12 @@ export class PlayerWorker {
     // The current release, or one that was current earlier this session: the track plays in its album, so the album's card and row light up.
     const home = c && q.albumId === c.albumId && c.tracks.some((t) => t.trackId === q.trackId) ? c
       : Array.from(this.releases.values()).reverse().find((rel) => rel.albumId === q.albumId && rel.tracks.some((t) => t.trackId === q.trackId));
-    if (r && home && this.streams.has(q.trackId)) {
+    if (r && home && (this.streams.has(q.trackId) || home.albumId > 0)) {
       r.current = { ...home, trackId: q.trackId, title: q.title, duration: q.duration, num: q.num }; r.position = 0;
-      return this.load(q.trackId, 0, true);
+      if (this.streams.has(q.trackId)) return this.load(q.trackId, 0, true);
+      // Its stream not in memory (an album that landed without the rest's streams): asked for inside the album, under the album's
+      // card, so the card stays lit (bug 2026-10-14; before, it played as a stray track and the card went dark).
+      return this.askFor(home.storyKey, { key: home.storyKey, type: "a", id: home.albumId, bandId: home.bandId, featuredTrackId: q.trackId, title: home.album, artist: home.artist, artId: home.artId }, q.trackId);
     }
     return this.playQueueItem(q);
   }

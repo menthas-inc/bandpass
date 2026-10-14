@@ -18,6 +18,7 @@ import { startExecutor } from "../scheduler/executor";
 import { runTask } from "../feed/tasks";
 import { PlayerClient, type ClientPort } from "../player/client";
 import { startShortcuts } from "../player/shortcuts";
+import { playsCard } from "../player/run";
 import { mountBar, type BarHandle } from "../player/bar";
 import { formatMoney } from "../host/cart";
 import { CartFlow } from "../player/cartFlow";
@@ -224,9 +225,9 @@ export function startFanPage(doc: Document, settings: Pick<Settings, "enabled" |
     bar?.restoreDrawer();
     pauseHostAudio(doc);
     const c = view?.current;
-    if (c && c.storyKey === card.key) {
-      if (startTrackId && startTrackId !== c.trackId && c.tracks.some((t) => t.trackId === startTrackId)) { client.command({ command: "playTrack", trackId: startTrackId }); return; }
-      client.command({ command: view!.playing ? "pause" : "resume" }); return;
+    if (c && playsCard(c, card.key)) {
+      if (!startTrackId || startTrackId === c.trackId) { client.command({ command: view!.playing ? "pause" : "resume" }); return; }
+      if (c.tracks.some((t) => t.trackId === startTrackId)) { client.command({ command: "playTrack", trackId: startTrackId }); return; }
     }
     // 0 means the first track: on the grids a card press plays the whole release from the top, not from the featured track.
     void client.play(card, cards(), { expand: true, startTrackId });
@@ -253,7 +254,7 @@ export function startFanPage(doc: Document, settings: Pick<Settings, "enabled" |
     // A track card offers its row buy as well as the cart row (the person, 2026-09-09; the cart flow keys both on the same item).
     for (const t of st.tracks) trackStates[String(t.id)] = !buyable || t.price === 0 ? "none" : cart.inCart(`t${t.id}`) ? "incart" : cart.pending(`t${t.id}`) ? "pending" : "idle";
     const cur = view?.current;
-    const playing = cur && cur.storyKey === card.key;
+    const playing = cur && playsCard(cur, card.key);
     return {
       tracks: st.tracks, trackCount: st.trackCount ?? item?.trackCount, setPrice: st.setPrice, price: st.price, currency: st.currency, loading: st.status === "loading", status: st.status,
       cartState: state, trackStates, cartError: cartErrors.get(card.key), note: loadingNote(card, st),

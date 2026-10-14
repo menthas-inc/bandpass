@@ -17,6 +17,7 @@ import { startExecutor } from "../scheduler/executor";
 import { runTask } from "../feed/tasks";
 import { PlayerClient, type ClientPort } from "../player/client";
 import { startShortcuts } from "../player/shortcuts";
+import { playsCard } from "../player/run";
 import { mountBar, type BarHandle } from "../player/bar";
 import { formatMoney } from "../host/cart";
 import { CartFlow } from "../player/cartFlow";
@@ -222,9 +223,9 @@ export function startDiscover(doc: Document, settings: Pick<Settings, "enabled" 
     bar?.restoreDrawer();
     pauseHostAudio(doc);
     const c = view?.current;
-    if (c && c.storyKey === card.key) {
-      if (startTrackId && startTrackId !== c.trackId && c.tracks.some((t) => t.trackId === startTrackId)) { client.command({ command: "playTrack", trackId: startTrackId }); return; }
-      client.command({ command: view!.playing ? "pause" : "resume" }); return;
+    if (c && playsCard(c, card.key)) {
+      if (!startTrackId || startTrackId === c.trackId) { client.command({ command: view!.playing ? "pause" : "resume" }); return; }
+      if (c.tracks.some((t) => t.trackId === startTrackId)) { client.command({ command: "playTrack", trackId: startTrackId }); return; }
     }
     void client.play(card, cards(), { expand: true, startTrackId });
   };
@@ -252,7 +253,7 @@ export function startDiscover(doc: Document, settings: Pick<Settings, "enabled" 
     const trackStates: CardView["trackStates"] = {};
     for (const t of st.tracks) trackStates[String(t.id)] = !buyable || t.price === 0 ? "none" : cart.inCart(`t${t.id}`) ? "incart" : cart.pending(`t${t.id}`) ? "pending" : "idle";
     const cur = view?.current;
-    const playing = cur && cur.storyKey === card.key;
+    const playing = cur && playsCard(cur, card.key);
     // The results give the minimum before the release call does; the release call wins once it lands (it also knows the tracks).
     const price = st.price ?? item?.price;
     const currency = st.currency ?? item?.currency;

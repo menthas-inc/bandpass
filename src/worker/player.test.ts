@@ -428,6 +428,20 @@ describe("a track pressed in the album view queues the rest of the album (2026-0
     feed.receive({ type: "command", command: { command: "playTrack", trackId: 11 } }); await tick();
     expect(worker.view().queue.map((q) => q.trackId)).toEqual([12, 50]);
   });
+  it("a queued track of the playing album whose stream is not in memory is asked for inside that album, so its card stays lit (bug 2026-10-14)", async () => {
+    feed.receive({ type: "play", fanId: 1, run: [runItem("t11", "t", 11, 11), runItem("t21", "t", 21, 21)], cursor: 0, current: { ...current(11, "t11"), releaseType: "t" }, streams: [stream(11)] });
+    await tick();
+    feed.receive({ type: "command", command: { command: "expand", on: true } });
+    // The album lands without the rest's streams.
+    feed.receive({ type: "album", current: current(11, "t11", [track(10, 1), track(11, 2), track(12, 3)]) });
+    await tick();
+    expect(worker.view().queue.map((q) => q.trackId)).toEqual([12]);
+    off.receive({ type: "ended" });
+    await tick();
+    expect(worker.view().current?.storyKey).toBe("t11");
+    expect(worker.view().current?.trackId).toBe(12);
+    expect(feed.last("needItem")).toMatchObject({ key: "t11", itemType: "a", id: 900, startTrackId: 12 });
+  });
   it("playIn swaps a single track's current for its album under the same story key, queues the rest of the album after the pressed track and plays it from memory; a stale story key is ignored (tweak 2026-09-09)", async () => {
     feed.receive({ type: "play", fanId: 1, run: [runItem("t11", "t", 11, 11), runItem("t2", "t", 2, 2)], cursor: 0, current: { ...current(11, "t11"), album: "", releaseType: "t" }, streams: [stream(11)] }); await tick();
     const albumCurrent: Current = { ...current(12, "t11", [track(10, 1), track(11, 2), track(12, 3)]), releaseType: "a" };

@@ -123,7 +123,7 @@ describe("rank (003 AC-9, AC-10, AC-11)", () => {
     const playingId = cards.find((c) => c.key === "t1")!.li.id;
     const without = Array.from(rank(cards, data, sel({ newOnly: true }), ctx({ seen: { t1: 1, a2: 2 } })).hidden).map((e) => e.id);
     expect(without).toContain(playingId);
-    const withPlaying = Array.from(rank(cards, data, sel({ newOnly: true }), ctx({ seen: { t1: 1, a2: 2 }, playingKey: "t1" })).hidden).map((e) => e.id);
+    const withPlaying = Array.from(rank(cards, data, sel({ newOnly: true }), ctx({ seen: { t1: 1, a2: 2 }, playing: { storyKey: "t1", trackId: 1, albumId: 0 } })).hidden).map((e) => e.id);
     expect(withPlaying).not.toContain(playingId);
     expect(withPlaying.length).toBe(without.length - 1);
   });

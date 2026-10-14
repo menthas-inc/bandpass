@@ -123,6 +123,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 
 ## Log
 
+### 2026-10-14 · A card reads playing whichever of its album's tracks plays
+**Surface:** Host page (the feed's story cards and sidebar tiles, the recommendations, the wishlist, collection and discover grids)
+**Was:** A card lit only when the player's story key was its own. A queued track of the album whose stream was not in memory played as a stray track (`t<id>`), so the card that started it went dark; an album's card never lit for a track of it played from another card or the queue.
+**Is:** A card lights for the card the play came from, the playing track's own card, and its album's card whatever track of the album plays; pressing a lit card pauses. A queued track of the playing album is fetched inside that album, so its card stays the context.
+**Why:** The person's report, 2026-10-14: the album was playing and its card showed no play state.
+**Design system impact:** none.
+
 ### 2026-09-14 · A price picker beside every cart control, behind one popup switch
 **Surface:** Popup; the player bar and its album drawer; the wishlist, collection and discover cards; the recommendation cards
 **Was:** Every cart add posted the item's minimum.
