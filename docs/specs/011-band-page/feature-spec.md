@@ -1,6 +1,6 @@
 # 011 The artist and label page, and the heard mark, feature spec
 
-Status: reviewed draft 2026-10-14 (project lead, UX, host page, security; folded in below), the person's calls under "Decided". Research `research/band/BAND_REFERENCE.md`, with the subdomain transport probe of the same day. Product-level; the how is in `impl-spec.md`. The treatment is the wishlist's and discover's (`kit/WishlistExtras`, `kit/FeedMarks`, `kit/PlayerBar`); the new visible pieces are the heard chip, the art's play control and a narrow card variant, each logged in `design/decisions.md`. This spec amends 003 (the art edge's chip row), 005 (the supporters chip's corner), 007 and 009 (the heard chip on their cards); their specs are not rewritten, this one says so.
+Status: built and passed live with the person 2026-10-14 (reviews by project lead, UX, host page, security folded in below; the cart add and heart on a subdomain still to try live), the person's calls under "Decided". Research `research/band/BAND_REFERENCE.md`, with the subdomain transport probe of the same day. Product-level; the how is in `impl-spec.md`. The treatment is the wishlist's and discover's (`kit/WishlistExtras`, `kit/FeedMarks`, `kit/PlayerBar`); the new visible pieces are the heard chip, the art's play control and a narrow card variant, each logged in `design/decisions.md`. This spec amends 003 (the art edge's chip row), 005 (the supporters chip's corner), 007 and 009 (the heard chip on their cards); their specs are not rewritten, this one says so.
 
 ## Why
 

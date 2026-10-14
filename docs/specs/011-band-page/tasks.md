@@ -21,7 +21,7 @@ Two tracks: Host page and Background. Each task starts with the test named and c
 - [x] **A8** `src/band/wiring.ts`: `startBandPage` (cards, enrichment, the summary for owned, the cart, play from track 1 with the grid run, the bar centred under the grid, heard from the record and its change event, stop). Test first: `src/band/wiring.test.ts` with the fixture, a fake port, mocked release calls (hosts for cards with both ids only; a play sends `play` with `expand` and track 1; add to cart posts; a heard change repaints; stop leaves no node and no style). (AC-1 to AC-4, AC-7, AC-10 to AC-14)
 - [x] **A9** `src/content/bandPage.ts`, `entrypoints/host.content.ts`, `run.ts`'s fallback passing the heard options on album pages; `readLoggedInFanId` reads `identities.fan.id`. Test first: `run.test.ts` and `pages.test.ts` (mounts on a subdomain grid page, the watcher alone on an album page, nothing on the apex, the collection pass not started on a subdomain). (AC-1, AC-13, AC-14)
 - [x] **A10** `pnpm build`: the manifest unchanged, the subdomain script measured under the line; `docs/specs/README.md`, `CLAUDE.md` status, `docs/tech/decisions.md` (the subdomain transport, the heard record). (AC-17, BP-5)
-- [ ] **A11** Live pass: `docs/usability/011-band-page.md`; the first cart add on a subdomain (then Bandcamp's own remove) and the heart with the subdomain's crumb, recorded in the reference; `host-page-reviewer` on the adapter and the guard; `security-reviewer` on the album-page read. (QUAL-4)
+- [~] **A11** Live pass: `docs/usability/011-band-page.md`; the first cart add on a subdomain (then Bandcamp's own remove) and the heart with the subdomain's crumb, recorded in the reference; `host-page-reviewer` on the adapter and the guard; `security-reviewer` on the album-page read. (QUAL-4)
 
 Notes 2026-10-14 (build):
 - B3: the seed lives in the recommendations hub, which owns the listen log's store (`RecommendHub.seedHeard`), called by the worker at start for the fan the player record names and after every marked play; the store's flag keeps it once.
@@ -46,3 +46,5 @@ Second live look (2026-10-14 evening):
 - The cover stayed on "Play" while the player played after a press on our play control: the control was unmounted while it held the press's focus, and the art root then committed one render behind (seen live with probes; happy-dom does not reproduce it). The control is now kept mounted under the cover, hidden, and the art row's children are keyed. Discover was checked live and was not affected.
 - The heard chip, at the person's word: the glyph at 24 px, ink on our light ochre.
 - Still open (A11): the first cart add and heart on a subdomain with its own crumb; they change the person's cart and wishlist, so they wait for the person.
+
+Closed 2026-10-14 night with the person's word ("it looks good"): the live pass is in `docs/usability/log.md`; the cart add and heart on a subdomain stay open there.

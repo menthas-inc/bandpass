@@ -4,6 +4,7 @@ Newest first. One block per `/usability-test` run.
 
 ## Pending
 
+- 011 cart and heart on a band's subdomain (2026-10-14): the first Add to cart and track buy on a band page, then Bandcamp's own remove; the bar's heart there with the subdomain's own crumb. Name-your-price releases with a zero minimum offer no buy on the band page (the wishlist shows Bandcamp's own buy now): the person called the page good as is.
 - 003 one switch block (2026-09-09): Not in my collection, Purchasable and Albums only as switch rows under Unheard only and New releases only, each with its count; the counts against what the person sees; the bottom of the scroll region with no fan list loaded (the cut-off "Not in my collection" row is what prompted the change); the "Only show" heading gone.
 - 004 playing signal (2026-09-09): the ochre "▶" badge on the toolbar icon and the "▶ " title mark on the feed tab while playing; both gone on pause, stop and switch-off; the title mark surviving a Bandcamp rename and never doubling; whether the badge reads as Bandpass and not as a notification count.
 - 004 evening tweaks (2026-09-08): one track per card and Queue all from memory; the queue list (history, current in the middle, skip and jump); the cart button on the bar and per track (the person's first press is the first add from the feed: check Bandcamp's cart afterwards); the follow icon's legibility; the Queue pill with no count.
@@ -12,6 +13,22 @@ Newest first. One block per `/usability-test` run.
 - 004 one-column drawers on a long album (the bar's width and the rail's overlap were confirmed by the person).
 - 003 background row (2026-09-08): the queue's job row in the rail while a long Rebuild's buyer lists come in; whether the label and the 2 px progress read at a glance and stay quiet when idle.
 - 004 S8 (play from the sidebar, 2026-09-08): the person's own pass (the driver's pass is in run 1's follow-up below).
+
+## 2026-10-14 · 011 the band page and the heard mark · live pass with the person (driver: Claude in Chrome, dev build, BES installed)
+
+**Pages:** robsoulrecordings.bandcamp.com/music (a label, dark, 424 releases), jialing.bandcamp.com/music (an artist, red), jialing's album page, bandcamp.com/discover and the wishlist for comparison.
+
+**Pass.** Cards near the viewport treated (40 of 424 at first), release calls at one a second, tracks and prices in, a track's buy on hover, "Add to cart · price" per release. A plain press on a cover plays the release with the grid as the run and the page stays on `/music`; a cmd-press is Bandcamp's. Three seconds of play put the heard chip on the card. Bandcamp's own player on an album page: `current_track` and `play_status playing` confirmed, one audio element steps tracks, so the count does not leak.
+
+**Found and fixed in the session.**
+- CRITICAL (UX review, then confirmed live): our art host sat inside Bandcamp's card link; a press on our play control also opened the album page. Moved onto the card beside the link.
+- HIGH (the person): the featured releases above the grid were untreated. Now cards, ids from their one hidden copy in the grid.
+- HIGH (live): Bandcamp fixes the featured block at 410 px; our lists spilled over the grid. The block takes its content's height while Bandpass is on.
+- HIGH (live): the cover stayed on "Play" while the card played after a press on our control (the art root a render behind once the focused control was unmounted). The control now stays mounted.
+- MEDIUM (live): "by <artist>" printed under Bandcamp's own artist line. Removed.
+- The person's calls: the heard glyph is headphones with a check, at 24 px, ink on our light ochre; the play control stays bottom left and turns into pause while its card plays.
+
+**Open.** The cart add and heart on a subdomain (Pending above).
 
 ## 2026-09-14 · 2.1.1 release build, second pass on the live pages · run 3 (driver: Claude in Chrome, feed tab 1456 × 828 px reported frame at 2056 CSS px, second tab 1500 × 812, BES installed and present, logged in as examplefan)
 
