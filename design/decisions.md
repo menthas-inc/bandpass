@@ -5,6 +5,20 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 ## Format
 
 ```markdown
+### 2026-10-14 · Recommendation metrics on the development build's options page
+**Surface:** The options page and the popup, development build only
+**Was:** Nothing measured how the recommendation sources did once played.
+**Is:** A "Recommendation metrics" section under Exploration: a muted paragraph saying how each figure is counted, then a table on the ground colour with the ochre top edge, one row per source ("Albums 012.1", "Labels 012.1", "Fans 010", "Bandcamp feed", "Elsewhere") and seven right-aligned columns (Albums, Listen, Full, Early skip, Wishlist, Cart, Bought), 13 px UI face, ochre rules; "Nothing played from a list in the last 30 days yet." when empty. The popup carries a "Recommendation metrics" link under Keyboard shortcuts, styled the same, opening the options page.
+**Why:** The person's ask, 2026-10-14: to tell in the dev client whether a model change helps.
+**Design system impact:** none.
+
+### 2026-10-14 · What reads Albums, Labels, Fans; the popup carries the model's score
+**Surface:** Host page (the recommendations tab's controls in the rail); the popup
+**Was:** What offered Releases, Fans and Both, and Both interleaved a person card after every fourth release; the held-out score was kept in the record and drawn nowhere.
+**Is:** What offers Albums (the default), Labels and Fans, three separate sources, one list each, no Both. Labels fills the feed with the top labels' records, three per label, each card reading "on <label>". Under the popup's Recommendations line, two muted lines in the UI face: "Albums model · recall@20 0.18 ±0.01 · @100 0.41 · 600 test fans", then "close fans 0.24 · you 0.31 (trained on) · reached 72 %"; "not scored yet" before the first scored build; Fans says it has no learned score.
+**Why:** The person's call, 2026-10-14 (spec 012): the learned models replace the sources, and the person monitors them from the popup.
+**Design system impact:** `Recommend` (`Recommend.jsx` `WHAT`, `.d.ts` `GenerateSettings.what`); none to the brand.
+
 ### 2026-10-07 · A track with no audio is disabled in the album drawer
 **Surface:** Host page (the player's album drawer)
 **Was:** Every track row read "Play <title>" and a press on one Bandcamp does not stream skipped it with a note.
