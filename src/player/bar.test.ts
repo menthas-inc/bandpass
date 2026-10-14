@@ -292,6 +292,21 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
     bar.render(view());
     expect(sr.querySelector("button[aria-label='In your cart']")).not.toBeNull();
   });
+  it("what the person owns is marked: after the bar's title for the playing track, and on the album drawer's row (tweak 2026-10-14)", async () => {
+    deps.owned = (key) => key === "t1";
+    const bar = mountBar(document, deps);
+    bar.render(view());
+    const sr = barShadow(document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!)!;
+    expect(sr.querySelectorAll("[aria-label='You own this']").length).toBe(1);
+    Array.from(sr.querySelectorAll("button")).find((b) => /^Albm( · \d+)?$/.test(b.textContent ?? ""))!.click();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(sr.querySelectorAll("#bp-drawer [aria-label='You own this']").length).toBe(1);
+    // The whole album owned marks every row and the bar whichever track plays.
+    deps.owned = (key) => key === "a9";
+    bar.render(view({ current: { ...view().current!, trackId: 2, storyKey: "a9" } }));
+    expect(sr.querySelectorAll("#bp-drawer [aria-label='You own this']").length).toBe(2);
+    expect(sr.querySelectorAll("[aria-label='You own this']").length).toBe(3);
+  });
   it("a press outside the bar closes an open drawer (005 AC-5)", async () => {
     const bar = mountBar(document, deps);
     bar.render(view());

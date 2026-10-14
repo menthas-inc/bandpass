@@ -49,6 +49,9 @@ export const HOST = {
      play button 8 px in from the art's corner, the 7 x 12 px tail at the card's top left, the 25 px under the actions
      row, the 35 px footer. */
   avatar: 42, bodyPadY: 10, titleGap: 10, artGap: 8, colGap: 30, play: 50, playInset: 8, tailW: 7, tailH: 12, actionsGap: 25, footerH: 35,
+  /* The art's play control as the host draws it at rest (`.play-button`: black at 75 % and a white 18 x 20 triangle, bandcamp.com/<fan>/feed 2026-10-14);
+     its 2 px radius is left out, as everywhere Bandpass draws. */
+  playBg: 'rgba(0,0,0,0.75)', playGlyph: '#ffffff',
   /* The story's own margin (`.story { margin: 20px 0 }`, collapsing to 20 between stories and under the heading) and the supporter thumb (`.deets img.thumb`, 28 px), fan_dash.css 2026-09-10 night. */
   storyGap: 20, thumb: 28,
   /* The sidebar's follow link (`.story-sidebar .follow-fan`: 11 px, #ccc, underlined #999 on hover). */

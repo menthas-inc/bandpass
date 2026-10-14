@@ -203,6 +203,7 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
     onCart: (kind, trackId, amount) => { void toggleCart(kind, trackId, amount); },
     askPrice: () => askPrice && !view?.current?.setPrice,
     inCart, cartPrice,
+    owned: (key) => Boolean(collectionCache?.owned.includes(key)),
     // The track link is the card's own; the release link comes with the release call and lives in the client's memory.
     onOpen: (kind) => { const url = kind === "release" ? client.releaseUrl(currentKey()) ?? cardFor(currentKey())?.itemUrl : cardFor(currentKey())?.itemUrl ?? client.releaseUrl(currentKey()); if (url) { try { window.open(url, "_blank", "noopener"); } catch { /* blocked */ } } },
     // The album drawer open: the current album's rest plays ahead of the run; closed: back to card by card (the person, 2026-09-14).
@@ -365,7 +366,7 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
     recommend = startRecommend({
       doc, fanId, getURL,
       // The run keeps every shown recommendation, loaded or not; each plays from its first track (2026-09-10 night).
-      play: (card, source) => client.play(card, source, { anyTrack: true }), playing: () => (view?.current && view.playing ? view.current : undefined), releaseUrl: (key) => client.releaseUrl(key),
+      play: (card, source) => client.play(card, source, { anyTrack: true }), playing: () => (view?.current && view.playing ? view.current : undefined), current: () => view?.current ?? undefined, releaseUrl: (key) => client.releaseUrl(key),
       pause: () => client.command({ command: "pause" }),
       onPlayingChange: (cb) => { viewListeners.add(cb); return () => { viewListeners.delete(cb); }; },
       getRelease: (key) => getRelease(key), onReleasesChanged: (cb) => onReleasesChanged(cb),

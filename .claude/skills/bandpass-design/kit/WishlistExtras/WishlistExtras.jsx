@@ -1,4 +1,5 @@
 import { BP, accent, fmt, fmtPrice } from '../theme.js';
+import { IconOwned } from '../Glyphs/Glyphs.jsx';
 import { PricePicker } from '../PricePicker/PricePicker.jsx';
 
 const mono11 = { font: `11px/1 ${BP.mono}`, fontVariantNumeric: 'tabular-nums' };
@@ -18,7 +19,9 @@ function Track({ t, playing, state, currency, coarse, onPlay, onBuy, P, narrow }
   const [armed, setArmed] = React.useState(false);
 
   const settled = state === 'incart';
-  const hasBuy = state !== 'none' && t.price !== undefined;
+  /* A track the person owns (tweak 2026-10-14): the owned glyph after its title, said in its name, and nothing to buy. */
+  const owned = state === 'owned';
+  const hasBuy = state !== 'none' && !owned && t.price !== undefined;
   const revealed = Boolean(coarse || hov || focusWithin || settled);
   /* The 150ms dwell only guards against a pointer crossing the row; a keyboard or coarse
      reveal (or the settled state) arms immediately — nothing to accidentally brush past
@@ -53,7 +56,7 @@ function Track({ t, playing, state, currency, coarse, onPlay, onBuy, P, narrow }
 
   /* A track Bandcamp streams no audio for (011, the album drawer's rule of 2026-10-07): faded, named so, inert; its buy stays. */
   const off = t.streamable === false;
-  const label = off ? `${t.title || 'Track'} can't be played` : `${t.n}. ${t.title}, ${fmt(t.duration)}`;
+  const label = off ? `${t.title || 'Track'} can't be played` : `${t.n}. ${t.title}, ${fmt(t.duration)}${owned ? ', you own this' : ''}`;
   const buyLabel = settled ? undefined : `Add ${t.title} to cart for ${fmtPrice(t.price, currency)}`;
   const buyText = state === 'incart' ? 'In cart' : state === 'pending' ? 'Adding…' : fmtPrice(t.price, currency);
 
@@ -70,7 +73,8 @@ function Track({ t, playing, state, currency, coarse, onPlay, onBuy, P, narrow }
           boxShadow: focusRing ? `inset 0 0 0 2px ${P.ink}` : 'none', opacity: off ? 0.4 : 1,
         }}>
         <span style={{ ...mono11, width: 14, flexShrink: 0, textAlign: 'right', color: playing ? accent().ochre : P.muted }}>{t.n}</span>
-        <span style={{ flexGrow: 1, minWidth: 0, font: `${playing ? 500 : 400} 12px/1.35 ${BP.ui}`, color: P.ink, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.title}</span>
+        <span style={{ flexGrow: owned ? 0 : 1, minWidth: 0, font: `${playing ? 500 : 400} 12px/1.35 ${BP.ui}`, color: P.ink, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.title}</span>
+        {owned ? <span style={{ display: 'flex', flexShrink: 0, color: P.ink }}><IconOwned size={12} /></span> : null}
       </button>
       <span style={{ position: 'relative', flexShrink: 0, minWidth: narrow ? 40 : 56, display: 'inline-block', textAlign: 'right' }}>
         <span style={{ ...mono11, color: playing ? P.ink : P.muted, opacity: revealed && hasBuy ? 0 : off ? 0.4 : 1 }}>{fmt(t.duration)}</span>

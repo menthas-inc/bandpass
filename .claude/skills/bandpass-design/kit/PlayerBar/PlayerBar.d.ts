@@ -4,6 +4,8 @@ export interface PlayerBarProps {
   position?: number;
   buffered?: number;
   playing?: boolean;
+  /** The person owns the playing track or its release (tweak 2026-10-14): the owned glyph after the title, named "You own this". */
+  owned?: boolean;
   wishlisted?: boolean;
   /** The wishlist round trip is in flight. */
   wishlistPending?: boolean;

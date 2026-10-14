@@ -119,6 +119,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-10-14 (late) · The recommendation card plays as the feed's; owned tracks are marked in the card and the player
+**Surface:** Host page (the recommendations tab's release cards, the player bar and its album drawer on every page)
+**Was:** The card's play control was a 50 px square in the recommendations' moss fill, pause or play, with no chip; the track list lit nothing; a track the person owned inside a recommended album looked like any other, in the card and in the player (the drawer only disabled its cart).
+**Is:** At rest the control is Bandcamp's own square (black at 75 %, the white 18 x 20 triangle, no radius); while the card is in the player it is the feed's light-ochre cover with the pause bars, or the triangle while paused, and the feed's "playing"/"paused" chip leads the art's top row before the heard chip. The card's track list lights the playing track and marks an owned track with the owned glyph after its title and no add. The bar carries the owned glyph after the title when the playing track or its release is the person's; the album drawer marks each owned row in a 20 px slot between the heart and the disabled cart, as the fan card's rows.
+**Why:** The person's ask, 2026-10-14: a track they own played from a recommendation said so nowhere, and the recommendations should play like the feed (placement, colour, the playing indication).
+**Design system impact:** `HOST` gains `playBg` and `playGlyph` (`theme.js`, `styles.css` `--host-play-bg`, `--host-play-glyph`, measured on the feed); `FeedMarks` exports `CoverGlyph`; `RecCard` gains `paused`; `WishlistExtras.trackStates` gains `owned`; `PlayerBar` gains `owned`; `AlbumDrawer` gains `ownedIds`; none to the brand.
+
 **Design system impact** is the field that matters. It is the instruction to whoever updates the design system on its next sync. `none` is a valid value; a missing field is not.
 
 ## Log

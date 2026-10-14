@@ -85,6 +85,8 @@ None added. Host permission `https://*.bandcamp.com/*` covers every call; `stora
 
 **Listen log hook** (`src/worker/player.ts`): on `playedSeen` and on `ended`/skip (a `next` or a new `play` before the end), the worker writes a `listen` row through the graph store; the look-forward runs in the pass's tick and in Generate.
 
+**The card's play state and owned tracks** (tweak 2026-10-14): `RecommendDeps.current()` is what the player holds, playing or paused (`playing()` when omitted; the feed wiring passes `view.current`). `RecCardProps.paused` is set when the card matches `current` (`playsCard`), does not play, and no press is pending; `PlayOnArt` draws `HOST.playBg` / `HOST.playGlyph` at rest and `BP.ochreLight` / `BP.ink` in the player with `FeedMarks.CoverGlyph`, and the art's top row is `NowPlaying` then `HeardChip`, inline. The extras carry `playingTrackId` from `current` when it matches the card, and `trackStates[id] = "owned"` when the collection summary owns `t<id>` or the card's own key.
+
 ## Failure modes
 
 - Graph empty or under 100 fans: Generate returns the lists with `early: true`; the block says so; slice 0 works from buyer lists alone.

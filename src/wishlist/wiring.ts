@@ -193,6 +193,7 @@ export function startFanPage(doc: Document, settings: Pick<Settings, "enabled" |
     },
     inCart: (kind, trackId) => { const c = view?.current; return Boolean(c && cart.inCart(kind === "release" ? releaseKey(c) : `t${trackId}`)); },
     cartPrice,
+    owned: (key) => Boolean(collectionCache?.owned.includes(key)),
     onOpen: (kind) => { const url = linkFor(kind); if (url) { try { window.open(url, "_blank", "noopener"); } catch { /* blocked */ } } },
     wishlisted,
     hasLink: (kind) => Boolean(linkFor(kind)),

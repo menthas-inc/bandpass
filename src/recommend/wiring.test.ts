@@ -83,6 +83,25 @@ describe("startRecommend", () => {
     heardKeys.add("a2"); heardCb?.();
     await waitFor(() => expect(root().querySelectorAll("[aria-label='Heard']").length).toBe(2));
   });
+  it("tweak 2026-10-14: a track the person owns inside a recommended album is marked in the card's list, and the playing track is lit", async () => {
+    cached.set("a1", { ...cached.get("a1")!, trackCount: 2, tracks: [{ id: 501, title: "One", duration: 100, num: 1 }, { id: 503, title: "Three", duration: 100, num: 2 }] });
+    await fakeBrowser.storage.local.set({ "collection:9": { writtenAt: Date.now(), owned: ["t501"], wishlisted: [], following: [], purchasedAt: {} } });
+    deps.playing = () => (playingKey ? { storyKey: playingKey, trackId: 503, albumId: 1 } : undefined);
+    playingKey = "a1";
+    handle = startRecommend(deps);
+    await waitFor(() => expect(root().querySelector("[aria-label='1. One, 1:40, you own this']")).not.toBeNull());
+    expect(root().querySelector("[aria-label='2. Three, 1:40']")!.getAttribute("aria-current")).toBe("true");
+  });
+  it("tweak 2026-10-14: the card in the player but paused reads paused on its art, and its press resumes through play", async () => {
+    deps.current = () => ({ storyKey: "a1", trackId: 501, albumId: 1 });
+    handle = startRecommend(deps);
+    const chip = (t: string) => [...root().querySelectorAll("span")].filter((e) => e.textContent === t).length;
+    await waitFor(() => expect(chip("paused")).toBe(1));
+    expect(chip("playing")).toBe(0);
+    playingKey = "a1"; viewChanged();
+    await waitFor(() => expect(chip("playing")).toBe(1));
+    expect(chip("paused")).toBe(0);
+  });
   it("a card's reason agrees in number: one fan owns, two fans own (usability run 3, 2026-09-14)", () => {
     expect(reasonFor(1, 9)).toBe("1 fan who owns 9 of yours");
     expect(reasonFor(2, 1)).toBe("2 fans who own 1 of yours");

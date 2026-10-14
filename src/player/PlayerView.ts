@@ -48,6 +48,8 @@ export interface BarContext {
   inCart(kind: "track" | "release", trackId?: number): boolean;
   /** Null when there is nothing to buy (no price known, not purchasable, already owned). */
   cartPrice(kind: "track" | "release", trackId?: number): { amount: number; currency: string } | null;
+  /** The person owns this key (`t<id>`, `a<id>`), from the collection summary (tweak 2026-10-14); nothing is marked when omitted. */
+  owned?(key: string): boolean;
   cartPending: "release" | number | null;
   onOpen(kind: "track" | "release"): void;
   trackWishlisted?(trackId: number): boolean;
@@ -59,6 +61,11 @@ export const END_NOTE = "End of the feed";
 const DRAWER_COLUMNS = 1;
 const DRAWER_MAX_HEIGHT = 352;
 
+/** A track is the person's when they bought it or the release it is on (tweak 2026-10-14). */
+function ownsTrack(ctx: BarContext, c: Current, trackId: number): boolean {
+  return Boolean(ctx.owned && (ctx.owned(`t${trackId}`) || (c.albumId > 0 && ctx.owned(`a${c.albumId}`))));
+}
+
 export function barProps(view: PlayerView, ctx: BarContext): PlayerBarProps {
   const c = view.current;
   const nextDisabled = view.note === END_NOTE && view.queue.length === 0;
@@ -67,6 +74,7 @@ export function barProps(view: PlayerView, ctx: BarContext): PlayerBarProps {
   return {
     track: c ? { id: c.trackId, title: c.title, artist: c.artist, album: c.album, artUrl: artUrl(c.artId, 3), duration: view.duration || c.duration } : {},
     position: view.position, buffered: view.buffered, playing: view.playing,
+    ...(c && ownsTrack(ctx, c, c.trackId) ? { owned: true } : {}),
     wishlisted: ctx.wishlisted, wishlistPending: ctx.wishlistPending,
     following: ctx.following ?? false, followPending: ctx.followPending,
     busy: view.busy, restored: view.restored, note: view.needsFeed ? "Open the feed or your wishlist to resume" : view.note, nextDisabled, announce: ctx.announce,
@@ -126,6 +134,7 @@ export function renderBar(view: PlayerView, ctx: BarContext) {
       currentId: c.trackId,
       currency: ctx.cartPrice("release")?.currency ?? rel.tracks.map((t) => ctx.cartPrice("track", t.trackId)?.currency).find(Boolean),
       inCartIds: rel.tracks.filter((t) => ctx.inCart("track", t.trackId)).map((t) => t.trackId),
+      ...(ctx.owned ? { ownedIds: rel.tracks.filter((t) => ownsTrack(ctx, rel, t.trackId)).map((t) => t.trackId) } : {}),
       cartPendingId: typeof ctx.cartPending === "number" ? ctx.cartPending : undefined,
       onCartTrack: (t: object) => ctx.onCart("track", (t as { id: number }).id),
       following: ctx.following ?? false, followPending: ctx.followPending,

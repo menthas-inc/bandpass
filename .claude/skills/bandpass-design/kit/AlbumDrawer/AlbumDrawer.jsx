@@ -1,5 +1,5 @@
 import { BP, micro, numeric, hatch } from '../theme.js';
-import { IconMark, IconCart, IconHeart } from '../Glyphs/Glyphs.jsx';
+import { IconMark, IconCart, IconHeart, IconOwned } from '../Glyphs/Glyphs.jsx';
 import { fmt, fmtPrice } from '../theme.js';
 
 function Btn({ children, onClick, solid, pending, pressed }) {
@@ -16,7 +16,7 @@ function Btn({ children, onClick, solid, pending, pressed }) {
 
 /* A track Bandcamp streams no audio for (a pre-order's, an unavailable one) is drawn faded, named "<title> can't be played",
    and its press does nothing; its heart and cart stay as they are (the person, 2026-10-07). */
-function Track({ t, current, onPlay, cart, wish }) {
+function Track({ t, current, onPlay, cart, wish, owned }) {
   const [h, setH] = React.useState(false);
   const [hc, setHc] = React.useState(false);
   const [hw, setHw] = React.useState(false);
@@ -38,6 +38,8 @@ function Track({ t, current, onPlay, cart, wish }) {
           <IconHeart size={15} filled={wish.on} />
         </button>
       ) : null}
+      {/* The owned mark in a slot of its own between the heart and the cart, as the fan card's rows (tweak 2026-10-14); the slot stays on every row so the carts align. */}
+      {owned !== undefined ? <span style={{ width: 20, minHeight: 44, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: BP.paper }}>{owned ? <IconOwned size={12} /> : null}</span> : null}
       {cart ? (
         <button type="button" onClick={cart.off ? undefined : cart.onClick} aria-label={cart.label} title={cart.label} aria-pressed={cart.on ? 'true' : undefined} aria-busy={cart.pending ? 'true' : undefined} aria-disabled={cart.off ? 'true' : undefined}
           onMouseEnter={() => setHc(true)} onMouseLeave={() => setHc(false)}
@@ -51,7 +53,7 @@ function Track({ t, current, onPlay, cart, wish }) {
 
 /* The reason this drawer exists: a feed story shows one track, and you want to
    hear the other eight without leaving the page. */
-export function AlbumDrawer({ album = {}, tracks = [], currentId, columns = 2, maxHeight = 240, wishlistPending = false, following = false, followPending = false, currency, inCartIds = [], cartPendingId, wishlistedTrackIds = [], onWishlistTrack, onWishlist, onFollow, onOpen, onPlayTrack, onCartTrack }) {
+export function AlbumDrawer({ album = {}, tracks = [], currentId, columns = 2, maxHeight = 240, wishlistPending = false, following = false, followPending = false, currency, inCartIds = [], cartPendingId, ownedIds, wishlistedTrackIds = [], onWishlistTrack, onWishlist, onFollow, onOpen, onPlayTrack, onCartTrack }) {
   const cartFor = (t) => {
     if (!onCartTrack) return null;
     // Nothing to buy (owned, not for sale, no price yet): the cart stays, disabled, so the rows look alike (the person, 2026-09-15 night).
@@ -89,7 +91,7 @@ export function AlbumDrawer({ album = {}, tracks = [], currentId, columns = 2, m
         </div>
       </div>
       <div style={{ padding: '0 20px 10px', display: 'grid', gridTemplateColumns: `repeat(${columns}, minmax(0,1fr))`, gap: '0 40px', maxHeight, overflowY: 'auto' }}>
-        {ordered.map((t) => <Track key={t.id ?? t.n} t={t} current={t.id === currentId} onPlay={() => onPlayTrack?.(t)} cart={cartFor(t)} wish={wishFor(t)} />)}
+        {ordered.map((t) => <Track key={t.id ?? t.n} t={t} current={t.id === currentId} onPlay={() => onPlayTrack?.(t)} cart={cartFor(t)} wish={wishFor(t)} owned={ownedIds ? ownedIds.includes(t.id) : undefined} />)}
       </div>
     </div>
   );

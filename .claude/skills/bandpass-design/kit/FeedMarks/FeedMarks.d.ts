@@ -27,6 +27,8 @@ export interface ArtPlayProps { label?: string; revealed?: boolean; /** Set whil
     glyph at the art's bottom left, a real button named `label`. Always focusable; drawn when `revealed` or focused. */
 export declare function ArtPlay(props: ArtPlayProps): JSX.Element;
 export interface PlayCoverProps { playing?: boolean; box?: { left: number; bottom: number; width: number; height: number } }
+/** The host's play glyph (18 x 20) or the pause bars in the same box, in `currentColor` (tweak 2026-10-14: shared with the recommendation card). */
+export declare function CoverGlyph(props: { playing?: boolean }): JSX.Element;
 /** Bandpass's play state drawn over Bandcamp's own play control while the card is in the player. */
 export declare function PlayCover(props: PlayCoverProps): JSX.Element;
 export interface SupportersNoteProps { supporters?: number; following?: number; label?: string; /** 009 slice 0: the Fans like you reason, "3 fans who own 2 of yours", after the counts. */ reason?: string }

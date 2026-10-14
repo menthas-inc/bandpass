@@ -101,12 +101,17 @@ export function ArtPlay({ label = 'Play', revealed = false, playing, onClick }) 
     </button>
   );
 }
+/* The host's own play glyph at its size (18 x 20), and the pause bars in the same box; in `currentColor`. Shared by the cover and
+   the recommendation card's control (tweak 2026-10-14), so the feed and the recommendations draw the same square. */
+export function CoverGlyph({ playing = false }) {
+  return playing
+    ? <svg width="18" height="20" viewBox="0 0 12 14" fill="currentColor" aria-hidden="true"><rect x="0" y="0" width="4" height="14"></rect><rect x="8" y="0" width="4" height="14"></rect></svg>
+    : <svg width="18" height="20" viewBox="0 0 12 14" fill="currentColor" aria-hidden="true"><polygon points="0,0 12,7 0,14"></polygon></svg>;
+}
 export function PlayCover({ playing = true, box = { left: 0, bottom: 0, width: 57, height: 57 } }) {
   return (
     <div aria-hidden="true" style={{ position: 'absolute', left: box.left, bottom: box.bottom, width: box.width, height: box.height, display: 'flex', alignItems: 'center', justifyContent: 'center', background: BP.ochreLight, color: BP.ink, pointerEvents: 'none' }}>
-      {playing
-        ? <svg width="18" height="20" viewBox="0 0 12 14" fill="currentColor" aria-hidden="true"><rect x="0" y="0" width="4" height="14"></rect><rect x="8" y="0" width="4" height="14"></rect></svg>
-        : <svg width="18" height="20" viewBox="0 0 12 14" fill="currentColor" aria-hidden="true"><polygon points="0,0 12,7 0,14"></polygon></svg>}
+      <CoverGlyph playing={playing} />
     </div>
   );
 }

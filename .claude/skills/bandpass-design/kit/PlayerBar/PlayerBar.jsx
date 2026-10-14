@@ -1,6 +1,6 @@
 import { BP, micro, numeric, hatch } from '../theme.js';
 import { PricePicker } from '../PricePicker/PricePicker.jsx';
-import { IconPrev, IconNext, IconPlay, IconPause, IconHeart, IconExternal, IconMark, IconCart, IconFollow, IconSpeaker } from '../Glyphs/Glyphs.jsx';
+import { IconPrev, IconNext, IconPlay, IconPause, IconHeart, IconExternal, IconMark, IconCart, IconFollow, IconSpeaker, IconOwned } from '../Glyphs/Glyphs.jsx';
 import { Scrubber } from '../Scrubber/Scrubber.jsx';
 
 /* Every control is a 44 px hit box (the drawn glyph is smaller) with a name. */
@@ -87,7 +87,7 @@ function VolumeColumn({ volume, onVolume }) {
    about a third of a second per pixel on a seven-minute track. The drawers come
    in as children and open upward, overlaying the feed, never reflowing it. */
 export function PlayerBar({
-  track = {}, position = 0, buffered = 0, playing = false, wishlisted = false, wishlistPending = false,
+  track = {}, position = 0, buffered = 0, playing = false, owned = false, wishlisted = false, wishlistPending = false,
   following = false, followPending = false, cartLabel, inCart = false, cartPending = false, busy = false, restored = false, note, nextDisabled = false, announce,
   albumCount = 0, albumPill = false, drawer = 'none',
   volume = 1, onVolume,
@@ -114,7 +114,11 @@ export function PlayerBar({
           ? <img src={track.artUrl} alt="" width="44" height="44" style={{ width: 44, height: 44, flexShrink: 0, objectFit: 'cover', display: 'block' }} />
           : <div aria-hidden="true" style={{ width: 44, height: 44, flexShrink: 0, background: hatch('#4a4845', '#403e3b') }}></div>}
         <div style={{ flex: '1 1 120px', minWidth: 0 }}>
-          <div style={{ font: `500 13px/1.35 ${BP.ui}`, color: BP.paper, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{track.title || 'Nothing playing'}</div>
+          {/* The person owns what plays (tweak 2026-10-14): the owned glyph after the title, in the title's paper; the title gives way first. */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+            <div style={{ font: `500 13px/1.35 ${BP.ui}`, color: BP.paper, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>{track.title || 'Nothing playing'}</div>
+            {owned ? <span style={{ display: 'flex', flexShrink: 0, color: BP.paper }}><IconOwned size={12} /></span> : null}
+          </div>
           <div style={{ font: `400 12px/1.35 ${BP.ui}`, color: note || restored || busy ? BP.ochreLight : BP.onInk, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{line}</div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 0, marginLeft: 10 }}>

@@ -27,8 +27,9 @@ export interface WishlistExtrasProps {
   /** Release-level cart state. `owned`, `preorder` and `unpurchasable` render no cart row
       at all — Bandcamp's own actions row already states each of them one line below. */
   cartState?: 'idle' | 'pending' | 'incart' | 'owned' | 'preorder' | 'unpurchasable';
-  /** Per-track cart state, keyed by track id. 'none' hides that row's buy control. */
-  trackStates?: Record<string, 'idle' | 'pending' | 'incart' | 'none'>;
+  /** Per-track cart state, keyed by track id. 'none' hides that row's buy control; 'owned' hides it too and draws the owned
+      glyph after the title, the row named "<n>. <title>, <duration>, you own this" (tweak 2026-10-14). */
+  trackStates?: Record<string, 'idle' | 'pending' | 'incart' | 'none' | 'owned'>;
   playingTrackId?: number | string;
   /** The track list's cap, not its height: a short list is as tall as its tracks (2026-09-10 night). 130 by default, 104 when `narrow`. */
   listHeight?: number;

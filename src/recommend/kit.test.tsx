@@ -239,13 +239,13 @@ describe("RecCard and FanCard", () => {
     expect(actor.parentElement!.textContent).toBe("Fans like you bought this.");
     const stamp = screen.getByText("recommended");
     expect(style(stamp)).toContain(HOST.stamp); expect(rgba(stamp.style.color)).toBe(rgba(HOST.timestamp));
-    // The art at the host's size, the play control at the host's spot in our fill.
+    // The art at the host's size, the play control at the host's spot, at rest Bandcamp's own dark square (tweak 2026-10-14: the feed's).
     const play = screen.getByRole("button", { name: "Play" });
     const art = play.parentElement as HTMLElement;
     expect(art.style.width).toBe(`${HOST.art}px`); expect(art.style.height).toBe(`${HOST.art}px`);
     expect(play.style.position).toBe("absolute"); expect(play.style.left).toBe(`${HOST.playInset}px`); expect(play.style.bottom).toBe(`${HOST.playInset}px`);
     expect(play.style.width).toBe(`${HOST.play}px`); expect(play.style.minHeight).toBe(`${HOST.play}px`);
-    expect(rgba(play.style.background)).toBe(rgba(RECS.ochreLight));
+    expect(rgba(play.style.background)).toBe(rgba(HOST.playBg));
     // The item title and artist in the host's exact type and colour, under the art.
     const title = screen.getByText("Title a1"); const artist = screen.getByText("by Artist", { selector: "div" });
     expect(style(title)).toContain(HOST.item); expect(rgba(title.style.color)).toBe(rgba(HOST.cardText));

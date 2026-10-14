@@ -35,6 +35,8 @@ export interface RecommendDeps {
   play(card: StoryCard, source: StoryCard[]): Promise<void>;
   /** What the Bandpass player plays while it plays (the worker's broadcast view); undefined when paused or empty. */
   playing(): PlayingCard | undefined;
+  /** What the player holds, playing or paused (tweak 2026-10-14: a paused card reads paused, as on the feed); `playing` when omitted. */
+  current?(): PlayingCard | undefined;
   /** Pauses the player. */
   pause(): void;
   /** Fires when the player's view changes; the cards' play controls follow it. */
@@ -233,6 +235,9 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     const tags = rel?.tags?.flatMap((t) => { const url = tagUrl(t.slug); return url ? [{ name: t.name, url }] : []; });
     // A track recommendation has no list of its own: its cart control sits in the row (the person, 2026-09-10 night).
     const isTrack = i.type === "t";
+    // What the player holds, playing or paused: the card's play control and chip follow it as the feed's do (tweak 2026-10-14).
+    const cur = d.current?.() ?? d.playing();
+    const paused = !pendingPlay && !isPlaying(r.key) && playsCard(cur, r.key);
     const cartState = (key: string): "idle" | "pending" | "incart" | "owned" | "unpurchasable" => (owned.has(key) ? "owned" : rel?.purchasable === false || rel?.price === 0 ? "unpurchasable" : d.cart.inCart(key) ? "incart" : d.cart.pending(key) ? "pending" : "idle");
     const track = isTrack && rel ? { price: rel.price, currency: rel.currency, state: cartState(r.key), onAdd: (amount?: number) => { if (!rel.price) return; void d.cart.add({ key: r.key, itemType: "t", itemId: i.id, bandId: i.bandId, unitPrice: Math.max(rel.price, amount ?? rel.price), currency: rel.currency }).then(() => render()).catch(() => undefined); } } : undefined;
     const extras = isTrack ? undefined : rel ? {
@@ -240,14 +245,16 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
       currency: rel.currency, price: rel.price, albumTitle: card.title,
       cartState: (owned.has(r.key) ? "owned" : rel.purchasable === false || rel.price === 0 ? "unpurchasable" : d.cart.inCart(r.key) ? "incart" : d.cart.pending(r.key) ? "pending" : "idle") as "idle" | "pending" | "incart" | "owned" | "unpurchasable",
       onPlayTrack: (t: { id?: number | string }) => { void d.play({ ...card, featuredTrackId: Number(t.id) || card.featuredTrackId }, cards()).catch(() => undefined); },
-      trackStates: Object.fromEntries(rel.tracks.map((t): [string, "idle" | "pending" | "incart" | "none"] => { if (t.price === 0) return [String(t.id), "none"]; const s = cartState(`t${t.id}`); return [String(t.id), s === "incart" || s === "pending" ? s : "idle"]; })),
+      // A track the person owns inside the album is marked owned, the whole album owned marks them all (tweak 2026-10-14).
+      trackStates: Object.fromEntries(rel.tracks.map((t): [string, "idle" | "pending" | "incart" | "none" | "owned"] => { if (owned.has(`t${t.id}`) || owned.has(r.key)) return [String(t.id), "owned"]; if (t.price === 0) return [String(t.id), "none"]; const s = cartState(`t${t.id}`); return [String(t.id), s === "incart" || s === "pending" ? s : "idle"]; })),
+      ...(cur && playsCard(cur, r.key) ? { playingTrackId: cur.trackId } : {}),
       onBuyTrack: (t: { id?: number | string; price?: number }, amount?: number) => { const id = Number(t.id); if (!id || !t.price) return; void d.cart.add({ key: `t${id}`, itemType: "t", itemId: id, bandId: i.bandId, unitPrice: Math.max(t.price, amount ?? t.price), currency: rel.currency }).then(() => render()).catch(() => undefined); },
     } : { loading: asked.has(r.key) && !failed, note: failed ? "Tracks could not load" : i.source === "band" && !asked.has(r.key) ? "Tracks and price load when played" : asked.has(r.key) ? undefined : asked.size >= 120 ? "Tracks load when played" : undefined };
     return {
       kind: "release", id: r.key, title: card.title || "Loading the details", artist: card.artist, artUrl: i.artId ? artUrl(i.artId, 5) ?? null : rel?.artId ? artUrl(rel.artId, 5) ?? null : null, itemUrl: rel?.pageUrl ?? d.releaseUrl?.(r.key) ?? null, artistUrl: rel?.pageUrl ? bandUrl(rel.pageUrl) ?? null : null,
       reason: r.reason ? reasonText(r.reason) : reasonFor(r.neighbours, r.shared), story: r.reason?.form === "tags" || (r.reason && r.reason.form !== "walk" && r.reason.fans === 0) ? "taste" as const : "fans" as const, supporters: i.supporters,
       ...(thumbs ? { thumbs } : {}), ...(tags ? { tags } : {}), ...(track ? { track } : {}), ...(rel?.bandImageId ? { avatarUrl: avatarUrl(rel.bandImageId) ?? null } : {}), ...(follow ? { follow } : {}), askPrice: !(settings?.buyAtMinimum ?? true) && !rel?.setPrice,
-      playing: isPlaying(r.key), heard: d.heard?.(r.key) ?? false, wishlisted: wishlisted.has(r.key), wishlistBusy: wishBusy.has(r.key),
+      playing: isPlaying(r.key), paused, heard: d.heard?.(r.key) ?? false, wishlisted: wishlisted.has(r.key), wishlistBusy: wishBusy.has(r.key),
       extras,
       onPlay: () => { if (!isPlaying(r.key) && !rel) { askReleases(); announce("Loading the tracks"); return; } pressPlay(r.key, () => { void d.play(card, cards()).catch(() => undefined); }); },
       onWishlist: (on) => { const item = wishItem(r); if (!item || wishBusy.has(r.key)) return; wishBusy.add(r.key); render(); void d.wishlist(item, on).then((res) => { if (res.ok) { if (on) wishlisted.add(r.key); else wishlisted.delete(r.key); } else announce("Could not change the wishlist. Try again"); }).catch(() => undefined).finally(() => { wishBusy.delete(r.key); render(); }); },

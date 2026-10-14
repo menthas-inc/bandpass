@@ -8,6 +8,8 @@ export interface AlbumDrawerProps {
   /** Track ids already in the cart: their button is filled and pressed. */
   inCartIds?: Array<number | string>;
   cartPendingId?: number | string;
+  /** Track ids the person owns (tweak 2026-10-14): the owned glyph in a 20 px slot between the heart and the cart, named "You own this". Omit to draw no slot. */
+  ownedIds?: Array<number | string>;
   /** Add one track to the cart at its price; omit to hide the row buttons. */
   /** A track without a price keeps its cart, disabled and named "<title> can't be added to cart" (2026-09-15 night). */
   onCartTrack?: (track: object) => void;

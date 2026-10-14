@@ -14,7 +14,11 @@ export interface RecCardProps {
   /** 010: the story line by source: "Fans like you bought this." (fan-backed) or "Close to what you buy." (tags alone, no supporters note, no thumbs). */
   story?: 'fans' | 'taste';
   supporters?: number;
-  playing?: boolean; wishlisted?: boolean; wishlistBusy?: boolean;
+  /** The card plays: the feed's ochre cover with the pause bars on the art's play control and the playing chip at the art's top left (tweak 2026-10-14). */
+  playing?: boolean;
+  /** The card is in the player, paused: the same cover with the play glyph and the chip reading paused. At rest the control is Bandcamp's own dark square. */
+  paused?: boolean;
+  wishlisted?: boolean; wishlistBusy?: boolean;
   /** 011: the person has heard this release: the heard chip at the art's top left. */
   heard?: boolean;
   /** The track list under the art for an album, composed from kit/WishlistExtras (tracks load on dwell; `loading`, `note`;

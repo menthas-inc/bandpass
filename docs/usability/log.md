@@ -4,6 +4,7 @@ Newest first. One block per `/usability-test` run.
 
 ## Pending
 
+- 009 play and owned (2026-10-14): a recommendation's art control against a feed card's, at rest, playing and paused (the chip, the cover's colour on the moss card); the owned glyph in the card's list, after the bar's title and on the drawer's row for an album with one owned track (Salt Queen, ARE U OK); whether the drawer's extra slot crowds the narrow bar.
 - 003 Range first (2026-10-14): Range at the top of the rail's scroll region; whether the person finds and sets it before Order and the filters, and whether the 216 px rail still shows it without scrolling.
 - 011 cart and heart on a band's subdomain (2026-10-14): the first Add to cart and track buy on a band page, then Bandcamp's own remove; the bar's heart there with the subdomain's own crumb. Name-your-price releases with a zero minimum offer no buy on the band page (the wishlist shows Bandcamp's own buy now): the person called the page good as is.
 - 003 one switch block (2026-09-09): Not in my collection, Purchasable and Albums only as switch rows under Unheard only and New releases only, each with its count; the counts against what the person sees; the bottom of the scroll region with no fan list loaded (the cut-off "Not in my collection" row is what prompted the change); the "Only show" heading gone.

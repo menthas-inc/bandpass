@@ -1,7 +1,7 @@
 import { BP, HOST, micro, accent, setAccent, fmtPrice } from '../theme.js';
 import { IconPlay, IconPause, IconHeart, IconCart, IconAlbum, IconOwned } from '../Glyphs/Glyphs.jsx';
 import { WishlistExtras } from '../WishlistExtras/WishlistExtras.jsx';
-import { SupportersNote, HeardChip } from '../FeedMarks/FeedMarks.jsx';
+import { SupportersNote, HeardChip, NowPlaying, CoverGlyph } from '../FeedMarks/FeedMarks.jsx';
 import { PricePicker } from '../PricePicker/PricePicker.jsx';
 
 /* 009 Recommendations (2026-09-10 rework): the recommendations feed that replaces Bandcamp's
@@ -161,14 +161,19 @@ function TrackAdd({ price, currency, state = 'idle', askPrice = false, onAdd }) 
   if (amount !== null) return <PricePicker amount={amount} min={price} currency={currency} onChange={setAmount} onCancel={() => setAmount(null)} onConfirm={() => { const a = amount; setAmount(null); onAdd?.(a); }} />;
   return <HostAction ours onClick={() => { if (askPrice) setAmount(price); else onAdd?.(); }} blocked={state !== 'idle'} busy={state === 'pending'}>{state === 'incart' ? 'In cart' : state === 'pending' ? 'Adding…' : `Add track ${fmtPrice(price, currency)}`}</HostAction>;
 }
-/* The play control where the host's sits: 50 px, 8 px in from the art's bottom left, in our fill. */
-function PlayOnArt({ playing, onPlay }) {
+/* The play control as the feed's (tweak 2026-10-14, the person: "the recs play similar to the feed"): at rest Bandcamp's own square,
+   black at 75 % with the white triangle, 50 px and 8 px in from the art's bottom left; while the card is in the player the feed's
+   cover on the same square, our ink on light ochre, the pause bars while it plays and the triangle while paused. Ochre, not the
+   recommendations' accent: the playing state is the player's, the same on every surface. */
+function PlayOnArt({ playing, paused, onPlay }) {
   const [hov, setHov] = React.useState(false);
+  const inPlayer = playing || paused;
+  const ink = inPlayer ? BP.ink : HOST.playGlyph;
   return (
     <button type="button" onClick={onPlay} aria-label={playing ? 'Pause' : 'Play'} aria-pressed={String(!!playing)}
       onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
-      style={{ ...RESET, position: 'absolute', left: HOST.playInset, bottom: HOST.playInset, width: HOST.play, minHeight: HOST.play, display: 'flex', alignItems: 'center', justifyContent: 'center', ...FILL(), boxShadow: hov ? `inset 0 0 0 2px ${BP.ink}` : 'none' }}>
-      {playing ? <IconPause size={18} /> : <IconPlay size={18} />}
+      style={{ ...RESET, position: 'absolute', left: HOST.playInset, bottom: HOST.playInset, width: HOST.play, minHeight: HOST.play, display: 'flex', alignItems: 'center', justifyContent: 'center', background: inPlayer ? BP.ochreLight : HOST.playBg, color: ink, boxShadow: hov ? `inset 0 0 0 2px ${ink}` : 'none' }}>
+      <CoverGlyph playing={playing} />
     </button>
   );
 }
@@ -181,7 +186,7 @@ const NO_CART = 'unpurchasable';
    the host's type, "supported by" on the right with our note (count and reason) and the first supporters' thumbs,
    the host's actions row (buy now, the heart and wishlist, Not for me), the track list under the art where the
    host's tracklist goes once the release lands, and the tags in the footer as the host draws them. */
-export function RecCard({ title, artist, artUrl, itemUrl, artistUrl, avatarUrl, follow, reason, supporters, thumbs, tags, track, askPrice = false, playing = false, heard = false, wishlisted = false, wishlistBusy = false, extras, footer, story = 'fans', onPlay, onWishlist, onNotForMe }) {
+export function RecCard({ title, artist, artUrl, itemUrl, artistUrl, avatarUrl, follow, reason, supporters, thumbs, tags, track, askPrice = false, playing = false, paused = false, heard = false, wishlisted = false, wishlistBusy = false, extras, footer, story = 'fans', onPlay, onWishlist, onNotForMe }) {
   /* 010: the story line follows the source. A card only tags back draws no supporters note and no thumbs: no fan is counted. */
   const taste = story === 'taste';
   const titleNode = <div style={{ font: HOST.item, color: HOST.cardText, marginBottom: 2 }}>{title}</div>;
@@ -195,9 +200,15 @@ export function RecCard({ title, artist, artUrl, itemUrl, artistUrl, avatarUrl, 
         <div style={{ width: HOST.art, flexShrink: 0 }}>
           <div style={{ position: 'relative', width: HOST.art, height: HOST.art, marginBottom: HOST.artGap, background: BP.rule, outline: `1px solid ${HOST.artOutline}`, outlineOffset: -1 }}>
             {artUrl ? <img src={artUrl} alt="" style={{ display: 'block', width: '100%', height: '100%', objectFit: 'cover' }} /> : null}
-            <PlayOnArt playing={playing} onPlay={onPlay} />
-            {/* 011: the heard chip, the left end of the art's top row as on every card surface. */}
-            {heard ? <HeardChip /> : null}
+            <PlayOnArt playing={playing} paused={paused} onPlay={onPlay} />
+            {/* The art's top row as on every card surface: the feed's playing chip first while the card is in the player
+                (tweak 2026-10-14), then the heard chip (011). */}
+            {playing || paused || heard ? (
+              <div style={{ position: 'absolute', top: 0, left: 0, display: 'flex', alignItems: 'flex-start', pointerEvents: 'none' }}>
+                {playing || paused ? <NowPlaying playing={playing} inline /> : null}
+                {heard ? <HeardChip inline /> : null}
+              </div>
+            ) : null}
           </div>
           <div style={{ width: HOST.art }}>
             {itemUrl ? <a href={itemUrl} target="_blank" rel="noopener noreferrer" style={{ color: HOST.cardText, textDecoration: 'none' }}>{titleNode}</a> : titleNode}

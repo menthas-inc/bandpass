@@ -7,7 +7,7 @@ declare module "@kit/theme" {
     page: string; card: string; tagrow: string; rule: string; text: string; cardText: string; title: string; heading: string; link: string; timestamp: string; tagLabel: string; dot: string; artOutline: string;
     font: string; story: string; item: string; meta: string; stamp: string; action: string; deetsHeader: string;
     storiesCol: number; cardW: number; cardPad: number; cardGap: number; art: number; sidebar: number;
-    avatar: number; bodyPadY: number; titleGap: number; artGap: number; colGap: number; play: number; playInset: number; tailW: number; tailH: number; actionsGap: number; footerH: number;
+    avatar: number; bodyPadY: number; titleGap: number; artGap: number; colGap: number; play: number; playInset: number; playBg: string; playGlyph: string; tailW: number; tailH: number; actionsGap: number; footerH: number;
     storyGap: number; thumb: number; sidebarFollow: string;
   };
   export function accent(): typeof BP;

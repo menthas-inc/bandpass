@@ -33,6 +33,8 @@ export interface BarDeps {
   askPrice?(): boolean;
   inCart(kind: "track" | "release", trackId?: number): boolean;
   cartPrice(kind: "track" | "release", trackId?: number): { amount: number; currency: string } | null;
+  /** The person owns this key (`t<id>`, `a<id>`): the bar and the album drawer mark it (tweak 2026-10-14). */
+  owned?(key: string): boolean;
   onOpen(kind: "track" | "release"): void;
   /** The drawer opened or closed (2026-09-14): the wiring expands the current album ahead of the run while the album drawer is open. */
   onDrawerChange?(d: Drawer): void;
@@ -118,7 +120,7 @@ export function mountBar(doc: Document, deps: BarDeps): BarHandle {
           paint();
         },
         pricePicker: picking ? { amount: picking.amount, min: picking.min, currency: picking.currency, label: picking.label, onChange: (amount: number) => { if (picking) picking = { ...picking, amount }; paint(); }, onCancel: () => { picking = null; paint(); }, onConfirm: () => { const p = picking; picking = null; paint(); if (p) onCartPress(p.kind, p.trackId, p.amount); } } : null,
-        inCart: deps.inCart, cartPrice: deps.cartPrice, cartPending,
+        inCart: deps.inCart, cartPrice: deps.cartPrice, cartPending, ...(deps.owned ? { owned: deps.owned } : {}),
         hasTrackLink: deps.hasLink("track"), hasReleaseLink: deps.hasLink("release"), albumDrawer: deps.albumDrawer !== false,
         album: view!.current ? deps.album?.(view!.current) ?? null : null, onPlayIn: (id) => deps.onPlayIn?.(id),
         onCommand: deps.onCommand,
