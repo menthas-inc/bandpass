@@ -14,13 +14,13 @@ import type { Result } from "../host/http";
 const DAY = 86_400_000;
 const NOW = 1_757_500_000_000;
 const ok = <T>(value: T): Result<T> => ({ ok: true, value });
-const page = (fanId: number, keys: string[], over: Partial<FanPage> = {}): FanPage => ({ items: keys.map((key) => ({ key, type: "a", id: Number(key.slice(1)), bandId: 1, artId: 1, title: key, artist: "x", supporters: 3, month: 202609 })), dropped: 0, private: false, more: false, token: null, ...over });
+const page = (fanId: number, keys: string[], over: Partial<FanPage> = {}): FanPage => ({ items: keys.map((key) => ({ key, type: "a", id: Number(key.slice(1)), bandId: 1, artId: 1, title: key, artist: "x", supporters: 3, month: 202609, albumId: Number(key.slice(1)), labelId: 0, labelName: "", genreId: 0 })), dropped: 0, private: false, more: false, token: null, ...over });
 const col = (ids: number[]): Collectors => ({ fanIds: ids, total: ids.length, complete: true, fans: ids.map((id) => ({ id, slug: `f${id}`, imageId: id * 10 })) });
 
-interface World { calls: string[]; writes: unknown[]; bandsPut: number[]; tombstones: number[]; bandCalls: number; cursor: PassCursor | null; fetchStates: FetchRow[]; fans: Array<{ fanId: number; shared: number; fetchedAt: number; source: "buyers" | "followed" }>; runs: number; sleeps: number[]; rate: unknown[]; failures: unknown[]; queued: number[] }
+interface World { calls: string[]; writes: unknown[]; bandsPut: number[]; tombstones: number[]; bandCalls: number; cursor: PassCursor | null; fetchStates: FetchRow[]; fans: Array<{ fanId: number; shared: number; fetchedAt: number; source: "buyers" | "followed" | "explore" }>; runs: number; sleeps: number[]; rate: unknown[]; failures: unknown[]; queued: number[] }
 function world(over: Partial<{ collectors: Record<string, number[]>; pages: Record<number, Result<FanPage>>; following: Record<number, Result<FollowingFans>>; fetchStates: FetchRow[]; fans: World["fans"]; explore: "light" | "normal" | "wide"; runsInHour: number; cursor: PassCursor | null; passClaim: "ok" | "other-tab"; followedBands: number[]; bandAnswers: Record<number, Result<BandDetails>>; bands: Record<number, BandRecord | null>; bandsStale: boolean; bandCallsToday: number; neighbourBands: Array<{ bandId: number; weight: number }>; owned: string[]; wished: string[] }> = {}) {
   const stored: Record<string, number[]> = { ...(over.collectors ?? {}) };
-  const w: World = { calls: [], writes: [], bandsPut: [], tombstones: [], bandCalls: 0, cursor: over.cursor ?? null, fetchStates: over.fetchStates ?? [], fans: over.fans ?? [], runs: over.runsInHour ?? 0, sleeps: [], rate: [], failures: [], queued: [] };
+  const w: World = { calls: [], writes: [], bandsPut: [], tombstones: [], bandCalls: 0, cursor: { phase: "buyers", engaged: [], followedDone: [], takenPerItem: {}, startedAt: NOW, lastTickAt: NOW, ownAt: NOW, ...(over.cursor ?? {}) }, fetchStates: over.fetchStates ?? [], fans: over.fans ?? [], runs: over.runsInHour ?? 0, sleeps: [], rate: [], failures: [], queued: [] };
   const deps: PassDeps = {
     fanId: 9, holder: "h", isVisible: () => true, now: () => NOW, sleep: async (ms) => { w.sleeps.push(ms); },
     explore: () => over.explore ?? "normal",
@@ -30,7 +30,7 @@ function world(over: Partial<{ collectors: Record<string, number[]>; pages: Reco
       fetch: async (key, bandId) => { w.calls.push(`buyers:${key}${bandId !== undefined ? `@${bandId}` : ""}`); const ids = ({ aB: [3, 4], aW: [4, 5], aE: [6] } as Record<string, number[]>)[key] ?? []; stored[key] = ids; return ok(col(ids)); },
     },
     slugOf: (id) => (id === 3 ? "three" : undefined),
-    fetchFanPage: async (fanId) => { w.calls.push(`page:${fanId}`); return over.pages?.[fanId] ?? ok(page(fanId, [`a${fanId}00`, `a${fanId}01`])); },
+    fetchFanPage: async (fanId, cursor) => { w.calls.push(cursor ? `page:${fanId}@${cursor}` : `page:${fanId}`); return over.pages?.[fanId] ?? ok(page(fanId, [`a${fanId}00`, `a${fanId}01`])); },
     fetchFollowingFans: async (fanId) => { w.calls.push(`following:${fanId}`); return over.following?.[fanId] ?? ok({ fans: [], more: false, token: null }); },
     graph: {
       fetchStates: async () => w.fetchStates,
@@ -86,12 +86,48 @@ describe("runPass", () => {
     await runPass(light.deps);
     expect(light.w.calls.filter((c) => c.startsWith("page:")).length).toBe(5);
     expect(light.w.calls.some((c) => c.startsWith("following:"))).toBe(false);
-    const wide = world({ explore: "wide", collectors: { aA: [3], aB: [3], aW: [] }, following: { 3: ok({ fans: [{ fanId: 50, slug: "fifty", imageId: 0 }, { fanId: 51, slug: "fifty-one", imageId: 0 }], more: true, token: "t" }) }, pages: { 3: ok(page(3, [])), 50: ok(page(50, ["aA"])), 51: ok(page(51, [])) } });
+    // 012: the hop keeps the close fan's follow ids (one call of a hundred) and asks no followed fan's page.
+    const wide = world({ explore: "wide", collectors: { aA: [3], aB: [3], aW: [] }, following: { 3: ok({ fans: [{ fanId: 50, slug: "fifty", imageId: 0 }, { fanId: 51, slug: "fifty-one", imageId: 0 }, { fanId: 9, slug: "me", imageId: 0 }], more: false, token: null }) }, pages: { 3: ok(page(3, [])) } });
     await runPass(wide.deps);
-    expect(wide.w.calls).toEqual(["page:3", "following:3", "page:50", "page:51"]);
-    const w50 = wide.w.writes.find((m) => (m as { fans?: Array<{ fanId: number }> }).fans?.[0]?.fanId === 50) as { fans: Array<{ source: string; shared: number; slug?: string }> };
-    expect(w50.fans[0]).toMatchObject({ source: "followed", shared: 1, slug: "fifty" });
+    expect(wide.w.calls).toEqual(["page:3", "following:3"]);
+    const follows = wide.w.writes.find((m) => (m as { follows?: unknown }).follows) as { follows: Array<{ fanId: number; ids: number[] }> };
+    expect(follows.follows).toEqual([{ fanId: 3, ids: [50, 51, 9], fetchedAt: NOW }]);
     expect(wide.w.cursor?.followedDone).toEqual([3]);
+  });
+  it("012: the person's own collection is read in pages of a hundred before anything else, its items written with their album, label and genre, and not again within a week", async () => {
+    const own = (token: string | null, more: boolean, keys: string[]): FanPage => ({ ...page(9, keys), items: keys.map((key) => ({ key, type: "t" as const, id: Number(key.slice(1)), bandId: 1, artId: 2, title: key, artist: "x", supporters: 3, month: 202609, albumId: 77, labelId: 5, labelName: "L", genreId: 10 })), more, token });
+    const { w, deps } = world({ cursor: { ownAt: NOW - 8 * DAY } as PassCursor, collectors: { aA: [], aB: [], aW: [] } });
+    deps.fetchFanPage = async (fanId, cursor) => { w.calls.push(cursor ? `page:${fanId}@${cursor}` : `page:${fanId}`); return fanId === 9 ? ok(cursor ? own(null, false, ["t2"]) : own("next", true, ["t1"])) : ok(page(fanId, [])); };
+    await runPass(deps);
+    expect(w.calls.slice(0, 2)).toEqual(["page:9", "page:9@next"]);
+    const items = w.writes.flatMap((m) => (m as { items?: Array<Record<string, unknown>> }).items ?? []);
+    expect(items.find((i) => i.key === "t1")).toMatchObject({ albumId: 77, labelId: 5, labelName: "L", genreId: 10, own: true });
+    expect(w.writes.some((m) => ((m as { fans?: Array<{ fanId: number }> }).fans ?? []).some((f) => f.fanId === 9))).toBe(false);
+    expect(w.cursor?.ownAt).toBe(NOW);
+    w.calls.length = 0;
+    await runPass(deps);
+    expect(w.calls.some((c) => c.startsWith("page:9"))).toBe(false);
+  });
+  it("012: an own-collection page that says more without a cursor is a failure, not the end: the read is due again next run", async () => {
+    const { w, deps } = world({ cursor: { ownAt: NOW - 8 * DAY } as PassCursor, collectors: { aA: [], aB: [], aW: [] } });
+    deps.fetchFanPage = async (fanId) => { w.calls.push(`page:${fanId}`); return ok({ ...page(fanId, ["t1"]), more: true, token: null }); };
+    await runPass(deps);
+    expect(w.calls.filter((c) => c === "page:9").length).toBe(1);
+    expect(w.cursor?.ownAt).toBe(NOW - 8 * DAY);
+  });
+  it("012: one page call in five goes to a buyer the per-item limit left out, read as an exploration fan, while they are under the level's share", async () => {
+    const many = Array.from({ length: 30 }, (_, i) => 10 + i);
+    const { w, deps } = world({ collectors: { aA: many, aB: [], aW: [] } });
+    await runPass(deps);
+    const pages = w.calls.filter((c) => c.startsWith("page:"));
+    const sources = w.writes.flatMap((m) => (m as { fans?: Array<{ fanId: number; source: string }> }).fans ?? []);
+    // Normal takes fifteen per item; the other fifteen are the exploration pool, one after every four.
+    expect(pages.length).toBe(15 + 3);
+    expect(sources.filter((f) => f.source === "explore").length).toBe(3);
+    expect(sources.map((f) => f.source).slice(0, 5)).toEqual(["buyers", "buyers", "buyers", "buyers", "explore"]);
+    const full = world({ collectors: { aA: many, aB: [], aW: [] }, fans: Array.from({ length: 1_000 }, (_, i) => ({ fanId: 5_000 + i, shared: 1, fetchedAt: NOW, source: "explore" as const })) });
+    await runPass(full.deps);
+    expect(full.w.writes.flatMap((m) => (m as { fans?: Array<{ source: string }> }).fans ?? []).some((f) => f.source === "explore")).toBe(false);
   });
   it("past the cap a candidate is fetched only when it shares more than the least-shared fan kept", async () => {
     const { w, deps } = world({ explore: "light", collectors: { aA: [1, 2], aB: [2], aW: [] }, fans: Array.from({ length: 1_000 }, (_, i) => ({ fanId: 100 + i, shared: 1, fetchedAt: NOW, source: "buyers" as const })), fetchStates: Array.from({ length: 1_000 }, (_, i) => ({ fanId: 100 + i, fetchedAt: NOW, state: "ok" as const })), pages: { 2: ok(page(2, [])) } });

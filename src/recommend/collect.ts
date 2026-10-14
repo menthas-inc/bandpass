@@ -12,6 +12,7 @@ import { fetchCollectors } from "../host/supporters";
 import { claimLease, releaseLease } from "../scheduler/lease";
 import { nextRunAt, recordFailure, recordRun, bandCallsToday, recordBandCall } from "../scheduler/queue";
 import { readState, updateState } from "../scheduler/store";
+import { SCHEDULER } from "../scheduler/config";
 import { getSettings, onSettingsChanged, type Settings } from "../storage/settings";
 import { GraphClient } from "./client";
 import { runPass, type PassDeps, type PassProgress, type PassResult, type PassStop } from "./pass";
@@ -64,7 +65,7 @@ export function buildPassDeps(o: { fanId: number; holder: string; signal: AbortS
       },
     },
     slugOf,
-    fetchFanPage: (fanId) => fetchFanPage(fanId, null),
+    fetchFanPage: (fanId, cursor) => fetchFanPage(fanId, cursor ?? null, { count: SCHEDULER.fanPageCount }),
     fetchFollowingFans: (fanId, count) => fetchFollowingFans(fanId, null, count),
     graph: {
       fetchStates: async () => (await o.client.read("fetchStates"))?.fetchStates ?? [],

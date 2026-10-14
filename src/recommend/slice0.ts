@@ -2,7 +2,7 @@
 // snapshot is the person's collection plus every buyer list; no fan pages, no request.
 import { collection } from "../feed/collectionCache";
 import { allCollectors } from "../feed/collectorsStore";
-import { generate, rankStories, type Snapshot } from "./model";
+import { rankStories, type Snapshot } from "./model";
 
 export interface SimilarResult { order: string[]; reasons: Map<string, { neighbours: number; shared: number }>; score: { heldOut: number; recovered: number; k: number } | null }
 
@@ -19,6 +19,7 @@ export async function similarStories(keys: string[], fanId: number, now: number)
   const s = await buyersSnapshot(fanId);
   if (!s) return { order: [], reasons: new Map(), score: null };
   const r = rankStories(keys, s);
-  const score = generate(s, { what: "releases", taste: 1, seed: "all" }, { now, seed: 1 }).score;
-  return { order: r.order.filter((k) => r.reasons.has(k)), reasons: r.reasons, score };
+  // 012: the walk's held-out score is gone with the walk as a source; the learned score lives in the recommendations result.
+  void now;
+  return { order: r.order.filter((k) => r.reasons.has(k)), reasons: r.reasons, score: null };
 }

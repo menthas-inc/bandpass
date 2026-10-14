@@ -13,6 +13,8 @@ const RawItem = z.object({
   item_id: Id, tralbum_id: Id, tralbum_type: z.union([z.literal("a"), z.literal("t")]), band_id: Id,
   item_title: z.nullable(z.optional(Short)), band_name: z.nullable(z.optional(Short)), item_art_id: z.nullable(z.optional(Id)),
   also_collected_count: z.nullable(z.optional(Id)), purchased: z.nullable(z.optional(z.string())), is_private: z.nullable(z.optional(z.boolean())),
+  // 012: the album a track belongs to (null for a single and on an album itself), the label and the genre, each optional (observed live 2026-10-14).
+  album_id: z.nullable(z.optional(Id)), label_id: z.nullable(z.optional(Id)), label: z.nullable(z.optional(Short)), genre_id: z.nullable(z.optional(Id)),
 });
 // `more_available` missing on a last page reads as false, not as a moved shape (host-page review 2026-09-10 night).
 const Page = z.object({ items: z.array(z.unknown()), more_available: z.nullable(z.optional(z.boolean())), last_token: z.nullable(z.optional(z.string())) });
@@ -20,7 +22,7 @@ const RawFan = z.object({ fan_id: Id, trackpipe_url: z.nullable(z.optional(z.str
 const Follows = z.object({ followeers: z.array(z.unknown()), more_available: z.nullable(z.optional(z.boolean())), last_token: z.nullable(z.optional(z.string())) });
 const FollowAnswer = CrumbAnswer;
 
-export interface FanPageItem { key: string; type: "a" | "t"; id: number; bandId: number; artId: number; title: string; artist: string; supporters: number; /** yyyymm of the purchase, null when the date did not parse. */ month: number | null }
+export interface FanPageItem { key: string; type: "a" | "t"; id: number; bandId: number; artId: number; title: string; artist: string; supporters: number; /** yyyymm of the purchase, null when the date did not parse. */ month: number | null; /** 012: the album: an album's own id, a track's album, 0 for a single. */ albumId: number; /** 012: 0 and "" when unknown. */ labelId: number; labelName: string; genreId: number }
 export interface FanPage { items: FanPageItem[]; /** Private items dropped at parse. */ dropped: number; /** Every item private, or the page said so: nothing kept, no second ask for ninety days. */ private: boolean; more: boolean; token: string | null; /** Bandcamp answered with its error envelope (`{error: true}`: no such fan, or a collection it will not show): no data, not a moved shape. */ error?: boolean }
 
 const monthOf = (s: string | null | undefined): number | null => {
@@ -37,7 +39,7 @@ function projectFanItem(raw: unknown): { item: FanPageItem | null; private: bool
   if (!p.success) return null;
   const r = p.data;
   if (r.is_private) return { item: null, private: true };
-  return { private: false, item: { key: `${r.tralbum_type}${r.tralbum_id}`, type: r.tralbum_type, id: r.tralbum_id, bandId: r.band_id, artId: r.item_art_id ?? 0, title: r.item_title ?? "", artist: r.band_name ?? "", supporters: r.also_collected_count ?? 0, month: monthOf(r.purchased) } };
+  return { private: false, item: { key: `${r.tralbum_type}${r.tralbum_id}`, type: r.tralbum_type, id: r.tralbum_id, bandId: r.band_id, artId: r.item_art_id ?? 0, title: r.item_title ?? "", artist: r.band_name ?? "", supporters: r.also_collected_count ?? 0, month: monthOf(r.purchased), albumId: r.tralbum_type === "a" ? r.tralbum_id : r.album_id ?? 0, labelId: r.label_id ?? 0, labelName: r.label ?? "", genreId: r.genre_id ?? 0 } };
 }
 
 const ErrorEnvelope = z.object({ error: z.literal(true) });
@@ -87,7 +89,7 @@ export function parseFollowingFans(raw: unknown): Result<FollowingFans> {
 }
 
 export async function fetchFollowingFans(fanId: number, cursor: string | null, count: number, o: { now?: () => number } = {}): Promise<Result<FollowingFans>> {
-  if (!validIds(fanId) || !Number.isInteger(count) || count < 1 || count > 20) return { ok: false, failure: { kind: "shape" } };
+  if (!validIds(fanId) || !Number.isInteger(count) || count < 1 || count > 100) return { ok: false, failure: { kind: "shape" } };
   const r = await bandcampFetch("/api/fancollection/1/following_fans", { json: { fan_id: fanId, older_than_token: cursor ?? firstCursor((o.now ?? Date.now)()), count } });
   return r.ok ? parseFollowingFans(r.value) : r;
 }

@@ -297,6 +297,23 @@ describe("PlayerWorker (004)", () => {
     expect(Object.keys(heard.keys).sort()).toEqual(["a900", "t1"]);
     await worker.stop();
   });
+  it("012: a run's origin (the algorithm that listed it) rides every listen event of its items; a track queued from elsewhere carries none", async () => {
+    const events: unknown[] = [];
+    worker.attachRecommend({ onFeed: () => false, onOffscreen: () => false, track: (ev) => { events.push(ev); } });
+    feed.receive({ type: "play", fanId: 7, run: [runItem("t1", "t", 1, 1), runItem("t2", "t", 2, 2)], cursor: 0, current: current(1, "t1"), streams: [stream(1), stream(2)], origin: "albums@012.1" });
+    await tick();
+    off.receive({ type: "tick", position: 4, buffered: 0, duration: 100 }); await tick();
+    off.receive({ type: "playedSeen" }); await tick();
+    expect(events).toContainEqual({ kind: "tick", key: "t1", position: 4, origin: "albums@012.1" });
+    expect(events).toContainEqual({ kind: "seen", key: "t1", fanId: 7, origin: "albums@012.1" });
+    feed.receive({ type: "command", command: { command: "queue", item: track(50) } }); await tick();
+    off.receive({ type: "ended" }); await tick();
+    off.receive({ type: "tick", position: 2, buffered: 0, duration: 100 }); await tick();
+    const last = events.at(-1) as { kind: string; key: string; origin?: string };
+    expect(last.kind).toBe("tick");
+    expect(last.origin).toBeUndefined();
+    await worker.stop();
+  });
   it("a track heard inside an album marks its own story heard too, whatever played it (bug 2026-10-06: the drawer's track stayed in the feed under Unheard only)", async () => {
     // An album story plays its second track from the drawer; that track is also a story of its own in the feed.
     feed.receive({ type: "play", fanId: 7, run: [runItem("a900", "a", 900, 10), runItem("t11", "t", 11, 11)], cursor: 0, current: current(11, "a900", [track(10, 1), track(11, 2)]), streams: [stream(10), stream(11)] });

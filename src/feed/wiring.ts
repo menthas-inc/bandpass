@@ -1,5 +1,6 @@
 // Glue inside the content script: the scheduler executor, the art marks, the
 // rail, the receipt above the story list, and the seen observer, all behind the two switches.
+import { FEED_ORIGIN } from "../recommend/metrics";
 import { browser } from "wxt/browser";
 import type { PageData } from "../host/pagedata";
 import { findStoryList, findNewReleases, newReleases, isShown, containStories } from "../host/feed";
@@ -260,7 +261,7 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
   cleanups.push(() => { client.stop(); bar?.unmount(); bar = null; });
   cleanups.push(startShortcuts(doc, { view: () => view, command: (c) => client.command(c) }));
   if (list0) {
-    cleanups.push(interceptPlay(list0, (card) => { bar?.restoreDrawer(); pauseHostAudio(doc); void client.play(card); }));
+    cleanups.push(interceptPlay(list0, (card) => { bar?.restoreDrawer(); pauseHostAudio(doc); void client.play(card, undefined, { origin: FEED_ORIGIN }); }));
   }
   if (sidebar) {
     // A tile's run is the tiles Bandcamp shows, in their order; a hidden one is only in it when it was pressed.
@@ -366,7 +367,7 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
     recommend = startRecommend({
       doc, fanId, getURL,
       // The run keeps every shown recommendation, loaded or not; each plays from its first track (2026-09-10 night).
-      play: (card, source) => client.play(card, source, { anyTrack: true }), playing: () => (view?.current && view.playing ? view.current : undefined), current: () => view?.current ?? undefined, releaseUrl: (key) => client.releaseUrl(key),
+      play: (card, source, origin) => client.play(card, source, { anyTrack: true, ...(origin ? { origin } : {}) }), playing: () => (view?.current && view.playing ? view.current : undefined), current: () => view?.current ?? undefined, releaseUrl: (key) => client.releaseUrl(key),
       pause: () => client.command({ command: "pause" }),
       onPlayingChange: (cb) => { viewListeners.add(cb); return () => { viewListeners.delete(cb); }; },
       getRelease: (key) => getRelease(key), onReleasesChanged: (cb) => onReleasesChanged(cb),

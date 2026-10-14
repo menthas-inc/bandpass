@@ -44,11 +44,28 @@ describe("009 recommendations messages", () => {
     expect(OFFSCREEN_REASONS).toEqual(["AUDIO_PLAYBACK", "WORKERS"]);
     expect(FeedToWorker.safeParse({ type: "graphWrite", fans: [{ fanId: 1, slug: "f", fetchedAt: 1, items: [{ key: "a1", month: 202609 }], shared: 0, source: "buyers" }] }).success).toBe(true);
     expect(FeedToWorker.safeParse({ type: "graphWrite", fans: Array.from({ length: 51 }, (_, i) => ({ fanId: i, slug: "f", fetchedAt: 1, items: [], shared: 0, source: "buyers" })) }).success).toBe(false);
-    expect(FeedToWorker.safeParse({ type: "generate", fanId: 9, settings: { what: "both", taste: 1, seed: "30d" } }).success).toBe(true);
-    expect(GenerateSettingsSchema.safeParse({ what: "both", taste: 3, seed: "all" }).success).toBe(false);
+    expect(FeedToWorker.safeParse({ type: "generate", fanId: 9, settings: { what: "albums", taste: 1, seed: "30d" } }).success).toBe(true);
+    expect(GenerateSettingsSchema.safeParse({ what: "albums", taste: 3, seed: "all" }).success).toBe(false);
     expect(WorkerToOffscreen.safeParse({ type: "model", command: "cancel" }).success).toBe(true);
     expect(OffscreenToWorker.safeParse({ type: "modelProgress", done: 1, of: 2 }).success).toBe(true);
     expect(OffscreenToWorker.safeParse({ type: "modelResult", result: { releases: [], fans: [], score: null, graph: { fans: 0, items: 0 } } }).success).toBe(true);
+  });
+  it("012: three separate sources, no Both; a hundred items per fan row, exploration fans, the item's album, label and genre, follow ids; the learned model's score", async () => {
+    const { FeedToWorker, GenerateSettingsSchema, OffscreenToWorker, SnapshotSchema } = await import("./messages");
+    for (const what of ["albums", "labels", "fans"]) expect(GenerateSettingsSchema.safeParse({ what, taste: 1, seed: "all" }).success).toBe(true);
+    for (const what of ["both", "releases"]) expect(GenerateSettingsSchema.safeParse({ what, taste: 1, seed: "all" }).success).toBe(false);
+    const row = (n: number) => ({ fanId: 1, fetchedAt: 1, items: Array.from({ length: n }, (_, i) => ({ key: `a${i}`, month: 202609 })), shared: 0, source: "explore" });
+    expect(FeedToWorker.safeParse({ type: "graphWrite", fans: [row(100)] }).success).toBe(true);
+    expect(FeedToWorker.safeParse({ type: "graphWrite", fans: [row(101)] }).success).toBe(false);
+    expect(FeedToWorker.safeParse({ type: "graphWrite", items: [{ key: "t1", type: "t", id: 1, bandId: 2, artId: 3, title: "x", artist: "y", supporters: 4, seenAt: 1, albumId: 9, labelId: 8, labelName: "L", genreId: 10 }] }).success).toBe(true);
+    expect(FeedToWorker.safeParse({ type: "graphWrite", follows: [{ fanId: 1, ids: Array.from({ length: 100 }, (_, i) => i), fetchedAt: 1 }] }).success).toBe(true);
+    expect(FeedToWorker.safeParse({ type: "graphWrite", follows: [{ fanId: 1, ids: Array.from({ length: 101 }, (_, i) => i), fetchedAt: 1 }] }).success).toBe(false);
+    const metric = { cases: 600, recall20: 0.18, recall100: 0.4, ndcg20: 0.1, se20: 0.01, reached: 0.7 };
+    const score = { model: "albums", test: metric, close: metric, person: null, train: 1500, weights: [{ name: "walk", w: 0.9 }] };
+    expect(OffscreenToWorker.safeParse({ type: "modelResult", result: { releases: [], fans: [], score, graph: { fans: 0, items: 0 } } }).success).toBe(true);
+    expect(OffscreenToWorker.safeParse({ type: "modelResult", result: { releases: [], fans: [], score: { heldOut: 4, recovered: 0, k: 100 }, graph: { fans: 0, items: 0 } } }).success).toBe(false);
+    const snap = { fanId: 1, owned: [], purchasedAt: {}, wished: [], followed: [], negatives: { items: [], fans: [] }, buyers: {}, fans: [], items: { t1: { key: "t1", type: "t", id: 1, bandId: 2, artId: 3, supporters: 4, albumId: 9, labelId: 8, genreId: 10 } }, follows: { 5: [6, 7] } };
+    expect(SnapshotSchema.safeParse(snap).success).toBe(true);
   });
   it("010: a band record is admitted with an integer id, a kind from the enum, a bounded name and release keys of the story form; anything else is dropped", () => {
     const ok = { id: 1096119241, name: "Hyperdub", kind: "label", releases: [{ key: "a1263856049", releasedAt: 1_785_000_000_000 }, { key: "t5", releasedAt: null }] };

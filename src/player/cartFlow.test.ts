@@ -37,6 +37,15 @@ describe("CartFlow (005 AC-10, AC-11, AC-14)", () => {
     for (const banned of ["7", "USD", "title", "http", "\"id\""]) expect(text.includes(`"unitPrice"`) || text.includes(banned) && banned !== "7").toBe(false);
     expect(Object.keys((saved as { items: Record<string, number> }).items)).toEqual(["a42", "t7"]);
   });
+  it("012: a successful add is noted in the action log for the per-algorithm metrics; a failed one is not", async () => {
+    const { readMetrics } = await import("../recommend/metrics");
+    const flow = new CartFlow({ fanId: 1, now: () => 1_000, sleep: noSleep });
+    await flow.load();
+    await flow.add(item("a42"));
+    answer = async () => ({ ok: false, failure: { kind: "network" } });
+    await flow.add(item("t7"));
+    expect((await readMetrics(1)).actions).toEqual([["a42", "cart", 1_000]]);
+  });
   it("two tabs: the second sees the first's pending marker and does not post; a failure clears the marker and reports it", async () => {
     let release!: () => void;
     answer = () => new Promise((resolve) => { release = () => resolve({ ok: true, value: { id: 1, syncNum: 2 } }); });

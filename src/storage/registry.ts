@@ -12,6 +12,8 @@ export const NEVER_SYNC: readonly string[] = [
   "recommend:", "ratelimit", "idb:bandpass-graph", "diag:",
   // 011: the heard record (plays only) and its one-time seed flag.
   "heard:",
+  // 012: the per-algorithm metrics' action log (wishlist and cart adds) and the wishlist's last sight.
+  "metrics:",
   // Operational, never meaningful off this device: the scheduler, the session id, the cart memory, releases and the collection cache.
   "scheduler", "session", "cart", "release:", "collection:", "update:",
 ];

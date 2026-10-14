@@ -18,7 +18,7 @@ import type { BandDetails } from "../host/band";
 import { bandFresh, type BandRecord } from "./bandStore";
 import type { FeedToWorker } from "../messages";
 
-export interface PassCursor { phase: "buyers" | "fans" | "followed" | "bands" | "refresh"; engaged: string[]; followedDone: number[]; takenPerItem: Record<string, number>; startedAt: number; lastTickAt: number; /** 010: the bands asked this pass; absent on a cursor written before. */ bandsDone?: number[] }
+export interface PassCursor { phase: "buyers" | "fans" | "followed" | "bands" | "refresh"; engaged: string[]; followedDone: number[]; takenPerItem: Record<string, number>; startedAt: number; lastTickAt: number; /** 010: the bands asked this pass; absent on a cursor written before. */ bandsDone?: number[]; /** 012: the last complete read of the person's own collection, and the next page while reading it. */ ownAt?: number; ownToken?: string | null }
 export interface RateLimitEvent { at: number; kind: "429" | "network" | "changed"; runsInHour: number; intervalMs: number; pass: "recommend" | "following" }
 export interface PassProgress { phase: PassCursor["phase"]; calls: number; fans: number; /** The buyer-list phase: seeds with a list, of all seeds and engaged items. */ buyers?: { done: number; of: number }; /** 010: bands asked this pass, and whether the day's cap stopped them. */ bands?: { done: number; capped: boolean } }
 export type GraphWrite = Omit<Extract<FeedToWorker, { type: "graphWrite" }>, "type">;
@@ -30,13 +30,14 @@ export interface PassDeps {
   collectors: { /** Every stored list for the keys, in one read; the pass keeps the map for the run. */ getMany(keys: string[]): Promise<Map<string, CollectorsEntry>>; /** Fetches and stores one page of buyers, keeping the item's band with it when known. */ fetch(key: string, bandId?: number): Promise<Result<Collectors>> };
   /** A fan's page slug when the session has seen it (the thumbs directory); undefined otherwise. */
   slugOf(fanId: number): string | undefined;
-  fetchFanPage(fanId: number): Promise<Result<FanPage>>;
+  /** A fan's first page of `SCHEDULER.fanPageCount` items; with a cursor, the page after it (012: the person's own collection). */
+  fetchFanPage(fanId: number, cursor?: string | null): Promise<Result<FanPage>>;
   fetchFollowingFans(fanId: number, count: number): Promise<Result<FollowingFans>>;
   /** 010: the band phase. The person's followed bands as the page knows them (a partial map); a discography call; the band store. */
   followedBands(): number[];
   fetchBand(bandId: number): Promise<Result<BandDetails>>;
   bands: { /** Every record, tombstones and check records included, read once per run. */ all(): Promise<Map<number, BandRecord>>; put(b: BandDetails): Promise<void>; tombstone(bandId: number): Promise<void> };
-  graph: { fetchStates(): Promise<FetchRow[]>; fans(): Promise<Array<{ fanId: number; shared: number; fetchedAt: number; source: "buyers" | "followed" }>>; /** 010: the bands fans like you buy from, by weight. */ neighbourBands(): Promise<Array<{ bandId: number; weight: number }>>; write(m: GraphWrite): Promise<void> };
+  graph: { fetchStates(): Promise<FetchRow[]>; fans(): Promise<Array<{ fanId: number; shared: number; fetchedAt: number; source: "buyers" | "followed" | "explore" }>>; /** 010: the bands fans like you buy from, by weight. */ neighbourBands(): Promise<Array<{ bandId: number; weight: number }>>; write(m: GraphWrite): Promise<void> };
   cursor: { read(): Promise<PassCursor | null>; write(c: PassCursor): Promise<void> };
   scheduler: { claim(): Promise<boolean>; release(): Promise<void>; runsInHour(): Promise<number>; recordRun(): Promise<void>; /** 010: the rolling day of band calls. */ bandCallsToday(): Promise<number>; recordBandCall(): Promise<void>; recordFailure(f: Failure): Promise<void>; nextRunAt(): Promise<number>; /** Tasks waiting in the shared queue: on-screen work goes first (AC-2). */ queued(): Promise<number> };
   pass: { claim(): Promise<"ok" | "other-tab">; /** False when another tab holds the record now: this walk stops. */ heartbeat(progress?: PassProgress): Promise<boolean | void>; release(): Promise<void> };
@@ -46,7 +47,11 @@ export interface PassDeps {
 export type PassStop = "done" | "cancelled" | "budget" | "changed" | "other-tab" | "rate-limited" | "network" | "off";
 export interface PassResult { stopped: PassStop; calls: number; /** 010: the day's band cap stopped the band phase. */ bandsCapped?: boolean }
 
-type Unit = { kind: "buyers"; key: string } | { kind: "page"; fanId: number; slug?: string; source: "buyers" | "followed"; via?: string } | { kind: "following"; fanId: number } | { kind: "band"; bandId: number; own: boolean };
+type Unit = { kind: "buyers"; key: string } | { kind: "page"; fanId: number; slug?: string; source: "buyers" | "followed" | "explore"; via?: string } | { kind: "following"; fanId: number } | { kind: "band"; bandId: number; own: boolean } | { kind: "own" };
+/** 012: a fixed scatter of fan ids, so the exploration fans are a spread of the pool rather than its lowest ids. */
+const scatter = (id: number): number => Math.imul(id, 2654435761) >>> 0;
+/** A page item as the graph's items row: catalogue fields, and (012) the album, label and genre when the page said. */
+const itemRow = (i: FanPage["items"][number], now: number) => ({ key: i.key, type: i.type, id: i.id, bandId: i.bandId, artId: i.artId, title: i.title, artist: i.artist, supporters: i.supporters, seenAt: now, ...(i.albumId ? { albumId: i.albumId } : {}), ...(i.labelId ? { labelId: i.labelId, labelName: i.labelName } : {}), ...(i.genreId ? { genreId: i.genreId } : {}) });
 
 const freshCursor = (now: number): PassCursor => ({ phase: "buyers", engaged: [], followedDone: [], takenPerItem: {}, startedAt: now, lastTickAt: now });
 const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -70,7 +75,9 @@ export async function runPass(d: PassDeps): Promise<PassResult> {
   const engaged = cursor.engaged.filter((k) => !seedSet.has(k));
   const done = new Set<number>();
   let frontier: Unit[] | null = null;
-  const followedQueue: Array<{ fanId: number; slug?: string }> = [];
+  /** 012: the person's own collection is due weekly; a failed read waits for the next run, not the next tick. */
+  let ownFailed = false;
+  const ownDue = (): boolean => !ownFailed && (cursor.ownAt === undefined || d.now() - cursor.ownAt >= SCHEDULER.ownFreshMs);
   /** Photo ids seen in the run's lists, for the fan rows written later (2026-09-10 night). */
   const images = new Map<number, number>();
   const noteImages = async (fans: Array<{ fanId: number; imageId?: number }>) => { const seen = fans.filter((f) => f.imageId).slice(0, 500); for (const f of seen) images.set(f.fanId, f.imageId!); if (seen.length) await d.graph.write({ fanImages: seen.map((f) => ({ fanId: f.fanId, imageId: f.imageId! })) }); };
@@ -132,12 +139,19 @@ export async function runPass(d: PassDeps): Promise<PassResult> {
     let units = [...chosen.values()].sort((a, b) => { const x = a as { fanId: number }, y = b as { fanId: number }; return (shared.get(y.fanId) ?? 0) - (shared.get(x.fanId) ?? 0) || (states.has(x.fanId) ? 1 : 0) - (states.has(y.fanId) ? 1 : 0) || x.fanId - y.fanId; });
     // Past the cap, only a candidate sharing more than the least-shared fan kept is worth a call.
     if (stored.length >= level.fanCap) { const min = Math.min(...stored.map((f) => f.shared)); units = units.filter((u) => (shared.get((u as { fanId: number }).fanId) ?? 0) > min); }
-    return units;
+    // 012: one unit in five is an exploration fan, a buyer the per-item limit left out, in a fixed scatter order, while they are under the level's share of the cap.
+    let room = Math.floor(level.fanCap * level.explore) - stored.filter((f) => f.source === "explore").length;
+    if (room <= 0) return units;
+    const pool = [...shared.keys()].filter((id) => !chosen.has(id) && !done.has(id) && !fresh(states, id, shared.get(id) ?? 0)).sort((a, b) => scatter(a) - scatter(b) || a - b);
+    const mixed: Unit[] = [];
+    units.forEach((u, i) => { mixed.push(u); if (i % 4 === 3 && room > 0 && pool.length) { const id = pool.shift()!; room--; mixed.push({ kind: "page", fanId: id, ...(d.slugOf(id) ? { slug: d.slugOf(id) } : {}), source: "explore" }); } });
+    return mixed;
   };
   // The buyer-list phase is long (one call per owned item), so a fan page is read after every three lists once the
   // frontier has candidates: releases from outside the feed reach the model within minutes, not hours (2026-09-10 evening).
   let listsSinceFrontier = 0;
   const plan = async (): Promise<Unit | null> => {
+    if (ownDue()) return { kind: "own" };
     if (cursor.phase === "buyers") {
       const next = [...engaged, ...seeds].find((key) => !lists.has(key));
       if (next !== undefined) {
@@ -153,15 +167,12 @@ export async function runPass(d: PassDeps): Promise<PassResult> {
     if (cursor.phase === "fans") {
       frontier ??= await buildFrontier();
       while (frontier.length) { const u = frontier.shift()!; if (u.kind === "page" && done.has(u.fanId)) continue; return u; }
-      if (followedQueue.length) { const f = followedQueue.shift()!; if (!done.has(f.fanId)) return { kind: "page", fanId: f.fanId, ...(f.slug ? { slug: f.slug } : {}), source: "followed" }; }
       cursor.phase = "followed";
     }
     if (cursor.phase === "followed") {
       if (level.followed > 0) {
-        const states = new Map((await d.graph.fetchStates()).map((s) => [s.fanId, s]));
         const close = (await d.graph.fans()).filter((f) => f.source === "buyers" && f.shared >= level.close && !cursor.followedDone.includes(f.fanId)).sort((a, b) => b.shared - a.shared || a.fanId - b.fanId);
         if (close.length) return { kind: "following", fanId: close[0]!.fanId };
-        while (followedQueue.length) { const f = followedQueue.shift()!; if (!done.has(f.fanId) && !fresh(states, f.fanId)) return { kind: "page", fanId: f.fanId, ...(f.slug ? { slug: f.slug } : {}), source: "followed" }; }
       }
       cursor.phase = "bands";
     }
@@ -232,7 +243,20 @@ export async function runPass(d: PassDeps): Promise<PassResult> {
         const r = await d.fetchFollowingFans(unit.fanId, level.followed);
         await d.scheduler.recordRun();
         cursor.followedDone.push(unit.fanId);
-        if (!r.ok) failure = r.failure; else { shape[unit.kind] = 0; followedQueue.push(...r.value.fans.filter((f) => f.fanId !== d.fanId)); await noteImages(r.value.fans); }
+        // 012: the follow ids are kept for the model's social term; no followed fan's page is asked.
+        if (!r.ok) failure = r.failure; else { shape[unit.kind] = 0; await d.graph.write({ follows: [{ fanId: unit.fanId, ids: r.value.fans.map((f) => f.fanId).slice(0, level.followed), fetchedAt: d.now() }] }); await noteImages(r.value.fans); }
+      } else if (unit.kind === "own") {
+        // 012: the person's own collection, a page of a hundred per tick: every owned track learns its album; never a fan row.
+        const r = await d.fetchFanPage(d.fanId, cursor.ownToken ?? null);
+        await d.scheduler.recordRun();
+        if (!r.ok) { failure = r.failure; ownFailed = true; }
+        else {
+          shape[unit.kind] = 0;
+          const now = d.now();
+          if (r.value.items.length) await d.graph.write({ items: r.value.items.map((i) => ({ ...itemRow(i, now), own: true as const })) });
+          // More with no cursor to follow is a moved answer, not the end: the read waits for the next run rather than stopping a page short for a week.
+          if (r.value.more && r.value.token) cursor.ownToken = r.value.token; else if (r.value.more) ownFailed = true; else { cursor.ownAt = now; delete cursor.ownToken; }
+        }
       } else {
         const r = await d.fetchFanPage(unit.fanId);
         await d.scheduler.recordRun();
@@ -252,7 +276,7 @@ export async function runPass(d: PassDeps): Promise<PassResult> {
           const now = d.now();
           await d.graph.write({
             fans: [{ fanId: unit.fanId, ...(unit.slug ? { slug: unit.slug } : {}), ...(images.get(unit.fanId) ? { imageId: images.get(unit.fanId)! } : {}), fetchedAt: now, items: r.value.items.map((i) => ({ key: i.key, month: i.month })), shared, source: unit.source }],
-            items: r.value.items.map((i) => ({ key: i.key, type: i.type, id: i.id, bandId: i.bandId, artId: i.artId, title: i.title, artist: i.artist, supporters: i.supporters, seenAt: now })),
+            items: r.value.items.map((i) => itemRow(i, now)),
             fanCap: level.fanCap,
           });
         }

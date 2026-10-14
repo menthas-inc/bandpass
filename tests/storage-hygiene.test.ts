@@ -89,6 +89,8 @@ describe("storage hygiene after a session (002 AC-8, AC-15; 003 AC-18)", () => {
     const rec = PlayerRecord.safeParse(player);
     expect(rec.success).toBe(true);
     expect(rec.success && rec.data.queue.length).toBe(1);
-    expect(Object.keys(all).sort()).toEqual(["cart:1", "collection:1", "collectors:a429290614", "player", "release:a" + r.value.id, "band:1096119241", "scheduler", "seen:1", "selection:1", "session", "settings", "walk:1"].sort());
+    expect(Object.keys(all).sort()).toEqual(["cart:1", "collection:1", "collectors:a429290614", "metrics:1", "player", "release:a" + r.value.id, "band:1096119241", "scheduler", "seen:1", "selection:1", "session", "settings", "walk:1"].sort());
+    // 012: the metrics' action log holds a key, a kind and a time per add, nothing else.
+    expect(all["metrics:1"]).toMatchObject({ v: 1, actions: [[expect.stringMatching(/^[at]\d+$/), "cart", expect.any(Number)]] });
   });
 });

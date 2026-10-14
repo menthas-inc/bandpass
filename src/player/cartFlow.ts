@@ -2,6 +2,7 @@
 // browser session, guarded in this tab and across tabs, with Bandcamp's sync number
 // carried forward. The memory is keys and times only, per logged-in fan, valid for
 // the session id the worker writes at browser start; never synced (BP-6).
+import { noteAction } from "../recommend/metrics";
 import * as z from "zod/mini";
 import { browser } from "wxt/browser";
 import { addToCart, type CartItem } from "../host/cart";
@@ -102,6 +103,8 @@ export class CartFlow {
       debug(`add ${item.itemType}: ${r.ok ? "ok" : `failed (${r.failure.kind})`}`);
       if (r.ok) {
         result = { ok: true };
+        // 012: a cart add, for the per-algorithm metrics.
+        await noteAction(this.d.fanId, key, "cart", this.now());
         await this.reread();
         this.record.items[key] = this.now();
         if (typeof r.value.syncNum === "number") this.record.syncNum = r.value.syncNum;

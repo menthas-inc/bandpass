@@ -37,6 +37,8 @@ export type Stream = z.infer<typeof Stream>;
 export const QueueItem = z.object({ trackId: Id, albumId: Id, bandId: Id, title: Short, artist: Short, artId: Id, duration: z.number().check(z.minimum(0)), num: Id, /** False when Bandcamp streams no audio for it (a pre-order's, an unavailable one): the drawer draws it disabled (2026-10-07). */ streamable: z.optional(z.boolean()), /** The track's own price, for the cart button (2026-09-08). */ price: z.optional(z.number().check(z.minimum(0))), /** Queued by the album drawer being open, not by the person (2026-09-14): dropped when it closes. */ auto: z.optional(z.boolean()) });
 export type QueueItem = z.infer<typeof QueueItem>;
 
+/** 012: where a play came from: an algorithm and its version ("albums@012.1"), or a surface ("feed"). */
+export const Origin = z.string().check(z.regex(/^[a-z0-9@._-]{1,40}$/));
 export const RunItem = z.object({ key: z.string().check(z.regex(/^[at]\d{1,16}$/)), type: ItemType, id: Id, bandId: Id, featuredTrackId: Id, title: Short, artist: Short, artId: Id });
 export type RunItem = z.infer<typeof RunItem>;
 /** A run card as the queue list shows it: what comes next after the explicit queue (2026-09-08). */
@@ -65,7 +67,7 @@ export const PlayerRecord = z.object({
   version: z.literal(1),
   fanId: Id,
   /** `expand`: the run walks every track of each release (the wishlist, 005); absent or false, one track per card (the feed). */
-  run: z.nullable(z.object({ items: z.array(RunItem).check(z.maxLength(800)), cursor: Id, expand: z.optional(z.boolean()) })),
+  run: z.nullable(z.object({ items: z.array(RunItem).check(z.maxLength(800)), cursor: Id, expand: z.optional(z.boolean()), /** 012: the algorithm that listed the run, for the per-algorithm metrics. */ origin: z.optional(Origin) })),
   /** Story keys already played in this run (through the queue or in order), so nothing replays after a restart. */
   played: z.optional(z.array(StoryKey).check(z.maxLength(1_000))),
   /** Bandpass plays per track, to honour Bandcamp's free-play limit the way its own player does. Local only. */
@@ -125,12 +127,19 @@ export type PopupView = z.infer<typeof PopupView>;
 // 009 recommendations: the graph rows the pass writes, the snapshot the model reads, the settings and the result.
 const Slug = z.string().check(z.regex(/^[a-z0-9_.-]{1,64}$/i));
 const Month = z.nullable(z.number().check(z.int(), z.minimum(190001), z.maximum(299912)));
-export const FanRowSchema = z.object({ fanId: Id, /** Known from a supporter thumb or a follow list; a fan reached by id alone has none yet. */ slug: z.optional(Slug), /** The fan's photo id from the same lists (2026-09-10 night); the person card's avatar. */ imageId: z.optional(Id), fetchedAt: z.number(), items: z.array(z.object({ key: StoryKey, month: Month })).check(z.maxLength(40)), shared: z.number().check(z.minimum(0)), source: z.union([z.literal("buyers"), z.literal("followed")]), total: z.optional(Id) });
-export const ItemRowSchema = z.object({ key: StoryKey, type: ItemType, id: Id, bandId: Id, artId: Id, title: Short, artist: Short, supporters: Id, releasedAt: z.optional(z.number()), seenAt: z.number(), /** 010: a row from a band's discography, no buyer list yet. */ source: z.optional(z.literal("band")) });
+/** 012: "explore" is a fan read for the graph's breadth, evicted last. */
+const FanSource = z.union([z.literal("buyers"), z.literal("followed"), z.literal("explore")]);
+/** 012: an item's album, label and genre, when Bandcamp's collection answer said. */
+const Facets = { albumId: z.optional(Id), labelId: z.optional(Id), labelName: z.optional(Short), genreId: z.optional(Id) };
+export const FanRowSchema = z.object({ fanId: Id, /** Known from a supporter thumb or a follow list; a fan reached by id alone has none yet. */ slug: z.optional(Slug), /** The fan's photo id from the same lists (2026-09-10 night); the person card's avatar. */ imageId: z.optional(Id), fetchedAt: z.number(), items: z.array(z.object({ key: StoryKey, month: Month })).check(z.maxLength(100)), shared: z.number().check(z.minimum(0)), source: FanSource, total: z.optional(Id) });
+export const ItemRowSchema = z.object({ key: StoryKey, type: ItemType, id: Id, bandId: Id, artId: Id, title: Short, artist: Short, supporters: Id, releasedAt: z.optional(z.number()), seenAt: z.number(), /** 010: a row from a band's discography, no buyer list yet. */ source: z.optional(z.literal("band")), ...Facets, /** 012: the person's own item. */ own: z.optional(z.literal(true)) });
+/** 012: the fans a close fan follows, ids only. */
+export const FollowsRowSchema = z.object({ fanId: Id, ids: z.array(Id).check(z.maxLength(100)), fetchedAt: z.number() });
 export const FetchRowSchema = z.object({ fanId: Id, fetchedAt: z.number(), state: z.union([z.literal("ok"), z.literal("nodata")]) });
-export const ListenRowSchema = z.object({ id: z.optional(z.number()), key: StoryKey, at: z.number(), seconds: z.number().check(z.minimum(0)), outcome: z.union([z.literal("ended"), z.literal("skipped")]), followed: z.optional(z.union([z.literal("wishlist"), z.literal("purchase"), z.literal("none")])), checkedAt: z.optional(z.number()) });
+export const ListenRowSchema = z.object({ id: z.optional(z.number()), key: StoryKey, at: z.number(), seconds: z.number().check(z.minimum(0)), outcome: z.union([z.literal("ended"), z.literal("skipped")]), /** 012: the algorithm whose list the play came from. */ origin: z.optional(Origin), followed: z.optional(z.union([z.literal("wishlist"), z.literal("purchase"), z.literal("none")])), checkedAt: z.optional(z.number()) });
 /** 009 (2026-09-10 rework): the seed window also bounds Recent; the feed pages twenty at a time, so no count. */
-export const GenerateSettingsSchema = z.object({ what: z.union([z.literal("releases"), z.literal("fans"), z.literal("both")]), taste: z.union([z.literal(0), z.literal(1), z.literal(2)]), seed: z.union([z.literal("all"), z.literal("30d"), z.literal("90d")]) });
+/** 012: three separate sources, no Both (the person's call, 2026-10-14). */
+export const GenerateSettingsSchema = z.object({ what: z.union([z.literal("albums"), z.literal("labels"), z.literal("fans")]), taste: z.union([z.literal(0), z.literal(1), z.literal(2)]), seed: z.union([z.literal("all"), z.literal("30d"), z.literal("90d")]) });
 export type GenerateSettings = z.infer<typeof GenerateSettingsSchema>;
 /** 010: a band record as the snapshot carries it (AC-14): an integer id, a kind from the enum, a bounded name, release keys of the story form; nothing else. */
 export const BandRecordSchema = z.strictObject({ id: Id, name: Short, kind: z.enum(["artist", "label", "unknown"]), releases: z.array(z.strictObject({ key: StoryKey, releasedAt: z.nullable(z.number()) })).check(z.maxLength(20)) });
@@ -142,13 +151,16 @@ export const SnapshotSchema = z.object({
   /** A list's full length where `buyers` carries only the fans the graph holds a page for (every non-seed list, 2026-09-14), so popularity is unchanged by the trimming. */
   buyerCounts: z.optional(z.record(z.string(), Id)),
   fans: z.array(z.object({ fanId: Id, slug: z.optional(Slug), items: z.array(z.object({ key: StoryKey, month: Month })), total: z.optional(Id) })).check(z.maxLength(20_000)),
-  items: z.record(z.string(), z.object({ key: StoryKey, type: ItemType, id: Id, bandId: Id, artId: Id, title: Short, artist: Short, supporters: Id, releasedAt: z.optional(z.number()) })),
+  /** 012: titles and artists only for the person's own items (the model reads them nowhere else). */
+  items: z.record(z.string(), z.object({ key: StoryKey, type: ItemType, id: Id, bandId: Id, artId: Id, title: z.optional(Short), artist: z.optional(Short), supporters: Id, releasedAt: z.optional(z.number()), ...Facets })),
   /** 010: the person's keys → seller band id; label ids and tags for cached releases; the cached discographies; the followed bands the page knows. */
   bandIds: z.optional(z.record(z.string(), Id)),
   labels: z.optional(z.record(z.string(), Id)),
   tags: z.optional(z.record(z.string(), z.array(z.string().check(z.maxLength(64))).check(z.maxLength(20)))),
   bands: z.optional(z.record(z.string(), BandRecordSchema)),
   followedBands: z.optional(z.array(Id).check(z.maxLength(5_000))),
+  /** 012: close fans' follow ids, by fan id. */
+  follows: z.optional(z.record(z.string(), z.array(Id).check(z.maxLength(100)))),
 });
 export type SnapshotMessage = z.infer<typeof SnapshotSchema>;
 /** 010: why a card is there, by source; the name bounded at 120. */
@@ -157,11 +169,15 @@ export const ReasonSchema = z.union([
   z.object({ form: z.literal("walk"), fans: Id }),
   z.object({ form: z.literal("tags"), items: Id }),
 ]);
-const ScoreSchema = z.object({ heldOut: Id, recovered: Id, k: Id });
+/** 012: one population's figures: cases, recall at 20 and 100, nDCG at 20, recall@20's standard error, the share of targets reached at all. */
+const MetricSchema = z.object({ cases: Id, recall20: z.number(), recall100: z.number(), ndcg20: z.number(), se20: z.number(), reached: z.number() });
+/** 012: the learned model's score: the test fans, the closest of them, the person (trained on), the training cases, the weights. */
+export const ModelScoreSchema = z.object({ model: z.union([z.literal("albums"), z.literal("labels")]), test: MetricSchema, close: z.nullable(MetricSchema), person: z.nullable(MetricSchema), train: Id, weights: z.array(z.object({ name: z.string().check(z.maxLength(20)), w: z.number() })).check(z.maxLength(16)) });
+export type ModelScore = z.infer<typeof ModelScoreSchema>;
 export const GenerateResultSchema = z.object({
-  releases: z.array(z.object({ key: StoryKey, score: z.number(), neighbours: Id, shared: Id, bandId: z.optional(Id), reason: z.optional(ReasonSchema) })).check(z.maxLength(200)),
+  releases: z.array(z.object({ key: StoryKey, score: z.number(), neighbours: Id, shared: Id, bandId: z.optional(Id), reason: z.optional(ReasonSchema), /** 012: a track to draw an album by when the album itself was never seen. */ via: z.optional(StoryKey) })).check(z.maxLength(200)),
   fans: z.array(z.object({ fanId: Id, slug: z.optional(Slug), score: z.number(), shared: Id, total: z.optional(Id), unowned: Id, /** The fan's page items, for the person card's run. */ items: z.array(StoryKey).check(z.maxLength(20)), labels: z.optional(Id), bands: z.optional(Id) })).check(z.maxLength(100)),
-  score: z.nullable(z.object({ heldOut: Id, recovered: Id, k: Id, /** 010: the walk on the same hold-out, for the record. */ walk: z.optional(ScoreSchema) })),
+  score: z.nullable(ModelScoreSchema),
   graph: z.object({ fans: Id, items: Id }),
   /** 010: the bands fans like you buy from, by weight. */
   neighbourBands: z.optional(z.array(z.object({ bandId: Id, weight: z.number() })).check(z.maxLength(2_000))),
@@ -174,7 +190,7 @@ export const OFFSCREEN_REASONS = ["AUDIO_PLAYBACK", "WORKERS"] as const;
 // Feed tab -> worker
 export const FeedToWorker = z.discriminatedUnion("type", [
   z.object({ type: z.literal("hello"), fanId: Id }),
-  z.object({ type: z.literal("play"), fanId: Id, run: z.array(RunItem).check(z.maxLength(800)), cursor: Id, current: Current, streams: z.array(Stream).check(z.maxLength(100)), expand: z.optional(z.boolean()) }),
+  z.object({ type: z.literal("play"), fanId: Id, run: z.array(RunItem).check(z.maxLength(800)), cursor: Id, current: Current, streams: z.array(Stream).check(z.maxLength(100)), expand: z.optional(z.boolean()), /** 012 */ origin: z.optional(Origin) }),
   z.object({ type: z.literal("item"), key: StoryKey, current: Current, streams: z.array(Stream).check(z.maxLength(100)), startTrackId: Id }),
   /** A track pressed in a single track's album drawer (2026-09-09): the album's release replaces the current under the same story key; the run and its cursor stay. */
   z.object({ type: z.literal("playIn"), current: Current, streams: z.array(Stream).check(z.maxLength(100)), startTrackId: Id }),
@@ -184,7 +200,7 @@ export const FeedToWorker = z.discriminatedUnion("type", [
   z.object({ type: z.literal("command"), command: PlayerCommand }),
   z.object({ type: z.literal("hostPlaying") }),
   // 009: the pass writes the graph through the worker (a content script sees the host's IndexedDB, not ours); the block asks for a Generate.
-  z.object({ type: z.literal("graphWrite"), fans: z.optional(z.array(FanRowSchema).check(z.maxLength(50))), /** Photo ids seen in a buyer or follow list, patched onto the rows already in the graph (2026-09-10 night). */ fanImages: z.optional(z.array(z.object({ fanId: Id, imageId: Id })).check(z.maxLength(500))), items: z.optional(z.array(ItemRowSchema).check(z.maxLength(200))), fetch: z.optional(FetchRowSchema), /** The Exploration level's cap: fans beyond it go, lowest shared first (AC-3). */ fanCap: z.optional(Id) }),
+  z.object({ type: z.literal("graphWrite"), fans: z.optional(z.array(FanRowSchema).check(z.maxLength(50))), /** Photo ids seen in a buyer or follow list, patched onto the rows already in the graph (2026-09-10 night). */ fanImages: z.optional(z.array(z.object({ fanId: Id, imageId: Id })).check(z.maxLength(500))), items: z.optional(z.array(ItemRowSchema).check(z.maxLength(200))), fetch: z.optional(FetchRowSchema), /** The Exploration level's cap: fans beyond it go, lowest shared first (AC-3). */ fanCap: z.optional(Id), /** 012 */ follows: z.optional(z.array(FollowsRowSchema).check(z.maxLength(10))) }),
   z.object({ type: z.literal("graphRead"), kind: z.union([z.literal("fetchStates"), z.literal("fans"), z.literal("counts"), z.literal("bands")]), requestId: Id }),
   z.object({ type: z.literal("generate"), fanId: Id, settings: GenerateSettingsSchema, /** 010: the bands the person follows as the page knows them. */ followedBands: z.optional(z.array(Id).check(z.maxLength(5_000))) }),
   z.object({ type: z.literal("cancelGenerate") }),
@@ -200,7 +216,7 @@ export const WorkerToFeed = z.discriminatedUnion("type", [
   z.object({ type: z.literal("position"), position: z.number(), buffered: z.number(), duration: z.number() }),
   z.object({ type: z.literal("needItem"), key: StoryKey, itemType: ItemType, id: Id, bandId: Id, startTrackId: Id }),
   // 009
-  z.object({ type: z.literal("graph"), requestId: Id, fetchStates: z.optional(z.array(FetchRowSchema)), fans: z.optional(z.array(z.object({ fanId: Id, shared: z.number(), fetchedAt: z.number(), source: z.union([z.literal("buyers"), z.literal("followed")]) }))), counts: z.optional(z.object({ fans: Id, items: Id, /** 010: cached discographies held. */ bands: z.optional(Id) })), /** 010: the bands fans like you buy from, by weight. */ bands: z.optional(z.array(z.object({ bandId: Id, weight: z.number() })).check(z.maxLength(200))) }),
+  z.object({ type: z.literal("graph"), requestId: Id, fetchStates: z.optional(z.array(FetchRowSchema)), fans: z.optional(z.array(z.object({ fanId: Id, shared: z.number(), fetchedAt: z.number(), source: FanSource }))), counts: z.optional(z.object({ fans: Id, items: Id, /** 010: cached discographies held. */ bands: z.optional(Id) })), /** 010: the bands fans like you buy from, by weight. */ bands: z.optional(z.array(z.object({ bandId: Id, weight: z.number() })).check(z.maxLength(200))) }),
   z.object({ type: z.literal("generateState"), state: GenerateState, progress: z.optional(z.object({ done: Id, of: Id })), /** 2026-09-15: why a build failed, a path and a code. */ reason: z.optional(z.string().check(z.maxLength(200))) }),
   z.object({ type: z.literal("forgotten"), bytes: z.number() }),
 ]);

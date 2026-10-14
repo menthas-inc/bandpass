@@ -2,7 +2,7 @@
 import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
 import { beforeEach, describe, expect, it } from "vitest";
-import { GraphStore, type FanRow } from "./graphStore";
+import { GRAPH_DB, GraphStore, type FanRow } from "./graphStore";
 
 const fan = (fanId: number, shared: number, fetchedAt: number, n = 3): FanRow => ({ fanId, slug: `f${fanId}`, fetchedAt, shared, source: "buyers", items: Array.from({ length: n }, (_, i) => ({ key: `a${fanId * 100 + i}`, month: 202609 })) });
 const item = (key: string) => ({ key, type: "a" as const, id: 1, bandId: 1, artId: 1, title: "t", artist: "a", supporters: 1, seenAt: 1 });
@@ -58,5 +58,44 @@ describe("GraphStore", () => {
   it("counts fans and items for the header", async () => {
     await store.putFan(fan(1, 2, 10)); await store.putItems([item("a1"), item("a2")]);
     expect(await store.counts()).toEqual({ fans: 1, items: 2 });
+  });
+  // 012: the follow ids of close fans, and exploration fans kept through eviction.
+  it("012: round-trips a close fan's follow ids, drops them with an evicted fan and on forget", async () => {
+    await store.putFan(fan(1, 5, 10)); await store.putFan(fan(2, 4, 10));
+    await store.putFollows({ fanId: 1, ids: [7, 8], fetchedAt: 10 }); await store.putFollows({ fanId: 2, ids: [9], fetchedAt: 10 });
+    expect((await store.allFollows()).map((f) => f.fanId).sort()).toEqual([1, 2]);
+    await store.evict([2]);
+    expect(await store.allFollows()).toEqual([{ fanId: 1, ids: [7, 8], fetchedAt: 10 }]);
+    await store.forget();
+    expect(await store.allFollows()).toEqual([]);
+  });
+  it("012: an exploration fan goes last: the cap and the sweep take lower-shared buyers first", async () => {
+    await store.putFan({ ...fan(1, 1, 5), source: "explore" }); await store.putFan(fan(2, 2, 10)); await store.putFan(fan(3, 9, 10));
+    expect(await store.capFans(2)).toEqual([2]);
+    expect((await store.allFans()).map((f) => f.fanId).sort()).toEqual([1, 3]);
+  });
+  it("012: the person's own items are never orphans: the sweep keeps them with no fan referencing them", async () => {
+    await store.putItems([{ ...item("t1"), own: true }, item("aOrphan")]);
+    await store.sweep(Number.POSITIVE_INFINITY);
+    expect((await store.getItems(["t1", "aOrphan"])).map((i) => i.key)).toEqual(["t1"]);
+  });
+  it("012: a later write of the same item keeps the person's own flag and the album, label and genre it does not carry", async () => {
+    await store.putItems([{ ...item("t1"), own: true, albumId: 5, labelId: 6, labelName: "L", genreId: 7 }]);
+    await store.putItems([{ ...item("t1"), supporters: 0, title: "newer" }]);
+    expect((await store.getItems(["t1"]))[0]).toMatchObject({ own: true, albumId: 5, labelId: 6, labelName: "L", genreId: 7, title: "newer" });
+    await store.sweep(Number.POSITIVE_INFINITY);
+    expect((await store.getItems(["t1"])).length).toBe(1);
+  });
+  it("012: a version 1 database opens as version 2 with its fans kept and a follows store", async () => {
+    store.close();
+    Object.defineProperty(globalThis, "indexedDB", { value: new IDBFactory(), configurable: true });
+    await new Promise<void>((resolve) => {
+      const r = indexedDB.open(GRAPH_DB, 1);
+      r.onupgradeneeded = () => { const db = r.result; const fans = db.createObjectStore("fans", { keyPath: "fanId" }); fans.createIndex("shared", "shared"); fans.createIndex("fetchedAt", "fetchedAt"); db.createObjectStore("fetches", { keyPath: "fanId" }); db.createObjectStore("items", { keyPath: "key" }); db.createObjectStore("listen", { keyPath: "id", autoIncrement: true }).createIndex("at", "at"); };
+      r.onsuccess = () => { const tx = r.result.transaction("fans", "readwrite"); tx.objectStore("fans").put(fan(1, 2, 10)); tx.oncomplete = () => { r.result.close(); resolve(); }; };
+    });
+    const again = await GraphStore.open();
+    expect((await again.allFans()).map((f) => f.fanId)).toEqual([1]);
+    expect(await again.allFollows()).toEqual([]);
   });
 });

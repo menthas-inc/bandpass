@@ -19,8 +19,8 @@ const rel = (n: number) => ({ key: `a${n}`, score: 1 / n, neighbours: 3, shared:
 const heardKeys = new Set<string>();
 let heardCb: (() => void) | null = null;
 const result = (releases = 30, fans = 3) => ({
-  v: 1, generatedAt: NOW - 7_200_000, settings: { what: "both", taste: 1, seed: "all" },
-  graph: { fans: 1_240, items: 9_800, extendedAt: NOW - 3_600_000 }, score: { heldOut: 100, recovered: 23, k: 100 },
+  v: 3, generatedAt: NOW - 7_200_000, settings: { what: "albums", taste: 1, seed: "all" },
+  graph: { fans: 1_240, items: 9_800, extendedAt: NOW - 3_600_000 }, score: null,
   releases: Array.from({ length: releases }, (_, i) => rel(i + 1)),
   fans: Array.from({ length: fans }, (_, i) => ({ fanId: 2_000_001 + i, ...(i === 0 ? { slug: "fantwo", imageId: 22536411 } : {}), score: 0.3, shared: 5, total: 900, unowned: 4, items: [{ key: `a${900 + i}`, type: "a", id: 900 + i, bandId: 1, artId: 1, title: `Fan pick ${i}`, artist: "X" }] })),
 });
@@ -34,7 +34,7 @@ vi.setConfig({ testTimeout: 20_000 });
 
 describe("startRecommend", () => {
   let deps: RecommendDeps; let handle: RecommendHandle | null; let states: Array<(s: { type: "generateState"; state: "running" | "done" | "failed" | "cancelled"; progress?: { done: number; of: number } }) => void>;
-  const plays: Array<[StoryCard, StoryCard[]]> = []; const follows: unknown[] = []; const wishes: unknown[] = []; const announced: string[] = []; const generated: unknown[] = []; let sentinelCb: (() => void) | null = null;
+  const plays: Array<[StoryCard, StoryCard[], string | undefined]> = []; const follows: unknown[] = []; const wishes: unknown[] = []; const announced: string[] = []; const generated: unknown[] = []; let sentinelCb: (() => void) | null = null;
   // The player's broadcast view, as the feed wiring hands it over: the key while it plays, and a change notice.
   let playingKey: string | undefined; let pauses = 0; const playingListeners = new Set<() => void>();
   const followed: Array<[number, boolean]> = []; const bandFollows = new Map<number, boolean>();
@@ -50,7 +50,7 @@ describe("startRecommend", () => {
     await fakeBrowser.storage.local.set({ settings: settings(), "recommend:result:9": result(), "recommend:ui:9": { tab: "recs", unheard: false, purchasable: false, albumsOnly: false }, "collection:9": { writtenAt: Date.now(), owned: [], wishlisted: ["a2"], following: [2_000_003], purchasedAt: {} }, "seen:9": { writtenAt: NOW, keys: { a3: 1 } } });
     deps = {
       doc: document, fanId: 9, getURL: (p) => p, now: () => NOW,
-      play: async (card, source) => { plays.push([card, source]); }, playing: () => (playingKey ? { storyKey: playingKey, trackId: 0, albumId: 0 } : undefined), pause: () => { pauses++; },
+      play: async (card, source, origin) => { plays.push([card, source, origin]); }, playing: () => (playingKey ? { storyKey: playingKey, trackId: 0, albumId: 0 } : undefined), pause: () => { pauses++; },
       onPlayingChange: (cb) => { playingListeners.add(cb); return () => { playingListeners.delete(cb); }; },
       bandFollowed: (id) => bandFollows.get(id) ?? false, followBand: async (id, on) => { followed.push([id, on]); bandFollows.set(id, on); return on; },
       enqueueCollectors: async (c) => { collectorsAsked.push(c); }, thumbsOf: (k) => thumbs.get(k), onThumbsChanged: (cb) => { thumbListeners.add(cb); return () => { thumbListeners.delete(cb); }; },
@@ -234,6 +234,7 @@ describe("startRecommend", () => {
     await waitFor(() => expect(plays.length).toBe(1));
     expect(plays[0]![0]).toMatchObject({ key: "a900", featuredTrackId: 9001, title: "Fan pick 0" });
     expect(plays[0]![1].map((c) => c.key)).toEqual(["a900"]);
+    expect(plays[0]![2]).toBe("fans@010");
     // A person whose purchases have not loaded still plays: the run keeps them and the player resolves each (2026-09-10 night: "20 of their tracks").
     // The first person's control now reads Pause, so the second person is the ninth Play (four releases, a person, four releases, a person).
     const plays1 = buttons(/^play$/i);
@@ -267,6 +268,8 @@ describe("startRecommend", () => {
     await waitFor(() => expect(plays.length).toBe(1));
     expect(plays[0]![0]).toMatchObject({ key: "a1", featuredTrackId: 501 });
     expect(plays[0]![1].length).toBeGreaterThan(20);
+    // 012: the run carries the algorithm that built the list, for the per-algorithm metrics.
+    expect(plays[0]![2]).toBe("albums@012.1");
   });
   it("the rail's status reads the shared pass record when another tab holds the pass, so the counts move in every tab (2026-09-10 night)", async () => {
     await fakeBrowser.storage.local.set({ settings: { ...settings(), background: true }, pass: { holder: "other-tab", heartbeatAt: NOW - 1_000, startedAt: NOW - 60_000, fanId: 9, kind: "recommend", progress: { phase: "buyers", calls: 12, fans: 3, buyers: { done: 12, of: 40 } } } });
@@ -433,7 +436,7 @@ describe("010: the tab", () => {
   // The same world as above, in short: the fixture feed, the stored result, fake deps.
   const setup = async (over: { releases?: unknown[]; fans?: unknown[]; graph?: object; bandStatus?: { lastAt: number | null; oldestAt: number | null; today: number; capped: boolean } } = {}) => {
     const rec = result(3, 1) as unknown as { releases: unknown[]; fans: unknown[]; graph: object; v: number };
-    await fakeBrowser.storage.local.set({ "recommend:result:9": { ...rec, v: 2, ...(over.graph ? { graph: { ...rec.graph, ...over.graph } } : {}), ...(over.releases ? { releases: over.releases } : {}), ...(over.fans ? { fans: over.fans } : {}) } });
+    await fakeBrowser.storage.local.set({ "recommend:result:9": { ...rec, v: 3, ...(over.graph ? { graph: { ...rec.graph, ...over.graph } } : {}), ...(over.releases ? { releases: over.releases } : {}), ...(over.fans ? { fans: over.fans } : {}) } });
     (deps as RecommendDeps & { bandStatus?: () => Promise<{ lastAt: number | null; oldestAt: number | null; today: number; capped: boolean }> }).bandStatus = async () => over.bandStatus ?? { lastAt: null, oldestAt: null, today: 0, capped: false };
     handle = startRecommend(deps);
     await waitFor(() => expect(host()).not.toBeNull());

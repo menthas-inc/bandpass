@@ -56,6 +56,13 @@ describe("PlayerClient (004 AC-1, AC-4, AC-16)", () => {
     expect(play.expand).toBe(true);
     expect(play.current.trackId).toBe(1);
   });
+  it("012: play carries the origin it was given (the algorithm that listed the run), and none when given none", async () => {
+    const cards = stories(findStoryList(document)!);
+    await client.play(cards[0]!, cards, { origin: "albums@012.1" });
+    expect(port.last<{ origin?: string }>("play").origin).toBe("albums@012.1");
+    await client.play(cards[1]!, cards);
+    expect(port.last<{ origin?: string }>("play").origin).toBeUndefined();
+  });
   it("says hello, then play builds the run and sends the item with its streams after one release call under the lease", async () => {
     expect(port.types()).toEqual(["hello"]);
     const cards = stories(findStoryList(document)!);

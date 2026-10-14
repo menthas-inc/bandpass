@@ -27,7 +27,7 @@ export interface PortLike {
   disconnect?(): void;
 }
 /** 009: what the player needs of the recommendations hub (src/worker/recommend.ts), by shape so the tests can stub it. */
-export interface RecommendLike { onFeed(port: { postMessage(m: unknown): void }, m: FeedToWorker): boolean; onOffscreen(m: OffscreenToWorker): boolean; onOffscreenReset?(): void; track(ev: { kind: "tick"; key: string; position: number } | { kind: "seen"; key: string; fanId?: number } | { kind: "ended"; key: string }): void; /** 011: the heard record's one-time seed from the listen log, for this fan. */ seedHeard?(fanId: number): void }
+export interface RecommendLike { onFeed(port: { postMessage(m: unknown): void }, m: FeedToWorker): boolean; onOffscreen(m: OffscreenToWorker): boolean; onOffscreenReset?(): void; track(ev: { kind: "tick"; key: string; position: number; origin?: string } | { kind: "seen"; key: string; fanId?: number; origin?: string } | { kind: "ended"; key: string }): void; /** 011: the heard record's one-time seed from the listen log, for this fan. */ seedHeard?(fanId: number): void }
 export interface WorkerDeps {
   ownId: string;
   ensureOffscreen(): Promise<void>;
@@ -76,6 +76,8 @@ export class PlayerWorker {
   /** 009: the recommendations hub takes the graph, generate and forget messages and the listen log's events. */
   private recommend: RecommendLike | null = null;
   attachRecommend(hub: RecommendLike): void { this.recommend = hub; }
+  /** 012: a story of the run carries the run's origin; one queued from elsewhere carries none. */
+  private originOf(storyKey: string): string | undefined { const run = this.record?.run; return run?.origin && run.items.some((i) => i.key === storyKey) ? run.origin : undefined; }
   /** 009: the hub sends to the offscreen document and the feed tabs through the player's plumbing. */
   sendOffscreen(m: WorkerToOffscreen): Promise<void> { return this.toOffscreen(m); }
   sendFeeds(m: WorkerToFeed): void { this.broadcastFeeds(m); }
@@ -161,7 +163,7 @@ export class PlayerWorker {
         if (!this.enabled) return;
         const r = this.record;
         // A card press means "from here": the queue starts empty, so next follows the page's order and not what an earlier page left queued (fix 2026-09-10; until then only the playing album's rest was dropped).
-        this.record = { version: 1, fanId: m.fanId, run: { items: m.run, cursor: m.cursor, ...(m.expand ? { expand: true } : {}) }, played: [m.current.storyKey], queue: [], history: r?.fanId === m.fanId ? r.history : [], current: m.current, position: 0, playing: false, restored: false, updatedAt: this.now() };
+        this.record = { version: 1, fanId: m.fanId, run: { items: m.run, cursor: m.cursor, ...(m.expand ? { expand: true } : {}), ...(m.origin ? { origin: m.origin } : {}) }, played: [m.current.storyKey], queue: [], history: r?.fanId === m.fanId ? r.history : [], current: m.current, position: 0, playing: false, restored: false, updatedAt: this.now() };
         this.playedKeys = new Set([m.current.storyKey]); this.detour = null;
         this.streams.clear(); this.setStreams(m.streams); this.note = null; this.skips = 0; this.waiting = null;
         this.rememberRelease(m.current);
@@ -224,7 +226,7 @@ export class PlayerWorker {
       case "tick": {
         if (!this.record) return;
         this.record.position = m.position; this.buffered = m.buffered; this.duration = m.duration || this.record.current?.duration || 0;
-        if (this.record.current) this.recommend?.track({ kind: "tick", key: this.record.current.storyKey, position: m.position });
+        if (this.record.current) { const key = this.record.current.storyKey; const origin = this.originOf(key); this.recommend?.track({ kind: "tick", key, position: m.position, ...(origin ? { origin } : {}) }); }
         this.broadcastFeeds({ type: "position", position: m.position, buffered: m.buffered, duration: this.duration });
         if (this.record.playing && this.now() - this.lastSave > SAVE_EVERY_MS) await this.save();
         return;
@@ -256,7 +258,8 @@ export class PlayerWorker {
         // 011: the play-only heard record: the card, the track and the album it belongs to, so every card of the release reads heard.
         await markHeard(this.record.fanId, [c.storyKey, own, ...(c.albumId > 0 ? [`a${c.albumId}`] : [])], at).catch(() => undefined);
         this.recommend?.seedHeard?.(this.record.fanId);
-        this.recommend?.track({ kind: "seen", key: c.storyKey, fanId: this.record.fanId });
+        const origin = this.originOf(c.storyKey);
+        this.recommend?.track({ kind: "seen", key: c.storyKey, fanId: this.record.fanId, ...(origin ? { origin } : {}) });
         return;
       }
       case "mediaKey": return this.command({ command: m.command } as PlayerCommand);

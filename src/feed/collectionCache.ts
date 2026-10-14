@@ -4,6 +4,7 @@ import * as z from "zod/mini";
 import { browser } from "wxt/browser";
 import { fetchCollection, type Collection } from "../host/collection";
 import { SCHEDULER } from "../scheduler/config";
+import { noteAction, noteWishlist } from "../recommend/metrics";
 
 const key = (fanId: number) => `collection:${fanId}`;
 const Entry = z.object({ writtenAt: z.number(), owned: z.array(z.string()), wishlisted: z.array(z.string()), following: z.array(z.number()), /** 009: purchase times per owned key; absent on entries written before. */ purchasedAt: z.optional(z.record(z.string(), z.number())), bandIds: z.optional(z.record(z.string(), z.number())) });
@@ -22,6 +23,8 @@ export async function collection(fanId: number, now = Date.now()): Promise<Colle
     const r = await fetchCollection();
     if (!r.ok || r.value.fanId !== fanId) return null;
     await browser.storage.local.set({ [key(fanId)]: { writtenAt: now, owned: r.value.owned, wishlisted: r.value.wishlisted, following: r.value.following, purchasedAt: r.value.purchasedAt, bandIds: r.value.bandIds } });
+    // 012: the wishlist as fetched: what is new since the last sight is an add, for the per-algorithm metrics.
+    await noteWishlist(fanId, r.value.wishlisted, now);
     return r.value;
   })().finally(() => inflight.delete(fanId));
   inflight.set(fanId, job);
@@ -37,6 +40,7 @@ export async function patchCollection(fanId: number, itemKey: string, wishlisted
     const list = p.data.wishlisted.filter((k) => k !== itemKey);
     if (wishlisted) list.push(itemKey);
     await browser.storage.local.set({ [key(fanId)]: { ...p.data, wishlisted: list } });
+    if (wishlisted) await noteAction(fanId, itemKey, "wishlist", Date.now());
   } catch { /* the next fetch settles it */ }
 }
 

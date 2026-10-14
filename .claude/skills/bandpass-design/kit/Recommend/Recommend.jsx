@@ -381,7 +381,8 @@ function Segmented({ label, options, value, onPick, firstRef }) {
     </div>
   );
 }
-const WHAT = [{ value: 'releases', label: 'Releases' }, { value: 'fans', label: 'Fans' }, { value: 'both', label: 'Both' }];
+/* 012: three separate sources, no Both (the person's call, 2026-10-14). */
+const WHAT = [{ value: 'albums', label: 'Albums' }, { value: 'labels', label: 'Labels' }, { value: 'fans', label: 'Fans' }];
 const TASTE = [{ value: 0, label: 'Familiar' }, { value: 1, label: 'Balanced' }, { value: 2, label: 'Adventurous' }];
 const SEED = [{ value: 'all', label: 'All' }, { value: '30d', label: 'Last 30 days' }, { value: '90d', label: 'Last 90 days' }];
 

@@ -7,7 +7,7 @@ import { IconMark } from "@kit/Glyphs/Glyphs";
 import { storiesLabel } from "./labels";
 import { PAGE_STATE, PageState } from "../messages";
 import { getSettings, setBackground, setBuyAtMinimum, setEnabled, setRecommend, type Settings } from "../storage/settings";
-import { describeProgress, describeWaiting, dismissRateLimit, readDriverState, readPassProgress, readRateLimits, type DriverState } from "../recommend/stores";
+import { describeProgress, describeWaiting, dismissRateLimit, readDriverState, readPassProgress, readRateLimits, ResultSchema, type DriverState, type ResultRecord } from "../recommend/stores";
 import { formatBytes } from "./background";
 import type { RateLimitEvent } from "../recommend/pass";
 import { readState } from "../scheduler/store";
@@ -96,6 +96,27 @@ export function describeRecommendations(background: boolean, pass: { phase: stri
 }
 const clock = (t: number) => { const d = new Date(t); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
 
+/** 012: the last build's model score, two lines for monitoring: the test fans, then the close ones, the person (trained on) and the reach. Figures only (BP-6). */
+export function describeModel(r: Pick<ResultRecord, "settings" | "score"> | null): string[] {
+  if (!r) return [];
+  if (r.settings.what === "fans") return ["Fans · ranked by closeness, no learned score"];
+  const name = r.settings.what === "albums" ? "Albums" : "Labels";
+  const sc = r.score;
+  if (!sc) return [`${name} model · not scored yet`];
+  const f = (x: number) => x.toFixed(2);
+  const second = [sc.close ? `close fans ${f(sc.close.recall20)}` : null, sc.person ? `you ${f(sc.person.recall20)} (trained on)` : null, `reached ${Math.round(sc.test.reached * 100)} %`].filter(Boolean).join(" · ");
+  return [`${name} model · recall@20 ${f(sc.test.recall20)} ±${f(sc.test.se20)} · @100 ${f(sc.test.recall100)} · ${sc.test.cases.toLocaleString()} test fans`, second];
+}
+/** The newest stored result across fans: the popup knows no fan id. */
+export async function readLatestResult(): Promise<ResultRecord | null> {
+  try {
+    const all = await browser.storage.local.get(null);
+    let best: ResultRecord | null = null;
+    for (const [k, v] of Object.entries(all)) { if (!k.startsWith("recommend:result:")) continue; const p = ResultSchema.safeParse(v); if (p.success && (!best || p.data.generatedAt > best.generatedAt)) best = p.data; }
+    return best;
+  } catch { return null; }
+}
+
 /** The popup's rate-limit line (009 AC-13): counts and times only. */
 export function describeRateLimit(ev: RateLimitEvent): string {
   const at = new Date(ev.at); const hh = String(at.getHours()).padStart(2, "0"); const mm = String(at.getMinutes()).padStart(2, "0");
@@ -117,6 +138,7 @@ export function App({ queryPageState = queryActiveTab, querySchedulerStatus = re
   const [limit, setLimit] = useState<RateLimitEvent | null>(null);
   const [passProgress, setPassProgress] = useState<{ phase: string; calls: number; fans: number } | null>(null);
   const [driver, setDriver] = useState<DriverState | null>(null);
+  const [model, setModel] = useState<string[]>([]);
 
   useEffect(() => {
     const p = connect();
@@ -146,7 +168,7 @@ export function App({ queryPageState = queryActiveTab, querySchedulerStatus = re
 
   // The pass moves while the popup is open: its line re-reads every three seconds (the number looked stuck, 2026-09-10).
   useEffect(() => {
-    const readPass = () => { readPassProgress().then(setPassProgress, () => undefined); readDriverState().then(setDriver, () => undefined); };
+    const readPass = () => { readPassProgress().then(setPassProgress, () => undefined); readDriverState().then(setDriver, () => undefined); readLatestResult().then((r) => setModel(describeModel(r)), () => undefined); };
     readPass();
     const t = setInterval(readPass, 3_000);
     return () => clearInterval(t);
@@ -226,6 +248,7 @@ export function App({ queryPageState = queryActiveTab, querySchedulerStatus = re
           {describeRecommendations(settings.background, passProgress, driver)}
         </p>
       ) : null}
+      {settings?.recommend ? model.map((line) => <p key={line} style={{ margin: "2px 0 0", font: `400 13px/1.45 ${BP.ui}`, color: BP.muted }}>{line}</p>) : null}
       <div style={{ minHeight: 32, display: "flex", alignItems: "center", flexWrap: "wrap", gap: 4, font: `400 13px/1.45 ${BP.ui}`, color: BP.muted }} aria-live="polite">
         {forget.step === "idle" && settings?.recommend ? textButton("Forget collected data", () => void askForget()) : null}
         {forget.step === "confirm" ? (<>
@@ -255,6 +278,13 @@ export function App({ queryPageState = queryActiveTab, querySchedulerStatus = re
         style={{ display: "block", marginTop: 10, padding: 0, minHeight: 32, font: `500 13px/1.4 ${BP.ui}`, color: BP.ink, background: "transparent", border: 0, cursor: "pointer", textDecoration: "underline", textDecorationColor: BP.ochre, textUnderlineOffset: 3 }}>
         Keyboard shortcuts
       </button>
+      {/* 012: the per-algorithm metrics live on the options page of the development build. */}
+      {import.meta.env.DEV ? (
+        <button type="button" onClick={openOptions}
+          style={{ display: "block", marginTop: 2, padding: 0, minHeight: 32, font: `500 13px/1.4 ${BP.ui}`, color: BP.ink, background: "transparent", border: 0, cursor: "pointer", textDecoration: "underline", textDecorationColor: BP.ochre, textUnderlineOffset: 3 }}>
+          Recommendation metrics
+        </button>
+      ) : null}
     </div>
   );
 }

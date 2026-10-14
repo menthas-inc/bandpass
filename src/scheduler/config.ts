@@ -67,14 +67,18 @@ export const SCHEDULER = {
   listenMaxAgeMs: 180 * 24 * 3_600_000,
   /** 009: under this many fans the block calls its list early. */
   recommendEarlyFans: 100,
-  /** 009: the graph's byte budget; over it whole fans go, fewest shared first, down to 80 percent. */
-  graphBudgetBytes: 30 * 1024 * 1024,
-  graphFollowedPerFan: 10,
+  /** 009: the graph's byte budget; over it whole fans go, fewest shared first, down to 80 percent. 012: five times the items per fan. */
+  graphBudgetBytes: 100 * 1024 * 1024,
+  /** 012: a fan page is a hundred items (the answer's limit, probed 2026-10-14); the person's own collection is read in such pages once a week. */
+  fanPageCount: 100,
+  ownFreshMs: 7 * 24 * 3_600_000,
   /** 009 AC-3a: the Exploration levels, each a combination of the pass's limits; nothing in the pass reads a literal. */
   recommendExplore: {
-    light: { fanCap: 1_000, perItem: 5, followed: 0, close: Infinity },
-    normal: { fanCap: 5_000, perItem: 15, followed: 10, close: 3 },
-    wide: { fanCap: 15_000, perItem: 30, followed: 10, close: 2 },
+    // 012: `followed` is the follow ids kept per close fan (one call), no followed fan's page asked; `explore` the share of the cap
+    // open to exploration fans, one page call in five while under it.
+    light: { fanCap: 1_000, perItem: 5, followed: 0, close: Infinity, explore: 0 },
+    normal: { fanCap: 5_000, perItem: 15, followed: 100, close: 3, explore: 0.2 },
+    wide: { fanCap: 15_000, perItem: 30, followed: 100, close: 2, explore: 0.2 },
   },
 } as const;
 export type ExploreLevel = keyof typeof SCHEDULER.recommendExplore;

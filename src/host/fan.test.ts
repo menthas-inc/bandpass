@@ -31,7 +31,9 @@ describe("fetchFanPage", () => {
     expect(r.value.private).toBe(false);
     expect(r.value.more).toBe(true);
     expect(r.value.token).toBe(items.ok.last_token);
-    expect(r.value.items[0]).toEqual({ key: "a1578305624", type: "a", id: 1578305624, bandId: 1101871858, artId: 3121170563, title: "Vagali EP", artist: "Sindh", supporters: 133, month: 202609 });
+    expect(r.value.items[0]).toEqual({ key: "a1578305624", type: "a", id: 1578305624, bandId: 1101871858, artId: 3121170563, title: "Vagali EP", artist: "Sindh", supporters: 133, month: 202609, albumId: 1578305624, labelId: 3000001, labelName: "Kalakuta Tapes", genreId: 10 });
+    // 012: a track carries its album; a missing label reads as none.
+    expect(r.value.items[1]).toMatchObject({ key: "t1148443452", albumId: 3272020696, labelId: 0, labelName: "", genreId: 10 });
     expect(r.value.items[3]!.month).toBeNull();
     expect(JSON.stringify(r.value)).not.toMatch(/https?:|band_image|fan_id|item_url|Private Press/);
   });
@@ -77,6 +79,13 @@ describe("fetchFollowingFans", () => {
     expect(r.ok && Object.keys(r.value.fans[1]!).sort()).toEqual(["fanId", "imageId", "slug"]);
     expect(calls[0]!.json).toEqual({ fan_id: 1000001, older_than_token: "1757500000::a::", count: 10 });
     expect(JSON.stringify(r)).not.toMatch(/Fan Name|image_id|Somewhere/);
+  });
+  it("012: asks a close fan's whole list in one call of a hundred (probed 2026-10-14), and refuses more", async () => {
+    const { fetchFollowingFans } = await import("./fan");
+    answers = [{ ok: true, value: following.ok }];
+    expect((await fetchFollowingFans(1000001, null, 100, { now: () => 1_757_500_000_000 })).ok).toBe(true);
+    expect(calls[0]!.json!.count).toBe(100);
+    expect(await fetchFollowingFans(1000001, null, 101)).toEqual({ ok: false, failure: { kind: "shape" } });
   });
   it("reads an empty list and rejects a moved envelope", async () => {
     const { parseFollowingFans } = await import("./fan");

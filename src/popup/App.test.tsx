@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { fakeBrowser } from "wxt/testing/fake-browser";
-import { App, describeTab } from "./App";
+import { App, describeModel, describeTab } from "./App";
 import { getSettings, setEnabled, setRecommend } from "../storage/settings";
 import { SCHEDULER } from "../scheduler/config";
 
@@ -67,6 +67,12 @@ describe("App shortcuts link (2026-09-09)", () => {
     const openOptions = vi.fn();
     render(<App queryPageState={async () => undefined} connectPlayer={() => null} openOptions={openOptions} />);
     fireEvent.click(await screen.findByRole("button", { name: "Keyboard shortcuts" }));
+    expect(openOptions).toHaveBeenCalled();
+  });
+  it("012: in the development build, a link to the per-algorithm metrics on the options page", async () => {
+    const openOptions = vi.fn();
+    render(<App queryPageState={async () => undefined} connectPlayer={() => null} openOptions={openOptions} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Recommendation metrics" }));
     expect(openOptions).toHaveBeenCalled();
   });
 });
@@ -167,6 +173,19 @@ describe("App recommendations (009 AC-1, AC-5, AC-13)", () => {
     await fakeBrowser.storage.local.set({ "recommend:driver": { state: "running", at: Date.now() }, pass: { holder: "a", heartbeatAt: Date.now(), startedAt: 1, fanId: 9, kind: "recommend", progress: { phase: "fans", calls: 40, fans: 7 } } });
     render(<App queryPageState={async () => undefined} connectPlayer={() => null} />);
     await waitFor(() => expect(screen.getByText("Recommendations · collecting fan pages · 7 so far")).toBeTruthy());
+  });
+  it("012: the last build's model score under the Recommendations line: the test fans, the close ones, the person (trained on), the reach", async () => {
+    const metric = (r20: number) => ({ cases: 600, recall20: r20, recall100: 0.41, ndcg20: 0.12, se20: 0.012, reached: 0.72 });
+    const score = { model: "albums", test: metric(0.183), close: { ...metric(0.24), cases: 80 }, person: { ...metric(0.31), cases: 1 }, train: 1500, weights: [{ name: "walk", w: 0.9 }] };
+    await fakeBrowser.storage.local.set({ settings: { enabled: true, background: true, recommend: true, recommendExplore: "normal" }, "recommend:result:9": { v: 3, generatedAt: Date.now() - 60_000, settings: { what: "albums", taste: 1, seed: "all" }, graph: { fans: 5_000, items: 1, extendedAt: 1 }, score, releases: [], fans: [] } });
+    render(<App queryPageState={async () => undefined} connectPlayer={() => null} />);
+    await waitFor(() => expect(screen.getByText("Albums model · recall@20 0.18 ±0.01 · @100 0.41 · 600 test fans")).toBeTruthy());
+    expect(screen.getByText("close fans 0.24 · you 0.31 (trained on) · reached 72 %")).toBeTruthy();
+  });
+  it("012: describeModel says when there is no score yet, and names the source", () => {
+    expect(describeModel({ settings: { what: "labels", taste: 1, seed: "all" }, score: null })).toEqual(["Labels model · not scored yet"]);
+    expect(describeModel({ settings: { what: "fans", taste: 1, seed: "all" }, score: null })).toEqual(["Fans · ranked by closeness, no learned score"]);
+    expect(describeModel(null)).toEqual([]);
   });
   it("shows the last rate-limit event until dismissed", async () => {
     await fakeBrowser.storage.local.set({ ratelimit: { events: [{ at: Date.UTC(2026, 8, 10, 17, 42), kind: "429", runsInHour: 412, intervalMs: 5_000, pass: "recommend" }] } });

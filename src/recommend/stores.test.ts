@@ -33,11 +33,14 @@ describe("recommend stores", () => {
     expect(await readNegatives(9)).toEqual({ items: [], fans: [] });
   });
   it("result: validated on read, an older or malformed record reads as null", async () => {
-    const record = { v: 1, generatedAt: NOW, settings: { what: "both", taste: 1, seed: "all" }, graph: { fans: 1, items: 2, extendedAt: NOW }, score: null, releases: [{ key: "a1", score: 0.1, neighbours: 1, shared: 1 }], fans: [] };
+    const record = { v: 3, generatedAt: NOW, settings: { what: "albums", taste: 1, seed: "all" }, graph: { fans: 1, items: 2, extendedAt: NOW }, score: null, releases: [{ key: "a1", score: 0.1, neighbours: 1, shared: 1 }], fans: [] };
     await fakeBrowser.storage.local.set({ "recommend:result:9": record });
     expect(await readResult(9)).toEqual(record);
-    await fakeBrowser.storage.local.set({ "recommend:result:9": { ...record, v: 0 } });
-    expect(await readResult(9)).toBeNull();
+    // 012: a record from before the learned model (v1, v2, What "both") reads as absent; the tab builds on open.
+    for (const older of [{ ...record, v: 2 }, { ...record, v: 1, settings: { what: "both", taste: 1, seed: "all" } }]) {
+      await fakeBrowser.storage.local.set({ "recommend:result:9": older });
+      expect(await readResult(9)).toBeNull();
+    }
     await fakeBrowser.storage.local.set({ "recommend:result:9": { ...record, releases: [{ key: "<script>" }] } });
     expect(await readResult(9)).toBeNull();
   });

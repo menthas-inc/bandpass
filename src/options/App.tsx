@@ -7,6 +7,7 @@ import { describeKey, labelKey } from "../player/keys";
 import { ACTIONS, DEFAULT_SHORTCUTS, getShortcuts, onShortcutsChanged, resetShortcuts, setShortcuts, type ShortcutAction, type Shortcuts } from "../storage/shortcuts";
 import { EXPLORE_LEVELS, getSettings, onSettingsChanged, setRecommend, type ExploreLevel, type Settings } from "../storage/settings";
 import { SCHEDULER } from "../scheduler/config";
+import { MetricsSection } from "./Metrics";
 
 export const LABELS: Record<ShortcutAction, string> = {
   toggle: "Play / pause",
@@ -21,8 +22,10 @@ export const LABELS: Record<ShortcutAction, string> = {
 /** 009 AC-3a: each level's cost in one line, from the table the pass reads. */
 export const EXPLORE_LABELS: Record<ExploreLevel, { name: string; cost: string }> = Object.fromEntries((["light", "normal", "wide"] as const).map((l) => {
   const t = SCHEDULER.recommendExplore[l];
-  const hop = t.followed === 0 ? "no followed-fans hop" : `the followed-fans hop for fans sharing ${t.close} or more`;
-  return [l, { name: l === "light" ? "Light" : l === "normal" ? "Normal" : "Wide", cost: `${t.fanCap.toLocaleString()} fans, ${t.perItem} buyers per item, ${hop}` }];
+  // 012: the hop keeps a close fan's follow list (ids, one call) and reads no followed fan's page; a share of the cap goes to exploration fans.
+  const hop = t.followed === 0 ? "no follow lists" : `the follow lists of fans sharing ${t.close} or more`;
+  const breadth = t.explore > 0 ? `, ${t.explore === 0.2 ? "a fifth" : `${Math.round(t.explore * 100)} %`} of them read for breadth` : "";
+  return [l, { name: l === "light" ? "Light" : l === "normal" ? "Normal" : "Wide", cost: `${t.fanCap.toLocaleString()} fans, ${t.perItem} buyers per item, ${hop}${breadth}` }];
 })) as Record<ExploreLevel, { name: string; cost: string }>;
 
 const RULE = `1px solid ${BP.ruleOchre}`;
@@ -125,6 +128,8 @@ export function App() {
           ))}
         </div>
       ) : null}
+      {/* 012: the per-algorithm metrics, in the development build only. */}
+      {import.meta.env.DEV ? <MetricsSection /> : null}
     </div>
   );
 }

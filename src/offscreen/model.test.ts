@@ -5,7 +5,7 @@ import type { OffscreenToWorker, WorkerToOffscreen } from "../messages";
 
 class FakeWorker { onmessage: ((e: MessageEvent) => void) | null = null; onerror: ((e: ErrorEvent) => void) | null = null; posted: unknown[] = []; terminated = false; postMessage(m: unknown) { this.posted.push(m); } terminate() { this.terminated = true; } emit(m: unknown) { this.onmessage?.({ data: m } as MessageEvent); } }
 const snapshot = { fanId: 9, owned: [], purchasedAt: {}, wished: [], followed: [], negatives: { items: [], fans: [] }, buyers: {}, fans: [], items: {} };
-const settings = { what: "both" as const, taste: 1 as const, seed: "all" as const, recent: false, count: 20 as const };
+const settings = { what: "albums" as const, taste: 1 as const, seed: "all" as const, recent: false, count: 20 as const };
 
 describe("startModelRelay", () => {
   const setup = () => {

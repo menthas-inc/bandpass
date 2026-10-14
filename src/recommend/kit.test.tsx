@@ -19,13 +19,13 @@ function colours(root: HTMLElement): string[] {
 }
 const release = (id: string, over: Partial<Parameters<typeof RecCard>[0]> = {}) => ({ id, title: `Title ${id}`, artist: "Artist", artUrl: null, itemUrl: null, reason: "3 fans who own 2 of yours", supporters: 12, ...over });
 const fan = (id: number, over: Partial<Parameters<typeof FanCard>[0]> = {}) => ({ kind: "fan" as const, id, url: "https://bandcamp.com/fantwo", label: "fantwo", sharedLine: "owns 23 of yours · 3,918 items", count: 12, ...over });
-const built = (over: Partial<NonNullable<Parameters<typeof RecsControls>[0]["built"]>> = {}) => ({ line: "Built 2 h ago from 1,240 fans and 9,800 releases · Balanced · whole collection", fans: 1_240, score: { heldOut: 100, recovered: 23, k: 100 }, ...over });
+const built = (over: Partial<NonNullable<Parameters<typeof RecsControls>[0]["built"]>> = {}) => ({ line: "Built 2 h ago from 1,240 fans and 9,800 releases · Balanced · whole collection", fans: 1_240, ...over });
 
 describe("tokens, hits and attributes", () => {
   afterEach(cleanup);
   it("renders no class or stylesheet, every colour a token, ochre never on text under 19 px, every button at least 44 px", () => {
     // The supporter thumbs are the one path that carries a stranger's name: rendered here so the guard below sees it (security review 2026-09-10 night).
-    const { container } = render(<div><RecommendFeed cards={[release("a1", { thumbs: [{ url: "https://f4.bcbits.com/img/0022536411_42.jpg", href: "https://bandcamp.com/five", name: "Five" }] }), fan(2)]} accent={RECS} /><RecsControls settings={{ what: "both", taste: 1, seed: "all" }} explore="normal" graph={{ fans: 1, items: 2 }} collecting state="idle" built={built()} /></div>);
+    const { container } = render(<div><RecommendFeed cards={[release("a1", { thumbs: [{ url: "https://f4.bcbits.com/img/0022536411_42.jpg", href: "https://bandcamp.com/five", name: "Five" }] }), fan(2)]} accent={RECS} /><RecsControls settings={{ what: "albums", taste: 1, seed: "all" }} explore="normal" graph={{ fans: 1, items: 2 }} collecting state="idle" built={built()} /></div>);
     expect(container.querySelectorAll("[class], style, link").length).toBe(0);
     for (const c of colours(container as HTMLElement)) expect(tokens.has(rgba(c)), c).toBe(true);
     for (const el of container.querySelectorAll<HTMLElement>("*")) {
@@ -52,13 +52,13 @@ describe("RecommendFeed", () => {
     expect(container.innerHTML).not.toMatch(/transition/);
   });
   it("the rail's controls carry what the feed was built from and the early line; the score and how it is made stay out of the rail (the person, 2026-09-15: no implementation detail in the UI)", () => {
-    render(<RecsControls settings={{ what: "both", taste: 1, seed: "all" }} explore="normal" graph={null} collecting={false} state="idle" built={built()} />);
+    render(<RecsControls settings={{ what: "albums", taste: 1, seed: "all" }} explore="normal" graph={null} collecting={false} state="idle" built={built()} />);
     expect(screen.getByText("Built 2 h ago from 1,240 fans and 9,800 releases · Balanced · whole collection")).toBeTruthy();
     expect(screen.queryByText(/held back/)).toBeNull();
     expect(screen.queryByText("How this is scored")).toBeNull();
     expect(screen.queryByText(/seeds the walk/)).toBeNull();
     cleanup();
-    render(<RecsControls settings={{ what: "both", taste: 1, seed: "all" }} explore="normal" graph={null} collecting={false} state="idle" built={built({ fans: 12, early: true, earlyFans: 100, score: null })} />);
+    render(<RecsControls settings={{ what: "albums", taste: 1, seed: "all" }} explore="normal" graph={null} collecting={false} state="idle" built={built({ fans: 12, early: true, earlyFans: 100 })} />);
     expect(screen.getByText("Early: 12 fans of the 100 it needs")).toBeTruthy();
     expect(screen.queryByText(/held back/)).toBeNull();
   });
@@ -162,7 +162,7 @@ describe("RecCard and FanCard", () => {
   it("the sidebar shows the release's own avatar, never the mark, with the host's follow link under it; a person card's sidebar is a blank box (2026-09-10 night)", () => {
     const onToggle = vi.fn();
     const card = (on: boolean) => release("a1", { avatarUrl: "https://f4.bcbits.com/img/0022536411_42.jpg", follow: { on, onToggle } });
-    const { container, rerender } = render(<div><RecommendFeed accent={RECS} cards={[card(false), fan(2)]} /><RecsControls settings={{ what: "both", taste: 1, seed: "all" }} explore="normal" graph={null} collecting={false} state="idle" /></div>);
+    const { container, rerender } = render(<div><RecommendFeed accent={RECS} cards={[card(false), fan(2)]} /><RecsControls settings={{ what: "albums", taste: 1, seed: "all" }} explore="normal" graph={null} collecting={false} state="idle" /></div>);
     const sidebars = [...container.querySelectorAll<HTMLElement>("section > div > div:first-child")].filter((d) => d.style.width === `${HOST.sidebar}px`);
     expect(sidebars.length).toBe(2);
     const img = sidebars[0]!.querySelector("img")!;
@@ -171,7 +171,7 @@ describe("RecCard and FanCard", () => {
     rerender(<div><RecommendFeed accent={RECS} cards={[fan(3, { avatarUrl: "https://f4.bcbits.com/img/0000000123_42.jpg" })]} /></div>);
     const fanSidebar = [...container.querySelectorAll<HTMLElement>("section > div > div:first-child")].find((d) => d.style.width === `${HOST.sidebar}px`)!;
     expect(fanSidebar.querySelector("img")!.getAttribute("src")).toBe("https://f4.bcbits.com/img/0000000123_42.jpg");
-    rerender(<div><RecommendFeed accent={RECS} cards={[card(false), fan(2)]} /><RecsControls settings={{ what: "both", taste: 1, seed: "all" }} explore="normal" graph={null} collecting={false} state="idle" /></div>);
+    rerender(<div><RecommendFeed accent={RECS} cards={[card(false), fan(2)]} /><RecsControls settings={{ what: "albums", taste: 1, seed: "all" }} explore="normal" graph={null} collecting={false} state="idle" /></div>);
     const follow = within(sidebars[0]!).getByRole("button", { name: "Follow" });
     expect(rgba(follow.style.color)).toBe(rgba(HOST.sidebarFollow)); expect(follow.style.fontSize).toBe("11px"); expect(follow.getAttribute("aria-pressed")).toBe("false");
     fireEvent.click(follow); expect(onToggle).toHaveBeenCalledWith(true);
@@ -355,10 +355,15 @@ describe("RecsControls and the rail's tabs", () => {
   afterEach(cleanup);
   it("each segmented press reports the new settings; the seed line explains the window; hidden offers Clear", () => {
     const onChange = vi.fn(); const onClearHidden = vi.fn();
-    render(<RecsControls settings={{ what: "both", taste: 1, seed: "all" }} explore="wide" graph={{ fans: 1_240, items: 9_800 }} collecting="collecting buyer lists · 312 of 1,916" state="idle" hiddenCount={2} onChange={onChange} onClearHidden={onClearHidden} />);
+    render(<RecsControls settings={{ what: "albums", taste: 1, seed: "all" }} explore="wide" graph={{ fans: 1_240, items: 9_800 }} collecting="collecting buyer lists · 312 of 1,916" state="idle" hiddenCount={2} onChange={onChange} onClearHidden={onClearHidden} />);
     fireEvent.click(screen.getByRole("radio", { name: "Fans" })); expect(onChange).toHaveBeenLastCalledWith({ what: "fans", taste: 1, seed: "all" });
-    fireEvent.click(screen.getByRole("radio", { name: "Adventurous" })); expect(onChange).toHaveBeenLastCalledWith({ what: "both", taste: 2, seed: "all" });
-    fireEvent.click(screen.getByRole("radio", { name: "Last 30 days" })); expect(onChange).toHaveBeenLastCalledWith({ what: "both", taste: 1, seed: "30d" });
+    // 012: three sources, no Both.
+    fireEvent.click(screen.getByRole("radio", { name: "Labels" })); expect(onChange).toHaveBeenLastCalledWith({ what: "labels", taste: 1, seed: "all" });
+    expect(screen.getByRole("radio", { name: "Albums" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.queryByRole("radio", { name: "Both" })).toBeNull();
+    expect(screen.queryByRole("radio", { name: "Releases" })).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: "Adventurous" })); expect(onChange).toHaveBeenLastCalledWith({ what: "albums", taste: 2, seed: "all" });
+    fireEvent.click(screen.getByRole("radio", { name: "Last 30 days" })); expect(onChange).toHaveBeenLastCalledWith({ what: "albums", taste: 1, seed: "30d" });
     // 010: the counts on one line, the pass's clause on its own under it.
     expect(screen.getByText(/^1,240 fans · /)).toBeTruthy();
     expect(screen.getByText("collecting buyer lists · 312 of 1,916")).toBeTruthy();
@@ -380,7 +385,7 @@ describe("RecsControls and the rail's tabs", () => {
     onSwitch.mockClear(); fireEvent.keyDown(within(tabs).getByRole("tab", { name: "Feed" }), { key: "ArrowLeft" }); expect(onSwitch).toHaveBeenCalledWith("recs");
     onSwitch.mockClear(); fireEvent.keyDown(within(tabs).getByRole("tab", { name: "Feed" }), { key: "End" }); expect(onSwitch).toHaveBeenCalledWith("recs");
     expect(screen.getByRole("button", { name: "Rebuild feed" })).toBeTruthy();
-    rerender(<FilterRail shown={0} total={0} tabs={{ active: "recs", onSwitch }} accent={RECS} applyLabel="Build feed" onApply={onApply} recs={{ settings: { what: "both", taste: 1, seed: "all" }, explore: "normal", graph: null, collecting: false, state: "idle" }} filters={[{ id: "purchasable", label: "Purchasable", on: false }]} />);
+    rerender(<FilterRail shown={0} total={0} tabs={{ active: "recs", onSwitch }} accent={RECS} applyLabel="Build feed" onApply={onApply} recs={{ settings: { what: "albums", taste: 1, seed: "all" }, explore: "normal", graph: null, collecting: false, state: "idle" }} filters={[{ id: "purchasable", label: "Purchasable", on: false }]} />);
     expect(container.querySelector('[data-bandpass-row="recs-controls"]')).toBeTruthy();
     expect(screen.getByRole("button", { name: "Build feed" })).toBeTruthy();
     const root = container.firstElementChild as HTMLElement;

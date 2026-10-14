@@ -1,8 +1,8 @@
 import type { WishlistExtrasProps } from '../WishlistExtras/WishlistExtras';
 
 export type ExploreLevel = 'light' | 'normal' | 'wide';
-/** The seed window also bounds Recent (2026-09-10 rework); the feed pages twenty at a time. */
-export interface GenerateSettings { what: 'releases' | 'fans' | 'both'; taste: 0 | 1 | 2; seed: 'all' | '30d' | '90d' }
+/** The seed window also bounds Recent (2026-09-10 rework); the feed pages twenty at a time. 012: three sources, no Both. */
+export interface GenerateSettings { what: 'albums' | 'labels' | 'fans'; taste: 0 | 1 | 2; seed: 'all' | '30d' | '90d' }
 export interface Accent { ochre: string; ochreLight: string; passband: string; passbandSoft: string; hairline: string; ruleOchre: string }
 
 export interface RecCardProps {
@@ -82,7 +82,6 @@ export interface BuiltInfo {
   /** "Built 30 min ago from 7,975 fans and 1,030 releases · Balanced · whole collection" */
   line: string;
   fans: number; early?: boolean; earlyFans?: number;
-  score: { heldOut: number; recovered: number; k: number } | null;
 }
 export interface RecommendFeedProps {
   cards: Array<RecCardProps | FanCardProps>;

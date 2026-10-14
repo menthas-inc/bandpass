@@ -63,6 +63,9 @@ describe("options: Exploration (009 AC-3a)", () => {
     expect(screen.getByText(/^5,000 fans/)).toBeTruthy();
     expect(screen.getByText(/^1,000 fans/)).toBeTruthy();
     expect(screen.getByText(/^15,000 fans/)).toBeTruthy();
+    // 012: the hop keeps follow lists only, and Normal and Wide give a fifth of the cap to exploration fans.
+    expect(screen.getByText("5,000 fans, 15 buyers per item, the follow lists of fans sharing 3 or more, a fifth of them read for breadth")).toBeTruthy();
+    expect(screen.getByText("1,000 fans, 5 buyers per item, no follow lists")).toBeTruthy();
     fireEvent.click(screen.getByRole("radio", { name: /^Wide/ }));
     await waitFor(async () => expect((await getSettings()).recommendExplore).toBe("wide"));
     cleanup();

@@ -5,14 +5,14 @@
 import * as z from "zod/mini";
 import { browser } from "wxt/browser";
 import { SCHEDULER } from "../scheduler/config";
-import { GenerateSettingsSchema, StoryKey as Key, ReasonSchema } from "../messages";
+import { GenerateSettingsSchema, ModelScoreSchema, StoryKey as Key, ReasonSchema } from "../messages";
 import type { PassCursor, RateLimitEvent } from "./pass";
 
 const Id = z.number().check(z.int(), z.minimum(0));
 const Slug = z.string().check(z.regex(/^[a-z0-9_.-]{1,64}$/i));
 
 // ---- the pass cursor ----
-const CursorSchema = z.object({ phase: z.union([z.literal("buyers"), z.literal("fans"), z.literal("followed"), z.literal("bands"), z.literal("refresh")]), engaged: z.array(Key).check(z.maxLength(500)), followedDone: z.array(Id).check(z.maxLength(20_000)), bandsDone: z.optional(z.array(Id).check(z.maxLength(2_000))), takenPerItem: z.record(z.string(), Id), startedAt: z.number(), lastTickAt: z.number() });
+const CursorSchema = z.object({ phase: z.union([z.literal("buyers"), z.literal("fans"), z.literal("followed"), z.literal("bands"), z.literal("refresh")]), engaged: z.array(Key).check(z.maxLength(500)), followedDone: z.array(Id).check(z.maxLength(20_000)), bandsDone: z.optional(z.array(Id).check(z.maxLength(2_000))), takenPerItem: z.record(z.string(), Id), startedAt: z.number(), lastTickAt: z.number(), /** 012 */ ownAt: z.optional(z.number()), ownToken: z.optional(z.nullable(z.string().check(z.maxLength(200)))) });
 const CURSOR = (fanId: number) => `recommend:pass:${fanId}`;
 export async function readCursor(fanId: number): Promise<PassCursor | null> {
   try { const p = CursorSchema.safeParse((await browser.storage.local.get(CURSOR(fanId)))[CURSOR(fanId)]); return p.success ? p.data : null; } catch { return null; }
@@ -55,9 +55,10 @@ export async function clearNegatives(fanId: number): Promise<void> { await brows
 
 // ---- the result ----
 export const ResultSchema = z.object({
-  v: z.union([z.literal(1), z.literal(2)]), generatedAt: z.number(), settings: GenerateSettingsSchema,
+  // 012: v3, the learned model's score; an older record reads as absent and the tab builds on open.
+  v: z.literal(3), generatedAt: z.number(), settings: GenerateSettingsSchema,
   graph: z.object({ fans: Id, items: Id, /** Buyer lists the model walked over (009, second look). */ lists: z.optional(Id), extendedAt: z.number(), /** 010: cached discographies and distinct labels known. */ bands: z.optional(Id), labels: z.optional(Id) }),
-  score: z.nullable(z.object({ heldOut: Id, recovered: Id, k: Id, /** 010: the walk on the same hold-out. */ walk: z.optional(z.object({ heldOut: Id, recovered: Id, k: Id })) })),
+  score: z.nullable(ModelScoreSchema),
   releases: z.array(z.object({ key: Key, score: z.number(), neighbours: Id, shared: Id, /** 010 */ bandId: z.optional(Id), reason: z.optional(ReasonSchema), /** The item's catalogue fields from the graph, so a card draws without a call (AC-6); absent when the item store had none. */ item: z.optional(z.object({ type: z.union([z.literal("a"), z.literal("t")]), id: Id, bandId: Id, artId: Id, title: z.string().check(z.maxLength(400)), artist: z.string().check(z.maxLength(400)), supporters: Id, /** 010: from a band's discography, no release call yet: buyability unknown. */ source: z.optional(z.literal("band")), /** 010: a future date gets no buyer list. */ releasedAt: z.optional(z.number()) })) })).check(z.maxLength(200)),
   fans: z.array(z.object({ fanId: Id, slug: z.optional(Slug), /** The fan's photo id from the graph (2026-09-10 night). */ imageId: z.optional(Id), score: z.number(), shared: Id, total: z.optional(Id), unowned: Id, /** 010: of the person's labels and bands, how many the fan buys from. */ labels: z.optional(Id), bands: z.optional(Id), /** The fan's page items with their catalogue fields, the person card's run. */ items: z.array(z.object({ key: Key, type: z.union([z.literal("a"), z.literal("t")]), id: Id, bandId: Id, artId: Id, title: z.string().check(z.maxLength(400)), artist: z.string().check(z.maxLength(400)) })).check(z.maxLength(20)) })).check(z.maxLength(100)),
 });
