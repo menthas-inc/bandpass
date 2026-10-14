@@ -1,5 +1,5 @@
 import { BP, numeric } from '../theme.js';
-import { IconPlay, IconPause, IconMark } from '../Glyphs/Glyphs.jsx';
+import { IconPlay, IconPause, IconMark, IconHeadphones } from '../Glyphs/Glyphs.jsx';
 
 const chipVisual = {
   display: 'flex', alignItems: 'center', gap: 6,
@@ -78,6 +78,25 @@ export function NowPlaying({ playing = true, inline = false, corner = 'top-left'
 /* Tier 3 — Bandpass's state drawn over Bandcamp's own play control on the art while the
    card is in the player: the host's glyph would otherwise keep showing "play" for a track
    that is playing. Sized and placed by the caller to the host control's box. */
+/* The art's own play control where the host draws none (011, the band page: the art is Bandcamp's link to the album page).
+   The cover's square, at the art's bottom left, a real button named for the release. Always in the tab order; drawn when
+   `revealed` (the card is hovered, holds focus, or the pointer is coarse) and transparent otherwise, so focus reveals it. */
+export function ArtPlay({ label = 'Play', revealed = false, onClick }) {
+  const [focus, setFocus] = React.useState(false);
+  const shown = revealed || focus;
+  return (
+    <button type="button" onClick={onClick} aria-label={label} title={label}
+      onFocus={() => setFocus(true)} onBlur={() => setFocus(false)}
+      style={{
+        position: 'absolute', left: 0, bottom: 0, minWidth: 44, minHeight: 44, padding: 0, margin: 0, border: 0,
+        display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', pointerEvents: 'auto',
+        background: BP.ochreLight, color: BP.ink, opacity: shown ? 1 : 0,
+        boxShadow: focus ? `inset 0 0 0 2px ${BP.ink}` : 'none',
+      }}>
+      <IconPlay size={14} />
+    </button>
+  );
+}
 export function PlayCover({ playing = true, box = { left: 0, bottom: 0, width: 57, height: 57 } }) {
   return (
     <div aria-hidden="true" style={{ position: 'absolute', left: box.left, bottom: box.bottom, width: box.width, height: box.height, display: 'flex', alignItems: 'center', justifyContent: 'center', background: BP.ochreLight, color: BP.ink, pointerEvents: 'none' }}>
@@ -138,6 +157,18 @@ export function FollowedNote({ following, label = 'more you follow' }) {
 
 /* Tier 3 — how much release is behind the one track the story shows.
    Renders nothing under two tracks, so it can be dropped into every card. */
+/* Tier 3 — the person has heard this release (011, 2026-10-14): a bare ink chip with the headphones glyph in paper, no text,
+   named "Heard". The same chip on every card surface, always the left end of the art's top row: heard, then the playing chip
+   or the track count; the supporters chip at the right end. Inert to the pointer. */
+export function HeardChip({ inline = false, corner = 'top-left' }) {
+  const pos = corner === 'top-right' ? { top: 0, right: 0 } : { top: 0, left: 0 };
+  return (
+    <div role="img" aria-label="Heard" style={{ ...place(inline, pos), padding: '5px 6px', color: BP.paper, pointerEvents: 'none' }}>
+      <IconHeadphones size={12} />
+    </div>
+  );
+}
+
 export function TrackCount({ count, itemType = 'album', corner = 'top-left', inline = false, onClick }) {
   if (itemType !== 'album' || !count || count < 2) return null;
   const pos = corner === 'top-right' ? { top: 0, right: 0 } : { top: 0, left: 0 };

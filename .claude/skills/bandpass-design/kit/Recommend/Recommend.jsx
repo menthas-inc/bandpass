@@ -1,7 +1,7 @@
 import { BP, HOST, micro, accent, setAccent, fmtPrice } from '../theme.js';
 import { IconPlay, IconPause, IconHeart, IconCart, IconAlbum, IconOwned } from '../Glyphs/Glyphs.jsx';
 import { WishlistExtras } from '../WishlistExtras/WishlistExtras.jsx';
-import { SupportersNote } from '../FeedMarks/FeedMarks.jsx';
+import { SupportersNote, HeardChip } from '../FeedMarks/FeedMarks.jsx';
 import { PricePicker } from '../PricePicker/PricePicker.jsx';
 
 /* 009 Recommendations (2026-09-10 rework): the recommendations feed that replaces Bandcamp's
@@ -181,7 +181,7 @@ const NO_CART = 'unpurchasable';
    the host's type, "supported by" on the right with our note (count and reason) and the first supporters' thumbs,
    the host's actions row (buy now, the heart and wishlist, Not for me), the track list under the art where the
    host's tracklist goes once the release lands, and the tags in the footer as the host draws them. */
-export function RecCard({ title, artist, artUrl, itemUrl, artistUrl, avatarUrl, follow, reason, supporters, thumbs, tags, track, askPrice = false, playing = false, wishlisted = false, wishlistBusy = false, extras, footer, story = 'fans', onPlay, onWishlist, onNotForMe }) {
+export function RecCard({ title, artist, artUrl, itemUrl, artistUrl, avatarUrl, follow, reason, supporters, thumbs, tags, track, askPrice = false, playing = false, heard = false, wishlisted = false, wishlistBusy = false, extras, footer, story = 'fans', onPlay, onWishlist, onNotForMe }) {
   /* 010: the story line follows the source. A card only tags back draws no supporters note and no thumbs: no fan is counted. */
   const taste = story === 'taste';
   const titleNode = <div style={{ font: HOST.item, color: HOST.cardText, marginBottom: 2 }}>{title}</div>;
@@ -196,6 +196,8 @@ export function RecCard({ title, artist, artUrl, itemUrl, artistUrl, avatarUrl, 
           <div style={{ position: 'relative', width: HOST.art, height: HOST.art, marginBottom: HOST.artGap, background: BP.rule, outline: `1px solid ${HOST.artOutline}`, outlineOffset: -1 }}>
             {artUrl ? <img src={artUrl} alt="" style={{ display: 'block', width: '100%', height: '100%', objectFit: 'cover' }} /> : null}
             <PlayOnArt playing={playing} onPlay={onPlay} />
+            {/* 011: the heard chip, the left end of the art's top row as on every card surface. */}
+            {heard ? <HeardChip /> : null}
           </div>
           <div style={{ width: HOST.art }}>
             {itemUrl ? <a href={itemUrl} target="_blank" rel="noopener noreferrer" style={{ color: HOST.cardText, textDecoration: 'none' }}>{titleNode}</a> : titleNode}

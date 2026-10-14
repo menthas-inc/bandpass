@@ -25,6 +25,7 @@ import { CartFlow } from "../player/cartFlow";
 import type { PlayerView } from "../messages";
 import { getSettings, onSettingsChanged, type Settings } from "../storage/settings";
 import { queueNote } from "./queueNote";
+import { watchHeard } from "../feed/heardStore";
 import { startEnrichment, type CardTracks } from "./enrichment";
 import { startCards, type CardView, type CartState } from "./cards";
 
@@ -93,6 +94,10 @@ export function startFanPage(doc: Document, settings: Pick<Settings, "enabled" |
     const at = schedulerState.queue.findIndex((t) => taskKey(t) === key);
     return queueNote(schedulerStatus(schedulerState, Date.now()), at < 0 ? null : at);
   };
+
+  // ---- heard (011): the play-only record, followed live ----
+  const heard = watchHeard(fanId, () => refreshAll());
+  cleanups.push(() => heard.stop());
 
   // ---- cart ----
   const cart = new CartFlow({ fanId, doc });
@@ -262,6 +267,7 @@ export function startFanPage(doc: Document, settings: Pick<Settings, "enabled" |
       supporters: card.supportersFromLine ?? (item && item.supporters >= 0 ? item.supporters : null),
       artist: card.artist, artistUrl: artistUrl(card, item?.subdomain), label: st.label, albumTitle: card.title,
       collectorsOpen: collectorsOpen(card),
+      heard: heard.has(card.key),
     };
   };
   // ---- mounts ----

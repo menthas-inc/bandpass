@@ -16,3 +16,5 @@ export declare function Glyphs(): null;
 export declare function IconAlbum(props: { size?: number }): JSX.Element;
 /** A check in the album glyph's frame, announced "You own this" (2026-09-15 night). */
 export declare function IconOwned(props: { size?: number }): JSX.Element;
+/** Headphones in the 16 box, decorative (`aria-hidden`): the heard chip's glyph (011, 2026-10-14). */
+export declare function IconHeadphones(props: { size?: number }): JSX.Element;

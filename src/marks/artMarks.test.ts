@@ -117,6 +117,26 @@ describe("art marks (003 AC-12, AC-14)", () => {
     stop();
     expect(document.querySelectorAll(`${MARKS_HOST_SELECTOR}, ${NOTE_HOST_SELECTOR}`).length).toBe(0);
   });
+  it("011: a heard story carries the heard chip first in the art's row, before the track count; a heard story with nothing else still gets it; a change repaints", async () => {
+    releases.set(`a${ids[0]}`, rel(Number(ids[0]), 9));
+    releases.set(`a${ids[1]}`, rel(Number(ids[1]), 1));
+    const heard = new Set([`a${ids[0]}`]);
+    let changed: () => void = () => undefined;
+    const stop = startArtMarks(document, { ...deps, heard: (k) => heard.has(k), onHeardChange: (cb) => { changed = cb; return () => undefined; } });
+    await new Promise((r) => setTimeout(r, 0));
+    let hosts = document.querySelectorAll<HTMLElement>(MARKS_HOST_SELECTOR);
+    expect(hosts.length).toBe(1);
+    const chip = markShadow(hosts[0]!)!.querySelector<HTMLElement>("[aria-label='Heard']")!;
+    expect(chip).not.toBeNull();
+    expect(chip.nextElementSibling!.textContent).toBe("9 tracks");
+    heard.add(`a${ids[1]}`);
+    changed();
+    await new Promise((r) => setTimeout(r, 0));
+    hosts = document.querySelectorAll<HTMLElement>(MARKS_HOST_SELECTOR);
+    expect(hosts.length).toBe(2);
+    expect(Array.from(hosts).every((h) => markShadow(h)!.querySelector("[aria-label='Heard']"))).toBe(true);
+    stop();
+  });
   it("covers Bandcamp's play control and shows the playing chip on the card in the player", async () => {
     const key = `t${document.querySelectorAll<HTMLElement>("ol#story-list > li.story > .story-innards")[1]!.dataset.tralbumid}`;
     deps.playing = () => ({ current: { storyKey: key, trackId: 1, albumId: 0 }, playing: true });

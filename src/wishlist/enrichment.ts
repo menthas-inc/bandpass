@@ -12,11 +12,13 @@ import { taskKey, type Task } from "../scheduler/queue";
 export interface CardTracks {
   /** The release's label as the cache has it, for "on <label>". */
   label?: string;
-  tracks: Array<{ id: number; n: number; title: string; duration: number; price?: number }>;
+  tracks: Array<{ id: number; n: number; title: string; duration: number; price?: number; streamable?: false }>;
   trackCount?: number;
   price?: number;
   currency?: string;
   purchasable?: boolean;
+  /** 011: the release is a preorder (the release call says so). */
+  preorder?: true;
   setPrice?: boolean;
   status: "loading" | "loaded" | "capped" | "failed" | "idle";
 }
@@ -184,13 +186,14 @@ export function startEnrichment(deps: EnrichmentDeps): EnrichmentHandle {
     const e = entries.get(card.key);
     if (e?.status === "loaded" && e.release) {
       return {
-        tracks: e.release.tracks.map((t) => ({ id: t.id, n: t.num, title: t.title, duration: t.duration, ...(t.price !== undefined ? { price: t.price } : {}) })),
+        tracks: e.release.tracks.map((t) => ({ id: t.id, n: t.num, title: t.title, duration: t.duration, ...(t.price !== undefined ? { price: t.price } : {}), ...(t.streamable === false ? { streamable: false as const } : {}) })),
         trackCount: e.release.trackCount,
         ...(e.release.label ? { label: e.release.label } : {}),
         ...(e.release.price !== undefined ? { price: e.release.price } : {}),
         ...(e.release.currency !== undefined ? { currency: e.release.currency } : {}),
         ...(e.release.purchasable !== undefined ? { purchasable: e.release.purchasable } : {}),
         ...(e.release.setPrice !== undefined ? { setPrice: e.release.setPrice } : {}),
+        ...(e.release.preorder ? { preorder: true as const } : {}),
         status: "loaded",
       };
     }

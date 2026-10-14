@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { SCHEDULER } from "../scheduler/config";
-import { markHeard, onHeardChanged, readHeard, seedHeard } from "./heardStore";
+import { markHeard, onHeardChanged, readHeard, seedHeard, watchHeard } from "./heardStore";
 
 describe("heard store (011)", () => {
   beforeEach(() => fakeBrowser.reset());
@@ -49,4 +49,20 @@ describe("heard store (011)", () => {
     expect(await seedHeard(1, ["t3"], 10)).toBe(false);
     expect(await readHeard(1)).toEqual({ t1: 50, a2: 10 });
   });
+  it("watchHeard answers has(key) from one read, follows changes, calls back, and stops", async () => {
+    await markHeard(1, ["a1"], 1);
+    const cb = vi.fn();
+    const w = watchHeard(1, cb);
+    expect(w.has("a1")).toBe(false); // nothing until the first read lands
+    await vi.waitFor(() => expect(w.has("a1")).toBe(true));
+    expect(cb).toHaveBeenCalledTimes(1);
+    await markHeard(1, ["t2"], 2);
+    await vi.waitFor(() => expect(w.has("t2")).toBe(true));
+    w.stop();
+    await markHeard(1, ["t3"], 3);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(w.has("t3")).toBe(false);
+    expect(watchHeard(0, cb).has("a1")).toBe(false);
+  });
 });
+

@@ -16,6 +16,8 @@ const fixture = readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/
 const NOW = 1_757_500_000_000;
 const settings = (over: Partial<{ recommend: boolean }> = {}) => ({ enabled: true, background: true, recommend: true, recommendExplore: "normal" as const, ...over });
 const rel = (n: number) => ({ key: `a${n}`, score: 1 / n, neighbours: 3, shared: 2, item: { type: "a", id: n, bandId: 10 + n, artId: 100 + n, title: `Title ${n}`, artist: "Arc", supporters: 20 } });
+const heardKeys = new Set<string>();
+let heardCb: (() => void) | null = null;
 const result = (releases = 30, fans = 3) => ({
   v: 1, generatedAt: NOW - 7_200_000, settings: { what: "both", taste: 1, seed: "all" },
   graph: { fans: 1_240, items: 9_800, extendedAt: NOW - 3_600_000 }, score: { heldOut: 100, recovered: 23, k: 100 },
@@ -59,11 +61,12 @@ describe("startRecommend", () => {
       client: { generate: (fanId, s) => { generated.push([fanId, s]); }, cancel: () => undefined, onState: (cb) => { states.push(cb); return () => undefined; }, read: async () => ({ type: "graph", requestId: 1, counts: { fans: 1_240, items: 9_800 } }), openOptions: () => undefined },
       announce: (t) => { announced.push(t.replace(/\u200B/g, "")); }, onRailChange: () => undefined, collecting: () => null, onCollecting: () => () => undefined,
       seen: async () => ({ a3: 1 }), onSeenChanged: () => () => undefined,
+      heard: (k) => heardKeys.has(k), onHeardChange: (cb) => { heardCb = cb; return () => { heardCb = null; }; },
       observe: (_el, cb) => { sentinelCb = cb; return () => { sentinelCb = null; }; },
     };
     handle = null;
   });
-  afterEach(() => { handle?.stop(); document.body.innerHTML = ""; });
+  afterEach(() => { handle?.stop(); document.body.innerHTML = ""; heardKeys.clear(); });
   const host = () => document.querySelector<HTMLElement>(BLOCK_HOST_SELECTOR);
   const list = () => document.querySelector<HTMLElement>("ol#story-list")!;
   const root = () => handle!.root()!;
@@ -72,6 +75,14 @@ describe("startRecommend", () => {
   /** The text of the smallest block around a control that names a card. */
   const around = (el: Element): string => { let e: Element | null = el; while (e && !/Title \d|Fan pick/.test(e.textContent ?? "")) e = e.parentElement; return e?.textContent ?? ""; };
 
+  it("011: a release the person has heard carries the heard chip on its art; a change repaints", async () => {
+    heardKeys.add("a1");
+    handle = startRecommend(deps);
+    await waitFor(() => expect(text()).toContain("Title 1"));
+    expect(root().querySelectorAll("[aria-label='Heard']").length).toBe(1);
+    heardKeys.add("a2"); heardCb?.();
+    await waitFor(() => expect(root().querySelectorAll("[aria-label='Heard']").length).toBe(2));
+  });
   it("a card's reason agrees in number: one fan owns, two fans own (usability run 3, 2026-09-14)", () => {
     expect(reasonFor(1, 9)).toBe("1 fan who owns 9 of yours");
     expect(reasonFor(2, 1)).toBe("2 fans who own 1 of yours");

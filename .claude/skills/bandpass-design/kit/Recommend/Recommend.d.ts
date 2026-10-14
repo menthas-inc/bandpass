@@ -15,6 +15,8 @@ export interface RecCardProps {
   story?: 'fans' | 'taste';
   supporters?: number;
   playing?: boolean; wishlisted?: boolean; wishlistBusy?: boolean;
+  /** 011: the person has heard this release: the heard chip at the art's top left. */
+  heard?: boolean;
   /** The track list under the art for an album, composed from kit/WishlistExtras (tracks load on dwell; `loading`, `note`;
       `onBuyTrack` and `trackStates` for its per-track adds). Its own artist line and cart row are not drawn. Omit for a track. */
   extras?: WishlistExtrasProps;

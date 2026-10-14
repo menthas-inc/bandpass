@@ -22,6 +22,10 @@ export interface StoryBadgeProps {
 export declare function StoryBadge(props: StoryBadgeProps): JSX.Element | null;
 
 export interface NowPlayingProps { playing?: boolean; inline?: boolean; corner?: 'top-left' | 'top-right' }
+export interface ArtPlayProps { label?: string; revealed?: boolean; onClick?: () => void }
+/** 011: the art's play control where the host draws none (the band page): the cover's 44 px ochre-light square with the play
+    glyph at the art's bottom left, a real button named `label`. Always focusable; drawn when `revealed` or focused. */
+export declare function ArtPlay(props: ArtPlayProps): JSX.Element;
 export interface PlayCoverProps { playing?: boolean; box?: { left: number; bottom: number; width: number; height: number } }
 /** Bandpass's play state drawn over Bandcamp's own play control while the card is in the player. */
 export declare function PlayCover(props: PlayCoverProps): JSX.Element;
@@ -42,6 +46,15 @@ export interface FollowedNoteProps {
 }
 /** Mounts under Bandcamp's "supported by" block, beside the art. */
 export declare function FollowedNote(props: FollowedNoteProps): JSX.Element | null;
+
+export interface HeardChipProps {
+  /** Static position, for a host that lays the chips out as one row (heard first). */
+  inline?: boolean;
+  corner?: 'top-left' | 'top-right';
+}
+/** The person has heard this release (011): a bare ink chip with the headphones glyph, no text, `role="img"` named "Heard",
+    inert to the pointer. Always the left end of the art's top row on every card surface. */
+export declare function HeardChip(props: HeardChipProps): JSX.Element;
 
 export interface TrackCountProps {
   /** Tracks on the release. Renders nothing under two. */

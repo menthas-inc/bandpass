@@ -10,6 +10,8 @@ import { EXTRAS_HOST_SELECTOR } from "../wishlist/cards";
 import { findResultsContainer } from "../host/discover";
 import { PAGE_STATE } from "../messages";
 import { handlePageState, HANDOVER_EVENT, startBandpass, type Controller } from "./run";
+import { bandPage } from "./bandPage";
+import { ART_HOST_SELECTOR } from "../wishlist/cards";
 
 const fixture = readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/feed.html"), "utf8");
 const FEED = new URL("https://bandcamp.com/examplefan/feed");
@@ -271,6 +273,43 @@ describe("the discover page (007 B4)", () => {
     document.getElementById("DiscoverApp")!.removeAttribute("data-blob");
     d = await startBandpass(document, DISCOVER, getURL, { pages: ALL_PAGES });
     expect(focusedStyle()).toBe("");
+  });
+});
+
+describe("a band's own page (011 A9)", () => {
+  const band = readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/bandpage.html"), "utf8");
+  const album = readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/bandpage-album.html"), "utf8");
+  const strip = (html: string) => html.replace(/^<!--[\s\S]*?-->\s*<html>/, "").replace(/<\/html>\s*$/, "");
+  let c: Controller | undefined;
+  beforeEach(async () => {
+    fakeBrowser.reset();
+    await fakeBrowser.storage.local.set({ session: { id: "s1", startedAt: 1 } });
+    vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+    vi.stubGlobal("IntersectionObserver", class { cb: (e: unknown[]) => void; constructor(cb: (e: unknown[]) => void) { this.cb = cb; } observe(el: Element) { this.cb([{ target: el, isIntersecting: true, intersectionRatio: 1 }]); } unobserve() {} disconnect() {} });
+  });
+  afterEach(() => { c?.stop(); c = undefined; document.documentElement.innerHTML = "<head></head><body></body>"; });
+
+  it("treats a subdomain's grid, follows the switch, starts no collection pass, and answers 'bandcamp'", async () => {
+    document.documentElement.innerHTML = strip(band);
+    const startCollecting = vi.fn(() => ({ stop: () => undefined, running: () => false }));
+    c = await startBandpass(document, new URL("https://robsoulrecordings.bandcamp.com/music"), getURL, { pages: [bandPage], startCollecting });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(document.querySelectorAll(ART_HOST_SELECTOR).length).toBe(3);
+    expect(startCollecting).not.toHaveBeenCalled();
+    expect(c.state()).toEqual({ kind: "bandcamp" });
+    await setEnabled(false);
+    expect(document.querySelectorAll("[data-bandpass]").length).toBe(0);
+  });
+  it("on a release's own page only the watcher runs, and it marks what Bandcamp's player plays as heard", async () => {
+    document.documentElement.innerHTML = strip(album);
+    c = await startBandpass(document, new URL("https://jialing.bandcamp.com/album/formosa"), getURL, { pages: [bandPage] });
+    expect(document.querySelectorAll("[data-bandpass]").length).toBe(0);
+    const a = document.querySelector<HTMLAudioElement>("body > audio")!;
+    for (const t of [0, 1.5, 3.3]) { Object.defineProperty(a, "currentTime", { configurable: true, value: t }); a.dispatchEvent(new Event("timeupdate")); }
+    await vi.waitFor(async () => {
+      const rec = (await fakeBrowser.storage.local.get("heard:99"))["heard:99"] as { keys: Record<string, number> } | undefined;
+      expect(Object.keys(rec?.keys ?? {}).sort()).toEqual(["a2103265278", "t1245141080"]);
+    });
   });
 });
 

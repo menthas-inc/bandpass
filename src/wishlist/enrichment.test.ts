@@ -139,6 +139,27 @@ describe("enrichment controller (005 D3, AC-3)", () => {
     h.stop();
   });
 
+  it("carries a release's preorder flag to the card (011 AC-12)", async () => {
+    releases.set("a202", { ...release("a", 202), preorder: true });
+    const h = startEnrichment(deps);
+    const card = makeCard("a", 202);
+    h.observe(card);
+    ioCallbacks[0]!([{ target: card.li, isIntersecting: true }]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.stateFor(card).preorder).toBe(true);
+    h.stop();
+  });
+  it("carries a track's not-streamable flag to the card (011 AC-5)", async () => {
+    const r = release("a", 201);
+    releases.set("a201", { ...r, tracks: [r.tracks[0]!, { ...r.tracks[1]!, streamable: false as const }] });
+    const h = startEnrichment(deps);
+    const card = makeCard("a", 201);
+    h.observe(card);
+    ioCallbacks[0]!([{ target: card.li, isIntersecting: true }]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.stateFor(card).tracks.map((t) => t.streamable)).toEqual([undefined, false]);
+    h.stop();
+  });
   it("a stale cached release (an older projection, from an older bundle in another tab) loads at once, with its tracks, and asks for one background refresh, never twice (2026-09-09)", async () => {
     releases.set("a201", { ...release("a", 201), stale: true } as Release);
     const h = startEnrichment(deps);

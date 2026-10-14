@@ -54,6 +54,10 @@ describe("releaseCache", () => {
     expect(back?.stale).toBe(true);
     expect(back?.tracks.length).toBe(3);
   });
+  it("keeps the preorder flag (011)", async () => {
+    await putRelease({ ...rel(15), preorder: true }, 1_000);
+    expect((await getRelease("a15", 2_000))?.preorder).toBe(true);
+  });
   it("keeps a track's not-streamable flag (011)", async () => {
     const r = rel(14);
     await putRelease({ ...r, tracks: r.tracks.map((t, i) => (i === 0 ? { ...t, streamable: false } : t)) }, 1_000);

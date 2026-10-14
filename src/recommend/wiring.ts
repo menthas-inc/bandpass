@@ -68,6 +68,8 @@ export interface RecommendDeps {
   /** 010: the bands the person follows as the page knows them, for Generate. */
   followedBands?(): number[];
   seen(): Promise<Seen>; onSeenChanged(cb: (s: Seen) => void): () => void;
+  /** 011: the person has heard this release (the play-only record); `onHeardChange` fires when it changes. */
+  heard?(key: string): boolean; onHeardChange?(cb: () => void): () => void;
   /** An IntersectionObserver factory, for tests. */
   observe?(el: Element, cb: () => void): () => void;
 }
@@ -245,7 +247,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
       kind: "release", id: r.key, title: card.title || "Loading the details", artist: card.artist, artUrl: i.artId ? artUrl(i.artId, 5) ?? null : rel?.artId ? artUrl(rel.artId, 5) ?? null : null, itemUrl: rel?.pageUrl ?? d.releaseUrl?.(r.key) ?? null, artistUrl: rel?.pageUrl ? bandUrl(rel.pageUrl) ?? null : null,
       reason: r.reason ? reasonText(r.reason) : reasonFor(r.neighbours, r.shared), story: r.reason?.form === "tags" || (r.reason && r.reason.form !== "walk" && r.reason.fans === 0) ? "taste" as const : "fans" as const, supporters: i.supporters,
       ...(thumbs ? { thumbs } : {}), ...(tags ? { tags } : {}), ...(track ? { track } : {}), ...(rel?.bandImageId ? { avatarUrl: avatarUrl(rel.bandImageId) ?? null } : {}), ...(follow ? { follow } : {}), askPrice: !(settings?.buyAtMinimum ?? true) && !rel?.setPrice,
-      playing: isPlaying(r.key), wishlisted: wishlisted.has(r.key), wishlistBusy: wishBusy.has(r.key),
+      playing: isPlaying(r.key), heard: d.heard?.(r.key) ?? false, wishlisted: wishlisted.has(r.key), wishlistBusy: wishBusy.has(r.key),
       extras,
       onPlay: () => { if (!isPlaying(r.key) && !rel) { askReleases(); announce("Loading the tracks"); return; } pressPlay(r.key, () => { void d.play(card, cards()).catch(() => undefined); }); },
       onWishlist: (on) => { const item = wishItem(r); if (!item || wishBusy.has(r.key)) return; wishBusy.add(r.key); render(); void d.wishlist(item, on).then((res) => { if (res.ok) { if (on) wishlisted.add(r.key); else wishlisted.delete(r.key); } else announce("Could not change the wishlist. Try again"); }).catch(() => undefined).finally(() => { wishBusy.delete(r.key); render(); }); },
@@ -519,6 +521,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   { const t = setInterval(refreshDriver, 60_000); cleanups.push(() => clearInterval(t)); }
   { const t = setInterval(() => { if (recsActive()) refreshStatus(); }, 3_000); cleanups.push(() => clearInterval(t)); }
   cleanups.push(d.onSeenChanged((s) => { seen = s; render(); }));
+  if (d.onHeardChange) cleanups.push(d.onHeardChange(() => render()));
   if (d.onPlayingChange) cleanups.push(d.onPlayingChange(() => { if (pendingPlay && playsCard(d.playing(), pendingPlay.key)) clearPending(); render(); }));
   if (d.onReleasesChanged) cleanups.push(d.onReleasesChanged(() => { void loadReleases(); }));
   cleanups.push(d.onThumbsChanged(() => render()));

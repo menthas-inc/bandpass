@@ -6,6 +6,9 @@ export interface WishlistTrack {
   duration?: number;
   /** Minimum for this track, from tralbum_details. Used on the per-track buy control. */
   price?: number;
+  /** False when Bandcamp streams no audio for it (011): the row is faded to 40 %, named "<title> can't be played",
+      aria-disabled, with no hover fill, and its press does nothing; its buy stays. Absent means playable. */
+  streamable?: boolean;
 }
 export interface WishlistExtrasProps {
   artist?: string;
@@ -27,8 +30,10 @@ export interface WishlistExtrasProps {
   /** Per-track cart state, keyed by track id. 'none' hides that row's buy control. */
   trackStates?: Record<string, 'idle' | 'pending' | 'incart' | 'none'>;
   playingTrackId?: number | string;
-  /** The track list's cap, not its height: a short list is as tall as its tracks (2026-09-10 night). */
+  /** The track list's cap, not its height: a short list is as tall as its tracks (2026-09-10 night). 130 by default, 104 when `narrow`. */
   listHeight?: number;
+  /** A card under 200 px wide (011, the band page's 168 px cards): the row's end slot 40 px, the list 104 px, "View cart" free to wrap. */
+  narrow?: boolean;
   /** The release call has not landed yet. */
   loading?: boolean;
   /** The pointer is coarse (touch): the per-track buy is always revealed, never only on

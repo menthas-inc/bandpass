@@ -59,6 +59,13 @@ describe("release projection", () => {
     const r = projectRelease(raw);
     expect(r.ok && JSON.stringify(r.value)).not.toContain("bcbits");
   });
+  it("says a preorder is one, and says nothing otherwise (011 AC-12)", () => {
+    const pre = projectRelease({ ...td, is_preorder: true });
+    const now = projectRelease({ ...td, is_preorder: false });
+    if (!pre.ok || !now.ok) throw new Error("no");
+    expect(pre.value.preorder).toBe(true);
+    expect("preorder" in now.value).toBe(false);
+  });
   it("marks a track Bandcamp does not stream, and only that one (011 AC-5)", () => {
     const raw = { ...td, tracks: td.tracks.map((t: object, i: number) => (i === 1 ? { ...t, is_streamable: false } : t)) };
     const r = projectRelease(raw);

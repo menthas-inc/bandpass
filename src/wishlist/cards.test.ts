@@ -5,7 +5,7 @@
 // allows.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GridCard } from "../host/fanpage";
-import { ART_HOST_SELECTOR, EXTRAS_HOST_SELECTOR, startCards, type CardsDeps, type CardView } from "./cards";
+import { ART_HOST_SELECTOR, EXTRAS_HOST_SELECTOR, cardShadow, startCards, type CardsDeps, type CardView } from "./cards";
 
 let seq = 0;
 function makeCard(): GridCard {
@@ -298,6 +298,69 @@ describe("startCards (005 D2)", () => {
     expect(host.shadowRoot!.textContent).toContain("Paused · retrying in 5 min");
     const link = host.shadowRoot!.querySelector("a") as HTMLAnchorElement;
     expect(link.style.color).toBe("rgb(255, 255, 255)");
+    h.stop();
+  });
+
+  // ---- 011 ----
+  const artShadow = (card: GridCard) => cardShadow(card.art!.querySelector<HTMLElement>(ART_HOST_SELECTOR)!)!;
+  const extrasShadow = (card: GridCard) => cardShadow(card.details.querySelector<HTMLElement>(EXTRAS_HOST_SELECTOR)!)!;
+
+  it("011: a heard card carries the heard chip at the left of the art's top row; the supporters chip sits at the right; no chip when not heard", () => {
+    const a = makeCard(); const b = makeCard();
+    cardList = [a, b];
+    viewFor.set(a.key, view({ heard: true })); viewFor.set(b.key, view({ heard: false }));
+    const h = startCards(deps); h.scan();
+    const chip = artShadow(a).querySelector<HTMLElement>("[role=img][aria-label='Heard']")!;
+    expect(chip).not.toBeNull();
+    const row = chip.parentElement!;
+    expect(row.style.position).toBe("absolute"); expect(row.style.left).toBe("0px"); expect(row.style.top).toBe("0px");
+    expect(row.firstElementChild).toBe(chip);
+    const supporters = artShadow(a).querySelector<HTMLButtonElement>("button[aria-label^='5 supporters']")!;
+    expect(supporters.style.right).toBe("0px");
+    expect(artShadow(b).querySelector("[aria-label='Heard']")).toBeNull();
+    viewFor.set(b.key, view({ heard: true })); h.refresh();
+    expect(artShadow(b).querySelector("[aria-label='Heard']")).not.toBeNull();
+    h.stop();
+  });
+  it("011: a card with a play label gets the art's play control, revealed on hover or focus within the card, pressing it plays through the trust gate; the cover replaces it while the card plays", () => {
+    const card = makeCard(); cardList = [card];
+    viewFor.set(card.key, view({ playLabel: "Play LP", supporters: null }));
+    let trusted = true;
+    const h = startCards({ ...deps, trusted: () => trusted }); h.scan();
+    const btn = () => artShadow(card).querySelector<HTMLButtonElement>("button[aria-label='Play LP']");
+    expect(btn()!.style.opacity).toBe("0");
+    card.li.dispatchEvent(new MouseEvent("mouseenter"));
+    expect(btn()!.style.opacity).toBe("1");
+    card.li.dispatchEvent(new MouseEvent("mouseleave"));
+    expect(btn()!.style.opacity).toBe("0");
+    card.li.dispatchEvent(new FocusEvent("focusin"));
+    expect(btn()!.style.opacity).toBe("1");
+    btn()!.click();
+    expect(deps.onCover).toHaveBeenCalledWith(card);
+    trusted = false; btn()!.click();
+    expect(deps.onCover).toHaveBeenCalledTimes(1);
+    viewFor.set(card.key, view({ playLabel: "Play LP", supporters: null, cover: { playing: true } })); h.refresh();
+    expect(btn()).toBeNull();
+    expect(artShadow(card).querySelector("button[aria-label='Pause']")).not.toBeNull();
+    h.stop();
+    card.li.dispatchEvent(new MouseEvent("mouseenter")); // listeners gone with the card's hosts
+  });
+  it("011: closed roots on request, reachable only through the module's own accessor", () => {
+    const card = makeCard(); cardList = [card];
+    const h = startCards({ ...deps, closed: true }); h.scan();
+    const host = card.art!.querySelector<HTMLElement>(ART_HOST_SELECTOR)!;
+    expect(host.shadowRoot).toBeNull();
+    expect(cardShadow(host)).toBeTruthy();
+    expect(card.details.querySelector<HTMLElement>(EXTRAS_HOST_SELECTOR)!.shadowRoot).toBeNull();
+    h.stop();
+  });
+  it("011: a narrow card draws the narrow list; an unstreamable track reaches the row as such", () => {
+    const card = makeCard(); cardList = [card];
+    viewFor.set(card.key, view({ tracks: [{ id: 1, n: 1, title: "One", duration: 90 }, { id: 2, n: 2, title: "Two", duration: 90, streamable: false }] }));
+    const h = startCards({ ...deps, narrow: () => true }); h.scan();
+    const root = extrasShadow(card);
+    expect(root.querySelector<HTMLElement>("[role=group]")!.style.maxHeight).toBe("104px");
+    expect(root.querySelector("button[aria-label=\"Two can't be played\"]")).not.toBeNull();
     h.stop();
   });
 });

@@ -11,6 +11,8 @@ import { findStoryList, stories } from "../host/feed";
 import { fetchStreams } from "../host/streams";
 import { BAR_HOST_SELECTOR, barShadow } from "../player/bar";
 import { startFeedData, type FeedDataHandles } from "./wiring";
+import { markHeard } from "./heardStore";
+import { MARKS_HOST_SELECTOR, markShadow } from "../marks/artMarks";
 
 const fixture = readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/feed.html"), "utf8");
 const getURL = (p: string) => p;
@@ -147,4 +149,25 @@ describe("startFeedData: the album of a single track (tweak 2026-09-09)", () => 
     await tick(6);
     expect(sr.querySelector("[aria-label='Add to wishlist']")).not.toBeNull();
   });
+  it("011: a story the person has heard carries the heard chip; three seconds of Bandcamp's own player on the feed mark the story heard", async () => {
+    const data = readPageData(document)!;
+    const [first, second] = stories(findStoryList(document)!);
+    await markHeard(data.fanId, [first!.key], 1);
+    handles = startFeedData(document, { enabled: true, background: false }, data, getURL, { trusted: () => true });
+    await vi.waitFor(() => {
+      const host = first!.art!.querySelector<HTMLElement>(MARKS_HOST_SELECTOR);
+      expect(host && markShadow(host)!.querySelector("[aria-label='Heard']")).toBeTruthy();
+    });
+    expect(second!.art!.querySelector(MARKS_HOST_SELECTOR)).toBeNull();
+    // Bandcamp's own player on the second story: its row class says what plays (fan_dash.js), its audio ticks.
+    second!.li.querySelector(".story-innards")!.classList.add("track_play_hilite", "playing");
+    const audio = document.querySelector<HTMLAudioElement>("body > audio") ?? document.body.appendChild(document.createElement("audio"));
+    await new Promise((r) => setTimeout(r, 0));
+    for (const t of [0, 1.5, 3.4]) { Object.defineProperty(audio, "currentTime", { configurable: true, value: t }); audio.dispatchEvent(new Event("timeupdate")); }
+    await vi.waitFor(async () => {
+      const rec = (await fakeBrowser.storage.local.get(`heard:${data.fanId}`))[`heard:${data.fanId}`] as { keys: Record<string, number> };
+      expect(rec.keys[second!.key]).toBeDefined();
+    });
+  });
 });
+

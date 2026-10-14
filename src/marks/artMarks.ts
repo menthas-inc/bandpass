@@ -6,7 +6,7 @@
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
-import { NowPlaying, PlayCover, SupportersNote, TrackCount } from "@kit/FeedMarks/FeedMarks";
+import { HeardChip, NowPlaying, PlayCover, SupportersNote, TrackCount } from "@kit/FeedMarks/FeedMarks";
 import { BP } from "@kit/theme";
 import { findStoryList, observeStories, stories, supporterThumbs, type StoryCard } from "../host/feed";
 import type { Release } from "../host/release";
@@ -46,13 +46,16 @@ export interface ArtMarksDeps {
   /** 009 slice 0: the Fans like you reason for a story key, on the supporters note; `onReasonsChange` fires when the set changes. */
   reason?(key: string): string | undefined;
   onReasonsChange?(cb: () => void): () => void;
+  /** 011: the person has heard this story's release (the play-only record); `onHeardChange` fires when the record changes. */
+  heard?(key: string): boolean;
+  onHeardChange?(cb: () => void): () => void;
 }
 
 function debug(message: string): void {
   if (import.meta.env.DEV) console.debug(`[bandpass] art marks: ${message}`);
 }
 
-interface Marks { trackCount?: number; playing?: boolean; playBox?: { left: number; bottom: number; width: number; height: number } }
+interface Marks { trackCount?: number; playing?: boolean; playBox?: { left: number; bottom: number; width: number; height: number }; heard?: boolean }
 
 export function startArtMarks(doc: Document, deps: ArtMarksDeps): () => void {
   const list = findStoryList(doc);
@@ -112,8 +115,14 @@ export function startArtMarks(doc: Document, deps: ArtMarksDeps): () => void {
     createElement(
       "div",
       { style: { display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 4 } },
-      m.playing !== undefined ? createElement(NowPlaying, { playing: m.playing, inline: true }) : null,
-      m.playing === undefined ? createElement(TrackCount, { count: m.trackCount, itemType: card.type === "a" ? "album" : "track", inline: true }) : null,
+      // 011: one row on every surface, heard at its left end, then the playing chip or the track count.
+      createElement(
+        "div",
+        { style: { display: "flex", alignItems: "flex-start" } },
+        m.heard ? createElement(HeardChip, { inline: true }) : null,
+        m.playing !== undefined ? createElement(NowPlaying, { playing: m.playing, inline: true }) : null,
+        m.playing === undefined ? createElement(TrackCount, { count: m.trackCount, itemType: card.type === "a" ? "album" : "track", inline: true }) : null,
+      ),
     ),
     m.playing !== undefined && m.playBox ? createElement(PlayCover, { playing: m.playing, box: m.playBox }) : null,
   );
@@ -263,8 +272,8 @@ export function startArtMarks(doc: Document, deps: ArtMarksDeps): () => void {
         const supporters = own?.total ?? deps.info.supportersOf(card.key);
         const now = deps.playing?.();
         const playing = now && playsCard(now.current, card.key) ? now.playing : undefined;
-        const marks: Marks = { trackCount: release && release.trackCount >= 2 ? release.trackCount : undefined, playing, playBox: playing !== undefined ? playBox(card) : undefined };
-        if (marks.trackCount === undefined && marks.playing === undefined) unmountKey(card.key + "@" + card.fanId);
+        const marks: Marks = { trackCount: release && release.trackCount >= 2 ? release.trackCount : undefined, playing, playBox: playing !== undefined ? playBox(card) : undefined, ...(deps.heard?.(card.key) ? { heard: true } : {}) };
+        if (marks.trackCount === undefined && marks.playing === undefined && !marks.heard) unmountKey(card.key + "@" + card.fanId);
         else mountFor(card, marks);
         noteFor(card, supporters, following);
         if (followed) arrangeThumbs(card, followed);
@@ -294,6 +303,7 @@ export function startArtMarks(doc: Document, deps: ArtMarksDeps): () => void {
   cleanups.push(deps.onDataChange(onData));
   if (deps.onReasonsChange) cleanups.push(deps.onReasonsChange(() => void scan()));
   if (deps.onPlayingChange) cleanups.push(deps.onPlayingChange(() => void scan()));
+  if (deps.onHeardChange) cleanups.push(deps.onHeardChange(() => void scan()));
   cleanups.push(() => onData.cancel());
   if (io) cleanups.push(() => io.disconnect());
   void scan();

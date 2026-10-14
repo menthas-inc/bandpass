@@ -18,7 +18,7 @@ export interface PageContext {
 }
 
 export interface PageModule {
-  name: "feed" | "fan" | "discover";
+  name: "feed" | "fan" | "discover" | "band";
   matches(loc: URL | Location): boolean;
   /** Mounts when the page has what the module needs; false when it does not (the dispatcher then idles with the watcher). */
   mount(doc: Document, loc: URL | Location, ctx: PageContext): Promise<boolean>;

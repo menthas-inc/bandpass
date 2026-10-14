@@ -9,7 +9,7 @@ const DWELL_MS = 150;
    a column, so no row changes width and the list stays scannable as a list; the duration
    span itself is never removed from the DOM, only faded, so nothing about the row's
    structure changes state to state (005 C1). */
-function Track({ t, playing, state, currency, coarse, onPlay, onBuy, P }) {
+function Track({ t, playing, state, currency, coarse, onPlay, onBuy, P, narrow }) {
   const [hov, setHov] = React.useState(false);
   const [focusWithin, setFocusWithin] = React.useState(false);
   const [focusRing, setFocusRing] = React.useState(false);
@@ -51,26 +51,28 @@ function Track({ t, playing, state, currency, coarse, onPlay, onBuy, P }) {
     onBuy?.(t);
   };
 
-  const label = `${t.n}. ${t.title}, ${fmt(t.duration)}`;
+  /* A track Bandcamp streams no audio for (011, the album drawer's rule of 2026-10-07): faded, named so, inert; its buy stays. */
+  const off = t.streamable === false;
+  const label = off ? `${t.title || 'Track'} can't be played` : `${t.n}. ${t.title}, ${fmt(t.duration)}`;
   const buyLabel = settled ? undefined : `Add ${t.title} to cart for ${fmtPrice(t.price, currency)}`;
   const buyText = state === 'incart' ? 'In cart' : state === 'pending' ? 'Adding…' : fmtPrice(t.price, currency);
 
   /* Two sibling buttons in one row, never one inside the other: the row plays, the slot buys (005 C1, flattened). */
   return (
     <div onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)} onFocus={handleRowFocus} onBlur={handleRowBlur}
-      style={{ display: 'flex', alignItems: 'center', gap: 7, background: playing ? P.passband : (hov ? P.passbandSoft : 'transparent') }}>
-      <button type="button" onClick={() => onPlay?.(t)}
+      style={{ display: 'flex', alignItems: 'center', gap: 7, background: playing ? P.passband : (hov && !off ? P.passbandSoft : 'transparent') }}>
+      <button type="button" onClick={off ? undefined : () => onPlay?.(t)}
         onFocus={handlePlayFocus} onBlur={() => setFocusRing(false)}
-        aria-current={playing ? 'true' : undefined} aria-label={label} title={t.title}
+        aria-current={playing ? 'true' : undefined} aria-label={label} aria-disabled={off ? 'true' : undefined} title={t.title}
         style={{
           flexGrow: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 7, padding: '4px 0', margin: 0,
-          border: 0, font: 'inherit', textAlign: 'left', cursor: 'pointer', background: 'transparent',
-          boxShadow: focusRing ? `inset 0 0 0 2px ${P.ink}` : 'none',
+          border: 0, font: 'inherit', textAlign: 'left', cursor: off ? 'default' : 'pointer', background: 'transparent',
+          boxShadow: focusRing ? `inset 0 0 0 2px ${P.ink}` : 'none', opacity: off ? 0.4 : 1,
         }}>
         <span style={{ ...mono11, width: 14, flexShrink: 0, textAlign: 'right', color: playing ? accent().ochre : P.muted }}>{t.n}</span>
         <span style={{ flexGrow: 1, minWidth: 0, font: `${playing ? 500 : 400} 12px/1.35 ${BP.ui}`, color: P.ink, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.title}</span>
       </button>
-      <span style={{ position: 'relative', flexShrink: 0, minWidth: 56, display: 'inline-block', textAlign: 'right' }}>
+      <span style={{ position: 'relative', flexShrink: 0, minWidth: narrow ? 40 : 56, display: 'inline-block', textAlign: 'right' }}>
         <span style={{ ...mono11, color: playing ? P.ink : P.muted, opacity: revealed && hasBuy ? 0 : 1 }}>{fmt(t.duration)}</span>
         {hasBuy ? (
           <button type="button" onClick={handleBuyClick}
@@ -98,7 +100,7 @@ function Track({ t, playing, state, currency, coarse, onPlay, onBuy, P }) {
    element through idle → pending → in cart so focus is never lost mid-flow. Owned,
    preorder and unpurchasable releases render no row at all — Bandcamp's own actions
    row states each of those one line below. */
-function CartRow({ state, price, currency, cartError, onAdd, onViewCart, P }) {
+function CartRow({ state, price, currency, cartError, onAdd, onViewCart, P, narrow }) {
   const [hov, setHov] = React.useState(false);
   if (state === 'owned' || state === 'preorder' || state === 'unpurchasable') return null;
   const priced = price !== undefined;
@@ -111,7 +113,8 @@ function CartRow({ state, price, currency, cartError, onAdd, onViewCart, P }) {
   const blocked = pending || unpriced || incart;
   const verb = incart ? 'In cart' : pending ? 'Adding…' : 'Add to cart';
   const slot = priced || incart ? fmtPrice(price, currency) : null;
-  const row = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, borderTop: `1px solid ${P.rule}`, paddingTop: 7, marginTop: 4 };
+  /* Narrow (011, a 168 px band card): "View cart" wraps under the button rather than squeezing it. */
+  const row = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, borderTop: `1px solid ${P.rule}`, paddingTop: 7, marginTop: 4, ...(narrow ? { flexWrap: 'wrap', rowGap: 0 } : {}) };
   return (
     <React.Fragment>
       <div style={row}>
@@ -164,7 +167,7 @@ const noteRow = (P) => ({ font: `400 11.5px/1.4 ${BP.ui}`, color: P.muted, paddi
 export function WishlistExtras({
   artist, artistUrl, label, tracks = [], trackCount, currency = 'USD',
   price, cartState = 'idle', trackStates = {}, playingTrackId,
-  listHeight = 130, loading = false, coarse = false, albumTitle, cartError, note,
+  listHeight, loading = false, coarse = false, albumTitle, cartError, note, narrow = false,
   palette, askPrice = false, setPrice = false,
   onPlayTrack, onBuyTrack, onAddToCart, onArtist, onViewCart,
 }) {
@@ -178,6 +181,8 @@ export function WishlistExtras({
   /* The host's colours when the page's ground is not the kit's paper (discover, 007); the tokens otherwise. */
   const P = { ink: palette?.ink ?? BP.ink, muted: palette?.muted ?? BP.muted, rule: palette?.rule ?? BP.rule, passband: palette?.passband ?? BP.passband, passbandSoft: palette?.passbandSoft ?? BP.passbandSoft };
   const known = trackCount != null ? trackCount : (tracks.length || null);
+  /* The list's cap: 130 px on the grids, 104 px on a narrow card (011) unless the caller says. */
+  const cap = listHeight ?? (narrow ? 104 : 130);
   /* The row that plays keeps itself in view as the run advances through the list (usability run 1, 2026-09-09). */
   const listRef = React.useRef(null);
   React.useEffect(() => {
@@ -196,16 +201,16 @@ export function WishlistExtras({
         <span style={{ font: `12px/1 ${BP.mono}`, fontVariantNumeric: 'tabular-nums', color: P.muted, flexShrink: 0 }}>{known ?? ''}</span>
       </div>
       <div ref={listRef} role="group" aria-label={groupLabel}
-        style={{ maxHeight: listHeight, overflowY: 'auto', scrollbarGutter: 'stable', paddingRight: 6, borderTop: `1px solid ${P.rule}`, paddingTop: 3 }}>
+        style={{ maxHeight: cap, overflowY: 'auto', scrollbarGutter: 'stable', paddingRight: 6, borderTop: `1px solid ${P.rule}`, paddingTop: 3 }}>
         {tracks.map((t) => (
           <Track key={t.id ?? t.n} t={t} playing={t.id === playingTrackId} state={trackStates[t.id] || 'idle'}
-            currency={currency} coarse={coarse} onPlay={onPlayTrack} onBuy={buyTrack} P={P} />
+            currency={currency} coarse={coarse} onPlay={onPlayTrack} onBuy={buyTrack} P={P} narrow={narrow} />
         ))}
         {loading ? <div style={noteRow(P)}>Loading the rest of the tracks…</div> : null}
         {note ? <div style={noteRow(P)}>{note}</div> : null}
       </div>
       {picking?.kind === 'track' ? picker : null}
-      <CartRow state={cartState} price={price} currency={currency} cartError={cartError} onAdd={buyRelease} onViewCart={onViewCart} P={P} />
+      <CartRow state={cartState} price={price} currency={currency} cartError={cartError} onAdd={buyRelease} onViewCart={onViewCart} P={P} narrow={narrow} />
       {picking?.kind === 'release' ? picker : null}
     </div>
   );

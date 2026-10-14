@@ -1,0 +1,117 @@
+// 011 A8: the band page's glue against the grid fixture: the cards, play, the cart, owned, heard, off.
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fakeBrowser } from "wxt/testing/fake-browser";
+import { findMusicGrid } from "../host/bandpage";
+import { putRelease } from "../feed/releaseCache";
+import { markHeard } from "../feed/heardStore";
+import type { Release } from "../host/release";
+import { ART_HOST_SELECTOR, EXTRAS_HOST_SELECTOR, cardShadow } from "../wishlist/cards";
+import { startBandPage, type BandPageHandles } from "./wiring";
+
+const fx = (f: string) => readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__", f), "utf8");
+const ORIGIN = "https://robsoulrecordings.bandcamp.com";
+const FAN = 99;
+
+class FakePort {
+  sent: unknown[] = []; cbs: Array<(m: unknown) => void> = []; dcs: Array<() => void> = [];
+  postMessage(m: unknown) { this.sent.push(m); }
+  onMessage = { addListener: (cb: (m: unknown) => void) => { this.cbs.push(cb); } };
+  onDisconnect = { addListener: (cb: () => void) => { this.dcs.push(cb); } };
+  disconnect() {}
+  receive(m: unknown) { for (const cb of this.cbs) cb(m); }
+  last<T>(t: string) { return this.sent.filter((m) => (m as { type: string }).type === t).at(-1) as T; }
+}
+const adds: unknown[] = [];
+vi.mock("../host/cart", async (orig) => ({ ...(await orig<typeof import("../host/cart")>()), addToCart: vi.fn(async (item: unknown) => { adds.push(item); return { ok: true, value: { id: 1, syncNum: 2 } }; }) }));
+vi.mock("../host/http", () => ({ bandcampFetch: vi.fn(async () => ({ ok: false, failure: { kind: "http", status: 500 } })) }));
+vi.mock("../host/streams", async (orig) => ({ ...(await orig<typeof import("../host/streams")>()), fetchStreams: vi.fn(async (type: "a" | "t", id: number, bandId: number) => ({ ok: true, value: { type, id, albumId: id, bandId, title: "Rel", artist: "Band", artId: 1, label: "", releaseDate: 0, featuredTrackId: 103, streamingLimit: 0, releaseUrl: null, price: 7, currency: "USD", purchasable: true, tracks: [101, 102, 103].map((tid, i) => ({ id: tid, num: i + 1, title: ["One", "Two", "Three"][i]!, duration: 100 - i * 10, streamable: true, url: `https://t4.bcbits.com/stream/x/mp3-128/${tid}`, price: 1 })) } })) }));
+const tick = (n = 6) => Array.from({ length: n }).reduce<Promise<void>>((p) => p.then(() => new Promise((r) => setTimeout(r, 0))), Promise.resolve());
+const release = (key: string, id: number, bandId: number, over: Partial<Release> = {}): Release => ({ key, type: "a", id, albumId: id, bandId, title: "Rel", artist: "Band", trackCount: 2, artId: 1, label: "Robsoul", releaseDate: 0, price: 7, currency: "USD", purchasable: true, tracks: [{ id: 11, title: "One", duration: 100, num: 1, price: 1 }, { id: 12, title: "Two", duration: 90, num: 2, price: 1, streamable: false }], ...over });
+
+describe("startBandPage (011 A8)", () => {
+  let port: FakePort; let handles: BandPageHandles | null = null;
+  beforeEach(async () => {
+    fakeBrowser.reset(); adds.length = 0;
+    await fakeBrowser.storage.local.set({ session: { id: "s1", startedAt: 1 } });
+    vi.stubGlobal("IntersectionObserver", class { cb: (e: unknown[]) => void; constructor(cb: (e: unknown[]) => void) { this.cb = cb; } observe(el: Element) { this.cb([{ target: el, isIntersecting: true, intersectionRatio: 1 }]); } unobserve() {} disconnect() {} });
+    vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+    document.body.innerHTML = fx("bandpage.html");
+    port = new FakePort();
+  });
+  afterEach(() => { handles?.stop(); handles = null; document.body.innerHTML = ""; });
+  const start = () => { handles = startBandPage(document, { enabled: true, background: false }, { fanId: FAN, origin: ORIGIN }, (p) => p, { connect: () => port as never, near: () => "near", trusted: () => true }); return handles; };
+  const li = (id: string) => document.querySelector<HTMLElement>(`li[data-item-id="${id}"]`)!;
+  const extras = (id: string) => cardShadow(li(id).querySelector<HTMLElement>(EXTRAS_HOST_SELECTOR)!)!;
+  const art = (id: string) => cardShadow(li(id).querySelector<HTMLElement>(ART_HOST_SELECTOR)!)!;
+
+  it("treats the cards with both ids, in closed roots, the extras inside the card after its link; the rest are Bandcamp's", async () => {
+    start(); await tick();
+    expect(document.querySelectorAll(EXTRAS_HOST_SELECTOR).length).toBe(3);
+    expect(document.querySelectorAll(ART_HOST_SELECTOR).length).toBe(3);
+    const host = li("album-3301830414").querySelector<HTMLElement>(EXTRAS_HOST_SELECTOR)!;
+    expect(host.shadowRoot).toBeNull();
+    expect(host.previousElementSibling!.tagName).toBe("A");
+    for (const id of ["album-4166876003", "album-55", "package-66"]) expect(li(id).querySelector("[data-bandpass]"), id).toBeNull();
+    expect(art("track-1203017367").querySelector("button[aria-label=\"Play what it is (BIG J's flip)\"]")).not.toBeNull();
+    expect(extras("track-1203017367").textContent).toContain("by Doechii");
+  });
+  it("a plain press on the art plays the release from its first track with the grid as the run; the album page does not open", async () => {
+    start(); await tick();
+    const e = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 });
+    li("album-3301830414").querySelector("div.art img")!.dispatchEvent(e);
+    await tick(10);
+    expect(e.defaultPrevented).toBe(true);
+    const play = port.last<{ run: Array<{ key: string; bandId: number }>; cursor: number; expand?: boolean; current: { trackId: number; storyKey: string } }>("play");
+    expect(play.expand).toBe(true);
+    expect(play.run.map((r) => r.key)).toEqual(["a1428626305", "t1203017367", "a3301830414"]);
+    expect(play.cursor).toBe(2);
+    expect(play.run[2]!.bandId).toBe(3850193321);
+    expect(play.current.trackId).toBe(101);
+    // A modified press is Bandcamp's: a new tab.
+    const cmd = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0, metaKey: true });
+    li("album-1428626305").querySelector("div.art")!.dispatchEvent(cmd);
+    expect(cmd.defaultPrevented).toBe(false);
+  });
+  it("the drawn play control plays the card too", async () => {
+    start(); await tick();
+    art("album-1428626305").querySelector<HTMLButtonElement>("button[aria-label^='Play ']")!.click();
+    await tick(10);
+    expect(port.last<{ current: { storyKey: string } }>("play").current.storyKey).toBe("a1428626305");
+  });
+  it("a known release: its tracks, an unstreamable one greyed, the label, the cart at its minimum; an owned one has no cart row", async () => {
+    await putRelease(release("a3301830414", 3301830414, 3850193321), Date.now());
+    await putRelease(release("a1428626305", 1428626305, 3172996493), Date.now());
+    await fakeBrowser.storage.local.set({ [`collection:${FAN}`]: { writtenAt: Date.now(), owned: ["a1428626305"], wishlisted: [], following: [], purchasedAt: {} } });
+    start(); await tick(10);
+    const sr = extras("album-3301830414");
+    expect(sr.querySelector("button[aria-label=\"Two can't be played\"]")).not.toBeNull();
+    const add = Array.from(sr.querySelectorAll("button")).find((b) => /^Add to cart/.test(b.textContent ?? ""))!;
+    expect(add.textContent).toContain("$7");
+    add.click();
+    await tick(8);
+    expect(adds[0]).toMatchObject({ itemType: "a", itemId: 3301830414, bandId: 3850193321, unitPrice: 7, currency: "USD" });
+    expect(Array.from(extras("album-1428626305").querySelectorAll("button")).some((b) => /^Add to cart/.test(b.textContent ?? ""))).toBe(false);
+  });
+  it("a heard release carries the chip; a play elsewhere adds it", async () => {
+    await markHeard(FAN, ["a3301830414"], 1);
+    start(); await tick();
+    expect(art("album-3301830414").querySelector("[aria-label='Heard']")).not.toBeNull();
+    expect(art("track-1203017367").querySelector("[aria-label='Heard']")).toBeNull();
+    await markHeard(FAN, ["t1203017367"], 2);
+    await tick();
+    expect(art("track-1203017367").querySelector("[aria-label='Heard']")).not.toBeNull();
+  });
+  it("stop leaves no node and no inline style of ours, and the art is a link again", async () => {
+    const grid = findMusicGrid(document)!;
+    const before = grid.innerHTML;
+    start(); await tick();
+    handles!.stop(); handles = null;
+    expect(document.querySelectorAll("[data-bandpass]").length).toBe(0);
+    expect(grid.innerHTML).toBe(before);
+    const e = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 });
+    li("album-3301830414").querySelector("div.art")!.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(false);
+  });
+});

@@ -7,6 +7,7 @@ import { PageState, PageStateRequest } from "../messages";
 import { getSettings, onSettingsChanged } from "../storage/settings";
 import { watchHostAudio } from "../player/hostWatch";
 import { readLoggedInFanId, readPageData } from "../host/pagedata";
+import { isBandHost, readTralbumPage } from "../host/bandpage";
 import { startCollecting, type CollectHandle, type CollectOptions } from "../recommend/collect";
 import type { PageModule } from "./pages";
 
@@ -98,9 +99,15 @@ export async function startBandpass(doc: Document, loc: URL | Location, getURL: 
       if (await page.mount(doc, loc, ctx)) return controller;
     }
     // Any other bandcamp.com page: only the watcher that pauses Bandpass when Bandcamp's player starts (004 AC-3).
+    // 011: on a release's own page on a band's subdomain, the same watcher marks what Bandcamp's player plays as heard.
     let stopWatch: (() => void) | null = null;
+    const heardOptions = () => {
+      if (!isBandHost(loc)) return {};
+      const fanId = readLoggedInFanId(doc); const page = fanId ? readTralbumPage(doc) : null;
+      return fanId && page ? { heard: { fanId, page } } : {};
+    };
     const applyWatch = (s: { enabled: boolean }) => {
-      if (s.enabled && !stopWatch) stopWatch = watchHostAudio(doc, (name) => browser.runtime.connect({ name }) as never);
+      if (s.enabled && !stopWatch) stopWatch = watchHostAudio(doc, (name) => browser.runtime.connect({ name }) as never, heardOptions());
       else if (!s.enabled && stopWatch) { stopWatch(); stopWatch = null; }
     };
     cleanups.push(() => { stopWatch?.(); stopWatch = null; });

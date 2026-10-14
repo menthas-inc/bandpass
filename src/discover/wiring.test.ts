@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
-import { findCardGrid, findResultsContainer, readDiscoverContext, DISCOVER_PATH } from "../host/discover";
+import { discoverCards, findCardGrid, findResultsContainer, readDiscoverContext, DISCOVER_PATH } from "../host/discover";
+import { markHeard } from "../feed/heardStore";
 import { EXTRAS_HOST_SELECTOR, ART_HOST_SELECTOR } from "../wishlist/cards";
 import { startDiscover, type DiscoverHandles } from "./wiring";
 import { barShadow } from "../player/bar";
@@ -49,6 +50,18 @@ describe("startDiscover (007 B3)", () => {
     return handles;
   };
 
+  it("011: a card the person has heard carries the heard chip, and a play elsewhere adds it without a reload", async () => {
+    const [first, second] = discoverCards(findCardGrid(document)!);
+    await markHeard(1, [first!.key], 1);
+    start();
+    await tick(8);
+    const chip = (li: HTMLElement) => li.querySelector<HTMLElement>(ART_HOST_SELECTOR)!.shadowRoot!.querySelector("[aria-label='Heard']");
+    expect(chip(first!.li)).not.toBeNull();
+    expect(chip(second!.li)).toBeNull();
+    await markHeard(1, [second!.key], 2);
+    await tick(4);
+    expect(chip(second!.li)).not.toBeNull();
+  });
   it("applies the layout, asks the results call once for the page's state, and treats every card the results know", async () => {
     start();
     await tick(8);

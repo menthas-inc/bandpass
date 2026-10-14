@@ -123,6 +123,20 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 
 ## Log
 
+### 2026-10-14 · A heard chip on every card, one row along the art's top edge
+**Surface:** Host page (the feed's story cards, the wishlist and collection grids, discover, the recommendation cards, the band page)
+**Was:** No card said whether the person had heard it; the feed's Unheard filter hid stories but drew nothing. The wishlist's supporters chip sat at the art's top left; the feed's row held the playing chip or the track count.
+**Is:** A release the person has played (three seconds, in the Bandpass player or in Bandcamp's own on the feed or on the release's page) carries a bare ink chip with a headphones glyph in paper, no text, named "Heard", inert. The art's top edge is one row on every surface: heard at the left end, then the playing chip or the track count; the supporters chip moves to the right end on the wishlist. Mark all as seen draws nothing.
+**Why:** The person's ask, 2026-10-14: digging through a label's four hundred releases, every cover looks new; the mark must be the same everywhere.
+**Design system impact:** `Glyphs` gains `IconHeadphones`; `FeedMarks` gains `HeardChip` (`.jsx`, `.d.ts`, `card.html`); `Recommend`'s `RecCard` gains `heard`; the art's chip-row convention (heard first) is new; none to the brand.
+
+### 2026-10-14 · The band page: a drawn play control on host art, a narrow card, unplayable rows greyed
+**Surface:** Host page (a band's or a label's own grid on its subdomain; the wishlist, collection and discover cards for the rows)
+**Was:** Bandpass took over host play controls Bandcamp drew (the feed's, discover's); it had never claimed a host navigation link. The extras were sized for a 212 px column. A track Bandcamp does not stream looked like any other row on the cards.
+**Is:** On the band page the art, Bandcamp's link to the album page, plays the release on a plain press; a press with a modifier, a middle press and the title still open the album page. Bandpass draws its own control for it: the cover's 44 px light-ochre square with the play glyph at the art's bottom left, named "Play <title>", drawn on hover, on focus within the card and always on touch, the pause cover while the card plays. A card under 200 px wide takes a narrow variant of the extras: the row's end slot 40 px, the list 104 px, "View cart" free to wrap. A track without a stream is faded to 40 %, named "<title> can't be played", inert, its buy kept, on every grid's cards as in the album drawer.
+**Why:** The person's ask, 2026-10-14: the wishlist and discover treatment on artist and label pages, tracks visible, playable and buyable, unplayable tracks greyed; the reviews: a takeover of a link must be announced, reachable by keyboard and must not eat the new-tab gesture.
+**Design system impact:** `FeedMarks` gains `ArtPlay`; `WishlistExtras` gains `narrow` and `tracks[].streamable`; the marker tiers gain a case not drawn before (a host navigation link captured as a play control, announced by our own control); none to the brand.
+
 ### 2026-10-14 · A card reads playing whichever of its album's tracks plays
 **Surface:** Host page (the feed's story cards and sidebar tiles, the recommendations, the wishlist, collection and discover grids)
 **Was:** A card lit only when the player's story key was its own. A queued track of the album whose stream was not in memory played as a stray track (`t<id>`), so the card that started it went dark; an album's card never lit for a track of it played from another card or the queue.

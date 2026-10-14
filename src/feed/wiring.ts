@@ -44,6 +44,7 @@ import { collectProgress, onCollectProgress } from "../recommend/collect";
 import { setFanFollowed, fetchFanPage } from "../host/fan";
 import { setWishlisted as setWishlistedItem } from "../host/wishlist";
 import { markSeen } from "./seenStore";
+import { markHeard, watchHeard } from "./heardStore";
 import { runTask } from "./tasks";
 import { getSettings, onSettingsChanged, type Settings } from "../storage/settings";
 
@@ -288,6 +289,10 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
   // 009 slice 0: the Fans like you reason per story, read from the rail controller once it exists; the controller's render tells the marks to re-scan.
   let reasonOf: (key: string) => string | undefined = () => undefined;
   const reasonListeners = new Set<() => void>();
+  // 011: the play-only heard record, followed live; the marks re-scan when it changes.
+  const heardListeners = new Set<() => void>();
+  const heard = watchHeard(fanId, () => { for (const cb of heardListeners) cb(); });
+  cleanups.push(() => heard.stop());
   // Off-screen cards are skipped by the browser, not by us (2026-10-06); the rule goes with the feature.
   containStories(doc, true); cleanups.push(() => containStories(doc, false));
   cleanups.push(startArtMarks(doc, {
@@ -304,6 +309,8 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
     playing: playingNow,
     onPlayingChange: (cb) => { viewListeners.add(cb); return () => viewListeners.delete(cb); },
     tiles,
+    heard: (key) => heard.has(key),
+    onHeardChange: (cb) => { heardListeners.add(cb); return () => { heardListeners.delete(cb); }; },
   }));
 
   // The rail, the receipt above the story list, and the seen observer.
@@ -380,6 +387,7 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
       onRailChange: () => { rail?.refresh(); receipt?.refresh(); },
       collecting: collectProgress, onCollecting: onCollectProgress,
       seen: () => readSeen(fanId), onSeenChanged: (cb) => onSeenChanged(fanId, cb),
+      heard: (key) => heard.has(key), onHeardChange: (cb) => { heardListeners.add(cb); return () => { heardListeners.delete(cb); }; },
     });
     cleanups.push(() => { recommend?.stop(); recommend = null; graphClient.close(); });
     // In the Recommendations tab the same mount, above "Fan Activity", carries that tab's one line in moss (2026-09-10 night).
@@ -388,7 +396,7 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
     reasonOf = (key) => controller.reasonFor(key);
     cleanups.push(() => { controller.stop(); rail?.unmount(); receipt?.unmount(); });
     // Bandcamp's own player: its plays still mark seen unless Bandpass owns play; and when it starts, Bandpass pauses.
-    cleanups.push(observePlayback(doc, (key) => { void markSeen(fanId, key, Math.floor(Date.now() / 1000)).catch(() => undefined); }, {
+    cleanups.push(observePlayback(doc, (key) => { const at = Math.floor(Date.now() / 1000); void markSeen(fanId, key, at).catch(() => undefined); void markHeard(fanId, [key], at).catch(() => undefined); }, {
       seenEnabled: () => !(view?.current && view.playing),
       onStart: () => client.hostPlaying(),
     }));

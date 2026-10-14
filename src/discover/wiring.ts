@@ -24,6 +24,7 @@ import { CartFlow } from "../player/cartFlow";
 import type { PlayerView } from "../messages";
 import { getSettings, onSettingsChanged, type Settings } from "../storage/settings";
 import { queueNote } from "../wishlist/queueNote";
+import { watchHeard } from "../feed/heardStore";
 import { startEnrichment, type CardTracks } from "../wishlist/enrichment";
 import { startCards, type CardView, type CartState } from "../wishlist/cards";
 import { createResultsIndex } from "./results";
@@ -149,6 +150,10 @@ export function startDiscover(doc: Document, settings: Pick<Settings, "enabled" 
     return queueNote(schedulerStatus(schedulerState, Date.now()), at < 0 ? null : at);
   };
 
+  // ---- heard (011): the play-only record, followed live ----
+  const heard = watchHeard(fanId, () => refreshAll());
+  cleanups.push(() => heard.stop());
+
   // ---- cart ----
   const cart = new CartFlow({ fanId, doc });
   // "Buy at the minimum" (2026-09-14): off, a card's cart control opens the picker and the amount arrives with the callback.
@@ -263,6 +268,7 @@ export function startDiscover(doc: Document, settings: Pick<Settings, "enabled" 
       playingTrackId: playing ? cur.trackId : undefined, cover: playing ? { playing: Boolean(view?.playing) } : null,
       supporters: null, artist: card.artist, artistUrl: card.itemUrl ? new URL(card.itemUrl).origin : null, label: st.label, albumTitle: card.title,
       palette: paletteFor(card),
+      heard: heard.has(card.key),
     };
   };
 

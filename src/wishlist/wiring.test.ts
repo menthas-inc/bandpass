@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { findFanContainer, readFanPageData } from "../host/fanpage";
 import { putRelease } from "../feed/releaseCache";
+import { markHeard } from "../feed/heardStore";
 import type { Release } from "../host/release";
 import { EXTRAS_HOST_SELECTOR, ART_HOST_SELECTOR } from "./cards";
 import { startFanPage, type FanPageHandles } from "./wiring";
@@ -50,6 +51,20 @@ describe("startFanPage (005 D4, D5, D6)", () => {
     return handles;
   };
 
+  it("011: a card the person has heard carries the heard chip, and a play elsewhere adds it without a reload", async () => {
+    const data = readFanPageData(document)!;
+    start();
+    await tick(6);
+    const lis = Array.from(document.querySelectorAll<HTMLElement>(ART_HOST_SELECTOR)).map((h) => h.closest<HTMLElement>("li")!);
+    expect(lis.length).toBeGreaterThan(1);
+    const keyOf = (li: HTMLElement) => `${li.getAttribute("data-tralbumtype")}${li.getAttribute("data-tralbumid")}`;
+    const chip = (li: HTMLElement) => li.querySelector<HTMLElement>(ART_HOST_SELECTOR)!.shadowRoot!.querySelector("[aria-label='Heard']");
+    expect(chip(lis[0]!)).toBeNull();
+    await markHeard(data.fanId, [keyOf(lis[0]!)], 1);
+    await tick(4);
+    expect(chip(lis[0]!)).not.toBeNull();
+    expect(chip(lis[1]!)).toBeNull();
+  });
   it("treats every card of the active grid; a press on the first card's native play anchor starts a run of the grid, expanded, from its first track", async () => {
     start();
     await tick();

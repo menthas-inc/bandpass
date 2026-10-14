@@ -8,7 +8,7 @@ import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { WishlistExtras } from "@kit/WishlistExtras/WishlistExtras";
-import { NowPlayingCover, StoryBadge } from "@kit/FeedMarks/FeedMarks";
+import { ArtPlay, HeardChip, NowPlayingCover, StoryBadge } from "@kit/FeedMarks/FeedMarks";
 import { extrasAnchor, treatCard, type GridCard } from "../host/fanpage";
 
 export const EXTRAS_HOST_SELECTOR = '[data-bandpass="wl-extras"]';
@@ -20,7 +20,7 @@ const FAILED_NOTE = "Could not load the tracks";
 export type CartState = "idle" | "pending" | "incart" | "owned" | "preorder" | "unpurchasable";
 
 export interface CardView {
-  tracks: Array<{ id: number; n: number; title: string; duration: number; price?: number }>;
+  tracks: Array<{ id: number; n: number; title: string; duration: number; price?: number; /** 011: Bandcamp streams no audio for it. */ streamable?: false }>;
   trackCount?: number;
   price?: number;
   currency?: string;
@@ -38,6 +38,10 @@ export interface CardView {
   cartError?: string;
   playingTrackId?: number;
   cover?: { playing: boolean } | null;
+  /** 011: the person has heard this release (the heard record holds the card's key). */
+  heard?: boolean;
+  /** 011: the art's own play control, named this ("Play <title>"), where the host draws none (the band page). */
+  playLabel?: string;
   supporters: number | null;
   artist: string;
   artistUrl: string | null;
@@ -69,12 +73,23 @@ export interface CardsDeps {
   mountPoint?(card: GridCard): { parent: HTMLElement; before: Element | null } | null;
   getURL?(p: string): string;
   coarse?: boolean;
+  /** 011: the card is narrower than the grids' (the band page's 168 px cards): the extras draw their narrow variant. */
+  narrow?(card: GridCard): boolean;
+  /** 011: closed shadow roots (the band page); `cardShadow` reaches them for tests. */
+  closed?: boolean;
 }
+
+const shadows = new WeakMap<HTMLElement, ShadowRoot>();
+/** A card host's root, open or closed, for tests and for nothing on the page (011). */
+export function cardShadow(host: HTMLElement): ShadowRoot | undefined { return shadows.get(host); }
 
 export interface CardsHandle { scan(): void; refresh(card?: GridCard): void; mountedCount(): number; stop(): void }
 
 interface Entry {
   card: GridCard;
+  /** 011: the card is hovered or holds focus: the art's play control is drawn. */
+  revealed: boolean;
+  unlisten: () => void;
   extrasHost: HTMLElement;
   extrasRoot: Root;
   artHost: HTMLElement | null;
@@ -156,6 +171,7 @@ export function startCards(deps: CardsDeps): CardsHandle {
       note: v.status === "capped" ? CAPPED_NOTE : v.status === "failed" ? FAILED_NOTE : v.note,
       palette: v.palette,
       coarse: deps.coarse,
+      narrow: deps.narrow?.(entry.card) ?? false,
       onPlayTrack: (t: { id?: number | string }) => guarded.onPlayTrack(entry.card, Number(t.id)),
       askPrice: deps.askPrice?.() ?? false, setPrice: v.setPrice ?? false,
       onBuyTrack: (t: { id?: number | string }, amount?: number) => guarded.onBuyTrack(entry.card, Number(t.id), amount),
@@ -174,12 +190,19 @@ export function startCards(deps: CardsDeps): CardsHandle {
         { style: { pointerEvents: "auto" } },
         createElement(StoryBadge, {
           supporters: v.supporters,
-          corner: "top-left",
+          // 011: the top row's left end is the heard chip's on every surface; the supporters chip takes the right.
+          corner: "top-right",
           onClick: () => guarded.onChip(entry.card),
           label: `${v.supporters} supporters, show collectors`,
           expanded: Boolean(v.collectorsOpen),
         }),
       ));
+    }
+    if (v.heard) {
+      children.push(createElement("div", { style: { position: "absolute", top: "0px", left: "0px", display: "flex", zIndex: 1 } }, createElement(HeardChip, { inline: true })));
+    }
+    if (v.playLabel && !v.cover) {
+      children.push(createElement(ArtPlay, { label: v.playLabel, revealed: Boolean(deps.coarse || entry.revealed), onClick: () => guarded.onCover(entry.card) }));
     }
     if (v.cover) {
       children.push(createElement(
@@ -209,7 +232,10 @@ export function startCards(deps: CardsDeps): CardsHandle {
     // Above a host overlay that stretches over the card (discover's stretch link), so the wheel and the presses reach the list (007).
     Object.assign(extrasHost.style, { position: "relative", zIndex: "2" });
     watchTrust(extrasHost);
-    const extrasRoot = createRoot(extrasHost.attachShadow({ mode: "open" }));
+    const mode: ShadowRootMode = deps.closed ? "closed" : "open";
+    const extrasShadow = extrasHost.attachShadow({ mode });
+    shadows.set(extrasHost, extrasShadow);
+    const extrasRoot = createRoot(extrasShadow);
     const point = deps.mountPoint ? deps.mountPoint(card) : null;
     if (point) point.parent.insertBefore(extrasHost, point.before);
     else { const anchor = extrasAnchor(card); if (anchor) anchor.before(extrasHost); else card.details.prepend(extrasHost); }
@@ -221,11 +247,22 @@ export function startCards(deps: CardsDeps): CardsHandle {
       artHost.setAttribute("data-bandpass", "wl-art");
       watchTrust(artHost);
       Object.assign(artHost.style, { position: "absolute", inset: "0px", zIndex: "2", pointerEvents: "none" });
-      artRoot = createRoot(artHost.attachShadow({ mode: "open" }));
+      const artShadow = artHost.attachShadow({ mode });
+      shadows.set(artHost, artShadow);
+      artRoot = createRoot(artShadow);
       card.art.append(artHost);
     }
 
-    const entry: Entry = { card, extrasHost, extrasRoot, artHost, artRoot };
+    const entry: Entry = { card, extrasHost, extrasRoot, artHost, artRoot, revealed: false, unlisten: () => undefined };
+    // 011: hover or focus within the card draws the art's play control; listened only where a card has one.
+    if (deps.view(card).playLabel) {
+      const reveal = (on: boolean) => () => { if (entry.revealed !== on) { entry.revealed = on; paintArt(entry); } };
+      const enter = reveal(true); const leave = reveal(false);
+      const blur = (e: FocusEvent) => { if (!card.li.contains(e.relatedTarget as Node | null)) leave(); };
+      card.li.addEventListener("mouseenter", enter); card.li.addEventListener("mouseleave", leave);
+      card.li.addEventListener("focusin", enter); card.li.addEventListener("focusout", blur);
+      entry.unlisten = () => { card.li.removeEventListener("mouseenter", enter); card.li.removeEventListener("mouseleave", leave); card.li.removeEventListener("focusin", enter); card.li.removeEventListener("focusout", blur); };
+    }
     roots.set(card.li, entry);
     paintExtras(entry);
     paintArt(entry);
@@ -234,6 +271,7 @@ export function startCards(deps: CardsDeps): CardsHandle {
   const unmount = (li: HTMLElement) => {
     const entry = roots.get(li);
     if (!entry) return;
+    try { entry.unlisten(); } catch { /* stale */ }
     try { entry.extrasRoot.unmount(); } catch { /* stale */ }
     try { entry.artRoot?.unmount(); } catch { /* stale */ }
     entry.extrasHost.remove();

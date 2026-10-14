@@ -1,0 +1,308 @@
+// The band page's glue (011): a band's or a label's own grid on its Bandcamp subdomain. The grid's cards,
+// the enrichment controller, the shared cart flow, 004's player and the heard record, as on discover
+// without its layout and its results call: the cards carry their own ids, the release call the rest.
+// Every selector lives in src/host/bandpage.ts (BP-4); nothing of ours reaches the page's world (BP-1).
+import { browser } from "wxt/browser";
+import { extrasMountPoint, findMusicGrid, gridCards, interceptBandPlay, observeGrid, treatBandCard, type BandCard } from "../host/bandpage";
+import { HOST_STORY_COLUMN_WIDTH } from "../host/feed";
+import { pauseHostAudio } from "../host/takeover";
+import { setWishlisted } from "../host/wishlist";
+import { setFollowing } from "../host/follow";
+import { formatMoney } from "../host/cart";
+import { albumOf } from "../player/PlayerView";
+import { collection, invalidateCollection, patchCollection } from "../feed/collectionCache";
+import { getRelease, onReleasesChanged } from "../feed/releaseCache";
+import { watchHeard } from "../feed/heardStore";
+import { runTask } from "../feed/tasks";
+import { enqueue, raise, remove, taskKey, status as schedulerStatus, type SchedulerState, type Task } from "../scheduler/queue";
+import { onStateChanged, readState, updateState } from "../scheduler/store";
+import { startExecutor } from "../scheduler/executor";
+import { PlayerClient, type ClientPort } from "../player/client";
+import { startShortcuts } from "../player/shortcuts";
+import { playsCard } from "../player/run";
+import { mountBar, type BarHandle } from "../player/bar";
+import { CartFlow } from "../player/cartFlow";
+import type { PlayerView } from "../messages";
+import { getSettings, onSettingsChanged, type Settings } from "../storage/settings";
+import { queueNote } from "../wishlist/queueNote";
+import { startEnrichment, type CardTracks } from "../wishlist/enrichment";
+import { startCards, type CardView, type CartState } from "../wishlist/cards";
+import { paletteFromColor, type Palette } from "../wishlist/palette";
+
+export interface BandPageContext { fanId: number; /** The page's own origin, checked by the caller against the subdomain pattern. */ origin: string }
+export interface BandPageHooks {
+  alive?(): boolean;
+  onDead?(): void;
+  connect?(name: string): ClientPort;
+  near?(li: HTMLElement): "near" | "far" | "gone";
+  trusted?(e: Event): boolean;
+}
+export interface BandPageHandles { stop(): void; setBackground(on: boolean): void }
+
+/** A card narrower than this draws the extras' narrow variant (AC-4): four columns of 168 px; three are 232 px. */
+const NARROW_BELOW = 200;
+const holderId = () => `h${Math.random().toString(36).slice(2, 10)}`;
+function debug(message: string): void { if (import.meta.env.DEV) console.debug(`[bandpass] band page: ${message}`); }
+
+export function startBandPage(doc: Document, settings: Pick<Settings, "enabled" | "background">, ctx: BandPageContext, getURL: (p: string) => string = (p) => p, hooks: BandPageHooks = {}): BandPageHandles {
+  const noop: BandPageHandles = { stop: () => undefined, setBackground: () => undefined };
+  const grid = findMusicGrid(doc);
+  if (!grid || !(ctx.fanId > 0)) return noop;
+  const fanId = ctx.fanId;
+  const holder = holderId();
+  const cleanups: Array<() => void> = [];
+  let background = settings.background;
+  let stopExecutor: (() => void) | null = null;
+  let playerFetching = false;
+  const executorOn = () => { if (!stopExecutor) stopExecutor = startExecutor({ holder, runner: runTask, enabled: () => background && !playerFetching }); };
+  const executorOff = () => { stopExecutor?.(); stopExecutor = null; };
+
+  // ---- the grid ----
+  let cardList: BandCard[] = [];
+  const cards = (): BandCard[] => cardList;
+  const cardFor = (key: string | undefined): BandCard | null => (key ? cards().find((c) => c.key === key) ?? null : null);
+
+  // ---- the person's collection: owned and wishlisted, cached six hours (the page carries neither) ----
+  let collectionCache: { wishlisted: string[]; owned: string[] } | null = null;
+  const refreshCollection = () => { void collection(fanId).then((c) => { collectionCache = c ? { wishlisted: c.wishlisted, owned: c.owned } : null; refreshAll(); if (view) bar?.render(view); }).catch(() => undefined); };
+  const owned = (key: string) => Boolean(collectionCache?.owned.includes(key));
+
+  // ---- player ----
+  let view: PlayerView | null = null;
+  let bar: BarHandle | null = null;
+  const refreshAll = () => { cardsHandle?.refresh(); };
+  let wishlistPending = false;
+  let wishlistOverride: { key: string; on: boolean } | null = null;
+  const wishlisted = () => { const key = view?.current?.storyKey; if (!key) return false; if (wishlistOverride?.key === key) return wishlistOverride.on; return Boolean(collectionCache?.wishlisted.includes(key)); };
+  const toggleWishlist = async (kind: "track" | "release") => {
+    const c = view?.current; if (!c || wishlistPending) return;
+    const on = !wishlisted();
+    const item = kind === "track" ? { itemId: c.trackId, itemType: "t" as const } : { itemId: c.releaseType === "t" ? c.trackId : c.albumId, itemType: (c.releaseType ?? "a") as "a" | "t" };
+    wishlistPending = true; bar?.setWishlistPending(true);
+    const r = await setWishlisted({ fanId, ...item, bandId: c.bandId }, on, doc).catch(() => ({ ok: false as const }));
+    wishlistPending = false;
+    if (r.ok) { wishlistOverride = { key: c.storyKey, on }; await invalidateCollection(fanId).catch(() => undefined); collectionCache = null; refreshCollection(); }
+    else if (view) view = { ...view, note: "Could not change the wishlist" };
+    bar?.setWishlistPending(false);
+    if (view) bar?.render(view);
+  };
+  // No page data here names the bands the person follows: unknown reads as not following until a press answers (as on discover).
+  const followOverrides = new Map<number, boolean>();
+  let followPending = false;
+  const following = (): boolean | null => { const c = view?.current; return c?.bandId ? followOverrides.get(c.bandId) ?? false : null; };
+  const toggleFollow = async () => {
+    const c = view?.current; if (!c?.bandId || followPending) return;
+    const on = !following();
+    followPending = true; bar?.setFollowPending(true);
+    const r = await setFollowing({ fanId, bandId: c.bandId }, on, doc).catch(() => ({ ok: false as const }));
+    followPending = false;
+    if (r.ok) followOverrides.set(c.bandId, r.value);
+    else if (view) view = { ...view, note: on ? "Could not follow this artist" : "Could not unfollow this artist" };
+    bar?.setFollowPending(false);
+    if (view) bar?.render(view);
+  };
+  const trackWishOverrides = new Map<number, boolean>();
+  const trackWishlisted = (id: number) => trackWishOverrides.get(id) ?? collectionCache?.wishlisted.includes(`t${id}`) ?? false;
+  const toggleTrackWishlist = async (trackId: number) => {
+    const c = view?.current; if (!c) return;
+    const on = !trackWishlisted(trackId);
+    const r = await setWishlisted({ fanId, itemId: trackId, itemType: "t", bandId: c.bandId }, on, doc).catch(() => ({ ok: false as const }));
+    if (r.ok) { trackWishOverrides.set(trackId, on); await patchCollection(fanId, `t${trackId}`, on).catch(() => undefined); collectionCache = null; refreshCollection(); }
+    else if (view) view = { ...view, note: "Could not change the wishlist" };
+    if (view) bar?.render(view);
+  };
+  const loadAlbum = () => { const c = view?.current; if (!c || albumOf(c, client.albumOf(c)).known) return; void client.loadAlbum(c).then((a) => { if (a && view) bar?.render(view); }); };
+  const client = new PlayerClient({
+    fanId, holder, connect: (name) => (hooks.connect ? hooks.connect(name) : (browser.runtime.connect({ name }) as never)),
+    cards, lookup: (key) => cardFor(key) ?? undefined,
+    onBusy: (busy) => { playerFetching = busy; if (!busy) void updateState((s) => s).catch(() => undefined); },
+    onView: (v) => { const had = view?.current?.storyKey; view = v; if (v.current) { if (!bar) bar = makeBar(); bar.render(v); if (had !== v.current.storyKey) { loadAlbum(); if (bar.drawer() === "album") client.command({ command: "expand", on: true }); } } else bar?.render(v); refreshAll(); },
+    onPosition: (p) => { if (view) { view = { ...view, ...p }; bar?.render(view); } },
+    onNote: (note) => { if (view) { view = { ...view, note }; bar?.render(view); } },
+    alive: hooks.alive, onDead: hooks.onDead,
+  });
+  cleanups.push(startShortcuts(doc, { view: () => view, command: (c) => client.command(c) }));
+
+  // ---- the queue's state, for the loading line ----
+  let schedulerState: SchedulerState | null = null;
+  let stateTimer: ReturnType<typeof setTimeout> | null = null;
+  const onScheduler = (st: SchedulerState) => { schedulerState = st; enrichment.queueChanged(new Set(st.queue.map((t) => taskKey(t)))); if (stateTimer) return; stateTimer = setTimeout(() => { stateTimer = null; refreshAll(); }, 500); };
+  cleanups.push(onStateChanged(onScheduler));
+  void readState().then(onScheduler).catch(() => undefined);
+  cleanups.push(() => { if (stateTimer) clearTimeout(stateTimer); });
+  const loadingNote = (card: { type: "a" | "t"; tralbumId: number }, st: CardTracks): string | undefined => {
+    if (st.status !== "loading" || !schedulerState) return undefined;
+    const key = taskKey({ kind: "release", tralbumType: card.type, tralbumId: card.tralbumId });
+    const at = schedulerState.queue.findIndex((t) => taskKey(t) === key);
+    return queueNote(schedulerStatus(schedulerState, Date.now()), at < 0 ? null : at);
+  };
+
+  // ---- heard: the play-only record, followed live ----
+  const heard = watchHeard(fanId, () => refreshAll());
+  cleanups.push(() => heard.stop());
+
+  // ---- cart ----
+  const cart = new CartFlow({ fanId, doc });
+  let askPrice = false;
+  void getSettings().then((s) => { askPrice = !s.buyAtMinimum; refreshAll(); }).catch(() => undefined);
+  cleanups.push(onSettingsChanged((s) => { askPrice = !s.buyAtMinimum; refreshAll(); }));
+  const cartErrors = new Map<string, string>();
+  cleanups.push(cart.onChange(() => refreshAll()));
+  void cart.load();
+  const cartAdd = async (key: string, item: { itemType: "a" | "t"; itemId: number; bandId: number; unitPrice: number; currency?: string }, errorKey = key) => {
+    cartErrors.delete(errorKey);
+    refreshAll();
+    const r = await cart.add({ key, ...item });
+    if (!r.ok && r.reason === "rate-limited") cartErrors.set(errorKey, "Bandcamp asked us to wait a moment.");
+    else if (!r.ok && r.reason === "failed") cartErrors.set(errorKey, "Could not add. Try again.");
+    refreshAll();
+  };
+
+  // ---- the bar ----
+  const releaseKey = (c: NonNullable<PlayerView["current"]>) => (c.releaseType === "t" ? `t${c.trackId}` : `a${c.albumId}`);
+  const cartPrice = (kind: "track" | "release", trackId?: number) => {
+    const c = view?.current; if (!c || c.purchasable === false || !c.currency) return null;
+    if (kind === "release") return !c.price || owned(c.storyKey) ? null : { amount: c.price, currency: c.currency };
+    const a = albumOf(c, client.albumOf(c)).release;
+    const t = a.tracks.find((x) => x.trackId === trackId);
+    return !t || !t.price || owned(c.storyKey) ? null : { amount: t.price, currency: a.currency ?? c.currency };
+  };
+  const linkFor = (kind: "track" | "release") => { const key = view?.current?.storyKey; return kind === "release" ? client.releaseUrl(key) ?? cardFor(key)?.itemUrl : cardFor(key)?.itemUrl ?? client.releaseUrl(key); };
+  const makeBar = () => mountBar(doc, {
+    getURL, ...(hooks.trusted ? { trusted: hooks.trusted } : {}),
+    // The bar at the feed's width, centred under the grid (as on discover).
+    column: () => { const r = grid.getBoundingClientRect(); return r.width > 0 ? { left: r.left + r.width / 2 - HOST_STORY_COLUMN_WIDTH / 2, width: HOST_STORY_COLUMN_WIDTH } : null; },
+    onCommand: (c) => client.command(c),
+    onWishlist: (kind) => { void toggleWishlist(kind); },
+    onFollow: () => { void toggleFollow(); },
+    following,
+    onDrawerChange: (d) => { client.command({ command: "expand", on: d === "album" }); },
+    album: (c) => client.albumOf(c), onAlbumOpen: loadAlbum, onPlayIn: (trackId) => { const c = view?.current; if (c) void client.playIn(c, trackId); },
+    trackWishlisted, onWishlistTrack: (id) => { void toggleTrackWishlist(id); },
+    askPrice: () => askPrice && !view?.current?.setPrice,
+    onCart: (kind, trackId, amount) => {
+      const c = view?.current; if (!c) return;
+      const price = cartPrice(kind, trackId); if (!price) return;
+      const key = kind === "release" ? releaseKey(c) : `t${trackId}`;
+      void cartAdd(key, kind === "release" ? { itemType: (c.releaseType ?? "a") as "a" | "t", itemId: c.releaseType === "t" ? c.trackId : c.albumId, bandId: c.bandId, unitPrice: Math.max(price.amount, amount ?? price.amount), currency: price.currency } : { itemType: "t", itemId: trackId!, bandId: c.bandId, unitPrice: Math.max(price.amount, amount ?? price.amount), currency: price.currency }).then(() => { if (view && cart.inCart(key)) { view = { ...view, note: `Added to your cart · ${formatMoney(amount ?? price.amount, price.currency)}` }; bar?.render(view); } });
+    },
+    inCart: (kind, trackId) => { const c = view?.current; return Boolean(c && cart.inCart(kind === "release" ? releaseKey(c) : `t${trackId}`)); },
+    cartPrice,
+    onOpen: (kind) => { const url = linkFor(kind); if (url) { try { window.open(url, "_blank", "noopener"); } catch { /* blocked */ } } },
+    wishlisted,
+    hasLink: (kind) => Boolean(linkFor(kind)),
+  });
+
+  // ---- enrichment ----
+  const enrichment = startEnrichment({
+    cards,
+    enqueue: async (task: Task) => { await updateState((s) => (s.queue.some((t) => taskKey(t) === taskKey(task)) ? raise(s, taskKey(task), task.priority) : enqueue(s, task))); },
+    drop: async (key) => { await updateState((s) => remove(s, key)); },
+    getRelease: (key) => getRelease(key),
+    onReleasesChanged,
+    featured: () => undefined,
+    askEnabled: () => background,
+    onChange: () => refreshAll(),
+  });
+
+  // ---- play ----
+  const playCard = (card: BandCard, startTrackId: number) => {
+    bar?.restoreDrawer();
+    pauseHostAudio(doc);
+    const c = view?.current;
+    if (c && playsCard(c, card.key)) {
+      if (!startTrackId || startTrackId === c.trackId) { client.command({ command: view!.playing ? "pause" : "resume" }); return; }
+      if (c.tracks.some((t) => t.trackId === startTrackId)) { client.command({ command: "playTrack", trackId: startTrackId }); return; }
+    }
+    // The page names no featured track: every card plays from its first streamable track, as the recommendations do.
+    void client.play(card, cards(), { expand: true, startTrackId, anyTrack: true });
+  };
+
+  // ---- views ----
+  const cartStateFor = (card: BandCard, st: CardTracks): CartState => {
+    if (owned(card.key)) return "owned";
+    if (st.preorder) return "preorder";
+    if (st.purchasable === false) return "unpurchasable";
+    if (st.price === 0) return "unpurchasable"; // a zero minimum: a download on Bandcamp, never a cart line (2026-10-08)
+    if (cart.inCart(card.key)) return "incart";
+    if (cart.pending(card.key)) return "pending";
+    return "idle";
+  };
+  // The band's colours: the extras draw in the card's own computed title colour, read on every paint (never the band's design data).
+  const paletteFor = (card: BandCard): Palette | undefined => {
+    try { return paletteFromColor(doc.defaultView?.getComputedStyle(card.header).color ?? ""); } catch { return undefined; }
+  };
+  const viewFor = (card: BandCard): CardView => {
+    const st = enrichment.stateFor(card);
+    const state = cartStateFor(card, st);
+    const buyable = state === "idle" || state === "pending" || state === "preorder";
+    const trackStates: CardView["trackStates"] = {};
+    for (const t of st.tracks) trackStates[String(t.id)] = !buyable || t.price === 0 ? "none" : cart.inCart(`t${t.id}`) ? "incart" : cart.pending(`t${t.id}`) ? "pending" : "idle";
+    const cur = view?.current;
+    const playing = cur && playsCard(cur, card.key);
+    return {
+      tracks: st.tracks, trackCount: st.trackCount, setPrice: st.setPrice, price: st.price, currency: st.currency, loading: st.status === "loading", status: st.status,
+      cartState: state, trackStates, cartError: cartErrors.get(card.key), note: loadingNote(card, st),
+      playingTrackId: playing ? cur.trackId : undefined, cover: playing ? { playing: Boolean(view?.playing) } : null,
+      // The artist line only where the card prints one (a label's or a collaboration's release); on the band's own release the page says who.
+      supporters: null, artist: card.artist, artistUrl: null, label: card.artist ? st.label : undefined, albumTitle: card.title,
+      palette: paletteFor(card), heard: heard.has(card.key), playLabel: `Play ${card.title || "this release"}`,
+    };
+  };
+
+  // ---- mounts ----
+  const coarse = (() => { try { return typeof globalThis.matchMedia === "function" && globalThis.matchMedia("(pointer: coarse)").matches; } catch { return false; } })();
+  const cardsHandle = startCards({
+    doc, container: grid, cards, view: (c) => viewFor(c as BandCard), ...(hooks.near ? { near: hooks.near } : {}), ...(hooks.trusted ? { trusted: hooks.trusted } : {}), getURL, coarse, closed: true,
+    narrow: (c) => { try { return c.li.getBoundingClientRect().width < NARROW_BELOW; } catch { return true; } },
+    treat: (card, on) => treatBandCard(card as BandCard, on),
+    mountPoint: (card) => extrasMountPoint(card as BandCard),
+    onPlayTrack: (card, trackId) => playCard(card as BandCard, trackId),
+    askPrice: () => askPrice,
+    onBuyTrack: (card, trackId, amount) => {
+      const st = enrichment.stateFor(card); const t = st.tracks.find((x) => x.id === trackId);
+      if (!t || t.price === undefined) return;
+      void cartAdd(`t${trackId}`, { itemType: "t", itemId: trackId, bandId: card.bandId, unitPrice: Math.max(t.price, amount ?? t.price), ...(st.currency ? { currency: st.currency } : {}) }, card.key);
+    },
+    onAddToCart: (card, amount) => {
+      const v = viewFor(card as BandCard);
+      if (v.price === undefined) return;
+      void cartAdd(card.key, { itemType: card.type, itemId: card.tralbumId, bandId: card.bandId, unitPrice: Math.max(v.price, amount ?? v.price), ...(v.currency ? { currency: v.currency } : {}) });
+    },
+    onCover: (card) => playCard(card as BandCard, 0),
+    onChip: () => undefined,
+  });
+  cleanups.push(interceptBandPlay(grid, (card) => { const known = cardFor(card.key); if (known) playCard(known, 0); }, { ...(hooks.trusted ? { trusted: hooks.trusted } : {}), origin: ctx.origin }));
+
+  let observed = new Map<string, BandCard>();
+  const sync = () => {
+    try {
+      cardList = gridCards(grid, ctx.origin);
+      cardsHandle.scan();
+      const present = new Map(cardList.map((c) => [c.key, c] as const));
+      for (const [key, c] of observed) if (!present.has(key)) enrichment.unobserve(c);
+      for (const c of cardList) enrichment.observe(c);
+      observed = present;
+    } catch { /* the page keeps working */ }
+  };
+  cleanups.push(observeGrid(grid, sync));
+  client.start();
+  refreshCollection();
+  sync();
+  if (background) executorOn();
+  debug(`mounted with ${cards().length} cards`);
+
+  return {
+    setBackground: (on) => { background = on; if (on) { executorOn(); enrichment.rearm(); } else executorOff(); },
+    stop: () => {
+      client.command({ command: "stop" });
+      executorOff();
+      for (const c of cleanups.splice(0)) { try { c(); } catch { /* best effort */ } }
+      try { enrichment.stop(); } catch { /* fine */ }
+      try { cardsHandle.stop(); } catch { /* fine */ }
+      try { bar?.unmount(); } catch { /* fine */ }
+      bar = null;
+      client.stop();
+    },
+  };
+}

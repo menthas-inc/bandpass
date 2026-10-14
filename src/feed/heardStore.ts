@@ -69,3 +69,13 @@ export function onHeardChanged(fanId: number, cb: (h: Heard) => void): () => voi
   try { browser.storage.onChanged.addListener(listener); } catch { return () => undefined; }
   return () => { try { browser.storage.onChanged.removeListener(listener); } catch { /* gone */ } };
 }
+
+/** A surface's view of the record: one read, then the change event; `has` is false until the read lands and for an unknown fan. */
+export function watchHeard(fanId: number, onChange: () => void): { has(key: string): boolean; stop(): void } {
+  let heard: Heard = {};
+  let stopped = false;
+  if (!validFan(fanId)) return { has: () => false, stop: () => undefined };
+  const off = onHeardChanged(fanId, (h) => { if (stopped) return; heard = h; onChange(); });
+  void readHeard(fanId).then((h) => { if (stopped) return; heard = { ...h, ...heard }; onChange(); }).catch(() => undefined);
+  return { has: (k) => heard[k] !== undefined, stop: () => { stopped = true; off(); } };
+}

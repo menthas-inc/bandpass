@@ -24,6 +24,7 @@ const Raw = z.object({
   price: z.nullable(z.optional(z.number())),
   currency: Str,
   is_purchasable: z.nullable(z.optional(z.boolean())),
+  is_preorder: z.nullable(z.optional(z.boolean())),
   has_digital_download: z.nullable(z.optional(z.boolean())),
   is_set_price: z.nullable(z.optional(z.boolean())),
   label_id: z.nullable(z.optional(Id)),
@@ -53,6 +54,8 @@ export interface Release {
   purchasable?: boolean;
   /** Bandcamp's `is_set_price`: a fixed price, so no price picker is offered (2026-09-14 evening); absent on an older cached entry. */
   setPrice?: boolean;
+  /** Bandcamp's `is_preorder` (011): a band page has no other word for it; no release cart row then, the released tracks still sell. Absent otherwise. */
+  preorder?: true;
   /** The label's own band id (010): the one way a label is matched; absent when the release names no label or on an older entry. */
   labelId?: number;
   /** The release's tags, at most twenty; absent when Bandcamp gave none. */
@@ -112,6 +115,7 @@ export function projectRelease(raw: unknown): Result<Release> {
       ...(typeof d.currency === "string" && /^[A-Z]{3}$/.test(d.currency) ? { currency: d.currency } : {}),
       purchasable: webPurchasable(d.has_digital_download, d.is_purchasable),
       ...(typeof d.is_set_price === "boolean" ? { setPrice: d.is_set_price } : {}),
+      ...(d.is_preorder === true ? { preorder: true as const } : {}),
       ...(typeof d.label_id === "number" && d.label_id > 0 ? { labelId: d.label_id } : {}),
       ...(Array.isArray(d.tags) ? { tags } : {}),
       ...(pageUrlOf(d.bandcamp_url)),
