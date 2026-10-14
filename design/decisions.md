@@ -123,6 +123,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 
 ## Log
 
+### 2026-10-14 (night) · The playing chip leads the art's row, the same height as heard
+**Surface:** Host page (the feed's story cards)
+**Was:** A heard card in the player drew heard first, then the playing chip; heard stood 34 px tall, playing 32 px.
+**Is:** Playing first, then heard (then the track count, when nothing plays); both chips share a 34 px min-height, the playing chip's content centred in it.
+**Why:** The person's ask, 2026-10-14: the two chips side by side read as mismatched, and the playing state is the one to see first.
+**Design system impact:** `FeedMarks` (`FeedMarks.jsx`: `NowPlaying` and `HeardChip` share a 34 px min-height; `.d.ts` comments on the row order); none to the brand.
+
 ### 2026-10-14 (night) · Range is the rail's first section
 **Surface:** Rail (the feed tab)
 **Was:** Filters, then Order, then Range, then Who bought.

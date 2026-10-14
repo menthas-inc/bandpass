@@ -48,12 +48,12 @@ export interface FollowedNoteProps {
 export declare function FollowedNote(props: FollowedNoteProps): JSX.Element | null;
 
 export interface HeardChipProps {
-  /** Static position, for a host that lays the chips out as one row (heard first). */
+  /** Static position, for a host that lays the chips out as one row (playing, then heard, then the track count). */
   inline?: boolean;
   corner?: 'top-left' | 'top-right';
 }
 /** The person has heard this release (011): the headphones-and-check glyph at 24 px in ink on light ochre, no text, `role="img"` named "Heard",
-    inert to the pointer. Always the left end of the art's top row on every card surface. */
+    inert to the pointer. The left end of the art's top row on every card surface, after the playing chip when there is one; the two share a 34 px min-height. */
 export declare function HeardChip(props: HeardChipProps): JSX.Element;
 
 export interface TrackCountProps {

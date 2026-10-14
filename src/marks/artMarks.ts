@@ -115,12 +115,12 @@ export function startArtMarks(doc: Document, deps: ArtMarksDeps): () => void {
     createElement(
       "div",
       { style: { display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 4 } },
-      // 011: one row on every surface, heard at its left end, then the playing chip or the track count.
+      // 011: one row on every surface: the playing chip first when the card is in the player (tweak 2026-10-14), then heard, then the track count.
       createElement(
         "div",
         { style: { display: "flex", alignItems: "flex-start" } },
-        m.heard ? createElement(HeardChip, { inline: true }) : null,
         m.playing !== undefined ? createElement(NowPlaying, { playing: m.playing, inline: true }) : null,
+        m.heard ? createElement(HeardChip, { inline: true }) : null,
         m.playing === undefined ? createElement(TrackCount, { count: m.trackCount, itemType: card.type === "a" ? "album" : "track", inline: true }) : null,
       ),
     ),

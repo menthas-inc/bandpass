@@ -9,6 +9,8 @@ const chip = (pos) => ({ position: 'absolute', zIndex: 1, ...chipVisual, ...pos 
 /* `inline` drops the absolute position so a host can lay both chips out as one row. */
 const place = (inline, pos) => (inline ? { ...chipVisual, position: 'static', zIndex: 1 } : chip(pos));
 const mono = { font: `11px/1 ${BP.mono}`, fontVariantNumeric: 'tabular-nums' };
+/* The two ochre chips that sit side by side on the art, playing and heard, share one height (2026-10-14): the heard glyph's 24 px plus its padding. */
+const ochreChip = { boxSizing: 'border-box', minHeight: 34 };
 const group = (n) => (n == null ? '' : String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' '));
 
 /* Tier 3 — one ink chip on the host's own artwork, nothing else touched.
@@ -68,7 +70,7 @@ export function StoryBadge({ supporters, following, label = 'more you follow', c
 export function NowPlaying({ playing = true, inline = false, corner = 'top-left' }) {
   const pos = corner === 'top-right' ? { top: 0, right: 0 } : { top: 0, left: 0 };
   return (
-    <div aria-hidden="true" style={{ ...place(inline, pos), pointerEvents: 'none', background: BP.ochreLight, padding: '8px 12px', gap: 8 }}>
+    <div aria-hidden="true" style={{ ...place(inline, pos), ...ochreChip, pointerEvents: 'none', background: BP.ochreLight, padding: '8px 12px', gap: 8 }}>
       <IconMark size={16} fill={BP.ink} />
       <span style={{ font: `13px/1 ${BP.mono}`, fontVariantNumeric: 'tabular-nums', color: BP.ink }}>{playing ? 'playing' : 'paused'}</span>
     </div>
@@ -161,12 +163,12 @@ export function FollowedNote({ following, label = 'more you follow' }) {
    Renders nothing under two tracks, so it can be dropped into every card. */
 /* Tier 3 — the person has heard this release (011, 2026-10-14): our ink headphones-and-check glyph at 24 px on our light ochre, no text
    (the person the same day: twice the size, in Bandpass's colours, to stand out on the art),
-   named "Heard". The same chip on every card surface, always the left end of the art's top row: heard, then the playing chip
-   or the track count; the supporters chip at the right end. Inert to the pointer. */
+   named "Heard". The same chip on every card surface, at the left end of the art's top row: the playing chip before it when the
+   card is in the player (2026-10-14, the two the same height), the track count after it; the supporters chip at the right end. Inert to the pointer. */
 export function HeardChip({ inline = false, corner = 'top-left' }) {
   const pos = corner === 'top-right' ? { top: 0, right: 0 } : { top: 0, left: 0 };
   return (
-    <div role="img" aria-label="Heard" style={{ ...place(inline, pos), padding: 5, background: BP.ochreLight, color: BP.ink, pointerEvents: 'none' }}>
+    <div role="img" aria-label="Heard" style={{ ...place(inline, pos), ...ochreChip, padding: 5, background: BP.ochreLight, color: BP.ink, pointerEvents: 'none' }}>
       <IconHeadphones size={24} />
     </div>
   );

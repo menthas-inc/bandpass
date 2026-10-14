@@ -137,6 +137,22 @@ describe("art marks (003 AC-12, AC-14)", () => {
     expect(Array.from(hosts).every((h) => markShadow(h)!.querySelector("[aria-label='Heard']"))).toBe(true);
     stop();
   });
+  it("a heard story in the player: the playing chip first, then heard, the two the same height (tweak 2026-10-14)", async () => {
+    const key = `t${document.querySelectorAll<HTMLElement>("ol#story-list > li.story > .story-innards")[1]!.dataset.tralbumid}`;
+    deps.playing = () => ({ current: { storyKey: key, trackId: 1, albumId: 0 }, playing: true });
+    const stop = startArtMarks(document, { ...deps, heard: (k) => k === key });
+    await new Promise((r) => setTimeout(r, 0));
+    const host = document.querySelectorAll("ol#story-list > li.story")[1]!.querySelector<HTMLElement>(MARKS_HOST_SELECTOR)!;
+    const heard = markShadow(host)!.querySelector<HTMLElement>("[aria-label='Heard']")!;
+    const playing = heard.previousElementSibling as HTMLElement;
+    expect(playing.textContent).toBe("playing");
+    expect(heard.nextElementSibling).toBeNull();
+    expect(playing.style.minHeight).not.toBe("");
+    expect(heard.style.minHeight).toBe(playing.style.minHeight);
+    expect(heard.style.boxSizing).toBe("border-box");
+    expect(playing.style.boxSizing).toBe("border-box");
+    stop();
+  });
   it("covers Bandcamp's play control and shows the playing chip on the card in the player", async () => {
     const key = `t${document.querySelectorAll<HTMLElement>("ol#story-list > li.story > .story-innards")[1]!.dataset.tralbumid}`;
     deps.playing = () => ({ current: { storyKey: key, trackId: 1, albumId: 0 }, playing: true });
