@@ -7,6 +7,7 @@ import { browser } from "wxt/browser";
 import { FeedToWorker, HostToWorker, OffscreenToWorker, PopupToWorker, PlayerRecord, PORT_FEED, PORT_HOST, PORT_OFFSCREEN, PORT_POPUP,
   type Current, type PlayerCommand, type PlayerView, type PopupView, type QueueItem, type RunItem, type Stream, type WorkerToFeed, type WorkerToOffscreen, type WorkerToPopup, type RunPreview } from "../messages";
 import { markSeen } from "../feed/seenStore";
+import { markHeard } from "../feed/heardStore";
 import { getSettings, onSettingsChanged } from "../storage/settings";
 import { BP } from "@kit/theme";
 
@@ -26,7 +27,7 @@ export interface PortLike {
   disconnect?(): void;
 }
 /** 009: what the player needs of the recommendations hub (src/worker/recommend.ts), by shape so the tests can stub it. */
-export interface RecommendLike { onFeed(port: { postMessage(m: unknown): void }, m: FeedToWorker): boolean; onOffscreen(m: OffscreenToWorker): boolean; onOffscreenReset?(): void; track(ev: { kind: "tick"; key: string; position: number } | { kind: "seen"; key: string; fanId?: number } | { kind: "ended"; key: string }): void }
+export interface RecommendLike { onFeed(port: { postMessage(m: unknown): void }, m: FeedToWorker): boolean; onOffscreen(m: OffscreenToWorker): boolean; onOffscreenReset?(): void; track(ev: { kind: "tick"; key: string; position: number } | { kind: "seen"; key: string; fanId?: number } | { kind: "ended"; key: string }): void; /** 011: the heard record's one-time seed from the listen log, for this fan. */ seedHeard?(fanId: number): void }
 export interface WorkerDeps {
   ownId: string;
   ensureOffscreen(): Promise<void>;
@@ -97,6 +98,7 @@ export class PlayerWorker {
       const p = PlayerRecord.safeParse(raw[PLAYER_KEY]);
       if (p.success) { this.record = { ...p.data, playing: false, restored: p.data.current !== null }; this.playedKeys = new Set(p.data.played ?? []); const c = p.data.current; if (c) this.lastLoaded = { trackId: c.trackId, albumId: c.albumId, bandId: c.bandId, title: c.title, artist: c.artist, artId: c.artId, duration: c.duration, num: c.num }; }
     } catch { this.record = null; }
+    if (this.record?.fanId) this.recommend?.seedHeard?.(this.record.fanId);
     try { const v = (await browser.storage.local.get(VOLUME_KEY))[VOLUME_KEY]; if (typeof v === "number" && Number.isFinite(v)) this.volume = Math.max(0, Math.min(1, v)); } catch { /* default full */ }
     try { this.enabled = (await getSettings()).enabled; } catch { /* default on */ }
     onSettingsChanged((s) => { this.enabled = s.enabled; if (!s.enabled) void this.stop(); });
@@ -108,7 +110,8 @@ export class PlayerWorker {
     if (port.sender?.id !== this.d.ownId) { port.disconnect?.(); return; }
     const url = port.sender?.url ?? "";
     const own = `chrome-extension://${this.d.ownId}/`;
-    if (port.name === PORT_FEED && /^https:\/\/bandcamp\.com\//.test(url)) return this.acceptFeed(port);
+    // 011: a band's own subdomain page plays too; one label, no port, https only.
+    if (port.name === PORT_FEED && /^https:\/\/([a-z0-9-]{1,63}\.)?bandcamp\.com\//.test(url)) return this.acceptFeed(port);
     if (port.name === PORT_HOST && /^https:\/\/([a-z0-9-]+\.)?bandcamp\.com\//.test(url)) return this.acceptHost(port);
     if (port.name === PORT_OFFSCREEN && url === `${own}offscreen.html`) return this.acceptOffscreen(port);
     if (port.name === PORT_POPUP && url.startsWith(`${own}popup.html`)) return this.acceptPopup(port);
@@ -250,6 +253,9 @@ export class PlayerWorker {
         // The track's own story too (bug 2026-10-06): heard from an album's drawer, it is heard in the feed as well, whatever played it.
         const own = `t${c.trackId}`;
         if (own !== c.storyKey) await markSeen(this.record.fanId, own, at).catch(() => undefined);
+        // 011: the play-only heard record: the card, the track and the album it belongs to, so every card of the release reads heard.
+        await markHeard(this.record.fanId, [c.storyKey, own, ...(c.albumId > 0 ? [`a${c.albumId}`] : [])], at).catch(() => undefined);
+        this.recommend?.seedHeard?.(this.record.fanId);
         this.recommend?.track({ kind: "seen", key: c.storyKey, fanId: this.record.fanId });
         return;
       }

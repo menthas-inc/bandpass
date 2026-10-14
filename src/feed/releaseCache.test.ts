@@ -43,14 +43,23 @@ describe("releaseCache", () => {
   it("an entry written by an older projection (no version) still reads, marked stale, so a card can show its tracks while a refresh is asked once; a current entry is not stale (2026-09-09, mixed bundles)", async () => {
     await putRelease(rel(8), 1_000);
     const raw = (await fakeBrowser.storage.local.get("release:a8"))["release:a8"] as { v?: number; writtenAt: number; lastUsedAt: number; release: unknown };
-    expect(raw.v).toBe(2);
+    expect(raw.v).toBe(3); // 011: a track's streamable flag
     expect((await getRelease("a8", 2_000))?.stale).toBeUndefined();
+    await fakeBrowser.storage.local.set({ "release:a8": { ...raw, v: 2 } });
+    expect((await getRelease("a8", 2_000))?.stale).toBe(true);
     const { v: _v, ...legacy } = raw; void _v;
     await fakeBrowser.storage.local.set({ "release:a8": legacy });
     const back = await getRelease("a8", 2_000);
     expect(back?.key).toBe("a8");
     expect(back?.stale).toBe(true);
     expect(back?.tracks.length).toBe(3);
+  });
+  it("keeps a track's not-streamable flag (011)", async () => {
+    const r = rel(14);
+    await putRelease({ ...r, tracks: r.tracks.map((t, i) => (i === 0 ? { ...t, streamable: false } : t)) }, 1_000);
+    const back = await getRelease("a14", 2_000);
+    expect(back?.tracks[0]?.streamable).toBe(false);
+    expect(back?.tracks[1]?.streamable).toBeUndefined();
   });
   it("keeps the set-price flag (2026-09-14 evening)", async () => {
     await putRelease({ ...rel(13), setPrice: true }, 1_000);

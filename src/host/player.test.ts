@@ -114,3 +114,22 @@ describe("observePlayback (003 AC-15)", () => {
     expect(started2).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("observePlayback with a resolver (011 AC-8)", () => {
+  afterEach(() => { document.body.innerHTML = ""; });
+  it("counts whatever key the resolver names, not the feed's story", () => {
+    document.body.innerHTML = "<audio></audio>";
+    let key: string | null = "t7";
+    const played: string[] = [];
+    const stop = observePlayback(document, (k) => played.push(k), { threshold: 3, resolve: () => key });
+    const a = audio();
+    tick(a, 0); tick(a, 2); tick(a, 3.5);
+    expect(played).toEqual(["t7"]);
+    key = null;
+    a.dispatchEvent(new Event("loadstart"));
+    tick(a, 0); tick(a, 9);
+    expect(played).toEqual(["t7"]);
+    stop();
+  });
+});
+

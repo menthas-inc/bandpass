@@ -11,7 +11,7 @@ const Short = z.string().check(z.maxLength(400));
 const ReleaseSchema = z.object({
   key: z.string().check(z.maxLength(40)), type: z.union([z.literal("a"), z.literal("t")]), id: Id, albumId: Id, bandId: Id,
   title: Short, artist: Short, trackCount: Id,
-  tracks: z.array(z.object({ id: Id, title: Short, duration: Id, num: Id, price: z.optional(z.number()) })).check(z.maxLength(1_000)),
+  tracks: z.array(z.object({ id: Id, title: Short, duration: Id, num: Id, price: z.optional(z.number()), streamable: z.optional(z.literal(false)) })).check(z.maxLength(1_000)),
   artId: Id, label: Short, releaseDate: Id,
   // The minimums and the currency (005); absent on entries written before them.
   price: z.optional(z.number()), currency: z.optional(z.string().check(z.regex(/^[A-Z]{3}$/))), purchasable: z.optional(z.boolean()), setPrice: z.optional(z.boolean()), labelId: z.optional(Id),
@@ -21,11 +21,11 @@ const ReleaseSchema = z.object({
   pageUrl: z.optional(z.string().check(z.maxLength(400), z.regex(/^https:\/\//))),
 });
 /**
- * Bumped when the projection's meaning changes (2: buyability from has_digital_download, 2026-09-09). An older
+ * Bumped when the projection's meaning changes (2: buyability from has_digital_download, 2026-09-09; 3: a track's streamable flag, 011). An older
  * entry still reads, marked `stale`, so a card shows its tracks while the enrichment asks for one refresh; reading it
  * as a miss made a card wait forever when another tab on an older bundle kept answering in the old shape.
  */
-const PROJECTION = 2;
+const PROJECTION = 3;
 /** A release date (ms) inside the last `releaseNewMs`, or ahead of now. */
 export const isNew = (releasedAt: number, now: number): boolean => releasedAt > now - SCHEDULER.releaseNewMs;
 const Entry = z.object({ v: z.optional(z.number()), writtenAt: z.number(), lastUsedAt: z.number(), release: ReleaseSchema });

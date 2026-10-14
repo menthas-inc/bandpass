@@ -25,7 +25,7 @@ const RESEARCH_HTML = walk(researchDir);
 describe("recorded fixtures are redacted (AC-3, AC-14, AC-15)", () => {
   it("lists every fixture in the folder", () => {
     expect(ALL.length).toBeGreaterThanOrEqual(18);
-    for (const f of ["pagedata.json", "feed-updates.json", "collection-summary.json", "tralbum-details.json", "band-details.json", "band-details-label.json", "band-details-404.json", "supporters-initial.json", "supporters-thumbs.json", "feed.html", "player.html", "collect-item.json", "follow-band.json", "cart-add.json", "wishlist.html", "wishlist-not-mine.html", "wishlist-pagedata.json", "fan-collection-items.json", "fan-following-fans.json", "fan-followers.json", "fan-follow.json"]) expect(ALL).toContain(f);
+    for (const f of ["pagedata.json", "feed-updates.json", "collection-summary.json", "tralbum-details.json", "band-details.json", "band-details-label.json", "band-details-404.json", "supporters-initial.json", "supporters-thumbs.json", "feed.html", "player.html", "collect-item.json", "follow-band.json", "cart-add.json", "wishlist.html", "wishlist-not-mine.html", "wishlist-pagedata.json", "fan-collection-items.json", "fan-following-fans.json", "fan-followers.json", "fan-follow.json", "bandpage.html", "bandpage-album.html"]) expect(ALL).toContain(f);
   });
   it.each(readdirSync(dir).filter((f) => /\.(json|html)$/.test(f)))("%s carries no stream url, email or the fan's username", (f) => {
     const text = read(f);
@@ -35,7 +35,7 @@ describe("recorded fixtures are redacted (AC-3, AC-14, AC-15)", () => {
     expect(RESEARCH_HTML.length).toBeGreaterThanOrEqual(6);
   });
   // The captures are the raw page (stream urls and the username are its anatomy); what must never be in them is the person's account: ids, image id, gift-link name.
-  const IDENTIFIERS = [/900000002/, /90000003/, /9000001/, /H%20b/, /recipient=H\b/, /otherfan1/, /9000004/];
+  const IDENTIFIERS = [/900000002/, /90000003/, /9000001/, /H%20b/, /recipient=H\b/, /otherfan1/, /9000004/, /* 011: a signed stream's token (the band captures carry stream urls) */ /[?&](amp;)?t=[0-9a-f]{32,}/];
   it.each(RESEARCH_HTML)("%s carries none of the person's identifiers (005 SECURITY)", (f) => {
     const text = readFileSync(f, "utf8");
     for (const re of IDENTIFIERS) expect(text, String(re)).not.toMatch(re);

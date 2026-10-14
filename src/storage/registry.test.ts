@@ -24,7 +24,7 @@ function keysIn(text: string): Set<string> {
 
 describe("the never-sync registry (009 AC-4)", () => {
   it("lists the 003 and 008 stores and this feature's, and nothing is in both lists", () => {
-    for (const k of ["collectors:", "walk:", "seen:", "follows:", "band:", "player", "recommend:", "pass", "ratelimit", "idb:bandpass-graph"]) expect(NEVER_SYNC, k).toContain(k);
+    for (const k of ["collectors:", "walk:", "seen:", "follows:", "band:", "player", "recommend:", "pass", "ratelimit", "idb:bandpass-graph", "heard:"]) expect(NEVER_SYNC, k).toContain(k);
     for (const k of NEVER_SYNC) expect(MIGRATES, k).not.toContain(k);
     expect(isNeverSynced("collectors:a1")).toBe(true);
     expect(isNeverSynced("recommend:result:1")).toBe(true);

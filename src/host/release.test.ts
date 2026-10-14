@@ -59,6 +59,14 @@ describe("release projection", () => {
     const r = projectRelease(raw);
     expect(r.ok && JSON.stringify(r.value)).not.toContain("bcbits");
   });
+  it("marks a track Bandcamp does not stream, and only that one (011 AC-5)", () => {
+    const raw = { ...td, tracks: td.tracks.map((t: object, i: number) => (i === 1 ? { ...t, is_streamable: false } : t)) };
+    const r = projectRelease(raw);
+    if (!r.ok) throw new Error("no");
+    expect(r.value.tracks[1]!.streamable).toBe(false);
+    expect(r.value.tracks[1]!.price).toBeUndefined();
+    expect("streamable" in r.value.tracks[0]!).toBe(false);
+  });
   it("rejects a record without tracks or with a bad id", () => {
     expect(projectRelease({ ...td, tracks: "nope" })).toEqual({ ok: false, failure: { kind: "shape" } });
     expect(projectRelease({ ...td, id: -1 })).toEqual({ ok: false, failure: { kind: "shape" } });

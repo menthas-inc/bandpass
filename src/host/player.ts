@@ -18,6 +18,8 @@ export interface PlaybackOptions {
   onStart?: () => void;
   /** When false, playback is watched but nothing is marked seen (Bandpass owns play, 004 AC-15). */
   seenEnabled?: () => boolean;
+  /** Which key is playing, read on every tick; default the feed's playing story (011: a release's own page names its track). */
+  resolve?: () => string | null;
 }
 
 /**
@@ -46,7 +48,7 @@ export function observePlayback(doc: Document, onPlayed: (storyKey: string, seco
       const el = e.currentTarget as HTMLMediaElement | null;
       if (!el) return;
       const now = Number(el.currentTime);
-      const k = playingKey();
+      const k = (opts.resolve ?? playingKey)();
       if (k !== key) { key = k; last = Number.isFinite(now) ? now : null; played = 0; return; }
       if (!k || last === null || !Number.isFinite(now)) { last = Number.isFinite(now) ? now : null; return; }
       const delta = now - last;

@@ -1,0 +1,52 @@
+// 011 AC-8, AC-9, AC-15: the heard record, written only by plays, read by the chip on every card surface.
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fakeBrowser } from "wxt/testing/fake-browser";
+import { SCHEDULER } from "../scheduler/config";
+import { markHeard, onHeardChanged, readHeard, seedHeard } from "./heardStore";
+
+describe("heard store (011)", () => {
+  beforeEach(() => fakeBrowser.reset());
+
+  it("marks well-formed keys once, keeps the first time, and reads them back", async () => {
+    await markHeard(1, ["t5", "a6"], 100);
+    await markHeard(1, ["t5", "t7"], 200);
+    expect(await readHeard(1)).toEqual({ t5: 100, a6: 100, t7: 200 });
+    expect(await readHeard(2)).toEqual({});
+  });
+  it("refuses malformed keys and a fan id that is not a positive integer", async () => {
+    await markHeard(1, ["x1", "a", "t12345678901234567", "a1 ", "<b>", "t9"], 1);
+    expect(await readHeard(1)).toEqual({ t9: 1 });
+    for (const bad of [0, -1, 1.5, Number.NaN]) await markHeard(bad, ["t1"], 1);
+    const all = await fakeBrowser.storage.local.get(null);
+    expect(Object.keys(all)).toEqual(["heard:1"]);
+  });
+  it("keeps the newest under the cap", async () => {
+    const keys = Array.from({ length: SCHEDULER.seenCap + 2 }, (_, i) => `t${i + 1}`);
+    await markHeard(1, keys.slice(0, 2), 1);
+    await markHeard(1, keys.slice(2), 2);
+    const heard = await readHeard(1);
+    expect(Object.keys(heard).length).toBe(SCHEDULER.seenCap);
+    expect(heard.t1).toBeUndefined();
+  });
+  it("reads a corrupt record as empty", async () => {
+    await fakeBrowser.storage.local.set({ "heard:1": { keys: "nope" } });
+    expect(await readHeard(1)).toEqual({});
+  });
+  it("tells a listener for its own fan, and stops when asked", async () => {
+    const cb = vi.fn();
+    const off = onHeardChanged(1, cb);
+    await markHeard(2, ["t1"], 1);
+    expect(cb).not.toHaveBeenCalled();
+    await markHeard(1, ["t1"], 1);
+    expect(cb).toHaveBeenCalledWith({ t1: 1 });
+    off();
+    await markHeard(1, ["t2"], 2);
+    expect(cb).toHaveBeenCalledTimes(1);
+  });
+  it("seeds once per fan, without overwriting a play already marked", async () => {
+    await markHeard(1, ["t1"], 50);
+    expect(await seedHeard(1, ["t1", "a2"], 10)).toBe(true);
+    expect(await seedHeard(1, ["t3"], 10)).toBe(false);
+    expect(await readHeard(1)).toEqual({ t1: 50, a2: 10 });
+  });
+});

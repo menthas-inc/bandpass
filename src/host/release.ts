@@ -33,7 +33,7 @@ const Raw = z.object({
 
 /** A tag as the story footer shows it (009): its name and its discover slug; the url is `tagUrl`'s alone. */
 export interface ReleaseTag { name: string; slug: string }
-export interface ReleaseTrack { id: number; title: string; duration: number; num: number; price?: number }
+export interface ReleaseTrack { id: number; title: string; duration: number; num: number; price?: number; /** False when Bandcamp streams no audio for it (011): the card's row is drawn disabled. Absent means playable. */ streamable?: false }
 export interface Release {
   key: string;
   type: "a" | "t";
@@ -84,7 +84,7 @@ export function projectRelease(raw: unknown): Result<Release> {
     const r = RawTrack.safeParse(t);
     // A track is sold on its own when it has a digital download, a price and is streamable (a preorder's unreleased tracks carry a price
     // but no stream and no "buy track"); the mobile API's per-track `is_purchasable` is not the web's answer (research 2026-09-09).
-    if (r.success) tracks.push({ id: r.data.track_id, title: r.data.title ?? "", duration: Math.max(0, Math.trunc(r.data.duration ?? 0)), num: Math.max(0, Math.trunc(r.data.track_num ?? 0)), ...(typeof r.data.price === "number" && r.data.has_digital_download !== false && r.data.is_streamable !== false ? { price: Math.max(0, r.data.price) } : {}) });
+    if (r.success) tracks.push({ id: r.data.track_id, title: r.data.title ?? "", duration: Math.max(0, Math.trunc(r.data.duration ?? 0)), num: Math.max(0, Math.trunc(r.data.track_num ?? 0)), ...(typeof r.data.price === "number" && r.data.has_digital_download !== false && r.data.is_streamable !== false ? { price: Math.max(0, r.data.price) } : {}), ...(r.data.is_streamable === false ? { streamable: false as const } : {}) });
   }
   const tags: ReleaseTag[] = [];
   for (const t of d.tags ?? []) {

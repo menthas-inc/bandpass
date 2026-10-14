@@ -1,0 +1,177 @@
+// The band page adapter (011): a band's or a label's own page on its Bandcamp subdomain, the discography
+// grid and its cards, the art press, and the album page's release data for the heard watcher. Every
+// selector here, nowhere else (BP-4). Fixtures `bandpage.html`, `bandpage-album.html`; reference
+// `research/band/BAND_REFERENCE.md`. Nothing is written to the page but the art's position, remembered and
+// restored; nothing of the page's world is touched (BP-1).
+import * as z from "zod/mini";
+import type { GridCard } from "./fanpage";
+
+// ---- where ----
+const BAND_HOST = /^(?!www\.)[a-z0-9-]{1,63}\.bandcamp\.com$/;
+/** A band's own subdomain: https, no port, one label under bandcamp.com. Custom domains never match (BP-5). */
+export function isBandHost(loc: URL | Location): boolean {
+  return loc.protocol === "https:" && loc.port === "" && BAND_HOST.test(loc.hostname);
+}
+
+// ---- the grid ----
+const GRID = "ol#music-grid";
+const CARD = ":scope > li.music-grid-item[data-item-id]";
+const ITEM_ID = /^(album|track)-(\d{1,16})$/;
+const BAND_ID = /^\d{1,16}$/;
+const ART_ID = /\/img\/a(\d{1,16})_\d+\.jpg/;
+const RELEASE_URL = /^https:\/\/[a-z0-9-]{1,63}\.bandcamp\.com\/(album|track)\/[A-Za-z0-9._~%-]{1,200}$/;
+
+export interface BandCard extends GridCard { header: HTMLElement }
+
+export function findMusicGrid(root: ParentNode): HTMLElement | null { return root.querySelector<HTMLElement>(GRID); }
+
+const clean = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim().slice(0, 400);
+function hidden(li: HTMLElement): boolean {
+  try { return li.ownerDocument.defaultView?.getComputedStyle(li).display === "none"; } catch { return li.style.display === "none"; }
+}
+
+/** One card from its `li`: both ids by strict pattern, album or track, shown; null otherwise. `origin` is the page's own. */
+export function bandCardFrom(li: HTMLElement, origin: string): BandCard | null {
+  if (!li.matches("li.music-grid-item[data-item-id]")) return null;
+  const m = ITEM_ID.exec(li.getAttribute("data-item-id") ?? "");
+  const band = li.getAttribute("data-band-id") ?? "";
+  if (!m || !BAND_ID.test(band) || hidden(li)) return null;
+  const tralbumId = Number(m[2]); const bandId = Number(band);
+  if (!Number.isSafeInteger(tralbumId) || tralbumId <= 0 || !Number.isSafeInteger(bandId) || bandId <= 0) return null;
+  const link = li.querySelector<HTMLAnchorElement>(":scope > a[href]");
+  const art = link?.querySelector<HTMLElement>(":scope > div.art") ?? null;
+  const header = link?.querySelector<HTMLElement>(":scope > p.title") ?? null;
+  if (!link || !art || !header) return null;
+  const type: "a" | "t" = m[1] === "album" ? "a" : "t";
+  const override = header.querySelector("span.artist-override");
+  const title = clean(Array.from(header.childNodes).filter((n) => n.nodeType === 3).map((n) => n.textContent).join(" "));
+  const img = art.querySelector("img");
+  const artId = Number(ART_ID.exec(img?.getAttribute("data-original") ?? "")?.[1] ?? ART_ID.exec(img?.getAttribute("src") ?? "")?.[1] ?? 0);
+  let itemUrl: string | null = null;
+  try {
+    const u = new URL(link.getAttribute("href") ?? "", origin);
+    const bare = `${u.origin}${u.pathname}`;
+    const r = RELEASE_URL.exec(bare);
+    if (r && (r[1] === "album") === (type === "a")) itemUrl = bare;
+  } catch { /* not a release page */ }
+  return {
+    li, key: `${type}${tralbumId}`, type, tralbumId, bandId, art,
+    storyType: "", fanId: 0, fanName: "", fanImage: null, supportedBy: null, supportedByHeader: null,
+    playButton: null, featuredTrackId: 0, collect: null, collectList: null, itemUrl, title, artist: clean(override?.textContent), artId: Number.isSafeInteger(artId) ? artId : 0,
+    playAnchor: art, details: li, header, tagline: null, actions: null, collectedByHeader: null, alsoLink: null, purchasableAttr: true, ownedAttr: false, supportersFromLine: null, artistLine: null,
+  };
+}
+
+/** The grid's cards in the page's order, those Bandpass treats only. */
+export function gridCards(grid: HTMLElement, origin: string): BandCard[] {
+  const out: BandCard[] = [];
+  for (const li of grid.querySelectorAll<HTMLElement>(CARD)) { const c = bandCardFrom(li, origin); if (c) out.push(c); }
+  return out;
+}
+
+/** The extras go inside the card, after its one link (the card has a minimum height and grows). */
+export function extrasMountPoint(card: BandCard): { parent: HTMLElement; before: Element | null } {
+  return { parent: card.li, before: null };
+}
+
+// ---- the art's position, remembered and restored ----
+const prior = new WeakMap<HTMLElement, string>();
+export function treatBandCard(card: BandCard, on: boolean): void {
+  const el = card.art; if (!el) return;
+  if (on) {
+    if (prior.has(el)) return;
+    let isStatic = true;
+    try { const p = el.ownerDocument.defaultView?.getComputedStyle(el).position; isStatic = !p || p === "static"; } catch { /* treat as static */ }
+    if (!isStatic) return;
+    prior.set(el, el.style.getPropertyValue("position"));
+    el.style.setProperty("position", "relative");
+  } else {
+    if (!prior.has(el)) return; // never ours: the band's own value stays
+    const was = prior.get(el)!; prior.delete(el);
+    if (was) el.style.setProperty("position", was); else el.style.removeProperty("position");
+    if (!el.getAttribute("style")) el.removeAttribute("style");
+  }
+}
+
+// ---- the art press ----
+/**
+ * A trusted, primary, unmodified press on the art of a treated card plays it (011 AC-10, BP-1 as amended): the
+ * album page does not open. Everything else is Bandcamp's: a modified or middle press (a new tab), the title,
+ * an untreated card, a press inside Bandpass's own host or another extension's node. Capture phase on the grid.
+ */
+export function interceptBandPlay(grid: HTMLElement, onPlay: (card: BandCard) => void, opts: { trusted?: (e: Event) => boolean; origin: string }): () => void {
+  const trusted = opts.trusted ?? ((e: Event) => e.isTrusted);
+  const handler = (ev: Event) => {
+    try {
+      const e = ev as MouseEvent;
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const target = e.target as Element | null;
+      if (!target?.closest || target.closest("[data-bandpass], [class^='bes-'], [class*=' bes-']")) return;
+      const art = target.closest("div.art");
+      const li = art?.closest<HTMLElement>("li.music-grid-item");
+      if (!art || !li || li.parentElement !== grid) return;
+      if (!trusted(e)) return;
+      const card = bandCardFrom(li, opts.origin);
+      if (!card || card.art !== art) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      onPlay(card);
+    } catch { /* the press goes on to Bandcamp */ }
+  };
+  grid.addEventListener("click", handler, { capture: true });
+  return () => grid.removeEventListener("click", handler, { capture: true });
+}
+
+/** Cards the page adds or removes after load; one call per burst. */
+export function observeGrid(grid: HTMLElement, cb: () => void, debounceMs = 150): () => void {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const observer = new MutationObserver(() => { if (timer) clearTimeout(timer); timer = setTimeout(() => { timer = null; cb(); }, debounceMs); });
+  observer.observe(grid, { childList: true });
+  return () => { observer.disconnect(); if (timer) clearTimeout(timer); };
+}
+
+// ---- the album and track page, for the heard watcher ----
+const Id = z.number().check(z.int(), z.minimum(1), z.maximum(2 ** 53));
+const RawTralbum = z.object({
+  current: z.object({ id: Id, type: z.union([z.literal("album"), z.literal("track")]), album_id: z.optional(z.nullable(z.number())) }),
+  trackinfo: z.array(z.unknown()).check(z.maxLength(1_000)),
+});
+const RawTrack = z.object({ track_id: Id, track_num: z.optional(z.nullable(z.number())) });
+const TRALBUM = "script[data-tralbum]";
+const PLAYING_ROW = "table#track_table tr.track_row_view.current_track[rel]";
+const TRACK_NUM = /^tracknum=(\d{1,4})$/;
+
+/** What the watcher needs of a release's own page: its key, its album's on a track page, its tracks by number. */
+export interface TralbumPage { key: string; albumKey?: string; tracks: Map<number, number> }
+
+/**
+ * The release's data from the page's own script tag, read as an attribute from the isolated world. Projected to
+ * ids alone: the streams (`trackinfo[].file`, signed), prices, flags and titles never survive (BP-3, BP-6).
+ */
+export function readTralbumPage(doc: Document): TralbumPage | null {
+  try {
+    const raw = doc.querySelector(TRALBUM)?.getAttribute("data-tralbum");
+    if (!raw) return null;
+    const p = RawTralbum.safeParse(JSON.parse(raw));
+    if (!p.success) return null;
+    const c = p.data.current;
+    const tracks = new Map<number, number>();
+    for (const t of p.data.trackinfo) {
+      const r = RawTrack.safeParse(t);
+      const n = r.success ? r.data.track_num : null;
+      if (r.success && typeof n === "number" && Number.isInteger(n) && n > 0 && n < 10_000) tracks.set(n, r.data.track_id);
+    }
+    const album = c.album_id;
+    return { key: `${c.type === "album" ? "a" : "t"}${c.id}`, ...(c.type === "track" && typeof album === "number" && Number.isSafeInteger(album) && album > 0 ? { albumKey: `a${album}` } : {}), tracks };
+  } catch { return null; }
+}
+
+/** The track Bandcamp's own player is on: a track page's own, or an album page's current row through the release's numbers. */
+export function playingTrackOf(doc: Document, page: TralbumPage): string | null {
+  if (page.key.startsWith("t")) return page.key;
+  try {
+    const m = TRACK_NUM.exec(doc.querySelector(PLAYING_ROW)?.getAttribute("rel") ?? "");
+    const id = m ? page.tracks.get(Number(m[1])) : undefined;
+    return id ? `t${id}` : null;
+  } catch { return null; }
+}

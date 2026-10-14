@@ -31,11 +31,22 @@ function retryAfterMs(res: Response): number | undefined {
   return Number.isFinite(at) ? Math.max(0, Math.min(at - Date.now(), 3_600_000)) : undefined;
 }
 
+const BANDCAMP_HOST = /^([a-z0-9-]{1,63}\.)?bandcamp\.com$/;
+/** The origin a call goes to: the page's own on the apex or a band's subdomain, the apex off a bandcamp.com page, null on a bandcamp.com host it must not call from. */
+function pageOrigin(): string | null {
+  if (typeof location === "undefined" || !/(^|\.)bandcamp\.com$/.test(location.hostname)) return ORIGIN;
+  if (location.protocol !== "https:" || location.port !== "" || !BANDCAMP_HOST.test(location.hostname)) return null;
+  return `https://${location.hostname}`;
+}
+
 /** Same-origin fetch with the page's own session; the path is ours, the rest is data. */
 export async function bandcampFetch<T = unknown>(path: string, options: FetchOptions = {}): Promise<Result<T>> {
-  // Same-origin only: from an artist subdomain the session would not attach and a logged-out
-  // payload would look valid. The adapters are only ever called from the apex host.
-  if (typeof location !== "undefined" && /(^|\.)bandcamp\.com$/.test(location.hostname) && location.origin !== ORIGIN) return { ok: false, failure: { kind: "network" } };
+  // Same-origin only, on whichever bandcamp.com host the page is: the session cookie is on `.bandcamp.com` and
+  // attaches on a band's subdomain too, and the apex is cross-origin from there (probed 2026-10-14, 011). The origin
+  // is the page's own, checked against an anchored pattern, never built from page data; a deeper host, plain http or
+  // a port is refused. Outside a bandcamp.com page (the worker, tests) the apex.
+  const origin = pageOrigin();
+  if (!origin) return { ok: false, failure: { kind: "network" } };
   const init: RequestInit = { credentials: "same-origin", headers: { accept: "application/json", ...(options.headers ?? {}) } };
   if (options.form) {
     init.method = "POST";
@@ -48,7 +59,7 @@ export async function bandcampFetch<T = unknown>(path: string, options: FetchOpt
   }
   let res: Response;
   try {
-    res = await fetch(`${ORIGIN}${path}`, init);
+    res = await fetch(`${origin}${path}`, init);
   } catch {
     return { ok: false, failure: { kind: "network" } };
   }

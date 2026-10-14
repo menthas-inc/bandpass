@@ -51,9 +51,14 @@ describe("PlayerWorker (004)", () => {
     const wrongPage = new FakePort("bandpass/offscreen", { id: OWN, url: "https://bandcamp.com/offscreen.html" });
     worker.accept(wrongPage);
     expect(wrongPage.disconnected).toBe(true);
-    const artist = new FakePort("bandpass/feed", { id: OWN, url: "https://someband.bandcamp.com/album/x" });
-    worker.accept(artist); // only the apex feed page may be a feed port
-    expect(artist.disconnected).toBe(true);
+    const artist = new FakePort("bandpass/feed", { id: OWN, url: "https://someband.bandcamp.com/music" });
+    worker.accept(artist); // 011: a band's own grid page plays, so its subdomain is a feed port
+    expect(artist.disconnected).toBe(false);
+    for (const url of ["https://a.b.bandcamp.com/music", "http://someband.bandcamp.com/music", "https://someband.bandcamp.com.evil.test/music", "https://someband.bandcamp.com:8443/music"]) {
+      const odd = new FakePort("bandpass/feed", { id: OWN, url });
+      worker.accept(odd);
+      expect(odd.disconnected, url).toBe(true);
+    }
     const host = new FakePort("bandpass/host", { id: OWN, url: "https://someband.bandcamp.com/album/x" });
     worker.accept(host); // an artist page's watcher may say "Bandcamp's player started" and nothing else
     expect(host.disconnected).toBe(false);
@@ -264,8 +269,11 @@ describe("PlayerWorker (004)", () => {
   it("restores a saved record paused, marks it restored, and asks the feed for a fresh stream on resume (AC-10)", async () => {
     await fakeBrowser.storage.local.set({ [PLAYER_KEY]: { version: 1, fanId: 1, run: { items: [runItem("t1", "t", 1, 1)], cursor: 0 }, queue: [], current: current(1, "t1"), position: 33, playing: true, restored: false, updatedAt: 1 } });
     const w2 = new PlayerWorker({ ownId: OWN, ensureOffscreen: ensure, closeOffscreen: close });
+    const seeded: number[] = [];
+    w2.attachRecommend({ onFeed: () => false, onOffscreen: () => false, track: () => undefined, seedHeard: (f) => { seeded.push(f); } });
     target = () => w2;
     await w2.start();
+    expect(seeded).toEqual([1]); // 011 AC-9: the fan the record names gets the heard record's seed at start
     const v = w2.view();
     expect(v.playing).toBe(false); expect(v.restored).toBe(true); expect(v.position).toBe(33);
     const rec = (await fakeBrowser.storage.local.get(PLAYER_KEY))[PLAYER_KEY] as { played?: string[] };
@@ -284,6 +292,9 @@ describe("PlayerWorker (004)", () => {
     off.receive({ type: "playedSeen" }); await tick();
     const seen = (await fakeBrowser.storage.local.get("seen:7"))["seen:7"] as { keys: Record<string, number> };
     expect(seen.keys.t1).toBeDefined();
+    // 011: the play-only heard record gets the card, the track and the album the track belongs to.
+    const heard = (await fakeBrowser.storage.local.get("heard:7"))["heard:7"] as { keys: Record<string, number> };
+    expect(Object.keys(heard.keys).sort()).toEqual(["a900", "t1"]);
     await worker.stop();
   });
   it("a track heard inside an album marks its own story heard too, whatever played it (bug 2026-10-06: the drawer's track stayed in the feed under Unheard only)", async () => {

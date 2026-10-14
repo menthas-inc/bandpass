@@ -9,6 +9,7 @@ import { getRelease, releaseFacets } from "../feed/releaseCache";
 import { readWalk } from "../feed/walkStore";
 import { allBands } from "../recommend/bandStore";
 import { GraphStore, type ListenRow } from "../recommend/graphStore";
+import { seedHeard } from "../feed/heardStore";
 import { noteEngaged, writeDiag } from "../recommend/stores";
 import { setRecommend } from "../storage/settings";
 import { SCHEDULER } from "../scheduler/config";
@@ -58,6 +59,14 @@ export class RecommendHub {
       case "modelError": { const reason = typeof m.reason === "string" ? m.reason : undefined; this.run(async () => { this.pending = null; this.d.broadcastFeeds({ type: "generateState", state: "failed", ...(reason !== undefined ? { reason } : {}) }); }); return true; }
       default: return false;
     }
+  }
+
+  /** 011: the heard record is seeded once per fan from the listen log's plays (every row crossed the seen mark); the store's flag keeps it once across restarts. */
+  private seeded = new Set<number>();
+  seedHeard(fanId: number): void {
+    if (!Number.isInteger(fanId) || fanId <= 0 || this.seeded.has(fanId)) return;
+    this.seeded.add(fanId);
+    this.run(async () => { const s = await this.d.store(); const rows = await s.listens(0); await seedHeard(fanId, rows.map((r) => r.key), Math.floor(this.d.now() / 1000)); });
   }
 
   /** The player's events, in order; a row is written only for a play that crossed the seen mark. */

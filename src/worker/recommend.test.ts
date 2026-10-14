@@ -186,4 +186,17 @@ describe("RecommendHub", () => {
     await fakeBrowser.storage.local.set({ "recommend:result:9": { v: 1, generatedAt: NOW, settings: { what: "both", taste: 1, seed: "all" }, graph: { fans: 1, items: 1, extendedAt: NOW }, score: null, releases: [{ key: "a1", score: 0.5, neighbours: 1, shared: 1 }], fans: [] } });
     expect((await readResult(9))?.releases[0]).toMatchObject({ key: "a1", neighbours: 1 });
   });
+  it("seeds the heard record once per fan from the plays the listen log remembers (011 AC-9)", async () => {
+    await store.putListen({ key: "a5", at: NOW - 1000, seconds: 30, outcome: "ended" }, { cap: 100, maxAgeMs: 1e12 });
+    await store.putListen({ key: "t6", at: NOW - 500, seconds: 4, outcome: "skipped" }, { cap: 100, maxAgeMs: 1e12 });
+    hub.seedHeard(9); hub.seedHeard(9);
+    await hub.idle();
+    const heard = (await fakeBrowser.storage.local.get("heard:9"))["heard:9"] as { keys: Record<string, number> };
+    expect(Object.keys(heard.keys).sort()).toEqual(["a5", "t6"]);
+    await store.putListen({ key: "t7", at: NOW, seconds: 9, outcome: "ended" }, { cap: 100, maxAgeMs: 1e12 });
+    hub.seedHeard(9);
+    await hub.idle();
+    const again = (await fakeBrowser.storage.local.get("heard:9"))["heard:9"] as { keys: Record<string, number> };
+    expect(again.keys.t7).toBeUndefined();
+  });
 });
