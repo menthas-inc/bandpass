@@ -88,7 +88,7 @@ describe("startBandPage (011 A8)", () => {
     expect(port.last<{ current: { storyKey: string } }>("play").current.storyKey).toBe("a1428626305");
     expect(followed).toBe(false);
   });
-  it("the playing card's cover shows pause while the player plays, play when it is paused", async () => {
+  it("the playing card's control, bottom left, shows pause while the player plays, play when it is paused", async () => {
     start(); await tick();
     li("album-3301830414").querySelector("div.art img")!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }));
     await tick(10);
@@ -97,7 +97,7 @@ describe("startBandPage (011 A8)", () => {
     port.receive(state(true)); await tick();
     expect(art("album-3301830414").querySelector("button[aria-label='Pause']")).not.toBeNull();
     port.receive(state(false)); await tick();
-    expect(art("album-3301830414").querySelector("button[aria-label='Play']")).not.toBeNull();
+    expect(art("album-3301830414").querySelector("button[aria-label='Play WHISTLE TIP']")).not.toBeNull();
   });
   it("a featured release plays from its own art", async () => {
     start(); await tick();

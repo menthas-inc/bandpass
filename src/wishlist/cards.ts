@@ -214,12 +214,13 @@ export function startCards(deps: CardsDeps): CardsHandle {
     if (v.heard) {
       children.push(createElement("div", { key: "heard", style: { position: "absolute", top: "0px", left: "0px", display: "flex", zIndex: 1 } }, createElement(HeardChip, { inline: true })));
     }
-    // Kept mounted under the cover rather than swapped out (live pass 2026-10-14): unmounting it while it held the press's
-    // focus left the art root one render behind, and the cover stayed on "Play" while the player played.
+    // Where the card draws its own play control (the band page) it is the one control: it stays at the bottom left while the
+    // card plays and turns into pause (the person, 2026-10-14), so the centred cover is not drawn. Never unmounted between the
+    // two (live pass: swapping it for the cover while it held focus left the root one render behind).
     if (v.playLabel) {
-      children.push(createElement("div", { key: "play", style: { display: v.cover ? "none" : "contents" } }, createElement(ArtPlay, { label: v.playLabel, revealed: Boolean(deps.coarse || entry.revealed), onClick: () => guarded.onCover(entry.card) })));
+      children.push(createElement(ArtPlay, { key: "play", label: v.cover ? (v.cover.playing ? "Pause" : v.playLabel) : v.playLabel, ...(v.cover ? { playing: v.cover.playing } : {}), revealed: Boolean(deps.coarse || entry.revealed), onClick: () => guarded.onCover(entry.card) }));
     }
-    if (v.cover) {
+    if (v.cover && !v.playLabel) {
       children.push(createElement(
         "div",
         { key: "cover", style: { pointerEvents: "auto", position: "absolute", inset: 0 } },

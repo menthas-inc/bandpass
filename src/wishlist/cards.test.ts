@@ -340,8 +340,12 @@ describe("startCards (005 D2)", () => {
     trusted = false; btn()!.click();
     expect(deps.onCover).toHaveBeenCalledTimes(1);
     viewFor.set(card.key, view({ playLabel: "Play LP", supporters: null, cover: { playing: true } })); h.refresh();
-    expect(btn()!.parentElement!.style.display).toBe("none"); // kept mounted under the cover, hidden (live pass 2026-10-14)
-    expect(artShadow(card).querySelector("button[aria-label='Pause']")).not.toBeNull();
+    // The person, 2026-10-14: the control stays at the bottom left while the card plays and turns into pause; no centred cover.
+    const pause = artShadow(card).querySelector<HTMLButtonElement>("button[aria-label='Pause']")!;
+    expect(pause.style.left).toBe("0px"); expect(pause.style.bottom).toBe("0px");
+    expect(artShadow(card).querySelectorAll("button").length).toBe(1);
+    trusted = true; pause.click();
+    expect(deps.onCover).toHaveBeenCalledTimes(2);
     h.stop();
     card.li.dispatchEvent(new MouseEvent("mouseenter")); // listeners gone with the card's hosts
   });
@@ -383,8 +387,7 @@ describe("startCards (005 D2)", () => {
     await new Promise((r) => setTimeout(r, 0));
     viewFor.set(card.key, view({ playLabel: "Play LP", supporters: null, heard: true, cover: { playing: true } })); h.refresh();
     await new Promise((r) => setTimeout(r, 0));
-    const shown = Array.from(root().querySelectorAll("button")).filter((b) => b.parentElement?.style.display !== "none").map((b) => b.getAttribute("aria-label"));
-    expect(shown).toEqual(["Pause"]);
+    expect(Array.from(root().querySelectorAll("button")).map((b) => b.getAttribute("aria-label"))).toEqual(["Pause"]);
     h.stop();
   });
 });

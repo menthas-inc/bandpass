@@ -123,6 +123,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 
 ## Log
 
+### 2026-10-14 (night) · The band page's play control stays bottom left while the card plays
+**Surface:** Host page (the band page's cards)
+**Was:** The play control sat at the art's bottom left; once the card played, the cover with a scrim and a centred pause square took its place.
+**Is:** The same square stays at the bottom left, turns into pause while the card plays and back to play when paused, and stays drawn while the card is the one in the player; no scrim, no centred cover on the band page. The other grids keep their cover.
+**Why:** The person, 2026-10-14: the button started at the bottom left and jumped to the centre.
+**Design system impact:** `ArtPlay` gains `playing` (`.jsx`, `.d.ts`); none to the brand.
+
 ### 2026-10-14 (evening) · The band page after its first live look and the review round
 **Surface:** Host page (a band's or a label's own page; every grid's cards for the colour fixes)
 **Was:** The featured releases above the grid were left as Bandcamp drew them; Bandpass printed "by <artist>" under Bandcamp's own artist line; an owned or preorder card lost its cart row with no word; the art host sat inside Bandcamp's link, so a press on our play control or pause cover also opened the album page; the filled cart control and the hovered buy drew the band's light text on our ochre; the price picker never took its dark form on a dark host.

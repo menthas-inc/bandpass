@@ -81,9 +81,11 @@ export function NowPlaying({ playing = true, inline = false, corner = 'top-left'
 /* The art's own play control where the host draws none (011, the band page: the art is Bandcamp's link to the album page).
    The cover's square, at the art's bottom left, a real button named for the release. Always in the tab order; drawn when
    `revealed` (the card is hovered, holds focus, or the pointer is coarse) and transparent otherwise, so focus reveals it. */
-export function ArtPlay({ label = 'Play', revealed = false, onClick }) {
+/* `playing`: the card is the one in the player; the same square at the same corner turns into pause and stays drawn (the person,
+   2026-10-14: the play button must not jump to the centre). */
+export function ArtPlay({ label = 'Play', revealed = false, playing, onClick }) {
   const [focus, setFocus] = React.useState(false);
-  const shown = revealed || focus;
+  const shown = revealed || focus || playing !== undefined;
   return (
     <button type="button" onClick={onClick} aria-label={label} title={label}
       onFocus={() => setFocus(true)} onBlur={() => setFocus(false)}
@@ -93,7 +95,7 @@ export function ArtPlay({ label = 'Play', revealed = false, onClick }) {
         background: BP.ochreLight, color: BP.ink, opacity: shown ? 1 : 0,
         boxShadow: focus ? `inset 0 0 0 2px ${BP.ink}` : 'none',
       }}>
-      <IconPlay size={14} />
+      {playing ? <IconPause size={14} /> : <IconPlay size={14} />}
     </button>
   );
 }

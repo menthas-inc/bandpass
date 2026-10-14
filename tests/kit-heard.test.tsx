@@ -132,3 +132,17 @@ describe("WishlistExtras on a host palette (011 UX review)", () => {
     expect(container.querySelector("[data-dark='true']")).not.toBeNull();
   });
 });
+
+describe("ArtPlay while its card plays (011, the person: keep it bottom left)", () => {
+  afterEach(cleanup);
+  it("draws pause in the same square at the same corner, always shown, and plays nothing new when pressed (the caller pauses)", () => {
+    const onClick = vi.fn();
+    const { getByRole } = render(<ArtPlay label="Pause" playing revealed={false} onClick={onClick} />);
+    const b = getByRole("button", { name: "Pause" }) as HTMLButtonElement;
+    expect(b.style.left).toBe("0px"); expect(b.style.bottom).toBe("0px");
+    expect(b.style.opacity).toBe("1");
+    expect(b.querySelectorAll("rect").length).toBe(2); // the pause glyph
+    fireEvent.click(b);
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+});

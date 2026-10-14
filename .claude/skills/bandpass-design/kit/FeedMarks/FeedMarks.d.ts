@@ -22,7 +22,7 @@ export interface StoryBadgeProps {
 export declare function StoryBadge(props: StoryBadgeProps): JSX.Element | null;
 
 export interface NowPlayingProps { playing?: boolean; inline?: boolean; corner?: 'top-left' | 'top-right' }
-export interface ArtPlayProps { label?: string; revealed?: boolean; onClick?: () => void }
+export interface ArtPlayProps { label?: string; revealed?: boolean; /** Set while the card is the one in the player: drawn at all times, the pause glyph when true (2026-10-14). */ playing?: boolean; onClick?: () => void }
 /** 011: the art's play control where the host draws none (the band page): the cover's 44 px ochre-light square with the play
     glyph at the art's bottom left, a real button named `label`. Always focusable; drawn when `revealed` or focused. */
 export declare function ArtPlay(props: ArtPlayProps): JSX.Element;
