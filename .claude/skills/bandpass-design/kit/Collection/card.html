@@ -1,0 +1,41 @@
+<!-- @dsCard group="Kit" name="Collection" subtitle="A fan's collection in any order: the row, the stand-in grid, the host card" viewport="1440x980" -->
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Collection</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600&family=Inter:wght@400;500&family=IBM+Plex+Mono&display=swap">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="../../_ds_bundle.js"></script>
+<style>body{margin:0;background:#f0f0f0;padding:24px 103px}.note{font:400 12.5px/1.5 Inter,sans-serif;color:#5F5E5A;max-width:1234px;margin:0 0 16px}</style>
+</head>
+<body>
+<p class="note">The fan page's collection tab at 1440 px, the grid 1,234 px wide. The row sits between Bandcamp's tabs and the grid (zone B), a block Bandpass owns: our ground, the ochre top edge. While an order or a filter is on, Bandcamp's grid is hidden and Bandpass's grid stands in its place: Bandcamp's own card, measurement for measurement, with the extras and the chip row the extension fills, and no "New" ribbon.</p>
+<div id="root" style="width:1234px"></div>
+<script>
+const h = React.createElement;
+const NS = window.BandpassDesignSystem_a6f1cc;
+const { CollectionControls, CollectionFrame, CollectionCard } = NS;
+const orders = [
+  { id: 'purchase', label: 'Purchase order', names: { forward: 'Purchase order, newest first', reversed: 'Purchase order, oldest first' } },
+  { id: 'supporters', label: 'Supporters', names: { forward: 'Supporters, most first', reversed: 'Supporters, fewest first' } },
+  { id: 'following', label: 'Bought by fans you follow', names: { forward: 'Bought by fans you follow, most first', reversed: 'Bought by fans you follow, fewest first' } },
+];
+const filters = [
+  { id: 'notOwned', label: 'Not in my collection', count: 3712, on: true }, { id: 'purchasable', label: 'Purchasable', count: 3804 },
+  { id: 'albumsOnly', label: 'Albums only', count: 1622 }, { id: 'unheard', label: 'Unheard only', count: 3650 }, { id: 'following', label: 'Bought by fans you follow', count: 3900 },
+];
+const cards = Array.from({ length: 5 }, (_, i) => h(CollectionCard, { key: i, title: ['Night Shift', 'Glass Garden', 'Low Tide', 'Paper Moon', 'Signal'][i], artist: 'Artist', itemUrl: '#', buyUrl: '#', owned: i === 2, wishlisted: i === 1, onWishlist: () => {}, onPlay: () => {} }));
+function App() {
+  const [order, setOrder] = React.useState('supporters');
+  const [rev, setRev] = React.useState(false);
+  return h('div', null,
+    h(CollectionControls, { orders, order, reversed: rev, onOrder: (id) => { if (id === order) setRev(!rev); else { setOrder(id); setRev(false); } }, filters, status: '84 shown · 1,200 read of 3,918', lines: [{ text: 'Sorted over the 1,200 read so far', action: { label: 'Read the rest', onPress: () => {} } }] }),
+    h('div', { style: { height: 12 } }),
+    h(CollectionFrame, { onShowHost: () => {}, onMore: () => {}, moreLabel: 'Show 100 more', skipTarget: 'end' }, ...cards));
+}
+ReactDOM.createRoot(document.getElementById('root')).render(h(App));
+</script>
+</body>
+</html>

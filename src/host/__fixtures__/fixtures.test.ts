@@ -3,7 +3,9 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 const dir = path.resolve(process.cwd(), "src/host/__fixtures__");
-const read = (f: string) => readFileSync(path.join(dir, f), "utf8");
+/** HTML fixtures carry page data as an attribute, quotes escaped: the gate reads it as the page would (security review, 013). */
+const unescape = (t: string) => t.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+const read = (f: string) => unescape(readFileSync(path.join(dir, f), "utf8"));
 /** Every recorded fixture in the folder, so a new capture cannot escape the gate (004 AC-18). */
 const ALL = readdirSync(dir).filter((f) => /\.(json|html)$/.test(f));
 const SECRETS = [/streaming_url/, /stream_redirect/, /"email"/, /paypal/, /examplefan/, /recipient=H%20b/, /\b9000001\b/, /"userId":900000002/, /otherfan1/, /9000004/];
@@ -23,9 +25,12 @@ const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }
 const RESEARCH_HTML = walk(researchDir);
 
 describe("recorded fixtures are redacted (AC-3, AC-14, AC-15)", () => {
+  it("013: the gate reads escaped page data as the page would", () => {
+    expect(unescape('data-blob="{&quot;email&quot;:1}"')).toMatch(/"email"/);
+  });
   it("lists every fixture in the folder", () => {
     expect(ALL.length).toBeGreaterThanOrEqual(18);
-    for (const f of ["pagedata.json", "feed-updates.json", "collection-summary.json", "tralbum-details.json", "band-details.json", "band-details-label.json", "band-details-404.json", "supporters-initial.json", "supporters-thumbs.json", "feed.html", "player.html", "collect-item.json", "follow-band.json", "cart-add.json", "wishlist.html", "wishlist-not-mine.html", "wishlist-pagedata.json", "fan-collection-items.json", "fan-following-fans.json", "fan-followers.json", "fan-follow.json", "bandpage.html", "bandpage-album.html"]) expect(ALL).toContain(f);
+    for (const f of ["pagedata.json", "feed-updates.json", "collection-summary.json", "tralbum-details.json", "band-details.json", "band-details-label.json", "band-details-404.json", "supporters-initial.json", "supporters-thumbs.json", "feed.html", "player.html", "collect-item.json", "follow-band.json", "cart-add.json", "wishlist.html", "wishlist-not-mine.html", "wishlist-pagedata.json", "fan-collection-items.json", "fan-following-fans.json", "fan-followers.json", "fan-follow.json", "bandpage.html", "bandpage-album.html", /* 013 */ "fan-visitor.html", "fan-collection-100.json"]) expect(ALL).toContain(f);
   });
   it.each(readdirSync(dir).filter((f) => /\.(json|html)$/.test(f)))("%s carries no stream url, email or the fan's username", (f) => {
     const text = read(f);
@@ -40,7 +45,7 @@ describe("recorded fixtures are redacted (AC-3, AC-14, AC-15)", () => {
     const text = readFileSync(f, "utf8");
     for (const re of IDENTIFIERS) expect(text, String(re)).not.toMatch(re);
   });
-  it.each(["pagedata.json", "feed-updates.json", "collection-summary.json", "tralbum-details.json", "supporters-initial.json", "supporters-thumbs.json", "wishlist-pagedata.json", "fan-collection-items.json", "fan-following-fans.json", "fan-followers.json"])("%s carries no third-party names", (f) => {
+  it.each(["pagedata.json", "feed-updates.json", "collection-summary.json", "tralbum-details.json", "supporters-initial.json", "supporters-thumbs.json", "wishlist-pagedata.json", "fan-collection-items.json", "fan-following-fans.json", "fan-followers.json", "fan-collection-100.json", "fan-visitor.html"])("%s carries no third-party names", (f) => {
     const text = read(f);
     for (const re of NAMES) expect(text, String(re)).not.toMatch(re);
   });

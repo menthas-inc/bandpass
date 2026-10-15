@@ -13,7 +13,7 @@ interface TaskBase {
 /** A release projection (002) or an item's buyer list (003). Ids only: the queue record is readable by anything with profile access. */
 export type Task =
   | (TaskBase & { kind: "release"; bandId: number })
-  | (TaskBase & { kind: "collectors"; /** The item's band, kept with its buyer list so a recommendation can be asked for by release (009). */ bandId?: number });
+  | (TaskBase & { kind: "collectors"; /** The item's band, kept with its buyer list so a recommendation can be asked for by release (009). */ bandId?: number; /** 013: one page of buyers (the first 500), for a fan collection's run; absent, the configured cap. */ pages?: 1 });
 
 export interface SchedulerState {
   queue: Task[];

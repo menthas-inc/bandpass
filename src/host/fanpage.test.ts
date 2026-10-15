@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { Window } from "happy-dom";
-import { activeGrid, artistUrl, findFanContainer, gridCards, interceptGridPlay, isFanPageUrl, isOwnPage, observeGrids, pressCollectors, readFanPageData, treatCard, collectorsOpen, extrasAnchor } from "./fanpage";
+import { activeGrid, artistUrl, collectionWrapper, fanSlug, firstHostCardLink, hostGridWidth, hideHostCollection, isCollectionSearchActive, isPrivateGrid, findFanContainer, gridCards, interceptGridPlay, isFanPageUrl, isOwnPage, observeGrids, pressCollectors, readFanPageData, treatCard, collectorsOpen, extrasAnchor } from "./fanpage";
 
 const fx = (f: string) => readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__", f), "utf8");
 function page(html = fx("wishlist.html"), url = "https://bandcamp.com/fan/wishlist", blob?: string) {
@@ -36,9 +36,12 @@ describe("readFanPageData (005 AC-1, AC-14)", () => {
     const text = JSON.stringify(Array.from(d.items.values())) + JSON.stringify(Array.from(d.featured.values()));
     for (const banned of ["photo", "bio", "website", "recaptcha", "http", "band_name", "item_title"]) expect(text).not.toContain(banned);
   });
-  it("is null when the page is not the person's, when the blob is missing, or when it has moved", () => {
+  it("is null when the blob is missing or has moved; another fan's page is read with ownPage false (013 AC-1)", () => {
     const other = JSON.parse(pagedata); other.fan_data.is_own_page = false;
-    expect(readFanPageData(page(fx("wishlist.html"), undefined, JSON.stringify(other)))).toBeNull();
+    const d = readFanPageData(page(fx("wishlist.html"), undefined, JSON.stringify(other)))!;
+    expect(d.ownPage).toBe(false);
+    // On another fan's page the item's `purchased` is never the person's ownership (013 AC-2).
+    expect(Array.from(d.items.values()).some((x) => x.owned)).toBe(false);
     expect(readFanPageData(page(fx("wishlist.html")))).toBeNull();
     expect(readFanPageData(page(fx("wishlist.html"), undefined, '{"fan_data":{}}'))).toBeNull();
   });
@@ -318,4 +321,100 @@ describe("the card's title (2026-09-09)", () => {
     expect(gridCards(list)[0]!.title).toContain("gift given"); // without the attribute the element's text is all there is
   });
 });
+});
+
+describe("another fan's page, seen as a visitor (013 H1)", () => {
+  const visitor = () => page(fx("fan-visitor.html"), "https://bandcamp.com/fan");
+  it("projects the page with its date-valued purchases, the viewer's own lookup and the collection count, keyed by the viewer", () => {
+    const d = readFanPageData(visitor())!;
+    expect(d).not.toBeNull();
+    expect(d.fanId).toBe(1);
+    expect(d.pageFanId).toBe(1000001);
+    expect(d.ownPage).toBe(false);
+    expect(d.items.size).toBe(6);
+    expect(Array.from(d.items.values()).every((x) => !x.owned)).toBe(true);
+    expect(d.viewerOwned.size).toBe(1);
+    const second = Array.from(d.items.keys())[1]!;
+    expect(d.viewerOwned.has(second)).toBe(true);
+    expect(d.collectionCount).toBe(165);
+    expect(d.counts.collection).toBe(165);
+  });
+  it("the collection count falls back to collection_count, and is absent when neither is an integer", () => {
+    const blob = JSON.parse(visitor().querySelector("#pagedata")!.getAttribute("data-blob")!);
+    delete blob.collection_data.item_count;
+    expect(readFanPageData(page(fx("wishlist.html"), "https://bandcamp.com/fan", JSON.stringify(blob)))!.collectionCount).toBe(165);
+    blob.collection_count = "lots";
+    expect(readFanPageData(page(fx("wishlist.html"), "https://bandcamp.com/fan", JSON.stringify(blob)))!.collectionCount).toBeUndefined();
+  });
+  it("finds the collection tab's wrapper, hides Bandcamp's grid and its pager with one inline style, and gives the exact style back", () => {
+    const doc = visitor();
+    const container = findFanContainer(doc)!;
+    expect(isOwnPage(container)).toBe(false);
+    const parts = collectionWrapper(container)!;
+    expect(parts.grid.id).toBe("collection-grid");
+    expect(parts.items.id).toBe("collection-items");
+    expect(parts.inner.contains(parts.items)).toBe(true);
+    expect(parts.items.querySelector("button.show-more")).not.toBeNull();
+    const before = parts.items.getAttribute("style");
+    hideHostCollection(parts, true);
+    expect(parts.items.style.display).toBe("none");
+    hideHostCollection(parts, false);
+    expect(parts.items.getAttribute("style")).toBe(before);
+    expect(isCollectionSearchActive(container)).toBe(false);
+    expect(isPrivateGrid(container)).toBe(false);
+  });
+  it("a search grid made active and a grid marked private are read as such; nothing else is", () => {
+    const doc = visitor();
+    const container = findFanContainer(doc)!;
+    container.querySelector("#collection-search-grid")!.classList.add("active");
+    expect(isCollectionSearchActive(container)).toBe(true);
+    container.querySelector("#collection-items ol.collection-grid")!.setAttribute("data-isprivate", "true");
+    expect(isPrivateGrid(container)).toBe(true);
+  });
+  it("the visitor's cards are GridCards on the collection tab", () => {
+    const doc = visitor();
+    const g = activeGrid(findFanContainer(doc)!)!;
+    expect(g.tab).toBe("collection");
+    expect(gridCards(g.list).length).toBe(6);
+  });
+});
+
+describe("013 review fixes in the adapter", () => {
+  const visitor = () => page(fx("fan-visitor.html"), "https://bandcamp.com/fan");
+  it("hides a pager Bandcamp has lifted out of the grid's block too, and gives it back", () => {
+    const doc = visitor();
+    const container = findFanContainer(doc)!;
+    const pager = container.querySelector<HTMLElement>("button.show-more")!;
+    container.querySelector("#collection-grid")!.append(pager);
+    const parts = collectionWrapper(container)!;
+    expect(parts.pager).toBe(pager);
+    hideHostCollection(parts, true);
+    expect(pager.style.display).toBe("none");
+    hideHostCollection(parts, false);
+    expect(pager.getAttribute("style")).toBeNull();
+  });
+  it("measures Bandcamp's own grid width, zero when it is not laid out", () => {
+    const parts = collectionWrapper(findFanContainer(visitor())!)!;
+    const ol = parts.items.querySelector("ol.collection-grid")!;
+    (ol as HTMLElement).getBoundingClientRect = () => ({ width: 1256 }) as DOMRect;
+    expect(hostGridWidth(parts)).toBe(1256);
+    (ol as HTMLElement).getBoundingClientRect = () => ({ width: 0 }) as DOMRect;
+    expect(hostGridWidth(parts)).toBe(0);
+  });
+  it("names the first card's link for focus, and the fan's slug from the page's path", () => {
+    const parts = collectionWrapper(findFanContainer(visitor())!)!;
+    expect(firstHostCardLink(parts)?.closest("li.collection-item-container")).not.toBeNull();
+    expect(fanSlug(new URL("https://bandcamp.com/fan_one/wishlist"))).toBe("fan_one");
+    expect(fanSlug(new URL("https://bandcamp.com/"))).toBeUndefined();
+  });
+  it("the viewer's lookup counts only for items on the page", () => {
+    const doc = visitor();
+    const el = doc.querySelector("#pagedata")!;
+    const blob = JSON.parse(el.getAttribute("data-blob")!);
+    blob.current_fan.item_lookup["4242"] = { item_type: "a", purchased: true };
+    el.setAttribute("data-blob", JSON.stringify(blob));
+    const d = readFanPageData(doc)!;
+    expect(d.viewerOwned.has("a4242")).toBe(false);
+    expect(d.viewerOwned.size).toBe(1);
+  });
 });

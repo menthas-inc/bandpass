@@ -3,7 +3,7 @@
 // collection grids. Everything here is fenced; nothing of ours reaches the page's
 // world (BP-1). Selectors live in src/host/fanpage.ts (BP-4).
 import { browser } from "wxt/browser";
-import { activeGrid, artistUrl, collectorsOpen, findFanContainer, gridCards, interceptGridPlay, isOwnPage, observeGrids, pressCollectors, type FanPageData, type GridCard } from "../host/fanpage";
+import { activeGrid, artistUrl, collectorsOpen, findFanContainer, gridCards, interceptGridPlay, observeGrids, pressCollectors, type FanItem, type FanPageData, type GridCard } from "../host/fanpage";
 import { HOST_STORY_COLUMN_WIDTH } from "../host/feed";
 import { pauseHostAudio } from "../host/takeover";
 import { setWishlisted, reflectWishlisted, isPurchased, isWishlisted, observeWishlisted } from "../host/wishlist";
@@ -39,15 +39,24 @@ export interface FanPageHooks {
   /** Which events count as the person's (default `isTrusted`); tests hand in `() => true`. */
   trusted?(e: Event): boolean;
 }
-export interface FanPageHandles { stop(): void; setBackground(on: boolean): void }
+/** 013: Bandpass's own grid standing in for Bandcamp's on the collection tab; its cards are treated, enriched and played as Bandcamp's are. */
+export interface StandInSource { cards(): GridCard[]; box(): HTMLElement | null; /** Followed buyers per item once its list is known. */ following?(key: string): number | undefined }
+export interface FanPageHandles {
+  stop(): void; setBackground(on: boolean): void;
+  /** 013: while set, the cards are the stand-in's and `items` join the page's own item data (purchasable, preorder, supporters, track counts). */
+  setStandIn(source: StandInSource | null, items?: FanItem[]): void;
+  /** 013: a press on a stand-in card's art, already checked as the person's. */
+  play(card: GridCard): void;
+}
 
 const holderId = () => `h${Math.random().toString(36).slice(2, 10)}`;
 function debug(message: string): void { if (import.meta.env.DEV) console.debug(`[bandpass] fan page: ${message}`); }
 
 export function startFanPage(doc: Document, settings: Pick<Settings, "enabled" | "background">, data: FanPageData, getURL: (p: string) => string = (p) => p, hooks: FanPageHooks = {}): FanPageHandles {
-  const noop: FanPageHandles = { stop: () => undefined, setBackground: () => undefined };
+  const noop: FanPageHandles = { stop: () => undefined, setBackground: () => undefined, setStandIn: () => undefined, play: () => undefined };
   const container = findFanContainer(doc);
-  if (!container || !isOwnPage(container) || !data.ownPage) return noop;
+  // 013: any fan's page, the person's own or another's; `data` exists only with a logged-in viewer, whose id keys everything below.
+  if (!container) return noop;
   const fanId = data.fanId;
   const holder = holderId();
   const cleanups: Array<() => void> = [];
@@ -59,6 +68,7 @@ export function startFanPage(doc: Document, settings: Pick<Settings, "enabled" |
 
   // ---- the grid ----
   let grid = activeGrid(container);
+  let standIn: StandInSource | null = null;
   // One read of the grid per sync (the observer's debounced callback), not one per repaint (review 2026-09-09).
   let cardList: GridCard[] = [];
   const cards = (): GridCard[] => cardList;
@@ -174,7 +184,7 @@ export function startFanPage(doc: Document, settings: Pick<Settings, "enabled" |
   const makeBar = () => mountBar(doc, {
     getURL, ...(hooks.trusted ? { trusted: hooks.trusted } : {}),
     // The bar sits at the feed's width, centred on the grid (AC-5).
-    column: () => { const r = grid?.list.getBoundingClientRect(); return r && r.width > 0 ? { left: r.left + r.width / 2 - HOST_STORY_COLUMN_WIDTH / 2, width: HOST_STORY_COLUMN_WIDTH } : null; },
+    column: () => { const r = (standIn?.box() ?? grid?.list)?.getBoundingClientRect(); return r && r.width > 0 ? { left: r.left + r.width / 2 - HOST_STORY_COLUMN_WIDTH / 2, width: HOST_STORY_COLUMN_WIDTH } : null; },
     onCommand: (c) => client.command(c),
     onWishlist: (kind) => { void toggleWishlist(kind); },
     onFollow: () => { void toggleFollow(); },
@@ -242,7 +252,8 @@ export function startFanPage(doc: Document, settings: Pick<Settings, "enabled" |
   // ---- views ----
   const cartStateFor = (card: GridCard, st: CardTracks): CartState => {
     const item = data.items.get(card.key);
-    if (card.ownedAttr || item?.owned || collectionCache?.owned.includes(card.key)) return "owned";
+    // The person's own ownership only: the card's actions state and the page's viewer lookup are the viewer's; `item.owned` is set only on the person's own page (013 AC-2).
+    if (card.ownedAttr || item?.owned || data.viewerOwned.has(card.key) || collectionCache?.owned.includes(card.key)) return "owned";
     if (item?.preorder) return "preorder";
     if (!card.purchasableAttr || item?.purchasable === false || st.purchasable === false || item?.packageOnly) return "unpurchasable";
     if (st.price === 0) return "unpurchasable"; // a zero minimum: Bandcamp hands it out as a download, never as a cart line (2026-10-08)
@@ -268,6 +279,9 @@ export function startFanPage(doc: Document, settings: Pick<Settings, "enabled" |
       supporters: card.supportersFromLine ?? (item && item.supporters >= 0 ? item.supporters : null),
       artist: card.artist, artistUrl: artistUrl(card, item?.subdomain), label: st.label, albumTitle: card.title,
       collectorsOpen: collectorsOpen(card),
+      // 013: no collectors line to forward to (Bandpass's own card, or a host card without one): the chip is a named image, not a dead button.
+      chipInert: !card.alsoLink,
+      ...(standIn?.following?.(card.key) !== undefined ? { following: standIn.following(card.key) } : {}),
       heard: heard.has(card.key),
     };
   };
@@ -294,7 +308,7 @@ export function startFanPage(doc: Document, settings: Pick<Settings, "enabled" |
   let observed = new Map<string, GridCard>();
   const sync = () => {
     grid = activeGrid(container);
-    cardList = grid ? gridCards(grid.list) : [];
+    cardList = standIn ? standIn.cards() : grid ? gridCards(grid.list) : [];
     cardsHandle.scan();
     // Cards no longer in the grid leave the enrichment's observer and maps; the rest are (re)observed.
     const present = new Map(cardList.map((c) => [c.key, c] as const));
@@ -309,6 +323,12 @@ export function startFanPage(doc: Document, settings: Pick<Settings, "enabled" |
   debug(`mounted on the ${grid?.tab ?? "no"} grid with ${cards().length} cards`);
 
   return {
+    setStandIn: (source, items = []) => {
+      for (const i of items) if (!data.items.has(i.key)) data.items.set(i.key, i);
+      standIn = source;
+      sync();
+    },
+    play: (card) => playCard(card, 0),
     setBackground: (on) => { background = on; if (on) { executorOn(); enrichment.rearm(); } else executorOff(); },
     stop: () => {
       client.command({ command: "stop" });

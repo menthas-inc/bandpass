@@ -13,7 +13,8 @@ const base = {
 };
 const TaskSchema = z.union([
   z.object({ kind: z.literal("release"), bandId: z.number().check(z.int(), z.minimum(0)), ...base }),
-  z.object({ kind: z.literal("collectors"), ...base }),
+  // The band (009) and the one-page cap (013) survive the read; zod drops what it does not name.
+  z.object({ kind: z.literal("collectors"), bandId: z.optional(z.number().check(z.int(), z.minimum(0))), pages: z.optional(z.literal(1)), ...base }),
 ]);
 const StateSchema = z.object({
   queue: z.array(TaskSchema),

@@ -68,6 +68,14 @@ export const SCHEDULER = {
   /** 009: under this many fans the block calls its list early. */
   recommendEarlyFans: 100,
   /** 009: the graph's byte budget; over it whole fans go, fewest shared first, down to 80 percent. 012: five times the items per fan. */
+  /** 013: a fan's collection read for sorting. A hundred per call; under 500 items it starts on its own, at most twenty fans an hour; a press asks at most 800 buyer lists; Bandpass's grid shows a hundred at a time; the copy is kept thirty days in its own byte budget. */
+  fanCollPageSize: 100,
+  fanCollAutoMax: 500,
+  fanCollAutoFansPerHour: 20,
+  fanCollBuyersPerPress: 800,
+  fanCollShowStep: 100,
+  fanCollTtlMs: 30 * 24 * 3_600_000,
+  fanCollStoreBytes: 20 * 1024 * 1024,
   graphBudgetBytes: 100 * 1024 * 1024,
   /** 012: a fan page is a hundred items (the answer's limit, probed 2026-10-14); the person's own collection is read in such pages once a week. */
   fanPageCount: 100,

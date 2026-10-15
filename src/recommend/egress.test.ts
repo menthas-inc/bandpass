@@ -5,7 +5,9 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-const files = [...readdirSync(path.resolve(process.cwd(), "src/recommend")).filter((f) => /\.tsx?$/.test(f) && !/\.test\./.test(f)).map((f) => path.resolve(process.cwd(), "src/recommend", f)), ...["src/worker/recommend.ts", "src/host/band.ts", "src/feed/releaseCache.ts", "src/scheduler/executor.ts", "src/scheduler/job.ts", "src/host/fan.ts", "src/feed/wiring.ts", "src/rail/controller.ts"].map((f) => path.resolve(process.cwd(), f))];
+const inDir = (d: string) => readdirSync(path.resolve(process.cwd(), d)).filter((f) => /\.tsx?$/.test(f) && !/\.test\./.test(f)).map((f) => path.resolve(process.cwd(), d, f));
+// 013: the collection tab reads another fan's whole collection; its diagnostics carry kinds and counts too.
+const files = [...inDir("src/collection"), ...readdirSync(path.resolve(process.cwd(), "src/recommend")).filter((f) => /\.tsx?$/.test(f) && !/\.test\./.test(f)).map((f) => path.resolve(process.cwd(), "src/recommend", f)), ...["src/worker/recommend.ts", "src/host/band.ts", "src/feed/releaseCache.ts", "src/scheduler/executor.ts", "src/scheduler/job.ts", "src/host/fan.ts", "src/feed/wiring.ts", "src/rail/controller.ts"].map((f) => path.resolve(process.cwd(), f))];
 
 describe("no content in diagnostics (009 AC-18)", () => {
   it.each(files.map((f) => path.relative(process.cwd(), f)))("%s", (rel) => {

@@ -25,7 +25,7 @@ const group = (n) => (n == null ? '' : String(n).replace(/\B(?=(\d{3})+(?!\d))/g
    and focus are drawn only on that wrapper (review finding 9). `expanded` maps to
    aria-expanded only when given — most callers (the wishlist's collectors link) don't
    toggle anything expanded, so the attribute stays absent for them. */
-export function StoryBadge({ supporters, following, label = 'more you follow', corner = 'top-right', inline = false, onClick, expanded }) {
+export function StoryBadge({ supporters, following, label = 'more you follow', corner = 'top-right', inline = false, onClick, expanded, name, compact = false }) {
   const [hov, setHov] = React.useState(false);
   const [focus, setFocus] = React.useState(false);
   const others = following != null && following > 1 ? following - 1 : null;
@@ -34,9 +34,10 @@ export function StoryBadge({ supporters, following, label = 'more you follow', c
   const content = (
     <React.Fragment>
       <IconMark size={12} fill={BP.ochreLight} />
-      {supporters != null ? <span style={{ ...mono, color: BP.paper }}>{group(supporters)} {supporters === 1 ? 'supporter' : 'supporters'}</span> : null}
+      {/* 013: `compact` with a followed slice drops the word and the plus ("2 986 · 11 you follow") so the chip fits a 210 px art beside the heard chip. */}
+      {supporters != null ? <span style={{ ...mono, color: BP.paper }}>{group(supporters)}{compact && others != null ? '' : ` ${supporters === 1 ? 'supporter' : 'supporters'}`}</span> : null}
       {supporters != null && others != null ? <span style={{ ...mono, color: BP.paperFaint }}>·</span> : null}
-      {others != null ? <span style={{ ...mono, color: BP.ochreLight }}>+{others} {label}</span> : null}
+      {others != null ? <span style={{ ...mono, color: BP.ochreLight }}>{compact ? '' : '+'}{others} {label}</span> : null}
     </React.Fragment>
   );
   if (onClick) {
@@ -58,8 +59,10 @@ export function StoryBadge({ supporters, following, label = 'more you follow', c
       </button>
     );
   }
+  /* 013: `name` gives the drawn chip a voice where nothing else on the card says the count (Bandpass's own collection card). */
+  const voice = name ? { role: 'img', 'aria-label': name } : { 'aria-hidden': 'true' };
   return (
-    <div aria-hidden="true" style={{ ...place(inline, pos), pointerEvents: 'none' }}>
+    <div {...voice} style={{ ...place(inline, pos), pointerEvents: 'none' }}>
       {content}
     </div>
   );

@@ -56,6 +56,11 @@ export const HOST = {
   storyGap: 20, thumb: 28,
   /* The sidebar's follow link (`.story-sidebar .follow-fan`: 11 px, #ccc, underlined #999 on hover). */
   sidebarFollow: '#cccccc',
+  /* 013: the fan page's collection card (`li.collection-item-container`, collection.css, research/fan 2026-10-15): 230 px wide, at least 360 tall,
+     `margin: 0 10px 15px 11px` with its children 9 px in, the 210 px art, the title 700 14/16 and "by artist" 12 px with 10 px under it, both in
+     `.item-link`'s grey; the grid's `ol` runs 10 px past the wrapper on each side and the cards wrap in its width. */
+  ccItemW: 230, ccMinH: 360, ccFontSize: 12, ccMargin: '0 10px 15px 11px', ccInset: 9, ccArt: 210, ccGridBleed: 10, ccArtistGap: 10,
+  ccLink: '#505958', ccTitle: `700 14px/16px ${HOST_FONT}`, ccArtist: `400 12px/14px ${HOST_FONT}`, ccAction: `400 12px/16px ${HOST_FONT}`,
 };
 export const micro = { font: `500 11px/1.4 ${BP.ui}`, letterSpacing: '.5px', textTransform: 'uppercase' };
 export const numeric = { font: `12px/1 ${BP.mono}`, fontVariantNumeric: 'tabular-nums' };

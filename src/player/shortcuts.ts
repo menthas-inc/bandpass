@@ -26,6 +26,18 @@ function typing(e: Event): boolean {
   return (t as HTMLElement).isContentEditable === true;
 }
 
+const PRESSABLE = new Set(["button", "checkbox", "radio", "switch", "tab", "option", "menuitem", "link"]);
+const ROVING = new Set(["radio", "tab", "option", "menuitem"]);
+/** 013 (live pass): a focused control keeps the keys it acts on: Space and Enter on anything pressable, the arrows inside a group
+ *  that moves on them (a radio group, tabs, a list). Read through the shadow boundary, so Bandpass's own rows are covered too. */
+function ownedByControl(e: KeyboardEvent): boolean {
+  const t = (typeof e.composedPath === "function" ? e.composedPath()[0] : e.target) as Element | null;
+  if (!t || !(t instanceof Element)) return false;
+  const role = t.getAttribute("role") ?? (t.tagName === "BUTTON" ? "button" : t.tagName === "A" && t.hasAttribute("href") ? "link" : "");
+  if ((e.key === " " || e.key === "Enter") && PRESSABLE.has(role)) return true;
+  return /^Arrow/.test(e.key) && ROVING.has(role);
+}
+
 function commandFor(action: ShortcutAction, v: PlayerView): PlayerCommand | null {
   const clamp = (p: number) => Math.max(0, Math.min(v.duration || 0, p));
   switch (action) {
@@ -51,7 +63,7 @@ export function startShortcuts(doc: Document, deps: ShortcutsDeps): () => void {
   const onKey = (e: KeyboardEvent) => {
     try {
       const b = bindings();
-      if (!b || !b.enabled || e.isComposing || typing(e)) return;
+      if (!b || !b.enabled || e.isComposing || typing(e) || ownedByControl(e)) return;
       const v = deps.view();
       if (!v?.current) return;
       const key = describeKey(e);

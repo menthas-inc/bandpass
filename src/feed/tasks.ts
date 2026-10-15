@@ -21,7 +21,7 @@ export async function runTask(task: Task): Promise<TaskResult> {
       return { ok: true };
     }
     case "collectors": {
-      const r = await fetchCollectors(task.tralbumType, task.tralbumId);
+      const r = await fetchCollectors(task.tralbumType, task.tralbumId, task.pages === 1 ? { pageCap: 1 } : {});
       if (!r.ok) return r;
       rememberFans(r.value.fans ?? []);
       if (r.value.thumbs) rememberThumbs(`${task.tralbumType}${task.tralbumId}`, r.value.thumbs);

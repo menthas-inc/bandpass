@@ -4,6 +4,7 @@ Newest first. One block per `/usability-test` run.
 
 ## Pending
 
+- 013 by hand (2026-10-15): S4, Bandpass off and on from the popup on a fan page with Bandpass's grid up (BP-1, AC-20); S2 and S5 again with a visible tab (a fresh read's pace, "Reading k of n" climbing, the swap once it lands, the return visit); the keyboard path through the row now that the shortcuts leave a focused control its keys.
 - 009 play and owned (2026-10-14): a recommendation's art control against a feed card's, at rest, playing and paused (the chip, the cover's colour on the moss card); the owned glyph in the card's list, after the bar's title and on the drawer's row for an album with one owned track (Salt Queen, ARE U OK); whether the drawer's extra slot crowds the narrow bar.
 - 003 Range first (2026-10-14): Range at the top of the rail's scroll region; whether the person finds and sets it before Order and the filters, and whether the 216 px rail still shows it without scrolling.
 - 011 cart and heart on a band's subdomain (2026-10-14): the first Add to cart and track buy on a band page, then Bandcamp's own remove; the bar's heart there with the subdomain's own crumb. Name-your-price releases with a zero minimum offer no buy on the band page (the wishlist shows Bandcamp's own buy now): the person called the page good as is.
@@ -15,6 +16,39 @@ Newest first. One block per `/usability-test` run.
 - 004 one-column drawers on a long album (the bar's width and the rail's overlap were confirmed by the person).
 - 003 background row (2026-09-08): the queue's job row in the rail while a long Rebuild's buyer lists come in; whether the label and the 2 px progress read at a glance and stay quiet when idle.
 - 004 S8 (play from the sidebar, 2026-09-08): the person's own pass (the driver's pass is in run 1's follow-up below).
+
+## 2026-10-15 · 013 Any fan's page, and a collection in any order
+
+Live pass on bandcamp.com by the usability tester, dev build `18:26:36`, BES installed, signed in as the test fan. Pages: `bambi_berlin` (165, stored copy), `ricardoperezbailon` (162), `onlygoodreleases` (77), `vaslaan` (1,116), `examplefan` (1,689, the person's own). Window 2056 px, five columns. Before it, a first look by the lead on `bambi_berlin` found four columns where Bandcamp draws five and the artist printed twice; both fixed the same hour (Bandcamp's own grid width measured before it is hidden; the extras alone draw the artist).
+
+**Environment limit.** `document.visibilityState` stayed `"hidden"` in the automated tabs, so the visible-tab rule held every fresh read back; reads ran in the lead's own earlier look (165 of 165), not in the tester's. S4 (the popup's switch) could not be reached and was not run: BP-1 and AC-20 need a human hand on the popup.
+
+- **S1 Dig a stranger's small collection — friction.** Order chosen, grid swapped in place, ownership correct, no "New" ribbon, "Show 65 more" with the exact remainder, the art played in the Bandpass bar, "Show Bandcamp's grid" focused Bandcamp's first card.
+- **S2 A big collection waits for the press — fail.** "Read all 1,116 to sort" hid Bandcamp's grid at once behind an empty block; Stop then read "Could not read this collection".
+- **S3 Bandcamp's own controls beside ours — friction.** Search hand-off, tab switch, `view all`, the wishlist tab and the owner's editor behaved; the row was not operable from the keyboard (the player's shortcuts took Space and the arrows).
+- **S4 Switched off — not run.**
+- **S5 The person's own collection — fail (blocked on the read).** Same blank block on the press; the owner's controls survive; Bandcamp's drag handle lands on our chip on hover.
+
+**Bandcamp regressions: none.**
+
+### Findings and what happened
+
+1. CRITICAL · the host grid hidden at press time, an empty block in its place — **fixed**: Bandpass's grid goes up only once items are held.
+2. CRITICAL · the row not operable by keyboard — **fixed**: the shortcuts leave a focused control its keys.
+3. HIGH · the state line ("Reading 165 of 165 · Stop" on a whole copy, "Sorted over the 165 read so far" after a tab switch, "Could not read" after the person's own Stop) — **fixed**: a refresh is silent; the line follows the copy and how the read ended.
+4. HIGH · the long supporters chip overflowing the art, the heard chip over the count — **fixed**: compact form.
+5. MEDIUM · filter counts 0 before a read — **fixed**: no count until something is read.
+6. MEDIUM · cards reflow as track lists stream in, moving buttons under the pointer — open (005's card; reserve the list's height from the track count).
+7. MEDIUM · own page: Bandcamp's drag handle over our chip on hover — open.
+8. MEDIUM · order and filter names read alike — **fixed**: "Has a buyer you follow".
+9. MEDIUM · focus on the swap lands on nothing visible — **fixed**: a visible heading with a focus ring.
+10. LOW · track rows numbered 0 — open (the release call's own number).
+11. LOW · "Loading · 210 ahead in the queue" on every card — open (007's line).
+12. LOW · "+11 you follow" reads as an addition — **fixed** with 4.
+13. LOW · the row's and the grid's ochre edges 10 px apart — open.
+14. LOW · the chosen order highlighted over Bandcamp's grid after a Stop or a search — moot after 1 (the grid only swaps once something is held; the row says what the order waits for).
+15. LOW · Home and End inside the grid — open.
+16. LOW · the bar over the footer at the page bottom — open (004's spacer).
 
 ## 2026-10-14 · 011 the band page and the heard mark · live pass with the person (driver: Claude in Chrome, dev build, BES installed)
 

@@ -74,6 +74,10 @@ describe("GraphStore", () => {
     expect(await store.capFans(2)).toEqual([2]);
     expect((await store.allFans()).map((f) => f.fanId).sort()).toEqual([1, 3]);
   });
+  it("013: a fan the person opened is evicted as a buyer fan, by shared then age, and before an exploration fan", async () => {
+    await store.putFan({ ...fan(1, 1, 5), source: "explore" }); await store.putFan({ ...fan(2, 1, 10), source: "opened" }); await store.putFan(fan(3, 9, 10));
+    expect(await store.capFans(2)).toEqual([2]);
+  });
   it("012: the person's own items are never orphans: the sweep keeps them with no fan referencing them", async () => {
     await store.putItems([{ ...item("t1"), own: true }, item("aOrphan")]);
     await store.sweep(Number.POSITIVE_INFINITY);

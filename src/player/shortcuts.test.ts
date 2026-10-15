@@ -72,6 +72,16 @@ describe("keyboard shortcuts on the page (2026-09-09)", () => {
     press(document.getElementById("s")!, "ArrowUp"); press(document.getElementById("s")!, "ArrowRight");
     expect(commands).toEqual([]);
   });
+  it("013: a focused control keeps its own keys: Space and Enter on a button or a checkbox, the arrows inside a radio group (live pass)", () => {
+    document.body.innerHTML += '<button id="b">Show</button><div role="checkbox" id="c" tabindex="0"></div><div role="radiogroup"><button role="radio" id="r">One</button></div>';
+    press(document.getElementById("b")!, " "); press(document.getElementById("b")!, "Enter");
+    press(document.getElementById("c")!, " ");
+    press(document.getElementById("r")!, "ArrowRight"); press(document.getElementById("r")!, " ");
+    expect(commands).toEqual([]);
+    // A plain button still lets the arrows step tracks: only a group that moves on arrows keeps them.
+    press(document.getElementById("b")!, "ArrowRight");
+    expect(commands.length).toBe(1);
+  });
   it("a held key repeats seeks but not transport", () => {
     press(document.body, " ", { repeat: true }); press(document.body, "ArrowRight", { repeat: true });
     expect(commands).toEqual([]);

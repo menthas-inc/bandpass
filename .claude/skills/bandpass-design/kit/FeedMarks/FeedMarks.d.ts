@@ -1,4 +1,8 @@
 export interface StoryBadgeProps {
+  /** 013: with a followed slice, "2 986 · 11 you follow": no word, no plus, so it fits a 210 px art beside the heard chip; `name` carries the full wording. */
+  compact?: boolean;
+  /** 013: without `onClick`, the chip is a named image (`role="img"`, this label) rather than `aria-hidden`: Bandpass's own collection card, where nothing else says the count. */
+  name?: string;
   /** Total supporters for the item. Omit to hide. */
   supporters?: number;
   /** How many of those you follow, the story's own buyer included. Shown as "+N-1 others you follow"; one or fewer shows nothing. */

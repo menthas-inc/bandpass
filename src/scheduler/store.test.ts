@@ -12,3 +12,12 @@ describe("updateState", () => {
     expect((await readState()).queue.length).toBe(40);
   });
 });
+
+describe("the stored queue keeps a collectors task's page cap and band (013 B1)", () => {
+  beforeEach(() => fakeBrowser.reset());
+  it("round-trips pages and bandId", async () => {
+    await updateState((s) => enqueue(s, { kind: "collectors", tralbumType: "a", tralbumId: 3, priority: 2, pages: 1, bandId: 7 } as Task));
+    const s = await readState();
+    expect(s.queue[0]).toMatchObject({ kind: "collectors", pages: 1, bandId: 7 });
+  });
+});

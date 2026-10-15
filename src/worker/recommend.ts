@@ -2,6 +2,7 @@
 // snapshot builder, Generate through the offscreen document's model worker, the listen log fed
 // by the player, and Forget. Holds nothing that must survive: the graph, the result and the
 // cursor are in storage (BP-8). Never calls Bandcamp; the pass in the tab does (decisions.md).
+import { sweepCopies } from "../collection/store";
 import { browser } from "wxt/browser";
 import { readCollection } from "../feed/collectionCache";
 import { allCollectors, getCollectors } from "../feed/collectorsStore";
@@ -91,7 +92,9 @@ export class RecommendHub {
     this.run(async () => { const s = await this.d.store(); await s.putListen(row, { cap: SCHEDULER.listenCap, maxAgeMs: SCHEDULER.listenMaxAgeMs }); });
   }
 
-  private async write(m: Extract<FeedToWorker, { type: "graphWrite" }>): Promise<void> {
+  private async write(m0: Extract<FeedToWorker, { type: "graphWrite" }>): Promise<void> {
+    // 013: the person's own collection reaches the graph through 012's weekly read only, never as another fan's row.
+    const m = m0.viewerId !== undefined && m0.fans ? { ...m0, fans: m0.fans.filter((f) => f.fanId !== m0.viewerId) } : m0;
     const s = await this.d.store();
     if (m.items?.length) await s.putItems(m.items);
     for (const f of m.fans ?? []) await s.putFan(f);
@@ -230,6 +233,8 @@ export class RecommendHub {
     try { await browser.storage.local.set({ [RESULT(p.fanId)]: record }); } catch (e) { debug(`result write failed: ${(e as Error).name}`); }
     this.d.broadcastFeeds({ type: "generateState", state: "done" });
   }
+  /** 013 AC-15: at worker start, fan collection copies older than thirty days go, whether or not their fan is opened again. */
+  async start(): Promise<void> { await sweepCopies(this.d.now()); }
   /** Forget (AC-5): the graph, every `recommend:` key and the rate-limit events; says what it freed. */
   private async forget(): Promise<void> {
     this.pending = null;
@@ -241,7 +246,7 @@ export class RecommendHub {
       const all = await browser.storage.local.get(null);
       // The buyer lists too: the pass is what filled them (security review 2026-09-10 night; AC-5 promises every key of the feature).
       // 011: the heard record, seeded from the listen log, goes with it (security review 2026-10-14); its seed flag too, so nothing is re-seeded from an empty log.
-      const keys = Object.keys(all).filter((k) => k.startsWith("recommend:") || k.startsWith("collectors:") || k.startsWith("band:") || k.startsWith("heard:") || k.startsWith("metrics:") || k === "ratelimit" || k === "pass");
+      const keys = Object.keys(all).filter((k) => k.startsWith("recommend:") || k.startsWith("collectors:") || k.startsWith("band:") || k.startsWith("heard:") || k.startsWith("metrics:") || k.startsWith("fancoll:") || k === "ratelimit" || k === "pass");
       for (const k of keys) bytes += k.length + JSON.stringify(all[k] ?? null).length;
       if (keys.length) await browser.storage.local.remove(keys);
     } catch (e) { debug(`forget keys failed: ${(e as Error).name}`); }

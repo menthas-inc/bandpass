@@ -74,7 +74,7 @@ export function onResultChanged(fanId: number, cb: () => void): () => void {
 }
 
 // ---- rate-limit events ----
-const EventSchema = z.object({ at: z.number(), kind: z.union([z.literal("429"), z.literal("network"), z.literal("changed")]), runsInHour: Id, intervalMs: Id, pass: z.union([z.literal("recommend"), z.literal("following")]) });
+const EventSchema = z.object({ at: z.number(), kind: z.union([z.literal("429"), z.literal("network"), z.literal("changed")]), runsInHour: Id, intervalMs: Id, pass: z.union([z.literal("recommend"), z.literal("following"), /* 013 */ z.literal("collection")]) });
 const RateSchema = z.object({ events: z.array(EventSchema).check(z.maxLength(20)), dismissedAt: z.optional(z.number()) });
 const RATE = "ratelimit";
 export async function recordRateLimit(ev: RateLimitEvent): Promise<void> {

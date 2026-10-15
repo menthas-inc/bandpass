@@ -15,6 +15,8 @@ export const EXTRAS_HOST_SELECTOR = '[data-bandpass="wl-extras"]';
 export const ART_HOST_SELECTOR = '[data-bandpass="wl-art"]';
 
 const CAPPED_NOTE = "Tracks load when played";
+/** The chip's name groups its digits as the chip draws them. */
+const grouped = (n: number) => n.toLocaleString("en-US");
 const FAILED_NOTE = "Could not load the tracks";
 
 export type CartState = "idle" | "pending" | "incart" | "owned" | "preorder" | "unpurchasable";
@@ -43,6 +45,10 @@ export interface CardView {
   /** 011: the art's own play control, named this ("Play <title>"), where the host draws none (the band page). */
   playLabel?: string;
   supporters: number | null;
+  /** 013: the chip opens nothing (Bandpass's own card: no collectors line to forward to); it is a named image instead of a button. */
+  chipInert?: boolean;
+  /** 013: how many fans the person follows bought it, once its buyer list is known; drawn inside the supporters chip. */
+  following?: number;
   artist: string;
   artistUrl: string | null;
   label?: string;
@@ -200,8 +206,14 @@ export function startCards(deps: CardsDeps): CardsHandle {
       // patched the cover into the play control's node, which still held the press's focus state, and the cover stayed on "Play".
       children.push(createElement(
         "div",
-        { key: "supporters", style: { pointerEvents: "auto" } },
-        createElement(StoryBadge, {
+        // An inert chip takes no presses: the art under it plays (UX review, 013).
+        { key: "supporters", style: { pointerEvents: v.chipInert ? "none" : "auto" } },
+        createElement(StoryBadge, v.chipInert ? {
+          supporters: v.supporters, corner: "top-right",
+          // 013: StoryBadge counts the slice past the first, so one more than the followed buyers draws "+N you follow".
+          ...(v.following ? { following: v.following + 1, label: "you follow", compact: true } : {}),
+          name: v.following ? `${grouped(v.supporters)} supporters, ${grouped(v.following)} you follow` : `${grouped(v.supporters)} supporters`,
+        } : {
           supporters: v.supporters,
           // 011: the top row's left end is the heard chip's on every surface; the supporters chip takes the right.
           corner: "top-right",

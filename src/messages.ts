@@ -128,7 +128,8 @@ export type PopupView = z.infer<typeof PopupView>;
 const Slug = z.string().check(z.regex(/^[a-z0-9_.-]{1,64}$/i));
 const Month = z.nullable(z.number().check(z.int(), z.minimum(190001), z.maximum(299912)));
 /** 012: "explore" is a fan read for the graph's breadth, evicted last. */
-const FanSource = z.union([z.literal("buyers"), z.literal("followed"), z.literal("explore")]);
+/** 013: `opened`, a fan whose page the person opened and read for sorting (the newest hundred only). */
+const FanSource = z.union([z.literal("buyers"), z.literal("followed"), z.literal("explore"), z.literal("opened")]);
 /** 012: an item's album, label and genre, when Bandcamp's collection answer said. */
 const Facets = { albumId: z.optional(Id), labelId: z.optional(Id), labelName: z.optional(Short), genreId: z.optional(Id) };
 export const FanRowSchema = z.object({ fanId: Id, /** Known from a supporter thumb or a follow list; a fan reached by id alone has none yet. */ slug: z.optional(Slug), /** The fan's photo id from the same lists (2026-09-10 night); the person card's avatar. */ imageId: z.optional(Id), fetchedAt: z.number(), items: z.array(z.object({ key: StoryKey, month: Month })).check(z.maxLength(100)), shared: z.number().check(z.minimum(0)), source: FanSource, total: z.optional(Id) });
@@ -200,7 +201,7 @@ export const FeedToWorker = z.discriminatedUnion("type", [
   z.object({ type: z.literal("command"), command: PlayerCommand }),
   z.object({ type: z.literal("hostPlaying") }),
   // 009: the pass writes the graph through the worker (a content script sees the host's IndexedDB, not ours); the block asks for a Generate.
-  z.object({ type: z.literal("graphWrite"), fans: z.optional(z.array(FanRowSchema).check(z.maxLength(50))), /** Photo ids seen in a buyer or follow list, patched onto the rows already in the graph (2026-09-10 night). */ fanImages: z.optional(z.array(z.object({ fanId: Id, imageId: Id })).check(z.maxLength(500))), items: z.optional(z.array(ItemRowSchema).check(z.maxLength(200))), fetch: z.optional(FetchRowSchema), /** The Exploration level's cap: fans beyond it go, lowest shared first (AC-3). */ fanCap: z.optional(Id), /** 012 */ follows: z.optional(z.array(FollowsRowSchema).check(z.maxLength(10))) }),
+  z.object({ type: z.literal("graphWrite"), /** 013: the logged-in fan; a fan row with this id is refused. */ viewerId: z.optional(Id), fans: z.optional(z.array(FanRowSchema).check(z.maxLength(50))), /** Photo ids seen in a buyer or follow list, patched onto the rows already in the graph (2026-09-10 night). */ fanImages: z.optional(z.array(z.object({ fanId: Id, imageId: Id })).check(z.maxLength(500))), items: z.optional(z.array(ItemRowSchema).check(z.maxLength(200))), fetch: z.optional(FetchRowSchema), /** The Exploration level's cap: fans beyond it go, lowest shared first (AC-3). */ fanCap: z.optional(Id), /** 012 */ follows: z.optional(z.array(FollowsRowSchema).check(z.maxLength(10))) }),
   z.object({ type: z.literal("graphRead"), kind: z.union([z.literal("fetchStates"), z.literal("fans"), z.literal("counts"), z.literal("bands")]), requestId: Id }),
   z.object({ type: z.literal("generate"), fanId: Id, settings: GenerateSettingsSchema, /** 010: the bands the person follows as the page knows them. */ followedBands: z.optional(z.array(Id).check(z.maxLength(5_000))) }),
   z.object({ type: z.literal("cancelGenerate") }),

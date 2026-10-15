@@ -28,6 +28,14 @@ describe("lease helpers (003 AC-5, shared by the executor and the walk)", () => 
     expect(blocked.ok).toBe(false);
     expect(ran).toBe(1); // never ran without the lease
   });
+  it("013: a walk that does not preempt never fires past its deadline while the interval, the budget or a backoff still holds", async () => {
+    const { withLease } = await import("./lease");
+    await writeState({ ...emptyState(), backoff: { until: 10_000_000, attempt: 1 } });
+    let t = 1_000, ran = 0;
+    const r = await withLease("w", async () => { ran++; return { ok: true as const, value: 1 }; }, { now: () => t, sleep: async (ms) => { t += ms; } });
+    expect(r.ok).toBe(false);
+    expect(ran).toBe(0);
+  });
   it("withLease records a rate limit as a backoff, and a success does not wipe one that a failure just set", async () => {
     const { withLease } = await import("./lease");
     await writeState(emptyState());

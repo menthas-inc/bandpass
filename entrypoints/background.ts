@@ -46,7 +46,9 @@ export default defineBackground(() => {
   // 009: the graph store opens once per worker life; the hub routes through the player's ports.
   let graph: Promise<GraphStore> | null = null;
   const store = () => (graph ??= GraphStore.open().catch((e) => { graph = null; throw e; }));
-  worker.attachRecommend(new RecommendHub({ store, toOffscreen: (m) => worker.sendOffscreen(m), broadcastFeeds: (m) => worker.sendFeeds(m), broadcastPopups: (m) => worker.sendPopups(m), now: Date.now }));
+  const hub = new RecommendHub({ store, toOffscreen: (m) => worker.sendOffscreen(m), broadcastFeeds: (m) => worker.sendFeeds(m), broadcastPopups: (m) => worker.sendPopups(m), now: Date.now });
+  worker.attachRecommend(hub);
+  void hub.start().catch(() => undefined);
   browser.runtime.onConnect.addListener((port) => worker.accept(port as unknown as Parameters<PlayerWorker["accept"]>[0]));
   // A new browser session gets a new id; stores that must not outlive the session compare against it (005).
   try { browser.runtime.onStartup.addListener(() => { void worker.onStartup(); }); } catch { /* not in this runtime */ }

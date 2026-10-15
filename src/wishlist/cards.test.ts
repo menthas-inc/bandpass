@@ -161,6 +161,27 @@ describe("startCards (005 D2)", () => {
     h.stop();
   });
 
+  it("013: a chip with nothing to open is no button; with followed buyers it counts them inside it and names both for assistive technology", () => {
+    const card = makeCard();
+    cardList = [card];
+    viewFor.set(card.key, view({ supporters: 55, chipInert: true, following: 3 }));
+    const h = startCards(deps);
+    h.scan();
+    const art = card.art!.querySelector<HTMLElement>(ART_HOST_SELECTOR)!.shadowRoot!;
+    expect(art.querySelector("button")).toBeNull();
+    const chip = art.querySelector<HTMLElement>('[role="img"]')!;
+    expect(chip.getAttribute("aria-label")).toBe("55 supporters, 3 you follow");
+    // Compact on the 210 px art so the heard chip and the count both stay readable (live pass): the count, then the followed slice, no plus.
+    expect(chip.textContent).toMatch(/^.*55\s*·\s*3 you follow$/);
+    expect(chip.textContent).not.toContain("supporters");
+    expect(chip.textContent).not.toContain("+");
+    // The corner no longer takes the art's presses once the chip is no button (UX review).
+    expect((chip.parentElement as HTMLElement).style.pointerEvents).toBe("none");
+    viewFor.set(card.key, view({ supporters: 1200, chipInert: true, following: 0 }));
+    h.refresh();
+    expect(art.querySelector('[role="img"]')!.getAttribute("aria-label")).toBe("1,200 supporters");
+    h.stop();
+  });
   it("the cover appears only with view.cover", () => {
     const card = makeCard();
     cardList = [card];

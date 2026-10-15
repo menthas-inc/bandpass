@@ -35,6 +35,8 @@ export async function withLease<T>(holder: string, fn: () => Promise<Result<T>>,
       const state = await readState();
       const at = nextRunAt(state, now());
       if (at > now() && now() < deadline) { await sleep(Math.min(at - now(), 1_000)); continue; }
+      // 013 (host-page review): a walk nobody pressed never fires past its deadline while the interval, the budget or a backoff holds.
+      if (at > now()) break;
     }
     if (await claimLease(holder, now())) { held = true; break; }
     if (now() >= deadline) break;

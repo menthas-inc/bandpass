@@ -28,6 +28,15 @@ describe("runTask (003 C4)", () => {
     await runTask({ kind: "collectors", tralbumType: "a", tralbumId: 7, priority: 2 });
     expect((await fakeBrowser.storage.local.get(null))["collectors:a7"]).not.toHaveProperty("releasedAt");
   });
+  it("asks one page of buyers when the task says so, the default cap otherwise (013 B1)", async () => {
+    const { fetchCollectors } = await import("../host/supporters");
+    const { runTask } = await import("./tasks");
+    vi.mocked(fetchCollectors).mockClear();
+    await runTask({ kind: "collectors", tralbumType: "a", tralbumId: 8, priority: 2, pages: 1 });
+    expect(vi.mocked(fetchCollectors).mock.calls.at(-1)).toEqual(["a", 8, { pageCap: 1 }]);
+    await runTask({ kind: "collectors", tralbumType: "a", tralbumId: 9, priority: 2 });
+    expect(vi.mocked(fetchCollectors).mock.calls.at(-1)).toEqual(["a", 9, {}]);
+  });
   it("still dispatches release tasks and passes their failure through", async () => {
     const { runTask } = await import("./tasks");
     const r = await runTask({ kind: "release", tralbumType: "a", tralbumId: 5, bandId: 1, priority: 2 });

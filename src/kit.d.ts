@@ -9,6 +9,8 @@ declare module "@kit/theme" {
     storiesCol: number; cardW: number; cardPad: number; cardGap: number; art: number; sidebar: number;
     avatar: number; bodyPadY: number; titleGap: number; artGap: number; colGap: number; play: number; playInset: number; playBg: string; playGlyph: string; tailW: number; tailH: number; actionsGap: number; footerH: number;
     storyGap: number; thumb: number; sidebarFollow: string;
+    /** 013: the fan page's collection card. */
+    ccItemW: number; ccMinH: number; ccFontSize: number; ccMargin: string; ccInset: number; ccArt: number; ccGridBleed: number; ccArtistGap: number; ccLink: string; ccTitle: string; ccArtist: string; ccAction: string;
   };
   export function accent(): typeof BP;
   export function setAccent(a: Partial<typeof BP> | null): void;

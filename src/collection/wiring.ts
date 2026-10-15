@@ -1,0 +1,315 @@
+// The collection tab on any fan's page (013): the row, the read, the order and filters, the buyer
+// lists, and Bandpass's grid standing in for Bandcamp's while anything but purchase order with no
+// filter is chosen. The cards themselves are the fan page's (005's wiring): the stand-in hands them
+// over and they are treated, enriched, bought and played as Bandcamp's are.
+import { activeGrid, collectionWrapper, fanSlug, findFanContainer, isCollectionSearchActive, isPrivateGrid, observeGrids, type FanItem, type FanPageData, type GridCard } from "../host/fanpage";
+import { fetchCollectionPage, type CollectionPage, type CollectionPageItem } from "../host/fan";
+import type { Result } from "../host/http";
+import { reflectWishlisted, setWishlisted } from "../host/wishlist";
+import { collection, patchCollection } from "../feed/collectionCache";
+import { getCollectorsMany } from "../feed/collectorsStore";
+import { watchHeard } from "../feed/heardStore";
+import { GraphClient } from "../recommend/client";
+import type { GraphWrite } from "../recommend/pass";
+import { recordRateLimit } from "../recommend/stores";
+import { SCHEDULER } from "../scheduler/config";
+import { withLease } from "../scheduler/lease";
+import { enqueue, remove, taskKey, type Task } from "../scheduler/queue";
+import { onStateChanged, readState, updateState } from "../scheduler/store";
+import type { FanPageHandles } from "../wishlist/wiring";
+import { pickBuyerItems, startBuyers, type BuyersDeps, type BuyersRun } from "./buyers";
+import { controlsProps, mountRow, ORDER_NAMES, type RowPhase } from "./controls";
+import { mountStandIn } from "./grid";
+import { planRead, readCollection, type ReadPlan } from "./read";
+import { DEFAULT_COLL_SELECTION, isDefaultCollSelection, rankCollection, type CollFilter, type CollOrder, type CollRanked, type CollSelection } from "./rank";
+import { getCollSelection, onCollSelectionChanged, setCollSelection } from "./selection";
+import { autoFansInHour, dropCopy, noteAutoRead, readCopy, sweepCopies, touchCopy, type CollectionCopy, type CollectionItem } from "./store";
+
+export interface CollectionDeps {
+  doc: Document;
+  data: FanPageData;
+  fan: Pick<FanPageHandles, "setStandIn" | "play">;
+  background(): boolean;
+  recommendOn(): boolean;
+  isVisible?(): boolean;
+  trusted?(e: Event): boolean;
+  now?(): number;
+  sleep?(ms: number): Promise<void>;
+  fetchPage?(pageFanId: number, cursor: string | null): Promise<Result<CollectionPage>>;
+  underLease?<T>(fn: () => Promise<Result<T>>): Promise<Result<T>>;
+  graphWrite?(m: GraphWrite): void;
+  buyers?: Omit<BuyersDeps, "onProgress" | "onEnd">;
+}
+export interface CollectionHandle { stop(): void }
+
+function debug(message: string): void { if (import.meta.env.DEV) console.debug(`[bandpass] collection: ${message}`); }
+const holderId = () => `c${Math.random().toString(36).slice(2, 10)}`;
+const n = (x: number) => x.toLocaleString("en-US");
+
+/** The queue's storage record, for the buyer-list run. */
+const queueBuyers = (): Omit<BuyersDeps, "onProgress" | "onEnd"> => ({
+  enqueue: async (tasks: Task[]) => { await updateState((s) => tasks.reduce((st, t) => (st.queue.some((q) => taskKey(q) === taskKey(t)) ? st : enqueue(st, t)), s)); },
+  remove: async (keys: string[]) => { await updateState((s) => keys.reduce((st, k) => remove(st, k), s)); },
+  queuedKeys: async () => new Set((await readState()).queue.map((t) => taskKey(t))),
+  onQueueChanged: (cb) => onStateChanged(() => cb()),
+});
+
+export function startCollection(d: CollectionDeps): CollectionHandle {
+  const noop: CollectionHandle = { stop: () => undefined };
+  const container = findFanContainer(d.doc);
+  const parts = container ? collectionWrapper(container) : null;
+  if (!container || !parts) return noop;
+  const viewer = d.data.fanId;
+  const pageFan = d.data.pageFanId;
+  const count = d.data.collectionCount;
+  const now = d.now ?? Date.now;
+  const visible = d.isVisible ?? (() => d.doc.visibilityState === "visible");
+  const trusted = d.trusted ?? ((e: Event) => e.isTrusted);
+  /** Every press on the row and on our cards: the person's own, or nothing (security review). */
+  const gate = (fn: () => void) => (e: Event) => { if (trusted(e)) fn(); };
+  const holder = holderId();
+  const cleanups: Array<() => void> = [];
+  let stopped = false;
+
+  // ---- state ----
+  let selection: CollSelection = DEFAULT_COLL_SELECTION;
+  let items: CollectionPageItem[] = [];
+  let complete = false;
+  let phase: RowPhase = "idle";
+  let readCount = 0;
+  let cursor: string | null = null;
+  let reading: AbortController | null = null;
+  /** Set synchronously before any await in `decide`: one read per fan, never two racing (code and host-page reviews). */
+  let busy = false;
+  let shownCount: number = SCHEDULER.fanCollShowStep;
+  let ranked: CollRanked<CollectionPageItem> | null = null;
+  let lists = new Map<string, number[]>();
+  let buyers: { run: BuyersRun | null; running: boolean; done: number; of: number } | null = null;
+  let announce = "";
+  let standInUp = false;
+  const owned = new Set<string>(d.data.viewerOwned);
+  let wishlisted = new Set<string>();
+  let followedFans = new Set<number>();
+  const heard = watchHeard(viewer, () => { if (selection.filters.unheard) apply(); });
+  cleanups.push(() => heard.stop());
+
+  const collectionActive = () => activeGrid(container)?.tab === "collection" && !isCollectionSearchActive(container);
+
+  // ---- mounts ----
+  const row = mountRow(d.doc, parts.inner, parts.inner.firstElementChild);
+  const standIn = mountStandIn({
+    doc: d.doc, parts,
+    owned: (k) => owned.has(k),
+    wishlisted: (k) => wishlisted.has(k),
+    onPlay: (card, e) => { if (trusted(e)) d.fan.play(card); },
+    onWishlist: (card, e) => { if (trusted(e)) void toggleWishlist(card); },
+    onShowHost: gate(() => { setSelection(DEFAULT_COLL_SELECTION, true); }),
+    onMore: gate(() => {
+      shownCount += SCHEDULER.fanCollShowStep;
+      const total = ranked?.shown ?? 0;
+      announce = `${n(Math.min(shownCount, total))} of ${n(total)} shown`;
+      // The last "Show more" goes with its button: focus lands on the grid's end, not on the page (UX review).
+      apply(shownCount >= total ? "end" : undefined);
+    }),
+  });
+
+  const fanItems = (list: CollectionItem[]): FanItem[] => list.map((i) => {
+    let sub: string | undefined;
+    try { const h = i.url ? new URL(i.url).hostname : ""; sub = /^([a-z0-9-]{1,63})\.bandcamp\.com$/.exec(h)?.[1]; } catch { sub = undefined; }
+    return { key: i.key, type: i.type, tralbumId: i.id, albumId: i.albumId, bandId: i.bandId, featuredTrackId: i.featuredTrackId, supporters: i.supporters, artId: i.artId, purchasable: i.purchasable, preorder: i.preorder, owned: false, packageOnly: false, ...(sub ? { subdomain: sub } : {}), ...(i.trackCount !== undefined ? { trackCount: i.trackCount } : {}) };
+  });
+
+  const renderRow = () => {
+    if (stopped) return;
+    try {
+      row.render(controlsProps({
+        selection, count, read: phase === "reading" ? readCount : items.length, complete, shown: ranked?.shown ?? items.length, counts: ranked?.counts ?? null, phase,
+        buyers: buyers ? { running: buyers.running, done: buyers.done, of: buyers.of } : null, knownLists: ranked?.knownLists ?? 0, announce,
+      }, {
+        onOrder: (id, e) => gate(() => pressOrder(id))(e), onFilter: (id, on, e) => gate(() => pressFilter(id, on))(e),
+        onRead: gate(() => { void decide(true); }), onStop: gate(() => { reading?.abort(); }),
+        onBuyers: gate(() => { void askBuyers(); }), onStopBuyers: gate(() => { void buyers?.run?.stop(); }),
+        onClear: gate(() => setSelection({ ...selection, filters: { ...DEFAULT_COLL_SELECTION.filters } }, true)),
+      }));
+    } catch (e) { debug(`row render failed: ${(e as Error).name}`); }
+  };
+
+  const headingFor = (r: CollRanked<CollectionPageItem>) => `${n(r.shown)} of ${n(items.length)}, sorted by ${ORDER_NAMES[selection.order][selection.reversed ? "reversed" : "forward"].toLowerCase()}`;
+
+  /** Ranks what is held and puts the right grid up: Bandcamp's for purchase order with no filter, Bandpass's otherwise. Fenced: a throw gives Bandcamp's grid back. */
+  function apply(focus?: "head" | "host" | "end"): void {
+    if (stopped) return;
+    try {
+      ranked = rankCollection(items, { owned, heard, followedFans, lists }, selection);
+      // Only with something read: Bandcamp's grid is never swapped for an empty block while a read runs (live pass 2026-10-15).
+      const wantStandIn = !isDefaultCollSelection(selection) && items.length > 0;
+      if (wantStandIn) {
+        const shown = ranked.ordered.slice(0, shownCount);
+        const rest = ranked.ordered.length - shown.length;
+        const f = focus === "head" && !standInUp ? "head" as const : focus === "end" ? "end" as const : undefined;
+        standIn.show(shown, { moreLabel: rest > 0 ? `Show ${n(Math.min(rest, SCHEDULER.fanCollShowStep))} more` : null, heading: headingFor(ranked), ...(f ? { focus: f } : {}) });
+        standInUp = true;
+        const r = ranked;
+        d.fan.setStandIn({ cards: () => standIn.cards(), box: () => standIn.box(), following: (k) => r.following.get(k) }, fanItems(shown));
+      } else if (standInUp) {
+        standIn.hide({ focus: focus === "host" });
+        standInUp = false;
+        d.fan.setStandIn(null);
+      }
+    } catch (e) {
+      debug(`apply failed: ${(e as Error).name}`);
+      try { standIn.hide({ focus: false }); } catch { /* fine */ }
+      if (standInUp) { standInUp = false; d.fan.setStandIn(null); }
+    }
+    renderRow();
+  }
+
+  const setSelection = (s: CollSelection, byPerson: boolean) => {
+    const wasDefault = isDefaultCollSelection(selection);
+    selection = s;
+    shownCount = SCHEDULER.fanCollShowStep;
+    const next = rankCollection(items, { owned, heard, followedFans, lists }, s);
+    const nowDefault = isDefaultCollSelection(s);
+    announce = `${ORDER_NAMES[s.order][s.reversed ? "reversed" : "forward"]}${items.length ? `, ${n(next.shown)} shown` : ""}`;
+    // In the press phase the announcement says what the order is waiting for (UX review).
+    if (!items.length && !nowDefault && phase === "press") announce = `${announce}. ${count !== undefined ? `Read all ${n(count)} to sort` : "Read the whole collection to sort"}`;
+    void setCollSelection(viewer, s);
+    apply(byPerson && wasDefault !== nowDefault ? (nowDefault ? "host" : "head") : undefined);
+    if (!items.length && !nowDefault && phase !== "reading") void decide(false);
+  };
+  const pressOrder = (id: CollOrder) => {
+    const next = id === selection.order ? { ...selection, reversed: !selection.reversed } : { ...selection, order: id, reversed: false };
+    const asks = id === "following" && selection.order !== "following";
+    setSelection(next, true);
+    if (asks) void askBuyers();
+  };
+  const pressFilter = (id: CollFilter, on: boolean) => setSelection({ ...selection, filters: { ...selection.filters, [id]: on } }, true);
+
+  // ---- buyer lists ----
+  const loadLists = async () => {
+    const keys = new Set<string>();
+    for (const i of items) { keys.add(i.key); if (i.type === "t" && i.albumId > 0) keys.add(`a${i.albumId}`); }
+    const got = await getCollectorsMany([...keys], now());
+    lists = new Map([...got].map(([k, v]) => [k, v.fanIds]));
+  };
+  const askBuyers = async () => {
+    if (!items.length || buyers?.running || !d.background()) return;
+    const pick = pickBuyerItems(items, (k) => lists.has(k));
+    if (!pick.length) return;
+    buyers = { run: null, running: true, done: 0, of: pick.length };
+    renderRow();
+    buyers.run = await startBuyers(pick, {
+      ...(d.buyers ?? queueBuyers()),
+      onProgress: (done, of) => { if (buyers) { buyers.done = done; buyers.of = of; renderRow(); } },
+      onEnd: () => { if (buyers) buyers.running = false; void loadLists().then(() => { announce = "Buyer lists updated"; apply(); }); },
+    });
+    if (stopped) void buyers.run.stop();
+  };
+
+  // ---- the read ----
+  const fetchPage = (c: string | null) => (d.fetchPage ? d.fetchPage(pageFan, c) : fetchCollectionPage(pageFan, c));
+  let graph: GraphClient | null = null;
+  const graphWrite = d.graphWrite ?? ((m: GraphWrite) => { graph ??= new GraphClient(); void graph.write(m); });
+  const slug = (() => { try { return d.doc.location ? fanSlug(d.doc.location) : undefined; } catch { return undefined; } })();
+
+  const run = async (plan: Exclude<ReadPlan, { kind: "press" } | { kind: "none" }>) => {
+    if (!d.background()) { phase = "off"; renderRow(); return; }
+    if (plan.auto) await noteAutoRead(now());
+    if (stopped) return;
+    const ac = new AbortController();
+    reading = ac;
+    // A refresh of a complete copy is silent: the copy is shown and sorted already, nothing waits on it (live pass).
+    const silent = plan.kind === "refresh";
+    if (!silent) { phase = "reading"; readCount = plan.kind === "full" ? 0 : plan.copy.items.length; apply(); }
+    const out = await readCollection({
+      pageFanId: pageFan, viewerId: viewer, ...(slug ? { slug } : {}),
+      fetchPage, underLease: d.underLease ?? (<T,>(fn: () => Promise<Result<T>>) => withLease(holder, fn)),
+      // Visibility only: leaving the collection tab aborts the read (below); it does not leave it waiting (host-page review).
+      isVisible: visible, background: d.background, signal: ac.signal, now,
+      sleep: d.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms))),
+      owned: () => owned, recommendOn: () => d.recommendOn() && !d.data.ownPage, graphWrite,
+      onProgress: (p) => { if (!silent) { readCount = p.read; renderRow(); } },
+    }, plan, count).catch(() => ({ state: "failed" as const, items: [] as CollectionPageItem[], complete: false, cursor: null, viewerOwned: new Set<string>() }));
+    reading = null;
+    if (stopped) return;
+    for (const k of out.viewerOwned) owned.add(k);
+    if (out.state === "private") {
+      // A collection gone private is neither drawn nor kept, whatever an older copy held (security review; AC-6).
+      items = []; complete = false; await dropCopy(pageFan);
+    } else if (out.items.length) { items = out.items; complete = out.complete; }
+    // Bandcamp's paging stopped making sense: the popup's "page changed" line says so (host-page review).
+    if (out.state === "changed") void recordRateLimit({ at: now(), kind: "changed", runsInHour: 0, intervalMs: SCHEDULER.minIntervalMs, pass: "collection" }).catch(() => undefined);
+    cursor = out.cursor;
+    // The line follows the copy and how the read ended, never "a read was asked for" (live pass): a whole copy is whole however a
+    // refresh ended; a Stop or a tab switch with nothing read offers the read again; only a refusal says it could not read.
+    const ended = out.state === "done" || out.state === "stopped" || out.state === "failed" || out.state === "changed";
+    phase = !ended ? out.state as RowPhase
+      : complete && items.length ? "idle"
+        : items.length ? "partial"
+          : out.state === "stopped" ? "press"
+            : "error";
+    if (!silent) announce = phase === "idle" ? `Collection read, ${n(items.length)} items` : phase === "partial" ? `Read stopped at ${n(items.length)}` : announce;
+    debug(`read ${out.state}, ${items.length} items, complete ${complete}`);
+    await loadLists();
+    apply();
+  };
+
+  /** On arrival and on the press: what the copy, the count and the hour allow. `copy` is the one the start already read. */
+  const decide = async (pressed: boolean, copy?: CollectionCopy | null) => {
+    if (stopped || busy || reading) return;
+    busy = true;
+    try {
+      if (isPrivateGrid(container)) { phase = "private"; items = []; apply(); return; }
+      if (pressed && cursor && items.length) { await run({ kind: "continue", copy: { v: 1, readAt: now(), openedAt: now(), complete: false, count: count ?? items.length, items }, cursor, auto: false }); return; }
+      const c = copy !== undefined ? copy : await readCopy(pageFan, now());
+      const plan = planRead(c, count, { autoFansInHour: await autoFansInHour(now()), pressed });
+      if (plan.kind === "none") return;
+      if (plan.kind === "press") { phase = items.length ? "partial" : "press"; renderRow(); return; }
+      if (!collectionActive()) return;
+      await run(plan);
+    } finally { busy = false; }
+  };
+
+  // ---- the wishlist on Bandpass's own card ----
+  const toggleWishlist = async (card: GridCard) => {
+    const on = !card.collect?.classList.contains("wishlisted");
+    const r = await setWishlisted({ fanId: viewer, itemId: card.tralbumId, itemType: card.type, bandId: card.bandId }, on, d.doc).catch(() => ({ ok: false as const }));
+    if (!r.ok) { announce = "Could not change the wishlist"; renderRow(); return; }
+    reflectWishlisted(card.collect, on);
+    if (on) wishlisted.add(card.key); else wishlisted.delete(card.key);
+    await patchCollection(viewer, card.key, on).catch(() => undefined);
+  };
+
+  // ---- start ----
+  void (async () => {
+    try {
+      await sweepCopies(now());
+      selection = await getCollSelection(viewer);
+      const summary = await collection(viewer).catch(() => null);
+      if (summary) { for (const k of summary.owned) owned.add(k); wishlisted = new Set(summary.wishlisted); followedFans = new Set(summary.following); }
+      const copy = await readCopy(pageFan, now());
+      if (copy) { items = copy.items as CollectionPageItem[]; complete = copy.complete; await touchCopy(pageFan, now()); await loadLists(); }
+      apply();
+      await decide(false, copy);
+    } catch (e) { debug(`start failed: ${(e as Error).name}`); }
+  })();
+  cleanups.push(onCollSelectionChanged(viewer, (s) => { if (JSON.stringify(s) !== JSON.stringify(selection)) { selection = s; apply(); } }));
+  // The collection tab shown later (the page opened on the wishlist) starts the read that waited; another tab or a search stops one in flight.
+  cleanups.push(observeGrids(container, () => {
+    if (stopped) return;
+    if (!collectionActive()) { reading?.abort(); return; }
+    if (!reading && !busy && phase === "idle" && !complete) void decide(false);
+  }));
+
+  return {
+    stop() {
+      stopped = true;
+      reading?.abort();
+      void buyers?.run?.stop();
+      for (const c of cleanups.splice(0)) { try { c(); } catch { /* best effort */ } }
+      try { standIn.unmount(); } catch { /* fine */ }
+      try { row.unmount(); } catch { /* fine */ }
+      if (standInUp) { standInUp = false; d.fan.setStandIn(null); }
+    },
+  };
+}

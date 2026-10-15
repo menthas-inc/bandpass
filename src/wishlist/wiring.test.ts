@@ -256,3 +256,38 @@ describe("startFanPage (005 D4, D5, D6)", () => {
     handles = null;
   });
 });
+
+describe("startFanPage on another fan's page (013 H2)", () => {
+  let port: FakePort; let handles: FanPageHandles | null = null;
+  beforeEach(async () => {
+    fakeBrowser.reset(); adds.length = 0;
+    await fakeBrowser.storage.local.set({ session: { id: "s1", startedAt: 1 } });
+    vi.stubGlobal("IntersectionObserver", class { cb: (e: unknown[]) => void; constructor(cb: (e: unknown[]) => void) { this.cb = cb; } observe(el: Element) { this.cb([{ target: el, isIntersecting: true, intersectionRatio: 1 }]); } unobserve() {} disconnect() {} });
+    vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+    document.body.innerHTML = fx("fan-visitor.html");
+    port = new FakePort();
+  });
+  afterEach(() => { handles?.stop(); handles = null; document.body.innerHTML = ""; });
+
+  it("treats the visitor's collection cards; an item the viewer owns shows no cart row whatever the page fan's state; heard is the viewer's", async () => {
+    const data = readFanPageData(document)!;
+    expect(data.ownPage).toBe(false);
+    const lis = Array.from(document.querySelectorAll<HTMLElement>("#collection-items li.collection-item-container"));
+    const keyOf = (li: HTMLElement) => `${li.dataset.tralbumtype}${li.dataset.tralbumid}`;
+    for (const li of lis.slice(0, 2)) await putRelease(releaseFor(keyOf(li), Number(li.dataset.tralbumid), Number(li.dataset.bandid)));
+    handles = startFanPage(document, { enabled: true, background: false }, data, (p) => p, { connect: () => port as never, near: () => "near", trusted: () => true } as never);
+    await tick(6);
+    expect(document.querySelectorAll(EXTRAS_HOST_SELECTOR).length).toBe(lis.length);
+    const buttons = (li: HTMLElement) => Array.from(li.querySelector(EXTRAS_HOST_SELECTOR)!.shadowRoot!.querySelectorAll("button")).map((b) => b.textContent ?? "");
+    expect(buttons(lis[0]!).some((t) => /^Add to cart/.test(t))).toBe(true);
+    // the second card is the viewer's own (the page's viewer lookup), not the page fan's purchase
+    expect(buttons(lis[1]!).some((t) => /cart/i.test(t))).toBe(false);
+    const chip = (li: HTMLElement) => li.querySelector<HTMLElement>(ART_HOST_SELECTOR)!.shadowRoot!.querySelector("[aria-label='Heard']");
+    await markHeard(1000001, [keyOf(lis[2]!)], 1);
+    await tick(4);
+    expect(chip(lis[2]!)).toBeNull();
+    await markHeard(1, [keyOf(lis[2]!)], 1);
+    await tick(4);
+    expect(chip(lis[2]!)).not.toBeNull();
+  });
+});

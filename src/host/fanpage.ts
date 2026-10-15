@@ -24,7 +24,8 @@ const Id = z.number().check(z.int(), z.minimum(0), z.maximum(2 ** 53));
 const RawItem = z.object({
   item_type: z.optional(z.nullable(z.string())), tralbum_type: z.string(), tralbum_id: Id, album_id: z.optional(z.nullable(Id)), band_id: Id,
   featured_track: z.optional(z.nullable(Id)), also_collected_count: z.optional(z.nullable(z.number())), item_art_id: z.optional(z.nullable(Id)),
-  is_purchasable: z.optional(z.nullable(z.boolean())), is_preorder: z.optional(z.nullable(z.boolean())), purchased: z.optional(z.nullable(z.boolean())),
+  // 013: a boolean on the person's own page, a 24-character date on another fan's (research 2026-10-15); only the own page's boolean is ever ownership.
+  is_purchasable: z.optional(z.nullable(z.boolean())), is_preorder: z.optional(z.nullable(z.boolean())), purchased: z.optional(z.nullable(z.union([z.boolean(), z.string()]))),
   url_hints: z.optional(z.nullable(z.object({ subdomain: z.optional(z.nullable(z.string())) }))),
   num_streamable_tracks: z.optional(z.nullable(z.number())),
 });
@@ -32,6 +33,9 @@ const RawFeatured = z.object({ id: Id, title: z.optional(z.nullable(z.string()))
 const RawCount = z.optional(z.nullable(z.object({ item_count: z.optional(z.nullable(z.number())) })));
 const RawBlob = z.object({
   fan_data: z.object({ fan_id: Id, is_own_page: z.optional(z.nullable(z.boolean())) }),
+  /** 013: the viewer's own relation to the items on this page (`item_id` → `{item_type, purchased}`). */
+  current_fan: z.optional(z.nullable(z.object({ item_lookup: z.optional(z.nullable(z.record(z.string(), z.unknown()))) }))),
+  collection_count: z.optional(z.nullable(z.unknown())),
   identities: z.optional(z.nullable(z.object({ fan: z.optional(z.nullable(z.object({ id: Id }))) }))),
   active_tab: z.optional(z.nullable(z.string())),
   wishlist_data: RawCount,
@@ -66,18 +70,36 @@ export interface FanPageData {
   featured: Map<string, FeaturedTrack>;
   /** The grid totals Bandcamp prints (`wishlist_data`/`collection_data` `item_count`), not the DOM's loaded batch. */
   counts: { wishlist?: number; collection?: number };
+  /** 013: the collection's size as the page prints it (`collection_data.item_count`, else `collection_count`); absent when neither is an integer. */
+  collectionCount?: number;
+  /** 013: item keys the logged-in fan owns, from the page's viewer lookup (memory only; never stored). */
+  viewerOwned: Set<string>;
 }
 
 const SUBDOMAIN = /^[a-z0-9-]{1,63}$/;
 
-/** The narrow projection of the fan page's blob; null unless it is the person's own page. */
+const LOOKUP = z.object({ item_type: z.optional(z.nullable(z.string())), purchased: z.optional(z.nullable(z.boolean())) });
+const LOOKUP_TYPE: Record<string, "a" | "t"> = { a: "a", t: "t", album: "a", track: "t" };
+/** The viewer's owned items from a lookup keyed by item id (013; on the fan collections `item_id` is the release's id, research 2026-10-15). */
+export function viewerOwnedFrom(lookup: Record<string, unknown> | null | undefined): Set<string> {
+  const out = new Set<string>();
+  for (const [id, v] of Object.entries(lookup ?? {})) {
+    const p = LOOKUP.safeParse(v);
+    const type = p.success ? LOOKUP_TYPE[p.data.item_type ?? ""] : undefined;
+    if (type && p.success && p.data.purchased === true && /^\d{1,16}$/.test(id)) out.add(`${type}${id}`);
+  }
+  return out;
+}
+
+/** The narrow projection of a fan page's blob, the person's own or another fan's (013); null when it is not a fan page with a logged-in viewer. */
 export function readFanPageData(doc: Document): FanPageData | null {
   try {
     const raw = doc.querySelector("#pagedata")?.getAttribute("data-blob");
     if (!raw) return null;
     const p = RawBlob.safeParse(JSON.parse(raw));
-    if (!p.success || p.data.fan_data.is_own_page !== true) return null;
+    if (!p.success) return null;
     const b = p.data;
+    const ownPage = b.fan_data.is_own_page === true;
     /** Never `fan_data.fan_id`: that is the page owner, not necessarily the logged-in fan (005 review). */
     const fanId = b.identities?.fan?.id;
     if (fanId === undefined) return null;
@@ -93,7 +115,7 @@ export function readFanPageData(doc: Document): FanPageData | null {
         items.set(k, {
           key: k, type, tralbumId: d.tralbum_id, albumId: d.album_id ?? (type === "a" ? d.tralbum_id : 0), bandId: d.band_id,
           featuredTrackId: d.featured_track ?? 0, supporters: typeof d.also_collected_count === "number" && d.also_collected_count >= 0 ? Math.trunc(d.also_collected_count) : -1,
-          artId: d.item_art_id ?? 0, purchasable: d.is_purchasable !== false, preorder: d.is_preorder === true, owned: d.purchased === true,
+          artId: d.item_art_id ?? 0, purchasable: d.is_purchasable !== false, preorder: d.is_preorder === true, owned: ownPage && d.purchased === true,
           packageOnly: Boolean(d.item_type && d.item_type !== "album" && d.item_type !== "track"),
           ...(sub && SUBDOMAIN.test(sub) ? { subdomain: sub } : {}),
           ...(nonNegInt(d.num_streamable_tracks) !== undefined ? { trackCount: nonNegInt(d.num_streamable_tracks) } : {}),
@@ -112,7 +134,10 @@ export function readFanPageData(doc: Document): FanPageData | null {
       ...(nonNegInt(b.wishlist_data?.item_count) !== undefined ? { wishlist: nonNegInt(b.wishlist_data?.item_count) } : {}),
       ...(nonNegInt(b.collection_data?.item_count) !== undefined ? { collection: nonNegInt(b.collection_data?.item_count) } : {}),
     };
-    return { fanId, pageFanId: b.fan_data.fan_id, ownPage: true, activeTab: b.active_tab ?? "", items, featured, counts };
+    const collectionCount = counts.collection ?? nonNegInt(b.collection_count);
+    // The lookup is keyed by item id; it counts only for items the page itself carries (host-page review: one probe said item and release ids agree).
+    const viewerOwned = new Set([...viewerOwnedFrom(b.current_fan?.item_lookup)].filter((k) => items.has(k)));
+    return { fanId, pageFanId: b.fan_data.fan_id, ownPage, activeTab: b.active_tab ?? "", items, featured, counts, ...(collectionCount !== undefined ? { collectionCount } : {}), viewerOwned };
   } catch { return null; }
 }
 
@@ -132,6 +157,42 @@ export function findFanContainer(root: ParentNode): HTMLElement | null {
 /** Bandcamp marks the owner's own page with `mine` on the container; the page data says it too. Both must agree. */
 export function isOwnPage(container: HTMLElement): boolean {
   return container.classList.contains("mine");
+}
+
+/** 013: the collection tab's wrapper, the inner block Bandpass's row and grid mount in, and Bandcamp's grid with its pager (research 2026-10-15: `#collection-grid > div.inner > #collection-items > (ol, div.expand-container > button.show-more)`). */
+export interface CollectionParts { grid: HTMLElement; inner: HTMLElement; items: HTMLElement; /** "view all": inside `items` in the capture, resolved on its own so a pager Bandcamp moves is hidden too (host-page review). */ pager: HTMLElement | null }
+export function collectionWrapper(container: HTMLElement): CollectionParts | null {
+  const grid = container.querySelector<HTMLElement>("#collection-grid");
+  const items = grid?.querySelector<HTMLElement>("#collection-items.collection-items") ?? null;
+  const inner = items?.parentElement ?? null;
+  const pager = grid?.querySelector<HTMLElement>("button.show-more") ?? null;
+  return grid && items && inner && grid.contains(inner) ? { grid, inner, items, pager } : null;
+}
+/** 013 AC-11, the named takeover: Bandcamp's collection grid and its "view all" button hidden by one inline style while Bandpass's grid stands; given back exactly. */
+export function hideHostCollection(parts: CollectionParts, on: boolean): void {
+  setStyle(parts.items, "display", "none", on);
+  if (parts.pager && !parts.items.contains(parts.pager)) setStyle(parts.pager, "display", "none", on);
+}
+/** Bandcamp's own grid width while it is laid out (1,256 px at five columns); 0 when hidden or not measurable. */
+export function hostGridWidth(parts: CollectionParts): number {
+  try { return parts.items.querySelector<HTMLElement>("ol.collection-grid")?.getBoundingClientRect().width ?? 0; } catch { return 0; }
+}
+/** Where focus goes when Bandcamp's grid comes back: its first card's link. */
+export function firstHostCardLink(parts: CollectionParts): HTMLElement | null {
+  return parts.items.querySelector<HTMLElement>("li.collection-item-container a[href]");
+}
+/** The page fan's slug from the page's own path, for the recommendations' row; undefined on anything else. */
+export function fanSlug(loc: URL | Location): string | undefined {
+  const m = FAN_PATH.exec(loc.pathname);
+  return m && !NOT_A_FAN.has(m[1]!.toLowerCase()) && /^[a-z0-9_.-]{1,64}$/i.test(m[1]!) ? m[1] : undefined;
+}
+/** A search in the collection tab: Bandcamp shows its own results grid, and Bandpass's grid steps aside. */
+export function isCollectionSearchActive(container: HTMLElement): boolean {
+  return container.querySelector("#collection-search-grid.active") !== null;
+}
+/** Read as private only when Bandcamp says exactly "true" (it was always "false" in the captures). */
+export function isPrivateGrid(container: HTMLElement): boolean {
+  return container.querySelector('#collection-items ol.collection-grid[data-isprivate="true"]') !== null;
 }
 
 export function activeGrid(container: HTMLElement): { tab: string; list: HTMLOListElement } | null {

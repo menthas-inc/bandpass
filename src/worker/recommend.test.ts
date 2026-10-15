@@ -127,6 +127,24 @@ describe("RecommendHub", () => {
     // 011: the heard record was seeded from the listen log; it goes with it (security review 2026-10-14).
     expect(Object.keys(all).filter((k) => k.startsWith("heard:"))).toEqual([]);
   });
+  it("013: Forget clears every fan collection copy and the auto-read counter", async () => {
+    await fakeBrowser.storage.local.set({ "fancoll:1000001": { v: 1, readAt: NOW, openedAt: NOW, complete: true, count: 0, items: [] }, "fancoll:auto": [NOW] });
+    hub.onFeed(port(), { type: "forget" });
+    await hub.idle();
+    expect(Object.keys(await fakeBrowser.storage.local.get(null)).filter((k) => k.startsWith("fancoll:"))).toEqual([]);
+  });
+  it("013: at start the hub sweeps fan collection copies older than thirty days", async () => {
+    const DAY = 24 * 3_600_000;
+    await fakeBrowser.storage.local.set({ "fancoll:5": { v: 1, readAt: NOW - 31 * DAY, openedAt: NOW, complete: true, count: 0, items: [] }, "fancoll:6": { v: 1, readAt: NOW - DAY, openedAt: NOW, complete: true, count: 0, items: [] } });
+    await hub.start();
+    const keys = Object.keys(await fakeBrowser.storage.local.get(null)).filter((k) => k.startsWith("fancoll:"));
+    expect(keys).toEqual(["fancoll:6"]);
+  });
+  it("013: a fan row for the viewer's own id is refused; the others land", async () => {
+    hub.onFeed(port(), { type: "graphWrite", viewerId: 1, fans: [{ ...fan(1), source: "opened" }, { ...fan(2), source: "opened" }] });
+    await hub.idle();
+    expect((await store.allFans()).map((f) => f.fanId)).toEqual([2]);
+  });
   it("sweeps to the budget after a write", async () => {
     hub = new RecommendHub({ store: async () => store, toOffscreen: async (m) => { off.push(m); }, broadcastFeeds: (m) => { feeds.push(m); }, now: () => NOW, budgetBytes: 150, sweepEvery: 1 });
     const p = port();

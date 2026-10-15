@@ -13,13 +13,13 @@ import type { CollectorsEntry } from "../feed/collectorsStore";
 import type { Collectors } from "../host/supporters";
 import type { FanPage, FollowingFans } from "../host/fan";
 import type { Failure, Result } from "../host/http";
-import type { FetchRow } from "./graphStore";
+import type { FanRow, FetchRow } from "./graphStore";
 import type { BandDetails } from "../host/band";
 import { bandFresh, type BandRecord } from "./bandStore";
 import type { FeedToWorker } from "../messages";
 
 export interface PassCursor { phase: "buyers" | "fans" | "followed" | "bands" | "refresh"; engaged: string[]; followedDone: number[]; takenPerItem: Record<string, number>; startedAt: number; lastTickAt: number; /** 010: the bands asked this pass; absent on a cursor written before. */ bandsDone?: number[]; /** 012: the last complete read of the person's own collection, and the next page while reading it. */ ownAt?: number; ownToken?: string | null }
-export interface RateLimitEvent { at: number; kind: "429" | "network" | "changed"; runsInHour: number; intervalMs: number; pass: "recommend" | "following" }
+export interface RateLimitEvent { at: number; kind: "429" | "network" | "changed"; runsInHour: number; intervalMs: number; pass: "recommend" | "following" | "collection" }
 export interface PassProgress { phase: PassCursor["phase"]; calls: number; fans: number; /** The buyer-list phase: seeds with a list, of all seeds and engaged items. */ buyers?: { done: number; of: number }; /** 010: bands asked this pass, and whether the day's cap stopped them. */ bands?: { done: number; capped: boolean } }
 export type GraphWrite = Omit<Extract<FeedToWorker, { type: "graphWrite" }>, "type">;
 export interface PassDeps {
@@ -37,7 +37,7 @@ export interface PassDeps {
   followedBands(): number[];
   fetchBand(bandId: number): Promise<Result<BandDetails>>;
   bands: { /** Every record, tombstones and check records included, read once per run. */ all(): Promise<Map<number, BandRecord>>; put(b: BandDetails): Promise<void>; tombstone(bandId: number): Promise<void> };
-  graph: { fetchStates(): Promise<FetchRow[]>; fans(): Promise<Array<{ fanId: number; shared: number; fetchedAt: number; source: "buyers" | "followed" | "explore" }>>; /** 010: the bands fans like you buy from, by weight. */ neighbourBands(): Promise<Array<{ bandId: number; weight: number }>>; write(m: GraphWrite): Promise<void> };
+  graph: { fetchStates(): Promise<FetchRow[]>; fans(): Promise<Array<{ fanId: number; shared: number; fetchedAt: number; source: FanRow["source"] }>>; /** 010: the bands fans like you buy from, by weight. */ neighbourBands(): Promise<Array<{ bandId: number; weight: number }>>; write(m: GraphWrite): Promise<void> };
   cursor: { read(): Promise<PassCursor | null>; write(c: PassCursor): Promise<void> };
   scheduler: { claim(): Promise<boolean>; release(): Promise<void>; runsInHour(): Promise<number>; recordRun(): Promise<void>; /** 010: the rolling day of band calls. */ bandCallsToday(): Promise<number>; recordBandCall(): Promise<void>; recordFailure(f: Failure): Promise<void>; nextRunAt(): Promise<number>; /** Tasks waiting in the shared queue: on-screen work goes first (AC-2). */ queued(): Promise<number> };
   pass: { claim(): Promise<"ok" | "other-tab">; /** False when another tab holds the record now: this walk stops. */ heartbeat(progress?: PassProgress): Promise<boolean | void>; release(): Promise<void> };
@@ -47,7 +47,7 @@ export interface PassDeps {
 export type PassStop = "done" | "cancelled" | "budget" | "changed" | "other-tab" | "rate-limited" | "network" | "off";
 export interface PassResult { stopped: PassStop; calls: number; /** 010: the day's band cap stopped the band phase. */ bandsCapped?: boolean }
 
-type Unit = { kind: "buyers"; key: string } | { kind: "page"; fanId: number; slug?: string; source: "buyers" | "followed" | "explore"; via?: string } | { kind: "following"; fanId: number } | { kind: "band"; bandId: number; own: boolean } | { kind: "own" };
+type Unit = { kind: "buyers"; key: string } | { kind: "page"; fanId: number; slug?: string; source: FanRow["source"]; via?: string } | { kind: "following"; fanId: number } | { kind: "band"; bandId: number; own: boolean } | { kind: "own" };
 /** 012: a fixed scatter of fan ids, so the exploration fans are a spread of the pool rather than its lowest ids. */
 const scatter = (id: number): number => Math.imul(id, 2654435761) >>> 0;
 /** A page item as the graph's items row: catalogue fields, and (012) the album, label and genre when the page said. */

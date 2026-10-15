@@ -30,6 +30,13 @@ describe("the never-sync registry (009 AC-4)", () => {
     expect(isNeverSynced("recommend:result:1")).toBe(true);
     expect(isNeverSynced("settings")).toBe(false);
   });
+  it("013: a fan's collection copy and its auto-read counter never sync; the collection tab's selection migrates with the feed's", () => {
+    expect(NEVER_SYNC).toContain("fancoll:");
+    expect(isNeverSynced("fancoll:1000001")).toBe(true);
+    expect(isNeverSynced("fancoll:auto")).toBe(true);
+    expect(isNeverSynced("selection:collection:1")).toBe(false);
+    expect(MIGRATES.some((m) => "selection:collection:1".startsWith(m))).toBe(true);
+  });
   it("covers every key the code writes", () => {
     const seen = new Set<string>();
     for (const f of walk(root)) for (const k of keysIn(readFileSync(f, "utf8"))) seen.add(k);
