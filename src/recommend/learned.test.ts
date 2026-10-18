@@ -137,3 +137,26 @@ describe("L4: the labels model", () => {
     expect(r.ranked.slice(0, 5).every((x) => /^l500\d$/.test(x.key))).toBe(true);
   });
 });
+
+describe("L6: training rows come only from the candidate cut", () => {
+  /** The planted world with `n` albums only one fan bought put at the newest end of every fan's page: targets no walk reaches. */
+  const withPrivate = (n: number, over: Partial<Snapshot> = {}): Snapshot => {
+    const s = planted();
+    const items = { ...s.items };
+    const fans = s.fans.map((f) => {
+      const mine = Array.from({ length: n }, (_, k) => `a${900_000 + f.fanId * 10 + k}`);
+      for (const key of mine) items[key] = item(key, { bandId: 900_000 + f.fanId * 10 + mine.indexOf(key), supporters: 5 });
+      return { ...f, items: [...mine.map((key) => ({ key, month: 202609 })), ...f.items] };
+    });
+    return { ...s, items, fans, ...over };
+  };
+  it("targets the walk cannot reach do not teach the model that a low walk score marks a target: the walk weight stays positive", () => {
+    const r = learn(withPrivate(2), "albums", { now: NOW, taste: 1, seed: "all" });
+    const w = Object.fromEntries(r.score!.weights.map((x) => [x.name, x.w]));
+    expect(w.walk!).toBeGreaterThan(0);
+  });
+  it("when every target is outside the cut no case has a positive, so the weights stay at the prior", () => {
+    const r = learn(withPrivate(3, { owned: [], purchasedAt: {} }), "albums", { now: NOW, taste: 1, seed: "all" });
+    expect(Object.fromEntries(r.score!.weights.map((x) => [x.name, x.w]))).toEqual({ walk: 1, pop: -0.2, social: 0.3, ownBand: 0.5, nbBand: 0.5, ownLabel: 0.3, nbLabel: 0.3, ownGenre: 0.2, nbGenre: 0.2 });
+  });
+});

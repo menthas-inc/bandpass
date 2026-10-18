@@ -209,8 +209,8 @@ function followsOf(g: Graph, s: Snapshot): Map<number, Set<number>> {
   return m;
 }
 
-/** A case's candidate rows: raw features for the top `size` by a fixed prior, plus `extra` (training targets the sources missed). */
-function rowsFor(c: Ctx, fan: number, hist: number[], weights: number[] | null, size: number, extra: number[], exclude: Set<number> | null): Rows {
+/** A case's candidate rows: raw features for the top `size` by a fixed prior. Targets outside the cut are never added: their low walk score would teach a negative walk weight. */
+function rowsFor(c: Ctx, fan: number, hist: number[], weights: number[] | null, size: number, exclude: Set<number> | null): Rows {
   const { g } = c;
   const walk = walkFrom(g, hist, weights, fan, g.kind === "albums", c.scratch);
   const { p3 } = walk;
@@ -240,8 +240,6 @@ function rowsFor(c: Ctx, fan: number, hist: number[], weights: number[] | null, 
   const scored = [...pool].map((e) => { const r = raw(e); let prior = 0; for (let k = 0; k < r.length; k++) if (k !== 1) prior += r[k]!; return { e, r, prior }; });
   scored.sort((a, b) => b.prior - a.prior || a.e - b.e);
   const kept = scored.slice(0, size);
-  const have = new Set(kept.map((x) => x.e));
-  for (const e of extra) if (!have.has(e)) { kept.push({ e, r: raw(e), prior: 0 }); have.add(e); }
   // The social term, for the kept rows only: fans `fan` follows, and fans who follow what `fan` follows, among the entity's buyers.
   const mine = c.follows.get(fan);
   if (mine?.size) {
@@ -319,7 +317,7 @@ export function learn(s: Snapshot, kind: EntityKind, o: { now: number; taste: 0 
   const ctx: Ctx = { g, s, d, names, follows: followsOf(g, s), scratch: scratchFor(g) };
   const w0 = Float64Array.from(names, (n) => PRIOR[n] ?? 0);
   const { train: trainCases, test } = splitCases(g, kind, o.now);
-  const built = trainCases.map((c) => { const rows = rowsFor(ctx, c.fan, c.history, c.weights, TRAIN_CANDIDATES, c.targets, null); const at = new Map(rows.ents.map((e, i) => [e, i])); return { rows, pos: c.targets.map((t) => at.get(t)!).filter((i) => i !== undefined), weight: c.weight }; });
+  const built = trainCases.map((c) => { const rows = rowsFor(ctx, c.fan, c.history, c.weights, TRAIN_CANDIDATES, null); const at = new Map(rows.ents.map((e, i) => [e, i])); return { rows, pos: c.targets.map((t) => at.get(t)!).filter((i) => i !== undefined), weight: c.weight }; });
   const t = built.length ? train(built, d, w0) : { w: w0, mu: new Float64Array(d), sd: new Float64Array(d).fill(1), losses: [] };
   const scoreRows = (rows: Rows): number[] => rows.ents.map((_, i) => { let v = 0; for (let j = 0; j < d; j++) v += t.w[j]! * ((rows.x[i * d + j]! - t.mu[j]!) / t.sd[j]!); return v; });
   const rank = (rows: Rows): number[] => { const sc = scoreRows(rows); return rows.ents.map((e, i) => ({ e, v: sc[i]! })).sort((a, b) => b.v - a.v || a.e - b.e).map((x) => x.e); };
@@ -328,12 +326,12 @@ export function learn(s: Snapshot, kind: EntityKind, o: { now: number; taste: 0 
   let score: ModelScore | null = null;
   if (test.length && built.length) {
     const mine = new Set(g.fanEnts[g.self]);
-    const results = test.map((c) => ({ ranked: rank(rowsFor(ctx, c.fan, c.history, null, SCORE_CANDIDATES, [], null)), targets: c.targets, close: g.fanEnts[c.fan]!.filter((e) => mine.has(e)).length >= CLOSE }));
+    const results = test.map((c) => ({ ranked: rank(rowsFor(ctx, c.fan, c.history, null, SCORE_CANDIDATES, null)), targets: c.targets, close: g.fanEnts[c.fan]!.filter((e) => mine.has(e)).length >= CLOSE }));
     const close = results.filter((r) => r.close);
     const me = trainCases.find((c) => c.fan === g.self);
     score = {
       model: kind, test: metrics(results), close: close.length ? metrics(close) : null,
-      person: me ? metrics([{ ranked: rank(rowsFor(ctx, me.fan, me.history, me.weights, SCORE_CANDIDATES, [], null)), targets: me.targets }]) : null,
+      person: me ? metrics([{ ranked: rank(rowsFor(ctx, me.fan, me.history, me.weights, SCORE_CANDIDATES, null)), targets: me.targets }]) : null,
       train: built.length, weights: names.map((name, j) => ({ name, w: Math.round(t.w[j]! * 1000) / 1000 })),
     };
   }
@@ -347,7 +345,7 @@ export function learn(s: Snapshot, kind: EntityKind, o: { now: number; taste: 0 
   const weights = [...owned.map(() => 1), ...all.filter(([, at]) => at === null).map(() => WISH)];
   const exclude = new Set<number>();
   if (kind === "albums") { for (const [e] of all) exclude.add(e); const fold = entityOf(s, "albums"); for (const k of s.negatives.items) { const e = g.entIndex.get(fold(k) ?? k); if (e !== undefined) exclude.add(e); } }
-  const rows = rowsFor(ctx, g.self, hist, weights, SERVE_CANDIDATES, [], exclude);
+  const rows = rowsFor(ctx, g.self, hist, weights, SERVE_CANDIDATES, exclude);
   const base = scoreRows(rows); const popAt = names.indexOf("pop");
   let order = rows.ents.map((e, i) => ({ e, v: base[i]! + TASTE_SHIFT[o.taste] * rows.x[i * d + popAt]!, i }));
   // Recent: only what reached fans bought, or what was released, inside the window.

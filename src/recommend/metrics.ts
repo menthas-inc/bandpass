@@ -6,7 +6,7 @@ import * as z from "zod/mini";
 import type { GenerateSettings } from "../messages";
 
 /** Bumped whenever a learned model changes, so the metrics compare versions. */
-export const MODEL_VERSION = "012.1";
+export const MODEL_VERSION = "012.2";
 /** The Fans source (010's closeness). */
 export const FANS_ORIGIN = "fans@010";
 /** Bandcamp's own feed, played through Bandpass: the baseline. */

@@ -8,6 +8,7 @@ import { fakeBrowser } from "wxt/testing/fake-browser";
 import { fireEvent } from "@testing-library/preact";
 import { BLOCK_HOST_SELECTOR, reasonFor, startRecommend, type RecommendDeps, type RecommendHandle } from "./wiring";
 import { readNegatives } from "./stores";
+import { MODEL_VERSION } from "./metrics";
 import type { StoryCard } from "../host/feed";
 import { getRelease as cacheGet, onReleasesChanged as cacheChanged, putRelease } from "../feed/releaseCache";
 import { onThumbsChanged as previewChanged, rememberThumbs, resetThumbs, thumbsOf as previewOf } from "../feed/supportersPreview";
@@ -269,7 +270,7 @@ describe("startRecommend", () => {
     expect(plays[0]![0]).toMatchObject({ key: "a1", featuredTrackId: 501 });
     expect(plays[0]![1].length).toBeGreaterThan(20);
     // 012: the run carries the algorithm that built the list, for the per-algorithm metrics.
-    expect(plays[0]![2]).toBe("albums@012.1");
+    expect(plays[0]![2]).toBe(`albums@${MODEL_VERSION}`);
   });
   it("the rail's status reads the shared pass record when another tab holds the pass, so the counts move in every tab (2026-09-10 night)", async () => {
     await fakeBrowser.storage.local.set({ settings: { ...settings(), background: true }, pass: { holder: "other-tab", heartbeatAt: NOW - 1_000, startedAt: NOW - 60_000, fanId: 9, kind: "recommend", progress: { phase: "buyers", calls: 12, fans: 3, buyers: { done: 12, of: 40 } } } });
