@@ -147,6 +147,24 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-10-19 · Recommendation cards start on their lead track; New to me draws its own list under Albums
+**Surface:** Host page (the Recommendations tab's release cards)
+**Was:** A recommended album started on track 1. Under Albums, the New to me chip filtered the Albums list down to bands new to the person.
+**Is:**
+- A recommended album starts on its lead track:
+  - the track most fans in the graph bought on its own;
+  - then the album's featured track;
+  - then track 1.
+- The track list stays in album order, and the playing-row light shows where it started. A start past track 1 is said aloud ("Starting on track 3"), only on a fresh start, never on a resume.
+- Under Albums, the New to me chip draws its own list, ordered by the co-purchase walk, and counts what it draws.
+- One card in each page of twenty is a coin between two rankers. It looks like any other card.
+- With the release budget spent, a press says so instead of "Loading the tracks".
+
+**Why:** Spec 014, from the offline research (ml/research/FINAL.md):
+- The lead track picks the track a fan goes on to buy more often: +7.1 points within an album.
+- The walk finds new bands better than 012's order.
+**Design system impact:** none (no token, component or prop contract changes).
+
 ### 2026-10-14 (late) · The recommendation card plays as the feed's; owned tracks are marked in the card and the player
 **Surface:** Host page (the recommendations tab's release cards, the player bar and its album drawer on every page)
 **Was:** The card's play control was a 50 px square in the recommendations' moss fill, pause or play, with no chip; the track list lit nothing; a track the person owned inside a recommended album looked like any other, in the card and in the player (the drawer only disabled its cart).
