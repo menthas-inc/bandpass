@@ -5,7 +5,7 @@ argument-hint: [scope: diff | path | feature NNN-slug] (default: uncommitted dif
 Deep review of: **$ARGUMENTS** (default: the current uncommitted diff).
 
 Run the panel in parallel and synthesize. Do not review inline yourself:
-- `code-reviewer`, correctness, edge cases, quality, test-first discipline.
+- `code-reviewer`, ponytail-review: bugs, scale, tests, speed, lean, plus test-first discipline.
 - `ux-reviewer`, design fidelity, host harmony, states, accessibility. Skip only if nothing is visible.
 - `host-page-reviewer`, selectors, endpoints, request behaviour, permissions, Manifest V3 fit. Skip only if the change touches neither `src/host/`, the manifest, a content script nor a Bandcamp call.
 - `security-reviewer`, injection, message trust, storage, our server, egress, session safety.

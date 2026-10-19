@@ -21,7 +21,7 @@ Two hats, applied together.
 - Data and sync: what lives locally, what syncs, how conflicts resolve, what the person sees offline (BP-7). What is never sent (BP-3, BP-6).
 - Permissions: what the manifest gains and why (BP-5).
 - Manifest V3 fit: does it rely on a long-lived worker, a fast timer, or audio in the wrong place (BP-8)?
-- Simplicity and altitude (DEV-1, DEV-3): the smallest, most boring approach that works.
+- Simplicity and altitude (DEV-1, DEV-3): apply the `ponytail` ladder to the design, not just the code. For each new table, endpoint, job, dependency, abstraction or config: does it need to exist, and does existing code, the platform or an installed dependency already do it? On an impl-spec, check its **Reuse and skips** section against the repo; a wrong rung, or a new piece missing from the list, is a finding. Call out speculative complexity and premature optimization, but never trade away validation at trust boundaries, data-loss handling, security or accessibility.
 - Fit: aligns with `decisions.md`, or silently diverges? A silent divergence is the thing you are here to catch.
 - Open decisions: `decisions.md` ends with a list of open calls. If this spec depends on one, say so plainly rather than letting it be assumed.
 

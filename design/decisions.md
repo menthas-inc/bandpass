@@ -19,6 +19,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Why:** 013's UX review: a fourth chip would crowd the 2026-10-14 row, and a button that does nothing is worse than none.
 **Design system impact:** `FeedMarks` (`StoryBadge` gains `name`: the drawn chip as `role="img"` with that label instead of `aria-hidden`; and `compact`); none to the brand.
 
+### 2026-10-17 · Research: a fetcher switch and a data export on the options page, and the research dashboard
+**Surface:** The options page, development build only; the local research dashboard (ml/dashboard, not shipped)
+**Was:** Nothing.
+**Is:** A "Research" section under the metrics: a muted paragraph, then a ground block with the ochre top edge holding the "Research fetcher in this profile" switch (off by default) and an "Export local data" button whose line says what it exported. The dashboard uses Bandpass's own tokens and fonts: ochre for the crawl (a tuner band for the rate on a log scale with the floor, the do-not-cross zone above the ceiling and a needle; Slower, Faster, Pause and Clear the ceiling; a bar a minute for the last hour, trouble in ochre-light), moss for the agents (All, Running and Finished, each agent's last message, opening in place).
+**Why:** The person's ask, 2026-10-17: run and watch a long research loop.
+**Design system impact:** none.
+
 ### 2026-10-14 · Recommendation metrics on the development build's options page
 **Surface:** The options page and the popup, development build only
 **Was:** Nothing measured how the recommendation sources did once played.
@@ -146,6 +153,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Why:** The footer is 12px grey metadata; a control there read as a tag.
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
+
+### 2026-10-19 · Local: a fourth What in the development build
+**Surface:** Host page (the Recommendations tab's rail, development build only)
+**Was:** What offered Albums, Labels and Fans.
+**Is:** The development build also offers Local. Build with it draws the laptop's own list as ordinary release cards, each with the local model's reason as its line ("you own 2 from this band", "new: first sold 9 days ago, 41 buys this week"). Taste and Seed stay on screen and do not apply. The store build is unchanged.
+**Why:** Spec 015, the person's call: hear and buy from the laptop's recommender inside Bandcamp, measured as its own source.
+**Design system impact:** `RecsControls` gains an optional `whatOptions` prop, defaulting to Albums, Labels and Fans. `GenerateSettings.what` gains `'local'` in `Recommend.d.ts`. To carry over on the next `/sync-design`.
 
 ### 2026-10-19 · Recommendation cards start on their lead track; New to me draws its own list under Albums
 **Surface:** Host page (the Recommendations tab's release cards)

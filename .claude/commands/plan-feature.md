@@ -38,6 +38,10 @@ Write `docs/specs/NNN-slug/impl-spec.md`: surfaces and tracks, **Host page depen
 
 Ground every choice in `docs/tech/`. If the feature depends on one of the open decisions at the bottom of `docs/tech/decisions.md`, say so explicitly rather than assuming an answer.
 
+Design it the ponytail way. Run every new piece (table, endpoint, job, dependency, abstraction, config) down the `ponytail` ladder and stop at the first rung that holds: not needed, already in this codebase, platform or stdlib, an installed dependency, new code. Add a short **Reuse and skips** section: each new piece with its rung (name the path or package), then what you deliberately left out. A limit you knowingly accept names its upgrade trigger, and the code for it will carry a `shortcut:` comment.
+
+Then run `project-lead` on the impl-spec as the tech lead review. Fold its concerns into the spec, or say why not.
+
 ## 6. Tasks
 Write `docs/specs/NNN-slug/tasks.md`: ordered testable tasks (setup, adapter and fixture, feature, surfaces, tests, usability), each citing the acceptance criteria and principles it satisfies and **naming the test it starts with** (QUAL-3). Split by track (Host page, Side panel, Popup, Background, Server) where the feature touches more than one.
 

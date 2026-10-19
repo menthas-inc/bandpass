@@ -15,7 +15,7 @@ The host is not ours. Bandcamp's terms forbid bulk automation, the markup can ch
 
 - Be concise and direct. Surface real fork-in-the-road decisions, make the trivial calls yourself. No preamble, no restating the diff.
 - **Test first.** Write the failing test for the acceptance criterion, run it and see it fail, then write the code. Red before green (QUAL-3). A test that never failed is not evidence.
-- Prefer the smallest change that satisfies the spec. No speculative abstraction.
+- Smallest-change discipline comes from the user-level `ponytail` plugin, always on, subagents included. Don't restate its rules in commands or agents; cite DEV-1 where the gate applies.
 - Ground non-trivial decisions in `docs/constitution/principles.md` and `docs/tech/`.
 - When code and spec disagree, the spec wins. Update the code, or flag the spec as wrong.
 - When code and the design disagree, the **code** wins, and the same change logs one entry in `design/decisions.md`.
@@ -57,6 +57,7 @@ Short list. Add to it when something costs real time.
 - **The other extension leaks into snapshots.** A render of the captured feed showed BES's keyboard-shortcut panel until its nodes were removed by balanced-tag walking. A regex that stops at the first `</div>` leaves the contents behind.
 - **A reload leaves an orphaned content script in every open tab.** The old script keeps running on a dead extension context and the new one is not injected until the tab reloads. It tears itself down on `bandpass:handover` and on a dead context, but to *see* a change you still reload the tab; a build stamp that survives the dev build is still missing (`__BANDPASS_BUILD__` is not defined in dev).
 - **A microtask is not "after this event".** Browsers run microtasks between event listeners, so a flag set in a capture listener and cleared in a microtask is already gone when the target's handler runs. happy-dom dispatches synchronously and hides this; the trusted-click gate on the wishlist cards shipped broken for an hour because of it. Clear per-event state in a bubble-phase listener.
+- **Bandcamp answers scripts with a "Client Challenge" page (2026-10-17).** Any client that is not a browser gets it, from any IP; headers do not help, and we do not script around a bot check. Crawling for research runs in Chrome through the dev extension's research fetcher (`ml/README.md`).
 - **Capturing a logged-in page needs a hand-off, not a fetch.** Chrome gates page-to-localhost requests behind a permission prompt and the tool output filter strips raw HTML. The working path is in `/capture-page`.
 
 ## Where things live
@@ -66,6 +67,7 @@ Short list. Add to it when something costs real time.
 - Enforced principles, the gate: `docs/constitution/principles.md`
 - Stack, architecture, decisions: `docs/tech/`
 - Host page ground truth: `research/`
+- **The research dataset is irreplaceable: never delete, move, overwrite or clean it, and ask the person before any command that could.** `ml/data` is a symlink to `~/bandpass-research-data` (`crawl.db`, exports, snapshots: weeks of rate-limited crawling). A `git clean -x` here removes only the symlink; recreate it with `ln -s ~/bandpass-research-data ml/data`.
 - Design: `design/` and the design decision log `design/decisions.md`
 - Workflows: `/plan-feature`, `/implement`, `/tweak`, `/review`, `/usability-test`, `/capture-page`, `/sync-design`
 - Reviewer personas: `.claude/agents/`
