@@ -19,7 +19,7 @@ const bannedMarkup = [
 ];
 
 export default tseslint.config(
-  { ignores: [".output/**", "dist/**", ".wxt/**", "node_modules/**", ".claude/**", "design/**", "research/**", "public/**"] },
+  { ignores: [".output/**", "dist/**", "ml/harness/**", "ml/research/**", "ml/data/**", ".wxt/**", "node_modules/**", ".claude/**", "design/**", "research/**", "public/**"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

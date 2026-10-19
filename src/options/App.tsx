@@ -8,6 +8,7 @@ import { ACTIONS, DEFAULT_SHORTCUTS, getShortcuts, onShortcutsChanged, resetShor
 import { EXPLORE_LEVELS, getSettings, onSettingsChanged, setRecommend, type ExploreLevel, type Settings } from "../storage/settings";
 import { SCHEDULER } from "../scheduler/config";
 import { MetricsSection } from "./Metrics";
+import { ResearchSection } from "./Research";
 
 export const LABELS: Record<ShortcutAction, string> = {
   toggle: "Play / pause",
@@ -129,7 +130,7 @@ export function App() {
         </div>
       ) : null}
       {/* 012: the per-algorithm metrics, in the development build only. */}
-      {import.meta.env.DEV ? <MetricsSection /> : null}
+      {import.meta.env.DEV ? <><MetricsSection /><ResearchSection /></> : null}
     </div>
   );
 }

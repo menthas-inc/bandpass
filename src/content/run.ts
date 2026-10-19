@@ -2,6 +2,8 @@
 // tested against the fixture. One entrypoint per page hands in its page module (the per-page
 // split, 2026-09-10 night); this dispatcher owns the handover, the popup's channel, the pass
 // driver and the watcher that idles on any other page (BP-1).
+import { startResearchFetcher } from "../research/fetcher";
+import { PORT_RESEARCH } from "../worker/research";
 import { browser } from "wxt/browser";
 import { PageState, PageStateRequest } from "../messages";
 import { getSettings, onSettingsChanged } from "../storage/settings";
@@ -91,6 +93,8 @@ export async function startBandpass(doc: Document, loc: URL | Location, getURL: 
       cleanups.push(() => collecting.stop());
     }
   } catch (e) { debug(`collect not started: ${(e as Error).name}`); }
+  // 012: the research fetcher, development build only, while this profile's switch is on (ml/README.md).
+  if (import.meta.env.DEV) { try { cleanups.push(startResearchFetcher(loc, () => { try { return browser.runtime.connect({ name: PORT_RESEARCH }) as never; } catch { return null; } })); } catch (e) { debug(`research fetcher not started: ${(e as Error).name}`); } }
 
   try {
     const ctx = { getURL, alive, teardown: cleanup, debug, cleanups, setState: (s: () => PageState) => { state = s; } };

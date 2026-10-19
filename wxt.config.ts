@@ -19,12 +19,13 @@ export default defineConfig({
     // 116: chrome.runtime.getContexts, the race-free check for the offscreen document (004).
     minimum_chrome_version: "116",
     permissions: ["storage", "unlimitedStorage", "offscreen"],
-    host_permissions: ["https://*.bandcamp.com/*"],
+    // 012: the development build's worker also reaches the local research service (ml/crawler); the shipped manifest does not.
+    host_permissions: ["https://*.bandcamp.com/*", ...(env.mode === "development" ? ["http://127.0.0.1:8787/*"] : [])],
     web_accessible_resources: [
       { resources: ["fonts/*.woff2"], matches: ["https://*.bandcamp.com/*"], use_dynamic_url: true },
     ],
     // Audio only from Bandcamp's stream host, said rather than left to omission (004).
-    content_security_policy: { extension_pages: `script-src 'self'; object-src 'self'; worker-src 'self'; media-src https://*.bcbits.com https://bandcamp.com; img-src https://*.bcbits.com; connect-src https://bandcamp.com${env.mode === "development" ? " ws://localhost:3000 http://localhost:3000" : ""}; frame-src 'none'` },
+    content_security_policy: { extension_pages: `script-src 'self'; object-src 'self'; worker-src 'self'; media-src https://*.bcbits.com https://bandcamp.com; img-src https://*.bcbits.com; connect-src https://bandcamp.com${env.mode === "development" ? " ws://localhost:3000 http://localhost:3000 http://127.0.0.1:8787" : ""}; frame-src 'none'` },
   }),
   vite: () => ({
     // A build stamp for dev logs, so a driver can tell which build a page is running.
