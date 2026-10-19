@@ -8,11 +8,12 @@ import type { CollectionControlsProps, CollectionLine } from "@kit/Collection/Co
 import { SCHEDULER } from "../scheduler/config";
 import { COLL_FILTERS, COLL_ORDERS, type CollFilter, type CollOrder, type CollSelection } from "./rank";
 
-export const ORDER_LABELS: Record<CollOrder, string> = { purchase: "Purchase order", supporters: "Supporters", following: "Bought by fans you follow" };
+export const ORDER_LABELS: Record<CollOrder, string> = { purchase: "Purchase order", supporters: "Supporters", following: "Bought by fans you follow", scenes: "Your scenes" };
 export const ORDER_NAMES: Record<CollOrder, { forward: string; reversed: string }> = {
   purchase: { forward: "Purchase order, newest first", reversed: "Purchase order, oldest first" },
   supporters: { forward: "Supporters, most first", reversed: "Supporters, fewest first" },
   following: { forward: "Bought by fans you follow, most first", reversed: "Bought by fans you follow, fewest first" },
+  scenes: { forward: "Closest to your scenes first", reversed: "Furthest from your scenes first" },
 };
 // The followed-fans filter is named for what it keeps, apart from the order's words: one row, two controls, two names (UX review, live pass).
 const FILTER_LABELS: Record<CollFilter, string> = { notOwned: "Not in my collection", purchasable: "Purchasable", albumsOnly: "Albums only", unheard: "Unheard only", following: "Has a buyer you follow" };
@@ -20,6 +21,8 @@ const FILTER_LABELS: Record<CollFilter, string> = { notOwned: "Not in my collect
 export type RowPhase = "idle" | "press" | "reading" | "partial" | "private" | "empty" | "error" | "off";
 export interface RowState {
   selection: CollSelection;
+  /** 016: offer Your scenes (development build, scores from the laptop). */
+  scenes?: boolean;
   /** The page's own collection count. */
   count?: number;
   /** Items held (read now or kept). */
@@ -64,7 +67,7 @@ export function controlsProps(s: RowState, h: RowHandlers): CollectionControlsPr
   if (s.read > 0 && s.shown === 0 && filtered) lines.push({ text: "Nothing left under these filters", action: { label: "Clear filters", onPress: (e: Event) => h.onClear(e) } });
   const status = s.read === 0 ? "" : s.complete ? `${n(s.shown)} of ${n(s.read)} shown` : of ? `${n(s.shown)} shown · ${n(s.read)} read of ${of}` : `${n(s.shown)} shown · ${n(s.read)} read so far`;
   return {
-    orders: COLL_ORDERS.map((id) => ({ id, label: ORDER_LABELS[id], names: ORDER_NAMES[id] })),
+    orders: [...COLL_ORDERS, ...(s.scenes ? ["scenes" as const] : [])].map((id) => ({ id, label: ORDER_LABELS[id], names: ORDER_NAMES[id] })),
     order: s.selection.order, reversed: s.selection.reversed,
     onOrder: (id, e) => h.onOrder(id as CollOrder, e),
     // No count before anything is read: a 0 there reads as a fact about the collection (live pass).

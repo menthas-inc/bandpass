@@ -39,6 +39,8 @@ export interface CollectionDeps {
   underLease?<T>(fn: () => Promise<Result<T>>): Promise<Result<T>>;
   graphWrite?(m: GraphWrite): void;
   buyers?: Omit<BuyersDeps, "onProgress" | "onEnd">;
+  /** 016: the person's scene percentiles by album id, for Your scenes (development build); null when the laptop did not answer. */
+  scenes?(): Promise<Map<number, number> | null>;
 }
 export interface CollectionHandle { stop(): void }
 
@@ -123,7 +125,7 @@ export function startCollection(d: CollectionDeps): CollectionHandle {
     if (stopped) return;
     try {
       row.render(controlsProps({
-        selection, count, read: phase === "reading" ? readCount : items.length, complete, shown: ranked?.shown ?? items.length, counts: ranked?.counts ?? null, phase,
+        selection, scenes: Boolean(d.scenes), count, read: phase === "reading" ? readCount : items.length, complete, shown: ranked?.shown ?? items.length, counts: ranked?.counts ?? null, phase,
         buyers: buyers ? { running: buyers.running, done: buyers.done, of: buyers.of } : null, knownLists: ranked?.knownLists ?? 0, announce,
       }, {
         onOrder: (id, e) => gate(() => pressOrder(id))(e), onFilter: (id, on, e) => gate(() => pressFilter(id, on))(e),
@@ -134,13 +136,16 @@ export function startCollection(d: CollectionDeps): CollectionHandle {
     } catch (e) { debug(`row render failed: ${(e as Error).name}`); }
   };
 
-  const headingFor = (r: CollRanked<CollectionPageItem>) => `${n(r.shown)} of ${n(items.length)}, sorted by ${ORDER_NAMES[selection.order][selection.reversed ? "reversed" : "forward"].toLowerCase()}`;
+  // 016: the scene scores load once a visit; until then (or if the laptop does not answer) every item is unknown to Your scenes.
+  let scenes: Map<number, number> | undefined; let scenesFailed = false;
+  const rankCtx = () => ({ owned, heard, followedFans, lists, ...(scenes ? { scenes } : {}) });
+  const headingFor = (r: CollRanked<CollectionPageItem>) => `${n(r.shown)} of ${n(items.length)}, sorted by ${ORDER_NAMES[selection.order][selection.reversed ? "reversed" : "forward"].toLowerCase()}${selection.order === "scenes" && scenesFailed ? "; your scenes did not load" : ""}`;
 
   /** Ranks what is held and puts the right grid up: Bandcamp's for purchase order with no filter, Bandpass's otherwise. Fenced: a throw gives Bandcamp's grid back. */
   function apply(focus?: "head" | "host" | "end"): void {
     if (stopped) return;
     try {
-      ranked = rankCollection(items, { owned, heard, followedFans, lists }, selection);
+      ranked = rankCollection(items, rankCtx(), selection);
       // Only with something read: Bandcamp's grid is never swapped for an empty block while a read runs (live pass 2026-10-15).
       const wantStandIn = !isDefaultCollSelection(selection) && items.length > 0;
       if (wantStandIn) {
@@ -168,7 +173,7 @@ export function startCollection(d: CollectionDeps): CollectionHandle {
     const wasDefault = isDefaultCollSelection(selection);
     selection = s;
     shownCount = SCHEDULER.fanCollShowStep;
-    const next = rankCollection(items, { owned, heard, followedFans, lists }, s);
+    const next = rankCollection(items, rankCtx(), s);
     const nowDefault = isDefaultCollSelection(s);
     announce = `${ORDER_NAMES[s.order][s.reversed ? "reversed" : "forward"]}${items.length ? `, ${n(next.shown)} shown` : ""}`;
     // In the press phase the announcement says what the order is waiting for (UX review).
@@ -177,6 +182,7 @@ export function startCollection(d: CollectionDeps): CollectionHandle {
     apply(byPerson && wasDefault !== nowDefault ? (nowDefault ? "host" : "head") : undefined);
     if (!items.length && !nowDefault && phase !== "reading") void decide(false);
   };
+  if (d.scenes) void d.scenes().catch(() => null).then((m) => { if (stopped) return; if (m) scenes = m; else scenesFailed = true; apply(); });
   const pressOrder = (id: CollOrder) => {
     const next = id === selection.order ? { ...selection, reversed: !selection.reversed } : { ...selection, order: id, reversed: false };
     const asks = id === "following" && selection.order !== "following";

@@ -6,7 +6,7 @@ import { PlayerWorker } from "@/src/worker/player";
 import { RecommendHub } from "@/src/worker/recommend";
 import { GraphStore } from "@/src/recommend/graphStore";
 import { OFFSCREEN_REASONS } from "@/src/messages";
-import { PORT_RESEARCH, RESEARCH_SERVICE, ResearchRelay } from "@/src/worker/research";
+import { PORT_RESEARCH, PORT_SCENES, RESEARCH_SERVICE, ResearchRelay, ScenesRelay } from "@/src/worker/research";
 
 const OFFSCREEN_URL = "/offscreen.html";
 let creating: Promise<void> | null = null;
@@ -52,8 +52,11 @@ export default defineBackground(() => {
   void hub.start().catch(() => undefined);
   // 012: the research relay, development build only: the local research service's jobs to a bandcamp.com tab (ml/README.md).
   const research = import.meta.env.DEV ? new ResearchRelay({ ownId: browser.runtime.id, service: RESEARCH_SERVICE }) : null;
+  // 016: the person's scene scores for the fan page's Your scenes order, development build only.
+  const scenes = import.meta.env.DEV ? new ScenesRelay({ ownId: browser.runtime.id, service: RESEARCH_SERVICE }) : null;
   browser.runtime.onConnect.addListener((port) => {
     if (research && port.name === PORT_RESEARCH) return research.accept(port as never);
+    if (scenes && port.name === PORT_SCENES) return scenes.accept(port as never);
     worker.accept(port as unknown as Parameters<PlayerWorker["accept"]>[0]);
   });
   // A new browser session gets a new id; stores that must not outlive the session compare against it (005).

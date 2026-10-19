@@ -39,4 +39,10 @@ describe("rankCollection (013 H4)", () => {
     expect(keys(rankCollection(items, c, sel({}, { following: true })))).toEqual(["a1", "a3", "t4", "a5"]);
     expect(keys(rankCollection(items, c, sel({}, { purchasable: true })))).not.toContain("a5");
   });
+  it("016: Your scenes, closest first; a track by its album; the unscored last both ways", () => {
+    const scenes = new Map([[1, 0.2], [2, 0.9], [5, 0.5]]);
+    expect(keys(rankCollection(items, ctx({ scenes }), sel({ order: "scenes" })))).toEqual(["a2", "t4", "a5", "a1", "a3"]);
+    expect(keys(rankCollection(items, ctx({ scenes }), sel({ order: "scenes", reversed: true })))).toEqual(["a1", "a5", "a2", "t4", "a3"]);
+    expect(keys(rankCollection(items, ctx(), sel({ order: "scenes" })))).toEqual(["a1", "a2", "a3", "t4", "a5"]);   // no scores: purchase order
+  });
 });

@@ -1,6 +1,8 @@
 // The research relay (development build only): while a bandcamp.com tab holds a research port, asks the local
 // research service (ml/crawler) for the next job when its rate says so, hands it to the tab, and posts the raw
 // answer back. The worker makes no Bandcamp call (docs/tech/decisions.md); the tab does, same-origin.
+import * as z from "zod/mini";
+
 export const PORT_RESEARCH = "bandpass/research" as const;
 /** The local research service (ml/crawler/server.mjs); the development manifest alone may reach it. */
 export const RESEARCH_SERVICE = "http://127.0.0.1:8787";
@@ -48,5 +50,38 @@ export class ResearchRelay {
         try { await fetch(`${this.d.service}/api/result`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: job.id, ...answer }) }); } catch { await sleep(DOWN_MS); }
       }
     } finally { this.running = false; }
+  }
+}
+
+/** 016: the person's scene scores for the fan page's "Your scenes" order (development build only), from the local service. */
+export const PORT_SCENES = "bandpass/scenes" as const;
+const ScenesSchema = z.object({ ids: z.array(z.number().check(z.int(), z.positive())).check(z.maxLength(1_000_000)), pct: z.array(z.number().check(z.gte(0), z.lte(1))).check(z.maxLength(1_000_000)) });
+const SCENES_MS = 3_600_000;
+export interface ScenesDeps { ownId: string; service: string; fetch?: (url: string) => Promise<Response>; now?: () => number }
+export class ScenesRelay {
+  private cache: Promise<{ ids: number[]; pct: number[] } | null> | null = null;
+  private at = 0;
+  constructor(private d: ScenesDeps) {}
+  accept(port: PortLike): void {
+    // Fan pages are on the apex, band pages on a subdomain: either, of this extension, nothing else.
+    if (port.sender?.id !== this.d.ownId || !/^https:\/\/([a-z0-9-]+\.)?bandcamp\.com\//.test(port.sender?.url ?? "")) { port.disconnect?.(); return; }
+    port.onMessage.addListener((m) => {
+      if ((m as { type?: string })?.type !== "scenes") return;
+      void this.load().then((r) => { try { port.postMessage(r ? { type: "scenes", ids: r.ids, pct: r.pct } : { type: "scenes", failed: true }); } catch { /* the tab went away */ } });
+    });
+  }
+  /** Fetched once an hour across tabs; a failure is not cached. */
+  private load(): Promise<{ ids: number[]; pct: number[] } | null> {
+    const now = (this.d.now ?? Date.now)();
+    if (!this.cache || now - this.at > SCENES_MS) {
+      this.at = now;
+      const fetch = this.d.fetch ?? globalThis.fetch.bind(globalThis);
+      this.cache = fetch(`${this.d.service}/api/scenes`).then((r) => (r.ok ? r.json() : null)).then((j) => {
+        const p = ScenesSchema.safeParse(j);
+        return p.success && p.data.ids.length === p.data.pct.length ? p.data : null;
+      }).catch(() => null);
+      void this.cache.then((r) => { if (!r) this.cache = null; });
+    }
+    return this.cache;
   }
 }

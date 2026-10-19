@@ -1,7 +1,7 @@
 // The research relay in the worker (dev only): asks the local research service for the next job when it is due,
 // hands it to a bandcamp.com tab, and posts the raw answer back. It makes no Bandcamp call itself.
 import { describe, expect, it, vi } from "vitest";
-import { PORT_RESEARCH, ResearchRelay } from "./research";
+import { PORT_RESEARCH, ResearchRelay, ScenesRelay } from "./research";
 
 class Port {
   name = PORT_RESEARCH; sent: unknown[] = []; disconnected = false;
@@ -58,5 +58,26 @@ describe("ResearchRelay", () => {
     expect(posted).toEqual([{ id: 9, status: 0, ms: 0, body: "" }]);
     expect(slept).toEqual([10_000]);
     vi.useRealTimers();
+  });
+});
+
+describe("016: ScenesRelay", () => {
+  it("answers this extension's bandcamp.com pages with the service's scores, fetched once; a down service answers failed; others are refused", async () => {
+    let calls = 0; let body: unknown = { ids: [5, 6], pct: [0.9, 0.1] };
+    const relay = new ScenesRelay({ ownId: "me", service: "http://127.0.0.1:8787", fetch: vi.fn(async () => { calls++; if (body instanceof Error) throw body; return new Response(JSON.stringify(body)); }) });
+    const a = new Port({ id: "me", url: "https://bandcamp.com/someone" }); relay.accept(a);
+    a.receive({ type: "scenes" });
+    await vi.waitFor(() => expect(a.sent).toEqual([{ type: "scenes", ids: [5, 6], pct: [0.9, 0.1] }]));
+    const b = new Port({ id: "me", url: "https://bandcamp.com/other" }); relay.accept(b);
+    b.receive({ type: "scenes" });
+    await vi.waitFor(() => expect(b.sent.length).toBe(1));
+    expect(calls).toBe(1);
+    const stranger = new Port({ id: "other", url: "https://bandcamp.com/x" }); relay.accept(stranger);
+    expect(stranger.disconnected).toBe(true);
+    const down = new ScenesRelay({ ownId: "me", service: "http://127.0.0.1:8787", fetch: vi.fn(async () => { throw new TypeError("refused"); }) });
+    const c = new Port({ id: "me", url: "https://bandcamp.com/someone" }); down.accept(c);
+    c.receive({ type: "scenes" });
+    await vi.waitFor(() => expect(c.sent).toEqual([{ type: "scenes", failed: true }]));
+    body = { ids: [1], pct: ["x"] }; // a malformed answer is a failure too
   });
 });

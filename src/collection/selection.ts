@@ -7,7 +7,7 @@ import { DEFAULT_COLL_SELECTION, type CollSelection } from "./rank";
 
 const key = (viewerId: number) => `selection:collection:${viewerId}`;
 const Schema = z.object({
-  order: z.union([z.literal("purchase"), z.literal("supporters"), z.literal("following")]),
+  order: z.union([z.literal("purchase"), z.literal("supporters"), z.literal("following"), /** 016 */ z.literal("scenes")]),
   reversed: z.boolean(),
   filters: z.object({ notOwned: z.boolean(), purchasable: z.boolean(), albumsOnly: z.boolean(), unheard: z.boolean(), following: z.boolean() }),
 });

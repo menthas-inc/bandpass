@@ -54,4 +54,10 @@ describe("the row's props (013 H9)", () => {
     p.lines![0]!.action!.onPress(new Event("click"));
     expect(handlers.onClear).toHaveBeenCalled();
   });
+  it("016: the development build offers Your scenes; without it the three orders stay", () => {
+    const p = controlsProps(state({ scenes: true }), h());
+    expect(p.orders!.map((o) => o.label)).toEqual(["Purchase order", "Supporters", "Bought by fans you follow", "Your scenes"]);
+    expect(p.orders![3]!.names).toEqual({ forward: "Closest to your scenes first", reversed: "Furthest from your scenes first" });
+    expect(controlsProps(state(), h()).orders!.length).toBe(3);
+  });
 });
