@@ -5,7 +5,7 @@
 import * as z from "zod/mini";
 import { browser } from "wxt/browser";
 import { SCHEDULER } from "../scheduler/config";
-import { GenerateSettingsSchema, ModelScoreSchema, StoryKey as Key, ReasonSchema } from "../messages";
+import { GenerateSettingsSchema, ModelScoreSchema, StoryKey as Key, ReasonSchema, TrackBuyersSchema } from "../messages";
 import type { PassCursor, RateLimitEvent } from "./pass";
 
 const Id = z.number().check(z.int(), z.minimum(0));
@@ -54,12 +54,15 @@ export const removeNegative = (fanId: number, n: Negative, now = Date.now()) => 
 export async function clearNegatives(fanId: number): Promise<void> { await browser.storage.local.remove(NEG(fanId)); }
 
 // ---- the result ----
+const ReleaseEntry = z.object({ key: Key, score: z.number(), neighbours: Id, shared: Id, /** 010 */ bandId: z.optional(Id), reason: z.optional(ReasonSchema), /** 014: the album's tracks by fans who bought them on their own. */ trackBuyers: z.optional(TrackBuyersSchema), /** The item's catalogue fields from the graph, so a card draws without a call (AC-6); absent when the item store had none. */ item: z.optional(z.object({ type: z.union([z.literal("a"), z.literal("t")]), id: Id, bandId: Id, artId: Id, title: z.string().check(z.maxLength(400)), artist: z.string().check(z.maxLength(400)), supporters: Id, /** 010: from a band's discography, no release call yet: buyability unknown. */ source: z.optional(z.literal("band")), /** 010: a future date gets no buyer list. */ releasedAt: z.optional(z.number()) })) });
 export const ResultSchema = z.object({
   // 012: v3, the learned model's score; an older record reads as absent and the tab builds on open.
   v: z.literal(3), generatedAt: z.number(), settings: GenerateSettingsSchema,
   graph: z.object({ fans: Id, items: Id, /** Buyer lists the model walked over (009, second look). */ lists: z.optional(Id), extendedAt: z.number(), /** 010: cached discographies and distinct labels known. */ bands: z.optional(Id), labels: z.optional(Id) }),
   score: z.nullable(ModelScoreSchema),
-  releases: z.array(z.object({ key: Key, score: z.number(), neighbours: Id, shared: Id, /** 010 */ bandId: z.optional(Id), reason: z.optional(ReasonSchema), /** The item's catalogue fields from the graph, so a card draws without a call (AC-6); absent when the item store had none. */ item: z.optional(z.object({ type: z.union([z.literal("a"), z.literal("t")]), id: Id, bandId: Id, artId: Id, title: z.string().check(z.maxLength(400)), artist: z.string().check(z.maxLength(400)), supporters: Id, /** 010: from a band's discography, no release call yet: buyability unknown. */ source: z.optional(z.literal("band")), /** 010: a future date gets no buyer list. */ releasedAt: z.optional(z.number()) })) })).check(z.maxLength(200)),
+  releases: z.array(ReleaseEntry).check(z.maxLength(200)),
+  /** 014: New to me's own list (Albums); absent on a record from before it, and the chip then filters. */
+  newToMe: z.optional(z.array(ReleaseEntry).check(z.maxLength(200))),
   fans: z.array(z.object({ fanId: Id, slug: z.optional(Slug), /** The fan's photo id from the graph (2026-09-10 night). */ imageId: z.optional(Id), score: z.number(), shared: Id, total: z.optional(Id), unowned: Id, /** 010: of the person's labels and bands, how many the fan buys from. */ labels: z.optional(Id), bands: z.optional(Id), /** The fan's page items with their catalogue fields, the person card's run. */ items: z.array(z.object({ key: Key, type: z.union([z.literal("a"), z.literal("t")]), id: Id, bandId: Id, artId: Id, title: z.string().check(z.maxLength(400)), artist: z.string().check(z.maxLength(400)) })).check(z.maxLength(20)) })).check(z.maxLength(100)),
 });
 export type ResultRecord = z.infer<typeof ResultSchema>;

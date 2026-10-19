@@ -1,7 +1,7 @@
 // The sources (012): Albums and Labels from the learned models, Fans by 010's closeness, slice 0 by 009's walk,
 // on synthetic graphs. The learned models' own tests are in learned.test.ts.
 import { describe, expect, it } from "vitest";
-import { build, generate, rankStories, variety, type Snapshot } from "./model";
+import { build, coinSlots, generate, rankStories, rng, trackBuyers, variety, type Snapshot } from "./model";
 
 const NOW = Date.UTC(2026, 8, 10);
 // 010: every item on its own band, so the band model sees the same neighbourhood the walk did.
@@ -93,19 +93,20 @@ describe("010: the band model", () => {
   });
 });
 
+const DAY = 86_400_000;
 // 012: Albums, Labels and Fans as three sources. A small planted world: two genres, six bands each, four albums per band,
 // one label per two bands; each fan buys from one genre, mostly from two of its bands.
+function world(): Snapshot {
+  let seed = 5; const rnd = () => { seed = (seed * 1103515245 + 12345) >>> 0; return seed / 4294967296; };
+  const items: Snapshot["items"] = {};
+  for (let g = 0; g < 2; g++) for (let b = 0; b < 6; b++) for (let a = 0; a < 4; a++) { const id = 100 + g * 100 + b * 10 + a; items[`a${id}`] = { key: `a${id}`, type: "a", id, bandId: 1000 + g * 10 + b, artId: id, supporters: 1 + Math.floor(rnd() * 40), labelId: 7000 + g * 10 + b, genreId: g + 1 }; }
+  const pick = (g: number, bands: number[]) => `a${100 + g * 100 + (rnd() < 0.8 ? bands[Math.floor(rnd() * 2)]! : Math.floor(rnd() * 6)) * 10 + Math.floor(rnd() * 4)}`;
+  const fans = Array.from({ length: 300 }, (_, i) => { const g = i % 2; const bands = [Math.floor(rnd() * 6), Math.floor(rnd() * 6)]; const keys = new Set<string>(); while (keys.size < 12) keys.add(pick(g, bands)); return { fanId: 5_000 + i, items: [...keys].map((key) => ({ key, month: 202609 })) }; });
+  const owned = ["a100", "a101", "a110", "a111", "a102", "a112"];
+  return { fanId: 9, owned, purchasedAt: Object.fromEntries(owned.map((k, i) => [k, NOW - (i < 3 ? 5 : 200) * DAY])), wished: [], followed: [], negatives: { items: [], fans: [] }, buyers: {}, fans, items };
+}
 describe("012: three sources", () => {
-  const DAY = 86_400_000;
-  function world(): Snapshot {
-    let seed = 5; const rnd = () => { seed = (seed * 1103515245 + 12345) >>> 0; return seed / 4294967296; };
-    const items: Snapshot["items"] = {};
-    for (let g = 0; g < 2; g++) for (let b = 0; b < 6; b++) for (let a = 0; a < 4; a++) { const id = 100 + g * 100 + b * 10 + a; items[`a${id}`] = { key: `a${id}`, type: "a", id, bandId: 1000 + g * 10 + b, artId: id, supporters: 1 + Math.floor(rnd() * 40), labelId: 7000 + g * 10 + b, genreId: g + 1 }; }
-    const pick = (g: number, bands: number[]) => `a${100 + g * 100 + (rnd() < 0.8 ? bands[Math.floor(rnd() * 2)]! : Math.floor(rnd() * 6)) * 10 + Math.floor(rnd() * 4)}`;
-    const fans = Array.from({ length: 300 }, (_, i) => { const g = i % 2; const bands = [Math.floor(rnd() * 6), Math.floor(rnd() * 6)]; const keys = new Set<string>(); while (keys.size < 12) keys.add(pick(g, bands)); return { fanId: 5_000 + i, items: [...keys].map((key) => ({ key, month: 202609 })) }; });
-    const owned = ["a100", "a101", "a110", "a111", "a102", "a112"];
-    return { fanId: 9, owned, purchasedAt: Object.fromEntries(owned.map((k, i) => [k, NOW - (i < 3 ? 5 : 200) * DAY])), wished: [], followed: [], negatives: { items: [], fans: [] }, buyers: {}, fans, items };
-  }
+
   it("Albums: the learned order with a reason on every card, nothing owned, the score of the test fans; no fans", () => {
     const s = world();
     const r = generate(s, { what: "albums", taste: 1, seed: "all" }, { now: NOW, seed: 1 });
@@ -153,5 +154,56 @@ describe("012: three sources", () => {
     const card = r.releases.find((x) => x.key === "a131");
     expect(r.releases.some((x) => x.key === "t9131")).toBe(false);
     if (card) expect(card.via).toBe("t9131");
+  });
+});
+
+describe("014: the served lists", () => {
+  const x = (key: string) => ({ key, score: 0, band: 0, label: 0 });
+  it("coinSlots: one position a page where 012 and the fused order disagree, a fair coin between the two albums there; none where they agree or 012's album is already listed", () => {
+    const fused = Array.from({ length: 45 }, (_, i) => x(`a${i}`));
+    // Page 1: 012 differs at 3 and 7 (a100, a101); page 2: differs only where its album is already listed; page 3: agrees.
+    const own = fused.map((f, i) => (i === 3 ? x("a100") : i === 7 ? x("a101") : i === 25 ? x("a2") : f));
+    const seen = { shown012: 0, shownFused: 0 };
+    for (let seed = 1; seed <= 400; seed++) {
+      const { list, slots } = coinSlots(fused, own, rng(seed));
+      expect(slots.length).toBe(1);
+      const s = slots[0]!;
+      expect([3, 7]).toContain(s.pos);
+      expect(list[s.pos]!.key).toBe(s.shown);
+      expect(new Set([s.shown, s.other])).toEqual(new Set([fused[s.pos]!.key, own[s.pos]!.key]));
+      expect(s.coin === 1 ? s.shown : s.other).toBe(own[s.pos]!.key);
+      expect(list.filter((y, i) => i !== s.pos && y.key !== fused[i]!.key)).toEqual([]);
+      if (s.coin === 1) seen.shown012++; else seen.shownFused++;
+    }
+    expect(seen.shown012).toBeGreaterThan(150);
+    expect(seen.shownFused).toBeGreaterThan(150);
+    expect(coinSlots(fused, own, rng(7))).toEqual(coinSlots(fused, own, rng(7)));
+  });
+  it("trackBuyers: per album, its tracks with the fans in the graph who bought them on their own, most first, the person never counted, five at most", () => {
+    const s: Snapshot = {
+      fanId: 9, owned: ["t3"], purchasedAt: {}, wished: [], followed: [], negatives: { items: [], fans: [] },
+      items: { t1: { key: "t1", type: "t", id: 1, bandId: 5, artId: 1, supporters: 0, albumId: 50 }, t2: { key: "t2", type: "t", id: 2, bandId: 5, artId: 1, supporters: 0, albumId: 50 }, t3: { key: "t3", type: "t", id: 3, bandId: 5, artId: 1, supporters: 0, albumId: 50 } },
+      buyers: { t2: [11, 12, 9] },
+      fans: [{ fanId: 11, items: [{ key: "t2", month: 202609 }, { key: "t1", month: 202609 }] }, { fanId: 13, items: [{ key: "t1", month: 202609 }, { key: "t3", month: 202609 }] }, { fanId: 9, items: [{ key: "t3", month: 202609 }] }],
+    };
+    expect(trackBuyers(s, ["a50", "a60"])).toEqual(new Map([["a50", [[1, 2], [2, 2], [3, 1]]]]));
+  });
+  it("Albums: the fused order with its coin slots, a New to me list with no album of the person's bands, and each card's track buyers", () => {
+    const s = world();
+    const r = generate(s, { what: "albums", taste: 1, seed: "all" }, { now: NOW, seed: 1 });
+    expect(r.releases.length).toBeGreaterThan(0);
+    expect(r.slots).toBeDefined();
+    const myBands = new Set(s.owned.map((k) => s.items[k]!.bandId));
+    expect(r.newToMe!.length).toBeGreaterThan(0);
+    expect(r.newToMe!.some((x) => myBands.has(s.items[x.key]!.bandId))).toBe(false);
+    expect(r.newToMe!.every((x) => x.reason?.form === "walk")).toBe(true);
+    for (const sl of r.slots!) expect(r.releases[sl.pos]!.key).toBe(sl.shown);
+    const again = generate(s, { what: "albums", taste: 1, seed: "all" }, { now: NOW, seed: 1 });
+    expect(again.releases.map((x) => x.key)).toEqual(r.releases.map((x) => x.key));
+  });
+  it("Labels: no New to me list and no slots", () => {
+    const r = generate(world(), { what: "labels", taste: 1, seed: "all" }, { now: NOW, seed: 1 });
+    expect(r.newToMe).toBeUndefined();
+    expect(r.slots).toBeUndefined();
   });
 });

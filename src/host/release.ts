@@ -28,6 +28,7 @@ const Raw = z.object({
   has_digital_download: z.nullable(z.optional(z.boolean())),
   is_set_price: z.nullable(z.optional(z.boolean())),
   label_id: z.nullable(z.optional(Id)),
+  featured_track_id: z.nullable(z.optional(Id)),
   tags: z.nullable(z.optional(z.array(z.unknown()))),
   bandcamp_url: Str,
 });
@@ -58,6 +59,8 @@ export interface Release {
   preorder?: true;
   /** The label's own band id (010): the one way a label is matched; absent when the release names no label or on an older entry. */
   labelId?: number;
+  /** 014: an album's featured track as Bandcamp names it (the card's lead track after the fans' own buys); absent on a track, when none is given, or on an older cached entry. */
+  featuredTrackId?: number;
   /** The release's tags, at most twenty; absent when Bandcamp gave none. */
   tags?: ReleaseTag[];
   /** The band's photo id for the card's sidebar (`avatarUrl`), 0 when none (2026-09-10 night); absent on an older cached entry. */
@@ -117,6 +120,7 @@ export function projectRelease(raw: unknown): Result<Release> {
       ...(typeof d.is_set_price === "boolean" ? { setPrice: d.is_set_price } : {}),
       ...(d.is_preorder === true ? { preorder: true as const } : {}),
       ...(typeof d.label_id === "number" && d.label_id > 0 ? { labelId: d.label_id } : {}),
+      ...(type === "a" && typeof d.featured_track_id === "number" && d.featured_track_id > 0 ? { featuredTrackId: d.featured_track_id } : {}),
       ...(Array.isArray(d.tags) ? { tags } : {}),
       ...(pageUrlOf(d.bandcamp_url)),
     },
@@ -144,7 +148,7 @@ export function tagUrl(slug: string): string | undefined {
 }
 
 export async function fetchRelease(type: "a" | "t", id: number, bandId: number): Promise<Result<Release>> {
-  if ((type !== "a" && type !== "t") || !Number.isInteger(id) || !Number.isInteger(bandId) || id < 0 || bandId < 0) return { ok: false, failure: { kind: "shape" } };
+  if ((type !== "a" && type !== "t") || !Number.isInteger(id) || !Number.isInteger(bandId) || id < 0 || bandId <= 0) return { ok: false, failure: { kind: "shape" } };
   const r = await bandcampFetch(`/api/mobile/24/tralbum_details?band_id=${bandId}&tralbum_type=${type}&tralbum_id=${id}`);
   return r.ok ? projectRelease(r.value) : r;
 }

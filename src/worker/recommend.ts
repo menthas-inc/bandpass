@@ -12,6 +12,7 @@ import { allBands } from "../recommend/bandStore";
 import { GraphStore, type ListenRow } from "../recommend/graphStore";
 import { seedHeard } from "../feed/heardStore";
 import { noteEngaged, writeDiag } from "../recommend/stores";
+import { MODEL_VERSION, noteBuild, noteImpressions } from "../recommend/metrics";
 import { setRecommend } from "../storage/settings";
 import { SCHEDULER } from "../scheduler/config";
 import type { FeedToWorker, GenerateResultMessage, GenerateSettings, SnapshotMessage, WorkerToFeed, WorkerToOffscreen, WorkerToPopup } from "../messages";
@@ -48,6 +49,7 @@ export class RecommendHub {
       case "generate": this.run(() => this.generate(m.fanId, m.settings, m.followedBands).catch((e) => { this.pending = null; this.d.broadcastFeeds({ type: "generateState", state: "failed", reason: `worker: ${(e as Error).name}` }); })); return true;
       case "cancelGenerate": this.run(async () => { this.pending = null; await this.d.toOffscreen({ type: "model", command: "cancel" }); this.d.broadcastFeeds({ type: "generateState", state: "cancelled" }); }); return true;
       case "forget": this.run(() => this.forget()); return true;
+      case "impressions": this.run(() => noteImpressions(m.fanId, m.rows, this.d.now())); return true;
       default: return false;
     }
   }
@@ -192,7 +194,8 @@ export class RecommendHub {
     const fans = await s.allFans();
     const extendedAt = fans.reduce((m, f) => Math.max(m, f.fetchedAt), 0) || this.d.now();
     // A card's catalogue fields: the graph's item store, else the feed's release cache (the feed's own items are the whole universe until fan pages land).
-    const items = new Map((await s.getItems([...result.releases.map((r) => r.key), ...result.releases.flatMap((r) => (r.via ? [r.via] : []))])).map((i) => [i.key, i]));
+    const lists = [...result.releases, ...(result.newToMe ?? [])];
+    const items = new Map((await s.getItems([...lists.map((r) => r.key), ...lists.flatMap((r) => (r.via ? [r.via] : []))])).map((i) => [i.key, i]));
     // 012: a band or label reason's name from the graph's rows (the model carries ids only); the band store for a label known by its discography.
     const bandNames = new Map<number, string>(); for (const [id, b] of await allBands(this.d.now())) if (b.name) bandNames.set(id, b.name);
     const named = (r: (typeof result.releases)[number]): (typeof result.releases)[number] => {
@@ -204,7 +207,7 @@ export class RecommendHub {
     // Else the walk store (003's reduced stories: ids and art, no titles): enough for the block to ask the release and draw the card once it lands.
     const walked = new Map<string, { bandId: number; artId: number; type: "a" | "t"; id: number }>();
     try { for (const w of (await readWalk(p.fanId)).stories) if (!walked.has(w.key)) walked.set(w.key, { bandId: w.bandId, artId: w.artId, type: w.itemType, id: w.itemId }); } catch { /* none */ }
-    const releases = await Promise.all(result.releases.map(named).map(async ({ via, ...r }) => {
+    const resolve = (list: typeof result.releases) => Promise.all(list.map(named).map(async ({ via, ...r }) => {
       const i = items.get(r.key);
       // 012: an album never seen as an item is drawn by one of its tracks: its band, art and artist; the feed asks for its title and tracks.
       const v = !i && via ? items.get(via) : undefined;
@@ -218,9 +221,12 @@ export class RecommendHub {
       if (w) return { ...r, item: { type: w.type, id: w.id, bandId: w.bandId, artId: w.artId, title: "", artist: "", supporters } };
       // Else the buyer list itself, when it kept the item's band: ids alone, and the feed asks for the release.
       const c = await getCollectors(r.key, this.d.now()).catch(() => null);
-      if (c?.bandId !== undefined) return { ...r, item: { type: r.key[0] as "a" | "t", id: Number(r.key.slice(1)) || 0, bandId: c.bandId, artId: 0, title: "", artist: "", supporters } };
+      // A band id of 0 is none: Bandcamp answers a release call with it "band_id required" (014 review).
+      if (c?.bandId) return { ...r, item: { type: r.key[0] as "a" | "t", id: Number(r.key.slice(1)) || 0, bandId: c.bandId, artId: 0, title: "", artist: "", supporters } };
       return r;
     }));
+    const releases = await resolve(result.releases);
+    const newToMe = result.newToMe ? await resolve(result.newToMe) : undefined;
     // A person card plays their known purchases: the catalogue of each fan's page items, from the item store.
     const fanRows = new Map((await s.getFans(result.fans.map((f) => f.fanId))).map((r) => [r.fanId, r]));
     const fanItems = await Promise.all(result.fans.map(async (f) => {
@@ -228,9 +234,12 @@ export class RecommendHub {
       const img = fanRows.get(f.fanId)?.imageId;
       return { ...f, ...(img ? { imageId: img } : {}), items: rows.map((i) => ({ key: i.key, type: i.type, id: i.id, bandId: i.bandId, artId: i.artId, title: i.title, artist: i.artist })) };
     }));
-    const lists = (await allCollectors(this.d.now())).size;
-    const record = { v: 3 as const, generatedAt: this.d.now(), settings: p.settings, graph: { fans: result.graph.fans, items: result.graph.items, lists, extendedAt, bands: p.bands, labels: p.labels }, score: result.score, releases, fans: fanItems };
+    const listCount = (await allCollectors(this.d.now())).size;
+    const generatedAt = this.d.now();
+    const record = { v: 3 as const, generatedAt, settings: p.settings, graph: { fans: result.graph.fans, items: result.graph.items, lists: listCount, extendedAt, bands: p.bands, labels: p.labels }, score: result.score, releases, ...(newToMe ? { newToMe } : {}), fans: fanItems };
     try { await browser.storage.local.set({ [RESULT(p.fanId)]: record }); } catch (e) { debug(`result write failed: ${(e as Error).name}`); }
+    // 014 AC-1: the Build log, keyed by the record's own time so impressions join to it.
+    if (p.settings.what !== "fans") await noteBuild(p.fanId, { at: generatedAt, version: MODEL_VERSION, what: p.settings.what, list: result.releases.map((r) => r.key), ...(result.newToMe ? { newToMe: result.newToMe.map((r) => r.key) } : {}), slots: result.slots ?? [] });
     this.d.broadcastFeeds({ type: "generateState", state: "done" });
   }
   /** 013 AC-15: at worker start, fan collection copies older than thirty days go, whether or not their fan is opened again. */

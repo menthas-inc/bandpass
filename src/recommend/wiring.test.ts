@@ -37,21 +37,21 @@ describe("startRecommend", () => {
   let deps: RecommendDeps; let handle: RecommendHandle | null; let states: Array<(s: { type: "generateState"; state: "running" | "done" | "failed" | "cancelled"; progress?: { done: number; of: number } }) => void>;
   const plays: Array<[StoryCard, StoryCard[], string | undefined]> = []; const follows: unknown[] = []; const wishes: unknown[] = []; const announced: string[] = []; const generated: unknown[] = []; let sentinelCb: (() => void) | null = null;
   // The player's broadcast view, as the feed wiring hands it over: the key while it plays, and a change notice.
-  let playingKey: string | undefined; let pauses = 0; const playingListeners = new Set<() => void>();
+  let playingKey: string | undefined; let playingTrack = 0; let pauses = 0; const playingListeners = new Set<() => void>();
   const followed: Array<[number, boolean]> = []; const bandFollows = new Map<number, boolean>();
   const carted: unknown[] = []; const releasesAsked: unknown[] = [];
   const collectorsAsked: Array<{ type: "a" | "t"; tralbumId: number; bandId: number }> = []; const thumbs = new Map<string, Array<{ id: number; slug: string; imageId: number; name: string }>>(); const thumbListeners = new Set<(key: string) => void>();
   const viewChanged = () => { for (const cb of playingListeners) cb(); };
   const cached = new Map<string, { key: string; type: "a"; id: number; albumId: number; bandId: number; title: string; artist: string; trackCount: number; tracks: Array<{ id: number; title: string; duration: number; num: number }>; artId: number; label: string; releaseDate: number; purchasable?: boolean }>();
   beforeEach(async () => {
-    fakeBrowser.reset(); document.body.innerHTML = fixture; plays.length = 0; follows.length = 0; wishes.length = 0; announced.length = 0; generated.length = 0; states = []; sentinelCb = null; cached.clear(); playingKey = undefined; pauses = 0; playingListeners.clear(); carted.length = 0; releasesAsked.length = 0; collectorsAsked.length = 0; thumbs.clear(); thumbListeners.clear(); followed.length = 0; bandFollows.clear();
+    fakeBrowser.reset(); document.body.innerHTML = fixture; plays.length = 0; follows.length = 0; wishes.length = 0; announced.length = 0; generated.length = 0; states = []; sentinelCb = null; cached.clear(); playingKey = undefined; playingTrack = 0; pauses = 0; playingListeners.clear(); carted.length = 0; releasesAsked.length = 0; collectorsAsked.length = 0; thumbs.clear(); thumbListeners.clear(); followed.length = 0; bandFollows.clear();
     cached.set("a1", { key: "a1", type: "a", id: 1, albumId: 1, bandId: 11, title: "Title 1", artist: "Arc", trackCount: 1, tracks: [{ id: 501, title: "One", duration: 100, num: 1 }], artId: 101, label: "", releaseDate: 0, purchasable: true });
     cached.set("a2", { key: "a2", type: "a", id: 2, albumId: 2, bandId: 12, title: "Title 2", artist: "Arc", trackCount: 1, tracks: [{ id: 502, title: "Two", duration: 100, num: 1 }], artId: 102, label: "", releaseDate: 0, purchasable: false });
     cached.set("a900", { key: "a900", type: "a", id: 900, albumId: 900, bandId: 1, title: "Fan pick 0", artist: "X", trackCount: 1, tracks: [{ id: 9001, title: "Pick", duration: 100, num: 1 }], artId: 1, label: "", releaseDate: 0 });
     await fakeBrowser.storage.local.set({ settings: settings(), "recommend:result:9": result(), "recommend:ui:9": { tab: "recs", unheard: false, purchasable: false, albumsOnly: false }, "collection:9": { writtenAt: Date.now(), owned: [], wishlisted: ["a2"], following: [2_000_003], purchasedAt: {} }, "seen:9": { writtenAt: NOW, keys: { a3: 1 } } });
     deps = {
       doc: document, fanId: 9, getURL: (p) => p, now: () => NOW,
-      play: async (card, source, origin) => { plays.push([card, source, origin]); }, playing: () => (playingKey ? { storyKey: playingKey, trackId: 0, albumId: 0 } : undefined), pause: () => { pauses++; },
+      play: async (card, source, origin) => { plays.push([card, source, origin]); }, playing: () => (playingKey ? { storyKey: playingKey, trackId: playingTrack, albumId: 0 } : undefined), pause: () => { pauses++; },
       onPlayingChange: (cb) => { playingListeners.add(cb); return () => { playingListeners.delete(cb); }; },
       bandFollowed: (id) => bandFollows.get(id) ?? false, followBand: async (id, on) => { followed.push([id, on]); bandFollows.set(id, on); return on; },
       enqueueCollectors: async (c) => { collectorsAsked.push(c); }, thumbsOf: (k) => thumbs.get(k), onThumbsChanged: (cb) => { thumbListeners.add(cb); return () => { thumbListeners.delete(cb); }; },
@@ -435,9 +435,9 @@ describe("startRecommend", () => {
 
 describe("010: the tab", () => {
   // The same world as above, in short: the fixture feed, the stored result, fake deps.
-  const setup = async (over: { releases?: unknown[]; fans?: unknown[]; graph?: object; bandStatus?: { lastAt: number | null; oldestAt: number | null; today: number; capped: boolean } } = {}) => {
+  const setup = async (over: { releases?: unknown[]; fans?: unknown[]; graph?: object; newToMe?: unknown[]; bandStatus?: { lastAt: number | null; oldestAt: number | null; today: number; capped: boolean } } = {}) => {
     const rec = result(3, 1) as unknown as { releases: unknown[]; fans: unknown[]; graph: object; v: number };
-    await fakeBrowser.storage.local.set({ "recommend:result:9": { ...rec, v: 3, ...(over.graph ? { graph: { ...rec.graph, ...over.graph } } : {}), ...(over.releases ? { releases: over.releases } : {}), ...(over.fans ? { fans: over.fans } : {}) } });
+    await fakeBrowser.storage.local.set({ "recommend:result:9": { ...rec, v: 3, ...(over.graph ? { graph: { ...rec.graph, ...over.graph } } : {}), ...(over.releases ? { releases: over.releases } : {}), ...(over.fans ? { fans: over.fans } : {}), ...(over.newToMe ? { newToMe: over.newToMe } : {}) } });
     (deps as RecommendDeps & { bandStatus?: () => Promise<{ lastAt: number | null; oldestAt: number | null; today: number; capped: boolean }> }).bandStatus = async () => over.bandStatus ?? { lastAt: null, oldestAt: null, today: 0, capped: false };
     handle = startRecommend(deps);
     await waitFor(() => expect(host()).not.toBeNull());
@@ -487,6 +487,110 @@ describe("010: the tab", () => {
     expect(root().textContent).not.toContain("Title 2");
     expect(root().textContent).toContain("Title 3");
     expect((await fakeBrowser.storage.local.get("recommend:ui:9"))["recommend:ui:9"]).toMatchObject({ newToMe: true });
+  });
+  it("014 AC-8: with Albums, New to me draws the Build's own walk list (still hiding followed bands), counts what it draws, and its plays carry newtome@014; off, the Albums list again", async () => {
+    await fakeBrowser.storage.local.set({ "collection:9": { writtenAt: Date.now(), owned: ["a9"], wishlisted: [], following: [], purchasedAt: {}, bandIds: { a9: 11 } } });
+    bandFollows.set(16, true);
+    cached.set("a5", { key: "a5", type: "a", id: 5, albumId: 5, bandId: 15, title: "Title 5", artist: "Arc", trackCount: 1, tracks: [{ id: 505, title: "Five", duration: 100, num: 1 }], artId: 105, label: "", releaseDate: 0, purchasable: true });
+    await setup({ releases: [
+      { key: "a1", score: 1, neighbours: 1, shared: 1, item: item(1), reason: { form: "walk", fans: 1 } },
+      { key: "a3", score: 0.8, neighbours: 1, shared: 1, item: item(3), reason: { form: "walk", fans: 3 } },
+    ], newToMe: [
+      { key: "a5", score: 0.3, neighbours: 4, shared: 0, item: item(5), reason: { form: "walk", fans: 4 } },
+      { key: "a6", score: 0.2, neighbours: 2, shared: 0, item: item(6), reason: { form: "walk", fans: 2 } },
+      { key: "a4", score: 0.1, neighbours: 2, shared: 0, item: item(4), reason: { form: "walk", fans: 2 } },
+    ] });
+    await waitFor(() => expect(handle!.rail().filters.find((f) => f.id === "newToMe")).toMatchObject({ count: 2 }));
+    handle!.rail().onFilter("newToMe", true);
+    await waitFor(() => expect(text()).toContain("Title 5"));
+    expect(text()).not.toContain("Title 1");
+    expect(text()).not.toContain("Title 6");
+    expect(text().indexOf("Title 5")).toBeLessThan(text().indexOf("Title 4"));
+    await waitFor(() => expect(text()).toContain("Five"));
+    buttons(/^play$/i)[0]!.click();
+    await waitFor(() => expect(plays.length).toBe(1));
+    expect(plays[0]![2]).toBe("newtome@014");
+    handle!.rail().onFilter("newToMe", false);
+    await waitFor(() => expect(text()).toContain("Title 1"));
+  });
+  it("014 AC-8: a record from before 014 has no New to me list: the chip filters the Albums list as before", async () => {
+    await setup({ releases: [{ key: "a3", score: 0.8, neighbours: 1, shared: 1, item: item(3), reason: { form: "walk", fans: 3 } }] });
+    handle!.rail().onFilter("newToMe", true);
+    await waitFor(() => expect(text()).toContain("Title 3"));
+  });
+  it("014 AC-10: an album card plays from its lead track: most fans' own buys, then the featured track, then track 1; owned and unplayable tracks never lead; a start past track 1 is said aloud", async () => {
+    const tracks = [{ id: 701, title: "A", duration: 100, num: 1 }, { id: 702, title: "B", duration: 100, num: 2 }, { id: 703, title: "C", duration: 100, num: 3 }, { id: 704, title: "D", duration: 100, num: 4, streamable: false as const }, { id: 705, title: "E", duration: 100, num: 5 }];
+    cached.set("a1", { key: "a1", type: "a", id: 1, albumId: 1, bandId: 11, title: "Title 1", artist: "Arc", trackCount: 4, tracks, artId: 101, label: "", releaseDate: 0, purchasable: true, featuredTrackId: 702 } as never);
+    await fakeBrowser.storage.local.set({ "collection:9": { writtenAt: Date.now(), owned: ["t703"], wishlisted: [], following: [], purchasedAt: {} } });
+    await setup({ releases: [{ key: "a1", score: 1, neighbours: 1, shared: 1, item: item(1), reason: { form: "walk", fans: 1 }, trackBuyers: [[704, 9], [703, 5], [705, 1]] }] });
+    await waitFor(() => expect(buttons(/^play$/i).length).toBeGreaterThan(0));
+    // 704 has the most buyers but does not stream; 703 is owned: 705 is the one left with a buyer, ahead of the featured 702.
+    buttons(/^play$/i)[0]!.click();
+    await waitFor(() => expect(plays.length).toBe(1));
+    expect(plays[0]![0]).toMatchObject({ key: "a1", featuredTrackId: 705 });
+    // Said once the player reports the track it actually started on.
+    expect(announced).not.toContain("Starting on track 5");
+    playingKey = "a1"; playingTrack = 705; viewChanged();
+    await waitFor(() => expect(announced).toContain("Starting on track 5"));
+  });
+  it("014 AC-10: with no buyers the featured track leads, and the start is said aloud; a featured id not on the album is ignored", async () => {
+    const tracks = [{ id: 701, title: "A", duration: 100, num: 1 }, { id: 702, title: "B", duration: 100, num: 2 }];
+    cached.set("a1", { key: "a1", type: "a", id: 1, albumId: 1, bandId: 11, title: "Title 1", artist: "Arc", trackCount: 2, tracks, artId: 101, label: "", releaseDate: 0, purchasable: true, featuredTrackId: 702 } as never);
+    cached.set("a2", { key: "a2", type: "a", id: 2, albumId: 2, bandId: 12, title: "Title 2", artist: "Arc", trackCount: 2, tracks: [{ id: 801, title: "A", duration: 100, num: 1 }, { id: 802, title: "B", duration: 100, num: 2 }], artId: 102, label: "", releaseDate: 0, purchasable: true, featuredTrackId: 999 } as never);
+    await setup({ releases: [{ key: "a1", score: 1, neighbours: 1, shared: 1, item: item(1), reason: { form: "walk", fans: 1 } }, { key: "a2", score: 0.5, neighbours: 1, shared: 1, item: item(2), reason: { form: "walk", fans: 1 } }], fans: [] });
+    await waitFor(() => expect(buttons(/^play$/i).length).toBe(2));
+    buttons(/^play$/i)[0]!.click();
+    await waitFor(() => expect(plays.length).toBe(1));
+    expect(plays[0]![0]).toMatchObject({ key: "a1", featuredTrackId: 702 });
+    playingKey = "a1"; playingTrack = 702; viewChanged();
+    await waitFor(() => expect(announced).toContain("Starting on track 2"));
+    expect(plays[0]![1].find((c) => c.key === "a2")).toMatchObject({ featuredTrackId: 801 });
+  });
+  it("014 review: the announcement follows the track the player actually started on, and a resume of a paused card says nothing", async () => {
+    const tracks = [{ id: 701, title: "A", duration: 100, num: 1 }, { id: 702, title: "B", duration: 100, num: 2 }];
+    cached.set("a1", { key: "a1", type: "a", id: 1, albumId: 1, bandId: 11, title: "Title 1", artist: "Arc", trackCount: 2, tracks, artId: 101, label: "", releaseDate: 0, purchasable: true, featuredTrackId: 702 } as never);
+    await setup({ releases: [{ key: "a1", score: 1, neighbours: 1, shared: 1, item: item(1), reason: { form: "walk", fans: 1 } }], fans: [] });
+    await waitFor(() => expect(buttons(/^play$/i).length).toBe(1));
+    // The fresh release call named another track than the cache: the player started on track 1, nothing is said.
+    buttons(/^play$/i)[0]!.click();
+    playingKey = "a1"; playingTrack = 701; viewChanged();
+    await waitFor(() => expect(plays.length).toBe(1));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(announced.some((a) => a.startsWith("Starting on track"))).toBe(false);
+    // Paused on track 2 (played from its row), then the card's Play: a resume, not a start.
+    playingKey = undefined; viewChanged();
+    (deps as RecommendDeps).current = () => ({ storyKey: "a1", trackId: 702, albumId: 1 });
+    handle!.stop(); handle = startRecommend(deps);
+    await waitFor(() => expect(buttons(/^play$/i).length).toBe(1));
+    buttons(/^play$/i)[0]!.click();
+    await waitFor(() => expect(plays.length).toBe(2));
+    playingKey = "a1"; playingTrack = 702; viewChanged();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(announced.some((a) => a.startsWith("Starting on track"))).toBe(false);
+  });
+  it("014 review: Play on a card the per-visit release cap left unasked says the cap, not \"Loading the tracks\"", async () => {
+    await setup({ releases: Array.from({ length: 140 }, (_, i) => rel(i + 1)), fans: [] });
+    for (let k = 0; k < 6; k++) { sentinelCb!(); await new Promise((r) => setTimeout(r, 10)); }
+    await waitFor(() => expect(releasesAsked.length).toBe(120));
+    const plays140 = buttons(/^play$/i);
+    plays140[plays140.length - 1]!.click();
+    expect(announced).toContain("Bandpass has asked Bandcamp for as many releases as it will this visit");
+    expect(announced).not.toContain("Loading the tracks");
+  });
+  it("014 AC-3: each drawn release card is sent once with its position, time, origin and the Build's time; the next page sends the next cards", async () => {
+    const sent: unknown[][] = [];
+    (deps as RecommendDeps).impressions = (rows) => { sent.push(...rows); };
+    await setup({ releases: Array.from({ length: 30 }, (_, i) => rel(i + 1)), fans: [] });
+    await waitFor(() => expect(sent.length).toBe(20));
+    const built = NOW - 7_200_000;
+    expect(sent[0]).toEqual(["a1", 0, NOW, `albums@${MODEL_VERSION}`, built]);
+    expect(sent[19]).toEqual(["a20", 19, NOW, `albums@${MODEL_VERSION}`, built]);
+    handle!.rail().onFilter("albumsOnly", true);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(sent.length).toBe(20);
+    sentinelCb!();
+    await waitFor(() => expect(sent.length).toBe(30));
+    expect(sent[29]).toEqual(["a30", 29, NOW, `albums@${MODEL_VERSION}`, built]);
   });
   it("T2: a fan's line counts your labels and bands they buy from, a zero term dropped, the collection size after; 009's line stands without them", async () => {
     await setup({ fans: [

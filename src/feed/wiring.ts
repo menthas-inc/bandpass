@@ -384,7 +384,7 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
       // A wishlist press on a recommendation card reaches the bar's heart when that release plays (2026-09-10 night).
       wishlist: async (item, on) => { const r = await setWishlistedItem(item, on, doc); if (r.ok) noteWishlisted(`${item.itemType}${item.itemId}`, on); return r; },
       follow: (target, on) => setFanFollowed(target, on, doc),
-      client: graphClient,
+      client: graphClient, impressions: (rows) => graphClient.impressions(fanId, rows),
       announce: (text) => { recAnnounce = { text, at: Date.now() }; rail?.refresh(); },
       onRailChange: () => { rail?.refresh(); receipt?.refresh(); },
       collecting: collectProgress, onCollecting: onCollectProgress,

@@ -3,7 +3,7 @@
 // its place in a closed root, twenty cards a page as the person scrolls, releases and people
 // interleaved, every card with the accent's edge. The rail's tabs, controls and footer action
 // come from here and the feed wiring composes them by tab. Errors stay inside (BP-1).
-import { FANS_ORIGIN, originOf } from "./metrics";
+import { FANS_ORIGIN, NEW_TO_ME_ORIGIN, originOf, type Impression } from "./metrics";
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
@@ -12,7 +12,7 @@ import { ago, RecommendFeed, type RecCardProps, type FanCardProps, type Recommen
 import { registerFonts } from "../fonts";
 import { findStoriesHeader, findStoryList, HOST_STORY_COLUMN_WIDTH, type StoryCard } from "../host/feed";
 import { avatarUrl, fanUrl, type FanFollowOutcome, type FanFollowTarget } from "../host/fan";
-import { bandUrl, tagUrl, type Release } from "../host/release";
+import { bandUrl, tagUrl, type Release, type ReleaseTrack } from "../host/release";
 import type { SupporterThumb } from "../feed/supportersPreview";
 import type { Result } from "../host/http";
 import type { WishlistItem } from "../host/wishlist";
@@ -74,6 +74,8 @@ export interface RecommendDeps {
   seen(): Promise<Seen>; onSeenChanged(cb: (s: Seen) => void): () => void;
   /** 011: the person has heard this release (the play-only record); `onHeardChange` fires when it changes. */
   heard?(key: string): boolean; onHeardChange?(cb: () => void): () => void;
+  /** 014 AC-3: the cards drawn, for the worker's impressions log. */
+  impressions?(rows: Impression[]): void;
   /** An IntersectionObserver factory, for tests. */
   observe?(el: Element, cb: () => void): () => void;
 }
@@ -124,6 +126,15 @@ export function reasonText(r: { form: "band" | "label"; name: string; fans: numb
 }
 export function reasonFor(neighbours: number, shared: number): string { return `${neighbours} ${neighbours === 1 ? "fan who owns" : "fans who own"} ${shared} of yours`; }
 
+/** 014 AC-10: the track an album card starts on: of its playable tracks the person does not own, the most fans' own buys, then Bandcamp's
+    featured track, then the lowest number; with every playable track owned, the featured track, then the lowest number. */
+export function leadTrack(rel: Pick<Release, "tracks" | "featuredTrackId">, buyers: ReadonlyArray<readonly [number, number]> | undefined, owned: ReadonlySet<string>): ReleaseTrack | undefined {
+  const playable = rel.tracks.filter((t) => t.streamable !== false);
+  const open = playable.filter((t) => !owned.has(`t${t.id}`));
+  const n = new Map(open.length ? buyers ?? [] : []); const f = rel.featuredTrackId;
+  return [...(open.length ? open : playable)].sort((a, b) => (n.get(b.id) ?? 0) - (n.get(a.id) ?? 0) || Number(b.id === f) - Number(a.id === f) || a.num - b.num)[0] ?? rel.tracks[0];
+}
+
 export function startRecommend(d: RecommendDeps): RecommendHandle {
   const now = d.now ?? Date.now;
   const observe = d.observe ?? defaultObserve;
@@ -151,6 +162,15 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   let page = 1; let pendingFanPlay: number | null = null;
   // Optimistic play (fix 2026-09-10): the pressed card reads Pause at once, until the view confirms it, three seconds pass, or Pause is pressed.
   let pendingPlay: { key: string; timer: ReturnType<typeof setTimeout> } | null = null;
+  /** 014: the card just started fresh; its first track is said once the player reports it (the cache's lead can differ from the fresh release call). */
+  let startNote: string | null = null;
+  /** The lead track is not where a listener expects an album to start: said aloud (the playing row lights for the eye). */
+  const sayStart = () => {
+    const cur = d.playing(); if (!startNote || !cur || !playsCard(cur, startNote)) return;
+    const rel = releases.get(startNote); startNote = null;
+    const t = rel?.tracks.find((x) => x.id === cur.trackId);
+    if (t && t.id !== rel!.tracks[0]?.id) announce(`Starting on track ${t.num}`);
+  };
   let announceTick = false; let genTimer: ReturnType<typeof setTimeout> | null = null;
   let host: HTMLElement | null = null; let root: Root | null = null; let shadow: ShadowRoot | null = null; let removeFonts: () => void = () => undefined;
   let hidden: { list: HTMLElement; display: string | null; heading: HTMLElement | null; headingDisplay: string | null } | null = null;
@@ -166,20 +186,26 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   // One detached element per key: the run finds the pressed card by its element, so every card needs its own (2026-09-10 night: one shared element put the cursor on the last card and Next had nowhere to go).
   const identities = new Map<string, HTMLElement>();
   const identityOf = (key: string): HTMLElement => { let el = identities.get(key); if (!el) { el = d.doc.createElement("div"); identities.set(key, el); } return el; };
-  const cardOf = (key: string, i: { type: "a" | "t"; id: number; bandId: number; artId: number; title: string; artist: string }): StoryCard => {
+  /** `lead` (014): a recommendation card starts on its lead track; a fan card's row on track 1, as before. */
+  const cardOf = (key: string, i: { type: "a" | "t"; id: number; bandId: number; artId: number; title: string; artist: string }, lead?: { trackBuyers?: Array<[number, number]> }): StoryCard => {
     const rel = releases.get(key);
-    return { li: identityOf(key), key, type: i.type, tralbumId: i.id, bandId: i.bandId, art: null, storyType: "", fanId: 0, fanName: "", fanImage: null, supportedBy: null, supportedByHeader: null, playButton: null, featuredTrackId: rel?.tracks[0]?.id ?? 0, collect: null, collectList: null, itemUrl: null, title: i.title || rel?.title || "", artist: i.artist || rel?.artist || "", artId: i.artId };
+    const first = rel ? (lead ? leadTrack(rel, lead.trackBuyers, owned) : rel.tracks[0]) : undefined;
+    return { li: identityOf(key), key, type: i.type, tralbumId: i.id, bandId: i.bandId, art: null, storyType: "", fanId: 0, fanName: "", fanImage: null, supportedBy: null, supportedByHeader: null, playButton: null, featuredTrackId: first?.id ?? 0, collect: null, collectList: null, itemUrl: null, title: i.title || rel?.title || "", artist: i.artist || rel?.artist || "", artId: i.artId };
   };
   const passes = (r: Rel): boolean => {
     if (!r.item || negatives.items.includes(r.key)) return false;
     // The playing card stays until play moves on, as the feed's rule (the person, 2026-10-07); the playing-change listener re-renders.
     if (ui.unheard && seen[r.key] !== undefined && !isPlaying(r.key)) return false;
     if (ui.albumsOnly && r.item.type !== "a") return false;
+    // On the Build's own New to me list too: the follows (and bands bought since the Build) are only known here.
     if (ui.newToMe && !newToMe(r)) return false;
     if (ui.purchasable) { const rel = releases.get(r.key); if (rel && rel.purchasable === false) return false; }
     return true;
   };
-  const visibleReleases = () => (record?.releases ?? []).filter(passes);
+  /** 014 AC-8: with Albums, New to me draws the Build's own walk list; a record from before it has none and the chip filters. */
+  const ownNewList = () => Boolean(ui.newToMe && record?.settings.what === "albums" && record.newToMe);
+  const listed = (): Rel[] => (ownNewList() ? record!.newToMe! : record?.releases ?? []);
+  const visibleReleases = () => listed().filter(passes);
   const visibleFans = () => (record?.fans ?? []).filter((f) => !negatives.fans.includes(f.fanId));
   /** Releases and people interleaved: a person after every fourth release, while both last. */
   const mixed = (): Array<{ kind: "release"; r: Rel } | { kind: "fan"; f: Fan }> => {
@@ -191,9 +217,9 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     }
     return out;
   };
-  const cards = (): StoryCard[] => visibleReleases().map((r) => cardOf(r.key, r.item!));
+  const cards = (): StoryCard[] => visibleReleases().map((r) => cardOf(r.key, r.item!, r));
   /** 012: the source the release cards came from, as the record says. */
-  const releaseOrigin = (): string => originOf(record?.settings.what ?? "albums");
+  const releaseOrigin = (): string => (ownNewList() ? NEW_TO_ME_ORIGIN : originOf(record?.settings.what ?? "albums"));
   const clearPending = () => { if (!pendingPlay) return; clearTimeout(pendingPlay.timer); pendingPlay = null; };
   const markPending = (key: string) => { clearPending(); pendingPlay = { key, timer: setTimeout(() => { pendingPlay = null; render(); }, 3_000) }; };
   /** Whether a card reads Pause: the pending one while a press waits on the player, else what the view plays. */
@@ -232,7 +258,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
 
   const wishItem = (r: Rel): WishlistItem | null => (r.item ? { fanId: d.fanId, itemId: r.item.id, itemType: r.item.type, bandId: r.item.bandId } : null);
   const releaseCard = (r: Rel): RecCardProps => {
-    const i = r.item!; const rel = releases.get(r.key); const card = cardOf(r.key, i);
+    const i = r.item!; const rel = releases.get(r.key); const card = cardOf(r.key, i, r);
     const askedAt = asked.get(r.key); const failed = !rel && askedAt !== undefined && now() - askedAt > 10 * 60_000;
     const thumbs = d.thumbsOf(r.key)?.map((t) => ({ url: avatarUrl(t.imageId) ?? null, href: t.slug ? fanUrl(t.slug) : null, name: t.name }));
     const follow = i.bandId ? { on: bandFollows.get(i.bandId) ?? d.bandFollowed(i.bandId), busy: bandBusy.has(i.bandId), onToggle: (on: boolean) => { if (bandBusy.has(i.bandId)) return; bandBusy.add(i.bandId); render(); void d.followBand(i.bandId, on).then((res) => { if (res !== null) bandFollows.set(i.bandId, res); else announce(on ? "Could not follow this artist" : "Could not unfollow this artist"); }).catch(() => undefined).finally(() => { bandBusy.delete(i.bandId); render(); }); } } : undefined;
@@ -260,7 +286,16 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
       ...(thumbs ? { thumbs } : {}), ...(tags ? { tags } : {}), ...(track ? { track } : {}), ...(rel?.bandImageId ? { avatarUrl: avatarUrl(rel.bandImageId) ?? null } : {}), ...(follow ? { follow } : {}), askPrice: !(settings?.buyAtMinimum ?? true) && !rel?.setPrice,
       playing: isPlaying(r.key), paused, heard: d.heard?.(r.key) ?? false, wishlisted: wishlisted.has(r.key), wishlistBusy: wishBusy.has(r.key),
       extras,
-      onPlay: () => { if (!isPlaying(r.key) && !rel) { askReleases(); announce("Loading the tracks"); return; } pressPlay(r.key, () => { void d.play(card, cards(), releaseOrigin()).catch(() => undefined); }); },
+      onPlay: () => {
+        if (!isPlaying(r.key) && !rel) {
+          // The per-visit cap left this one unasked: nothing would load, so say why (the card's own note reads "Tracks load when played").
+          if (!asked.has(r.key) && asked.size >= 120) { announce("Bandpass has asked Bandcamp for as many releases as it will this visit"); return; }
+          askReleases(); announce("Loading the tracks"); return;
+        }
+        // 014: a fresh start (not a resume of the card the player holds) is said aloud once the player names its track.
+        startNote = !isPlaying(r.key) && !playsCard(d.current?.() ?? d.playing(), r.key) ? r.key : null;
+        pressPlay(r.key, () => { void d.play(card, cards(), releaseOrigin()).catch(() => undefined); });
+      },
       onWishlist: (on) => { const item = wishItem(r); if (!item || wishBusy.has(r.key)) return; wishBusy.add(r.key); render(); void d.wishlist(item, on).then((res) => { if (res.ok) { if (on) wishlisted.add(r.key); else wishlisted.delete(r.key); } else announce("Could not change the wishlist. Try again"); }).catch(() => undefined).finally(() => { wishBusy.delete(r.key); render(); }); },
       onNotForMe: () => { void notForMe({ item: r.key }); },
     };
@@ -449,12 +484,27 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   };
   /** The page could not take our feed (no story list, a render that threw): back to the Feed tab, said aloud, rather than a moss rail over Bandcamp's stories (UX review 2026-09-10 night). */
   const fallBack = () => { if (ui.tab !== "recs") return; ui = { ...ui, tab: "feed" }; void writeUi(d.fanId, ui).catch(() => undefined); announce("Recommendations could not draw on this page"); d.onRailChange(); };
+  /** 014 AC-3: each release card drawn, once per Build, origin, key and position (0-based, among the releases as drawn). */
+  const shownLogged = new Set<string>();
+  const logShown = () => {
+    if (!d.impressions || !record) return;
+    const origin = releaseOrigin(); const at = now(); const rows: Impression[] = [];
+    let pos = 0;
+    for (const it of shownItems()) {
+      if (it.kind !== "release") continue;
+      const id = `${record.generatedAt}|${origin}|${it.r.key}|${pos}`;
+      if (!shownLogged.has(id)) { shownLogged.add(id); rows.push([it.r.key, pos, at, origin, record.generatedAt]); }
+      pos++;
+    }
+    for (let k = 0; k < rows.length; k += 200) d.impressions(rows.slice(k, k + 200));
+  };
   const render = () => {
     if (stopped) return;
     try {
       if (!recsActive()) { if (host) detach(); d.onRailChange(); return; }
       if (!host && !attach()) { fallBack(); return; }
       flushSync(() => root!.render(createElement(RecommendFeed, feedProps())));
+      logShown();
       d.onRailChange();
     } catch (e) { debug(`render failed: ${(e as Error).name}`); try { detach(); } catch { /* nothing left */ } fallBack(); }
   };
@@ -470,7 +520,9 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   const rail = (): RailSlice => {
     const active = recsActive();
     const all = active ? mixed() : [];
-    const count = (pred: (r: Rel) => boolean) => (record?.releases ?? []).filter((r) => r.item && !negatives.items.includes(r.key) && pred(r)).length;
+    const count = (pred: (r: Rel) => boolean, list = listed()) => list.filter((r) => r.item && !negatives.items.includes(r.key) && pred(r)).length;
+    // 014: the chip counts what it would draw: the Build's own list under Albums.
+    const newList = record?.settings.what === "albums" && record.newToMe ? record.newToMe : record?.releases ?? [];
     return {
       // The tabs appear once the stored tab and the feed are read, so a switch never races the first load.
       tabs: on() && loaded ? { active: ui.tab, onSwitch: (tab) => { if (tab === ui.tab) return; setUi({ tab }); announce(tab === "recs" ? "Recommendations" : "Bandcamp's feed"); if (tab === "recs") { refreshDriver(); refreshStatus(); readCounts(); if (stale()) build(); } } } : null,
@@ -483,10 +535,10 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
       ...(active && undo ? { undo: { label: undo.label, onUndo: () => { void undo?.run(); } } } : {}),
       ...(active && genState === "running" ? { scanning: { label: "Building", done: progress?.done ?? 0, of: progress?.of ?? 1 } } : {}),
       onApply: build, onCancel: () => d.client.cancel(), onReset: () => { panelSettings = DEFAULT_SETTINGS; setUi({ unheard: false, purchasable: false, albumsOnly: false, newToMe: false }); },
-      filters: active ? [{ id: "purchasable", label: "Purchasable", count: count((r) => releases.get(r.key)?.purchasable !== false), on: ui.purchasable }, { id: "albumsOnly", label: "Albums only", count: count((r) => r.item!.type === "a"), on: ui.albumsOnly }, { id: "newToMe", label: "New to me", count: count(newToMe), on: ui.newToMe ?? false }] : [],
+      filters: active ? [{ id: "purchasable", label: "Purchasable", count: count((r) => releases.get(r.key)?.purchasable !== false), on: ui.purchasable }, { id: "albumsOnly", label: "Albums only", count: count((r) => r.item!.type === "a"), on: ui.albumsOnly }, { id: "newToMe", label: "New to me", count: count(newToMe, newList), on: ui.newToMe ?? false }] : [],
       onFilter: (id, on) => { if (id === "purchasable" || id === "albumsOnly" || id === "newToMe") setUi({ [id]: on }); },
       newOnly: ui.unheard, newCount: count((r) => seen[r.key] === undefined), onNewOnly: (on) => setUi({ unheard: on }),
-      shown: all.length, total: (record?.releases.filter((r) => r.item).length ?? 0) + (record?.fans.length ?? 0), dirty: dirty(),
+      shown: all.length, total: listed().filter((r) => r.item).length + (record?.fans.length ?? 0), dirty: dirty(),
     };
   };
 
@@ -533,7 +585,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   { const t = setInterval(() => { if (recsActive()) refreshStatus(); }, 3_000); cleanups.push(() => clearInterval(t)); }
   cleanups.push(d.onSeenChanged((s) => { seen = s; render(); }));
   if (d.onHeardChange) cleanups.push(d.onHeardChange(() => render()));
-  if (d.onPlayingChange) cleanups.push(d.onPlayingChange(() => { if (pendingPlay && playsCard(d.playing(), pendingPlay.key)) clearPending(); render(); }));
+  if (d.onPlayingChange) cleanups.push(d.onPlayingChange(() => { if (pendingPlay && playsCard(d.playing(), pendingPlay.key)) clearPending(); sayStart(); render(); }));
   if (d.onReleasesChanged) cleanups.push(d.onReleasesChanged(() => { void loadReleases(); }));
   cleanups.push(d.onThumbsChanged(() => render()));
   cleanups.push(onSettingsChanged((s) => { settings = s; if (!on() && ui.tab === "recs") ui = { ...ui, tab: "feed" }; render(); }));

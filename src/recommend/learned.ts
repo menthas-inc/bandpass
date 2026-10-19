@@ -32,6 +32,12 @@ const CLOSE = 3;
 /** Taste at serving: added to the score per unit of ln popularity (Familiar, Balanced, Adventurous). */
 const TASTE_SHIFT = [0.5, 0, -0.5] as const;
 const SALT = 0x9e3779b9;
+/** 014, from the research's final report: the walk at alpha 0.5 divided by the graph degree to beta; fused with 012 at k 10, the walk at half weight. */
+const RP3_ALPHA = 0.5;
+const FUSE_BETA = 0.25;
+const NEW_BETA = 0.2;
+const RRF_K = 10;
+const RRF_WALK = 0.5;
 
 export const FEATURES: Record<EntityKind, readonly string[]> = {
   albums: ["walk", "pop", "social", "ownBand", "nbBand", "ownLabel", "nbLabel", "ownGenre", "nbGenre"],
@@ -153,8 +159,8 @@ export interface Walk { p3: Float64Array; /** Mass on each fan after two steps; 
 /** Scratch arrays reused across cases: a walk resets only what it touched. */
 export interface Scratch { p3: Float64Array; acc: Float64Array; last: Walk | null }
 export const scratchFor = (g: Graph): Scratch => ({ p3: new Float64Array(g.ents.length), acc: new Float64Array(g.fanIds.length), last: null });
-/** Three steps from a history: to the fans who bought it (never `self`), to everything they bought. History entities are zeroed when `exclude`. */
-export function walkFrom(g: Graph, hist: number[], weights: number[] | null, self: number, exclude: boolean, scratch: Scratch = scratchFor(g)): Walk {
+/** Three steps from a history: to the fans who bought it (never `self`), to everything they bought, each step divided by the degree to `alpha`. History entities are zeroed when `exclude`. */
+export function walkFrom(g: Graph, hist: number[], weights: number[] | null, self: number, exclude: boolean, scratch: Scratch = scratchFor(g), alpha = 1): Walk {
   const { p3, acc } = scratch;
   if (scratch.last) { for (const e of scratch.last.touched) p3[e] = 0; for (const f of scratch.last.fans) acc[f] = 0; }
   const fans: number[] = [], touched: number[] = [];
@@ -164,10 +170,10 @@ export function walkFrom(g: Graph, hist: number[], weights: number[] | null, sel
   for (let i = 0; i < hist.length; i++) {
     const fs = g.entFans[hist[i]!]!; let others = 0; for (const f of fs) if (f !== self) others++;
     if (!others) continue;
-    const m = (weights?.[i] ?? 1) / (total * others);
+    const m = (weights?.[i] ?? 1) / (total * others ** alpha);
     for (const f of fs) { if (f === self) continue; if (acc[f] === 0) fans.push(f); acc[f]! += m; }
   }
-  for (const f of fans) { const es = g.fanEnts[f]!; const step = acc[f]! / es.length; for (const e of es) { if (p3[e] === 0) touched.push(e); p3[e]! += step; } }
+  for (const f of fans) { const es = g.fanEnts[f]!; const step = acc[f]! / es.length ** alpha; for (const e of es) { if (p3[e] === 0) touched.push(e); p3[e]! += step; } }
   if (exclude) for (const e of hist) p3[e] = 0;
   return walk;
 }
@@ -308,7 +314,19 @@ function train(cases: Array<{ rows: Rows; pos: number[]; weight: number }>, d: n
 /** Why an entity is there: the group of terms that carried its score, with the counts the card's line needs (the name is filled by the hub). */
 export type Why = { form: "band"; fans: number } | { form: "label"; fans: number } | { form: "walk"; fans: number } | { form: "tags"; items: number };
 export interface Ranked { key: string; ent: number; score: number; member: string; band: number; label: number; why: Why; /** Reached fans who bought it. */ fans: number }
-export interface Learned { ranked: Ranked[]; score: ModelScore | null; losses: number[]; graph: Graph; walk: Walk | null }
+export interface Learned {
+  ranked: Ranked[]; score: ModelScore | null; losses: number[]; graph: Graph; walk: Walk | null;
+  /** 014 (albums; empty for labels): the RP3 walk's order at the fusion's penalty, and New to me: the walk at its own penalty over bands the person never bought or wished. */
+  walkRanked: Ranked[]; newToMe: Ranked[];
+}
+
+/** 014: reciprocal rank fusion of 012's order and the walk's: 1/(k + rank) plus w/(k + rank), one term for an entity only one list holds; the first list's entry (its reason) wins. */
+export function fuse(own: Ranked[], walk: Ranked[], k = RRF_K, w = RRF_WALK): Ranked[] {
+  const out = new Map<number, Ranked>();
+  own.forEach((x, i) => out.set(x.ent, { ...x, score: 1 / (k + i) }));
+  walk.forEach((x, i) => { const v = w / (k + i); const was = out.get(x.ent); out.set(x.ent, was ? { ...was, score: was.score + v } : { ...x, score: v }); });
+  return [...out.values()].sort((a, b) => b.score - a.score || a.ent - b.ent);
+}
 
 /** Learns the weights on the train cases, scores the test cases, and ranks for the person under the settings. */
 export function learn(s: Snapshot, kind: EntityKind, o: { now: number; taste: 0 | 1 | 2; seed: "all" | "30d" | "90d"; graph?: Graph }): Learned {
@@ -346,6 +364,8 @@ export function learn(s: Snapshot, kind: EntityKind, o: { now: number; taste: 0 
   const exclude = new Set<number>();
   if (kind === "albums") { for (const [e] of all) exclude.add(e); const fold = entityOf(s, "albums"); for (const k of s.negatives.items) { const e = g.entIndex.get(fold(k) ?? k); if (e !== undefined) exclude.add(e); } }
   const rows = rowsFor(ctx, g.self, hist, weights, SERVE_CANDIDATES, exclude);
+  const rp = kind === "albums" ? walkFrom(g, hist, weights, g.self, true, scratchFor(g), RP3_ALPHA) : null;
+  let inWindow: (e: number) => boolean = () => true;
   const base = scoreRows(rows); const popAt = names.indexOf("pop");
   let order = rows.ents.map((e, i) => ({ e, v: base[i]! + TASTE_SHIFT[o.taste] * rows.x[i * d + popAt]!, i }));
   // Recent: only what reached fans bought, or what was released, inside the window.
@@ -353,12 +373,23 @@ export function learn(s: Snapshot, kind: EntityKind, o: { now: number; taste: 0 
     const month = (() => { const dt = new Date(o.now - window); return dt.getUTCFullYear() * 100 + dt.getUTCMonth() + 1; })();
     const ok = new Set<number>();
     for (const f of rows.walk.fans) { const es = g.fanEnts[f]!; for (let k = 0; k < g.pageLen[f]!; k++) { const m = g.pageMonth[f]![k]; if (m !== null && m !== undefined && m >= month) ok.add(es[k]!); } }
-    order = order.filter((x) => ok.has(x.e) || (g.released[x.e] !== null && g.released[x.e]! >= o.now - window));
+    inWindow = (e) => ok.has(e) || (g.released[e] !== null && g.released[e]! >= o.now - window);
+    order = order.filter((x) => inWindow(x.e));
   }
   order.sort((a, b) => b.v - a.v || a.e - b.e);
+  // 014: one RP3 walk from the same history, two penalties: the fusion's list, and New to me without the person's bands.
+  const walkOrder = (beta: number, keep: (e: number) => boolean): Array<{ e: number; v: number }> => {
+    if (!rp) return [];
+    const out: Array<{ e: number; v: number }> = [];
+    for (const e of rp.touched) { const p = rp.p3[e]!; if (p > 0 && !exclude.has(e) && inWindow(e) && keep(e)) out.push({ e, v: p / g.entFans[e]!.length ** beta }); }
+    return out.sort((a, b) => b.v - a.v || a.e - b.e).slice(0, SERVE_CANDIDATES);
+  };
+  const myBands = new Set<number>(); for (const [e] of all) if (g.band[e]) myBands.add(g.band[e]!);
+  const walkList = walkOrder(FUSE_BETA, () => true);
+  const newList = walkOrder(NEW_BETA, (e) => !myBands.has(g.band[e]!));
   // The reason: the group of terms contributing most; counts of reached fans by entity, band and label.
   const reached = rows.walk.fans;
-  const top = order.slice(0, 400);
+  const top = [...order.slice(0, 400), ...walkList.slice(0, 400), ...newList.slice(0, 400)];
   const want = new Set(top.map((x) => x.e)); const wantBand = new Set(top.map((x) => g.band[x.e]!)); const wantLabel = new Set(top.map((x) => g.label[x.e]!));
   const fansOn = new Map<number, number>(), fansBand = new Map<number, number>(), fansLabel = new Map<number, number>();
   for (const f of reached) {
@@ -368,6 +399,7 @@ export function learn(s: Snapshot, kind: EntityKind, o: { now: number; taste: 0 
   }
   const genreItems = new Map<number, number>(); for (const e of hist) { const gg = g.genre[e]!; if (gg) genreItems.set(gg, (genreItems.get(gg) ?? 0) + 1); }
   const groups: Record<string, Why["form"]> = { walk: "walk", social: "walk", own: "label", ownBand: "band", nbBand: "band", ownLabel: "label", nbLabel: "label", ownGenre: "tags", nbGenre: "tags" };
+  const asWalk = (x: { e: number; v: number }): Ranked => ({ key: g.ents[x.e]!, ent: x.e, score: x.v, member: g.member[x.e]!, band: g.band[x.e]!, label: g.label[x.e]!, why: { form: "walk", fans: fansOn.get(x.e) ?? 0 }, fans: fansOn.get(x.e) ?? 0 });
   const ranked: Ranked[] = order.map((x) => {
     const sum: Record<string, number> = {};
     for (let j = 0; j < d; j++) { const form = groups[names[j]!]; if (!form) continue; sum[form] = (sum[form] ?? 0) + t.w[j]! * ((rows.x[x.i * d + j]! - t.mu[j]!) / t.sd[j]!); }
@@ -376,5 +408,5 @@ export function learn(s: Snapshot, kind: EntityKind, o: { now: number; taste: 0 
     const why: Why = form === "band" ? { form, fans: fansBand.get(g.band[e]!) ?? 0 } : form === "label" ? { form, fans: kind === "labels" ? (fansOn.get(e) ?? 0) : (fansLabel.get(g.label[e]!) ?? 0) } : form === "tags" ? { form, items: genreItems.get(g.genre[e]!) ?? 0 } : { form: "walk", fans: fansOn.get(e) ?? 0 };
     return { key: g.ents[e]!, ent: e, score: x.v, member: g.member[e]!, band: g.band[e]!, label: g.label[e]!, why, fans: fansOn.get(e) ?? 0 };
   });
-  return { ranked, score, losses: t.losses, graph: g, walk: rows.walk };
+  return { ranked, score, losses: t.losses, graph: g, walk: rows.walk, walkRanked: walkList.map(asWalk), newToMe: newList.map(asWalk) };
 }

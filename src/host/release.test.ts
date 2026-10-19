@@ -74,6 +74,15 @@ describe("release projection", () => {
     expect(r.value.tracks[1]!.price).toBeUndefined();
     expect("streamable" in r.value.tracks[0]!).toBe(false);
   });
+  it("014: keeps an album's featured track id, the fixture's being its track 2; none for a single track, a null one, or none given", () => {
+    const r = projectRelease(td);
+    expect(r.ok && r.value.featuredTrackId).toBe(td.featured_track_id);
+    expect(r.ok && r.value.tracks.find((t) => t.id === td.featured_track_id)?.num).toBe(2);
+    for (const raw of [{ ...td, featured_track_id: null }, { ...td, featured_track_id: undefined }, { ...td, type: "t", featured_track_id: td.tracks[0].track_id }]) {
+      const x = projectRelease(raw);
+      expect(x.ok && "featuredTrackId" in x.value).toBe(false);
+    }
+  });
   it("rejects a record without tracks or with a bad id", () => {
     expect(projectRelease({ ...td, tracks: "nope" })).toEqual({ ok: false, failure: { kind: "shape" } });
     expect(projectRelease({ ...td, id: -1 })).toEqual({ ok: false, failure: { kind: "shape" } });
@@ -122,5 +131,10 @@ describe("release projection", () => {
     await fetchRelease("a", 429290614, 858549299);
     expect(String(spy.mock.calls[0]![0])).toBe("https://bandcamp.com/api/mobile/24/tralbum_details?band_id=858549299&tralbum_type=a&tralbum_id=429290614");
     expect(await fetchRelease("a", 1.5 as never, 7)).toEqual({ ok: false, failure: { kind: "shape" } });
+  });
+  it("014 review: a band id of 0 is refused before any call (Bandcamp answers band_id required)", async () => {
+    const spy = vi.spyOn(globalThis, "fetch").mockClear();
+    expect(await fetchRelease("a", 429290614, 0)).toEqual({ ok: false, failure: { kind: "shape" } });
+    expect(spy).not.toHaveBeenCalled();
   });
 });

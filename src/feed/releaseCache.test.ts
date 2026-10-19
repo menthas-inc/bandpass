@@ -14,6 +14,12 @@ describe("releaseCache", () => {
     expect((await getRelease("a1", 2_000))?.trackCount).toBe(3);
     expect(await getRelease("a1", 1_000 + SCHEDULER.releaseTtlMs + 1)).toBeNull();
   });
+  it("014: keeps the featured track id across a write and a read, at the same projection version (an entry without it is not stale)", async () => {
+    await putRelease({ ...rel(1), featuredTrackId: 2 }, 1_000);
+    const got = await getRelease("a1", 2_000);
+    expect(got?.featuredTrackId).toBe(2);
+    expect(got?.stale).toBeUndefined();
+  });
   it("treats a corrupt entry as a miss and never holds a url", async () => {
     await fakeBrowser.storage.local.set({ "release:a9": { writtenAt: 1, release: { key: "a9", tracks: "x" } } });
     expect(await getRelease("a9", 2)).toBeNull();

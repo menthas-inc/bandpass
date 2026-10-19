@@ -18,6 +18,8 @@ const ReleaseSchema = z.object({
   // The tags (009: the recommendation card's footer); absent on entries written before them.
   tags: z.optional(z.array(z.object({ name: Short, slug: z.string().check(z.maxLength(64)) })).check(z.maxLength(20))),
   bandImageId: z.optional(Id),
+  // 014: no projection bump: an entry without it leads with track 1 until its next refresh, rather than every entry refetched at once.
+  featuredTrackId: z.optional(Id),
   pageUrl: z.optional(z.string().check(z.maxLength(400), z.regex(/^https:\/\//))),
 });
 /**

@@ -2,7 +2,7 @@
 // the score and the serving, on small hand-built graphs and one planted world.
 import { describe, expect, it } from "vitest";
 import type { Snapshot } from "./model";
-import { buildGraph, learn, metrics, splitCases, walkFrom } from "./learned";
+import { buildGraph, fuse, learn, metrics, scratchFor, splitCases, walkFrom } from "./learned";
 
 const NOW = 1_792_000_000_000;
 const DAY = 86_400_000;
@@ -158,5 +158,60 @@ describe("L6: training rows come only from the candidate cut", () => {
   it("when every target is outside the cut no case has a positive, so the weights stay at the prior", () => {
     const r = learn(withPrivate(3, { owned: [], purchasedAt: {} }), "albums", { now: NOW, taste: 1, seed: "all" });
     expect(Object.fromEntries(r.score!.weights.map((x) => [x.name, x.w]))).toEqual({ walk: 1, pop: -0.2, social: 0.3, ownBand: 0.5, nbBand: 0.5, ownLabel: 0.3, nbLabel: 0.3, ownGenre: 0.2, nbGenre: 0.2 });
+  });
+});
+
+describe("014: the walk lists and the fused order", () => {
+  const r = (ent: number, why: "a" | "b") => ({ key: `a${ent}`, ent, score: 0, member: `a${ent}`, band: 0, label: 0, why: { form: "walk" as const, fans: why === "a" ? 1 : 2 }, fans: 0 });
+  it("fuse: 1/(10 + rank) from 012's order and 0.5/(10 + rank) from the walk's, one term for an album only one ranked; 012's reason wins where both have it", () => {
+    const out = fuse([r(0, "a"), r(1, "a")], [r(2, "b"), r(1, "b")]);
+    expect(out.map((x) => x.ent)).toEqual([1, 0, 2]);
+    expect(out[0]!.score).toBeCloseTo(1 / 11 + 0.5 / 11, 12);
+    expect(out[1]!.score).toBeCloseTo(1 / 10, 12);
+    expect(out[2]!.score).toBeCloseTo(0.5 / 10, 12);
+    expect(out[0]!.why).toEqual({ form: "walk", fans: 1 });
+  });
+  it("walkFrom at alpha 0.5 divides each step by the square root of the degree (RP3, the research's walk)", () => {
+    const s = empty({ owned: ["a10"], fans: [fan(2, ["a10", "a11"]), fan(3, ["a10", "a12", "a13", "a14"])] });
+    const g = buildGraph(s, "albums");
+    const w = walkFrom(g, [g.entIndex.get("a10")!], null, g.self, true, scratchFor(g), 0.5);
+    expect(w.p3[g.entIndex.get("a11")!]).toBeCloseTo(0.5, 12);
+    expect(w.p3[g.entIndex.get("a12")!]).toBeCloseTo(1 / (2 * Math.SQRT2), 12);
+    expect(w.p3[g.entIndex.get("a10")!]).toBe(0);
+  });
+  it("serving: the walk's list (penalty 0.25) and New to me (penalty 0.2, no album of a band the person has bought or wished), owned, wished and hidden albums never in either", () => {
+    // Two albums of one of the person's bands left unowned, so the walk reaches them and New to me must drop them.
+    const s0 = planted(); const s = { ...s0, owned: s0.owned.filter((k) => k !== "a12" && k !== "a13") };
+    const out = learn({ ...s, negatives: { items: [s.fans[0]!.items[0]!.key], fans: [] } }, "albums", { now: NOW, taste: 1, seed: "all" });
+    const g = out.graph;
+    const mine = new Set([...s.owned, ...s.wished, s.fans[0]!.items[0]!.key]);
+    const myBands = new Set([...g.selfTime.keys()].map((e) => g.band[e]!).filter(Boolean));
+    expect(out.walkRanked.length).toBeGreaterThan(20);
+    expect(out.newToMe.length).toBeGreaterThan(0);
+    for (const x of [...out.walkRanked, ...out.newToMe]) expect(mine.has(x.key)).toBe(false);
+    expect(out.newToMe.some((x) => myBands.has(x.band))).toBe(false);
+    expect(out.walkRanked.some((x) => myBands.has(x.band))).toBe(true);
+    // Each in its walk score's order, and the score is the walk's divided by the graph degree to the penalty.
+    const desc = (xs: Array<{ score: number }>) => xs.every((x, i) => i === 0 || xs[i - 1]!.score >= x.score);
+    expect(desc(out.walkRanked) && desc(out.newToMe)).toBe(true);
+    const hist = [...g.selfTime.keys()];
+    const w = walkFrom(g, hist, [...g.selfTime.values()].map((t) => (t === null ? 0.5 : 1)), g.self, true, scratchFor(g), 0.5);
+    const top = out.newToMe[0]!;
+    expect(top.score).toBeCloseTo(w.p3[top.ent]! / g.entFans[top.ent]!.length ** 0.2, 12);
+    expect(out.newToMe.every((x) => x.why.form === "walk")).toBe(true);
+  });
+  it("Seed's Recent window bounds both walk lists: only what reached fans bought inside it", () => {
+    const s0 = planted();
+    // Every purchase dated a year back except band 1004's albums.
+    const fans = s0.fans.map((f) => ({ ...f, items: f.items.map((i) => ({ ...i, month: s0.items[i.key]!.bandId === 1004 ? 202610 : 202510 })) }));
+    const out = learn({ ...s0, fans }, "albums", { now: NOW, taste: 1, seed: "30d" });
+    expect(out.walkRanked.length).toBeGreaterThan(0);
+    expect(out.walkRanked.every((x) => x.band === 1004)).toBe(true);
+    expect(out.newToMe.every((x) => x.band === 1004)).toBe(true);
+  });
+  it("labels: no walk lists", () => {
+    const out = learn(planted(), "labels", { now: NOW, taste: 1, seed: "all" });
+    expect(out.walkRanked).toEqual([]);
+    expect(out.newToMe).toEqual([]);
   });
 });

@@ -3,15 +3,17 @@
 // attributes each outcome to the latest play of the album before it. Ids, origins, counts and times only (BP-6).
 import { browser } from "wxt/browser";
 import * as z from "zod/mini";
-import type { GenerateSettings } from "../messages";
+import { ImpressionSchema, SlotSchema, StoryKey, type GenerateSettings } from "../messages";
 
 /** Bumped whenever a learned model changes, so the metrics compare versions. */
-export const MODEL_VERSION = "012.2";
+export const MODEL_VERSION = "014";
 /** The Fans source (010's closeness). */
 export const FANS_ORIGIN = "fans@010";
 /** Bandcamp's own feed, played through Bandpass: the baseline. */
 export const FEED_ORIGIN = "feed";
 export const originOf = (what: GenerateSettings["what"]): string => (what === "fans" ? FANS_ORIGIN : `${what}@${MODEL_VERSION}`);
+/** 014: New to me's own list under Albums (the walk), its plays and cards apart from the Albums list's. */
+export const NEW_TO_ME_ORIGIN = `newtome@${MODEL_VERSION}`;
 
 
 export type ActionKind = "wishlist" | "cart";
@@ -52,15 +54,52 @@ export function noteWishlist(fanId: number, wished: string[], now: number): Prom
   });
 }
 
+// ---- 014: the Build log and the impressions (the research's O0), each under its own `metrics:` key, written by the worker alone ----
+const BUILDS = (fanId: number) => `metrics:builds:${fanId}`;
+const IMPRESSIONS = (fanId: number) => `metrics:imp:${fanId}`;
+const BUILD_CAP = 30;
+const IMPRESSION_CAP = 5_000;
+const BuildSchema = z.object({ at: z.number(), version: z.string().check(z.maxLength(16)), what: z.union([z.literal("albums"), z.literal("labels")]), list: z.array(StoryKey).check(z.maxLength(200)), newToMe: z.optional(z.array(StoryKey).check(z.maxLength(200))), slots: z.array(SlotSchema).check(z.maxLength(10)) });
+export type Build = z.infer<typeof BuildSchema>;
+/** A drawn card: key, 0-based position, time, the list's origin, the Build's time. */
+export type Impression = z.infer<typeof ImpressionSchema>;
+const readList = async <T,>(key: string, row: z.ZodMiniType<T>): Promise<T[]> => {
+  try { const p = z.array(row).safeParse((await browser.storage.local.get(key))[key]); if (p.success) return p.data; } catch { /* none */ }
+  return [];
+};
+/** `merge` (impressions): what to keep of the stored rows and the new ones. */
+const append = <T,>(key: string, row: z.ZodMiniType<T>, rows: T[], cap: number, merge: (old: T[], rows: T[]) => T[] = (old, r) => [...old, ...r]): Promise<void> => {
+  chain = chain.then(async () => { await browser.storage.local.set({ [key]: merge(await readList(key, row), rows).slice(-cap) }); }).catch(() => undefined);
+  return chain;
+};
+/** The report's window: an impression older than it is never read again (BP-6). */
+const IMPRESSION_MAX_AGE = 30 * 24 * 3_600_000;
+export const readBuilds = (fanId: number): Promise<Build[]> => readList(BUILDS(fanId), BuildSchema);
+export const readImpressions = (fanId: number): Promise<Impression[]> => readList(IMPRESSIONS(fanId), ImpressionSchema);
+/** One Build of a release list; refused whole unless it is ids, positions and times only (BP-6). */
+export function noteBuild(fanId: number, b: Build): Promise<void> {
+  const p = BuildSchema.safeParse(b);
+  return p.success ? append(BUILDS(fanId), BuildSchema, [p.data], BUILD_CAP) : Promise.resolve();
+}
+/** Cards drawn; a malformed row is dropped, so is one already stored for its Build, origin, key and position (two open tabs), and anything past the report's window. */
+export function noteImpressions(fanId: number, rows: Impression[], now = Date.now()): Promise<void> {
+  const ok = rows.flatMap((r) => { const p = ImpressionSchema.safeParse(r); return p.success ? [p.data] : []; });
+  const id = ([key, pos, , origin, buildAt]: Impression) => `${buildAt}|${origin}|${key}|${pos}`;
+  return ok.length ? append(IMPRESSIONS(fanId), ImpressionSchema, ok, IMPRESSION_CAP, (old, fresh) => {
+    const seen = new Set(old.map(id)); const keep = (r: Impression) => r[2] >= now - IMPRESSION_MAX_AGE;
+    return [...old, ...fresh.filter((r) => { const k = id(r); if (seen.has(k)) return false; seen.add(k); return true; })].filter(keep);
+  }) : Promise.resolve();
+}
+
 export interface ListenIn { key: string; at: number; seconds: number; outcome: "ended" | "skipped"; origin?: string }
-export interface OriginRow { origin: string; albums: number; listenSeconds: number; fullListens: number; earlySkips: number; wishlisted: number; carted: number; bought: number }
+export interface OriginRow { origin: string; albums: number; listenSeconds: number; fullListens: number; earlySkips: number; wishlisted: number; carted: number; bought: number; /** 014: cards drawn from the list in the window. */ shown: number }
 const OUTCOME_HORIZON = 7 * 24 * 3_600_000;
 const PURCHASE_HORIZON = 30 * 24 * 3_600_000;
 /** A play under this many seconds, every time it was played, is an early skip. */
 const EARLY_SKIP_S = 30;
 /** Per origin, over plays inside the window: the albums played, listen seconds per album, the shares with a full listen, with only early
     skips, wishlisted, carted and bought after. An outcome goes to the latest play of its album before it (seven days, thirty for a purchase). */
-export function report(o: { now: number; windowMs: number; listens: ListenIn[]; actions: Action[]; purchases: Record<string, number>; albumOf: (key: string) => string }): OriginRow[] {
+export function report(o: { now: number; windowMs: number; listens: ListenIn[]; actions: Action[]; purchases: Record<string, number>; albumOf: (key: string) => string; impressions?: Impression[] }): OriginRow[] {
   type Unit = { seconds: number; ended: boolean; longest: number; wishlisted: boolean; carted: boolean; bought: boolean };
   const units = new Map<string, Map<string, Unit>>();
   const plays = new Map<string, Array<{ at: number; origin: string }>>();
@@ -79,11 +118,13 @@ export function report(o: { now: number; windowMs: number; listens: ListenIn[]; 
   };
   for (const [key, kind, at] of o.actions) { const u = unitAt(key, at, OUTCOME_HORIZON); if (u) { if (kind === "wishlist") u.wishlisted = true; else u.carted = true; } }
   for (const [key, at] of Object.entries(o.purchases)) { const u = unitAt(key, at, PURCHASE_HORIZON); if (u) u.bought = true; }
+  const shown = new Map<string, number>();
+  for (const [, , at, origin] of o.impressions ?? []) if (at >= o.now - o.windowMs && at <= o.now) { shown.set(origin, (shown.get(origin) ?? 0) + 1); if (!units.has(origin)) units.set(origin, new Map()); }
   const rows: OriginRow[] = [];
   for (const [origin, byAlbum] of units) {
     const us = [...byAlbum.values()]; const n = us.length;
-    const share = (f: (u: Unit) => boolean) => us.filter(f).length / n;
-    rows.push({ origin, albums: n, listenSeconds: us.reduce((t, u) => t + u.seconds, 0) / n, fullListens: share((u) => u.ended), earlySkips: share((u) => !u.ended && u.longest < EARLY_SKIP_S), wishlisted: share((u) => u.wishlisted), carted: share((u) => u.carted), bought: share((u) => u.bought) });
+    const share = (f: (u: Unit) => boolean) => (n ? us.filter(f).length / n : 0);
+    rows.push({ origin, albums: n, listenSeconds: n ? us.reduce((t, u) => t + u.seconds, 0) / n : 0, fullListens: share((u) => u.ended), earlySkips: share((u) => !u.ended && u.longest < EARLY_SKIP_S), wishlisted: share((u) => u.wishlisted), carted: share((u) => u.carted), bought: share((u) => u.bought), shown: shown.get(origin) ?? 0 });
   }
   return rows.sort((a, b) => (a.origin === "other" ? 1 : 0) - (b.origin === "other" ? 1 : 0) || (a.origin < b.origin ? -1 : a.origin > b.origin ? 1 : 0));
 }

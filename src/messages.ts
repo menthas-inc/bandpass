@@ -175,8 +175,18 @@ const MetricSchema = z.object({ cases: Id, recall20: z.number(), recall100: z.nu
 /** 012: the learned model's score: the test fans, the closest of them, the person (trained on), the training cases, the weights. */
 export const ModelScoreSchema = z.object({ model: z.union([z.literal("albums"), z.literal("labels")]), test: MetricSchema, close: z.nullable(MetricSchema), person: z.nullable(MetricSchema), train: Id, weights: z.array(z.object({ name: z.string().check(z.maxLength(20)), w: z.number() })).check(z.maxLength(16)) });
 export type ModelScore = z.infer<typeof ModelScoreSchema>;
+/** 014: an album's tracks with the fans in the graph who bought them on their own, most first. */
+export const TrackBuyersSchema = z.array(z.tuple([Id, Id])).check(z.maxLength(5));
+const ReleaseRecSchema = z.object({ key: StoryKey, score: z.number(), neighbours: Id, shared: Id, bandId: z.optional(Id), reason: z.optional(ReasonSchema), /** 012: a track to draw an album by when the album itself was never seen. */ via: z.optional(StoryKey), /** 014 */ trackBuyers: z.optional(TrackBuyersSchema) });
+/** 014: a randomised slot: at `pos`, a coin (1: 012's album, 0: the fused order's) chose `shown` over `other`. */
+export const SlotSchema = z.object({ pos: Id.check(z.maximum(1_000)), shown: StoryKey, other: StoryKey, coin: z.union([z.literal(0), z.literal(1)]) });
+/** 014: a drawn card: key, 0-based position, time, the list's origin, the Build's time. */
+export const ImpressionSchema = z.tuple([StoryKey, Id.check(z.maximum(1_000)), z.number(), Origin, z.number()]);
 export const GenerateResultSchema = z.object({
-  releases: z.array(z.object({ key: StoryKey, score: z.number(), neighbours: Id, shared: Id, bandId: z.optional(Id), reason: z.optional(ReasonSchema), /** 012: a track to draw an album by when the album itself was never seen. */ via: z.optional(StoryKey) })).check(z.maxLength(200)),
+  releases: z.array(ReleaseRecSchema).check(z.maxLength(200)),
+  /** 014: New to me's own list (Albums). */
+  newToMe: z.optional(z.array(ReleaseRecSchema).check(z.maxLength(200))),
+  slots: z.optional(z.array(SlotSchema).check(z.maxLength(10))),
   fans: z.array(z.object({ fanId: Id, slug: z.optional(Slug), score: z.number(), shared: Id, total: z.optional(Id), unowned: Id, /** The fan's page items, for the person card's run. */ items: z.array(StoryKey).check(z.maxLength(20)), labels: z.optional(Id), bands: z.optional(Id) })).check(z.maxLength(100)),
   score: z.nullable(ModelScoreSchema),
   graph: z.object({ fans: Id, items: Id }),
@@ -206,6 +216,8 @@ export const FeedToWorker = z.discriminatedUnion("type", [
   z.object({ type: z.literal("generate"), fanId: Id, settings: GenerateSettingsSchema, /** 010: the bands the person follows as the page knows them. */ followedBands: z.optional(z.array(Id).check(z.maxLength(5_000))) }),
   z.object({ type: z.literal("cancelGenerate") }),
   z.object({ type: z.literal("forget") }),
+  /** 014: the cards a feed tab drew, for the worker to log (one writer for the metrics). */
+  z.object({ type: z.literal("impressions"), fanId: Id, rows: z.array(ImpressionSchema).check(z.maxLength(200)) }),
   /** 009: a content script cannot open the options page itself; the worker does. */
   z.object({ type: z.literal("openOptions") }),
 ]);

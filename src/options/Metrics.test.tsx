@@ -17,6 +17,7 @@ describe("options: per-algorithm metrics (012)", () => {
     expect(originLabel("fans@010")).toBe("Fans 010");
     expect(originLabel("feed")).toBe("Bandcamp feed");
     expect(originLabel("other")).toBe("Elsewhere");
+    expect(originLabel("newtome@014")).toBe("New to me 014");
   });
   it("reads the listen log, the action log and the person's purchases, folding a track into its album", async () => {
     const now = 40 * D;
@@ -24,15 +25,15 @@ describe("options: per-algorithm metrics (012)", () => {
     await s.putItems([{ key: "t11", type: "t", id: 11, bandId: 1, artId: 1, title: "x", artist: "y", supporters: 0, seenAt: 1, albumId: 1 }]);
     await s.putListen({ key: "a1", at: 20 * D, seconds: 200, outcome: "ended", origin: "albums@012.1" }, { cap: 100, maxAgeMs: 1e12 });
     s.close();
-    await fakeBrowser.storage.local.set({ "collection:9": { writtenAt: now, owned: ["t11"], wishlisted: [], following: [], purchasedAt: { t11: 22 * D } }, "metrics:9": { v: 1, actions: [["a1", "cart", 21 * D]] } });
+    await fakeBrowser.storage.local.set({ "collection:9": { writtenAt: now, owned: ["t11"], wishlisted: [], following: [], purchasedAt: { t11: 22 * D } }, "metrics:9": { v: 1, actions: [["a1", "cart", 21 * D]] }, "metrics:imp:9": [["a1", 0, 20 * D, "albums@012.1", 1], ["a2", 1, 20 * D, "albums@012.1", 1]] });
     const rows = await readReport(now);
-    expect(rows).toEqual([{ origin: "albums@012.1", albums: 1, listenSeconds: 200, fullListens: 1, earlySkips: 0, wishlisted: 0, carted: 1, bought: 1 }]);
+    expect(rows).toEqual([{ origin: "albums@012.1", albums: 1, listenSeconds: 200, fullListens: 1, earlySkips: 0, wishlisted: 0, carted: 1, bought: 1, shown: 2 }]);
   });
   it("draws a row per origin with its rates, and says so when nothing was played from a list", async () => {
-    const row = { origin: "albums@012.1", albums: 12, listenSeconds: 155, fullListens: 0.25, earlySkips: 0.5, wishlisted: 1 / 12, carted: 0, bought: 0 };
+    const row = { origin: "albums@012.1", albums: 12, listenSeconds: 155, fullListens: 0.25, earlySkips: 0.5, wishlisted: 1 / 12, carted: 0, bought: 0, shown: 240 };
     render(<MetricsSection load={async () => [row]} />);
     await waitFor(() => expect(screen.getByText("Albums 012.1")).toBeTruthy());
-    for (const t of ["12", "2m 35s", "25 %", "50 %", "8 %"]) expect(screen.getAllByText(t).length).toBeGreaterThan(0);
+    for (const t of ["12", "2m 35s", "25 %", "50 %", "8 %", "240", "Shown"]) expect(screen.getAllByText(t).length).toBeGreaterThan(0);
     cleanup();
     render(<MetricsSection load={async () => []} />);
     await waitFor(() => expect(screen.getByText(/Nothing played from a list in the last 30 days yet/)).toBeTruthy());

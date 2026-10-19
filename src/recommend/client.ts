@@ -3,6 +3,7 @@
 // to one subscriber. Reads time out to null so a dead worker never hangs the pass.
 import { browser } from "wxt/browser";
 import { PORT_FEED, WorkerToFeed, type FeedToWorker, type GenerateSettings } from "../messages";
+import type { Impression } from "./metrics";
 
 export interface PortLike { postMessage(m: unknown): void; onMessage: { addListener(cb: (m: unknown) => void): void }; onDisconnect: { addListener(cb: () => void): void }; disconnect(): void }
 type Answer = Extract<WorkerToFeed, { type: "graph" }>;
@@ -48,6 +49,8 @@ export class GraphClient {
   async write(m: Omit<Extract<FeedToWorker, { type: "graphWrite" }>, "type">): Promise<void> { this.send({ type: "graphWrite", ...m }); }
   generate(fanId: number, settings: GenerateSettings, followedBands?: number[]): void { this.send({ type: "generate", fanId, settings, ...(followedBands?.length ? { followedBands } : {}) }); }
   cancel(): void { this.send({ type: "cancelGenerate" }); }
+  /** 014: the cards drawn, for the worker's impressions log. */
+  impressions(fanId: number, rows: Impression[]): void { this.send({ type: "impressions", fanId, rows }); }
   /** The worker opens the options page; a content script cannot (009). */
   openOptions(): void { this.send({ type: "openOptions" }); }
   forget(): Promise<number> { return new Promise((resolve) => { this.forgetWaiting = resolve; if (!this.send({ type: "forget" })) resolve(0); }); }
