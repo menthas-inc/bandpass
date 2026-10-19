@@ -70,7 +70,7 @@ function buildGraph() {
   if (graphBuild.running) return;
   Object.assign(graphBuild, { running: true, startedAt: Date.now(), finishedAt: null, exit: null, tail: [] });
   // The extract runs on the host: a container cannot read the live SQLite file safely (graph/extract.py).
-  const child = spawn("sh", ["-c", "python3 graph/extract.py && bin/py graph/build.py && node graph/layout.mjs"], { cwd: ML });
+  const child = spawn("sh", ["-c", "python3 graph/extract.py && bin/py graph/build.py && node graph/layout.mjs && bin/py graph/scenes_layer.py"], { cwd: ML });
   const keep = (d) => { graphBuild.tail.push(...String(d).split("\n").filter(Boolean)); graphBuild.tail = graphBuild.tail.slice(-12); };
   child.stdout.on("data", keep); child.stderr.on("data", keep);
   child.on("close", (code) => Object.assign(graphBuild, { running: false, finishedAt: Date.now(), exit: code }));
@@ -86,6 +86,8 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "GET" && p === "/api/graph") { const f = path.join(DATA, "graph", "graph.json"); return fs.existsSync(f) ? send(res, 200, fs.readFileSync(f), "application/json; charset=utf-8") : send(res, 404, { error: "no graph yet" }); }
     // The local recommendations (ml/local/recs.py predict, nightly): the person's list, for the dev extension's Local source.
     if (req.method === "GET" && p === "/api/recs") { const f = path.join(DATA, "recs", "latest.json"); return fs.existsSync(f) ? send(res, 200, fs.readFileSync(f), "application/json; charset=utf-8") : send(res, 404, { error: "no recommendations yet" }); }
+    // The person's scene scores (ml/research/lead/scenes): each album's percentile, for the dev extension's "Your scenes" sort (spec 016).
+    if (req.method === "GET" && p === "/api/scenes") { const f = path.join(DATA, "scenes", "scores.json"); return fs.existsSync(f) ? send(res, 200, fs.readFileSync(f), "application/json; charset=utf-8") : send(res, 404, { error: "no scenes yet" }); }
     if (req.method === "GET" && p === "/api/graph/status") return send(res, 200, graphBuild);
     if (req.method === "POST" && p === "/api/graph/build") { await readJson(req); buildGraph(); return send(res, 200, graphBuild); }
     // Bandpass's own fonts, from the extension's bundle.

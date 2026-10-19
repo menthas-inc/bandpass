@@ -37,6 +37,11 @@ label.opt input { accent-color: var(--ochre); margin: 0; }
 .slider input[disabled] { opacity: .4; }
 .count { font-size: 12px; margin: 8px 0 0; }
 .ends { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
+.legend { list-style: none; padding: 0; margin: 8px 0 0; font-size: 12px; }
+.legend li { display: grid; grid-template-columns: 54px 1fr; align-items: center; gap: 8px; min-height: 22px; }
+.legend .sw { display: flex; height: 10px; }
+.legend .sw i { flex: 1; }
+.legend .n { color: var(--muted); }
 .row { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
 .search { display: flex; margin-top: 14px; }
 .search input { flex: 1; min-width: 0; min-height: 44px; font: 400 13px var(--ui); border: 0; box-shadow: inset 0 0 0 1px var(--rule); background: transparent; padding: 0 10px; }
@@ -66,10 +71,12 @@ main { position: relative; min-width: 0; }
     <legend>Colour</legend>
     <label class="opt"><input type="radio" name="color" value="shared" checked> Albums in common with you</label>
     <label class="opt"><input type="radio" name="color" value="community"> Community</label>
+    <label class="opt" id="scenes-opt" hidden><input type="radio" name="color" value="scenes"> Scenes (broad hue, niche shade)</label>
     <label class="opt"><input type="radio" name="color" value="trend"> Trend setters (buy early)</label>
     <label class="opt"><input type="radio" name="color" value="hub"> Hubs (similar to many)</label>
     <div class="ramp" id="ramp"></div>
     <div class="ends"><span id="lo"></span><span id="hi"></span></div>
+    <ul class="legend" id="legend" hidden></ul>
   </fieldset>
 
   <fieldset>
@@ -136,6 +143,7 @@ async function load() {
   const ws = [...E.w].sort((a, b) => a - b); D.wStrong = ws[Math.floor(ws.length * 0.67)];
   D.byWeight = Uint32Array.from(E.w.keys()).sort((a, b) => E.w[b] - E.w[a]);   // strongest first, so the cap keeps the best links
   NC = new Array(nN); NS = new Float32Array(nN);
+  $("scenes-opt").hidden = !D.scenes;   // the layer exists once graph/scenes_layer.py has run
   style(); filter(); draw(); rebuild();
 }
 
@@ -145,6 +153,7 @@ function style() {
   for (let i = 0; i < N.x.length; i++) {
     let color;
     if (mode === "community") color = N.c[i] < PALETTE.length ? PALETTE[N.c[i]] : quiet;
+    else if (mode === "scenes") color = !N.sb || N.sb[i] < 0 ? quiet : sceneColour(N.sb[i], N.sn[i]);
     else if (mode === "trend") color = N.t[i] < 0 ? quiet : mix(...R.trend, Math.min(1, Math.max(0, (N.t[i] - D.trendLo) / (D.trendHi - D.trendLo))));
     else if (mode === "hub") color = mix(...R.hub, Math.min(1, Math.sqrt(N.h[i] / D.cap.h)));
     else color = N.s[i] === 0 ? quiet : mix(...R.shared, Math.min(1, Math.log1p(N.s[i]) / Math.log1p(D.cap.s)));
@@ -155,11 +164,19 @@ function style() {
     NS[i] = i === D.me ? 7 : 0.4 + 11 * Math.pow(v, 1.6);
   }
   graph?.updateEachNodeAttributes((node, a) => ({ ...a, color: NC[+node], size: NS[+node] }));
-  const r = mode === "community" ? null : R[mode];
+  const r = mode === "community" || mode === "scenes" ? null : R[mode];
+  $("ramp").hidden = mode === "scenes";
   $("ramp").style.background = r ? `linear-gradient(90deg, ${r[0]}, ${r[1]})` : `linear-gradient(90deg, ${PALETTE.join(", ")})`;
-  const ends = { shared: ["none", `${D.cap.s}+ in common`], trend: ["buys late", "buys first"], hub: ["few", `${D.cap.h}+ fans`], community: ["the largest twelve in colour", ""] }[mode];
+  const ends = { shared: ["none", `${D.cap.s}+ in common`], trend: ["buys late", "buys first"], hub: ["few", `${D.cap.h}+ fans`], community: ["the largest twelve in colour", ""], scenes: ["each fan's main broad scene; its shade, their niche inside it", ""] }[mode];
+  // The scenes legend: each broad scene's hue with its five niche shades, named by its most common labels.
+  const lg = $("legend"); lg.hidden = mode !== "scenes";
+  if (mode === "scenes" && D.scenes) lg.innerHTML = D.scenes.broad.map((b, k) => `<li><span class="sw">${[0, 1, 2, 3, 4].map((sh) => `<i style="background:${sceneColour(k, sh)}"></i>`).join("")}</span><span>${esc(b.name)} <span class="n">${n(b.fans)}</span></span></li>`).join("");
   $("lo").textContent = ends[0]; $("hi").textContent = ends[1];
 }
+
+// A scene's colour: its broad scene's hue, lightened in five steps for the niche inside it (the hierarchy at a glance).
+const sceneColour = (broad, shade) => mix(PALETTE[broad % PALETTE.length], css("--paper"), [0, 0.18, 0.34, 0.5, 0.64][shade] ?? 0);
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
 // The graph on screen holds only the visible fans, and links only when zoomed in: sigma's cost is what it holds.
 function rebuild() {
@@ -297,7 +314,7 @@ function card(node, ev) {
   const i = Number(node), N = D.nodes, u = i === D.me ? "You" : N.u[i] || "A fan without a known page";
   const t = N.t[i] < 0 ? "too few dated albums" : `earlier than ${Math.round(N.t[i] * 100)}% of buyers`;
   const c = $("card");
-  c.innerHTML = `<b></b><dl><dt>In common with you</dt><dd>${n(N.s[i])}</dd><dt>Albums held</dt><dd>${n(N.n[i])}</dd><dt>Buys</dt><dd>${t}</dd><dt>Among the ten nearest of</dt><dd>${n(N.h[i])} fans</dd><dt>Community</dt><dd>${N.c[i] + 1}</dd></dl>`;
+  c.innerHTML = `<b></b><dl><dt>In common with you</dt><dd>${n(N.s[i])}</dd><dt>Albums held</dt><dd>${n(N.n[i])}</dd><dt>Buys</dt><dd>${t}</dd><dt>Among the ten nearest of</dt><dd>${n(N.h[i])} fans</dd>${N.sb && N.sb[i] >= 0 && D.scenes ? `<dt>Scene</dt><dd>${esc(D.scenes.broad[N.sb[i]].name)}</dd>` : ""}<dt>Community</dt><dd>${N.c[i] + 1}</dd></dl>`;
   c.querySelector("b").textContent = u;
   const box = $("stage").getBoundingClientRect();
   c.style.left = `${Math.min(ev.x + 14, box.width - 230)}px`; c.style.top = `${Math.min(ev.y + 14, box.height - 140)}px`; c.style.display = "block";

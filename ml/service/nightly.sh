@@ -14,6 +14,10 @@ if [ "${1:-}" = "--train" ] || [ "$(date +%u)" = 7 ] || [ ! -f "$DATA/recs/model
   bin/py --heavy local/recs.py train
 fi
 bin/py --heavy local/recs.py predict
+# The scenes (spec 016): the person's scene scores for Your scenes, names for the reports, and the graph's layer.
+bin/py --heavy research/lead/scenes/scenes.py person
+python3 -I research/lead/scenes/names.py
+[ -f "$DATA/graph/graph.json" ] && bin/py graph/scenes_layer.py || echo "no graph yet: scenes layer skipped"
 # Older snapshots: each is a prefix of the live database (responses only grow), checked before it goes.
 NEWEST="$(ls -t "$DATA"/snapshots/crawl-*.db | head -1)"
 for s in "$DATA"/snapshots/crawl-*.db; do

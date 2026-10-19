@@ -112,7 +112,7 @@ def main():
         "built_at": int(time.time() * 1000), "me": row.get(me, -1),
         "counts": {"fans_with_page": n_owned, "nodes": len(fans), "albums": len(albums), "purchases": int(X.nnz), "edges": len(pairs), "communities": int(comm.max()) + 1},
         "nodes": {"x": np.round(xy[:, 0], 2).tolist(), "y": np.round(xy[:, 1], 2).tolist(), "c": comm.tolist(), "s": shared.tolist(),
-                  "t": trend.tolist(), "h": hub.tolist(), "n": np.diff(X.indptr).tolist(), "u": [url.get(f, "") for f in fans]},
+                  "t": trend.tolist(), "h": hub.tolist(), "n": np.diff(X.indptr).tolist(), "u": [url.get(f, "") for f in fans], "f": [int(f) for f in fans]},
         "edges": {"a": [a for a, b in pairs], "b": [b for a, b in pairs], "w": [round(w, 3) for w, _ in pairs.values()], "s": [s for _, s in pairs.values()]},
     }
     os.makedirs(f"{DATA}/graph", exist_ok=True)
