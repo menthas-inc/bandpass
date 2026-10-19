@@ -113,7 +113,10 @@ const defaultObserve = (el: Element, cb: () => void): (() => void) => {
 
 /** A card's reason, agreeing in number (usability run 3, 2026-09-14: "1 fan who own"). */
 /** 010: the four short forms, singularised; a band the person buys from with no fan behind it names the band alone. */
-export function reasonText(r: { form: "band" | "label"; name: string; fans: number } | { form: "walk"; fans: number } | { form: "tags"; items: number }): string {
+/** 015: the What choices; Local only in the development build, which alone may reach the laptop's service. */
+export const whatOptions = (dev: boolean): Array<{ value: GenerateSettings["what"]; label: string }> =>
+  [{ value: "albums", label: "Albums" }, { value: "labels", label: "Labels" }, { value: "fans", label: "Fans" }, ...(dev ? [{ value: "local" as const, label: "Local" }] : [])];
+export function reasonText(r: { form: "band" | "label"; name: string; fans: number } | { form: "walk"; fans: number } | { form: "tags"; items: number } | { form: "local"; text: string }): string {
   const n = (x: number) => x.toLocaleString();
   const fans = (x: number) => `${n(x)} ${x === 1 ? "fan" : "fans"} like you`;
   // In the band and label forms the fans bought from the band, not this release, and the line says so (UX review 2026-09-14); the walk form's fans bought this one.
@@ -122,6 +125,7 @@ export function reasonText(r: { form: "band" | "label"; name: string; fans: numb
     case "label": return r.fans > 0 ? `on ${r.name} · ${fans(r.fans)} ${r.fans === 1 ? "buys" : "buy"} from it` : `on ${r.name}`;
     case "walk": return fans(r.fans);
     case "tags": return `shares tags with ${n(r.items)} of yours`;
+    case "local": return r.text;
   }
 }
 export function reasonFor(neighbours: number, shared: number): string { return `${neighbours} ${neighbours === 1 ? "fan who owns" : "fans who own"} ${shared} of yours`; }
@@ -160,6 +164,8 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   const askedThumbs = new Set<string>();
   const bandFollows = new Map<number, boolean>(); const bandBusy = new Set<number>();
   let page = 1; let pendingFanPlay: number | null = null;
+  /** 2026-10-19: a release card pressed before its release landed plays when it lands (Local's cards start from ids alone). */
+  let pendingReleasePlay: string | null = null;
   // Optimistic play (fix 2026-09-10): the pressed card reads Pause at once, until the view confirms it, three seconds pass, or Pause is pressed.
   let pendingPlay: { key: string; timer: ReturnType<typeof setTimeout> } | null = null;
   /** 014: the card just started fresh; its first track is said once the player reports it (the cache's lead can differ from the fresh release call). */
@@ -252,6 +258,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     for (const it of shownItems()) { if (it.kind === "release") keys.add(it.r.key); else for (const i of itemsOf(it.f)) keys.add(i.key); }
     for (const k of keys) { if (releases.has(k)) continue; const rel = await d.getRelease(k).catch(() => null); if (rel) releases.set(k, rel); }
     if (pendingFanPlay !== null) tryFanPlay(pendingFanPlay);
+    if (pendingReleasePlay !== null) tryReleasePlay(pendingReleasePlay);
     if (cartWanted.size) settleCartWanted();
     render();
   };
@@ -282,7 +289,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     } : { loading: asked.has(r.key) && !failed, note: failed ? "Tracks could not load" : i.source === "band" && !asked.has(r.key) ? "Tracks and price load when played" : asked.has(r.key) ? undefined : asked.size >= 120 ? "Tracks load when played" : undefined };
     return {
       kind: "release", id: r.key, title: card.title || "Loading the details", artist: card.artist, artUrl: i.artId ? artUrl(i.artId, 5) ?? null : rel?.artId ? artUrl(rel.artId, 5) ?? null : null, itemUrl: rel?.pageUrl ?? d.releaseUrl?.(r.key) ?? null, artistUrl: rel?.pageUrl ? bandUrl(rel.pageUrl) ?? null : null,
-      reason: r.reason ? reasonText(r.reason) : reasonFor(r.neighbours, r.shared), story: r.reason?.form === "tags" || (r.reason && r.reason.form !== "walk" && r.reason.fans === 0) ? "taste" as const : "fans" as const, supporters: i.supporters,
+      reason: r.reason ? reasonText(r.reason) : reasonFor(r.neighbours, r.shared), story: r.reason?.form === "tags" || (r.reason && r.reason.form !== "walk" && r.reason.form !== "local" && r.reason.fans === 0) ? "taste" as const : "fans" as const, supporters: i.supporters,
       ...(thumbs ? { thumbs } : {}), ...(tags ? { tags } : {}), ...(track ? { track } : {}), ...(rel?.bandImageId ? { avatarUrl: avatarUrl(rel.bandImageId) ?? null } : {}), ...(follow ? { follow } : {}), askPrice: !(settings?.buyAtMinimum ?? true) && !rel?.setPrice,
       playing: isPlaying(r.key), paused, heard: d.heard?.(r.key) ?? false, wishlisted: wishlisted.has(r.key), wishlistBusy: wishBusy.has(r.key),
       extras,
@@ -290,7 +297,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
         if (!isPlaying(r.key) && !rel) {
           // The per-visit cap left this one unasked: nothing would load, so say why (the card's own note reads "Tracks load when played").
           if (!asked.has(r.key) && asked.size >= 120) { announce("Bandpass has asked Bandcamp for as many releases as it will this visit"); return; }
-          askReleases(); announce("Loading the tracks"); return;
+          pendingReleasePlay = r.key; askReleases(); announce("Loading the tracks"); return;
         }
         // 014: a fresh start (not a resume of the card the player holds) is said aloud once the player names its track.
         startNote = !isPlaying(r.key) && !playsCard(d.current?.() ?? d.playing(), r.key) ? r.key : null;
@@ -301,6 +308,15 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     };
   };
   /** A person's run: their known purchases whose releases are cached, in their order. */
+  const tryReleasePlay = (key: string) => {
+    if (!releases.has(key)) return;
+    pendingReleasePlay = null;
+    const it = shownItems().find((x) => x.kind === "release" && x.r.key === key);
+    if (!it || it.kind !== "release" || !it.r.item) return;
+    const card = cardOf(key, it.r.item, it.r);
+    startNote = key;
+    pressPlay(key, () => { void d.play(card, cards(), releaseOrigin()).catch(() => undefined); });
+  };
   /** Their known purchases as a run, loaded or not: the player resolves each at its turn (2026-09-10 night: "20 of their tracks"). */
   const fanRun = (f: Fan): StoryCard[] => itemsOf(f).map((i) => cardOf(i.key, i));
   const tryFanPlay = (fanId: number) => {
@@ -527,7 +543,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
       // The tabs appear once the stored tab and the feed are read, so a switch never races the first load.
       tabs: on() && loaded ? { active: ui.tab, onSwitch: (tab) => { if (tab === ui.tab) return; setUi({ tab }); announce(tab === "recs" ? "Recommendations" : "Bandcamp's feed"); if (tab === "recs") { refreshDriver(); refreshStatus(); readCounts(); if (stale()) build(); } } } : null,
       recsActive: active,
-      recs: active ? { built: built(), settings: panelSettings, explore: settings?.recommendExplore ?? "normal", graph: counts ? { ...counts, ...(record?.graph.labels !== undefined ? { labels: record.graph.labels } : {}) } : null, bandsLine, failedReason, collecting: settings?.background ? (describeProgress(d.collecting() ?? passProgress) ?? describeWaiting(driver) ?? false) : "collecting needs Background fetching on", state: genState === "running" ? "generating" : genState === "done" ? "done" : genState === "failed" ? "failed" : "idle", hiddenCount: negatives.items.length + negatives.fans.length, onChange: (s) => { panelSettings = s; d.onRailChange(); }, onOpenOptions: () => d.client.openOptions(), onClearHidden: () => { void clearNegatives(d.fanId).then(async () => { negatives = await readNegatives(d.fanId); render(); }); } } : null,
+      recs: active ? { whatOptions: whatOptions(import.meta.env.DEV), built: built(), settings: panelSettings, explore: settings?.recommendExplore ?? "normal", graph: counts ? { ...counts, ...(record?.graph.labels !== undefined ? { labels: record.graph.labels } : {}) } : null, bandsLine, failedReason, collecting: settings?.background ? (describeProgress(d.collecting() ?? passProgress) ?? describeWaiting(driver) ?? false) : "collecting needs Background fetching on", state: genState === "running" ? "generating" : genState === "done" ? "done" : genState === "failed" ? "failed" : "idle", hiddenCount: negatives.items.length + negatives.fans.length, onChange: (s) => { panelSettings = s; d.onRailChange(); }, onOpenOptions: () => d.client.openOptions(), onClearHidden: () => { void clearNegatives(d.fanId).then(async () => { negatives = await readNegatives(d.fanId); render(); }); } } : null,
       accent: active ? RECS : null,
       receipt: active ? { message: RECEIPT, accent: RECS } : null,
       applyLabel: active ? "Build feed" : "Rebuild feed",

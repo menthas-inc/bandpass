@@ -7,6 +7,9 @@ import type { Snapshot } from "./model";
 export const WISH = 0.5;
 export const LABEL_WEIGHT = 0.5;
 export const TAG_WEIGHT = 0.2;
+/** One band's (or label's) weight in closeness is capped on each side (2026-10-19): a monthly subscription series shared
+    13 times otherwise outweighed six shared bands, and its subscribers filled the Fans list with identical cards. */
+export const BAND_CAP = 2;
 
 export interface Bag { bands: Map<number, number>; labels: Map<number, number>; tags: Map<string, number> }
 export type TagFreq = Map<string, number>;
@@ -41,11 +44,12 @@ export function personBag(s: Snapshot, freq: TagFreq, seedKeys?: readonly string
   return bagOf(s, keys, freq, (k) => (owned.has(k) ? 1 : WISH));
 }
 
-/** The dot product of two bags over the square root of the fan's collection size. */
+/** The dot product of two bags over the square root of the fan's collection size; a band's or label's weight is capped on each side. */
 export function closeness(person: Bag, fan: Bag, fanTotal: number): number {
   let dot = 0;
-  for (const [b, w] of fan.bands) dot += w * (person.bands.get(b) ?? 0);
-  for (const [l, w] of fan.labels) dot += w * (person.labels.get(l) ?? 0);
+  const capB = (w: number) => Math.min(w, BAND_CAP), capL = (w: number) => Math.min(w, BAND_CAP * LABEL_WEIGHT);
+  for (const [b, w] of fan.bands) dot += capB(w) * capB(person.bands.get(b) ?? 0);
+  for (const [l, w] of fan.labels) dot += capL(w) * capL(person.labels.get(l) ?? 0);
   for (const [t, w] of fan.tags) dot += w * (person.tags.get(t) ?? 0);
   return dot > 0 ? dot / Math.sqrt(Math.max(1, fanTotal)) : 0;
 }

@@ -388,7 +388,7 @@ const SEED = [{ value: 'all', label: 'All' }, { value: '30d', label: 'Last 30 da
 
 /* The recommendations tab's controls in the rail: what to build the feed from. Build feed is the
    rail's footer action (the caller's `applyLabel`), so this block carries no button of its own. */
-export function RecsControls({ settings, explore, graph, collecting = false, state = 'idle', hiddenCount = 0, built, bandsLine, failedReason, onChange, onOpenOptions, onClearHidden }) {
+export function RecsControls({ settings, explore, graph, collecting = false, state = 'idle', hiddenCount = 0, built, bandsLine, failedReason, onChange, onOpenOptions, onClearHidden, whatOptions = WHAT }) {
   const set = (patch) => onChange?.({ ...settings, ...patch });
   /* `collecting` is the pass's own line ("collecting buyer lists · 312 of 1,916") or false while it rests. */
   /* 010: what the graph holds, every count from one read ("7,975 fans · 1,030 releases · 412 bands · 96 labels"); the pass's own clause on a line of its own under it. */
@@ -403,7 +403,7 @@ export function RecsControls({ settings, explore, graph, collecting = false, sta
           {built.early ? <div style={text(400, 12, BP.ink, 1.4)}>Early: {n(built.fans)} fans of the {n(built.earlyFans ?? 100)} it needs</div> : null}
         </div>
       ) : null}
-      <Segmented label="What" options={WHAT} value={settings.what} onPick={(v) => set({ what: v })} />
+      <Segmented label="What" options={whatOptions} value={settings.what} onPick={(v) => set({ what: v })} />
       <Segmented label="Taste" options={TASTE} value={settings.taste} onPick={(v) => set({ taste: v })} />
       <Segmented label="Seed" options={SEED} value={settings.seed} onPick={(v) => set({ seed: v })} />
       <div style={{ ...text(400, 12, BP.muted), display: 'flex', alignItems: 'center', gap: 6, marginTop: 6 }}>

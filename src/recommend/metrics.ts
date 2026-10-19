@@ -8,10 +8,12 @@ import { ImpressionSchema, SlotSchema, StoryKey, type GenerateSettings } from ".
 /** Bumped whenever a learned model changes, so the metrics compare versions. */
 export const MODEL_VERSION = "014";
 /** The Fans source (010's closeness). */
-export const FANS_ORIGIN = "fans@010";
+export const FANS_ORIGIN = "fans@015";   // 010's closeness, one band capped (2026-10-19)
 /** Bandcamp's own feed, played through Bandpass: the baseline. */
 export const FEED_ORIGIN = "feed";
-export const originOf = (what: GenerateSettings["what"]): string => (what === "fans" ? FANS_ORIGIN : `${what}@${MODEL_VERSION}`);
+/** 015: the laptop's model versions itself; the extension's version does not apply to it. */
+export const LOCAL_ORIGIN = "local@1";
+export const originOf = (what: GenerateSettings["what"]): string => (what === "fans" ? FANS_ORIGIN : what === "local" ? LOCAL_ORIGIN : `${what}@${MODEL_VERSION}`);
 /** 014: New to me's own list under Albums (the walk), its plays and cards apart from the Albums list's. */
 export const NEW_TO_ME_ORIGIN = `newtome@${MODEL_VERSION}`;
 
@@ -59,7 +61,7 @@ const BUILDS = (fanId: number) => `metrics:builds:${fanId}`;
 const IMPRESSIONS = (fanId: number) => `metrics:imp:${fanId}`;
 const BUILD_CAP = 30;
 const IMPRESSION_CAP = 5_000;
-const BuildSchema = z.object({ at: z.number(), version: z.string().check(z.maxLength(16)), what: z.union([z.literal("albums"), z.literal("labels")]), list: z.array(StoryKey).check(z.maxLength(200)), newToMe: z.optional(z.array(StoryKey).check(z.maxLength(200))), slots: z.array(SlotSchema).check(z.maxLength(10)) });
+const BuildSchema = z.object({ at: z.number(), version: z.string().check(z.maxLength(16)), what: z.union([z.literal("albums"), z.literal("labels"), z.literal("local")]), list: z.array(StoryKey).check(z.maxLength(200)), newToMe: z.optional(z.array(StoryKey).check(z.maxLength(200))), slots: z.array(SlotSchema).check(z.maxLength(10)) });
 export type Build = z.infer<typeof BuildSchema>;
 /** A drawn card: key, 0-based position, time, the list's origin, the Build's time. */
 export type Impression = z.infer<typeof ImpressionSchema>;

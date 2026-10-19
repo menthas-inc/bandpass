@@ -140,7 +140,7 @@ export const FetchRowSchema = z.object({ fanId: Id, fetchedAt: z.number(), state
 export const ListenRowSchema = z.object({ id: z.optional(z.number()), key: StoryKey, at: z.number(), seconds: z.number().check(z.minimum(0)), outcome: z.union([z.literal("ended"), z.literal("skipped")]), /** 012: the algorithm whose list the play came from. */ origin: z.optional(Origin), followed: z.optional(z.union([z.literal("wishlist"), z.literal("purchase"), z.literal("none")])), checkedAt: z.optional(z.number()) });
 /** 009 (2026-09-10 rework): the seed window also bounds Recent; the feed pages twenty at a time, so no count. */
 /** 012: three separate sources, no Both (the person's call, 2026-10-14). */
-export const GenerateSettingsSchema = z.object({ what: z.union([z.literal("albums"), z.literal("labels"), z.literal("fans")]), taste: z.union([z.literal(0), z.literal(1), z.literal(2)]), seed: z.union([z.literal("all"), z.literal("30d"), z.literal("90d")]) });
+export const GenerateSettingsSchema = z.object({ what: z.union([z.literal("albums"), z.literal("labels"), z.literal("fans"), /** 015, development build only */ z.literal("local")]), taste: z.union([z.literal(0), z.literal(1), z.literal(2)]), seed: z.union([z.literal("all"), z.literal("30d"), z.literal("90d")]) });
 export type GenerateSettings = z.infer<typeof GenerateSettingsSchema>;
 /** 010: a band record as the snapshot carries it (AC-14): an integer id, a kind from the enum, a bounded name, release keys of the story form; nothing else. */
 export const BandRecordSchema = z.strictObject({ id: Id, name: Short, kind: z.enum(["artist", "label", "unknown"]), releases: z.array(z.strictObject({ key: StoryKey, releasedAt: z.nullable(z.number()) })).check(z.maxLength(20)) });
@@ -169,6 +169,8 @@ export const ReasonSchema = z.union([
   z.object({ form: z.union([z.literal("band"), z.literal("label")]), name: z.string().check(z.maxLength(120)), fans: Id }),
   z.object({ form: z.literal("walk"), fans: Id }),
   z.object({ form: z.literal("tags"), items: Id }),
+  /** 015: the laptop's model's own words, as it wrote them. */
+  z.object({ form: z.literal("local"), text: z.string().check(z.maxLength(120)) }),
 ]);
 /** 012: one population's figures: cases, recall at 20 and 100, nDCG at 20, recall@20's standard error, the share of targets reached at all. */
 const MetricSchema = z.object({ cases: Id, recall20: z.number(), recall100: z.number(), ndcg20: z.number(), se20: z.number(), reached: z.number() });

@@ -40,4 +40,12 @@ describe("profile", () => {
     expect(c).toBeCloseTo((2 + LABEL_WEIGHT * LABEL_WEIGHT + drone * drone) / Math.sqrt(40), 6);
     expect(closeness(person, bagOf(s, ["a6"], f), 1)).toBe(0);
   });
+  it("one band can only add so much (2026-10-19: subscribers to a monthly series shared 13 releases with the person and filled the Fans list)", () => {
+    const bag = (bands: Array<[number, number]>) => ({ bands: new Map(bands), labels: new Map<number, number>(), tags: new Map<string, number>() });
+    const person = bag([[1, 13], [2, 1], [3, 1], [4, 1], [5, 1], [6, 1], [7, 1]]);
+    const subscriber = bag([[1, 13]]);                                   // the series alone
+    const broad = bag([[2, 1], [3, 1], [4, 1], [5, 1], [6, 1], [7, 1]]);  // six of the person's bands once each
+    expect(closeness(person, broad, 100)).toBeGreaterThan(closeness(person, subscriber, 100));
+    expect(closeness(person, subscriber, 100)).toBeCloseTo(4 / 10);     // capped at 2 x 2 for one band
+  });
 });

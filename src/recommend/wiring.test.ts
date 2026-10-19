@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { fireEvent } from "@testing-library/preact";
-import { BLOCK_HOST_SELECTOR, reasonFor, startRecommend, type RecommendDeps, type RecommendHandle } from "./wiring";
+import { BLOCK_HOST_SELECTOR, reasonFor, reasonText, startRecommend, whatOptions, type RecommendDeps, type RecommendHandle } from "./wiring";
 import { readNegatives } from "./stores";
 import { MODEL_VERSION } from "./metrics";
 import type { StoryCard } from "../host/feed";
@@ -235,7 +235,7 @@ describe("startRecommend", () => {
     await waitFor(() => expect(plays.length).toBe(1));
     expect(plays[0]![0]).toMatchObject({ key: "a900", featuredTrackId: 9001, title: "Fan pick 0" });
     expect(plays[0]![1].map((c) => c.key)).toEqual(["a900"]);
-    expect(plays[0]![2]).toBe("fans@010");
+    expect(plays[0]![2]).toBe("fans@015");
     // A person whose purchases have not loaded still plays: the run keeps them and the player resolves each (2026-09-10 night: "20 of their tracks").
     // The first person's control now reads Pause, so the second person is the ninth Play (four releases, a person, four releases, a person).
     const plays1 = buttons(/^play$/i);
@@ -433,6 +433,14 @@ describe("startRecommend", () => {
     playingKey = "a1"; viewChanged();
   });
 
+describe("015: Local", () => {
+  it("the local model's reason reads as written, and Local is offered only in the development build", () => {
+    expect(reasonText({ form: "local", text: "you own 2 from this band" })).toBe("you own 2 from this band");
+    expect(whatOptions(true).map((o) => o.value)).toEqual(["albums", "labels", "fans", "local"]);
+    expect(whatOptions(false).map((o) => o.value)).toEqual(["albums", "labels", "fans"]);
+  });
+});
+
 describe("010: the tab", () => {
   // The same world as above, in short: the fixture feed, the stored result, fake deps.
   const setup = async (over: { releases?: unknown[]; fans?: unknown[]; graph?: object; newToMe?: unknown[]; bandStatus?: { lastAt: number | null; oldestAt: number | null; today: number; capped: boolean } } = {}) => {
@@ -576,6 +584,19 @@ describe("010: the tab", () => {
     plays140[plays140.length - 1]!.click();
     expect(announced).toContain("Bandpass has asked Bandcamp for as many releases as it will this visit");
     expect(announced).not.toContain("Loading the tracks");
+  });
+  it("2026-10-19: Play on a card whose release has not landed plays it once it lands (Local's cards start from ids alone)", async () => {
+    let relCb: (() => void) | null = null;
+    deps.onReleasesChanged = (cb) => { relCb = cb; return () => { relCb = null; }; };
+    await setup({ releases: [rel(7)], fans: [] });
+    await waitFor(() => expect(buttons(/^play$/i).length).toBe(1));
+    buttons(/^play$/i)[0]!.click();
+    expect(announced).toContain("Loading the tracks");
+    expect(plays.length).toBe(0);
+    cached.set("a7", { key: "a7", type: "a", id: 7, albumId: 7, bandId: 17, title: "Title 7", artist: "Arc", trackCount: 1, tracks: [{ id: 707, title: "Seven", duration: 100, num: 1 }], artId: 107, label: "", releaseDate: 0, purchasable: true });
+    relCb!();
+    await waitFor(() => expect(plays.length).toBe(1));
+    expect(plays[0]![0].key).toBe("a7");
   });
   it("014 AC-3: each drawn release card is sent once with its position, time, origin and the Build's time; the next page sends the next cards", async () => {
     const sent: unknown[][] = [];

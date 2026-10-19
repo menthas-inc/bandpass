@@ -27,7 +27,7 @@ export interface BandSnapshot { id: number; name: string; kind: "artist" | "labe
 /** 010: why a card is there, by source. */
 export type Reason = { form: "band" | "label"; name: string; fans: number } | { form: "walk"; fans: number } | { form: "tags"; items: number };
 /** The seed window also bounds Recent: under 30d or 90d only what the neighbours bought in that window is a candidate (2026-09-10 rework). 012: three sources, no Both. */
-export interface GenerateSettings { what: "albums" | "labels" | "fans"; taste: 0 | 1 | 2; seed: "all" | "30d" | "90d" }
+export interface GenerateSettings { what: "albums" | "labels" | "fans" | "local"; taste: 0 | 1 | 2; seed: "all" | "30d" | "90d" }
 export interface ReleaseRec { key: string; score: number; neighbours: number; shared: number; /** 010 */ bandId?: number; reason?: Reason; /** 012: a key to draw an album by when the album itself was never seen (one of its tracks). */ via?: string; /** 014: the album's tracks with the fans in the graph who bought them on their own, most first. */ trackBuyers?: Array<[trackId: number, fans: number]> }
 /** 014: a randomised slot: at `pos`, a coin (1: 012's album, 0: the fused order's) chose `shown` over `other`. */
 export interface Slot { pos: number; shown: string; other: string; coin: 0 | 1 }

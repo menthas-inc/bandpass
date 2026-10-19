@@ -17,8 +17,9 @@ import { setRecommend } from "../storage/settings";
 import { SCHEDULER } from "../scheduler/config";
 import type { FeedToWorker, GenerateResultMessage, GenerateSettings, SnapshotMessage, WorkerToFeed, WorkerToOffscreen, WorkerToPopup } from "../messages";
 import * as z from "zod/mini";
+import { RESEARCH_SERVICE } from "./research";
 
-export interface HubDeps { store(): Promise<GraphStore>; toOffscreen(m: WorkerToOffscreen): Promise<void>; broadcastFeeds(m: WorkerToFeed): void; broadcastPopups?(m: WorkerToPopup): void; now(): number; budgetBytes?: number; /** The byte sweep runs every this many fan writes (25). */ sweepEvery?: number }
+export interface HubDeps { /** 015: the laptop's list (GET /api/recs); the development build's default asks the research service. */ fetchLocal?(): Promise<unknown>; store(): Promise<GraphStore>; toOffscreen(m: WorkerToOffscreen): Promise<void>; broadcastFeeds(m: WorkerToFeed): void; broadcastPopups?(m: WorkerToPopup): void; now(): number; budgetBytes?: number; /** The byte sweep runs every this many fan writes (25). */ sweepEvery?: number }
 interface PortOut { postMessage(m: unknown): void }
 export type TrackEvent = { kind: "tick"; key: string; position: number; origin?: string } | { kind: "seen"; key: string; fanId?: number; origin?: string } | { kind: "ended"; key: string };
 
@@ -26,6 +27,10 @@ const Negatives = z.object({ writtenAt: z.number(), items: z.array(z.string()), 
 const RESULT = (fanId: number) => `recommend:result:${fanId}`;
 const NEGATIVES = (fanId: number) => `recommend:negatives:${fanId}`;
 const WEEK = 7 * 86_400_000;
+/** 015: the laptop's recommendations as the service sends them (ml/local/recs.py predict): ids, a score and short reasons. */
+const LocalRecsSchema = z.object({ items: z.array(z.object({ album_id: z.number().check(z.int(), z.positive()), band_id: z.nullable(z.optional(z.number().check(z.int(), z.positive()))), score: z.number(), reasons: z.array(z.string().check(z.maxLength(120))).check(z.maxLength(5)) })).check(z.maxLength(200)) });
+const LOCAL_FAILED = "Local: the service did not answer";
+const fetchLocalDefault = async (): Promise<unknown> => { const r = await fetch(`${RESEARCH_SERVICE}/api/recs`); if (!r.ok) throw new Error(`status ${r.status}`); return r.json(); };
 
 function debug(message: string): void { if (import.meta.env.DEV) console.debug(`[bandpass] recommend: ${message}`); }
 
@@ -173,6 +178,7 @@ export class RecommendHub {
     }
   }
   private async generate(fanId: number, settings: GenerateSettings, followedBands?: number[]): Promise<void> {
+    if (settings.what === "local") return this.generateLocal(fanId, settings);
     const s = await this.d.store();
     await this.lookForward(fanId, s).catch(() => undefined);
     const t0 = this.d.now();
@@ -184,6 +190,18 @@ export class RecommendHub {
     this.pending = { fanId, settings, bands: Object.keys(snapshot.bands ?? {}).length, labels: new Set(Object.values(snapshot.labels ?? {})).size };
     this.d.broadcastFeeds({ type: "generateState", state: "running" });
     await this.d.toOffscreen({ type: "model", command: "generate", snapshot, settings, now: this.d.now(), seed: this.d.now() % 2_147_483_647 });
+  }
+  /** 015: Local runs no model here; the laptop's service has the list (development build only). A bad answer keeps the old list. */
+  private async generateLocal(fanId: number, settings: GenerateSettings): Promise<void> {
+    if (!import.meta.env.DEV) { this.d.broadcastFeeds({ type: "generateState", state: "failed", reason: LOCAL_FAILED }); return; }
+    this.d.broadcastFeeds({ type: "generateState", state: "running" });
+    const parsed = LocalRecsSchema.safeParse(await (this.d.fetchLocal ?? fetchLocalDefault)().catch(() => null));
+    if (!parsed.success) { this.d.broadcastFeeds({ type: "generateState", state: "failed", reason: LOCAL_FAILED }); return; }
+    this.pending = { fanId, settings };
+    await this.finish({
+      releases: parsed.data.items.map((i) => ({ key: `a${i.album_id}`, score: i.score, neighbours: 0, shared: 0, ...(i.band_id ? { bandId: i.band_id } : {}), reason: { form: "local" as const, text: i.reasons[0] || "from your local model" } })),
+      fans: [], score: null, graph: { fans: 0, items: 0 },
+    });
   }
   private async finish(result: GenerateResultMessage): Promise<void> {
     const p = this.pending; if (!p) return;
@@ -222,7 +240,9 @@ export class RecommendHub {
       // Else the buyer list itself, when it kept the item's band: ids alone, and the feed asks for the release.
       const c = await getCollectors(r.key, this.d.now()).catch(() => null);
       // A band id of 0 is none: Bandcamp answers a release call with it "band_id required" (014 review).
-      if (c?.bandId) return { ...r, item: { type: r.key[0] as "a" | "t", id: Number(r.key.slice(1)) || 0, bandId: c.bandId, artId: 0, title: "", artist: "", supporters } };
+      // 015: else the band the list itself named (Local's albums carry theirs).
+      const bandId = c?.bandId || r.bandId;
+      if (bandId) return { ...r, item: { type: r.key[0] as "a" | "t", id: Number(r.key.slice(1)) || 0, bandId, artId: 0, title: "", artist: "", supporters } };
       return r;
     }));
     const releases = await resolve(result.releases);

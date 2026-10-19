@@ -41,6 +41,29 @@ describe("RecommendHub", () => {
   it("a player message it does not own is not handled", () => {
     expect(hub.onFeed(port(), { type: "hostPlaying" })).toBe(false);
   });
+  it("015 Local asks the laptop's service instead of the model, draws each album by its band with the service's reason, and an unreachable service fails and keeps the list", async () => {
+    let answer: unknown = { served: "model", items: [{ album_id: 11, band_id: 5, score: 1.2, rank: 1, reasons: ["you own 2 from this band"] }, { album_id: 12, band_id: 6, score: 0.5, rank: 2, reasons: [] }] };
+    hub = new RecommendHub({ store: async () => store, toOffscreen: async (m) => { off.push(m); }, broadcastFeeds: (m) => { feeds.push(m); }, now: () => NOW, budgetBytes: 10_000_000,
+      fetchLocal: async () => { if (answer instanceof Error) throw answer; return answer; } });
+    const settings = { what: "local" as const, taste: 1 as const, seed: "all" as const };
+    hub.onFeed(port(), { type: "generate", fanId: 9, settings });
+    await hub.idle();
+    expect(off.filter((m) => m.type === "model")).toEqual([]);
+    expect(feeds.at(-1)).toMatchObject({ type: "generateState", state: "done" });
+    const rec = (await fakeBrowser.storage.local.get("recommend:result:9"))["recommend:result:9"] as { releases: Array<{ key: string; bandId?: number; reason?: unknown; item?: { bandId: number; id: number } }>; settings: { what: string } };
+    expect(rec.settings.what).toBe("local");
+    expect(rec.releases.map((r) => r.key)).toEqual(["a11", "a12"]);
+    expect(rec.releases[0]).toMatchObject({ bandId: 5, reason: { form: "local", text: "you own 2 from this band" }, item: { type: "a", id: 11, bandId: 5 } });
+    expect(rec.releases[1]).toMatchObject({ reason: { form: "local", text: "from your local model" }, item: { id: 12, bandId: 6 } });
+    // A malformed answer and an unreachable service both fail the Build with a reason; the stored list stays.
+    for (const bad of [{ items: [{ album_id: "x" }] }, new TypeError("refused")]) {
+      answer = bad;
+      hub.onFeed(port(), { type: "generate", fanId: 9, settings });
+      await hub.idle();
+      expect(feeds.at(-1)).toMatchObject({ type: "generateState", state: "failed", reason: "Local: the service did not answer" });
+      expect(((await fakeBrowser.storage.local.get("recommend:result:9"))["recommend:result:9"] as { releases: unknown[] }).releases.length).toBe(2);
+    }
+  });
   it("Generate sends the snapshot and settings to the model worker, stores the result and broadcasts; a failure keeps the old result; cancel forwards", async () => {
     const p = port();
     hub.onFeed(p, { type: "graphWrite", fans: [fan(1)], items: [item] });

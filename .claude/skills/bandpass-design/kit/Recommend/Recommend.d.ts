@@ -2,7 +2,7 @@ import type { WishlistExtrasProps } from '../WishlistExtras/WishlistExtras';
 
 export type ExploreLevel = 'light' | 'normal' | 'wide';
 /** The seed window also bounds Recent (2026-09-10 rework); the feed pages twenty at a time. 012: three sources, no Both. */
-export interface GenerateSettings { what: 'albums' | 'labels' | 'fans'; taste: 0 | 1 | 2; seed: 'all' | '30d' | '90d' }
+export interface GenerateSettings { what: 'albums' | 'labels' | 'fans' | 'local'; taste: 0 | 1 | 2; seed: 'all' | '30d' | '90d' }
 export interface Accent { ochre: string; ochreLight: string; passband: string; passbandSoft: string; hairline: string; ruleOchre: string }
 
 export interface RecCardProps {
@@ -106,6 +106,8 @@ export interface RecsControlsProps {
   state: 'idle' | 'generating' | 'done' | 'failed';
   hiddenCount?: number;
   onChange?: (s: GenerateSettings) => void; onOpenOptions?: () => void; onClearHidden?: () => void;
+  /** 015: the What choices; Albums, Labels and Fans when absent (the development build adds Local). */
+  whatOptions?: Array<{ value: GenerateSettings['what']; label: string }>;
 }
 
 export declare function ago(t: number, now: number): string;

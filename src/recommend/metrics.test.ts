@@ -63,7 +63,8 @@ describe("014: the version, the Build log and the impressions", () => {
     expect(MODEL_VERSION).toBe("014");
     expect(originOf("albums")).toBe("albums@014");
     expect(originOf("labels")).toBe("labels@014");
-    expect(originOf("fans")).toBe("fans@010");
+    expect(originOf("fans")).toBe("fans@015");   // 2026-10-19: closeness caps one band
+    expect(originOf("local")).toBe("local@1");   // 015: the laptop's model has its own version
     expect(NEW_TO_ME_ORIGIN).toBe("newtome@014");
   });
   it("a Build record keeps time, version, source, the lists and the slots, the newest thirty, under its own metrics key", async () => {
