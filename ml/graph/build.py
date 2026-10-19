@@ -6,7 +6,7 @@ Per fan: shared (albums in common with the person), trend (how early they buy an
 Reads graph/extract.py's extract (made on the host from the live crawl.db); writes data/graph/graph.json (atomically). Stays on this laptop: it holds public
 profile URLs.
 
-Run: python3 ml/graph/extract.py && ml/bin/py graph/build.py   (the graph page's Rebuild button runs both)
+Run: python3 ml/graph/extract.py && ml/bin/py --heavy graph/build.py   (the graph page's Rebuild button runs both)
 """
 import glob, json, os, sys, time
 from collections import defaultdict

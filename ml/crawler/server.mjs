@@ -70,7 +70,7 @@ function buildGraph() {
   if (graphBuild.running) return;
   Object.assign(graphBuild, { running: true, startedAt: Date.now(), finishedAt: null, exit: null, tail: [] });
   // The extract runs on the host: a container cannot read the live SQLite file safely (graph/extract.py).
-  const child = spawn("sh", ["-c", "python3 graph/extract.py && bin/py graph/build.py && node graph/layout.mjs && bin/py graph/scenes_layer.py"], { cwd: ML });
+  const child = spawn("sh", ["-c", "python3 graph/extract.py && bin/py --heavy graph/build.py && node graph/layout.mjs && bin/py graph/scenes_layer.py"], { cwd: ML });
   const keep = (d) => { graphBuild.tail.push(...String(d).split("\n").filter(Boolean)); graphBuild.tail = graphBuild.tail.slice(-12); };
   child.stdout.on("data", keep); child.stderr.on("data", keep);
   child.on("close", (code) => Object.assign(graphBuild, { running: false, finishedAt: Date.now(), exit: code }));
