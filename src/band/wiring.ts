@@ -3,7 +3,9 @@
 // without its layout and its results call: the cards carry their own ids, the release call the rest.
 // Every selector lives in src/host/bandpage.ts (BP-4); nothing of ours reaches the page's world (BP-1).
 import { browser } from "wxt/browser";
-import { artBox, bandCards, bandColumn, extrasMountPoint, findMusicGrid, interceptBandPlay, observeGrid, openFeatured, treatBandCard, type BandCard } from "../host/bandpage";
+import { artBox, bandCards, bandColumn, extrasMountPoint, findMusicGrid, gridCards, interceptBandPlay, loadPendingArt, observeGrid, openFeatured, reorderGrid, treatBandCard, type BandCard } from "../host/bandpage";
+import { mountRow, ORDER_NAMES } from "../collection/controls";
+import { sceneOrder } from "./scenes";
 import { HOST_STORY_COLUMN_WIDTH } from "../host/feed";
 import { pauseHostAudio } from "../host/takeover";
 import { setWishlisted } from "../host/wishlist";
@@ -36,6 +38,8 @@ export interface BandPageHooks {
   connect?(name: string): ClientPort;
   near?(li: HTMLElement): "near" | "far" | "gone";
   trusted?(e: Event): boolean;
+  /** 017: the person's scene percentiles by album id (development build); null when the laptop did not answer. */
+  scenes?(): Promise<Map<number, number> | null>;
 }
 export interface BandPageHandles { stop(): void; setBackground(on: boolean): void }
 
@@ -298,8 +302,47 @@ export function startBandPage(doc: Document, settings: Pick<Settings, "enabled" 
       for (const [key, c] of observed) if (!present.has(key)) enrichment.unobserve(c);
       for (const c of cardList) enrichment.observe(c);
       observed = present;
+      scenesSync();
     } catch { /* the page keeps working */ }
   };
+  // 017: Your scenes (development build): a row above the grid, and the grid's own cards moved into the person's scene
+  // order. The takeover is named in the spec; Bandcamp's order, switch-off and leaving put every node back (BP-1).
+  let scenesSync: () => void = () => undefined;
+  if (hooks.scenes && grid.parentElement) {
+    const row = mountRow(doc, grid.parentElement, grid);
+    let order: "bandcamp" | "scenes" = "bandcamp"; let reversed = false; let announce = "";
+    let scores: Map<number, number> | null = null; let failed = false;
+    let restore: (() => void) | null = null; let sortedKeys = ""; let stopArt: (() => void) | null = null;
+    const keysNow = () => gridCards(grid, ctx.origin).map((c) => c.key).sort().join();
+    const BANDCAMP = { forward: "Bandcamp's order", reversed: "Bandcamp's order" };
+    const render = () => row.render({
+      orders: [{ id: "bandcamp", label: "Bandcamp's order", names: BANDCAMP }, { id: "scenes", label: "Your scenes", names: ORDER_NAMES.scenes }],
+      order, reversed, announce,
+      ...(failed ? { status: "Your scenes did not load: the laptop's service did not answer" } : order === "scenes" && !scores ? { status: "Loading your scenes" } : {}),
+      onOrder: (id, e) => {
+        if (hooks.trusted && !hooks.trusted(e)) return;
+        if (id === order) { if (id === "scenes") reversed = !reversed; } else { order = id === "scenes" ? "scenes" : "bandcamp"; reversed = false; }
+        announce = order === "scenes" ? ORDER_NAMES.scenes[reversed ? "reversed" : "forward"] : "Bandcamp's order";
+        apply();
+      },
+    });
+    const apply = () => {
+      try {
+        restore?.(); restore = null; sortedKeys = ""; stopArt?.(); stopArt = null;
+        if (order === "scenes" && scores) {
+          const lis = sceneOrder(gridCards(grid, ctx.origin), scores, reversed).map((c) => c.li);
+          restore = reorderGrid(grid, lis); sortedKeys = keysNow();
+          stopArt = loadPendingArt(lis);   // lazyload cannot reach a moved card's art
+        }
+      } catch { /* Bandcamp's order stands */ }
+      render();
+    };
+    // Cards the grid gains while sorted are sorted in; our own moves change no keys and pass.
+    scenesSync = () => { if (order === "scenes" && scores && keysNow() !== sortedKeys) apply(); };
+    void hooks.scenes().catch(() => null).then((m) => { if (m) scores = m; else failed = true; apply(); });
+    cleanups.push(() => { stopArt?.(); restore?.(); restore = null; row.unmount(); });
+    render();
+  }
   cleanups.push(observeGrid(grid, sync));
   client.start();
   refreshCollection();

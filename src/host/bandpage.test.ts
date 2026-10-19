@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { bandCards, bandColumn, extrasMountPoint, openFeatured, findMusicGrid, gridCards, interceptBandPlay, isBandHost, observeGrid, playingTrackOf, readTralbumPage, treatBandCard } from "./bandpage";
+import { bandCards, bandColumn, extrasMountPoint, openFeatured, findMusicGrid, gridCards, interceptBandPlay, isBandHost, observeGrid, playingTrackOf, readTralbumPage, reorderGrid, loadPendingArt, treatBandCard } from "./bandpage";
 
 const fx = (f: string) => readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__", f), "utf8");
 const ORIGIN = "https://robsoulrecordings.bandcamp.com";
@@ -103,6 +103,44 @@ describe("band page adapter (011 A2)", () => {
     treatBandCard(card, false);
     expect(card.li.getAttribute("style")).toBe(before);
     expect(card.art!.hasAttribute("style")).toBe(false);
+  });
+});
+
+describe("017: the grid in another order", () => {
+  afterEach(() => { document.body.innerHTML = ""; });
+  it("moves the grid's own cards, the same nodes, and puts every child back exactly where it was", () => {
+    const grid = mountGrid();
+    const before = [...grid.children];
+    const cards = gridCards(grid, ORIGIN);
+    const clicked: string[] = [];
+    cards[0]!.li.addEventListener("click", () => clicked.push("first"));
+    const restore = reorderGrid(grid, [cards[2]!.li, cards[0]!.li, cards[1]!.li, document.createElement("li")]);
+    const shown = [...grid.children].filter((c) => cards.some((k) => k.li === c));
+    expect(shown).toEqual([cards[2]!.li, cards[0]!.li, cards[1]!.li]);
+    // The cards fill the slots the cards held: every other child is where it was.
+    [...grid.children].forEach((c, i) => { if (!cards.some((k) => k.li === c)) expect(c).toBe(before[i]); });
+    cards[0]!.li.click();
+    expect(clicked).toEqual(["first"]);                       // the same node: its listeners came along
+    restore();
+    expect([...grid.children]).toEqual(before);
+  });
+});
+
+describe("017: a moved card's pending art", () => {
+  afterEach(() => { document.body.innerHTML = ""; });
+  it("loads a lazy cover from Bandcamp's image host as it nears the viewport; never a source from elsewhere; stops on disconnect", () => {
+    const grid = mountGrid();
+    const li = [...grid.querySelectorAll<HTMLElement>("li")].find((l) => l.querySelector("img.lazy[src='/img/0.gif']"))!;
+    const img = li.querySelector<HTMLImageElement>("img.lazy")!;
+    const evil = document.createElement("li"); evil.innerHTML = '<img class="lazy" src="/img/0.gif" data-original="https://evil.example/x.jpg">';
+    let fire: ((e: Array<{ isIntersecting: boolean; target: Element }>) => void) | null = null; const watched: Element[] = []; let off = false;
+    class IO { constructor(cb: typeof fire) { fire = cb; } observe(el: Element) { watched.push(el); } unobserve() {} disconnect() { off = true; } }
+    const stop = loadPendingArt([li, evil], IO as never);
+    expect(watched.length).toBe(2);
+    fire!(watched.map((target) => ({ isIntersecting: true, target })));
+    expect(img.getAttribute("src")).toBe(img.getAttribute("data-original"));
+    expect(evil.querySelector("img")!.getAttribute("src")).toBe("/img/0.gif");
+    stop(); expect(off).toBe(true);
   });
 });
 

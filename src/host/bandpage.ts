@@ -248,3 +248,32 @@ export function playingTrackOf(doc: Document, page: TralbumPage): string | null 
     return id ? `t${id}` : null;
   } catch { return null; }
 }
+
+/** 017's takeover (BP-1, named in its spec): the grid's own cards in a new order, the same nodes moved, nothing else touched.
+    Cards not in the grid are ignored. The returned restore puts every child of the grid back exactly where it was. */
+export function reorderGrid(grid: HTMLElement, lis: readonly HTMLElement[]): () => void {
+  const original = [...grid.children];
+  // The moved cards take the slots the cards held, in the new order; every other child keeps its place.
+  const moving = new Set(lis.filter((li) => li.parentElement === grid));
+  const queue = lis.filter((li) => moving.has(li));
+  for (const el of original.map((el) => (moving.has(el as HTMLElement) ? queue.shift()! : el))) grid.appendChild(el);
+  return () => { for (const el of original) if (el.parentElement === grid) grid.appendChild(el); };
+}
+
+/** 017: jQuery lazyload walks the grid in its first order and stops at the first card below the fold (research/band), so a
+    card moved up waits for its art forever. Bandpass swaps in the pending source of the given cards' lazy images itself
+    as they near the viewport (500 px, lazyload's own threshold), from Bandcamp's image host only. Returns a stop. */
+export function loadPendingArt(lis: readonly HTMLElement[], IO: typeof IntersectionObserver | undefined = globalThis.IntersectionObserver): () => void {
+  const pending = lis.flatMap((li) => [...li.querySelectorAll<HTMLImageElement>("img.lazy[data-original]")].filter((img) => img.getAttribute("src") !== img.getAttribute("data-original")));
+  if (!pending.length || !IO) return () => undefined;
+  const io = new IO((entries) => {
+    for (const e of entries) {
+      if (!e.isIntersecting) continue;
+      const img = e.target as HTMLImageElement; io.unobserve(img);
+      const u = img.getAttribute("data-original") ?? "";
+      if (/^https:\/\/f\d+\.bcbits\.com\/img\//.test(u)) { img.setAttribute("src", u); img.style.display = "inline"; }
+    }
+  }, { rootMargin: "500px" });
+  for (const img of pending) io.observe(img);
+  return () => io.disconnect();
+}

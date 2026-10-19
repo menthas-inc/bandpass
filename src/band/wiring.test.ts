@@ -9,6 +9,7 @@ import { markHeard } from "../feed/heardStore";
 import type { Release } from "../host/release";
 import { ART_HOST_SELECTOR, EXTRAS_HOST_SELECTOR, cardShadow } from "../wishlist/cards";
 import { startBandPage, type BandPageHandles } from "./wiring";
+import { rowShadow } from "../collection/controls";
 
 const fx = (f: string) => readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__", f), "utf8");
 const ORIGIN = "https://robsoulrecordings.bandcamp.com";
@@ -153,5 +154,22 @@ describe("startBandPage (011 A8)", () => {
     const e = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 });
     li("album-3301830414").querySelector("div.art")!.dispatchEvent(e);
     expect(e.defaultPrevented).toBe(false);
+  });
+  it("017: Your scenes moves the grid's own cards into the person's scene order, and stop puts every node back", async () => {
+    const grid = findMusicGrid(document)!;
+    const before = [...grid.children];
+    handles = startBandPage(document, { enabled: true, background: false }, { fanId: FAN, origin: ORIGIN }, (p) => p, { connect: () => port as never, near: () => "near", trusted: () => true,
+      scenes: async () => new Map([[3301830414, 0.95], [1428626305, 0.1]]) });
+    await tick();
+    const host = document.querySelector<HTMLElement>("[data-bandpass='fc-row']")!;
+    const scenesButton = [...rowShadow(host)!.querySelectorAll<HTMLElement>("[role='radio']")].find((b) => b.textContent?.includes("Your scenes"))!;
+    scenesButton.click();
+    await tick();
+    const keys = () => [...grid.querySelectorAll("li[data-item-id]")].map((li) => li.getAttribute("data-item-id"));
+    // The shown cards: closest first, then the other scored album, the unscored track last; the featured release's hidden copy stays put.
+    expect(keys()).toEqual(["album-4166876003", "album-3301830414", "album-1428626305", "track-1203017367", "album-55", "package-66"]);
+    handles.stop(); handles = null;
+    expect([...grid.children]).toEqual(before);
+    expect(document.querySelector("[data-bandpass='fc-row']")).toBeNull();
   });
 });
