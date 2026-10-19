@@ -154,6 +154,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-10-19 · Your scenes: a fourth collection order in the development build
+**Surface:** Host page (a fan page's collection row, development build only)
+**Was:** The orders were Purchase order, Supporters and Bought by fans you follow.
+**Is:** The development build adds **Your scenes**: "Closest to your scenes first", or pressed again "Furthest from your scenes first". The scores are the person's scene percentiles from the laptop. Items without a score sort last. When the scores don't load, the grid's heading says "your scenes did not load".
+**Why:** Spec 016, the person's call: sort another fan's collection by the person's own co-purchase scenes, not by overlap.
+**Design system impact:** none (the row's `orders` prop already takes a list).
+
 ### 2026-10-19 · Local: a fourth What in the development build
 **Surface:** Host page (the Recommendations tab's rail, development build only)
 **Was:** What offered Albums, Labels and Fans.
