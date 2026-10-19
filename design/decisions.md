@@ -154,6 +154,17 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-10-19 · Your scenes on band and label pages: 013's row above the grid
+**Surface:** Host page (a band's or label's subdomain grid, development build only)
+**Was:** The band page had no order control; the grid was always Bandcamp's order.
+**Is:** 013's collection row sits above `ol#music-grid` with two orders: Bandcamp's order (the default) and Your scenes ("Closest to your scenes first", pressed again "Furthest from your scenes first").
+- The grid's own cards move into scene order, taking the slots the cards held, so merch and hidden copies keep their places and every control on the cards keeps working.
+- Bandcamp's order, switch-off or leaving puts every node back.
+- The row says when the scenes are loading or did not load.
+- The choice isn't kept between visits.
+**Why:** Spec 017, the person's call: a label's catalogue sorted by their own scenes.
+**Design system impact:** none (013's `CollectionControls` with two orders and no filters).
+
 ### 2026-10-19 · Your scenes: a fourth collection order in the development build
 **Surface:** Host page (a fan page's collection row, development build only)
 **Was:** The orders were Purchase order, Supporters and Bought by fans you follow.
