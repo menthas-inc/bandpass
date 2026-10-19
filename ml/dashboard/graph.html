@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bandpass fan graph</title>
+<style>
+@font-face { font-family: Inter; src: url(/fonts/Inter.woff2) format("woff2"); font-weight: 100 900; }
+@font-face { font-family: "Inter Tight"; src: url(/fonts/InterTight-600.woff2) format("woff2"); font-weight: 600; }
+:root {
+  --paper: #F1EFE8; --ink: #2C2C2A; --muted: #5F5E5A; --ochre: #BA7517; --ochre-light: #EF9F27; --ochre-pale: #E9DCC0;
+  --passband: rgba(186,117,23,0.22); --passband-soft: rgba(186,117,23,0.09); --rule: rgba(186,117,23,0.16);
+  --moss: #3D7A57; --moss-light: #BFD9C8; --node-quiet: #CFCABD; --path: #B3127A;   /* the searched fan and the chain to them: a hue no ramp or community uses */
+  --ui: Inter, "Helvetica Neue", Helvetica, Arial, sans-serif; --tight: "Inter Tight", Inter, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--paper); color: var(--ink); font: 400 14px/1.5 var(--ui); font-variant-numeric: tabular-nums; }
+body { display: grid; grid-template-columns: 300px minmax(0, 1fr); }
+button { font: 500 13px/1 var(--ui); color: var(--ink); background: transparent; border: 0; box-shadow: inset 0 0 0 1px var(--ochre); min-height: 44px; padding: 0 14px; cursor: pointer; }
+button:hover { background: var(--passband-soft); }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+button[disabled] { opacity: .4; cursor: default; }
+aside { border-right: 1px solid var(--rule); padding: 18px 20px; overflow-y: auto; border-top: 3px solid var(--ochre); }
+.mark { font: 600 17px/1 var(--tight); letter-spacing: -.3px; margin: 0 0 4px; }
+.mark a { color: var(--muted); text-decoration: none; font: 400 13px var(--ui); letter-spacing: 0; margin-left: 8px; }
+.mark a:hover { color: var(--ink); }
+.meta { font-size: 12px; color: var(--muted); margin: 0 0 14px; }
+fieldset { border: 0; padding: 0; margin: 16px 0 0; }
+legend { font-weight: 500; font-size: 13px; padding: 0; margin-bottom: 6px; }
+label.opt { display: flex; align-items: center; gap: 8px; min-height: 32px; cursor: pointer; font-size: 13px; }
+label.opt input { accent-color: var(--ochre); margin: 0; }
+.ramp { height: 8px; margin-top: 8px; }
+.slider { margin-top: 10px; }
+.slider label { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+.slider output { color: var(--ink); font-weight: 500; }
+.slider input[type=range] { width: 100%; min-height: 32px; margin: 0; accent-color: var(--ochre); }
+.slider input[disabled] { opacity: .4; }
+.count { font-size: 12px; margin: 8px 0 0; }
+.ends { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
+.row { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+.search { display: flex; margin-top: 14px; }
+.search input { flex: 1; min-width: 0; min-height: 44px; font: 400 13px var(--ui); border: 0; box-shadow: inset 0 0 0 1px var(--rule); background: transparent; padding: 0 10px; }
+.status { font-size: 12px; color: var(--muted); margin-top: 8px; min-height: 18px; white-space: pre-wrap; }
+.hint { font-size: 12px; color: var(--muted); margin-top: 18px; }
+main { position: relative; min-width: 0; }
+#stage { position: absolute; inset: 0; }
+#card { position: absolute; pointer-events: none; background: var(--paper); box-shadow: inset 3px 0 0 var(--ochre), 0 0 0 1px var(--rule); padding: 8px 12px; font-size: 12px; min-width: 190px; display: none; }
+#card b { font-weight: 500; font-size: 13px; display: block; margin-bottom: 2px; }
+#card dl { margin: 0; display: grid; grid-template-columns: auto auto; gap: 0 12px; }
+#card dt { color: var(--muted); } #card dd { margin: 0; text-align: right; }
+.empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 14px; }
+.empty[hidden] { display: none; }
+@media (max-width: 720px) {
+  body { grid-template-columns: 1fr; grid-template-rows: auto minmax(60vh, 1fr); }
+  aside { border-right: 0; border-bottom: 1px solid var(--rule); max-height: 45vh; }
+  main { min-height: 60vh; }   /* sigma refuses a container with no height */
+}
+</style>
+</head>
+<body>
+<aside>
+  <h1 class="mark">Fan graph<a href="/">Dashboard</a></h1>
+  <p class="meta" id="meta">Loading…</p>
+
+  <fieldset>
+    <legend>Colour</legend>
+    <label class="opt"><input type="radio" name="color" value="shared" checked> Albums in common with you</label>
+    <label class="opt"><input type="radio" name="color" value="community"> Community</label>
+    <label class="opt"><input type="radio" name="color" value="trend"> Trend setters (buy early)</label>
+    <label class="opt"><input type="radio" name="color" value="hub"> Hubs (similar to many)</label>
+    <div class="ramp" id="ramp"></div>
+    <div class="ends"><span id="lo"></span><span id="hi"></span></div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Size</legend>
+    <label class="opt"><input type="radio" name="size" value="hub" checked> Hub score</label>
+    <label class="opt"><input type="radio" name="size" value="n"> Albums held</label>
+    <label class="opt"><input type="radio" name="size" value="s"> Albums in common with you</label>
+  </fieldset>
+
+  <fieldset>
+    <legend>Filter</legend>
+    <div class="slider"><label for="nmin"><span>Fewest albums held</span><output id="nmin-out"></output></label><input type="range" id="nmin" min="0" max="100" value="0"></div>
+    <div class="slider"><label for="nmax"><span>Most albums held</span><output id="nmax-out"></output></label><input type="range" id="nmax" min="0" max="100" value="100"></div>
+    <div class="slider"><label for="pct"><span id="pct-label">Hide the bottom</span><output id="pct-out"></output></label><input type="range" id="pct" min="0" max="99" value="0"></div>
+    <p class="count" id="count" aria-live="polite"></p>
+  </fieldset>
+
+  <form class="search" id="find"><input id="q" placeholder="Find a fan by username" aria-label="Find a fan by username" autocomplete="off"><button>Find</button></form>
+  <div class="row"><button id="me">Show me</button><button id="rebuild">Rebuild from the latest crawl</button></div>
+  <p class="status" id="status" aria-live="polite"></p>
+  <p class="hint">Each fan links to their ten most similar fans by purchases; close-knit groups sit together. Links appear as you zoom in. Hover to see a fan's neighbours; click to open their Bandcamp page.</p>
+</aside>
+<main>
+  <div id="stage"></div>
+  <div id="card" role="tooltip"></div>
+  <div class="empty" id="empty" hidden>No graph yet. Rebuild it from the latest crawl.</div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/graphology@0.25.4/dist/graphology.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/sigma@3.0.2/dist/sigma.min.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const n = (x) => Number(x ?? 0).toLocaleString();
+const USER = /^[A-Za-z0-9_-]{1,64}$/;
+let visible = null, sortedN = null, NC = null, NS = null;
+let D = null, graph = null, renderer = null, hovered = null, neighbours = new Set(), mode = "shared", sizeBy = "hub", band = 0;   // 0: zoomed out, no links
+
+// Colour ramps (two-stop, mixed in RGB) and a categorical set for communities.
+const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const mix = (a, b, t) => { const A = hex(a), B = hex(b); return "#" + A.map((x, i) => Math.round(x + (B[i] - x) * t).toString(16).padStart(2, "0")).join(""); };
+const RAMPS = () => ({
+  shared: [css("--ochre-pale"), css("--ochre")], trend: [css("--moss-light"), css("--moss")], hub: [css("--ochre-pale"), css("--ink")],
+});
+const PALETTE = ["#BA7517", "#3D7A57", "#3B5BA5", "#A33B4F", "#6B4FA0", "#2C8C8C", "#8A6D1F", "#C2552B", "#4F7D2A", "#7A3E8F", "#1F6F9E", "#9C4B2E"];
+
+async function load() {
+  const r = await fetch("/api/graph");
+  if (r.status === 404) { $("empty").hidden = false; $("meta").textContent = "No graph built yet."; return; }
+  D = await r.json();
+  const N = D.nodes, E = D.edges, c = D.counts, nN = N.x.length;
+  $("meta").textContent = `${n(c.nodes)} fans, ${n(c.edges)} links, ${n(c.communities)} communities, from ${n(c.purchases)} purchases of ${n(c.albums)} albums. Built ${new Date(D.built_at).toLocaleString()}.`;
+  // Scales: the 99th percentile caps each continuous score, so a few outliers do not wash the rest out.
+  const cap = (a) => { const s = a.filter((x) => x >= 0).sort((x, y) => x - y); return s[Math.floor(s.length * 0.99)] || 1; };
+  D.cap = { s: cap(N.s), h: cap(N.h), n: cap(N.n) };
+  const tr = N.t.filter((x) => x >= 0).sort((x, y) => x - y); D.trendLo = tr[Math.floor(tr.length * 0.05)] ?? 0; D.trendHi = tr[Math.floor(tr.length * 0.95)] ?? 1;
+  // Each fan's links as a compact adjacency (offsets into one array of edge indexes), for hover and for adding links by zoom.
+  const off = new Uint32Array(nN + 1);
+  for (let k = 0; k < E.a.length; k++) { off[E.a[k] + 1]++; off[E.b[k] + 1]++; }
+  for (let i = 0; i < nN; i++) off[i + 1] += off[i];
+  const at = off.slice(0, nN), adj = new Uint32Array(off[nN]);
+  for (let k = 0; k < E.a.length; k++) { adj[at[E.a[k]]++] = k; adj[at[E.b[k]]++] = k; }
+  D.off = off; D.adj = adj;
+  // Links per zoom band: none zoomed out, then the strongest third, then all.
+  const ws = [...E.w].sort((a, b) => a - b); D.wStrong = ws[Math.floor(ws.length * 0.67)];
+  D.byWeight = Uint32Array.from(E.w.keys()).sort((a, b) => E.w[b] - E.w[a]);   // strongest first, so the cap keeps the best links
+  NC = new Array(nN); NS = new Float32Array(nN);
+  style(); filter(); draw(); rebuild();
+}
+
+// Colour and size per fan into NC and NS; the graph on screen takes them from there.
+function style() {
+  const N = D.nodes, R = RAMPS(), quiet = css("--node-quiet"), ink = css("--ink");
+  for (let i = 0; i < N.x.length; i++) {
+    let color;
+    if (mode === "community") color = N.c[i] < PALETTE.length ? PALETTE[N.c[i]] : quiet;
+    else if (mode === "trend") color = N.t[i] < 0 ? quiet : mix(...R.trend, Math.min(1, Math.max(0, (N.t[i] - D.trendLo) / (D.trendHi - D.trendLo))));
+    else if (mode === "hub") color = mix(...R.hub, Math.min(1, Math.sqrt(N.h[i] / D.cap.h)));
+    else color = N.s[i] === 0 ? quiet : mix(...R.shared, Math.min(1, Math.log1p(N.s[i]) / Math.log1p(D.cap.s)));
+    const v = Math.min(1, sizeBy === "n" ? N.n[i] / D.cap.n : sizeBy === "s" ? N.s[i] / D.cap.s : N.h[i] / D.cap.h);
+    NC[i] = i === D.me ? ink : color;
+    // Screen pixels; sigma grows them by the square root of the zoom while gaps grow in full, so zooming in separates
+    // dots. Convex, so the few big ones stand out.
+    NS[i] = i === D.me ? 7 : 0.4 + 11 * Math.pow(v, 1.6);
+  }
+  graph?.updateEachNodeAttributes((node, a) => ({ ...a, color: NC[+node], size: NS[+node] }));
+  const r = mode === "community" ? null : R[mode];
+  $("ramp").style.background = r ? `linear-gradient(90deg, ${r[0]}, ${r[1]})` : `linear-gradient(90deg, ${PALETTE.join(", ")})`;
+  const ends = { shared: ["none", `${D.cap.s}+ in common`], trend: ["buys late", "buys first"], hub: ["few", `${D.cap.h}+ fans`], community: ["the largest twelve in colour", ""] }[mode];
+  $("lo").textContent = ends[0]; $("hi").textContent = ends[1];
+}
+
+// The graph on screen holds only the visible fans, and links only when zoomed in: sigma's cost is what it holds.
+function rebuild() {
+  const N = D.nodes, g = new graphology.Graph({ type: "undirected" });
+  for (let i = 0; i < N.x.length; i++) {
+    if (!visible[i]) continue;
+    const me = i === D.me;
+    g.addNode(i, { x: N.x[i], y: N.y[i], size: NS[i], color: NC[i], label: me ? "you" : N.u[i] || null, forceLabel: me, zIndex: me ? 2 : 0 });
+  }
+  graph = g; links(); renderer.setGraph(g);   // links() draws the searched path too
+}
+const MAX_LINKS = 120_000;
+function links() {
+  graph.clearEdges();
+  if (band === 0) { drawPath(); return; }
+  const E = D.edges;
+  for (let p = 0, added = 0; p < D.byWeight.length && added < MAX_LINKS; p++) {
+    const k = D.byWeight[p];
+    if (band === 1 && E.w[k] < D.wStrong) break;
+    if (visible[E.a[k]] && visible[E.b[k]]) { graph.addEdge(E.a[k], E.b[k], { w: E.w[k] }); added++; }
+  }
+  drawPath();
+}
+
+// Search: the found fan large in its own colour, and the shortest chain of links from you to them (fewest links, over
+// every fan's ten nearest, filters ignored). Its fans and links are added to the graph on screen whatever the filters hide.
+let target = null, path = [], pathKeys = new Set();
+function shortestPath(from, to) {
+  const E = D.edges, prev = new Int32Array(D.nodes.x.length).fill(-1); prev[from] = from;
+  const queue = [from];
+  for (let h = 0; h < queue.length && prev[to] < 0; h++) {
+    const i = queue[h];
+    for (let p = D.off[i]; p < D.off[i + 1]; p++) {
+      const k = D.adj[p], j = E.a[k] === i ? E.b[k] : E.a[k];
+      if (prev[j] < 0) { prev[j] = i; queue.push(j); }
+    }
+  }
+  if (prev[to] < 0) return [];
+  const out = [to];
+  while (out.at(-1) !== from) out.push(prev[out.at(-1)]);
+  return out.reverse();
+}
+function drawPath() {
+  pathKeys = new Set();
+  if (target === null) return;
+  const N = D.nodes;
+  for (const i of [...path, target]) if (!graph.hasNode(i)) graph.addNode(i, { x: N.x[i], y: N.y[i], size: NS[i], color: NC[i], label: N.u[i] || null });
+  // Sigma styles a link the moment it is added: mark the key first, then add it.
+  for (let k = 1; k < path.length; k++) {
+    const [a, b] = [path[k - 1], path[k]];
+    if (graph.hasEdge(a, b)) { pathKeys.add(graph.edge(a, b)); continue; }
+    const key = `path:${a}-${b}`; pathKeys.add(key); graph.addEdgeWithKey(key, a, b, { w: 0 });
+  }
+}
+// A hovered fan's links, added for the hover when the zoom band holds none.
+let hoverEdges = [];
+function hoverLinks(i) {
+  const E = D.edges, out = new Set();
+  for (let p = D.off[i]; p < D.off[i + 1]; p++) {
+    const k = D.adj[p], j = E.a[k] === i ? E.b[k] : E.a[k];
+    if (!visible[j]) continue;
+    out.add(String(j));
+    if (!graph.hasEdge(i, j)) hoverEdges.push(graph.addEdge(i, j, { w: E.w[k] }));
+  }
+  return out;
+}
+
+// Filters: albums held between two quantiles of the fans' sizes, and the colour's score above its own percentile.
+// Hidden fans are left out of the graph on screen; you stay visible.
+const METRIC = { shared: { key: "s", name: "albums in common" }, trend: { key: "t", name: "trend score" }, hub: { key: "h", name: "hub score" } };
+const quantile = (sorted, q) => sorted[Math.min(sorted.length - 1, Math.max(0, Math.floor(q * sorted.length)))];
+function filter() {
+  const N = D.nodes;
+  sortedN ??= [...N.n].sort((a, b) => a - b);
+  let lo = +$("nmin").value, hi = +$("nmax").value;
+  if (lo > hi) { [lo, hi] = [hi, lo]; }
+  const nLo = quantile(sortedN, lo / 100), nHi = hi >= 100 ? Infinity : quantile(sortedN, hi / 100);
+  $("nmin-out").textContent = n(nLo); $("nmax-out").textContent = hi >= 100 ? `${n(sortedN.at(-1))} (all)` : n(nHi);
+  const m = METRIC[mode], pct = +$("pct").value;
+  $("pct").disabled = !m;
+  $("pct-label").textContent = m ? `Hide the bottom, by ${m.name}` : "Hide the bottom (not for communities)";
+  $("pct-out").textContent = m ? `${pct}%` : "";
+  let cut = -Infinity;
+  if (m && pct > 0) {
+    const vals = N[m.key].filter((v) => v >= 0).sort((a, b) => a - b);
+    cut = quantile(vals, pct / 100);
+  }
+  visible = new Uint8Array(N.x.length); let shown = 0;
+  for (let i = 0; i < N.x.length; i++) {
+    const v = m ? N[m.key][i] : 0;
+    const keep = i === D.me || (N.n[i] >= nLo && N.n[i] <= nHi && (!m || pct === 0 || (v >= 0 && v >= cut)));
+    visible[i] = keep ? 1 : 0; shown += keep;
+  }
+  $("count").textContent = `Showing ${n(shown)} of ${n(N.x.length)} fans.`;
+}
+let pending = null;
+const refilter = () => { clearTimeout(pending); pending = setTimeout(() => { filter(); if (renderer) rebuild(); }, 80); };
+["nmin", "nmax", "pct"].forEach((id) => $(id).addEventListener("input", refilter));
+
+function draw() {
+  const ink = css("--ink"), edge = mix(css("--paper"), ink, 0.18), quiet = css("--node-quiet");   // WebGL wants opaque colours
+  graph = new graphology.Graph({ type: "undirected" });
+  renderer = new Sigma(graph, $("stage"), {
+    hideEdgesOnMove: true, hideLabelsOnMove: true, labelFont: "Inter, sans-serif", labelSize: 11, labelColor: { color: ink },
+    labelRenderedSizeThreshold: 9, labelDensity: 0.3, zIndex: true, defaultEdgeColor: edge,
+    nodeReducer: (node, d) => {
+      const r = hovered === null ? d : node === hovered || neighbours.has(node) ? { ...d, zIndex: 1, forceLabel: true } : { ...d, color: quiet, label: null };
+      if (target === null) return r;
+      if (+node === target) return { ...r, color: css("--path"), size: Math.max(d.size * 2.5, 12), forceLabel: true, zIndex: 3 };
+      // Links draw beneath dots: everyone off the path shrinks and goes quiet so the chain shows through.
+      if (+node === D.me) return { ...r, color: css("--ink"), size: 8, forceLabel: true, zIndex: 3, label: "you" };
+      return path.includes(+node) ? { ...r, color: css("--path"), size: Math.max(d.size, 6), forceLabel: true, zIndex: 2, label: r.label ?? d.label }
+        : { ...r, color: quiet, size: d.size * 0.35, label: null };
+    },
+    edgeReducer: (e, d) => {
+      if (pathKeys.has(e)) return { ...d, hidden: false, color: css("--path"), size: 3, zIndex: 2 };
+      if (hovered === null) return d;
+      const [a, b] = graph.extremities(e);
+      return a === hovered || b === hovered ? { ...d, color: ink, size: 1.2 } : { ...d, hidden: true };
+    },
+  });
+  const zoomBand = () => { const r = renderer.getCamera().ratio; return r > 0.45 ? 0 : r > 0.15 ? 1 : 2; };
+  band = zoomBand();
+  renderer.getCamera().on("updated", () => { const b = zoomBand(); if (b !== band) { band = b; links(); } });
+  renderer.on("enterNode", ({ node, event }) => { hovered = node; neighbours = hoverLinks(+node); renderer.refresh({ skipIndexation: true }); card(node, event); $("stage").style.cursor = "pointer"; });
+  renderer.on("leaveNode", () => {
+    hovered = null; neighbours = new Set();
+    for (const e of hoverEdges) if (graph.hasEdge(e)) graph.dropEdge(e);
+    hoverEdges = []; renderer.refresh({ skipIndexation: true }); $("card").style.display = "none"; $("stage").style.cursor = "";
+  });
+  renderer.on("clickNode", ({ node }) => { const u = D.nodes.u[node]; if (USER.test(u)) window.open(`https://bandcamp.com/${u}`, "_blank", "noopener"); });
+}
+
+function card(node, ev) {
+  const i = Number(node), N = D.nodes, u = i === D.me ? "You" : N.u[i] || "A fan without a known page";
+  const t = N.t[i] < 0 ? "too few dated albums" : `earlier than ${Math.round(N.t[i] * 100)}% of buyers`;
+  const c = $("card");
+  c.innerHTML = `<b></b><dl><dt>In common with you</dt><dd>${n(N.s[i])}</dd><dt>Albums held</dt><dd>${n(N.n[i])}</dd><dt>Buys</dt><dd>${t}</dd><dt>Among the ten nearest of</dt><dd>${n(N.h[i])} fans</dd><dt>Community</dt><dd>${N.c[i] + 1}</dd></dl>`;
+  c.querySelector("b").textContent = u;
+  const box = $("stage").getBoundingClientRect();
+  c.style.left = `${Math.min(ev.x + 14, box.width - 230)}px`; c.style.top = `${Math.min(ev.y + 14, box.height - 140)}px`; c.style.display = "block";
+}
+
+function focus(i) {
+  if (!graph.hasNode(i)) { $("status").textContent = "That fan is hidden by the filters."; return; }
+  const p = renderer.getNodeDisplayData(i);
+  if (p) renderer.getCamera().animate({ x: p.x, y: p.y, ratio: 0.08 }, { duration: 600 });
+}
+
+document.querySelectorAll('input[name="color"]').forEach((r) => r.addEventListener("change", () => { mode = r.value; style(); filter(); rebuild(); }));
+document.querySelectorAll('input[name="size"]').forEach((r) => r.addEventListener("change", () => { sizeBy = r.value; style(); }));
+$("me").addEventListener("click", () => D && D.me >= 0 && focus(D.me));
+$("find").addEventListener("submit", (e) => {
+  e.preventDefault(); if (!D) return;
+  const q = $("q").value.trim().toLowerCase();
+  if (!q) { target = null; path = []; links(); renderer.refresh(); $("status").textContent = ""; return; }   // empty: clear
+  const i = D.nodes.u.findIndex((u) => u.toLowerCase() === q);
+  if (i < 0) { $("status").textContent = `No fan named ${q} in the graph.`; return; }
+  target = i; path = D.me >= 0 ? shortestPath(D.me, i) : [];
+  links(); renderer.refresh();   // a full refresh: existing links on the path need restyling
+  $("status").textContent = i === D.me ? "That is you." : path.length ? `${q} is ${path.length - 1} ${path.length === 2 ? "link" : "links"} from you, through ${Math.max(0, path.length - 2)} ${path.length === 3 ? "fan" : "fans"}. Clear the search to remove the path.` : `${q} is not linked to you in this graph.`;
+  fit(path.length ? path : [i]);
+});
+// Frame a set of fans: the camera's centre on their middle, zoomed to hold them all.
+function fit(ids) {
+  const ps = ids.map((i) => renderer.getNodeDisplayData(i)).filter(Boolean);
+  if (!ps.length) return;
+  const xs = ps.map((p) => p.x), ys = ps.map((p) => p.y);
+  const span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+  renderer.getCamera().animate({ x: (Math.max(...xs) + Math.min(...xs)) / 2, y: (Math.max(...ys) + Math.min(...ys)) / 2, ratio: Math.min(1, Math.max(0.05, span * 1.4)) }, { duration: 600 });
+}
+
+async function poll() {
+  const s = await (await fetch("/api/graph/status")).json();
+  $("rebuild").disabled = s.running;
+  $("status").textContent = s.running ? `Rebuilding, started ${new Date(s.startedAt).toLocaleTimeString()}. About 25 minutes.\n${s.tail.at(-1) ?? ""}`
+    : s.exit === 0 ? "Rebuilt. Reload the page to see it." : s.exit !== null ? `The rebuild failed (exit ${s.exit}).\n${s.tail.slice(-3).join("\n")}` : "";
+  if (s.running) setTimeout(poll, 5_000);
+}
+$("rebuild").addEventListener("click", async () => {
+  await fetch("/api/graph/build", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+  poll();
+});
+load(); poll();
+</script>
+</body>
+</html>

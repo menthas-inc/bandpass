@@ -1,0 +1,28 @@
+#!/bin/sh
+# The local recommendations, nightly (launchd com.bandpass.nightly, 04:00; ml/service/install.sh):
+#   a fresh snapshot of crawl.db -> the next dataset release -> (Sundays, or with no model yet) retrain -> predict.
+# Then only the newest snapshot and the two newest releases are kept, each removed one checked first.
+# Writes data/recs/latest.json, which the crawl service serves at /api/recs. Run by hand: sh ml/service/nightly.sh [--train]
+set -eu
+ML="$(cd "$(dirname "$0")/.." && pwd)"; cd "$ML"
+DATA="$(cd data && pwd -P)"
+echo "$(date '+%F %T') nightly start"
+curl -sf -m 1200 -X POST -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:8787/api/snapshot
+echo
+bin/py --heavy dataset/build.py
+if [ "${1:-}" = "--train" ] || [ "$(date +%u)" = 7 ] || [ ! -f "$DATA/recs/model/ranker.txt" ]; then
+  bin/py --heavy local/recs.py train
+fi
+bin/py --heavy local/recs.py predict
+# Older snapshots: each is a prefix of the live database (responses only grow), checked before it goes.
+NEWEST="$(ls -t "$DATA"/snapshots/crawl-*.db | head -1)"
+for s in "$DATA"/snapshots/crawl-*.db; do
+  [ "$s" = "$NEWEST" ] && continue
+  m="$(sqlite3 -readonly -separator ' ' "$s" 'select count(*), coalesce(max(id), 0) from responses')"
+  l="$(sqlite3 -readonly "$DATA/crawl.db" "select count(*) from responses where id <= ${m#* }")"
+  if [ "${m% *}" = "$l" ]; then rm -- "$s"; echo "removed $(basename "$s") (a prefix of crawl.db)"; else echo "kept $(basename "$s"): not a prefix"; fi
+done
+# Dataset releases: the two newest stay (the builder reads the last as its base); v1, v1p and frozen are kept by name.
+nums="$(ls -d "$DATA"/dataset/v[0-9]* 2>/dev/null | sed -n 's|.*/v\([0-9][0-9]*\)$|\1|p' | sort -n)"
+echo "$nums" | awk -v n="$(echo "$nums" | grep -c .)" 'NR <= n - 2 && $1 > 2' | while read -r v; do rm -rf -- "$DATA/dataset/v$v"; echo "removed release v$v"; done
+echo "$(date '+%F %T') nightly done"

@@ -8,3 +8,22 @@ design/feed-canvas/bandcamp-feed-extension.html
 dist/
 .wxt/
 .claude/worktrees/
+# The research dataset: a symlink to ~/bandpass-research-data (outside the repo, so no clean can reach it).
+ml/data
+
+# Research outputs stay on the laptop (ml/BRIEF.md): code and write-ups are tracked, results and data are not.
+ml/**/__pycache__/
+ml/**/out/
+ml/**/*.pkl
+ml/**/*.parquet
+ml/**/*.npz
+ml/**/*.npy
+ml/**/*.csv
+ml/**/*.log
+ml/**/*.err
+ml/**/*.stdout
+ml/**/*.rerun
+ml/**/*.orig
+ml/**/*.txt
+ml/research/**/*.json
+ml/research/**/*.flag

@@ -1,0 +1,188 @@
+// The crawl queue on SQLite: jobs by priority, every answer kept (the dataset; trimmed and deflated since 2026-10-19, ml/AFTER-R3.md), a fresh answer reused
+// without a call, pages followed by the answer's own cursor, a one-minute lease on a job in flight, and the
+// rate gate in front of every call. The extension's research fetcher asks `next()` and reports `result()`;
+// agents `enqueue()`. Nothing here talks to Bandcamp.
+import { deflateSync, inflateSync } from "node:zlib";
+
+const DAY_S = 86_400;
+const LEASE_MS = 60_000;
+const MAX_ATTEMPTS = 3;
+const ACTIVE_MS = 10_000; // a fetcher that has not asked for this long is out of the rotation
+const TURN_WAIT_MS = 250;
+
+const id = (v) => Number.isSafeInteger(v) && v >= 0;
+const token = (v) => typeof v === "string" && v.length > 0 && v.length <= 200;
+const type = (v) => v === "a" || v === "t";
+const strings = (v) => Array.isArray(v) && v.length <= 5 && v.every((s) => typeof s === "string" && s.length <= 64);
+const fan = { fan_id: id, older_than_token: token };
+/** The endpoints the fetcher may call, and the params each takes. The extension maps a name to its request (src/host/research.ts). */
+export const ENDPOINTS = {
+  collection_items: fan, wishlist_items: fan, following_fans: fan, followers: fan, following_bands: fan,
+  collectors: { tralbum_type: type, tralbum_id: id, token },
+  tralbum_details: { band_id: id, tralbum_type: type, tralbum_id: id },
+  band_details: { band_id: id },
+  discover: { tag_norm_names: strings, slice: (v) => ["top", "new", "rand"].includes(v), category_id: id, geoname_id: id, time_facet_id: id, cursor: token },
+};
+const REQUIRED = { collection_items: ["fan_id"], wishlist_items: ["fan_id"], following_fans: ["fan_id"], followers: ["fan_id"], following_bands: ["fan_id"], collectors: ["tralbum_type", "tralbum_id"], tralbum_details: ["band_id", "tralbum_type", "tralbum_id"], band_details: ["band_id"], discover: [] };
+
+export function validate(endpoint, params) {
+  const spec = ENDPOINTS[endpoint];
+  if (!spec) throw new Error(`unknown endpoint ${endpoint}`);
+  if (!params || typeof params !== "object" || Array.isArray(params)) throw new Error("params must be an object");
+  for (const [k, v] of Object.entries(params)) { if (!spec[k]) throw new Error(`${endpoint} takes no ${k}`); if (!spec[k](v)) throw new Error(`${endpoint}: bad ${k}`); }
+  for (const k of REQUIRED[endpoint]) if (params[k] === undefined) throw new Error(`${endpoint} needs ${k}`);
+}
+export const keyOf = (endpoint, params) => `${endpoint} ${JSON.stringify(Object.fromEntries(Object.entries(params).sort(([a], [b]) => (a < b ? -1 : 1))))}`;
+
+/** ok | client (an answer, e.g. 404) | server | network | rate | challenge. */
+export function classify(status, body) {
+  if (!status) return "network";
+  if (status === 429) return "rate";
+  if (/Client Challenge|_fs-ch-|cf-chl|challenge-platform/i.test(body.slice(0, 4_000))) return "challenge";
+  if (status >= 500) return "server";
+  if (status >= 400) return "client";
+  return "ok";
+}
+
+// What a stored answer keeps (ml/AFTER-R3.md, the person's call, 2026-10-19): training fields and what a list needs to draw
+// itself. Price, stock, streams and the login are fetched live by whatever shows the data; third parties' gift notes and
+// review text are never kept.
+const ITEM_KEEP = new Set(["fan_id", "item_type", "item_id", "tralbum_type", "tralbum_id", "album_id", "band_id", "label_id", "label", "genre_id",
+  "purchased", "added", "updated", "also_collected_count", "token", "hidden", "is_private", "index", "item_title", "album_title", "band_name",
+  "band_location", "item_url", "band_url", "item_art_id", "band_image_id", "featured_track", "featured_track_number", "featured_track_is_custom",
+  "num_streamable_tracks", "is_purchasable", "sale_item_id", "sale_item_type"]);
+const TRACK_KEEP = ["id", "track_number", "duration"];
+const FAN_KEEP = new Set(["fan_id", "username", "url", "name", "image_id", "mod_date", "token", "item_type", "item_id", "featured_track_id"]);
+const pick = (o, keep) => Object.fromEntries(Object.entries(o ?? {}).filter(([k]) => keep.has(k)));
+const FAN_PAGES = new Set(["collection_items", "wishlist_items"]);
+
+/** A stored body as text: answers are stored deflated since 2026-10-19 (ml/AFTER-R3.md); older rows are plain text. */
+export const readBody = (b) => (typeof b === "string" ? b : inflateSync(b).toString("utf8"));
+
+/** The answer as stored: fan pages and buyer lists trimmed to what is kept; anything else, or anything not JSON, as is. */
+export function trim(endpoint, body) {
+  if (!FAN_PAGES.has(endpoint) && endpoint !== "collectors") return body;
+  let b; try { b = JSON.parse(body); } catch { return body; }
+  if (!b || typeof b !== "object" || Array.isArray(b)) return body;
+  if (FAN_PAGES.has(endpoint)) {
+    const out = { items: (b.items ?? []).map((it) => pick(it, ITEM_KEEP)), more_available: b.more_available, last_token: b.last_token };
+    if (b.tracklists) out.tracklists = Object.fromEntries(Object.entries(b.tracklists).map(([k, tl]) => [k, Array.isArray(tl) ? tl.map((t) => Object.fromEntries(TRACK_KEEP.filter((f) => f in (t ?? {})).map((f) => [f, t[f]]))) : tl]));
+    return JSON.stringify(out);
+  }
+  const out = {};
+  for (const [k, v] of Object.entries(b)) {
+    if (k === "thumbs" || k === "results") out[k] = Array.isArray(v) ? v.map((t) => pick(t, FAN_KEEP)) : v;
+    else if (k === "reviews") out[k] = Array.isArray(v) ? v.map((r) => ({ fan_id: r?.fan_id })) : v;   // the count, not the text
+    else if (k.startsWith("more_")) out[k] = v;
+  }
+  return JSON.stringify(out);
+}
+
+/** The next page's params from an answer, or null. */
+export function nextPage(endpoint, params, body) {
+  let b; try { b = JSON.parse(body); } catch { return null; }
+  // last_token points at the twentieth item whatever the count (src/host/fan.ts, 2026-10-15): page from the last item's own token.
+  if (ENDPOINTS[endpoint] === fan) { const t = (Array.isArray(b.items) ? b.items.at(-1)?.token : null) || b.last_token; return b.more_available && token(t) ? { ...params, older_than_token: t } : null; }
+  if (endpoint === "collectors") {
+    const list = params.token ? b.results : b.thumbs; const more = params.token ? b.more_available : b.more_thumbs_available;
+    const t = Array.isArray(list) ? list.at(-1)?.token : null;
+    return more && t ? { ...params, token: t } : null;
+  }
+  if (endpoint === "discover") return b.cursor && Array.isArray(b.results) && b.results.length ? { ...params, cursor: b.cursor } : null;
+  return null;
+}
+
+const SCHEMA = `
+create table if not exists jobs(id integer primary key, endpoint text not null, params text not null, key text not null, priority integer not null default 0,
+  requester text, pages_left integer not null default 0, max_age_s integer not null, parent integer, state text not null default 'queued',
+  attempts integer not null default 0, created_at integer not null, started_at integer, done_at integer, error text, response_id integer);
+create index if not exists jobs_queue on jobs(state, priority desc, id);
+create index if not exists jobs_requester on jobs(requester, state);
+create table if not exists responses(id integer primary key, endpoint text not null, key text not null, params text not null, fetched_at integer not null,
+  status integer not null, ms integer not null, outcome text not null, body text not null);
+create index if not exists responses_key on responses(key, fetched_at);
+create index if not exists responses_endpoint on responses(endpoint, fetched_at);
+create table if not exists calls(at integer not null, outcome text not null, status integer not null, ms integer not null);
+create index if not exists calls_at on calls(at);
+create table if not exists kv(k text primary key, v text not null);
+create table if not exists agents(id text primary key, name text, round integer, direction text, state text, message text, started_at integer, updated_at integer);
+`;
+
+export class Queue {
+  constructor(db, rate, o = {}) { this.db = db; this.rate = rate; this.now = o.now ?? Date.now; db.exec(SCHEMA); }
+
+  /** Jobs in, ids out. A fresh answer completes a job at once (and pages on from it); `pages` counts the first. */
+  enqueue(...specs) {
+    const ids = [];
+    for (const s of specs.flat()) {
+      validate(s.endpoint, s.params);
+      const pages = Math.min(Math.max(1, Math.trunc(s.pages ?? 1)), 10_000);
+      ids.push(this.insert(s.endpoint, s.params, { priority: Math.trunc(s.priority ?? 0), requester: String(s.requester ?? "").slice(0, 80) || null, pagesLeft: pages - 1, maxAgeS: Math.trunc(s.max_age_s ?? 7 * DAY_S), parent: null }));
+    }
+    return ids;
+  }
+  insert(endpoint, params, o) {
+    const key = keyOf(endpoint, params); const now = this.now();
+    const { lastInsertRowid } = this.db.prepare("insert into jobs(endpoint, params, key, priority, requester, pages_left, max_age_s, parent, created_at) values (?,?,?,?,?,?,?,?,?)")
+      .run(endpoint, JSON.stringify(params), key, o.priority, o.requester, o.pagesLeft, o.maxAgeS, o.parent, now);
+    const jobId = Number(lastInsertRowid);
+    const cached = this.db.prepare("select id, body from responses where key = ? and outcome in ('ok','client') and fetched_at >= ? order by fetched_at desc limit 1").get(key, now - o.maxAgeS * 1_000);
+    if (cached) { this.finish(jobId, "done", cached.id); this.pageOn(jobId, endpoint, params, readBody(cached.body)); }
+    return jobId;
+  }
+  pageOn(jobId, endpoint, params, body) {
+    const j = this.job(jobId); if (!j || j.pages_left <= 0) return;
+    const next = nextPage(endpoint, params, body);
+    if (next) this.insert(endpoint, next, { priority: j.priority, requester: j.requester, pagesLeft: j.pages_left - 1, maxAgeS: j.max_age_s, parent: jobId });
+  }
+  finish(jobId, state, responseId = null, error = null) { this.db.prepare("update jobs set state = ?, done_at = ?, response_id = coalesce(?, response_id), error = ? where id = ?").run(state, this.now(), responseId, error, jobId); }
+  job(jobId) { const j = this.db.prepare("select * from jobs where id = ?").get(jobId); return j ? { ...j, params: JSON.parse(j.params) } : null; }
+
+  /** The fetcher's ask: the next job when the rate allows, else how long to wait. */
+  /** The fetchers in the rotation, longest unserved first. */
+  fetchers(now = this.now()) {
+    return [...(this.seen ??= new Map()).entries()].filter(([, f]) => now - f.polledAt < ACTIVE_MS).map(([id, f]) => ({ id, ...f })).sort((a, b) => a.servedAt - b.servedAt || (a.id < b.id ? -1 : 1));
+  }
+
+  /** Several fetchers (Chrome profiles) take turns at the one rate: the call goes to the one served longest ago. */
+  next(fetcher = "default") {
+    const now = this.now();
+    const me = (this.seen ??= new Map()).get(fetcher) ?? { servedAt: -1, served: 0 }; // never served goes first
+    this.seen.set(fetcher, { ...me, polledAt: now });
+    for (const stale of this.db.prepare("select id, attempts from jobs where state = 'running' and started_at < ?").all(now - LEASE_MS))
+      if (stale.attempts >= MAX_ATTEMPTS) this.finish(stale.id, "failed", null, "no answer"); else this.db.prepare("update jobs set state = 'queued' where id = ?").run(stale.id);
+    this.rate.tick(now);
+    const wait = this.rate.dueIn(now);
+    if (wait > 0) return { waitMs: wait };
+    if (this.fetchers(now)[0].id !== fetcher) return { waitMs: TURN_WAIT_MS };
+    const j = this.db.prepare("select * from jobs where state = 'queued' order by priority desc, id limit 1").get();
+    if (!j) return { waitMs: 2_000 };
+    this.db.prepare("update jobs set state = 'running', started_at = ?, attempts = attempts + 1 where id = ?").run(now, j.id);
+    this.rate.began(now);
+    this.seen.set(fetcher, { polledAt: now, servedAt: now, served: me.served + 1 });
+    return { job: { id: j.id, endpoint: j.endpoint, params: JSON.parse(j.params) } };
+  }
+
+  /** The fetcher's answer, raw. Kept as the dataset; told to the rate; the job done, retried or failed; the next page queued. */
+  result(r) {
+    const now = this.now(); const j = this.job(r.id);
+    if (!j || j.state !== "running") return;
+    const body = typeof r.body === "string" ? r.body : "";
+    const outcome = classify(r.status, body);
+    this.db.prepare("insert into calls(at, outcome, status, ms) values (?,?,?,?)").run(now, outcome, r.status, r.ms);
+    const events = this.rate.events.length;
+    this.rate.record({ outcome, ms: r.ms, retryAfterMs: r.retryAfterMs }, now);
+    if (this.rate.events.length > events) this.rate.events.at(-1).windows = this.windows(now);
+    if (outcome === "ok" || outcome === "client") {
+      const stored = deflateSync(outcome === "ok" ? trim(j.endpoint, body) : body);
+      const { lastInsertRowid } = this.db.prepare("insert into responses(endpoint, key, params, fetched_at, status, ms, outcome, body) values (?,?,?,?,?,?,?,?)").run(j.endpoint, j.key, JSON.stringify(j.params), now, r.status, r.ms, outcome, stored);
+      this.finish(j.id, "done", Number(lastInsertRowid));
+      if (outcome === "ok") this.pageOn(j.id, j.endpoint, j.params, body);
+    } else if (j.attempts >= MAX_ATTEMPTS) this.finish(j.id, "failed", null, outcome);
+    else this.db.prepare("update jobs set state = 'queued', error = ? where id = ?").run(outcome, j.id);
+    this.db.prepare("insert into kv(k, v) values ('rate', ?) on conflict(k) do update set v = excluded.v").run(JSON.stringify(this.rate.toJSON()));
+  }
+
+  /** Calls in the last minute, hour and day: which window Bandcamp counts in shows when trouble comes. */
+  windows(now) { const c = (ms) => this.db.prepare("select count(*) n from calls where at > ?").get(now - ms).n; return { minute: c(60_000), hour: c(3_600_000), day: c(86_400_000) }; }
+}

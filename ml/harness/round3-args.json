@@ -1,0 +1,79 @@
+{
+  "synth": {
+    "2": {
+      "snapshot": "ml/data/snapshots/crawl-20261018T183556.db",
+      "summary": "Round 2 (ml/research/r2/SYNTHESIS.md) and the lead's review (ml/research/r2/LEAD-REVIEW.md, binding). Under the random holdout graph rankers (EASE lambda 1000, RP3 b 0.25) beat popularity by 7 to 9 points of R@100 on random fans; under the time cutoff they tie, because popularity wins releases younger than about 60 days and the graph wins catalog. The served 012 has a training bug (learned.ts rowsFor appends missed targets); fixed, it ties EASE and RP3. The tracks direction's lead-track rule is strong (4/5). The data more than doubled overnight: 36,206 fans with a page, 3.22 M fan-album edges over 486,280 albums (49% held by one fan, 113,967 by 5+), a 10-core of 34,962 fans by 60,661 albums (2.27 M edges), 19,233 buyer lists; the uniform holdout is now 5,000 fans (ml/data/holdout/holdout-2026-10-18-5000.csv, pi 0.0345, the original 2,000 inside it).",
+      "ranked": [
+        {
+          "title": "Lead each album card with r* (in-sample buyers, then featured, then position)",
+          "from": "r2 tracks",
+          "kill_criterion_status": "survived; +2.9 [+1.9, +3.8] over featured on the uniform holdout"
+        },
+        {
+          "title": "Graph rankers beat popularity on catalog; popularity wins the first ~60 days (age route)",
+          "from": "r2 beyond-feed, pop-ship, re-score",
+          "kill_criterion_status": "split seen four times; the router itself untested"
+        },
+        {
+          "title": "The served 012 is mis-trained; fixed, it ties EASE and RP3",
+          "from": "r2 pop-ship, re-score",
+          "kill_criterion_status": "the bug is read in code and refit; fixed 012 vs EASE undecided under RHC"
+        },
+        {
+          "title": "design-v3 known-pi page design replaces the census crawler",
+          "from": "r2 crawl-clean",
+          "kill_criterion_status": "K-tail fired on the census; design-v3 enqueued once"
+        },
+        {
+          "title": "Popularity alone is not a replacement ranker for random fans",
+          "from": "r2 attack-pop",
+          "kill_criterion_status": "survives on all three protocols"
+        }
+      ],
+      "disagreements": "Fixed 012 vs EASE and RP3 (equal or below, decided only on the train bucket then the locked bucket); RP3's popularity penalty (RH favours b 0.25, TC favours b 0); which protocol decides the product (RH primary, TC confirms, a ranker that wins RH and loses TC is flagged); the release-age boundary (14, 30, 60, 90 days, chosen on train-bucket fans with a date every candidate has as of T).",
+      "next_directions": [
+        {
+          "slug": "age-route",
+          "name": "Cold start and catalog, separately",
+          "kind": "exploit",
+          "brief": "The person's call (2026-10-18): a cold-start ranker for new releases and a catalog ranker for back catalog may be separate models, served as separate lists; solving both in one model is usually a trade-off. Test both shapes: (a) two separate models, each tuned and scored on its own slice (releases first seen in the graph within a boundary of days vs the rest), and (b) one routed ranker. For cold start try popularity windows, the newest releases of owned, followed and co-bought bands and labels, and band- or label-level graph scores; for catalog the graph rankers (EASE, RP3, the fixed 012, embed's best). Register the boundaries (14, 30, 60, 90 days, by first sale in the graph, a date every candidate has as of T), choose on train-bucket uniform fans only. Report each model's gain on its own slice, what separation costs or buys over the routed ranker, and elasticity per unit of density. Build on ml/research/r2/beyond-feed/, ml/research/r2/pop-ship/, ml/research/r2/synthesis/rescore.py. First test, 0 calls: the parents' paired deltas by release-age bin on uniform val under RH, RHC and TC."
+        },
+        {
+          "slug": "fix-012",
+          "name": "Fixed 012 against EASE and RP3",
+          "kind": "exploit",
+          "brief": "Measurement only (the extension's code fix is a separate product task). Fix the port's training bug (drop the appended missed targets in rowsFor), prove parity of ml/lib/port012.py with src/recommend/learned.ts on a tiny fixture graph, then settle disagreements 1 and 2 of Synthesis 2: fixed 012 vs EASE (lambda 1000) vs RP3 with b tuned per protocol, on train-bucket uniform fans (nothing fitted there) then val, under RH, RHC and TC. Report what each feature of 012 buys (ablation) and how its advantage moves with history length and density. Build on ml/research/r2/pop-ship/ and its critiques, ml/research/r2/synthesis/rescore.py. First test, 0 calls: the parity fixture."
+        },
+        {
+          "slug": "dataset",
+          "name": "The dataset as a deliverable",
+          "kind": "exploit",
+          "brief": "The person counts a clean, growing dataset as a win by itself. Build ml/dataset/: an incremental builder (python, run with ml/bin/py) that turns crawl.db into versioned Parquet tables: fans (with inclusion design, pi and provenance), releases and albums (album, band, label, genre, tags, release date where known), purchase edges with purchased dates, buyer memberships with mod_date, wishlist entries with added, follows, bands and labels with discographies and rosters. Add a data card (coverage, biases, sampling designs, known gaps, the recency truncation of 100-item pages), quality checks that fail loudly, and a standard benchmark loader (RH, RHC, TC splits; train, val and locked buckets; the person apart) other research loads in one line. Measure how the number of usable evaluation cases and the dense core grow per 1,000 calls of each crawl source, so the background crawl can be planned by data value. Do not delete or rewrite crawl.db; read snapshots only. First test, 0 calls: build v1 from the pin and report table sizes and coverage. The person will run hyperparameter tuning and further experiments in the cloud once there is a larger dataset and a single algorithm: the package must be portable (Parquet plus the loader, no dependence on this Mac's paths or Docker), sized and documented for upload. Identifiers stay as Bandcamp's numeric ids; no names in it."
+        },
+        {
+          "slug": "embed",
+          "name": "Learned embeddings on the dense core",
+          "kind": "explore",
+          "brief": "Graph methods now have a dense core to learn from (10-core: 34,962 fans by 60,661 albums, 2.27 M edges; 5-core: 35,791 by 113,830). Test learned models against EASE and RP3: iALS (tuned as in Rendle et al. 2022), LightGCN, a heterogeneous GNN over fans, albums, bands and labels, and personalized PageRank with design weights, plus a graph-plus-popularity hybrid for new releases. CPU only, prototype on the 10-core, then the 5-core. Under RH primary, RHC beside, TC to confirm, uniform, R0 and ooe apart. Report the paired delta against the best baseline and its elasticity per history length and per core density. First test, 0 calls on the pin: iALS and LightGCN on the 10-core under RH against EASE."
+        },
+        {
+          "slug": "density",
+          "name": "Density and the background crawler",
+          "kind": "explore",
+          "brief": "Owns the person's crawl steers: density, the limits, the background crawler. Measure the elasticity of the graph rankers' gain over popularity per unit of density (k-core size, edges per node, share of degree-1 albums, list closure) on nested subgraphs of the pin and on the data ml/policies/ring/run.py (the lead's v0, running now at priority -1) adds. Replay v0 against alternatives (overlap-first, design-v3, uniform buyers, depth via second pages) at equal budgets, scored by density gained and by holdout reach and R@100 per 100 calls. Deliver ml/policies/<name>/run.py v1 with its replay curve, per the brief's contract, and the recommended limits (list pages, page depth, per-list fans). First test, 0 calls: graph-ranker delta vs popularity across k-cores 2, 3, 5, 10 under RH. Depth vs fan-out is the person's question: a fan's page holds only their newest 100 (56% of purchases are from 2026, 91% of fans have more). The crawler paged from Bandcamp's last_token, which points at the twentieth item, so the 632 earlier deeper pages are mostly repeats; it is fixed (2026-10-18). A depth probe of 500 second pages for uniform-holdout fans (requester depth-probe) lands before you start. Compare, per call: second pages (older purchases, longer histories, catalog targets) against new fans' first pages (94% of their albums are already held by another fan). Recommend the mix for the background crawler."
+        },
+        {
+          "slug": "break-graph",
+          "name": "Break the graph front-runner",
+          "kind": "adversarial",
+          "brief": "Attack 'graph rankers (EASE, RP3, fixed 012) beat popularity for random fans'. Candidate artefacts: cart siblings (RHC removes some), other fans' later purchases leaking through the as-of-today graph under RH, the k-core favouring the popular centre, the overlap-selected bg-round0 pages, band repeats inside a fan's history, and the holdout's draw from buyers of the person's items. For each, a test with a kill criterion registered first. If the win survives every test, say so plainly. Build on ml/research/r2/attack-pop/ and ml/research/r2/synthesis/rescore.py. First test, 0 calls: RH with all of a fan's same-band albums hidden together."
+        }
+      ]
+    }
+  },
+  "rounds": {
+    "3": {
+      "note": "Compute (2026-10-18): Docker has 24 GB. `ml/bin/py x.py` gets 3 GB; anything larger (EASE on the core, LightGCN, a GNN) runs as `ml/bin/py --heavy x.py`, which gets 16 GB and waits for the one heavy slot. Subsample to prototype; take the slot for the full run. Every round-3 report names, if it can, one algorithm and the hyperparameter search space it would hand to a cloud tuning run. The round's pin is ml/data/snapshots/crawl-20261018T183556.db (65,594 responses, the 5,000 holdout and the 500 depth-probe second pages in it); the round-2 pin is gone (ml/research/PINS.md rebuilds it). rescore.py reads it by default (BP_PIN overrides)."
+    }
+  }
+}

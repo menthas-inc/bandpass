@@ -12,6 +12,8 @@ export class RateController {
     this.intervalMs = o.intervalMs ?? 1_000;
     /** Retesting the limit (2026-10-18): the earlier 429s under ~1 call/s looked like a daily cap, not a per-second one. Floor lowered to 4 calls/s to probe; trouble still pauses and caps. */
     this.floorMs = o.floorMs ?? 250;
+    /** The ramp alone stops here (the person's call: 0.6 s on 2026-10-18, 1 s on 2026-10-19); a hand on the slider may go to the floor. */
+    this.rampFloorMs = o.rampFloorMs ?? 1_000;
     this.stepMs = o.stepMs ?? 15 * MIN;
     this.stepFactor = o.stepFactor ?? 0.85;
     this.pauseMs = o.pauseMs ?? 30 * MIN;
@@ -56,7 +58,7 @@ export class RateController {
   /** The ramp: fifteen quiet minutes with at least ten calls make it faster, never past the floor or the ceiling. */
   tick(now) {
     if (this.paused(now) || this.lastStepAt === null || now - this.lastStepAt < this.stepMs || this.callsSinceStep < 10) return;
-    const next = Math.max(this.intervalMs * this.stepFactor, this.floorMs, this.ceilingMs ?? 0);
+    const next = Math.max(this.intervalMs * this.stepFactor, this.floorMs, this.rampFloorMs, this.ceilingMs ?? 0);
     this.lastStepAt = now; this.callsSinceStep = 0;
     if (next < this.intervalMs) { this.events.push({ at: now, type: "ramp", from: this.intervalMs, intervalMs: next }); this.intervalMs = next; }
   }

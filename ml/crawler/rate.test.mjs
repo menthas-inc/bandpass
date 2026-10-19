@@ -18,18 +18,18 @@ test("starts at one call a second and spaces calls by the interval; the ramp's f
 });
 
 test("fifteen quiet working minutes make it 15 % faster, down to the floor; idle minutes do not count", () => {
-  const r = new RateController({ floorMs: 200 });
+  const r = new RateController({ floorMs: 200, rampFloorMs: 0 });
   r.tick(20 * MIN); // idle: no calls, no ramp
   assert.equal(r.intervalMs, 1_000);
   work(r, 20 * MIN, 35 * MIN + 1_000);
   assert.equal(r.intervalMs, 850);
-  const s = new RateController({ intervalMs: 210, floorMs: 200 });
+  const s = new RateController({ intervalMs: 210, floorMs: 200, rampFloorMs: 0 });
   work(s, 0, 16 * MIN, 210);
   assert.equal(s.intervalMs, 200);
 });
 
 test("a 429 or a challenge pauses thirty minutes (or the Retry-After), halves the speed and sets a ceiling at 80 % of the failing rate", () => {
-  const r = new RateController({ intervalMs: 400, floorMs: 200 });
+  const r = new RateController({ intervalMs: 400, floorMs: 200, rampFloorMs: 0 });
   r.began(0);
   r.record({ outcome: "rate", ms: 100, retryAfterMs: 45 * MIN }, 0);
   assert.equal(r.dueIn(MIN), 44 * MIN);
@@ -84,4 +84,15 @@ test("a manual speed never goes under the floor, and a value that is not a numbe
   const r = new RateController();
   r.set(100, 0); assert.equal(r.intervalMs, r.floorMs);
   r.set(2_000, 0); r.set(Number(undefined), 0); assert.equal(r.intervalMs, 2_000);
+});
+
+test("the ramp stops at 1 s (the person's call, 2026-10-19; 0.6 s on 2026-10-18); a faster speed set by hand is kept", () => {
+  const r = new RateController({ intervalMs: 1_100 });
+  work(r, 0, 16 * MIN, 1_200);
+  assert.equal(r.intervalMs, 1_000);
+  work(r, 16 * MIN, 32 * MIN, 1_200);
+  assert.equal(r.intervalMs, 1_000);
+  r.set(400, 32 * MIN);
+  work(r, 32 * MIN, 48 * MIN, 1_000);
+  assert.equal(r.intervalMs, 400);
 });

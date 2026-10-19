@@ -1,0 +1,15 @@
+# coldmix time check, TC uniform val young_60: 799 cases; fwd scored on cutoffs ['2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01', '2026-09-01']
+- all: R@100 29.50
+- loco: R@100 28.63
+- fwd: R@100 26.77
+- noage: R@100 28.90
+- ownband: R@100 20.15
+- ease1000: R@100 18.05
+- ease3000: R@100 19.03
+- rp3: R@100 17.77
+- 012: R@100 17.87
+- all minus ownband +9.35 [+4.70, +13.30]; minus ease1000 +11.45 [+6.95, +16.35]; minus ease3000 +10.47 [+6.21, +15.38]
+- loco minus ownband +8.48 [+3.70, +12.51]; minus ease1000 +10.58 [+5.96, +15.23]; minus ease3000 +9.60 [+5.41, +14.25]
+- noage minus ownband +8.75 [+3.71, +13.20]; minus ease1000 +10.85 [+6.15, +15.72]; minus ease3000 +9.87 [+5.64, +14.73]
+- fwd minus ownband +7.02 [+0.05, +11.95]; minus ease1000 +8.02 [+3.47, +12.27]; minus ease3000 +6.87 [+2.70, +10.89]
+- on the fwd cases only: all minus ownband +9.58 [+4.01, +13.74]; fwd minus all -2.55 [-6.26, +0.15]

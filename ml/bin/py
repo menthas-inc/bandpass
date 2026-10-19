@@ -1,0 +1,14 @@
+#!/bin/sh
+# Python in the research image (ml/docker/Dockerfile): ml/ at /work, the model and pip caches in a volume, CPU only.
+# The crawl service is on the host: from inside, http://host.docker.internal:8787.
+# Docker has 24 GB (2026-10-18): `ml/bin/py --heavy x.py` gets 16 GB and waits for any other heavy job (one at a time);
+# everything else gets 3 GB. shortcut: a fixed split, not a scheduler; revisit if agents queue long on the lock.
+ML="$(cd "$(dirname "$0")/.." && pwd)"
+# ml/data is a symlink to the dataset outside the repo: mount its real folder over it.
+DATA="$(cd "$ML/data" && pwd -P)"
+if [ "$1" = "--heavy" ]; then
+  shift
+  echo "heavy job: waiting for the lock" >&2
+  exec /usr/bin/lockf -k /tmp/bandpass-ml-heavy.lock docker run --rm -i --memory 16g -v "$ML":/work -v "$DATA":/work/data -v bandpass-ml-cache:/root/.cache -w /work -e PYTHONUNBUFFERED=1 bandpass-ml python "$@"
+fi
+exec docker run --rm -i --memory 3g -v "$ML":/work -v "$DATA":/work/data -v bandpass-ml-cache:/root/.cache -w /work -e PYTHONUNBUFFERED=1 bandpass-ml python "$@"

@@ -6,8 +6,9 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { spawn } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
-import { Queue } from "./queue.mjs";
+import { Queue, readBody } from "./queue.mjs";
 import { RateController } from "./rate.mjs";
 
 const ML = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -63,6 +64,17 @@ const readJson = (req, limit = 25 * 1024 * 1024) => new Promise((resolve, reject
   req.on("data", (c) => { n += c.length; if (n > limit) { reject(new Error("too large")); req.destroy(); } else chunks.push(c); });
   req.on("end", () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString("utf8") || "null")); } catch (e) { reject(e); } });
 });
+// The graph view's build (ml/graph/build.py in the research image), one at a time; its log's tail for the page.
+const graphBuild = { running: false, startedAt: null, finishedAt: null, exit: null, tail: [] };
+function buildGraph() {
+  if (graphBuild.running) return;
+  Object.assign(graphBuild, { running: true, startedAt: Date.now(), finishedAt: null, exit: null, tail: [] });
+  // The extract runs on the host: a container cannot read the live SQLite file safely (graph/extract.py).
+  const child = spawn("sh", ["-c", "python3 graph/extract.py && bin/py graph/build.py && node graph/layout.mjs"], { cwd: ML });
+  const keep = (d) => { graphBuild.tail.push(...String(d).split("\n").filter(Boolean)); graphBuild.tail = graphBuild.tail.slice(-12); };
+  child.stdout.on("data", keep); child.stderr.on("data", keep);
+  child.on("close", (code) => Object.assign(graphBuild, { running: false, finishedAt: Date.now(), exit: code }));
+}
 const ALLOWED_ORIGIN = (o) => !o || o === `http://127.0.0.1:${PORT}` || o === `http://localhost:${PORT}` || o.startsWith("chrome-extension://");
 
 const server = http.createServer(async (req, res) => {
@@ -70,6 +82,12 @@ const server = http.createServer(async (req, res) => {
     if (!ALLOWED_ORIGIN(req.headers.origin)) return send(res, 403, { error: "origin" });
     const url = new URL(req.url, `http://127.0.0.1:${PORT}`); const p = url.pathname; const now = Date.now();
     if (req.method === "GET" && (p === "/" || p === "/index.html")) return send(res, 200, fs.readFileSync(path.join(ML, "dashboard", "index.html")), "text/html; charset=utf-8");
+    if (req.method === "GET" && p === "/graph") return send(res, 200, fs.readFileSync(path.join(ML, "dashboard", "graph.html")), "text/html; charset=utf-8");
+    if (req.method === "GET" && p === "/api/graph") { const f = path.join(DATA, "graph", "graph.json"); return fs.existsSync(f) ? send(res, 200, fs.readFileSync(f), "application/json; charset=utf-8") : send(res, 404, { error: "no graph yet" }); }
+    // The local recommendations (ml/local/recs.py predict, nightly): the person's list, for the dev extension's Local source.
+    if (req.method === "GET" && p === "/api/recs") { const f = path.join(DATA, "recs", "latest.json"); return fs.existsSync(f) ? send(res, 200, fs.readFileSync(f), "application/json; charset=utf-8") : send(res, 404, { error: "no recommendations yet" }); }
+    if (req.method === "GET" && p === "/api/graph/status") return send(res, 200, graphBuild);
+    if (req.method === "POST" && p === "/api/graph/build") { await readJson(req); buildGraph(); return send(res, 200, graphBuild); }
     // Bandpass's own fonts, from the extension's bundle.
     const font = p.match(/^\/fonts\/([A-Za-z0-9-]+\.woff2)$/);
     if (req.method === "GET" && font) { res.writeHead(200, { "Content-Type": "font/woff2", "Cache-Control": "max-age=86400" }); return res.end(fs.readFileSync(path.join(ML, "..", "public", "fonts", font[1]))); }
@@ -87,7 +105,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "GET" && m) {
       const j = queue.job(Number(m[1])); if (!j) return send(res, 404, { error: "no such job" });
       const r = j.response_id ? db.prepare("select status, outcome, fetched_at, body from responses where id = ?").get(j.response_id) : null;
-      let body = null; if (r) { try { body = JSON.parse(r.body); } catch { body = r.body.slice(0, 500); } }
+      let body = null; if (r) { const t = readBody(r.body); try { body = JSON.parse(t); } catch { body = t.slice(0, 500); } }
       return send(res, 200, { ...j, response: r ? { status: r.status, outcome: r.outcome, fetched_at: r.fetched_at, body } : null });
     }
     if (req.method === "POST" && p === "/api/rate") {

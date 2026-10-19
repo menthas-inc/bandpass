@@ -1,0 +1,4 @@
+# Raw replay outputs carry Bandcamp fan ids and are large: kept on this laptop, never committed (like ml/data/).
+out/*.csv.gz
+out/*.csv
+scratch/
