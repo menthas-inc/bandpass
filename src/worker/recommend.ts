@@ -263,7 +263,7 @@ export class RecommendHub {
     this.d.broadcastFeeds({ type: "generateState", state: "done" });
   }
   /** 013 AC-15: at worker start, fan collection copies older than thirty days go, whether or not their fan is opened again. */
-  async start(): Promise<void> { await sweepCopies(this.d.now()); }
+  async start(): Promise<void> { const t = this.d.now(); const n = await sweepCopies(t); debug(`collection sweep: ${n} removed in ${this.d.now() - t} ms`); }
   /** Forget (AC-5): the graph, every `recommend:` key and the rate-limit events; says what it freed. */
   private async forget(): Promise<void> {
     this.pending = null;

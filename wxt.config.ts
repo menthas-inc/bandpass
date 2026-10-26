@@ -1,5 +1,8 @@
 import { defineConfig } from "wxt";
 import { kitAlias, kitReactGlobal, root } from "./kit.vite";
+import type { Entrypoint } from "wxt";
+
+let contentScripts: Entrypoint[] = [];
 
 export default defineConfig({
   modules: ["@wxt-dev/module-react"],
@@ -27,6 +30,27 @@ export default defineConfig({
     // Audio only from Bandcamp's stream host, said rather than left to omission (004).
     content_security_policy: { extension_pages: `script-src 'self'; object-src 'self'; worker-src 'self'; media-src https://*.bcbits.com https://bandcamp.com; img-src https://*.bcbits.com; connect-src https://bandcamp.com${env.mode === "development" ? " ws://localhost:3000 http://localhost:3000 http://127.0.0.1:8787" : ""}; frame-src 'none'` },
   }),
+  // Dev only (2026-10-20): WXT's dev build leaves content scripts out of the manifest and registers them from the
+  // worker once its websocket to the dev server opens, and every worker start re-registers all four and reloads each
+  // bandcamp.com tab once per matching script, at the same time. A page that loaded in between had no Bandpass at all.
+  // Here the manifest carries them, as the store build does; a content script change reloads the whole extension and
+  // the worker reloads the bandcamp.com tabs once (entrypoints/background.ts).
+  hooks: {
+    "entrypoints:resolved": (_wxt, entrypoints) => { contentScripts = entrypoints.filter((e) => e.type === "content-script"); },
+    "build:manifestGenerated": (wxt, manifest) => {
+      if (wxt.config.command !== "serve") return;
+      manifest.content_scripts = contentScripts.map((e) => {
+        const o = e.options as { matches?: string[]; excludeMatches?: string[]; runAt?: "document_start" | "document_end" | "document_idle" };
+        return { matches: o.matches ?? [], ...(o.excludeMatches ? { exclude_matches: o.excludeMatches } : {}), ...(o.runAt ? { run_at: o.runAt } : {}), js: [`content-scripts/${e.name}.js`] };
+      });
+    },
+    "server:started": (_wxt, server) => {
+      const ws = server.ws as unknown as { on(event: string, cb: (...a: unknown[]) => void): void };
+      const on = ws.on.bind(ws);
+      ws.on = (event, cb) => { if (event !== "wxt:background-initialized") on(event, cb); };
+      server.reloadContentScript = () => server.reloadExtension();
+    },
+  },
   vite: () => ({
     // A build stamp for dev logs, so a driver can tell which build a page is running.
     define: { __BANDPASS_BUILD__: JSON.stringify(new Date().toISOString().slice(11, 19)) },

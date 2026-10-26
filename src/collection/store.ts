@@ -91,9 +91,15 @@ export async function touchCopy(pageFanId: number, now = Date.now()): Promise<vo
   } catch { /* nothing to touch */ }
 }
 
-/** Drops every copy older than thirty days, whether or not the fan is opened again (AC-15). */
+const SWEPT = `${PREFIX}swept`;
+const SWEEP_EVERY_MS = 24 * 3_600_000;
+/** Drops every copy older than thirty days, whether or not the fan is opened again (AC-15). At most once a day: it reads
+ *  every copy (up to the 20 MB budget), and the worker starts on every wake; that read held it for seconds (2026-10-20). */
 export async function sweepCopies(now = Date.now()): Promise<number> {
   try {
+    const at = (await browser.storage.local.get(SWEPT))[SWEPT];
+    if (typeof at === "number" && now - at >= 0 && now - at < SWEEP_EVERY_MS) return 0;
+    await browser.storage.local.set({ [SWEPT]: now });
     const gone = (await copyEntries()).filter(([, v]) => !(Copy.safeParse(v).success && fresh(v as { readAt: number }, now))).map(([k]) => k);
     if (gone.length) await browser.storage.local.remove(gone);
     return gone.length;

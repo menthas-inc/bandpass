@@ -1,7 +1,6 @@
 // The research relay (development build only): while a bandcamp.com tab holds a research port, asks the local
 // research service (ml/crawler) for the next job when its rate says so, hands it to the tab, and posts the raw
 // answer back. The worker makes no Bandcamp call (docs/tech/decisions.md); the tab does, same-origin.
-import * as z from "zod/mini";
 
 export const PORT_RESEARCH = "bandpass/research" as const;
 /** The local research service (ml/crawler/server.mjs); the development manifest alone may reach it. */
@@ -55,7 +54,17 @@ export class ResearchRelay {
 
 /** 016: the person's scene scores for the fan page's "Your scenes" order (development build only), from the local service. */
 export const PORT_SCENES = "bandpass/scenes" as const;
-const ScenesSchema = z.object({ ids: z.array(z.number().check(z.int(), z.positive())).check(z.maxLength(1_000_000)), pct: z.array(z.number().check(z.gte(0), z.lte(1))).check(z.maxLength(1_000_000)) });
+/** Positive integer ids and percentiles in [0, 1], one each, at most a million. A plain loop: zod's per-element check of
+ *  180,000 pairs held the worker for 1.7 s at every start (2026-10-20). */
+export function validScenes(j: unknown): { ids: number[]; pct: number[] } | null {
+  const { ids, pct } = (j ?? {}) as { ids?: unknown; pct?: unknown };
+  if (!Array.isArray(ids) || !Array.isArray(pct) || ids.length !== pct.length || ids.length > 1_000_000) return null;
+  for (let i = 0; i < ids.length; i++) {
+    const a: unknown = ids[i], b: unknown = pct[i];
+    if (typeof a !== "number" || !Number.isInteger(a) || a <= 0 || typeof b !== "number" || !(b >= 0 && b <= 1)) return null;
+  }
+  return { ids: ids as number[], pct: pct as number[] };
+}
 const SCENES_MS = 3_600_000;
 export interface ScenesDeps { ownId: string; service: string; fetch?: (url: string) => Promise<Response>; now?: () => number }
 export class ScenesRelay {
@@ -76,9 +85,12 @@ export class ScenesRelay {
     if (!this.cache || now - this.at > SCENES_MS) {
       this.at = now;
       const fetch = this.d.fetch ?? globalThis.fetch.bind(globalThis);
+      const t0 = Date.now();
       this.cache = fetch(`${this.d.service}/api/scenes`).then((r) => (r.ok ? r.json() : null)).then((j) => {
-        const p = ScenesSchema.safeParse(j);
-        return p.success && p.data.ids.length === p.data.pct.length ? p.data : null;
+        const t1 = Date.now();
+        const v = validScenes(j);
+        console.debug(`[bandpass] scenes: fetched in ${t1 - t0} ms, checked in ${Date.now() - t1} ms`);
+        return v;
       }).catch(() => null);
       void this.cache.then((r) => { if (!r) this.cache = null; });
     }

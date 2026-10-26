@@ -1,7 +1,7 @@
 // The research relay in the worker (dev only): asks the local research service for the next job when it is due,
 // hands it to a bandcamp.com tab, and posts the raw answer back. It makes no Bandcamp call itself.
 import { describe, expect, it, vi } from "vitest";
-import { PORT_RESEARCH, ResearchRelay, ScenesRelay } from "./research";
+import { PORT_RESEARCH, ResearchRelay, ScenesRelay, validScenes } from "./research";
 
 class Port {
   name = PORT_RESEARCH; sent: unknown[] = []; disconnected = false;
@@ -79,5 +79,15 @@ describe("016: ScenesRelay", () => {
     c.receive({ type: "scenes" });
     await vi.waitFor(() => expect(c.sent).toEqual([{ type: "scenes", failed: true }]));
     body = { ids: [1], pct: ["x"] }; // a malformed answer is a failure too
+  });
+
+  it("checks 180,000 scores in a plain loop: zod held the worker for 1.7 s at every start (2026-10-20); a bad one still fails", () => {
+    const N = 180_000; const ids = Array.from({ length: N }, (_, i) => i + 1); const pct = ids.map((i) => i / N);
+    validScenes({ ids, pct });
+    const t = performance.now();
+    expect(validScenes({ ids, pct })?.ids.length).toBe(N);
+    expect(performance.now() - t).toBeLessThan(10);
+    for (const bad of [{ ids: [...ids.slice(1), 0], pct }, { ids: [...ids.slice(1), 1.5], pct }, { ids, pct: [...pct.slice(1), 2] }, { ids, pct: pct.slice(1) }, { ids: "x", pct }, null])
+      expect(validScenes(bad)).toBeNull();
   });
 });

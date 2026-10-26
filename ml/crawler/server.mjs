@@ -101,6 +101,13 @@ const server = http.createServer(async (req, res) => {
     // The person's scene scores (ml/research/lead/scenes): each album's percentile, for the dev extension's "Your scenes" sort (spec 016).
     if (req.method === "GET" && p === "/api/scenes") { const f = path.join(DATA, "scenes", "scores.json"); return fs.existsSync(f) ? send(res, 200, fs.readFileSync(f), "application/json; charset=utf-8") : send(res, 404, { error: "no scenes yet" }); }
     if (req.method === "GET" && p === "/api/graph/status") return send(res, 200, graphBuild);
+    // The development extension's worker and offscreen lines (src/dev/remoteLog.ts), appended for reading after a stall.
+    if (req.method === "POST" && p === "/api/devlog") {
+      const rows = await readJson(req, 1024 * 1024);
+      const lines = (Array.isArray(rows) ? rows : []).map((r) => `${new Date(Number(r?.t) || 0).toISOString()} ${String(r?.src).slice(0, 20)} ${String(r?.level).slice(0, 8)} ${String(r?.msg).slice(0, 2000).replace(/\n/g, " ")}`);
+      if (lines.length) fs.appendFileSync(path.join(DATA, "logs", "ext.log"), lines.join("\n") + "\n");
+      return send(res, 200, { ok: true });
+    }
     if (req.method === "POST" && p === "/api/graph/build") { await readJson(req); buildGraph(); return send(res, 200, graphBuild); }
     // Bandpass's own fonts, from the extension's bundle.
     const font = p.match(/^\/fonts\/([A-Za-z0-9-]+\.woff2)$/);

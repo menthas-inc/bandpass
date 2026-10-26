@@ -6,6 +6,7 @@ import { PlayerWorker } from "@/src/worker/player";
 import { RecommendHub } from "@/src/worker/recommend";
 import { GraphStore } from "@/src/recommend/graphStore";
 import { OFFSCREEN_REASONS } from "@/src/messages";
+import { startRemoteLog } from "@/src/dev/remoteLog";
 import { PORT_RESEARCH, PORT_SCENES, RESEARCH_SERVICE, ResearchRelay, ScenesRelay } from "@/src/worker/research";
 
 const OFFSCREEN_URL = "/offscreen.html";
@@ -43,6 +44,13 @@ async function closeOffscreen(): Promise<void> {
 }
 
 export default defineBackground(() => {
+  if (import.meta.env.DEV) {
+    startRemoteLog("sw", self);
+    // A dev reload leaves every open bandcamp.com tab on a dead content script: one reload each, after the reload only (wxt.config.ts hooks).
+    browser.runtime.onInstalled.addListener(() => {
+      void browser.tabs.query({ url: ["https://bandcamp.com/*", "https://*.bandcamp.com/*"] }).then((tabs) => { for (const t of tabs) if (t.id !== undefined) void browser.tabs.reload(t.id); });
+    });
+  }
   const worker = new PlayerWorker({ ownId: browser.runtime.id, ensureOffscreen, closeOffscreen });
   // 009: the graph store opens once per worker life; the hub routes through the player's ports.
   let graph: Promise<GraphStore> | null = null;

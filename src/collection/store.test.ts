@@ -36,8 +36,16 @@ describe("the sorting store (013 B3)", () => {
     expect(await readCopy(5, NOW)).toBeNull();
     await sweepCopies(NOW);
     const keys = Object.keys(await fakeBrowser.storage.local.get(null)).sort();
-    expect(keys).toEqual(["fancoll:6", "fancoll:auto"]);
+    expect(keys).toEqual(["fancoll:6", "fancoll:auto", "fancoll:swept"]);
     expect(SCHEDULER.fanCollTtlMs).toBe(30 * DAY);
+  });
+
+  it("sweeps at most once a day: every worker start would otherwise read every copy (the 2.6 s stall, 2026-10-20)", async () => {
+    await sweepCopies(NOW);
+    await writeCopy(5, copy([item(1)], { readAt: NOW - 31 * DAY }), NOW);
+    expect(await sweepCopies(NOW + 3_600_000)).toBe(0);
+    expect(await fakeBrowser.storage.local.get("fancoll:5")).toHaveProperty("fancoll:5");
+    expect(await sweepCopies(NOW + DAY + 1)).toBe(1);
   });
 
   it("a write over the budget evicts the least recently opened fan first", async () => {

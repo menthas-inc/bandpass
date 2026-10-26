@@ -161,7 +161,7 @@ describe("RecommendHub", () => {
     await fakeBrowser.storage.local.set({ "fancoll:5": { v: 1, readAt: NOW - 31 * DAY, openedAt: NOW, complete: true, count: 0, items: [] }, "fancoll:6": { v: 1, readAt: NOW - DAY, openedAt: NOW, complete: true, count: 0, items: [] } });
     await hub.start();
     const keys = Object.keys(await fakeBrowser.storage.local.get(null)).filter((k) => k.startsWith("fancoll:"));
-    expect(keys).toEqual(["fancoll:6"]);
+    expect(keys).toEqual(["fancoll:6", "fancoll:swept"]);
   });
   it("013: a fan row for the viewer's own id is refused; the others land", async () => {
     hub.onFeed(port(), { type: "graphWrite", viewerId: 1, fans: [{ ...fan(1), source: "opened" }, { ...fan(2), source: "opened" }] });

@@ -4,6 +4,9 @@ import { PORT_OFFSCREEN } from "@/src/messages";
 import { startAudio, type AudioLike, type PortLike } from "@/src/offscreen/audio";
 import { startModelRelay } from "@/src/offscreen/model";
 import { WorkerToOffscreen } from "@/src/messages";
+import { startRemoteLog } from "@/src/dev/remoteLog";
+
+if (import.meta.env.DEV) startRemoteLog("offscreen", window);
 
 const audio = document.getElementById("bandpass-audio") as HTMLAudioElement;
 let stop: (() => void) | null = null;
