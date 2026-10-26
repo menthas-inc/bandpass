@@ -64,6 +64,10 @@ DEPTH_MAX = 50         # pages a fan at most (5,000 purchases: a whole collectio
 FRONTIER_MIN = 2_000   # below this many eligible new fans, lists refill the frontier
 LIST_MIN_FANS = 5      # a release needs this many graph fans before its list is worth a call
 REFRESH_DAYS = 90
+# The defaults above; the dashboard's levers (GET /api/policy, 2026-10-26) override them each cycle. An arm's weight is its
+# share of page turns (equal weights are K9's test), 0 drops it; refresh_days 0 turns refresh off.
+LEVERS = {"arms": dict.fromkeys(ARMS, 1), "depth_share": DEPTH_SHARE, "depth_max": DEPTH_MAX, "frontier_min": FRONTIER_MIN,
+          "refresh_days": REFRESH_DAYS, "queue": QUEUE}
 DAY_MS = 86_400_000
 hv = lambda *a: int(hashlib.md5(":".join(map(str, (NAME,) + a)).encode()).hexdigest()[:12], 16) / 16 ** 12
 
@@ -155,9 +159,10 @@ def ingest_job(st: dict, job: dict):
                 st["ring1"][f] += 1
 
 
-def plan(st: dict, room: int, now: int, arms=ARMS) -> list:
+def plan(st: dict, room: int, now: int, lv=LEVERS) -> list:
     """(kind, key, page, reward, parent, hash) in the order to ask."""
     tk = st["taken"]
+    arms = {a: w for a, w in lv["arms"].items() if w > 0}
     r1 = [(f, n) for f, n in st["ring1"].items() if f not in st["paged"] and ("page", f, 0) not in tk]
     # each arm: (sort key, reward, hash, fan); a ring-1 fan belongs to one ring-1 arm by its hash, so the arms are disjoint
     arm = {"R1U": sorted((hv("ring1", f), hv("ring1", f), hv("ring1", f), f) for f, n in r1 if hv("arm", f) < 0.5),
@@ -166,39 +171,39 @@ def plan(st: dict, room: int, now: int, arms=ARMS) -> list:
                         if n >= MIN_LISTS and f not in st["ring1"] and ("page", f, 0) not in tk)}
     # (sort key, reward, fan, next page): most of the person's items' buyer lists naming the fan first, then a hash.
     depth = sorted(((-st["ring1"].get(f, 0), hv("depth", f, p["pages"])), st["ring1"].get(f, 0), f, p["pages"]) for f, p in st["paged"].items()
-                   if p["more"] and p["token"] and p["pages"] < DEPTH_MAX and ("depth", f, p["pages"]) not in tk)
-    n_depth = min(len(depth), round(DEPTH_SHARE * room))
+                   if p["more"] and p["token"] and p["pages"] < lv["depth_max"] and ("depth", f, p["pages"]) not in tk)
+    n_depth = min(len(depth), round(lv["depth_share"] * room))
     out = [("depth", f, k, r, f, round(key[1], 6)) for key, r, f, k in depth[:n_depth]]
-    its, live = {a: iter(arm[a]) for a in arms}, list(arms)
-    while len(out) < room and live:          # one turn each: equal calls per arm while all three have a frontier
-        for a in list(live):
-            x = next(its[a], None) if len(out) < room else None
-            if x is None:
-                live.remove(a)
-            else:
-                out.append(("page", x[-1], 0, round(x[-3], 8), a, round(x[-2], 8)))
+    its, live, sent = {a: iter(arm[a]) for a in arms}, set(arms), Counter()
+    while len(out) < room and live:          # weighted turns: the arm furthest below its share goes next, while it has a frontier
+        a = min(live, key=lambda a: ((sent[a] + 1) / arms[a], a))
+        x = next(its[a], None)
+        if x is None:
+            live.discard(a)
+        else:
+            sent[a] += 1; out.append(("page", x[-1], 0, round(x[-3], 8), a, round(x[-2], 8)))
     if "R2" not in arms:                     # ring 1 used up: ring-2 pages before any list
         out += [("page", x[-1], 0, round(x[-3], 8), "R2", round(x[-2], 8)) for x in arm["R2"][:room - len(out)]]
-    if sum(map(len, arm.values())) < FRONTIER_MIN and len(out) < room:
+    if sum(map(len, arm.values())) < lv["frontier_min"] and len(out) < room:
         lists = sorted(((round(n * min(1.0, 500 / max(1, st["supporters"].get(k) or 1)), 2), k) for k, n in st["holders"].items()
                         if n >= LIST_MIN_FANS and k not in st["listed"] and ("list", k, 0) not in tk), reverse=True)
         out += [("list", k, 0, r, "holders", 0.0) for r, k in lists[:room - len(out)]]
-    if len(out) < room:
-        stale = sorted((p["first_at"], f) for f, p in st["paged"].items() if now - p["first_at"] > REFRESH_DAYS * DAY_MS and ("refresh", f, p["first_at"]) not in tk)
+    if len(out) < room and lv["refresh_days"]:
+        stale = sorted((p["first_at"], f) for f, p in st["paged"].items() if now - p["first_at"] > lv["refresh_days"] * DAY_MS and ("refresh", f, p["first_at"]) not in tk)
         out += [("refresh", f, at, round((now - at) / DAY_MS), "stale", 0.0) for at, f in stale[:room - len(out)]]
     if len(out) < room:  # the frontier is thin: depth takes the rest
         out += [("depth", f, k, r, f, round(key[1], 6)) for key, r, f, k in depth[n_depth:n_depth + room - len(out)]]
     return out[:room]
 
 
-def job_of(st: dict, kind, key, page) -> dict:
+def job_of(st: dict, kind, key, page, lv=LEVERS) -> dict:
     j = {"priority": PRIORITY, "requester": REQUESTER}
     if kind == "list":
         return j | {"endpoint": "collectors", "params": {"tralbum_type": key[0], "tralbum_id": int(key[1:])}, "pages": 1}
     if kind == "depth":
         return j | {"endpoint": "collection_items", "params": {"fan_id": key, "older_than_token": st["paged"][key]["token"]}}
     if kind == "refresh":
-        return j | {"endpoint": "collection_items", "params": {"fan_id": key}, "max_age_s": REFRESH_DAYS * 86_400 // 2}
+        return j | {"endpoint": "collection_items", "params": {"fan_id": key}, "max_age_s": lv["refresh_days"] * 86_400 // 2}
     return j | {"endpoint": "collection_items", "params": {"fan_id": key}}
 
 
@@ -216,6 +221,10 @@ def main(dry: bool):
         if st is None or os.path.basename(snap) != st["snapshot"]:
             print(time.strftime("%H:%M"), "bootstrapping from", os.path.basename(snap), flush=True)
             st = bootstrap(snap, st)
+        try:
+            lv = LEVERS | (api("/api/policy") or {})
+        except Exception as e:                 # an older service without levers: the defaults
+            print("levers:", e, flush=True); lv = LEVERS
         mine = api(f"/api/jobs?requester={REQUESTER}&limit=20000")
         for j in mine:
             if j["state"] == "done" and j["id"] not in st["ingested"] and (j.get("done_at") or 0) > st["since"]:
@@ -224,21 +233,24 @@ def main(dry: bool):
         day = time.strftime("%Y-%m-%d")
         if st["day"] != day:
             st.update(day=day, today=0)
-        room = max(0, min(QUEUE - waiting, DAILY - st["today"]))
+        room = max(0, min(lv["queue"] - waiting, DAILY - st["today"]))
         free_gb = shutil.disk_usage("/work/data").free / 2 ** 30
         if free_gb < MIN_FREE_GB:
             print(f"{time.strftime('%H:%M')} only {free_gb:.0f} GB free under data/: not queueing", flush=True); room = 0
         now = int(time.time() * 1000)
-        picks = plan(st, 20 if dry else room, now) if (room > 50 or dry) else []
+        picks = plan(st, 20 if dry else room, now, lv) if (room > 50 or dry) else []
         frontier = sum(n >= MIN_LISTS for n in st["appear"].values())
         r1 = sum(f not in st["paged"] for f in st["ring1"])
         print(f"{time.strftime('%H:%M')} paged {len(st['paged']):,}, ring 1 unpaged {r1:,}, ring 2 frontier {frontier:,}, waiting {waiting}, today {st['today']:,}; queueing {len(picks)}", flush=True)
+        mix = Counter(k if k != "page" else par for k, _, _, _, par, _ in picks)
+        if not dry:
+            api("/api/policy/status", {"at": now, "paged": len(st["paged"]), "ring1Unpaged": r1, "frontier": frontier, "waiting": waiting, "queued": len(picks), "mix": mix, "levers": lv})
         if dry:
             for p in picks:
                 print("  ", p)
             return
         if picks:
-            api("/api/jobs", [job_of(st, k, key, pg) for k, key, pg, *_ in picks])
+            api("/api/jobs", [job_of(st, k, key, pg, lv) for k, key, pg, *_ in picks])
             new = not os.path.exists(os.path.join(STATE, "log.csv"))
             with open(os.path.join(STATE, "log.csv"), "a", newline="") as fh:
                 w = csv.writer(fh)
@@ -261,9 +273,9 @@ def selfcheck():
                    3: {"pages": 1, "token": "t3", "more": False, "first_at": 10 ** 13, "deep_tokens": set()}}
     st["appear"] = Counter({10: 5, 11: 3, 12: 2, 13: 9, 22: 4}); st["ring1"] = Counter({20: 1, 21: 2, 22: 3, 23: 1, 24: 5, 25: 1, 1: 1, 4: 7})
     st["holders"] = Counter({"a1": 9, "a2": 2}); st["supporters"] = {"a1": 100}
-    r1o = [o for o in plan(st, 14, 10 ** 13, ("R1O",)) if o[0] == "page"]
+    r1o = [o for o in plan(st, 14, 10 ** 13, LEVERS | {"arms": {"R1O": 1}}) if o[0] == "page"]
     assert [o[1] for o in r1o][:1] == [24] and [o[4] for o in r1o] == ["R1O"] * 6 + ["R2"] * 3 and [o[3] for o in r1o[:6]] == sorted([o[3] for o in r1o[:6]], reverse=True), r1o  # K8 default: whole ring-1 frame, most lists first
-    out = plan(st, 14, 10 ** 13, ("R1U", "R1O", "R2"))
+    out = plan(st, 14, 10 ** 13)
     kinds = [o[0] for o in out]
     pg = [(o[1], o[4], o[3]) for o in out if o[0] == "page"]
     by = {a: [f for f, arm, _ in pg if arm == a] for a in ("R1U", "R1O", "R2")}
@@ -280,7 +292,12 @@ def selfcheck():
     assert [o[1] for o in dp[:3]] == [4, 1, 2] and dp[0][3] == 7 and out[0][0] == "depth", out
     assert kinds.count("depth") == min(3, round(DEPTH_SHARE * 14)), out   # all three eligible fans, inside the share
     st["taken"] |= {o[:3] for o in out}
-    assert not [o for o in plan(st, 10, 10 ** 13, ("R1U", "R1O", "R2")) if o[:3] in st["taken"]]      # never asks twice
+    assert not [o for o in plan(st, 10, 10 ** 13) if o[:3] in st["taken"]]      # never asks twice
+    # Levers (the dashboard, 2026-10-26): arm weights set the share of page turns, 0 drops an arm; refresh 0 is off.
+    st2 = empty(); st2["ring1"] = Counter({f: 1 for f in range(100, 160)}); st2["appear"] = Counter({f: 5 for f in range(200, 260)})
+    mix = Counter(o[4] for o in plan(st2, 40, 0, LEVERS | {"arms": {"R1U": 0, "R1O": 3, "R2": 1}, "depth_share": 0}))
+    assert mix == Counter({"R1O": 30, "R2": 10}), mix
+    assert not [o for o in plan(st, 14, 10 ** 13, LEVERS | {"refresh_days": 0}) if o[0] == "refresh"]
     p = {"pages": 0, "token": None, "more": False, "first_at": 0, "deep_tokens": set()}
     ingest_page(p, False, True, "x", 100, 5); ingest_page(p, True, True, "y", 100, 6); ingest_page(p, True, True, "y", 100, 7); ingest_page(p, False, True, "z", 100, 8)
     assert p["pages"] == 2 and p["token"] == "y" and p["first_at"] == 8, p      # a repeat deep page and a refresh do not count

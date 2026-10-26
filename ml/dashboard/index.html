@@ -26,24 +26,10 @@ h1, h2 { margin: 0; font-weight: 500; }
 .run { font-size: 13px; color: var(--muted); }
 .graphlink { margin-left: auto; font-size: 13px; color: var(--ink); text-decoration: none; box-shadow: inset 0 -1px 0 var(--ochre); }
 .graphlink:hover { color: var(--ochre); }
-.run strong { color: var(--ink); font-weight: 500; }
-.progress { padding: 16px 24px 18px; border-bottom: 1px solid var(--rule); }
-.progress ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 4px; }
-.progress li { border-top: 4px solid var(--moss-light); padding-top: 8px; min-width: 0; }
-.progress li.done { border-top-color: var(--moss); }
-.progress li.now { border-top-color: var(--moss); }
-.progress li.now .bar { background: var(--moss); }
-.progress .bar { height: 4px; margin-top: -12px; margin-bottom: 8px; width: 0; }
-.progress .name { font-size: 13px; font-weight: 500; }
-.progress .state { font-size: 12px; color: var(--muted); }
-.progress li.pending .name { color: var(--muted); font-weight: 400; }
-.progress .line { font-size: 13px; color: var(--muted); margin: 10px 0 0; }
-@media (max-width: 900px) { .progress ol { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 14px; } }
 .grid { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 6fr); gap: 0; }
 .col { padding: 22px 24px 40px; min-width: 0; }
 .col + .col { border-left: 1px solid var(--rule); }
 .block { padding: 18px 0; border-top: 3px solid var(--ochre); margin-bottom: 28px; }
-.block.agents { border-top-color: var(--moss); }
 h2 { font: 500 20px/1.3 var(--ui); margin-bottom: 12px; }
 .readout { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
 .big { font: 600 64px/1 var(--tight); letter-spacing: -2px; }
@@ -71,24 +57,14 @@ h2 { font: 500 20px/1.3 var(--ui); margin-bottom: 12px; }
 .rows li { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-top: 1px solid var(--rule); }
 .rows li span:last-child { color: var(--muted); }
 .notice { font-size: 13px; padding: 10px 12px; background: var(--passband-soft); border-left: 3px solid var(--ochre); margin-bottom: 14px; }
-.filter { display: inline-flex; margin-bottom: 8px; }
-.filter label { position: relative; }
-.filter input { position: absolute; opacity: 0; }
-.filter span { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; font-size: 13px; box-shadow: inset 0 0 0 1px var(--moss); cursor: pointer; margin-right: -1px; }
-.filter input:checked + span { background: var(--moss); color: var(--paper); font-weight: 500; }
-.agent { border-top: 1px solid rgba(61,122,87,0.16); padding: 12px 0; }
-.agent button.head { all: unset; display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; width: 100%; cursor: pointer; min-height: 44px; }
-.agent button.head:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-.agent .name { font-weight: 500; }
-.agent .dir { font-size: 13px; color: var(--muted); grid-column: 1; }
-.agent .state { font-size: 12px; padding: 3px 8px; align-self: start; grid-row: 1; grid-column: 2; }
-.state.running { background: var(--moss); color: var(--paper); }
-.state.finished { box-shadow: inset 0 0 0 1px var(--moss); color: var(--moss); }
-.state.failed { background: var(--ochre-light); }
-.agent .msg { font-size: 13px; margin-top: 6px; white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.agent.open .msg { -webkit-line-clamp: unset; display: block; }
-.agent .ago { font-size: 12px; color: var(--muted); grid-column: 2; text-align: right; }
 .empty { font-size: 13px; color: var(--muted); padding: 12px 0; }
+h3 { font: 500 15px/1.3 var(--ui); margin: 18px 0 2px; }
+.lever { margin: 10px 0; }
+.lever label { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
+.lever label small { display: block; color: var(--muted); font-size: 12px; }
+.lever input[type=range] { width: 100%; min-height: 44px; accent-color: var(--ochre); }
+.lever input[type=number] { width: 96px; min-height: 44px; font: 400 15px/1 var(--ui); padding: 0 10px; border: 0; box-shadow: inset 0 0 0 1px var(--ochre); background: transparent; color: var(--ink); }
+.lever.inline label { align-items: center; }
 @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } .col + .col { border-left: 0; border-top: 1px solid var(--rule); } .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .big { font-size: 48px; } }
 </style>
 </head>
@@ -98,7 +74,6 @@ h2 { font: 500 20px/1.3 var(--ui); margin-bottom: 12px; }
   <p class="run" id="run" aria-live="polite"></p>
   <a class="graphlink" href="/graph">Fan graph</a>
 </header>
-<section class="progress" aria-label="Research run progress"><ol id="stages"></ol><p class="line" id="runline"></p></section>
 <main class="grid">
   <div class="col">
     <section class="block" aria-labelledby="crawl-h">
@@ -126,21 +101,30 @@ h2 { font: 500 20px/1.3 var(--ui); margin-bottom: 12px; }
       <div class="stats" id="queue"></div>
       <ul class="rows" id="requesters"></ul>
     </section>
+  </div>
+  <div class="col">
+    <section class="block" aria-labelledby="mix-h">
+      <h2 id="mix-h">Crawl mix</h2>
+      <p class="sub" id="policy"></p>
+      <form id="levers">
+        <h3>New fans' first pages, by arm</h3>
+        <div class="lever"><label for="R1O"><span>Ring 1, overlap first<small>On most of your items' buyer lists first</small></span><output id="R1O-out"></output></label><input type="range" id="R1O" name="R1O" min="0" max="10" step="1"></div>
+        <div class="lever"><label for="R1U"><span>Ring 1, uniform<small>On your items' buyer lists, in hash order</small></span><output id="R1U-out"></output></label><input type="range" id="R1U" name="R1U" min="0" max="10" step="1"></div>
+        <div class="lever"><label for="R2"><span>Ring 2<small>On three or more buyer lists, none of them yours</small></span><output id="R2-out"></output></label><input type="range" id="R2" name="R2" min="0" max="10" step="1"></div>
+        <h3>The rest of each cycle</h3>
+        <div class="lever"><label for="depth_share"><span>Deeper pages of fans already read<small>Their share of each cycle, before first pages</small></span><output id="depth_share-out"></output></label><input type="range" id="depth_share" name="depth_share" min="0" max="1" step="0.05"></div>
+        <div class="lever inline"><label for="depth_max"><span>Pages a fan at most<small>100 purchases a page</small></span><input type="number" id="depth_max" name="depth_max" min="1" max="10000"></label></div>
+        <div class="lever inline"><label for="frontier_min"><span>Buyer lists refill below<small>Fans left to page, all arms together; 0 never asks for a list</small></span><input type="number" id="frontier_min" name="frontier_min" min="0" max="1000000" step="100"></label></div>
+        <div class="lever inline"><label for="refresh_days"><span>Refresh a first page after<small>Days; 0 never refreshes</small></span><input type="number" id="refresh_days" name="refresh_days" min="0" max="3650"></label></div>
+        <div class="lever inline"><label for="queue"><span>Jobs waiting at most<small>Smaller makes a change show sooner</small></span><input type="number" id="queue" name="queue" min="60" max="20000" step="20"></label></div>
+      </form>
+      <p class="legend">The policy reads these every five minutes; jobs already waiting go first. Equal arm weights keep the K9 comparison fair.</p>
+      <ul class="rows" id="mix"></ul>
+    </section>
     <section class="block" aria-labelledby="data-h">
       <h2 id="data-h">Dataset</h2>
       <div class="stats" id="dataset"></div>
       <ul class="rows" id="endpoints"></ul>
-    </section>
-  </div>
-  <div class="col">
-    <section class="block agents" aria-labelledby="agents-h">
-      <h2 id="agents-h">Agents</h2>
-      <div class="filter" role="radiogroup" aria-label="Show agents">
-        <label><input type="radio" name="f" value="all" checked><span>All</span></label>
-        <label><input type="radio" name="f" value="running"><span>Running</span></label>
-        <label><input type="radio" name="f" value="finished"><span>Finished</span></label>
-      </div>
-      <div id="agents" aria-live="polite"></div>
     </section>
   </div>
 </main>
@@ -157,58 +141,45 @@ speed.addEventListener("input", () => { dragging = true; $("speed-out").textCont
 speed.addEventListener("change", async () => {
   try { await fetch("/api/rate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "set", ms: Math.round(-speed.value * 1000) }) }); } finally { dragging = false; poll(); }
 });
-let filter = "all"; let last = null; const open = new Set();
-document.querySelectorAll('input[name="f"]').forEach((r) => r.addEventListener("change", () => { filter = r.value; render(last); }));
+let last = null;
+// The policy's levers: filled from what it last ran with and anything set since, left alone while being edited.
+const form = $("levers"); const ARMS = ["R1O", "R1U", "R2"]; const LEVERS = ["depth_share", "depth_max", "frontier_min", "refresh_days", "queue"];
+const pct = (x) => `${Math.round(x * 100)} %`;
+function showShares() {
+  const w = ARMS.map((a) => Number(form[a].value)); const t = w.reduce((x, y) => x + y, 0);
+  ARMS.forEach((a, i) => { $(`${a}-out`).textContent = t ? pct(w[i] / t) : "off"; });
+  $("depth_share-out").textContent = pct(Number(form.depth_share.value));
+}
+function fillLevers(p) {
+  const lv = { ...(p?.status?.levers ?? {}), ...(p?.levers ?? {}) };
+  form.hidden = !lv.arms;
+  if (!lv.arms || form.contains(document.activeElement)) return;
+  ARMS.forEach((a) => { form[a].value = lv.arms[a] ?? 0; });
+  for (const k of LEVERS) form[k].value = lv[k];
+  showShares();
+}
+form.addEventListener("input", showShares);
+form.addEventListener("submit", (e) => e.preventDefault());
+form.addEventListener("change", async () => {
+  if (!form.reportValidity()) return;
+  const body = { arms: Object.fromEntries(ARMS.map((a) => [a, Number(form[a].value)])), ...Object.fromEntries(LEVERS.map((k) => [k, Number(form[k].value)])) };
+  // A refused value shows the stored one again.
+  try { const r = await fetch("/api/policy", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); if (!r.ok) document.activeElement.blur(); } finally { poll(); }
+});
+const KIND = { R1O: "ring 1 overlap first", R1U: "ring 1 uniform", R2: "ring 2", depth: "deeper pages", list: "buyer lists", refresh: "refreshes", "first page": "first pages", "deeper page": "deeper pages", "buyer list": "buyer lists" };
+const mixText = (rows) => rows.length ? rows.map(([k, v]) => `${n(v)} ${KIND[k] ?? k}`).join(", ") : "none";
 document.querySelectorAll("[data-act]").forEach((b) => b.addEventListener("click", async () => {
   const action = b.dataset.act === "pause" && last?.rate.pausedUntil ? "resume" : b.dataset.act;
   b.disabled = true;
   try { await fetch("/api/rate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) }); } finally { b.disabled = false; poll(); }
 }));
 const EVENT = { trouble: (e) => `Paused after ${e.reason === "rate" ? "a 429" : e.reason === "challenge" ? "a challenge page" : e.reason === "slow" ? "answers slowed down" : "a run of errors"} at one call every ${(e.failingMs / 1000).toFixed(2)} s${e.windows ? ` (${n(e.windows.minute)} calls that minute, ${n(e.windows.hour)} that hour, ${n(e.windows.day)} that day)` : ""}. Never faster than one every ${(e.ceilingMs / 1000).toFixed(2)} s again.`, ramp: (e) => `Faster: one call every ${(e.intervalMs / 1000).toFixed(2)} s`, manual: (e) => e.intervalMs === 1000 ? "Reset by hand to one call a second" : `Set by hand to one call every ${(e.intervalMs / 1000).toFixed(2)} s`, paused: (e) => `Paused by hand until ${clock(e.until)}`, resumed: () => "Resumed by hand", "ceiling-reset": () => "Ceiling cleared by hand" };
-// The run's stages in order: round 0 (the testbed), then each round and its synthesis, then the final report.
-// A direction is four steps: research, first critique, redo, second critique; the agents' ids and states say which are done.
-function stages(s) {
-  const plan = s.run?.plan ?? [2, 6, 6, 6];
-  const byId = new Map((s.agents ?? []).map((a) => [a.id, a]));
-  const fin = (a) => a && (a.state === "finished" || a.state === "failed");
-  const out = [];
-  plan.forEach((dirs, r) => {
-    const researchers = (s.agents ?? []).filter((a) => new RegExp(`^r${r}-[a-z0-9-]+$`).test(a.id) && !/-critic[12]$/.test(a.id));
-    let done = 0, started = researchers.length > 0;
-    for (const a of researchers) {
-      const c1 = byId.get(`${a.id}-critic1`), c2 = byId.get(`${a.id}-critic2`);
-      if (fin(a) || c1) done++;
-      if (fin(c1)) done++;
-      if (c2 || (fin(c1) && fin(a) && a.updated_at > c1.updated_at)) done++;
-      if (fin(c2)) done++;
-    }
-    out.push({ name: r === 0 ? "Round 0, testbed" : `Round ${r}`, done, total: dirs * 4, started });
-    const syn = byId.get(`synth-r${r}`);
-    out.push({ name: `Synthesis ${r}`, done: fin(syn) ? 1 : 0, total: 1, started: !!syn });
-  });
-  const f = byId.get("final");
-  out.push({ name: "Final report", done: fin(f) ? 1 : 0, total: 1, started: !!f });
-  return out;
-}
-function renderProgress(s) {
-  const st = stages(s);
-  const current = st.findIndex((x) => x.done < x.total);
-  $("stages").innerHTML = st.map((x, i) => {
-    const cls = x.done >= x.total ? "done" : i === current && (x.started || s.run?.startedAt) ? "now" : "pending";
-    const text = x.done >= x.total ? "done" : x.total > 1 ? `${x.done} of ${x.total} steps` : x.started ? "working" : "waiting";
-    return `<li class="${cls}"${cls === "now" ? ' aria-current="step"' : ""}><div class="bar" style="width:${Math.round((x.done / x.total) * 100)}%"></div><div class="name">${esc(x.name)}</div><div class="state">${text}</div></li>`;
-  }).join("");
-  const q = s.queue.queued, perMin = s.rate.pausedUntil ? 0 : 60000 / s.rate.intervalMs;
-  const eta = q && perMin ? (q / perMin < 90 ? `about ${Math.round(q / perMin)} min` : `about ${(q / perMin / 60).toFixed(1)} h`) : "";
-  const started = s.run?.startedAt ? `Started ${ago(s.run.startedAt, s.now)}. ` : "Not started. ";
-  $("runline").textContent = `${started}${q ? `${n(q)} crawl calls waiting${eta ? `, ${eta} at the current speed` : ""}.` : "The crawl queue is empty."}`;
-}
 function render(s) {
   if (!s) return;
-  renderProgress(s);
   const now = s.now; const r = s.rate;
-  const agents = s.agents ?? []; const running = agents.filter((a) => a.state === "running").length; const finished = agents.filter((a) => a.state === "finished" || a.state === "failed").length;
-  $("run").textContent = `${running} ${running === 1 ? "agent" : "agents"} working, ${finished} finished.${s.run?.note ? ` ${s.run.note}` : ""}`;
+  const waiting = s.queue.queued, perMin = r.pausedUntil ? 0 : 60000 / r.intervalMs;
+  const eta = waiting && perMin ? (waiting / perMin < 90 ? `about ${Math.round(waiting / perMin)} min` : `about ${(waiting / perMin / 60).toFixed(1)} h`) : "";
+  $("run").textContent = waiting ? `${n(waiting)} calls waiting${eta ? `, ${eta} at the current speed` : ""}.` : "The crawl queue is empty.";
   const fs = s.fetcher.fetchers ?? [];
   $("fetcher").innerHTML = s.fetcher.connected ? (fs.length > 1 ? `<p class="sub">${fs.length} fetchers take turns: ${fs.map((f) => `${f.id} ${n(f.served)} calls`).join(", ")}.</p>` : "") : `<p class="notice">No fetcher is asking for work. Open bandcamp.com in the research Chrome profile, with the research fetcher on in its options page.</p>`;
   $("cpm").textContent = n(r.callsLastMinute);
@@ -232,10 +203,17 @@ function render(s) {
   const d = s.dataset;
   $("dataset").innerHTML = [["Answers kept", d.responses], ["On disk", null]].map(([l, v]) => `<div class="stat"><strong>${v === null ? bytes(d.bytes) : n(v)}</strong><span>${l}</span></div>`).join("");
   $("endpoints").innerHTML = d.byEndpoint.map((x) => `<li><span>${esc(x.endpoint.replace(/_/g, " "))}</span><span>${n(x.n)}</span></li>`).join("");
-  const shown = agents.filter((a) => filter === "all" || (filter === "running" ? a.state === "running" : a.state === "finished" || a.state === "failed"));
-  $("agents").innerHTML = shown.length ? shown.map((a) => `<article class="agent${open.has(a.id) ? " open" : ""}"><button class="head" data-id="${esc(a.id)}" aria-expanded="${open.has(a.id)}"><span class="name">${esc(a.name ?? a.id)}</span><span class="state ${esc(a.state)}">${esc(a.state ?? "")}</span><span class="dir">${a.round ? `Round ${esc(a.round)}. ` : ""}${esc(a.direction ?? "")}</span><span class="ago">${a.updated_at ? ago(a.updated_at, now) : ""}</span></button><p class="msg">${esc(a.message ?? "")}</p></article>`).join("")
-    : `<p class="empty">${agents.length ? "None in this view." : "No agents yet. They show up here once the research run starts."}</p>`;
-  document.querySelectorAll(".agent button.head").forEach((b) => b.addEventListener("click", () => { const id = b.dataset.id; open.has(id) ? open.delete(id) : open.add(id); render(last); }));
+  const ps = s.policy?.status; const stale = !ps || now - ps.at > 15 * 60000;
+  $("policy").className = stale ? "notice" : "sub";
+  $("policy").textContent = !ps ? "The background policy has not reported yet: it does each cycle once it runs this version of ml/policies/ring1/run.py."
+    : stale ? `The background policy last reported ${ago(ps.at, now)}. Is ml/policies/ring1/run.py running?`
+    : `${n(ps.paged)} fans read; ${n(ps.ring1Unpaged)} on your items' buyer lists and ${n(ps.frontier)} on the ring-2 frontier still to read.`;
+  fillLevers(s.policy);
+  $("mix").innerHTML = [
+    ...(ps ? [[`Last cycle, ${clock(ps.at)}`, `${n(ps.queued)}: ${mixText(Object.entries(ps.mix ?? {}))}`]] : []),
+    ["Waiting", mixText(s.queue.byKind.map((x) => [x.kind, x.n]))],
+    ["Done, last hour", mixText(s.queue.doneHourByKind.map((x) => [x.kind, x.n]))],
+  ].map(([l, v]) => `<li><span>${esc(l)}</span><span>${esc(v)}</span></li>`).join("");
 }
 async function poll() { try { last = await (await fetch("/api/state")).json(); render(last); } catch { $("run").textContent = "The research service is not answering. Start it with node ml/crawler/server.mjs."; } }
 poll(); setInterval(poll, 3000);

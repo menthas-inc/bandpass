@@ -28,6 +28,18 @@ let lastPollAt = 0;
 const kvGet = (k) => { const r = db.prepare("select v from kv where k = ?").get(k); return r ? JSON.parse(r.v) : null; };
 const kvSet = (k, v) => db.prepare("insert into kv(k, v) values (?, ?) on conflict(k) do update set v = excluded.v").run(k, JSON.stringify(v));
 const saveRate = () => kvSet("rate", rate.toJSON());
+// The background policy's levers (ml/policies/ring1/run.py LEVERS), set from the dashboard, read by the policy each cycle.
+const LEVER_RANGE = { depth_share: [0, 1], depth_max: [1, 10_000], frontier_min: [0, 1_000_000], refresh_days: [0, 3_650], queue: [60, 20_000] };
+const ARM_NAMES = ["R1U", "R1O", "R2"];
+const num = (v, [lo, hi]) => { const x = Number(v); if (!Number.isFinite(x) || x < lo || x > hi) throw new Error(`lever out of range: ${v}`); return x; };
+function setLevers(b) {
+  const out = {};
+  for (const [k, r] of Object.entries(LEVER_RANGE)) if (b?.[k] !== undefined) out[k] = num(b[k], r);
+  if (b?.arms !== undefined) out.arms = Object.fromEntries(ARM_NAMES.map((a) => [a, num(b.arms?.[a] ?? 0, [0, 10])]));
+  const lv = { ...(kvGet("policy") ?? {}), ...out }; kvSet("policy", lv); return lv;
+}
+// What a job is, for the mix: a buyer list, a fan's first page, or a deeper page of a fan already read.
+const KIND = "case when endpoint = 'collectors' then 'buyer list' when params like '%older_than_token%' then 'deeper page' when endpoint = 'collection_items' then 'first page' else endpoint end";
 
 function state() {
   const now = Date.now(); const q = (sql, ...a) => db.prepare(sql).all(...a);
@@ -47,12 +59,12 @@ function state() {
       queued: count("select count(*) n from jobs where state = 'queued'"), running: count("select count(*) n from jobs where state = 'running'"),
       doneHour: count("select count(*) n from jobs where state = 'done' and done_at > ?", now - 3_600_000), failedHour: count("select count(*) n from jobs where state = 'failed' and done_at > ?", now - 3_600_000),
       byRequester: q("select coalesce(requester, '(none)') requester, count(*) n from jobs where state = 'queued' group by requester order by n desc limit 12"),
-      byEndpoint: q("select endpoint, count(*) n from jobs where state = 'queued' group by endpoint order by n desc"),
+      byKind: q(`select ${KIND} kind, count(*) n from jobs where state = 'queued' group by kind order by n desc`),
+      doneHourByKind: q(`select ${KIND} kind, count(*) n from jobs where state = 'done' and done_at > ? group by kind order by n desc`, now - 3_600_000),
     },
     dataset: { responses: count("select count(*) n from responses"), byEndpoint: q("select endpoint, count(*) n from responses group by endpoint order by n desc"), bytes: fs.statSync(path.join(DATA, "crawl.db")).size },
     perMinute, events: rate.events.slice(-15).reverse(),
-    agents: q("select * from agents order by coalesce(updated_at, 0) desc"),
-    run: kvGet("run"),
+    policy: { levers: kvGet("policy"), status: kvGet("policy_status") },
   };
 }
 
@@ -94,6 +106,9 @@ const server = http.createServer(async (req, res) => {
     const font = p.match(/^\/fonts\/([A-Za-z0-9-]+\.woff2)$/);
     if (req.method === "GET" && font) { res.writeHead(200, { "Content-Type": "font/woff2", "Cache-Control": "max-age=86400" }); return res.end(fs.readFileSync(path.join(ML, "..", "public", "fonts", font[1]))); }
     if (req.method === "GET" && p === "/api/state") return send(res, 200, state());
+    if (req.method === "GET" && p === "/api/policy") return send(res, 200, kvGet("policy") ?? {});
+    if (req.method === "POST" && p === "/api/policy") return send(res, 200, setLevers(await readJson(req)));
+    if (req.method === "POST" && p === "/api/policy/status") { kvSet("policy_status", await readJson(req, 64 * 1024)); return send(res, 200, { ok: true }); }
     if (req.method === "GET" && p === "/api/next") { lastPollAt = now; const f = url.searchParams.get("fetcher"); const n = queue.next(f && /^[a-z0-9]{1,16}$/.test(f) ? f : "default"); saveRate(); return send(res, 200, n); }
     if (req.method === "POST" && p === "/api/result") { queue.result(await readJson(req)); return send(res, 200, { ok: true }); }
     if (req.method === "POST" && p === "/api/jobs") { const body = await readJson(req); return send(res, 200, { ids: queue.enqueue(Array.isArray(body) ? body : [body]) }); }
