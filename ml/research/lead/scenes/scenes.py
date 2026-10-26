@@ -121,12 +121,20 @@ class Scenes:
         if mode != "tree":
             v = self.L[mode]; p = (cnt[mode] + alpha[mode] * self.p0[mode]) / (N + alpha[mode])
             return p[v] * (self.pop / np.bincount(v, weights=self.pop)[v])
+        pb, pm, pn = self.parts(hist_ents, alpha)
+        return pb * pm * pn * self.in_niche
+
+    def parts(self, hist_ents, alpha=ALPHA):
+        """Per album: the fan's P(broad), P(mid | broad) and P(niche | mid) for the album's communities (the tree's factors)."""
+        j = self.col.get_indexer(hist_ents); j = j[j >= 0]
+        cnt = {k: np.bincount(v[j], minlength=v.max() + 1).astype(float) for k, v in self.L.items()}
+        N = len(j); b, m, n = self.L["broad"], self.L["mid"], self.L["niche"]
         pb = (cnt["broad"] + alpha["broad"] * self.p0["broad"]) / (N + alpha["broad"])
         p0_mid_given = self.p0["mid"] / self.p0["broad"][self.parent_broad]
         pm = (cnt["mid"] + alpha["mid"] * p0_mid_given) / (cnt["broad"][self.parent_broad] + alpha["mid"])
         p0_niche_given = self.p0["niche"] / self.p0["mid"][self.parent_mid]
         pn = (cnt["niche"] + alpha["niche"] * p0_niche_given) / (cnt["mid"][self.parent_mid] + alpha["niche"])
-        return pb[b] * pm[m] * pn[n] * self.in_niche
+        return pb[b], pm[m], pn[n]
 
 
 def recall_at(scores, hist, targets, col, k=100):
@@ -191,6 +199,17 @@ def write_scores(items, sc):
     os.replace(f"{OUT}/scores.json.tmp", f"{OUT}/scores.json")
 
 
+def asof(day: str):
+    """Scenes from purchases before a date only, for a forward-in-time test of anything that uses them (local/recs.py)."""
+    C, _ = load()
+    T = int(pd.Timestamp(day, tz="UTC").value // 10**6)
+    items, A = knn_graph(C[C.t < T])
+    levels = leiden_levels(items, A)
+    os.makedirs(OUT, exist_ok=True)
+    np.savez_compressed(f"{OUT}/levels-asof-{day}.npz", items=items, **levels)
+    log("wrote", f"levels-asof-{day}.npz")
+
+
 def selfcheck():
     """Two separate cliques: the tree puts a fan's mass on their own clique; nesting holds."""
     items = np.arange(1, 9)
@@ -204,4 +223,5 @@ def selfcheck():
 
 
 if __name__ == "__main__":
-    {"eval": evaluate, "person": person, "--self-check": selfcheck}[sys.argv[1]]()
+    if sys.argv[1] == "asof": asof(sys.argv[2])
+    else: {"eval": evaluate, "person": person, "--self-check": selfcheck}[sys.argv[1]]()

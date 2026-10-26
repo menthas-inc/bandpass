@@ -51,7 +51,7 @@ API = os.environ.get("BANDPASS_API", "http://host.docker.internal:8787")
 REQUESTER = f"bg-{NAME}"
 PRIORITY = -1          # below every research, synthesis and person job (the lead's choice for v0, kept)
 QUEUE = 1_000          # its own jobs waiting at most: more than a five-minute cycle drains (the lead, 2026-10-19)
-DAILY = 10_000         # calls a day at most (the person's call, 2026-10-19): a page is ~236 KB raw, so ~2.4 GB a day before the trim on save; see MIN_FREE_GB
+DAILY = 10 ** 9         # no daily cap (the person's call, 2026-10-19): the crawl service's rate is the only brake
 MIN_FREE_GB = 40       # stop queueing below this much free disk under data/ (crawl.db and its snapshots share it)
 MIN_LISTS = 3          # a new fan needs this many held lists naming them
 # Depth, the person's call (2026-10-19): a quarter of each cycle goes to reading fans' whole collections, the fans most

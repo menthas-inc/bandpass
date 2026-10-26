@@ -90,14 +90,14 @@ main { position: relative; min-width: 0; }
     <legend>Filter</legend>
     <div class="slider"><label for="nmin"><span>Fewest albums held</span><output id="nmin-out"></output></label><input type="range" id="nmin" min="0" max="100" value="0"></div>
     <div class="slider"><label for="nmax"><span>Most albums held</span><output id="nmax-out"></output></label><input type="range" id="nmax" min="0" max="100" value="100"></div>
-    <div class="slider"><label for="pct"><span id="pct-label">Hide the bottom</span><output id="pct-out"></output></label><input type="range" id="pct" min="0" max="99" value="0"></div>
+    <div class="slider"><label for="pct"><span id="pct-label">Hide the bottom</span><output id="pct-out"></output></label><input type="range" id="pct" min="0" max="99" value="70"><!-- 72k fans: the bottom 70% hidden by default --></div>
     <p class="count" id="count" aria-live="polite"></p>
   </fieldset>
 
   <form class="search" id="find"><input id="q" placeholder="Find a fan by username" aria-label="Find a fan by username" autocomplete="off"><button>Find</button></form>
   <div class="row"><button id="me">Show me</button><button id="rebuild">Rebuild from the latest crawl</button></div>
   <p class="status" id="status" aria-live="polite"></p>
-  <p class="hint">Each fan links to their ten most similar fans by purchases; close-knit groups sit together. Links appear as you zoom in. Hover to see a fan's neighbours; click to open their Bandcamp page.</p>
+  <p class="hint">Each fan links to their ten most similar fans by purchases; close-knit groups sit together. Rest the pointer on a fan for a second to see their links and card; search a fan to see the path from you; click to open their Bandcamp page.</p>
 </aside>
 <main>
   <div id="stage"></div>
@@ -112,7 +112,7 @@ const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v
 const n = (x) => Number(x ?? 0).toLocaleString();
 const USER = /^[A-Za-z0-9_-]{1,64}$/;
 let visible = null, sortedN = null, NC = null, NS = null;
-let D = null, graph = null, renderer = null, hovered = null, neighbours = new Set(), mode = "shared", sizeBy = "hub", band = 0;   // 0: zoomed out, no links
+let D = null, graph = null, renderer = null, hovered = null, neighbours = new Set(), mode = "shared", sizeBy = "hub";
 
 // Colour ramps (two-stop, mixed in RGB) and a categorical set for communities.
 const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
@@ -139,9 +139,6 @@ async function load() {
   const at = off.slice(0, nN), adj = new Uint32Array(off[nN]);
   for (let k = 0; k < E.a.length; k++) { adj[at[E.a[k]]++] = k; adj[at[E.b[k]]++] = k; }
   D.off = off; D.adj = adj;
-  // Links per zoom band: none zoomed out, then the strongest third, then all.
-  const ws = [...E.w].sort((a, b) => a - b); D.wStrong = ws[Math.floor(ws.length * 0.67)];
-  D.byWeight = Uint32Array.from(E.w.keys()).sort((a, b) => E.w[b] - E.w[a]);   // strongest first, so the cap keeps the best links
   NC = new Array(nN); NS = new Float32Array(nN);
   $("scenes-opt").hidden = !D.scenes;   // the layer exists once graph/scenes_layer.py has run
   style(); filter(); draw(); rebuild();
@@ -188,16 +185,9 @@ function rebuild() {
   }
   graph = g; links(); renderer.setGraph(g);   // links() draws the searched path too
 }
-const MAX_LINKS = 120_000;
+// Links are drawn only for a search's path and a held hover (the person, 2026-10-19: the graph is too dense for them).
 function links() {
   graph.clearEdges();
-  if (band === 0) { drawPath(); return; }
-  const E = D.edges;
-  for (let p = 0, added = 0; p < D.byWeight.length && added < MAX_LINKS; p++) {
-    const k = D.byWeight[p];
-    if (band === 1 && E.w[k] < D.wStrong) break;
-    if (visible[E.a[k]] && visible[E.b[k]]) { graph.addEdge(E.a[k], E.b[k], { w: E.w[k] }); added++; }
-  }
   drawPath();
 }
 
@@ -231,7 +221,19 @@ function drawPath() {
     const key = `path:${a}-${b}`; pathKeys.add(key); graph.addEdgeWithKey(key, a, b, { w: 0 });
   }
 }
-// A hovered fan's links, added for the hover when the zoom band holds none.
+// A held hover's chain from you: the shortest path, its fans and links added for the hover (filters ignored) and dropped after.
+let hoverPath = [], hoverPathKeys = new Set(), hoverNodes = [];
+function drawHoverPath(i) {
+  hoverPath = D.me >= 0 && i !== D.me ? shortestPath(D.me, i) : [];
+  const N = D.nodes;
+  for (const j of hoverPath) if (!graph.hasNode(j)) { graph.addNode(j, { x: N.x[j], y: N.y[j], size: NS[j], color: NC[j], label: N.u[j] || null }); hoverNodes.push(j); }
+  for (let k = 1; k < hoverPath.length; k++) {
+    const [a, b] = [hoverPath[k - 1], hoverPath[k]];
+    if (graph.hasEdge(a, b)) { hoverPathKeys.add(graph.edge(a, b)); continue; }
+    const key = `hpath:${a}-${b}`; hoverPathKeys.add(key); graph.addEdgeWithKey(key, a, b, { w: 0 }); hoverEdges.push(key);
+  }
+}
+// A hovered fan's links, added for the hover.
 let hoverEdges = [];
 function hoverLinks(i) {
   const E = D.edges, out = new Set();
@@ -255,9 +257,9 @@ function filter() {
   if (lo > hi) { [lo, hi] = [hi, lo]; }
   const nLo = quantile(sortedN, lo / 100), nHi = hi >= 100 ? Infinity : quantile(sortedN, hi / 100);
   $("nmin-out").textContent = n(nLo); $("nmax-out").textContent = hi >= 100 ? `${n(sortedN.at(-1))} (all)` : n(nHi);
-  const m = METRIC[mode], pct = +$("pct").value;
-  $("pct").disabled = !m;
-  $("pct-label").textContent = m ? `Hide the bottom, by ${m.name}` : "Hide the bottom (not for communities)";
+  // Colours without a score of their own (community, scenes) hide by hub score, so the default 70% thins every view.
+  const m = METRIC[mode] ?? METRIC.hub, pct = +$("pct").value;
+  $("pct-label").textContent = `Hide the bottom, by ${m.name}`;
   $("pct-out").textContent = m ? `${pct}%` : "";
   let cut = -Infinity;
   if (m && pct > 0) {
@@ -284,6 +286,8 @@ function draw() {
     labelRenderedSizeThreshold: 9, labelDensity: 0.3, zIndex: true, defaultEdgeColor: edge,
     nodeReducer: (node, d) => {
       const r = hovered === null ? d : node === hovered || neighbours.has(node) ? { ...d, zIndex: 1, forceLabel: true } : { ...d, color: quiet, label: null };
+      // A held hover also draws the chain from you to them, as a search does.
+      if (hovered !== null && hoverPath.includes(+node)) return +node === D.me ? { ...r, color: css("--ink"), size: 8, forceLabel: true, zIndex: 3, label: "you" } : { ...r, color: css("--path"), size: Math.max(d.size, 6), forceLabel: true, zIndex: 2 };
       if (target === null) return r;
       if (+node === target) return { ...r, color: css("--path"), size: Math.max(d.size * 2.5, 12), forceLabel: true, zIndex: 3 };
       // Links draw beneath dots: everyone off the path shrinks and goes quiet so the chain shows through.
@@ -292,20 +296,43 @@ function draw() {
         : { ...r, color: quiet, size: d.size * 0.35, label: null };
     },
     edgeReducer: (e, d) => {
-      if (pathKeys.has(e)) return { ...d, hidden: false, color: css("--path"), size: 3, zIndex: 2 };
+      if (pathKeys.has(e) || hoverPathKeys.has(e)) return { ...d, hidden: false, color: css("--path"), size: 3, zIndex: 2 };
       if (hovered === null) return d;
       const [a, b] = graph.extremities(e);
-      return a === hovered || b === hovered ? { ...d, color: ink, size: 1.2 } : { ...d, hidden: true };
+      // Magenta is your path to them; moss is their own links to their nearest fans.
+      return a === hovered || b === hovered ? { ...d, color: css("--moss"), size: 1.8, zIndex: 1 } : { ...d, hidden: true };
     },
   });
-  const zoomBand = () => { const r = renderer.getCamera().ratio; return r > 0.45 ? 0 : r > 0.15 ? 1 : 2; };
-  band = zoomBand();
-  renderer.getCamera().on("updated", () => { const b = zoomBand(); if (b !== band) { band = b; links(); } });
-  renderer.on("enterNode", ({ node, event }) => { hovered = node; neighbours = hoverLinks(+node); renderer.refresh({ skipIndexation: true }); card(node, event); $("stage").style.cursor = "pointer"; });
-  renderer.on("leaveNode", () => {
+  // Links exist only for a hover or a search path now, so their canvas goes above the dots (sigma draws them beneath),
+  // with the labels, the hover layers and the mouse layer still on top.
+  const order = { nodes: 1, edges: 2, edgeLabels: 2, labels: 3, hovers: 4, hoverNodes: 5, mouse: 6 };
+  for (const [name, canvas] of Object.entries(renderer.getCanvases())) canvas.style.zIndex = String(order[name] ?? 0);
+  // A hover lights a fan's links only after the pointer rests on it a second: in a dense graph it otherwise jumps.
+  // A hover starts after the pointer rests on a fan for a second and ends a second after it leaves (re-entering keeps
+  // it): in a dense graph it otherwise flickers between neighbours.
+  let hoverTimer = null, leaveTimer = null;
+  const clearHover = () => {
     hovered = null; neighbours = new Set();
     for (const e of hoverEdges) if (graph.hasEdge(e)) graph.dropEdge(e);
-    hoverEdges = []; renderer.refresh({ skipIndexation: true }); $("card").style.display = "none"; $("stage").style.cursor = "";
+    for (const i of hoverNodes) if (graph.hasNode(i)) graph.dropNode(i);
+    hoverEdges = []; hoverNodes = []; hoverPath = []; hoverPathKeys = new Set();
+    renderer.refresh({ skipIndexation: true }); $("card").style.display = "none";
+  };
+  renderer.on("enterNode", ({ node, event }) => {
+    $("stage").style.cursor = "pointer";
+    clearTimeout(hoverTimer);
+    if (node === hovered) { clearTimeout(leaveTimer); leaveTimer = null; return; }   // back on the held fan
+    hoverTimer = setTimeout(() => {
+      clearTimeout(leaveTimer); leaveTimer = null;
+      if (hovered !== null) clearHover();
+      hovered = node; neighbours = hoverLinks(+node); drawHoverPath(+node); renderer.refresh({ skipIndexation: true }); card(node, event);
+    }, 1000);
+  });
+  renderer.on("leaveNode", () => {
+    clearTimeout(hoverTimer); hoverTimer = null; $("stage").style.cursor = "";
+    if (hovered === null) return;
+    clearTimeout(leaveTimer);
+    leaveTimer = setTimeout(() => { leaveTimer = null; clearHover(); }, 1000);
   });
   renderer.on("clickNode", ({ node }) => { const u = D.nodes.u[node]; if (USER.test(u)) window.open(`https://bandcamp.com/${u}`, "_blank", "noopener"); });
 }
@@ -314,7 +341,7 @@ function card(node, ev) {
   const i = Number(node), N = D.nodes, u = i === D.me ? "You" : N.u[i] || "A fan without a known page";
   const t = N.t[i] < 0 ? "too few dated albums" : `earlier than ${Math.round(N.t[i] * 100)}% of buyers`;
   const c = $("card");
-  c.innerHTML = `<b></b><dl><dt>In common with you</dt><dd>${n(N.s[i])}</dd><dt>Albums held</dt><dd>${n(N.n[i])}</dd><dt>Buys</dt><dd>${t}</dd><dt>Among the ten nearest of</dt><dd>${n(N.h[i])} fans</dd>${N.sb && N.sb[i] >= 0 && D.scenes ? `<dt>Scene</dt><dd>${esc(D.scenes.broad[N.sb[i]].name)}</dd>` : ""}<dt>Community</dt><dd>${N.c[i] + 1}</dd></dl>`;
+  c.innerHTML = `<b></b><dl><dt>In common with you</dt><dd>${n(N.s[i])}</dd><dt>Albums held</dt><dd>${n(N.n[i])}</dd><dt>Buys</dt><dd>${t}</dd>${hoverPath.length > 1 ? `<dt>Links from you</dt><dd>${hoverPath.length - 1}</dd>` : ""}<dt>Among the ten nearest of</dt><dd>${n(N.h[i])} fans</dd>${N.sb && N.sb[i] >= 0 && D.scenes ? `<dt>Scene</dt><dd>${esc(D.scenes.broad[N.sb[i]].name)}</dd>` : ""}<dt>Community</dt><dd>${N.c[i] + 1}</dd></dl>`;
   c.querySelector("b").textContent = u;
   const box = $("stage").getBoundingClientRect();
   c.style.left = `${Math.min(ev.x + 14, box.width - 230)}px`; c.style.top = `${Math.min(ev.y + 14, box.height - 140)}px`; c.style.display = "block";

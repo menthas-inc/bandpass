@@ -27,6 +27,17 @@ The person's question: a fan is a blend of a few taste scenes, and sharing one s
 
 **On the person (1,218 albums in the graph).** The clusters are coherent by label: house, minimal and dub-techno scenes; UK bass (Livity, Timedance, Ninja Tune); a Warp, Ninja Tune and Gondwana scene; edits. Several niches show 2.6 to 6.2 times the population's share. A fan's collection sorted by the person's tree score puts albums from the person's niches first (`report.md`).
 
+**In the LightGBM ranker (2026-10-19, `local/recs.py`): no gain.** Scenes as of 2026-09-15 (`scenes.py asof`), five features (tree score, its rank, P(broad), P(mid | broad), P(niche | mid)) and the top 200 by tree score as a fourth candidate source; 3,000 val fans at the gate, dataset v4.
+
+| Recall@100 | |
+| --- | --- |
+| Ranker, no scenes | 11.55 |
+| Same, scene candidates added | 11.53 |
+| With scene features | 11.29 |
+| BLEND | 5.44 |
+
+- Scenes minus no scenes: −0.26 [−0.57, +0.05]. Scene candidates alone: −0.02 [−0.27, +0.25].
+- The walk and EASE already carry the co-purchase signal the communities summarise. The ranker stays without them; scenes stay a sort order.
+
 **Not done.**
-- No comparison with the walk or the LightGBM ranker. The scene score is a candidate feature for them, and a sort order for a fan's or a label's page.
 - Alpha was not tuned, and there is no soft membership (LDA or Poisson factorization, item 3).

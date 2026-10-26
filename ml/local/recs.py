@@ -14,6 +14,7 @@ The gate: the ranker is served only if, on val fans at the newest cutoff, its re
 served. Either way data/recs/latest.json says which, with the evaluation.
 
     ml/bin/py --heavy local/recs.py train     # weekly: cutoffs, fit, evaluate, write data/recs/model/
+    ml/bin/py --heavy local/recs.py train --scenes   # also the scenes ablation (lost on 2026-10-19: research/lead/scenes/RESULT.md)
     ml/bin/py --heavy local/recs.py predict   # nightly: the person's list as of now -> data/recs/latest.json
     ml/bin/py local/recs.py --self-check
 """
@@ -25,12 +26,13 @@ ML = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ML, "data")
 OUT = os.path.join(DATA, "recs")
 DAY = 86_400_000
-N_WALK, N_EASE, N_NEW = 300, 300, 200
+N_WALK, N_EASE, N_NEW, N_SCENE = 300, 300, 200, 200
 EASE_ITEMS, EASE_LAMBDA = 20_000, 300.0
 HALF_LIFE_DAYS = 90            # time decay of the history (ml/research/lead/decay: helps long histories)
 HORIZON, NEW_DAYS, HOT_DAYS = 30, 60, 14
 CUTOFFS = ["2026-04-01", "2026-05-01", "2026-06-01", "2026-07-01", "2026-08-01", "2026-09-15"]   # the last one is the gate's
 FANS_PER_CUTOFF = 3_000
+SCENES = os.path.join(DATA, "scenes")
 t0 = time.time(); log = lambda *a: print(f"[{time.time() - t0:6.0f}s]", *a, flush=True)
 
 
@@ -53,10 +55,14 @@ def bucket(fan: int) -> str:
     return "train" if h < 60 else "val" if h < 80 else "locked"
 
 
-def load():
-    R = release_dir()
-    C = pd.read_parquet(os.path.join(R, "tables", "collection.parquet"), columns=["fan_id", "album", "band_id", "label_id", "purchased", "is_person"])
+def load(rel: str | None = None):
+    R = os.path.join(DATA, "dataset", rel) if rel else release_dir()
+    C = pd.read_parquet(os.path.join(R, "tables", "collection.parquet"), columns=["fan_id", "album", "band_id", "label_id", "sale_item_type", "purchased", "is_person"])
     C = C.dropna(subset=["album", "purchased"])
+    # The scenes' item (research/lead/scenes): a subscription or bundle delivery is minus its band id, anything else its album.
+    series = C.sale_item_type.isin(["s", "i"]) & C.band_id.notna()
+    C["ent"] = np.where(series, -C.band_id.fillna(0).astype("int64"), C.album.astype("int64"))
+    C = C.drop(columns="sale_item_type")
     C = C.assign(t=ms(C.purchased).astype("int64")).drop(columns="purchased")
     C = C.sort_values("t").drop_duplicates(["fan_id", "album"])
     A = pd.read_parquet(os.path.join(R, "tables", "albums.parquet"), columns=["ent_type", "ent_id", "first_purchase", "band_id", "label_id"])
@@ -88,7 +94,7 @@ class Graph:
     def histories(self, C: pd.DataFrame, fans) -> dict:
         """Each fan's albums bought before T (all, even degree-1), with their times, bands and labels: one pass."""
         h = C[(C.t < self.T) & C.fan_id.isin(fans)]
-        return {f: (x.album.to_numpy(), x.t.to_numpy(), x.band_id.to_numpy(), x.label_id.to_numpy()) for f, x in h.groupby("fan_id")}
+        return {f: (x.album.to_numpy(), x.t.to_numpy(), x.band_id.to_numpy(), x.label_id.to_numpy(), x.ent.to_numpy()) for f, x in h.groupby("fan_id")}
 
     def walk(self, H: sp.csr_matrix, selves: np.ndarray) -> np.ndarray:
         """RP3 (alpha 0.5, beta 0): history -> other buyers -> their albums. The case's own row is skipped."""
@@ -113,15 +119,19 @@ class Graph:
         """EASE^R on the EASE_ITEMS most-held albums; -inf elsewhere."""
         if self._ease is None:
             core = np.argsort(-self.pop)[:EASE_ITEMS]
-            Xc = self.X[:, core].tocsr()
-            # The Gram matrix in dense blocks of fans: the sparse product of popular albums is hundreds of millions of non-zeros.
+            Xc = self.X[:, core].tocsc(); XcT = Xc.T.tocsr()
+            # The Gram matrix by column blocks, sparse times dense: a sparse product of popular albums is hundreds of
+            # millions of non-zeros, and dense fan blocks spend ~70 TFLOP on zeros.
             G = np.zeros((len(core), len(core)), np.float32)
-            for a in range(0, Xc.shape[0], 4_000):
-                Bk = Xc[a:a + 4_000].toarray()
-                G += Bk.T @ Bk
+            for a in range(0, len(core), 1_000):
+                G[:, a:a + 1_000] = XcT @ Xc[:, a:a + 1_000].toarray()
             G[np.diag_indices_from(G)] += EASE_LAMBDA
-            P = np.linalg.inv(G)
-            B = -P / np.diag(P)
+            # In place (Cholesky, then the inverse from it): np.linalg.inv's LU and copies thrashed in 16 GB on v5.
+            from scipy.linalg import lapack
+            c, info = lapack.spotrf(G, lower=0, overwrite_a=1, clean=0); assert info == 0, info
+            P, info = lapack.spotri(c, lower=0, overwrite_c=1); assert info == 0, info
+            P = np.triu(P) + np.triu(P, 1).T                  # spotri fills the upper triangle only
+            B = P; B /= -np.diag(B).copy()
             B[np.diag_indices_from(B)] = 0
             self._ease = (core, B.astype(np.float32))
             log("ease ready", len(core))
@@ -135,23 +145,36 @@ class Graph:
 FEATURES = ["rp3", "rp3_b02", "rp3_decay", "rp3_rank", "ease", "ease_rank", "src_walk", "src_ease", "src_new",
             "own_band", "own_band_days", "own_label", "pop", "pop7", "pop30", "pop90", "age_days", "hist_len",
             "last_days", "new_band_share", "blend"]
+SCENE_FEATURES = ["scene_tree", "scene_rank", "scene_pb", "scene_pm", "scene_pn", "src_scene"]
 
 
-def cases(g: Graph, C: pd.DataFrame, fans: list, A: pd.DataFrame):
-    """Candidates and features for fans as of g.T; returns one frame, one row per (fan, album)."""
+def scenes(C: pd.DataFrame, T: int, levels_path: str):
+    """The scene tree (research/lead/scenes) from saved levels, its popularity as of T."""
+    sys.path.insert(0, os.path.join(ML, "research", "lead", "scenes"))
+    from scenes import Scenes
+    lv = np.load(levels_path)
+    return Scenes(lv["items"], {k: lv[k] for k in ("broad", "mid", "niche")}, C[C.t < T])
+
+
+def cases(g: Graph, C: pd.DataFrame, fans: list, A: pd.DataFrame, S=None):
+    """Candidates and features for fans as of g.T; returns one frame, one row per (fan, album). With S (the scenes),
+    the top N_SCENE by scene-tree score join the candidates and every row gets the scene features."""
     first = A.sort_values("ent_type").drop_duplicates("ent_id").set_index("ent_id").first_purchase.reindex(g.ents)   # 28 track ids collide with album ids: the album wins
     first = ms(first)
     age = (g.T - first) / DAY
     fresh = np.flatnonzero((age >= 0) & (age <= NEW_DAYS))
     hot = fresh[np.argsort(-g.recent[7][fresh] - 1e-3 * g.recent[30][fresh])[:N_NEW]]
     rows = []
-    empty = (np.zeros(0), np.zeros(0), np.zeros(0), np.zeros(0))
+    empty = (np.zeros(0), np.zeros(0), np.zeros(0), np.zeros(0), np.zeros(0))
+    if S is not None:
+        gi = g.col.get_indexer(S.items)                     # scene item -> graph album (series and thin albums: -1)
+        sidx = np.full(len(g.ents), -1); sidx[gi[gi >= 0]] = np.flatnonzero(gi >= 0)
     allh = g.histories(C, fans)
     for k in range(0, len(fans), 64):
         chunk = fans[k:k + 64]
         hs = [allh.get(f, empty) for f in chunk]
         Hi, Hj, Hw, Hd = [], [], [], []
-        for i, (alb, tt, _, _) in enumerate(hs):
+        for i, (alb, tt, _, _, _) in enumerate(hs):
             j = g.col.get_indexer(alb); m = j >= 0
             Hi += [i] * int(m.sum()); Hj += list(j[m])
             Hw += list(np.ones(int(m.sum()))); Hd += list(np.power(0.5, (g.T - tt[m]) / (HALF_LIFE_DAYS * DAY)))
@@ -162,7 +185,7 @@ def cases(g: Graph, C: pd.DataFrame, fans: list, A: pd.DataFrame):
         W = g.walk(H, selves); Wd = g.walk(Hdec, selves); EA = g.ease(H)
         Wb = W / np.maximum(g.pop, 1) ** 0.2
         for i, f in enumerate(chunk):
-            alb, tt, bands, labels = hs[i]
+            alb, tt, bands, labels, ents = hs[i]
             if len(alb) == 0:
                 continue
             owned = set(g.col.get_indexer(alb)) - {-1}
@@ -172,7 +195,13 @@ def cases(g: Graph, C: pd.DataFrame, fans: list, A: pd.DataFrame):
             top_w = np.argpartition(-w, N_WALK)[:N_WALK]; top_e = np.argpartition(-e, N_EASE)[:N_EASE]
             bset = set(pd.Series(bands).dropna().astype("int64"))
             band_new = fresh[np.isin(g.band[fresh], list(bset))] if bset else np.zeros(0, int)
-            cand = np.unique(np.concatenate([top_w, top_e, hot, band_new]))
+            top_s = np.zeros(0, int)
+            if S is not None:
+                pb, pm, pn = S.parts(ents); tree = pb * pm * pn * S.in_niche
+                t2 = np.where(gi >= 0, tree, -np.inf); so = sidx[own]; t2[so[so >= 0]] = -np.inf
+                top = np.argpartition(-t2, min(N_SCENE, len(t2) - 1))[:N_SCENE]
+                top_s = gi[top[np.isfinite(t2[top])]]
+            cand = np.unique(np.concatenate([top_w, top_e, hot, band_new, top_s]))
             cand = cand[~np.isin(cand, own)]
             if not len(cand):
                 continue
@@ -195,9 +224,14 @@ def cases(g: Graph, C: pd.DataFrame, fans: list, A: pd.DataFrame):
                 "pop90": np.log1p(g.recent[90][cand]), "age_days": age[cand], "hist_len": np.log1p(len(alb)),
                 "last_days": (g.T - tt.max()) / DAY, "new_band_share": n_bands / max(len(alb), 1),
             })
+            if S is not None:
+                si = sidx[cand]; at = lambda v: np.where(si >= 0, v[si], np.nan)
+                F["scene_tree"] = np.log(at(tree)); F["scene_rank"] = pd.Series(-F.scene_tree).rank().to_numpy()
+                F["scene_pb"], F["scene_pm"], F["scene_pn"] = at(pb), at(pm), at(pn)
+                F["src_scene"] = np.isin(cand, top_s).astype(np.int8)
             mx = max(F.rp3_b02.max(), 1e-12)
             F["blend"] = np.log1p(1e4 * F.rp3_b02 / mx) + F.own_band   # FINAL.md's BLEND (own_band is already log1p)
-            rows.append(F)
+            rows.append(F.astype({c: np.float32 for c in F.columns if F[c].dtype == np.float64}))
         log(f"T {pd.Timestamp(g.T, unit='ms').date()}: {min(k + 64, len(fans))}/{len(fans)} fans")
     return pd.concat(rows, ignore_index=True) if rows else pd.DataFrame(columns=["fan", "album", "T"] + FEATURES)
 
@@ -228,9 +262,16 @@ def recall_at(F, score, denom, k=100):
     return (hits.reindex(denom.index).fillna(0) / denom).rename("r")
 
 
-def train():
+def train(with_scenes=False):
+    """Without scenes, one ranker. With them, three rankers on the same cutoffs: the earlier one (no scenes, the walk/EASE/new candidates only), the same
+    features over the candidates with the scenes' added, and those plus the scene features. Scenes are built from
+    purchases before the gate's cutoff (scenes.py asof); the earlier cutoffs reuse them.
+    shortcut: the training cutoffs' scenes see up to 2026-09-15, a mild leak in training only; date them per cutoff if scenes win narrowly."""
     import lightgbm as lgb
     C, A, person, rel = load()
+    lv = os.path.join(SCENES, f"levels-asof-{CUTOFFS[-1]}.npz")
+    if with_scenes and not os.path.exists(lv):
+        sys.path.insert(0, os.path.join(ML, "research", "lead", "scenes")); import scenes as sc; sc.asof(CUTOFFS[-1])
     parts = []
     for i, d in enumerate(CUTOFFS):
         T = int(pd.Timestamp(d, tz="UTC").value // 10**6)
@@ -240,30 +281,44 @@ def train():
             fans = sorted(set(fans) | ({person} if (C.fan_id == person).any() else set()))   # the person trains, never scores
         g = Graph(C, T)
         log(f"cutoff {d}: graph {len(g.fans):,} fans x {len(g.ents):,} albums; {len(fans)} sampled fans")
-        F = cases(g, C, fans, A)
+        F = cases(g, C, fans, A, scenes(C, T, lv) if with_scenes else None)
         F["y"], den = labels(F, C, T)
         F["gate"] = gate
         parts.append((F, den))
         log(f"cutoff {d}: {len(fans)} fans, {len(F):,} candidate rows, {int(F.y.sum()):,} positives, recall ceiling {F.groupby('fan').y.sum().sum() / den.sum():.3f}")
     tr = pd.concat([F for F, _ in parts if not F.gate.iloc[0]], ignore_index=True)
     va, den = next((F, d) for F, d in parts if F.gate.iloc[0])
-    tr = tr.sort_values(["T", "fan"]); grp = tr.groupby(["T", "fan"], sort=False).size().to_numpy()
-    model = lgb.LGBMRanker(objective="lambdarank", n_estimators=400, learning_rate=0.05, num_leaves=63, min_child_samples=50,
+    old = lambda F: F[(F.src_walk | F.src_ease | F.src_new) > 0]
+    variants = {"base": (old, FEATURES), "base_scand": (lambda F: F, FEATURES), "scenes": (lambda F: F, FEATURES + SCENE_FEATURES)}
+    if not with_scenes:
+        variants = {"base": variants["base"]}
+    models, res = {}, {}
+    for name, (rows_of, feats) in variants.items():
+        t = rows_of(tr).sort_values(["T", "fan"]); grp = t.groupby(["T", "fan"], sort=False).size().to_numpy()
+        m = lgb.LGBMRanker(objective="lambdarank", n_estimators=400, learning_rate=0.05, num_leaves=63, min_child_samples=50,
                            subsample=0.8, subsample_freq=1, colsample_bytree=0.8, lambdarank_truncation_level=100, verbose=-1)
-    model.fit(tr[FEATURES], tr.y, group=grp, eval_at=[100])
-    va = va.assign(model=model.predict(va[FEATURES]))
-    res = {name: recall_at(va, va[col], den) for name, col in [("model", "model"), ("blend", "blend"), ("rp3", "rp3_b02"), ("pop7", "pop7")]}
-    d = (res["model"] - res["blend"]).to_numpy()
-    rng = np.random.default_rng(0); boot = np.array([d[rng.integers(0, len(d), len(d))].mean() for _ in range(2000)])
-    ev = {"release": rel, "cutoff": CUTOFFS[-1], "val_fans": int(len(den)), "train_rows": int(len(tr)),
+        m.fit(t[feats], t.y, group=grp, eval_at=[100]); del t
+        v = rows_of(va); res[name] = recall_at(v, m.predict(v[feats]), den); models[name] = m
+        log(f"{name}: recall@100 {res[name].mean() * 100:.2f}")
+    vo = old(va)
+    for name, col in [("blend", "blend"), ("rp3", "rp3_b02"), ("pop7", "pop7")]:
+        res[name] = recall_at(vo, vo[col], den)
+    rng = np.random.default_rng(0)
+    def ci(a, b):
+        d = (res[a] - res[b]).to_numpy(); bt = np.array([d[rng.integers(0, len(d), len(d))].mean() for _ in range(2000)])
+        return [round(float(x) * 100, 2) for x in (d.mean(), np.percentile(bt, 2.5), np.percentile(bt, 97.5))]
+    # Scenes are served only if they beat the earlier ranker with a paired lower bound above 0.
+    best = "scenes" if with_scenes and ci("scenes", "base")[1] > 0 else "base"
+    res["model"] = res[best]; model = models[best]; feats = variants[best][1]
+    ev = {"release": rel, "cutoff": CUTOFFS[-1], "val_fans": int(len(den)), "train_rows": int(len(tr)), "variant": best, "features": feats,
           "recall100": {k: round(float(v.mean()) * 100, 2) for k, v in res.items()},
-          "model_minus_blend": [round(float(d.mean()) * 100, 2), round(float(np.percentile(boot, 2.5)) * 100, 2), round(float(np.percentile(boot, 97.5)) * 100, 2)],
-          "gain": dict(sorted(zip(FEATURES, model.booster_.feature_importance("gain").round(1).tolist()), key=lambda x: -x[1]))}
+          "model_minus_blend": ci("model", "blend"), **({"scenes_minus_base": ci("scenes", "base"), "scand_minus_base": ci("base_scand", "base")} if with_scenes else {}),
+          "gain": dict(sorted(zip(feats, model.booster_.feature_importance("gain").round(1).tolist()), key=lambda x: -x[1]))}
     ev["serve"] = "model" if ev["model_minus_blend"][1] > 0 else "blend"
     os.makedirs(os.path.join(OUT, "model"), exist_ok=True)
     model.booster_.save_model(os.path.join(OUT, "model", "ranker.txt"))
     json.dump(ev, open(os.path.join(OUT, "model", "eval.json"), "w"), indent=1)
-    log("eval", json.dumps({k: ev[k] for k in ("recall100", "model_minus_blend", "serve")}))
+    log("eval", json.dumps({k: ev[k] for k in ("variant", "recall100", "model_minus_blend", "scenes_minus_base", "scand_minus_base", "serve") if k in ev}))
 
 
 def reasons(r) -> list:
@@ -272,6 +327,7 @@ def reasons(r) -> list:
     if r.src_new and r.age_days <= NEW_DAYS: out.append(f"new: first sold {int(r.age_days)} days ago, {int(round(np.expm1(r.pop7)))} buys this week")
     if r.src_walk: out.append("bought by fans who buy what you buy")
     if r.src_ease and not r.src_walk: out.append("fits your collection's pattern")
+    if getattr(r, "src_scene", 0) and not (r.src_walk or r.src_ease): out.append("in one of your scenes")
     return out[:2]
 
 
@@ -280,11 +336,13 @@ def predict():
     C, A, person, rel = load()
     T = int(C.t.max()) + 1
     g = Graph(C, T)
-    F = cases(g, C, [person], A)
     ev_path = os.path.join(OUT, "model", "eval.json")
     ev = json.load(open(ev_path)) if os.path.exists(ev_path) else {"serve": "blend"}
+    feats = ev.get("features", FEATURES)
+    S = scenes(C, T, os.path.join(SCENES, "levels.npz")) if ev["serve"] == "model" and "scene_tree" in feats else None
+    F = cases(g, C, [person], A, S)
     if ev["serve"] == "model":
-        F["score"] = lgb.Booster(model_file=os.path.join(OUT, "model", "ranker.txt")).predict(F[FEATURES])
+        F["score"] = lgb.Booster(model_file=os.path.join(OUT, "model", "ranker.txt")).predict(F[feats])
     else:
         F["score"] = F.blend
     F = F.sort_values("score", ascending=False).head(200).reset_index(drop=True)
@@ -304,6 +362,7 @@ def selfcheck():
     """A toy graph: the walk reaches a co-bought album, the history is excluded, labels and recall line up."""
     C = pd.DataFrame({"fan_id": [1, 1, 2, 2, 3, 3, 3], "album": [10, 11, 10, 12, 11, 12, 13], "band_id": [5, 6, 5, 7, 6, 7, 8],
                       "label_id": [np.nan] * 7, "t": [1, 2, 1, 2, 1, 2, 9 * DAY], "is_person": [True] + [False] * 6})
+    C["ent"] = C.album
     A = pd.DataFrame({"ent_type": ["a"] * 4, "ent_id": [10, 11, 12, 13], "first_purchase": [1, 1, 2, 9 * DAY], "band_id": [5, 6, 7, 8], "label_id": [np.nan] * 4})
     g = Graph(C, 5 * DAY)
     assert set(g.ents) == {10, 11, 12}, g.ents
@@ -313,8 +372,15 @@ def selfcheck():
     assert set(F.album) == {12}, F.album.tolist()       # 10 and 11 are the fan's own
     F["y"], den = labels(F, C, 5 * DAY)
     assert F.y.sum() == 0 and den.empty
+    # Scenes: 12 shares fan 1's niche, so it is a scene candidate with finite scene features; 13 is not in the graph.
+    sys.path.insert(0, os.path.join(ML, "research", "lead", "scenes")); from scenes import Scenes
+    S = Scenes(np.array([10, 11, 12, 13]), {"niche": np.array([0, 0, 0, 1]), "mid": np.array([0, 0, 0, 1]), "broad": np.array([0, 0, 0, 1])}, C)
+    N_WALK, N_EASE = 0, 0
+    F = cases(g, C, [1], A, S)
+    assert F.src_scene.tolist() == [1] and np.isfinite(F[SCENE_FEATURES]).all(axis=None), F
     print("self-check ok")
 
 
 if __name__ == "__main__":
-    {"train": train, "predict": predict, "--self-check": selfcheck}[sys.argv[1]]()
+    if sys.argv[1] == "train": train("--scenes" in sys.argv)
+    else: {"predict": predict, "--self-check": selfcheck}[sys.argv[1]]()
