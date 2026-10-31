@@ -1,0 +1,128 @@
+package dev.bandpass.data
+
+import android.content.Context
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.Upsert
+import kotlinx.coroutines.flow.Flow
+
+// impl-spec, Data and sync. Never stored: cookies, crumbs, stream URLs, the password (SchemaTest).
+
+/** One entry per item, the desktop's rule: the same release in several stories is one row. */
+@Entity(tableName = "feed_item", indices = [Index("newestStoryDate")])
+data class FeedItem(
+    @PrimaryKey val key: String,
+    val type: String, val itemId: Long, val bandId: Long, val albumId: Long,
+    val title: String, val artist: String, val artId: Long, val featuredTrackId: Long,
+    val price: Double, val currency: String, val purchasable: Boolean, val preorder: Boolean,
+    val supporters: Int, val streamableTracks: Int,
+    val newestStoryDate: Long,
+    /** Story kinds seen for this item, comma-separated (nr, np, fp). */
+    val kinds: String,
+    /** Fan ids of the buyers shown on its stories, newest first, comma-separated. */
+    val fans: String,
+    /** Photo id per shown buyer, "fanId:imageId" comma-separated, at most six. */
+    val thumbs: String,
+    /** Whether the release and buyers calls for this item are done. */
+    val enriched: Boolean = false,
+)
+
+@Entity(tableName = "feed_story", indices = [Index("itemKey")])
+data class FeedStory(@PrimaryKey val storyKey: String, val itemKey: String, val date: Long)
+
+/** A contiguous run of the feed that is held; the gap between two runs is what "Load" fills. */
+@Entity(tableName = "feed_run")
+data class FeedRun(@PrimaryKey(autoGenerate = true) val id: Long = 0, val newest: Long, val oldest: Long)
+
+/** A release's projection (no URL), as JSON, with when it was read. */
+@Entity(tableName = "release")
+data class ReleaseRow(@PrimaryKey val key: String, val projection: String, val fetchedAt: Long)
+
+@Entity(tableName = "buyers")
+data class BuyersRow(@PrimaryKey val key: String, val fanIds: String, val complete: Boolean, val fetchedAt: Long)
+
+@Entity(tableName = "heard")
+data class Heard(@PrimaryKey val key: String, val at: Long)
+
+@Entity(tableName = "plays")
+data class Plays(@PrimaryKey val trackId: Long, val count: Int)
+
+/** The queue as JSON of track refs (ids only), its index and position. One row. */
+@Entity(tableName = "queue")
+data class QueueRow(@PrimaryKey val id: Int = 0, val state: String)
+
+@Entity(tableName = "pacing")
+data class PacingRow(@PrimaryKey val id: Int = 0, val hourKey: Long, val hourCount: Int, val dayKey: Long, val dayCount: Int, val pausedUntil: Long)
+
+@Dao
+interface FeedDao {
+    @Query("SELECT * FROM feed_item ORDER BY newestStoryDate DESC") fun all(): Flow<List<FeedItem>>
+    @Query("SELECT * FROM feed_item WHERE `key` IN (:keys)") suspend fun items(keys: List<String>): List<FeedItem>
+    @Query("SELECT * FROM feed_item WHERE NOT enriched ORDER BY newestStoryDate DESC LIMIT :n") suspend fun unenriched(n: Int): List<FeedItem>
+    @Upsert suspend fun upsert(items: List<FeedItem>)
+    @Query("UPDATE feed_item SET enriched = 1 WHERE `key` = :key") suspend fun markEnriched(key: String)
+    @Query("SELECT storyKey FROM feed_story WHERE storyKey IN (:keys)") suspend fun heldStories(keys: List<String>): List<String>
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun addStories(stories: List<FeedStory>)
+    @Query("SELECT COUNT(*) FROM feed_item") suspend fun count(): Int
+    @Query("DELETE FROM feed_item WHERE `key` IN (SELECT `key` FROM feed_item ORDER BY newestStoryDate ASC LIMIT :n)") suspend fun dropOldest(n: Int)
+    @Query("DELETE FROM feed_story WHERE itemKey NOT IN (SELECT `key` FROM feed_item)") suspend fun dropOrphanStories()
+    @Query("SELECT * FROM feed_run ORDER BY newest DESC") suspend fun runs(): List<FeedRun>
+    @Query("SELECT * FROM feed_run ORDER BY newest DESC") fun runsFlow(): Flow<List<FeedRun>>
+    @Upsert suspend fun upsertRun(run: FeedRun): Long
+    @Query("DELETE FROM feed_run WHERE id = :id") suspend fun deleteRun(id: Long)
+}
+
+@Dao
+interface CacheDao {
+    @Query("SELECT * FROM release WHERE `key` = :key") suspend fun release(key: String): ReleaseRow?
+    @Upsert suspend fun putRelease(row: ReleaseRow)
+    @Query("SELECT * FROM buyers WHERE `key` IN (:keys)") suspend fun buyers(keys: List<String>): List<BuyersRow>
+    @Query("SELECT * FROM buyers") fun buyersFlow(): Flow<List<BuyersRow>>
+    @Upsert suspend fun putBuyers(row: BuyersRow)
+}
+
+@Dao
+interface PlayDao {
+    @Query("SELECT `key` FROM heard") fun heardFlow(): Flow<List<String>>
+    @Upsert suspend fun heard(rows: List<Heard>)
+    @Query("SELECT * FROM plays WHERE trackId = :trackId") suspend fun plays(trackId: Long): Plays?
+    @Upsert suspend fun putPlays(row: Plays)
+    @Query("SELECT * FROM queue WHERE id = 0") suspend fun queue(): QueueRow?
+    @Upsert suspend fun putQueue(row: QueueRow)
+}
+
+@Dao
+interface PacingDao {
+    @Query("SELECT * FROM pacing WHERE id = 0") suspend fun get(): PacingRow?
+    @Query("SELECT * FROM pacing WHERE id = 0") fun flow(): Flow<PacingRow?>
+    @Upsert suspend fun put(row: PacingRow)
+}
+
+/** exportSchema with the JSON checked in; every step from v1 an auto-migration; never destructive (impl-spec). */
+@Database(
+    entities = [FeedItem::class, FeedStory::class, FeedRun::class, ReleaseRow::class, BuyersRow::class, Heard::class, Plays::class, QueueRow::class, PacingRow::class],
+    version = Db.VERSION,
+    exportSchema = true,
+)
+abstract class Db : RoomDatabase() {
+    abstract fun feed(): FeedDao
+    abstract fun cache(): CacheDao
+    abstract fun play(): PlayDao
+    abstract fun pacing(): PacingDao
+
+    companion object {
+        const val VERSION = 1
+        @Volatile private var instance: Db? = null
+        fun get(context: Context): Db = instance ?: synchronized(this) {
+            instance ?: Room.databaseBuilder(context.applicationContext, Db::class.java, "bandpass.db").build().also { instance = it }
+        }
+    }
+}

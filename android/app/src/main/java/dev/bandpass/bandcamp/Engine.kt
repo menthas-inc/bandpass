@@ -1,0 +1,111 @@
+package dev.bandpass.bandcamp
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.net.Uri
+import android.util.Log
+import android.webkit.CookieManager
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import dev.bandpass.BuildConfig
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
+
+/** The one place a Bandcamp request is made from (impl-spec, the engine). Anything that calls Bandcamp takes this. */
+fun interface Caller {
+    suspend fun call(request: Request): Reply
+}
+
+/**
+ * One hidden web view parked on https://bandcamp.com, never attached to a window. Its API is suspend; the web view
+ * is created and driven on the main thread whoever calls (the activity, the media service, the worker).
+ */
+class Engine private constructor(private val app: Context) : Caller {
+    private var web: WebView? = null
+    private var ready = CompletableDeferred<Unit>()
+    private val pending = ConcurrentHashMap<Long, CompletableDeferred<Reply>>()
+    private val ids = AtomicLong()
+
+    override suspend fun call(request: Request): Reply {
+        val id = ids.incrementAndGet()
+        val answer = CompletableDeferred<Reply>().also { pending[id] = it }
+        return try {
+            withTimeout(TIMEOUT_MS) {
+                withContext(Dispatchers.Main.immediate) { ensureWeb() }
+                ready.await()
+                withContext(Dispatchers.Main.immediate) { web!!.evaluateJavascript(Bridge.callScript(id, request), null) }
+                answer.await()
+            }
+        } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+            Reply(id, 0)
+        } finally {
+            pending.remove(id)
+        }
+    }
+
+    /** Loads the parked page again (a challenge, a stale crumb). Waiting calls continue once it is ready. */
+    suspend fun reload() = withContext(Dispatchers.Main.immediate) {
+        ready = CompletableDeferred()
+        ensureWeb().loadUrl(HOME)
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun ensureWeb(): WebView = web ?: WebView(app).also { w ->
+        web = w
+        harden(w.settings)
+        WebViewCompat.addDocumentStartJavaScript(w, Bridge.SCRIPT, setOf(Bridge.ORIGIN))
+        WebViewCompat.addWebMessageListener(w, Bridge.NAME, setOf(Bridge.ORIGIN)) { _, message, origin, isMainFrame, _ ->
+            if (!Bridge.trusted(origin.toString(), isMainFrame)) return@addWebMessageListener
+            val reply = message.data?.let(Bridge::reply) ?: return@addWebMessageListener
+            pending[reply.id]?.complete(reply)
+        }
+        w.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = !isBandcamp(request.url)
+            override fun onPageFinished(view: WebView, url: String) {
+                CookieManager.getInstance().flush()
+                // onPageFinished fires more than once per load: the deferred completes once.
+                if (isBandcamp(Uri.parse(url))) ready.complete(Unit)
+            }
+            override fun onReceivedSslError(view: WebView, handler: android.webkit.SslErrorHandler, error: android.net.http.SslError) = handler.cancel()
+        }
+        w.setDownloadListener { _, _, _, _, _ -> }
+        w.loadUrl(HOME)
+        Log.i(TAG, "engine start")
+    }
+
+    companion object {
+        const val HOME = "https://bandcamp.com/"
+        const val TIMEOUT_MS = 15_000L
+        private const val TAG = "Bandpass"
+
+        @Volatile private var instance: Engine? = null
+        fun get(context: Context): Engine = instance ?: synchronized(this) { instance ?: Engine(context.applicationContext).also { instance = it } }
+
+        fun isBandcamp(url: Uri) = url.scheme == "https" && url.host == "bandcamp.com" && url.port == -1
+
+        /** Shared by the engine and the login view (impl-spec, settings on both web views). */
+        @SuppressLint("SetJavaScriptEnabled")
+        fun harden(s: WebSettings) {
+            s.javaScriptEnabled = true
+            s.domStorageEnabled = true
+            s.allowFileAccess = false
+            s.allowContentAccess = false
+            s.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            s.setSupportMultipleWindows(false)
+            s.javaScriptCanOpenWindowsAutomatically = false
+            s.setGeolocationEnabled(false)
+            s.mediaPlaybackRequiresUserGesture = true
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.SAFE_BROWSING_ENABLE)) WebSettingsCompat.setSafeBrowsingEnabled(s, true)
+            WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
+        }
+    }
+}

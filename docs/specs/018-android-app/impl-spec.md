@@ -15,7 +15,7 @@ Read fresh against `docs/constitution/principles.md`, on the reviewed feature sp
 | QUAL-2 (SHOULD) | compliant | Adapters are pure parse functions; the engine, pacer and stores carry the side effects. |
 | QUAL-3 (MUST) | compliant | Each task names the failing test it starts with. |
 | QUAL-4 (SHOULD) | **flag, justified** | The live pass runs on the Pixel 9 through adb and on the Desktop Head Unit. The `usability-tester` agent drives Chrome only, so the lead runs the scenarios with adb, screenshots and logcat. |
-| SEC-1 (MUST) | compliant | Compose renders text only; no Bandcamp value is concatenated into script source (arguments go through `JSONObject.quote`); bridge messages are parsed against schemas; navigation is confined (Session, below). |
+| SEC-1 (MUST) | compliant | Compose renders text only; no Bandcamp value is concatenated into script source (the request crosses as one JSON string literal); bridge messages are parsed against schemas; navigation is confined (Session, below). |
 | SEC-2 (MUST) | not applicable | There is no server. |
 | DATA-1 (SHOULD) | compliant | Data and sync, below. |
 | BP-1 (MUST) | compliant (app reading) | The app never alters bandcamp.com; its one write is a heart the person pressed; failures stay inside their screen (feature spec, the off story). |
@@ -55,7 +55,7 @@ One Gradle module. The spike's sources are replaced by the app in the first task
 
 **The bridge.**
 - `WebViewCompat.addDocumentStartJavaScript` installs one small script with the origin rule `https://bandcamp.com` exactly, never `*.bandcamp.com`. It defines `__bp.call(id, request)`: a same-origin `fetch` with `credentials: "same-origin"` that posts `{id, status, contentType, body}` back through `BPBridge.postMessage`, plus `__bp.crumb(path)`, which reads the crumbs meta at call time.
-- Native calls `evaluateJavascript("__bp.call(" + id + "," + JSONObject.quote(requestJson) + ")")`. Nothing else is ever interpolated.
+- Native calls `evaluateJavascript("__bp.call(<id>,<the request as one JSON string literal>)")`. Nothing else is ever interpolated.
 - The listener (`addWebMessageListener`, same origin rule) accepts a message only when `isMainFrame` is true and `sourceOrigin` is `https://bandcamp.com`, and only for an `id` it is waiting on; everything else is dropped. Bodies are parsed by the adapters with kotlinx.serialization schemas, the zod projections ported field for field.
 - No `addJavascriptInterface`.
 
@@ -91,7 +91,7 @@ One Gradle module. The spike's sources are replaced by the app in the first task
 **One request at a time.** One `Mutex`. Each request takes a slot after `max(lastStart + interval, pausedUntil)`. The interval is 2 s for background work and 1 s for a person's press; a press jumps the queue but keeps its interval.
 
 **Counters.**
-- An hourly and a daily counter, as fixed windows keyed by the hour and the day, live in Room's `pacing` table. A request over the cap waits for the next window; a background run stops instead of waiting past its WorkManager window.
+- An hourly and a daily counter, as fixed windows keyed by the hour and the UTC day, live in Room's `pacing` table. A request over a cap is refused as `Paused` until the next window opens, and the screens show the paused state.
 - A 429 sets `pausedUntil = now + 3 h` (or the `Retry-After`, whichever is later) and fails every queued request with `Paused`.
 - An HTML answer (a challenge) reloads the parked page once and fails that run with `Paused` for the run only.
 - Reset in the admin screen clears `pausedUntil` and the counters.
@@ -114,11 +114,10 @@ Endpoints:
 
 | Endpoint | Params | Fields used | Trigger | Fixture |
 | --- | --- | --- | --- | --- |
-| `GET /api/fan/2/collection_summary` | none | `fan_id`, `collection_summary.tralbum_lookup` (owned vs wished by `purchased`), `follows.following` | each refresh (background), Home open | `collection-summary.json` |
+| `GET /api/fan/2/collection_summary` | none | `fan_id`, `collection_summary.tralbum_lookup` (owned vs wished by `purchased`), `follows.following` (the fan ids the person follows: no `following_fans` call is needed) | each refresh (background), Home open | `collection-summary.json` |
 | `POST /fan_dash_feed_updates` (form) | `fan_id`, `older_than` | `stories.entries`, `stories.oldest_story_date`, `story_collectors`, `fan_info`, `band_info`, `item_lookup` as `src/host/stories.ts` | refresh, first fill, range walk, Rebuild | `feed-updates.json` |
 | `GET /api/mobile/24/tralbum_details` | `band_id`, `tralbum_type`, `tralbum_id` | as `src/host/release.ts` and `streams.ts` (tracks, durations, `streaming_limit`, `label`, price, `has_digital_download`) | each new feed item (background), album open, play | `tralbum-details.json` |
 | `POST /api/tralbumcollectors/2/initial` (+ `/thumbs`) | as `src/host/supporters.ts` | buyer fan ids, count | each new feed item (background); slow orders (press) | `supporters-initial.json`, `supporters-thumbs.json` |
-| `POST /api/fancollection/1/following_fans` | as `src/host/collection.ts` | fan ids | each refresh, at most daily | `fan-following-fans.json` |
 | `POST /api/fancollection/1/collection_items` | `fan_id`, `older_than_token`, `count: 100` | items, `last_token` per item (013's rule: page from the last item's own token) | Owned open (person) | `fan-collection-100.json` |
 | `POST /api/fancollection/1/wishlist_items` | same | items, `added`, price, `last_token` | Wishlist open (person) | **new capture** (A-probe, slice B) |
 | `POST /api/fancollection/1/following_bands` | `fan_id`, `older_than_token`, `count` | the followed bands as `FOLLOWING_REFERENCE.md` gives them | Following open (person) | **new capture** (slice B) |

@@ -1,0 +1,126 @@
+package dev.bandpass.data
+
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import dev.bandpass.bandcamp.Call
+import dev.bandpass.bandcamp.Failure
+import dev.bandpass.bandcamp.Got
+import dev.bandpass.bandcamp.Reply
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/** The feed kept on the phone (feature spec item 5, AC-6; impl-spec, the refresh's stop rule). */
+@RunWith(RobolectricTestRunner::class)
+class FeedRefreshTest {
+    private val db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), Db::class.java).allowMainThreadQueries().build()
+    @After fun close() = db.close()
+
+    private val now = 1_790_000_000L // seconds
+    private data class S(val type: String, val id: Long, val date: Long, val kind: String = "nr", val fan: Long = 0)
+    /** Bandcamp's feed, newest first. */
+    private var server = mutableListOf<S>()
+    private val calls = mutableListOf<String>()
+    private var failPage: Int? = null
+    private var pages = 0
+
+    private val fmt = DateTimeFormatter.ofPattern("dd MMM yyyy HH:mm:ss 'GMT'", Locale.ENGLISH).withZone(ZoneOffset.UTC)
+    private fun entry(s: S) = """{"story_type":"${s.kind}","story_date":"${fmt.format(Instant.ofEpochSecond(s.date))}","fan_id":${s.fan},"item_type":"${s.type}","item_id":${s.id},"tralbum_type":"${s.type}","tralbum_id":${s.id},"band_id":7,"item_title":"x","band_name":"y"}"""
+
+    private val call: Call = { r ->
+        calls += r.path.substringBefore('?')
+        when {
+            r.path == "/fan_dash_feed_updates" -> {
+                pages++
+                if (pages == failPage) Got.Fail(Failure.RateLimited) else {
+                    val before = r.form!!["older_than"]!!.toLong()
+                    val page = server.sortedByDescending { it.date }.filter { it.date < before }.take(20)
+                    val body = """{"ok":true,"stories":{"entries":[${page.joinToString(",") { entry(it) }}],"oldest_story_date":${page.minOfOrNull { it.date } ?: 0},"newest_story_date":${page.maxOfOrNull { it.date } ?: 0}}}"""
+                    Got.Ok(Reply(0, 200, "application/json", body = body))
+                }
+            }
+            r.path.startsWith("/api/mobile/24/tralbum_details") ->
+                Got.Ok(Reply(0, 200, "application/json", body = """{"id":1,"type":"a","tracks":[{"track_id":5,"title":"t","duration":60}]}"""))
+            r.path.startsWith("/api/tralbumcollectors/2/initial") ->
+                Got.Ok(Reply(0, 200, "application/json", body = """{"thumbs":[{"fan_id":11},{"fan_id":12}],"more_thumbs_available":false}"""))
+            else -> error("unexpected ${r.path}")
+        }
+    }
+
+    private val store = FeedStore(db, clock = { now * 1000 })
+    private fun releaseCalls() = calls.count { it == "/api/mobile/24/tralbum_details" }
+    private fun buyerCalls() = calls.count { it == "/api/tralbumcollectors/2/initial" }
+    private suspend fun keys() = db.feed().all().first().map { it.key }.toSet()
+
+    @Test fun nHeldAndMNewCostsExactlyMEnrichments() = runTest {
+        server = (1..30).map { S("a", it.toLong(), now - it * 600) }.toMutableList()
+        store.refresh(call, fanId = 1)
+        assertEquals(30, keys().size)
+        assertEquals(30, releaseCalls())
+        calls.clear()
+        server.addAll(listOf(S("a", 101, now + 10), S("t", 102, now + 20), S("a", 103, now + 30)))
+        store.refresh(call, fanId = 1)
+        assertEquals(33, keys().size)
+        assertEquals(3, releaseCalls())
+        assertEquals(3, buyerCalls())
+    }
+
+    @Test fun aNewStoryAboutAHeldReleaseNeitherStopsTheWalkNorCosts() = runTest {
+        server = (1..30).map { S("a", it.toLong(), now - it * 600) }.toMutableList()
+        store.refresh(call, fanId = 1)
+        calls.clear()
+        // Newest first: a new item, a new story about held a5, another new item below it.
+        server.addAll(listOf(S("a", 201, now + 30), S("a", 5, now + 20, kind = "fp", fan = 99), S("a", 202, now + 10)))
+        store.refresh(call, fanId = 1)
+        assertTrue(keys().containsAll(setOf("a201", "a202")))
+        assertEquals(2, releaseCalls())
+        val a5 = db.feed().items(listOf("a5")).single()
+        assertEquals(now + 20, a5.newestStoryDate)
+        assertTrue(a5.kinds.contains("fp") && a5.fans.contains("99"))
+    }
+
+    @Test fun theSameItemInTwoStoriesIsOneEntry() = runTest {
+        server = mutableListOf(S("a", 1, now - 10, "fp", fan = 3), S("a", 1, now - 20, "nr"), S("t", 2, now - 30))
+        store.refresh(call, fanId = 1)
+        assertEquals(setOf("a1", "t2"), keys())
+        assertEquals(2, releaseCalls())
+    }
+
+    @Test fun noOverlapWithinTheCapLeavesTwoRunsAndLoadFillsTheGap() = runTest {
+        server = (1..20).map { S("a", it.toLong(), now - 100_000 - it * 600) }.toMutableList()
+        store.refresh(call, fanId = 1)
+        server.addAll((1..100).map { S("t", 1000L + it, now - it * 60) })
+        store.refresh(call, fanId = 1, cap = 3)
+        val runs = db.feed().runs()
+        assertEquals(2, runs.size)
+        store.load(call, fanId = 1, gapBelow = runs[0])
+        assertEquals(1, db.feed().runs().size)
+        assertEquals(120, keys().size)
+    }
+
+    @Test fun a429MidRunKeepsWhatLanded() = runTest {
+        server = (1..60).map { S("a", it.toLong(), now - it * 600) }.toMutableList()
+        failPage = 2
+        val r = store.refresh(call, fanId = 1)
+        assertEquals(Failure.RateLimited, r.failure)
+        assertEquals(20, keys().size)
+        assertEquals(1, db.feed().runs().size)
+    }
+
+    @Test fun theFirstFillStopsAtThirtyDays() = runTest {
+        server = (1..100).map { S("a", it.toLong(), now - it * 86_400L / 2) }.toMutableList() // every 12 h, 50 days back
+        store.refresh(call, fanId = 1)
+        val oldest = db.feed().runs().minOf { it.oldest }
+        assertTrue(oldest >= now - 31 * 86_400L)
+        assertTrue(keys().size in 59..62)
+    }
+}

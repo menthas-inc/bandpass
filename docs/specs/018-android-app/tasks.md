@@ -19,28 +19,28 @@ Three slices, built in order; each closes with its live pass on the Pixel 9 (QUA
 - [x] **A1** `ui/theme/Tide.kt` from `design/android/tide/tokens.json`, the fonts as `res/font`, the 24 icons as vector drawables, and the background recipe modifier. Test first: `TideTokensTest` (every colour, size and type value in `Tide.kt` equals `tokens.json`). (item 1, BP-9)
 
 ### Engine
-- [ ] **A2** `bandcamp/Engine`.
+- [~] **A2** `bandcamp/Engine`.
   - The parked web view, the bridge script, and the listener with its origin and main-frame checks.
-  - `JSONObject.quote` for every argument; the once-per-page guard; `CookieManager.flush()` on every page load and pause.
+  - one JSON string literal for every request; the once-per-page guard; `CookieManager.flush()` on every page load and pause.
   - The web view settings and the navigation rules.
   - Debugging only in debug builds.
   - The threading contract: `suspend` API, main-thread dispatch, 15 s timeout.
   - Measure the parked page's cold start (bytes, time, one job's battery) and park lighter if it is heavy (impl-spec, the engine).
   - Test first: instrumented `EngineTest`. A message from an iframe or another origin is dropped. A request round-trips `collection_summary`, logged out, as JSON. A string carrying `"); alert(1); ("` reaches `fetch` as data, not code. A call made from a background thread completes. A reply that never comes times out at 15 s.
   - (AC-2, SEC-1, BP-3)
-- [ ] **A3** Probe the stream redirect from the engine (impl-spec, Open call 1): can `fetch` follow `stream_redirect` and read `response.url` on the media host? Record the answer in `docs/tech/decisions.md` and **ask the person** if the native player must request `stream_redirect` itself. Test first: an instrumented probe test asserting the resolved host is `*.bcbits.com`. It fails today if CORS blocks the read, which is itself the answer. (AC-2, BP-3)
-- [ ] **A4** `bandcamp/Pacer`.
+- [~] **A3** Probe the stream redirect from the engine (impl-spec, Open call 1): can `fetch` follow `stream_redirect` and read `response.url` on the media host? Record the answer in `docs/tech/decisions.md` and **ask the person** if the native player must request `stream_redirect` itself. Test first: an instrumented probe test asserting the resolved host is `*.bcbits.com`. It fails today if CORS blocks the read, which is itself the answer. (AC-2, BP-3)
+- [x] **A4** `bandcamp/Pacer`.
   - One request at a time; 2 s background, 1 s press; 2,000 an hour, 5,000 a day.
   - A 429 pauses everything for three hours (or the `Retry-After`, whichever is later); an HTML answer reloads the page once and pauses the run.
   - Counters in Room; Reset.
   - Test first: `PacerTest` with a fake clock and fake engine. The second background call waits 2 s and a press 1 s. Call 2,001 in an hour waits for the next hour. A 429 fails the queue with `Paused` and the next call waits three hours. Reset clears both.
   - (AC-32, background work)
-- [ ] **A5** Adapters, ported with their TypeScript cases: `collection_summary`, `fan_dash_feed_updates`, `tralbum_details` (projection and streams, URL kept out of the projection), `tralbumcollectors` initial and thumbs, `following_fans`, `collect_item_cb` / `uncollect_item_cb` with the crumb replay. Test first: `AdaptersTest` on the shared fixtures (each parses; a field removed from a fixture fails as `shape`; the projection has no URL field). (BP-4, AC-26)
-- [ ] **A6** Login. `LoginActivity`: navigation confined to Bandcamp's login and its captcha origins (read from the live login page), the session check on completion, and the lapsed-session state. Test first: instrumented `LoginNavigationTest` (an off-list URL goes to the system browser; `intent://` is refused). Then manual: log in on the phone, force-stop, reopen still logged in, `adb install -r` still logged in. (AC-1, AC-3)
+- [x] **A5** Adapters, ported with their TypeScript cases: `collection_summary` (which also names the followed fans, so `following_fans` is not needed), `fan_dash_feed_updates`, `tralbum_details` (projection and streams, URL kept out of the projection), `tralbumcollectors` initial and thumbs, `collect_item_cb` / `uncollect_item_cb` with the crumb replay. Test first: `AdaptersTest` on the shared fixtures (each parses; a field removed from a fixture fails as `shape`; the projection has no URL field). (BP-4, AC-26)
+- [~] **A6** Login. `LoginActivity`: navigation confined to Bandcamp's login and its captcha origins (read from the live login page), the session check on completion, and the lapsed-session state. Test first: `LoginRulesTest`, a Robolectric unit test of the navigation rules (an off-list URL goes to the system browser; `intent://` and plain http are refused), cheaper than the instrumented test first planned. Then manual: log in on the phone, force-stop, reopen still logged in, `adb install -r` still logged in. (AC-1, AC-3)
 
 ### Data
-- [ ] **A7** Room schema v1 for slice A (`feed_item`, `feed_story`, `feed_run`, `release`, `buyers`, `heard`, `plays`, `queue`, `pacing`), plus DataStore settings. `exportSchema` is on, with the schema JSON checked in and auto-migrations from v1. Test first: `SchemaTest` (no table has a column named or typed for a URL, cookie or crumb) and `MigrationTest` (the v1 schema opens under the current version with its rows kept). (AC-2, AC-29, DATA-1)
-- [ ] **A8** `data/FeedRefresh`.
+- [x] **A7** Room schema v1 for slice A (`feed_item`, `feed_story`, `feed_run`, `release`, `buyers`, `heard`, `plays`, `queue`, `pacing`), plus DataStore settings. `exportSchema` is on, with the schema JSON checked in and auto-migrations from v1. Test first: `SchemaTest` (no table has a column named or typed for a URL, cookie or crumb) and `MigrationTest` (the v1 schema opens under the current version with its rows kept). (AC-2, AC-29, DATA-1)
+- [x] **A8** `data/FeedRefresh`.
   - Newest back until the first held item, appending.
   - Release and buyers for the new items only.
   - The 150-call run cap with a saved cursor; the gap marker; the 30-day first fill; the 20,000 bound; one refresh lock.

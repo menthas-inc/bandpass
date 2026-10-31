@@ -64,10 +64,11 @@ class TideTokensTest {
     }
 
     @Test fun everyIconIsADrawable() {
-        val res = ApplicationProvider.getApplicationContext<android.content.Context>().resources
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val res = context.resources
         File(tide, "icons").listFiles()!!.filter { it.extension == "svg" }.forEach {
             val name = "ic_" + it.nameWithoutExtension.replace('-', '_')
-            assertTrue("missing drawable $name", res.getIdentifier(name, "drawable", "dev.bandpass") != 0)
+            assertTrue("missing drawable $name", res.getIdentifier(name, "drawable", context.packageName) != 0)
         }
     }
 }

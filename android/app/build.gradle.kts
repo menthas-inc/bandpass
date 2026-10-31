@@ -20,6 +20,7 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {
         if (keystore.isNotEmpty()) create("release") {
@@ -30,6 +31,8 @@ android {
         }
     }
     buildTypes {
+        // A debug build installs beside the release one, so tests never touch the daily app's data.
+        debug { applicationIdSuffix = ".debug" }
         release {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -44,12 +47,15 @@ android {
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
+            isReturnDefaultValues = true
             // Robolectric on JDK 21 reaches into java.base for file descriptors.
             all { it.jvmArgs("--add-exports=java.base/jdk.internal.access=ALL-UNNAMED", "--add-opens=java.base/java.io=ALL-UNNAMED") }
         }
     }
     // The TypeScript adapters' captures, shared as they are (BP-4).
     sourceSets.getByName("test").resources.srcDir("../../src/host/__fixtures__")
+    // Room's exported schemas for MigrationTestHelper, which reads them from assets: debug builds only.
+    sourceSets.getByName("debug").assets.srcDir("$projectDir/schemas")
 }
 
 room { schemaDirectory("$projectDir/schemas") }
@@ -84,4 +90,7 @@ dependencies {
     testImplementation("androidx.work:work-testing:2.12.0")
     testImplementation("androidx.room:room-testing:2.8.5")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
 }
