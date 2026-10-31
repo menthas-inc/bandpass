@@ -59,6 +59,10 @@ data class Plays(@PrimaryKey val trackId: Long, val count: Int)
 @Entity(tableName = "queue")
 data class QueueRow(@PrimaryKey val id: Int = 0, val state: String)
 
+/** The person's own collection keys from the summary: owned or wished. Replaced whole on each summary read. */
+@Entity(tableName = "mine")
+data class Mine(@PrimaryKey val key: String, val owned: Boolean)
+
 @Entity(tableName = "pacing")
 data class PacingRow(@PrimaryKey val id: Int = 0, val hourKey: Long, val hourCount: Int, val dayKey: Long, val dayCount: Int, val pausedUntil: Long)
 
@@ -100,6 +104,17 @@ interface PlayDao {
 }
 
 @Dao
+interface MineDao {
+    @Query("SELECT * FROM mine") fun flow(): Flow<List<Mine>>
+    @Query("SELECT * FROM mine WHERE `key` = :key") fun one(key: String): Flow<Mine?>
+    @Upsert suspend fun put(row: Mine)
+    @Query("DELETE FROM mine WHERE `key` = :key") suspend fun remove(key: String)
+    @Query("DELETE FROM mine") suspend fun clear()
+    @Upsert suspend fun putAll(rows: List<Mine>)
+    @androidx.room.Transaction suspend fun replace(rows: List<Mine>) { clear(); putAll(rows) }
+}
+
+@Dao
 interface PacingDao {
     @Query("SELECT * FROM pacing WHERE id = 0") suspend fun get(): PacingRow?
     @Query("SELECT * FROM pacing WHERE id = 0") fun flow(): Flow<PacingRow?>
@@ -108,7 +123,7 @@ interface PacingDao {
 
 /** exportSchema with the JSON checked in; every step from v1 an auto-migration; never destructive (impl-spec). */
 @Database(
-    entities = [FeedItem::class, FeedStory::class, FeedRun::class, ReleaseRow::class, BuyersRow::class, Heard::class, Plays::class, QueueRow::class, PacingRow::class],
+    entities = [FeedItem::class, FeedStory::class, FeedRun::class, ReleaseRow::class, BuyersRow::class, Heard::class, Plays::class, QueueRow::class, Mine::class, PacingRow::class],
     version = Db.VERSION,
     exportSchema = true,
 )
@@ -117,6 +132,7 @@ abstract class Db : RoomDatabase() {
     abstract fun cache(): CacheDao
     abstract fun play(): PlayDao
     abstract fun pacing(): PacingDao
+    abstract fun mine(): MineDao
 
     companion object {
         const val VERSION = 1

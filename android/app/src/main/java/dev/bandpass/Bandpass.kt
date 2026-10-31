@@ -8,10 +8,13 @@ import dev.bandpass.bandcamp.Pacer
 import dev.bandpass.data.Db
 import dev.bandpass.data.RoomPacingStore
 import dev.bandpass.data.Settings
+import dev.bandpass.play.Hearts
+import dev.bandpass.session.Session
 
 /** The app's one graph: the database, the engine and the pacer every Bandcamp call goes through (AC-32). */
 object Bandpass {
     @Volatile private var pacer: Pacer? = null
+    @Volatile private var hearts: Hearts? = null
 
     fun db(context: Context) = Db.get(context)
     fun settings(context: Context) = Settings(context.applicationContext)
@@ -20,6 +23,10 @@ object Bandpass {
         pacer ?: Engine.get(context).let { engine ->
             Pacer(caller = engine, store = RoomPacingStore(db(context).pacing()), reload = { engine.reload() })
         }.also { pacer = it }
+    }
+
+    fun hearts(context: Context): Hearts = hearts ?: synchronized(this) {
+        hearts ?: Hearts(db(context)) { (Session.current.value as? Session.State.In)?.fanId }.also { hearts = it }
     }
 
     /** Work the person did not press: two seconds apart. */

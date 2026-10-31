@@ -1,0 +1,45 @@
+package dev.bandpass.play
+
+import android.net.Uri
+import dev.bandpass.bandcamp.Call
+import dev.bandpass.bandcamp.Got
+import dev.bandpass.bandcamp.Releases
+import java.io.IOException
+
+class PlayLimitReached : IOException("free plays used up")
+
+/**
+ * A track's stream at load time (impl-spec, the stream): the release's details through the pacer, the track's signed URL,
+ * a redirect followed inside the engine. Held in memory for minutes, never stored or logged (AC-2).
+ */
+class Resolver(
+    private val call: Call,
+    private val resolveRedirect: suspend (path: String) -> String?,
+    private val plays: suspend (trackId: Long) -> Int,
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
+    private data class Held(val streams: Map<Long, String>, val limit: Int, val at: Long)
+    private val held = LinkedHashMap<String, Held>()
+
+    suspend fun url(ref: TrackRef): String {
+        val release = synchronized(held) { held[ref.releaseKey]?.takeIf { clock() - it.at < KEEP_MS } } ?: fetch(ref)
+        if (!PlayRules.mayPlay(release.limit, plays(ref.trackId))) throw PlayLimitReached()
+        val url = release.streams[ref.trackId] ?: throw IOException("no stream")
+        val u = Uri.parse(url)
+        if (u.host?.endsWith(".bcbits.com") == true) return url
+        // A signed redirect on bandcamp.com: followed by the page itself, so the native player only meets the media host.
+        val target = resolveRedirect(u.encodedPath + "?" + u.encodedQuery) ?: throw IOException("redirect not resolved")
+        if (Uri.parse(target).let { it.scheme != "https" || it.host?.endsWith(".bcbits.com") != true }) throw IOException("redirect off the media host")
+        return target
+    }
+
+    private suspend fun fetch(ref: TrackRef): Held {
+        val body = when (val r = Releases.fetch(call, ref.type, ref.tralbumId, ref.bandId)) { is Got.Ok -> r.value; is Got.Fail -> throw IOException(r.failure.toString()) }
+        val limit = (Releases.parse(body) as? Got.Ok)?.value?.streamingLimit ?: 0
+        return Held(Releases.streams(body), limit, clock()).also { h ->
+            synchronized(held) { held[ref.releaseKey] = h; while (held.size > 20) held.remove(held.keys.first()) }
+        }
+    }
+
+    private companion object { const val KEEP_MS = 10 * 60_000L }
+}

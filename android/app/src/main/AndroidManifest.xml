@@ -21,5 +21,15 @@
             </intent-filter>
         </activity>
         <activity android:name=".session.LoginActivity" android:exported="false" />
+        <!-- Exported for the system's media controls and (slice C) Android Auto; onConnect admits only those (AC-31). -->
+        <service
+            android:name=".play.PlaybackService"
+            android:exported="true"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaLibraryService" />
+                <action android:name="android.media.browse.MediaBrowserService" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

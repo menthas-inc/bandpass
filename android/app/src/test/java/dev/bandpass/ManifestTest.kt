@@ -42,6 +42,6 @@ class ManifestTest {
             .map { it.name }
             // Debug-only helpers merged by debugImplementation (Compose tooling and its test manifest).
             .filterNot { BuildConfig.DEBUG && (it.startsWith("androidx.compose.ui.tooling.") || it == "androidx.activity.ComponentActivity") }
-        assertEquals(listOf("dev.bandpass.MainActivity"), open)
+        assertEquals(listOf("dev.bandpass.MainActivity", "dev.bandpass.play.PlaybackService"), open)
     }
 }

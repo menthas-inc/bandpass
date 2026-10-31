@@ -158,6 +158,7 @@ Room database `bandpass.db`. Nothing syncs, and nothing leaves the phone. Never 
 | `playlist`, `playlist_track` | id, name, last added at; playlist id, position, band id, tralbum type and id, track id, title, artist, art id | none |
 | `top_three` | ordered playlist ids, pinned flag | one row |
 | `queue` | source, ordered track refs, index, position ms | one row |
+| `mine` | item key, owned (else wished), from the collection summary, replaced whole on each read | per account |
 | `pacing` | hour key, hour count, day key, day count, paused until | one row |
 
 The database has `exportSchema = true`, with the schema JSON checked in under `android/app/schemas/`. Every version step from v1 is a Room auto-migration, with one migration test, and `fallbackToDestructiveMigration` is never used: each slice is installed with `adb install -r` over real data.

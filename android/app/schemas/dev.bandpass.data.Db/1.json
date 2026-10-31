@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "91ad28dbb7e4a282a87a04f8067579ad",
+    "identityHash": "d806d5fa2ca624c44374a7148bfae137",
     "entities": [
       {
         "tableName": "feed_item",
@@ -357,6 +357,30 @@
         }
       },
       {
+        "tableName": "mine",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`key` TEXT NOT NULL, `owned` INTEGER NOT NULL, PRIMARY KEY(`key`))",
+        "fields": [
+          {
+            "fieldPath": "key",
+            "columnName": "key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "owned",
+            "columnName": "owned",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "key"
+          ]
+        }
+      },
+      {
         "tableName": "pacing",
         "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `hourKey` INTEGER NOT NULL, `hourCount` INTEGER NOT NULL, `dayKey` INTEGER NOT NULL, `dayCount` INTEGER NOT NULL, `pausedUntil` INTEGER NOT NULL, PRIMARY KEY(`id`))",
         "fields": [
@@ -407,7 +431,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '91ad28dbb7e4a282a87a04f8067579ad')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'd806d5fa2ca624c44374a7148bfae137')"
     ]
   }
 }

@@ -1,0 +1,202 @@
+package dev.bandpass.play
+
+import android.app.PendingIntent
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.util.Log
+import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.ResolvingDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.session.CommandButton
+import androidx.media3.session.LibraryResult
+import androidx.media3.session.MediaLibraryService
+import androidx.media3.session.MediaSession
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
+import com.google.common.collect.ImmutableList
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+import dev.bandpass.Bandpass
+import dev.bandpass.MainActivity
+import dev.bandpass.R
+import dev.bandpass.bandcamp.Engine
+import dev.bandpass.bandcamp.Request
+import dev.bandpass.data.Heard
+import dev.bandpass.data.Plays
+import dev.bandpass.data.QueueRow
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.guava.future
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+
+/**
+ * Playback with the screen off, the notification, the lock screen and (slice C) the car (impl-spec, Playback).
+ * Items are bandpass:// URIs; the resolving data source turns each into a stream on ExoPlayer's loader thread.
+ */
+@OptIn(UnstableApi::class)
+class PlaybackService : MediaLibraryService() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var session: MediaLibrarySession? = null
+    private val retried = mutableSetOf<String>()
+    private val current = MutableStateFlow<TrackRef?>(null)
+    private var heardFor = -1L
+
+    @kotlin.OptIn(ExperimentalCoroutinesApi::class)
+    override fun onCreate() {
+        super.onCreate()
+        val db = Bandpass.db(this)
+        val engine = Engine.get(this)
+        val resolver = Resolver(
+            call = Bandpass.press(this),
+            resolveRedirect = { path -> engine.call(Request(path, resolve = true)).takeIf { it.status in 200..299 }?.body },
+            plays = { db.play().plays(it)?.count ?: 0 },
+        )
+        val streams = ResolvingDataSource.Factory(DefaultHttpDataSource.Factory()) { spec ->
+            val ref = TrackRef.parse(spec.uri) ?: return@Factory spec
+            // The loader thread waits on the engine, which runs on the main thread; nothing here holds a main-thread lock.
+            spec.withUri(Uri.parse(runBlocking { withTimeout(Engine.TIMEOUT_MS) { resolver.url(ref) } }))
+        }
+        val player = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(streams))
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
+            .setHandleAudioBecomingNoisy(true)
+            .setWakeMode(C.WAKE_MODE_NETWORK)
+            .build()
+        player.addListener(object : Player.Listener {
+            override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
+                val ref = item?.let(::refOf)
+                current.value = ref
+                heardFor = -1
+                Playing.note.value = null
+                if (ref != null) scope.launch { db.play().putPlays(Plays(ref.trackId, (db.play().plays(ref.trackId)?.count ?: 0) + 1)) }
+                save(player)
+            }
+            override fun onIsPlayingChanged(isPlaying: Boolean) { if (!isPlaying) save(player) }
+            override fun onPlayerError(error: PlaybackException) {
+                val id = player.currentMediaItem?.mediaId ?: return
+                val limit = generateSequence(error as Throwable) { it.cause }.any { it is PlayLimitReached }
+                Log.i(TAG, "play error code=${error.errorCodeName} limit=$limit")
+                if (!limit && retried.add(id)) { player.prepare(); return }
+                Playing.note.value = if (limit) "Play limit reached" else "Couldn't play this track"
+                if (player.hasNextMediaItem()) { player.seekToNextMediaItem(); player.prepare(); player.play() }
+            }
+        })
+        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        session = MediaLibrarySession.Builder(this, player, Callback()).setSessionActivity(open).build()
+
+        // Heard at three seconds of play, with its release (AC-25).
+        scope.launch {
+            while (true) {
+                delay(1_000)
+                val ref = current.value ?: continue
+                if (player.isPlaying && heardFor != ref.trackId && PlayRules.heard(player.currentPosition)) {
+                    heardFor = ref.trackId
+                    val at = System.currentTimeMillis()
+                    db.play().heard(PlayRules.heardKeys(ref).map { Heard(it, at) })
+                }
+            }
+        }
+        // The heart on the notification and lock screen follows the playing track (AC-30).
+        scope.launch {
+            current.flatMapLatest { ref -> ref?.let { Bandpass.hearts(this@PlaybackService).state("t${it.trackId}") } ?: flowOf(null) }
+                .collect { state -> session?.setMediaButtonPreferences(ImmutableList.of(heartButton(state))) }
+        }
+    }
+
+    private fun heartButton(state: Hearts.State?): CommandButton {
+        val on = state == Hearts.State.On || (state as? Hearts.State.Pending)?.on == true
+        return CommandButton.Builder(if (on) CommandButton.ICON_HEART_FILLED else CommandButton.ICON_HEART_UNFILLED)
+            .setDisplayName(getString(if (on) R.string.heart_remove else R.string.heart_add))
+            .setSessionCommand(SessionCommand(HEART, Bundle.EMPTY))
+            .setSlots(CommandButton.SLOT_OVERFLOW)
+            .build()
+    }
+
+    private fun save(player: Player) {
+        val items = (0 until player.mediaItemCount).mapNotNull { refOf(player.getMediaItemAt(it)) }
+        if (items.isEmpty()) return
+        val q = SavedQueue(player.playlistMetadata.title?.toString() ?: "", items, player.currentMediaItemIndex, player.currentPosition)
+        scope.launch { Bandpass.db(this@PlaybackService).play().putQueue(QueueRow(0, q.encode())) }
+    }
+
+    private inner class Callback : MediaLibrarySession.Callback {
+        override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
+            // Only our own app and the system's media controllers (impl-spec, Permissions; the car joins in slice C).
+            if (!controller.isTrusted && controller.packageName != packageName) return MediaSession.ConnectionResult.reject()
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailableSessionCommands(MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon().add(SessionCommand(HEART, Bundle.EMPTY)).build())
+                .build()
+        }
+
+        override fun onAddMediaItems(session: MediaSession, controller: MediaSession.ControllerInfo, items: MutableList<MediaItem>): ListenableFuture<MutableList<MediaItem>> =
+            Futures.immediateFuture(items.map { it.buildUpon().setUri(it.mediaId).build() }.toMutableList())
+
+        override fun onCustomCommand(session: MediaSession, controller: MediaSession.ControllerInfo, command: SessionCommand, args: Bundle): ListenableFuture<SessionResult> =
+            scope.future {
+                val ref = current.value
+                if (command.customAction != HEART || ref == null) return@future SessionResult(SessionResult.RESULT_ERROR_BAD_VALUE)
+                Bandpass.hearts(this@PlaybackService).toggle(Bandpass.press(this@PlaybackService), Hearts.Item("t${ref.trackId}", "t", ref.trackId, ref.bandId))
+                SessionResult(SessionResult.RESULT_SUCCESS)
+            }
+
+        override fun onPlaybackResumption(session: MediaSession, controller: MediaSession.ControllerInfo, isForPlayback: Boolean): ListenableFuture<MediaSession.MediaItemsWithStartPosition> =
+            scope.future {
+                val q = Bandpass.db(this@PlaybackService).play().queue()?.state?.let(SavedQueue::decode) ?: error("no queue")
+                MediaSession.MediaItemsWithStartPosition(q.items.map(::itemOf), q.index, q.positionMs)
+            }
+
+        override fun onGetLibraryRoot(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, params: LibraryParams?): ListenableFuture<LibraryResult<MediaItem>> =
+            Futures.immediateFuture(LibraryResult.ofItem(MediaItem.Builder().setMediaId("root").setMediaMetadata(MediaMetadata.Builder().setIsBrowsable(true).setIsPlayable(false).build()).build(), params))
+    }
+
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = session
+
+    override fun onDestroy() {
+        session?.run { player.release(); release() }
+        session = null
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    companion object {
+        const val HEART = "dev.bandpass.HEART"
+        private const val TAG = "Bandpass"
+
+        /** A track as a media item: ids in the URI, words in the metadata, the cover from Bandcamp's image host. */
+        fun itemOf(ref: TrackRef): MediaItem = MediaItem.Builder()
+            .setMediaId(ref.uri).setUri(ref.uri)
+            .setMediaMetadata(MediaMetadata.Builder().setTitle(ref.title).setArtist(ref.artist).setAlbumTitle(ref.album)
+                .setArtworkUri(TrackRef.artUrl(ref.artId)?.let(Uri::parse)).setExtras(Bundle().apply { putLong("artId", ref.artId) })
+                .setIsPlayable(true).setIsBrowsable(false).build())
+            .build()
+
+        fun refOf(item: MediaItem): TrackRef? = TrackRef.parse(Uri.parse(item.mediaId))?.copy(
+            title = item.mediaMetadata.title?.toString() ?: "", artist = item.mediaMetadata.artist?.toString() ?: "",
+            album = item.mediaMetadata.albumTitle?.toString() ?: "", artId = item.mediaMetadata.extras?.getLong("artId") ?: 0,
+        )
+    }
+}
+
+/** What the player says that the screens draw: a failed or skipped track (AC-23, AC-24). */
+object Playing {
+    val note = MutableStateFlow<String?>(null)
+}

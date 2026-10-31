@@ -1,0 +1,54 @@
+package dev.bandpass.play
+
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import dev.bandpass.bandcamp.Call
+import dev.bandpass.bandcamp.Failure
+import dev.bandpass.bandcamp.Got
+import dev.bandpass.bandcamp.Reply
+import dev.bandpass.data.Db
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** AC-26: optimistic, pending at half strength until Bandcamp answers, reverts on failure; one state everywhere. */
+@RunWith(RobolectricTestRunner::class)
+class HeartsTest {
+    private val db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), Db::class.java).allowMainThreadQueries().build()
+    @After fun close() = db.close()
+    private val item = Hearts.Item(key = "t5", type = "t", id = 5, bandId = 7)
+
+    @Test fun pendingThenSettled() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val call: Call = { gate.await(); Got.Ok(Reply(0, 200, "application/json", body = """{"ok":true}""")) }
+        val hearts = Hearts(db, fanId = { 1 })
+        val job = async { hearts.toggle(call, item) }
+        assertEquals(Hearts.State.Pending(on = true), hearts.state("t5").first { it is Hearts.State.Pending })
+        gate.complete(Unit); job.await()
+        assertEquals(Hearts.State.On, hearts.state("t5").first { it !is Hearts.State.Pending })
+    }
+
+    @Test fun aFailureRevertsAndSaysSo() = runTest {
+        val call: Call = { Got.Fail(Failure.Network) }
+        val hearts = Hearts(db, fanId = { 1 })
+        val r = hearts.toggle(call, item)
+        assertTrue(r is Got.Fail)
+        assertEquals(Hearts.State.Off, hearts.state("t5").first())
+    }
+
+    @Test fun pressingAgainRemoves() = runTest {
+        val sent = mutableListOf<String>()
+        val call: Call = { sent += it.path; Got.Ok(Reply(0, 200, "application/json", body = """{"ok":true}""")) }
+        val hearts = Hearts(db, fanId = { 1 })
+        hearts.toggle(call, item); hearts.toggle(call, item)
+        assertEquals(listOf("/collect_item_cb", "/uncollect_item_cb"), sent)
+        assertEquals(Hearts.State.Off, hearts.state("t5").first())
+    }
+}

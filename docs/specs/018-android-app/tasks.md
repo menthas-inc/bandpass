@@ -46,17 +46,17 @@ Three slices, built in order; each closes with its live pass on the Pixel 9 (QUA
   - The 150-call run cap with a saved cursor; the gap marker; the 30-day first fill; the 20,000 bound; one refresh lock.
   - Test first: `FeedRefreshTest` (fake engine). With N held and M new: exactly M release calls and M buyers calls, zero re-reads. A new story about a held release on page 1 does not stop the walk before newer new items, and costs no call. No overlap within the cap leaves a second run; two gaps stay two runs, and Load fills the named one. A 429 mid-run keeps the cursor. The same item in two stories makes one entry.
   - (AC-6)
-- [ ] **A9** `work/FeedRefreshWorker` (15 min, network constraint; it also covers playback time), the refresh on open past five minutes, and the background toggle. Test first: `WorkManagerTestInitHelper` test (enqueued with the network constraint; toggle off cancels). Then manual: `adb shell cmd jobscheduler run -f dev.bandpass <id>` with the app closed and the screen off, and the feed shows the new items on open. (AC-7, AC-8)
+- [~] **A9** `work/FeedRefreshWorker` (15 min, network constraint; it also covers playback time), the refresh on open past five minutes, and the background toggle. Test first: `WorkManagerTestInitHelper` test (enqueued with the network constraint; toggle off cancels). Then manual: `adb shell cmd jobscheduler run -f dev.bandpass <id>` with the app closed and the screen off, and the feed shows the new items on open. (AC-7, AC-8)
 
 ### Play
-- [ ] **A10** `play/PlaybackService`.
+- [x] **A10** `play/PlaybackService`.
   - `MediaLibraryService` with ExoPlayer, audio focus and becoming-noisy on.
   - The resolving data source over `bandpass://track/...` URIs.
   - One retry, then skip; the free-play count and skip; heard at three seconds.
   - Test first: `ResolverTest` (a `bandpass://` URI resolves through a fake engine; a failure surfaces as `PlaybackException`) and `PlayRulesTest` (the limit skip, ported from `src/worker/player.ts`'s cases; heard at 3 s, not at 2.9).
   - (AC-18, AC-19, AC-23, AC-24, AC-25)
-- [ ] **A11** Queue persistence and `onPlaybackResumption`. Test first: `QueueStoreTest` (the queue round-trips with no URL; a resume restores index and position, paused). (AC-22)
-- [ ] **A12** The notification and lock screen with the heart as a `CommandButton`. Test first: `SessionCommandsTest` (the heart command toggles through a fake wishlist adapter and republishes its button state). (AC-30 [A], AC-26)
+- [x] **A11** Queue persistence and `onPlaybackResumption`. Test first: `QueueStoreTest` (the queue round-trips with no URL; a resume restores index and position, paused). (AC-22)
+- [x] **A12** The notification and lock screen with the heart as a `CommandButton`. Test first: `HeartsTest` (pending at half strength until Bandcamp answers, reverts on failure, a second press removes); the service republishes the heart button from that one state. (AC-30 [A], AC-26)
 
 ### UI
 - [ ] **A13** Home (search field inert until B, the feed card, the counts from `collection_summary`, the gear), the admin screen (pacing, Reset, background toggle, log out, version), and the back stack with predictive back. Test first: Compose `HomeTest` and `AdminTest` (counts render from a fake summary; Reset calls the pacer; Log out keeps the database). (AC-33, AC-20)

@@ -1,0 +1,42 @@
+package dev.bandpass.play
+
+import dev.bandpass.bandcamp.Call
+import dev.bandpass.bandcamp.Failure
+import dev.bandpass.bandcamp.Got
+import dev.bandpass.bandcamp.Wishlist
+import dev.bandpass.data.Db
+import dev.bandpass.data.Mine
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+
+/**
+ * The wishlist heart (feature spec item 14, AC-26): one state for every surface that draws an item. It fills on press,
+ * is pending until Bandcamp answers, settles, or reverts. An album heart is the album, a track heart the track.
+ */
+class Hearts(private val db: Db, private val fanId: () -> Long?) {
+    data class Item(val key: String, val type: String, val id: Long, val bandId: Long)
+    sealed interface State {
+        data object Off : State
+        data object On : State
+        data class Pending(val on: Boolean) : State
+    }
+
+    private val pending = MutableStateFlow<Map<String, Boolean>>(emptyMap())
+
+    fun state(key: String): Flow<State> = combine(db.mine().one(key), pending) { mine, p ->
+        p[key]?.let { State.Pending(it) } ?: if (mine != null && !mine.owned) State.On else State.Off
+    }
+
+    suspend fun toggle(call: Call, item: Item): Got<Unit> {
+        val fan = fanId() ?: return Got.Fail(Failure.LoggedOut)
+        if (pending.value.containsKey(item.key)) return Got.Ok(Unit)
+        val on = db.mine().one(item.key).first()?.let { !it.owned } != true
+        pending.value = pending.value + (item.key to on)
+        val r = Wishlist.set(call, fan, item.type, item.id, item.bandId, on)
+        if (r is Got.Ok) { if (on) db.mine().put(Mine(item.key, owned = false)) else db.mine().remove(item.key) }
+        pending.value = pending.value - item.key
+        return r
+    }
+}

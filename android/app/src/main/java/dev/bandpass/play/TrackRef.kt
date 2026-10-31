@@ -1,0 +1,34 @@
+package dev.bandpass.play
+
+import android.net.Uri
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/** A playable track by ids, plus the words the notification shows. Never a URL (AC-2). */
+@Serializable
+data class TrackRef(
+    val bandId: Long, val type: String, val tralbumId: Long, val trackId: Long,
+    val title: String = "", val artist: String = "", val artId: Long = 0, val album: String = "",
+) {
+    /** The media item's URI; the resolver turns it into a stream at load time. */
+    val uri get() = "bandpass://track/$bandId/$type/$tralbumId/$trackId"
+    val releaseKey get() = "$type$tralbumId"
+
+    companion object {
+        fun parse(uri: Uri): TrackRef? {
+            if (uri.scheme != "bandpass" || uri.host != "track") return null
+            val p = uri.pathSegments
+            if (p.size != 4 || (p[1] != "a" && p[1] != "t")) return null
+            return TrackRef(p[0].toLongOrNull() ?: return null, p[1], p[2].toLongOrNull() ?: return null, p[3].toLongOrNull() ?: return null)
+        }
+        /** Bandcamp's image host by art id (the size suffix as the desktop uses it). */
+        fun artUrl(artId: Long, size: Int = 10) = if (artId > 0) "https://f4.bcbits.com/img/a${artId}_$size.jpg" else null
+    }
+}
+
+/** AC-22: the queue, its source, where it was. Ids and words only. */
+@Serializable
+data class SavedQueue(val source: String, val items: List<TrackRef>, val index: Int, val positionMs: Long) {
+    fun encode() = Json.encodeToString(serializer(), this)
+    companion object { fun decode(s: String) = runCatching { Json.decodeFromString(serializer(), s) }.getOrNull() }
+}
