@@ -5,6 +5,20 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 ## Format
 
 ```markdown
+### 2026-10-31 · Tide as specced in 018: heard replaces seen, a Following page, an admin screen, captions in muted text
+**Surface:** Android app (`docs/specs/018-android-app/feature-spec.md`)
+**Was:** Tide (`design/android/tide/`) as handed over: Mark all as seen in the feed sheet; Home's "Artists & labels" row with no screen behind it; no settings; the queue drawn only as an icon; unstreamable captions in `textDisabled`; an artist's label in the header.
+**Is:** No "seen" on the phone: heard (a track played three seconds) is the only played state, with Unheard only on the feed, artist and label, and Mark all as seen is gone. Home's row is Following, a list of followed artists and labels with the orders Name, Followed most recently and Most recent release. A gear on Home opens an admin screen (pacing and pause with Reset, background refresh, playlist export and import, log out, version). The queue is a full-height sheet from the player. Unplayable rows dim the art and title but draw their caption ("Preorder", "Play limit reached") in `textMuted`. The artist header's label is the newest release's label. A feed result line, the player's source line and the playing track in the accent are kept from the frames.
+**Why:** The person, 2026-10-31 (seen, Following, the admin screen with a gear); the UX review of 018 (`textDisabled` is 3.5:1 on the base and 2.7:1 on a sheet, too low for the line that says why a track cannot play; the queue and settings had no design); the host-page review (no endpoint gives an artist's label).
+**Design system impact:** Tide gains three undesigned surfaces (Following, admin, the queue sheet) to draw in the next design session, and the rule that a reason caption is never `textDisabled`. None to the extension.
+
+### 2026-10-31 · Bandpass for Android: direction Tide, a dark app of its own
+**Surface:** Android app (new; personal, sideloaded, not the extension)
+**Was:** No phone surface. The brand was set for a guest on bandcamp.com: Inter, ochre as the one accent and the marker of what Bandpass owns, no radius, light paper surfaces.
+**Is:** Tide (`design/android/tide/`, from the Claude Design session answering `design/android/HANDOFF.md`): dark only; Bricolage Grotesque 400/500 for UI and IBM Plex Mono for numerals; one accent, rose `#F2B9A5`, for what can be pressed and what is the person's; ochre only in the mark and the app icon; generous radii; a fixed per-screen background of blue and yellow glows, a colour split, fine scanlines and noise. No bottom bar: Home is the hub, pages stack with predictive back, a floating mini player expands into the player. Seventeen frames, 48 dp touch targets, playlists that live only on the phone with a "top three" shared by the player, the notification and Android Auto. Built natively in Compose.
+**Why:** The person, 2026-10-31: the app takes over the experience, so the guest constraints (ochre as ownership, matching the host's type) no longer apply.
+**Design system impact:** A second, phone-only token set (`design/android/tide/tokens.json`) and 24 icons; the extension's tokens, kit and brand are unchanged. The brand's UI face and accent now differ by surface: `BRAND.md` still describes the extension only. Not designed yet: recommendations on the phone, the app icon's adaptive and monochrome layers.
+
 ### 2026-10-15 · A fan's collection in any order: a row above the grid and Bandpass's own grid in Bandcamp's place
 **Surface:** Host page (the collection tab of any fan's page, the person's own included); kit
 **Was:** The collection tab was Bandcamp's grid in purchase order, twenty at a time; the row above it (`WishlistToolbar`) was removed on 2026-09-09 as counts nobody read.

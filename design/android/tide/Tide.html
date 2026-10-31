@@ -1,0 +1,386 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Bandpass Android · Tide</title>
+<meta name="design_doc_mode" content="canvas">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500&family=Instrument+Sans:wght@400;500&family=IBM+Plex+Mono&display=swap">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#e9e4dc;font-family:"Instrument Sans",sans-serif}a{color:#F2B9A5}a:hover{color:#f7d3c6}
+.fr{position:absolute}.cap{font:500 13px "IBM Plex Mono",monospace;color:#6b655d;margin:0 0 10px;letter-spacing:.3px}
+.sec{position:absolute;left:80px;width:1400px;color:#2a2622;font:500 30px "Instrument Sans"}.sec small{display:block;font:400 16px/1.5 "Instrument Sans";color:#4a453f;margin-top:6px;max-width:900px}
+.note{font:400 14px/1.45 "Instrument Sans";color:#4a453f;margin:14px 0 0;max-width:411px;text-wrap:pretty}
+.ph{width:411px;height:914px;border-radius:44px;overflow:hidden;position:relative;box-shadow:0 30px 60px -20px rgba(0,0,0,.45),0 0 0 8px #111;display:flex;flex-direction:column;color:#ECEAF2;font-family:"Bricolage Grotesque",sans-serif;background:radial-gradient(70% 40% at 85% 10%,rgba(240,165,150,.28),transparent 70%),radial-gradient(80% 50% at 0% 60%,rgba(90,110,200,.25),transparent 70%),#0d1222}
+.ph.pl{background:radial-gradient(70% 40% at 50% 22%,rgba(143,166,224,.45),transparent 70%),radial-gradient(60% 30% at 80% 75%,rgba(242,185,165,.22),transparent 70%),#0d1222}
+.sb{height:40px;flex:none;display:flex;justify-content:space-between;align-items:center;padding:0 28px;font:500 14px "Instrument Sans";opacity:.85}
+.gb{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);width:120px;height:5px;border-radius:3px;background:currentColor;opacity:.5}
+svg.i{width:24px;height:24px;flex:none}
+.mut{color:#9EA3BA}.acc{color:#F2B9A5}.mono{font-family:"IBM Plex Mono",monospace}
+.card{border-radius:26px;background:rgba(236,234,242,.06);padding:18px}
+.wave{display:flex;align-items:center;gap:3px;height:40px}.wave i{flex:1;border-radius:2px;background:rgba(236,234,242,.25)}.wave i.p{background:#F2B9A5}
+.a1{background:radial-gradient(circle at 30% 30%,#e9a87a,transparent 55%),radial-gradient(circle at 75% 70%,#7a4e86,transparent 60%),#3b2a3f}
+.a2{background:radial-gradient(circle at 70% 25%,#9fd0b8,transparent 50%),radial-gradient(circle at 20% 80%,#2f5d6b,transparent 60%),#1d3330}
+.a3{background:radial-gradient(circle at 40% 60%,#e7c08f,transparent 50%),radial-gradient(circle at 85% 20%,#b5584a,transparent 55%),#3a2420}
+.a4{background:radial-gradient(circle at 60% 40%,#8fa6e0,transparent 55%),radial-gradient(circle at 15% 15%,#e2a1b4,transparent 45%),#1f2440}
+.a5{background:radial-gradient(circle at 25% 70%,#c9d68e,transparent 50%),radial-gradient(circle at 80% 30%,#5a7a52,transparent 60%),#22301f}
+.a6{background:radial-gradient(circle at 50% 50%,#d9d2c6,transparent 45%),radial-gradient(circle at 90% 90%,#6c6158,transparent 60%),#2b2724}
+.pls{display:grid;grid-template-columns:1fr 1fr 1fr 56px;gap:10px}
+.pc{height:56px;border-radius:28px;background:rgba(236,234,242,.09);display:flex;align-items:center;justify-content:center;gap:4px;padding:0 8px;font-size:15px;min-width:0;white-space:nowrap;overflow:hidden}
+.pc.on{background:#F2B9A5;color:#2a1714}
+.dots{height:56px;border-radius:28px;background:rgba(236,234,242,.09);display:flex;align-items:center;justify-content:center}
+.lnk{display:inline-flex;align-items:center;gap:2px;height:44px;font-size:16px}
+.row{display:flex;align-items:center;gap:14px;height:64px;padding:0 12px;border-radius:20px}
+.hdr{display:flex;align-items:center;gap:8px;height:56px;padding:0 12px 0 8px}.hdr .b{width:48px;height:48px;display:flex;align-items:center;justify-content:center}
+.ttl{font-size:30px;font-weight:500;padding:0 20px;line-height:1.1}
+.ctl{display:flex;gap:8px;padding:0 20px;align-items:center}
+.sort{height:40px;border-radius:20px;padding:0 14px 0 12px;background:rgba(242,185,165,.14);color:#F2B9A5;display:flex;align-items:center;gap:6px;font-size:14px;white-space:nowrap}
+.seg{display:flex;height:40px;border-radius:20px;background:rgba(236,234,242,.07);padding:3px;font-size:13px}.seg span{flex:1;display:flex;align-items:center;justify-content:center;border-radius:17px;padding:0 10px;color:#9EA3BA;white-space:nowrap}.seg span.on{background:rgba(236,234,242,.16);color:#ECEAF2}
+.chips{display:flex;gap:8px;padding:0 20px;overflow:hidden}
+.ch{height:36px;border-radius:18px;padding:0 12px;border:1px solid rgba(236,234,242,.16);display:flex;align-items:center;gap:6px;font-size:13px;white-space:nowrap;color:#C9CCDA}.ch b{font:400 11px "IBM Plex Mono";color:#9EA3BA}
+.ch.on{background:#ECEAF2;color:#0d1222;border-color:#ECEAF2}.ch.on b{color:#4b5068}
+.ibtn{width:40px;height:40px;border-radius:20px;background:rgba(236,234,242,.07);display:flex;align-items:center;justify-content:center;position:relative}
+.st{display:flex;gap:14px;padding:12px 20px;align-items:flex-start}.st .art{width:76px;height:76px;border-radius:18px;flex:none}
+.st .tx{flex:1;min-width:0}.st .t{font-size:17px;line-height:1.2}.st .s{font-size:14px;color:#9EA3BA;margin-top:2px}.st .w{font-size:12.5px;color:#9EA3BA;margin-top:6px;display:flex;align-items:center;gap:6px}
+.st .ac{display:flex;flex-direction:column;align-items:center}.st .ac div{width:48px;height:48px;display:flex;align-items:center;justify-content:center}
+.thumbs{display:flex}.thumbs i{width:18px;height:18px;border-radius:9px;border:1.5px solid #0d1222;margin-left:-5px;display:block}.thumbs i:first-child{margin-left:0}
+.mini{position:absolute;left:12px;right:12px;bottom:30px;display:flex;align-items:center;gap:4px;padding:8px 6px 8px 8px;border-radius:28px;background:#2a2c44;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.mini .art{width:44px;height:44px;border-radius:22px;margin-right:8px}.mini .tx{flex:1;min-width:0;font-size:14px}.mini .tx div:last-child{font-size:12px;color:#9EA3BA}
+.mini .pb{position:absolute;left:24px;right:24px;bottom:0;height:2px;background:rgba(236,234,242,.12)}.mini .pb i{display:block;height:100%;width:30%;background:#F2B9A5}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px 12px;padding:0 20px}.grid .art{aspect-ratio:1;border-radius:20px;position:relative}
+.grid .t{font-size:15px;margin-top:8px;line-height:1.2}.grid .s{font-size:13px;color:#9EA3BA}
+.pp{position:absolute;right:8px;bottom:8px;width:40px;height:40px;border-radius:20px;background:rgba(13,18,34,.7);display:flex;align-items:center;justify-content:center}
+.tk{display:flex;align-items:center;gap:12px;height:56px;padding:0 8px 0 20px}.tk .n{font:400 13px "IBM Plex Mono";color:#9EA3BA;width:20px}.tk .t{flex:1;font-size:16px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tk .d{font:400 13px "IBM Plex Mono";color:#9EA3BA}.tk .b{width:48px;height:48px;display:flex;align-items:center;justify-content:center;color:#9EA3BA}
+.tk.on{background:rgba(242,185,165,.1)}.tk.on .t,.tk.on .n{color:#F2B9A5}.tk.off .t{color:#5f6480}
+.sh{font-size:13px;color:#9EA3BA;padding:18px 20px 8px;display:flex;justify-content:space-between}
+.sw{width:44px;height:26px;border-radius:13px;background:rgba(236,234,242,.15);position:relative;flex:none}.sw:after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:10px;background:#9EA3BA}.sw.on{background:#F2B9A5}.sw.on:after{left:21px;background:#2a1714}
+.auto{width:960px;height:520px;border-radius:24px;background:#0b0b0c;box-shadow:0 0 0 8px #1a1a1a;display:flex;flex-direction:column;overflow:hidden;font-family:Roboto,"Instrument Sans",sans-serif;color:#e8e8e8}
+.auto .top{height:56px;flex:none;display:flex;align-items:center;gap:30px;padding:0 28px;font-size:18px;color:#9a9a9a;border-bottom:1px solid #1d1d1f}
+.auto .bar{height:5px;border-radius:3px;background:#2a2a2c;margin-top:18px;position:relative}.auto .bar i{position:absolute;left:0;top:0;bottom:0;width:28%;border-radius:3px;background:#F2B9A5}
+.acts{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;padding:0 28px 26px}
+.acts div{height:84px;border-radius:22px;background:#1e1e20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-size:18px}
+.acts svg.i{width:30px;height:30px}.acts .on{background:#F2B9A5;color:#2a1714}
+</style></head>
+<body>
+<svg width="0" height="0" style="position:absolute"><defs>
+<symbol id="play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"></path></symbol>
+<symbol id="pause" viewBox="0 0 24 24"><rect x="6.5" y="5" width="4" height="14" rx="1.2" fill="currentColor"></rect><rect x="13.5" y="5" width="4" height="14" rx="1.2" fill="currentColor"></rect></symbol>
+<symbol id="next" viewBox="0 0 24 24"><path d="M6 6l9 6-9 6z" fill="currentColor"></path><path d="M18 6v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></symbol>
+<symbol id="prev" viewBox="0 0 24 24"><path d="M18 6l-9 6 9 6z" fill="currentColor"></path><path d="M6 6v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></symbol>
+<symbol id="heart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 7.5 2.5C19.5 15.4 12 20 12 20z"></path></symbol>
+<symbol id="heartf" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 7.5 2.5C19.5 15.4 12 20 12 20z" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"></path></symbol>
+<symbol id="plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></symbol>
+<symbol id="addl" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h11M4 12h11M4 17h7M18 14v6M15 17h6"></path></symbol>
+<symbol id="search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"></circle><path d="M20 20l-4.3-4.3"></path></symbol>
+<symbol id="disc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"></circle><circle cx="12" cy="12" r="2"></circle></symbol>
+<symbol id="down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"></path></symbol>
+<symbol id="back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"></path></symbol>
+<symbol id="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 7l5 5-5 5"></path></symbol>
+<symbol id="more" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.6"></circle><circle cx="12" cy="12" r="1.6"></circle><circle cx="19" cy="12" r="1.6"></circle></symbol>
+<symbol id="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"></path></symbol>
+<symbol id="queue" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h10"></path></symbol>
+<symbol id="sortd" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M7 14l5 5 5-5"></path></symbol>
+<symbol id="tune" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"></path><circle cx="16" cy="7" r="2"></circle><circle cx="10" cy="17" r="2"></circle></symbol>
+<symbol id="refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12a7 7 0 1 1-2.1-5"></path><path d="M19 4v4h-4"></path></symbol>
+<symbol id="drag" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="7" r="1.4"></circle><circle cx="15" cy="7" r="1.4"></circle><circle cx="9" cy="12" r="1.4"></circle><circle cx="15" cy="12" r="1.4"></circle><circle cx="9" cy="17" r="1.4"></circle><circle cx="15" cy="17" r="1.4"></circle></symbol>
+<symbol id="pl1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 7h10M3 12h10M3 17h6"></path><path d="M16.5 13.5L18.5 12v8" stroke-linejoin="round"></path></symbol><symbol id="pl2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 7h10M3 12h10M3 17h6"></path><path d="M15.5 14a2.5 2.5 0 0 1 5 0c0 2-5 3.5-5 6h5" stroke-linejoin="round"></path></symbol><symbol id="pl3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 7h10M3 12h10M3 17h6"></path><path d="M15.5 12h5l-2.6 3.2a2.4 2.4 0 1 1-2.4 3.8" stroke-linejoin="round"></path></symbol>
+<symbol id="close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></symbol>
+</defs></svg>
+
+<div class="fr" style="left:80px;top:60px;width:1500px;color:#2a2622">
+<div style="font:500 13px 'IBM Plex Mono',monospace;color:#8a8278;margin-bottom:10px">BANDPASS FOR ANDROID · DIRECTION C · TIDE · 2026-10-31</div>
+<h1 style="font:500 48px/1.05 'Instrument Sans';margin:0 0 14px">Tide: player, pages and the car</h1>
+<p style="font:400 18px/1.5 'Instrument Sans';color:#4a453f;margin:0;max-width:900px;text-wrap:pretty">The player keeps its controls in the lower half, within reach of a thumb, with more space between targets. Every list page carries the web's own orders and filters at its top. Sort opens the full set; filters toggle in place. Playlists are names only.</p>
+</div>
+
+<!-- ======== ROW 1 · PLAYER ======== -->
+<div class="sec" style="top:250px">Home and player</div>
+
+<div class="fr" style="left:80px;top:310px" data-screen-label="Home"><div class="cap">01 · HOME</div>
+<div class="ph"><div class="sb"><span>9:41</span><span>●●● ▮</span></div>
+<div style="padding:22px 20px 0;flex:1;display:flex;flex-direction:column;gap:12px">
+<div class="mut" style="display:flex;align-items:center;gap:12px;height:56px;padding:0 18px;border-radius:28px;background:rgba(236,234,242,.08);font-size:16px"><svg class="i"><use href="#search"></use></svg>Search Bandcamp</div>
+<div class="card" style="padding:20px">
+<div style="display:flex;justify-content:space-between;align-items:baseline"><div style="font-size:26px;font-weight:500">Feed</div><div class="mut" style="font-size:13px">12 min ago</div></div>
+<div class="mut" style="font-size:14px;margin:2px 0 16px">14 new releases and purchases</div>
+<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px"><div class="a4" style="aspect-ratio:1;border-radius:16px"></div><div class="a1" style="aspect-ratio:1;border-radius:16px"></div><div class="a3" style="aspect-ratio:1;border-radius:16px"></div></div>
+<div style="display:flex;margin-top:14px"><div style="height:48px;padding:0 20px;border-radius:24px;background:#F2B9A5;color:#2a1714;display:flex;align-items:center;gap:8px;font-size:15px"><svg class="i" style="width:18px;height:18px"><use href="#play"></use></svg>Play the feed</div></div></div>
+<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">
+<div class="card" style="padding:16px 14px"><svg class="i acc"><use href="#disc"></use></svg><div style="font-size:16px;margin-top:22px">Owned</div><div class="mut" style="font-size:12px">1,646</div></div>
+<div class="card" style="padding:16px 14px"><svg class="i acc"><use href="#heart"></use></svg><div style="font-size:16px;margin-top:22px">Wishlist</div><div class="mut" style="font-size:12px">214</div></div>
+<div class="card" style="padding:16px 14px"><svg class="i acc"><use href="#addl"></use></svg><div style="font-size:16px;margin-top:22px">Playlists</div><div class="mut" style="font-size:12px">9</div></div></div>
+<div class="card" style="display:flex;align-items:center;gap:14px"><div style="display:flex"><div class="a6" style="width:40px;height:40px;border-radius:20px"></div><div class="a5" style="width:40px;height:40px;border-radius:20px;margin-left:-10px"></div><div class="a2" style="width:40px;height:40px;border-radius:20px;margin-left:-10px"></div></div><div style="flex:1"><div style="font-size:16px">Artists &amp; labels</div><div class="mut" style="font-size:12px">Following 92</div></div><svg class="i mut"><use href="#chev"></use></svg></div>
+</div>
+<div class="mini"><div class="art a4"></div><div class="tx"><div>Night Swimmer</div><div>Tirzah</div></div><div class="acc" style="width:48px;height:48px;display:flex;align-items:center;justify-content:center"><svg class="i"><use href="#heart"></use></svg></div><div style="width:48px;height:48px;display:flex;align-items:center;justify-content:center"><svg class="i" style="width:28px;height:28px"><use href="#pause"></use></svg></div><div class="pb"><i></i></div></div>
+<div class="gb"></div></div>
+<p class="note">The mini player sits above every page and opens the player.</p></div>
+
+<div class="fr" style="left:547px;top:310px" data-screen-label="Player"><div class="cap">02 · PLAYER</div>
+<div class="ph pl"><div class="sb"><span>9:41</span><span>●●● ▮</span></div>
+<div style="padding:0 24px;flex:1;display:flex;flex-direction:column">
+<div style="display:flex;justify-content:space-between;align-items:center;height:52px"><div style="width:48px;height:48px;display:flex;align-items:center"><svg class="i"><use href="#down"></use></svg></div><span class="mut" style="font-size:13px">Playing from your feed</span><div style="width:48px;height:48px;display:flex;align-items:center;justify-content:flex-end"><svg class="i"><use href="#queue"></use></svg></div></div>
+<div class="a4" style="width:250px;height:250px;align-self:center;border-radius:44% 56% 52% 48% / 50% 46% 54% 50%;margin:14px 0 0;box-shadow:0 0 80px rgba(143,166,224,.4)"></div>
+<div style="margin-top:auto;display:flex;align-items:flex-start;gap:12px"><div style="flex:1;min-width:0"><div style="font-size:28px;font-weight:500;line-height:1.15">Night Swimmer</div>
+<div style="display:flex;gap:20px"><span class="lnk acc" style="height:52px;font-size:20px">Tirzah<svg class="i" style="width:22px;height:22px"><use href="#chev"></use></svg></span><span class="lnk mut" style="height:52px;font-size:20px">Colourgrade<svg class="i" style="width:22px;height:22px"><use href="#chev"></use></svg></span></div></div>
+<div style="width:64px;height:64px;margin:-6px -8px 0 0;display:flex;align-items:center;justify-content:center" class="acc"><svg class="i" style="width:38px;height:38px"><use href="#heart"></use></svg></div></div>
+<div class="wave" style="margin:22px 0 6px"></div>
+<div class="mut mono" style="display:flex;justify-content:space-between;font-size:12px"><span>1:08</span><span>3:54</span></div>
+<div style="display:flex;justify-content:center;gap:40px;align-items:center;margin:26px 0 40px"><div style="width:64px;height:64px;display:flex;align-items:center;justify-content:center"><svg class="i" style="width:34px;height:34px"><use href="#prev"></use></svg></div><div style="width:84px;height:84px;border-radius:42px;background:#F2B9A5;color:#2a1714;display:flex;align-items:center;justify-content:center"><svg class="i" style="width:36px;height:36px"><use href="#pause"></use></svg></div><div style="width:64px;height:64px;display:flex;align-items:center;justify-content:center"><svg class="i" style="width:34px;height:34px"><use href="#next"></use></svg></div></div>
+<div class="mut" style="font-size:13px;margin-bottom:10px">Add to playlist</div>
+<div class="pls" style="margin-bottom:44px"><div class="pc">Road trip</div><div class="pc">Late, low</div><div class="pc">Sunday</div><div class="dots"><svg class="i"><use href="#more"></use></svg></div></div>
+</div><div class="gb"></div></div>
+<p class="note">Art and title sit up top. Everything you press is in the lower half, with at least 22 px between rows. The transport has 64 px targets either side of the 84 px play.</p></div>
+
+<div class="fr" style="left:1014px;top:310px" data-screen-label="Player added"><div class="cap">03 · AFTER ONE TAP ON "ROAD TRIP"</div>
+<div class="ph pl"><div class="sb"><span>9:41</span><span>●●● ▮</span></div>
+<div style="padding:0 24px;flex:1;display:flex;flex-direction:column">
+<div style="display:flex;justify-content:space-between;align-items:center;height:52px"><div style="width:48px;height:48px;display:flex;align-items:center"><svg class="i"><use href="#down"></use></svg></div><span class="mut" style="font-size:13px">Playing from your feed</span><div style="width:48px;height:48px;display:flex;align-items:center;justify-content:flex-end"><svg class="i"><use href="#queue"></use></svg></div></div>
+<div class="a4" style="width:250px;height:250px;align-self:center;border-radius:44% 56% 52% 48% / 50% 46% 54% 50%;margin:14px 0 0;box-shadow:0 0 80px rgba(143,166,224,.4)"></div>
+<div style="margin-top:auto;display:flex;align-items:flex-start;gap:12px"><div style="flex:1;min-width:0"><div style="font-size:28px;font-weight:500;line-height:1.15">Night Swimmer</div>
+<div style="display:flex;gap:20px"><span class="lnk acc" style="height:52px;font-size:20px">Tirzah<svg class="i" style="width:22px;height:22px"><use href="#chev"></use></svg></span><span class="lnk mut" style="height:52px;font-size:20px">Colourgrade<svg class="i" style="width:22px;height:22px"><use href="#chev"></use></svg></span></div></div>
+<div style="width:64px;height:64px;margin:-6px -8px 0 0;display:flex;align-items:center;justify-content:center" class="acc"><svg class="i" style="width:38px;height:38px"><use href="#heartf"></use></svg></div></div>
+<div class="wave" style="margin:22px 0 6px"></div>
+<div class="mut mono" style="display:flex;justify-content:space-between;font-size:12px"><span>1:09</span><span>3:54</span></div>
+<div style="display:flex;justify-content:center;gap:40px;align-items:center;margin:26px 0 40px"><div style="width:64px;height:64px;display:flex;align-items:center;justify-content:center"><svg class="i" style="width:34px;height:34px"><use href="#prev"></use></svg></div><div style="width:84px;height:84px;border-radius:42px;background:#F2B9A5;color:#2a1714;display:flex;align-items:center;justify-content:center"><svg class="i" style="width:36px;height:36px"><use href="#pause"></use></svg></div><div style="width:64px;height:64px;display:flex;align-items:center;justify-content:center"><svg class="i" style="width:34px;height:34px"><use href="#next"></use></svg></div></div>
+<div class="mut" style="font-size:13px;margin-bottom:10px;display:flex;justify-content:space-between;white-space:nowrap"><span>Added to Road trip</span><span class="acc">Undo</span></div>
+<div class="pls" style="margin-bottom:44px"><div class="pc on"><svg class="i" style="width:16px;height:16px"><use href="#check"></use></svg>Road trip</div><div class="pc">Late, low</div><div class="pc">Sunday</div><div class="dots"><svg class="i"><use href="#more"></use></svg></div></div>
+</div><div class="gb"></div></div>
+<p class="note">A filled button means the song is in that playlist; tap again to take it out. The heart is filled because this song is wishlisted.</p></div>
+
+<div class="fr" style="left:1481px;top:310px" data-screen-label="Playlist sheet"><div class="cap">04 · ••• OPENS THE REST</div>
+<div class="ph pl"><div class="sb"><span>9:41</span><span>●●● ▮</span></div>
+<div style="opacity:.3;display:flex;justify-content:center"><div class="a4" style="width:250px;height:250px;border-radius:50%;margin-top:66px"></div></div>
+<div style="position:absolute;left:0;right:0;bottom:0;height:540px;border-radius:32px 32px 0 0;background:linear-gradient(180deg,#1d2338,#121729);padding:14px 20px 0;box-shadow:0 -20px 40px rgba(0,0,0,.35)">
+<div style="width:40px;height:4px;border-radius:2px;background:rgba(236,234,242,.3);margin:0 auto 18px"></div>
+<div style="font-size:24px;font-weight:500">Add to a playlist</div><div class="mut" style="font-size:14px;margin:2px 0 16px">Night Swimmer · Tirzah</div>
+<div class="row acc" style="border:1.5px dashed rgba(242,185,165,.5);margin-bottom:8px;height:56px"><svg class="i"><use href="#plus"></use></svg><span style="font-size:16px;flex:1;white-space:nowrap">New playlist</span></div>
+<div class="row" style="background:rgba(242,185,165,.12)"><div style="flex:1"><div style="font-size:17px">Road trip</div><div class="mut" style="font-size:13px">34 songs</div></div><svg class="i acc"><use href="#check"></use></svg></div>
+<div class="row"><div style="flex:1"><div style="font-size:17px">Late, low</div><div class="mut" style="font-size:13px">21 songs</div></div></div>
+<div class="row"><div style="flex:1"><div style="font-size:17px">Sunday cooking</div><div class="mut" style="font-size:13px">48 songs</div></div></div>
+<div style="height:1px;background:rgba(236,234,242,.08);margin:6px 12px"></div>
+<div class="row"><div style="flex:1"><div style="font-size:17px">Trumpet things</div><div class="mut" style="font-size:13px">12 songs</div></div></div>
+<div class="row"><div style="flex:1"><div style="font-size:17px">For Mina</div><div class="mut" style="font-size:13px">7 songs</div></div></div>
+</div><div class="gb"></div></div>
+<p class="note">The top three first, then the rest by most recently added-to. The sheet stays open after a tap so one song can go into several playlists.</p></div>
+
+<!-- ======== ROW 2 · FEED & COLLECTION ======== -->
+<div class="sec" style="top:1310px">Feed and My collection<small>Orders and filters match the web. On the feed, sort covers order, range, filters and who bought, the same as the desktop rail. On the collection tabs it covers that tab's orders. Tap the chosen order again to reverse it. Filter chips apply live.</small></div>
+
+<div class="fr" style="left:80px;top:1440px" data-screen-label="Feed"><div class="cap">05 · FEED</div>
+<div class="ph"><div class="sb"><span>9:41</span><span>●●● ▮</span></div>
+<div class="hdr"><div class="b"><svg class="i"><use href="#back"></use></svg></div><div style="flex:1"></div><span class="mut" style="font-size:13px">Updated 12 min ago</span><div class="b"><svg class="i"><use href="#refresh"></use></svg></div></div>
+<div class="ttl" style="margin-bottom:14px">Feed</div>
+<div class="ctl" style="margin-bottom:10px"><div class="sort"><svg class="i" style="width:16px;height:16px"><use href="#sortd"></use></svg>Newest first</div><div class="seg" style="flex:1"><span>24h</span><span class="on">7d</span><span>30d</span><span>All</span></div><div class="ibtn"><svg class="i" style="width:20px;height:20px"><use href="#tune"></use></svg></div></div>
+<div class="chips" style="margin-bottom:6px"><span class="ch on">Unheard only <b>47</b></span><span class="ch">New releases <b>12</b></span><span class="ch">Not owned <b>62</b></span><span class="ch">Albums</span></div>
+<div class="mut" style="font-size:12px;padding:6px 20px 4px">47 of 312 stories</div>
+<div class="st"><div class="art a4"></div><div class="tx"><div class="t">Colourgrade</div><div class="s">Tirzah</div><div class="w">New release · an artist you follow</div></div><div class="ac"><div class="acc"><svg class="i"><use href="#heartf"></use></svg></div><div><svg class="i"><use href="#play"></use></svg></div></div></div>
+<div class="st"><div class="art a1"></div><div class="tx"><div class="t">Regrowth</div><div class="s">Kalia Vandever</div><div class="w"><span class="thumbs"><i class="a6"></i><i class="a2"></i><i class="a3"></i></span>Mina Park and 6 others · 3 you follow</div></div><div class="ac"><div class="mut"><svg class="i"><use href="#heart"></use></svg></div><div><svg class="i"><use href="#play"></use></svg></div></div></div>
+<div class="st"><div class="art a2"></div><div class="tx"><div class="t">Shebang</div><div class="s">Oren Ambarchi</div><div class="w"><span class="thumbs"><i class="a5"></i><i class="a4"></i></span>lowtide and 11 others</div></div><div class="ac"><div class="mut"><svg class="i"><use href="#heart"></use></svg></div><div><svg class="i"><use href="#play"></use></svg></div></div></div>
+<div class="st"><div class="art a5"></div><div class="tx"><div class="t">Common Ground</div><div class="s">Hania Rani</div><div class="w">New release · an artist you follow</div></div><div class="ac"><div class="mut"><svg class="i"><use href="#heart"></use></svg></div><div><svg class="i"><use href="#play"></use></svg></div></div></div>
+<div class="mini"><div class="art a4"></div><div class="tx"><div>Night Swimmer</div><div>Tirzah</div></div><div class="acc" style="width:48px;height:48px;display:flex;align-items:center;justify-content:center"><svg class="i"><use href="#heart"></use></svg></div><div style="width:48px;height:48px;display:flex;align-items:center;justify-content:center"><svg class="i" style="width:28px;height:28px"><use href="#pause"></use></svg></div><div class="pb"><i></i></div></div>
+<div class="gb"></div></div>
+<p class="note">The top row holds the order, the range, and the full sort and filter sheet. The chips are the live filters with their counts. Tapping a story opens its album; play starts it in place.</p></div>
+
+<div class="fr" style="left:547px;top:1440px" data-screen-label="Feed sort and filter"><div class="cap">06 · FEED · SORT &amp; FILTER SHEET</div>
+<div class="ph"><div class="sb"><span>9:41</span><span>●●● ▮</span></div>
+<div style="position:absolute;inset:0;background:rgba(5,8,18,.6)"></div>
+<div style="position:absolute;left:0;right:0;bottom:0;top:96px;border-radius:32px 32px 0 0;background:#151a2c;display:flex;flex-direction:column">
+<div style="width:40px;height:4px;border-radius:2px;background:rgba(236,234,242,.3);margin:12px auto 6px"></div>
+<div style="display:flex;align-items:center;padding:0 12px 0 20px;height:52px"><div style="font-size:22px;font-weight:500;flex:1">Sort &amp; filter</div><span class="mut" style="font-size:14px;padding:0 12px">Reset</span></div>
+<div class="sh"><span>Order</span><span>tap again to reverse</span></div>
+<div class="row" style="height:48px;background:rgba(242,185,165,.12);margin:0 8px"><span style="flex:1;font-size:16px" class="acc">Newest first</span><svg class="i acc" style="width:20px;height:20px"><use href="#sortd"></use></svg></div>
+<div class="row" style="height:48px;margin:0 8px"><span style="flex:1;font-size:16px">Fans you follow</span><span class="mut mono" style="font-size:12px">7</span></div>
+<div class="row" style="height:48px;margin:0 8px"><span style="flex:1;font-size:16px">Times bought</span></div>
+<div class="row" style="height:48px;margin:0 8px"><span style="flex:1;font-size:16px">Supporters</span></div>
+<div class="row" style="height:48px;margin:0 8px"><span style="flex:1;font-size:16px">Price</span></div>
+<div class="sh"><span>Range</span></div>
+<div class="ctl"><div class="seg" style="flex:1"><span>24h</span><span class="on">7d</span><span>30d</span><span>All</span></div></div>
+<div class="sh"><span>Filters</span></div>
+<div class="row" style="height:48px;margin:0 8px"><span style="flex:1;font-size:16px">Unheard only</span><span class="mut mono" style="font-size:12px">47</span><div class="sw on"></div></div>
+<div class="row" style="height:48px;margin:0 8px"><span style="flex:1;font-size:16px">New releases only</span><span class="mut mono" style="font-size:12px">12</span><div class="sw"></div></div>
+<div class="row" style="height:48px;margin:0 8px"><span style="flex:1;font-size:16px">Not in my collection</span><span class="mut mono" style="font-size:12px">62</span><div class="sw"></div></div>
+<div class="row" style="height:48px;margin:0 8px"><span style="flex:1;font-size:16px">Purchasable</span><span class="mut mono" style="font-size:12px">80</span><div class="sw"></div></div>
+<div class="row" style="height:48px;margin:0 8px"><span style="flex:1;font-size:16px">Albums only</span><span class="mut mono" style="font-size:12px">41</span><div class="sw"></div></div>
+<div class="sh"><span>Who bought</span><span>All · None</span></div>
+<div class="row" style="height:48px;margin:0 8px"><div class="a6" style="width:28px;height:28px;border-radius:14px"></div><span style="flex:1;font-size:16px">Mina Park</span><span class="mut mono" style="font-size:12px">23</span><div class="sw on"></div></div>
+<div style="margin-top:auto;padding:12px 16px 34px;display:flex;gap:10px;background:#151a2c;border-top:1px solid rgba(236,234,242,.08)"><div style="flex:1;height:52px;border-radius:26px;border:1px solid rgba(236,234,242,.2);display:flex;align-items:center;justify-content:center;font-size:15px">Mark all as seen</div><div style="flex:1;height:52px;border-radius:26px;background:#F2B9A5;color:#2a1714;display:flex;align-items:center;justify-content:center;font-size:15px">Rebuild feed</div></div>
+</div><div class="gb"></div></div>
+<p class="note">The desktop rail as a sheet: order, range, filters and who bought, in the same order. Filters and fans apply live. Changing the order or range fills Rebuild feed, as on the web. The sheet scrolls to the full fan list and Everyone else.</p></div>
+
+<div class="fr" style="left:1014px;top:1440px" data-screen-label="Collection owned"><div class="cap">07 · MY COLLECTION · OWNED</div>
+<div class="ph"><div class="sb"><span>9:41</span><span>●●● ▮</span></div>
+<div class="hdr"><div class="b"><svg class="i"><use href="#back"></use></svg></div><div style="flex:1"></div><div class="b"><svg class="i"><use href="#search"></use></svg></div></div>
+<div class="ttl" style="margin-bottom:14px">My collection</div>
+<div class="ctl" style="margin-bottom:14px"><div class="seg" style="flex:1;height:44px;font-size:14px"><span class="on">Owned</span><span>Wishlist</span><span>Playlists</span></div></div>
+<div class="ctl" style="margin-bottom:10px"><div class="sort"><svg class="i" style="width:16px;height:16px"><use href="#sortd"></use></svg>Purchase order</div><span class="ch">Albums only <b>1,204</b></span></div>
+<div class="mut" style="font-size:12px;padding:2px 20px 12px">1,646 items</div>
+<div class="grid">
+<div><div class="art a3"><div class="pp"><svg class="i" style="width:18px;height:18px"><use href="#play"></use></svg></div></div><div class="t">Low Tide</div><div class="s">Arooj Aftab</div></div>
+<div><div class="art a5"><div class="pp"><svg class="i" style="width:18px;height:18px"><use href="#play"></use></svg></div></div><div class="t">Paper Moon</div><div class="s">Hania Rani</div></div>
+<div><div class="art a6"><div class="pp"><svg class="i" style="width:18px;height:18px"><use href="#play"></use></svg></div></div><div class="t">Signal</div><div class="s">Kara-Lis Coverdale</div></div>
+<div><div class="art a2"><div class="pp"><svg class="i" style="width:18px;height:18px"><use href="#play"></use></svg></div></div><div class="t">Glass Garden</div><div class="s">Oren Ambarchi</div></div>
+</div>
+<div class="mini"><div class="art a4"></div><div class="tx"><div>Night Swimmer</div><div>Tirzah</div></div><div class="acc" style="width:48px;height:48px;display:flex;align-items:center;justify-content:center"><svg class="i"><use href="#heart"></use></svg></div><div style="width:48px;height:48px;display:flex;align-items:center;justify-content:center"><svg class="i" style="width:28px;height:28px"><use href="#pause"></use></svg></div><div class="pb"><i></i></div></div>
+<div class="gb"></div></div>
+<p class="note">Orders: Purchase order, Supporters, Bought by fans you follow. Filter: Albums only. Art-first, two across, since this is browsing your own shelf.</p></div>
+
+<div class="fr" style="left:1481px;top:1440px" data-screen-label="Collection wishlist"><div class="cap">08 · MY COLLECTION · WISHLIST</div>
+<div class="ph"><div class="sb"><span>9:41</span><span>●●● ▮</span></div>
+<div class="hdr"><div class="b"><svg class="i"><use href="#back"></use></svg></div><div style="flex:1"></div><div class="b"><svg class="i"><use href="#search"></use></svg></div></div>
+<div class="ttl" style="margin-bottom:14px">My collection</div>
+<div class="ctl" style="margin-bottom:14px"><div class="seg" style="flex:1;height:44px;font-size:14px"><span>Owned</span><span class="on">Wishlist</span><span>Playlists</span></div></div>
+<div class="ctl" style="margin-bottom:10px"><div class="sort"><svg class="i" style="width:16px;height:16px"><use href="#sortd"></use></svg>Date added</div><span class="ch">Purchasable <b>196</b></span><span class="ch">Albums only <b>151</b></span></div>
+<div class="mut" style="font-size:12px;padding:2px 20px 4px">214 items</div>
+<div class="st"><div class="art a1"></div><div class="tx"><div class="t">Regrowth</div><div class="s">Kalia Vandever</div><div class="w">Album · 9 tracks · $9</div></div><div class="ac"><div class="acc"><svg class="i"><use href="#heartf"></use></svg></div><div><svg class="i"><use href="#play"></use></svg></div></div></div>
+<div class="st"><div class="art a3"></div><div class="tx"><div class="t">Vulture Prince</div><div class="s">Arooj Aftab</div><div class="w">Album · 7 tracks · $10</div></div><div class="ac"><div class="acc"><svg class="i"><use href="#heartf"></use></svg></div><div><svg class="i"><use href="#play"></use></svg></div></div></div>
+<div class="st"><div class="art a6"></div><div class="tx"><div class="t">Grafts</div><div class="s">Kara-Lis Coverdale</div><div class="w">Track · $1</div></div><div class="ac"><div class="acc"><svg class="i"><use href="#heartf"></use></svg></div><div><svg class="i"><use href="#play"></use></svg></div></div></div>
+<div class="st"><div class="art a5"></div><div class="tx"><div class="t">Ghosts</div><div class="s">Hania Rani</div><div class="w">Album · preorder</div></div><div class="ac"><div class="acc"><svg class="i"><use href="#heartf"></use></svg></div><div class="mut" style="opacity:.4"><svg class="i"><use href="#play"></use></svg></div></div></div>
+<div class="mini"><div class="art a4"></div><div class="tx"><div>Night Swimmer</div><div>Tirzah</div></div><div class="acc" style="width:48px;height:48px;display:flex;align-items:center;justify-content:center"><svg class="i"><use href="#heart"></use></svg></div><div style="width:48px;height:48px;display:flex;align-items:center;justify-content:center"><svg class="i" style="width:28px;height:28px"><use href="#pause"></use></svg></div><div class="pb"><i></i></div></div>
+<div class="gb"></div></div>
+<p class="note">A list, since these are things you're still deciding on. Price is information only (no cart on the phone). The filled heart takes an item off the wishlist. Preorders can't play yet.</p></div>
+
+<div class="fr" style="left:1948px;top:1440px" data-screen-label="Collection playlists"><div class="cap">09 · MY COLLECTION · PLAYLISTS</div>
+<div class="ph"><div class="sb"><span>9:41</span><span>●●● ▮</span></div>
+<div class="hdr"><div class="b"><svg class="i"><use href="#back"></use></svg></div><div style="flex:1"></div></div>
+<div class="ttl" style="margin-bottom:14px">My collection</div>
+<div class="ctl" style="margin-bottom:8px"><div class="seg" style="flex:1;height:44px;font-size:14px"><span>Owned</span><span>Wishlist</span><span class="on">Playlists</span></div></div>
+<div style="padding:8px 8px 0"><div class="row acc" style="border:1.5px dashed rgba(242,185,165,.5);height:56px;margin:0 12px"><svg class="i"><use href="#plus"></use></svg><span style="font-size:16px;flex:1;white-space:nowrap">New playlist</span></div></div>
+<div class="sh"><span>On the player and in the car</span><span>drag to reorder</span></div>
+<div class="row" style="margin:0 8px;background:rgba(236,234,242,.05)"><svg class="i mut"><use href="#drag"></use></svg><div style="flex:1"><div style="font-size:17px">Road trip</div><div class="mut" style="font-size:13px">34 songs · 2 h 12 min</div></div><svg class="i"><use href="#play"></use></svg></div>
+<div class="row" style="margin:4px 8px 0;background:rgba(236,234,242,.05)"><svg class="i mut"><use href="#drag"></use></svg><div style="flex:1"><div style="font-size:17px">Late, low</div><div class="mut" style="font-size:13px">21 songs · 1 h 30 min</div></div><svg class="i"><use href="#play"></use></svg></div>
+<div class="row" style="margin:4px 8px 0;background:rgba(236,234,242,.05)"><svg class="i mut"><use href="#drag"></use></svg><div style="flex:1"><div style="font-size:17px">Sunday cooking</div><div class="mut" style="font-size:13px">48 songs · 3 h 05 min</div></div><svg class="i"><use href="#play"></use></svg></div>
+<div class="sh"><span>All playlists</span><span>Recently added to</span></div>
+<div class="row" style="margin:0 8px"><div style="flex:1"><div style="font-size:17px">Trumpet things</div><div class="mut" style="font-size:13px">12 songs</div></div><svg class="i"><use href="#play"></use></svg></div>
+<div class="row" style="margin:0 8px"><div style="flex:1"><div style="font-size:17px">For Mina</div><div class="mut" style="font-size:13px">7 songs</div></div><svg class="i"><use href="#play"></use></svg></div>
+<div class="mini"><div class="art a4"></div><div class="tx"><div>Night Swimmer</div><div>Tirzah</div></div><div class="acc" style="width:48px;height:48px;display:flex;align-items:center;justify-content:center"><svg class="i"><use href="#heart"></use></svg></div><div style="width:48px;height:48px;display:flex;align-items:center;justify-content:center"><svg class="i" style="width:28px;height:28px"><use href="#pause"></use></svg></div><div class="pb"><i></i></div></div>
+<div class="gb"></div></div>
+<p class="note">The top three are set here: drag any playlist into that group. Until you do, they follow whichever playlists you added to most recently.</p></div>
+
+<!-- ======== ROW 3 · SEARCH, ALBUM, ARTIST, LABEL ======== -->
+<div class="sec" style="top:2460px">Search, album, artist and label</div>
+
+<div class="fr" style="left:80px;top:2520px" data-screen-label="Search"><div class="cap">10 · SEARCH</div>
+<div class="ph"><div class="sb"><span>9:41</span><span>●●● ▮</span></div>
+<div style="padding:8px 20px 12px"><div style="display:flex;align-items:center;gap:12px;height:56px;padding:0 8px 0 18px;border-radius:28px;background:rgba(236,234,242,.1);font-size:17px"><svg class="i mut"><use href="#search"></use></svg><span style="flex:1">tirzah</span><div style="width:44px;height:44px;display:flex;align-items:center;justify-content:center" class="mut"><svg class="i"><use href="#close"></use></svg></div></div></div>
+<div class="chips" style="margin-bottom:8px"><span class="ch on">All</span><span class="ch">Artists</span><span class="ch">Albums</span><span class="ch">Tracks</span><span class="ch">Labels</span></div>
+<div class="sh"><span>Artist</span></div>
+<div class="row" style="margin:0 8px"><div class="a4" style="width:52px;height:52px;border-radius:26px"></div><div style="flex:1"><div style="font-size:17px">Tirzah</div><div class="mut" style="font-size:13px">London</div></div><svg class="i mut"><use href="#chev"></use></svg></div>
+<div class="sh"><span>Albums</span></div>
+<div class="row" style="margin:0 8px"><div class="a4" style="width:52px;height:52px;border-radius:14px"></div><div style="flex:1"><div style="font-size:17px">Colourgrade</div><div class="mut" style="font-size:13px">Tirzah · 2021</div></div><div class="acc" style="width:44px;height:44px;display:flex;align-items:center;justify-content:center"><svg class="i"><use href="#heartf"></use></svg></div></div>
+<div class="row" style="margin:0 8px"><div class="a3" style="width:52px;height:52px;border-radius:14px"></div><div style="flex:1"><div style="font-size:17px">Devotion</div><div class="mut" style="font-size:13px">Tirzah · 2018</div></div><div class="mut" style="width:44px;height:44px;display:flex;align-items:center;justify-content:center"><svg class="i"><use href="#heart"></use></svg></div></div>
+<div class="sh"><span>Tracks</span></div>
+<div class="tk" style="padding-left:20px"><div style="width:40px;height:40px;border-radius:20px;background:rgba(236,234,242,.08);display:flex;align-items:center;justify-content:center"><svg class="i" style="width:18px;height:18px"><use href="#play"></use></svg></div><div class="t">Gravity<div class="mut" style="font-size:13px">Colourgrade</div></div><div class="b"><svg class="i"><use href="#heart"></use></svg></div><div class="b"><svg class="i"><use href="#addl"></use></svg></div></div>
+<div class="tk" style="padding-left:20px;margin-top:8px"><div style="width:40px;height:40px;border-radius:20px;background:rgba(236,234,242,.08);display:flex;align-items:center;justify-content:center"><svg class="i" style="width:18px;height:18px"><use href="#play"></use></svg></div><div class="t">Gladly<div class="mut" style="font-size:13px">Devotion</div></div><div class="b"><svg class="i"><use href="#heart"></use></svg></div><div class="b"><svg class="i"><use href="#addl"></use></svg></div></div>
+<div class="gb"></div></div>
+<p class="note">Bandcamp's search, narrowed by type. Track rows carry heart and add-to-playlist, which opens the same sheet as the player's •••.</p></div>
+
+<div class="fr" style="left:547px;top:2520px" data-screen-label="Album"><div class="cap">11 · ALBUM</div>
+<div class="ph pl"><div class="sb"><span>9:41</span><span>●●● ▮</span></div>
+<div class="hdr"><div class="b"><svg class="i"><use href="#back"></use></svg></div><div style="flex:1"></div><div class="b"><svg class="i"><use href="#more"></use></svg></div></div>
+<div style="display:flex;gap:16px;padding:4px 20px 16px;align-items:flex-end"><div class="a4" style="width:140px;height:140px;border-radius:24px;flex:none;box-shadow:0 0 50px rgba(143,166,224,.35)"></div><div style="min-width:0"><div style="font-size:26px;font-weight:500;line-height:1.1">Colourgrade</div><span class="lnk acc" style="height:36px">Tirzah<svg class="i" style="width:16px;height:16px"><use href="#chev"></use></svg></span><br><span class="lnk mut" style="height:28px;font-size:14px">Domino<svg class="i" style="width:16px;height:16px"><use href="#chev"></use></svg></span><div class="mut" style="font-size:13px">2021 · 11 tracks · 38 min</div></div></div>
+<div class="ctl" style="margin-bottom:12px"><div style="height:52px;padding:0 26px;border-radius:26px;background:#F2B9A5;color:#2a1714;display:flex;align-items:center;gap:8px;font-size:16px"><svg class="i" style="width:20px;height:20px"><use href="#play"></use></svg>Play</div><div class="ibtn acc" style="width:52px;height:52px;border-radius:26px"><svg class="i"><use href="#heartf"></use></svg></div><div class="ibtn" style="width:52px;height:52px;border-radius:26px"><svg class="i"><use href="#addl"></use></svg></div></div>
+<div class="tk"><span class="n">1</span><span class="t">Colourgrade</span><span class="d">3:12</span><div class="b"><svg class="i"><use href="#heart"></use></svg></div><div class="b"><svg class="i"><use href="#addl"></use></svg></div></div>
+<div class="tk"><span class="n">2</span><span class="t">Tectonic</span><span class="d">4:05</span><div class="b acc"><svg class="i"><use href="#heartf"></use></svg></div><div class="b"><svg class="i"><use href="#addl"></use></svg></div></div>
+<div class="tk on"><span class="n">3</span><span class="t">Night Swimmer</span><span class="d">3:54</span><div class="b acc"><svg class="i"><use href="#heartf"></use></svg></div><div class="b acc"><svg class="i"><use href="#check"></use></svg></div></div>
+<div class="tk"><span class="n">4</span><span class="t">Hive Mind</span><span class="d">3:41</span><div class="b"><svg class="i"><use href="#heart"></use></svg></div><div class="b"><svg class="i"><use href="#addl"></use></svg></div></div>
+<div class="tk"><span class="n">5</span><span class="t">Recipe</span><span class="d">2:58</span><div class="b"><svg class="i"><use href="#heart"></use></svg></div><div class="b"><svg class="i"><use href="#addl"></use></svg></div></div>
+<div class="tk off"><span class="n">6</span><span class="t">Sleeping (unreleased)</span><span class="d">—</span><div class="b"><svg class="i"><use href="#heart"></use></svg></div><div class="b" style="opacity:.3"><svg class="i"><use href="#addl"></use></svg></div></div>
+<div class="mini"><div class="art a4"></div><div class="tx"><div>Night Swimmer</div><div>Tirzah</div></div><div class="acc" style="width:48px;height:48px;display:flex;align-items:center;justify-content:center"><svg class="i"><use href="#heartf"></use></svg></div><div style="width:48px;height:48px;display:flex;align-items:center;justify-content:center"><svg class="i" style="width:28px;height:28px"><use href="#pause"></use></svg></div><div class="pb"><i></i></div></div>
+<div class="gb"></div></div>
+<p class="note">The big heart wishlists the album. Each track has its own heart for wishlisting that track alone, and an add button that opens the playlist sheet and turns into a check once the track is in a playlist. The playing track is rose. Tracks that can't stream yet are greyed.</p></div>
+
+<div class="fr" style="left:1014px;top:2520px" data-screen-label="Artist"><div class="cap">12 · ARTIST</div>
+<div class="ph" style="background:radial-gradient(90% 40% at 50% 0%,rgba(143,166,224,.5),transparent 70%),radial-gradient(60% 30% at 0% 50%,rgba(242,185,165,.18),transparent 70%),#0d1222"><div class="sb"><span>9:41</span><span>●●● ▮</span></div>
+<div class="hdr"><div class="b"><svg class="i"><use href="#back"></use></svg></div></div>
+<div style="display:flex;flex-direction:column;align-items:center;padding:0 20px 18px"><div class="a4" style="width:112px;height:112px;border-radius:56px;margin-bottom:12px"></div><div style="font-size:30px;font-weight:500">Tirzah</div><div class="mut" style="font-size:14px">London · on Domino</div></div>
+<div class="ctl" style="margin-bottom:12px;justify-content:center"><div style="height:48px;padding:0 22px;border-radius:24px;background:#F2B9A5;color:#2a1714;display:flex;align-items:center;gap:8px;font-size:15px"><svg class="i" style="width:18px;height:18px"><use href="#play"></use></svg>Play all</div></div>
+<div class="ctl" style="margin-bottom:12px;flex-wrap:wrap;row-gap:8px"><div class="sort"><svg class="i" style="width:16px;height:16px"><use href="#sortd"></use></svg>Newest first</div><span class="ch on">Unheard <b>6</b></span><span class="ch">Albums only</span><span class="ch">Not owned</span></div>
+<div class="grid">
+<div><div class="art a4"><div class="pp"><svg class="i" style="width:18px;height:18px"><use href="#play"></use></svg></div></div><div class="t">Colourgrade</div><div class="s">2021 · owned</div></div>
+<div><div class="art a1"><div class="pp"><svg class="i" style="width:18px;height:18px"><use href="#play"></use></svg></div></div><div class="t">trip9love…???</div><div class="s">2023</div></div>
+</div>
+<div class="mini"><div class="art a4"></div><div class="tx"><div>Night Swimmer</div><div>Tirzah</div></div><div class="acc" style="width:48px;height:48px;display:flex;align-items:center;justify-content:center"><svg class="i"><use href="#heartf"></use></svg></div><div style="width:48px;height:48px;display:flex;align-items:center;justify-content:center"><svg class="i" style="width:28px;height:28px"><use href="#pause"></use></svg></div><div class="pb"><i></i></div></div>
+<div class="gb"></div></div>
+<p class="note">The artist's releases. Sort: Newest first, Supporters, Fans you follow. Filters: Unheard, Albums only, Not owned. Play all queues them newest first. Following stays out for v1, as the handoff suggests.</p></div>
+
+<div class="fr" style="left:1481px;top:2520px" data-screen-label="Label"><div class="cap">13 · LABEL</div>
+<div class="ph" style="background:radial-gradient(90% 40% at 50% 0%,rgba(242,185,165,.35),transparent 70%),radial-gradient(60% 30% at 100% 50%,rgba(90,110,200,.25),transparent 70%),#0d1222"><div class="sb"><span>9:41</span><span>●●● ▮</span></div>
+<div class="hdr"><div class="b"><svg class="i"><use href="#back"></use></svg></div></div>
+<div style="display:flex;flex-direction:column;align-items:center;padding:0 20px 14px"><div class="a6" style="width:96px;height:96px;border-radius:24px;margin-bottom:12px"></div><div style="font-size:30px;font-weight:500">Domino</div><div class="mut" style="font-size:14px">Label · 312 releases</div></div>
+<div class="sh" style="padding-top:4px"><span>Artists</span><span>See all</span></div>
+<div style="display:flex;gap:14px;padding:0 20px 8px;overflow:hidden">
+<div style="text-align:center;font-size:12px;width:64px;flex:none"><div class="a4" style="width:60px;height:60px;border-radius:30px;margin:0 auto 6px"></div>Tirzah</div>
+<div style="text-align:center;font-size:12px;width:64px;flex:none"><div class="a3" style="width:60px;height:60px;border-radius:30px;margin:0 auto 6px"></div>Arooj Aftab</div>
+<div style="text-align:center;font-size:12px;width:64px;flex:none"><div class="a2" style="width:60px;height:60px;border-radius:30px;margin:0 auto 6px"></div>Jessica Pratt</div>
+<div style="text-align:center;font-size:12px;width:64px;flex:none"><div class="a5" style="width:60px;height:60px;border-radius:30px;margin:0 auto 6px"></div>Hania Rani</div>
+<div style="text-align:center;font-size:12px;width:64px;flex:none"><div class="a1" style="width:60px;height:60px;border-radius:30px;margin:0 auto 6px"></div>Kalia V.</div>
+</div>
+<div class="ctl" style="margin:10px 0 4px;flex-wrap:wrap;row-gap:8px"><div class="sort"><svg class="i" style="width:16px;height:16px"><use href="#sortd"></use></svg>Fans you follow</div><span class="ch">Unheard <b>241</b></span><span class="ch">Albums only</span><span class="ch on">Not owned</span></div>
+<div class="st"><div class="art a2"></div><div class="tx"><div class="t">Here in the Pitch</div><div class="s">Jessica Pratt</div><div class="w">Album · 2024</div></div><div class="ac"><div class="mut"><svg class="i"><use href="#heart"></use></svg></div><div><svg class="i"><use href="#play"></use></svg></div></div></div>
+<div class="st"><div class="art a3"></div><div class="tx"><div class="t">Night Reign</div><div class="s">Arooj Aftab</div><div class="w">Album · 2024</div></div><div class="ac"><div class="acc"><svg class="i"><use href="#heartf"></use></svg></div><div><svg class="i"><use href="#play"></use></svg></div></div></div>
+<div class="mini"><div class="art a4"></div><div class="tx"><div>Night Swimmer</div><div>Tirzah</div></div><div class="acc" style="width:48px;height:48px;display:flex;align-items:center;justify-content:center"><svg class="i"><use href="#heartf"></use></svg></div><div style="width:48px;height:48px;display:flex;align-items:center;justify-content:center"><svg class="i" style="width:28px;height:28px"><use href="#pause"></use></svg></div><div class="pb"><i></i></div></div>
+<div class="gb"></div></div>
+<p class="note">Like the artist page, with the same sorts and filters, plus a row of the label's artists. Shown sorted by Fans you follow. Releases are a list here because a label's catalogue is long.</p></div>
+
+<!-- ======== ROW 4 · AUTO ======== -->
+<div class="sec" style="top:3540px">Android Auto</div>
+
+<div class="fr" style="left:80px;top:3600px" data-screen-label="Auto now playing"><div class="cap">14 · ANDROID AUTO · NOW PLAYING</div>
+<div class="auto"><div class="top"><span style="color:#fff">Bandpass</span><span>Playlists</span><span>Feed</span><span>Wishlist</span><span>Owned</span></div>
+<div style="flex:1;display:flex;gap:34px;padding:26px 28px 22px;align-items:center">
+<div class="a4" style="width:250px;height:250px;border-radius:20px;flex:none"></div>
+<div style="flex:1"><div style="font-size:32px">Night Swimmer</div><div style="font-size:21px;color:#9a9a9a;margin-top:6px">Tirzah · Colourgrade</div>
+<div class="bar"><i></i></div>
+<div style="display:flex;justify-content:space-between;color:#9a9a9a;font-size:15px;margin-top:8px"><span>1:08</span><span>3:54</span></div>
+<div style="display:flex;align-items:center;justify-content:center;gap:70px;margin-top:14px"><svg class="i" style="width:44px;height:44px"><use href="#prev"></use></svg><div style="width:84px;height:84px;border-radius:42px;background:#F2B9A5;color:#2a1714;display:flex;align-items:center;justify-content:center"><svg class="i" style="width:40px;height:40px"><use href="#pause"></use></svg></div><svg class="i" style="width:44px;height:44px"><use href="#next"></use></svg></div></div></div>
+<div class="acts"><div><svg class="i" style="color:#F2B9A5"><use href="#heart"></use></svg>Wishlist</div><div><svg class="i"><use href="#pl1"></use></svg>Road trip</div><div><svg class="i"><use href="#pl2"></use></svg>Late, low</div><div><svg class="i"><use href="#pl3"></use></svg>Sunday</div></div>
+</div>
+<p class="note" style="max-width:960px">Wishlist, then your top three playlists in the same order as on the phone: four custom actions on the media session. Auto decides their size and spacing, and some head units show custom actions as icons only, so each playlist icon carries its slot number (1, 2, 3) and the playlist name goes in the label and content description. Ask for the largest layout Auto allows; the even spread shown here is the target, not something we control.</p></div>
+
+<div class="fr" style="left:1120px;top:3600px" data-screen-label="Auto added"><div class="cap">15 · ANDROID AUTO · AFTER TAPPING "ROAD TRIP"</div>
+<div class="auto"><div class="top"><span style="color:#fff">Bandpass</span><span>Playlists</span><span>Feed</span><span>Wishlist</span><span>Owned</span></div>
+<div style="flex:1;display:flex;gap:34px;padding:26px 28px 22px;align-items:center">
+<div class="a4" style="width:250px;height:250px;border-radius:20px;flex:none"></div>
+<div style="flex:1"><div style="font-size:32px">Night Swimmer</div><div style="font-size:21px;color:#9a9a9a;margin-top:6px">Tirzah · Colourgrade</div>
+<div class="bar"><i style="width:29%"></i></div>
+<div style="display:flex;justify-content:space-between;color:#9a9a9a;font-size:15px;margin-top:8px"><span>1:09</span><span>3:54</span></div>
+<div style="display:flex;align-items:center;justify-content:center;gap:70px;margin-top:14px"><svg class="i" style="width:44px;height:44px"><use href="#prev"></use></svg><div style="width:84px;height:84px;border-radius:42px;background:#F2B9A5;color:#2a1714;display:flex;align-items:center;justify-content:center"><svg class="i" style="width:40px;height:40px"><use href="#pause"></use></svg></div><svg class="i" style="width:44px;height:44px"><use href="#next"></use></svg></div></div></div>
+<div class="acts"><div><svg class="i" style="color:#F2B9A5"><use href="#heart"></use></svg>Wishlist</div><div class="on"><svg class="i"><use href="#check"></use></svg>In Road trip</div><div><svg class="i"><use href="#pl2"></use></svg>Late, low</div><div><svg class="i"><use href="#pl3"></use></svg>Sunday</div></div>
+</div>
+<p class="note" style="max-width:960px">Tapping again removes the song: the action's icon swaps to a check and its label to "In Road trip" by republishing the custom layout. Where a head unit shows fewer than four, the order above decides what drops into overflow (Sunday first).</p></div>
+
+<div class="fr" style="left:2180px;top:3600px;width:520px;color:#2a2622" data-screen-label="Auto tree"><div class="cap">16 · ANDROID AUTO · BROWSE TREE</div>
+<div style="background:#fbf8f3;border-radius:24px;padding:26px 28px;font:400 16px/1.5 'Instrument Sans'">
+<div style="display:grid;grid-template-columns:120px 1fr;row-gap:14px;column-gap:14px">
+<b style="font-weight:500">Playlists</b><span>Top three first, then the rest → tracks. Opens first in the car.</span>
+<b style="font-weight:500">Feed</b><span>In the order and filters last set on the phone → tracks.</span>
+<b style="font-weight:500">Wishlist</b><span>Most recent first → tracks.</span>
+<b style="font-weight:500">Owned</b><span>Recent purchases first → tracks.</span>
+</div>
+<div style="border-top:1px solid #e3ddd3;margin:20px 0 14px"></div>
+<p style="margin:0;color:#4a453f">"Top three" is set on the Playlists tab and shared by the phone player and the car.</p>
+</div></div>
+
+<div class="fr" style="left:2780px;top:3600px" data-screen-label="Lock screen"><div class="cap">17 · LOCK SCREEN &amp; NOTIFICATION</div>
+<div class="ph"><div class="sb"><span>9:41</span><span>●●● ▮</span></div>
+<div style="text-align:center;font-size:72px;font-weight:500;margin-top:60px;line-height:1">9:41</div><div class="mut" style="text-align:center;font-size:15px;margin-top:6px">Saturday, 1 November</div>
+<div style="margin:auto 14px 120px;border-radius:28px;padding:16px;background:rgba(30,34,52,.92)">
+<div style="display:flex;gap:14px;align-items:center"><div class="a4" style="width:64px;height:64px;border-radius:14px"></div><div style="flex:1;min-width:0"><div style="font-size:17px">Night Swimmer</div><div class="mut" style="font-size:14px">Tirzah</div></div><span class="mut" style="font-size:12px;align-self:flex-start">Bandpass</span></div>
+<div style="height:4px;border-radius:2px;background:rgba(236,234,242,.15);margin:16px 0 6px;position:relative"><i style="position:absolute;left:0;top:0;bottom:0;width:29%;border-radius:2px;background:#F2B9A5"></i></div>
+<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 4px 0"><div class="acc" style="width:48px;height:48px;display:flex;align-items:center;justify-content:center"><svg class="i"><use href="#heartf"></use></svg></div><svg class="i"><use href="#prev"></use></svg><div style="width:56px;height:56px;border-radius:28px;background:#F2B9A5;color:#2a1714;display:flex;align-items:center;justify-content:center"><svg class="i"><use href="#pause"></use></svg></div><svg class="i"><use href="#next"></use></svg><div style="width:48px;height:48px;display:flex;align-items:center;justify-content:center"><svg class="i"><use href="#pl1"></use></svg></div></div>
+</div><div class="gb"></div></div>
+<p class="note">The system draws this from the media session; we supply two custom actions with 24 dp monochrome icons: Heart (outline / filled) and Add to playlist 1 (swaps to a check when added). Colours here are the system's, tinted from the art.</p></div>
+
+<script>
+document.querySelectorAll('.wave').forEach(w=>{let s='';for(let i=0;i<54;i++){const h=8+Math.round(Math.abs(Math.sin(i*.55)*22+Math.sin(i*1.7)*7));s+=`<i class="${i<16?'p':''}" style="height:${h}px"></i>`}w.innerHTML=s});
+let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const tints=[[40,80,255],[255,185,20]];
+const noise=`url("data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .5 0"/></filter><rect width="100%" height="100%" filter="url(#n)" opacity=".35"/></svg>')}")`;
+document.querySelectorAll('.ph').forEach(p=>{const pair=rnd()<.5?[tints[0],tints[1]]:[tints[1],tints[0]];
+const B=[],S=[],P=[],M=[];const add=(b,s='100% 100%',pos='0 0',m='normal')=>{B.push(b);S.push(s);P.push(pos);M.push(m)};
+add(noise,'180px 180px','0 0','overlay');
+add('repeating-linear-gradient(180deg,rgba(0,0,0,.22) 0 1px,transparent 1px 2px)');
+add('radial-gradient(120% 80% at 50% 50%,rgba(3,4,10,.6) 0%,rgba(3,4,10,0) 70%)');
+for(let k=0;k<3;k++){const c=pair[k%2];const a=(p.classList.contains('pl')&&k===0?.42:.2+rnd()*.16).toFixed(2);const w=Math.round(60+rnd()*70),hh=Math.round(24+rnd()*36);const e=rnd()<.5;const x=Math.round(e?(rnd()<.5?-15+rnd()*30:85+rnd()*30):rnd()*100),y=Math.round(e?rnd()*100:(rnd()<.5?-10+rnd()*25:80+rnd()*30));const dx=(rnd()<.5?-1:1)*(4+Math.round(rnd()*8));
+add(`radial-gradient(${w}% ${hh}% at ${x}% ${y}%,rgba(${c},${a}) 0%,rgba(${c},${(a*.35).toFixed(3)}) 40%,rgba(${c},0) 100%)`);
+add(`radial-gradient(${w}% ${hh}% at ${x}% ${y}%,rgba(${pair[(k+1)%2]},${(a*.35).toFixed(3)}) 0%,rgba(0,0,0,0) 60%)`,'100% 100%',`${dx}px ${-dx/2}px`,'screen')}
+add('linear-gradient(170deg,#070912 0%,#05060c 60%,#040509 100%)');
+p.style.backgroundImage=B.join(',');p.style.backgroundSize=S.join(',');p.style.backgroundPosition=P.join(',');p.style.backgroundRepeat=B.map((b,i)=>i===0||i===1?'repeat':'no-repeat').join(',');p.style.backgroundBlendMode=M.join(',')});
+</script>
+</body></html>
