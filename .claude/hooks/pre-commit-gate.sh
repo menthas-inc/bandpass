@@ -54,6 +54,14 @@ case "$cmd" in
         exit 2
       fi
     fi
+    # The Android app (spec 018) has its own toolchain; run it only when the commit touches it.
+    if git diff --cached --name-only 2>/dev/null | grep -q '^android/'; then
+      echo "pre-commit gate: running the Android unit tests and lint" >&2
+      if ! (cd android && JAVA_HOME="${ANDROID_JAVA_HOME:-/Applications/Android Studio.app/Contents/jbr/Contents/Home}" ./gradlew --console=plain -q testDebugUnitTest lintDebug) >&2; then
+        echo "BLOCKED by pre-commit gate: Android tests or lint failed (QUAL-1)." >&2
+        exit 2
+      fi
+    fi
     ;;
 esac
 exit 0

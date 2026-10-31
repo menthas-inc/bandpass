@@ -9,14 +9,14 @@ Three slices, built in order; each closes with its live pass on the Pixel 9 (QUA
 ## Slice A: listen to the feed
 
 ### Setup
-- [ ] **A0** Replace the spike with the app skeleton in `android/`.
+- [x] **A0** Replace the spike with the app skeleton in `android/`.
   - The `dev.bandpass` package with the shape in the impl-spec: Compose, Navigation, Material 3, Media3 (exoplayer, session), WorkManager, Room, DataStore, androidx.webkit, kotlinx.serialization and Coil, at pinned versions.
   - Release signing with a local keystore (gitignored).
   - `allowBackup="false"` plus `dataExtractionRules`.
   - `.claude/hooks/` pre-commit runs `./gradlew testDebugUnitTest lintDebug` when `android/` changed.
   - Test first: `ManifestTest` (Robolectric; the merged manifest has `allowBackup=false`, no permission outside the impl-spec's list, a launcher activity reading no extras) and `FixturesTest` (the shared fixtures directory resolves and `feed-updates.json` loads).
   - (AC-4, BP-5)
-- [ ] **A1** `ui/theme/Tide.kt` from `design/android/tide/tokens.json`, the fonts as `res/font`, the 24 icons as vector drawables, and the background recipe modifier. Test first: `TideTokensTest` (every colour, size and type value in `Tide.kt` equals `tokens.json`). (item 1, BP-9)
+- [x] **A1** `ui/theme/Tide.kt` from `design/android/tide/tokens.json`, the fonts as `res/font`, the 24 icons as vector drawables, and the background recipe modifier. Test first: `TideTokensTest` (every colour, size and type value in `Tide.kt` equals `tokens.json`). (item 1, BP-9)
 
 ### Engine
 - [ ] **A2** `bandcamp/Engine`.
