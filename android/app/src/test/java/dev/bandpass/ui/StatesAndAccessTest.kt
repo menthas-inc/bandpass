@@ -61,7 +61,8 @@ class StatesAndAccessTest {
 
     @Test fun lapsedAsksForALogin() {
         compose.setContent { LapsedScreen {} }
-        compose.onNodeWithText("Log in to Bandcamp again").assertIsDisplayed()
+        // A first run and a lapsed session share the screen, so the title cannot say "again" (live pass, 2026-10-31).
+        compose.onNodeWithText("Log in to Bandcamp").assertIsDisplayed()
     }
 
     private fun checkControls() {

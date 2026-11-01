@@ -47,7 +47,8 @@ object FeedModel {
     }
 
     /** "Updated 12 min ago" (AC-7). */
-    fun age(refreshedAt: Long, now: Long): String {
+    fun age(refreshedAt: Long, now: Long, refreshing: Boolean = false): String {
+        if (refreshing) return "Refreshing…"
         if (refreshedAt <= 0) return "Not updated yet"
         val min = (now - refreshedAt) / 60_000
         return when {

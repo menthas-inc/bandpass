@@ -258,7 +258,7 @@ fun AlbumScreen(
 data class AdminState(val hour: Int, val day: Int, val pausedUntil: Long, val background: Boolean, val version: String)
 
 @Composable
-fun AdminScreen(s: AdminState, now: Long, onBack: () -> Unit, onReset: () -> Unit, onBackground: (Boolean) -> Unit, onLogOut: () -> Unit) {
+fun AdminScreen(s: AdminState, now: Long, onBack: () -> Unit, onReset: () -> Unit, onBackground: (Boolean) -> Unit, onLogOut: () -> Unit, onPretend429: (() -> Unit)? = null) {
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState())) {
         Row(Modifier.padding(horizontal = 8.dp)) { IconAction(R.drawable.ic_back, "Back", onBack) }
         Text("Settings", style = t("screenTitle"), modifier = pad.semantics { heading() })
@@ -267,6 +267,7 @@ fun AdminScreen(s: AdminState, now: Long, onBack: () -> Unit, onReset: () -> Uni
         Line("Calls today", "${s.day} of 5,000")
         Line("Paused", if (s.pausedUntil > now) "until ${DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(s.pausedUntil))}" else "No")
         Action("Reset pacing", onReset)
+        onPretend429?.let { Action("Pretend Bandcamp said 429", it) }
         Section("Background")
         Row(pad.fillMaxWidth().defaultMinSize(minHeight = sz("minTouch")).toggleable(s.background, role = Role.Switch, onValueChange = onBackground), verticalAlignment = Alignment.CenterVertically) {
             Text("Refresh the feed in the background", style = t("body"), modifier = Modifier.weight(1f))
@@ -291,7 +292,7 @@ fun AdminScreen(s: AdminState, now: Long, onBack: () -> Unit, onReset: () -> Uni
 fun LapsedScreen(onLogIn: () -> Unit) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("Log in to Bandcamp again", style = t("sheetTitle"))
+            Text("Log in to Bandcamp", style = t("sheetTitle"))
             Text("Log in", style = t("body"), color = Tide.onAccent, modifier = Modifier.padding(top = 20.dp).clip(rad("pill")).background(Tide.accent)
                 .clickable(role = Role.Button, onClick = onLogIn).defaultMinSize(minHeight = sz("minTouch")).padding(horizontal = 28.dp, vertical = 12.dp))
         }

@@ -53,6 +53,13 @@ class PacerTest {
         assertEquals(1, starts.size)
     }
 
+    @Test fun theDebugHookPausesLikeA429() = runTest {
+        pacer.pretend429() // S3's test hook, debug builds only (docs/usability/018-android-app.md)
+        val paused = (pacer.call(req, Pace.Press) as Got.Fail).failure as Failure.Paused
+        assertEquals(now + 3 * HOUR, paused.until)
+        assertEquals(0, starts.size)
+    }
+
     @Test fun retryAfterLongerThanThreeHoursWins() = runTest {
         next = { Reply(0, 429, retryAfter = "14400") }
         pacer.call(req, Pace.Background)

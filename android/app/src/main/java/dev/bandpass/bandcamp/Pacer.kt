@@ -83,6 +83,9 @@ class Pacer(
 
     suspend fun reset() = lock.withLock { failures = 0; store.save(PacingState()) }
 
+    /** Usability scenario S3's hook, offered in debug builds only: the pause a 429 would leave. */
+    suspend fun pretend429() = lock.withLock { store.save(store.load().copy(pausedUntil = clock() + PAUSE_MS)) }
+
     companion object {
         const val HOURLY = 2_000
         const val DAILY = 5_000

@@ -46,6 +46,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import dev.bandpass.BuildConfig
 import dev.bandpass.bandcamp.Failure
 import dev.bandpass.bandcamp.Got
 import dev.bandpass.bandcamp.Release
@@ -197,7 +198,7 @@ private fun App() {
                 val mine by db.mine().flow().collectAsState(emptyList())
                 val heardSet = heard.toSet()
                 HomeScreen(
-                    HomeState(FeedModel.age(prefs.refreshedAt, System.currentTimeMillis()), items.count { it.key !in heardSet },
+                    HomeState(FeedModel.age(prefs.refreshedAt, System.currentTimeMillis(), feedStatus == Status.Loading), items.count { it.key !in heardSet },
                         items.take(3).map { TrackRef.artUrl(it.artId, 16) }, mine.count { it.owned }, mine.count { !it.owned }),
                     onFeed = { nav.navigate("feed") },
                     onPlayFeed = { play(feedRefs(items.filter { it.key !in heardSet }), "Playing from your feed", "feed") },
@@ -268,6 +269,7 @@ private fun App() {
                     now = System.currentTimeMillis(),
                     onBack = { nav.popBackStack() },
                     onReset = { scope.launch { Bandpass.pacer(context).reset(); feedStatus = Status.Ready } },
+                    onPretend429 = if (BuildConfig.DEBUG) ({ scope.launch { Bandpass.pacer(context).pretend429(); feedStatus = statusOf(Failure.RateLimited) } }) else null,
                     onBackground = { on -> scope.launch { settings.set { it.copy(background = on) }; FeedSchedule.apply(context, on) } },
                     // Ends the session only; everything kept stays (the person, 2026-10-31).
                     onLogOut = {

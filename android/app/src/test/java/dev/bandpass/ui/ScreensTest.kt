@@ -58,6 +58,12 @@ class ScreensTest {
         assertEquals(top, loaded)
     }
 
+    @Test fun theAgeLineSaysRefreshingWhileARunIsGoing() {
+        // The first fill takes hours; "Not updated yet" read as stuck (live pass, 2026-10-31).
+        assertEquals("Refreshing…", FeedModel.age(0, 1_000, refreshing = true))
+        assertEquals("Not updated yet", FeedModel.age(0, 1_000))
+    }
+
     @Test fun homeShowsCountsAndTheGearOpensSettings() {
         var admin = false
         compose.setContent { HomeScreen(HomeState("Updated 12 min ago", 14, emptyList(), owned = 1646, wished = 214), {}, {}, { admin = true }) }
