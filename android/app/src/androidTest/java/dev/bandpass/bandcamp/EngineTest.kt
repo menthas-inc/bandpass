@@ -26,4 +26,11 @@ class EngineTest {
         val r = engine.call(Request(path = "/api/fan/2/collection_summary?q=\"); alert(1); (\""))
         assertTrue("the call came back, so the script parsed: ${r.status}", r.status > 0)
     }
+
+    @Test fun aReplyThatNeverComesTimesOut(): Unit = runBlocking {
+        // The page answers in well over a millisecond, so a 1 ms limit is a reply that never comes.
+        val r = engine.call(Request(path = "/api/fan/2/collection_summary"), timeoutMs = 1)
+        assertEquals(0, r.status)
+        assertEquals(200, engine.call(Request(path = "/api/fan/2/collection_summary")).status) // and the engine still works
+    }
 }

@@ -18,4 +18,7 @@ object LoginRules {
 
     /** A Bandcamp page that is not the login page: the session is worth checking. */
     fun mayBeDone(url: Uri) = url.scheme == "https" && url.host == "bandcamp.com" && !(url.path ?: "").startsWith("/login")
+
+    /** Feature spec item 2: a first open shows Bandcamp's login page itself; a lapse later shows "Log in to Bandcamp again". */
+    fun openAtOnce(lapsed: Boolean, everRefreshed: Boolean) = lapsed && !everRefreshed
 }

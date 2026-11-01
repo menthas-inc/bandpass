@@ -19,7 +19,7 @@ Three slices, built in order; each closes with its live pass on the Pixel 9 (QUA
 - [x] **A1** `ui/theme/Tide.kt` from `design/android/tide/tokens.json`, the fonts as `res/font`, the 24 icons as vector drawables, and the background recipe modifier. Test first: `TideTokensTest` (every colour, size and type value in `Tide.kt` equals `tokens.json`). (item 1, BP-9)
 
 ### Engine
-- [x] **A2** `bandcamp/Engine`. Passed on the Pixel 9 2026-10-31 (round trip from a background thread, a hostile string as data); the iframe and origin drop is `BridgeTest` on the JVM. Not done: an instrumented 15 s timeout test, and the cold-start measurement, taken in the live pass (A18).
+- [x] **A2** `bandcamp/Engine`. Passed on the Pixel 9 2026-10-31 (round trip from a background thread, a hostile string as data); the iframe and origin drop is `BridgeTest` on the JVM. The timeout test (`aReplyThatNeverComesTimesOut`) is written but not yet run on the phone; the cold-start measurement is still to take, both with A18.
   - The parked web view, the bridge script, and the listener with its origin and main-frame checks.
   - one JSON string literal for every request; the once-per-page guard; `CookieManager.flush()` on every page load and pause.
   - The web view settings and the navigation rules.

@@ -42,12 +42,15 @@ class Engine private constructor(private val app: Context) : Caller {
     private val pending = ConcurrentHashMap<Long, CompletableDeferred<Reply>>()
     private val ids = AtomicLong()
 
-    override suspend fun call(request: Request): Reply {
+    override suspend fun call(request: Request): Reply = call(request, TIMEOUT_MS)
+
+    /** [timeoutMs] is for the on-device test of a reply that never comes. */
+    suspend fun call(request: Request, timeoutMs: Long): Reply {
         if (request.resolve) return withContext(Dispatchers.IO) { StreamRedirect.resolve(request.path) }
         val id = ids.incrementAndGet()
         val answer = CompletableDeferred<Reply>().also { pending[id] = it }
         return try {
-            withTimeout(TIMEOUT_MS) {
+            withTimeout(timeoutMs) {
                 withContext(Dispatchers.Main.immediate) { idle?.cancel(); ensureWeb() }
                 ready.await()
                 withContext(Dispatchers.Main.immediate) { web!!.evaluateJavascript(Bridge.callScript(id, request), null) }

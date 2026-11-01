@@ -292,7 +292,7 @@ fun AdminScreen(s: AdminState, now: Long, onBack: () -> Unit, onReset: () -> Uni
 fun LapsedScreen(onLogIn: () -> Unit) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("Log in to Bandcamp", style = t("sheetTitle"))
+            Text("Log in to Bandcamp again", style = t("sheetTitle"))
             Text("Log in", style = t("body"), color = Tide.onAccent, modifier = Modifier.padding(top = 20.dp).clip(rad("pill")).background(Tide.accent)
                 .clickable(role = Role.Button, onClick = onLogIn).defaultMinSize(minHeight = sz("minTouch")).padding(horizontal = 28.dp, vertical = 12.dp))
         }

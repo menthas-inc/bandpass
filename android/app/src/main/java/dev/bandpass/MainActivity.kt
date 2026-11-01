@@ -60,6 +60,7 @@ import dev.bandpass.play.PlaybackService
 import dev.bandpass.play.Playing
 import dev.bandpass.play.TrackRef
 import dev.bandpass.session.LoginActivity
+import dev.bandpass.session.LoginRules
 import dev.bandpass.session.Session
 import dev.bandpass.ui.AdminScreen
 import dev.bandpass.ui.AdminState
@@ -189,6 +190,12 @@ private fun App() {
     }
 
     Box(Modifier.fillMaxSize().tideBackground(seed = route?.destination?.route.hashCode(), artGlow = expanded)) {
+        var loginOpened by rememberSaveable { mutableStateOf(false) }
+        LaunchedEffect(session) {
+            if (!loginOpened && LoginRules.openAtOnce(session == Session.State.Lapsed, settings.prefs.first().refreshedAt > 0)) {
+                loginOpened = true; login.launch(Intent(context, LoginActivity::class.java))
+            }
+        }
         if (session == Session.State.Lapsed) {
             LapsedScreen { login.launch(Intent(context, LoginActivity::class.java)) }
         } else NavHost(nav, startDestination = "home") {

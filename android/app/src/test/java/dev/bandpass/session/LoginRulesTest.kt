@@ -11,6 +11,13 @@ import org.robolectric.RobolectricTestRunner
 class LoginRulesTest {
     private fun d(url: String) = LoginRules.decide(Uri.parse(url))
 
+    @Test fun aFirstOpenGoesStraightToTheLoginPage() {
+        // Feature spec item 2: the login page itself on first open, "again" only once a session has lapsed (live pass, 2026-10-31).
+        assertEquals(true, LoginRules.openAtOnce(lapsed = true, everRefreshed = false))
+        assertEquals(false, LoginRules.openAtOnce(lapsed = true, everRefreshed = true))
+        assertEquals(false, LoginRules.openAtOnce(lapsed = false, everRefreshed = false))
+    }
+
     @Test fun bandcampStaysIn() {
         assertEquals(LoginRules.Go.Stay, d("https://bandcamp.com/login"))
         assertEquals(LoginRules.Go.Stay, d("https://bandcamp.com/someone/feed"))
