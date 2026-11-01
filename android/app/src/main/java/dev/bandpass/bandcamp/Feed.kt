@@ -17,7 +17,10 @@ data class Story(
 /** A buyer shown on a story: fan id and photo id; names stay in the adapter. */
 data class Thumb(val fanId: Long, val imageId: Long)
 
-data class FeedPage(val stories: List<Story>, val oldest: Long, val newest: Long, val end: Boolean, val thumbs: Map<String, List<Thumb>>)
+/** A story's own fan, named for Who bought (018 B3): name and photo id, nothing else from `fan_info`. */
+data class FanInfo(val name: String, val imageId: Long)
+
+data class FeedPage(val stories: List<Story>, val oldest: Long, val newest: Long, val end: Boolean, val thumbs: Map<String, List<Thumb>>, val fans: Map<Long, FanInfo> = emptyMap())
 
 /** `POST /fan_dash_feed_updates`: one page of the person's feed, older than a date (research/feed/FEED_REFERENCE.md). */
 object Feed {
@@ -33,7 +36,8 @@ object Feed {
     @Suppress("PropertyName") @Serializable private class RawStories(val entries: List<JsonElement>, val oldest_story_date: Long, val newest_story_date: Long)
     @Suppress("PropertyName") @Serializable private class RawThumb(val fan_id: Long, val image_id: Long? = null)
     @Serializable private class RawCollectors(val thumbs: List<JsonElement>? = null)
-    @Suppress("PropertyName") @Serializable private class Raw(val ok: Boolean, val stories: RawStories, val story_collectors: JsonObject? = null)
+    @Suppress("PropertyName") @Serializable private class RawFan(val fan_id: Long, val name: String? = null, val image_id: Long? = null)
+    @Suppress("PropertyName") @Serializable private class Raw(val ok: Boolean, val stories: RawStories, val story_collectors: JsonObject? = null, val fan_info: JsonObject? = null)
 
     fun parse(body: String): Got<FeedPage> = decode(body, Raw.serializer()).then { raw ->
         if (!raw.ok) return@then Got.Fail(Failure.Shape)
@@ -45,7 +49,9 @@ object Feed {
                 .map { Thumb(it.fan_id, it.image_id?.takeIf { id -> id > 0 } ?: 0) }
             key to list
         }.toMap()
-        Got.Ok(FeedPage(stories, raw.stories.oldest_story_date, raw.stories.newest_story_date, raw.stories.entries.isEmpty(), thumbs))
+        val fans = raw.fan_info.orEmpty().values.mapNotNull { runCatching { lenient.decodeFromJsonElement(RawFan.serializer(), it) }.getOrNull() }
+            .filter { it.fan_id > 0 }.associate { it.fan_id to FanInfo(it.name.orEmpty().take(200), it.image_id?.takeIf { id -> id > 0 } ?: 0) }
+        Got.Ok(FeedPage(stories, raw.stories.oldest_story_date, raw.stories.newest_story_date, raw.stories.entries.isEmpty(), thumbs, fans))
     }
 
     private fun story(e: RawEntry): Story? {

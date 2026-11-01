@@ -53,6 +53,15 @@ import dev.bandpass.bandcamp.Release
 import dev.bandpass.bandcamp.Releases
 import dev.bandpass.data.FeedItem
 import dev.bandpass.data.FeedStore
+import dev.bandpass.data.RefreshResult
+import dev.bandpass.feed.Facts
+import dev.bandpass.feed.Order
+import dev.bandpass.feed.Range
+import dev.bandpass.feed.Selection
+import dev.bandpass.ui.Walk
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.withContext
 import dev.bandpass.data.Prefs
 import dev.bandpass.data.ReleaseRow
 import dev.bandpass.play.Hearts
@@ -152,6 +161,16 @@ private fun App() {
     val login = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { feedStatus = Status.Ready }
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
+    // A range walk or a Rebuild: one at a time, Stop cancels it, and what landed stays (AC-10).
+    var walk by remember { mutableStateOf<Walk?>(null) }
+    var walkJob by remember { mutableStateOf<Job?>(null) }
+    fun startWalk(block: suspend (progress: (Long, Long) -> Unit) -> RefreshResult) {
+        walkJob?.cancel()
+        walkJob = scope.launch {
+            try { feedStatus = statusOf(block { done, of -> walk = Walk(done / 86_400, maxOf(1, of / 86_400)) }.failure) } finally { walk = null }
+        }
+    }
+
     suspend fun refresh(pressed: Boolean) {
         feedStatus = Status.Loading
         feedStatus = statusOf(refreshFeed(context, if (pressed) Bandpass.press(context) else Bandpass.background(context)).failure)
@@ -217,19 +236,48 @@ private fun App() {
                 val runs by db.feed().runsFlow().collectAsState(emptyList())
                 val heard by db.play().heardFlow().collectAsState(emptyList())
                 val following by settings.following.collectAsState(emptySet())
-                val view = FeedModel.view(items, runs, heard.toSet(), following, prefs)
+                val selection by settings.selection.collectAsState(Selection())
+                val mine by db.mine().flow().collectAsState(emptyList())
+                val buyerRows by db.cache().buyersFlow().collectAsState(emptyList())
+                val fans by db.feed().fansFlow().collectAsState(emptyList())
+                // Release dates only for the release-date order: one decode per held release, off the main thread.
+                val releaseDates by produceState(emptyMap<String, Long>(), selection.order, items.size) {
+                    if (selection.order == Order.Released) value = withContext(Dispatchers.Default) { FeedModel.releaseDates(db.cache().releases()) }
+                }
+                val facts = remember(mine, heard, following, buyerRows, releaseDates) {
+                    Facts(System.currentTimeMillis() / 1000, owned = mine.filter { it.owned }.map { it.key }.toSet(), heard = heard.toSet(), followedFans = following,
+                        buyers = buyerRows.associate { b -> b.key to b.fanIds.split(',').mapNotNull(String::toLongOrNull) }, releaseDates = releaseDates)
+                }
+                val playingKey = player?.ref?.releaseKey
+                val view = remember(items, runs, selection, facts, playingKey) { FeedModel.view(items, runs, selection, facts.copy(playing = playingKey)) }
                 val rows = view.entries.filterIsInstance<FeedEntry.Row>().map { it.item }
+                fun fanId() = (Session.current.value as? Session.State.In)?.fanId
                 FeedScreen(
-                    FeedState(view, FeedModel.age(prefs.refreshedAt, System.currentTimeMillis()), feedStatus, prefs.unheardOnly, prefs.albumsOnly),
+                    FeedState(view, FeedModel.age(prefs.refreshedAt, System.currentTimeMillis()), feedStatus, selection,
+                        fanNames = fans.associate { it.fanId to it.name }, fanImages = fans.associate { it.fanId to it.imageId }, walk = walk),
                     heart = { e -> heartOf(e.item.key, e.item.type, e.item.itemId, e.item.bandId, e.item.title)() },
-                    playing = player?.ref?.releaseKey, starting = starting,
+                    playing = playingKey, starting = starting,
                     onBack = { nav.popBackStack() }, onRefresh = { scope.launch { refresh(pressed = true) } },
-                    onUnheard = { scope.launch { settings.set { it.copy(unheardOnly = !it.unheardOnly) } } },
-                    onAlbums = { scope.launch { settings.set { it.copy(albumsOnly = !it.albumsOnly) } } },
+                    onSelect = { f ->
+                        val next = f(selection)
+                        scope.launch { settings.selection(next) }
+                        // A range reaching past what is held walks back at the background pace (AC-10); the store says when it is held already.
+                        val fan = fanId()
+                        if (fan != null && next.range != selection.range && next.range != Range.All) startWalk { p ->
+                            FeedStore(db).reach(Bandpass.background(context), fan, System.currentTimeMillis() / 1000 - next.range.seconds, progress = p)
+                        }
+                    },
+                    onRebuild = {
+                        val fan = fanId() ?: return@FeedScreen
+                        val now = System.currentTimeMillis() / 1000
+                        val floor = if (selection.range == Range.All) runs.lastOrNull()?.oldest ?: (now - 30 * 86_400L) else now - selection.range.seconds
+                        startWalk { p -> FeedStore(db).rebuild(Bandpass.background(context), fan, floor, progress = p) }
+                    },
+                    onStop = { walkJob?.cancel() },
                     onOpen = { e -> nav.navigate("album/${e.item.type}/${e.item.itemId}/${e.item.bandId}?track=${e.item.featuredTrackId}") },
                     onPlay = { e -> play(feedRefs(rows.dropWhile { it.key != e.item.key }), "Playing from your feed", e.item.key) },
                     onLoad = { run -> scope.launch {
-                        val fan = (Session.current.value as? Session.State.In)?.fanId ?: return@launch
+                        val fan = fanId() ?: return@launch
                         feedStatus = statusOf(FeedStore(db).load(Bandpass.press(context), fan, run).failure)
                     } },
                 )

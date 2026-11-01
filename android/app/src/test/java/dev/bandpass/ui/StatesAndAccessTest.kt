@@ -10,7 +10,6 @@ import androidx.compose.ui.unit.dp
 import dev.bandpass.bandcamp.Release
 import dev.bandpass.bandcamp.ReleaseTrack
 import dev.bandpass.data.FeedItem
-import dev.bandpass.data.Prefs
 import dev.bandpass.play.TrackRef
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -28,9 +27,9 @@ class StatesAndAccessTest {
     @get:Rule val compose = createComposeRule()
     private val items = listOf(FeedItem("a1", "a", 1, 7, 1, "Colourgrade", "Tirzah", 0, 0, 0.0, "", true, false, 3, 10, 100, "nr", "", ""))
     private fun feed(status: Status, items: List<FeedItem> = this.items) =
-        FeedState(FeedModel.view(items, emptyList(), emptySet(), emptySet(), Prefs()), "Updated 1 min ago", status, false, false)
+        FeedState(FeedModel.view(items, emptyList(), dev.bandpass.feed.Selection(), dev.bandpass.feed.Facts(0)), "Updated 1 min ago", status, dev.bandpass.feed.Selection())
     @Composable private fun Feed(s: FeedState) = FeedScreen(s, heart = { Heart(dev.bandpass.play.Hearts.State.Off, it.item.title, {}) }, playing = null, starting = null,
-        onBack = {}, onRefresh = {}, onUnheard = {}, onAlbums = {}, onOpen = {}, onPlay = {}, onLoad = {})
+        onBack = {}, onRefresh = {}, onSelect = {}, onRebuild = {}, onStop = {}, onOpen = {}, onPlay = {}, onLoad = {})
 
     @Test fun feedFailedKeepsTheDataAndOffersRetry() {
         compose.setContent { Feed(feed(Status.Failed)) }

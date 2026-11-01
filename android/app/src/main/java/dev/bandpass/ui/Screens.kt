@@ -55,11 +55,11 @@ import java.text.DateFormat
 import java.util.Calendar
 import java.util.Date
 
-private val pad = Modifier.padding(horizontal = sz("screenPad"))
+internal val pad = Modifier.padding(horizontal = sz("screenPad"))
 
 /** Room under the floating mini player and the navigation bar, so the last row is never covered. */
 @Composable
-private fun bottomRoom() = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + sz("miniPlayer") + 24.dp)
+internal fun bottomRoom() = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + sz("miniPlayer") + 24.dp)
 
 // ---- Home (frame 01) ----
 
@@ -116,78 +116,6 @@ private fun CountTile(icon: Int, name: String, count: Int, modifier: Modifier) {
         Icon(painterResource(icon), null, tint = Tide.textMuted)
         Text(name, style = t("rowTitle"), modifier = Modifier.padding(top = 24.dp))
         Text("%,d".format(count), style = t("count"), color = Tide.textMuted)
-    }
-}
-
-// ---- Feed (frame 05) ----
-
-data class FeedState(val view: FeedView, val age: String, val status: Status, val unheardOnly: Boolean, val albumsOnly: Boolean)
-
-@Composable
-fun FeedScreen(
-    s: FeedState, heart: @Composable (FeedEntry.Row) -> Unit, playing: String?, starting: String?,
-    onBack: () -> Unit, onRefresh: () -> Unit, onUnheard: () -> Unit, onAlbums: () -> Unit,
-    onOpen: (FeedEntry.Row) -> Unit, onPlay: (FeedEntry.Row) -> Unit, onLoad: (FeedRun) -> Unit,
-) {
-    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = bottomRoom()) {
-        item {
-            Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconAction(R.drawable.ic_back, "Back", onBack)
-                Spacer(Modifier.weight(1f))
-                Text(s.age, style = t("secondary"), color = Tide.textMuted)
-                IconAction(R.drawable.ic_refresh, "Refresh the feed", onRefresh)
-            }
-            Text("Feed", style = t("screenTitle"), modifier = pad.semantics { heading() })
-        }
-        item {
-            LazyRow(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item { Chip("Unheard only", s.view.unheardCount, s.unheardOnly, onUnheard) }
-                item { Chip("Albums only", s.view.albumsCount, s.albumsOnly, onAlbums) }
-            }
-            Text("${s.view.shown} of ${s.view.total} stories", style = t("caption"), color = Tide.textMuted, modifier = pad)
-        }
-        item { StatusLine(s.status) { onRefresh() } }
-        if (s.view.total == 0 && s.status == Status.Loading) item { Placeholder("Reading your feed…") }
-        else if (s.view.total == 0) item { Placeholder("Nothing in your feed yet", "Refresh", onRefresh) }
-        else if (s.view.shown == 0) item { Placeholder("Nothing left under these filters", "Clear filters") { if (s.unheardOnly) onUnheard(); if (s.albumsOnly) onAlbums() } }
-        items(s.view.entries, key = { when (it) { is FeedEntry.Row -> it.item.key; is FeedEntry.Gap -> "gap${it.run.id}" } }) { e ->
-            when (e) {
-                is FeedEntry.Gap -> Text("Older stories not loaded · Load", style = t("secondary"), color = Tide.accent,
-                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = sz("minTouch")).clickable(role = Role.Button) { onLoad(e.run) }.padding(horizontal = 20.dp, vertical = 14.dp))
-                is FeedEntry.Row -> FeedRowView(e, heart, playing == e.item.key, starting == e.item.key, onOpen, onPlay)
-            }
-        }
-    }
-}
-
-@Composable
-private fun Chip(name: String, count: Int, on: Boolean, onClick: () -> Unit) {
-    Row(Modifier.defaultMinSize(minHeight = sz("minTouch")).clickable(role = Role.Switch, onClick = onClick).semantics { selected = on; stateDescription = if (on) "On" else "Off" },
-        verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.height(sz("chipVisual")).clip(rad("chip")).background(if (on) Tide.text else Tide.surface1)
-            .then(if (on) Modifier else Modifier.border(1.dp, Tide.outline, rad("chip"))).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(name, style = t("chip"), color = if (on) Tide.baseMid else Tide.text)
-            Text(" $count", style = t("count"), color = if (on) Tide.baseMid else Tide.textMuted)
-        }
-    }
-}
-
-@Composable
-private fun FeedRowView(e: FeedEntry.Row, heart: @Composable (FeedEntry.Row) -> Unit, isPlaying: Boolean, isStarting: Boolean, onOpen: (FeedEntry.Row) -> Unit, onPlay: (FeedEntry.Row) -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { onOpen(e) }.padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Art(TrackRef.artUrl(e.item.artId, 16), "artRow", sz("artRow"))
-        Column(Modifier.weight(1f).padding(start = 14.dp)) {
-            Text(e.item.title, style = t("rowTitle"), color = if (isPlaying) Tide.accent else Tide.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(e.item.artist, style = t("secondary"), color = Tide.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
-                e.line.avatars.forEach { a -> Art(a, "chip", 18.dp) }
-                Text(e.line.text, style = t("caption"), color = Tide.textMuted, maxLines = 2, modifier = Modifier.padding(start = if (e.line.avatars.isEmpty()) 0.dp else 4.dp))
-            }
-        }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            heart(e)
-            PlayButton(isPlaying, isStarting, e.item.title, { onPlay(e) })
-        }
     }
 }
 

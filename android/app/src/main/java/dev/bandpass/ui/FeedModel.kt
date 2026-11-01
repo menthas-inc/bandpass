@@ -1,8 +1,16 @@
 package dev.bandpass.ui
 
+import dev.bandpass.bandcamp.Release
 import dev.bandpass.data.FeedItem
+import dev.bandpass.data.ReleaseRow
+import kotlinx.serialization.json.Json
 import dev.bandpass.data.FeedRun
-import dev.bandpass.data.Prefs
+import dev.bandpass.feed.Counts
+import dev.bandpass.feed.Facts
+import dev.bandpass.feed.FanRow
+import dev.bandpass.feed.Order
+import dev.bandpass.feed.Ranking
+import dev.bandpass.feed.Selection
 
 /** A feed row's story line (feature spec item 4): a new release, or buyers with the fans the person follows first. */
 data class StoryLine(val newRelease: Boolean, val avatars: List<String>, val supporters: Int, val youFollow: Int) {
@@ -19,8 +27,8 @@ sealed interface FeedEntry {
     data class Gap(val run: FeedRun) : FeedEntry
 }
 
-/** The feed as the screen draws it: filters applied, gaps placed, counts for the chips and the result line. */
-data class FeedView(val entries: List<FeedEntry>, val shown: Int, val total: Int, val unheardCount: Int, val albumsCount: Int)
+/** The feed as the screen draws it: ranked, gaps placed, counts for the chips, Who bought and the result line. */
+data class FeedView(val entries: List<FeedEntry>, val shown: Int, val total: Int, val counts: Counts, val fans: List<FanRow>, val otherFans: Int, val otherCount: Int)
 
 object FeedModel {
     fun avatar(imageId: Long) = if (imageId > 0) "https://f4.bcbits.com/img/${imageId.toString().padStart(10, '0')}_42.jpg" else null
@@ -34,17 +42,23 @@ object FeedModel {
         return StoryLine(newRelease = "nr" in item.kinds.split(',') && fans.isEmpty(), avatars = ordered, supporters = supporters, youFollow = fans.count { it in following })
     }
 
-    fun view(items: List<FeedItem>, runs: List<FeedRun>, heard: Set<String>, following: Set<Long>, prefs: Prefs): FeedView {
-        fun keep(i: FeedItem) = (!prefs.unheardOnly || i.key !in heard) && (!prefs.albumsOnly || i.type == "a")
-        val kept = items.filter(::keep)
+    fun view(items: List<FeedItem>, runs: List<FeedRun>, sel: Selection, facts: Facts): FeedView {
+        val r = Ranking.rank(items, sel, facts)
         val entries = mutableListOf<FeedEntry>()
-        val gaps = runs.dropLast(1).toMutableList() // a gap sits below every run but the oldest
-        for (i in kept) {
+        // A gap sits below every run but the oldest, and only where rows are in story order, newest first.
+        val gaps = if (sel.order == Order.Newest && !sel.reversed) runs.dropLast(1).toMutableList() else mutableListOf()
+        for (i in r.items) {
             while (gaps.isNotEmpty() && i.newestStoryDate < gaps.first().oldest) entries += FeedEntry.Gap(gaps.removeAt(0))
-            entries += FeedEntry.Row(i, line(i, following), i.key in heard)
+            entries += FeedEntry.Row(i, line(i, facts.followedFans), i.key in facts.heard)
         }
-        return FeedView(entries, kept.size, items.size, items.count { it.key !in heard }, items.count { it.type == "a" })
+        return FeedView(entries, r.items.size, r.total, r.counts, r.fans, r.otherFans, r.otherCount)
     }
+
+    // shortcut: decodes every held release for the release-date order; upgrade to a column if 20,000 rows make the order slow to show.
+    fun releaseDates(rows: List<ReleaseRow>): Map<String, Long> = rows.mapNotNull { r ->
+        runCatching { json.decodeFromString(Release.serializer(), r.projection).releaseDate }.getOrNull()?.takeIf { it > 0 }?.let { r.key to it }
+    }.toMap()
+    private val json = Json { ignoreUnknownKeys = true }
 
     /** "Updated 12 min ago" (AC-7). */
     fun age(refreshedAt: Long, now: Long, refreshing: Boolean = false): String {

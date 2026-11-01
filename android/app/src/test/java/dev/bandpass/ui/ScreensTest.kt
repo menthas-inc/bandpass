@@ -5,11 +5,19 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import dev.bandpass.bandcamp.Release
 import dev.bandpass.bandcamp.ReleaseTrack
 import dev.bandpass.data.FeedItem
 import dev.bandpass.data.FeedRun
-import dev.bandpass.data.Prefs
+import dev.bandpass.feed.Facts
+import dev.bandpass.feed.Order
+import dev.bandpass.feed.Range
+import dev.bandpass.feed.Selection
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -19,10 +27,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-private fun item(key: String, date: Long, fans: String = "", thumbs: String = "", kinds: String = "fp", supporters: Int = 0) = FeedItem(
+private fun item(key: String, date: Long, fans: String = "", thumbs: String = "", kinds: String = "fp", supporters: Int = 0, storyFans: String = "") = FeedItem(
     key = key, type = key.take(1), itemId = key.drop(1).toLong(), bandId = 7, albumId = 0, title = "T$key", artist = "A", artId = 0,
     featuredTrackId = 0, price = 0.0, currency = "", purchasable = true, preorder = false, supporters = supporters, streamableTracks = 1,
-    newestStoryDate = date, kinds = kinds, fans = fans, thumbs = thumbs,
+    newestStoryDate = date, kinds = kinds, fans = fans, thumbs = thumbs, storyFans = storyFans,
 )
 
 @RunWith(RobolectricTestRunner::class)
@@ -40,22 +48,91 @@ class ScreensTest {
 
     @Test fun unheardOnlyHidesAnItemWithAHeardTrackAndAlbumsOnlyHidesTracks() {
         val items = listOf(item("a1", 30), item("t2", 20), item("a3", 10))
-        assertEquals(2, FeedModel.view(items, emptyList(), heard = setOf("a1"), emptySet(), Prefs(unheardOnly = true)).shown)
-        assertEquals(2, FeedModel.view(items, emptyList(), emptySet(), emptySet(), Prefs(albumsOnly = true)).shown)
-        assertEquals(2, FeedModel.view(items, emptyList(), heard = setOf("a1"), emptySet(), Prefs()).unheardCount)
+        assertEquals(2, FeedModel.view(items, emptyList(), Selection(unheardOnly = true), Facts(0, heard = setOf("a1"))).shown)
+        assertEquals(2, FeedModel.view(items, emptyList(), Selection(albumsOnly = true), Facts(0)).shown)
+        assertEquals(2, FeedModel.view(items, emptyList(), Selection(), Facts(0, heard = setOf("a1"))).counts.unheard)
     }
 
     @Test fun theGapLineSitsBetweenRunsAndLoadsTheOneAbove() {
         val top = FeedRun(1, newest = 40, oldest = 25); val old = FeedRun(2, newest = 12, oldest = 5)
-        val view = FeedModel.view(listOf(item("a1", 30), item("a2", 10)), listOf(top, old), emptySet(), emptySet(), Prefs())
+        val view = FeedModel.view(listOf(item("a1", 30), item("a2", 10)), listOf(top, old), Selection(), Facts(0))
         assertEquals(listOf("Row", "Gap", "Row"), view.entries.map { it::class.simpleName })
+        // Another order has no place for a gap: the rows are no longer in story order.
+        assertEquals(listOf("Row", "Row"), FeedModel.view(listOf(item("a1", 30), item("a2", 10)), listOf(top, old), Selection(order = Order.Supporters), Facts(0)).entries.map { it::class.simpleName })
         var loaded: FeedRun? = null
         compose.setContent {
-            FeedScreen(FeedState(view, "Updated 3 min ago", Status.Ready, false, false), heart = {}, playing = null, starting = null,
-                onBack = {}, onRefresh = {}, onUnheard = {}, onAlbums = {}, onOpen = {}, onPlay = {}, onLoad = { loaded = it })
+            FeedScreen(FeedState(view, "Updated 3 min ago", Status.Ready, Selection()), heart = {}, playing = null, starting = null,
+                onBack = {}, onRefresh = {}, onSelect = {}, onRebuild = {}, onStop = {}, onOpen = {}, onPlay = {}, onLoad = { loaded = it })
         }
         compose.onNodeWithText("Older stories not loaded · Load").performClick()
         assertEquals(top, loaded)
+    }
+
+    // ---- Slice B: the feed's controls and sheet (frames 05, 06; AC-9 to AC-11) ----
+
+    private val feedItems = listOf(
+        item("t1", 300, storyFans = "5", supporters = 2), item("a2", 200, kinds = "nr", supporters = 9), item("a3", 100, storyFans = "5,6", supporters = 4),
+    )
+    private fun feedScreen(start: Selection = Selection(), walk: Walk? = null, onRebuild: () -> Unit = {}, onStop: () -> Unit = {}): () -> Selection {
+        var current = start
+        compose.setContent {
+            var sel by remember { mutableStateOf(start) }
+            val view = FeedModel.view(feedItems, emptyList(), sel, Facts(0, owned = setOf("a2")))
+            FeedScreen(FeedState(view, "Updated 3 min ago", Status.Ready, sel, fanNames = mapOf(5L to "Mina Park", 6L to "Ola Berg"), walk = walk),
+                heart = {}, playing = null, starting = null, onBack = {}, onRefresh = {},
+                onSelect = { f -> sel = f(sel); current = sel }, onRebuild = onRebuild, onStop = onStop, onOpen = {}, onPlay = {}, onLoad = {})
+        }
+        return { current }
+    }
+
+    @Test fun theChipsToggleFiltersInPlaceWithWhatEachAloneKeeps() {
+        val sel = feedScreen()
+        compose.onNodeWithText("3 of 3 stories").assertIsDisplayed()
+        compose.onNodeWithText("Not owned 2").performClick()
+        assertTrue(sel().notOwned)
+        compose.onNodeWithText("2 of 3 stories").assertIsDisplayed()
+        compose.onNodeWithText("Albums only 2").performScrollTo().performClick()
+        compose.onNodeWithText("1 of 3 stories").assertIsDisplayed()
+    }
+
+    @Test fun theOrderButtonOpensTheSheetAndTheChosenOrderPressedAgainReverses() {
+        val sel = feedScreen()
+        compose.onNodeWithContentDescription("Order: Newest first. Sort and filter").performClick()
+        compose.onNodeWithText("Supporters").performClick()
+        assertEquals(Order.Supporters, sel().order)
+        compose.onNodeWithText("Supporters").performClick()
+        assertTrue(sel().reversed)
+        compose.onNodeWithContentDescription("Supporters, fewest first, chosen").assertIsDisplayed()
+    }
+
+    @Test fun whoBoughtNamesTheFansWithCountsAndNoneTurnsThemAllOff() {
+        val sel = feedScreen()
+        compose.onNodeWithContentDescription("Order: Newest first. Sort and filter").performClick()
+        compose.onNodeWithText("Mina Park").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Ola Berg").performScrollTo().performClick()
+        assertEquals(setOf(6L), sel().fansOff)
+        compose.onNodeWithContentDescription("Hide every fan").performScrollTo().performClick()
+        assertEquals(setOf(5L, 6L), sel().fansOff)
+        compose.onNodeWithContentDescription("Show every fan").performScrollTo().performClick()
+        assertTrue(sel().fansOff.isEmpty())
+    }
+
+    @Test fun theRangeChangesInPlaceAndAWalkShowsProgressWithStop() {
+        var stopped = false
+        val sel = feedScreen(walk = Walk(done = 3, of = 45), onStop = { stopped = true })
+        compose.onNodeWithText("7d").performClick()
+        assertEquals(Range.Week, sel().range)
+        compose.onNodeWithText("Reading back · 3 of 45 days").assertIsDisplayed()
+        compose.onNodeWithText("Stop").performClick()
+        assertTrue(stopped)
+    }
+
+    @Test fun rebuildIsInTheSheet() {
+        var rebuilt = false
+        feedScreen(onRebuild = { rebuilt = true })
+        compose.onNodeWithContentDescription("Order: Newest first. Sort and filter").performClick()
+        compose.onNodeWithText("Rebuild feed").performClick()
+        assertTrue(rebuilt)
     }
 
     @Test fun theAgeLineSaysRefreshingWhileARunIsGoing() {

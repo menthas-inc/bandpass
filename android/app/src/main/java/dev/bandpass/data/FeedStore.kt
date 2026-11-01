@@ -8,7 +8,9 @@ import dev.bandpass.bandcamp.FeedPage
 import dev.bandpass.bandcamp.Got
 import dev.bandpass.bandcamp.Releases
 import dev.bandpass.bandcamp.Story
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
@@ -49,33 +51,72 @@ class FeedStore(private val db: Db, private val clock: () -> Long = System::curr
         if (r.failure != null && r.failure != Failure.Spent) r else RefreshResult(enrich(budget.call), r.added).also { trim() }
     }
 
-    private suspend fun walk(call: Call, fanId: Long, olderThan: Long, above: FeedRun?, below: FeedRun?, floor: Long?): RefreshResult {
+    /** The range reaching past what is held (AC-10): back from the oldest held run to [until], at the pace [call] keeps. */
+    suspend fun reach(call: Call, fanId: Long, until: Long, cap: Int = PERSON_CAP, progress: (done: Long, of: Long) -> Unit = { _, _ -> }): RefreshResult = locked {
+        val budget = Budget(call, cap)
+        val lowest = feed.runs().lastOrNull()
+        if (lowest != null && lowest.oldest <= until) return@locked RefreshResult()
+        val r = walk(budget.call, fanId, olderThan = lowest?.oldest ?: (clock() / 1000), above = lowest, below = null, floor = until, progress = progress)
+        if (r.failure != null && r.failure != Failure.Spent) r else RefreshResult(enrich(budget.call), r.added).also { trim() }
+    }
+
+    /** Rebuild feed (AC-10): read again from the newest page down to [floor]; held stories change nothing, missing ones land. */
+    suspend fun rebuild(call: Call, fanId: Long, floor: Long, cap: Int = PERSON_CAP, progress: (done: Long, of: Long) -> Unit = { _, _ -> }): RefreshResult = locked {
+        val budget = Budget(call, cap)
+        val r = walk(budget.call, fanId, olderThan = clock() / 1000, above = null, below = null, floor = floor, progress = progress)
+        if (r.failure != null && r.failure != Failure.Spent) r else RefreshResult(enrich(budget.call), r.added).also { trim() }
+    }
+
+    private suspend fun walk(
+        call: Call, fanId: Long, olderThan: Long, above: FeedRun?, below: FeedRun?, floor: Long?,
+        progress: (done: Long, of: Long) -> Unit = { _, _ -> },
+    ): RefreshResult {
         var cursor = olderThan
         var top: Long? = null
         var bottom: Long? = null
         var merged = false
         var added = 0
         var failure: Failure? = null
-        while (true) {
-            val page = when (val p = Feed.older(call, fanId, cursor)) { is Got.Fail -> { failure = p.failure; break }; is Got.Ok -> p.value }
-            if (page.stories.isEmpty()) break
-            val crossing = floor != null && page.oldest < floor
-            val kept = if (crossing) page.copy(stories = page.stories.filter { it.date >= floor!! }) else page
-            val held = feed.heldStories(kept.stories.map(::storyKey)).toSet()
-            added += apply(kept, held)
-            top = top ?: page.newest
-            bottom = if (crossing) floor else page.oldest
-            // Met the run below: its stories are what this page ends on.
-            if (below != null && page.oldest <= below.newest && page.stories.takeLast(MEET).all { storyKey(it) in held }) { merged = true; break }
-            if (crossing) break
-            cursor = page.oldest
-        }
-        if (top != null) {
-            var run = above?.copy(oldest = minOf(above.oldest, bottom!!)) ?: FeedRun(newest = top, oldest = bottom!!)
-            if (merged && below != null) { run = run.copy(newest = maxOf(run.newest, below.newest), oldest = minOf(run.oldest, below.oldest)); if (run.id != below.id) feed.deleteRun(below.id) }
-            feed.upsertRun(if (merged && below != null && above == null) run.copy(id = below.id) else run)
+        try {
+            while (true) {
+                val page = when (val p = Feed.older(call, fanId, cursor)) { is Got.Fail -> { failure = p.failure; break }; is Got.Ok -> p.value }
+                if (page.stories.isEmpty()) break
+                val crossing = floor != null && page.oldest < floor
+                val kept = if (crossing) page.copy(stories = page.stories.filter { it.date >= floor!! }) else page
+                val held = feed.heldStories(kept.stories.map(::storyKey)).toSet()
+                added += apply(kept, held)
+                top = top ?: page.newest
+                bottom = if (crossing) floor else page.oldest
+                if (floor != null) progress((olderThan - bottom!!).coerceAtLeast(0), (olderThan - floor).coerceAtLeast(0))
+                // Met the run below: its stories are what this page ends on.
+                if (below != null && page.oldest <= below.newest && page.stories.takeLast(MEET).all { storyKey(it) in held }) { merged = true; break }
+                if (crossing) break
+                cursor = page.oldest
+            }
+        } finally {
+            // A Stop (cancellation) still records what landed as a held run, so the stop rule and the gap line stay true.
+            withContext(NonCancellable) {
+                if (top != null) {
+                    var run = above?.copy(oldest = minOf(above.oldest, bottom!!)) ?: FeedRun(newest = top!!, oldest = bottom!!)
+                    if (merged && below != null) { run = run.copy(newest = maxOf(run.newest, below.newest), oldest = minOf(run.oldest, below.oldest)); if (run.id != below.id) feed.deleteRun(below.id) }
+                    feed.upsertRun(if (merged && below != null && above == null) run.copy(id = below.id) else run)
+                    mergeRuns()
+                }
+            }
         }
         return RefreshResult(failure, added)
+    }
+
+    /** Runs that touch or overlap are one run (a Rebuild over held runs, a reach into the first fill). */
+    private suspend fun mergeRuns() {
+        val runs = feed.runs() // newest first
+        var current = runs.firstOrNull() ?: return
+        for (next in runs.drop(1)) {
+            if (next.newest >= current.oldest) {
+                current = current.copy(oldest = minOf(current.oldest, next.oldest), newest = maxOf(current.newest, next.newest))
+                feed.deleteRun(next.id); feed.upsertRun(current)
+            } else current = next
+        }
     }
 
     /** New stories become new items or freshen held ones; held stories change nothing. Returns how many items are new. */
@@ -93,10 +134,12 @@ class FeedStore(private val db: Db, private val clock: () -> Long = System::curr
                 newestStoryDate = maxOf(before?.newestStoryDate ?: 0, s.date),
                 kinds = ((before?.kinds?.split(',')?.filter { it.isNotEmpty() } ?: emptyList()) + s.kind).distinct().joinToString(","),
                 fans = fans.joinToString(","), thumbs = thumbs.joinToString(","),
+                storyFans = (before?.storyFans?.split(',')?.filter { it.isNotEmpty() }.orEmpty() + listOfNotNull(s.fanId.takeIf { it > 0 }?.toString())).distinct().joinToString(","),
                 supporters = maxOf(before?.supporters ?: 0, s.supporters),
             )
         }
         feed.upsert(out.values.toList())
+        feed.putFans(fresh.mapNotNull { st -> page.fans[st.fanId]?.let { Fan(st.fanId, it.name, it.imageId) } }.distinctBy { it.fanId })
         feed.addStories(fresh.map { FeedStory(storyKey(it), it.key, it.date) })
         return out.keys.count { it !in existing }
     }
@@ -152,6 +195,8 @@ class FeedStore(private val db: Db, private val clock: () -> Long = System::curr
 
     companion object {
         const val CAP = 150
+        /** A person's range walk or Rebuild: bigger than a background run's, still bounded. */
+        const val PERSON_CAP = 1_000
         const val RETAIN = 20_000
         private const val MEET = 10
         private const val MOST_TRIES = 3

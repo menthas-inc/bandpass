@@ -1,6 +1,8 @@
 package dev.bandpass.data
 
 import android.content.Context
+import androidx.room.AutoMigration
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -34,7 +36,33 @@ data class FeedItem(
     /** Whether the release and buyers calls for this item are done (or given up after three tries). */
     val enriched: Boolean = false,
     val attempts: Int = 0,
+    /** v2: fan ids of the stories' own buyers (Who bought), unlike [fans], which also holds the shown supporters. */
+    @ColumnInfo(defaultValue = "") val storyFans: String = "",
 )
+
+/** v2: a fan's name and photo, from the feed's `fan_info`, for Who bought. Public profile data, never logged. */
+@Entity(tableName = "fan")
+data class Fan(@PrimaryKey val fanId: Long, val name: String, val imageId: Long)
+
+/** v2: one owned or wished item (feature spec item 10), in Bandcamp's own order by [position], newest at 0. */
+@Entity(tableName = "collection", primaryKeys = ["list", "key"], indices = [Index("list", "position")])
+data class CollectionRow(
+    val list: String, val key: String, val type: String, val itemId: Long, val bandId: Long, val albumId: Long, val artId: Long,
+    val featuredTrackId: Long, val title: String, val artist: String, val supporters: Int, val purchasable: Boolean, val preorder: Boolean,
+    val trackCount: Int, val price: Double, val currency: String, val added: Long, val position: Long, val fetchedAt: Long,
+)
+
+/** v2: how far a list has been read: [complete] once a first read reached the end; a Stop leaves it false. */
+@Entity(tableName = "collection_read")
+data class CollectionRead(@PrimaryKey val list: String, val complete: Boolean, val readAt: Long)
+
+/** v2: a band or label the person follows, in follow order by [position], newest follow at 0. */
+@Entity(tableName = "following_band")
+data class FollowedBandRow(@PrimaryKey val bandId: Long, val name: String, val imageId: Long, val followedAt: Long, val position: Int)
+
+/** v2: a band's or label's page as `Bands` projects it, as JSON, with when it was read. */
+@Entity(tableName = "band")
+data class BandRow(@PrimaryKey val bandId: Long, val projection: String, val fetchedAt: Long)
 
 @Entity(tableName = "feed_story", indices = [Index("itemKey")])
 data class FeedStory(@PrimaryKey val storyKey: String, val itemKey: String, val date: Long)
@@ -84,11 +112,15 @@ interface FeedDao {
     @Query("SELECT * FROM feed_run ORDER BY newest DESC") fun runsFlow(): Flow<List<FeedRun>>
     @Upsert suspend fun upsertRun(run: FeedRun): Long
     @Query("DELETE FROM feed_run WHERE id = :id") suspend fun deleteRun(id: Long)
+    @Upsert suspend fun putFans(fans: List<Fan>)
+    @Query("SELECT * FROM fan WHERE fanId IN (:ids)") suspend fun fans(ids: List<Long>): List<Fan>
+    @Query("SELECT * FROM fan") fun fansFlow(): Flow<List<Fan>>
 }
 
 @Dao
 interface CacheDao {
     @Query("SELECT * FROM release WHERE `key` = :key") suspend fun release(key: String): ReleaseRow?
+    @Query("SELECT * FROM release") suspend fun releases(): List<ReleaseRow>
     @Upsert suspend fun putRelease(row: ReleaseRow)
     @Query("SELECT * FROM buyers WHERE `key` IN (:keys)") suspend fun buyers(keys: List<String>): List<BuyersRow>
     @Query("SELECT * FROM buyers") fun buyersFlow(): Flow<List<BuyersRow>>
@@ -126,9 +158,13 @@ interface PacingDao {
 
 /** exportSchema with the JSON checked in; every step from v1 an auto-migration; never destructive (impl-spec). */
 @Database(
-    entities = [FeedItem::class, FeedStory::class, FeedRun::class, ReleaseRow::class, BuyersRow::class, Heard::class, Plays::class, QueueRow::class, Mine::class, PacingRow::class],
+    entities = [
+        FeedItem::class, FeedStory::class, FeedRun::class, ReleaseRow::class, BuyersRow::class, Heard::class, Plays::class, QueueRow::class, Mine::class, PacingRow::class,
+        Fan::class, CollectionRow::class, CollectionRead::class, FollowedBandRow::class, BandRow::class,
+    ],
     version = Db.VERSION,
     exportSchema = true,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
 )
 abstract class Db : RoomDatabase() {
     abstract fun feed(): FeedDao
@@ -138,7 +174,7 @@ abstract class Db : RoomDatabase() {
     abstract fun mine(): MineDao
 
     companion object {
-        const val VERSION = 1
+        const val VERSION = 2
         @Volatile private var instance: Db? = null
         fun get(context: Context): Db = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, Db::class.java, "bandpass.db").build().also { instance = it }

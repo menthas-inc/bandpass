@@ -45,7 +45,8 @@ class FeedRefreshTest {
                 if (pages == failPage) Got.Fail(Failure.RateLimited) else {
                     val before = r.form!!["older_than"]!!.toLong()
                     val page = server.sortedByDescending { it.date }.filter { it.date < before }.take(20)
-                    val body = """{"ok":true,"stories":{"entries":[${page.joinToString(",") { entry(it) }}],"oldest_story_date":${page.minOfOrNull { it.date } ?: 0},"newest_story_date":${page.maxOfOrNull { it.date } ?: 0}}}"""
+                    val fans = page.filter { it.fan > 0 }.joinToString(",") { """"${it.fan}":{"fan_id":${it.fan},"name":"Fan ${it.fan}","image_id":${it.fan * 10}}""" }
+                    val body = """{"ok":true,"stories":{"entries":[${page.joinToString(",") { entry(it) }}],"oldest_story_date":${page.minOfOrNull { it.date } ?: 0},"newest_story_date":${page.maxOfOrNull { it.date } ?: 0}},"fan_info":{$fans}}"""
                     Got.Ok(Reply(0, 200, "application/json", body = body))
                 }
             }
@@ -89,6 +90,14 @@ class FeedRefreshTest {
         val a5 = db.feed().items(listOf("a5")).single()
         assertEquals(now - 40, a5.newestStoryDate)
         assertTrue(a5.kinds.contains("fp") && a5.fans.contains("99"))
+    }
+
+    @Test fun storyFansAreKeptApartFromSupportersAndNamedForWhoBought() = runTest {
+        server = mutableListOf(S("a", 1, now - 10, "fp", fan = 3), S("a", 1, now - 20, "fp", fan = 4), S("t", 2, now - 30))
+        store.refresh(call, fanId = 1)
+        assertEquals("3,4", db.feed().items(listOf("a1")).single().storyFans)
+        assertEquals("", db.feed().items(listOf("t2")).single().storyFans)
+        assertEquals(listOf("Fan 3", "Fan 4"), db.feed().fans(listOf(3, 4)).sortedBy { it.fanId }.map { it.name })
     }
 
     @Test fun theSameItemInTwoStoriesIsOneEntry() = runTest {
@@ -144,5 +153,44 @@ class FeedRefreshTest {
         val oldest = db.feed().runs().minOf { it.oldest }
         assertTrue(oldest >= now - 31 * 86_400L)
         assertTrue(keys().size in 59..62)
+    }
+
+    // ---- Slice B: the range, Rebuild and Stop (AC-10) ----
+
+    @Test fun aRangePastWhatIsHeldWalksBackToItsStartWithProgress() = runTest {
+        server = (1..100).map { S("a", it.toLong(), now - it * 86_400L / 2) }.toMutableList() // every 12 h, 50 days back
+        store.refresh(call, fanId = 1) // the first fill: thirty days
+        val seen = mutableListOf<Pair<Long, Long>>()
+        store.reach(call, fanId = 1, until = now - 45 * 86_400L) { done, of -> seen += done to of }
+        val runs = db.feed().runs()
+        assertEquals(1, runs.size)
+        assertTrue(runs.single().oldest <= now - 44 * 86_400L)
+        assertTrue(keys().size in 88..91)
+        assertTrue(seen.isNotEmpty() && seen.all { (d, of) -> d in 0..of })
+        calls.clear()
+        store.reach(call, fanId = 1, until = now - 10 * 86_400L) // already held: no call
+        assertEquals(0, calls.size)
+    }
+
+    @Test fun rebuildReadsFromTheNewestPageAndClosesAGap() = runTest {
+        server = (1..20).map { S("a", it.toLong(), now - 100_000 - it * 600) }.toMutableList()
+        store.refresh(call, fanId = 1)
+        server.addAll((1..100).map { S("t", 1000L + it, now - it * 60) })
+        store.refresh(call, fanId = 1, cap = 3)
+        assertEquals(2, db.feed().runs().size)
+        store.rebuild(call, fanId = 1, floor = now - 200_000)
+        assertEquals(1, db.feed().runs().size)
+        assertEquals(120, keys().size)
+    }
+
+    @Test fun aStoppedWalkKeepsWhatLandedAsAHeldRun() = runTest {
+        server = (1..100).map { S("a", it.toLong(), now - it * 600) }.toMutableList()
+        var pagesLeft = 2
+        val stopping: Call = { r -> if (r.path == "/fan_dash_feed_updates" && pagesLeft-- == 0) throw kotlinx.coroutines.CancellationException("Stop") else call(r) }
+        runCatching { store.rebuild(stopping, fanId = 1, floor = now - 100 * 600) }
+        assertEquals(40, keys().size)
+        val run = db.feed().runs().single()
+        assertEquals(now - 600, run.newest)
+        assertEquals(now - 40 * 600, run.oldest)
     }
 }

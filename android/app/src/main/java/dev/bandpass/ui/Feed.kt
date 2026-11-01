@@ -1,0 +1,289 @@
+package dev.bandpass.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import dev.bandpass.R
+import dev.bandpass.data.FeedRun
+import dev.bandpass.feed.Order
+import dev.bandpass.feed.Range
+import dev.bandpass.feed.Selection
+import dev.bandpass.play.TrackRef
+import dev.bandpass.ui.theme.Tide
+
+/** A range walk or a Rebuild under way, in days read of days asked (AC-10). */
+data class Walk(val done: Long, val of: Long)
+
+data class FeedState(
+    val view: FeedView, val age: String, val status: Status, val selection: Selection,
+    /** Who bought's names and photos, from the feed's own `fan_info`. */
+    val fanNames: Map<Long, String> = emptyMap(), val fanImages: Map<Long, Long> = emptyMap(),
+    val walk: Walk? = null,
+)
+
+private fun Selection.orderLabel() = if (reversed) order.backward else order.forward
+
+// ---- Feed (frame 05) ----
+
+@Composable
+fun FeedScreen(
+    s: FeedState, heart: @Composable (FeedEntry.Row) -> Unit, playing: String?, starting: String?,
+    onBack: () -> Unit, onRefresh: () -> Unit, onSelect: ((Selection) -> Selection) -> Unit, onRebuild: () -> Unit, onStop: () -> Unit,
+    onOpen: (FeedEntry.Row) -> Unit, onPlay: (FeedEntry.Row) -> Unit, onLoad: (FeedRun) -> Unit,
+) {
+    var sheet by rememberSaveable { mutableStateOf(false) }
+    BackHandler(sheet) { sheet = false }
+    if (sheet) { FeedSheet(s, onSelect, onRebuild = { sheet = false; onRebuild() }, onClose = { sheet = false }); return }
+    val sel = s.selection
+    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = bottomRoom()) {
+        item {
+            Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconAction(R.drawable.ic_back, "Back", onBack)
+                Spacer(Modifier.weight(1f))
+                Text(s.age, style = t("secondary"), color = Tide.textMuted)
+                IconAction(R.drawable.ic_refresh, "Refresh the feed", onRefresh)
+            }
+            Text("Feed", style = t("screenTitle"), modifier = pad.semantics { heading() })
+        }
+        item {
+            Row(pad.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.defaultMinSize(minHeight = sz("minTouch")).clickable(role = Role.Button) { sheet = true }
+                    .semantics(mergeDescendants = true) { contentDescription = "Order: ${sel.orderLabel()}. Sort and filter" }, verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.height(sz("controlVisual")).clip(rad("control")).background(Tide.surface1).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(painterResource(R.drawable.ic_sort), null, tint = Tide.text, modifier = Modifier.size(16.dp).rotate(if (sel.reversed) 180f else 0f))
+                        Text(sel.orderLabel(), style = t("chip"), modifier = Modifier.padding(start = 6.dp), maxLines = 1)
+                    }
+                }
+                RangeSegment(sel.range, Modifier.weight(1f)) { r -> onSelect { it.copy(range = r) } }
+                IconAction(R.drawable.ic_filters, "Filters", { sheet = true })
+            }
+        }
+        item {
+            val c = s.view.counts
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip("Unheard", c.unheard, sel.unheardOnly) { onSelect { it.copy(unheardOnly = !it.unheardOnly) } }
+                Chip("New releases", c.releases, sel.releasesOnly) { onSelect { it.copy(releasesOnly = !it.releasesOnly) } }
+                Chip("Not owned", c.notOwned, sel.notOwned) { onSelect { it.copy(notOwned = !it.notOwned) } }
+                Chip("Purchasable", c.purchasable, sel.purchasable) { onSelect { it.copy(purchasable = !it.purchasable) } }
+                Chip("Albums only", c.albums, sel.albumsOnly) { onSelect { it.copy(albumsOnly = !it.albumsOnly) } }
+            }
+            s.walk?.let { w -> WalkLine(w, onStop) }
+            Text("${s.view.shown} of ${s.view.total} stories", style = t("caption"), color = Tide.textMuted, modifier = pad)
+        }
+        item { StatusLine(s.status) { onRefresh() } }
+        if (s.view.total == 0 && s.status == Status.Loading) item { Placeholder("Reading your feed…") }
+        else if (s.view.total == 0) item { Placeholder("Nothing in your feed yet", "Refresh", onRefresh) }
+        else if (s.view.shown == 0) item { Placeholder("Nothing left under these filters", "Clear filters") { onSelect { it.clearFilters() } } }
+        items(s.view.entries, key = { when (it) { is FeedEntry.Row -> it.item.key; is FeedEntry.Gap -> "gap${it.run.id}" } }) { e ->
+            when (e) {
+                is FeedEntry.Gap -> Text("Older stories not loaded · Load", style = t("secondary"), color = Tide.accent,
+                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = sz("minTouch")).clickable(role = Role.Button) { onLoad(e.run) }.padding(horizontal = 20.dp, vertical = 14.dp))
+                is FeedEntry.Row -> FeedRowView(e, heart, playing == e.item.key, starting == e.item.key, onOpen, onPlay)
+            }
+        }
+    }
+}
+
+/** "Reading back · 3 of 45 days · Stop" (AC-10): a range past what is held, or a Rebuild. */
+@Composable
+private fun WalkLine(w: Walk, onStop: () -> Unit) {
+    Row(pad.fillMaxWidth().semantics { stateDescription = "${w.done} of ${w.of} days read" }, verticalAlignment = Alignment.CenterVertically) {
+        Text("Reading back · ${w.done} of ${w.of} days", style = t("secondary"), color = Tide.textMuted, modifier = Modifier.weight(1f))
+        Text("Stop", style = t("secondary"), color = Tide.accent,
+            modifier = Modifier.defaultMinSize(minHeight = sz("minTouch")).clickable(role = Role.Button, onClick = onStop).padding(horizontal = 8.dp, vertical = 14.dp))
+    }
+}
+
+/** 24h · 7d · 30d · All, one chosen. */
+@Composable
+private fun RangeSegment(chosen: Range, modifier: Modifier = Modifier, onPick: (Range) -> Unit) {
+    // Drawn at the segment's 44 dp, touched at 48.
+    val track = sz("segment")
+    Row(modifier.height(sz("minTouch")).drawBehind {
+        val h = track.toPx()
+        drawRoundRect(Tide.surface1, topLeft = Offset(0f, (size.height - h) / 2), size = Size(size.width, h), cornerRadius = CornerRadius(h / 2))
+    }.padding(horizontal = 2.dp)) {
+        Range.entries.forEach { r ->
+            val on = r == chosen
+            Box(Modifier.weight(1f).fillMaxHeight().selectable(on, role = Role.RadioButton) { onPick(r) }.semantics { contentDescription = "Range ${r.label}" },
+                contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxWidth().height(track - 4.dp).clip(rad("pill")).background(if (on) Tide.surfaceSelected else Tide.surfaceSelected.copy(alpha = 0f)),
+                    contentAlignment = Alignment.Center) {
+                    Text(r.label, style = t("chip"), color = if (on) Tide.text else Tide.textMuted)
+                }
+            }
+        }
+    }
+}
+
+/** A filter chip with what it alone keeps; filled when on. */
+@Composable
+private fun Chip(name: String, count: Int, on: Boolean, onClick: () -> Unit) {
+    Row(Modifier.defaultMinSize(minHeight = sz("minTouch")).clickable(role = Role.Switch, onClick = onClick).semantics { selected = on; stateDescription = if (on) "On" else "Off" },
+        verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.height(sz("chipVisual")).clip(rad("chip")).background(if (on) Tide.text else Tide.surface1)
+            .then(if (on) Modifier else Modifier.border(1.dp, Tide.outline, rad("chip"))).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            // One text, so the chip reads as "Not owned 62" to a screen reader and a test alike.
+            Text(buildAnnotatedString {
+                append(name)
+                withStyle(SpanStyle(fontFamily = Tide.numericFamily, fontSize = t("count").fontSize, color = if (on) Tide.baseMid else Tide.textMuted)) { append(" $count") }
+            }, style = t("chip"), color = if (on) Tide.baseMid else Tide.text)
+        }
+    }
+}
+
+@Composable
+private fun FeedRowView(e: FeedEntry.Row, heart: @Composable (FeedEntry.Row) -> Unit, isPlaying: Boolean, isStarting: Boolean, onOpen: (FeedEntry.Row) -> Unit, onPlay: (FeedEntry.Row) -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { onOpen(e) }.padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Art(TrackRef.artUrl(e.item.artId, 16), "artRow", sz("artRow"))
+        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+            Text(e.item.title, style = t("rowTitle"), color = if (isPlaying) Tide.accent else Tide.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(e.item.artist, style = t("secondary"), color = Tide.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
+                e.line.avatars.forEach { a -> Art(a, "chip", 18.dp) }
+                Text(e.line.text, style = t("caption"), color = Tide.textMuted, maxLines = 2, modifier = Modifier.padding(start = if (e.line.avatars.isEmpty()) 0.dp else 4.dp))
+            }
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            heart(e)
+            PlayButton(isPlaying, isStarting, e.item.title, { onPlay(e) })
+        }
+    }
+}
+
+// ---- The sheet (frame 06): the desktop rail, less Mark all as seen ----
+
+@Composable
+private fun FeedSheet(s: FeedState, onSelect: ((Selection) -> Selection) -> Unit, onRebuild: () -> Unit, onClose: () -> Unit) {
+    val sel = s.selection
+    val c = s.view.counts
+    // Changing the order or the range fills Rebuild feed, as on the web (frame 06's note).
+    var changed by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().background(Tide.sheetFlat).statusBarsPadding().navigationBarsPadding()) {
+        Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconAction(R.drawable.ic_close, "Close", onClose)
+            Text("Sort and filter", style = t("sheetTitle"), modifier = Modifier.weight(1f).semantics { heading() })
+        }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            SheetHead("Order", "tap again to reverse")
+            Order.entries.forEach { o ->
+                val chosen = sel.order == o
+                Row(Modifier.padding(horizontal = 8.dp).fillMaxWidth().defaultMinSize(minHeight = sz("sheetRow")).clip(rad("row"))
+                    .background(if (chosen) Tide.accentTint else Tide.accentTint.copy(alpha = 0f))
+                    .clickable(role = Role.Button) { changed = true; onSelect { if (it.order == o) it.copy(reversed = !it.reversed) else it.copy(order = o, reversed = false) } }
+                    .semantics(mergeDescendants = true) { if (chosen) contentDescription = "${sel.orderLabel()}, chosen" }
+                    .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(o.label, style = t("body"), color = if (chosen) Tide.accent else Tide.text, modifier = Modifier.weight(1f))
+                    if (chosen) Icon(painterResource(R.drawable.ic_sort), null, tint = Tide.accent, modifier = Modifier.size(20.dp).rotate(if (sel.reversed) 180f else 0f))
+                }
+            }
+            SheetHead("Range")
+            RangeSegment(sel.range, pad.fillMaxWidth()) { r -> changed = true; onSelect { it.copy(range = r) } }
+            SheetHead("Filters")
+            SwitchRow("Unheard only", c.unheard, sel.unheardOnly) { onSelect { it.copy(unheardOnly = !it.unheardOnly) } }
+            SwitchRow("New releases only", c.releases, sel.releasesOnly) { onSelect { it.copy(releasesOnly = !it.releasesOnly) } }
+            SwitchRow("Not in my collection", c.notOwned, sel.notOwned) { onSelect { it.copy(notOwned = !it.notOwned) } }
+            SwitchRow("Purchasable", c.purchasable, sel.purchasable) { onSelect { it.copy(purchasable = !it.purchasable) } }
+            SwitchRow("Albums only", c.albums, sel.albumsOnly) { onSelect { it.copy(albumsOnly = !it.albumsOnly) } }
+            if (s.view.fans.isNotEmpty()) {
+                Row(pad.padding(top = 20.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Who bought", style = t("secondary"), color = Tide.textMuted, modifier = Modifier.weight(1f).semantics { heading() })
+                    val ids = s.view.fans.map { it.id }.toSet()
+                    SmallAction("All", "Show every fan") { onSelect { it.copy(fansOff = it.fansOff - ids, otherOff = false) } }
+                    Text("·", style = t("secondary"), color = Tide.textMuted)
+                    SmallAction("None", "Hide every fan") { onSelect { it.copy(fansOff = it.fansOff + ids, otherOff = true) } }
+                }
+                s.view.fans.forEach { f ->
+                    val name = s.fanNames[f.id]?.takeIf { it.isNotEmpty() } ?: "A fan"
+                    Row(pad.fillMaxWidth().defaultMinSize(minHeight = sz("sheetRow"))
+                        .toggleable(f.on, role = Role.Switch) { on -> onSelect { it.copy(fansOff = if (on) it.fansOff - f.id else it.fansOff + f.id) } },
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Art(FeedModel.avatar(s.fanImages[f.id] ?: 0), "chip", 28.dp)
+                        Text(name, style = t("body"), modifier = Modifier.weight(1f).padding(start = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${f.count}", style = t("count"), color = Tide.textMuted, modifier = Modifier.padding(end = 12.dp))
+                        Switch(checked = f.on, onCheckedChange = null, colors = SwitchDefaults.colors(checkedTrackColor = Tide.accent, checkedThumbColor = Tide.onAccent))
+                    }
+                }
+                if (s.view.otherFans > 0) SwitchRow("Everyone else · ${s.view.otherFans} fans", s.view.otherCount, !sel.otherOff) { onSelect { it.copy(otherOff = !it.otherOff) } }
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+        Box(pad.padding(vertical = 12.dp).fillMaxWidth().defaultMinSize(minHeight = 52.dp).clip(rad("pill"))
+            .then(if (changed) Modifier.background(Tide.accent) else Modifier.border(1.dp, Tide.outline, rad("pill")))
+            .clickable(role = Role.Button, onClick = onRebuild), contentAlignment = Alignment.Center) {
+            Text("Rebuild feed", style = t("body"), color = if (changed) Tide.onAccent else Tide.text)
+        }
+    }
+}
+
+@Composable
+private fun SheetHead(name: String, hint: String? = null) = Row(pad.padding(top = 20.dp, bottom = 4.dp)) {
+    Text(name, style = t("secondary"), color = Tide.textMuted, modifier = Modifier.weight(1f).semantics { heading() })
+    hint?.let { Text(it, style = t("caption"), color = Tide.textMuted) }
+}
+
+@Composable
+private fun SmallAction(text: String, label: String, onClick: () -> Unit) = Text(text, style = t("secondary"), color = Tide.accent,
+    modifier = Modifier.defaultMinSize(minWidth = sz("minTouch"), minHeight = sz("minTouch")).clickable(role = Role.Button, onClick = onClick)
+        .semantics { contentDescription = label }.padding(12.dp))
+
+@Composable
+private fun SwitchRow(name: String, count: Int, on: Boolean, onToggle: () -> Unit) {
+    Row(pad.fillMaxWidth().defaultMinSize(minHeight = sz("sheetRow")).toggleable(on, role = Role.Switch) { onToggle() }, verticalAlignment = Alignment.CenterVertically) {
+        Text(name, style = t("body"), modifier = Modifier.weight(1f))
+        Text("$count", style = t("count"), color = Tide.textMuted, modifier = Modifier.padding(end = 12.dp))
+        Switch(checked = on, onCheckedChange = null, colors = SwitchDefaults.colors(checkedTrackColor = Tide.accent, checkedThumbColor = Tide.onAccent))
+    }
+}

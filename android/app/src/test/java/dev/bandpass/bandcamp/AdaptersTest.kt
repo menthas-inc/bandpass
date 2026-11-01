@@ -26,6 +26,9 @@ class AdaptersTest {
         // Thumbs keep fan id and photo id only; names never leave the adapter.
         val thumbs = page.thumbs.values.flatten()
         assertTrue(thumbs.isNotEmpty() && thumbs.all { it.fanId > 0 })
+        // The stories' own fans, named for Who bought (018 B3): name and photo only.
+        assertTrue(page.fans.isNotEmpty() && page.fans.values.all { it.name == "Fan Name" })
+        assertTrue(page.stories.filter { it.fanId > 0 }.all { it.fanId in page.fans })
     }
 
     @Test fun feedShapeChangeIsShape() {
