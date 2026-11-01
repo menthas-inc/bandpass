@@ -1,0 +1,91 @@
+package dev.bandpass.data
+
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import dev.bandpass.bandcamp.Call
+import dev.bandpass.bandcamp.Collections
+import dev.bandpass.bandcamp.Failure
+import dev.bandpass.bandcamp.Got
+import dev.bandpass.bandcamp.Reply
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** Owned and Wishlist (feature spec item 10, AC-16): read on open, a hundred a call, whole the first time, then newest back. */
+@RunWith(RobolectricTestRunner::class)
+class CollectionReadTest {
+    private val db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), Db::class.java).allowMainThreadQueries().build()
+    @After fun close() = db.close()
+
+    private var now = 1_790_000_000_000L
+    /** Bandcamp's list, newest first: item ids. */
+    private var server = (1..250L).map { 10_000 - it }.toMutableList()
+    private val cursors = mutableListOf<String>()
+    private fun row(id: Long) = """{"tralbum_id":$id,"tralbum_type":"a","band_id":7,"item_title":"x","band_name":"y","is_private":false,"also_collected_count":${id % 5},"token":"${1_700_000_000 + id}:$id:a::"}"""
+    private val call: Call = { r ->
+        val cursor = r.json!!["older_than_token"].toString().trim('"')
+        cursors += cursor
+        // A cursor is "<seconds>:<id>:a::"; the first, from the clock, has no id.
+        val after = cursor.split(':')[1].toLongOrNull()
+        val page = server.dropWhile { after != null && it != after }.drop(if (after != null) 1 else 0).take(100)
+        val more = server.indexOf(page.lastOrNull() ?: -1) < server.size - 1 && page.isNotEmpty()
+        Got.Ok(Reply(0, 200, "application/json", body = """{"items":[${page.joinToString(",") { row(it) }}],"more_available":$more,"last_token":null}"""))
+    }
+    private val store = CollectionStore(db, clock = { now })
+    private suspend fun keys() = db.collection().list("wishlist").map { it.key }
+
+    @Test fun theFirstReadTakesTheWholeListWithProgressAndMarksItComplete() = runTest {
+        val seen = mutableListOf<Int>()
+        assertEquals(null, store.read(call, Collections.Kind.Wishlist, fanId = 1) { seen += it })
+        assertEquals(3, cursors.size)
+        assertEquals(listOf(100, 200, 250), seen)
+        assertEquals(server.map { "a$it" }, keys())
+        assertTrue(db.collection().read("wishlist")!!.complete)
+    }
+
+    @Test fun aSecondOpenWithTwoNewItemsMakesOneCallAndPutsThemFirst() = runTest {
+        store.read(call, Collections.Kind.Wishlist, fanId = 1)
+        cursors.clear()
+        server.addAll(0, listOf(20_002L, 20_001L))
+        now += 60_000
+        store.read(call, Collections.Kind.Wishlist, fanId = 1)
+        assertEquals(1, cursors.size)
+        assertEquals(listOf("a20002", "a20001", "a9999"), keys().take(3))
+        assertEquals(252, keys().size)
+    }
+
+    @Test fun stopKeepsWhatLandedAndTheNextOpenReadsWholeAgainMergingByKey() = runTest {
+        var pages = 0
+        val stopping: Call = { r -> if (++pages == 2) throw CancellationException("Stop") else call(r) }
+        runCatching { store.read(stopping, Collections.Kind.Wishlist, fanId = 1) }
+        assertEquals(100, keys().size)
+        assertEquals(false, db.collection().read("wishlist")?.complete ?: false)
+        cursors.clear()
+        store.read(call, Collections.Kind.Wishlist, fanId = 1)
+        assertEquals(3, cursors.size)
+        assertEquals(250, keys().size)
+    }
+
+    @Test fun afterThirtyDaysTheWholeListIsReadAgainAndWhatLeftItGoes() = runTest {
+        store.read(call, Collections.Kind.Wishlist, fanId = 1)
+        server.remove(9_990L)
+        now += 31 * 86_400_000L
+        cursors.clear()
+        store.read(call, Collections.Kind.Wishlist, fanId = 1)
+        assertEquals(3, cursors.size)
+        assertTrue("a9990" !in keys())
+        assertEquals(249, keys().size)
+    }
+
+    @Test fun aRefusalStopsTheReadAndKeepsTheList() = runTest {
+        store.read(call, Collections.Kind.Owned, fanId = 1)
+        now += 31 * 86_400_000L
+        assertEquals(Failure.RateLimited, store.read({ Got.Fail(Failure.RateLimited) }, Collections.Kind.Owned, fanId = 1))
+        assertEquals(250, db.collection().list("owned").size)
+    }
+}

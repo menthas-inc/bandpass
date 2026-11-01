@@ -69,7 +69,7 @@ data class HomeState(
 )
 
 @Composable
-fun HomeScreen(s: HomeState, onFeed: () -> Unit, onPlayFeed: () -> Unit, onAdmin: () -> Unit) {
+fun HomeScreen(s: HomeState, onFeed: () -> Unit, onPlayFeed: () -> Unit, onAdmin: () -> Unit, onOwned: () -> Unit = {}, onWishlist: () -> Unit = {}) {
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = bottomRoom()) {
         item {
             Row(pad.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -102,17 +102,16 @@ fun HomeScreen(s: HomeState, onFeed: () -> Unit, onPlayFeed: () -> Unit, onAdmin
         }
         item {
             Row(pad.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                // Owned and Wishlist open in slice B; until then the tiles report their counts.
-                CountTile(R.drawable.ic_owned, "Owned", s.owned, Modifier.weight(1f))
-                CountTile(R.drawable.ic_heart, "Wishlist", s.wished, Modifier.weight(1f))
+                CountTile(R.drawable.ic_owned, "Owned", s.owned, Modifier.weight(1f), onOwned)
+                CountTile(R.drawable.ic_heart, "Wishlist", s.wished, Modifier.weight(1f), onWishlist)
             }
         }
     }
 }
 
 @Composable
-private fun CountTile(icon: Int, name: String, count: Int, modifier: Modifier) {
-    Column(modifier.clip(rad("card")).background(Tide.surface1).padding(16.dp).semantics(mergeDescendants = true) {}) {
+private fun CountTile(icon: Int, name: String, count: Int, modifier: Modifier, onClick: () -> Unit) {
+    Column(modifier.clip(rad("card")).background(Tide.surface1).clickable(role = Role.Button, onClick = onClick).padding(16.dp).semantics(mergeDescendants = true) {}) {
         Icon(painterResource(icon), null, tint = Tide.textMuted)
         Text(name, style = t("rowTitle"), modifier = Modifier.padding(top = 24.dp))
         Text("%,d".format(count), style = t("count"), color = Tide.textMuted)

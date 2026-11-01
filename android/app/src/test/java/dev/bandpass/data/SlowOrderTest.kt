@@ -1,0 +1,65 @@
+package dev.bandpass.data
+
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import dev.bandpass.bandcamp.Call
+import dev.bandpass.bandcamp.Failure
+import dev.bandpass.bandcamp.Got
+import dev.bandpass.bandcamp.Reply
+import dev.bandpass.feed.ListOrder
+import dev.bandpass.feed.Rankable
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** Slow orders (feature spec item 11, AC-17): read only on choosing the order, 800 a press, kept, known first. */
+@RunWith(RobolectricTestRunner::class)
+class SlowOrderTest {
+    private val db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), Db::class.java).allowMainThreadQueries().build()
+    @After fun close() = db.close()
+
+    private data class I(override val key: String, override val supporters: Int = -1) : Rankable {
+        override val type get() = key.take(1)
+        override val albumId get() = 0L
+        override val purchasable get() = true
+    }
+    private val asked = mutableListOf<String>()
+    private val call: Call = { r -> asked += r.path; Got.Ok(Reply(0, 200, "application/json", body = """{"thumbs":[{"fan_id":11}],"more_thumbs_available":false}""")) }
+
+    @Test fun anOrderThatNeedsNoCallMakesNone() {
+        val items = listOf(I("a1", supporters = 3), I("a2", supporters = 0))
+        assertTrue(SlowOrder.missing(items, ListOrder.Position, emptySet()).isEmpty())
+        assertTrue(SlowOrder.missing(items, ListOrder.Supporters, emptySet()).isEmpty()) // the list carries the count
+        assertEquals(2, SlowOrder.missing(items, ListOrder.Following, emptySet()).size)
+        assertEquals(listOf("a2"), SlowOrder.missing(items, ListOrder.Following, setOf("a1")).map { it.key })
+    }
+
+    @Test fun eightHundredAndOneMissingReadsEightHundredAndSaysOneIsLeft() = runTest {
+        val items = (1..801).map { I("a$it") }
+        val seen = mutableListOf<Int>()
+        val r = SlowOrder.read(call, db, SlowOrder.missing(items, ListOrder.Following, emptySet())) { seen += it }
+        assertEquals(null, r.failure)
+        assertEquals(1, r.left)
+        assertEquals(800, asked.size)
+        assertEquals(800, seen.last())
+        assertEquals(800, db.cache().buyers(items.map { it.key }).size)
+    }
+
+    @Test fun stopKeepsWhatWasRead() = runTest {
+        val items = (1..10).map { I("t$it") }
+        var n = 0
+        val stopping: Call = { r -> if (++n == 4) throw CancellationException("Stop") else call(r) }
+        runCatching { SlowOrder.read(stopping, db, items) {} }
+        assertEquals(3, db.cache().buyers(items.map { it.key }).size)
+    }
+
+    @Test fun aRefusalStopsTheRead() = runTest {
+        val r = SlowOrder.read({ Got.Fail(Failure.RateLimited) }, db, listOf(I("a1"), I("a2"))) {}
+        assertEquals(Failure.RateLimited, r.failure)
+    }
+}

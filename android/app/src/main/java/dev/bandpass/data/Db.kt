@@ -47,10 +47,10 @@ data class Fan(@PrimaryKey val fanId: Long, val name: String, val imageId: Long)
 /** v2: one owned or wished item (feature spec item 10), in Bandcamp's own order by [position], newest at 0. */
 @Entity(tableName = "collection", primaryKeys = ["list", "key"], indices = [Index("list", "position")])
 data class CollectionRow(
-    val list: String, val key: String, val type: String, val itemId: Long, val bandId: Long, val albumId: Long, val artId: Long,
-    val featuredTrackId: Long, val title: String, val artist: String, val supporters: Int, val purchasable: Boolean, val preorder: Boolean,
+    val list: String, override val key: String, override val type: String, val itemId: Long, val bandId: Long, override val albumId: Long, val artId: Long,
+    val featuredTrackId: Long, val title: String, val artist: String, override val supporters: Int, override val purchasable: Boolean, val preorder: Boolean,
     val trackCount: Int, val price: Double, val currency: String, val added: Long, val position: Long, val fetchedAt: Long,
-)
+) : dev.bandpass.feed.Rankable
 
 /** v2: how far a list has been read: [complete] once a first read reached the end; a Stop leaves it false. */
 @Entity(tableName = "collection_read")
@@ -150,6 +150,20 @@ interface MineDao {
 }
 
 @Dao
+interface CollectionDao {
+    @Query("SELECT * FROM collection WHERE list = :list ORDER BY position") suspend fun list(list: String): List<CollectionRow>
+    @Query("SELECT * FROM collection WHERE list = :list ORDER BY position") fun flow(list: String): Flow<List<CollectionRow>>
+    @Query("SELECT `key` FROM collection WHERE list = :list") suspend fun keys(list: String): List<String>
+    @Query("SELECT MIN(position) FROM collection WHERE list = :list") suspend fun minPosition(list: String): Long?
+    @Upsert suspend fun upsert(rows: List<CollectionRow>)
+    @Query("DELETE FROM collection WHERE list = :list AND fetchedAt < :before") suspend fun dropOlder(list: String, before: Long)
+    @Query("DELETE FROM collection WHERE list = :list AND `key` = :key") suspend fun remove(list: String, key: String)
+    @Query("SELECT * FROM collection_read WHERE list = :list") suspend fun read(list: String): CollectionRead?
+    @Query("SELECT * FROM collection_read WHERE list = :list") fun readFlow(list: String): Flow<CollectionRead?>
+    @Upsert suspend fun putRead(row: CollectionRead)
+}
+
+@Dao
 interface PacingDao {
     @Query("SELECT * FROM pacing WHERE id = 0") suspend fun get(): PacingRow?
     @Query("SELECT * FROM pacing WHERE id = 0") fun flow(): Flow<PacingRow?>
@@ -172,6 +186,7 @@ abstract class Db : RoomDatabase() {
     abstract fun play(): PlayDao
     abstract fun pacing(): PacingDao
     abstract fun mine(): MineDao
+    abstract fun collection(): CollectionDao
 
     companion object {
         const val VERSION = 2

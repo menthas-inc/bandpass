@@ -86,10 +86,10 @@ fun animationsOff(): Boolean {
 
 /** The play control with the thin accent ring while a press waits for sound (AC-18); a still ring with animations off. */
 @Composable
-fun PlayButton(playing: Boolean, starting: Boolean, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, size: Dp = 24.dp) {
+fun PlayButton(playing: Boolean, starting: Boolean, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, size: Dp = 24.dp, enabled: Boolean = true) {
     val still = animationsOff()
     Box(modifier, contentAlignment = Alignment.Center) {
-        IconAction(if (playing) R.drawable.ic_pause else R.drawable.ic_play, if (playing) "Pause $label" else "Play $label", onClick, size = size)
+        IconAction(if (playing) R.drawable.ic_pause else R.drawable.ic_play, if (playing) "Pause $label" else "Play $label", onClick, size = size, enabled = enabled)
         val ring = Modifier.size(size + 16.dp).semantics { contentDescription = "Starting" }
         if (starting && still) Box(ring.border(1.5.dp, Tide.accent, CircleShape))
         else if (starting) CircularProgressIndicator(color = Tide.accent, strokeWidth = 1.5.dp, modifier = ring)

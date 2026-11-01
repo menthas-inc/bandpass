@@ -1,0 +1,71 @@
+package dev.bandpass.data
+
+import dev.bandpass.bandcamp.Call
+import dev.bandpass.bandcamp.CollectionItem
+import dev.bandpass.bandcamp.Collections
+import dev.bandpass.bandcamp.Failure
+import dev.bandpass.bandcamp.Got
+
+/**
+ * Owned and Wishlist (feature spec item 10, AC-16): read only when the person opens them, a hundred a call. The first read
+ * takes the whole list; while it is complete and under thirty days old, later opens read newest back until a known item.
+ * A Stop (cancellation) keeps what landed and leaves the list incomplete, so the next open reads it whole, merging by key.
+ */
+class CollectionStore(private val db: Db, private val clock: () -> Long = System::currentTimeMillis) {
+    private val dao = db.collection()
+
+    /** Null once the list is current; otherwise the failure that stopped the read, with the list kept as it was. */
+    suspend fun read(call: Call, kind: Collections.Kind, fanId: Long, progress: (read: Int) -> Unit = {}): Failure? {
+        val list = listOf(kind)
+        val start = clock()
+        val state = dao.read(list)
+        return if (state?.complete == true && start - state.readAt < KEEP_MS) newest(call, kind, fanId, list, start)
+        else whole(call, kind, fanId, list, start, progress)
+    }
+
+    private suspend fun whole(call: Call, kind: Collections.Kind, fanId: Long, list: String, start: Long, progress: (Int) -> Unit): Failure? {
+        dao.putRead(CollectionRead(list, complete = false, readAt = start))
+        var cursor: String? = null
+        var read = 0
+        while (true) {
+            val page = when (val p = Collections.fetch(call, kind, fanId, cursor, start)) { is Got.Fail -> return p.failure; is Got.Ok -> p.value }
+            dao.upsert(page.items.mapIndexed { i, it -> row(list, it, (read + i).toLong(), start) })
+            read += page.items.size
+            progress(read)
+            if (!page.more || page.next == null || page.next == cursor) break
+            cursor = page.next
+        }
+        // A whole read that reached the end is the list: what was not in it has left it.
+        dao.dropOlder(list, start)
+        dao.putRead(CollectionRead(list, complete = true, readAt = start))
+        return null
+    }
+
+    private suspend fun newest(call: Call, kind: Collections.Kind, fanId: Long, list: String, start: Long): Failure? {
+        val known = dao.keys(list).toSet()
+        val fresh = mutableListOf<CollectionItem>()
+        var cursor: String? = null
+        while (true) {
+            val page = when (val p = Collections.fetch(call, kind, fanId, cursor, start)) { is Got.Fail -> return p.failure; is Got.Ok -> p.value }
+            val unseen = page.items.takeWhile { it.key !in known }
+            fresh += unseen
+            if (unseen.size < page.items.size || !page.more || page.next == null || page.next == cursor) break
+            cursor = page.next
+        }
+        val top = dao.minPosition(list) ?: 0
+        dao.upsert(fresh.mapIndexed { i, it -> row(list, it, top - fresh.size + i, start) })
+        return null
+    }
+
+    private fun row(list: String, i: CollectionItem, position: Long, at: Long) = CollectionRow(
+        list = list, key = i.key, type = i.type, itemId = i.id, bandId = i.bandId, albumId = i.albumId, artId = i.artId,
+        featuredTrackId = i.featuredTrackId, title = i.title, artist = i.artist, supporters = i.supporters, purchasable = i.purchasable,
+        preorder = i.preorder, trackCount = i.trackCount ?: -1, price = i.price ?: 0.0, currency = i.currency.orEmpty(), added = i.added,
+        position = position, fetchedAt = at,
+    )
+
+    companion object {
+        const val KEEP_MS = 30 * 86_400_000L
+        fun listOf(kind: Collections.Kind) = if (kind == Collections.Kind.Owned) "owned" else "wishlist"
+    }
+}
