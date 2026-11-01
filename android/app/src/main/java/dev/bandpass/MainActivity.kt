@@ -53,6 +53,9 @@ import dev.bandpass.bandcamp.Release
 import dev.bandpass.bandcamp.Releases
 import dev.bandpass.data.FeedItem
 import dev.bandpass.data.FeedStore
+import dev.bandpass.bandcamp.Search
+import dev.bandpass.feed.SearchQuery
+import dev.bandpass.ui.SearchScreen
 import dev.bandpass.bandcamp.BandRelease
 import dev.bandpass.bandcamp.Bands
 import dev.bandpass.data.BandRead
@@ -282,7 +285,7 @@ private fun App() {
                     onPlayFeed = { play(feedRefs(items.filter { it.key !in heardSet }), "Playing from your feed", "feed") },
                     onAdmin = { nav.navigate("admin") },
                     onOwned = { nav.navigate("collection/Owned") }, onWishlist = { nav.navigate("collection/Wishlist") },
-                    onFollowing = { nav.navigate("following") },
+                    onFollowing = { nav.navigate("following") }, onSearch = { nav.navigate("search") },
                 )
             }
             composable("feed") {
@@ -482,6 +485,21 @@ private fun App() {
                     onOpen = ::open,
                     onPlay = { r -> playReleases(listOf(r), "Playing ${r.title}") },
                     onArtist = { a -> nav.navigate("band/${a.bandId}") },
+                )
+            }
+            composable("search") {
+                val local = rememberCoroutineScope()
+                val query = remember {
+                    SearchQuery(local) { text, filter -> Search.fetch(Bandpass.press(context), text, filter, (Session.current.value as? Session.State.In)?.fanId) }
+                }
+                val s by query.state.collectAsState()
+                SearchScreen(
+                    s, heart = { h -> heartOf("t${h.id}", "t", h.id, h.bandId, h.name)() },
+                    playing = player?.ref?.let { "t${it.trackId}" }, starting = starting,
+                    onBack = { nav.popBackStack() }, onType = query::type, onChip = query::chip, onRetry = { query.chip(s.filter) },
+                    onBand = { h -> nav.navigate("band/${h.bandId}") },
+                    onAlbum = { h -> nav.navigate("album/a/${h.id}/${h.bandId}") },
+                    onTrack = { h -> play(listOf(TrackRef(h.bandId, "t", h.id, h.id, h.name, h.bandName, h.artId)), "Playing from search", "t${h.id}") },
                 )
             }
             composable("following") {

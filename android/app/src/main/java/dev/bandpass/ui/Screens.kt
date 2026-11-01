@@ -69,12 +69,11 @@ data class HomeState(
 )
 
 @Composable
-fun HomeScreen(s: HomeState, onFeed: () -> Unit, onPlayFeed: () -> Unit, onAdmin: () -> Unit, onOwned: () -> Unit = {}, onWishlist: () -> Unit = {}, onFollowing: () -> Unit = {}) {
+fun HomeScreen(s: HomeState, onFeed: () -> Unit, onPlayFeed: () -> Unit, onAdmin: () -> Unit, onOwned: () -> Unit = {}, onWishlist: () -> Unit = {}, onFollowing: () -> Unit = {}, onSearch: () -> Unit = {}) {
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = bottomRoom()) {
         item {
             Row(pad.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                // Search arrives in slice B; the field is drawn so Home keeps its shape.
-                Row(Modifier.weight(1f).height(sz("search")).clip(rad("pill")).background(Tide.surface1).padding(horizontal = 18.dp),
+                Row(Modifier.weight(1f).height(sz("search")).clip(rad("pill")).background(Tide.surface1).clickable(role = Role.Button, onClick = onSearch).padding(horizontal = 18.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Icon(painterResource(R.drawable.ic_search), null, tint = Tide.textMuted)
                     Text("Search Bandcamp", style = t("body"), color = Tide.textMuted, modifier = Modifier.padding(start = 12.dp))
