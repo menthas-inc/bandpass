@@ -31,7 +31,6 @@ import dev.bandpass.Bandpass
 import dev.bandpass.MainActivity
 import dev.bandpass.R
 import dev.bandpass.bandcamp.Engine
-import dev.bandpass.bandcamp.Request
 import dev.bandpass.data.Heard
 import dev.bandpass.data.Plays
 import dev.bandpass.data.QueueRow
@@ -65,12 +64,7 @@ class PlaybackService : MediaLibraryService() {
     override fun onCreate() {
         super.onCreate()
         val db = Bandpass.db(this)
-        val engine = Engine.get(this)
-        val resolver = Resolver(
-            call = Bandpass.press(this),
-            resolveRedirect = { path -> engine.call(Request(path, resolve = true)).takeIf { it.status in 200..299 }?.body },
-            plays = { db.play().plays(it)?.count ?: 0 },
-        )
+        val resolver = Resolver(call = Bandpass.press(this), plays = { db.play().plays(it)?.count ?: 0 })
         val streams = ResolvingDataSource.Factory(DefaultHttpDataSource.Factory()) { spec ->
             val ref = TrackRef.parse(spec.uri) ?: return@Factory spec
             // The loader thread waits on the engine, which runs on the main thread; nothing here holds a main-thread lock.
@@ -143,18 +137,19 @@ class PlaybackService : MediaLibraryService() {
         override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
             // Only our own app and the system's media controllers (impl-spec, Permissions; the car joins in slice C).
             if (!controller.isTrusted && controller.packageName != packageName) return MediaSession.ConnectionResult.reject()
-            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
-                .setAvailableSessionCommands(MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon().add(SessionCommand(HEART, Bundle.EMPTY)).build())
-                .build()
+            // Only our app and the system's own media controls may heart: a trusted third party could otherwise write to the wishlist.
+            val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
+            if (mayHeart(controller)) commands.add(SessionCommand(HEART, Bundle.EMPTY))
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session).setAvailableSessionCommands(commands.build()).build()
         }
 
         override fun onAddMediaItems(session: MediaSession, controller: MediaSession.ControllerInfo, items: MutableList<MediaItem>): ListenableFuture<MutableList<MediaItem>> =
-            Futures.immediateFuture(items.map { it.buildUpon().setUri(it.mediaId).build() }.toMutableList())
+            Futures.immediateFuture(accept(items).toMutableList())
 
         override fun onCustomCommand(session: MediaSession, controller: MediaSession.ControllerInfo, command: SessionCommand, args: Bundle): ListenableFuture<SessionResult> =
             scope.future {
                 val ref = current.value
-                if (command.customAction != HEART || ref == null) return@future SessionResult(SessionError.ERROR_BAD_VALUE)
+                if (command.customAction != HEART || ref == null || !mayHeart(controller)) return@future SessionResult(SessionError.ERROR_BAD_VALUE)
                 Bandpass.hearts(this@PlaybackService).toggle(Bandpass.press(this@PlaybackService), Hearts.Item("t${ref.trackId}", "t", ref.trackId, ref.bandId))
                 SessionResult(SessionResult.RESULT_SUCCESS)
             }
@@ -168,6 +163,8 @@ class PlaybackService : MediaLibraryService() {
         override fun onGetLibraryRoot(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, params: LibraryParams?): ListenableFuture<LibraryResult<MediaItem>> =
             Futures.immediateFuture(LibraryResult.ofItem(MediaItem.Builder().setMediaId("root").setMediaMetadata(MediaMetadata.Builder().setIsBrowsable(true).setIsPlayable(false).build()).build(), params))
     }
+
+    private fun mayHeart(c: MediaSession.ControllerInfo) = c.packageName == packageName || c.packageName == "com.android.systemui"
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = session
 
@@ -189,6 +186,9 @@ class PlaybackService : MediaLibraryService() {
                 .setArtworkUri(TrackRef.artUrl(ref.artId)?.let(Uri::parse)).setExtras(Bundle().apply { putLong("artId", ref.artId) })
                 .setIsPlayable(true).setIsBrowsable(false).build())
             .build()
+
+        /** Only bandpass:// tracks may be queued; anything else would make the player fetch an arbitrary URL. */
+        fun accept(items: List<MediaItem>): List<MediaItem> = items.filter { TrackRef.parse(Uri.parse(it.mediaId)) != null }.map { it.buildUpon().setUri(it.mediaId).build() }
 
         fun refOf(item: MediaItem): TrackRef? = TrackRef.parse(Uri.parse(item.mediaId))?.copy(
             title = item.mediaMetadata.title?.toString() ?: "", artist = item.mediaMetadata.artist?.toString() ?: "",

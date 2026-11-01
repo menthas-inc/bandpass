@@ -11,6 +11,10 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.SystemBarStyle
+import android.webkit.WebStorage
+import androidx.compose.ui.input.pointer.pointerInput
+import dev.bandpass.bandcamp.Engine
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -86,7 +90,8 @@ import kotlinx.serialization.json.Json
 // Exported as the launcher; reads no extras (impl-spec, Permissions).
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
+        // Dark only: light bar icons whatever the phone's own mode.
+        enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
         setContent { TideTheme { App() } }
     }
@@ -96,6 +101,9 @@ class MainActivity : ComponentActivity() {
         super.onPause()
     }
 }
+
+/** An overlay takes every touch, so nothing reaches the screen under the player or the queue (UX review). */
+private fun Modifier.blockTouches() = pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }
 
 private fun statusOf(f: Failure?): Status = when (f) {
     null, Failure.Spent -> Status.Ready
@@ -132,7 +140,8 @@ private fun App() {
     val player = controller?.let { c ->
         tick.let { } // read the ticker so position and state recompose twice a second
         val ref = c.currentMediaItem?.let(PlaybackService::refOf)
-        if (c.isPlaying) starting = null
+        // The ring ends when sound starts, or when the start failed or was paused (UX review).
+        if (c.isPlaying || note != null || !c.playWhenReady) starting = null
         PlayerState(ref, c.playlistMetadata.title?.toString() ?: "", c.isPlaying, starting != null, c.currentPosition.coerceAtLeast(0), c.duration.coerceAtLeast(0), note)
     }
     var expanded by rememberSaveable { mutableStateOf(false) }
@@ -141,15 +150,15 @@ private fun App() {
     val login = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { feedStatus = Status.Ready }
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
-    suspend fun refresh() {
+    suspend fun refresh(pressed: Boolean) {
         feedStatus = Status.Loading
-        feedStatus = statusOf(refreshFeed(context, Bandpass.press(context)).failure)
+        feedStatus = statusOf(refreshFeed(context, if (pressed) Bandpass.press(context) else Bandpass.background(context)).failure)
     }
     // Opening the app refreshes a feed older than five minutes (AC-7); the job follows the switch (AC-8).
     LaunchedEffect(Unit) {
         val p = settings.prefs.first()
         FeedSchedule.apply(context, p.background)
-        if (System.currentTimeMillis() - p.refreshedAt > 5 * 60_000L) refresh()
+        if (System.currentTimeMillis() - p.refreshedAt > 5 * 60_000L) refresh(pressed = false)
     }
 
     fun play(refs: List<TrackRef>, source: String, startKey: String) {
@@ -163,7 +172,8 @@ private fun App() {
     }
 
     fun heartOf(key: String, type: String, id: Long, bandId: Long, name: String): @Composable () -> Unit = {
-        val state by hearts.state(key).collectAsState(Hearts.State.Off)
+        // One subscription per item, kept across the player's twice-a-second recomposition (code review).
+        val state by remember(key) { hearts.state(key) }.collectAsState(Hearts.State.Off)
         Heart(state, name, {
             scope.launch {
                 val r = hearts.toggle(Bandpass.press(context), Hearts.Item(key, type, id, bandId))
@@ -205,7 +215,7 @@ private fun App() {
                     FeedState(view, FeedModel.age(prefs.refreshedAt, System.currentTimeMillis()), feedStatus, prefs.unheardOnly, prefs.albumsOnly),
                     heart = { e -> heartOf(e.item.key, e.item.type, e.item.itemId, e.item.bandId, e.item.title)() },
                     playing = player?.ref?.releaseKey, starting = starting,
-                    onBack = { nav.popBackStack() }, onRefresh = { scope.launch { refresh() } },
+                    onBack = { nav.popBackStack() }, onRefresh = { scope.launch { refresh(pressed = true) } },
                     onUnheard = { scope.launch { settings.set { it.copy(unheardOnly = !it.unheardOnly) } } },
                     onAlbums = { scope.launch { settings.set { it.copy(albumsOnly = !it.albumsOnly) } } },
                     onOpen = { e -> nav.navigate("album/${e.item.type}/${e.item.itemId}/${e.item.bandId}?track=${e.item.featuredTrackId}") },
@@ -260,7 +270,12 @@ private fun App() {
                     onReset = { scope.launch { Bandpass.pacer(context).reset(); feedStatus = Status.Ready } },
                     onBackground = { on -> scope.launch { settings.set { it.copy(background = on) }; FeedSchedule.apply(context, on) } },
                     // Ends the session only; everything kept stays (the person, 2026-10-31).
-                    onLogOut = { CookieManager.getInstance().removeAllCookies(null); CookieManager.getInstance().flush(); Session.lapsed() },
+                    onLogOut = {
+                        CookieManager.getInstance().removeAllCookies(null); CookieManager.getInstance().flush()
+                        WebStorage.getInstance().deleteAllData()
+                        scope.launch { Engine.get(context).reload() }
+                        Session.lapsed()
+                    },
                 )
             }
         }
@@ -273,7 +288,7 @@ private fun App() {
         if (expanded && player?.ref != null) {
             // shortcut: back collapses without the predictive peek; upgrade to PredictiveBackHandler if the live pass misses it.
             BackHandler { expanded = false }
-            Box(Modifier.fillMaxSize().tideBackground(seed = 2, artGlow = true)) {
+            Box(Modifier.fillMaxSize().tideBackground(seed = 2, artGlow = true).blockTouches()) {
                 PlayerScreen(player, heart = heartOf("t${player.ref.trackId}", "t", player.ref.trackId, player.ref.bandId, player.ref.title),
                     onCollapse = { expanded = false }, onQueue = { queueOpen = true },
                     onPrevious = { controller?.seekToPrevious() }, onPlayPause = { controller?.run { if (isPlaying) pause() else play() } },
@@ -286,7 +301,7 @@ private fun App() {
             val c = controller!!
             tick.let { } // read the ticker so position and state recompose twice a second
             val refs = (0 until c.mediaItemCount).mapNotNull { PlaybackService.refOf(c.getMediaItemAt(it)) }
-            Box(Modifier.fillMaxSize().tideBackground(seed = 3)) {
+            Box(Modifier.fillMaxSize().tideBackground(seed = 3).blockTouches()) {
                 QueueSheet(player?.source ?: "", refs, c.currentMediaItemIndex,
                     onMove = { from, to -> c.moveMediaItem(from, to) }, onRemove = { c.removeMediaItem(it) },
                     onClear = { val i = c.currentMediaItemIndex; c.removeMediaItems(i + 1, c.mediaItemCount); if (i > 0) c.removeMediaItems(0, i) },

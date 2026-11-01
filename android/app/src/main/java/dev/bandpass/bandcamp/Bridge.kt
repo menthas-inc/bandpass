@@ -45,7 +45,7 @@ object Bridge {
   const post = (m) => $NAME.postMessage(JSON.stringify(m));
   const crumb = (path) => {
     try { const v = JSON.parse(document.querySelector("meta#js-crumbs-data").getAttribute("data-crumbs"))[path];
-          return typeof v === "string" ? v : null; } catch (e) { return null; }
+          return typeof v === "string" && v.length > 0 && v.length < 400 ? v : null; } catch (e) { return null; }
   };
   window.__bp = {
     call: async (id, raw) => {
@@ -58,6 +58,7 @@ object Bridge {
         if (form) { init.body = new URLSearchParams(form).toString(); init.headers["content-type"] = "application/x-www-form-urlencoded"; }
         else if (r.json) { init.body = JSON.stringify(r.json); init.headers["content-type"] = "application/json"; }
         if (r.resolve) {
+          if (!r.path.startsWith("/stream_redirect?")) throw new Error("resolve");
           const res = await fetch(r.path, { credentials: "same-origin", headers: { range: "bytes=0-0" } });
           post({ id, status: res.status, type: res.headers.get("content-type") || "", body: res.url });
           return;

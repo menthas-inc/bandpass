@@ -33,6 +33,12 @@ import dev.bandpass.ui.theme.Tide
 import java.text.DateFormat
 import java.util.Date
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import android.provider.Settings
 
 fun t(name: String) = Tide.type.getValue(name)
 fun sz(name: String) = Tide.size.getValue(name)
@@ -71,12 +77,22 @@ fun Art(url: String?, corner: String, size: Dp, modifier: Modifier = Modifier) {
     }
 }
 
-/** The play control with the thin accent ring while a press waits for sound (AC-18). */
+/** Whether the person turned animations off; motion is then replaced, not slowed (feature spec item 23). */
+@Composable
+fun animationsOff(): Boolean {
+    val resolver = LocalContext.current.contentResolver
+    return Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+}
+
+/** The play control with the thin accent ring while a press waits for sound (AC-18); a still ring with animations off. */
 @Composable
 fun PlayButton(playing: Boolean, starting: Boolean, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, size: Dp = 24.dp) {
+    val still = animationsOff()
     Box(modifier, contentAlignment = Alignment.Center) {
         IconAction(if (playing) R.drawable.ic_pause else R.drawable.ic_play, if (playing) "Pause $label" else "Play $label", onClick, size = size)
-        if (starting) CircularProgressIndicator(color = Tide.accent, strokeWidth = 1.5.dp, modifier = Modifier.size(size + 16.dp).semantics { contentDescription = "Starting" })
+        val ring = Modifier.size(size + 16.dp).semantics { contentDescription = "Starting" }
+        if (starting && still) Box(ring.border(1.5.dp, Tide.accent, CircleShape))
+        else if (starting) CircularProgressIndicator(color = Tide.accent, strokeWidth = 1.5.dp, modifier = ring)
     }
 }
 
@@ -84,12 +100,13 @@ fun PlayButton(playing: Boolean, starting: Boolean, label: String, onClick: () -
 @Composable
 fun StatusLine(status: Status, onRetry: () -> Unit) {
     val text = when (status) {
+        Status.Loading -> "Refreshing…"
         Status.Failed -> "Couldn't refresh"
         is Status.Paused -> "Paused by Bandcamp's limit until ${DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(status.until))}"
         Status.Changed -> "Bandcamp changed something: this can't be read right now"
         else -> return
     }
-    Row(Modifier.fillMaxWidth().padding(horizontal = sz("screenPad"), vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = sz("screenPad"), vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically) {
         Text(text, style = t("secondary"), color = Tide.textMuted, modifier = Modifier.weight(1f))
         if (status == Status.Failed) Text("Retry", style = t("secondary"), color = Tide.accent,
             modifier = Modifier.defaultMinSize(minHeight = sz("minTouch")).clickable(role = Role.Button, onClick = onRetry).padding(horizontal = 8.dp).semantics { role = Role.Button })

@@ -1,11 +1,12 @@
 package dev.bandpass.ui
 
-import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,7 +36,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -61,12 +61,6 @@ data class PlayerState(
 
 private fun time(ms: Long) = (ms / 1000).let { "%d:%02d".format(it / 60, it % 60) }
 
-@Composable
-private fun animationsOff(): Boolean {
-    val resolver = LocalContext.current.contentResolver
-    return remember { Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
-}
-
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PlayerScreen(
@@ -82,11 +76,15 @@ fun PlayerScreen(
             Text(s.source, style = t("caption"), color = Tide.textMuted, modifier = Modifier.weight(1f), maxLines = 1)
             IconAction(R.drawable.ic_queue, "Queue", onQueue)
         }
-        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Art(TrackRef.artUrl(ref.artId, 10), "card", sz("artPlayer")) }
+        // Swipe down on the upper half collapses the player, as the chevron and back do (AC-20).
+        var pull by remember { mutableFloatStateOf(0f) }
+        Box(Modifier.weight(1f).fillMaxWidth().pointerInput(Unit) {
+            detectVerticalDragGestures(onDragEnd = { if (pull > 120.dp.toPx()) onCollapse(); pull = 0f }) { c, d -> c.consume(); pull += d }
+        }, contentAlignment = Alignment.Center) { Art(TrackRef.artUrl(ref.artId, 10), "card", sz("artPlayer")) }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(ref.title, style = t("playerTitle"), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
-                Text(listOf(ref.artist, ref.album).filter { it.isNotEmpty() }.joinToString("  ·  "), style = t("playerLinks"), color = Tide.accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(listOf(ref.artist, ref.album).filter { it.isNotEmpty() }.joinToString("  ·  "), style = t("playerLinks"), color = Tide.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             heart()
         }
@@ -100,6 +98,7 @@ fun PlayerScreen(
         Box(Modifier.fillMaxWidth().height(sz("minTouch"))
             .semantics {
                 contentDescription = "Position"
+                stateDescription = "${time(s.positionMs)} of ${time(s.durationMs)}"
                 progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
                 setProgress { v -> onSeek((v.coerceIn(0f, 1f) * s.durationMs).toLong()); true }
             }

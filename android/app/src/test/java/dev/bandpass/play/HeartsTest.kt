@@ -35,6 +35,18 @@ class HeartsTest {
         assertEquals(Hearts.State.On, hearts.state("t5").first { it !is Hearts.State.Pending })
     }
 
+    @Test fun twoPressesAtOnceMakeOneCall() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        var sent = 0
+        val call: Call = { sent++; gate.await(); Got.Ok(Reply(0, 200, "application/json", body = """{"ok":true}""")) }
+        val hearts = Hearts(db, fanId = { 1 })
+        val a = async(kotlinx.coroutines.Dispatchers.Default) { hearts.toggle(call, item) }
+        val b = async(kotlinx.coroutines.Dispatchers.Default) { hearts.toggle(call, item) }
+        hearts.state("t5").first { it is Hearts.State.Pending }
+        gate.complete(Unit); a.await(); b.await()
+        assertEquals(1, sent)
+    }
+
     @Test fun aFailureRevertsAndSaysSo() = runTest {
         val call: Call = { Got.Fail(Failure.Network) }
         val hearts = Hearts(db, fanId = { 1 })

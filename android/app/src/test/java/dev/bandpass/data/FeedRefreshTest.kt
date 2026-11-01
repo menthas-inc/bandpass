@@ -25,12 +25,13 @@ class FeedRefreshTest {
     private val db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), Db::class.java).allowMainThreadQueries().build()
     @After fun close() = db.close()
 
-    private val now = 1_790_000_000L // seconds
+    private var now = 1_790_000_000L // seconds
     private data class S(val type: String, val id: Long, val date: Long, val kind: String = "nr", val fan: Long = 0)
     /** Bandcamp's feed, newest first. */
     private var server = mutableListOf<S>()
     private val calls = mutableListOf<String>()
     private var failPage: Int? = null
+    private var releaseStatus = 200
     private var pages = 0
 
     private val fmt = DateTimeFormatter.ofPattern("dd MMM yyyy HH:mm:ss 'GMT'", Locale.ENGLISH).withZone(ZoneOffset.UTC)
@@ -49,7 +50,7 @@ class FeedRefreshTest {
                 }
             }
             r.path.startsWith("/api/mobile/24/tralbum_details") ->
-                Got.Ok(Reply(0, 200, "application/json", body = """{"id":1,"type":"a","tracks":[{"track_id":5,"title":"t","duration":60}]}"""))
+                Got.Ok(Reply(0, releaseStatus, "application/json", body = """{"id":1,"type":"a","tracks":[{"track_id":5,"title":"t","duration":60}]}"""))
             r.path.startsWith("/api/tralbumcollectors/2/initial") ->
                 Got.Ok(Reply(0, 200, "application/json", body = """{"thumbs":[{"fan_id":11},{"fan_id":12}],"more_thumbs_available":false}"""))
             else -> error("unexpected ${r.path}")
@@ -68,6 +69,7 @@ class FeedRefreshTest {
         assertEquals(30, releaseCalls())
         calls.clear()
         server.addAll(listOf(S("a", 101, now + 10), S("t", 102, now + 20), S("a", 103, now + 30)))
+        now += 60
         store.refresh(call, fanId = 1)
         assertEquals(33, keys().size)
         assertEquals(3, releaseCalls())
@@ -80,11 +82,12 @@ class FeedRefreshTest {
         calls.clear()
         // Newest first: a new item, a new story about held a5, another new item below it.
         server.addAll(listOf(S("a", 201, now + 30), S("a", 5, now + 20, kind = "fp", fan = 99), S("a", 202, now + 10)))
+        now += 60
         store.refresh(call, fanId = 1)
         assertTrue(keys().containsAll(setOf("a201", "a202")))
         assertEquals(2, releaseCalls())
         val a5 = db.feed().items(listOf("a5")).single()
-        assertEquals(now + 20, a5.newestStoryDate)
+        assertEquals(now - 40, a5.newestStoryDate)
         assertTrue(a5.kinds.contains("fp") && a5.fans.contains("99"))
     }
 
@@ -114,6 +117,25 @@ class FeedRefreshTest {
         assertEquals(Failure.RateLimited, r.failure)
         assertEquals(20, keys().size)
         assertEquals(1, db.feed().runs().size)
+    }
+
+    @Test fun aFailedEnrichmentIsTriedAgainAndGivenUpAfterThree() = runTest {
+        server = mutableListOf(S("a", 1, now - 10))
+        releaseStatus = 500
+        store.refresh(call, fanId = 1)
+        assertEquals(false, db.feed().items(listOf("a1")).single().enriched)
+        store.refresh(call, fanId = 1); store.refresh(call, fanId = 1)
+        assertEquals(true, db.feed().items(listOf("a1")).single().enriched)
+        calls.clear()
+        store.refresh(call, fanId = 1)
+        assertEquals(0, releaseCalls())
+    }
+
+    @Test fun theFirstCursorIsNowNotTomorrow() = runTest {
+        server = mutableListOf(S("a", 1, now - 10))
+        val seen = mutableListOf<String>()
+        store.refresh({ r -> r.form?.get("older_than")?.let(seen::add); call(r) }, fanId = 1)
+        assertEquals(now.toString(), seen.first())
     }
 
     @Test fun theFirstFillStopsAtThirtyDays() = runTest {

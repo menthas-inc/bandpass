@@ -31,8 +31,9 @@ data class FeedItem(
     val fans: String,
     /** Photo id per shown buyer, "fanId:imageId" comma-separated, at most six. */
     val thumbs: String,
-    /** Whether the release and buyers calls for this item are done. */
+    /** Whether the release and buyers calls for this item are done (or given up after three tries). */
     val enriched: Boolean = false,
+    val attempts: Int = 0,
 )
 
 @Entity(tableName = "feed_story", indices = [Index("itemKey")])
@@ -73,6 +74,7 @@ interface FeedDao {
     @Query("SELECT * FROM feed_item WHERE NOT enriched ORDER BY newestStoryDate DESC LIMIT :n") suspend fun unenriched(n: Int): List<FeedItem>
     @Upsert suspend fun upsert(items: List<FeedItem>)
     @Query("UPDATE feed_item SET enriched = 1 WHERE `key` = :key") suspend fun markEnriched(key: String)
+    @Query("UPDATE feed_item SET attempts = attempts + 1, enriched = (attempts + 1 >= :most) WHERE `key` = :key") suspend fun failedEnrich(key: String, most: Int)
     @Query("SELECT storyKey FROM feed_story WHERE storyKey IN (:keys)") suspend fun heldStories(keys: List<String>): List<String>
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun addStories(stories: List<FeedStory>)
     @Query("SELECT COUNT(*) FROM feed_item") suspend fun count(): Int

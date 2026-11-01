@@ -30,27 +30,30 @@ class ResolverTest {
 
     @Test fun resolvesToTheMediaHost() = runTest {
         val call: Call = { Got.Ok(Reply(0, 200, "application/json", body = release(media))) }
-        val r = Resolver(call, resolveRedirect = { error("not needed") }, plays = { 0 })
+        val r = Resolver(call, plays = { 0 })
         assertEquals(media, r.url(ref))
     }
 
     @Test fun aRedirectIsResolvedInTheEngine() = runTest {
         val redirect = "https://bandcamp.com/stream_redirect" + "?enc=mp3-128&track_id=5&t=a"
-        val call: Call = { Got.Ok(Reply(0, 200, "application/json", body = release(redirect))) }
-        val r = Resolver(call, resolveRedirect = { assertTrue(it.startsWith("/stream_redirect")); media }, plays = { 0 })
+        val asked = mutableListOf<dev.bandpass.bandcamp.Request>()
+        // The redirect goes through the same paced call as everything else (host-page review, slice A).
+        val call: Call = { r -> asked += r; if (r.resolve) Got.Ok(Reply(0, 200, body = media)) else Got.Ok(Reply(0, 200, "application/json", body = release(redirect))) }
+        val r = Resolver(call, plays = { 0 })
         assertEquals(media, r.url(ref))
+        assertTrue(asked.last().resolve && asked.last().path.startsWith("/stream_redirect?") && !asked.last().path.contains("null"))
     }
 
     @Test fun aFailureIsAnIoException() = runTest {
         val call: Call = { Got.Fail(Failure.Network) }
-        val e = runCatching { Resolver(call, { null }, { 0 }).url(ref) }.exceptionOrNull()
+        val e = runCatching { Resolver(call, { 0 }).url(ref) }.exceptionOrNull()
         assertTrue(e is IOException)
     }
 
     @Test fun usedUpFreePlaysRefuse() = runTest {
         val call: Call = { Got.Ok(Reply(0, 200, "application/json", body = release(media, limit = 3))) }
-        val e = runCatching { Resolver(call, { null }, plays = { 3 }).url(ref) }.exceptionOrNull()
+        val e = runCatching { Resolver(call, plays = { 3 }).url(ref) }.exceptionOrNull()
         assertTrue(e is PlayLimitReached)
-        assertEquals(media, Resolver(call, { null }, plays = { 2 }).url(ref))
+        assertEquals(media, Resolver(call, plays = { 2 }).url(ref))
     }
 }

@@ -94,6 +94,24 @@ class AdaptersTest {
         assertEquals("/collect_item_cb", sent[1].path)
     }
 
+    @Test fun aChallengeHandingBackTheSameCrumbIsNotReplayed() = runTest {
+        var sent = 0
+        val call: Call = { r -> sent++; Got.Ok(Reply(0, 200, "application/json", body = """{"error":"invalid_crumb","crumb":"${r.form?.get("crumb") ?: "x"}"}""")) }
+        // First answer hands "x"; the replay with "x" answers "x" again: no third post, a failure.
+        val r = Wishlist.set(call, fanId = 1, itemType = "a", itemId = 2, bandId = 3, on = true)
+        assertTrue(r is Got.Fail)
+        assertEquals(2, sent)
+        val long = "c".repeat(401)
+        var posts = 0
+        val r2 = Wishlist.set({ posts++; Got.Ok(Reply(0, 200, "application/json", body = """{"error":"invalid_crumb","crumb":"$long"}""")) }, 1, "a", 2, 3, true)
+        assertTrue(r2 is Got.Fail); assertEquals(1, posts)
+    }
+
+    @Test fun aSingleDigitDayStillParses() {
+        assertTrue(bandcampSeconds("7 Sep 2026 18:07:39 GMT") > 0)
+        assertEquals(bandcampSeconds("07 Sep 2026 18:07:39 GMT"), bandcampSeconds("7 Sep 2026 18:07:39 GMT"))
+    }
+
     @Test fun wishlistRefusalIsAFailure() = runTest {
         val refused = json("collect-item.json")["refused"].toString()
         val call: Call = { Got.Ok(Reply(0, 200, "application/json", body = refused)) }

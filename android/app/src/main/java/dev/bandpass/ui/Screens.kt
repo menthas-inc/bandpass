@@ -12,12 +12,21 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
@@ -46,7 +55,11 @@ import java.text.DateFormat
 import java.util.Calendar
 import java.util.Date
 
-private val pad = Modifier.padding(horizontal = 20.dp)
+private val pad = Modifier.padding(horizontal = sz("screenPad"))
+
+/** Room under the floating mini player and the navigation bar, so the last row is never covered. */
+@Composable
+private fun bottomRoom() = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + sz("miniPlayer") + 24.dp)
 
 // ---- Home (frame 01) ----
 
@@ -57,7 +70,7 @@ data class HomeState(
 
 @Composable
 fun HomeScreen(s: HomeState, onFeed: () -> Unit, onPlayFeed: () -> Unit, onAdmin: () -> Unit) {
-    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(bottom = 96.dp)) {
+    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = bottomRoom()) {
         item {
             Row(pad.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 // Search arrives in slice B; the field is drawn so Home keeps its shape.
@@ -73,7 +86,7 @@ fun HomeScreen(s: HomeState, onFeed: () -> Unit, onPlayFeed: () -> Unit, onAdmin
             Column(pad.padding(top = 16.dp).fillMaxWidth().clip(rad("card")).background(Tide.surface1)
                 .clickable(role = Role.Button, onClick = onFeed).semantics { contentDescription = "Feed, ${s.feedAge}" }.padding(20.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Feed", style = t("screenTitle"), modifier = Modifier.weight(1f).semantics { heading() })
+                    Text("Feed", style = t("sheetTitle"), modifier = Modifier.weight(1f).semantics { heading() })
                     Text(s.feedAge.removePrefix("Updated "), style = t("secondary"), color = Tide.textMuted)
                 }
                 Text(if (s.unheard == 1) "1 unheard" else "${s.unheard} unheard", style = t("secondary"), color = Tide.textMuted)
@@ -100,7 +113,7 @@ fun HomeScreen(s: HomeState, onFeed: () -> Unit, onPlayFeed: () -> Unit, onAdmin
 @Composable
 private fun CountTile(icon: Int, name: String, count: Int, modifier: Modifier) {
     Column(modifier.clip(rad("card")).background(Tide.surface1).padding(16.dp).semantics(mergeDescendants = true) {}) {
-        Icon(painterResource(icon), null, tint = Tide.accent)
+        Icon(painterResource(icon), null, tint = Tide.textMuted)
         Text(name, style = t("rowTitle"), modifier = Modifier.padding(top = 24.dp))
         Text("%,d".format(count), style = t("count"), color = Tide.textMuted)
     }
@@ -116,7 +129,7 @@ fun FeedScreen(
     onBack: () -> Unit, onRefresh: () -> Unit, onUnheard: () -> Unit, onAlbums: () -> Unit,
     onOpen: (FeedEntry.Row) -> Unit, onPlay: (FeedEntry.Row) -> Unit, onLoad: (FeedRun) -> Unit,
 ) {
-    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(bottom = 96.dp)) {
+    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = bottomRoom()) {
         item {
             Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconAction(R.drawable.ic_back, "Back", onBack)
@@ -131,7 +144,7 @@ fun FeedScreen(
                 item { Chip("Unheard only", s.view.unheardCount, s.unheardOnly, onUnheard) }
                 item { Chip("Albums only", s.view.albumsCount, s.albumsOnly, onAlbums) }
             }
-            Text("${s.view.shown} of ${s.view.total} stories", style = t("count"), color = Tide.textMuted, modifier = pad)
+            Text("${s.view.shown} of ${s.view.total} stories", style = t("caption"), color = Tide.textMuted, modifier = pad)
         }
         item { StatusLine(s.status) { onRefresh() } }
         if (s.view.total == 0 && s.status == Status.Loading) item { Placeholder("Reading your feed…") }
@@ -151,7 +164,8 @@ fun FeedScreen(
 private fun Chip(name: String, count: Int, on: Boolean, onClick: () -> Unit) {
     Row(Modifier.defaultMinSize(minHeight = sz("minTouch")).clickable(role = Role.Switch, onClick = onClick).semantics { selected = on; stateDescription = if (on) "On" else "Off" },
         verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.height(sz("chipVisual")).clip(rad("chip")).background(if (on) Tide.text else Tide.surface1).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.height(sz("chipVisual")).clip(rad("chip")).background(if (on) Tide.text else Tide.surface1)
+            .then(if (on) Modifier else Modifier.border(1.dp, Tide.outline, rad("chip"))).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(name, style = t("chip"), color = if (on) Tide.baseMid else Tide.text)
             Text(" $count", style = t("count"), color = if (on) Tide.baseMid else Tide.textMuted)
         }
@@ -165,8 +179,8 @@ private fun FeedRowView(e: FeedEntry.Row, heart: @Composable (FeedEntry.Row) -> 
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
             Text(e.item.title, style = t("rowTitle"), color = if (isPlaying) Tide.accent else Tide.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(e.item.artist, style = t("secondary"), color = Tide.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                e.line.avatars.forEachIndexed { i, a -> Art(a, "chip", 18.dp, Modifier.offset(x = (-6 * i).dp)) }
+            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
+                e.line.avatars.forEach { a -> Art(a, "chip", 18.dp) }
                 Text(e.line.text, style = t("caption"), color = Tide.textMuted, maxLines = 2, modifier = Modifier.padding(start = if (e.line.avatars.isEmpty()) 0.dp else 4.dp))
             }
         }
@@ -187,7 +201,10 @@ fun AlbumScreen(
     onBack: () -> Unit, onPlayAll: () -> Unit, onPlayTrack: (Long) -> Unit, onRetry: () -> Unit,
 ) {
     val r = s.release
-    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(bottom = 96.dp)) {
+    val list = rememberLazyListState()
+    // Opened from a story, its track is scrolled into view (AC-12): two header items come before the tracks.
+    LaunchedEffect(r?.key, s.highlight) { r?.tracks?.indexOfFirst { it.id == s.highlight }?.takeIf { it >= 0 }?.let { list.scrollToItem(it + 3) } }
+    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), state = list, contentPadding = bottomRoom()) {
         item { Row(Modifier.padding(horizontal = 8.dp)) { IconAction(R.drawable.ic_back, "Back", onBack) } }
         item { StatusLine(s.status, onRetry) }
         if (r == null) { item { Placeholder(if (s.status == Status.Loading) "Opening…" else "This release can't be opened right now", "Try again", onRetry) }; return@LazyColumn }
@@ -218,7 +235,7 @@ fun AlbumScreen(
             val playable = tr.streamable && !limited
             val caption = when { !tr.streamable -> if (r.preorder) "Preorder" else "Unavailable"; limited -> "Play limit reached"; else -> null }
             val playingRow = s.playingTrack == tr.id
-            Row(Modifier.fillMaxWidth().background(if (tr.id == s.highlight) Tide.surface1 else Tide.surface1.copy(alpha = 0f))
+            Row(Modifier.fillMaxWidth().background(if (tr.id == s.highlight) Tide.accentTint else Tide.accentTint.copy(alpha = 0f))
                 .clickable(enabled = playable, role = Role.Button) { onPlayTrack(tr.id) }
                 .semantics { if (!playable) stateDescription = caption ?: "" }
                 .defaultMinSize(minHeight = sz("trackRow")).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -242,7 +259,7 @@ data class AdminState(val hour: Int, val day: Int, val pausedUntil: Long, val ba
 
 @Composable
 fun AdminScreen(s: AdminState, now: Long, onBack: () -> Unit, onReset: () -> Unit, onBackground: (Boolean) -> Unit, onLogOut: () -> Unit) {
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState())) {
         Row(Modifier.padding(horizontal = 8.dp)) { IconAction(R.drawable.ic_back, "Back", onBack) }
         Text("Settings", style = t("screenTitle"), modifier = pad.semantics { heading() })
         Section("Pacing")
@@ -251,7 +268,7 @@ fun AdminScreen(s: AdminState, now: Long, onBack: () -> Unit, onReset: () -> Uni
         Line("Paused", if (s.pausedUntil > now) "until ${DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(s.pausedUntil))}" else "No")
         Action("Reset pacing", onReset)
         Section("Background")
-        Row(pad.fillMaxWidth().defaultMinSize(minHeight = sz("minTouch")).clickable(role = Role.Switch) { onBackground(!s.background) }, verticalAlignment = Alignment.CenterVertically) {
+        Row(pad.fillMaxWidth().defaultMinSize(minHeight = sz("minTouch")).toggleable(s.background, role = Role.Switch, onValueChange = onBackground), verticalAlignment = Alignment.CenterVertically) {
             Text("Refresh the feed in the background", style = t("body"), modifier = Modifier.weight(1f))
             Switch(checked = s.background, onCheckedChange = null, colors = SwitchDefaults.colors(checkedTrackColor = Tide.accent, checkedThumbColor = Tide.onAccent))
         }

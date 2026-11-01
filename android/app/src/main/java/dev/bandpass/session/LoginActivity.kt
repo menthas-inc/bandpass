@@ -22,6 +22,7 @@ import kotlinx.coroutines.launch
  */
 class LoginActivity : ComponentActivity() {
     private var checking = false
+    private var done = false
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -48,14 +49,14 @@ class LoginActivity : ComponentActivity() {
     }
 
     private fun check() {
-        if (checking) return
+        if (checking || done) return
         checking = true
         lifecycleScope.launch {
             val engine = Engine.get(this@LoginActivity)
             engine.reload() // pick up the new session in the parked page
             val me = Summary.fetch(Bandpass.press(this@LoginActivity))
             checking = false
-            if (me is Got.Ok) { Session.loggedIn(me.value.fanId); setResult(RESULT_OK); finish() }
+            if (me is Got.Ok) { done = true; Session.loggedIn(me.value.fanId); setResult(RESULT_OK); finish() }
         }
     }
 

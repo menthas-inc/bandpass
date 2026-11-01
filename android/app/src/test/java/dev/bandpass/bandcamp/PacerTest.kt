@@ -62,6 +62,7 @@ class PacerTest {
     @Test fun aChallengeReloadsOnceAndFailsTheCall() = runTest {
         next = { Reply(0, 200, "text/html; charset=utf-8", body = "<html>Client Challenge</html>") }
         assertEquals(Failure.Challenge, (pacer.call(req, Pace.Background) as Got.Fail).failure)
+        now = store.state.pausedUntil
         assertEquals(Failure.Challenge, (pacer.call(req, Pace.Background) as Got.Fail).failure)
         assertEquals(1, reloads)
     }
@@ -71,6 +72,32 @@ class PacerTest {
         pacer.reset()
         assertTrue(pacer.call(req, Pace.Press) is Got.Ok)
         assertEquals(1, store.state.dayCount)
+    }
+
+    @Test fun theLastSliceOfEachWindowIsThePersons() = runTest {
+        store.state = PacingState(hourKey = now / HOUR, hourCount = 1_800, dayKey = now / DAY, dayCount = 1_800)
+        assertTrue((pacer.call(req, Pace.Background) as Got.Fail).failure is Failure.Paused)
+        assertTrue(pacer.call(req, Pace.Press) is Got.Ok)
+        store.state = PacingState(hourKey = now / HOUR, hourCount = 0, dayKey = now / DAY, dayCount = 4_500)
+        assertTrue((pacer.call(req, Pace.Background) as Got.Fail).failure is Failure.Paused)
+        assertTrue(pacer.call(req, Pace.Press) is Got.Ok)
+    }
+
+    @Test fun serverErrorsAndLostNetworkBackOffAndASuccessClearsIt() = runTest {
+        next = { Reply(0, 503) }
+        pacer.call(req, Pace.Background)
+        assertTrue((pacer.call(req, Pace.Background) as Got.Fail).failure is Failure.Paused)
+        now += 30_000
+        next = { Reply(0, 0) }
+        pacer.call(req, Pace.Background)
+        val second = (pacer.call(req, Pace.Background) as Got.Fail).failure as Failure.Paused
+        assertEquals(60_000L, second.until - starts.last())
+        now = second.until
+        next = { Reply(0, 200, body = "{}") }
+        assertTrue(pacer.call(req, Pace.Press) is Got.Ok)
+        next = { Reply(0, 503) }
+        pacer.call(req, Pace.Background)
+        assertEquals(30_000L, store.state.pausedUntil - starts.last())
     }
 
     private companion object { const val HOUR = 3_600_000L; const val DAY = 86_400_000L }

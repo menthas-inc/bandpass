@@ -10,6 +10,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * The wishlist heart (feature spec item 14, AC-26): one state for every surface that draws an item. It fills on press,
@@ -24,6 +26,7 @@ class Hearts(private val db: Db, private val fanId: () -> Long?) {
     }
 
     private val pending = MutableStateFlow<Map<String, Boolean>>(emptyMap())
+    private val decide = Mutex()
 
     fun state(key: String): Flow<State> = combine(db.mine().one(key), pending) { mine, p ->
         p[key]?.let { State.Pending(it) } ?: if (mine != null && !mine.owned) State.On else State.Off
@@ -31,9 +34,11 @@ class Hearts(private val db: Db, private val fanId: () -> Long?) {
 
     suspend fun toggle(call: Call, item: Item): Got<Unit> {
         val fan = fanId() ?: return Got.Fail(Failure.LoggedOut)
-        if (pending.value.containsKey(item.key)) return Got.Ok(Unit)
-        val on = db.mine().one(item.key).first()?.let { !it.owned } != true
-        pending.value = pending.value + (item.key to on)
+        // Two surfaces pressing at once (the lock screen and the player) make one call.
+        val on = decide.withLock {
+            if (pending.value.containsKey(item.key)) return Got.Ok(Unit)
+            (db.mine().one(item.key).first()?.let { !it.owned } != true).also { pending.value = pending.value + (item.key to it) }
+        }
         val r = Wishlist.set(call, fan, item.type, item.id, item.bandId, on)
         if (r is Got.Ok) { if (on) db.mine().put(Mine(item.key, owned = false)) else db.mine().remove(item.key) }
         pending.value = pending.value - item.key

@@ -19,7 +19,7 @@ object Wishlist {
             if (reply.status !in 200..299 && reply.status != 400 && reply.status != 403) return Got.Fail(Failure.Http(reply.status))
             val a = when (val d = decode(reply.body, Answer.serializer())) { is Got.Fail -> return d; is Got.Ok -> d.value }
             if (a.ok == true) return Got.Ok(Unit)
-            if (attempt == 0 && a.error == "invalid_crumb" && !a.crumb.isNullOrEmpty()) {
+            if (attempt == 0 && a.error == "invalid_crumb" && a.crumb != null && a.crumb.length in 1..399 && a.crumb != request.form?.get("crumb")) {
                 request = Request("/$cb", "POST", form = base + ("crumb" to a.crumb))
             } else {
                 return Got.Fail(Failure.Http(403, a.reason?.takeIf { it.matches(Regex("[a-z_]{1,32}")) }))

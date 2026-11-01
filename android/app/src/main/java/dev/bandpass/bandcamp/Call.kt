@@ -23,7 +23,7 @@ internal fun Got<Reply>.body(): Got<String> = when (this) {
 
 internal inline fun <A, B> Got<A>.then(f: (A) -> Got<B>): Got<B> = when (this) { is Got.Fail -> this; is Got.Ok -> f(value) }
 
-private val bandcampDate = DateTimeFormatter.ofPattern("dd MMM yyyy HH:mm:ss zzz", Locale.ENGLISH)
+private val bandcampDate = DateTimeFormatter.ofPattern("d MMM yyyy HH:mm:ss zzz", Locale.ENGLISH)
 /** Bandcamp's "07 Sep 2026 18:07:39 GMT" as unix seconds; 0 when it does not parse. */
 internal fun bandcampSeconds(s: String?): Long = s?.let { runCatching { ZonedDateTime.parse(it, bandcampDate).toEpochSecond() }.getOrNull() } ?: 0
 

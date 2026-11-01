@@ -32,6 +32,7 @@ class Pacer(
     private val lock = Mutex()
     private var lastStart = 0L
     private var challenged = false
+    private var failures = 0
 
     // shortcut: fixed hour and UTC-day windows, not rolling; upgrade if Bandcamp's limit is rolling and we meet it at an edge.
     // shortcut: a press waits behind at most the call in flight; no priority queue, since runs release the lock per call.
@@ -41,8 +42,11 @@ class Pacer(
         if (now < s.pausedUntil) return Got.Fail(Failure.Paused(s.pausedUntil))
         if (s.hourKey != now / HOUR) s = s.copy(hourKey = now / HOUR, hourCount = 0)
         if (s.dayKey != now / DAY) s = s.copy(dayKey = now / DAY, dayCount = 0)
-        if (s.hourCount >= HOURLY) return Got.Fail(Failure.Paused((s.hourKey + 1) * HOUR))
-        if (s.dayCount >= DAILY) return Got.Fail(Failure.Paused((s.dayKey + 1) * DAY))
+        // The last slice of each window is the person's, so background work never spends their presses and plays.
+        val hourCap = if (pace == Pace.Background) HOURLY - HOUR_RESERVE else HOURLY
+        val dayCap = if (pace == Pace.Background) DAILY - DAY_RESERVE else DAILY
+        if (s.hourCount >= hourCap) return Got.Fail(Failure.Paused((s.hourKey + 1) * HOUR))
+        if (s.dayCount >= dayCap) return Got.Fail(Failure.Paused((s.dayKey + 1) * DAY))
 
         val wait = lastStart + pace.intervalMs - now
         if (lastStart > 0 && wait > 0) sleep(wait)
@@ -60,22 +64,33 @@ class Pacer(
                 Got.Fail(Failure.RateLimited)
             }
             reply.type.startsWith("text/html") -> {
-                store.save(s)
+                store.save(backOff(s, started))
                 // Reload the parked page once; a second challenge before any good answer just fails the call.
                 if (!challenged) { challenged = true; reload() }
                 Got.Fail(Failure.Challenge)
             }
-            reply.status == 0 -> { store.save(s); Got.Fail(Failure.Network) }
-            else -> { store.save(s); challenged = false; Got.Ok(reply) }
+            reply.status == 0 -> { store.save(backOff(s, started)); Got.Fail(Failure.Network) }
+            reply.status >= 500 -> { store.save(backOff(s, started)); Got.Fail(Failure.Http(reply.status)) }
+            else -> { store.save(s); challenged = false; failures = 0; Got.Ok(reply) }
         }
     }
 
-    suspend fun reset() = lock.withLock { store.save(PacingState()) }
+    /** 30 s, then doubling to 15 min, on server errors, a lost network or a challenge; a good answer clears it. */
+    private fun backOff(s: PacingState, started: Long): PacingState {
+        failures++
+        return s.copy(pausedUntil = maxOf(s.pausedUntil, started + minOf(BACKOFF_MS shl (failures - 1).coerceAtMost(5), BACKOFF_MAX_MS)))
+    }
+
+    suspend fun reset() = lock.withLock { failures = 0; store.save(PacingState()) }
 
     companion object {
         const val HOURLY = 2_000
         const val DAILY = 5_000
         const val PAUSE_MS = 3 * 3_600_000L
+        const val HOUR_RESERVE = 200
+        const val DAY_RESERVE = 500
+        private const val BACKOFF_MS = 30_000L
+        private const val BACKOFF_MAX_MS = 15 * 60_000L
         private const val HOUR = 3_600_000L
         private const val DAY = 86_400_000L
         private const val TAG = "Bandpass"

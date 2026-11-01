@@ -14,6 +14,11 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import dev.bandpass.BuildConfig
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -30,8 +35,10 @@ fun interface Caller {
  * is created and driven on the main thread whoever calls (the activity, the media service, the worker).
  */
 class Engine private constructor(private val app: Context) : Caller {
-    private var web: WebView? = null
-    private var ready = CompletableDeferred<Unit>()
+    @Volatile private var web: WebView? = null
+    @Volatile private var ready = CompletableDeferred<Unit>()
+    private val main = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var idle: Job? = null
     private val pending = ConcurrentHashMap<Long, CompletableDeferred<Reply>>()
     private val ids = AtomicLong()
 
@@ -40,7 +47,7 @@ class Engine private constructor(private val app: Context) : Caller {
         val answer = CompletableDeferred<Reply>().also { pending[id] = it }
         return try {
             withTimeout(TIMEOUT_MS) {
-                withContext(Dispatchers.Main.immediate) { ensureWeb() }
+                withContext(Dispatchers.Main.immediate) { idle?.cancel(); ensureWeb() }
                 ready.await()
                 withContext(Dispatchers.Main.immediate) { web!!.evaluateJavascript(Bridge.callScript(id, request), null) }
                 answer.await()
@@ -49,7 +56,15 @@ class Engine private constructor(private val app: Context) : Caller {
             Reply(id, 0)
         } finally {
             pending.remove(id)
+            // The logged-in page polls Bandcamp's feed by itself; close it when Bandpass is not calling (host-page review).
+            main.launch { idle?.cancel(); idle = main.launch { delay(IDLE_MS); if (pending.isEmpty()) close() } }
         }
+    }
+
+    private fun close() {
+        web?.destroy()
+        web = null
+        ready = CompletableDeferred()
     }
 
     /** Loads the parked page again (a challenge, a stale crumb). Waiting calls continue once it is ready. */
@@ -85,6 +100,7 @@ class Engine private constructor(private val app: Context) : Caller {
     companion object {
         const val HOME = "https://bandcamp.com/"
         const val TIMEOUT_MS = 15_000L
+        private const val IDLE_MS = 120_000L
         private const val TAG = "Bandpass"
 
         @Volatile private var instance: Engine? = null

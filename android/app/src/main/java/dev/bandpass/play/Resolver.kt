@@ -4,17 +4,17 @@ import android.net.Uri
 import dev.bandpass.bandcamp.Call
 import dev.bandpass.bandcamp.Got
 import dev.bandpass.bandcamp.Releases
+import dev.bandpass.bandcamp.Request
 import java.io.IOException
 
 class PlayLimitReached : IOException("free plays used up")
 
 /**
  * A track's stream at load time (impl-spec, the stream): the release's details through the pacer, the track's signed URL,
- * a redirect followed inside the engine. Held in memory for minutes, never stored or logged (AC-2).
+ * a redirect followed inside the engine, every call through the pacer. Held in memory for minutes, never stored or logged (AC-2).
  */
 class Resolver(
     private val call: Call,
-    private val resolveRedirect: suspend (path: String) -> String?,
     private val plays: suspend (trackId: Long) -> Int,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
@@ -28,7 +28,11 @@ class Resolver(
         val u = Uri.parse(url)
         if (u.host?.endsWith(".bcbits.com") == true) return url
         // A signed redirect on bandcamp.com: followed by the page itself, so the native player only meets the media host.
-        val target = resolveRedirect(u.encodedPath + "?" + u.encodedQuery) ?: throw IOException("redirect not resolved")
+        val path = u.encodedPath + (u.encodedQuery?.let { "?$it" } ?: "")
+        val target = when (val r = call(Request(path, resolve = true))) {
+            is Got.Ok -> r.value.body.takeIf { r.value.status in 200..299 } ?: throw IOException("redirect ${r.value.status}")
+            is Got.Fail -> throw IOException(r.failure.toString())
+        }
         if (Uri.parse(target).let { it.scheme != "https" || it.host?.endsWith(".bcbits.com") != true }) throw IOException("redirect off the media host")
         return target
     }

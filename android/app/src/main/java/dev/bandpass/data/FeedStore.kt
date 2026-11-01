@@ -30,7 +30,7 @@ class FeedStore(private val db: Db, private val clock: () -> Long = System::curr
         val newest = runs.firstOrNull()
         var added = 0
         // From the top: stop on meeting the newest held run; with nothing held yet this is the first fill.
-        walk(budget.call, fanId, olderThan = now + DAY, above = null, below = newest, floor = if (newest == null) now - FIRST_FILL else null)
+        walk(budget.call, fanId, olderThan = now, above = null, below = newest, floor = if (newest == null) now - FIRST_FILL else null)
             .also { added += it.added; if (it.failure != null) return@locked it }
         // The first fill resumes across runs until it holds thirty days.
         val lowest = feed.runs().lastOrNull()
@@ -114,22 +114,26 @@ class FeedStore(private val db: Db, private val clock: () -> Long = System::curr
             val batch = feed.unenriched(10)
             if (batch.isEmpty()) return null
             for (it in batch) {
-                val release = Releases.fetch(call, it.type, it.itemId, it.bandId)
-                when (release) {
-                    is Got.Ok -> (Releases.parse(release.value) as? Got.Ok)?.let { r -> cache.putRelease(ReleaseRow(it.key, json.encodeToString(r.value), clock())) }
-                    is Got.Fail -> if (stops(release.failure)) return release.failure
+                var ok = true
+                when (val release = Releases.fetch(call, it.type, it.itemId, it.bandId)) {
+                    is Got.Ok -> when (val r = Releases.parse(release.value)) {
+                        is Got.Ok -> cache.putRelease(ReleaseRow(it.key, json.encodeToString(r.value), clock()))
+                        is Got.Fail -> ok = false
+                    }
+                    is Got.Fail -> if (stops(release.failure)) { if (release.failure is Failure.Http) feed.failedEnrich(it.key, MOST_TRIES); return release.failure } else ok = release.failure == Failure.Http(404)
                 }
                 when (val buyers = Collectors.fetch(call, it.type, it.itemId)) {
                     is Got.Ok -> cache.putBuyers(BuyersRow(it.key, buyers.value.fanIds.joinToString(","), buyers.value.complete, clock()))
-                    is Got.Fail -> if (stops(buyers.failure)) return buyers.failure
+                    is Got.Fail -> if (stops(buyers.failure)) { if (buyers.failure is Failure.Http) feed.failedEnrich(it.key, MOST_TRIES); return buyers.failure } else ok = ok && buyers.failure == Failure.Http(404)
                 }
-                feed.markEnriched(it.key)
+                // A 404 is final; anything else is tried again on later runs, three times in all (the extension's rule).
+                if (ok) feed.markEnriched(it.key) else feed.failedEnrich(it.key, MOST_TRIES)
             }
         }
     }
 
     /** A refusal or a spent budget stops the run; a 404 or a changed shape is this item's alone. */
-    private fun stops(f: Failure) = f !is Failure.Http && f != Failure.Shape
+    private fun stops(f: Failure) = !(f is Failure.Http && f.status < 500) && f != Failure.Shape
 
     private suspend fun trim() {
         val over = feed.count() - RETAIN
@@ -150,6 +154,7 @@ class FeedStore(private val db: Db, private val clock: () -> Long = System::curr
         const val CAP = 150
         const val RETAIN = 20_000
         private const val MEET = 10
+        private const val MOST_TRIES = 3
         private const val DAY = 86_400L
         private const val FIRST_FILL = 30 * DAY
         private val json = Json

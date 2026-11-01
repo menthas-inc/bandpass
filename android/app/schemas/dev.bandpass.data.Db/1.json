@@ -2,11 +2,11 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "d806d5fa2ca624c44374a7148bfae137",
+    "identityHash": "89c0a33d3c788edb2279e155e14045a4",
     "entities": [
       {
         "tableName": "feed_item",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`key` TEXT NOT NULL, `type` TEXT NOT NULL, `itemId` INTEGER NOT NULL, `bandId` INTEGER NOT NULL, `albumId` INTEGER NOT NULL, `title` TEXT NOT NULL, `artist` TEXT NOT NULL, `artId` INTEGER NOT NULL, `featuredTrackId` INTEGER NOT NULL, `price` REAL NOT NULL, `currency` TEXT NOT NULL, `purchasable` INTEGER NOT NULL, `preorder` INTEGER NOT NULL, `supporters` INTEGER NOT NULL, `streamableTracks` INTEGER NOT NULL, `newestStoryDate` INTEGER NOT NULL, `kinds` TEXT NOT NULL, `fans` TEXT NOT NULL, `thumbs` TEXT NOT NULL, `enriched` INTEGER NOT NULL, PRIMARY KEY(`key`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`key` TEXT NOT NULL, `type` TEXT NOT NULL, `itemId` INTEGER NOT NULL, `bandId` INTEGER NOT NULL, `albumId` INTEGER NOT NULL, `title` TEXT NOT NULL, `artist` TEXT NOT NULL, `artId` INTEGER NOT NULL, `featuredTrackId` INTEGER NOT NULL, `price` REAL NOT NULL, `currency` TEXT NOT NULL, `purchasable` INTEGER NOT NULL, `preorder` INTEGER NOT NULL, `supporters` INTEGER NOT NULL, `streamableTracks` INTEGER NOT NULL, `newestStoryDate` INTEGER NOT NULL, `kinds` TEXT NOT NULL, `fans` TEXT NOT NULL, `thumbs` TEXT NOT NULL, `enriched` INTEGER NOT NULL, `attempts` INTEGER NOT NULL, PRIMARY KEY(`key`))",
         "fields": [
           {
             "fieldPath": "key",
@@ -125,6 +125,12 @@
           {
             "fieldPath": "enriched",
             "columnName": "enriched",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "attempts",
+            "columnName": "attempts",
             "affinity": "INTEGER",
             "notNull": true
           }
@@ -431,7 +437,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'd806d5fa2ca624c44374a7148bfae137')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '89c0a33d3c788edb2279e155e14045a4')"
     ]
   }
 }
