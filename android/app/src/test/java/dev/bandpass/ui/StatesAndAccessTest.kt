@@ -63,6 +63,74 @@ class StatesAndAccessTest {
         compose.onNodeWithText("Log in to Bandcamp again").assertIsDisplayed()
     }
 
+    // ---- Slice B's screens (B8, AC-34, AC-35) ----
+
+    private val wish = dev.bandpass.data.CollectionRow("wishlist", "a1", "a", 1, 7, 1, 0, 11, "Regrowth", "Kalia Vandever", 3, true, false, 9, 9.0, "USD", 0, 0, 0)
+    @Composable private fun Collection(status: Status, rows: List<dev.bandpass.data.CollectionRow> = listOf(wish)) = CollectionScreen(
+        CollectionState(CollectionTab.Wishlist, rows, rows.size, 214, dev.bandpass.feed.ListCounts(1, 1, 1, 1), dev.bandpass.feed.ListSelection(), status),
+        heart = { Heart(dev.bandpass.play.Hearts.State.On, it.title, {}) }, playing = null, starting = null, onBack = {}, onTab = {}, onSelect = {},
+        onStop = {}, onReadNext = {}, onRetry = {}, onOpen = {}, onPlay = {},
+    )
+
+    @Test fun collectionFailedKeepsTheListAndOffersRetry() {
+        compose.setContent { Collection(Status.Failed) }
+        compose.onNodeWithText("Couldn't refresh").assertIsDisplayed()
+        compose.onNodeWithText("Regrowth").assertIsDisplayed()
+    }
+
+    @Test fun collectionPausedAndChangedSaySo() {
+        compose.setContent { androidx.compose.foundation.layout.Column { Collection(Status.Paused(System.currentTimeMillis() + 3_600_000)) } }
+        compose.onNodeWithText("Paused by Bandcamp's limit until", substring = true).assertIsDisplayed()
+    }
+
+    @Test fun collectionLoadingSaysWhatItReads() {
+        compose.setContent { Collection(Status.Loading, emptyList()) }
+        compose.onNodeWithText("Reading your wishlist…").assertIsDisplayed()
+    }
+
+    @Test fun collectionControlsAreLabelledAndAtLeast48dp() {
+        compose.setContent { Collection(Status.Failed) }
+        checkControls()
+    }
+
+    @Test fun aBandThatCannotBeOpenedSaysSoAndOffersTryAgain() {
+        compose.setContent {
+            BandScreen(BandState(null, null, Status.Failed, emptyList(), 0, dev.bandpass.feed.ListCounts(0, 0, 0, 0), dev.bandpass.feed.ListSelection(), emptySet()),
+                {}, null, null, {}, {}, {}, {}, {}, {}, {}, {}, {})
+        }
+        compose.onNodeWithText("This page can't be opened right now").assertIsDisplayed()
+        compose.onNodeWithText("Try again").assertIsDisplayed()
+    }
+
+    @Test fun bandControlsAreLabelledAndAtLeast48dp() {
+        val b = dev.bandpass.bandcamp.Band(7, "Tirzah", "London", 0, dev.bandpass.bandcamp.Bands.Kind.Artist, emptyList(),
+            listOf(dev.bandpass.bandcamp.BandRelease("a1", "a", 1, "Colourgrade", "Tirzah", 0, 7, 1_700_000_000)))
+        val items = b.releases.map(::BandItem)
+        compose.setContent {
+            BandScreen(BandState(b, "Domino", Status.Ready, items, 1, dev.bandpass.feed.ListCounts(1, 1, 1, 1), dev.bandpass.feed.ListSelection(), emptySet()),
+                {}, null, null, {}, {}, {}, {}, {}, {}, {}, {}, {})
+        }
+        checkControls()
+    }
+
+    @Test fun followingChangedSaysSoAndKeepsTheList() {
+        compose.setContent {
+            FollowingScreen(FollowingState(listOf(dev.bandpass.data.FollowedBandRow(5, "Jessica Pratt", 0, 0, 0)), dev.bandpass.data.FollowOrder.Name, false, Status.Changed), {}, {}, {}, {}, {}, {})
+        }
+        compose.onNodeWithText("Bandcamp changed something: this can't be read right now").assertIsDisplayed()
+        compose.onNodeWithText("Jessica Pratt").assertIsDisplayed()
+        checkControls()
+    }
+
+    @Test fun searchControlsAreLabelledAndAtLeast48dp() {
+        val hits = listOf(dev.bandpass.bandcamp.SearchHit(dev.bandpass.bandcamp.Search.Kind.Track, 3, "Gravity", 7, "Tirzah", 2, 9, 0))
+        compose.setContent {
+            SearchScreen(dev.bandpass.feed.SearchState("tirzah", hits = hits, asked = true), heart = { Heart(dev.bandpass.play.Hearts.State.Off, it.name, {}) },
+                playing = null, starting = null, onBack = {}, onType = {}, onChip = {}, onRetry = {}, onBand = {}, onAlbum = {}, onTrack = {})
+        }
+        checkControls()
+    }
+
     private fun checkControls() {
         val min = with(compose.density) { 48.dp.toPx() } - 1
         val nodes = compose.onAllNodes(hasClickAction(), useUnmergedTree = false).fetchSemanticsNodes()

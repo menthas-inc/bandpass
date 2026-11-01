@@ -128,11 +128,12 @@ fun CollectionScreen(
 
 @Composable
 private fun Tabs(tab: CollectionTab, onTab: (CollectionTab) -> Unit) {
-    Row(pad.padding(top = 12.dp).fillMaxWidth().height(sz("minTouch")).clip(rad("pill")).background(Tide.surface1).padding(2.dp)) {
+    // The tab touches the full 48 dp; the chosen tab's fill sits 2 dp inside the track.
+    Row(pad.padding(top = 12.dp).fillMaxWidth().height(sz("minTouch")).clip(rad("pill")).background(Tide.surface1)) {
         CollectionTab.entries.forEach { t ->
             val on = t == tab
-            Box(Modifier.weight(1f).fillMaxSize().clip(rad("pill")).background(if (on) Tide.surfaceSelected else Tide.surface1.copy(alpha = 0f))
-                .selectable(on, role = Role.Tab) { onTab(t) }, contentAlignment = Alignment.Center) {
+            Box(Modifier.weight(1f).fillMaxSize().selectable(on, role = Role.Tab) { onTab(t) }.padding(2.dp).clip(rad("pill"))
+                .background(if (on) Tide.surfaceSelected else Tide.surface1.copy(alpha = 0f)), contentAlignment = Alignment.Center) {
                 Text(t.label, style = t("chip"), color = if (on) Tide.text else Tide.textMuted)
             }
         }

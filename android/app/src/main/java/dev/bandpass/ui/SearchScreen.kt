@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,6 +33,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -63,11 +65,15 @@ fun SearchScreen(
                 IconAction(R.drawable.ic_back, "Back", onBack)
                 Row(Modifier.weight(1f).height(sz("search")).clip(rad("pill")).background(Tide.surface1).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(painterResource(R.drawable.ic_search), null, tint = Tide.textMuted)
-                    Box(Modifier.weight(1f).padding(start = 12.dp)) {
-                        if (s.text.isEmpty()) Text("Search Bandcamp", style = t("body"), color = Tide.textMuted)
-                        BasicTextField(s.text, onType, singleLine = true, textStyle = t("body").copy(color = Tide.text), cursorBrush = SolidColor(Tide.accent),
-                            modifier = Modifier.fillMaxWidth().focusRequester(focus))
-                    }
+                    // The field fills the pill's height, so the whole 56 dp pill takes the touch.
+                    BasicTextField(s.text, onType, singleLine = true, textStyle = t("body").copy(color = Tide.text), cursorBrush = SolidColor(Tide.accent),
+                        modifier = Modifier.weight(1f).fillMaxHeight().padding(start = 12.dp).focusRequester(focus).semantics { contentDescription = "Search Bandcamp" },
+                        decorationBox = { inner ->
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
+                                if (s.text.isEmpty()) Text("Search Bandcamp", style = t("body"), color = Tide.textMuted)
+                                inner()
+                            }
+                        })
                     if (s.text.isNotEmpty()) IconAction(R.drawable.ic_close, "Clear the search", { onType("") })
                 }
             }
