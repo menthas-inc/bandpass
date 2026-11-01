@@ -98,6 +98,7 @@ interface PlayDao {
     @Query("SELECT `key` FROM heard") fun heardFlow(): Flow<List<String>>
     @Upsert suspend fun heard(rows: List<Heard>)
     @Query("SELECT * FROM plays WHERE trackId = :trackId") suspend fun plays(trackId: Long): Plays?
+    @Query("SELECT * FROM plays WHERE trackId IN (:ids)") fun playsFor(ids: List<Long>): Flow<List<Plays>>
     @Upsert suspend fun putPlays(row: Plays)
     @Query("SELECT * FROM queue WHERE id = 0") suspend fun queue(): QueueRow?
     @Upsert suspend fun putQueue(row: QueueRow)

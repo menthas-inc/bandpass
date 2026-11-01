@@ -64,7 +64,8 @@ dependencies {
     val compose = platform("androidx.compose:compose-bom:2026.09.00")
     implementation(compose)
     implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.material3:material3")
+    // 1.5 beta: the wavy progress is public from 1.5 on; the person chose it over a drawn waveform (2026-10-31).
+    implementation("androidx.compose.material3:material3:1.5.0-beta02")
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.navigation:navigation-compose:2.10.2")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.0")

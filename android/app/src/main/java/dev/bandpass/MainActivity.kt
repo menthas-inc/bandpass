@@ -1,14 +1,298 @@
 package dev.bandpass
 
+import android.Manifest
+import android.content.ComponentName
+import android.content.Intent
+import android.os.Build
 import android.os.Bundle
+import android.webkit.CookieManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
-import androidx.compose.material3.Text
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.media3.common.MediaMetadata
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import dev.bandpass.bandcamp.Failure
+import dev.bandpass.bandcamp.Got
+import dev.bandpass.bandcamp.Release
+import dev.bandpass.bandcamp.Releases
+import dev.bandpass.data.FeedItem
+import dev.bandpass.data.FeedStore
+import dev.bandpass.data.Prefs
+import dev.bandpass.data.ReleaseRow
+import dev.bandpass.play.Hearts
+import dev.bandpass.play.PlaybackService
+import dev.bandpass.play.Playing
+import dev.bandpass.play.TrackRef
+import dev.bandpass.session.LoginActivity
+import dev.bandpass.session.Session
+import dev.bandpass.ui.AdminScreen
+import dev.bandpass.ui.AdminState
+import dev.bandpass.ui.AlbumScreen
+import dev.bandpass.ui.AlbumState
+import dev.bandpass.ui.FeedEntry
+import dev.bandpass.ui.FeedModel
+import dev.bandpass.ui.FeedScreen
+import dev.bandpass.ui.FeedState
+import dev.bandpass.ui.Heart
+import dev.bandpass.ui.HomeScreen
+import dev.bandpass.ui.HomeState
+import dev.bandpass.ui.LapsedScreen
+import dev.bandpass.ui.MiniPlayer
+import dev.bandpass.ui.PlayerScreen
+import dev.bandpass.ui.PlayerState
+import dev.bandpass.ui.QueueSheet
+import dev.bandpass.ui.Status
+import dev.bandpass.ui.theme.TideTheme
+import dev.bandpass.ui.theme.tideBackground
+import dev.bandpass.work.FeedSchedule
+import dev.bandpass.work.refreshFeed
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.guava.await
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
 
 // Exported as the launcher; reads no extras (impl-spec, Permissions).
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        setContent { Text("Bandpass") }
+        setContent { TideTheme { App() } }
+    }
+
+    override fun onPause() {
+        CookieManager.getInstance().flush()
+        super.onPause()
+    }
+}
+
+private fun statusOf(f: Failure?): Status = when (f) {
+    null, Failure.Spent -> Status.Ready
+    is Failure.Paused -> Status.Paused(f.until)
+    Failure.RateLimited -> Status.Paused(System.currentTimeMillis() + 3 * 3_600_000L)
+    Failure.Shape -> Status.Changed
+    Failure.LoggedOut -> Status.Lapsed
+    else -> Status.Failed
+}
+
+@Composable
+private fun App() {
+    val context = LocalContext.current
+    val db = remember { Bandpass.db(context) }
+    val settings = remember { Bandpass.settings(context) }
+    val hearts = remember { Bandpass.hearts(context) }
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    val nav = rememberNavController()
+    val route by nav.currentBackStackEntryAsState()
+
+    val session by Session.current.collectAsState()
+    val prefs by settings.prefs.collectAsState(Prefs())
+    var feedStatus by remember { mutableStateOf<Status>(Status.Ready) }
+
+    // The player: a controller on the media service; position read twice a second while something is loaded.
+    val controller by produceState<MediaController?>(null) {
+        value = MediaController.Builder(context, SessionToken(context, ComponentName(context, PlaybackService::class.java))).buildAsync().await()
+    }
+    var tick by remember { mutableStateOf(0) }
+    LaunchedEffect(controller) { while (true) { delay(500); tick++ } }
+    var starting by remember { mutableStateOf<String?>(null) }
+    val note by Playing.note.collectAsState()
+    val player = controller?.let { c ->
+        tick.let { } // read the ticker so position and state recompose twice a second
+        val ref = c.currentMediaItem?.let(PlaybackService::refOf)
+        if (c.isPlaying) starting = null
+        PlayerState(ref, c.playlistMetadata.title?.toString() ?: "", c.isPlaying, starting != null, c.currentPosition.coerceAtLeast(0), c.duration.coerceAtLeast(0), note)
+    }
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    var queueOpen by rememberSaveable { mutableStateOf(false) }
+
+    val login = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { feedStatus = Status.Ready }
+    val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+
+    suspend fun refresh() {
+        feedStatus = Status.Loading
+        feedStatus = statusOf(refreshFeed(context, Bandpass.press(context)).failure)
+    }
+    // Opening the app refreshes a feed older than five minutes (AC-7); the job follows the switch (AC-8).
+    LaunchedEffect(Unit) {
+        val p = settings.prefs.first()
+        FeedSchedule.apply(context, p.background)
+        if (System.currentTimeMillis() - p.refreshedAt > 5 * 60_000L) refresh()
+    }
+
+    fun play(refs: List<TrackRef>, source: String, startKey: String) {
+        val c = controller ?: return
+        if (refs.isEmpty()) return
+        if (Build.VERSION.SDK_INT >= 33) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        starting = startKey
+        c.playlistMetadata = MediaMetadata.Builder().setTitle(source).build()
+        c.setMediaItems(refs.map(PlaybackService::itemOf), 0, 0)
+        c.prepare(); c.play()
+    }
+
+    fun heartOf(key: String, type: String, id: Long, bandId: Long, name: String): @Composable () -> Unit = {
+        val state by hearts.state(key).collectAsState(Hearts.State.Off)
+        Heart(state, name, {
+            scope.launch {
+                val r = hearts.toggle(Bandpass.press(context), Hearts.Item(key, type, id, bandId))
+                if (r is Got.Fail && snackbar.showSnackbar("Couldn't update your wishlist", "Retry") == SnackbarResult.ActionPerformed)
+                    hearts.toggle(Bandpass.press(context), Hearts.Item(key, type, id, bandId))
+            }
+        })
+    }
+
+    fun feedRefs(from: List<FeedItem>): List<TrackRef> = from.filter { it.featuredTrackId > 0 }.map {
+        TrackRef(it.bandId, it.type, it.itemId, it.featuredTrackId, it.title, it.artist, it.artId)
+    }
+
+    Box(Modifier.fillMaxSize().tideBackground(seed = route?.destination?.route.hashCode(), artGlow = expanded)) {
+        if (session == Session.State.Lapsed) {
+            LapsedScreen { login.launch(Intent(context, LoginActivity::class.java)) }
+        } else NavHost(nav, startDestination = "home") {
+            composable("home") {
+                val items by db.feed().all().collectAsState(emptyList())
+                val heard by db.play().heardFlow().collectAsState(emptyList())
+                val mine by db.mine().flow().collectAsState(emptyList())
+                val heardSet = heard.toSet()
+                HomeScreen(
+                    HomeState(FeedModel.age(prefs.refreshedAt, System.currentTimeMillis()), items.count { it.key !in heardSet },
+                        items.take(3).map { TrackRef.artUrl(it.artId, 16) }, mine.count { it.owned }, mine.count { !it.owned }),
+                    onFeed = { nav.navigate("feed") },
+                    onPlayFeed = { play(feedRefs(items.filter { it.key !in heardSet }), "Playing from your feed", "feed") },
+                    onAdmin = { nav.navigate("admin") },
+                )
+            }
+            composable("feed") {
+                val items by db.feed().all().collectAsState(emptyList())
+                val runs by db.feed().runsFlow().collectAsState(emptyList())
+                val heard by db.play().heardFlow().collectAsState(emptyList())
+                val following by settings.following.collectAsState(emptySet())
+                val view = FeedModel.view(items, runs, heard.toSet(), following, prefs)
+                val rows = view.entries.filterIsInstance<FeedEntry.Row>().map { it.item }
+                FeedScreen(
+                    FeedState(view, FeedModel.age(prefs.refreshedAt, System.currentTimeMillis()), feedStatus, prefs.unheardOnly, prefs.albumsOnly),
+                    heart = { e -> heartOf(e.item.key, e.item.type, e.item.itemId, e.item.bandId, e.item.title)() },
+                    playing = player?.ref?.releaseKey, starting = starting,
+                    onBack = { nav.popBackStack() }, onRefresh = { scope.launch { refresh() } },
+                    onUnheard = { scope.launch { settings.set { it.copy(unheardOnly = !it.unheardOnly) } } },
+                    onAlbums = { scope.launch { settings.set { it.copy(albumsOnly = !it.albumsOnly) } } },
+                    onOpen = { e -> nav.navigate("album/${e.item.type}/${e.item.itemId}/${e.item.bandId}?track=${e.item.featuredTrackId}") },
+                    onPlay = { e -> play(feedRefs(rows.dropWhile { it.key != e.item.key }), "Playing from your feed", e.item.key) },
+                    onLoad = { run -> scope.launch {
+                        val fan = (Session.current.value as? Session.State.In)?.fanId ?: return@launch
+                        feedStatus = statusOf(FeedStore(db).load(Bandpass.press(context), fan, run).failure)
+                    } },
+                )
+            }
+            composable("album/{type}/{id}/{band}?track={track}", listOf(
+                navArgument("type") { type = NavType.StringType }, navArgument("id") { type = NavType.LongType },
+                navArgument("band") { type = NavType.LongType }, navArgument("track") { type = NavType.LongType; defaultValue = 0L },
+            )) { entry ->
+                val a = entry.arguments!!
+                val type = a.getString("type")!!; val id = a.getLong("id"); val band = a.getLong("band"); val track = a.getLong("track")
+                var release by remember { mutableStateOf<Release?>(null) }
+                var status by remember { mutableStateOf<Status>(Status.Loading) }
+                suspend fun load() {
+                    status = Status.Loading
+                    db.cache().release("$type$id")?.let { release = Json.decodeFromString(Release.serializer(), it.projection) }
+                    // The album refreshes on open (impl-spec, Rate): the cache draws at once, Bandcamp's answer replaces it.
+                    val r = Releases.fetch(Bandpass.press(context), type, id, band)
+                    status = when (r) {
+                        is Got.Fail -> statusOf(r.failure)
+                        is Got.Ok -> when (val p = Releases.parse(r.value)) {
+                            is Got.Ok -> { release = p.value; db.cache().putRelease(ReleaseRow(p.value.key, Json.encodeToString(Release.serializer(), p.value), System.currentTimeMillis())); Status.Ready }
+                            is Got.Fail -> Status.Changed
+                        }
+                    }
+                }
+                LaunchedEffect(type, id) { load() }
+                val r = release
+                val plays by db.play().playsFor(r?.tracks?.map { it.id } ?: emptyList()).collectAsState(emptyList())
+                fun refs(rel: Release) = rel.tracks.filter { it.streamable }.map { TrackRef(rel.bandId.takeIf { it > 0 } ?: band, rel.type, rel.id, it.id, it.title, rel.artist, rel.artId, rel.title) }
+                AlbumScreen(
+                    AlbumState(r, status, track, player?.ref?.trackId, starting?.removePrefix("track")?.toLongOrNull(), plays.associate { it.trackId to it.count }),
+                    albumHeart = { if (r != null) heartOf(r.key, r.type, r.id, band, r.title)() },
+                    trackHeart = { tid, name -> heartOf("t$tid", "t", tid, band, name)() },
+                    onBack = { nav.popBackStack() },
+                    onPlayAll = { r?.let { play(refs(it), "Playing ${it.title}", "track${it.tracks.firstOrNull()?.id}") } },
+                    onPlayTrack = { tid -> r?.let { rel -> play(refs(rel).dropWhile { it.trackId != tid }, "Playing ${rel.title}", "track$tid") } },
+                    onRetry = { scope.launch { load() } },
+                )
+            }
+            composable("admin") {
+                val pacing by db.pacing().flow().collectAsState(null)
+                AdminScreen(
+                    AdminState(pacing?.hourCount ?: 0, pacing?.dayCount ?: 0, pacing?.pausedUntil ?: 0, prefs.background, BuildConfig.VERSION_NAME),
+                    now = System.currentTimeMillis(),
+                    onBack = { nav.popBackStack() },
+                    onReset = { scope.launch { Bandpass.pacer(context).reset(); feedStatus = Status.Ready } },
+                    onBackground = { on -> scope.launch { settings.set { it.copy(background = on) }; FeedSchedule.apply(context, on) } },
+                    // Ends the session only; everything kept stays (the person, 2026-10-31).
+                    onLogOut = { CookieManager.getInstance().removeAllCookies(null); CookieManager.getInstance().flush(); Session.lapsed() },
+                )
+            }
+        }
+
+        if (player?.ref != null && !expanded && !queueOpen && session != Session.State.Lapsed) {
+            MiniPlayer(player, heart = heartOf("t${player.ref.trackId}", "t", player.ref.trackId, player.ref.bandId, player.ref.title),
+                onExpand = { expanded = true }, onPlayPause = { controller?.run { if (isPlaying) pause() else play() } },
+                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 8.dp))
+        }
+        if (expanded && player?.ref != null) {
+            // shortcut: back collapses without the predictive peek; upgrade to PredictiveBackHandler if the live pass misses it.
+            BackHandler { expanded = false }
+            Box(Modifier.fillMaxSize().tideBackground(seed = 2, artGlow = true)) {
+                PlayerScreen(player, heart = heartOf("t${player.ref.trackId}", "t", player.ref.trackId, player.ref.bandId, player.ref.title),
+                    onCollapse = { expanded = false }, onQueue = { queueOpen = true },
+                    onPrevious = { controller?.seekToPrevious() }, onPlayPause = { controller?.run { if (isPlaying) pause() else play() } },
+                    onNext = { controller?.seekToNext() }, onSeek = { controller?.seekTo(it) },
+                    onRetry = { Playing.note.value = null; controller?.run { prepare(); play() } })
+            }
+        }
+        if (queueOpen && controller != null) {
+            BackHandler { queueOpen = false }
+            val c = controller!!
+            tick.let { } // read the ticker so position and state recompose twice a second
+            val refs = (0 until c.mediaItemCount).mapNotNull { PlaybackService.refOf(c.getMediaItemAt(it)) }
+            Box(Modifier.fillMaxSize().tideBackground(seed = 3)) {
+                QueueSheet(player?.source ?: "", refs, c.currentMediaItemIndex,
+                    onMove = { from, to -> c.moveMediaItem(from, to) }, onRemove = { c.removeMediaItem(it) },
+                    onClear = { val i = c.currentMediaItemIndex; c.removeMediaItems(i + 1, c.mediaItemCount); if (i > 0) c.removeMediaItems(0, i) },
+                    onClose = { queueOpen = false })
+            }
+        }
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 80.dp))
     }
 }

@@ -5,6 +5,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 ## Format
 
 ```markdown
+### 2026-10-31 · Tide slice A as built: a drawn gear, buyers counted not named, no playlist row yet
+**Surface:** Android app, slice A (`android/app/src/main/java/dev/bandpass/ui/`)
+**Was:** Tide's frames 01, 02, 05 and 11.
+**Is:** Home carries a gear for the admin screen. Tide has none, so one is drawn in the set's 1.8 stroke (`ic_gear.xml`) for the designer to redraw. Home's Owned and Wishlist tiles show their counts and open nothing until slice B; Playlists and Artists & labels wait for slices C and B. The feed's story line counts buyers instead of naming one ("7 supporters · 3 you follow"), because buyer names are not kept on the phone. Rows show at most three buyer photos, followed fans first. The feed's header has Unheard only and Albums only; the order, range and other filters come in slice B. The player has no "Add to playlist" row and the album no add buttons until slice C. Back from the player collapses it at once, without the predictive peek. The wave on the scrubber is Material 3's own (1.5 beta), flat when animations are off.
+**Why:** Slice A of `docs/specs/018-android-app/`, and the person's calls (the gear, Material's wave). Names would mean keeping other fans' names on the phone for one line of text.
+**Design system impact:** One undesigned icon (gear) to draw. A names column on `feed_item` if the live pass misses the names. None to tokens.
+
 ### 2026-10-31 · Tide as specced in 018: heard replaces seen, a Following page, an admin screen, captions in muted text
 **Surface:** Android app (`docs/specs/018-android-app/feature-spec.md`)
 **Was:** Tide (`design/android/tide/`) as handed over: Mark all as seen in the feed sheet; Home's "Artists & labels" row with no screen behind it; no settings; the queue drawn only as an icon; unstreamable captions in `textDisabled`; an artist's label in the header.

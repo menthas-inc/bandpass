@@ -1,0 +1,79 @@
+package dev.bandpass.ui
+
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import dev.bandpass.play.TrackRef
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** AC-18 to AC-23: the ring on a press only, the scrubber seeks for touch and TalkBack, the failure line, the queue. */
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h914dp")
+@GraphicsMode(GraphicsMode.Mode.NATIVE) // real text measurement, so sizes are true
+class PlayerScreenTest {
+    @get:Rule val compose = createComposeRule()
+    private val ref = TrackRef(7, "a", 3, 5, "Night Swimmer", "Tirzah", 0, "Colourgrade")
+    private fun state(starting: Boolean = false, note: String? = null) = PlayerState(ref, "Playing from your feed", playing = true, starting = starting, positionMs = 60_000, durationMs = 240_000, note = note)
+
+    @Test fun theRingShowsOnlyWhileAPressWaits() {
+        var s by mutableStateOf(state(starting = true))
+        compose.setContent { PlayerScreen(s, heart = {}, onCollapse = {}, onQueue = {}, onPrevious = {}, onPlayPause = {}, onNext = {}, onSeek = {}, onRetry = {}) }
+        compose.onNodeWithContentDescription("Starting").assertIsDisplayed()
+        s = state(starting = false)
+        assertEquals(0, compose.onAllNodesWithContentDescription("Starting").fetchSemanticsNodes().size)
+    }
+
+    @Test fun theScrubberSeeksBySetProgress() {
+        var seek = -1L
+        compose.setContent { PlayerScreen(state(), {}, {}, {}, {}, {}, {}, { seek = it }, {}) }
+        compose.onNodeWithContentDescription("Position").performSemanticsAction(SemanticsActions.SetProgress) { it(0.5f) }
+        assertEquals(120_000L, seek)
+    }
+
+    @Test fun aFailedTrackSaysSoWithRetry() {
+        var retried = false
+        compose.setContent { PlayerScreen(state(note = "Couldn't play this track"), {}, {}, {}, {}, {}, {}, {}, { retried = true }) }
+        compose.onNodeWithText("Couldn't play this track").assertIsDisplayed()
+        compose.onNodeWithText("Retry").performClick()
+        assertTrue(retried)
+    }
+
+    @Test fun theMiniPlayerExpandsAndThePlayerCollapses() {
+        var expanded = false; var collapsed = false
+        compose.setContent {
+            androidx.compose.foundation.layout.Column {
+                MiniPlayer(state(), heart = {}, onExpand = { expanded = true }, onPlayPause = {})
+                PlayerScreen(state(), {}, { collapsed = true }, {}, {}, {}, {}, {}, {})
+            }
+        }
+        compose.onNodeWithContentDescription("Open the player, Night Swimmer by Tirzah").performClick()
+        compose.onNodeWithContentDescription("Collapse the player").performClick()
+        assertTrue(expanded && collapsed)
+    }
+
+    @Test fun theQueueRemovesAndMovesWithoutDragging() {
+        val moved = mutableListOf<Pair<Int, Int>>(); val removed = mutableListOf<Int>()
+        val items = listOf(ref, ref.copy(trackId = 6, title = "Tectonic"), ref.copy(trackId = 7, title = "Hive Mind"))
+        compose.setContent { QueueSheet("Playing from your feed", items, index = 0, onMove = { a, b -> moved += a to b }, onRemove = { removed += it }, onClear = {}, onClose = {}) }
+        compose.onNodeWithContentDescription("Remove Hive Mind").performClick()
+        val actions = compose.onNodeWithContentDescription("Reorder Tectonic").fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        compose.runOnIdle { actions.first { it.label == "Move down" }.action() }
+        assertEquals(listOf(2), removed)
+        assertEquals(listOf(1 to 2), moved)
+    }
+}

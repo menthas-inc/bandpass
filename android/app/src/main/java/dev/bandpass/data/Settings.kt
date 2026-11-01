@@ -3,6 +3,7 @@ package dev.bandpass.data
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -29,4 +30,9 @@ class Settings(private val context: Context) {
     }
 
     suspend fun refreshed(at: Long) = context.store.edit { it[refreshed] = at }
+
+    /** The fans the person follows, from the collection summary: "K you follow" on the story line. */
+    private val followingKey = stringSetPreferencesKey("following")
+    val following: Flow<Set<Long>> = context.store.data.map { p -> p[followingKey].orEmpty().mapNotNull(String::toLongOrNull).toSet() }
+    suspend fun following(ids: Set<Long>) = context.store.edit { it[followingKey] = ids.map(Long::toString).toSet() }
 }

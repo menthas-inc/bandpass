@@ -1,0 +1,180 @@
+package dev.bandpass.ui
+
+import android.provider.Settings
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import dev.bandpass.R
+import dev.bandpass.play.TrackRef
+import dev.bandpass.ui.theme.Tide
+import kotlin.math.roundToInt
+
+/** What the player draws (frames 02, 03): the track, where it came from, where it is, and anything that went wrong. */
+data class PlayerState(
+    val ref: TrackRef?, val source: String, val playing: Boolean, val starting: Boolean,
+    val positionMs: Long, val durationMs: Long, val note: String?,
+)
+
+private fun time(ms: Long) = (ms / 1000).let { "%d:%02d".format(it / 60, it % 60) }
+
+@Composable
+private fun animationsOff(): Boolean {
+    val resolver = LocalContext.current.contentResolver
+    return remember { Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun PlayerScreen(
+    s: PlayerState, heart: @Composable () -> Unit,
+    onCollapse: () -> Unit, onQueue: () -> Unit, onPrevious: () -> Unit, onPlayPause: () -> Unit, onNext: () -> Unit,
+    onSeek: (Long) -> Unit, onRetry: () -> Unit,
+) {
+    val ref = s.ref ?: return
+    val flat = animationsOff()
+    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = sz("playerPad"))) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconAction(R.drawable.ic_collapse, "Collapse the player", onCollapse)
+            Text(s.source, style = t("caption"), color = Tide.textMuted, modifier = Modifier.weight(1f), maxLines = 1)
+            IconAction(R.drawable.ic_queue, "Queue", onQueue)
+        }
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Art(TrackRef.artUrl(ref.artId, 10), "card", sz("artPlayer")) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(ref.title, style = t("playerTitle"), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
+                Text(listOf(ref.artist, ref.album).filter { it.isNotEmpty() }.joinToString("  ·  "), style = t("playerLinks"), color = Tide.accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            heart()
+        }
+        if (s.note != null) Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(s.note, style = t("secondary"), color = Tide.textMuted, modifier = Modifier.weight(1f))
+            Text("Retry", style = t("secondary"), color = Tide.accent, modifier = Modifier.defaultMinSize(minHeight = sz("minTouch")).clickable(role = Role.Button, onClick = onRetry).padding(8.dp))
+        }
+        // Material's own wavy progress as the scrubber; it seeks like a slider, for a finger and for TalkBack (AC-21).
+        val fraction = if (s.durationMs > 0) (s.positionMs.toFloat() / s.durationMs).coerceIn(0f, 1f) else 0f
+        var drag by remember { mutableFloatStateOf(-1f) }
+        Box(Modifier.fillMaxWidth().height(sz("minTouch"))
+            .semantics {
+                contentDescription = "Position"
+                progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
+                setProgress { v -> onSeek((v.coerceIn(0f, 1f) * s.durationMs).toLong()); true }
+            }
+            .pointerInput(s.durationMs) { detectTapGestures { onSeek((it.x / size.width * s.durationMs).toLong()) } }
+            .pointerInput(s.durationMs) {
+                detectHorizontalDragGestures(onDragEnd = { if (drag >= 0) onSeek((drag * s.durationMs).toLong()); drag = -1f }) { c, _ -> drag = (c.position.x / size.width).coerceIn(0f, 1f) }
+            }, contentAlignment = Alignment.Center) {
+            LinearWavyProgressIndicator(progress = { if (drag >= 0) drag else fraction }, modifier = Modifier.fillMaxWidth(),
+                color = Tide.accent, trackColor = Tide.surfaceSelected, amplitude = { if (flat) 0f else 1f })
+        }
+        Row { Text(time(s.positionMs), style = t("time"), color = Tide.textMuted); Spacer(Modifier.weight(1f)); Text(time(s.durationMs), style = t("time"), color = Tide.textMuted) }
+        Row(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+            IconAction(R.drawable.ic_previous, "Previous", onPrevious, Modifier.size(sz("transportSide")), size = 28.dp)
+            Box(Modifier.size(sz("play")).clip(CircleShape).background(Tide.accent), contentAlignment = Alignment.Center) {
+                PlayButton(s.playing, s.starting && !flat, ref.title, onPlayPause, size = 32.dp)
+                if (s.starting && flat) Text("…", color = Tide.onAccent, modifier = Modifier.semantics { contentDescription = "Starting" })
+            }
+            IconAction(R.drawable.ic_next, "Next", onNext, Modifier.size(sz("transportSide")), size = 28.dp)
+        }
+    }
+}
+
+/** The floating mini player above every page (AC-20); a press anywhere but its controls opens the player. */
+@Composable
+fun MiniPlayer(s: PlayerState, heart: @Composable () -> Unit, onExpand: () -> Unit, onPlayPause: () -> Unit, modifier: Modifier = Modifier) {
+    val ref = s.ref ?: return
+    Column(modifier.padding(horizontal = 12.dp).fillMaxWidth().clip(rad("row")).background(Tide.miniPlayer)) {
+        Row(Modifier.defaultMinSize(minHeight = sz("miniPlayer")).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).clickable(role = Role.Button, onClick = onExpand).semantics(mergeDescendants = true) { contentDescription = "Open the player, ${ref.title} by ${ref.artist}" }.padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Art(TrackRef.artUrl(ref.artId, 16), "artSmall", 44.dp)
+                Column(Modifier.padding(start = 12.dp)) {
+                    Text(ref.title, style = t("body"), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(ref.artist, style = t("caption"), color = Tide.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            heart()
+            PlayButton(s.playing, s.starting, ref.title, onPlayPause)
+        }
+        val fraction = if (s.durationMs > 0) (s.positionMs.toFloat() / s.durationMs).coerceIn(0f, 1f) else 0f
+        Box(Modifier.fillMaxWidth().height(2.dp).background(Tide.surfaceSelected)) { Box(Modifier.fillMaxWidth(fraction).height(2.dp).background(Tide.accent)) }
+    }
+}
+
+/** The queue (undesigned; feature spec item 13): reorder by dragging the handle, or by TalkBack's move actions. */
+@Composable
+fun QueueSheet(source: String, items: List<TrackRef>, index: Int, onMove: (Int, Int) -> Unit, onRemove: (Int) -> Unit, onClear: () -> Unit, onClose: () -> Unit) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+        Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconAction(R.drawable.ic_close, "Close the queue", onClose)
+            Text("Queue", style = t("sheetTitle"), modifier = Modifier.weight(1f).semantics { heading() })
+            Text("Clear", style = t("body"), color = Tide.accent, modifier = Modifier.defaultMinSize(minHeight = sz("minTouch")).clickable(role = Role.Button, onClick = onClear).padding(12.dp))
+        }
+        Text(source, style = t("caption"), color = Tide.textMuted, modifier = Modifier.padding(horizontal = 20.dp))
+        LazyColumn {
+            itemsIndexed(items, key = { i, r -> "$i:${r.trackId}" }) { i, r ->
+                var dy by remember { mutableFloatStateOf(0f) }
+                val rowPx = with(androidx.compose.ui.platform.LocalDensity.current) { sz("trackRow").toPx() }
+                Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = sz("trackRow")).padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(sz("minTouch"))
+                        .pointerInput(i) { detectDragGesturesAfterLongPress(onDragEnd = { val to = (i + (dy / rowPx).roundToInt()).coerceIn(0, items.lastIndex); if (to != i) onMove(i, to); dy = 0f }) { c, d -> c.consume(); dy += d.y } }
+                        .semantics {
+                            contentDescription = "Reorder ${r.title}"
+                            customActions = listOfNotNull(
+                                if (i > 0) CustomAccessibilityAction("Move up") { onMove(i, i - 1); true } else null,
+                                if (i < items.lastIndex) CustomAccessibilityAction("Move down") { onMove(i, i + 1); true } else null,
+                            )
+                        }, contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ic_drag_handle), null, tint = Tide.textMuted) }
+                    Column(Modifier.weight(1f)) {
+                        Text(r.title, style = t("rowTitle"), color = if (i == index) Tide.accent else Tide.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(r.artist, style = t("caption"), color = Tide.textMuted, maxLines = 1)
+                    }
+                    if (i != index) IconAction(R.drawable.ic_close, "Remove ${r.title}", { onRemove(i) })
+                }
+            }
+        }
+    }
+}

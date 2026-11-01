@@ -1,0 +1,107 @@
+package dev.bandpass.ui
+
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+import dev.bandpass.R
+import dev.bandpass.play.Hearts
+import dev.bandpass.ui.theme.Tide
+import java.text.DateFormat
+import java.util.Date
+import androidx.compose.foundation.clickable
+
+fun t(name: String) = Tide.type.getValue(name)
+fun sz(name: String) = Tide.size.getValue(name)
+fun rad(name: String) = RoundedCornerShape(Tide.radius.getValue(name))
+
+/** An icon-only control: 48 dp to the touch whatever its drawn size, with a spoken label (AC-35). */
+@Composable
+fun IconAction(@DrawableRes icon: Int, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, tint: Color = Tide.text, enabled: Boolean = true, size: Dp = 24.dp) {
+    Box(
+        modifier
+            .defaultMinSize(sz("minTouch"), sz("minTouch"))
+            .clip(RoundedCornerShape(50))
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) { Icon(painterResource(icon), contentDescription = null, tint = if (enabled) tint else Tide.textDisabled, modifier = Modifier.size(size)) }
+}
+
+@Composable
+fun Heart(state: Hearts.State, itemName: String, onClick: () -> Unit, modifier: Modifier = Modifier, size: Dp = 24.dp) {
+    val on = state == Hearts.State.On || (state as? Hearts.State.Pending)?.on == true
+    val pending = state is Hearts.State.Pending
+    val label = when {
+        pending -> "Wishlist $itemName, updating"
+        on -> "Wishlist $itemName, on your wishlist"
+        else -> "Wishlist $itemName, not on your wishlist"
+    }
+    IconAction(if (on) R.drawable.ic_heart_filled else R.drawable.ic_heart, label, onClick, modifier,
+        tint = if (on) Tide.accent.copy(alpha = if (pending) 0.5f else 1f) else Tide.text, size = size)
+}
+
+@Composable
+fun Art(url: String?, corner: String, size: Dp, modifier: Modifier = Modifier) {
+    Box(modifier.size(size).clip(rad(corner)).background(Tide.surface2)) {
+        if (url != null) AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(size))
+    }
+}
+
+/** The play control with the thin accent ring while a press waits for sound (AC-18). */
+@Composable
+fun PlayButton(playing: Boolean, starting: Boolean, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, size: Dp = 24.dp) {
+    Box(modifier, contentAlignment = Alignment.Center) {
+        IconAction(if (playing) R.drawable.ic_pause else R.drawable.ic_play, if (playing) "Pause $label" else "Play $label", onClick, size = size)
+        if (starting) CircularProgressIndicator(color = Tide.accent, strokeWidth = 1.5.dp, modifier = Modifier.size(size + 16.dp).semantics { contentDescription = "Starting" })
+    }
+}
+
+/** The line at the top of a list for a failure, a pause or a changed answer; the last data stays below it (AC-34). */
+@Composable
+fun StatusLine(status: Status, onRetry: () -> Unit) {
+    val text = when (status) {
+        Status.Failed -> "Couldn't refresh"
+        is Status.Paused -> "Paused by Bandcamp's limit until ${DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(status.until))}"
+        Status.Changed -> "Bandcamp changed something: this can't be read right now"
+        else -> return
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = sz("screenPad"), vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, style = t("secondary"), color = Tide.textMuted, modifier = Modifier.weight(1f))
+        if (status == Status.Failed) Text("Retry", style = t("secondary"), color = Tide.accent,
+            modifier = Modifier.defaultMinSize(minHeight = sz("minTouch")).clickable(role = Role.Button, onClick = onRetry).padding(horizontal = 8.dp).semantics { role = Role.Button })
+    }
+}
+
+/** Loading and empty: one sentence, and the one action that fixes it when there is one. */
+@Composable
+fun Placeholder(text: String, action: String? = null, onAction: () -> Unit = {}) {
+    Column(Modifier.fillMaxWidth().padding(sz("screenPad")), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(text, style = t("body"), color = Tide.textMuted)
+        if (action != null) Text(action, style = t("body"), color = Tide.accent,
+            modifier = Modifier.padding(top = 8.dp).defaultMinSize(minHeight = sz("minTouch")).clickable(role = Role.Button, onClick = onAction).padding(8.dp))
+    }
+}
