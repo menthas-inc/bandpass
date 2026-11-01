@@ -59,6 +59,7 @@ import dev.bandpass.ui.SearchScreen
 import dev.bandpass.bandcamp.BandRelease
 import dev.bandpass.bandcamp.Bands
 import dev.bandpass.data.BandRead
+import dev.bandpass.data.BandRow
 import dev.bandpass.data.BandStore
 import dev.bandpass.data.FollowOrder
 import dev.bandpass.data.FollowingStore
@@ -124,6 +125,8 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 
 // Exported as the launcher; reads no extras (impl-spec, Permissions).
+private const val PLAY_ALL = 20
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         // Dark only: light bar icons whatever the phone's own mode.
@@ -248,10 +251,14 @@ private fun App() {
     // Play all on an artist: the newest release now, then each next one's lead track as its details land, at the press pace.
     fun playReleases(releases: List<BandRelease>, source: String) {
         playAllJob?.cancel()
+        val shown = releases.take(PLAY_ALL) // a label's discography runs to hundreds: at most twenty detail reads a press (host-page review)
+        // The ring shows on the release that started it while its details load (AC-18).
+        starting = shown.firstOrNull()?.key
         playAllJob = scope.launch {
-            val first = releases.firstNotNullOfOrNull { r -> releaseOf(r.type, r.id, r.bandId)?.takeIf { refsOf(it, r.bandId).isNotEmpty() }?.let { r to it } } ?: return@launch
+            val first = shown.firstNotNullOfOrNull { r -> releaseOf(r.type, r.id, r.bandId)?.takeIf { refsOf(it, r.bandId).isNotEmpty() }?.let { r to it } }
+            if (first == null) { starting = null; snackbar.showSnackbar("Couldn't play this"); return@launch }
             startQueue(refsOf(first.second, first.first.bandId), source, first.first.key)
-            for (r in releases.dropWhile { it != first.first }.drop(1).take(19)) {
+            for (r in shown.dropWhile { it != first.first }.drop(1)) {
                 val lead = releaseOf(r.type, r.id, r.bandId)?.let { leadOf(it, r.bandId) } ?: continue
                 controller?.addMediaItem(PlaybackService.itemOf(lead))
             }
@@ -303,7 +310,7 @@ private fun App() {
                 }
                 val facts = remember(mine, heard, following, buyerRows, releaseDates) {
                     Facts(System.currentTimeMillis() / 1000, owned = mine.filter { it.owned }.map { it.key }.toSet(), heard = heard.toSet(), followedFans = following,
-                        buyers = buyerRows.associate { b -> b.key to b.fanIds.split(',').mapNotNull(String::toLongOrNull) }, releaseDates = releaseDates)
+                        buyers = SlowOrder.known(buyerRows), releaseDates = releaseDates)
                 }
                 val playingKey = player?.ref?.releaseKey
                 val view = remember(items, runs, selection, facts, playingKey) { FeedModel.view(items, runs, selection, facts.copy(playing = playingKey)) }
@@ -350,32 +357,40 @@ private fun App() {
                 val buyerRows by db.cache().buyersFlow().collectAsState(emptyList())
                 var sel by remember(tab) { mutableStateOf(ListSelection()) }
                 val known = remember(mine, heard, following, buyerRows) {
-                    Known(mine.filter { it.owned }.map { it.key }.toSet(), heard.toSet(), following, buyerRows.associate { b -> b.key to b.fanIds.split(',').mapNotNull(String::toLongOrNull) })
+                    Known(mine.filter { it.owned }.map { it.key }.toSet(), heard.toSet(), following, SlowOrder.known(buyerRows))
                 }
                 val ranked = remember(rows, sel, known) { ListRanking.rank(rows, sel, known) }
                 val total = mine.count { it.owned == (tab == CollectionTab.Owned) }
                 val local = rememberCoroutineScope()
-                var job by remember { mutableStateOf<Job?>(null) }
+                // The list's read and a slow order's reads are separate jobs: choosing an order never cancels the read (UX review).
+                var readJob by remember { mutableStateOf<Job?>(null) }
+                var slowJob by remember { mutableStateOf<Job?>(null) }
                 var reading by remember { mutableStateOf<Reading?>(null) }
                 var slow by remember { mutableStateOf<Reading?>(null) }
                 var more by remember(tab) { mutableStateOf(0) }
                 var status by remember(tab) { mutableStateOf<Status>(Status.Ready) }
                 // Read when opened, never in the background (AC-16): whole the first time, then newest back.
-                LaunchedEffect(tab) {
-                    val fan = (Session.current.value as? Session.State.In)?.fanId ?: return@LaunchedEffect
-                    job?.cancel()
-                    job = local.launch {
-                        try { status = statusOf(CollectionStore(db).read(Bandpass.press(context), kind, fan) { n -> reading = Reading(n, maxOf(n, total)) }) }
-                        finally { reading = null }
+                fun load() {
+                    val fan = (Session.current.value as? Session.State.In)?.fanId ?: return
+                    readJob?.cancel()
+                    readJob = local.launch {
+                        status = Status.Ready
+                        try {
+                            val f = CollectionStore(db).read(Bandpass.press(context), kind, fan) { n -> reading = Reading(n, maxOf(n, total)) }
+                            if (f == Failure.LoggedOut) Session.lapsed()
+                            status = statusOf(f)
+                        } finally { reading = null }
                     }
                 }
+                LaunchedEffect(tab) { load() }
                 // A slow order reads only on the person's choice, 800 a press, at the background pace (AC-17).
                 fun readSlow(order: ListOrder) {
-                    val missing = SlowOrder.missing(rows, order, known.buyers.keys)
+                    val missing = SlowOrder.missing(rows, order, buyerRows.map { it.key }.toSet())
                     if (missing.isEmpty()) { more = 0; return }
                     val of = minOf(SlowOrder.PER_PRESS, missing.size)
-                    job?.cancel()
-                    job = local.launch {
+                    slowJob?.cancel()
+                    slowJob = local.launch {
+                        readJob?.join() // after the list's own read, never instead of it
                         slow = Reading(0, of)
                         try { val r = SlowOrder.read(Bandpass.background(context), db, missing) { slow = Reading(it, of) }; more = r.left; status = statusOf(r.failure) }
                         finally { slow = null }
@@ -388,7 +403,7 @@ private fun App() {
                     playing = player?.ref?.releaseKey, starting = starting,
                     onBack = { nav.popBackStack() }, onTab = { tab = it },
                     onSelect = { f -> val next = f(sel); val changed = next.order != sel.order; sel = next; if (changed) readSlow(next.order) },
-                    onStop = { job?.cancel() }, onReadNext = { readSlow(sel.order) }, onRetry = { readSlow(sel.order) },
+                    onStop = { readJob?.cancel(); slowJob?.cancel() }, onReadNext = { readSlow(sel.order) }, onRetry = { load(); readSlow(sel.order) },
                     onOpen = { r -> nav.navigate("album/${r.type}/${r.itemId}/${r.bandId}?track=${r.featuredTrackId}") },
                     onPlay = { r ->
                         val from = ranked.items.dropWhile { it.key != r.key }.filter { !it.preorder && it.featuredTrackId > 0 }
@@ -454,7 +469,7 @@ private fun App() {
                 var sel by remember { mutableStateOf(ListSelection()) }
                 val owned = remember(mine) { mine.filter { it.owned }.map { it.key }.toSet() }
                 val known = remember(owned, heard, following, buyerRows) {
-                    Known(owned, heard.toSet(), following, buyerRows.associate { b -> b.key to b.fanIds.split(',').mapNotNull(String::toLongOrNull) })
+                    Known(owned, heard.toSet(), following, SlowOrder.known(buyerRows))
                 }
                 val items = remember(read.band) { read.band?.releases.orEmpty().map(::BandItem) }
                 val ranked = remember(items, sel, known) { ListRanking.rank(items, sel, known) }
@@ -463,7 +478,7 @@ private fun App() {
                 var slow by remember { mutableStateOf<Reading?>(null) }
                 var more by remember { mutableStateOf(0) }
                 fun readSlow(order: ListOrder) {
-                    val missing = SlowOrder.missing(items, order, known.buyers.keys)
+                    val missing = SlowOrder.missing(items, order, buyerRows.map { it.key }.toSet())
                     if (missing.isEmpty()) { more = 0; return }
                     val of = minOf(SlowOrder.PER_PRESS, missing.size)
                     job?.cancel()
@@ -514,12 +529,13 @@ private fun App() {
                 var job by remember { mutableStateOf<Job?>(null) }
                 var slow by remember { mutableStateOf<Reading?>(null) }
                 var more by remember { mutableStateOf(0) }
-                LaunchedEffect(Unit) {
-                    val fan = (Session.current.value as? Session.State.In)?.fanId ?: return@LaunchedEffect
+                suspend fun load() {
+                    val fan = (Session.current.value as? Session.State.In)?.fanId ?: return
                     reading = true
                     status = statusOf(FollowingStore(db).read(Bandpass.press(context), fan))
                     reading = false
                 }
+                LaunchedEffect(Unit) { load() }
                 // Most recent release reads each band's page, as a slow order: only on this choice, 800 a press (AC-14, AC-17).
                 fun readSlow() {
                     val missing = FollowingStore.missing(bands, FollowOrder.Release, bandRows.map { it.bandId }.toSet())
@@ -532,6 +548,8 @@ private fun App() {
                             for ((i, b) in batch.withIndex()) {
                                 val r = BandStore(db).band(Bandpass.background(context), b.bandId)
                                 if (r.failure != null && r.failure !is Failure.Http && r.failure != Failure.Shape) { status = statusOf(r.failure); break }
+                                // A dead band or a changed answer is kept as an empty row, so no later press asks again (host-page review).
+                                if (r.band == null) db.following().putBand(BandRow(b.bandId, "", System.currentTimeMillis()))
                                 slow = Reading(i + 1, batch.size)
                             }
                             more = (missing.size - batch.size).coerceAtLeast(0)
@@ -542,7 +560,7 @@ private fun App() {
                     FollowingState(FollowingStore.order(bands, order, reversed, newest), order, reversed, status, slow, more, reading),
                     onBack = { nav.popBackStack() },
                     onOrder = { o -> if (o == order) reversed = !reversed else { order = o; reversed = false; if (o == FollowOrder.Release) readSlow() } },
-                    onStop = { job?.cancel() }, onReadNext = { readSlow() }, onRetry = { scope.launch { status = Status.Ready } },
+                    onStop = { job?.cancel() }, onReadNext = { readSlow() }, onRetry = { local.launch { load() } },
                     onOpen = { b -> nav.navigate("band/${b.bandId}") },
                 )
             }

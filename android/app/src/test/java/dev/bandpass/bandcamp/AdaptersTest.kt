@@ -144,8 +144,18 @@ class AdaptersTest {
 
     @Test fun aCollectionErrorEnvelopeIsEmptyAndAMovedShapeIsShape() {
         val fx = json("fan-collection-items.json")
-        assertTrue(ok(Collections.parse(fx["errorEnvelope"].toString())).items.isEmpty())
+        // A 200 with {"error":true} is what a lapsed session answers: never an empty list (host-page review, slice B).
+        assertEquals(Got.Fail(Failure.LoggedOut), Collections.parse(fx["errorEnvelope"].toString()))
         assertEquals(Got.Fail(Failure.Shape), Collections.parse(fx["moved"].toString()))
+    }
+
+    @Test fun aPageOfOnlyPrivateItemsStillAdvancesAndAMoreWithNoCursorIsShape() {
+        val priv = """{"items":[{"tralbum_id":1,"tralbum_type":"a","band_id":7,"is_private":true,"token":"1700000000:1:a::"}],"more_available":true,"last_token":null}"""
+        val page = ok(Collections.parse(priv))
+        assertTrue(page.more && page.items.isEmpty() && page.next == "1700000000:1:a::")
+        val lost = """{"items":[{"tralbum_id":1,"tralbum_type":"a","band_id":7,"is_private":false,"token":"opaque"}],"more_available":true,"last_token":"opaque"}"""
+        assertEquals(Got.Fail(Failure.Shape), Collections.parse(lost))
+        assertEquals(Got.Fail(Failure.Shape), Following.parse("""{"followeers":[{"band_id":1,"token":"x y"}],"more_available":true,"last_token":"x y"}"""))
     }
 
     @Test fun aCollectionReadAsksAHundredFromTheClockThenFromTheCursor() = runTest {
@@ -170,6 +180,7 @@ class AdaptersTest {
         assertEquals(0L, page.bands[2].followedAt) // an unparsed date sorts last, never fails the page
         assertEquals("", page.bands[2].name)
         assertTrue(page.more)
+        // The last row's own token, not last_token (013's rule on the same endpoint family).
         assertEquals("1700000000:1000000003", page.next)
         val last = ok(Following.parse(fx["last"].toString()))
         assertTrue(!last.more && last.bands.isEmpty())

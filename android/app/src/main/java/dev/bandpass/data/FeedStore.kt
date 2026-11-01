@@ -181,6 +181,9 @@ class FeedStore(private val db: Db, private val clock: () -> Long = System::curr
     private suspend fun trim() {
         val over = feed.count() - RETAIN
         if (over > 0) { feed.dropOldest(over); feed.dropOrphanStories() }
+        // Other fans' names live only as long as a held item's story names them (security review, slice B).
+        val named = feed.storyFanLists().flatMap { it.split(',') }.mapNotNull(String::toLongOrNull).toSet()
+        feed.fanIds().filter { it !in named }.chunked(500).forEach { feed.dropFans(it) }
     }
 
     private suspend inline fun locked(block: () -> RefreshResult): RefreshResult {

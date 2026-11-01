@@ -26,7 +26,7 @@ class Resolver(
         if (!PlayRules.mayPlay(release.limit, plays(ref.trackId))) throw PlayLimitReached()
         val url = release.streams[ref.trackId] ?: throw IOException("no stream")
         val u = Uri.parse(url)
-        if (u.host?.endsWith(".bcbits.com") == true) return url
+        if (u.scheme == "https" && u.host?.endsWith(".bcbits.com") == true) return url
         // A signed redirect on bandcamp.com: read natively without cookies (the page cannot, CORS), so the player only meets the media host.
         val path = u.encodedPath + (u.encodedQuery?.let { "?$it" } ?: "")
         val target = when (val r = call(Request(path, resolve = true))) {

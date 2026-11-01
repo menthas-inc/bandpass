@@ -106,12 +106,17 @@ fun CollectionScreen(
                 s.slow?.let { ProgressLine(it, onStop) }
                 if (s.slow == null && s.moreToRead > 0) Text("Read the next 800", style = t("secondary"), color = Tide.accent,
                     modifier = pad.defaultMinSize(minHeight = sz("minTouch")).clickable(role = Role.Button, onClick = onReadNext).padding(vertical = 14.dp))
-                Text(if (s.rows.size == s.held) "%,d items".format(s.held) else "%,d of %,d items".format(s.rows.size, s.held),
+                // Says when the list itself is partial (a Stop, a failed read), not only when filters narrow it (UX review).
+                Text(when {
+                    s.rows.size != s.held -> "%,d of %,d items".format(s.rows.size, s.held)
+                    s.held < s.total -> "%,d of %,d items read".format(s.held, s.total)
+                    else -> "%,d items".format(s.held)
+                },
                     style = t("caption"), color = Tide.textMuted, modifier = pad.padding(top = 4.dp, bottom = 8.dp))
                 StatusLine(s.status, onRetry)
                 when {
                     s.held == 0 && (s.reading != null || s.status == Status.Loading) -> Placeholder("Reading your ${s.tab.label.lowercase()}…")
-                    s.held == 0 -> Placeholder(if (owned) "Nothing owned yet" else "Your wishlist is empty")
+                    s.held == 0 && s.status == Status.Ready -> Placeholder(if (owned) "Nothing owned yet" else "Your wishlist is empty")
                     s.rows.isEmpty() -> Placeholder("Nothing left under these filters", "Clear filters") {
                         onSelect { it.copy(albumsOnly = false, purchasable = false, notOwned = false, unheardOnly = false) }
                     }
@@ -168,7 +173,7 @@ internal fun ProgressLine(r: Reading, onStop: () -> Unit) {
     Row(pad.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("Reading %,d of %,d".format(r.done, r.of), style = t("secondary"), color = Tide.textMuted, modifier = Modifier.weight(1f))
         Text("Stop", style = t("secondary"), color = Tide.accent,
-            modifier = Modifier.defaultMinSize(minHeight = sz("minTouch")).clickable(role = Role.Button, onClick = onStop).padding(horizontal = 8.dp, vertical = 14.dp))
+            modifier = Modifier.defaultMinSize(minWidth = sz("minTouch"), minHeight = sz("minTouch")).clickable(role = Role.Button, onClick = onStop).padding(horizontal = 8.dp, vertical = 14.dp))
     }
 }
 
@@ -195,6 +200,7 @@ private fun WishRow(r: CollectionRow, heart: @Composable (CollectionRow) -> Unit
         }
         heart(r)
         // A preorder cannot play yet (frame 08).
-        PlayButton(isPlaying, isStarting, r.title, { onPlay(r) }, enabled = !r.preorder && r.featuredTrackId > 0)
+        PlayButton(isPlaying, isStarting, r.title, { onPlay(r) }, enabled = !r.preorder && r.featuredTrackId > 0,
+            modifier = if (r.preorder) Modifier.semantics { stateDescription = "Preorder" } else Modifier)
     }
 }

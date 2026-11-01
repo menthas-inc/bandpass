@@ -33,7 +33,8 @@ object Collections {
     private val CURSOR = Regex("\\d{1,12}:\\d{0,16}:[a-z]{1,2}::?")
 
     fun parse(body: String): Got<CollectionPage> {
-        if (runCatching { lenient.decodeFromString(Error.serializer(), body).error }.getOrNull() == true) return Got.Ok(CollectionPage(emptyList(), false, null, 0))
+        // A 200 with {"error":true} is what a lapsed session answers: never read as an empty list (host-page review).
+        if (runCatching { lenient.decodeFromString(Error.serializer(), body).error }.getOrNull() == true) return Got.Fail(Failure.LoggedOut)
         return decode(body, Envelope.serializer()).then { e ->
             val raws = e.items.mapNotNull { runCatching { lenient.decodeFromJsonElement(Raw.serializer(), it) }.getOrNull() }.filter { it.tralbum_type == "a" || it.tralbum_type == "t" }
             if (e.items.isNotEmpty() && raws.isEmpty()) return@then Got.Fail(Failure.Shape)
@@ -41,7 +42,10 @@ object Collections {
             val kept = raws.filter { it.is_private == false && it.hidden != true && it.is_subscriber_only != true }
             // Bandcamp's last_token points at the twentieth item whatever the count, so the cursor is the last row's own token (013).
             val next = raws.lastOrNull()?.token?.takeIf(CURSOR::matches) ?: e.last_token?.takeIf(CURSOR::matches)
-            Got.Ok(CollectionPage(kept.map(::project), e.more_available == true && kept.isNotEmpty(), next, raws.size - kept.size))
+            // Private rows still advance the walk; more with no cursor we know is a moved shape, not the end of the list.
+            val more = e.more_available == true && raws.isNotEmpty()
+            if (more && next == null) Got.Fail(Failure.Shape)
+            else Got.Ok(CollectionPage(kept.map(::project), more, next, raws.size - kept.size))
         }
     }
 

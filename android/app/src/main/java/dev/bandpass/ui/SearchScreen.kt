@@ -67,7 +67,7 @@ fun SearchScreen(
                     Icon(painterResource(R.drawable.ic_search), null, tint = Tide.textMuted)
                     // The field fills the pill's height, so the whole 56 dp pill takes the touch.
                     BasicTextField(s.text, onType, singleLine = true, textStyle = t("body").copy(color = Tide.text), cursorBrush = SolidColor(Tide.accent),
-                        modifier = Modifier.weight(1f).fillMaxHeight().padding(start = 12.dp).focusRequester(focus).semantics { contentDescription = "Search Bandcamp" },
+                        modifier = Modifier.weight(1f).fillMaxHeight().padding(start = 12.dp).focusRequester(focus),
                         decorationBox = { inner ->
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
                                 if (s.text.isEmpty()) Text("Search Bandcamp", style = t("body"), color = Tide.textMuted)
@@ -89,7 +89,7 @@ fun SearchScreen(
             }
             // The quiet in-flight state (feature spec item 22).
             if (s.busy) Text("Searching…", style = t("caption"), color = Tide.textMuted, modifier = pad.semantics { liveRegion = LiveRegionMode.Polite })
-            if (s.failure != null) StatusLine(statusOfSearch(s), onRetry)
+            if (s.failure != null) StatusLine(statusOfSearch(s), onRetry, failed = "Couldn't search")
             if (s.asked && !s.busy && s.failure == null && s.hits.isEmpty()) Placeholder("No results for “${s.text.trim()}”")
         }
         for ((kind, name) in sections) {

@@ -21,10 +21,14 @@ class FollowingStore(private val db: Db, private val clock: () -> Long = System:
         if (state?.complete == true && now - state.readAt < BandStore.DAY_MS && dao.all().isNotEmpty()) return null
         val rows = mutableListOf<FollowedBandRow>()
         var cursor: String? = null
-        while (true) {
+        val seen = HashSet<Long>()
+        for (n in 0 until MAX_PAGES) {
             val page = when (val p = Following.fetch(call, fanId, cursor, now)) { is Got.Fail -> return p.failure; is Got.Ok -> p.value }
+            // Nothing new on a page: the cursor moved but the list did not. Stop and keep the list held before.
+            if (page.bands.isNotEmpty() && page.bands.none { seen.add(it.bandId) }) return Failure.Shape
             page.bands.forEach { b -> if (rows.none { it.bandId == b.bandId }) rows += FollowedBandRow(b.bandId, b.name, b.imageId, b.followedAt, rows.size) }
             if (!page.more || page.next == null || page.next == cursor) break
+            if (n == MAX_PAGES - 1) return Failure.Shape
             cursor = page.next
         }
         dao.replace(rows)
@@ -34,6 +38,7 @@ class FollowingStore(private val db: Db, private val clock: () -> Long = System:
 
     companion object {
         private const val LIST = "following"
+        private const val MAX_PAGES = 100
 
         fun missing(held: List<FollowedBandRow>, order: FollowOrder, bandsHeld: Set<Long>): List<FollowedBandRow> =
             if (order == FollowOrder.Release) held.filter { it.bandId !in bandsHeld } else emptyList()

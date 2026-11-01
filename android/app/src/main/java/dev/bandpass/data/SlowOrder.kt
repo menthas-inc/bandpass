@@ -24,13 +24,21 @@ object SlowOrder {
         ListOrder.Following -> items.filter { it.key !in known }
     }
 
+    /** Buyer lists to rank by: a row left by a 404 or a changed answer is not asked again, and is not a count of zero. */
+    fun known(rows: List<BuyersRow>): Map<String, List<Long>> =
+        rows.filter { it.complete || it.fanIds.isNotEmpty() }.associate { b -> b.key to b.fanIds.split(',').mapNotNull(String::toLongOrNull) }
+
     suspend fun read(call: Call, db: Db, missing: List<Rankable>, clock: () -> Long = System::currentTimeMillis, progress: (read: Int) -> Unit): SlowRead {
         val batch = missing.take(PER_PRESS)
         batch.forEachIndexed { i, item ->
-            when (val r = Collectors.fetch(call, item.type, item.key.drop(1).toLong())) {
+            val id = item.key.drop(1).toLongOrNull()
+            if (id != null) when (val r = Collectors.fetch(call, item.type, id)) {
                 is Got.Ok -> db.cache().putBuyers(BuyersRow(item.key, r.value.fanIds.joinToString(","), r.value.complete, clock()))
-                // A 404 or a changed answer is this item's alone; anything else stops the press.
-                is Got.Fail -> if (!(r.failure is Failure.Http && r.failure.status < 500) && r.failure != Failure.Shape) return SlowRead(r.failure, missing.size - i)
+                is Got.Fail -> {
+                    // A 404 or a changed answer is this item's alone: kept as a row so no press asks again. Anything else stops the press.
+                    if (!(r.failure is Failure.Http && r.failure.status < 500) && r.failure != Failure.Shape) return SlowRead(r.failure, missing.size - i)
+                    db.cache().putBuyers(BuyersRow(item.key, "", complete = false, fetchedAt = clock()))
+                }
             }
             progress(i + 1)
         }

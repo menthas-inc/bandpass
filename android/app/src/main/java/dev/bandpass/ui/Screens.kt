@@ -119,7 +119,7 @@ fun HomeScreen(s: HomeState, onFeed: () -> Unit, onPlayFeed: () -> Unit, onAdmin
 @Composable
 private fun CountTile(icon: Int, name: String, count: Int, modifier: Modifier, onClick: () -> Unit) {
     Column(modifier.clip(rad("card")).background(Tide.surface1).clickable(role = Role.Button, onClick = onClick).padding(16.dp).semantics(mergeDescendants = true) {}) {
-        Icon(painterResource(icon), null, tint = Tide.textMuted)
+        Icon(painterResource(icon), null, tint = Tide.accent)
         Text(name, style = t("rowTitle"), modifier = Modifier.padding(top = 24.dp))
         Text("%,d".format(count), style = t("count"), color = Tide.textMuted)
     }

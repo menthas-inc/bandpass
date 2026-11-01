@@ -98,6 +98,10 @@ class FeedRefreshTest {
         assertEquals("3,4", db.feed().items(listOf("a1")).single().storyFans)
         assertEquals("", db.feed().items(listOf("t2")).single().storyFans)
         assertEquals(listOf("Fan 3", "Fan 4"), db.feed().fans(listOf(3, 4)).sortedBy { it.fanId }.map { it.name })
+        // A name no held story uses any more goes with the refresh's trim (security review, slice B).
+        db.feed().putFans(listOf(Fan(99, "Gone", 0)))
+        store.refresh(call, fanId = 1)
+        assertEquals(emptyList<Fan>(), db.feed().fans(listOf(99)))
     }
 
     @Test fun theSameItemInTwoStoriesIsOneEntry() = runTest {

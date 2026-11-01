@@ -61,4 +61,24 @@ class FollowingTest {
         assertEquals(listOf(3L, 1L, 2L), FollowingStore.order(held, FollowOrder.Release, false, newest).map { it.bandId })
         assertEquals(listOf(1L, 3L, 2L), FollowingStore.order(held, FollowOrder.Release, true, newest).map { it.bandId })
     }
+
+    @Test fun aStoppedReadKeepsTheListHeldBefore() = runTest {
+        store.read(call, fanId = 1)
+        now += 2 * 86_400_000L
+        var n = 0
+        val stopping: Call = { r -> if (++n == 2) throw kotlinx.coroutines.CancellationException("Stop") else call(r) }
+        runCatching { store.read(stopping, fanId = 1) }
+        assertEquals(150, db.following().all().size)
+    }
+
+    @Test fun pagingFollowsTheLastRowsOwnTokenNotLastToken() = runTest {
+        // last_token points at the twentieth row, as 013 found on the same endpoint family (host-page review).
+        val lying: Call = { r ->
+            val body = (call(r) as Got.Ok).value.body
+            Got.Ok(Reply(0, 200, "application/json", body = body.replace(Regex("\"last_token\":\"1:(\\d+)\""), "\"last_token\":\"1:20\"")))
+        }
+        assertEquals(null, store.read(lying, fanId = 1))
+        assertEquals(150, db.following().all().size)
+        assertEquals(2, calls)
+    }
 }

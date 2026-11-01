@@ -98,10 +98,10 @@ fun PlayButton(playing: Boolean, starting: Boolean, label: String, onClick: () -
 
 /** The line at the top of a list for a failure, a pause or a changed answer; the last data stays below it (AC-34). */
 @Composable
-fun StatusLine(status: Status, onRetry: () -> Unit) {
+fun StatusLine(status: Status, onRetry: () -> Unit, failed: String = "Couldn't refresh") {
     val text = when (status) {
         Status.Loading -> "Refreshing…"
-        Status.Failed -> "Couldn't refresh"
+        Status.Failed -> failed
         is Status.Paused -> "Paused by Bandcamp's limit until ${DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(status.until))}"
         Status.Changed -> "Bandcamp changed something: this can't be read right now"
         else -> return

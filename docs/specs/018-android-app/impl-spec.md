@@ -131,6 +131,8 @@ Endpoints:
 - **Per-run cap:** 150 calls. A run that hits it saves its cursor and resumes next run (the first fill, a long absence).
 - **The first fill** of 30 days is about 600 items, so about 1,200 calls: eight to ten runs. At WorkManager's 15-minute period that is two to three hours, plus whatever the person's open session adds at the same pace.
 - **Refreshes read only new items.** A held item's stale `release` or `buyers` row is read again only when its album is opened, or when a slow order is chosen.
+- **A range walk or Rebuild** (a press, at the background pace): at most 1,000 calls, which is 33 minutes and over half an hour's background allowance; typically far fewer, since held stories cost nothing and only new items are enriched. Stop ends it, keeping what landed.
+- **Play all on an artist:** at most 20 release-detail reads at the press pace.
 - **A press:** a heart is 1 call (2 with a crumb replay). An album open is 1. A search is 1 per settled query. An Owned or Wishlist first read is n/100 calls. A slow order is at most 800 per press.
 - **The worst day** is the 5,000 cap.
 
@@ -141,7 +143,7 @@ Endpoints:
 
 ## Data and sync
 
-Room database `bandpass.db`. Nothing syncs, and nothing leaves the phone. Never stored: cookies, crumbs, stream URLs, the password, purchase dates of other fans.
+Room database `bandpass.db`. Nothing syncs, and nothing leaves the phone. Never stored: cookies, crumbs, stream URLs, the password, purchase dates from other fans' collections. A feed story's own buyer is kept with the story's date (Who bought), because the feed itself shows the person exactly that; it goes when the story goes (2026-11-01, slice B's security review).
 
 | Table | Shape | Bound |
 | --- | --- | --- |
@@ -153,6 +155,8 @@ Room database `bandpass.db`. Nothing syncs, and nothing leaves the phone. Never 
 | `collection` | list (owned/wishlist), item key, catalogue fields, added, position, fetched at | 30 days |
 | `following` | band id, name, image id, is label, position (follow order), newest release date and label (when read) | per account |
 | `band` | band id, location, artists, discography summary | 1 day if released inside 90 days, else 7 (010's rule) |
+| `fan` | fan id, name, photo id: the buyers named by held feed stories (Who bought) | dropped with the last story that names them |
+| `collection_read` | list (owned, wishlist, following), complete, read at | one row a list |
 | `heard` | key, at | 20,000 |
 | `plays` | track id, count | 5,000 |
 | `playlist`, `playlist_track` | id, name, last added at; playlist id, position, band id, tralbum type and id, track id, title, artist, art id | none |

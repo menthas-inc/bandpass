@@ -1,5 +1,6 @@
 package dev.bandpass.play
 
+import dev.bandpass.BuildConfig
 import android.app.PendingIntent
 import android.content.Intent
 import android.net.Uri
@@ -63,6 +64,8 @@ class PlaybackService : MediaLibraryService() {
     @kotlin.OptIn(ExperimentalCoroutinesApi::class)
     override fun onCreate() {
         super.onCreate()
+        // Media3 logs a failed source with its URI, and a resolved stream is signed: release builds log nothing of it (AC-2).
+        if (!BuildConfig.DEBUG) androidx.media3.common.util.Log.setLogLevel(androidx.media3.common.util.Log.LOG_LEVEL_OFF)
         val db = Bandpass.db(this)
         val resolver = Resolver(call = Bandpass.press(this), plays = { db.play().plays(it)?.count ?: 0 })
         val streams = ResolvingDataSource.Factory(DefaultHttpDataSource.Factory()) { spec ->

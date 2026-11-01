@@ -8,7 +8,7 @@ const unescape = (t: string) => t.replace(/&quot;/g, '"').replace(/&#39;/g, "'")
 const read = (f: string) => unescape(readFileSync(path.join(dir, f), "utf8"));
 /** Every recorded fixture in the folder, so a new capture cannot escape the gate (004 AC-18). */
 const ALL = readdirSync(dir).filter((f) => /\.(json|html)$/.test(f));
-const SECRETS = [/streaming_url/, /stream_redirect/, /"email"/, /paypal/, /examplefan/, /recipient=H%20b/, /\b9000001\b/, /"userId":900000002/, /otherfan1/, /9000004/];
+const SECRETS = [/stat_params/, /streaming_url/, /stream_redirect/, /"email"/, /paypal/, /examplefan/, /recipient=H%20b/, /\b9000001\b/, /"userId":900000002/, /otherfan1/, /9000004/];
 const NAMES = [/"username":\s*"(?!fan")/, /"name":\s*"(?!Fan Name")/];
 
 /**
@@ -48,6 +48,14 @@ describe("recorded fixtures are redacted (AC-3, AC-14, AC-15)", () => {
   it.each(["pagedata.json", "feed-updates.json", "collection-summary.json", "tralbum-details.json", "supporters-initial.json", "supporters-thumbs.json", "wishlist-pagedata.json", "fan-collection-items.json", "fan-following-fans.json", "fan-followers.json", "fan-collection-100.json", "fan-visitor.html"])("%s carries no third-party names", (f) => {
     const text = read(f);
     for (const re of NAMES) expect(text, String(re)).not.toMatch(re);
+  });
+  // 018: a search capture names fans in its "f" rows, and a follow list says whom the person follows: placeholders only.
+  it("018: search and follow-list fixtures carry placeholder names only", () => {
+    const search = JSON.parse(read("search-autocomplete.json"));
+    const rows = [search.ok, search.empty].flatMap((a) => a?.auto?.results ?? []);
+    for (const r of rows.filter((r: { type: string }) => r.type === "f")) expect(r.name).toBe("Fan Name");
+    const follows = JSON.parse(read("following-bands.json")).ok.followeers as Array<{ name?: string | null }>;
+    for (const f of follows) if (f.name) expect(f.name).toMatch(/^(Artist|Label|Band) \w+$|^Bad Row$/);
   });
   it("pagedata has the keys the adapter reads", () => {
     const pd = JSON.parse(read("pagedata.json"));

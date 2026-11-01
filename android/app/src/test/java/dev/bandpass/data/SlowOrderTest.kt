@@ -62,4 +62,19 @@ class SlowOrderTest {
         val r = SlowOrder.read({ Got.Fail(Failure.RateLimited) }, db, listOf(I("a1"), I("a2"))) {}
         assertEquals(Failure.RateLimited, r.failure)
     }
+
+    @Test fun anItemThatAnswers404IsNotAskedAgainAndIsNoCountOfZero() = runTest {
+        val gone: Call = { Got.Ok(Reply(0, 404, "application/json", body = "{}")) }
+        SlowOrder.read(gone, db, listOf(I("a1"))) {}
+        val rows = db.cache().buyers(listOf("a1"))
+        assertEquals(1, rows.size)
+        assertTrue(SlowOrder.missing(listOf(I("a1")), ListOrder.Following, rows.map { it.key }.toSet()).isEmpty())
+        assertEquals(emptyMap<String, List<Long>>(), SlowOrder.known(rows))
+    }
+
+    @Test fun aKeyThatIsNotAnItemIsSkippedNotACrash() = runTest {
+        val r = SlowOrder.read(call, db, listOf(I("x"), I("a2"))) {}
+        assertEquals(null, r.failure)
+        assertEquals(1, asked.size)
+    }
 }

@@ -19,7 +19,7 @@ class CollectionStore(private val db: Db, private val clock: () -> Long = System
         val list = listOf(kind)
         val start = clock()
         val state = dao.read(list)
-        return if (state?.complete == true && start - state.readAt < KEEP_MS) newest(call, kind, fanId, list, start)
+        return if (state?.complete == true && start - state.readAt < KEEP_MS) newest(call, kind, fanId, list, start, progress)
         else whole(call, kind, fanId, list, start, progress)
     }
 
@@ -27,12 +27,16 @@ class CollectionStore(private val db: Db, private val clock: () -> Long = System
         dao.putRead(CollectionRead(list, complete = false, readAt = start))
         var cursor: String? = null
         var read = 0
-        while (true) {
+        val seen = HashSet<String>()
+        for (n in 0 until MAX_PAGES) {
             val page = when (val p = Collections.fetch(call, kind, fanId, cursor, start)) { is Got.Fail -> return p.failure; is Got.Ok -> p.value }
+            // A page of nothing new this read means the cursor moved but the list did not: stop, keep the list (013's stuck rule).
+            if (page.items.isNotEmpty() && page.items.none { seen.add(it.key) }) return Failure.Shape
             dao.upsert(page.items.mapIndexed { i, it -> row(list, it, (read + i).toLong(), start) })
             read += page.items.size
             progress(read)
             if (!page.more || page.next == null || page.next == cursor) break
+            if (n == MAX_PAGES - 1) return Failure.Shape
             cursor = page.next
         }
         // A whole read that reached the end is the list: what was not in it has left it.
@@ -41,19 +45,24 @@ class CollectionStore(private val db: Db, private val clock: () -> Long = System
         return null
     }
 
-    private suspend fun newest(call: Call, kind: Collections.Kind, fanId: Long, list: String, start: Long): Failure? {
+    private suspend fun newest(call: Call, kind: Collections.Kind, fanId: Long, list: String, start: Long, progress: (Int) -> Unit): Failure? {
         val known = dao.keys(list).toSet()
-        val fresh = mutableListOf<CollectionItem>()
+        // Each page lands as it is read, above what was held; a Stop leaves the list incomplete so the next open reads it whole.
+        dao.putRead(CollectionRead(list, complete = false, readAt = start))
+        val base = (dao.minPosition(list) ?: 0) - CATCH_UP
         var cursor: String? = null
-        while (true) {
+        var landed = 0
+        for (n in 0 until MAX_PAGES) {
             val page = when (val p = Collections.fetch(call, kind, fanId, cursor, start)) { is Got.Fail -> return p.failure; is Got.Ok -> p.value }
             val unseen = page.items.takeWhile { it.key !in known }
-            fresh += unseen
+            dao.upsert(unseen.mapIndexed { i, it -> row(list, it, base + landed + i, start) })
+            landed += unseen.size
             if (unseen.size < page.items.size || !page.more || page.next == null || page.next == cursor) break
+            progress(landed)
+            if (n == MAX_PAGES - 1) return Failure.Shape
             cursor = page.next
         }
-        val top = dao.minPosition(list) ?: 0
-        dao.upsert(fresh.mapIndexed { i, it -> row(list, it, top - fresh.size + i, start) })
+        dao.putRead(CollectionRead(list, complete = true, readAt = start))
         return null
     }
 
@@ -66,6 +75,10 @@ class CollectionStore(private val db: Db, private val clock: () -> Long = System
 
     companion object {
         const val KEEP_MS = 30 * 86_400_000L
+        /** A list Bandcamp says is 20,000 long is 200 pages; past that the walk is stuck, not long. */
+        private const val MAX_PAGES = 250
+        /** Room above the held list for a catch-up's new items, newest first. */
+        private const val CATCH_UP = 1_000_000L
         fun listOf(kind: Collections.Kind) = if (kind == Collections.Kind.Owned) "owned" else "wishlist"
     }
 }

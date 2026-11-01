@@ -1,5 +1,5 @@
 {
-  "note": "018 B2, 2026-11-01: HAND-MADE from research/search/SEARCH_REFERENCE.md (POST /api/bcsearch_public_api/1/autocomplete_elastic), not a capture; replaced by B1's logged-in capture. Names are placeholders; stat_params left out as the impl-spec says. Edge cases: a fan row (dropped), a row of an unknown type, an album with null tag_names, a track with no album.",
+  "note": "018 B2, 2026-11-01: HAND-MADE from research/search/SEARCH_REFERENCE.md (POST /api/bcsearch_public_api/1/autocomplete_elastic), not a capture; replaced by B1's logged-in capture. Names are placeholders; Bandcamp's per-result analytics string left out, as the impl-spec says. Edge cases: a fan row (dropped), a row of an unknown type, an album with null tag_names, a track with no album.",
   "ok": {
     "auto": {
       "results": [

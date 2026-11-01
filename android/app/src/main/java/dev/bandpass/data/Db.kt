@@ -115,6 +115,9 @@ interface FeedDao {
     @Upsert suspend fun putFans(fans: List<Fan>)
     @Query("SELECT * FROM fan WHERE fanId IN (:ids)") suspend fun fans(ids: List<Long>): List<Fan>
     @Query("SELECT * FROM fan") fun fansFlow(): Flow<List<Fan>>
+    @Query("SELECT storyFans FROM feed_item WHERE storyFans != ''") suspend fun storyFanLists(): List<String>
+    @Query("SELECT fanId FROM fan") suspend fun fanIds(): List<Long>
+    @Query("DELETE FROM fan WHERE fanId IN (:ids)") suspend fun dropFans(ids: List<Long>)
 }
 
 @Dao

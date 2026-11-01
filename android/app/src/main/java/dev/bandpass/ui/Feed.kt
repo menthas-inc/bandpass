@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.rememberScrollState
@@ -84,10 +86,12 @@ fun FeedScreen(
     onOpen: (FeedEntry.Row) -> Unit, onPlay: (FeedEntry.Row) -> Unit, onLoad: (FeedRun) -> Unit,
 ) {
     var sheet by rememberSaveable { mutableStateOf(false) }
+    // Held above the sheet, so closing it returns to the same place in the list (UX review).
+    val list = rememberLazyListState()
     BackHandler(sheet) { sheet = false }
-    if (sheet) { FeedSheet(s, onSelect, onRebuild = { sheet = false; onRebuild() }, onClose = { sheet = false }); return }
+    if (sheet) { FeedSheet(s, onSelect, onRebuild = { sheet = false; onRebuild() }, onStop = onStop, onClose = { sheet = false }); return }
     val sel = s.selection
-    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = bottomRoom()) {
+    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), state = list, contentPadding = bottomRoom()) {
         item {
             Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconAction(R.drawable.ic_back, "Back", onBack)
@@ -101,19 +105,25 @@ fun FeedScreen(
             Row(pad.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.defaultMinSize(minHeight = sz("minTouch")).clickable(role = Role.Button) { sheet = true }
                     .semantics(mergeDescendants = true) { contentDescription = "Order: ${sel.orderLabel()}. Sort and filter" }, verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.height(sz("controlVisual")).clip(rad("control")).background(Tide.surface1).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(painterResource(R.drawable.ic_sort), null, tint = Tide.text, modifier = Modifier.size(16.dp).rotate(if (sel.reversed) 180f else 0f))
-                        Text(sel.orderLabel(), style = t("chip"), modifier = Modifier.padding(start = 6.dp), maxLines = 1)
+                    // Tide's sort button: the page's one accent control (frame 05's .sort).
+                    Row(Modifier.defaultMinSize(minHeight = sz("controlVisual")).clip(rad("control")).background(Tide.accentTint).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(painterResource(R.drawable.ic_sort), null, tint = Tide.accent, modifier = Modifier.size(16.dp).rotate(if (sel.reversed) 180f else 0f))
+                        Text(sel.orderLabel(), style = t("secondary"), color = Tide.accent, modifier = Modifier.padding(start = 6.dp), maxLines = 1)
                     }
                 }
-                RangeSegment(sel.range, Modifier.weight(1f)) { r -> onSelect { it.copy(range = r) } }
-                IconAction(R.drawable.ic_filters, "Filters", { sheet = true })
+                Spacer(Modifier.weight(1f))
+                Box(contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(sz("controlVisual")).clip(CircleShape).background(Tide.surface1))
+                    IconAction(R.drawable.ic_filters, "Filters", { sheet = true }, size = 20.dp)
+                }
             }
+            // The range on a row of its own: four 48 dp targets do not fit beside the order at phone width (access check).
+            RangeSegment(sel.range, pad.padding(top = 4.dp).fillMaxWidth()) { r -> onSelect { it.copy(range = r) } }
         }
         item {
             val c = s.view.counts
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Chip("Unheard", c.unheard, sel.unheardOnly) { onSelect { it.copy(unheardOnly = !it.unheardOnly) } }
+                Chip("Unheard only", c.unheard, sel.unheardOnly) { onSelect { it.copy(unheardOnly = !it.unheardOnly) } }
                 Chip("New releases", c.releases, sel.releasesOnly) { onSelect { it.copy(releasesOnly = !it.releasesOnly) } }
                 Chip("Not owned", c.notOwned, sel.notOwned) { onSelect { it.copy(notOwned = !it.notOwned) } }
                 Chip("Purchasable", c.purchasable, sel.purchasable) { onSelect { it.copy(purchasable = !it.purchasable) } }
@@ -122,7 +132,7 @@ fun FeedScreen(
             s.walk?.let { w -> WalkLine(w, onStop) }
             Text("${s.view.shown} of ${s.view.total} stories", style = t("caption"), color = Tide.textMuted, modifier = pad)
         }
-        item { StatusLine(s.status) { onRefresh() } }
+        item { StatusLine(s.status, onRefresh) }
         if (s.view.total == 0 && s.status == Status.Loading) item { Placeholder("Reading your feed…") }
         else if (s.view.total == 0) item { Placeholder("Nothing in your feed yet", "Refresh", onRefresh) }
         else if (s.view.shown == 0) item { Placeholder("Nothing left under these filters", "Clear filters") { onSelect { it.clearFilters() } } }
@@ -142,7 +152,7 @@ private fun WalkLine(w: Walk, onStop: () -> Unit) {
     Row(pad.fillMaxWidth().semantics { stateDescription = "${w.done} of ${w.of} days read" }, verticalAlignment = Alignment.CenterVertically) {
         Text("Reading back · ${w.done} of ${w.of} days", style = t("secondary"), color = Tide.textMuted, modifier = Modifier.weight(1f))
         Text("Stop", style = t("secondary"), color = Tide.accent,
-            modifier = Modifier.defaultMinSize(minHeight = sz("minTouch")).clickable(role = Role.Button, onClick = onStop).padding(horizontal = 8.dp, vertical = 14.dp))
+            modifier = Modifier.defaultMinSize(minWidth = sz("minTouch"), minHeight = sz("minTouch")).clickable(role = Role.Button, onClick = onStop).padding(horizontal = 8.dp, vertical = 14.dp))
     }
 }
 
@@ -173,7 +183,7 @@ private fun RangeSegment(chosen: Range, modifier: Modifier = Modifier, onPick: (
 private fun Chip(name: String, count: Int, on: Boolean, onClick: () -> Unit) {
     Row(Modifier.defaultMinSize(minHeight = sz("minTouch")).clickable(role = Role.Switch, onClick = onClick).semantics { selected = on; stateDescription = if (on) "On" else "Off" },
         verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.height(sz("chipVisual")).clip(rad("chip")).background(if (on) Tide.text else Tide.surface1)
+        Row(Modifier.defaultMinSize(minHeight = sz("chipVisual")).clip(rad("chip")).background(if (on) Tide.text else Tide.surface1)
             .then(if (on) Modifier else Modifier.border(1.dp, Tide.outline, rad("chip"))).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             // One text, so the chip reads as "Not owned 62" to a screen reader and a test alike.
             Text(buildAnnotatedString {
@@ -206,7 +216,7 @@ private fun FeedRowView(e: FeedEntry.Row, heart: @Composable (FeedEntry.Row) -> 
 // ---- The sheet (frame 06): the desktop rail, less Mark all as seen ----
 
 @Composable
-private fun FeedSheet(s: FeedState, onSelect: ((Selection) -> Selection) -> Unit, onRebuild: () -> Unit, onClose: () -> Unit) {
+private fun FeedSheet(s: FeedState, onSelect: ((Selection) -> Selection) -> Unit, onRebuild: () -> Unit, onStop: () -> Unit, onClose: () -> Unit) {
     val sel = s.selection
     val c = s.view.counts
     // Changing the order or the range fills Rebuild feed, as on the web (frame 06's note).
@@ -215,7 +225,11 @@ private fun FeedSheet(s: FeedState, onSelect: ((Selection) -> Selection) -> Unit
         Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconAction(R.drawable.ic_close, "Close", onClose)
             Text("Sort and filter", style = t("sheetTitle"), modifier = Modifier.weight(1f).semantics { heading() })
+            // Frame 06's Reset: back to the feed's own order, everything held, no filters.
+            SmallAction("Reset", "Reset the order, range and filters") { changed = true; onSelect { Selection() } }
         }
+        // A range that walks back shows here too, where it was chosen (UX review).
+        s.walk?.let { w -> WalkLine(w, onStop) }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             SheetHead("Order", "tap again to reverse")
             Order.entries.forEach { o ->
@@ -260,7 +274,8 @@ private fun FeedSheet(s: FeedState, onSelect: ((Selection) -> Selection) -> Unit
             }
             Spacer(Modifier.height(16.dp))
         }
-        Box(pad.padding(vertical = 12.dp).fillMaxWidth().defaultMinSize(minHeight = 52.dp).clip(rad("pill"))
+        // Clear of the floating mini player, which sits over every page.
+        Box(pad.padding(top = 12.dp, bottom = sz("miniPlayer") + 16.dp).fillMaxWidth().defaultMinSize(minHeight = 52.dp).clip(rad("pill"))
             .then(if (changed) Modifier.background(Tide.accent) else Modifier.border(1.dp, Tide.outline, rad("pill")))
             .clickable(role = Role.Button, onClick = onRebuild), contentAlignment = Alignment.Center) {
             Text("Rebuild feed", style = t("body"), color = if (changed) Tide.onAccent else Tide.text)

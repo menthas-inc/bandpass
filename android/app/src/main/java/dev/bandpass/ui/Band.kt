@@ -171,9 +171,9 @@ internal fun ListControls(sel: ListSelection, position: String, onSelect: ((List
 internal fun OrderButton(label: String, reversed: Boolean, onClick: () -> Unit) {
     Row(Modifier.defaultMinSize(minHeight = sz("minTouch")).clickable(role = Role.Button, onClick = onClick)
         .semantics(mergeDescendants = true) { contentDescription = "Order: $label. Change the order" }, verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.height(sz("controlVisual")).clip(rad("control")).background(Tide.surface1).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(painterResource(R.drawable.ic_sort), null, tint = Tide.text, modifier = Modifier.size(16.dp).rotate(if (reversed) 180f else 0f))
-            Text(label, style = t("chip"), modifier = Modifier.padding(start = 6.dp), maxLines = 1)
+        Row(Modifier.defaultMinSize(minHeight = sz("controlVisual")).clip(rad("control")).background(Tide.accentTint).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ic_sort), null, tint = Tide.accent, modifier = Modifier.size(16.dp).rotate(if (reversed) 180f else 0f))
+            Text(label, style = t("secondary"), color = Tide.accent, modifier = Modifier.padding(start = 6.dp), maxLines = 1)
         }
     }
 }
@@ -232,7 +232,9 @@ fun FollowingScreen(s: FollowingState, onBack: () -> Unit, onOrder: (FollowOrder
             if (s.slow == null && s.moreToRead > 0) Text("Read the next 800", style = t("secondary"), color = Tide.accent,
                 modifier = pad.defaultMinSize(minHeight = sz("minTouch")).clickable(role = Role.Button, onClick = onReadNext).padding(vertical = 14.dp))
             StatusLine(s.status, onRetry)
-            if (s.bands.isEmpty()) Placeholder(if (s.reading || s.status == Status.Loading) "Reading who you follow…" else "You don't follow anyone yet")
+            // "You don't follow anyone" only when a read said so, never after a failure (UX review).
+            if (s.bands.isEmpty() && (s.reading || s.status == Status.Loading)) Placeholder("Reading who you follow…")
+            else if (s.bands.isEmpty() && s.status == Status.Ready) Placeholder("You don't follow anyone yet")
         }
         items(s.bands, key = { it.bandId }) { b ->
             Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = sz("row")).clickable(role = Role.Button) { onOpen(b) }.padding(horizontal = 20.dp, vertical = 8.dp),

@@ -5,6 +5,21 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 ## Format
 
 ```markdown
+### 2026-11-01 · Tide slice B as built: the feed sheet, My collection, artist, label, Following, search
+**Surface:** Android app, slice B (`android/app/src/main/java/dev/bandpass/ui/Feed.kt`, `Collection.kt`, `Band.kt`, `SearchScreen.kt`, `Screens.kt`)
+**Was:** Tide's frames 01, 05 to 08, 10, 12 and 13, and the slice A entry below.
+**Is:**
+- **Feed.** The order button (accent on accent tint, as `.sort`) and a filters button on one row. The range segment sits on its own full-width row beneath them: four 48 dp targets do not fit beside the order at phone width. Five filter chips follow, each with what it alone keeps.
+- **The feed's sheet** is a full-height page over the feed, not a half sheet. Its order is the desktop's four: Newest first, Bought by fans you follow, Supporters, Release date. Frame 06's Times bought and Price were dropped on the desktop at the person's request on 2026-09-08. It also has the range, the five filters, Who bought with All · None and Everyone else, and Reset in the header. Rebuild feed is filled once the order or range changes, and sits clear of the mini player. A range that reaches past what is held shows "Reading back · 3 of 45 days · Stop" in the sheet and on the list.
+- **Default range is All**, so the feed shows everything held as slice A did; the desktop defaults to 24h.
+- **Who bought names its fans**, from the feed's own `fan_info`, kept only while a held story names them. The story line still counts its buyers instead of naming them.
+- **My collection** has Owned and Wishlist only; Playlists arrives with slice C. A list's order is chosen from a menu, not from a sheet as the feed's is. The count line says when the list itself is partial ("1,200 of 1,646 items read").
+- **Artist and label.** The header is left-aligned with a 64 dp photo, not centred at 112 and 96 dp. A label's artists are a row of names, not avatars with See all. A release press plays that release. Play all starts the newest release and appends up to nineteen more lead tracks as their details load.
+- **Not built:** the album's label link, because the release gives a label name, not its band id.
+- **Home.** The search field opens search. Owned and Wishlist open My collection, their icons in the accent. Following is a row with its count, not frame 01's avatars and chevron.
+**Why:** Slice B of `docs/specs/018-android-app/`. The person's desktop orders. The UX and access reviews of 2026-11-01: touch sizes, the accent sort button, Reset, the walk shown where it is chosen, and honest empty and partial states.
+**Design system impact:** To draw next session: the full-height feed sheet's handle and scrim, a sort sheet for lists, the artist and label headers at Tide's sizes, a label's artist avatars, and Home's Following row. The rule that a segmented control moves to its own row before an option drops under 48 dp. None to tokens.
+
 ### 2026-10-31 · Tide slice A as built: a drawn gear, buyers counted not named, no playlist row yet
 **Surface:** Android app, slice A (`android/app/src/main/java/dev/bandpass/ui/`)
 **Was:** Tide's frames 01, 02, 05 and 11.

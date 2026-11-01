@@ -1,15 +1,65 @@
 {
-  "note": "018 B2, 2026-11-01: HAND-MADE from research/following/FOLLOWING_REFERENCE.md (POST /api/fancollection/1/following_bands), not a capture; replaced by B1's capture with the person. Names, locations and ids are placeholders. Edge cases added: a row with no name, a row whose band_id is not a number (dropped), a token that is not a cursor.",
+  "note": "018 B2, 2026-11-01: HAND-MADE from research/following/FOLLOWING_REFERENCE.md (POST /api/fancollection/1/following_bands), not a capture; replaced by B1's capture with the person. Names, locations and ids are placeholders. Edge cases added: a row with no name, a row whose band_id is not a number (dropped), a token that is not a cursor; last_token points at the first row, as 013 found on collection_items, so the cursor is the last row's own token.",
   "ok": {
     "followeers": [
-      { "band_id": 1000000001, "image_id": 41000001, "art_id": null, "url_hints": { "subdomain": "artistone", "custom_domain": null }, "name": "Artist One", "is_following": true, "is_subscribed": false, "location": "Place, Country", "date_followed": "05 Sep 2026 23:20:25 GMT", "token": "1757114425:1000000001" },
-      { "band_id": 1000000002, "image_id": 0, "art_id": 3000000002, "url_hints": { "subdomain": "labeltwo", "custom_domain": "labeltwo.example" }, "name": "Label Two", "is_following": true, "is_subscribed": true, "location": null, "date_followed": "01 Aug 2026 10:00:00 GMT", "token": "1754042400:1000000002" },
-      { "band_id": 1000000003, "image_id": null, "art_id": null, "url_hints": null, "name": null, "is_following": true, "is_subscribed": false, "location": "", "date_followed": "not a date", "token": "1700000000:1000000003" },
-      { "band_id": "not an id", "name": "Bad Row", "date_followed": "01 Jan 2026 00:00:00 GMT", "token": "1767225600:1000000004" }
+      {
+        "band_id": 1000000001,
+        "image_id": 41000001,
+        "art_id": null,
+        "url_hints": {
+          "subdomain": "artistone",
+          "custom_domain": null
+        },
+        "name": "Artist One",
+        "is_following": true,
+        "is_subscribed": false,
+        "location": "Place, Country",
+        "date_followed": "05 Sep 2026 23:20:25 GMT",
+        "token": "1757114425:1000000001"
+      },
+      {
+        "band_id": 1000000002,
+        "image_id": 0,
+        "art_id": 3000000002,
+        "url_hints": {
+          "subdomain": "labeltwo",
+          "custom_domain": "labeltwo.example"
+        },
+        "name": "Label Two",
+        "is_following": true,
+        "is_subscribed": true,
+        "location": null,
+        "date_followed": "01 Aug 2026 10:00:00 GMT",
+        "token": "1754042400:1000000002"
+      },
+      {
+        "band_id": 1000000003,
+        "image_id": null,
+        "art_id": null,
+        "url_hints": null,
+        "name": null,
+        "is_following": true,
+        "is_subscribed": false,
+        "location": "",
+        "date_followed": "not a date",
+        "token": "1700000000:1000000003"
+      },
+      {
+        "band_id": "not an id",
+        "name": "Bad Row",
+        "date_followed": "01 Jan 2026 00:00:00 GMT",
+        "token": "1767225600:1000000004"
+      }
     ],
     "more_available": true,
-    "last_token": "1700000000:1000000003"
+    "last_token": "1757114425:1000000001"
   },
-  "last": { "followeers": [], "more_available": false, "last_token": null },
-  "moved": { "followers": [] }
+  "last": {
+    "followeers": [],
+    "more_available": false,
+    "last_token": null
+  },
+  "moved": {
+    "followers": []
+  }
 }

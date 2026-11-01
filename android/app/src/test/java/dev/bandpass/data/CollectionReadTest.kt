@@ -88,4 +88,38 @@ class CollectionReadTest {
         assertEquals(Failure.RateLimited, store.read({ Got.Fail(Failure.RateLimited) }, Collections.Kind.Owned, fanId = 1))
         assertEquals(250, db.collection().list("owned").size)
     }
+
+    // ---- Host-page review, slice B ----
+
+    @Test fun aLapsedSessionsErrorAnswerKeepsTheList() = runTest {
+        store.read(call, Collections.Kind.Wishlist, fanId = 1)
+        now += 31 * 86_400_000L
+        val lapsed: Call = { Got.Ok(Reply(0, 200, "application/json", body = """{"error":true,"error_message":"fan not found"}""")) }
+        assertEquals(Failure.LoggedOut, store.read(lapsed, Collections.Kind.Wishlist, fanId = 1))
+        assertEquals(250, keys().size)
+    }
+
+    @Test fun aPageThatRepeatsWhatThisReadSawStopsAsShapeAndKeepsTheList() = runTest {
+        store.read(call, Collections.Kind.Wishlist, fanId = 1)
+        now += 31 * 86_400_000L
+        var n = 0
+        // The cursor moves but the page never does.
+        val stuck: Call = { Got.Ok(Reply(0, 200, "application/json", body = """{"items":[${row(9_999)}],"more_available":true,"last_token":null}""".replace("${1_700_000_000 + 9_999}:9999", "${1_700_000_000 + n++}:9999"))) }
+        assertEquals(Failure.Shape, store.read(stuck, Collections.Kind.Wishlist, fanId = 1))
+        assertTrue(n < 5)
+        assertEquals(250, keys().size)
+    }
+
+    @Test fun aCatchUpShowsProgressAndAStopKeepsWhatLanded() = runTest {
+        store.read(call, Collections.Kind.Wishlist, fanId = 1)
+        server.addAll(0, (1..150L).map { 30_000 - it })
+        now += 60_000
+        var pages = 0
+        val stopping: Call = { r -> if (++pages == 2) throw CancellationException("Stop") else call(r) }
+        val seen = mutableListOf<Int>()
+        runCatching { store.read(stopping, Collections.Kind.Wishlist, fanId = 1) { seen += it } }
+        assertEquals(listOf(100), seen)
+        assertEquals("a29999", keys().first())
+        assertEquals(350, keys().size)
+    }
 }

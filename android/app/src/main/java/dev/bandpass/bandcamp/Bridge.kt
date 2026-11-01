@@ -59,7 +59,7 @@ object Bridge {
         else if (r.json) { init.body = JSON.stringify(r.json); init.headers["content-type"] = "application/json"; }
         const res = await fetch(r.path, init);
         post({ id, status: res.status, type: res.headers.get("content-type") || "", retryAfter: res.headers.get("retry-after"), body: await res.text() });
-      } catch (e) { post({ id, status: 0, body: String(e) }); }
+      } catch (e) { post({ id, status: 0, body: String((e && e.name) || "Error") }); }
     },
   };
 })();

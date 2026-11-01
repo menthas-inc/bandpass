@@ -136,7 +136,9 @@ class StatesAndAccessTest {
         val nodes = compose.onAllNodes(hasClickAction(), useUnmergedTree = false).fetchSemanticsNodes()
         assertTrue(nodes.isNotEmpty())
         for (n in nodes) {
+            // A text field is read by its own text: what was typed, or its placeholder.
             val label = n.config.getOrElseNullable(SemanticsProperties.ContentDescription) { null }?.joinToString() ?: n.config.getOrElseNullable(SemanticsProperties.Text) { null }?.joinToString()
+                ?: n.config.getOrElseNullable(SemanticsProperties.EditableText) { null }?.text
                 ?: n.children.joinToString { c -> c.config.getOrElseNullable(SemanticsProperties.Text) { null }?.joinToString() ?: "" }
             assertTrue("a control with no label at ${n.boundsInRoot}", !label.isNullOrBlank())
             assertTrue("'$label' is ${n.size.width}x${n.size.height}px, min $min", n.size.height >= min && n.size.width >= min)
