@@ -19,7 +19,7 @@ Three slices, built in order; each closes with its live pass on the Pixel 9 (QUA
 - [x] **A1** `ui/theme/Tide.kt` from `design/android/tide/tokens.json`, the fonts as `res/font`, the 24 icons as vector drawables, and the background recipe modifier. Test first: `TideTokensTest` (every colour, size and type value in `Tide.kt` equals `tokens.json`). (item 1, BP-9)
 
 ### Engine
-- [~] **A2** `bandcamp/Engine`.
+- [x] **A2** `bandcamp/Engine`. Passed on the Pixel 9 2026-10-31 (round trip from a background thread, a hostile string as data); the iframe and origin drop is `BridgeTest` on the JVM. Not done: an instrumented 15 s timeout test, and the cold-start measurement, taken in the live pass (A18).
   - The parked web view, the bridge script, and the listener with its origin and main-frame checks.
   - one JSON string literal for every request; the once-per-page guard; `CookieManager.flush()` on every page load and pause.
   - The web view settings and the navigation rules.
@@ -28,7 +28,7 @@ Three slices, built in order; each closes with its live pass on the Pixel 9 (QUA
   - Measure the parked page's cold start (bytes, time, one job's battery) and park lighter if it is heavy (impl-spec, the engine).
   - Test first: instrumented `EngineTest`. A message from an iframe or another origin is dropped. A request round-trips `collection_summary`, logged out, as JSON. A string carrying `"); alert(1); ("` reaches `fetch` as data, not code. A call made from a background thread completes. A reply that never comes times out at 15 s.
   - (AC-2, SEC-1, BP-3)
-- [~] **A3** Probe the stream redirect from the engine (impl-spec, Open call 1): can `fetch` follow `stream_redirect` and read `response.url` on the media host? Record the answer in `docs/tech/decisions.md` and **ask the person** if the native player must request `stream_redirect` itself. Test first: an instrumented probe test asserting the resolved host is `*.bcbits.com`. It fails today if CORS blocks the read, which is itself the answer. (AC-2, BP-3)
+- [x] **A3** Settled 2026-10-31: CORS blocks the page's read, so the person chose a native cookieless read (`bandcamp/StreamRedirect`, `StreamRedirectTest`); the probe passes. Probe the stream redirect from the engine (impl-spec, Open call 1): can `fetch` follow `stream_redirect` and read `response.url` on the media host? Record the answer in `docs/tech/decisions.md` and **ask the person** if the native player must request `stream_redirect` itself. Test first: an instrumented probe test asserting the resolved host is `*.bcbits.com`. It fails today if CORS blocks the read, which is itself the answer. (AC-2, BP-3)
 - [x] **A4** `bandcamp/Pacer`.
   - One request at a time; 2 s background, 1 s press; 2,000 an hour, 5,000 a day.
   - A 429 pauses everything for three hours (or the `Retry-After`, whichever is later); an HTML answer reloads the page once and pauses the run.

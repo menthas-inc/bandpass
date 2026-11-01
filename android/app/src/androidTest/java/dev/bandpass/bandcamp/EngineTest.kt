@@ -16,13 +16,13 @@ import org.junit.runner.RunWith
 class EngineTest {
     private val engine = Engine.get(InstrumentationRegistry.getInstrumentation().targetContext)
 
-    @Test fun roundTripsJsonFromABackgroundThread() = runBlocking {
+    @Test fun roundTripsJsonFromABackgroundThread(): Unit = runBlocking {
         val r = withContext(Dispatchers.IO) { engine.call(Request(path = "/api/fan/2/collection_summary")) }
         assertEquals(200, r.status)
         Json.parseToJsonElement(r.body) // logged out answers an error object, still JSON
     }
 
-    @Test fun aHostileStringReachesFetchAsData() = runBlocking {
+    @Test fun aHostileStringReachesFetchAsData(): Unit = runBlocking {
         val r = engine.call(Request(path = "/api/fan/2/collection_summary?q=\"); alert(1); (\""))
         assertTrue("the call came back, so the script parsed: ${r.status}", r.status > 0)
     }

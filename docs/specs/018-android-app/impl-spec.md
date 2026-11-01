@@ -19,7 +19,7 @@ Read fresh against `docs/constitution/principles.md`, on the reviewed feature sp
 | SEC-2 (MUST) | not applicable | There is no server. |
 | DATA-1 (SHOULD) | compliant | Data and sync, below. |
 | BP-1 (MUST) | compliant (app reading) | The app never alters bandcamp.com; its one write is a heart the person pressed; failures stay inside their screen (feature spec, the off story). |
-| BP-3 (MUST) | compliant, **one open call** | The session lives only in the web view's cookie store, which is excluded from backup; the build is not debuggable; there are no logs of content. Open: whether the stream redirect is resolved inside the web view or followed by the native player (Open calls, 1). Either way no session credential leaves the web view. |
+| BP-3 (MUST) | compliant | The session lives only in the web view's cookie store, which is excluded from backup; the build is not debuggable; there are no logs of content. The stream redirect is read natively without cookies (Open calls, 1, settled); no session credential leaves the web view. |
 | BP-4 (MUST) | compliant | `bandcamp/` package, one adapter per endpoint, fixture tests on `src/host/__fixtures__` and new captures. |
 | BP-5 (MUST) | compliant | Permissions, below. Nothing loads code at runtime. |
 | BP-6 (MUST) | compliant | No analytics or crash SDK; logs are ids, kinds, counts, latency and outcomes; console text is not logged. |
@@ -124,7 +124,7 @@ Endpoints:
 | `GET /api/mobile/24/band_details` | `band_id` | `name`, `location`, `bio_image_id`, `artists`, `discography` | artist/label open (person); Most recent release (slow order) | `band-details.json`, `band-details-label.json` |
 | `POST /api/bcsearch_public_api/1/autocomplete_elastic` (JSON) | `search_text`, `search_filter` (`""`, `b`, `a`, `t`), `fan_id`, `full_page: false` | `auto.results[]` per `SEARCH_REFERENCE.md` | typing (person) | **new capture**, logged in (slice B) |
 | `POST /collect_item_cb`, `/uncollect_item_cb` (form, crumb) | `fan_id`, `item_id`, `item_type`, `band_id`, `crumb` | `ok`, `crumb` (challenge replay) | heart press | `collect-item.json` |
-| `stream_redirect` | signed | the redirect's target | play | none (Open call 1) |
+| `stream_redirect` | signed | the redirect's target | play | none; read natively without cookies (Open call 1) |
 
 **Rate.**
 - **Steady-state background refresh:** 1 to 2 feed pages + 1 summary + 2 calls per new item. On this account that is about 10 to 40 calls, so well under a minute at 2 s.
@@ -225,7 +225,7 @@ Ported in behaviour, with the TypeScript tests' cases carried over as Kotlin tes
 
 ## Open calls
 
-1. **The stream redirect** (BP-3 wording, AC-2). The spike's native GET followed `stream_redirect` to `t4.bcbits.com` without cookies and without a challenge. Task A3 probes whether the web view can resolve it (`fetch` with `redirect: "follow"` reading `response.url`; it depends on the media host's CORS). If it can, the native player only ever touches the media host. If it cannot, the native player requests the signed `stream_redirect` URL itself. ExoPlayer's HTTP stack does not share `CookieManager`, so it sends no cookies, and the signed URL never reaches a log. No session leaves the web view, but one request to bandcamp.com is not made from inside it. That is the person's call, asked when A3 lands.
+1. **The stream redirect** (BP-3 wording, AC-2). **Settled 2026-10-31 (A3, the person's call): read natively, without cookies.** The web view cannot: the redirect lands cross-origin on `t4.bcbits.com` without a CORS header, so `fetch` fails. `bandcamp/StreamRedirect` requests the signed `stream_redirect` URL with `HttpURLConnection`, no cookie and redirects not followed, and hands the `Location` back through the pacer like any reply. No session leaves the web view; this is the one bandcamp.com request made outside it (`docs/tech/decisions.md`, Android app).
 2. **Doze over a night** (AC-8): not measurable before the live pass; the feed's age line covers whatever the phone allows.
 
 ## Reuse and skips

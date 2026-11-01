@@ -43,6 +43,7 @@ class Engine private constructor(private val app: Context) : Caller {
     private val ids = AtomicLong()
 
     override suspend fun call(request: Request): Reply {
+        if (request.resolve) return withContext(Dispatchers.IO) { StreamRedirect.resolve(request.path) }
         val id = ids.incrementAndGet()
         val answer = CompletableDeferred<Reply>().also { pending[id] = it }
         return try {

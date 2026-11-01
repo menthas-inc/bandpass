@@ -9,8 +9,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Task A3 (impl-spec, Open call 1): can the engine follow the signed stream redirect and read where it lands?
- * If CORS on the media host blocks the read, this fails, and that is the answer the person decides on.
+ * Task A3 (impl-spec, Open call 1): the engine resolves the signed stream redirect to the media host.
+ * The page cannot (CORS), so the engine reads it natively without cookies (StreamRedirect).
  */
 @RunWith(AndroidJUnit4::class)
 class StreamProbeTest {
@@ -24,6 +24,6 @@ class StreamProbeTest {
         if (Uri.parse(url).host!!.endsWith(".bcbits.com")) return@runBlocking
         val reply = engine.call(Request(path = url.removePrefix("https://bandcamp.com"), resolve = true))
         val host = Uri.parse(reply.body).host ?: ""
-        assertTrue("status=${reply.status} host=$host", reply.status in 200..299 && host.endsWith(".bcbits.com"))
+        assertTrue("status=${reply.status} host=$host error=${reply.body.take(200)} from=${Uri.parse(url).host}${Uri.parse(url).path}", reply.status in 200..299 && host.endsWith(".bcbits.com"))
     }
 }

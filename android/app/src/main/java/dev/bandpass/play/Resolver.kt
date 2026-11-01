@@ -11,7 +11,7 @@ class PlayLimitReached : IOException("free plays used up")
 
 /**
  * A track's stream at load time (impl-spec, the stream): the release's details through the pacer, the track's signed URL,
- * a redirect followed inside the engine, every call through the pacer. Held in memory for minutes, never stored or logged (AC-2).
+ * the redirect read without cookies, every call through the pacer. Held in memory for minutes, never stored or logged (AC-2).
  */
 class Resolver(
     private val call: Call,
@@ -27,7 +27,7 @@ class Resolver(
         val url = release.streams[ref.trackId] ?: throw IOException("no stream")
         val u = Uri.parse(url)
         if (u.host?.endsWith(".bcbits.com") == true) return url
-        // A signed redirect on bandcamp.com: followed by the page itself, so the native player only meets the media host.
+        // A signed redirect on bandcamp.com: read natively without cookies (the page cannot, CORS), so the player only meets the media host.
         val path = u.encodedPath + (u.encodedQuery?.let { "?$it" } ?: "")
         val target = when (val r = call(Request(path, resolve = true))) {
             is Got.Ok -> r.value.body.takeIf { r.value.status in 200..299 } ?: throw IOException("redirect ${r.value.status}")

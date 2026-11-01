@@ -16,7 +16,7 @@ data class Request(
     val headers: Map<String, String>? = null,
     /** Adds the page's crumb for this path (`collect_item_cb`) to the form, read at call time and never returned. */
     val crumbFor: String? = null,
-    /** Follows the path's redirect and answers the final URL as the body, never the content (the stream, impl-spec Open call 1). */
+    /** The stream redirect: read natively by [StreamRedirect], never by the page (impl-spec Open call 1). */
     val resolve: Boolean = false,
 )
 
@@ -57,15 +57,9 @@ object Bridge {
         if (form && r.crumbFor) { const c = crumb(r.crumbFor); if (c) form = Object.assign({}, form, { crumb: c }); }
         if (form) { init.body = new URLSearchParams(form).toString(); init.headers["content-type"] = "application/x-www-form-urlencoded"; }
         else if (r.json) { init.body = JSON.stringify(r.json); init.headers["content-type"] = "application/json"; }
-        if (r.resolve) {
-          if (!r.path.startsWith("/stream_redirect?")) throw new Error("resolve");
-          const res = await fetch(r.path, { credentials: "same-origin", headers: { range: "bytes=0-0" } });
-          post({ id, status: res.status, type: res.headers.get("content-type") || "", body: res.url });
-          return;
-        }
         const res = await fetch(r.path, init);
         post({ id, status: res.status, type: res.headers.get("content-type") || "", retryAfter: res.headers.get("retry-after"), body: await res.text() });
-      } catch (e) { post({ id, status: 0 }); }
+      } catch (e) { post({ id, status: 0, body: String(e) }); }
     },
   };
 })();
