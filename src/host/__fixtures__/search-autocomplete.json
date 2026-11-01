@@ -1,0 +1,21 @@
+{
+  "note": "018 B2, 2026-11-01: HAND-MADE from research/search/SEARCH_REFERENCE.md (POST /api/bcsearch_public_api/1/autocomplete_elastic), not a capture; replaced by B1's logged-in capture. Names are placeholders; stat_params left out as the impl-spec says. Edge cases: a fan row (dropped), a row of an unknown type, an album with null tag_names, a track with no album.",
+  "ok": {
+    "auto": {
+      "results": [
+        { "type": "b", "id": 2000000001, "name": "Label One", "location": "City, Country", "is_label": true, "genre_name": "electronic", "tag_names": ["electronic"], "img_id": 51000001, "img": "https://f4.bcbits.com/img/0051000001_0.jpg", "item_url_root": "https://labelone.bandcamp.com", "art_id": null },
+        { "type": "b", "id": 2000000002, "name": "Artist Two", "location": "Town, Country", "is_label": false, "genre_name": null, "tag_names": [], "img_id": null, "img": null, "item_url_root": "https://artisttwo.bandcamp.com", "art_id": null },
+        { "type": "a", "id": 3000000001, "name": "Album One", "band_id": 2000000002, "band_name": "Artist Two", "art_id": 4000000001, "img": "https://f4.bcbits.com/img/a4000000001_2.jpg", "item_url_root": "https://artisttwo.bandcamp.com", "item_url_path": "/album/album-one", "tag_names": null, "img_id": null },
+        { "type": "t", "id": 3000000002, "name": "Track One", "band_id": 2000000002, "band_name": "Artist Two", "album_id": 3000000001, "album_name": "Album One", "art_id": 4000000001, "img": "https://f4.bcbits.com/img/a4000000001_2.jpg", "item_url_root": "https://artisttwo.bandcamp.com", "item_url_path": "/track/track-one", "img_id": null },
+        { "type": "t", "id": 3000000003, "name": "Single", "band_id": 2000000002, "band_name": "Artist Two", "album_id": null, "album_name": null, "art_id": null, "img": null, "item_url_root": "https://artisttwo.bandcamp.com", "item_url_path": "/track/single", "img_id": null },
+        { "type": "f", "id": 5000000001, "name": "Fan Name", "img": null },
+        { "type": "x", "id": 6000000001, "name": "Unknown" }
+      ],
+      "time_ms": 12
+    },
+    "tag": { "matches": [], "count": 0, "time_ms": 1 },
+    "genre": {}
+  },
+  "empty": { "auto": { "results": [], "time_ms": 3 }, "tag": { "matches": [], "count": 0 }, "genre": {} },
+  "moved": { "results": [] }
+}

@@ -118,4 +118,111 @@ class AdaptersTest {
         val r = Wishlist.set(call, fanId = 1, itemType = "t", itemId = 2, bandId = 3, on = false)
         assertTrue(r is Got.Fail && r.failure is Failure.Http)
     }
+
+    // ---- Slice B (018 B2) ----
+
+    @Test fun ownedAndWishlistPagesKeepOnlyWhatMayShowAndPageFromTheLastItemsOwnToken() {
+        val page = ok(Collections.parse(json("fan-collection-100.json")["ok"].toString()))
+        // Private, hidden and subscriber-only are dropped (013 AC-6); the hostile row keeps catalogue fields only.
+        assertEquals(7, page.items.size)
+        assertEquals(3, page.dropped)
+        assertTrue(page.more)
+        // Bandcamp's last_token points at the twentieth item; the next page starts from the last row's own (013).
+        assertEquals("1758999991:9999999904:a::", page.next)
+        val first = page.items.first()
+        assertEquals("a81363616", first.key)
+        assertEquals(11, first.trackCount)
+        assertEquals(57, first.supporters)
+        assertEquals(20.0, first.price!!, 0.0)
+        assertEquals("EUR", first.currency)
+        assertTrue(first.added > 0 && first.purchasable && !first.preorder)
+        assertEquals("t", page.items[4].type)
+    }
+
+    @Test fun aCollectionErrorEnvelopeIsEmptyAndAMovedShapeIsShape() {
+        val fx = json("fan-collection-items.json")
+        assertTrue(ok(Collections.parse(fx["errorEnvelope"].toString())).items.isEmpty())
+        assertEquals(Got.Fail(Failure.Shape), Collections.parse(fx["moved"].toString()))
+    }
+
+    @Test fun aCollectionReadAsksAHundredFromTheClockThenFromTheCursor() = runTest {
+        val sent = mutableListOf<Request>()
+        val call: Call = { r -> sent += r; Got.Ok(Reply(0, 200, "application/json", body = json("fan-collection-100.json")["ok"].toString())) }
+        Collections.fetch(call, Collections.Kind.Wishlist, fanId = 7, cursor = null, nowMs = 1_790_000_000_000)
+        Collections.fetch(call, Collections.Kind.Owned, fanId = 7, cursor = "1758999991:9999999904:a::", nowMs = 0)
+        assertEquals("/api/fancollection/1/wishlist_items", sent[0].path)
+        assertEquals("/api/fancollection/1/collection_items", sent[1].path)
+        assertEquals("1790000000::a::", sent[0].json!!["older_than_token"]!!.toString().trim('"'))
+        assertEquals("100", sent[0].json!!["count"].toString())
+        assertEquals("1758999991:9999999904:a::", sent[1].json!!["older_than_token"]!!.toString().trim('"'))
+    }
+
+    @Test fun followingKeepsBandsWithAnIdAndPagesUntilNoMore() {
+        val fx = json("following-bands.json")
+        val page = ok(Following.parse(fx["ok"].toString()))
+        assertEquals(listOf(1000000001L, 1000000002L, 1000000003L), page.bands.map { it.bandId })
+        assertEquals("Artist One", page.bands[0].name)
+        assertEquals(41000001L, page.bands[0].imageId)
+        assertEquals(bandcampSeconds("05 Sep 2026 23:20:25 GMT"), page.bands[0].followedAt)
+        assertEquals(0L, page.bands[2].followedAt) // an unparsed date sorts last, never fails the page
+        assertEquals("", page.bands[2].name)
+        assertTrue(page.more)
+        assertEquals("1700000000:1000000003", page.next)
+        val last = ok(Following.parse(fx["last"].toString()))
+        assertTrue(!last.more && last.bands.isEmpty())
+        assertEquals(Got.Fail(Failure.Shape), Following.parse(fx["moved"].toString()))
+    }
+
+    @Test fun anArtistsDiscographyIsNewestFirstWithItsLocationAndPhoto() {
+        val b = ok(Bands.parse(fixture("band-details.json"), bandId = 1349082205))
+        assertEquals(Bands.Kind.Artist, b.kind)
+        assertTrue(b.roster.isEmpty())
+        val dated = b.releases.map { it.releasedAt }.filter { it > 0 }
+        assertEquals(dated.sortedDescending(), dated)
+        assertTrue(b.releases.none { it.type != "a" && it.type != "t" }) // merch dropped
+        assertEquals(0L, b.releases.last().releasedAt) // undated last
+        assertTrue(b.releases.all { it.bandId > 0 })
+    }
+
+    @Test fun aLabelHasItsRosterAndEachEntryKeepsItsArtistsBand() {
+        val b = ok(Bands.parse(fixture("band-details-label.json"), bandId = 1096119241))
+        assertEquals(Bands.Kind.Label, b.kind)
+        assertEquals(3, b.roster.size)
+        assertEquals(378956343L, b.releases.first().bandId)
+        assertEquals(25, b.releases.size) // the whole discography, not the extension's last twenty
+    }
+
+    @Test fun anUnknownBandIsGoneAndAnotherBandsAnswerIsShape() {
+        assertEquals(Got.Fail(Failure.Http(404)), Bands.parse(fixture("band-details-404.json"), bandId = 1))
+        assertEquals(Got.Fail(Failure.Shape), Bands.parse(fixture("band-details.json"), bandId = 1))
+    }
+
+    @Test fun searchKeepsBandsLabelsAlbumsAndTracksAndDropsFans() {
+        val fx = json("search-autocomplete.json")
+        val hits = ok(Search.parse(fx["ok"].toString()))
+        assertEquals(listOf(Search.Kind.Label, Search.Kind.Artist, Search.Kind.Album, Search.Kind.Track, Search.Kind.Track), hits.map { it.kind })
+        assertEquals(2000000001L, hits[0].bandId) // a band hit's id is its band id
+        assertEquals(51000001L, hits[0].imageId)
+        assertEquals(2000000002L, hits[2].bandId)
+        assertEquals(4000000001L, hits[3].artId)
+        assertEquals(3000000001L, hits[3].albumId)
+        assertEquals(0L, hits[4].albumId)
+        assertTrue(ok(Search.parse(fx["empty"].toString())).isEmpty())
+        assertEquals(Got.Fail(Failure.Shape), Search.parse(fx["moved"].toString()))
+    }
+
+    @Test fun searchSendsTheFilterAndTheFanAndAtMostFifty() = runTest {
+        val sent = mutableListOf<Request>()
+        val call: Call = { r -> sent += r; Got.Ok(Reply(0, 200, "application/json", body = json("search-autocomplete.json")["ok"].toString())) }
+        Search.fetch(call, "four tet", Search.Filter.Labels, fanId = 9)
+        val body = sent.single().json!!
+        assertEquals("/api/bcsearch_public_api/1/autocomplete_elastic", sent.single().path)
+        assertEquals("POST", sent.single().method)
+        assertEquals("\"four tet\"", body["search_text"].toString())
+        assertEquals("\"b\"", body["search_filter"].toString()) // labels are bands marked is_label, filtered on our side
+        assertEquals("9", body["fan_id"].toString())
+        assertEquals("false", body["full_page"].toString())
+        val labels = ok(Search.fetch(call, "x", Search.Filter.Labels, 9))
+        assertTrue(labels.all { it.kind == Search.Kind.Label })
+    }
 }
