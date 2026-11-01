@@ -24,21 +24,14 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -149,31 +142,9 @@ private fun Tabs(tab: CollectionTab, onTab: (CollectionTab) -> Unit) {
 @Composable
 private fun Controls(s: CollectionState, onSelect: ((ListSelection) -> ListSelection) -> Unit) {
     val sel = s.selection
-    val c = s.counts
-    var menu by remember { mutableStateOf(false) }
-    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Box {
-            Row(Modifier.defaultMinSize(minHeight = sz("minTouch")).clickable(role = Role.Button) { menu = true }
-                .semantics(mergeDescendants = true) { contentDescription = "Order: ${sel.orderLabel(s.tab.position)}. Change the order" },
-                verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.height(sz("controlVisual")).clip(rad("control")).background(Tide.surface1).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(painterResource(R.drawable.ic_sort), null, tint = Tide.text, modifier = Modifier.size(16.dp).rotate(if (sel.reversed) 180f else 0f))
-                    Text(sel.orderLabel(s.tab.position), style = t("chip"), modifier = Modifier.padding(start = 6.dp), maxLines = 1)
-                }
-            }
-            DropdownMenu(menu, onDismissRequest = { menu = false }) {
-                listOf(ListOrder.Position to s.tab.position, ListOrder.Supporters to "Supporters", ListOrder.Following to "Bought by fans you follow").forEach { (o, name) ->
-                    DropdownMenuItem(
-                        text = { Text(name, style = t("body"), color = if (sel.order == o) Tide.accent else Tide.text) },
-                        onClick = { menu = false; onSelect { if (it.order == o) it.copy(reversed = !it.reversed) else it.copy(order = o, reversed = false) } },
-                        modifier = Modifier.semantics { if (sel.order == o) stateDescription = "Chosen, tap to reverse" },
-                    )
-                }
-            }
-        }
-        if (s.tab == CollectionTab.Wishlist) ListChip("Purchasable", c.purchasable, sel.purchasable) { onSelect { it.copy(purchasable = !it.purchasable) } }
-        ListChip("Albums only", c.albums, sel.albumsOnly) { onSelect { it.copy(albumsOnly = !it.albumsOnly) } }
+    ListControls(sel, s.tab.position, onSelect) {
+        if (s.tab == CollectionTab.Wishlist) ListChip("Purchasable", s.counts.purchasable, sel.purchasable) { onSelect { it.copy(purchasable = !it.purchasable) } }
+        ListChip("Albums only", s.counts.albums, sel.albumsOnly) { onSelect { it.copy(albumsOnly = !it.albumsOnly) } }
     }
 }
 

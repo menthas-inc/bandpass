@@ -164,6 +164,18 @@ interface CollectionDao {
 }
 
 @Dao
+interface FollowingDao {
+    @Query("SELECT * FROM following_band ORDER BY position") suspend fun all(): List<FollowedBandRow>
+    @Query("SELECT * FROM following_band ORDER BY position") fun flow(): Flow<List<FollowedBandRow>>
+    @Query("DELETE FROM following_band") suspend fun clear()
+    @Upsert suspend fun putAll(rows: List<FollowedBandRow>)
+    @androidx.room.Transaction suspend fun replace(rows: List<FollowedBandRow>) { clear(); putAll(rows) }
+    @Query("SELECT * FROM band WHERE bandId = :id") suspend fun band(id: Long): BandRow?
+    @Query("SELECT * FROM band") fun bandsFlow(): Flow<List<BandRow>>
+    @Upsert suspend fun putBand(row: BandRow)
+}
+
+@Dao
 interface PacingDao {
     @Query("SELECT * FROM pacing WHERE id = 0") suspend fun get(): PacingRow?
     @Query("SELECT * FROM pacing WHERE id = 0") fun flow(): Flow<PacingRow?>
@@ -187,6 +199,7 @@ abstract class Db : RoomDatabase() {
     abstract fun pacing(): PacingDao
     abstract fun mine(): MineDao
     abstract fun collection(): CollectionDao
+    abstract fun following(): FollowingDao
 
     companion object {
         const val VERSION = 2

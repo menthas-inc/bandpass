@@ -65,11 +65,11 @@ internal fun bottomRoom() = PaddingValues(bottom = WindowInsets.navigationBars.a
 
 data class HomeState(
     val feedAge: String, val unheard: Int, val covers: List<String?>,
-    val owned: Int, val wished: Int,
+    val owned: Int, val wished: Int, val following: Int = 0,
 )
 
 @Composable
-fun HomeScreen(s: HomeState, onFeed: () -> Unit, onPlayFeed: () -> Unit, onAdmin: () -> Unit, onOwned: () -> Unit = {}, onWishlist: () -> Unit = {}) {
+fun HomeScreen(s: HomeState, onFeed: () -> Unit, onPlayFeed: () -> Unit, onAdmin: () -> Unit, onOwned: () -> Unit = {}, onWishlist: () -> Unit = {}, onFollowing: () -> Unit = {}) {
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = bottomRoom()) {
         item {
             Row(pad.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -106,6 +106,14 @@ fun HomeScreen(s: HomeState, onFeed: () -> Unit, onPlayFeed: () -> Unit, onAdmin
                 CountTile(R.drawable.ic_heart, "Wishlist", s.wished, Modifier.weight(1f), onWishlist)
             }
         }
+        item {
+            // Following: the artists and labels the person follows (feature spec items 3 and 8).
+            Row(pad.padding(top = 12.dp).fillMaxWidth().defaultMinSize(minHeight = sz("row")).clip(rad("card")).background(Tide.surface1)
+                .clickable(role = Role.Button, onClick = onFollowing).padding(horizontal = 16.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
+                Text("Following", style = t("rowTitle"), modifier = Modifier.weight(1f))
+                Text("%,d".format(s.following), style = t("count"), color = Tide.textMuted)
+            }
+        }
     }
 }
 
@@ -125,7 +133,7 @@ data class AlbumState(val release: Release?, val status: Status, val highlight: 
 @Composable
 fun AlbumScreen(
     s: AlbumState, albumHeart: @Composable () -> Unit, trackHeart: @Composable (Long, String) -> Unit,
-    onBack: () -> Unit, onPlayAll: () -> Unit, onPlayTrack: (Long) -> Unit, onRetry: () -> Unit,
+    onBack: () -> Unit, onPlayAll: () -> Unit, onPlayTrack: (Long) -> Unit, onRetry: () -> Unit, onArtist: () -> Unit = {},
 ) {
     val r = s.release
     val list = rememberLazyListState()
@@ -140,7 +148,8 @@ fun AlbumScreen(
                 Art(TrackRef.artUrl(r.artId, 16), "artAlbum", sz("artAlbum"))
                 Column(Modifier.padding(start = 16.dp)) {
                     Text(r.title, style = t("sheetTitle"), modifier = Modifier.semantics { heading() })
-                    Text(r.artist, style = t("body"), color = Tide.accent)
+                    // The artist opens the artist's page (feature spec item 6).
+                    Text(r.artist, style = t("body"), color = Tide.accent, modifier = Modifier.defaultMinSize(minWidth = sz("minTouch"), minHeight = sz("minTouch")).clickable(role = Role.Button, onClick = onArtist).padding(vertical = 12.dp))
                     if (r.label.isNotEmpty()) Text(r.label, style = t("secondary"), color = Tide.textMuted)
                     val year = if (r.releaseDate > 0) Calendar.getInstance().apply { time = Date(r.releaseDate * 1000) }.get(Calendar.YEAR).toString() + " · " else ""
                     val minutes = (r.tracks.sumOf { it.duration } / 60).toInt()
