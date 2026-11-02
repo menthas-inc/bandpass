@@ -134,6 +134,7 @@ Endpoints:
 - **A range walk or Rebuild** (a press, at the background pace): at most 1,000 calls, which is 33 minutes and over half an hour's background allowance; typically far fewer, since held stories cost nothing and only new items are enriched. Stop ends it, keeping what landed.
 - **Play all on an artist:** at most 20 release-detail reads at the press pace.
 - **A press:** a heart is 1 call (2 with a crumb replay). An album open is 1. A search is 1 per settled query. An Owned or Wishlist first read is n/100 calls. A slow order is at most 800 per press.
+- **In the car** (the person's presses, at the press pace): the tree itself is 0 (Playlists, Feed, Owned and Wishlist come from the phone's stores); opening a release is 1, then cached for 30 days, and asks for the same release share one call; a search is 1 per query however many times the head unit asks for its count and pages, none under two characters; voice search adds 1 release read when the best match is an album. A drive that opens n releases and asks m searches costs at most n + 2m. A controller that may not browse never causes a call. The car's levels are not refreshed while it shows them (no `notifyChildrenChanged`).
 - **The worst day** is the 5,000 cap.
 
 **When it breaks.**
@@ -159,8 +160,8 @@ Room database `bandpass.db`. Nothing syncs, and nothing leaves the phone. Never 
 | `collection_read` | list (owned, wishlist, following), complete, read at | one row a list |
 | `heard` | key, at | 20,000 |
 | `plays` | track id, count | 5,000 |
-| `playlist`, `playlist_track` | id, name, last added at; playlist id, position, band id, tralbum type and id, track id, title, artist, art id | none |
-| `top_three` | ordered playlist ids, pinned flag | one row |
+| `playlist` | id (a UUID, for a later sync with the extension), name, created, updated and last added at, rank (set on the pinned top three, null otherwise) | none |
+| `playlist_track` | playlist id and track id (each track once), position, band id, tralbum type and id, title, artist, album, art id, added at | none |
 | `queue` | source, ordered track refs, index, position ms | one row |
 | `mine` | item key, owned (else wished), from the collection summary, replaced whole on each read | per account |
 | `pacing` | hour key, hour count, day key, day count, paused until | one row |
@@ -182,7 +183,7 @@ Manifest:
 - Whatever Media3's session service merges is listed by the manifest test in task A0, which fails on any permission not named here.
 - The Android Auto declaration: `com.google.android.gms.car.application` metadata pointing to `automotive_app_desc.xml` (`<uses name="media"/>`).
 
-The media service is exported for Auto with the `MediaLibraryService` and `MediaBrowserService` intent filters. `onConnect` accepts only its own package, `com.google.android.projection.gearhead`, `com.google.android.carassistant`, and the system's media controllers (`MediaSession.ControllerInfo` legacy and system checks), refusing all others (AC-31). `MainActivity` is exported as the launcher and reads no extras. Nothing else.
+The media service is exported for Auto with the `MediaLibraryService` and `MediaBrowserService` intent filters. `ControllerGate` (`play/Library.kt`): `onConnect` accepts its own package, `com.google.android.projection.gearhead`, `com.google.android.carassistant`, `com.google.android.googlequicksearchbox` (the Google app, which carries Assistant's "play … on Bandpass"; seen refused on the head unit 2026-11-02), and controllers Media3 trusts, refusing all others (AC-31). Only its own package, those three Google packages and `com.android.systemui` get the library commands and the custom actions: a trusted controller can be any notification listener, so it may play and pause but neither read the person's lists nor write to the wishlist or a playlist. `MainActivity` is exported as the launcher and reads no extras; it also declares `MEDIA_PLAY_FROM_SEARCH`, which Android Auto's voice search requires (the search itself arrives through the media session). Nothing else.
 
 ## Surfaces and their pieces
 
@@ -192,9 +193,9 @@ The media service is exported for Auto with the `MediaLibraryService` and `Media
   - Icons are imported as vector drawables, which drops the SVGs' metadata. Images load through Coil from `f4.bcbits.com` by art id.
 - **Playback.** `PlaybackService : MediaLibraryService`.
   - ExoPlayer with the resolving data source; audio focus and becoming-noisy on.
-  - Custom commands (heart, playlist 1 to 3) as `CommandButton`s through `setMediaButtonPreferences`: the notification gets the heart and playlist 1, the car gets all four.
+  - Custom commands (heart, playlist 1 to 3) as `CommandButton`s through `setMediaButtonPreferences` (`play/NowPlaying.kt`), one list for every controller: the phone's media controls show the first two custom actions beside previous and next (the heart and playlist 1), the car as many as fit, dropping from the end.
   - `onPlaybackResumption` restores the stored queue (AC-22, Auto's resume).
-  - The browse tree: root → Playlists, Feed, Wishlist, Owned, each paged at 100. `onSearch` and `onGetSearchResult` use the search adapter.
+  - The browse tree (`play/Library.kt`): root → Playlists, Feed, Wishlist, Owned, each level at most 100 and paged within them. A track's media id names its level, so a press in the car queues the level from that track with its words. `onSearch` and `onGetSearchResult` use the search adapter; voice search plays the best track or album match, and an empty ask resumes the stored queue. While the session has lapsed, a new play is refused with "Log in on your phone" (AC-3).
 - **Background.** `FeedRefreshWorker`, a `PeriodicWorkRequest` at 15 minutes with `NetworkType.CONNECTED`. It also runs while playing, since the media service keeps the process alive. On open, a refresh runs if the feed is older than five minutes. Both take one refresh lock.
 - **The refresh's stop rule.** Each page of `fan_dash_feed_updates` is read newest first. A story whose key is held changes nothing. A new story about a held item updates that item's newest story date and unions its supporters, with no endpoint call. A new item is appended and gets its release and buyers calls. The walk stops when the page's `oldest_story_date` is at or before the newest held run's newest date and the page's last ten stories are all held, or at the run cap. Reaching the cap without meeting a held run leaves a separate `feed_run`, and the gap between two runs is what Load fills.
 - **Heard.** Recorded at three seconds of play by a player listener.

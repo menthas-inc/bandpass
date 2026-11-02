@@ -55,7 +55,7 @@ private val sections = listOf(Search.Kind.Artist to "Artists", Search.Kind.Label
 fun SearchScreen(
     s: SearchState, heart: @Composable (SearchHit) -> Unit, playing: String?, starting: String?,
     onBack: () -> Unit, onType: (String) -> Unit, onChip: (Search.Filter) -> Unit, onRetry: () -> Unit,
-    onBand: (SearchHit) -> Unit, onAlbum: (SearchHit) -> Unit, onTrack: (SearchHit) -> Unit,
+    onBand: (SearchHit) -> Unit, onAlbum: (SearchHit) -> Unit, onTrack: (SearchHit) -> Unit, onAddTrack: (SearchHit) -> Unit = {},
 ) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
@@ -107,6 +107,7 @@ fun SearchScreen(
                             Text(h.bandName, style = t("secondary"), color = Tide.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         heart(h)
+                        IconAction(R.drawable.ic_playlist_add, "Add ${h.name} to a playlist", { onAddTrack(h) })
                         PlayButton(playing == "t${h.id}", starting == "t${h.id}", h.name, { onTrack(h) })
                     }
                 }

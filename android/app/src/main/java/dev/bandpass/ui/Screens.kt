@@ -65,14 +65,16 @@ internal fun bottomRoom() = PaddingValues(bottom = WindowInsets.navigationBars.a
 
 data class HomeState(
     val feedAge: String, val unheard: Int, val covers: List<String?>,
-    val owned: Int, val wished: Int, val following: Int = 0,
+    val owned: Int, val wished: Int, val following: Int = 0, val playlists: Int = 0,
 )
 
 @Composable
-fun HomeScreen(s: HomeState, onFeed: () -> Unit, onPlayFeed: () -> Unit, onAdmin: () -> Unit, onOwned: () -> Unit = {}, onWishlist: () -> Unit = {}, onFollowing: () -> Unit = {}, onSearch: () -> Unit = {}) {
+fun HomeScreen(s: HomeState, onFeed: () -> Unit, onPlayFeed: () -> Unit, onAdmin: () -> Unit, onOwned: () -> Unit = {}, onWishlist: () -> Unit = {}, onFollowing: () -> Unit = {}, onSearch: () -> Unit = {}, onPlaylists: () -> Unit = {}) {
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = bottomRoom()) {
         item {
             Row(pad.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                // The mark, in the brand's ochre for dark surfaces: the one place the app's UI shows it (Tide question 3).
+                Icon(painterResource(R.drawable.ic_mark), null, tint = Tide.mark, modifier = Modifier.padding(end = 12.dp).size(28.dp))
                 Row(Modifier.weight(1f).height(sz("search")).clip(rad("pill")).background(Tide.surface1).clickable(role = Role.Button, onClick = onSearch).padding(horizontal = 18.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Icon(painterResource(R.drawable.ic_search), null, tint = Tide.textMuted)
@@ -103,6 +105,7 @@ fun HomeScreen(s: HomeState, onFeed: () -> Unit, onPlayFeed: () -> Unit, onAdmin
             Row(pad.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 CountTile(R.drawable.ic_owned, "Owned", s.owned, Modifier.weight(1f), onOwned)
                 CountTile(R.drawable.ic_heart, "Wishlist", s.wished, Modifier.weight(1f), onWishlist)
+                CountTile(R.drawable.ic_playlist_add, "Playlists", s.playlists, Modifier.weight(1f), onPlaylists)
             }
         }
         item {
@@ -133,6 +136,7 @@ data class AlbumState(val release: Release?, val status: Status, val highlight: 
 fun AlbumScreen(
     s: AlbumState, albumHeart: @Composable () -> Unit, trackHeart: @Composable (Long, String) -> Unit,
     onBack: () -> Unit, onPlayAll: () -> Unit, onPlayTrack: (Long) -> Unit, onRetry: () -> Unit, onArtist: () -> Unit = {},
+    onAddAlbum: () -> Unit = {}, onAddTrack: (Long) -> Unit = {},
 ) {
     val r = s.release
     val list = rememberLazyListState()
@@ -163,6 +167,7 @@ fun AlbumScreen(
                 }
                 Spacer(Modifier.width(8.dp))
                 albumHeart()
+                IconAction(R.drawable.ic_playlist_add, "Add album to a playlist", onAddAlbum)
             }
         }
         items(r.tracks, key = { it.id }) { tr ->
@@ -183,6 +188,7 @@ fun AlbumScreen(
                 Text(if (tr.duration > 0) "%d:%02d".format((tr.duration / 60).toInt(), (tr.duration % 60).toInt()) else "–", style = t("time"), color = Tide.textMuted)
                 if (s.startingTrack == tr.id) Text("…", style = t("time"), color = Tide.accent, modifier = Modifier.semantics { contentDescription = "Starting" })
                 trackHeart(tr.id, tr.title)
+                IconAction(R.drawable.ic_playlist_add, "Add ${tr.title} to a playlist", { onAddTrack(tr.id) }, enabled = tr.streamable)
             }
         }
     }
@@ -193,7 +199,10 @@ fun AlbumScreen(
 data class AdminState(val hour: Int, val day: Int, val pausedUntil: Long, val background: Boolean, val version: String)
 
 @Composable
-fun AdminScreen(s: AdminState, now: Long, onBack: () -> Unit, onReset: () -> Unit, onBackground: (Boolean) -> Unit, onLogOut: () -> Unit, onPretend429: (() -> Unit)? = null) {
+fun AdminScreen(
+    s: AdminState, now: Long, onBack: () -> Unit, onReset: () -> Unit, onBackground: (Boolean) -> Unit, onLogOut: () -> Unit, onPretend429: (() -> Unit)? = null,
+    onExport: () -> Unit = {}, onImport: () -> Unit = {},
+) {
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState())) {
         Row(Modifier.padding(horizontal = 8.dp)) { IconAction(R.drawable.ic_back, "Back", onBack) }
         Text("Settings", style = t("screenTitle"), modifier = pad.semantics { heading() })
@@ -208,6 +217,10 @@ fun AdminScreen(s: AdminState, now: Long, onBack: () -> Unit, onReset: () -> Uni
             Text("Refresh the feed in the background", style = t("body"), modifier = Modifier.weight(1f))
             Switch(checked = s.background, onCheckedChange = null, colors = SwitchDefaults.colors(checkedTrackColor = Tide.accent, checkedThumbColor = Tide.onAccent))
         }
+        // Playlists exist only on this phone: the file is their only other copy (AC-29).
+        Section("Data")
+        Action("Export playlists", onExport)
+        Action("Import playlists", onImport)
         Section("Account")
         Action("Log out of Bandcamp", onLogOut)
         Line("Version", s.version)

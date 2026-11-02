@@ -64,6 +64,26 @@ data class FollowedBandRow(@PrimaryKey val bandId: Long, val name: String, val i
 @Entity(tableName = "band")
 data class BandRow(@PrimaryKey val bandId: Long, val projection: String, val fetchedAt: Long)
 
+/** v3: a playlist of Bandpass's own (feature spec item 15). [rank] is set on the three the person pinned by dragging (AC-28). */
+@Entity(tableName = "playlist")
+data class Playlist(
+    // A UUID and [updatedAt], so a later sync with the extension can match and merge (the person, 2026-11-02).
+    @PrimaryKey val id: String, val name: String, val createdAt: Long, val updatedAt: Long, val lastAddedAt: Long, val rank: Int? = null,
+)
+
+/** v3: one track in a playlist, once each, with the words and art id that draw it offline. Never a URL. */
+@Entity(tableName = "playlist_track", primaryKeys = ["playlistId", "trackId"], indices = [Index("trackId")])
+data class PlaylistTrack(
+    val playlistId: String, val trackId: Long, val bandId: Long, val type: String, val tralbumId: Long,
+    val title: String, val artist: String, val album: String, val artId: Long, val position: Int, val addedAt: Long,
+)
+
+/** A playlist with its track count, as the lists draw it. */
+data class PlaylistSummary(val id: String, val name: String, val count: Int, val lastAddedAt: Long, val createdAt: Long, val rank: Int?)
+
+/** How many of some tracks a playlist holds: the sheet's filled state. */
+data class Holding(val playlistId: String, val n: Int)
+
 @Entity(tableName = "feed_story", indices = [Index("itemKey")])
 data class FeedStory(@PrimaryKey val storyKey: String, val itemKey: String, val date: Long)
 
@@ -124,6 +144,7 @@ interface FeedDao {
 interface CacheDao {
     @Query("SELECT * FROM release WHERE `key` = :key") suspend fun release(key: String): ReleaseRow?
     @Query("SELECT * FROM release") suspend fun releases(): List<ReleaseRow>
+    @Query("SELECT * FROM release WHERE `key` IN (:keys)") suspend fun releasesFor(keys: List<String>): List<ReleaseRow>
     @Upsert suspend fun putRelease(row: ReleaseRow)
     @Query("SELECT * FROM buyers WHERE `key` IN (:keys)") suspend fun buyers(keys: List<String>): List<BuyersRow>
     @Query("SELECT * FROM buyers") fun buyersFlow(): Flow<List<BuyersRow>>
@@ -179,6 +200,24 @@ interface FollowingDao {
 }
 
 @Dao
+interface PlaylistDao {
+    @Query("SELECT id, name, lastAddedAt, createdAt, rank, (SELECT COUNT(*) FROM playlist_track t WHERE t.playlistId = p.id) AS count FROM playlist p")
+    fun all(): Flow<List<PlaylistSummary>>
+    @Query("SELECT * FROM playlist WHERE id = :id") suspend fun one(id: String): Playlist?
+    @Query("SELECT * FROM playlist") suspend fun playlists(): List<Playlist>
+    @Upsert suspend fun put(p: Playlist)
+    @Upsert suspend fun putAll(p: List<Playlist>)
+    @Query("DELETE FROM playlist WHERE id = :id") suspend fun delete(id: String)
+    @Query("SELECT * FROM playlist_track WHERE playlistId = :id ORDER BY position") fun tracks(id: String): Flow<List<PlaylistTrack>>
+    @Query("SELECT * FROM playlist_track WHERE playlistId = :id ORDER BY position") suspend fun trackList(id: String): List<PlaylistTrack>
+    @Query("SELECT * FROM playlist_track ORDER BY playlistId, position") suspend fun allTracks(): List<PlaylistTrack>
+    @Upsert suspend fun putTracks(t: List<PlaylistTrack>)
+    @Query("DELETE FROM playlist_track WHERE playlistId = :id AND trackId IN (:trackIds)") suspend fun removeTracks(id: String, trackIds: List<Long>)
+    @Query("DELETE FROM playlist_track WHERE playlistId = :id") suspend fun clearTracks(id: String)
+    @Query("SELECT playlistId, COUNT(*) AS n FROM playlist_track WHERE trackId IN (:trackIds) GROUP BY playlistId") fun holding(trackIds: List<Long>): Flow<List<Holding>>
+}
+
+@Dao
 interface PacingDao {
     @Query("SELECT * FROM pacing WHERE id = 0") suspend fun get(): PacingRow?
     @Query("SELECT * FROM pacing WHERE id = 0") fun flow(): Flow<PacingRow?>
@@ -190,10 +229,11 @@ interface PacingDao {
     entities = [
         FeedItem::class, FeedStory::class, FeedRun::class, ReleaseRow::class, BuyersRow::class, Heard::class, Plays::class, QueueRow::class, Mine::class, PacingRow::class,
         Fan::class, CollectionRow::class, CollectionRead::class, FollowedBandRow::class, BandRow::class,
+        Playlist::class, PlaylistTrack::class,
     ],
     version = Db.VERSION,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
 )
 abstract class Db : RoomDatabase() {
     abstract fun feed(): FeedDao
@@ -203,9 +243,10 @@ abstract class Db : RoomDatabase() {
     abstract fun mine(): MineDao
     abstract fun collection(): CollectionDao
     abstract fun following(): FollowingDao
+    abstract fun playlists(): PlaylistDao
 
     companion object {
-        const val VERSION = 2
+        const val VERSION = 3
         @Volatile private var instance: Db? = null
         fun get(context: Context): Db = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, Db::class.java, "bandpass.db").build().also { instance = it }

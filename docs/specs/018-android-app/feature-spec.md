@@ -73,7 +73,7 @@ v1 ships in three slices. Each closes with its own live pass on the phone before
     - **Look.** Outline means not on the wishlist; filled means on it.
     - **Pressing.** It fills on press, drawn at half strength until Bandcamp answers. On failure it goes back to the outline with "Couldn't update your wishlist · Retry".
     - **Everywhere.** The same state shows on every surface that draws that item.
-15. **Playlists** (frames 04, 09; slice C). Bandcamp has none: they are Bandpass's own and live only on the phone.
+15. **Playlists** (frames 04, 09; slice C). Bandpass's own, on the phone. Bandcamp has playlists too, but they hold only items from the fan's collection and are made and edited only in Bandcamp's mobile app, so a feed or wishlist track could never go in; the person chose Bandpass's own and to ignore Bandcamp's (2026-11-02). A sync with the extension may follow, so each playlist keeps an id of its own.
     - **What one is.** A name and an ordered list of tracks; it plays like an album.
     - **Adding.** Add to playlist opens a half sheet: New playlist (named inline, and the track goes in on create), the top three, then the rest by most recently added to. The sheet stays open, so a track can go into several. In the app an add shows "Added to Road trip · Undo" for about four seconds. Everywhere, pressing a filled playlist control again removes the track.
     - **Managing.** A long press on a playlist row opens Rename and Delete; Delete asks first.
@@ -125,7 +125,7 @@ Feed:
 - **AC-8 [A]** With background refresh on, the refresh runs as a background job without the app open (forced through `adb shell cmd jobscheduler run` in the test, and observed once over a night in the live pass). Opening the app afterwards shows the new items and their orders and filters without a call first. Owned and Wishlist make no background calls. Background refresh off stops the job.
 - **AC-9 [A]** Unheard only hides items with any track heard; Albums only hides tracks. **[B]** Each of the five filters toggles in place, combines with the rest, and shows how many items it alone keeps. Who bought lists the fans in the held items with counts, All · None, and Everyone else. A combination that keeps nothing says so and offers Clear filters.
 - **AC-10 [B]** Each order runs both ways: the chosen one pressed again flips it, and its arrow and spoken name say which way. Ties keep the feed's own order. The range limits items by story date; a range reaching past what is held walks back at the background pace with a progress line and Stop. Rebuild feed reads the feed again from the newest page.
-- **AC-11 [B]** The chosen order, range and filters are remembered across launches.
+- **AC-11 [B]** The chosen order, range and filters are remembered across launches. Until the person chooses one, the feed opens on the last seven days (the person's call, 2026-11-02).
 
 Release, artist, label, following, search:
 - **AC-12 [A]** A row press opens the album with the story's track highlighted and scrolled into view. Unstreamable tracks are dimmed, with their caption in muted text; they cannot be played or added, and they keep their heart.

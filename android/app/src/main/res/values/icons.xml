@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Ink, the brand's dark (BRAND.md). -->
+    <color name="ic_launcher_background">#2C2C2A</color>
+    <!-- Media3's notification and lock screen small icon, and the car's: the mark. -->
+    <drawable name="media3_notification_small_icon">@drawable/ic_mark</drawable>
+</resources>

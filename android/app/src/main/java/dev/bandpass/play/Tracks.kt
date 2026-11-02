@@ -1,0 +1,66 @@
+package dev.bandpass.play
+
+import dev.bandpass.bandcamp.Call
+import dev.bandpass.bandcamp.Got
+import dev.bandpass.bandcamp.Release
+import dev.bandpass.bandcamp.Releases
+import dev.bandpass.data.Db
+import dev.bandpass.data.FeedItem
+import dev.bandpass.data.PlaylistTrack
+import dev.bandpass.data.ReleaseRow
+import dev.bandpass.data.Settings
+import dev.bandpass.data.SlowOrder
+import dev.bandpass.feed.Facts
+import dev.bandpass.feed.Order
+import dev.bandpass.ui.FeedEntry
+import dev.bandpass.ui.FeedModel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.Json
+
+/** What the app and the car both need to turn releases into tracks, and the feed into the phone's own order. */
+object Tracks {
+    private val reading = Mutex()
+
+    /** A release's tracks, from a cache under thirty days old, else one call that fills it; asks for the same release share that call. */
+    suspend fun releaseOf(db: Db, call: Call, type: String, id: Long, bandId: Long): Release? = reading.withLock {
+        // One at a time is the pacer's rule anyway; holding the lock means a car's retried ask finds the first answer cached (host-page review).
+        db.cache().release("$type$id")?.takeIf { System.currentTimeMillis() - it.fetchedAt < KEEP_MS }
+            ?.let { row -> runCatching { Json.decodeFromString(Release.serializer(), row.projection) }.getOrNull()?.let { return@withLock it } }
+        val body = (Releases.fetch(call, type, id, bandId) as? Got.Ok)?.value ?: return@withLock null
+        val rel = (Releases.parse(body) as? Got.Ok)?.value ?: return@withLock null
+        db.cache().putRelease(ReleaseRow(rel.key, Json.encodeToString(Release.serializer(), rel), System.currentTimeMillis()))
+        rel
+    }
+    private const val KEEP_MS = 30 * 86_400_000L
+
+    /** Track id to why it cannot play, from the held releases; a release not held yet says nothing. */
+    fun unplayable(tracks: List<PlaylistTrack>, releases: Map<String, Release>, plays: Map<Long, Int>): Map<Long, String> = tracks.mapNotNull { t ->
+        val rel = releases["${t.type}${t.tralbumId}"] ?: return@mapNotNull null
+        val held = rel.tracks.firstOrNull { it.id == t.trackId }
+        when {
+            held == null || !held.streamable -> t.trackId to "Unavailable"
+            rel.streamingLimit > 0 && (plays[t.trackId] ?: 0) >= rel.streamingLimit -> t.trackId to "Play limit reached"
+            else -> null
+        }
+    }.toMap()
+
+    /** The held releases behind some playlist tracks, by key. */
+    suspend fun heldReleases(db: Db, tracks: List<PlaylistTrack>): Map<String, Release> =
+        db.cache().releasesFor(tracks.map { "${it.type}${it.tralbumId}" }.distinct())
+            .mapNotNull { row -> runCatching { Json.decodeFromString(Release.serializer(), row.projection) }.getOrNull()?.let { row.key to it } }.toMap()
+
+    fun refsOf(rel: Release, bandId: Long) = rel.tracks.filter { it.streamable }.map { TrackRef(rel.bandId.takeIf { it > 0 } ?: bandId, rel.type, rel.id, it.id, it.title, rel.artist, rel.artId, rel.title) }
+    fun leadOf(rel: Release, bandId: Long) = refsOf(rel, bandId).let { all -> all.firstOrNull { it.trackId == rel.featuredTrackId } ?: all.firstOrNull() }
+
+    /** The feed in the order, range and filters chosen on the phone (AC-31), as the feed screen ranks it. */
+    suspend fun feed(db: Db, settings: Settings, now: Long = System.currentTimeMillis()): List<FeedItem> {
+        val selection = settings.selection.first()
+        val mine = db.mine().flow().first()
+        val facts = Facts(now / 1000, owned = mine.filter { it.owned }.map { it.key }.toSet(), heard = db.play().heardFlow().first().toSet(),
+            followedFans = settings.following.first(), buyers = SlowOrder.known(db.cache().buyersFlow().first()),
+            releaseDates = if (selection.order == Order.Released) FeedModel.releaseDates(db.cache().releases()) else emptyMap())
+        return FeedModel.view(db.feed().all().first(), db.feed().runs(), selection, facts).entries.filterIsInstance<FeedEntry.Row>().map { it.item }
+    }
+}

@@ -14,10 +14,10 @@ enum class Order(val label: String, val forward: String, val backward: String) {
 /** Feature spec item 4: 24h · 7d · 30d · All. */
 enum class Range(val label: String, val seconds: Long) { Day("24h", 86_400), Week("7d", 7 * 86_400), Month("30d", 30 * 86_400), All("All", 0) }
 
-/** What the person chose on the feed, remembered across launches (AC-11). The default shows everything held, as slice A did. */
+/** What the person chose on the feed, remembered across launches (AC-11). The default is the last week (the person's call after S1). */
 @Serializable
 data class Selection(
-    val order: Order = Order.Newest, val reversed: Boolean = false, val range: Range = Range.All,
+    val order: Order = Order.Newest, val reversed: Boolean = false, val range: Range = Range.Week,
     val unheardOnly: Boolean = false, val releasesOnly: Boolean = false, val notOwned: Boolean = false,
     val purchasable: Boolean = false, val albumsOnly: Boolean = false,
     val fansOff: Set<Long> = emptySet(), val otherOff: Boolean = false,

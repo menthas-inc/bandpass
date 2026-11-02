@@ -131,6 +131,24 @@ class StatesAndAccessTest {
         checkControls()
     }
 
+    @Test fun playlistsControlsAreLabelledAndAtLeast48dp() {
+        val all = listOf("Road trip", "Night", "Work", "Old").mapIndexed { i, n -> dev.bandpass.data.PlaylistSummary("p$i", n, i, 0, 0, null) }
+        compose.setContent { PlaylistsScreen(all, {}, {}, {}, {}, { _, _ -> }, {}, {}) }
+        checkControls()
+    }
+
+    @Test fun onePlaylistsPageControlsAreLabelledAndAtLeast48dp() {
+        val tracks = listOf(dev.bandpass.data.PlaylistTrack("p0", 1, 7, "a", 100, "Open", "Tirzah", "Colourgrade", 0, 0, 0))
+        compose.setContent { PlaylistScreen("Road trip", tracks, null, null, {}, {}, { _, _ -> }, {}, {}, {}) }
+        checkControls()
+    }
+
+    @Test fun thePlayersPlaylistButtonsAreLabelledAndAtLeast48dp() {
+        val player = PlayerState(TrackRef(7, "a", 1, 1, "Open", "Tirzah"), "Playing from your feed", true, false, 1_000, 60_000, null)
+        compose.setContent { PlayerScreen(player, {}, {}, {}, {}, {}, {}, {}, {}, slots = listOf(PlayerSlot("Road trip", true), PlayerSlot("Night", false), PlayerSlot("A very long playlist name", false))) }
+        checkControls()
+    }
+
     private fun checkControls() {
         val min = with(compose.density) { 48.dp.toPx() } - 1
         val nodes = compose.onAllNodes(hasClickAction(), useUnmergedTree = false).fetchSemanticsNodes()

@@ -10,19 +10,29 @@
     <!-- The session lives in the web view's cookie store: no backup, no device transfer (AC-4, BP-3). -->
     <application
         android:label="Bandpass"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:usesCleartextTraffic="false"
         android:enableOnBackInvokedCallback="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
+        <!-- Android Auto lists the app as a media source (AC-31); its tree and actions are the media service's. -->
+        <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc" />
+        <meta-data android:name="com.google.android.gms.car.notification.SmallIcon" android:resource="@drawable/ic_mark" />
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Declares voice search for Android Auto (AC-31); the search itself reaches the media session, and this activity reads no extras. -->
+            <intent-filter>
+                <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
         </activity>
         <activity android:name=".session.LoginActivity" android:exported="false" />
-        <!-- Exported for the system's media controls and (slice C) Android Auto; onConnect admits only those (AC-31). -->
+        <!-- Exported for the system's media controls and Android Auto; onConnect admits only those (ControllerGate, AC-31). -->
         <service
             android:name=".play.PlaybackService"
             android:exported="true"

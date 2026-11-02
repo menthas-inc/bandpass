@@ -18,7 +18,6 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import androidx.media3.session.CommandButton
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
@@ -35,6 +34,8 @@ import dev.bandpass.bandcamp.Engine
 import dev.bandpass.data.Heard
 import dev.bandpass.data.Plays
 import dev.bandpass.data.QueueRow
+import dev.bandpass.data.Playlists
+import dev.bandpass.session.Session
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -42,6 +43,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.guava.future
@@ -50,7 +53,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 
 /**
- * Playback with the screen off, the notification, the lock screen and (slice C) the car (impl-spec, Playback).
+ * Playback with the screen off, the notification, the lock screen and the car (impl-spec, Playback).
  * Items are bandpass:// URIs; the resolving data source turns each into a stream on ExoPlayer's loader thread.
  */
 @OptIn(UnstableApi::class)
@@ -60,6 +63,8 @@ class PlaybackService : MediaLibraryService() {
     private val retried = mutableSetOf<String>()
     private val current = MutableStateFlow<TrackRef?>(null)
     private var heardFor = -1L
+    private val playlists by lazy { Playlists(Bandpass.db(this)) }
+    private val library by lazy { Library(LibrarySources(this)) }
 
     @kotlin.OptIn(ExperimentalCoroutinesApi::class)
     override fun onCreate() {
@@ -113,20 +118,16 @@ class PlaybackService : MediaLibraryService() {
                 }
             }
         }
-        // The heart on the notification and lock screen follows the playing track (AC-30).
+        // The heart and the top three follow the playing track: two on the lock screen, four in the car (AC-30, AC-31).
         scope.launch {
-            current.flatMapLatest { ref -> ref?.let { Bandpass.hearts(this@PlaybackService).state("t${it.trackId}") } ?: flowOf(null) }
-                .collect { state -> session?.setMediaButtonPreferences(ImmutableList.of(heartButton(state))) }
+            current.flatMapLatest { ref ->
+                if (ref == null) flowOf(NowPlaying.buttons(this@PlaybackService, false, emptyList()))
+                else combine(Bandpass.hearts(this@PlaybackService).state("t${ref.trackId}"), playlists.topThree(), playlists.holding(listOf(ref.trackId))) { h, top, held ->
+                    NowPlaying.buttons(this@PlaybackService, h == Hearts.State.On || (h as? Hearts.State.Pending)?.on == true,
+                        top.map { NowPlaying.Slot(it.id, it.name, (held[it.id] ?: 0) > 0) })
+                }
+            }.collect { session?.setMediaButtonPreferences(ImmutableList.copyOf(it)) }
         }
-    }
-
-    private fun heartButton(state: Hearts.State?): CommandButton {
-        val on = state == Hearts.State.On || (state as? Hearts.State.Pending)?.on == true
-        return CommandButton.Builder(if (on) CommandButton.ICON_HEART_FILLED else CommandButton.ICON_HEART_UNFILLED)
-            .setDisplayName(getString(if (on) R.string.heart_remove else R.string.heart_add))
-            .setSessionCommand(SessionCommand(HEART, Bundle.EMPTY))
-            .setSlots(CommandButton.SLOT_OVERFLOW)
-            .build()
     }
 
     private fun save(player: Player) {
@@ -138,36 +139,95 @@ class PlaybackService : MediaLibraryService() {
 
     private inner class Callback : MediaLibrarySession.Callback {
         override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
-            // Only our own app and the system's media controllers (impl-spec, Permissions; the car joins in slice C).
-            if (!controller.isTrusted && controller.packageName != packageName) return MediaSession.ConnectionResult.reject()
-            // Only our app and the system's own media controls may heart: a trusted third party could otherwise write to the wishlist.
-            val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
-            if (mayHeart(controller)) commands.add(SessionCommand(HEART, Bundle.EMPTY))
+            // Our app, the car and the system's media controls (impl-spec, Permissions; AC-31).
+            if (!ControllerGate.admits(controller.packageName, packageName, controller.isTrusted)) return MediaSession.ConnectionResult.reject()
+            // A trusted third party (any notification listener) may play and pause, but neither read the person's lists nor write to them.
+            val commands = (if (ControllerGate.mayBrowse(controller.packageName, packageName)) MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
+                else MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS).buildUpon()
+            if (ControllerGate.mayAct(controller.packageName, packageName)) NowPlaying.commands().forEach(commands::add)
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session).setAvailableSessionCommands(commands.build()).build()
         }
 
         override fun onAddMediaItems(session: MediaSession, controller: MediaSession.ControllerInfo, items: MutableList<MediaItem>): ListenableFuture<MutableList<MediaItem>> =
             Futures.immediateFuture(accept(items).toMutableList())
 
+        override fun onSetMediaItems(session: MediaSession, controller: MediaSession.ControllerInfo, items: MutableList<MediaItem>, startIndex: Int, startPositionMs: Long): ListenableFuture<MediaSession.MediaItemsWithStartPosition> =
+            scope.future {
+                fun refuse(message: String): Nothing {
+                    session.sendError(controller, SessionError(SessionError.ERROR_SESSION_AUTHENTICATION_EXPIRED.takeIf { message.startsWith("Log in") } ?: SessionError.ERROR_NOT_SUPPORTED, message))
+                    throw IllegalStateException(message)
+                }
+                val asGiven = MediaSession.MediaItemsWithStartPosition(accept(items), startIndex, startPositionMs)
+                when (val d = CarPlay.decide(Session.current.value == Session.State.Lapsed, ControllerGate.mayBrowse(controller.packageName, packageName), items)) {
+                    CarPlay.Refuse -> refuse("Log in on your phone")
+                    // "Play" alone resumes the stored queue; with nothing played yet there is none to resume.
+                    CarPlay.Resume -> resumption() ?: refuse("Nothing to resume yet")
+                    // "Play …": the best match (AC-31).
+                    is CarPlay.Search -> library.search(d.query).takeIf { it.isNotEmpty() }?.let { MediaSession.MediaItemsWithStartPosition(accept(it), 0, C.TIME_UNSET) }
+                        ?: refuse("No match for that")
+                    // A press in the car's tree: its level from that track, with the words.
+                    is CarPlay.Expand -> library.queueFor(d.mediaId)?.let { (queue, at) ->
+                        player().playlistMetadata = MediaMetadata.Builder().setTitle(library.sourceOf(d.mediaId)).build()
+                        MediaSession.MediaItemsWithStartPosition(accept(queue), at, C.TIME_UNSET)
+                    } ?: asGiven
+                    CarPlay.AsGiven -> asGiven
+                }
+            }
+
         override fun onCustomCommand(session: MediaSession, controller: MediaSession.ControllerInfo, command: SessionCommand, args: Bundle): ListenableFuture<SessionResult> =
             scope.future {
                 val ref = current.value
-                if (command.customAction != HEART || ref == null || !mayHeart(controller)) return@future SessionResult(SessionError.ERROR_BAD_VALUE)
-                Bandpass.hearts(this@PlaybackService).toggle(Bandpass.press(this@PlaybackService), Hearts.Item("t${ref.trackId}", "t", ref.trackId, ref.bandId))
+                if (ref == null || !ControllerGate.mayAct(controller.packageName, packageName)) return@future SessionResult(SessionError.ERROR_BAD_VALUE)
+                val slot = NowPlaying.slotOf(command.customAction)
+                when {
+                    command.customAction == HEART ->
+                        Bandpass.hearts(this@PlaybackService).toggle(Bandpass.press(this@PlaybackService), Hearts.Item("t${ref.trackId}", "t", ref.trackId, ref.bandId))
+                    // Playlist 1 to 3 add the playing track, or take it out again when it is there (AC-27).
+                    slot != null -> playlists.topThree().first().getOrNull(slot)?.let { playlists.toggle(it.id, listOf(ref)) }
+                        ?: return@future SessionResult(SessionError.ERROR_BAD_VALUE)
+                    else -> return@future SessionResult(SessionError.ERROR_BAD_VALUE)
+                }
                 SessionResult(SessionResult.RESULT_SUCCESS)
             }
 
         override fun onPlaybackResumption(session: MediaSession, controller: MediaSession.ControllerInfo, isForPlayback: Boolean): ListenableFuture<MediaSession.MediaItemsWithStartPosition> =
-            scope.future {
-                val q = Bandpass.db(this@PlaybackService).play().queue()?.state?.let(SavedQueue::decode) ?: error("no queue")
-                MediaSession.MediaItemsWithStartPosition(q.items.map(::itemOf), q.index, q.positionMs)
-            }
+            scope.future { resumption() ?: error("no queue") }
 
         override fun onGetLibraryRoot(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, params: LibraryParams?): ListenableFuture<LibraryResult<MediaItem>> =
-            Futures.immediateFuture(LibraryResult.ofItem(MediaItem.Builder().setMediaId("root").setMediaMetadata(MediaMetadata.Builder().setIsBrowsable(true).setIsPlayable(false).build()).build(), params))
+            Futures.immediateFuture(LibraryResult.ofItem(MediaItem.Builder().setMediaId(Library.ROOT).setMediaMetadata(MediaMetadata.Builder().setIsBrowsable(true).setIsPlayable(false).build()).build(), params))
+
+        // AC-3 [C]: with the session lapsed the car says so and makes no call; a release that could not be read says so too.
+        override fun onGetChildren(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, parentId: String, page: Int, pageSize: Int, params: LibraryParams?): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> =
+            scope.future {
+                lapsedError<ImmutableList<MediaItem>>(params)
+                    ?: library.childrenOrNull(parentId, page, pageSize)?.let { LibraryResult.ofItemList(it, params) }
+                    ?: libraryError(SessionError(SessionError.ERROR_IO, "Couldn't open this right now"), params)
+            }
+
+        override fun onSearch(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, query: String, params: LibraryParams?): ListenableFuture<LibraryResult<Void>> =
+            scope.future {
+                lapsedError<Void>(params) ?: run {
+                    session.notifySearchResultChanged(browser, query, library.search(query).size, params)
+                    LibraryResult.ofVoid()
+                }
+            }
+
+        override fun onGetSearchResult(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, query: String, page: Int, pageSize: Int, params: LibraryParams?): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> =
+            scope.future { lapsedError<ImmutableList<MediaItem>>(params) ?: LibraryResult.ofItemList(library.search(query).drop((page.toLong() * pageSize).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()).take(pageSize), params) }
     }
 
-    private fun mayHeart(c: MediaSession.ControllerInfo) = c.packageName == packageName || c.packageName == "com.android.systemui"
+    private suspend fun resumption(): MediaSession.MediaItemsWithStartPosition? {
+        val q = Bandpass.db(this).play().queue()?.state?.let(SavedQueue::decode) ?: return null
+        return MediaSession.MediaItemsWithStartPosition(q.items.map(::itemOf), q.index, q.positionMs)
+    }
+
+    private fun player() = session!!.player
+
+    private fun <T : Any> lapsedError(params: MediaLibraryService.LibraryParams?): LibraryResult<T>? =
+        if (Session.current.value == Session.State.Lapsed) libraryError(SessionError(SessionError.ERROR_SESSION_AUTHENTICATION_EXPIRED, "Log in on your phone"), params) else null
+
+    private fun <T : Any> libraryError(e: SessionError, params: MediaLibraryService.LibraryParams?): LibraryResult<T> =
+        if (params != null) LibraryResult.ofError<T>(e, params) else LibraryResult.ofError<T>(e)
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = session
 

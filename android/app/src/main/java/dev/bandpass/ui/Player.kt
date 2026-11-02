@@ -67,6 +67,7 @@ fun PlayerScreen(
     s: PlayerState, heart: @Composable () -> Unit,
     onCollapse: () -> Unit, onQueue: () -> Unit, onPrevious: () -> Unit, onPlayPause: () -> Unit, onNext: () -> Unit,
     onSeek: (Long) -> Unit, onRetry: () -> Unit,
+    slots: List<PlayerSlot> = emptyList(), onSlot: (Int) -> Unit = {}, onMorePlaylists: () -> Unit = {},
 ) {
     val ref = s.ref ?: return
     val flat = animationsOff()
@@ -110,7 +111,7 @@ fun PlayerScreen(
                 color = Tide.accent, trackColor = Tide.surfaceSelected, amplitude = { if (flat) 0f else 1f })
         }
         Row { Text(time(s.positionMs), style = t("time"), color = Tide.textMuted); Spacer(Modifier.weight(1f)); Text(time(s.durationMs), style = t("time"), color = Tide.textMuted) }
-        Row(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             IconAction(R.drawable.ic_previous, "Previous", onPrevious, Modifier.size(sz("transportSide")), size = 28.dp)
             Box(Modifier.size(sz("play")).clip(CircleShape).background(Tide.accent), contentAlignment = Alignment.Center) {
                 PlayButton(s.playing, s.starting && !flat, ref.title, onPlayPause, size = 32.dp)
@@ -118,6 +119,8 @@ fun PlayerScreen(
             }
             IconAction(R.drawable.ic_next, "Next", onNext, Modifier.size(sz("transportSide")), size = 28.dp)
         }
+        PlayerPlaylists(slots, onSlot, onMorePlaylists)
+        Spacer(Modifier.height(16.dp))
     }
 }
 

@@ -5,13 +5,43 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 ## Format
 
 ```markdown
+### 2026-09-07 · Per-story controls sit in the actions row, not the footer
+**Surface:** Host page (feed)
+**Was:** Sketch placed them in the tag footer.
+**Is:** They join the buy now / wishlist row, right-aligned.
+**Why:** The footer is 12px grey metadata; a control there read as a tag.
+**Design system impact:** Update the story-card card in the design system; none to the brand.
+```
+
+
+### 2026-11-02 · Tide slice C as built, and the logo on the phone
+**Surface:** Android app, slice C (`android/app/src/main/java/dev/bandpass/ui/Playlists.kt`, `Player.kt`, `Screens.kt`, `play/NowPlaying.kt`), the launcher icon and small icon (`res/drawable/ic_mark.xml`, `ic_launcher_*.xml`, `mipmap-anydpi/ic_launcher.xml`)
+**Was:** Tide's frames 02 to 04, 09, 14 to 17, and README Open item "App icon: adaptive and monochrome layers from `brand/` are still to be drawn".
+**Is:**
+- **Playlists tab.** New playlist as an inline field with Create, then "On the player and in the car" (the top three, each with a drag handle and move actions), then "All playlists". A long press opens Rename, Put on the player (for a playlist below the three: it takes the third place and pins) and Delete; Delete asks first. Frame 09's drag from the rest into the three is the Put on the player item instead.
+- **One playlist** is a page of its own: Play, the tracks with drag handles and remove, Rename and Delete under •••. A track that can no longer play is dimmed with "Unavailable" or "Play limit reached" in place of the artist, as the album's rows are, and is never queued.
+- **The sheet** is Material's modal bottom sheet: New playlist, the playlists in the shared order with a divider after the third, a check on those that hold the track (all of an album's tracks for an album). It stays open; a press on a checked row takes the tracks out.
+- **The player** draws the top three as name-only 56 dp pills, rose with a check when the track is in them, and ••• for the sheet; a pill's spoken label is its visible name, with "In this playlist" as its state. With no playlist, one "Add to playlist" pill. "Added to Road trip · Undo" is the app's snackbar, drawn inside the sheet while it is open; the latest add replaces the one before. A partly added album reads "3 of 12 already in it".
+- **Lock screen and car.** The heart, then playlists 1 to 3 with the numbered icons, labelled "Add to <name>", or `check` and "In <name>". One list goes to every controller, since the car and the lock screen both read the platform session's actions; the phone's controls show the first two custom actions, the heart and playlist 1. Empty Owned and Wishlist tabs in the car say "Nothing here yet. Open it on your phone to read it."
+- **Album and search track rows** carry an add-to-playlist button after the heart; the album header has Add album to a playlist.
+- **The logo.** The adaptive launcher icon is the mark in ochre light (`#EF9F27`) on Ink (`#2C2C2A`), base 44 so its quarter-base clear space stays inside the 66 dp safe zone, with the mark as the monochrome layer for themed icons. The notification, the lock screen and the car's small icon are the mark drawn on the 24 grid with whole-pixel vertices. Home shows the mark in ochre light before the search field: the one place the UI draws it (Tide question 3).
+**Why:** Slice C of `docs/specs/018-android-app/`; the person asked for the logo on the app, the lock screen player, the notification and the car (2026-11-02).
+**Design system impact:** To draw: the launcher icon as drawn here (the designer may want a different ground than Ink), the sheet's and Playlists tab's states, and the playlist page, which Tide has no frame for. `Tide.mark` is a new colour constant for the mark only, from BRAND.md, not in `tokens.json`.
+
+### 2026-11-02 · The Android feed opens on the last seven days
+**Surface:** Android app, the feed (`android/app/src/main/java/dev/bandpass/feed/Ranking.kt`)
+**Was:** the default range was All, everything held (the 2026-11-01 entry below).
+**Is:** the feed opens on 7d. A range the person chooses is still remembered; a selection saved before the change takes the new default, because the default range was never written.
+**Why:** S1 on 2026-11-02: "1528 unheard" answered "what is new since yesterday" poorly. The person chose a week over the desktop's 24h.
+**Design system impact:** none.
+
 ### 2026-11-01 · Tide slice B as built: the feed sheet, My collection, artist, label, Following, search
 **Surface:** Android app, slice B (`android/app/src/main/java/dev/bandpass/ui/Feed.kt`, `Collection.kt`, `Band.kt`, `SearchScreen.kt`, `Screens.kt`)
 **Was:** Tide's frames 01, 05 to 08, 10, 12 and 13, and the slice A entry below.
 **Is:**
 - **Feed.** The order button (accent on accent tint, as `.sort`) and a filters button on one row. The range segment sits on its own full-width row beneath them: four 48 dp targets do not fit beside the order at phone width. Five filter chips follow, each with what it alone keeps.
 - **The feed's sheet** is a full-height page over the feed, not a half sheet. Its order is the desktop's four: Newest first, Bought by fans you follow, Supporters, Release date. Frame 06's Times bought and Price were dropped on the desktop at the person's request on 2026-09-08. It also has the range, the five filters, Who bought with All · None and Everyone else, and Reset in the header. Rebuild feed is filled once the order or range changes, and sits clear of the mini player. A range that reaches past what is held shows "Reading back · 3 of 45 days · Stop" in the sheet and on the list.
-- **Default range is All**, so the feed shows everything held as slice A did; the desktop defaults to 24h.
+- **Default range is All**, so the feed shows everything held as slice A did; the desktop defaults to 24h. Superseded 2026-11-02: 7d.
 - **Who bought names its fans**, from the feed's own `fan_info`, kept only while a held story names them. The story line still counts its buyers instead of naming them.
 - **My collection** has Owned and Wishlist only; Playlists arrives with slice C. A list's order is chosen from a menu, not from a sheet as the feed's is. The count line says when the list itself is partial ("1,200 of 1,646 items read").
 - **Artist and label.** The header is left-aligned with a 64 dp photo, not centred at 112 and 96 dp. A label's artists are a row of names, not avatars with See all. A release press plays that release. Play all starts the newest release and appends up to nineteen more lead tracks as their details load.
@@ -41,6 +71,56 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Why:** The person, 2026-10-31: the app takes over the experience, so the guest constraints (ochre as ownership, matching the host's type) no longer apply.
 **Design system impact:** A second, phone-only token set (`design/android/tide/tokens.json`) and 24 icons; the extension's tokens, kit and brand are unchanged. The brand's UI face and accent now differ by surface: `BRAND.md` still describes the extension only. Not designed yet: recommendations on the phone, the app icon's adaptive and monochrome layers.
 
+### 2026-10-19 · Your scenes on band and label pages: 013's row above the grid
+**Surface:** Host page (a band's or label's subdomain grid, development build only)
+**Was:** The band page had no order control; the grid was always Bandcamp's order.
+**Is:** 013's collection row sits above `ol#music-grid` with two orders: Bandcamp's order (the default) and Your scenes ("Closest to your scenes first", pressed again "Furthest from your scenes first").
+- The grid's own cards move into scene order, taking the slots the cards held, so merch and hidden copies keep their places and every control on the cards keeps working.
+- Bandcamp's order, switch-off or leaving puts every node back.
+- The row says when the scenes are loading or did not load.
+- The choice isn't kept between visits.
+**Why:** Spec 017, the person's call: a label's catalogue sorted by their own scenes.
+**Design system impact:** none (013's `CollectionControls` with two orders and no filters).
+
+### 2026-10-19 · Your scenes: a fourth collection order in the development build
+**Surface:** Host page (a fan page's collection row, development build only)
+**Was:** The orders were Purchase order, Supporters and Bought by fans you follow.
+**Is:** The development build adds **Your scenes**: "Closest to your scenes first", or pressed again "Furthest from your scenes first". The scores are the person's scene percentiles from the laptop. Items without a score sort last. When the scores don't load, the grid's heading says "your scenes did not load".
+**Why:** Spec 016, the person's call: sort another fan's collection by the person's own co-purchase scenes, not by overlap.
+**Design system impact:** none (the row's `orders` prop already takes a list).
+
+### 2026-10-19 · Local: a fourth What in the development build
+**Surface:** Host page (the Recommendations tab's rail, development build only)
+**Was:** What offered Albums, Labels and Fans.
+**Is:** The development build also offers Local. Build with it draws the laptop's own list as ordinary release cards, each with the local model's reason as its line ("you own 2 from this band", "new: first sold 9 days ago, 41 buys this week"). Taste and Seed stay on screen and do not apply. The store build is unchanged.
+**Why:** Spec 015, the person's call: hear and buy from the laptop's recommender inside Bandcamp, measured as its own source.
+**Design system impact:** `RecsControls` gains an optional `whatOptions` prop, defaulting to Albums, Labels and Fans. `GenerateSettings.what` gains `'local'` in `Recommend.d.ts`. To carry over on the next `/sync-design`.
+
+### 2026-10-19 · Recommendation cards start on their lead track; New to me draws its own list under Albums
+**Surface:** Host page (the Recommendations tab's release cards)
+**Was:** A recommended album started on track 1. Under Albums, the New to me chip filtered the Albums list down to bands new to the person.
+**Is:**
+- A recommended album starts on its lead track:
+  - the track most fans in the graph bought on its own;
+  - then the album's featured track;
+  - then track 1.
+- The track list stays in album order, and the playing-row light shows where it started. A start past track 1 is said aloud ("Starting on track 3"), only on a fresh start, never on a resume.
+- Under Albums, the New to me chip draws its own list, ordered by the co-purchase walk, and counts what it draws.
+- One card in each page of twenty is a coin between two rankers. It looks like any other card.
+- With the release budget spent, a press says so instead of "Loading the tracks".
+
+**Why:** Spec 014, from the offline research (ml/research/FINAL.md):
+- The lead track picks the track a fan goes on to buy more often: +7.1 points within an album.
+- The walk finds new bands better than 012's order.
+**Design system impact:** none (no token, component or prop contract changes).
+
+### 2026-10-17 · Research: a fetcher switch and a data export on the options page, and the research dashboard
+**Surface:** The options page, development build only; the local research dashboard (ml/dashboard, not shipped)
+**Was:** Nothing.
+**Is:** A "Research" section under the metrics: a muted paragraph, then a ground block with the ochre top edge holding the "Research fetcher in this profile" switch (off by default) and an "Export local data" button whose line says what it exported. The dashboard uses Bandpass's own tokens and fonts: ochre for the crawl (a tuner band for the rate on a log scale with the floor, the do-not-cross zone above the ceiling and a needle; Slower, Faster, Pause and Clear the ceiling; a bar a minute for the last hour, trouble in ochre-light), moss for the agents (All, Running and Finished, each agent's last message, opening in place).
+**Why:** The person's ask, 2026-10-17: run and watch a long research loop.
+**Design system impact:** none.
+
 ### 2026-10-15 · A fan's collection in any order: a row above the grid and Bandpass's own grid in Bandcamp's place
 **Surface:** Host page (the collection tab of any fan's page, the person's own included); kit
 **Was:** The collection tab was Bandcamp's grid in purchase order, twenty at a time; the row above it (`WishlistToolbar`) was removed on 2026-09-09 as counts nobody read.
@@ -55,13 +135,6 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Why:** 013's UX review: a fourth chip would crowd the 2026-10-14 row, and a button that does nothing is worse than none.
 **Design system impact:** `FeedMarks` (`StoryBadge` gains `name`: the drawn chip as `role="img"` with that label instead of `aria-hidden`; and `compact`); none to the brand.
 
-### 2026-10-17 · Research: a fetcher switch and a data export on the options page, and the research dashboard
-**Surface:** The options page, development build only; the local research dashboard (ml/dashboard, not shipped)
-**Was:** Nothing.
-**Is:** A "Research" section under the metrics: a muted paragraph, then a ground block with the ochre top edge holding the "Research fetcher in this profile" switch (off by default) and an "Export local data" button whose line says what it exported. The dashboard uses Bandpass's own tokens and fonts: ochre for the crawl (a tuner band for the rate on a log scale with the floor, the do-not-cross zone above the ceiling and a needle; Slower, Faster, Pause and Clear the ceiling; a bar a minute for the last hour, trouble in ochre-light), moss for the agents (All, Running and Finished, each agent's last message, opening in place).
-**Why:** The person's ask, 2026-10-17: run and watch a long research loop.
-**Design system impact:** none.
-
 ### 2026-10-14 · Recommendation metrics on the development build's options page
 **Surface:** The options page and the popup, development build only
 **Was:** Nothing measured how the recommendation sources did once played.
@@ -75,6 +148,66 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Is:** What offers Albums (the default), Labels and Fans, three separate sources, one list each, no Both. Labels fills the feed with the top labels' records, three per label, each card reading "on <label>". Under the popup's Recommendations line, two muted lines in the UI face: "Albums model · recall@20 0.18 ±0.01 · @100 0.41 · 600 test fans", then "close fans 0.24 · you 0.31 (trained on) · reached 72 %"; "not scored yet" before the first scored build; Fans says it has no learned score.
 **Why:** The person's call, 2026-10-14 (spec 012): the learned models replace the sources, and the person monitors them from the popup.
 **Design system impact:** `Recommend` (`Recommend.jsx` `WHAT`, `.d.ts` `GenerateSettings.what`); none to the brand.
+
+### 2026-10-14 (late) · The recommendation card plays as the feed's; owned tracks are marked in the card and the player
+**Surface:** Host page (the recommendations tab's release cards, the player bar and its album drawer on every page)
+**Was:** The card's play control was a 50 px square in the recommendations' moss fill, pause or play, with no chip; the track list lit nothing; a track the person owned inside a recommended album looked like any other, in the card and in the player (the drawer only disabled its cart).
+**Is:** At rest the control is Bandcamp's own square (black at 75 %, the white 18 x 20 triangle, no radius); while the card is in the player it is the feed's light-ochre cover with the pause bars, or the triangle while paused, and the feed's "playing"/"paused" chip leads the art's top row before the heard chip. The card's track list lights the playing track and marks an owned track with the owned glyph after its title and no add. The bar carries the owned glyph after the title when the playing track or its release is the person's; the album drawer marks each owned row in a 20 px slot between the heart and the disabled cart, as the fan card's rows.
+**Why:** The person's ask, 2026-10-14: a track they own played from a recommendation said so nowhere, and the recommendations should play like the feed (placement, colour, the playing indication).
+**Design system impact:** `HOST` gains `playBg` and `playGlyph` (`theme.js`, `styles.css` `--host-play-bg`, `--host-play-glyph`, measured on the feed); `FeedMarks` exports `CoverGlyph`; `RecCard` gains `paused`; `WishlistExtras.trackStates` gains `owned`; `PlayerBar` gains `owned`; `AlbumDrawer` gains `ownedIds`; none to the brand.
+
+**Design system impact** is the field that matters. It is the instruction to whoever updates the design system on its next sync. `none` is a valid value; a missing field is not.
+
+## Log
+
+### 2026-10-14 (night) · The playing chip leads the art's row, the same height as heard
+**Surface:** Host page (the feed's story cards)
+**Was:** A heard card in the player drew heard first, then the playing chip; heard stood 34 px tall, playing 32 px.
+**Is:** Playing first, then heard (then the track count, when nothing plays); both chips share a 34 px min-height, the playing chip's content centred in it.
+**Why:** The person's ask, 2026-10-14: the two chips side by side read as mismatched, and the playing state is the one to see first.
+**Design system impact:** `FeedMarks` (`FeedMarks.jsx`: `NowPlaying` and `HeardChip` share a 34 px min-height; `.d.ts` comments on the row order); none to the brand.
+
+### 2026-10-14 (night) · Range is the rail's first section
+**Surface:** Rail (the feed tab)
+**Was:** Filters, then Order, then Range, then Who bought.
+**Is:** Range first, under the background row, its heading without a rule; then Filters (now with the rule above it), Order and Who bought.
+**Why:** The person, 2026-10-14: the range is the most important choice to understand and set; it decides how much of the feed everything else works on.
+**Design system impact:** `FilterRail` (`FilterRail.jsx`: section order); none to the brand.
+
+### 2026-10-14 (night) · The band page's play control stays bottom left while the card plays
+**Surface:** Host page (the band page's cards)
+**Was:** The play control sat at the art's bottom left; once the card played, the cover with a scrim and a centred pause square took its place.
+**Is:** The same square stays at the bottom left, turns into pause while the card plays and back to play when paused, and stays drawn while the card is the one in the player; no scrim, no centred cover on the band page. The other grids keep their cover.
+**Why:** The person, 2026-10-14: the button started at the bottom left and jumped to the centre.
+**Design system impact:** `ArtPlay` gains `playing` (`.jsx`, `.d.ts`); none to the brand.
+
+### 2026-10-14 (evening) · The band page after its first live look and the review round
+**Surface:** Host page (a band's or a label's own page; every grid's cards for the colour fixes)
+**Was:** The featured releases above the grid were left as Bandcamp drew them; Bandpass printed "by <artist>" under Bandcamp's own artist line; an owned or preorder card lost its cart row with no word; the art host sat inside Bandcamp's link, so a press on our play control or pause cover also opened the album page; the filled cart control and the hovered buy drew the band's light text on our ochre; the price picker never took its dark form on a dark host.
+**Is:** The featured releases are cards like the rest, the art plays and the extras sit under them at their own width. No second artist line. "You own this" or the preorder line stands where the cart row would. The art host is the card's, beside the link, over the art's box. Our ochre fills carry our ink on every band; the picker reads an `rgb()` ink. An unstreamable row fades its duration with its title. A release with nothing to stream gets no play control.
+**Why:** The person, live pass 2026-10-14: the featured albums must get the treatment; the duplicated artist line was seen live; the rest from the UX and host-page reviews.
+**Design system impact:** `WishlistExtras` (`.jsx`: ink on the filled controls, `lightInk` reads `rgb()`, the faded duration); the art-host placement beside a host link is the band page's convention; none to the brand.
+
+### 2026-10-14 · A heard chip on every card, one row along the art's top edge
+**Surface:** Host page (the feed's story cards, the wishlist and collection grids, discover, the recommendation cards, the band page)
+**Was:** No card said whether the person had heard it; the feed's Unheard filter hid stories but drew nothing. The wishlist's supporters chip sat at the art's top left; the feed's row held the playing chip or the track count.
+**Is:** A release the person has played (three seconds, in the Bandpass player or in Bandcamp's own on the feed or on the release's page) carries a chip of our light ochre with the glyph in ink at 24 px, headphones with a check between the cups, no text, named "Heard", inert (the person, later the same day: twice the size and in Bandpass's colours so it stands out on the art; ochre here is a Bandpass mark on host art, an exception to the bare ink chip of tier 3). The person's call the same day: a bare headphone reads as "playing now"; a check alone would be the owned mark. The art's top edge is one row on every surface: heard at the left end, then the playing chip or the track count; the supporters chip moves to the right end on the wishlist. Mark all as seen draws nothing.
+**Why:** The person's ask, 2026-10-14: digging through a label's four hundred releases, every cover looks new; the mark must be the same everywhere.
+**Design system impact:** `Glyphs` gains `IconHeadphones`; `FeedMarks` gains `HeardChip` (`.jsx`, `.d.ts`, `card.html`); `Recommend`'s `RecCard` gains `heard`; the art's chip-row convention (heard first) is new; none to the brand.
+
+### 2026-10-14 · The band page: a drawn play control on host art, a narrow card, unplayable rows greyed
+**Surface:** Host page (a band's or a label's own grid on its subdomain; the wishlist, collection and discover cards for the rows)
+**Was:** Bandpass took over host play controls Bandcamp drew (the feed's, discover's); it had never claimed a host navigation link. The extras were sized for a 212 px column. A track Bandcamp does not stream looked like any other row on the cards.
+**Is:** On the band page the art, Bandcamp's link to the album page, plays the release on a plain press; a press with a modifier, a middle press and the title still open the album page. Bandpass draws its own control for it: the cover's 44 px light-ochre square with the play glyph at the art's bottom left, named "Play <title>", drawn on hover, on focus within the card and always on touch, the pause cover while the card plays. A card under 200 px wide takes a narrow variant of the extras: the row's end slot 40 px, the list 104 px, "View cart" free to wrap. A track without a stream is faded to 40 %, named "<title> can't be played", inert, its buy kept, on every grid's cards as in the album drawer.
+**Why:** The person's ask, 2026-10-14: the wishlist and discover treatment on artist and label pages, tracks visible, playable and buyable, unplayable tracks greyed; the reviews: a takeover of a link must be announced, reachable by keyboard and must not eat the new-tab gesture.
+**Design system impact:** `FeedMarks` gains `ArtPlay`; `WishlistExtras` gains `narrow` and `tracks[].streamable`; the marker tiers gain a case not drawn before (a host navigation link captured as a play control, announced by our own control); none to the brand.
+
+### 2026-10-14 · A card reads playing whichever of its album's tracks plays
+**Surface:** Host page (the feed's story cards and sidebar tiles, the recommendations, the wishlist, collection and discover grids)
+**Was:** A card lit only when the player's story key was its own. A queued track of the album whose stream was not in memory played as a stray track (`t<id>`), so the card that started it went dark; an album's card never lit for a track of it played from another card or the queue.
+**Is:** A card lights for the card the play came from, the playing track's own card, and its album's card whatever track of the album plays; pressing a lit card pauses. A queued track of the playing album is fetched inside that album, so its card stays the context.
+**Why:** The person's report, 2026-10-14: the album was playing and its card showed no play state.
+**Design system impact:** none.
 
 ### 2026-10-07 · A track with no audio is disabled in the album drawer
 **Surface:** Host page (the player's album drawer)
@@ -181,117 +314,6 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Is:** Neither is drawn. The queue's state stays in the popup's job row; the model's stage marker stays in storage for a debugging session.
 **Why:** The person: debugging artifacts. Both were added during the 2026-09-10 and 2026-09-14 live debugging.
 **Design system impact:** `RecsControls` loses the `queue` prop (`Recommend.jsx`, `.d.ts`).
-
-### 2026-09-07 · Per-story controls sit in the actions row, not the footer
-**Surface:** Host page (feed)
-**Was:** Sketch placed them in the tag footer.
-**Is:** They join the buy now / wishlist row, right-aligned.
-**Why:** The footer is 12px grey metadata; a control there read as a tag.
-**Design system impact:** Update the story-card card in the design system; none to the brand.
-```
-
-### 2026-10-19 · Your scenes on band and label pages: 013's row above the grid
-**Surface:** Host page (a band's or label's subdomain grid, development build only)
-**Was:** The band page had no order control; the grid was always Bandcamp's order.
-**Is:** 013's collection row sits above `ol#music-grid` with two orders: Bandcamp's order (the default) and Your scenes ("Closest to your scenes first", pressed again "Furthest from your scenes first").
-- The grid's own cards move into scene order, taking the slots the cards held, so merch and hidden copies keep their places and every control on the cards keeps working.
-- Bandcamp's order, switch-off or leaving puts every node back.
-- The row says when the scenes are loading or did not load.
-- The choice isn't kept between visits.
-**Why:** Spec 017, the person's call: a label's catalogue sorted by their own scenes.
-**Design system impact:** none (013's `CollectionControls` with two orders and no filters).
-
-### 2026-10-19 · Your scenes: a fourth collection order in the development build
-**Surface:** Host page (a fan page's collection row, development build only)
-**Was:** The orders were Purchase order, Supporters and Bought by fans you follow.
-**Is:** The development build adds **Your scenes**: "Closest to your scenes first", or pressed again "Furthest from your scenes first". The scores are the person's scene percentiles from the laptop. Items without a score sort last. When the scores don't load, the grid's heading says "your scenes did not load".
-**Why:** Spec 016, the person's call: sort another fan's collection by the person's own co-purchase scenes, not by overlap.
-**Design system impact:** none (the row's `orders` prop already takes a list).
-
-### 2026-10-19 · Local: a fourth What in the development build
-**Surface:** Host page (the Recommendations tab's rail, development build only)
-**Was:** What offered Albums, Labels and Fans.
-**Is:** The development build also offers Local. Build with it draws the laptop's own list as ordinary release cards, each with the local model's reason as its line ("you own 2 from this band", "new: first sold 9 days ago, 41 buys this week"). Taste and Seed stay on screen and do not apply. The store build is unchanged.
-**Why:** Spec 015, the person's call: hear and buy from the laptop's recommender inside Bandcamp, measured as its own source.
-**Design system impact:** `RecsControls` gains an optional `whatOptions` prop, defaulting to Albums, Labels and Fans. `GenerateSettings.what` gains `'local'` in `Recommend.d.ts`. To carry over on the next `/sync-design`.
-
-### 2026-10-19 · Recommendation cards start on their lead track; New to me draws its own list under Albums
-**Surface:** Host page (the Recommendations tab's release cards)
-**Was:** A recommended album started on track 1. Under Albums, the New to me chip filtered the Albums list down to bands new to the person.
-**Is:**
-- A recommended album starts on its lead track:
-  - the track most fans in the graph bought on its own;
-  - then the album's featured track;
-  - then track 1.
-- The track list stays in album order, and the playing-row light shows where it started. A start past track 1 is said aloud ("Starting on track 3"), only on a fresh start, never on a resume.
-- Under Albums, the New to me chip draws its own list, ordered by the co-purchase walk, and counts what it draws.
-- One card in each page of twenty is a coin between two rankers. It looks like any other card.
-- With the release budget spent, a press says so instead of "Loading the tracks".
-
-**Why:** Spec 014, from the offline research (ml/research/FINAL.md):
-- The lead track picks the track a fan goes on to buy more often: +7.1 points within an album.
-- The walk finds new bands better than 012's order.
-**Design system impact:** none (no token, component or prop contract changes).
-
-### 2026-10-14 (late) · The recommendation card plays as the feed's; owned tracks are marked in the card and the player
-**Surface:** Host page (the recommendations tab's release cards, the player bar and its album drawer on every page)
-**Was:** The card's play control was a 50 px square in the recommendations' moss fill, pause or play, with no chip; the track list lit nothing; a track the person owned inside a recommended album looked like any other, in the card and in the player (the drawer only disabled its cart).
-**Is:** At rest the control is Bandcamp's own square (black at 75 %, the white 18 x 20 triangle, no radius); while the card is in the player it is the feed's light-ochre cover with the pause bars, or the triangle while paused, and the feed's "playing"/"paused" chip leads the art's top row before the heard chip. The card's track list lights the playing track and marks an owned track with the owned glyph after its title and no add. The bar carries the owned glyph after the title when the playing track or its release is the person's; the album drawer marks each owned row in a 20 px slot between the heart and the disabled cart, as the fan card's rows.
-**Why:** The person's ask, 2026-10-14: a track they own played from a recommendation said so nowhere, and the recommendations should play like the feed (placement, colour, the playing indication).
-**Design system impact:** `HOST` gains `playBg` and `playGlyph` (`theme.js`, `styles.css` `--host-play-bg`, `--host-play-glyph`, measured on the feed); `FeedMarks` exports `CoverGlyph`; `RecCard` gains `paused`; `WishlistExtras.trackStates` gains `owned`; `PlayerBar` gains `owned`; `AlbumDrawer` gains `ownedIds`; none to the brand.
-
-**Design system impact** is the field that matters. It is the instruction to whoever updates the design system on its next sync. `none` is a valid value; a missing field is not.
-
-## Log
-
-### 2026-10-14 (night) · The playing chip leads the art's row, the same height as heard
-**Surface:** Host page (the feed's story cards)
-**Was:** A heard card in the player drew heard first, then the playing chip; heard stood 34 px tall, playing 32 px.
-**Is:** Playing first, then heard (then the track count, when nothing plays); both chips share a 34 px min-height, the playing chip's content centred in it.
-**Why:** The person's ask, 2026-10-14: the two chips side by side read as mismatched, and the playing state is the one to see first.
-**Design system impact:** `FeedMarks` (`FeedMarks.jsx`: `NowPlaying` and `HeardChip` share a 34 px min-height; `.d.ts` comments on the row order); none to the brand.
-
-### 2026-10-14 (night) · Range is the rail's first section
-**Surface:** Rail (the feed tab)
-**Was:** Filters, then Order, then Range, then Who bought.
-**Is:** Range first, under the background row, its heading without a rule; then Filters (now with the rule above it), Order and Who bought.
-**Why:** The person, 2026-10-14: the range is the most important choice to understand and set; it decides how much of the feed everything else works on.
-**Design system impact:** `FilterRail` (`FilterRail.jsx`: section order); none to the brand.
-
-### 2026-10-14 (night) · The band page's play control stays bottom left while the card plays
-**Surface:** Host page (the band page's cards)
-**Was:** The play control sat at the art's bottom left; once the card played, the cover with a scrim and a centred pause square took its place.
-**Is:** The same square stays at the bottom left, turns into pause while the card plays and back to play when paused, and stays drawn while the card is the one in the player; no scrim, no centred cover on the band page. The other grids keep their cover.
-**Why:** The person, 2026-10-14: the button started at the bottom left and jumped to the centre.
-**Design system impact:** `ArtPlay` gains `playing` (`.jsx`, `.d.ts`); none to the brand.
-
-### 2026-10-14 (evening) · The band page after its first live look and the review round
-**Surface:** Host page (a band's or a label's own page; every grid's cards for the colour fixes)
-**Was:** The featured releases above the grid were left as Bandcamp drew them; Bandpass printed "by <artist>" under Bandcamp's own artist line; an owned or preorder card lost its cart row with no word; the art host sat inside Bandcamp's link, so a press on our play control or pause cover also opened the album page; the filled cart control and the hovered buy drew the band's light text on our ochre; the price picker never took its dark form on a dark host.
-**Is:** The featured releases are cards like the rest, the art plays and the extras sit under them at their own width. No second artist line. "You own this" or the preorder line stands where the cart row would. The art host is the card's, beside the link, over the art's box. Our ochre fills carry our ink on every band; the picker reads an `rgb()` ink. An unstreamable row fades its duration with its title. A release with nothing to stream gets no play control.
-**Why:** The person, live pass 2026-10-14: the featured albums must get the treatment; the duplicated artist line was seen live; the rest from the UX and host-page reviews.
-**Design system impact:** `WishlistExtras` (`.jsx`: ink on the filled controls, `lightInk` reads `rgb()`, the faded duration); the art-host placement beside a host link is the band page's convention; none to the brand.
-
-### 2026-10-14 · A heard chip on every card, one row along the art's top edge
-**Surface:** Host page (the feed's story cards, the wishlist and collection grids, discover, the recommendation cards, the band page)
-**Was:** No card said whether the person had heard it; the feed's Unheard filter hid stories but drew nothing. The wishlist's supporters chip sat at the art's top left; the feed's row held the playing chip or the track count.
-**Is:** A release the person has played (three seconds, in the Bandpass player or in Bandcamp's own on the feed or on the release's page) carries a chip of our light ochre with the glyph in ink at 24 px, headphones with a check between the cups, no text, named "Heard", inert (the person, later the same day: twice the size and in Bandpass's colours so it stands out on the art; ochre here is a Bandpass mark on host art, an exception to the bare ink chip of tier 3). The person's call the same day: a bare headphone reads as "playing now"; a check alone would be the owned mark. The art's top edge is one row on every surface: heard at the left end, then the playing chip or the track count; the supporters chip moves to the right end on the wishlist. Mark all as seen draws nothing.
-**Why:** The person's ask, 2026-10-14: digging through a label's four hundred releases, every cover looks new; the mark must be the same everywhere.
-**Design system impact:** `Glyphs` gains `IconHeadphones`; `FeedMarks` gains `HeardChip` (`.jsx`, `.d.ts`, `card.html`); `Recommend`'s `RecCard` gains `heard`; the art's chip-row convention (heard first) is new; none to the brand.
-
-### 2026-10-14 · The band page: a drawn play control on host art, a narrow card, unplayable rows greyed
-**Surface:** Host page (a band's or a label's own grid on its subdomain; the wishlist, collection and discover cards for the rows)
-**Was:** Bandpass took over host play controls Bandcamp drew (the feed's, discover's); it had never claimed a host navigation link. The extras were sized for a 212 px column. A track Bandcamp does not stream looked like any other row on the cards.
-**Is:** On the band page the art, Bandcamp's link to the album page, plays the release on a plain press; a press with a modifier, a middle press and the title still open the album page. Bandpass draws its own control for it: the cover's 44 px light-ochre square with the play glyph at the art's bottom left, named "Play <title>", drawn on hover, on focus within the card and always on touch, the pause cover while the card plays. A card under 200 px wide takes a narrow variant of the extras: the row's end slot 40 px, the list 104 px, "View cart" free to wrap. A track without a stream is faded to 40 %, named "<title> can't be played", inert, its buy kept, on every grid's cards as in the album drawer.
-**Why:** The person's ask, 2026-10-14: the wishlist and discover treatment on artist and label pages, tracks visible, playable and buyable, unplayable tracks greyed; the reviews: a takeover of a link must be announced, reachable by keyboard and must not eat the new-tab gesture.
-**Design system impact:** `FeedMarks` gains `ArtPlay`; `WishlistExtras` gains `narrow` and `tracks[].streamable`; the marker tiers gain a case not drawn before (a host navigation link captured as a play control, announced by our own control); none to the brand.
-
-### 2026-10-14 · A card reads playing whichever of its album's tracks plays
-**Surface:** Host page (the feed's story cards and sidebar tiles, the recommendations, the wishlist, collection and discover grids)
-**Was:** A card lit only when the player's story key was its own. A queued track of the album whose stream was not in memory played as a stray track (`t<id>`), so the card that started it went dark; an album's card never lit for a track of it played from another card or the queue.
-**Is:** A card lights for the card the play came from, the playing track's own card, and its album's card whatever track of the album plays; pressing a lit card pauses. A queued track of the playing album is fetched inside that album, so its card stays the context.
-**Why:** The person's report, 2026-10-14: the album was playing and its card showed no play state.
-**Design system impact:** none.
 
 ### 2026-09-14 · A price picker beside every cart control, behind one popup switch
 **Surface:** Popup; the player bar and its album drawer; the wishlist, collection and discover cards; the recommendation cards
@@ -685,7 +707,6 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Is:** From the full supporter list fetched per item in the background, tracks combined with their album. Until fetched, the badge shows the total only.
 **Why:** The person wants exact counts and the buyer lists kept.
 **Design system impact:** none to the kit; the "you follow" number may arrive a few seconds after the total, so the chip grows once. Worth a glance at the transition.
-
 
 ### 2026-09-08 · The rail's controls become real buttons
 **Surface:** Host page (FilterRail)

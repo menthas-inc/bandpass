@@ -1,0 +1,159 @@
+package dev.bandpass.play
+
+import android.net.Uri
+import android.os.Bundle
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import dev.bandpass.data.PlaylistSummary
+
+/**
+ * The car's browse tree (feature spec item 19, AC-31): Playlists, Feed, Wishlist, Owned; each opens to releases or
+ * playlists, then tracks; at most a hundred items a level. A track's id names the level it came from, so a press on it
+ * queues its siblings from there with their words.
+ */
+class Library(private val sources: Sources) {
+    data class Release(val type: String, val id: Long, val bandId: Long, val title: String, val artist: String, val artId: Long)
+
+    /** Where the items come from: the phone's own stores, and the release and search calls at the press pace. */
+    interface Sources {
+        suspend fun playlists(): List<PlaylistSummary>
+        suspend fun playlistTracks(id: String): List<TrackRef>
+        /** The feed in the order, range and filters chosen on the phone. */
+        suspend fun feed(): List<Release>
+        suspend fun owned(): List<Release>
+        suspend fun wishlist(): List<Release>
+        suspend fun releaseTracks(type: String, id: Long, bandId: Long): List<TrackRef>?
+        /** Best match first. */
+        suspend fun search(query: String): List<TrackRef>
+    }
+
+    /** Search results have no level to come back to; their words are kept here for the press that follows. */
+    private val served = object : LinkedHashMap<String, MediaItem>() { override fun removeEldestEntry(e: MutableMap.MutableEntry<String, MediaItem>) = size > 200 }
+
+    suspend fun children(parent: String, page: Int, pageSize: Int): List<MediaItem> = childrenOrNull(parent, page, pageSize).orEmpty()
+
+    /** Null when a release could not be read (paused, refused, offline, changed), so the car can say so instead of showing it empty. */
+    suspend fun childrenOrNull(parent: String, page: Int, pageSize: Int): List<MediaItem>? {
+        val all = level(parent)?.take(LEVEL) ?: return null
+        if (pageSize <= 0 || page < 0) return emptyList()
+        // Two large ints overflow to a negative drop (security review).
+        return all.drop((page.toLong() * pageSize).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()).take(pageSize)
+    }
+
+    private suspend fun level(parent: String): List<MediaItem>? = when {
+        parent == ROOT -> TABS.map { (id, name) -> folder(id, name) }
+        parent == "playlists" -> sources.playlists().map { folder("playlist:${it.id}", it.name, if (it.count == 1) "1 track" else "${it.count} tracks") }
+            .ifEmpty { listOf(note("No playlists yet. Make one on your phone.")) }
+        parent == "feed" -> sources.feed().map(::release)
+        // Owned and Wishlist are read only when opened on the phone (AC-16): an empty one says so (UX review).
+        parent == "owned" -> sources.owned().map(::release).ifEmpty { listOf(note(EMPTY)) }
+        parent == "wishlist" -> sources.wishlist().map(::release).ifEmpty { listOf(note(EMPTY)) }
+        parent.startsWith("playlist:") -> sources.playlistTracks(parent.removePrefix("playlist:")).map { track(it, parent) }
+        parent.startsWith("release:") -> releaseOf(parent)?.let { (type, id, band) -> sources.releaseTracks(type, id, band)?.map { track(it, parent) } ?: return null }.orEmpty()
+        else -> emptyList()
+    }
+
+    /** The queue a press on [mediaId] starts: its level from that track, or the track alone when it came from search. */
+    suspend fun queueFor(mediaId: String): Pair<List<MediaItem>, Int>? {
+        val parent = Uri.parse(mediaId).getQueryParameter("in")
+        if (parent != null) {
+            val siblings = children(parent, 0, LEVEL)
+            val at = siblings.indexOfFirst { it.mediaId == mediaId }
+            if (at >= 0) return siblings to at
+        }
+        return served[mediaId]?.let { listOf(it) to 0 }
+    }
+
+    /** The player's source line for a queue started in the car. */
+    suspend fun sourceOf(mediaId: String): String {
+        val parent = Uri.parse(mediaId).getQueryParameter("in").orEmpty()
+        return when {
+            parent.startsWith("playlist:") -> sources.playlists().firstOrNull { it.id == parent.removePrefix("playlist:") }?.let { "Playing ${it.name}" } ?: "Playing a playlist"
+            else -> "Playing in the car"
+        }
+    }
+
+    /** The car asks for a count and then for pages of one query: one search call answers them all; under two characters, none (AC-15). */
+    suspend fun search(query: String): List<MediaItem> {
+        val q = query.trim()
+        if (q.length < 2) return emptyList()
+        lastSearch?.takeIf { it.first == q }?.let { return it.second }
+        return sources.search(q).take(LEVEL).map { track(it, null) }.onEach { served[it.mediaId] = it }.also { lastSearch = q to it }
+    }
+    private var lastSearch: Pair<String, List<MediaItem>>? = null
+
+    private fun folder(id: String, name: String, subtitle: String? = null) = MediaItem.Builder().setMediaId(id)
+        .setMediaMetadata(MediaMetadata.Builder().setTitle(name).setSubtitle(subtitle).setIsBrowsable(true).setIsPlayable(false)
+            .setMediaType(if (id.startsWith("playlist:")) MediaMetadata.MEDIA_TYPE_PLAYLIST else MediaMetadata.MEDIA_TYPE_FOLDER_MIXED).build())
+        .build()
+
+    private fun note(text: String) = MediaItem.Builder().setMediaId("note")
+        .setMediaMetadata(MediaMetadata.Builder().setTitle(text).setIsBrowsable(false).setIsPlayable(false).build()).build()
+
+    private fun release(r: Release) = MediaItem.Builder().setMediaId("release:${r.type}:${r.id}:${r.bandId}")
+        .setMediaMetadata(MediaMetadata.Builder().setTitle(r.title).setArtist(r.artist).setSubtitle(r.artist)
+            .setArtworkUri(TrackRef.artUrl(r.artId)?.let(Uri::parse)).setIsBrowsable(true).setIsPlayable(false)
+            .setMediaType(MediaMetadata.MEDIA_TYPE_ALBUM).build())
+        .build()
+
+    private fun track(ref: TrackRef, parent: String?): MediaItem {
+        val id = if (parent == null) ref.uri else Uri.parse(ref.uri).buildUpon().appendQueryParameter("in", parent).build().toString()
+        val base = PlaybackService.itemOf(ref)
+        return base.buildUpon().setMediaId(id).setUri(id)
+            .setMediaMetadata(base.mediaMetadata.buildUpon().setExtras(Bundle(base.mediaMetadata.extras ?: Bundle.EMPTY)).setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC).build())
+            .build()
+    }
+
+    private fun releaseOf(id: String): Triple<String, Long, Long>? {
+        val p = id.split(':')
+        if (p.size != 4 || (p[1] != "a" && p[1] != "t")) return null
+        return Triple(p[1], p[2].toLongOrNull() ?: return null, p[3].toLongOrNull() ?: return null)
+    }
+
+    companion object {
+        const val ROOT = "root"
+        const val LEVEL = 100
+        private const val EMPTY = "Nothing here yet. Open it on your phone to read it."
+        private val TABS = listOf("playlists" to "Playlists", "feed" to "Feed", "wishlist" to "Wishlist", "owned" to "Owned")
+    }
+}
+
+/** Who may reach the media service (impl-spec, Permissions; AC-31). */
+object ControllerGate {
+    // The Google app carries Assistant's "play … on Bandpass" on the phone and in the car (seen on the head unit, 2026-11-02).
+    private val CAR = setOf("com.google.android.projection.gearhead", "com.google.android.carassistant", "com.google.android.googlequicksearchbox")
+    private const val SYSTEM_UI = "com.android.systemui"
+
+    /** Connect at all: our app, the car, and controllers Media3 trusts (the system's own media controls). */
+    fun admits(pkg: String, own: String, trusted: Boolean) = pkg == own || pkg in CAR || trusted
+    /** Read the person's lists: never a trusted third party, which can be any notification listener. */
+    fun mayBrowse(pkg: String, own: String) = pkg == own || pkg in CAR || pkg == SYSTEM_UI
+    /** Write to the wishlist or a playlist. */
+    fun mayAct(pkg: String, own: String) = mayBrowse(pkg, own)
+}
+
+/** What a controller's play request becomes (AC-3, AC-31). */
+sealed interface CarPlay {
+    data object Refuse : CarPlay
+    data object Resume : CarPlay
+    data class Search(val query: String) : CarPlay
+    data class Expand(val mediaId: String) : CarPlay
+    data object AsGiven : CarPlay
+
+    companion object {
+        fun decide(lapsed: Boolean, mayBrowse: Boolean, items: List<MediaItem>): CarPlay {
+            // AC-3: no new track starts while the session has lapsed.
+            if (lapsed) return Refuse
+            // A controller that may not browse never makes us search or read for it, whatever it asks (host-page review).
+            if (!mayBrowse) return AsGiven
+            val one = items.singleOrNull() ?: return AsGiven
+            val query = one.requestMetadata.searchQuery
+            return when {
+                one.mediaId.isEmpty() && query != null -> if (query.isBlank()) Resume else Search(query)
+                // A press in the car's tree names one track and nothing else; the app always sends the words.
+                one.mediaMetadata.title == null && one.mediaId.isNotEmpty() -> Expand(one.mediaId)
+                else -> AsGiven
+            }
+        }
+    }
+}

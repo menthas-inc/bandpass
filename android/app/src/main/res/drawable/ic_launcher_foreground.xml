@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The mark in ochre light, the brand's colour on dark (BRAND.md): base 44, so its clear space of a quarter base stays inside the 66 dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#EF9F27" android:pathData="M32,68.4 L43,39.6 L65,39.6 L76,68.4 Z" />
+</vector>

@@ -49,7 +49,7 @@ import dev.bandpass.play.TrackRef
 import dev.bandpass.ui.theme.Tide
 import java.util.Currency
 
-enum class CollectionTab(val label: String, val position: String) { Owned("Owned", "Purchase order"), Wishlist("Wishlist", "Date added") }
+enum class CollectionTab(val label: String, val position: String) { Owned("Owned", "Purchase order"), Wishlist("Wishlist", "Date added"), Playlists("Playlists", "") }
 
 /** "Reading 300 of 1,646": a list's first read, or a slow order's reads. */
 data class Reading(val done: Int, val of: Int)
@@ -100,7 +100,7 @@ fun CollectionScreen(
             Column {
                 Row(Modifier.padding(horizontal = 8.dp)) { IconAction(R.drawable.ic_back, "Back", onBack) }
                 Text("My collection", style = t("screenTitle"), modifier = pad.semantics { heading() })
-                Tabs(s.tab, onTab)
+                CollectionTabs(s.tab, onTab)
                 Controls(s, onSelect)
                 s.reading?.let { ProgressLine(it, onStop) }
                 s.slow?.let { ProgressLine(it, onStop) }
@@ -132,7 +132,7 @@ fun CollectionScreen(
 }
 
 @Composable
-private fun Tabs(tab: CollectionTab, onTab: (CollectionTab) -> Unit) {
+internal fun CollectionTabs(tab: CollectionTab, onTab: (CollectionTab) -> Unit) {
     // The tab touches the full 48 dp; the chosen tab's fill sits 2 dp inside the track.
     Row(pad.padding(top = 12.dp).fillMaxWidth().height(sz("minTouch")).clip(rad("pill")).background(Tide.surface1)) {
         CollectionTab.entries.forEach { t ->

@@ -94,6 +94,15 @@ import dev.bandpass.play.Hearts
 import dev.bandpass.play.PlaybackService
 import dev.bandpass.play.Playing
 import dev.bandpass.play.TrackRef
+import dev.bandpass.play.Tracks
+import dev.bandpass.data.Playlists
+import dev.bandpass.data.PlaylistSummary
+import dev.bandpass.ui.PlayerSlot
+import dev.bandpass.ui.PlaylistScreen
+import dev.bandpass.ui.PlaylistSheet
+import dev.bandpass.ui.PlaylistsScreen
+import androidx.compose.material3.SnackbarDuration
+import java.io.IOException
 import dev.bandpass.session.LoginActivity
 import dev.bandpass.session.LoginRules
 import dev.bandpass.session.Session
@@ -163,6 +172,42 @@ private fun App() {
     val snackbar = remember { SnackbarHostState() }
     val nav = rememberNavController()
     val route by nav.currentBackStackEntryAsState()
+
+    val playlists = remember { Playlists(db) }
+    // Null until the first read, so a playlist opened cold says "Opening…" rather than "gone" (UX review).
+    val playlistsOrNull by remember { playlists.all() }.collectAsState(null as List<PlaylistSummary>?)
+    val allPlaylists = playlistsOrNull.orEmpty()
+    // The add-to-playlist sheet (frame 04): what is being added, and its tracks.
+    var adding by remember { mutableStateOf<Pair<String, List<TrackRef>>?>(null) }
+    // An add offers Undo for about four seconds (AC-27); a press on a filled playlist takes the tracks out instead.
+    fun togglePlaylist(p: PlaylistSummary, refs: List<TrackRef>) = scope.launch {
+        val added = playlists.toggle(p.id, refs)
+        // The latest add's Undo replaces the one before, rather than queueing behind it (UX review).
+        snackbar.currentSnackbarData?.dismiss()
+        if (added.isNotEmpty() && snackbar.showSnackbar("Added to ${p.name}", "Undo", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) playlists.remove(p.id, added)
+    }
+    fun createPlaylist(name: String, refs: List<TrackRef>) = scope.launch {
+        val id = playlists.create(name, refs) ?: return@launch
+        // Undo of a playlist made for this add takes the playlist away too, not only the tracks (code review).
+        if (refs.isNotEmpty() && snackbar.showSnackbar("Added to $name", "Undo", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) playlists.delete(id)
+    }
+    // Export and import through the system's file picker, never anywhere else (AC-29).
+    val exportFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) scope.launch {
+            val text = playlists.export()
+            val ok = withContext(Dispatchers.IO) { runCatching { context.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) } != null }.getOrDefault(false) }
+            snackbar.showSnackbar(if (ok) "Playlists exported" else "Couldn't save the file")
+        }
+    }
+    val importFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            val text = withContext(Dispatchers.IO) {
+                try { context.contentResolver.openInputStream(uri)?.use { String(it.readNBytes(8_000_001)) } } catch (e: IOException) { null }
+            }
+            val n = text?.let { playlists.import(it) }
+            snackbar.showSnackbar(when { text == null -> "Couldn't read that file"; n == null -> "That file has no playlists"; n == 0 -> "Those playlists are already here"; n == 1 -> "Imported 1 playlist"; else -> "Imported $n playlists" })
+        }
+    }
 
     val session by Session.current.collectAsState()
     val prefs by settings.prefs.collectAsState(Prefs())
@@ -237,16 +282,9 @@ private fun App() {
         })
     }
 
-    /** A release's tracks, from the cache when held, else one press call that fills it. */
-    suspend fun releaseOf(type: String, id: Long, bandId: Long): Release? {
-        db.cache().release("$type$id")?.let { row -> runCatching { Json.decodeFromString(Release.serializer(), row.projection) }.getOrNull()?.let { return it } }
-        val body = (Releases.fetch(Bandpass.press(context), type, id, bandId) as? Got.Ok)?.value ?: return null
-        val rel = (Releases.parse(body) as? Got.Ok)?.value ?: return null
-        db.cache().putRelease(ReleaseRow(rel.key, Json.encodeToString(Release.serializer(), rel), System.currentTimeMillis()))
-        return rel
-    }
-    fun refsOf(rel: Release, bandId: Long) = rel.tracks.filter { it.streamable }.map { TrackRef(rel.bandId.takeIf { it > 0 } ?: bandId, rel.type, rel.id, it.id, it.title, rel.artist, rel.artId, rel.title) }
-    fun leadOf(rel: Release, bandId: Long) = refsOf(rel, bandId).let { all -> all.firstOrNull { it.trackId == rel.featuredTrackId } ?: all.firstOrNull() }
+    suspend fun releaseOf(type: String, id: Long, bandId: Long) = Tracks.releaseOf(db, Bandpass.press(context), type, id, bandId)
+    fun refsOf(rel: Release, bandId: Long) = Tracks.refsOf(rel, bandId)
+    fun leadOf(rel: Release, bandId: Long) = Tracks.leadOf(rel, bandId)
 
     // Play all on an artist: the newest release now, then each next one's lead track as its details land, at the press pace.
     fun playReleases(releases: List<BandRelease>, source: String) {
@@ -287,12 +325,13 @@ private fun App() {
                 val heardSet = heard.toSet()
                 HomeScreen(
                     HomeState(FeedModel.age(prefs.refreshedAt, System.currentTimeMillis(), feedStatus == Status.Loading), items.count { it.key !in heardSet },
-                        items.take(3).map { TrackRef.artUrl(it.artId, 16) }, mine.count { it.owned }, mine.count { !it.owned }, followed.size),
+                        items.take(3).map { TrackRef.artUrl(it.artId, 16) }, mine.count { it.owned }, mine.count { !it.owned }, followed.size, allPlaylists.size),
                     onFeed = { nav.navigate("feed") },
                     onPlayFeed = { play(feedRefs(items.filter { it.key !in heardSet }), "Playing from your feed", "feed") },
                     onAdmin = { nav.navigate("admin") },
                     onOwned = { nav.navigate("collection/Owned") }, onWishlist = { nav.navigate("collection/Wishlist") },
                     onFollowing = { nav.navigate("following") }, onSearch = { nav.navigate("search") },
+                    onPlaylists = { nav.navigate("collection/Playlists") },
                 )
             }
             composable("feed") {
@@ -348,6 +387,13 @@ private fun App() {
             }
             composable("collection/{tab}") { entry ->
                 var tab by rememberSaveable { mutableStateOf(CollectionTab.valueOf(entry.arguments!!.getString("tab")!!)) }
+                if (tab == CollectionTab.Playlists) {
+                    PlaylistsScreen(allPlaylists, onBack = { nav.popBackStack() }, onTab = { tab = it },
+                        onCreate = { createPlaylist(it, emptyList()) }, onOpen = { nav.navigate("playlist/${it.id}") },
+                        onRename = { p, name -> scope.launch { playlists.rename(p.id, name) } }, onDelete = { p -> scope.launch { playlists.delete(p.id) } },
+                        onPin = { ids -> scope.launch { playlists.pin(ids) } })
+                    return@composable
+                }
                 val kind = if (tab == CollectionTab.Owned) Collections.Kind.Owned else Collections.Kind.Wishlist
                 val list = CollectionStore.listOf(kind)
                 val rows by remember(list) { db.collection().flow(list) }.collectAsState(emptyList())
@@ -446,6 +492,8 @@ private fun App() {
                     onPlayTrack = { tid -> r?.let { rel -> play(refs(rel).dropWhile { it.trackId != tid }, "Playing ${rel.title}", "track$tid") } },
                     onRetry = { scope.launch { load() } },
                     onArtist = { r?.let { nav.navigate("band/${it.bandId.takeIf { b -> b > 0 } ?: band}") } },
+                    onAddAlbum = { r?.let { rel -> refs(rel).takeIf { it.isNotEmpty() }?.let { adding = rel.title to it } } },
+                    onAddTrack = { tid -> r?.let { rel -> refs(rel).filter { it.trackId == tid }.takeIf { it.isNotEmpty() }?.let { adding = it.single().title to it } } },
                 )
             }
             composable("band/{id}", listOf(navArgument("id") { type = NavType.LongType })) { entry ->
@@ -515,6 +563,26 @@ private fun App() {
                     onBand = { h -> nav.navigate("band/${h.bandId}") },
                     onAlbum = { h -> nav.navigate("album/a/${h.id}/${h.bandId}") },
                     onTrack = { h -> play(listOf(TrackRef(h.bandId, "t", h.id, h.id, h.name, h.bandName, h.artId)), "Playing from search", "t${h.id}") },
+                    onAddTrack = { h -> adding = h.name to listOf(TrackRef(h.bandId, "t", h.id, h.id, h.name, h.bandName, h.artId)) },
+                )
+            }
+            composable("playlist/{id}") { entry ->
+                val id = entry.arguments!!.getString("id")!!
+                val tracksOrNull by remember(id) { playlists.tracks(id) }.collectAsState(null as List<dev.bandpass.data.PlaylistTrack>?)
+                val tracks = tracksOrNull.orEmpty()
+                val p = allPlaylists.firstOrNull { it.id == id }
+                val held by produceState(emptyMap<String, Release>(), tracks) { value = Tracks.heldReleases(db, tracks) }
+                val plays by remember(tracks) { db.play().playsFor(tracks.map { it.trackId }) }.collectAsState(emptyList())
+                val unplayable = remember(tracks, held, plays) { Tracks.unplayable(tracks, held, plays.associate { it.trackId to it.count }) }
+                PlaylistScreen(p?.name, tracks, player?.ref?.trackId, starting,
+                    onBack = { nav.popBackStack() },
+                    onPlay = { i -> play(tracks.drop(i).filter { it.trackId !in unplayable }.map { TrackRef(it.bandId, it.type, it.tralbumId, it.trackId, it.title, it.artist, it.artId, it.album) }, "Playing ${p?.name.orEmpty()}", "t${tracks[i].trackId}") },
+                    onMove = { from, to -> scope.launch { playlists.moveTrack(id, from, to) } },
+                    onRemove = { tr -> scope.launch { playlists.remove(id, listOf(tr.trackId)) } },
+                    onRename = { name -> scope.launch { playlists.rename(id, name) } },
+                    onDelete = { scope.launch { playlists.delete(id) }; nav.popBackStack() },
+                    loading = playlistsOrNull == null || tracksOrNull == null,
+                    unplayable = unplayable,
                 )
             }
             composable("following") {
@@ -573,6 +641,8 @@ private fun App() {
                     onReset = { scope.launch { Bandpass.pacer(context).reset(); feedStatus = Status.Ready } },
                     onPretend429 = if (BuildConfig.DEBUG) ({ scope.launch { Bandpass.pacer(context).pretend429(); feedStatus = statusOf(Failure.RateLimited) } }) else null,
                     onBackground = { on -> scope.launch { settings.set { it.copy(background = on) }; FeedSchedule.apply(context, on) } },
+                    onExport = { if (allPlaylists.isEmpty()) scope.launch { snackbar.showSnackbar("No playlists to export yet") } else exportFile.launch("bandpass-playlists.json") },
+                    onImport = { importFile.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
                     // Ends the session only; everything kept stays (the person, 2026-10-31).
                     onLogOut = {
                         CookieManager.getInstance().removeAllCookies(null); CookieManager.getInstance().flush()
@@ -589,6 +659,7 @@ private fun App() {
                 onExpand = { expanded = true }, onPlayPause = { controller?.run { if (isPlaying) pause() else play() } },
                 modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 8.dp))
         }
+        val nowHolding by remember(player?.ref?.trackId) { playlists.holding(listOfNotNull(player?.ref?.trackId)) }.collectAsState(emptyMap())
         if (expanded && player?.ref != null) {
             // shortcut: back collapses without the predictive peek; upgrade to PredictiveBackHandler if the live pass misses it.
             BackHandler { expanded = false }
@@ -597,7 +668,10 @@ private fun App() {
                     onCollapse = { expanded = false }, onQueue = { queueOpen = true },
                     onPrevious = { controller?.seekToPrevious() }, onPlayPause = { controller?.run { if (isPlaying) pause() else play() } },
                     onNext = { controller?.seekToNext() }, onSeek = { controller?.seekTo(it) },
-                    onRetry = { Playing.note.value = null; controller?.run { prepare(); play() } })
+                    onRetry = { Playing.note.value = null; controller?.run { prepare(); play() } },
+                    slots = allPlaylists.take(3).map { PlayerSlot(it.name, (nowHolding[it.id] ?: 0) > 0) },
+                    onSlot = { i -> allPlaylists.getOrNull(i)?.let { togglePlaylist(it, listOf(player.ref)) } },
+                    onMorePlaylists = { adding = player.ref.title to listOf(player.ref) })
             }
         }
         if (queueOpen && controller != null) {
@@ -611,6 +685,10 @@ private fun App() {
                     onClear = { val i = c.currentMediaItemIndex; c.removeMediaItems(i + 1, c.mediaItemCount); if (i > 0) c.removeMediaItems(0, i) },
                     onClose = { queueOpen = false })
             }
+        }
+        adding?.let { (what, refs) ->
+            val holding by remember(refs) { playlists.holding(refs.map { it.trackId }) }.collectAsState(emptyMap())
+            PlaylistSheet(what, allPlaylists, holding, refs.size, onToggle = { togglePlaylist(it, refs) }, onCreate = { createPlaylist(it, refs) }, onDismiss = { adding = null }, snackbar = snackbar)
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 80.dp))
     }

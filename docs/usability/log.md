@@ -17,6 +17,32 @@ Newest first. One block per `/usability-test` run.
 - 003 background row (2026-09-08): the queue's job row in the rail while a long Rebuild's buyer lists come in; whether the label and the 2 px progress read at a glance and stay quiet when idle.
 - 004 S8 (play from the sidebar, 2026-09-08): the person's own pass (the driver's pass is in run 1's follow-up below).
 
+## 2026-11-02 · 018 S5 first look on the Desktop Head Unit (lead, scripted)
+
+Desktop Head Unit 2.1 (2.0 from the stable channel connects but never projects against Android Auto 17.9) over `adb forward tcp:5277`, the phone's head unit server started from Android Auto's own ⋮ menu (not the one inside Developer settings). Release build with slice C, no playlists yet. Driven through the head unit's console, so taps are approximate.
+
+- Bandpass is listed with the mark; the tabs read Playlists, Feed, Wishlist, Owned, Playlists first. Feed lists releases with art in the phone's order; a release opens to its tracks; a track plays (2 paced calls, both 200). Now playing shows the heart and no playlist actions, as there are none. On reconnect Android Auto resumed the stored queue by itself ("Start music automatically" is on).
+- **Fixed the same hour:** the Google app (`googlequicksearchbox`), which carries Assistant's "play … on Bandpass", was refused by the gate; it now browses and plays. An empty Playlists tab now says "No playlists yet. Make one on your phone." instead of the car's bare "No items".
+- **Setup notes:** a first run with `--usb` left Android Auto holding a stale car session ("Already connected", the projection process crashed); force-stopping Android Auto and starting the server again cleared it. The server listens on every interface, Wi-Fi included, while it runs.
+- **Open for the person:** a scripted tap on the on-screen play arrived as a seek, while the head unit's media key plays and pauses; needs a real click. The playlist actions, voice search and the lapsed state still to run (S5 proper).
+
+## 2026-11-02 · 018 S1 Morning feed, screen off
+
+The person on their Pixel 9, release build `1218ef0` installed at 12:35, the app last opened 2026-10-31 and closed since. Logcat streamed to the laptop from the install on (the phone's ring buffer holds 256 KB, a few minutes).
+
+- **Before the open:** the background job ran 13 times in two days, hourly for the first ten hours and then every 4 to 9 hours once Android put the app in its rare standby bucket. All on Wi-Fi (background data is off for the app). The day counter stood at 22 calls when the app opened, so the overnight runs were reaching Bandcamp, not lapsing.
+- **Open:** the feed line read "1528 unheard" with "just now". The refresh on open made 33 paced calls in 65 s, all 200.
+- **Play the feed:** one to two seconds from the press to sound.
+- **Locked:** next and previous worked; the unheard count dropped by the two tracks heard. The heart from the lock screen worked.
+- **Must not:** 39 calls in all, every one through the pacer, all 200; no title or artist in our process's lines.
+
+### Findings
+
+1. HIGH · a crash on 2026-11-01 09:33 in the background: `IllegalArgumentException: Service not registered` from an `unbindService` posted to the main thread. The stack is WebView's own code: on every load bandcamp.com asks for a Play Integrity express token (`StandardIntegrity : warmUpIntegrityToken`, then `requestExpressIntegrityToken`, seen at the engine's start today), and that client unbinds twice. Not fixed: switching the WebView's integrity API off may make Bandcamp's bot check treat the app as a script.
+2. MEDIUM · two launcher icons: the feasibility spike (`dev.bandpass.spike`) is still installed and opens bandcamp.com itself; the person opened it first.
+3. MEDIUM · "1528 unheard" answers "what is new since yesterday" poorly: the feed's default range is All (slice B's call), the desktop's is 24h. **Fixed:** the default is 7d, the person's call.
+4. The age line read as fresh, but only because the open refreshes at once: with the rare bucket the last background run was 3 h 48 min old, past the scenario's "under the hour".
+
 ## 2026-10-15 · 013 Any fan's page, and a collection in any order
 
 Live pass on bandcamp.com by the usability tester, dev build `18:26:36`, BES installed, signed in as the test fan. Pages: `bambi_berlin` (165, stored copy), `ricardoperezbailon` (162), `onlygoodreleases` (77), `vaslaan` (1,116), `examplefan` (1,689, the person's own). Window 2056 px, five columns. Before it, a first look by the lead on `bambi_berlin` found four columns where Bandcamp draws five and the artist printed twice; both fixed the same hour (Bandcamp's own grid width measured before it is hidden; the extras alone draw the artist).
