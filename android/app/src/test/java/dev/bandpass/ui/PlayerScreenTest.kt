@@ -30,6 +30,16 @@ class PlayerScreenTest {
     private val ref = TrackRef(7, "a", 3, 5, "Night Swimmer", "Tirzah", 0, "Colourgrade")
     private fun state(starting: Boolean = false, note: String? = null) = PlayerState(ref, "Playing from your feed", playing = true, starting = starting, positionMs = 60_000, durationMs = 240_000, note = note)
 
+    // The person, 2026-11-03: the names are links (feature spec item 12: artist and album as links).
+    @Test fun theTitleAndAlbumOpenTheAlbumAndTheArtistTheirPage() {
+        val opened = mutableListOf<String>()
+        compose.setContent { PlayerScreen(state(), {}, {}, {}, {}, {}, {}, {}, {}, onArtist = { opened += "artist" }, onAlbum = { opened += "album" }) }
+        compose.onNodeWithText("Night Swimmer").performClick()
+        compose.onNodeWithText("Tirzah").performClick()
+        compose.onNodeWithText("Colourgrade").performClick()
+        assertEquals(listOf("album", "artist", "album"), opened)
+    }
+
     @Test fun theRingShowsOnlyWhileAPressWaits() {
         var s by mutableStateOf(state(starting = true))
         compose.setContent { PlayerScreen(s, heart = {}, onCollapse = {}, onQueue = {}, onPrevious = {}, onPlayPause = {}, onNext = {}, onSeek = {}, onRetry = {}) }

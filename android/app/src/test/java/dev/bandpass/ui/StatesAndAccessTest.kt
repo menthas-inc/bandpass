@@ -159,7 +159,10 @@ class StatesAndAccessTest {
                 ?: n.config.getOrElseNullable(SemanticsProperties.EditableText) { null }?.text
                 ?: n.children.joinToString { c -> c.config.getOrElseNullable(SemanticsProperties.Text) { null }?.joinToString() ?: "" }
             assertTrue("a control with no label at ${n.boundsInRoot}", !label.isNullOrBlank())
-            assertTrue("'$label' is ${n.size.width}x${n.size.height}px, min $min", n.size.height >= min && n.size.width >= min)
+            // The touch area, which Compose widens to 48 dp around a small target (a name link keeps its text's size).
+            // A control scrolled out of its row has no touch area on screen: its own size stands in.
+            val w = maxOf(n.touchBoundsInRoot.width, n.size.width.toFloat()); val h = maxOf(n.touchBoundsInRoot.height, n.size.height.toFloat())
+            assertTrue("'$label' touches ${w}x${h}px, min $min", h >= min && w >= min)
         }
     }
 

@@ -68,6 +68,7 @@ fun PlayerScreen(
     onCollapse: () -> Unit, onQueue: () -> Unit, onPrevious: () -> Unit, onPlayPause: () -> Unit, onNext: () -> Unit,
     onSeek: (Long) -> Unit, onRetry: () -> Unit,
     slots: List<PlayerSlot> = emptyList(), onSlot: (Int) -> Unit = {}, onMorePlaylists: () -> Unit = {},
+    onArtist: () -> Unit = {}, onAlbum: () -> Unit = {},
 ) {
     val ref = s.ref ?: return
     val flat = animationsOff()
@@ -84,8 +85,13 @@ fun PlayerScreen(
         }, contentAlignment = Alignment.Center) { Art(TrackRef.artUrl(ref.artId, 10), "card", sz("artPlayer")) }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(ref.title, style = t("playerTitle"), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
-                Text(listOf(ref.artist, ref.album).filter { it.isNotEmpty() }.joinToString("  ·  "), style = t("playerLinks"), color = Tide.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // The title and the album open the album, the artist their page (feature spec item 12).
+                NameLink(ref.title, t("playerTitle"), Tide.text, onAlbum, Modifier.semantics { heading() }, maxLines = 2)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (ref.artist.isNotEmpty()) NameLink(ref.artist, t("playerLinks"), Tide.textMuted, onArtist, Modifier.weight(1f, fill = false))
+                    if (ref.artist.isNotEmpty() && ref.album.isNotEmpty() && ref.album != ref.title) Text("  ·  ", style = t("playerLinks"), color = Tide.textMuted)
+                    if (ref.album.isNotEmpty() && ref.album != ref.title) NameLink(ref.album, t("playerLinks"), Tide.textMuted, onAlbum, Modifier.weight(1f, fill = false))
+                }
             }
             heart()
         }

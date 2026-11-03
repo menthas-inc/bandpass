@@ -88,6 +88,7 @@ fun BandScreen(
     onBack: () -> Unit, onPlayAll: () -> Unit, onSelect: ((ListSelection) -> ListSelection) -> Unit,
     onStop: () -> Unit, onReadNext: () -> Unit, onRetry: () -> Unit,
     onOpen: (BandRelease) -> Unit, onPlay: (BandRelease) -> Unit, onArtist: (RosterBand) -> Unit,
+    onReleaseArtist: (BandRelease) -> Unit = {},
 ) {
     val label = s.band?.kind == Bands.Kind.Label
     val full = GridItemSpan(2)
@@ -137,7 +138,7 @@ fun BandScreen(
                 else if (s.rows.isEmpty()) Placeholder("Nothing left under these filters", "Clear filters") { onSelect { it.copy(albumsOnly = false, notOwned = false, unheardOnly = false) } }
             }
         }
-        if (label) itemsIndexed(s.rows, key = { _, it -> it.key }) { _, i -> ReleaseRow(i.release, heart, playing == i.key, starting == i.key, onOpen, onPlay) }
+        if (label) itemsIndexed(s.rows, key = { _, it -> it.key }) { _, i -> ReleaseRow(i.release, heart, playing == i.key, starting == i.key, onOpen, onPlay, onReleaseArtist) }
         else itemsIndexed(s.rows, key = { _, it -> it.key }) { n, i ->
             ReleaseCell(i.release, i.key in s.owned, playing == i.key, starting == i.key, onOpen, onPlay,
                 Modifier.padding(start = if (n % 2 == 0) 20.dp else 0.dp, end = if (n % 2 == 1) 20.dp else 0.dp))
@@ -193,12 +194,13 @@ private fun ReleaseCell(r: BandRelease, owned: Boolean, isPlaying: Boolean, isSt
 }
 
 @Composable
-private fun ReleaseRow(r: BandRelease, heart: @Composable (BandRelease) -> Unit, isPlaying: Boolean, isStarting: Boolean, onOpen: (BandRelease) -> Unit, onPlay: (BandRelease) -> Unit) {
+private fun ReleaseRow(r: BandRelease, heart: @Composable (BandRelease) -> Unit, isPlaying: Boolean, isStarting: Boolean, onOpen: (BandRelease) -> Unit, onPlay: (BandRelease) -> Unit, onArtist: (BandRelease) -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { onOpen(r) }.padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Art(TrackRef.artUrl(r.artId, 16), "artRow", sz("artRow"))
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
             Text(r.title, style = t("rowTitle"), color = if (isPlaying) Tide.accent else Tide.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(r.artist, style = t("secondary"), color = Tide.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // On a label's page each release names its own artist: the link to their page (the person, 2026-11-03).
+            NameLink(r.artist, t("secondary"), Tide.textMuted, { onArtist(r) })
             Text(listOfNotNull(if (r.type == "a") "Album" else "Track", year(r.releasedAt)).joinToString(" · "), style = t("caption"), color = Tide.textMuted, modifier = Modifier.padding(top = 4.dp))
         }
         heart(r)

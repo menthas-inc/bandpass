@@ -122,3 +122,12 @@ fun Placeholder(text: String, action: String? = null, onAction: () -> Unit = {})
             modifier = Modifier.padding(top = 8.dp).defaultMinSize(minHeight = sz("minTouch")).clickable(role = Role.Button, onClick = onAction).padding(8.dp))
     }
 }
+
+/**
+ * A name that opens its page (the person, 2026-11-03): drawn as the plain text it was, so rows keep their height; Compose
+ * widens a small target's touch area to 48 dp around it, which the access check measures.
+ */
+@Composable
+fun NameLink(text: String, style: androidx.compose.ui.text.TextStyle, color: Color, onClick: () -> Unit, modifier: Modifier = Modifier, maxLines: Int = 1) =
+    Text(text, style = style, color = color, maxLines = maxLines, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        modifier = modifier.clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick))

@@ -206,6 +206,7 @@ fun PlaylistScreen(
     onRename: (String) -> Unit, onDelete: () -> Unit, loading: Boolean = false,
     /** Track id to why it cannot play: dimmed and captioned, never queued (feature spec item 15, "Over time"). */
     unplayable: Map<Long, String> = emptyMap(),
+    onArtist: (PlaylistTrack) -> Unit = {},
 ) {
     var menu by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
@@ -247,7 +248,8 @@ fun PlaylistScreen(
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                     // Dimmed title, muted caption, as the album's rows (design/decisions.md 2026-10-31).
                     Text(tr.title, style = t("rowTitle"), color = when { playingRow -> Tide.accent; why != null -> Tide.textDisabled; else -> Tide.text }, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(why ?: tr.artist, style = t("caption"), color = Tide.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (why != null) Text(why, style = t("caption"), color = Tide.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    else NameLink(tr.artist, t("caption"), Tide.textMuted, { onArtist(tr) })
                 }
                 if (starting == "t${tr.trackId}") Text("…", style = t("time"), color = Tide.accent, modifier = Modifier.semantics { contentDescription = "Starting" })
                 IconAction(R.drawable.ic_close, "Remove ${tr.title} from $name", { onRemove(tr) })

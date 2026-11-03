@@ -84,6 +84,7 @@ fun FeedScreen(
     s: FeedState, heart: @Composable (FeedEntry.Row) -> Unit, playing: String?, starting: String?,
     onBack: () -> Unit, onRefresh: () -> Unit, onSelect: ((Selection) -> Selection) -> Unit, onRebuild: () -> Unit, onStop: () -> Unit,
     onOpen: (FeedEntry.Row) -> Unit, onPlay: (FeedEntry.Row) -> Unit, onLoad: (FeedRun) -> Unit,
+    onArtist: (FeedEntry.Row) -> Unit = {},
 ) {
     var sheet by rememberSaveable { mutableStateOf(false) }
     // Held above the sheet, so closing it returns to the same place in the list (UX review).
@@ -140,7 +141,7 @@ fun FeedScreen(
             when (e) {
                 is FeedEntry.Gap -> Text("Older stories not loaded · Load", style = t("secondary"), color = Tide.accent,
                     modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = sz("minTouch")).clickable(role = Role.Button) { onLoad(e.run) }.padding(horizontal = 20.dp, vertical = 14.dp))
-                is FeedEntry.Row -> FeedRowView(e, heart, playing == e.item.key, starting == e.item.key, onOpen, onPlay)
+                is FeedEntry.Row -> FeedRowView(e, heart, playing == e.item.key, starting == e.item.key, onOpen, onPlay, onArtist)
             }
         }
     }
@@ -195,12 +196,12 @@ private fun Chip(name: String, count: Int, on: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun FeedRowView(e: FeedEntry.Row, heart: @Composable (FeedEntry.Row) -> Unit, isPlaying: Boolean, isStarting: Boolean, onOpen: (FeedEntry.Row) -> Unit, onPlay: (FeedEntry.Row) -> Unit) {
+private fun FeedRowView(e: FeedEntry.Row, heart: @Composable (FeedEntry.Row) -> Unit, isPlaying: Boolean, isStarting: Boolean, onOpen: (FeedEntry.Row) -> Unit, onPlay: (FeedEntry.Row) -> Unit, onArtist: (FeedEntry.Row) -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { onOpen(e) }.padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Art(TrackRef.artUrl(e.item.artId, 16), "artRow", sz("artRow"))
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
             Text(e.item.title, style = t("rowTitle"), color = if (isPlaying) Tide.accent else Tide.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(e.item.artist, style = t("secondary"), color = Tide.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            NameLink(e.item.artist, t("secondary"), Tide.textMuted, { onArtist(e) })
             Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
                 e.line.avatars.forEach { a -> Art(a, "chip", 18.dp) }
                 Text(e.line.text, style = t("caption"), color = Tide.textMuted, maxLines = 2, modifier = Modifier.padding(start = if (e.line.avatars.isEmpty()) 0.dp else 4.dp))

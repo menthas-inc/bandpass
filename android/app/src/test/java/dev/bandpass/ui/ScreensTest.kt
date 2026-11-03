@@ -53,6 +53,19 @@ class ScreensTest {
         assertEquals(2, FeedModel.view(items, emptyList(), Selection(), Facts(0, heard = setOf("a1"))).counts.unheard)
     }
 
+    @Test fun aFeedRowsArtistOpensTheArtistAndTheRowStillOpensTheAlbum() {
+        val view = FeedModel.view(listOf(item("a1", 30)), emptyList(), Selection(), Facts(0))
+        val opened = mutableListOf<String>()
+        compose.setContent {
+            FeedScreen(FeedState(view, "Updated 3 min ago", Status.Ready, Selection()), heart = {}, playing = null, starting = null,
+                onBack = {}, onRefresh = {}, onSelect = {}, onRebuild = {}, onStop = {}, onOpen = { opened += "album" }, onPlay = {}, onLoad = {}, onArtist = { opened += "artist ${it.item.bandId}" })
+        }
+        val row = view.entries.filterIsInstance<FeedEntry.Row>().single().item
+        compose.onNodeWithText(row.artist).performClick()
+        compose.onNodeWithText(row.title).performClick()
+        assertEquals(listOf("artist ${row.bandId}", "album"), opened)
+    }
+
     @Test fun theGapLineSitsBetweenRunsAndLoadsTheOneAbove() {
         val top = FeedRun(1, newest = 40, oldest = 25); val old = FeedRun(2, newest = 12, oldest = 5)
         val view = FeedModel.view(listOf(item("a1", 30), item("a2", 10)), listOf(top, old), Selection(), Facts(0))

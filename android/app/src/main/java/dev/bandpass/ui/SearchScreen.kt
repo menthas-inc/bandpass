@@ -104,7 +104,7 @@ fun SearchScreen(
                         Art(TrackRef.artUrl(h.artId, 16), "artSmall", 56.dp)
                         Column(Modifier.weight(1f).padding(start = 14.dp)) {
                             Text(h.name, style = t("rowTitle"), color = if (playing == "t${h.id}") Tide.accent else Tide.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(h.bandName, style = t("secondary"), color = Tide.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            NameLink(h.bandName, t("secondary"), Tide.textMuted, { onBand(h) })
                         }
                         heart(h)
                         IconAction(R.drawable.ic_playlist_add, "Add ${h.name} to a playlist", { onAddTrack(h) })

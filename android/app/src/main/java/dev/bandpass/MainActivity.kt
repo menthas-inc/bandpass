@@ -384,6 +384,7 @@ private fun App() {
                     onStop = { walkJob?.cancel() },
                     onOpen = { e -> nav.navigate("album/${e.item.type}/${e.item.itemId}/${e.item.bandId}?track=${e.item.featuredTrackId}") },
                     onPlay = { e -> play(feedRefs(rows.dropWhile { it.key != e.item.key }), "Playing from your feed", e.item.key) },
+                    onArtist = { e -> nav.navigate("band/${e.item.bandId}") },
                     onLoad = { run -> scope.launch {
                         val fan = fanId() ?: return@launch
                         feedStatus = statusOf(FeedStore(db).load(Bandpass.press(context), fan, run).failure)
@@ -456,6 +457,7 @@ private fun App() {
                     onSelect = { f -> val next = f(sel); val changed = next.order != sel.order; sel = next; if (changed) readSlow(next.order) },
                     onStop = { readJob?.cancel(); slowJob?.cancel() }, onReadNext = { readSlow(sel.order) }, onRetry = { load(); readSlow(sel.order) },
                     onOpen = { r -> nav.navigate("album/${r.type}/${r.itemId}/${r.bandId}?track=${r.featuredTrackId}") },
+                    onArtist = { r -> nav.navigate("band/${r.bandId}") },
                     onPlay = { r ->
                         val from = ranked.items.dropWhile { it.key != r.key }.filter { !it.preorder && it.featuredTrackId > 0 }
                         play(from.map { TrackRef(it.bandId, it.type, it.itemId, it.featuredTrackId, it.title, it.artist, it.artId) },
@@ -553,6 +555,7 @@ private fun App() {
                     onOpen = ::open,
                     onPlay = { r -> playReleases(listOf(r), "Playing ${r.title}") },
                     onArtist = { a -> nav.navigate("band/${a.bandId}") },
+                    onReleaseArtist = { r -> if (r.bandId != bandId) nav.navigate("band/${r.bandId}") },
                 )
             }
             composable("search") {
@@ -588,6 +591,7 @@ private fun App() {
                     onDelete = { scope.launch { playlists.delete(id) }; nav.popBackStack() },
                     loading = playlistsOrNull == null || tracksOrNull == null,
                     unplayable = unplayable,
+                    onArtist = { tr -> nav.navigate("band/${tr.bandId}") },
                 )
             }
             composable("following") {
@@ -674,6 +678,8 @@ private fun App() {
                     onPrevious = { controller?.seekToPrevious() }, onPlayPause = { controller?.run { if (isPlaying) pause() else play() } },
                     onNext = { controller?.seekToNext() }, onSeek = { controller?.seekTo(it) },
                     onRetry = { Playing.note.value = null; controller?.run { prepare(); play() } },
+                    onArtist = { expanded = false; nav.navigate("band/${player.ref.bandId}") },
+                    onAlbum = { expanded = false; nav.navigate("album/${player.ref.type}/${player.ref.tralbumId}/${player.ref.bandId}?track=${player.ref.trackId}") },
                     slots = allPlaylists.take(3).map { PlayerSlot(it.name, (nowHolding[it.id] ?: 0) > 0) },
                     onSlot = { i -> allPlaylists.getOrNull(i)?.let { togglePlaylist(it, listOf(player.ref)) } },
                     onMorePlaylists = { adding = player.ref.title to listOf(player.ref) })
