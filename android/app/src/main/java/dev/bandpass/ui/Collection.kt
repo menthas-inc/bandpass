@@ -67,9 +67,12 @@ internal fun ListSelection.orderLabel(position: String): String = when (order) {
     ListOrder.Following -> if (reversed) "Fans you follow, fewest first" else "Fans you follow, most first"
 }
 
+/** What the row is; a row read before kinds were kept falls back on its type. */
+fun kindOf(r: CollectionRow): String = r.kind.ifEmpty { if (r.type == "a") "Album" else "Track" }
+
 /** "Album · 9 tracks · $9", "Track · $1", "Album · preorder": the price is information only (frame 08). */
 fun wishLine(r: CollectionRow): String = buildList {
-    add(if (r.type == "a") "Album" else "Track")
+    add(kindOf(r))
     if (r.preorder) add("preorder") else {
         if (r.type == "a" && r.trackCount > 0) add(if (r.trackCount == 1) "1 track" else "${r.trackCount} tracks")
         price(r.price, r.currency)?.let(::add)
@@ -187,6 +190,7 @@ private fun OwnedCell(r: CollectionRow, isPlaying: Boolean, isStarting: Boolean,
         }
         Text(r.title, style = t("rowTitle"), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp), color = if (isPlaying) Tide.accent else Tide.text)
         NameLink(r.artist, t("secondary"), Tide.textMuted, { onArtist(r) })
+        Text(kindOf(r), style = t("caption"), color = Tide.textMuted)
     }
 }
 

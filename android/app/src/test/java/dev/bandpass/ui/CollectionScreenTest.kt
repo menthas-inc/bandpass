@@ -31,6 +31,15 @@ import org.robolectric.annotation.GraphicsMode
 class CollectionScreenTest {
     @get:Rule val compose = createComposeRule()
 
+    @Test fun aRowSaysWhatKindItIs() {
+        assertEquals("Subscription · 9 tracks · $9", wishLine(row("a1", "x").copy(kind = "Subscription")))
+        assertEquals("Package · 9 tracks · $9", wishLine(row("a1", "x").copy(kind = "Package")))
+        // A row read before kinds were kept falls back on its type.
+        assertEquals("Track · $9", wishLine(row("t1", "x")))
+        assertEquals("Album", kindOf(row("a1", "x")))
+        assertEquals("Subscription", kindOf(row("a1", "x").copy(kind = "Subscription")))
+    }
+
     private fun row(key: String, title: String, tracks: Int = 9, price: Double = 9.0, preorder: Boolean = false, supporters: Int = 3) = CollectionRow(
         list = "wishlist", key = key, type = key.take(1), itemId = key.drop(1).toLong(), bandId = 7, albumId = 0, artId = 0, featuredTrackId = 11,
         title = title, artist = "Kalia Vandever", supporters = supporters, purchasable = true, preorder = preorder, trackCount = tracks,

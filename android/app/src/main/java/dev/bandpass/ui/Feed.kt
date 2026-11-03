@@ -206,6 +206,8 @@ private fun FeedRowView(e: FeedEntry.Row, heart: @Composable (FeedEntry.Row) -> 
                 if (e.line.avatars.isNotEmpty()) Row(Modifier.padding(end = 8.dp), horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
                     e.line.avatars.forEach { a -> Art(a, "chip", 18.dp) }
                 }
+                // The feed only knows album or track; the collection's lists also name subscriptions and packages.
+                Text(if (e.item.type == "a") "Album · " else "Track · ", style = t("caption"), color = Tide.textMuted)
                 Text(e.line.text, style = t("caption"), color = Tide.textMuted, maxLines = 2)
             }
         }

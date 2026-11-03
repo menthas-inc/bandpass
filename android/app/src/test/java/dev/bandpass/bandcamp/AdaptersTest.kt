@@ -200,6 +200,13 @@ class AdaptersTest {
         assertTrue(second.bands.none { b -> first.bands.any { it.bandId == b.bandId } })
     }
 
+    // The person, 2026-11-03: what kind of thing each row is.
+    @Test fun aCollectionItemNamesItsKind() {
+        fun item(id: Int, type: String, extra: String) = """{"tralbum_id":$id,"tralbum_type":"$type","band_id":7,"is_private":false,"token":"1700000000:$id:a::"$extra}"""
+        val body = """{"items":[${item(1, "a", "")},${item(2, "t", "")},${item(3, "a", ""","is_subscription_item":true""")},${item(4, "a", ""","item_type":"package"""")}],"more_available":false}"""
+        assertEquals(listOf("Album", "Track", "Subscription", "Package"), ok(Collections.parse(body)).items.map { it.kind })
+    }
+
     @Test fun aLiveWishlistPageParsesAndEndsAtItsLastRow() {
         val page = ok(Collections.parse(json("wishlist-items.json")["captured"].toString()))
         assertTrue(page.items.isNotEmpty())

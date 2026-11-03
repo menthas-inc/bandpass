@@ -54,6 +54,16 @@ class ScreensTest {
     }
 
     // The person, 2026-11-03: the playing row stands out in a list, by colour and for TalkBack.
+    @Test fun aFeedRowSaysAlbumOrTrack() {
+        val view = FeedModel.view(listOf(item("a1", 30), item("t2", 20)), emptyList(), Selection(), Facts(0))
+        compose.setContent {
+            FeedScreen(FeedState(view, "Updated 3 min ago", Status.Ready, Selection()), heart = {}, playing = null, starting = null,
+                onBack = {}, onRefresh = {}, onSelect = {}, onRebuild = {}, onStop = {}, onOpen = {}, onPlay = {}, onLoad = {})
+        }
+        compose.onNodeWithText("Album ·", substring = true).assertExists()
+        compose.onNodeWithText("Track ·", substring = true).assertExists()
+    }
+
     @Test fun thePlayingRowIsMarked() {
         val view = FeedModel.view(listOf(item("a1", 30), item("a2", 20)), emptyList(), Selection(), Facts(0))
         compose.setContent {

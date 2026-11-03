@@ -28,6 +28,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Why:** Slice C of `docs/specs/018-android-app/`; the person asked for the logo on the app, the lock screen player, the notification and the car (2026-11-02).
 **Design system impact:** To draw: the launcher icon as drawn here (the designer may want a different ground than Ink), the sheet's and Playlists tab's states, and the playlist page, which Tide has no frame for. `Tide.mark` is a new colour constant for the mark only, from BRAND.md, not in `tokens.json`.
 
+### 2026-11-03 · Rows say what kind of thing they are
+**Surface:** Android app: feed rows (`ui/Feed.kt`), Owned cells and Wishlist rows (`ui/Collection.kt`)
+**Was:** Only Wishlist rows said album or track.
+**Is:** Feed rows lead their story line with "Album ·" or "Track ·". Owned cells carry a caption, and Wishlist's line starts with the kind: Album, Track, Subscription or Package. The feed's data knows only album or track.
+**Why:** The person, 2026-11-03.
+**Design system impact:** none to tokens; frames 05 and 07 gain a word.
+
 ### 2026-11-03 · The playing row is washed in the accent
 **Surface:** Android app: the feed, My collection, artist and label pages, albums, playlists, search tracks, the queue (`Modifier.playingRow`, `ui/Common.kt`)
 **Was:** Only the title turned rose.

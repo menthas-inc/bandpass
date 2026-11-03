@@ -70,7 +70,7 @@ class CollectionStore(private val db: Db, private val clock: () -> Long = System
         list = list, key = i.key, type = i.type, itemId = i.id, bandId = i.bandId, albumId = i.albumId, artId = i.artId,
         featuredTrackId = i.featuredTrackId, title = i.title, artist = i.artist, supporters = i.supporters, purchasable = i.purchasable,
         preorder = i.preorder, trackCount = i.trackCount ?: -1, price = i.price ?: 0.0, currency = i.currency.orEmpty(), added = i.added,
-        position = position, fetchedAt = at,
+        position = position, fetchedAt = at, kind = i.kind,
     )
 
     companion object {

@@ -10,6 +10,8 @@ data class CollectionItem(
     val key: String, val type: String, val id: Long, val bandId: Long, val albumId: Long, val artId: Long, val featuredTrackId: Long,
     val title: String, val artist: String, val supporters: Int, val purchasable: Boolean, val preorder: Boolean, val trackCount: Int?,
     val price: Double?, val currency: String?, val added: Long, val labelId: Long,
+    /** What the row is, as a person would say it: Album, Track, Subscription, Package. */
+    val kind: String = "",
 )
 
 data class CollectionPage(val items: List<CollectionItem>, val more: Boolean, val next: String?, val dropped: Int)
@@ -24,7 +26,7 @@ object Collections {
         val also_collected_count: Int? = null, val is_purchasable: Boolean? = null, val is_preorder: Boolean? = null,
         val num_streamable_tracks: Int? = null, val is_private: Boolean? = null, val hidden: Boolean? = null, val is_subscriber_only: Boolean? = null,
         val album_id: Long? = null, val label_id: Long? = null, val price: Double? = null, val currency: String? = null,
-        val added: String? = null, val token: String? = null,
+        val added: String? = null, val token: String? = null, val is_subscription_item: Boolean? = null,
     )
     @Suppress("PropertyName") @Serializable private class Envelope(val items: List<JsonElement>, val more_available: Boolean? = null, val last_token: String? = null)
     @Serializable private class Error(val error: Boolean? = null)
@@ -56,6 +58,12 @@ object Collections {
         purchasable = r.is_purchasable != false && (r.item_type == null || r.item_type == "album" || r.item_type == "track"),
         preorder = r.is_preorder == true, trackCount = r.num_streamable_tracks, price = r.price, currency = r.currency?.take(3),
         added = bandcampSeconds(r.added), labelId = r.label_id ?: 0,
+        kind = when {
+            r.is_subscription_item == true || r.item_type == "subscription" -> "Subscription"
+            r.item_type == "package" -> "Package"
+            r.tralbum_type == "t" -> "Track"
+            else -> "Album"
+        },
     )
 
     /** One page of a hundred; with no cursor in hand the first ask starts from the clock (013's `firstCursor`). */

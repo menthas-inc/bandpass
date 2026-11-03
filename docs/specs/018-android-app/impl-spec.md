@@ -154,7 +154,7 @@ Room database `bandpass.db`. Nothing syncs, and nothing leaves the phone. Never 
 | `feed_run` | one row per contiguous run held: newest and oldest story date | merged when runs meet |
 | `release` | key, projection (tracks without URLs, durations, streaming limit, label, price, purchasable), fetched at | 30 days, the desktop's sooner rule for new releases |
 | `buyers` | item key, fan ids, count, fetched at | 30 days |
-| `collection` | list (owned/wishlist), item key, catalogue fields, added, position, fetched at | 30 days |
+| `collection` | list (owned/wishlist), item key, catalogue fields, added, position, fetched at, kind (Album, Track, Subscription, Package; v4, which marks both lists to read whole on their next open) | 30 days |
 | `following` | band id, name, image id, is label, position (follow order), newest release date and label (when read) | per account |
 | `band` | band id, location, artists, discography summary | 1 day if released inside 90 days, else 7 (010's rule) |
 | `fan` | fan id, name, photo id: the buyers named by held feed stories (Who bought) | dropped with the last story that names them |

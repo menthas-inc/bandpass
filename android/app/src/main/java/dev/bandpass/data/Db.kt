@@ -50,6 +50,8 @@ data class CollectionRow(
     val list: String, override val key: String, override val type: String, val itemId: Long, val bandId: Long, override val albumId: Long, val artId: Long,
     val featuredTrackId: Long, val title: String, val artist: String, override val supporters: Int, override val purchasable: Boolean, val preorder: Boolean,
     val trackCount: Int, val price: Double, val currency: String, val added: Long, val position: Long, val fetchedAt: Long,
+    /** v4: Album, Track, Subscription, Package; empty until the list is read again. */
+    @ColumnInfo(defaultValue = "") val kind: String = "",
 ) : dev.bandpass.feed.Rankable
 
 /** v2: how far a list has been read: [complete] once a first read reached the end; a Stop leaves it false. */
@@ -224,6 +226,11 @@ interface PacingDao {
     @Upsert suspend fun put(row: PacingRow)
 }
 
+/** v4 adds a row's kind: Owned and Wishlist read whole on their next open to fill it. */
+class ReadListsAgain : androidx.room.migration.AutoMigrationSpec {
+    override fun onPostMigrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { db.execSQL("UPDATE collection_read SET complete = 0 WHERE list IN ('owned', 'wishlist')") }
+}
+
 /** exportSchema with the JSON checked in; every step from v1 an auto-migration; never destructive (impl-spec). */
 @Database(
     entities = [
@@ -233,7 +240,7 @@ interface PacingDao {
     ],
     version = Db.VERSION,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4, spec = ReadListsAgain::class)],
 )
 abstract class Db : RoomDatabase() {
     abstract fun feed(): FeedDao
@@ -246,7 +253,7 @@ abstract class Db : RoomDatabase() {
     abstract fun playlists(): PlaylistDao
 
     companion object {
-        const val VERSION = 3
+        const val VERSION = 4
         @Volatile private var instance: Db? = null
         fun get(context: Context): Db = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, Db::class.java, "bandpass.db").build().also { instance = it }
