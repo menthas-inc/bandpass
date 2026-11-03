@@ -81,7 +81,7 @@ fun PlaylistsScreen(
     val rest = all.drop(3)
     var editing by remember { mutableStateOf<PlaylistSummary?>(null) }
     var deleting by remember { mutableStateOf<PlaylistSummary?>(null) }
-    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = bottomRoom()) {
+    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), state = rememberListPosition("playlists", ready = all.isNotEmpty()), contentPadding = bottomRoom()) {
         item {
             Column {
                 Row(Modifier.padding(horizontal = 8.dp)) { IconAction(R.drawable.ic_back, "Back", onBack) }
@@ -213,7 +213,7 @@ fun PlaylistScreen(
     var menu by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
-    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = bottomRoom()) {
+    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), state = rememberListPosition("playlist/${tracks.firstOrNull()?.playlistId}", ready = tracks.isNotEmpty()), contentPadding = bottomRoom()) {
         item {
             Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconAction(R.drawable.ic_back, "Back", onBack)

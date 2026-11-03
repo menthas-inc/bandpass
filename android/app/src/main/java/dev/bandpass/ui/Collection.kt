@@ -95,7 +95,7 @@ fun CollectionScreen(
 ) {
     val owned = s.tab == CollectionTab.Owned
     val full = GridItemSpan(2)
-    LazyVerticalGrid(GridCells.Fixed(if (owned) 2 else 1), Modifier.fillMaxSize().statusBarsPadding(), contentPadding = bottomRoom(),
+    LazyVerticalGrid(GridCells.Fixed(if (owned) 2 else 1), Modifier.fillMaxSize().statusBarsPadding(), state = rememberGridPosition("collection/${s.tab}", ready = s.rows.isNotEmpty()), contentPadding = bottomRoom(),
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         item(span = { if (owned) full else GridItemSpan(1) }) {
             Column {

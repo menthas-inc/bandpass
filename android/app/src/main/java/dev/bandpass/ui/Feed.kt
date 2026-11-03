@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -88,7 +87,7 @@ fun FeedScreen(
 ) {
     var sheet by rememberSaveable { mutableStateOf(false) }
     // Held above the sheet, so closing it returns to the same place in the list (UX review).
-    val list = rememberLazyListState()
+    val list = rememberListPosition("feed", ready = s.view.entries.isNotEmpty())
     BackHandler(sheet) { sheet = false }
     if (sheet) { FeedSheet(s, onSelect, onRebuild = { sheet = false; onRebuild() }, onStop = onStop, onClose = { sheet = false }); return }
     val sel = s.selection

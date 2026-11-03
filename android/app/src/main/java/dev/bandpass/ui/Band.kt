@@ -92,7 +92,7 @@ fun BandScreen(
 ) {
     val label = s.band?.kind == Bands.Kind.Label
     val full = GridItemSpan(2)
-    LazyVerticalGrid(GridCells.Fixed(if (label) 1 else 2), Modifier.fillMaxSize().statusBarsPadding(), contentPadding = bottomRoom(),
+    LazyVerticalGrid(GridCells.Fixed(if (label) 1 else 2), Modifier.fillMaxSize().statusBarsPadding(), state = rememberGridPosition("band/${s.band?.id}", ready = s.rows.isNotEmpty()), contentPadding = bottomRoom(),
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         item(span = { if (label) GridItemSpan(1) else full }) {
             Column {
@@ -215,7 +215,7 @@ data class FollowingState(val bands: List<FollowedBandRow>, val order: FollowOrd
 @Composable
 fun FollowingScreen(s: FollowingState, onBack: () -> Unit, onOrder: (FollowOrder) -> Unit, onStop: () -> Unit, onReadNext: () -> Unit, onRetry: () -> Unit, onOpen: (FollowedBandRow) -> Unit) {
     var menu by remember { mutableStateOf(false) }
-    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = bottomRoom()) {
+    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), state = rememberListPosition("following", ready = s.bands.isNotEmpty()), contentPadding = bottomRoom()) {
         item {
             Row(Modifier.padding(horizontal = 8.dp)) { IconAction(R.drawable.ic_back, "Back", onBack) }
             Text("Following", style = t("screenTitle"), modifier = pad.semantics { heading() })
