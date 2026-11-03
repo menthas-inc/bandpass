@@ -1,21 +1,259 @@
 {
-  "note": "018 B2, 2026-11-01: HAND-MADE from research/search/SEARCH_REFERENCE.md (POST /api/bcsearch_public_api/1/autocomplete_elastic), not a capture; replaced by B1's logged-in capture. Names are placeholders; Bandcamp's per-result analytics string left out, as the impl-spec says. Edge cases: a fan row (dropped), a row of an unknown type, an album with null tag_names, a track with no album.",
-  "ok": {
-    "auto": {
-      "results": [
-        { "type": "b", "id": 2000000001, "name": "Label One", "location": "City, Country", "is_label": true, "genre_name": "electronic", "tag_names": ["electronic"], "img_id": 51000001, "img": "https://f4.bcbits.com/img/0051000001_0.jpg", "item_url_root": "https://labelone.bandcamp.com", "art_id": null },
-        { "type": "b", "id": 2000000002, "name": "Artist Two", "location": "Town, Country", "is_label": false, "genre_name": null, "tag_names": [], "img_id": null, "img": null, "item_url_root": "https://artisttwo.bandcamp.com", "art_id": null },
-        { "type": "a", "id": 3000000001, "name": "Album One", "band_id": 2000000002, "band_name": "Artist Two", "art_id": 4000000001, "img": "https://f4.bcbits.com/img/a4000000001_2.jpg", "item_url_root": "https://artisttwo.bandcamp.com", "item_url_path": "/album/album-one", "tag_names": null, "img_id": null },
-        { "type": "t", "id": 3000000002, "name": "Track One", "band_id": 2000000002, "band_name": "Artist Two", "album_id": 3000000001, "album_name": "Album One", "art_id": 4000000001, "img": "https://f4.bcbits.com/img/a4000000001_2.jpg", "item_url_root": "https://artisttwo.bandcamp.com", "item_url_path": "/track/track-one", "img_id": null },
-        { "type": "t", "id": 3000000003, "name": "Single", "band_id": 2000000002, "band_name": "Artist Two", "album_id": null, "album_name": null, "art_id": null, "img": null, "item_url_root": "https://artisttwo.bandcamp.com", "item_url_path": "/track/single", "img_id": null },
-        { "type": "f", "id": 5000000001, "name": "Fan Name", "img": null },
-        { "type": "x", "id": 6000000001, "name": "Unknown" }
-      ],
-      "time_ms": 12
+ "note": "018 B2, 2026-11-01: HAND-MADE from research/search/SEARCH_REFERENCE.md (POST /api/bcsearch_public_api/1/autocomplete_elastic), not a capture; replaced by B1's logged-in capture. Names are placeholders; Bandcamp's per-result analytics string left out, as the impl-spec says. Edge cases: a fan row (dropped), a row of an unknown type, an album with null tag_names, a track with no album. B1, 2026-11-03: \"captured\" is a live answer for \"four tet\" (logged in, through the engine), cut to ten rows (two bands, four albums, four tracks) with its analytics field removed; public catalogue only, no fan rows came back. A band row has no band_id: its own id is the band.",
+ "ok": {
+  "auto": {
+   "results": [
+    {
+     "type": "b",
+     "id": 2000000001,
+     "name": "Label One",
+     "location": "City, Country",
+     "is_label": true,
+     "genre_name": "electronic",
+     "tag_names": [
+      "electronic"
+     ],
+     "img_id": 51000001,
+     "img": "https://f4.bcbits.com/img/0051000001_0.jpg",
+     "item_url_root": "https://labelone.bandcamp.com",
+     "art_id": null
     },
-    "tag": { "matches": [], "count": 0, "time_ms": 1 },
-    "genre": {}
+    {
+     "type": "b",
+     "id": 2000000002,
+     "name": "Artist Two",
+     "location": "Town, Country",
+     "is_label": false,
+     "genre_name": null,
+     "tag_names": [],
+     "img_id": null,
+     "img": null,
+     "item_url_root": "https://artisttwo.bandcamp.com",
+     "art_id": null
+    },
+    {
+     "type": "a",
+     "id": 3000000001,
+     "name": "Album One",
+     "band_id": 2000000002,
+     "band_name": "Artist Two",
+     "art_id": 4000000001,
+     "img": "https://f4.bcbits.com/img/a4000000001_2.jpg",
+     "item_url_root": "https://artisttwo.bandcamp.com",
+     "item_url_path": "/album/album-one",
+     "tag_names": null,
+     "img_id": null
+    },
+    {
+     "type": "t",
+     "id": 3000000002,
+     "name": "Track One",
+     "band_id": 2000000002,
+     "band_name": "Artist Two",
+     "album_id": 3000000001,
+     "album_name": "Album One",
+     "art_id": 4000000001,
+     "img": "https://f4.bcbits.com/img/a4000000001_2.jpg",
+     "item_url_root": "https://artisttwo.bandcamp.com",
+     "item_url_path": "/track/track-one",
+     "img_id": null
+    },
+    {
+     "type": "t",
+     "id": 3000000003,
+     "name": "Single",
+     "band_id": 2000000002,
+     "band_name": "Artist Two",
+     "album_id": null,
+     "album_name": null,
+     "art_id": null,
+     "img": null,
+     "item_url_root": "https://artisttwo.bandcamp.com",
+     "item_url_path": "/track/single",
+     "img_id": null
+    },
+    {
+     "type": "f",
+     "id": 5000000001,
+     "name": "Fan Name",
+     "img": null
+    },
+    {
+     "type": "x",
+     "id": 6000000001,
+     "name": "Unknown"
+    }
+   ],
+   "time_ms": 12
   },
-  "empty": { "auto": { "results": [], "time_ms": 3 }, "tag": { "matches": [], "count": 0 }, "genre": {} },
-  "moved": { "results": [] }
+  "tag": {
+   "matches": [],
+   "count": 0,
+   "time_ms": 1
+  },
+  "genre": {}
+ },
+ "empty": {
+  "auto": {
+   "results": [],
+   "time_ms": 3
+  },
+  "tag": {
+   "matches": [],
+   "count": 0
+  },
+  "genre": {}
+ },
+ "moved": {
+  "results": []
+ },
+ "captured": {
+  "auto": {
+   "results": [
+    {
+     "type": "b",
+     "id": 3437273216,
+     "art_id": null,
+     "img_id": 5298247,
+     "name": "Four Tet",
+     "item_url_root": "https://fourtet.bandcamp.com",
+     "location": "London, UK",
+     "is_label": false,
+     "tag_names": [
+      "ambient",
+      "Electronic",
+      "idm"
+     ],
+     "img": "https://f4.bcbits.com/img/0005298247_23.jpg",
+     "genre_name": "Electronic"
+    },
+    {
+     "type": "b",
+     "id": 1200082142,
+     "art_id": null,
+     "img_id": 39034641,
+     "name": "Four Tet Fan Community",
+     "item_url_root": "https://4tetfans.bandcamp.com",
+     "location": "London, UK",
+     "is_label": false,
+     "tag_names": null,
+     "img": "https://f4.bcbits.com/img/0039034641_23.jpg"
+    },
+    {
+     "type": "a",
+     "id": 4075484718,
+     "art_id": 24845985,
+     "img_id": null,
+     "name": "Nova/Moth",
+     "band_id": 3437273216,
+     "band_name": "Burial + Four Tet",
+     "item_url_root": "https://fourtet.bandcamp.com",
+     "item_url_path": "https://fourtet.bandcamp.com/album/nova-moth",
+     "img": "https://f4.bcbits.com/img/0024845985_3.jpg",
+     "tag_names": null
+    },
+    {
+     "type": "a",
+     "id": 3301158852,
+     "art_id": 41033511,
+     "img_id": null,
+     "name": "Parallel",
+     "band_id": 3437273216,
+     "band_name": "Four Tet",
+     "item_url_root": "https://fourtet.bandcamp.com",
+     "item_url_path": "https://fourtet.bandcamp.com/album/parallel",
+     "img": "https://f4.bcbits.com/img/0041033511_3.jpg",
+     "tag_names": null
+    },
+    {
+     "type": "a",
+     "id": 3231357213,
+     "art_id": 4031232654,
+     "img_id": null,
+     "name": "Randoms",
+     "band_id": 3437273216,
+     "band_name": "Four Tet",
+     "item_url_root": "https://fourtet.bandcamp.com",
+     "item_url_path": "https://fourtet.bandcamp.com/album/randoms",
+     "img": "https://f4.bcbits.com/img/4031232654_3.jpg",
+     "tag_names": null
+    },
+    {
+     "type": "a",
+     "id": 3104888983,
+     "art_id": 1714700601,
+     "img_id": null,
+     "name": "Sixteen Oceans",
+     "band_id": 3437273216,
+     "band_name": "Four Tet",
+     "item_url_root": "https://fourtet.bandcamp.com",
+     "item_url_path": "https://fourtet.bandcamp.com/album/sixteen-oceans",
+     "img": "https://f4.bcbits.com/img/1714700601_3.jpg",
+     "tag_names": null
+    },
+    {
+     "type": "t",
+     "id": 1282432133,
+     "art_id": 255307050,
+     "img_id": null,
+     "name": "Opal (Four Tet Remix)",
+     "band_id": 1334998688,
+     "band_name": "Bicep",
+     "album_name": "Opal (Four Tet Remix)",
+     "item_url_root": "https://bicep.bandcamp.com",
+     "item_url_path": "https://bicep.bandcamp.com/track/opal-four-tet-remix-2",
+     "img": "https://f4.bcbits.com/img/0255307050_3.jpg",
+     "album_id": 994602885
+    },
+    {
+     "type": "t",
+     "id": 1362577493,
+     "art_id": 1891716081,
+     "img_id": null,
+     "name": "Negative Returns (Four Tet Remix)",
+     "band_id": 1272934107,
+     "band_name": "Krust, Four Tet & Four Tet",
+     "album_name": "TEOE Remixes #1",
+     "item_url_root": "https://crosstownrebels.bandcamp.com",
+     "item_url_path": "https://crosstownrebels.bandcamp.com/track/negative-returns-four-tet-remix",
+     "img": "https://f4.bcbits.com/img/1891716081_3.jpg",
+     "album_id": 1586616561
+    },
+    {
+     "type": "t",
+     "id": 1524200933,
+     "art_id": 2920969095,
+     "img_id": null,
+     "name": "Never Come Back (Four Tet Remix)",
+     "band_id": 3288710255,
+     "band_name": "Caribou",
+     "album_name": "Never Come Back (Four Tet Remix)",
+     "item_url_root": "https://caribouband.bandcamp.com",
+     "item_url_path": "https://caribouband.bandcamp.com/track/never-come-back-four-tet-remix",
+     "img": "https://f4.bcbits.com/img/2920969095_3.jpg",
+     "album_id": 2554522411
+    },
+    {
+     "type": "t",
+     "id": 4152165247,
+     "art_id": 1381871596,
+     "img_id": null,
+     "name": "Accordion (Four Tet Remix)",
+     "band_id": 3867005272,
+     "band_name": "Madvillain",
+     "album_name": "Four Tet Remixes",
+     "item_url_root": "https://madvillain.bandcamp.com",
+     "item_url_path": "https://madvillain.bandcamp.com/track/accordion-four-tet-remix",
+     "img": "https://f4.bcbits.com/img/1381871596_3.jpg",
+     "album_id": 3443995618
+    }
+   ],
+   "time_ms": 101
+  },
+  "tag": {
+   "count": 0,
+   "matches": []
+  },
+  "genre": {}
+ }
 }

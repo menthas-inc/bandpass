@@ -187,6 +187,33 @@ class AdaptersTest {
         assertEquals(Got.Fail(Failure.Shape), Following.parse(fx["moved"].toString()))
     }
 
+    // ---- B1: the live captures of 2026-11-03, logged in through the engine, scrubbed ----
+
+    @Test fun aLiveFollowListPagesFromItsLastRowsOwnTokenWithNoOverlap() {
+        val fx = json("following-bands.json")
+        val first = ok(Following.parse(fx["captured"].toString()))
+        assertTrue(first.more)
+        assertTrue(first.bands.all { it.bandId > 0 && it.name.isNotEmpty() && it.followedAt > 0 })
+        // The live answer at count 100: last_token is the last row's own token, and the next page asked with it starts after it.
+        assertEquals(fx["captured"]!!.jsonObject["last_token"]!!.toString().trim('"'), first.next)
+        val second = ok(Following.parse(fx["capturedNext"].toString()))
+        assertTrue(second.bands.none { b -> first.bands.any { it.bandId == b.bandId } })
+    }
+
+    @Test fun aLiveWishlistPageParsesAndEndsAtItsLastRow() {
+        val page = ok(Collections.parse(json("wishlist-items.json")["captured"].toString()))
+        assertTrue(page.items.isNotEmpty())
+        assertTrue(page.items.all { it.id > 0 && it.bandId > 0 && it.title.isNotEmpty() && (it.type == "a" || it.type == "t") })
+        assertEquals(false, page.more)
+    }
+
+    @Test fun aLiveSearchKeepsArtistsAlbumsAndTracks() {
+        val hits = ok(Search.parse(json("search-autocomplete.json")["captured"].toString()))
+        assertEquals(setOf(Search.Kind.Artist, Search.Kind.Album, Search.Kind.Track), hits.map { it.kind }.toSet())
+        assertTrue(hits.all { it.bandId > 0 && it.name.isNotEmpty() })
+        assertTrue(hits.filter { it.kind == Search.Kind.Track }.all { it.albumId > 0 })
+    }
+
     @Test fun anArtistsDiscographyIsNewestFirstWithItsLocationAndPhoto() {
         val b = ok(Bands.parse(fixture("band-details.json"), bandId = 1349082205))
         assertEquals(Bands.Kind.Artist, b.kind)

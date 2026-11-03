@@ -33,4 +33,12 @@ class EngineTest {
         assertEquals(0, r.status)
         assertEquals(200, engine.call(Request(path = "/api/fan/2/collection_summary")).status) // and the engine still works
     }
+
+    // Seen 2026-11-03: after logging in, the login check reloads a page that had closed for idling; the call timed out.
+    @Test fun aReloadAfterThePageClosedStillAnswers(): Unit = runBlocking {
+        engine.call(Request(path = "/api/fan/2/collection_summary"))
+        withContext(Dispatchers.Main) { engine.closeIdle() }
+        engine.reload()
+        assertEquals(200, engine.call(Request(path = "/api/fan/2/collection_summary")).status)
+    }
 }

@@ -65,6 +65,9 @@ class Engine private constructor(private val app: Context) : Caller {
         }
     }
 
+    /** What the idle timer does, for the on-device test. */
+    @androidx.annotation.VisibleForTesting fun closeIdle() = close()
+
     private fun close() {
         web?.destroy()
         web = null
@@ -74,13 +77,14 @@ class Engine private constructor(private val app: Context) : Caller {
     /** Loads the parked page again (a challenge, a stale crumb). Waiting calls continue once it is ready. */
     suspend fun reload() = withContext(Dispatchers.Main.immediate) {
         ready = CompletableDeferred()
-        ensureWeb().loadUrl(HOME)
+        // A page closed for idling is loaded by ensureWeb itself: a second load let the first one's finish release a call into a page about to be replaced (2026-11-03).
+        web?.loadUrl(HOME) ?: ensureWeb()
     }
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun ensureWeb(): WebView = web ?: WebView(app).also { w ->
         web = w
-        harden(w.settings)
+        park(w.settings)
         WebViewCompat.addDocumentStartJavaScript(w, Bridge.SCRIPT, setOf(Bridge.ORIGIN))
         WebViewCompat.addWebMessageListener(w, Bridge.NAME, setOf(Bridge.ORIGIN)) { _, message, origin, isMainFrame, _ ->
             if (!Bridge.trusted(origin.toString(), isMainFrame)) return@addWebMessageListener
@@ -111,6 +115,12 @@ class Engine private constructor(private val app: Context) : Caller {
         fun get(context: Context): Engine = instance ?: synchronized(this) { instance ?: Engine(context.applicationContext).also { instance = it } }
 
         fun isBandcamp(url: Uri) = url.scheme == "https" && url.host == "bandcamp.com" && url.port == -1
+
+        /** The parked page makes JSON calls only: no images, which were 2.3 MB of a 4.1 MB cold load (A2, measured 2026-11-02). */
+        fun park(s: WebSettings) {
+            harden(s)
+            s.blockNetworkImage = true
+        }
 
         /** Shared by the engine and the login view (impl-spec, settings on both web views). */
         @SuppressLint("SetJavaScriptEnabled")

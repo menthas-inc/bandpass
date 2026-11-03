@@ -17,6 +17,11 @@ Newest first. One block per `/usability-test` run.
 - 003 background row (2026-09-08): the queue's job row in the rail while a long Rebuild's buyer lists come in; whether the label and the 2 px progress read at a glance and stay quiet when idle.
 - 004 S8 (play from the sidebar, 2026-09-08): the person's own pass (the driver's pass is in run 1's follow-up below).
 
+## 2026-11-03 · 018 logging in to the debug build (the person), and A2 on the phone (lead)
+
+- **Fixed:** after the person logged in, the login screen stayed on Bandcamp's Discover page instead of closing. The login check reloads the parked page; when that page had closed for idling, `Engine.reload()` loaded it twice, the first load's finish let the check's call into a page about to be replaced, the call timed out (`status=0`, 15 s), and the pacer's backoff then failed every later check at once. `reload()` now loads a closed page once; `EngineTest.aReloadAfterThePageClosedStillAnswers` was red on the phone first. The release app had the same path.
+- `EngineTest` 4 of 4 and `StreamProbeTest` pass on the Pixel 9. The parked page loads no images (1.8 MB cold instead of 4.1 MB).
+
 ## 2026-11-02 · 018 S5 first look on the Desktop Head Unit (lead, scripted)
 
 Desktop Head Unit 2.1 (2.0 from the stable channel connects but never projects against Android Auto 17.9) over `adb forward tcp:5277`, the phone's head unit server started from Android Auto's own ⋮ menu (not the one inside Developer settings). Release build with slice C, no playlists yet. Driven through the head unit's console, so taps are approximate.

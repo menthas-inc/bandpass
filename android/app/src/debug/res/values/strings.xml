@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Installed beside the release app (applicationIdSuffix .debug): a name of its own in the launcher. -->
+    <string name="app_name">Bandpass debug</string>
+</resources>

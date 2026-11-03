@@ -30,7 +30,7 @@ describe("recorded fixtures are redacted (AC-3, AC-14, AC-15)", () => {
   });
   it("lists every fixture in the folder", () => {
     expect(ALL.length).toBeGreaterThanOrEqual(18);
-    for (const f of ["pagedata.json", "feed-updates.json", "collection-summary.json", "tralbum-details.json", "band-details.json", "band-details-label.json", "band-details-404.json", "supporters-initial.json", "supporters-thumbs.json", "feed.html", "player.html", "collect-item.json", "follow-band.json", "cart-add.json", "wishlist.html", "wishlist-not-mine.html", "wishlist-pagedata.json", "fan-collection-items.json", "fan-following-fans.json", "fan-followers.json", "fan-follow.json", "bandpage.html", "bandpage-album.html", /* 013 */ "fan-visitor.html", "fan-collection-100.json", /* 018, hand-made until B1 */ "following-bands.json", "search-autocomplete.json"]) expect(ALL).toContain(f);
+    for (const f of ["pagedata.json", "feed-updates.json", "collection-summary.json", "tralbum-details.json", "band-details.json", "band-details-label.json", "band-details-404.json", "supporters-initial.json", "supporters-thumbs.json", "feed.html", "player.html", "collect-item.json", "follow-band.json", "cart-add.json", "wishlist.html", "wishlist-not-mine.html", "wishlist-pagedata.json", "fan-collection-items.json", "fan-following-fans.json", "fan-followers.json", "fan-follow.json", "bandpage.html", "bandpage-album.html", /* 013 */ "fan-visitor.html", "fan-collection-100.json", /* 018: hand-made cases plus B1's live captures */ "following-bands.json", "search-autocomplete.json", "wishlist-items.json"]) expect(ALL).toContain(f);
   });
   it.each(readdirSync(dir).filter((f) => /\.(json|html)$/.test(f)))("%s carries no stream url, email or the fan's username", (f) => {
     const text = read(f);
@@ -52,10 +52,24 @@ describe("recorded fixtures are redacted (AC-3, AC-14, AC-15)", () => {
   // 018: a search capture names fans in its "f" rows, and a follow list says whom the person follows: placeholders only.
   it("018: search and follow-list fixtures carry placeholder names only", () => {
     const search = JSON.parse(read("search-autocomplete.json"));
-    const rows = [search.ok, search.empty].flatMap((a) => a?.auto?.results ?? []);
+    const rows = [search.ok, search.empty, search.captured].flatMap((a) => a?.auto?.results ?? []);
     for (const r of rows.filter((r: { type: string }) => r.type === "f")) expect(r.name).toBe("Fan Name");
-    const follows = JSON.parse(read("following-bands.json")).ok.followeers as Array<{ name?: string | null }>;
+    const fb = JSON.parse(read("following-bands.json"));
+    const follows = [fb.ok, fb.captured, fb.capturedNext].flatMap((p) => p?.followeers ?? []) as Array<{ name?: string | null }>;
     for (const f of follows) if (f.name) expect(f.name).toMatch(/^(Artist|Label|Band) \w+$|^Bad Row$/);
+  });
+  // B1: the person's own wishlist, scrubbed: placeholder titles and artists, no fan id, gift names or urls.
+  it("018: the wishlist capture carries placeholders only", () => {
+    const items = JSON.parse(read("wishlist-items.json")).captured.items as Array<Record<string, unknown>>;
+    expect(items.length).toBeGreaterThan(0);
+    for (const i of items) {
+      expect(String(i.item_title)).toMatch(/^(Album|Track) \d+$/);
+      expect(String(i.band_name)).toMatch(/^Artist \d+$/);
+      expect(i.fan_id).toBe(1);
+      expect(i.gift_sender_name ?? null).toBeNull();
+      expect(i.gift_recipient_name ?? null).toBeNull();
+      expect(String(i.item_url ?? "")).toMatch(/^(https:\/\/example\.bandcamp\.com\/.*)?$/);
+    }
   });
   it("pagedata has the keys the adapter reads", () => {
     const pd = JSON.parse(read("pagedata.json"));
