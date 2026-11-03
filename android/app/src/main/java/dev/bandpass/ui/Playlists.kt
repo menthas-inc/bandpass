@@ -31,7 +31,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -299,7 +298,7 @@ fun PlaylistSheet(
                 }
             }
             // The sheet is its own window: Undo shows inside it, not behind its scrim (UX review).
-            snackbar?.let { SnackbarHost(it) }
+            snackbar?.let { Notices(it) }
         }
     }
 }

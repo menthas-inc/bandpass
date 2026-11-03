@@ -131,3 +131,14 @@ fun Placeholder(text: String, action: String? = null, onAction: () -> Unit = {})
 fun NameLink(text: String, style: androidx.compose.ui.text.TextStyle, color: Color, onClick: () -> Unit, modifier: Modifier = Modifier, maxLines: Int = 1) =
     Text(text, style = style, color = color, maxLines = maxLines, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         modifier = modifier.clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick))
+
+/** A message with an action stays until pressed by default; an error here leaves by itself after five seconds (the person, 2026-11-03). */
+suspend fun androidx.compose.material3.SnackbarHostState.brief(message: String, action: String? = null): androidx.compose.material3.SnackbarResult =
+    kotlinx.coroutines.withTimeoutOrNull(5_000) { showSnackbar(message, action, duration = androidx.compose.material3.SnackbarDuration.Indefinite) }
+        ?: androidx.compose.material3.SnackbarResult.Dismissed
+
+/** The app's messages: a tap anywhere on one hides it. */
+@Composable
+fun Notices(host: androidx.compose.material3.SnackbarHostState, modifier: Modifier = Modifier) = androidx.compose.material3.SnackbarHost(host, modifier) { data ->
+    androidx.compose.material3.Snackbar(data, Modifier.clickable(onClickLabel = "Dismiss") { data.dismiss() })
+}

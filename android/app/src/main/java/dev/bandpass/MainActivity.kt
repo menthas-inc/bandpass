@@ -20,7 +20,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.SnackbarHost
+import dev.bandpass.ui.Notices
+import dev.bandpass.ui.brief
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
@@ -278,7 +279,7 @@ private fun App() {
                 val wasOn = state == Hearts.State.On
                 val r = hearts.toggle(Bandpass.press(context), Hearts.Item(key, type, id, bandId))
                 if (r is Got.Ok && wasOn) onOff()
-                if (r is Got.Fail && snackbar.showSnackbar("Couldn't update your wishlist", "Retry") == SnackbarResult.ActionPerformed)
+                if (r is Got.Fail && snackbar.brief("Couldn't update your wishlist", "Retry") == SnackbarResult.ActionPerformed)
                     hearts.toggle(Bandpass.press(context), Hearts.Item(key, type, id, bandId))
             }
         })
@@ -707,6 +708,6 @@ private fun App() {
             val holding by remember(refs) { playlists.holding(refs.map { it.trackId }) }.collectAsState(emptyMap())
             PlaylistSheet(what, allPlaylists, holding, refs.size, onToggle = { togglePlaylist(it, refs) }, onCreate = { createPlaylist(it, refs) }, onDismiss = { adding = null }, snackbar = snackbar)
         }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 80.dp))
+        Notices(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 80.dp))
     }
 }
