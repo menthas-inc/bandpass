@@ -17,7 +17,7 @@ import kotlinx.coroutines.sync.withLock
  * The wishlist heart (feature spec item 14, AC-26): one state for every surface that draws an item. It fills on press,
  * is pending until Bandcamp answers, settles, or reverts. An album heart is the album, a track heart the track.
  */
-class Hearts(private val db: Db, private val fanId: () -> Long?) {
+class Hearts(private val db: Db, private val fanId: suspend (Call) -> Long?) {
     data class Item(val key: String, val type: String, val id: Long, val bandId: Long)
     sealed interface State {
         data object Off : State
@@ -33,13 +33,15 @@ class Hearts(private val db: Db, private val fanId: () -> Long?) {
     }
 
     suspend fun toggle(call: Call, item: Item): Got<Unit> {
-        val fan = fanId() ?: return Got.Fail(Failure.LoggedOut)
+        val fan = fanId(call) ?: return Got.Fail(Failure.LoggedOut).also { android.util.Log.i("Bandpass", "heart no fan") }
         // Two surfaces pressing at once (the lock screen and the player) make one call.
         val on = decide.withLock {
             if (pending.value.containsKey(item.key)) return Got.Ok(Unit)
             (db.mine().one(item.key).first()?.let { !it.owned } != true).also { pending.value = pending.value + (item.key to it) }
         }
         val r = Wishlist.set(call, fan, item.type, item.id, item.bandId, on)
+        // The outcome only: never the item (AC-2).
+        android.util.Log.i("Bandpass", "heart type=${item.type} on=$on result=${(r as? Got.Fail)?.failure ?: "ok"}")
         if (r is Got.Ok) { if (on) db.mine().put(Mine(item.key, owned = false)) else db.mine().remove(item.key) }
         pending.value = pending.value - item.key
         return r

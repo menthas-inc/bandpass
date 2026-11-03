@@ -28,7 +28,7 @@ object Bandpass {
     }
 
     fun hearts(context: Context): Hearts = hearts ?: synchronized(this) {
-        hearts ?: Hearts(db(context)) { (Session.current.value as? Session.State.In)?.fanId }.also { hearts = it }
+        hearts ?: Hearts(db(context)) { call -> dev.bandpass.session.Who.fanId(call) }.also { hearts = it }
     }
 
     /** Work the person did not press: two seconds apart. */

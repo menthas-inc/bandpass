@@ -35,6 +35,14 @@ class HeartsTest {
         assertEquals(Hearts.State.On, hearts.state("t5").first { it !is Hearts.State.Pending })
     }
 
+    // The person, 2026-11-03: hearts failed after a fresh start, because only a refresh had learned who they are.
+    @Test fun aPressLearnsWhoThePersonIsThroughItsOwnCall() = runTest {
+        var asked: Call? = null
+        val call: Call = { Got.Ok(Reply(0, 200, "application/json", body = """{"ok":true}""")) }
+        Hearts(db, fanId = { c -> asked = c; 1 }).toggle(call, item)
+        assertEquals(call, asked)
+    }
+
     @Test fun twoPressesAtOnceMakeOneCall() = runTest {
         val gate = CompletableDeferred<Unit>()
         var sent = 0
