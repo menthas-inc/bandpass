@@ -19,7 +19,7 @@ Newest first. One block per `/usability-test` run.
 
 ## 2026-11-03 · Audio cutting out (the person), under watch
 
-The person heard the sound stop and pick up where it left off. While it was happening the player had 61 s buffered on Wi-Fi at -52 dBm, with no play error, and the audio was on the remote submix: the Desktop Head Unit was still connected, so the sound was travelling from the phone over wireless debugging to the Mac, whose log shows its audio stream closing and reopening. That path is the likely cause and is not how a car or the phone plays. Stalls, failed loads and underruns are now logged (counts and class names only) to tell it apart from Bandcamp's streams.
+The person heard the sound stop and pick up where it left off. While it was happening the player had 61 s buffered on Wi-Fi at -52 dBm, with no play error, and the audio was on the remote submix: the Desktop Head Unit was still connected, so the sound was travelling from the phone over wireless debugging to the Mac, whose log shows its audio stream closing and reopening. That path is the likely cause and is not how a car or the phone plays. Stalls, failed loads and underruns are now logged (counts and class names only) to tell it apart from Bandcamp's streams. First stretch with the head unit closed (about 15 minutes, with skipping): 17 stall lines, each at a track's start and followed at once by that track's stream call; no failed load, no underrun. A heart on the playing track answered ok after `Who.fanId` reached hearts.
 
 ## 2026-11-03 · Following empty (the person), fixed
 
