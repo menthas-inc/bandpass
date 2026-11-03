@@ -31,7 +31,7 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 ### 2026-11-03 · Share from the player
 **Surface:** Android app, the player (`ui/Player.kt`, `res/drawable/ic_share.xml`)
 **Was:** No way to send what is playing to anyone.
-**Is:** A share button beside the heart opens Android's share sheet with "Title by Artist" and the Bandcamp page: the album when the track is an album's lead played from a row, the track when it was chosen or is a single.
+**Is:** A share button beside the heart opens Android's share sheet with "Title by Artist" and the Bandcamp page: the album when the track is an album's lead played from a row, the track when it was chosen or is a single. The same button sits beside every heart: the mini player, feed and Wishlist rows, a label's releases, an album and its tracks, search tracks. A row shares its album, a track row its track.
 **Why:** The person, 2026-11-03.
 **Design system impact:** A share icon, drawn here in the set's 1.8 stroke for the designer to redraw.
 

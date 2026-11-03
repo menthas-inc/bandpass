@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import dev.bandpass.ui.Notices
+import dev.bandpass.ui.WithShare
 import dev.bandpass.ui.brief
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -271,6 +272,13 @@ private fun App() {
     }
     fun play(refs: List<TrackRef>, source: String, startKey: String) { playAllJob?.cancel(); startQueue(refs, source, startKey) }
 
+    // The system's share sheet with the item's page; the link is read for this press and not kept.
+    fun share(ref: TrackRef) { scope.launch {
+        val text = Tracks.share(Bandpass.press(context), ref)
+        if (text == null) snackbar.brief("Couldn't share this")
+        else context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
+    } }
+
     fun heartOf(key: String, type: String, id: Long, bandId: Long, name: String, onOff: suspend () -> Unit = {}): @Composable () -> Unit = {
         // One subscription per item, kept across the player's twice-a-second recomposition (code review).
         val state by remember(key) { hearts.state(key) }.collectAsState(Hearts.State.Off)
@@ -365,7 +373,7 @@ private fun App() {
                 FeedScreen(
                     FeedState(view, FeedModel.age(prefs.refreshedAt, System.currentTimeMillis()), feedStatus, selection,
                         fanNames = fans.associate { it.fanId to it.name }, fanImages = fans.associate { it.fanId to it.imageId }, walk = walk),
-                    heart = { e -> heartOf(e.item.key, e.item.type, e.item.itemId, e.item.bandId, e.item.title)() },
+                    heart = { e -> WithShare(e.item.title, { share(TrackRef(e.item.bandId, e.item.type, e.item.itemId, e.item.featuredTrackId, e.item.title, e.item.artist, lead = true)) }) { heartOf(e.item.key, e.item.type, e.item.itemId, e.item.bandId, e.item.title)() } },
                     playing = playingKey, starting = starting,
                     onBack = { nav.popBackStack() }, onRefresh = { scope.launch { refresh(pressed = true) } },
                     onSelect = { f ->
@@ -453,7 +461,7 @@ private fun App() {
                 CollectionScreen(
                     CollectionState(tab, ranked.items, held = rows.size, total = total, counts = ranked.counts, selection = sel, status = status,
                         reading = reading, slow = slow, moreToRead = more),
-                    heart = { r -> heartOf(r.key, r.type, r.itemId, r.bandId, r.title, onOff = { db.collection().remove(list, r.key) })() },
+                    heart = { r -> WithShare(r.title, { share(TrackRef(r.bandId, r.type, r.itemId, r.featuredTrackId, r.title, r.artist, lead = true)) }) { heartOf(r.key, r.type, r.itemId, r.bandId, r.title, onOff = { db.collection().remove(list, r.key) })() } },
                     playing = player?.ref?.releaseKey, starting = starting,
                     onBack = { nav.popBackStack() }, onTab = { tab = it },
                     onSelect = { f -> val next = f(sel); val changed = next.order != sel.order; sel = next; if (changed) readSlow(next.order) },
@@ -498,8 +506,8 @@ private fun App() {
                 fun refs(rel: Release) = rel.tracks.filter { it.streamable }.map { TrackRef(rel.bandId.takeIf { it > 0 } ?: band, rel.type, rel.id, it.id, it.title, rel.artist, rel.artId, rel.title) }
                 AlbumScreen(
                     AlbumState(r, status, track.takeIf { it > 0 } ?: id.takeIf { type == "t" } ?: 0, player?.ref?.trackId, starting?.removePrefix("track")?.toLongOrNull(), plays.associate { it.trackId to it.count }),
-                    albumHeart = { if (r != null) heartOf(r.key, r.type, r.id, band, "${r.title}, album")() },
-                    trackHeart = { tid, name -> heartOf("t$tid", "t", tid, band, name)() },
+                    albumHeart = { if (r != null) WithShare("${r.title}, album", { share(TrackRef(band, r.type, r.id, 0, r.title, r.artist, lead = true)) }) { heartOf(r.key, r.type, r.id, band, "${r.title}, album")() } },
+                    trackHeart = { tid, name -> WithShare(name, { r?.let { rel -> share(TrackRef(band, rel.type, rel.id, tid, name.removeSuffix(", track"), rel.artist)) } }) { heartOf("t$tid", "t", tid, band, name)() } },
                     onBack = { nav.popBackStack() },
                     onPlayAll = { r?.let { play(refs(it), "Playing ${it.title}", "track${it.tracks.firstOrNull()?.id}") } },
                     onPlayTrack = { tid -> r?.let { rel -> play(refs(rel).dropWhile { it.trackId != tid }, "Playing ${rel.title}", "track$tid") } },
@@ -552,7 +560,7 @@ private fun App() {
                 fun open(r: BandRelease) = nav.navigate("album/${r.type}/${r.id}/${r.bandId}")
                 BandScreen(
                     BandState(read.band, label, status, ranked.items, items.size, ranked.counts, sel, owned, slow, more),
-                    heart = { r -> heartOf(r.key, r.type, r.id, r.bandId, r.title)() },
+                    heart = { r -> WithShare(r.title, { share(TrackRef(r.bandId, r.type, r.id, 0, r.title, r.artist, lead = true)) }) { heartOf(r.key, r.type, r.id, r.bandId, r.title)() } },
                     playing = player?.ref?.releaseKey, starting = starting,
                     onBack = { nav.popBackStack() },
                     onPlayAll = { playReleases(ranked.items.map { it.release }, "Playing ${read.band?.name.orEmpty()}") },
@@ -571,7 +579,7 @@ private fun App() {
                 }
                 val s by query.state.collectAsState()
                 SearchScreen(
-                    s, heart = { h -> heartOf("t${h.id}", "t", h.id, h.bandId, h.name)() },
+                    s, heart = { h -> WithShare(h.name, { share(TrackRef(h.bandId, "t", h.id, h.id, h.name, h.bandName)) }) { heartOf("t${h.id}", "t", h.id, h.bandId, h.name)() } },
                     playing = player?.ref?.let { "t${it.trackId}" }, starting = starting,
                     onBack = { nav.popBackStack() }, onType = query::type, onChip = query::chip, onRetry = { query.chip(s.filter) },
                     onBand = { h -> nav.navigate("band/${h.bandId}") },
@@ -670,7 +678,7 @@ private fun App() {
         }
 
         if (player?.ref != null && !expanded && !queueOpen && session != Session.State.Lapsed) {
-            MiniPlayer(player, heart = heartOf("t${player.ref.trackId}", "t", player.ref.trackId, player.ref.bandId, player.ref.title),
+            MiniPlayer(player, heart = { WithShare(player.ref.title, { share(player.ref) }) { heartOf("t${player.ref.trackId}", "t", player.ref.trackId, player.ref.bandId, player.ref.title)() } },
                 onExpand = { expanded = true }, onPlayPause = { controller?.run { if (isPlaying) pause() else play() } },
                 onPrevious = { controller?.seekToPrevious() }, onNext = { controller?.seekToNext() }, onSeek = { controller?.seekTo(it) },
                 modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 8.dp))
@@ -685,12 +693,7 @@ private fun App() {
                     onPrevious = { controller?.seekToPrevious() }, onPlayPause = { controller?.run { if (isPlaying) pause() else play() } },
                     onNext = { controller?.seekToNext() }, onSeek = { controller?.seekTo(it) },
                     onRetry = { Playing.note.value = null; controller?.run { prepare(); play() } },
-                    // The system's share sheet with the item's page; the link is read for this press and not kept.
-                    onShare = { scope.launch {
-                        val text = Tracks.share(Bandpass.press(context), player.ref)
-                        if (text == null) snackbar.brief("Couldn't share this")
-                        else context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
-                    } },
+                    onShare = { share(player.ref) },
                     onArtist = { expanded = false; nav.navigate("band/${player.ref.bandId}") },
                     onAlbum = { expanded = false; nav.navigate("album/${player.ref.type}/${player.ref.tralbumId}/${player.ref.bandId}?track=${player.ref.trackId}") },
                     slots = allPlaylists.take(3).map { PlayerSlot(it.name, (nowHolding[it.id] ?: 0) > 0) },

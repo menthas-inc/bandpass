@@ -146,3 +146,9 @@ fun Notices(host: androidx.compose.material3.SnackbarHostState, modifier: Modifi
 
 /** The row of what is playing: a wash across it, and "Playing" for TalkBack, so it stands out in any list. */
 fun Modifier.playingRow(on: Boolean): Modifier = if (!on) this else background(Tide.playingRow).semantics { stateDescription = "Playing" }
+
+@Composable
+fun WithShare(name: String, onShare: () -> Unit, heart: @Composable () -> Unit) = androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+    heart()
+    IconAction(R.drawable.ic_share, "Share $name", onShare)
+}

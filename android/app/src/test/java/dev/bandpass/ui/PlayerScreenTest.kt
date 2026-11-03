@@ -83,6 +83,14 @@ class PlayerScreenTest {
         assertEquals(387f, (cover.right - cover.left).value, 1f) // 411 less 12 on each side
     }
 
+    // The person, 2026-11-03: share everywhere the heart is.
+    @Test fun aHeartCarriesItsShareButton() {
+        var shared = 0
+        compose.setContent { WithShare("Night Swimmer", { shared++ }) { Heart(dev.bandpass.play.Hearts.State.Off, "Night Swimmer", {}) } }
+        compose.onNodeWithContentDescription("Share Night Swimmer").performClick()
+        assertEquals(1, shared)
+    }
+
     @Test fun theShareButtonSitsByTheHeart() {
         var shared = 0
         compose.setContent { PlayerScreen(state(), {}, {}, {}, {}, {}, {}, {}, {}, onShare = { shared++ }) }
