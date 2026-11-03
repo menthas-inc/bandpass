@@ -202,9 +202,12 @@ private fun FeedRowView(e: FeedEntry.Row, heart: @Composable (FeedEntry.Row) -> 
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
             Text(e.item.title, style = t("rowTitle"), color = if (isPlaying) Tide.accent else Tide.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             NameLink(e.item.artist, t("secondary"), Tide.textMuted, { onArtist(e) })
-            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
-                e.line.avatars.forEach { a -> Art(a, "chip", 18.dp) }
-                Text(e.line.text, style = t("caption"), color = Tide.textMuted, maxLines = 2, modifier = Modifier.padding(start = if (e.line.avatars.isEmpty()) 0.dp else 4.dp))
+            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                // The avatars overlap one another; the line keeps a clear gap from the last (the person, 2026-11-03: the count touched it).
+                if (e.line.avatars.isNotEmpty()) Row(Modifier.padding(end = 8.dp), horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
+                    e.line.avatars.forEach { a -> Art(a, "chip", 18.dp) }
+                }
+                Text(e.line.text, style = t("caption"), color = Tide.textMuted, maxLines = 2)
             }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {

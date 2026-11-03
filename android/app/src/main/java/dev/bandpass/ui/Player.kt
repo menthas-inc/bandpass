@@ -135,7 +135,7 @@ fun PlayerScreen(
 
 /** The floating mini player above every page (AC-20); a press anywhere but its controls opens the player. */
 @Composable
-fun MiniPlayer(s: PlayerState, heart: @Composable () -> Unit, onExpand: () -> Unit, onPlayPause: () -> Unit, modifier: Modifier = Modifier) {
+fun MiniPlayer(s: PlayerState, heart: @Composable () -> Unit, onExpand: () -> Unit, onPlayPause: () -> Unit, modifier: Modifier = Modifier, onPrevious: () -> Unit = {}, onNext: () -> Unit = {}) {
     val ref = s.ref ?: return
     Column(modifier.padding(horizontal = 12.dp).fillMaxWidth().clip(rad("row")).background(Tide.miniPlayer)) {
         Row(Modifier.defaultMinSize(minHeight = sz("miniPlayer")).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -148,7 +148,10 @@ fun MiniPlayer(s: PlayerState, heart: @Composable () -> Unit, onExpand: () -> Un
                 }
             }
             heart()
+            // Skip both ways from any list, without opening the player (the person, 2026-11-03).
+            IconAction(R.drawable.ic_previous, "Previous", onPrevious)
             PlayButton(s.playing, s.starting, ref.title, onPlayPause)
+            IconAction(R.drawable.ic_next, "Next", onNext)
         }
         val fraction = if (s.durationMs > 0) (s.positionMs.toFloat() / s.durationMs).coerceIn(0f, 1f) else 0f
         Box(Modifier.fillMaxWidth().height(2.dp).background(Tide.surfaceSelected)) { Box(Modifier.fillMaxWidth(fraction).height(2.dp).background(Tide.accent)) }

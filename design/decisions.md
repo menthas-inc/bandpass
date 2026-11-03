@@ -28,6 +28,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Why:** Slice C of `docs/specs/018-android-app/`; the person asked for the logo on the app, the lock screen player, the notification and the car (2026-11-02).
 **Design system impact:** To draw: the launcher icon as drawn here (the designer may want a different ground than Ink), the sheet's and Playlists tab's states, and the playlist page, which Tide has no frame for. `Tide.mark` is a new colour constant for the mark only, from BRAND.md, not in `tokens.json`.
 
+### 2026-11-03 · The mini player skips both ways; the story line's gap
+**Surface:** Android app, the mini player (`ui/Player.kt`) and feed rows (`ui/Feed.kt`)
+**Was:** The mini player had the heart and play/pause only; the feed's supporter count sat on the last avatar, since the avatars' overlap also pulled the text in.
+**Is:** The mini player reads art, title, heart, previous, play/pause, next, each a 48 dp target, so a list can be skipped through without opening the player. The avatars overlap in their own row and the count stands 8 dp clear of them.
+**Why:** The person, 2026-11-03.
+**Design system impact:** none to tokens; Tide's mini player had no skip controls.
+
 ### 2026-11-03 · The player says what kind of track is playing
 **Surface:** Android app, the player (`ui/Player.kt`)
 **Was:** Nothing told an album's featured track, picked for the person from a feed or list row, from a single bought track.

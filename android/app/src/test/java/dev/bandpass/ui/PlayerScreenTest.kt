@@ -51,6 +51,15 @@ class PlayerScreenTest {
         compose.onNodeWithText("Single track").assertIsDisplayed()
     }
 
+    // The person, 2026-11-03: skip from the lists themselves.
+    @Test fun theMiniPlayerSkipsBothWays() {
+        val pressed = mutableListOf<String>()
+        compose.setContent { MiniPlayer(state(), heart = {}, onExpand = {}, onPlayPause = {}, onPrevious = { pressed += "previous" }, onNext = { pressed += "next" }) }
+        compose.onNodeWithContentDescription("Next").performClick()
+        compose.onNodeWithContentDescription("Previous").performClick()
+        assertEquals(listOf("next", "previous"), pressed)
+    }
+
     @Test fun theRingShowsOnlyWhileAPressWaits() {
         var s by mutableStateOf(state(starting = true))
         compose.setContent { PlayerScreen(s, heart = {}, onCollapse = {}, onQueue = {}, onPrevious = {}, onPlayPause = {}, onNext = {}, onSeek = {}, onRetry = {}) }

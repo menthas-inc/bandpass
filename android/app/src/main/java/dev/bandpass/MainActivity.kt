@@ -667,6 +667,7 @@ private fun App() {
         if (player?.ref != null && !expanded && !queueOpen && session != Session.State.Lapsed) {
             MiniPlayer(player, heart = heartOf("t${player.ref.trackId}", "t", player.ref.trackId, player.ref.bandId, player.ref.title),
                 onExpand = { expanded = true }, onPlayPause = { controller?.run { if (isPlaying) pause() else play() } },
+                onPrevious = { controller?.seekToPrevious() }, onNext = { controller?.seekToNext() },
                 modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 8.dp))
         }
         val nowHolding by remember(player?.ref?.trackId) { playlists.holding(listOfNotNull(player?.ref?.trackId)) }.collectAsState(emptyMap())
