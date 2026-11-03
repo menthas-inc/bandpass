@@ -352,7 +352,11 @@ private fun App() {
                         buyers = SlowOrder.known(buyerRows), releaseDates = releaseDates)
                 }
                 val playingKey = player?.ref?.releaseKey
-                val view = remember(items, runs, selection, facts, playingKey) { FeedModel.view(items, runs, selection, facts.copy(playing = playingKey)) }
+                // Ranking 1,500 stories on every press made a fifth of the frames late (measured 2026-11-03): it runs off the main thread, the last list showing meanwhile.
+                var view by remember { mutableStateOf(FeedModel.view(emptyList(), emptyList(), selection, facts)) }
+                LaunchedEffect(items, runs, selection, facts, playingKey) {
+                    view = withContext(Dispatchers.Default) { FeedModel.view(items, runs, selection, facts.copy(playing = playingKey)) }
+                }
                 val rows = view.entries.filterIsInstance<FeedEntry.Row>().map { it.item }
                 fun fanId() = (Session.current.value as? Session.State.In)?.fanId
                 FeedScreen(
@@ -485,7 +489,7 @@ private fun App() {
                 fun refs(rel: Release) = rel.tracks.filter { it.streamable }.map { TrackRef(rel.bandId.takeIf { it > 0 } ?: band, rel.type, rel.id, it.id, it.title, rel.artist, rel.artId, rel.title) }
                 AlbumScreen(
                     AlbumState(r, status, track, player?.ref?.trackId, starting?.removePrefix("track")?.toLongOrNull(), plays.associate { it.trackId to it.count }),
-                    albumHeart = { if (r != null) heartOf(r.key, r.type, r.id, band, r.title)() },
+                    albumHeart = { if (r != null) heartOf(r.key, r.type, r.id, band, "${r.title}, album")() },
                     trackHeart = { tid, name -> heartOf("t$tid", "t", tid, band, name)() },
                     onBack = { nav.popBackStack() },
                     onPlayAll = { r?.let { play(refs(it), "Playing ${it.title}", "track${it.tracks.firstOrNull()?.id}") } },

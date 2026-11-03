@@ -50,6 +50,12 @@ class ResolverTest {
         assertTrue(e is IOException)
     }
 
+    // S3, 2026-11-03: while Bandcamp's limit holds, the next track cannot resolve; that is a pause, not a broken track.
+    @Test fun aPausedPacerIsAPauseNotABrokenTrack() = runTest {
+        assertTrue(runCatching { Resolver({ Got.Fail(Failure.Paused(9)) }, { 0 }).url(ref) }.exceptionOrNull() is CallsPaused)
+        assertTrue(runCatching { Resolver({ Got.Fail(Failure.RateLimited) }, { 0 }).url(ref) }.exceptionOrNull() is CallsPaused)
+    }
+
     @Test fun usedUpFreePlaysRefuse() = runTest {
         val call: Call = { Got.Ok(Reply(0, 200, "application/json", body = release(media, limit = 3))) }
         val e = runCatching { Resolver(call, plays = { 3 }).url(ref) }.exceptionOrNull()

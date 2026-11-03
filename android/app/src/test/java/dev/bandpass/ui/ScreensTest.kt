@@ -158,6 +158,15 @@ class ScreensTest {
         compose.onNodeWithText("until", substring = true).assertIsDisplayed()
     }
 
+    // S4, 2026-11-03: "1 tracks", and a one-track album's two hearts spoke the same name.
+    @Test fun aOneTrackAlbumSaysTrackAndItsTwoHeartsAreTold() {
+        val names = mutableListOf<String>()
+        val r = Release("a1", "a", 1, 1, 7, "Glizzy", "Ploy", "", 0, 0, 0, listOf(ReleaseTrack(1, "Glizzy", 430.0, 1, true)), 1, 0, null, null, true, false)
+        compose.setContent { AlbumScreen(AlbumState(r, Status.Ready, highlight = 0, null, null, emptyMap()), {}, { _, name -> names += name }, {}, {}, {}, {}) }
+        compose.onNodeWithText("1 track · 7 min", substring = true).assertIsDisplayed()
+        assertEquals(listOf("Glizzy, track"), names.distinct())
+    }
+
     @Test fun anUnstreamableTrackSaysWhyAndDoesNotPlay() {
         val played = mutableListOf<Long>()
         val r = Release("a1", "a", 1, 1, 7, "Colourgrade", "Tirzah", "Domino", 0, 0, 0,

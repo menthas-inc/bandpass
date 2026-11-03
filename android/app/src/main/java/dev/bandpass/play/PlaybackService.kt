@@ -63,6 +63,7 @@ class PlaybackService : MediaLibraryService() {
     private val retried = mutableSetOf<String>()
     private val current = MutableStateFlow<TrackRef?>(null)
     private var heardFor = -1L
+    private var countedFor = -1L
     private val playlists by lazy { Playlists(Bandpass.db(this)) }
     private val library by lazy { Library(LibrarySources(this)) }
 
@@ -89,18 +90,32 @@ class PlaybackService : MediaLibraryService() {
                 val ref = item?.let(::refOf)
                 current.value = ref
                 heardFor = -1
+                countedFor = -1
                 Playing.note.value = null
-                if (ref != null) scope.launch { db.play().putPlays(Plays(ref.trackId, (db.play().plays(ref.trackId)?.count ?: 0) + 1)) }
                 save(player)
             }
-            override fun onIsPlayingChanged(isPlaying: Boolean) { if (!isPlaying) save(player) }
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (!isPlaying) { save(player); return }
+                // A play counts once its track sounds, not when the queue passes over it (S3: a paused queue skipped through every track).
+                val ref = current.value ?: return
+                if (countedFor == ref.trackId) return
+                countedFor = ref.trackId
+                scope.launch { db.play().putPlays(Plays(ref.trackId, (db.play().plays(ref.trackId)?.count ?: 0) + 1)) }
+            }
             override fun onPlayerError(error: PlaybackException) {
                 val id = player.currentMediaItem?.mediaId ?: return
-                val limit = generateSequence(error as Throwable) { it.cause }.any { it is PlayLimitReached }
-                Log.i(TAG, "play error code=${error.errorCodeName} limit=$limit")
-                if (!limit && retried.add(id)) { player.prepare(); return }
-                Playing.note.value = if (limit) "Play limit reached" else "Couldn't play this track"
-                if (player.hasNextMediaItem()) { player.seekToNextMediaItem(); player.prepare(); player.play() }
+                val causes = generateSequence(error as Throwable) { it.cause }.toList()
+                val action = PlayRules.onError(causes, retried = id in retried)
+                Log.i(TAG, "play error code=${error.errorCodeName} action=$action")
+                when (action) {
+                    PlayRules.OnError.Retry -> { retried += id; player.prepare() }
+                    // Paused by Bandcamp's limit: stay on this track, paused; Retry or play starts it once the pause ends.
+                    PlayRules.OnError.Hold -> { player.pause(); Playing.note.value = "Paused by Bandcamp's limit" }
+                    PlayRules.OnError.Skip -> {
+                        Playing.note.value = if (causes.any { it is PlayLimitReached }) "Play limit reached" else "Couldn't play this track"
+                        if (player.hasNextMediaItem()) { player.seekToNextMediaItem(); player.prepare(); player.play() }
+                    }
+                }
             }
         })
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)

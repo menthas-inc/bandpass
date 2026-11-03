@@ -156,7 +156,7 @@ fun AlbumScreen(
                     if (r.label.isNotEmpty()) Text(r.label, style = t("secondary"), color = Tide.textMuted)
                     val year = if (r.releaseDate > 0) Calendar.getInstance().apply { time = Date(r.releaseDate * 1000) }.get(Calendar.YEAR).toString() + " · " else ""
                     val minutes = (r.tracks.sumOf { it.duration } / 60).toInt()
-                    Text("$year${r.tracks.size} tracks · $minutes min", style = t("secondary"), color = Tide.textMuted)
+                    Text("$year${if (r.tracks.size == 1) "1 track" else "${r.tracks.size} tracks"} · $minutes min", style = t("secondary"), color = Tide.textMuted)
                 }
             }
             Row(pad.padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -187,7 +187,8 @@ fun AlbumScreen(
                 }
                 Text(if (tr.duration > 0) "%d:%02d".format((tr.duration / 60).toInt(), (tr.duration % 60).toInt()) else "–", style = t("time"), color = Tide.textMuted)
                 if (s.startingTrack == tr.id) Text("…", style = t("time"), color = Tide.accent, modifier = Modifier.semantics { contentDescription = "Starting" })
-                trackHeart(tr.id, tr.title)
+                // "Glizzy, track" beside the album's "Glizzy, album": a one-track album has two hearts with one title (S4).
+                trackHeart(tr.id, "${tr.title}, track")
                 IconAction(R.drawable.ic_playlist_add, "Add ${tr.title} to a playlist", { onAddTrack(tr.id) }, enabled = tr.streamable)
             }
         }

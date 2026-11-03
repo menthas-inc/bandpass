@@ -19,6 +19,14 @@ class PlayRulesTest {
         assertEquals(setOf("t5"), PlayRules.heardKeys(ref.copy(type = "t", tralbumId = 5)))
     }
 
+    // S3, 2026-11-03: paused, the queue ran through every track, retrying and skipping each.
+    @Test fun aFailedTrackIsRetriedOnceThenSkippedButAPauseHoldsTheQueue() {
+        assertEquals(PlayRules.OnError.Retry, PlayRules.onError(listOf(java.io.IOException("x")), retried = false))
+        assertEquals(PlayRules.OnError.Skip, PlayRules.onError(listOf(java.io.IOException("x")), retried = true))
+        assertEquals(PlayRules.OnError.Skip, PlayRules.onError(listOf(PlayLimitReached()), retried = false))
+        assertEquals(PlayRules.OnError.Hold, PlayRules.onError(listOf(RuntimeException("source"), CallsPaused()), retried = false))
+    }
+
     @Test fun theLimitCountsAtStartAndOnlyWhenThereIsOne() {
         assertTrue(PlayRules.mayPlay(limit = 0, plays = 99))
         assertTrue(PlayRules.mayPlay(limit = 3, plays = 2))

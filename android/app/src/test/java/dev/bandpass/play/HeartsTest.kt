@@ -42,7 +42,8 @@ class HeartsTest {
         val hearts = Hearts(db, fanId = { 1 })
         val a = async(kotlinx.coroutines.Dispatchers.Default) { hearts.toggle(call, item) }
         val b = async(kotlinx.coroutines.Dispatchers.Default) { hearts.toggle(call, item) }
-        hearts.state("t5").first { it is Hearts.State.Pending }
+        // Both presses land while the first is in flight: one returns at once, seeing it pending (the gate opening first made this flaky).
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { while (!a.isCompleted && !b.isCompleted) kotlinx.coroutines.delay(1) }
         gate.complete(Unit); a.await(); b.await()
         assertEquals(1, sent)
     }

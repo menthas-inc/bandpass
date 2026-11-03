@@ -17,6 +17,16 @@ Newest first. One block per `/usability-test` run.
 - 003 background row (2026-09-08): the queue's job row in the rail while a long Rebuild's buyer lists come in; whether the label and the 2 px progress read at a glance and stay quiet when idle.
 - 004 S8 (play from the sidebar, 2026-09-08): the person's own pass (the driver's pass is in run 1's follow-up below).
 
+## 2026-11-03 · 018 S3 and S4 on the phone (lead, scripted over wireless adb)
+
+Driven through the accessibility tree, so what reads well or badly to a person is still the person's to say. S3 in Bandpass debug, S4 in Bandpass.
+
+- **S3 Bandcamp says slow down — friction, fixed.** "Pretend Bandcamp said 429" set "Paused until 17:33"; the feed, My collection and Following each said "Paused by Bandcamp's limit until 17:33" over their data; Reset cleared it and a refresh ran (24 calls, all 200). **Fixed:** Next while paused ran the queue through every track, retrying and skipping each (the player had reached track 8), and each skipped track counted as a free play. Now a refusal while paused holds the queue on its track with "Paused by Bandcamp's limit", play resumes it after the pause, and a play counts once its track sounds (`PlayRules.onError`, `CallsPaused`, red first). No Bandcamp call left the app while paused.
+- **S4 Dig one artist — pass, two small fixes.** Feed → album → artist (Ploy, 14 releases); "Bought by fans you follow" showed "Reading k of n" with Stop and took about 30 s at the background pace; a release played from the grid; search "Dekmantel" → the label → a release → its artist link back to Ploy. Unheard only had nothing to narrow (all 14 unheard). Dekmantel has no artists row because Bandcamp lists no roster for it; the path back is through a release. **Fixed:** "1 tracks" → "1 track"; a one-track album's two hearts now speak "…, album" and "…, track" (red first).
+- **The feed under a finger:** filter presses over 1,563 stories, plain taps: 3.6% janky frames, 99th percentile 20 ms, after ranking moved off the main thread (5.7% and 30 ms before). The lag worth fixing is data: the debug app had release and buyer details for 50 of 1,363 stories, because the background job reads 150 calls a run and runs every few hours.
+- An unexplained "Couldn't update your wishlist" in Bandpass debug while paused (refused, no call); a scripted tap is the likely cause. The wishlist's 48th item was the person's own.
+- `HeartsTest.twoPressesAtOnceMakeOneCall` was flaky (the gate could open before the second press arrived); the test now waits for one press to return first.
+
 ## 2026-11-03 · 018 logging in to the debug build (the person), and A2 on the phone (lead)
 
 - **Fixed:** after the person logged in, the login screen stayed on Bandcamp's Discover page instead of closing. The login check reloads the parked page; when that page had closed for idling, `Engine.reload()` loaded it twice, the first load's finish let the check's call into a page about to be replaced, the call timed out (`status=0`, 15 s), and the pacer's backoff then failed every later check at once. `reload()` now loads a closed page once; `EngineTest.aReloadAfterThePageClosedStillAnswers` was red on the phone first. The release app had the same path.
