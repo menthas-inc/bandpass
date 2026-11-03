@@ -253,6 +253,7 @@ private fun App() {
         val p = settings.prefs.first()
         FeedSchedule.apply(context, p.background)
         if (System.currentTimeMillis() - p.refreshedAt > 5 * 60_000L) refresh(pressed = false)
+        dev.bandpass.work.Backfill.start(context)
     }
 
     // Play all's appending job: any other play replaces the queue, so it stops appending.

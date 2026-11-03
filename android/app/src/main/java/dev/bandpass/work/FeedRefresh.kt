@@ -18,6 +18,8 @@ import dev.bandpass.data.Mine
 import dev.bandpass.data.RefreshResult
 import dev.bandpass.session.Session
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 /** AC-8: the feed refreshed on the phone's schedule, with a network (the spike: without one the web view loads nothing). */
 object FeedSchedule {
@@ -53,5 +55,24 @@ class FeedRefreshWorker(context: Context, params: WorkerParameters) : CoroutineW
         val r = refreshFeed(applicationContext, Bandpass.background(applicationContext))
         // A refusal is the pacer's to wait out; only a lost network is worth WorkManager's retry.
         return if (r.failure == Failure.Network) Result.retry() else Result.success()
+    }
+}
+
+/**
+ * Every held story's details read in the background while Bandpass is open or playing, at the background pace and within
+ * the pacer's caps, so no feed order or filter waits on Bandcamp (the person, 2026-11-03). Off with background refresh.
+ */
+object Backfill {
+    private var job: kotlinx.coroutines.Job? = null
+
+    @Synchronized fun start(context: Context) {
+        if (job?.isActive == true) return
+        val app = context.applicationContext
+        job = Bandpass.scope.launch {
+            if (!Bandpass.settings(app).prefs.first().background) return@launch
+            val left = Bandpass.db(app).feed().unenriched(1).size
+            val f = FeedStore(Bandpass.db(app)).backfill(Bandpass.background(app))
+            android.util.Log.i("Bandpass", "backfill ended failure=$f missing-at-start=$left")
+        }
     }
 }

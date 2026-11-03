@@ -13,6 +13,8 @@ import dev.bandpass.session.Session
 
 /** The app's one graph: the database, the engine and the pacer every Bandcamp call goes through (AC-32). */
 object Bandpass {
+    /** Work that outlives a screen: the backfill. */
+    val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
     @Volatile private var pacer: Pacer? = null
     @Volatile private var hearts: Hearts? = null
 

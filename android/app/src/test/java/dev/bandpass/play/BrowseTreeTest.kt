@@ -43,9 +43,9 @@ class BrowseTreeTest {
     }
 
     @Test fun aReleaseOpensToPlayableTracksThatKnowWhereTheyCameFrom() = runTest {
-        val release = library.children("owned", 0, 10).first()
+        val release = library.children("owned", 0, 10)[1]
         assertTrue(release.mediaMetadata.isBrowsable == true)
-        val tracks = library.children(release.mediaId, 0, 10)
+        val tracks = library.children(release.mediaId, 0, 10).drop(1) // after Play from here
         assertEquals(listOf(10L, 11L), tracks.map { PlaybackService.refOf(it)!!.trackId })
         assertTrue(tracks.all { it.mediaMetadata.isPlayable == true })
         // A press on one queues its siblings from there, with their words.
@@ -62,31 +62,42 @@ class BrowseTreeTest {
 
     // ---- The person's car feedback, 2026-11-03 ----
 
-    @Test fun theFeedOffersItsOtherOrdersFirstAndEachOpensTheFeedThatWay() = runTest {
+    @Test fun theFeedOffersPlayAllThenItsOtherOrdersAndEachOpensTheFeedThatWay() = runTest {
         val top = library.children("feed", 0, 5)
-        assertEquals(listOf("By fans you follow", "By supporters", "By release date"), top.take(3).map { it.mediaMetadata.title.toString() })
-        assertTrue(top.take(3).all { it.mediaMetadata.isBrowsable == true })
-        val bySupporters = library.children(top[1].mediaId, 0, 3)
-        assertEquals("Album 150", bySupporters.first().mediaMetadata.title.toString())
+        assertEquals(listOf("Play all", "By fans you follow", "By supporters", "By release date"), top.take(4).map { it.mediaMetadata.title.toString() })
+        assertTrue(top[0].mediaMetadata.isPlayable == true && top[0].mediaMetadata.isBrowsable == false)
+        assertTrue(top.drop(1).take(3).all { it.mediaMetadata.isBrowsable == true })
+        val bySupporters = library.children(top[2].mediaId, 0, 3)
+        assertEquals("Play all", bySupporters.first().mediaMetadata.title.toString())
+        assertEquals("Album 150", bySupporters[1].mediaMetadata.title.toString())
     }
 
-    @Test fun aReleaseBothOpensAndPlaysItsLeadTrackThenTheRestOfItsList() = runTest {
-        val r = library.children("owned", 0, 10)[1]
-        assertTrue(r.mediaMetadata.isBrowsable == true && r.mediaMetadata.isPlayable == true)
-        assertEquals(listOf(10L, 11L), library.children(r.mediaId, 0, 10).map { PlaybackService.refOf(it)!!.trackId })
-        val (queue, start) = library.queueFor(r.mediaId)!!
+    // The person, 2026-11-03: a row that plays on a tap can no longer open; the arrow opens the album, play has rows of its own.
+    @Test fun aReleaseOpensToPlayFromHereThenItsTracks() = runTest {
+        val r = library.children("owned", 0, 10)[2]
+        assertEquals("Album 2", r.mediaMetadata.title.toString())
+        assertTrue(r.mediaMetadata.isBrowsable == true && r.mediaMetadata.isPlayable == false)
+        val inside = library.children(r.mediaId, 0, 10)
+        assertEquals("Play from here", inside.first().mediaMetadata.title.toString())
+        assertEquals(listOf(10L, 11L), inside.drop(1).map { PlaybackService.refOf(it)!!.trackId })
+        val (queue, start) = library.queueFor(inside.first().mediaId)!!
         assertEquals(0, start)
         assertEquals(listOf(2000L, 3000L), queue.map { PlaybackService.refOf(it)!!.trackId })
         assertEquals("Album 2", queue.first().mediaMetadata.title.toString())
-        // In a car order, the queue follows that order.
-        val first = library.children("feed:Supporters", 0, 1).single()
-        assertEquals(150_000L, PlaybackService.refOf(library.queueFor(first.mediaId)!!.first.first())!!.trackId)
+    }
+
+    @Test fun playAllPlaysTheListFromTheTopInItsOrder() = runTest {
+        val all = library.children("feed:Supporters", 0, 1).single()
+        assertEquals(150_000L, PlaybackService.refOf(library.queueFor(all.mediaId)!!.first.first())!!.trackId)
+        assertEquals(listOf(1000L, 2000L, 3000L), library.queueFor(library.children("owned", 0, 1).single().mediaId)!!.first.map { PlaybackService.refOf(it)!!.trackId })
     }
 
     // On the head unit a release's play failed: naming its queue parsed "release:…" as a URL and threw.
-    @Test fun aReleasesPlayNamesItsQueueByItsList() = runTest {
+    @Test fun aQueueIsNamedByItsList() = runTest {
         assertEquals("Playing from your collection", library.sourceOf(library.children("owned", 0, 1).single().mediaId))
         assertEquals("Playing from your feed", library.sourceOf(library.children("feed:Supporters", 0, 1).single().mediaId))
+        val inside = library.children(library.children("owned", 0, 2)[1].mediaId, 0, 1).single()
+        assertEquals("Playing from your collection", library.sourceOf(inside.mediaId))
     }
 
     @Test fun anEmptyListBeingReadSaysSo() = runTest {

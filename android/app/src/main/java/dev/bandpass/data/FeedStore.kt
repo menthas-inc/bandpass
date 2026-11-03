@@ -25,6 +25,12 @@ class FeedStore(private val db: Db, private val clock: () -> Long = System::curr
     private val feed = db.feed()
     private val cache = db.cache()
 
+    /**
+     * Every held story's release and buyers, in the background, until none is missing or a refusal stops it (the person,
+     * 2026-11-03: every order and filter without a wait). No lock: a refresh runs beside it, and a claim keeps the two off the same story.
+     */
+    suspend fun backfill(call: Call): Failure? = enrich(call)
+
     suspend fun refresh(call: Call, fanId: Long, cap: Int = CAP): RefreshResult = locked {
         val budget = Budget(call, cap)
         val now = clock() / 1000
@@ -154,9 +160,10 @@ class FeedStore(private val db: Db, private val clock: () -> Long = System::curr
     /** Release details and buyers for items not read yet, newest first, until the budget or a refusal stops it. */
     private suspend fun enrich(call: Call): Failure? {
         while (true) {
-            val batch = feed.unenriched(10)
+            val batch = mutableListOf<FeedItem>()
+            for (i in feed.unenriched(40)) { if (batch.size == 10) break; if (claimed.add(i.key)) batch += i }
             if (batch.isEmpty()) return null
-            for (it in batch) {
+            try { for (it in batch) {
                 var ok = true
                 when (val release = Releases.fetch(call, it.type, it.itemId, it.bandId)) {
                     is Got.Ok -> when (val r = Releases.parse(release.value)) {
@@ -171,7 +178,7 @@ class FeedStore(private val db: Db, private val clock: () -> Long = System::curr
                 }
                 // A 404 is final; anything else is tried again on later runs, three times in all (the extension's rule).
                 if (ok) feed.markEnriched(it.key) else feed.failedEnrich(it.key, MOST_TRIES)
-            }
+            } } finally { batch.forEach { claimed.remove(it.key) } }
         }
     }
 
@@ -208,6 +215,8 @@ class FeedStore(private val db: Db, private val clock: () -> Long = System::curr
         private val json = Json
         /** One refresh at a time, whoever starts it (the worker, an open). */
         private val lock = Mutex()
+        /** Stories a refresh or the backfill is reading right now. */
+        private val claimed: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
         fun storyKey(s: Story) = "${s.key}:${s.date}:${s.kind}"
     }
 }

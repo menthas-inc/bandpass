@@ -28,6 +28,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Why:** Slice C of `docs/specs/018-android-app/`; the person asked for the logo on the app, the lock screen player, the notification and the car (2026-11-02).
 **Design system impact:** To draw: the launcher icon as drawn here (the designer may want a different ground than Ink), the sheet's and Playlists tab's states, and the playlist page, which Tide has no frame for. `Tide.mark` is a new colour constant for the mark only, from BRAND.md, not in `tokens.json`.
 
+### 2026-11-03 · The car's lists: Play all, Play from here, and the feed's orders as folders
+**Surface:** Android Auto (`android/app/src/main/java/dev/bandpass/play/Library.kt`)
+**Was:** Feed, Wishlist and Owned listed releases that opened to their tracks; nothing played a list, and the feed had only the phone's order.
+**Is:** Feed, Wishlist and Owned start with "Play all" (lead tracks down the list). A release opens to "Play from here" (its lead track, then the next releases') above its tracks. The Feed tab has three folders under Play all, By fans you follow, By supporters, By release date, each the feed in that order with the phone's range and filters. Owned and Wishlist read themselves when opened, "Reading your collection…" meanwhile.
+**Why:** The person on the head unit, 2026-11-03: no play on the feed, no sorting, empty Owned and Wishlist. Android Auto lets a row either open or play, so a play button on the row cost the arrow; play got rows of its own instead.
+**Design system impact:** none; Android Auto draws these lists.
+
 ### 2026-11-02 · The Android feed opens on the last seven days
 **Surface:** Android app, the feed (`android/app/src/main/java/dev/bandpass/feed/Ranking.kt`)
 **Was:** the default range was All, everything held (the 2026-11-01 entry below).

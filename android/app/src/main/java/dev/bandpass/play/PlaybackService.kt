@@ -121,6 +121,7 @@ class PlaybackService : MediaLibraryService() {
         })
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         session = MediaLibrarySession.Builder(this, player, Callback()).setSessionActivity(open).build()
+        dev.bandpass.work.Backfill.start(this)
 
         // Heard at three seconds of play, with its release (AC-25).
         scope.launch {

@@ -11,6 +11,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import kotlinx.coroutines.async
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -29,7 +30,7 @@ class FeedRefreshTest {
     private data class S(val type: String, val id: Long, val date: Long, val kind: String = "nr", val fan: Long = 0)
     /** Bandcamp's feed, newest first. */
     private var server = mutableListOf<S>()
-    private val calls = mutableListOf<String>()
+    private val calls: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
     private var failPage: Int? = null
     private var releaseStatus = 200
     private var pages = 0
@@ -130,6 +131,40 @@ class FeedRefreshTest {
         assertEquals(Failure.RateLimited, r.failure)
         assertEquals(20, keys().size)
         assertEquals(1, db.feed().runs().size)
+    }
+
+    // ---- Backfill: every held story's details in the background (the person, 2026-11-03) ----
+
+    @Test fun aBackfillReadsEveryMissingDetailPastARunsCap() = runTest {
+        server = (1..120L).map { S("a", it, now - it) }.toMutableList()
+        store.refresh(call, fanId = 1) // 120 new items, 150 calls: the run's cap leaves most unread
+        assertTrue(db.feed().unenriched(500).isNotEmpty())
+        calls.clear()
+        assertEquals(null, store.backfill(call))
+        assertTrue(db.feed().unenriched(500).isEmpty())
+        assertEquals(releaseCalls(), buyerCalls())
+    }
+
+    @Test fun aBackfillStopsAtARefusalAndKeepsWhatLanded() = runTest {
+        server = (1..20L).map { S("a", it, now - it) }.toMutableList()
+        store.refresh(call, fanId = 1, cap = 4)
+        val before = db.feed().unenriched(500).size
+        var n = 0
+        val refusing: Call = { r -> if (++n > 6) Got.Fail(Failure.RateLimited) else call(r) }
+        assertEquals(Failure.RateLimited, store.backfill(refusing))
+        assertEquals(before - 3, db.feed().unenriched(500).size) // six calls: three stories, release and buyers each
+    }
+
+    @Test fun twoReadersNeverReadTheSameStoryTwice() = runTest {
+        server = (1..30L).map { S("a", it, now - it) }.toMutableList()
+        store.refresh(call, fanId = 1, cap = 1)
+        calls.clear()
+        val slow: Call = { r -> kotlinx.coroutines.delay(1); call(r) }
+        val a = async(kotlinx.coroutines.Dispatchers.Default) { FeedStore(db).backfill(slow) }
+        val b = async(kotlinx.coroutines.Dispatchers.Default) { FeedStore(db).backfill(slow) }
+        a.await(); b.await()
+        assertTrue(db.feed().unenriched(500).isEmpty())
+        assertEquals(db.feed().count(), releaseCalls()) // each held story read once, by one reader or the other
     }
 
     @Test fun aFailedEnrichmentIsTriedAgainAndGivenUpAfterThree() = runTest {
