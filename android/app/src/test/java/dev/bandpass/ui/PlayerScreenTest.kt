@@ -2,7 +2,9 @@ package dev.bandpass.ui
 
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -58,6 +60,14 @@ class PlayerScreenTest {
         compose.onNodeWithContentDescription("Next").performClick()
         compose.onNodeWithContentDescription("Previous").performClick()
         assertEquals(listOf("next", "previous"), pressed)
+    }
+
+    // The person, 2026-11-03: as large as the screen allows, with a small margin.
+    @Test fun theCoverFillsTheWidthBarASmallMargin() {
+        compose.setContent { PlayerScreen(state(), {}, {}, {}, {}, {}, {}, {}, {}) }
+        val cover = compose.onNodeWithTag("cover", useUnmergedTree = true).getBoundsInRoot()
+        assertEquals(12f, cover.left.value, 1f)
+        assertEquals(387f, (cover.right - cover.left).value, 1f) // 411 less 12 on each side
     }
 
     @Test fun theRingShowsOnlyWhileAPressWaits() {

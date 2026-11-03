@@ -28,6 +28,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Why:** Slice C of `docs/specs/018-android-app/`; the person asked for the logo on the app, the lock screen player, the notification and the car (2026-11-02).
 **Design system impact:** To draw: the launcher icon as drawn here (the designer may want a different ground than Ink), the sheet's and Playlists tab's states, and the playlist page, which Tide has no frame for. `Tide.mark` is a new colour constant for the mark only, from BRAND.md, not in `tokens.json`.
 
+### 2026-11-03 · The player's cover fills the screen's width
+**Surface:** Android app, the player (`ui/Player.kt`)
+**Was:** A 250 dp cover (the `artPlayer` token), Tide's frame 02.
+**Is:** The cover takes the screen's width less 12 dp each side, past the player's 24 dp margin, and never more than the height above the controls.
+**Why:** The person, 2026-11-03.
+**Design system impact:** `size.artPlayer` no longer sizes the player; frame 02 wants redrawing with the larger cover.
+
 ### 2026-11-03 · The mini player skips both ways; the story line's gap
 **Surface:** Android app, the mini player (`ui/Player.kt`) and feed rows (`ui/Feed.kt`)
 **Was:** The mini player had the heart and play/pause only; the feed's supporter count sat on the last avatar, since the avatars' overlap also pulled the text in.

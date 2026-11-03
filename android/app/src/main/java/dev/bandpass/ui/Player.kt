@@ -9,6 +9,7 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -36,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -80,9 +83,13 @@ fun PlayerScreen(
         }
         // Swipe down on the upper half collapses the player, as the chevron and back do (AC-20).
         var pull by remember { mutableFloatStateOf(0f) }
-        Box(Modifier.weight(1f).fillMaxWidth().pointerInput(Unit) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().pointerInput(Unit) {
             detectVerticalDragGestures(onDragEnd = { if (pull > 120.dp.toPx()) onCollapse(); pull = 0f }) { c, d -> c.consume(); pull += d }
-        }, contentAlignment = Alignment.Center) { Art(TrackRef.artUrl(ref.artId, 10), "card", sz("artPlayer")) }
+        }, contentAlignment = Alignment.Center) {
+            // As large as the screen allows: 12 dp from its edges, past the player's own margin, and never taller than the room above the controls (the person, 2026-11-03).
+            val side = minOf(maxWidth + (sz("playerPad") - 12.dp) * 2, maxHeight)
+            Art(TrackRef.artUrl(ref.artId, 10), "card", side, Modifier.requiredSize(side).testTag("cover"))
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 // What is playing: a release of one track, an album's featured track chosen for the person, or a track from inside an album (the person, 2026-11-03).
