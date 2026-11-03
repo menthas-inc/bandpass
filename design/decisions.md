@@ -28,6 +28,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Why:** Slice C of `docs/specs/018-android-app/`; the person asked for the logo on the app, the lock screen player, the notification and the car (2026-11-02).
 **Design system impact:** To draw: the launcher icon as drawn here (the designer may want a different ground than Ink), the sheet's and Playlists tab's states, and the playlist page, which Tide has no frame for. `Tide.mark` is a new colour constant for the mark only, from BRAND.md, not in `tokens.json`.
 
+### 2026-11-03 · The mini player scrubs
+**Surface:** Android app, the mini player (`ui/Player.kt`)
+**Was:** A 2 dp progress line along its bottom edge.
+**Is:** A second row: the elapsed time, a 4 dp bar with a 12 dp thumb at a full 48 dp touch height, the track's length. It seeks by tap, drag and TalkBack as the player's scrubber does (one shared `Seekable`). Lists leave 48 dp more room at their ends and messages sit above it.
+**Why:** The person, 2026-11-03.
+**Design system impact:** The mini player is 108 dp tall, not `size.miniPlayer`'s 60; the token still sizes its top row. A straight scrubber joins the player's wavy one.
+
 ### 2026-11-03 · The player's cover fills the screen's width
 **Surface:** Android app, the player (`ui/Player.kt`)
 **Was:** A 250 dp cover (the `artPlayer` token), Tide's frame 02.

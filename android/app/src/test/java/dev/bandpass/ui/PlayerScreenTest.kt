@@ -57,6 +57,16 @@ class PlayerScreenTest {
     }
 
     // The person, 2026-11-03: skip from the lists themselves.
+    // The person, 2026-11-03: scrub without opening the player.
+    @Test fun theMiniPlayerSeeksAndShowsItsTimes() {
+        val sought = mutableListOf<Long>()
+        compose.setContent { MiniPlayer(state(), heart = {}, onExpand = {}, onPlayPause = {}, onSeek = { sought += it }) }
+        compose.onNodeWithText("1:00").assertIsDisplayed()
+        compose.onNodeWithText("4:00").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Position").performSemanticsAction(SemanticsActions.SetProgress) { it(0.5f) }
+        assertEquals(listOf(120_000L), sought)
+    }
+
     @Test fun theMiniPlayerSkipsBothWays() {
         val pressed = mutableListOf<String>()
         compose.setContent { MiniPlayer(state(), heart = {}, onExpand = {}, onPlayPause = {}, onPrevious = { pressed += "previous" }, onNext = { pressed += "next" }) }

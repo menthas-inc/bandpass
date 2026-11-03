@@ -59,7 +59,7 @@ internal val pad = Modifier.padding(horizontal = sz("screenPad"))
 
 /** Room under the floating mini player and the navigation bar, so the last row is never covered. */
 @Composable
-internal fun bottomRoom() = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + sz("miniPlayer") + 24.dp)
+internal fun bottomRoom() = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + sz("miniPlayer") + sz("minTouch") + 24.dp) // the bar and its scrubber
 
 // ---- Home (frame 01) ----
 

@@ -1,5 +1,6 @@
 package dev.bandpass.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -37,6 +38,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -110,20 +113,8 @@ fun PlayerScreen(
             Text("Retry", style = t("secondary"), color = Tide.accent, modifier = Modifier.defaultMinSize(minHeight = sz("minTouch")).clickable(role = Role.Button, onClick = onRetry).padding(8.dp))
         }
         // Material's own wavy progress as the scrubber; it seeks like a slider, for a finger and for TalkBack (AC-21).
-        val fraction = if (s.durationMs > 0) (s.positionMs.toFloat() / s.durationMs).coerceIn(0f, 1f) else 0f
-        var drag by remember { mutableFloatStateOf(-1f) }
-        Box(Modifier.fillMaxWidth().height(sz("minTouch"))
-            .semantics {
-                contentDescription = "Position"
-                stateDescription = "${time(s.positionMs)} of ${time(s.durationMs)}"
-                progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
-                setProgress { v -> onSeek((v.coerceIn(0f, 1f) * s.durationMs).toLong()); true }
-            }
-            .pointerInput(s.durationMs) { detectTapGestures { onSeek((it.x / size.width * s.durationMs).toLong()) } }
-            .pointerInput(s.durationMs) {
-                detectHorizontalDragGestures(onDragEnd = { if (drag >= 0) onSeek((drag * s.durationMs).toLong()); drag = -1f }) { c, _ -> drag = (c.position.x / size.width).coerceIn(0f, 1f) }
-            }, contentAlignment = Alignment.Center) {
-            LinearWavyProgressIndicator(progress = { if (drag >= 0) drag else fraction }, modifier = Modifier.fillMaxWidth(),
+        Seekable(s, onSeek, Modifier.fillMaxWidth()) { p ->
+            LinearWavyProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth(),
                 color = Tide.accent, trackColor = Tide.surfaceSelected, amplitude = { if (flat) 0f else 1f })
         }
         Row { Text(time(s.positionMs), style = t("time"), color = Tide.textMuted); Spacer(Modifier.weight(1f)); Text(time(s.durationMs), style = t("time"), color = Tide.textMuted) }
@@ -142,7 +133,7 @@ fun PlayerScreen(
 
 /** The floating mini player above every page (AC-20); a press anywhere but its controls opens the player. */
 @Composable
-fun MiniPlayer(s: PlayerState, heart: @Composable () -> Unit, onExpand: () -> Unit, onPlayPause: () -> Unit, modifier: Modifier = Modifier, onPrevious: () -> Unit = {}, onNext: () -> Unit = {}) {
+fun MiniPlayer(s: PlayerState, heart: @Composable () -> Unit, onExpand: () -> Unit, onPlayPause: () -> Unit, modifier: Modifier = Modifier, onPrevious: () -> Unit = {}, onNext: () -> Unit = {}, onSeek: (Long) -> Unit = {}) {
     val ref = s.ref ?: return
     Column(modifier.padding(horizontal = 12.dp).fillMaxWidth().clip(rad("row")).background(Tide.miniPlayer)) {
         Row(Modifier.defaultMinSize(minHeight = sz("miniPlayer")).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -160,9 +151,39 @@ fun MiniPlayer(s: PlayerState, heart: @Composable () -> Unit, onExpand: () -> Un
             PlayButton(s.playing, s.starting, ref.title, onPlayPause)
             IconAction(R.drawable.ic_next, "Next", onNext)
         }
-        val fraction = if (s.durationMs > 0) (s.positionMs.toFloat() / s.durationMs).coerceIn(0f, 1f) else 0f
-        Box(Modifier.fillMaxWidth().height(2.dp).background(Tide.surfaceSelected)) { Box(Modifier.fillMaxWidth(fraction).height(2.dp).background(Tide.accent)) }
+        // Scrub from any list (the person, 2026-11-03): the times either side, the bar a full 48 dp to touch.
+        Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(time(s.positionMs), style = t("time"), color = Tide.textMuted)
+            Seekable(s, onSeek, Modifier.weight(1f).padding(horizontal = 10.dp)) { p ->
+                Canvas(Modifier.fillMaxWidth().height(14.dp)) {
+                    val y = size.height / 2
+                    val x = size.width * p
+                    drawLine(Tide.surfaceSelected, Offset(0f, y), Offset(size.width, y), 4.dp.toPx(), StrokeCap.Round)
+                    drawLine(Tide.accent, Offset(0f, y), Offset(x, y), 4.dp.toPx(), StrokeCap.Round)
+                    drawCircle(Tide.accent, 6.dp.toPx(), Offset(x, y))
+                }
+            }
+            Text(time(s.durationMs), style = t("time"), color = Tide.textMuted)
+        }
     }
+}
+
+/** Seeks like a slider, by a tap, a drag or TalkBack's set-progress, at the full 48 dp height; [bar] draws it at the given fraction. */
+@Composable
+private fun Seekable(s: PlayerState, onSeek: (Long) -> Unit, modifier: Modifier, bar: @Composable (Float) -> Unit) {
+    val fraction = if (s.durationMs > 0) (s.positionMs.toFloat() / s.durationMs).coerceIn(0f, 1f) else 0f
+    var drag by remember { mutableFloatStateOf(-1f) }
+    Box(modifier.height(sz("minTouch"))
+        .semantics {
+            contentDescription = "Position"
+            stateDescription = "${time(s.positionMs)} of ${time(s.durationMs)}"
+            progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
+            setProgress { v -> onSeek((v.coerceIn(0f, 1f) * s.durationMs).toLong()); true }
+        }
+        .pointerInput(s.durationMs) { detectTapGestures { onSeek((it.x / size.width * s.durationMs).toLong()) } }
+        .pointerInput(s.durationMs) {
+            detectHorizontalDragGestures(onDragEnd = { if (drag >= 0) onSeek((drag * s.durationMs).toLong()); drag = -1f }) { c, _ -> drag = (c.position.x / size.width).coerceIn(0f, 1f) }
+        }, contentAlignment = Alignment.Center) { bar(if (drag >= 0) drag else fraction) }
 }
 
 /** The queue (undesigned; feature spec item 13): reorder by dragging the handle, or by TalkBack's move actions. */

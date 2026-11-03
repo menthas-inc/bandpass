@@ -672,7 +672,7 @@ private fun App() {
         if (player?.ref != null && !expanded && !queueOpen && session != Session.State.Lapsed) {
             MiniPlayer(player, heart = heartOf("t${player.ref.trackId}", "t", player.ref.trackId, player.ref.bandId, player.ref.title),
                 onExpand = { expanded = true }, onPlayPause = { controller?.run { if (isPlaying) pause() else play() } },
-                onPrevious = { controller?.seekToPrevious() }, onNext = { controller?.seekToNext() },
+                onPrevious = { controller?.seekToPrevious() }, onNext = { controller?.seekToNext() }, onSeek = { controller?.seekTo(it) },
                 modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 8.dp))
         }
         val nowHolding by remember(player?.ref?.trackId) { playlists.holding(listOfNotNull(player?.ref?.trackId)) }.collectAsState(emptyMap())
@@ -708,6 +708,6 @@ private fun App() {
             val holding by remember(refs) { playlists.holding(refs.map { it.trackId }) }.collectAsState(emptyMap())
             PlaylistSheet(what, allPlaylists, holding, refs.size, onToggle = { togglePlaylist(it, refs) }, onCreate = { createPlaylist(it, refs) }, onDismiss = { adding = null }, snackbar = snackbar)
         }
-        Notices(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 80.dp))
+        Notices(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 128.dp))
     }
 }
