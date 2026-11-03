@@ -46,9 +46,7 @@ class LibrarySources(private val context: Context) : Library.Sources {
     suspend fun read(tab: String) {
         try {
             val call = Bandpass.press(context)
-            val fan = (Session.current.value as? Session.State.In)?.fanId
-                ?: (dev.bandpass.bandcamp.Summary.fetch(call) as? Got.Ok)?.value?.fanId?.also(Session::loggedIn)
-                ?: return
+            val fan = dev.bandpass.session.Who.fanId(call) ?: return
             val f = CollectionStore(db).read(call, if (tab == "owned") Collections.Kind.Owned else Collections.Kind.Wishlist, fan)
             if (f == dev.bandpass.bandcamp.Failure.LoggedOut) Session.lapsed()
         } finally { running.remove(tab) }

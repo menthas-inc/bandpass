@@ -28,6 +28,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Why:** Slice C of `docs/specs/018-android-app/`; the person asked for the logo on the app, the lock screen player, the notification and the car (2026-11-02).
 **Design system impact:** To draw: the launcher icon as drawn here (the designer may want a different ground than Ink), the sheet's and Playlists tab's states, and the playlist page, which Tide has no frame for. `Tide.mark` is a new colour constant for the mark only, from BRAND.md, not in `tokens.json`.
 
+### 2026-11-03 · The player's playlist buttons, redrawn
+**Surface:** Android app, the player (`ui/Playlists.kt` `PlayerPlaylists`)
+**Was:** Left-aligned 14 sp names in pills of uneven look; ••• a bare icon.
+**Is:** Three equal pills at 56 dp, the name centred in 16 sp medium; not added: a hairline outline on surface 1; added: rose with a check, the fill eased over 180 ms (a cut with animations off). ••• is a round button of the same height. With no playlist, one centred "Add to playlist" pill.
+**Why:** The person, 2026-11-03: "looks janky".
+**Design system impact:** none to tokens; the outlined pill is the chips' outline at the playlist button's size.
+
 ### 2026-11-03 · Names are links on the phone
 **Surface:** Android app: the player, feed rows, My collection, a label's releases, search tracks, a playlist's tracks (`ui/Common.kt` `NameLink`)
 **Was:** Only the album page's artist was a link; the player drew "artist · album" as one muted line.

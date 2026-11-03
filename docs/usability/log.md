@@ -17,6 +17,10 @@ Newest first. One block per `/usability-test` run.
 - 003 background row (2026-09-08): the queue's job row in the rail while a long Rebuild's buyer lists come in; whether the label and the 2 px progress read at a glance and stay quiet when idle.
 - 004 S8 (play from the sidebar, 2026-09-08): the person's own pass (the driver's pass is in run 1's follow-up below).
 
+## 2026-11-03 · Following empty (the person), fixed
+
+- The Following page showed nothing. Only a feed refresh learned the person's fan id, and an open skips the refresh when the feed is under five minutes old, so after a fresh start Following, My collection, a feed range walk, Rebuild and Load did nothing and said nothing. `Who.fanId` now asks Bandcamp once (the collection summary) when the session is not known yet, and a page that still cannot learn it says why (`WhoTest`, red first).
+
 ## 2026-11-03 · 018 S2 and voice (the person)
 
 - **S2 Heart here, see it there — pass** (the person's word).

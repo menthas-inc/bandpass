@@ -2,6 +2,8 @@ package dev.bandpass.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -307,22 +309,33 @@ data class PlayerSlot(val name: String, val holds: Boolean)
 
 @Composable
 internal fun PlayerPlaylists(slots: List<PlayerSlot>, onSlot: (Int) -> Unit, onMore: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    // Equal pills at Tide's 56 dp, the name centred in the medium weight; a track in the playlist fills it rose with a check (frames 02, 03).
+    val label = t("body").copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    val flat = animationsOff()
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         slots.take(3).forEachIndexed { i, s ->
+            val fill by androidx.compose.animation.animateColorAsState(if (s.holds) Tide.accent else Tide.surface1, if (flat) androidx.compose.animation.core.snap() else androidx.compose.animation.core.tween(180), label = "fill")
             // The visible name is the label, as Voice Access reads it; the state says whether the track is in it (UX review).
-            Row(Modifier.weight(1f).padding(end = 8.dp).defaultMinSize(minHeight = sz("playlistButton")).clip(rad("pill"))
-                .background(if (s.holds) Tide.accent else Tide.surface1).clickable(role = Role.Switch) { onSlot(i) }
+            Row(Modifier.weight(1f).defaultMinSize(minHeight = sz("playlistButton")).clip(rad("pill")).background(fill)
+                .then(if (s.holds) Modifier else Modifier.border(1.dp, Tide.outline, rad("pill")))
+                .clickable(role = Role.Switch) { onSlot(i) }
                 .semantics(mergeDescendants = true) { stateDescription = if (s.holds) "In this playlist" else "Not in this playlist" }
-                .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (s.holds) Icon(painterResource(R.drawable.ic_check), null, tint = Tide.onAccent, modifier = Modifier.size(18.dp).padding(end = 4.dp))
-                Text(s.name, style = t("secondary"), color = if (s.holds) Tide.onAccent else Tide.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                .padding(horizontal = 14.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                if (s.holds) Icon(painterResource(R.drawable.ic_check), null, tint = Tide.onAccent, modifier = Modifier.padding(end = 6.dp).size(18.dp))
+                Text(s.name, style = label, color = if (s.holds) Tide.onAccent else Tide.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        if (slots.isEmpty()) Row(Modifier.weight(1f).defaultMinSize(minHeight = sz("playlistButton")).clip(rad("pill")).background(Tide.surface1).clickable(role = Role.Button, onClick = onMore)
-            .padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(painterResource(R.drawable.ic_playlist_add), null, tint = Tide.text)
-            Text("Add to playlist", style = t("secondary"), modifier = Modifier.padding(start = 8.dp))
+        if (slots.isEmpty()) Row(Modifier.weight(1f).defaultMinSize(minHeight = sz("playlistButton")).clip(rad("pill")).background(Tide.surface1)
+            .border(1.dp, Tide.outline, rad("pill")).clickable(role = Role.Button, onClick = onMore).padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ic_playlist_add), null, tint = Tide.text, modifier = Modifier.size(20.dp))
+            Text("Add to playlist", style = label, color = Tide.text, modifier = Modifier.padding(start = 8.dp))
         }
-        else IconAction(R.drawable.ic_more, "More playlists", onMore)
+        // ••• the same height as the pills, round, for the rest of the playlists.
+        else Box(Modifier.size(sz("playlistButton")).clip(androidx.compose.foundation.shape.CircleShape).background(Tide.surface1)
+            .border(1.dp, Tide.outline, androidx.compose.foundation.shape.CircleShape)
+            .clickable(role = Role.Button, onClick = onMore).semantics { contentDescription = "More playlists" }, contentAlignment = Alignment.Center) {
+            Icon(painterResource(R.drawable.ic_more), null, tint = Tide.text)
+        }
     }
 }

@@ -106,6 +106,7 @@ import java.io.IOException
 import dev.bandpass.session.LoginActivity
 import dev.bandpass.session.LoginRules
 import dev.bandpass.session.Session
+import dev.bandpass.session.Who
 import dev.bandpass.ui.AdminScreen
 import dev.bandpass.ui.AdminState
 import dev.bandpass.ui.AlbumScreen
@@ -359,7 +360,7 @@ private fun App() {
                     view = withContext(Dispatchers.Default) { FeedModel.view(items, runs, selection, facts.copy(playing = playingKey)) }
                 }
                 val rows = view.entries.filterIsInstance<FeedEntry.Row>().map { it.item }
-                fun fanId() = (Session.current.value as? Session.State.In)?.fanId
+                suspend fun fanId() = Who.fanId(Bandpass.press(context))
                 FeedScreen(
                     FeedState(view, FeedModel.age(prefs.refreshedAt, System.currentTimeMillis()), feedStatus, selection,
                         fanNames = fans.associate { it.fanId to it.name }, fanImages = fans.associate { it.fanId to it.imageId }, walk = walk),
@@ -370,16 +371,15 @@ private fun App() {
                         val next = f(selection)
                         scope.launch { settings.selection(next) }
                         // A range reaching past what is held walks back at the background pace (AC-10); the store says when it is held already.
-                        val fan = fanId()
-                        if (fan != null && next.range != selection.range && next.range != Range.All) startWalk { p ->
+                        if (next.range != selection.range && next.range != Range.All) startWalk { p ->
+                            val fan = fanId() ?: return@startWalk RefreshResult()
                             FeedStore(db).reach(Bandpass.background(context), fan, System.currentTimeMillis() / 1000 - next.range.seconds, progress = p)
                         }
                     },
                     onRebuild = {
-                        val fan = fanId() ?: return@FeedScreen
                         val now = System.currentTimeMillis() / 1000
                         val floor = if (selection.range == Range.All) runs.lastOrNull()?.oldest ?: (now - 30 * 86_400L) else now - selection.range.seconds
-                        startWalk { p -> FeedStore(db).rebuild(Bandpass.background(context), fan, floor, progress = p) }
+                        startWalk { p -> val fan = fanId() ?: return@startWalk RefreshResult(); FeedStore(db).rebuild(Bandpass.background(context), fan, floor, progress = p) }
                     },
                     onStop = { walkJob?.cancel() },
                     onOpen = { e -> nav.navigate("album/${e.item.type}/${e.item.itemId}/${e.item.bandId}?track=${e.item.featuredTrackId}") },
@@ -423,9 +423,10 @@ private fun App() {
                 var status by remember(tab) { mutableStateOf<Status>(Status.Ready) }
                 // Read when opened, never in the background (AC-16): whole the first time, then newest back.
                 fun load() {
-                    val fan = (Session.current.value as? Session.State.In)?.fanId ?: return
                     readJob?.cancel()
                     readJob = local.launch {
+                        // Not knowing who the person is says so, rather than leaving the page empty (the person, 2026-11-03).
+                        val fan = Who.fanId(Bandpass.press(context)) ?: run { status = if (Session.current.value == Session.State.Lapsed) Status.Lapsed else Status.Failed; return@launch }
                         status = Status.Ready
                         try {
                             val f = CollectionStore(db).read(Bandpass.press(context), kind, fan) { n -> reading = Reading(n, maxOf(n, total)) }
@@ -607,7 +608,7 @@ private fun App() {
                 var slow by remember { mutableStateOf<Reading?>(null) }
                 var more by remember { mutableStateOf(0) }
                 suspend fun load() {
-                    val fan = (Session.current.value as? Session.State.In)?.fanId ?: return
+                    val fan = Who.fanId(Bandpass.press(context)) ?: run { status = if (Session.current.value == Session.State.Lapsed) Status.Lapsed else Status.Failed; return }
                     reading = true
                     status = statusOf(FollowingStore(db).read(Bandpass.press(context), fan))
                     reading = false
