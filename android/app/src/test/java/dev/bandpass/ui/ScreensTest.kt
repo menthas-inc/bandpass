@@ -41,7 +41,7 @@ class ScreensTest {
 
     @Test fun storyLinePutsFollowedFansFirstAndCounts() {
         val line = FeedModel.line(item("a1", 1, fans = "5,6,7,8,9,10,11", thumbs = "5:50,6:60,7:70", supporters = 7), following = setOf(6, 7, 9))
-        assertEquals("7 supporters · 3 you follow", line.text)
+        assertEquals("7 supporters\n3 you follow", line.text)
         assertTrue(line.avatars.first().contains("0000000060"))
         assertEquals("New release", FeedModel.line(item("a2", 1, kinds = "nr"), emptySet()).text)
     }

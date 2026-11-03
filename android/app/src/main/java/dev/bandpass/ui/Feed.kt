@@ -207,8 +207,8 @@ private fun FeedRowView(e: FeedEntry.Row, heart: @Composable (FeedEntry.Row) -> 
                     e.line.avatars.forEach { a -> Art(a, "chip", 18.dp) }
                 }
                 // The feed only knows album or track; the collection's lists also name subscriptions and packages.
-                Text(if (e.item.type == "a") "Album · " else "Track · ", style = t("caption"), color = Tide.textMuted)
-                Text(e.line.text, style = t("caption"), color = Tide.textMuted, maxLines = 2)
+                // One text, so the second line starts under the first, not after the kind.
+                Text((if (e.item.type == "a") "Album · " else "Track · ") + e.line.text, style = t("caption"), color = Tide.textMuted, maxLines = 2)
             }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {

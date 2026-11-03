@@ -17,7 +17,8 @@ data class StoryLine(val newRelease: Boolean, val avatars: List<String>, val sup
     // shortcut: buyer names are not kept, so the line counts instead of naming ("Mina Park and 6 others"); upgrade with a names column if the live pass misses them.
     val text: String get() = if (newRelease) "New release" else buildString {
         append(if (supporters == 1) "1 supporter" else "$supporters supporters")
-        if (youFollow > 0) append(" · $youFollow you follow")
+        // Its own line, rather than wrapping wherever the width falls (the person, 2026-11-03).
+        if (youFollow > 0) append("\n$youFollow you follow")
     }
 }
 
