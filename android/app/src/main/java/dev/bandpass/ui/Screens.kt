@@ -175,7 +175,7 @@ fun AlbumScreen(
             val playable = tr.streamable && !limited
             val caption = when { !tr.streamable -> if (r.preorder) "Preorder" else "Unavailable"; limited -> "Play limit reached"; else -> null }
             val playingRow = s.playingTrack == tr.id
-            Row(Modifier.fillMaxWidth().background(if (tr.id == s.highlight) Tide.accentTint else Tide.accentTint.copy(alpha = 0f))
+            Row(Modifier.fillMaxWidth().background(if (tr.id == s.highlight) Tide.accentTint else Tide.accentTint.copy(alpha = 0f)).playingRow(playingRow)
                 .clickable(enabled = playable, role = Role.Button) { onPlayTrack(tr.id) }
                 .semantics { if (!playable) stateDescription = caption ?: "" }
                 .defaultMinSize(minHeight = sz("trackRow")).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {

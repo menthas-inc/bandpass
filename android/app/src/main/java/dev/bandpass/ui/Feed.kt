@@ -196,7 +196,7 @@ private fun Chip(name: String, count: Int, on: Boolean, onClick: () -> Unit) {
 
 @Composable
 private fun FeedRowView(e: FeedEntry.Row, heart: @Composable (FeedEntry.Row) -> Unit, isPlaying: Boolean, isStarting: Boolean, onOpen: (FeedEntry.Row) -> Unit, onPlay: (FeedEntry.Row) -> Unit, onArtist: (FeedEntry.Row) -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { onOpen(e) }.padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().playingRow(isPlaying).clickable(role = Role.Button) { onOpen(e) }.padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Art(TrackRef.artUrl(e.item.artId, 16), "artRow", sz("artRow"))
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
             Text(e.item.title, style = t("rowTitle"), color = if (isPlaying) Tide.accent else Tide.text, maxLines = 1, overflow = TextOverflow.Ellipsis)

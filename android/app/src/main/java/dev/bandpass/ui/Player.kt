@@ -200,7 +200,7 @@ fun QueueSheet(source: String, items: List<TrackRef>, index: Int, onMove: (Int, 
             itemsIndexed(items, key = { i, r -> "$i:${r.trackId}" }) { i, r ->
                 var dy by remember { mutableFloatStateOf(0f) }
                 val rowPx = with(androidx.compose.ui.platform.LocalDensity.current) { sz("trackRow").toPx() }
-                Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = sz("trackRow")).padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = sz("trackRow")).playingRow(i == index).padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(sz("minTouch"))
                         .pointerInput(i) { detectDragGesturesAfterLongPress(onDragEnd = { val to = (i + (dy / rowPx).roundToInt()).coerceIn(0, items.lastIndex); if (to != i) onMove(i, to); dy = 0f }) { c, d -> c.consume(); dy += d.y } }
                         .semantics {

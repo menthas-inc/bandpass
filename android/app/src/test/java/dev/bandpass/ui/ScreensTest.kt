@@ -53,6 +53,17 @@ class ScreensTest {
         assertEquals(2, FeedModel.view(items, emptyList(), Selection(), Facts(0, heard = setOf("a1"))).counts.unheard)
     }
 
+    // The person, 2026-11-03: the playing row stands out in a list, by colour and for TalkBack.
+    @Test fun thePlayingRowIsMarked() {
+        val view = FeedModel.view(listOf(item("a1", 30), item("a2", 20)), emptyList(), Selection(), Facts(0))
+        compose.setContent {
+            FeedScreen(FeedState(view, "Updated 3 min ago", Status.Ready, Selection()), heart = {}, playing = "a1", starting = null,
+                onBack = {}, onRefresh = {}, onSelect = {}, onRebuild = {}, onStop = {}, onOpen = {}, onPlay = {}, onLoad = {})
+        }
+        val marked = compose.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription, "Playing")).fetchSemanticsNodes()
+        assertEquals(1, marked.size)
+    }
+
     @Test fun aFeedRowsArtistOpensTheArtistAndTheRowStillOpensTheAlbum() {
         val view = FeedModel.view(listOf(item("a1", 30)), emptyList(), Selection(), Facts(0))
         val opened = mutableListOf<String>()

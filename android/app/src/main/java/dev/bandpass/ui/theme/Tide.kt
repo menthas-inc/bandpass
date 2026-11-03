@@ -38,6 +38,8 @@ object Tide {
     val sheetFlat = Color(0xFF151A2C)
     val miniPlayer = Color(0xFF2A2C44)
     val scrim = Color(5, 8, 18, (0.60 * 255).toInt())
+    /** The playing row in a list: the accent's wash, a step stronger than accentTint's story highlight (the person, 2026-11-03). */
+    val playingRow = Color(242, 185, 165, (0.20 * 255).toInt())
     /** The brand mark's ochre light on dark surfaces (design/bandpass-brand/BRAND.md); the mark only, never a control (Tide question 3). */
     val mark = Color(0xFFEF9F27)
 

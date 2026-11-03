@@ -241,7 +241,7 @@ fun PlaylistScreen(
         itemsIndexed(tracks, key = { _, tr -> tr.trackId }) { i, tr ->
             val playingRow = playingTrack == tr.trackId
             val why = unplayable[tr.trackId]
-            Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = sz("trackRow")).clickable(enabled = why == null, role = Role.Button) { onPlay(i) }
+            Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = sz("trackRow")).playingRow(playingRow).clickable(enabled = why == null, role = Role.Button) { onPlay(i) }
                 .semantics { if (why != null) stateDescription = why }.padding(start = 8.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 DragHandle(tr.title, i, tracks.lastIndex) { to -> if (to != i) onMove(i, to) }

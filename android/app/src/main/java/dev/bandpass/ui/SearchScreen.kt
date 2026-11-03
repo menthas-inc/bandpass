@@ -100,7 +100,7 @@ fun SearchScreen(
                 when (h.kind) {
                     Search.Kind.Artist, Search.Kind.Label -> HitRow(imageUrl(h.imageId, 42), "pill", h.name, if (h.kind == Search.Kind.Label) "Label" else "Artist") { onBand(h) }
                     Search.Kind.Album -> HitRow(TrackRef.artUrl(h.artId, 16), "artSmall", h.name, h.bandName) { onAlbum(h) }
-                    Search.Kind.Track -> Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Search.Kind.Track -> Row(Modifier.fillMaxWidth().playingRow(playing == "t${h.id}").padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Art(TrackRef.artUrl(h.artId, 16), "artSmall", 56.dp)
                         Column(Modifier.weight(1f).padding(start = 14.dp)) {
                             Text(h.name, style = t("rowTitle"), color = if (playing == "t${h.id}") Tide.accent else Tide.text, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -181,7 +181,7 @@ internal fun OrderButton(label: String, reversed: Boolean, onClick: () -> Unit) 
 
 @Composable
 private fun ReleaseCell(r: BandRelease, owned: Boolean, isPlaying: Boolean, isStarting: Boolean, onOpen: (BandRelease) -> Unit, onPlay: (BandRelease) -> Unit, modifier: Modifier) {
-    Column(modifier.padding(bottom = 16.dp).clickable(role = Role.Button) { onOpen(r) }) {
+    Column(modifier.padding(bottom = 16.dp).clip(rad("artGrid")).playingRow(isPlaying).clickable(role = Role.Button) { onOpen(r) }) {
         Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(rad("artGrid")).background(Tide.surface2)) {
             Art(TrackRef.artUrl(r.artId, 16), "artGrid", 400.dp, Modifier.fillMaxSize())
             PlayButton(isPlaying, isStarting, r.title, { onPlay(r) }, Modifier.align(Alignment.BottomEnd).padding(8.dp).clip(rad("pill")).background(Tide.scrim))
@@ -195,7 +195,7 @@ private fun ReleaseCell(r: BandRelease, owned: Boolean, isPlaying: Boolean, isSt
 
 @Composable
 private fun ReleaseRow(r: BandRelease, heart: @Composable (BandRelease) -> Unit, isPlaying: Boolean, isStarting: Boolean, onOpen: (BandRelease) -> Unit, onPlay: (BandRelease) -> Unit, onArtist: (BandRelease) -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { onOpen(r) }.padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().playingRow(isPlaying).clickable(role = Role.Button) { onOpen(r) }.padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Art(TrackRef.artUrl(r.artId, 16), "artRow", sz("artRow"))
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
             Text(r.title, style = t("rowTitle"), color = if (isPlaying) Tide.accent else Tide.text, maxLines = 1, overflow = TextOverflow.Ellipsis)

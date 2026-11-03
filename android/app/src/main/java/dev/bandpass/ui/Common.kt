@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
@@ -142,3 +143,6 @@ suspend fun androidx.compose.material3.SnackbarHostState.brief(message: String, 
 fun Notices(host: androidx.compose.material3.SnackbarHostState, modifier: Modifier = Modifier) = androidx.compose.material3.SnackbarHost(host, modifier) { data ->
     androidx.compose.material3.Snackbar(data, Modifier.clickable(onClickLabel = "Dismiss") { data.dismiss() })
 }
+
+/** The row of what is playing: a wash across it, and "Playing" for TalkBack, so it stands out in any list. */
+fun Modifier.playingRow(on: Boolean): Modifier = if (!on) this else background(Tide.playingRow).semantics { stateDescription = "Playing" }

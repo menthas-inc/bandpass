@@ -28,6 +28,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Why:** Slice C of `docs/specs/018-android-app/`; the person asked for the logo on the app, the lock screen player, the notification and the car (2026-11-02).
 **Design system impact:** To draw: the launcher icon as drawn here (the designer may want a different ground than Ink), the sheet's and Playlists tab's states, and the playlist page, which Tide has no frame for. `Tide.mark` is a new colour constant for the mark only, from BRAND.md, not in `tokens.json`.
 
+### 2026-11-03 · The playing row is washed in the accent
+**Surface:** Android app: the feed, My collection, artist and label pages, albums, playlists, search tracks, the queue (`Modifier.playingRow`, `ui/Common.kt`)
+**Was:** Only the title turned rose.
+**Is:** The whole row or cell carries a rose wash, `Tide.playingRow`, the accent at 20%, a step stronger than the 12% `accentTint` of an album's story highlight; TalkBack reads "Playing".
+**Why:** The person, 2026-11-03: easy to spot in a list.
+**Design system impact:** `Tide.playingRow` is a new colour, not yet in `tokens.json`.
+
 ### 2026-11-03 · The mini player scrubs
 **Surface:** Android app, the mini player (`ui/Player.kt`)
 **Was:** A 2 dp progress line along its bottom edge.
