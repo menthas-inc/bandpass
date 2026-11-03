@@ -26,6 +26,21 @@ class TracksTest {
     private val album = """{"id":9,"type":"a","title":"The Album","tracks":[{"track_id":4,"title":"One","track_num":1},{"track_id":5,"title":"Song","track_num":2}]}"""
     private val call: Call = { Got.Ok(Reply(0, 200, "application/json", body = album)) }
 
+    // The person, 2026-11-03: share what is playing.
+    private val pages = dev.bandpass.bandcamp.Pages("https://artist.bandcamp.com/album/the-album", mapOf(5L to "https://artist.bandcamp.com/track/song"))
+
+    @Test fun aLeadTrackSharesItsAlbumAndAChosenTrackItself() {
+        val ref = TrackRef(7, "a", 9, 5, "Song", "Artist")
+        assertEquals("The Album by Artist\nhttps://artist.bandcamp.com/album/the-album", Tracks.shareText(ref.copy(lead = true), "The Album", pages))
+        assertEquals("Song by Artist\nhttps://artist.bandcamp.com/track/song", Tracks.shareText(ref, "The Album", pages))
+    }
+
+    @Test fun aTrackWithNoLinkOfItsOwnFallsBackAndNoLinkAtAllSharesNothing() {
+        val ref = TrackRef(7, "a", 9, 6, "Other", "Artist")
+        assertEquals("Other by Artist\nhttps://artist.bandcamp.com/album/the-album", Tracks.shareText(ref, "The Album", pages))
+        assertEquals(null, Tracks.shareText(ref, "The Album", dev.bandpass.bandcamp.Pages("", emptyMap())))
+    }
+
     @Test fun aTrackOnAnAlbumOpensTheWholeAlbum() = runTest {
         val whole = Tracks.wholeOf(db, call, track(albumId = 9), bandId = 7)
         assertEquals("The Album", whole.title)

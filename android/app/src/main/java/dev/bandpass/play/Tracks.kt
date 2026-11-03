@@ -51,6 +51,19 @@ object Tracks {
         db.cache().releasesFor(tracks.map { "${it.type}${it.tralbumId}" }.distinct())
             .mapNotNull { row -> runCatching { Json.decodeFromString(Release.serializer(), row.projection) }.getOrNull()?.let { row.key to it } }.toMap()
 
+    /** A lead track stands for its album, so the album is shared; a track chosen for itself, or a single, shares that track. */
+    fun shareText(ref: TrackRef, releaseTitle: String, pages: dev.bandpass.bandcamp.Pages): String? {
+        val album = ref.lead && ref.type == "a"
+        val link = (if (album) null else pages.tracks[ref.trackId]) ?: pages.release.ifEmpty { null } ?: return null
+        return "${if (album) releaseTitle else ref.title} by ${ref.artist}\n$link"
+    }
+
+    /** What to share for a track: one press call, its links read fresh and not kept (AC-2). */
+    suspend fun share(call: Call, ref: TrackRef): String? {
+        val body = (Releases.fetch(call, ref.type, ref.tralbumId, ref.bandId) as? Got.Ok)?.value ?: return null
+        return shareText(ref, (Releases.parse(body) as? Got.Ok)?.value?.title ?: ref.album, Releases.pages(body))
+    }
+
     /** A track on an album opens the album: Bandcamp's details for the track alone hold just that track. A single stays as it is. */
     suspend fun wholeOf(db: Db, call: Call, rel: Release, bandId: Long): Release {
         if (rel.type != "t" || rel.albumId <= 0) return rel

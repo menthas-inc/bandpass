@@ -83,6 +83,13 @@ class PlayerScreenTest {
         assertEquals(387f, (cover.right - cover.left).value, 1f) // 411 less 12 on each side
     }
 
+    @Test fun theShareButtonSitsByTheHeart() {
+        var shared = 0
+        compose.setContent { PlayerScreen(state(), {}, {}, {}, {}, {}, {}, {}, {}, onShare = { shared++ }) }
+        compose.onNodeWithContentDescription("Share Night Swimmer").performClick()
+        assertEquals(1, shared)
+    }
+
     @Test fun theRingShowsOnlyWhileAPressWaits() {
         var s by mutableStateOf(state(starting = true))
         compose.setContent { PlayerScreen(s, heart = {}, onCollapse = {}, onQueue = {}, onPrevious = {}, onPlayPause = {}, onNext = {}, onSeek = {}, onRetry = {}) }

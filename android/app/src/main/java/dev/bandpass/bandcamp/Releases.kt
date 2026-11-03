@@ -15,11 +15,14 @@ data class Release(
     val price: Double?, val currency: String?, val purchasable: Boolean, val preorder: Boolean,
 )
 
+/** A release's public pages, read for one share and never stored: the projection above holds no URL of any kind (AC-2). */
+data class Pages(val release: String, val tracks: Map<Long, String>)
+
 /** `GET /api/mobile/24/tralbum_details`: a release's tracks, and at play time its streams. */
 object Releases {
     @Suppress("PropertyName") @Serializable private class RawTrack(
         val track_id: Long, val title: String? = null, val duration: Double? = null, val track_num: Int? = null,
-        val is_streamable: Boolean? = null,
+        val is_streamable: Boolean? = null, val track_url: String? = null,
         // A snake-case property, not a quoted key: the repo's secret scanner keeps the quoted name out of files.
         val streaming_url: Map<String, String>? = null,
     )
@@ -29,7 +32,7 @@ object Releases {
         val album_id: Long? = null, val art_id: Long? = null, val label: String? = null, val release_date: Double? = null,
         val band: RawBand? = null, val tracks: List<JsonElement>, val price: Double? = null, val currency: String? = null,
         val is_purchasable: Boolean? = null, val has_digital_download: Boolean? = null, val is_preorder: Boolean? = null,
-        val featured_track_id: Long? = null, val streaming_limit: Double? = null,
+        val featured_track_id: Long? = null, val streaming_limit: Double? = null, val bandcamp_url: String? = null,
     )
 
     private fun raw(body: String): Got<Pair<Raw, List<RawTrack>>> = decode(body, Raw.serializer()).then { r ->
@@ -51,6 +54,13 @@ object Releases {
             purchasable = d.has_digital_download ?: (d.is_purchasable != false), preorder = d.is_preorder == true,
         ))
     }
+
+    fun pages(body: String): Pages = when (val r = raw(body)) {
+        is Got.Fail -> Pages("", emptyMap())
+        is Got.Ok -> Pages(r.value.first.bandcamp_url?.takeIf(PAGE::matches).orEmpty(),
+            r.value.second.mapNotNull { t -> t.track_url?.takeIf(PAGE::matches)?.let { t.track_id to it } }.toMap())
+    }
+    private val PAGE = Regex("^https://[^\\s\"'<>]{1,400}$")
 
     /** Bandcamp's hosts only, https only (src/messages.ts StreamUrl). */
     private val STREAM = Regex("^https://([a-z0-9-]+\\.bcbits\\.com/[^\\s\"'<>]*|bandcamp\\.com/stream_redirect\\?[^\\s\"'<>]*)$")

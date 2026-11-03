@@ -28,6 +28,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Why:** Slice C of `docs/specs/018-android-app/`; the person asked for the logo on the app, the lock screen player, the notification and the car (2026-11-02).
 **Design system impact:** To draw: the launcher icon as drawn here (the designer may want a different ground than Ink), the sheet's and Playlists tab's states, and the playlist page, which Tide has no frame for. `Tide.mark` is a new colour constant for the mark only, from BRAND.md, not in `tokens.json`.
 
+### 2026-11-03 · Share from the player
+**Surface:** Android app, the player (`ui/Player.kt`, `res/drawable/ic_share.xml`)
+**Was:** No way to send what is playing to anyone.
+**Is:** A share button beside the heart opens Android's share sheet with "Title by Artist" and the Bandcamp page: the album when the track is an album's lead played from a row, the track when it was chosen or is a single.
+**Why:** The person, 2026-11-03.
+**Design system impact:** A share icon, drawn here in the set's 1.8 stroke for the designer to redraw.
+
 ### 2026-11-03 · Rows say what kind of thing they are
 **Surface:** Android app: feed rows (`ui/Feed.kt`), Owned cells and Wishlist rows (`ui/Collection.kt`)
 **Was:** Only Wishlist rows said album or track.

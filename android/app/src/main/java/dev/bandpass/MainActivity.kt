@@ -685,6 +685,12 @@ private fun App() {
                     onPrevious = { controller?.seekToPrevious() }, onPlayPause = { controller?.run { if (isPlaying) pause() else play() } },
                     onNext = { controller?.seekToNext() }, onSeek = { controller?.seekTo(it) },
                     onRetry = { Playing.note.value = null; controller?.run { prepare(); play() } },
+                    // The system's share sheet with the item's page; the link is read for this press and not kept.
+                    onShare = { scope.launch {
+                        val text = Tracks.share(Bandpass.press(context), player.ref)
+                        if (text == null) snackbar.brief("Couldn't share this")
+                        else context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
+                    } },
                     onArtist = { expanded = false; nav.navigate("band/${player.ref.bandId}") },
                     onAlbum = { expanded = false; nav.navigate("album/${player.ref.type}/${player.ref.tralbumId}/${player.ref.bandId}?track=${player.ref.trackId}") },
                     slots = allPlaylists.take(3).map { PlayerSlot(it.name, (nowHolding[it.id] ?: 0) > 0) },

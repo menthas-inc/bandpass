@@ -74,7 +74,7 @@ fun PlayerScreen(
     onCollapse: () -> Unit, onQueue: () -> Unit, onPrevious: () -> Unit, onPlayPause: () -> Unit, onNext: () -> Unit,
     onSeek: (Long) -> Unit, onRetry: () -> Unit,
     slots: List<PlayerSlot> = emptyList(), onSlot: (Int) -> Unit = {}, onMorePlaylists: () -> Unit = {},
-    onArtist: () -> Unit = {}, onAlbum: () -> Unit = {},
+    onArtist: () -> Unit = {}, onAlbum: () -> Unit = {}, onShare: () -> Unit = {},
 ) {
     val ref = s.ref ?: return
     val flat = animationsOff()
@@ -107,6 +107,7 @@ fun PlayerScreen(
                 }
             }
             heart()
+            IconAction(R.drawable.ic_share, "Share ${ref.title}", onShare)
         }
         if (s.note != null) Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(s.note, style = t("secondary"), color = Tide.textMuted, modifier = Modifier.weight(1f))

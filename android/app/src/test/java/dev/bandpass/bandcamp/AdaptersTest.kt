@@ -201,6 +201,11 @@ class AdaptersTest {
     }
 
     // The person, 2026-11-03: what kind of thing each row is.
+    @Test fun aReleasesPagesAreHttpsOnly() {
+        val body = """{"id":9,"type":"a","bandcamp_url":"https://artist.bandcamp.com/album/x","tracks":[{"track_id":1,"track_url":"https://artist.bandcamp.com/track/y"},{"track_id":2,"track_url":"javascript:alert(1)"}]}"""
+        assertEquals(Pages("https://artist.bandcamp.com/album/x", mapOf(1L to "https://artist.bandcamp.com/track/y")), Releases.pages(body))
+    }
+
     @Test fun aCollectionItemNamesItsKind() {
         fun item(id: Int, type: String, extra: String) = """{"tralbum_id":$id,"tralbum_type":"$type","band_id":7,"is_private":false,"token":"1700000000:$id:a::"$extra}"""
         val body = """{"items":[${item(1, "a", "")},${item(2, "t", "")},${item(3, "a", ""","is_subscription_item":true""")},${item(4, "a", ""","item_type":"package"""")}],"more_available":false}"""
