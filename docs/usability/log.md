@@ -17,6 +17,10 @@ Newest first. One block per `/usability-test` run.
 - 003 background row (2026-09-08): the queue's job row in the rail while a long Rebuild's buyer lists come in; whether the label and the 2 px progress read at a glance and stay quiet when idle.
 - 004 S8 (play from the sidebar, 2026-09-08): the person's own pass (the driver's pass is in run 1's follow-up below).
 
+## 2026-11-03 · Audio cutting out (the person), under watch
+
+The person heard the sound stop and pick up where it left off. While it was happening the player had 61 s buffered on Wi-Fi at -52 dBm, with no play error, and the audio was on the remote submix: the Desktop Head Unit was still connected, so the sound was travelling from the phone over wireless debugging to the Mac, whose log shows its audio stream closing and reopening. That path is the likely cause and is not how a car or the phone plays. Stalls, failed loads and underruns are now logged (counts and class names only) to tell it apart from Bandcamp's streams.
+
 ## 2026-11-03 · Following empty (the person), fixed
 
 - The Following page showed nothing. Only a feed refresh learned the person's fan id, and an open skips the refresh when the feed is under five minutes old, so after a fresh start Following, My collection, a feed range walk, Rebuild and Load did nothing and said nothing. `Who.fanId` now asks Bandcamp once (the collection summary) when the session is not known yet, and a page that still cannot learn it says why (`WhoTest`, red first).

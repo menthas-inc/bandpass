@@ -17,6 +17,9 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.source.LoadEventInfo
+import androidx.media3.exoplayer.source.MediaLoadData
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
@@ -117,6 +120,18 @@ class PlaybackService : MediaLibraryService() {
                         if (player.hasNextMediaItem()) { player.seekToNextMediaItem(); player.prepare(); player.play() }
                     }
                 }
+            }
+        })
+        // Why sound stopped, in counts and class names only (AC-2): a stall with what was buffered, a failed load, a starved audio track.
+        player.addAnalyticsListener(object : AnalyticsListener {
+            override fun onPlaybackStateChanged(t: AnalyticsListener.EventTime, state: Int) {
+                if (state == Player.STATE_BUFFERING && player.playWhenReady) Log.i(TAG, "stall ahead=${player.totalBufferedDuration}ms")
+            }
+            override fun onLoadError(t: AnalyticsListener.EventTime, load: LoadEventInfo, media: MediaLoadData, error: java.io.IOException, cancelled: Boolean) {
+                Log.i(TAG, "load error ${error.javaClass.simpleName}")
+            }
+            override fun onAudioUnderrun(t: AnalyticsListener.EventTime, size: Int, sizeMs: Long, sinceFeedMs: Long) {
+                Log.i(TAG, "underrun sinceFeed=${sinceFeedMs}ms")
             }
         })
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
