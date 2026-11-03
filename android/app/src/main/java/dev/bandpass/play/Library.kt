@@ -12,19 +12,21 @@ import dev.bandpass.data.PlaylistSummary
  * queues its siblings from there with their words.
  */
 class Library(private val sources: Sources) {
-    data class Release(val type: String, val id: Long, val bandId: Long, val title: String, val artist: String, val artId: Long)
+    data class Release(val type: String, val id: Long, val bandId: Long, val title: String, val artist: String, val artId: Long, val lead: Long = 0)
 
     /** Where the items come from: the phone's own stores, and the release and search calls at the press pace. */
     interface Sources {
         suspend fun playlists(): List<PlaylistSummary>
         suspend fun playlistTracks(id: String): List<TrackRef>
         /** The feed in the order, range and filters chosen on the phone. */
-        suspend fun feed(): List<Release>
+        suspend fun feed(order: dev.bandpass.feed.Order? = null): List<Release>
         suspend fun owned(): List<Release>
         suspend fun wishlist(): List<Release>
         suspend fun releaseTracks(type: String, id: Long, bandId: Long): List<TrackRef>?
         /** Best match first. */
         suspend fun search(query: String): List<TrackRef>
+        /** Whether Owned or Wishlist is being read for the car right now. */
+        fun reading(tab: String): Boolean = false
     }
 
     /** Search results have no level to come back to; their words are kept here for the press that follows. */
@@ -44,10 +46,12 @@ class Library(private val sources: Sources) {
         parent == ROOT -> TABS.map { (id, name) -> folder(id, name) }
         parent == "playlists" -> sources.playlists().map { folder("playlist:${it.id}", it.name, if (it.count == 1) "1 track" else "${it.count} tracks") }
             .ifEmpty { listOf(note("No playlists yet. Make one on your phone.")) }
-        parent == "feed" -> sources.feed().map(::release)
-        // Owned and Wishlist are read only when opened on the phone (AC-16): an empty one says so (UX review).
-        parent == "owned" -> sources.owned().map(::release).ifEmpty { listOf(note(EMPTY)) }
-        parent == "wishlist" -> sources.wishlist().map(::release).ifEmpty { listOf(note(EMPTY)) }
+        // The car has no sort control: the other orders sit above the feed, each a folder of the feed that way (the person, 2026-11-03).
+        parent == "feed" -> ORDERS.map { (order, name) -> folder("feed:${order.name}", name) } + sources.feed().map { release(it, parent) }
+        parent.startsWith("feed:") -> orderOf(parent)?.let { o -> sources.feed(o).map { release(it, parent) } }.orEmpty()
+        // Owned and Wishlist are read when opened, in the car too (AC-16): while that runs, and if it finds nothing, the tab says so.
+        parent == "owned" || parent == "wishlist" -> (if (parent == "owned") sources.owned() else sources.wishlist()).map { release(it, parent) }
+            .ifEmpty { listOf(note(if (sources.reading(parent)) "Reading your ${if (parent == "owned") "collection" else "wishlist"}…" else EMPTY)) }
         parent.startsWith("playlist:") -> sources.playlistTracks(parent.removePrefix("playlist:")).map { track(it, parent) }
         parent.startsWith("release:") -> releaseOf(parent)?.let { (type, id, band) -> sources.releaseTracks(type, id, band)?.map { track(it, parent) } ?: return null }.orEmpty()
         else -> emptyList()
@@ -55,6 +59,15 @@ class Library(private val sources: Sources) {
 
     /** The queue a press on [mediaId] starts: its level from that track, or the track alone when it came from search. */
     suspend fun queueFor(mediaId: String): Pair<List<MediaItem>, Int>? {
+        // A release's play button: its lead track, then each next release's lead track down its list, as the phone's row play does.
+        if (mediaId.startsWith("release:") && '|' in mediaId) {
+            val list = releasesOf(mediaId.substringAfter('|')) ?: return null
+            val (type, id, _) = releaseOf(mediaId) ?: return null
+            val at = list.indexOfFirst { it.type == type && it.id == id }.takeIf { it >= 0 } ?: return null
+            val queue = list.drop(at).filter { it.lead > 0 }.take(LEVEL).map { track(TrackRef(it.bandId, it.type, it.id, it.lead, it.title, it.artist, it.artId, it.title), null) }
+            queue.forEach { served[it.mediaId] = it }
+            return queue.takeIf { it.isNotEmpty() }?.let { it to 0 }
+        }
         val parent = Uri.parse(mediaId).getQueryParameter("in")
         if (parent != null) {
             val siblings = children(parent, 0, LEVEL)
@@ -66,7 +79,13 @@ class Library(private val sources: Sources) {
 
     /** The player's source line for a queue started in the car. */
     suspend fun sourceOf(mediaId: String): String {
-        val parent = Uri.parse(mediaId).getQueryParameter("in").orEmpty()
+        // A release's id is not a URL: its list follows the bar (seen failing on the head unit, 2026-11-03).
+        val parent = if (mediaId.startsWith("release:")) mediaId.substringAfter('|', "") else Uri.parse(mediaId).getQueryParameter("in").orEmpty()
+        when {
+            parent == "feed" || parent.startsWith("feed:") -> return "Playing from your feed"
+            parent == "owned" -> return "Playing from your collection"
+            parent == "wishlist" -> return "Playing from your wishlist"
+        }
         return when {
             parent.startsWith("playlist:") -> sources.playlists().firstOrNull { it.id == parent.removePrefix("playlist:") }?.let { "Playing ${it.name}" } ?: "Playing a playlist"
             else -> "Playing in the car"
@@ -90,9 +109,20 @@ class Library(private val sources: Sources) {
     private fun note(text: String) = MediaItem.Builder().setMediaId("note")
         .setMediaMetadata(MediaMetadata.Builder().setTitle(text).setIsBrowsable(false).setIsPlayable(false).build()).build()
 
-    private fun release(r: Release) = MediaItem.Builder().setMediaId("release:${r.type}:${r.id}:${r.bandId}")
+    private suspend fun releasesOf(level: String): List<Release>? = when {
+        level == "feed" -> sources.feed()
+        level.startsWith("feed:") -> orderOf(level)?.let { sources.feed(it) }
+        level == "owned" -> sources.owned()
+        level == "wishlist" -> sources.wishlist()
+        else -> null
+    }
+
+    private fun orderOf(level: String) = ORDERS.firstOrNull { it.first.name == level.removePrefix("feed:") }?.first
+
+    /** Opens to its tracks and, with a lead track, plays from its row; the id names its list after the bar. */
+    private fun release(r: Release, level: String) = MediaItem.Builder().setMediaId("release:${r.type}:${r.id}:${r.bandId}|$level")
         .setMediaMetadata(MediaMetadata.Builder().setTitle(r.title).setArtist(r.artist).setSubtitle(r.artist)
-            .setArtworkUri(TrackRef.artUrl(r.artId)?.let(Uri::parse)).setIsBrowsable(true).setIsPlayable(false)
+            .setArtworkUri(TrackRef.artUrl(r.artId)?.let(Uri::parse)).setIsBrowsable(true).setIsPlayable(r.lead > 0)
             .setMediaType(MediaMetadata.MEDIA_TYPE_ALBUM).build())
         .build()
 
@@ -105,7 +135,7 @@ class Library(private val sources: Sources) {
     }
 
     private fun releaseOf(id: String): Triple<String, Long, Long>? {
-        val p = id.split(':')
+        val p = id.substringBefore('|').split(':')
         if (p.size != 4 || (p[1] != "a" && p[1] != "t")) return null
         return Triple(p[1], p[2].toLongOrNull() ?: return null, p[3].toLongOrNull() ?: return null)
     }
@@ -113,7 +143,8 @@ class Library(private val sources: Sources) {
     companion object {
         const val ROOT = "root"
         const val LEVEL = 100
-        private const val EMPTY = "Nothing here yet. Open it on your phone to read it."
+        private const val EMPTY = "Nothing here yet."
+        private val ORDERS = listOf(dev.bandpass.feed.Order.Following to "By fans you follow", dev.bandpass.feed.Order.Supporters to "By supporters", dev.bandpass.feed.Order.Released to "By release date")
         private val TABS = listOf("playlists" to "Playlists", "feed" to "Feed", "wishlist" to "Wishlist", "owned" to "Owned")
     }
 }

@@ -26,11 +26,33 @@ class LibrarySources(private val context: Context) : Library.Sources {
         TrackRef(it.bandId, it.type, it.tralbumId, it.trackId, it.title, it.artist, it.artId, it.album)
     }
     // Ranking up to 20,000 items is kept off the main thread, which the engine and the player share (host-page review).
-    override suspend fun feed() = withContext(Dispatchers.Default) { Tracks.feed(db, Bandpass.settings(context)) }.map { Library.Release(it.type, it.itemId, it.bandId, it.title, it.artist, it.artId) }
+    override suspend fun feed(order: dev.bandpass.feed.Order?) = withContext(Dispatchers.Default) { Tracks.feed(db, Bandpass.settings(context), order) }
+        .map { Library.Release(it.type, it.itemId, it.bandId, it.title, it.artist, it.artId, it.featuredTrackId) }
     override suspend fun owned() = list(Collections.Kind.Owned)
     override suspend fun wishlist() = list(Collections.Kind.Wishlist)
     private suspend fun list(kind: Collections.Kind) = db.collection().list(CollectionStore.listOf(kind)).filter { !it.preorder }
-        .map { Library.Release(it.type, it.itemId, it.bandId, it.title, it.artist, it.artId) }
+        .map { Library.Release(it.type, it.itemId, it.bandId, it.title, it.artist, it.artId, it.featuredTrackId) }
+
+    private val running = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val readOnce = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    override fun reading(tab: String) = tab in running
+
+    /**
+     * Opening Owned or Wishlist in the car reads it, as opening it on the phone does (AC-16): once per car session, whole the
+     * first time, then newest back. True when this call started a read; [read] then does it.
+     */
+    fun begin(tab: String): Boolean = (tab == "owned" || tab == "wishlist") && readOnce.add(tab) && running.add(tab)
+
+    suspend fun read(tab: String) {
+        try {
+            val call = Bandpass.press(context)
+            val fan = (Session.current.value as? Session.State.In)?.fanId
+                ?: (dev.bandpass.bandcamp.Summary.fetch(call) as? Got.Ok)?.value?.fanId?.also(Session::loggedIn)
+                ?: return
+            val f = CollectionStore(db).read(call, if (tab == "owned") Collections.Kind.Owned else Collections.Kind.Wishlist, fan)
+            if (f == dev.bandpass.bandcamp.Failure.LoggedOut) Session.lapsed()
+        } finally { running.remove(tab) }
+    }
 
     override suspend fun releaseTracks(type: String, id: Long, bandId: Long) =
         Tracks.releaseOf(db, Bandpass.press(context), type, id, bandId)?.let { Tracks.refsOf(it, bandId) }

@@ -17,6 +17,12 @@ Newest first. One block per `/usability-test` run.
 - 003 background row (2026-09-08): the queue's job row in the rail while a long Rebuild's buyer lists come in; whether the label and the 2 px progress read at a glance and stay quiet when idle.
 - 004 S8 (play from the sidebar, 2026-09-08): the person's own pass (the driver's pass is in run 1's follow-up below).
 
+## 2026-11-03 · 018 S2 and voice (the person)
+
+- **S2 Heart here, see it there — pass** (the person's word).
+- **S5 voice search — works** (the person's word).
+- **S5 feedback, built the same hour:** the Feed tab had no play; a release in Feed, Wishlist and Owned is now playable as well as browsable, and a tap plays its lead track, then the next releases' lead tracks down that list, as the phone's row play does (seen working on the head unit). The Feed tab has no sort control in Android Auto, so it starts with three folders, By fans you follow, By supporters, By release date, each the feed that way with the phone's range and filters. Owned and Wishlist were empty because they had never been opened on the phone; opening them in the car now reads them (once a car session, "Reading your collection…" until it lands, then the tab fills). **Fixed on the way:** a release's play failed with "Could not load your selection", because naming its queue parsed its id as a URL. Still to see with the person: whether a release can still be opened to its tracks now that a tap plays it. The rest of S5 on the head unit, now at 1920×1080 (`config/default_1080p.ini`, Bandpass beside Google Maps), is the person's.
+
 ## 2026-11-03 · 018 S3 and S4 on the phone (lead, scripted over wireless adb)
 
 Driven through the accessibility tree, so what reads well or badly to a person is still the person's to say. S3 in Bandpass debug, S4 in Bandpass.

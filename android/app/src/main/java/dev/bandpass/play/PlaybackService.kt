@@ -65,7 +65,8 @@ class PlaybackService : MediaLibraryService() {
     private var heardFor = -1L
     private var countedFor = -1L
     private val playlists by lazy { Playlists(Bandpass.db(this)) }
-    private val library by lazy { Library(LibrarySources(this)) }
+    private val sources by lazy { LibrarySources(this) }
+    private val library by lazy { Library(sources) }
 
     @kotlin.OptIn(ExperimentalCoroutinesApi::class)
     override fun onCreate() {
@@ -214,8 +215,10 @@ class PlaybackService : MediaLibraryService() {
         // AC-3 [C]: with the session lapsed the car says so and makes no call; a release that could not be read says so too.
         override fun onGetChildren(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, parentId: String, page: Int, pageSize: Int, params: LibraryParams?): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> =
             scope.future {
-                lapsedError<ImmutableList<MediaItem>>(params)
-                    ?: library.childrenOrNull(parentId, page, pageSize)?.let { LibraryResult.ofItemList(it, params) }
+                lapsedError<ImmutableList<MediaItem>>(params)?.let { return@future it }
+                // Owned and Wishlist are read when the car opens them; the tab says "Reading…" and fills when the read lands.
+                if (sources.begin(parentId)) scope.launch { sources.read(parentId); session.notifyChildrenChanged(parentId, Int.MAX_VALUE, null) }
+                library.childrenOrNull(parentId, page, pageSize)?.let { LibraryResult.ofItemList(it, params) }
                     ?: libraryError(SessionError(SessionError.ERROR_IO, "Couldn't open this right now"), params)
             }
 
