@@ -11,6 +11,8 @@ data class TrackRef(
     val title: String = "", val artist: String = "", val artId: Long = 0, val album: String = "",
     /** Played as its release's featured track (a feed or list row, Play all), not chosen from inside the album. */
     val lead: Boolean = false,
+    /** The album a track release belongs to; 0 for a single, or when not known. */
+    val albumId: Long = 0,
 ) {
     /** The media item's URI; the resolver turns it into a stream at load time. */
     val uri get() = "bandpass://track/$bandId/$type/$tralbumId/$trackId"

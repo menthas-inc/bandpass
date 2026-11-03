@@ -306,7 +306,7 @@ private fun App() {
     }
 
     fun feedRefs(from: List<FeedItem>): List<TrackRef> = from.filter { it.featuredTrackId > 0 }.map {
-        TrackRef(it.bandId, it.type, it.itemId, it.featuredTrackId, it.title, it.artist, it.artId, lead = true)
+        TrackRef(it.bandId, it.type, it.itemId, it.featuredTrackId, it.title, it.artist, it.artId, lead = true, albumId = it.albumId)
     }
 
     Box(Modifier.fillMaxSize().tideBackground(seed = route?.destination?.route.hashCode(), artGlow = expanded)) {
@@ -461,7 +461,7 @@ private fun App() {
                     onArtist = { r -> nav.navigate("band/${r.bandId}") },
                     onPlay = { r ->
                         val from = ranked.items.dropWhile { it.key != r.key }.filter { !it.preorder && it.featuredTrackId > 0 }
-                        play(from.map { TrackRef(it.bandId, it.type, it.itemId, it.featuredTrackId, it.title, it.artist, it.artId, lead = true) },
+                        play(from.map { TrackRef(it.bandId, it.type, it.itemId, it.featuredTrackId, it.title, it.artist, it.artId, lead = true, albumId = it.albumId) },
                             if (tab == CollectionTab.Owned) "Playing from your collection" else "Playing from your wishlist", r.key)
                     },
                 )
@@ -482,7 +482,11 @@ private fun App() {
                     status = when (r) {
                         is Got.Fail -> statusOf(r.failure)
                         is Got.Ok -> when (val p = Releases.parse(r.value)) {
-                            is Got.Ok -> { release = p.value; db.cache().putRelease(ReleaseRow(p.value.key, Json.encodeToString(Release.serializer(), p.value), System.currentTimeMillis())); Status.Ready }
+                            is Got.Ok -> {
+                                db.cache().putRelease(ReleaseRow(p.value.key, Json.encodeToString(Release.serializer(), p.value), System.currentTimeMillis()))
+                                release = Tracks.wholeOf(db, Bandpass.press(context), p.value, band)
+                                Status.Ready
+                            }
                             is Got.Fail -> Status.Changed
                         }
                     }
@@ -492,7 +496,7 @@ private fun App() {
                 val plays by db.play().playsFor(r?.tracks?.map { it.id } ?: emptyList()).collectAsState(emptyList())
                 fun refs(rel: Release) = rel.tracks.filter { it.streamable }.map { TrackRef(rel.bandId.takeIf { it > 0 } ?: band, rel.type, rel.id, it.id, it.title, rel.artist, rel.artId, rel.title) }
                 AlbumScreen(
-                    AlbumState(r, status, track, player?.ref?.trackId, starting?.removePrefix("track")?.toLongOrNull(), plays.associate { it.trackId to it.count }),
+                    AlbumState(r, status, track.takeIf { it > 0 } ?: id.takeIf { type == "t" } ?: 0, player?.ref?.trackId, starting?.removePrefix("track")?.toLongOrNull(), plays.associate { it.trackId to it.count }),
                     albumHeart = { if (r != null) heartOf(r.key, r.type, r.id, band, "${r.title}, album")() },
                     trackHeart = { tid, name -> heartOf("t$tid", "t", tid, band, name)() },
                     onBack = { nav.popBackStack() },

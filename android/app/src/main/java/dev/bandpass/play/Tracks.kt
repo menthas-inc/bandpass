@@ -51,6 +51,12 @@ object Tracks {
         db.cache().releasesFor(tracks.map { "${it.type}${it.tralbumId}" }.distinct())
             .mapNotNull { row -> runCatching { Json.decodeFromString(Release.serializer(), row.projection) }.getOrNull()?.let { row.key to it } }.toMap()
 
+    /** A track on an album opens the album: Bandcamp's details for the track alone hold just that track. A single stays as it is. */
+    suspend fun wholeOf(db: Db, call: Call, rel: Release, bandId: Long): Release {
+        if (rel.type != "t" || rel.albumId <= 0) return rel
+        return releaseOf(db, call, "a", rel.albumId, rel.bandId.takeIf { it > 0 } ?: bandId) ?: rel
+    }
+
     fun refsOf(rel: Release, bandId: Long) = rel.tracks.filter { it.streamable }.map { TrackRef(rel.bandId.takeIf { it > 0 } ?: bandId, rel.type, rel.id, it.id, it.title, rel.artist, rel.artId, rel.title) }
     fun leadOf(rel: Release, bandId: Long) = refsOf(rel, bandId).let { all -> all.firstOrNull { it.trackId == rel.featuredTrackId } ?: all.firstOrNull() }?.copy(lead = true)
 

@@ -51,6 +51,9 @@ class PlayerScreenTest {
         compose.onNodeWithText("From the album").assertIsDisplayed()
         r = ref.copy(type = "t", tralbumId = 5, album = "")
         compose.onNodeWithText("Single track").assertIsDisplayed()
+        // A track bought from an album is not a single.
+        r = ref.copy(type = "t", tralbumId = 5, album = "", albumId = 9)
+        compose.onNodeWithText("From the album").assertIsDisplayed()
     }
 
     // The person, 2026-11-03: skip from the lists themselves.

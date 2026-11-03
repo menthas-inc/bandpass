@@ -93,7 +93,7 @@ fun PlayerScreen(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 // What is playing: a release of one track, an album's featured track chosen for the person, or a track from inside an album (the person, 2026-11-03).
-                Text(when { ref.type == "t" -> "Single track"; ref.lead -> "Featured track · from an album"; else -> "From the album" },
+                Text(when { ref.type == "t" && ref.albumId <= 0 -> "Single track"; ref.type == "t" -> "From the album"; ref.lead -> "Featured track · from an album"; else -> "From the album" },
                     style = t("caption"), color = Tide.textMuted, modifier = Modifier.padding(bottom = 4.dp))
                 // The title and the album open the album, the artist their page (feature spec item 12).
                 NameLink(ref.title, t("playerTitle"), Tide.text, onAlbum, Modifier.semantics { heading() }, maxLines = 2)
