@@ -52,7 +52,7 @@ object Tracks {
             .mapNotNull { row -> runCatching { Json.decodeFromString(Release.serializer(), row.projection) }.getOrNull()?.let { row.key to it } }.toMap()
 
     fun refsOf(rel: Release, bandId: Long) = rel.tracks.filter { it.streamable }.map { TrackRef(rel.bandId.takeIf { it > 0 } ?: bandId, rel.type, rel.id, it.id, it.title, rel.artist, rel.artId, rel.title) }
-    fun leadOf(rel: Release, bandId: Long) = refsOf(rel, bandId).let { all -> all.firstOrNull { it.trackId == rel.featuredTrackId } ?: all.firstOrNull() }
+    fun leadOf(rel: Release, bandId: Long) = refsOf(rel, bandId).let { all -> all.firstOrNull { it.trackId == rel.featuredTrackId } ?: all.firstOrNull() }?.copy(lead = true)
 
     /** The feed in the order, range and filters chosen on the phone (AC-31), as the feed screen ranks it. */
     suspend fun feed(db: Db, settings: Settings, order: Order? = null, now: Long = System.currentTimeMillis()): List<FeedItem> {

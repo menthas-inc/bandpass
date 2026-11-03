@@ -306,7 +306,7 @@ private fun App() {
     }
 
     fun feedRefs(from: List<FeedItem>): List<TrackRef> = from.filter { it.featuredTrackId > 0 }.map {
-        TrackRef(it.bandId, it.type, it.itemId, it.featuredTrackId, it.title, it.artist, it.artId)
+        TrackRef(it.bandId, it.type, it.itemId, it.featuredTrackId, it.title, it.artist, it.artId, lead = true)
     }
 
     Box(Modifier.fillMaxSize().tideBackground(seed = route?.destination?.route.hashCode(), artGlow = expanded)) {
@@ -461,7 +461,7 @@ private fun App() {
                     onArtist = { r -> nav.navigate("band/${r.bandId}") },
                     onPlay = { r ->
                         val from = ranked.items.dropWhile { it.key != r.key }.filter { !it.preorder && it.featuredTrackId > 0 }
-                        play(from.map { TrackRef(it.bandId, it.type, it.itemId, it.featuredTrackId, it.title, it.artist, it.artId) },
+                        play(from.map { TrackRef(it.bandId, it.type, it.itemId, it.featuredTrackId, it.title, it.artist, it.artId, lead = true) },
                             if (tab == CollectionTab.Owned) "Playing from your collection" else "Playing from your wishlist", r.key)
                     },
                 )

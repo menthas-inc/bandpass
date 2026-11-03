@@ -9,6 +9,12 @@ import org.robolectric.RobolectricTestRunner
 /** A controller can only queue bandpass:// tracks: anything else would be an arbitrary fetch (security review, slice A). */
 @RunWith(RobolectricTestRunner::class)
 class MediaItemsTest {
+    @Test fun aLeadTrackStaysALeadTrackThroughTheQueue() {
+        val r = TrackRef(7, "a", 3, 5, "t", "x", lead = true)
+        assertEquals(true, PlaybackService.refOf(PlaybackService.itemOf(r))!!.lead)
+        assertEquals(false, PlaybackService.refOf(PlaybackService.itemOf(r.copy(lead = false)))!!.lead)
+    }
+
     @Test fun onlyTrackRefsAreAccepted() {
         val ok = MediaItem.Builder().setMediaId(TrackRef(7, "a", 3, 5).uri).build()
         val bad = MediaItem.Builder().setMediaId("https://example.org/x.mp3").build()

@@ -71,7 +71,7 @@ class Library(private val sources: Sources) {
                 val (type, id, _) = releaseOf(mediaId.removePrefix("from:")) ?: return null
                 list.indexOfFirst { it.type == type && it.id == id }.takeIf { it >= 0 } ?: return null
             }
-            val queue = list.drop(at).filter { it.lead > 0 }.take(LEVEL).map { track(TrackRef(it.bandId, it.type, it.id, it.lead, it.title, it.artist, it.artId, it.title), null) }
+            val queue = list.drop(at).filter { it.lead > 0 }.take(LEVEL).map { track(TrackRef(it.bandId, it.type, it.id, it.lead, it.title, it.artist, it.artId, it.title, lead = true), null) }
             queue.forEach { served[it.mediaId] = it }
             return queue.takeIf { it.isNotEmpty() }?.let { it to 0 }
         }

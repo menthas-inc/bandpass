@@ -40,6 +40,17 @@ class PlayerScreenTest {
         assertEquals(listOf("album", "artist", "album"), opened)
     }
 
+    // The person, 2026-11-03: a feed's album plays its featured track, which is not the same as a single bought track.
+    @Test fun thePlayerSaysWhetherItIsASingleTrackOrFromAnAlbum() {
+        var r by mutableStateOf(ref.copy(lead = true))
+        compose.setContent { PlayerScreen(state().copy(ref = r), {}, {}, {}, {}, {}, {}, {}, {}) }
+        compose.onNodeWithText("Featured track · from an album").assertIsDisplayed()
+        r = ref
+        compose.onNodeWithText("From the album").assertIsDisplayed()
+        r = ref.copy(type = "t", tralbumId = 5, album = "")
+        compose.onNodeWithText("Single track").assertIsDisplayed()
+    }
+
     @Test fun theRingShowsOnlyWhileAPressWaits() {
         var s by mutableStateOf(state(starting = true))
         compose.setContent { PlayerScreen(s, heart = {}, onCollapse = {}, onQueue = {}, onPrevious = {}, onPlayPause = {}, onNext = {}, onSeek = {}, onRetry = {}) }

@@ -28,6 +28,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Why:** Slice C of `docs/specs/018-android-app/`; the person asked for the logo on the app, the lock screen player, the notification and the car (2026-11-02).
 **Design system impact:** To draw: the launcher icon as drawn here (the designer may want a different ground than Ink), the sheet's and Playlists tab's states, and the playlist page, which Tide has no frame for. `Tide.mark` is a new colour constant for the mark only, from BRAND.md, not in `tokens.json`.
 
+### 2026-11-03 · The player says what kind of track is playing
+**Surface:** Android app, the player (`ui/Player.kt`)
+**Was:** Nothing told an album's featured track, picked for the person from a feed or list row, from a single bought track.
+**Is:** A caption line above the title: "Single track" for a one-track release, "Featured track · from an album" when the row's lead track was chosen for the person (feed, lists, Play all, the next releases of Play all), "From the album" for a track played from inside an album. The flag rides in the queue (`TrackRef.lead`) and survives a restart.
+**Why:** The person, 2026-11-03.
+**Design system impact:** none; the caption style above the player's title.
+
 ### 2026-11-03 · The player's playlist buttons, redrawn
 **Surface:** Android app, the player (`ui/Playlists.kt` `PlayerPlaylists`)
 **Was:** Left-aligned 14 sp names in pills of uneven look; ••• a bare icon.
