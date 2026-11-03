@@ -52,8 +52,10 @@ class LibrarySources(private val context: Context) : Library.Sources {
         } finally { running.remove(tab) }
     }
 
-    override suspend fun releaseTracks(type: String, id: Long, bandId: Long) =
-        Tracks.releaseOf(db, Bandpass.press(context), type, id, bandId)?.let { Tracks.refsOf(it, bandId) }
+    // A track on an album opens the album here as on the phone.
+    override suspend fun releaseTracks(type: String, id: Long, bandId: Long) = Bandpass.press(context).let { call ->
+        Tracks.releaseOf(db, call, type, id, bandId)?.let { Tracks.refsOf(Tracks.wholeOf(db, call, it, bandId), bandId) }
+    }
 
     /** Best match first: the first track or album Bandcamp's search names. */
     override suspend fun search(query: String): List<TrackRef> {

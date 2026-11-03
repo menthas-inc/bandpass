@@ -74,17 +74,24 @@ class ScreensTest {
         assertEquals(1, marked.size)
     }
 
-    @Test fun aFeedRowsArtistOpensTheArtistAndTheRowStillOpensTheAlbum() {
+    // The person, 2026-11-04: a press anywhere on a feed row opens the album, the artist's name included.
+    @Test fun aPressAnywhereOnAFeedRowOpensTheAlbum() {
         val view = FeedModel.view(listOf(item("a1", 30)), emptyList(), Selection(), Facts(0))
-        val opened = mutableListOf<String>()
+        var opened = 0
         compose.setContent {
             FeedScreen(FeedState(view, "Updated 3 min ago", Status.Ready, Selection()), heart = {}, playing = null, starting = null,
-                onBack = {}, onRefresh = {}, onSelect = {}, onRebuild = {}, onStop = {}, onOpen = { opened += "album" }, onPlay = {}, onLoad = {}, onArtist = { opened += "artist ${it.item.bandId}" })
+                onBack = {}, onRefresh = {}, onSelect = {}, onRebuild = {}, onStop = {}, onOpen = { opened++ }, onPlay = {}, onLoad = {})
         }
         val row = view.entries.filterIsInstance<FeedEntry.Row>().single().item
         compose.onNodeWithText(row.artist).performClick()
         compose.onNodeWithText(row.title).performClick()
-        assertEquals(listOf("artist ${row.bandId}", "album"), opened)
+        assertEquals(2, opened)
+    }
+
+    @Test fun aTrackOnAnAlbumOpensTheAlbumWithTheTrackHighlighted() {
+        assertEquals("album/a/9/7?track=5", FeedModel.albumRoute(item("t5", 30).copy(albumId = 9)))
+        assertEquals("album/t/5/7?track=0", FeedModel.albumRoute(item("t5", 30)))
+        assertEquals("album/a/1/7?track=0", FeedModel.albumRoute(item("a1", 30).copy(albumId = 1)))
     }
 
     @Test fun theGapLineSitsBetweenRunsAndLoadsTheOneAbove() {

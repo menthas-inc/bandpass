@@ -201,6 +201,13 @@ class AdaptersTest {
     }
 
     // The person, 2026-11-03: what kind of thing each row is.
+    // A track's own details may name its album only on the track row.
+    @Test fun aTrackKnowsItsAlbumFromItsOwnRow() {
+        assertEquals(9L, ok(Releases.parse("""{"id":5,"type":"t","tracks":[{"track_id":5,"album_id":9}]}""")).albumId)
+        assertEquals(0L, ok(Releases.parse("""{"id":5,"type":"t","tracks":[{"track_id":5}]}""")).albumId)
+        assertEquals(9L, ok(Releases.parse("""{"id":9,"type":"a","tracks":[{"track_id":5}]}""")).albumId)
+    }
+
     @Test fun aReleasesPagesAreHttpsOnly() {
         val body = """{"id":9,"type":"a","bandcamp_url":"https://artist.bandcamp.com/album/x","tracks":[{"track_id":1,"track_url":"https://artist.bandcamp.com/track/y"},{"track_id":2,"track_url":"javascript:alert(1)"}]}"""
         assertEquals(Pages("https://artist.bandcamp.com/album/x", mapOf(1L to "https://artist.bandcamp.com/track/y")), Releases.pages(body))

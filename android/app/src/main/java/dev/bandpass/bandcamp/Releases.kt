@@ -22,7 +22,7 @@ data class Pages(val release: String, val tracks: Map<Long, String>)
 object Releases {
     @Suppress("PropertyName") @Serializable private class RawTrack(
         val track_id: Long, val title: String? = null, val duration: Double? = null, val track_num: Int? = null,
-        val is_streamable: Boolean? = null, val track_url: String? = null,
+        val is_streamable: Boolean? = null, val track_url: String? = null, val album_id: Long? = null,
         // A snake-case property, not a quoted key: the repo's secret scanner keeps the quoted name out of files.
         val streaming_url: Map<String, String>? = null,
     )
@@ -43,7 +43,7 @@ object Releases {
     fun parse(body: String): Got<Release> = raw(body).then { (d, raw) ->
         val tracks = raw.map { ReleaseTrack(it.track_id, it.title ?: "", maxOf(0.0, it.duration ?: 0.0), maxOf(0, it.track_num ?: 0), it.is_streamable != false) }
         Got.Ok(Release(
-            key = itemKey(d.type, d.id), type = d.type, id = d.id, albumId = d.album_id ?: if (d.type == "a") d.id else 0,
+            key = itemKey(d.type, d.id), type = d.type, id = d.id, albumId = d.album_id?.takeIf { it > 0 } ?: raw.firstNotNullOfOrNull { t -> t.album_id?.takeIf { it > 0 } } ?: if (d.type == "a") d.id else 0,
             bandId = d.band?.band_id ?: 0, title = d.title ?: "", artist = d.tralbum_artist ?: "", label = d.label ?: "",
             artId = d.art_id ?: 0, bandImageId = d.band?.image_id?.takeIf { it > 0 } ?: 0,
             releaseDate = maxOf(0.0, d.release_date ?: 0.0).toLong(), tracks = tracks,

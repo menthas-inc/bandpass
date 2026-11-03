@@ -34,6 +34,10 @@ data class FeedView(val entries: List<FeedEntry>, val shown: Int, val total: Int
 object FeedModel {
     fun avatar(imageId: Long) = if (imageId > 0) "https://f4.bcbits.com/img/${imageId.toString().padStart(10, '0')}_42.jpg" else null
 
+    /** A track on an album opens the album, the track highlighted. */
+    fun albumRoute(i: FeedItem): String =
+        if (i.type == "t" && i.albumId > 0) "album/a/${i.albumId}/${i.bandId}?track=${i.itemId}" else "album/${i.type}/${i.itemId}/${i.bandId}?track=${i.featuredTrackId}"
+
     fun line(item: FeedItem, following: Set<Long>): StoryLine {
         val fans = item.fans.split(',').mapNotNull(String::toLongOrNull)
         val thumbs = item.thumbs.split(',').mapNotNull { t -> t.split(':').takeIf { it.size == 2 }?.let { it[0].toLongOrNull() to (it[1].toLongOrNull() ?: 0) } }

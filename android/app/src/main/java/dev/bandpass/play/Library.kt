@@ -157,6 +157,10 @@ class Library(private val sources: Sources) {
         const val LEVEL = 100
         private const val EMPTY = "Nothing here yet."
         private val ORDERS = listOf(dev.bandpass.feed.Order.Following to "By fans you follow", dev.bandpass.feed.Order.Supporters to "By supporters", dev.bandpass.feed.Order.Released to "By release date")
+        /** The levels that show these playlists, with their sizes. */
+        fun changed(lists: List<dev.bandpass.data.PlaylistSummary>): List<Pair<String, Int>> =
+            listOf("playlists" to lists.size) + lists.map { "playlist:${it.id}" to it.count }
+
         private val TABS = listOf("playlists" to "Playlists", "feed" to "Feed", "wishlist" to "Wishlist", "owned" to "Owned")
     }
 }

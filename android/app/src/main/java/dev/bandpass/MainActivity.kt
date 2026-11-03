@@ -391,9 +391,8 @@ private fun App() {
                         startWalk { p -> val fan = fanId() ?: return@startWalk RefreshResult(); FeedStore(db).rebuild(Bandpass.background(context), fan, floor, progress = p) }
                     },
                     onStop = { walkJob?.cancel() },
-                    onOpen = { e -> nav.navigate("album/${e.item.type}/${e.item.itemId}/${e.item.bandId}?track=${e.item.featuredTrackId}") },
+                    onOpen = { e -> nav.navigate(dev.bandpass.ui.FeedModel.albumRoute(e.item)) },
                     onPlay = { e -> play(feedRefs(rows.dropWhile { it.key != e.item.key }), "Playing from your feed", e.item.key) },
-                    onArtist = { e -> nav.navigate("band/${e.item.bandId}") },
                     onLoad = { run -> scope.launch {
                         val fan = fanId() ?: return@launch
                         feedStatus = statusOf(FeedStore(db).load(Bandpass.press(context), fan, run).failure)

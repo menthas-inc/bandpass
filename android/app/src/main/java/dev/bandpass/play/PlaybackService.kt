@@ -47,6 +47,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -159,6 +160,10 @@ class PlaybackService : MediaLibraryService() {
                         top.map { NowPlaying.Slot(it.id, it.name, (held[it.id] ?: 0) > 0) })
                 }
             }.collect { session?.setMediaButtonPreferences(ImmutableList.copyOf(it)) }
+        }
+        // The car keeps the levels it has read until told they changed (the person, 2026-11-04).
+        scope.launch {
+            playlists.all().distinctUntilChanged().collect { lists -> Library.changed(lists).forEach { (id, n) -> session?.notifyChildrenChanged(id, n, null) } }
         }
     }
 

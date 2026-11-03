@@ -14,6 +14,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 ```
 
 
+### 2026-11-04 · A playlist keeps its slot; a press on a feed row opens the album
+**Surface:** Android app (`data/Playlists.kt`, `ui/Feed.kt`, `ui/FeedModel.kt`), the car
+**Was:** An add moved that playlist to the front of the top three, so its check landed on slot 1. The artist's name on a feed row was a link. A track's row could open the lone track.
+**Is:** Recency still picks the three, but they are drawn oldest playlist first, in the same order on the Playlists tab, the player and the car. A press anywhere on a feed row opens the album, with a track highlighted; the artist's name there is plain text, and stays a link in the album and the player.
+**Why:** The person, from the car: pressing 2 checked 1. A link's 48 dp touch area took presses meant for the row.
+**Design system impact:** none
+
 ### 2026-11-02 · Tide slice C as built, and the logo on the phone
 **Surface:** Android app, slice C (`android/app/src/main/java/dev/bandpass/ui/Playlists.kt`, `Player.kt`, `Screens.kt`, `play/NowPlaying.kt`), the launcher icon and small icon (`res/drawable/ic_mark.xml`, `ic_launcher_*.xml`, `mipmap-anydpi/ic_launcher.xml`)
 **Was:** Tide's frames 02 to 04, 09, 14 to 17, and README Open item "App icon: adaptive and monochrome layers from `brand/` are still to be drawn".

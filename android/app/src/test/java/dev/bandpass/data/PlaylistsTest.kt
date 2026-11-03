@@ -49,16 +49,26 @@ class PlaylistsTest {
         val b = lists.create("B")!!; now++
         lists.create("C")!!; now++
         val d = lists.create("D")!!; now++
-        assertEquals(listOf("D", "C", "B"), top())
+        assertEquals(listOf("B", "C", "D"), top())
         lists.toggle(a, listOf(track(1))); now++
-        assertEquals(listOf("A", "D", "C"), top())
+        assertEquals(listOf("A", "C", "D"), top())
         lists.toggle(b, listOf(track(1))); now++
-        assertEquals(listOf("B", "A", "D"), top())
-        assertEquals(listOf("B", "A", "D", "C"), names())
-        // A removal is not an add: the order stays.
+        assertEquals(listOf("A", "B", "D"), top())
+        assertEquals(listOf("A", "B", "D", "C"), names())
+        // A removal is not an add: the three stay.
         lists.toggle(d, listOf(track(9))); now++
         lists.toggle(a, listOf(track(1))); now++
-        assertEquals(listOf("D", "B", "A"), top())
+        assertEquals(listOf("A", "B", "D"), top())
+    }
+
+    // The person, 2026-11-04: pressing slot 2 in the car checked slot 1, because the add moved that playlist to the front.
+    @Test fun anAddToOneOfTheThreeLeavesEverySlotWhereItWas() = runTest {
+        lists.create("A")!!; now++
+        val b = lists.create("B")!!; now++
+        lists.create("C")!!; now++
+        val before = top()
+        lists.toggle(b, listOf(track(1))); now++
+        assertEquals(before, top())
     }
 
     @Test fun aDragPinsTheTopThreeAndRecencyNoLongerMovesIt() = runTest {

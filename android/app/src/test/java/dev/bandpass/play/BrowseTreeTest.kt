@@ -30,6 +30,12 @@ class BrowseTreeTest {
     private val library = Library(sources)
     private suspend fun ids(parent: String, page: Int = 0, size: Int = 500) = library.children(parent, page, size).map(MediaItem::mediaId)
 
+    // The person, 2026-11-04: an add in the car left the old counts on the car's playlist page.
+    @Test fun aPlaylistChangeRefreshesTheListAndEachPlaylist() {
+        assertEquals(listOf("playlists" to 2, "playlist:p1" to 3, "playlist:p2" to 0),
+            Library.changed(listOf(PlaylistSummary("p1", "A", 3, 0, 0, null), PlaylistSummary("p2", "B", 0, 0, 0, null))))
+    }
+
     @Test fun theRootHasFourTabsInOrder() = runTest {
         assertEquals(listOf("playlists", "feed", "wishlist", "owned"), ids(Library.ROOT))
         assertEquals(listOf("Playlists", "Feed", "Wishlist", "Owned"), library.children(Library.ROOT, 0, 10).map { it.mediaMetadata.title.toString() })

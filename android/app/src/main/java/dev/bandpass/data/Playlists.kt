@@ -142,7 +142,10 @@ class Playlists(private val db: Db, private val clock: () -> Long = System::curr
         // A name reaches the lock screen and the car: control and direction-override characters go (security review).
         fun clean(name: String): String? = name.replace(CONTROL, "").trim().take(NAME_MAX).takeIf { it.isNotEmpty() }
         private val CONTROL = Regex("\\p{C}")
-        fun order(list: List<PlaylistSummary>): List<PlaylistSummary> =
-            list.sortedWith(compareBy<PlaylistSummary> { it.rank ?: Int.MAX_VALUE }.thenByDescending { it.lastAddedAt }.thenByDescending { it.createdAt })
+        /** One order for the page, the player and the car. Recency picks the three; they are drawn in a fixed order, so an add never moves a slot (the person, 2026-11-04). */
+        fun order(list: List<PlaylistSummary>): List<PlaylistSummary> {
+            val ranked = list.sortedWith(compareBy<PlaylistSummary> { it.rank ?: Int.MAX_VALUE }.thenByDescending { it.lastAddedAt }.thenByDescending { it.createdAt })
+            return ranked.take(3).sortedWith(compareBy<PlaylistSummary> { it.rank ?: Int.MAX_VALUE }.thenBy { it.createdAt }.thenBy { it.id }) + ranked.drop(3)
+        }
     }
 }
