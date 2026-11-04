@@ -88,6 +88,21 @@ class ScreensTest {
         assertEquals(2, opened)
     }
 
+    // The person, 2026-11-04: the fourth place in a row's grid queues an album, and its being there says album; a track leaves it empty.
+    @Test fun anAlbumRowQueuesAndATrackRowLeavesThePlaceEmpty() {
+        val view = FeedModel.view(listOf(item("a1", 30), item("t2", 20)), emptyList(), Selection(), Facts(0))
+        val queued = mutableListOf<String>()
+        var opened = 0
+        compose.setContent {
+            FeedScreen(FeedState(view, "Updated 3 min ago", Status.Ready, Selection()), heart = {}, playing = null, starting = null,
+                onBack = {}, onRefresh = {}, onSelect = {}, onRebuild = {}, onStop = {}, onOpen = { opened++ }, onPlay = {}, onLoad = {}, onQueue = { queued += it.item.key })
+        }
+        compose.onNodeWithContentDescription("Add Ta1 to the queue").performClick()
+        assertEquals(listOf("a1"), queued)
+        assertEquals(0, opened)
+        compose.onNodeWithContentDescription("Add Tt2 to the queue").assertDoesNotExist()
+    }
+
     @Test fun aTrackOnAnAlbumOpensTheAlbumWithTheTrackHighlighted() {
         assertEquals("album/a/9/7?track=5", FeedModel.albumRoute(item("t5", 30).copy(albumId = 9)))
         assertEquals("album/t/5/7?track=0", FeedModel.albumRoute(item("t5", 30)))

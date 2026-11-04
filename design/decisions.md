@@ -14,6 +14,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 ```
 
 
+### 2026-11-04 · A feed row's controls are a grid of four
+**Surface:** Android app, the feed (`ui/Feed.kt`)
+**Was:** Heart and share in a row, play centred under them.
+**Is:** Heart and share over play and Add to queue, on the 48 dp grid. Only an album has the queue button, drawn with the player's `queue` icon, so it also says album; a track leaves that place empty. "Added to the queue" is the app's snackbar.
+**Why:** The person, 2026-11-04: queue an album from the list, and see at a glance which rows are albums.
+**Design system impact:** Tide's feed row (frame 05) has no queue control; to draw.
+
 ### 2026-11-04 · A playlist keeps its slot; a press on a feed row opens the album
 **Surface:** Android app (`data/Playlists.kt`, `ui/Feed.kt`, `ui/FeedModel.kt`), the car
 **Was:** An add moved that playlist to the front of the top three, so its check landed on slot 1. The artist's name on a feed row was a link. A track's row could open the lone track.

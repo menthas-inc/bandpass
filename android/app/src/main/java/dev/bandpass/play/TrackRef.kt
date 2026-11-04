@@ -13,6 +13,8 @@ data class TrackRef(
     val lead: Boolean = false,
     /** The album a track release belongs to; 0 for a single, or when not known. */
     val albumId: Long = 0,
+    /** Added to the queue by hand: later adds go behind it. */
+    val queued: Boolean = false,
 ) {
     /** The media item's URI; the resolver turns it into a stream at load time. */
     val uri get() = "bandpass://track/$bandId/$type/$tralbumId/$trackId"

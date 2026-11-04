@@ -314,6 +314,19 @@ private fun App() {
         }
     }
 
+    // An album's tracks go next, behind earlier adds; with nothing queued they start.
+    fun addToQueue(item: FeedItem) { scope.launch {
+        val refs = releaseOf(item.type, item.itemId, item.bandId)?.let { refsOf(it, item.bandId) }.orEmpty().map { it.copy(queued = true) }
+        val c = controller
+        if (refs.isEmpty() || c == null) { snackbar.brief("Couldn't add this to the queue"); return@launch }
+        if (c.mediaItemCount == 0) { play(refs, item.title, item.key); return@launch }
+        val at = c.currentMediaItemIndex
+        val queue = (0 until c.mediaItemCount).mapNotNull { PlaybackService.refOf(c.getMediaItemAt(it)) }
+        if (queue.drop(at + 1).any { it.queued && it.releaseKey == item.key }) { snackbar.brief("Already in the queue"); return@launch }
+        c.addMediaItems(Tracks.queueAt(queue, at), refs.map(PlaybackService::itemOf))
+        snackbar.brief("Added to the queue")
+    } }
+
     fun feedRefs(from: List<FeedItem>): List<TrackRef> = from.filter { it.featuredTrackId > 0 }.map {
         TrackRef(it.bandId, it.type, it.itemId, it.featuredTrackId, it.title, it.artist, it.artId, lead = true, albumId = it.albumId)
     }
@@ -393,6 +406,7 @@ private fun App() {
                     onStop = { walkJob?.cancel() },
                     onOpen = { e -> nav.navigate(dev.bandpass.ui.FeedModel.albumRoute(e.item)) },
                     onPlay = { e -> play(feedRefs(rows.dropWhile { it.key != e.item.key }), "Playing from your feed", e.item.key) },
+                    onQueue = { e -> addToQueue(e.item) },
                     onLoad = { run -> scope.launch {
                         val fan = fanId() ?: return@launch
                         feedStatus = statusOf(FeedStore(db).load(Bandpass.press(context), fan, run).failure)

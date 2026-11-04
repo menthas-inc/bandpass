@@ -26,6 +26,16 @@ class TracksTest {
     private val album = """{"id":9,"type":"a","title":"The Album","tracks":[{"track_id":4,"title":"One","track_num":1},{"track_id":5,"title":"Song","track_num":2}]}"""
     private val call: Call = { Got.Ok(Reply(0, 200, "application/json", body = album)) }
 
+    // A feed queue runs to hundreds of tracks: an add goes next, behind earlier adds, not at the far end (2026-11-04).
+    @Test fun anAddGoesAfterThePlayingTrackAndAfterEarlierAdds() {
+        val plain = TrackRef(7, "a", 1, 1)
+        val added = plain.copy(queued = true)
+        assertEquals(1, Tracks.queueAt(listOf(plain), 0))
+        assertEquals(1, Tracks.queueAt(listOf(plain, plain, plain), 0))
+        assertEquals(3, Tracks.queueAt(listOf(plain, added, added, plain), 0))
+        assertEquals(2, Tracks.queueAt(listOf(added, plain, plain), 1))
+    }
+
     // The person, 2026-11-03: share what is playing.
     private val pages = dev.bandpass.bandcamp.Pages("https://artist.bandcamp.com/album/the-album", mapOf(5L to "https://artist.bandcamp.com/track/song"))
 

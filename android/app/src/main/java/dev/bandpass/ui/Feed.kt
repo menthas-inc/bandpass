@@ -82,7 +82,7 @@ private fun Selection.orderLabel() = if (reversed) order.backward else order.for
 fun FeedScreen(
     s: FeedState, heart: @Composable (FeedEntry.Row) -> Unit, playing: String?, starting: String?,
     onBack: () -> Unit, onRefresh: () -> Unit, onSelect: ((Selection) -> Selection) -> Unit, onRebuild: () -> Unit, onStop: () -> Unit,
-    onOpen: (FeedEntry.Row) -> Unit, onPlay: (FeedEntry.Row) -> Unit, onLoad: (FeedRun) -> Unit,
+    onOpen: (FeedEntry.Row) -> Unit, onPlay: (FeedEntry.Row) -> Unit, onLoad: (FeedRun) -> Unit, onQueue: (FeedEntry.Row) -> Unit = {},
 ) {
     var sheet by rememberSaveable { mutableStateOf(false) }
     // Held above the sheet, so closing it returns to the same place in the list (UX review).
@@ -139,7 +139,7 @@ fun FeedScreen(
             when (e) {
                 is FeedEntry.Gap -> Text("Older stories not loaded · Load", style = t("secondary"), color = Tide.accent,
                     modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = sz("minTouch")).clickable(role = Role.Button) { onLoad(e.run) }.padding(horizontal = 20.dp, vertical = 14.dp))
-                is FeedEntry.Row -> FeedRowView(e, heart, playing == e.item.key, starting == e.item.key, onOpen, onPlay)
+                is FeedEntry.Row -> FeedRowView(e, heart, playing == e.item.key, starting == e.item.key, onOpen, onPlay, onQueue)
             }
         }
     }
@@ -194,7 +194,7 @@ private fun Chip(name: String, count: Int, on: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun FeedRowView(e: FeedEntry.Row, heart: @Composable (FeedEntry.Row) -> Unit, isPlaying: Boolean, isStarting: Boolean, onOpen: (FeedEntry.Row) -> Unit, onPlay: (FeedEntry.Row) -> Unit) {
+private fun FeedRowView(e: FeedEntry.Row, heart: @Composable (FeedEntry.Row) -> Unit, isPlaying: Boolean, isStarting: Boolean, onOpen: (FeedEntry.Row) -> Unit, onPlay: (FeedEntry.Row) -> Unit, onQueue: (FeedEntry.Row) -> Unit) {
     Row(Modifier.fillMaxWidth().playingRow(isPlaying).clickable(role = Role.Button) { onOpen(e) }.padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Art(TrackRef.artUrl(e.item.artId, 16), "artRow", sz("artRow"))
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
@@ -211,9 +211,13 @@ private fun FeedRowView(e: FeedEntry.Row, heart: @Composable (FeedEntry.Row) -> 
                 Text((if (e.item.type == "a") "Album · " else "Track · ") + e.line.text, style = t("caption"), color = Tide.textMuted, maxLines = 2)
             }
         }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        // A grid of four: heart and share over play and queue. Only an album queues, so that place also says album (the person, 2026-11-04).
+        Column {
             heart(e)
-            PlayButton(isPlaying, isStarting, e.item.title, { onPlay(e) })
+            Row {
+                PlayButton(isPlaying, isStarting, e.item.title, { onPlay(e) })
+                if (e.item.type == "a") IconAction(R.drawable.ic_queue, "Add ${e.item.title} to the queue", { onQueue(e) })
+            }
         }
     }
 }

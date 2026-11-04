@@ -64,6 +64,10 @@ object Tracks {
         return shareText(ref, (Releases.parse(body) as? Got.Ok)?.value?.title ?: ref.album, Releases.pages(body))
     }
 
+    /** Where an add goes: next, behind what was added before it. */
+    fun queueAt(queue: List<TrackRef>, current: Int): Int =
+        (current + 1 until queue.size).firstOrNull { !queue[it].queued } ?: queue.size
+
     /** A track on an album opens the album: Bandcamp's details for the track alone hold just that track. A single stays as it is. */
     suspend fun wholeOf(db: Db, call: Call, rel: Release, bandId: Long): Release {
         if (rel.type != "t" || rel.albumId <= 0) return rel

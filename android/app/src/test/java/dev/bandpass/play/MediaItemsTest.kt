@@ -12,6 +12,7 @@ class MediaItemsTest {
     @Test fun aLeadTrackStaysALeadTrackThroughTheQueue() {
         val r = TrackRef(7, "a", 3, 5, "t", "x", lead = true)
         assertEquals(true, PlaybackService.refOf(PlaybackService.itemOf(r))!!.lead)
+        assertEquals(true, PlaybackService.refOf(PlaybackService.itemOf(r.copy(queued = true)))!!.queued)
         assertEquals(9L, PlaybackService.refOf(PlaybackService.itemOf(r.copy(albumId = 9)))!!.albumId)
         assertEquals(false, PlaybackService.refOf(PlaybackService.itemOf(r.copy(lead = false)))!!.lead)
     }

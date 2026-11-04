@@ -27,3 +27,6 @@ ml/**/*.orig
 ml/**/*.txt
 ml/research/**/*.json
 ml/research/**/*.flag
+
+# Local secrets
+.env
