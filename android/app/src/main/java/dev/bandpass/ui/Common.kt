@@ -133,6 +133,11 @@ fun NameLink(text: String, style: androidx.compose.ui.text.TextStyle, color: Col
     Text(text, style = style, color = color, maxLines = maxLines, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         modifier = modifier.clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick))
 
+/** A thing built once and released on leaving the screen. */
+@Composable
+fun <T : Any> rememberHeld(build: suspend () -> T, release: (T) -> Unit): androidx.compose.runtime.State<T?> =
+    androidx.compose.runtime.produceState<T?>(null) { val held = build(); value = held; awaitDispose { release(held) } }
+
 /** A message with an action stays until pressed by default; an error here leaves by itself after five seconds (the person, 2026-11-03). */
 suspend fun androidx.compose.material3.SnackbarHostState.brief(message: String, action: String? = null): androidx.compose.material3.SnackbarResult =
     kotlinx.coroutines.withTimeoutOrNull(5_000) { showSnackbar(message, action, duration = androidx.compose.material3.SnackbarDuration.Indefinite) }

@@ -217,9 +217,11 @@ private fun App() {
     var feedStatus by remember { mutableStateOf<Status>(Status.Ready) }
 
     // The player: a controller on the media service; position read twice a second while something is loaded.
-    val controller by produceState<MediaController?>(null) {
-        value = MediaController.Builder(context, SessionToken(context, ComponentName(context, PlaybackService::class.java))).buildAsync().await()
-    }
+    // Released with the screen: a controller left behind crashed the app when the service stopped (HeldTest).
+    val controller by dev.bandpass.ui.rememberHeld(
+        { MediaController.Builder(context, SessionToken(context, ComponentName(context, PlaybackService::class.java))).buildAsync().await() },
+        { it.release() },
+    )
     var tick by remember { mutableStateOf(0) }
     LaunchedEffect(controller) { while (true) { delay(500); tick++ } }
     var starting by remember { mutableStateOf<String?>(null) }
