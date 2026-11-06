@@ -70,7 +70,7 @@ class BrowseTreeTest {
 
     @Test fun theFeedOffersPlayAllThenItsOtherOrdersAndEachOpensTheFeedThatWay() = runTest {
         val top = library.children("feed", 0, 5)
-        assertEquals(listOf("Play all", "By fans you follow", "By supporters", "By release date"), top.take(4).map { it.mediaMetadata.title.toString() })
+        assertEquals(listOf("Play all", "By fans you follow", "By supporters", "By release date", "Random"), top.take(5).map { it.mediaMetadata.title.toString() })
         assertTrue(top[0].mediaMetadata.isPlayable == true && top[0].mediaMetadata.isBrowsable == false)
         assertTrue(top.drop(1).take(3).all { it.mediaMetadata.isBrowsable == true })
         val bySupporters = library.children(top[2].mediaId, 0, 3)

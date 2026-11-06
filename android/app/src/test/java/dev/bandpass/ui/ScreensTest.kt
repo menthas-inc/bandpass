@@ -19,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -159,6 +160,18 @@ class ScreensTest {
         compose.onNodeWithText("Supporters").performClick()
         assertTrue(sel().reversed)
         compose.onNodeWithContentDescription("Supporters, fewest first, chosen").assertIsDisplayed()
+    }
+
+    @Test fun randomPressedAgainReshufflesAndNeverReverses() {
+        val sel = feedScreen()
+        compose.onNodeWithContentDescription("Order: Newest first. Sort and filter").performClick()
+        compose.onNodeWithText("Random").performScrollTo().performClick()
+        assertEquals(Order.Random, sel().order)
+        val seed = sel().seed
+        compose.onNodeWithContentDescription("Random, chosen").performScrollTo().performClick()
+        assertEquals(Order.Random, sel().order)
+        assertFalse(sel().reversed)
+        assertTrue(sel().seed != seed)
     }
 
     @Test fun whoBoughtNamesTheFansWithCountsAndNoneTurnsThemAllOff() {

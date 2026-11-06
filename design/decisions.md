@@ -14,6 +14,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 ```
 
 
+### 2026-11-06 · Random joins the feed's orders
+**Surface:** Android app, the feed's sheet (`ui/Feed.kt`) and the car's feed
+**Was:** Every order ran both ways, and the sheet said "tap again to reverse".
+**Is:** Random is the last order. Pressed again it reshuffles, so the hint reads "tap again to reverse or reshuffle". The car lists it as a folder after By release date.
+**Why:** The person, 2026-11-06.
+**Design system impact:** Tide's order list (frame 06) has no Random; to draw.
+
 ### 2026-11-04 · A feed row's controls are a grid of four
 **Surface:** Android app, the feed (`ui/Feed.kt`)
 **Was:** Heart and share in a row, play centred under them.

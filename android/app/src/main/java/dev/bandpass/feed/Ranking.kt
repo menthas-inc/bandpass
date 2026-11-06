@@ -9,6 +9,7 @@ enum class Order(val label: String, val forward: String, val backward: String) {
     Following("Bought by fans you follow", "Fans you follow, most first", "Fans you follow, fewest first"),
     Supporters("Supporters", "Supporters, most first", "Supporters, fewest first"),
     Released("Release date", "Release date, newest first", "Release date, oldest first"),
+    Random("Random", "Random", "Random"),
 }
 
 /** Feature spec item 4: 24h · 7d · 30d · All. */
@@ -21,6 +22,8 @@ data class Selection(
     val unheardOnly: Boolean = false, val releasesOnly: Boolean = false, val notOwned: Boolean = false,
     val purchasable: Boolean = false, val albumsOnly: Boolean = false,
     val fansOff: Set<Long> = emptySet(), val otherOff: Boolean = false,
+    /** Which shuffle Random shows. */
+    val seed: Long = 0,
 ) {
     val filtered get() = unheardOnly || releasesOnly || notOwned || purchasable || albumsOnly || fansOff.isNotEmpty() || otherOff
     fun clearFilters() = copy(unheardOnly = false, releasesOnly = false, notOwned = false, purchasable = false, albumsOnly = false, fansOff = emptySet(), otherOff = false)
@@ -79,11 +82,14 @@ object Ranking {
                 else -> dir * (fb ?: 0).compareTo(fa ?: 0)
             }
         }
+        // Drawn per item, not by shuffling the list: a story arriving leaves the rest where they are.
+        val shuffle = if (sel.order == Order.Random) items.associate { it.key to kotlin.random.Random(sel.seed xor it.key.hashCode().toLong()).nextLong() } else emptyMap()
         val comparator = when (sel.order) {
             Order.Newest -> known { it.newestStoryDate }
             Order.Supporters -> known(supporters)
             Order.Following -> known { following[it.key]?.toLong() }
             Order.Released -> known(::released)
+            Order.Random -> known { shuffle[it.key] }
         }.thenBy { position.getValue(it.key) }
 
         // Who bought: the fans whose stories brought the items, ranked by how many.

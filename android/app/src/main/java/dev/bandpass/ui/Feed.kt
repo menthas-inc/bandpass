@@ -240,12 +240,16 @@ private fun FeedSheet(s: FeedState, onSelect: ((Selection) -> Selection) -> Unit
         // A range that walks back shows here too, where it was chosen (UX review).
         s.walk?.let { w -> WalkLine(w, onStop) }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            SheetHead("Order", "tap again to reverse")
+            SheetHead("Order", "tap again to reverse or reshuffle")
             Order.entries.forEach { o ->
                 val chosen = sel.order == o
                 Row(Modifier.padding(horizontal = 8.dp).fillMaxWidth().defaultMinSize(minHeight = sz("sheetRow")).clip(rad("row"))
                     .background(if (chosen) Tide.accentTint else Tide.accentTint.copy(alpha = 0f))
-                    .clickable(role = Role.Button) { changed = true; onSelect { if (it.order == o) it.copy(reversed = !it.reversed) else it.copy(order = o, reversed = false) } }
+                    .clickable(role = Role.Button) { changed = true; onSelect { when {
+                        o == Order.Random -> it.copy(order = o, reversed = false, seed = System.nanoTime())
+                        it.order == o -> it.copy(reversed = !it.reversed)
+                        else -> it.copy(order = o, reversed = false)
+                    } } }
                     .semantics(mergeDescendants = true) { if (chosen) contentDescription = "${sel.orderLabel()}, chosen" }
                     .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(o.label, style = t("body"), color = if (chosen) Tide.accent else Tide.text, modifier = Modifier.weight(1f))

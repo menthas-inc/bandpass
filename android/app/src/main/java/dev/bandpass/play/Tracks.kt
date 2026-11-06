@@ -79,8 +79,8 @@ object Tracks {
 
     /** The feed in the order, range and filters chosen on the phone (AC-31), as the feed screen ranks it. */
     suspend fun feed(db: Db, settings: Settings, order: Order? = null, now: Long = System.currentTimeMillis()): List<FeedItem> {
-        // A car order keeps the phone's range and filters (the person, 2026-11-03).
-        val selection = settings.selection.first().let { s -> order?.let { s.copy(order = it, reversed = false) } ?: s }
+        // A car order keeps the phone's range and filters (the person, 2026-11-03). The car has no reshuffle: Random is new each day, and still while it reads the list again.
+        val selection = settings.selection.first().let { s -> order?.let { s.copy(order = it, reversed = false, seed = now / 86_400_000) } ?: s }
         val mine = db.mine().flow().first()
         val facts = Facts(now / 1000, owned = mine.filter { it.owned }.map { it.key }.toSet(), heard = db.play().heardFlow().first().toSet(),
             followedFans = settings.following.first(), buyers = SlowOrder.known(db.cache().buyersFlow().first()),

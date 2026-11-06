@@ -31,6 +31,18 @@ class FeedOrdersTest {
         assertEquals(listOf("a4", "t3", "a2", "t1"), keys(Ranking.rank(items, Selection(reversed = true), facts)))
     }
 
+    // The person, 2026-11-06. A shuffle holds still until it is asked again: the queue and the list read it more than once.
+    @Test fun randomMixesTheFeedAndHoldsStillUntilTheSeedChanges() {
+        val many = (1..30).map { item("a$it", now - it) }
+        val first = keys(Ranking.rank(many, Selection(order = Order.Random, seed = 1), facts))
+        assertEquals(many.map { it.key }.toSet(), first.toSet())
+        assertTrue(first != many.map { it.key })
+        assertEquals(first, keys(Ranking.rank(many, Selection(order = Order.Random, seed = 1), facts)))
+        assertTrue(first != keys(Ranking.rank(many, Selection(order = Order.Random, seed = 2), facts)))
+        // A story arriving doesn't reshuffle what is already there.
+        assertEquals(first, keys(Ranking.rank(many + item("a99", now), Selection(order = Order.Random, seed = 1), facts)).filter { it != "a99" })
+    }
+
     @Test fun theRangeHidesOlderItemsAndAllKeepsThem() {
         val day = Ranking.rank(items, Selection(range = Range.Day), facts)
         assertEquals(listOf("t1", "a2", "t3"), keys(day))
