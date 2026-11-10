@@ -37,6 +37,7 @@ import { collection, invalidateCollection, patchCollection } from "./collectionC
 import { getCollectorsMany, onCollectorsChanged } from "./collectorsStore";
 import { createFeedInfo } from "./info";
 import { getRelease, onReleasesChanged } from "./releaseCache";
+import { startStoryTracks } from "./storyTracks";
 import { onThumbsChanged, thumbsOf } from "./supportersPreview";
 import { startRecommend, type RecommendHandle } from "../recommend/wiring";
 import { readSeen, onSeenChanged } from "./seenStore";
@@ -311,6 +312,12 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
     tiles,
     heard: (key) => heard.has(key),
     onHeardChange: (cb) => { heardListeners.add(cb); return () => { heardListeners.delete(cb); }; },
+  }));
+  // Every story lists its album's tracks (2026-11-10); a row plays the card from that track, as the run's own start.
+  cleanups.push(startStoryTracks(doc, {
+    getRelease: (key) => getRelease(key), info, onDataChange, playing: playingNow,
+    onPlayingChange: (cb) => { viewListeners.add(cb); return () => viewListeners.delete(cb); },
+    onPlay: (card, trackId) => { bar?.restoreDrawer(); pauseHostAudio(doc); void client.play(card, undefined, { expand: true, featured: true, startTrackId: trackId, origin: FEED_ORIGIN }); },
   }));
 
   // The rail, the receipt above the story list, and the seen observer.

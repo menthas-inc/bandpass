@@ -68,6 +68,9 @@ export function containStories(doc: Document, on: boolean): void {
   (doc.head ?? doc.documentElement).append(style);
 }
 
+/** The details column under a story's art (Bandcamp's title link, Preview): the album's track list mounts at its end (2026-11-10). */
+export function storyDetails(card: StoryCard): HTMLElement | null { return card.li.querySelector<HTMLElement>(".story-innards .tralbum-details"); }
+
 export function observeStories(list: HTMLOListElement, onCount: (n: number) => void): () => void {
   const observer = new MutationObserver((records) => { if (realChange(records)) onCount(countStories(list)); });
   observer.observe(list, { childList: true });

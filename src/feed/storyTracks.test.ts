@@ -1,0 +1,64 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { findStoryList, stories, type StoryCard } from "../host/feed";
+import type { Release } from "../host/release";
+import { createFeedInfo } from "./info";
+import { STORY_TRACKS_SELECTOR, startStoryTracks, storyTracksShadow, type StoryTracksDeps } from "./storyTracks";
+
+const fixture = readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/feed.html"), "utf8");
+const tick = async (n = 4) => { for (let i = 0; i < n; i++) await new Promise((r) => setTimeout(r, 0)); };
+const rel = (key: string, titles: string[]): Release => ({ key, type: "a", id: Number(key.slice(1)), albumId: Number(key.slice(1)), bandId: 1, title: "LP", artist: "A", trackCount: titles.length, tracks: titles.map((title, i) => ({ id: 100 + i, num: i + 1, title, duration: 60 })), artId: 0, label: "", releaseDate: 0 });
+
+type IOCallback = (entries: { target: Element; isIntersecting: boolean }[]) => void;
+let io: IOCallback | null = null;
+class FakeIO { constructor(cb: IOCallback) { io = cb; } observe() {} unobserve() {} disconnect() {} }
+
+describe("the feed's story cards list their album's tracks (the person, 2026-11-10)", () => {
+  let cards: StoryCard[]; let deps: StoryTracksDeps & { onPlay: ReturnType<typeof vi.fn<(card: StoryCard, trackId: number) => void>> }; const releases = new Map<string, Release>();
+  let playing: { current: { storyKey: string; trackId: number; albumId: number }; playing: boolean } | null = null;
+  let changed: (() => void) | null = null;
+  beforeEach(() => {
+    vi.stubGlobal("IntersectionObserver", FakeIO);
+    document.body.innerHTML = fixture;
+    const items = document.querySelectorAll<HTMLElement>("ol#story-list > li.story > .story-innards");
+    items[0]!.dataset.itemtype = "a"; items[0]!.dataset.tralbumtype = "a";
+    cards = stories(findStoryList(document)!);
+    releases.clear(); playing = null;
+    const track = cards.find((c) => c.type === "t")!;
+    const info = createFeedInfo({ fanId: 1, oldestStoryDate: 0, newestStoryDate: 0, followingBands: {}, supporters: {}, tracks: [{ trackId: track.tralbumId, title: "", duration: 0, albumId: 777, bandId: 1 }] } as never);
+    deps = { getRelease: async (k) => releases.get(k) ?? null, info, onDataChange: (cb) => { changed = cb; return () => { changed = null; }; }, playing: () => playing, onPlayingChange: () => () => undefined, onPlay: vi.fn<(card: StoryCard, trackId: number) => void>() };
+  });
+  afterEach(() => { document.body.innerHTML = ""; });
+  const show = (c: StoryCard) => io!([{ target: c.li, isIntersecting: true }]);
+  const rows = (c: StoryCard) => Array.from(storyTracksShadow(c.li.querySelector<HTMLElement>(STORY_TRACKS_SELECTOR)!)!.querySelectorAll<HTMLElement>("[role='group'] button"));
+
+  it("an album card draws its tracks at the end of its details; a track card draws its album's, its own row lit by nothing until it plays; a press plays the card from that track", async () => {
+    const album = cards[0]!; const track = cards.find((c) => c.type === "t")!;
+    releases.set(album.key, rel(album.key, ["One", "Two"]));
+    releases.set("a777", rel("a777", ["Intro", "Song", "Outro"]));
+    const stop = startStoryTracks(document, deps);
+    show(album); show(track); await tick();
+    expect(album.li.querySelector(".tralbum-details")!.lastElementChild!.matches(STORY_TRACKS_SELECTOR)).toBe(true);
+    expect(rows(album).map((b) => b.getAttribute("aria-label"))).toEqual([expect.stringMatching(/^1\. One/), expect.stringMatching(/^2\. Two/)]);
+    expect(rows(track).length).toBe(3);
+    rows(track)[1]!.click();
+    expect(deps.onPlay).toHaveBeenCalledWith(track, 101);
+    playing = { current: { storyKey: track.key, trackId: 101, albumId: 777 }, playing: true };
+    changed!(); await tick();
+    expect(rows(track)[1]!.getAttribute("aria-current")).toBe("true");
+    expect(rows(album).some((b) => b.getAttribute("aria-current") === "true")).toBe(false);
+    stop();
+    expect(document.querySelector(STORY_TRACKS_SELECTOR)).toBeNull();
+  });
+  it("draws nothing for a card whose release is not in yet, and fills in when it lands", async () => {
+    const album = cards[0]!;
+    const stop = startStoryTracks(document, deps);
+    show(album); await tick();
+    expect(album.li.querySelector(STORY_TRACKS_SELECTOR)).toBeNull();
+    releases.set(album.key, rel(album.key, ["One"]));
+    changed!(); await tick();
+    expect(rows(album).length).toBe(1);
+    stop();
+  });
+});

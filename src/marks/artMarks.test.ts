@@ -46,7 +46,8 @@ describe("art marks (003 AC-12, AC-14)", () => {
     const tasks = deps.enqueue.mock.calls.map((c) => c[0] as { kind: string; tralbumType: string; tralbumId: number; priority: number });
     expect(tasks.filter((t) => t.kind === "collectors" && t.tralbumType === "t").length).toBe(8);
     expect(tasks.filter((t) => t.kind === "collectors" && t.tralbumType === "a").length).toBe(3); // two albums + one track's album
-    expect(tasks.filter((t) => t.kind === "release").length).toBe(2);
+    expect(tasks.filter((t) => t.kind === "release").length).toBe(3); // two albums + the track's album, for its track list (2026-11-10)
+    expect(tasks.some((t) => t.kind === "release" && t.tralbumType === "a" && t.tralbumId === 777)).toBe(true);
     expect(tasks.some((t) => t.kind === "collectors" && t.tralbumId === 777)).toBe(true);
     expect(tasks.every((t) => t.priority === 2)).toBe(true);
     notify!();

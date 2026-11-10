@@ -76,6 +76,8 @@ export function startArtMarks(doc: Document, deps: ArtMarksDeps): () => void {
     if (card.type === "a") out.push({ kind: "release", tralbumType: "a", tralbumId: card.tralbumId, bandId: card.bandId, priority });
     else {
       const albumId = deps.info.albumIdOf(card.key);
+      // The album's own release too, owned or not: the card lists the album's tracks (2026-11-10).
+      if (albumId) out.push({ kind: "release", tralbumType: "a", tralbumId: albumId, bandId: card.bandId, priority });
       if (albumId && !owned?.has(card.key) && !owned?.has(`a${albumId}`)) out.push({ kind: "collectors", tralbumType: "a", tralbumId: albumId, priority, bandId: card.bandId });
     }
     return out;

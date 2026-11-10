@@ -14,6 +14,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 ```
 
 
+### 2026-11-10 · Feed stories list their album's tracks
+**Surface:** Host page (feed): every album or track story, at the end of Bandcamp's details column under the art (after the title link and Preview)
+**Was:** A story showed only Bandcamp's title and its featured track; the tracks were in the album drawer once it played.
+**Is:** `WishlistExtras`'s count and track list as the recommendation card draws it (no artist line, no cart row: Bandcamp's buy link sits above), 300 px wide in the art's column, 130 px cap. An album story lists its own tracks, a track story its album's (the art marks now ask the album's release for a track story too, one more release call through the scheduler). The playing track is lit; a row plays the card from that track, as an album run. Nothing is drawn until the release is cached.
+**Why:** The person, 2026-11-10: every other surface already shows a release's tracks, and the feed now plays album by album.
+**Design system impact:** `kit/overview.html`'s feed stories gain the track list under Preview; push with `/sync-design`.
+
 ### 2026-11-10 · The feed plays album by album; digits play a track of it, < and > seek 10 s
 **Surface:** Options page, the keyboard shortcuts block
 **Was:** The digits row read "0 to 9 seek to 0 % to 90 % of the track"; no row for < and >.

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { Window } from "happy-dom";
-import { albumStories, containStories, countStories, findStoriesHeader, findStoryList, hostContainerTop, isFeedUrl, observeStories, stories, supporterThumbs } from "./feed";
+import { albumStories, containStories, storyDetails, countStories, findStoriesHeader, findStoryList, hostContainerTop, isFeedUrl, observeStories, stories, supporterThumbs } from "./feed";
 
 const fixture = readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/feed.html"), "utf8");
 function feedDocument(html = fixture) {
@@ -208,5 +208,23 @@ describe("supporterThumbs (followed supporters first, 2026-09-10)", () => {
     expect(t.thumbs.every((th) => th.slug === null || /^[a-z0-9_.-]{1,64}$/.test(th.slug))).toBe(true);
     const bare = { ...card, supportedBy: null };
     expect(supporterThumbs(bare)).toBeNull();
+  });
+});
+
+describe("storyDetails (2026-11-10: the album's track list mounts at its end)", () => {
+  it("is the details column under each story's art, holding Bandcamp's title link and Preview", () => {
+    const cards = stories(findStoryList(feedDocument())!);
+    expect(cards.length).toBe(10);
+    for (const c of cards) {
+      const d = storyDetails(c)!;
+      expect(d.classList.contains("tralbum-details")).toBe(true);
+      expect(d.querySelector(".collection-item-title")).not.toBeNull();
+      expect(c.li.contains(d)).toBe(true);
+    }
+  });
+  it("is null on a story without one", () => {
+    const cards = stories(findStoryList(feedDocument())!);
+    cards[0]!.li.querySelector(".tralbum-details")!.remove();
+    expect(storyDetails(cards[0]!)).toBeNull();
   });
 });
