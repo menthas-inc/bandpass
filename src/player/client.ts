@@ -113,7 +113,7 @@ export class PlayerClient {
       case "state": this.view = m.view; this.d.onView(m.view); return;
       case "position": this.d.onPosition(m); return;
       case "needItem": {
-        const r = await this.release(m.itemType, m.id, m.bandId);
+        const r = await this.inAlbum(await this.release(m.itemType, m.id, m.bandId), m.inAlbum);
         if (!r) { this.send({ type: "itemFailed", key: m.key, reason: "failed" }); return; }
         if (r.releaseUrl) this.links.set(m.key, r.releaseUrl);
         const card = this.d.lookup ? this.d.lookup(m.key) : this.d.cards().find((c) => c.key === m.key);
@@ -140,20 +140,27 @@ export class PlayerClient {
   /** The person pressed play on a card: build the run from `source` (the story list by default), fetch the item, send it. */
   /** `anyTrack`: cards whose track is not known yet stay in the run and play from their first streamable track (the recommendations). */
   /** `origin` (012): the algorithm or surface that listed the run, carried into the listen log for the per-algorithm metrics. */
-  async play(card: StoryCard, source: StoryCard[] = this.d.cards(), opts: { expand?: boolean; startTrackId?: number; anyTrack?: boolean; origin?: string } = {}): Promise<void> {
+  /** A track that belongs to an album, answered as the album (a featured run, 2026-11-10): one more release call; a single, or a failed album call, stays the track. */
+  private async inAlbum(r: ReleaseStreams | null, on?: boolean): Promise<ReleaseStreams | null> {
+    if (!on || !r || r.type !== "t" || !r.albumId) return r;
+    return (await this.release("a", r.albumId, r.bandId)) ?? r;
+  }
+
+  /** `featured` (the feed, 2026-11-10): an expanded run whose cards start on their featured track, a track card inside its album. */
+  async play(card: StoryCard, source: StoryCard[] = this.d.cards(), opts: { expand?: boolean; featured?: boolean; startTrackId?: number; anyTrack?: boolean; origin?: string } = {}): Promise<void> {
     debug(`play pressed on ${card.key} (track ${card.featuredTrackId})`);
     const cur = this.view?.current;
     if (cur && playsCard(cur, card.key) && (!opts.startTrackId || opts.startTrackId === cur.trackId) && this.view) { this.command({ command: this.view.playing ? "pause" : "resume" }); return; }
     const run = buildRun(source, card, 800, { window: Boolean(opts.expand), ...(opts.anyTrack ? { anyTrack: true } : {}) });
     if (!run) { debug("no run"); this.d.onNote?.("Nothing to play on this card"); return; }
     const t0 = Date.now();
-    const r = await this.release(card.type, card.tralbumId, card.bandId);
+    const r = await this.inAlbum(await this.release(card.type, card.tralbumId, card.bandId), opts.featured);
     debug(`release ${r ? "ok" : "failed"} in ${Date.now() - t0} ms`);
     if (!r) { this.d.onNote?.("Could not load this track"); return; }
     if (r.releaseUrl) this.links.set(card.key, r.releaseUrl);
     const built = toCurrent(card.key, r, opts.startTrackId ?? card.featuredTrackId, { title: card.title, artist: card.artist, artId: card.artId });
     if (!built) { debug(`not streamable: ${r.tracks.map((t) => `${t.id}:${t.streamable ? "s" : "-"}${t.url ? "u" : "-"}`).join(",")}`); this.d.onNote?.("Bandcamp does not stream this one"); return; }
-    const msg: FeedToWorker = { type: "play", fanId: this.d.fanId, run: run.items, cursor: run.cursor, current: built.current, streams: built.streams, ...(opts.expand ? { expand: true } : {}), ...(opts.origin ? { origin: opts.origin } : {}) };
+    const msg: FeedToWorker = { type: "play", fanId: this.d.fanId, run: run.items, cursor: run.cursor, current: built.current, streams: built.streams, ...(opts.expand ? { expand: true } : {}), ...(opts.featured ? { featured: true } : {}), ...(opts.origin ? { origin: opts.origin } : {}) };
     const check = FeedToWorker.safeParse(msg);
     if (!check.success) { debug(`play message failed its own schema: ${check.error.issues.map((i) => i.path.join(".")).join(", ")}`); return; }
     debug(`play: run ${run.items.length}, streams ${built.streams.length}`);

@@ -84,12 +84,12 @@ export function startFanPage(doc: Document, settings: Pick<Settings, "enabled" |
     fanId, holder, connect: (name) => (hooks.connect ? hooks.connect(name) : (browser.runtime.connect({ name }) as never)),
     cards, lookup: (key) => cardFor(key) ?? undefined,
     onBusy: (busy) => { playerFetching = busy; if (!busy) void updateState((s) => s).catch(() => undefined); },
-    onView: (v) => { const had = view?.current?.storyKey; view = v; if (v.current) { if (!bar) bar = makeBar(); if (had !== v.current.storyKey) watchCard(v.current.storyKey); bar.render(v); if (!collectionCache) refreshCollection(); if (had !== v.current.storyKey) { loadAlbum(); if (bar.drawer() === "album") client.command({ command: "expand", on: true }); } } else { bar?.render(v); if (had) watchCard(undefined); } refreshAll(); },
+    onView: (v) => { const had = view?.current?.storyKey; view = v; if (v.current) { if (!bar) bar = makeBar(); if (had !== v.current.storyKey) watchCard(v.current.storyKey); bar.render(v); if (!collectionCache) refreshCollection(); if (had !== v.current.storyKey) { loadAlbum(); } } else { bar?.render(v); if (had) watchCard(undefined); } refreshAll(); },
     onPosition: (p) => { if (view) { view = { ...view, ...p }; bar?.render(view); } },
     onNote: (note) => { if (view) { view = { ...view, note }; bar?.render(view); } },
     alive: hooks.alive, onDead: hooks.onDead,
   });
-  cleanups.push(startShortcuts(doc, { view: () => view, command: (c) => client.command(c), drawerRow: (n) => bar?.playRow(n) ?? false }));
+  cleanups.push(startShortcuts(doc, { view: () => view, command: (c) => client.command(c) }));
 
   // ---- the queue's state, for the loading line (007 fix): read once, then on change, repainting at most twice a second ----
   let schedulerState: SchedulerState | null = null;
@@ -190,7 +190,6 @@ export function startFanPage(doc: Document, settings: Pick<Settings, "enabled" |
     onFollow: () => { void toggleFollow(); },
     following,
     // The album drawer open: the current album's rest plays ahead of the run; closed: card by card (as on the feed).
-    onDrawerChange: (d) => { client.command({ command: "expand", on: d === "album" }); },
     album: (c) => client.albumOf(c), onAlbumOpen: loadAlbum, onPlayIn: (trackId) => { const c = view?.current; if (c) void client.playIn(c, trackId); },
     trackWishlisted, onWishlistTrack: (id) => { void toggleTrackWishlist(id); },
     // A set-price release posts as it is even with the setting off (UX review 2026-09-14 evening).

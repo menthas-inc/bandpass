@@ -189,7 +189,7 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
     onView: (v) => {
       const had = view?.current?.storyKey; view = v;
       if (v.current) { if (!bar) bar = makeBar(); bar.render(v); if (!collectionCache) refreshCollection(); } else bar?.render(v);
-      if (had !== v.current?.storyKey) { wishlistOverride = null; watchCard(v.current?.storyKey); loadAlbumNow(v.current); if (bar?.drawer() === "album") client.command({ command: "expand", on: true }); }
+      if (had !== v.current?.storyKey) { wishlistOverride = null; watchCard(v.current?.storyKey); loadAlbumNow(v.current); }
       if (drawerFor && v.current?.storyKey === drawerFor) { drawerFor = null; if (v.current.tracks.length > 1) bar?.setDrawer("album"); }
       notify();
     },
@@ -207,8 +207,6 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
     owned: (key) => Boolean(collectionCache?.owned.includes(key)),
     // The track link is the card's own; the release link comes with the release call and lives in the client's memory.
     onOpen: (kind) => { const url = kind === "release" ? client.releaseUrl(currentKey()) ?? cardFor(currentKey())?.itemUrl : cardFor(currentKey())?.itemUrl ?? client.releaseUrl(currentKey()); if (url) { try { window.open(url, "_blank", "noopener"); } catch { /* blocked */ } } },
-    // The album drawer open: the current album's rest plays ahead of the run; closed: back to card by card (the person, 2026-09-14).
-    onDrawerChange: (d) => { client.command({ command: "expand", on: d === "album" }); },
     trackWishlisted: (id) => trackWishOverrides.get(id) ?? collectionCache?.wishlisted.includes(`t${id}`) ?? false,
     onWishlistTrack: (id) => { void toggleTrackWishlist(id); },
     // A single track's album (2026-09-09): loaded once when its drawer opens, a press in it plays in the album.
@@ -259,9 +257,9 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
   };
   client.start();
   cleanups.push(() => { client.stop(); bar?.unmount(); bar = null; });
-  cleanups.push(startShortcuts(doc, { view: () => view, command: (c) => client.command(c), drawerRow: (n) => bar?.playRow(n) ?? false }));
+  cleanups.push(startShortcuts(doc, { view: () => view, command: (c) => client.command(c) }));
   if (list0) {
-    cleanups.push(interceptPlay(list0, (card) => { bar?.restoreDrawer(); pauseHostAudio(doc); void client.play(card, undefined, { origin: FEED_ORIGIN }); }));
+    cleanups.push(interceptPlay(list0, (card) => { bar?.restoreDrawer(); pauseHostAudio(doc); void client.play(card, undefined, { expand: true, featured: true, origin: FEED_ORIGIN }); }));
   }
   if (sidebar) {
     // A tile's run is the tiles Bandcamp shows, in their order; a hidden one is only in it when it was pressed.
@@ -269,7 +267,7 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
       bar?.restoreDrawer();
       pauseHostAudio(doc);
       drawerFor = how === "preview" ? tile.key : null;
-      void client.play(tile, tiles().filter((t) => t.li === tile.li || isShown(t.li)));
+      void client.play(tile, tiles().filter((t) => t.li === tile.li || isShown(t.li)), { expand: true, featured: true });
     }));
   }
   if (list0) {
@@ -367,7 +365,7 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
     recommend = startRecommend({
       doc, fanId, getURL,
       // The run keeps every shown recommendation, loaded or not; each plays from its first track (2026-09-10 night).
-      play: (card, source, origin) => client.play(card, source, { anyTrack: true, ...(origin ? { origin } : {}) }), playing: () => (view?.current && view.playing ? view.current : undefined), current: () => view?.current ?? undefined, releaseUrl: (key) => client.releaseUrl(key),
+      play: (card, source, origin) => client.play(card, source, { expand: true, featured: true, anyTrack: true, ...(origin ? { origin } : {}) }), playing: () => (view?.current && view.playing ? view.current : undefined), current: () => view?.current ?? undefined, releaseUrl: (key) => client.releaseUrl(key),
       pause: () => client.command({ command: "pause" }),
       onPlayingChange: (cb) => { viewListeners.add(cb); return () => { viewListeners.delete(cb); }; },
       getRelease: (key) => getRelease(key), onReleasesChanged: (cb) => onReleasesChanged(cb),

@@ -2,7 +2,7 @@
 // in the capture phase, acting only while Bandpass has a current track, never while the
 // person types, and consuming the key only when it did something. The bindings are the
 // person's (the options page); a held key repeats a seek but not the transport. Since
-// 2026-11-10 the digits play a row of the open drawer and < > seek 10 s (fixed keys).
+// 2026-11-10 the digits play that track of the playing album and < > seek 10 s (fixed keys).
 import type { PlayerCommand, PlayerView } from "../messages";
 import { ACTIONS, getShortcuts, onShortcutsChanged, type ShortcutAction, type Shortcuts } from "../storage/shortcuts";
 import { describeKey } from "./keys";
@@ -12,8 +12,6 @@ export interface ShortcutsDeps {
   command(c: PlayerCommand): void;
   /** Tests inject the bindings; the wirings let the listener read the store and follow it. */
   bindings?: () => Shortcuts;
-  /** Press the row that draws n in the open drawer (the bar's `playRow`); false when no drawer is open or nothing played. */
-  drawerRow?(n: number): boolean;
 }
 
 const SEEK_SECONDS = 15;
@@ -79,8 +77,8 @@ export function startShortcuts(doc: Document, deps: ShortcutsDeps): () => void {
       let cmd: PlayerCommand | null = null;
       const action = ACTIONS.find((a) => b.keys[a] === key);
       if (action) { if (e.repeat && !REPEATABLE.has(action)) { e.preventDefault(); return; } cmd = commandFor(action, v); }
-      // A held digit would walk down the queue: one press, one row.
-      else if (b.digitsSeek && /^[1-9]$/.test(key)) { if (!e.repeat && deps.drawerRow?.(Number(key))) consume(); return; }
+      // Every run walks albums now (2026-11-10), so digit n is the playing album's track n; a held digit fires once.
+      else if (b.digitsSeek && /^[1-9]$/.test(key)) { const t = v.current.tracks[Number(key) - 1]; if (e.repeat || !t || t.streamable === false) return; cmd = { command: "playTrack", trackId: t.trackId }; }
       if (!cmd) return;
       consume();
       deps.command(cmd);

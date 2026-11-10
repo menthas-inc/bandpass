@@ -54,7 +54,6 @@ export class PlayerWorker {
   /** A single track's album as the page loaded it, by album id (bug 2026-10-06): the drawer's rest comes from here when the current knows only its one track. */
   private albums = new Map<number, QueueItem[]>();
   /** The album drawer is open somewhere: a current that becomes known queues its rest (the person, 2026-09-14; bug 2026-10-06). */
-  private albumOpen = false;
   private feeds = new Set<PortLike>();
   private lastFeed: PortLike | null = null;
   private offscreen: PortLike | null = null;
@@ -163,11 +162,11 @@ export class PlayerWorker {
         if (!this.enabled) return;
         const r = this.record;
         // A card press means "from here": the queue starts empty, so next follows the page's order and not what an earlier page left queued (fix 2026-09-10; until then only the playing album's rest was dropped).
-        this.record = { version: 1, fanId: m.fanId, run: { items: m.run, cursor: m.cursor, ...(m.expand ? { expand: true } : {}), ...(m.origin ? { origin: m.origin } : {}) }, played: [m.current.storyKey], queue: [], history: r?.fanId === m.fanId ? r.history : [], current: m.current, position: 0, playing: false, restored: false, updatedAt: this.now() };
+        this.record = { version: 1, fanId: m.fanId, run: { items: m.run, cursor: m.cursor, ...(m.expand ? { expand: true } : {}), ...(m.featured ? { featured: true } : {}), ...(m.origin ? { origin: m.origin } : {}) }, played: [m.current.storyKey], queue: [], history: r?.fanId === m.fanId ? r.history : [], current: m.current, position: 0, playing: false, restored: false, updatedAt: this.now() };
         this.playedKeys = new Set([m.current.storyKey]); this.detour = null;
         this.streams.clear(); this.setStreams(m.streams); this.note = null; this.skips = 0; this.waiting = null;
         this.rememberRelease(m.current);
-        if (m.expand) this.queueRest(); else if (this.albumOpen) this.queueRest(true);
+        if (m.expand) this.queueRest();
         await this.load(m.current.trackId, 0, true);
         return;
       }
@@ -181,7 +180,7 @@ export class PlayerWorker {
         this.rememberRelease(m.current);
         // On the grids a release that becomes current through the run carries its remaining tracks in the queue (2026-09-09).
         const r0 = this.record;
-        if (r0.run?.expand && r0.run.items[r0.run.cursor]?.key === m.key) this.queueRest(); else if (this.albumOpen) this.queueRest(true);
+        if (r0.run?.expand && r0.run.items[r0.run.cursor]?.key === m.key) this.queueRest();
         await this.load(m.startTrackId, startAt, true);
         return;
       }
@@ -191,7 +190,6 @@ export class PlayerWorker {
         this.albums.set(m.current.albumId, m.current.tracks);
         if (m.streams) this.setStreams(m.streams);
         this.rememberRelease(m.current);
-        if (this.albumOpen) { this.queueRest(true); await this.save(); this.broadcast(); }
         return;
       }
       case "playIn": {
@@ -304,7 +302,6 @@ export class PlayerWorker {
       case "queue": if (r) { r.queue = [...r.queue, c.item].slice(0, 200); this.note = null; await this.save(); this.broadcast(); } return;
       case "dequeue": if (r) { r.queue = r.queue.filter((_, i) => i !== c.index); await this.save(); this.broadcast(); } return;
       // Clear empties what you queued and drops the rest of the run; the current track plays on and the end follows it (the person, 2026-09-08).
-      case "expand": this.albumOpen = c.on; if (r) { r.queue = r.queue.filter((q) => !q.auto); if (c.on) this.queueRest(true); await this.save(); this.broadcast(); } return;
       case "clear": if (r) { r.queue = []; if (r.run) r.run = { ...r.run, items: r.run.items.slice(0, r.run.cursor + 1) }; await this.save(); this.broadcast(); } return;
       case "skipRun": if (r?.run) { const cur = r.run.cursor; r.run = { ...r.run, items: r.run.items.filter((it, i) => i <= cur || it.key !== c.key) }; await this.save(); this.broadcast(); } return;
       case "playRun": {
@@ -326,7 +323,7 @@ export class PlayerWorker {
         // The album being left takes its queued rest with it (the person, 2026-10-10): tracks queued in a context go when the context does.
         if (r.current) { const leaving = r.current.albumId; r.queue = r.queue.filter((q) => q.albumId !== leaving); }
         r.run = { ...r.run, cursor: idx }; this.detour = null; this.note = null; this.skips = 0;
-        return this.askFor(item.key, item, r.run.expand ? 0 : item.featuredTrackId);
+        return this.askFor(item.key, item, this.startOf(item));
       }
       case "shuffle": if (r) { r.queue = shuffle(r.queue); await this.save(); this.broadcast(); } return;
       case "playQueued": {
@@ -409,19 +406,20 @@ export class PlayerWorker {
     const item = r.run.items[cursor];
     if (!item) { await this.end(); return; }
     r.run = { ...r.run, cursor };
-    // A grid run plays a release from its first track (0 asks the feed for the first streamable); the feed plays the featured one.
-    return this.askFor(item.key, item, r.run.expand ? 0 : item.featuredTrackId);
+    return this.askFor(item.key, item, this.startOf(item));
   }
 
+  /** A grid run plays a release from its first track (0 asks the feed for the first streamable); the feed, and a plain run, from the featured one. */
+  private startOf(item: RunItem): number { return this.record?.run?.expand && !this.record.run.featured ? 0 : item.featuredTrackId; }
+
   /** The current release's tracks after the current one go to the front of the queue, replacing any of that release's already there. */
-  /** `auto`: queued by the open album drawer, marked so closing it takes them back (2026-09-14). */
-  private queueRest(auto = false): void {
+  private queueRest(): void {
     const r = this.record; const c = r?.current; if (!r || !c) return;
     const tracks = c.tracks.length > 1 ? c.tracks : this.albums.get(c.albumId) ?? c.tracks;
     const at = tracks.findIndex((t) => t.trackId === c.trackId);
     if (at < 0) return;
     // A track Bandcamp streams no audio for is never queued (the person, 2026-10-07): trying it fails, and a run of them stopped the player.
-    const rest = tracks.slice(at + 1).filter((t) => t.streamable !== false).map((t) => (auto ? { ...t, auto: true } : t));
+    const rest = tracks.slice(at + 1).filter((t) => t.streamable !== false);
     r.queue = [...rest, ...r.queue.filter((q) => q.albumId !== c.albumId)].slice(0, 200);
   }
 
@@ -464,7 +462,7 @@ export class PlayerWorker {
 
   private async end(): Promise<void> {
     // An expanded run is a grid (005 AC-7); the plain run is the feed.
-    this.note = this.record?.run?.expand ? "End of the loaded list" : "End of the feed";
+    this.note = this.record?.run?.expand && !this.record.run.featured ? "End of the loaded list" : "End of the feed";
     if (this.record) { this.record.playing = false; }
     await this.toOffscreen({ type: "pause" });
     await this.save(); this.broadcast();
@@ -485,7 +483,7 @@ export class PlayerWorker {
     // No run item only on resume after a restart, when the current track's release is asked for again; the feed answers from the track id alone.
     const it = ask.item ?? (this.record?.current ? { key: this.waiting.key, type: "t" as const, id: this.record.current.trackId, bandId: this.record.current.bandId, featuredTrackId: this.record.current.trackId, title: "", artist: "", artId: 0 } : undefined);
     if (!it) return;
-    this.send(port, { type: "needItem", key: this.waiting.key, itemType: it.type, id: it.id, bandId: it.bandId, startTrackId: ask.startTrackId });
+    this.send(port, { type: "needItem", key: this.waiting.key, itemType: it.type, id: it.id, bandId: it.bandId, startTrackId: ask.startTrackId, ...(this.record?.run?.featured ? { inAlbum: true } : {}) });
   }
 
   /** Streams accumulate for the run's current stretch (a detour must not lose the release's); bounded. */

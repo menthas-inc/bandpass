@@ -66,52 +66,32 @@ describe("startFeedData: the album of a single track (tweak 2026-09-09)", () => 
   });
   afterEach(() => { handles?.stop(); handles = null; document.body.innerHTML = ""; });
 
-  it("keeps the Album pill on a track story, loads the album on open, lists it with the track lit and cart rows, and a press plays in the album under the story's key", async () => {
+  it("a track story plays inside its album from the press (2026-11-10): the album's tracks with the track current, the pill counts them with no further call, a drawer press is a plain track press, and the drawer queues nothing", async () => {
     const data = readPageData(document)!;
     handles = startFeedData(document, { enabled: true, background: false }, data, getURL, { trusted: () => true });
     const list = findStoryList(document)!;
     const card = stories(list).find((c) => c.type === "t")!;
     card.li.querySelector<HTMLElement>(".tralbum-art-container .play-icon")!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
-    await tick(6);
-    const play = port.last<{ current: { storyKey: string; trackId: number; albumId: number; bandId: number; tracks: unknown[] } }>("play");
-    expect(play.current.albumId).toBe(ALBUM);
-    expect(play.current.tracks.length).toBe(1);
-    const state = (current: unknown) => ({ type: "state", view: { current, position: 0, duration: 100, buffered: 0, playing: true, busy: false, restored: false, needsFeed: false, note: null, queue: [], run: { length: 1, cursor: 0 }, history: [], upcoming: [] } });
+    await tick(12);
+    const play = port.last<{ expand?: boolean; featured?: boolean; current: { storyKey: string; trackId: number; albumId: number; bandId: number; tracks: unknown[] } }>("play");
+    expect(play).toMatchObject({ expand: true, featured: true, current: { storyKey: card.key, trackId: card.tralbumId, albumId: ALBUM } });
+    expect(play.current.tracks.length).toBe(3);
+    const state = (current: unknown) => ({ type: "state", view: { current, position: 0, duration: 100, buffered: 0, playing: true, busy: false, restored: false, needsFeed: false, note: null, queue: [], run: { length: 1, cursor: 0, expand: true }, history: [], upcoming: [] } });
     port.receive(state(play.current));
-    await tick(4);
-
+    await tick(8);
     const sr = barShadow(document.querySelector<HTMLElement>(BAR_HOST_SELECTOR)!)!;
     const pill = () => Array.from(sr.querySelectorAll("button")).find((b) => /^Albm/.test(b.textContent ?? ""))!;
-    // The album loads the moment the track starts (fix 2026-09-10), so the pill already carries the count; opening asks nothing more.
-    await tick(8);
     expect(pill().textContent).toBe("Albm · 3");
     pill().click();
     await tick(12);
-    expect(vi.mocked(fetchStreams)).toHaveBeenCalledWith("a", ALBUM, play.current.bandId);
     expect(vi.mocked(fetchStreams).mock.calls.filter(([type]) => type === "a").length).toBe(1);
-    expect(pill().textContent).toBe("Albm · 3");
     const drawer = sr.querySelector("#bp-drawer")!;
-    expect(drawer.textContent).toContain("LP");
     expect(drawer.querySelector("[aria-current='true']")!.textContent).toContain("Two");
     expect(drawer.querySelector("button[aria-label='Add One to cart · $1']")).not.toBeNull();
-    // The drawer's release link is the album's page.
-    expect(drawer.querySelector("button")!.textContent).toBe("Open on Bandcamp");
-
     (drawer.querySelector("[aria-label='Play One']") as HTMLElement).click();
-    await tick(12);
-    const playIn = port.last<{ current: { storyKey: string; trackId: number; tracks: unknown[] }; streams: unknown[]; startTrackId: number }>("playIn");
-    expect(playIn.startTrackId).toBe(101);
-    expect(playIn.current.storyKey).toBe(play.current.storyKey);
-    expect(playIn.current.trackId).toBe(101);
-    expect(playIn.current.tracks.length).toBe(3);
-    expect(playIn.streams.length).toBe(3);
-    const commands = () => port.all<{ command: { command: string; on?: boolean } }>("command").map((m) => m.command);
-    expect(commands().filter((c) => c.command !== "expand").length).toBe(0); // not a playTrack: the worker's current has one track
-    // The open drawer told the worker to expand the album ahead of the run (2026-09-14); Escape closes it and takes that back.
-    expect(commands().at(-1)).toEqual({ command: "expand", on: true });
-    sr.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-    await tick(2);
-    expect(commands().at(-1)).toEqual({ command: "expand", on: false });
+    await tick(4);
+    const commands = port.all<{ command: { command: string; trackId?: number } }>("command").map((m) => m.command);
+    expect(commands).toEqual([{ command: "playTrack", trackId: 101 }]);
   });
 
   it("loads a single track's album the moment it starts, so the pill has its count and an open drawer fills without a press (fix 2026-09-10)", async () => {

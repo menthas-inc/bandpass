@@ -7,7 +7,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { HOST_CONTAINER_WIDTH, HOST_STORY_COLUMN_WIDTH, pageBody, storyColumn } from "../host/feed";
 import { registerFonts } from "../fonts";
 import type { Current, PlayerCommand, PlayerView } from "../messages";
-import { albumOf, drawerRow, renderBar, type Drawer } from "./PlayerView";
+import { albumOf, renderBar, type Drawer } from "./PlayerView";
 
 export const BAR_HOST_SELECTOR = '[data-bandpass="player"]';
 /** The bar's shadow root is closed (security review 2026-09-14 evening): a page script cannot reach its buttons. This seam is for tests. */
@@ -62,8 +62,6 @@ export interface BarHandle {
   render(view: PlayerView): void; setWishlistPending(on: boolean): void; setFollowPending(on: boolean): void; setCartPending(p: "release" | number | null): void; setDrawer(d: Drawer): void; /** Which drawer is open now (2026-09-14). */ drawer(): Drawer; unmount(): void; mounted(): boolean;
   /** A press outside the bar closes a drawer; a play that follows within three seconds calls this to bring it back (fix 2026-09-10: pressing play on a card must not lose the player's state). */
   restoreDrawer(): void;
-  /** The digit shortcut (2026-11-10): press the row that draws n in the open drawer; false when nothing was played. */
-  playRow(n: number): boolean;
 }
 /** How long after an outside press a play may still restore the drawer it closed. */
 const RESTORE_WINDOW_MS = 3_000;
@@ -217,13 +215,6 @@ export function mountBar(doc: Document, deps: BarDeps): BarHandle {
       const c = closedByPress; closedByPress = null;
       if (!c || !host || drawer !== "none" || Date.now() - c.at > RESTORE_WINDOW_MS) return;
       drawer = c.drawer; paint(false);
-    },
-    playRow(n) {
-      if (!host || !view) return false;
-      const r = drawerRow(view, { drawer, albumDrawer: deps.albumDrawer !== false, album: view.current ? deps.album?.(view.current) ?? null : null }, n);
-      if (!r) return false;
-      if ("playIn" in r) deps.onPlayIn?.(r.playIn); else deps.onCommand(r.command);
-      return true;
     },
     unmount() {
       try { root?.unmount(); } catch { /* stale */ }

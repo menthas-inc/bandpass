@@ -34,7 +34,7 @@ const StreamUrl = z.string().check(z.regex(/^https:\/\/([a-z0-9-]+\.bcbits\.com\
 export const Stream = z.object({ trackId: Id, url: StreamUrl });
 export type Stream = z.infer<typeof Stream>;
 
-export const QueueItem = z.object({ trackId: Id, albumId: Id, bandId: Id, title: Short, artist: Short, artId: Id, duration: z.number().check(z.minimum(0)), num: Id, /** False when Bandcamp streams no audio for it (a pre-order's, an unavailable one): the drawer draws it disabled (2026-10-07). */ streamable: z.optional(z.boolean()), /** The track's own price, for the cart button (2026-09-08). */ price: z.optional(z.number().check(z.minimum(0))), /** Queued by the album drawer being open, not by the person (2026-09-14): dropped when it closes. */ auto: z.optional(z.boolean()) });
+export const QueueItem = z.object({ trackId: Id, albumId: Id, bandId: Id, title: Short, artist: Short, artId: Id, duration: z.number().check(z.minimum(0)), num: Id, /** False when Bandcamp streams no audio for it (a pre-order's, an unavailable one): the drawer draws it disabled (2026-10-07). */ streamable: z.optional(z.boolean()), /** The track's own price, for the cart button (2026-09-08). */ price: z.optional(z.number().check(z.minimum(0))) });
 export type QueueItem = z.infer<typeof QueueItem>;
 
 /** 012: where a play came from: an algorithm and its version ("albums@012.1"), or a surface ("feed"). */
@@ -66,8 +66,9 @@ export type Current = z.infer<typeof Current>;
 export const PlayerRecord = z.object({
   version: z.literal(1),
   fanId: Id,
-  /** `expand`: the run walks every track of each release (the wishlist, 005); absent or false, one track per card (the feed). */
-  run: z.nullable(z.object({ items: z.array(RunItem).check(z.maxLength(800)), cursor: Id, expand: z.optional(z.boolean()), /** 012: the algorithm that listed the run, for the per-algorithm metrics. */ origin: z.optional(Origin) })),
+  /** `expand`: the run walks every track of each release (the grids, 005); absent or false, one track per card. `featured` (the feed,
+      2026-11-10): an expanded run whose cards start on their featured track, a track card inside its album. */
+  run: z.nullable(z.object({ items: z.array(RunItem).check(z.maxLength(800)), cursor: Id, expand: z.optional(z.boolean()), featured: z.optional(z.boolean()), /** 012: the algorithm that listed the run, for the per-algorithm metrics. */ origin: z.optional(Origin) })),
   /** Story keys already played in this run (through the queue or in order), so nothing replays after a restart. */
   played: z.optional(z.array(StoryKey).check(z.maxLength(1_000))),
   /** Bandpass plays per track, to honour Bandcamp's free-play limit the way its own player does. Local only. */
@@ -105,7 +106,6 @@ export const PlayerCommand = z.discriminatedUnion("command", [
   z.object({ command: z.literal("playRun"), key: StoryKey }),
   z.object({ command: z.literal("stop") }),
   /** The album drawer open (on) or closed (off): the current album's remaining tracks ahead of the run while it is open (2026-09-14). */
-  z.object({ command: z.literal("expand"), on: z.boolean() }),
 ]);
 export type PlayerCommand = z.infer<typeof PlayerCommand>;
 
@@ -203,7 +203,7 @@ export const OFFSCREEN_REASONS = ["AUDIO_PLAYBACK", "WORKERS"] as const;
 // Feed tab -> worker
 export const FeedToWorker = z.discriminatedUnion("type", [
   z.object({ type: z.literal("hello"), fanId: Id }),
-  z.object({ type: z.literal("play"), fanId: Id, run: z.array(RunItem).check(z.maxLength(800)), cursor: Id, current: Current, streams: z.array(Stream).check(z.maxLength(100)), expand: z.optional(z.boolean()), /** 012 */ origin: z.optional(Origin) }),
+  z.object({ type: z.literal("play"), fanId: Id, run: z.array(RunItem).check(z.maxLength(800)), cursor: Id, current: Current, streams: z.array(Stream).check(z.maxLength(100)), expand: z.optional(z.boolean()), featured: z.optional(z.boolean()), /** 012 */ origin: z.optional(Origin) }),
   z.object({ type: z.literal("item"), key: StoryKey, current: Current, streams: z.array(Stream).check(z.maxLength(100)), startTrackId: Id }),
   /** A track pressed in a single track's album drawer (2026-09-09): the album's release replaces the current under the same story key; the run and its cursor stay. */
   z.object({ type: z.literal("playIn"), current: Current, streams: z.array(Stream).check(z.maxLength(100)), startTrackId: Id }),
@@ -229,7 +229,8 @@ export type FeedToWorker = z.infer<typeof FeedToWorker>;
 export const WorkerToFeed = z.discriminatedUnion("type", [
   z.object({ type: z.literal("state"), view: PlayerView }),
   z.object({ type: z.literal("position"), position: z.number(), buffered: z.number(), duration: z.number() }),
-  z.object({ type: z.literal("needItem"), key: StoryKey, itemType: ItemType, id: Id, bandId: Id, startTrackId: Id }),
+  /** `inAlbum`: a track answers as its album, from that track (a featured run, 2026-11-10). */
+  z.object({ type: z.literal("needItem"), key: StoryKey, itemType: ItemType, id: Id, bandId: Id, startTrackId: Id, inAlbum: z.optional(z.boolean()) }),
   // 009
   z.object({ type: z.literal("graph"), requestId: Id, fetchStates: z.optional(z.array(FetchRowSchema)), fans: z.optional(z.array(z.object({ fanId: Id, shared: z.number(), fetchedAt: z.number(), source: FanSource }))), counts: z.optional(z.object({ fans: Id, items: Id, /** 010: cached discographies held. */ bands: z.optional(Id) })), /** 010: the bands fans like you buy from, by weight. */ bands: z.optional(z.array(z.object({ bandId: Id, weight: z.number() })).check(z.maxLength(200))) }),
   z.object({ type: z.literal("generateState"), state: GenerateState, progress: z.optional(z.object({ done: Id, of: Id })), /** 2026-09-15: why a build failed, a path and a code. */ reason: z.optional(z.string().check(z.maxLength(200))) }),

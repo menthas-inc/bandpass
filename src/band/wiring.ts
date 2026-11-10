@@ -125,12 +125,12 @@ export function startBandPage(doc: Document, settings: Pick<Settings, "enabled" 
     fanId, holder, connect: (name) => (hooks.connect ? hooks.connect(name) : (browser.runtime.connect({ name }) as never)),
     cards, lookup: (key) => cardFor(key) ?? undefined,
     onBusy: (busy) => { playerFetching = busy; if (!busy) void updateState((s) => s).catch(() => undefined); },
-    onView: (v) => { const had = view?.current?.storyKey; view = v; if (v.current) { if (!bar) bar = makeBar(); bar.render(v); if (had !== v.current.storyKey) { loadAlbum(); if (bar.drawer() === "album") client.command({ command: "expand", on: true }); } } else bar?.render(v); refreshAll(); },
+    onView: (v) => { const had = view?.current?.storyKey; view = v; if (v.current) { if (!bar) bar = makeBar(); bar.render(v); if (had !== v.current.storyKey) { loadAlbum(); } } else bar?.render(v); refreshAll(); },
     onPosition: (p) => { if (view) { view = { ...view, ...p }; bar?.render(view); } },
     onNote: (note) => { if (view) { view = { ...view, note }; bar?.render(view); } },
     alive: hooks.alive, onDead: hooks.onDead,
   });
-  cleanups.push(startShortcuts(doc, { view: () => view, command: (c) => client.command(c), drawerRow: (n) => bar?.playRow(n) ?? false }));
+  cleanups.push(startShortcuts(doc, { view: () => view, command: (c) => client.command(c) }));
 
   // ---- the queue's state, for the loading line ----
   let schedulerState: SchedulerState | null = null;
@@ -185,7 +185,6 @@ export function startBandPage(doc: Document, settings: Pick<Settings, "enabled" 
     onWishlist: (kind) => { void toggleWishlist(kind); },
     onFollow: () => { void toggleFollow(); },
     following,
-    onDrawerChange: (d) => { client.command({ command: "expand", on: d === "album" }); },
     album: (c) => client.albumOf(c), onAlbumOpen: loadAlbum, onPlayIn: (trackId) => { const c = view?.current; if (c) void client.playIn(c, trackId); },
     trackWishlisted, onWishlistTrack: (id) => { void toggleTrackWishlist(id); },
     askPrice: () => askPrice && !view?.current?.setPrice,

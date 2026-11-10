@@ -56,6 +56,29 @@ describe("PlayerClient (004 AC-1, AC-4, AC-16)", () => {
     expect(play.expand).toBe(true);
     expect(play.current.trackId).toBe(1);
   });
+  it("a featured play marks the run and plays a track card inside its album, from that track, under the card's key (2026-11-10)", async () => {
+    const cards = stories(findStoryList(document)!);
+    const track = cards.find((c) => c.type === "t")!;
+    fetcher.mockImplementation(async (type: "a" | "t", id: number) => ({ ok: true, value: type === "t" ? release(id) : { ...release(900, "a"), tracks: [{ id: 1, num: 1, title: "A", duration: 10, streamable: true, url: "https://t4.bcbits.com/s/1" }, { id: track.tralbumId, num: 2, title: "B", duration: 10, streamable: true, url: `https://t4.bcbits.com/s/${track.tralbumId}` }] } }));
+    await client.play(track, cards, { expand: true, featured: true });
+    const play = port.last<{ expand?: boolean; featured?: boolean; current: Current }>("play");
+    expect(play).toMatchObject({ expand: true, featured: true });
+    expect(play.current).toMatchObject({ storyKey: track.key, trackId: track.tralbumId, albumId: 900 });
+    expect(play.current.tracks.map((t) => t.trackId)).toEqual([1, track.tralbumId]);
+    expect(fetcher.mock.calls.map((c) => c[0])).toEqual(["t", "a"]);
+  });
+  it("needItem with inAlbum answers a track card with its album; a single with no album stays itself", async () => {
+    fetcher.mockImplementation(async (type: "a" | "t", id: number) => ({ ok: true, value: type === "t" ? (id === 8 ? { ...release(8), albumId: 0 } : release(id)) : { ...release(900, "a"), tracks: [{ id: 1, num: 1, title: "A", duration: 10, streamable: true, url: "https://t4.bcbits.com/s/1" }, { id: 7, num: 2, title: "B", duration: 10, streamable: true, url: "https://t4.bcbits.com/s/7" }] } }));
+    port.receive({ type: "needItem", key: "t7", itemType: "t", id: 7, bandId: 5, startTrackId: 7, inAlbum: true }); await tick();
+    const item = port.last<{ key: string; current: Current; startTrackId: number }>("item");
+    expect(item).toMatchObject({ key: "t7", startTrackId: 7, current: { storyKey: "t7", albumId: 900 } });
+    expect(item.current.tracks.length).toBe(2);
+    vi.useFakeTimers();
+    port.receive({ type: "needItem", key: "t8", itemType: "t", id: 8, bandId: 5, startTrackId: 8, inAlbum: true });
+    await vi.advanceTimersByTimeAsync(3_000);
+    vi.useRealTimers();
+    expect(port.last<{ key: string; current: Current }>("item").current.tracks.map((t) => t.trackId)).toEqual([8]);
+  });
   it("012: play carries the origin it was given (the algorithm that listed the run), and none when given none", async () => {
     const cards = stories(findStoryList(document)!);
     await client.play(cards[0]!, cards, { origin: "albums@012.1" });

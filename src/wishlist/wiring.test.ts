@@ -107,7 +107,7 @@ describe("startFanPage (005 D4, D5, D6)", () => {
     pill.click();
     await tick(6);
     expect(sr.querySelector("#bp-drawer [aria-current='true']")!.textContent).toContain("Two");
-    expect(port.last<{ command: { command: string; on: boolean } }>("command").command).toEqual({ command: "expand", on: true });
+    expect(port.sent.map((m) => (m as { command?: { command: string } }).command?.command)).not.toContain("expand"); // the drawer is a view (2026-11-10)
     // Follow is on the bar here too; nothing on this page names the followed bands, so it starts as not following.
     expect(sr.querySelector("button[aria-label='Follow Band']")!.getAttribute("aria-pressed")).toBe("false");
   });

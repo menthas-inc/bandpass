@@ -106,22 +106,6 @@ function cartProps(view: PlayerView, ctx: BarContext): Pick<PlayerBarProps, "car
   return { cartLabel: on ? "In your cart" : `Add ${name} to cart · ${formatMoney(price!.amount, price!.currency)}`, inCart: on, cartPending: ctx.cartPending === "release", onCart: () => ctx.onCart("release") };
 }
 
-/** Digit n's row in the open drawer (2026-11-10): the row that draws n, pressed as the row itself would be; null for a played row, the current, a track that cannot play, or no drawer. */
-export function drawerRow(view: PlayerView, ctx: Pick<BarContext, "drawer" | "albumDrawer" | "album">, n: number): { command: PlayerCommand } | { playIn: number } | null {
-  const c = view.current;
-  if (ctx.drawer === "queue") {
-    const i = n - 1 - view.history.length - (c ? 1 : 0);
-    if (i < 0) return null;
-    if (i < view.queue.length) return { command: { command: "playQueued", index: i } };
-    const u = view.upcoming[i - view.queue.length];
-    return u ? { command: { command: "playRun", key: u.key } } : null;
-  }
-  if (ctx.drawer !== "album" || !ctx.albumDrawer || !c) return null;
-  const a = albumOf(c, ctx.album); const t = a.release.tracks[n - 1];
-  if (!t || t.streamable === false) return null;
-  return a.own ? { command: { command: "playTrack", trackId: t.trackId } } : { playIn: t.trackId };
-}
-
 export function renderBar(view: PlayerView, ctx: BarContext) {
   const c = view.current;
   let drawer = null;

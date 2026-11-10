@@ -16,11 +16,10 @@ function press(target: EventTarget, key: string, mods: Partial<Pick<KeyboardEven
 
 describe("keyboard shortcuts on the page (2026-09-09)", () => {
   let commands: PlayerCommand[]; let v: PlayerView | null; let bindings: Shortcuts; let stop: () => void;
-  let rows: number[]; let drawerOpen: boolean;
   beforeEach(() => {
     document.body.innerHTML = '<input id="q"><div id="e" contenteditable="true"></div><p id="p">text</p>';
-    commands = []; v = view(); bindings = DEFAULT_SHORTCUTS; rows = []; drawerOpen = false;
-    stop = startShortcuts(document, { view: () => v, command: (c) => commands.push(c), bindings: () => bindings, drawerRow: (n) => { if (!drawerOpen) return false; rows.push(n); return true; } });
+    commands = []; v = view(); bindings = DEFAULT_SHORTCUTS;
+    stop = startShortcuts(document, { view: () => v, command: (c) => commands.push(c), bindings: () => bindings });
   });
   afterEach(() => { stop(); document.body.innerHTML = ""; });
 
@@ -51,20 +50,17 @@ describe("keyboard shortcuts on the page (2026-09-09)", () => {
     v = view({ position: 5 }); press(document.body, "ArrowLeft", { shiftKey: true });
     expect(commands.at(-1)).toEqual({ command: "seek", position: 0 });
   });
-  it("2026-11-10: digits 1 to 9 play that row of the open drawer; with no drawer open they do nothing and the page keeps the key", () => {
-    let e = press(document.body, "7");
-    expect(rows).toEqual([]); expect(e.defaultPrevented).toBe(false);
-    drawerOpen = true;
-    e = press(document.body, "3"); press(document.body, "9");
-    expect(rows).toEqual([3, 9]); expect(e.defaultPrevented).toBe(true);
-    e = press(document.body, "0");
-    expect(e.defaultPrevented).toBe(false);
-    press(document.body, "7", { metaKey: true }); press(document.body, "7", { repeat: true });
+  it("2026-11-10: digits 1 to 9 play that track of the playing album, drawer open or not; past its end, on a track with no audio, 0, or switched off, the page keeps the key", () => {
+    const t = (id: number, num: number, streamable?: false) => ({ trackId: id, albumId: 2, bandId: 3, title: "T", artist: "A", artId: 4, duration: 100, num, ...(streamable === false ? { streamable } : {}) });
+    v = view({ current: { ...view().current!, tracks: [t(10, 1), t(11, 2, false), t(12, 3)] } });
+    let e = press(document.body, "3");
+    expect(commands).toEqual([{ command: "playTrack", trackId: 12 }]); expect(e.defaultPrevented).toBe(true);
+    for (const k of ["2", "4", "0"]) { e = press(document.body, k); expect(e.defaultPrevented).toBe(false); }
+    press(document.body, "1", { metaKey: true }); press(document.body, "1", { repeat: true });
     bindings = { ...DEFAULT_SHORTCUTS, digitsSeek: false };
-    e = press(document.body, "7");
+    e = press(document.body, "1");
     expect(e.defaultPrevented).toBe(false);
-    expect(rows).toEqual([3, 9]);
-    expect(commands).toEqual([]); // digits never seek any more
+    expect(commands).toEqual([{ command: "playTrack", trackId: 12 }]);
   });
   it("2026-11-10: < and > seek back and forward 10 seconds, clamped to the track, a held key repeating; never with Ctrl, Alt or Meta", () => {
     const e = press(document.body, "<", { shiftKey: true });
