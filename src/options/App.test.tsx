@@ -18,7 +18,7 @@ describe("options: the keyboard shortcuts (2026-09-09)", () => {
     expect((screen.getByRole("switch", { name: "Keyboard shortcuts on" }) as HTMLInputElement).checked).toBe(true);
     expect((screen.getByRole("checkbox", { name: "1 to 9 play that track of the playing album" }) as HTMLInputElement).checked).toBe(true);
     expect(parseInt((screen.getByRole("button", { name: "Play / pause: Space" }) as HTMLElement).style.minHeight)).toBeGreaterThanOrEqual(44);
-    expect(screen.getByText("Seek back or forward 10 s")).toBeTruthy(); // < and >, fixed keys (2026-11-10)
+    expect(screen.getByText("Seek back or forward 20 s")).toBeTruthy(); // < and >, fixed keys (2026-11-10)
     expect(screen.getByText("< >")).toBeTruthy();
   });
   it("rebinds an action from a key press, refuses a bare modifier, cancels on Escape, flags a clash", async () => {

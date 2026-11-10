@@ -104,7 +104,7 @@ export function App() {
             );
           })}
           <div style={{ ...row, opacity: s.enabled ? 1 : 0.45 }}>
-            <span style={{ font: `400 15px/1.5 ${BP.ui}` }}>Seek back or forward 10 s</span>
+            <span style={{ font: `400 15px/1.5 ${BP.ui}` }}>Seek back or forward 20 s</span>
             <span style={{ minWidth: 96, padding: "0 12px", boxSizing: "border-box", textAlign: "center", font: `500 13px/1 ${BP.mono}`, color: BP.ink }}>{"< >"}</span>
           </div>
           <label style={{ ...row, cursor: "pointer", opacity: s.enabled ? 1 : 0.45 }}>

@@ -62,10 +62,10 @@ describe("keyboard shortcuts on the page (2026-09-09)", () => {
     expect(e.defaultPrevented).toBe(false);
     expect(commands).toEqual([{ command: "playTrack", trackId: 12 }]);
   });
-  it("2026-11-10: < and > seek back and forward 10 seconds, clamped to the track, a held key repeating; never with Ctrl, Alt or Meta", () => {
+  it("2026-11-10: < and > seek back and forward 20 seconds, clamped to the track, a held key repeating; never with Ctrl, Alt or Meta", () => {
     const e = press(document.body, "<", { shiftKey: true });
     press(document.body, ">", { shiftKey: true });
-    expect(commands).toEqual([{ command: "seek", position: 50 }, { command: "seek", position: 70 }]);
+    expect(commands).toEqual([{ command: "seek", position: 40 }, { command: "seek", position: 80 }]);
     expect(e.defaultPrevented).toBe(true);
     v = view({ position: 195 }); press(document.body, ">", { shiftKey: true, repeat: true });
     expect(commands.at(-1)).toEqual({ command: "seek", position: 200 });
@@ -77,7 +77,7 @@ describe("keyboard shortcuts on the page (2026-09-09)", () => {
   it("2026-11-10 (the person: < and > did nothing): the keys that carry < and > scrub without Shift too, read by their place on the keyboard", () => {
     const e = press(document.body, ",", { code: "Comma" });
     press(document.body, ".", { code: "Period" });
-    expect(commands).toEqual([{ command: "seek", position: 50 }, { command: "seek", position: 70 }]);
+    expect(commands).toEqual([{ command: "seek", position: 40 }, { command: "seek", position: 80 }]);
     expect(e.defaultPrevented).toBe(true);
     press(document.body, ",", { code: "Comma", metaKey: true });
     expect(commands.length).toBe(2);

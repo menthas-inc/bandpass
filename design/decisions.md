@@ -28,6 +28,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Why:** The person, 2026-11-10: a tab of its own, in a dark deep blue. The hue (230, L 28) is far from Bandcamp's link blue (208, L 49) and its cyans; it reads 10.97:1 on its ground (UX review).
 **Design system impact:** `theme.js` gains `LIKE` (RECS's keys) and `styles.css` `--bp-like-*`; `FilterRail` takes `tabs.like` and a `like` prop, its `applyLabel` gains "Find similar"; `Recommend` gains `LikeControls` with its `.d.ts`, and its card shows it. The brand's two-accent story (`BRAND.md`) now has a third accent; push with `/sync-design`. Open for the live pass: whether a blue edge on a card beside Bandcamp's blue links still reads as Bandpass's. Amended in the UX review the same day: the field's border is the accent itself (the 38 % hairline read 2.1:1), its label muted like the other rail labels, a failure line in ink; the rail's footer now hears an aria-disabled press so the caller can say why nothing happens (Recs and Like this both do).
 
+### 2026-11-10 · < and > seek 20 s
+**Surface:** Options page, the keyboard shortcuts block
+**Was:** "Seek back or forward 10 s".
+**Is:** "Seek back or forward 20 s"; the keys scrub 20 s, and the comma and period keys work without Shift.
+**Why:** The person, 2026-11-10.
+**Design system impact:** none.
+
 ### 2026-11-10 · Feed stories list their album's tracks
 **Surface:** Host page (feed): every album or track story, at the end of Bandcamp's details column under the art (after the title link and Preview)
 **Was:** A story showed only Bandcamp's title and its featured track; the tracks were in the album drawer once it played.

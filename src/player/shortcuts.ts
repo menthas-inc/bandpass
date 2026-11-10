@@ -2,7 +2,7 @@
 // in the capture phase, acting only while Bandpass has a current track, never while the
 // person types, and consuming the key only when it did something. The bindings are the
 // person's (the options page); a held key repeats a seek but not the transport. Since
-// 2026-11-10 the digits play that track of the playing album and < > seek 10 s (fixed keys).
+// 2026-11-10 the digits play that track of the playing album and < > seek 20 s (fixed keys).
 import type { PlayerCommand, PlayerView } from "../messages";
 import { ACTIONS, getShortcuts, onShortcutsChanged, type ShortcutAction, type Shortcuts } from "../storage/shortcuts";
 import { describeKey } from "./keys";
@@ -16,9 +16,9 @@ export interface ShortcutsDeps {
 
 const SEEK_SECONDS = 15;
 /** < and >: matched on `key`, so Shift is part of them on a US layout and a layout with its own < key works too. */
-const SCRUB: Record<string, number> = { "<": -10, ">": 10 };
+const SCRUB: Record<string, number> = { "<": -20, ">": 20 };
 /** The keys that carry < and >, Shift or not (the person pressed them bare, 2026-11-10): by place, so any layout's comma and period. */
-const SCRUB_KEYS: Record<string, number> = { Comma: -10, Period: 10 };
+const SCRUB_KEYS: Record<string, number> = { Comma: -20, Period: 20 };
 const REPEATABLE: ReadonlySet<ShortcutAction> = new Set(["seekForward", "seekBack"]);
 
 /** 019: our closed roots by host. A document listener sees a closed root's host, never the field inside; the root's own `activeElement` is readable to whoever holds it. */
