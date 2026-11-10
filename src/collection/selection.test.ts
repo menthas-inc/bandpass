@@ -7,7 +7,7 @@ describe("the collection tab's selection (013 H7)", () => {
   beforeEach(() => fakeBrowser.reset());
   it("round-trips under selection:collection:<viewer>, the default when absent or malformed", async () => {
     expect(await getCollSelection(1)).toEqual(DEFAULT_COLL_SELECTION);
-    const s = { order: "supporters" as const, reversed: true, filters: { ...DEFAULT_COLL_SELECTION.filters, notOwned: true } };
+    const s = { order: "random" as const, reversed: false, seed: 42, filters: { ...DEFAULT_COLL_SELECTION.filters, notOwned: true } };
     await setCollSelection(1, s);
     expect(Object.keys(await fakeBrowser.storage.local.get(null))).toEqual(["selection:collection:1"]);
     expect(await getCollSelection(1)).toEqual(s);

@@ -6,6 +6,7 @@ import { browser } from "wxt/browser";
 import { artBox, bandCards, bandColumn, extrasMountPoint, findMusicGrid, gridCards, interceptBandPlay, loadPendingArt, observeGrid, openFeatured, reorderGrid, treatBandCard, type BandCard } from "../host/bandpage";
 import { mountRow, ORDER_NAMES } from "../collection/controls";
 import { sceneOrder } from "./scenes";
+import { newSeed, shuffled } from "../shuffle";
 import { HOST_STORY_COLUMN_WIDTH } from "../host/feed";
 import { pauseHostAudio } from "../host/takeover";
 import { setWishlisted } from "../host/wishlist";
@@ -310,27 +311,29 @@ export function startBandPage(doc: Document, settings: Pick<Settings, "enabled" 
   let scenesSync: () => void = () => undefined;
   if (hooks.scenes && grid.parentElement) {
     const row = mountRow(doc, grid.parentElement, grid);
-    let order: "bandcamp" | "scenes" = "bandcamp"; let reversed = false; let announce = "";
+    let order: "bandcamp" | "random" | "scenes" = "bandcamp"; let reversed = false; let announce = ""; let seed = 0;
     let scores: Map<number, number> | null = null; let failed = false;
     let restore: (() => void) | null = null; let sortedKeys = ""; let stopArt: (() => void) | null = null;
     const keysNow = () => gridCards(grid, ctx.origin).map((c) => c.key).sort().join();
     const BANDCAMP = { forward: "Bandcamp's order", reversed: "Bandcamp's order" };
     const render = () => row.render({
-      orders: [{ id: "bandcamp", label: "Bandcamp's order", names: BANDCAMP }, { id: "scenes", label: "Your scenes", names: ORDER_NAMES.scenes }],
+      orders: [{ id: "bandcamp", label: "Bandcamp's order", names: BANDCAMP }, { id: "random", label: "Random", names: ORDER_NAMES.random, shuffle: true }, { id: "scenes", label: "Your scenes", names: ORDER_NAMES.scenes }],
       order, reversed, announce,
       ...(failed ? { status: "Your scenes did not load: the laptop's service did not answer" } : order === "scenes" && !scores ? { status: "Loading your scenes" } : {}),
       onOrder: (id, e) => {
         if (hooks.trusted && !hooks.trusted(e)) return;
-        if (id === order) { if (id === "scenes") reversed = !reversed; } else { order = id === "scenes" ? "scenes" : "bandcamp"; reversed = false; }
-        announce = order === "scenes" ? ORDER_NAMES.scenes[reversed ? "reversed" : "forward"] : "Bandcamp's order";
+        if (id === order) { if (id === "scenes") reversed = !reversed; } else { order = id === "scenes" ? "scenes" : id === "random" ? "random" : "bandcamp"; reversed = false; }
+        if (order === "random") seed = newSeed();   // pressed, or pressed again: a new shuffle (2026-11-10)
+        announce = order === "bandcamp" ? "Bandcamp's order" : ORDER_NAMES[order][reversed ? "reversed" : "forward"];
         apply();
       },
     });
     const apply = () => {
       try {
         restore?.(); restore = null; sortedKeys = ""; stopArt?.(); stopArt = null;
-        if (order === "scenes" && scores) {
-          const lis = sceneOrder(gridCards(grid, ctx.origin), scores, reversed).map((c) => c.li);
+        const shown = order === "random" ? shuffled(gridCards(grid, ctx.origin), (c) => c.key, seed) : order === "scenes" && scores ? sceneOrder(gridCards(grid, ctx.origin), scores, reversed) : null;
+        if (shown) {
+          const lis = shown.map((c) => c.li);
           restore = reorderGrid(grid, lis); sortedKeys = keysNow();
           stopArt = loadPendingArt(lis);   // lazyload cannot reach a moved card's art
         }
@@ -338,7 +341,7 @@ export function startBandPage(doc: Document, settings: Pick<Settings, "enabled" 
       render();
     };
     // Cards the grid gains while sorted are sorted in; our own moves change no keys and pass.
-    scenesSync = () => { if (order === "scenes" && scores && keysNow() !== sortedKeys) apply(); };
+    scenesSync = () => { if ((order === "random" || (order === "scenes" && scores)) && keysNow() !== sortedKeys) apply(); };
     void hooks.scenes().catch(() => null).then((m) => { if (m) scores = m; else failed = true; apply(); });
     cleanups.push(() => { stopArt?.(); restore?.(); restore = null; row.unmount(); });
     render();

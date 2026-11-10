@@ -155,6 +155,31 @@ describe("startBandPage (011 A8)", () => {
     li("album-3301830414").querySelector("div.art")!.dispatchEvent(e);
     expect(e.defaultPrevented).toBe(false);
   });
+  it("Random moves the grid's own cards into a shuffle; pressed again it reshuffles; stop puts every node back (2026-11-10)", async () => {
+    const grid = findMusicGrid(document)!;
+    const before = [...grid.children];
+    const seeds = [0.11, 0.77];
+    const spy = vi.spyOn(Math, "random").mockImplementation(() => seeds.shift() ?? 0.5);
+    handles = startBandPage(document, { enabled: true, background: false }, { fanId: FAN, origin: ORIGIN }, (p) => p, { connect: () => port as never, near: () => "near", trusted: () => true,
+      scenes: async () => new Map() });
+    await tick();
+    const host = document.querySelector<HTMLElement>("[data-bandpass='fc-row']")!;
+    const radio = (name: string) => [...rowShadow(host)!.querySelectorAll<HTMLElement>("[role='radio']")].find((b) => (b.getAttribute("aria-label") ?? b.textContent)?.includes(name))!;
+    const keys = () => [...grid.querySelectorAll("li[data-item-id]")].map((li) => li.getAttribute("data-item-id"));
+    const page = keys();
+    radio("Random").click();
+    await tick();
+    const first = keys();
+    expect([...first].sort()).toEqual([...page].sort());
+    radio("Random order").click();
+    await tick();
+    expect([...keys()].sort()).toEqual([...page].sort());
+    expect(keys()).not.toEqual(first);
+    spy.mockRestore();
+    handles.stop(); handles = null;
+    expect([...grid.children]).toEqual(before);
+  });
+
   it("017: Your scenes moves the grid's own cards into the person's scene order, and stop puts every node back", async () => {
     const grid = findMusicGrid(document)!;
     const before = [...grid.children];

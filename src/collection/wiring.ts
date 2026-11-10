@@ -19,6 +19,7 @@ import { onStateChanged, readState, updateState } from "../scheduler/store";
 import type { FanPageHandles } from "../wishlist/wiring";
 import { pickBuyerItems, startBuyers, type BuyersDeps, type BuyersRun } from "./buyers";
 import { controlsProps, mountRow, ORDER_NAMES, type RowPhase } from "./controls";
+import { newSeed } from "../shuffle";
 import { mountStandIn } from "./grid";
 import { planRead, readCollection, type ReadPlan } from "./read";
 import { DEFAULT_COLL_SELECTION, isDefaultCollSelection, rankCollection, type CollFilter, type CollOrder, type CollRanked, type CollSelection } from "./rank";
@@ -184,7 +185,9 @@ export function startCollection(d: CollectionDeps): CollectionHandle {
   };
   if (d.scenes) void d.scenes().catch(() => null).then((m) => { if (stopped) return; if (m) scenes = m; else scenesFailed = true; apply(); });
   const pressOrder = (id: CollOrder) => {
-    const next = id === selection.order ? { ...selection, reversed: !selection.reversed } : { ...selection, order: id, reversed: false };
+    // Random pressed, or pressed again, draws a new shuffle; the others flip (2026-11-10).
+    const next = id === "random" ? { ...selection, order: id, reversed: false, seed: newSeed() }
+      : id === selection.order ? { ...selection, reversed: !selection.reversed } : { ...selection, order: id, reversed: false };
     const asks = id === "following" && selection.order !== "following";
     setSelection(next, true);
     if (asks) void askBuyers();

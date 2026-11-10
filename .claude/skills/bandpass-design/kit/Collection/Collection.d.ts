@@ -5,6 +5,8 @@ export interface CollectionOrder {
   label: string;
   /** The chosen order's accessible name in each direction, e.g. "Supporters, most first" / "Supporters, fewest first". */
   names?: { forward: string; reversed: string };
+  /** A shuffle (2026-11-10): ↻ in place of the arrow and "Press again to reshuffle"; the caller reshuffles on a second press. */
+  shuffle?: boolean;
 }
 export interface CollectionFilterRow { id: string; label: string; /** How many read items this filter alone keeps. */ count?: number; on?: boolean }
 export interface CollectionLine { text: string; /** One press on the line: Read all, Stop, Read the rest, Ask for the next 800, Clear filters, Try again. */ action?: { label: string; onPress: (e: Event) => void } }

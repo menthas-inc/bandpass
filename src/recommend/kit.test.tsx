@@ -349,6 +349,13 @@ describe("FilterRail's order direction (2026-10-07)", () => {
     const row = screen.getByRole("radio", { name: "Supporters, fewest first" });
     expect(row.textContent).toContain("↑");
   });
+  it("a shuffle order shows the reshuffle mark, not a direction (2026-11-10)", () => {
+    const orders = [{ id: "random", label: "Random", names: { forward: "Random order", reversed: "Random order" }, shuffle: true }];
+    render(<FilterRail shown={3} total={3} orders={orders} order="random" onOrder={() => undefined} onApply={() => undefined} />);
+    const row = screen.getByRole("radio", { name: "Random order" });
+    expect(row.textContent).toContain("↻");
+    expect(row.textContent).not.toContain("↓");
+  });
 });
 
 describe("RecsControls and the rail's tabs", () => {

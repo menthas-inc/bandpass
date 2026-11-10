@@ -18,12 +18,13 @@ import { loadCards as defaultLoadCards, type LoadStop } from "../feed/loadCards"
 import { rank, type Ranked } from "../feed/ranking";
 import { rebuild as runRebuild } from "../feed/rebuild";
 import { markAllSeen, onSeenChanged, readSeen, replaceSeen, type Seen } from "../feed/seenStore";
+import { newSeed } from "../shuffle";
 import { DEFAULT_SELECTION, getSelection, isDefaultSelection, onSelectionChanged, ORDERS, RANGE_DAYS, RANGE_SECONDS, RANGES, setSelection, type Order, type Range, type Selection } from "../feed/selectionStore";
 import { walk as defaultWalk, type WalkStop } from "../feed/walk";
 import { readWalk, type Walk } from "../feed/walkStore";
 import type { PlayingCard } from "../player/run";
 
-export const ORDER_LABELS: Record<Order, string> = { newest: "Newest first", following: "Bought by fans you follow", supporters: "Supporters", released: "Release date", similar: "Fans like you" };
+export const ORDER_LABELS: Record<Order, string> = { newest: "Newest first", following: "Bought by fans you follow", supporters: "Supporters", released: "Release date", similar: "Fans like you", random: "Random" };
 /** The order rows' accessible names by direction (2026-10-07): the chosen row says which way it runs. */
 export const ORDER_ROW_NAMES: Record<Order, { forward: string; reversed: string }> = {
   newest: { forward: "Newest first", reversed: "Oldest first" },
@@ -31,6 +32,7 @@ export const ORDER_ROW_NAMES: Record<Order, { forward: string; reversed: string 
   supporters: { forward: "Supporters, most first", reversed: "Supporters, fewest first" },
   released: { forward: "Release date, newest first", reversed: "Release date, oldest first" },
   similar: { forward: "Fans like you, most first", reversed: "Fans like you, least first" },
+  random: { forward: "Random order", reversed: "Random order" },
 };
 /** The receipt's and the announcement's words for each direction (2026-10-07); the default direction keeps the order's own label. */
 export const ORDER_DIRECTION_LABELS: Record<Order, { forward: string; reversed: string }> = {
@@ -39,6 +41,7 @@ export const ORDER_DIRECTION_LABELS: Record<Order, { forward: string; reversed: 
   supporters: { forward: "supporters", reversed: "fewest supporters first" },
   released: { forward: "release date", reversed: "oldest release first" },
   similar: { forward: "fans like you", reversed: "least like you first" },
+  random: { forward: "a shuffle", reversed: "a shuffle" },
 };
 export const RANGE_LABELS: Record<Range, string> = { "24h": "24h", "3d": "3d", "7d": "7d", "14d": "14d", "30d": "30d" };
 const RANGE_LONG: Record<Range, string> = { "24h": "last 24 hours", "3d": "last 3 days", "7d": "last 7 days", "14d": "last 14 days", "30d": "last 30 days" };
@@ -102,7 +105,9 @@ export class RailController {
   /** The order's direction (2026-10-07): pressing the chosen order again flips it; it marks the rail dirty like a change of order,
       Rebuild applies it, and it is never stored: every page load starts in the order's own direction. */
   private reversed = false;
-  private applied: { order: Order; range: Range; reversed: boolean } = { order: "newest", range: "24h", reversed: false };
+  private applied: { order: Order; range: Range; reversed: boolean; seed?: number } = { order: "newest", range: "24h", reversed: false };
+  /** Random's shuffle: a new one per page load and per second press, applied by Rebuild like a direction. */
+  private seed = newSeed();
   private listsAtRebuild = 0;
   private datesAtRebuild = 0;
   private releaseDates = new Map<string, number>();
@@ -162,7 +167,8 @@ export class RailController {
   setOrder = (id: string) => {
     if (!(ORDERS as readonly string[]).includes(id)) return;
     // The chosen order pressed again flips its direction (the person, 2026-10-07); another order starts in its own direction.
-    if (id === this.selection.order) { this.reversed = !this.reversed; this.undo = null; this.note = null; void this.recompute(); return; }
+    // Random pressed again reshuffles instead (2026-11-10).
+    if (id === this.selection.order) { if (id === "random") this.seed = newSeed(); else this.reversed = !this.reversed; this.undo = null; this.note = null; void this.recompute(); return; }
     this.reversed = false; void this.update({ order: id as Order });
   };
   setRange = (id: string) => { if ((RANGES as readonly string[]).includes(id)) void this.update({ range: id as Range }); };
@@ -262,7 +268,7 @@ export class RailController {
         if (!this.ranked) return;
         applyOrder(this.d.list, this.ranked.ordered, this.ranked.hidden);
         this.applyOthers();
-        this.reordered = true; this.applied = { order, range, reversed }; this.listsAtRebuild = this.ranked.knownLists; this.datesAtRebuild = this.ranked.knownDates;
+        this.reordered = true; this.applied = { order, range, reversed, seed: this.seed }; this.listsAtRebuild = this.ranked.knownLists; this.datesAtRebuild = this.ranked.knownDates;
         if (order === "released") void this.askForDates();
       },
       scrollToReceipt: () => this.d.scrollToReceipt(),
@@ -342,7 +348,7 @@ export class RailController {
       try { this.similar = await (this.d.similar ?? defaultSimilar)(cards.map((c) => c.key), this.d.fanId, (this.d.now ?? Date.now)()); } catch { this.similar = null; }
     }
     const similar = this.similar ? new Map(this.similar.order.map((k, i) => [k, i])) : undefined;
-    const ranked = rank(cards, this.walkData.stories, s, { nowSeconds: now, untilSeconds, owned: this.owned, followedFans: this.followedFans, collectors, seen: this.seen, releaseDates: dates, ...(playing ? { playing } : {}), ...(similar ? { similar } : {}) }, { reversed: this.reversed });
+    const ranked = rank(cards, this.walkData.stories, s, { nowSeconds: now, untilSeconds, owned: this.owned, followedFans: this.followedFans, collectors, seen: this.seen, releaseDates: dates, ...(playing ? { playing } : {}), ...(similar ? { similar } : {}) }, { reversed: this.reversed, seed: this.seed });
     const cardLis = new Set(cards.map((c) => c.li));
     this.otherEls = Array.from(this.d.list.querySelectorAll<HTMLElement>(":scope > li.story:has(> .story-innards)")).filter((li) => !cardLis.has(li));
     this.cards = cards; this.ranked = ranked; this.others = Math.max(0, countStories(this.d.list) - cards.length);
@@ -369,7 +375,8 @@ export class RailController {
 
   // ---- props ----
   get dirty(): boolean {
-    return this.selection.order !== this.applied.order || this.selection.range !== this.applied.range || this.reversed !== this.applied.reversed;
+    return this.selection.order !== this.applied.order || this.selection.range !== this.applied.range || this.reversed !== this.applied.reversed ||
+      (this.selection.order === "random" && this.seed !== this.applied.seed);
   }
   private liveFiltersActive(): boolean {
     const s = this.selection;
@@ -379,7 +386,7 @@ export class RailController {
     const s = this.selection; const r = this.ranked;
     const seenCount = this.cards.filter((c) => this.seen[c.key] !== undefined).length;
     return {
-      orders: ORDERS.map((id) => ({ id, label: ORDER_LABELS[id], names: ORDER_ROW_NAMES[id] })), order: s.order, orderReversed: this.reversed,
+      orders: ORDERS.map((id) => ({ id, label: ORDER_LABELS[id], names: ORDER_ROW_NAMES[id], ...(id === "random" ? { shuffle: true } : {}) })), order: s.order, orderReversed: this.reversed,
       ranges: RANGES.map((id) => ({ id, label: RANGE_LABELS[id] })), range: s.range,
       filters: (Object.keys(FILTER_LABELS) as Array<keyof typeof FILTER_LABELS>).map((id) => ({ id, label: FILTER_LABELS[id], on: s.filters[id], count: r?.counts[id] ?? this.cards.length })),
       newOnly: s.newOnly, newCount: this.cards.length - seenCount, onNewOnly: this.setNewOnly,

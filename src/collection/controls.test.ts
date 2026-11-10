@@ -9,7 +9,7 @@ const texts = (p: ReturnType<typeof controlsProps>) => (p.lines ?? []).map((l) =
 describe("the row's props (013 H9)", () => {
   it("names the three orders both ways and the five filters with their solo counts", () => {
     const p = controlsProps(state({ read: 9, selection: { ...DEFAULT_COLL_SELECTION, order: "following", reversed: true }, counts: { notOwned: 1, purchasable: 2, albumsOnly: 3, unheard: 4, following: 5 } }), h());
-    expect(p.orders!.map((o) => o.label)).toEqual(["Purchase order", "Supporters", "Bought by fans you follow"]);
+    expect(p.orders!.map((o) => o.label)).toEqual(["Purchase order", "Supporters", "Bought by fans you follow", "Random"]);
     expect(p.orders![2]!.names).toEqual({ forward: "Bought by fans you follow, most first", reversed: "Bought by fans you follow, fewest first" });
     expect(p.order).toBe("following"); expect(p.reversed).toBe(true);
     expect(p.filters!.map((f) => [f.label, f.count])).toEqual([["Not in my collection", 1], ["Purchasable", 2], ["Albums only", 3], ["Unheard only", 4], ["Has a buyer you follow", 5]]);
@@ -54,10 +54,10 @@ describe("the row's props (013 H9)", () => {
     p.lines![0]!.action!.onPress(new Event("click"));
     expect(handlers.onClear).toHaveBeenCalled();
   });
-  it("016: the development build offers Your scenes; without it the three orders stay", () => {
+  it("016: the development build offers Your scenes; without it the four orders stay", () => {
     const p = controlsProps(state({ scenes: true }), h());
-    expect(p.orders!.map((o) => o.label)).toEqual(["Purchase order", "Supporters", "Bought by fans you follow", "Your scenes"]);
-    expect(p.orders![3]!.names).toEqual({ forward: "Closest to your scenes first", reversed: "Furthest from your scenes first" });
-    expect(controlsProps(state(), h()).orders!.length).toBe(3);
+    expect(p.orders!.map((o) => o.label)).toEqual(["Purchase order", "Supporters", "Bought by fans you follow", "Random", "Your scenes"]);
+    expect(p.orders![4]!.names).toEqual({ forward: "Closest to your scenes first", reversed: "Furthest from your scenes first" });
+    expect(controlsProps(state(), h()).orders!.length).toBe(4);
   });
 });

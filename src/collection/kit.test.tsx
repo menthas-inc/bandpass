@@ -26,6 +26,14 @@ describe("CollectionControls (013 H8)", () => {
     expect(root.style.borderTop).toContain("3px");
     expect(screen.getByRole("status").textContent).toBe("Supporters, most first");
   });
+  it("a shuffle order shows the reshuffle mark and says it reshuffles on a second press (2026-11-10)", () => {
+    const withRandom = [...orders, { id: "random", label: "Random", names: { forward: "Random order", reversed: "Random order" }, shuffle: true }];
+    render(<CollectionControls orders={withRandom} order="random" reversed={false} filters={[]} status="" />);
+    const chosen = screen.getByRole("radio", { name: "Random order" });
+    expect(chosen.textContent).toContain("↻");
+    const hint = chosen.getAttribute("aria-describedby");
+    expect(hint && document.getElementById(hint)?.textContent).toBe("Press again to reshuffle");
+  });
   it("the orders are one radio group roving on arrow keys; the chosen one names its direction and is pressed again to flip", () => {
     const onOrder = vi.fn();
     render(<CollectionControls orders={orders} order="supporters" reversed onOrder={onOrder} filters={[]} status="" />);

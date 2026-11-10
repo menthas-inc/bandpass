@@ -25,7 +25,7 @@ function Order({ o, chosen, reversed, onOrder, onKey, refFn, hintId }) {
         font: `${chosen ? 500 : 400} 13px/1.3 ${BP.ui}`, color: BP.ink,
         background: chosen ? BP.ochreLight : (hov ? BP.passbandSoft : 'transparent') }}>
       {o.label}
-      {chosen ? <span aria-hidden="true" style={{ font: `500 12px/1 ${BP.ui}` }}>{reversed ? '↑' : '↓'}</span> : null}
+      {chosen ? <span aria-hidden="true" style={{ font: `500 12px/1 ${BP.ui}` }}>{o.shuffle ? '↻' : reversed ? '↑' : '↓'}</span> : null}
     </button>
   );
 }
@@ -63,7 +63,7 @@ export function CollectionControls({ orders = [], order, reversed = false, onOrd
         <span style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44 }}><IconMark size={14} /></span>
         <div role="radiogroup" aria-label="Order" style={{ display: 'inline-flex', flexWrap: 'wrap' }}>
           {orders.map((o, i) => <Order key={o.id} o={o} chosen={o.id === order} reversed={reversed} onOrder={onOrder} onKey={key(i)} hintId={hintId} refFn={(el) => { refs.current[i] = el; }} />)}
-          <span id={hintId} style={SR_ONLY}>Press again to reverse</span>
+          <span id={hintId} style={SR_ONLY}>{orders.find((o) => o.id === order)?.shuffle ? 'Press again to reshuffle' : 'Press again to reverse'}</span>
         </div>
         <div role="group" aria-label="Filters" style={{ display: 'inline-flex', flexWrap: 'wrap' }}>
           {filters.map((f) => <Filter key={f.id} f={f} onFilter={onFilter} />)}

@@ -4,7 +4,7 @@ export interface FilterRailProps {
   /** Viewport-bounded height; the middle scrolls, header and footer stay. */
   maxHeight?: number | string;
   /** `names` (2026-10-07): the chosen row's accessible name in each direction, e.g. "Supporters, most first" / "Supporters, fewest first". */
-  orders?: Array<{ id: string; label: string; count?: number | string; names?: { forward: string; reversed: string } }>;
+  orders?: Array<{ id: string; label: string; count?: number | string; names?: { forward: string; reversed: string }; /** A shuffle (2026-11-10): ↻ in place of the arrow; the caller reshuffles on a second press. */ shuffle?: boolean }>;
   order?: string;
   /** The chosen order runs the other way (2026-10-07): the row shows an up arrow and its reversed name. Pressing the chosen order again asks `onOrder` with the same id; the caller flips. */
   orderReversed?: boolean;

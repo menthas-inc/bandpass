@@ -19,6 +19,21 @@ const ctx = (over: Partial<RankContext> = {}): RankContext => ({
 const sel = (over: Partial<Selection> = {}): Selection => ({ ...DEFAULT_SELECTION, ...over });
 const ids = (els: HTMLElement[]) => els.map((e) => e.id);
 
+describe("rank: Random (the person, 2026-11-10)", () => {
+  const many = Array.from({ length: 30 }, (_, i) => card(i, `a${i + 1}`, 5));
+  const stories = many.map((c, i) => walked(c.key, 5, { storyDate: NOW - i }));
+  const order = (seed: number, cs = many, ws = stories) => ids(rank(cs, ws, sel({ order: "random" }), ctx(), { seed }).ordered);
+  it("mixes every card, holds still for a seed, and a card arriving leaves the others where they were", () => {
+    const first = order(1);
+    expect([...first].sort()).toEqual(many.map((c) => c.li.id).sort());
+    expect(first).not.toEqual(many.map((c) => c.li.id));
+    expect(order(1)).toEqual(first);
+    expect(order(2)).not.toEqual(first);
+    const extra = card(99, "a99", 5);
+    expect(order(1, [...many, extra], [...stories, walked("a99", 5)]).filter((id) => id !== "c99")).toEqual(first);
+  });
+});
+
 describe("rank (003 AC-9, AC-10, AC-11)", () => {
   const cards = [card(0, "t1", 5), card(1, "a2", 6), card(2, "t3", 5), card(3, "a2", 7), card(4, "t4", 8)];
   const data = [

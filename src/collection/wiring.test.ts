@@ -91,6 +91,24 @@ describe("the collection tab (013 H10)", () => {
     expect((await getCollSelection(1)).reversed).toBe(true);
   });
 
+  it("Random shuffles Bandpass's grid; pressed again it reshuffles and never reverses (the person, 2026-11-10)", async () => {
+    page(165);
+    start(source(165));
+    await tick(10);
+    press(row(), "Random");
+    await tick(4);
+    const first = (await getCollSelection(1));
+    expect(first.order).toBe("random");
+    const shown = (fan.setStandIn.mock.calls.at(-1)![0] as { cards(): GridCard[] }).cards().map((c) => c.key);
+    expect(shown).toHaveLength(100);
+    press(row(), "Random order");
+    await tick(4);
+    const again = await getCollSelection(1);
+    expect(again.order).toBe("random");
+    expect(again.reversed).toBe(false);
+    expect(again.seed).not.toBe(first.seed);
+  });
+
   it("a fresh copy and a remembered order draw Bandpass's grid before any call lands; 500 or more without a copy waits for the press", async () => {
     page(165);
     await setCollSelection(1, { ...DEFAULT_COLL_SELECTION, order: "supporters" });

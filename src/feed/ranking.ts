@@ -6,6 +6,7 @@ import type { Selection } from "./selectionStore";
 import type { Seen } from "./seenStore";
 import type { WalkedStory } from "./walkStore";
 import { playsCard, type PlayingCard } from "../player/run";
+import { shuffleValue } from "../shuffle";
 
 export interface RankContext {
   nowSeconds: number;
@@ -23,7 +24,7 @@ export interface RankContext {
   /** 009 slice 0: the walk's rank per story key (0 first); a key it did not score sorts after, in Bandcamp's order. */
   similar?: Map<string, number>;
 }
-export interface RankOptions { fanCut?: number; /** The order's other direction (2026-10-07): fewest first, oldest first, last first; unknown values stay last, ties stay by position. */ reversed?: boolean }
+export interface RankOptions { fanCut?: number; /** The order's other direction (2026-10-07): fewest first, oldest first, last first; unknown values stay last, ties stay by position. */ reversed?: boolean; /** Which shuffle Random shows. */ seed?: number }
 export interface FanRow { id: number; name: string; count: number; on: boolean; avatarUrl?: string }
 export interface Ranked {
   ordered: HTMLElement[];
@@ -97,7 +98,10 @@ export function rank(cards: StoryCard[], walked: WalkedStory[], selection: Selec
   }
   // `dir` is the order's direction (2026-10-07): -1 reverses the term alone; what is unknown stays last and ties stay by position.
   const dir = opts.reversed ? -1 : 1;
+  // One draw per item and buyer: two stories of one release are two cards.
+  const shuffle = selection.order === "random" ? new Map(rows.map((r) => [r, shuffleValue(`${r.card.key}:${r.card.fanId}`, opts.seed ?? 0)])) : null;
   const sorters: Record<Selection["order"], (a: Row, b: Row) => number> = {
+    random: (a, b) => shuffle!.get(a)! - shuffle!.get(b)! || byIndex(a, b),
     newest: (a, b) => dir * (date(b) - date(a)) || byIndex(a, b),
     released: (a, b) => {
       const ka = a.released !== null, kb = b.released !== null;

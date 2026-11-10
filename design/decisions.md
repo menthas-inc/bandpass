@@ -14,6 +14,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 ```
 
 
+### 2026-11-10 · Random joins the extension's orders, with ↻ for a reshuffle
+**Surface:** Extension: the feed rail (`FilterRail`), the fan page's collection row (`CollectionControls`), the band page's row (development build)
+**Was:** Every order ran both ways: the chosen row drew ↓ or ↑, and its hint said "Press again to reverse".
+**Is:** Random is the last order on the rail and the fourth on the collection row, and sits between Bandcamp's order and Your scenes on the band page. Its chosen row draws ↻ in the arrow's place, its accessible name is "Random order", and the collection row's hint reads "Press again to reshuffle". On the feed the reshuffle waits for Rebuild, as a direction does.
+**Why:** The person, 2026-11-10, after Random on the phone.
+**Design system impact:** The kit's `FilterRail` and `Collection` order items gain `shuffle` (↻ and the reshuffle hint); push with `/sync-design`.
+
 ### 2026-11-06 · Random joins the feed's orders
 **Surface:** Android app, the feed's sheet (`ui/Feed.kt`) and the car's feed
 **Was:** Every order ran both ways, and the sheet said "tap again to reverse".

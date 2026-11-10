@@ -8,6 +8,19 @@ const ctx = (over: Partial<Parameters<typeof rankCollection>[1]> = {}) => ({ own
 const sel = (over: Partial<CollSelection> = {}, filters: Partial<CollSelection["filters"]> = {}): CollSelection => ({ ...DEFAULT_COLL_SELECTION, ...over, filters: { ...DEFAULT_COLL_SELECTION.filters, ...filters } });
 const keys = (r: ReturnType<typeof rankCollection>) => r.ordered.map((i) => i.key);
 
+describe("rankCollection: Random (the person, 2026-11-10)", () => {
+  const many = Array.from({ length: 30 }, (_, i) => it_(i + 1));
+  const order = (seed: number, list = many) => keys(rankCollection(list, ctx(), sel({ order: "random", seed })));
+  it("mixes every item, holds still for a seed, and an item arriving leaves the others where they were", () => {
+    const first = order(1);
+    expect([...first].sort()).toEqual(many.map((i) => i.key).sort());
+    expect(first).not.toEqual(many.map((i) => i.key));
+    expect(order(1)).toEqual(first);
+    expect(order(2)).not.toEqual(first);
+    expect(order(1, [...many, it_(99)]).filter((k) => k !== "a99")).toEqual(first);
+  });
+});
+
 describe("rankCollection (013 H4)", () => {
   it("purchase order is the read's order; reversed, oldest first", () => {
     expect(keys(rankCollection(items, ctx(), sel()))).toEqual(["a1", "a2", "a3", "t4", "a5"]);

@@ -127,6 +127,20 @@ describe("RailController (003 AC-2, AC-3, AC-8, AC-9, AC-15, AC-17)", () => {
     expect(stories(list).map((c) => c.li)).toEqual(before);
     expect(controller.railProps().order).toBe("newest");
   });
+  it("Random pressed again reshuffles and never reverses; the reshuffle waits for Rebuild like a new order (the person, 2026-11-10)", async () => {
+    controller = make();
+    await controller.start();
+    controller.setOrder("random"); await tick(); await tick();
+    controller.rebuild();
+    for (let i = 0; i < 20; i++) await tick();
+    expect(controller.railProps().dirty).toBe(false);
+    expect(controller.receiptProps()!.orderLabel).toBe("a shuffle");
+    controller.setOrder("random"); await tick(); await tick();
+    expect(controller.railProps().order).toBe("random");
+    expect(controller.railProps().orderReversed).toBe(false);
+    expect(controller.railProps().dirty).toBe(true);
+    expect(controller.railProps().orders!.find((o) => o.id === "random")!.shuffle).toBe(true);
+  });
   it("pressing the chosen order again reverses it: dirty, applied by Rebuild with the receipt saying so, never persisted, cleared by Reset (the person, 2026-10-07)", async () => {
     controller = make();
     await controller.start();

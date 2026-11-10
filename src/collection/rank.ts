@@ -3,12 +3,14 @@
 // counts out. A value Bandpass does not know sorts after the known ones in either direction;
 // ties keep purchase order.
 
+import { shuffleValue } from "../shuffle";
+
 /** 016: "scenes" is the development build's, from the laptop's scene scores; the row offers it only there. */
-export type CollOrder = "purchase" | "supporters" | "following" | "scenes";
-export const COLL_ORDERS: readonly CollOrder[] = ["purchase", "supporters", "following"];
+export type CollOrder = "purchase" | "supporters" | "following" | "random" | "scenes";
+export const COLL_ORDERS: readonly CollOrder[] = ["purchase", "supporters", "following", "random"];
 export type CollFilter = "notOwned" | "purchasable" | "albumsOnly" | "unheard" | "following";
 export const COLL_FILTERS: readonly CollFilter[] = ["notOwned", "purchasable", "albumsOnly", "unheard", "following"];
-export interface CollSelection { order: CollOrder; reversed: boolean; filters: Record<CollFilter, boolean> }
+export interface CollSelection { order: CollOrder; reversed: boolean; filters: Record<CollFilter, boolean>; /** Which shuffle Random shows (2026-11-10). */ seed?: number }
 export const DEFAULT_COLL_SELECTION: CollSelection = Object.freeze({ order: "purchase", reversed: false, filters: Object.freeze({ notOwned: false, purchasable: false, albumsOnly: false, unheard: false, following: false }) }) as CollSelection;
 
 export function isDefaultCollSelection(s: CollSelection): boolean {
@@ -67,7 +69,7 @@ export function rankCollection<T extends RankItem>(items: readonly T[], ctx: Ran
   const dir = sel.reversed ? -1 : 1;
   // 016: a track sorts by its album's scene score.
   const sceneOf = (i: T): number | null => ctx.scenes?.get(i.type === "a" ? Number(i.key.slice(1)) : i.albumId) ?? null;
-  const value = (i: T): number | null => (sel.order === "supporters" ? (i.supporters >= 0 ? i.supporters : null) : sel.order === "following" ? following.get(i.key) ?? null : sel.order === "scenes" ? sceneOf(i) : null);
+  const value = (i: T): number | null => (sel.order === "random" ? shuffleValue(i.key, sel.seed ?? 0) : sel.order === "supporters" ? (i.supporters >= 0 ? i.supporters : null) : sel.order === "following" ? following.get(i.key) ?? null : sel.order === "scenes" ? sceneOf(i) : null);
   kept.sort((a, b) => {
     if (sel.order === "purchase") return dir * (a.index - b.index);
     const va = value(a.item), vb = value(b.item);

@@ -16,7 +16,7 @@ function Section({ children }) {
   return <div style={{ padding: '12px 11px 6px', borderTop: RULE() }}><span style={{ ...micro, color: accent().ochre }}>{children}</span></div>;
 }
 /* `name` replaces the row's accessible name and `arrow` draws after the label (2026-10-07): the chosen order row says and shows
-   which way it runs, and pressing it again flips the direction. */
+   which way it runs, and pressing it again flips the direction. A shuffle order draws ↻ instead: pressed again it reshuffles (2026-11-10). */
 function Opt({ children, count, on, onClick, role = 'radio', name, arrow }) {
   const [h, setH] = React.useState(false);
   const pressed = role === 'checkbox' ? { role: 'checkbox', 'aria-checked': !!on } : { role: 'radio', 'aria-checked': !!on };
@@ -216,7 +216,7 @@ export function FilterRail({
         {orders.length ? <div role="radiogroup" aria-label="Order">{orders.map((o) => {
           const on = o.id === order;
           const name = on && o.names ? (orderReversed ? o.names.reversed : o.names.forward) : undefined;
-          return <Opt key={o.id} on={on} count={o.count} name={name} arrow={on ? (orderReversed ? '\u2191' : '\u2193') : undefined} onClick={() => onOrder?.(o.id)}>{o.label}</Opt>;
+          return <Opt key={o.id} on={on} count={o.count} name={name} arrow={on ? (o.shuffle ? '\u21bb' : orderReversed ? '\u2191' : '\u2193') : undefined} onClick={() => onOrder?.(o.id)}>{o.label}</Opt>;
         })}</div> : null}
         {fans.length ? <React.Fragment>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 11px 6px', borderTop: RULE() }}>

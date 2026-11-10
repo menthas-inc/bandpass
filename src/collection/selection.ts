@@ -7,8 +7,9 @@ import { DEFAULT_COLL_SELECTION, type CollSelection } from "./rank";
 
 const key = (viewerId: number) => `selection:collection:${viewerId}`;
 const Schema = z.object({
-  order: z.union([z.literal("purchase"), z.literal("supporters"), z.literal("following"), /** 016 */ z.literal("scenes")]),
+  order: z.union([z.literal("purchase"), z.literal("supporters"), z.literal("following"), z.literal("random"), /** 016 */ z.literal("scenes")]),
   reversed: z.boolean(),
+  seed: z.optional(z.number().check(z.int(), z.minimum(0))),
   filters: z.object({ notOwned: z.boolean(), purchasable: z.boolean(), albumsOnly: z.boolean(), unheard: z.boolean(), following: z.boolean() }),
 });
 const parse = (raw: unknown): CollSelection => { const p = Schema.safeParse(raw); return p.success ? p.data : DEFAULT_COLL_SELECTION; };
