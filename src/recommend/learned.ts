@@ -33,7 +33,7 @@ const CLOSE = 3;
 const TASTE_SHIFT = [0.5, 0, -0.5] as const;
 const SALT = 0x9e3779b9;
 /** 014, from the research's final report: the walk at alpha 0.5 divided by the graph degree to beta; fused with 012 at k 10, the walk at half weight. */
-const RP3_ALPHA = 0.5;
+export const RP3_ALPHA = 0.5;
 const FUSE_BETA = 0.25;
 const NEW_BETA = 0.2;
 const RRF_K = 10;

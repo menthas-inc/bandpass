@@ -3,6 +3,8 @@
 declare module "@kit/theme" {
   /** 009: the recommendations mode's accent and its switch (see kit/theme.js). */
   export const RECS: { ochre: string; ochreLight: string; ground: string; passband: string; passbandSoft: string; hairline: string; ruleOchre: string };
+  /** 019: Like this's accent, the same keys as RECS. */
+  export const LIKE: typeof RECS;
   export const HOST: {
     page: string; card: string; tagrow: string; rule: string; text: string; cardText: string; title: string; heading: string; link: string; timestamp: string; tagLabel: string; dot: string; artOutline: string;
     font: string; story: string; item: string; meta: string; stamp: string; action: string; deetsHeader: string;

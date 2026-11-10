@@ -1,7 +1,7 @@
 // The sources (012): Albums and Labels from the learned models, Fans by 010's closeness, slice 0 by 009's walk,
 // on synthetic graphs. The learned models' own tests are in learned.test.ts.
 import { describe, expect, it } from "vitest";
-import { build, coinSlots, generate, rankStories, rng, trackBuyers, variety, type Snapshot } from "./model";
+import { build, coinSlots, generate, rankStories, rng, similar, trackBuyers, variety, type Snapshot } from "./model";
 
 const NOW = Date.UTC(2026, 8, 10);
 // 010: every item on its own band, so the band model sees the same neighbourhood the walk did.
@@ -205,5 +205,50 @@ describe("014: the served lists", () => {
     const r = generate(world(), { what: "labels", taste: 1, seed: "all" }, { now: NOW, seed: 1 });
     expect(r.newToMe).toBeUndefined();
     expect(r.slots).toBeUndefined();
+  });
+});
+
+describe("019 Like this: the walk from one seed", () => {
+  // Seed aS (band 50, label 70). f1: aS, aX. f2: aS, aX, t901 (a track of a89). f3: aS, aO, aZ (aZ: band 50). f4 to f6: aP, popular. f1 also aP.
+  const it_ = (key: string, bandId: number, extra: Record<string, number> = {}) => ({ key, type: key[0] as "a" | "t", id: Number(key.slice(2)) || key.charCodeAt(1), bandId, artId: 1, supporters: 1, ...extra });
+  const items = { aS: it_("aS", 50, { labelId: 70 }), aX: it_("aX", 51, { labelId: 70 }), a89: { ...it_("a89", 52), id: 89 }, t901: { ...it_("t901", 52), id: 901, albumId: 89 }, aZ: it_("aZ", 50), aO: it_("aO", 53), aP: it_("aP", 54) };
+  const page = (...keys: string[]) => keys.map((key) => ({ key, month: 202609 }));
+  const snap = (over: Partial<Snapshot> = {}): Snapshot => ({
+    fanId: 9, owned: ["aO"], purchasedAt: { aO: NOW }, wished: ["aX"], followed: [], negatives: { items: [], fans: [] }, buyers: {},
+    fans: [{ fanId: 1, items: page("aS", "aX", "aP") }, { fanId: 2, items: page("aS", "aX", "t901") }, { fanId: 3, items: page("aS", "aO", "aZ") }, ...[4, 5, 6].map((fanId) => ({ fanId, items: page("aP") }))],
+    items, ...over,
+  });
+  const release = { kind: "release" as const, key: "aS", bandId: 50, title: "S", artist: "B" };
+
+  it("a release seed: its co-buyers' albums by the walk, the seed and owned out, wishlisted kept, the seed's own band kept, reached fans counted", () => {
+    const r = similar(snap(), release);
+    const keys = r.releases.map((x) => x.key);
+    expect(keys[0]).toBe("aX");
+    expect(keys).toEqual(expect.arrayContaining(["aX", "a89", "aZ", "aP"]));
+    expect(keys).not.toContain("aS"); expect(keys).not.toContain("aO");
+    expect(r.releases[0]).toMatchObject({ key: "aX", fans: 2, bandId: 51 });
+    expect(r.graph.fans).toBeGreaterThan(0);
+  });
+  it("divides by popularity: aP, bought by four fans, ranks below aZ, reached by the same one fan", () => {
+    const keys = similar(snap(), release).releases.map((x) => x.key);
+    expect(keys.indexOf("aZ")).toBeLessThan(keys.indexOf("aP"));
+  });
+  it("a track of an album folds into the album, and carries the album's tracks by their own buyers for the lead track", () => {
+    const y = similar(snap(), release).releases.find((x) => x.key === "a89");
+    expect(y?.trackBuyers).toEqual([[901, 1]]);
+    expect(similar(snap(), { ...release, key: "t901" }).releases.map((x) => x.key)).toContain("aS");
+  });
+  it("leaves out Not for me", () => {
+    expect(similar(snap({ negatives: { items: ["a89"], fans: [] } }), release).releases.map((x) => x.key)).not.toContain("a89");
+  });
+  it("an artist seed starts from its albums and leaves the band out; a label seed leaves the label out", () => {
+    const band = similar(snap(), { kind: "band", key: null, bandId: 50, title: "B", artist: "B" }).releases.map((x) => x.key);
+    expect(band).not.toContain("aS"); expect(band).not.toContain("aZ"); expect(band).toContain("aX");
+    const label = similar(snap(), { kind: "label", key: null, bandId: 70, title: "L", artist: "L" }).releases.map((x) => x.key);
+    expect(label).not.toContain("aS"); expect(label).not.toContain("aX"); expect(label).toContain("a89");
+  });
+  it("a seed the graph does not hold, or one nobody else bought, answers an empty list", () => {
+    expect(similar(snap(), { ...release, key: "a999" }).releases).toEqual([]);
+    expect(similar(snap({ fans: [{ fanId: 1, items: page("aS") }] }), release).releases).toEqual([]);
   });
 });

@@ -27,6 +27,16 @@ describe("startModelRelay", () => {
     expect(sent.map((m) => m.type)).toEqual(["modelProgress", "modelResult"]);
     expect(workers[0]!.terminated).toBe(true);
   });
+  it("019: spawns the worker on like, relays its validated answer as likeResult, and terminates it after", async () => {
+    const { workers, sent, handle } = setup();
+    const like = { kind: "release" as const, key: "a1", bandId: 2, title: "T", artist: "A" };
+    expect(handle({ type: "model", command: "like", snapshot, like, now: 1 })).toBe(true);
+    await tick();
+    expect(workers[0]!.posted[0]).toMatchObject({ command: "like", like });
+    workers[0]!.emit({ type: "likeResult", releases: [{ key: "a3", score: 0.1, fans: 2 }], graph: { fans: 1, items: 2 } });
+    expect(sent).toEqual([{ type: "likeResult", releases: [{ key: "a3", score: 0.1, fans: 2 }], graph: { fans: 1, items: 2 } }]);
+    expect(workers[0]!.terminated).toBe(true);
+  });
   it("a cancel, or a second generate, arriving while the stage marker is still being written stops the pending spawn: only the latest ask spawns (review 2026-09-14 evening)", async () => {
     const { workers, handle } = setup();
     handle({ type: "model", command: "generate", snapshot, settings, now: 1, seed: 1 });

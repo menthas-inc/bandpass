@@ -110,6 +110,19 @@ export interface RecsControlsProps {
   whatOptions?: Array<{ value: GenerateSettings['what']; label: string }>;
 }
 
+/** 019 Like this: the tab's field, its status line and the hidden row; Find similar is the rail's footer. */
+export interface LikeControlsProps {
+  /** The field's text, held by the caller; never stored. */
+  draft?: string;
+  onDraft?: (text: string) => void;
+  /** Enter in the field. */
+  onSubmit?: () => void;
+  /** "Looking it up…", "Reading fans who bought it · 6 of 20", a failure's reason; text, never markup. */
+  status?: string | null;
+  /** A failure's line is drawn in ink; progress in the muted grey. */
+  tone?: 'error' | null;
+  hiddenCount?: number; onClearHidden?: () => void;
+}
 export declare function ago(t: number, now: number): string;
 /** A recommended release in Bandcamp's own story card, measurement for measurement; the accent's edges are the only tell. */
 export declare function RecCard(p: RecCardProps): JSX.Element;
@@ -119,3 +132,5 @@ export declare function FanCard(p: FanCardProps): JSX.Element;
 export declare function RecommendFeed(p: RecommendFeedProps): JSX.Element;
 /** The recommendations tab's controls in the rail (What, Taste, Seed, the exploration line, the status, Hidden · Clear); Build feed is the rail's footer. */
 export declare function RecsControls(p: RecsControlsProps): JSX.Element;
+/** 019: a labelled field, 44 px tall, 400 characters at most; keys, input and pastes stop at the root; Escape clears the draft. */
+export declare function LikeControls(p: LikeControlsProps): JSX.Element;

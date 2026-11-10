@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { PlayerCommand, PlayerView } from "../messages";
 import { DEFAULT_SHORTCUTS, type Shortcuts } from "../storage/shortcuts";
-import { startShortcuts } from "./shortcuts";
+import { ownShadow, startShortcuts } from "./shortcuts";
 
 const view = (over: Partial<PlayerView> = {}): PlayerView => ({
   current: { storyKey: "t1", trackId: 1, albumId: 2, bandId: 3, title: "T", artist: "A", album: "B", artId: 4, duration: 200, num: 1, tracks: [] },
@@ -80,6 +80,25 @@ describe("keyboard shortcuts on the page (2026-09-09)", () => {
     press(document.body, "ArrowRight", { ctrlKey: true });
     press(document.body, "ArrowRight", { metaKey: true });
     expect(commands).toEqual([]);
+  });
+  it("019: leaves typing alone inside our own closed roots, where a document listener sees only the host", () => {
+    const host = document.createElement("div"); document.body.append(host);
+    const shadow = host.attachShadow({ mode: "closed" });
+    shadow.innerHTML = '<input id="f"><button id="b">x</button>';
+    v = view({ current: { ...view().current!, tracks: [1, 2, 3].map((n) => ({ trackId: 10 + n, albumId: 2, bandId: 3, title: "T", artist: "A", artId: 4, duration: 100, num: n })) } });
+    (shadow.getElementById("f") as HTMLInputElement).focus();
+    // Dispatched on the host: what a capture listener on the document sees of a key typed in a closed root.
+    press(host, "3"); press(host, "<"); press(host, "ArrowRight"); press(host, " ");
+    expect(commands.length).toBeGreaterThan(0);
+    commands.length = 0;
+    ownShadow(host, shadow);
+    for (const k of ["3", "<", ">", "ArrowRight", " "]) expect(press(host, k).defaultPrevented).toBe(false);
+    (shadow.getElementById("b") as HTMLButtonElement).focus();
+    press(host, " ");
+    expect(commands).toEqual([]);
+    (shadow.getElementById("b") as HTMLButtonElement).blur();
+    press(host, "3");
+    expect(commands).toEqual([{ command: "playTrack", trackId: 13 }]);
   });
   it("leaves a focused slider alone (the bar's scrubber and volume take the arrows themselves)", () => {
     document.body.innerHTML += '<div id="s" role="slider" tabindex="0"></div>';

@@ -7,7 +7,7 @@
 export const GRAPH_DB = "bandpass-graph";
 const VERSION = 2;
 
-export interface FanRow { fanId: number; slug?: string; /** The fan's photo id when a list carried it (2026-09-10 night). */ imageId?: number; fetchedAt: number; items: Array<{ key: string; month: number | null }>; shared: number; source: "buyers" | "followed" | "explore" | "opened"; total?: number }
+export interface FanRow { fanId: number; slug?: string; /** The fan's photo id when a list carried it (2026-09-10 night). */ imageId?: number; fetchedAt: number; items: Array<{ key: string; month: number | null }>; shared: number; source: "buyers" | "followed" | "explore" | "opened" | /** 019 */ "like"; total?: number }
 export interface FetchRow { fanId: number; fetchedAt: number; state: "ok" | "nodata" }
 export interface ItemRow { key: string; type: "a" | "t"; id: number; bandId: number; artId: number; title: string; artist: string; supporters: number; releasedAt?: number; seenAt: number; /** 010: from a band's discography, no buyer list yet. */ source?: "band"; /** 012: the album (an album's own id, a track's album), the label and the genre, when the page said. */ albumId?: number; labelId?: number; labelName?: string; genreId?: number; /** 012: the person's own item, from their collection pages: never an orphan to the sweep. */ own?: true }
 /** 012: the fans a close fan follows, ids only (at most a hundred). */

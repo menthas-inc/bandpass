@@ -77,3 +77,22 @@ describe("009 recommendations messages", () => {
     expect(BandRecordSchema.safeParse({ ...ok, releases: [{ key: "a1", releasedAt: null, url: "https://x" }] }).success).toBe(false);
   });
 });
+
+describe("019 Like this messages", () => {
+  it("a like carries ids, a kind and a bounded title, never an address; the model and its answer are bounded", async () => {
+    const { FeedToWorker, WorkerToFeed, WorkerToOffscreen, OffscreenToWorker } = await import("./messages");
+    const like = { kind: "release", key: "a12", bandId: 3, title: "Untrue", artist: "Burial" };
+    expect(FeedToWorker.safeParse({ type: "like", fanId: 9, like }).success).toBe(true);
+    expect(FeedToWorker.safeParse({ type: "like", fanId: 9, like: { ...like, kind: "band", key: null } }).success).toBe(true);
+    expect(FeedToWorker.safeParse({ type: "like", fanId: 9, like: { ...like, key: "https://burial.bandcamp.com/album/untrue" } }).success).toBe(false);
+    expect(FeedToWorker.safeParse({ type: "like", fanId: 9, like: { ...like, url: "https://burial.bandcamp.com/album/untrue" } }).success).toBe(false);
+    expect(FeedToWorker.safeParse({ type: "like", fanId: 9, like: { ...like, title: "x".repeat(401) } }).success).toBe(false);
+    expect(FeedToWorker.safeParse({ type: "like", fanId: 9, like: { ...like, kind: "fan" } }).success).toBe(false);
+    expect(FeedToWorker.safeParse({ type: "cancelLike" }).success).toBe(true);
+    expect(WorkerToFeed.safeParse({ type: "likeState", state: "refused", reason: "build-running" }).success).toBe(true);
+    expect(WorkerToOffscreen.safeParse({ type: "model", command: "like", like, snapshot: { fanId: 1, owned: [], purchasedAt: {}, wished: [], followed: [], negatives: { items: [], fans: [] }, buyers: {}, fans: [], items: {} }, now: 1 }).success).toBe(true);
+    expect(OffscreenToWorker.safeParse({ type: "likeResult", releases: [{ key: "a1", score: 0.1, fans: 2 }], graph: { fans: 1, items: 2 } }).success).toBe(true);
+    expect(OffscreenToWorker.safeParse({ type: "likeResult", releases: Array.from({ length: 201 }, (_, i) => ({ key: `a${i}`, score: 0, fans: 0 })), graph: { fans: 1, items: 2 } }).success).toBe(false);
+    expect(FeedToWorker.safeParse({ type: "graphWrite", fans: [{ fanId: 1, fetchedAt: 1, items: [], shared: 0, source: "like" }] }).success).toBe(true);
+  });
+});

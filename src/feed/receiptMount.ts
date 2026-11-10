@@ -8,8 +8,13 @@ import { createRoot, type Root } from "react-dom/client";
 import { FeedReceipt, type FeedReceiptProps } from "@kit/FeedMarks/FeedMarks";
 import { registerFonts } from "../fonts";
 import { findStoriesHeader, HOST_STORY_COLUMN_WIDTH } from "../host/feed";
+import { ownShadow } from "../player/shortcuts";
 
 export const RECEIPT_HOST_SELECTOR = '[data-bandpass="receipt"]';
+
+/** Closed (019 security review): the tests read the root through here, as the rail's `railShadow`. */
+const shadows = new WeakMap<Element, ShadowRoot>();
+export const receiptShadow = (host: Element): ShadowRoot | undefined => shadows.get(host);
 
 export interface ReceiptHandle { refresh(): void; unmount(): void; mounted(): boolean }
 
@@ -37,7 +42,8 @@ export function mountReceipt(doc: Document, props: () => FeedReceiptProps | null
     const el = doc.createElement("div");
     el.setAttribute("data-bandpass", "receipt");
     Object.assign(el.style, { display: "block", width: `${HOST_STORY_COLUMN_WIDTH}px`, maxWidth: "100%" });
-    root = createRoot(el.attachShadow({ mode: "open" }));
+    const shadow = el.attachShadow({ mode: "closed" }); shadows.set(el, shadow); ownShadow(el, shadow);
+    root = createRoot(shadow);
     host = el;
     removeFonts = registerFonts(doc, getURL);
     h2.parentElement.insertBefore(el, h2);

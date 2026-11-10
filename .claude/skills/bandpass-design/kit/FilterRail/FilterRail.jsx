@@ -1,5 +1,5 @@
 import { BP, micro, numeric, hatch, accent, setAccent } from '../theme.js';
-import { RecsControls } from '../Recommend/Recommend.jsx';
+import { RecsControls, LikeControls } from '../Recommend/Recommend.jsx';
 import { IconMark, IconClose } from '../Glyphs/Glyphs.jsx';
 
 const RULE = () => `1px solid ${accent().ruleOchre}`;
@@ -144,7 +144,8 @@ function BackgroundRow({ background }) {
 /* 009: the two sources of the feed, only while recommendations are on. The active tab carries the
    accent's fill; the other is ink on the ground. Real buttons in a tablist, 44 px each. */
 function Tabs({ tabs }) {
-  const items = [{ id: 'feed', label: 'Feed' }, { id: 'recs', label: 'Recommendations' }];
+  /* 019: a third source, Like this; the labels shorten to fit three in the 216 px rail. */
+  const items = tabs.like ? [{ id: 'feed', label: 'Feed' }, { id: 'recs', label: 'Recs' }, { id: 'like', label: 'Like this' }] : [{ id: 'feed', label: 'Feed' }, { id: 'recs', label: 'Recommendations' }];
   /* One tab stop (the active tab); the arrows, Home and End move the selection (UX review 2026-09-10). */
   const onKey = (e) => {
     const i = items.findIndex((t) => t.id === tabs.active);
@@ -159,7 +160,7 @@ function Tabs({ tabs }) {
         const on = tabs.active === t.id;
         return (
           <button key={t.id} type="button" role="tab" data-tab={t.id} aria-selected={String(on)} tabIndex={on ? 0 : -1} onKeyDown={onKey} onClick={() => { if (!on) tabs.onSwitch?.(t.id); }}
-            style={{ ...RESET, flex: '1 1 0', minHeight: 44, ...micro, fontFamily: BP.ui, textAlign: 'center', color: BP.ink, ...(on ? FILL() : { background: 'transparent' }), boxShadow: on ? 'none' : `inset 0 -1px 0 ${accent().ruleOchre}`, cursor: on ? 'default' : 'pointer' }}>
+            style={{ ...RESET, flex: '1 1 0', minHeight: 44, whiteSpace: 'nowrap', ...micro, fontFamily: BP.ui, textAlign: 'center', color: BP.ink, ...(on ? FILL() : { background: 'transparent' }), boxShadow: on ? 'none' : `inset 0 -1px 0 ${accent().ruleOchre}`, cursor: on ? 'default' : 'pointer' }}>
             {t.label}
           </button>
         );
@@ -175,14 +176,15 @@ export function FilterRail({
   shown = 0, total = 0, dirty = false,
   scanning, onCancel, undo, onMarkAllSeen, announce, background,
   /* 009 (2026-09-10 rework): two tabs, Feed and Recommendations, only while recommendations are on; the recs body under them. */
-  tabs, recs, applyLabel, applyDisabled = false, accent: accentProp,
+  tabs, recs, like, applyLabel, applyDisabled = false, accent: accentProp,
   onOrder, onRange, onFilter, onFan, onFansAll, onFanOnly, onOther, onReset, onApply,
 }) {
   setAccent(accentProp ?? null);
   const offCount = fans.filter((f) => f.on === false).length;
   const allOn = offCount === 0 && otherOn !== false;
-  /* The footer is always the action; counts live in the receipt. `dirty` only emphasises it. */
-  const label = scanning ? (applyLabel === 'Build feed' ? 'Cancel' : 'Cancel scan') : (applyLabel ?? 'Rebuild feed');
+  /* The footer is always the action; counts live in the receipt. `dirty` only emphasises it. An aria-disabled press still
+     reaches `onApply`, so the caller can say why nothing happens (019 UX review). */
+  const label = scanning ? (applyLabel === 'Build feed' || applyLabel === 'Find similar' ? 'Cancel' : 'Cancel scan') : (applyLabel ?? 'Rebuild feed');
   return (
     <div style={{ width, maxHeight, display: 'flex', flexDirection: 'column', background: BP.ground, border: `1px solid ${accent().hairline}`, borderTop: `3px solid ${accent().ochre}`, boxSizing: 'border-box', fontFamily: BP.ui }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 11px 9px', borderBottom: RULE(), flexShrink: 0 }}>
@@ -196,6 +198,7 @@ export function FilterRail({
       {background ? <BackgroundRow background={background} /> : null}
       <div style={{ overflowY: 'auto', flex: '1 1 auto', minHeight: 0 }}>
         {recs ? <RecsControls {...recs} /> : null}
+        {like ? <LikeControls {...like} /> : null}
         {/* Range first (the person, 2026-10-14): how far back the feed reaches is the one choice to understand and set before
             the rest, and with Order it is what Rebuild acts on. The first heading carries no rule; Filters under it takes one. */}
         {ranges.length ? <React.Fragment>
@@ -254,7 +257,7 @@ export function FilterRail({
       ) : null}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: 11, borderTop: RULE(), flexShrink: 0 }}>
         <button type="button" onClick={onReset} style={{ ...micro, fontFamily: BP.ui, color: BP.muted, background: 'transparent', border: 0, padding: 0, cursor: 'pointer' }}>Reset</button>
-        <button type="button" onClick={scanning ? onCancel : applyDisabled ? undefined : onApply} aria-live={scanning ? 'polite' : undefined} aria-disabled={applyDisabled && !scanning ? 'true' : undefined}
+        <button type="button" onClick={scanning ? onCancel : onApply} aria-live={scanning ? 'polite' : undefined} aria-disabled={applyDisabled && !scanning ? 'true' : undefined}
           style={{ ...micro, fontFamily: BP.ui, ...(dirty || scanning ? FILL() : { background: 'transparent', color: applyDisabled ? BP.muted : BP.ink, boxShadow: `inset 0 0 0 1px ${accent().hairline}` }), border: 0, padding: '6px 10px', cursor: applyDisabled && !scanning ? 'default' : 'pointer' }}>
           {label}
         </button>

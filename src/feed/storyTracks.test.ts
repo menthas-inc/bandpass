@@ -42,6 +42,8 @@ describe("the feed's story cards list their album's tracks (the person, 2026-11-
     expect(album.li.querySelector(".tralbum-details")!.lastElementChild!.matches(STORY_TRACKS_SELECTOR)).toBe(true);
     expect(rows(album).map((b) => b.getAttribute("aria-label"))).toEqual([expect.stringMatching(/^1\. One/), expect.stringMatching(/^2\. Two/)]);
     expect(rows(track).length).toBe(3);
+    // 019 live pass: the whole list, no inner scroll to take the wheel from the page.
+    expect((rows(album)[0]!.closest('[role="group"]') as HTMLElement).style.overflowY).toBe("");
     rows(track)[1]!.click();
     expect(deps.onPlay).toHaveBeenCalledWith(track, 101);
     playing = { current: { storyKey: track.key, trackId: 101, albumId: 777 }, playing: true };

@@ -3,13 +3,14 @@
 // an attribute.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/preact";
-import { BP, HOST, RECS } from "@kit/theme";
-import { FanCard, RecCard, RecommendFeed, RecsControls, ago } from "@kit/Recommend/Recommend";
+import { BP, HOST, LIKE, RECS } from "@kit/theme";
+import { FanCard, LikeControls, RecCard, RecommendFeed, RecsControls, ago } from "@kit/Recommend/Recommend";
 import { FilterRail } from "@kit/FilterRail/FilterRail";
 import { FeedReceipt } from "@kit/FeedMarks/FeedMarks";
 
 const NOW = 1_757_500_000_000;
 const tokens = new Set([...Object.values(BP), ...Object.values(RECS), ...Object.values(HOST)].filter((v): v is string => typeof v === "string" && /^(#|rgba?\()/.test(v)).map((v) => v.toLowerCase().replace(/\s+/g, "")));
+const likeTokens = new Set([...Object.values(BP), ...Object.values(LIKE), ...Object.values(HOST)].filter((v): v is string => typeof v === "string" && /^(#|rgba?\()/.test(v)).map((v) => v.toLowerCase().replace(/\s+/g, "")));
 const rgba = (s: string) => s.toLowerCase().replace(/\s+/g, "");
 const HEX = /#[0-9a-f]{3,8}\b|rgba?\([^)]*\)/gi;
 function colours(root: HTMLElement): string[] {
@@ -265,8 +266,8 @@ describe("RecCard and FanCard", () => {
     expect([...actions.querySelectorAll("button")].map((b) => b.textContent?.trim())).toEqual(["wishlist", "Not for me"]);
     // The track list sits under the art where the host's tracklist goes, with no cart row or artist line of its own.
     const group = screen.getByRole("group", { name: "Tracks on Title a1" }) as HTMLElement;
-    // One track: the list is as tall as its content, under the cap (the person, 2026-09-10 night).
-    expect(group.style.maxHeight).toBe("130px"); expect(group.style.height).toBe("");
+    // The list is as tall as its content (the person, 2026-09-10 night), and since the 019 live pass uncapped on a story card.
+    expect(group.style.maxHeight).toBe(""); expect(group.style.height).toBe("");
     expect(screen.queryByRole("button", { name: /Add to cart/ })).toBeNull();
     expect(screen.getAllByText(/by Artist/).length).toBe(1);
     // The footer in the host's grey with our line where the tags sit.
@@ -402,7 +403,8 @@ describe("RecsControls and the rail's tabs", () => {
     const idle = screen.getByRole("button", { name: "Build feed" });
     expect(idle.getAttribute("aria-disabled")).toBe("true");
     fireEvent.click(idle);
-    expect(onApply).not.toHaveBeenCalled();
+    // 019 UX review: the press still reaches the caller, which says why nothing happens.
+    expect(onApply).toHaveBeenCalledTimes(1);
     rerender(<FilterRail shown={3} total={3} />);
     expect(container.querySelector('[role="tablist"]')).toBeNull();
     expect(rgba(root.style.borderTopColor)).toBe(rgba(BP.ochre));
@@ -412,5 +414,75 @@ describe("RecsControls and the rail's tabs", () => {
     expect(ago(NOW - 7_200_000, NOW)).toBe("2 h ago");
     expect(ago(NOW - 13 * 60_000, NOW)).toBe("13 mins ago");
     expect(ago(NOW - 60_000, NOW)).toBe("1 min ago");
+  });
+});
+
+describe("019 Like this: the third tab, the deep-blue accent, the field", () => {
+  afterEach(cleanup);
+  it("draws three tabs, Feed · Recs · Like this, on one line each, and two tabs without `like`", () => {
+    const { rerender } = render(<FilterRail shown={0} total={0} tabs={{ active: "like", like: true, onSwitch: () => undefined }} accent={LIKE} onApply={() => undefined} />);
+    const tabs = screen.getAllByRole("tab");
+    expect(tabs.map((t) => t.textContent)).toEqual(["Feed", "Recs", "Like this"]);
+    expect(tabs[2]!.getAttribute("aria-selected")).toBe("true");
+    for (const t of tabs) { expect(t.style.whiteSpace).toBe("nowrap"); expect(t.style.minHeight).toBe("44px"); }
+    expect(rgba(tabs[2]!.style.background)).toBe(rgba(LIKE.ochreLight));
+    rerender(<FilterRail shown={0} total={0} tabs={{ active: "feed", onSwitch: () => undefined }} onApply={() => undefined} />);
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Feed", "Recommendations"]);
+  });
+  it("an aria-disabled footer still hears the press, so the caller can say why (UX review): Find similar on an empty field", () => {
+    const onApply = vi.fn();
+    render(<FilterRail shown={0} total={0} tabs={{ active: "like", like: true, onSwitch: () => undefined }} applyLabel="Find similar" applyDisabled onApply={onApply} />);
+    const b = screen.getByRole("button", { name: "Find similar" });
+    expect(b.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(b);
+    expect(onApply).toHaveBeenCalledTimes(1);
+  });
+  it("the field's own states: a visible border in the accent, a muted label, a failure in ink, Enter on an empty field does nothing", async () => {
+    const onSubmit = vi.fn();
+    const { rerender } = render(<LikeControls draft="  " onSubmit={onSubmit} status="Bandcamp's search did not find that page." tone="error" />);
+    const field = screen.getByLabelText("Paste a Bandcamp link") as HTMLInputElement;
+    // The border is the accent in force (ochre with none set; the Like tab sets LIKE): a visible boundary, not the 38 % hairline (UX review).
+    expect(field.style.borderColor.toLowerCase()).toBe(BP.ochre.toLowerCase());
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(rgba(screen.getByText("Bandcamp's search did not find that page.").style.color)).toBe(rgba(BP.ink));
+    rerender(<LikeControls draft="" status="Looking it up…" />);
+    expect(rgba(screen.getByText("Looking it up…").style.color)).toBe(rgba(BP.muted));
+    expect(rgba(screen.getByText("Paste a Bandcamp link").style.color)).toBe(rgba(BP.muted));
+  });
+  it("live pass 2026-11-10: a story card's track list is shown whole, with no inner scroll to trap the wheel", () => {
+    const tracks = Array.from({ length: 12 }, (_, i) => ({ id: i + 1, n: i + 1, title: `T${i + 1}`, duration: 100 }));
+    const { container } = render(<RecommendFeed accent={LIKE} cards={[release("a1", { extras: { tracks, trackCount: 12 } })]} />);
+    const scrollers = [...container.querySelectorAll<HTMLElement>("*")].filter((el) => el.style.overflowY === "auto" || el.style.overflowY === "scroll");
+    expect(scrollers).toEqual([]);
+    expect(container.textContent).toContain("T12");
+  });
+  it("LIKE carries RECS's keys, so accent() never falls back to ochre, and is far from Bandcamp's link blue", () => {
+    expect(Object.keys(LIKE).sort()).toEqual(Object.keys(RECS).sort());
+    expect(LIKE.ochre).toBe("#2B3566");
+    expect(LIKE.ochre.toLowerCase()).not.toBe(HOST.link.toLowerCase());
+  });
+  it("the field: a visible label, 400 characters at most, Enter submits, Escape clears the draft, keys and pastes never leave the root", () => {
+    const onSubmit = vi.fn(), onDraft = vi.fn(), onClearHidden = vi.fn();
+    const { container } = render(<LikeControls draft="https://x.bandcamp.com/album/y" onDraft={onDraft} onSubmit={onSubmit} status="Looking it up…" hiddenCount={2} onClearHidden={onClearHidden} />);
+    const field = screen.getByLabelText("Paste a Bandcamp link") as HTMLInputElement;
+    expect(field.maxLength).toBe(400);
+    expect(field.style.minHeight).toBe("44px");
+    const outside = vi.fn();
+    document.addEventListener("keydown", outside); document.addEventListener("paste", outside);
+    fireEvent.keyDown(field, { key: "3" });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(onDraft).toHaveBeenLastCalledWith("");
+    fireEvent.paste(field);
+    expect(outside).not.toHaveBeenCalled();
+    document.removeEventListener("keydown", outside); document.removeEventListener("paste", outside);
+    fireEvent.input(field, { target: { value: "https://a.bandcamp.com" } });
+    expect(onDraft).toHaveBeenLastCalledWith("https://a.bandcamp.com");
+    expect(screen.getByText("Looking it up…")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    expect(onClearHidden).toHaveBeenCalled();
+    for (const c of colours(container as HTMLElement)) expect(likeTokens.has(rgba(c))).toBe(true);
   });
 });

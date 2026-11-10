@@ -10,4 +10,11 @@ describe("runModel", () => {
     expect(out[0]).toMatchObject({ type: "error" });
     expect((out[0] as { reason: string }).reason).toMatch(/^snapshot: /);
   });
+  it("019: a like answers likeResult from the walk, no progress, no learning", () => {
+    const out: ModelOut[] = [];
+    const snapshot = { fanId: 9, owned: [], purchasedAt: {}, wished: [], followed: [], negatives: { items: [], fans: [] }, buyers: {}, items: {},
+      fans: [{ fanId: 1, items: [{ key: "a1", month: 202609 }, { key: "a2", month: 202609 }] }, { fanId: 2, items: [{ key: "a1", month: 202609 }, { key: "a2", month: 202609 }] }] };
+    runModel({ command: "like", snapshot, like: { kind: "release", key: "a1", bandId: 3, title: "T", artist: "A" }, now: 1 }, (o) => out.push(o));
+    expect(out).toEqual([{ type: "likeResult", releases: [expect.objectContaining({ key: "a2", fans: 2 })], graph: expect.any(Object) }]);
+  });
 });

@@ -43,4 +43,16 @@ describe("GraphClient", () => {
     expect(await p).toBeNull();
     vi.useRealTimers();
   });
+  it("019: like sends the seed, cancelLike cancels, and Like's own state reaches its own subscribers only", () => {
+    const port = new FakePort();
+    const c = new GraphClient(() => port as never);
+    const gen: string[] = []; const like: string[] = [];
+    c.onState((s) => gen.push(s.state)); c.onLikeState((s) => like.push(s.state));
+    c.like(9, { kind: "release", key: "a1", bandId: 2, title: "T", artist: "A" });
+    expect(port.sent.at(-1)).toEqual({ type: "like", fanId: 9, like: { kind: "release", key: "a1", bandId: 2, title: "T", artist: "A" } });
+    c.cancelLike();
+    expect(port.sent.at(-1)).toEqual({ type: "cancelLike" });
+    port.receive({ type: "likeState", state: "refused", reason: "build-running" });
+    expect(like).toEqual(["refused"]); expect(gen).toEqual([]);
+  });
 });

@@ -60,11 +60,14 @@ export interface FilterRailProps {
   onReset?: () => void;
   onApply?: () => void;
   /** 009 (2026-09-10 rework): the two feed sources, shown only while recommendations are on. */
-  tabs?: { active: 'feed' | 'recs'; onSwitch?: (tab: 'feed' | 'recs') => void } | null;
+  /** 019: `like` draws a third tab, Like this, and the labels shorten to Feed · Recs · Like this. */
+  tabs?: { active: 'feed' | 'recs' | 'like'; like?: boolean; onSwitch?: (tab: 'feed' | 'recs' | 'like') => void } | null;
   /** The recommendations tab's controls, drawn first in the scrolling middle. */
   recs?: import('../Recommend/Recommend').RecsControlsProps | null;
-  /** The footer action's label: "Rebuild feed" (default) or "Build feed"; while `scanning` it reads "Cancel scan" or "Cancel". */
-  applyLabel?: 'Rebuild feed' | 'Build feed';
+  /** 019: Like this's controls, drawn where `recs` is. */
+  like?: import('../Recommend/Recommend').LikeControlsProps | null;
+  /** The footer action's label: "Rebuild feed" (default), "Build feed" or (019) "Find similar"; while `scanning` it reads "Cancel scan" or "Cancel". */
+  applyLabel?: 'Rebuild feed' | 'Build feed' | 'Find similar';
   /** The footer action is `aria-disabled` and ignores a press (never natively disabled): Build feed until the settings change (2026-09-10 evening). */
   applyDisabled?: boolean;
   /** The accent in force: null for ochre, the kit's RECS for the recommendations tab. */

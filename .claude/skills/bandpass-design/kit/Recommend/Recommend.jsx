@@ -214,7 +214,7 @@ export function RecCard({ title, artist, artUrl, itemUrl, artistUrl, avatarUrl, 
             {itemUrl ? <a href={itemUrl} target="_blank" rel="noopener noreferrer" style={{ color: HOST.cardText, textDecoration: 'none' }}>{titleNode}</a> : titleNode}
             {/* The artist line links to the band's page when known, as the host's item link does: the host's colour, no underline (2026-09-10 night). */}
             <div style={{ font: HOST.meta, color: HOST.cardText, marginBottom: HOST.titleGap }}>{artist ? (artistUrl ? <a href={artistUrl} target="_blank" rel="noopener noreferrer" style={{ color: HOST.cardText, textDecoration: 'none' }}>by {artist}</a> : `by ${artist}`) : ''}</div>
-            {extras ? <WishlistExtras {...extras} askPrice={askPrice} artist={undefined} artistUrl={undefined} label={undefined} cartState={NO_CART} /> : null}
+            {extras ? <WishlistExtras {...extras} listHeight="none" askPrice={askPrice} artist={undefined} artistUrl={undefined} label={undefined} cartState={NO_CART} /> : null}
           </div>
         </div>
         {/* Supported by, as the host's `.collected-by`: the header, our note (the mark, the count, the reason) where
@@ -415,6 +415,37 @@ export function RecsControls({ settings, explore, graph, collecting = false, sta
       {bandsLine ? <div style={text(400, 12, BP.muted)}>{bandsLine}</div> : null}
       {hiddenCount ? (
         <div style={{ ...text(400, 12, BP.muted), display: 'flex', alignItems: 'center', gap: 6 }}>
+          <span>Hidden: {n(hiddenCount)} ·</span>
+          <Action onClick={onClearHidden}>Clear</Action>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/* 019 Like this: the tab's one field, the status line under it and the hidden row. Keys, input and pastes stop at the
+   React root, so bubble-phase listeners on the page never see them; a capture-phase listener still can, and nothing in
+   the DOM prevents that. Our own document shortcuts read the focus through the closed root (`ownShadow`). Escape clears
+   the draft; Enter on an empty field does nothing. A failure (`tone: 'error'`) is drawn in ink, progress in the muted grey.
+   Find similar is the rail's footer. */
+export function LikeControls({ draft = '', onDraft, onSubmit, status, tone, hiddenCount = 0, onClearHidden }) {
+  const stop = (e) => e.nativeEvent?.stopPropagation?.();
+  const onKey = (e) => {
+    stop(e);
+    if (e.key === 'Enter') { e.preventDefault(); if (draft.trim()) onSubmit?.(); }
+    else if (e.key === 'Escape') { e.preventDefault(); onDraft?.(''); }
+  };
+  return (
+    <div role="group" aria-label="Find music like a link" data-bandpass-row="like-controls" style={{ padding: '10px 11px 8px', borderBottom: RULE(), fontFamily: BP.ui }}>
+      <label style={{ display: 'block' }}>
+        <span style={{ ...micro, display: 'block', color: BP.muted, paddingBottom: 6 }}>Paste a Bandcamp link</span>
+        <input type="text" inputMode="url" autoComplete="off" spellCheck={false} maxLength={400} value={draft}
+          onChange={(e) => { stop(e); onDraft?.(e.currentTarget.value); }} onKeyDown={onKey} onKeyUp={stop} onPaste={stop} onBeforeInput={stop} onDrop={stop}
+          style={{ boxSizing: 'border-box', width: '100%', minHeight: 44, padding: '0 10px', ...text(400, 13, BP.ink, 1.3), background: accent().ground, border: `1px solid ${accent().ochre}`, borderRadius: 0 }} />
+      </label>
+      {status ? <div style={{ ...text(400, 12, tone === 'error' ? BP.ink : BP.muted), paddingTop: 6 }}>{status}</div> : null}
+      {hiddenCount ? (
+        <div style={{ ...text(400, 12, BP.muted), display: 'flex', alignItems: 'center', gap: 6, paddingTop: 4 }}>
           <span>Hidden: {n(hiddenCount)} ·</span>
           <Action onClick={onClearHidden}>Clear</Action>
         </div>

@@ -35,8 +35,8 @@ export interface FanRec { fanId: number; slug?: string; score: number; shared: n
 export interface GenerateResult { releases: ReleaseRec[]; fans: FanRec[]; score: ModelScore | null; graph: { fans: number; items: number }; /** 014, Albums only. */ newToMe?: ReleaseRec[]; slots?: Slot[] }
 
 import { bagOf, closeness, personBag, tagFrequency, type Bag, type TagFreq } from "./profile";
-import { buildGraph, entityOf, fuse, learn, walkFrom, type Ranked } from "./learned";
-import type { ModelScore } from "../messages";
+import { buildGraph, entityOf, fuse, learn, RP3_ALPHA, scratchFor, walkFrom, type Ranked } from "./learned";
+import type { LikeSeed, ModelScore } from "../messages";
 
 const BETA = [0, 0.5, 1] as const;
 /** 010: the top twenty carries at most this many from one band, one label or one fan's page. */
@@ -285,6 +285,42 @@ export function generate(s0: Snapshot, settings: GenerateSettings, o: { now: num
   }
   const out = releases.slice(0, RELEASES);
   return { releases: out.map(buyersOn(s, out.map((x) => x.key))), fans: [], score: L.score, graph };
+}
+
+// ---- 019: Like this ----
+/** 019 AC-0: the walk's popularity penalty for a one-seed list (0.2 tied or beat 0.25 everywhere, ml/research/like). */
+export const LIKE_BETA = 0.2;
+/** A band or label seed starts from at most this many of its albums, newest first (the 2026-11-10 tech-lead review). */
+const LIKE_SEED_ALBUMS = 20;
+export interface LikeRelease { key: string; score: number; /** Reached fans who bought it. */ fans: number; bandId?: number; trackBuyers?: Array<[number, number]> }
+
+/** 019 AC-9 to AC-11: 014's walk from one seed instead of the person: its buyers, what else they bought, the penalty;
+    the seed (and for a band or label, everything by it or on it), what the person owns and Not for me left out; 014's
+    caps per page. No learning: the graph and one walk. */
+export function similar(s0: Snapshot, seed: LikeSeed, beta = LIKE_BETA): { releases: LikeRelease[]; graph: { fans: number; items: number } } {
+  const s = withBandLabels(s0);
+  const g = buildGraph(s, "albums");
+  const graph = { fans: g.fanIds.length, items: g.ents.length };
+  const fold = entityOf(s, "albums");
+  const at = (k: string) => g.entIndex.get(fold(k) ?? k);
+  const mine = (e: number) => (seed.kind === "band" ? g.band[e] === seed.bandId : seed.kind === "label" ? g.label[e] === seed.bandId : false);
+  let start: number[] = [];
+  if (seed.kind === "release") { const e = seed.key ? at(seed.key) : undefined; if (e !== undefined) start = [e]; }
+  else for (let e = 0; e < g.ents.length; e++) if (mine(e)) start.push(e);
+  start = start.sort((a, b) => (g.released[b] ?? -Infinity) - (g.released[a] ?? -Infinity) || a - b).slice(0, LIKE_SEED_ALBUMS);
+  if (!start.length) return { releases: [], graph };
+  const w = walkFrom(g, start, null, g.self, true, scratchFor(g), RP3_ALPHA);
+  const out = new Set<number>(start);
+  for (const k of s.owned) { const e = at(k); if (e !== undefined) out.add(e); }
+  for (const k of s.negatives.items) { const e = at(k); if (e !== undefined) out.add(e); }
+  const fansOn = new Map<number, number>();
+  for (const f of w.fans) for (const e of g.fanEnts[f]!) fansOn.set(e, (fansOn.get(e) ?? 0) + 1);
+  const scored: Array<{ e: number; score: number; band: number; label: number }> = [];
+  for (const e of w.touched) { const p = w.p3[e]!; if (p > 0 && !out.has(e) && !mine(e)) scored.push({ e, score: p / g.entFans[e]!.length ** beta, band: g.band[e]!, label: g.label[e]! }); }
+  scored.sort((a, b) => b.score - a.score || a.e - b.e);
+  const list = variety(scored, RELEASES);
+  const tb = trackBuyers(s, list.map((x) => g.ents[x.e]!));
+  return { releases: list.map((x) => { const key = g.ents[x.e]!; const t = tb.get(key); return { key, score: x.score, fans: fansOn.get(x.e) ?? 0, ...(x.band ? { bandId: x.band } : {}), ...(t ? { trackBuyers: t } : {}) }; }), graph };
 }
 
 /** Slice 0 (AC-20): the loaded stories in the walk's order at Balanced taste, unknown ones last in their given order. */

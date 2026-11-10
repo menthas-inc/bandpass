@@ -44,6 +44,15 @@ describe("PlayerWorker (004)", () => {
   });
   afterEach(() => vi.useRealTimers());
 
+  it("019: with Bandpass off, the recommendations messages never reach the hub, Like's and the impressions included (AC-14)", async () => {
+    const seen: string[] = [];
+    worker.attachRecommend({ onFeed: (_p: unknown, m: { type: string }) => { seen.push(m.type); return true; } } as never);
+    await fakeBrowser.storage.local.set({ settings: { enabled: false, background: true, recommend: true, recommendExplore: "normal", buyAtMinimum: true } });
+    await tick();
+    for (const m of [{ type: "like", fanId: 9, like: { kind: "release", key: "a1", bandId: 2, title: "T", artist: "A" } }, { type: "cancelLike" }, { type: "impressions", fanId: 9, rows: [] }, { type: "generate", fanId: 9, settings: { what: "albums", taste: 1, seed: "all" } }]) feed.receive(m);
+    await tick();
+    expect(seen).toEqual([]);
+  });
   it("admits ports by extension id and context; refuses strangers", () => {
     const stranger = new FakePort("bandpass/feed", { id: "other", url: "https://bandcamp.com/x/feed" });
     worker.accept(stranger);

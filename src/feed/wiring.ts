@@ -33,7 +33,7 @@ import { stories } from "../host/feed";
 import type { PlayerView, Current } from "../messages";
 import { PORT_FEED } from "../messages";
 import { RailController } from "../rail/controller";
-import { collection, invalidateCollection, patchCollection } from "./collectionCache";
+import { collection, invalidateCollection, patchCollection, readCollection } from "./collectionCache";
 import { getCollectorsMany, onCollectorsChanged } from "./collectorsStore";
 import { createFeedInfo } from "./info";
 import { getRelease, onReleasesChanged } from "./releaseCache";
@@ -42,7 +42,10 @@ import { onThumbsChanged, thumbsOf } from "./supportersPreview";
 import { startRecommend, type RecommendHandle } from "../recommend/wiring";
 import { readSeen, onSeenChanged } from "./seenStore";
 import { GraphClient } from "../recommend/client";
-import { collectProgress, onCollectProgress } from "../recommend/collect";
+import { buildPassDeps, collectProgress, onCollectProgress } from "../recommend/collect";
+import { lookupSeed } from "../host/search";
+import { readForSeed } from "../recommend/likeRead";
+import { withLease } from "../scheduler/lease";
 import { setFanFollowed, fetchFanPage } from "../host/fan";
 import { setWishlisted as setWishlistedItem } from "../host/wishlist";
 import { markSeen } from "./seenStore";
@@ -358,13 +361,14 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
     // ride the rail's live region for a moment.
     // (declared at the top of startFeedData: the bar's wishlist toggle reaches it too)
     let recAnnounce: { text: string; at: number } | null = null;
+    const likeHolder = holderId();
     const graphClient = new GraphClient(() => browser.runtime.connect({ name: PORT_FEED }) as never);
     const railProps = (width: number) => {
       const slice = recommend?.rail();
       const base = controller.railProps();
       const announce = recAnnounce && Date.now() - recAnnounce.at < 5_000 ? recAnnounce.text : base.announce;
       const rail = slice?.recsActive
-        ? { width, background: backgroundRow(), tabs: slice.tabs, recs: slice.recs, accent: slice.accent, applyLabel: slice.applyLabel, applyDisabled: slice.applyDisabled, ...(slice.undo ? { undo: slice.undo } : {}), ...(slice.scanning ? { scanning: slice.scanning } : {}), onApply: slice.onApply, onCancel: slice.onCancel, onReset: slice.onReset, filters: slice.filters, onFilter: slice.onFilter, newOnly: slice.newOnly, newCount: slice.newCount, onNewOnly: slice.onNewOnly, shown: slice.shown, total: slice.total, dirty: slice.dirty }
+        ? { width, background: backgroundRow(), tabs: slice.tabs, recs: slice.recs, like: slice.like, accent: slice.accent, applyLabel: slice.applyLabel, applyDisabled: slice.applyDisabled, ...(slice.undo ? { undo: slice.undo } : {}), ...(slice.scanning ? { scanning: slice.scanning } : {}), onApply: slice.onApply, onCancel: slice.onCancel, onReset: slice.onReset, filters: slice.filters, onFilter: slice.onFilter, newOnly: slice.newOnly, newCount: slice.newCount, onNewOnly: slice.onNewOnly, shown: slice.shown, total: slice.total, dirty: slice.dirty }
         : { ...base, width, background: backgroundRow(), tabs: slice?.tabs ?? null, accent: null, applyLabel: "Rebuild feed" as const };
       return { rail: { ...rail, ...(announce !== undefined ? { announce } : {}) } };
     };
@@ -390,6 +394,17 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
       wishlist: async (item, on) => { const r = await setWishlistedItem(item, on, doc); if (r.ok) noteWishlisted(`${item.itemType}${item.itemId}`, on); return r; },
       follow: (target, on) => setFanFollowed(target, on, doc),
       client: graphClient, impressions: (rows) => graphClient.impressions(fanId, rows),
+      // 019: Like this. Every call, the search included, goes one at a time under the shared lease with a holder of its own
+      // (host-page review: the page's holder is the executor's and the player's, and a lease never blocks its own holder).
+      like: {
+        lookup: (link) => withLease(likeHolder, () => lookupSeed(link)),
+        read: (seed, o) => readForSeed(seed, {
+          ...buildPassDeps({ fanId, holder: likeHolder, signal: o.signal, client: graphClient, report: () => undefined }),
+          fanId, report: o.report, underLease: (fn) => withLease(likeHolder, fn),
+          // The stored summary only: the read never fetches outside the scheduler (as the pass).
+          owned: async () => { const c = await readCollection(fanId, Date.now()).catch(() => null); return new Set([...(c?.owned ?? []), ...(c?.wishlisted ?? [])]); },
+        }),
+      },
       announce: (text) => { recAnnounce = { text, at: Date.now() }; rail?.refresh(); },
       onRailChange: () => { rail?.refresh(); receipt?.refresh(); },
       collecting: collectProgress, onCollecting: onCollectProgress,

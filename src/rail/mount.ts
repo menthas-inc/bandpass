@@ -6,6 +6,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { registerFonts } from "../fonts";
 import { HOST_CONTAINER_TOP_FALLBACK, HOST_CONTAINER_WIDTH, hostContainerTop } from "../host/feed";
+import { ownShadow } from "../player/shortcuts";
 
 const shadows = new WeakMap<HTMLElement, ShadowRoot>();
 /** The rail's closed root, for tests and for nothing on the page (module scope is ours alone). */
@@ -83,7 +84,7 @@ export function mountRail<P extends object>(doc: Document, Component: ComponentT
     Object.assign(el.style, { position: "fixed", left: `${RAIL_LEFT}px`, width: `${width}px`, display: "flex", zIndex: Z_INDEX });
     place(el);
     // Closed: a page script cannot read the graph's counts or the score off the rail (security review 2026-09-10); the tests read it through `railShadow`.
-    const shadow = el.attachShadow({ mode: "closed" });
+    const shadow = el.attachShadow({ mode: "closed" }); ownShadow(el, shadow);
     shadows.set(el, shadow);
     const root = createRoot(shadow);
     roots.set(el, root);

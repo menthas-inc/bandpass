@@ -74,6 +74,11 @@ describe("GraphStore", () => {
     expect(await store.capFans(2)).toEqual([2]);
     expect((await store.allFans()).map((f) => f.fanId).sort()).toEqual([1, 3]);
   });
+  it("019: a fan read for Like this keeps its true shared count and is evicted as a buyer fan: by shared, then the older first, before an exploration fan", async () => {
+    await store.putFan({ ...fan(1, 0, 1), source: "explore" }); await store.putFan({ ...fan(2, 0, 5), source: "like" }); await store.putFan({ ...fan(3, 0, 2), source: "like" }); await store.putFan(fan(4, 3, 1));
+    expect((await store.allFans()).find((f) => f.fanId === 2)).toMatchObject({ shared: 0, source: "like" });
+    expect(await store.capFans(2)).toEqual([3, 2]);
+  });
   it("013: a fan the person opened is evicted as a buyer fan, by shared then age, and before an exploration fan", async () => {
     await store.putFan({ ...fan(1, 1, 5), source: "explore" }); await store.putFan({ ...fan(2, 1, 10), source: "opened" }); await store.putFan(fan(3, 9, 10));
     expect(await store.capFans(2)).toEqual([2]);

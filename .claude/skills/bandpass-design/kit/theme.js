@@ -25,6 +25,13 @@ export const RECS = {
   ochre: '#3D7A57', ochreLight: '#BFD9C8', ground: '#F5FAF7',
   passband: 'rgba(61,122,87,0.22)', passbandSoft: 'rgba(61,122,87,0.09)', hairline: 'rgba(61,122,87,0.38)', ruleOchre: 'rgba(61,122,87,0.16)',
 };
+/* 019 (2026-11-10): Like this's accent, a deep blue (the person's call), beside ochre and moss. The same keys as
+   RECS: `setAccent` spreads over BP, so a key of another name would fall back to ochre. Hue 230, L 28: off the host's
+   link blue (#0687f5, hue 208, L 49) and its cyans. Mirrors `--bp-like-*` in styles.css. */
+export const LIKE = {
+  ochre: '#2B3566', ochreLight: '#C5CDE8', ground: '#F7F8FC',
+  passband: 'rgba(43,53,102,0.22)', passbandSoft: 'rgba(43,53,102,0.09)', hairline: 'rgba(43,53,102,0.38)', ruleOchre: 'rgba(43,53,102,0.16)',
+};
 let current = BP;
 /** The accent in force for the root being rendered: BP, or BP with RECS over it. */
 export const accent = () => current;

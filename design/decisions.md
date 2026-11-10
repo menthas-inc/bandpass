@@ -14,6 +14,20 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 ```
 
 
+### 2026-11-10 · Story cards show their whole track list
+**Surface:** Host page (feed): the Recs and Like this cards, and the feed's own stories
+**Was:** `WishlistExtras`'s list capped at 130 px and scrolling inside the card (the entry "Feed stories list their album's tracks" below, the same day).
+**Is:** The whole list, as tall as its tracks, with no inner scroll; the playing row is lit but never scrolled into view, since that would move the page. The grids (wishlist, collection, discover, band pages) keep their cap.
+**Why:** The 019 live pass (HIGH): on cards stacked one under another the pointer is nearly always over some card's list, so the wheel scrolled tracks instead of the page and a long list felt stuck.
+**Design system impact:** `WishlistExtras` takes `listHeight: 'none'` (`.d.ts` and `.jsx`); `RecCard` passes it. Push with `/sync-design`. `kit/overview.html`'s feed stories should drop the cap the next time it is touched.
+
+### 2026-11-10 · Like this: a third rail tab in deep blue, with one field
+**Surface:** Host page (feed): the rail's tab bar, the Like this tab's controls, the list that stands in for the story list while the tab is active (spec 019)
+**Was:** Two tabs, Feed and Recommendations; two accents, ochre and moss.
+**Is:** Three tabs, **Feed · Recs · Like this**, each label on one line in the 216 px rail. Like this has its own accent, a deep blue (`#2B3566`, light `#C5CDE8`, ground `#F7F8FC`), on the rail and on its cards; the playing cover, the playing and heard chips and the bar stay ochre. The tab's controls are one labelled field, "Paste a Bandcamp link" (44 px tall, ink on the blue ground, the blue hairline, 400 characters), a status line, Hidden · Clear; the footer reads Find similar. The seed line sits in the receipt row above the list.
+**Why:** The person, 2026-11-10: a tab of its own, in a dark deep blue. The hue (230, L 28) is far from Bandcamp's link blue (208, L 49) and its cyans; it reads 10.97:1 on its ground (UX review).
+**Design system impact:** `theme.js` gains `LIKE` (RECS's keys) and `styles.css` `--bp-like-*`; `FilterRail` takes `tabs.like` and a `like` prop, its `applyLabel` gains "Find similar"; `Recommend` gains `LikeControls` with its `.d.ts`, and its card shows it. The brand's two-accent story (`BRAND.md`) now has a third accent; push with `/sync-design`. Open for the live pass: whether a blue edge on a card beside Bandcamp's blue links still reads as Bandpass's. Amended in the UX review the same day: the field's border is the accent itself (the 38 % hairline read 2.1:1), its label muted like the other rail labels, a failure line in ink; the rail's footer now hears an aria-disabled press so the caller can say why nothing happens (Recs and Like this both do).
+
 ### 2026-11-10 · Feed stories list their album's tracks
 **Surface:** Host page (feed): every album or track story, at the end of Bandcamp's details column under the art (after the title link and Preview)
 **Was:** A story showed only Bandcamp's title and its featured track; the tracks were in the album drawer once it played.

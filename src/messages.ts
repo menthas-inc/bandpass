@@ -129,7 +129,7 @@ const Slug = z.string().check(z.regex(/^[a-z0-9_.-]{1,64}$/i));
 const Month = z.nullable(z.number().check(z.int(), z.minimum(190001), z.maximum(299912)));
 /** 012: "explore" is a fan read for the graph's breadth, evicted last. */
 /** 013: `opened`, a fan whose page the person opened and read for sorting (the newest hundred only). */
-const FanSource = z.union([z.literal("buyers"), z.literal("followed"), z.literal("explore"), z.literal("opened")]);
+const FanSource = z.union([z.literal("buyers"), z.literal("followed"), z.literal("explore"), z.literal("opened"), /** 019: read for a Like this seed */ z.literal("like")]);
 /** 012: an item's album, label and genre, when Bandcamp's collection answer said. */
 const Facets = { albumId: z.optional(Id), labelId: z.optional(Id), labelName: z.optional(Short), genreId: z.optional(Id) };
 export const FanRowSchema = z.object({ fanId: Id, /** Known from a supporter thumb or a follow list; a fan reached by id alone has none yet. */ slug: z.optional(Slug), /** The fan's photo id from the same lists (2026-09-10 night); the person card's avatar. */ imageId: z.optional(Id), fetchedAt: z.number(), items: z.array(z.object({ key: StoryKey, month: Month })).check(z.maxLength(100)), shared: z.number().check(z.minimum(0)), source: FanSource, total: z.optional(Id) });
@@ -184,6 +184,11 @@ const ReleaseRecSchema = z.object({ key: StoryKey, score: z.number(), neighbours
 export const SlotSchema = z.object({ pos: Id.check(z.maximum(1_000)), shown: StoryKey, other: StoryKey, coin: z.union([z.literal(0), z.literal(1)]) });
 /** 014: a drawn card: key, 0-based position, time, the list's origin, the Build's time. */
 export const ImpressionSchema = z.tuple([StoryKey, Id.check(z.maximum(1_000)), z.number(), Origin, z.number()]);
+/** 019: a Like this seed as the tab resolved it: ids, a kind, the title and artist for the seed line; never the pasted address. Named `like`, never `seed` (Generate's window). */
+export const LikeSeedSchema = z.strictObject({ kind: z.enum(["release", "band", "label"]), key: z.nullable(StoryKey), bandId: Id, title: Short, artist: Short });
+export type LikeSeed = z.infer<typeof LikeSeedSchema>;
+/** 019: one similar release: its score, the reached fans who bought it, the album's tracks by their own buyers (the lead track). */
+export const LikeReleaseSchema = z.object({ key: StoryKey, score: z.number(), fans: Id, bandId: z.optional(Id), trackBuyers: z.optional(TrackBuyersSchema) });
 export const GenerateResultSchema = z.object({
   releases: z.array(ReleaseRecSchema).check(z.maxLength(200)),
   /** 014: New to me's own list (Albums). */
@@ -217,6 +222,9 @@ export const FeedToWorker = z.discriminatedUnion("type", [
   z.object({ type: z.literal("graphRead"), kind: z.union([z.literal("fetchStates"), z.literal("fans"), z.literal("counts"), z.literal("bands")]), requestId: Id }),
   z.object({ type: z.literal("generate"), fanId: Id, settings: GenerateSettingsSchema, /** 010: the bands the person follows as the page knows them. */ followedBands: z.optional(z.array(Id).check(z.maxLength(5_000))) }),
   z.object({ type: z.literal("cancelGenerate") }),
+  /** 019: Find similar, after the tab resolved the link and read what it needed. */
+  z.object({ type: z.literal("like"), fanId: Id, like: LikeSeedSchema }),
+  z.object({ type: z.literal("cancelLike") }),
   z.object({ type: z.literal("forget") }),
   /** 014: the cards a feed tab drew, for the worker to log (one writer for the metrics). */
   z.object({ type: z.literal("impressions"), fanId: Id, rows: z.array(ImpressionSchema).check(z.maxLength(200)) }),
@@ -235,6 +243,8 @@ export const WorkerToFeed = z.discriminatedUnion("type", [
   z.object({ type: z.literal("graph"), requestId: Id, fetchStates: z.optional(z.array(FetchRowSchema)), fans: z.optional(z.array(z.object({ fanId: Id, shared: z.number(), fetchedAt: z.number(), source: FanSource }))), counts: z.optional(z.object({ fans: Id, items: Id, /** 010: cached discographies held. */ bands: z.optional(Id) })), /** 010: the bands fans like you buy from, by weight. */ bands: z.optional(z.array(z.object({ bandId: Id, weight: z.number() })).check(z.maxLength(200))) }),
   z.object({ type: z.literal("generateState"), state: GenerateState, progress: z.optional(z.object({ done: Id, of: Id })), /** 2026-09-15: why a build failed, a path and a code. */ reason: z.optional(z.string().check(z.maxLength(200))) }),
   z.object({ type: z.literal("forgotten"), bytes: z.number() }),
+  /** 019: Find similar's own state, so the Recs tab never announces it; `refused` while a Recs Build runs. */
+  z.object({ type: z.literal("likeState"), state: z.union([GenerateState, z.literal("refused")]), reason: z.optional(z.string().check(z.maxLength(200))) }),
 ]);
 export type WorkerToFeed = z.infer<typeof WorkerToFeed>;
 
@@ -247,7 +257,7 @@ export const WorkerToOffscreen = z.discriminatedUnion("type", [
   z.object({ type: z.literal("unload") }),
   z.object({ type: z.literal("volume"), level: z.number().check(z.minimum(0), z.maximum(1)) }),
   // 009: the model worker lives in the offscreen document.
-  z.object({ type: z.literal("model"), command: z.union([z.literal("generate"), z.literal("cancel")]), snapshot: z.optional(SnapshotSchema), settings: z.optional(GenerateSettingsSchema), now: z.optional(z.number()), seed: z.optional(z.number()) }),
+  z.object({ type: z.literal("model"), command: z.union([z.literal("generate"), z.literal("cancel"), /** 019 */ z.literal("like")]), snapshot: z.optional(SnapshotSchema), settings: z.optional(GenerateSettingsSchema), now: z.optional(z.number()), seed: z.optional(z.number()), like: z.optional(LikeSeedSchema) }),
 ]);
 export type WorkerToOffscreen = z.infer<typeof WorkerToOffscreen>;
 
@@ -263,6 +273,8 @@ export const OffscreenToWorker = z.discriminatedUnion("type", [
   // 009
   z.object({ type: z.literal("modelProgress"), done: Id, of: Id }),
   z.object({ type: z.literal("modelResult"), result: GenerateResultSchema }),
+  /** 019 */
+  z.object({ type: z.literal("likeResult"), releases: z.array(LikeReleaseSchema).check(z.maxLength(200)), graph: z.object({ fans: Id, items: Id }) }),
   z.object({ type: z.literal("modelError"), /** 2026-09-15: where it failed, a path and a code, never content. */ reason: z.optional(z.string().check(z.maxLength(200))) }),
 ]);
 export type OffscreenToWorker = z.infer<typeof OffscreenToWorker>;

@@ -109,6 +109,10 @@ body{margin:0;font-family:Inter,"Helvetica Neue",Helvetica,Arial,sans-serif;back
   <div class="cap">Bandpass · RecCard and FanCard in the recommendations feed (moss)</div>
   <div id="feed"></div>
 </div>
+<div>
+  <div class="cap">Bandpass · LikeControls, the Like this tab's field (019, deep blue)</div>
+  <div id="like" style="width:274px"></div>
+</div>
 </div>
 <div class="note">The card on the right is laid out from the host's measurements, <b style="color:#2C2C2A;font-weight:500">HOST</b> in <code>theme.js</code>: the 50&nbsp;px sidebar with the mark in the avatar's 42&nbsp;px box, the 595&nbsp;px white card with the host's tail, the 14&nbsp;px story line with the actor in 700 and the 11&nbsp;px stamp floated right, the 300&nbsp;px art with the 50&nbsp;px play control 8&nbsp;px in from its corner, the item title in 700&nbsp;12/14 and the artist in 400&nbsp;12/14 under it, "supported by" 30&nbsp;px to the right holding our reason and the count in the deets type, the actions row with the host's dot between buy now (14&nbsp;px, 700, the host's blue, through our cart callback), the wishlist control and Not for me, the track list under the art once the release lands, and the 35&nbsp;px footer in the host's grey with our line where the tags sit.<br><br>The only visible differences: the 1&nbsp;px moss edge around the card and the 3&nbsp;px moss left edge (the accent, from <code>accent()</code>), the mark in ochre where the avatar sits, and our copy. Play on the playing card reads Pause and pauses. The person card keeps the same frame with the slug as the actor and Play, Follow and Not for me.</div>
 <script>
@@ -133,6 +137,13 @@ function Feed() {
   return h(RecommendFeed, { cards, accent });
 }
 ReactDOM.createRoot(document.getElementById('feed')).render(h(Feed));
+function Like() {
+  const [draft, setDraft] = React.useState('https://burial.bandcamp.com/album/untrue');
+  const [status, setStatus] = React.useState(null);
+  NS.setAccent && NS.setAccent(NS.LIKE || null);
+  return h(NS.LikeControls, { draft, onDraft: setDraft, onSubmit: () => setStatus('Reading fans who bought it · 6 of 20'), status, hiddenCount: 2, onClearHidden: () => {} });
+}
+if (NS.LikeControls) ReactDOM.createRoot(document.getElementById('like')).render(h(Like));
 </script>
 </body>
 </html>

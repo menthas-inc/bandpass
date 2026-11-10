@@ -96,6 +96,51 @@ describe("RecommendHub", () => {
     expect(off.at(-1)).toEqual({ type: "model", command: "cancel" });
     expect(feeds.at(-1)).toMatchObject({ type: "generateState", state: "cancelled" });
   });
+  it("019: Like sends the seed to the model, stores its list under its own key with catalogue fields, never the Recs result nor a Build; one build at a time; cancel and errors on its own channel", async () => {
+    const p = port();
+    hub.onFeed(p, { type: "graphWrite", fans: [fan(1)], items: [item] });
+    const like = { kind: "release" as const, key: "aS", bandId: 4, title: "Seed", artist: "Band" };
+    hub.onFeed(p, { type: "like", fanId: 9, like });
+    await hub.idle();
+    expect(off.at(-1)).toMatchObject({ type: "model", command: "like", like, now: NOW });
+    expect(feeds.at(-1)).toEqual({ type: "likeState", state: "running" });
+    // A Recs Build while Like runs is refused on its own channel, and the reverse.
+    const settings = { what: "albums" as const, taste: 1 as const, seed: "all" as const };
+    hub.onFeed(p, { type: "generate", fanId: 9, settings }); await hub.idle();
+    expect(feeds.at(-1)).toMatchObject({ type: "generateState", state: "failed", reason: "like-running" });
+    expect(off.filter((m) => m.type === "model" && m.command === "generate")).toEqual([]);
+    await putCollectors("aX", { fanIds: [1, 2], total: 2, complete: true }, NOW);
+    expect(hub.onOffscreen({ type: "likeResult", releases: [{ key: "aX", score: 0.4, fans: 2, bandId: 1, trackBuyers: [[5, 1]] }], graph: { fans: 3, items: 4 } })).toBe(true);
+    await hub.idle();
+    const rec = (await fakeBrowser.storage.local.get("recommend:like:9"))["recommend:like:9"];
+    expect(rec).toMatchObject({ v: 1, builtAt: NOW, seed: like, graph: { fans: 3, items: 4 }, releases: [{ key: "aX", score: 0.4, neighbours: 2, shared: 0, bandId: 1, reason: { form: "walk", fans: 2 }, trackBuyers: [[5, 1]], item: { type: "a", id: 1, bandId: 1, title: "X", supporters: 3 } }] });
+    expect(JSON.stringify(rec)).not.toMatch(/bandcamp\.com|https?:/);
+    expect((await fakeBrowser.storage.local.get("recommend:result:9"))["recommend:result:9"]).toBeUndefined();
+    expect(Object.keys(await fakeBrowser.storage.local.get(null)).filter((k) => k.startsWith("metrics:builds"))).toEqual([]);
+    expect(feeds.at(-1)).toEqual({ type: "likeState", state: "done" });
+    // A Build pending refuses a Like; a reset fails only the pending channel.
+    hub.onFeed(p, { type: "generate", fanId: 9, settings }); await hub.idle();
+    hub.onFeed(p, { type: "like", fanId: 9, like }); await hub.idle();
+    expect(feeds.at(-1)).toEqual({ type: "likeState", state: "refused", reason: "build-running" });
+    hub.onOffscreenReset();
+    expect(feeds.at(-1)).toMatchObject({ type: "generateState", state: "failed" });
+    hub.onFeed(p, { type: "like", fanId: 9, like }); await hub.idle();
+    hub.onOffscreen({ type: "modelError", reason: "x" }); await hub.idle();
+    expect(feeds.at(-1)).toMatchObject({ type: "likeState", state: "failed" });
+    hub.onFeed(p, { type: "like", fanId: 9, like }); await hub.idle();
+    hub.onFeed(p, { type: "cancelLike" }); await hub.idle();
+    expect(off.at(-1)).toEqual({ type: "model", command: "cancel" });
+    expect(feeds.at(-1)).toEqual({ type: "likeState", state: "cancelled" });
+    // A Like answer arriving while nothing is pending is dropped; an empty walk keeps the previous list and says why (AC-13).
+    hub.onOffscreen({ type: "likeResult", releases: [], graph: { fans: 0, items: 0 } }); await hub.idle();
+    hub.onFeed(p, { type: "like", fanId: 9, like }); await hub.idle();
+    hub.onOffscreen({ type: "likeResult", releases: [], graph: { fans: 0, items: 0 } }); await hub.idle();
+    expect(feeds.at(-1)).toEqual({ type: "likeState", state: "failed", reason: "empty" });
+    expect(((await fakeBrowser.storage.local.get("recommend:like:9"))["recommend:like:9"] as { releases: unknown[] }).releases.length).toBe(1);
+    // Forget removes the Like list with the rest (AC-17).
+    hub.onFeed(p, { type: "forget" }); await hub.idle();
+    expect((await fakeBrowser.storage.local.get("recommend:like:9"))["recommend:like:9"]).toBeUndefined();
+  });
   it("the listen log: a play past the seen mark that ends is `ended`, one left for another is `skipped` with its seconds, one that never reached the mark writes nothing; a seen play with a fan id is an engaged note", async () => {
     hub.track({ kind: "tick", key: "a1", position: 1 });
     hub.track({ kind: "seen", key: "a1", fanId: 9 });

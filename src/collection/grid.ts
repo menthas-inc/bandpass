@@ -12,6 +12,7 @@ import { firstHostCardLink, hideHostCollection, hostGridWidth, type CollectionPa
 import { buyNowUrl, releaseUrl } from "../host/fan";
 import { artUrl } from "../messages";
 import type { CollectionItem } from "./store";
+import { ownShadow } from "../player/shortcuts";
 
 export type StandInItem = CollectionItem;
 export const STAND_IN_SELECTOR = '[data-bandpass="fc-grid"]';
@@ -70,7 +71,7 @@ export function mountStandIn(d: StandInDeps): StandIn {
     if (host && shadowRoot && root) return;
     host = d.doc.createElement("div");
     host.setAttribute("data-bandpass", "fc-grid");
-    shadowRoot = host.attachShadow({ mode: "closed" });
+    shadowRoot = host.attachShadow({ mode: "closed" }); ownShadow(host, shadowRoot);
     shadows.set(host, shadowRoot);
     root = createRoot(shadowRoot);
     d.parts.inner.insertBefore(host, d.parts.items);

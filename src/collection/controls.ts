@@ -7,6 +7,7 @@ import { CollectionControls } from "@kit/Collection/Collection";
 import type { CollectionControlsProps, CollectionLine } from "@kit/Collection/Collection";
 import { SCHEDULER } from "../scheduler/config";
 import { COLL_FILTERS, COLL_ORDERS, type CollFilter, type CollOrder, type CollSelection } from "./rank";
+import { ownShadow } from "../player/shortcuts";
 
 export const ORDER_LABELS: Record<CollOrder, string> = { purchase: "Purchase order", supporters: "Supporters", following: "Bought by fans you follow", random: "Random", scenes: "Your scenes" };
 export const ORDER_NAMES: Record<CollOrder, { forward: string; reversed: string }> = {
@@ -88,7 +89,7 @@ export function mountRow(doc: Document, parent: HTMLElement, before: Element | n
   const host = doc.createElement("div");
   host.setAttribute("data-bandpass", "fc-row");
   host.style.marginBottom = "12px";
-  const shadow = host.attachShadow({ mode: "closed" });
+  const shadow = host.attachShadow({ mode: "closed" }); ownShadow(host, shadow);
   shadows.set(host, shadow);
   const root: Root = createRoot(shadow);
   parent.insertBefore(host, before);

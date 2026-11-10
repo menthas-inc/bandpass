@@ -1,5 +1,5 @@
 {
- "note": "018 B2, 2026-11-01: HAND-MADE from research/search/SEARCH_REFERENCE.md (POST /api/bcsearch_public_api/1/autocomplete_elastic), not a capture; replaced by B1's logged-in capture. Names are placeholders; Bandcamp's per-result analytics string left out, as the impl-spec says. Edge cases: a fan row (dropped), a row of an unknown type, an album with null tag_names, a track with no album. B1, 2026-11-03: \"captured\" is a live answer for \"four tet\" (logged in, through the engine), cut to ten rows (two bands, four albums, four tracks) with its analytics field removed; public catalogue only, no fan rows came back. A band row has no band_id: its own id is the band.",
+ "note": "018 B2, 2026-11-01: HAND-MADE from research/search/SEARCH_REFERENCE.md (POST /api/bcsearch_public_api/1/autocomplete_elastic), not a capture; replaced by B1's logged-in capture. Names are placeholders; Bandcamp's per-result analytics string left out, as the impl-spec says. Edge cases: a fan row (dropped), a row of an unknown type, an album with null tag_names, a track with no album. B1, 2026-11-03: \"captured\" is a live answer for \"four tet\" (logged in, through the engine), cut to ten rows (two bands, four albums, four tracks) with its analytics field removed; public catalogue only, no fan rows came back. A band row has no band_id: its own id is the band. 019, 2026-11-10: one hand-made custom-domain album row in \"ok\" (placeholder names, the shape the 2026-11-10 probe saw: item_url_root on the artist's own host, item_url_path absolute).",
  "ok": {
   "auto": {
    "results": [
@@ -70,6 +70,19 @@
      "img": null,
      "item_url_root": "https://artisttwo.bandcamp.com",
      "item_url_path": "/track/single",
+     "img_id": null
+    },
+    {
+     "type": "a",
+     "id": 3000000004,
+     "name": "Album Three",
+     "band_id": 2000000003,
+     "band_name": "Artist Three",
+     "art_id": 4000000004,
+     "img": null,
+     "item_url_root": "https://music.artistthree.com",
+     "item_url_path": "https://music.artistthree.com/album/album-three",
+     "tag_names": null,
      "img_id": null
     },
     {

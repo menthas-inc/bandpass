@@ -51,7 +51,7 @@ type Unit = { kind: "buyers"; key: string } | { kind: "page"; fanId: number; slu
 /** 012: a fixed scatter of fan ids, so the exploration fans are a spread of the pool rather than its lowest ids. */
 const scatter = (id: number): number => Math.imul(id, 2654435761) >>> 0;
 /** A page item as the graph's items row: catalogue fields, and (012) the album, label and genre when the page said. */
-const itemRow = (i: FanPage["items"][number], now: number) => ({ key: i.key, type: i.type, id: i.id, bandId: i.bandId, artId: i.artId, title: i.title, artist: i.artist, supporters: i.supporters, seenAt: now, ...(i.albumId ? { albumId: i.albumId } : {}), ...(i.labelId ? { labelId: i.labelId, labelName: i.labelName } : {}), ...(i.genreId ? { genreId: i.genreId } : {}) });
+export const itemRow = (i: FanPage["items"][number], now: number) => ({ key: i.key, type: i.type, id: i.id, bandId: i.bandId, artId: i.artId, title: i.title, artist: i.artist, supporters: i.supporters, seenAt: now, ...(i.albumId ? { albumId: i.albumId } : {}), ...(i.labelId ? { labelId: i.labelId, labelName: i.labelName } : {}), ...(i.genreId ? { genreId: i.genreId } : {}) });
 
 const freshCursor = (now: number): PassCursor => ({ phase: "buyers", engaged: [], followedDone: [], takenPerItem: {}, startedAt: now, lastTickAt: now });
 const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));

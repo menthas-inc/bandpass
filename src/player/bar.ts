@@ -8,6 +8,7 @@ import { HOST_CONTAINER_WIDTH, HOST_STORY_COLUMN_WIDTH, pageBody, storyColumn } 
 import { registerFonts } from "../fonts";
 import type { Current, PlayerCommand, PlayerView } from "../messages";
 import { albumOf, renderBar, type Drawer } from "./PlayerView";
+import { ownShadow } from "./shortcuts";
 
 export const BAR_HOST_SELECTOR = '[data-bandpass="player"]';
 /** The bar's shadow root is closed (security review 2026-09-14 evening): a page script cannot reach its buttons. This seam is for tests. */
@@ -174,7 +175,7 @@ export function mountBar(doc: Document, deps: BarDeps): BarHandle {
     el.setAttribute("data-bandpass", "player");
     Object.assign(el.style, { position: "fixed", bottom: "0px", zIndex: Z_INDEX });
     placeBar(el);
-    const shadow = el.attachShadow({ mode: "closed" });
+    const shadow = el.attachShadow({ mode: "closed" }); ownShadow(el, shadow);
     shadows.set(el, shadow);
     shadow.addEventListener("keydown", onKey);
     shadow.addEventListener("click", (e) => { lastTrusted = trusted(e); }, true);

@@ -15,7 +15,7 @@ import { noteEngaged, writeDiag } from "../recommend/stores";
 import { MODEL_VERSION, noteBuild, noteImpressions } from "../recommend/metrics";
 import { setRecommend } from "../storage/settings";
 import { SCHEDULER } from "../scheduler/config";
-import type { FeedToWorker, GenerateResultMessage, GenerateSettings, SnapshotMessage, WorkerToFeed, WorkerToOffscreen, WorkerToPopup } from "../messages";
+import type { FeedToWorker, GenerateResultMessage, GenerateSettings, LikeSeed, SnapshotMessage, WorkerToFeed, WorkerToOffscreen, WorkerToPopup } from "../messages";
 import * as z from "zod/mini";
 import { RESEARCH_SERVICE } from "./research";
 
@@ -25,6 +25,9 @@ export type TrackEvent = { kind: "tick"; key: string; position: number; origin?:
 
 const Negatives = z.object({ writtenAt: z.number(), items: z.array(z.string()), fans: z.array(z.number()) });
 const RESULT = (fanId: number) => `recommend:result:${fanId}`;
+/** 019: Like this's list, under the `recommend:` prefix so Forget and the never-sync registry cover it. */
+const LIKE = (fanId: number) => `recommend:like:${fanId}`;
+type LikeRelease = { key: string; score: number; fans: number; bandId?: number; trackBuyers?: Array<[number, number]> };
 const NEGATIVES = (fanId: number) => `recommend:negatives:${fanId}`;
 const WEEK = 7 * 86_400_000;
 /** 015: the laptop's recommendations as the service sends them (ml/local/recs.py predict): ids, a score and short reasons. */
@@ -36,7 +39,8 @@ function debug(message: string): void { if (import.meta.env.DEV) console.debug(`
 
 export class RecommendHub {
   private chain: Promise<unknown> = Promise.resolve();
-  private pending: { fanId: number; settings: GenerateSettings ; /** 010: the snapshot's band and label counts, for the record. */ bands?: number; labels?: number } | null = null;
+  /** One build at a time, tagged (019): a Recs Build or a Like, each answering on its own channel. */
+  private pending: { kind: "generate"; fanId: number; settings: GenerateSettings ; /** 010: the snapshot's band and label counts, for the record. */ bands?: number; labels?: number } | { kind: "like"; fanId: number; like: LikeSeed } | null = null;
   // The listen log's in-flight play: key, last position, and whether it crossed the seen mark.
   private playing: { key: string; position: number; seen: boolean; /** 012 */ origin?: string } | null = null;
   private writes = 0;
@@ -52,19 +56,22 @@ export class RecommendHub {
       case "graphWrite": this.run(() => this.write(m)); return true;
       case "graphRead": this.run(() => this.read(port, m)); return true;
       case "generate": this.run(() => this.generate(m.fanId, m.settings, m.followedBands).catch((e) => { this.pending = null; this.d.broadcastFeeds({ type: "generateState", state: "failed", reason: `worker: ${(e as Error).name}` }); })); return true;
-      case "cancelGenerate": this.run(async () => { this.pending = null; await this.d.toOffscreen({ type: "model", command: "cancel" }); this.d.broadcastFeeds({ type: "generateState", state: "cancelled" }); }); return true;
+      case "like": this.run(() => this.like(m.fanId, m.like).catch((e) => { if (this.pending?.kind === "like") this.pending = null; this.d.broadcastFeeds({ type: "likeState", state: "failed", reason: `worker: ${(e as Error).name}` }); })); return true;
+      case "cancelLike": this.run(async () => { if (this.pending?.kind !== "like") return; this.pending = null; await this.d.toOffscreen({ type: "model", command: "cancel" }); this.d.broadcastFeeds({ type: "likeState", state: "cancelled" }); }); return true;
+      case "cancelGenerate": this.run(async () => { if (this.pending?.kind === "like") return; this.pending = null; await this.d.toOffscreen({ type: "model", command: "cancel" }); this.d.broadcastFeeds({ type: "generateState", state: "cancelled" }); }); return true;
       case "forget": this.run(() => this.forget()); return true;
       case "impressions": this.run(() => noteImpressions(m.fanId, m.rows, this.d.now())); return true;
       default: return false;
     }
   }
   /** The offscreen document reconnected (a worker restart or a reload): a Generate in flight is lost, and the tabs must not wait forever. */
-  onOffscreenReset(): void { if (this.pending) { this.pending = null; this.d.broadcastFeeds({ type: "generateState", state: "failed" }); } }
+  onOffscreenReset(): void { const p = this.pending; if (p) { this.pending = null; this.d.broadcastFeeds({ type: p.kind === "like" ? "likeState" : "generateState", state: "failed" }); } }
   onOffscreen(m: { type: string } & Record<string, unknown>): boolean {
     switch (m.type) {
       case "modelProgress": this.d.broadcastFeeds({ type: "generateState", state: "running", progress: { done: m.done as number, of: m.of as number } }); return true;
       case "modelResult": this.run(() => this.finish(m.result as GenerateResultMessage)); return true;
-      case "modelError": { const reason = typeof m.reason === "string" ? m.reason : undefined; this.run(async () => { this.pending = null; this.d.broadcastFeeds({ type: "generateState", state: "failed", ...(reason !== undefined ? { reason } : {}) }); }); return true; }
+      case "modelError": { const reason = typeof m.reason === "string" ? m.reason : undefined; this.run(async () => { const like = this.pending?.kind === "like"; this.pending = null; this.d.broadcastFeeds({ type: like ? "likeState" : "generateState", state: "failed", ...(reason !== undefined ? { reason } : {}) }); }); return true; }
+      case "likeResult": this.run(() => this.finishLike(m.releases as LikeRelease[], m.graph as { fans: number; items: number })); return true;
       default: return false;
     }
   }
@@ -178,6 +185,7 @@ export class RecommendHub {
     }
   }
   private async generate(fanId: number, settings: GenerateSettings, followedBands?: number[]): Promise<void> {
+    if (this.pending?.kind === "like") { this.d.broadcastFeeds({ type: "generateState", state: "failed", reason: "like-running" }); return; }
     if (settings.what === "local") return this.generateLocal(fanId, settings);
     const s = await this.d.store();
     await this.lookForward(fanId, s).catch(() => undefined);
@@ -187,7 +195,7 @@ export class RecommendHub {
     const sizes = `${snapshot.fans.length} fans, ${Object.keys(snapshot.items).length} items, ${Object.keys(snapshot.buyers).length} lists holding ${ids} ids, ~${Math.round(JSON.stringify(snapshot).length / 1e6)} MB, built in ${this.d.now() - t0} ms`;
     debug(`snapshot: ${sizes}`);
     await writeDiag("sent to the offscreen document", sizes, this.d.now());
-    this.pending = { fanId, settings, bands: Object.keys(snapshot.bands ?? {}).length, labels: new Set(Object.values(snapshot.labels ?? {})).size };
+    this.pending = { kind: "generate", fanId, settings, bands: Object.keys(snapshot.bands ?? {}).length, labels: new Set(Object.values(snapshot.labels ?? {})).size };
     this.d.broadcastFeeds({ type: "generateState", state: "running" });
     await this.d.toOffscreen({ type: "model", command: "generate", snapshot, settings, now: this.d.now(), seed: this.d.now() % 2_147_483_647 });
   }
@@ -197,14 +205,67 @@ export class RecommendHub {
     this.d.broadcastFeeds({ type: "generateState", state: "running" });
     const parsed = LocalRecsSchema.safeParse(await (this.d.fetchLocal ?? fetchLocalDefault)().catch(() => null));
     if (!parsed.success) { this.d.broadcastFeeds({ type: "generateState", state: "failed", reason: LOCAL_FAILED }); return; }
-    this.pending = { fanId, settings };
+    this.pending = { kind: "generate", fanId, settings };
     await this.finish({
       releases: parsed.data.items.map((i) => ({ key: `a${i.album_id}`, score: i.score, neighbours: 0, shared: 0, ...(i.band_id ? { bandId: i.band_id } : {}), reason: { form: "local" as const, text: i.reasons[0] || "from your local model" } })),
       fans: [], score: null, graph: { fans: 0, items: 0 },
     });
   }
+  /** 019: Find similar. The tab resolved the link and read what it needed; the snapshot is the Build's, unchanged (the tech-lead review). */
+  private async like(fanId: number, like: LikeSeed): Promise<void> {
+    if (this.pending?.kind === "generate") { this.d.broadcastFeeds({ type: "likeState", state: "refused", reason: "build-running" }); return; }
+    const snapshot = await this.snapshot(fanId);
+    this.pending = { kind: "like", fanId, like };
+    this.d.broadcastFeeds({ type: "likeState", state: "running" });
+    await this.d.toOffscreen({ type: "model", command: "like", snapshot, like, now: this.d.now() });
+  }
+  /** 019: the Like list in the Recs entry's shape (reached fans as neighbours, a walk reason), so the tab draws it with the same code; no Build record. */
+  private async finishLike(list: LikeRelease[], graph: { fans: number; items: number }): Promise<void> {
+    const p = this.pending; if (!p || p.kind !== "like") return;
+    this.pending = null;
+    // AC-13: a walk that reached nothing keeps the previous list.
+    if (!list.length) { this.d.broadcastFeeds({ type: "likeState", state: "failed", reason: "empty" }); return; }
+    const { itemOf } = await this.catalogue(p.fanId, list);
+    const releases = await Promise.all(list.map(async (r) => {
+      const e = { key: r.key, score: r.score, neighbours: r.fans, shared: 0, ...(r.bandId ? { bandId: r.bandId } : {}), reason: { form: "walk" as const, fans: r.fans }, ...(r.trackBuyers ? { trackBuyers: r.trackBuyers } : {}) };
+      const item = await itemOf(e);
+      return item ? { ...e, item } : e;
+    }));
+    const record = { v: 1 as const, builtAt: this.d.now(), seed: p.like, graph, releases };
+    try { await browser.storage.local.set({ [LIKE(p.fanId)]: record }); } catch (e) { debug(`like write failed: ${(e as Error).name}`); }
+    this.d.broadcastFeeds({ type: "likeState", state: "done" });
+  }
+  /** A card's catalogue fields: the graph's item store, else the feed's release cache, the walk store, a buyer list's band (shared by the Recs result and the Like list, 019). */
+  private async catalogue(fanId: number, list: ReadonlyArray<{ key: string; via?: string }>) {
+    const s = await this.d.store();
+    const items = new Map((await s.getItems([...list.map((r) => r.key), ...list.flatMap((r) => (r.via ? [r.via] : []))])).map((i) => [i.key, i]));
+    // Else the walk store (003's reduced stories: ids and art, no titles): enough for the block to ask the release and draw the card once it lands.
+    const walked = new Map<string, { bandId: number; artId: number; type: "a" | "t"; id: number }>();
+    try { for (const w of (await readWalk(fanId)).stories) if (!walked.has(w.key)) walked.set(w.key, { bandId: w.bandId, artId: w.artId, type: w.itemType, id: w.itemId }); } catch { /* none */ }
+    const itemOf = async (r: { key: string; via?: string; bandId?: number }) => {
+      const i = items.get(r.key);
+      // 012: an album never seen as an item is drawn by one of its tracks: its band, art and artist; the feed asks for its title and tracks.
+      const v = !i && r.via ? items.get(r.via) : undefined;
+      if (v) return { type: "a" as const, id: Number(r.key.slice(1)) || 0, bandId: v.bandId, artId: v.artId, title: "", artist: v.artist, supporters: Math.max(v.supporters, (await getCollectors(r.key, this.d.now()).catch(() => null))?.total ?? 0) };
+      // The larger of the item store's count (a fan page's, often 0) and the buyer list's total (usability run 2, 2026-09-14).
+      const supporters = (await getCollectors(r.key, this.d.now()).catch(() => null))?.total ?? 0;
+      if (i) return { type: i.type, id: i.id, bandId: i.bandId, artId: i.artId, title: i.title, artist: i.artist, supporters: Math.max(i.supporters, supporters), ...(i.source ? { source: i.source } : {}), ...(i.releasedAt !== undefined ? { releasedAt: i.releasedAt } : {}) };
+      const rel = await getRelease(r.key, this.d.now()).catch(() => null);
+      if (rel) return { type: rel.type, id: rel.id, bandId: rel.bandId, artId: rel.artId, title: rel.title, artist: rel.artist, supporters };
+      const w = walked.get(r.key);
+      if (w) return { type: w.type, id: w.id, bandId: w.bandId, artId: w.artId, title: "", artist: "", supporters };
+      // Else the buyer list itself, when it kept the item's band: ids alone, and the feed asks for the release.
+      const c = await getCollectors(r.key, this.d.now()).catch(() => null);
+      // A band id of 0 is none: Bandcamp answers a release call with it "band_id required" (014 review).
+      // 015: else the band the list itself named (Local's albums carry theirs).
+      const bandId = c?.bandId || r.bandId;
+      if (bandId) return { type: r.key[0] as "a" | "t", id: Number(r.key.slice(1)) || 0, bandId, artId: 0, title: "", artist: "", supporters };
+      return undefined;
+    };
+    return { items, itemOf };
+  }
   private async finish(result: GenerateResultMessage): Promise<void> {
-    const p = this.pending; if (!p) return;
+    const p = this.pending; if (!p || p.kind !== "generate") return;
     this.pending = null;
     debug(`result received: ${result.releases.length} releases, ${result.fans.length} fans`);
     await writeDiag("result received by the worker", `${result.releases.length} releases, ${result.fans.length} fans`, this.d.now());
@@ -213,7 +274,7 @@ export class RecommendHub {
     const extendedAt = fans.reduce((m, f) => Math.max(m, f.fetchedAt), 0) || this.d.now();
     // A card's catalogue fields: the graph's item store, else the feed's release cache (the feed's own items are the whole universe until fan pages land).
     const lists = [...result.releases, ...(result.newToMe ?? [])];
-    const items = new Map((await s.getItems([...lists.map((r) => r.key), ...lists.flatMap((r) => (r.via ? [r.via] : []))])).map((i) => [i.key, i]));
+    const { items, itemOf } = await this.catalogue(p.fanId, lists);
     // 012: a band or label reason's name from the graph's rows (the model carries ids only); the band store for a label known by its discography.
     const bandNames = new Map<number, string>(); for (const [id, b] of await allBands(this.d.now())) if (b.name) bandNames.set(id, b.name);
     const named = (r: (typeof result.releases)[number]): (typeof result.releases)[number] => {
@@ -222,28 +283,9 @@ export class RecommendHub {
       const name = why.form === "band" ? row?.artist || (r.bandId ? bandNames.get(r.bandId) : "") || "" : row?.labelName || (row?.labelId ? bandNames.get(row.labelId) : "") || "";
       return { ...r, reason: name ? { ...why, name: name.slice(0, 120) } : { form: "walk", fans: r.neighbours } };
     };
-    // Else the walk store (003's reduced stories: ids and art, no titles): enough for the block to ask the release and draw the card once it lands.
-    const walked = new Map<string, { bandId: number; artId: number; type: "a" | "t"; id: number }>();
-    try { for (const w of (await readWalk(p.fanId)).stories) if (!walked.has(w.key)) walked.set(w.key, { bandId: w.bandId, artId: w.artId, type: w.itemType, id: w.itemId }); } catch { /* none */ }
     const resolve = (list: typeof result.releases) => Promise.all(list.map(named).map(async ({ via, ...r }) => {
-      const i = items.get(r.key);
-      // 012: an album never seen as an item is drawn by one of its tracks: its band, art and artist; the feed asks for its title and tracks.
-      const v = !i && via ? items.get(via) : undefined;
-      if (v) return { ...r, item: { type: "a" as const, id: Number(r.key.slice(1)) || 0, bandId: v.bandId, artId: v.artId, title: "", artist: v.artist, supporters: Math.max(v.supporters, (await getCollectors(r.key, this.d.now()).catch(() => null))?.total ?? 0) } };
-      // The larger of the item store's count (a fan page's, often 0) and the buyer list's total (usability run 2, 2026-09-14).
-      const supporters = (await getCollectors(r.key, this.d.now()).catch(() => null))?.total ?? 0;
-      if (i) return { ...r, item: { type: i.type, id: i.id, bandId: i.bandId, artId: i.artId, title: i.title, artist: i.artist, supporters: Math.max(i.supporters, supporters), ...(i.source ? { source: i.source } : {}), ...(i.releasedAt !== undefined ? { releasedAt: i.releasedAt } : {}) } };
-      const rel = await getRelease(r.key, this.d.now()).catch(() => null);
-      if (rel) return { ...r, item: { type: rel.type, id: rel.id, bandId: rel.bandId, artId: rel.artId, title: rel.title, artist: rel.artist, supporters } };
-      const w = walked.get(r.key);
-      if (w) return { ...r, item: { type: w.type, id: w.id, bandId: w.bandId, artId: w.artId, title: "", artist: "", supporters } };
-      // Else the buyer list itself, when it kept the item's band: ids alone, and the feed asks for the release.
-      const c = await getCollectors(r.key, this.d.now()).catch(() => null);
-      // A band id of 0 is none: Bandcamp answers a release call with it "band_id required" (014 review).
-      // 015: else the band the list itself named (Local's albums carry theirs).
-      const bandId = c?.bandId || r.bandId;
-      if (bandId) return { ...r, item: { type: r.key[0] as "a" | "t", id: Number(r.key.slice(1)) || 0, bandId, artId: 0, title: "", artist: "", supporters } };
-      return r;
+      const item = await itemOf({ ...r, ...(via ? { via } : {}) });
+      return item ? { ...r, item } : r;
     }));
     const releases = await resolve(result.releases);
     const newToMe = result.newToMe ? await resolve(result.newToMe) : undefined;

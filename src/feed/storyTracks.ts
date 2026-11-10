@@ -10,6 +10,7 @@ import { findStoryList, observeStories, stories, storyDetails, type StoryCard } 
 import type { Release } from "../host/release";
 import type { FeedInfo } from "./info";
 import { playsCard, type PlayingCard } from "../player/run";
+import { ownShadow } from "../player/shortcuts";
 
 export const STORY_TRACKS_SELECTOR = '[data-bandpass="story-tracks"]';
 /** No cart row: `WishlistExtras` draws none for an owned release (the recommendation card's way). */
@@ -47,14 +48,15 @@ export function startStoryTracks(doc: Document, deps: StoryTracksDeps): () => vo
     if (!m || !m.host.isConnected) {
       const host = doc.createElement("div"); host.dataset.bandpass = "story-tracks"; host.style.marginTop = "8px";
       details.append(host);
-      const shadow = host.attachShadow({ mode: "closed" }); shadows.set(host, shadow);
+      const shadow = host.attachShadow({ mode: "closed" }); shadows.set(host, shadow); ownShadow(host, shadow);
       m = { host, root: createRoot(shadow) }; roots.set(card.li, m);
     }
     const p = deps.playing()?.current;
     const playingTrackId = p && playsCard(p, card.key) ? p.trackId : undefined;
     const props = {
       tracks: r.tracks.map((t) => ({ id: t.id, n: t.num, title: t.title, duration: t.duration, ...(t.streamable === false ? { streamable: false } : {}) })),
-      trackCount: r.trackCount, albumTitle: r.title, cartState: NO_CART, playingTrackId,
+      // The whole list, no inner scroll: stories stack, and a list that scrolls takes the wheel from the page (019 live pass).
+      trackCount: r.trackCount, albumTitle: r.title, cartState: NO_CART, playingTrackId, listHeight: "none" as const,
       onPlayTrack: (t: { id?: number | string }) => { try { deps.onPlay(card, Number(t.id)); } catch { /* ours */ } },
     };
     try { flushSync(() => m!.root.render(createElement(WishlistExtras, props))); } catch { /* never the page's problem */ }

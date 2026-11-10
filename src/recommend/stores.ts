@@ -5,7 +5,7 @@
 import * as z from "zod/mini";
 import { browser } from "wxt/browser";
 import { SCHEDULER } from "../scheduler/config";
-import { GenerateSettingsSchema, ModelScoreSchema, StoryKey as Key, ReasonSchema, TrackBuyersSchema } from "../messages";
+import { GenerateSettingsSchema, LikeSeedSchema, ModelScoreSchema, StoryKey as Key, ReasonSchema, TrackBuyersSchema } from "../messages";
 import type { PassCursor, RateLimitEvent } from "./pass";
 
 const Id = z.number().check(z.int(), z.minimum(0));
@@ -29,7 +29,7 @@ export async function noteEngaged(fanId: number, key: string, now = Date.now()):
 }
 
 // ---- the tab and the recs filters, per fan (2026-09-10 rework) ----
-const UiSchema = z.object({ tab: z.union([z.literal("feed"), z.literal("recs")]), unheard: z.boolean(), purchasable: z.boolean(), albumsOnly: z.boolean(), /** 2026-09-15: hide releases from bands the person buys from or follows; absent on a record written before. */ newToMe: z.optional(z.boolean()) });
+const UiSchema = z.object({ tab: z.union([z.literal("feed"), z.literal("recs"), /** 019 */ z.literal("like")]), unheard: z.boolean(), purchasable: z.boolean(), albumsOnly: z.boolean(), /** 2026-09-15: hide releases from bands the person buys from or follows; absent on a record written before. */ newToMe: z.optional(z.boolean()) });
 export type RecsUi = z.infer<typeof UiSchema>;
 export const DEFAULT_UI: RecsUi = { tab: "feed", unheard: false, purchasable: false, albumsOnly: false, newToMe: false };
 const UI = (fanId: number) => `recommend:ui:${fanId}`;
@@ -67,14 +67,24 @@ export const ResultSchema = z.object({
 });
 export type ResultRecord = z.infer<typeof ResultSchema>;
 const RESULT = (fanId: number) => `recommend:result:${fanId}`;
-export async function readResult(fanId: number): Promise<ResultRecord | null> {
-  try { const p = ResultSchema.safeParse((await browser.storage.local.get(RESULT(fanId)))[RESULT(fanId)]); return p.success ? p.data : null; } catch { return null; }
-}
-export function onResultChanged(fanId: number, cb: () => void): () => void {
-  const listener = (changes: Record<string, unknown>, area: string) => { if (area === "local" && RESULT(fanId) in changes) cb(); };
+/** 019: Like this's list, the Recs entry's shape, its seed by ids and names; never the pasted address. */
+export const LikeRecordSchema = z.object({ v: z.literal(1), builtAt: z.number(), seed: LikeSeedSchema, graph: z.object({ fans: Id, items: Id }), releases: z.array(ReleaseEntry).check(z.maxLength(200)) });
+export type LikeRecord = z.infer<typeof LikeRecordSchema>;
+const LIKE = (fanId: number) => `recommend:like:${fanId}`;
+const readKey = async <T>(key: string, schema: z.ZodMiniType<T>): Promise<T | null> => {
+  try { const p = schema.safeParse((await browser.storage.local.get(key))[key]); return p.success ? p.data : null; } catch { return null; }
+};
+const onKeyChanged = (key: string, cb: () => void): (() => void) => {
+  const listener = (changes: Record<string, unknown>, area: string) => { if (area === "local" && key in changes) cb(); };
   browser.storage.onChanged.addListener(listener);
   return () => { try { browser.storage.onChanged.removeListener(listener); } catch { /* gone */ } };
-}
+};
+export const readResult = (fanId: number): Promise<ResultRecord | null> => readKey(RESULT(fanId), ResultSchema);
+export const onResultChanged = (fanId: number, cb: () => void): (() => void) => onKeyChanged(RESULT(fanId), cb);
+export const readLike = (fanId: number): Promise<LikeRecord | null> => readKey(LIKE(fanId), LikeRecordSchema);
+export const onLikeChanged = (fanId: number, cb: () => void): (() => void) => onKeyChanged(LIKE(fanId), cb);
+/** Reset on the Like tab (019 AC-3). */
+export async function clearLike(fanId: number): Promise<void> { await browser.storage.local.remove(LIKE(fanId)); }
 
 // ---- rate-limit events ----
 const EventSchema = z.object({ at: z.number(), kind: z.union([z.literal("429"), z.literal("network"), z.literal("changed")]), runsInHour: Id, intervalMs: Id, pass: z.union([z.literal("recommend"), z.literal("following"), /* 013 */ z.literal("collection")]) });

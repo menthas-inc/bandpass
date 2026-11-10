@@ -10,6 +10,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { WishlistExtras } from "@kit/WishlistExtras/WishlistExtras";
 import { ArtPlay, HeardChip, NowPlayingCover, StoryBadge } from "@kit/FeedMarks/FeedMarks";
 import { extrasAnchor, treatCard, type GridCard } from "../host/fanpage";
+import { ownShadow } from "../player/shortcuts";
 
 export const EXTRAS_HOST_SELECTOR = '[data-bandpass="wl-extras"]';
 export const ART_HOST_SELECTOR = '[data-bandpass="wl-art"]';
@@ -261,7 +262,7 @@ export function startCards(deps: CardsDeps): CardsHandle {
     Object.assign(extrasHost.style, { position: "relative", zIndex: "2" });
     watchTrust(extrasHost);
     const mode: ShadowRootMode = deps.closed ? "closed" : "open";
-    const extrasShadow = extrasHost.attachShadow({ mode });
+    const extrasShadow = extrasHost.attachShadow({ mode }); ownShadow(extrasHost, extrasShadow);
     shadows.set(extrasHost, extrasShadow);
     const extrasRoot = createRoot(extrasShadow);
     const point = deps.mountPoint ? deps.mountPoint(card) : null;
@@ -275,7 +276,7 @@ export function startCards(deps: CardsDeps): CardsHandle {
       artHost.setAttribute("data-bandpass", "wl-art");
       watchTrust(artHost);
       Object.assign(artHost.style, { position: "absolute", inset: "0px", zIndex: "2", pointerEvents: "none" });
-      const artShadow = artHost.attachShadow({ mode });
+      const artShadow = artHost.attachShadow({ mode }); ownShadow(artHost, artShadow);
       shadows.set(artHost, artShadow);
       artRoot = createRoot(artShadow);
       const place = deps.artPlace?.(card);

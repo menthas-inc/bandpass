@@ -31,8 +31,9 @@ export interface WishlistExtrasProps {
       glyph after the title, the row named "<n>. <title>, <duration>, you own this" (tweak 2026-10-14). */
   trackStates?: Record<string, 'idle' | 'pending' | 'incart' | 'none' | 'owned'>;
   playingTrackId?: number | string;
-  /** The track list's cap, not its height: a short list is as tall as its tracks (2026-09-10 night). 130 by default, 104 when `narrow`. */
-  listHeight?: number;
+  /** The track list's cap, not its height: a short list is as tall as its tracks (2026-09-10 night). 130 by default, 104 when `narrow`.
+      `'none'` (019 live pass): the whole list, no inner scroll, for story-shaped cards stacked one under another. */
+  listHeight?: number | 'none';
   /** A card under 200 px wide (011, the band page's 168 px cards): the row's end slot 40 px, the list 104 px, "View cart" free to wrap. */
   narrow?: boolean;
   /** The release call has not landed yet. */

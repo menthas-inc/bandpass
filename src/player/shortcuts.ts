@@ -19,8 +19,19 @@ const SEEK_SECONDS = 15;
 const SCRUB: Record<string, number> = { "<": -10, ">": 10 };
 const REPEATABLE: ReadonlySet<ShortcutAction> = new Set(["seekForward", "seekBack"]);
 
+/** 019: our closed roots by host. A document listener sees a closed root's host, never the field inside; the root's own `activeElement` is readable to whoever holds it. */
+const shadows = new WeakMap<Element, ShadowRoot>();
+/** Registers a closed root of ours so a focused field or control inside it keeps its keys. */
+export function ownShadow(host: Element, shadow: ShadowRoot): void { shadows.set(host, shadow); }
+/** The event's first target, read into our own closed roots. */
+function targetOf(e: Event): Element | null {
+  let t = (typeof e.composedPath === "function" ? e.composedPath()[0] : e.target) as Element | null;
+  for (let s = t instanceof Element ? shadows.get(t) : undefined; s?.activeElement; s = shadows.get(t!)) t = s.activeElement;
+  return t;
+}
+
 function typing(e: Event): boolean {
-  const t = (typeof e.composedPath === "function" ? e.composedPath()[0] : e.target) as Element | null;
+  const t = targetOf(e);
   if (!t || !(t instanceof Element)) return false;
   const tag = t.tagName;
   if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
@@ -34,7 +45,7 @@ const ROVING = new Set(["radio", "tab", "option", "menuitem"]);
 /** 013 (live pass): a focused control keeps the keys it acts on: Space and Enter on anything pressable, the arrows inside a group
  *  that moves on them (a radio group, tabs, a list). Read through the shadow boundary, so Bandpass's own rows are covered too. */
 function ownedByControl(e: KeyboardEvent): boolean {
-  const t = (typeof e.composedPath === "function" ? e.composedPath()[0] : e.target) as Element | null;
+  const t = targetOf(e);
   if (!t || !(t instanceof Element)) return false;
   const role = t.getAttribute("role") ?? (t.tagName === "BUTTON" ? "button" : t.tagName === "A" && t.hasAttribute("href") ? "link" : "");
   if ((e.key === " " || e.key === "Enter") && PRESSABLE.has(role)) return true;

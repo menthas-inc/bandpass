@@ -193,11 +193,16 @@ export function WishlistExtras({
   /* The host's colours when the page's ground is not the kit's paper (discover, 007); the tokens otherwise. */
   const P = { ink: palette?.ink ?? BP.ink, muted: palette?.muted ?? BP.muted, rule: palette?.rule ?? BP.rule, passband: palette?.passband ?? BP.passband, passbandSoft: palette?.passbandSoft ?? BP.passbandSoft };
   const known = trackCount != null ? trackCount : (tracks.length || null);
-  /* The list's cap: 130 px on the grids, 104 px on a narrow card (011) unless the caller says. */
+  /* The list's cap: 130 px on the grids, 104 px on a narrow card (011) unless the caller says. `'none'` (019 live pass):
+     the whole list and no inner scroll, for the story-shaped cards stacked one under another, where a list that scrolls
+     takes the wheel from the page on every card. */
   const cap = listHeight ?? (narrow ? 104 : 130);
+  const whole = cap === 'none';
   /* The row that plays keeps itself in view as the run advances through the list (usability run 1, 2026-09-09). */
   const listRef = React.useRef(null);
   React.useEffect(() => {
+    // An uncapped list never scrolls itself: scrolling the row into view would move the page.
+    if (whole) return;
     const row = listRef.current?.querySelector?.('[aria-current="true"]');
     row?.scrollIntoView?.({ block: 'nearest' });
   }, [playingTrackId]);
@@ -213,7 +218,7 @@ export function WishlistExtras({
         <span style={{ font: `12px/1 ${BP.mono}`, fontVariantNumeric: 'tabular-nums', color: P.muted, flexShrink: 0 }}>{known ?? ''}</span>
       </div>
       <div ref={listRef} role="group" aria-label={groupLabel}
-        style={{ maxHeight: cap, overflowY: 'auto', scrollbarGutter: 'stable', paddingRight: 6, borderTop: `1px solid ${P.rule}`, paddingTop: 3 }}>
+        style={{ ...(whole ? {} : { maxHeight: cap, overflowY: 'auto', scrollbarGutter: 'stable', paddingRight: 6 }), borderTop: `1px solid ${P.rule}`, paddingTop: 3 }}>
         {tracks.map((t) => (
           <Track key={t.id ?? t.n} t={t} playing={t.id === playingTrackId} state={trackStates[t.id] || 'idle'}
             currency={currency} coarse={coarse} onPlay={onPlayTrack} onBuy={buyTrack} P={P} narrow={narrow} />
