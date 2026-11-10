@@ -7,8 +7,16 @@ set -eu
 ML="$(cd "$(dirname "$0")/.." && pwd)"; cd "$ML"
 DATA="$(cd data && pwd -P)"
 echo "$(date '+%F %T') nightly start"
-curl -sf -m 1200 -X POST -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:8787/api/snapshot
-echo
+# Responses only grow, so a snapshot whose last id is the live file's last id holds everything: no new copy.
+# The copy is one `vacuum into`, which took 30 to 75 minutes at 5.8 GB (2026-11-07 to 10): two hours before giving up.
+LAST="$(ls -t "$DATA"/snapshots/crawl-*.db 2>/dev/null | head -1)"
+LIVE_MAX="$(sqlite3 -readonly "$DATA/crawl.db" 'select coalesce(max(id), 0) from responses')"
+if [ -n "$LAST" ] && [ "$(sqlite3 -readonly "$LAST" 'select coalesce(max(id), 0) from responses')" = "$LIVE_MAX" ]; then
+  echo "crawl.db unchanged since $(basename "$LAST"): no new snapshot"
+else
+  curl -sf -m 7200 -X POST -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:8787/api/snapshot
+  echo
+fi
 bin/py --heavy dataset/build.py
 if [ "${1:-}" = "--train" ] || [ "$(date +%u)" = 7 ] || [ ! -f "$DATA/recs/model/ranker.txt" ]; then
   bin/py --heavy local/recs.py train
