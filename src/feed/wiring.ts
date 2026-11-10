@@ -259,7 +259,7 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
   };
   client.start();
   cleanups.push(() => { client.stop(); bar?.unmount(); bar = null; });
-  cleanups.push(startShortcuts(doc, { view: () => view, command: (c) => client.command(c) }));
+  cleanups.push(startShortcuts(doc, { view: () => view, command: (c) => client.command(c), drawerRow: (n) => bar?.playRow(n) ?? false }));
   if (list0) {
     cleanups.push(interceptPlay(list0, (card) => { bar?.restoreDrawer(); pauseHostAudio(doc); void client.play(card, undefined, { origin: FEED_ORIGIN }); }));
   }

@@ -134,7 +134,7 @@ export function startDiscover(doc: Document, settings: Pick<Settings, "enabled" 
     onNote: (note) => { if (view) { view = { ...view, note }; bar?.render(view); } },
     alive: hooks.alive, onDead: hooks.onDead,
   });
-  cleanups.push(startShortcuts(doc, { view: () => view, command: (c) => client.command(c) }));
+  cleanups.push(startShortcuts(doc, { view: () => view, command: (c) => client.command(c), drawerRow: (n) => bar?.playRow(n) ?? false }));
 
   // ---- the queue's state, for the loading line (007 fix): read once, then on change, repainting at most twice a second ----
   let schedulerState: SchedulerState | null = null;

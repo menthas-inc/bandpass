@@ -1,7 +1,8 @@
 // Keyboard shortcuts on any page where the player is (2026-09-09): one keydown listener
 // in the capture phase, acting only while Bandpass has a current track, never while the
 // person types, and consuming the key only when it did something. The bindings are the
-// person's (the options page); a held key repeats a seek but not the transport.
+// person's (the options page); a held key repeats a seek but not the transport. Since
+// 2026-11-10 the digits play a row of the open drawer and < > seek 10 s (fixed keys).
 import type { PlayerCommand, PlayerView } from "../messages";
 import { ACTIONS, getShortcuts, onShortcutsChanged, type ShortcutAction, type Shortcuts } from "../storage/shortcuts";
 import { describeKey } from "./keys";
@@ -11,9 +12,13 @@ export interface ShortcutsDeps {
   command(c: PlayerCommand): void;
   /** Tests inject the bindings; the wirings let the listener read the store and follow it. */
   bindings?: () => Shortcuts;
+  /** Press the row that draws n in the open drawer (the bar's `playRow`); false when no drawer is open or nothing played. */
+  drawerRow?(n: number): boolean;
 }
 
 const SEEK_SECONDS = 15;
+/** < and >: matched on `key`, so Shift is part of them on a US layout and a layout with its own < key works too. */
+const SCRUB: Record<string, number> = { "<": -10, ">": 10 };
 const REPEATABLE: ReadonlySet<ShortcutAction> = new Set(["seekForward", "seekBack"]);
 
 function typing(e: Event): boolean {
@@ -66,15 +71,18 @@ export function startShortcuts(doc: Document, deps: ShortcutsDeps): () => void {
       if (!b || !b.enabled || e.isComposing || typing(e) || ownedByControl(e)) return;
       const v = deps.view();
       if (!v?.current) return;
+      const consume = () => { e.preventDefault(); e.stopPropagation(); };
+      const scrub = SCRUB[e.key];
+      if (scrub !== undefined && !e.ctrlKey && !e.altKey && !e.metaKey) { consume(); deps.command({ command: "seek", position: Math.max(0, Math.min(v.duration || 0, v.position + scrub)) }); return; }
       const key = describeKey(e);
       if (!key) return;
       let cmd: PlayerCommand | null = null;
       const action = ACTIONS.find((a) => b.keys[a] === key);
       if (action) { if (e.repeat && !REPEATABLE.has(action)) { e.preventDefault(); return; } cmd = commandFor(action, v); }
-      else if (b.digitsSeek && /^[0-9]$/.test(key) && v.duration > 0) cmd = { command: "seek", position: (v.duration * Number(key)) / 10 };
+      // A held digit would walk down the queue: one press, one row.
+      else if (b.digitsSeek && /^[1-9]$/.test(key)) { if (!e.repeat && deps.drawerRow?.(Number(key))) consume(); return; }
       if (!cmd) return;
-      e.preventDefault();
-      e.stopPropagation();
+      consume();
       deps.command(cmd);
     } catch { /* never the page's problem */ }
   };

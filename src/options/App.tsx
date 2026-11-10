@@ -103,9 +103,13 @@ export function App() {
               </div>
             );
           })}
+          <div style={{ ...row, opacity: s.enabled ? 1 : 0.45 }}>
+            <span style={{ font: `400 15px/1.5 ${BP.ui}` }}>Seek back or forward 10 s</span>
+            <span style={{ minWidth: 96, padding: "0 12px", boxSizing: "border-box", textAlign: "center", font: `500 13px/1 ${BP.mono}`, color: BP.ink }}>{"< >"}</span>
+          </div>
           <label style={{ ...row, cursor: "pointer", opacity: s.enabled ? 1 : 0.45 }}>
-            <span style={{ font: `400 15px/1.5 ${BP.ui}` }}>0 to 9 seek to 0 % to 90 % of the track</span>
-            <input type="checkbox" aria-label="0 to 9 seek to 0 % to 90 % of the track" checked={s.digitsSeek} onChange={(e) => patch({ digitsSeek: e.target.checked })} style={{ width: 20, height: 20, accentColor: BP.ochre, margin: 0 }} />
+            <span style={{ font: `400 15px/1.5 ${BP.ui}` }}>1 to 9 play that row of the open queue or album</span>
+            <input type="checkbox" aria-label="1 to 9 play that row of the open queue or album" checked={s.digitsSeek} onChange={(e) => patch({ digitsSeek: e.target.checked })} style={{ width: 20, height: 20, accentColor: BP.ochre, margin: 0 }} />
           </label>
           <div style={{ ...row, borderBottom: 0, justifyContent: "flex-end" }}>
             <button type="button" onClick={reset} style={{ minHeight: 32, padding: "0 10px", font: `500 12px/1 ${BP.ui}`, color: BP.ink, background: "transparent", border: 0, boxShadow: `inset 0 0 0 1px ${BP.hairline}`, cursor: "pointer" }}>Reset to defaults</button>

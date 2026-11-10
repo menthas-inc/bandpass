@@ -16,10 +16,11 @@ function press(target: EventTarget, key: string, mods: Partial<Pick<KeyboardEven
 
 describe("keyboard shortcuts on the page (2026-09-09)", () => {
   let commands: PlayerCommand[]; let v: PlayerView | null; let bindings: Shortcuts; let stop: () => void;
+  let rows: number[]; let drawerOpen: boolean;
   beforeEach(() => {
     document.body.innerHTML = '<input id="q"><div id="e" contenteditable="true"></div><p id="p">text</p>';
-    commands = []; v = view(); bindings = DEFAULT_SHORTCUTS;
-    stop = startShortcuts(document, { view: () => v, command: (c) => commands.push(c), bindings: () => bindings });
+    commands = []; v = view(); bindings = DEFAULT_SHORTCUTS; rows = []; drawerOpen = false;
+    stop = startShortcuts(document, { view: () => v, command: (c) => commands.push(c), bindings: () => bindings, drawerRow: (n) => { if (!drawerOpen) return false; rows.push(n); return true; } });
   });
   afterEach(() => { stop(); document.body.innerHTML = ""; });
 
@@ -50,15 +51,32 @@ describe("keyboard shortcuts on the page (2026-09-09)", () => {
     v = view({ position: 5 }); press(document.body, "ArrowLeft", { shiftKey: true });
     expect(commands.at(-1)).toEqual({ command: "seek", position: 0 });
   });
-  it("digits seek to tenths of the track; off when the setting says so; never with a modifier", () => {
-    press(document.body, "7"); press(document.body, "0");
-    expect(commands).toEqual([{ command: "seek", position: 140 }, { command: "seek", position: 0 }]);
-    press(document.body, "7", { metaKey: true });
-    expect(commands.length).toBe(2);
-    bindings = { ...DEFAULT_SHORTCUTS, digitsSeek: false };
-    const e = press(document.body, "7");
-    expect(commands.length).toBe(2);
+  it("2026-11-10: digits 1 to 9 play that row of the open drawer; with no drawer open they do nothing and the page keeps the key", () => {
+    let e = press(document.body, "7");
+    expect(rows).toEqual([]); expect(e.defaultPrevented).toBe(false);
+    drawerOpen = true;
+    e = press(document.body, "3"); press(document.body, "9");
+    expect(rows).toEqual([3, 9]); expect(e.defaultPrevented).toBe(true);
+    e = press(document.body, "0");
     expect(e.defaultPrevented).toBe(false);
+    press(document.body, "7", { metaKey: true }); press(document.body, "7", { repeat: true });
+    bindings = { ...DEFAULT_SHORTCUTS, digitsSeek: false };
+    e = press(document.body, "7");
+    expect(e.defaultPrevented).toBe(false);
+    expect(rows).toEqual([3, 9]);
+    expect(commands).toEqual([]); // digits never seek any more
+  });
+  it("2026-11-10: < and > seek back and forward 10 seconds, clamped to the track, a held key repeating; never with Ctrl, Alt or Meta", () => {
+    const e = press(document.body, "<", { shiftKey: true });
+    press(document.body, ">", { shiftKey: true });
+    expect(commands).toEqual([{ command: "seek", position: 50 }, { command: "seek", position: 70 }]);
+    expect(e.defaultPrevented).toBe(true);
+    v = view({ position: 195 }); press(document.body, ">", { shiftKey: true, repeat: true });
+    expect(commands.at(-1)).toEqual({ command: "seek", position: 200 });
+    v = view({ position: 5 }); press(document.body, "<");
+    expect(commands.at(-1)).toEqual({ command: "seek", position: 0 });
+    press(document.body, ">", { shiftKey: true, ctrlKey: true }); press(document.body, "<", { metaKey: true });
+    expect(commands.length).toBe(4);
   });
   it("leaves typing alone: inputs, editable regions, and keys with modifiers that are not bound", () => {
     press(document.getElementById("q")!, " ");

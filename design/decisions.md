@@ -14,6 +14,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 ```
 
 
+### 2026-11-10 · Digits play a drawer row, < and > seek 10 s
+**Surface:** Options page, the keyboard shortcuts block
+**Was:** The digits row read "0 to 9 seek to 0 % to 90 % of the track"; no row for < and >.
+**Is:** The digits row reads "1 to 9 play that row of the open queue or album" (same switch, same stored field). Above it a plain row, "Seek back or forward 10 s", shows "< >" in the key column's mono face, not a button: the keys are fixed. On the page, a digit presses the row of the open drawer that draws that number.
+**Why:** The person, 2026-11-10.
+**Design system impact:** none.
+
 ### 2026-11-10 · Random joins the extension's orders, with ↻ for a reshuffle
 **Surface:** Extension: the feed rail (`FilterRail`), the fan page's collection row (`CollectionControls`), the band page's row (development build)
 **Was:** Every order ran both ways: the chosen row drew ↓ or ↑, and its hint said "Press again to reverse".

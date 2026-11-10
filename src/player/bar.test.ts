@@ -201,6 +201,34 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
     (drawer.querySelector("[aria-label='Remove Queued from queue']") as HTMLElement).click();
     expect(deps.onCommand).toHaveBeenCalledWith({ command: "dequeue", index: 0 });
   });
+  it("2026-11-10: playRow(n) presses the row that draws n in the open drawer, the same press as the row's own; nothing without a drawer, on a played or current row, or a track that cannot play", () => {
+    const bar = mountBar(document, { ...deps, album: () => null });
+    const v = view(); v.current!.tracks = [...v.current!.tracks, { trackId: 3, albumId: 9, bandId: 2, title: "Three", artist: "Band", artId: 5, duration: 80, num: 3, streamable: false }];
+    bar.render(v);
+    expect(bar.playRow(3)).toBe(false);
+    bar.setDrawer("queue"); // 1 Before (played), 2 Song (now), 3 Queued, 4 Next album
+    expect([1, 2, 5].map((n) => bar.playRow(n))).toEqual([false, false, false]);
+    expect(deps.onCommand).not.toHaveBeenCalled();
+    expect(bar.playRow(3)).toBe(true); expect(deps.onCommand).toHaveBeenLastCalledWith({ command: "playQueued", index: 0 });
+    expect(bar.playRow(4)).toBe(true); expect(deps.onCommand).toHaveBeenLastCalledWith({ command: "playRun", key: "a44" });
+    bar.setDrawer("album"); // 1 Song, 2 Two, 3 Three (not streamed)
+    expect(bar.playRow(2)).toBe(true); expect(deps.onCommand).toHaveBeenLastCalledWith({ command: "playTrack", trackId: 2 });
+    expect([3, 4].map((n) => bar.playRow(n))).toEqual([false, false]);
+    expect(deps.onCommand).toHaveBeenCalledTimes(3);
+    bar.setDrawer("none");
+    expect(bar.playRow(2)).toBe(false);
+  });
+  it("2026-11-10: playRow(n) in a single track's album drawer plays the album's track there", () => {
+    const onPlayIn = vi.fn();
+    const v = view(); const t = v.current!.tracks[0]!;
+    const album = { ...v.current!, album: "LP", releaseType: "a" as const };
+    const bar = mountBar(document, { ...deps, album: () => album, onPlayIn });
+    bar.render({ ...v, current: { ...v.current!, album: "", releaseType: "t", tracks: [t] } });
+    bar.setDrawer("album");
+    expect(bar.playRow(2)).toBe(true);
+    expect(onPlayIn).toHaveBeenCalledWith(2);
+    expect(deps.onCommand).not.toHaveBeenCalled();
+  });
   it("the root is closed and a press is the person's: a synthetic click on the heart, Follow, the cart or a drawer heart posts nothing without a trusted event (security review 2026-09-14 evening, SEC-1)", async () => {
     const { trusted: _t, ...plain } = deps; void _t;
     const bar = mountBar(document, plain);
