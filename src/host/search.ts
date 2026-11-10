@@ -97,10 +97,18 @@ export async function lookupSeed(link: SeedLink): Promise<Result<SeedHit | null>
   if (!r.ok) return r;
   const rows = projectResults(r.value);
   if (!rows) return { ok: false, failure: { kind: "shape" } };
-  for (const row of rows) {
-    if (row.type !== link.kind) continue;
-    const at = row.type === "b" ? addressOf(row.item_url_root) : addressOf(row.item_url_root, row.item_url_path);
-    if (at && at.host === link.host && (row.type === "b" || at.path === link.path)) return { ok: true, value: hitOf(row) };
+  // An artist on their own domain answers with that domain even when the person pasted the bandcamp subdomain
+  // (x-kalay.bandcamp.com → xkalay.com, bug 2026-11-10): after an exact host, a custom-domain row stands in for a
+  // subdomain whose name, without its hyphens, is one of that domain's labels; the path must still match.
+  const sub = /^([a-z0-9-]+)\.bandcamp\.com$/.exec(link.host)?.[1];
+  const squash = (x: string) => x.replace(/[^a-z0-9]/g, "");
+  const sameArtist = (host: string) => Boolean(sub) && !/(^|\.)bandcamp\.com$/.test(host) && host.split(".").some((l) => squash(l) === squash(sub!));
+  for (const accept of [(host: string) => host === link.host, sameArtist]) {
+    for (const row of rows) {
+      if (row.type !== link.kind) continue;
+      const at = row.type === "b" ? addressOf(row.item_url_root) : addressOf(row.item_url_root, row.item_url_path);
+      if (at && accept(at.host) && (row.type === "b" || at.path === link.path)) return { ok: true, value: hitOf(row) };
+    }
   }
   return { ok: true, value: null };
 }

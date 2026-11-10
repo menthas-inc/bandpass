@@ -1,5 +1,5 @@
 {
- "note": "018 B2, 2026-11-01: HAND-MADE from research/search/SEARCH_REFERENCE.md (POST /api/bcsearch_public_api/1/autocomplete_elastic), not a capture; replaced by B1's logged-in capture. Names are placeholders; Bandcamp's per-result analytics string left out, as the impl-spec says. Edge cases: a fan row (dropped), a row of an unknown type, an album with null tag_names, a track with no album. B1, 2026-11-03: \"captured\" is a live answer for \"four tet\" (logged in, through the engine), cut to ten rows (two bands, four albums, four tracks) with its analytics field removed; public catalogue only, no fan rows came back. A band row has no band_id: its own id is the band. 019, 2026-11-10: one hand-made custom-domain album row in \"ok\" (placeholder names, the shape the 2026-11-10 probe saw: item_url_root on the artist's own host, item_url_path absolute).",
+ "note": "018 B2, 2026-11-01: HAND-MADE from research/search/SEARCH_REFERENCE.md (POST /api/bcsearch_public_api/1/autocomplete_elastic), not a capture; replaced by B1's logged-in capture. Names are placeholders; Bandcamp's per-result analytics string left out, as the impl-spec says. Edge cases: a fan row (dropped), a row of an unknown type, an album with null tag_names, a track with no album. B1, 2026-11-03: \"captured\" is a live answer for \"four tet\" (logged in, through the engine), cut to ten rows (two bands, four albums, four tracks) with its analytics field removed; public catalogue only, no fan rows came back. A band row has no band_id: its own id is the band. 019, 2026-11-10: one hand-made custom-domain album row in \"ok\" (placeholder names, the shape the 2026-11-10 probe saw: item_url_root on the artist's own host, item_url_path absolute). 019, 2026-11-10 (a live bug): two rows of a live answer for \"spiral 2 the other side\" (logged out, analytics field removed): an artist on their own domain answers with that domain as item_url_root (xkalay.com) while the same release is also at x-kalay.bandcamp.com, the address the person pasted.",
  "ok": {
   "auto": {
    "results": [
@@ -259,6 +259,46 @@
      "item_url_path": "https://madvillain.bandcamp.com/track/accordion-four-tet-remix",
      "img": "https://f4.bcbits.com/img/1381871596_3.jpg",
      "album_id": 3443995618
+    },
+    {
+     "type": "a",
+     "id": 3272020696,
+     "art_id": null,
+     "img_id": null,
+     "name": "Spiral 2 the Other Side",
+     "band_id": 1865430809,
+     "band_name": "X-Kalay",
+     "item_url_root": "https://xkalay.com",
+     "item_url_path": "https://xkalay.com/album/spiral-2-the-other-side",
+     "img": null,
+     "tag_names": null
+    },
+    {
+     "type": "t",
+     "id": 3915593408,
+     "art_id": null,
+     "img_id": null,
+     "name": "Spiral 2 the Other Side",
+     "band_id": 1865430809,
+     "band_name": "X-Kalay",
+     "album_id": 3272020696,
+     "album_name": "Spiral 2 the Other Side",
+     "item_url_root": "https://xkalay.com",
+     "item_url_path": "https://xkalay.com/track/spiral-2-the-other-side",
+     "img": null
+    },
+    {
+     "type": "b",
+     "id": 1865430809,
+     "name": "X-Kalay",
+     "location": null,
+     "is_label": false,
+     "genre_name": null,
+     "tag_names": [],
+     "img_id": null,
+     "img": null,
+     "item_url_root": "https://xkalay.com",
+     "art_id": null
     }
    ],
    "time_ms": 101

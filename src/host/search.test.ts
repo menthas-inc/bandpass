@@ -49,6 +49,17 @@ describe("lookupSeed", () => {
     expect(spy).toHaveBeenCalledTimes(1);
     expect(spy).toHaveBeenCalledWith("/api/bcsearch_public_api/1/autocomplete_elastic", { json: { search_text: "sixteen oceans", search_filter: "a", fan_id: null, full_page: false } });
   });
+  it("bug 2026-11-10: a link on the artist's bandcamp subdomain resolves a row that answers with the artist's own domain, by the same path", async () => {
+    await answer("captured");
+    const t = await lookupSeed(parseSeedLink("https://x-kalay.bandcamp.com/track/spiral-2-the-other-side")!);
+    expect(t).toEqual({ ok: true, value: { kind: "release", key: "a3272020696", bandId: 1865430809, title: "Spiral 2 the Other Side", artist: "X-Kalay" } });
+    const a = await lookupSeed(parseSeedLink("https://x-kalay.bandcamp.com/album/spiral-2-the-other-side")!);
+    expect(a.ok && a.value?.key).toBe("a3272020696");
+    const b = await lookupSeed(parseSeedLink("https://x-kalay.bandcamp.com/music")!);
+    expect(b.ok && b.value).toMatchObject({ kind: "band", bandId: 1865430809 });
+    // A path on another subdomain is not this release: only a custom-domain row may stand in for a subdomain.
+    expect(await lookupSeed(parseSeedLink("https://fourtet.bandcamp.com/track/spiral-2-the-other-side")!)).toEqual({ ok: true, value: null });
+  });
   it("resolves a hand-made row whose item_url_path is a bare path", async () => {
     await answer("ok");
     const r = await lookupSeed(parseSeedLink("https://artisttwo.bandcamp.com/album/album-one")!);
