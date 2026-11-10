@@ -17,6 +17,8 @@ export interface ShortcutsDeps {
 const SEEK_SECONDS = 15;
 /** < and >: matched on `key`, so Shift is part of them on a US layout and a layout with its own < key works too. */
 const SCRUB: Record<string, number> = { "<": -10, ">": 10 };
+/** The keys that carry < and >, Shift or not (the person pressed them bare, 2026-11-10): by place, so any layout's comma and period. */
+const SCRUB_KEYS: Record<string, number> = { Comma: -10, Period: 10 };
 const REPEATABLE: ReadonlySet<ShortcutAction> = new Set(["seekForward", "seekBack"]);
 
 /** 019: our closed roots by host. A document listener sees a closed root's host, never the field inside; the root's own `activeElement` is readable to whoever holds it. */
@@ -81,7 +83,7 @@ export function startShortcuts(doc: Document, deps: ShortcutsDeps): () => void {
       const v = deps.view();
       if (!v?.current) return;
       const consume = () => { e.preventDefault(); e.stopPropagation(); };
-      const scrub = SCRUB[e.key];
+      const scrub = SCRUB[e.key] ?? SCRUB_KEYS[e.code];
       if (scrub !== undefined && !e.ctrlKey && !e.altKey && !e.metaKey) { consume(); deps.command({ command: "seek", position: Math.max(0, Math.min(v.duration || 0, v.position + scrub)) }); return; }
       const key = describeKey(e);
       if (!key) return;

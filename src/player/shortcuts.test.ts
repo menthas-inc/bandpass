@@ -8,7 +8,7 @@ const view = (over: Partial<PlayerView> = {}): PlayerView => ({
   position: 60, duration: 200, buffered: 200, playing: true, busy: false, restored: false, needsFeed: false, note: null, queue: [], run: null, history: [], upcoming: [], volume: 1, ...over,
 });
 
-function press(target: EventTarget, key: string, mods: Partial<Pick<KeyboardEventInit, "shiftKey" | "ctrlKey" | "altKey" | "metaKey" | "repeat">> = {}): KeyboardEvent {
+function press(target: EventTarget, key: string, mods: Partial<Pick<KeyboardEventInit, "shiftKey" | "ctrlKey" | "altKey" | "metaKey" | "repeat" | "code">> = {}): KeyboardEvent {
   const e = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, composed: true, ...mods });
   target.dispatchEvent(e);
   return e;
@@ -73,6 +73,14 @@ describe("keyboard shortcuts on the page (2026-09-09)", () => {
     expect(commands.at(-1)).toEqual({ command: "seek", position: 0 });
     press(document.body, ">", { shiftKey: true, ctrlKey: true }); press(document.body, "<", { metaKey: true });
     expect(commands.length).toBe(4);
+  });
+  it("2026-11-10 (the person: < and > did nothing): the keys that carry < and > scrub without Shift too, read by their place on the keyboard", () => {
+    const e = press(document.body, ",", { code: "Comma" });
+    press(document.body, ".", { code: "Period" });
+    expect(commands).toEqual([{ command: "seek", position: 50 }, { command: "seek", position: 70 }]);
+    expect(e.defaultPrevented).toBe(true);
+    press(document.body, ",", { code: "Comma", metaKey: true });
+    expect(commands.length).toBe(2);
   });
   it("leaves typing alone: inputs, editable regions, and keys with modifiers that are not bound", () => {
     press(document.getElementById("q")!, " ");
