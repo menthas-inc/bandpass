@@ -60,6 +60,22 @@ describe("lookupSeed", () => {
     // A path on another subdomain is not this release: only a custom-domain row may stand in for a subdomain.
     expect(await lookupSeed(parseSeedLink("https://fourtet.bandcamp.com/track/spiral-2-the-other-side")!)).toEqual({ ok: true, value: null });
   });
+  it("bug 2026-11-10: a common slug that misses is asked once more with the artist's words, each call through the caller's pacing", async () => {
+    const http = await import("./http");
+    const spy = vi.spyOn(http, "bandcampFetch").mockImplementation(async (_p, o) => ({ ok: true, value: (o?.json as { search_text: string }).search_text === "meadow" ? fx.captured : fx.widened }));
+    const paced: number[] = [];
+    const r = await lookupSeed(parseSeedLink("https://pi-pi-pi.bandcamp.com/track/meadow")!, async (fn) => { paced.push(1); return fn(); });
+    expect(r).toEqual({ ok: true, value: { kind: "release", key: "a2967876637", bandId: 3000000099, title: "Meadow", artist: "Plebeian" } });
+    expect(spy.mock.calls.map((c) => (c[1]!.json as { search_text: string }).search_text)).toEqual(["meadow", "meadow pi pi pi"]);
+    expect(paced.length).toBe(2);
+    // A hit on the first ask makes no second; an artist link is never widened.
+    spy.mockReset(); spy.mockResolvedValue({ ok: true, value: fx.captured });
+    await lookupSeed(parseSeedLink("https://fourtet.bandcamp.com/album/sixteen-oceans")!);
+    expect(spy).toHaveBeenCalledTimes(1);
+    spy.mockClear();
+    await lookupSeed(parseSeedLink("https://nobody.bandcamp.com/music")!);
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
   it("resolves a hand-made row whose item_url_path is a bare path", async () => {
     await answer("ok");
     const r = await lookupSeed(parseSeedLink("https://artisttwo.bandcamp.com/album/album-one")!);

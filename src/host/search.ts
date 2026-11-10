@@ -89,14 +89,35 @@ function hitOf(r: Row): SeedHit {
   return { kind: "release", key: `${r.type}${r.id}`, bandId: r.band_id, title: short(r.name), artist };
 }
 
-/** One autocomplete call; the row whose own address is the link's, or null (019 AC-7). Only from the apex: on a band's subdomain `bandcampFetch` would call that subdomain, and off bandcamp.com the call is not same-origin. */
-export async function lookupSeed(link: SeedLink): Promise<Result<SeedHit | null>> {
+/** The artist's words from a host: the subdomain with spaces for hyphens, or a custom domain's longest label that is not www, music or shop. */
+function hostWords(host: string): string {
+  const sub = /^([a-z0-9-]+)\.bandcamp\.com$/.exec(host);
+  if (sub) return sub[1]!.replace(/-/g, " ");
+  return host.split(".").slice(0, -1).filter((l) => !GENERIC.has(l)).sort((a, b) => b.length - a.length)[0] ?? "";
+}
+
+/** The row whose own address is the link's, or null (019 AC-7). One autocomplete call; for a release that misses, one more
+    with the artist's words added ("meadow" answers fifty rows without pi-pi-pi's track, "meadow pi pi pi" answers it first;
+    bug 2026-11-10). Each call goes through `under`, the caller's pacing. Only from the apex: on a band's subdomain
+    `bandcampFetch` would call that subdomain, and off bandcamp.com the call is not same-origin. */
+export async function lookupSeed(link: SeedLink, under: <T>(fn: () => Promise<Result<T>>) => Promise<Result<T>> = (fn) => fn()): Promise<Result<SeedHit | null>> {
   if (typeof location !== "undefined" && location.hostname !== "bandcamp.com") return { ok: false, failure: { kind: "network" } };
-  // fan_id null: the lookups do not join the person's search profile (019 security review); the answer is the same catalogue.
-  const r = await bandcampFetch("/api/bcsearch_public_api/1/autocomplete_elastic", { json: { search_text: link.text, search_filter: link.kind, fan_id: null, full_page: false } });
-  if (!r.ok) return r;
-  const rows = projectResults(r.value);
-  if (!rows) return { ok: false, failure: { kind: "shape" } };
+  const words = link.kind === "b" ? "" : hostWords(link.host);
+  const texts = [link.text, ...(words && !link.text.includes(words) ? [`${link.text} ${words}`.slice(0, MAX)] : [])];
+  for (const text of texts) {
+    // fan_id null: the lookups do not join the person's search profile (019 security review); the answer is the same catalogue.
+    const r = await under(() => bandcampFetch("/api/bcsearch_public_api/1/autocomplete_elastic", { json: { search_text: text, search_filter: link.kind, fan_id: null, full_page: false } }));
+    if (!r.ok) return r;
+    const rows = projectResults(r.value);
+    if (!rows) return { ok: false, failure: { kind: "shape" } };
+    const hit = matchRow(link, rows);
+    if (hit) return { ok: true, value: hit };
+  }
+  return { ok: true, value: null };
+}
+
+/** The row for the link: an exact host first, then a custom domain standing in for the artist's subdomain. */
+function matchRow(link: SeedLink, rows: Row[]): SeedHit | null {
   // An artist on their own domain answers with that domain even when the person pasted the bandcamp subdomain
   // (x-kalay.bandcamp.com → xkalay.com, bug 2026-11-10): after an exact host, a custom-domain row stands in for a
   // subdomain whose name, without its hyphens, is one of that domain's labels; the path must still match.
@@ -107,8 +128,8 @@ export async function lookupSeed(link: SeedLink): Promise<Result<SeedHit | null>
     for (const row of rows) {
       if (row.type !== link.kind) continue;
       const at = row.type === "b" ? addressOf(row.item_url_root) : addressOf(row.item_url_root, row.item_url_path);
-      if (at && accept(at.host) && (row.type === "b" || at.path === link.path)) return { ok: true, value: hitOf(row) };
+      if (at && accept(at.host) && (row.type === "b" || at.path === link.path)) return hitOf(row);
     }
   }
-  return { ok: true, value: null };
+  return null;
 }

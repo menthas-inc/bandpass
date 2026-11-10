@@ -397,7 +397,7 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
       // 019: Like this. Every call, the search included, goes one at a time under the shared lease with a holder of its own
       // (host-page review: the page's holder is the executor's and the player's, and a lease never blocks its own holder).
       like: {
-        lookup: (link) => withLease(likeHolder, () => lookupSeed(link)),
+        lookup: (link) => lookupSeed(link, (fn) => withLease(likeHolder, fn)),
         read: (seed, o) => readForSeed(seed, {
           ...buildPassDeps({ fanId, holder: likeHolder, signal: o.signal, client: graphClient, report: () => undefined }),
           fanId, report: o.report, underLease: (fn) => withLease(likeHolder, fn),

@@ -1,5 +1,5 @@
 {
- "note": "018 B2, 2026-11-01: HAND-MADE from research/search/SEARCH_REFERENCE.md (POST /api/bcsearch_public_api/1/autocomplete_elastic), not a capture; replaced by B1's logged-in capture. Names are placeholders; Bandcamp's per-result analytics string left out, as the impl-spec says. Edge cases: a fan row (dropped), a row of an unknown type, an album with null tag_names, a track with no album. B1, 2026-11-03: \"captured\" is a live answer for \"four tet\" (logged in, through the engine), cut to ten rows (two bands, four albums, four tracks) with its analytics field removed; public catalogue only, no fan rows came back. A band row has no band_id: its own id is the band. 019, 2026-11-10: one hand-made custom-domain album row in \"ok\" (placeholder names, the shape the 2026-11-10 probe saw: item_url_root on the artist's own host, item_url_path absolute). 019, 2026-11-10 (a live bug): two rows of a live answer for \"spiral 2 the other side\" (logged out, analytics field removed): an artist on their own domain answers with that domain as item_url_root (xkalay.com) while the same release is also at x-kalay.bandcamp.com, the address the person pasted.",
+ "note": "018 B2, 2026-11-01: HAND-MADE from research/search/SEARCH_REFERENCE.md (POST /api/bcsearch_public_api/1/autocomplete_elastic), not a capture; replaced by B1's logged-in capture. Names are placeholders; Bandcamp's per-result analytics string left out, as the impl-spec says. Edge cases: a fan row (dropped), a row of an unknown type, an album with null tag_names, a track with no album. B1, 2026-11-03: \"captured\" is a live answer for \"four tet\" (logged in, through the engine), cut to ten rows (two bands, four albums, four tracks) with its analytics field removed; public catalogue only, no fan rows came back. A band row has no band_id: its own id is the band. 019, 2026-11-10: one hand-made custom-domain album row in \"ok\" (placeholder names, the shape the 2026-11-10 probe saw: item_url_root on the artist's own host, item_url_path absolute). 019, 2026-11-10 (a live bug): two rows of a live answer for \"spiral 2 the other side\" (logged out, analytics field removed): an artist on their own domain answers with that domain as item_url_root (xkalay.com) while the same release is also at x-kalay.bandcamp.com, the address the person pasted. 019, 2026-11-10 (a second live bug): \"widened\" is a live answer for \"meadow pi pi pi\" cut to its first row (analytics field removed): \"meadow\" alone answered fifty rows without it.",
  "ok": {
   "auto": {
    "results": [
@@ -306,6 +306,32 @@
   "tag": {
    "count": 0,
    "matches": []
+  },
+  "genre": {}
+ },
+ "widened": {
+  "auto": {
+   "results": [
+    {
+     "type": "t",
+     "id": 1,
+     "art_id": null,
+     "img_id": null,
+     "name": "Meadow",
+     "band_id": 3000000099,
+     "band_name": "Plebeian",
+     "album_id": 2967876637,
+     "album_name": "Meadow",
+     "item_url_root": "https://pi-pi-pi.bandcamp.com",
+     "item_url_path": "https://pi-pi-pi.bandcamp.com/track/meadow",
+     "img": null
+    }
+   ],
+   "time_ms": 9
+  },
+  "tag": {
+   "matches": [],
+   "count": 0
   },
   "genre": {}
  }
