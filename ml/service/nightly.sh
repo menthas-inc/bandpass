@@ -7,8 +7,11 @@ set -eu
 ML="$(cd "$(dirname "$0")/.." && pwd)"; cd "$ML"
 DATA="$(cd data && pwd -P)"
 echo "$(date '+%F %T') nightly start"
+# Awake until this script ends (on power): asleep, the 4 a.m. runs got CPU only in the ~45 s maintenance wakes every ~17 min,
+# so 6 minutes of work took 5 to 11 hours (2026-11-10, pmset log).
+caffeinate -i -s -w $$ &
 # Responses only grow, so a snapshot whose last id is the live file's last id holds everything: no new copy.
-# The copy is one `vacuum into`, which took 30 to 75 minutes at 5.8 GB (2026-11-07 to 10): two hours before giving up.
+# The copy is an APFS clone of the file and its WAL (seconds, no disk); the long timeout dates from `vacuum into`.
 LAST="$(ls -t "$DATA"/snapshots/crawl-*.db 2>/dev/null | head -1)"
 LIVE_MAX="$(sqlite3 -readonly "$DATA/crawl.db" 'select coalesce(max(id), 0) from responses')"
 if [ -n "$LAST" ] && [ "$(sqlite3 -readonly "$LAST" 'select coalesce(max(id), 0) from responses')" = "$LIVE_MAX" ]; then
