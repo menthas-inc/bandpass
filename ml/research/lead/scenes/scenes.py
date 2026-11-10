@@ -61,14 +61,16 @@ def knn_graph(E: pd.DataFrame):
     w = (1 / np.log2(2 + deg[fi])).astype(np.float32)
     X = sp.csc_matrix((w, (fi, ei)), shape=(len(fans), len(items)))
     norm = np.sqrt(np.asarray(X.multiply(X).sum(0)).ravel()); X = X @ sp.diags(1 / np.maximum(norm, 1e-9)).astype(np.float32)
-    XT = X.T.tocsr()
+    XT, X = X.T.tocsr(), X.tocsr()
     rows, cols, vals = [], [], []
     for a in range(0, len(items), 1_000):
-        S = (XT[a:a + 1_000] @ X).toarray()
-        S[np.arange(S.shape[0]), np.arange(a, a + S.shape[0])] = 0
-        top = np.argpartition(-S, K, axis=1)[:, :K]
-        v = np.take_along_axis(S, top, 1)
-        rows.append(np.repeat(np.arange(a, a + S.shape[0]), K)); cols.append(top.ravel()); vals.append(v.ravel())
+        # Each row's top K among its ~16k nonzeros, not over a dense 1,000 x all-albums block: 10x faster (2026-11-10), same picks bar ties.
+        S = (XT[a:a + 1_000] @ X).tocsr()
+        for i in range(S.shape[0]):
+            c, d = S.indices[S.indptr[i]:S.indptr[i + 1]], S.data[S.indptr[i]:S.indptr[i + 1]]
+            m = c != a + i; c, d = c[m], d[m]
+            if len(d) > K: j = np.argpartition(-d, K)[:K]; c, d = c[j], d[j]
+            rows.append(np.full(len(c), a + i)); cols.append(c); vals.append(d)
         if a % 20_000 == 0: log(f"knn {a:,}/{len(items):,}")
     r, c, v = np.concatenate(rows), np.concatenate(cols), np.concatenate(vals)
     keep = v > 0
@@ -78,24 +80,37 @@ def knn_graph(E: pd.DataFrame):
 
 
 # ---------- 2. three nested levels ----------
-def leiden_levels(items, A):
+GAMMAS = (0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50)
+
+
+def nearest_gamma(count, target, start):
+    """The grid gamma whose community count is nearest the target in log terms. Counts rise with gamma, so from last
+    run's pick it walks toward the target and stops at the first step that does no better: two or three partitions
+    where trying all eleven took an hour at the niche level (2026-11-10). count(i) partitions at GAMMAS[i]."""
+    i, seen = start, {}
+    def off(j):
+        if j not in seen: seen[j] = count(j)
+        return abs(np.log(len(seen[j]) / target))
+    seen[i] = count(i); step = 1 if len(seen[i]) < target else -1
+    while 0 <= i + step < len(GAMMAS) and off(i + step) < off(i): i += step
+    return i, seen[i]
+
+
+def leiden_levels(items, A, start=None):
+    """The three levels and the grid index each was found at (start: last run's indices, to begin the walk there)."""
     import igraph as ig, leidenalg as la
     m = A.row < A.col
-    g = ig.Graph(n=len(items), edges=list(zip(A.row[m].tolist(), A.col[m].tolist())), edge_attrs={"weight": A.data[m].tolist()})
-    levels, graph, member = {}, g, np.arange(len(items))
+    g = ig.Graph(n=len(items), edges=np.column_stack([A.row[m], A.col[m]]).tolist(), edge_attrs={"weight": A.data[m].tolist()})
+    levels, picked, graph, member = {}, {}, g, np.arange(len(items))
     for name in ("niche", "mid", "broad"):
-        best = None
-        for gamma in (0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50):
-            p = la.find_partition(graph, la.RBConfigurationVertexPartition, weights="weight", resolution_parameter=gamma, seed=1, n_iterations=3)
-            n = len(p)
-            if best is None or abs(np.log(n / TARGET[name])) < abs(np.log(len(best) / TARGET[name])):
-                best = p
+        part = lambda j: la.find_partition(graph, la.RBConfigurationVertexPartition, weights="weight", resolution_parameter=GAMMAS[j], seed=1, n_iterations=3)
+        picked[name], best = nearest_gamma(part, TARGET[name], (start or {}).get(name, GAMMAS.index(1)))
         member = np.asarray(best.membership)[member]            # each album's community at this level
         levels[name] = member.copy()
-        log(f"{name}: {len(best):,} communities (target {TARGET[name]:,}); sizes median {int(np.median(np.bincount(member)))}, max {np.bincount(member).max():,}")
+        log(f"{name}: {len(best):,} communities (target {TARGET[name]:,}, gamma {GAMMAS[picked[name]]}); sizes median {int(np.median(np.bincount(member)))}, max {np.bincount(member).max():,}")
         graph = best.cluster_graph(combine_edges="sum")        # the next level clusters these communities
         graph.simplify(combine_edges="sum")
-    return levels
+    return levels, picked
 
 
 # ---------- 3. a fan as a tree of shares ----------
@@ -148,7 +163,7 @@ def evaluate():
     T = int(pd.Timestamp("2026-09-15", tz="UTC").value // 10**6)
     E = C[C.t < T]
     items, A = knn_graph(E); log("graph", f"{len(items):,} albums, {A.nnz // 2:,} edges")
-    S = Scenes(items, leiden_levels(items, A), E)
+    S = Scenes(items, leiden_levels(items, A)[0], E)
     fut = C[(C.t >= T) & (C.t < T + 30 * DAY) & C.ent.isin(items)]
     hist = E.groupby("fan_id").ent.apply(np.asarray)
     fans = [f for f in fut.fan_id.unique() if f != person and bucket(f) == "val" and f in hist.index and len(hist[f]) >= 5]
@@ -174,7 +189,9 @@ def evaluate():
 def person():
     C, me = load()
     items, A = knn_graph(C)
-    levels = leiden_levels(items, A)
+    gp = f"{OUT}/gammas.json"
+    levels, picked = leiden_levels(items, A, json.load(open(gp)) if os.path.exists(gp) else None)
+    json.dump(picked, open(gp, "w"))
     S = Scenes(items, levels, C)
     np.savez_compressed(f"{OUT}/levels.npz", items=items, **levels)
     h = C[C.fan_id == me].ent.to_numpy(); j = S.col.get_indexer(h); j = j[j >= 0]
@@ -204,7 +221,7 @@ def asof(day: str):
     C, _ = load()
     T = int(pd.Timestamp(day, tz="UTC").value // 10**6)
     items, A = knn_graph(C[C.t < T])
-    levels = leiden_levels(items, A)
+    levels = leiden_levels(items, A)[0]
     os.makedirs(OUT, exist_ok=True)
     np.savez_compressed(f"{OUT}/levels-asof-{day}.npz", items=items, **levels)
     log("wrote", f"levels-asof-{day}.npz")
@@ -219,6 +236,15 @@ def selfcheck():
     s = S.score(np.array([1, 2]), "tree")
     assert s[:2].sum() > s[4:6].sum() and abs(s.sum() - 1) < 1e-9, s
     assert (S.parent_mid == np.array([0, 0, 1, 1])).all()
+    # The walk finds the same pick as trying every gamma, from either side, and stops early.
+    counts = [3, 9, 30, 80, 200, 700, 2_000, 6_000, 20_000, 60_000, 90_000]
+    for target in (1, 100, 2_500, 10**6):
+        full = min(range(len(GAMMAS)), key=lambda j: abs(np.log(counts[j] / target)))
+        for start in (0, 5, 10):
+            tried = []
+            i, _ = nearest_gamma(lambda j: tried.append(j) or [0] * counts[j], target, start)
+            assert i == full, (target, start, i, full)
+    tried = []; nearest_gamma(lambda j: tried.append(j) or [0] * counts[j], 2_500, 6); assert tried == [6, 7], tried
     print("self-check ok")
 
 

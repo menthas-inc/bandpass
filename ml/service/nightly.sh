@@ -20,15 +20,25 @@ else
   curl -sf -m 7200 -X POST -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:8787/api/snapshot
   echo
 fi
-bin/py --heavy dataset/build.py
-if [ "${1:-}" = "--train" ] || [ "$(date +%u)" = 7 ] || [ ! -f "$DATA/recs/model/ranker.txt" ]; then
-  bin/py --heavy local/recs.py train
+# The release, the model, the list and the scenes are functions of the snapshot: when the newest release already holds the
+# live file's last id and their outputs exist, a rebuild writes the same 1.3 GB and the same list again (an hour and a half).
+REL_MAX="$(python3 -I -c 'import glob, json, os, sys
+v = [p for p in glob.glob(sys.argv[1] + "/dataset/v*/manifest.json") if os.path.basename(os.path.dirname(p))[1:].isdigit()]
+print(json.load(open(max(v, key=lambda p: int(os.path.basename(os.path.dirname(p))[1:])))).get("max_response_id", "") if v else "")' "$DATA")"
+if [ "${1:-}" != "--train" ] && [ "$REL_MAX" = "$LIVE_MAX" ] && [ -f "$DATA/recs/latest.json" ] && [ -f "$DATA/scenes/scores.json" ]; then
+  echo "release already holds response $LIVE_MAX: no build, training, prediction or scenes"
+else
+  bin/py --heavy dataset/build.py
+  if [ "${1:-}" = "--train" ] || [ "$(date +%u)" = 7 ] || [ ! -f "$DATA/recs/model/ranker.txt" ]; then
+    bin/py --heavy local/recs.py train
+  fi
+  bin/py --heavy local/recs.py predict
+  # The scenes (spec 016): the person's scene scores for Your scenes, names for the reports, and the graph's layer.
+  bin/py --heavy research/lead/scenes/scenes.py person
 fi
-bin/py --heavy local/recs.py predict
-# The scenes (spec 016): the person's scene scores for Your scenes, names for the reports, and the graph's layer.
-bin/py --heavy research/lead/scenes/scenes.py person
 python3 -I research/lead/scenes/names.py
-[ -f "$DATA/graph/graph.json" ] && bin/py graph/scenes_layer.py || echo "no graph yet: scenes layer skipped"
+# `a && b || c` ran c when b failed too, so this read "no graph yet" every night from 2026-11-01 while the job died.
+if [ -f "$DATA/graph/graph.json" ]; then bin/py --heavy graph/scenes_layer.py || echo "scenes layer failed: exit $?"; else echo "no graph yet: scenes layer skipped"; fi
 # Older snapshots: each is a prefix of the live database (responses only grow), checked before it goes.
 NEWEST="$(ls -t "$DATA"/snapshots/crawl-*.db | head -1)"
 for s in "$DATA"/snapshots/crawl-*.db; do
