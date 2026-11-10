@@ -10,6 +10,7 @@ import { spawn } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
 import { Queue, readBody } from "./queue.mjs";
 import { RateController } from "./rate.mjs";
+import { snapshot } from "./snapshot.mjs";
 
 const ML = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DATA = path.join(ML, "data");
@@ -142,7 +143,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "POST" && p === "/api/snapshot") {
       // A copy the agents analyse (in Docker or not) while the crawl keeps writing the live file.
       const file = path.join(DATA, "snapshots", `crawl-${new Date(now).toISOString().replace(/[-:]/g, "").slice(0, 15)}.db`);
-      db.exec(`vacuum into '${file.replace(/'/g, "''")}'`);
+      snapshot(db, path.join(DATA, "crawl.db"), file);
       return send(res, 200, { path: path.relative(ML, file) });
     }
     if (req.method === "POST" && p === "/api/agents") {
