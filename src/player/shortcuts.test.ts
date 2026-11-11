@@ -72,7 +72,7 @@ describe("keyboard shortcuts on the page (2026-09-09)", () => {
     const e = press(document.body, "`", { code: "Backquote" });
     expect(commands).toEqual([{ command: "playTrack", trackId: 11 }]); expect(e.defaultPrevented).toBe(true);
     press(document.body, "`", { code: "Backquote", repeat: true }); press(document.body, "`", { code: "Backquote", ctrlKey: true });
-    v = view({ current: { ...view().current!, tracks: [t(10, 1, false)] } });
+    v = view({ current: { ...view().current!, releaseType: "a", tracks: [t(10, 1, false)] } });
     expect(press(document.body, "`", { code: "Backquote" }).defaultPrevented).toBe(false);
     expect(commands).toHaveLength(1);
   });
@@ -102,6 +102,18 @@ describe("keyboard shortcuts on the page (2026-09-09)", () => {
     press(document.body, "ArrowRight", { ctrlKey: true });
     press(document.body, "ArrowRight", { metaKey: true });
     expect(commands).toEqual([]);
+  });
+  it("2026-11-11: ` on a single track (a wishlisted track) plays its album from the first track there, once the album is loaded; before, nothing", () => {
+    const t = (id: number, num: number) => ({ trackId: id, albumId: 2, bandId: 3, title: "T", artist: "A", artId: 4, duration: 100, num });
+    const single = { ...view().current!, storyKey: "t13", trackId: 13, releaseType: "t" as const, tracks: [t(13, 3)] };
+    v = view({ current: single });
+    let album: PlayerView["current"] = null; const playIn: number[] = [];
+    stop(); stop = startShortcuts(document, { view: () => v, command: (c) => commands.push(c), bindings: () => bindings, album: () => album, playIn: (id) => playIn.push(id) });
+    expect(press(document.body, "`", { code: "Backquote" }).defaultPrevented).toBe(true);
+    expect(playIn).toEqual([]); expect(commands).toEqual([]);
+    album = { ...single, storyKey: "t13", tracks: [t(11, 1), t(12, 2), t(13, 3)] };
+    press(document.body, "`", { code: "Backquote" });
+    expect(playIn).toEqual([11]); expect(commands).toEqual([]);
   });
   it("019: leaves typing alone inside our own closed roots, where a document listener sees only the host", () => {
     const host = document.createElement("div"); document.body.append(host);

@@ -3,7 +3,8 @@
 // person types, and consuming the key only when it did something. The bindings are the
 // person's (the options page); a held key repeats a seek but not the transport. < > seek 20 s and
 // ` plays the playing album from its start (fixed keys); the digits seek to tenths of the track (2026-11-11).
-import type { PlayerCommand, PlayerView } from "../messages";
+import type { Current, PlayerCommand, PlayerView } from "../messages";
+import { albumOf } from "./PlayerView";
 import { ACTIONS, getShortcuts, onShortcutsChanged, type ShortcutAction, type Shortcuts } from "../storage/shortcuts";
 import { describeKey } from "./keys";
 
@@ -12,6 +13,9 @@ export interface ShortcutsDeps {
   command(c: PlayerCommand): void;
   /** Tests inject the bindings; the wirings let the listener read the store and follow it. */
   bindings?: () => Shortcuts;
+  /** A single track's album once the page has loaded it, and a press inside it (the bar's own album drawer pair). */
+  album?: (c: Current) => Current | null;
+  playIn?: (trackId: number) => void;
 }
 
 const SEEK_SECONDS = 15;
@@ -90,9 +94,14 @@ export function startShortcuts(doc: Document, deps: ShortcutsDeps): () => void {
       if (scrub !== undefined && !e.ctrlKey && !e.altKey && !e.metaKey) { consume(); deps.command({ command: "seek", position: Math.max(0, Math.min(v.duration || 0, v.position + scrub)) }); return; }
       // ` restarts the album: its first track with audio, the run carrying on from there (2026-11-11).
       if ((e.key === "`" || e.code === "Backquote") && !e.ctrlKey && !e.altKey && !e.metaKey) {
-        const first = v.current.tracks.find((t) => t.streamable !== false);
+        // A single track (a wishlisted one) plays in its album, as a press in the album drawer does; not yet loaded, nothing.
+        const a = albumOf(v.current, deps.album?.(v.current) ?? null);
+        if (!a.known) { consume(); return; }
+        const first = a.release.tracks.find((t) => t.streamable !== false);
         if (!first) return;
-        consume(); if (!e.repeat) deps.command({ command: "playTrack", trackId: first.trackId }); return;
+        consume(); if (e.repeat) return;
+        if (a.own) deps.command({ command: "playTrack", trackId: first.trackId }); else deps.playIn?.(first.trackId);
+        return;
       }
       if (!key) return;
       let cmd: PlayerCommand | null = null;

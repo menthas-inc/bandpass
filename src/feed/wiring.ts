@@ -261,7 +261,7 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
   };
   client.start();
   cleanups.push(() => { client.stop(); bar?.unmount(); bar = null; });
-  cleanups.push(startShortcuts(doc, { view: () => view, command: (c) => client.command(c) }));
+  cleanups.push(startShortcuts(doc, { view: () => view, command: (c) => client.command(c), album: (c) => client.albumOf(c), playIn: (id) => { const c = view?.current; if (c) void client.playIn(c, id); } }));
   if (list0) {
     cleanups.push(interceptPlay(list0, (card) => { bar?.restoreDrawer(); pauseHostAudio(doc); void client.play(card, undefined, { expand: true, featured: true, origin: FEED_ORIGIN }); }));
   }
