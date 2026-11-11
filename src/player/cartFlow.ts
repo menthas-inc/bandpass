@@ -6,6 +6,7 @@ import { noteAction } from "../recommend/metrics";
 import * as z from "zod/mini";
 import { browser } from "wxt/browser";
 import { addToCart, type CartItem } from "../host/cart";
+import { cartCount } from "../host/menubar";
 
 export const CART_KEY = (fanId: number) => `cart:${fanId}`;
 const SESSION_KEY = "session";
@@ -42,7 +43,10 @@ export class CartFlow {
   private sleep: (ms: number) => Promise<void>;
   /** The next time this instance may post; shared across every key (review MEDIUM 1). */
   private nextPostAt = 0;
+  /** Bandcamp's menubar count, moved on each add of ours (2026-11-11). */
+  private menubar: ReturnType<typeof cartCount> | null;
   constructor(private d: CartFlowDeps) {
+    this.menubar = d.doc ? cartCount(d.doc) : null;
     this.now = d.now ?? Date.now;
     this.sleep = d.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
     this.record = this.empty("");
@@ -103,6 +107,7 @@ export class CartFlow {
       debug(`add ${item.itemType}: ${r.ok ? "ok" : `failed (${r.failure.kind})`}`);
       if (r.ok) {
         result = { ok: true };
+        this.menubar?.added();
         // 012: a cart add, for the per-algorithm metrics.
         await noteAction(this.d.fanId, key, "cart", this.now());
         await this.reread();
