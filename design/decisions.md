@@ -5,6 +5,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 ## Format
 
 ```markdown
+### 2026-11-11 · ` plays the album from the start; the digits seek again
+**Surface:** Options page, the keyboard shortcuts block
+**Was:** "1 to 9 play that track of the playing album".
+**Is:** "0 to 9 seek to 0 % to 90 % of the track" again, and a fixed row "Play the album from its first track" with the ` key.
+**Why:** The person, 2026-11-11: one key to queue the whole album beats picking a track by number.
+**Design system impact:** none.
+
 ### 2026-09-07 · Per-story controls sit in the actions row, not the footer
 **Surface:** Host page (feed)
 **Was:** Sketch placed them in the tag footer.

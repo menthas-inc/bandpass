@@ -1,8 +1,8 @@
 // Keyboard shortcuts on any page where the player is (2026-09-09): one keydown listener
 // in the capture phase, acting only while Bandpass has a current track, never while the
 // person types, and consuming the key only when it did something. The bindings are the
-// person's (the options page); a held key repeats a seek but not the transport. Since
-// 2026-11-10 the digits play that track of the playing album and < > seek 20 s (fixed keys).
+// person's (the options page); a held key repeats a seek but not the transport. < > seek 20 s and
+// ` plays the playing album from its start (fixed keys); the digits seek to tenths of the track (2026-11-11).
 import type { PlayerCommand, PlayerView } from "../messages";
 import { ACTIONS, getShortcuts, onShortcutsChanged, type ShortcutAction, type Shortcuts } from "../storage/shortcuts";
 import { describeKey } from "./keys";
@@ -85,13 +85,19 @@ export function startShortcuts(doc: Document, deps: ShortcutsDeps): () => void {
       const consume = () => { e.preventDefault(); e.stopPropagation(); };
       const scrub = SCRUB[e.key] ?? SCRUB_KEYS[e.code];
       if (scrub !== undefined && !e.ctrlKey && !e.altKey && !e.metaKey) { consume(); deps.command({ command: "seek", position: Math.max(0, Math.min(v.duration || 0, v.position + scrub)) }); return; }
+      // ` restarts the album: its first track with audio, the run carrying on from there (2026-11-11).
+      if ((e.key === "`" || e.code === "Backquote") && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        const first = v.current.tracks.find((t) => t.streamable !== false);
+        if (!first) return;
+        consume(); if (!e.repeat) deps.command({ command: "playTrack", trackId: first.trackId }); return;
+      }
       const key = describeKey(e);
       if (!key) return;
       let cmd: PlayerCommand | null = null;
       const action = ACTIONS.find((a) => b.keys[a] === key);
       if (action) { if (e.repeat && !REPEATABLE.has(action)) { e.preventDefault(); return; } cmd = commandFor(action, v); }
-      // Every run walks albums now (2026-11-10), so digit n is the playing album's track n; a held digit fires once.
-      else if (b.digitsSeek && /^[1-9]$/.test(key)) { const t = v.current.tracks[Number(key) - 1]; if (e.repeat || !t || t.streamable === false) return; cmd = { command: "playTrack", trackId: t.trackId }; }
+      // Digits are consumed even before the length is known: the fan page switches its own tabs on 1 to 4.
+      else if (b.digitsSeek && /^[0-9]$/.test(key)) { consume(); if (v.duration > 0) deps.command({ command: "seek", position: (v.duration * Number(key)) / 10 }); return; }
       if (!cmd) return;
       consume();
       deps.command(cmd);

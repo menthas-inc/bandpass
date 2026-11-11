@@ -16,10 +16,11 @@ describe("options: the keyboard shortcuts (2026-09-09)", () => {
     expect(screen.getByRole("button", { name: "Play / pause: Space" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Seek forward 15 s: Shift + →" })).toBeTruthy();
     expect((screen.getByRole("switch", { name: "Keyboard shortcuts on" }) as HTMLInputElement).checked).toBe(true);
-    expect((screen.getByRole("checkbox", { name: "1 to 9 play that track of the playing album" }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByRole("checkbox", { name: "0 to 9 seek to 0 % to 90 % of the track" }) as HTMLInputElement).checked).toBe(true);
     expect(parseInt((screen.getByRole("button", { name: "Play / pause: Space" }) as HTMLElement).style.minHeight)).toBeGreaterThanOrEqual(44);
     expect(screen.getByText("Seek back or forward 20 s")).toBeTruthy(); // < and >, fixed keys (2026-11-10)
     expect(screen.getByText("< >")).toBeTruthy();
+    expect(screen.getByText("Play the album from its first track")).toBeTruthy(); // `, fixed (2026-11-11)
   });
   it("rebinds an action from a key press, refuses a bare modifier, cancels on Escape, flags a clash", async () => {
     render(<App />);
@@ -46,7 +47,7 @@ describe("options: the keyboard shortcuts (2026-09-09)", () => {
     render(<App />);
     fireEvent.click(await screen.findByRole("switch", { name: "Keyboard shortcuts on" }));
     await waitFor(async () => expect((await getShortcuts()).enabled).toBe(false));
-    fireEvent.click(screen.getByRole("checkbox", { name: "1 to 9 play that track of the playing album" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "0 to 9 seek to 0 % to 90 % of the track" }));
     await waitFor(async () => expect((await getShortcuts()).digitsSeek).toBe(false));
     fireEvent.click(screen.getByRole("button", { name: "Reset to defaults" }));
     await waitFor(async () => expect(await getShortcuts()).toEqual(DEFAULT_SHORTCUTS));

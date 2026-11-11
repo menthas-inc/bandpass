@@ -50,17 +50,27 @@ describe("keyboard shortcuts on the page (2026-09-09)", () => {
     v = view({ position: 5 }); press(document.body, "ArrowLeft", { shiftKey: true });
     expect(commands.at(-1)).toEqual({ command: "seek", position: 0 });
   });
-  it("2026-11-10: digits 1 to 9 play that track of the playing album, drawer open or not; past its end, on a track with no audio, 0, or switched off, the page keeps the key", () => {
-    const t = (id: number, num: number, streamable?: false) => ({ trackId: id, albumId: 2, bandId: 3, title: "T", artist: "A", artId: 4, duration: 100, num, ...(streamable === false ? { streamable } : {}) });
-    v = view({ current: { ...view().current!, tracks: [t(10, 1), t(11, 2, false), t(12, 3)] } });
-    let e = press(document.body, "3");
-    expect(commands).toEqual([{ command: "playTrack", trackId: 12 }]); expect(e.defaultPrevented).toBe(true);
-    for (const k of ["2", "4", "0"]) { e = press(document.body, k); expect(e.defaultPrevented).toBe(false); }
-    press(document.body, "1", { metaKey: true }); press(document.body, "1", { repeat: true });
+  it("2026-11-11: digits 0 to 9 seek to 0 % to 90 % of the track; held too; consumed while a track is current even before its length is known (the fan page's own 1 to 4 switch its tabs); switched off, the page keeps the key", () => {
+    press(document.body, "3"); press(document.body, "0"); press(document.body, "9", { repeat: true });
+    expect(commands).toEqual([{ command: "seek", position: 60 }, { command: "seek", position: 0 }, { command: "seek", position: 180 }]);
+    v = view({ duration: 0 });
+    let e = press(document.body, "2");
+    expect(e.defaultPrevented).toBe(true); expect(commands).toHaveLength(3);
+    press(document.body, "1", { metaKey: true });
     bindings = { ...DEFAULT_SHORTCUTS, digitsSeek: false };
     e = press(document.body, "1");
     expect(e.defaultPrevented).toBe(false);
-    expect(commands).toEqual([{ command: "playTrack", trackId: 12 }]);
+    expect(commands).toHaveLength(3);
+  });
+  it("2026-11-11: ` plays the playing album from its first track with audio; a held key fires once; nothing to play, the page keeps the key", () => {
+    const t = (id: number, num: number, streamable?: false) => ({ trackId: id, albumId: 2, bandId: 3, title: "T", artist: "A", artId: 4, duration: 100, num, ...(streamable === false ? { streamable } : {}) });
+    v = view({ current: { ...view().current!, tracks: [t(10, 1, false), t(11, 2), t(12, 3)] } });
+    const e = press(document.body, "`", { code: "Backquote" });
+    expect(commands).toEqual([{ command: "playTrack", trackId: 11 }]); expect(e.defaultPrevented).toBe(true);
+    press(document.body, "`", { code: "Backquote", repeat: true }); press(document.body, "`", { code: "Backquote", ctrlKey: true });
+    v = view({ current: { ...view().current!, tracks: [t(10, 1, false)] } });
+    expect(press(document.body, "`", { code: "Backquote" }).defaultPrevented).toBe(false);
+    expect(commands).toHaveLength(1);
   });
   it("2026-11-10: < and > seek back and forward 20 seconds, clamped to the track, a held key repeating; never with Ctrl, Alt or Meta", () => {
     const e = press(document.body, "<", { shiftKey: true });
@@ -106,7 +116,7 @@ describe("keyboard shortcuts on the page (2026-09-09)", () => {
     expect(commands).toEqual([]);
     (shadow.getElementById("b") as HTMLButtonElement).blur();
     press(host, "3");
-    expect(commands).toEqual([{ command: "playTrack", trackId: 13 }]);
+    expect(commands).toEqual([{ command: "seek", position: 60 }]);
   });
   it("leaves a focused slider alone (the bar's scrubber and volume take the arrows themselves)", () => {
     document.body.innerHTML += '<div id="s" role="slider" tabindex="0"></div>';

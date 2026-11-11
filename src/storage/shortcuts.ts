@@ -5,7 +5,7 @@ import { browser } from "wxt/browser";
 
 export const ACTIONS = ["toggle", "nextTrack", "prevTrack", "nextRelease", "prevRelease", "seekForward", "seekBack"] as const;
 export type ShortcutAction = (typeof ACTIONS)[number];
-/** `digitsSeek` is the digits switch; the name is kept for stored settings, though since 2026-11-10 the digits play a drawer row. */
+/** `digitsSeek` is the digits switch; the name is kept for stored settings, the digits seek to tenths of the track (back from album tracks, 2026-11-11). */
 export interface Shortcuts { enabled: boolean; digitsSeek: boolean; keys: Record<ShortcutAction, string> }
 
 export const DEFAULT_SHORTCUTS: Shortcuts = {
