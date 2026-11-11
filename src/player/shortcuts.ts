@@ -1,5 +1,5 @@
 // Keyboard shortcuts on any page where the player is (2026-09-09): one keydown listener
-// in the capture phase, acting only while Bandpass has a current track, never while the
+// in the capture phase, acting only while Bandpass has a current track (the digits always, 2026-11-11), never while the
 // person types, and consuming the key only when it did something. The bindings are the
 // person's (the options page); a held key repeats a seek but not the transport. < > seek 20 s and
 // ` plays the playing album from its start (fixed keys); the digits seek to tenths of the track (2026-11-11).
@@ -80,9 +80,12 @@ export function startShortcuts(doc: Document, deps: ShortcutsDeps): () => void {
     try {
       const b = bindings();
       if (!b || !b.enabled || e.isComposing || typing(e) || ownedByControl(e)) return;
-      const v = deps.view();
-      if (!v?.current) return;
       const consume = () => { e.preventDefault(); e.stopPropagation(); };
+      const v = deps.view();
+      // The digits are ours whenever they are on, playing or not: the fan page switches its grid tabs on 1 to 4 (2026-11-11).
+      const key = describeKey(e);
+      if (b.digitsSeek && key && /^[0-9]$/.test(key) && !ACTIONS.some((a) => b.keys[a] === key)) { consume(); if (v?.current && v.duration > 0) deps.command({ command: "seek", position: (v.duration * Number(key)) / 10 }); return; }
+      if (!v?.current) return;
       const scrub = SCRUB[e.key] ?? SCRUB_KEYS[e.code];
       if (scrub !== undefined && !e.ctrlKey && !e.altKey && !e.metaKey) { consume(); deps.command({ command: "seek", position: Math.max(0, Math.min(v.duration || 0, v.position + scrub)) }); return; }
       // ` restarts the album: its first track with audio, the run carrying on from there (2026-11-11).
@@ -91,13 +94,10 @@ export function startShortcuts(doc: Document, deps: ShortcutsDeps): () => void {
         if (!first) return;
         consume(); if (!e.repeat) deps.command({ command: "playTrack", trackId: first.trackId }); return;
       }
-      const key = describeKey(e);
       if (!key) return;
       let cmd: PlayerCommand | null = null;
       const action = ACTIONS.find((a) => b.keys[a] === key);
       if (action) { if (e.repeat && !REPEATABLE.has(action)) { e.preventDefault(); return; } cmd = commandFor(action, v); }
-      // Digits are consumed even before the length is known: the fan page switches its own tabs on 1 to 4.
-      else if (b.digitsSeek && /^[0-9]$/.test(key)) { consume(); if (v.duration > 0) deps.command({ command: "seek", position: (v.duration * Number(key)) / 10 }); return; }
       if (!cmd) return;
       consume();
       deps.command(cmd);

@@ -56,6 +56,10 @@ describe("keyboard shortcuts on the page (2026-09-09)", () => {
     v = view({ duration: 0 });
     let e = press(document.body, "2");
     expect(e.defaultPrevented).toBe(true); expect(commands).toHaveLength(3);
+    v = view({ current: null }); // ours with nothing playing too: the fan page's 1 to 4 no longer switch its tabs (2026-11-11)
+    e = press(document.body, "4");
+    expect(e.defaultPrevented).toBe(true); expect(commands).toHaveLength(3);
+    v = view();
     press(document.body, "1", { metaKey: true });
     bindings = { ...DEFAULT_SHORTCUTS, digitsSeek: false };
     e = press(document.body, "1");
