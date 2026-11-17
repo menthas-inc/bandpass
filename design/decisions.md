@@ -5,6 +5,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 ## Format
 
 ```markdown
+### 2026-11-17 · The heard chip has an off state you can press
+**Surface:** The art of the feed's stories and of the Recs and Like cards
+**Was:** The heard chip (headphones with a check, ink on light ochre) drew only on a heard release.
+**Is:** An unheard release shows the bare headphones in muted on paper, the chip's shape and place, as a button named "Mark as heard" with a 44 px hit area (transparent below and right of the 34 px chip). Pressed, the release is marked heard and seen, so the chip lights and "Unheard only" hides it, as a play would. One way: the lit chip stays a mark, not a button. The grids keep the chip for heard releases only.
+**Why:** The person, 2026-11-17: to correct the record when a play was missed and clear those items quickly.
+**Design system impact:** `HeardChip` gains `heard` and `onMark`, `IconHeadphones` gains `check`, `RecCard` gains `onMarkHeard`; to sync to the Claude Design project.
+
 ### 2026-11-17 · More like this on every card
 **Surface:** Every card Bandpass draws for: the feed's stories (their track list), the wishlist, collection and fan pages, discover, a band's grid (the extras' top row, before the track count), and the Recs and Like cards (their actions row, after Not for me)
 **Was:** Like this started only from a pasted link in its tab.

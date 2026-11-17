@@ -297,6 +297,8 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
   const heardListeners = new Set<() => void>();
   const heard = watchHeard(fanId, () => { for (const cb of heardListeners) cb(); });
   cleanups.push(() => heard.stop());
+  // 2026-11-17: the person marks a story heard by hand, to correct the record: the chip lights and "Unheard only" hides it, as a play would.
+  const markHeardByHand = (key: string) => { const at = Math.floor(Date.now() / 1000); void markSeen(fanId, key, at).catch(() => undefined); void markHeard(fanId, [key], at).catch(() => undefined); };
   // Off-screen cards are skipped by the browser, not by us (2026-10-06); the rule goes with the feature.
   containStories(doc, true); cleanups.push(() => containStories(doc, false));
   cleanups.push(startArtMarks(doc, {
@@ -315,6 +317,7 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
     tiles,
     heard: (key) => heard.has(key),
     onHeardChange: (cb) => { heardListeners.add(cb); return () => { heardListeners.delete(cb); }; },
+    markHeard: (card) => markHeardByHand(card.key),
   }));
   // Every story lists its album's tracks (2026-11-10); a row plays the card from that track, as the run's own start.
   cleanups.push(startStoryTracks(doc, {
@@ -410,6 +413,7 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
       collecting: collectProgress, onCollecting: onCollectProgress,
       seen: () => readSeen(fanId), onSeenChanged: (cb) => onSeenChanged(fanId, cb),
       heard: (key) => heard.has(key), onHeardChange: (cb) => { heardListeners.add(cb); return () => { heardListeners.delete(cb); }; },
+      markHeard: markHeardByHand,
     });
     cleanups.push(() => { recommend?.stop(); recommend = null; graphClient.close(); });
     // In the Recommendations tab the same mount, above "Fan Activity", carries that tab's one line in moss (2026-09-10 night).

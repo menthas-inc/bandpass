@@ -49,6 +49,8 @@ export interface ArtMarksDeps {
   onReasonsChange?(cb: () => void): () => void;
   /** 011: the person has heard this story's release (the play-only record); `onHeardChange` fires when the record changes. */
   heard?(key: string): boolean;
+  /** 2026-11-17: with it, an unheard story shows the heard chip's off state, a button that marks the story heard. */
+  markHeard?(card: StoryCard): void;
   onHeardChange?(cb: () => void): () => void;
 }
 
@@ -123,7 +125,7 @@ export function startArtMarks(doc: Document, deps: ArtMarksDeps): () => void {
         "div",
         { style: { display: "flex", alignItems: "flex-start" } },
         m.playing !== undefined ? createElement(NowPlaying, { playing: m.playing, inline: true }) : null,
-        m.heard ? createElement(HeardChip, { inline: true }) : null,
+        createElement(HeardChip, { inline: true, heard: Boolean(m.heard), ...(deps.markHeard ? { onMark: () => { try { deps.markHeard!(card); } catch { /* ours */ } } } : {}) }),
         m.playing === undefined ? createElement(TrackCount, { count: m.trackCount, itemType: card.type === "a" ? "album" : "track", inline: true }) : null,
       ),
     ),
@@ -276,7 +278,7 @@ export function startArtMarks(doc: Document, deps: ArtMarksDeps): () => void {
         const now = deps.playing?.();
         const playing = now && playsCard(now.current, card.key) ? now.playing : undefined;
         const marks: Marks = { trackCount: release && release.trackCount >= 2 ? release.trackCount : undefined, playing, playBox: playing !== undefined ? playBox(card) : undefined, ...(deps.heard?.(card.key) ? { heard: true } : {}) };
-        if (marks.trackCount === undefined && marks.playing === undefined && !marks.heard) unmountKey(card.key + "@" + card.fanId);
+        if (marks.trackCount === undefined && marks.playing === undefined && !marks.heard && !deps.markHeard) unmountKey(card.key + "@" + card.fanId);
         else mountFor(card, marks);
         noteFor(card, supporters, following);
         if (followed) arrangeThumbs(card, followed);

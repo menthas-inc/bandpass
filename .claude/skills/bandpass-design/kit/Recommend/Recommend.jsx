@@ -193,7 +193,7 @@ const NO_CART = 'unpurchasable';
    the host's type, "supported by" on the right with our note (count and reason) and the first supporters' thumbs,
    the host's actions row (buy now, the heart and wishlist, Not for me), the track list under the art where the
    host's tracklist goes once the release lands, and the tags in the footer as the host draws them. */
-export function RecCard({ title, artist, artUrl, itemUrl, artistUrl, avatarUrl, follow, reason, supporters, thumbs, tags, track, askPrice = false, playing = false, paused = false, heard = false, wishlisted = false, wishlistBusy = false, extras, footer, story = 'fans', likeHref, onPlay, onWishlist, onNotForMe }) {
+export function RecCard({ title, artist, artUrl, itemUrl, artistUrl, avatarUrl, follow, reason, supporters, thumbs, tags, track, askPrice = false, playing = false, paused = false, heard = false, wishlisted = false, wishlistBusy = false, extras, footer, story = 'fans', likeHref, onPlay, onWishlist, onNotForMe, onMarkHeard }) {
   /* 010: the story line follows the source. A card only tags back draws no supporters note and no thumbs: no fan is counted. */
   const taste = story === 'taste';
   const titleNode = <div style={{ font: HOST.item, color: HOST.cardText, marginBottom: 2 }}>{title}</div>;
@@ -210,10 +210,10 @@ export function RecCard({ title, artist, artUrl, itemUrl, artistUrl, avatarUrl, 
             <PlayOnArt playing={playing} paused={paused} onPlay={onPlay} />
             {/* The art's top row as on every card surface: the feed's playing chip first while the card is in the player
                 (tweak 2026-10-14), then the heard chip (011). */}
-            {playing || paused || heard ? (
+            {playing || paused || heard || onMarkHeard ? (
               <div style={{ position: 'absolute', top: 0, left: 0, display: 'flex', alignItems: 'flex-start', pointerEvents: 'none' }}>
                 {playing || paused ? <NowPlaying playing={playing} inline /> : null}
-                {heard ? <HeardChip inline /> : null}
+                <HeardChip inline heard={heard} onMark={onMarkHeard} />
               </div>
             ) : null}
           </div>

@@ -138,7 +138,10 @@ describe("startFeedData: the album of a single track (tweak 2026-09-09)", () => 
       const host = first!.art!.querySelector<HTMLElement>(MARKS_HOST_SELECTOR);
       expect(host && markShadow(host)!.querySelector("[aria-label='Heard']")).toBeTruthy();
     });
-    expect(second!.art!.querySelector(MARKS_HOST_SELECTOR)).toBeNull();
+    // Not heard yet: the chip's off state, a button that marks it (2026-11-17).
+    const offHost = second!.art!.querySelector<HTMLElement>(MARKS_HOST_SELECTOR)!;
+    expect(markShadow(offHost)!.querySelector("[aria-label='Heard']")).toBeNull();
+    expect(markShadow(offHost)!.querySelector("button[aria-label='Mark as heard']")).not.toBeNull();
     // Bandcamp's own player on the second story: its row class says what plays (fan_dash.js), its audio ticks.
     second!.li.querySelector(".story-innards")!.classList.add("track_play_hilite", "playing");
     const audio = document.querySelector<HTMLAudioElement>("body > audio") ?? document.body.appendChild(document.createElement("audio"));

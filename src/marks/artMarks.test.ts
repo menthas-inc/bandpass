@@ -138,6 +138,24 @@ describe("art marks (003 AC-12, AC-14)", () => {
     expect(Array.from(hosts).every((h) => markShadow(h)!.querySelector("[aria-label='Heard']"))).toBe(true);
     stop();
   });
+  it("2026-11-17: with markHeard, every story shows the heard chip: a gray Mark as heard button until heard, which marks that story; heard, the chip as before and no button", async () => {
+    const heard = new Set([`a${ids[0]}`]); const marked: string[] = [];
+    let changed: () => void = () => undefined;
+    const stop = startArtMarks(document, { ...deps, heard: (k) => heard.has(k), onHeardChange: (cb) => { changed = cb; return () => undefined; }, markHeard: (card) => { marked.push(card.key); } });
+    await new Promise((r) => setTimeout(r, 0));
+    const hosts = [...document.querySelectorAll<HTMLElement>(MARKS_HOST_SELECTOR)];
+    expect(hosts.length).toBeGreaterThanOrEqual(2);
+    const buttons = hosts.map((h) => markShadow(h)!.querySelector<HTMLButtonElement>("button[aria-label='Mark as heard']")).filter(Boolean);
+    expect(buttons.length).toBe(hosts.length - 1);
+    expect(hosts.filter((h) => markShadow(h)!.querySelector("[aria-label='Heard']")).length).toBe(1);
+    const btn = buttons[0]!;
+    expect(parseInt(btn.style.minHeight)).toBeGreaterThanOrEqual(44); expect(parseInt(btn.style.minWidth)).toBeGreaterThanOrEqual(44);
+    btn.click();
+    expect(marked.length).toBe(1); expect(marked[0]).not.toBe(`a${ids[0]}`);
+    heard.add(marked[0]!); changed(); await new Promise((r) => setTimeout(r, 0));
+    expect([...document.querySelectorAll<HTMLElement>(MARKS_HOST_SELECTOR)].filter((h) => markShadow(h)!.querySelector("[aria-label='Heard']")).length).toBe(2);
+    stop();
+  });
   it("a heard story in the player: the playing chip first, then heard, the two the same height (tweak 2026-10-14)", async () => {
     const key = `t${document.querySelectorAll<HTMLElement>("ol#story-list > li.story > .story-innards")[1]!.dataset.tralbumid}`;
     deps.playing = () => ({ current: { storyKey: key, trackId: 1, albumId: 0 }, playing: true });

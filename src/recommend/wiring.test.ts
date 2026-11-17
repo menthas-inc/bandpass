@@ -85,6 +85,17 @@ describe("startRecommend", () => {
     heardKeys.add("a2"); heardCb?.();
     await waitFor(() => expect(root().querySelectorAll("[aria-label='Heard']").length).toBe(2));
   });
+  it("2026-11-17: an unheard card offers Mark as heard on its art, which marks it; a heard card shows the chip", async () => {
+    heardKeys.add("a1"); const marked: string[] = [];
+    deps.markHeard = (k) => { marked.push(k); };
+    handle = startRecommend(deps);
+    await waitFor(() => expect(text()).toContain("Title 2"));
+    expect(root().querySelectorAll("[aria-label='Heard']").length).toBe(1);
+    const btns = [...root().querySelectorAll<HTMLButtonElement>("button[aria-label='Mark as heard']")];
+    expect(btns.length).toBeGreaterThan(0);
+    btns[0]!.click();
+    expect(marked).toEqual(["a2"]);
+  });
   it("tweak 2026-10-14: a track the person owns inside a recommended album is marked in the card's list, and the playing track is lit", async () => {
     cached.set("a1", { ...cached.get("a1")!, trackCount: 2, tracks: [{ id: 501, title: "One", duration: 100, num: 1 }, { id: 503, title: "Three", duration: 100, num: 2 }] });
     await fakeBrowser.storage.local.set({ "collection:9": { writtenAt: Date.now(), owned: ["t501"], wishlisted: [], following: [], purchasedAt: {} } });

@@ -57,6 +57,9 @@ export interface HeardChipProps {
   /** Static position, for a host that lays the chips out as one row (playing, then heard, then the track count). */
   inline?: boolean;
   corner?: 'top-left' | 'top-right';
+  /** False (2026-11-17): not heard yet; with `onMark`, the bare headphones in muted on paper, a button named "Mark as heard" with a 44 px hit area. Without `onMark`, nothing. Default true. */
+  heard?: boolean;
+  onMark?: () => void;
 }
 /** The person has heard this release (011): the headphones-and-check glyph at 24 px in ink on light ochre, no text, `role="img"` named "Heard",
     inert to the pointer. The left end of the art's top row on every card surface, after the playing chip when there is one; the two share a 34 px min-height. */

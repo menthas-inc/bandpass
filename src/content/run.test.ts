@@ -99,9 +99,11 @@ describe("startBandpass", () => {
     controller = await startBandpass(document, FEED, getURL, { pages: ALL_PAGES });
     for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
     expect(fetchSpy).not.toHaveBeenCalled();
-    expect(document.querySelectorAll(MARKS_HOST_SELECTOR).length).toBe(1);
+    // Every story carries marks since 2026-11-17 (the heard chip's off state, a Mark as heard button).
+    const marks = document.querySelectorAll(MARKS_HOST_SELECTOR).length;
+    expect(marks).toBe(document.querySelectorAll("ol#story-list > li.story").length);
     await setBackground(true); await setBackground(false);
-    expect(document.querySelectorAll(MARKS_HOST_SELECTOR).length).toBe(1);
+    expect(document.querySelectorAll(MARKS_HOST_SELECTOR).length).toBe(marks);
     await setEnabled(false);
     expect(document.querySelectorAll("[data-bandpass]").length).toBe(0);
     expect(hosts()).toBe(0);

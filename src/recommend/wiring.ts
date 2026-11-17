@@ -51,6 +51,8 @@ export interface RecommendDeps {
   /** `origin` (012): the algorithm that listed the run. */
   /** `startTrackId`: a track pressed in the card's list; without it a press on the playing card is play/pause. */
   play(card: StoryCard, source: StoryCard[], origin?: string, startTrackId?: number): Promise<void>;
+  /** 2026-11-17: the person marks a card heard by hand (the heard chip's off state). */
+  markHeard?(key: string): void;
   /** What the Bandpass player plays while it plays (the worker's broadcast view); undefined when paused or empty. */
   playing(): PlayingCard | undefined;
   /** What the player holds, playing or paused (tweak 2026-10-14: a paused card reads paused, as on the feed); `playing` when omitted. */
@@ -328,6 +330,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
       ...(thumbs ? { thumbs } : {}), ...(tags ? { tags } : {}), ...(track ? { track } : {}), ...(rel?.bandImageId ? { avatarUrl: avatarUrl(rel.bandImageId) ?? null } : {}), ...(follow ? { follow } : {}), askPrice: !(settings?.buyAtMinimum ?? true) && !rel?.setPrice,
       playing: isPlaying(r.key), paused, heard: d.heard?.(r.key) ?? false, wishlisted: wishlisted.has(r.key), wishlistBusy: wishBusy.has(r.key),
       likeHref: likeHref(d.doc, { key: r.key, bandId: i.bandId, title: card.title, artist: card.artist }) ?? undefined,
+      ...(d.markHeard ? { onMarkHeard: () => { d.markHeard!(r.key); } } : {}),
       extras,
       onPlay: () => {
         if (!isPlaying(r.key) && !rel) {

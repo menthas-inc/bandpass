@@ -43,6 +43,8 @@ export interface RecCardProps {
   /** Play on the playing card (`playing`) reads Pause and the caller pauses. */
   /** More like this (2026-11-17): the person's feed with Like this seeded by this card, in a new tab; ours in the actions row after Not for me. */
   likeHref?: string;
+  /** 2026-11-17: an unheard card's art offers Mark as heard (the heard chip's off state); pressed, this. */
+  onMarkHeard?: () => void;
   onPlay?: () => void; onWishlist?: (on: boolean) => void; onNotForMe?: () => void;
 }
 /** A person card's sidebar shows the fan's photo when a buyer or follow list carried its id; a blank box otherwise. */

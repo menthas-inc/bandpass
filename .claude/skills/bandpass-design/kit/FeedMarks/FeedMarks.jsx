@@ -173,8 +173,19 @@ export function FollowedNote({ following, label = 'more you follow' }) {
    (the person the same day: twice the size, in Bandpass's colours, to stand out on the art),
    named "Heard". The same chip on every card surface, at the left end of the art's top row: the playing chip before it when the
    card is in the player (2026-10-14, the two the same height), the track count after it; the supporters chip at the right end. Inert to the pointer. */
-export function HeardChip({ inline = false, corner = 'top-left' }) {
+export function HeardChip({ inline = false, corner = 'top-left', heard = true, onMark }) {
   const pos = corner === 'top-right' ? { top: 0, right: 0 } : { top: 0, left: 0 };
+  /* Not heard yet, with somewhere to say so (2026-11-17): the bare headphones in muted on paper, a button that marks the
+     release heard; 44 px of hit area around the 34 px chip, the extra transparent below and to the right. */
+  if (!heard) {
+    if (!onMark) return null;
+    return (
+      <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); onMark(); }} aria-label="Mark as heard" title="Mark as heard"
+        style={{ ...(inline ? { position: 'static' } : { position: 'absolute', zIndex: 1, ...pos }), minWidth: 44, minHeight: 44, margin: 0, padding: 0, border: 0, background: 'transparent', cursor: 'pointer', pointerEvents: 'auto', display: 'flex', alignItems: 'flex-start', justifyContent: 'flex-start' }}>
+        <span style={{ ...chipVisual, ...ochreChip, padding: 5, background: BP.paper, color: BP.muted }}><IconHeadphones size={24} check={false} /></span>
+      </button>
+    );
+  }
   return (
     <div role="img" aria-label="Heard" style={{ ...place(inline, pos), ...ochreChip, padding: 5, background: BP.ochreLight, color: BP.ink, pointerEvents: 'none' }}>
       <IconHeadphones size={24} />
