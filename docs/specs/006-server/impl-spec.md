@@ -1,0 +1,264 @@
+# 006 The server, impl spec
+
+Status: written 2026-11-17 after the gate passed; tech-lead review folded in the same day (what it changed is at the end). The what is in `feature-spec.md`. This closes open item 2 in `docs/tech/decisions.md` (server stack and auth). Nothing is built.
+
+## Shape
+
+One Railway service, one volume, one image.
+
+- **Why one service.** A Railway service has one volume and a volume belongs to one service (checked in Railway's docs, 2026-11-17). The nightly jobs read the archive, so they run in the service that holds it. A separate cron service or a Postgres service would each need the data copied to them.
+- **The process** is `node server/main.mjs`: `node:http` and `node:sqlite`, the way `ml/crawler/server.mjs` is written. No framework, no ORM.
+- **The image** is `ml/docker/Dockerfile` (Python, the ML dependencies) plus Node 22. The nightly jobs are the same Python files the Mac runs today, spawned by the process as children, one at a time.
+- **The volume**, 20 GB at `/data` (about 10 GB used; a manual backup must fit in half the volume; grown when needed):
+  - `archive.db`: the crawl's answers;
+  - `state.db`: fans, tokens, heard, playlists, Not for me, listens, job runs;
+  - `dataset/`, `recs/<fanId>.json`, `scenes/<fanId>.json`: what the nightly writes;
+  - `holdout/`: the two design files `dataset/build.py` reads (`ml/data/holdout/*.csv`, not in git), copied there once by the operator.
+- **Backups** are Railway's schedules on that volume: daily (kept 6 days), weekly (27 days), monthly (89 days). A restore mounts a new volume from the backup in place of the old one, which stays in the project unmounted. Wiping a volume deletes its backups.
+- **Operator commands** run inside the container through `railway ssh`: `node server/admin.mjs add-fan <username> <fanId>`, `replace-token <fanId>`, `delete-fan <fanId>`, `list`, and `check [from to]`, which prints the archive's count and checksum over an id range for the restore drill. There is no admin route.
+
+## Surfaces and tracks
+
+| Track | Slice | What is built |
+| --- | --- | --- |
+| **Server** | A | `server/main.mjs`, `server/archive.mjs`; the Dockerfile; the Railway project, volume and backup schedules |
+| **Mac crawler** | A | `ml/crawler/upload.mjs` (strip, batch, checksum, ledger), a status block on the dashboard |
+| **Server** | B | `server/auth.mjs`, `server/state.mjs`, `server/admin.mjs` |
+| **Background** (extension worker) | B | `src/sync/client.ts`, `src/sync/heard.ts`; the registry change |
+| **Options page** | B | the Sync section in `src/options/App.tsx`, development build only |
+| **Android** | B | `sync/SyncClient.kt`, `sync/HeardSync.kt`, a Sync section on the admin screen |
+| **Server** | C | `server/nightly.mjs` (the clock and the job runner), `ml/service/nightly.sh` made host-neutral |
+| **Mac crawler** | C | the daily listed-fans task |
+| **Background** | C | Local and Your scenes read through `src/sync/client.ts` |
+| **Server, Background, Android** | D | playlists, Not for me, listens |
+| **Mac crawler** | E | body removal, the planner's and graph build's new inputs |
+
+No host-page track: nothing new is drawn on bandcamp.com. No popup track.
+
+## Host page dependencies
+
+| Field | |
+| --- | --- |
+| Pages | None new. The extension's sync runs in the worker; it is woken by a bandcamp.com page load it already receives. |
+| Selectors | None. |
+| Endpoints | No new one. Slice C asks, through the existing research fetcher (`src/host/research.ts`, logged-out profile), for `collection_items` and `wishlist_items` with `fan_id` for each listed fan: the newest page (count 100) once a day, `max_age_s` 86,400, requester `listed`. A continuation is asked only when the oldest item on the new first page is missing from the previous first page for that key. Triggered by the Mac service's daily task, never by a person's press. |
+| Page data | The logged-in fan id, as every per-fan store already reads it. |
+| Rate | Two calls per listed fan per day in the usual case; a full re-read is ⌈items/100⌉ per list, on the crawl's shared queue under its own rate rules (`ml/README.md`). With five listed fans: 10 calls a day against a queue that makes one a second. Off switch: an empty list on the server. |
+| When it breaks | A shape change in `collection_items` is caught where it is today, by the crawl's `trim` and the dataset build's checks. The person sees an older "Last built" date on their list (AC-24). A private, empty or unread collection reads "No list yet." (AC-22); the private envelope is still unobserved (`research/fan/FAN_REFERENCE.md`). |
+
+## Data and sync
+
+### Server schema
+
+`archive.db`
+
+```sql
+create table responses(id integer primary key, endpoint text not null, key text not null, params text not null,
+  fetched_at integer not null, status integer not null, ms integer not null, outcome text not null,
+  requester text, priority integer,          -- from the Mac's jobs row: dataset/build.py reads both
+  body blob not null, sha text not null);    -- body deflated; sha is of the stripped text, not of these bytes
+create index responses_key on responses(key, fetched_at);
+create index responses_endpoint on responses(endpoint, fetched_at);
+```
+
+`state.db`
+
+```sql
+create table fan(fan_id integer primary key, username text not null, token_sha text not null unique, created_at integer not null);
+create table heard(seq integer primary key autoincrement, fan_id integer not null, key text not null, at integer not null, unique(fan_id, key));
+create table job_run(name text not null, started_at integer not null, ms integer, outcome text, primary key(name, started_at));
+-- at process start every row with a null outcome becomes 'crashed', and that job is not run again that day
+-- slice D
+create table negative(seq integer primary key autoincrement, fan_id integer not null, kind text not null, id text not null, removed integer not null default 0, unique(fan_id, kind, id));
+create table playlist(seq integer primary key autoincrement, fan_id integer not null, id text not null, name text not null,
+  created_at integer not null, last_added_at integer not null, rank integer, deleted integer not null default 0, unique(fan_id, id));
+create table playlist_track(seq integer primary key autoincrement, fan_id integer not null, playlist_id text not null, track_id integer not null,
+  fields text not null, position integer not null, added_at integer not null, removed integer not null default 0, unique(fan_id, playlist_id, track_id));
+create table listen(fan_id integer not null, key text not null, at integer not null, seconds integer not null, outcome text not null, origin text, primary key(fan_id, key, at));
+```
+
+`seq` is the server's receive order. Every merge rule that says "later" means a higher `seq`; no device clock decides anything.
+
+### The crawl upload (slice A)
+
+- `ml/crawler/upload.mjs` reads `responses` in id order from the last acknowledged id, 500 rows or 8 MB a batch, each with its job's `requester` and `priority` (the dataset build reads them for the person, the R0 stratum and provenance, `ml/dataset/build.py:215,243-247`; the `jobs` table itself stays on the Mac).
+- **Strip, per row** (`forUpload(endpoint, outcome, text)`): for an `ok` answer only, `trim` again (stable on a trimmed answer, and it covers rows stored before 2026-10-19; on an error answer it would turn the body into an empty list, `queue.mjs:67-70`, so those are left as they are); in `tralbum_details`, delete every `streaming_url` and any value matching a stream address at any depth; in `collection_items` and `wishlist_items`, drop items with `is_private` or `hidden` set. Then a guard over the result: `/stream_redirect|mp3-128|bcbits\.com\/stream/` fails the batch.
+- **It is a removal list, not a keep list**, against the security review's suggestion: a keep list on an archive that the Mac will later let go of loses every field nobody thought to name, for good. `trim` already is the keep list for fan pages and buyer lists.
+- **Checksum.** `sha256` of the stripped UTF-8 text per row; deflate is only how it travels and rests, because its output can differ between zlib versions. The batch checksum is `sha256` of the lines `id:sha`. The server inflates, recomputes both, and answers `{stored, known, maxId, sha}`.
+- **Idempotent.** `insert or ignore` on `id`. A known id with a different `sha` answers 409 and the Mac stops uploading and says so on the dashboard: the Mac's ids are the archive's ids, and a mismatch means two different crawl databases.
+- **The ledger** is its own file, `~/bandpass-research-data/upload.db` (`uploaded(id integer primary key, sha text not null, acked_at integer not null)`). Slice A writes nothing new into `crawl.db`.
+- **Unreachable server:** the upload loop backs off from 30 s to 15 min and the crawl carries on.
+
+### The heard record (slice B)
+
+- **Local shape, extension:** unchanged, `heard:<fanId>` = `{ writtenAt, keys: { [key]: seconds } }`, plus an optional `from: "sync"` on a write that came from the server. **Android:** unchanged, `heard(key, at ms)`.
+- **Wire shape:** `[key, atMs]` pairs, key `^[at]\d{1,16}$`. The extension converts its seconds at the client boundary. One fixture of pairs is read by both clients' tests, so a key format drift between them fails a test.
+- **Push:** every local key whose time is at or after the device's last push time, less five seconds. A mark's time is when it was made, on that device's clock, so this is "what I marked since I last pushed", and re-sending is harmless: the server does `insert or ignore`. No pending list.
+- **Pull:** rows with `seq` above the device's stored `heardSeq`, 5,000 a page. They are written through the heard store's own `add`, with their first-heard time.
+- **Conflict:** none. The record only grows; the result is the union.
+- **Caps:** the device keeps its newest `seenCap` as today. The server keeps everything. A row pulled into a full record and evicted is not pulled again, because the cursor moved.
+- **AC-18:** all four callers of `watchHeard` (`collection/wiring.ts:96`, `discover/wiring.ts:154`, `band/wiring.ts:150`, `feed/wiring.ts:298`) answer a heard change by filtering or rendering again, which would remove a card when a mark arrives from the phone. `onHeardChanged` and `watchHeard` pass `fromSync`, and each of the three grid wirings gets a chip-only refresh for it: light the chip on cards already drawn, filter nothing. This is new code in three files, not a flag.
+- **First heard, on both clients.** The extension keeps the first time (`heardStore.ts:50`); the phone's `@Upsert` keeps the latest (`Db.kt:159`). The phone's write becomes insert-or-ignore so the wire field means one thing.
+- **When:** at worker start, five seconds after a `heard:` storage change, and on a content script's hello when the last sync is older than a minute. No `alarms` permission. On the phone: at the end of `FeedRefreshWorker` and when the app comes to the front, at most once a minute.
+- **Sync state, extension:** `sync:token` and `sync:<fanId>` = `{ heardSeq, pushedAt, syncedAt, error }`. The status line is derived from that record and a count of local keys newer than `pushedAt`. Both join `NEVER_SYNC` as operational keys.
+- **Unreachable server:** marks are written locally as today; the status line counts what waits (BP-7).
+
+### The registry change (slice B, one commit with the code)
+
+`heard:` leaves `NEVER_SYNC` for `MIGRATES`; `heard:seeded:` (a per-device flag) is listed in `NEVER_SYNC` ahead of that prefix. `sync:` joins `NEVER_SYNC`. In slice D, `recommend:negatives:` is listed in `MIGRATES` ahead of the `recommend:` prefix rule, and the listen log's upload is named in the comment on `idb:bandpass-graph` (the store stays never-sync; only its listen rows are sent). `MIGRATES` keeps `settings`, `shortcuts`, `volume` and `selection:` as the list of what may sync, though this spec syncs none of them.
+
+### The lists (slice C)
+
+- `recs/<fanId>.json` is `ml/local/recs.py predict`'s output as today (it already carries `built_at`); `scenes/<fanId>.json` is `scores.json` plus `built_at`.
+- **One release, one person.** A release has exactly one `is_person` fan: `build.py` asserts it and leaves that fan out of the co-purchase pairs and the fan population. That stays, with the operator's fan id passed as `--person` in place of the lookup through `jobs`. `build.py` reads `archive.db` directly with `id <= max(id)` at start (answers are only ever added) and takes `requester` and `priority` from the response row.
+- **Other listed fans** are ordinary graph fans. `predict --fan <id>` and `scenes.py person --fan <id>` score them through the path the ranker's training cases take, which are also graph fans scored as of a time. The task that adds `--fan` starts with a test that a graph fan's features through `predict --fan` equal that fan's training-case features at the same time; if they cannot be made equal, the fan's own rows are dropped from the graph at predict time and the difference is written down. EASE and the graph are built once a night and shared.
+- **No Docker on the server.** `nightly.sh` loses `bin/py`, `caffeinate`, the snapshot call and the pruning of snapshots; the Mac keeps its own copy until slice E.
+- **Client cache.** The worker keeps the last answer of each in the Cache API (`caches.open("bandpass-server")`) and revalidates with `If-None-Match`: the worker never reads or parses the 3.5 MB scene scores at start, only when a page asks for them, and they survive a restart without a download (BP-8). Whether `caches` is usable from this MV3 worker for a request with an `Authorization` header is checked by a spike before slice C; the fallback is IndexedDB. The cache name joins the registry as `cache:bandpass-server`, never-sync.
+- **Validation** is the existing `LocalRecsSchema` and `validScenes`, unchanged.
+
+### Slice D
+
+- **Not for me.** The device keeps a shadow of the last synced set (`sync:negatives:<fanId>`); the difference between the record and the shadow is what it sends as adds and removes, and an empty record over a non-empty shadow is a Clear. The server applies them in receive order.
+- **Playlists.** Room is at version 4 already; version 5 adds `deleted` to `playlist` and `removed` plus `changedAt` to `playlist_track`. `Playlists.delete` and the remove in `toggle` (`Playlists.kt:43,52`) become writes of those marks. A device pushes rows changed since its last push; the server keeps the last received version of each playlist row and each track row, `position` included, so order is last received per track; a `deleted` playlist never comes back. `Playlists.import()` (which merges by name) is not used by sync.
+- **Listens.** The extension sends `listens` rows with an id above its stored watermark; the server's key is `(fan_id, key, at)`. The phone has no listen log today (only `plays`, a count per track), so slice D adds one, written where the heard mark is written.
+
+### Never sent
+
+Cookies, crumbs, stream URLs, page HTML. The walked feed, buyer lists, other fans' collections, the graph, the follow and band stores, the player record, the seen record, impressions and Build logs, the cart. Titles and names outside a playlist's own body.
+
+## Permissions
+
+Development manifest only, both lines in `wxt.config.ts` that carry `http://127.0.0.1:8787` today:
+
+- `host_permissions`: `https://<the Railway domain>/*`, so the worker can call our own API (BP-5 names it).
+- CSP `connect-src`: the same origin.
+
+The store manifest is unchanged; `scripts/check-manifest.mjs` already fails the build if `dist/chrome-mv3` differs from `manifest.expected.json`. Android: `INTERNET` is already held. No other permission.
+
+## Interfaces
+
+All JSON over HTTPS. The server sends no CORS headers at all: the extension's worker does not need them with a host permission, and no web page can read an answer. The token is the only authorisation; Origin is not checked.
+
+| Route | Credential | Slice | |
+| --- | --- | --- | --- |
+| `POST /crawl/responses` | upload key | A | `{rows:[{id, endpoint, key, params, fetched_at, status, ms, outcome, requester, priority, body, sha}]}` → `{stored, known, maxId, sha}` |
+| `GET /crawl/status` | upload key | A | `{maxId, count, jobs:[{name, startedAt, ms, outcome}]}` |
+| `GET /crawl/fans` | upload key | C | `[fanId]`, for the Mac's daily task |
+| `GET /dataset/latest` | upload key | E | the newest release as a tar stream |
+| `GET /me` | fan token | B | `{fanId}`: validates a paste and feeds AC-11 |
+| `POST /sync/heard` | fan token | B | `{since, add:[[key, atMs]]}` → `{seq, add:[[key, atMs]], more}` |
+| `GET /recs`, `GET /scenes` | fan token | C | the fan's file, with `ETag` |
+| `POST /sync/negatives`, `/sync/playlists`, `/sync/listens` | fan token | D | as the schema above |
+
+- **Tokens.** `bp_` and 32 random bytes, base64url. The server stores `sha256(token)` and looks the fan up by it. Sent as `Authorization: Bearer`.
+- **The upload key** is a Railway variable and a line in `~/.config/bandpass/upload.env` (mode 600) on the Mac, read by the crawl service at start. It opens `/crawl/*` and `/dataset/*` only.
+- **Limits.** Body 1 MB on fan routes (8 MB on upload), 5,000 rows, ids positive integers, times within a day of the server's clock for new listens, strings 200 characters, a batch applied in one transaction or refused. Ten failed tokens a minute from one address closes that address for ten minutes; 60 writes a minute per token.
+- **Extension messages.** One new message to the worker from the options page, `sync: { type: "connect", token } | { type: "disconnect" } | { type: "status" }`, schema in `src/messages.ts`. The token crosses that one message and is never broadcast.
+
+## Failure modes
+
+| What | The person sees | The system does |
+| --- | --- | --- |
+| Server down or slow | Status line: "3 changes waiting. Cannot reach the server." Lists read "Last built …, the server did not answer." | Local writes as today; next sync at the next trigger. No retry loop. |
+| Token refused | "Not connected. That token no longer works." | Quiet until the next browser start or a new paste. |
+| Token for another fan | "This token belongs to another Bandcamp account." | No read, no write. |
+| A deploy or an out-of-memory kill during a nightly job | Yesterday's list; the API is down until the container restarts | At start the unfinished run is closed as `crashed` and not run again that day. |
+| Volume full | Uploads refused with 507; the dashboard says so | Sync writes keep working until the last megabytes; the operator grows the volume. |
+| A batch fails the stream guard | Nothing | The upload stops at that id and the dashboard names the endpoint and id (never the body). |
+| An id arrives with a different checksum | Nothing | 409; the upload stops for the operator. |
+
+## Edge cases
+
+- **Two laptops on the dev build, different extension ids.** Nothing depends on the id; each pastes the token.
+- **A device that was off for months.** Its push sends everything since its last push; its pull pages from its old `seq`.
+- **The first sync of a full heard record** sends up to `seenCap` pairs in pages of 5,000.
+- **Logged out of Bandcamp.** No fan id, so nothing syncs and the status line says "Not connected".
+- **The heard record written by two processes at once** can still lose a mark locally (a known limit of the store); the next play marks it again and the push then carries it.
+- **A listed fan the crawl has never read.** No list; AC-22's line.
+- **Railway restarts the container.** State is in SQLite files on the volume in WAL mode; nothing is held in memory but the rate counters.
+
+## Cost
+
+Railway Pro is $20 a month and includes $20 of usage (RAM $10 per GB-month, CPU $20 per vCPU-month, volume $0.15 per GB-month, egress $0.05 per GB; read 2026-11-17).
+
+| | Estimate a month |
+| --- | --- |
+| The process idle (about 150 MB) | $1.50 |
+| Volume, 20 GB, plus incremental backups | $3.50 |
+| Nightly build and predict (16 min, up to 16 GB, 8 vCPU) | $3.50 |
+| Weekly training (1 h 49 min, up to 16 GB, 8 vCPU) | $3.50 |
+| **Usage** | **about $12, inside the included $20** |
+
+These are upper bounds from the Mac's Docker caps, not measurements: only the dataset build's peak is known (4.1 GB). AC-26 replaces this table with one measured night. Whether a volume is billed by size or by use was not confirmed; the table assumes by size.
+
+## Reuse and skips
+
+| Piece | Rung | |
+| --- | --- | --- |
+| HTTP server | already here | `node:http` as in `ml/crawler/server.mjs` |
+| Datastore | already here | `node:sqlite`, two files on the volume. *Not Postgres:* a second service with a second volume and its own backups, for one writer. |
+| ML jobs | already here | `ml/dataset/build.py`, `ml/local/recs.py`, `ml/research/lead/scenes/`, `ml/service/nightly.sh`, with paths and the person made arguments |
+| Image | already here | `ml/docker/Dockerfile` plus Node |
+| Scheduler | platform | a one-minute `setInterval` against the clock and `job_run`. *Not Railway cron:* a cron service cannot mount this volume. |
+| Checksums, tokens, deflate | stdlib | `node:crypto`, `node:zlib` |
+| Backups | platform | Railway's volume schedules |
+| Admin | platform | `railway ssh` and a script. *Not an admin route.* |
+| Client cache for lists | platform | the Cache API with `ETag` |
+| Extension storage | already here | `chrome.storage.local`, the heard store's own `add` |
+| Android HTTP | stdlib | `HttpURLConnection`, as `bandcamp/StreamRedirect` |
+| Android token at rest | platform | an AES-GCM key in the Android Keystore over the DataStore value. *Not `androidx.security:security-crypto`:* deprecated, and a dependency for thirty lines. |
+| Rate limits | new code | two in-memory maps. `shortcut:` they reset on a deploy; move to `state.db` when a second person is listed. |
+
+Left out on purpose: a version field on every route (one operator, two clients shipped together), a checksum route (it is an operator command), per-device keys, an admin page, push, websockets, Postgres, a queue, a second backup, settings sync, a delete-my-data control, a local shared secret on the Mac's own service (it stays bound to `127.0.0.1`, and no route of it returns the upload key), CORS, an ORM, a framework.
+
+## Slice E, sketched only
+
+E is designed when C is running, because what the Mac still reads then decides it. Known today:
+
+- `ml/crawler/queue.mjs:129` reuses a fresh answer by reading its body to follow the next page. With the body gone it would mark a paged read done after page 1. It needs the next cursor kept in its own column, written when the answer lands, and a `length(body) > 0` test.
+- `ml/policies/ring1/run.py` and `ml/graph/extract.py` read bodies from a snapshot to plan the crawl and build the graph. They move to the server's nightly, or read the downloaded release.
+- `ml/crawler/server.mjs`'s job detail and `compact.mjs`'s verify read bodies too.
+- Removing bodies does not shrink the file until it is compacted (30 to 75 minutes).
+- Both the cursor column and the removal write to `crawl.db`. The person is asked before either runs (CLAUDE.md).
+
+## Not verified
+
+- Peak memory of predict, train and scenes (AC-26).
+- That `railway ssh` reaches a running service's volume as assumed, and that backups can be scheduled on the Pro plan from the dashboard without an API.
+- Whether a restore can be rehearsed without replacing the live volume. If not, the drill is: restore, compare `/crawl/check` with the Mac's ledger, keep the restored volume.
+- That the phone's item keys equal the extension's (`a123`, `t456`); the shared fixture is the check.
+- That `dataset/build.py` merges a fresh first page with older deeper pages of the same fan without duplicates.
+- That a listed fan who is not the person is scored the way a training case is (the `--fan` task's first test).
+- That `caches` works in the extension's worker for an authorised request.
+
+## Constitution check
+
+| Principle | |
+| --- | --- |
+| DEV-1 | Five slices; the list under Reuse and skips is what was left out. |
+| DEV-3 | Node's own HTTP and SQLite, the Python that already runs. |
+| QUAL-1, QUAL-3 | Every task in `tasks.md` names its failing test first. AC-26 and AC-32's restore are operator checks with a written result, not unit tests. |
+| QUAL-4 | `docs/usability/006-server.md`, for the options page's Sync section and the chip lighting in place. |
+| SEC-1 | Tokens and the upload key are variables, never in the repo. Every list answer is validated before use; stored answers are data, never evaluated. SQL is parameterised. |
+| SEC-2 | The fan comes from the token's hash on every fan route; no route reads a fan id from a body. |
+| DATA-1 | This section. |
+| BP-1 | Nothing new on the page; a synced mark never moves a card; Disconnect restores today's behaviour. |
+| BP-3 (as amended) | No session material in any body (a test on each client's request builder); the archive is stripped before it leaves and is operator-only. |
+| BP-4 | No new selector or endpoint; the listed-fan reads use the research adapter that exists. |
+| BP-5 | One origin, development manifest only, both lines. |
+| BP-6 | Server logs: route, status, ms, fan id, counts. Client diagnostics: ids and counts. |
+| BP-7 | Local first; pending is a status line. |
+| BP-8 | Sync state in `chrome.storage`, lists in the Cache API, nothing in worker memory. |
+| BP-9 | The Sync section reuses the options page's card rows and 019's field; one `design/decisions.md` entry when it is built. |
+
+## What the tech-lead review changed
+
+- The upload carries each answer's `requester` and `priority`: the dataset build needs them, and adding them after slice A shipped would have changed the wire format.
+- The checksum is over the stripped text, not the deflated bytes.
+- `trim` is re-run on `ok` answers only.
+- A release keeps exactly one person; other listed fans are scored as graph fans, with a test that says whether that matches training.
+- AC-18 needs a chip-only refresh in three wirings; the phone's heard write keeps the first time.
+- Room's next version is 5; playlist order is `position` per track row.
+- The holdout files go on the volume; a crashed job is closed at start.
+- `heard:seeded:` stays never-sync.
+- Cut: the checksum route, the version field, a third sync key, 30 GB of volume.

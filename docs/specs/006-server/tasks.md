@@ -1,0 +1,98 @@
+# 006 The server, tasks
+
+Ordered by slice; each slice ships alone. Every task starts with the test named, run red first (QUAL-3). Server and crawler tests run with `node --test`, extension tests with `pnpm test`, Android with the unit test task. Status: planned 2026-11-17, nothing built.
+
+**Before any slice:** the person creates the Railway project (Pro), and says which Railway domain the service gets. Nothing below creates a paid resource without that.
+
+## Slice A · The crawl mirrored (AC-1 to AC-7)
+
+### Server
+
+- [ ] **A1 · The archive.** Test first, `server/archive.test.mjs`: a batch of three rows stores three and answers their count, `maxId` and batch checksum; the same batch again stores none and answers `known: 3`; a known id with another `sha` answers 409 and stores nothing; a row whose text does not hash to its `sha` refuses the whole batch; `requester` and `priority` are kept. Then `server/archive.mjs` over `node:sqlite`. *(AC-2, AC-4; SEC-1)*
+- [ ] **A2 · The upload route and its key.** Test first, `server/main.test.mjs`: `POST /crawl/responses` without the key is 401, with a fan-shaped token is 401, over 8 MB is 413; no response carries an `Access-Control-Allow-Origin` header; there is no route that deletes or updates an answer (a table-driven test over every registered route and method). Then `server/main.mjs`, `GET /crawl/status`. *(AC-5, AC-7; SEC-2, BP-6)*
+- [ ] **A3 · The image and the service.** `ml/docker/Dockerfile` plus Node 22; a start command; the volume at `/data` (20 GB); `BANDPASS_UPLOAD_KEY` as a Railway variable; daily, weekly and monthly backup schedules switched on. Check: `GET /crawl/status` answers over HTTPS with the key and 401 without. Logs show route, status and ms only. *(AC-7; BP-6)*
+
+### Mac crawler
+
+- [ ] **A4 · `forUpload`.** Tests first, `ml/crawler/upload.test.mjs`, on fixtures cut from the snapshot shapes (ids replaced, no names): a `tralbum_details` answer loses every `streaming_url` and nothing else; a `collection_items` answer loses its `is_private` and `hidden` items and keeps the rest in order; an `ok` answer trimmed twice equals itself trimmed once; a `client` answer is left byte for byte; a body still holding `stream_redirect` throws with the id and endpoint, never the body. *(AC-3; BP-3)*
+- [ ] **A5 · The uploader and its ledger.** Tests first, against a fake server: batches go in id order from the last acknowledged id; a batch is recorded in `upload.db` only when the server's checksum equals the one computed locally; a mismatch records nothing and stops; a 409 stops and sets the dashboard's line; a network error backs off from 30 s to 15 min and the queue's `next()` keeps answering meanwhile; a restart resumes from the ledger. `crawl.db` is opened read-only by the uploader (a test asserts a write through that handle fails). *(AC-2, AC-4, AC-6)*
+- [ ] **A6 · The report and the dashboard block.** Test first: `state()` carries `upload: { ackedId, waiting, lastAckAt, stopped }`. Then `node ml/crawler/upload.mjs report`: answers on the Mac, in the ledger, on the server (`/crawl/status`), and whether they agree. *(AC-6)*
+- [ ] **A7 · The first upload.** Run it; paste the report into this file. Nothing is removed. *(AC-6)*
+
+## Slice B · A token, and heard everywhere (AC-8 to AC-19)
+
+### Server
+
+- [ ] **B1 · Fans and tokens.** Tests first, `server/auth.test.mjs`: `add-fan` prints a token once and stores only its `sha256`; a request with it resolves that fan id; a body naming another `fan_id` is ignored (the route never reads it); `replace-token` makes the old one 401; `delete-fan` removes the fan's heard rows, lists and token and leaves `archive.db` untouched; ten wrong tokens in a minute from one address answer 429 for ten minutes. Then `server/auth.mjs`, `server/admin.mjs`, `GET /me`. *(AC-8, AC-9, AC-10, AC-12; SEC-2)*
+- [ ] **B2 · `POST /sync/heard`.** Tests first: pairs are stored once; the same pair again changes nothing and keeps the first time; `since` returns only rows above it, 5,000 a page with `more`; a key not matching `^[at]\d{1,16}$`, a non-integer time or the 5,001st row refuses the whole body; fan A never reads fan B's rows. *(AC-14, AC-15; SEC-2)*
+
+### Background (extension worker)
+
+- [ ] **B3 · The registry.** Test first, `src/storage/registry.test.ts`: `heard:` is in `MIGRATES`, `heard:seeded:` and `sync:` are never-synced, and the scan still fails for an unlisted key. Then `registry.ts`. Same commit as B4 and B5 (DEV-2). *(AC-15; BP-3 as amended, DEV-2)*
+- [ ] **B4 · `src/sync/client.ts`.** Tests first: with no token it makes no request (fetch spy at zero) for every exported call; with one, the request has `Authorization` and a body whose keys are exactly the named list (a property test over random heard records finds no other key, no URL, no cookie-like string); a 401 sets `error: "refused"` and the next call in the same worker life makes no request; `/me` answering another fan id sets `error: "other-account"` and nothing is pushed or pulled. *(AC-10, AC-11, AC-13, AC-14; BP-3, SEC-1)*
+- [ ] **B5 · `src/sync/heard.ts`.** Tests first, with two in-memory devices and a fake server: marks made on each while apart end as the union on both after one sync each; a second sync sends nothing new and changes nothing; a full record that pulls an older row and evicts it does not pull it again; times cross the wire in ms and land in seconds; a pulled write carries `from: "sync"`; a failed push leaves `pushedAt` where it was. One fixture, `tests/fixtures/heard-pairs.json`, is read here and by the Android test in B9. *(AC-15, AC-16, AC-17)*
+- [ ] **B6 · Triggers.** Tests first: worker start, a `heard:` change (after five seconds, coalesced) and a content-script hello older than a minute each run one sync; nothing runs on a timer; a sync in flight is not started twice. *(AC-17; BP-8)*
+- [ ] **B7 · A mark from elsewhere moves nothing.** Tests first, one per wiring (`collection`, `discover`, `band`): with Unheard only on and a card drawn, a `from: "sync"` change lights that card's chip and the card count is unchanged; a local play still re-applies as today. Then `fromSync` through `onHeardChanged` and `watchHeard`, and the chip-only refresh. The feed's wiring: the chip lights, the list is not re-ranked. *(AC-18; BP-1)*
+
+### Options page
+
+- [ ] **B8 · The Sync section.** Tests first, `src/options/App.test.tsx`: absent when `import.meta.env.DEV` is false; the field is labelled "Paste your token", posts one `sync connect` message and is replaced by the status line on success; each of AC-19's lines renders from its state; Disconnect this device clears `sync:token` and leaves `heard:<fanId>` untouched; the token never appears in the DOM after the paste. Then the section, the `sync` message schema in `src/messages.ts`, and one `design/decisions.md` entry with **Design system impact** (none if 019's field is reused as is). *(AC-9, AC-19; BP-9)*
+- [ ] **B9 · The manifest.** Test first: the development manifest has the server's origin in `host_permissions` and in `connect-src`; `pnpm build` leaves `manifest.expected.json` matching. *(BP-5)*
+
+### Android
+
+- [ ] **B10 · First heard wins.** Test first: marking a key heard twice keeps the first time. Then `@Insert(onConflict = IGNORE)` for `heard`, after checking nothing reads `at` as "last played". *(AC-15)*
+- [ ] **B11 · `SyncClient` and `HeardSync`.** Tests first: the shared fixture's pairs round-trip; no token, no request; a 401 goes quiet until the next app start; union after two devices sync. Token at rest under an Android Keystore AES-GCM key (a test that the stored preference is not the token). Run from the end of `FeedRefreshWorker` and on the app coming to the front, at most once a minute. *(AC-9, AC-13, AC-15, AC-17)*
+- [ ] **B12 · The admin screen's Sync section.** Test first in `ScreensTest`: a `Section("Sync")` above Data with the field, the status line and Disconnect this device, each 48 dp; the same strings as the extension. *(AC-19)*
+
+### Usability
+
+- [ ] **B13 · Live pass:** S1 to S4 of `docs/usability/006-server.md`. *(QUAL-4)*
+
+## Slice C · The lists on the server (AC-20 to AC-26)
+
+- [ ] **C0 · Spike: `caches` in the worker.** A throwaway check in the development build that `caches.open` stores and returns an authorised GET's response across a worker restart. If not, the cache is one IndexedDB store; write the answer here. *(AC-24; BP-8)*
+
+### ML
+
+- [ ] **C1 · `build.py` off the Mac.** Tests first in `ml/dataset/test_dataset.py`: built from a database with `requester` and `priority` on `responses` and no `jobs` table, with `--person`, the tables equal the ones built today from the same answers; the holdout files are read from `DATA/holdout`; a fan with a fresh first page and older deeper pages has each item once. *(AC-20, AC-21)*
+- [ ] **C2 · `predict --fan` and `scenes.py person --fan`.** Test first, in `recs.py --self-check`: a graph fan's features through `predict --fan` at time T equal that fan's training-case features at T. If they cannot, drop the fan's own rows at predict time and record the choice in `impl-spec.md`. The person's own list is unchanged from today's (same ids, same order, on one release). *(AC-20)*
+- [ ] **C3 · `nightly.sh` without Docker.** Paths from `DATA`; no `bin/py`, `caffeinate` or snapshot call; a loop over the fans named on stdin; one list and one scores file per fan, each written to a temporary name and renamed, so a failed night leaves yesterday's. *(AC-20, AC-25)*
+
+### Server
+
+- [ ] **C4 · The clock and the runner.** Tests first, `server/nightly.test.mjs` with a fake clock and a fake spawn: one run a day at the set hour; never two children at once; a non-zero exit is recorded and yesterday's files stay; at start, a run with no outcome becomes `crashed` and that job does not run again that day; Sunday trains. *(AC-20, AC-25)*
+- [ ] **C5 · `GET /recs`, `GET /scenes`, `GET /crawl/fans`.** Tests first: a fan gets only their own file; no file answers 404 with `{ error: "no list yet" }`; `If-None-Match` answers 304; `/crawl/fans` needs the upload key. *(AC-22, AC-23; SEC-2)*
+
+### Mac crawler
+
+- [ ] **C6 · The listed-fans task.** Tests first: once a day it asks `/crawl/fans` and enqueues the first page of `collection_items` and `wishlist_items` per fan with `max_age_s` 86,400 and requester `listed`; a continuation is enqueued only when the new first page's oldest item is missing from the previous first page; an empty list enqueues nothing; with the server down it enqueues nothing and tries again the next day. *(AC-21)*
+
+### Background
+
+- [ ] **C7 · Local and Your scenes from the server.** Tests first: connected, both read the server through `src/sync/client.ts` and never `127.0.0.1`; disconnected, they read the laptop's address as today; an answer failing `LocalRecsSchema` or `validScenes` is dropped with a diagnostic holding ids and counts only; with the server down the kept answer is served with its `built_at`; older than three days, and kept-because-down, give AC-24's two lines; a 404 gives "No list yet." *(AC-22, AC-23, AC-24; BP-6, BP-7)*
+
+### Operating
+
+- [ ] **C8 · One measured night.** Run a full night and a training on the server; write peak memory, run time and the projected bill over the Cost table in `impl-spec.md`; set the project's spending limit. *(AC-26)*
+- [ ] **C9 · Live pass:** S5 of `docs/usability/006-server.md`. *(QUAL-4)*
+
+## Slice D · Playlists, Not for me, listens (AC-27 to AC-31)
+
+- [ ] **D1 · Server: `/sync/negatives`.** Tests first: adds from two devices are both kept; a remove then a later add of the same id leaves it present; a Clear removes what came before it and not what comes after. *(AC-29)*
+- [ ] **D2 · Extension: Not for me.** Tests first: the difference between the record and its shadow is what is sent; an emptied record over a non-empty shadow sends Clear; `recommend:negatives:` is in `MIGRATES` ahead of the `recommend:` rule and the registry test passes. *(AC-29)*
+- [ ] **D3 · Server: `/sync/playlists`.** Tests first, each a named case of AC-27: tracks added on two devices are all kept; a removed track stays removed when the other device never touched it, and returns when it was added again later; a deleted playlist stays deleted against an older rename; the last received name and positions win; a body over the limits is refused whole. *(AC-27; SEC-2)*
+- [ ] **D4 · Android: Room v5 and the marks.** Tests first: the 4 to 5 migration keeps every playlist and track; `delete` and the remove in `toggle` write marks and every existing query still hides them (the present playlist tests stay green); then `PlaylistSync` with the same named cases as D3 against a fake server. *(AC-27)*
+- [ ] **D5 · The extension leaves playlists alone.** Test first: no code path in `src/` requests `/sync/playlists`. *(AC-28)*
+- [ ] **D6 · Listens, sent only.** Tests first: the extension sends rows above its watermark with exactly `key, at, seconds, outcome, origin` and never fetches; the server keeps `(fan, key, at)` once; a row with a time more than a day ahead is refused. Android: a `listen` table written where the heard mark is written, and its push. *(AC-30, AC-31; BP-6)*
+- [ ] **D7 · No names in logs.** Test first: a request carrying a playlist name produces a server log line without it. *(AC-31; BP-6)*
+
+## Slice E · The Mac lets go (AC-32 to AC-35)
+
+Designed when C is running; the tasks below are the known shape, and E0 decides the rest.
+
+- [ ] **E0 · Design check, with the person.** List every reader of `responses.body` on the Mac that is still in use (`queue.mjs:129`, the job detail in `server.mjs`, `compact.mjs`, `policies/ring1/run.py`, `graph/extract.py`) and say for each: moved to the server, reads the downloaded release, or reads a kept column. Update `impl-spec.md`. **Ask the person before any write to `crawl.db`.** *(AC-32)*
+- [ ] **E1 · The restore drill.** Restore the newest backup; `admin.mjs check` over the whole id range equals the Mac's ledger; write the date and the two numbers here. Repeat quarterly. *(AC-32, AC-35)*
+- [ ] **E2 · The cursor is kept.** Tests first in `queue.test.mjs`: a fresh answer with no body and a stored cursor continues a paged read; with neither, the job is asked again, never marked done. *(AC-33)*
+- [ ] **E3 · `GET /dataset/latest` and the download command.** *(AC-35)*
+- [ ] **E4 · The removal command.** Tests first, on a copy: it prints what it will remove and keep and does nothing without `--yes`; it removes only bodies acknowledged more than 30 days ago with a matching checksum; everything else is byte for byte the same; it never runs from a timer until a marker of the first hand run exists. **Run by the person, by hand.** *(AC-33, AC-34)*
