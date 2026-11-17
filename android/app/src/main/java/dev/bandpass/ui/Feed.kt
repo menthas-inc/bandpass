@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -83,6 +84,7 @@ fun FeedScreen(
     s: FeedState, heart: @Composable (FeedEntry.Row) -> Unit, playing: String?, starting: String?,
     onBack: () -> Unit, onRefresh: () -> Unit, onSelect: ((Selection) -> Selection) -> Unit, onRebuild: () -> Unit, onStop: () -> Unit,
     onOpen: (FeedEntry.Row) -> Unit, onPlay: (FeedEntry.Row) -> Unit, onLoad: (FeedRun) -> Unit, onQueue: (FeedEntry.Row) -> Unit = {},
+    onMarkHeard: (FeedEntry.Row) -> Unit = {},
 ) {
     var sheet by rememberSaveable { mutableStateOf(false) }
     // Held above the sheet, so closing it returns to the same place in the list (UX review).
@@ -139,7 +141,7 @@ fun FeedScreen(
             when (e) {
                 is FeedEntry.Gap -> Text("Older stories not loaded · Load", style = t("secondary"), color = Tide.accent,
                     modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = sz("minTouch")).clickable(role = Role.Button) { onLoad(e.run) }.padding(horizontal = 20.dp, vertical = 14.dp))
-                is FeedEntry.Row -> FeedRowView(e, heart, playing == e.item.key, starting == e.item.key, onOpen, onPlay, onQueue)
+                is FeedEntry.Row -> FeedRowView(e, heart, playing == e.item.key, starting == e.item.key, onOpen, onPlay, onQueue, onMarkHeard)
             }
         }
     }
@@ -194,9 +196,12 @@ private fun Chip(name: String, count: Int, on: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun FeedRowView(e: FeedEntry.Row, heart: @Composable (FeedEntry.Row) -> Unit, isPlaying: Boolean, isStarting: Boolean, onOpen: (FeedEntry.Row) -> Unit, onPlay: (FeedEntry.Row) -> Unit, onQueue: (FeedEntry.Row) -> Unit) {
+private fun FeedRowView(e: FeedEntry.Row, heart: @Composable (FeedEntry.Row) -> Unit, isPlaying: Boolean, isStarting: Boolean, onOpen: (FeedEntry.Row) -> Unit, onPlay: (FeedEntry.Row) -> Unit, onQueue: (FeedEntry.Row) -> Unit, onMarkHeard: (FeedEntry.Row) -> Unit = {}) {
     Row(Modifier.fillMaxWidth().playingRow(isPlaying).clickable(role = Role.Button) { onOpen(e) }.padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Art(TrackRef.artUrl(e.item.artId, 16), "artRow", sz("artRow"))
+        Box {
+            Art(TrackRef.artUrl(e.item.artId, 16), "artRow", sz("artRow"))
+            HeardMark(e.heard, e.item.title, { onMarkHeard(e) }, Modifier.align(Alignment.TopStart))
+        }
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
             Text(e.item.title, style = t("rowTitle"), color = if (isPlaying) Tide.accent else Tide.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             // Plain text: a link's 48 dp touch area took presses meant for the row (the person, 2026-11-04).
@@ -218,6 +223,23 @@ private fun FeedRowView(e: FeedEntry.Row, heart: @Composable (FeedEntry.Row) -> 
                 PlayButton(isPlaying, isStarting, e.item.title, { onPlay(e) })
                 if (e.item.type == "a") IconAction(R.drawable.ic_queue, "Add ${e.item.title} to the queue", { onQueue(e) })
             }
+        }
+    }
+}
+
+/**
+ * Whether a row was heard (the person, 2026-11-17), on the art's corner as on the web: heard, the headphones with the check on the
+ * brand's ochre, a mark and not a control; not yet, the bare headphones in muted, a press that marks the row heard. The 48 dp touch
+ * area is centred on the 24 dp chip and reaches into the row's padding, so most of the art still opens the row.
+ */
+@Composable
+private fun HeardMark(heard: Boolean, title: String, onMark: () -> Unit, modifier: Modifier = Modifier) {
+    val chip = 24.dp
+    Box(modifier.offset((chip - sz("minTouch")) / 2, (chip - sz("minTouch")) / 2).size(sz("minTouch"))
+        .then(if (heard) Modifier.semantics { contentDescription = "$title, heard" } else Modifier.clickable(role = Role.Button, onClick = onMark).semantics { contentDescription = "Mark $title as heard" }),
+        contentAlignment = Alignment.Center) {
+        Box(Modifier.size(chip).clip(rad("chip")).background(if (heard) Tide.mark else Tide.baseMid.copy(alpha = 0.72f)), contentAlignment = Alignment.Center) {
+            Icon(painterResource(if (heard) R.drawable.ic_headphones_heard else R.drawable.ic_headphones), contentDescription = null, tint = if (heard) Tide.onAccent else Tide.textMuted, modifier = Modifier.size(16.dp))
         }
     }
 }

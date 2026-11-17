@@ -422,6 +422,8 @@ private fun App() {
                     onOpen = { e -> nav.navigate(dev.bandpass.ui.FeedModel.albumRoute(e.item)) },
                     onPlay = { e -> play(feedRefs(rows.dropWhile { it.key != e.item.key }), "Playing from your feed", e.item.key) },
                     onQueue = { e -> addToQueue(e.item) },
+                    // The person, 2026-11-17: a row marked heard by hand, to correct the record; Unheard only then hides it.
+                    onMarkHeard = { e -> scope.launch { db.play().heard(listOf(dev.bandpass.data.Heard(e.item.key, System.currentTimeMillis()))) } },
                     onLoad = { run -> scope.launch {
                         val fan = fanId() ?: return@launch
                         feedStatus = statusOf(FeedStore(db).load(Bandpass.press(context), fan, run).failure)

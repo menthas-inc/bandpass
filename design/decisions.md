@@ -6,7 +6,7 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 
 ```markdown
 ### 2026-11-17 · The heard chip has an off state you can press
-**Surface:** The art of the feed's stories and of the Recs and Like cards
+**Surface:** The art of the feed's stories and of the Recs and Like cards; on Android, the feed rows' art (the bare headphones in muted on a dark chip; heard, the check on the brand's ochre, `ic_headphones` and `ic_headphones_heard` added to the Tide icons)
 **Was:** The heard chip (headphones with a check, ink on light ochre) drew only on a heard release.
 **Is:** An unheard release shows the bare headphones in muted on paper, the chip's shape and place, as a button named "Mark as heard" with a 44 px hit area (transparent below and right of the 34 px chip). Pressed, the release is marked heard and seen, so the chip lights and "Unheard only" hides it, as a play would. One way: the lit chip stays a mark, not a button. The grids keep the chip for heard releases only.
 **Why:** The person, 2026-11-17: to correct the record when a play was missed and clear those items quickly.

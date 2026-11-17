@@ -104,6 +104,22 @@ class ScreensTest {
         compose.onNodeWithContentDescription("Add Tt2 to the queue").assertDoesNotExist()
     }
 
+    // The person, 2026-11-17: every row says whether it was heard; an unheard one is marked heard by a press, to correct the record.
+    @Test fun anUnheardRowIsMarkedHeardByAPressAndAHeardRowSaysSo() {
+        val view = FeedModel.view(listOf(item("a1", 30), item("a2", 20)), emptyList(), Selection(), Facts(0, heard = setOf("a1")))
+        val marked = mutableListOf<String>()
+        var opened = 0
+        compose.setContent {
+            FeedScreen(FeedState(view, "Updated 3 min ago", Status.Ready, Selection()), heart = {}, playing = null, starting = null,
+                onBack = {}, onRefresh = {}, onSelect = {}, onRebuild = {}, onStop = {}, onOpen = { opened++ }, onPlay = {}, onLoad = {}, onMarkHeard = { marked += it.item.key })
+        }
+        compose.onNodeWithContentDescription("Ta1, heard").assertExists()
+        compose.onNodeWithContentDescription("Mark Ta1 as heard").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Mark Ta2 as heard").performClick()
+        assertEquals(listOf("a2"), marked)
+        assertEquals(0, opened)
+    }
+
     @Test fun aTrackOnAnAlbumOpensTheAlbumWithTheTrackHighlighted() {
         assertEquals("album/a/9/7?track=5", FeedModel.albumRoute(item("t5", 30).copy(albumId = 9)))
         assertEquals("album/t/5/7?track=0", FeedModel.albumRoute(item("t5", 30)))
