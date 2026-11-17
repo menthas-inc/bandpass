@@ -36,7 +36,7 @@ vi.setConfig({ testTimeout: 20_000 });
 
 describe("startRecommend", () => {
   let deps: RecommendDeps; let handle: RecommendHandle | null; let states: Array<(s: { type: "generateState"; state: "running" | "done" | "failed" | "cancelled"; progress?: { done: number; of: number } }) => void>;
-  const plays: Array<[StoryCard, StoryCard[], string | undefined]> = []; const follows: unknown[] = []; const wishes: unknown[] = []; const announced: string[] = []; const generated: unknown[] = []; let sentinelCb: (() => void) | null = null;
+  const plays: Array<[StoryCard, StoryCard[], string | undefined, (number | undefined)?]> = []; const follows: unknown[] = []; const wishes: unknown[] = []; const announced: string[] = []; const generated: unknown[] = []; let sentinelCb: (() => void) | null = null;
   // The player's broadcast view, as the feed wiring hands it over: the key while it plays, and a change notice.
   let playingKey: string | undefined; let playingTrack = 0; let pauses = 0; const playingListeners = new Set<() => void>();
   const followed: Array<[number, boolean]> = []; const bandFollows = new Map<number, boolean>();
@@ -52,7 +52,7 @@ describe("startRecommend", () => {
     await fakeBrowser.storage.local.set({ settings: settings(), "recommend:result:9": result(), "recommend:ui:9": { tab: "recs", unheard: false, purchasable: false, albumsOnly: false }, "collection:9": { writtenAt: Date.now(), owned: [], wishlisted: ["a2"], following: [2_000_003], purchasedAt: {} }, "seen:9": { writtenAt: NOW, keys: { a3: 1 } } });
     deps = {
       doc: document, fanId: 9, getURL: (p) => p, now: () => NOW,
-      play: async (card, source, origin) => { plays.push([card, source, origin]); }, playing: () => (playingKey ? { storyKey: playingKey, trackId: playingTrack, albumId: 0 } : undefined), pause: () => { pauses++; },
+      play: async (card, source, origin, startTrackId) => { plays.push([card, source, origin, startTrackId]); }, playing: () => (playingKey ? { storyKey: playingKey, trackId: playingTrack, albumId: 0 } : undefined), pause: () => { pauses++; },
       onPlayingChange: (cb) => { playingListeners.add(cb); return () => { playingListeners.delete(cb); }; },
       bandFollowed: (id) => bandFollows.get(id) ?? false, followBand: async (id, on) => { followed.push([id, on]); bandFollows.set(id, on); return on; },
       enqueueCollectors: async (c) => { collectorsAsked.push(c); }, thumbsOf: (k) => thumbs.get(k), onThumbsChanged: (cb) => { thumbListeners.add(cb); return () => { thumbListeners.delete(cb); }; },
@@ -93,6 +93,15 @@ describe("startRecommend", () => {
     handle = startRecommend(deps);
     await waitFor(() => expect(root().querySelector("[aria-label='1. One, 1:40, you own this']")).not.toBeNull());
     expect(root().querySelector("[aria-label='2. Three, 1:40']")!.getAttribute("aria-current")).toBe("true");
+  });
+  it("bug 2026-11-17: a track pressed in a playing album card plays that track, not play/pause on the card", async () => {
+    cached.set("a1", { ...cached.get("a1")!, trackCount: 2, tracks: [{ id: 501, title: "One", duration: 100, num: 1 }, { id: 503, title: "Three", duration: 100, num: 2 }] });
+    playingKey = "a1"; playingTrack = 501;
+    handle = startRecommend(deps);
+    await waitFor(() => expect(root().querySelector("[aria-label='2. Three, 1:40']")).not.toBeNull());
+    (root().querySelector("[aria-label='2. Three, 1:40']") as HTMLElement).click();
+    await waitFor(() => expect(plays.length).toBe(1));
+    expect(plays[0]![3]).toBe(503);
   });
   it("tweak 2026-10-14: the card in the player but paused reads paused on its art, and its press resumes through play", async () => {
     deps.current = () => ({ storyKey: "a1", trackId: 501, albumId: 1 });

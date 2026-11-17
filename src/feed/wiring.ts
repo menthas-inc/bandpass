@@ -376,7 +376,7 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
     recommend = startRecommend({
       doc, fanId, getURL,
       // The run keeps every shown recommendation, loaded or not; each plays from its first track (2026-09-10 night).
-      play: (card, source, origin) => client.play(card, source, { expand: true, featured: true, anyTrack: true, ...(origin ? { origin } : {}) }), playing: () => (view?.current && view.playing ? view.current : undefined), current: () => view?.current ?? undefined, releaseUrl: (key) => client.releaseUrl(key),
+      play: (card, source, origin, startTrackId) => client.play(card, source, { expand: true, featured: true, anyTrack: true, ...(origin ? { origin } : {}), ...(startTrackId ? { startTrackId } : {}) }), playing: () => (view?.current && view.playing ? view.current : undefined), current: () => view?.current ?? undefined, releaseUrl: (key) => client.releaseUrl(key),
       pause: () => client.command({ command: "pause" }),
       onPlayingChange: (cb) => { viewListeners.add(cb); return () => { viewListeners.delete(cb); }; },
       getRelease: (key) => getRelease(key), onReleasesChanged: (cb) => onReleasesChanged(cb),
