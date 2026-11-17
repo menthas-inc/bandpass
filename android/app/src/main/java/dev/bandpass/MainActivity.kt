@@ -273,6 +273,19 @@ private fun App() {
         c.prepare(); c.play()
     }
     fun play(refs: List<TrackRef>, source: String, startKey: String) { playAllJob?.cancel(); startQueue(refs, source, startKey) }
+    // A press inside an album goes into the queue after the playing item; the list it came from carries on after it (2026-11-17).
+    fun playInQueue(refs: List<TrackRef>, source: String, startKey: String) {
+        val c = controller ?: return
+        if (refs.isEmpty()) return
+        if (c.mediaItemCount == 0) { play(refs, source, startKey); return }
+        val queue = (0 until c.mediaItemCount).mapNotNull { PlaybackService.refOf(c.getMediaItemAt(it)) }
+        if (queue.size != c.mediaItemCount) { play(refs, source, startKey); return }
+        playAllJob?.cancel()
+        val (next, start) = Tracks.insertAlbum(queue, c.currentMediaItemIndex, refs)
+        starting = startKey
+        c.setMediaItems(next.map(PlaybackService::itemOf), start, 0)
+        c.prepare(); c.play()
+    }
 
     // The system's share sheet with the item's page; the link is read for this press and not kept.
     fun share(ref: TrackRef) { scope.launch {
@@ -524,8 +537,8 @@ private fun App() {
                     albumHeart = { if (r != null) WithShare("${r.title}, album", { share(TrackRef(band, r.type, r.id, 0, r.title, r.artist, lead = true)) }) { heartOf(r.key, r.type, r.id, band, "${r.title}, album")() } },
                     trackHeart = { tid, name -> WithShare(name, { r?.let { rel -> share(TrackRef(band, rel.type, rel.id, tid, name.removeSuffix(", track"), rel.artist)) } }) { heartOf("t$tid", "t", tid, band, name)() } },
                     onBack = { nav.popBackStack() },
-                    onPlayAll = { r?.let { play(refs(it), "Playing ${it.title}", "track${it.tracks.firstOrNull()?.id}") } },
-                    onPlayTrack = { tid -> r?.let { rel -> play(refs(rel).dropWhile { it.trackId != tid }, "Playing ${rel.title}", "track$tid") } },
+                    onPlayAll = { r?.let { playInQueue(refs(it), "Playing ${it.title}", "track${it.tracks.firstOrNull()?.id}") } },
+                    onPlayTrack = { tid -> r?.let { rel -> playInQueue(refs(rel).dropWhile { it.trackId != tid }, "Playing ${rel.title}", "track$tid") } },
                     onRetry = { scope.launch { load() } },
                     onArtist = { r?.let { nav.navigate("band/${it.bandId.takeIf { b -> b > 0 } ?: band}") } },
                     onAddAlbum = { r?.let { rel -> refs(rel).takeIf { it.isNotEmpty() }?.let { adding = rel.title to it } } },

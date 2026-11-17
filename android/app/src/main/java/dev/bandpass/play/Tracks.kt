@@ -68,6 +68,19 @@ object Tracks {
     fun queueAt(queue: List<TrackRef>, current: Int): Int =
         (current + 1 until queue.size).firstOrNull { !queue[it].queued } ?: queue.size
 
+    /**
+     * A press inside an album (the person, 2026-11-17): its tracks go right after the playing item and the rest of the queue stays,
+     * so the list it came from carries on after the album. An earlier press in the same album is taken out first, played or not;
+     * a list's own row for the album (a lead) stays. Answers the new queue and where the press starts.
+     */
+    fun insertAlbum(queue: List<TrackRef>, current: Int, refs: List<TrackRef>): Pair<List<TrackRef>, Int> {
+        if (current !in queue.indices || refs.isEmpty()) return refs to 0
+        val key = refs.first().releaseKey
+        fun earlier(r: TrackRef) = r.releaseKey == key && !r.lead
+        val before = queue.take(current).filterNot(::earlier) + listOfNotNull(queue[current].takeUnless(::earlier))
+        return before + refs + queue.drop(current + 1).filterNot(::earlier) to before.size
+    }
+
     /** A track on an album opens the album: Bandcamp's details for the track alone hold just that track. A single stays as it is. */
     suspend fun wholeOf(db: Db, call: Call, rel: Release, bandId: Long): Release {
         if (rel.type != "t" || rel.albumId <= 0) return rel

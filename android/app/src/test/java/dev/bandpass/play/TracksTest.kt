@@ -36,6 +36,28 @@ class TracksTest {
         assertEquals(2, Tracks.queueAt(listOf(added, plain, plain), 1))
     }
 
+    // The person, 2026-11-17: a track pressed in an album goes into the queue, and the list it came from carries on after it.
+    private fun lead(album: Long) = TrackRef(7, "a", album, album * 10, lead = true)
+    private fun album(album: Long, vararg tracks: Long) = tracks.map { TrackRef(7, "a", album, it) }
+
+    @Test fun anAlbumPressGoesAfterThePlayingItemAndTheRestOfTheListStays() {
+        val feed = listOf(lead(1), lead(2), lead(3))
+        val (q, start) = Tracks.insertAlbum(feed, 1, album(2, 22, 23, 24))
+        assertEquals(listOf(lead(1), lead(2)) + album(2, 22, 23, 24) + lead(3), q)
+        assertEquals(2, start)
+    }
+
+    @Test fun aSecondPressInTheSameAlbumReplacesTheFirstWithoutDuplicates() {
+        val once = Tracks.insertAlbum(listOf(lead(1), lead(2), lead(3)), 1, album(2, 22, 23, 24)).first
+        val (q, start) = Tracks.insertAlbum(once, 3, album(2, 21, 22, 23, 24)) // playing 23, pressed track 1
+        assertEquals(listOf(lead(1), lead(2)) + album(2, 21, 22, 23, 24) + lead(3), q)
+        assertEquals(2, start)
+    }
+
+    @Test fun withNothingQueuedTheAlbumIsTheQueue() {
+        assertEquals(album(2, 22, 23) to 0, Tracks.insertAlbum(emptyList(), -1, album(2, 22, 23)))
+    }
+
     // The person, 2026-11-03: share what is playing.
     private val pages = dev.bandpass.bandcamp.Pages("https://artist.bandcamp.com/album/the-album", mapOf(5L to "https://artist.bandcamp.com/track/song"))
 

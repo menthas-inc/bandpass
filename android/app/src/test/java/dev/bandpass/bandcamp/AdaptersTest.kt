@@ -260,7 +260,7 @@ class AdaptersTest {
     @Test fun searchKeepsBandsLabelsAlbumsAndTracksAndDropsFans() {
         val fx = json("search-autocomplete.json")
         val hits = ok(Search.parse(fx["ok"].toString()))
-        assertEquals(listOf(Search.Kind.Label, Search.Kind.Artist, Search.Kind.Album, Search.Kind.Track, Search.Kind.Track), hits.map { it.kind })
+        assertEquals(listOf(Search.Kind.Label, Search.Kind.Artist, Search.Kind.Album, Search.Kind.Track, Search.Kind.Track, Search.Kind.Album), hits.map { it.kind }) // the last album came with 019's fixture (f6239cf)
         assertEquals(2000000001L, hits[0].bandId) // a band hit's id is its band id
         assertEquals(51000001L, hits[0].imageId)
         assertEquals(2000000002L, hits[2].bandId)
