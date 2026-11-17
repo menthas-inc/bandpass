@@ -249,6 +249,20 @@ export function playingTrackOf(doc: Document, page: TralbumPage): string | null 
   } catch { return null; }
 }
 
+const TRACK_ROW = "table#track_table tr.track_row_view[rel]";
+/** An album page's track rows (2026-11-17): each row's track id through the release's own numbers, and the row's title line
+    (`td.title-col .title`, the title link and the time) to draw beside. Rows the release does not number are skipped. */
+export function trackTitleCells(doc: Document, page: TralbumPage): Array<{ trackId: number; title: HTMLElement }> {
+  try {
+    return [...doc.querySelectorAll<HTMLElement>(TRACK_ROW)].flatMap((row) => {
+      const m = TRACK_NUM.exec(row.getAttribute("rel") ?? "");
+      const id = m ? page.tracks.get(Number(m[1])) : undefined;
+      const title = row.querySelector<HTMLElement>("td.title-col .title");
+      return id && title ? [{ trackId: id, title }] : [];
+    });
+  } catch { return []; }
+}
+
 /** 017's takeover (BP-1, named in its spec): the grid's own cards in a new order, the same nodes moved, nothing else touched.
     Cards not in the grid are ignored. The returned restore puts every child of the grid back exactly where it was. */
 export function reorderGrid(grid: HTMLElement, lis: readonly HTMLElement[]): () => void {

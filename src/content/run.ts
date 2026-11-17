@@ -10,6 +10,8 @@ import { getSettings, onSettingsChanged } from "../storage/settings";
 import { watchHostAudio } from "../player/hostWatch";
 import { readLoggedInFanId, readPageData } from "../host/pagedata";
 import { isBandHost, readTralbumPage } from "../host/bandpage";
+import { markOwnedRows } from "../band/ownedRows";
+import { collection } from "../feed/collectionCache";
 import { startCollecting, type CollectHandle, type CollectOptions } from "../recommend/collect";
 import type { PageModule } from "./pages";
 
@@ -114,9 +116,24 @@ export async function startBandpass(doc: Document, loc: URL | Location, getURL: 
       if (s.enabled && !stopWatch) stopWatch = watchHostAudio(doc, (name) => browser.runtime.connect({ name }) as never, heardOptions());
       else if (!s.enabled && stopWatch) { stopWatch(); stopWatch = null; }
     };
-    cleanups.push(() => { stopWatch?.(); stopWatch = null; });
-    cleanups.push(onSettingsChanged((s) => { if (!alive()) { cleanup(); return; } applyWatch(s); }));
-    applyWatch(await getSettings());
+    // An album page on a band's subdomain: the tracks the person owns marked on its track list (2026-11-17).
+    let stopOwned: (() => void) | null = null;
+    const applyOwned = (s: { enabled: boolean }) => {
+      if (!s.enabled) { stopOwned?.(); stopOwned = null; return; }
+      if (stopOwned || !isBandHost(loc)) return;
+      const fanId = readLoggedInFanId(doc); const page = fanId ? readTralbumPage(doc) : null;
+      if (!fanId || !page?.key.startsWith("a")) return;
+      let off = false; stopOwned = () => { off = true; };
+      void collection(fanId).then((c) => {
+        if (off || !alive() || !c?.owned.length) return;
+        const owned = new Set(c.owned);
+        stopOwned = markOwnedRows(doc, page, (k) => owned.has(k));
+      }).catch(() => undefined);
+    };
+    cleanups.push(() => { stopWatch?.(); stopWatch = null; stopOwned?.(); stopOwned = null; });
+    cleanups.push(onSettingsChanged((s) => { if (!alive()) { cleanup(); return; } applyWatch(s); applyOwned(s); }));
+    const settings = await getSettings();
+    applyWatch(settings); applyOwned(settings);
   } catch (e) {
     debug(`not started: ${(e as Error).name}`);
     // Keep answering the popup; only the badge goes.

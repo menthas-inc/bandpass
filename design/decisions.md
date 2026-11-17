@@ -5,6 +5,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 ## Format
 
 ```markdown
+### 2026-11-17 · An album page marks the tracks the person owns
+**Surface:** Host page (an album on a band's subdomain): Bandcamp's track list, after each owned track's title
+**Was:** Nothing; Bandcamp says "You own this" on a track's own page only, so an album with one bought track looked unbought.
+**Is:** The kit's owned glyph (`IconOwned`, 12 px, ink) after the title link of each owned track's row, named "You own this", in a closed shadow root; nothing with Bandpass off.
+**Why:** The person, 2026-11-17. They asked for Bandcamp's red heart and chose the kit's check over it when asked: Bandcamp's marks stay out of our UI.
+**Design system impact:** none (an existing glyph on a new surface).
+
 ### 2026-11-11 · ` plays the album from the start; the digits seek again
 **Surface:** Options page, the keyboard shortcuts block
 **Was:** "1 to 9 play that track of the playing album".

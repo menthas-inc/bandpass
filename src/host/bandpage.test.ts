@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { bandCards, bandColumn, extrasMountPoint, openFeatured, findMusicGrid, gridCards, interceptBandPlay, isBandHost, observeGrid, playingTrackOf, readTralbumPage, reorderGrid, loadPendingArt, treatBandCard } from "./bandpage";
+import { bandCards, bandColumn, extrasMountPoint, openFeatured, findMusicGrid, gridCards, interceptBandPlay, isBandHost, observeGrid, playingTrackOf, readTralbumPage, trackTitleCells, reorderGrid, loadPendingArt, treatBandCard } from "./bandpage";
 
 const fx = (f: string) => readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__", f), "utf8");
 const ORIGIN = "https://robsoulrecordings.bandcamp.com";
@@ -198,6 +198,15 @@ describe("the art press (011 A3)", () => {
 });
 
 describe("the album page's release data (011 A4)", () => {
+  it("2026-11-17: an album page's track rows by track id, each with its title line, through the release's own numbers", () => {
+    const doc = albumDoc();
+    const rows = trackTitleCells(doc, readTralbumPage(doc)!);
+    expect(rows.map((r) => r.trackId)).toEqual([1811419018, 1245141080, 997430117, 2835855981]);
+    expect(rows.every((r) => r.title.matches("td.title-col .title") && r.title.querySelector(".track-title"))).toBe(true);
+    // A row whose number the release does not list is skipped; a track page has no rows.
+    const odd = albumDoc((h) => h.replace('rel="tracknum=1"', 'rel="tracknum=9"'));
+    expect(trackTitleCells(odd, readTralbumPage(odd)!).map((r) => r.trackId)).toEqual([1245141080, 997430117, 2835855981]);
+  });
   it("projects the release's key and its tracks by number, and nothing else", () => {
     const page = readTralbumPage(albumDoc())!;
     expect(page.key).toBe("a2103265278");
