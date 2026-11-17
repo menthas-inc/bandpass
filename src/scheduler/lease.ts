@@ -40,7 +40,10 @@ export async function withLease<T>(holder: string, fn: () => Promise<Result<T>>,
     }
     if (await claimLease(holder, now())) { held = true; break; }
     if (now() >= deadline) break;
-    await sleep(opts.preempt ? 200 : SCHEDULER.leaseMs / 3);
+    // A lost claim looks again soon, preempting or not: the executor takes the lease back within a second of each request,
+    // so a five-second wait missed every gap and a press under the lease (Like this) gave up after a reload (bug 2026-11-17).
+    // The pacing is unchanged: the interval, the budget and a backoff are still read above before each claim.
+    await sleep(200);
   }
   if (!held) return { ok: false, failure: { kind: "network" } };
   let result: Result<T>;

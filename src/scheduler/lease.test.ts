@@ -36,6 +36,16 @@ describe("lease helpers (003 AC-5, shared by the executor and the walk)", () => 
     expect(r.ok).toBe(false);
     expect(ran).toBe(0);
   });
+  it("bug 2026-11-17: a caller that does not preempt still gets a turn while the executor takes the lease for most of every second (Like this lost every claim after a feed reload)", async () => {
+    const { withLease } = await import("./lease");
+    // The executor: holds the lease for the first 600 ms of every second, free for the rest.
+    let t = 1_000, ran = 0;
+    const busy = async () => { const k = Math.floor(t / 1_000) * 1_000; await writeState({ ...emptyState(), lease: t - k < 600 ? { holder: "exec", until: k + 600 } : null }); };
+    await busy();
+    const r = await withLease("like", async () => { ran++; return { ok: true as const, value: 1 }; }, { now: () => t, sleep: async (ms) => { t += ms; await busy(); } });
+    expect(r.ok).toBe(true); expect(ran).toBe(1);
+    expect(t).toBeLessThan(3_000);
+  });
   it("withLease records a rate limit as a backoff, and a success does not wipe one that a failure just set", async () => {
     const { withLease } = await import("./lease");
     await writeState(emptyState());
