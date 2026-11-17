@@ -76,6 +76,13 @@ describe("lookupSeed", () => {
     await lookupSeed(parseSeedLink("https://nobody.bandcamp.com/music")!);
     expect(spy).toHaveBeenCalledTimes(1);
   });
+  it("bug 2026-11-17: when the title with the artist's words misses too, the artist's words alone are asked last (saltqueen's are-u-ok-2 came back only for \"saltqueen\")", async () => {
+    const http = await import("./http");
+    const spy = vi.spyOn(http, "bandcampFetch").mockImplementation(async (_p, o) => ({ ok: true, value: (o?.json as { search_text: string }).search_text === "pi pi pi" ? fx.widened : fx.captured }));
+    const r = await lookupSeed(parseSeedLink("https://pi-pi-pi.bandcamp.com/track/meadow")!);
+    expect(r).toEqual({ ok: true, value: { kind: "release", key: "a2967876637", bandId: 3000000099, title: "Meadow", artist: "Plebeian" } });
+    expect(spy.mock.calls.map((c) => [(c[1]!.json as { search_text: string }).search_text, (c[1]!.json as { search_filter: string }).search_filter])).toEqual([["meadow", "t"], ["meadow pi pi pi", "t"], ["pi pi pi", "t"]]);
+  });
   it("resolves a hand-made row whose item_url_path is a bare path", async () => {
     await answer("ok");
     const r = await lookupSeed(parseSeedLink("https://artisttwo.bandcamp.com/album/album-one")!);

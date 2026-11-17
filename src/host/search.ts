@@ -97,13 +97,15 @@ function hostWords(host: string): string {
 }
 
 /** The row whose own address is the link's, or null (019 AC-7). One autocomplete call; for a release that misses, one more
-    with the artist's words added ("meadow" answers fifty rows without pi-pi-pi's track, "meadow pi pi pi" answers it first;
+    with the artist's words added, then one with the artist's words alone ("meadow" answers fifty rows without pi-pi-pi's track, "meadow pi pi pi" answers it first;
     bug 2026-11-10). Each call goes through `under`, the caller's pacing. Only from the apex: on a band's subdomain
     `bandcampFetch` would call that subdomain, and off bandcamp.com the call is not same-origin. */
 export async function lookupSeed(link: SeedLink, under: <T>(fn: () => Promise<Result<T>>) => Promise<Result<T>> = (fn) => fn()): Promise<Result<SeedHit | null>> {
   if (typeof location !== "undefined" && location.hostname !== "bandcamp.com") return { ok: false, failure: { kind: "network" } };
   const words = link.kind === "b" ? "" : hostWords(link.host);
-  const texts = [link.text, ...(words && !link.text.includes(words) ? [`${link.text} ${words}`.slice(0, MAX)] : [])];
+  // Last, the artist's words alone: their releases come back by name when the title's words do not reach them
+  // ("are u ok 2" and "are u ok 2 saltqueen" miss saltqueen's are-u-ok-2; "saltqueen" answers it first; bug 2026-11-17).
+  const texts = [link.text, ...(words && !link.text.includes(words) ? [`${link.text} ${words}`.slice(0, MAX)] : []), ...(words && words !== link.text ? [words] : [])];
   for (const text of texts) {
     // fan_id null: the lookups do not join the person's search profile (019 security review); the answer is the same catalogue.
     const r = await under(() => bandcampFetch("/api/bcsearch_public_api/1/autocomplete_elastic", { json: { search_text: text, search_filter: link.kind, fan_id: null, full_page: false } }));
