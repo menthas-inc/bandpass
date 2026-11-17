@@ -53,6 +53,16 @@ describe("the feed's story cards list their album's tracks (the person, 2026-11-
     stop();
     expect(document.querySelector(STORY_TRACKS_SELECTOR)).toBeNull();
   });
+  it("2026-11-17: a story's list carries More like this, seeded by the story's own item", async () => {
+    document.body.insertAdjacentHTML("afterbegin", `<menu-bar page-context="${JSON.stringify({ identity: { fanUsername: "fan" } }).replace(/"/g, "&quot;")}"></menu-bar>`);
+    const track = cards.find((c) => c.type === "t")!;
+    releases.set("a777", rel("a777", ["Intro", "Song"]));
+    const stop = startStoryTracks(document, deps);
+    show(track); await tick();
+    const link = storyTracksShadow(track.li.querySelector<HTMLElement>(STORY_TRACKS_SELECTOR)!)!.querySelector<HTMLAnchorElement>("a[aria-label^='More like']")!;
+    expect(decodeURIComponent(link.getAttribute("href")!.split("#bandpass-like=")[1]!)).toContain(`k=${track.key}&b=${track.bandId}`);
+    stop();
+  });
   it("draws nothing for a card whose release is not in yet, and fills in when it lands", async () => {
     const album = cards[0]!;
     const stop = startStoryTracks(document, deps);

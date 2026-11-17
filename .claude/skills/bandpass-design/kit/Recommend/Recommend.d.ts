@@ -41,6 +41,8 @@ export interface RecCardProps {
   /** The footer's line while the tags are unknown; "recommended · 1,284 supporters" (from `supporters`) when omitted. */
   footer?: string;
   /** Play on the playing card (`playing`) reads Pause and the caller pauses. */
+  /** More like this (2026-11-17): the person's feed with Like this seeded by this card, in a new tab; ours in the actions row after Not for me. */
+  likeHref?: string;
   onPlay?: () => void; onWishlist?: (on: boolean) => void; onNotForMe?: () => void;
 }
 /** A person card's sidebar shows the fan's photo when a buyer or follow list carried its id; a blank box otherwise. */

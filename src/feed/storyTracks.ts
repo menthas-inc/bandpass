@@ -6,6 +6,7 @@ import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { WishlistExtras } from "@kit/WishlistExtras/WishlistExtras";
+import { likeHref } from "../host/likeLink";
 import { findStoryList, observeStories, stories, storyDetails, type StoryCard } from "../host/feed";
 import type { Release } from "../host/release";
 import type { FeedInfo } from "./info";
@@ -58,6 +59,7 @@ export function startStoryTracks(doc: Document, deps: StoryTracksDeps): () => vo
       // The whole list, no inner scroll: stories stack, and a list that scrolls takes the wheel from the page (019 live pass).
       trackCount: r.trackCount, albumTitle: r.title, cartState: NO_CART, playingTrackId, listHeight: "none" as const,
       onPlayTrack: (t: { id?: number | string }) => { try { deps.onPlay(card, Number(t.id)); } catch { /* ours */ } },
+      likeHref: likeHref(doc, { key: card.key, bandId: card.bandId, title: card.title || r.title, artist: card.artist || r.artist }) ?? undefined,
     };
     try { flushSync(() => m!.root.render(createElement(WishlistExtras, props))); } catch { /* never the page's problem */ }
   };

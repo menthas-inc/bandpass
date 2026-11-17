@@ -18,6 +18,7 @@ import type { Result } from "../host/http";
 import type { WishlistItem } from "../host/wishlist";
 import { artUrl, type GenerateSettings, type LikeSeed, type WorkerToFeed } from "../messages";
 import { parseSeedLink, type SeedHit, type SeedLink } from "../host/search";
+import { likeHref, readLikeLink } from "../host/likeLink";
 import type { LikeReadResult } from "./likeRead";
 import type { AddResult } from "../player/cartFlow";
 import { playsCard, type PlayingCard } from "../player/run";
@@ -209,6 +210,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   let hidden: { list: HTMLElement; display: string | null; heading: HTMLElement | null; headingDisplay: string | null } | null = null;
   let unobserve: () => void = () => undefined;
   let stopped = false; let loaded = false;
+  let linkSeed: LikeSeed | null = d.like ? readLikeLink(d.doc.defaultView?.location.hash ?? "") : null;
 
   const on = () => Boolean(settings?.enabled && settings.recommend);
   const recsActive = () => on() && ui.tab === "recs";
@@ -325,6 +327,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
       reason: likeActive() && likeRecord ? likeReason(likeRecord.seed, r.neighbours) : r.reason ? reasonText(r.reason) : reasonFor(r.neighbours, r.shared), story: r.reason?.form === "tags" || (r.reason && r.reason.form !== "walk" && r.reason.form !== "local" && r.reason.fans === 0) ? "taste" as const : "fans" as const, supporters: i.supporters,
       ...(thumbs ? { thumbs } : {}), ...(tags ? { tags } : {}), ...(track ? { track } : {}), ...(rel?.bandImageId ? { avatarUrl: avatarUrl(rel.bandImageId) ?? null } : {}), ...(follow ? { follow } : {}), askPrice: !(settings?.buyAtMinimum ?? true) && !rel?.setPrice,
       playing: isPlaying(r.key), paused, heard: d.heard?.(r.key) ?? false, wishlisted: wishlisted.has(r.key), wishlistBusy: wishBusy.has(r.key),
+      likeHref: likeHref(d.doc, { key: r.key, bandId: i.bandId, title: card.title, artist: card.artist }) ?? undefined,
       extras,
       onPlay: () => {
         if (!isPlaying(r.key) && !rel) {
@@ -581,19 +584,24 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   /** The worker's answer never came (its port died with no reset): the tab is freed after five minutes, as Build feed is. */
   const watchLike = () => { clearLikeTimer(); likeTimer = setTimeout(() => { likeTimer = null; if (likeBusy !== "build") return; likeBusy = null; pendingSeed = null; setLike(LIKE_COPY.failed, true); }, 5 * 60_000); };
   /** Find similar: parse on the device, one search call, the read when the graph barely knows the seed, then the worker's walk. */
-  const findSimilar = async () => {
+  /** `given` (2026-11-17): a seed from a More like this link, already known, so no search. */
+  const findSimilar = async (given?: LikeSeed) => {
     if (likeBusy || !d.like) return;
     if (genState === "running") { setLike(LIKE_COPY.recsRunning, true); return; }
-    const link = parseSeedLink(likeDraft);
-    if (!link) { setLike(LIKE_COPY.notSeed, true); return; }
+    const link = given ? null : parseSeedLink(likeDraft);
+    if (!given && !link) { setLike(LIKE_COPY.notSeed, true); return; }
     const run = ++likeRun; const current = () => run === likeRun && !stopped && likeOn();
-    likeBusy = "lookup"; setLike(LIKE_COPY.lookingUp);
+    if (link) { likeBusy = "lookup"; setLike(LIKE_COPY.lookingUp); }
     try {
-      const r = await d.like.lookup(link);
-      if (!current()) return;
-      if (!r.ok) { likeBusy = null; setLike(r.failure.kind === "shape" ? LIKE_COPY.changed : r.failure.kind === "rate-limited" ? LIKE_COPY.slow(r.failure.retryAfterMs ?? 30 * 60_000) : LIKE_COPY.lookupFailed, true); return; }
-      if (!r.value) { likeBusy = null; setLike(link.kind === "b" ? LIKE_COPY.artistMiss : LIKE_COPY.miss, true); return; }
-      const seed: LikeSeed = { kind: r.value.kind, key: r.value.key, bandId: r.value.bandId, title: r.value.title, artist: r.value.artist };
+      let seed: LikeSeed;
+      if (given) seed = given;
+      else {
+        const r = await d.like.lookup(link!);
+        if (!current()) return;
+        if (!r.ok) { likeBusy = null; setLike(r.failure.kind === "shape" ? LIKE_COPY.changed : r.failure.kind === "rate-limited" ? LIKE_COPY.slow(r.failure.retryAfterMs ?? 30 * 60_000) : LIKE_COPY.lookupFailed, true); return; }
+        if (!r.value) { likeBusy = null; setLike(link!.kind === "b" ? LIKE_COPY.artistMiss : LIKE_COPY.miss, true); return; }
+        seed = { kind: r.value.kind, key: r.value.key, bandId: r.value.bandId, title: r.value.title, artist: r.value.artist };
+      }
       pendingSeed = seed;
       // The status says "reading" only once the read has a plan: a warm seed goes straight to the build (UX review).
       likeBusy = "read"; readProgress = null; const ctl = new AbortController(); readCtl = ctl; render();
@@ -664,6 +672,14 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     if (record) panelSettings = record.settings;
     negatives = await readNegatives(d.fanId);
     loaded = true;
+    // A feed opened from More like this (2026-11-17): the Like tab, the fragment's seed found at once, the fragment cleared
+    // so a reload does not run it again.
+    if (linkSeed && likeOn()) {
+      const seed = linkSeed; linkSeed = null;
+      try { const l = d.doc.defaultView?.location; if (l) d.doc.defaultView!.history.replaceState(null, "", l.pathname + l.search); } catch { /* the page keeps it */ }
+      ui = { ...ui, tab: "like" }; void writeUi(d.fanId, ui).catch(() => undefined);
+      void findSimilar(seed);
+    }
     // The pages read stay (2026-10-07): a build that finishes while the person is deep in the list must not collapse it to the first
     // page under them. Build pressed and a filter change reset the page themselves.
     render(); askReleases(); void loadReleases();

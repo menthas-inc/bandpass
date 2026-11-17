@@ -8,6 +8,7 @@ import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { WishlistExtras } from "@kit/WishlistExtras/WishlistExtras";
+import { likeHref } from "../host/likeLink";
 import { ArtPlay, HeardChip, NowPlayingCover, StoryBadge } from "@kit/FeedMarks/FeedMarks";
 import { extrasAnchor, treatCard, type GridCard } from "../host/fanpage";
 import { ownShadow } from "../player/shortcuts";
@@ -187,6 +188,7 @@ export function startCards(deps: CardsDeps): CardsHandle {
       askPrice: deps.askPrice?.() ?? false, setPrice: v.setPrice ?? false,
       onBuyTrack: (t: { id?: number | string }, amount?: number) => guarded.onBuyTrack(entry.card, Number(t.id), amount),
       onAddToCart: (amount?: number) => guarded.onAddToCart(entry.card, amount),
+      likeHref: likeHref(deps.doc, { key: entry.card.key, bandId: entry.card.bandId, title: entry.card.title || v.albumTitle || "", artist: entry.card.artist || v.artist || "" }) ?? undefined,
     };
     try { flushSync(() => entry.extrasRoot.render(createElement(WishlistExtras, props))); } catch { /* the page keeps working */ }
   };

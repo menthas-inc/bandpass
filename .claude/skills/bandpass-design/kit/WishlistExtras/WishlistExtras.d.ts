@@ -53,6 +53,9 @@ export interface WishlistExtrasProps {
   /** The host page's colours where its ground is not the kit's paper (discover, 007): ink, muted, rule and the
       two row tints, derived from the card's own text colour. Omit on light pages: the tokens draw. */
   palette?: { ink: string; muted: string; rule: string; passband: string; passbandSoft: string };
+  /** More like this (2026-11-17): the person's feed with Like this seeded by this release, opened in a new tab; a link in the
+      top row before the count, named "More like <albumTitle>". Omit to draw none. */
+  likeHref?: string;
   onPlayTrack?: (track: WishlistTrack) => void;
   /** With `askPrice` the picker opens first and the amount comes with the callback (2026-09-14). */
   askPrice?: boolean;

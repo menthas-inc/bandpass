@@ -142,6 +142,13 @@ function HostAction({ children, onClick, blocked = false, busy = false, pressed,
     </button>
   );
 }
+/* More like this (2026-11-17): ours in the row, as Not for me; a link to the person's feed with Like this seeded by the card. */
+function MoreLikeLink({ href, title }) {
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" aria-label={title ? `More like ${title}` : undefined}
+      style={{ font: HOST.action, color: BP.ink, display: 'inline-flex', alignItems: 'center', minHeight: 44, whiteSpace: 'nowrap', textDecoration: 'underline', textDecorationColor: accent().ochre, textUnderlineOffset: 3 }}>More like this</a>
+  );
+}
 /* Buy now is Bandcamp's own: the host's link to the item's page, in the row's type and blue (the person, 2026-09-10 night:
    "don't take over buy now"); nothing until the page is known. */
 function BuyNowLink({ href }) {
@@ -186,7 +193,7 @@ const NO_CART = 'unpurchasable';
    the host's type, "supported by" on the right with our note (count and reason) and the first supporters' thumbs,
    the host's actions row (buy now, the heart and wishlist, Not for me), the track list under the art where the
    host's tracklist goes once the release lands, and the tags in the footer as the host draws them. */
-export function RecCard({ title, artist, artUrl, itemUrl, artistUrl, avatarUrl, follow, reason, supporters, thumbs, tags, track, askPrice = false, playing = false, paused = false, heard = false, wishlisted = false, wishlistBusy = false, extras, footer, story = 'fans', onPlay, onWishlist, onNotForMe }) {
+export function RecCard({ title, artist, artUrl, itemUrl, artistUrl, avatarUrl, follow, reason, supporters, thumbs, tags, track, askPrice = false, playing = false, paused = false, heard = false, wishlisted = false, wishlistBusy = false, extras, footer, story = 'fans', likeHref, onPlay, onWishlist, onNotForMe }) {
   /* 010: the story line follows the source. A card only tags back draws no supporters note and no thumbs: no fan is counted. */
   const taste = story === 'taste';
   const titleNode = <div style={{ font: HOST.item, color: HOST.cardText, marginBottom: 2 }}>{title}</div>;
@@ -245,6 +252,7 @@ export function RecCard({ title, artist, artUrl, itemUrl, artistUrl, avatarUrl, 
           {track ? <TrackAdd price={track.price} currency={track.currency} state={track.state} askPrice={askPrice} onAdd={track.onAdd} /> : null}
           <HostAction onClick={() => onWishlist?.(!wishlisted)} pressed={wishlisted} busy={wishlistBusy} blocked={wishlistBusy} icon={<IconHeart size={14} filled={wishlisted} />}>{wishlisted ? 'in wishlist' : 'wishlist'}</HostAction>
           <HostAction onClick={onNotForMe} ours>Not for me</HostAction>
+          {likeHref ? <MoreLikeLink href={likeHref} title={title} /> : null}
         </Actions>
       </div>
     </Story>

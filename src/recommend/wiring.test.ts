@@ -768,6 +768,24 @@ describe("010: the tab", () => {
       expect(slice0(handle).like!.status).toBe("A Recs build is running.");
       expect(text()).toContain("Title 51");
     });
+    it("2026-11-17: a feed opened from More like this switches to Like this and finds similar to the seed in its fragment, with no search; the fragment is cleared", async () => {
+      await fakeBrowser.storage.local.set({ "recommend:ui:9": { tab: "recs", unheard: false, purchasable: false, albumsOnly: false } });
+      history.replaceState(null, "", `/fan/feed#bandpass-like=${encodeURIComponent(new URLSearchParams({ k: "t8", b: "3", t: "Eight", a: "Band" }).toString())}`);
+      handle = startRecommend(deps);
+      const seed = { kind: "release", key: "t8", bandId: 3, title: "Eight", artist: "Band" };
+      await waitFor(() => expect(liked).toEqual([[9, seed]]));
+      expect(reads).toEqual([seed]); expect(lookups).toEqual([]);
+      expect(slice0(handle).tabs).toMatchObject({ active: "like" });
+      expect(location.hash).toBe(""); expect(location.pathname).toBe("/fan/feed");
+    });
+    it("2026-11-17: a card carries More like this to the person's feed, seeded by the card", async () => {
+      document.body.insertAdjacentHTML("afterbegin", `<menu-bar page-context="${JSON.stringify({ identity: { fanUsername: "fan" } }).replace(/"/g, "&quot;")}"></menu-bar>`);
+      handle = startRecommend(deps);
+      await waitFor(() => expect(text()).toContain("Title 51"));
+      const link = root().querySelector<HTMLAnchorElement>("a[aria-label='More like Title 51']")!;
+      expect(link.target).toBe("_blank");
+      expect(decodeURIComponent(link.getAttribute("href")!.split("#bandpass-like=")[1]!)).toContain("k=a51&b=");
+    });
     it("the read's count is the footer's scanning line, and Cancel stops it", async () => {
       let release: () => void = () => undefined; let signal: AbortSignal | null = null;
       deps.like!.read = async (_seed, o) => { o.report(6, 20); signal = o.signal; await new Promise<void>((r) => { release = r; }); return { stopped: signal!.aborted ? "cancelled" : "done", calls: 6 }; };

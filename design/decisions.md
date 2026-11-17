@@ -5,6 +5,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 ## Format
 
 ```markdown
+### 2026-11-17 · More like this on every card
+**Surface:** Every card Bandpass draws for: the feed's stories (their track list), the wishlist, collection and fan pages, discover, a band's grid (the extras' top row, before the track count), and the Recs and Like cards (their actions row, after Not for me)
+**Was:** Like this started only from a pasted link in its tab.
+**Is:** A text link "More like this", ink with the ochre underline as our other links in host rows, named "More like <title>", opening the person's feed in a new tab with Like this seeded by the card. In the extras row its 44 px hit area comes from padding a negative margin takes back, so the row keeps its height.
+**Why:** The person, 2026-11-17.
+**Design system impact:** `WishlistExtras` and `RecCard` gain `likeHref`; to sync to the Claude Design project.
+
 ### 2026-11-17 · An album page marks the tracks the person owns
 **Surface:** Host page (an album on a band's subdomain): Bandcamp's track list, after each owned track's title
 **Was:** Nothing; Bandcamp says "You own this" on a track's own page only, so an album with one bought track looked unbought.

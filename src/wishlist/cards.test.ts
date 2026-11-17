@@ -326,6 +326,18 @@ describe("startCards (005 D2)", () => {
   const artShadow = (card: GridCard) => cardShadow(card.art!.querySelector<HTMLElement>(ART_HOST_SELECTOR)!)!;
   const extrasShadow = (card: GridCard) => cardShadow(card.details.querySelector<HTMLElement>(EXTRAS_HOST_SELECTOR)!)!;
 
+  it("2026-11-17: every card's extras carry More like this to the person's feed, seeded by the card; none when the feed is not known", () => {
+    const a = makeCard(); cardList = [a];
+    document.body.insertAdjacentHTML("afterbegin", `<menu-bar page-context="${JSON.stringify({ identity: { fanUsername: "fan" } }).replace(/"/g, "&quot;")}"></menu-bar>`);
+    const h = startCards(deps); h.scan();
+    const link = extrasShadow(a).querySelector<HTMLAnchorElement>("a[aria-label='More like LP']")!;
+    expect(link.target).toBe("_blank");
+    expect(link.getAttribute("href")!.startsWith("https://bandcamp.com/fan/feed#bandpass-like=")).toBe(true);
+    expect(decodeURIComponent(link.getAttribute("href")!.split("#bandpass-like=")[1]!)).toContain(`k=${a.key}&b=1`);
+    document.querySelector("menu-bar")!.remove(); h.refresh();
+    expect(extrasShadow(a).querySelector("a[aria-label='More like LP']")).toBeNull();
+    h.stop();
+  });
   it("011: a heard card carries the heard chip at the left of the art's top row; the supporters chip sits at the right; no chip when not heard", () => {
     const a = makeCard(); const b = makeCard();
     cardList = [a, b];
