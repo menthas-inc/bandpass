@@ -116,7 +116,7 @@ Ordered by slice; each slice ships alone. Every task starts with the test named,
 
 ### Operating
 
-- [ ] **C8 · One measured night.** Run a full night and a training on the server; write peak memory, run time and the projected bill over the Cost table in `impl-spec.md`; set the project's spending limit. *(AC-26)*
+- [ ] **C8 · One measured night.** Run a full night and a training on the server; write peak memory, run time and the projected bill over the Cost table in `impl-spec.md`; set the project's spending limit. *(AC-26)* Groundwork, 2026-11-18: the spending limit is set (alert $35, hard limit $60). A rehearsal of one night without training, in the server's image on the Mac over a full copy of the archive (436 k answers, 25.8 M purchases, 199,480 fans), took 58 minutes: release and predict about 12, scene scores about 46. Its memory reading is not usable: the container's peak counter sat at its 16 GB cap because it counts the file cache; the processes themselves were seen at 3.4 to 5.8 GB. The nightly is switched on on the server (`BANDPASS_NIGHTLY`) and its first run, with a training, began 2026-11-18 23:57 UTC; its time is in `GET /crawl/status`, its memory on Railway's metrics page. Still to do: read both, and check whether the file cache stays counted after the job ends (it would be billed as memory all month), then replace the Cost table.
 - [ ] **C9 · Live pass:** S5 of `docs/usability/006-server.md`. *(QUAL-4)*
 
 ## Slice D · Playlists, Not for me, listens (AC-27 to AC-31)
