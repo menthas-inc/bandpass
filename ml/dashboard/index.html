@@ -124,6 +124,7 @@ h3 { font: 500 15px/1.3 var(--ui); margin: 18px 0 2px; }
     <section class="block" aria-labelledby="data-h">
       <h2 id="data-h">Dataset</h2>
       <div class="stats" id="dataset"></div>
+      <p class="sub" id="upload"></p>
       <ul class="rows" id="endpoints"></ul>
     </section>
   </div>
@@ -202,6 +203,11 @@ function render(s) {
   $("requesters").innerHTML = q.byRequester.length ? q.byRequester.map((x) => `<li><span>${esc(x.requester)}</span><span>${n(x.n)} waiting</span></li>`).join("") : `<li class="empty">Nothing waiting.</li>`;
   const d = s.dataset;
   $("dataset").innerHTML = [["Answers kept", d.responses], ["On disk", null]].map(([l, v]) => `<div class="stat"><strong>${v === null ? bytes(d.bytes) : n(v)}</strong><span>${l}</span></div>`).join("");
+  const up = s.upload;
+  $("upload").className = up?.stopped ? "notice" : "sub";
+  $("upload").textContent = !up ? "Not uploading: no server is set."
+    : up.stopped ? `The upload stopped: ${up.stopped}. Nothing was removed; restart the service once it is sorted.`
+    : `Uploaded through answer ${n(up.ackedId)}; ${n(up.waiting)} waiting.${up.lastAckAt ? ` Last confirmed ${ago(up.lastAckAt, now)}.` : ""}`;
   $("endpoints").innerHTML = d.byEndpoint.map((x) => `<li><span>${esc(x.endpoint.replace(/_/g, " "))}</span><span>${n(x.n)}</span></li>`).join("");
   const ps = s.policy?.status; const stale = !ps || now - ps.at > 15 * 60000;
   $("policy").className = stale ? "notice" : "sub";

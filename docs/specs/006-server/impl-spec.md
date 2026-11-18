@@ -55,7 +55,7 @@ No host-page track: nothing new is drawn on bandcamp.com. No popup track.
 ```sql
 create table responses(id integer primary key, endpoint text not null, key text not null, params text not null,
   fetched_at integer not null, status integer not null, ms integer not null, outcome text not null,
-  requester text, priority integer,          -- from the Mac's jobs row: dataset/build.py reads both
+  requesters text not null, priority integer, -- every requester that asked for it, the fetching job's first (a JSON list), and that job's priority
   body blob not null, sha text not null);    -- body deflated; sha is of the stripped text, not of these bytes
 create index responses_key on responses(key, fetched_at);
 create index responses_endpoint on responses(endpoint, fetched_at);
@@ -81,13 +81,17 @@ create table listen(fan_id integer not null, key text not null, at integer not n
 
 ### The crawl upload (slice A)
 
-- `ml/crawler/upload.mjs` reads `responses` in id order from the last acknowledged id, 500 rows or 8 MB a batch, each with its job's `requester` and `priority` (the dataset build reads them for the person, the R0 stratum and provenance, `ml/dataset/build.py:215,243-247`; the `jobs` table itself stays on the Mac).
-- **Strip, per row** (`forUpload(endpoint, outcome, text)`): for an `ok` answer only, `trim` again (stable on a trimmed answer, and it covers rows stored before 2026-10-19; on an error answer it would turn the body into an empty list, `queue.mjs:67-70`, so those are left as they are); in `tralbum_details`, delete every `streaming_url` and any value matching a stream address at any depth; in `collection_items` and `wishlist_items`, drop items with `is_private` or `hidden` set. Then a guard over the result: `/stream_redirect|mp3-128|bcbits\.com\/stream/` fails the batch.
+- `ml/crawler/upload.mjs` reads `responses` in id order from the last acknowledged id, 500 rows or 8 MB a batch, each with its `requesters` and `priority`: the dataset build reads the fetching job's requester and priority for provenance, and looks for any job of a given requester for the person and the R0 stratum (`ml/dataset/build.py:215,243-247`), so the list carries every requester whose job points at the answer, the fetching job's first. A job that reuses an answer after it was uploaded is not added; the two lookups the build makes are of early rounds. The `jobs` table itself stays on the Mac.
+- **Strip, per row** (`forUpload(endpoint, outcome, text)`): for an `ok` answer only, `trim` again (stable on a trimmed answer, and it covers rows stored before 2026-10-19; on an error answer it would turn the body into an empty list, `queue.mjs:67-70`, so those are left as they are); in any answer, at any depth, delete `streaming_url`, a key named for an encoding (`mp3-128`), a value that is a stream address, and the six fields that describe the viewer (`is_wishlisted`, `is_owned`, `is_following_band`, `is_following_discover_spec` in `discover`; `is_following`, `is_subscribed` in the follow lists; from a census of `is_*` keys over the stored answers, 2026-11-17); in `collection_items` and `wishlist_items`, drop items with `is_private` or `hidden` set and their track lists. This applies to every answer that is JSON, an error answer included; only `trim` is for `ok` answers alone. Then a guard over the result: `/stream_redirect|mp3-128|bcbits\.com\/stream|[?&]sig=/` stops the upload at that id. The removal is narrow and the guard broad on purpose: a biography that mentions a stream address is not deleted, it stops the upload for a person to look.
+- **Dry run, 2026-11-17**, read-only over every `tralbum_details` and `discover` answer and one in forty of the rest (13,079 answers): no guard trip; all 2,479 release answers and all 69 discover answers changed; 46 of 9,657 collection pages lost an item. Run again after the reviews' changes over 16,651 answers (every endpoint but the two largest whole): no guard trip. Thirty seconds, so the whole archive is about a quarter of an hour of preparation and about 7 GB on the wire.
 - **It is a removal list, not a keep list**, against the security review's suggestion: a keep list on an archive that the Mac will later let go of loses every field nobody thought to name, for good. `trim` already is the keep list for fan pages and buyer lists.
 - **Checksum.** `sha256` of the stripped UTF-8 text per row; deflate is only how it travels and rests, because its output can differ between zlib versions. The batch checksum is `sha256` of the lines `id:sha`. The server inflates, recomputes both, and answers `{stored, known, maxId, sha}`.
 - **Idempotent.** `insert or ignore` on `id`. A known id with a different `sha` answers 409 and the Mac stops uploading and says so on the dashboard: the Mac's ids are the archive's ids, and a mismatch means two different crawl databases.
+- **Durable before it counts.** The server's `archive.db` runs with `synchronous = full`: a batch it acknowledged is on disk. The Mac records an answer only on a checksum match, so no answer of the server's alone moves the ledger.
+- **Batches** are 500 answers or 6 MB of base64, whichever comes first, under the server's 8 MB body limit; preparation yields to the crawl service's event loop every 25 answers.
 - **The ledger** is its own file, `~/bandpass-research-data/upload.db` (`uploaded(id integer primary key, sha text not null, acked_at integer not null)`). Slice A writes nothing new into `crawl.db`.
-- **Unreachable server:** the upload loop backs off from 30 s to 15 min and the crawl carries on.
+- **Unreachable server, or a failed read of `crawl.db`:** the upload loop backs off from 30 s to 15 min and the crawl carries on. Only what a person has to look at stops it: a guard trip, a checksum or count that does not match, a 409, a refused key.
+- **The server's own guards:** a caller without the key is answered and hung up on with its body unread; a body is 8 MB at most, an answer inflates to 64 MB at most and a batch to 256 MB.
 
 ### The heard record (slice B)
 
@@ -141,8 +145,9 @@ All JSON over HTTPS. The server sends no CORS headers at all: the extension's wo
 
 | Route | Credential | Slice | |
 | --- | --- | --- | --- |
-| `POST /crawl/responses` | upload key | A | `{rows:[{id, endpoint, key, params, fetched_at, status, ms, outcome, requester, priority, body, sha}]}` → `{stored, known, maxId, sha}` |
-| `GET /crawl/status` | upload key | A | `{maxId, count, jobs:[{name, startedAt, ms, outcome}]}` |
+| `POST /crawl/responses` | upload key | A | `{rows:[{id, endpoint, key, params, fetched_at, status, ms, outcome, requesters, priority, body, sha}]}` → `{stored, known, maxId, sha}` |
+| `GET /health` | none | A | `{ok: true}`, for Railway's health check |
+| `GET /crawl/status` | upload key | A | `{maxId, count}`; slice C adds `jobs:[{name, startedAt, ms, outcome}]` |
 | `GET /crawl/fans` | upload key | C | `[fanId]`, for the Mac's daily task |
 | `GET /dataset/latest` | upload key | E | the newest release as a tar stream |
 | `GET /me` | fan token | B | `{fanId}`: validates a paste and feeds AC-11 |
@@ -230,6 +235,7 @@ E is designed when C is running, because what the Mac still reads then decides i
 - That `dataset/build.py` merges a fresh first page with older deeper pages of the same fan without duplicates.
 - That a listed fan who is not the person is scored the way a training case is (the `--fan` task's first test).
 - That `caches` works in the extension's worker for an authorised request.
+- `ml/crawler/server.mjs` opens the real database when imported, so the one line that puts `upload` into `state()` has no unit test; the shape is tested on the uploader's own `state()`.
 
 ## Constitution check
 

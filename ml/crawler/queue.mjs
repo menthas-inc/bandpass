@@ -54,7 +54,7 @@ const ITEM_KEEP = new Set(["fan_id", "item_type", "item_id", "tralbum_type", "tr
 const TRACK_KEEP = ["id", "track_number", "duration"];
 const FAN_KEEP = new Set(["fan_id", "username", "url", "name", "image_id", "mod_date", "token", "item_type", "item_id", "featured_track_id"]);
 const pick = (o, keep) => Object.fromEntries(Object.entries(o ?? {}).filter(([k]) => keep.has(k)));
-const FAN_PAGES = new Set(["collection_items", "wishlist_items"]);
+export const FAN_PAGES = new Set(["collection_items", "wishlist_items"]);
 
 /** A stored body as text: answers are stored deflated since 2026-10-19 (ml/AFTER-R3.md); older rows are plain text. */
 export const readBody = (b) => (typeof b === "string" ? b : inflateSync(b).toString("utf8"));

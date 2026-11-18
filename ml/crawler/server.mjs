@@ -11,6 +11,7 @@ import { DatabaseSync } from "node:sqlite";
 import { Queue, readBody } from "./queue.mjs";
 import { RateController } from "./rate.mjs";
 import { snapshot } from "./snapshot.mjs";
+import { startUploader } from "./upload.mjs";
 
 const ML = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DATA = path.join(ML, "data");
@@ -24,6 +25,9 @@ const rate = saved ? RateController.from(saved) : new RateController();
 // A state saved before the floor moved keeps its old floor: adopt the current default either way.
 rate.floorMs = new RateController().floorMs;
 const queue = new Queue(db, rate);
+// 006 slice A: every answer also goes to the Bandpass server, from a read-only handle of its own. Null until a server is set
+// (~/.config/bandpass/upload.env), and then the crawl runs exactly as before.
+const uploader = startUploader(DATA);
 let lastPollAt = 0;
 
 const kvGet = (k) => { const r = db.prepare("select v from kv where k = ?").get(k); return r ? JSON.parse(r.v) : null; };
@@ -66,6 +70,7 @@ function state() {
     dataset: { responses: count("select count(*) n from responses"), byEndpoint: q("select endpoint, count(*) n from responses group by endpoint order by n desc"), bytes: fs.statSync(path.join(DATA, "crawl.db")).size },
     perMinute, events: rate.events.slice(-15).reverse(),
     policy: { levers: kvGet("policy"), status: kvGet("policy_status") },
+    upload: uploader?.state() ?? null,
   };
 }
 
