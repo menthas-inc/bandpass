@@ -227,7 +227,8 @@ test("playlists: a deleted playlist stays deleted, whatever an older device stil
   const s = fresh(); s.addFan("a", 1);
   s.playlistsSync(1, { since: 0, playlists: [list("p1")], tracks: [track("p1", 1)] });
   s.playlistsSync(1, { since: 0, playlists: [list("p1", { deleted: true })], tracks: [] });
-  s.playlistsSync(1, { since: 0, playlists: [list("p1", { name: "Renamed on a stale phone" })], tracks: [track("p1", 5)] });
+  const stale = s.playlistsSync(1, { since: 0, playlists: [list("p1", { name: "Renamed on a stale phone" })], tracks: [track("p1", 5)] });
+  assert.deepEqual(stale.playlists.map((p) => [p.id, p.deleted]), [["p1", true]]);     // what it sent was not taken, so it is told why
   const all = s.playlistsSync(1, { since: 0, playlists: [], tracks: [] });
   assert.deepEqual(all.playlists.map((p) => [p.id, p.deleted]), [["p1", true]]);
   assert.ok(!all.tracks.some((t) => t.trackId === 5));                              // a track for a deleted playlist is not taken
@@ -267,4 +268,12 @@ test("a list's name is a short lowercase code, so a title cannot ride in as one;
   for (const origin of ["feed", "albums@014", "local@1", "newtome@014"]) assert.equal(s.listensAdd(1, [["a1", origin.length, 1, "ended", origin]]).stored, 1);
   for (const origin of ["Untrue", "two words", "albums@", "feed@abc", "x".repeat(17)]) assert.throws(() => s.listensAdd(1, [["a1", 5, 1, "ended", origin]]), (e) => e.status === 400, origin);
   assert.throws(() => s.playlistsSync(1, { since: 0, playlists: [list("p1")], tracks: Array.from({ length: 2_001 }, (_, i) => track("p1", i + 1)) }), (e) => e.status === 400);
+});
+
+test("the phone's bodies (tests/fixtures/phone-wire.json) are taken, and the answer is the one the phone reads", () => {
+  const fx = JSON.parse(fs.readFileSync(new URL("../tests/fixtures/phone-wire.json", import.meta.url), "utf8"));
+  const s = fresh(() => 1_800_000_000_000); s.addFan("a", 1);
+  s.playlistsSync(1, fx.playlists.body);
+  assert.deepEqual(s.playlistsSync(1, { since: 0, playlists: [], tracks: [] }), fx.playlists.answer);
+  assert.deepEqual(s.listensAdd(1, fx.listens.body.rows), { stored: fx.listens.body.rows.length });
 });

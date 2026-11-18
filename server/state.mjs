@@ -161,16 +161,17 @@ export class State {
       return { id: t.playlistId, trackId: t.trackId, gone: t.removed ? 1 : 0,
         body: JSON.stringify({ bandId: t.bandId, type: t.type, tralbumId: t.tralbumId, title: t.title, artist: t.artist, album: t.album, artId: t.artId, position: t.position, addedAt: t.addedAt }) };
     });
+    // What was taken: a row sent for a deleted playlist is not, and the answer then carries the delete back to its sender.
+    const sent = new Set();
     this.tx(() => {
       const put = this.db.prepare("insert or replace into playlist_row(fan_id, playlist_id, track_id, body, gone) values (?,?,?,?,?)");
       const deleted = (id) => this.db.prepare("select gone from playlist_row where fan_id = ? and playlist_id = ? and track_id = 0").get(fanId, id)?.gone === 1;
-      for (const p of lists) if (!deleted(p.id)) put.run(fanId, p.id, 0, p.body, p.gone);
-      for (const t of tracks) if (!deleted(t.id)) put.run(fanId, t.id, t.trackId, t.body, t.gone);
+      for (const p of lists) if (!deleted(p.id)) { put.run(fanId, p.id, 0, p.body, p.gone); sent.add(`${p.id}/0`); }
+      for (const t of tracks) if (!deleted(t.id)) { put.run(fanId, t.id, t.trackId, t.body, t.gone); sent.add(`${t.id}/${t.trackId}`); }
       if (this.db.prepare("select count(*) n from playlist_row where fan_id = ? and gone = 0").get(fanId).n > this.maxPlaylistRows) throw new Refused(413, "too many playlists and tracks");
     });
     const rows = this.db.prepare("select seq, playlist_id, track_id, body, gone from playlist_row where fan_id = ? and seq > ? order by seq limit ?").all(fanId, body.since, this.page + 1);
     const more = rows.length > this.page; if (more) rows.length = this.page;
-    const sent = new Set([...lists.map((p) => `${p.id}/0`), ...tracks.map((t) => `${t.id}/${t.trackId}`)]);
     const others = rows.filter((r) => !sent.has(`${r.playlist_id}/${r.track_id}`));
     return { seq: rows.length ? rows.at(-1).seq : body.since, more,
       playlists: others.filter((r) => r.track_id === 0).map((r) => ({ id: r.playlist_id, ...JSON.parse(r.body), deleted: r.gone === 1 })),

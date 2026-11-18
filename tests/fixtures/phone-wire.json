@@ -1,0 +1,31 @@
+{
+  "about": "Spec 006 slice D: the bodies the phone sends (android Wire) and the answer it reads, checked on both sides: server/state.test.mjs takes the bodies and gives the answer, android PlaylistSyncTest builds the bodies and reads the answer.",
+  "playlists": {
+    "body": {
+      "since": 0,
+      "playlists": [
+        { "id": "p1", "name": "Road trip", "createdAt": 100, "lastAddedAt": 300, "rank": 0, "deleted": false },
+        { "id": "p2", "name": "Gone", "createdAt": 110, "lastAddedAt": 110, "rank": null, "deleted": true }
+      ],
+      "tracks": [
+        { "playlistId": "p1", "trackId": 5, "bandId": 7, "type": "a", "tralbumId": 100, "title": "Song 5", "artist": "Artist", "album": "Album", "artId": 55, "position": 0, "addedAt": 300, "removed": false },
+        { "playlistId": "p1", "trackId": 6, "bandId": 7, "type": "t", "tralbumId": 6, "title": "Song 6", "artist": "Artist", "album": "", "artId": 0, "position": 1, "addedAt": 200, "removed": true }
+      ]
+    },
+    "answer": {
+      "seq": 4,
+      "more": false,
+      "playlists": [
+        { "id": "p1", "name": "Road trip", "createdAt": 100, "lastAddedAt": 300, "rank": 0, "deleted": false },
+        { "id": "p2", "name": "Gone", "createdAt": 110, "lastAddedAt": 110, "rank": null, "deleted": true }
+      ],
+      "tracks": [
+        { "playlistId": "p1", "trackId": 5, "bandId": 7, "type": "a", "tralbumId": 100, "title": "Song 5", "artist": "Artist", "album": "Album", "artId": 55, "position": 0, "addedAt": 300, "removed": false },
+        { "playlistId": "p1", "trackId": 6, "bandId": 7, "type": "t", "tralbumId": 6, "title": "Song 6", "artist": "Artist", "album": "", "artId": 0, "position": 1, "addedAt": 200, "removed": true }
+      ]
+    }
+  },
+  "listens": {
+    "body": { "rows": [["t5", 1799999990000, 42, "ended", null], ["t6", 1799999995000, 7, "skipped", null]] }
+  }
+}

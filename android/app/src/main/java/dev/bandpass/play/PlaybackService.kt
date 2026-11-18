@@ -68,6 +68,8 @@ class PlaybackService : MediaLibraryService() {
     private val current = MutableStateFlow<TrackRef?>(null)
     private var heardFor = -1L
     private var countedFor = -1L
+    /** Seconds the current track has sounded: what its play is logged with (006 AC-30). */
+    private var playedS = 0
     private val playlists by lazy { Playlists(Bandpass.db(this)) }
     private val sources by lazy { LibrarySources(this) }
     private val library by lazy { Library(sources) }
@@ -93,8 +95,10 @@ class PlaybackService : MediaLibraryService() {
         player.addListener(object : Player.Listener {
             override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
                 val ref = item?.let(::refOf)
+                logListen(ended = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT)
                 current.value = ref
                 heardFor = -1
+                playedS = 0
                 countedFor = -1
                 Playing.note.value = null
                 save(player)
@@ -107,6 +111,8 @@ class PlaybackService : MediaLibraryService() {
                 countedFor = ref.trackId
                 scope.launch { db.play().putPlays(Plays(ref.trackId, (db.play().plays(ref.trackId)?.count ?: 0) + 1)) }
             }
+            /** The last track of a queue ends with no transition after it. */
+            override fun onPlaybackStateChanged(state: Int) { if (state == Player.STATE_ENDED) logListen(ended = true) }
             override fun onPlayerError(error: PlaybackException) {
                 val id = player.currentMediaItem?.mediaId ?: return
                 val causes = generateSequence(error as Throwable) { it.cause }.toList()
@@ -144,6 +150,7 @@ class PlaybackService : MediaLibraryService() {
             while (true) {
                 delay(1_000)
                 val ref = current.value ?: continue
+                if (player.isPlaying) playedS++
                 if (player.isPlaying && heardFor != ref.trackId && PlayRules.heard(player.currentPosition)) {
                     heardFor = ref.trackId
                     val at = System.currentTimeMillis()
@@ -165,6 +172,17 @@ class PlaybackService : MediaLibraryService() {
         scope.launch {
             playlists.all().distinctUntilChanged().collect { lists -> Library.changed(lists).forEach { (id, n) -> session?.notifyChildrenChanged(id, n, null) } }
         }
+    }
+
+    /**
+     * The play of the current track, written once when it is over. Ids and numbers only.
+     * shortcut: a play still going when the service is destroyed is not logged; write it in onDestroy if the count is ever seen to be short.
+     */
+    private fun logListen(ended: Boolean) {
+        val ref = current.value ?: return
+        val row = PlayRules.listen(ref, heardFor == ref.trackId, playedS, ended, System.currentTimeMillis()) ?: return
+        heardFor = -1; playedS = 0
+        scope.launch { Bandpass.db(this@PlaybackService).play().run { listen(row); dropListens(row.at - LISTENS_KEPT_MS) } }
     }
 
     private fun save(player: Player) {
@@ -278,6 +296,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     companion object {
+        private const val LISTENS_KEPT_MS = 90 * 86_400_000L
         const val HEART = "dev.bandpass.HEART"
         private const val TAG = "Bandpass"
 

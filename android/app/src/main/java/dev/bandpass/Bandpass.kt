@@ -36,7 +36,7 @@ object Bandpass {
     }
 
     /**
-     * 006: the heard record synced with the Bandpass server. The server's address is the build's (`bandpass.server` in
+     * 006: the heard record, the playlists and the plays synced with the Bandpass server. The server's address is the build's (`bandpass.server` in
      * local.properties, https only); without one this does nothing and sends nothing.
      */
     fun sync(context: Context): HeardSync = sync ?: synchronized(this) {
@@ -48,6 +48,8 @@ object Bandpass {
                     override suspend fun since(afterMs: Long) = db(app).play().heardSince(afterMs)
                     override suspend fun add(rows: List<dev.bandpass.data.Heard>) = db(app).play().heard(rows)
                 },
+                dev.bandpass.data.Playlists(db(app)),
+                { after -> db(app).play().listensSince(after) },
             )
         }.also { sync = it }
     }

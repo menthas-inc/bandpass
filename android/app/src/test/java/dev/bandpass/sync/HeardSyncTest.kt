@@ -29,6 +29,8 @@ class HeardSyncTest {
             val after = rows.drop(since.toInt()); val out = after.take(page); val sent = add.map { it.key }.toSet()
             return Answer.Ok(HeardPage(since + out.size, out.filter { it.key !in sent }, after.size > page))
         }
+        override suspend fun playlists(token: String, since: Long, lists: List<dev.bandpass.data.Playlist>, tracks: List<dev.bandpass.data.PlaylistTrack>): Answer<PlaylistPage> = error("no playlist port here")
+        override suspend fun listens(token: String, rows: List<dev.bandpass.data.Listen>): Answer<Long> = error("no listen port here")
     }
     private class Device : SyncStore, HeardPort {
         var token: String? = null; var state: SyncState? = null; val heard = LinkedHashMap<String, Long>(); var keeps = true

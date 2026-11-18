@@ -71,6 +71,8 @@ data class BandRow(@PrimaryKey val bandId: Long, val projection: String, val fet
 data class Playlist(
     // A UUID and [updatedAt], so a later sync with the extension can match and merge (the person, 2026-11-02).
     @PrimaryKey val id: String, val name: String, val createdAt: Long, val updatedAt: Long, val lastAddedAt: Long, val rank: Int? = null,
+    /** v5 (006 AC-27): a deleted playlist is kept as a mark, so the sync can tell the other devices. No query but the sync's reads it. */
+    @ColumnInfo(defaultValue = "0") val deleted: Boolean = false,
 )
 
 /** v3: one track in a playlist, once each, with the words and art id that draw it offline. Never a URL. */
@@ -78,6 +80,8 @@ data class Playlist(
 data class PlaylistTrack(
     val playlistId: String, val trackId: Long, val bandId: Long, val type: String, val tralbumId: Long,
     val title: String, val artist: String, val album: String, val artId: Long, val position: Int, val addedAt: Long,
+    /** v5 (006 AC-27): a track taken out is kept as a mark. [changedAt]: when the row last changed on this phone, 0 for a row as the server sent it. */
+    @ColumnInfo(defaultValue = "0") val removed: Boolean = false, @ColumnInfo(defaultValue = "0") val changedAt: Long = 0,
 )
 
 /** A playlist with its track count, as the lists draw it. */
@@ -102,6 +106,10 @@ data class BuyersRow(@PrimaryKey val key: String, val fanIds: String, val comple
 
 @Entity(tableName = "heard")
 data class Heard(@PrimaryKey val key: String, val at: Long)
+
+/** v5 (006 AC-30): one play that crossed the heard mark, written when it ends. Sent to the server, never fetched. Ids and numbers only. */
+@Entity(tableName = "listen", primaryKeys = ["key", "at"])
+data class Listen(val key: String, val at: Long, val seconds: Int, val outcome: String)
 
 @Entity(tableName = "plays")
 data class Plays(@PrimaryKey val trackId: Long, val count: Int)
@@ -163,6 +171,10 @@ interface PlayDao {
     @Query("SELECT * FROM plays WHERE trackId = :trackId") suspend fun plays(trackId: Long): Plays?
     @Query("SELECT * FROM plays WHERE trackId IN (:ids)") fun playsFor(ids: List<Long>): Flow<List<Plays>>
     @Upsert suspend fun putPlays(row: Plays)
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun listen(row: Listen)
+    /** The log is for the server, which is sent the last day's: ninety days is kept here and no more. */
+    @Query("DELETE FROM listen WHERE at < :before") suspend fun dropListens(before: Long)
+    @Query("SELECT * FROM listen WHERE at > :after ORDER BY at") suspend fun listensSince(after: Long): List<Listen>
     @Query("SELECT * FROM queue WHERE id = 0") suspend fun queue(): QueueRow?
     @Upsert suspend fun putQueue(row: QueueRow)
 }
@@ -206,20 +218,28 @@ interface FollowingDao {
 
 @Dao
 interface PlaylistDao {
-    @Query("SELECT id, name, lastAddedAt, createdAt, rank, (SELECT COUNT(*) FROM playlist_track t WHERE t.playlistId = p.id) AS count FROM playlist p")
+    // Every query the app draws from leaves out a deleted playlist and a removed track (v5); the sync's own are at the end.
+    @Query("SELECT id, name, lastAddedAt, createdAt, rank, (SELECT COUNT(*) FROM playlist_track t WHERE t.playlistId = p.id AND NOT t.removed) AS count FROM playlist p WHERE NOT p.deleted")
     fun all(): Flow<List<PlaylistSummary>>
-    @Query("SELECT * FROM playlist WHERE id = :id") suspend fun one(id: String): Playlist?
-    @Query("SELECT * FROM playlist") suspend fun playlists(): List<Playlist>
+    @Query("SELECT * FROM playlist WHERE id = :id AND NOT deleted") suspend fun one(id: String): Playlist?
+    @Query("SELECT * FROM playlist WHERE NOT deleted") suspend fun playlists(): List<Playlist>
     @Upsert suspend fun put(p: Playlist)
     @Upsert suspend fun putAll(p: List<Playlist>)
-    @Query("DELETE FROM playlist WHERE id = :id") suspend fun delete(id: String)
-    @Query("SELECT * FROM playlist_track WHERE playlistId = :id ORDER BY position") fun tracks(id: String): Flow<List<PlaylistTrack>>
-    @Query("SELECT * FROM playlist_track WHERE playlistId = :id ORDER BY position") suspend fun trackList(id: String): List<PlaylistTrack>
-    @Query("SELECT * FROM playlist_track ORDER BY playlistId, position") suspend fun allTracks(): List<PlaylistTrack>
+    @Query("UPDATE playlist SET deleted = 1, rank = NULL, updatedAt = :at WHERE id = :id") suspend fun delete(id: String, at: Long)
+    @Query("SELECT * FROM playlist_track WHERE playlistId = :id AND NOT removed ORDER BY position, addedAt, trackId") fun tracks(id: String): Flow<List<PlaylistTrack>>
+    @Query("SELECT * FROM playlist_track WHERE playlistId = :id AND NOT removed ORDER BY position, addedAt, trackId") suspend fun trackList(id: String): List<PlaylistTrack>
+    @Query("SELECT * FROM playlist_track WHERE NOT removed ORDER BY playlistId, position, addedAt, trackId") suspend fun allTracks(): List<PlaylistTrack>
     @Upsert suspend fun putTracks(t: List<PlaylistTrack>)
-    @Query("DELETE FROM playlist_track WHERE playlistId = :id AND trackId IN (:trackIds)") suspend fun removeTracks(id: String, trackIds: List<Long>)
+    @Query("UPDATE playlist_track SET removed = 1, changedAt = :at WHERE playlistId = :id AND trackId IN (:trackIds) AND NOT removed") suspend fun removeTracks(id: String, trackIds: List<Long>, at: Long)
     @Query("DELETE FROM playlist_track WHERE playlistId = :id") suspend fun clearTracks(id: String)
-    @Query("SELECT playlistId, COUNT(*) AS n FROM playlist_track WHERE trackId IN (:trackIds) GROUP BY playlistId") fun holding(trackIds: List<Long>): Flow<List<Holding>>
+    @Query("SELECT playlistId, COUNT(*) AS n FROM playlist_track WHERE trackId IN (:trackIds) AND NOT removed GROUP BY playlistId") fun holding(trackIds: List<Long>): Flow<List<Holding>>
+
+    // 006: the sync's reads, marks included.
+    @Query("SELECT * FROM playlist WHERE id = :id") suspend fun raw(id: String): Playlist?
+    @Query("SELECT id FROM playlist") suspend fun ids(): List<String>
+    @Query("SELECT * FROM playlist WHERE updatedAt > :after") suspend fun changed(after: Long): List<Playlist>
+    @Query("SELECT * FROM playlist_track WHERE playlistId = :id AND trackId = :trackId") suspend fun rawTrack(id: String, trackId: Long): PlaylistTrack?
+    @Query("SELECT * FROM playlist_track WHERE changedAt > :after") suspend fun changedTracks(after: Long): List<PlaylistTrack>
 }
 
 @Dao
@@ -239,11 +259,11 @@ class ReadListsAgain : androidx.room.migration.AutoMigrationSpec {
     entities = [
         FeedItem::class, FeedStory::class, FeedRun::class, ReleaseRow::class, BuyersRow::class, Heard::class, Plays::class, QueueRow::class, Mine::class, PacingRow::class,
         Fan::class, CollectionRow::class, CollectionRead::class, FollowedBandRow::class, BandRow::class,
-        Playlist::class, PlaylistTrack::class,
+        Playlist::class, PlaylistTrack::class, Listen::class,
     ],
     version = Db.VERSION,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4, spec = ReadListsAgain::class)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4, spec = ReadListsAgain::class), AutoMigration(from = 4, to = 5)],
 )
 abstract class Db : RoomDatabase() {
     abstract fun feed(): FeedDao
@@ -256,7 +276,7 @@ abstract class Db : RoomDatabase() {
     abstract fun playlists(): PlaylistDao
 
     companion object {
-        const val VERSION = 4
+        const val VERSION = 5
         @Volatile private var instance: Db? = null
         fun get(context: Context): Db = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, Db::class.java, "bandpass.db").build().also { instance = it }

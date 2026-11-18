@@ -22,6 +22,8 @@ adb exec-out run-as dev.bandpass tar c --exclude=./app_webview --exclude=./cache
 ./gradlew assembleRelease && adb install -r app/build/outputs/apk/release/app-release.apk   # the normal build straight back
 ```
 
+The copy is personal data: every playlist with its names and titles, the heard record and the play log. Keep it where it is, out of the repo. The sync's token is in it only sealed, under a key that never leaves the phone.
+
 Never uninstall the app to do any of this: uninstalling is what deletes the data. `./gradlew connectedDebugAndroidTest` installs and then removes the separate debug copy (`dev.bandpass.debug`); it does not touch the daily app.
 
 Icons are generated from the design's SVGs: `/usr/bin/python3 -I tools/svg2vector.py`.

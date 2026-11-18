@@ -40,4 +40,24 @@ class SchemaTest {
             }
         }
     }
+
+    /** 006 slice D: v4's playlists come through whole with no mark on any of them, and the listen table is there (the phone's real data is at v4). */
+    @Test fun v4PlaylistsSurviveWithNoMarks() {
+        helper.createDatabase("p", 4).use {
+            it.execSQL("INSERT INTO playlist (id, name, createdAt, updatedAt, lastAddedAt, rank) VALUES ('p1', 'Road trip', 10, 20, 30, 1)")
+            it.execSQL("INSERT INTO playlist_track (playlistId, trackId, bandId, type, tralbumId, title, artist, album, artId, position, addedAt) VALUES ('p1', 5, 7, 'a', 100, 'Song', 'Artist', 'Album', 55, 0, 30)")
+            it.execSQL("INSERT INTO heard (`key`, at) VALUES ('t5', 9)")
+        }
+        helper.runMigrationsAndValidate("p", 5, true).use { db ->
+            db.query("SELECT name, updatedAt, rank, deleted FROM playlist WHERE id = 'p1'").use { c ->
+                assertTrue(c.moveToFirst()); assertEquals("Road trip", c.getString(0)); assertEquals(20L, c.getLong(1)); assertEquals(1, c.getInt(2)); assertEquals(0, c.getInt(3))
+            }
+            db.query("SELECT title, position, removed, changedAt FROM playlist_track WHERE playlistId = 'p1' AND trackId = 5").use { c ->
+                assertTrue(c.moveToFirst()); assertEquals("Song", c.getString(0)); assertEquals(0, c.getInt(1)); assertEquals(0, c.getInt(2)); assertEquals(0L, c.getLong(3))
+            }
+            db.query("SELECT COUNT(*) FROM listen").use { c -> assertTrue(c.moveToFirst()); assertEquals(0, c.getInt(0)) }
+            db.query("SELECT COUNT(*) FROM heard").use { c -> assertTrue(c.moveToFirst()); assertEquals(1, c.getInt(0)) }
+        }
+        assertEquals(5, Db.VERSION)
+    }
 }

@@ -1,6 +1,9 @@
 package dev.bandpass.sync
 
 import dev.bandpass.data.Heard
+import dev.bandpass.data.Listen
+import dev.bandpass.data.Playlist
+import dev.bandpass.data.PlaylistTrack
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -12,9 +15,12 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonArray
+import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
@@ -26,6 +32,7 @@ import kotlinx.serialization.json.putJsonArray
  * Spec 006 slice B on the phone: the heard record synced with the Bandpass server, as the extension does it (src/sync/).
  * The record only grows, so the merge is a union. Nothing that authenticates to Bandcamp is sent: these calls are native,
  * with no cookie, to our own server, and a body is built from its named fields alone.
+ * Slice D adds the playlists (AC-27) and the plays, which are sent and never fetched (AC-30).
  */
 object Wire {
     private val KEY = Regex("[at]\\d{1,16}")
@@ -51,11 +58,74 @@ object Wire {
     fun heardPage(text: String, now: Long): HeardPage? = runCatching {
         val o = Json.parseToJsonElement(text).jsonObject
         val seq = number(o["seq"])?.takeIf { it >= 0 } ?: return null
-        val more = (o["more"] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull ?: return null
+        val more = bool(o["more"]) ?: return null
         val rows = (o["add"] as? JsonArray)?.takeIf { it.size <= MAX_MARKS } ?: return null
         val add = rows.map { mark(it)?.takeIf { m -> m.at <= now + DAY_MS } ?: return null }
         HeardPage(seq, add, more)
     }.getOrNull()
+
+    // ---- slice D. The shapes are server/state.mjs's, pinned on both sides by tests/fixtures/phone-wire.json. ----
+    private val LIST_ID = Regex("[A-Za-z0-9-]{1,64}")
+    const val MAX_LISTS = 500
+    const val MAX_TRACKS = 2_000
+    private const val TEXT = 200
+    private const val SECONDS_MAX = 86_400
+
+    /** Whether the server would take the row. One it would not is left out of a body: it would be refused every time, and everything sent with it. */
+    fun sendable(p: Playlist) = LIST_ID.matches(p.id) && p.name.isNotEmpty() && p.name.length <= TEXT && p.createdAt >= 0 && p.lastAddedAt >= 0
+    fun sendable(t: PlaylistTrack) = LIST_ID.matches(t.playlistId) && t.trackId > 0 && t.bandId >= 0 && (t.type == "a" || t.type == "t") && t.tralbumId >= 0 && t.artId >= 0 && t.position >= 0 && t.addedAt >= 0
+    fun sendable(l: Listen, now: Long) = KEY.matches(l.key) && l.at > 0 && l.at <= now + 60_000 && l.seconds in 0..SECONDS_MAX && (l.outcome == "ended" || l.outcome == "skipped")
+
+    /** The playlists request's body. A playlist's name and a track's words travel here and nowhere else (AC-31). */
+    fun playlistsBody(since: Long, lists: List<Playlist>, tracks: List<PlaylistTrack>): String = buildJsonObject {
+        put("since", since)
+        putJsonArray("playlists") { lists.forEach { p -> addJsonObject { put("id", p.id); put("name", p.name); put("createdAt", p.createdAt); put("lastAddedAt", p.lastAddedAt); put("rank", p.rank); put("deleted", p.deleted) } } }
+        putJsonArray("tracks") { tracks.forEach { t -> addJsonObject {
+            put("playlistId", t.playlistId); put("trackId", t.trackId); put("bandId", t.bandId); put("type", t.type); put("tralbumId", t.tralbumId)
+            put("title", t.title.take(TEXT)); put("artist", t.artist.take(TEXT)); put("album", t.album.take(TEXT)); put("artId", t.artId); put("position", t.position); put("addedAt", t.addedAt); put("removed", t.removed)
+        } } }
+    }.toString()
+
+    /** The plays request's body: key, time, seconds and ending. The phone knows no list a play came from, so that field is null. */
+    fun listensBody(rows: List<Listen>): String = buildJsonObject {
+        putJsonArray("rows") { rows.forEach { l -> addJsonArray { add(l.key); add(l.at); add(l.seconds); add(l.outcome); add(JsonNull) } } }
+    }.toString()
+
+    /** The server's playlists answer, or null when any of it is of another shape. A row read here has no stamp of this phone's: it was not changed here. */
+    fun playlistPage(text: String): PlaylistPage? = runCatching {
+        val o = Json.parseToJsonElement(text).jsonObject
+        val seq = number(o["seq"])?.takeIf { it >= 0 } ?: return null
+        val more = bool(o["more"]) ?: return null
+        val lists = (o["playlists"] as? JsonArray)?.takeIf { it.size <= MAX_MARKS } ?: return null
+        val tracks = (o["tracks"] as? JsonArray)?.takeIf { it.size <= MAX_MARKS } ?: return null
+        PlaylistPage(seq, lists.map { playlist(it) ?: return null }, tracks.map { track(it) ?: return null }, more)
+    }.getOrNull()
+
+    private fun playlist(e: JsonElement): Playlist? {
+        val o = e as? JsonObject ?: return null
+        val rank = o["rank"].let { if (it == null || it is JsonNull) null else number(it)?.takeIf { n -> n in Int.MIN_VALUE..Int.MAX_VALUE }?.toInt() ?: return null }
+        return Playlist(
+            id = text(o["id"])?.takeIf(LIST_ID::matches) ?: return null, name = text(o["name"])?.takeIf { it.isNotEmpty() } ?: return null,
+            createdAt = whole(o["createdAt"]) ?: return null, updatedAt = 0, lastAddedAt = whole(o["lastAddedAt"]) ?: return null, rank = rank, deleted = bool(o["deleted"]) ?: return null,
+        )
+    }
+
+    private fun track(e: JsonElement): PlaylistTrack? {
+        val o = e as? JsonObject ?: return null
+        return PlaylistTrack(
+            playlistId = text(o["playlistId"])?.takeIf(LIST_ID::matches) ?: return null, trackId = whole(o["trackId"])?.takeIf { it > 0 } ?: return null, bandId = whole(o["bandId"]) ?: return null,
+            type = text(o["type"])?.takeIf { it == "a" || it == "t" } ?: return null, tralbumId = whole(o["tralbumId"]) ?: return null,
+            title = text(o["title"]) ?: return null, artist = text(o["artist"]) ?: return null, album = text(o["album"]) ?: return null, artId = whole(o["artId"]) ?: return null,
+            position = whole(o["position"])?.takeIf { it <= Int.MAX_VALUE }?.toInt() ?: return null, addedAt = whole(o["addedAt"]) ?: return null, removed = bool(o["removed"]) ?: return null, changedAt = 0,
+        )
+    }
+
+    /** The plays answer: how many were new to the server. */
+    fun stored(text: String): Long? = runCatching { whole(Json.parseToJsonElement(text).jsonObject["stored"]) }.getOrNull()
+
+    private fun text(e: JsonElement?): String? = (e as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.length <= TEXT }
+    private fun whole(e: JsonElement?): Long? = number(e)?.takeIf { it >= 0 }
+    private fun bool(e: JsonElement?): Boolean? = (e as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull
 
     fun fan(text: String): Long? = runCatching { number(Json.parseToJsonElement(text).jsonObject["fanId"])?.takeIf { it > 0 } }.getOrNull()
 
@@ -64,6 +134,7 @@ object Wire {
 }
 
 data class HeardPage(val seq: Long, val add: List<Heard>, val more: Boolean)
+data class PlaylistPage(val seq: Long, val playlists: List<Playlist>, val tracks: List<PlaylistTrack>, val more: Boolean)
 
 sealed interface Answer<out T> {
     data class Ok<T>(val value: T) : Answer<T>
@@ -74,12 +145,16 @@ sealed interface Answer<out T> {
 interface Server {
     suspend fun me(token: String): Answer<Long>
     suspend fun heard(token: String, since: Long, add: List<Heard>, now: Long): Answer<HeardPage>
+    suspend fun playlists(token: String, since: Long, lists: List<Playlist>, tracks: List<PlaylistTrack>): Answer<PlaylistPage>
+    suspend fun listens(token: String, rows: List<Listen>): Answer<Long>
 }
 
 /** The server over HTTPS. No cookie store is attached to these connections, and a redirect is not followed. */
 class HttpServer(private val base: String) : Server {
     override suspend fun me(token: String) = call(token, "/me", null) { Wire.fan(it) }
     override suspend fun heard(token: String, since: Long, add: List<Heard>, now: Long) = call(token, "/sync/heard", Wire.heardBody(since, add)) { Wire.heardPage(it, now) }
+    override suspend fun playlists(token: String, since: Long, lists: List<Playlist>, tracks: List<PlaylistTrack>) = call(token, "/sync/playlists", Wire.playlistsBody(since, lists, tracks)) { Wire.playlistPage(it) }
+    override suspend fun listens(token: String, rows: List<Listen>) = call(token, "/sync/listens", Wire.listensBody(rows)) { Wire.stored(it) }
 
     private suspend fun <T : Any> call(token: String, path: String, body: String?, read: (String) -> T?): Answer<T> = withContext(Dispatchers.IO) {
         try {
@@ -91,19 +166,24 @@ class HttpServer(private val base: String) : Server {
                 if (body != null) { c.requestMethod = "POST"; c.doOutput = true; c.setRequestProperty("Content-Type", "application/json"); c.outputStream.use { it.write(body.toByteArray()) } }
                 when (c.responseCode) {
                     401 -> Answer.Refused
-                    200 -> read(c.inputStream.bufferedReader().use { it.readText() })?.let { Answer.Ok(it) } ?: Answer.Unreachable
+                    // An answer larger than any this server gives is no answer: it is not read into memory to find that out.
+                    200 -> c.inputStream.use { it.readNBytes(MAX_BYTES + 1) }.takeIf { it.size <= MAX_BYTES }?.let { read(String(it)) }?.let { Answer.Ok(it) } ?: Answer.Unreachable
                     else -> Answer.Unreachable
                 }
             } finally { c.disconnect() }
         } catch (e: IOException) { Answer.Unreachable } catch (e: SecurityException) { Answer.Unreachable }
     }
 
-    private companion object { const val TIMEOUT_MS = 20_000 }
+    private companion object { const val TIMEOUT_MS = 20_000; const val MAX_BYTES = 8_000_000 }
 }
 
 /** What the phone remembers about the sync; present exactly while a token is. Times are this phone's clock. */
 @Serializable
-data class SyncState(val fanId: Long, val heardSeq: Long = 0, val pushedAt: Long = 0, val syncedAt: Long = 0, val error: String? = null) {
+data class SyncState(
+    val fanId: Long, val heardSeq: Long = 0, val pushedAt: Long = 0, val syncedAt: Long = 0, val error: String? = null,
+    /** Slice D: the playlists' cursor and last push, and the newest play sent. Apart from the heard record's, so one failing costs the other nothing. */
+    val listSeq: Long = 0, val listPushedAt: Long = 0, val listenAt: Long = 0,
+) {
     companion object { const val REFUSED = "refused"; const val OTHER = "other-account"; const val UNREACHABLE = "unreachable" }
 }
 
@@ -124,9 +204,21 @@ interface HeardPort {
     suspend fun add(rows: List<Heard>)
 }
 
+/** The playlists, as the sync needs them (data/Playlists). */
+interface PlaylistPort {
+    suspend fun changedSince(afterMs: Long): Pair<List<Playlist>, List<PlaylistTrack>>
+    suspend fun merge(lists: List<Playlist>, tracks: List<PlaylistTrack>, startedAt: Long)
+}
+
+/** The plays this phone logged after a time, oldest first. */
+fun interface ListenPort { suspend fun since(afterMs: Long): List<Listen> }
+
 enum class Outcome { None, Quiet, OtherAccount, Ok, Refused, Unreachable }
 
-class HeardSync(private val server: Server?, private val store: SyncStore, private val heard: HeardPort, private val now: () -> Long = System::currentTimeMillis) {
+class HeardSync(
+    private val server: Server?, private val store: SyncStore, private val heard: HeardPort,
+    private val lists: PlaylistPort? = null, private val listens: ListenPort? = null, private val now: () -> Long = System::currentTimeMillis,
+) {
     private val lock = Mutex()
     /** A refused token is not tried again before the app next starts (AC-10): this object lives as long as the process. */
     private var quiet = false
@@ -185,13 +277,70 @@ class HeardSync(private val server: Server?, private val store: SyncStore, priva
         }
         // Written only now, with every mark of this phone's sent (the same order of things as the extension).
         if (pulled.isNotEmpty()) heard.add(pulled)
-        store.save(SyncState(state.fanId, seq, startedAt, now()))
+        var next = state.copy(heardSeq = seq, pushedAt = startedAt, syncedAt = now(), error = null)
+        store.save(next)
+        // Slice D, after the heard record and apart from it: a failure here costs none of what is already saved.
+        for (part in listOf<suspend (SyncState) -> Answer<SyncState>>({ playlists(s, token, it, startedAt) }, { plays(s, token, it, startedAt) })) {
+            when (val r = part(next)) {
+                is Answer.Ok -> { next = r.value; store.save(next) }
+                Answer.Refused -> { quiet = true; store.save(next.copy(error = SyncState.REFUSED)); return Outcome.Refused }
+                Answer.Unreachable -> { store.save(next.copy(error = SyncState.UNREACHABLE)); return Outcome.Unreachable }
+            }
+        }
         return Outcome.Ok
+    }
+
+    /**
+     * Playlists (AC-27): the rows changed here since the last push go up, marks included, and what other devices changed comes
+     * back. The server keeps the last version it received, so a row sent in this sync is not overwritten by an older one read
+     * in it; a delete is the exception and always lands (data/Playlists.merge).
+     */
+    private suspend fun playlists(s: Server, token: String, state: SyncState, startedAt: Long): Answer<SyncState> {
+        val port = lists ?: return Answer.Ok(state)
+        val (ps, ts) = port.changedSince(state.listPushedAt - 1000)
+        val mine = ps.filter(Wire::sendable); val mineTracks = ts.filter(Wire::sendable)
+        var seq = state.listSeq
+        val got = ArrayList<Playlist>(); val gotTracks = ArrayList<PlaylistTrack>()
+        var round = 0
+        while (true) {
+            if (round >= MAX_ROUNDS) return Answer.Unreachable
+            when (val r = s.playlists(token, seq, mine.drop(round * Wire.MAX_LISTS).take(Wire.MAX_LISTS), mineTracks.drop(round * Wire.MAX_TRACKS).take(Wire.MAX_TRACKS))) {
+                is Answer.Ok -> {
+                    got += r.value.playlists; gotTracks += r.value.tracks; seq = r.value.seq; round++
+                    // shortcut: a fan with more rows than this cannot sync playlists on the phone (they are held in memory until the merge); merge page by page if anyone gets there.
+                    if (got.size + gotTracks.size > MAX_PULLED) return Answer.Unreachable
+                    if (round * Wire.MAX_LISTS >= mine.size && round * Wire.MAX_TRACKS >= mineTracks.size && !r.value.more) break
+                }
+                Answer.Refused -> return Answer.Refused
+                Answer.Unreachable -> return Answer.Unreachable
+            }
+        }
+        val sent = mine.mapTo(HashSet()) { it.id }; val sentTracks = mineTracks.mapTo(HashSet()) { it.playlistId to it.trackId }
+        port.merge(got.filter { it.deleted || it.id !in sent }, gotTracks.filter { (it.playlistId to it.trackId) !in sentTracks }, startedAt)
+        return Answer.Ok(state.copy(listSeq = seq, listPushedAt = startedAt))
+    }
+
+    /**
+     * The plays (AC-30), as the extension sends them: the last day's whenever one is newer than the newest sent, since the
+     * server keeps a play once. A play dated ahead of now is left out: the server refuses a body that holds one.
+     */
+    private suspend fun plays(s: Server, token: String, state: SyncState, startedAt: Long): Answer<SyncState> {
+        val port = listens ?: return Answer.Ok(state)
+        val rows = port.since(state.listenAt - DAY_MS).filter { Wire.sendable(it, startedAt) }
+        if (rows.none { it.at > state.listenAt }) return Answer.Ok(state)
+        for (chunk in rows.chunked(Wire.MAX_MARKS)) when (s.listens(token, chunk)) {
+            is Answer.Ok -> Unit
+            Answer.Refused -> return Answer.Refused
+            Answer.Unreachable -> return Answer.Unreachable
+        }
+        return Answer.Ok(state.copy(listenAt = rows.maxOf { it.at }))
     }
 
     companion object {
         private val TOKEN = Regex("bp_[A-Za-z0-9_-]{20,100}")
         private const val MINUTE_MS = 60_000L
+        private const val DAY_MS = 86_400_000L
+        private const val MAX_PULLED = 50_000
         private const val MAX_ROUNDS = 50   // a quarter of a million marks in one sync, past the server's ceiling for a fan
 
         /** The admin screen's one line, the extension's words (src/sync/client.ts statusLine). [waiting]: marks made here since the last push. */

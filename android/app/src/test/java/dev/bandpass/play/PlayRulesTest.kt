@@ -32,4 +32,12 @@ class PlayRulesTest {
         assertTrue(PlayRules.mayPlay(limit = 3, plays = 2))
         assertFalse(PlayRules.mayPlay(limit = 3, plays = 3))
     }
+
+    /** 006 AC-30: a play is logged only once it crossed the heard mark, with how it ended; ids and numbers only. */
+    @Test fun aPlayIsLoggedOnceHeard() {
+        val ref = TrackRef(7, "a", 100, 5, "Song", "Artist")
+        assertEquals(null, PlayRules.listen(ref, heard = false, seconds = 2, ended = false, at = 9))
+        assertEquals(dev.bandpass.data.Listen("t5", 9, 42, "ended"), PlayRules.listen(ref, heard = true, seconds = 42, ended = true, at = 9))
+        assertEquals(dev.bandpass.data.Listen("t5", 9, 86_400, "skipped"), PlayRules.listen(ref, heard = true, seconds = 100_000, ended = false, at = 9))
+    }
 }
