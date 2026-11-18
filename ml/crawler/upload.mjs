@@ -154,6 +154,21 @@ export class Uploader {
   }
 }
 
+/**
+ * The upload on its own, outside the crawl service: batch after batch until nothing waits, then "done"; or the reason it
+ * stopped. For the first upload of what exists (AC-6), which can then run without restarting the crawl. Two uploaders at once
+ * are harmless: the server keeps an id once and the ledger takes a row once.
+ */
+export async function drain(u, { sleep = (ms) => new Promise((r) => setTimeout(r, ms)), log = console.log, every = 20 } = {}) {
+  for (let n = 1; ; n++) {
+    const r = await u.step();
+    if (r.stopped) return r.stopped;
+    if (r.idle) return "done";
+    if (r.retryMs) { log(`the server did not answer; trying again in ${Math.round(r.retryMs / 1000)} s`); await sleep(r.retryMs); continue; }
+    if (n % every === 0) { const st = u.state(); log(`${st.ackedId} of ${st.ackedId + st.waiting}`); }
+  }
+}
+
 // ---- settings and the wire ----
 /** The server's address and the upload key, from the environment or ~/.config/bandpass/upload.env; never from the repo. https only. */
 export function readConfig(env = process.env, file = path.join(os.homedir(), ".config", "bandpass", "upload.env")) {
@@ -164,7 +179,8 @@ export function readConfig(env = process.env, file = path.join(os.homedir(), ".c
   let u; try { u = new URL(server); } catch { return null; }
   return u.protocol === "https:" ? { server: u.origin, key } : null;
 }
-const call = async ({ server, key }, method, route, body) => {
+/** One call to the Bandpass server with the upload key: https only (readConfig), no redirect followed. */
+export const call = async ({ server, key }, method, route, body) => {
   const r = await fetch(server + route, { method, redirect: "error", signal: AbortSignal.timeout(120_000),
     headers: { Authorization: `Bearer ${key}`, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
   return { status: r.status, body: await r.json().catch(() => null) };
@@ -192,11 +208,18 @@ export function report({ db, ledger, server }) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  if (process.argv[2] !== "report") { console.error("usage: node ml/crawler/upload.mjs report"); process.exit(2); }
+  const cmd = process.argv[2];
+  if (cmd !== "report" && cmd !== "run") { console.error("usage: node ml/crawler/upload.mjs report | run"); process.exit(2); }
   const DATA = path.join(path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."), "data");
   const cfg = readConfig();
+  const db = openReadOnly(path.join(DATA, "crawl.db")); const ledger = openLedger(path.join(DATA, "upload.db"));
+  if (cmd === "run") {
+    if (!cfg) { console.error("No server is set (~/.config/bandpass/upload.env)."); process.exit(2); }
+    const end = await drain(new Uploader({ db, ledger, post: (rows) => call(cfg, "POST", "/crawl/responses", { rows }) }));
+    if (end !== "done") { console.error(`The upload stopped: ${end}`); process.exit(1); }
+  }
   const server = cfg ? await call(cfg, "GET", "/crawl/status").then((r) => (r.status === 200 ? r.body : null), () => null) : null;
-  const r = report({ db: openReadOnly(path.join(DATA, "crawl.db")), ledger: openLedger(path.join(DATA, "upload.db")), server });
+  const r = report({ db, ledger, server });
   console.log(r.lines.join("\n")); if (!cfg) console.log("No server is set (~/.config/bandpass/upload.env).");
   process.exit(r.ok ? 0 : 1);
 }

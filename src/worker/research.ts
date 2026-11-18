@@ -66,7 +66,7 @@ export function validScenes(j: unknown): { ids: number[]; pct: number[] } | null
   return { ids: ids as number[], pct: pct as number[] };
 }
 const SCENES_MS = 3_600_000;
-export interface ScenesDeps { ownId: string; service: string; fetch?: (url: string) => Promise<Response>; now?: () => number }
+export interface ScenesDeps { ownId: string; service: string; fetch?: (url: string) => Promise<Response>; now?: () => number; /** 006: asked first. The scores, null for none, or `undefined` to leave it to the laptop's service (src/sync/lists.ts). */ source?: () => Promise<unknown> }
 export class ScenesRelay {
   private cache: Promise<{ ids: number[]; pct: number[] } | null> | null = null;
   private at = 0;
@@ -86,13 +86,16 @@ export class ScenesRelay {
       this.at = now;
       const fetch = this.d.fetch ?? globalThis.fetch.bind(globalThis);
       const t0 = Date.now();
-      this.cache = fetch(`${this.d.service}/api/scenes`).then((r) => (r.ok ? r.json() : null)).then((j) => {
+      const laptop = () => fetch(`${this.d.service}/api/scenes`).then((r) => (r.ok ? (r.json() as Promise<unknown>) : null));
+      // "none": the server has built no scores for this fan yet; that answer stands for the hour like any other.
+      let none = false;
+      this.cache = (this.d.source ? this.d.source().then((v) => (v === undefined ? laptop() : v === "none" ? ((none = true), null) : v === "down" ? null : v)) : laptop()).then((j) => {
         const t1 = Date.now();
         const v = validScenes(j);
         console.debug(`[bandpass] scenes: fetched in ${t1 - t0} ms, checked in ${Date.now() - t1} ms`);
         return v;
       }).catch(() => null);
-      void this.cache.then((r) => { if (!r) this.cache = null; });
+      void this.cache.then((r) => { if (!r && !none) this.cache = null; });
     }
     return this.cache;
   }

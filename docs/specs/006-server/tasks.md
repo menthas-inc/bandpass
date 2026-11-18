@@ -1,6 +1,6 @@
 # 006 The server, tasks
 
-Ordered by slice; each slice ships alone. Every task starts with the test named, run red first (QUAL-3). Server and crawler tests run with `node --test`, extension tests with `pnpm test`, Android with the unit test task. Status: slice A's code built and committed 2026-11-17 (A1, A2, A4, A5, A6; code and security reviews folded in); A3's files written, its deploy and A7 wait for the Railway project. Slice B: the server side (B1, B2) and the extension side (B3 to B9) built 2026-11-18, with code, security and UX reviews folded in; the phone (B10 to B12) built 2026-11-18 with its reviews folded in, not yet installed on the phone; the live pass (B13) is open. Checked without a deployed server: the first 15,700 real answers uploaded to a server on scratch data with equal checksums on both sides (crawl.db read-only, a throwaway ledger), and `tests/sync-server.test.ts` runs the extension's sync code against the server's own code over HTTP. Slices C to E not started.
+Ordered by slice; each slice ships alone. Every task starts with the test named, run red first (QUAL-3). Server and crawler tests run with `node --test`, extension tests with `pnpm test`, Android with the unit test task. Status: slice A's code built and committed 2026-11-17 (A1, A2, A4, A5, A6; code and security reviews folded in); A3's files written, its deploy and A7 wait for the Railway project. Slice B: the server side (B1, B2) and the extension side (B3 to B9) built 2026-11-18, with code, security and UX reviews folded in; the phone (B10 to B12) built 2026-11-18 with its reviews folded in, not yet installed on the phone; the live pass (B13) is open. Checked without a deployed server: the first 15,700 real answers uploaded to a server on scratch data with equal checksums on both sides (crawl.db read-only, a throwaway ledger), and `tests/sync-server.test.ts` runs the extension's sync code against the server's own code over HTTP. Slice C: the server's list routes and nightly runner, the crawler's listed-fans task and the extension's reads (C4 to C7) built 2026-11-18 with reviews folded in; the ML pipeline's move (C1 to C3), the measured night (C8) and the live pass (C9) are open. Slices D and E not started.
 
 **Before any slice:** the person creates the Railway project (Pro), and says which Railway domain the service gets. Nothing below creates a paid resource without that.
 
@@ -72,7 +72,8 @@ Ordered by slice; each slice ships alone. Every task starts with the test named,
 
 ## Slice C · The lists on the server (AC-20 to AC-26)
 
-- [ ] **C0 · Spike: `caches` in the worker.** A throwaway check in the development build that `caches.open` stores and returns an authorised GET's response across a worker restart. If not, the cache is one IndexedDB store; write the answer here. *(AC-24; BP-8)*
+- [x] **C0 · Spike: `caches` in the worker.** A throwaway check in the development build that `caches.open` stores and returns an authorised GET's response across a worker restart. If not, the cache is one IndexedDB store; write the answer here. *(AC-24; BP-8)*
+  - *2026-11-18:* Not spiked: an extension page cannot be driven from here, so the kept copy went to the fallback the task named, one IndexedDB database (`bandpass-server`), which the worker already uses elsewhere and the tests can run.
 
 ### ML
 
@@ -82,16 +83,20 @@ Ordered by slice; each slice ships alone. Every task starts with the test named,
 
 ### Server
 
-- [ ] **C4 · The clock and the runner.** Tests first, `server/nightly.test.mjs` with a fake clock and a fake spawn: one run a day at the set hour; never two children at once; a non-zero exit is recorded and yesterday's files stay; at start, a run with no outcome becomes `crashed` and that job does not run again that day; Sunday trains. *(AC-20, AC-25)*
-- [ ] **C5 · `GET /recs`, `GET /scenes`, `GET /crawl/fans`.** Tests first: a fan gets only their own file; no file answers 404 with `{ error: "no list yet" }`; `If-None-Match` answers 304; `/crawl/fans` needs the upload key. *(AC-22, AC-23; SEC-2)*
+- [x] **C4 · The clock and the runner.** Tests first, `server/nightly.test.mjs` with a fake clock and a fake spawn: one run a day at the set hour; never two children at once; a non-zero exit is recorded and yesterday's files stay; at start, a run with no outcome becomes `crashed` and that job does not run again that day; Sunday trains. *(AC-20, AC-25)*
+  - *2026-11-18:* Built. `server/nightly.mjs`: once a day at its UTC hour, one child at a time, a run with no outcome closed as `crashed` at start, a job past six hours killed and recorded as `timeout`. The job is given the data folder and a path, not the server's keys, and its output goes to `<data>/logs/nightly.log`, not the platform's log. "Sunday trains" is the job script's own rule (C3), not the runner's. Off until `BANDPASS_NIGHTLY` names the command.
+- [x] **C5 · `GET /recs`, `GET /scenes`, `GET /crawl/fans`.** Tests first: a fan gets only their own file; no file answers 404 with `{ error: "no list yet" }`; `If-None-Match` answers 304; `/crawl/fans` needs the upload key. *(AC-22, AC-23; SEC-2)*
+  - *2026-11-18:* Built. `GET /recs`, `GET /scenes` (the fan's own file, ETag and 304, thirty reads a minute, a link not followed), `GET /crawl/fans`, and the nightly's runs in `/crawl/status`. `delete-fan` removes the two files.
 
 ### Mac crawler
 
-- [ ] **C6 · The listed-fans task.** Tests first: once a day it asks `/crawl/fans` and enqueues the first page of `collection_items` and `wishlist_items` per fan with `max_age_s` 86,400 and requester `listed`; a continuation is enqueued only when the new first page's oldest item is missing from the previous first page; an empty list enqueues nothing; with the server down it enqueues nothing and tries again the next day. *(AC-21)*
+- [x] **C6 · The listed-fans task.** Tests first: once a day it asks `/crawl/fans` and enqueues the first page of `collection_items` and `wishlist_items` per fan with `max_age_s` 86,400 and requester `listed`; a continuation is enqueued only when the new first page's oldest item is missing from the previous first page; an empty list enqueues nothing; with the server down it enqueues nothing and tries again the next day. *(AC-21)*
+  - *2026-11-18:* Built. `ml/crawler/listed.mjs`, started by the crawl service when a server is set (so not until that service is next restarted). A read of a list still queued is never queued again, so a restart mid-read fetches nothing twice; at most 25 fans are taken from the server's list. `node ml/crawler/upload.mjs run` uploads on its own, without the service.
 
 ### Background
 
-- [ ] **C7 · Local and Your scenes from the server.** Tests first: connected, both read the server through `src/sync/client.ts` and never `127.0.0.1`; disconnected, they read the laptop's address as today; an answer failing `LocalRecsSchema` or `validScenes` is dropped with a diagnostic holding ids and counts only; with the server down the kept answer is served with its `built_at`; older than three days, and kept-because-down, give AC-24's two lines; a 404 gives "No list yet." *(AC-22, AC-23, AC-24; BP-6, BP-7)*
+- [x] **C7 · Local and Your scenes from the server.** Tests first: connected, both read the server through `src/sync/client.ts` and never `127.0.0.1`; disconnected, they read the laptop's address as today; an answer failing `LocalRecsSchema` or `validScenes` is dropped with a diagnostic holding ids and counts only; with the server down the kept answer is served with its `built_at`; older than three days, and kept-because-down, give AC-24's two lines; a 404 gives "No list yet." *(AC-22, AC-23, AC-24; BP-6, BP-7)*
+  - *2026-11-18:* Built. `src/sync/lists.ts`; Local reads through `fetchLocal(fanId)` and Your scenes through the relay's `source`. A connected fan reads the server and never the laptop; anyone else reads the laptop as before. The rail's build line reads "Last built 12 Nov" for a list over three days old, with ", the server did not answer" for a kept copy; "No list yet." when there is none. Disconnect and Forget remove the kept copies.
 
 ### Operating
 

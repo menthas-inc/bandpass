@@ -502,7 +502,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   const built = (): RecsControlsProps["built"] => {
     if (!record) return null;
     // The person's call (2026-09-10): the built line says only when; the graph's size and the settings are the rail's own rows.
-    return { line: `Built ${ago(record.generatedAt, now())}`, fans: record.graph.fans, early: record.graph.fans < SCHEDULER.recommendEarlyFans, earlyFans: SCHEDULER.recommendEarlyFans };
+    return { line: record.note ?? `Built ${ago(record.generatedAt, now())}`, fans: record.graph.fans, early: record.graph.fans < SCHEDULER.recommendEarlyFans, earlyFans: SCHEDULER.recommendEarlyFans };
   };
   const onMore = (sentinel: HTMLElement | null) => { unobserve(); if (!sentinel) return; unobserve = observe(sentinel, () => { if (shownItems().length < mixed().length) { page++; askReleases(); render(); void loadReleases(); } }); };
   const feedProps = (): RecommendFeedProps => {

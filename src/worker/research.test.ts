@@ -62,6 +62,23 @@ describe("ResearchRelay", () => {
 });
 
 describe("016: ScenesRelay", () => {
+  it("006: no scores yet is remembered for the hour, so each tab does not ask the server again; a server that did not answer is asked again", async () => {
+    let calls = 0; const from: unknown = "none";
+    const relay = new ScenesRelay({ ownId: "me", service: "http://127.0.0.1:8787", fetch: vi.fn(async () => new Response("{}")), source: async () => { calls++; return from; } });
+    const ask = async () => { const p = new Port({ id: "me", url: "https://bandcamp.com/someone" }); relay.accept(p); p.receive({ type: "scenes" }); await vi.waitFor(() => expect(p.sent.length).toBe(1)); return p.sent[0]; };
+    expect(await ask()).toEqual({ type: "scenes", failed: true }); expect(await ask()).toEqual({ type: "scenes", failed: true });
+    expect(calls).toBe(1);
+    const down = new ScenesRelay({ ownId: "me", service: "http://127.0.0.1:8787", fetch: vi.fn(async () => new Response("{}")), source: async () => { calls++; return "down"; } });
+    const again = async () => { const p = new Port({ id: "me", url: "https://bandcamp.com/someone" }); down.accept(p); p.receive({ type: "scenes" }); await vi.waitFor(() => expect(p.sent.length).toBe(1)); };
+    calls = 0; await again(); await again(); expect(calls).toBe(2);
+  });
+  it("006: a source that has an answer is used instead of the laptop; one that has none for this fan leaves it to the laptop; null is no scores", async () => {
+    let from: unknown = { built_at: 5, ids: [7], pct: [0.25] }; const laptop = vi.fn(async () => new Response(JSON.stringify({ ids: [5], pct: [0.9] })));
+    const ask = async () => { const relay = new ScenesRelay({ ownId: "me", service: "http://127.0.0.1:8787", fetch: laptop, source: async () => from }); const p = new Port({ id: "me", url: "https://bandcamp.com/someone" }); relay.accept(p); p.receive({ type: "scenes" }); await vi.waitFor(() => expect(p.sent.length).toBe(1)); return p.sent[0]; };
+    expect(await ask()).toEqual({ type: "scenes", ids: [7], pct: [0.25] }); expect(laptop).not.toHaveBeenCalled();
+    from = "down"; expect(await ask()).toEqual({ type: "scenes", failed: true }); expect(laptop).not.toHaveBeenCalled();
+    from = undefined; expect(await ask()).toEqual({ type: "scenes", ids: [5], pct: [0.9] }); expect(laptop).toHaveBeenCalledTimes(1);
+  });
   it("answers this extension's bandcamp.com pages with the service's scores, fetched once; a down service answers failed; others are refused", async () => {
     let calls = 0; let body: unknown = { ids: [5, 6], pct: [0.9, 0.1] };
     const relay = new ScenesRelay({ ownId: "me", service: "http://127.0.0.1:8787", fetch: vi.fn(async () => { calls++; if (body instanceof Error) throw body; return new Response(JSON.stringify(body)); }) });

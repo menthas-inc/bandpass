@@ -4,6 +4,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import net from "node:net";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { Archive } from "./archive.mjs";
 import { State } from "./state.mjs";
@@ -15,7 +18,7 @@ async function serve(t, o = {}) {
   const archive = o.archive ?? new Archive(new DatabaseSync(":memory:")); const lines = [];
   const clock = { now: o.now ?? Date.now() };
   const state = new State(new DatabaseSync(":memory:"), { now: () => clock.now });
-  const server = http.createServer(createApp({ archive, state, uploadKey: KEY, log: (l) => lines.push(l), now: () => clock.now }));
+  const server = http.createServer(createApp({ archive, state, uploadKey: KEY, log: (l) => lines.push(l), now: () => clock.now, dataDir: o.dataDir, jobs: o.jobs }));
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   t.after(() => new Promise((r) => { server.closeAllConnections(); server.close(r); }));
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -207,4 +210,71 @@ test("a full limiter forgets what has expired, never what is still counting", ()
   m.add("old-1", 0); m.add("old-2", 0); m.add("live", 50_000); m.add("live", 59_000);
   assert.equal(m.add("new", 61_000), 1);          // past the cap: the two expired keys go
   assert.equal(m.count("live", 61_000), 2); assert.equal(m.at.size, 2);
+});
+
+// ---- slice C: the nightly lists ----
+function lists(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bandpass-lists-")); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(dir, "recs")); fs.mkdirSync(path.join(dir, "scenes"));
+  return dir;
+}
+
+test("a fan reads their own list and scene scores, as the nightly wrote them, and nobody else's", async (t) => {
+  const dir = lists(t); const { call, state } = await serve(t, { dataDir: dir });
+  const a = state.addFan("a", 42); const b = state.addFan("b", 43);
+  const recs = '{"built_at":1795032030240,"items":[{"album_id":7,"band_id":9,"score":1.5,"reasons":["x"]}]}';
+  fs.writeFileSync(path.join(dir, "recs", "42.json"), recs); fs.writeFileSync(path.join(dir, "scenes", "42.json"), '{"built_at":1,"ids":[7],"pct":[0.5]}');
+  const r = await call("GET", "/recs", undefined, a);
+  assert.equal(r.status, 200); assert.equal(await r.text(), recs); assert.match(r.headers.get("content-type"), /^application\/json/); assert.ok(r.headers.get("etag"));
+  assert.equal((await call("GET", "/scenes", undefined, a)).status, 200);
+  const none = await call("GET", "/recs?fan=42&fanId=42", undefined, b);
+  assert.equal(none.status, 404); assert.deepEqual(await none.json(), { error: "no list yet" });
+  assert.equal((await call("GET", "/scenes", undefined, b)).status, 404);
+  assert.equal((await call("GET", "/recs", undefined, KEY)).status, 401); assert.equal((await call("GET", "/recs", undefined, null)).status, 401);
+});
+
+test("an unchanged list answers 304 to the tag it was given, and 200 again once the nightly rewrites it", async (t) => {
+  const dir = lists(t); const { call, state } = await serve(t, { dataDir: dir }); const a = state.addFan("a", 42);
+  const file = path.join(dir, "recs", "42.json"); fs.writeFileSync(file, '{"built_at":1,"items":[]}');
+  const tag = (await call("GET", "/recs", undefined, a)).headers.get("etag");
+  const same = await call("GET", "/recs", undefined, a, { "If-None-Match": tag });
+  assert.equal(same.status, 304); assert.equal(await same.text(), "");
+  fs.writeFileSync(file, '{"built_at":2,"items":[],"more":true}');
+  const fresh = await call("GET", "/recs", undefined, a, { "If-None-Match": tag });
+  assert.equal(fresh.status, 200); assert.notEqual(fresh.headers.get("etag"), tag);
+});
+
+test("a server with no data folder has no lists, and says so the same way", async (t) => {
+  const { call, state } = await serve(t); const a = state.addFan("a", 42);
+  assert.equal((await call("GET", "/recs", undefined, a)).status, 404);
+});
+
+test("the listed fans are for the upload key alone, as ids", async (t) => {
+  const { call, state } = await serve(t); const a = state.addFan("secret-name", 42); state.addFan("other", 7);
+  const r = await call("GET", "/crawl/fans");
+  assert.equal(r.status, 200); assert.deepEqual(await r.json(), [7, 42]);
+  assert.equal((await call("GET", "/crawl/fans", undefined, a)).status, 401);
+});
+
+test("the status carries the nightly's last runs when there is a nightly", async (t) => {
+  const runs = [{ name: "nightly", startedAt: 5, ms: 7, outcome: "ok" }];
+  const { call } = await serve(t, { jobs: { runs: () => runs } });
+  assert.deepEqual(await (await call("GET", "/crawl/status")).json(), { maxId: 0, count: 0, jobs: runs });
+});
+
+test("a list is read at most thirty times a minute per fan, and every answer says not to sniff its type", async (t) => {
+  const dir = lists(t); const { call, state, clock } = await serve(t, { dataDir: dir }); const a = state.addFan("a", 42); const b = state.addFan("b", 43);
+  fs.writeFileSync(path.join(dir, "recs", "42.json"), "{}"); fs.writeFileSync(path.join(dir, "recs", "43.json"), "{}");
+  for (let i = 0; i < 30; i++) assert.equal((await call("GET", "/recs", undefined, a)).status, 200);
+  assert.equal((await call("GET", "/recs", undefined, a)).status, 429);
+  const other = await call("GET", "/recs", undefined, b); assert.equal(other.status, 200); assert.equal(other.headers.get("x-content-type-options"), "nosniff");
+  assert.equal((await call("GET", "/health", undefined, null)).headers.get("x-content-type-options"), "nosniff");
+  clock.now += 61_000; assert.equal((await call("GET", "/recs", undefined, a)).status, 200);
+});
+
+test("a link in the lists folder is not followed", async (t) => {
+  const dir = lists(t); const { call, state } = await serve(t, { dataDir: dir }); const a = state.addFan("a", 42);
+  fs.writeFileSync(path.join(dir, "secret.db"), "token hashes"); fs.symlinkSync(path.join(dir, "secret.db"), path.join(dir, "recs", "42.json"));
+  const r = await call("GET", "/recs", undefined, a);
+  assert.equal(r.status, 404); assert.ok(!(await r.text()).includes("token hashes"));
 });

@@ -10,6 +10,7 @@ import { getRelease, releaseFacets } from "../feed/releaseCache";
 import { readWalk } from "../feed/walkStore";
 import { allBands } from "../recommend/bandStore";
 import { GraphStore, type ListenRow } from "../recommend/graphStore";
+import { LocalNote, clearLists, listNote } from "../sync/lists";
 import { seedHeard } from "../feed/heardStore";
 import { LIKE_LISTS, noteEngaged, readLikes, seedId, writeDiag } from "../recommend/stores";
 import { MODEL_VERSION, noteBuild, noteImpressions } from "../recommend/metrics";
@@ -19,7 +20,7 @@ import type { FeedToWorker, GenerateResultMessage, GenerateSettings, LikeSeed, S
 import * as z from "zod/mini";
 import { RESEARCH_SERVICE } from "./research";
 
-export interface HubDeps { /** 015: the laptop's list (GET /api/recs); the development build's default asks the research service. */ fetchLocal?(): Promise<unknown>; store(): Promise<GraphStore>; toOffscreen(m: WorkerToOffscreen): Promise<void>; broadcastFeeds(m: WorkerToFeed): void; broadcastPopups?(m: WorkerToPopup): void; now(): number; budgetBytes?: number; /** The byte sweep runs every this many fan writes (25). */ sweepEvery?: number }
+export interface HubDeps { /** 015: Local's list for this fan: the laptop's (GET /api/recs) by default, the Bandpass server's for a connected fan (006, src/sync/lists.ts). */ fetchLocal?(fanId: number): Promise<unknown>; store(): Promise<GraphStore>; toOffscreen(m: WorkerToOffscreen): Promise<void>; broadcastFeeds(m: WorkerToFeed): void; broadcastPopups?(m: WorkerToPopup): void; now(): number; budgetBytes?: number; /** The byte sweep runs every this many fan writes (25). */ sweepEvery?: number }
 interface PortOut { postMessage(m: unknown): void }
 export type TrackEvent = { kind: "tick"; key: string; position: number; origin?: string } | { kind: "seen"; key: string; fanId?: number; origin?: string } | { kind: "ended"; key: string };
 
@@ -33,7 +34,7 @@ const WEEK = 7 * 86_400_000;
 /** 015: the laptop's recommendations as the service sends them (ml/local/recs.py predict): ids, a score and short reasons. */
 const LocalRecsSchema = z.object({ items: z.array(z.object({ album_id: z.number().check(z.int(), z.positive()), band_id: z.nullable(z.optional(z.number().check(z.int(), z.positive()))), score: z.number(), reasons: z.array(z.string().check(z.maxLength(120))).check(z.maxLength(5)) })).check(z.maxLength(200)) });
 const LOCAL_FAILED = "Local: the service did not answer";
-const fetchLocalDefault = async (): Promise<unknown> => { const r = await fetch(`${RESEARCH_SERVICE}/api/recs`); if (!r.ok) throw new Error(`status ${r.status}`); return r.json(); };
+export const fetchLaptopRecs = async (): Promise<unknown> => { const r = await fetch(`${RESEARCH_SERVICE}/api/recs`); if (!r.ok) throw new Error(`status ${r.status}`); return r.json(); };
 
 function debug(message: string): void { if (import.meta.env.DEV) console.debug(`[bandpass] recommend: ${message}`); }
 
@@ -199,13 +200,22 @@ export class RecommendHub {
     this.d.broadcastFeeds({ type: "generateState", state: "running" });
     await this.d.toOffscreen({ type: "model", command: "generate", snapshot, settings, now: this.d.now(), seed: this.d.now() % 2_147_483_647 });
   }
+  /** 006: the Local list's standing, carried from the fetch to the record it is written with. */
+  private note: string | null = null;
   /** 015: Local runs no model here; the laptop's service has the list (development build only). A bad answer keeps the old list. */
   private async generateLocal(fanId: number, settings: GenerateSettings): Promise<void> {
     if (!import.meta.env.DEV) { this.d.broadcastFeeds({ type: "generateState", state: "failed", reason: LOCAL_FAILED }); return; }
     this.d.broadcastFeeds({ type: "generateState", state: "running" });
-    const parsed = LocalRecsSchema.safeParse(await (this.d.fetchLocal ?? fetchLocalDefault)().catch(() => null));
-    if (!parsed.success) { this.d.broadcastFeeds({ type: "generateState", state: "failed", reason: LOCAL_FAILED }); return; }
+    let raw: unknown = null; let why = LOCAL_FAILED;
+    try { raw = await (this.d.fetchLocal ?? fetchLaptopRecs)(fanId); } catch (e) { if (e instanceof LocalNote) why = e.message.slice(0, 200); }
+    const parsed = LocalRecsSchema.safeParse(raw);
+    if (!parsed.success) {
+      // A list of another shape is dropped and the old one stays; the line that says so holds a count, never its words (BP-6).
+      if (raw !== null) debug(`local list refused: ${parsed.error.issues.length} issues`);
+      this.d.broadcastFeeds({ type: "generateState", state: "failed", reason: why }); return;
+    }
     this.pending = { kind: "generate", fanId, settings };
+    this.note = listNote(raw, this.d.now());
     await this.finish({
       releases: parsed.data.items.map((i) => ({ key: `a${i.album_id}`, score: i.score, neighbours: 0, shared: 0, ...(i.band_id ? { bandId: i.band_id } : {}), reason: { form: "local" as const, text: i.reasons[0] || "from your local model" } })),
       fans: [], score: null, graph: { fans: 0, items: 0 },
@@ -298,7 +308,8 @@ export class RecommendHub {
     }));
     const listCount = (await allCollectors(this.d.now())).size;
     const generatedAt = this.d.now();
-    const record = { v: 3 as const, generatedAt, settings: p.settings, graph: { fans: result.graph.fans, items: result.graph.items, lists: listCount, extendedAt, bands: p.bands, labels: p.labels }, score: result.score, releases, ...(newToMe ? { newToMe } : {}), fans: fanItems };
+    const note = p.settings.what === "local" ? this.note : null; this.note = null;
+    const record = { v: 3 as const, generatedAt, ...(note ? { note } : {}), settings: p.settings, graph: { fans: result.graph.fans, items: result.graph.items, lists: listCount, extendedAt, bands: p.bands, labels: p.labels }, score: result.score, releases, ...(newToMe ? { newToMe } : {}), fans: fanItems };
     try { await browser.storage.local.set({ [RESULT(p.fanId)]: record }); } catch (e) { debug(`result write failed: ${(e as Error).name}`); }
     // 014 AC-1: the Build log, keyed by the record's own time so impressions join to it.
     if (p.settings.what !== "fans") await noteBuild(p.fanId, { at: generatedAt, version: MODEL_VERSION, what: p.settings.what, list: result.releases.map((r) => r.key), ...(result.newToMe ? { newToMe: result.newToMe.map((r) => r.key) } : {}), slots: result.slots ?? [] });
@@ -311,6 +322,7 @@ export class RecommendHub {
     this.pending = null;
     const s = await this.d.store();
     let bytes = await s.bytes().catch(() => 0);
+    await clearLists();   // 006: the Local list and scene scores kept from the server are this feature's too
     // The switches go off first, so a pass in flight is cancelled by its own settings subscription before the stores empty.
     try { await setRecommend({ on: false, explore: "normal" }); } catch { /* settings gone */ }
     try {

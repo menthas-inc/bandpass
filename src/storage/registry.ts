@@ -13,8 +13,8 @@ export const NEVER_SYNC: readonly string[] = [
   "recommend:", "ratelimit", "idb:bandpass-graph", "diag:",
   // 011: the heard record's one-time seed flag, a fact about this device (the record itself syncs since 006).
   "heard:seeded:",
-  // 006: the sync's own token and cursor.
-  "sync:",
+  // 006: the sync's own token and cursor, and the lists kept from the server (a cache of what its nightly built).
+  "sync:", "idb:bandpass-server",
   // 012: the per-algorithm metrics' action log (wishlist and cart adds) and the wishlist's last sight; the research fetcher's switch.
   "metrics:", "research:",
   // 013: a fan's collection as read for sorting (another person's purchases), and the auto-read counter.

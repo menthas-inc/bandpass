@@ -11,7 +11,8 @@ import { DatabaseSync } from "node:sqlite";
 import { Queue, readBody } from "./queue.mjs";
 import { RateController } from "./rate.mjs";
 import { snapshot } from "./snapshot.mjs";
-import { startUploader } from "./upload.mjs";
+import { call, readConfig, startUploader } from "./upload.mjs";
+import { startListed } from "./listed.mjs";
 
 const ML = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DATA = path.join(ML, "data");
@@ -27,7 +28,10 @@ rate.floorMs = new RateController().floorMs;
 const queue = new Queue(db, rate);
 // 006 slice A: every answer also goes to the Bandpass server, from a read-only handle of its own. Null until a server is set
 // (~/.config/bandpass/upload.env), and then the crawl runs exactly as before.
-const uploader = startUploader(DATA);
+const serverCfg = readConfig();
+const uploader = startUploader(DATA, serverCfg);
+// 006 slice C: the listed fans' public pages, asked of this queue once a day (ml/crawler/listed.mjs).
+if (serverCfg) startListed({ queue, db, fetchFans: async () => { const r = await call(serverCfg, "GET", "/crawl/fans"); if (r.status !== 200) throw new Error("no list"); return r.body; } });
 let lastPollAt = 0;
 
 const kvGet = (k) => { const r = db.prepare("select v from kv where k = ?").get(k); return r ? JSON.parse(r.v) : null; };

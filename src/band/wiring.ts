@@ -318,7 +318,7 @@ export function startBandPage(doc: Document, settings: Pick<Settings, "enabled" 
     const render = () => row.render({
       orders: [{ id: "bandcamp", label: "Bandcamp's order", names: BANDCAMP }, { id: "random", label: "Random", names: ORDER_NAMES.random, shuffle: true }, { id: "scenes", label: "Your scenes", names: ORDER_NAMES.scenes }],
       order, reversed, announce,
-      ...(failed ? { status: "Your scenes did not load: the laptop's service did not answer" } : order === "scenes" && !scores ? { status: "Loading your scenes" } : {}),
+      ...(failed ? { status: "Your scenes did not load: the service did not answer" } : order === "scenes" && !scores ? { status: "Loading your scenes" } : {}),
       onOrder: (id, e) => {
         if (hooks.trusted && !hooks.trusted(e)) return;
         if (id === order) { if (id === "scenes") reversed = !reversed; } else { order = id === "scenes" ? "scenes" : id === "random" ? "random" : "bandcamp"; reversed = false; }

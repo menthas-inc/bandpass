@@ -3,12 +3,14 @@
 // extension's worker needs none with a host permission, and no web page can then read an answer.
 // Run: BANDPASS_UPLOAD_KEY=... DATA_DIR=/data node server/main.mjs   (PORT=8080)
 import http from "node:http";
+import fs from "node:fs";
 import path from "node:path";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { Archive } from "./archive.mjs";
 import { State } from "./state.mjs";
+import { Nightly } from "./nightly.mjs";
 import { Refused } from "./wire.mjs";
 
 const MAX_UPLOAD = 8 * 1024 * 1024;
@@ -18,8 +20,25 @@ const MINUTE = 60_000;
 const WRONG_TOKENS = 10;          // in a minute, from one address
 const CLOSED_MS = 10 * MINUTE;
 const WRITES_A_MINUTE = 60;       // per fan
+const READS_A_MINUTE = 30;        // per fan, of the list files (megabytes each)
 
 const HttpError = Refused;
+/** An answer that is not this server's JSON: a file as the nightly wrote it, or no body at all. */
+class Raw { constructor(status, headers, body = null) { Object.assign(this, { status, headers, body }); } }
+
+/** A fan's own file from the nightly (AC-23): `<data>/<kind>/<fanId>.json`, the fan from the token. 304 to the tag it was given. */
+async function fanFile({ dataDir }, kind, fanId, req) {
+  if (!dataDir) throw new HttpError(404, "no list yet");
+  // A link is not followed: nothing placed in this folder can make a fan's route serve another file.
+  let fh; try { fh = await fs.promises.open(path.join(dataDir, kind, `${fanId}.json`), fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW); } catch { throw new HttpError(404, "no list yet"); }
+  try {
+    const stat = await fh.stat();
+    if (!stat.isFile()) throw new HttpError(404, "no list yet");
+    const etag = `"${stat.size}-${Math.floor(stat.mtimeMs)}"`;
+    if (req.headers["if-none-match"] === etag) return new Raw(304, { ETag: etag });
+    return new Raw(200, { "Content-Type": "application/json; charset=utf-8", ETag: etag }, await fh.readFile());
+  } finally { await fh.close(); }
+}
 const digest = (s) => createHash("sha256").update(s).digest();
 /** Compared as digests, so the time taken says nothing about the key or its length. */
 const same = (a, b) => timingSafeEqual(digest(a), digest(b));
@@ -47,7 +66,11 @@ function readJson(req, limit) {
  */
 export const ROUTES = [
   { method: "GET", path: "/health", run: () => ({ ok: true }) },
-  { method: "GET", path: "/crawl/status", auth: "upload", run: ({ archive }) => archive.status() },
+  { method: "GET", path: "/crawl/status", auth: "upload", run: ({ archive, jobs }) => ({ ...archive.status(), ...(jobs ? { jobs: jobs.runs() } : {}) }) },
+  // The listed fans, as ids, for the Mac's daily read of their public pages (AC-21).
+  { method: "GET", path: "/crawl/fans", auth: "upload", run: ({ state }) => state.fans().map((f) => f.fanId) },
+  { method: "GET", path: "/recs", auth: "fan", metered: true, run: (ctx, _, __, fanId, req) => fanFile(ctx, "recs", fanId, req) },
+  { method: "GET", path: "/scenes", auth: "fan", metered: true, run: (ctx, _, __, fanId, req) => fanFile(ctx, "scenes", fanId, req) },
   { method: "POST", path: "/crawl/responses", auth: "upload", limit: MAX_UPLOAD, run: ({ archive }, body, note) => {
     if (!body || !Array.isArray(body.rows)) throw new HttpError(400, "rows");
     note(`rows=${body.rows.length}`);
@@ -75,10 +98,10 @@ export class Minute {
 }
 
 /** The request handler. Its log lines hold the route, the status, the time, a fan id and counts: never a body, a key or a name (BP-6). */
-export function createApp({ archive, state, uploadKey, log = console.log, now = Date.now }) {
+export function createApp({ archive, state, uploadKey, log = console.log, now = Date.now, dataDir = null, jobs = null }) {
   if (typeof uploadKey !== "string" || uploadKey.length < 32) throw new Error("the upload key is missing or shorter than 32 characters");
-  const ctx = { archive, state };
-  const wrong = new Minute(); const writes = new Minute(); const closed = new Map();
+  const ctx = { archive, state, dataDir, jobs };
+  const wrong = new Minute(); const writes = new Minute(); const reads = new Minute(); const closed = new Map();
   return async (req, res) => {
     const t0 = Date.now(); const notes = [];
     let pathname = "-"; let status = 500; let out = { error: "server" };
@@ -106,11 +129,12 @@ export function createApp({ archive, state, uploadKey, log = console.log, now = 
         if (fanId !== null) {
           notes.push(`fan=${fanId}`);
           if (req.method === "POST" && writes.add(fanId, now()) > WRITES_A_MINUTE) throw new HttpError(429, "too many writes this minute");
+          if (route.metered && reads.add(fanId, now()) > READS_A_MINUTE) throw new HttpError(429, "too many reads this minute");
         }
       }
       const body = route.limit ? await readJson(req, route.limit) : undefined;
-      out = await route.run(ctx, body, (n) => notes.push(n), fanId);
-      status = 200;
+      out = await route.run(ctx, body, (n) => notes.push(n), fanId, req);
+      status = out instanceof Raw ? out.status : 200;
     } catch (e) {
       if (e instanceof Refused) { status = e.status; out = { error: e.message }; }
       else if (e?.errcode === SQLITE_FULL) { status = 507; out = { error: "the volume is full" }; }
@@ -118,8 +142,9 @@ export function createApp({ archive, state, uploadKey, log = console.log, now = 
     }
     // A body this server did not read to its end (no key, no such route, too large) is not read at all: answer and hang up.
     const hangUp = !req.complete;
-    res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store", ...(hangUp ? { Connection: "close" } : {}) });
-    res.end(JSON.stringify(out), () => { if (hangUp) req.destroy(); });
+    const raw = out instanceof Raw ? out : null;
+    res.writeHead(status, { ...(raw ? raw.headers : { "Content-Type": "application/json" }), "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", ...(hangUp ? { Connection: "close" } : {}) });
+    res.end(raw ? raw.body ?? undefined : JSON.stringify(out), () => { if (hangUp) req.destroy(); });
     log([req.method, pathname, status, `${Date.now() - t0}ms`, ...notes].join(" "));
   };
 }
@@ -131,7 +156,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   db.exec("pragma journal_mode = wal; pragma synchronous = full;");
   const stateDb = new DatabaseSync(path.join(DATA, "state.db"));
   stateDb.exec("pragma journal_mode = wal; pragma synchronous = full;");
-  const app = createApp({ archive: new Archive(db), state: new State(stateDb), uploadKey: process.env.BANDPASS_UPLOAD_KEY });
+  // The nightly (slice C): BANDPASS_NIGHTLY is its command; without one this server builds nothing.
+  const jobs = process.env.BANDPASS_NIGHTLY ? new Nightly({ db: stateDb, command: process.env.BANDPASS_NIGHTLY, hourUtc: Number(process.env.BANDPASS_NIGHTLY_HOUR_UTC ?? 9) }) : null;
+  if (jobs) setInterval(() => jobs.tick(), 60_000);
+  const app = createApp({ archive: new Archive(db), state: new State(stateDb), uploadKey: process.env.BANDPASS_UPLOAD_KEY, dataDir: DATA, jobs });
   const port = Number(process.env.PORT ?? 8080);
   http.createServer(app).listen(port, "::", () => console.log(`bandpass server on :${port}`));
 }

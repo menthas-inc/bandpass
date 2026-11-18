@@ -9,7 +9,7 @@ import { deflateSync, inflateSync } from "node:zlib";
 import { DatabaseSync } from "node:sqlite";
 import { Queue } from "./queue.mjs";
 import { RateController } from "./rate.mjs";
-import { forUpload, prepare, Uploader, openLedger, openReadOnly, readConfig, report } from "./upload.mjs";
+import { drain, forUpload, prepare, Uploader, openLedger, openReadOnly, readConfig, report } from "./upload.mjs";
 import { Archive } from "../../server/archive.mjs";
 import { sha, batchSha } from "../../server/wire.mjs";
 
@@ -252,6 +252,16 @@ test("the settings come from the environment or the file, and only an https serv
     assert.equal(readConfig({ BANDPASS_SERVER: "http://example.test", BANDPASS_UPLOAD_KEY: "k" }, file), null);
     assert.equal(readConfig({ BANDPASS_SERVER: "https://example.test" }, path.join(dir, "missing")), null);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("draining uploads until nothing waits, waits out a server that is away, and ends on a stop", async () => {
+  const db = crawl(5); const ledger = ledgerOf(); const s = fakeServer(); let fails = 2; const said = []; const slept = [];
+  const post = async (rows) => (fails-- > 0 ? { status: 503, body: {} } : s.post(rows));
+  const end = await drain(new Uploader({ db, ledger, post, batchRows: 2 }), { sleep: async (ms) => { slept.push(ms); }, log: (l) => said.push(l), every: 1 });
+  assert.equal(end, "done"); assert.deepEqual(acked(ledger), [1, 2, 3, 4, 5]); assert.deepEqual(slept, [30_000, 60_000]);
+  assert.ok(said.some((l) => /5 of 5/.test(l)), said.join(" | "));
+  const stopped = await drain(new Uploader({ db: crawl(2), ledger: ledgerOf(), post: async () => ({ status: 409, body: {} }) }), { sleep: async () => undefined, log: () => undefined });
+  assert.match(stopped, /different answer/);
 });
 
 // ---- the report (AC-6) ----

@@ -3,6 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { State } from "./state.mjs";
 import { Archive } from "./archive.mjs";
@@ -107,6 +109,18 @@ test("replace-token and delete-fan do what they say and leave the archive alone"
   assert.equal(o.cmd("delete-fan", "42"), 0);
   assert.equal(o.state.fanOf(second), null);
   assert.deepEqual(o.archive.status(), { maxId: 2, count: 2 });
+});
+
+test("delete-fan removes the fan's list and scene scores too", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bandpass-admin-"));
+  try {
+    fs.mkdirSync(path.join(dir, "recs")); fs.mkdirSync(path.join(dir, "scenes"));
+    for (const f of ["recs/42.json", "scenes/42.json", "recs/43.json"]) fs.writeFileSync(path.join(dir, f), "{}");
+    const state = fresh(); state.addFan("a", 42); state.addFan("b", 43); const out = [];
+    assert.equal(run(["delete-fan", "42"], { state, archive: new Archive(new DatabaseSync(":memory:")), out: (l) => out.push(l), dataDir: dir }), 0);
+    assert.deepEqual(fs.readdirSync(path.join(dir, "recs")), ["43.json"]); assert.deepEqual(fs.readdirSync(path.join(dir, "scenes")), []);
+    assert.match(out.join(" "), /list/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test("check prints the archive's count and checksum over a range, for the restore drill", () => {

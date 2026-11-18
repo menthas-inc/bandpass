@@ -1,7 +1,10 @@
 // @vitest-environment node
+import "fake-indexeddb/auto";
 // 006 slice B, the wire end to end: the extension's own sync code (src/sync/) against the server's own code (server/),
 // over HTTP on this machine. Two devices are two saved copies of the extension's storage. No fake of either side.
+import fs from "node:fs";
 import http from "node:http";
+import os from "node:os";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -10,21 +13,23 @@ import { fakeBrowser } from "wxt/testing/fake-browser";
 import { markHeard, readHeard } from "../src/feed/heardStore";
 import { SYNC_STATE, type SyncState } from "../src/sync/client";
 import { Sync } from "../src/sync/heard";
+import { ServerLists } from "../src/sync/lists";
 
 interface ServerState { addFan(username: string, fanId: number): string; replaceToken(fanId: number): string; heardSync(fanId: number, since: number, add: unknown[]): { add: Array<[string, number]> } }
 const load = (file: string) => import(/* @vite-ignore */ pathToFileURL(path.resolve(process.cwd(), "server", file)).href) as Promise<Record<string, never>>;
 
 describe("006: the extension's sync against the real server", () => {
-  let server: http.Server; let origin = ""; let state: ServerState;
+  let server: http.Server; let origin = ""; let state: ServerState; let dataDir = "";
   beforeAll(async () => {
     const { DatabaseSync } = await import("node:sqlite");
     const [{ createApp }, { State }, { Archive }] = await Promise.all([load("main.mjs"), load("state.mjs"), load("archive.mjs")]) as unknown as [{ createApp(o: object): http.RequestListener }, { State: new (db: unknown) => ServerState }, { Archive: new (db: unknown) => object }];
     state = new State(new DatabaseSync(":memory:"));
-    server = http.createServer(createApp({ archive: new Archive(new DatabaseSync(":memory:")), state, uploadKey: "k".repeat(43), log: () => undefined }));
+    dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "bandpass-e2e-")); fs.mkdirSync(path.join(dataDir, "recs"));
+    server = http.createServer(createApp({ archive: new Archive(new DatabaseSync(":memory:")), state, uploadKey: "k".repeat(43), log: () => undefined, dataDir }));
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
     origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   });
-  afterAll(() => new Promise<void>((r) => { server.closeAllConnections(); server.close(() => r()); }));
+  afterAll(() => new Promise<void>((r) => { fs.rmSync(dataDir, { recursive: true, force: true }); server.closeAllConnections(); server.close(() => r()); }));
   beforeEach(() => fakeBrowser.reset());
 
   /** One device: its storage is put back before `fn` and saved after it. */
@@ -68,5 +73,20 @@ describe("006: the extension's sync against the real server", () => {
       expect(await sync.run(42)).toBe("other-account");
     });
     expect(await on("laptop", (sync) => sync.connect(`bp_${"z".repeat(43)}`))).toEqual({ ok: false, why: "refused" });
+  });
+
+  it("slice C: a connected fan reads the list the nightly wrote, a second read is confirmed by its tag, and a fan with none is told so", async () => {
+    devices.clear();
+    const token = state.addFan("third-fan", 44); const other = state.addFan("fourth-fan", 45);
+    const list = { built_at: 1_795_000_000_000, items: [{ album_id: 7, band_id: 9, score: 1.5, reasons: ["x"] }] };
+    fs.writeFileSync(path.join(dataDir, "recs", "44.json"), JSON.stringify(list));
+    await on("laptop", async (sync) => {
+      await sync.connect(token);
+      const lists = new ServerLists({ server: origin });
+      expect(await lists.get("recs")).toEqual({ ok: true, data: list, fromCache: false });
+      expect(await lists.get("recs")).toEqual({ ok: true, data: list, fromCache: false });
+      expect(await lists.get("scenes")).toEqual({ ok: false, why: "none" });
+    });
+    await on("phone", async (sync) => { await sync.connect(other); expect(await new ServerLists({ server: origin }).get("recs")).toEqual({ ok: false, why: "none" }); });
   });
 });

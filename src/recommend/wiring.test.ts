@@ -128,6 +128,11 @@ describe("startRecommend", () => {
     expect(reasonFor(1, 9)).toBe("1 fan who owns 9 of yours");
     expect(reasonFor(2, 1)).toBe("2 fans who own 1 of yours");
   });
+  it("006: a Local list from the server that is old, or kept because the server did not answer, says so where the build time is", async () => {
+    await fakeBrowser.storage.local.set({ "recommend:result:9": { ...result(), note: "Last built 12 Nov, the server did not answer" } });
+    handle = startRecommend(deps);
+    await waitFor(() => expect(slice0(handle!).recs?.built?.line).toBe("Last built 12 Nov, the server did not answer"));
+  });
   it("the recommendations controls carry no queue line: the queue's state is the popup's, the panel is not a debug view (the person, 2026-09-14 evening)", async () => {
     handle = startRecommend(deps);
     await waitFor(() => expect(slice0(handle!).recs).not.toBeNull());

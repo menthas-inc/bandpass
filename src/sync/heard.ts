@@ -6,6 +6,7 @@
 import { browser } from "wxt/browser";
 import { addSynced, readHeard } from "../feed/heardStore";
 import { MAX_MARKS, SYNC_STATE, SYNC_TOKEN, SyncClient, SyncStateSchema, type Mark, type SyncState } from "./client";
+import { clearLists } from "./lists";
 
 export type Outcome = "none" | "quiet" | "other-account" | "ok" | "refused" | "unreachable";
 export interface SyncDeps { server: string | null; fetch?: typeof fetch; now?: () => number }
@@ -55,6 +56,7 @@ export class Sync {
     if (this.timer) { clearTimeout(this.timer); this.timer = null; }
     await this.running?.catch(() => undefined);
     await browser.storage.local.remove([SYNC_TOKEN, SYNC_STATE]);
+    await clearLists();   // the list and scene scores kept from the server were this token's
   }
 
   /** One sync, never two at once. `pageFanId`: the fan logged in on the page that asked, when a page did. */

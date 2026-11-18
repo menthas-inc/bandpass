@@ -3,7 +3,7 @@
 import { defineBackground } from "wxt/utils/define-background";
 import { browser } from "wxt/browser";
 import { PlayerWorker } from "@/src/worker/player";
-import { RecommendHub } from "@/src/worker/recommend";
+import { RecommendHub, fetchLaptopRecs } from "@/src/worker/recommend";
 import { GraphStore } from "@/src/recommend/graphStore";
 import { OFFSCREEN_REASONS } from "@/src/messages";
 import { startRemoteLog } from "@/src/dev/remoteLog";
@@ -11,6 +11,7 @@ import { PORT_RESEARCH, PORT_SCENES, RESEARCH_SERVICE, ResearchRelay, ScenesRela
 import { serverOrigin } from "@/src/sync/client";
 import { Sync } from "@/src/sync/heard";
 import { helloFan, syncListener } from "@/src/sync/wire";
+import { ServerLists, recsSource, scenesSource } from "@/src/sync/lists";
 
 const OFFSCREEN_URL = "/offscreen.html";
 let creating: Promise<void> | null = null;
@@ -58,16 +59,17 @@ export default defineBackground(() => {
   // 009: the graph store opens once per worker life; the hub routes through the player's ports.
   let graph: Promise<GraphStore> | null = null;
   const store = () => (graph ??= GraphStore.open().catch((e) => { graph = null; throw e; }));
-  const hub = new RecommendHub({ store, toOffscreen: (m) => worker.sendOffscreen(m), broadcastFeeds: (m) => worker.sendFeeds(m), broadcastPopups: (m) => worker.sendPopups(m), now: Date.now });
+  // 006: the Bandpass server, in a development build that was given one (WXT_BANDPASS_SERVER); otherwise none of it exists.
+  const server = import.meta.env.DEV ? serverOrigin() : null;
+  const lists = server ? new ServerLists({ server }) : null;
+  const hub = new RecommendHub({ ...(import.meta.env.DEV ? { fetchLocal: recsSource(lists, fetchLaptopRecs) } : {}), store, toOffscreen: (m) => worker.sendOffscreen(m), broadcastFeeds: (m) => worker.sendFeeds(m), broadcastPopups: (m) => worker.sendPopups(m), now: Date.now });
   worker.attachRecommend(hub);
   void hub.start().catch(() => undefined);
   // 012: the research relay, development build only: the local research service's jobs to a bandcamp.com tab (ml/README.md).
   const research = import.meta.env.DEV ? new ResearchRelay({ ownId: browser.runtime.id, service: RESEARCH_SERVICE }) : null;
   // 016: the person's scene scores for the fan page's Your scenes order, development build only.
-  const scenes = import.meta.env.DEV ? new ScenesRelay({ ownId: browser.runtime.id, service: RESEARCH_SERVICE }) : null;
-  // 006: the heard record synced with the Bandpass server. Present only in a development build that was given a server
-  // (WXT_BANDPASS_SERVER); otherwise nothing here exists and nothing is ever sent.
-  const server = import.meta.env.DEV ? serverOrigin() : null;
+  const scenes = import.meta.env.DEV ? new ScenesRelay({ ownId: browser.runtime.id, service: RESEARCH_SERVICE, source: scenesSource(lists) }) : null;
+  // 006: the heard record synced with that server; with none, nothing here exists and nothing is ever sent.
   const sync = server ? new Sync({ server }) : null;
   if (sync) {
     sync.start();

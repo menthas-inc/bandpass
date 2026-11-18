@@ -41,6 +41,25 @@ describe("RecommendHub", () => {
   it("a player message it does not own is not handled", () => {
     expect(hub.onFeed(port(), { type: "hostPlaying" })).toBe(false);
   });
+  it("006 Local from the server: the list's own age and a server that did not answer go on the record as a note; no list has its own line", async () => {
+    let answer: unknown = { built_at: NOW - 6 * 86_400_000, items: [{ album_id: 11, band_id: 5, score: 1, reasons: [] }] };
+    const { LocalNote } = await import("../sync/lists");
+    hub = new RecommendHub({ store: async () => store, toOffscreen: async (m) => { off.push(m); }, broadcastFeeds: (m) => { feeds.push(m); }, now: () => NOW, budgetBytes: 10_000_000,
+      fetchLocal: async (fanId) => { expect(fanId).toBe(9); if (answer instanceof Error) throw answer; return answer; } });
+    const settings = { what: "local" as const, taste: 1 as const, seed: "all" as const };
+    const note = async () => ((await fakeBrowser.storage.local.get("recommend:result:9"))["recommend:result:9"] as { note?: string }).note;
+    hub.onFeed(port(), { type: "generate", fanId: 9, settings }); await hub.idle();
+    expect(await note()).toMatch(/^Last built \d{1,2} [A-Z][a-z]{2}$/);
+    answer = { built_at: NOW - 1_000, from_cache: true, items: [{ album_id: 11, band_id: 5, score: 1, reasons: [] }] };
+    hub.onFeed(port(), { type: "generate", fanId: 9, settings }); await hub.idle();
+    expect(await note()).toMatch(/^Last built .+, the server did not answer$/);
+    answer = { built_at: NOW - 1_000, items: [{ album_id: 11, band_id: 5, score: 1, reasons: [] }] };
+    hub.onFeed(port(), { type: "generate", fanId: 9, settings }); await hub.idle();
+    expect(await note()).toBeUndefined();
+    answer = new LocalNote("No list yet."); feeds.length = 0;
+    hub.onFeed(port(), { type: "generate", fanId: 9, settings }); await hub.idle();
+    expect(feeds.at(-1)).toEqual({ type: "generateState", state: "failed", reason: "No list yet." });
+  });
   it("015 Local asks the laptop's service instead of the model, draws each album by its band with the service's reason, and an unreachable service fails and keeps the list", async () => {
     let answer: unknown = { served: "model", items: [{ album_id: 11, band_id: 5, score: 1.2, rank: 1, reasons: ["you own 2 from this band"] }, { album_id: 12, band_id: 6, score: 0.5, rank: 2, reasons: [] }] };
     hub = new RecommendHub({ store: async () => store, toOffscreen: async (m) => { off.push(m); }, broadcastFeeds: (m) => { feeds.push(m); }, now: () => NOW, budgetBytes: 10_000_000,

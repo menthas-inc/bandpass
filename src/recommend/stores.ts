@@ -58,6 +58,8 @@ const ReleaseEntry = z.object({ key: Key, score: z.number(), neighbours: Id, sha
 export const ResultSchema = z.object({
   // 012: v3, the learned model's score; an older record reads as absent and the tab builds on open.
   v: z.literal(3), generatedAt: z.number(), settings: GenerateSettingsSchema,
+  /** 006: a Local list's own standing, for the rail's build line: "Last built 12 Nov", and whether the server answered. */
+  note: z.optional(z.string().check(z.maxLength(80))),
   graph: z.object({ fans: Id, items: Id, /** Buyer lists the model walked over (009, second look). */ lists: z.optional(Id), extendedAt: z.number(), /** 010: cached discographies and distinct labels known. */ bands: z.optional(Id), labels: z.optional(Id) }),
   score: z.nullable(ModelScoreSchema),
   releases: z.array(ReleaseEntry).check(z.maxLength(200)),

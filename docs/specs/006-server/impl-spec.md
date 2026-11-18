@@ -119,7 +119,8 @@ create table listen(fan_id integer not null, key text not null, at integer not n
 - **One release, one person.** A release has exactly one `is_person` fan: `build.py` asserts it and leaves that fan out of the co-purchase pairs and the fan population. That stays, with the operator's fan id passed as `--person` in place of the lookup through `jobs`. `build.py` reads `archive.db` directly with `id <= max(id)` at start (answers are only ever added) and takes `requester` and `priority` from the response row.
 - **Other listed fans** are ordinary graph fans. `predict --fan <id>` and `scenes.py person --fan <id>` score them through the path the ranker's training cases take, which are also graph fans scored as of a time. The task that adds `--fan` starts with a test that a graph fan's features through `predict --fan` equal that fan's training-case features at the same time; if they cannot be made equal, the fan's own rows are dropped from the graph at predict time and the difference is written down. EASE and the graph are built once a night and shared.
 - **No Docker on the server.** `nightly.sh` loses `bin/py`, `caffeinate`, the snapshot call and the pruning of snapshots; the Mac keeps its own copy until slice E.
-- **Client cache.** The worker keeps the last answer of each in the Cache API (`caches.open("bandpass-server")`) and revalidates with `If-None-Match`: the worker never reads or parses the 3.5 MB scene scores at start, only when a page asks for them, and they survive a restart without a download (BP-8). Whether `caches` is usable from this MV3 worker for a request with an `Authorization` header is checked by a spike before slice C; the fallback is IndexedDB. The cache name joins the registry as `cache:bandpass-server`, never-sync.
+- **Client cache.** The worker keeps the last answer of each in one IndexedDB database, `bandpass-server` (never-sync), and revalidates with `If-None-Match`. Not `chrome.storage`: the scene scores are megabytes, and a storage write is handed to every listener in every tab. Not the Cache API: it could not be tried in the extension's worker from here, and IndexedDB is already used there. A copy is read only when a page asks, survives a worker restart (BP-8), and is served when the server does not answer (BP-7). Disconnect and Forget remove it.
+- **What the person reads** (`listNote`): the rail's build line says "Last built 12 Nov" for a list over three days old and "Last built 12 Nov, the server did not answer" for a kept copy; a fan with no list reads "No list yet." The date comes from the list's own `built_at`; no words of the server's reach the page.
 - **Validation** is the existing `LocalRecsSchema` and `validScenes`, unchanged.
 
 ### Slice D
@@ -154,7 +155,7 @@ All JSON over HTTPS. The server sends no CORS headers at all: the extension's wo
 | `GET /dataset/latest` | upload key | E | the newest release as a tar stream |
 | `GET /me` | fan token | B | `{fanId}`: validates a paste and feeds AC-11 |
 | `POST /sync/heard` | fan token | B | `{since, add:[[key, atMs]]}` → `{seq, add:[[key, atMs]], more}` |
-| `GET /recs`, `GET /scenes` | fan token | C | the fan's file, with `ETag` |
+| `GET /recs`, `GET /scenes` | fan token | C | the fan's file, with `ETag`; 304 to a matching `If-None-Match`; 30 reads a minute |
 | `POST /sync/negatives`, `/sync/playlists`, `/sync/listens` | fan token | D | as the schema above |
 
 - **Tokens.** `bp_` and 32 random bytes, base64url. The server stores `sha256(token)` and looks the fan up by it. Sent as `Authorization: Bearer`.
@@ -206,7 +207,7 @@ These are upper bounds from the Mac's Docker caps, not measurements: only the da
 | Datastore | already here | `node:sqlite`, two files on the volume. *Not Postgres:* a second service with a second volume and its own backups, for one writer. |
 | ML jobs | already here | `ml/dataset/build.py`, `ml/local/recs.py`, `ml/research/lead/scenes/`, `ml/service/nightly.sh`, with paths and the person made arguments |
 | Image | already here | `ml/docker/Dockerfile` plus Node |
-| Scheduler | platform | a one-minute `setInterval` against the clock and `job_run`. *Not Railway cron:* a cron service cannot mount this volume. |
+| Scheduler | platform | a one-minute `setInterval` against the clock and `job_run` (`server/nightly.mjs`), the command from `BANDPASS_NIGHTLY`; the child gets `PATH`, `DATA_DIR` and `HOME` only and writes to a log on the volume. *Not Railway cron:* a cron service cannot mount this volume. |
 | Checksums, tokens, deflate | stdlib | `node:crypto`, `node:zlib` |
 | Backups | platform | Railway's volume schedules |
 | Admin | platform | `railway ssh` and a script. *Not an admin route.* |

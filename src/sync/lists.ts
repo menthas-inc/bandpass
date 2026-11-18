@@ -1,0 +1,105 @@
+// 006 slice C (AC-22 to AC-24): what the server's nightly built for this fan, the recommendation list and the scene
+// scores, read with the sync's token and kept on the device. The kept copy is what a worker restart and a server that is
+// away fall back on (BP-8, BP-7); it lives in IndexedDB, not chrome.storage, because the scene scores are megabytes and a
+// storage write is handed to every listener in every tab. The worker reads a copy only when a page asks for it.
+import { browser } from "wxt/browser";
+import { SYNC_STATE, SYNC_TOKEN, SyncStateSchema } from "./client";
+
+export type ListKind = "recs" | "scenes";
+export type Listed = { ok: true; data: unknown; /** The server did not answer: this is the copy kept from before. */ fromCache: boolean } | { ok: false; why: "none" | "unreachable" };
+/** A line for the person in place of a list, as it is to be shown. */
+export class LocalNote extends Error {}
+
+const STORE = "lists";
+const MAX_CHARS = 32 * 1024 * 1024;
+const DAY_MS = 86_400_000;
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+interface Kept { etag: string; text: string }
+const req = <T>(r: IDBRequest<T>): Promise<T> => new Promise((resolve, reject) => { r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); });
+function open(): Promise<IDBDatabase> {
+  const r = indexedDB.open("bandpass-server", 1);
+  r.onupgradeneeded = () => { r.result.createObjectStore(STORE); };
+  return req(r);
+}
+const parse = (text: string): unknown => { try { return JSON.parse(text) as unknown; } catch { return undefined; } };
+
+export class ServerLists {
+  constructor(private d: { server: string; fetch?: typeof fetch }) {}
+  private async kept(key: string): Promise<Kept | undefined> {
+    try { const db = await open(); try { return await req(db.transaction(STORE).objectStore(STORE).get(key) as IDBRequest<Kept | undefined>); } finally { db.close(); } } catch { return undefined; }
+  }
+  private async keep(key: string, v: Kept): Promise<void> {
+    try { const db = await open(); try { await req(db.transaction(STORE, "readwrite").objectStore(STORE).put(v, key)); } finally { db.close(); } } catch { /* the next read asks the server again */ }
+  }
+  /** The fan the sync is connected as, or null. */
+  async fan(): Promise<number | null> {
+    const got = await browser.storage.local.get([SYNC_TOKEN, SYNC_STATE]);
+    const st = SyncStateSchema.safeParse(got[SYNC_STATE]);
+    return typeof got[SYNC_TOKEN] === "string" && st.success ? st.data.fanId : null;
+  }
+
+  /** The connected fan's own file. The answer is data, checked by whoever uses it (LocalRecsSchema, validScenes), never run. */
+  async get(kind: ListKind): Promise<Listed> {
+    const got = await browser.storage.local.get([SYNC_TOKEN, SYNC_STATE]);
+    const token: unknown = got[SYNC_TOKEN]; const st = SyncStateSchema.safeParse(got[SYNC_STATE]);
+    if (typeof token !== "string" || !st.success) return { ok: false, why: "unreachable" };
+    const key = `${kind}:${st.data.fanId}`;
+    const kept = await this.kept(key);
+    const fromKept = (fromCache: boolean): Listed => { const data = kept ? parse(kept.text) : undefined; return data === undefined ? { ok: false, why: "unreachable" } : { ok: true, data, fromCache }; };
+    try {
+      const r = await (this.d.fetch ?? globalThis.fetch.bind(globalThis))(`${this.d.server}/${kind}`, { credentials: "omit", cache: "no-store", redirect: "error",
+        headers: { Authorization: `Bearer ${token}`, ...(kept?.etag ? { "If-None-Match": kept.etag } : {}) } });
+      if (r.status === 304) return fromKept(false);
+      if (r.status === 404) return { ok: false, why: "none" };
+      if (r.status !== 200) return fromKept(true);
+      if (Number(r.headers.get("content-length") ?? 0) > MAX_CHARS) return { ok: false, why: "unreachable" };   // not read at all
+      const text = await r.text();
+      const data = text.length <= MAX_CHARS ? parse(text) : undefined;
+      if (data === undefined) return { ok: false, why: "unreachable" };
+      await this.keep(key, { etag: r.headers.get("etag") ?? "", text });
+      return { ok: true, data, fromCache: false };
+    } catch { return fromKept(true); }
+  }
+}
+
+/**
+ * Where Local's list comes from (015, 006 AC-23): the server for the fan the sync is connected as, never the laptop then;
+ * the laptop's own service otherwise, as before. A list kept because the server did not answer says so (`from_cache`).
+ */
+export function recsSource(lists: ServerLists | null, laptop: () => Promise<unknown>): (fanId: number) => Promise<unknown> {
+  return async (fanId) => {
+    if (!lists || (await lists.fan()) !== fanId) return laptop();
+    const r = await lists.get("recs");
+    if (!r.ok) throw new LocalNote(r.why === "none" ? "No list yet." : "Local: the server did not answer");
+    // `from_cache` and `built_at` only ever choose between fixed lines of ours (listNote); a server cannot put words on the rail.
+    return r.fromCache && r.data && typeof r.data === "object" ? { ...r.data, from_cache: true } : r.data;
+  };
+}
+
+/**
+ * Where Your scenes' scores come from: the server's for a connected fan; "none" when it has built none yet (a steady state,
+ * remembered for the hour) and "down" when it did not answer (asked again next time); `undefined` to leave it to the laptop.
+ */
+export function scenesSource(lists: ServerLists | null): () => Promise<unknown> {
+  return async () => {
+    if (!lists || (await lists.fan()) === null) return undefined;
+    const r = await lists.get("scenes");
+    return r.ok ? r.data : r.why === "none" ? "none" : "down";
+  };
+}
+
+/** Disconnect and Forget: the copies kept from the server go with them. */
+export function clearLists(): Promise<void> {
+  return new Promise((resolve) => { try { const r = indexedDB.deleteDatabase("bandpass-server"); r.onsuccess = () => resolve(); r.onerror = () => resolve(); r.onblocked = () => resolve(); } catch { resolve(); } });
+}
+
+/** AC-24, for the rail's build line: nothing for a fresh list; its date when it is over three days old; that, and why, when it is a kept copy. */
+export function listNote(raw: unknown, now: number): string | null {
+  const o = raw as { built_at?: unknown; from_cache?: unknown } | null;
+  const at = o && typeof o.built_at === "number" && o.built_at > 0 ? o.built_at : null;
+  const kept = Boolean(o && o.from_cache === true);
+  if (at === null) return kept ? "The server did not answer" : null;
+  const d = new Date(at);   // the person's own day; month names fixed here, since the platform's short names vary ("Sept")
+  const said = `Last built ${d.getDate()} ${MONTHS[d.getMonth()]}`;
+  return kept ? `${said}, the server did not answer` : now - at > 3 * DAY_MS ? said : null;
+}

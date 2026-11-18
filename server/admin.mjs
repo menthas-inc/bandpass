@@ -2,6 +2,7 @@
 // There is no admin route; these run by hand inside the container, beside the data, and never as a deploy or start command
 // (a token is printed once, and a platform keeps what a deploy prints):
 //   railway ssh, then: node server/admin.mjs add-fan <username> <fanId> | replace-token <fanId> | delete-fan <fanId> | list | check [from to]
+import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { DatabaseSync } from "node:sqlite";
@@ -12,7 +13,7 @@ const USAGE = "usage: node server/admin.mjs add-fan <username> <fanId> | replace
 const id = (v) => (/^\d{1,15}$/.test(v ?? "") ? Number(v) : null);
 
 /** One command; the exit code. `out` gets the lines: a token is printed once, here, and nowhere else. */
-export function run(argv, { state, archive, out = console.log }) {
+export function run(argv, { state, archive, out = console.log, dataDir = null }) {
   const [cmd, a, b] = argv;
   try {
     if (cmd === "add-fan" && a && id(b) !== null && argv.length === 3) {
@@ -23,7 +24,8 @@ export function run(argv, { state, archive, out = console.log }) {
       out(`The old token for ${id(a)} no longer works. The new one, shown this once:`); out(token);
     } else if (cmd === "delete-fan" && id(a) !== null && argv.length === 2) {
       const gone = state.deleteFan(id(a));
-      out(`Removed fan ${id(a)}: the token and ${gone.heard} heard marks. The crawl's copy of their public collection is not touched.`);
+      if (dataDir) for (const kind of ["recs", "scenes"]) fs.rmSync(path.join(dataDir, kind, `${id(a)}.json`), { force: true });
+      out(`Removed fan ${id(a)}: the token, ${gone.heard} heard marks, their list and scene scores. The crawl's copy of their public collection is not touched.`);
     } else if (cmd === "list" && argv.length === 1) {
       for (const f of state.fans()) out(`${f.fanId}\t${f.username}\t${new Date(f.createdAt).toISOString().slice(0, 10)}`);
     } else if (cmd === "check" && (argv.length === 1 || (argv.length === 3 && id(a) !== null && id(b) !== null))) {
@@ -36,5 +38,5 @@ export function run(argv, { state, archive, out = console.log }) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const DATA = process.env.DATA_DIR ?? "/data";
-  process.exit(run(process.argv.slice(2), { state: new State(new DatabaseSync(path.join(DATA, "state.db"))), archive: new Archive(new DatabaseSync(path.join(DATA, "archive.db"))) }));
+  process.exit(run(process.argv.slice(2), { state: new State(new DatabaseSync(path.join(DATA, "state.db"))), archive: new Archive(new DatabaseSync(path.join(DATA, "archive.db"))), dataDir: DATA }));
 }
