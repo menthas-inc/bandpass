@@ -96,3 +96,13 @@ describe("019 Like this messages", () => {
     expect(FeedToWorker.safeParse({ type: "graphWrite", fans: [{ fanId: 1, fetchedAt: 1, items: [], shared: 0, source: "like" }] }).success).toBe(true);
   });
 });
+
+describe("006 sync messages", () => {
+  it("the options page hands over a token or asks to disconnect, and nothing else", async () => {
+    const { SyncToWorker } = await import("./messages");
+    expect(SyncToWorker.safeParse({ type: "sync/connect", token: "bp_abc" }).success).toBe(true);
+    expect(SyncToWorker.safeParse({ type: "sync/disconnect" }).success).toBe(true);
+    for (const bad of [{ type: "sync/connect" }, { type: "sync/connect", token: 5 }, { type: "sync/connect", token: "x".repeat(121) }, { type: "sync/status" }, { type: "hello", fanId: 1 }, null, "sync/connect"])
+      expect(SyncToWorker.safeParse(bad).success).toBe(false);
+  });
+});

@@ -297,6 +297,13 @@ export const WorkerToPopup = z.discriminatedUnion("type", [
 ]);
 export type WorkerToPopup = z.infer<typeof WorkerToPopup>;
 
+/** 006: the options page to the worker (a one-shot message, src/sync/wire.ts). The token crosses here once and is never broadcast. */
+export const SyncToWorker = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("sync/connect"), token: z.string().check(z.maxLength(120)) }),
+  z.object({ type: z.literal("sync/disconnect") }),
+]);
+export type SyncToWorker = z.infer<typeof SyncToWorker>;
+
 /** Bandcamp's image host, from an art id; the only way an art URL is ever built. */
 export function artUrl(artId: number, size: 3 | 5 | 16 = 3): string | undefined {
   return Number.isInteger(artId) && artId > 0 ? `https://f4.bcbits.com/img/a${artId}_${size}.jpg` : undefined;

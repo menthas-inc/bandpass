@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { SCHEDULER } from "../scheduler/config";
-import { markHeard, onHeardChanged, readHeard, seedHeard, watchHeard } from "./heardStore";
+import { addSynced, markHeard, onHeardChanged, readHeard, seedHeard, watchHeard } from "./heardStore";
 
 describe("heard store (011)", () => {
   beforeEach(() => fakeBrowser.reset());
@@ -38,7 +38,7 @@ describe("heard store (011)", () => {
     await markHeard(2, ["t1"], 1);
     expect(cb).not.toHaveBeenCalled();
     await markHeard(1, ["t1"], 1);
-    expect(cb).toHaveBeenCalledWith({ t1: 1 });
+    expect(cb).toHaveBeenCalledWith({ t1: 1 }, false);
     off();
     await markHeard(1, ["t2"], 2);
     expect(cb).toHaveBeenCalledTimes(1);
@@ -68,5 +68,32 @@ describe("heard store (011)", () => {
     await Promise.all([markHeard(1, ["t1"], 1), markHeard(1, ["t2"], 1), markHeard(1, ["a3"], 1)]);
     expect(Object.keys(await readHeard(1)).sort()).toEqual(["a3", "t1", "t2"]);
   });
-});
 
+  describe("006: marks from another device", () => {
+    it("keep each mark's own time, never move a first time, and are written as coming from sync", async () => {
+      await markHeard(1, ["t5"], 100);
+      expect(await addSynced(1, [["t5", 999], ["a6", 50], ["x-bad", 1], ["t7", 70]])).toBe(2);
+      expect(await readHeard(1)).toEqual({ t5: 100, a6: 50, t7: 70 });
+      expect(((await fakeBrowser.storage.local.get("heard:1"))["heard:1"] as { from?: string }).from).toBe("sync");
+      expect(await addSynced(1, [["t5", 1], ["a6", 1]])).toBe(0);   // nothing new: nothing written
+      await markHeard(1, ["t8"], 300);
+      expect(((await fakeBrowser.storage.local.get("heard:1"))["heard:1"] as { from?: string }).from).toBeUndefined();
+    });
+    it("a watcher is told whether a change came from sync", async () => {
+      const seen: boolean[] = [];
+      const w = watchHeard(1, (fromSync) => seen.push(fromSync));
+      await vi.waitFor(() => expect(seen).toEqual([false]));           // the first read
+      await addSynced(1, [["a6", 50]]);
+      await vi.waitFor(() => expect(seen).toEqual([false, true]));
+      expect(w.has("a6")).toBe(true);
+      await markHeard(1, ["t8"], 300);
+      await vi.waitFor(() => expect(seen).toEqual([false, true, false]));
+      w.stop();
+    });
+    it("refuses a fan id or a time that is not a positive number", async () => {
+      expect(await addSynced(0, [["a1", 5]])).toBe(0);
+      expect(await addSynced(1, [["a1", Number.NaN], ["a2", -1]])).toBe(0);
+      expect(await readHeard(1)).toEqual({});
+    });
+  });
+});

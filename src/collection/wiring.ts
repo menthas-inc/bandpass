@@ -93,7 +93,9 @@ export function startCollection(d: CollectionDeps): CollectionHandle {
   const owned = new Set<string>(d.data.viewerOwned);
   let wishlisted = new Set<string>();
   let followedFans = new Set<number>();
-  const heard = watchHeard(viewer, () => { if (selection.filters.unheard) apply(); });
+  // 006: a mark that came from another device filters nothing: the card stays until the next filter change (BP-1); the fan
+  // page's own cards light their chip for it (wishlist/wiring.ts).
+  const heard = watchHeard(viewer, (fromSync) => { if (!fromSync && selection.filters.unheard) apply(); });
   cleanups.push(() => heard.stop());
 
   const collectionActive = () => activeGrid(container)?.tab === "collection" && !isCollectionSearchActive(container);

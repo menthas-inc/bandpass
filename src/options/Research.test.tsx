@@ -33,6 +33,13 @@ describe("options: research (012)", () => {
     expect(x.graph.follows).toEqual([{ fanId: 5, ids: [6], fetchedAt: 1 }]);
     expect(Object.keys(x.graph).sort()).toEqual(["fans", "fetches", "follows", "items", "listen"]);
   });
+  it("006: the export never holds the sync's token or cursor", async () => {
+    await fakeBrowser.storage.local.set({ "sync:token": "bp_secret", "sync:state": { fanId: 9, heardSeq: 1, pushedAt: 1, syncedAt: 1 }, "heard:9": { writtenAt: 1, keys: { a1: 5 } } });
+    const x = await buildExport(123);
+    expect(Object.keys(x.storage).filter((k) => k.startsWith("sync:"))).toEqual([]);
+    expect(JSON.stringify(x)).not.toContain("bp_secret");
+    expect(x.storage["heard:9"]).toEqual({ writtenAt: 1, keys: { a1: 5 } });
+  });
   it("Export saves the file through a download link", async () => {
     const url = vi.fn(() => "blob:x"); Object.defineProperty(URL, "createObjectURL", { value: url, configurable: true }); Object.defineProperty(URL, "revokeObjectURL", { value: vi.fn(), configurable: true });
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);

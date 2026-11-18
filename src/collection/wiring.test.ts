@@ -11,6 +11,7 @@ import { DEFAULT_COLL_SELECTION } from "./rank";
 import { setCollSelection, getCollSelection } from "./selection";
 import { writeCopy } from "./store";
 import { startCollection, type CollectionHandle } from "./wiring";
+import { addSynced, markHeard } from "../feed/heardStore";
 
 const wishCalls: unknown[] = [];
 vi.mock("../host/wishlist", async (orig) => ({ ...(await orig<typeof import("../host/wishlist")>()), setWishlisted: vi.fn(async (item: unknown, on: boolean) => { wishCalls.push([item, on]); return { ok: true, value: true }; }) }));
@@ -109,6 +110,21 @@ describe("the collection tab (013 H10)", () => {
     expect(again.seed).not.toBe(first.seed);
   });
 
+  it("006: under Unheard only, a heard mark from another device removes no card; a play here filters again as before", async () => {
+    page(165);
+    await setCollSelection(1, { ...DEFAULT_COLL_SELECTION, order: "supporters", filters: { ...DEFAULT_COLL_SELECTION.filters, unheard: true } });
+    await writeCopy(1000001, { v: 1, readAt: NOW - 1000, openedAt: NOW, complete: true, count: 3, items: [item(3), item(2, 50), item(1)] }, NOW);
+    const never = { all: [], calls: [] as Array<string | null>, fetchPage: vi.fn(() => new Promise<Result<CollectionPage>>(() => undefined)) };
+    start(never as never);
+    await tick(8);
+    expect(standIn()!.textContent).toContain("T2"); expect(standIn()!.textContent).toContain("T3");
+    await addSynced(1, [["a2", 5]]);                      // the phone played it
+    await tick(8);
+    expect(standIn()!.textContent).toContain("T2");       // nothing moves under the reader (BP-1)
+    await markHeard(1, ["a3"], 6);                        // a play on this device
+    await tick(8);
+    expect(standIn()!.textContent).not.toContain("T3");
+  });
   it("a fresh copy and a remembered order draw Bandpass's grid before any call lands; 500 or more without a copy waits for the press", async () => {
     page(165);
     await setCollSelection(1, { ...DEFAULT_COLL_SELECTION, order: "supporters" });

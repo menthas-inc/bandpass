@@ -8,6 +8,9 @@ import { GraphStore } from "@/src/recommend/graphStore";
 import { OFFSCREEN_REASONS } from "@/src/messages";
 import { startRemoteLog } from "@/src/dev/remoteLog";
 import { PORT_RESEARCH, PORT_SCENES, RESEARCH_SERVICE, ResearchRelay, ScenesRelay } from "@/src/worker/research";
+import { serverOrigin } from "@/src/sync/client";
+import { Sync } from "@/src/sync/heard";
+import { helloFan, syncListener } from "@/src/sync/wire";
 
 const OFFSCREEN_URL = "/offscreen.html";
 let creating: Promise<void> | null = null;
@@ -62,9 +65,19 @@ export default defineBackground(() => {
   const research = import.meta.env.DEV ? new ResearchRelay({ ownId: browser.runtime.id, service: RESEARCH_SERVICE }) : null;
   // 016: the person's scene scores for the fan page's Your scenes order, development build only.
   const scenes = import.meta.env.DEV ? new ScenesRelay({ ownId: browser.runtime.id, service: RESEARCH_SERVICE }) : null;
+  // 006: the heard record synced with the Bandpass server. Present only in a development build that was given a server
+  // (WXT_BANDPASS_SERVER); otherwise nothing here exists and nothing is ever sent.
+  const server = import.meta.env.DEV ? serverOrigin() : null;
+  const sync = server ? new Sync({ server }) : null;
+  if (sync) {
+    sync.start();
+    browser.runtime.onMessage.addListener(syncListener(sync, browser.runtime.id, browser.runtime.getURL("")) as never);
+  }
   browser.runtime.onConnect.addListener((port) => {
     if (research && port.name === PORT_RESEARCH) return research.accept(port as never);
     if (scenes && port.name === PORT_SCENES) return scenes.accept(port as never);
+    // A page's hello names the fan logged in there: a sync when the last one is more than a minute old.
+    if (sync && port.sender?.id === browser.runtime.id) port.onMessage.addListener((m: unknown) => { const fan = helloFan(m); if (fan !== null) sync.hello(fan); });
     worker.accept(port as unknown as Parameters<PlayerWorker["accept"]>[0]);
   });
   // A new browser session gets a new id; stores that must not outlive the session compare against it (005).

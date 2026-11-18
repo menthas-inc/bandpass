@@ -97,14 +97,15 @@ create table listen(fan_id integer not null, key text not null, at integer not n
 
 - **Local shape, extension:** unchanged, `heard:<fanId>` = `{ writtenAt, keys: { [key]: seconds } }`, plus an optional `from: "sync"` on a write that came from the server. **Android:** unchanged, `heard(key, at ms)`.
 - **Wire shape:** `[key, atMs]` pairs, key `^[at]\d{1,16}$`. The extension converts its seconds at the client boundary. One fixture of pairs is read by both clients' tests, so a key format drift between them fails a test.
-- **Push:** every local key whose time is at or after the device's last push time, less five seconds. A mark's time is when it was made, on that device's clock, so this is "what I marked since I last pushed", and re-sending is harmless: the server does `insert or ignore`. No pending list.
-- **Pull:** rows with `seq` above the device's stored `heardSeq`, 5,000 a page, less what the same call sent. They are written through the heard store's own `add`, with their first-heard time. A mark's time may be at most a day ahead of the server's clock.
+- **Push:** every local key stamped later than the start of the device's last successful push, less one second. Every writer stamps a mark with the second it is written in (checked at each `markHeard` call site), so this is "what I marked since I last pushed" on that device's own clock; the second covers the rounding, and re-sending is harmless: the server does `insert or ignore`. No pending list. `shortcut:` a clock set backwards between two pushes can leave a mark unsent until the item is marked again.
+- **Pull:** rows with `seq` above the device's stored `heardSeq`, 5,000 a page, less what the same call sent. They are written through the heard store's `addSynced`, with their first-heard time, and only once every push of that sync has succeeded: a pull can push old marks out under the cap, and written earlier it could push out one not yet sent. A mark's time may be at most a day ahead, on the server and again on the device.
 - **Conflict:** none. The record only grows; the result is the union.
 - **Caps:** the device keeps its newest `seenCap` as today. The server keeps everything. A row pulled into a full record and evicted is not pulled again, because the cursor moved.
-- **AC-18:** all four callers of `watchHeard` (`collection/wiring.ts:96`, `discover/wiring.ts:154`, `band/wiring.ts:150`, `feed/wiring.ts:298`) answer a heard change by filtering or rendering again, which would remove a card when a mark arrives from the phone. `onHeardChanged` and `watchHeard` pass `fromSync`, and each of the three grid wirings gets a chip-only refresh for it: light the chip on cards already drawn, filter nothing. This is new code in three files, not a flag.
+- **AC-18:** only the collection row re-filters on a heard change (`collection/wiring.ts`, Unheard only); discover, a band's grid, the wishlist and the feed redraw chips and filter nothing by the heard record. `onHeardChanged` and `watchHeard` pass `fromSync`, and the collection row skips its re-filter for it; the fan page's own cards light the chip.
 - **First heard, on both clients.** The extension keeps the first time (`heardStore.ts:50`); the phone's `@Upsert` keeps the latest (`Db.kt:159`). The phone's write becomes insert-or-ignore so the wire field means one thing.
 - **When:** at worker start, five seconds after a `heard:` storage change, and on a content script's hello when the last sync is older than a minute. No `alarms` permission. On the phone: at the end of `FeedRefreshWorker` and when the app comes to the front, at most once a minute.
-- **Sync state, extension:** `sync:token` and `sync:<fanId>` = `{ heardSeq, pushedAt, syncedAt, error }`. The status line is derived from that record and a count of local keys newer than `pushedAt`. Both join `NEVER_SYNC` as operational keys.
+- **Sync state, extension:** `sync:token` (read by the worker alone) and `sync:state` = `{ fanId, heardSeq, pushedAt, syncedAt, error, refusedIn }` for the token's fan. The status line is derived from that record and a count of local keys newer than `pushedAt`. Both join `NEVER_SYNC` as operational keys, and the local data export leaves them out.
+- **The token at rest** is in `chrome.storage.local`, which this extension's content scripts can read as well as the worker (page scripts on bandcamp.com cannot). `chrome.storage.session` would keep it from the content scripts at the price of a paste after every browser restart, against AC-9's one paste. Accepted for the development build; decided again before any store build syncs.
 - **Unreachable server:** marks are written locally as today; the status line counts what waits (BP-7).
 
 ### The registry change (slice B, one commit with the code)
@@ -134,7 +135,7 @@ Cookies, crumbs, stream URLs, page HTML. The walked feed, buyer lists, other fan
 
 Development manifest only, both lines in `wxt.config.ts` that carry `http://127.0.0.1:8787` today:
 
-- `host_permissions`: `https://<the Railway domain>/*`, so the worker can call our own API (BP-5 names it).
+- `host_permissions`: `<origin>/*`, so the worker can call our own API (BP-5 names it). The origin is not in the repo: it is `WXT_BANDPASS_SERVER` in `.env.local`, an https origin with no wildcard (`src/sync/origin.ts`); unset, neither line is added and the build has no sync.
 - CSP `connect-src`: the same origin.
 
 The store manifest is unchanged; `scripts/check-manifest.mjs` already fails the build if `dist/chrome-mv3` differs from `manifest.expected.json`. Android: `INTERNET` is already held. No other permission.
@@ -158,7 +159,7 @@ All JSON over HTTPS. The server sends no CORS headers at all: the extension's wo
 - **Tokens.** `bp_` and 32 random bytes, base64url. The server stores `sha256(token)` and looks the fan up by it. Sent as `Authorization: Bearer`.
 - **The upload key** is a Railway variable and a line in `~/.config/bandpass/upload.env` (mode 600) on the Mac, read by the crawl service at start. It opens `/crawl/*` and `/dataset/*` only.
 - **Limits.** Body 1 MB on fan routes (8 MB on upload), 5,000 rows, ids positive integers, times within a day of the server's clock for new listens, strings 200 characters, a batch applied in one transaction or refused. Ten wrong tokens a minute close a connection's address to wrong tokens for ten minutes. The count is keyed on the connection and on no header, so behind Railway's edge it is one count for every caller; that harms nobody, because a right token always passes. 60 writes a minute per fan, and a fan's heard record holds 200,000 marks at most (a 413 past it), so one token cannot fill the volume the archive shares.
-- **Extension messages.** One new message to the worker from the options page, `sync: { type: "connect", token } | { type: "disconnect" } | { type: "status" }`, schema in `src/messages.ts`. The token crosses that one message and is never broadcast.
+- **Extension messages.** One one-shot message from the options page to the worker, `{ type: "sync/connect", token } | { type: "sync/disconnect" }` (`SyncToWorker` in `src/messages.ts`), accepted only from this extension's own pages; the page reads the standing from storage. The fan logged in on bandcamp.com comes from the `hello` every page already sends.
 
 ## Failure modes
 

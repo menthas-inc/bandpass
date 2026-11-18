@@ -24,7 +24,7 @@ function keysIn(text: string): Set<string> {
 
 describe("the never-sync registry (009 AC-4)", () => {
   it("lists the 003 and 008 stores and this feature's, and nothing is in both lists", () => {
-    for (const k of ["collectors:", "walk:", "seen:", "follows:", "band:", "player", "recommend:", "pass", "ratelimit", "idb:bandpass-graph", "heard:", "metrics:"]) expect(NEVER_SYNC, k).toContain(k);
+    for (const k of ["collectors:", "walk:", "seen:", "follows:", "band:", "player", "recommend:", "pass", "ratelimit", "idb:bandpass-graph", "metrics:"]) expect(NEVER_SYNC, k).toContain(k);
     for (const k of NEVER_SYNC) expect(MIGRATES, k).not.toContain(k);
     expect(isNeverSynced("collectors:a1")).toBe(true);
     expect(isNeverSynced("recommend:result:1")).toBe(true);
@@ -36,6 +36,12 @@ describe("the never-sync registry (009 AC-4)", () => {
     expect(isNeverSynced("fancoll:auto")).toBe(true);
     expect(isNeverSynced("selection:collection:1")).toBe(false);
     expect(MIGRATES.some((m) => "selection:collection:1".startsWith(m))).toBe(true);
+  });
+  it("006: the heard record syncs; its seed flag and the sync's own keys never do", () => {
+    expect(NEVER_SYNC).not.toContain("heard:"); expect(MIGRATES).toContain("heard:");
+    expect(isNeverSynced("heard:9")).toBe(false);
+    expect(isNeverSynced("heard:seeded:9")).toBe(true);
+    expect(isNeverSynced("sync:token")).toBe(true); expect(isNeverSynced("sync:state")).toBe(true);
   });
   it("covers every key the code writes", () => {
     const seen = new Set<string>();

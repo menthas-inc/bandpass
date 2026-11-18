@@ -5,6 +5,21 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 ## Format
 
 ```markdown
+### 2026-09-07 · Per-story controls sit in the actions row, not the footer
+**Surface:** Host page (feed)
+**Was:** Sketch placed them in the tag footer.
+**Is:** They join the buy now / wishlist row, right-aligned.
+**Why:** The footer is 12px grey metadata; a control there read as a tag.
+**Design system impact:** Update the story-card card in the design system; none to the brand.
+```
+
+### 2026-11-18 · A Sync section on the options page, with the first text field on a surface of ours
+**Surface:** The options page, development build only: a third block, Sync, after Recommendations and before Metrics and Research
+**Was:** No sync, and no text field on any Bandpass-owned page (019's field is in the rail, on the host page).
+**Is:** The page's own card (ground, hairline, the 3 px ochre top edge). A password field labelled "Paste your token" with a Connect button; one status line; "Disconnect this device". The field is 019's treatment at the options page's sizes: a 1 px ochre border on ground, no radius, 13 px, 44 px min-height. Buttons are drawn at the page's 32 px inside a 44 px hit area. The status line's standing is a live region; the elapsed time beside it ("2 min ago") is outside it, so it is not read out every minute. The field is there while nothing is connected, and comes back beside Disconnect when the token was replaced or belongs to another account. Focus follows the control that took the pressed one's place.
+**Why:** Spec 006 AC-9 and AC-19: a device connects by one paste, and a failure is a line here, never a toast or a badge on a Bandcamp page. The UX review (2026-11-18) asked for the field's return on a replaced token, the focus moves, the narrow-width fix and the quieter live region.
+**Design system impact:** none for now: no new token, and the field is inline on one page. If a second owned surface needs a text field, 019's `LikeControls` field and this one become one kit component, to sync to the Claude Design project then.
+
 ### 2026-11-17 · The heard chip has an off state you can press
 **Surface:** The art of the feed's stories and of the Recs and Like cards; on Android, the feed rows' art (the bare headphones in muted on a dark chip; heard, the check on the brand's ochre, `ic_headphones` and `ic_headphones_heard` added to the Tide icons)
 **Was:** The heard chip (headphones with a check, ink on light ochre) drew only on a heard release.
@@ -32,14 +47,6 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Is:** "0 to 9 seek to 0 % to 90 % of the track" again, and a fixed row "Play the album from its first track" with the ` key.
 **Why:** The person, 2026-11-11: one key to queue the whole album beats picking a track by number.
 **Design system impact:** none.
-
-### 2026-09-07 · Per-story controls sit in the actions row, not the footer
-**Surface:** Host page (feed)
-**Was:** Sketch placed them in the tag footer.
-**Is:** They join the buy now / wishlist row, right-aligned.
-**Why:** The footer is 12px grey metadata; a control there read as a tag.
-**Design system impact:** Update the story-card card in the design system; none to the brand.
-```
 
 
 ### 2026-11-10 · Story cards show their whole track list

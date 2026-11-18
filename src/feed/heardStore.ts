@@ -1,13 +1,14 @@
 // What the person has heard, per fan: release and track key to the second it was first marked (011).
 // Written only by plays: the Bandpass player, Bandcamp's own player on the feed and on a release's own
 // page. Never by Mark all as seen, which writes the seen record the Unheard filter reads. One record,
-// capped like the seen record, local only (never-sync, `heard:`). Read live by the heard chip.
+// capped like the seen record. Read live by the heard chip. Since 006 it syncs with the Bandpass server (src/sync/):
+// a write that brought marks from another device says `from: "sync"`, so a page can light chips and move nothing.
 import * as z from "zod/mini";
 import { browser } from "wxt/browser";
 import { SCHEDULER } from "../scheduler/config";
 
 const KEY_SHAPE = /^[at]\d{1,16}$/;
-const Schema = z.object({ writtenAt: z.number(), keys: z.record(z.string(), z.number()) });
+const Schema = z.object({ writtenAt: z.number(), keys: z.record(z.string(), z.number()), from: z.optional(z.literal("sync")) });
 export type Heard = Record<string, number>;
 const key = (fanId: number) => `heard:${fanId}`;
 const seededKey = (fanId: number) => `heard:seeded:${fanId}`;
@@ -54,6 +55,24 @@ async function addNow(fanId: number, keys: string[], atSeconds: number): Promise
   return true;
 }
 
+/**
+ * 006: marks that arrived from another device, each with its own first-heard second. A key already here keeps its time.
+ * Returns how many were new; nothing is written when none is.
+ */
+export function addSynced(fanId: number, marks: Array<[string, number]>): Promise<number> {
+  const go = async (): Promise<number> => {
+    if (!validFan(fanId)) return 0;
+    const next = { ...(await readHeard(fanId)) };
+    let added = 0;
+    for (const [k, at] of marks) if (typeof k === "string" && KEY_SHAPE.test(k) && Number.isFinite(at) && at > 0 && next[k] === undefined) { next[k] = at; added++; }
+    if (added) await browser.storage.local.set({ [key(fanId)]: { writtenAt: Date.now(), keys: capped(next), from: "sync" } });
+    return added;
+  };
+  const run = chain.then(go, go);
+  chain = run.catch(() => undefined);
+  return run;
+}
+
 /** A play passed the threshold: the track's key, its release's and the card's, whichever are known. */
 export async function markHeard(fanId: number, keys: string[], atSeconds: number): Promise<void> {
   await add(fanId, keys, atSeconds);
@@ -71,22 +90,23 @@ export async function seedHeard(fanId: number, keys: string[], atSeconds: number
   } catch { return false; }
 }
 
-export function onHeardChanged(fanId: number, cb: (h: Heard) => void): () => void {
+/** `fromSync`: the write brought marks from another device (006), so nothing on screen may move for it (BP-1). */
+export function onHeardChanged(fanId: number, cb: (h: Heard, fromSync: boolean) => void): () => void {
   const listener = (changes: Record<string, { newValue?: unknown }>, area: string) => {
     if (area !== "local" || !(key(fanId) in changes)) return;
     const p = Schema.safeParse(changes[key(fanId)]?.newValue);
-    cb(p.success ? p.data.keys : {});
+    cb(p.success ? p.data.keys : {}, p.success && p.data.from === "sync");
   };
   try { browser.storage.onChanged.addListener(listener); } catch { return () => undefined; }
   return () => { try { browser.storage.onChanged.removeListener(listener); } catch { /* gone */ } };
 }
 
 /** A surface's view of the record: one read, then the change event; `has` is false until the read lands and for an unknown fan. */
-export function watchHeard(fanId: number, onChange: () => void): { has(key: string): boolean; stop(): void } {
+export function watchHeard(fanId: number, onChange: (fromSync: boolean) => void): { has(key: string): boolean; stop(): void } {
   let heard: Heard = {};
   let stopped = false;
   if (!validFan(fanId)) return { has: () => false, stop: () => undefined };
-  const off = onHeardChanged(fanId, (h) => { if (stopped) return; heard = h; onChange(); });
-  void readHeard(fanId).then((h) => { if (stopped) return; heard = { ...h, ...heard }; onChange(); }).catch(() => undefined);
+  const off = onHeardChanged(fanId, (h, fromSync) => { if (stopped) return; heard = h; onChange(fromSync); });
+  void readHeard(fanId).then((h) => { if (stopped) return; heard = { ...h, ...heard }; onChange(false); }).catch(() => undefined);
   return { has: (k) => heard[k] !== undefined, stop: () => { stopped = true; off(); } };
 }

@@ -10,6 +10,8 @@ const RULE = `1px solid ${BP.ruleOchre}`;
 
 export async function buildExport(now = Date.now()) {
   const storage = await browser.storage.local.get(null);
+  // 006: the sync's token and cursor are not data and never go into a file (the export lands in the research dataset).
+  for (const k of Object.keys(storage)) if (k.startsWith("sync:")) delete storage[k];
   const { GraphStore } = await import("../recommend/graphStore");
   const s = await GraphStore.open();
   try {

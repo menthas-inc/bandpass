@@ -30,3 +30,4 @@ ml/research/**/*.flag
 
 # Local secrets
 .env
+.env*.local
