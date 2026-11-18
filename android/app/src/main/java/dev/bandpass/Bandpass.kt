@@ -10,6 +10,9 @@ import dev.bandpass.data.RoomPacingStore
 import dev.bandpass.data.Settings
 import dev.bandpass.play.Hearts
 import dev.bandpass.session.Session
+import dev.bandpass.sync.HeardPort
+import dev.bandpass.sync.HeardSync
+import dev.bandpass.sync.HttpServer
 
 /** The app's one graph: the database, the engine and the pacer every Bandcamp call goes through (AC-32). */
 object Bandpass {
@@ -17,6 +20,7 @@ object Bandpass {
     val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
     @Volatile private var pacer: Pacer? = null
     @Volatile private var hearts: Hearts? = null
+    @Volatile private var sync: HeardSync? = null
 
     fun db(context: Context) = Db.get(context)
     fun settings(context: Context) = Settings(context.applicationContext)
@@ -30,6 +34,29 @@ object Bandpass {
     fun hearts(context: Context): Hearts = hearts ?: synchronized(this) {
         hearts ?: Hearts(db(context)) { call -> dev.bandpass.session.Who.fanId(call) }.also { hearts = it }
     }
+
+    /**
+     * 006: the heard record synced with the Bandpass server. The server's address is the build's (`bandpass.server` in
+     * local.properties, https only); without one this does nothing and sends nothing.
+     */
+    fun sync(context: Context): HeardSync = sync ?: synchronized(this) {
+        sync ?: context.applicationContext.let { app ->
+            HeardSync(
+                BuildConfig.SYNC_SERVER.takeIf { it.startsWith("https://") }?.let { HttpServer(it.trimEnd('/')) },
+                settings(app).syncStore,
+                object : HeardPort {
+                    override suspend fun since(afterMs: Long) = db(app).play().heardSince(afterMs)
+                    override suspend fun add(rows: List<dev.bandpass.data.Heard>) = db(app).play().heard(rows)
+                },
+            )
+        }.also { sync = it }
+    }
+    /** One sync from a trigger (the app's open, the refresh job). A failure is the admin screen's line and the next trigger's to retry; a cancellation is passed on. */
+    suspend fun syncNow(context: Context) {
+        try { sync(context).run(fan()) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { /* next time */ }
+    }
+    /** The fan logged in to Bandcamp on this phone, when the app knows. */
+    fun fan(): Long? = (Session.current.value as? Session.State.In)?.fanId
 
     /** Work the person did not press: two seconds apart. */
     fun background(context: Context): Call = { pacer(context).call(it, Pace.Background) }

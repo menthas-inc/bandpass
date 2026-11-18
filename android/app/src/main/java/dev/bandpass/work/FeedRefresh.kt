@@ -53,6 +53,8 @@ suspend fun refreshFeed(context: Context, call: Call): RefreshResult {
 class FeedRefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val r = refreshFeed(applicationContext, Bandpass.background(applicationContext))
+        // 006: the heard record, after the feed: at most once a minute, and a failure is a line on the admin screen.
+        Bandpass.syncNow(applicationContext)
         // A refusal is the pacer's to wait out; only a lost network is worth WorkManager's retry.
         return if (r.failure == Failure.Network) Result.retry() else Result.success()
     }

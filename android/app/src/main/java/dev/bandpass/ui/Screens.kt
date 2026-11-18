@@ -29,11 +29,22 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -197,12 +208,15 @@ fun AlbumScreen(
 
 // ---- Admin (undesigned; the gear on Home) ----
 
+/** 006: the admin screen's Sync section. [line]: its one status line. [asking]: the token field shows (nothing connected, or a token to replace). */
+data class SyncUi(val line: String, val connected: Boolean, val asking: Boolean, val hasServer: Boolean = true)
 data class AdminState(val hour: Int, val day: Int, val pausedUntil: Long, val background: Boolean, val version: String)
 
 @Composable
 fun AdminScreen(
     s: AdminState, now: Long, onBack: () -> Unit, onReset: () -> Unit, onBackground: (Boolean) -> Unit, onLogOut: () -> Unit, onPretend429: (() -> Unit)? = null,
     onExport: () -> Unit = {}, onImport: () -> Unit = {},
+    sync: SyncUi? = null, onConnect: (String) -> Unit = {}, onDisconnect: () -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState())) {
         Row(Modifier.padding(horizontal = 8.dp)) { IconAction(R.drawable.ic_back, "Back", onBack) }
@@ -218,6 +232,16 @@ fun AdminScreen(
             Text("Refresh the feed in the background", style = t("body"), modifier = Modifier.weight(1f))
             Switch(checked = s.background, onCheckedChange = null, colors = SwitchDefaults.colors(checkedTrackColor = Tide.accent, checkedThumbColor = Tide.onAccent))
         }
+        // 006 AC-19: what was heard, the same on every device with the token. The same words as the extension's options page.
+        sync?.let { s ->
+            Section("Sync")
+            if (!s.hasServer) Line("Server", "None in this build")
+            else {
+                if (s.asking) TokenField(onConnect)
+                Text(s.line, style = t("body"), color = Tide.textMuted, modifier = pad.fillMaxWidth().padding(vertical = 14.dp).semantics { liveRegion = LiveRegionMode.Polite })
+                if (s.connected) Action("Disconnect this device", onDisconnect)
+            }
+        }
         // Playlists exist only on this phone: the file is their only other copy (AC-29).
         Section("Data")
         Action("Export playlists", onExport)
@@ -226,6 +250,17 @@ fun AdminScreen(
         Action("Log out of Bandcamp", onLogOut)
         Line("Version", s.version)
     }
+}
+
+/** The token goes up once and is not drawn again: masked while typed, cleared on Connect. */
+@Composable private fun TokenField(onConnect: (String) -> Unit) {
+    var draft by remember { mutableStateOf("") }
+    Text("Paste your token", style = t("secondary"), color = Tide.textMuted, modifier = pad.padding(bottom = 4.dp))
+    BasicTextField(draft, { draft = it }, singleLine = true, textStyle = t("body").copy(color = Tide.text), cursorBrush = SolidColor(Tide.accent),
+        visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+        modifier = pad.fillMaxWidth().defaultMinSize(minHeight = sz("minTouch")).border(1.dp, Tide.accent).padding(horizontal = 12.dp).semantics { contentDescription = "Paste your token" },
+        decorationBox = { inner -> Box(Modifier.fillMaxWidth().defaultMinSize(minHeight = sz("minTouch")), contentAlignment = Alignment.CenterStart) { inner() } })
+    Action("Connect") { if (draft.isNotBlank()) { onConnect(draft.trim()); draft = "" } }
 }
 
 @Composable private fun Section(name: String) = Text(name, style = t("secondary"), color = Tide.textMuted, modifier = pad.padding(top = 24.dp, bottom = 4.dp).semantics { heading() })

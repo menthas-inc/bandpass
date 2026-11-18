@@ -1,0 +1,72 @@
+// @vitest-environment node
+// 006 slice B, the wire end to end: the extension's own sync code (src/sync/) against the server's own code (server/),
+// over HTTP on this machine. Two devices are two saved copies of the extension's storage. No fake of either side.
+import http from "node:http";
+import type { AddressInfo } from "node:net";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { fakeBrowser } from "wxt/testing/fake-browser";
+import { markHeard, readHeard } from "../src/feed/heardStore";
+import { SYNC_STATE, type SyncState } from "../src/sync/client";
+import { Sync } from "../src/sync/heard";
+
+interface ServerState { addFan(username: string, fanId: number): string; replaceToken(fanId: number): string; heardSync(fanId: number, since: number, add: unknown[]): { add: Array<[string, number]> } }
+const load = (file: string) => import(/* @vite-ignore */ pathToFileURL(path.resolve(process.cwd(), "server", file)).href) as Promise<Record<string, never>>;
+
+describe("006: the extension's sync against the real server", () => {
+  let server: http.Server; let origin = ""; let state: ServerState;
+  beforeAll(async () => {
+    const { DatabaseSync } = await import("node:sqlite");
+    const [{ createApp }, { State }, { Archive }] = await Promise.all([load("main.mjs"), load("state.mjs"), load("archive.mjs")]) as unknown as [{ createApp(o: object): http.RequestListener }, { State: new (db: unknown) => ServerState }, { Archive: new (db: unknown) => object }];
+    state = new State(new DatabaseSync(":memory:"));
+    server = http.createServer(createApp({ archive: new Archive(new DatabaseSync(":memory:")), state, uploadKey: "k".repeat(43), log: () => undefined }));
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+  afterAll(() => new Promise<void>((r) => { server.closeAllConnections(); server.close(() => r()); }));
+  beforeEach(() => fakeBrowser.reset());
+
+  /** One device: its storage is put back before `fn` and saved after it. */
+  const devices = new Map<string, Record<string, unknown>>();
+  async function on<T>(name: string, fn: (sync: Sync) => Promise<T>): Promise<T> {
+    fakeBrowser.reset();
+    await fakeBrowser.storage.local.set(devices.get(name) ?? {});
+    try { return await fn(new Sync({ server: origin })); } finally { devices.set(name, await fakeBrowser.storage.local.get(null)); }
+  }
+  const sec = () => Math.floor(Date.now() / 1000);
+
+  it("two devices with one token end with the same heard record, and the server holds each mark once with its first time", async () => {
+    devices.clear();
+    const token = state.addFan("test-fan", 42);
+    await on("laptop", async (sync) => { await markHeard(42, ["a1", "t2"], sec() - 500); expect(await sync.connect(token)).toEqual({ ok: true, fanId: 42 }); });
+    await on("phone", async (sync) => {
+      await markHeard(42, ["a3", "a1"], sec() - 100);                 // a1 again, later: the laptop's time stays the first
+      expect(await sync.connect(token)).toEqual({ ok: true, fanId: 42 });
+      expect(Object.keys(await readHeard(42)).sort()).toEqual(["a1", "a3", "t2"]);
+    });
+    await on("laptop", async (sync) => {
+      expect(await sync.run(42)).toBe("ok");
+      expect(Object.keys(await readHeard(42)).sort()).toEqual(["a1", "a3", "t2"]);
+      const st = (await fakeBrowser.storage.local.get(SYNC_STATE))[SYNC_STATE] as SyncState;
+      expect(st.error).toBeUndefined(); expect(st.heardSeq).toBeGreaterThan(0);
+    });
+    const kept = new Map(state.heardSync(42, 0, []).add);
+    expect([...kept.keys()].sort()).toEqual(["a1", "a3", "t2"]);
+    expect(kept.get("a1")).toBe((await on("laptop", () => readHeard(42))).a1! * 1000);
+  });
+
+  it("a replaced token is refused, and the new one syncs again; another fan's token is another account", async () => {
+    devices.clear();
+    const token = state.addFan("second-fan", 43);
+    await on("laptop", async (sync) => { await sync.connect(token); });
+    const next = state.replaceToken(43);
+    await on("laptop", async (sync) => {
+      await fakeBrowser.storage.local.set({ session: { id: "s1", startedAt: 1 } });
+      expect(await sync.run(43)).toBe("refused"); expect(await sync.run(43)).toBe("quiet");
+      expect(await sync.connect(next)).toEqual({ ok: true, fanId: 43 });
+      expect(await sync.run(42)).toBe("other-account");
+    });
+    expect(await on("laptop", (sync) => sync.connect(`bp_${"z".repeat(43)}`))).toEqual({ ok: false, why: "refused" });
+  });
+});

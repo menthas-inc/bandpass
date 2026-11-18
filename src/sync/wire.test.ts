@@ -40,4 +40,9 @@ describe("006: the server's address for this build", () => {
     expect(syncOrigin("https://example.test:8443/path?x=1")).toBe("https://example.test:8443");
     for (const bad of [undefined, "", "http://example.test", "example.test", "javascript:alert(1)", "https://", 5, "https://*.example.test"]) expect(syncOrigin(bad)).toBeNull();
   });
+  it("takes plain http only for this machine, for a server run locally while developing", () => {
+    expect(syncOrigin("http://127.0.0.1:18080")).toBe("http://127.0.0.1:18080");
+    expect(syncOrigin("http://localhost:18080/")).toBe("http://localhost:18080");
+    for (const bad of ["http://127.0.0.1.example.test:18080", "http://192.168.1.5:18080", "http://localhost.example.test", "http://0.0.0.0:18080"]) expect(syncOrigin(bad)).toBeNull();
+  });
 });

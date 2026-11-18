@@ -2,6 +2,7 @@
 // Run: node --test "server/**/*.test.mjs"
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { State } from "./state.mjs";
 import { Archive } from "./archive.mjs";
@@ -129,4 +130,12 @@ test("a fan's heard record has a ceiling; past it a body is refused whole, and w
   assert.equal(s.heardSync(1, 0, []).add.length, 3);
   assert.equal(s.heardSync(1, 0, [["a1", 9], ["a2", 9]]).add.length, 1);   // known marks again: nothing new, nothing refused
   assert.equal(s.heardSync(2, 0, [["a9", 5]]).seq > 0, true);              // another fan's ceiling is their own
+});
+
+test("the shared fixture: every valid mark is taken and every invalid one refuses the body", () => {
+  const fx = JSON.parse(fs.readFileSync(new URL("../tests/fixtures/heard-pairs.json", import.meta.url), "utf8"));
+  const s = new State(new DatabaseSync(":memory:"), { now: () => 1_800_000_000_000 }); s.addFan("a", 1);
+  s.heardSync(1, 0, fx.valid);
+  assert.deepEqual(s.heardSync(1, 0, []).add, fx.valid);
+  for (const bad of fx.invalid) assert.throws(() => s.heardSync(1, 0, [bad]), (e) => e.status === 400, JSON.stringify(bad));
 });

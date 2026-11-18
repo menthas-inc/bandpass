@@ -102,7 +102,8 @@ create table listen(fan_id integer not null, key text not null, at integer not n
 - **Conflict:** none. The record only grows; the result is the union.
 - **Caps:** the device keeps its newest `seenCap` as today. The server keeps everything. A row pulled into a full record and evicted is not pulled again, because the cursor moved.
 - **AC-18:** only the collection row re-filters on a heard change (`collection/wiring.ts`, Unheard only); discover, a band's grid, the wishlist and the feed redraw chips and filter nothing by the heard record. `onHeardChanged` and `watchHeard` pass `fromSync`, and the collection row skips its re-filter for it; the fan page's own cards light the chip.
-- **First heard, on both clients.** The extension keeps the first time (`heardStore.ts:50`); the phone's `@Upsert` keeps the latest (`Db.kt:159`). The phone's write becomes insert-or-ignore so the wire field means one thing.
+- **First heard, on both clients.** The extension keeps the first time (`heardStore.ts:50`); the phone's `@Upsert` kept the latest. The phone's write is insert-or-ignore since slice B, so the wire field means one thing.
+- **The phone** (`android/.../sync/Sync.kt`) is the same sync in Kotlin: marks stamped after the last push's start less a second, pulls written once every push succeeded, a refused token quiet until the app next starts, at most one sync a minute. Its token is sealed with an AES-GCM key in the Android Keystore; a token that can no longer be opened (a restore, cleared credentials) reads as refused, so the field comes back.
 - **When:** at worker start, five seconds after a `heard:` storage change, and on a content script's hello when the last sync is older than a minute. No `alarms` permission. On the phone: at the end of `FeedRefreshWorker` and when the app comes to the front, at most once a minute.
 - **Sync state, extension:** `sync:token` (read by the worker alone) and `sync:state` = `{ fanId, heardSeq, pushedAt, syncedAt, error, refusedIn }` for the token's fan. The status line is derived from that record and a count of local keys newer than `pushedAt`. Both join `NEVER_SYNC` as operational keys, and the local data export leaves them out.
 - **The token at rest** is in `chrome.storage.local`, which this extension's content scripts can read as well as the worker (page scripts on bandcamp.com cannot). `chrome.storage.session` would keep it from the content scripts at the price of a paste after every browser restart, against AC-9's one paste. Accepted for the development build; decided again before any store build syncs.
@@ -135,7 +136,7 @@ Cookies, crumbs, stream URLs, page HTML. The walked feed, buyer lists, other fan
 
 Development manifest only, both lines in `wxt.config.ts` that carry `http://127.0.0.1:8787` today:
 
-- `host_permissions`: `<origin>/*`, so the worker can call our own API (BP-5 names it). The origin is not in the repo: it is `WXT_BANDPASS_SERVER` in `.env.local`, an https origin with no wildcard (`src/sync/origin.ts`); unset, neither line is added and the build has no sync.
+- `host_permissions`: `<origin>/*`, so the worker can call our own API (BP-5 names it). The origin is not in the repo: it is `WXT_BANDPASS_SERVER` in `.env.local`, an https origin with no wildcard, or plain http for `127.0.0.1` and `localhost` alone, for a server run locally while developing (`src/sync/origin.ts`); unset, neither line is added and the build has no sync. On the phone it is `bandpass.server` in `android/local.properties`, https only.
 - CSP `connect-src`: the same origin.
 
 The store manifest is unchanged; `scripts/check-manifest.mjs` already fails the build if `dist/chrome-mv3` differs from `manifest.expected.json`. Android: `INTERNET` is already held. No other permission.

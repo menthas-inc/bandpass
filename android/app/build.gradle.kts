@@ -9,6 +9,8 @@ plugins {
 }
 
 // The release keystore stays on this machine (gitignored); without it the release build is unsigned.
+// 006: the Bandpass server this build syncs with: `bandpass.server=https://…` in local.properties (gitignored). Unset, no sync.
+val local = Properties().apply { rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use(::load) }
 val keystore = Properties().apply { rootProject.file("keystore.properties").takeIf { it.exists() }?.inputStream()?.use(::load) }
 
 android {
@@ -21,6 +23,7 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "SYNC_SERVER", "\"${local.getProperty("bandpass.server", "").filter { it.isLetterOrDigit() || it in ":/.-_" }}\"")
     }
     signingConfigs {
         if (keystore.isNotEmpty()) create("release") {

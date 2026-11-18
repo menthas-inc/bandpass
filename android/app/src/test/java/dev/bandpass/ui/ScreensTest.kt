@@ -3,6 +3,7 @@ package dev.bandpass.ui
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -241,6 +242,37 @@ class ScreensTest {
         compose.onNodeWithText("Log out of Bandcamp").performClick()
         assertTrue(reset && out)
         compose.onNodeWithText("until", substring = true).assertIsDisplayed()
+    }
+
+    // Spec 006 AC-19: the Sync section, with the extension's words.
+    @Test fun adminSyncSectionTakesATokenShowsItsLineAndDisconnects() {
+        var pasted: String? = null; var off = false
+        val state = AdminState(0, 0, 0, background = true, version = "0.1.0")
+        compose.setContent { AdminScreen(state, now = 1, {}, {}, {}, {}, sync = SyncUi("Not connected", connected = false, asking = true), onConnect = { pasted = it }, onDisconnect = { off = true }) }
+        compose.onNodeWithText("Sync").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Paste your token").performTextInput("  bp_token  ")
+        compose.onNodeWithText("Connect").performClick()
+        assertEquals("bp_token", pasted)
+        compose.onNodeWithText("Not connected").assertIsDisplayed()
+        compose.onNodeWithText("bp_token", substring = true).assertDoesNotExist()            // masked while typed, cleared once sent
+        compose.onNodeWithText("Disconnect this device").assertDoesNotExist()
+    }
+
+    @Test fun adminSyncSectionConnectedHasNoFieldUntilTheTokenNeedsReplacing() {
+        var off = false
+        val state = AdminState(0, 0, 0, background = true, version = "0.1.0")
+        val ui = androidx.compose.runtime.mutableStateOf(SyncUi("Synced just now", connected = true, asking = false))
+        compose.setContent { AdminScreen(state, now = 1, {}, {}, {}, {}, sync = ui.value, onDisconnect = { off = true }) }
+        compose.onNodeWithContentDescription("Paste your token").assertDoesNotExist()
+        compose.onNodeWithText("Synced just now").assertIsDisplayed()
+        compose.onNodeWithText("Disconnect this device").performClick()
+        assertTrue(off)
+        ui.value = SyncUi("Not connected. That token no longer works.", connected = true, asking = true)
+        compose.onNodeWithContentDescription("Paste your token").assertIsDisplayed()
+        compose.onNodeWithText("Disconnect this device").assertIsDisplayed()
+        ui.value = SyncUi("", connected = false, asking = false, hasServer = false)
+        compose.onNodeWithText("None in this build").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Paste your token").assertDoesNotExist()
     }
 
     // S4, 2026-11-03: "1 tracks", and a one-track album's two hearts spoke the same name.

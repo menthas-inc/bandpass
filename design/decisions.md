@@ -13,6 +13,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-11-18 · Android: a Sync section on the admin screen
+**Surface:** The Android app's Settings screen (Tide), above Data
+**Was:** Pacing, Background, Data, Account.
+**Is:** A Sync section with the extension's words: "Paste your token" above a masked single-line field (a 1 dp accent border, the minimum touch height, the body style), a Connect action, one status line in the muted body style as a polite live region, and "Disconnect this device" as an action row. The field shows while nothing is connected and again when the token was replaced or is for another account. A build with no server says "None in this build". The screen is closed to autofill services.
+**Why:** Spec 006 AC-9 and AC-19, the same section as the options page.
+**Design system impact:** none: Tide's existing `Section`, `Line` and `Action` rows and its tokens; the field is the search screen's `BasicTextField` with a border. Not yet looked at on the phone.
+
 ### 2026-11-18 · A Sync section on the options page, with the first text field on a surface of ours
 **Surface:** The options page, development build only: a third block, Sync, after Recommendations and before Metrics and Research
 **Was:** No sync, and no text field on any Bandpass-owned page (019's field is in the rail, on the host page).

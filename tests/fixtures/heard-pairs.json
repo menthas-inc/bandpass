@@ -1,0 +1,5 @@
+{
+  "about": "006: heard marks as they cross the wire, [key, firstHeardMs]. Read by the server's, the extension's and the phone's tests, so the three agree on what a mark is.",
+  "valid": [["a1", 1000], ["t9007199254740", 1700000000000], ["a1234567890123456", 5]],
+  "invalid": [["x1", 5], ["a", 5], ["a12345678901234567", 5], ["A1", 5], ["a 1", 5], ["a1", 0], ["a1", -5], ["a1", 1.5], ["a1", "5"], ["a1"], ["a1", 5, 6], "a1"]
+}

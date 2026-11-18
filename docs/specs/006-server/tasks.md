@@ -1,6 +1,6 @@
 # 006 The server, tasks
 
-Ordered by slice; each slice ships alone. Every task starts with the test named, run red first (QUAL-3). Server and crawler tests run with `node --test`, extension tests with `pnpm test`, Android with the unit test task. Status: slice A's code built and committed 2026-11-17 (A1, A2, A4, A5, A6; code and security reviews folded in); A3's files written, its deploy and A7 wait for the Railway project. Slice B: the server side (B1, B2) and the extension side (B3 to B9) built 2026-11-18, with code, security and UX reviews folded in; the phone (B10 to B12) and the live pass (B13) are open. Slices C to E not started.
+Ordered by slice; each slice ships alone. Every task starts with the test named, run red first (QUAL-3). Server and crawler tests run with `node --test`, extension tests with `pnpm test`, Android with the unit test task. Status: slice A's code built and committed 2026-11-17 (A1, A2, A4, A5, A6; code and security reviews folded in); A3's files written, its deploy and A7 wait for the Railway project. Slice B: the server side (B1, B2) and the extension side (B3 to B9) built 2026-11-18, with code, security and UX reviews folded in; the phone (B10 to B12) built 2026-11-18 with its reviews folded in, not yet installed on the phone; the live pass (B13) is open. Checked without a deployed server: the first 15,700 real answers uploaded to a server on scratch data with equal checksums on both sides (crawl.db read-only, a throwaway ledger), and `tests/sync-server.test.ts` runs the extension's sync code against the server's own code over HTTP. Slices C to E not started.
 
 **Before any slice:** the person creates the Railway project (Pro), and says which Railway domain the service gets. Nothing below creates a paid resource without that.
 
@@ -58,13 +58,17 @@ Ordered by slice; each slice ships alone. Every task starts with the test named,
 
 ### Android
 
-- [ ] **B10 · First heard wins.** Test first: marking a key heard twice keeps the first time. Then `@Insert(onConflict = IGNORE)` for `heard`, after checking nothing reads `at` as "last played". *(AC-15)*
-- [ ] **B11 · `SyncClient` and `HeardSync`.** Tests first: the shared fixture's pairs round-trip; no token, no request; a 401 goes quiet until the next app start; union after two devices sync. Token at rest under an Android Keystore AES-GCM key (a test that the stored preference is not the token). Run from the end of `FeedRefreshWorker` and on the app coming to the front, at most once a minute. *(AC-9, AC-13, AC-15, AC-17)*
-- [ ] **B12 · The admin screen's Sync section.** Test first in `ScreensTest`: a `Section("Sync")` above Data with the field, the status line and Disconnect this device, each 48 dp; the same strings as the extension. *(AC-19)*
+- [x] **B10 · First heard wins.** Test first: marking a key heard twice keeps the first time. Then `@Insert(onConflict = IGNORE)` for `heard`, after checking nothing reads `at` as "last played". *(AC-15)*
+  - *Built 2026-11-18:* `PlayDao.heard` is insert-or-ignore (nothing in the app read the time as "last played"), and `heardSince` reads what was marked after a push.
+- [x] **B11 · `SyncClient` and `HeardSync`.** Tests first: the shared fixture's pairs round-trip; no token, no request; a 401 goes quiet until the next app start; union after two devices sync. Token at rest under an Android Keystore AES-GCM key (a test that the stored preference is not the token). Run from the end of `FeedRefreshWorker` and on the app coming to the front, at most once a minute. *(AC-9, AC-13, AC-15, AC-17)*
+  - *Built 2026-11-18:* `sync/Sync.kt` (`Wire`, `HttpServer`, `HeardSync`) and `sync/TokenBox.kt`; the token and the standing in `data/Settings.kt`. The server's address is `bandpass.server=https://…` in `android/local.properties`; without it the app sends nothing. Runs after the refresh job and when the app opens, at most once a minute. One fixture of marks, `tests/fixtures/heard-pairs.json`, is read by the server's, the extension's and the phone's tests. A token the Keystore can no longer open asks for a new one. Not run on a phone: the Keystore sealing has no JVM test, and the first paste on the device is its check.
+- [x] **B12 · The admin screen's Sync section.** Test first in `ScreensTest`: a `Section("Sync")` above Data with the field, the status line and Disconnect this device, each 48 dp; the same strings as the extension. *(AC-19)*
+  - *Built 2026-11-18:* A Sync section above Data with the extension's words; the token field is masked, cleared on Connect, and the activity is closed to autofill services (a masked field is still offered to one).
 
 ### Usability
 
 - [ ] **B13 · Live pass:** S1 to S4 of `docs/usability/006-server.md`. *(QUAL-4)*
+  - *2026-11-18:* the dev build was rebuilt against a local test server and its manifest carries the address in both lines. The paste itself is the person's: the tools here can open the options page but cannot read or press an extension page.
 
 ## Slice C · The lists on the server (AC-20 to AC-26)
 

@@ -156,7 +156,10 @@ interface CacheDao {
 @Dao
 interface PlayDao {
     @Query("SELECT `key` FROM heard") fun heardFlow(): Flow<List<String>>
-    @Upsert suspend fun heard(rows: List<Heard>)
+    /** A key already heard keeps its first time (006: the same meaning as the extension's record, and the server's). */
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun heard(rows: List<Heard>)
+    /** 006: what was marked on this phone since a push. */
+    @Query("SELECT * FROM heard WHERE at > :after") suspend fun heardSince(after: Long): List<Heard>
     @Query("SELECT * FROM plays WHERE trackId = :trackId") suspend fun plays(trackId: Long): Plays?
     @Query("SELECT * FROM plays WHERE trackId IN (:ids)") fun playsFor(ids: List<Long>): Flow<List<Plays>>
     @Upsert suspend fun putPlays(row: Plays)

@@ -11,13 +11,18 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
 import dev.bandpass.feed.Selection
+import dev.bandpass.sync.KeystoreBox
+import dev.bandpass.sync.SyncState
+import dev.bandpass.sync.SyncStore
+import dev.bandpass.sync.TokenBox
+import kotlinx.coroutines.flow.first
 
 private val Context.store by preferencesDataStore("settings")
 
 /** The background switch (feature spec item 20). [refreshedAt]: the last refresh that landed, in ms; what "Updated 12 min ago" reads (AC-7). */
 data class Prefs(val background: Boolean = true, val refreshedAt: Long = 0)
 
-class Settings(private val context: Context) {
+class Settings(private val context: Context, private val box: TokenBox = KeystoreBox) {
     // Slice A's feed switches: read once to seed the selection, never written again.
     private val unheard = booleanPreferencesKey("unheardOnly")
     private val albums = booleanPreferencesKey("albumsOnly")
@@ -44,4 +49,23 @@ class Settings(private val context: Context) {
     private val followingKey = stringSetPreferencesKey("following")
     val following: Flow<Set<Long>> = context.store.data.map { p -> p[followingKey].orEmpty().mapNotNull(String::toLongOrNull).toSet() }
     suspend fun following(ids: Set<Long>) = context.store.edit { it[followingKey] = ids.map(Long::toString).toSet() }
+
+    // 006: the sync's token, sealed by the box so this file never holds it as text, and the sync's standing. Kept together or not at all.
+    private val syncToken = stringPreferencesKey("syncToken")
+    private val syncState = stringPreferencesKey("syncState")
+    private fun state(p: androidx.datastore.preferences.core.Preferences): SyncState? =
+        if (p[syncToken] == null) null else p[syncState]?.let { runCatching { json.decodeFromString(SyncState.serializer(), it) }.getOrNull() }
+    /** What the admin screen's Sync section reads; never the token. */
+    val sync: Flow<SyncState?> = context.store.data.map(::state)
+    val syncStore: SyncStore = object : SyncStore {
+        override suspend fun token(): String? = context.store.data.first()[syncToken]?.let(box::open)
+        override suspend fun state(): SyncState? = state(context.store.data.first())
+        override suspend fun connect(token: String, state: SyncState): Boolean {
+            val sealed = box.seal(token) ?: return false
+            context.store.edit { it[syncToken] = sealed; it[syncState] = json.encodeToString(SyncState.serializer(), state) }
+            return true
+        }
+        override suspend fun save(state: SyncState) { context.store.edit { if (it[syncToken] != null) it[syncState] = json.encodeToString(SyncState.serializer(), state) } }
+        override suspend fun clear() { context.store.edit { it.remove(syncToken); it.remove(syncState) } }
+    }
 }

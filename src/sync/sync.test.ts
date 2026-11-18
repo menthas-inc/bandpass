@@ -220,6 +220,13 @@ describe("006: sync", () => {
     expect(() => heardBody(-1, [])).toThrow();
   });
 
+  it("the shared fixture: every valid mark makes a body and every invalid one is refused", async () => {
+    const { readFileSync } = await import("node:fs");
+    const fx = JSON.parse(readFileSync("tests/fixtures/heard-pairs.json", "utf8")) as { valid: Array<[string, number]>; invalid: unknown[] };
+    expect(JSON.parse(heardBody(0, fx.valid))).toEqual({ since: 0, add: fx.valid });
+    for (const bad of fx.invalid) expect(() => heardBody(0, [bad as [string, number]]), JSON.stringify(bad)).toThrow();
+  });
+
   describe("when it runs", () => {
     it("a page load syncs when the last one is more than a minute old, and a sync in flight is not started twice", async () => {
       const s = fakeServer(); const sync = make(s); await sync.connect(TOKEN);

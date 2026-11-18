@@ -144,6 +144,9 @@ class MainActivity : ComponentActivity() {
         // Dark only: light bar icons whatever the phone's own mode.
         enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
+        // 006: nothing on these screens is for an autofill service, and the sync's token least of all: a masked field is still
+        // offered to one, which could save it to a password manager's cloud. Bandcamp's own login is another activity.
+        window.decorView.importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
         setContent { TideTheme { App() } }
     }
 
@@ -259,6 +262,8 @@ private fun App() {
         FeedSchedule.apply(context, p.background)
         if (System.currentTimeMillis() - p.refreshedAt > 5 * 60_000L) refresh(pressed = false)
         dev.bandpass.work.Backfill.start(context)
+        // 006: the app came to the front: the heard record, at most once a minute; a failure is a line on the admin screen.
+        Bandpass.syncNow(context)
     }
 
     // Play all's appending job: any other play replaces the queue, so it stops appending.
@@ -687,8 +692,27 @@ private fun App() {
             }
             composable("admin") {
                 val pacing by db.pacing().flow().collectAsState(null)
+                // 006: the Sync section reads the sync's standing, never the token.
+                val heardSync = remember { Bandpass.sync(context) }
+                val syncState by settings.sync.collectAsState(null)
+                var syncNote by remember { mutableStateOf<String?>(null) }
+                val waiting by produceState(0, syncState) { value = syncState?.let { db.play().heardSince(it.pushedAt - 1000).size } ?: 0 }
                 AdminScreen(
-                    AdminState(pacing?.hourCount ?: 0, pacing?.dayCount ?: 0, pacing?.pausedUntil ?: 0, prefs.background, BuildConfig.VERSION_NAME),
+                    sync = dev.bandpass.ui.SyncUi(
+                        syncNote ?: dev.bandpass.sync.HeardSync.statusLine(syncState, waiting, System.currentTimeMillis()), connected = syncState != null,
+                        asking = syncState == null || syncState?.error == dev.bandpass.sync.SyncState.REFUSED || syncState?.error == dev.bandpass.sync.SyncState.OTHER, hasServer = heardSync.hasServer),
+                    onConnect = { token -> scope.launch {
+                        syncNote = "Checking that token"
+                        syncNote = try {
+                            when (heardSync.connect(token)) {
+                                dev.bandpass.sync.Outcome.Refused -> "That token was not accepted. Check it and paste it again."
+                                dev.bandpass.sync.Outcome.Unreachable -> "Cannot reach the server. The token was not saved."
+                                else -> null
+                            }
+                        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { "Cannot reach the server. The token was not saved." }
+                    } },
+                    onDisconnect = { scope.launch { heardSync.disconnect(); syncNote = null } },
+                    s = AdminState(pacing?.hourCount ?: 0, pacing?.dayCount ?: 0, pacing?.pausedUntil ?: 0, prefs.background, BuildConfig.VERSION_NAME),
                     now = System.currentTimeMillis(),
                     onBack = { nav.popBackStack() },
                     onReset = { scope.launch { Bandpass.pacer(context).reset(); feedStatus = Status.Ready } },
