@@ -1,0 +1,5 @@
+# What `railway up` sends for the server image (server/Dockerfile): the server's own code and nothing else.
+# Slice C adds the nightly's Python: !/ml then, never ml/data.
+/*
+!/server
+!/.dockerignore
