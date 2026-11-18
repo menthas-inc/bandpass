@@ -37,6 +37,9 @@ android {
         // A debug build installs beside the release one, so tests never touch the daily app's data.
         debug { applicationIdSuffix = ".debug" }
         release {
+            // `-PdebuggableRelease`: the daily app's data can then be copied off the phone over adb (README, "A copy of the phone's data").
+            // Only for that copy: a normal release goes back on straight after.
+            isDebuggable = project.hasProperty("debuggableRelease")
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release")
