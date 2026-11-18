@@ -11,6 +11,7 @@
 
     ml/bin/py --heavy research/lead/scenes/scenes.py eval     # forward-in-time test at 2026-09-15 against single levels
     ml/bin/py --heavy research/lead/scenes/scenes.py person   # the person's scenes as of now -> data/scenes/
+    python research/lead/scenes/scenes.py person --fans 1,2   # the server's nightly (spec 006): each listed fan's scores -> <data>/scenes/<fan>.json
     ml/bin/py research/lead/scenes/scenes.py --self-check
 """
 from __future__ import annotations
@@ -18,7 +19,7 @@ import glob, hashlib, json, os, sys, time
 sys.path.insert(0, "/root/.cache/pylib")
 import numpy as np, pandas as pd, scipy.sparse as sp
 
-ML = "/work"; DATA = f"{ML}/data"; OUT = f"{DATA}/scenes"
+ML = os.environ.get("BANDPASS_ML", "/work"); DATA = os.environ.get("BANDPASS_DATA") or f"{ML}/data"; OUT = f"{DATA}/scenes"   # the server's volume (spec 006), else the Mac's
 DAY = 86_400_000
 MIN_BUYERS, K = 5, 25
 TARGET = {"niche": 2_500, "mid": 300, "broad": 30}   # community counts to aim for
@@ -186,8 +187,11 @@ def evaluate():
     log(f"long histories (>= {int(R['hist'].median())}): tree - niche {ci((R.tree - R.niche)[big].to_numpy())}, tree - broad {ci((R.tree - R.broad)[big].to_numpy())}")
 
 
-def person():
+def person(fans: list | None = None):
+    """The person's profile and scores; with `fans` (the server's listed fans), each one's scores to <fan>.json too. The
+    graph and its levels are found once."""
     C, me = load()
+    os.makedirs(OUT, exist_ok=True)
     items, A = knn_graph(C)
     gp = f"{OUT}/gammas.json"
     levels, picked = leiden_levels(items, A, json.load(open(gp)) if os.path.exists(gp) else None)
@@ -206,14 +210,20 @@ def person():
     sc = S.score(h, "tree"); np.save(f"{OUT}/person_scores.npy", sc)
     write_scores(items, sc)
     log("person", len(j), "albums in the graph; profile written")
+    for fan in fans or []:
+        hf = C[C.fan_id == fan].ent.to_numpy()
+        if not len(hf):
+            log(f"fan {fan}: no purchases in the release, no scores"); continue
+        write_scores(items, S.score(hf, "tree"), f"{fan}.json")
+        log(f"scores written for {fan}.json")
 
 
-def write_scores(items, sc):
+def write_scores(items, sc, name="scores.json"):
     """The extension's sort (spec 016): each graph album's percentile in the person's scene tree, 0 to 1 (1 closest)."""
     pct = (pd.Series(sc).rank(method="average").to_numpy() - 1) / max(len(sc) - 1, 1)
     keep = items > 0                                          # series (negative ids) are not albums a page shows
-    json.dump({"built_at": int(time.time() * 1000), "ids": items[keep].astype(int).tolist(), "pct": np.round(pct[keep], 4).tolist()}, open(f"{OUT}/scores.json.tmp", "w"))
-    os.replace(f"{OUT}/scores.json.tmp", f"{OUT}/scores.json")
+    json.dump({"built_at": int(time.time() * 1000), "ids": items[keep].astype(int).tolist(), "pct": np.round(pct[keep], 4).tolist()}, open(f"{OUT}/{name}.tmp", "w"))
+    os.replace(f"{OUT}/{name}.tmp", f"{OUT}/{name}")   # a night that fails leaves yesterday's file
 
 
 def asof(day: str):
@@ -250,4 +260,5 @@ def selfcheck():
 
 if __name__ == "__main__":
     if sys.argv[1] == "asof": asof(sys.argv[2])
-    else: {"eval": evaluate, "person": person, "--self-check": selfcheck}[sys.argv[1]]()
+    elif sys.argv[1] == "person": person([int(f) for f in sys.argv[sys.argv.index("--fans") + 1].split(",") if f.strip()] if "--fans" in sys.argv else None)
+    else: {"eval": evaluate, "--self-check": selfcheck}[sys.argv[1]]()

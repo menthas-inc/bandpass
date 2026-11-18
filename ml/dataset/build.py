@@ -197,7 +197,47 @@ FAN_STRATA = ("offworld-overlap", "h14-exact-picks", "next-5plus", "world-page2"
 BAND_STRATA = ("band-owned", "label-owned", "band-top300", "band-uniform")
 
 
-def designs(src_con, person: int) -> pd.DataFrame:
+def _has_jobs(con) -> bool:
+    return con.execute("select 1 from sqlite_master where type = 'table' and name = 'jobs'").fetchone() is not None
+
+
+def provenance(con) -> pd.DataFrame:
+    """Each answer's requester and priority: the job that fetched it. From the Mac's snapshot that is the first job pointing
+    at the answer; the server's archive (spec 006) has no jobs table, and each answer carries its requesters, the fetching
+    job's first, and that job's priority."""
+    if _has_jobs(con):
+        jobs = pd.read_sql("select id job, requester, priority, response_id rid from jobs where response_id is not null", con)
+        return jobs.sort_values("job").drop_duplicates("rid")[["rid", "requester", "priority"]]
+    return pd.read_sql("select id rid, json_extract(requesters, '$[0]') requester, priority from responses", con)
+
+
+def fans_asked_by(con, requester: str) -> list:
+    """The fans whose collection page any job of this requester asked for."""
+    if _has_jobs(con):
+        q = ("select distinct json_extract(r.params,'$.fan_id') from responses r join jobs j on j.response_id = r.id "
+             "where j.requester = ? and r.endpoint = 'collection_items'")
+    else:
+        q = ("select distinct json_extract(r.params,'$.fan_id') from responses r, json_each(r.requesters) q "
+             "where q.value = ? and r.endpoint = 'collection_items'")
+    return [int(f) for (f,) in con.execute(q, (requester,))]
+
+
+def person_of(con, given: int | None) -> int:
+    """The one fan a release is built around: named with --person, else the Mac's own crawl of the person (a job)."""
+    if given is not None:
+        return int(given)
+    if not _has_jobs(con):
+        sys.exit("this source has no jobs table (the server's archive): name the person with --person")
+    return int(json.loads(con.execute("select r.params from responses r join jobs j on j.response_id = r.id where j.requester = 'round0-person' "
+                                      "and r.endpoint = 'collection_items' limit 1").fetchone()[0])["fan_id"])
+
+
+DESIGN_COLUMNS = ["design", "stratum", "unit", "item_type", "id", "stratum_size", "pi"]
+
+
+def designs(src_con, person: int, on: bool = True) -> pd.DataFrame:
+    if not on:   # the server's nightly (spec 006): the design files are the research's and stay on the Mac
+        return pd.DataFrame({c: pd.Series(dtype="float64" if c in ("stratum_size", "pi") else "int64" if c == "id" else "object") for c in DESIGN_COLUMNS})
     rows = []
     for design, path, unit, idc, stc, szc, pic in DESIGNS:
         p = os.path.join(ML, path)
@@ -212,10 +252,9 @@ def designs(src_con, person: int) -> pd.DataFrame:
             ty, iid = (raw[0], int(raw[1:])) if raw[:1] in ("a", "t") else (("a" if u == "release" else None), int(raw))
             rows.append((design, st, u, ty, iid, int(r[szc]) if szc and r.get(szc) else None, float(r[pic])))
     # R0: the hash sample of the 5,001 export fans, pi = 1,000 / 5,001 (r0 SYNTHESIS).
-    for (f,) in src_con.execute("select distinct json_extract(r.params,'$.fan_id') from responses r join jobs j on j.response_id = r.id "
-                                "where j.requester = 'round0-pages100' and r.endpoint = 'collection_items'"):
-        rows.append(("R0", "R0", "fan", None, int(f), 5001, 1000 / 5001))
-    d = pd.DataFrame(rows, columns=["design", "stratum", "unit", "item_type", "id", "stratum_size", "pi"])
+    for f in fans_asked_by(src_con, "round0-pages100"):
+        rows.append(("R0", "R0", "fan", None, f, 5001, 1000 / 5001))
+    d = pd.DataFrame(rows, columns=DESIGN_COLUMNS)
     return d[~((d.unit == "fan") & (d.id == person))].drop_duplicates(["design", "stratum", "unit", "item_type", "id"]).reset_index(drop=True)
 
 
@@ -237,15 +276,12 @@ def kcore(f: np.ndarray, a: np.ndarray, k: int):
         m = m2
 
 
-def release(src: str, parts: str, top: int, outdir: str) -> dict:
+def release(src: str, parts: str, top: int, outdir: str, person: int | None = None, with_designs: bool = True) -> dict:
     con = sqlite3.connect(f"file:{src}?mode=ro", uri=True)
     resp = _read(parts, "resp", top)
-    jobs = pd.read_sql("select id job, requester, priority, response_id rid from jobs where response_id is not null", con)
-    first = jobs.sort_values("job").drop_duplicates("rid")
-    resp = resp.merge(first[["rid", "requester", "priority"]], on="rid", how="left")
+    resp = resp.merge(provenance(con), on="rid", how="left")
     resp["requester"] = resp.requester.fillna("unknown")
-    person = int(json.loads(con.execute("select r.params from responses r join jobs j on j.response_id = r.id where j.requester = 'round0-person' "
-                                        "and r.endpoint = 'collection_items' limit 1").fetchone()[0])["fan_id"])
+    person = person_of(con, person)
     T, dropped = {}, {}
 
     # tracks: track -> album, from album tracklists on pages and from tralbum_details
@@ -386,7 +422,7 @@ def release(src: str, parts: str, top: int, outdir: str) -> dict:
     fans["has_page"] = fans.pages > 0
     fans["is_person"] = fans.fan_id == person
     fans["bucket"] = fans.fan_id.map(bucket)
-    D = designs(con, person)
+    D = designs(con, person, with_designs)
     fd = D[D.unit == "fan"].groupby("id").design.agg(lambda s: ",".join(sorted(set(s))))
     fans["designs"] = fans.fan_id.map(fd).fillna("")
     T["fans"] = fans
@@ -403,7 +439,7 @@ def release(src: str, parts: str, top: int, outdir: str) -> dict:
     log("release: fans")
     del E, mem, lists, pages, cp, ce
     import gc; gc.collect()
-    stats = check_and_stats(T, person, top)
+    stats = check_and_stats(T, person, top, with_designs)
     stats["dropped_subscription_rows"] = dropped
     grows(stats, outdir)
     write(T, stats, src, top, person, outdir)
@@ -425,7 +461,7 @@ def need(ok, msg):
         raise DataError(msg)
 
 
-def check_and_stats(T: dict, person: int, top: int) -> dict:
+def check_and_stats(T: dict, person: int, top: int, with_designs: bool = True) -> dict:
     c, f, m = T["collection"], T["fans"], T["memberships"]
     # 1. No names or free text: every column is numeric, boolean, or an allowed vocabulary column.
     for name, df in T.items():
@@ -466,7 +502,7 @@ def check_and_stats(T: dict, person: int, top: int) -> dict:
     need(agree > 0.99, f"tracks: tracklist album disagrees with the page's album_id on {1 - agree:.2%}")
     # 7. Uniform holdout fans: the page coverage is reported, and a uniform design fan never lacks pi.
     U = T["designs"][T["designs"].design == "uniform-5000"]
-    need(len(U) >= 1000, "designs: the uniform holdout is missing")
+    need(len(U) >= 1000 or not with_designs, "designs: the uniform holdout is missing")
 
     pe = c.loc[~c.is_person & c.purchased.notna(), ["fan_id", "item_type", "item_id", "album", "purchased"]]
     ent = pe.album.fillna(-pe.item_id)  # a track with no album stays its own entity (negative code keeps the id spaces apart)
@@ -564,6 +600,8 @@ if __name__ == "__main__":
     ap.add_argument("--version", default=None)
     ap.add_argument("--parse-only", action="store_true")
     ap.add_argument("--patch-requester", default=None, help="also keep this requester's responses past --upto (e.g. a re-crawl of the person)")
+    ap.add_argument("--person", type=int, default=None, help="the fan the release is built around; needed when the source has no jobs table (the server's archive)")
+    ap.add_argument("--no-designs", action="store_true", help="leave the research's sampling designs out (the server's nightly: their files stay on the Mac)")
     a = ap.parse_args()
     src = a.snapshot or max(glob.glob(os.path.join(ML, "data", "snapshots", "crawl-*.db")), key=os.path.getmtime)
     if os.path.realpath(src) == os.path.realpath(os.path.join(ML, "data", "crawl.db")):
@@ -581,5 +619,5 @@ if __name__ == "__main__":
     if a.version is None:
         vs = [int(os.path.basename(p)[1:]) for p in glob.glob(os.path.join(a.out, "v*")) if os.path.basename(p)[1:].isdigit()]
         a.version = f"v{max(vs, default=0) + 1}"
-    stats = release(src, parts, top, os.path.join(a.out, a.version))
+    stats = release(src, parts, top, os.path.join(a.out, a.version), a.person, not a.no_designs)
     print(json.dumps({k: v for k, v in stats.items() if k not in ("rows", "responses_by_requester")}, indent=1, default=int))

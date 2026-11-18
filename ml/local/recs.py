@@ -16,6 +16,7 @@ served. Either way data/recs/latest.json says which, with the evaluation.
     ml/bin/py --heavy local/recs.py train     # weekly: cutoffs, fit, evaluate, write data/recs/model/
     ml/bin/py --heavy local/recs.py train --scenes   # also the scenes ablation (lost on 2026-10-19: research/lead/scenes/RESULT.md)
     ml/bin/py --heavy local/recs.py predict   # nightly: the person's list as of now -> data/recs/latest.json
+    python local/recs.py predict --fans 1,2   # the server's nightly (spec 006): one list per listed fan -> <data>/recs/<fan>.json
     ml/bin/py local/recs.py --self-check
 """
 from __future__ import annotations
@@ -23,7 +24,7 @@ import glob, hashlib, json, os, sys, time
 import numpy as np, pandas as pd, scipy.sparse as sp
 
 ML = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DATA = os.path.join(ML, "data")
+DATA = os.environ.get("BANDPASS_DATA") or os.path.join(ML, "data")   # the server's volume (spec 006), else the Mac's folder
 OUT = os.path.join(DATA, "recs")
 DAY = 86_400_000
 N_WALK, N_EASE, N_NEW, N_SCENE = 300, 300, 200, 200
@@ -331,7 +332,16 @@ def reasons(r) -> list:
     return out[:2]
 
 
-def predict():
+def fans_arg(argv: list) -> list | None:
+    """`--fans 1,2,3` (the server's listed fans), or None for the person alone."""
+    if "--fans" not in argv:
+        return None
+    return [int(f) for f in argv[argv.index("--fans") + 1].split(",") if f.strip()]
+
+
+def predict(fans: list | None = None):
+    """The person's list to latest.json; with `fans`, one list each to <fan>.json. A listed fan is scored as any graph fan is
+    in training: from their own purchases in the release. The graph and EASE are built once."""
     import lightgbm as lgb
     C, A, person, rel = load()
     T = int(C.t.max()) + 1
@@ -340,7 +350,18 @@ def predict():
     ev = json.load(open(ev_path)) if os.path.exists(ev_path) else {"serve": "blend"}
     feats = ev.get("features", FEATURES)
     S = scenes(C, T, os.path.join(SCENES, "levels.npz")) if ev["serve"] == "model" and "scene_tree" in feats else None
+    os.makedirs(OUT, exist_ok=True)
+    have = set(C.fan_id.unique())
+    for fan in (fans if fans is not None else [person]):
+        if fan not in have:
+            log(f"fan {fan}: no purchases in the release, no list"); continue
+        _predict_one(lgb, g, C, A, S, ev, feats, T, rel, fan, f"{fan}.json" if fans is not None else "latest.json")
+
+
+def _predict_one(lgb, g, C, A, S, ev, feats, T, rel, person, name):
     F = cases(g, C, [person], A, S)
+    if not len(F):
+        log(f"fan {person}: no candidates, no list"); return
     if ev["serve"] == "model":
         F["score"] = lgb.Booster(model_file=os.path.join(OUT, "model", "ranker.txt")).predict(F[feats])
     else:
@@ -352,13 +373,13 @@ def predict():
              for i, (r, b, l) in enumerate(zip(F.itertuples(), g.band[g.col.get_indexer(F.album)], g.label[g.col.get_indexer(F.album)]))]
     out = {"built_at": int(time.time() * 1000), "as_of": T, "release": rel, "fan_id": person, "served": ev["serve"],
            "eval": {k: ev.get(k) for k in ("cutoff", "recall100", "model_minus_blend")}, "items": items}
-    os.makedirs(OUT, exist_ok=True)
-    json.dump(out, open(os.path.join(OUT, "latest.json.tmp"), "w"))
-    os.replace(os.path.join(OUT, "latest.json.tmp"), os.path.join(OUT, "latest.json"))
-    log(f"predicted {len(items)} for the person, served {ev['serve']}")
+    json.dump(out, open(os.path.join(OUT, name + ".tmp"), "w"))
+    os.replace(os.path.join(OUT, name + ".tmp"), os.path.join(OUT, name))   # a night that fails leaves yesterday's file
+    log(f"predicted {len(items)} for {name}, served {ev['serve']}")
 
 
 def selfcheck():
+    assert fans_arg(["predict"]) is None and fans_arg(["predict", "--fans", "5, 7,"]) == [5, 7] and fans_arg(["predict", "--fans", ""]) == []
     """A toy graph: the walk reaches a co-bought album, the history is excluded, labels and recall line up."""
     C = pd.DataFrame({"fan_id": [1, 1, 2, 2, 3, 3, 3], "album": [10, 11, 10, 12, 11, 12, 13], "band_id": [5, 6, 5, 7, 6, 7, 8],
                       "label_id": [np.nan] * 7, "t": [1, 2, 1, 2, 1, 2, 9 * DAY], "is_person": [True] + [False] * 6})
@@ -383,4 +404,5 @@ def selfcheck():
 
 if __name__ == "__main__":
     if sys.argv[1] == "train": train("--scenes" in sys.argv)
-    else: {"predict": predict, "--self-check": selfcheck}[sys.argv[1]]()
+    elif sys.argv[1] == "predict": predict(fans_arg(sys.argv))
+    else: {"--self-check": selfcheck}[sys.argv[1]]()

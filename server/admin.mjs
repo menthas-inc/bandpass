@@ -1,7 +1,7 @@
 // The operator's commands (spec 006): the list of fans and their tokens, and the archive's checksum for the restore drill.
 // There is no admin route; these run by hand inside the container, beside the data, and never as a deploy or start command
 // (a token is printed once, and a platform keeps what a deploy prints):
-//   railway ssh, then: node server/admin.mjs add-fan <username> <fanId> | replace-token <fanId> | delete-fan <fanId> | list | check [from to]
+//   railway ssh, then: node server/admin.mjs add-fan <username> <fanId> | replace-token <fanId> | delete-fan <fanId> | list | fans | check [from to]
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -9,7 +9,7 @@ import { DatabaseSync } from "node:sqlite";
 import { Archive } from "./archive.mjs";
 import { State } from "./state.mjs";
 
-const USAGE = "usage: node server/admin.mjs add-fan <username> <fanId> | replace-token <fanId> | delete-fan <fanId> | list | check [from to]";
+const USAGE = "usage: node server/admin.mjs add-fan <username> <fanId> | replace-token <fanId> | delete-fan <fanId> | list | fans | check [from to]";
 const id = (v) => (/^\d{1,15}$/.test(v ?? "") ? Number(v) : null);
 
 /** One command; the exit code. `out` gets the lines: a token is printed once, here, and nowhere else. */
@@ -28,6 +28,10 @@ export function run(argv, { state, archive, out = console.log, dataDir = null })
       out(`Removed fan ${id(a)}: the token, ${gone.heard} heard marks, their list and scene scores. The crawl's copy of their public collection is not touched.`);
     } else if (cmd === "list" && argv.length === 1) {
       for (const f of state.fans()) out(`${f.fanId}\t${f.username}\t${new Date(f.createdAt).toISOString().slice(0, 10)}`);
+    } else if (cmd === "fans" && argv.length === 1) {
+      // For the nightly (ml/service/nightly-server.sh): the ids alone, the first one listed first. That one is the person the
+      // dataset release is built around.
+      out(state.fans().sort((x, y) => x.createdAt - y.createdAt || x.fanId - y.fanId).map((f) => f.fanId).join(","));
     } else if (cmd === "check" && (argv.length === 1 || (argv.length === 3 && id(a) !== null && id(b) !== null))) {
       const c = archive.check(...(argv.length === 3 ? [id(a), id(b)] : []));
       out(`${c.count} answers, ids ${c.minId} to ${c.maxId}, checksum ${c.sha}`);

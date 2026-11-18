@@ -131,6 +131,14 @@ test("check prints the archive's count and checksum over a range, for the restor
   assert.match(o.out.at(-1), new RegExp(`2 answers, ids 2 to 5, checksum ${batchSha(rows.slice(1))}`));
 });
 
+test("fans prints the listed ids on one line for the nightly, the first one listed first", () => {
+  let t = 1_000; const state = new State(new DatabaseSync(":memory:"), { now: () => t }); const out = [];
+  const cmd = (...argv) => run(argv, { state, archive: new Archive(new DatabaseSync(":memory:")), out: (l) => out.push(l) });
+  assert.equal(cmd("fans"), 0); assert.deepEqual(out, [""]);
+  state.addFan("operator", 900); t += 5; state.addFan("friend", 7); out.length = 0;
+  assert.equal(cmd("fans"), 0); assert.deepEqual(out, ["900,7"]);
+});
+
 test("a bad command or a bad argument says how and changes nothing", () => {
   const o = operator();
   assert.equal(o.cmd("drop-everything"), 2); assert.equal(o.cmd("add-fan", "only-a-name"), 2); assert.equal(o.cmd("add-fan", "name", "not-a-number"), 2); assert.equal(o.cmd("delete-fan", "42"), 2);

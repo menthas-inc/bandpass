@@ -1,5 +1,19 @@
-# What `railway up` sends for the server image (server/Dockerfile): the server's own code and nothing else.
-# Slice C adds the nightly's Python: !/ml then, never ml/data.
+# What `railway up` sends for the server image (server/Dockerfile): the server's own code and the nightly's scripts.
+# Never ml/data (the research dataset) and never a key: both are also git-ignored.
 /*
 !/server
 !/.dockerignore
+!/ml
+/ml/*
+!/ml/lib
+!/ml/dataset
+!/ml/local
+!/ml/service
+/ml/service/*
+!/ml/service/nightly-server.sh
+!/ml/research
+/ml/research/*
+!/ml/research/lead
+/ml/research/lead/*
+!/ml/research/lead/scenes
+__pycache__/

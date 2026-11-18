@@ -1,6 +1,22 @@
-# The server image's build context (server/Dockerfile, from the repo root): the server's own code and nothing else.
-# ml/docker builds from its own folder and does not read this file.
+# The server image's build context (server/Dockerfile, from the repo root): the server's own code and the nightly's
+# scripts, nothing else. ml/docker builds from its own folder and does not read this file.
 *
 !server/
+!ml/
+ml/*
+!ml/lib/
+!ml/dataset/
+!ml/local/
+!ml/service/
+ml/service/*
+!ml/service/nightly-server.sh
+!ml/research/
+ml/research/*
+!ml/research/lead/
+ml/research/lead/*
+!ml/research/lead/scenes/
 server/*.test.mjs
 server/fixtures.mjs
+**/__pycache__
+**/*.test.mjs
+ml/data
