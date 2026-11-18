@@ -81,10 +81,20 @@ const onKeyChanged = (key: string, cb: () => void): (() => void) => {
 };
 export const readResult = (fanId: number): Promise<ResultRecord | null> => readKey(RESULT(fanId), ResultSchema);
 export const onResultChanged = (fanId: number, cb: () => void): (() => void) => onKeyChanged(RESULT(fanId), cb);
-export const readLike = (fanId: number): Promise<LikeRecord | null> => readKey(LIKE(fanId), LikeRecordSchema);
+/** 2026-11-17: one list per seed, newest first, so each tab keeps its own; a single record from before reads as one list. */
+export const LIKE_LISTS = 10;
+/** A list's seed: its key, or an artist's or label's band id (their key is null). */
+export const seedId = (s: LikeRecord["seed"]): string => s.key ?? `${s.kind}:${s.bandId}`;
+export const LikeListsSchema = z.array(LikeRecordSchema).check(z.maxLength(LIKE_LISTS));
+export async function readLikes(fanId: number): Promise<LikeRecord[]> {
+  return (await readKey(LIKE(fanId), LikeListsSchema)) ?? ((r) => (r ? [r] : []))(await readKey(LIKE(fanId), LikeRecordSchema));
+}
 export const onLikeChanged = (fanId: number, cb: () => void): (() => void) => onKeyChanged(LIKE(fanId), cb);
-/** Reset on the Like tab (019 AC-3). */
-export async function clearLike(fanId: number): Promise<void> { await browser.storage.local.remove(LIKE(fanId)); }
+/** Reset on the Like tab (019 AC-3): only that seed's list. */
+export async function clearLike(fanId: number, id: string): Promise<void> {
+  const rest = (await readLikes(fanId)).filter((r) => seedId(r.seed) !== id);
+  if (rest.length) await browser.storage.local.set({ [LIKE(fanId)]: rest }); else await browser.storage.local.remove(LIKE(fanId));
+}
 
 // ---- rate-limit events ----
 const EventSchema = z.object({ at: z.number(), kind: z.union([z.literal("429"), z.literal("network"), z.literal("changed")]), runsInHour: Id, intervalMs: Id, pass: z.union([z.literal("recommend"), z.literal("following"), /* 013 */ z.literal("collection")]) });

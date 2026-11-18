@@ -112,7 +112,7 @@ describe("RecommendHub", () => {
     await putCollectors("aX", { fanIds: [1, 2], total: 2, complete: true }, NOW);
     expect(hub.onOffscreen({ type: "likeResult", releases: [{ key: "aX", score: 0.4, fans: 2, bandId: 1, trackBuyers: [[5, 1]] }], graph: { fans: 3, items: 4 } })).toBe(true);
     await hub.idle();
-    const rec = (await fakeBrowser.storage.local.get("recommend:like:9"))["recommend:like:9"];
+    const rec = ((await fakeBrowser.storage.local.get("recommend:like:9"))["recommend:like:9"] as unknown[])[0];
     expect(rec).toMatchObject({ v: 1, builtAt: NOW, seed: like, graph: { fans: 3, items: 4 }, releases: [{ key: "aX", score: 0.4, neighbours: 2, shared: 0, bandId: 1, reason: { form: "walk", fans: 2 }, trackBuyers: [[5, 1]], item: { type: "a", id: 1, bandId: 1, title: "X", supporters: 3 } }] });
     expect(JSON.stringify(rec)).not.toMatch(/bandcamp\.com|https?:/);
     expect((await fakeBrowser.storage.local.get("recommend:result:9"))["recommend:result:9"]).toBeUndefined();
@@ -136,7 +136,19 @@ describe("RecommendHub", () => {
     hub.onFeed(p, { type: "like", fanId: 9, like }); await hub.idle();
     hub.onOffscreen({ type: "likeResult", releases: [], graph: { fans: 0, items: 0 } }); await hub.idle();
     expect(feeds.at(-1)).toEqual({ type: "likeState", state: "failed", reason: "empty" });
-    expect(((await fakeBrowser.storage.local.get("recommend:like:9"))["recommend:like:9"] as { releases: unknown[] }).releases.length).toBe(1);
+    expect(((await fakeBrowser.storage.local.get("recommend:like:9"))["recommend:like:9"] as Array<{ releases: unknown[] }>)[0]!.releases.length).toBe(1);
+    // 2026-11-17: several lists, newest first, one per seed; a seed found again replaces its own list.
+    const keys = async () => ((await fakeBrowser.storage.local.get("recommend:like:9"))["recommend:like:9"] as Array<{ seed: { key: string } }>).map((r) => r.seed.key);
+    const land = async (key: string) => { hub.onFeed(p, { type: "like", fanId: 9, like: { ...like, key } }); await hub.idle(); hub.onOffscreen({ type: "likeResult", releases: [{ key: "a5", score: 0.4, fans: 2, bandId: 1 }], graph: { fans: 3, items: 4 } }); await hub.idle(); };
+    await land("a1"); await land("a2");
+    expect(await keys()).toEqual(["a2", "a1"]);
+    await land("a1");
+    expect(await keys()).toEqual(["a1", "a2"]);
+    // An artist and a label seed have no key: each is its own list by kind and band.
+    for (const [kind, bandId] of [["band", 4], ["band", 5], ["label", 4]] as const) { hub.onFeed(p, { type: "like", fanId: 9, like: { ...like, kind, key: null, bandId } }); await hub.idle(); hub.onOffscreen({ type: "likeResult", releases: [{ key: "a5", score: 0.4, fans: 2, bandId: 1 }], graph: { fans: 3, items: 4 } }); await hub.idle(); }
+    expect(await keys()).toEqual([null, null, null, "a1", "a2"]);
+    for (let i = 0; i < 12; i++) await land(`a${100 + i}`);
+    expect((await keys()).length).toBe(10);
     // Forget removes the Like list with the rest (AC-17).
     hub.onFeed(p, { type: "forget" }); await hub.idle();
     expect((await fakeBrowser.storage.local.get("recommend:like:9"))["recommend:like:9"]).toBeUndefined();

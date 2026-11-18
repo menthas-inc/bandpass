@@ -11,7 +11,7 @@ import { readWalk } from "../feed/walkStore";
 import { allBands } from "../recommend/bandStore";
 import { GraphStore, type ListenRow } from "../recommend/graphStore";
 import { seedHeard } from "../feed/heardStore";
-import { noteEngaged, writeDiag } from "../recommend/stores";
+import { LIKE_LISTS, noteEngaged, readLikes, seedId, writeDiag } from "../recommend/stores";
 import { MODEL_VERSION, noteBuild, noteImpressions } from "../recommend/metrics";
 import { setRecommend } from "../storage/settings";
 import { SCHEDULER } from "../scheduler/config";
@@ -232,7 +232,7 @@ export class RecommendHub {
       return item ? { ...e, item } : e;
     }));
     const record = { v: 1 as const, builtAt: this.d.now(), seed: p.like, graph, releases };
-    try { await browser.storage.local.set({ [LIKE(p.fanId)]: record }); } catch (e) { debug(`like write failed: ${(e as Error).name}`); }
+    try { await browser.storage.local.set({ [LIKE(p.fanId)]: [record, ...(await readLikes(p.fanId)).filter((r) => seedId(r.seed) !== seedId(p.like))].slice(0, LIKE_LISTS) }); } catch (e) { debug(`like write failed: ${(e as Error).name}`); }
     this.d.broadcastFeeds({ type: "likeState", state: "done" });
   }
   /** A card's catalogue fields: the graph's item store, else the feed's release cache, the walk store, a buyer list's band (shared by the Recs result and the Like list, 019). */

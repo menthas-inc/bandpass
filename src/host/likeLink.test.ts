@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { likeHref, readLikeLink } from "./likeLink";
+import { likeHash, likeHref, readLikeLink } from "./likeLink";
 
 const menubar = (ctx: unknown) => `<menu-bar page-context="${JSON.stringify(ctx).replace(/"/g, "&quot;")}"></menu-bar>`;
 
@@ -21,6 +21,10 @@ describe("More like this links (2026-11-17)", () => {
     expect(likeHref(document, seed)).toBeNull();
     document.body.innerHTML = "";
     expect(likeHref(document, seed)).toBeNull();
+  });
+  it("an artist or label seed (no key) round-trips through a tab's fragment; a release seed with no key does not", () => {
+    for (const kind of ["band", "label"] as const) expect(readLikeLink(likeHash({ kind, key: null, bandId: 7, title: "", artist: "Maara" }))).toEqual({ kind, key: null, bandId: 7, title: "", artist: "Maara" });
+    expect(readLikeLink(likeHash({ kind: "release", key: null, bandId: 7, title: "x", artist: "y" }))).toBeNull();
   });
   it("refuses a fragment that is not a well-formed release seed", () => {
     for (const h of ["", "#other", "#bandpass-like=", "#bandpass-like=k%3Db1%26b%3D7", "#bandpass-like=k%3Da1%26b%3D-3%26t%3Dx%26a%3Dy", `#bandpass-like=k%3Da1%26b%3D7%26t%3D${"x".repeat(600)}%26a%3Dy`]) expect(readLikeLink(h)).toBeNull();

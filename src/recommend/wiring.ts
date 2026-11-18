@@ -18,7 +18,7 @@ import type { Result } from "../host/http";
 import type { WishlistItem } from "../host/wishlist";
 import { artUrl, type GenerateSettings, type LikeSeed, type WorkerToFeed } from "../messages";
 import { parseSeedLink, type SeedHit, type SeedLink } from "../host/search";
-import { likeHref, readLikeLink } from "../host/likeLink";
+import { likeHash, likeHref, readLikeLink } from "../host/likeLink";
 import type { LikeReadResult } from "./likeRead";
 import type { AddResult } from "../player/cartFlow";
 import { playsCard, type PlayingCard } from "../player/run";
@@ -26,7 +26,7 @@ import { SCHEDULER } from "../scheduler/config";
 import { getSettings, onSettingsChanged, type Settings } from "../storage/settings";
 import type { Seen } from "../feed/seenStore";
 import type { PassProgress } from "./pass";
-import { addNegative, clearLike, clearNegatives, DEFAULT_UI, onLikeChanged, readLike, type LikeRecord, describeProgress, describeWaiting, onResultChanged, readDriverState, readNegatives, readResult, readUi, removeNegative, writeUi, type DriverState, type RecsUi, type ResultRecord, readPassProgress } from "./stores";
+import { addNegative, clearLike, clearNegatives, DEFAULT_UI, onLikeChanged, readLikes, seedId, type LikeRecord, describeProgress, describeWaiting, onResultChanged, readDriverState, readNegatives, readResult, readUi, removeNegative, writeUi, type DriverState, type RecsUi, type ResultRecord, readPassProgress } from "./stores";
 import { ownShadow } from "../player/shortcuts";
 
 export const BLOCK_HOST_SELECTOR = '[data-bandpass="recommend"]';
@@ -213,6 +213,9 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   let unobserve: () => void = () => undefined;
   let stopped = false; let loaded = false;
   let linkSeed: LikeSeed | null = d.like ? readLikeLink(d.doc.defaultView?.location.hash ?? "") : null;
+  /** The seed of this tab's own Like list (2026-11-17): the fragment's, else the newest when the tab first reads; null after Reset. */
+  let likeKey: string | null | undefined = linkSeed ? seedId(linkSeed) : undefined;
+  const setHash = (hash: string) => { try { const l = d.doc.defaultView?.location; if (l) d.doc.defaultView!.history.replaceState(null, "", l.pathname + l.search + hash); } catch { /* the page keeps it */ } };
 
   const on = () => Boolean(settings?.enabled && settings.recommend);
   const recsActive = () => on() && ui.tab === "recs";
@@ -624,7 +627,11 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     hiddenCount: negatives.items.length, onClearHidden: () => { void clearNegatives(d.fanId).then(async () => { negatives = await readNegatives(d.fanId); render(); }); },
   });
   /** Reset ends whatever runs: the read, or the worker's build (the code review); an older continuation sees its run is over. */
-  const resetLike = () => { likeRun++; readCtl?.abort(); readCtl = null; readProgress = null; if (likeBusy === "build") d.client.cancelLike?.(); clearLikeTimer(); likeBusy = null; pendingSeed = null; likeDraft = ""; likeStatus = null; likeError = false; page = 1; void clearLike(d.fanId).catch(() => undefined); render(); };
+  const resetLike = () => {
+    likeRun++; readCtl?.abort(); readCtl = null; readProgress = null; if (likeBusy === "build") d.client.cancelLike?.(); clearLikeTimer(); likeBusy = null; pendingSeed = null; likeDraft = ""; likeStatus = null; likeError = false; page = 1;
+    if (likeKey) void clearLike(d.fanId, likeKey).catch(() => undefined);
+    likeKey = null; likeRecord = null; setHash(""); render();
+  };
   /** Cancel while reading builds from what was read (AC-12); while the worker builds, it stops the build. */
   const cancelLike = () => { if (readCtl) readCtl.abort(); else if (likeBusy === "build") d.client.cancelLike?.(); };
 
@@ -671,17 +678,18 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   // ---- subscriptions ----
   const reload = async () => {
     record = await readResult(d.fanId);
-    likeRecord = d.like ? await readLike(d.fanId) : null;
+    const likes = d.like ? await readLikes(d.fanId) : [];
+    if (likeKey === undefined) likeKey = likes[0] ? seedId(likes[0].seed) : null;
+    likeRecord = likes.find((r) => seedId(r.seed) === likeKey) ?? null;
     if (record) panelSettings = record.settings;
     negatives = await readNegatives(d.fanId);
     loaded = true;
-    // A feed opened from More like this (2026-11-17): the Like tab, the fragment's seed found at once, the fragment cleared
-    // so a reload does not run it again.
+    // A feed opened from More like this (2026-11-17): the Like tab, the fragment's seed found at once unless its list is
+    // already kept (a reload, Back), so the fragment stays.
     if (linkSeed && likeOn()) {
       const seed = linkSeed; linkSeed = null;
-      try { const l = d.doc.defaultView?.location; if (l) d.doc.defaultView!.history.replaceState(null, "", l.pathname + l.search); } catch { /* the page keeps it */ }
       ui = { ...ui, tab: "like" }; void writeUi(d.fanId, ui).catch(() => undefined);
-      void findSimilar(seed);
+      if (!likeRecord) void findSimilar(seed);
     }
     // The pages read stay (2026-10-07): a build that finishes while the person is deep in the list must not collapse it to the first
     // page under them. Build pressed and a filter change reset the page themselves.
@@ -691,8 +699,9 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   if (d.like) cleanups.push(onLikeChanged(d.fanId, () => { void reload(); }));
   if (d.client.onLikeState) cleanups.push(d.client.onLikeState((s) => {
     if (s.state === "running") { likeBusy = "build"; watchLike(); if (!likeStatus || likeStatus.startsWith(LIKE_COPY.reading) || likeStatus === LIKE_COPY.lookingUp) likeStatus = LIKE_COPY.building; render(); return; }
-    clearLikeTimer(); likeBusy = null; pendingSeed = null;
-    if (s.state === "done") { likeStatus = null; likeError = false; page = 1; announce("Found similar music"); render(); return; }
+    const mine = pendingSeed; clearLikeTimer(); likeBusy = null; pendingSeed = null;
+    // Another tab's list lands too: only the tab that searched moves to it.
+    if (s.state === "done") { likeStatus = null; likeError = false; if (mine) { likeKey = seedId(mine); setHash(likeHash(mine)); page = 1; announce("Found similar music"); } void reload(); return; }
     setLike(s.state === "refused" ? LIKE_COPY.recsRunning : s.state === "failed" ? (s.reason === "empty" ? LIKE_COPY.empty : LIKE_COPY.failed) : null, s.state !== "cancelled");
   }));
   cleanups.push(d.client.onState((s) => {

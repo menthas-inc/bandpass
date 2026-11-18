@@ -23,17 +23,22 @@ function fanSlug(doc: Document): string | null {
 export function likeHref(doc: Document, seed: Omit<LikeSeed, "kind">): string | null {
   const slug = fanSlug(doc);
   if (!slug || !seed.key) return null;
-  const q = new URLSearchParams({ k: seed.key, b: String(seed.bandId), t: seed.title.slice(0, 400), a: seed.artist.slice(0, 400) });
-  return `https://bandcamp.com/${slug}/feed#${PARAM}=${encodeURIComponent(q.toString())}`;
+  return `https://bandcamp.com/${slug}/feed${likeHash({ kind: "release", ...seed })}`;
 }
 
-/** The seed a feed was opened with, or null; validated as any other seed (SEC-1: its words reach the page as text only). */
+/** The fragment naming a seed; a feed tab keeps it so a reload or Back reopens that tab's own list (2026-11-17). */
+export function likeHash(seed: LikeSeed): string {
+  const q = new URLSearchParams({ k: seed.key ?? "", b: String(seed.bandId), t: seed.title.slice(0, 400), a: seed.artist.slice(0, 400), ...(seed.kind !== "release" ? { n: seed.kind } : {}) });
+  return `#${PARAM}=${encodeURIComponent(q.toString())}`;
+}
+
+/** The seed a feed was opened with (an artist or label one from a tab's own fragment), or null; validated as any other seed (SEC-1: its words reach the page as text only). */
 export function readLikeLink(hash: string): LikeSeed | null {
   const m = new RegExp(`^#${PARAM}=(.+)$`).exec(hash);
   if (!m) return null;
   try {
     const q = new URLSearchParams(decodeURIComponent(m[1]!));
-    const p = LikeSeedSchema.safeParse({ kind: "release", key: q.get("k"), bandId: Number(q.get("b")), title: q.get("t") ?? "", artist: q.get("a") ?? "" });
-    return p.success && p.data.key && p.data.bandId > 0 ? p.data : null;
+    const p = LikeSeedSchema.safeParse({ kind: q.get("n") ?? "release", key: q.get("k") || null, bandId: Number(q.get("b")), title: q.get("t") ?? "", artist: q.get("a") ?? "" });
+    return p.success && (p.data.key || p.data.kind !== "release") && p.data.bandId > 0 ? p.data : null;
   } catch { return null; }
 }

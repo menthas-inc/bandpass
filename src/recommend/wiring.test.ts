@@ -779,7 +779,7 @@ describe("010: the tab", () => {
       expect(slice0(handle).like!.status).toBe("A Recs build is running.");
       expect(text()).toContain("Title 51");
     });
-    it("2026-11-17: a feed opened from More like this switches to Like this and finds similar to the seed in its fragment, with no search; the fragment is cleared", async () => {
+    it("2026-11-17: a feed opened from More like this switches to Like this and finds similar to the seed in its fragment, with no search; the fragment stays, naming the tab's list", async () => {
       await fakeBrowser.storage.local.set({ "recommend:ui:9": { tab: "recs", unheard: false, purchasable: false, albumsOnly: false } });
       history.replaceState(null, "", `/fan/feed#bandpass-like=${encodeURIComponent(new URLSearchParams({ k: "t8", b: "3", t: "Eight", a: "Band" }).toString())}`);
       handle = startRecommend(deps);
@@ -787,7 +787,46 @@ describe("010: the tab", () => {
       await waitFor(() => expect(liked).toEqual([[9, seed]]));
       expect(reads).toEqual([seed]); expect(lookups).toEqual([]);
       expect(slice0(handle).tabs).toMatchObject({ active: "like" });
-      expect(location.hash).toBe(""); expect(location.pathname).toBe("/fan/feed");
+      expect(location.hash).toContain("bandpass-like="); expect(location.pathname).toBe("/fan/feed");
+      history.replaceState(null, "", "/fan/feed");
+    });
+    it("2026-11-17: several Like lists; each tab keeps its own seed's list when another tab's lands, and its fragment reopens it with no new search", async () => {
+      const other = { ...likeRecord(), builtAt: NOW, seed: { kind: "release", key: "a7", bandId: 3, title: "Seven", artist: "Band" }, releases: [61, 62].map((n) => ({ ...rel(n), shared: 0, reason: { form: "walk", fans: 4 } })) };
+      await fakeBrowser.storage.local.set({ "recommend:like:9": [other, likeRecord()] });
+      history.replaceState(null, "", `/fan/feed#bandpass-like=${encodeURIComponent(new URLSearchParams({ k: "a1", b: "11", t: "Untrue", a: "Burial" }).toString())}`);
+      handle = startRecommend(deps);
+      await waitFor(() => expect(text()).toContain("Title 51"));
+      expect(slice0(handle).receipt?.message).toBe("Like Untrue by Burial");
+      expect(liked).toEqual([]); expect(location.hash).toContain("bandpass-like=");
+      // Another tab's list lands first in the store: this tab stays on its own.
+      const third = { ...other, seed: { ...other.seed, key: "a9", title: "Nine" } };
+      await fakeBrowser.storage.local.set({ "recommend:like:9": [third, other, likeRecord()] });
+      await new Promise((r) => setTimeout(r, 10));
+      expect(text()).toContain("Title 51"); expect(slice0(handle).receipt?.message).toBe("Like Untrue by Burial");
+      handle.stop(); history.replaceState(null, "", "/fan/feed");
+      // With no fragment a tab opens on the newest list and keeps it too.
+      handle = startRecommend(deps);
+      await waitFor(() => expect(slice0(handle!).receipt?.message).toBe("Like Nine by Band"));
+      await fakeBrowser.storage.local.set({ "recommend:like:9": [likeRecord(), third, other] });
+      await new Promise((r) => setTimeout(r, 10));
+      expect(slice0(handle).receipt?.message).toBe("Like Nine by Band");
+    });
+    it("2026-11-17: a search's list replaces this tab's own and names it in the fragment; Reset forgets only this tab's list", async () => {
+      const other = { ...likeRecord(), seed: { kind: "release", key: "a2", bandId: 12, title: "Two", artist: "Other" } };
+      await fakeBrowser.storage.local.set({ "recommend:like:9": [likeRecord(), other] });
+      handle = startRecommend(deps);
+      await waitFor(() => expect(text()).toContain("Title 51"));
+      slice0(handle).like!.onDraft!("https://band.bandcamp.com/album/seven"); slice0(handle).onApply();
+      await waitFor(() => expect(liked.length).toBe(1));
+      const seven = { ...likeRecord(), builtAt: NOW, seed: { kind: "release", key: "a7", bandId: 3, title: "Seven", artist: "Band" } };
+      await fakeBrowser.storage.local.set({ "recommend:like:9": [seven, likeRecord(), other] });
+      for (const cb of likeStates) cb({ type: "likeState", state: "done" });
+      await waitFor(() => expect(slice0(handle!).receipt?.message).toBe("Like Seven by Band"));
+      expect(decodeURIComponent(location.hash)).toContain("k=a7");
+      slice0(handle).onReset();
+      await waitFor(() => expect(text()).toContain("Paste a link to find music like it."));
+      await waitFor(async () => expect(((await fakeBrowser.storage.local.get("recommend:like:9"))["recommend:like:9"] as Array<{ seed: { key: string } }>).map((r) => r.seed.key)).toEqual(["a1", "a2"]));
+      expect(location.hash).toBe("");
     });
     it("2026-11-17: a card carries More like this to the person's feed, seeded by the card", async () => {
       document.body.insertAdjacentHTML("afterbegin", `<menu-bar page-context="${JSON.stringify({ identity: { fanUsername: "fan" } }).replace(/"/g, "&quot;")}"></menu-bar>`);
@@ -873,7 +912,7 @@ describe("010: the tab", () => {
       slice0(handle).like!.onDraft!("https://x.bandcamp.com/album/y");
       slice0(handle).onReset();
       await waitFor(() => expect(text()).toContain("Paste a link to find music like it."));
-      expect((await fakeBrowser.storage.local.get("recommend:like:9"))["recommend:like:9"]).toBeUndefined();
+      await waitFor(async () => expect((await fakeBrowser.storage.local.get("recommend:like:9"))["recommend:like:9"]).toBeUndefined());
       expect(slice0(handle).like!.draft).toBe("");
       await fakeBrowser.storage.local.set({ settings: settings({ recommend: false }) });
       await waitFor(() => expect(slice0(handle!).tabs).toBeNull());
