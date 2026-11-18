@@ -7,12 +7,26 @@ const SCHEMA = `
 create table if not exists fan(fan_id integer primary key, username text not null, token_sha text not null unique, created_at integer not null);
 create table if not exists heard(seq integer primary key autoincrement, fan_id integer not null, key text not null, at integer not null, unique(fan_id, key));
 create index if not exists heard_fan on heard(fan_id, seq);
+-- Slice D. Not for me: one row per hidden item or fan; a change replaces the row, so it takes a new, higher seq.
+create table if not exists negative(seq integer primary key autoincrement, fan_id integer not null, kind text not null, id text not null, removed integer not null default 0, unique(fan_id, kind, id));
+-- The listen log, sent and never read back: every device's plays, each once.
+create table if not exists listen(fan_id integer not null, key text not null, at integer not null, seconds integer not null, outcome text not null, origin text, primary key(fan_id, key, at)) without rowid;
+-- Playlists and their tracks in one table, so one sequence orders both (track_id 0 is the playlist's own row). The last version
+-- received of a row is the one kept: a change replaces the row and takes a new seq.
+create table if not exists playlist_row(seq integer primary key autoincrement, fan_id integer not null, playlist_id text not null, track_id integer not null, body text not null, gone integer not null default 0, unique(fan_id, playlist_id, track_id));
+create index if not exists playlist_fan on playlist_row(fan_id, seq);
 `;
 const DAY_MS = 86_400_000;
 export const MAX_MARKS = 5_000;
 /** One fan's heard record at most: far past any collection, and short of what would fill the volume the archive shares. */
 const MAX_HEARD = 200_000;
 const KEY = /^[at]\d{1,16}$/;   // an item key, as both clients write it: a for an album, t for a track, then Bandcamp's id
+const FAN = /^\d{1,16}$/;
+const ORIGIN = /^[A-Za-z0-9@._-]{1,40}$/;   // the list a play came from: "feed", "albums@014"; never a title or a name
+const PLAYLIST_ID = /^[A-Za-z0-9-]{1,64}$/;
+const MAX_NEGATIVES = 20_000; const MAX_LISTENS = 1_000_000; const MAX_PLAYLIST_ROWS = 200_000;
+const whole = (v) => Number.isSafeInteger(v) && v >= 0;
+const text = (v, max) => typeof v === "string" && v.length <= max;
 const digest = (token) => createHash("sha256").update(token).digest("hex");
 const bad = (message) => { throw new Refused(400, message); };
 
@@ -38,14 +52,18 @@ export class State {
   /** The fan's state and their token. The crawl's archive is another database and is not touched (feature spec, Out of scope). */
   deleteFan(fanId) {
     if (!this.db.prepare("select 1 from fan where fan_id = ?").get(fanId)) throw new Error(`fan ${fanId} is not listed`);
+    const gone = (sql) => Number(this.db.prepare(sql).run(fanId).changes);
     this.db.exec("begin immediate");
     try {
-      const heard = Number(this.db.prepare("delete from heard where fan_id = ?").run(fanId).changes);
+      const out = { heard: gone("delete from heard where fan_id = ?"), negatives: gone("delete from negative where fan_id = ?"), listens: gone("delete from listen where fan_id = ?"),
+        playlists: gone("delete from playlist_row where fan_id = ? and track_id = 0"), tracks: gone("delete from playlist_row where fan_id = ?") };
       this.db.prepare("delete from fan where fan_id = ?").run(fanId);
       this.db.exec("commit");
-      return { heard };
+      return out;
     } catch (e) { this.db.exec("rollback"); throw e; }
   }
+  /** Runs `fn` in one transaction: a body is applied whole or not at all. */
+  tx(fn) { this.db.exec("begin immediate"); try { const r = fn(); this.db.exec("commit"); return r; } catch (e) { this.db.exec("rollback"); throw e; } }
   fans() { return this.db.prepare("select fan_id fanId, username, created_at createdAt from fan order by fan_id").all().map((f) => ({ ...f })); }
   /** The fan a token belongs to, or null. */
   fanOf(token) {
@@ -78,5 +96,79 @@ export class State {
     const more = rows.length > this.page; if (more) rows.length = this.page;
     const sent = new Set(add.map((m) => m[0]));
     return { seq: rows.length ? rows.at(-1).seq : since, add: rows.filter((r) => !sent.has(r.key)).map((r) => [r.key, r.at]), more };
+  }
+
+  // ---- slice D: Not for me (AC-29) ----
+  /**
+   * A device sends what it added and what it removed since it last synced (the difference from the set it last saw) and
+   * gets the whole set back. Entries from every device are kept; a removal reaches the others; a Clear is the removal of
+   * everything a device last saw, so what another device hid meanwhile stays. `since`: the version the device holds; when
+   * nothing changed it gets that version back and no set.
+   */
+  negativesSync(fanId, body) {
+    const entry = (e) => Array.isArray(e) && e.length === 2 && ((e[0] === "item" && typeof e[1] === "string" && KEY.test(e[1])) || (e[0] === "fan" && typeof e[1] === "string" && FAN.test(e[1])));
+    if (!body || !Array.isArray(body.add) || !Array.isArray(body.remove) || body.add.length + body.remove.length > MAX_MARKS || ![...body.add, ...body.remove].every(entry)) bad("add and remove are lists of [kind, id]");
+    if (body.since !== undefined && !whole(body.since)) bad("since");
+    const version = () => this.db.prepare("select coalesce(max(seq), 0) v from negative where fan_id = ?").get(fanId).v;
+    if (!body.add.length && !body.remove.length && body.since !== undefined && body.since === version()) return { seq: body.since };
+    this.tx(() => {
+      const put = this.db.prepare("insert or replace into negative(fan_id, kind, id, removed) values (?,?,?,?)");
+      const have = this.db.prepare("select removed from negative where fan_id = ? and kind = ? and id = ?");
+      // A row changes only when its state does, so sending the same thing twice moves nothing.
+      for (const [kind, id] of body.add) if (have.get(fanId, kind, id)?.removed !== 0) put.run(fanId, kind, id, 0);
+      for (const [kind, id] of body.remove) if (have.get(fanId, kind, id)?.removed === 0) put.run(fanId, kind, id, 1);
+      if (this.db.prepare("select count(*) n from negative where fan_id = ?").get(fanId).n > MAX_NEGATIVES) throw new Refused(413, "the hidden list is full");
+    });
+    return { seq: version(), set: this.db.prepare("select kind, id from negative where fan_id = ? and removed = 0 order by seq").all(fanId).map((r) => [r.kind, r.id]) };
+  }
+
+  // ---- slice D: the listen log (AC-30), sent and never fetched ----
+  /** `[key, atMs, seconds, "ended" | "skipped", origin | null]` rows; a play is its fan, item and time, kept once. */
+  listensAdd(fanId, rows) {
+    const latest = this.now() + DAY_MS;
+    const ok = (r) => Array.isArray(r) && r.length === 5 && typeof r[0] === "string" && KEY.test(r[0]) && Number.isSafeInteger(r[1]) && r[1] > 0 && r[1] <= latest
+      && whole(r[2]) && r[2] <= 86_400 && (r[3] === "ended" || r[3] === "skipped") && (r[4] === null || (typeof r[4] === "string" && ORIGIN.test(r[4])));
+    if (!Array.isArray(rows) || rows.length > MAX_MARKS || !rows.every(ok)) bad("rows are [key, time, seconds, outcome, origin]");
+    return this.tx(() => {
+      const put = this.db.prepare("insert or ignore into listen(fan_id, key, at, seconds, outcome, origin) values (?,?,?,?,?,?)");
+      let stored = 0; for (const r of rows) stored += Number(put.run(fanId, r[0], r[1], r[2], r[3], r[4]).changes);
+      if (stored && this.db.prepare("select count(*) n from listen where fan_id = ?").get(fanId).n > MAX_LISTENS) throw new Refused(413, "the listen log is full");
+      return { stored };
+    });
+  }
+
+  // ---- slice D: playlists (AC-27) ----
+  /**
+   * A device sends the playlists and tracks it changed and gets what the others changed since its cursor, less what it just
+   * sent. The last version received of a row is kept, name and position included; a track removed on one device stays removed
+   * for one that never touched it, and comes back when it is added again; a deleted playlist stays deleted, and nothing sent
+   * for it afterwards is taken. Titles and names are in these rows and nowhere else on this server (AC-31).
+   */
+  playlistsSync(fanId, body) {
+    if (!body || !whole(body.since) || !Array.isArray(body.playlists) || !Array.isArray(body.tracks) || body.playlists.length > 500 || body.tracks.length > MAX_MARKS) bad("since, playlists and tracks");
+    const lists = body.playlists.map((p) => {
+      if (!p || typeof p.id !== "string" || !PLAYLIST_ID.test(p.id) || !text(p.name, 200) || !p.name || !whole(p.createdAt) || !whole(p.lastAddedAt) || !(p.rank === null || Number.isSafeInteger(p.rank)) || typeof p.deleted !== "boolean") bad("a playlist is { id, name, createdAt, lastAddedAt, rank, deleted }");
+      return { id: p.id, body: JSON.stringify({ name: p.name, createdAt: p.createdAt, lastAddedAt: p.lastAddedAt, rank: p.rank }), gone: p.deleted ? 1 : 0 };
+    });
+    const tracks = body.tracks.map((t) => {
+      if (!t || typeof t.playlistId !== "string" || !PLAYLIST_ID.test(t.playlistId) || !Number.isSafeInteger(t.trackId) || t.trackId <= 0 || !whole(t.bandId) || !(t.type === "a" || t.type === "t") || !whole(t.tralbumId)
+        || !text(t.title, 200) || !text(t.artist, 200) || !text(t.album, 200) || !whole(t.artId) || !whole(t.position) || !whole(t.addedAt) || typeof t.removed !== "boolean") bad("a track is { playlistId, trackId, bandId, type, tralbumId, title, artist, album, artId, position, addedAt, removed }");
+      return { id: t.playlistId, trackId: t.trackId, gone: t.removed ? 1 : 0,
+        body: JSON.stringify({ bandId: t.bandId, type: t.type, tralbumId: t.tralbumId, title: t.title, artist: t.artist, album: t.album, artId: t.artId, position: t.position, addedAt: t.addedAt }) };
+    });
+    this.tx(() => {
+      const put = this.db.prepare("insert or replace into playlist_row(fan_id, playlist_id, track_id, body, gone) values (?,?,?,?,?)");
+      const deleted = (id) => this.db.prepare("select gone from playlist_row where fan_id = ? and playlist_id = ? and track_id = 0").get(fanId, id)?.gone === 1;
+      for (const p of lists) if (!deleted(p.id)) put.run(fanId, p.id, 0, p.body, p.gone);
+      for (const t of tracks) if (!deleted(t.id)) put.run(fanId, t.id, t.trackId, t.body, t.gone);
+      if (this.db.prepare("select count(*) n from playlist_row where fan_id = ?").get(fanId).n > MAX_PLAYLIST_ROWS) throw new Refused(413, "too many playlists and tracks");
+    });
+    const rows = this.db.prepare("select seq, playlist_id, track_id, body, gone from playlist_row where fan_id = ? and seq > ? order by seq limit ?").all(fanId, body.since, this.page + 1);
+    const more = rows.length > this.page; if (more) rows.length = this.page;
+    const sent = new Set([...lists.map((p) => `${p.id}/0`), ...tracks.map((t) => `${t.id}/${t.trackId}`)]);
+    const others = rows.filter((r) => !sent.has(`${r.playlist_id}/${r.track_id}`));
+    return { seq: rows.length ? rows.at(-1).seq : body.since, more,
+      playlists: others.filter((r) => r.track_id === 0).map((r) => ({ id: r.playlist_id, ...JSON.parse(r.body), deleted: r.gone === 1 })),
+      tracks: others.filter((r) => r.track_id !== 0).map((r) => ({ playlistId: r.playlist_id, trackId: r.track_id, ...JSON.parse(r.body), removed: r.gone === 1 })) };
   }
 }

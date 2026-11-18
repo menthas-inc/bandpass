@@ -15,6 +15,7 @@ import { Refused } from "./wire.mjs";
 
 const MAX_UPLOAD = 8 * 1024 * 1024;
 const MAX_SYNC = 1024 * 1024;
+const MAX_PLAYLISTS = 4 * 1024 * 1024;   // five thousand tracks with their titles
 const SQLITE_FULL = 13;
 const MINUTE = 60_000;
 const WRONG_TOKENS = 10;          // in a minute, from one address
@@ -81,6 +82,23 @@ export const ROUTES = [
     if (!body || typeof body !== "object") throw new HttpError(400, "body");
     const out = state.heardSync(fanId, body.since, body.add);
     note(`in=${body.add.length} out=${out.add.length}`);
+    return out;
+  } },
+  // Slice D. Counts go to the log; what is in a body never does (AC-31).
+  { method: "POST", path: "/sync/negatives", auth: "fan", limit: MAX_SYNC, run: ({ state }, body, note, fanId) => {
+    const out = state.negativesSync(fanId, body);
+    note(`in=${body.add.length + body.remove.length} set=${out.set ? out.set.length : "same"}`);
+    return out;
+  } },
+  { method: "POST", path: "/sync/listens", auth: "fan", limit: MAX_SYNC, run: ({ state }, body, note, fanId) => {
+    if (!body || typeof body !== "object") throw new HttpError(400, "body");
+    const out = state.listensAdd(fanId, body.rows);
+    note(`in=${body.rows.length} stored=${out.stored}`);
+    return out;
+  } },
+  { method: "POST", path: "/sync/playlists", auth: "fan", limit: MAX_PLAYLISTS, run: ({ state }, body, note, fanId) => {
+    const out = state.playlistsSync(fanId, body);
+    note(`in=${body.playlists.length + body.tracks.length} out=${out.playlists.length + out.tracks.length}`);
     return out;
   } },
 ];

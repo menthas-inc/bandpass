@@ -278,3 +278,33 @@ test("a link in the lists folder is not followed", async (t) => {
   const r = await call("GET", "/recs", undefined, a);
   assert.equal(r.status, 404); assert.ok(!(await r.text()).includes("token hashes"));
 });
+
+// ---- slice D: Not for me, listens, playlists ----
+test("the slice D routes take the fan from the token, and the upload key opens none of them", async (t) => {
+  const { call, state } = await serve(t); const a = state.addFan("a", 1); const b = state.addFan("b", 2);
+  const neg = await call("POST", "/sync/negatives", { fanId: 2, add: [["item", "a10"]], remove: [] }, a);
+  assert.equal(neg.status, 200); assert.deepEqual((await neg.json()).set, [["item", "a10"]]);
+  assert.deepEqual((await (await call("POST", "/sync/negatives", { add: [], remove: [] }, b)).json()).set, []);
+  assert.deepEqual(await (await call("POST", "/sync/listens", { rows: [["a10", 5, 30, "ended", "feed"]] }, a)).json(), { stored: 1 });
+  const pl = await call("POST", "/sync/playlists", { since: 0, playlists: [{ id: "p1", name: "Road trip", createdAt: 1, lastAddedAt: 1, rank: null, deleted: false }], tracks: [] }, a);
+  assert.equal(pl.status, 200);
+  assert.deepEqual((await (await call("POST", "/sync/playlists", { since: 0, playlists: [], tracks: [] }, b)).json()).playlists, []);
+  for (const path of ["/sync/negatives", "/sync/listens", "/sync/playlists"]) {
+    assert.equal((await call("POST", path, {}, KEY)).status, 401);
+    assert.equal((await call("POST", path, {}, a)).status, 400);
+    assert.equal((await call("GET", path, undefined, a)).status, 405);
+  }
+});
+
+test("a playlist's name, its tracks' titles and what was played never reach a log line", async (t) => {
+  const { call, state, lines } = await serve(t); const a = state.addFan("a", 1);
+  await call("POST", "/sync/playlists", { since: 0, playlists: [{ id: "p1", name: "SECRETNAME", createdAt: 1, lastAddedAt: 1, rank: null, deleted: false }],
+    tracks: [{ playlistId: "p1", trackId: 7, bandId: 9, type: "t", tralbumId: 7, title: "SECRETTITLE", artist: "SECRETARTIST", album: "SECRETALBUM", artId: 5, position: 0, addedAt: 1, removed: false }] }, a);
+  await call("POST", "/sync/listens", { rows: [["a987654", 5, 30, "ended", "feed"]] }, a);
+  await call("POST", "/sync/negatives", { add: [["item", "a123456"]], remove: [] }, a);
+  await call("POST", "/sync/playlists", { since: 0, playlists: [{ id: "p2", name: 5 }], tracks: [] }, a);
+  assert.match(lines[0], /^POST \/sync\/playlists 200 \d+ms fan=1 in=2 out=0$/);
+  assert.match(lines[1], /^POST \/sync\/listens 200 \d+ms fan=1 in=1 stored=1$/);
+  assert.match(lines[2], /^POST \/sync\/negatives 200 \d+ms fan=1 in=1 set=1$/);
+  for (const l of lines) for (const word of ["SECRET", "a987654", "a123456", "feed"]) assert.ok(!l.includes(word), l);
+});

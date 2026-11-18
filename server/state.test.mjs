@@ -78,7 +78,7 @@ test("a bad key, a bad time or too many marks refuses the whole body", () => {
 test("deleting a fan removes their marks and their token and nobody else's", () => {
   const s = fresh(); const a = s.addFan("a", 1); const b = s.addFan("b", 2);
   s.heardSync(1, 0, [["a1", 5]]); s.heardSync(2, 0, [["a2", 5]]);
-  assert.deepEqual(s.deleteFan(1), { heard: 1 });
+  assert.equal(s.deleteFan(1).heard, 1);
   assert.equal(s.fanOf(a), null); assert.equal(s.fanOf(b), 2);
   assert.deepEqual(s.heardSync(2, 0, []).add, [["a2", 5]]);
   assert.throws(() => s.deleteFan(1), /not listed/);
@@ -160,4 +160,92 @@ test("the shared fixture: every valid mark is taken and every invalid one refuse
   s.heardSync(1, 0, fx.valid);
   assert.deepEqual(s.heardSync(1, 0, []).add, fx.valid);
   for (const bad of fx.invalid) assert.throws(() => s.heardSync(1, 0, [bad]), (e) => e.status === 400, JSON.stringify(bad));
+});
+
+// ---- slice D: Not for me, the listen log, playlists ----
+test("Not for me: entries from two devices are both kept; a removal travels; a clear on one device clears what the other had", () => {
+  const s = fresh(); s.addFan("a", 1); s.addFan("b", 2);
+  assert.deepEqual(s.negativesSync(1, { add: [["item", "a10"], ["fan", "77"]], remove: [] }).set, [["item", "a10"], ["fan", "77"]]);   // the laptop
+  assert.deepEqual(s.negativesSync(1, { add: [["item", "t11"]], remove: [] }).set, [["item", "a10"], ["fan", "77"], ["item", "t11"]]);   // the other laptop
+  assert.deepEqual(s.negativesSync(1, { add: [], remove: [["item", "a10"]] }).set, [["fan", "77"], ["item", "t11"]]);
+  // The first laptop clears: it removes everything it last saw. The other one hid a12 meanwhile: only that is left.
+  s.negativesSync(1, { add: [["item", "a12"]], remove: [] });
+  assert.deepEqual(s.negativesSync(1, { add: [], remove: [["fan", "77"], ["item", "t11"]] }).set, [["item", "a12"]]);
+  assert.deepEqual(s.negativesSync(1, { add: [["item", "a10"]], remove: [] }).set, [["item", "a12"], ["item", "a10"]]);   // hidden again later: it is back
+  assert.deepEqual(s.negativesSync(2, { add: [], remove: [] }).set, []);
+});
+
+test("Not for me: an unchanged set answers with its version alone; a bad entry refuses the body", () => {
+  const s = fresh(); s.addFan("a", 1);
+  const first = s.negativesSync(1, { add: [["item", "a10"]], remove: [] });
+  assert.deepEqual(s.negativesSync(1, { add: [], remove: [], since: first.seq }), { seq: first.seq });
+  assert.ok(s.negativesSync(1, { add: [], remove: [], since: 0 }).set);
+  for (const bad of [{ add: [["item", "x1"]], remove: [] }, { add: [["fan", "abc"]], remove: [] }, { add: [["band", "5"]], remove: [] }, { add: "x", remove: [] }, { add: [], remove: [["item"]] }, { add: [] }, { add: Array.from({ length: 5_001 }, (_, i) => ["item", `a${i + 1}`]), remove: [] }])
+    assert.throws(() => s.negativesSync(1, bad), (e) => e.status === 400, JSON.stringify(bad).slice(0, 60));
+  assert.deepEqual(s.negativesSync(1, { add: [], remove: [] }).set, [["item", "a10"]]);
+});
+
+test("the listen log keeps every device's plays once each, and is never read back", () => {
+  const s = fresh(() => 1_800_000_000_000); s.addFan("a", 1); s.addFan("b", 2);
+  const rows = [["a10", 1_700_000_000_000, 212, "ended", "albums@014"], ["t11", 1_700_000_100_000, 4, "skipped", null]];
+  assert.deepEqual(s.listensAdd(1, rows), { stored: 2 });
+  assert.deepEqual(s.listensAdd(1, [...rows, ["a10", 1_700_000_200_000, 30, "ended", "feed"]]), { stored: 1 });   // the same play again is the same play
+  assert.deepEqual(s.listensAdd(2, rows), { stored: 2 });
+  assert.equal(s.deleteFan(1).listens, 3);
+  for (const bad of [[["x1", 5, 1, "ended", null]], [["a1", 0, 1, "ended", null]], [["a1", 1_800_000_000_000 + 86_400_001, 1, "ended", null]], [["a1", 5, -1, "ended", null]], [["a1", 5, 1.5, "ended", null]], [["a1", 5, 1, "paused", null]], [["a1", 5, 1, "ended", "a title, by an artist"]], [["a1", 5, 1, "ended", "x".repeat(41)]], [["a1", 5, 1, "ended"]], "rows"])
+    assert.throws(() => s.listensAdd(2, bad), (e) => e.status === 400, JSON.stringify(bad).slice(0, 60));
+  assert.throws(() => s.listensAdd(2, Array.from({ length: 5_001 }, (_, i) => ["a1", i + 1, 1, "ended", null])), (e) => e.status === 400);
+});
+
+const list = (id, o = {}) => ({ id, name: `List ${id}`, createdAt: 100, lastAddedAt: 100, rank: null, deleted: false, ...o });
+const track = (playlistId, trackId, o = {}) => ({ playlistId, trackId, bandId: 9, type: "t", tralbumId: trackId, title: `Song ${trackId}`, artist: "Artist", album: "Album", artId: 55, position: trackId, addedAt: 100, removed: false, ...o });
+
+test("playlists: tracks added on two devices are all kept; the last name and positions received win", () => {
+  const s = fresh(); s.addFan("a", 1);
+  const phone = s.playlistsSync(1, { since: 0, playlists: [list("p1")], tracks: [track("p1", 1), track("p1", 2)] });
+  assert.deepEqual([phone.playlists, phone.tracks], [[], []]);                      // nothing it did not send
+  const laptop = s.playlistsSync(1, { since: 0, playlists: [list("p1", { name: "Road trip" })], tracks: [track("p1", 3), track("p1", 1, { position: 9 })] });
+  assert.deepEqual(laptop.tracks.map((t) => t.trackId), [2]);                       // what the phone had and the laptop did not
+  const all = s.playlistsSync(1, { since: 0, playlists: [], tracks: [] });
+  assert.deepEqual(all.playlists.map((p) => [p.id, p.name]), [["p1", "Road trip"]]);
+  assert.deepEqual(all.tracks.map((t) => [t.trackId, t.position]).sort(), [[1, 9], [2, 2], [3, 3]]);
+  assert.deepEqual(s.playlistsSync(1, { since: all.seq, playlists: [], tracks: [] }), { seq: all.seq, playlists: [], tracks: [], more: false });
+});
+
+test("playlists: a removed track stays removed for a device that never touched it, and returns when added again later", () => {
+  const s = fresh(); s.addFan("a", 1);
+  s.playlistsSync(1, { since: 0, playlists: [list("p1")], tracks: [track("p1", 1), track("p1", 2)] });
+  const stale = s.playlistsSync(1, { since: 0, playlists: [], tracks: [] }).seq;     // the laptop has both tracks
+  s.playlistsSync(1, { since: stale, playlists: [], tracks: [track("p1", 2, { removed: true })] });   // the phone removes one
+  const seen = s.playlistsSync(1, { since: stale, playlists: [], tracks: [] });      // the laptop sends nothing about it
+  assert.deepEqual(seen.tracks.map((t) => [t.trackId, t.removed]), [[2, true]]);
+  s.playlistsSync(1, { since: seen.seq, playlists: [], tracks: [track("p1", 2, { addedAt: 900 })] });   // added again
+  assert.deepEqual(s.playlistsSync(1, { since: 0, playlists: [], tracks: [] }).tracks.filter((t) => !t.removed).map((t) => t.trackId).sort(), [1, 2]);
+});
+
+test("playlists: a deleted playlist stays deleted, whatever an older device still sends", () => {
+  const s = fresh(); s.addFan("a", 1);
+  s.playlistsSync(1, { since: 0, playlists: [list("p1")], tracks: [track("p1", 1)] });
+  s.playlistsSync(1, { since: 0, playlists: [list("p1", { deleted: true })], tracks: [] });
+  s.playlistsSync(1, { since: 0, playlists: [list("p1", { name: "Renamed on a stale phone" })], tracks: [track("p1", 5)] });
+  const all = s.playlistsSync(1, { since: 0, playlists: [], tracks: [] });
+  assert.deepEqual(all.playlists.map((p) => [p.id, p.deleted]), [["p1", true]]);
+  assert.ok(!all.tracks.some((t) => t.trackId === 5));                              // a track for a deleted playlist is not taken
+});
+
+test("playlists: one fan's are never another's, and a bad body is refused whole", () => {
+  const s = fresh(); s.addFan("a", 1); s.addFan("b", 2);
+  s.playlistsSync(1, { since: 0, playlists: [list("p1")], tracks: [track("p1", 1)] });
+  assert.deepEqual(s.playlistsSync(2, { since: 0, playlists: [], tracks: [] }).playlists, []);
+  for (const bad of [{ since: 0, playlists: [list("")], tracks: [] }, { since: 0, playlists: [list("p1", { name: "x".repeat(201) })], tracks: [] }, { since: 0, playlists: [list("p1", { deleted: "no" })], tracks: [] },
+    { since: 0, playlists: [], tracks: [track("p1", 0)] }, { since: 0, playlists: [], tracks: [track("p1", 1, { type: "x" })] }, { since: 0, playlists: [], tracks: [track("p1", 1, { title: 5 })] }, { since: -1, playlists: [], tracks: [] }, { since: 0, playlists: "x", tracks: [] },
+    { since: 0, playlists: [list("p2"), list("p1", { name: 7 })], tracks: [] }])
+    assert.throws(() => s.playlistsSync(1, bad), (e) => e.status === 400, JSON.stringify(bad).slice(0, 70));
+  assert.deepEqual(s.playlistsSync(1, { since: 0, playlists: [], tracks: [] }).playlists.map((p) => p.id), ["p1"]);   // p2 of the last bad body was not stored
+});
+
+test("delete-fan removes the fan's hidden list, listens and playlists too", () => {
+  const s = fresh(); s.addFan("a", 1);
+  s.negativesSync(1, { add: [["item", "a10"]], remove: [] }); s.listensAdd(1, [["a10", 5, 1, "ended", null]]); s.playlistsSync(1, { since: 0, playlists: [list("p1")], tracks: [track("p1", 1)] });
+  assert.deepEqual(s.deleteFan(1), { heard: 0, negatives: 1, listens: 1, playlists: 1, tracks: 1 });
 });
