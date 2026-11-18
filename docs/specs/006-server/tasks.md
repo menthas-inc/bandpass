@@ -1,6 +1,6 @@
 # 006 The server, tasks
 
-Ordered by slice; each slice ships alone. Every task starts with the test named, run red first (QUAL-3). Server and crawler tests run with `node --test`, extension tests with `pnpm test`, Android with the unit test task. Status: slice A's code built 2026-11-17 (A1, A2, A4, A5, A6; code and security reviews folded in), uncommitted; A3 and A7 wait for the Railway project. Slices B to E not started.
+Ordered by slice; each slice ships alone. Every task starts with the test named, run red first (QUAL-3). Server and crawler tests run with `node --test`, extension tests with `pnpm test`, Android with the unit test task. Status: slice A's code built and committed 2026-11-17 (A1, A2, A4, A5, A6; code and security reviews folded in); A3's files written, its deploy and A7 wait for the Railway project. Slice B: the server side (B1, B2) built 2026-11-18; the extension and the phone (B3 to B13) not started. Slices C to E not started.
 
 **Before any slice:** the person creates the Railway project (Pro), and says which Railway domain the service gets. Nothing below creates a paid resource without that.
 
@@ -14,6 +14,7 @@ Ordered by slice; each slice ships alone. Every task starts with the test named,
   - *Built 2026-11-17:* `server/main.mjs`, 11 tests. Also `GET /health` for Railway; a malformed request target is a 400; a caller without the key is answered and hung up on with its body unread; an upload cut off mid-body is a logged 400. `archive.db` runs with `synchronous = full`.
 - [ ] **A3 · The image and the service.** `ml/docker/Dockerfile` plus Node 22; a start command; the volume at `/data` (20 GB); `BANDPASS_UPLOAD_KEY` as a Railway variable; daily, weekly and monthly backup schedules switched on. Check: `GET /crawl/status` answers over HTTPS with the key and 401 without. Logs show route, status and ms only. *(AC-7; BP-6)*
   - *Waits for the person:* the Railway Pro project and its domain. Then: the Dockerfile (the ML image plus Node 22, start `node server/main.mjs`), a 20 GB volume at `/data`, `BANDPASS_UPLOAD_KEY` (32 characters or more) as a variable, the health check on `/health`, the three backup schedules.
+  - *Written 2026-11-18:* `server/Dockerfile` (Node 22 alone until slice C adds the nightly's Python) and `.dockerignore`. Railway's config file is deprecated, so these are dashboard settings: Dockerfile path `server/Dockerfile`, watch paths `server/**`, health check path `/health`, restart on failure. The server's entry point was run locally on a scratch folder: health 200, status 200 with the key and 401 without.
 
 ### Mac crawler
 
@@ -30,8 +31,10 @@ Ordered by slice; each slice ships alone. Every task starts with the test named,
 
 ### Server
 
-- [ ] **B1 · Fans and tokens.** Tests first, `server/auth.test.mjs`: `add-fan` prints a token once and stores only its `sha256`; a request with it resolves that fan id; a body naming another `fan_id` is ignored (the route never reads it); `replace-token` makes the old one 401; `delete-fan` removes the fan's heard rows, lists and token and leaves `archive.db` untouched; ten wrong tokens in a minute from one address answer 429 for ten minutes. Then `server/auth.mjs`, `server/admin.mjs`, `GET /me`. *(AC-8, AC-9, AC-10, AC-12; SEC-2)*
-- [ ] **B2 · `POST /sync/heard`.** Tests first: pairs are stored once; the same pair again changes nothing and keeps the first time; `since` returns only rows above it, 5,000 a page with `more`; a key not matching `^[at]\d{1,16}$`, a non-integer time or the 5,001st row refuses the whole body; fan A never reads fan B's rows. *(AC-14, AC-15; SEC-2)*
+- [x] **B1 · Fans and tokens.** Tests first, `server/auth.test.mjs`: `add-fan` prints a token once and stores only its `sha256`; a request with it resolves that fan id; a body naming another `fan_id` is ignored (the route never reads it); `replace-token` makes the old one 401; `delete-fan` removes the fan's heard rows, lists and token and leaves `archive.db` untouched; ten wrong tokens in a minute from one address answer 429 for ten minutes. Then `server/auth.mjs`, `server/admin.mjs`, `GET /me`. *(AC-8, AC-9, AC-10, AC-12; SEC-2)*
+  - *Built 2026-11-18:* `server/state.mjs`, `server/admin.mjs` (`add-fan`, `replace-token`, `delete-fan`, `list`, `check`), `GET /me`; the two credentials open only their own routes. Ten wrong tokens a minute close an address to wrong tokens for ten minutes; a right token always passes, so a fan cannot be locked out by someone else's guessing; the count is keyed on the connection, never on a header a caller sends (security review, 2026-11-18). `delete-fan` removes the heard marks and the token; lists and scene scores join it in slice C.
+- [x] **B2 · `POST /sync/heard`.** Tests first: pairs are stored once; the same pair again changes nothing and keeps the first time; `since` returns only rows above it, 5,000 a page with `more`; a key not matching `^[at]\d{1,16}$`, a non-integer time or the 5,001st row refuses the whole body; fan A never reads fan B's rows. *(AC-14, AC-15; SEC-2)*
+  - *Built 2026-11-18:* `State.heardSync` and `POST /sync/heard`, 1 MB at most, sixty writes a minute per fan. The answer leaves out what the same call sent. A repeat may use up a sequence number; only the order matters. A fan's record holds 200,000 marks at most. Deferred from the security review: a sequence per fan (the one shared sequence lets a fan infer how much others write).
 
 ### Background (extension worker)
 

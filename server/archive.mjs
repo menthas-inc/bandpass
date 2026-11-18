@@ -1,7 +1,8 @@
 // The crawl's archive on the server (spec 006 slice A): every answer the Mac uploads, once, under the Mac's own
 // response id. Rows are only ever added: there is no update and no delete here, and no route offers one (AC-5).
+import { createHash } from "node:crypto";
 import { inflateSync } from "node:zlib";
-import { sha, batchSha } from "./wire.mjs";
+import { Refused, sha, batchSha } from "./wire.mjs";
 
 const SCHEMA = `
 create table if not exists responses(id integer primary key, endpoint text not null, key text not null, params text not null,
@@ -15,8 +16,7 @@ const MAX_TEXT = 64 * 1024 * 1024;   // one answer inflated; the largest stored 
 const MAX_BATCH_TEXT = 256 * 1024 * 1024;   // a batch inflated: inflating is synchronous, so a batch cannot hold the one process for long
 const OUTCOMES = new Set(["ok", "client"]);   // what the crawl keeps (ml/crawler/queue.mjs result())
 
-export class ArchiveError extends Error { constructor(status, message) { super(message); this.status = status; } }
-const bad = (message) => { throw new ArchiveError(400, message); };
+const bad = (message) => { throw new Refused(400, message); };
 const int = (v) => Number.isSafeInteger(v) && v >= 0;
 const str = (v, max) => typeof v === "string" && v.length > 0 && v.length <= max;
 
@@ -57,7 +57,7 @@ export class Archive {
     try {
       for (const r of parsed) {
         const have = known.get(r.id);
-        if (have) { if (have.sha !== r.sha) throw new ArchiveError(409, `response ${r.id} is already stored with another checksum`); continue; }
+        if (have) { if (have.sha !== r.sha) throw new Refused(409, `response ${r.id} is already stored with another checksum`); continue; }
         insert.run(r.id, r.endpoint, r.key, r.params, r.fetched_at, r.status, r.ms, r.outcome, JSON.stringify(r.requesters), r.priority, r.body, r.sha);
         stored++;
       }
@@ -67,6 +67,13 @@ export class Archive {
   }
 
   status() { const r = this.db.prepare("select coalesce(max(id), 0) maxId, count(*) count from responses").get(); return { maxId: r.maxId, count: r.count }; }
+
+  /** The count and the checksum of the stored answers in an id range, as `batchSha` would give it: the restore drill compares it with the Mac's ledger. */
+  check(from = 0, to = Number.MAX_SAFE_INTEGER) {
+    const h = createHash("sha256"); let count = 0, minId = 0, maxId = 0;
+    for (const r of this.db.prepare("select id, sha from responses where id >= ? and id <= ? order by id").iterate(from, to)) { h.update(`${r.id}:${r.sha}\n`); if (!count++) minId = r.id; maxId = r.id; }
+    return { count, minId, maxId, sha: h.digest("hex") };
+  }
 
   /** One answer with its text, for the restore drill and the tests. */
   get(id) {

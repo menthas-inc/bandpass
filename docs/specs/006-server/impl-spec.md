@@ -8,7 +8,7 @@ One Railway service, one volume, one image.
 
 - **Why one service.** A Railway service has one volume and a volume belongs to one service (checked in Railway's docs, 2026-11-17). The nightly jobs read the archive, so they run in the service that holds it. A separate cron service or a Postgres service would each need the data copied to them.
 - **The process** is `node server/main.mjs`: `node:http` and `node:sqlite`, the way `ml/crawler/server.mjs` is written. No framework, no ORM.
-- **The image** is `ml/docker/Dockerfile` (Python, the ML dependencies) plus Node 22. The nightly jobs are the same Python files the Mac runs today, spawned by the process as children, one at a time.
+- **The image** is `server/Dockerfile`: Node 22 alone for slices A and B, built from the repo root with a `.dockerignore` that admits `server/` only. Slice C adds `ml/docker/Dockerfile`'s Python to it; the nightly jobs are the same Python files the Mac runs today, spawned by the process as children, one at a time. Railway's config file is deprecated (it stops working for new services), so the Dockerfile path, the watch paths (`server/**`) and the health check (`/health`) are dashboard settings.
 - **The volume**, 20 GB at `/data` (about 10 GB used; a manual backup must fit in half the volume; grown when needed):
   - `archive.db`: the crawl's answers;
   - `state.db`: fans, tokens, heard, playlists, Not for me, listens, job runs;
@@ -98,7 +98,7 @@ create table listen(fan_id integer not null, key text not null, at integer not n
 - **Local shape, extension:** unchanged, `heard:<fanId>` = `{ writtenAt, keys: { [key]: seconds } }`, plus an optional `from: "sync"` on a write that came from the server. **Android:** unchanged, `heard(key, at ms)`.
 - **Wire shape:** `[key, atMs]` pairs, key `^[at]\d{1,16}$`. The extension converts its seconds at the client boundary. One fixture of pairs is read by both clients' tests, so a key format drift between them fails a test.
 - **Push:** every local key whose time is at or after the device's last push time, less five seconds. A mark's time is when it was made, on that device's clock, so this is "what I marked since I last pushed", and re-sending is harmless: the server does `insert or ignore`. No pending list.
-- **Pull:** rows with `seq` above the device's stored `heardSeq`, 5,000 a page. They are written through the heard store's own `add`, with their first-heard time.
+- **Pull:** rows with `seq` above the device's stored `heardSeq`, 5,000 a page, less what the same call sent. They are written through the heard store's own `add`, with their first-heard time. A mark's time may be at most a day ahead of the server's clock.
 - **Conflict:** none. The record only grows; the result is the union.
 - **Caps:** the device keeps its newest `seenCap` as today. The server keeps everything. A row pulled into a full record and evicted is not pulled again, because the cursor moved.
 - **AC-18:** all four callers of `watchHeard` (`collection/wiring.ts:96`, `discover/wiring.ts:154`, `band/wiring.ts:150`, `feed/wiring.ts:298`) answer a heard change by filtering or rendering again, which would remove a card when a mark arrives from the phone. `onHeardChanged` and `watchHeard` pass `fromSync`, and each of the three grid wirings gets a chip-only refresh for it: light the chip on cards already drawn, filter nothing. This is new code in three files, not a flag.
@@ -157,7 +157,7 @@ All JSON over HTTPS. The server sends no CORS headers at all: the extension's wo
 
 - **Tokens.** `bp_` and 32 random bytes, base64url. The server stores `sha256(token)` and looks the fan up by it. Sent as `Authorization: Bearer`.
 - **The upload key** is a Railway variable and a line in `~/.config/bandpass/upload.env` (mode 600) on the Mac, read by the crawl service at start. It opens `/crawl/*` and `/dataset/*` only.
-- **Limits.** Body 1 MB on fan routes (8 MB on upload), 5,000 rows, ids positive integers, times within a day of the server's clock for new listens, strings 200 characters, a batch applied in one transaction or refused. Ten failed tokens a minute from one address closes that address for ten minutes; 60 writes a minute per token.
+- **Limits.** Body 1 MB on fan routes (8 MB on upload), 5,000 rows, ids positive integers, times within a day of the server's clock for new listens, strings 200 characters, a batch applied in one transaction or refused. Ten wrong tokens a minute close a connection's address to wrong tokens for ten minutes. The count is keyed on the connection and on no header, so behind Railway's edge it is one count for every caller; that harms nobody, because a right token always passes. 60 writes a minute per fan, and a fan's heard record holds 200,000 marks at most (a 413 past it), so one token cannot fill the volume the archive shares.
 - **Extension messages.** One new message to the worker from the options page, `sync: { type: "connect", token } | { type: "disconnect" } | { type: "status" }`, schema in `src/messages.ts`. The token crosses that one message and is never broadcast.
 
 ## Failure modes

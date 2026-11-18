@@ -1,0 +1,6 @@
+# The server image's build context (server/Dockerfile, from the repo root): the server's own code and nothing else.
+# ml/docker builds from its own folder and does not read this file.
+*
+!server/
+server/*.test.mjs
+server/fixtures.mjs

@@ -6,13 +6,16 @@ import http from "node:http";
 import net from "node:net";
 import { DatabaseSync } from "node:sqlite";
 import { Archive } from "./archive.mjs";
-import { createApp, ROUTES } from "./main.mjs";
+import { State } from "./state.mjs";
+import { createApp, Minute, ROUTES } from "./main.mjs";
 import { row } from "./fixtures.mjs";
 
 const KEY = "k".repeat(43);
 async function serve(t, o = {}) {
   const archive = o.archive ?? new Archive(new DatabaseSync(":memory:")); const lines = [];
-  const server = http.createServer(createApp({ archive, uploadKey: KEY, log: (l) => lines.push(l) }));
+  const clock = { now: o.now ?? Date.now() };
+  const state = new State(new DatabaseSync(":memory:"), { now: () => clock.now });
+  const server = http.createServer(createApp({ archive, state, uploadKey: KEY, log: (l) => lines.push(l), now: () => clock.now }));
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   t.after(() => new Promise((r) => { server.closeAllConnections(); server.close(r); }));
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -23,7 +26,7 @@ async function serve(t, o = {}) {
     let got = ""; sock.on("data", (d) => { got += d; }); sock.on("error", () => {}); sock.on("close", () => resolve(got.split("\r\n")[0]));
     setTimeout(() => sock.destroy(), 500);
   });
-  return { archive, lines, call, raw };
+  return { archive, state, clock, lines, call, raw };
 }
 
 test("the upload stores a batch with the key and refuses without it", async (t) => {
@@ -98,8 +101,9 @@ test("a log line holds the route, the status and the time, never a body or a key
 
 test("refuses to start without a real upload key", () => {
   const archive = new Archive(new DatabaseSync(":memory:"));
-  assert.throws(() => createApp({ archive, uploadKey: "" }), /upload key/);
-  assert.throws(() => createApp({ archive, uploadKey: "short" }), /upload key/);
+  const state = new State(new DatabaseSync(":memory:"));
+  assert.throws(() => createApp({ archive, state, uploadKey: "" }), /upload key/);
+  assert.throws(() => createApp({ archive, state, uploadKey: "short" }), /upload key/);
 });
 
 test("a request target that is not an address is answered, and the server stays up", async (t) => {
@@ -123,4 +127,84 @@ test("an upload cut off mid-body leaves the server up and nothing stored", async
   assert.equal((await call("GET", "/health", undefined, null)).status, 200);
   assert.equal(archive.status().count, 0);
   assert.ok(lines.some((l) => /^POST \/crawl\/responses 400 /.test(l)), lines.join(" | "));
+});
+
+// ---- slice B: a fan's token and the heard record ----
+test("a fan's token opens the fan routes and only those; the upload key opens none of them", async (t) => {
+  const { call, state } = await serve(t); const token = state.addFan("test-fan", 42);
+  const me = await call("GET", "/me", undefined, token); assert.equal(me.status, 200); assert.deepEqual(await me.json(), { fanId: 42 });
+  assert.equal((await call("GET", "/me", undefined, null)).status, 401);
+  assert.equal((await call("GET", "/me", undefined, KEY)).status, 401);
+  assert.equal((await call("POST", "/sync/heard", { since: 0, add: [] }, KEY)).status, 401);
+  assert.equal((await call("GET", "/crawl/status", undefined, token)).status, 401);
+  assert.equal((await call("POST", "/crawl/responses", { rows: [row(1)] }, token)).status, 401);
+  state.replaceToken(42);
+  assert.equal((await call("GET", "/me", undefined, token)).status, 401);
+});
+
+test("the heard route takes the fan from the token, never from the body", async (t) => {
+  const { call, state } = await serve(t); const a = state.addFan("a", 1); const b = state.addFan("b", 2);
+  const r = await call("POST", "/sync/heard", { fan_id: 2, fanId: 2, since: 0, add: [["a10", 500]] }, a);
+  assert.equal(r.status, 200); assert.deepEqual(await r.json(), { seq: 1, add: [], more: false });
+  assert.deepEqual(await (await call("POST", "/sync/heard", { since: 0, add: [] }, b)).json(), { seq: 0, add: [], more: false });
+  assert.deepEqual((await (await call("POST", "/sync/heard", { since: 0, add: [] }, a)).json()).add, [["a10", 500]]);
+});
+
+test("a bad heard body is refused whole, and one over a megabyte is too large", async (t) => {
+  const { call, state } = await serve(t); const a = state.addFan("a", 1);
+  assert.equal((await call("POST", "/sync/heard", { since: 0, add: [["a1", 5], ["nope", 5]] }, a)).status, 400);
+  assert.equal((await call("POST", "/sync/heard", { since: 0 }, a)).status, 400);
+  assert.equal((await call("POST", "/sync/heard", JSON.stringify({ since: 0, add: [], pad: "x".repeat(1024 * 1024) }), a)).status, 413);
+  assert.deepEqual((await (await call("POST", "/sync/heard", { since: 0, add: [] }, a)).json()).add, []);
+});
+
+test("ten wrong tokens in a minute close that address to wrong tokens for ten minutes; the right token still works", async (t) => {
+  const { call, state, clock } = await serve(t); const a = state.addFan("a", 1);
+  for (let i = 0; i < 10; i++) assert.equal((await call("GET", "/me", undefined, `bp_wrong${i}`)).status, 401);
+  assert.equal((await call("GET", "/me", undefined, "bp_wrong")).status, 429);
+  assert.equal((await call("GET", "/crawl/status", undefined, "wrong-upload-key")).status, 429);
+  // Nobody can lock a fan out by guessing from (or pretending to be) their address.
+  assert.equal((await call("GET", "/me", undefined, a)).status, 200);
+  assert.equal((await call("GET", "/crawl/status")).status, 200);
+  assert.equal((await call("GET", "/health", undefined, null)).status, 200);
+  clock.now += 10 * 60_000 + 1;
+  assert.equal((await call("GET", "/me", undefined, "bp_wrong")).status, 401);
+});
+
+test("nine wrong tokens and a minute's rest close nothing", async (t) => {
+  const { call, state, clock } = await serve(t); const a = state.addFan("a", 1);
+  for (let i = 0; i < 9; i++) await call("GET", "/me", undefined, "bp_wrong");
+  clock.now += 61_000;
+  for (let i = 0; i < 9; i++) await call("GET", "/me", undefined, "bp_wrong");
+  assert.equal((await call("GET", "/me", undefined, a)).status, 200);
+});
+
+test("a token writes sixty times a minute and no more", async (t) => {
+  const { call, state, clock } = await serve(t); const a = state.addFan("a", 1); const b = state.addFan("b", 2);
+  for (let i = 0; i < 60; i++) assert.equal((await call("POST", "/sync/heard", { since: 0, add: [] }, a)).status, 200);
+  assert.equal((await call("POST", "/sync/heard", { since: 0, add: [] }, a)).status, 429);
+  assert.equal((await call("POST", "/sync/heard", { since: 0, add: [] }, b)).status, 200);
+  assert.equal((await call("GET", "/me", undefined, a)).status, 200);
+  clock.now += 61_000;
+  assert.equal((await call("POST", "/sync/heard", { since: 0, add: [] }, a)).status, 200);
+});
+
+test("a fan route's log line names the fan by id and nothing of what was heard", async (t) => {
+  const { call, state, lines } = await serve(t); const a = state.addFan("secret-username", 42);
+  await call("POST", "/sync/heard", { since: 0, add: [["a987654", 500]] }, a);
+  assert.match(lines.at(-1), /^POST \/sync\/heard 200 \d+ms fan=42 in=1 out=0$/);
+  for (const l of lines) { assert.ok(!l.includes("secret-username")); assert.ok(!l.includes("a987654")); assert.ok(!l.includes(a)); }
+});
+
+test("the limiter keys on the connection, whatever address a caller claims", async (t) => {
+  const { call } = await serve(t);
+  for (let i = 0; i < 10; i++) assert.equal((await call("GET", "/me", undefined, "bp_wrong", { "X-Real-IP": `203.0.113.${i}`, "X-Forwarded-For": `198.51.100.${i}` })).status, 401);
+  assert.equal((await call("GET", "/me", undefined, "bp_wrong", { "X-Real-IP": "203.0.113.99" })).status, 429);
+});
+
+test("a full limiter forgets what has expired, never what is still counting", () => {
+  const m = new Minute(3);
+  m.add("old-1", 0); m.add("old-2", 0); m.add("live", 50_000); m.add("live", 59_000);
+  assert.equal(m.add("new", 61_000), 1);          // past the cap: the two expired keys go
+  assert.equal(m.count("live", 61_000), 2); assert.equal(m.at.size, 2);
 });
