@@ -24,8 +24,11 @@ export const NEVER_SYNC: readonly string[] = [
 ];
 
 /** 006 migrates these: the person's own settings and choices. */
-export const MIGRATES: readonly string[] = ["settings", "shortcuts", "volume", "selection:", "heard:"];
+export const MIGRATES: readonly string[] = ["settings", "shortcuts", "volume", "selection:", "heard:", /* 006 slice D: Not for me, alone of `recommend:` */ "recommend:negatives:"];
 
+/** Where a key is on both lists' prefixes, the longer, more specific entry decides (`heard:seeded:` over `heard:`, `recommend:negatives:` over `recommend:`). */
 export function isNeverSynced(key: string): boolean {
-  return NEVER_SYNC.some((p) => (p.endsWith(":") ? key.startsWith(p) : key === p));
+  const longest = (list: readonly string[]) => list.filter((p) => (p.endsWith(":") ? key.startsWith(p) : key === p)).reduce((m, p) => Math.max(m, p.length), 0);
+  const never = longest(NEVER_SYNC);
+  return never > 0 && never >= longest(MIGRATES);   // a tie keeps the key on the device
 }

@@ -249,3 +249,22 @@ test("delete-fan removes the fan's hidden list, listens and playlists too", () =
   s.negativesSync(1, { add: [["item", "a10"]], remove: [] }); s.listensAdd(1, [["a10", 5, 1, "ended", null]]); s.playlistsSync(1, { since: 0, playlists: [list("p1")], tracks: [track("p1", 1)] });
   assert.deepEqual(s.deleteFan(1), { heard: 0, negatives: 1, listens: 1, playlists: 1, tracks: 1 });
 });
+
+test("the ceilings count what is kept, not what was removed, so removing makes room again", () => {
+  const s = new State(new DatabaseSync(":memory:"), { maxNegatives: 3, maxPlaylistRows: 3 }); s.addFan("a", 1);
+  s.negativesSync(1, { add: [["item", "a1"], ["item", "a2"], ["item", "a3"]], remove: [] });
+  assert.throws(() => s.negativesSync(1, { add: [["item", "a4"]], remove: [] }), (e) => e.status === 413);
+  s.negativesSync(1, { add: [], remove: [["item", "a1"], ["item", "a2"], ["item", "a3"]] });
+  assert.deepEqual(s.negativesSync(1, { add: [["item", "a4"], ["item", "a5"], ["item", "a6"]], remove: [] }).set.length, 3);
+  s.playlistsSync(1, { since: 0, playlists: [list("p1")], tracks: [track("p1", 1), track("p1", 2)] });
+  assert.throws(() => s.playlistsSync(1, { since: 0, playlists: [], tracks: [track("p1", 3)] }), (e) => e.status === 413);
+  s.playlistsSync(1, { since: 0, playlists: [], tracks: [track("p1", 1, { removed: true })] });
+  s.playlistsSync(1, { since: 0, playlists: [], tracks: [track("p1", 3)] });
+});
+
+test("a list's name is a short lowercase code, so a title cannot ride in as one; a body takes two thousand tracks at most", () => {
+  const s = fresh(() => 1_800_000_000_000); s.addFan("a", 1);
+  for (const origin of ["feed", "albums@014", "local@1", "newtome@014"]) assert.equal(s.listensAdd(1, [["a1", origin.length, 1, "ended", origin]]).stored, 1);
+  for (const origin of ["Untrue", "two words", "albums@", "feed@abc", "x".repeat(17)]) assert.throws(() => s.listensAdd(1, [["a1", 5, 1, "ended", origin]]), (e) => e.status === 400, origin);
+  assert.throws(() => s.playlistsSync(1, { since: 0, playlists: [list("p1")], tracks: Array.from({ length: 2_001 }, (_, i) => track("p1", i + 1)) }), (e) => e.status === 400);
+});

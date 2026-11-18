@@ -42,7 +42,12 @@ describe("the never-sync registry (009 AC-4)", () => {
     expect(isNeverSynced("heard:9")).toBe(false);
     expect(isNeverSynced("heard:seeded:9")).toBe(true);
     expect(isNeverSynced("sync:token")).toBe(true); expect(isNeverSynced("sync:state")).toBe(true);
-    expect(NEVER_SYNC).toContain("idb:bandpass-server");   // the lists kept from the server: a cache, not the person's data
+    expect(NEVER_SYNC).toContain("idb:bandpass-server");
+    // Slice D: the Not for me list syncs, though the rest of `recommend:` never does; the listen log's rows are sent from the graph database, which stays.
+    expect(MIGRATES).toContain("recommend:negatives:");
+    // A key that only the never-sync list knows, however the lists are edited later, never reads as synced.
+    expect(isNeverSynced("fancoll:1")).toBe(true); expect(isNeverSynced("collectors:a1")).toBe(true);
+    expect(isNeverSynced("recommend:negatives:9")).toBe(false); expect(isNeverSynced("recommend:result:9")).toBe(true); expect(isNeverSynced("sync:negatives")).toBe(true);   // the lists kept from the server: a cache, not the person's data
   });
   it("covers every key the code writes", () => {
     const seen = new Set<string>();

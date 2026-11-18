@@ -39,19 +39,36 @@ export async function readUi(fanId: number): Promise<RecsUi> {
 export async function writeUi(fanId: number, ui: RecsUi): Promise<void> { await browser.storage.local.set({ [UI(fanId)]: ui }); }
 
 // ---- negatives ----
-const NegativesSchema = z.object({ writtenAt: z.number(), items: z.array(Key).check(z.maxLength(2_000)), fans: z.array(Id).check(z.maxLength(2_000)) });
+// 006 slice D: the list syncs, and the server keeps 20,000 entries a fan. The cap here is the same (10,000 of each kind), so
+// this device never drops an entry the server holds: a dropped entry would read as a removal and un-hide it everywhere.
+export const NEGATIVES_CAP = 10_000;
+const NegativesSchema = z.object({ writtenAt: z.number(), items: z.array(Key).check(z.maxLength(NEGATIVES_CAP)), fans: z.array(Id).check(z.maxLength(NEGATIVES_CAP)) });
 const NEG = (fanId: number) => `recommend:negatives:${fanId}`;
 export async function readNegatives(fanId: number): Promise<{ items: string[]; fans: number[] }> {
   try { const p = NegativesSchema.safeParse((await browser.storage.local.get(NEG(fanId)))[NEG(fanId)]); return p.success ? { items: p.data.items, fans: p.data.fans } : { items: [], fans: [] }; } catch { return { items: [], fans: [] }; }
 }
+/** As `readNegatives`, but a record that is there and cannot be read is `null`, not an empty list: the sync must not take it for a Clear. */
+export async function readNegativesStrict(fanId: number): Promise<{ items: string[]; fans: number[] } | null> {
+  try {
+    const raw: unknown = (await browser.storage.local.get(NEG(fanId)))[NEG(fanId)];
+    if (raw === undefined) return { items: [], fans: [] };
+    const p = NegativesSchema.safeParse(raw);
+    return p.success ? { items: p.data.items, fans: p.data.fans } : null;
+  } catch { return null; }
+}
 type Negative = { item: string } | { fan: number };
 async function patchNegatives(fanId: number, fn: (n: { items: string[]; fans: number[] }) => { items: string[]; fans: number[] }, now: number): Promise<void> {
   const next = fn(await readNegatives(fanId));
-  await browser.storage.local.set({ [NEG(fanId)]: { writtenAt: now, items: next.items.slice(-2_000), fans: next.fans.slice(-2_000) } });
+  await browser.storage.local.set({ [NEG(fanId)]: { writtenAt: now, items: next.items.slice(-NEGATIVES_CAP), fans: next.fans.slice(-NEGATIVES_CAP) } });
 }
 export const addNegative = (fanId: number, n: Negative, now = Date.now()) => patchNegatives(fanId, (cur) => ("item" in n ? { ...cur, items: cur.items.includes(n.item) ? cur.items : [...cur.items, n.item] } : { ...cur, fans: cur.fans.includes(n.fan) ? cur.fans : [...cur.fans, n.fan] }), now);
 export const removeNegative = (fanId: number, n: Negative, now = Date.now()) => patchNegatives(fanId, (cur) => ("item" in n ? { ...cur, items: cur.items.filter((k) => k !== n.item) } : { ...cur, fans: cur.fans.filter((f) => f !== n.fan) }), now);
 export async function clearNegatives(fanId: number): Promise<void> { await browser.storage.local.remove(NEG(fanId)); }
+/** 006 slice D: the list as the sync merged it with the other devices' (src/sync/heard.ts). */
+export async function writeNegatives(fanId: number, n: { items: string[]; fans: number[] }, now = Date.now()): Promise<void> {
+  if (!n.items.length && !n.fans.length) { await clearNegatives(fanId); return; }
+  await browser.storage.local.set({ [NEG(fanId)]: { writtenAt: now, items: n.items.slice(-NEGATIVES_CAP), fans: n.fans.slice(-NEGATIVES_CAP) } });
+}
 
 // ---- the result ----
 const ReleaseEntry = z.object({ key: Key, score: z.number(), neighbours: Id, shared: Id, /** 010 */ bandId: z.optional(Id), reason: z.optional(ReasonSchema), /** 014: the album's tracks by fans who bought them on their own. */ trackBuyers: z.optional(TrackBuyersSchema), /** The item's catalogue fields from the graph, so a card draws without a call (AC-6); absent when the item store had none. */ item: z.optional(z.object({ type: z.union([z.literal("a"), z.literal("t")]), id: Id, bandId: Id, artId: Id, title: z.string().check(z.maxLength(400)), artist: z.string().check(z.maxLength(400)), supporters: Id, /** 010: from a band's discography, no release call yet: buyability unknown. */ source: z.optional(z.literal("band")), /** 010: a future date gets no buyer list. */ releasedAt: z.optional(z.number()) })) });

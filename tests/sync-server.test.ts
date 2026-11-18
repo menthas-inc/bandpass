@@ -89,4 +89,20 @@ describe("006: the extension's sync against the real server", () => {
     });
     await on("phone", async (sync) => { await sync.connect(other); expect(await new ServerLists({ server: origin }).get("recs")).toEqual({ ok: false, why: "none" }); });
   });
+
+  it("slice D: two devices' hidden lists merge, a removal travels, and plays arrive once", async () => {
+    devices.clear();
+    const token = state.addFan("fifth-fan", 46); const NEG = "recommend:negatives:46";
+    const plays = [{ key: "a10", at: Date.now() - 5_000, seconds: 200, outcome: "ended", origin: "feed" }];
+    const hidden = async () => ((await fakeBrowser.storage.local.get(NEG))[NEG] as { items: string[] } | undefined)?.items ?? [];
+    const device = (name: string, fn: (sync: Sync) => Promise<void>) => on(name, () => fn(new Sync({ server: origin, listens: async (since) => plays.filter((p) => p.at >= since) })));
+    await device("laptop", async (sync) => { await fakeBrowser.storage.local.set({ [NEG]: { writtenAt: 1, items: ["a1", "a2"], fans: [] } }); await sync.connect(token); });
+    await device("other", async (sync) => { await fakeBrowser.storage.local.set({ [NEG]: { writtenAt: 1, items: ["a3"], fans: [] } }); await sync.connect(token); expect((await hidden()).sort()).toEqual(["a1", "a2", "a3"]); });
+    await device("laptop", async (sync) => {
+      await fakeBrowser.storage.local.set({ [NEG]: { writtenAt: 2, items: ["a2"], fans: [] } });      // a1 un-hidden here, before this device has seen a3
+      expect(await sync.run(46)).toBe("ok"); expect((await hidden()).sort()).toEqual(["a2", "a3"]);
+    });
+    await device("other", async (sync) => { expect(await sync.run(46)).toBe("ok"); expect((await hidden()).sort()).toEqual(["a2", "a3"]); });
+    expect((state as unknown as { listensAdd(f: number, rows: unknown[]): { stored: number } }).listensAdd(46, [["a10", plays[0]!.at, 200, "ended", "feed"]])).toEqual({ stored: 0 });   // already there, once
+  });
 });

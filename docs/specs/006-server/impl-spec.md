@@ -70,11 +70,8 @@ create table job_run(name text not null, started_at integer not null, ms integer
 -- at process start every row with a null outcome becomes 'crashed', and that job is not run again that day
 -- slice D
 create table negative(seq integer primary key autoincrement, fan_id integer not null, kind text not null, id text not null, removed integer not null default 0, unique(fan_id, kind, id));
-create table playlist(seq integer primary key autoincrement, fan_id integer not null, id text not null, name text not null,
-  created_at integer not null, last_added_at integer not null, rank integer, deleted integer not null default 0, unique(fan_id, id));
-create table playlist_track(seq integer primary key autoincrement, fan_id integer not null, playlist_id text not null, track_id integer not null,
-  fields text not null, position integer not null, added_at integer not null, removed integer not null default 0, unique(fan_id, playlist_id, track_id));
-create table listen(fan_id integer not null, key text not null, at integer not null, seconds integer not null, outcome text not null, origin text, primary key(fan_id, key, at));
+create table listen(fan_id integer not null, key text not null, at integer not null, seconds integer not null, outcome text not null, origin text, primary key(fan_id, key, at)) without rowid;
+create table playlist_row(seq integer primary key autoincrement, fan_id integer not null, playlist_id text not null, track_id integer not null, body text not null, gone integer not null default 0, unique(fan_id, playlist_id, track_id));
 ```
 
 `seq` is the server's receive order. Every merge rule that says "later" means a higher `seq`; no device clock decides anything.
@@ -126,9 +123,14 @@ create table listen(fan_id integer not null, key text not null, at integer not n
 
 ### Slice D
 
-- **Not for me.** The device keeps a shadow of the last synced set (`sync:negatives:<fanId>`); the difference between the record and the shadow is what it sends as adds and removes, and an empty record over a non-empty shadow is a Clear. The server applies them in receive order.
-- **Playlists.** Room is at version 4 already; version 5 adds `deleted` to `playlist` and `removed` plus `changedAt` to `playlist_track`. `Playlists.delete` and the remove in `toggle` (`Playlists.kt:43,52`) become writes of those marks. A device pushes rows changed since its last push; the server keeps the last received version of each playlist row and each track row, `position` included, so order is last received per track; a `deleted` playlist never comes back. `Playlists.import()` (which merges by name) is not used by sync.
-- **Listens.** The extension sends `listens` rows with an id above its stored watermark; the server's key is `(fan_id, key, at)`. The phone has no listen log today (only `plays`, a count per track), so slice D adds one, written where the heard mark is written.
+- **Not for me** is a set, not a log. A device sends what it added and removed since the set it last saw (`sync:negatives`, the shadow) and reads the whole set back, or just the version when nothing changed. Entries from every device are kept; a removal reaches the others; a Clear is the removal of everything a device last saw, so what another device hid meanwhile stays. What the person hides or un-hides while a request is out stays local and goes up next time.
+  - **One cap on both sides.** The device keeps 10,000 items and 10,000 fans, the server 20,000 entries a fan. A smaller cap on the device would drop entries the server holds, and a dropped entry reads as a removal for every device.
+  - **Unreadable is not empty.** A local record that is there and cannot be read is left alone, on the device and on the server; read as empty it would be a Clear.
+  - The hidden fans are other people's Bandcamp ids, in the person's own list. They are on the server as that list and nothing else (BP-3 as amended: the person's own lists by id).
+  - Not on the phone: it has no Not for me yet.
+- **Playlists.** Playlists and their tracks are rows of one table (`playlist_row`, `track_id` 0 for the playlist's own row), so one sequence and one cursor order both. A changed row replaces the old one and takes a new sequence number; the last version received wins, name and position included. A deleted playlist is sticky, and a track sent for it afterwards is not taken. An answer leaves out what the same call sent. A body takes 500 playlists and 2,000 tracks. **The phone's side is held:** Room 5 with `deleted` on `playlist` and `removed` plus `changedAt` on `playlist_track`, `Playlists.delete` and the remove in `toggle` writing those marks, and a `PlaylistSync` that pushes rows changed since its last push. `Playlists.import()` (which merges by name) is not used by sync.
+- **Listens.** Sent, never fetched; the server's key is `(fan_id, key, at)`. The extension sends every play of the last day whenever there is one newer than the last it sent: a play is written when it ends, so it can be older than the newest sent, and the server keeps a play once. A play's list travels as a short lowercase code (`feed`, `albums@014`) checked by one pattern on both sides, or not at all; a play dated ahead of now is left out. The phone has no listen log today (only `plays`, a count per track); adding one is held with the phone.
+- **Ceilings** count what is kept: a removed entry or track makes room again. `shortcut:` the removed rows stay, one per id ever seen.
 
 ### Never sent
 
@@ -157,7 +159,9 @@ All JSON over HTTPS. The server sends no CORS headers at all: the extension's wo
 | `GET /me` | fan token | B | `{fanId}`: validates a paste and feeds AC-11 |
 | `POST /sync/heard` | fan token | B | `{since, add:[[key, atMs]]}` → `{seq, add:[[key, atMs]], more}` |
 | `GET /recs`, `GET /scenes` | fan token | C | the fan's file, with `ETag`; 304 to a matching `If-None-Match`; 30 reads a minute |
-| `POST /sync/negatives`, `/sync/playlists`, `/sync/listens` | fan token | D | as the schema above |
+| `POST /sync/negatives` | fan token | D | `{since?, add:[[kind, id]], remove:[[kind, id]]}` → `{seq, set?}` |
+| `POST /sync/listens` | fan token | D | `{rows:[[key, atMs, seconds, outcome, origin]]}` → `{stored}` |
+| `POST /sync/playlists` | fan token | D | `{since, playlists:[…], tracks:[…]}` → `{seq, playlists, tracks, more}`; 4 MB |
 
 - **Tokens.** `bp_` and 32 random bytes, base64url. The server stores `sha256(token)` and looks the fan up by it. Sent as `Authorization: Bearer`.
 - **The upload key** is a Railway variable and a line in `~/.config/bandpass/upload.env` (mode 600) on the Mac, read by the crawl service at start. It opens `/crawl/*` and `/dataset/*` only.

@@ -9,6 +9,8 @@ import { syncOrigin } from "./origin";
 export const SYNC_TOKEN = "sync:token";
 /** The cursor and the standing of the sync: what the options page reads. Present exactly while a token is. */
 export const SYNC_STATE = "sync:state";
+/** Slice D: the Not for me list as it stood at the last sync; the difference from it is what this device changed. */
+export const SYNC_NEGATIVES = "sync:negatives";
 
 export type SyncError = "refused" | "other-account" | "unreachable";
 const Count = z.number().check(z.int(), z.minimum(0));
@@ -20,6 +22,8 @@ export const SyncStateSchema = z.object({
   /** When the last push that succeeded started, on this device's clock: marks made since are what the next push sends. */
   pushedAt: Count, syncedAt: Count,
   error: z.optional(z.union([z.literal("refused"), z.literal("other-account"), z.literal("unreachable")])),
+  /** Slice D: the version of the Not for me list this device holds, and the newest play it has sent. */
+  negSeq: z.optional(Count), listenAt: z.optional(Count),
   /** The browser session a refusal happened in: quiet until the next one (AC-10). */
   refusedIn: z.optional(z.string().check(z.maxLength(80))),
 });
@@ -44,6 +48,28 @@ export function heardBody(since: number, add: Mark[]): string {
   return JSON.stringify({ since, add: add.map(([k, at]) => [k, at]) });
 }
 
+export type Hidden = [kind: "item" | "fan", id: string];
+const FAN_ID = /^\d{1,16}$/;
+const hiddenOk = (e: Hidden) => e.length === 2 && ((e[0] === "item" && MARK_KEY.test(e[1])) || (e[0] === "fan" && FAN_ID.test(e[1])));
+/** The Not for me request's body: what this device added and removed since the set it last saw, by id. */
+export function negativesBody(since: number | undefined, add: Hidden[], remove: Hidden[]): string {
+  if (since !== undefined && (!whole(since) || since < 0)) throw new Error("since");
+  if (add.length + remove.length > MAX_MARKS || ![...add, ...remove].every(hiddenOk)) throw new Error("entry");
+  return JSON.stringify({ ...(since === undefined ? {} : { since }), add: add.map(([k, id]) => [k, id]), remove: remove.map(([k, id]) => [k, id]) });
+}
+
+/** The list a play came from, as a short code ("feed", "albums@014"); anything else is not sent (AC-31). */
+export const ORIGIN = /^[a-z]{1,16}(@[0-9]{1,4}(\.[0-9]{1,3})?)?$/;
+export type Play = [key: string, atMs: number, seconds: number, outcome: "ended" | "skipped", origin: string | null];
+/** The listens request's body: rows of item key, time, seconds, ending and list. Sent, never fetched (AC-30). */
+export function listensBody(rows: Play[]): string {
+  if (rows.length > MAX_MARKS) throw new Error("too many plays");
+  for (const r of rows) if (r.length !== 5 || !MARK_KEY.test(r[0]) || !whole(r[1]) || r[1] <= 0 || !whole(r[2]) || r[2] < 0 || r[2] > 86_400 || (r[3] !== "ended" && r[3] !== "skipped") || !(r[4] === null || ORIGIN.test(r[4]))) throw new Error("play");
+  return JSON.stringify({ rows: rows.map(([k, at, s, o, from]) => [k, at, s, o, from]) });
+}
+
+const NegSchema = z.object({ seq: Count, set: z.optional(z.array(z.tuple([z.union([z.literal("item"), z.literal("fan")]), z.string().check(z.maxLength(17))])).check(z.maxLength(20_000))) });
+const StoredSchema = z.object({ stored: Count });
 const MeSchema = z.object({ fanId: z.number().check(z.int(), z.positive()) });
 const HeardSchema = z.object({ seq: Count, add: z.array(z.tuple([z.string().check(z.regex(MARK_KEY)), z.number().check(z.int(), z.positive())])).check(z.maxLength(MAX_MARKS)), more: z.boolean() });
 export type Answer<T> = { ok: true; data: T } | { ok: false; why: "refused" | "unreachable" };
@@ -63,6 +89,8 @@ export class SyncClient {
   }
   me(): Promise<Answer<{ fanId: number }>> { return this.call("/me", MeSchema); }
   heard(since: number, add: Mark[]): Promise<Answer<{ seq: number; add: Mark[]; more: boolean }>> { return this.call("/sync/heard", HeardSchema, heardBody(since, add)); }
+  negatives(since: number | undefined, add: Hidden[], remove: Hidden[]): Promise<Answer<{ seq: number; set?: Hidden[] }>> { return this.call("/sync/negatives", NegSchema, negativesBody(since, add, remove)); }
+  listens(rows: Play[]): Promise<Answer<{ stored: number }>> { return this.call("/sync/listens", StoredSchema, listensBody(rows)); }
 }
 
 /** The options page's one line (AC-19). `waiting`: marks made on this device since the last push. */

@@ -70,7 +70,7 @@ export default defineBackground(() => {
   // 016: the person's scene scores for the fan page's Your scenes order, development build only.
   const scenes = import.meta.env.DEV ? new ScenesRelay({ ownId: browser.runtime.id, service: RESEARCH_SERVICE, source: scenesSource(lists) }) : null;
   // 006: the heard record synced with that server; with none, nothing here exists and nothing is ever sent.
-  const sync = server ? new Sync({ server }) : null;
+  const sync = server ? new Sync({ server, listens: async (since) => (await store()).listens(since) }) : null;
   if (sync) {
     sync.start();
     browser.runtime.onMessage.addListener(syncListener(sync, browser.runtime.id, browser.runtime.getURL("")) as never);

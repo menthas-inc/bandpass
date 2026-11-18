@@ -22,16 +22,21 @@ export const MAX_MARKS = 5_000;
 const MAX_HEARD = 200_000;
 const KEY = /^[at]\d{1,16}$/;   // an item key, as both clients write it: a for an album, t for a track, then Bandcamp's id
 const FAN = /^\d{1,16}$/;
-const ORIGIN = /^[A-Za-z0-9@._-]{1,40}$/;   // the list a play came from: "feed", "albums@014"; never a title or a name
+const ORIGIN = /^[a-z]{1,16}(@[0-9]{1,4}(\.[0-9]{1,3})?)?$/;   // the list a play came from, as the clients' own code: "feed", "albums@014"; a title cannot pass
 const PLAYLIST_ID = /^[A-Za-z0-9-]{1,64}$/;
+// Ceilings a fan, on what is kept: a removed entry and a removed track make room again.
+// shortcut: their rows stay (they carry the sequence), one per id ever seen; prune the old ones if a fan's churn ever shows.
 const MAX_NEGATIVES = 20_000; const MAX_LISTENS = 1_000_000; const MAX_PLAYLIST_ROWS = 200_000;
+const MAX_TRACKS = 2_000;   // a body: with their titles, inside the route's 4 MB
 const whole = (v) => Number.isSafeInteger(v) && v >= 0;
 const text = (v, max) => typeof v === "string" && v.length <= max;
 const digest = (token) => createHash("sha256").update(token).digest("hex");
 const bad = (message) => { throw new Refused(400, message); };
 
 export class State {
-  constructor(db, { now = Date.now, page = MAX_MARKS, maxMarks = MAX_HEARD } = {}) { this.db = db; this.now = now; this.page = page; this.maxMarks = maxMarks; db.exec(SCHEMA); }
+  constructor(db, { now = Date.now, page = MAX_MARKS, maxMarks = MAX_HEARD, maxNegatives = MAX_NEGATIVES, maxPlaylistRows = MAX_PLAYLIST_ROWS } = {}) {
+    Object.assign(this, { db, now, page, maxMarks, maxNegatives, maxPlaylistRows }); db.exec(SCHEMA);
+  }
 
   // ---- the list, kept by the operator (server/admin.mjs) ----
   /** A new token: 32 random bytes, returned this once. Only its sha256 is stored, and the fan is looked up by it. */
@@ -117,7 +122,7 @@ export class State {
       // A row changes only when its state does, so sending the same thing twice moves nothing.
       for (const [kind, id] of body.add) if (have.get(fanId, kind, id)?.removed !== 0) put.run(fanId, kind, id, 0);
       for (const [kind, id] of body.remove) if (have.get(fanId, kind, id)?.removed === 0) put.run(fanId, kind, id, 1);
-      if (this.db.prepare("select count(*) n from negative where fan_id = ?").get(fanId).n > MAX_NEGATIVES) throw new Refused(413, "the hidden list is full");
+      if (this.db.prepare("select count(*) n from negative where fan_id = ? and removed = 0").get(fanId).n > this.maxNegatives) throw new Refused(413, "the hidden list is full");
     });
     return { seq: version(), set: this.db.prepare("select kind, id from negative where fan_id = ? and removed = 0 order by seq").all(fanId).map((r) => [r.kind, r.id]) };
   }
@@ -145,7 +150,7 @@ export class State {
    * for it afterwards is taken. Titles and names are in these rows and nowhere else on this server (AC-31).
    */
   playlistsSync(fanId, body) {
-    if (!body || !whole(body.since) || !Array.isArray(body.playlists) || !Array.isArray(body.tracks) || body.playlists.length > 500 || body.tracks.length > MAX_MARKS) bad("since, playlists and tracks");
+    if (!body || !whole(body.since) || !Array.isArray(body.playlists) || !Array.isArray(body.tracks) || body.playlists.length > 500 || body.tracks.length > MAX_TRACKS) bad("since, playlists and tracks");
     const lists = body.playlists.map((p) => {
       if (!p || typeof p.id !== "string" || !PLAYLIST_ID.test(p.id) || !text(p.name, 200) || !p.name || !whole(p.createdAt) || !whole(p.lastAddedAt) || !(p.rank === null || Number.isSafeInteger(p.rank)) || typeof p.deleted !== "boolean") bad("a playlist is { id, name, createdAt, lastAddedAt, rank, deleted }");
       return { id: p.id, body: JSON.stringify({ name: p.name, createdAt: p.createdAt, lastAddedAt: p.lastAddedAt, rank: p.rank }), gone: p.deleted ? 1 : 0 };
@@ -161,7 +166,7 @@ export class State {
       const deleted = (id) => this.db.prepare("select gone from playlist_row where fan_id = ? and playlist_id = ? and track_id = 0").get(fanId, id)?.gone === 1;
       for (const p of lists) if (!deleted(p.id)) put.run(fanId, p.id, 0, p.body, p.gone);
       for (const t of tracks) if (!deleted(t.id)) put.run(fanId, t.id, t.trackId, t.body, t.gone);
-      if (this.db.prepare("select count(*) n from playlist_row where fan_id = ?").get(fanId).n > MAX_PLAYLIST_ROWS) throw new Refused(413, "too many playlists and tracks");
+      if (this.db.prepare("select count(*) n from playlist_row where fan_id = ? and gone = 0").get(fanId).n > this.maxPlaylistRows) throw new Refused(413, "too many playlists and tracks");
     });
     const rows = this.db.prepare("select seq, playlist_id, track_id, body, gone from playlist_row where fan_id = ? and seq > ? order by seq limit ?").all(fanId, body.since, this.page + 1);
     const more = rows.length > this.page; if (more) rows.length = this.page;

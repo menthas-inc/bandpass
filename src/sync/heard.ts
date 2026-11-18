@@ -5,11 +5,14 @@
 // start, five seconds after a mark made here, and on a page load when the last sync is more than a minute old.
 import { browser } from "wxt/browser";
 import { addSynced, readHeard } from "../feed/heardStore";
-import { MAX_MARKS, SYNC_STATE, SYNC_TOKEN, SyncClient, SyncStateSchema, type Mark, type SyncState } from "./client";
+import { readNegativesStrict, writeNegatives } from "../recommend/stores";
+import { MARK_KEY, MAX_MARKS, ORIGIN, SYNC_NEGATIVES, SYNC_STATE, SYNC_TOKEN, SyncClient, SyncStateSchema, type Hidden, type Mark, type Play, type SyncState } from "./client";
 import { clearLists } from "./lists";
 
 export type Outcome = "none" | "quiet" | "other-account" | "ok" | "refused" | "unreachable";
-export interface SyncDeps { server: string | null; fetch?: typeof fetch; now?: () => number }
+/** A play as the graph store keeps it (src/recommend/graphStore.ts ListenRow). */
+export interface Listened { key: string; at: number; seconds: number; outcome: string; origin?: string }
+export interface SyncDeps { server: string | null; fetch?: typeof fetch; now?: () => number; /** Slice D: the plays at or after a time, from the listen log. Absent, no play is sent. */ listens?: (since: number) => Promise<Listened[]> }
 const TOKEN_SHAPE = /^bp_[A-Za-z0-9_-]{20,100}$/;
 const HELLO_MS = 60_000;
 const MARK_MS = 5_000;
@@ -55,7 +58,7 @@ export class Sync {
     this.gen++;
     if (this.timer) { clearTimeout(this.timer); this.timer = null; }
     await this.running?.catch(() => undefined);
-    await browser.storage.local.remove([SYNC_TOKEN, SYNC_STATE]);
+    await browser.storage.local.remove([SYNC_TOKEN, SYNC_STATE, SYNC_NEGATIVES]);
     await clearLists();   // the list and scene scores kept from the server were this token's
   }
 
@@ -138,7 +141,60 @@ export class Sync {
     // written before a later request failed could have pushed out a mark that had not gone up yet.
     if (gen !== this.gen) return "none";
     if (pulled.length) await addSynced(state.fanId, pulled);
-    await this.save({ fanId: state.fanId, heardSeq: seq, pushedAt: startedAt, syncedAt: this.now() }, gen);
+    const { error: _was, refusedIn: _in, ...kept } = state; void _was; void _in;
+    let next: SyncState = { ...kept, heardSeq: seq, pushedAt: startedAt, syncedAt: this.now() };
+    await this.save(next, gen);
+    // Slice D, after the heard record and apart from it: a failure here costs none of what is already saved.
+    const more = await this.negatives(client, next).then(async (n) => (n ? { ...n, ...(await this.plays(client, { ...next, ...n })) } : null)).catch(() => null);
+    if (gen !== this.gen) return "none";
+    if (!more) { await this.save({ ...next, error: "unreachable" }, gen); return "unreachable"; }
+    next = { ...next, ...more };
+    await this.save(next, gen);
     return "ok";
+  }
+
+  /**
+   * Not for me (AC-29): what this device hid or un-hid since the list it last synced goes up, and the whole list comes back.
+   * A Clear is the removal of everything it last saw, so what another device hid meanwhile stays. Null: the server did not answer.
+   */
+  private async negatives(client: SyncClient, state: SyncState): Promise<{ negSeq: number } | null> {
+    const fanId = state.fanId;
+    // A list that is there and cannot be read is left alone, here and on the server: read as empty it would be a Clear for every device.
+    const mine = await readNegativesStrict(fanId);
+    if (!mine) return { negSeq: state.negSeq ?? 0 };
+    const raw = (await browser.storage.local.get(SYNC_NEGATIVES))[SYNC_NEGATIVES] as { fanId?: unknown; items?: unknown; fans?: unknown } | undefined;
+    const last = raw && raw.fanId === fanId && Array.isArray(raw.items) && Array.isArray(raw.fans) ? { items: raw.items as string[], fans: raw.fans as number[] } : { items: [], fans: [] };
+    const entries = (n: { items: string[]; fans: number[] }): Hidden[] => [...n.items.filter((k) => MARK_KEY.test(k)).map((k): Hidden => ["item", k]), ...n.fans.filter((f) => Number.isInteger(f) && f > 0).map((f): Hidden => ["fan", String(f)])];
+    const key = (e: Hidden) => `${e[0]}:${e[1]}`;
+    const had = new Set(entries(last).map(key)); const have = new Set(entries(mine).map(key));
+    const add = entries(mine).filter((e) => !had.has(key(e))); const remove = entries(last).filter((e) => !have.has(key(e)));
+    const r = await client.negatives(state.negSeq, add.slice(0, MAX_MARKS), remove.slice(0, MAX_MARKS - Math.min(add.length, MAX_MARKS)));
+    if (!r.ok) return null;
+    if (!r.data.set) return { negSeq: r.data.seq };
+    const merged = { items: r.data.set.filter((e) => e[0] === "item" && MARK_KEY.test(e[1])).map((e) => e[1]), fans: r.data.set.filter((e) => e[0] === "fan").map((e) => Number(e[1])).filter((f) => Number.isInteger(f) && f > 0) };
+    // What the person hid or un-hid while the request was out is theirs: it stays, and goes up next time.
+    const now = (await readNegativesStrict(fanId)) ?? mine;
+    const local = {
+      items: [...merged.items.filter((k) => now.items.includes(k) || !mine.items.includes(k)), ...now.items.filter((k) => !mine.items.includes(k) && !merged.items.includes(k))],
+      fans: [...merged.fans.filter((f) => now.fans.includes(f) || !mine.fans.includes(f)), ...now.fans.filter((f) => !mine.fans.includes(f) && !merged.fans.includes(f))],
+    };
+    await writeNegatives(fanId, local, this.now());
+    await browser.storage.local.set({ [SYNC_NEGATIVES]: { fanId, items: merged.items, fans: merged.fans } });
+    return { negSeq: r.data.seq };
+  }
+
+  /**
+   * The listen log (AC-30): sent, never fetched. Every play of the last day is sent again with a new one, since a play is
+   * written when it ends and can be older than the newest one sent; the server keeps a play once. With nothing new, no request.
+   */
+  private async plays(client: SyncClient, state: SyncState): Promise<{ listenAt?: number } | null> {
+    if (!this.d.listens) return {};
+    const since = state.listenAt ?? 0;
+    // A play dated ahead of now is left out: the server refuses a body that holds one, and every later sync would fail on it.
+    const rows = (await this.d.listens(Math.max(0, since - DAY_MS))).filter((p) => MARK_KEY.test(p.key) && Number.isFinite(p.at) && p.at > 0 && p.at <= this.now() + 60_000 && (p.outcome === "ended" || p.outcome === "skipped"));
+    if (!rows.some((p) => p.at > since)) return {};
+    const out: Play[] = rows.map((p) => [p.key, Math.round(p.at), Math.min(86_400, Math.max(0, Math.round(p.seconds) || 0)), p.outcome as "ended" | "skipped", p.origin && ORIGIN.test(p.origin) ? p.origin : null]);
+    for (let i = 0; i < out.length; i += MAX_MARKS) if (!(await client.listens(out.slice(i, i + MAX_MARKS))).ok) return null;
+    return { listenAt: Math.round(Math.max(...rows.map((p) => p.at))) };
   }
 }
