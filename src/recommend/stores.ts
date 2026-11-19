@@ -5,7 +5,7 @@
 import * as z from "zod/mini";
 import { browser } from "wxt/browser";
 import { SCHEDULER } from "../scheduler/config";
-import { GenerateSettingsSchema, LikeSeedSchema, ModelScoreSchema, StoryKey as Key, ReasonSchema, TrackBuyersSchema } from "../messages";
+import { GenerateSettingsSchema, LikeSeedSchema, ModelScoreSchema, Origin, StoryKey as Key, ReasonSchema, TrackBuyersSchema } from "../messages";
 import type { PassCursor, RateLimitEvent } from "./pass";
 
 const Id = z.number().check(z.int(), z.minimum(0));
@@ -87,7 +87,9 @@ export const ResultSchema = z.object({
 export type ResultRecord = z.infer<typeof ResultSchema>;
 const RESULT = (fanId: number) => `recommend:result:${fanId}`;
 /** 019: Like this's list, the Recs entry's shape, its seed by ids and names; never the pasted address. */
-export const LikeRecordSchema = z.object({ v: z.literal(1), builtAt: z.number(), seed: LikeSeedSchema, graph: z.object({ fans: Id, items: Id }), releases: z.array(ReleaseEntry).check(z.maxLength(200)) });
+export const LikeRecordSchema = z.object({ v: z.literal(1), builtAt: z.number(), seed: LikeSeedSchema, graph: z.object({ fans: Id, items: Id }), releases: z.array(ReleaseEntry).check(z.maxLength(200)),
+  /** 020: where the list was built (absent: this browser, as 019), the server night it was read from, and the server's ranking version for the plays' origin. */
+  source: z.optional(z.enum(["server", "browser"])), nightAt: z.optional(z.number()), version: z.optional(Origin) });
 export type LikeRecord = z.infer<typeof LikeRecordSchema>;
 const LIKE = (fanId: number) => `recommend:like:${fanId}`;
 const readKey = async <T>(key: string, schema: z.ZodMiniType<T>): Promise<T | null> => {

@@ -11,7 +11,7 @@ import { PORT_RESEARCH, PORT_SCENES, RESEARCH_SERVICE, ResearchRelay, ScenesRela
 import { serverOrigin } from "@/src/sync/client";
 import { Sync } from "@/src/sync/heard";
 import { helloFan, syncListener } from "@/src/sync/wire";
-import { ServerLists, recsSource, scenesSource } from "@/src/sync/lists";
+import { ServerLists, likeSource, recsSource, scenesSource } from "@/src/sync/lists";
 
 const OFFSCREEN_URL = "/offscreen.html";
 let creating: Promise<void> | null = null;
@@ -62,15 +62,16 @@ export default defineBackground(() => {
   // 006: the Bandpass server, in a development build that was given one (WXT_BANDPASS_SERVER); otherwise none of it exists.
   const server = import.meta.env.DEV ? serverOrigin() : null;
   const lists = server ? new ServerLists({ server }) : null;
-  const hub = new RecommendHub({ ...(import.meta.env.DEV ? { fetchLocal: recsSource(lists, fetchLaptopRecs) } : {}), store, toOffscreen: (m) => worker.sendOffscreen(m), broadcastFeeds: (m) => worker.sendFeeds(m), broadcastPopups: (m) => worker.sendPopups(m), now: Date.now });
+  // 006: the heard record synced with that server; with none, nothing here exists and nothing is ever sent.
+  const sync = server ? new Sync({ server, listens: async (since) => (await store()).listens(since) }) : null;
+  // 020: Like this asks the server for the connected fan; a refused token is the sync's own to mark.
+  const hub = new RecommendHub({ ...(import.meta.env.DEV ? { fetchLocal: recsSource(lists, fetchLaptopRecs) } : {}), ...(lists && sync ? { likeServer: likeSource(lists, () => sync.refused()) } : {}), store, toOffscreen: (m) => worker.sendOffscreen(m), broadcastFeeds: (m) => worker.sendFeeds(m), broadcastPopups: (m) => worker.sendPopups(m), now: Date.now });
   worker.attachRecommend(hub);
   void hub.start().catch(() => undefined);
   // 012: the research relay, development build only: the local research service's jobs to a bandcamp.com tab (ml/README.md).
   const research = import.meta.env.DEV ? new ResearchRelay({ ownId: browser.runtime.id, service: RESEARCH_SERVICE }) : null;
   // 016: the person's scene scores for the fan page's Your scenes order, development build only.
   const scenes = import.meta.env.DEV ? new ScenesRelay({ ownId: browser.runtime.id, service: RESEARCH_SERVICE, source: scenesSource(lists) }) : null;
-  // 006: the heard record synced with that server; with none, nothing here exists and nothing is ever sent.
-  const sync = server ? new Sync({ server, listens: async (since) => (await store()).listens(since) }) : null;
   if (sync) {
     sync.start();
     browser.runtime.onMessage.addListener(syncListener(sync, browser.runtime.id, browser.runtime.getURL("")) as never);

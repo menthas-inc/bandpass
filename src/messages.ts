@@ -171,6 +171,8 @@ export const ReasonSchema = z.union([
   z.object({ form: z.literal("tags"), items: Id }),
   /** 015: the laptop's model's own words, as it wrote them. */
   z.object({ form: z.literal("local"), text: z.string().check(z.maxLength(120)) }),
+  /** 020: the server's Like list: `fans` of the `of` buyers looked at bought this too; neither on a list walked from supplied buyers. */
+  z.object({ form: z.literal("bought"), fans: z.optional(Id), of: z.optional(Id) }),
 ]);
 /** 012: one population's figures: cases, recall at 20 and 100, nDCG at 20, recall@20's standard error, the share of targets reached at all. */
 const MetricSchema = z.object({ cases: Id, recall20: z.number(), recall100: z.number(), ndcg20: z.number(), se20: z.number(), reached: z.number() });
@@ -223,7 +225,9 @@ export const FeedToWorker = z.discriminatedUnion("type", [
   z.object({ type: z.literal("generate"), fanId: Id, settings: GenerateSettingsSchema, /** 010: the bands the person follows as the page knows them. */ followedBands: z.optional(z.array(Id).check(z.maxLength(5_000))) }),
   z.object({ type: z.literal("cancelGenerate") }),
   /** 019: Find similar, after the tab resolved the link and read what it needed. */
-  z.object({ type: z.literal("like"), fanId: Id, like: LikeSeedSchema }),
+  /** 020, a connected device: `seeds` are the keys to ask the server by (the release, or a band's twenty newest); `buyers` follow a thin answer
+      (fan ids from the public buyer list, empty when it could not be read); `source: "browser"` is Use this browser instead. */
+  z.object({ type: z.literal("like"), fanId: Id, like: LikeSeedSchema, seeds: z.optional(z.array(StoryKey).check(z.maxLength(20))), buyers: z.optional(z.array(Id).check(z.maxLength(200))), source: z.optional(z.literal("browser")) }),
   z.object({ type: z.literal("cancelLike") }),
   z.object({ type: z.literal("forget") }),
   /** 014: the cards a feed tab drew, for the worker to log (one writer for the metrics). */

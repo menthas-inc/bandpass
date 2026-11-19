@@ -257,7 +257,7 @@ export function FilterRail({
       ) : null}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: 11, borderTop: RULE(), flexShrink: 0 }}>
         <button type="button" onClick={onReset} style={{ ...micro, fontFamily: BP.ui, color: BP.muted, background: 'transparent', border: 0, padding: 0, cursor: 'pointer' }}>Reset</button>
-        <button type="button" onClick={scanning ? onCancel : onApply} aria-live={scanning ? 'polite' : undefined} aria-disabled={applyDisabled && !scanning ? 'true' : undefined}
+        <button type="button" data-bandpass-apply="" onClick={scanning ? onCancel : onApply} aria-live={scanning ? 'polite' : undefined} aria-disabled={applyDisabled && !scanning ? 'true' : undefined}
           style={{ ...micro, fontFamily: BP.ui, ...(dirty || scanning ? FILL() : { background: 'transparent', color: applyDisabled ? BP.muted : BP.ink, boxShadow: `inset 0 0 0 1px ${accent().hairline}` }), border: 0, padding: '6px 10px', cursor: applyDisabled && !scanning ? 'default' : 'pointer' }}>
           {label}
         </button>

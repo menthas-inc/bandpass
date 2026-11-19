@@ -91,4 +91,54 @@ describe("readForSeed", () => {
     expect(await readForSeed(release, w.d)).toMatchObject({ stopped: "changed" });
     expect(w.writes[0]).toEqual({ fetch: { fanId: 1, fetchedAt: NOW, state: "nodata" } });
   });
+
+  // 020: a connected device asks the server, so the read stops early: at the keys to ask by, or at the buyers of a thin seed.
+  describe("020: for the server", () => {
+    const releases = (n: number) => Array.from({ length: n }, (_, i) => ({ key: `a${i + 1}`, releasedAt: i + 1 }));
+    it("keys: a release is asked by its own key, a track by its album where the cache knows it; no call at all", async () => {
+      const w = world();
+      expect(await readForSeed(release, w.d, "keys")).toEqual({ stopped: "done", calls: 0, keys: ["a1"] });
+      const track = { ...release, key: "t5" };
+      expect((await readForSeed(track, w.d, "keys")).keys).toEqual(["t5"]);
+      expect((await readForSeed(track, { ...w.d, albumOf: async (k) => (k === "t5" ? 77 : null) }, "keys")).keys).toEqual(["a77"]);
+      expect((await readForSeed(track, { ...w.d, albumOf: async () => null }, "keys")).keys).toEqual(["t5"]);
+      // 019's own read never folds: it reads the track's list, as before.
+      const old = world(); await readForSeed(track, { ...old.d, albumOf: async () => 77 });
+      expect(old.calls[1]).toBe("buyers t5 @5");
+      expect(w.calls).toEqual([]);
+    });
+    it("keys: an artist's twenty newest releases from one discography call under the cap, none once the band is kept; no buyer list, no fan page", async () => {
+      const w = world({ band: { releases: releases(25) } });
+      const r = await readForSeed({ ...release, kind: "band", key: null }, w.d, "keys");
+      expect(r).toEqual({ stopped: "done", calls: 1, keys: Array.from({ length: 20 }, (_, i) => `a${25 - i}`) });
+      expect(w.calls).toEqual(["lease", "band 5"]);
+      const kept = world();
+      const known = new Map([[5, { id: 5, name: "B", kind: "artist", releases: [{ type: "a", itemId: 3, releasedAt: 1 }, { type: "t", itemId: 4, releasedAt: 2 }] }]]);
+      expect(await readForSeed({ ...release, kind: "label", key: null }, { ...kept.d, bands: { ...kept.d.bands, all: async () => known as never } }, "keys")).toEqual({ stopped: "done", calls: 0, keys: ["t4", "a3"] });
+      expect(kept.calls).toEqual([]);
+      const capped = world({ bandToday: 300 });
+      expect(await readForSeed({ ...release, kind: "band", key: null }, capped.d, "keys")).toEqual({ stopped: "band-cap", calls: 0 });
+    });
+    it("buyers: one buyer-list call for a release, the album's for a folded track, three for an artist, none for a list already kept; the first 200 ids in Bandcamp's order; no fan page", async () => {
+      const w = world();
+      expect(await readForSeed(release, w.d, "buyers")).toEqual({ stopped: "done", calls: 1, keys: ["a1"], buyers: [101, 102] });
+      expect(w.calls).toEqual(["lease", "buyers a1 @5"]);
+      const folded = world();
+      await readForSeed({ ...release, key: "t5" }, { ...folded.d, albumOf: async () => 77 }, "buyers");
+      expect(folded.calls).toEqual(["lease", "buyers a77 @5"]);
+      const kept = world({ lists: { a1: [9, ...buyers(300)] } });
+      const r = await readForSeed(release, kept.d, "buyers");
+      expect(r.calls).toBe(0); expect(r.buyers).toEqual(buyers(200)); expect(kept.calls).toEqual([]);   // the person's own id is never sent
+      const band = world({ band: { releases: releases(5) }, lists: { a5: [1, 2], a4: [2, 3] } });
+      expect(await readForSeed({ ...release, kind: "band", key: null }, band.d, "buyers")).toEqual({ stopped: "done", calls: 2, keys: ["a5", "a4", "a3", "a2", "a1"], buyers: [1, 2, 3, 101, 102] });
+      expect(band.calls).toEqual(["lease", "band 5", "lease", "buyers a3 @5"]);
+      for (const x of [w, folded, kept, band]) { expect(x.calls.filter((c) => c.startsWith("page"))).toEqual([]); expect(x.writes.filter((m) => m.fans)).toEqual([]); }
+    });
+    it("buyers: a backoff or a failed list stops with its reason and no buyers", async () => {
+      const slow = world({ nextRunAt: NOW + 5 * 60_000 });
+      expect(await readForSeed(release, slow.d, "buyers")).toEqual({ stopped: "rate-limited", calls: 0, waitMs: 5 * 60_000 });
+      const w = world();
+      expect(await readForSeed(release, { ...w.d, collectors: { ...w.d.collectors, fetch: async () => ({ ok: false, failure: { kind: "shape" } }) } }, "buyers")).toEqual({ stopped: "changed", calls: 1 });
+    });
+  });
 });

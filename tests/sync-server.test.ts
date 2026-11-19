@@ -90,6 +90,22 @@ describe("006: the extension's sync against the real server", () => {
     await on("phone", async (sync) => { await sync.connect(other); expect(await new ServerLists({ server: origin }).get("recs")).toEqual({ ok: false, why: "none" }); });
   });
 
+  it("020: a connected fan asks for music like a seed, and the real route's answer passes the device's own check", async () => {
+    devices.clear();
+    const token = state.addFan("sixth-fan", 47);
+    const { likeIndex } = await load("fixtures.mjs") as unknown as { likeIndex(file: string, o: { ents: object[]; buys: number[][] }): void };
+    await on("laptop", async (sync) => {
+      await sync.connect(token);
+      const lists = new ServerLists({ server: origin });
+      expect(await lists.like([["a", 10]])).toEqual({ ok: false, why: "no-data" });          // no night has finished
+      likeIndex(path.join(dataDir, "like", "index.db"), { ents: [{ id: 1 }, { id: 2, artist: "An artist", band: 5 }], buys: [1, 2, 3, 4, 5].flatMap((f) => [[1, f, 20_000], [2, f, 20_000]]) });
+      expect(await lists.like([["a", 10]])).toMatchObject({ ok: true, data: { version: "like@020.1", known: 5, looked: 5, thin: true, items: [{ type: "a", id: 20, title: "T2", artist: "An artist", band: 5, fans: 5, k: 5 }] } });
+      expect(await lists.like([["t", 999]], [1, 2, 3])).toMatchObject({ ok: true, data: { known: 0, looked: 0, thin: true, items: [] } });
+    });
+    state.replaceToken(47);
+    await on("laptop", async () => { expect(await new ServerLists({ server: origin }).like([["a", 10]])).toEqual({ ok: false, why: "not-connected" }); });
+  });
+
   it("slice D: two devices' hidden lists merge, a removal travels, and plays arrive once", async () => {
     devices.clear();
     const token = state.addFan("fifth-fan", 46); const NEG = "recommend:negatives:46";

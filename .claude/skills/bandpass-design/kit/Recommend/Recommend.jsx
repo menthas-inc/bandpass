@@ -436,7 +436,9 @@ export function RecsControls({ settings, explore, graph, collecting = false, sta
    the DOM prevents that. Our own document shortcuts read the focus through the closed root (`ownShadow`). Escape clears
    the draft; Enter on an empty field does nothing. A failure (`tone: 'error'`) is drawn in ink, progress in the muted grey.
    Find similar is the rail's footer. */
-export function LikeControls({ draft = '', onDraft, onSubmit, status, tone, hiddenCount = 0, onClearHidden }) {
+export function LikeControls({ draft = '', onDraft, onSubmit, status, tone, action, note, hiddenCount = 0, onClearHidden }) {
+  // 020: the button leaves with its sentence, so the press hands focus to the footer's Find similar, never to the page.
+  const press = (e) => { const root = e.currentTarget.getRootNode(); action.onPress?.(); root.querySelector?.('[data-bandpass-apply]')?.focus(); };
   const stop = (e) => e.nativeEvent?.stopPropagation?.();
   const onKey = (e) => {
     stop(e);
@@ -451,7 +453,9 @@ export function LikeControls({ draft = '', onDraft, onSubmit, status, tone, hidd
           onChange={(e) => { stop(e); onDraft?.(e.currentTarget.value); }} onKeyDown={onKey} onKeyUp={stop} onPaste={stop} onBeforeInput={stop} onDrop={stop}
           style={{ boxSizing: 'border-box', width: '100%', minHeight: 44, padding: '0 10px', ...text(400, 13, BP.ink, 1.3), background: accent().ground, border: `1px solid ${accent().ochre}`, borderRadius: 0 }} />
       </label>
+      {note ? <div style={{ ...text(400, 12, BP.muted), paddingTop: 6 }}>{note}</div> : null}
       {status ? <div style={{ ...text(400, 12, tone === 'error' ? BP.ink : BP.muted), paddingTop: 6 }}>{status}</div> : null}
+      {status && action ? <button type="button" onClick={press} style={{ ...RESET, ...link(), fontSize: 12, display: 'inline-flex', alignItems: 'center', minHeight: 44 }}>{action.label}</button> : null}
       {hiddenCount ? (
         <div style={{ ...text(400, 12, BP.muted), display: 'flex', alignItems: 'center', gap: 6, paddingTop: 4 }}>
           <span>Hidden: {n(hiddenCount)} ·</span>

@@ -966,6 +966,186 @@ describe("010: the tab", () => {
       release();
       await waitFor(() => expect(liked.length).toBe(1));
     });
+    describe("020: a connected device asks the server", () => {
+      const seed = { kind: "release", key: "a7", bandId: 3, title: "Seven", artist: "Band" };
+      const sent: Array<[number, unknown, unknown]> = []; let buyersRead: () => Promise<{ stopped: string; calls: number; keys?: string[]; buyers?: number[]; waitMs?: number }>;
+      const LINK = "https://band.bandcamp.com/album/seven";
+      const state = (s: "running" | "done" | "failed" | "cancelled" | "refused", reason?: string) => { for (const cb of likeStates) cb({ type: "likeState", state: s, ...(reason ? { reason } : {}) }); };
+      const go = async (draft = LINK) => { slice0(handle!).like!.onDraft!(draft); slice0(handle!).onApply(); await new Promise((r) => setTimeout(r, 0)); };
+      const open = async () => { handle = startRecommend(deps); await waitFor(() => expect(text()).toContain("Title 51")); };
+      const pressed = async () => { await go(); await waitFor(() => expect(sent.length).toBeGreaterThan(0)); };
+      // A list that lands names itself in the address; the next test must not open on it.
+      afterEach(() => { history.replaceState(null, "", "/fan/feed"); });
+      beforeEach(() => {
+        sent.length = 0; buyersRead = async () => ({ stopped: "done", calls: 1, keys: ["a7"], buyers: [5, 6, 7] });
+        deps.client = { ...deps.client, like: (fanId, like, o) => { sent.push([fanId, like, o ?? {}]); } };
+        deps.like = { ...deps.like!, connected: async () => true, read: async (s, o) => { reads.push([s, o.upTo ?? "fans"]); return (o.upTo === "keys" ? { stopped: "done", calls: 0, keys: ["a7"] } : o.upTo === "buyers" ? await buyersRead() : { stopped: "done", calls: 7 }) as never; } };
+      });
+
+      it("a press sends the worker the seed's keys and reads no buyer and no fan page; a device that is not connected reads as 019 does", async () => {
+        await open(); await pressed();
+        expect(sent).toEqual([[9, seed, { seeds: ["a7"] }]]); expect(reads).toEqual([[seed, "keys"]]);
+        expect(slice0(handle!).like!.status).toBe("Finding similar…");
+        state("done");
+        sent.length = 0; reads.length = 0; deps.like!.connected = async () => false;      // disconnected: the next press is 019's
+        await pressed();
+        expect(sent).toEqual([[9, seed, {}]]); expect(reads).toEqual([[seed, "fans"]]);
+      });
+
+      it("T12: a thin seed has its buyer list read once and the ids sent in a second ask; the return to Finding similar is not announced", async () => {
+        let release: () => void = () => undefined; buyersRead = async () => { await new Promise<void>((r) => { release = r; }); return { stopped: "done", calls: 1, keys: ["a7"], buyers: [5, 6, 7] }; };
+        await open();
+        state("running", "thin");                                                         // another tab's press: nothing of it is read here
+        expect(reads).toEqual([]); expect(sent).toEqual([]);
+        await pressed(); state("running"); state("running", "thin");
+        await waitFor(() => expect(reads).toEqual([[seed, "keys"], [seed, "buyers"]]));
+        expect(slice0(handle!).like!.status).toBe("This one is new to Bandpass. Reading who bought it…");
+        release();
+        await waitFor(() => expect(sent.length).toBe(2));
+        expect(sent[1]).toEqual([9, seed, { seeds: ["a7"], buyers: [5, 6, 7] }]);
+        expect(slice0(handle!).like!.status).toBe("Finding similar…");
+        expect(announced.filter((a) => a === "Finding similar…").length).toBe(1);        // the first line and the last, not the way back
+        expect(announced).toContain("This one is new to Bandpass. Reading who bought it…");
+        // Still thin after the read: 019's sentence, and the list that was there stays.
+        state("failed", "empty");
+        expect(slice0(handle!).like!.status).toBe("Not enough fans who bought this are in Bandpass's data yet.");
+        expect(slice0(handle!).like!.action ?? null).toBeNull();
+        expect(text()).toContain("Title 51");
+      });
+
+      it("T12: a buyer list that could not be read still asks, with none; its own reason is what the person is left with", async () => {
+        await open();
+        for (const [read, line] of [[{ stopped: "rate-limited", calls: 0, waitMs: 4 * 60_000 }, "Bandcamp asked Bandpass to slow down · resumes in 4 min"], [{ stopped: "changed", calls: 1 }, "Bandcamp's buyer list changed; Like this cannot read who bought this until Bandpass is updated."], [{ stopped: "band-cap", calls: 0 }, "Band limit reached for today"]] as const) {
+          sent.length = 0; buyersRead = async () => read;
+          await pressed(); state("running", "thin");
+          await waitFor(() => expect(sent.length).toBe(2));
+          expect(sent[1]).toEqual([9, seed, { seeds: ["a7"], buyers: [] }]);
+          expect(slice0(handle!).like!.status).toBe(line);
+          state("failed", "empty");
+          expect(slice0(handle!).like!.status).toBe(line);
+        }
+      });
+
+      it("a seed with nothing to ask by says why and sends nothing", async () => {
+        await open();
+        const none = async (r: object, line: string) => { deps.like!.read = async () => r as never; await go(); await waitFor(() => expect(slice0(handle!).like!.status).toBe(line)); expect(sent).toEqual([]); expect(slice0(handle!).applyDisabled).toBe(false); };
+        await none({ stopped: "band-cap", calls: 0 }, "Band limit reached for today");
+        await none({ stopped: "rate-limited", calls: 0, waitMs: 2 * 60_000 }, "Bandcamp asked Bandpass to slow down · resumes in 2 min");
+        await none({ stopped: "done", calls: 1, keys: [] }, "Not enough fans who bought this are in Bandpass's data yet.");
+        await none({ stopped: "network", calls: 1 }, "Could not look it up. Try again.");
+      });
+
+      it("T13: each code draws its own sentence once, with Use this browser instead after it where there is another way", async () => {
+        await open();
+        const cases: Array<[string, string, boolean]> = [
+          ["server-away", "The server did not answer.", true], ["not-connected", "This device is no longer connected. Check Sync on the options page.", true],
+          ["too-many", "Too many requests just now. Try again in a minute.", true], ["no-data", "No data yet. The server builds it overnight.", true],
+          ["busy", "A Find similar is already running.", false], ["empty", "Not enough fans who bought this are in Bandpass's data yet.", false], ["all-yours", "Everything similar is already yours or hidden.", false],
+        ];
+        for (const [code, line, button] of cases) {
+          announced.length = 0; sent.length = 0;
+          await pressed(); state("running"); state("failed", code);
+          const like = slice0(handle!).like!;
+          expect(like.status, code).toBe(line); expect(like.tone).toBe("error");
+          expect(like.action?.label ?? null, code).toBe(button ? "Use this browser instead" : null);
+          expect(announced.filter((a) => a === line).length, code).toBe(1);
+          expect(slice0(handle!).applyDisabled).toBe(false); expect(text()).toContain("Title 51");   // the tab is free and the list stays
+        }
+      });
+
+      it("T13: the button runs the browser's own walk for the same seed with no read, replaces the sentence, and is gone", async () => {
+        await open(); await pressed(); state("failed", "server-away");
+        reads.length = 0; sent.length = 0;
+        slice0(handle!).like!.action!.onPress();
+        expect(sent).toEqual([[9, seed, { source: "browser" }]]); expect(reads).toEqual([]);
+        expect(slice0(handle!).like!.status).toBe("Using this browser's own data."); expect(slice0(handle!).like!.tone ?? null).toBeNull();
+        expect(slice0(handle!).like!.action ?? null).toBeNull();
+        state("running");
+        expect(slice0(handle!).like!.status).toBe("Using this browser's own data.");
+        state("failed", "empty");
+        expect(slice0(handle!).like!.status).toBe("Not enough fans who bought this are in Bandpass's data yet.");
+        // Under a Recs build the button says 019's refusal and sends nothing.
+        await pressed(); state("failed", "no-data"); sent.length = 0;
+        for (const cb of states) cb({ type: "generateState", state: "running" });
+        slice0(handle!).like!.action!.onPress();
+        expect(sent).toEqual([]); expect(slice0(handle!).like!.status).toBe("A Recs build is running.");
+      });
+
+      it("T13: an answer that never comes ends on the server's sentence, by the page's own clock", async () => {
+        await open(); await pressed();
+        vi.useFakeTimers();
+        try {
+          state("running");
+          vi.advanceTimersByTime(20_001);
+          expect(slice0(handle!).like!.status).toBe("The server did not answer."); expect(slice0(handle!).like!.action?.label).toBe("Use this browser instead");
+        } finally { vi.useRealTimers(); }
+      });
+
+      it("AC-19: a Recs build never disables Find similar on a connected device, nor a Find similar the build", async () => {
+        await open();
+        for (const cb of states) cb({ type: "generateState", state: "running" });
+        slice0(handle!).like!.onDraft!(LINK);
+        expect(slice0(handle!).applyDisabled).toBe(false);
+        await pressed();
+        expect(sent).toEqual([[9, seed, { seeds: ["a7"] }]]);
+        for (const cb of states) cb({ type: "generateState", state: "done" });
+        slice0(handle!).tabs!.onSwitch("recs");
+        expect(slice0(handle!).applyDisabled).toBe(false);
+        generated.length = 0; slice0(handle!).onApply();
+        expect(generated.length).toBe(1);
+      });
+
+      it("AC-17: a tab opened by More like this opens on Finding similar… in the column, and a first press shows the status there", async () => {
+        await fakeBrowser.storage.local.remove("recommend:like:9");
+        history.replaceState(null, "", `/fan/feed#bandpass-like=${encodeURIComponent(new URLSearchParams({ k: "t8", b: "3", t: "Eight", a: "Band" }).toString())}`);
+        try {
+          handle = startRecommend(deps);
+          await waitFor(() => expect(sent.length).toBe(1));
+          expect(text()).toContain("Finding similar…"); expect(text()).not.toContain("Paste a link to find music like it."); expect(text()).not.toContain("Looking it up");
+          state("running", "thin");
+          await waitFor(() => expect(sent.length).toBe(2));
+          state("failed", "server-away");
+          expect(text()).toContain("Paste a link to find music like it.");               // the press is over: the column is the empty state again, the sentence is in the rail
+        } finally { history.replaceState(null, "", "/fan/feed"); }
+      });
+
+      describe("the list the server built", () => {
+        const NIGHT = Date.UTC(2025, 8, 9, 12);
+        const serverRecord = (o: object = {}) => ({ ...likeRecord(), source: "server", nightAt: NIGHT, version: "like@020.1", graph: { fans: 37, items: 3 }, releases: [{ ...rel(51), shared: 0, reason: { form: "bought", fans: 3, of: 37 } }, { ...rel(52), neighbours: 0, shared: 0, reason: { form: "bought" } }], ...o });
+        it("a card's reason reads k of n, or the plain form for a set walk; plays carry the server's version; nothing is said of a fresh night", async () => {
+          await fakeBrowser.storage.local.set({ "recommend:like:9": [serverRecord()] });
+          cached.set("a51", { ...cached.get("a1")!, key: "a51", id: 51, albumId: 51 });
+          await open();
+          expect(text()).toContain("3 of 37 fans who bought it also bought this"); expect(text()).toContain("Fans who bought it also bought this");
+          expect(text()).not.toContain("Bought by");
+          expect(slice0(handle!).receipt).toEqual({ message: "Like Untrue by Burial", accent: LIKE });
+          expect(slice0(handle!).like!.note ?? null).toBeNull();
+          buttons(/^play$/i)[0]!.click();
+          await waitFor(() => expect(plays.length).toBe(1));
+          expect(plays[0]![2]).toBe("like@020.1");
+          expect(reasonText({ form: "bought", fans: 1, of: 5 })).toBe("1 of 5 fans who bought it also bought this");
+        });
+        it("a night more than three days old is said, and a kept list under a server that did not answer says both", async () => {
+          await fakeBrowser.storage.local.set({ "recommend:like:9": [serverRecord({ nightAt: Date.UTC(2025, 8, 4, 12) })] });
+          await open();
+          expect(slice0(handle!).like!.note).toBe("Last built 4 Sep");
+          await pressed(); state("failed", "server-away");
+          expect(slice0(handle!).like!.note).toBe("Last built 4 Sep, the server did not answer");
+          await pressed(); state("failed", "too-many");
+          expect(slice0(handle!).like!.note).toBe("Last built 4 Sep");
+        });
+        it("a list built by the button says so on the seed line and in the freshness line's place, and still does after a reload", async () => {
+          await fakeBrowser.storage.local.set({ "recommend:like:9": [{ ...likeRecord(), source: "browser" }] });
+          for (let i = 0; i < 2; i++) {
+            await open();
+            expect(slice0(handle!).receipt).toEqual({ message: "Like Untrue by Burial · from this browser", accent: LIKE });
+            expect(slice0(handle!).like!.note).toBe("Built here, not on the server.");
+            expect(text()).toContain("Bought by 3 fans who bought Untrue");
+            handle!.stop(); handle = null; document.body.innerHTML = fixture;
+          }
+        });
+      });
+    });
     it("Reset clears the field, the seed and the list; Recommendations off takes the tabs away", async () => {
       handle = startRecommend(deps);
       await waitFor(() => expect(text()).toContain("Title 51"));

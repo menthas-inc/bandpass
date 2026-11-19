@@ -3,6 +3,7 @@
 // Nothing that authenticates to Bandcamp is ever sent (BP-3): requests carry no cookie, and a body is built from a named
 // list of fields by the builder below, which refuses anything else (AC-14).
 import * as z from "zod/mini";
+import { browser } from "wxt/browser";
 import { syncOrigin } from "./origin";
 
 /** The token, read by the worker alone. Never shown again once pasted, never logged. */
@@ -66,6 +67,23 @@ export function listensBody(rows: Play[]): string {
   if (rows.length > MAX_MARKS) throw new Error("too many plays");
   for (const r of rows) if (r.length !== 5 || !MARK_KEY.test(r[0]) || !whole(r[1]) || r[1] <= 0 || !whole(r[2]) || r[2] < 0 || r[2] > 86_400 || (r[3] !== "ended" && r[3] !== "skipped") || !(r[4] === null || ORIGIN.test(r[4]))) throw new Error("play");
   return JSON.stringify({ rows: rows.map(([k, at, s, o, from]) => [k, at, s, o, from]) });
+}
+
+/** 020: a Like this seed on the wire: an album or a track by its id. */
+export type SeedId = [type: "a" | "t", id: number];
+export const MAX_LIKE_SEEDS = 20;
+export const MAX_LIKE_BUYERS = 200;
+const fanOk = (n: unknown) => whole(n) && n > 0;
+/** The Like this request's body: the seed's ids and, for a thin seed, fan ids from its public buyer list; nothing else (020 AC-10). */
+export function likeBody(seeds: SeedId[], buyers?: number[]): string {
+  if (seeds.length < 1 || seeds.length > MAX_LIKE_SEEDS || !seeds.every((s) => s.length === 2 && (s[0] === "a" || s[0] === "t") && fanOk(s[1]))) throw new Error("seeds");
+  if (buyers !== undefined && (buyers.length < 1 || buyers.length > MAX_LIKE_BUYERS || !buyers.every(fanOk))) throw new Error("buyers");
+  return JSON.stringify({ seeds: seeds.map(([type, id]) => [type, id]), ...(buyers ? { buyers: buyers.map((b) => b) } : {}) });
+}
+/** 020: whether this build syncs as this fan, for a page to read without touching the token: the state is there exactly while a token is. */
+export async function connectedAs(fanId: number): Promise<boolean> {
+  if (!serverOrigin()) return false;
+  try { const st = SyncStateSchema.safeParse((await browser.storage.local.get(SYNC_STATE))[SYNC_STATE]); return st.success && st.data.fanId === fanId; } catch { return false; }
 }
 
 const NegSchema = z.object({ seq: Count, set: z.optional(z.array(z.tuple([z.union([z.literal("item"), z.literal("fan")]), z.string().check(z.maxLength(17))])).check(z.maxLength(20_000))) });

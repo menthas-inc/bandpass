@@ -5,7 +5,7 @@
 import { fetchBandDetails } from "../host/band";
 import { allBandRecords, storeBand, tombstoneBand } from "./bandStore";
 import { readCollection } from "../feed/collectionCache";
-import { getCollectorsMany, putCollectors } from "../feed/collectorsStore";
+import { getCollectorsMany, putCollectorsPage } from "../feed/collectorsStore";
 import { rememberFans, slugOf } from "../feed/fanDirectory";
 import { fetchFanPage, fetchFollowingFans } from "../host/fan";
 import { fetchCollectors } from "../host/supporters";
@@ -60,7 +60,7 @@ export function buildPassDeps(o: { fanId: number; holder: string; signal: AbortS
       fetch: async (key, bandId) => {
         const type = key[0] as "a" | "t"; const id = Number(key.slice(1));
         const r = await fetchCollectors(type, id, { pageCap: 1 });
-        if (r.ok) { rememberFans(r.value.fans ?? []); await putCollectors(key, r.value, now(), bandId); }
+        if (r.ok) { rememberFans(r.value.fans ?? []); await putCollectorsPage(key, r.value, now(), bandId); }
         return r;
       },
     },

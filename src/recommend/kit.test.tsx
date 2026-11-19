@@ -450,6 +450,22 @@ describe("019 Like this: the third tab, the deep-blue accent, the field", () => 
     expect(rgba(screen.getByText("Looking it up…").style.color)).toBe(rgba(BP.muted));
     expect(rgba(screen.getByText("Paste a Bandcamp link").style.color)).toBe(rgba(BP.muted));
   });
+  it("020: the status line's button follows its sentence, is 44 px tall, and hands focus to Find similar when pressed; the note says where and when the list was built", () => {
+    const onPress = vi.fn();
+    const like = { draft: "", status: "The server did not answer.", tone: "error" as const, action: { label: "Use this browser instead", onPress }, note: "Last built 12 Nov" };
+    const { rerender } = render(<FilterRail filters={[]} tabs={{ active: "like", like: true, onSwitch: () => undefined }} like={like} applyLabel="Find similar" accent={LIKE} />);
+    const button = screen.getByRole("button", { name: "Use this browser instead" });
+    const sentence = screen.getByText("The server did not answer.");
+    expect(sentence.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(button.style.minHeight).toBe("44px");
+    expect(rgba(screen.getByText("Last built 12 Nov").style.color)).toBe(rgba(BP.muted));
+    fireEvent.click(button);
+    expect(onPress).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Find similar" }));
+    // With no action and no note, neither is drawn.
+    rerender(<FilterRail filters={[]} tabs={{ active: "like", like: true, onSwitch: () => undefined }} like={{ draft: "", status: "Using this browser's own data." }} applyLabel="Find similar" accent={LIKE} />);
+    expect(screen.queryByRole("button", { name: "Use this browser instead" })).toBeNull(); expect(screen.queryByText("Last built 12 Nov")).toBeNull();
+  });
   it("live pass 2026-11-10: a story card's track list is shown whole, with no inner scroll to trap the wheel", () => {
     const tracks = Array.from({ length: 12 }, (_, i) => ({ id: i + 1, n: i + 1, title: `T${i + 1}`, duration: 100 }));
     const { container } = render(<RecommendFeed accent={LIKE} cards={[release("a1", { extras: { tracks, trackCount: 12 } })]} />);

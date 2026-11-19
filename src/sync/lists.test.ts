@@ -5,7 +5,7 @@ import { IDBFactory } from "fake-indexeddb";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { SYNC_STATE, SYNC_TOKEN } from "./client";
-import { LocalNote, ServerLists, clearLists, listNote, recsSource, scenesSource } from "./lists";
+import { LocalNote, ServerLists, clearLists, likeSource, listNote, recsSource, scenesSource } from "./lists";
 import { Sync } from "./heard";
 
 const SERVER = "https://server.test"; const TOKEN = `bp_${"a".repeat(43)}`;
@@ -117,6 +117,82 @@ describe("006: lists from the server", () => {
       s.set("down"); expect(await source()).toBe("down"); s.set("ok");
       s.files["/scenes"] = { text: '{"built_at":5,"ids":[1],"pct":[0.5]}', etag: '"a"' };
       expect(await source()).toEqual({ built_at: 5, ids: [1], pct: [0.5] });
+    });
+  });
+
+  describe("020: Like this", () => {
+    const item = { type: "a", id: 9, title: "A title", artist: "An artist", band: 5, label: 3, art: 77, released: 1_790_000_000, fans: 412, score: 0.41, k: 6 };
+    const answer = (o: object = {}) => ({ built_at: 1_795_046_400, version: "like@020.1", known: 37, looked: 37, thin: false, items: [item], ...o });
+    function likeServer(reply: (init: RequestInit) => Response | Promise<Response>) {
+      const calls: Array<Record<string, unknown>> = [];
+      const fetchFn = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+        const h = new Headers(init?.headers);
+        calls.push({ url: String(url), method: init?.method, auth: h.get("authorization"), type: h.get("content-type"), body: init?.body, credentials: init?.credentials, redirect: init?.redirect, cache: init?.cache });
+        return reply(init ?? {});
+      });
+      return { calls, lists: (likeMs?: number) => new ServerLists({ server: SERVER, fetch: fetchFn as unknown as typeof fetch, ...(likeMs ? { likeMs } : {}) }) };
+    }
+    const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+
+    it("posts the ids in the body with the token, and returns the answer once it is checked", async () => {
+      await connect(); const s = likeServer(() => json(answer()));
+      expect(await s.lists().like([["a", 10], ["t", 7]], [5, 6])).toEqual({ ok: true, data: answer() });
+      // Every id in the body: none in the address, a header or a tag (AC-7).
+      expect(s.calls).toEqual([{ url: `${SERVER}/like`, method: "POST", auth: `Bearer ${TOKEN}`, type: "application/json", body: '{"seeds":[["a",10],["t",7]],"buyers":[5,6]}', credentials: "omit", redirect: "error", cache: "no-store" }]);
+      const bare = likeServer(() => json(answer({ thin: true, known: 3, looked: 0, items: [{ type: "t", id: 4, title: "T", fans: 1, score: 2 }] })));
+      expect(await bare.lists().like([["a", 10]])).toMatchObject({ ok: true, data: { thin: true, items: [{ type: "t", id: 4 }] } });   // the fields an index may not have are optional
+    });
+
+    it("an answer of another shape is no answer", async () => {
+      await connect();
+      const bad: unknown[] = [
+        answer({ items: Array.from({ length: 501 }, () => item) }), answer({ items: [{ ...item, id: "9" }] }), answer({ items: [{ ...item, id: 9.5 }] }), answer({ items: [{ ...item, band: -5 }] }),
+        answer({ items: [{ ...item, title: "x".repeat(301) }] }), answer({ items: [{ ...item, artist: "x".repeat(301) }] }), answer({ items: [{ ...item, title: "" }] }), answer({ items: [{ ...item, type: "s" }] }),
+        answer({ version: "v1" }), answer({ version: "like@<b>" }), answer({ version: `like@${"1".repeat(13)}` }), answer({ built_at: "today" }), answer({ known: -1 }), answer({ thin: "no" }), answer({ items: "none" }),
+        { ...answer(), items: undefined }, [], "like", null,
+      ];
+      for (const b of bad) expect(await likeServer(() => json(b)).lists().like([["a", 10]]), JSON.stringify(b)?.slice(0, 90)).toEqual({ ok: false, why: "server-away" });
+      expect(await likeServer(() => new Response("<html>", { status: 200 })).lists().like([["a", 10]])).toEqual({ ok: false, why: "server-away" });
+    });
+
+    it("each refusal has its code, and five seconds of silence is the server away", async () => {
+      await connect();
+      const why = async (status: number) => { const r = await likeServer(() => json({ error: "x" }, status)).lists().like([["a", 10]]); return r.ok ? "ok" : r.why; };
+      expect(await why(401)).toBe("not-connected"); expect(await why(404)).toBe("no-data"); expect(await why(409)).toBe("busy"); expect(await why(429)).toBe("too-many");
+      expect(await why(503)).toBe("server-away"); expect(await why(500)).toBe("server-away"); expect(await why(400)).toBe("server-away"); expect(await why(304)).toBe("server-away");
+      expect(await likeServer(() => { throw new TypeError("Failed to fetch"); }).lists().like([["a", 10]])).toEqual({ ok: false, why: "server-away" });
+      let aborted = false;
+      const silent = likeServer((init) => new Promise<Response>((_, reject) => { init.signal?.addEventListener("abort", () => { aborted = true; reject(new DOMException("timed out", "TimeoutError")); }); }));
+      expect(await silent.lists(20).like([["a", 10]])).toEqual({ ok: false, why: "server-away" }); expect(aborted).toBe(true);
+    });
+
+    it("nothing is sent with no token, nor while the token stands refused", async () => {
+      const s = likeServer(() => json(answer()));
+      expect(await s.lists().like([["a", 10]])).toEqual({ ok: false, why: "not-connected" });
+      await fakeBrowser.storage.local.set({ [SYNC_TOKEN]: TOKEN, [SYNC_STATE]: { fanId: 9, heardSeq: 0, pushedAt: 0, syncedAt: 1, error: "refused", refusedIn: "s1" } });
+      expect(await s.lists().like([["a", 10]])).toEqual({ ok: false, why: "not-connected" });
+      expect(s.calls).toEqual([]);
+    });
+
+    it("where Like this asks: the server for the connected fan, the browser's own walk for anyone else", async () => {
+      const s = likeServer(() => json(answer())); const refused = vi.fn(async () => undefined);
+      expect(await likeSource(null, refused)(9, [["a", 10]])).toBeNull();
+      expect(await likeSource(s.lists(), refused)(9, [["a", 10]])).toBeNull();          // no token
+      await connect(4);
+      expect(await likeSource(s.lists(), refused)(9, [["a", 10]])).toBeNull();          // another fan's token
+      expect(s.calls).toEqual([]);
+      await connect(9);
+      expect(await likeSource(s.lists(), refused)(9, [["a", 10]], [5])).toEqual({ ok: true, data: answer() });
+      expect(refused).not.toHaveBeenCalled();
+    });
+
+    it("a refused token is handed to the sync, and an answer that lands after a disconnect is dropped", async () => {
+      await connect(); const refused = vi.fn(async () => undefined);
+      expect(await likeSource(likeServer(() => json({ error: "key" }, 401)).lists(), refused)(9, [["a", 10]])).toEqual({ ok: false, why: "not-connected" });
+      expect(refused).toHaveBeenCalledTimes(1);
+      const gone = likeServer(async () => { await fakeBrowser.storage.local.remove([SYNC_TOKEN, SYNC_STATE]); return json(answer()); });
+      expect(await likeSource(gone.lists(), refused)(9, [["a", 10]])).toEqual({ ok: false, why: "not-connected" });
+      expect(refused).toHaveBeenCalledTimes(1);
     });
   });
 

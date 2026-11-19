@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { addSynced, markHeard, readHeard } from "../feed/heardStore";
-import { SYNC_STATE, SYNC_TOKEN, heardBody, statusLine, type SyncState } from "./client";
+import { SYNC_STATE, SYNC_TOKEN, heardBody, likeBody, statusLine, type SyncState } from "./client";
 import { Sync } from "./heard";
 
 const SERVER = "https://server.test";
@@ -232,6 +232,31 @@ describe("006: sync", () => {
     expect(() => heardBody(0, [["https://bandcamp.com/x", 1]])).toThrow();
     expect(() => heardBody(0, [["a1", 1.5]])).toThrow();
     expect(() => heardBody(-1, [])).toThrow();
+  });
+
+  it("020: the Like this body is seeds and buyers and nothing else, within its limits", () => {
+    expect(likeBody([["a", 10], ["t", 7]])).toBe('{"seeds":[["a",10],["t",7]]}');
+    expect(likeBody([["a", 10]], [5, 6])).toBe('{"seeds":[["a",10]],"buyers":[5,6]}');
+    // Whatever rides along in memory stays there: the body is built field by field (AC-10: never a title, never an address).
+    expect(likeBody([Object.assign(["a", 10] as ["a", number], { title: "SECRET", url: "https://x.example" })])).toBe('{"seeds":[["a",10]]}');
+    const seeds = (n: number) => Array.from({ length: n }, (_, i): ["a", number] => ["a", i + 1]);
+    const fans = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
+    expect(() => likeBody(seeds(20), fans(200))).not.toThrow();
+    expect(() => likeBody([])).toThrow(); expect(() => likeBody(seeds(21))).toThrow();
+    expect(() => likeBody(seeds(1), fans(201))).toThrow(); expect(() => likeBody(seeds(1), [])).toThrow();
+    for (const bad of [["x", 1], ["a", 1.5], ["a", 0], ["a", -1], ["a", "1"], ["a", 1, 2], ["a"]]) expect(() => likeBody([bad as never]), JSON.stringify(bad)).toThrow();
+    for (const bad of [1.5, 0, -3, "7", null]) expect(() => likeBody(seeds(1), [bad as never]), String(bad)).toThrow();
+  });
+
+  it("020: a refusal another caller met is written by the sync alone: quiet for this session, the cursors as they were", async () => {
+    const s = fakeServer(); const sync = make(s);
+    await sync.refused(); expect(await state()).toBeUndefined();          // not connected: nothing to mark
+    s.rows.push(["a50", 50_000]); await sync.connect(TOKEN);
+    await fakeBrowser.storage.local.set({ session: { id: "s1", startedAt: 1 } });
+    const before = (await state())!; expect(before.heardSeq).toBe(1);
+    await sync.refused();
+    expect(await state()).toEqual({ ...before, error: "refused", refusedIn: "s1" });
+    const n = s.calls.length; expect(await sync.run(9)).toBe("quiet"); expect(s.calls.length).toBe(n);
   });
 
   describe("slice D: Not for me and the listen log", () => {

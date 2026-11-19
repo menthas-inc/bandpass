@@ -62,6 +62,14 @@ export class Sync {
     await clearLists();   // the list and scene scores kept from the server were this token's
   }
 
+  /** 020: another caller of the server (Like this) met a refused token. The standing is written here and nowhere else: quiet for this browser session, every cursor as it was (AC-10). */
+  async refused(): Promise<void> {
+    const got = await browser.storage.local.get([SYNC_STATE, "session"]);
+    const st = SyncStateSchema.safeParse(got[SYNC_STATE]);
+    const session = String((got.session as { id?: unknown } | undefined)?.id ?? "-").slice(0, 80);
+    if (st.success && !(st.data.error === "refused" && st.data.refusedIn === session)) await this.save({ ...st.data, error: "refused", refusedIn: session });
+  }
+
   /** One sync, never two at once. `pageFanId`: the fan logged in on the page that asked, when a page did. */
   run(pageFanId?: number): Promise<Outcome> {
     // A page that asks while a sync is in flight gets no second sync, but its account is still checked once that one ends.

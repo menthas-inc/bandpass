@@ -3,7 +3,7 @@ import { fakeBrowser } from "wxt/testing/fake-browser";
 import { SCHEDULER } from "../scheduler/config";
 import { DEFAULT_SELECTION, getSelection, isDefaultSelection, onSelectionChanged, setSelection } from "./selectionStore";
 import { appendWalk, readWalk, toWalked, type WalkedStory } from "./walkStore";
-import { allCollectors, getCollectors, getCollectorsMany, putCollectors, unionCollectors } from "./collectorsStore";
+import { allCollectors, getCollectors, getCollectorsMany, putCollectors, putCollectorsPage, unionCollectors } from "./collectorsStore";
 import { markAllSeen, markSeen, readSeen, replaceSeen } from "./seenStore";
 import type { Story } from "../host/stories";
 
@@ -70,6 +70,16 @@ describe("walk store (AC-6, AC-18)", () => {
 });
 
 describe("collectors store (AC-12)", () => {
+  it("020: a one-page read never replaces a longer list already kept; a list as long or longer, or one for an item with none, is kept", async () => {
+    const now = 5_000_000;
+    await putCollectors("a40", { fanIds: [1, 2, 3], total: 900, complete: false }, now);
+    await putCollectorsPage("a40", { fanIds: [7, 8], total: 2, complete: false }, now + 1, 4);
+    expect((await getCollectors("a40", now + 2))!.fanIds).toEqual([1, 2, 3]);
+    await putCollectorsPage("a40", { fanIds: [7, 8, 9], total: 3, complete: true }, now + 3, 4);
+    expect(await getCollectors("a40", now + 4)).toMatchObject({ fanIds: [7, 8, 9], bandId: 4 });
+    await putCollectorsPage("a41", { fanIds: [5], total: 1, complete: true }, now);
+    expect((await getCollectors("a41", now + 1))!.fanIds).toEqual([5]);
+  });
   it("keeps the item's band with its list when given, and reads it back (009)", async () => {
     await putCollectors("a7", { fanIds: [1], total: 1, complete: true }, 1_000, 4242);
     expect((await getCollectors("a7", 1_000))?.bandId).toBe(4242);

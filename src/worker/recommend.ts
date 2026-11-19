@@ -10,9 +10,11 @@ import { getRelease, releaseFacets } from "../feed/releaseCache";
 import { readWalk } from "../feed/walkStore";
 import { allBands } from "../recommend/bandStore";
 import { GraphStore, type ListenRow } from "../recommend/graphStore";
-import { LocalNote, clearLists, listNote } from "../sync/lists";
+import { LocalNote, clearLists, listNote, type LikeAnswer, type Liked } from "../sync/lists";
+import { MAX_LIKE_BUYERS, ORIGIN, type SeedId } from "../sync/client";
+import { variety } from "../recommend/model";
 import { seedHeard } from "../feed/heardStore";
-import { LIKE_LISTS, noteEngaged, readLikes, seedId, writeDiag } from "../recommend/stores";
+import { LIKE_LISTS, noteEngaged, readLikes, seedId, writeDiag, type LikeRecord } from "../recommend/stores";
 import { MODEL_VERSION, noteBuild, noteImpressions } from "../recommend/metrics";
 import { setRecommend } from "../storage/settings";
 import { SCHEDULER } from "../scheduler/config";
@@ -20,7 +22,7 @@ import type { FeedToWorker, GenerateResultMessage, GenerateSettings, LikeSeed, S
 import * as z from "zod/mini";
 import { RESEARCH_SERVICE } from "./research";
 
-export interface HubDeps { /** 015: Local's list for this fan: the laptop's (GET /api/recs) by default, the Bandpass server's for a connected fan (006, src/sync/lists.ts). */ fetchLocal?(fanId: number): Promise<unknown>; store(): Promise<GraphStore>; toOffscreen(m: WorkerToOffscreen): Promise<void>; broadcastFeeds(m: WorkerToFeed): void; broadcastPopups?(m: WorkerToPopup): void; now(): number; budgetBytes?: number; /** The byte sweep runs every this many fan writes (25). */ sweepEvery?: number }
+export interface HubDeps { /** 020: Like this asked of the Bandpass server for the connected fan (src/sync/lists.ts likeSource); null when the sync is not connected as this fan, and 019's walk runs. */ likeServer?(fanId: number, seeds: SeedId[], buyers?: number[]): Promise<Liked | null>; /** 015: Local's list for this fan: the laptop's (GET /api/recs) by default, the Bandpass server's for a connected fan (006, src/sync/lists.ts). */ fetchLocal?(fanId: number): Promise<unknown>; store(): Promise<GraphStore>; toOffscreen(m: WorkerToOffscreen): Promise<void>; broadcastFeeds(m: WorkerToFeed): void; broadcastPopups?(m: WorkerToPopup): void; now(): number; budgetBytes?: number; /** The byte sweep runs every this many fan writes (25). */ sweepEvery?: number }
 interface PortOut { postMessage(m: unknown): void }
 export type TrackEvent = { kind: "tick"; key: string; position: number; origin?: string } | { kind: "seen"; key: string; fanId?: number; origin?: string } | { kind: "ended"; key: string };
 
@@ -31,6 +33,8 @@ const LIKE = (fanId: number) => `recommend:like:${fanId}`;
 type LikeRelease = { key: string; score: number; fans: number; bandId?: number; trackBuyers?: Array<[number, number]> };
 const NEGATIVES = (fanId: number) => `recommend:negatives:${fanId}`;
 const WEEK = 7 * 86_400_000;
+/** 020 AC-11: of the server's 500, what the device keeps (019's 200). */
+const LIKE_KEPT = 200;
 /** 015: the laptop's recommendations as the service sends them (ml/local/recs.py predict): ids, a score and short reasons. */
 const LocalRecsSchema = z.object({ items: z.array(z.object({ album_id: z.number().check(z.int(), z.positive()), band_id: z.nullable(z.optional(z.number().check(z.int(), z.positive()))), score: z.number(), reasons: z.array(z.string().check(z.maxLength(120))).check(z.maxLength(5)),
   /** 021: the server's list carries the album's own words; a card draws them when the graph has never seen the album. Text, drawn as text. */
@@ -43,7 +47,7 @@ function debug(message: string): void { if (import.meta.env.DEV) console.debug(`
 export class RecommendHub {
   private chain: Promise<unknown> = Promise.resolve();
   /** One build at a time, tagged (019): a Recs Build or a Like, each answering on its own channel. */
-  private pending: { kind: "generate"; fanId: number; settings: GenerateSettings ; /** 010: the snapshot's band and label counts, for the record. */ bands?: number; labels?: number } | { kind: "like"; fanId: number; like: LikeSeed } | null = null;
+  private pending: { kind: "generate"; fanId: number; settings: GenerateSettings ; /** 010: the snapshot's band and label counts, for the record. */ bands?: number; labels?: number } | { kind: "like"; fanId: number; like: LikeSeed; /** 020: Use this browser instead, said on the record. */ source?: "browser" } | null = null;
   // The listen log's in-flight play: key, last position, and whether it crossed the seen mark.
   private playing: { key: string; position: number; seen: boolean; /** 012 */ origin?: string } | null = null;
   private writes = 0;
@@ -59,7 +63,7 @@ export class RecommendHub {
       case "graphWrite": this.run(() => this.write(m)); return true;
       case "graphRead": this.run(() => this.read(port, m)); return true;
       case "generate": this.run(() => this.generate(m.fanId, m.settings, m.followedBands).catch((e) => { this.pending = null; this.d.broadcastFeeds({ type: "generateState", state: "failed", reason: `worker: ${(e as Error).name}` }); })); return true;
-      case "like": this.run(() => this.like(m.fanId, m.like).catch((e) => { if (this.pending?.kind === "like") this.pending = null; this.d.broadcastFeeds({ type: "likeState", state: "failed", reason: `worker: ${(e as Error).name}` }); })); return true;
+      case "like": this.run(() => this.like(m).catch((e) => { if (this.pending?.kind === "like") this.pending = null; this.d.broadcastFeeds({ type: "likeState", state: "failed", reason: `worker: ${(e as Error).name}` }); })); return true;
       case "cancelLike": this.run(async () => { if (this.pending?.kind !== "like") return; this.pending = null; await this.d.toOffscreen({ type: "model", command: "cancel" }); this.d.broadcastFeeds({ type: "likeState", state: "cancelled" }); }); return true;
       case "cancelGenerate": this.run(async () => { if (this.pending?.kind === "like") return; this.pending = null; await this.d.toOffscreen({ type: "model", command: "cancel" }); this.d.broadcastFeeds({ type: "generateState", state: "cancelled" }); }); return true;
       case "forget": this.run(() => this.forget()); return true;
@@ -229,10 +233,13 @@ export class RecommendHub {
     } finally { this.words = new Map(); }   // another list never borrows these
   }
   /** 019: Find similar. The tab resolved the link and read what it needed; the snapshot is the Build's, unchanged (the tech-lead review). */
-  private async like(fanId: number, like: LikeSeed): Promise<void> {
+  private async like(m: Extract<FeedToWorker, { type: "like" }>): Promise<void> {
+    // 020 AC-12: the server's list for a connected fan, and nothing of 019's then (no model, no pending build, AC-19).
+    if (m.source !== "browser" && this.d.likeServer && m.seeds?.length && (await this.likeFromServer(m, this.d.likeServer))) return;
+    const { fanId, like } = m;
     if (this.pending?.kind === "generate") { this.d.broadcastFeeds({ type: "likeState", state: "refused", reason: "build-running" }); return; }
     const snapshot = await this.snapshot(fanId);
-    this.pending = { kind: "like", fanId, like };
+    this.pending = { kind: "like", fanId, like, ...(m.source ? { source: m.source } : {}) };
     this.d.broadcastFeeds({ type: "likeState", state: "running" });
     await this.d.toOffscreen({ type: "model", command: "like", snapshot, like, now: this.d.now() });
   }
@@ -248,9 +255,54 @@ export class RecommendHub {
       const item = await itemOf(e);
       return item ? { ...e, item } : e;
     }));
-    const record = { v: 1 as const, builtAt: this.d.now(), seed: p.like, graph, releases };
-    try { await browser.storage.local.set({ [LIKE(p.fanId)]: [record, ...(await readLikes(p.fanId)).filter((r) => seedId(r.seed) !== seedId(p.like))].slice(0, LIKE_LISTS) }); } catch (e) { debug(`like write failed: ${(e as Error).name}`); }
+    await this.keepLike(p.fanId, { v: 1 as const, builtAt: this.d.now(), seed: p.like, ...(p.source ? { source: p.source } : {}), graph, releases });
+  }
+  /** The kept record, one per seed, newest first: the same for the browser's list and the server's (020). */
+  private async keepLike(fanId: number, record: LikeRecord): Promise<void> {
+    try { await browser.storage.local.set({ [LIKE(fanId)]: [record, ...(await readLikes(fanId)).filter((r) => seedId(r.seed) !== seedId(record.seed))].slice(0, LIKE_LISTS) }); } catch (e) { debug(`like write failed: ${(e as Error).name}`); }
     this.d.broadcastFeeds({ type: "likeState", state: "done" });
+  }
+  /** 020: a thin first answer, held until the page has read the buyer list and asks again (AC-9). Memory only (BP-8): lost with the worker, and the page's own timer then says the server did not answer. */
+  private held: { fanId: number; seed: string; answer: LikeAnswer } | null = null;
+  /**
+   * 020: the server's list. False when the sync is not connected as this fan: 019's walk then runs as it is. Every failure is a
+   * code for the page's own sentences (AC-14), never the server's words. A `like` carrying `buyers` is the second and last ask of
+   * a thin seed: its list, or the first answer's when it has none, did not come, or the buyer list could not be read.
+   */
+  private async likeFromServer(m: Extract<FeedToWorker, { type: "like" }>, ask: NonNullable<HubDeps["likeServer"]>): Promise<boolean> {
+    const say = (state: "running" | "done" | "failed", reason?: string) => this.d.broadcastFeeds({ type: "likeState", state, ...(reason ? { reason } : {}) });
+    const id = seedId(m.like);
+    const held = this.held?.fanId === m.fanId && this.held.seed === id ? this.held.answer : null;
+    this.held = null;
+    const last = m.buyers !== undefined; const buyers = (m.buyers ?? []).filter((b) => b > 0).slice(0, MAX_LIKE_BUYERS);
+    let answer = held;
+    if (!(last && !buyers.length && held)) {
+      say("running");
+      const r = await ask(m.fanId, m.seeds!.map((k): SeedId => [k[0] as "a" | "t", Number(k.slice(1))]), buyers.length ? buyers : undefined);
+      if (r === null) return false;
+      if (r.ok) { if (r.data.items.length || !held) answer = r.data; }
+      else if (!held?.items.length) { say("failed", r.why); return true; }
+    }
+    if (!answer) return false;
+    if (answer.thin && !last) { this.held = { fanId: m.fanId, seed: id, answer }; say("running", "thin"); return true; }
+    if (!answer.items.length) { say("failed", "empty"); return true; }
+    const releases = await this.cut(m.fanId, m.like, answer);
+    // AC-11: nothing left once the person's own and hidden are out: said, and the previous list stays.
+    if (!releases.length) { say("failed", "all-yours"); return true; }
+    await this.keepLike(m.fanId, { v: 1 as const, builtAt: this.d.now(), seed: m.like, source: "server", nightAt: answer.built_at * 1000, ...(ORIGIN.test(answer.version) ? { version: answer.version } : {}), graph: { fans: answer.looked, items: releases.length }, releases });
+    return true;
+  }
+  /** 020 AC-11, in this order: the seed's own band or label out (AC-8); what the person owns and hid out; three a band and three a label a page; 200 kept. Each entry's card fields are the answer's own: no store read. */
+  private async cut(fanId: number, like: LikeSeed, a: LikeAnswer): Promise<LikeRecord["releases"]> {
+    const c = await readCollection(fanId, this.d.now());
+    const out = new Set([...(c?.owned ?? []), ...(await this.negatives(fanId)).items]);
+    const own = (i: LikeAnswer["items"][number]) => (like.kind === "band" ? i.band === like.bandId : like.kind === "label" ? i.label === like.bandId || i.band === like.bandId : false);
+    // A release with no band cannot be asked of Bandcamp, so its card could neither load nor play: left out.
+    const kept = a.items.filter((i) => i.band && !own(i) && !out.has(`${i.type}${i.id}`)).map((i) => ({ score: i.score, band: i.band!, label: i.label ?? 0, i })).sort((x, y) => y.score - x.score);
+    return variety(kept, LIKE_KEPT).map(({ i }) => ({
+      key: `${i.type}${i.id}`, score: i.score, neighbours: i.k ?? 0, shared: 0, bandId: i.band!, reason: i.k ? { form: "bought" as const, fans: i.k, of: a.looked } : { form: "bought" as const },
+      item: { type: i.type, id: i.id, bandId: i.band!, artId: i.art ?? 0, title: i.title.slice(0, 200), artist: (i.artist ?? "").slice(0, 200), supporters: i.fans, ...(i.released !== undefined ? { releasedAt: i.released * 1000 } : {}) },
+    }));
   }
   /** A card's catalogue fields: the graph's item store, else the feed's release cache, the walk store, a buyer list's band (shared by the Recs result and the Like list, 019). */
   private async catalogue(fanId: number, list: ReadonlyArray<{ key: string; via?: string }>) {

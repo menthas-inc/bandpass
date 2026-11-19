@@ -45,6 +45,7 @@ import { GraphClient } from "../recommend/client";
 import { buildPassDeps, collectProgress, onCollectProgress } from "../recommend/collect";
 import { lookupSeed } from "../host/search";
 import { readForSeed } from "../recommend/likeRead";
+import { connectedAs } from "../sync/client";
 import { withLease } from "../scheduler/lease";
 import { setFanFollowed, fetchFanPage } from "../host/fan";
 import { setWishlisted as setWishlistedItem } from "../host/wishlist";
@@ -407,7 +408,11 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
           fanId, report: o.report, underLease: (fn) => withLease(likeHolder, fn),
           // The stored summary only: the read never fetches outside the scheduler (as the pass).
           owned: async () => { const c = await readCollection(fanId, Date.now()).catch(() => null); return new Set([...(c?.owned ?? []), ...(c?.wishlisted ?? [])]); },
-        }),
+          // 020: a track's album from the release cache alone, never a call.
+          albumOf: async (key) => (await getRelease(key).catch(() => null))?.albumId || null,
+        }, o.upTo),
+        // 020: the sync's standing, read without the token (src/sync/client.ts); false in a build with no server.
+        connected: () => connectedAs(fanId),
       },
       announce: (text) => { recAnnounce = { text, at: Date.now() }; rail?.refresh(); },
       onRailChange: () => { rail?.refresh(); receipt?.refresh(); },

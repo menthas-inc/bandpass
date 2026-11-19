@@ -19,7 +19,8 @@ import type { WishlistItem } from "../host/wishlist";
 import { artUrl, type GenerateSettings, type LikeSeed, type WorkerToFeed } from "../messages";
 import { parseSeedLink, type SeedHit, type SeedLink } from "../host/search";
 import { likeHash, likeHref, readLikeLink } from "../host/likeLink";
-import type { LikeReadResult } from "./likeRead";
+import type { LikeReadResult, LikeReadUpTo } from "./likeRead";
+import { listNote } from "../sync/lists";
 import type { AddResult } from "../player/cartFlow";
 import { playsCard, type PlayingCard } from "../player/run";
 import { SCHEDULER } from "../scheduler/config";
@@ -40,7 +41,18 @@ const LIKE_COPY = {
   empty: "Not enough fans who bought this are in Bandpass's data yet.", allHidden: "Everything similar is already yours or hidden.", nothing: "Paste a link to find music like it.",
   recsRunning: "A Recs build is running.", likeRunning: "Finding similar in Like this.", failed: "Finding similar failed. The previous list is kept.", lookupFailed: "Could not look it up. Try again.",
   band: "Band limit reached for today · built from what Bandpass has", slow: (ms: number) => `Bandcamp asked Bandpass to slow down · resumes in ${Math.max(1, Math.ceil(ms / 60_000))} min`,
+  /** 020 (feature-spec AC-14, AC-17, AC-18, States). */
+  thin: "This one is new to Bandpass. Reading who bought it…", buyersChanged: "Bandcamp's buyer list changed; Like this cannot read who bought this until Bandpass is updated.", bandCap: "Band limit reached for today",
+  useBrowser: "Use this browser instead", usingBrowser: "Using this browser's own data.", builtHere: "Built here, not on the server.", fromBrowser: " · from this browser",
 };
+/** 020 AC-14: the worker's codes, each a sentence of ours (never the server's words); `true` where the browser's own walk is another way. */
+const LIKE_CODES: Record<string, readonly [string, boolean]> = {
+  "server-away": ["The server did not answer.", true], "not-connected": ["This device is no longer connected. Check Sync on the options page.", true],
+  "too-many": ["Too many requests just now. Try again in a minute.", true], "no-data": ["No data yet. The server builds it overnight.", true],
+  busy: ["A Find similar is already running.", false], empty: [LIKE_COPY.empty, false], "all-yours": [LIKE_COPY.allHidden, false],
+};
+/** 020: how long this tab waits for the worker's word on a server ask (the ask itself gives up at five seconds). */
+const SERVER_WAIT_MS = 20_000;
 const seedLine = (s: LikeSeed): string => (s.kind === "release" ? `Like ${s.title} by ${s.artist}` : `Like ${s.title}`);
 const likeReason = (s: LikeSeed, n: number): string => `Bought by ${n > 0 ? `${n.toLocaleString()} ${n === 1 ? "fan" : "fans"}` : "fans"} who bought ${s.kind === "release" ? "" : "from "}${s.title}`;
 /** The receipt above "Fan Activity" while the tab is active, in the Feed tab's own mount and frame, with the moss edge (the person's copy, 2026-09-10 night). */
@@ -82,9 +94,10 @@ export interface RecommendDeps {
   wishlist(item: WishlistItem, on: boolean): Promise<Result<true>>;
   follow(target: FanFollowTarget, on: boolean): Promise<Result<FanFollowOutcome>>;
   client: { generate(fanId: number, s: GenerateSettings, followedBands?: number[]): void; cancel(): void; onState(cb: (s: GenerateState) => void): () => void; read(kind: "counts"): Promise<{ counts?: { fans: number; items: number; bands?: number } } | null>; openOptions(): void;
-    /** 019 */ like?(fanId: number, like: LikeSeed): void; cancelLike?(): void; onLikeState?(cb: (s: LikeState) => void): () => void };
+    /** 019; 020: the keys to ask the server by, a thin seed's buyers, or Use this browser instead. */ like?(fanId: number, like: LikeSeed, o?: { seeds?: string[]; buyers?: number[]; source?: "browser" }): void; cancelLike?(): void; onLikeState?(cb: (s: LikeState) => void): () => void };
   /** 019: Like this's lookup (`src/host/search.ts`) and seed read (`likeRead.ts`); without them the tab is not drawn. */
-  like?: { lookup(link: SeedLink): Promise<Result<SeedHit | null>>; read(seed: LikeSeed, o: { signal: AbortSignal; report(done: number, of: number): void }): Promise<LikeReadResult> };
+  like?: { lookup(link: SeedLink): Promise<Result<SeedHit | null>>; read(seed: LikeSeed, o: { signal: AbortSignal; report(done: number, of: number): void; /** 020: stop at the keys to ask by, or at the buyers of a thin seed. */ upTo?: LikeReadUpTo }): Promise<LikeReadResult>;
+    /** 020 AC-12: whether this device asks the server (the sync is connected as this fan); absent or false, 019 as it is. */ connected?(): Promise<boolean> };
   announce(text: string): void;
   /** The rail re-renders (its tabs, controls and footer come from `rail()`). */
   onRailChange(): void;
@@ -146,7 +159,7 @@ export const whatOptions = (dev: boolean): Array<{ value: GenerateSettings["what
   [{ value: "albums", label: "Albums" }, { value: "labels", label: "Labels" }, { value: "fans", label: "Fans" }, ...(dev ? [{ value: "local" as const, label: "Local" }] : [])];
 /** How many cards at the top of a list ask for their details ahead of the queue. */
 const FIRST_CARDS = 3;
-export function reasonText(r: { form: "band" | "label"; name: string; fans: number } | { form: "walk"; fans: number } | { form: "tags"; items: number } | { form: "local"; text: string }): string {
+export function reasonText(r: { form: "band" | "label"; name: string; fans: number } | { form: "walk"; fans: number } | { form: "tags"; items: number } | { form: "local"; text: string } | { form: "bought"; fans?: number; of?: number }): string {
   const n = (x: number) => x.toLocaleString();
   const fans = (x: number) => `${n(x)} ${x === 1 ? "fan" : "fans"} like you`;
   // In the band and label forms the fans bought from the band, not this release, and the line says so (UX review 2026-09-14); the walk form's fans bought this one.
@@ -156,6 +169,8 @@ export function reasonText(r: { form: "band" | "label"; name: string; fans: numb
     case "walk": return fans(r.fans);
     case "tags": return `shares tags with ${n(r.items)} of yours`;
     case "local": return r.text;
+    // 020 AC-18: k of the n buyers the server looked at; no number for a list walked from supplied buyers.
+    case "bought": return r.fans && r.of ? `${n(r.fans)} of ${n(r.of)} fans who bought it also bought this` : "Fans who bought it also bought this";
   }
 }
 export function reasonFor(neighbours: number, shared: number): string { return `${neighbours} ${neighbours === 1 ? "fan who owns" : "fans who own"} ${shared} of yours`; }
@@ -188,6 +203,9 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   let likeBusy: "lookup" | "read" | "build" | null = null; let readCtl: AbortController | null = null; let readProgress: { done: number; of: number } | null = null;
   /** The seed being found, for the seed line before its list lands; a failure's status reads as one; each press a run, so a Reset or a later press makes an older continuation stop (review 2026-11-10). */
   let pendingSeed: LikeSeed | null = null; let likeError = false; let likeRun = 0; let likeTimer: ReturnType<typeof setTimeout> | null = null;
+  /** 020: this device asks the server (read at load and at each press); the press in flight did; the keys it asked by; the seed Use this browser instead is offered for;
+      why a thin seed's buyer list could not be read; the last press found the server away (the kept list's line says so). */
+  let serverOn = false; let via: "server" | null = null; let serverSeeds: string[] = []; let offer: LikeSeed | null = null; let thinNote: string | null = null; let serverAway = false;
   let negatives: { items: string[]; fans: number[] } = { items: [], fans: [] };
   let seen: Seen = {};
   let wishlisted = new Set<string>(); let owned = new Set<string>();
@@ -277,7 +295,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   };
   const cards = (): StoryCard[] => visibleReleases().map((r) => cardOf(r.key, r.item!, r));
   /** 012: the source the release cards came from, as the record says. */
-  const releaseOrigin = (): string => (likeActive() ? `like@${MODEL_VERSION}` : ownNewList() ? NEW_TO_ME_ORIGIN : originOf(record?.settings.what ?? "albums"));
+  const releaseOrigin = (): string => (likeActive() ? (likeRecord?.source === "server" && likeRecord.version) || `like@${MODEL_VERSION}` : ownNewList() ? NEW_TO_ME_ORIGIN : originOf(record?.settings.what ?? "albums"));
   const clearPending = () => { if (!pendingPlay) return; clearTimeout(pendingPlay.timer); pendingPlay = null; };
   const markPending = (key: string) => { clearPending(); pendingPlay = { key, timer: setTimeout(() => { pendingPlay = null; render(); }, 3_000) }; };
   /** Whether a card reads Pause: the pending one while a press waits on the player, else what the view plays. */
@@ -349,7 +367,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     } : { loading: asked.has(r.key) && !failed, note: failed ? "Tracks could not load" : i.source === "band" && !asked.has(r.key) ? "Tracks and price load when played" : asked.has(r.key) ? undefined : asked.size >= 120 ? "Tracks load when played" : undefined };
     return {
       kind: "release", id: r.key, title: card.title || "Loading the details", artist: card.artist, artUrl: i.artId ? artUrl(i.artId, 5) ?? null : rel?.artId ? artUrl(rel.artId, 5) ?? null : null, itemUrl: rel?.pageUrl ?? d.releaseUrl?.(r.key) ?? null, artistUrl: rel?.pageUrl ? bandUrl(rel.pageUrl) ?? null : null,
-      reason: likeActive() && likeRecord ? likeReason(likeRecord.seed, r.neighbours) : r.reason ? reasonText(r.reason) : reasonFor(r.neighbours, r.shared), story: r.reason?.form === "tags" || (r.reason && r.reason.form !== "walk" && r.reason.form !== "local" && r.reason.fans === 0) ? "taste" as const : "fans" as const, ...(supporters ? { supporters } : {}),
+      reason: likeActive() && likeRecord && r.reason?.form !== "bought" ? likeReason(likeRecord.seed, r.neighbours) : r.reason ? reasonText(r.reason) : reasonFor(r.neighbours, r.shared), story: r.reason?.form === "tags" || (r.reason && r.reason.form !== "walk" && r.reason.form !== "local" && r.reason.fans === 0) ? "taste" as const : "fans" as const, ...(supporters ? { supporters } : {}),
       ...(thumbs ? { thumbs } : {}), ...(tags ? { tags } : {}), ...(track ? { track } : {}), ...(rel?.bandImageId ? { avatarUrl: avatarUrl(rel.bandImageId) ?? null } : {}), ...(follow ? { follow } : {}), askPrice: !(settings?.buyAtMinimum ?? true) && !rel?.setPrice,
       playing: isPlaying(r.key), paused, heard: d.heard?.(r.key) ?? false, wishlisted: wishlisted.has(r.key), wishlistBusy: wishBusy.has(r.key),
       likeHref: likeHref(d.doc, { key: r.key, bandId: i.bandId, title: card.title, artist: card.artist }) ?? undefined,
@@ -530,7 +548,8 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     if (likeActive()) {
       // The hub never stores an empty list (an empty walk keeps the previous one and says so in the status), so an empty page means hidden.
       // While a first search runs the page says what it does, with Cancel, where the person is looking (019 live pass).
-      const searching = !likeRecord && likeBusy ? { text: likeStatus ?? LIKE_COPY.lookingUp, ...(likeBusy !== "lookup" ? { action: { label: "Cancel", onPress: () => cancelLike() } } : {}) } : null;
+      // 020 AC-17: the column says what the status line says; a seed already known (More like this) has nothing to look up.
+      const searching = !likeRecord && likeBusy ? { text: likeStatus ?? (pendingSeed ? LIKE_COPY.building : LIKE_COPY.lookingUp), ...(likeBusy !== "lookup" ? { action: { label: "Cancel", onPress: () => cancelLike() } } : {}) } : null;
       const empty = searching ?? (!likeRecord ? { text: LIKE_COPY.nothing } : all.length === 0 ? { text: LIKE_COPY.allHidden } : undefined);
       return { cards: show.map((it) => (it.kind === "release" ? releaseCard(it.r) : fanCard(it.f))), more: show.length < all.length, loading: false, ...(empty ? { empty } : {}), onMore, width: HOST_STORY_COLUMN_WIDTH, accent: LIKE };
     }
@@ -599,25 +618,66 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   /** The settings differ from the ones the feed was built with (or there is no feed); the slice reports it, nothing gates on it. */
   const dirty = () => !record || record.settings.what !== panelSettings.what || record.settings.taste !== panelSettings.taste || record.settings.seed !== panelSettings.seed;
   /** Build feed is always live (the person, 2026-09-10 night): every press rebuilds on the graph as it is now, with a fresh held-out sample, and the feed starts again from the first twenty. */
-  const build = () => { if (genState === "running") return; if (likeBusy) { announce(LIKE_COPY.likeRunning); return; } page = 1; d.client.generate(d.fanId, panelSettings, d.followedBands?.()); };
+  const build = () => { if (genState === "running") return; if (likeBusy && via !== "server") { announce(LIKE_COPY.likeRunning); return; } page = 1; d.client.generate(d.fanId, panelSettings, d.followedBands?.()); };
   /** No feed yet, or one older than half an hour: the tab builds on its own when opened (2026-09-10 evening). */
   const stale = () => !record || now() - record.generatedAt > 30 * 60_000;
   // Leaving the Like tab ends its read: nothing on screen owns it there (host-page review); what was read still builds.
   const setUi = (patch: Partial<RecsUi>) => { if (patch.tab && patch.tab !== "like") readCtl?.abort(); ui = { ...ui, ...patch }; void writeUi(d.fanId, ui).catch(() => undefined); page = 1; render(); askReleases(); void loadReleases(); };
   // ---- 019: Like this ----
-  const setLike = (status: string | null, error = false) => { likeStatus = status; likeError = error; if (status) announce(status); render(); };
+  const setLike = (status: string | null, error = false, quiet = false) => { likeStatus = status; likeError = error; if (status && !quiet) announce(status); render(); };
+  /** A press is over, however it ended. */
+  const endLike = () => { clearLikeTimer(); likeBusy = null; pendingSeed = null; via = null; readCtl = null; readProgress = null; };
   const clearLikeTimer = () => { if (likeTimer) { clearTimeout(likeTimer); likeTimer = null; } };
   /** The worker's answer never came (its port died with no reset): the tab is freed after five minutes, as Build feed is. */
   const watchLike = () => { clearLikeTimer(); likeTimer = setTimeout(() => { likeTimer = null; if (likeBusy !== "build") return; likeBusy = null; pendingSeed = null; setLike(LIKE_COPY.failed, true); }, 5 * 60_000); };
+  /** 020: the worker's word on a server ask never came (it restarted, and held nothing): the server's own sentence, by this tab's clock. */
+  const watchServer = () => { clearLikeTimer(); likeTimer = setTimeout(() => { likeTimer = null; if (via !== "server" || likeBusy !== "build") return; offer = pendingSeed; serverAway = true; endLike(); setLike(LIKE_CODES["server-away"]![0], true); }, SERVER_WAIT_MS); };
+  /** 020: a connected device. The seed's keys (one discography call at most), then the worker asks the server; no buyer list and no fan page is read. */
+  const askServer = async (seed: LikeSeed, current: () => boolean) => {
+    via = "server"; likeBusy = "read"; readProgress = null; const ctl = new AbortController(); readCtl = ctl; setLike(LIKE_COPY.building);
+    const res = await d.like!.read(seed, { signal: ctl.signal, report: () => undefined, upTo: "keys" });
+    if (!current()) return;
+    if (!res.keys?.length) {
+      endLike();
+      const line = res.stopped === "rate-limited" ? LIKE_COPY.slow(res.waitMs ?? 30 * 60_000) : res.stopped === "band-cap" ? LIKE_COPY.bandCap : res.stopped === "done" ? LIKE_COPY.empty : res.stopped === "cancelled" ? null : LIKE_COPY.lookupFailed;
+      setLike(line, line !== null); return;
+    }
+    readCtl = null; serverSeeds = res.keys; likeBusy = "build"; page = 1; watchServer(); render();
+    d.client.like?.(d.fanId, seed, { seeds: res.keys });
+  };
+  /** 020 AC-9: the server knows the seed too little. The first page of its buyer list (three lists for an artist or label, none already kept), then one more ask with the ids; no fan page. */
+  const readThin = async (seed: LikeSeed) => {
+    const run = likeRun; const current = () => run === likeRun && !stopped && likeOn();
+    clearLikeTimer(); likeBusy = "read"; const ctl = new AbortController(); readCtl = ctl; setLike(LIKE_COPY.thin);
+    const res = await d.like!.read(seed, { signal: ctl.signal, report: () => undefined, upTo: "buyers" }).catch((): LikeReadResult => ({ stopped: "network", calls: 0 }));
+    if (!current()) return;
+    // A backoff, the band cap or a list of another shape: said in its own words, and the ask still goes, with no buyers (AC-17).
+    thinNote = res.stopped === "rate-limited" ? LIKE_COPY.slow(res.waitMs ?? 30 * 60_000) : res.stopped === "band-cap" ? LIKE_COPY.bandCap : res.stopped === "changed" ? LIKE_COPY.buyersChanged : null;
+    readCtl = null; likeBusy = "build"; watchServer();
+    d.client.like?.(d.fanId, seed, { seeds: serverSeeds, buyers: res.buyers ?? [] });
+    // The way back to "Finding similar…" is not announced: a press's first and last lines are.
+    setLike(thinNote ?? LIKE_COPY.building, false, thinNote === null);
+  };
+  /** 020 AC-14: the browser's own walk for the seed the server could not answer for, over the graph as it stands: no read, no count, no Cancel. */
+  const useBrowser = () => {
+    const seed = offer; if (!seed || likeBusy) return;
+    if (genState === "running") { setLike(LIKE_COPY.recsRunning, true); return; }
+    offer = null; serverAway = false; pendingSeed = seed; likeBusy = "build"; page = 1; watchLike();
+    d.client.like?.(d.fanId, seed, { source: "browser" });
+    setLike(LIKE_COPY.usingBrowser);
+  };
   /** Find similar: parse on the device, one search call, the read when the graph barely knows the seed, then the worker's walk. */
   /** `given` (2026-11-17): a seed from a More like this link, already known, so no search. */
   const findSimilar = async (given?: LikeSeed) => {
     if (likeBusy || !d.like) return;
-    if (genState === "running") { setLike(LIKE_COPY.recsRunning, true); return; }
+    // 020 AC-19: only the browser's own walk shares the model with a Recs build.
+    if (genState === "running" && !serverOn) { setLike(LIKE_COPY.recsRunning, true); return; }
     const link = given ? null : parseSeedLink(likeDraft);
     if (!given && !link) { setLike(LIKE_COPY.notSeed, true); return; }
     const run = ++likeRun; const current = () => run === likeRun && !stopped && likeOn();
-    if (link) { likeBusy = "lookup"; setLike(LIKE_COPY.lookingUp); }
+    offer = null; serverAway = false; thinNote = null;
+    likeBusy = "lookup";
+    if (link) setLike(LIKE_COPY.lookingUp); else { pendingSeed = given!; render(); }
     try {
       let seed: LikeSeed;
       if (given) seed = given;
@@ -629,6 +689,11 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
         seed = { kind: r.value.kind, key: r.value.key, bandId: r.value.bandId, title: r.value.title, artist: r.value.artist };
       }
       pendingSeed = seed;
+      // 020 AC-12: connecting or disconnecting takes effect here, at the press.
+      serverOn = Boolean(await d.like.connected?.().catch(() => false));
+      if (!current()) return;
+      if (serverOn) { await askServer(seed, current); return; }
+      if (genState === "running") { endLike(); setLike(LIKE_COPY.recsRunning, true); return; }
       // The status says "reading" only once the read has a plan: a warm seed goes straight to the build (UX review).
       likeBusy = "read"; readProgress = null; const ctl = new AbortController(); readCtl = ctl; render();
       const res = await d.like.read(seed, { signal: ctl.signal, report: (done, of) => { if (!current()) return; readProgress = { done, of }; likeStatus = `${LIKE_COPY.reading} · ${done} of ${of}`; likeError = false; render(); } });
@@ -640,20 +705,27 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
       likeBusy = "build"; page = 1; watchLike();
       d.client.like?.(d.fanId, seed);
       setLike(note ?? LIKE_COPY.building);
-    } catch (e) { debug(`like failed: ${(e as Error).name}`); if (!current()) return; likeBusy = null; readCtl = null; pendingSeed = null; setLike(LIKE_COPY.failed, true); }
+    } catch (e) { debug(`like failed: ${(e as Error).name}`); if (!current()) return; endLike(); setLike(LIKE_COPY.failed, true); }
   };
+  /** 020 AC-18: where and when the list on screen was built: the button's list says so; the server's says its night once that is over three days old, or when the server did not answer a later press (006's words). */
+  const likeNote = (): string | null => (!likeRecord ? null : likeRecord.source === "browser" ? LIKE_COPY.builtHere : likeRecord.source === "server" && likeRecord.nightAt ? listNote({ built_at: likeRecord.nightAt, ...(serverAway ? { from_cache: true } : {}) }, now()) : null);
   const likeSlice = (): LikeControlsProps => ({
     draft: likeDraft, onDraft: (t) => { likeDraft = t.slice(0, 400); if (!likeBusy) { likeStatus = null; likeError = false; } d.onRailChange(); }, onSubmit: () => { void findSimilar(); }, status: likeStatus, tone: likeError ? "error" : null,
+    ...(offer && !likeBusy && likeStatus ? { action: { label: LIKE_COPY.useBrowser, onPress: useBrowser } } : {}), note: likeNote(),
     hiddenCount: negatives.items.length, onClearHidden: () => { void clearNegatives(d.fanId).then(async () => { negatives = await readNegatives(d.fanId); render(); }); },
   });
   /** Reset ends whatever runs: the read, or the worker's build (the code review); an older continuation sees its run is over. */
   const resetLike = () => {
-    likeRun++; readCtl?.abort(); readCtl = null; readProgress = null; if (likeBusy === "build") d.client.cancelLike?.(); clearLikeTimer(); likeBusy = null; pendingSeed = null; likeDraft = ""; likeStatus = null; likeError = false; page = 1;
+    likeRun++; readCtl?.abort(); if (likeBusy === "build" && via !== "server") d.client.cancelLike?.(); endLike(); offer = null; serverAway = false; thinNote = null; likeDraft = ""; likeStatus = null; likeError = false; page = 1;
     if (likeKey) void clearLike(d.fanId, likeKey).catch(() => undefined);
     likeKey = null; likeRecord = null; setHash(""); render();
   };
   /** Cancel while reading builds from what was read (AC-12); while the worker builds, it stops the build. */
-  const cancelLike = () => { if (readCtl) readCtl.abort(); else if (likeBusy === "build") d.client.cancelLike?.(); };
+  const cancelLike = () => {
+    // 020: an ask of the server cannot be recalled; this tab stops waiting for it, and whatever lands is kept without moving the tab.
+    if (via === "server") { likeRun++; readCtl?.abort(); endLike(); setLike(null); return; }
+    if (readCtl) readCtl.abort(); else if (likeBusy === "build") d.client.cancelLike?.();
+  };
 
   const rail = (): RailSlice => {
     const active = recsActive();
@@ -664,8 +736,8 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
       return {
         tabs, recsActive: true, recs: null, like: likeSlice(), accent: LIKE,
         // While a search runs the line above the list names it, with the read's count; then the seed line of the list drawn.
-        receipt: pendingSeed ? { message: `Finding music like ${pendingSeed.title}${readProgress ? ` · ${readProgress.done} of ${readProgress.of}` : ""}`, accent: LIKE } : likeRecord ? { message: seedLine(likeRecord.seed), accent: LIKE } : null,
-        applyLabel: "Find similar", applyDisabled: !likeDraft.trim() || likeBusy !== null || genState === "running",
+        receipt: pendingSeed ? { message: `Finding music like ${pendingSeed.title}${readProgress ? ` · ${readProgress.done} of ${readProgress.of}` : ""}`, accent: LIKE } : likeRecord ? { message: `${seedLine(likeRecord.seed)}${likeRecord.source === "browser" ? LIKE_COPY.fromBrowser : ""}`, accent: LIKE } : null,
+        applyLabel: "Find similar", applyDisabled: !likeDraft.trim() || likeBusy !== null || (genState === "running" && !serverOn),
         ...(undo ? { undo: { label: undo.label, onUndo: () => { void undo?.run(); } } } : {}),
         ...(likeBusy === "read" && readProgress ? { scanning: { label: LIKE_COPY.reading, done: readProgress.done, of: readProgress.of } } : likeBusy === "build" ? { scanning: { label: "Finding similar", done: 0, of: 1 } } : {}),
         onApply: () => { if (settled(footers.like)) void findSimilar(); }, onCancel: () => { if (settled(footers.like)) cancelLike(); }, onReset: resetLike,
@@ -685,7 +757,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
       accent: active ? RECS : null,
       receipt: active ? { message: RECEIPT, accent: RECS } : null,
       applyLabel: active ? "Build feed" : "Rebuild feed",
-      applyDisabled: active && likeBusy !== null,
+      applyDisabled: active && likeBusy !== null && via !== "server",
       ...(active && undo ? { undo: { label: undo.label, onUndo: () => { void undo?.run(); } } } : {}),
       ...(active && genState === "running" ? { scanning: { label: "Building", done: progress?.done ?? 0, of: progress?.of ?? 1 } } : {}),
       onApply: () => { if (settled(footers.recs)) build(); }, onCancel: () => { if (settled(footers.recs)) d.client.cancel(); }, onReset: () => { panelSettings = DEFAULT_SETTINGS; setUi({ unheard: false, purchasable: false, albumsOnly: false, newToMe: false }); },
@@ -719,11 +791,22 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   cleanups.push(onResultChanged(d.fanId, () => { void reload(); }));
   if (d.like) cleanups.push(onLikeChanged(d.fanId, () => { void reload(); }));
   if (d.client.onLikeState) cleanups.push(d.client.onLikeState((s) => {
-    if (s.state === "running") { likeBusy = "build"; watchLike(); if (!likeStatus || likeStatus.startsWith(LIKE_COPY.reading) || likeStatus === LIKE_COPY.lookingUp) likeStatus = LIKE_COPY.building; render(); return; }
-    const mine = pendingSeed; clearLikeTimer(); likeBusy = null; pendingSeed = null;
+    if (s.state === "running") {
+      // 020: the server knows the seed too little; only the tab that asked reads its buyer list, once.
+      if (s.reason === "thin") { if (via === "server" && pendingSeed && likeBusy === "build") void readThin(pendingSeed); return; }
+      if (likeBusy === "read" && via === "server") return;
+      likeBusy = "build"; if (via === "server") watchServer(); else watchLike(); if (!likeStatus || likeStatus.startsWith(LIKE_COPY.reading) || likeStatus === LIKE_COPY.lookingUp) likeStatus = LIKE_COPY.building; render(); return;
+    }
+    const mine = pendingSeed; const note = thinNote; endLike(); thinNote = null;
+    const code = s.state === "failed" && s.reason ? LIKE_CODES[s.reason] : undefined;
+    if (code) {
+      // The browser's own walk is offered to the tab that asked; a buyer list that could not be read is the truer line when nothing came of the ask.
+      offer = code[1] ? mine : null; serverAway = s.reason === "server-away";
+      setLike(s.reason === "empty" && note ? note : code[0], true); return;
+    }
     // Another tab's list lands too: only the tab that searched moves to it.
-    if (s.state === "done") { likeStatus = null; likeError = false; if (mine) { likeKey = seedId(mine); setHash(likeHash(mine)); page = 1; announce("Found similar music"); } void reload(); return; }
-    setLike(s.state === "refused" ? LIKE_COPY.recsRunning : s.state === "failed" ? (s.reason === "empty" ? LIKE_COPY.empty : LIKE_COPY.failed) : null, s.state !== "cancelled");
+    if (s.state === "done") { likeStatus = null; likeError = false; offer = null; serverAway = false; if (mine) { likeKey = seedId(mine); setHash(likeHash(mine)); page = 1; announce("Found similar music"); } void reload(); return; }
+    setLike(s.state === "refused" ? LIKE_COPY.recsRunning : s.state === "failed" ? LIKE_COPY.failed : null, s.state !== "cancelled");
   }));
   cleanups.push(d.client.onState((s) => {
     genState = s.state; progress = s.progress;
@@ -764,6 +847,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   void getSettings().then(async (s) => {
     settings = s; ui = await readUi(d.fanId); if (!on() || (ui.tab === "like" && !d.like)) ui = { ...ui, tab: "feed" };
     try { seen = await d.seen(); } catch { /* none */ }
+    serverOn = Boolean(await d.like?.connected?.().catch(() => false));
     try { const { collection } = await import("../feed/collectionCache"); const c = await collection(d.fanId); if (c) { wishlisted = new Set(c.wishlisted); owned = new Set(c.owned); ownBands = new Set(Object.values(c.bandIds ?? {})); for (const id of c.following) following.set(id, { on: true, busy: false }); } } catch { /* none */ }
     await reload();
     refreshDriver(); if (recsActive()) { refreshStatus(); readCounts(); }

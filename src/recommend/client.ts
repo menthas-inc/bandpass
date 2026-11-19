@@ -53,7 +53,7 @@ export class GraphClient {
   generate(fanId: number, settings: GenerateSettings, followedBands?: number[]): void { this.send({ type: "generate", fanId, settings, ...(followedBands?.length ? { followedBands } : {}) }); }
   cancel(): void { this.send({ type: "cancelGenerate" }); }
   /** 019: Find similar, once the tab resolved the link and read what it needed. */
-  like(fanId: number, like: LikeSeed): void { this.send({ type: "like", fanId, like }); }
+  like(fanId: number, like: LikeSeed, o: { seeds?: string[]; buyers?: number[]; source?: "browser" } = {}): void { this.send({ type: "like", fanId, like, ...o }); }
   cancelLike(): void { this.send({ type: "cancelLike" }); }
   onLikeState(cb: (s: LikeState) => void): () => void { this.likeCbs.add(cb); return () => { this.likeCbs.delete(cb); }; }
   /** 014: the cards drawn, for the worker's impressions log. */
