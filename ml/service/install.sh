@@ -44,7 +44,7 @@ agent crawl 5 "$NODE" "$ML/crawler/server.mjs"
 # ring1 runs in the research image: it waits (and launchd retries a minute later) while Docker is not up.
 agent ring1 60 "$ML/bin/py" policies/ring1/run.py
 
-# The nightly recommendations (nightly.sh): 04:00 every day, not kept alive.
+# The nightly snapshot of crawl.db (nightly.sh; the build moved to the server, 2026-11-19): 04:00 every day, not kept alive.
 plist="$AGENTS/com.bandpass.nightly.plist"
 cat > "$plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
