@@ -249,7 +249,14 @@ Asked for by the person on 2026-11-19, the day the first server night finished. 
 
 **Still true from the sketch:** removing bodies does not shrink the file until it is compacted (30 to 75 minutes); the removal is a command the person runs by hand, which prints what goes and what stays and does nothing without `--yes` (AC-34).
 
-**Order when it is built:** E2 the cursor column with its backfill (after the person's yes), E3 the release download, the planner's new bootstrap rehearsed against the old one's frontier, E1 the restore drill, then E4 the removal command, tested on a copy and first run by the person on or after 2026-12-18.
+**Decided by the person, 2026-11-19:**
+
+- **The cursor column and its fill: yes, on a copy first.** Rehearsed on a snapshot copy and compared against the bodies, then run on the live `crawl.db` during one of the crawl's own pauses; the crawl service restarts once to use it.
+- **The planner keeps its own state file.** It already takes in new answers through the crawl service; what it learns goes into a small file of its own, seeded by one last full scan while the bodies exist, and it never reads a body again. The Mac's crawl does not come to depend on the server.
+- **The Mac's own night is retired entirely** once the server's night is trusted: no build, ranker or scenes on the Mac. Research fetches a release from the server by hand (E3). To settle when it is built: the night also takes the daily snapshot of `crawl.db`, which is the queue's only local backup; that step should outlive the rest unless the person says otherwise.
+- **The restore drill is driven in the browser** by the lead session, on Railway's dashboard, stopping for anything that needs the person's sign-in or confirmation. It must restore into an empty volume, never over the live one: a restore over the live volume would drop the marks, playlists and plays synced since the backup and leave the Mac's ledger ahead of the server.
+
+**Order when it is built:** E2 the cursor column with its backfill, rehearsed on a copy; the planner's state file, rehearsed against the old bootstrap's frontier; E3 the release download; E1 the restore drill; the Mac's night retired; then E4 the removal command, tested on a copy and first run by the person on or after 2026-12-18.
 
 ## Not verified
 
