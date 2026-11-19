@@ -29,7 +29,7 @@ Bandcamp's fan endpoints are undocumented. What is in the reference was observed
 
 ## The design system is checked in
 
-`.claude/skills/bandpass-design/` is the whole design system, mirrored from the Claude Design project **Bandpass Design System**: `styles.css` tokens (`--bp-*` ours, `--host-*` Bandcamp's measured values, `--mark-*` the injection convention), seven kit components with `.d.ts` prop contracts, the marker convention, the feed reference, the direction study, and `docs/IMPLEMENTATION.md`, which is the handoff. It loads as a project skill, so ask for Bandpass design guidance and it reads the real tokens rather than working from memory. `/sync-design` moves changes in both directions.
+`.claude/skills/bandpass-design/` is the whole design system, and its only home (the Claude Design project it was first mirrored from is being retired, 2026-11-19): `styles.css` tokens (`--bp-*` ours, `--host-*` Bandcamp's measured values, `--mark-*` the injection convention), seven kit components with `.d.ts` prop contracts, the marker convention, the feed reference, the direction study, and `docs/IMPLEMENTATION.md`, which is the handoff. It loads as a project skill, so ask for Bandpass design guidance and it reads the real tokens rather than working from memory. Change it here, with an entry in `design/decisions.md`; there is nothing to sync to.
 
 **Direction 1A was chosen: Bandpass stays in the margins and Bandcamp's 975 px block never moves.** `FilterRail` in the left gutter, `PlayerBar` fixed at the bottom with the queue and album drawers opening upward, `FeedReceipt` above the story list, `StoryBadge` and `TrackCount` chips on the art. `kit/overview.html` shows all of it on the real feed geometry.
 
@@ -71,7 +71,7 @@ Short list. Add to it when something costs real time.
 - Host page ground truth: `research/`
 - **The research dataset is irreplaceable: never delete, move, overwrite or clean it, and ask the person before any command that could.** `ml/data` is a symlink to `~/bandpass-research-data` (`crawl.db`, exports, snapshots: weeks of rate-limited crawling). A `git clean -x` here removes only the symlink; recreate it with `ln -s ~/bandpass-research-data ml/data`.
 - Design: `design/` and the design decision log `design/decisions.md`
-- Workflows: `/plan-feature`, `/implement`, `/tweak`, `/review`, `/usability-test`, `/capture-page`, `/sync-design`
+- Workflows: `/plan-feature`, `/implement`, `/tweak`, `/review`, `/usability-test`, `/capture-page`
 - Reviewer personas: `.claude/agents/`
 - Mechanical gates: `.claude/hooks/` (secrets, pre-commit tests and lint, extension guard)
 
