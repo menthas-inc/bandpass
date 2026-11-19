@@ -93,6 +93,8 @@ export class Uploader {
     return { ackedId, waiting: this.db.prepare("select count(*) n from responses where id > ?").get(ackedId).n,
       lastAckAt: this.ledger.prepare("select max(acked_at) at from uploaded").get().at, stopped: this.stopped };
   }
+  /** Whether less than a full batch waits. A read that fails (the crawl's writer mid-checkpoint) says yes: the rest is the retry. */
+  short() { try { return this.state().waiting < this.batchRows; } catch { return true; } }
   stop(why) { this.stopped = why; return { stopped: why }; }
   retry() { const retryMs = Math.min(RETRY_MS * 2 ** this.failures, RETRY_MAX_MS); this.failures++; return { retryMs }; }
 
@@ -109,7 +111,7 @@ export class Uploader {
     if (!rows.length) return { idle: true };
     // Who asked for each answer: the job that fetched it comes first (the dataset build reads its requester and priority,
     // ml/dataset/build.py), then every later job that reused it. shortcut: `jobs` has no index on response_id, so this is one
-    // scan of the table a batch (a few hundred batches in all, then one a minute); add the index if the first upload crawls.
+    // scan of the table a batch (a few hundred batches in all, then one every five minutes); add the index if the first upload crawls.
     const meta = new Map();
     for (const j of jobs) {
       if (!meta.has(j.rid)) meta.set(j.rid, { requesters: [], priority: j.priority });
@@ -144,12 +146,17 @@ export class Uploader {
     return this.stop(`the server refused answers ${span} (status ${res.status})`);
   }
 
-  /** Until the upload stops: a batch after a batch, a minute's rest when there is nothing new, the backoff when the server is away. */
-  async run({ sleep = (ms) => new Promise((r) => setTimeout(r, ms)), idleMs = 60_000 } = {}) {
+  /**
+   * Until the upload stops. Batch after batch only while a full one waits (catching up); otherwise one request every five
+   * minutes with whatever the crawl added, never a request an answer. The backoff when the server is away. Nothing is lost
+   * by the wait: the Mac holds every answer, and the ledger says which are confirmed.
+   */
+  async run({ sleep = (ms) => new Promise((r) => setTimeout(r, ms)), idleMs = 300_000 } = {}) {
     for (;;) {
       const r = await this.step();
       if (r.stopped) return;
-      if (r.retryMs) await sleep(r.retryMs); else if (r.idle) await sleep(idleMs);
+      if (r.retryMs) await sleep(r.retryMs);
+      else if (r.idle || this.short()) await sleep(idleMs);
     }
   }
 }

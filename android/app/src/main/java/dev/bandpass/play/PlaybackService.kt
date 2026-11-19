@@ -155,6 +155,8 @@ class PlaybackService : MediaLibraryService() {
                     heardFor = ref.trackId
                     val at = System.currentTimeMillis()
                     db.play().heard(PlayRules.heardKeys(ref).map { Heard(it, at) })
+                    // 006: what was just heard goes up now, screen on or off, so another device hides it (at most one sync a minute).
+                    scope.launch { Bandpass.syncNow(this@PlaybackService) }
                 }
             }
         }
@@ -182,7 +184,10 @@ class PlaybackService : MediaLibraryService() {
         val ref = current.value ?: return
         val row = PlayRules.listen(ref, heardFor == ref.trackId, playedS, ended, System.currentTimeMillis()) ?: return
         heardFor = -1; playedS = 0
-        scope.launch { Bandpass.db(this@PlaybackService).play().run { listen(row); dropListens(row.at - LISTENS_KEPT_MS) } }
+        scope.launch {
+            Bandpass.db(this@PlaybackService).play().run { listen(row); dropListens(row.at - LISTENS_KEPT_MS) }
+            Bandpass.syncNow(this@PlaybackService)
+        }
     }
 
     private fun save(player: Player) {

@@ -222,7 +222,9 @@ private fun App() {
     // The player: a controller on the media service; position read twice a second while something is loaded.
     // Released with the screen: a controller left behind crashed the app when the service stopped (HeldTest).
     val controller by dev.bandpass.ui.rememberHeld(
-        { MediaController.Builder(context, SessionToken(context, ComponentName(context, PlaybackService::class.java))).buildAsync().await() },
+        // The app's context, not the screen's: Media3 unbinds a moment after release(), and a screen already destroyed by then
+        // has had its bindings taken away, which crashed the app ("Service not registered", seen live when it was started twice within a second).
+        { context.applicationContext.let { app -> MediaController.Builder(app, SessionToken(app, ComponentName(app, PlaybackService::class.java))).buildAsync().await() } },
         { it.release() },
     )
     var tick by remember { mutableStateOf(0) }
@@ -262,9 +264,10 @@ private fun App() {
         FeedSchedule.apply(context, p.background)
         if (System.currentTimeMillis() - p.refreshedAt > 5 * 60_000L) refresh(pressed = false)
         dev.bandpass.work.Backfill.start(context)
-        // 006: the app came to the front: the heard record, at most once a minute; a failure is a line on the admin screen.
-        Bandpass.syncNow(context)
     }
+    // 006: every time the app comes to the front, not only when it is first drawn (the live pass: a playlist made here waited
+    // for the next cold start). At most once a minute; a failure is a line on the admin screen.
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_START) { scope.launch { Bandpass.syncNow(context) } }
 
     // Play all's appending job: any other play replaces the queue, so it stops appending.
     var playAllJob by remember { mutableStateOf<Job?>(null) }

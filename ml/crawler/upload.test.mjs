@@ -283,3 +283,13 @@ test("the report says what waits, and that it cannot agree without the server", 
   await new Uploader({ db, ledger, post: s.post }).step();
   assert.equal(report({ db, ledger, server: { maxId: 3, count: 2 } }).ok, false);
 });
+
+test("while the crawl adds answers the uploader sends them in batches: a rest after a part batch, none while a full one waits", async () => {
+  const db = crawl(5); const s = fakeServer(); const sleeps = []; let last = 5;
+  const add = (n) => { for (let k = 0; k < n; k++) { last++; db.prepare("insert into responses(id, endpoint, key, params, fetched_at, status, ms, outcome, body) values (?,?,?,?,?,?,?,?,?)").run(last, "band_details", `k${last}`, "{}", 1, 200, 9, "ok", deflateSync("{}")); } };
+  const u = new Uploader({ db, ledger: ledgerOf(), post: s.post, batchRows: 4 });
+  // The crawl lands one answer during the first rest and nine during the second; the third rest ends the test.
+  await u.run({ sleep: async (ms) => { sleeps.push(ms); if (sleeps.length === 1) add(1); else if (sleeps.length === 2) add(9); else u.stop("the test is over"); } });
+  assert.deepEqual(s.posts, [[1, 2, 3, 4], [5, 6], [7, 8, 9, 10], [11, 12, 13, 14]]);   // never one request an answer
+  assert.deepEqual(sleeps, [300_000, 300_000, 300_000]);
+});
