@@ -118,7 +118,7 @@ A 401 is handed to the sync's own refusal (one method on the `Sync` class, which
 | 429 | "Too many requests just now. Try again in a minute." |
 | 409 | "A Find similar is already running." |
 | 404 | "No data yet. The server builds it overnight." |
-| An answer of another shape | Treated as no answer; a debug line with counts. |
+| An answer of another shape | Treated as no answer; a debug line with counts. One item of another shape is left out and the rest kept (items are checked one by one); no sound item at all is no answer. |
 | The night fails, or the index step fails | The old `index.db` stays; `built_at` ages and "Last built …" shows after three days. |
 | The index is replaced during a walk | The open handle keeps the old file until the walk ends; the next ask opens the new one. |
 | Bandcamp slows or changes the buyer list or search | 019's lines; a known seed still answers once resolved. |

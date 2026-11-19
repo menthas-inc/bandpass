@@ -157,6 +157,16 @@ describe("006: lists from the server", () => {
       expect(await likeServer(() => new Response("<html>", { status: 200 })).lists().like([["a", 10]])).toEqual({ ok: false, why: "server-away" });
     });
 
+    it("one item of another shape is left out and the rest of the list stands; a list with no sound item, or over 500, is no answer", async () => {
+      await connect();
+      const bad = [{ ...item, id: "9" }, { ...item, id: 11, title: "" }, { ...item, id: 12, band: -5 }, { ...item, id: 13, title: "x".repeat(301) }, "a string", null, { id: 14 }];
+      const mixed = likeServer(() => json(answer({ items: [item, ...bad, { ...item, id: 10 }] })));
+      expect(await mixed.lists().like([["a", 10]])).toEqual({ ok: true, data: answer({ items: [item, { ...item, id: 10 }] }) });   // in the server's order
+      expect(await likeServer(() => json(answer({ items: bad }))).lists().like([["a", 10]])).toEqual({ ok: false, why: "server-away" });
+      expect(await likeServer(() => json(answer({ items: [...Array.from({ length: 500 }, () => item), "one more"] }))).lists().like([["a", 10]])).toEqual({ ok: false, why: "server-away" });
+      expect(await likeServer(() => json(answer({ thin: true, items: [] }))).lists().like([["a", 10]])).toEqual({ ok: true, data: answer({ thin: true, items: [] }) });   // an empty list is an answer
+    });
+
     it("each refusal has its code, and five seconds of silence is the server away", async () => {
       await connect();
       const why = async (status: number) => { const r = await likeServer(() => json({ error: "x" }, status)).lists().like([["a", 10]]); return r.ok ? "ok" : r.why; };

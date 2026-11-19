@@ -10,12 +10,14 @@ import { SYNC_STATE, SYNC_TOKEN, SyncStateSchema, likeBody, type SeedId } from "
 export type LikeWhy = "server-away" | "not-connected" | "too-many" | "no-data" | "busy";
 const Whole = z.number().check(z.int(), z.minimum(0)); const Pos = z.number().check(z.int(), z.positive());
 const Text = z.string().check(z.maxLength(300));
-/** The server's answer, checked before any of it is used (020 AC-13). `k` is absent on a list walked from supplied buyers. */
+/** One release of the server's answer. `k` and `score` are absent on a set walk. */
+const LikeItemSchema = z.object({ type: z.union([z.literal("a"), z.literal("t")]), id: Pos, title: Text.check(z.minLength(1)), artist: z.optional(Text), band: z.optional(Pos), label: z.optional(Pos), art: z.optional(Pos), released: z.optional(z.number().check(z.int())), /** The lead track: an album's featured one, a single itself (the phone starts a row on it). */ track: z.optional(Pos), fans: Whole, /** Absent, with `k`, on a set walk. */ score: z.optional(z.number()), k: z.optional(Pos) });
+/** The server's answer, checked before any of it is used (020 AC-13). Its items are checked one by one (below), 500 at most. */
 const LikeAnswerSchema = z.object({
   built_at: Whole.check(z.maximum(4_102_444_800)), version: z.string().check(z.regex(/^like@[0-9.]{1,12}$/)), known: Whole, looked: Whole, thin: z.boolean(),
-  items: z.array(z.object({ type: z.union([z.literal("a"), z.literal("t")]), id: Pos, title: Text.check(z.minLength(1)), artist: z.optional(Text), band: z.optional(Pos), label: z.optional(Pos), art: z.optional(Pos), released: z.optional(z.number().check(z.int())), /** The lead track: an album's featured one, a single itself (the phone starts a row on it). */ track: z.optional(Pos), fans: Whole, /** Absent, with `k`, on a set walk. */ score: z.optional(z.number()), k: z.optional(Pos) })).check(z.maxLength(500)),
+  items: z.array(z.unknown()).check(z.maxLength(500)),
 });
-export type LikeAnswer = z.infer<typeof LikeAnswerSchema>;
+export type LikeAnswer = Omit<z.infer<typeof LikeAnswerSchema>, "items"> & { items: Array<z.infer<typeof LikeItemSchema>> };
 export type Liked = { ok: true; data: LikeAnswer } | { ok: false; why: LikeWhy };
 const LIKE_STATUS: Record<number, LikeWhy> = { 401: "not-connected", 404: "no-data", 409: "busy", 429: "too-many" };
 
@@ -50,9 +52,12 @@ export class ServerLists {
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: likeBody(seeds, buyers) });
       if (r.status !== 200) return { ok: false, why: LIKE_STATUS[r.status] ?? "server-away" };
       const p = LikeAnswerSchema.safeParse(await r.json());
-      // A list of another shape is no answer; the line that says so holds a count, never an id or a word of it (BP-6).
-      if (!p.success && import.meta.env.DEV) console.debug(`[bandpass] like: the server's answer was refused, ${p.error.issues.length} issues`);
-      return p.success ? { ok: true, data: p.data } : { ok: false, why: "server-away" };
+      // An item of another shape is left out and the rest stands (the person, 2026-11-19): one bad row must not cost the list.
+      // An answer of another shape, or a list with no sound item at all, is no answer. What is said holds counts, never an id or a word (BP-6).
+      const items = p.success ? p.data.items.flatMap((i) => { const one = LikeItemSchema.safeParse(i); return one.success ? [one.data] : []; }) : [];
+      const sound = p.success && (items.length > 0 || p.data.items.length === 0);
+      if (import.meta.env.DEV && (!sound || items.length < p.data.items.length)) console.debug(`[bandpass] like: ${p.success ? `${p.data.items.length - items.length} of ${p.data.items.length} items left out` : `the server's answer was refused, ${p.error.issues.length} issues`}`);
+      return sound ? { ok: true, data: { ...p.data, items } } : { ok: false, why: "server-away" };
     } catch { return { ok: false, why: "server-away" }; }
   }
   private async kept(key: string): Promise<Kept | undefined> {
