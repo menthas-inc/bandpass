@@ -50,6 +50,13 @@ class Settings(private val context: Context, private val box: TokenBox = Keystor
     val following: Flow<Set<Long>> = context.store.data.map { p -> p[followingKey].orEmpty().mapNotNull(String::toLongOrNull).toSet() }
     suspend fun following(ids: Set<Long>) = context.store.edit { it[followingKey] = ids.map(Long::toString).toSet() }
 
+    /** 021: the fan the Not for me set on this phone was made as (AC-15). It outlives a Disconnect, as the set does. */
+    private val negativesFanKey = longPreferencesKey("negativesFan")
+    val negativesFan: FanBox = object : FanBox() {
+        override suspend fun get(): Long? = context.store.data.first()[negativesFanKey]
+        override suspend fun set(fan: Long) { context.store.edit { it[negativesFanKey] = fan } }
+    }
+
     // 006: the sync's token, sealed by the box so this file never holds it as text, and the sync's standing. Kept together or not at all.
     private val syncToken = stringPreferencesKey("syncToken")
     private val syncState = stringPreferencesKey("syncState")

@@ -699,7 +699,7 @@ private fun App() {
                 val heardSync = remember { Bandpass.sync(context) }
                 val syncState by settings.sync.collectAsState(null)
                 var syncNote by remember { mutableStateOf<String?>(null) }
-                val waiting by produceState(0, syncState) { value = syncState?.let { db.play().heardSince(it.pushedAt - 1000).size } ?: 0 }
+                val waiting by produceState(0, syncState) { value = syncState?.let { db.play().heardSince(it.pushedAt - 1000).size + db.negatives().waiting() } ?: 0 }
                 AdminScreen(
                     sync = dev.bandpass.ui.SyncUi(
                         syncNote ?: dev.bandpass.sync.HeardSync.statusLine(syncState, waiting, System.currentTimeMillis()), connected = syncState != null,

@@ -21,6 +21,7 @@ object Bandpass {
     @Volatile private var pacer: Pacer? = null
     @Volatile private var hearts: Hearts? = null
     @Volatile private var sync: HeardSync? = null
+    @Volatile private var negatives: dev.bandpass.data.Negatives? = null
 
     fun db(context: Context) = Db.get(context)
     fun settings(context: Context) = Settings(context.applicationContext)
@@ -29,6 +30,11 @@ object Bandpass {
         pacer ?: Engine.get(context).let { engine ->
             Pacer(caller = engine, store = RoomPacingStore(db(context).pacing()), reload = { engine.reload() })
         }.also { pacer = it }
+    }
+
+    /** 021: Not for me, one store for the screens and the sync. */
+    fun negatives(context: Context): dev.bandpass.data.Negatives = negatives ?: synchronized(this) {
+        negatives ?: dev.bandpass.data.Negatives(db(context), settings(context).negativesFan).also { negatives = it }
     }
 
     fun hearts(context: Context): Hearts = hearts ?: synchronized(this) {
@@ -50,6 +56,7 @@ object Bandpass {
                 },
                 dev.bandpass.data.Playlists(db(app)),
                 { after -> db(app).play().listensSince(after) },
+                negatives = negatives(app),
             )
         }.also { sync = it }
     }

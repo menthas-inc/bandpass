@@ -199,7 +199,7 @@ class PlaylistSyncTest {
         assertEquals(Outcome.Ok, a.sync())
         assertEquals(listOf(1 to 1, 0 to 0), s.sent); assertEquals(1, s.plays.size); assertNull(a.store.state!!.error)
         s.listsDown = true; a.db.play().listen(Listen("t9", now, 4, "ended"))
-        assertEquals(Outcome.Unreachable, a.sync()); assertEquals(1, s.plays.size)        // the parts run in order: the plays wait for the next sync
+        assertEquals(Outcome.Unreachable, a.sync()); assertEquals(2, s.plays.size)        // 021: a part that fails holds back no part after it
     }
 
     @Test fun theBodiesAndTheAnswerAreTheSharedFixtures() {

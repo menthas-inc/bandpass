@@ -120,6 +120,32 @@ object Wire {
         )
     }
 
+    // ---- spec 021: Not for me. The body is since, add and remove and nothing else; the shapes are server/state.mjs's. ----
+    private val FAN = Regex("\\d{1,16}")
+    /** The server keeps 20,000 entries a fan; a set past that is not this server's answer. */
+    const val MAX_SET = 20_000
+
+    /** Whether the server would take the entry; one it would not is left out of a body, which would be refused whole. */
+    fun sendable(h: Hidden) = (h.kind == "item" && KEY.matches(h.id)) || (h.kind == "fan" && FAN.matches(h.id))
+
+    fun negativesBody(since: Long, add: List<Hidden>, remove: List<Hidden>): String = buildJsonObject {
+        put("since", since)
+        putJsonArray("add") { add.forEach { addJsonArray { add(it.kind); add(it.id) } } }
+        putJsonArray("remove") { remove.forEach { addJsonArray { add(it.kind); add(it.id) } } }
+    }.toString()
+
+    /** The server's answer: its version, and the whole set unless nothing changed. Null when any of it is of another shape. */
+    fun negativesPage(text: String): NegPage? = runCatching {
+        val o = Json.parseToJsonElement(text).jsonObject
+        val seq = number(o["seq"])?.takeIf { it >= 0 } ?: return null
+        val raw = o["set"] ?: return NegPage(seq, null)
+        val rows = (raw as? JsonArray)?.takeIf { it.size <= MAX_SET } ?: return null
+        NegPage(seq, rows.map { e ->
+            val pair = (e as? JsonArray)?.takeIf { it.size == 2 } ?: return null
+            Hidden(text(pair[0]) ?: return null, text(pair[1]) ?: return null).takeIf(::sendable) ?: return null
+        })
+    }.getOrNull()
+
     /** The plays answer: how many were new to the server. */
     fun stored(text: String): Long? = runCatching { whole(Json.parseToJsonElement(text).jsonObject["stored"]) }.getOrNull()
 
@@ -135,6 +161,8 @@ object Wire {
 
 data class HeardPage(val seq: Long, val add: List<Heard>, val more: Boolean)
 data class PlaylistPage(val seq: Long, val playlists: List<Playlist>, val tracks: List<PlaylistTrack>, val more: Boolean)
+/** [set]: the whole Not for me set, or null when the server's version is the one the phone holds. */
+data class NegPage(val seq: Long, val set: List<Hidden>?)
 
 sealed interface Answer<out T> {
     data class Ok<T>(val value: T) : Answer<T>
@@ -147,6 +175,8 @@ interface Server {
     suspend fun heard(token: String, since: Long, add: List<Heard>, now: Long): Answer<HeardPage>
     suspend fun playlists(token: String, since: Long, lists: List<Playlist>, tracks: List<PlaylistTrack>): Answer<PlaylistPage>
     suspend fun listens(token: String, rows: List<Listen>): Answer<Long>
+    /** Spec 021. A server that has no such call does not answer it. */
+    suspend fun negatives(token: String, since: Long, add: List<Hidden>, remove: List<Hidden>): Answer<NegPage> = Answer.Unreachable
 }
 
 /** The server over HTTPS. No cookie store is attached to these connections, and a redirect is not followed. */
@@ -155,6 +185,7 @@ class HttpServer(private val base: String) : Server {
     override suspend fun heard(token: String, since: Long, add: List<Heard>, now: Long) = call(token, "/sync/heard", Wire.heardBody(since, add)) { Wire.heardPage(it, now) }
     override suspend fun playlists(token: String, since: Long, lists: List<Playlist>, tracks: List<PlaylistTrack>) = call(token, "/sync/playlists", Wire.playlistsBody(since, lists, tracks)) { Wire.playlistPage(it) }
     override suspend fun listens(token: String, rows: List<Listen>) = call(token, "/sync/listens", Wire.listensBody(rows)) { Wire.stored(it) }
+    override suspend fun negatives(token: String, since: Long, add: List<Hidden>, remove: List<Hidden>) = call(token, "/sync/negatives", Wire.negativesBody(since, add, remove)) { Wire.negativesPage(it) }
 
     private suspend fun <T : Any> call(token: String, path: String, body: String?, read: (String) -> T?): Answer<T> = withContext(Dispatchers.IO) {
         try {
@@ -183,6 +214,8 @@ data class SyncState(
     val fanId: Long, val heardSeq: Long = 0, val pushedAt: Long = 0, val syncedAt: Long = 0, val error: String? = null,
     /** Slice D: the playlists' cursor and last push, and the newest play sent. Apart from the heard record's, so one failing costs the other nothing. */
     val listSeq: Long = 0, val listPushedAt: Long = 0, val listenAt: Long = 0,
+    /** Spec 021: the version of the Not for me set this phone holds, and whether the set here was made as another fan (it is then neither sent nor merged). */
+    val negSeq: Long = 0, val negOther: Boolean = false,
 ) {
     companion object { const val REFUSED = "refused"; const val OTHER = "other-account"; const val UNREACHABLE = "unreachable" }
 }
@@ -210,6 +243,20 @@ interface PlaylistPort {
     suspend fun merge(lists: List<Playlist>, tracks: List<PlaylistTrack>, startedAt: Long)
 }
 
+/** One entry of the Not for me set as it crosses the wire: kind (item or fan) and id (spec 021). */
+data class Hidden(val kind: String, val id: String)
+
+/** The Not for me set, as the sync needs it (data/Negatives). */
+interface NegativePort {
+    /** What waits to go up: hidden here and not yet sent, then restored or cleared here and not yet sent. */
+    suspend fun waiting(): Pair<List<Hidden>, List<Hidden>>
+    suspend fun pending(): Int
+    /** The server's whole set, after a request. */
+    suspend fun merge(set: List<Hidden>)
+    /** Whether the set here is this fan's (AC-15); an empty or unclaimed one becomes theirs. */
+    suspend fun belongsTo(fan: Long): Boolean
+}
+
 /** The plays this phone logged after a time, oldest first. */
 fun interface ListenPort { suspend fun since(afterMs: Long): List<Listen> }
 
@@ -217,7 +264,8 @@ enum class Outcome { None, Quiet, OtherAccount, Ok, Refused, Unreachable }
 
 class HeardSync(
     private val server: Server?, private val store: SyncStore, private val heard: HeardPort,
-    private val lists: PlaylistPort? = null, private val listens: ListenPort? = null, private val now: () -> Long = System::currentTimeMillis,
+    private val lists: PlaylistPort? = null, private val listens: ListenPort? = null, private val negatives: NegativePort? = null,
+    private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val lock = Mutex()
     /** A refused token is not tried again before the app next starts (AC-10): this object lives as long as the process. */
@@ -279,15 +327,40 @@ class HeardSync(
         if (pulled.isNotEmpty()) heard.add(pulled)
         var next = state.copy(heardSeq = seq, pushedAt = startedAt, syncedAt = now(), error = null)
         store.save(next)
-        // Slice D, after the heard record and apart from it: a failure here costs none of what is already saved.
-        for (part in listOf<suspend (SyncState) -> Answer<SyncState>>({ playlists(s, token, it, startedAt) }, { plays(s, token, it, startedAt) })) {
+        // After the heard record and apart from it, and from each other (spec 021): a part that fails costs none of what is
+        // saved and holds back no part after it. Only a refused token stops the run, since every part would be refused.
+        var failed = false
+        for (part in listOf<suspend (SyncState) -> Answer<SyncState>>({ hidden(s, token, it) }, { playlists(s, token, it, startedAt) }, { plays(s, token, it, startedAt) })) {
             when (val r = part(next)) {
                 is Answer.Ok -> { next = r.value; store.save(next) }
                 Answer.Refused -> { quiet = true; store.save(next.copy(error = SyncState.REFUSED)); return Outcome.Refused }
-                Answer.Unreachable -> { store.save(next.copy(error = SyncState.UNREACHABLE)); return Outcome.Unreachable }
+                Answer.Unreachable -> failed = true
             }
         }
-        return Outcome.Ok
+        if (failed) store.save(next.copy(error = SyncState.UNREACHABLE))
+        return if (failed) Outcome.Unreachable else Outcome.Ok
+    }
+
+    /**
+     * Not for me (spec 021 AC-11 to AC-15): what was hidden here and what was restored or cleared here go up, 5,000 entries a
+     * request (the server's limit), and the whole set comes back and is merged, until nothing waits. The store reads what waits
+     * off its own rows each round, so what the person does while a request is out goes up in the next one.
+     */
+    private suspend fun hidden(s: Server, token: String, state: SyncState): Answer<SyncState> {
+        val port = negatives ?: return Answer.Ok(state)
+        if (!port.belongsTo(state.fanId)) return Answer.Ok(state.copy(negOther = true))
+        var seq = state.negSeq
+        for (round in 0 until NEG_ROUNDS) {
+            val (adds, removes) = port.waiting().let { (a, r) -> a.filter(Wire::sendable) to r.filter(Wire::sendable) }
+            if (round > 0 && adds.isEmpty() && removes.isEmpty()) break
+            val add = adds.take(Wire.MAX_MARKS)
+            when (val r = s.negatives(token, seq, add, removes.take(Wire.MAX_MARKS - add.size))) {
+                is Answer.Ok -> { r.value.set?.let { port.merge(it) }; seq = r.value.seq }
+                Answer.Refused -> return Answer.Refused
+                Answer.Unreachable -> return Answer.Unreachable
+            }
+        }
+        return Answer.Ok(state.copy(negSeq = seq, negOther = false))
     }
 
     /**
@@ -342,6 +415,7 @@ class HeardSync(
         private const val DAY_MS = 86_400_000L
         private const val MAX_PULLED = 50_000
         private const val MAX_ROUNDS = 50   // a quarter of a million marks in one sync, past the server's ceiling for a fan
+        private const val NEG_ROUNDS = 10   // 20,000 adds and 20,000 removes, 5,000 a request, and two to spare
 
         /** The admin screen's one line, the extension's words (src/sync/client.ts statusLine). [waiting]: marks made here since the last push. */
         fun statusLine(state: SyncState?, waiting: Int, now: Long): String = when {
@@ -349,6 +423,7 @@ class HeardSync(
             state.error == SyncState.REFUSED -> "Not connected. That token no longer works."
             state.error == SyncState.OTHER -> "This token belongs to another Bandcamp account."
             state.error == SyncState.UNREACHABLE -> (if (waiting > 0) "$waiting change${if (waiting == 1) "" else "s"} waiting. " else "") + "Cannot reach the server."
+            state.negOther -> "This phone's Not for me list belongs to another Bandcamp account."
             state.syncedAt == 0L -> "First sync running"
             else -> {
                 val s = maxOf(0L, (now - state.syncedAt + 500) / 1000)
