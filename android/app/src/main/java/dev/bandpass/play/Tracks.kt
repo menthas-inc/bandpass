@@ -97,7 +97,8 @@ object Tracks {
         val mine = db.mine().flow().first()
         val facts = Facts(now / 1000, owned = mine.filter { it.owned }.map { it.key }.toSet(), heard = db.play().heardFlow().first().toSet(),
             followedFans = settings.following.first(), buyers = SlowOrder.known(db.cache().buyersFlow().first()),
-            releaseDates = if (selection.order == Order.Released) FeedModel.releaseDates(db.cache().releases()) else emptyMap())
+            releaseDates = if (selection.order == Order.Released) FeedModel.releaseDates(db.cache().releases()) else emptyMap(),
+            hidden = db.negatives().items().first().toSet())
         return FeedModel.view(db.feed().all().first(), db.feed().runs(), selection, facts).entries.filterIsInstance<FeedEntry.Row>().map { it.item }
     }
 }

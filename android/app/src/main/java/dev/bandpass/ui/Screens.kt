@@ -77,10 +77,21 @@ internal fun bottomRoom() = PaddingValues(bottom = WindowInsets.navigationBars.a
 data class HomeState(
     val feedAge: String, val unheard: Int, val covers: List<String?>,
     val owned: Int, val wished: Int, val following: Int = 0, val playlists: Int = 0,
+    /** Spec 021: the For you card, or null while the phone is not connected to the server. */
+    val forYou: ForYouCard? = null,
 )
 
+/**
+ * Spec 021 item 1: the server's nightly list on Home. [note]: the list's age or why there is none. [count]: how many albums
+ * are unheard, or the screen's own result line while a filter is on, since the button plays what the screen shows.
+ */
+data class ForYouCard(val note: String?, val count: String?, val covers: List<String?>, val canPlay: Boolean)
+
 @Composable
-fun HomeScreen(s: HomeState, onFeed: () -> Unit, onPlayFeed: () -> Unit, onAdmin: () -> Unit, onOwned: () -> Unit = {}, onWishlist: () -> Unit = {}, onFollowing: () -> Unit = {}, onSearch: () -> Unit = {}, onPlaylists: () -> Unit = {}) {
+fun HomeScreen(
+    s: HomeState, onFeed: () -> Unit, onPlayFeed: () -> Unit, onAdmin: () -> Unit, onOwned: () -> Unit = {}, onWishlist: () -> Unit = {}, onFollowing: () -> Unit = {}, onSearch: () -> Unit = {},
+    onPlaylists: () -> Unit = {}, onForYou: () -> Unit = {}, onPlayForYou: () -> Unit = {},
+) {
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = bottomRoom()) {
         item {
             Row(pad.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -95,21 +106,13 @@ fun HomeScreen(s: HomeState, onFeed: () -> Unit, onPlayFeed: () -> Unit, onAdmin
             }
         }
         item {
-            Column(pad.padding(top = 16.dp).fillMaxWidth().clip(rad("card")).background(Tide.surface1)
-                .clickable(role = Role.Button, onClick = onFeed).semantics { contentDescription = "Feed, ${s.feedAge}" }.padding(20.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Feed", style = t("sheetTitle"), modifier = Modifier.weight(1f).semantics { heading() })
-                    Text(s.feedAge.removePrefix("Updated "), style = t("secondary"), color = Tide.textMuted)
-                }
-                Text(if (s.unheard == 1) "1 unheard" else "${s.unheard} unheard", style = t("secondary"), color = Tide.textMuted)
-                Row(Modifier.padding(vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    s.covers.take(3).forEach { Art(it, "artGrid", 104.dp) }
-                }
-                Row(Modifier.clip(rad("pill")).background(Tide.accent).clickable(role = Role.Button, onClick = onPlayFeed)
-                    .defaultMinSize(minHeight = sz("minTouch")).padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(painterResource(R.drawable.ic_play), null, tint = Tide.onAccent, modifier = Modifier.size(18.dp))
-                    Text("Play the feed", style = t("body"), color = Tide.onAccent, modifier = Modifier.padding(start = 8.dp))
-                }
+            HubCard("Feed", "Feed, ${s.feedAge}", s.feedAge.removePrefix("Updated "), listOf(if (s.unheard == 1) "1 unheard" else "${s.unheard} unheard"), s.covers, "Play the feed", onFeed, onPlayFeed, pad.padding(top = 16.dp))
+        }
+        // Spec 021: the server's list under the feed, drawn the same way. With no list it holds the line that says why and nothing to press but itself.
+        s.forYou?.let { f ->
+            item {
+                val lines = listOfNotNull(f.note, f.count)
+                HubCard("For you", "For you" + lines.joinToString("") { ", $it" }, null, lines, f.covers, "Play For you".takeIf { f.canPlay }, onForYou, onPlayForYou, pad.padding(top = 12.dp))
             }
         }
         item {
@@ -126,6 +129,28 @@ fun HomeScreen(s: HomeState, onFeed: () -> Unit, onPlayFeed: () -> Unit, onAdmin
                 Text("Following", style = t("rowTitle"), modifier = Modifier.weight(1f))
                 Text("%,d".format(s.following), style = t("count"), color = Tide.textMuted)
             }
+        }
+    }
+}
+
+/** Home's card for a list to play (frame 01's feed card): its name, how old it is, a line or two, three covers and its Play. Without [play] it is the lines alone. */
+@Composable
+private fun HubCard(name: String, spoken: String, aside: String?, lines: List<String>, covers: List<String?>, play: String?, onOpen: () -> Unit, onPlay: () -> Unit, modifier: Modifier) {
+    Column(modifier.fillMaxWidth().clip(rad("card")).background(Tide.surface1)
+        .clickable(role = Role.Button, onClick = onOpen).semantics { contentDescription = spoken }.padding(20.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(name, style = t("sheetTitle"), modifier = Modifier.weight(1f).semantics { heading() })
+            aside?.let { Text(it, style = t("secondary"), color = Tide.textMuted) }
+        }
+        lines.forEach { Text(it, style = t("secondary"), color = Tide.textMuted) }
+        if (play == null) return@Column
+        Row(Modifier.padding(vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            covers.take(3).forEach { Art(it, "artGrid", 104.dp) }
+        }
+        Row(Modifier.clip(rad("pill")).background(Tide.accent).clickable(role = Role.Button, onClick = onPlay)
+            .defaultMinSize(minHeight = sz("minTouch")).padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ic_play), null, tint = Tide.onAccent, modifier = Modifier.size(18.dp))
+            Text(play, style = t("body"), color = Tide.onAccent, modifier = Modifier.padding(start = 8.dp))
         }
     }
 }

@@ -45,6 +45,13 @@ class Settings(private val context: Context, private val box: TokenBox = Keystor
 
     suspend fun refreshed(at: Long) = context.store.edit { it[refreshed] = at }
 
+    /** 021: the For you list's three filters, remembered across launches (AC-6). */
+    private val recSelectionKey = stringPreferencesKey("recSelection")
+    val recSelection: Flow<dev.bandpass.feed.RecSelection> = context.store.data.map { p ->
+        p[recSelectionKey]?.let { runCatching { json.decodeFromString(dev.bandpass.feed.RecSelection.serializer(), it) }.getOrNull() } ?: dev.bandpass.feed.RecSelection()
+    }
+    suspend fun recSelection(s: dev.bandpass.feed.RecSelection) = context.store.edit { it[recSelectionKey] = json.encodeToString(dev.bandpass.feed.RecSelection.serializer(), s) }
+
     /** The fans the person follows, from the collection summary: "K you follow" on the story line. */
     private val followingKey = stringSetPreferencesKey("following")
     val following: Flow<Set<Long>> = context.store.data.map { p -> p[followingKey].orEmpty().mapNotNull(String::toLongOrNull).toSet() }

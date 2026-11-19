@@ -5,6 +5,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import dev.bandpass.bandcamp.Release
@@ -233,6 +235,41 @@ class ScreensTest {
         compose.onNodeWithText("1,646").assertIsDisplayed()
         compose.onNodeWithContentDescription("Settings").performClick()
         assertTrue(admin)
+    }
+
+    /** 021 AC-1: the For you card under the Feed card: the note, the count line, Play For you; the note alone with no list; nothing when not connected. */
+    @Test fun homeShowsTheForYouCardOnlyWhileConnectedAndItsButtonOnlyWithAList() {
+        var card by mutableStateOf<ForYouCard?>(ForYouCard("Last built 12 Nov", "12 unheard", listOf(null, null, null), canPlay = true))
+        var opened = 0; var played = 0
+        compose.setContent { HomeScreen(HomeState("Updated 12 min ago", 14, emptyList(), owned = 1, wished = 2, forYou = card), {}, {}, {}, onForYou = { opened++ }, onPlayForYou = { played++ }) }
+        compose.onNodeWithText("For you").assertIsDisplayed(); compose.onNodeWithText("Last built 12 Nov").assertIsDisplayed(); compose.onNodeWithText("12 unheard").assertIsDisplayed()
+        compose.onNodeWithText("Play For you").performClick(); assertEquals(1, played)
+        compose.onNodeWithText("For you").performClick(); assertEquals(1, opened)
+        card = ForYouCard("47 of 200 albums", null, listOf(null), canPlay = true)
+        compose.onNodeWithText("47 of 200 albums").assertIsDisplayed()
+        card = ForYouCard("No list yet.", null, emptyList(), canPlay = false)
+        compose.onNodeWithText("No list yet.").assertIsDisplayed()
+        assertTrue(compose.onAllNodesWithText("Play For you").fetchSemanticsNodes().isEmpty())
+        card = null
+        compose.waitForIdle()
+        assertTrue(compose.onAllNodesWithText("For you").fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithText("Play the feed").assertIsDisplayed()
+    }
+
+    /** 021 AC-13: the feed's sheet carries the Hidden line too, last in its Filters, and its Clear asks the same question. */
+    @Test fun theFeedsSheetHasTheHiddenLineAndClearAsksFirst() {
+        var cleared = 0
+        compose.setContent {
+            val view = FeedModel.view(feedItems, emptyList(), Selection(), Facts(0))
+            FeedScreen(FeedState(view, "Updated 3 min ago", Status.Ready, Selection(), hidden = 3), heart = {}, playing = null, starting = null, onBack = {}, onRefresh = {},
+                onSelect = {}, onRebuild = {}, onStop = {}, onOpen = {}, onPlay = {}, onLoad = {}, onClearHidden = { cleared++ })
+        }
+        compose.onNodeWithContentDescription("Filters").performClick()
+        compose.onNodeWithText("Hidden 3").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Clear").performClick()
+        compose.onNodeWithText("Clear all 3 hidden releases and fans? This clears them on every device.").assertIsDisplayed()
+        assertEquals(0, cleared)
+        compose.onAllNodesWithText("Clear").onLast().performClick(); assertEquals(1, cleared)
     }
 
     @Test fun adminResetsAndLogsOutAndSaysWhenPaused() {

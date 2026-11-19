@@ -26,6 +26,16 @@ class FeedOrdersTest {
     private val facts = Facts(nowSeconds = now)
     private fun keys(r: Ranked) = r.items.map { it.key }
 
+    /** 021 AC-10: Not for me leaves the feed: an item in the set, and a track whose album is, are gone from the rows, the total and every count. */
+    @Test fun whatIsInNotForMeIsLeftOutOfTheRowsTheTotalAndTheCounts() {
+        val r = Ranking.rank(items, Selection(range = Range.All), facts.copy(hidden = setOf("a2", "t9")))
+        assertEquals(listOf("t1", "a4"), keys(r))                     // a2 is hidden, and t3 is a track of album 2
+        assertEquals(2, r.total); assertEquals(Counts(unheard = 2, releases = 0, notOwned = 2, purchasable = 2, albums = 1), r.counts)
+        assertEquals(listOf(5L, 7L), r.fans.map { it.id })            // Who bought counts only what is left
+        assertTrue(Ranking.hides(items[2], setOf("a2"))); assertTrue(!Ranking.hides(items[0], setOf("a2")))
+        assertEquals(4, Ranking.rank(items, Selection(range = Range.All), facts).total)
+    }
+
     @Test fun newestKeepsTheFeedsOrderAndReversedIsOldestFirst() {
         assertEquals(listOf("t1", "a2", "t3", "a4"), keys(Ranking.rank(items, Selection(), facts)))
         assertEquals(listOf("a4", "t3", "a2", "t1"), keys(Ranking.rank(items, Selection(reversed = true), facts)))

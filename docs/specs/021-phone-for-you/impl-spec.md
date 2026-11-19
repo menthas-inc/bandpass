@@ -157,9 +157,10 @@ None added. `INTERNET` is held; `POST_NOTIFICATIONS` is already asked for by `st
 
 ### The pieces 020 reuses
 
-- `feed/Recs.kt`: `data class RecRow(albumId, bandId, title, artist, artId, trackId, reason, isNew)` with `key = "a$albumId"` and `drawable`; `Recs.view(rows, selection, facts): RecView` (rows shown, shown and total, the three counts). `facts`: owned and wished keys, the hidden set, heard, the playing key, the bands owned or wished from, the bands followed.
-- `ui/Recs.kt`: `RecList(heading: String, note: String?, view: RecView, …callbacks, onHide: ((RecRow) -> Unit)?)`. With `onHide` null the rows do not swipe and offer no Not for me action. The For you screen is `RecList` with its heading, the note and the sheet; a second source passes its own rows, heading and note.
-- The row is `ui/Feed.kt`'s `FeedRowView`, made internal and cut over a small row type (key, title, artist, art id, the line's text and avatars, heard) in place of `FeedEntry.Row`, with its semantics merged so named actions attach. The feed maps its entries to it; no generics.
+- `data/Db.kt`: `RecRow(rank, albumId, bandId, title, artist, artId, trackId, reason, isNew)`, the Room row and the row every list hands over (as built: one type, with its place in the list), with `key = "a$albumId"` and `drawable`.
+- `feed/Recs.kt`: `Recs.view(rows, selection: RecSelection, facts: RecFacts): RecView` (the rows shown, `total`, `drawable`, the three counts, and which empty state applies) and `Recs.standing(state, drawable, now): RecStanding` (the note, whether there is a list to draw, Retry, loading).
+- `ui/Recs.kt`: `RecList(RecsState(heading, standing, view, selection, hidden), heart, playing, starting, …callbacks, onHide: (suspend (RecRow) -> Boolean)?, onClearHidden)`. With `onHide` null the rows do not swipe and offer no Not for me action; it answers whether the row was hidden, and a refused hide puts the row back. The For you screen is `RecList` with its heading and standing; a second source passes its own rows, heading and a `RecStanding` of its own.
+- The row is `ui/Feed.kt`'s `ListRow` over `RowView` (key, title, artist, art id, the line's text and avatars, heard, album), which `FeedRowView` now maps a feed entry to; no generics. Named actions sit on the row's own clickable node; the feed passes none, so its semantics are as they were. `Chip`, `SheetHead`, `SwitchRow`, `SmallAction` and the new `HiddenLine` are internal to the package.
 
 ### Wire
 

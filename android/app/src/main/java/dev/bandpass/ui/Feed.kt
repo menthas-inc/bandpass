@@ -48,6 +48,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -73,6 +74,8 @@ data class FeedState(
     /** Who bought's names and photos, from the feed's own `fan_info`. */
     val fanNames: Map<Long, String> = emptyMap(), val fanImages: Map<Long, Long> = emptyMap(),
     val walk: Walk? = null,
+    /** Spec 021: how many entries Not for me holds, for the sheet's Hidden line; the feed leaves its releases out. */
+    val hidden: Int = 0,
 )
 
 private fun Selection.orderLabel() = if (reversed) order.backward else order.forward
@@ -84,13 +87,13 @@ fun FeedScreen(
     s: FeedState, heart: @Composable (FeedEntry.Row) -> Unit, playing: String?, starting: String?,
     onBack: () -> Unit, onRefresh: () -> Unit, onSelect: ((Selection) -> Selection) -> Unit, onRebuild: () -> Unit, onStop: () -> Unit,
     onOpen: (FeedEntry.Row) -> Unit, onPlay: (FeedEntry.Row) -> Unit, onLoad: (FeedRun) -> Unit, onQueue: (FeedEntry.Row) -> Unit = {},
-    onMarkHeard: (FeedEntry.Row) -> Unit = {},
+    onMarkHeard: (FeedEntry.Row) -> Unit = {}, onClearHidden: () -> Unit = {},
 ) {
     var sheet by rememberSaveable { mutableStateOf(false) }
     // Held above the sheet, so closing it returns to the same place in the list (UX review).
     val list = rememberListPosition("feed", ready = s.view.entries.isNotEmpty())
     BackHandler(sheet) { sheet = false }
-    if (sheet) { FeedSheet(s, onSelect, onRebuild = { sheet = false; onRebuild() }, onStop = onStop, onClose = { sheet = false }); return }
+    if (sheet) { FeedSheet(s, onSelect, onRebuild = { sheet = false; onRebuild() }, onStop = onStop, onClearHidden = onClearHidden, onClose = { sheet = false }); return }
     val sel = s.selection
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), state = list, contentPadding = bottomRoom()) {
         item {
@@ -181,7 +184,7 @@ private fun RangeSegment(chosen: Range, modifier: Modifier = Modifier, onPick: (
 
 /** A filter chip with what it alone keeps; filled when on. */
 @Composable
-private fun Chip(name: String, count: Int, on: Boolean, onClick: () -> Unit) {
+internal fun Chip(name: String, count: Int, on: Boolean, onClick: () -> Unit) {
     Row(Modifier.defaultMinSize(minHeight = sz("minTouch")).clickable(role = Role.Switch, onClick = onClick).semantics { selected = on; stateDescription = if (on) "On" else "Off" },
         verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.defaultMinSize(minHeight = sz("chipVisual")).clip(rad("chip")).background(if (on) Tide.text else Tide.surface1)
@@ -195,36 +198,67 @@ private fun Chip(name: String, count: Int, on: Boolean, onClick: () -> Unit) {
     }
 }
 
+/** What a list row draws: a feed item, or a recommended album (spec 021). [line]: the story line, or the reason. */
+data class RowView(val key: String, val title: String, val artist: String, val artId: Long, val line: String, val avatars: List<String> = emptyList(), val heard: Boolean = false, val album: Boolean = true)
+
+// The feed only knows album or track; the collection's lists also name subscriptions and packages.
 @Composable
-private fun FeedRowView(e: FeedEntry.Row, heart: @Composable (FeedEntry.Row) -> Unit, isPlaying: Boolean, isStarting: Boolean, onOpen: (FeedEntry.Row) -> Unit, onPlay: (FeedEntry.Row) -> Unit, onQueue: (FeedEntry.Row) -> Unit, onMarkHeard: (FeedEntry.Row) -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().playingRow(isPlaying).clickable(role = Role.Button) { onOpen(e) }.padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun FeedRowView(e: FeedEntry.Row, heart: @Composable (FeedEntry.Row) -> Unit, isPlaying: Boolean, isStarting: Boolean, onOpen: (FeedEntry.Row) -> Unit, onPlay: (FeedEntry.Row) -> Unit, onQueue: (FeedEntry.Row) -> Unit, onMarkHeard: (FeedEntry.Row) -> Unit = {}) =
+    ListRow(RowView(e.item.key, e.item.title, e.item.artist, e.item.artId, (if (e.item.type == "a") "Album · " else "Track · ") + e.line.text, e.line.avatars, e.heard, e.item.type == "a"),
+        { heart(e) }, isPlaying, isStarting, { onOpen(e) }, { onPlay(e) }, { onQueue(e) }, { onMarkHeard(e) })
+
+/** The row of frame 05, for the feed and for a list of recommendations. [actions]: what a screen reader is offered by name on the row, beside its own press. */
+@Composable
+internal fun ListRow(
+    r: RowView, heart: @Composable () -> Unit, isPlaying: Boolean, isStarting: Boolean, onOpen: () -> Unit, onPlay: () -> Unit, onQueue: () -> Unit, onMarkHeard: () -> Unit,
+    actions: List<androidx.compose.ui.semantics.CustomAccessibilityAction> = emptyList(),
+) {
+    Row(Modifier.fillMaxWidth().playingRow(isPlaying).clickable(role = Role.Button, onClick = onOpen)
+        .then(if (actions.isEmpty()) Modifier else Modifier.semantics { customActions = actions }).padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Box {
-            Art(TrackRef.artUrl(e.item.artId, 16), "artRow", sz("artRow"))
-            HeardMark(e.heard, e.item.title, { onMarkHeard(e) }, Modifier.align(Alignment.TopStart))
+            Art(TrackRef.artUrl(r.artId, 16), "artRow", sz("artRow"))
+            HeardMark(r.heard, r.title, onMarkHeard, Modifier.align(Alignment.TopStart))
         }
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
-            Text(e.item.title, style = t("rowTitle"), color = if (isPlaying) Tide.accent else Tide.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(r.title, style = t("rowTitle"), color = if (isPlaying) Tide.accent else Tide.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             // Plain text: a link's 48 dp touch area took presses meant for the row (the person, 2026-11-04).
-            Text(e.item.artist, style = t("secondary"), color = Tide.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(r.artist, style = t("secondary"), color = Tide.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 // The avatars overlap one another; the line keeps a clear gap from the last (the person, 2026-11-03: the count touched it).
-                if (e.line.avatars.isNotEmpty()) Row(Modifier.padding(end = 8.dp), horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
-                    e.line.avatars.forEach { a -> Art(a, "chip", 18.dp) }
+                if (r.avatars.isNotEmpty()) Row(Modifier.padding(end = 8.dp), horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
+                    r.avatars.forEach { a -> Art(a, "chip", 18.dp) }
                 }
-                // The feed only knows album or track; the collection's lists also name subscriptions and packages.
                 // One text, so the second line starts under the first, not after the kind.
-                Text((if (e.item.type == "a") "Album · " else "Track · ") + e.line.text, style = t("caption"), color = Tide.textMuted, maxLines = 2)
+                Text(r.line, style = t("caption"), color = Tide.textMuted, maxLines = 2)
             }
         }
         // A grid of four: heart and share over play and queue. Only an album queues, so that place also says album (the person, 2026-11-04).
         Column {
-            heart(e)
+            heart()
             Row {
-                PlayButton(isPlaying, isStarting, e.item.title, { onPlay(e) })
-                if (e.item.type == "a") IconAction(R.drawable.ic_queue, "Add ${e.item.title} to the queue", { onQueue(e) })
+                PlayButton(isPlaying, isStarting, r.title, onPlay)
+                if (r.album) IconAction(R.drawable.ic_queue, "Add ${r.title} to the queue", onQueue)
             }
         }
     }
+}
+
+/**
+ * Spec 021 item 9: "Hidden 12 · Clear", the Not for me set's one line, last in the Filters of the For you sheet and of the
+ * feed's. The number is everything in the set, releases and fans. Clear asks first: it empties the set on every device.
+ */
+@Composable
+internal fun HiddenLine(count: Int, onClear: () -> Unit) {
+    if (count <= 0) return
+    var asking by remember { mutableStateOf(false) }
+    Row(pad.fillMaxWidth().defaultMinSize(minHeight = sz("sheetRow")), verticalAlignment = Alignment.CenterVertically) {
+        Text("Hidden $count", style = t("body"), modifier = Modifier.weight(1f))
+        SmallAction("Clear", "Clear Not for me") { asking = true }
+    }
+    if (asking) androidx.compose.material3.AlertDialog({ asking = false },
+        text = { Text("Clear all $count hidden releases and fans? This clears them on every device.") },
+        confirmButton = { androidx.compose.material3.TextButton({ asking = false; onClear() }) { Text("Clear", color = Tide.accent) } },
+        dismissButton = { androidx.compose.material3.TextButton({ asking = false }) { Text("Cancel", color = Tide.text) } })
 }
 
 /**
@@ -247,7 +281,7 @@ private fun HeardMark(heard: Boolean, title: String, onMark: () -> Unit, modifie
 // ---- The sheet (frame 06): the desktop rail, less Mark all as seen ----
 
 @Composable
-private fun FeedSheet(s: FeedState, onSelect: ((Selection) -> Selection) -> Unit, onRebuild: () -> Unit, onStop: () -> Unit, onClose: () -> Unit) {
+private fun FeedSheet(s: FeedState, onSelect: ((Selection) -> Selection) -> Unit, onRebuild: () -> Unit, onStop: () -> Unit, onClearHidden: () -> Unit, onClose: () -> Unit) {
     val sel = s.selection
     val c = s.view.counts
     // Changing the order or the range fills Rebuild feed, as on the web (frame 06's note).
@@ -286,6 +320,7 @@ private fun FeedSheet(s: FeedState, onSelect: ((Selection) -> Selection) -> Unit
             SwitchRow("Not in my collection", c.notOwned, sel.notOwned) { onSelect { it.copy(notOwned = !it.notOwned) } }
             SwitchRow("Purchasable", c.purchasable, sel.purchasable) { onSelect { it.copy(purchasable = !it.purchasable) } }
             SwitchRow("Albums only", c.albums, sel.albumsOnly) { onSelect { it.copy(albumsOnly = !it.albumsOnly) } }
+            HiddenLine(s.hidden, onClearHidden)
             if (s.view.fans.isNotEmpty()) {
                 Row(pad.padding(top = 20.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Who bought", style = t("secondary"), color = Tide.textMuted, modifier = Modifier.weight(1f).semantics { heading() })
@@ -319,18 +354,18 @@ private fun FeedSheet(s: FeedState, onSelect: ((Selection) -> Selection) -> Unit
 }
 
 @Composable
-private fun SheetHead(name: String, hint: String? = null) = Row(pad.padding(top = 20.dp, bottom = 4.dp)) {
+internal fun SheetHead(name: String, hint: String? = null) = Row(pad.padding(top = 20.dp, bottom = 4.dp)) {
     Text(name, style = t("secondary"), color = Tide.textMuted, modifier = Modifier.weight(1f).semantics { heading() })
     hint?.let { Text(it, style = t("caption"), color = Tide.textMuted) }
 }
 
 @Composable
-private fun SmallAction(text: String, label: String, onClick: () -> Unit) = Text(text, style = t("secondary"), color = Tide.accent,
+internal fun SmallAction(text: String, label: String, onClick: () -> Unit) = Text(text, style = t("secondary"), color = Tide.accent,
     modifier = Modifier.defaultMinSize(minWidth = sz("minTouch"), minHeight = sz("minTouch")).clickable(role = Role.Button, onClick = onClick)
         .semantics { contentDescription = label }.padding(12.dp))
 
 @Composable
-private fun SwitchRow(name: String, count: Int, on: Boolean, onToggle: () -> Unit) {
+internal fun SwitchRow(name: String, count: Int, on: Boolean, onToggle: () -> Unit) {
     Row(pad.fillMaxWidth().defaultMinSize(minHeight = sz("sheetRow")).toggleable(on, role = Role.Switch) { onToggle() }, verticalAlignment = Alignment.CenterVertically) {
         Text(name, style = t("body"), modifier = Modifier.weight(1f))
         Text("$count", style = t("count"), color = Tide.textMuted, modifier = Modifier.padding(end = 12.dp))

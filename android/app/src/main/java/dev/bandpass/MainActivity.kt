@@ -130,6 +130,16 @@ import dev.bandpass.ui.theme.TideTheme
 import dev.bandpass.ui.theme.tideBackground
 import dev.bandpass.work.FeedSchedule
 import dev.bandpass.work.refreshFeed
+import dev.bandpass.data.RecRow
+import dev.bandpass.feed.Ranking
+import dev.bandpass.feed.RecFacts
+import dev.bandpass.feed.RecSelection
+import dev.bandpass.feed.RecView
+import dev.bandpass.feed.Recs
+import dev.bandpass.play.Origins
+import dev.bandpass.ui.ForYouCard
+import dev.bandpass.ui.RecList
+import dev.bandpass.ui.RecsState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.guava.await
@@ -338,20 +348,52 @@ private fun App() {
     }
 
     // An album's tracks go next, behind earlier adds; with nothing queued they start.
-    fun addToQueue(item: FeedItem) { scope.launch {
-        val refs = releaseOf(item.type, item.itemId, item.bandId)?.let { refsOf(it, item.bandId) }.orEmpty().map { it.copy(queued = true) }
+    // [origin]: the list the row is on, when its plays are logged with one (021: For you).
+    fun addToQueue(type: String, id: Long, bandId: Long, title: String, origin: String = "") { scope.launch {
+        val key = "$type$id"
+        val refs = releaseOf(type, id, bandId)?.let { refsOf(it, bandId) }.orEmpty().map { it.copy(queued = true, origin = origin) }
         val c = controller
         if (refs.isEmpty() || c == null) { snackbar.brief("Couldn't add this to the queue"); return@launch }
-        if (c.mediaItemCount == 0) { play(refs, item.title, item.key); return@launch }
+        if (c.mediaItemCount == 0) { play(refs, title, key); return@launch }
         val at = c.currentMediaItemIndex
         val queue = (0 until c.mediaItemCount).mapNotNull { PlaybackService.refOf(c.getMediaItemAt(it)) }
-        if (queue.drop(at + 1).any { it.queued && it.releaseKey == item.key }) { snackbar.brief("Already in the queue"); return@launch }
+        if (queue.drop(at + 1).any { it.queued && it.releaseKey == key }) { snackbar.brief("Already in the queue"); return@launch }
         c.addMediaItems(Tracks.queueAt(queue, at), refs.map(PlaybackService::itemOf))
         snackbar.brief("Added to the queue")
     } }
 
     fun feedRefs(from: List<FeedItem>): List<TrackRef> = from.filter { it.featuredTrackId > 0 }.map {
         TrackRef(it.bandId, it.type, it.itemId, it.featuredTrackId, it.title, it.artist, it.artId, lead = true, albumId = it.albumId)
+    }
+
+    // ---- Spec 021: For you, the server's nightly list, and Not for me ----
+    val negatives = remember { Bandpass.negatives(context) }
+    val connected by settings.sync.collectAsState(null)
+    val hiddenItems by negatives.items.collectAsState(emptySet())
+    val hiddenCount by negatives.count.collectAsState(0)
+    /** A list row's lead track; a play started from the list is logged with the list's code (AC-8). */
+    fun recRefs(from: List<RecRow>) = from.map { TrackRef(it.bandId, "a", it.albumId, it.trackId, it.title, it.artist, it.artId, lead = true, origin = Origins.FOR_YOU) }
+    /** Clear, after its question: every device's set goes with the next sync. */
+    fun clearHidden() { scope.launch { negatives.clear(); Bandpass.syncNow(context) } }
+    /** Not for me: stored at once, then the notice with Undo, as an add to a playlist has; a second hide replaces the first one's notice. */
+    suspend fun hide(row: RecRow): Boolean {
+        val fan = connected?.fanId ?: return false
+        if (!negatives.hide(row.key, fan)) { scope.launch { snackbar.brief("Not for me is full. Clear it in the filter sheet.") }; return false }
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            if (snackbar.showSnackbar("Hidden ${row.title}", "Undo", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) negatives.restore(row.key)
+            Bandpass.syncNow(context)
+        }
+        return true
+    }
+    /** The list as a screen draws it now. [mine]: the owned and wished keys to leave out; the screen passes them as they were when it opened. */
+    @Composable fun recsView(rows: List<RecRow>, selection: RecSelection, mine: Set<String>, playingKey: String?): RecView {
+        val heard by db.play().heardFlow().collectAsState(emptyList())
+        val owned by db.mine().flow().collectAsState(emptyList())
+        val followed by db.following().flow().collectAsState(emptyList())
+        return remember(rows, selection, mine, hiddenItems, heard, owned, followed, playingKey) {
+            Recs.view(rows, selection, RecFacts(mine, hiddenItems, heard.toSet(), playingKey, owned.mapNotNullTo(HashSet()) { it.bandId.takeIf { b -> b > 0 } } + followed.map { it.bandId }))
+        }
     }
 
     Box(Modifier.fillMaxSize().tideBackground(seed = route?.destination?.route.hashCode(), artGlow = expanded)) {
@@ -365,14 +407,31 @@ private fun App() {
             LapsedScreen { login.launch(Intent(context, LoginActivity::class.java)) }
         } else NavHost(nav, startDestination = "home") {
             composable("home") {
-                val items by db.feed().all().collectAsState(emptyList())
+                val held by db.feed().all().collectAsState(emptyList())
                 val heard by db.play().heardFlow().collectAsState(emptyList())
                 val mine by db.mine().flow().collectAsState(emptyList())
                 val followed by db.following().flow().collectAsState(emptyList())
                 val heardSet = heard.toSet()
+                // 021 AC-10: what is in Not for me is out of the card's count, its covers and Play the feed, as it is out of the feed.
+                val items = remember(held, hiddenItems) { if (hiddenItems.isEmpty()) held else held.filterNot { Ranking.hides(it, hiddenItems) } }
+                // 021 AC-1: the For you card, while connected. Its count and its Play follow the screen's filters.
+                val recRows by db.recs().all().collectAsState(emptyList())
+                val recSelection by settings.recSelection.collectAsState(RecSelection())
+                val recs = recsView(recRows, recSelection, remember(mine) { mine.mapTo(HashSet()) { it.key } }, null)
+                val forYou = connected?.let { state ->
+                    val standing = Recs.standing(state, recs.drawable, System.currentTimeMillis())
+                    val unheard = recs.counts.unheard
+                    ForYouCard(
+                        note = standing.note ?: "Loading…".takeIf { standing.loading },
+                        count = when { !standing.list -> null; recSelection.filtered -> "${recs.shown} of ${recs.total} albums"; unheard == 1 -> "1 unheard"; else -> "$unheard unheard" },
+                        covers = recs.rows.take(3).map { TrackRef.artUrl(it.row.artId, 16) }, canPlay = standing.list && recs.rows.isNotEmpty(),
+                    )
+                }
                 HomeScreen(
                     HomeState(FeedModel.age(prefs.refreshedAt, System.currentTimeMillis(), feedStatus == Status.Loading), items.count { it.key !in heardSet },
-                        items.take(3).map { TrackRef.artUrl(it.artId, 16) }, mine.count { it.owned }, mine.count { !it.owned }, followed.size, allPlaylists.size),
+                        items.take(3).map { TrackRef.artUrl(it.artId, 16) }, mine.count { it.owned }, mine.count { !it.owned }, followed.size, allPlaylists.size, forYou),
+                    onForYou = { nav.navigate("foryou") },
+                    onPlayForYou = { play(recRefs(recs.rows.map { it.row }), "Playing from For you", recs.rows.firstOrNull()?.row?.key ?: "foryou") },
                     onFeed = { nav.navigate("feed") },
                     onPlayFeed = { play(feedRefs(items.filter { it.key !in heardSet }), "Playing from your feed", "feed") },
                     onAdmin = { nav.navigate("admin") },
@@ -394,9 +453,9 @@ private fun App() {
                 val releaseDates by produceState(emptyMap<String, Long>(), selection.order, items.size) {
                     if (selection.order == Order.Released) value = withContext(Dispatchers.Default) { FeedModel.releaseDates(db.cache().releases()) }
                 }
-                val facts = remember(mine, heard, following, buyerRows, releaseDates) {
+                val facts = remember(mine, heard, following, buyerRows, releaseDates, hiddenItems) {
                     Facts(System.currentTimeMillis() / 1000, owned = mine.filter { it.owned }.map { it.key }.toSet(), heard = heard.toSet(), followedFans = following,
-                        buyers = SlowOrder.known(buyerRows), releaseDates = releaseDates)
+                        buyers = SlowOrder.known(buyerRows), releaseDates = releaseDates, hidden = hiddenItems)
                 }
                 val playingKey = player?.ref?.releaseKey
                 // Ranking 1,500 stories on every press made a fifth of the frames late (measured 2026-11-03): it runs off the main thread, the last list showing meanwhile.
@@ -408,7 +467,8 @@ private fun App() {
                 suspend fun fanId() = Who.fanId(Bandpass.press(context))
                 FeedScreen(
                     FeedState(view, FeedModel.age(prefs.refreshedAt, System.currentTimeMillis()), feedStatus, selection,
-                        fanNames = fans.associate { it.fanId to it.name }, fanImages = fans.associate { it.fanId to it.imageId }, walk = walk),
+                        fanNames = fans.associate { it.fanId to it.name }, fanImages = fans.associate { it.fanId to it.imageId }, walk = walk, hidden = hiddenCount),
+                    onClearHidden = { clearHidden() },
                     heart = { e -> WithShare(e.item.title, { share(TrackRef(e.item.bandId, e.item.type, e.item.itemId, e.item.featuredTrackId, e.item.title, e.item.artist, lead = true)) }) { heartOf(e.item.key, e.item.type, e.item.itemId, e.item.bandId, e.item.title)() } },
                     playing = playingKey, starting = starting,
                     onBack = { nav.popBackStack() }, onRefresh = { scope.launch { refresh(pressed = true) } },
@@ -429,13 +489,39 @@ private fun App() {
                     onStop = { walkJob?.cancel() },
                     onOpen = { e -> nav.navigate(dev.bandpass.ui.FeedModel.albumRoute(e.item)) },
                     onPlay = { e -> play(feedRefs(rows.dropWhile { it.key != e.item.key }), "Playing from your feed", e.item.key) },
-                    onQueue = { e -> addToQueue(e.item) },
+                    onQueue = { e -> addToQueue(e.item.type, e.item.itemId, e.item.bandId, e.item.title) },
                     // The person, 2026-11-17: a row marked heard by hand, to correct the record; Unheard only then hides it.
                     onMarkHeard = { e -> scope.launch { db.play().heard(listOf(dev.bandpass.data.Heard(e.item.key, System.currentTimeMillis()))) } },
                     onLoad = { run -> scope.launch {
                         val fan = fanId() ?: return@launch
                         feedStatus = statusOf(FeedStore(db).load(Bandpass.press(context), fan, run).failure)
                     } },
+                )
+            }
+            // Spec 021: the server's nightly list. Drawing it asks Bandcamp for nothing; a press does (AC-3).
+            composable("foryou") {
+                val state = connected
+                if (state == null) { LaunchedEffect(Unit) { nav.popBackStack() }; return@composable }
+                val rows by db.recs().all().collectAsState(emptyList())
+                val selection by settings.recSelection.collectAsState(RecSelection())
+                // Owned and wished as they were when the screen opened: a row hearted here stays until it is opened again (item 5).
+                val mineAtOpen by produceState<Set<String>?>(null) { value = db.mine().flow().first().mapTo(HashSet()) { it.key } }
+                // The screen's open asks the server for the list, a minute apart at most; Retry is the same ask.
+                LaunchedEffect(Unit) { Bandpass.sync(context).list() }
+                val playingKey = player?.ref?.releaseKey
+                val view = recsView(rows, selection, mineAtOpen.orEmpty(), playingKey)
+                val standing = Recs.standing(state, view.drawable, System.currentTimeMillis()).let { if (mineAtOpen == null) it.copy(list = false, note = null, retry = false, loading = true) else it }
+                RecList(
+                    RecsState("For you", standing, view, selection, hiddenCount),
+                    heart = { r -> WithShare(r.title, { share(TrackRef(r.bandId, "a", r.albumId, r.trackId, r.title, r.artist, lead = true)) }) { heartOf(r.key, "a", r.albumId, r.bandId, r.title)() } },
+                    playing = playingKey, starting = starting,
+                    onBack = { nav.popBackStack() }, onRetry = { scope.launch { Bandpass.sync(context).list() } },
+                    onSelect = { f -> scope.launch { settings.recSelection(f(selection)) } },
+                    onOpen = { r -> nav.navigate("album/a/${r.albumId}/${r.bandId}?track=${r.trackId}") },
+                    onPlay = { r -> play(recRefs(view.rows.map { it.row }.dropWhile { it.key != r.key }), "Playing from For you", r.key) },
+                    onQueue = { r -> addToQueue("a", r.albumId, r.bandId, r.title, Origins.FOR_YOU) },
+                    onMarkHeard = { r -> scope.launch { db.play().heard(listOf(dev.bandpass.data.Heard(r.key, System.currentTimeMillis()))) } },
+                    onHide = { r -> hide(r) }, onClearHidden = { clearHidden() },
                 )
             }
             composable("collection/{tab}") { entry ->

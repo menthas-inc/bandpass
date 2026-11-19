@@ -41,6 +41,8 @@ data class Facts(
     val releaseDates: Map<String, Long> = emptyMap(),
     /** The item key now playing: Unheard only never hides it. */
     val playing: String? = null,
+    /** Spec 021: the releases in Not for me. They leave the feed whatever the filters say, and count nowhere. */
+    val hidden: Set<String> = emptySet(),
 )
 
 data class FanRow(val id: Long, val count: Int, val on: Boolean)
@@ -61,7 +63,11 @@ object Ranking {
     fun storyFans(i: FeedItem): List<Long> = (i.storyFans.ifEmpty { if (i.kinds.split(',').any { it == "fp" || it == "np" }) i.fans.substringBefore(',') else "" })
         .split(',').mapNotNull(String::toLongOrNull).filter { it > 0 }
 
-    fun rank(items: List<FeedItem>, sel: Selection, facts: Facts, fanCut: Int = 20): Ranked {
+    /** Spec 021 AC-10: an item is hidden when it is in Not for me, or when it is a track whose album is. */
+    fun hides(i: FeedItem, hidden: Set<String>) = i.key in hidden || (i.type == "t" && i.albumId > 0 && "a${i.albumId}" in hidden)
+
+    fun rank(held: List<FeedItem>, sel: Selection, facts: Facts, fanCut: Int = 20): Ranked {
+        val items = if (facts.hidden.isEmpty()) held else held.filterNot { hides(it, facts.hidden) }
         val position = items.withIndex().associate { it.value.key to it.index }
 
         val following = HashMap<String, Int>()

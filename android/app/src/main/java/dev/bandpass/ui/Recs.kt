@@ -1,0 +1,160 @@
+package dev.bandpass.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import dev.bandpass.R
+import dev.bandpass.data.RecRow
+import dev.bandpass.feed.RecEmpty
+import dev.bandpass.feed.RecEntry
+import dev.bandpass.feed.RecSelection
+import dev.bandpass.feed.RecStanding
+import dev.bandpass.feed.RecView
+import dev.bandpass.ui.theme.Tide
+import kotlinx.coroutines.launch
+
+/**
+ * A list of recommended albums as a screen draws it (spec 021): its [heading], what stands above or in place of the list,
+ * the rows the filters keep, and how many entries Not for me holds.
+ */
+data class RecsState(val heading: String, val standing: RecStanding, val view: RecView, val selection: RecSelection, val hidden: Int)
+
+/**
+ * The list screen: the For you screen is this with the server's nightly list, and a second source (020's Like this) hands
+ * over its own rows, heading and note. Rows are the feed's row with the reason where the story line is, in the list's own
+ * order; there is no order and no range. [onHide]: Not for me, by a swipe to the left or by name for a screen reader; it
+ * answers whether the row was hidden. Null, and rows neither swipe nor offer it.
+ */
+@Composable
+fun RecList(
+    s: RecsState, heart: @Composable (RecRow) -> Unit, playing: String?, starting: String?,
+    onBack: () -> Unit, onRetry: () -> Unit, onSelect: ((RecSelection) -> RecSelection) -> Unit,
+    onOpen: (RecRow) -> Unit, onPlay: (RecRow) -> Unit, onQueue: (RecRow) -> Unit, onMarkHeard: (RecRow) -> Unit,
+    onHide: (suspend (RecRow) -> Boolean)?, onClearHidden: () -> Unit,
+) {
+    var sheet by rememberSaveable { mutableStateOf(false) }
+    val list = rememberListPosition("recs:${s.heading}", ready = s.view.rows.isNotEmpty())
+    BackHandler(sheet) { sheet = false }
+    if (sheet) { RecSheet(s, onSelect, onClearHidden) { sheet = false }; return }
+    val sel = s.selection
+    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), state = list, contentPadding = bottomRoom()) {
+        item {
+            Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconAction(R.drawable.ic_back, "Back", onBack)
+                Spacer(Modifier.weight(1f))
+                if (s.standing.list) Box(contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(sz("controlVisual")).clip(CircleShape).background(Tide.surface1))
+                    IconAction(R.drawable.ic_filters, "Filters", { sheet = true }, size = 20.dp)
+                }
+            }
+            Text(s.heading, style = t("screenTitle"), modifier = pad.semantics { heading() })
+            if (s.standing.list) s.standing.note?.let { Text(it, style = t("secondary"), color = Tide.textMuted, modifier = pad.padding(top = 4.dp)) }
+        }
+        if (!s.standing.list) {
+            // In place of the list: why there is none, in one line, and Retry where asking again can help.
+            item { Placeholder(s.standing.note ?: "Loading…", if (s.standing.retry) "Retry" else null, onRetry) }
+            return@LazyColumn
+        }
+        item {
+            val c = s.view.counts
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip("Unheard only", c.unheard, sel.unheardOnly) { onSelect { it.copy(unheardOnly = !it.unheardOnly) } }
+                Chip("New to me", c.newToMe, sel.newToMe) { onSelect { it.copy(newToMe = !it.newToMe) } }
+                Chip("New releases", c.newOnly, sel.newOnly) { onSelect { it.copy(newOnly = !it.newOnly) } }
+            }
+            Text("${s.view.shown} of ${s.view.total} albums", style = t("caption"), color = Tide.textMuted, modifier = pad)
+        }
+        when (s.view.empty) {
+            RecEmpty.NoList -> item { Placeholder("No list yet.") }
+            RecEmpty.NothingLeft -> item { Placeholder("Nothing left in this list. It is rebuilt every night.") }
+            RecEmpty.Filtered -> item { Placeholder("Nothing left under these filters", "Clear filters") { onSelect { RecSelection() } } }
+            null -> Unit
+        }
+        items(s.view.rows, key = { it.row.key }) { e -> RecRowView(e, heart, playing == e.row.key, starting == e.row.key, onOpen, onPlay, onQueue, onMarkHeard, onHide) }
+    }
+}
+
+@Composable
+private fun RecRowView(
+    e: RecEntry, heart: @Composable (RecRow) -> Unit, isPlaying: Boolean, isStarting: Boolean,
+    onOpen: (RecRow) -> Unit, onPlay: (RecRow) -> Unit, onQueue: (RecRow) -> Unit, onMarkHeard: (RecRow) -> Unit, onHide: (suspend (RecRow) -> Boolean)?,
+) {
+    val r = e.row
+    val scope = rememberCoroutineScope()
+    // What the swipe does, by name, for a screen reader; the row's own press still opens the album (feature spec item 8).
+    val actions = listOfNotNull(
+        onHide?.let { hide -> CustomAccessibilityAction("Not for me") { scope.launch { hide(r) }; true } },
+        CustomAccessibilityAction("Add to the queue") { onQueue(r); true },
+        if (e.heard) null else CustomAccessibilityAction("Mark as heard") { onMarkHeard(r); true },
+    )
+    val row = @Composable {
+        ListRow(RowView(r.key, r.title, r.artist, r.artId, r.reason, heard = e.heard), { heart(r) }, isPlaying, isStarting, { onOpen(r) }, { onPlay(r) }, { onQueue(r) }, { onMarkHeard(r) }, actions)
+    }
+    if (onHide == null) { row(); return }
+    // To the left only, and past half the row. A drag from the screen's edge is the system's back and never reaches here.
+    val swipe = rememberSwipeToDismissBoxState(positionalThreshold = { it * 0.5f })
+    SwipeToDismissBox(
+        swipe, enableDismissFromStartToEnd = false,
+        backgroundContent = {
+            // Drawn only while the row is on its way: at rest the row is see-through and these words would show under it.
+            if (swipe.dismissDirection == SwipeToDismissBoxValue.EndToStart) Box(Modifier.fillMaxSize().background(Tide.surface2).padding(horizontal = 20.dp), contentAlignment = Alignment.CenterEnd) {
+                Text("Not for me", style = t("secondary"), color = Tide.textMuted)
+            }
+        },
+        // A hide that was refused (the set is full) puts the row back.
+        onDismiss = { if (it == SwipeToDismissBoxValue.EndToStart) scope.launch { if (!onHide(r)) swipe.reset() } },
+    ) { row() }
+}
+
+/** The sheet (frame 06, less the order, the range and Who bought): the three filters with what each alone keeps, then the Hidden line. */
+@Composable
+private fun RecSheet(s: RecsState, onSelect: ((RecSelection) -> RecSelection) -> Unit, onClearHidden: () -> Unit, onClose: () -> Unit) {
+    val sel = s.selection
+    val c = s.view.counts
+    Column(Modifier.fillMaxSize().background(Tide.sheetFlat).statusBarsPadding().navigationBarsPadding()) {
+        Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconAction(R.drawable.ic_close, "Close", onClose)
+            Text("Filter", style = t("sheetTitle"), modifier = Modifier.weight(1f).semantics { heading() })
+            SmallAction("Reset", "Reset the filters") { onSelect { RecSelection() } }
+        }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            SheetHead("Filters")
+            SwitchRow("Unheard only", c.unheard, sel.unheardOnly) { onSelect { it.copy(unheardOnly = !it.unheardOnly) } }
+            SwitchRow("New to me", c.newToMe, sel.newToMe) { onSelect { it.copy(newToMe = !it.newToMe) } }
+            SwitchRow("New releases only", c.newOnly, sel.newOnly) { onSelect { it.copy(newOnly = !it.newOnly) } }
+            HiddenLine(s.hidden, onClearHidden)
+        }
+    }
+}
