@@ -12,7 +12,13 @@ import { Archive } from "./archive.mjs";
 import { State } from "./state.mjs";
 import { Nightly } from "./nightly.mjs";
 import { Refused } from "./wire.mjs";
+import { Like, likeBody } from "./like.mjs";
 
+const MAX_LIKE = 64 * 1024;
+const LIKES_A_MINUTE = 30;        // per fan (spec 020 AC-7a)
+const SUPPLIED_A_DAY = 100;       // per fan, of requests that supply buyers
+const LIKE_MS = 4_000;            // the server's own deadline, a second inside the device's five
+const DAY = 86_400_000;
 const MAX_UPLOAD = 8 * 1024 * 1024;
 const MAX_SYNC = 1024 * 1024;
 const MAX_PLAYLISTS = 4 * 1024 * 1024;   // five thousand tracks with their titles
@@ -111,6 +117,27 @@ export const ROUTES = [
     note(`in=${body.playlists.length + body.tracks.length} out=${out.playlists.length + out.tracks.length}`);
     return out;
   } },
+  // Spec 020: music like a seed, walked over the night's index. A POST so that every id travels in the body; nothing of
+  // it is kept or logged (AC-7), and the counts below live in memory only.
+  { method: "POST", path: "/like", auth: "fan", limit: MAX_LIKE, run: async ({ like, likes, asking, supplied, now }, body, note, fanId, req) => {
+    if (likes.add(fanId, now()) > LIKES_A_MINUTE) throw new HttpError(429, "too many requests this minute");
+    const ask = likeBody(body);
+    if (!like) throw new HttpError(404, "none");
+    if (asking.has(fanId)) throw new HttpError(409, "a request is already running");
+    if (ask.buyers) {
+      // shortcut: lost on a restart; move to state.db if the daily limit is ever seen to matter.
+      const day = Math.floor(now() / DAY); const had = supplied.get(fanId);
+      const n = had?.day === day ? had.n + 1 : 1;
+      if (n > SUPPLIED_A_DAY) throw new HttpError(429, "too many requests with buyers today");
+      supplied.set(fanId, { day, n });
+    }
+    asking.add(fanId);
+    try {
+      const out = await like.ask(ask, { deadline: Date.now() + LIKE_MS, closed: () => req.socket.destroyed });
+      note(`known=${out.known} looked=${out.looked} items=${out.items.length}`);
+      return out;
+    } finally { asking.delete(fanId); }
+  } },
 ];
 
 /** Counts inside a rolling minute, per key. shortcut: in memory, so a deploy forgets them; move to state.db when a second person is listed. */
@@ -126,9 +153,9 @@ export class Minute {
 }
 
 /** The request handler. Its log lines hold the route, the status, the time, a fan id and counts: never a body, a key or a name (BP-6). */
-export function createApp({ archive, state, uploadKey, log = console.log, now = Date.now, dataDir = null, jobs = null }) {
+export function createApp({ archive, state, uploadKey, log = console.log, now = Date.now, dataDir = null, jobs = null, like = dataDir ? new Like(path.join(dataDir, "like", "index.db")) : null }) {
   if (typeof uploadKey !== "string" || uploadKey.length < 32) throw new Error("the upload key is missing or shorter than 32 characters");
-  const ctx = { archive, state, dataDir, jobs };
+  const ctx = { archive, state, dataDir, jobs, like, now, likes: new Minute(), asking: new Set(), supplied: new Map() };
   const wrong = new Minute(); const writes = new Minute(); const reads = new Minute(); const closed = new Map();
   return async (req, res) => {
     const t0 = Date.now(); const notes = [];

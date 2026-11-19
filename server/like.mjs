@@ -1,0 +1,131 @@
+// Like this on the server (spec 020): music like a seed, walked at ask time over the night's index
+// (<data>/like/index.db, written by ml/dataset/like_index.py). Read-only: an ask writes nothing, anywhere (AC-7).
+// The ranker is AC-0's: from the seed's buyers to what else they bought, each purchase weighing exp(-age / 365 days),
+// a fan's weights over the root of their sum and of the fans walked, an album's total over its buyers to the power 0.2.
+import fs from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { Refused } from "./wire.mjs";
+
+export const MAX_SEEDS = 20;
+export const MAX_BUYERS = 200;
+const FANS_MAX = 2_000;      // a popular seed: its newest buyers, so the list is the same all night with no hash
+const ROWS_MAX = 2_000;      // of a fan's purchases, the newest
+const TOP = 500;
+const SLICE = 50;            // fans walked before the loop is given back
+const SLICE_ROWS = 20_000;   // or this many of their purchases
+const THIN = 20;             // under this many known buyers the device may improve the answer (AC-5)
+const FLOOR = 5;             // under this many fans to walk from, no list
+const SET_FLOOR = 3;         // of supplied fans, how many must have bought an album for it to be named (AC-9)
+const TAU_DAYS = 365;
+const BETA = 0.2;
+const DAY_S = 86_400;
+
+const whole = (n) => Number.isSafeInteger(n) && n > 0;
+/** The request, checked whole (AC-7a). A refusal names the field and never a value. */
+export function likeBody(body) {
+  const { seeds, buyers } = body && typeof body === "object" ? body : {};
+  if (!Array.isArray(seeds) || seeds.length < 1 || seeds.length > MAX_SEEDS || !seeds.every((s) => Array.isArray(s) && s.length === 2 && (s[0] === "a" || s[0] === "t") && whole(s[1]))) throw new Refused(400, "seeds");
+  if (buyers !== undefined && (!Array.isArray(buyers) || buyers.length < 1 || buyers.length > MAX_BUYERS || !buyers.every(whole))) throw new Refused(400, "buyers");
+  return { seeds, buyers };
+}
+
+const turn = () => new Promise((resolve) => setImmediate(resolve));
+
+/** One night's file, open read-only, with its statements. Resident: SQLite's page cache (64 MB at most) and one number an entity. */
+class Night {
+  constructor(file, ino) {
+    this.ino = ino; this.users = 0; this.stale = false;
+    this.db = new DatabaseSync(file, { readOnly: true });
+    this.db.exec("pragma cache_size = -65536");
+    const q = (sql) => this.db.prepare(sql);
+    this.meta = q("select built_at, version from meta").get();
+    this.size = (q("select max(id) n from ent").get().n ?? 0) + 1;
+    this.q = {
+      ent: q("select id from ent where type = ? and item = ?"), fold: q("select ent from track where id = ?"),
+      buyers: q("select fan, at from buys where ent = ?"), known: q("select 1 from owns where fan = ? limit 1"),
+      owns: q(`select ent, at from owns where fan = ? order by at desc, ent desc limit ${ROWS_MAX}`),
+      card: q("select type, item, title, artist, band, label, art, released, fans from ent where id = ?"),
+      weights: q("select id, fans, title is not null as titled from ent where id > ? order by id limit 100000"),
+    };
+    this.loading = null;
+  }
+  /** Per entity, the popularity penalty; 0 for one with no title, which no card can draw. Read once a night, in slices. */
+  weights() {
+    return (this.loading ??= (async () => {
+      const w = new Float64Array(this.size);
+      for (let last = 0; ;) {
+        const rows = this.q.weights.all(last);
+        for (const r of rows) w[r.id] = r.titled ? r.fans ** -BETA : 0;
+        if (rows.length < 100_000) return w;
+        last = rows.at(-1).id; await turn();
+      }
+    })());
+  }
+}
+
+export class Like {
+  constructor(file) { this.file = file; this.night = null; }
+  /** The file as it is now: opened again when the night has replaced it. A walk under way keeps the one it began with. */
+  open() {
+    let ino; try { ino = fs.statSync(this.file).ino; } catch { throw new Refused(404, "none"); }
+    if (this.night?.ino !== ino) {
+      const old = this.night; this.night = new Night(this.file, ino);
+      if (old) { old.stale = true; if (!old.users) old.db.close(); }
+    }
+    return this.night;
+  }
+  /**
+   * `seeds`: [type, id] pairs; `buyers`: fan ids from the seed's public buyer list, used for this one answer and kept nowhere.
+   * `deadline` (a time) refuses with 503 and `closed()` ends a walk nobody waits for; neither ever shortens a list.
+   */
+  async ask({ seeds, buyers }, { deadline = Infinity, closed = () => false } = {}) {
+    const n = this.open(); n.users++;
+    try { return await walk(n, seeds, buyers, () => { if (closed()) throw new Refused(400, "cut off"); if (Date.now() > deadline) throw new Refused(503, "deadline"); }); }
+    finally { if (!--n.users && n.stale) n.db.close(); }
+  }
+}
+
+async function walk(n, seeds, buyers, check) {
+  const { q } = n;
+  check();
+  const weight = await n.weights(); check();
+  // A track counts as its album where the index knows it, as itself otherwise.
+  const own = new Set();
+  for (const [type, item] of seeds) { const e = (type === "t" ? q.fold.get(item)?.ent : undefined) ?? q.ent.get(type, item)?.id; if (e) own.add(e); }
+  // The seed's own buyers, each at their newest purchase of it.
+  const bought = new Map();
+  for (const e of own) for (const r of q.buyers.all(e)) if ((bought.get(r.fan) ?? -1) < r.at) bought.set(r.fan, r.at);
+  const known = bought.size;
+  // Supplied fans count only as a set of twenty or more the index holds a page for (AC-9); otherwise they are left aside.
+  const supplied = known < THIN && buyers ? [...new Set(buyers)].filter((f) => q.known.get(f)) : [];
+  const set = supplied.length >= THIN;
+  const fans = set ? supplied : [...bought].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, FANS_MAX).map(([f]) => f);
+  const head = { built_at: n.meta.built_at, version: n.meta.version, known, thin: known < THIN };
+  if (fans.length < FLOOR) return { ...head, looked: 0, items: [] };
+
+  const today = Math.floor(n.meta.built_at / DAY_S);
+  const sum = new Float64Array(n.size); const k = new Uint16Array(n.size); const touched = [];
+  const perFan = 1 / Math.sqrt(fans.length);
+  for (let i = 0, since = 0; i < fans.length; i++) {
+    const rows = q.owns.all(fans[i]);
+    let total = 0; for (const r of rows) total += r.w = Math.exp(-Math.max(0, today - r.at) / TAU_DAYS);
+    const step = perFan / Math.sqrt(total);
+    for (const r of rows) { if (!k[r.ent]++) touched.push(r.ent); sum[r.ent] += r.w * step; }
+    // The loop is given back every fifty fans, sooner when they are large collectors, so syncs and the health check are answered meanwhile.
+    since += rows.length;
+    if (i + 1 < fans.length && ((i + 1) % SLICE === 0 || since >= SLICE_ROWS)) { since = 0; await turn(); check(); }
+  }
+  // The top 500 without sorting every album touched (hundreds of thousands for a popular seed): the 500th score first.
+  const scores = new Float64Array(touched.length);
+  touched.forEach((e, i) => { scores[i] = sum[e] = own.has(e) || (set && k[e] < SET_FLOOR) ? 0 : sum[e] * weight[e]; });
+  scores.sort();
+  const least = Math.max(scores[Math.max(0, scores.length - TOP)] ?? 0, Number.MIN_VALUE);
+  const items = touched.filter((e) => sum[e] >= least).sort((a, b) => sum[b] - sum[a] || a - b).slice(0, TOP).map((e) => {
+    const c = q.card.get(e);
+    const item = { type: c.type, id: c.item, title: c.title };
+    for (const f of ["artist", "band", "label", "art", "released"]) if (c[f] !== null) item[f] = c[f];
+    // A set walk names no count for an album: with one, two asks a fan apart would read that fan's purchases out.
+    return { ...item, fans: c.fans, score: sum[e], ...(set ? {} : { k: k[e] }) };
+  });
+  return { ...head, looked: set ? 0 : fans.length, items };
+}

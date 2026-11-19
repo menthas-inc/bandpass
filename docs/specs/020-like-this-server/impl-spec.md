@@ -32,18 +32,19 @@ Nothing new is read from bandcamp.com. Everything below exists; this spec change
 
 ```
 ent(id integer primary key, type text, item integer, title text, artist text, band integer, label integer, art integer, released integer, fans integer, unique(type, item))
-buys(ent integer, fan integer, at integer, primary key(ent, fan)) without rowid -- who bought it, and when
-owns(fan integer, ent integer, at integer, primary key(fan, ent)) without rowid -- what a fan bought, with the purchase day
-track(id integer primary key, ent integer)                                      -- a track's album
+buys(ent integer, fan integer, at integer, primary key(ent, fan)) without rowid     -- who bought it, and when
+owns(fan integer, at integer, ent integer, primary key(fan, at, ent)) without rowid -- what a fan bought, newest last on the key
+track(id integer primary key, ent integer)                                          -- a track's album
 meta(built_at integer, version text, fans integer)
 ```
 
-- `ent.id` is the index's own number; `(type, item)` is Bandcamp's identity, so a track that stands for itself never collides with an album of the same number. An entity is the dataset's folded one (`albums.parquet`'s `ent_type`, `ent_id`; `tracks.parquet` for the fold).
-- The rows walked are the rows `albums.parquet` counts: `collection.parquet` with a purchase date, the person's own rows left out, so `ent.fans` in the popularity penalty is the count of the rows in `buys`.
+- `ent.id` is the index's own number, dense from 1, so the walk adds into a typed array by it; `(type, item)` is Bandcamp's identity, so a track that stands for itself never collides with an album of the same number. An entity is the dataset's folded one (`collection.parquet`'s `album`, or the item itself for a track with none); `track` folds a seed by the page's own album id first, then `tracks.parquet`.
+- `at` is the purchase's day (days since 1970), the earliest when a fan bought an album and its tracks; `built_at` is seconds. `owns` is keyed `(fan, at, ent)`, not `(fan, ent)` as first written: a fan's newest 2,000 purchases are then read straight off the key, with no sort of a large collector's whole page (built 2026-11-19).
+- The rows walked are the rows `albums.parquet` counts, `collection.parquet` with a purchase date and the person's own rows left out, less any marked private or hidden (2,405 of 32.6 M on the Mac's v18; the archive's upload already drops them, so none on the server). `ent.fans` in the popularity penalty is the index's own count of the rows in `buys`, never `albums.parquet`'s column.
 - **Titles come from 021's words part**, not from a catalogue of this spec's own (the person, 2026-11-19: one catalogue, and the words may come from fans' collection rows, kept by album and never beside a fan id). 021 adds `parts/words/cNNNNNN.parquet` to the dataset's parse (`rid, album_id, band_id, title, artist, art_id, track_id, src`); the index step reads `<DATA>/dataset/parts/words` and keeps the row with the highest `rid` for each album, a release's own answer before a fan page's, as 021's join does. So this step parses no archive body, and 021's server tasks (S1 to S3) come before T1.
-- An album the archive knows only through purchases of its tracks takes its title from those rows' `album_title`, its artist from `band_name` and its art from the track's. An entity with no title after that is left out of answers: a card with no title is not drawn.
-- About 26 M rows twice: an estimated 0.8 to 1 GB, twice that for the moment a new file sits beside the old one, on a 50 GB volume. Minutes and bytes are measured before the step joins the night (AC-7b).
-- The step runs **last** in `nightly-server.sh`, after the scenes and the release cleanup: the script stops at the first failure, so a failing index must not cost the night its lists. It then marks the night failed in the job status, which is how anyone hears of it; the old index stays.
+- An entity with no words row has no title and is left out of answers: a card with no title is not drawn. That is every track standing for itself and every album the archive knows only through purchases of its tracks. **This spec first said such an album takes its title from those rows' `album_title`; the words part holds album items only (021's parse keeps no track row), and this step opens no stored answer, so it cannot.** Giving them titles is a change to 021's parse and a re-parse of every chunk, not done here; how many are lost is under Not verified here.
+- Measured on the Mac's v18, 2026-11-19 (the Mac has no words part, so with no titles): 29.7 M purchases and 1.75 M entities make a file of **1.16 GB in 224 seconds** (Docker, 8 GB cap, writing through a bind mount; the read and the fold are the first 21 seconds). Titles add an estimated 0.1 GB. Twice that for the moment a new file sits beside the old one.
+- The step runs **last** in `nightly-server.sh` (`step like`), after the scenes and the release cleanup: the script stops at the first failure, so a failing index must not cost the night its lists. It then marks the night failed in the job status, which is how anyone hears of it; the old index stays. The image's build imports the step (`server/Dockerfile`), so a missing file or package fails the deploy, not the night.
 
 **The request keeps nothing.** No table, no file, no cache. In memory, for the life of the process: one in-flight flag per fan, and a per-fan count of buyers-supplied requests for the UTC day. `shortcut:` those counts are lost on a restart; move them to `state.db` if the daily limit is ever seen to matter.
 
@@ -69,19 +70,23 @@ thin      { "built_at": …, "version": …, "known": 4, "looked": 0, "thin": tr
 - `400` a body outside the limits, naming the field; `401` the token; `404` no finished night (`{ "error": "none" }`); `409` a request already in flight for the fan; `429` the minute or the day; `503` the server's own deadline of four seconds, a second inside the device's five so the refusal arrives. The device maps them to AC-14's sentences: 401 → not connected; 429 → too many; 404 → no data yet; 409 → already running; everything else and no answer → did not answer.
 - An answer is always the whole walk of the sampled fans. The clock never shortens a list; it only refuses.
 - The server drops the seed's own entities. Dropping the rest of a band or a label is the device's (AC-8), from `band` and `label` on each item.
-- With `buyers`, items carry no `k`, and only albums at least three of the walked fans bought.
+- A list walked from supplied buyers carries no `k`, only albums at least three of the walked fans bought, and `looked: 0`: how many of the supplied fans the archive holds a page for is a count too, and two asks a fan apart would read it out. That is how a device tells such a list: items with no `k`.
+- An item's `artist`, `band`, `label`, `art` and `released` are left out when the index has none; `type`, `id`, `title`, `fans` and `score` are always there.
+- Refusals in order: the minute (429), the body (400), no index (404), a request in flight (409), the day's supplied requests (429). A caller that hangs up mid-walk ends it at the next slice, logged as 400.
 - Log line, as every route: `POST /like 200 412ms fan=… known=37 looked=37 items=500`. Never an id from the body.
 
-**The ask, `server/like.mjs`.** `new Like(path)` opens the index read-only and opens it again when the file's inode has changed (a new night). `ask({ seeds, buyers }, { deadline, closed })` takes the handle and its prepared statements once at entry and uses them to the end, so a night landing mid-walk changes nothing for it:
+**The ask, `server/like.mjs`.** `new Like(path)` opens the index read-only and opens it again when the file's inode has changed (a new night); the old handle is closed once the last walk that began on it ends. `ask({ seeds, buyers }, { deadline, closed })` takes the handle and its prepared statements once at entry and uses them to the end, so a night landing mid-walk changes nothing for it:
 
 1. Fold track seeds to their album through `track`; a track the index does not know there stays as itself.
 2. The seed's own fans: `buys` for each seed entity, unioned; `known` is their number. Twenty or more: `buyers` is ignored. Under twenty with `buyers`: if twenty or more of the supplied ids have rows in `owns`, the walk is from those as a set (step 6's floor, no counts); otherwise they are left aside.
 3. Under five fans to walk from: no list. Under twenty of the seed's own: the answer is flagged `thin` whether or not it carries a list.
 4. Over 2,000 fans: the 2,000 who bought the seed most recently (`buys.at`). No hash; the same all night.
-5. For each fan, their newest 2,000 rows of `owns`; accumulate per entity by AC-1's ranker: each purchase weighs `exp(-age / 365 days)`, a fan's weights are divided by the square root of their sum and by the square root of the number of fans, and an entity's total is divided by `fans(ent) ^ 0.2` (the person kept 019's penalty). **Fifty fans a slice, then `setImmediate`**: the route is awaited, so syncs and the health check are answered between slices. Each slice checks the deadline and whether the response has closed, and stops with `503` or with nothing to send.
-6. Drop the seeds; for a supplied walk drop entities fewer than three of the fans bought; take the top 500; join `ent` for the card fields; leave out any with no title.
+5. For each fan, their newest 2,000 rows of `owns`; accumulate per entity by AC-1's ranker: each purchase weighs `exp(-age / 365 days)`, age counted from the night's `built_at`; a fan's weights are divided by the square root of their sum and by the square root of the number of fans, and an entity's total is divided by `fans(ent) ^ 0.2` (the person kept 019's penalty). **Fifty fans a slice, or 20,000 of their rows, then `setImmediate`**: the route is awaited, so syncs and the health check are answered between slices. Each slice checks the deadline and whether the caller has gone, and stops with `503` or with nothing to send.
+6. Drop the seeds and any entity with no title; for a supplied walk drop entities fewer than three of the fans bought; take the top 500 (by the 500th score, found without sorting every entity touched: that sort was the walk's longest stall); join `ent` for the card fields.
 
-Both bounds are fixed numbers, so the same seed gives the same list all night. At about 130 purchases a fan the worst walk reads some 260,000 rows and holds one map of at most a few hundred thousand numbers: tens of megabytes for the moment of one request, one request a fan.
+Both bounds are fixed numbers, so the same seed gives the same list all night. The sums are two typed arrays indexed by `ent.id` (17.5 MB for 1.75 M entities), allocated for the request and dropped with it, one request a fan. Resident per open index: the penalty per entity, zero for one with no title (14 MB, read once a night in slices of 100,000 rows, about a second in all), beside SQLite's page cache.
+
+Measured on the Mac against the 1.16 GB index, forty seeds a bucket, one process, warm file cache (the deployed numbers are T8's): under 20 buyers, median 12 ms and p95 29 ms; 20 to 200, 36 and 135 ms; 200 to 2,000, 197 and 433 ms; over 2,000 (the largest seed has 6,084), 910 ms and 2.1 s. The loop's longest stall during a walk was 61 to 67 ms in three buckets and one of 278 ms; before the 500th-score cut it was 170 to 330 ms.
 
 `shortcut:` the walk runs on the server's one thread in slices; a worker thread if the measured p95 of the other routes moves while a walk runs.
 
@@ -125,7 +130,7 @@ A 401 is handed to the sync's own refusal (one method on the `Sync` class, which
 
 ## Cost
 
-006's table gains one row, to be replaced by the measurement AC-7b asks for: the index step (minutes of a night that already runs, longer on its first), 1 to 2 GB of volume (cents a month), and a press costing tenths of a second of one core. Resident: SQLite's page cache, capped by `pragma cache_size` at 64 MB; per request, the walk's map, tens of megabytes, freed when it answers.
+006's table gains one row, to be replaced by the measurement AC-7b asks for (T8, on the deployed server): the index step (under four minutes on the Mac, see Data and sync), 1.2 GB of volume and as much again while a night replaces it (about $0.35 a month at $0.15 a GB), and a press costing tenths of a second of one core, up to two seconds for the few seeds with thousands of buyers. Resident: SQLite's page cache, capped by `pragma cache_size` at 64 MB, and 14 MB of penalties; per request, the walk's two arrays, 17.5 MB, freed when it answers. The test process on the Mac stood at 440 MB after 165 walks in a row.
 
 ## Reuse and skips
 
@@ -145,9 +150,9 @@ Left out on purpose: a worker thread (the slices; see the shortcut), a cache of 
 
 ## Not verified here
 
-- The index's size and build time, and the p95 of a walk for a seed with tens of thousands of buyers.
+- The index's size and build time on the server, and a walk's p95 there (the Mac's are above; no seed in the crawl has tens of thousands of buyers, the largest has 6,084).
 - That a sliced walk on the main thread leaves `/health` and the syncs unaffected under a real press.
-- How many albums end with no title (known only through an id on another row).
+- How many entities end with no title on the server. Estimated on the Mac's v18 (2026-11-19) from which albums were seen as an album item on a page or have their own release answer: 67 % of entities and **86 % of purchases** are on an entity that can have a title. What cannot: 382,579 tracks standing for themselves (singles; 34,010 of them with twenty or more buyers) and 189,000 albums known only by their tracks (1,143 with twenty or more). So about one purchase in seven leads to a release a server list never names, nearly all of it singles. The fix is in 021's words part (a row for a track with no album, and for an album from its track's `album_title`), not here; proposed, not built.
 - The phone's search answer carrying `item_url_root` and `item_url_path` (the extension's does).
 
 ## Build order

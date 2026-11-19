@@ -17,5 +17,7 @@ COPY ml/dataset/ ml/dataset/
 COPY ml/local/ ml/local/
 COPY ml/research/lead/scenes/ ml/research/lead/scenes/
 COPY ml/service/nightly-server.sh ml/service/nightly-server.sh
+# Spec 020: the night's last step is in the image and imports with the pinned packages.
+RUN python -c "import sys; sys.path.insert(0, 'ml/dataset'); import like_index"
 ENV DATA_DIR=/data
 CMD ["node", "server/main.mjs"]

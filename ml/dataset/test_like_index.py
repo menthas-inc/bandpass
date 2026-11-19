@@ -1,0 +1,88 @@
+"""Self-check of the Like this index step (spec 020 T1, T2): ml/bin/py dataset/test_like_index.py"""
+import inspect, os, shutil, sqlite3, sys, tempfile
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import pandas as pd
+import like_index
+
+DAY = 86_400_000
+tmp = tempfile.mkdtemp(); out = os.path.join(tmp, "like", "index.db")
+
+
+def release(v, coll, albums, tracks):
+    d = os.path.join(tmp, "dataset", v, "tables"); os.makedirs(d)
+    C = pd.DataFrame(coll, columns=["fan_id", "item_type", "item_id", "album", "purchased", "is_private", "is_person"])
+    C["album"] = C.album.astype("Int64"); C["purchased"] = C.purchased.astype("Int64"); C["hidden"] = False
+    C.to_parquet(os.path.join(d, "collection.parquet"), index=False)
+    A = pd.DataFrame(albums, columns=["ent_type", "ent_id", "band_id", "label_id", "release_date"])
+    A["release_date"] = A.release_date.astype("Int64"); A["fans"] = 99   # the index counts its own rows, never this column
+    A.to_parquet(os.path.join(d, "albums.parquet"), index=False)
+    pd.DataFrame(tracks, columns=["track_id", "album_id"]).to_parquet(os.path.join(d, "tracks.parquet"), index=False)
+
+
+# An older release that must not be read: the newest one is the night's.
+release("v1", [(77, "a", 100, 100, 5 * DAY, False, False)], [("a", 100, 5.0, None, None)], [(7, 100)])
+release("v2", [
+    (1, "a", 100, 100, 50 * DAY, False, True),          # the person's own row
+    (11, "a", 100, 100, 40 * DAY, False, False),
+    (11, "t", 7, 100, 30 * DAY + 5, False, False),      # a track of album 100: one entity, the earlier day
+    (12, "a", 100, 100, 41 * DAY, False, False),
+    (12, "a", 200, 200, 42 * DAY, True, False),         # private
+    (12, "a", 300, 300, None, False, False),            # no purchase date
+    (13, "t", 9, None, 43 * DAY, False, False),         # a track with no known album stands as itself
+    (13, "a", 9, 9, 44 * DAY, False, False),            # and never collides with the album of the same number
+    (14, "a", 100, 100, 45 * DAY, False, False),
+    (14, "a", 9, 9, 46 * DAY, False, False),
+    (14, "a", 400, 400, 47 * DAY, False, False),        # an album with no words
+    (14, "t", 60, 400, 47 * DAY, False, False),         # its track, folded by the page's own album id
+], [("a", 100, 5.0, 3.0, 1_790_000_000_000), ("a", 9, None, None, None), ("t", 9, 7.0, None, None), ("a", 200, 8.0, None, None), ("a", 400, None, None, None)],
+   [(7, 100), (8, 100), (50, 999)])
+W = os.path.join(tmp, "dataset", "parts", "words"); os.makedirs(W)
+cols = ["rid", "album_id", "band_id", "title", "artist", "art_id", "track_id", "src"]
+pd.DataFrame([(2, 100, 5, "Old page title", "Artist", 55, 7, "page"), (3, 100, 5, "Its own answer", "Artist", 56, 7, "details"), (4, 9, 6, "Nine, older", "B", 57, 1, "page")], columns=cols).to_parquet(os.path.join(W, "c000000.parquet"), index=False)
+pd.DataFrame([(9, 100, 5, "Newer page title", "Artist", 58, 7, "page"), (8, 9, 6, "Nine", "B", 59, 1, "page"), (10, 200, 8, "Private elsewhere", "C", 60, 2, "page"), (11, 9, 31, "Nine", "B", 59, 1, "page")], columns=cols).to_parquet(os.path.join(W, "c000001.parquet"), index=False)
+pd.DataFrame([], columns=cols).to_parquet(os.path.join(W, "c000002.parquet"), index=False)   # an empty chunk's columns are untyped
+
+like_index.index(tmp, out, now=1_795_046_400)
+con = sqlite3.connect(out)
+q = lambda sql, *a: con.execute(sql, a).fetchall()
+
+# T1: titles from the words part. A release's own answer before a page's, then the highest rid; none means no title.
+ent = {(t, i): (id_, title, artist, band, label, art, released, fans) for id_, t, i, title, artist, band, label, art, released, fans in q("select id, type, item, title, artist, band, label, art, released, fans from ent")}
+assert set(ent) == {("a", 100), ("a", 9), ("t", 9), ("a", 400)}, set(ent)          # nothing private, undated or the person's alone
+assert ent[("a", 100)][1:] == ("Its own answer", "Artist", 5, 3, 56, 1_790_000_000, 3), ent[("a", 100)]
+assert ent[("a", 9)][1:] == ("Nine", "B", 31, None, 59, None, 2), ent[("a", 9)]      # the highest rid; its band from the words where the release had none
+assert ent[("t", 9)][1] is None and ent[("t", 9)][3] == 7 and ent[("t", 9)][7] == 1, ent[("t", 9)]
+assert ent[("a", 400)][1:] == (None, None, None, None, None, None, 1), ent[("a", 400)]   # no words row: no title, and the route leaves it out
+src = inspect.getsource(like_index)
+assert "archive.db" not in src and "responses" not in src and "lib.body" not in src   # no archive body is opened by this step
+
+# T2: the rows walked. Dated, not the person's, nothing private; `fans` is the count of an entity's rows.
+id_of = {k: v[0] for k, v in ent.items()}
+buys = q("select ent, fan, at from buys order by ent, fan")
+assert buys == sorted([(id_of[("a", 100)], 11, 30), (id_of[("a", 100)], 12, 41), (id_of[("a", 100)], 14, 45), (id_of[("a", 9)], 13, 44), (id_of[("a", 9)], 14, 46),
+                       (id_of[("t", 9)], 13, 43), (id_of[("a", 400)], 14, 47)]), buys
+assert sorted(q("select ent, fan, at from owns")) == buys
+assert all(n == q("select count(*) from buys where ent = ?", i)[0][0] for i, n in q("select id, fans from ent"))
+assert not q("select 1 from buys where fan in (1, 77)") and not q("select 1 from owns where fan in (1, 77)")
+# A track folds to its album; one the index knows no album for is not in the fold and stands as itself.
+assert dict(q("select id, ent from track")) == {7: id_of[("a", 100)], 8: id_of[("a", 100)], 60: id_of[("a", 400)]}, q("select * from track")
+assert q("select built_at, version, fans from meta") == [(1_795_046_400, "like@020.1", 4)]
+# A fan's newest purchases come straight off the key, newest first.
+assert [r[0] for r in q("select ent from owns where fan = 14 order by at desc, ent desc")] == [id_of[("a", 400)], id_of[("a", 9)], id_of[("a", 100)]]
+assert "USING PRIMARY KEY" in q("explain query plan select ent, at from owns where fan = 14 order by at desc, ent desc limit 3")[0][3], "the newest rows are not read off the key"
+assert q("pragma integrity_check") == [("ok",)] and q("pragma journal_mode") == [("delete",)]
+con.close()
+assert sorted(os.listdir(os.path.dirname(out))) == ["index.db"], os.listdir(os.path.dirname(out))   # whole, with no side file
+
+# A build that fails leaves the file that was there.
+before = open(out, "rb").read()
+os.remove(os.path.join(tmp, "dataset", "v2", "tables", "albums.parquet"))
+try:
+    like_index.index(tmp, out, now=1); raise AssertionError("the build was meant to fail")
+except AssertionError:
+    raise
+except Exception:
+    pass
+assert open(out, "rb").read() == before
+shutil.rmtree(tmp)
+print("like index self-check ok")

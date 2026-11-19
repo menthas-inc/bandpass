@@ -1,0 +1,280 @@
+// Like this on the server (spec 020): the walk over the night's index, then the route, its limits and its no-record rule.
+// Run: node --test "server/**/*.test.mjs"
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import http from "node:http";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { Archive } from "./archive.mjs";
+import { State } from "./state.mjs";
+import { createApp } from "./main.mjs";
+import { Like } from "./like.mjs";
+import { likeIndex } from "./fixtures.mjs";
+
+const B = 20_000;                       // the night's day; a purchase's `at` is a day
+const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+function folder(t) { const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bandpass-like-")); t.after(() => fs.rmSync(dir, { recursive: true, force: true })); return dir; }
+const fileIn = (dir) => path.join(dir, "like", "index.db");
+const ids = (answer) => answer.items.map((i) => i.id);
+
+/** The small world: an entity's Bandcamp id is ten times its own. Seed 1 has five buyers, fans 1 to 5. */
+function small(t) {
+  const dir = folder(t);
+  likeIndex(fileIn(dir), {
+    ents: [{ id: 1, band: 5, label: 3, art: 77, released: 1_790_000_000, artist: "Seed artist" }, { id: 2 }, { id: 3 }, { id: 4 }, { id: 5 }, { id: 6, title: null }, { id: 7 }, { id: 8, type: "t", item: 77 }, { id: 9 }, { id: 10 },
+      ...range(1000, 2999).map((id) => ({ id }))],
+    buys: [
+      ...range(1, 5).map((f) => [1, f, B - 9 - f]),
+      [2, 1, B - 1], [2, 2, B - 1],                         // R: two of them, yesterday
+      [3, 3, B - 1000], [3, 4, B - 1000],                   // O: two of them, years ago
+      [4, 1, B - 1], [4, 2, B - 1],                         // N: a niche album
+      [5, 1, B - 1], [5, 2, B - 1], ...range(101, 200).map((f) => [5, f, B - 5]),   // P: the same two, and a crowd
+      [6, 1, B - 1], [6, 2, B - 1], [6, 3, B - 1],          // no title
+      [7, 4, B - 2], [7, 5, B - 2],                         // a second album of the seed's band
+      ...range(201, 205).flatMap((f) => [[8, f, B - 3], [2, f, B - 3]]),            // a track standing as itself
+      ...range(301, 305).map((f) => [9, f, B]),             // seed 9: fan 301 has 2,000 other purchases, the oldest shared with fan 302
+      ...range(1000, 2999).map((e) => [e, 301, B - 1 - (e - 1000)]), [2999, 302, B - 1],
+      ...range(401, 404).map((f) => [10, f, B - 1]), ...range(401, 404).map((f) => [2, f, B - 1]),   // seed 10: four buyers
+    ],
+    tracks: [[7, 1]],
+  });
+  return { dir, like: new Like(fileIn(dir)) };
+}
+
+test("a known seed returns what its buyers bought: a recent purchase above an old one, a niche album above a crowd's", async (t) => {
+  const { like } = small(t);
+  const a = await like.ask({ seeds: [["a", 10]] });
+  assert.deepEqual({ built_at: a.built_at, version: a.version, known: a.known, looked: a.looked, thin: a.thin }, { built_at: B * 86_400, version: "like@020.1", known: 5, looked: 5, thin: true });
+  const at = (id) => ids(a).indexOf(id);
+  assert.ok(at(20) >= 0 && at(20) < at(30), `recent ${at(20)} old ${at(30)}`);
+  assert.ok(at(40) >= 0 && at(40) < at(50), `niche ${at(40)} crowd ${at(50)}`);
+  const r = a.items[at(20)];
+  assert.deepEqual({ ...r, score: 0 }, { type: "a", id: 20, title: "T2", fans: 11, score: 0, k: 2 });
+  // The arithmetic, pinned on the old album: each purchase weighs exp(-age / 365 days), a fan's weights over the root of their
+  // sum, over the root of the fans walked, over the album's buyers to the power 0.2.
+  const w = (age) => Math.exp(-age / 365);
+  const want = (w(1000) / Math.sqrt(w(12) + w(1000) + w(1)) + w(1000) / Math.sqrt(w(13) + w(1000) + w(2))) / Math.sqrt(5) / 2 ** 0.2;
+  assert.ok(Math.abs(a.items[at(30)].score - want) < 1e-12, `${a.items[at(30)].score} against ${want}`);
+  assert.deepEqual(a.items.map((i) => i.score), a.items.map((i) => i.score).sort((x, y) => y - x));
+});
+
+test("the seed's own entities are never in the list, an untitled one neither, and a card carries what the index has", async (t) => {
+  const { like } = small(t);
+  const one = await like.ask({ seeds: [["a", 10]] });
+  assert.ok(!ids(one).includes(10) && ids(one).includes(70));
+  assert.ok(!ids(one).includes(60), "an entity with no title is left out");
+  const both = await like.ask({ seeds: [["a", 10], ["a", 70]] });
+  assert.ok(!ids(both).includes(10) && !ids(both).includes(70));
+  const back = await like.ask({ seeds: [["a", 20]] });      // album 2's buyers lead back to the first seed, with all its fields
+  assert.deepEqual({ ...back.items.find((i) => i.id === 10), score: 0, k: 0 }, { type: "a", id: 10, title: "T1", artist: "Seed artist", band: 5, label: 3, art: 77, released: 1_790_000_000, fans: 5, score: 0, k: 0 });
+});
+
+test("a track seed counts as its album, and a track the index knows no album for walks as itself", async (t) => {
+  const { like } = small(t);
+  assert.deepEqual(await like.ask({ seeds: [["t", 7]] }), await like.ask({ seeds: [["a", 10]] }));
+  const own = await like.ask({ seeds: [["t", 77]] });
+  assert.equal(own.known, 5); assert.deepEqual(ids(own), [20]);
+  assert.deepEqual(await like.ask({ seeds: [["a", 77]] }), { built_at: B * 86_400, version: "like@020.1", known: 0, thin: true, looked: 0, items: [] });   // no album of that number
+});
+
+test("five buyers give a list and four give none; under twenty the answer is flagged either way", async (t) => {
+  const { like } = small(t);
+  const four = await like.ask({ seeds: [["a", 100]] });
+  assert.deepEqual(four, { built_at: B * 86_400, version: "like@020.1", known: 4, thin: true, looked: 0, items: [] });
+  const five = await like.ask({ seeds: [["a", 10]] });
+  assert.ok(five.thin && five.items.length > 0);
+});
+
+test("a fan is walked from their newest 2,000 purchases", async (t) => {
+  const { like } = small(t);
+  const a = await like.ask({ seeds: [["a", 90]] });
+  assert.equal(a.items.length, 500);                          // the top 500 of 2,000
+  assert.equal(a.items.find((i) => i.id === 29_990).k, 1);    // fan 301's oldest purchase is past the 2,000; fan 302's is counted
+});
+
+/** Seed 1 has 2,050 buyers, fan 1 the newest. Album 2 belongs to the fifty oldest, album 3 to the ten newest. */
+function big(t) {
+  const dir = folder(t);
+  likeIndex(fileIn(dir), { ents: [{ id: 1 }, { id: 2 }, { id: 3 }], buys: [...range(1, 2050).map((f) => [1, f, B - f]), ...range(2001, 2050).map((f) => [2, f, B - 1]), ...range(1, 10).map((f) => [3, f, B - 1])] });
+  return { dir, like: new Like(fileIn(dir)) };
+}
+
+test("a popular seed is walked from its 2,000 newest buyers, the same list twice, and is not flagged", async (t) => {
+  const { like } = big(t);
+  const a = await like.ask({ seeds: [["a", 10]] });
+  assert.deepEqual({ known: a.known, looked: a.looked, thin: a.thin }, { known: 2050, looked: 2000, thin: false });
+  assert.deepEqual(ids(a), [30]); assert.equal(a.items[0].k, 10);
+  assert.deepEqual(await like.ask({ seeds: [["a", 10]] }), a);
+});
+
+test("a walk gives the loop back every fifty fans; a deadline passed or a caller gone ends it with no list", async (t) => {
+  const { like } = big(t);
+  let turns = 0; let on = true; const spin = () => { if (on) { turns++; setImmediate(spin); } }; setImmediate(spin);
+  await like.ask({ seeds: [["a", 10]] }); on = false;
+  assert.ok(turns >= 39, `the loop turned ${turns} times during the walk`);
+  await assert.rejects(like.ask({ seeds: [["a", 10]] }, { deadline: Date.now() - 1 }), (e) => e.status === 503);
+  let asked = 0;   // gone after the walk began: the next slice stops
+  await assert.rejects(like.ask({ seeds: [["a", 10]] }, { closed: () => asked++ > 2 }), (e) => e.status === 400);
+});
+
+test("no index is 404; a new night's file is read by the next ask", async (t) => {
+  const dir = folder(t); const like = new Like(fileIn(dir));
+  await assert.rejects(like.ask({ seeds: [["a", 10]] }), (e) => e.status === 404 && e.message === "none");
+  likeIndex(fileIn(dir), { ents: [{ id: 1 }], buys: [[1, 1, B]], builtAt: 111 });
+  assert.equal((await like.ask({ seeds: [["a", 10]] })).built_at, 111);
+  likeIndex(fileIn(dir), { ents: [{ id: 1 }], buys: [[1, 1, B]], builtAt: 222 });
+  assert.equal((await like.ask({ seeds: [["a", 10]] })).built_at, 222);
+});
+
+// ---- T5: supplied buyers answer only as a set ----
+/** Seed 1: three known buyers. Seed 6: six. Seed 7: twenty. Fans 11 to 32 are buyers a device may supply; 900 and up are unknown here. */
+function thin(t) {
+  const dir = folder(t);
+  likeIndex(fileIn(dir), {
+    ents: range(1, 9).map((id) => ({ id })),
+    buys: [
+      ...range(1, 3).map((f) => [1, f, B - 1]),
+      ...range(11, 13).map((f) => [2, f, B - 1]),             // X: three of the supplied
+      ...range(14, 15).map((f) => [3, f, B - 1]),             // Y: two
+      ...range(16, 25).map((f) => [4, f, B - 1]),             // Z: ten
+      ...range(26, 32).map((f) => [5, f, B - 400 - f]),       // each of the rest, something of their own time
+      ...range(41, 46).flatMap((f) => [[6, f, B - 1], [8, f, B - 2]]),
+      ...range(51, 70).flatMap((f) => [[7, f, B - 1], [9, f, B - 2]]),
+    ],
+  });
+  return new Like(fileIn(dir));
+}
+const SUPPLIED = [...range(11, 32), 900, 901, 902];
+
+test("with twenty supplied fans known, the list is theirs as a set: no count, and nothing fewer than three of them bought", async (t) => {
+  const like = thin(t);
+  const a = await like.ask({ seeds: [["a", 10]], buyers: SUPPLIED });
+  assert.deepEqual({ known: a.known, looked: a.looked, thin: a.thin }, { known: 3, looked: 0, thin: true });
+  assert.deepEqual(ids(a).sort(), [20, 40, 50]);              // X, Z and the seven's; not Y, which two bought
+  for (const i of a.items) assert.ok(!("k" in i), "a supplied walk carries no per-album count");
+  // One supplied fan more or less cannot be read out of any count: only the scores move.
+  const less = await like.ask({ seeds: [["a", 10]], buyers: SUPPLIED.filter((f) => f !== 32 && f !== 900) });
+  const counts = (x) => ({ ...x, items: x.items.map((i) => ({ ...i, score: 0 })).sort((p, q) => p.id - q.id) });
+  assert.deepEqual(counts(less), counts(a));
+});
+
+test("with fewer than twenty supplied fans known, the answer is exactly the one given without them", async (t) => {
+  const like = thin(t); const few = range(11, 29);
+  assert.deepEqual(await like.ask({ seeds: [["a", 10]], buyers: few }), await like.ask({ seeds: [["a", 10]] }));
+  const six = await like.ask({ seeds: [["a", 60]] });
+  assert.equal(six.items[0].k, 6); assert.ok(six.thin);
+  assert.deepEqual(await like.ask({ seeds: [["a", 60]], buyers: few }), six);
+  // Enough of them, and the six known buyers are left aside for the set.
+  const set = await like.ask({ seeds: [["a", 60]], buyers: SUPPLIED });
+  assert.ok(set.items.length > 0 && set.items.every((i) => !("k" in i)) && !ids(set).includes(80));
+});
+
+test("supplied buyers are ignored when the index already knows twenty of the seed's own", async (t) => {
+  const like = thin(t);
+  const own = await like.ask({ seeds: [["a", 70]] });
+  assert.deepEqual({ known: own.known, looked: own.looked, thin: own.thin, k: own.items[0].k }, { known: 20, looked: 20, thin: false, k: 20 });
+  assert.deepEqual(await like.ask({ seeds: [["a", 70]], buyers: SUPPLIED }), own);
+});
+
+// ---- T6, T7: the route ----
+const KEY = "k".repeat(43);
+async function serve(t, o = {}) {
+  const lines = []; const clock = { now: Date.UTC(2026, 10, 19, 12) };
+  const state = new State(new DatabaseSync(":memory:"), { now: () => clock.now });
+  const server = http.createServer(createApp({ archive: new Archive(new DatabaseSync(":memory:")), state, uploadKey: KEY, log: (l) => lines.push(l), now: () => clock.now, dataDir: o.dataDir, like: o.like }));
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  t.after(() => new Promise((r) => { server.closeAllConnections(); server.close(r); }));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const call = (method, route, body, key) => fetch(base + route, { method, headers: { ...(key ? { Authorization: `Bearer ${key}` } : {}), ...(body !== undefined ? { "Content-Type": "application/json" } : {}) }, body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body) });
+  return { state, clock, lines, call, post: (body, key) => call("POST", "/like", body, key) };
+}
+
+test("POST /like answers a fan's token and nobody else; its log line holds counts", async (t) => {
+  const { dir } = small(t); const { post, call, state, lines } = await serve(t, { dataDir: dir }); const a = state.addFan("a", 42);
+  assert.equal((await post({ seeds: [["a", 10]] }, null)).status, 401);
+  assert.equal((await post({ seeds: [["a", 10]] }, KEY)).status, 401);
+  assert.equal((await call("GET", "/like", undefined, a)).status, 405);
+  const r = await post({ seeds: [["a", 10]] }, a);
+  assert.equal(r.status, 200);
+  const body = await r.json();
+  assert.deepEqual(Object.keys(body).sort(), ["built_at", "items", "known", "looked", "thin", "version"]);
+  assert.match(lines.at(-1), new RegExp(`^POST /like 200 \\d+ms fan=42 known=5 looked=5 items=${body.items.length}$`));
+});
+
+test("a body outside the limits is refused whole, the field named and no value echoed", async (t) => {
+  const { dir } = small(t); const { post, state } = await serve(t, { dataDir: dir }); const a = state.addFan("a", 42);
+  const refused = async (body, field, status = 400) => { const r = await post(body, a); assert.equal(r.status, status, JSON.stringify(body).slice(0, 80)); const text = await r.text(); assert.deepEqual(JSON.parse(text), { error: field }); assert.ok(!/7654321/.test(text)); };
+  await refused({}, "seeds"); await refused({ seeds: [] }, "seeds"); await refused([], "seeds");
+  await refused({ seeds: range(1, 21).map((i) => ["a", i]) }, "seeds");
+  await refused({ seeds: [["a", "7654321"]] }, "seeds"); await refused({ seeds: [["a", 7654321.5]] }, "seeds"); await refused({ seeds: [["x", 7654321]] }, "seeds"); await refused({ seeds: [["a", -7654321]] }, "seeds"); await refused({ seeds: [["a", 7654321, 1]] }, "seeds");
+  await refused({ seeds: [["a", 10]], buyers: range(1, 201) }, "buyers"); await refused({ seeds: [["a", 10]], buyers: [] }, "buyers");
+  await refused({ seeds: [["a", 10]], buyers: [7654321, "7654321"] }, "buyers"); await refused({ seeds: [["a", 10]], buyers: [0] }, "buyers"); await refused({ seeds: [["a", 10]], buyers: "7654321" }, "buyers");
+  assert.equal((await post(JSON.stringify({ seeds: [["a", 10]], pad: "x".repeat(64 * 1024) }), a)).status, 413);
+  assert.equal((await post({ seeds: range(1, 20).map((i) => ["a", i]), buyers: range(1, 200) }, a)).status, 200);
+});
+
+test("one request in flight a fan; other fans and the health check are answered while a walk runs", async (t) => {
+  const waiting = []; let hold = true; const none = { known: 0, looked: 0, items: [] };
+  const like = { ask: () => (hold ? new Promise((resolve) => waiting.push(resolve)) : Promise.resolve(none)) };
+  const { post, call, state } = await serve(t, { like }); const a = state.addFan("a", 42); const b = state.addFan("b", 43);
+  const first = post({ seeds: [["a", 10]] }, a);
+  while (waiting.length < 1) await new Promise((r) => setTimeout(r, 5));
+  const second = await post({ seeds: [["a", 10]] }, a);
+  assert.equal(second.status, 409);
+  const other = post({ seeds: [["a", 10]] }, b);
+  while (waiting.length < 2) await new Promise((r) => setTimeout(r, 5));
+  assert.equal((await call("GET", "/health")).status, 200);
+  assert.equal((await call("GET", "/me", undefined, a)).status, 200);
+  hold = false; for (const done of waiting) done(none);
+  assert.equal((await first).status, 200); assert.equal((await other).status, 200);
+  assert.equal((await post({ seeds: [["a", 10]] }, a)).status, 200);          // free again once it answered
+});
+
+test("thirty a minute per fan, and a hundred a day with supplied buyers", async (t) => {
+  const { dir } = small(t); const { post, state, clock } = await serve(t, { dataDir: dir }); const a = state.addFan("a", 42); const b = state.addFan("b", 43);
+  for (let i = 0; i < 30; i++) assert.equal((await post({ seeds: [["a", 100]] }, a)).status, 200);
+  assert.equal((await post({ seeds: [["a", 100]] }, a)).status, 429);
+  assert.equal((await post({ seeds: [["a", 100]] }, b)).status, 200);
+  for (let n = 0; n < 100; n++) { if (n % 25 === 0) clock.now += 61_000; assert.equal((await post({ seeds: [["a", 100]], buyers: [5] }, b)).status, 200, `supplied ${n}`); }
+  clock.now += 61_000;
+  assert.equal((await post({ seeds: [["a", 100]], buyers: [5] }, b)).status, 429);
+  assert.equal((await post({ seeds: [["a", 100]] }, b)).status, 200);          // without buyers it still answers
+  clock.now += 86_400_000;
+  assert.equal((await post({ seeds: [["a", 100]], buyers: [5] }, b)).status, 200);
+});
+
+test("a server with no index says so: 404, none", async (t) => {
+  const { post, state } = await serve(t, { dataDir: folder(t) }); const a = state.addFan("a", 42);
+  const r = await post({ seeds: [["a", 10]] }, a);
+  assert.equal(r.status, 404); assert.deepEqual(await r.json(), { error: "none" });
+  const bare = await serve(t); const c = bare.state.addFan("c", 44);
+  assert.equal((await bare.post({ seeds: [["a", 10]] }, c)).status, 404);
+});
+
+test("the server keeps no record of what was asked", async (t) => {
+  const { dir } = small(t); const { post, state, lines } = await serve(t, { dataDir: dir }); const a = state.addFan("a", 42);
+  const files = () => fs.readdirSync(dir, { recursive: true }).map((f) => { const s = fs.statSync(path.join(dir, f)); return [f, s.size, s.mtimeMs, s.isFile() ? fs.readFileSync(path.join(dir, f)).toString("latin1") : ""]; });
+  const before = files();
+  const SEED = 987_654_321; const BUYERS = [876_543_219, 765_432_198];
+  const r = await post({ seeds: [["a", SEED], ["a", 10]], buyers: BUYERS }, a);
+  assert.equal(r.status, 200); const text = await r.text();
+  assert.ok(JSON.parse(text).items.length > 0);
+  for (const id of [SEED, ...BUYERS]) {
+    assert.ok(!text.includes(String(id)), "an asked id is in the answer");
+    for (const l of lines) assert.ok(!l.includes(String(id)), l);
+    for (const [name, , , bytes] of files()) assert.ok(!bytes.includes(String(id)), `an asked id is in ${name}`);
+  }
+  assert.deepEqual(files().map((f) => f.slice(0, 3)), before.map((f) => f.slice(0, 3)));   // nothing written, nothing touched
+  for (const h of ["etag", "location", "link"]) assert.equal(r.headers.get(h), null);
+});
+
+test("an unexpected failure is logged as a code, with nothing of the body", async (t) => {
+  const like = { ask: () => { throw Object.assign(new Error("failed on seed 987654321"), { code: "ERR_SQLITE_ERROR" }); } };
+  const { post, state, lines } = await serve(t, { like }); const a = state.addFan("a", 42);
+  const r = await post({ seeds: [["a", 987_654_321]] }, a);
+  assert.equal(r.status, 500); assert.deepEqual(await r.json(), { error: "server" });
+  assert.match(lines.at(-1), /^POST \/like 500 \d+ms fan=42 err=ERR_SQLITE_ERROR$/);
+  assert.equal((await post({ seeds: [["a", 10]] }, a)).status, 500);          // and the fan is not left marked as in flight
+});

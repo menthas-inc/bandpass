@@ -28,4 +28,7 @@ step scenes python ml/research/lead/scenes/scenes.py person --fans "$FANS"
 # The two newest releases stay (the builder reads the last one as its base).
 nums="$(ls -d "$DATA"/dataset/v[0-9]* 2>/dev/null | sed -n 's|.*/v\([0-9][0-9]*\)$|\1|p' | sort -n)"
 echo "$nums" | awk -v n="$(echo "$nums" | grep -c .)" 'NR <= n - 2' | while read -r v; do rm -rf -- "$DATA/dataset/v$v"; echo "removed release v$v"; done
+# Spec 020: the index POST /like walks. Last on purpose: the night stops at the first failure, and a failing index must
+# not cost the lists above; it then marks the night failed and yesterday's index stays.
+step like python ml/dataset/like_index.py index
 echo "$(date -u '+%F %T') nightly done"
