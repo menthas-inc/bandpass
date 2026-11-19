@@ -1,6 +1,6 @@
 # 021 For you and Not for me on the phone, feature spec
 
-Status: reviewed 2026-11-19 (project lead, UX, host page, security), the person's eight answers and the reviews folded in; gate passed the same day (recorded in `impl-spec.md`). Product-level; the how is in `impl-spec.md`. Builds on 006 (the server: the nightly list, the Not for me set, the listen log) and 018 (the phone app, Tide). It is the slice 006 left out, "A recommendations screen on the phone", and slice D's "Not on the phone: it has no Not for me yet."
+Status: reviewed 2026-11-19 (project lead, UX, host page, security), the person's nine answers and the reviews folded in; gate passed the same day (recorded in `impl-spec.md`). Product-level; the how is in `impl-spec.md`. Builds on 006 (the server: the nightly list, the Not for me set, the listen log) and 018 (the phone app, Tide). It is the slice 006 left out, "A recommendations screen on the phone", and slice D's "Not on the phone: it has no Not for me yet."
 
 ## Why
 
@@ -20,6 +20,7 @@ The person, on the sideloaded app, with a token pasted (006 AC-9). Without a tok
 6. **Managing the set:** one line, "Hidden 12 · Clear". Hidden fans are kept and synced, never drawn.
 7. **A row:** the feed's row, with the server's reason in place of the story line.
 8. **Plays from this list** go to the listen log tagged with the list they came from.
+9. **Where the words come from** (the same day, after the reviews; the BP-3 reading the gate left open): "let's go with your recommended option A". Option A as it was put to them: "From fans' collection rows: title, artist, art and band are copied from any archived fan page that lists the album, kept by album only, never beside a fan id." So the reading stands as the person's decision: an album's own catalogue fields, read from the archive, may be served inside a fan's own list, and BP-3's text is not edited.
 
 ## What
 
