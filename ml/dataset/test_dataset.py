@@ -36,4 +36,60 @@ try:
 except SystemExit:
     pass
 assert build.designs(arch, 77, on=False).empty and list(build.designs(arch, 77, on=False).columns) == ["design", "stratum", "unit", "item_type", "id", "stratum_size", "pi"]
+
+# 021: the words part. An album's own catalogue fields, kept by album, from a release's own answer and from the pages
+# that list it: never beside a fan id, never a URL, nothing from a private or hidden item, and no track.
+import inspect, json, os, tempfile, zlib
+tmp = tempfile.mkdtemp(); src = os.path.join(tmp, "src.db"); parts = os.path.join(tmp, "parts")
+item = lambda fan, ty, i, band, title, artist, art, track, **more: {"fan_id": fan, "tralbum_type": ty, "tralbum_id": i, "band_id": band, "item_title": title, "band_name": artist,
+                                                                    "item_art_id": art, "featured_track": track, "item_url": "https://x.example/album/a", "band_url": "https://x.example", **more}
+answers = [
+    (1, "collection_items", {"fan_id": 9001}, {"items": [item(9001, "a", 100, 7, "Album", "Artist", 55, 5), item(9001, "t", 6, 7, "A track", "Artist", 56, 6),
+                                                         item(9001, "a", 101, 8, "Private", "B", 57, 7, is_private=True), item(9001, "a", 102, 8, "Hidden", "B", 58, 8, hidden=True)]}),
+    (2, "collection_items", {"fan_id": 9002}, {"items": [item(9002, "a", 100, 7, "Album, renamed", "Artist", 59, 5)]}),
+    (3, "wishlist_items", {"fan_id": 9003}, {"items": [item(9003, "a", 103, 9, "Wished", "C", 60, 10)]}),
+    (4, "tralbum_details", {"tralbum_type": "a", "tralbum_id": 104}, {"id": 104, "type": "a", "title": "From its own answer", "tralbum_artist": "D", "art_id": 61, "featured_track_id": 11,
+                                                                      "band": {"band_id": 12, "name": "D"}, "bandcamp_url": "https://x.example/album/d", "tracks": []}),
+    (5, "tralbum_details", {"tralbum_type": "t", "tralbum_id": 105}, {"id": 105, "type": "t", "title": "A single", "tralbum_artist": "D", "art_id": 62, "band": {"band_id": 12}, "tracks": []}),
+    (1000, "band_details", {"band_id": 12}, {"id": 12}),   # past the first chunk, so that chunk is sealed
+]
+con = sqlite3.connect(src)
+con.execute("create table responses(id integer primary key, endpoint text, params text, fetched_at integer, body, outcome text)")
+con.executemany("insert into responses values (?,?,?,?,?,'ok')", [(i, ep, json.dumps(p), 1_700_000_000_000, zlib.compress(json.dumps(b).encode()) if i % 2 else json.dumps(b)) for i, ep, p, b in answers])
+con.commit(); con.close()
+build.parse_chunk((src, parts, 0, 999))
+wpath = os.path.join(parts, "words", "c000000.parquet")
+W = pd.read_parquet(wpath).sort_values("album_id").reset_index(drop=True)
+assert list(W.columns) == ["rid", "album_id", "band_id", "title", "artist", "art_id", "track_id", "src"], list(W.columns)
+assert W.album_id.tolist() == [100, 103, 104], W          # no track, no private item, no hidden item
+assert W.title.tolist() == ["Album, renamed", "Wished", "From its own answer"] and W.rid.tolist() == [2, 3, 4], W   # the later answer for one album
+assert W.artist.tolist() == ["Artist", "C", "D"] and W.band_id.tolist() == [7, 9, 12] and W.art_id.tolist() == [59, 60, 61] and W.track_id.tolist() == [5, 10, 11], W
+assert W.src.tolist() == ["page", "page", "details"], W
+flat = [str(v) for v in W.to_numpy().ravel()]
+assert not any(v.startswith("http") or v in ("9001", "9002", "9003") for v in flat), flat      # no URL, no fan
+# A chunk's files are written whole: a write that dies midway leaves the file that was there.
+real = pd.DataFrame.to_parquet
+def dies(self, path, *a, **k):
+    if os.sep + "words" + os.sep in str(path):
+        open(path, "w").write("half a file"); raise OSError("disk")
+    return real(self, path, *a, **k)
+pd.DataFrame.to_parquet = dies
+try:
+    build.parse_chunk((src, parts, 0, 999)); raise AssertionError("the write was meant to fail")
+except OSError:
+    pass
+finally:
+    pd.DataFrame.to_parquet = real
+assert pd.read_parquet(wpath).album_id.sort_values().tolist() == [100, 103, 104]
+# A sealed chunk gets its words once: parsed again while the file is missing, and not after.
+shutil = __import__("shutil"); shutil.rmtree(parts)
+build.parse(src, parts, None, 1)
+assert json.load(open(os.path.join(parts, "state.json")))["sealed"] == [0]
+os.remove(wpath); build.parse(src, parts, None, 1)
+assert pd.read_parquet(wpath).album_id.sort_values().tolist() == [100, 103, 104]
+stamp = os.stat(wpath).st_mtime_ns; build.parse(src, parts, None, 1)
+assert os.stat(wpath).st_mtime_ns == stamp
+# The words are a part and never a release's: release() reads its tables by name, and this one is not among them.
+assert "words" not in inspect.getsource(build.release) and "words" not in inspect.getsource(build.check_and_stats)
+shutil.rmtree(tmp)
 print("dataset self-check ok")

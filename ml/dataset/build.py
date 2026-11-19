@@ -49,7 +49,10 @@ def _dates(s: pd.Series) -> pd.Series:
 
 # ---------------------------------------------------------------- stage 1: parse
 
-TEXT = ("endpoint", "kind", "src", "item_type", "tralbum_type", "sale_item_type", "relation", "tag", "slice")
+TEXT = ("endpoint", "kind", "src", "item_type", "tralbum_type", "sale_item_type", "relation", "tag", "slice", "title", "artist")
+# 021: an album's own catalogue fields, kept by album for the lists a device draws (and 020's index). A part, never a
+# release table: a release holds no text. No fan id, no URL, nothing from a private or hidden item.
+WORDS = ["rid", "album_id", "band_id", "title", "artist", "art_id", "track_id", "src"]
 
 
 def parse_chunk(args):
@@ -58,6 +61,12 @@ def parse_chunk(args):
     con = sqlite3.connect(f"file:{src}?mode=ro", uri=True)
     T = {k: [] for k in ("resp", "coll", "wish", "pages", "tracks", "members", "lists", "details", "tags", "bands",
                          "disc", "roster", "follows", "discover")}
+    words = {}   # (album, src) -> row: one row an album and source a chunk, the newest answer's
+
+    def word(rid, album, band, title, artist, art, track, src):
+        album = _int(album)
+        if album and isinstance(title, str) and title.strip():
+            words[(album, src)] = (rid, album, _int(band), title[:200], artist[:200] if isinstance(artist, str) else None, _int(art), _int(track), src)
     for rid, ep, params, at, body in con.execute(
             "select id, endpoint, params, fetched_at, body from responses where id between ? and ? and outcome = 'ok'", (lo, hi)):
         try:
@@ -73,6 +82,8 @@ def parse_chunk(args):
             tab = T["coll" if ep == "collection_items" else "wish"]
             for pos, it in enumerate(items):
                 tab.append((rid, pos) + tuple(it.get(k) for k in ITEM))
+                if it.get("tralbum_type") == "a" and not it.get("is_private") and not it.get("hidden"):
+                    word(rid, it.get("tralbum_id"), it.get("band_id"), it.get("item_title"), it.get("band_name"), it.get("item_art_id"), it.get("featured_track"), "page")
             for k, tl in (b.get("tracklists") or {}).items():
                 if k[:1] == "a" and isinstance(tl, list):
                     for t in tl:
@@ -89,6 +100,8 @@ def parse_chunk(args):
             T["details"].append((rid, b.get("type") or p.get("tralbum_type"), _int(b.get("id")), _int(b.get("album_id")), _int(band),
                                  _int(b.get("label_id")), _int(b.get("release_date")), _int(b.get("featured_track_id")),
                                  len(b.get("tracks") or []), bool(b.get("is_preorder")), bool(b.get("free_download"))))
+            if (b.get("type") or p.get("tralbum_type")) == "a":
+                word(rid, b.get("id"), band, b.get("title"), b.get("tralbum_artist"), b.get("art_id"), b.get("featured_track_id"), "details")
             for t in b.get("tags") or []:
                 if t.get("norm_name"):
                     T["tags"].append((rid, b.get("type") or p.get("tralbum_type"), _int(b.get("id")), t["norm_name"], bool(t.get("isloc"))))
@@ -128,7 +141,9 @@ def parse_chunk(args):
         "roster": ["rid", "label_id", "artist_id"],
         "follows": ["rid", "relation", "fan_id", "other_id", "date_followed"],
         "discover": ["rid", "tag", "slice", "pos", "item_type", "item_id", "band_id", "release_date"],
+        "words": WORDS,
     }
+    T["words"] = list(words.values())
     for name, rows in T.items():
         df = pd.DataFrame(rows, columns=cols[name])
         for c in ("purchased", "added", "mod_date", "date_followed", "release_date"):
@@ -142,7 +157,10 @@ def parse_chunk(args):
                 v = pd.to_numeric(df[c], errors="coerce")
                 df[c] = v if c == "duration" else v.astype("Int64")
         d = os.path.join(parts, name); os.makedirs(d, exist_ok=True)
-        df.to_parquet(os.path.join(d, f"c{lo // CHUNK:06d}.parquet"), index=False)
+        # Written whole: a sealed chunk is parsed again for a table it lacks, and a night that dies must not leave half a file where a good one was.
+        out = os.path.join(d, f"c{lo // CHUNK:06d}.parquet")
+        df.to_parquet(out + ".tmp", index=False)
+        os.replace(out + ".tmp", out)
     return lo
 
 
@@ -156,7 +174,8 @@ def parse(src: str, parts: str, upto: int | None, workers: int) -> int:
     todo = []
     for c in range(0, top // CHUNK + 1):
         lo, hi = c * CHUNK, (c + 1) * CHUNK - 1
-        if c not in sealed:
+        # 021: a chunk sealed before the words part existed is parsed once more for it.
+        if c not in sealed or not os.path.exists(os.path.join(parts, "words", f"c{c:06d}.parquet")):
             todo.append((src, parts, lo, min(hi, top)))
     log("parse", src, "max id", top, "chunks to parse", len(todo), "sealed", len(sealed))
     with Pool(workers) as pool:
