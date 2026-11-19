@@ -57,6 +57,7 @@ object Bandpass {
                 dev.bandpass.data.Playlists(db(app)),
                 { after -> db(app).play().listensSince(after) },
                 negatives = negatives(app),
+                recs = { rows -> db(app).recs().replace(rows) },
             )
         }.also { sync = it }
     }

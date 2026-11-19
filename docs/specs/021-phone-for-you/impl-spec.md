@@ -184,7 +184,7 @@ None added. `INTERNET` is held; `POST_NOTIFICATIONS` is already asked for by `st
 | --- | --- | --- |
 | Server down | The kept list with "Last built 12 Nov, the server did not answer"; hides work; the Sync line counts what waits | Next try at the next trigger, a minute apart at most. No retry loop. |
 | No list on the server, or no words yet | "No list yet." | Keeps asking on open. |
-| A list of another shape, too large, or for another fan | The kept copy, as if the server were away | Drops the answer; logs `recs dropped: <why> items=<n>`. |
+| A list of another shape, too large, or for another fan | The kept copy, as if the server were away | Drops the answer; logs `recs dropped bytes=<n>` (as built: the answer's size, since a list that did not parse has no count to give). |
 | Token refused | "Not connected. That token no longer works." and the kept copy | Quiet until the next start or paste (006 AC-10). |
 | The set belongs to another fan | The Sync line says so; hides still work locally | The negatives part sends and merges nothing. |
 | The server's set is full (413) | "N changes waiting. Cannot reach the server." | The hide stays pending, and the other parts still run. The phone's caps equal the server's, so only a race with another device gets here. `shortcut:` a 413 reads as unreachable; give it its own line if it is ever seen. |
@@ -221,7 +221,7 @@ None added. `INTERNET` is held; `POST_NOTIFICATIONS` is already asked for by `st
 | The row, the sheet's switches and chips | already here | `ui/Feed.kt`, made internal |
 | The swipe | platform | Material 3 `SwipeToDismissBox` |
 | The notice with Undo | already here | `SnackbarHostState.brief`, as the playlist add |
-| The word cleaner | already here | `Playlists`' `\p{C}` rule, moved to one function both use |
+| The word cleaner | already here | `Playlists`' `\p{C}` rule, as `Wire.words` (as built: not moved; `Playlists` keeps its two one-line cleaners, which cut to other lengths) |
 | The note's words | already here | `listNote`'s rules ported to one Kotlin function, tested on the same cases as `src/sync/lists.test.ts` |
 | The words on the server | already here | one more table in `parse_chunk`; no new job, script or dependency |
 | `rec`, `negative`, two columns | new code | one Room migration |

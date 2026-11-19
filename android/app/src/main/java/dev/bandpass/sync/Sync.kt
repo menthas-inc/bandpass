@@ -4,6 +4,7 @@ import dev.bandpass.data.Heard
 import dev.bandpass.data.Listen
 import dev.bandpass.data.Playlist
 import dev.bandpass.data.PlaylistTrack
+import dev.bandpass.data.RecRow
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -146,6 +147,49 @@ object Wire {
         })
     }.getOrNull()
 
+    // ---- spec 021: the server's nightly list. Untrusted like any answer: a shape, whole numbers, words cleaned and cut. ----
+    const val MAX_RECS = 200
+    private val SPACE = Regex("\\s+")
+    private val UNSEEN = Regex("\\p{C}")   // control, direction and zero-width characters: none of them is drawn
+
+    /** A word of the server's as the phone keeps and draws it. */
+    fun words(s: String, max: Int): String = s.replace(SPACE, " ").replace(UNSEEN, "").trim().take(max)
+
+    /**
+     * A fan's list (ml/local/recs.py writes it), or null when it is of another shape, holds more than the server ever sends,
+     * or was built for another fan: nothing of such an answer is used. A field this phone does not know is ignored, and an
+     * album's own fields are optional: one without its words is kept, and simply cannot be drawn.
+     */
+    fun recs(text: String, fan: Long): RecsPage? = runCatching {
+        val o = Json.parseToJsonElement(text).jsonObject
+        if (number(o["fan_id"]) != fan) return null
+        val items = (o["items"] as? JsonArray)?.takeIf { it.size <= MAX_RECS } ?: return null
+        val id = { e: JsonElement? -> number(e)?.takeIf { it > 0 } ?: 0L }
+        val word = { e: JsonElement?, max: Int -> (e as? JsonPrimitive)?.takeIf { it.isString }?.content?.let { words(it, max) }.orEmpty() }
+        RecsPage(id(o["built_at"]), items.mapIndexed { i, e ->
+            val item = e as? JsonObject ?: return null
+            RecRow(
+                rank = i + 1, albumId = id(item["album_id"]).takeIf { it > 0 } ?: return null, bandId = id(item["band_id"]),
+                title = word(item["title"], TEXT), artist = word(item["artist"], TEXT), artId = id(item["art_id"]), trackId = id(item["track_id"]),
+                reason = word((item["reasons"] as? JsonArray)?.firstOrNull(), REASON), isNew = bool(item["new"]) == true,
+            )
+        })
+    }.getOrNull()
+    private const val REASON = 120
+
+    /**
+     * The list's age in the extension's words (src/sync/lists.ts listNote, 006 AC-24): nothing for a fresh list, its date
+     * once it is over three days old, and that the server did not answer when this is a kept copy. Month names are fixed
+     * here, as there: the platform's short names vary.
+     */
+    fun listNote(builtAt: Long, kept: Boolean, now: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): String? {
+        if (builtAt <= 0) return if (kept) "The server did not answer" else null
+        val d = java.time.Instant.ofEpochMilli(builtAt).atZone(zone)
+        val said = "Last built ${d.dayOfMonth} ${MONTHS[d.monthValue - 1]}"
+        return if (kept) "$said, the server did not answer" else if (now - builtAt > 3 * DAY_MS) said else null
+    }
+    private val MONTHS = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
     /** The plays answer: how many were new to the server. */
     fun stored(text: String): Long? = runCatching { whole(Json.parseToJsonElement(text).jsonObject["stored"]) }.getOrNull()
 
@@ -161,6 +205,14 @@ object Wire {
 
 data class HeardPage(val seq: Long, val add: List<Heard>, val more: Boolean)
 data class PlaylistPage(val seq: Long, val playlists: List<Playlist>, val tracks: List<PlaylistTrack>, val more: Boolean)
+/** The nightly list as read: when it was built (0 when it does not say) and its albums in order. */
+data class RecsPage(val builtAt: Long, val rows: List<RecRow>)
+/** What the server said about the list: a new one with its tag, the one the phone holds, or none for this fan. */
+sealed interface RecsAnswer {
+    data class Fresh(val tag: String, val page: RecsPage) : RecsAnswer
+    data object Same : RecsAnswer
+    data object None : RecsAnswer
+}
 /** [set]: the whole Not for me set, or null when the server's version is the one the phone holds. */
 data class NegPage(val seq: Long, val set: List<Hidden>?)
 
@@ -177,6 +229,8 @@ interface Server {
     suspend fun listens(token: String, rows: List<Listen>): Answer<Long>
     /** Spec 021. A server that has no such call does not answer it. */
     suspend fun negatives(token: String, since: Long, add: List<Hidden>, remove: List<Hidden>): Answer<NegPage> = Answer.Unreachable
+    /** [tag]: the kept copy's, or empty. [fan]: whose list it must be. */
+    suspend fun recs(token: String, tag: String, fan: Long): Answer<RecsAnswer> = Answer.Unreachable
 }
 
 /** The server over HTTPS. No cookie store is attached to these connections, and a redirect is not followed. */
@@ -186,6 +240,32 @@ class HttpServer(private val base: String) : Server {
     override suspend fun playlists(token: String, since: Long, lists: List<Playlist>, tracks: List<PlaylistTrack>) = call(token, "/sync/playlists", Wire.playlistsBody(since, lists, tracks)) { Wire.playlistPage(it) }
     override suspend fun listens(token: String, rows: List<Listen>) = call(token, "/sync/listens", Wire.listensBody(rows)) { Wire.stored(it) }
     override suspend fun negatives(token: String, since: Long, add: List<Hidden>, remove: List<Hidden>) = call(token, "/sync/negatives", Wire.negativesBody(since, add, remove)) { Wire.negativesPage(it) }
+
+    /** The fan's list file: the same connection rules as [call], asked with the kept copy's tag, and never more than a megabyte read. */
+    override suspend fun recs(token: String, tag: String, fan: Long): Answer<RecsAnswer> = withContext(Dispatchers.IO) {
+        try {
+            val c = URL("$base/recs").openConnection() as HttpURLConnection
+            try {
+                c.instanceFollowRedirects = false; c.useCaches = false
+                c.connectTimeout = TIMEOUT_MS; c.readTimeout = TIMEOUT_MS
+                c.setRequestProperty("Authorization", "Bearer $token")
+                if (tag.isNotEmpty()) c.setRequestProperty("If-None-Match", tag)
+                when (c.responseCode) {
+                    401 -> Answer.Refused
+                    304 -> Answer.Ok(RecsAnswer.Same)
+                    404 -> Answer.Ok(RecsAnswer.None)
+                    200 -> {
+                        val bytes = c.inputStream.use { it.readNBytes(RECS_BYTES + 1) }
+                        val page = if (bytes.size <= RECS_BYTES) Wire.recs(String(bytes), fan) else null
+                        // The outcome and a size: never a word of the list (BP-6).
+                        if (page == null) android.util.Log.i("Bandpass", "recs dropped bytes=${bytes.size}")
+                        page?.let { Answer.Ok(RecsAnswer.Fresh(c.getHeaderField("ETag").orEmpty().take(200), it)) } ?: Answer.Unreachable
+                    }
+                    else -> Answer.Unreachable
+                }
+            } finally { c.disconnect() }
+        } catch (e: IOException) { Answer.Unreachable } catch (e: SecurityException) { Answer.Unreachable }
+    }
 
     private suspend fun <T : Any> call(token: String, path: String, body: String?, read: (String) -> T?): Answer<T> = withContext(Dispatchers.IO) {
         try {
@@ -205,7 +285,7 @@ class HttpServer(private val base: String) : Server {
         } catch (e: IOException) { Answer.Unreachable } catch (e: SecurityException) { Answer.Unreachable }
     }
 
-    private companion object { const val TIMEOUT_MS = 20_000; const val MAX_BYTES = 8_000_000 }
+    private companion object { const val TIMEOUT_MS = 20_000; const val MAX_BYTES = 8_000_000; const val RECS_BYTES = 1_000_000 }
 }
 
 /** What the phone remembers about the sync; present exactly while a token is. Times are this phone's clock. */
@@ -216,8 +296,10 @@ data class SyncState(
     val listSeq: Long = 0, val listPushedAt: Long = 0, val listenAt: Long = 0,
     /** Spec 021: the version of the Not for me set this phone holds, and whether the set here was made as another fan (it is then neither sent nor merged). */
     val negSeq: Long = 0, val negOther: Boolean = false,
+    /** Spec 021: the kept list's tag and build time, when the server was last asked for it, and how that went (null, [NONE] or [UNREACHABLE]). */
+    val recsTag: String = "", val recsBuiltAt: Long = 0, val recsTriedAt: Long = 0, val recsStanding: String? = null,
 ) {
-    companion object { const val REFUSED = "refused"; const val OTHER = "other-account"; const val UNREACHABLE = "unreachable" }
+    companion object { const val REFUSED = "refused"; const val OTHER = "other-account"; const val UNREACHABLE = "unreachable"; const val NONE = "none" }
 }
 
 /** Where the token and the standing are kept (data/Settings, the token sealed by [TokenBox]). */
@@ -257,6 +339,9 @@ interface NegativePort {
     suspend fun belongsTo(fan: Long): Boolean
 }
 
+/** Where the server's nightly list is kept (the rec table). An empty list forgets it. */
+fun interface RecPort { suspend fun replace(rows: List<RecRow>) }
+
 /** The plays this phone logged after a time, oldest first. */
 fun interface ListenPort { suspend fun since(afterMs: Long): List<Listen> }
 
@@ -265,7 +350,7 @@ enum class Outcome { None, Quiet, OtherAccount, Ok, Refused, Unreachable }
 class HeardSync(
     private val server: Server?, private val store: SyncStore, private val heard: HeardPort,
     private val lists: PlaylistPort? = null, private val listens: ListenPort? = null, private val negatives: NegativePort? = null,
-    private val now: () -> Long = System::currentTimeMillis,
+    private val recs: RecPort? = null, private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val lock = Mutex()
     /** A refused token is not tried again before the app next starts (AC-10): this object lives as long as the process. */
@@ -290,7 +375,23 @@ class HeardSync(
     }
 
     /** Disconnect this device (AC-19): the token and the cursor go, every mark stays. */
-    suspend fun disconnect() = lock.withLock { store.clear() }
+    suspend fun disconnect() = lock.withLock { store.clear(); recs?.replace(emptyList()); Unit }
+
+    /**
+     * Spec 021: the list asked for by the screen that shows it (its open, its Retry), at most once a minute. It takes the
+     * sync's own lock, so a sync that is running cannot save an older "last asked" over this one.
+     */
+    suspend fun list() = lock.withLock {
+        val s = server ?: return@withLock
+        val state = store.state() ?: return@withLock
+        if (quiet || state.error == SyncState.OTHER) return@withLock
+        val token = store.token() ?: return@withLock
+        when (val r = listed(s, token, state, MINUTE_MS)) {
+            is Answer.Ok -> store.save(r.value)
+            Answer.Refused -> { quiet = true; store.save(state.copy(error = SyncState.REFUSED)) }
+            Answer.Unreachable -> Unit
+        }
+    }
 
     /** One sync, never two at once, and at most one a minute. [fan]: the fan logged in to Bandcamp on this phone, when known. */
     suspend fun run(fan: Long? = null): Outcome = lock.withLock {
@@ -330,7 +431,7 @@ class HeardSync(
         // After the heard record and apart from it, and from each other (spec 021): a part that fails costs none of what is
         // saved and holds back no part after it. Only a refused token stops the run, since every part would be refused.
         var failed = false
-        for (part in listOf<suspend (SyncState) -> Answer<SyncState>>({ hidden(s, token, it) }, { playlists(s, token, it, startedAt) }, { plays(s, token, it, startedAt) })) {
+        for (part in listOf<suspend (SyncState) -> Answer<SyncState>>({ hidden(s, token, it) }, { playlists(s, token, it, startedAt) }, { plays(s, token, it, startedAt) }, { listed(s, token, it, HOUR_MS) })) {
             when (val r = part(next)) {
                 is Answer.Ok -> { next = r.value; store.save(next) }
                 Answer.Refused -> { quiet = true; store.save(next.copy(error = SyncState.REFUSED)); return Outcome.Refused }
@@ -361,6 +462,26 @@ class HeardSync(
             }
         }
         return Answer.Ok(state.copy(negSeq = seq, negOther = false))
+    }
+
+    /**
+     * The server's nightly list (spec 021 AC-4, AC-5), asked for with the kept copy's tag and no more often than [every].
+     * When it was asked is saved before the request, so the limit holds across a restart. A list that did not come is the
+     * list's own standing, shown where the list is, and never the sync's error.
+     */
+    private suspend fun listed(s: Server, token: String, state: SyncState, every: Long): Answer<SyncState> {
+        val port = recs ?: return Answer.Ok(state)
+        if (now() - state.recsTriedAt < every) return Answer.Ok(state)
+        val tried = state.copy(recsTriedAt = now()); store.save(tried)
+        return when (val r = s.recs(token, state.recsTag, state.fanId)) {
+            is Answer.Ok -> Answer.Ok(when (val a = r.value) {
+                is RecsAnswer.Fresh -> { port.replace(a.page.rows); tried.copy(recsTag = a.tag, recsBuiltAt = a.page.builtAt, recsStanding = null) }
+                RecsAnswer.Same -> tried.copy(recsStanding = null)
+                RecsAnswer.None -> { port.replace(emptyList()); tried.copy(recsTag = "", recsBuiltAt = 0, recsStanding = SyncState.NONE) }
+            })
+            Answer.Refused -> Answer.Refused
+            Answer.Unreachable -> Answer.Ok(tried.copy(recsStanding = SyncState.UNREACHABLE))
+        }
     }
 
     /**
@@ -412,6 +533,7 @@ class HeardSync(
     companion object {
         private val TOKEN = Regex("bp_[A-Za-z0-9_-]{20,100}")
         private const val MINUTE_MS = 60_000L
+        private const val HOUR_MS = 3_600_000L
         private const val DAY_MS = 86_400_000L
         private const val MAX_PULLED = 50_000
         private const val MAX_ROUNDS = 50   // a quarter of a million marks in one sync, past the server's ceiling for a fan
