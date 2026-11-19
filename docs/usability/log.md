@@ -4,6 +4,7 @@ Newest first. One block per `/usability-test` run.
 
 ## Pending
 
+- 020 Like this on the server (2026-11-19): S3 (the server away, "Use this browser instead"), S4 (Disconnect in the Sync section, then Recommendations off from the popup) and S5 (heart, open on Bandcamp, Not for me on a server-drawn card) by hand: the driver cannot open the options page or the popup, and does not press hearts unasked. Also: whether "Fans like you bought this." is the right headline on a Like this card, and whether the job row under the tabs ("Fetching buyer lists and details · n of 118") reads as the list still being built.
 - 021 For you and Not for me on the phone (2026-11-19): S1 to S4 of `021-phone-for-you.md`, all of them. They need the server's first night with the words: until then the phone has no row to play, filter or swipe. First to watch: the swipe beside the system's back gesture and against the scroll, and whether Undo is seen in time.
 - 019 Like this (2026-11-10): S5 by hand (Recommendations off from the popup, then on: no tabs, the story list as without Bandpass, the last Like list back); the 216 px rail (three tabs on one line, the field at width); the follow leg of S4; again after the fixes: no Unheard only on the tab, the page's progress and Cancel during a first search, story cards' whole track lists (Recs, Like this, the feed's stories) and the wheel scrolling the page over them.
 - 013 by hand (2026-10-15): S4, Bandpass off and on from the popup on a fan page with Bandpass's grid up (BP-1, AC-20); S2 and S5 again with a visible tab (a fresh read's pace, "Reading k of n" climbing, the swap once it lands, the return visit); the keyboard path through the row now that the shortcuts leave a focused control its keys.
@@ -18,6 +19,14 @@ Newest first. One block per `/usability-test` run.
 - 004 one-column drawers on a long album (the bar's width and the rail's overlap were confirmed by the person).
 - 003 background row (2026-09-08): the queue's job row in the rail while a long Rebuild's buyer lists come in; whether the label and the 2 px progress read at a glance and stay quiet when idle.
 - 004 S8 (play from the sidebar, 2026-09-08): the person's own pass (the driver's pass is in run 1's follow-up below).
+
+## 2026-11-19 · 020 Like this on the server · run 1 (driver: Claude in Chrome, the extension reloaded by the person, the index built by hand after the evening's night)
+
+**S1 Music like an album the browser has never seen: pass.** Burial's Untrue pasted, Find similar: the list redrew inside three seconds (the server's own line: `POST /like 200`, 0.7 to 1.3 s). The seed line reads "Like Untrue by Burial", the rail under the field "Built on the server, 19 Nov". Every card seen had its title, artist and art; the first, Inferno by Boards of Canada, reads "3,072 supporters · 117 of 1,696 fans who bought it also bought this" and played from its art (the bar showed its track, 0:05 and counting; paused again). The same seed in the browser's own list an hour earlier began with a release two fans shared. Track lists and supporter thumbs fill in card by card from the queue (release details and buyer lists, 118 asks for the first fifty cards, no fan page read).
+**S2 A release almost nobody has bought: pass.** A release from the page's own New Releases column: "Looking it up..." (two to eight seconds, behind the queue's cards), "This one is new to Bandpass. Reading who bought it…" with the seed line on "Finding music like Universal Leisure", then "Not enough fans who bought this are in Bandpass's data yet." S1's list and its seed line stayed throughout. The server answered both asks in 2 ms (`list=0 thin=1`).
+**S3, S4, S5: not run** (see Pending).
+
+Watch: the link's look-up waits its turn behind the fifty cards' details when a list has just been drawn, which is where S2's first seconds went; a press could go ahead of them, as a play press does. The card's headline is the Recs one ("Fans like you bought this.").
 
 ## 2026-11-19 · 021 For you and Not for me on the phone, the build's first look (lead: the phone scripted over wireless adb)
 
