@@ -95,6 +95,8 @@ fun CollectionScreen(
     onStop: () -> Unit, onReadNext: () -> Unit, onRetry: () -> Unit,
     onOpen: (CollectionRow) -> Unit, onPlay: (CollectionRow) -> Unit,
     onArtist: (CollectionRow) -> Unit = {},
+    /** Spec 020: Like this on a row's long press; null with no token. */
+    onLike: ((CollectionRow) -> Unit)? = null,
 ) {
     val owned = s.tab == CollectionTab.Owned
     val full = GridItemSpan(2)
@@ -129,9 +131,9 @@ fun CollectionScreen(
         }
         // Two across inside the screen's 20 dp gutters, 12 dp between.
         if (owned) itemsIndexed(s.rows, key = { _, r -> r.key }) { i, r ->
-            OwnedCell(r, playing == r.key, starting == r.key, onOpen, onPlay, onArtist, Modifier.padding(start = if (i % 2 == 0) 20.dp else 0.dp, end = if (i % 2 == 1) 20.dp else 0.dp))
+            OwnedCell(r, playing == r.key, starting == r.key, onOpen, onPlay, onArtist, Modifier.padding(start = if (i % 2 == 0) 20.dp else 0.dp, end = if (i % 2 == 1) 20.dp else 0.dp), onLike)
         }
-        else items(s.rows, key = { it.key }) { r -> WishRow(r, heart, playing == r.key, starting == r.key, onOpen, onPlay, onArtist) }
+        else items(s.rows, key = { it.key }) { r -> WishRow(r, heart, playing == r.key, starting == r.key, onOpen, onPlay, onArtist, onLike) }
     }
 }
 
@@ -182,8 +184,8 @@ internal fun ProgressLine(r: Reading, onStop: () -> Unit) {
 }
 
 @Composable
-private fun OwnedCell(r: CollectionRow, isPlaying: Boolean, isStarting: Boolean, onOpen: (CollectionRow) -> Unit, onPlay: (CollectionRow) -> Unit, onArtist: (CollectionRow) -> Unit, modifier: Modifier) {
-    Column(modifier.padding(bottom = 16.dp).clip(rad("artGrid")).playingRow(isPlaying).clickable(role = Role.Button) { onOpen(r) }) {
+private fun OwnedCell(r: CollectionRow, isPlaying: Boolean, isStarting: Boolean, onOpen: (CollectionRow) -> Unit, onPlay: (CollectionRow) -> Unit, onArtist: (CollectionRow) -> Unit, modifier: Modifier, onLike: ((CollectionRow) -> Unit)? = null) = Likeable(r.title, onLike?.let { { it(r) } }) { long ->
+    Column(modifier.padding(bottom = 16.dp).clip(rad("artGrid")).playingRow(isPlaying).press(r.title, long) { onOpen(r) }) {
         Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(rad("artGrid")).background(Tide.surface2)) {
             Art(TrackRef.artUrl(r.artId, 16), "artGrid", 400.dp, Modifier.fillMaxSize())
             PlayButton(isPlaying, isStarting, r.title, { onPlay(r) }, Modifier.align(Alignment.BottomEnd).padding(8.dp).clip(rad("pill")).background(Tide.scrim))
@@ -195,8 +197,8 @@ private fun OwnedCell(r: CollectionRow, isPlaying: Boolean, isStarting: Boolean,
 }
 
 @Composable
-private fun WishRow(r: CollectionRow, heart: @Composable (CollectionRow) -> Unit, isPlaying: Boolean, isStarting: Boolean, onOpen: (CollectionRow) -> Unit, onPlay: (CollectionRow) -> Unit, onArtist: (CollectionRow) -> Unit) {
-    Row(Modifier.fillMaxWidth().playingRow(isPlaying).clickable(role = Role.Button) { onOpen(r) }.padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun WishRow(r: CollectionRow, heart: @Composable (CollectionRow) -> Unit, isPlaying: Boolean, isStarting: Boolean, onOpen: (CollectionRow) -> Unit, onPlay: (CollectionRow) -> Unit, onArtist: (CollectionRow) -> Unit, onLike: ((CollectionRow) -> Unit)? = null) = Likeable(r.title, onLike?.let { { it(r) } }) { long ->
+    Row(Modifier.fillMaxWidth().playingRow(isPlaying).press(r.title, long) { onOpen(r) }.padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Art(TrackRef.artUrl(r.artId, 16), "artRow", sz("artRow"))
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
             Text(r.title, style = t("rowTitle"), color = if (isPlaying) Tide.accent else Tide.text, maxLines = 1, overflow = TextOverflow.Ellipsis)

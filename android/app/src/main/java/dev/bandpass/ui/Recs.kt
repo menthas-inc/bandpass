@@ -22,7 +22,14 @@ import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.foundation.focusable
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
@@ -49,7 +56,11 @@ import kotlinx.coroutines.launch
  * A list of recommended albums as a screen draws it (spec 021): its [heading], what stands above or in place of the list,
  * the rows the filters keep, and how many entries Not for me holds.
  */
-data class RecsState(val heading: String, val standing: RecStanding, val view: RecView, val selection: RecSelection, val hidden: Int)
+data class RecsState(
+    val heading: String, val standing: RecStanding, val view: RecView, val selection: RecSelection, val hidden: Int,
+    /** Spec 020 AC-25: a list the person asked for by a press. Its heading takes focus on arrival and the line under it is a polite live region. */
+    val announce: Boolean = false,
+)
 
 /**
  * The list screen: the For you screen is this with the server's nightly list, and a second source (020's Like this) hands
@@ -63,12 +74,15 @@ fun RecList(
     onBack: () -> Unit, onRetry: () -> Unit, onSelect: ((RecSelection) -> RecSelection) -> Unit,
     onOpen: (RecRow) -> Unit, onPlay: (RecRow) -> Unit, onQueue: (RecRow) -> Unit, onMarkHeard: (RecRow) -> Unit,
     onHide: (suspend (RecRow) -> Boolean)?, onClearHidden: () -> Unit,
+    /** Spec 020 AC-22: Like this on a row's long press; null with no token. */
+    onLike: ((RecRow) -> Unit)? = null,
 ) {
     var sheet by rememberSaveable { mutableStateOf(false) }
     val list = rememberListPosition("recs:${s.heading}", ready = s.view.rows.isNotEmpty())
     BackHandler(sheet) { sheet = false }
     if (sheet) { RecSheet(s, onSelect, onClearHidden) { sheet = false }; return }
     val sel = s.selection
+    val live = if (s.announce) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), state = list, contentPadding = bottomRoom()) {
         item {
             Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -79,12 +93,20 @@ fun RecList(
                     IconAction(R.drawable.ic_filters, "Filters", { sheet = true }, size = 20.dp)
                 }
             }
-            Text(s.heading, style = t("screenTitle"), modifier = pad.semantics { heading() })
-            if (s.standing.list) s.standing.note?.let { Text(it, style = t("secondary"), color = Tide.textMuted, modifier = pad.padding(top = 4.dp)) }
+            val focus = remember { FocusRequester() }
+            if (s.announce) LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+            Text(s.heading, style = t("screenTitle"), modifier = pad.semantics { heading() }.then(if (s.announce) Modifier.focusRequester(focus).focusable() else Modifier))
+            // Over a list: its note, and Retry beside it when the list is a kept one and asking again can help (020 AC-26).
+            if (s.standing.list) s.standing.note?.let { note ->
+                Row(pad.padding(top = 4.dp).then(live), verticalAlignment = Alignment.CenterVertically) {
+                    Text(note, style = t("secondary"), color = Tide.textMuted, modifier = Modifier.weight(1f))
+                    if (s.standing.retry) SmallAction("Retry", "Retry", onRetry)
+                }
+            }
         }
         if (!s.standing.list) {
             // In place of the list: why there is none, in one line, and Retry where asking again can help.
-            item { Placeholder(s.standing.note ?: "Loading…", if (s.standing.retry) "Retry" else null, onRetry) }
+            item { Box(live) { Placeholder(s.standing.note ?: "Loading…", if (s.standing.retry) "Retry" else null, onRetry) } }
             return@LazyColumn
         }
         item {
@@ -102,14 +124,14 @@ fun RecList(
             RecEmpty.Filtered -> item { Placeholder("Nothing left under these filters", "Clear filters") { onSelect { RecSelection() } } }
             null -> Unit
         }
-        items(s.view.rows, key = { it.row.key }) { e -> RecRowView(e, heart, playing == e.row.key, starting == e.row.key, onOpen, onPlay, onQueue, onMarkHeard, onHide) }
+        items(s.view.rows, key = { it.row.key }) { e -> RecRowView(e, heart, playing == e.row.key, starting == e.row.key, onOpen, onPlay, onQueue, onMarkHeard, onHide, onLike) }
     }
 }
 
 @Composable
 private fun RecRowView(
     e: RecEntry, heart: @Composable (RecRow) -> Unit, isPlaying: Boolean, isStarting: Boolean,
-    onOpen: (RecRow) -> Unit, onPlay: (RecRow) -> Unit, onQueue: (RecRow) -> Unit, onMarkHeard: (RecRow) -> Unit, onHide: (suspend (RecRow) -> Boolean)?,
+    onOpen: (RecRow) -> Unit, onPlay: (RecRow) -> Unit, onQueue: (RecRow) -> Unit, onMarkHeard: (RecRow) -> Unit, onHide: (suspend (RecRow) -> Boolean)?, onLike: ((RecRow) -> Unit)? = null,
 ) {
     val r = e.row
     val scope = rememberCoroutineScope()
@@ -121,7 +143,7 @@ private fun RecRowView(
         onHide?.let { hide -> CustomAccessibilityAction("Not for me") { scope.launch { hide(r) }; true } },
     )
     val row = @Composable {
-        ListRow(RowView(r.key, r.title, r.artist, r.artId, r.reason, heard = e.heard), { heart(r) }, isPlaying, isStarting, { onOpen(r) }, { onPlay(r) }, { onQueue(r) }, { onMarkHeard(r) }, actions)
+        ListRow(RowView(r.key, r.title, r.artist, r.artId, r.reason, heard = e.heard), { heart(r) }, isPlaying, isStarting, { onOpen(r) }, { onPlay(r) }, { onQueue(r) }, { onMarkHeard(r) }, actions, onLike?.let { { it(r) } })
     }
     if (onHide == null) { row(); return }
     // To the left only, and past half the row. A drag from the screen's edge is the system's back and never reaches here.

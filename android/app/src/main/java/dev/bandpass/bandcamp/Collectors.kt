@@ -25,21 +25,21 @@ object Collectors {
     fun parseInitial(body: String) = decode(body, Initial.serializer()).then { rows(it.thumbs, it.more_thumbs_available) }
     fun parsePage(body: String) = decode(body, Page.serializer()).then { rows(it.results, it.more_available) }
 
-    /** Up to two pages of 500, the desktop's page cap; the paging token stays in this function. */
-    suspend fun fetch(call: Call, type: String, id: Long): Got<Buyers> {
+    /** Up to two pages of 500, the desktop's page cap; the paging token stays in this function. [pages]: 1 for a thin Like this seed, one call (spec 020 AC-24). */
+    suspend fun fetch(call: Call, type: String, id: Long, pages: Int = PAGES): Got<Buyers> {
         if (type != "a" && type != "t") return Got.Fail(Failure.Shape)
         val base = buildJsonObject { put("tralbum_type", JsonPrimitive(type)); put("tralbum_id", JsonPrimitive(id)) }
         var page = call(Request("/api/tralbumcollectors/2/initial", "POST", json = buildJsonObject {
             base.forEach { (k, v) -> put(k, v) }; put("reviews_count", JsonPrimitive(0)); put("thumbs_count", JsonPrimitive(PAGE))
         })).body().then(::parseInitial)
         val seen = LinkedHashSet<Long>()
-        var pages = 0
+        var read = 0
         while (true) {
             val p = when (page) { is Got.Fail -> return page; is Got.Ok -> page.value }
-            pages++
+            read++
             val before = seen.size
             p.fans.forEach { seen += it.fanId }
-            if (!p.more || p.token == null || pages >= PAGES || seen.size == before) return Got.Ok(Buyers(seen.toList(), !p.more))
+            if (!p.more || p.token == null || read >= pages || seen.size == before) return Got.Ok(Buyers(seen.toList(), !p.more))
             page = call(Request("/api/tralbumcollectors/2/thumbs", "POST", json = buildJsonObject {
                 base.forEach { (k, v) -> put(k, v) }; put("token", JsonPrimitive(p.token)); put("count", JsonPrimitive(PAGE))
             })).body().then(::parsePage)

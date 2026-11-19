@@ -1,6 +1,7 @@
 package dev.bandpass.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -89,6 +90,8 @@ fun BandScreen(
     onStop: () -> Unit, onReadNext: () -> Unit, onRetry: () -> Unit,
     onOpen: (BandRelease) -> Unit, onPlay: (BandRelease) -> Unit, onArtist: (RosterBand) -> Unit,
     onReleaseArtist: (BandRelease) -> Unit = {},
+    /** Spec 020 AC-22: Like this for the artist or label, beside Play all, and for a release on its long press; null with no token. */
+    onLike: (() -> Unit)? = null, onLikeRelease: ((BandRelease) -> Unit)? = null,
 ) {
     val label = s.band?.kind == Bands.Kind.Label
     val full = GridItemSpan(2)
@@ -120,10 +123,17 @@ fun BandScreen(
                         }
                     }
                 }
-                if (!label) Row(pad.padding(top = 16.dp).defaultMinSize(minHeight = sz("minTouch")).clip(rad("pill")).background(Tide.accent)
-                    .clickable(role = Role.Button, onClick = onPlayAll).padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(painterResource(R.drawable.ic_play), null, tint = Tide.onAccent, modifier = Modifier.size(18.dp))
-                    Text("Play all", style = t("body"), color = Tide.onAccent, modifier = Modifier.padding(start = 8.dp))
+                if (!label || (onLike != null && b.releases.isNotEmpty())) Row(pad.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (!label) Row(Modifier.defaultMinSize(minHeight = sz("minTouch")).clip(rad("pill")).background(Tide.accent)
+                        .clickable(role = Role.Button, onClick = onPlayAll).padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(painterResource(R.drawable.ic_play), null, tint = Tide.onAccent, modifier = Modifier.size(18.dp))
+                        Text("Play all", style = t("body"), color = Tide.onAccent, modifier = Modifier.padding(start = 8.dp))
+                    }
+                    // The quiet pill beside the filled one, as the player's More playlists is drawn.
+                    if (onLike != null && b.releases.isNotEmpty()) Box(Modifier.defaultMinSize(minHeight = sz("minTouch")).clip(rad("pill")).border(1.dp, Tide.outline, rad("pill"))
+                        .clickable(role = Role.Button, onClick = onLike).semantics { contentDescription = "Like this, ${b.name}" }.padding(horizontal = 20.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
+                        Text("Like this", style = t("body"), color = Tide.text)
+                    }
                 }
                 ListControls(s.selection, "Newest first", onSelect) {
                     ListChip("Unheard", s.counts.unheard, s.selection.unheardOnly) { onSelect { it.copy(unheardOnly = !it.unheardOnly) } }
@@ -138,10 +148,10 @@ fun BandScreen(
                 else if (s.rows.isEmpty()) Placeholder("Nothing left under these filters", "Clear filters") { onSelect { it.copy(albumsOnly = false, notOwned = false, unheardOnly = false) } }
             }
         }
-        if (label) itemsIndexed(s.rows, key = { _, it -> it.key }) { _, i -> ReleaseRow(i.release, heart, playing == i.key, starting == i.key, onOpen, onPlay, onReleaseArtist) }
+        if (label) itemsIndexed(s.rows, key = { _, it -> it.key }) { _, i -> ReleaseRow(i.release, heart, playing == i.key, starting == i.key, onOpen, onPlay, onReleaseArtist, onLikeRelease) }
         else itemsIndexed(s.rows, key = { _, it -> it.key }) { n, i ->
             ReleaseCell(i.release, i.key in s.owned, playing == i.key, starting == i.key, onOpen, onPlay,
-                Modifier.padding(start = if (n % 2 == 0) 20.dp else 0.dp, end = if (n % 2 == 1) 20.dp else 0.dp))
+                Modifier.padding(start = if (n % 2 == 0) 20.dp else 0.dp, end = if (n % 2 == 1) 20.dp else 0.dp), onLikeRelease)
         }
     }
 }
@@ -180,8 +190,8 @@ internal fun OrderButton(label: String, reversed: Boolean, onClick: () -> Unit) 
 }
 
 @Composable
-private fun ReleaseCell(r: BandRelease, owned: Boolean, isPlaying: Boolean, isStarting: Boolean, onOpen: (BandRelease) -> Unit, onPlay: (BandRelease) -> Unit, modifier: Modifier) {
-    Column(modifier.padding(bottom = 16.dp).clip(rad("artGrid")).playingRow(isPlaying).clickable(role = Role.Button) { onOpen(r) }) {
+private fun ReleaseCell(r: BandRelease, owned: Boolean, isPlaying: Boolean, isStarting: Boolean, onOpen: (BandRelease) -> Unit, onPlay: (BandRelease) -> Unit, modifier: Modifier, onLike: ((BandRelease) -> Unit)? = null) = Likeable(r.title, onLike?.let { { it(r) } }) { long ->
+    Column(modifier.padding(bottom = 16.dp).clip(rad("artGrid")).playingRow(isPlaying).press(r.title, long) { onOpen(r) }) {
         Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(rad("artGrid")).background(Tide.surface2)) {
             Art(TrackRef.artUrl(r.artId, 16), "artGrid", 400.dp, Modifier.fillMaxSize())
             PlayButton(isPlaying, isStarting, r.title, { onPlay(r) }, Modifier.align(Alignment.BottomEnd).padding(8.dp).clip(rad("pill")).background(Tide.scrim))
@@ -194,8 +204,8 @@ private fun ReleaseCell(r: BandRelease, owned: Boolean, isPlaying: Boolean, isSt
 }
 
 @Composable
-private fun ReleaseRow(r: BandRelease, heart: @Composable (BandRelease) -> Unit, isPlaying: Boolean, isStarting: Boolean, onOpen: (BandRelease) -> Unit, onPlay: (BandRelease) -> Unit, onArtist: (BandRelease) -> Unit) {
-    Row(Modifier.fillMaxWidth().playingRow(isPlaying).clickable(role = Role.Button) { onOpen(r) }.padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun ReleaseRow(r: BandRelease, heart: @Composable (BandRelease) -> Unit, isPlaying: Boolean, isStarting: Boolean, onOpen: (BandRelease) -> Unit, onPlay: (BandRelease) -> Unit, onArtist: (BandRelease) -> Unit, onLike: ((BandRelease) -> Unit)? = null) = Likeable(r.title, onLike?.let { { it(r) } }) { long ->
+    Row(Modifier.fillMaxWidth().playingRow(isPlaying).press(r.title, long) { onOpen(r) }.padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Art(TrackRef.artUrl(r.artId, 16), "artRow", sz("artRow"))
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
             Text(r.title, style = t("rowTitle"), color = if (isPlaying) Tide.accent else Tide.text, maxLines = 1, overflow = TextOverflow.Ellipsis)

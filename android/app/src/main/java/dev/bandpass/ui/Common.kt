@@ -14,6 +14,10 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,6 +38,7 @@ import dev.bandpass.ui.theme.Tide
 import java.text.DateFormat
 import java.util.Date
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.platform.LocalContext
@@ -97,16 +102,19 @@ fun PlayButton(playing: Boolean, starting: Boolean, label: String, onClick: () -
     }
 }
 
+/** A status in the app's words, or null when there is nothing to say; [failed] is the screen's own line for a failure. */
+fun statusText(status: Status, failed: String): String? = when (status) {
+    Status.Loading -> "Refreshing…"
+    Status.Failed -> failed
+    is Status.Paused -> "Paused by Bandcamp's limit until ${DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(status.until))}"
+    Status.Changed -> "Bandcamp changed something: this can't be read right now"
+    else -> null
+}
+
 /** The line at the top of a list for a failure, a pause or a changed answer; the last data stays below it (AC-34). */
 @Composable
 fun StatusLine(status: Status, onRetry: () -> Unit, failed: String = "Couldn't refresh") {
-    val text = when (status) {
-        Status.Loading -> "Refreshing…"
-        Status.Failed -> failed
-        is Status.Paused -> "Paused by Bandcamp's limit until ${DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(status.until))}"
-        Status.Changed -> "Bandcamp changed something: this can't be read right now"
-        else -> return
-    }
+    val text = statusText(status, failed) ?: return
     Row(Modifier.fillMaxWidth().padding(horizontal = sz("screenPad"), vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically) {
         Text(text, style = t("secondary"), color = Tide.textMuted, modifier = Modifier.weight(1f))
         if (status == Status.Failed) Text("Retry", style = t("secondary"), color = Tide.accent,
@@ -151,6 +159,32 @@ fun Notices(host: androidx.compose.material3.SnackbarHostState, modifier: Modifi
 
 /** The row of what is playing: a wash across it, and "Playing" for TalkBack, so it stands out in any list. */
 fun Modifier.playingRow(on: Boolean): Modifier = if (!on) this else background(Tide.playingRow).semantics { stateDescription = "Playing" }
+
+/**
+ * Spec 020 AC-22: a release's row offers Like this on a long press, first in the row's menu (the app's own menu, as a
+ * playlist's long press opens). [row] is handed the long press to put on its own click with [press]; with [onLike] null
+ * (no token) it is handed none, and the row is as it was.
+ */
+@Composable
+internal fun Likeable(title: String, onLike: (() -> Unit)?, row: @Composable (long: (() -> Unit)?) -> Unit) {
+    if (onLike == null) { row(null); return }
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        row { menu = true }
+        LikeMenu(menu, title, onLike) { menu = false }
+    }
+}
+
+/** The menu's one entry so far, 48 dp tall and spoken "Like this, <title>". */
+@Composable
+internal fun LikeMenu(open: Boolean, title: String, onLike: () -> Unit, onClose: () -> Unit) = androidx.compose.material3.DropdownMenu(open, onClose) {
+    androidx.compose.material3.DropdownMenuItem({ Text("Like this", style = t("body")) }, { onClose(); onLike() }, Modifier.semantics { contentDescription = "Like this, $title" })
+}
+
+/** A row's own press, with the long press [Likeable] hands it when there is one. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+internal fun Modifier.press(title: String, long: (() -> Unit)?, enabled: Boolean = true, onClick: () -> Unit): Modifier =
+    combinedClickable(enabled = enabled, role = Role.Button, onLongClickLabel = long?.let { "More for $title" }, onLongClick = long, onClick = onClick)
 
 @Composable
 fun WithShare(name: String, onShare: () -> Unit, heart: @Composable () -> Unit) = androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {

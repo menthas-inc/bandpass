@@ -140,13 +140,21 @@ import dev.bandpass.play.Origins
 import dev.bandpass.ui.ForYouCard
 import dev.bandpass.ui.RecList
 import dev.bandpass.ui.RecsState
+import dev.bandpass.bandcamp.Collectors
+import dev.bandpass.bandcamp.SeedLink
+import dev.bandpass.feed.Like
+import dev.bandpass.feed.LikeList
+import dev.bandpass.feed.LikeOutcome
+import dev.bandpass.feed.LikeSeed
+import dev.bandpass.ui.statusText
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 
-// Exported as the launcher; reads no extras (impl-spec, Permissions).
+// Exported as the launcher. It reads one extra, the text of a share (spec 020 AC-23), and nothing else of an intent.
 private const val PLAY_ALL = 20
 
 class MainActivity : ComponentActivity() {
@@ -157,12 +165,27 @@ class MainActivity : ComponentActivity() {
         // 006: nothing on these screens is for an autofill service, and the sync's token least of all: a masked field is still
         // offered to one, which could save it to a password manager's cloud. Bandcamp's own login is another activity.
         window.decorView.importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+        // Only on a fresh start: a screen rebuilt by the system is handed the same intent again.
+        if (savedInstanceState == null) Shared.take(intent)
         setContent { TideTheme { App() } }
     }
+
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); Shared.take(intent) }
 
     override fun onPause() {
         CookieManager.getInstance().flush()
         super.onPause()
+    }
+}
+
+/**
+ * Spec 020 AC-23: text another app shared, held until the screen reads it, once. Never logged, never fetched, never sent
+ * to the Bandpass server; only a Bandcamp link in it is used (Search.shared, which cuts it to 2 KB first).
+ */
+internal object Shared {
+    val text = MutableStateFlow<String?>(null)
+    fun take(intent: Intent?) {
+        if (intent?.action == Intent.ACTION_SEND && intent.type?.startsWith("text/") == true) text.value = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
     }
 }
 
@@ -372,7 +395,7 @@ private fun App() {
     val hiddenItems by negatives.items.collectAsState(emptySet())
     val hiddenCount by negatives.count.collectAsState(0)
     /** A list row's lead track; a play started from the list is logged with the list's code (AC-8). */
-    fun recRefs(from: List<RecRow>) = from.map { TrackRef(it.bandId, "a", it.albumId, it.trackId, it.title, it.artist, it.artId, lead = true, origin = Origins.FOR_YOU) }
+    fun recRefs(from: List<RecRow>, origin: String = Origins.FOR_YOU) = from.map { TrackRef(it.bandId, "a", it.albumId, it.trackId, it.title, it.artist, it.artId, lead = true, origin = origin) }
     /** Clear, after its question: every device's set goes with the next sync. */
     fun clearHidden() { scope.launch { negatives.clear(connected?.fanId); Bandpass.syncNow(context) } }
     /** Not for me: stored at once, then the notice with Undo, as an add to a playlist has; a second hide replaces the first one's notice. */
@@ -398,6 +421,74 @@ private fun App() {
         val followed by db.following().flow().collectAsState(emptyList())
         return remember(rows, selection, mine, hiddenItems, heard, owned, followed, playingKey) {
             Recs.view(rows, selection, RecFacts(mine, hiddenItems, heard.toSet(), playingKey, owned.mapNotNullTo(HashSet()) { it.bandId.takeIf { b -> b > 0 } } + followed.map { it.bandId }))
+        }
+    }
+
+    // ---- Spec 020 slice B: Like this, asked of the Bandpass server on a press ----
+    var like by remember { mutableStateOf<LikeList?>(null) }
+    var likeJob by remember { mutableStateOf<Job?>(null) }
+    var likeSelection by remember { mutableStateOf(RecSelection()) }
+    /** Owned as it was at the press: what the list on screen left out (AC-11). */
+    var likeOwned by remember { mutableStateOf(emptySet<String>()) }
+    /** A thin seed's buyers (AC-24): the list the phone already holds, else its first page, one call at the press pace. Null: it could not be read. */
+    suspend fun buyersOf(type: String, id: Long): List<Long>? =
+        db.cache().buyers(listOf("$type$id")).firstOrNull()?.fanIds?.split(',')?.mapNotNull { it.toLongOrNull() }?.takeIf { it.isNotEmpty() }
+            ?: (Collectors.fetch(Bandpass.press(context), type, id, pages = 1) as? Got.Ok)?.value?.fanIds
+    suspend fun askLike(seed: LikeSeed) {
+        // Retry keeps that seed's last list under its line; another seed starts with none.
+        like = (like?.takeIf { it.seed == seed } ?: LikeList(seed.heading, seed)).copy(asking = Like.ASKING, line = null, retry = false)
+        val owned = db.mine().flow().first().filter { it.owned }.mapTo(HashSet()) { it.key }
+        val hidden = negatives.items.first()
+        val out = Like.ask(seed, Bandpass.fan(), like = { s, b -> Bandpass.sync(context).like(s, b) }, buyers = { type, id -> buyersOf(type, id) },
+            cut = { Like.rows(it, seed, owned, hidden) }, onThin = { like = like?.copy(asking = Like.THIN) })
+        like = when (out) {
+            is LikeOutcome.Listed -> { likeOwned = owned; LikeList(seed.heading, seed, asking = null, rows = out.rows, builtAt = out.builtAt, origin = out.origin) }
+            is LikeOutcome.None -> like?.copy(asking = null, line = Like.line(out), retry = out.retry)
+        }
+    }
+    /** One press at a time; the list screen opens at once, on the press's own line. */
+    fun openLike(block: suspend () -> Unit) {
+        likeJob?.cancel(); expanded = false; queueOpen = false
+        likeJob = scope.launch { block() }
+        if (route?.destination?.route != "like") nav.navigate("like")
+    }
+    /** Offered only while a token is there (AC-26): with none every surface is handed null, and draws nothing. */
+    val likeThis: ((LikeSeed) -> Unit)? = if (connected == null) null else { seed -> if (seed.seeds.isNotEmpty()) openLike { askLike(seed) } }
+    /** A shared or pasted link (AC-23): found with Bandcamp's search at the press pace, three calls at most, then asked like any seed. */
+    fun likeLink(link: SeedLink) = openLike {
+        fun say(line: String, retry: Boolean = false) { like = LikeList("Like this", null, link, asking = null, line = line, retry = retry) }
+        fun failed(f: Failure) = say(statusText(statusOf(f), Like.LOOKUP_FAILED) ?: Like.LOOKUP_FAILED, retry = f !is Failure.Paused && f != Failure.Shape)
+        like = LikeList("Like this", null, link, asking = Like.LOOKING)
+        val hit = when (val r = Search.lookup(Bandpass.press(context), link)) {
+            is Got.Fail -> { failed(r.failure); return@openLike }
+            is Got.Ok -> r.value ?: run { say(Like.MISS); return@openLike }
+        }
+        val seed = when (hit.kind) {
+            Search.Kind.Album -> LikeSeed.release("a", hit.id, 0, hit.name, hit.bandName)
+            Search.Kind.Track -> LikeSeed.release("t", hit.id, hit.albumId, hit.name, hit.bandName)
+            else -> {
+                // An artist or a label is asked by its releases: one discography read, kept as the artist's page keeps it.
+                val read = BandStore(db).band(Bandpass.press(context), hit.bandId)
+                val band = read.band?.takeIf { it.releases.isNotEmpty() }
+                if (band == null) { read.failure?.let { failed(it) } ?: say(Like.NO_RELEASES); return@openLike }
+                LikeSeed.band(band)
+            }
+        }
+        askLike(seed)
+    }
+    // Text shared from another app: read once. Anything that is not a link is answered in one sentence that does not repeat it.
+    LaunchedEffect(Unit) {
+        Shared.text.collect { text ->
+            if (text == null) return@collect
+            Shared.text.value = null
+            val link = Search.shared(text)
+            when {
+                // Logged out of Bandcamp: the screen asking to log in is all there is, and nothing can be looked up.
+                Session.current.value == Session.State.Lapsed -> Unit
+                settings.sync.first() == null -> scope.launch { snackbar.brief(Like.NOT_CONNECTED) }
+                link == null -> scope.launch { snackbar.brief(Like.NOT_A_LINK) }
+                else -> likeLink(link)
+            }
         }
     }
 
@@ -507,6 +598,7 @@ private fun App() {
                         val fan = fanId() ?: return@launch
                         feedStatus = statusOf(FeedStore(db).load(Bandpass.press(context), fan, run).failure)
                     } },
+                    onLike = likeThis?.let { ask -> { e -> ask(LikeSeed.release(e.item.type, e.item.itemId, e.item.albumId, e.item.title, e.item.artist)) } },
                 )
             }
             // Spec 021: the server's nightly list. Drawing it asks Bandcamp for nothing; a press does (AC-3).
@@ -536,6 +628,30 @@ private fun App() {
                     onMarkHeard = { r -> scope.launch { db.play().heard(listOf(dev.bandpass.data.Heard(r.key, System.currentTimeMillis()))) } },
                     // A set made as another fan takes no hide (AC-15), so its rows do not swipe.
                     onHide = if (state.negOther) null else { r -> hide(r) }, onClearHidden = { clearHidden() },
+                    onLike = likeThis?.let { ask -> { r -> ask(LikeSeed.release("a", r.albumId, 0, r.title, r.artist)) } },
+                )
+            }
+            // Spec 020 slice B: Like this. 021's list screen under the seed's own heading; drawing it asks Bandcamp for nothing.
+            composable("like") {
+                val l = like
+                if (l == null) { LaunchedEffect(Unit) { nav.popBackStack() }; return@composable }
+                val state = connected
+                val playingKey = player?.ref?.releaseKey
+                val view = recsView(l.rows, likeSelection, likeOwned, playingKey)
+                RecList(
+                    RecsState(l.heading, Like.standing(l, view.total, System.currentTimeMillis()), view, likeSelection, hiddenCount, announce = true),
+                    heart = { r -> WithShare(r.title, { share(TrackRef(r.bandId, "a", r.albumId, r.trackId, r.title, r.artist, lead = true)) }) { heartOf(r.key, "a", r.albumId, r.bandId, r.title)() } },
+                    playing = playingKey, starting = starting,
+                    onBack = { nav.popBackStack() },
+                    onRetry = { val s = l.seed; val link = l.link; if (s != null) openLike { askLike(s) } else if (link != null) likeLink(link) },
+                    onSelect = { f -> likeSelection = f(likeSelection) },
+                    onOpen = { r -> nav.navigate("album/a/${r.albumId}/${r.bandId}?track=${r.trackId}") },
+                    // A play from the list is logged with the server's ranking version (AC-20).
+                    onPlay = { r -> play(recRefs(view.rows.map { it.row }.dropWhile { it.key != r.key }, l.origin), "Playing from Like this", r.key) },
+                    onQueue = { r -> addToQueue("a", r.albumId, r.bandId, r.title, l.origin) },
+                    onMarkHeard = { r -> scope.launch { db.play().heard(listOf(dev.bandpass.data.Heard(r.key, System.currentTimeMillis()))) } },
+                    onHide = if (state == null || state.negOther) null else { r -> hide(r) }, onClearHidden = { clearHidden() },
+                    onLike = likeThis?.let { ask -> { r -> ask(LikeSeed.release("a", r.albumId, 0, r.title, r.artist)) } },
                 )
             }
             composable("collection/{tab}") { entry ->
@@ -611,6 +727,7 @@ private fun App() {
                         play(from.map { TrackRef(it.bandId, it.type, it.itemId, it.featuredTrackId, it.title, it.artist, it.artId, lead = true, albumId = it.albumId) },
                             if (tab == CollectionTab.Owned) "Playing from your collection" else "Playing from your wishlist", r.key)
                     },
+                    onLike = likeThis?.let { ask -> { r -> ask(LikeSeed.release(r.type, r.itemId, r.albumId, r.title, r.artist)) } },
                 )
             }
             composable("album/{type}/{id}/{band}?track={track}", listOf(
@@ -708,12 +825,19 @@ private fun App() {
                     onPlay = { r -> playReleases(listOf(r), "Playing ${r.title}") },
                     onArtist = { a -> nav.navigate("band/${a.bandId}") },
                     onReleaseArtist = { r -> if (r.bandId != bandId) nav.navigate("band/${r.bandId}") },
+                    // An artist or a label is asked by the releases this page shows, its twenty newest (AC-22, AC-8).
+                    onLike = likeThis?.let { ask -> { val b = read.band; if (b != null) ask(LikeSeed.band(b)) } },
+                    onLikeRelease = likeThis?.let { ask -> { r -> ask(LikeSeed.release(r.type, r.id, 0, r.title, r.artist)) } },
                 )
             }
             composable("search") {
                 val local = rememberCoroutineScope()
                 val query = remember {
-                    SearchQuery(local) { text, filter -> Search.fetch(Bandpass.press(context), text, filter, (Session.current.value as? Session.State.In)?.fanId) }
+                    // A pasted link is offered as a seed (020 AC-23), not searched for as words.
+                    SearchQuery(local) { text, filter ->
+                        if (connected != null && Search.link(text) != null) Got.Ok(emptyList())
+                        else Search.fetch(Bandpass.press(context), text, filter, (Session.current.value as? Session.State.In)?.fanId)
+                    }
                 }
                 val s by query.state.collectAsState()
                 SearchScreen(
@@ -724,6 +848,8 @@ private fun App() {
                     onAlbum = { h -> nav.navigate("album/a/${h.id}/${h.bandId}") },
                     onTrack = { h -> play(listOf(TrackRef(h.bandId, "t", h.id, h.id, h.name, h.bandName, h.artId)), "Playing from search", "t${h.id}") },
                     onAddTrack = { h -> adding = h.name to listOf(TrackRef(h.bandId, "t", h.id, h.id, h.name, h.bandName, h.artId)) },
+                    onLike = likeThis?.let { ask -> { h -> ask(LikeSeed.release(if (h.kind == Search.Kind.Album) "a" else "t", h.id, h.albumId, h.name, h.bandName)) } },
+                    onLink = if (likeThis == null) null else { text -> val link = Search.link(text); if (link != null) likeLink(link) },
                 )
             }
             composable("playlist/{id}") { entry ->
@@ -744,6 +870,7 @@ private fun App() {
                     loading = playlistsOrNull == null || tracksOrNull == null,
                     unplayable = unplayable,
                     onArtist = { tr -> nav.navigate("band/${tr.bandId}") },
+                    onLike = likeThis?.let { ask -> { tr -> ask(LikeSeed.release(tr.type, tr.tralbumId, 0, tr.title, tr.artist, tr.album)) } },
                 )
             }
             composable("following") {
@@ -855,7 +982,8 @@ private fun App() {
                     onAlbum = { expanded = false; nav.navigate("album/${player.ref.type}/${player.ref.tralbumId}/${player.ref.bandId}?track=${player.ref.trackId}") },
                     slots = allPlaylists.take(3).map { PlayerSlot(it.name, (nowHolding[it.id] ?: 0) > 0) },
                     onSlot = { i -> allPlaylists.getOrNull(i)?.let { togglePlaylist(it, listOf(player.ref)) } },
-                    onMorePlaylists = { adding = player.ref.title to listOf(player.ref) })
+                    onMorePlaylists = { adding = player.ref.title to listOf(player.ref) },
+                    onLike = likeThis?.let { ask -> { ask(LikeSeed.release(player.ref.type, player.ref.tralbumId, player.ref.albumId, player.ref.title, player.ref.artist, player.ref.album)) } })
             }
         }
         if (queueOpen && controller != null) {

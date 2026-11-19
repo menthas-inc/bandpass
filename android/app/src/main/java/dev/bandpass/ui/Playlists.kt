@@ -208,6 +208,8 @@ fun PlaylistScreen(
     /** Track id to why it cannot play: dimmed and captioned, never queued (feature spec item 15, "Over time"). */
     unplayable: Map<Long, String> = emptyMap(),
     onArtist: (PlaylistTrack) -> Unit = {},
+    /** Spec 020: Like this on a track's long press; null with no token. */
+    onLike: ((PlaylistTrack) -> Unit)? = null,
 ) {
     var menu by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
@@ -241,7 +243,8 @@ fun PlaylistScreen(
         itemsIndexed(tracks, key = { _, tr -> tr.trackId }) { i, tr ->
             val playingRow = playingTrack == tr.trackId
             val why = unplayable[tr.trackId]
-            Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = sz("trackRow")).playingRow(playingRow).clickable(enabled = why == null, role = Role.Button) { onPlay(i) }
+            Likeable(tr.title, onLike?.let { { it(tr) } }) { long ->
+            Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = sz("trackRow")).playingRow(playingRow).press(tr.title, long, enabled = why == null) { onPlay(i) }
                 .semantics { if (why != null) stateDescription = why }.padding(start = 8.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 DragHandle(tr.title, i, tracks.lastIndex) { to -> if (to != i) onMove(i, to) }
@@ -254,6 +257,7 @@ fun PlaylistScreen(
                 }
                 if (starting == "t${tr.trackId}") Text("…", style = t("time"), color = Tide.accent, modifier = Modifier.semantics { contentDescription = "Starting" })
                 IconAction(R.drawable.ic_close, "Remove ${tr.title} from $name", { onRemove(tr) })
+            }
             }
         }
     }

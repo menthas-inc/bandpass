@@ -25,10 +25,16 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Declares voice search for Android Auto (AC-31); the search itself reaches the media session, and this activity reads no extras. -->
+            <!-- Declares voice search for Android Auto (AC-31); the search itself reaches the media session, and this activity reads no extras of it. -->
             <intent-filter>
                 <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
                 <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <!-- Spec 020 AC-23: text shared from another app, read for a link to find music like. Shared text only: there is no view filter, so the app never handles links itself. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
         <activity android:name=".session.LoginActivity" android:exported="false" />

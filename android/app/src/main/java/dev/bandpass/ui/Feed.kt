@@ -88,6 +88,8 @@ fun FeedScreen(
     onBack: () -> Unit, onRefresh: () -> Unit, onSelect: ((Selection) -> Selection) -> Unit, onRebuild: () -> Unit, onStop: () -> Unit,
     onOpen: (FeedEntry.Row) -> Unit, onPlay: (FeedEntry.Row) -> Unit, onLoad: (FeedRun) -> Unit, onQueue: (FeedEntry.Row) -> Unit = {},
     onMarkHeard: (FeedEntry.Row) -> Unit = {}, onClearHidden: () -> Unit = {},
+    /** Spec 020: Like this on a row's long press; null with no token. */
+    onLike: ((FeedEntry.Row) -> Unit)? = null,
 ) {
     var sheet by rememberSaveable { mutableStateOf(false) }
     // Held above the sheet, so closing it returns to the same place in the list (UX review).
@@ -144,7 +146,7 @@ fun FeedScreen(
             when (e) {
                 is FeedEntry.Gap -> Text("Older stories not loaded · Load", style = t("secondary"), color = Tide.accent,
                     modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = sz("minTouch")).clickable(role = Role.Button) { onLoad(e.run) }.padding(horizontal = 20.dp, vertical = 14.dp))
-                is FeedEntry.Row -> FeedRowView(e, heart, playing == e.item.key, starting == e.item.key, onOpen, onPlay, onQueue, onMarkHeard)
+                is FeedEntry.Row -> FeedRowView(e, heart, playing == e.item.key, starting == e.item.key, onOpen, onPlay, onQueue, onMarkHeard, onLike)
             }
         }
     }
@@ -203,17 +205,19 @@ data class RowView(val key: String, val title: String, val artist: String, val a
 
 // The feed only knows album or track; the collection's lists also name subscriptions and packages.
 @Composable
-private fun FeedRowView(e: FeedEntry.Row, heart: @Composable (FeedEntry.Row) -> Unit, isPlaying: Boolean, isStarting: Boolean, onOpen: (FeedEntry.Row) -> Unit, onPlay: (FeedEntry.Row) -> Unit, onQueue: (FeedEntry.Row) -> Unit, onMarkHeard: (FeedEntry.Row) -> Unit = {}) =
+private fun FeedRowView(e: FeedEntry.Row, heart: @Composable (FeedEntry.Row) -> Unit, isPlaying: Boolean, isStarting: Boolean, onOpen: (FeedEntry.Row) -> Unit, onPlay: (FeedEntry.Row) -> Unit, onQueue: (FeedEntry.Row) -> Unit, onMarkHeard: (FeedEntry.Row) -> Unit = {}, onLike: ((FeedEntry.Row) -> Unit)? = null) =
     ListRow(RowView(e.item.key, e.item.title, e.item.artist, e.item.artId, (if (e.item.type == "a") "Album · " else "Track · ") + e.line.text, e.line.avatars, e.heard, e.item.type == "a"),
-        { heart(e) }, isPlaying, isStarting, { onOpen(e) }, { onPlay(e) }, { onQueue(e) }, { onMarkHeard(e) })
+        { heart(e) }, isPlaying, isStarting, { onOpen(e) }, { onPlay(e) }, { onQueue(e) }, { onMarkHeard(e) }, onLike = onLike?.let { { it(e) } })
 
 /** The row of frame 05, for the feed and for a list of recommendations. [actions]: what a screen reader is offered by name on the row, beside its own press. */
 @Composable
 internal fun ListRow(
     r: RowView, heart: @Composable () -> Unit, isPlaying: Boolean, isStarting: Boolean, onOpen: () -> Unit, onPlay: () -> Unit, onQueue: () -> Unit, onMarkHeard: () -> Unit,
     actions: List<androidx.compose.ui.semantics.CustomAccessibilityAction> = emptyList(),
-) {
-    Row(Modifier.fillMaxWidth().playingRow(isPlaying).clickable(role = Role.Button, onClick = onOpen)
+    /** Spec 020 AC-22: Like this, on a long press; null with no token. */
+    onLike: (() -> Unit)? = null,
+) = Likeable(r.title, onLike) { long ->
+    Row(Modifier.fillMaxWidth().playingRow(isPlaying).press(r.title, long, onClick = onOpen)
         .then(if (actions.isEmpty()) Modifier else Modifier.semantics { customActions = actions }).padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Box {
             Art(TrackRef.artUrl(r.artId, 16), "artRow", sz("artRow"))

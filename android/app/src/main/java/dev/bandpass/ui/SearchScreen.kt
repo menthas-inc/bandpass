@@ -31,6 +31,10 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -56,7 +60,11 @@ fun SearchScreen(
     s: SearchState, heart: @Composable (SearchHit) -> Unit, playing: String?, starting: String?,
     onBack: () -> Unit, onType: (String) -> Unit, onChip: (Search.Filter) -> Unit, onRetry: () -> Unit,
     onBand: (SearchHit) -> Unit, onAlbum: (SearchHit) -> Unit, onTrack: (SearchHit) -> Unit, onAddTrack: (SearchHit) -> Unit = {},
+    /** Spec 020: Like this on an album's or a track's long press, and for a link pasted into the field (AC-22, AC-23); null with no token. */
+    onLike: ((SearchHit) -> Unit)? = null, onLink: ((String) -> Unit)? = null,
 ) {
+    // A pasted link is not searched for: it is offered as what to find music like. Pressed, never taken by itself, since a half-typed address parses too.
+    val link = onLink != null && Search.link(s.text) != null
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = bottomRoom()) {
@@ -90,7 +98,9 @@ fun SearchScreen(
             // The quiet in-flight state (feature spec item 22).
             if (s.busy) Text("Searching…", style = t("caption"), color = Tide.textMuted, modifier = pad.semantics { liveRegion = LiveRegionMode.Polite })
             if (s.failure != null) StatusLine(statusOfSearch(s), onRetry, failed = "Couldn't search")
-            if (s.asked && !s.busy && s.failure == null && s.hits.isEmpty()) Placeholder("No results for “${s.text.trim()}”")
+            if (link) Text("Find music like this link", style = t("body"), color = Tide.accent,
+                modifier = pad.fillMaxWidth().defaultMinSize(minHeight = sz("minTouch")).clickable(role = Role.Button) { onLink?.invoke(s.text) }.padding(vertical = 14.dp))
+            else if (s.asked && !s.busy && s.failure == null && s.hits.isEmpty()) Placeholder("No results for “${s.text.trim()}”")
         }
         for ((kind, name) in sections) {
             val group = s.hits.filter { it.kind == kind }
@@ -99,8 +109,11 @@ fun SearchScreen(
             items(group, key = { "${it.kind}${it.id}" }) { h ->
                 when (h.kind) {
                     Search.Kind.Artist, Search.Kind.Label -> HitRow(imageUrl(h.imageId, 42), "pill", h.name, if (h.kind == Search.Kind.Label) "Label" else "Artist") { onBand(h) }
-                    Search.Kind.Album -> HitRow(TrackRef.artUrl(h.artId, 16), "artSmall", h.name, h.bandName) { onAlbum(h) }
-                    Search.Kind.Track -> Row(Modifier.fillMaxWidth().playingRow(playing == "t${h.id}").padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Search.Kind.Album -> HitRow(TrackRef.artUrl(h.artId, 16), "artSmall", h.name, h.bandName, onLike?.let { { it(h) } }) { onAlbum(h) }
+                    // A track's row is not a button (its controls are), so its long press is a gesture of its own, and a named action for a screen reader.
+                    Search.Kind.Track -> Likeable(h.name, onLike?.let { { it(h) } }) { long -> Row(Modifier.fillMaxWidth().playingRow(playing == "t${h.id}")
+                        .then(if (long == null) Modifier else Modifier.pointerInput(h.id) { detectTapGestures(onLongPress = { long() }) }.semantics { customActions = listOf(CustomAccessibilityAction("Like this, ${h.name}") { onLike?.invoke(h); true }) })
+                        .padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Art(TrackRef.artUrl(h.artId, 16), "artSmall", 56.dp)
                         Column(Modifier.weight(1f).padding(start = 14.dp)) {
                             Text(h.name, style = t("rowTitle"), color = if (playing == "t${h.id}") Tide.accent else Tide.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -109,7 +122,7 @@ fun SearchScreen(
                         heart(h)
                         IconAction(R.drawable.ic_playlist_add, "Add ${h.name} to a playlist", { onAddTrack(h) })
                         PlayButton(playing == "t${h.id}", starting == "t${h.id}", h.name, { onTrack(h) })
-                    }
+                    } }
                 }
             }
         }
@@ -123,8 +136,8 @@ private fun statusOfSearch(s: SearchState): Status = when (s.failure) {
 }
 
 @Composable
-private fun HitRow(art: String?, corner: String, title: String, line: String, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = sz("row")).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 20.dp, vertical = 6.dp),
+private fun HitRow(art: String?, corner: String, title: String, line: String, onLike: (() -> Unit)? = null, onClick: () -> Unit) = Likeable(title, onLike) { long ->
+    Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = sz("row")).press(title, long, onClick = onClick).padding(horizontal = 20.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Art(art, corner, 56.dp)
         Column(Modifier.weight(1f).padding(start = 14.dp)) {

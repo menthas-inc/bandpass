@@ -33,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -75,6 +76,8 @@ fun PlayerScreen(
     onSeek: (Long) -> Unit, onRetry: () -> Unit,
     slots: List<PlayerSlot> = emptyList(), onSlot: (Int) -> Unit = {}, onMorePlaylists: () -> Unit = {},
     onArtist: () -> Unit = {}, onAlbum: () -> Unit = {}, onShare: () -> Unit = {},
+    /** Spec 020 AC-22: Like this for what is playing, in the ••• menu; null with no token, and there is no ••• then. */
+    onLike: (() -> Unit)? = null,
 ) {
     val ref = s.ref ?: return
     val flat = animationsOff()
@@ -83,6 +86,11 @@ fun PlayerScreen(
             IconAction(R.drawable.ic_collapse, "Collapse the player", onCollapse)
             Text(s.source, style = t("caption"), color = Tide.textMuted, modifier = Modifier.weight(1f), maxLines = 1)
             IconAction(R.drawable.ic_queue, "Queue", onQueue)
+            if (onLike != null) Box {
+                var more by remember { mutableStateOf(false) }
+                IconAction(R.drawable.ic_more, "More for ${ref.title}", { more = true })
+                LikeMenu(more, ref.title, onLike) { more = false }
+            }
         }
         // Swipe down on the upper half collapses the player, as the chevron and back do (AC-20).
         var pull by remember { mutableFloatStateOf(0f) }

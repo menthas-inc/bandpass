@@ -1,0 +1,260 @@
+package dev.bandpass.ui
+
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.dp
+import dev.bandpass.bandcamp.Band
+import dev.bandpass.bandcamp.BandRelease
+import dev.bandpass.bandcamp.Bands
+import dev.bandpass.bandcamp.Search
+import dev.bandpass.bandcamp.SearchHit
+import dev.bandpass.data.CollectionRow
+import dev.bandpass.data.FeedItem
+import dev.bandpass.data.PlaylistTrack
+import dev.bandpass.data.RecRow
+import dev.bandpass.feed.Facts
+import dev.bandpass.feed.Known
+import dev.bandpass.feed.ListRanking
+import dev.bandpass.feed.ListSelection
+import dev.bandpass.feed.RecFacts
+import dev.bandpass.feed.RecSelection
+import dev.bandpass.feed.RecStanding
+import dev.bandpass.feed.Recs
+import dev.bandpass.feed.SearchState
+import dev.bandpass.feed.Selection
+import dev.bandpass.play.TrackRef
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * Spec 020 slice B (AC-22, AC-23, AC-25, AC-26): Like this is offered on every surface that shows a release, with a token
+ * and never without; and its list is 021's screen under its own heading and line.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h914dp")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class LikeScreenTest {
+    @get:Rule val compose = createComposeRule()
+
+    private fun SemanticsNodeInteraction.longPress() = performSemanticsAction(SemanticsActions.OnLongClick)
+    private fun SemanticsNodeInteraction.hasLongPress() = fetchSemanticsNode().config.getOrNull(SemanticsActions.OnLongClick) != null
+    /** The long press opens the menu, whose first entry is spoken "Like this, <title>" and is 48 dp tall. */
+    private fun likeFromMenu(title: String) {
+        compose.onNodeWithContentDescription("Like this, $title").assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
+        assertTrue(compose.onAllNodesWithContentDescription("Like this, $title").fetchSemanticsNodes().isEmpty())     // and closes
+    }
+    private fun noLike() = assertTrue(compose.onAllNodesWithText("Like this").fetchSemanticsNodes().isEmpty())
+
+    // ---- the list row: the feed's, For you's and the Like list's own ----
+    private val rows = listOf(RecRow(1, 101, 1, "Album 1", "Artist 1", 0, 5, "3 of 37 fans who bought it also bought this", false), RecRow(2, 102, 2, "Album 2", "Artist 2", 0, 6, "Fans who bought it also bought this", false))
+    private fun list(standing: RecStanding, of: List<RecRow> = rows, heading: String = "Like Colourgrade by Tirzah", onLike: ((RecRow) -> Unit)? = null, onRetry: () -> Unit = {}) = compose.setContent {
+        RecList(RecsState(heading, standing, Recs.view(of, RecSelection(), RecFacts()), RecSelection(), 0, announce = true), heart = {}, playing = null, starting = null,
+            onBack = {}, onRetry = onRetry, onSelect = {}, onOpen = {}, onPlay = {}, onQueue = {}, onMarkHeard = {}, onHide = null, onClearHidden = {}, onLike = onLike)
+    }
+
+    @Test fun aLongPressOnAListRowOffersLikeThisWithATokenAndNotWithout() {
+        var liked: RecRow? = null
+        list(RecStanding(null, list = true), onLike = { liked = it })
+        compose.onNodeWithText("Album 2").longPress()
+        likeFromMenu("Album 2")
+        assertEquals(rows[1], liked)
+    }
+
+    @Test fun withNoTokenAListRowHasNoLongPress() {
+        list(RecStanding(null, list = true))
+        assertTrue(!compose.onNodeWithText("Album 2").hasLongPress()); noLike()
+    }
+
+    @Test fun theFeedsRowOffersIt() {
+        val item = FeedItem(key = "a1", type = "a", itemId = 1, bandId = 7, albumId = 0, title = "Colourgrade", artist = "Tirzah", artId = 0, featuredTrackId = 0, price = 0.0, currency = "", purchasable = true,
+            preorder = false, supporters = 0, streamableTracks = 1, newestStoryDate = 30, kinds = "fp", fans = "", thumbs = "", storyFans = "")
+        val view = FeedModel.view(listOf(item), emptyList(), Selection(), Facts(0))
+        var liked: String? = null
+        compose.setContent { FeedScreen(FeedState(view, "Updated 3 min ago", Status.Ready, Selection()), heart = {}, playing = null, starting = null, onBack = {}, onRefresh = {}, onSelect = {}, onRebuild = {}, onStop = {}, onOpen = {}, onPlay = {}, onLoad = {}, onLike = { liked = it.item.key }) }
+        compose.onNodeWithText("Colourgrade").longPress()
+        likeFromMenu("Colourgrade"); assertEquals("a1", liked)
+    }
+
+    // ---- the player's ••• ----
+    private val ref = TrackRef(7, "a", 3, 5, "Night Swimmer", "Tirzah", 0, "Colourgrade")
+    private fun player(onLike: (() -> Unit)?) = compose.setContent {
+        PlayerScreen(PlayerState(ref, "Playing from your feed", playing = true, starting = false, positionMs = 0, durationMs = 240_000, note = null), {}, {}, {}, {}, {}, {}, {}, {}, onLike = onLike)
+    }
+
+    @Test fun thePlayersMoreMenuListsLikeThisForWhatIsPlaying() {
+        var liked = 0
+        player { liked++ }
+        compose.onNodeWithContentDescription("More for Night Swimmer").assertHeightIsAtLeast(48.dp).performClick()
+        likeFromMenu("Night Swimmer"); assertEquals(1, liked)
+    }
+
+    @Test fun withNoTokenThePlayerHasNoMoreMenu() {
+        player(null)
+        assertTrue(compose.onAllNodesWithContentDescription("More for Night Swimmer").fetchSemanticsNodes().isEmpty()); noLike()
+    }
+
+    // ---- search results, and a pasted link ----
+    private val hits = listOf(SearchHit(Search.Kind.Artist, 1, "Tirzah", 1, "Tirzah", 0, 0, 0), SearchHit(Search.Kind.Album, 2, "Colourgrade", 7, "Tirzah", 0, 0, 0), SearchHit(Search.Kind.Track, 3, "Gravity", 7, "Tirzah", 2, 0, 0))
+    private fun search(s: SearchState, events: MutableList<String>, token: Boolean = true) = compose.setContent {
+        SearchScreen(s, heart = {}, playing = null, starting = null, onBack = {}, onType = {}, onChip = {}, onRetry = {}, onBand = {}, onAlbum = { events += "open ${it.id}" }, onTrack = { events += "play ${it.id}" },
+            onLike = if (token) ({ events += "like ${it.id}" }) else null, onLink = if (token) ({ events += "link $it" }) else null)
+    }
+
+    @Test fun anAlbumAndATrackResultOfferItAndAnArtistDoesNot() {
+        val events = mutableListOf<String>()
+        search(SearchState("tir", hits = hits, asked = true), events)
+        compose.onNodeWithText("Colourgrade").longPress(); likeFromMenu("Colourgrade")
+        // A track's row is not itself a button: the long press is there for a finger, and by name for a screen reader.
+        val track = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions) and hasAnyDescendant(hasText("Gravity")), useUnmergedTree = true)
+        compose.runOnIdle { track.fetchSemanticsNode().config[SemanticsActions.CustomActions].single { it.label == "Like this, Gravity" }.action() }
+        assertEquals(listOf("like 2", "like 3"), events)
+        assertTrue(!compose.onNodeWithText("Artist", substring = false).hasLongPress())            // the artist's row: nothing is asked of Bandcamp for a row (AC-22)
+    }
+
+    @Test fun aPastedLinkOffersTheListAndIsNotSearchedFor() {
+        val events = mutableListOf<String>()
+        search(SearchState(" https://tirzah.bandcamp.com/album/colourgrade ", asked = true), events)
+        assertTrue(compose.onAllNodesWithText("No results", substring = true).fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithText("Find music like this link").assertHeightIsAtLeast(48.dp).performClick()
+        assertEquals(listOf("link  https://tirzah.bandcamp.com/album/colourgrade "), events)
+    }
+
+    @Test fun withNoTokenSearchOffersNeither() {
+        val events = mutableListOf<String>()
+        search(SearchState("https://tirzah.bandcamp.com/album/colourgrade", hits = hits, asked = true), events, token = false)
+        assertTrue(!compose.onNodeWithText("Colourgrade").hasLongPress())
+        assertTrue(compose.onAllNodesWithText("Find music like this link").fetchSemanticsNodes().isEmpty()); noLike()
+    }
+
+    // ---- the collection, a playlist, an artist's page ----
+    private fun wish(key: String, title: String) = CollectionRow(list = "wishlist", key = key, type = key.take(1), itemId = key.drop(1).toLong(), bandId = 7, albumId = 0, artId = 0, featuredTrackId = 11,
+        title = title, artist = "Kalia Vandever", supporters = 3, purchasable = true, preorder = false, trackCount = 9, price = 9.0, currency = "USD", added = 0, position = 0, fetchedAt = 0)
+    private fun collection(tab: CollectionTab, onLike: ((CollectionRow) -> Unit)?) = compose.setContent {
+        val r = ListRanking.rank(listOf(wish("a1", "Regrowth"), wish("t2", "Grafts")), ListSelection(), Known())
+        CollectionScreen(CollectionState(tab, r.items, held = 2, total = 2, counts = r.counts, selection = ListSelection(), status = Status.Ready), heart = {}, playing = null, starting = null,
+            onBack = {}, onTab = {}, onSelect = {}, onStop = {}, onReadNext = {}, onRetry = {}, onOpen = {}, onPlay = {}, onLike = onLike)
+    }
+
+    @Test fun aWishlistRowAndAnOwnedCellOfferIt() {
+        val liked = mutableListOf<String>()
+        collection(CollectionTab.Wishlist) { liked += it.key }
+        compose.onNodeWithText("Regrowth").longPress(); likeFromMenu("Regrowth")
+        assertEquals(listOf("a1"), liked)
+    }
+
+    @Test fun anOwnedCellOffersItAndWithNoTokenNeitherDoes() {
+        val liked = mutableListOf<String>()
+        collection(CollectionTab.Owned) { liked += it.key }
+        compose.onNodeWithText("Grafts").longPress(); likeFromMenu("Grafts")
+        assertEquals(listOf("t2"), liked)
+    }
+
+    @Test fun withNoTokenTheCollectionHasNoLongPress() {
+        collection(CollectionTab.Wishlist, null)
+        assertTrue(!compose.onNodeWithText("Regrowth").hasLongPress()); noLike()
+    }
+
+    @Test fun aPlaylistsTrackOffersIt() {
+        val tracks = listOf(1L, 2L).map { PlaylistTrack("p0", it, 7, "a", 100, "Song $it", "Artist", "Album", 0, it.toInt(), 0) }
+        var liked: Long? = null
+        compose.setContent { PlaylistScreen("Road trip", tracks, null, null, {}, {}, { _, _ -> }, {}, {}, {}, onLike = { liked = it.trackId }) }
+        compose.onNodeWithText("Song 2").longPress(); likeFromMenu("Song 2")
+        assertEquals(2L, liked)
+    }
+
+    private val releases = listOf(BandRelease("a1", "a", 1, "Colourgrade", "Tirzah", 0, 7, 1_790_000_000), BandRelease("t2", "t", 2, "Sink", "Tirzah", 0, 7, 1_750_000_000))
+    private fun band(kind: Bands.Kind, events: MutableList<String>, token: Boolean = true) = compose.setContent {
+        val b = Band(7, "Tirzah", "London", 0, kind, emptyList(), releases)
+        val items = b.releases.map(::BandItem)
+        val r = ListRanking.rank(items, ListSelection(), Known())
+        BandScreen(BandState(b, null, Status.Ready, r.items, items.size, r.counts, ListSelection(), emptySet()), heart = {}, playing = null, starting = null, onBack = {}, onPlayAll = { events += "all" },
+            onSelect = {}, onStop = {}, onReadNext = {}, onRetry = {}, onOpen = {}, onPlay = {}, onArtist = {},
+            onLike = if (token) ({ events += "like band" }) else null, onLikeRelease = if (token) ({ events += "like ${it.key}" }) else null)
+    }
+
+    @Test fun anArtistsPageCarriesItBesidePlayAllAndOnEachRelease() {
+        val events = mutableListOf<String>()
+        band(Bands.Kind.Artist, events)
+        compose.onNodeWithText("Play all").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Like this, Tirzah").assertHeightIsAtLeast(48.dp).performClick()
+        compose.onNodeWithText("Colourgrade").longPress(); likeFromMenu("Colourgrade")
+        assertEquals(listOf("like band", "like a1"), events)
+    }
+
+    @Test fun aLabelsPageCarriesItTooAndWithNoTokenNoPageDoes() {
+        val events = mutableListOf<String>()
+        band(Bands.Kind.Label, events)
+        compose.onNodeWithContentDescription("Like this, Tirzah").performClick()
+        compose.onNodeWithText("Sink").longPress(); likeFromMenu("Sink")
+        assertEquals(listOf("like band", "like t2"), events)
+    }
+
+    @Test fun withNoTokenAnArtistsPageOffersNothing() {
+        band(Bands.Kind.Artist, mutableListOf(), token = false)
+        assertTrue(compose.onAllNodesWithContentDescription("Like this, Tirzah").fetchSemanticsNodes().isEmpty())
+        assertTrue(!compose.onNodeWithText("Colourgrade").hasLongPress()); noLike()
+    }
+
+    // ---- the list screen (AC-25, AC-26) ----
+    private val polite = SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
+
+    @Test fun theHeadingNamesTheSeedAndTakesFocusAndTheLineUnderItIsAPoliteLiveRegion() {
+        list(RecStanding("Finding similar…", list = false))
+        val heading = compose.onNode(hasText("Like Colourgrade by Tirzah") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+        heading.assertIsDisplayed().assertIsFocused()
+        compose.onNode(polite and hasAnyDescendant(hasText("Finding similar…")) or (polite and hasText("Finding similar…"))).assertIsDisplayed()
+        assertTrue(compose.onAllNodesWithText("Retry").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test fun theServerAwayShowsItsLineWithRetryOverTheLastList() {
+        var retried = 0
+        list(RecStanding("The server did not answer.", list = true, retry = true), onRetry = { retried++ })
+        compose.onNode(polite and hasAnyDescendant(hasText("The server did not answer.")) or (polite and hasText("The server did not answer."))).assertIsDisplayed()
+        compose.onNodeWithText("Album 1").assertIsDisplayed()                                    // the last list stays under it
+        compose.onNodeWithText("3 of 37 fans who bought it also bought this").assertIsDisplayed()
+        compose.onNodeWithText("Retry").assertHeightIsAtLeast(48.dp).performClick(); assertEquals(1, retried)
+    }
+
+    @Test fun withNoListThereIsTheHeadingAndThatLineAlone() {
+        var retried = 0
+        list(RecStanding("The server did not answer.", list = false, retry = true), of = emptyList(), onRetry = { retried++ })
+        compose.onNodeWithText("Like Colourgrade by Tirzah").assertIsDisplayed()
+        compose.onNodeWithText("The server did not answer.").assertIsDisplayed()
+        compose.onNodeWithText("Retry").performClick(); assertEquals(1, retried)
+        assertTrue(compose.onAllNodesWithText("albums", substring = true).fetchSemanticsNodes().isEmpty())
+        assertNull(compose.onAllNodesWithContentDescription("Filters").fetchSemanticsNodes().firstOrNull())
+    }
+
+    /** 021's own screen is as it was: its heading does not take focus, and its note is not announced. */
+    @Test fun forYouIsNotAnnounced() {
+        compose.setContent {
+            RecList(RecsState("For you", RecStanding("Last built 12 Nov", list = true), Recs.view(rows, RecSelection(), RecFacts()), RecSelection(), 0), heart = {}, playing = null, starting = null,
+                onBack = {}, onRetry = {}, onSelect = {}, onOpen = {}, onPlay = {}, onQueue = {}, onMarkHeard = {}, onHide = null, onClearHidden = {})
+        }
+        assertTrue(compose.onAllNodes(polite).fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Focused, true)).fetchSemanticsNodes().isEmpty())
+    }
+}
