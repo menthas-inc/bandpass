@@ -4,6 +4,7 @@ Newest first. One block per `/usability-test` run.
 
 ## Pending
 
+- 021 For you and Not for me on the phone (2026-11-19): S1 to S4 of `021-phone-for-you.md`, all of them. They need the server's first night with the words: until then the phone has no row to play, filter or swipe. First to watch: the swipe beside the system's back gesture and against the scroll, and whether Undo is seen in time.
 - 019 Like this (2026-11-10): S5 by hand (Recommendations off from the popup, then on: no tabs, the story list as without Bandpass, the last Like list back); the 216 px rail (three tabs on one line, the field at width); the follow leg of S4; again after the fixes: no Unheard only on the tab, the page's progress and Cancel during a first search, story cards' whole track lists (Recs, Like this, the feed's stories) and the wheel scrolling the page over them.
 - 013 by hand (2026-10-15): S4, Bandpass off and on from the popup on a fan page with Bandpass's grid up (BP-1, AC-20); S2 and S5 again with a visible tab (a fresh read's pace, "Reading k of n" climbing, the swap once it lands, the return visit); the keyboard path through the row now that the shortcuts leave a focused control its keys.
 - 009 play and owned (2026-10-14): a recommendation's art control against a feed card's, at rest, playing and paused (the chip, the cover's colour on the moss card); the owned glyph in the card's list, after the bar's title and on the drawer's row for an album with one owned track (Salt Queen, ARE U OK); whether the drawer's extra slot crowds the narrow bar.
@@ -17,6 +18,16 @@ Newest first. One block per `/usability-test` run.
 - 004 one-column drawers on a long album (the bar's width and the rail's overlap were confirmed by the person).
 - 003 background row (2026-09-08): the queue's job row in the rail while a long Rebuild's buyer lists come in; whether the label and the 2 px progress read at a glance and stay quiet when idle.
 - 004 S8 (play from the sidebar, 2026-09-08): the person's own pass (the driver's pass is in run 1's follow-up below).
+
+## 2026-11-19 · 021 For you and Not for me on the phone, the build's first look (lead: the phone scripted over wireless adb)
+
+The release build (a848b87) installed with `adb install -r` over the daily app, connected with the person's token. The server has no list with words yet, so no scenario could be run as written; this is what the phone showed without one.
+
+- **The upgrade (Room 5 to 6) — pass.** The app started on its real data with no crash in logcat; Home reads Owned 1,714, Wishlist 49, Playlists 3, the feed 1,461 unheard, as before.
+- **The For you card — pass for the no-list state.** Under the Feed card, the same card: "For you" and "No list yet.", no covers and no button. A press opens the screen: the back arrow, "For you", and "No list yet." where the list would be; no filter button. Back returns to Home.
+- **The sync — pass.** The Sync line read "Synced 2 min ago" with no error: the heard record, Not for me, the playlists, the plays and the list's ask all answered.
+- **The feed — unchanged.** Rows draw as before the row was cut over the shared type (the heard mark, the two lines, the avatars, heart, share and play). Its sheet shows no Hidden line: the set on the phone is empty.
+- **Not seen:** a list with rows, a play from it, the three filters, the swipe and its notice, the Hidden line and Clear's question, a hide crossing to the laptop or back, the kept copy offline, Disconnect. No Bandcamp call count was taken: with no rows there was nothing to draw.
 
 ## 2026-11-18/19 · 006 The server, first live pass (lead: the phone scripted over wireless adb, the extension through Claude in Chrome)
 
