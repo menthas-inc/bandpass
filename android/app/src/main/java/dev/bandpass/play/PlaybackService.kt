@@ -65,6 +65,8 @@ class PlaybackService : MediaLibraryService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var session: MediaLibrarySession? = null
     private val retried = mutableSetOf<String>()
+    /** Tracks that failed one after another with none sounding between them (PlayRules.SKIPS_MAX). */
+    private var skipped = 0
     private val current = MutableStateFlow<TrackRef?>(null)
     private var heardFor = -1L
     private var countedFor = -1L
@@ -105,6 +107,7 @@ class PlaybackService : MediaLibraryService() {
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (!isPlaying) { save(player); return }
+                skipped = 0
                 // A play counts once its track sounds, not when the queue passes over it (S3: a paused queue skipped through every track).
                 val ref = current.value ?: return
                 if (countedFor == ref.trackId) return
@@ -116,13 +119,16 @@ class PlaybackService : MediaLibraryService() {
             override fun onPlayerError(error: PlaybackException) {
                 val id = player.currentMediaItem?.mediaId ?: return
                 val causes = generateSequence(error as Throwable) { it.cause }.toList()
-                val action = PlayRules.onError(causes, retried = id in retried)
+                val action = PlayRules.onError(causes, retried = id in retried, skipped = skipped)
                 Log.i(TAG, "play error code=${error.errorCodeName} action=$action")
                 when (action) {
                     PlayRules.OnError.Retry -> { retried += id; player.prepare() }
                     // Paused by Bandcamp's limit: stay on this track, paused; Retry or play starts it once the pause ends.
                     PlayRules.OnError.Hold -> { player.pause(); Playing.note.value = "Paused by Bandcamp's limit" }
+                    // Three in a row failed: the queue stays here, paused, rather than asking Bandcamp for every track after it.
+                    PlayRules.OnError.Stop -> { skipped = 0; player.pause(); Playing.note.value = "Couldn't play these tracks" }
                     PlayRules.OnError.Skip -> {
+                        if (causes.none { it is PlayLimitReached }) skipped++
                         Playing.note.value = if (causes.any { it is PlayLimitReached }) "Play limit reached" else "Couldn't play this track"
                         if (player.hasNextMediaItem()) { player.seekToNextMediaItem(); player.prepare(); player.play() }
                     }

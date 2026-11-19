@@ -47,6 +47,26 @@ Planned 2026-11-19; nothing built. Ordered by track; the Server track ships firs
   - *Built 2026-11-19 (U1 to U5):* `feed/Recs.kt` (`RecsTest`); `Facts.hidden` and `Ranking.hides`, passed by the feed route, `Tracks.feed` (the car) and Home's count, covers and Play the feed (`FeedOrdersTest`; Home's three are filtered in the route with the tested predicate, not through a helper of their own); `ui/Recs.kt` with `RecList`, the sheet and Material's `SwipeToDismissBox` to the left only at half the row (`RecsScreenTest`, 8 tests, the swipe both ways among them); `ListRow`, `HiddenLine`, `HubCard` and `ForYouCard` (`ScreensTest`); the `foryou` route, `hide`, `clearHidden`, `recsView` and `Settings.recSelection` in the activity. The words under a sliding row are drawn only while it moves, since a row at rest is see-through. The row's named actions are Not for me, Add to the queue and Mark as heard; the heart stays its own control. `./gradlew testDebugUnitTest lintDebug`: green. Not unit-tested: the route's wiring in `MainActivity` (the live pass covers it).
 - [x] **U6 · The design log.** One entry in `design/decisions.md`, on `main`: the For you card and screen built from Tide frames 01, 05 and 06, the swipe and what is drawn under the row, the Hidden line; **Design system impact** filled in (expected: none to tokens or icons; a frame for the screen is owed to Tide). *(BP-9)*
 
+## Reviews of the built code (2026-11-19: code, security, UX, host page)
+
+Fixed, each with its test first:
+- **One fan's scoring error stopped every fan's list** (code review, CRITICAL): `predict` scored all fans before writing any. `score_all` now logs a fan that raises, by id and error class, and carries on (`recs.py --self-check`).
+- **A hide while connected as another fan** went into the first fan's set (security, HIGH): `Negatives.hide` answers `Hid.NotYours`, the rows do not swipe while `negOther`, and a Clear made as another fan only empties the phone. Rows with no fan on record are nobody's to send (`NegativesTest`).
+- **A kept list survived a new token** (security): `connect` forgets it (`RecsSyncTest`).
+- **An album listed twice crashed the list** (security): `Wire.recs` keeps the first; every Unicode space and line break is folded; the list's tag is kept only when printable (`RecsSyncTest`).
+- **Failed lead tracks skipped without end**, a release call each (host page, HIGH): after three failures in a row the queue stops, paused, with "Couldn't play these tracks" (`PlayRulesTest`; `PlayRules.SKIPS_MAX`).
+- **Home's card** said "0 unheard" over a list with nothing left, and ignored the playing album under Unheard only (UX): it says "Nothing left in this list. It is rebuilt every night." and passes the playing key.
+- **Not for me was the first named action** on a row (UX): it is the last. The Clear question is the dialog's title with "This clears them on every device." under it, the app's dialog shape. The words under a sliding row are in the text colour, and the sliding row is opaque. The screen no longer flashes "Loading…" on open.
+
+Deferred, with the reason:
+- **No test pins "no Bandcamp call while drawing"** (host page): `RecList` takes no caller at all, so there is nothing to hand a failing one to; the route's wiring is what could add a call. L1 counts calls in logcat.
+- **New to me before the first refresh after the update**, and for a key the summary names no band for (host page): the band is 0 and reads as new. One refresh fixes the first; the second is left as it is.
+- **A refused token's card still offers Play** over the kept list (UX): the kept copy does play; the line says why it is not fresh.
+- **Combining-mark floods in a title** (security, LOW): titles in many scripts need combining marks; rows are one line with an ellipsis.
+- **A play's origin could be set by a trusted media controller** (security, LOW): it is a code the server's pattern checks, never content.
+- **The Hidden line is unreachable from For you when there is no list** (UX, LOW): it is in the feed's sheet.
+- Pre-existing, made more common by long lists and not changed here (host page, LOW): auto-advance resolves on the press lane; the whole queue is saved at each track change; `retried` grows for the process's life.
+
 ## Specs and docs (with the code, DEV-2)
 
 - [ ] **X1 · The amendments.** `docs/specs/006-server/feature-spec.md` AC-31 gains the sentence in this spec's "Specs this amends", and its Out of scope loses its first line; `006-server/impl-spec.md` slice D's "Not on the phone" line is replaced by a pointer here; `018-android-app/feature-spec.md` item 4 and Out of scope are edited as listed. `docs/tech/decisions.md` gets one entry: the words part and why it is not in a release. `CLAUDE.md` Status gets its line.

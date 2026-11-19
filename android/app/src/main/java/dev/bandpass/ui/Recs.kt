@@ -114,10 +114,11 @@ private fun RecRowView(
     val r = e.row
     val scope = rememberCoroutineScope()
     // What the swipe does, by name, for a screen reader; the row's own press still opens the album (feature spec item 8).
+    // Not for me comes last: it is the one that takes the row away (UX review).
     val actions = listOfNotNull(
-        onHide?.let { hide -> CustomAccessibilityAction("Not for me") { scope.launch { hide(r) }; true } },
         CustomAccessibilityAction("Add to the queue") { onQueue(r); true },
         if (e.heard) null else CustomAccessibilityAction("Mark as heard") { onMarkHeard(r); true },
+        onHide?.let { hide -> CustomAccessibilityAction("Not for me") { scope.launch { hide(r) }; true } },
     )
     val row = @Composable {
         ListRow(RowView(r.key, r.title, r.artist, r.artId, r.reason, heard = e.heard), { heart(r) }, isPlaying, isStarting, { onOpen(r) }, { onPlay(r) }, { onQueue(r) }, { onMarkHeard(r) }, actions)
@@ -130,12 +131,15 @@ private fun RecRowView(
         backgroundContent = {
             // Drawn only while the row is on its way: at rest the row is see-through and these words would show under it.
             if (swipe.dismissDirection == SwipeToDismissBoxValue.EndToStart) Box(Modifier.fillMaxSize().background(Tide.surface2).padding(horizontal = 20.dp), contentAlignment = Alignment.CenterEnd) {
-                Text("Not for me", style = t("secondary"), color = Tide.textMuted)
+                Text("Not for me", style = t("secondary"), color = Tide.text)
             }
         },
         // A hide that was refused (the set is full) puts the row back.
         onDismiss = { if (it == SwipeToDismissBoxValue.EndToStart) scope.launch { if (!onHide(r)) swipe.reset() } },
-    ) { row() }
+    ) {
+        // A row at rest is see-through; on its way out it is the page's own base, so its words do not sit on the band under it.
+        Box(if (swipe.dismissDirection == SwipeToDismissBoxValue.EndToStart) Modifier.background(Tide.baseMid) else Modifier) { row() }
+    }
 }
 
 /** The sheet (frame 06, less the order, the range and Who bought): the three filters with what each alone keeps, then the Hidden line. */

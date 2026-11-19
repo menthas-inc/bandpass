@@ -267,7 +267,7 @@ class ScreensTest {
         compose.onNodeWithContentDescription("Filters").performClick()
         compose.onNodeWithText("Hidden 3").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Clear").performClick()
-        compose.onNodeWithText("Clear all 3 hidden releases and fans? This clears them on every device.").assertIsDisplayed()
+        compose.onNodeWithText("Clear all 3 hidden releases and fans?").assertIsDisplayed(); compose.onNodeWithText("This clears them on every device.").assertIsDisplayed()
         assertEquals(0, cleared)
         compose.onAllNodesWithText("Clear").onLast().performClick(); assertEquals(1, cleared)
     }

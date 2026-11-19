@@ -152,7 +152,7 @@ object Wire {
 
     // ---- spec 021: the server's nightly list. Untrusted like any answer: a shape, whole numbers, words cleaned and cut. ----
     const val MAX_RECS = 200
-    private val SPACE = Regex("\\s+")
+    private val SPACE = Regex("[\\s\\p{Z}]+")   // every kind of space and line break, the Unicode ones too
     private val UNSEEN = Regex("\\p{C}")   // control, direction and zero-width characters: none of them is drawn
 
     /** A word of the server's as the phone keeps and draws it. */
@@ -169,6 +169,7 @@ object Wire {
         val items = (o["items"] as? JsonArray)?.takeIf { it.size <= MAX_RECS } ?: return null
         val id = { e: JsonElement? -> number(e)?.takeIf { it > 0 } ?: 0L }
         val word = { e: JsonElement?, max: Int -> (e as? JsonPrimitive)?.takeIf { it.isString }?.content?.let { words(it, max) }.orEmpty() }
+        // An album listed twice is drawn once, where it first stands: a list is keyed by album.
         RecsPage(id(o["built_at"]), items.mapIndexed { i, e ->
             val item = e as? JsonObject ?: return null
             RecRow(
@@ -176,7 +177,7 @@ object Wire {
                 title = word(item["title"], TEXT), artist = word(item["artist"], TEXT), artId = id(item["art_id"]), trackId = id(item["track_id"]),
                 reason = word((item["reasons"] as? JsonArray)?.firstOrNull(), REASON), isNew = bool(item["new"]) == true,
             )
-        })
+        }.distinctBy { it.albumId })
     }.getOrNull()
     private const val REASON = 120
 
@@ -262,7 +263,7 @@ class HttpServer(private val base: String) : Server {
                         val page = if (bytes.size <= RECS_BYTES) Wire.recs(String(bytes), fan) else null
                         // The outcome and a size: never a word of the list (BP-6).
                         if (page == null) android.util.Log.i("Bandpass", "recs dropped bytes=${bytes.size}")
-                        page?.let { Answer.Ok(RecsAnswer.Fresh(c.getHeaderField("ETag").orEmpty().take(200), it)) } ?: Answer.Unreachable
+                        page?.let { Answer.Ok(RecsAnswer.Fresh(tag(c.getHeaderField("ETag")), it)) } ?: Answer.Unreachable
                     }
                     else -> Answer.Unreachable
                 }
@@ -288,7 +289,12 @@ class HttpServer(private val base: String) : Server {
         } catch (e: IOException) { Answer.Unreachable } catch (e: SecurityException) { Answer.Unreachable }
     }
 
-    private companion object { const val TIMEOUT_MS = 20_000; const val MAX_BYTES = 8_000_000; const val RECS_BYTES = 1_000_000 }
+    companion object {
+        private const val TIMEOUT_MS = 20_000; private const val MAX_BYTES = 8_000_000; private const val RECS_BYTES = 1_000_000
+        private val TAG = Regex("[\\x21-\\x7E]{1,200}")
+        /** The list's tag as it may be sent back in a header: printable, short, or none at all. */
+        fun tag(header: String?): String = header?.takeIf(TAG::matches).orEmpty()
+    }
 }
 
 /** What the phone remembers about the sync; present exactly while a token is. Times are this phone's clock. */
@@ -369,6 +375,8 @@ class HeardSync(
         when (val me = s.me(clean)) {
             is Answer.Ok -> {
                 if (!store.connect(clean, SyncState(me.value))) return Outcome.Unreachable
+                // A list kept under the token before this one is not this connection's to show, whoever it was built for (spec 021 AC-15).
+                recs?.replace(emptyList())
                 quiet = false
                 once(null)
             }

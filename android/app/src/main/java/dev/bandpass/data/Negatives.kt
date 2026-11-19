@@ -16,6 +16,9 @@ import kotlinx.coroutines.flow.map
 /** Whose set it is: the fan it was first hidden or merged as (AC-15). DataStore on the phone (data/Settings); memory in a test. */
 open class FanBox { private var id: Long? = null; open suspend fun get(): Long? = id; open suspend fun set(fan: Long) { id = fan } }
 
+/** What became of a hide: done, refused because the set is full, or refused because the set on this phone is another fan's. */
+enum class Hid { Done, Full, NotYours }
+
 class Negatives(private val db: Db, private val owner: FanBox = FanBox()) : NegativePort {
     private val dao = db.negatives()
 
@@ -24,30 +27,36 @@ class Negatives(private val db: Db, private val owner: FanBox = FanBox()) : Nega
     /** Everything in the set, releases and fans: the Hidden line's number. */
     val count: Flow<Int> = dao.count()
 
-    /** [fan]: the connected fan, whose set this is from the first hide on. False when the set is full (the extension's cap, 10,000 of a kind). */
-    suspend fun hide(itemKey: String, fan: Long): Boolean = db.withTransaction {
-        if (owner.get() == null) owner.set(fan)
+    /** [fan]: the connected fan. The set is theirs from the first hide on, and nobody else's to add to (AC-15). Full at the extension's cap, 10,000 of a kind. */
+    suspend fun hide(itemKey: String, fan: Long): Hid = db.withTransaction {
+        if (!belongsTo(fan)) return@withTransaction Hid.NotYours
         val row = dao.one(ITEM, itemKey)
         when {
-            row?.mine == true -> true
-            dao.held(ITEM) >= CAP -> false
-            else -> { dao.put(listOf(Negative(ITEM, itemKey, mine = true, seen = row?.seen ?: false))); true }
+            row?.mine == true -> Hid.Done
+            dao.held(ITEM) >= CAP -> Hid.Full
+            else -> { dao.put(listOf(Negative(ITEM, itemKey, mine = true, seen = row?.seen ?: false))); Hid.Done }
         }
     }
 
     /** Undo. The row stays: if the hide already went up, the next answer makes this a removal to send. */
     suspend fun restore(itemKey: String) = dao.restore(ITEM, itemKey)
 
-    /** Clear: everything the server has seen becomes a removal, fans included; what was never sent is simply gone. */
-    suspend fun clear() = dao.clear()
+    /**
+     * Clear: everything the server has seen becomes a removal, fans included; what was never sent is simply gone.
+     * [connected]: the fan the phone is connected as, or null. Connected as someone other than the set's fan, the rows just
+     * go: they were never this account's to remove, and an emptied set passes to whoever connects next.
+     */
+    suspend fun clear(connected: Long?) = db.withTransaction { if (connected != null && owner.get() != connected) dao.deleteAll() else dao.clear() }
 
     override suspend fun pending(): Int = dao.waiting()
 
-    /** A set that holds nothing, or was never claimed, becomes this fan's; one made as another fan stays theirs. */
+    /**
+     * A set that holds nothing becomes this fan's; one that holds anything stays its fan's. Rows with no fan on record (the
+     * settings lost and the table kept) are nobody's: they are never sent, and a Clear is the way out.
+     */
     override suspend fun belongsTo(fan: Long): Boolean {
-        val whose = owner.get()
-        if (whose == fan) return true
-        if (whose != null && dao.all().isNotEmpty()) return false
+        if (owner.get() == fan) return true
+        if (dao.all().isNotEmpty()) return false
         owner.set(fan); return true
     }
 

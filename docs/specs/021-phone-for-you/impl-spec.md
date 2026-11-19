@@ -128,6 +128,7 @@ The app has no page. This is its contract with bandcamp.com for this feature.
 - **Shape of the answer:** `seq` a whole number; `set`, when present, at most 20,000 entries, each `["item", key]` with the item-key pattern or `["fan", digits]`. Anything else: the answer is of another shape and nothing is written.
 - **Whose set.** `negativesFan` in DataStore is set to the connected fan at the first hide, or at the first sync of a set nobody has claimed. The negatives part runs only when it equals `SyncState.fanId`; otherwise it sends and merges nothing, sets `negOther` on the standing, and the Sync line reads "This phone's Not for me list belongs to another Bandcamp account." A set with no rows at all passes to whoever connects next; one that still holds rows, removals waiting included, stays its fan's (as built: a Clear does not unset it, because its removals are still that fan's to send). This is beside the existing guard on the logged-in Bandcamp fan (006 AC-11).
 - **Disconnect** leaves the table alone: both flags stay, so a Clear or restore not yet sent goes up after the next connect as the same fan, and `SyncState` (with `negSeq`) goes as today. A later answer whose set lacks entries the phone had seen there removes them on the phone, as for any removal elsewhere.
+- **As reviewed in code.** `hide` answers `Hid.Done`, `Full` or `NotYours`; a set that holds any row belongs to the fan on record and to nobody when none is on record; `clear(connected)` made as another fan deletes the rows instead of turning them into removals.
 - **Caps:** 10,000 `item` rows and 10,000 `fan` rows with `mine = 1`, the extension's `NEGATIVES_CAP` of each kind (`src/recommend/stores.ts:44`), which together are the server's 20,000. A hide past it is refused in the store and the screen says so.
 - **What reads it:** `Negatives.items(): Flow<Set<String>>` (the `item` ids with `mine = 1`) feeds the list's view and the feed's `Facts.hidden`; `Negatives.count(): Flow<Int>` (every row with `mine = 1`) is the Hidden line; `Negatives.waiting()` adds to the Sync line's "N changes waiting".
 
@@ -191,7 +192,7 @@ None added. `INTERNET` is held; `POST_NOTIFICATIONS` is already asked for by `st
 | The server's set is full (413) | "N changes waiting. Cannot reach the server." | The hide stays pending, and the other parts still run. The phone's caps equal the server's, so only a race with another device gets here. `shortcut:` a 413 reads as unreachable; give it its own line if it is ever seen. |
 | A hide past the phone's cap | "Not for me is full. Clear it in the filter sheet." | Nothing stored. |
 | The words part cannot be read on the server | The list without words: "No list yet." on the phone | The night logs the failure by class and writes the list as before; the extension is unaffected. |
-| A lead track that no longer streams | "Couldn't play this track · Retry", then the queue moves on | 018 AC-23, unchanged. |
+| A lead track that no longer streams | "Couldn't play this track · Retry", then the queue moves on; after three in a row, "Couldn't play these tracks" and the queue stays paused | 018 AC-23, plus `PlayRules.SKIPS_MAX`: at most four release calls from one press when every lead is stale. |
 
 ## Edge cases
 

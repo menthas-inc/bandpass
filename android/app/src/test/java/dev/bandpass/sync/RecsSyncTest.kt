@@ -37,9 +37,9 @@ class RecsSyncTest {
 
     @Test fun aListOfAnotherShapeOrForAnotherFanIsDroppedWhole() {
         assertNull(Wire.recs(fixture, 2))                                       // built for another fan
-        val item = """{"album_id":5,"band_id":7,"score":1,"reasons":[]}"""
-        assertEquals(200, Wire.recs("""{"fan_id":1,"items":[${List(200) { item }.joinToString(",")}]}""", 1)!!.rows.size)
-        assertNull(Wire.recs("""{"fan_id":1,"items":[${List(201) { item }.joinToString(",")}]}""", 1))
+        val items = { n: Int -> List(n) { """{"album_id":${it + 1},"band_id":7,"score":1,"reasons":[]}""" }.joinToString(",") }
+        assertEquals(200, Wire.recs("""{"fan_id":1,"items":[${items(200)}]}""", 1)!!.rows.size)
+        assertNull(Wire.recs("""{"fan_id":1,"items":[${items(201)}]}""", 1))
         for (bad in listOf("""{"fan_id":1,"items":[{"album_id":"5"}]}""", """{"fan_id":1,"items":[{"album_id":0}]}""", """{"fan_id":1,"items":{}}""", """{"fan_id":1}""", """{"items":[]}""", """{"fan_id":"1","items":[]}""", "[]", "nonsense"))
             assertNull(bad, Wire.recs(bad, 1))
     }
@@ -95,6 +95,7 @@ class RecsSyncTest {
         } }
         val fresh = (server.recs(token, "", 1) as Answer.Ok).value as RecsAnswer.Fresh
         assertEquals("\"t1\"", fresh.tag); assertEquals(3, fresh.page.rows.size)
+        assertEquals("\"t1\"", HttpServer.tag("\"t1\"")); assertEquals("", HttpServer.tag("has a space")); assertEquals("", HttpServer.tag("x".repeat(201))); assertEquals("", HttpServer.tag(null))
         assertEquals("Bearer $token", seen.last().auth); assertNull(seen.last().tag); assertNull(seen.last().cookie)
         assertEquals(Answer.Ok(RecsAnswer.Same), server.recs(token, "\"t1\"", 1)); assertEquals("\"t1\"", seen.last().tag)
         mode = 404; assertEquals(Answer.Ok(RecsAnswer.None), server.recs(token, "", 1))
@@ -143,8 +144,9 @@ class RecsSyncTest {
         s.answer = Answer.Ok(RecsAnswer.Fresh("\"t1\"", page))
         assertEquals(Outcome.Ok, a.connect(token))
         assertEquals(page.rows, m.rows); assertEquals("\"t1\"", m.state!!.recsTag); assertEquals(123L, m.state!!.recsBuiltAt); assertNull(m.state!!.recsStanding)
+        val written = m.replaced
         s.answer = Answer.Ok(RecsAnswer.Same); now += 61_000; a.list()
-        assertEquals(listOf("", "\"t1\""), s.tags); assertEquals(1, m.replaced); assertNull(m.state!!.recsStanding)
+        assertEquals(listOf("", "\"t1\""), s.tags); assertEquals(written, m.replaced); assertNull(m.state!!.recsStanding)
         s.answer = Answer.Unreachable; now += 61_000; a.list()
         assertEquals(page.rows, m.rows); assertEquals(SyncState.UNREACHABLE, m.state!!.recsStanding)
         assertNull(m.state!!.error)                                              // the list's standing, not the sync's
@@ -172,6 +174,21 @@ class RecsSyncTest {
         assertEquals(1, s.tags.size)
         a.disconnect(); assertEquals(emptyList<RecRow>(), m.rows); assertNull(m.state)
         a.list(); assertEquals(1, s.tags.size)                                  // not connected: nothing is asked (006 AC-13)
+    }
+
+    /** The security review: a token pasted over a connection (a replaced one, another account's) starts with no kept list, whoever it was built for. */
+    @Test fun aNewConnectionStartsWithNoKeptList() = runTest {
+        val s = FakeServer(); val m = Memory(); val a = sync(s, m)
+        s.answer = Answer.Ok(RecsAnswer.Fresh("\"t1\"", page)); a.connect(token)
+        assertEquals(page.rows, m.rows)
+        s.answer = Answer.Unreachable; a.connect(token)
+        assertEquals(emptyList<RecRow>(), m.rows); assertEquals("", m.state!!.recsTag)
+    }
+
+    @Test fun anAlbumListedTwiceIsDrawnOnceAndOddSpacesAreFolded() {
+        val page = Wire.recs("""{"fan_id":1,"items":[{"album_id":5,"title":"First"},{"album_id":6,"title":"A\u2028B\u00a0\u3000C"},{"album_id":5,"title":"Again"}]}""", 1)!!
+        assertEquals(listOf(5L, 6L), page.rows.map { it.albumId }); assertEquals("First", page.rows[0].title)
+        assertEquals("A B C", page.rows[1].title)
     }
 
     @Test fun aStandingWrittenBeforeTheseFieldsStillReads() {

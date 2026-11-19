@@ -76,7 +76,7 @@ class RecsScreenTest {
 
     @Test fun aRowOffersItsActionsByNameAndNotForMeOnlyWhereARowCanBeHidden() {
         val seen = show(state())
-        assertEquals(listOf("Not for me", "Add to the queue", "Mark as heard"), labels("Album 1"))
+        assertEquals(listOf("Add to the queue", "Mark as heard", "Not for me"), labels("Album 1"))   // the one that takes the row away comes last
         rowNode("Album 1").fetchSemanticsNode().config[SemanticsActions.CustomActions].first { it.label == "Not for me" }.action()
         assertEquals(listOf(rows[0]), seen.hid)
     }
@@ -101,7 +101,7 @@ class RecsScreenTest {
         compose.onNodeWithText("New releases only").performClick()
         compose.onNodeWithText("Hidden 12").assertIsDisplayed()
         compose.onNodeWithText("Clear").performClick()
-        compose.onNodeWithText("Clear all 12 hidden releases and fans? This clears them on every device.").assertIsDisplayed()
+        compose.onNodeWithText("Clear all 12 hidden releases and fans?").assertIsDisplayed(); compose.onNodeWithText("This clears them on every device.").assertIsDisplayed()
         assertEquals(0, seen.cleared)
         compose.onNodeWithText("Cancel").performClick(); assertEquals(0, seen.cleared)
         compose.onNodeWithText("Clear").performClick()

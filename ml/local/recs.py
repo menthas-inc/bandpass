@@ -352,17 +352,29 @@ def predict(fans: list | None = None):
     S = scenes(C, T, os.path.join(SCENES, "levels.npz")) if ev["serve"] == "model" and "scene_tree" in feats else None
     os.makedirs(OUT, exist_ok=True)
     have = set(C.fan_id.unique())
-    lists = {}
-    for fan in (fans if fans is not None else [person]):
+    def one(fan):
         if fan not in have:
-            log(f"fan {fan}: no purchases in the release, no list"); continue
-        out = _predict_one(lgb, g, C, A, S, ev, feats, T, rel, fan)
-        if out: lists[f"{fan}.json" if fans is not None else "latest.json"] = out
+            log(f"fan {fan}: no purchases in the release, no list"); return None
+        return _predict_one(lgb, g, C, A, S, ev, feats, T, rel, fan)
+    lists = score_all(fans if fans is not None else [person], one, lambda fan: f"{fan}.json" if fans is not None else "latest.json")
     # 021: every fan is scored first, so the words are read once for all their albums.
     for name, out in with_words(lists).items():
         json.dump(out, open(os.path.join(OUT, name + ".tmp"), "w"))
         os.replace(os.path.join(OUT, name + ".tmp"), os.path.join(OUT, name))   # a night that fails leaves yesterday's file
         log(f"predicted {len(out['items'])} for {name}, served {ev['serve']}")
+
+
+def score_all(fans: list, one, name) -> dict:
+    """Each fan's list by its file name. A fan whose scoring raises is logged, by id and the error's class, and left out:
+    the others' lists are still written, as when each fan's file was written as soon as it was scored."""
+    lists = {}
+    for fan in fans:
+        try:
+            out = one(fan)
+        except Exception as e:
+            log(f"fan {fan}: not scored: {type(e).__name__}"); continue
+        if out: lists[name(fan)] = out
+    return lists
 
 
 def _predict_one(lgb, g, C, A, S, ev, feats, T, rel, person):
@@ -490,6 +502,15 @@ def selfcheck():
             closed({"album_id": 1, "fan_name": "someone"}); raise AssertionError("a key outside the list must be refused")
         except ValueError as e:
             assert "fan_name" in str(e) and "someone" not in str(e), e
+        # One fan whose scoring raises costs the others nothing: their lists are still scored and written (the code review, 2026-11-19).
+        def one(fan):
+            if fan == 2: raise KeyError("a title that must not be logged")
+            return None if fan == 3 else {"fan_id": fan, "items": [item(100, 7)]}
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            got = score_all([1, 2, 3, 4], one, lambda fan: f"{fan}.json")
+        assert list(got) == ["1.json", "4.json"], list(got)
+        assert "fan 2: not scored: KeyError" in out.getvalue() and "must not be logged" not in out.getvalue(), out.getvalue()
     finally:
         shutil.rmtree(DATA); DATA = was
     print("self-check ok")

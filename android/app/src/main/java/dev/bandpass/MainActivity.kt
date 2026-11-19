@@ -374,11 +374,16 @@ private fun App() {
     /** A list row's lead track; a play started from the list is logged with the list's code (AC-8). */
     fun recRefs(from: List<RecRow>) = from.map { TrackRef(it.bandId, "a", it.albumId, it.trackId, it.title, it.artist, it.artId, lead = true, origin = Origins.FOR_YOU) }
     /** Clear, after its question: every device's set goes with the next sync. */
-    fun clearHidden() { scope.launch { negatives.clear(); Bandpass.syncNow(context) } }
+    fun clearHidden() { scope.launch { negatives.clear(connected?.fanId); Bandpass.syncNow(context) } }
     /** Not for me: stored at once, then the notice with Undo, as an add to a playlist has; a second hide replaces the first one's notice. */
     suspend fun hide(row: RecRow): Boolean {
         val fan = connected?.fanId ?: return false
-        if (!negatives.hide(row.key, fan)) { scope.launch { snackbar.brief("Not for me is full. Clear it in the filter sheet.") }; return false }
+        when (negatives.hide(row.key, fan)) {
+            dev.bandpass.data.Hid.Done -> Unit
+            dev.bandpass.data.Hid.Full -> { scope.launch { snackbar.brief("Not for me is full. Clear it in the filter sheet.") }; return false }
+            // The set on this phone was made as another fan (AC-15): nothing is added to it.
+            dev.bandpass.data.Hid.NotYours -> { scope.launch { snackbar.brief("This phone's Not for me list belongs to another Bandcamp account.") }; return false }
+        }
         scope.launch {
             snackbar.currentSnackbarData?.dismiss()
             if (snackbar.showSnackbar("Hidden ${row.title}", "Undo", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) negatives.restore(row.key)
@@ -417,13 +422,19 @@ private fun App() {
                 // 021 AC-1: the For you card, while connected. Its count and its Play follow the screen's filters.
                 val recRows by db.recs().all().collectAsState(emptyList())
                 val recSelection by settings.recSelection.collectAsState(RecSelection())
-                val recs = recsView(recRows, recSelection, remember(mine) { mine.mapTo(HashSet()) { it.key } }, null)
+                val recs = recsView(recRows, recSelection, remember(mine) { mine.mapTo(HashSet()) { it.key } }, player?.ref?.releaseKey)
                 val forYou = connected?.let { state ->
                     val standing = Recs.standing(state, recs.drawable, System.currentTimeMillis())
                     val unheard = recs.counts.unheard
                     ForYouCard(
                         note = standing.note ?: "Loading…".takeIf { standing.loading },
-                        count = when { !standing.list -> null; recSelection.filtered -> "${recs.shown} of ${recs.total} albums"; unheard == 1 -> "1 unheard"; else -> "$unheard unheard" },
+                        count = when {
+                            !standing.list -> null
+                            recs.total == 0 -> "Nothing left in this list. It is rebuilt every night."
+                            recSelection.filtered -> "${recs.shown} of ${recs.total} albums"
+                            unheard == 1 -> "1 unheard"
+                            else -> "$unheard unheard"
+                        },
                         covers = recs.rows.take(3).map { TrackRef.artUrl(it.row.artId, 16) }, canPlay = standing.list && recs.rows.isNotEmpty(),
                     )
                 }
@@ -509,8 +520,10 @@ private fun App() {
                 // The screen's open asks the server for the list, a minute apart at most; Retry is the same ask.
                 LaunchedEffect(Unit) { Bandpass.sync(context).list() }
                 val playingKey = player?.ref?.releaseKey
-                val view = recsView(rows, selection, mineAtOpen.orEmpty(), playingKey)
-                val standing = Recs.standing(state, view.drawable, System.currentTimeMillis()).let { if (mineAtOpen == null) it.copy(list = false, note = null, retry = false, loading = true) else it }
+                // One frame or two of the bare background until the snapshot is read: drawing before it would flash what is owned, or a "Loading" that is not true.
+                val mine = mineAtOpen ?: return@composable
+                val view = recsView(rows, selection, mine, playingKey)
+                val standing = Recs.standing(state, view.drawable, System.currentTimeMillis())
                 RecList(
                     RecsState("For you", standing, view, selection, hiddenCount),
                     heart = { r -> WithShare(r.title, { share(TrackRef(r.bandId, "a", r.albumId, r.trackId, r.title, r.artist, lead = true)) }) { heartOf(r.key, "a", r.albumId, r.bandId, r.title)() } },
@@ -521,7 +534,8 @@ private fun App() {
                     onPlay = { r -> play(recRefs(view.rows.map { it.row }.dropWhile { it.key != r.key }), "Playing from For you", r.key) },
                     onQueue = { r -> addToQueue("a", r.albumId, r.bandId, r.title, Origins.FOR_YOU) },
                     onMarkHeard = { r -> scope.launch { db.play().heard(listOf(dev.bandpass.data.Heard(r.key, System.currentTimeMillis()))) } },
-                    onHide = { r -> hide(r) }, onClearHidden = { clearHidden() },
+                    // A set made as another fan takes no hide (AC-15), so its rows do not swipe.
+                    onHide = if (state.negOther) null else { r -> hide(r) }, onClearHidden = { clearHidden() },
                 )
             }
             composable("collection/{tab}") { entry ->

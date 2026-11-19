@@ -25,6 +25,11 @@ class PlayRulesTest {
         assertEquals(PlayRules.OnError.Skip, PlayRules.onError(listOf(java.io.IOException("x")), retried = true))
         assertEquals(PlayRules.OnError.Skip, PlayRules.onError(listOf(PlayLimitReached()), retried = false))
         assertEquals(PlayRules.OnError.Hold, PlayRules.onError(listOf(RuntimeException("source"), CallsPaused()), retried = false))
+        // 021, the host-page review: a list whose tracks keep failing stops after three in a row, where each next one would ask Bandcamp again.
+        assertEquals(PlayRules.OnError.Skip, PlayRules.onError(listOf(java.io.IOException("x")), retried = true, skipped = 2))
+        assertEquals(PlayRules.OnError.Stop, PlayRules.onError(listOf(java.io.IOException("x")), retried = true, skipped = 3))
+        assertEquals(PlayRules.OnError.Retry, PlayRules.onError(listOf(java.io.IOException("x")), retried = false, skipped = 3))
+        assertEquals(PlayRules.OnError.Skip, PlayRules.onError(listOf(PlayLimitReached()), retried = false, skipped = 9))   // a used-up track asks nothing
     }
 
     @Test fun theLimitCountsAtStartAndOnlyWhenThereIsOne() {

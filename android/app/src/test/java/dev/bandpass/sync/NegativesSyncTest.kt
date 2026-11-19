@@ -121,7 +121,7 @@ class NegativesSyncTest {
         p.db.negatives().put((1..12_000).map { Negative("item", "a$it", mine = true, seen = false) }); p.set.belongsTo(9)
         p.run()
         assertEquals(12_000, s.set().size)
-        p.set.clear()
+        p.set.clear(9)
         s.meanwhile = { n -> if (n == s.bodies.size && s.set().none { it.id == "a99999" }) s.put(item("a99999")) }
         s.bodies.clear(); p.run()
         assertEquals(listOf(item("a99999")), s.set())
@@ -170,7 +170,7 @@ class NegativesSyncTest {
     @Test fun disconnectKeepsTheSetAndAPendingClearGoesUpAfterTheNextConnect() = runTest {
         val s = FakeServer(); val p = Phone(s)
         p.connect(); p.set.hide("a1", 9); p.set.hide("a2", 9); p.run()
-        p.set.clear()
+        p.set.clear(null)                                            // cleared while disconnected or before: still this fan's to remove
         p.sync.disconnect()
         assertEquals(mapOf("item:a1" to "01", "item:a2" to "01"), p.rows())
         assertFalse(p.store.state != null)

@@ -292,6 +292,7 @@ interface NegativeDao {
     @Upsert suspend fun put(rows: List<Negative>)
     @Query("UPDATE negative SET mine = 0 WHERE kind = :kind AND id = :id") suspend fun restore(kind: String, id: String)
     @Query("UPDATE negative SET mine = 0") suspend fun clear()
+    @Query("DELETE FROM negative") suspend fun deleteAll()
     @Query("DELETE FROM negative WHERE kind = :kind AND id = :id") suspend fun drop(kind: String, id: String)
 }
 

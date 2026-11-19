@@ -19,6 +19,7 @@ class NegativesTest {
     private val db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), Db::class.java).allowMainThreadQueries().build()
     @After fun close() = db.close()
     private val set = Negatives(db)
+    private suspend fun Negatives.hideAs(key: String, fan: Long) = hide(key, fan)
     private fun item(key: String) = Hidden("item", key)
     private fun fan(id: String) = Hidden("fan", id)
     private suspend fun rows() = db.negatives().all().associate { "${it.kind}:${it.id}" to "${if (it.mine) 1 else 0}${if (it.seen) 1 else 0}" }
@@ -26,7 +27,7 @@ class NegativesTest {
     private suspend fun removes() = set.waiting().second
 
     @Test fun aHideWaitsAsAnAddAndAnUndoBeforeAnySyncSendsNothing() = runTest {
-        assertTrue(set.hide("a1", 9))
+        assertEquals(Hid.Done, set.hide("a1", 9))
         assertEquals(setOf("a1"), set.items.first()); assertEquals(1, set.count.first())
         assertEquals(listOf(item("a1")), adds()); assertEquals(emptyList<Hidden>(), removes())
         set.restore("a1")
@@ -64,8 +65,9 @@ class NegativesTest {
     }
 
     @Test fun clearRemovesEverythingTheServerHasSeenFansIncludedAndAWipedTableRemovesNothing() = runTest {
+        set.belongsTo(9)                                            // as the sync does before it merges
         set.merge(listOf(item("a1"), fan("77"))); set.hide("a5", 9)
-        set.clear()
+        set.clear(9)
         assertEquals(0, set.count.first()); assertEquals(emptySet<String>(), set.items.first())
         assertEquals(listOf(fan("77"), item("a1")), removes().sortedBy { it.kind })
         assertEquals(emptyList<Hidden>(), adds())
@@ -77,10 +79,25 @@ class NegativesTest {
         assertEquals(emptyList<Hidden>(), removes()); assertEquals(emptyList<Hidden>(), adds())
     }
 
+    /** AC-15, the security review: a set is one fan's. Another fan can neither add to it nor claim it while it holds anything, and their Clear only empties this phone. */
+    @Test fun anotherFanCanNeitherHideIntoTheSetNorClaimItAndTheirClearSendsNothing() = runTest {
+        assertEquals(Hid.Done, set.hideAs("a1", 9)); set.merge(listOf(item("a1"), item("a2")))
+        assertEquals(Hid.NotYours, set.hideAs("a7", 12))
+        assertFalse(set.belongsTo(12)); assertTrue(set.belongsTo(9))
+        assertEquals(setOf("a1", "a2"), set.items.first())
+        set.clear(12)                                               // connected as the other fan: nothing of fan 9's is theirs to remove
+        assertEquals(emptyMap<String, String>(), rows()); assertEquals(emptyList<Hidden>(), removes())
+        assertTrue(set.belongsTo(12))                               // an empty set passes to whoever connects next
+        // Rows with no owner on record (the settings lost, the table kept) are nobody's to send.
+        val orphan = Negatives(db); db.negatives().put(listOf(Negative("item", "a3", mine = true, seen = false)))
+        assertFalse(orphan.belongsTo(9)); assertEquals(Hid.NotYours, orphan.hideAs("a4", 9))
+    }
+
     @Test fun theSetHoldsTenThousandReleasesAndRefusesTheNext() = runTest {
+        set.belongsTo(9)
         db.negatives().put((1..Negatives.CAP).map { Negative("item", "a$it", mine = true, seen = true) })
-        assertFalse(set.hide("a999999", 9))
-        assertTrue(set.hide("a5", 9))                                   // one already in the set is not a new entry
-        set.restore("a5"); assertTrue(set.hide("a999999", 9))
+        assertEquals(Hid.Full, set.hide("a999999", 9))
+        assertEquals(Hid.Done, set.hide("a5", 9))                                   // one already in the set is not a new entry
+        set.restore("a5"); assertEquals(Hid.Done, set.hide("a999999", 9))
     }
 }
