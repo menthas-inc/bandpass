@@ -5,6 +5,7 @@
 // takes no pass record, so it never deadlocks with the collection pass. Graph writes go through the worker, as
 // the pass's do; ids and catalogue fields only (BP-6).
 import { SCHEDULER } from "../scheduler/config";
+import { withLease } from "../scheduler/lease";
 import type { Result } from "../host/http";
 import type { LikeSeed } from "../messages";
 import { itemRow, type PassDeps, type RateLimitEvent } from "./pass";
@@ -38,6 +39,11 @@ const LIKE_SEED_LISTS = 3;
 const SERVER_SEEDS = 20; const SERVER_BUYERS = 200;
 /** A wait longer than this is the scheduler's backoff or budget, said to the person rather than waited out. */
 const WAIT_MS = 20_000;
+
+/** The lease a Like this call runs under. A press (the pasted link's look-up, and the server path's bounded read: one
+    buyer list, three for an artist) goes at the next free moment, as a play press does; the browser's own read of up to
+    twenty fan pages keeps the queue's interval (live pass 2026-11-19: the look-up waited behind fifty cards' details). */
+export const likeLease = (holder: string, press: boolean) => <T>(fn: () => Promise<Result<T>>): Promise<Result<T>> => withLease(holder, fn, press ? { preempt: true } : {});
 
 export async function readForSeed(seed: LikeSeed, d: LikeReadDeps, upTo: LikeReadUpTo = "fans"): Promise<LikeReadResult> {
   let calls = 0;

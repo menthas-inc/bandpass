@@ -44,9 +44,8 @@ import { readSeen, onSeenChanged } from "./seenStore";
 import { GraphClient } from "../recommend/client";
 import { buildPassDeps, collectProgress, onCollectProgress } from "../recommend/collect";
 import { lookupSeed } from "../host/search";
-import { readForSeed } from "../recommend/likeRead";
+import { likeLease, readForSeed } from "../recommend/likeRead";
 import { connectedAs } from "../sync/client";
-import { withLease } from "../scheduler/lease";
 import { setFanFollowed, fetchFanPage } from "../host/fan";
 import { setWishlisted as setWishlistedItem } from "../host/wishlist";
 import { markSeen } from "./seenStore";
@@ -402,10 +401,10 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
       // 019: Like this. Every call, the search included, goes one at a time under the shared lease with a holder of its own
       // (host-page review: the page's holder is the executor's and the player's, and a lease never blocks its own holder).
       like: {
-        lookup: (link) => lookupSeed(link, (fn) => withLease(likeHolder, fn)),
+        lookup: (link) => lookupSeed(link, likeLease(likeHolder, true)),
         read: (seed, o) => readForSeed(seed, {
           ...buildPassDeps({ fanId, holder: likeHolder, signal: o.signal, client: graphClient, report: () => undefined }),
-          fanId, report: o.report, underLease: (fn) => withLease(likeHolder, fn),
+          fanId, report: o.report, underLease: likeLease(likeHolder, o.upTo !== undefined),
           // The stored summary only: the read never fetches outside the scheduler (as the pass).
           owned: async () => { const c = await readCollection(fanId, Date.now()).catch(() => null); return new Set([...(c?.owned ?? []), ...(c?.wishlisted ?? [])]); },
           // 020: a track's album from the release cache alone, never a call.

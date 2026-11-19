@@ -143,6 +143,13 @@ describe("RecCard and FanCard", () => {
     rerender(<RecommendFeed accent={RECS} cards={[card(true)]} />);
     expect(screen.getByRole("button", { name: "in wishlist" })).toBeTruthy();
   });
+  it("020 live pass 2026-11-19: a Like this card's story line names the seed, as text; 'Fans like you' is the Recs list's", () => {
+    const { container } = render(<RecommendFeed accent={RECS} cards={[release("a1", { seedTitle: "Untrue <b>", reason: "3 of 37 fans who bought it also bought this" }), release("a2")]} />);
+    const [like, recs] = [...container.querySelectorAll("section > div")];
+    expect(like!.textContent).toContain("Fans of Untrue <b> also bought this.");
+    expect(like!.textContent).not.toContain("Fans like you");
+    expect(recs!.textContent).toContain("Fans like you bought this.");
+  });
   it("010: a card's story line follows its source: 'Close to what you buy.' with no supporters note or thumbs when only tags back it", () => {
     const { container } = render(<RecommendFeed accent={RECS} cards={[release("a1", { story: "taste", reason: "Shares tags with 12 of yours", supporters: 12, thumbs: [{ url: null, href: null, name: "x" }] }), release("a2", { reason: "more from Band · 3 fans like you" })]} />);
     const [taste, fans] = [...container.querySelectorAll("section > div")]; // the cards are the feed section's children

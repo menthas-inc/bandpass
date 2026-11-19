@@ -1176,6 +1176,8 @@ describe("010: the tab", () => {
           await open();
           expect(text()).toContain("3 of 37 fans who bought it also bought this"); expect(text()).toContain("Fans who bought it also bought this");
           expect(text()).not.toContain("Bought by");
+          // Live pass 2026-11-19: the story line names the seed; "Fans like you" is the Recs tab's.
+          expect(text()).toContain("Fans of Untrue also bought this."); expect(text()).not.toContain("Fans like you");
           expect(slice0(handle!).receipt).toEqual({ message: "Like Untrue by Burial", accent: LIKE });
           expect(slice0(handle!).like!.note).toBe("Built on the server, 9 Sep");           // a fresh night says where, as the Recs tab's list does
           buttons(/^play$/i)[0]!.click();

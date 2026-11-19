@@ -13,6 +13,8 @@ export interface RecCardProps {
   reason: string;
   /** 010: the story line by source: "Fans like you bought this." (fan-backed) or "Close to what you buy." (tags alone, no supporters note, no thumbs). */
   story?: 'fans' | 'taste';
+  /** 020: a Like this card. The story line names the seed, "Fans of Untrue also bought this.", in place of "Fans like you"; text, never markup. */
+  seedTitle?: string;
   supporters?: number;
   /** The card plays: the feed's ochre cover with the pause bars on the art's play control and the playing chip at the art's top left (tweak 2026-10-14). */
   playing?: boolean;

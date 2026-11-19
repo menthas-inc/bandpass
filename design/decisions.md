@@ -13,6 +13,20 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-11-19 (night) · A Like this card's story line names the seed
+**Surface:** Host page (the Like tab's cards)
+**Was:** Every card in the story frame read "**Fans like you** bought this.", the Recs list's line, on a list that is about a pasted release and not about the person (live pass, 020 S1).
+**Is:** On a Like this list the line reads "**Fans of Untrue** also bought this." (the seed's title, or the artist's or label's name), the bold part as before; the Recs list keeps "Fans like you bought this." and "Close to what you buy.". The stamp stays "recommended". A pasted link's look-up, and the one buyer list read for a release the server barely knows, now go ahead of the queue as a play press does, so "Looking it up…" no longer sits for two to eight seconds behind the cards' details; the browser's own read of fan pages keeps the queue's pace.
+**Why:** The person, 2026-11-19: both were findings of the live pass. The reason beside the art says "117 of 1,696 fans who bought it also bought this"; the line above now says what "it" is.
+**Design system impact:** `RecCard` gains `seedTitle` (`kit/Recommend/Recommend.d.ts`, `.jsx`); no token, no colour, no new type.
+
+### 2026-11-19 (night) · The nights dashboard: the next night, a run by hand named as one, and what a score is
+**Surface:** The operator's nights page (ml/dashboard/nights.html, served by the crawl service, not shipped)
+**Was:** The first tile read "Last night · Finished" and "Took 4 min" over a report of one step run by hand; nothing said when the next night starts; the scores chart showed negative numbers with no word on why.
+**Is:** A report that lacks one of a night's steps (build, predict, scenes, like) reads "Last report · Partial run · only like, not a whole night", its time tile "Took, for like alone", and it is left out of the "How long a night took" bars (the table lists its steps). A "Next night" tile reads "in 9 h 38 min" over the start in local time and UTC ("· trains the ranker" on Sundays), "Running" or "Due now" in their cases. The scores chart's note says the ranker's output has no zero and only its order means anything.
+**Why:** The person, 2026-11-19: the page said four minutes for a night that took far longer, and they asked whether negative scores were expected and for the hours until the next run.
+**Design system impact:** none.
+
 ### 2026-11-19 (late) · Like this from the server: four sentences, one button, and where the list was built
 **Surface:** Host page (the rail's Like this controls and the Like tab's cards and seed line)
 **Was:** 019's Like this had one status line and nothing after it; a card's reason read "Bought by 3 fans who bought Untrue"; nothing said where or when a list was built; with no list yet the column kept "Paste a link to find music like it." (or "Looking it up…" for a seed it already knew) through a press.

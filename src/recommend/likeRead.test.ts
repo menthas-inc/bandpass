@@ -1,7 +1,10 @@
 // The seed read (019 AC-12): before a Like build, a seed the graph barely knows has its buyers read, one call at a
 // time under the shared lease, twenty fans at most, fresh ones skipped, written as `like` fans with their true shared count.
-import { describe, expect, it } from "vitest";
-import { readForSeed, type LikeReadDeps } from "./likeRead";
+import { describe, expect, it, vi } from "vitest";
+import { fakeBrowser } from "wxt/testing/fake-browser";
+import { likeLease, readForSeed, type LikeReadDeps } from "./likeRead";
+import { emptyState } from "../scheduler/queue";
+import { writeState } from "../scheduler/store";
 import type { Result } from "../host/http";
 import type { FanPage } from "../host/fan";
 import type { GraphWrite } from "./pass";
@@ -140,5 +143,23 @@ describe("readForSeed", () => {
       const w = world();
       expect(await readForSeed(release, { ...w.d, collectors: { ...w.d.collectors, fetch: async () => ({ ok: false, failure: { kind: "shape" } }) } }, "buyers")).toEqual({ stopped: "changed", calls: 1 });
     });
+  });
+});
+
+describe("likeLease (live pass 2026-11-19: 'Looking it up…' waited two to eight seconds behind fifty cards' details)", () => {
+  it("a press (the pasted link's look-up, the server path's bounded read) goes at the next free moment; the browser's own read of fan pages waits for the queue's interval", async () => {
+    fakeBrowser.reset(); vi.useFakeTimers();
+    try {
+      await writeState({ ...emptyState(), runs: [Date.now()] });                   // the queue has just made a request
+      let ran = 0; const fn = async () => { ran++; return { ok: true as const, value: 1 }; };
+      const paced = likeLease("h", false)(fn);
+      await vi.advanceTimersByTimeAsync(300);
+      expect(ran).toBe(0);
+      const press = likeLease("h", true)(fn);
+      await vi.advanceTimersByTimeAsync(300);
+      expect(ran).toBe(1); expect((await press).ok).toBe(true);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect((await paced).ok).toBe(true); expect(ran).toBe(2);
+    } finally { vi.useRealTimers(); }
   });
 });

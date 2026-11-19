@@ -125,6 +125,19 @@ function lines(points, { a, b, fmt: raw = n }) {
   return svg;
 }
 
+// The server starts a night at the first minute at or after 09:00 UTC, once a UTC day (server/nightly.mjs, hourUtc), and
+// trains the ranker on Sundays (ml/service/nightly-server.sh). A full night runs these steps; a run by hand may run fewer.
+const HOUR_UTC = 9, DAY_MS = 86_400_000, FULL = ["build", "predict", "scenes", "like"];
+function nextNight(jobs, now = Date.now()) {
+  const nights = jobs.filter((j) => j.name === "nightly"), running = nights.find((j) => j.outcome == null);
+  if (running) return { v: "Running", s: `started ${ago(running.startedAt)}` };
+  const d = new Date(now); let at = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), HOUR_UTC);
+  if (nights.some((j) => Math.floor(j.startedAt / DAY_MS) === Math.floor(now / DAY_MS))) at += DAY_MS;      // today's has run
+  const when = `${day(at)} here · ${String(HOUR_UTC).padStart(2, "0")}:00 UTC${new Date(at).getUTCDay() === 0 ? " · trains the ranker" : ""}`;
+  return at <= now ? { v: "Due now", s: "starts within a minute" } : { v: `in ${dur((at - now) / 1000)}`, s: when };
+}
+const covers = (steps) => { const ran = steps.map((s) => s.name), missing = FULL.filter((k) => !ran.includes(k)); return { partial: missing.length > 0, ran: ran.join(", ") || "no step" }; };
+
 const chart = (title, note, body, table) => $("div", { class: "chart" }, $("h3", { text: title }), $("div", { class: "note", text: note }), body, table);
 const histRows = (h, unit) => h.edges.map((e, i) => ({ k: i === h.edges.length - 1 ? `${n(e)}+` : `${n(e)}`, v: h.counts[i], label: i === h.edges.length - 1 ? `${n(e)} or more ${unit}` : `${n(e)} to ${n(h.edges[i + 1] - 1)} ${unit}` }));
 
@@ -134,10 +147,13 @@ function draw({ latest, history = [], jobs = [] }) {
   const L = latest, ok = L.outcome === "ok", acc = L.accuracy || {}, rel = L.release || {}, ar = L.archive || {}, li = L.lists || {}, sz = L.sizes || {};
   document.getElementById("when").textContent = `last report ${ago(L.finished_at)}`;
   const peak = Math.max(0, ...(L.steps || []).map((s) => s.peak_mb || 0));
+  // A report covers the steps that ran: a run by hand of one step is not a night, and its minutes are not a night's.
+  const cov = covers(L.steps || []), part = ok && cov.partial, next = nextNight(jobs);
   const tile = (k, v, s, bad) => $("div", { class: bad ? "tile bad" : "tile" }, $("div", { class: "k", text: k }), $("div", { class: "v", text: v }), $("div", { class: "s", text: s || "" }));
   main.append($("div", { class: "tiles" },
-    tile("Last night", ok ? "Finished" : "Failed", ok ? `${day(L.finished_at)} · ${dur(L.seconds)}` : `at ${L.failed_step} · ${day(L.finished_at)}`, !ok),
-    tile("Took", dur(L.seconds), peak ? `peak memory ${size(peak)}` : ""),
+    tile(part ? "Last report" : "Last night", !ok ? "Failed" : part ? "Partial run" : "Finished", !ok ? `at ${L.failed_step} · ${day(L.finished_at)}` : part ? `${day(L.finished_at)} · only ${cov.ran}, not a whole night` : `${day(L.finished_at)} · ${dur(L.seconds)}`, !ok),
+    tile("Next night", next.v, next.s),
+    tile(part ? `Took, for ${cov.ran} alone` : "Took", dur(L.seconds), peak ? `peak memory ${size(peak)}` : ""),
     tile("Recall at 100", acc.recall100?.model != null ? `${acc.recall100.model.toFixed(1)} %` : "–", acc.recall100?.blend != null ? `the blend it replaced: ${acc.recall100.blend.toFixed(1)} % · serving the ${acc.serve || "?"}` : ""),
     tile("Answers in the archive", n(ar.answers), rel.release ? `release ${rel.release} · ${n(rel.fans)} fans · ${n(rel.purchases)} purchases` : ""),
     tile("Lists written", n(li.fans), li.items ? `${n(li.items)} albums · ${n(li.with_words)} with titles · ${n(li.new)} new` : "")));
@@ -146,14 +162,15 @@ function draw({ latest, history = [], jobs = [] }) {
   const steps = L.steps || [], longest = Math.max(1, ...steps.map((s) => s.seconds));
   const st = $("table", { class: "steps" }); st.append($("tr", {}, ...["Step", "", "Time", "Peak memory", "Ended"].map((h) => $("th", { text: h }))));
   for (const s of steps) st.append($("tr", s.code ? { class: "failed" } : {}, $("td", { text: s.name }), $("td", { class: "bar" }, $("div", { class: "b", style: `width:${(s.seconds / longest) * 100}%` })), $("td", { text: dur(s.seconds) }), $("td", { text: s.peak_mb ? size(s.peak_mb) : "–" }), $("td", { text: s.code ? `✕ failed, exit ${s.code}` : "ok" })));
-  main.append($("div", { class: "block" }, $("h2", { text: "The last night, step by step" }), $("div", { class: "note", text: steps.length ? "Each step's wall time. Peak memory is the largest process of the step, where it set a new high for the night." : "This night ran no step." }), st));
+  main.append($("div", { class: "block" }, $("h2", { text: part ? "The last report, step by step" : "The last night, step by step" }), $("div", { class: "note", text: steps.length ? (part ? `A run by hand of ${cov.ran} only; a whole night runs ${FULL.join(", ")} (and train on Sundays). ` : "") + "Each step's wall time. Peak memory is the largest process of the step, where it set a new high for the night." : "This night ran no step." }), st));
 
   // Night after night.
   const H = history.filter((h) => h.finished_at);
+  const whole = H.filter((h) => h.outcome !== "ok" || !covers(Object.keys(h.steps || {}).map((name) => ({ name }))).partial);
   const sched = jobs.length ? $("details", {}, $("summary", { text: "The scheduler's own record (runs started by hand are not in it)" }), (() => { const t = $("table"); t.append($("tr", {}, ...["Started", "Took", "Outcome"].map((h) => $("th", { text: h })))); for (const j of jobs) t.append($("tr", {}, $("td", { text: day(j.startedAt) }), $("td", { text: j.ms == null ? "running" : dur(j.ms / 1000) }), $("td", { text: j.outcome ?? "running" }))); return t; })()) : "";
   main.append($("div", { class: "block" }, $("h2", { text: "Night after night" }), $("div", { class: "note", text: `${H.length} ${H.length === 1 ? "night" : "nights"} reported, ${H.filter((h) => h.outcome !== "ok").length} failed.` }),
     $("div", { class: "cols" },
-      chart("How long a night took", "Minutes, oldest on the left.", bars(H.map((h) => ({ k: day(h.finished_at).split(",")[0], v: (h.seconds || 0) / 60 })), { fmt: (v) => `${Math.round(v)} min` }), tableOf(["Night", "Took", "Outcome", "Peak memory"], H.map((h) => [day(h.finished_at), dur(h.seconds), h.outcome + (h.failed_step ? ` at ${h.failed_step}` : ""), size(h.peak_mb)]))),
+      chart("How long a night took", "Minutes, oldest on the left. A run by hand of some steps is in the table, not the bars.", whole.length ? bars(whole.map((h) => ({ k: day(h.finished_at).split(",")[0], v: (h.seconds || 0) / 60 })), { fmt: (v) => `${Math.round(v)} min` }) : $("div", { class: "note", text: "No whole night has reported yet." }), tableOf(["Night", "Took", "Outcome", "Steps", "Peak memory"], H.map((h) => [day(h.finished_at), dur(h.seconds), h.outcome + (h.failed_step ? ` at ${h.failed_step}` : ""), Object.keys(h.steps || {}).join(", ") || "–", size(h.peak_mb)]))),
       chart("Recall at 100", "The share of held-out fans' next purchases the ranker's list caught, at each training.", $("div", {}, $("div", { class: "legend" }, $("span", {}, $("i"), "the ranker"), $("span", {}, $("i", { class: "ref" }), "the blend, for reference")), lines(H, { a: { key: "recall100", name: "ranker" }, b: { key: "blend100", name: "blend" }, fmt: (v) => `${v.toFixed(1)} %` })), tableOf(["Night", "Ranker", "Blend"], H.map((h) => [day(h.finished_at), h.recall100 ?? "–", h.blend100 ?? "–"]))),
       chart("Answers in the archive", "What the crawl has sent, at the end of each night.", lines(H, { a: { key: "answers", name: "answers" } }), tableOf(["Night", "Answers", "Purchases", "Fans", "Albums"], H.map((h) => [day(h.finished_at), n(h.answers), n(h.purchases), n(h.fans), n(h.albums)]))),
       chart("Room left on the volume", "Gigabytes free after each night.", lines(H, { a: { key: "free_mb", name: "free" }, fmt: size }), tableOf(["Night", "Free", "Archive", "Dataset"], H.map((h) => [day(h.finished_at), size(h.free_mb), size(h.archive_mb), size(h.dataset_mb)])))), sched));
@@ -170,7 +187,7 @@ function draw({ latest, history = [], jobs = [] }) {
   if (rel.buyers_per_album) { const r = histRows(rel.buyers_per_album, "buyers"); cols.append(chart("Buyers per album", `Albums by how many fans in the crawl bought them. Median ${n(rel.per_album_median)}.`, bars(r.map((x) => ({ k: x.k, v: x.v })), { every: 1 }), tableOf(["Buyers", "Albums"], r.map((x) => [x.label, n(x.v)])))); }
   if (rel.purchases_per_month) cols.append(chart("Purchases by month", "The last two years, oldest on the left. The newest months are thin until fans' pages are read again.", bars(rel.purchases_per_month.map((m) => ({ k: m.months_ago === 0 ? "now" : `−${m.months_ago}`, v: m.n })), { every: 4 }), tableOf(["Months ago", "Purchases"], rel.purchases_per_month.map((m) => [m.months_ago, n(m.n)]))));
   if (ar.answers_per_day?.length) cols.append(chart("Answers per day", "What the crawl fetched each day, last thirty days.", bars(ar.answers_per_day.map((d) => ({ k: d.day.slice(5), v: d.n }))), tableOf(["Day", "Answers"], ar.answers_per_day.map((d) => [d.day, n(d.n)]))));
-  if (li.scores) cols.append(chart("Scores in the lists", "How the ranker's scores spread across every listed album.", bars(li.scores.edges.map((e, i) => ({ k: e.toFixed(2), v: li.scores.counts[i] })), { every: 3 }), tableOf(["Score from", "Albums"], li.scores.edges.map((e, i) => [e, n(li.scores.counts[i])]))));
+  if (li.scores) cols.append(chart("Scores in the lists", "The ranker's raw output for each listed album. Only the order means anything: the scale has no zero, so scores below zero are normal.", bars(li.scores.edges.map((e, i) => ({ k: e.toFixed(2), v: li.scores.counts[i] })), { every: 3 }), tableOf(["Score from", "Albums"], li.scores.edges.map((e, i) => [e, n(li.scores.counts[i])]))));
   if (li.age_days) { const r = histRows(li.age_days, "days"); cols.append(chart("How old the listed albums are", "Days since release.", bars(r.map((x) => ({ k: x.k, v: x.v })), { every: 1 }), tableOf(["Age", "Albums"], r.map((x) => [x.label, n(x.v)])))); }
   if (ar.answers_by_endpoint?.length) {
     // Names too long for an axis: rows with a bar each, as the steps are drawn.
