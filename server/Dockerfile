@@ -6,7 +6,10 @@
 FROM python:3.12-slim
 RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 libstdc++6 && rm -rf /var/lib/apt/lists/*
 COPY --from=node:22-slim /usr/local/bin/node /usr/local/bin/node
-RUN pip install --no-cache-dir numpy==2.5.4 pandas==3.0.6 pyarrow==26.0.0 scipy==1.18.1 lightgbm==4.7.0 igraph==1.0.0 leidenalg==0.12.0
+RUN pip install --no-cache-dir numpy==2.5.4 pandas==3.0.6 pyarrow==26.0.0 scipy==1.18.1 scikit-learn==1.9.1 lightgbm==4.7.0 igraph==1.0.0 leidenalg==0.12.0
+# The build fails here, not three hours into a night, when a package the training needs is missing (2026-11-19: the
+# ranker's class needs scikit-learn, and only a night that trains reaches it).
+RUN python -c "import lightgbm, igraph, leidenalg, scipy.linalg, pandas, pyarrow; lightgbm.LGBMRanker(objective='lambdarank')"
 WORKDIR /app
 COPY server/ server/
 COPY ml/lib/ ml/lib/
