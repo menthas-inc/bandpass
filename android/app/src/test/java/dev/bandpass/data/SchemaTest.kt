@@ -58,6 +58,22 @@ class SchemaTest {
             db.query("SELECT COUNT(*) FROM listen").use { c -> assertTrue(c.moveToFirst()); assertEquals(0, c.getInt(0)) }
             db.query("SELECT COUNT(*) FROM heard").use { c -> assertTrue(c.moveToFirst()); assertEquals(1, c.getInt(0)) }
         }
-        assertEquals(5, Db.VERSION)
+    }
+
+    /** 021: v5's rows come through whole, the list and the Not for me set start empty, and the two new columns take their defaults (the phone's real data is at v5). */
+    @Test fun v5RowsSurviveIntoV6() {
+        helper.createDatabase("q", 5).use {
+            it.execSQL("INSERT INTO mine (`key`, owned) VALUES ('a1', 1)")
+            it.execSQL("INSERT INTO listen (`key`, at, seconds, outcome) VALUES ('t5', 9, 42, 'ended')")
+            it.execSQL("INSERT INTO playlist (id, name, createdAt, updatedAt, lastAddedAt, rank, deleted) VALUES ('p1', 'Road trip', 10, 20, 30, 1, 0)")
+        }
+        helper.runMigrationsAndValidate("q", 6, true).use { db ->
+            db.query("SELECT owned, bandId FROM mine WHERE `key` = 'a1'").use { c -> assertTrue(c.moveToFirst()); assertEquals(1, c.getInt(0)); assertEquals(0L, c.getLong(1)) }
+            db.query("SELECT seconds, origin FROM listen WHERE `key` = 't5'").use { c -> assertTrue(c.moveToFirst()); assertEquals(42, c.getInt(0)); assertTrue(c.isNull(1)) }
+            db.query("SELECT name FROM playlist WHERE id = 'p1'").use { c -> assertTrue(c.moveToFirst()); assertEquals("Road trip", c.getString(0)) }
+            db.query("SELECT COUNT(*) FROM rec").use { c -> assertTrue(c.moveToFirst()); assertEquals(0, c.getInt(0)) }
+            db.query("SELECT COUNT(*) FROM negative").use { c -> assertTrue(c.moveToFirst()); assertEquals(0, c.getInt(0)) }
+        }
+        assertEquals(6, Db.VERSION)
     }
 }

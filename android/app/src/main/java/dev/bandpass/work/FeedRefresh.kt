@@ -40,7 +40,7 @@ suspend fun refreshFeed(context: Context, call: Call): RefreshResult {
     val me = when (val m = Summary.fetch(call)) {
         is Got.Ok -> m.value.also { me ->
             Session.loggedIn(me.fanId)
-            Bandpass.db(context).mine().replace(me.owned.map { Mine(it, true) } + me.wished.map { Mine(it, false) })
+            Bandpass.db(context).mine().replace(me.owned.map { Mine(it, true, me.bands[it] ?: 0) } + me.wished.map { Mine(it, false, me.bands[it] ?: 0) })
             Bandpass.settings(context).following(me.following)
         }
         is Got.Fail -> { if (m.failure == Failure.LoggedOut) Session.lapsed(); return RefreshResult(m.failure) }

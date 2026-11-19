@@ -109,7 +109,11 @@ data class Heard(@PrimaryKey val key: String, val at: Long)
 
 /** v5 (006 AC-30): one play that crossed the heard mark, written when it ends. Sent to the server, never fetched. Ids and numbers only. */
 @Entity(tableName = "listen", primaryKeys = ["key", "at"])
-data class Listen(val key: String, val at: Long, val seconds: Int, val outcome: String)
+data class Listen(
+    val key: String, val at: Long, val seconds: Int, val outcome: String,
+    /** v6 (021): the list the play was started from, as its short code; null for every other play. */
+    val origin: String? = null,
+)
 
 @Entity(tableName = "plays")
 data class Plays(@PrimaryKey val trackId: Long, val count: Int)
@@ -120,7 +124,33 @@ data class QueueRow(@PrimaryKey val id: Int = 0, val state: String)
 
 /** The person's own collection keys from the summary: owned or wished. Replaced whole on each summary read. */
 @Entity(tableName = "mine")
-data class Mine(@PrimaryKey val key: String, val owned: Boolean)
+data class Mine(
+    @PrimaryKey val key: String, val owned: Boolean,
+    /** v6 (021): the item's band, from the summary, for New to me; 0 when the summary gave none, and until the next refresh. */
+    @ColumnInfo(defaultValue = "0") val bandId: Long = 0,
+)
+
+/**
+ * v6 (021): one album of a list of recommendations with the words that draw it, in the list's order by [rank]. The server's
+ * nightly list is kept here as last fetched; 0 and "" stand for what the list did not hold. Never a URL.
+ */
+@Entity(tableName = "rec")
+data class RecRow(
+    @PrimaryKey val rank: Int, val albumId: Long, val bandId: Long, val title: String, val artist: String,
+    val artId: Long, val trackId: Long, val reason: String, val isNew: Boolean,
+) {
+    val key get() = "a$albumId"
+    /** A row needs its title, its band and its lead track (021 feature spec item 4). */
+    val drawable get() = title.isNotEmpty() && bandId > 0 && trackId > 0
+}
+
+/**
+ * v6 (021): Not for me, the set and what the server has seen of it in one table, so they are lost together. [mine]: the
+ * entry is in this phone's set. [seen]: the server's set held it at its last answer. A removal is a row with seen and not
+ * mine, which only a restore or a Clear makes. [kind]: item or fan; fans are kept and synced, never drawn.
+ */
+@Entity(tableName = "negative", primaryKeys = ["kind", "id"])
+data class Negative(val kind: String, val id: String, val mine: Boolean, val seen: Boolean)
 
 @Entity(tableName = "pacing")
 data class PacingRow(@PrimaryKey val id: Int = 0, val hourKey: Long, val hourCount: Int, val dayKey: Long, val dayCount: Int, val pausedUntil: Long)
@@ -243,6 +273,29 @@ interface PlaylistDao {
 }
 
 @Dao
+interface RecDao {
+    @Query("SELECT * FROM rec ORDER BY rank") fun all(): Flow<List<RecRow>>
+    @Query("SELECT * FROM rec ORDER BY rank") suspend fun list(): List<RecRow>
+    @Query("DELETE FROM rec") suspend fun clear()
+    @Insert suspend fun putAll(rows: List<RecRow>)
+    @androidx.room.Transaction suspend fun replace(rows: List<RecRow>) { clear(); putAll(rows) }
+}
+
+@Dao
+interface NegativeDao {
+    @Query("SELECT id FROM negative WHERE kind = 'item' AND mine") fun items(): Flow<List<String>>
+    @Query("SELECT COUNT(*) FROM negative WHERE mine") fun count(): Flow<Int>
+    @Query("SELECT COUNT(*) FROM negative WHERE mine AND kind = :kind") suspend fun held(kind: String): Int
+    @Query("SELECT COUNT(*) FROM negative WHERE mine != seen") suspend fun waiting(): Int
+    @Query("SELECT * FROM negative") suspend fun all(): List<Negative>
+    @Query("SELECT * FROM negative WHERE kind = :kind AND id = :id") suspend fun one(kind: String, id: String): Negative?
+    @Upsert suspend fun put(rows: List<Negative>)
+    @Query("UPDATE negative SET mine = 0 WHERE kind = :kind AND id = :id") suspend fun restore(kind: String, id: String)
+    @Query("UPDATE negative SET mine = 0") suspend fun clear()
+    @Query("DELETE FROM negative WHERE kind = :kind AND id = :id") suspend fun drop(kind: String, id: String)
+}
+
+@Dao
 interface PacingDao {
     @Query("SELECT * FROM pacing WHERE id = 0") suspend fun get(): PacingRow?
     @Query("SELECT * FROM pacing WHERE id = 0") fun flow(): Flow<PacingRow?>
@@ -259,11 +312,11 @@ class ReadListsAgain : androidx.room.migration.AutoMigrationSpec {
     entities = [
         FeedItem::class, FeedStory::class, FeedRun::class, ReleaseRow::class, BuyersRow::class, Heard::class, Plays::class, QueueRow::class, Mine::class, PacingRow::class,
         Fan::class, CollectionRow::class, CollectionRead::class, FollowedBandRow::class, BandRow::class,
-        Playlist::class, PlaylistTrack::class, Listen::class,
+        Playlist::class, PlaylistTrack::class, Listen::class, RecRow::class, Negative::class,
     ],
     version = Db.VERSION,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4, spec = ReadListsAgain::class), AutoMigration(from = 4, to = 5)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4, spec = ReadListsAgain::class), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6)],
 )
 abstract class Db : RoomDatabase() {
     abstract fun feed(): FeedDao
@@ -274,9 +327,11 @@ abstract class Db : RoomDatabase() {
     abstract fun collection(): CollectionDao
     abstract fun following(): FollowingDao
     abstract fun playlists(): PlaylistDao
+    abstract fun recs(): RecDao
+    abstract fun negatives(): NegativeDao
 
     companion object {
-        const val VERSION = 5
+        const val VERSION = 6
         @Volatile private var instance: Db? = null
         fun get(context: Context): Db = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, Db::class.java, "bandpass.db").build().also { instance = it }

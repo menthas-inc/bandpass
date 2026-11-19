@@ -42,7 +42,7 @@ class Hearts(private val db: Db, private val fanId: suspend (Call) -> Long?) {
         val r = Wishlist.set(call, fan, item.type, item.id, item.bandId, on)
         // The outcome only: never the item (AC-2).
         android.util.Log.i("Bandpass", "heart type=${item.type} on=$on result=${(r as? Got.Fail)?.failure ?: "ok"}")
-        if (r is Got.Ok) { if (on) db.mine().put(Mine(item.key, owned = false)) else db.mine().remove(item.key) }
+        if (r is Got.Ok) { if (on) db.mine().put(Mine(item.key, owned = false, bandId = item.bandId)) else db.mine().remove(item.key) }
         pending.value = pending.value - item.key
         return r
     }

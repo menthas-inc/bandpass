@@ -80,6 +80,14 @@ class AdaptersTest {
         assertTrue((s.owned + s.wished).all { it.matches(Regex("[at]\\d+")) })
     }
 
+    /** 021: the band of each owned or wished item, for New to me. A key the summary gives no band for has none, and still counts as owned. */
+    @Test fun summaryBands() {
+        assertEquals(646263048L, ok(Summary.parse(fixture("collection-summary.json"))).bands["t828154290"])
+        val s = ok(Summary.parse("""{"fan_id":3,"collection_summary":{"tralbum_lookup":{"a1":{"item_type":"a","item_id":1,"band_id":7,"purchased":"x"},"a2":{"item_type":"a","item_id":2,"band_id":null,"purchased":"x"},"a3":{"item_type":"a","item_id":3}}}}"""))
+        assertEquals(mapOf("a1" to 7L), s.bands)
+        assertEquals(setOf("a1", "a2"), s.owned); assertEquals(setOf("a3"), s.wished)
+    }
+
     @Test fun summaryLoggedOut() {
         assertEquals(Got.Fail(Failure.LoggedOut), Summary.parse("""{"error":true,"error_message":"not logged in"}"""))
     }
