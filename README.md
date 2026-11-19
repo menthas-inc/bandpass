@@ -52,7 +52,7 @@ All three run before every `git commit` through the repo's Claude Code hook. Fix
 
 ## Working in this repo
 
-Read `CLAUDE.md` first. It is short and it is what every contributor, human or agent, is held to. The enforced rules are in `docs/constitution/principles.md`. Feature work goes through the workflows under `.claude/commands/`: `/plan-feature`, `/implement`, `/tweak`, `/review`, `/usability-test`, `/capture-page`, `/sync-design`.
+Read `CLAUDE.md` first. It is short and it is what every contributor, human or agent, is held to. The enforced rules are in `docs/constitution/principles.md`. Feature work goes through the workflows under `.claude/commands/`: `/plan-feature`, `/implement`, `/tweak`, `/review`, `/usability-test`, `/capture-page`.
 
 ## Privacy, in one paragraph
 

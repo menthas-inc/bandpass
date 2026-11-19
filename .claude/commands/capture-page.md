@@ -13,6 +13,6 @@ Capture **$ARGUMENTS** into `research/<slug>/`, the way `research/feed/` was mad
 6. **Render.** Headless Chrome, `--headless=new --hide-scrollbars --window-size=1440,900 --force-device-scale-factor=2 --virtual-time-budget=12000 --screenshot=...`, wrapped in a subprocess timeout because it hangs on exit after writing the file. Once for the fold at 2x, once for the full page at 1x with a tall window. Downscale previews with `sips` and look at them before trusting them.
 7. **Assets.** Download the images the main regions reference into `research/<slug>/assets/`, with the UI sprite.
 8. **Reference doc.** Write `research/<slug>/<SLUG>_REFERENCE.md` in the shape of `research/feed/FEED_REFERENCE.md`: anatomy table with selectors and sizes, page data keys, endpoints with params and observed response shape, story or item shapes, image URL conventions, the file list. Date it.
-9. Close the tab. Commit `research/<slug>/`, and add the page to the design system's Reference group on the next `/sync-design`.
+9. Close the tab. Commit `research/<slug>/`.
 
 End with the reference path and the three things most likely to break an adapter on this page.
