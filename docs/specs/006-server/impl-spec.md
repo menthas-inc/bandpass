@@ -227,15 +227,29 @@ These are upper bounds from the Mac's Docker caps, not measurements: only the da
 
 Left out on purpose: a version field on every route (one operator, two clients shipped together), a checksum route (it is an operator command), per-device keys, an admin page, push, websockets, Postgres, a queue, a second backup, settings sync, a delete-my-data control, a local shared secret on the Mac's own service (it stays bound to `127.0.0.1`, and no route of it returns the upload key), CORS, an ORM, a framework.
 
-## Slice E, sketched only
+## Slice E, the design check (E0, 2026-11-19)
 
-E is designed when C is running, because what the Mac still reads then decides it. Known today:
+Asked for by the person on 2026-11-19, the day the first server night finished. Nothing is built and nothing on the Mac has been written; three things have to be settled first, and one date bounds the rest.
 
-- `ml/crawler/queue.mjs:129` reuses a fresh answer by reading its body to follow the next page. With the body gone it would mark a paged read done after page 1. It needs the next cursor kept in its own column, written when the answer lands, and a `length(body) > 0` test.
-- `ml/policies/ring1/run.py` and `ml/graph/extract.py` read bodies from a snapshot to plan the crawl and build the graph. They move to the server's nightly, or read the downloaded release.
-- `ml/crawler/server.mjs`'s job detail and `compact.mjs`'s verify read bodies too.
-- Removing bodies does not shrink the file until it is compacted (30 to 75 minutes).
-- Both the cursor column and the removal write to `crawl.db`. The person is asked before either runs (CLAUDE.md).
+**The date.** AC-33 removes a body only when the server acknowledged it more than 30 days ago. The first upload was acknowledged on 2026-11-18 and 19, so **nothing can be removed before 2026-12-18**, whatever is built now.
+
+**Every reader of `responses.body` on the Mac that is still in use, and what becomes of it:**
+
+| Reader | In use | After E |
+| --- | --- | --- |
+| `ml/crawler/queue.mjs` `nextPage`, when a fresh answer is reused | Every reused page | A `next` column on `responses` holds the next page's cursor, written as an answer lands and backfilled once from the bodies while they are still there. An answer with no body and no cursor is asked again, never marked done. **A schema change and one backfill pass on `crawl.db`: the person is asked before either.** |
+| `ml/policies/ring1/run.py`, the crawl's planner (`com.bandpass.ring1`) | Running; on every new snapshot it rebuilds its frontier by scanning every fan page and buyer list, about 30 minutes of SQL over the bodies | The largest piece. It must bootstrap from something that survives: the downloaded dataset release (its `pages`, `collection`, `lists` and `memberships` tables hold who was paged how far and who appears on whose lists), or a small state file it keeps itself from the answers it already ingests through the service. Open: which, and it needs a rehearsal against the real frontier before any body goes. |
+| `ml/dataset/build.py` in the Mac's own night (`com.bandpass.nightly`) | Nightly; reads new chunks only, but a change to the parse (like 021's words) re-reads every body | The Mac stops building. It downloads the server's newest release for research (AC-35, E3); its own night shrinks to that download, or is retired. |
+| `ml/graph/extract.py` | Research, by hand | Reads the downloaded release. |
+| `ml/crawler/server.mjs`, a job's detail on the dashboard | By hand | Says the body is on the server when it is gone here. |
+| `ml/crawler/compact.mjs` | Run once in October | Not run again; it refuses a database with removed bodies. |
+| `POST /api/snapshot`, the nightly copy of `crawl.db` | Nightly, about 6 GB a copy | Unchanged; the copies shrink with the bodies. |
+
+**Preconditions of AC-32, as they stand:** the planner and the Mac's build still read bodies (above); no backup has been restored into an empty server (E1 is a dashboard job on Railway: restore the newest backup into a second volume, run `admin.mjs check` over the whole id range against the Mac's ledger); the person has read AC-6's report (yes, 2026-11-18).
+
+**Still true from the sketch:** removing bodies does not shrink the file until it is compacted (30 to 75 minutes); the removal is a command the person runs by hand, which prints what goes and what stays and does nothing without `--yes` (AC-34).
+
+**Order when it is built:** E2 the cursor column with its backfill (after the person's yes), E3 the release download, the planner's new bootstrap rehearsed against the old one's frontier, E1 the restore drill, then E4 the removal command, tested on a copy and first run by the person on or after 2026-12-18.
 
 ## Not verified
 

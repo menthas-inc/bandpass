@@ -140,7 +140,7 @@ Ordered by slice; each slice ships alone. Every task starts with the test named,
 
 Designed when C is running; the tasks below are the known shape, and E0 decides the rest.
 
-- [ ] **E0 · Design check, with the person.** List every reader of `responses.body` on the Mac that is still in use (`queue.mjs:129`, the job detail in `server.mjs`, `compact.mjs`, `policies/ring1/run.py`, `graph/extract.py`) and say for each: moved to the server, reads the downloaded release, or reads a kept column. Update `impl-spec.md`. **Ask the person before any write to `crawl.db`.** *(AC-32)*
+- [x] **E0 · Design check, with the person.** *(Done 2026-11-19 as far as reading goes: the readers and what becomes of each are in `impl-spec.md`, "Slice E, the design check". Open with the person: the planner's bootstrap, the Mac's own night, and the yes for the cursor column. No body can be removed before 2026-12-18.)* List every reader of `responses.body` on the Mac that is still in use (`queue.mjs:129`, the job detail in `server.mjs`, `compact.mjs`, `policies/ring1/run.py`, `graph/extract.py`) and say for each: moved to the server, reads the downloaded release, or reads a kept column. Update `impl-spec.md`. **Ask the person before any write to `crawl.db`.** *(AC-32)*
 - [ ] **E1 · The restore drill.** Restore the newest backup; `admin.mjs check` over the whole id range equals the Mac's ledger; write the date and the two numbers here. Repeat quarterly. *(AC-32, AC-35)*
 - [ ] **E2 · The cursor is kept.** Tests first in `queue.test.mjs`: a fresh answer with no body and a stored cursor continues a paged read; with neither, the job is asked again, never marked done. *(AC-33)*
 - [ ] **E3 · `GET /dataset/latest` and the download command.** *(AC-35)*
