@@ -15,6 +15,8 @@ data class TrackRef(
     val albumId: Long = 0,
     /** Added to the queue by hand: later adds go behind it. */
     val queued: Boolean = false,
+    /** Spec 021: the list this play was started from, as its short code ([Origins]); empty for every other play. */
+    val origin: String = "",
 ) {
     /** The media item's URI; the resolver turns it into a stream at load time. */
     val uri get() = "bandpass://track/$bandId/$type/$tralbumId/$trackId"
@@ -30,6 +32,12 @@ data class TrackRef(
         /** Bandcamp's image host by art id (the size suffix as the desktop uses it). */
         fun artUrl(artId: Long, size: Int = 10) = if (artId > 0) "https://f4.bcbits.com/img/a${artId}_$size.jpg" else null
     }
+}
+
+/** The lists a play can be logged as coming from. A code names the list, not the device: the extension uses the same ones (src/recommend/metrics.ts). */
+object Origins {
+    /** The server's nightly list: the For you screen here, Local in the extension. */
+    const val FOR_YOU = "local@1"
 }
 
 /** AC-22: the queue, its source, where it was. Ids and words only. */

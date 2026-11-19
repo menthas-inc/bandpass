@@ -8,7 +8,7 @@ object PlayRules {
     fun heardKeys(ref: TrackRef) = setOf("t${ref.trackId}", ref.releaseKey)
     /** 006 AC-30: a play is logged once it crossed the heard mark, when it is over: [ended] by itself, or passed over. As the extension's log (src/worker/recommend.ts). */
     fun listen(ref: TrackRef, heard: Boolean, seconds: Int, ended: Boolean, at: Long): dev.bandpass.data.Listen? =
-        if (!heard) null else dev.bandpass.data.Listen("t${ref.trackId}", at, seconds.coerceIn(0, 86_400), if (ended) "ended" else "skipped")
+        if (!heard) null else dev.bandpass.data.Listen("t${ref.trackId}", at, seconds.coerceIn(0, 86_400), if (ended) "ended" else "skipped", ref.origin.ifEmpty { null })
     /** No limit when Bandcamp gives none; a play counts at its start. */
     fun mayPlay(limit: Int, plays: Int) = limit <= 0 || plays < limit
 

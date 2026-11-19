@@ -34,7 +34,8 @@ Planned 2026-11-19; nothing built. Ordered by track; the Server track ships firs
 
 ## Android · Play
 
-- [ ] **P1 · A play's origin.** Tests first: `play/MediaItemsTest`, `itemOf` then `refOf` keeps `origin`; `QueueStoreTest`, a queue saved before the field decodes, and one saved with it keeps it; `PlayRulesTest`, `listen` writes the origin when the ref has one and null otherwise; `TracksTest`, `insertAlbum` keeps each ref's own origin; the sync's listens body carries it (the fixture's second row); `Wire.sendable` leaves out a play whose origin fails the server's pattern. Then `TrackRef.origin`, the extras, `Listen.origin`, `Wire.listensBody` and `sendable`. The For you handlers put it on in U4. *(AC-8)*
+- [x] **P1 · A play's origin.** Tests first: `play/MediaItemsTest`, `itemOf` then `refOf` keeps `origin`; `QueueStoreTest`, a queue saved before the field decodes, and one saved with it keeps it; `PlayRulesTest`, `listen` writes the origin when the ref has one and null otherwise; `TracksTest`, `insertAlbum` keeps each ref's own origin; the sync's listens body carries it (the fixture's second row); `Wire.sendable` leaves out a play whose origin fails the server's pattern. Then `TrackRef.origin`, the extras, `Listen.origin`, `Wire.listensBody` and `sendable`. The For you handlers put it on in U4. *(AC-8)*
+  - *Built 2026-11-19:* `TrackRef.origin`, `Origins.FOR_YOU`, the `origin` extra, `Listen.origin` from `PlayRules.listen`, `Wire.listensBody` and `sendable`. No `insertAlbum` test: it moves refs and never rebuilds one. `./gradlew testDebugUnitTest`: green.
 
 ## Android · UI
 

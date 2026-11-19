@@ -39,5 +39,8 @@ class PlayRulesTest {
         assertEquals(null, PlayRules.listen(ref, heard = false, seconds = 2, ended = false, at = 9))
         assertEquals(dev.bandpass.data.Listen("t5", 9, 42, "ended"), PlayRules.listen(ref, heard = true, seconds = 42, ended = true, at = 9))
         assertEquals(dev.bandpass.data.Listen("t5", 9, 86_400, "skipped"), PlayRules.listen(ref, heard = true, seconds = 100_000, ended = false, at = 9))
+        // 021: a play started from a list carries the list's code; every other play has none.
+        assertEquals(dev.bandpass.data.Listen("t5", 9, 42, "ended", "local@1"), PlayRules.listen(ref.copy(origin = Origins.FOR_YOU), heard = true, seconds = 42, ended = true, at = 9))
+        assertEquals(null, PlayRules.listen(ref, heard = true, seconds = 42, ended = true, at = 9)!!.origin)
     }
 }

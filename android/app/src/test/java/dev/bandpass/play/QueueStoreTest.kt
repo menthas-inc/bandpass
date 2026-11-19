@@ -14,5 +14,13 @@ class QueueStoreTest {
 
     @Test fun roundTrips() = assertEquals(q, SavedQueue.decode(q.encode()))
 
+    /** 021: a queue saved before a ref had an origin still decodes, and one saved with it keeps it. */
+    @Test fun anOriginIsKeptAndAnOlderQueueStillReads() {
+        val old = SavedQueue.decode("""{"source":"Playing from your feed","items":[{"bandId":7,"type":"a","tralbumId":3,"trackId":5}],"index":0,"positionMs":0}""")!!
+        assertEquals("", old.items.single().origin)
+        val withOrigin = q.copy(items = q.items.map { it.copy(origin = Origins.FOR_YOU) })
+        assertEquals(Origins.FOR_YOU, SavedQueue.decode(withOrigin.encode())!!.items.first().origin)
+    }
+
     @Test fun holdsNoUrl() = assertFalse(q.encode().contains("http"))
 }

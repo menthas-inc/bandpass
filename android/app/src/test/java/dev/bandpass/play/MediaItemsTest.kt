@@ -15,6 +15,9 @@ class MediaItemsTest {
         assertEquals(true, PlaybackService.refOf(PlaybackService.itemOf(r.copy(queued = true)))!!.queued)
         assertEquals(9L, PlaybackService.refOf(PlaybackService.itemOf(r.copy(albumId = 9)))!!.albumId)
         assertEquals(false, PlaybackService.refOf(PlaybackService.itemOf(r.copy(lead = false)))!!.lead)
+        // 021: the list a play was started from rides with the ref; without one it is empty.
+        assertEquals(Origins.FOR_YOU, PlaybackService.refOf(PlaybackService.itemOf(r.copy(origin = Origins.FOR_YOU)))!!.origin)
+        assertEquals("", PlaybackService.refOf(PlaybackService.itemOf(r))!!.origin)
     }
 
     @Test fun onlyTrackRefsAreAccepted() {

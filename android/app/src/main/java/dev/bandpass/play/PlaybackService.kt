@@ -309,7 +309,7 @@ class PlaybackService : MediaLibraryService() {
         fun itemOf(ref: TrackRef): MediaItem = MediaItem.Builder()
             .setMediaId(ref.uri).setUri(ref.uri)
             .setMediaMetadata(MediaMetadata.Builder().setTitle(ref.title).setArtist(ref.artist).setAlbumTitle(ref.album)
-                .setArtworkUri(TrackRef.artUrl(ref.artId)?.let(Uri::parse)).setExtras(Bundle().apply { putLong("artId", ref.artId); putBoolean("lead", ref.lead); putLong("albumId", ref.albumId); putBoolean("queued", ref.queued) })
+                .setArtworkUri(TrackRef.artUrl(ref.artId)?.let(Uri::parse)).setExtras(Bundle().apply { putLong("artId", ref.artId); putBoolean("lead", ref.lead); putLong("albumId", ref.albumId); putBoolean("queued", ref.queued); putString("origin", ref.origin) })
                 .setIsPlayable(true).setIsBrowsable(false).build())
             .build()
 
@@ -320,7 +320,7 @@ class PlaybackService : MediaLibraryService() {
             title = item.mediaMetadata.title?.toString() ?: "", artist = item.mediaMetadata.artist?.toString() ?: "",
             album = item.mediaMetadata.albumTitle?.toString() ?: "", artId = item.mediaMetadata.extras?.getLong("artId") ?: 0,
             lead = item.mediaMetadata.extras?.getBoolean("lead") ?: false, albumId = item.mediaMetadata.extras?.getLong("albumId") ?: 0,
-            queued = item.mediaMetadata.extras?.getBoolean("queued") ?: false,
+            queued = item.mediaMetadata.extras?.getBoolean("queued") ?: false, origin = item.mediaMetadata.extras?.getString("origin").orEmpty(),
         )
     }
 }

@@ -214,6 +214,11 @@ class PlaylistSyncTest {
         assertEquals(PlaylistPage(4, lists, tracks, false), Wire.playlistPage(wire["answer"].toString()))
         val plays = listOf(Listen("t5", 1_799_999_990_000L, 42, "ended"), Listen("t6", 1_799_999_995_000L, 7, "skipped"))
         assertEquals(fx["listens"]!!.jsonObject["body"], Json.parseToJsonElement(Wire.listensBody(plays)))
+        // 021: a play with its list's code, as the server's own test takes it; a code the server would refuse keeps the play out of the body.
+        val fromList = Listen("t7", 1_799_999_996_000L, 30, "ended", dev.bandpass.play.Origins.FOR_YOU)
+        assertEquals(fx["listensFromList"]!!.jsonObject["body"], Json.parseToJsonElement(Wire.listensBody(listOf(fromList))))
+        assertTrue(Wire.sendable(fromList, 1_800_000_000_000L)); assertTrue(Wire.sendable(plays[0], 1_800_000_000_000L))
+        for (bad in listOf("Not A Code", "local@", "x".repeat(17), "")) assertTrue(bad, !Wire.sendable(fromList.copy(origin = bad), 1_800_000_000_000L))
         assertTrue(lists.all(Wire::sendable) && tracks.all(Wire::sendable) && plays.all { Wire.sendable(it, now) })
     }
 

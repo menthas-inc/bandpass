@@ -75,7 +75,10 @@ object Wire {
     /** Whether the server would take the row. One it would not is left out of a body: it would be refused every time, and everything sent with it. */
     fun sendable(p: Playlist) = LIST_ID.matches(p.id) && p.name.isNotEmpty() && p.name.length <= TEXT && p.createdAt >= 0 && p.lastAddedAt >= 0
     fun sendable(t: PlaylistTrack) = LIST_ID.matches(t.playlistId) && t.trackId > 0 && t.bandId >= 0 && (t.type == "a" || t.type == "t") && t.tralbumId >= 0 && t.artId >= 0 && t.position >= 0 && t.addedAt >= 0
-    fun sendable(l: Listen, now: Long) = KEY.matches(l.key) && l.at > 0 && l.at <= now + 60_000 && l.seconds in 0..SECONDS_MAX && (l.outcome == "ended" || l.outcome == "skipped")
+    fun sendable(l: Listen, now: Long) = KEY.matches(l.key) && l.at > 0 && l.at <= now + 60_000 && l.seconds in 0..SECONDS_MAX && (l.outcome == "ended" || l.outcome == "skipped") &&
+        (l.origin == null || ORIGIN.matches(l.origin))
+    /** A list's code as the server takes it (server/state.mjs ORIGIN): a title cannot pass. */
+    private val ORIGIN = Regex("[a-z]{1,16}(@[0-9]{1,4}(\\.[0-9]{1,3})?)?")
 
     /** The playlists request's body. A playlist's name and a track's words travel here and nowhere else (AC-31). */
     fun playlistsBody(since: Long, lists: List<Playlist>, tracks: List<PlaylistTrack>): String = buildJsonObject {
@@ -87,9 +90,9 @@ object Wire {
         } } }
     }.toString()
 
-    /** The plays request's body: key, time, seconds and ending. The phone knows no list a play came from, so that field is null. */
+    /** The plays request's body: key, time, seconds, ending, and the list the play was started from, or null (spec 021: only For you names one). */
     fun listensBody(rows: List<Listen>): String = buildJsonObject {
-        putJsonArray("rows") { rows.forEach { l -> addJsonArray { add(l.key); add(l.at); add(l.seconds); add(l.outcome); add(JsonNull) } } }
+        putJsonArray("rows") { rows.forEach { l -> addJsonArray { add(l.key); add(l.at); add(l.seconds); add(l.outcome); if (l.origin == null) add(JsonNull) else add(l.origin) } } }
     }.toString()
 
     /** The server's playlists answer, or null when any of it is of another shape. A row read here has no stamp of this phone's: it was not changed here. */
