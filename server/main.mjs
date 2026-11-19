@@ -5,6 +5,8 @@
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
+import { spawn } from "node:child_process";
+import { pipeline } from "node:stream";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { DatabaseSync } from "node:sqlite";
@@ -55,6 +57,19 @@ async function nightReport({ dataDir }) {
   const parse = (t) => { try { return JSON.parse(t); } catch { return null; } };
   return { latest: parse(await read("latest.json")), history: (await read("history.jsonl")).split("\n").map(parse).filter(Boolean).slice(-60) };
 }
+/**
+ * The newest dataset release whole (`<data>/dataset/vN`, the highest N whose manifest is written), as one tar stream: what
+ * the Mac's research reads once its own copy of the answers is gone (AC-35). The Mac checks every file against the manifest.
+ */
+async function latestRelease({ dataDir }) {
+  const root = path.join(dataDir ?? "", "dataset");
+  const names = dataDir ? await fs.promises.readdir(root).catch(() => []) : [];
+  const v = names.filter((n) => /^v\d+$/.test(n) && fs.existsSync(path.join(root, n, "manifest.json"))).sort((a, b) => b.slice(1) - a.slice(1))[0];
+  if (!v) throw new HttpError(404, "no release yet");
+  const tar = spawn("tar", ["-cf", "-", "-C", root, v], { stdio: ["ignore", "pipe", "ignore"] });
+  tar.on("error", () => {});   // no tar in the image: an empty archive, which the Mac refuses
+  return new Raw(200, { "Content-Type": "application/x-tar", "Content-Disposition": `attachment; filename="${v}.tar"` }, tar.stdout);
+}
 const digest = (s) => createHash("sha256").update(s).digest();
 /** Compared as digests, so the time taken says nothing about the key or its length. */
 const same = (a, b) => timingSafeEqual(digest(a), digest(b));
@@ -86,6 +101,7 @@ export const ROUTES = [
   // The listed fans, as ids, for the Mac's daily read of their public pages (AC-21).
   { method: "GET", path: "/crawl/fans", auth: "upload", run: ({ state }) => state.fans().map((f) => f.fanId) },
   { method: "GET", path: "/night", auth: "upload", run: (ctx) => nightReport(ctx) },
+  { method: "GET", path: "/dataset/latest", auth: "upload", run: (ctx) => latestRelease(ctx) },
   { method: "GET", path: "/recs", auth: "fan", metered: true, run: (ctx, _, __, fanId, req) => fanFile(ctx, "recs", fanId, req) },
   { method: "GET", path: "/scenes", auth: "fan", metered: true, run: (ctx, _, __, fanId, req) => fanFile(ctx, "scenes", fanId, req) },
   { method: "POST", path: "/crawl/responses", auth: "upload", limit: MAX_UPLOAD, run: ({ archive }, body, note) => {
@@ -199,7 +215,9 @@ export function createApp({ archive, state, uploadKey, log = console.log, now = 
     const hangUp = !req.complete;
     const raw = out instanceof Raw ? out : null;
     res.writeHead(status, { ...(raw ? raw.headers : { "Content-Type": "application/json" }), "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", ...(hangUp ? { Connection: "close" } : {}) });
-    res.end(raw ? raw.body ?? undefined : JSON.stringify(out), () => { if (hangUp) req.destroy(); });
+    // A stream (the release): a caller that goes away ends its source too.
+    if (raw?.body?.pipe) pipeline(raw.body, res, () => {});
+    else res.end(raw ? raw.body ?? undefined : JSON.stringify(out), () => { if (hangUp) req.destroy(); });
     log([req.method, pathname, status, `${Date.now() - t0}ms`, ...notes].join(" "));
   };
 }

@@ -7,6 +7,7 @@ import net from "node:net";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
 import { Archive } from "./archive.mjs";
 import { State } from "./state.mjs";
@@ -322,4 +323,24 @@ test("GET /night gives the operator the last night's report and a line a night b
   assert.equal((await call("GET", "/night", undefined, fan)).status, 401);                        // a fan's token is not the operator's key
   assert.equal((await call("GET", "/night", undefined, null)).status, 401);
   assert.ok(lines.some((l) => /^GET \/night 200 /.test(l)));
+});
+
+// ---- slice E: the release download (AC-35) ----
+test("GET /dataset/latest streams the newest release whole as one archive, to the upload key alone", async (t) => {
+  const dir = lists(t); const { call, state } = await serve(t, { dataDir: dir }); const a = state.addFan("a", 42);
+  assert.equal((await call("GET", "/dataset/latest")).status, 404);
+  for (const v of ["v2", "v10", "v11.tmp", "v12", "frozen"]) {
+    fs.mkdirSync(path.join(dir, "dataset", v, "tables"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "dataset", v, "tables", "t.parquet"), `rows of ${v}`);
+    if (v !== "v12") fs.writeFileSync(path.join(dir, "dataset", v, "manifest.json"), JSON.stringify({ version: v }));   // v12 is half written: no manifest yet
+  }
+  assert.equal((await call("GET", "/dataset/latest", undefined, a)).status, 401);
+  assert.equal((await call("GET", "/dataset/latest", undefined, null)).status, 401);
+  const r = await call("GET", "/dataset/latest");
+  assert.equal(r.status, 200); assert.equal(r.headers.get("content-type"), "application/x-tar");
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), "bandpass-release-")); t.after(() => fs.rmSync(out, { recursive: true, force: true }));
+  execFileSync("tar", ["-xf", "-", "-C", out], { input: Buffer.from(await r.arrayBuffer()) });
+  assert.deepEqual(fs.readdirSync(out), ["v10"]);
+  assert.equal(fs.readFileSync(path.join(out, "v10", "tables", "t.parquet"), "utf8"), "rows of v10");
+  assert.equal(JSON.parse(fs.readFileSync(path.join(out, "v10", "manifest.json"), "utf8")).version, "v10");
 });
