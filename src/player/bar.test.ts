@@ -367,6 +367,11 @@ describe("mountBar (004 AC-7, AC-8, AC-12, AC-17)", () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(pill().textContent).toBe("Albm · 1");
     expect(drawer().textContent).not.toContain("Three");
+    // Live pass 2026-11-19: a standalone single read "1 tracks" and numbered its track 0 (a track release's num is 0).
+    bar.render(single({ albumId: 0, tracks: [{ ...view().current!.tracks[0]!, num: 0 }] }));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(drawer().textContent).toContain("1 track"); expect(drawer().textContent).not.toContain("1 tracks");
+    expect(drawer().querySelector("[aria-current='true'] span")!.textContent).toBe("1");
     expect(drawer().querySelector("[aria-current='true']")!.textContent).toContain("Song");
     bar.unmount();
   });

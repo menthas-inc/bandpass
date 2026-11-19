@@ -110,6 +110,8 @@ export interface RecsControlsProps {
   /** 2026-09-15: why the last build failed, a path and a code, never content. */
   failedReason?: string;
   state: 'idle' | 'generating' | 'done' | 'failed';
+  /** While generating: the step and its count, "Ranking · 2 of 3", drawn as "Building the feed · Ranking · 2 of 3" (live pass 2026-11-19). */
+  step?: string;
   hiddenCount?: number;
   onChange?: (s: GenerateSettings) => void; onOpenOptions?: () => void; onClearHidden?: () => void;
   /** 015: the What choices; Albums, Labels and Fans when absent (the development build adds Local). */

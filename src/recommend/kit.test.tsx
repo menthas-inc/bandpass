@@ -345,6 +345,38 @@ describe("FanCard's list follows the playing row (2026-10-07)", () => {
   });
 });
 
+describe("RecsControls while a build runs (live pass 2026-11-19: a build showed no count of its own)", () => {
+  afterEach(cleanup);
+  it("names the step and counts it", () => {
+    const { container } = render(<RecsControls settings={{ what: "albums", taste: 1, seed: "all" }} explore="normal" graph={null} state="generating" step="Ranking · 2 of 3" collecting={false} onChange={() => undefined} onOpenOptions={() => undefined} />);
+    expect(container.textContent).toContain("Building the feed · Ranking · 2 of 3");
+  });
+});
+
+describe("FilterRail's job row holds still under the pointer (live pass 2026-11-19: its coming and going moved the filters a row)", () => {
+  afterEach(cleanup);
+  it("while the pointer is in the rail the job row neither comes nor goes; it catches up when the pointer leaves", () => {
+    const job = { label: "Fetching buyer lists", done: 3, of: 10 };
+    const rail = (background: typeof job | null) => <FilterRail shown={3} total={3} background={background} onNewOnly={() => undefined} onApply={() => undefined} />;
+    const { container, rerender } = render(rail(job));
+    const row = () => container.querySelector('[data-bandpass-row="background"]');
+    const root = container.firstElementChild as HTMLElement;
+    fireEvent.pointerEnter(root);
+    rerender(rail(null));
+    expect(row()).not.toBeNull();                                                   // the queue emptied: the row stays while the pointer is here
+    rerender(rail({ ...job, done: 4 }));
+    expect(row()!.textContent).toContain("4 of 10");                                  // and still reads the queue while it shows
+    fireEvent.pointerLeave(root);
+    rerender(rail(null));
+    expect(row()).toBeNull();
+    fireEvent.pointerEnter(root);
+    rerender(rail(job));
+    expect(row()).toBeNull();                                                       // a job that starts under the pointer waits for it to leave
+    fireEvent.pointerLeave(root);
+    expect(row()).not.toBeNull();
+  });
+});
+
 describe("FilterRail's order direction (2026-10-07)", () => {
   it("the chosen order row carries a direction arrow and says reversed in its name; the others carry neither", () => {
     const onOrder = vi.fn();

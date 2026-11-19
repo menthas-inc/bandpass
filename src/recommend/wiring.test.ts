@@ -217,6 +217,18 @@ describe("startRecommend", () => {
     await new Promise((r) => setTimeout(r, 30));
     expect(generated.length).toBe(0);
   }, 15_000);
+  it("live pass 2026-11-19: a page that opens on the Recs tab draws the stored list, however old, and builds nothing until pressed", async () => {
+    await fakeBrowser.storage.local.set({ "recommend:result:9": { ...result(), generatedAt: NOW - 3 * 3_600_000 }, "recommend:ui:9": { tab: "recs", unheard: false, purchasable: false, albumsOnly: false } });
+    handle = startRecommend(deps);
+    await waitFor(() => expect(host()).not.toBeNull());
+    await new Promise((r) => setTimeout(r, 50));
+    expect(generated.length).toBe(0);
+    handle.stop(); await fakeBrowser.storage.local.remove("recommend:result:9");
+    handle = startRecommend(deps);                                                 // no list at all: the rail offers Build feed
+    await waitFor(() => expect(handle!.rail().tabs?.active).toBe("recs"));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(generated.length).toBe(0);
+  });
   it("while the tab is active a window scroll never reaches Bandcamp's handler; back in the Feed tab it does again", async () => {
     const heard = vi.fn();
     window.addEventListener("scroll", heard);
@@ -693,6 +705,30 @@ describe("010: the tab", () => {
     sentinelCb!();
     await waitFor(() => expect(sent.length).toBe(30));
     expect(sent[29]).toEqual(["a30", 29, NOW, `albums@${MODEL_VERSION}`, built]);
+  });
+  it("live pass 2026-11-19: a running build names its step and counts it in the rail", async () => {
+    handle = startRecommend(deps);
+    await waitFor(() => expect(handle!.rail().recsActive).toBe(true));
+    states.forEach((cb) => cb({ type: "generateState", state: "running", progress: { done: 0, of: 3 } }));
+    await waitFor(() => expect(handle!.rail().recs!.step).toBe("Reading what Bandpass holds · 1 of 3"));
+    states.forEach((cb) => cb({ type: "generateState", state: "running", progress: { done: 1, of: 3 } }));
+    await waitFor(() => expect(handle!.rail().recs!.step).toBe("Ranking · 2 of 3"));
+    expect(handle.rail().scanning).toEqual({ label: "Ranking", done: 1, of: 3 });
+    states.forEach((cb) => cb({ type: "generateState", state: "running", progress: { done: 2, of: 3 } }));
+    await waitFor(() => expect(handle!.rail().recs!.step).toBe("Saving the list · 3 of 3"));
+  });
+  it("live pass 2026-11-19: a Fans list has no Unheard only and no chips (they read 0 and did nothing there); an albums list keeps them", async () => {
+    const rec = result(0, 3);
+    await fakeBrowser.storage.local.set({ "recommend:result:9": { ...rec, settings: { ...rec.settings, what: "fans" } } });
+    handle = startRecommend(deps);
+    await waitFor(() => expect(host()).not.toBeNull());
+    await waitFor(() => expect(handle!.rail().recsActive).toBe(true));
+    expect(handle.rail().filters).toEqual([]); expect(handle.rail().onNewOnly).toBeUndefined();
+    handle.stop();
+    await fakeBrowser.storage.local.set({ "recommend:result:9": result() });
+    handle = startRecommend(deps);
+    await waitFor(() => expect(handle!.rail().filters.length).toBe(3));
+    expect(handle.rail().onNewOnly).toBeDefined();
   });
   it("T2: a fan's line counts your labels and bands they buy from, a zero term dropped, the collection size after; 009's line stands without them", async () => {
     await setup({ fans: [

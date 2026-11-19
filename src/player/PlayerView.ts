@@ -130,7 +130,7 @@ export function renderBar(view: PlayerView, ctx: BarContext) {
     drawer = createElement(AlbumDrawer, {
       columns: DRAWER_COLUMNS, maxHeight: DRAWER_MAX_HEIGHT,
       album: { title: rel.album || rel.title, artist: rel.artist, label: rel.label, year: rel.year, artUrl: artUrl(rel.artId, 3) },
-      tracks: rel.tracks.map((t) => { const p = ctx.cartPrice("track", t.trackId); return { id: t.trackId, n: t.num, title: t.title, duration: t.duration, ...(p ? { price: p.amount } : {}), ...(t.streamable === false ? { streamable: false } : {}) }; }),
+      tracks: rel.tracks.map((t, i) => { const p = ctx.cartPrice("track", t.trackId); return { id: t.trackId, n: t.num || i + 1, title: t.title, duration: t.duration, ...(p ? { price: p.amount } : {}), ...(t.streamable === false ? { streamable: false } : {}) }; }),
       currentId: c.trackId,
       currency: ctx.cartPrice("release")?.currency ?? rel.tracks.map((t) => ctx.cartPrice("track", t.trackId)?.currency).find(Boolean),
       inCartIds: rel.tracks.filter((t) => ctx.inCart("track", t.trackId)).map((t) => t.trackId),

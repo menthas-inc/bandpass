@@ -185,6 +185,22 @@ describe("PlayerWorker (004)", () => {
     expect(pv.view.title).toBe("Track 2");
     expect(JSON.stringify(popup.sent)).not.toContain("bcbits");
   });
+  it("live pass 2026-11-19: Next and Previous on a paused bar move to the track and stay paused; while playing they play it", async () => {
+    feed.receive({ type: "play", fanId: 1, run: [runItem("t1", "t", 1, 1), runItem("t2", "t", 2, 2), runItem("t3", "t", 3, 3)], cursor: 0, current: current(1, "t1"), streams: [stream(1), stream(2)] });
+    await tick();
+    off.receive({ type: "playing", playing: true }); await tick();
+    off.receive({ type: "playing", playing: false }); await tick();               // the person paused
+    feed.receive({ type: "command", command: { command: "next" } }); await tick();
+    expect(feed.last<{ key: string }>("needItem")!.key).toBe("t2");
+    feed.receive({ type: "item", key: "t2", current: current(2, "t2"), streams: [stream(2)], startTrackId: 2 }); await tick();
+    expect(off.last<{ autoplay: boolean; stream: { trackId: number } }>("load")).toMatchObject({ autoplay: false, stream: { trackId: 2 } });
+    feed.receive({ type: "command", command: { command: "prev" } }); await tick();     // back through what played, from memory
+    expect(off.last<{ autoplay: boolean; stream: { trackId: number } }>("load")).toMatchObject({ autoplay: false, stream: { trackId: 1 } });
+    feed.receive({ type: "command", command: { command: "resume" } }); await tick();
+    off.receive({ type: "playing", playing: true }); await tick();
+    feed.receive({ type: "command", command: { command: "next" } }); await tick();
+    expect(off.last<{ autoplay: boolean; stream: { trackId: number } }>("load")).toMatchObject({ autoplay: true, stream: { trackId: 2 } });
+  });
   it("the toolbar badge shows a play mark while playing and clears on pause and on stop (tweak 2026-09-09: the audio lives in no tab)", async () => {
     feed.receive({ type: "play", fanId: 1, run: [runItem("t1", "t", 1, 1)], cursor: 0, current: current(1, "t1"), streams: [stream(1)] });
     await tick();

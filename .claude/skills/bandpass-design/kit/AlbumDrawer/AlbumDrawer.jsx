@@ -81,7 +81,7 @@ export function AlbumDrawer({ album = {}, tracks = [], currentId, columns = 2, m
             <span style={{ font: `500 14px/1.3 ${BP.ui}`, color: BP.paper }}>{album.title}</span>
           </div>
           <div style={{ font: `400 12px/1.4 ${BP.ui}`, color: BP.onInk, marginTop: 2 }}>
-            {[album.artist, album.label, album.year, `${tracks.length} tracks`].filter(Boolean).join(' · ')}
+            {[album.artist, album.label, album.year, `${tracks.length} ${tracks.length === 1 ? 'track' : 'tracks'}`].filter(Boolean).join(' · ')}
           </div>
         </div>
         <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>

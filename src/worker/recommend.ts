@@ -75,7 +75,8 @@ export class RecommendHub {
   onOffscreenReset(): void { const p = this.pending; if (p) { this.pending = null; this.d.broadcastFeeds({ type: p.kind === "like" ? "likeState" : "generateState", state: "failed" }); } }
   onOffscreen(m: { type: string } & Record<string, unknown>): boolean {
     switch (m.type) {
-      case "modelProgress": this.d.broadcastFeeds({ type: "generateState", state: "running", progress: { done: m.done as number, of: m.of as number } }); return true;
+      // A build's three steps (live pass 2026-11-19): reading what Bandpass holds, ranking (the model's own mark), saving the list.
+      case "modelProgress": this.d.broadcastFeeds({ type: "generateState", state: "running", progress: { done: 1, of: 3 } }); return true;
       case "modelResult": this.run(() => this.finish(m.result as GenerateResultMessage)); return true;
       case "modelError": { const reason = typeof m.reason === "string" ? m.reason : undefined; this.run(async () => { const like = this.pending?.kind === "like"; this.pending = null; this.d.broadcastFeeds({ type: like ? "likeState" : "generateState", state: "failed", ...(reason !== undefined ? { reason } : {}) }); }); return true; }
       case "likeResult": this.run(() => this.finishLike(m.releases as LikeRelease[], m.graph as { fans: number; items: number })); return true;
@@ -194,6 +195,7 @@ export class RecommendHub {
   private async generate(fanId: number, settings: GenerateSettings, followedBands?: number[]): Promise<void> {
     if (this.pending?.kind === "like") { this.d.broadcastFeeds({ type: "generateState", state: "failed", reason: "like-running" }); return; }
     if (settings.what === "local") return this.generateLocal(fanId, settings);
+    this.d.broadcastFeeds({ type: "generateState", state: "running", progress: { done: 0, of: 3 } });
     const s = await this.d.store();
     await this.lookForward(fanId, s).catch(() => undefined);
     const t0 = this.d.now();
@@ -203,7 +205,7 @@ export class RecommendHub {
     debug(`snapshot: ${sizes}`);
     await writeDiag("sent to the offscreen document", sizes, this.d.now());
     this.pending = { kind: "generate", fanId, settings, bands: Object.keys(snapshot.bands ?? {}).length, labels: new Set(Object.values(snapshot.labels ?? {})).size };
-    this.d.broadcastFeeds({ type: "generateState", state: "running" });
+    this.d.broadcastFeeds({ type: "generateState", state: "running", progress: { done: 1, of: 3 } });
     await this.d.toOffscreen({ type: "model", command: "generate", snapshot, settings, now: this.d.now(), seed: this.d.now() % 2_147_483_647 });
   }
   /** 006: the Local list's standing, carried from the fetch to the record it is written with. */
@@ -340,6 +342,7 @@ export class RecommendHub {
   private async finish(result: GenerateResultMessage): Promise<void> {
     const p = this.pending; if (!p || p.kind !== "generate") return;
     this.pending = null;
+    this.d.broadcastFeeds({ type: "generateState", state: "running", progress: { done: 2, of: 3 } });
     debug(`result received: ${result.releases.length} releases, ${result.fans.length} fans`);
     await writeDiag("result received by the worker", `${result.releases.length} releases, ${result.fans.length} fans`, this.d.now());
     const s = await this.d.store();

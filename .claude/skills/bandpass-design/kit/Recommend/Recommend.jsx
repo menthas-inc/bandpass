@@ -397,7 +397,7 @@ const SEED = [{ value: 'all', label: 'All' }, { value: '30d', label: 'Last 30 da
 
 /* The recommendations tab's controls in the rail: what to build the feed from. Build feed is the
    rail's footer action (the caller's `applyLabel`), so this block carries no button of its own. */
-export function RecsControls({ settings, explore, graph, collecting = false, state = 'idle', hiddenCount = 0, built, bandsLine, failedReason, onChange, onOpenOptions, onClearHidden, whatOptions = WHAT }) {
+export function RecsControls({ settings, explore, graph, collecting = false, state = 'idle', step, hiddenCount = 0, built, bandsLine, failedReason, onChange, onOpenOptions, onClearHidden, whatOptions = WHAT }) {
   const set = (patch) => onChange?.({ ...settings, ...patch });
   /* `collecting` is the pass's own line ("collecting buyer lists · 312 of 1,916") or false while it rests. */
   /* 010: what the graph holds, every count from one read ("7,975 fans · 1,030 releases · 412 bands · 96 labels"); the pass's own clause on a line of its own under it. */
@@ -419,7 +419,7 @@ export function RecsControls({ settings, explore, graph, collecting = false, sta
         <span>Exploration {explore} ·</span>
         <Action onClick={onOpenOptions}>change</Action>
       </div>
-      <div style={text(400, 12, BP.muted)}>{state === 'generating' ? 'Building the feed…' : state === 'failed' ? `Could not build. Try again${failedReason ? ` · ${failedReason}` : ''}` : status}</div>
+      <div style={text(400, 12, BP.muted)}>{state === 'generating' ? (step ? `Building the feed · ${step}` : 'Building the feed…') : state === 'failed' ? `Could not build. Try again${failedReason ? ` · ${failedReason}` : ''}` : status}</div>
       {phase && state !== 'generating' ? <div style={text(400, 12, BP.muted)}>{phase}</div> : null}
       {bandsLine ? <div style={text(400, 12, BP.muted)}>{bandsLine}</div> : null}
       {hiddenCount ? (

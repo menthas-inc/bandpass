@@ -119,7 +119,11 @@ describe("RecommendHub", () => {
     hub.onFeed(p, { type: "generate", fanId: 9, settings });
     await hub.idle();
     expect(off.at(-1)).toMatchObject({ type: "model", command: "generate", settings, now: NOW });
-    expect(feeds.at(-1)).toMatchObject({ type: "generateState", state: "running" });
+    // Live pass 2026-11-19: a build counts its own three steps: reading what Bandpass holds, ranking, saving the list.
+    const steps = () => feeds.filter((f) => (f as { type: string }).type === "generateState").map((f) => (f as { progress?: { done: number; of: number } }).progress);
+    expect(steps()).toEqual([{ done: 0, of: 3 }, { done: 1, of: 3 }]);
+    hub.onOffscreen({ type: "modelProgress", done: 0, of: 1 }); await hub.idle();
+    expect(steps().at(-1)).toEqual({ done: 1, of: 3 });                              // the model's own mark is the ranking step
     // aY is not in the graph's item store but the feed's release cache knows it: the card draws from there, with the buyer list's total as its supporters.
     await fakeBrowser.storage.local.set({ "release:aY": { v: 2, writtenAt: NOW, lastUsedAt: NOW, release: { key: "aY", type: "a", id: 2, albumId: 2, bandId: 5, title: "Y", artist: "y", trackCount: 1, tracks: [], artId: 7, label: "", releaseDate: 0 } } });
     await putCollectors("aY", { fanIds: [1, 2, 3], total: 3, complete: true }, NOW);
@@ -132,6 +136,7 @@ describe("RecommendHub", () => {
     await hub.idle();
     const stored = (await fakeBrowser.storage.local.get("recommend:result:9"))["recommend:result:9"] as { v: number; generatedAt: number; releases: unknown[]; settings: unknown };
     expect(stored).toMatchObject({ v: 3, generatedAt: NOW, settings, releases: [{ ...result.releases[0], item: { type: "a", id: 1, bandId: 1, artId: 1, title: "X", artist: "x", supporters: 5 } }, { ...result.releases[1], item: { type: "a", id: 2, bandId: 5, artId: 7, title: "Y", artist: "y", supporters: 3 } }, { ...result.releases[2], item: { type: "a", id: 0, bandId: 777, artId: 0, title: "", artist: "", supporters: 1 } }], fans: [{ fanId: 1, items: [{ key: "aX", type: "a", id: 1, bandId: 1, artId: 1, title: "X", artist: "x" }] }], graph: { fans: 1, items: 1, extendedAt: NOW } });
+    expect(steps().at(-2)).toEqual({ done: 2, of: 3 });
     expect(feeds.at(-1)).toMatchObject({ type: "generateState", state: "done" });
     hub.onFeed(p, { type: "generate", fanId: 9, settings });
     await hub.idle();
@@ -303,7 +308,7 @@ describe("RecommendHub", () => {
       expect(feeds.at(-1)).toEqual({ type: "likeState", state: "done", seed: "a10" });
       hub.onOffscreen({ type: "modelError" }); await hub.idle();
       await press(); hub.onFeed(p, { type: "generate", fanId: 9, settings }); await hub.idle();
-      expect(feeds.at(-1)).toEqual({ type: "generateState", state: "running" });
+      expect(feeds.at(-1)).toEqual({ type: "generateState", state: "running", progress: { done: 1, of: 3 } });
     });
 
     it("T11, the cut: the seed's band or label, the owned and the hidden go before the pages; three a band and a label a page; 200 kept", async () => {

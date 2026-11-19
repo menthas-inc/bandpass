@@ -64,6 +64,8 @@ export class PlayerWorker {
   private busy = false;
   private note: string | null = null;
   private waiting: { key: string; startAt: number } | null = null;
+  /** A Next or Previous pressed while paused: the track it reaches loads without playing. */
+  private stayPaused = false;
   private skips = 0;
   private lastSave = 0;
   private enabled = true;
@@ -160,6 +162,7 @@ export class PlayerWorker {
       case "openOptions": { try { await browser.runtime.openOptionsPage(); } catch { /* no options page here */ } return; }
       case "play": {
         if (!this.enabled) return;
+        this.stayPaused = false;
         const r = this.record;
         // A card press means "from here": the queue starts empty, so next follows the page's order and not what an earlier page left queued (fix 2026-09-10; until then only the playing album's rest was dropped).
         this.record = { version: 1, fanId: m.fanId, run: { items: m.run, cursor: m.cursor, ...(m.expand ? { expand: true } : {}), ...(m.featured ? { featured: true } : {}), ...(m.origin ? { origin: m.origin } : {}) }, played: [m.current.storyKey], queue: [], history: r?.fanId === m.fanId ? r.history : [], current: m.current, position: 0, playing: false, restored: false, updatedAt: this.now() };
@@ -280,13 +283,16 @@ export class PlayerWorker {
       case "pause": return this.pause();
       case "resume": {
         if (!r?.current) return;
+        this.stayPaused = false;
         if (!this.streams.has(r.current.trackId)) { const item = r.run?.items[r.run.cursor]; return this.askFor(r.current.storyKey, item, r.current.trackId, r.position); }
         await this.toOffscreen({ type: "resume" });
         return;
       }
-      case "next": this.skips = 0; return this.advance(1);
+      // Live pass 2026-11-19: Next and Previous on a paused bar move to the track and stay paused, as Bandcamp's own player does.
+      case "next": this.skips = 0; this.stayPaused = !r?.playing; return this.advance(1);
       case "prev": {
         if (!r?.current) return;
+        this.stayPaused = !r.playing;
         if (r.position > PREV_RESTART_SECONDS) { await this.toOffscreen({ type: "seek", position: 0 }); return; }
         return this.advance(-1);
       }
@@ -305,6 +311,7 @@ export class PlayerWorker {
       case "clear": if (r) { r.queue = []; if (r.run) r.run = { ...r.run, items: r.run.items.slice(0, r.run.cursor + 1) }; await this.save(); this.broadcast(); } return;
       case "skipRun": if (r?.run) { const cur = r.run.cursor; r.run = { ...r.run, items: r.run.items.filter((it, i) => i <= cur || it.key !== c.key) }; await this.save(); this.broadcast(); } return;
       case "playRun": {
+        this.stayPaused = false;
         if (!r?.run) return;
         const idx = r.run.items.findIndex((it, i) => i !== r.run!.cursor && it.key === c.key); if (idx < 0) return;
         const item = r.run.items[idx]!;
@@ -327,6 +334,7 @@ export class PlayerWorker {
       }
       case "shuffle": if (r) { r.queue = shuffle(r.queue); await this.save(); this.broadcast(); } return;
       case "playQueued": {
+        this.stayPaused = false;
         // The queue is a list with a cursor (2026-09-09): a jump moves past what stood before the chosen track; those join the past
         // unplayed, and the rest of the queue stays as it was.
         if (!r) return;
@@ -338,6 +346,7 @@ export class PlayerWorker {
         return this.playItem(item);
       }
       case "playTrack": {
+        this.stayPaused = false;
         if (!r?.current) return;
         const t = r.current.tracks.find((x) => x.trackId === c.trackId); if (!t) return;
         // A track pressed in the album view carries the rest of the album with it (2026-09-09): the tracks after it go to the
@@ -524,6 +533,7 @@ export class PlayerWorker {
     if (startAt === 0) this.note = null;
     this.busy = true; this.broadcast();
     try { await this.d.ensureOffscreen(); } catch { this.note = "Could not start the player"; this.busy = false; this.broadcast(); return; }
+    if (this.stayPaused) { autoplay = false; this.stayPaused = false; }
     await this.toOffscreen({ type: "load", stream: { trackId, url }, startAt, autoplay, metadata: { title: r.current.title, artist: r.current.artist, album: r.current.album, artId: r.current.artId } });
     await this.save();
   }

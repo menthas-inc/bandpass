@@ -159,6 +159,8 @@ export const whatOptions = (dev: boolean): Array<{ value: GenerateSettings["what
   [{ value: "albums", label: "Albums" }, { value: "labels", label: "Labels" }, { value: "fans", label: "Fans" }, ...(dev ? [{ value: "local" as const, label: "Local" }] : [])];
 /** How many cards at the top of a list ask for their details ahead of the queue. */
 const FIRST_CARDS = 3;
+/** A Recs build's three steps, as the worker counts them (live pass 2026-11-19: a build showed no count of its own). */
+const BUILD_STEPS = ["Reading what Bandpass holds", "Ranking", "Saving the list"];
 export function reasonText(r: { form: "band" | "label"; name: string; fans: number } | { form: "walk"; fans: number } | { form: "tags"; items: number } | { form: "local"; text: string } | { form: "bought"; fans?: number; of?: number }): string {
   const n = (x: number) => x.toLocaleString();
   const fans = (x: number) => `${n(x)} ${x === 1 ? "fan" : "fans"} like you`;
@@ -757,21 +759,23 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     const count = (pred: (r: Rel) => boolean, list = listed()) => list.filter((r) => r.item && !negatives.items.includes(r.key) && pred(r)).length;
     // 014: the chip counts what it would draw: the Build's own list under Albums.
     const newList = record?.settings.what === "albums" && record.newToMe ? record.newToMe : record?.releases ?? [];
+    const fansList = record?.settings.what === "fans";
     return {
       // The tabs appear once the stored tab and the feed are read, so a switch never races the first load.
       tabs,
       recsActive: active, like: null,
-      recs: active ? { whatOptions: whatOptions(import.meta.env.DEV), built: built(), settings: panelSettings, explore: settings?.recommendExplore ?? "normal", graph: counts ? { ...counts, ...(record?.graph.labels !== undefined ? { labels: record.graph.labels } : {}) } : null, bandsLine, failedReason, collecting: settings?.background ? (describeProgress(d.collecting() ?? passProgress) ?? describeWaiting(driver) ?? false) : "collecting needs Background fetching on", state: genState === "running" ? "generating" : genState === "done" ? "done" : genState === "failed" ? "failed" : "idle", hiddenCount: negatives.items.length + negatives.fans.length, onChange: (s) => { panelSettings = s; d.onRailChange(); }, onOpenOptions: () => d.client.openOptions(), onClearHidden: () => { void clearNegatives(d.fanId).then(async () => { negatives = await readNegatives(d.fanId); render(); }); } } : null,
+      recs: active ? { whatOptions: whatOptions(import.meta.env.DEV), built: built(), settings: panelSettings, explore: settings?.recommendExplore ?? "normal", graph: counts ? { ...counts, ...(record?.graph.labels !== undefined ? { labels: record.graph.labels } : {}) } : null, bandsLine, failedReason, collecting: settings?.background ? (describeProgress(d.collecting() ?? passProgress) ?? describeWaiting(driver) ?? false) : "collecting needs Background fetching on", state: genState === "running" ? "generating" : genState === "done" ? "done" : genState === "failed" ? "failed" : "idle", ...(genState === "running" && progress && progress.of === 3 ? { step: `${BUILD_STEPS[progress.done] ?? BUILD_STEPS[2]} · ${Math.min(progress.done + 1, 3)} of 3` } : {}), hiddenCount: negatives.items.length + negatives.fans.length, onChange: (s) => { panelSettings = s; d.onRailChange(); }, onOpenOptions: () => d.client.openOptions(), onClearHidden: () => { void clearNegatives(d.fanId).then(async () => { negatives = await readNegatives(d.fanId); render(); }); } } : null,
       accent: active ? RECS : null,
       receipt: active ? { message: RECEIPT, accent: RECS } : null,
       applyLabel: active ? "Build feed" : "Rebuild feed",
       applyDisabled: active && likeBusy !== null && via !== "server",
       ...(active && undo ? { undo: { label: undo.label, onUndo: () => { void undo?.run(); } } } : {}),
-      ...(active && genState === "running" ? { scanning: { label: "Building", done: progress?.done ?? 0, of: progress?.of ?? 1 } } : {}),
+      ...(active && genState === "running" ? { scanning: { label: (progress?.of === 3 ? BUILD_STEPS[progress.done] : undefined) ?? "Building", done: progress?.done ?? 0, of: progress?.of ?? 1 } } : {}),
       onApply: () => { if (settled(footers.recs)) build(); }, onCancel: () => { if (settled(footers.recs)) d.client.cancel(); }, onReset: () => { panelSettings = DEFAULT_SETTINGS; setUi({ unheard: false, purchasable: false, albumsOnly: false, newToMe: false }); },
-      filters: active ? [{ id: "purchasable", label: "Purchasable", count: count((r) => releases.get(r.key)?.purchasable !== false), on: ui.purchasable }, { id: "albumsOnly", label: "Albums only", count: count((r) => r.item!.type === "a"), on: ui.albumsOnly }, { id: "newToMe", label: "New to me", count: count(newToMe, newList), on: ui.newToMe ?? false }] : [],
+      // A Fans list is people, not releases: Unheard only and the chips would read 0 and do nothing (live pass 2026-11-19).
+      filters: active && !fansList ? [{ id: "purchasable", label: "Purchasable", count: count((r) => releases.get(r.key)?.purchasable !== false), on: ui.purchasable }, { id: "albumsOnly", label: "Albums only", count: count((r) => r.item!.type === "a"), on: ui.albumsOnly }, { id: "newToMe", label: "New to me", count: count(newToMe, newList), on: ui.newToMe ?? false }] : [],
       onFilter: (id, on) => { if (id === "purchasable" || id === "albumsOnly" || id === "newToMe") setUi({ [id]: on }); },
-      newOnly: ui.unheard, newCount: count((r) => seen[r.key] === undefined), onNewOnly: (on) => setUi({ unheard: on }),
+      newOnly: ui.unheard, newCount: count((r) => seen[r.key] === undefined), ...(fansList ? {} : { onNewOnly: (on: boolean) => setUi({ unheard: on }) }),
       shown: all.length, total: listed().filter((r) => r.item).length + (record?.fans.length ?? 0), dirty: dirty(),
     };
   };
@@ -825,7 +829,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     genState = s.state; progress = s.progress;
     if (genTimer) { clearTimeout(genTimer); genTimer = null; }
     if (s.state === "running") genTimer = setTimeout(() => { genTimer = null; if (genState === "running") { genState = "failed"; announce("Could not build the feed; the previous one is kept"); render(); } }, 5 * 60_000);
-    if (s.state === "running" && !s.progress) announce("Building the feed");
+    if (s.state === "running" && !s.progress?.done) announce("Building the feed");
     if (s.state === "done") announce("Feed built");
     // The reason is a schema path: diagnostics only (UX review 2026-09-15; the rail says "Could not build. Try again").
     failedReason = undefined;
@@ -862,8 +866,9 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     try { seen = await d.seen(); } catch { /* none */ }
     try { const { collection } = await import("../feed/collectionCache"); const c = await collection(d.fanId); if (c) { wishlisted = new Set(c.wishlisted); owned = new Set(c.owned); ownBands = new Set(Object.values(c.bandIds ?? {})); for (const id of c.following) following.set(id, { on: true, busy: false }); } } catch { /* none */ }
     await reload();
+    // A page that opens on the Recs tab draws what is stored and builds nothing: a minute of fetches nobody pressed for
+    // (live pass 2026-11-19). A press on the tab, or Build feed, still builds a stale list.
     refreshDriver(); if (recsActive()) { refreshStatus(); readCounts(); }
-    if (recsActive() && stale()) build();
   });
 
   return {

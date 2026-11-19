@@ -13,6 +13,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-11-19 (night) · Six small findings of the evening pass
+**Surface:** Host page (the rail, the Recs tab, the player bar and its album drawer)
+**Was:** A page that opened on the Recs tab started a build by itself when its list was over half an hour old; the job row under the tabs came and went above the filters and moved them a row under a press; a Fans list showed Unheard only and the three chips, all at 0 and doing nothing; a build said "Building the feed…" for a minute or two with no count; the album drawer read "1 tracks" and numbered a track release's only track 0; Next and Previous on a paused bar started playing.
+**Is:** A page that opens on Recs draws the stored list, however old, under its "Last built" line, and builds only on a press (the tab or Build feed). While the pointer is in the rail the job row neither comes nor goes: a row already up stays on its last count, one that starts waits, and both catch up when the pointer leaves. A Fans list has no Filters block. A build reads "Building the feed · Reading what Bandpass holds · 1 of 3", then "Ranking · 2 of 3", then "Saving the list · 3 of 3", the screen reader's line the same words. The drawer reads "1 track" and numbers a lone track 1. Next and Previous on a paused bar move to the track and stay paused; playing, they play it.
+**Why:** The person, 2026-11-19: "fix them", the evening pass's open findings (`docs/usability/log.md`).
+**Design system impact:** `FilterRail` holds the job row under the pointer (`kit/FilterRail/FilterRail.jsx`); `RecsControls` gains `step` (`kit/Recommend/Recommend.d.ts`, `.jsx`); `AlbumDrawer` agrees "track" in number. No token, no colour.
+
 ### 2026-11-19 (night) · A Like this card's story line names the seed
 **Surface:** Host page (the Like tab's cards)
 **Was:** Every card in the story frame read "**Fans like you** bought this.", the Recs list's line, on a list that is about a pasted release and not about the person (live pass, 020 S1).

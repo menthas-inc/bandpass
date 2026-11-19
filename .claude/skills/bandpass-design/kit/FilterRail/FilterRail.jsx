@@ -182,13 +182,20 @@ export function FilterRail({
   setAccent(accentProp ?? null);
   /* 020: Like this's status button leaves with its sentence; the press hands focus here, to the footer action. */
   const applyRef = React.useRef(null);
+  /* The job row sits above the filters, so its coming and going moved them a row under a press (live pass 2026-11-19). While
+     the pointer is in the rail it neither comes nor goes: a row already up stays, on its last count once the queue empties;
+     one that starts waits. It catches up when the pointer leaves. */
+  const [inside, setInside] = React.useState(false);
+  const held = React.useRef(background ?? null);
+  if (!inside) held.current = background ?? null;
+  const job = inside ? (held.current ? (held.current = background ?? held.current) : null) : background;
   const offCount = fans.filter((f) => f.on === false).length;
   const allOn = offCount === 0 && otherOn !== false;
   /* The footer is always the action; counts live in the receipt. `dirty` only emphasises it. An aria-disabled press still
      reaches `onApply`, so the caller can say why nothing happens (019 UX review). */
   const label = scanning ? (applyLabel === 'Build feed' || applyLabel === 'Find similar' ? 'Cancel' : 'Cancel scan') : (applyLabel ?? 'Rebuild feed');
   return (
-    <div style={{ width, maxHeight, display: 'flex', flexDirection: 'column', background: BP.ground, border: `1px solid ${accent().hairline}`, borderTop: `3px solid ${accent().ochre}`, boxSizing: 'border-box', fontFamily: BP.ui }}>
+    <div onPointerEnter={() => setInside(true)} onPointerLeave={() => setInside(false)} style={{ width, maxHeight, display: 'flex', flexDirection: 'column', background: BP.ground, border: `1px solid ${accent().hairline}`, borderTop: `3px solid ${accent().ochre}`, boxSizing: 'border-box', fontFamily: BP.ui }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 11px 9px', borderBottom: RULE(), flexShrink: 0 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <IconMark size={14} />
@@ -197,7 +204,7 @@ export function FilterRail({
         <span style={{ ...numeric, color: accent().ochre }}>{shown}</span>
       </div>
       {tabs ? <Tabs tabs={tabs} /> : null}
-      {background ? <BackgroundRow background={background} /> : null}
+      {job ? <BackgroundRow background={job} /> : null}
       <div style={{ overflowY: 'auto', flex: '1 1 auto', minHeight: 0 }}>
         {recs ? <RecsControls {...recs} /> : null}
         {like ? <LikeControls {...like} onActed={() => applyRef.current?.focus()} /> : null}
