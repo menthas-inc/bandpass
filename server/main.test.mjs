@@ -308,3 +308,18 @@ test("a playlist's name, its tracks' titles and what was played never reach a lo
   assert.match(lines[2], /^POST \/sync\/negatives 200 \d+ms fan=1 in=1 set=1$/);
   for (const l of lines) for (const word of ["SECRET", "a987654", "a123456", "feed"]) assert.ok(!l.includes(word), l);
 });
+
+test("GET /night gives the operator the last night's report and a line a night before it; nobody else, and nothing when there is none", async (t) => {
+  const dir = lists(t); const { call, state, lines } = await serve(t, { dataDir: dir }); const fan = state.addFan("a", 42);
+  assert.deepEqual(await (await call("GET", "/night")).json(), { latest: null, history: [] });
+  fs.mkdirSync(path.join(dir, "night"));
+  fs.writeFileSync(path.join(dir, "night", "latest.json"), JSON.stringify({ v: 1, outcome: "ok", seconds: 3461, steps: [{ name: "build", seconds: 700, code: 0 }] }));
+  fs.writeFileSync(path.join(dir, "night", "history.jsonl"), Array.from({ length: 70 }, (_, i) => JSON.stringify({ finished_at: i, outcome: "ok" })).join("\n") + "\nnot json\n");
+  const r = await call("GET", "/night"); assert.equal(r.status, 200);
+  const body = await r.json();
+  assert.equal(body.latest.steps[0].name, "build");
+  assert.equal(body.history.length, 60); assert.equal(body.history.at(-1).finished_at, 69);      // the newest sixty; a broken line is skipped
+  assert.equal((await call("GET", "/night", undefined, fan)).status, 401);                        // a fan's token is not the operator's key
+  assert.equal((await call("GET", "/night", undefined, null)).status, 401);
+  assert.ok(lines.some((l) => /^GET \/night 200 /.test(l)));
+});

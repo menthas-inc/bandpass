@@ -1,0 +1,65 @@
+"""The night's report (night_report.py): ml/bin/py dataset/test_night_report.py"""
+import json, os, sqlite3, sys, tempfile, time
+
+DATA = tempfile.mkdtemp()
+os.environ["BANDPASS_DATA"] = DATA
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import night_report as nr  # noqa: E402
+import pandas as pd  # noqa: E402
+
+NOW = int(time.time() * 1000)
+
+
+def world() -> None:
+    db = sqlite3.connect(os.path.join(DATA, "archive.db"))
+    db.execute("create table responses(id integer primary key, endpoint text, key text, params text, fetched_at integer, status integer, ms integer, outcome text, body blob)")
+    for i in range(1, 6):
+        db.execute("insert into responses values (?,?,?,?,?,?,?,?,?)", (i, "collection_items" if i < 5 else "collectors", f"k{i}", "{}", NOW - i * 3_600_000, 200, 9, "ok", b""))
+    db.commit(); db.close()
+    rel = os.path.join(DATA, "dataset", "v3", "tables"); os.makedirs(rel)
+    json.dump({"built_at": "2026-11-19T19:00:00+00:00", "stats": {"fans_with_page": 3, "person": 9000001, "person_items": 9}}, open(os.path.join(DATA, "dataset", "v3", "manifest.json"), "w"))
+    rows = [(1, 10, NOW - 5 * 86_400_000), (1, 11, NOW - 40 * 86_400_000), (2, 10, NOW - 2 * 86_400_000), (3, 12, None)]
+    pd.DataFrame(rows, columns=["fan_id", "album", "purchased"]).to_parquet(os.path.join(rel, "collection.parquet"))
+    os.makedirs(os.path.join(DATA, "recs", "model"))
+    json.dump({"built_at": NOW, "items": [{"album_id": 5, "score": 0.9, "age_days": 12.0, "new": True, "title": "A Secret Title", "artist": "Somebody"}, {"album_id": 6, "score": 0.1, "age_days": 800.0}]},
+              open(os.path.join(DATA, "recs", "9000001.json"), "w"))
+    json.dump({"variant": "base", "recall100": {"model": 10.84, "blend": 4.68}, "model_minus_blend": [6.16, 5.54, 6.82], "serve": "model"}, open(os.path.join(DATA, "recs", "model", "eval.json"), "w"))
+
+
+def test() -> None:
+    world()
+    nr.start()
+    assert nr.run("build", [sys.executable, "-c", "x = bytearray(30_000_000)"]) == 0
+    assert nr.run("predict", [sys.executable, "-c", "import sys; sys.exit(3)"]) == 3        # the step's own code comes back
+    nr.finish()
+    s = json.load(open(nr.LATEST))
+    assert s["outcome"] == "failed" and s["failed_step"] == "predict", s
+    assert [x["name"] for x in s["steps"]] == ["build", "predict"] and s["steps"][0]["code"] == 0 and s["steps"][0]["seconds"] >= 0
+    assert s["steps"][0].get("peak_mb", 0) >= 20, s["steps"]                                # the build's 30 MB showed
+    assert s["archive"]["answers"] == 5 and s["archive"]["max_response_id"] == 5
+    assert sum(d["n"] for d in s["archive"]["answers_per_day"]) == 5
+    assert {e["endpoint"]: e["n"] for e in s["archive"]["answers_by_endpoint"]} == {"collection_items": 4, "collectors": 1}
+    r = s["release"]
+    assert r["release"] == "v3" and r["purchases"] == 3 and r["fans"] == 2 and r["albums"] == 2, r    # the undated row is not a purchase
+    assert sum(r["purchases_per_fan"]["counts"]) == 2 and sum(r["buyers_per_album"]["counts"]) == 2
+    assert sum(m["n"] for m in r["purchases_per_month"]) == 3
+    assert "person" not in json.dumps(r["stats"]) and r["stats"] == {"fans_with_page": 3}             # nothing that names the person
+    assert s["lists"]["fans"] == 1 and s["lists"]["items"] == 2 and s["lists"]["with_words"] == 1 and s["lists"]["new"] == 1
+    assert sum(s["lists"]["scores"]["counts"]) == 2 and sum(s["lists"]["age_days"]["counts"]) == 2
+    assert s["accuracy"]["recall100"]["model"] == 10.84 and s["accuracy"]["serve"] == "model"
+    assert s["sizes"]["archive_mb"] >= 0 and "free_mb" in s["sizes"]
+    text = json.dumps(s)
+    assert "Secret" not in text and "Somebody" not in text and "9000001" not in text, "a title, a name or a fan id is in the report"
+    # A second night: the steps file starts over, history gains a line, and a clean night reads ok.
+    nr.start(); assert nr.run("build", [sys.executable, "-c", "pass"]) == 0; nr.finish()
+    s2 = json.load(open(nr.LATEST)); h = [json.loads(l) for l in open(nr.HISTORY)]
+    assert s2["outcome"] == "ok" and "failed_step" not in s2 and [x["name"] for x in s2["steps"]] == ["build"]
+    assert len(h) == 2 and h[0]["outcome"] == "failed" and h[1]["outcome"] == "ok" and h[1]["recall100"] == 10.84 and h[1]["steps"] == {"build": s2["steps"][0]["seconds"]}
+    # A part that cannot be read is left out, and the report is still written.
+    os.remove(os.path.join(DATA, "archive.db")); nr.start(); nr.finish()
+    assert json.load(open(nr.LATEST))["archive"] == {}
+    print("night report ok")
+
+
+if __name__ == "__main__":
+    test()

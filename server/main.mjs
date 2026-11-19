@@ -40,6 +40,15 @@ async function fanFile({ dataDir }, kind, fanId, req) {
     return new Raw(200, { "Content-Type": "application/json; charset=utf-8", ETag: etag }, await fh.readFile());
   } finally { await fh.close(); }
 }
+/**
+ * The night's own report (ml/dataset/night_report.py), for the operator's dashboard: the last night whole and a line a
+ * night for the sixty before it. Times, sizes, counts and distributions; no fan, no title (the report's own test).
+ */
+async function nightReport({ dataDir }) {
+  const read = async (name) => { try { return await fs.promises.readFile(path.join(dataDir ?? "", "night", name), "utf8"); } catch { return ""; } };
+  const parse = (t) => { try { return JSON.parse(t); } catch { return null; } };
+  return { latest: parse(await read("latest.json")), history: (await read("history.jsonl")).split("\n").map(parse).filter(Boolean).slice(-60) };
+}
 const digest = (s) => createHash("sha256").update(s).digest();
 /** Compared as digests, so the time taken says nothing about the key or its length. */
 const same = (a, b) => timingSafeEqual(digest(a), digest(b));
@@ -70,6 +79,7 @@ export const ROUTES = [
   { method: "GET", path: "/crawl/status", auth: "upload", run: ({ archive, jobs }) => ({ ...archive.status(), ...(jobs ? { jobs: jobs.runs() } : {}) }) },
   // The listed fans, as ids, for the Mac's daily read of their public pages (AC-21).
   { method: "GET", path: "/crawl/fans", auth: "upload", run: ({ state }) => state.fans().map((f) => f.fanId) },
+  { method: "GET", path: "/night", auth: "upload", run: (ctx) => nightReport(ctx) },
   { method: "GET", path: "/recs", auth: "fan", metered: true, run: (ctx, _, __, fanId, req) => fanFile(ctx, "recs", fanId, req) },
   { method: "GET", path: "/scenes", auth: "fan", metered: true, run: (ctx, _, __, fanId, req) => fanFile(ctx, "scenes", fanId, req) },
   { method: "POST", path: "/crawl/responses", auth: "upload", limit: MAX_UPLOAD, run: ({ archive }, body, note) => {
