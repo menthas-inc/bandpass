@@ -153,3 +153,64 @@ test("readBody reads a compressed body and an old plain one alike; a cached page
   now = 1_100;
   assert.deepEqual(q.next().job.params, { fan_id: 1, older_than_token: "5:2:a::" }, "the cached first page is read through readBody");
 });
+
+// 006 slice E (AC-33): the next page's cursor outlives the body.
+test("an answer's cursor is kept as it lands: the next page's token, or '' when the read ends there", () => {
+  let now = 0; const db = new DatabaseSync(":memory:"); const q = new Queue(db, new RateController(), { now: () => now });
+  q.enqueue({ endpoint: "collection_items", params: { fan_id: 1 } }, { endpoint: "band_details", params: { band_id: 2 } }, { endpoint: "collectors", params: { tralbum_type: "a", tralbum_id: 5 } });
+  let j = q.next().job; q.result({ id: j.id, status: 200, ms: 10, body: json({ items: [{ token: "5:2:a::" }], more_available: true, last_token: "9:9:a::" }) });
+  now += 1_000; j = q.next().job; q.result({ id: j.id, status: 200, ms: 10, body: json({ id: 2 }) });
+  now += 1_000; j = q.next().job; q.result({ id: j.id, status: 200, ms: 10, body: json({ thumbs: [{ fan_id: 1, token: "x" }], more_thumbs_available: true }) });
+  assert.deepEqual(db.prepare("select next from responses order by id").all().map((r) => r.next), ["5:2:a::", "", "x"]);
+});
+
+test("a fresh answer with no body and a stored cursor continues a paged read; with neither, the job is asked again, never marked done", () => {
+  let now = 0; const db = new DatabaseSync(":memory:"); const q = new Queue(db, new RateController(), { now: () => now });
+  q.enqueue({ endpoint: "collection_items", params: { fan_id: 1 } }, { endpoint: "collection_items", params: { fan_id: 2 } }, { endpoint: "band_details", params: { band_id: 3 } });
+  for (const body of [{ items: [{ token: "5:2:a::" }], more_available: true }, { items: [{ token: "6:2:a::" }], more_available: true }, { id: 3 }]) { const j = q.next().job; q.result({ id: j.id, status: 200, ms: 10, body: json(body) }); now += 1_000; }
+  // The bodies go (E4); fan 2's answer is from before the column, so it has no cursor either.
+  db.exec("update responses set body = ''; update responses set next = null where key like '%\"fan_id\":2%'");
+  const [a, b, c] = q.enqueue({ endpoint: "collection_items", params: { fan_id: 1 }, pages: 2 }, { endpoint: "collection_items", params: { fan_id: 2 }, pages: 2 }, { endpoint: "band_details", params: { band_id: 3 } });
+  assert.equal(q.job(a).state, "done");
+  assert.equal(q.job(c).state, "done", "an answer whose read ended there is still an answer");
+  assert.equal(q.job(b).state, "queued", "no body and no cursor: asked again");
+  assert.deepEqual(db.prepare("select params from jobs where parent = ?").all(a).map((r) => JSON.parse(r.params)), [{ fan_id: 1, older_than_token: "5:2:a::" }]);
+  assert.equal(db.prepare("select count(*) n from jobs where parent = ?").get(b).n, 0);
+});
+
+test("a database from before the column works as it did: nothing is added to it by the queue", () => {
+  let now = 0; const db = new DatabaseSync(":memory:");
+  db.exec("create table responses(id integer primary key, endpoint text not null, key text not null, params text not null, fetched_at integer not null, status integer not null, ms integer not null, outcome text not null, body text not null)");
+  const q = new Queue(db, new RateController(), { now: () => now });
+  q.enqueue({ endpoint: "collection_items", params: { fan_id: 1 }, pages: 2 });
+  const j = q.next().job; q.result({ id: j.id, status: 200, ms: 10, body: json({ items: [{ token: "5:2:a::" }], more_available: true }) });
+  now += 1_000;
+  assert.deepEqual(q.next().job.params, { fan_id: 1, older_than_token: "5:2:a::" });
+  q.enqueue({ endpoint: "collection_items", params: { fan_id: 1 }, pages: 2, max_age_s: 3_600 });
+  assert.equal(db.prepare("select count(*) n from jobs where state = 'done'").get().n, 2, "the cached page is reused from its body");
+  assert.deepEqual(db.prepare("pragma table_info(responses)").all().map((c) => c.name).includes("next"), false);
+});
+
+test("stored answers after an id come oldest first with their bodies parsed, whoever asked; a body that is gone is null", () => {
+  let now = 0; const db = new DatabaseSync(":memory:"); const q = new Queue(db, new RateController(), { now: () => now });
+  q.enqueue({ endpoint: "band_details", params: { band_id: 1 }, requester: "a" }, { endpoint: "band_details", params: { band_id: 2 }, requester: "b" }, { endpoint: "band_details", params: { band_id: 3 } });
+  for (const n of [1, 2, 3]) { const j = q.next().job; q.result({ id: j.id, status: 200, ms: 10, body: json({ id: n }) }); now += 1_000; }
+  db.exec("update responses set body = '' where id = 3");
+  assert.deepEqual(q.answers(1, 10), [
+    { id: 2, endpoint: "band_details", params: { band_id: 2 }, fetched_at: 1_000, outcome: "ok", body: { id: 2 } },
+    { id: 3, endpoint: "band_details", params: { band_id: 3 }, fetched_at: 2_000, outcome: "ok", body: null }]);
+  assert.deepEqual(q.answers(0, 1).map((a) => a.id), [1]);
+});
+
+test("a job's detail carries its answer; an answer whose body the Mac let go of says it is on the server", () => {
+  let now = 0; const db = new DatabaseSync(":memory:"); const q = new Queue(db, new RateController(), { now: () => now });
+  const [id, waiting] = q.enqueue({ endpoint: "band_details", params: { band_id: 1 } }, { endpoint: "band_details", params: { band_id: 2 } });
+  const j = q.next().job; q.result({ id: j.id, status: 200, ms: 10, body: json({ id: 1 }) });
+  assert.deepEqual(q.detail(id).response, { status: 200, outcome: "ok", fetched_at: 0, body: { id: 1 } });
+  assert.equal(q.detail(waiting).response, null);
+  assert.equal(q.detail(99), null);
+  db.exec("update responses set body = ''");
+  const gone = q.detail(id).response;
+  assert.equal(gone.body, null);
+  assert.match(gone.gone, /on the Bandpass server/);
+});

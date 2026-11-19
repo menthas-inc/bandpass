@@ -92,6 +92,12 @@ export function nextPage(endpoint, params, body) {
   return null;
 }
 
+// The next page's cursor, kept beside the answer so a paged read can carry on once the body is gone (006 slice E, AC-33):
+// the token alone, '' when the read ends there, null when nobody has computed it (a row from before the column).
+const cursorKey = (endpoint) => (ENDPOINTS[endpoint] === fan ? "older_than_token" : endpoint === "collectors" ? "token" : "cursor");
+export const cursorOf = (endpoint, next) => (next ? next[cursorKey(endpoint)] : "");
+const fromCursor = (endpoint, params, cursor) => (cursor ? { ...params, [cursorKey(endpoint)]: cursor } : null);
+
 const SCHEMA = `
 create table if not exists jobs(id integer primary key, endpoint text not null, params text not null, key text not null, priority integer not null default 0,
   requester text, pages_left integer not null default 0, max_age_s integer not null, parent integer, state text not null default 'queued',
@@ -99,7 +105,7 @@ create table if not exists jobs(id integer primary key, endpoint text not null, 
 create index if not exists jobs_queue on jobs(state, priority desc, id);
 create index if not exists jobs_requester on jobs(requester, state);
 create table if not exists responses(id integer primary key, endpoint text not null, key text not null, params text not null, fetched_at integer not null,
-  status integer not null, ms integer not null, outcome text not null, body text not null);
+  status integer not null, ms integer not null, outcome text not null, body text not null, next text);
 create index if not exists responses_key on responses(key, fetched_at);
 create index if not exists responses_endpoint on responses(endpoint, fetched_at);
 create table if not exists calls(at integer not null, outcome text not null, status integer not null, ms integer not null);
@@ -109,7 +115,10 @@ create table if not exists agents(id text primary key, name text, round integer,
 `;
 
 export class Queue {
-  constructor(db, rate, o = {}) { this.db = db; this.rate = rate; this.now = o.now ?? Date.now; db.exec(SCHEMA); }
+  constructor(db, rate, o = {}) { this.db = db; this.rate = rate; this.now = o.now ?? Date.now; db.exec(SCHEMA);
+    // A database from before the column is used as it is: adding it is a write to crawl.db the person runs by hand (cursor-fill.mjs).
+    this.cursors = db.prepare("pragma table_info(responses)").all().some((c) => c.name === "next");
+  }
 
   /** Jobs in, ids out. A fresh answer completes a job at once (and pages on from it); `pages` counts the first. */
   enqueue(...specs) {
@@ -126,13 +135,14 @@ export class Queue {
     const { lastInsertRowid } = this.db.prepare("insert into jobs(endpoint, params, key, priority, requester, pages_left, max_age_s, parent, created_at) values (?,?,?,?,?,?,?,?,?)")
       .run(endpoint, JSON.stringify(params), key, o.priority, o.requester, o.pagesLeft, o.maxAgeS, o.parent, now);
     const jobId = Number(lastInsertRowid);
-    const cached = this.db.prepare("select id, body from responses where key = ? and outcome in ('ok','client') and fetched_at >= ? order by fetched_at desc limit 1").get(key, now - o.maxAgeS * 1_000);
-    if (cached) { this.finish(jobId, "done", cached.id); this.pageOn(jobId, endpoint, params, readBody(cached.body)); }
+    // An answer whose body is gone (slice E) and whose cursor nobody kept cannot say where the read goes on: it is not an answer to reuse.
+    const cached = this.db.prepare(`select id, body, ${this.cursors ? "next" : "null next"} from responses where key = ? and outcome in ('ok','client') and fetched_at >= ?
+      and (${this.cursors ? "next is not null or " : ""}length(body) > 0) order by fetched_at desc limit 1`).get(key, now - o.maxAgeS * 1_000);
+    if (cached) { this.finish(jobId, "done", cached.id); this.pageOn(jobId, endpoint, cached.next === null ? nextPage(endpoint, params, readBody(cached.body)) : fromCursor(endpoint, params, cached.next)); }
     return jobId;
   }
-  pageOn(jobId, endpoint, params, body) {
+  pageOn(jobId, endpoint, next) {
     const j = this.job(jobId); if (!j || j.pages_left <= 0) return;
-    const next = nextPage(endpoint, params, body);
     if (next) this.insert(endpoint, next, { priority: j.priority, requester: j.requester, pagesLeft: j.pages_left - 1, maxAgeS: j.max_age_s, parent: jobId });
   }
   finish(jobId, state, responseId = null, error = null) { this.db.prepare("update jobs set state = ?, done_at = ?, response_id = coalesce(?, response_id), error = ? where id = ?").run(state, this.now(), responseId, error, jobId); }
@@ -175,12 +185,31 @@ export class Queue {
     if (this.rate.events.length > events) this.rate.events.at(-1).windows = this.windows(now);
     if (outcome === "ok" || outcome === "client") {
       const stored = deflateSync(outcome === "ok" ? trim(j.endpoint, body) : body);
-      const { lastInsertRowid } = this.db.prepare("insert into responses(endpoint, key, params, fetched_at, status, ms, outcome, body) values (?,?,?,?,?,?,?,?)").run(j.endpoint, j.key, JSON.stringify(j.params), now, r.status, r.ms, outcome, stored);
+      const next = nextPage(j.endpoint, j.params, body);
+      const { lastInsertRowid } = this.db.prepare(`insert into responses(endpoint, key, params, fetched_at, status, ms, outcome, body${this.cursors ? ", next" : ""}) values (?,?,?,?,?,?,?,?${this.cursors ? ",?" : ""})`)
+        .run(j.endpoint, j.key, JSON.stringify(j.params), now, r.status, r.ms, outcome, stored, ...(this.cursors ? [cursorOf(j.endpoint, next)] : []));
       this.finish(j.id, "done", Number(lastInsertRowid));
-      if (outcome === "ok") this.pageOn(j.id, j.endpoint, j.params, body);
+      if (outcome === "ok") this.pageOn(j.id, j.endpoint, next);
     } else if (j.attempts >= MAX_ATTEMPTS) this.finish(j.id, "failed", null, outcome);
     else this.db.prepare("update jobs set state = 'queued', error = ? where id = ?").run(outcome, j.id);
     this.db.prepare("insert into kv(k, v) values ('rate', ?) on conflict(k) do update set v = excluded.v").run(JSON.stringify(this.rate.toJSON()));
+  }
+
+  /** A job with its answer, for the dashboard and the agents. A body the Mac let go of (006 slice E) is null, and the answer says where it is. */
+  detail(jobId) {
+    const j = this.job(jobId); if (!j) return null;
+    const r = j.response_id ? this.db.prepare("select status, outcome, fetched_at, body from responses where id = ?").get(j.response_id) : null;
+    if (!r) return { ...j, response: null };
+    if (!r.body.length) return { ...j, response: { ...r, body: null, gone: "the body is on the Bandpass server: this Mac let it go" } };
+    const t = readBody(r.body); let body; try { body = JSON.parse(t); } catch { body = t.slice(0, 500); }
+    return { ...j, response: { ...r, body } };
+  }
+
+  /** Stored answers after an id, oldest first, bodies parsed (null when gone or not JSON): how the planner learns of every answer, whoever asked (006 slice E). */
+  answers(after, limit) {
+    const parsed = (b) => { try { return JSON.parse(readBody(b)); } catch { return null; } };
+    return this.db.prepare("select id, endpoint, params, fetched_at, outcome, body from responses where id > ? order by id limit ?").all(after, limit)
+      .map((r) => ({ ...r, params: JSON.parse(r.params), body: parsed(r.body) }));
   }
 
   /** Calls in the last minute, hour and day: which window Bandcamp counts in shows when trouble comes. */

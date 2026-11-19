@@ -8,7 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
-import { Queue, readBody } from "./queue.mjs";
+import { Queue } from "./queue.mjs";
 import { RateController } from "./rate.mjs";
 import { snapshot } from "./snapshot.mjs";
 import { call, readConfig, startUploader } from "./upload.mjs";
@@ -91,8 +91,8 @@ const graphBuild = { running: false, startedAt: null, finishedAt: null, exit: nu
 function buildGraph() {
   if (graphBuild.running) return;
   Object.assign(graphBuild, { running: true, startedAt: Date.now(), finishedAt: null, exit: null, tail: [] });
-  // The extract runs on the host: a container cannot read the live SQLite file safely (graph/extract.py).
-  const child = spawn("sh", ["-c", "python3 graph/extract.py && bin/py --heavy graph/build.py && node graph/layout.mjs && bin/py graph/scenes_layer.py"], { cwd: ML });
+  // The extract reads the newest dataset release, not this service's file (006 slice E; graph/extract.py).
+  const child = spawn("sh", ["-c", "bin/py graph/extract.py && bin/py --heavy graph/build.py && node graph/layout.mjs && bin/py graph/scenes_layer.py"], { cwd: ML });
   const keep = (d) => { graphBuild.tail.push(...String(d).split("\n").filter(Boolean)); graphBuild.tail = graphBuild.tail.slice(-12); };
   child.stdout.on("data", keep); child.stderr.on("data", keep);
   child.on("close", (code) => Object.assign(graphBuild, { running: false, finishedAt: Date.now(), exit: code }));
@@ -147,11 +147,11 @@ const server = http.createServer(async (req, res) => {
     }
     const m = p.match(/^\/api\/jobs\/(\d+)$/);
     if (req.method === "GET" && m) {
-      const j = queue.job(Number(m[1])); if (!j) return send(res, 404, { error: "no such job" });
-      const r = j.response_id ? db.prepare("select status, outcome, fetched_at, body from responses where id = ?").get(j.response_id) : null;
-      let body = null; if (r) { const t = readBody(r.body); try { body = JSON.parse(t); } catch { body = t.slice(0, 500); } }
-      return send(res, 200, { ...j, response: r ? { status: r.status, outcome: r.outcome, fetched_at: r.fetched_at, body } : null });
+      const d = queue.detail(Number(m[1]));
+      return d ? send(res, 200, d) : send(res, 404, { error: "no such job" });
     }
+    // Every stored answer after an id, whoever asked: the planner keeps its own state from these and reads no snapshot (006 slice E).
+    if (req.method === "GET" && p === "/api/answers") return send(res, 200, queue.answers(Number(url.searchParams.get("after")) || 0, Math.max(1, Math.min(Number(url.searchParams.get("limit")) || 200, 500))));
     if (req.method === "POST" && p === "/api/rate") {
       const { action, ms } = await readJson(req);
       if (action === "reset") rate.set(1_000, now); else if (action === "faster") rate.faster(now); else if (action === "slower") rate.slower(now); else if (action === "set") rate.set(Number(ms), now);

@@ -17,7 +17,10 @@ const tables = (db) => db.prepare("select name, sql from sqlite_master where typ
 
 export function build(src, dst, log = console.log) {
   if (fs.existsSync(dst)) throw new Error(`${dst} exists: refusing to overwrite`);
-  const S = new DatabaseSync(src, { readOnly: true }), D = new DatabaseSync(dst);
+  const S = new DatabaseSync(src, { readOnly: true });
+  // 006 slice E: a body the Mac let go of is ''. Deflated here it would look like an answer again, so such a file is not compacted.
+  if (S.prepare("select 1 from responses where length(body) = 0 limit 1").get()) { S.close(); throw new Error(`${src} has answers whose bodies were removed: refusing to compact it`); }
+  const D = new DatabaseSync(dst);
   for (const { sql } of tables(S)) D.exec(sql);
   for (const { name } of tables(S)) {
     const c = cols(S, name), ins = D.prepare(`insert into ${name}(${c.join(",")}) values (${c.map(() => "?").join(",")})`);

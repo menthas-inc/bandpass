@@ -29,3 +29,12 @@ test("build copies every table and trims and deflates bodies; verify passes, the
   assert.throws(() => verify(src, dst, () => {}), /calls rowid 1: ms differs/);
   assert.throws(() => build(src, dst, () => {}), /exists/);
 });
+
+test("a database whose bodies were let go (006 slice E) is refused: a removed body must never be stored again as an answer", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "compact-")), src = path.join(dir, "a.db"), dst = path.join(dir, "b.db");
+  const db = new DatabaseSync(src); new Queue(db, new RateController());
+  db.prepare("insert into responses(endpoint, key, params, fetched_at, status, ms, outcome, body) values (?,?,?,?,?,?,?,?)").run("band_details", "k", "{}", 1, 200, 5, "ok", "");
+  db.close();
+  assert.throws(() => build(src, dst, () => {}), /removed/);
+  assert.equal(fs.existsSync(dst), false);
+});

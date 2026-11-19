@@ -3,10 +3,10 @@ similar fans by what they bought, laid out by t-SNE on a low-rank embedding so c
 
 Per fan: shared (albums in common with the person), trend (how early they buy an album among its in-graph buyers,
 0 = last, 1 = first), hub (how many fans count them among their ten nearest), community (Louvain on the kNN graph).
-Reads graph/extract.py's extract (made on the host from the live crawl.db); writes data/graph/graph.json (atomically). Stays on this laptop: it holds public
+Reads graph/extract.py's extract (made from the newest dataset release); writes data/graph/graph.json (atomically). Stays on this laptop: it holds public
 profile URLs.
 
-Run: python3 ml/graph/extract.py && ml/bin/py --heavy graph/build.py   (the graph page's Rebuild button runs both)
+Run: ml/bin/py graph/extract.py && ml/bin/py --heavy graph/build.py   (the graph page's Rebuild button runs both)
 """
 import glob, json, os, sys, time
 from collections import defaultdict
