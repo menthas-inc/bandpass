@@ -277,3 +277,13 @@ test("the phone's bodies (tests/fixtures/phone-wire.json) are taken, and the ans
   assert.deepEqual(s.playlistsSync(1, { since: 0, playlists: [], tracks: [] }), fx.playlists.answer);
   assert.deepEqual(s.listensAdd(1, fx.listens.body.rows), { stored: fx.listens.body.rows.length });
 });
+
+test("021: the phone's Not for me body and a play with its list (phone-wire.json) are taken, and the answer is the one the phone reads", () => {
+  const fx = JSON.parse(fs.readFileSync(new URL("../tests/fixtures/phone-wire.json", import.meta.url), "utf8"));
+  const s = fresh(() => 1_800_000_000_000); s.addFan("a", 1);
+  s.negativesSync(1, { add: [["item", "a200"]], remove: [] });   // another device hid it; the phone's body restores it
+  assert.deepEqual(s.negativesSync(1, fx.negatives.body), fx.negatives.answer);
+  assert.deepEqual(Object.keys(fx.negatives.body).sort(), ["add", "remove", "since"]);
+  assert.deepEqual(s.listensAdd(1, fx.listensFromList.body.rows), { stored: 1 });
+  assert.equal(fx.listensFromList.body.rows[0][4], "local@1");
+});

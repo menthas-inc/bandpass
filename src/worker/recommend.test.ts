@@ -60,6 +60,17 @@ describe("RecommendHub", () => {
     hub.onFeed(port(), { type: "generate", fanId: 9, settings }); await hub.idle();
     expect(feeds.at(-1)).toEqual({ type: "generateState", state: "failed", reason: "No list yet." });
   });
+  it("021 the nightly list with an album's words reads as before: the same keys, bands and reasons, and no word of it is kept", async () => {
+    const { readFileSync } = await import("node:fs");
+    const list = (JSON.parse(readFileSync("tests/fixtures/phone-wire.json", "utf8")) as { recs: unknown }).recs;
+    hub = new RecommendHub({ store: async () => store, toOffscreen: async (m) => { off.push(m); }, broadcastFeeds: (m) => { feeds.push(m); }, now: () => NOW, budgetBytes: 10_000_000, fetchLocal: async () => list });
+    hub.onFeed(port(), { type: "generate", fanId: 9, settings: { what: "local", taste: 1, seed: "all" } }); await hub.idle();
+    expect(feeds.at(-1)).toMatchObject({ type: "generateState", state: "done" });
+    const stored = (await fakeBrowser.storage.local.get("recommend:result:9"))["recommend:result:9"] as { releases: Array<{ key: string; bandId?: number; reason?: unknown }> };
+    expect(stored.releases.map((r) => [r.key, r.bandId])).toEqual([["a100", 7], ["a101", 8], ["a102", undefined]]);
+    expect(stored.releases[0]!.reason).toEqual({ form: "local", text: "bought by fans who buy what you buy" });
+    expect(JSON.stringify(stored)).not.toMatch(/"title":"Album"|No band|"track_id"|"art_id"/);
+  });
   it("015 Local asks the laptop's service instead of the model, draws each album by its band with the service's reason, and an unreachable service fails and keeps the list", async () => {
     let answer: unknown = { served: "model", items: [{ album_id: 11, band_id: 5, score: 1.2, rank: 1, reasons: ["you own 2 from this band"] }, { album_id: 12, band_id: 6, score: 0.5, rank: 2, reasons: [] }] };
     hub = new RecommendHub({ store: async () => store, toOffscreen: async (m) => { off.push(m); }, broadcastFeeds: (m) => { feeds.push(m); }, now: () => NOW, budgetBytes: 10_000_000,
