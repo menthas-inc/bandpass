@@ -1,6 +1,10 @@
 package dev.bandpass.ui
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performTextInput
@@ -213,6 +217,24 @@ class ScreensTest {
         compose.onNodeWithText("Reading back · 3 of 45 days").assertIsDisplayed()
         compose.onNodeWithText("Stop").performClick()
         assertTrue(stopped)
+    }
+
+    @Test fun theSheetsRebuildSitsClearOfTheMiniPlayer() {
+        // The person, 2026-11-19: with a track playing, Rebuild feed sat under the player (it grew a scrubber on 2026-11-03 and
+        // the sheet still left room for the old height). Drawn as MainActivity draws them: the player floats over the page.
+        val playing = PlayerState(dev.bandpass.play.TrackRef(7, "a", 1, 1, "Open", "Tirzah"), "Playing from your feed", true, false, 1_000, 60_000, null)
+        compose.setContent {
+            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
+                val view = FeedModel.view(feedItems, emptyList(), Selection(), Facts(0, owned = setOf("a2")))
+                FeedScreen(FeedState(view, "Updated 3 min ago", Status.Ready, Selection()), heart = {}, playing = null, starting = null, onBack = {}, onRefresh = {},
+                    onSelect = {}, onRebuild = {}, onStop = {}, onOpen = {}, onPlay = {}, onLoad = {})
+                MiniPlayer(playing, heart = {}, onExpand = {}, onPlayPause = {}, modifier = androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 8.dp))
+            }
+        }
+        compose.onNodeWithContentDescription("Order: Newest first. Sort and filter").performClick()
+        val button = compose.onNodeWithText("Rebuild feed").fetchSemanticsNode().boundsInRoot
+        val bar = compose.onNodeWithContentDescription("Open the player, Open by Tirzah").fetchSemanticsNode().boundsInRoot
+        assertTrue("Rebuild feed ends at ${button.bottom}, the player's row starts at ${bar.top}", button.bottom <= bar.top)
     }
 
     @Test fun rebuildIsInTheSheet() {

@@ -345,8 +345,9 @@ private fun FeedSheet(s: FeedState, onSelect: ((Selection) -> Selection) -> Unit
             }
             Spacer(Modifier.height(16.dp))
         }
-        // Clear of the floating mini player, which sits over every page.
-        Box(pad.padding(top = 12.dp, bottom = sz("miniPlayer") + 16.dp).fillMaxWidth().defaultMinSize(minHeight = 52.dp).clip(rad("pill"))
+        // Clear of the floating mini player, which sits over every page (the person, 2026-11-19: the room left here was the
+        // player's height before it gained its scrubber, and Rebuild feed sat under it while a track played).
+        Box(pad.padding(top = 12.dp, bottom = playerRoom()).fillMaxWidth().defaultMinSize(minHeight = 52.dp).clip(rad("pill"))
             .then(if (changed) Modifier.background(Tide.accent) else Modifier.border(1.dp, Tide.outline, rad("pill")))
             .clickable(role = Role.Button, onClick = onRebuild), contentAlignment = Alignment.Center) {
             Text("Rebuild feed", style = t("body"), color = if (changed) Tide.onAccent else Tide.text)

@@ -20,6 +20,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Why:** Spec 021, the person's answers of 2026-11-19: a card on Home, the feed's row, a swipe with Undo, one Hidden line. Built from frames 01, 05 and 06 so nothing new had to be drawn.
 **Design system impact:** none to tokens or icons: `surface1`, `surface2`, `sheetFlat`, `accent`, `textMuted`, the `sheetTitle`, `secondary`, `caption` and `body` roles, the existing filters, back and close icons. Owed to Tide: a frame for the For you card and screen, and for the swipe, which is the app's first; and the confirm dialog, which wears Material's own surface and type as the playlist dialogs do. The Hidden row has no "·" before Clear: the action sits at the row's right edge. After the UX review the words under a sliding row are in the text colour and the sliding row is opaque on `baseMid`. Not yet looked at on the phone.
 
+### 2026-11-19 (night) · Android: Rebuild feed clears the mini player
+**Surface:** The Android app's Sort and filter sheet (Tide, frame 06)
+**Was:** The sheet left 76 dp under Rebuild feed, the mini player's height before it gained its scrubber (2026-11-03); with a track playing the button sat under the player and could not be pressed.
+**Is:** The sheet leaves the player's whole height, from the one number every list's bottom room already uses (`playerRoom()`: the bar, the scrubber, 24 dp).
+**Why:** The person, 2026-11-19: "the apply button is under the player and can't be accessed."
+**Design system impact:** none: the sheet's own padding; Tide's tokens are unchanged.
+
 ### 2026-11-19 (night) · An order is drawn as chosen once the grid is in it
 **Surface:** Host page (the row above a fan's collection grid)
 **Was:** Pressing Supporters, Bought by fans you follow or Your scenes on a collection not yet read lit that chip with its arrow at once, over a grid still in Bandcamp's order, beside "Your scenes needs the whole collection · Read all 4,863 to sort".

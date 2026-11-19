@@ -68,9 +68,12 @@ import java.util.Date
 
 internal val pad = Modifier.padding(horizontal = sz("screenPad"))
 
+/** The floating mini player's own height with its margin: the bar, its scrubber, and the space under and over them. One number, so a page cannot fall behind when the player grows. */
+internal fun playerRoom() = sz("miniPlayer") + sz("minTouch") + 24.dp
+
 /** Room under the floating mini player and the navigation bar, so the last row is never covered. */
 @Composable
-internal fun bottomRoom() = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + sz("miniPlayer") + sz("minTouch") + 24.dp) // the bar and its scrubber
+internal fun bottomRoom() = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + playerRoom())
 
 // ---- Home (frame 01) ----
 
