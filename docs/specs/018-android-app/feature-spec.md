@@ -184,7 +184,7 @@ There is no host page to protect: the app never changes bandcamp.com. The things
 
 ## Out of scope
 
-- Recommendations (For you): not designed for the phone yet.
+- ~~Recommendations (For you).~~ Built as spec 021 (2026-11-19), which also adds Not for me: the feed leaves out what is in it, and its filter sheet gains "Hidden N · Clear" as the last row of Filters (item 4).
 - Cart, checkout, downloads, gifting.
 - Following or unfollowing anything, fan pages, other fans' collections.
 - Sync with the desktop or any server: heard records, play counts and choices stay per device.

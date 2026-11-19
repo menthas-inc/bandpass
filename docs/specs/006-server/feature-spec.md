@@ -83,7 +83,7 @@ A comes first because it protects the one thing that cannot be made again. E com
 - **AC-28** The extension has no playlist screen. It neither reads nor writes playlists; they wait on the server for the spec that draws them.
 - **AC-29** The Not for me list syncs: entries from both sides are kept, and Clear on one device clears the others.
 - **AC-30** The listen log is sent, never fetched: each play past the seen mark, as the item key, the time, the seconds played, how it ended and the list it came from. The server keeps the plays of every device, each once, as signal for later training. A device's own log, its caps and the per-source report (012) stay as they are.
-- **AC-31** Titles, artists and playlist names travel only inside a playlist's own body. They are never in a log line, a metric or an error report, on a device or on the server (BP-6).
+- **AC-31** Titles, artists and playlist names travel only inside a playlist's own body and, for an album in a fan's own nightly list, that album's own catalogue fields (title, artist, art id, lead track id): never a fan's name, never a URL or a stream address, never anything naming whose page a field was read from, and nothing from an item marked private or hidden (amended 2026-11-19 by spec 021, the person's call). They are never in a log line, a metric or an error report, on a device or on the server (BP-6).
 
 ## E. The Mac lets go
 
@@ -98,7 +98,7 @@ A comes first because it protects the one thing that cannot be made again. E com
 
 ## Out of scope
 
-- A recommendations screen on the phone. The server serves the list; drawing it in Tide is a slice of 018.
+- ~~A recommendations screen on the phone.~~ Built as spec 021 (`docs/specs/021-phone-for-you/`), 2026-11-19.
 - Playlists in the extension (AC-28).
 - Ranking on request, Like this from the server, any model in the request path (the person chose the nightly list).
 - Settings, shortcuts and the volume. No merge rule was asked for, and the extension's keys mean nothing on the phone.
