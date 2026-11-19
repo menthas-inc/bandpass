@@ -141,6 +141,8 @@ describe("006: lists from the server", () => {
       expect(s.calls).toEqual([{ url: `${SERVER}/like`, method: "POST", auth: `Bearer ${TOKEN}`, type: "application/json", body: '{"seeds":[["a",10],["t",7]],"buyers":[5,6]}', credentials: "omit", redirect: "error", cache: "no-store" }]);
       const bare = likeServer(() => json(answer({ thin: true, known: 3, looked: 0, items: [{ type: "t", id: 4, title: "T", fans: 1, score: 2 }] })));
       expect(await bare.lists().like([["a", 10]])).toMatchObject({ ok: true, data: { thin: true, items: [{ type: "t", id: 4 }] } });   // the fields an index may not have are optional
+      const set = likeServer(() => json(answer({ looked: 0, items: [{ type: "a", id: 4, title: "T", fans: 1 }] })));
+      expect(await set.lists().like([["a", 10]])).toMatchObject({ ok: true, data: { items: [{ id: 4 }] } });                           // a set walk carries no score
     });
 
     it("an answer of another shape is no answer", async () => {
@@ -148,7 +150,7 @@ describe("006: lists from the server", () => {
       const bad: unknown[] = [
         answer({ items: Array.from({ length: 501 }, () => item) }), answer({ items: [{ ...item, id: "9" }] }), answer({ items: [{ ...item, id: 9.5 }] }), answer({ items: [{ ...item, band: -5 }] }),
         answer({ items: [{ ...item, title: "x".repeat(301) }] }), answer({ items: [{ ...item, artist: "x".repeat(301) }] }), answer({ items: [{ ...item, title: "" }] }), answer({ items: [{ ...item, type: "s" }] }),
-        answer({ version: "v1" }), answer({ version: "like@<b>" }), answer({ version: `like@${"1".repeat(13)}` }), answer({ built_at: "today" }), answer({ known: -1 }), answer({ thin: "no" }), answer({ items: "none" }),
+        answer({ version: "v1" }), answer({ version: "like@<b>" }), answer({ version: `like@${"1".repeat(13)}` }), answer({ built_at: "today" }), answer({ built_at: 1e15 }), answer({ known: -1 }), answer({ thin: "no" }), answer({ items: "none" }),
         { ...answer(), items: undefined }, [], "like", null,
       ];
       for (const b of bad) expect(await likeServer(() => json(b)).lists().like([["a", 10]]), JSON.stringify(b)?.slice(0, 90)).toEqual({ ok: false, why: "server-away" });

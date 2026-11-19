@@ -125,8 +125,10 @@ export interface LikeControlsProps {
   status?: string | null;
   /** A failure's line is drawn in ink; progress in the muted grey. */
   tone?: 'error' | null;
-  /** 020: one text button after the status ("Use this browser instead"), 44 px tall, drawn only with a status; pressing it moves focus to the rail's footer action. */
-  action?: { label: string; onPress: () => void } | null;
+  /** 020: one text button after the status ("Use this browser instead"), the kit's own Action, 44 px tall, drawn only with a status. `onPress` returns false when the press was not taken. */
+  action?: { label: string; onPress: () => boolean | void } | null;
+  /** 020: a press on `action` was taken. FilterRail sets this to move focus to its footer action, since the button leaves with its sentence. */
+  onActed?: () => void;
   /** 020: where and when the list on screen was built, under the field in the muted grey ("Last built 12 Nov", "Built here, not on the server."); text, never markup. */
   note?: string | null;
   hiddenCount?: number; onClearHidden?: () => void;

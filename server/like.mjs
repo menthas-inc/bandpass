@@ -98,8 +98,10 @@ async function walk(n, seeds, buyers, check) {
   const known = bought.size;
   // Supplied fans count only as a set of twenty or more the index holds a page for (AC-9); otherwise they are left aside.
   const supplied = known < THIN && buyers ? [...new Set(buyers)].filter((f) => q.known.get(f)) : [];
-  const set = supplied.length >= THIN;
-  const fans = set ? supplied : [...bought].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, FANS_MAX).map(([f]) => f);
+  const fans = supplied.length >= THIN ? supplied : [...bought].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, FANS_MAX).map(([f]) => f);
+  // Whoever asks chooses these fans when they supply buyers, and also when they name several seeds (the union of their
+  // buyers: one seed more can add one fan). Both answer as a set: a floor of three, and no number a fan could be subtracted out of.
+  const set = fans === supplied || own.size > 1;
   const head = { built_at: n.meta.built_at, version: n.meta.version, known, thin: known < THIN };
   if (fans.length < FLOOR) return { ...head, looked: 0, items: [] };
 
@@ -116,16 +118,20 @@ async function walk(n, seeds, buyers, check) {
     if (i + 1 < fans.length && ((i + 1) % SLICE === 0 || since >= SLICE_ROWS)) { since = 0; await turn(); check(); }
   }
   // The top 500 without sorting every album touched (hundreds of thousands for a popular seed): the 500th score first.
+  await turn(); check();
   const scores = new Float64Array(touched.length);
   touched.forEach((e, i) => { scores[i] = sum[e] = own.has(e) || (set && k[e] < SET_FLOOR) ? 0 : sum[e] * weight[e]; });
   scores.sort();
   const least = Math.max(scores[Math.max(0, scores.length - TOP)] ?? 0, Number.MIN_VALUE);
-  const items = touched.filter((e) => sum[e] >= least).sort((a, b) => sum[b] - sum[a] || a - b).slice(0, TOP).map((e) => {
+  const top = touched.filter((e) => sum[e] >= least).sort((a, b) => sum[b] - sum[a] || a - b).slice(0, TOP);
+  await turn(); check();
+  const items = top.map((e) => {
     const c = q.card.get(e);
     const item = { type: c.type, id: c.item, title: c.title };
     for (const f of ["artist", "band", "label", "art", "released"]) if (c[f] !== null) item[f] = c[f];
-    // A set walk names no count for an album: with one, two asks a fan apart would read that fan's purchases out.
-    return { ...item, fans: c.fans, score: sum[e], ...(set ? {} : { k: k[e] }) };
+    // A set walk names no count and no score for an album, only its place: from either, two asks a fan apart would
+    // read that fan's purchases out (and from the score, when they bought it).
+    return { ...item, fans: c.fans, ...(set ? {} : { score: sum[e], k: k[e] }) };
   });
   return { ...head, looked: set ? 0 : fans.length, items };
 }

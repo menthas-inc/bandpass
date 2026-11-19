@@ -248,7 +248,7 @@ export const WorkerToFeed = z.discriminatedUnion("type", [
   z.object({ type: z.literal("generateState"), state: GenerateState, progress: z.optional(z.object({ done: Id, of: Id })), /** 2026-09-15: why a build failed, a path and a code. */ reason: z.optional(z.string().check(z.maxLength(200))) }),
   z.object({ type: z.literal("forgotten"), bytes: z.number() }),
   /** 019: Find similar's own state, so the Recs tab never announces it; `refused` while a Recs Build runs. */
-  z.object({ type: z.literal("likeState"), state: z.union([GenerateState, z.literal("refused")]), reason: z.optional(z.string().check(z.maxLength(200))) }),
+  z.object({ type: z.literal("likeState"), state: z.union([GenerateState, z.literal("refused")]), reason: z.optional(z.string().check(z.maxLength(200))), /** 020: a server ask names its seed (a key, or `kind:bandId`), so only the tab that asked acts on it. */ seed: z.optional(z.string().check(z.maxLength(40))) }),
 ]);
 export type WorkerToFeed = z.infer<typeof WorkerToFeed>;
 

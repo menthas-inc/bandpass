@@ -109,6 +109,14 @@ Folded in: the catalogue fields in the answer, so a card needs no Bandcamp call 
 
 Not taken: dropping the buyers-supplied path altogether (the person chose it; it is bounded instead); a per-seed cache on the server (the sample is derived, nothing is kept).
 
+## Reviews of the build (2026-11-19, slice A)
+
+Code, security, UX and host-page reviews of the two build commits. Folded in: a list from more than one seed answers as a set (no count, no score, the floor of three), since an added seed could add exactly one fan and so read that fan's purchases out by the counts (security; AC-18's "k of n" is therefore a single release's reason only); no score on any set walk; the log line without the seed's buyer count; four walks at once at most; every state of a server ask names its seed, so another tab neither reads Bandcamp for it nor loses its own press to it (host page, UX, code); a page that chose the server is never given the browser's walk unasked (code); a refused token asks nothing of Bandcamp either (host page); the connection read before the lookup; the button's walk has no Cancel and a refused press keeps the button and focus (UX); the server's sentence never twice, one over the other (UX); "Finding similar…" not announced after "Looking it up…" (UX).
+
+**Open, for the person:** the supplied-buyers path is still an oracle in one way no patch here closes. Whoever holds a listed fan's token chooses the set: with two known buyers of an album among twenty, adding a third fan makes that album appear or not, which says whether that fan bought it (AC-9's floor of three assumed the set was not the caller's to compose). Counts and scores no longer leak; presence does. The choices: drop the supplied path (the spec's own "not taken"), a floor that grows with the set, or a far lower daily limit than 100. Until decided, the route is as AC-9 wrote it. The gate's BP-3 line below stands on the reading that only listed fans hold tokens and the rows are public collections.
+
+Deferred: one sentence when Cancel stops a wait on the server (today silent, as 019's Cancel); a truer line for an artist whose discography is empty; "Band limit reached for today" meaning two things; tolerant parsing of a single bad item (AC-13 says another shape is no answer).
+
 ## Constitution gate (2026-11-19)
 
 - **BP-1** compliant: nothing new is drawn on the host page beyond 019's tab; every failure stays in the tab and the story list returns on any tab switch (switch-off story).

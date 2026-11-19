@@ -77,6 +77,10 @@ describe("collectors store (AC-12)", () => {
     expect((await getCollectors("a40", now + 2))!.fanIds).toEqual([1, 2, 3]);
     await putCollectorsPage("a40", { fanIds: [7, 8, 9], total: 3, complete: true }, now + 3, 4);
     expect(await getCollectors("a40", now + 4)).toMatchObject({ fanIds: [7, 8, 9], bandId: 4 });
+    // What the kept entry knew of the item stays with a list that replaces it: a new release's shorter life, its band.
+    await putCollectors("a42", { fanIds: [1], total: 1, complete: true }, now, 6, now - 1_000);
+    await putCollectorsPage("a42", { fanIds: [2], total: 1, complete: true }, now + 1);
+    expect(await getCollectors("a42", now + 2)).toMatchObject({ fanIds: [2], bandId: 6, releasedAt: now - 1_000 });
     await putCollectorsPage("a41", { fanIds: [5], total: 1, complete: true }, now);
     expect((await getCollectors("a41", now + 1))!.fanIds).toEqual([5]);
   });

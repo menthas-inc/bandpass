@@ -80,10 +80,11 @@ export function likeBody(seeds: SeedId[], buyers?: number[]): string {
   if (buyers !== undefined && (buyers.length < 1 || buyers.length > MAX_LIKE_BUYERS || !buyers.every(fanOk))) throw new Error("buyers");
   return JSON.stringify({ seeds: seeds.map(([type, id]) => [type, id]), ...(buyers ? { buyers: buyers.map((b) => b) } : {}) });
 }
-/** 020: whether this build syncs as this fan, for a page to read without touching the token: the state is there exactly while a token is. */
-export async function connectedAs(fanId: number): Promise<boolean> {
+/** 020: whether this build syncs as this fan, for a page to read without touching the token: the state is there exactly while a token is.
+    `refused`: the token no longer works, so nothing is asked of the server (or of Bandcamp on its behalf) until one is pasted again. */
+export async function connectedAs(fanId: number): Promise<boolean | "refused"> {
   if (!serverOrigin()) return false;
-  try { const st = SyncStateSchema.safeParse((await browser.storage.local.get(SYNC_STATE))[SYNC_STATE]); return st.success && st.data.fanId === fanId; } catch { return false; }
+  try { const st = SyncStateSchema.safeParse((await browser.storage.local.get(SYNC_STATE))[SYNC_STATE]); return st.success && st.data.fanId === fanId ? (st.data.error === "refused" ? "refused" : true) : false; } catch { return false; }
 }
 
 const NegSchema = z.object({ seq: Count, set: z.optional(z.array(z.tuple([z.union([z.literal("item"), z.literal("fan")]), z.string().check(z.maxLength(17))])).check(z.maxLength(20_000))) });

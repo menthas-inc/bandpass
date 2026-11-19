@@ -20,6 +20,7 @@ const MAX_LIKE = 64 * 1024;
 const LIKES_A_MINUTE = 30;        // per fan (spec 020 AC-7a)
 const SUPPLIED_A_DAY = 100;       // per fan, of requests that supply buyers
 const LIKE_MS = 4_000;            // the server's own deadline, a second inside the device's five
+const LIKE_WALKS = 4;             // at once, whoever asks: each walk holds its own arrays (about 18 MB at 1.75 M entities)
 const DAY = 86_400_000;
 const MAX_UPLOAD = 8 * 1024 * 1024;
 const MAX_SYNC = 1024 * 1024;
@@ -147,6 +148,7 @@ export const ROUTES = [
     const ask = likeBody(body);
     if (!like) throw new HttpError(404, "none");
     if (asking.has(fanId)) throw new HttpError(409, "a request is already running");
+    if (asking.size >= LIKE_WALKS) throw new HttpError(503, "busy");
     if (ask.buyers) {
       // shortcut: lost on a restart; move to state.db if the daily limit is ever seen to matter.
       const day = Math.floor(now() / DAY); const had = supplied.get(fanId);
@@ -157,7 +159,8 @@ export const ROUTES = [
     asking.add(fanId);
     try {
       const out = await like.ask(ask, { deadline: Date.now() + LIKE_MS, closed: () => req.socket.destroyed });
-      note(`known=${out.known} looked=${out.looked} items=${out.items.length}`);
+      // Not the seed's buyer count: beside the index, that number names the album asked about (AC-7).
+      note(`list=${out.items.length ? 1 : 0} thin=${out.thin ? 1 : 0}`);
       return out;
     } finally { asking.delete(fanId); }
   } },

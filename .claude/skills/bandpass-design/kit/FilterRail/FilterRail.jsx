@@ -180,6 +180,8 @@ export function FilterRail({
   onOrder, onRange, onFilter, onFan, onFansAll, onFanOnly, onOther, onReset, onApply,
 }) {
   setAccent(accentProp ?? null);
+  /* 020: Like this's status button leaves with its sentence; the press hands focus here, to the footer action. */
+  const applyRef = React.useRef(null);
   const offCount = fans.filter((f) => f.on === false).length;
   const allOn = offCount === 0 && otherOn !== false;
   /* The footer is always the action; counts live in the receipt. `dirty` only emphasises it. An aria-disabled press still
@@ -198,7 +200,7 @@ export function FilterRail({
       {background ? <BackgroundRow background={background} /> : null}
       <div style={{ overflowY: 'auto', flex: '1 1 auto', minHeight: 0 }}>
         {recs ? <RecsControls {...recs} /> : null}
-        {like ? <LikeControls {...like} /> : null}
+        {like ? <LikeControls {...like} onActed={() => applyRef.current?.focus()} /> : null}
         {/* Range first (the person, 2026-10-14): how far back the feed reaches is the one choice to understand and set before
             the rest, and with Order it is what Rebuild acts on. The first heading carries no rule; Filters under it takes one. */}
         {ranges.length ? <React.Fragment>
@@ -257,7 +259,7 @@ export function FilterRail({
       ) : null}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: 11, borderTop: RULE(), flexShrink: 0 }}>
         <button type="button" onClick={onReset} style={{ ...micro, fontFamily: BP.ui, color: BP.muted, background: 'transparent', border: 0, padding: 0, cursor: 'pointer' }}>Reset</button>
-        <button type="button" data-bandpass-apply="" onClick={scanning ? onCancel : onApply} aria-live={scanning ? 'polite' : undefined} aria-disabled={applyDisabled && !scanning ? 'true' : undefined}
+        <button type="button" ref={applyRef} onClick={scanning ? onCancel : onApply} aria-live={scanning ? 'polite' : undefined} aria-disabled={applyDisabled && !scanning ? 'true' : undefined}
           style={{ ...micro, fontFamily: BP.ui, ...(dirty || scanning ? FILL() : { background: 'transparent', color: applyDisabled ? BP.muted : BP.ink, boxShadow: `inset 0 0 0 1px ${accent().hairline}` }), border: 0, padding: '6px 10px', cursor: applyDisabled && !scanning ? 'default' : 'pointer' }}>
           {label}
         </button>

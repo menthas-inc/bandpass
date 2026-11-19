@@ -771,7 +771,7 @@ describe("010: the tab", () => {
 
   describe("019 Like this", () => {
     const likeRecord = () => ({ v: 1, builtAt: NOW - 60_000, seed: { kind: "release", key: "a1", bandId: 11, title: "Untrue", artist: "Burial" }, graph: { fans: 40, items: 900 }, releases: [51, 52, 53].map((n) => ({ ...rel(n), shared: 0, reason: { form: "walk", fans: 4 } })) });
-    let likeStates: Array<(s: { type: "likeState"; state: "running" | "done" | "failed" | "cancelled" | "refused"; reason?: string }) => void>;
+    let likeStates: Array<(s: { type: "likeState"; state: "running" | "done" | "failed" | "cancelled" | "refused"; reason?: string; seed?: string }) => void>;
     const liked: unknown[] = []; const lookups: unknown[] = []; const reads: unknown[] = [];
     let lookupAnswer: unknown;
     beforeEach(async () => {
@@ -970,7 +970,7 @@ describe("010: the tab", () => {
       const seed = { kind: "release", key: "a7", bandId: 3, title: "Seven", artist: "Band" };
       const sent: Array<[number, unknown, unknown]> = []; let buyersRead: () => Promise<{ stopped: string; calls: number; keys?: string[]; buyers?: number[]; waitMs?: number }>;
       const LINK = "https://band.bandcamp.com/album/seven";
-      const state = (s: "running" | "done" | "failed" | "cancelled" | "refused", reason?: string) => { for (const cb of likeStates) cb({ type: "likeState", state: s, ...(reason ? { reason } : {}) }); };
+      const state = (s: "running" | "done" | "failed" | "cancelled" | "refused", reason?: string, of = "a7") => { for (const cb of likeStates) cb({ type: "likeState", state: s, ...(reason ? { reason } : {}), ...(of ? { seed: of } : {}) }); };
       const go = async (draft = LINK) => { slice0(handle!).like!.onDraft!(draft); slice0(handle!).onApply(); await new Promise((r) => setTimeout(r, 0)); };
       const open = async () => { handle = startRecommend(deps); await waitFor(() => expect(text()).toContain("Title 51")); };
       const pressed = async () => { await go(); await waitFor(() => expect(sent.length).toBeGreaterThan(0)); };
@@ -995,7 +995,7 @@ describe("010: the tab", () => {
       it("T12: a thin seed has its buyer list read once and the ids sent in a second ask; the return to Finding similar is not announced", async () => {
         let release: () => void = () => undefined; buyersRead = async () => { await new Promise<void>((r) => { release = r; }); return { stopped: "done", calls: 1, keys: ["a7"], buyers: [5, 6, 7] }; };
         await open();
-        state("running", "thin");                                                         // another tab's press: nothing of it is read here
+        state("running", "thin", "a9");                                                   // another tab's press: nothing of it is read here
         expect(reads).toEqual([]); expect(sent).toEqual([]);
         await pressed(); state("running"); state("running", "thin");
         await waitFor(() => expect(reads).toEqual([[seed, "keys"], [seed, "buyers"]]));
@@ -1004,8 +1004,8 @@ describe("010: the tab", () => {
         await waitFor(() => expect(sent.length).toBe(2));
         expect(sent[1]).toEqual([9, seed, { seeds: ["a7"], buyers: [5, 6, 7] }]);
         expect(slice0(handle!).like!.status).toBe("Finding similar…");
-        expect(announced.filter((a) => a === "Finding similar…").length).toBe(1);        // the first line and the last, not the way back
-        expect(announced).toContain("This one is new to Bandpass. Reading who bought it…");
+        expect(announced.filter((a) => a === "Finding similar…")).toEqual([]);            // the first line and the last, never the way to or back from this one
+        expect(announced[0]).toBe("Looking it up…"); expect(announced).toContain("This one is new to Bandpass. Reading who bought it…");
         // Still thin after the read: 019's sentence, and the list that was there stays.
         state("failed", "empty");
         expect(slice0(handle!).like!.status).toBe("Not enough fans who bought this are in Bandpass's data yet.");
@@ -1021,9 +1021,46 @@ describe("010: the tab", () => {
           await waitFor(() => expect(sent.length).toBe(2));
           expect(sent[1]).toEqual([9, seed, { seeds: ["a7"], buyers: [] }]);
           expect(slice0(handle!).like!.status).toBe(line);
+          announced.length = 0;
           state("failed", "empty");
-          expect(slice0(handle!).like!.status).toBe(line);
+          expect(slice0(handle!).like!.status).toBe(line); expect(slice0(handle!).like!.tone).toBe("error");
+          expect(announced).toEqual([]);                                                  // said once, at the read; not again as the last line
         }
+      });
+
+      it("host-page review: another tab's ask is not this tab's. Its thin reads nothing here, its failure and its list leave this press running", async () => {
+        await open(); await pressed(); state("running");
+        state("running", "thin", "a9");
+        await new Promise((r) => setTimeout(r, 10));
+        expect(reads).toEqual([[seed, "keys"]]); expect(sent.length).toBe(1);             // no buyer list read for a seed the server did not call thin
+        state("failed", "server-away", "a9");
+        expect(slice0(handle!).like!.status).toBe("Finding similar…"); expect(slice0(handle!).like!.action ?? null).toBeNull();
+        expect(slice0(handle!).scanning).toEqual({ label: "Finding similar", done: 0, of: 1 });
+        state("done", undefined, "a9");
+        expect(slice0(handle!).scanning).toEqual({ label: "Finding similar", done: 0, of: 1 });
+        expect(announced).not.toContain("Found similar music");
+        state("running", "thin");                                                        // this tab's own
+        await waitFor(() => expect(sent.length).toBe(2));
+        // A tab with no press of its own shows nothing of another tab's failure.
+        state("failed", "empty"); state("failed", "too-many", "a9");
+        expect(slice0(handle!).like!.status).toBe("Not enough fans who bought this are in Bandpass's data yet.");
+      });
+
+      it("host-page review: a refused token asks nothing, of Bandcamp or the server, and still offers the browser; the build guard reads the connection before the lookup", async () => {
+        await open();
+        deps.like!.connected = async () => "refused" as const;
+        await go();
+        await waitFor(() => expect(slice0(handle!).like!.status).toBe("This device is no longer connected. Check Sync on the options page."));
+        expect(reads).toEqual([]); expect(sent).toEqual([]); expect(slice0(handle!).like!.action?.label).toBe("Use this browser instead");
+        slice0(handle!).like!.action!.onPress();
+        expect(sent).toEqual([[9, seed, { source: "browser" }]]);
+        state("failed", "empty", "");
+        // Connected at load, disconnected since, a Recs build running: refused before a single search call.
+        deps.like!.connected = async () => false; lookups.length = 0;
+        for (const cb of states) cb({ type: "generateState", state: "running" });
+        slice0(handle!).like!.onDraft!(LINK); slice0(handle!).onApply();
+        await waitFor(() => expect(slice0(handle!).like!.status).toBe("A Recs build is running."));
+        expect(lookups).toEqual([]);
       });
 
       it("a seed with nothing to ask by says why and sends nothing", async () => {
@@ -1056,19 +1093,28 @@ describe("010: the tab", () => {
       it("T13: the button runs the browser's own walk for the same seed with no read, replaces the sentence, and is gone", async () => {
         await open(); await pressed(); state("failed", "server-away");
         reads.length = 0; sent.length = 0;
-        slice0(handle!).like!.action!.onPress();
+        expect(slice0(handle!).like!.action!.onPress()).toBe(true);
         expect(sent).toEqual([[9, seed, { source: "browser" }]]); expect(reads).toEqual([]);
         expect(slice0(handle!).like!.status).toBe("Using this browser's own data."); expect(slice0(handle!).like!.tone ?? null).toBeNull();
         expect(slice0(handle!).like!.action ?? null).toBeNull();
-        state("running");
+        state("running", undefined, "");                                                  // the browser's walk names no seed, as 019's
         expect(slice0(handle!).like!.status).toBe("Using this browser's own data.");
-        state("failed", "empty");
+        // AC-14: no Cancel for this walk: the footer stays Find similar under the focus the press handed it.
+        expect(slice0(handle!).scanning).toBeUndefined(); expect(buttons(/^cancel$/i)).toEqual([]);
+        state("failed", "empty", "");
         expect(slice0(handle!).like!.status).toBe("Not enough fans who bought this are in Bandpass's data yet.");
-        // Under a Recs build the button says 019's refusal and sends nothing.
+        // Under a Recs build the button says 019's refusal, sends nothing, and stays (the press was not taken).
         await pressed(); state("failed", "no-data"); sent.length = 0;
         for (const cb of states) cb({ type: "generateState", state: "running" });
-        slice0(handle!).like!.action!.onPress();
-        expect(sent).toEqual([]); expect(slice0(handle!).like!.status).toBe("A Recs build is running.");
+        expect(slice0(handle!).like!.action!.onPress()).toBe(false);
+        expect(sent).toEqual([]); expect(slice0(handle!).like!.status).toBe("A Recs build is running."); expect(slice0(handle!).like!.action).toBeTruthy();
+        // The offer is for the seed that was refused: a new draft, or a press that goes nowhere, withdraws it.
+        slice0(handle!).like!.onDraft!("not a link");
+        expect(slice0(handle!).like!.action ?? null).toBeNull();
+        for (const cb of states) cb({ type: "generateState", state: "done" });
+        await pressed(); state("failed", "too-many"); expect(slice0(handle!).like!.action).toBeTruthy();
+        await go("https://bandcamp.com/somefan");
+        expect(slice0(handle!).like!.status).toBe("Paste a link to an album, a track, an artist or a label."); expect(slice0(handle!).like!.action ?? null).toBeNull();
       });
 
       it("T13: an answer that never comes ends on the server's sentence, by the page's own clock", async () => {
@@ -1093,6 +1139,14 @@ describe("010: the tab", () => {
         expect(slice0(handle!).applyDisabled).toBe(false);
         generated.length = 0; slice0(handle!).onApply();
         expect(generated.length).toBe(1);
+        // And while the link is still being looked up (UX review).
+        state("failed", "too-many"); for (const cb of states) cb({ type: "generateState", state: "done" });
+        let found: (v: unknown) => void = () => undefined; deps.like!.lookup = () => new Promise((r) => { found = r; }) as never;
+        slice0(handle!).tabs!.onSwitch("like"); slice0(handle!).like!.onDraft!(LINK); slice0(handle!).onApply();
+        await waitFor(() => expect(slice0(handle!).like!.status).toBe("Looking it up…"));
+        slice0(handle!).tabs!.onSwitch("recs");
+        expect(slice0(handle!).applyDisabled).toBe(false);
+        found({ ok: true, value: null });
       });
 
       it("AC-17: a tab opened by More like this opens on Finding similar… in the column, and a first press shows the status there", async () => {
@@ -1102,9 +1156,10 @@ describe("010: the tab", () => {
           handle = startRecommend(deps);
           await waitFor(() => expect(sent.length).toBe(1));
           expect(text()).toContain("Finding similar…"); expect(text()).not.toContain("Paste a link to find music like it."); expect(text()).not.toContain("Looking it up");
-          state("running", "thin");
+          expect(announced.filter((a) => a === "Finding similar…").length).toBe(1);      // a seed already known: this is the press's first line
+          state("running", "thin", "t8");
           await waitFor(() => expect(sent.length).toBe(2));
-          state("failed", "server-away");
+          state("failed", "server-away", "t8");
           expect(text()).toContain("Paste a link to find music like it.");               // the press is over: the column is the empty state again, the sentence is in the rail
         } finally { history.replaceState(null, "", "/fan/feed"); }
       });
@@ -1130,7 +1185,10 @@ describe("010: the tab", () => {
           await open();
           expect(slice0(handle!).like!.note).toBe("Last built 4 Sep");
           await pressed(); state("failed", "server-away");
-          expect(slice0(handle!).like!.note).toBe("Last built 4 Sep, the server did not answer");
+          // Never the same sentence twice, one over the other: while the status line says it, the note does not.
+          expect(slice0(handle!).like!.status).toBe("The server did not answer."); expect(slice0(handle!).like!.note).toBe("Last built 4 Sep");
+          slice0(handle!).like!.onDraft!(`${LINK}/`);
+          expect(slice0(handle!).like!.status ?? null).toBeNull(); expect(slice0(handle!).like!.note).toBe("Last built 4 Sep, the server did not answer");
           await pressed(); state("failed", "too-many");
           expect(slice0(handle!).like!.note).toBe("Last built 4 Sep");
         });

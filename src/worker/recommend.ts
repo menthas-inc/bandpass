@@ -235,7 +235,8 @@ export class RecommendHub {
   /** 019: Find similar. The tab resolved the link and read what it needed; the snapshot is the Build's, unchanged (the tech-lead review). */
   private async like(m: Extract<FeedToWorker, { type: "like" }>): Promise<void> {
     // 020 AC-12: the server's list for a connected fan, and nothing of 019's then (no model, no pending build, AC-19).
-    if (m.source !== "browser" && this.d.likeServer && m.seeds?.length && (await this.likeFromServer(m, this.d.likeServer))) return;
+    // A page that sent keys chose the server: it gets the server's list or a reason, never the browser's walk in its place (AC-14).
+    if (m.source !== "browser" && m.seeds?.length) return this.likeFromServer(m);
     const { fanId, like } = m;
     if (this.pending?.kind === "generate") { this.d.broadcastFeeds({ type: "likeState", state: "refused", reason: "build-running" }); return; }
     const snapshot = await this.snapshot(fanId);
@@ -258,39 +259,41 @@ export class RecommendHub {
     await this.keepLike(p.fanId, { v: 1 as const, builtAt: this.d.now(), seed: p.like, ...(p.source ? { source: p.source } : {}), graph, releases });
   }
   /** The kept record, one per seed, newest first: the same for the browser's list and the server's (020). */
-  private async keepLike(fanId: number, record: LikeRecord): Promise<void> {
+  private async keepLike(fanId: number, record: LikeRecord, seed?: string): Promise<void> {
     try { await browser.storage.local.set({ [LIKE(fanId)]: [record, ...(await readLikes(fanId)).filter((r) => seedId(r.seed) !== seedId(record.seed))].slice(0, LIKE_LISTS) }); } catch (e) { debug(`like write failed: ${(e as Error).name}`); }
-    this.d.broadcastFeeds({ type: "likeState", state: "done" });
+    this.d.broadcastFeeds({ type: "likeState", state: "done", ...(seed !== undefined ? { seed } : {}) });
   }
   /** 020: a thin first answer, held until the page has read the buyer list and asks again (AC-9). Memory only (BP-8): lost with the worker, and the page's own timer then says the server did not answer. */
   private held: { fanId: number; seed: string; answer: LikeAnswer } | null = null;
   /**
-   * 020: the server's list. False when the sync is not connected as this fan: 019's walk then runs as it is. Every failure is a
-   * code for the page's own sentences (AC-14), never the server's words. A `like` carrying `buyers` is the second and last ask of
-   * a thin seed: its list, or the first answer's when it has none, did not come, or the buyer list could not be read.
+   * 020: the server's list. Every state names the seed, so only the tab that asked acts on it, and every failure is a code for the
+   * page's own sentences (AC-14), never the server's words. A `like` carrying `buyers` is the second and last ask of a thin
+   * seed: its list, or the first answer's when it has none, did not come, or the buyer list could not be read.
    */
-  private async likeFromServer(m: Extract<FeedToWorker, { type: "like" }>, ask: NonNullable<HubDeps["likeServer"]>): Promise<boolean> {
-    const say = (state: "running" | "done" | "failed", reason?: string) => this.d.broadcastFeeds({ type: "likeState", state, ...(reason ? { reason } : {}) });
+  private async likeFromServer(m: Extract<FeedToWorker, { type: "like" }>): Promise<void> {
     const id = seedId(m.like);
-    const held = this.held?.fanId === m.fanId && this.held.seed === id ? this.held.answer : null;
-    this.held = null;
+    const say = (state: "running" | "done" | "failed", reason?: string) => this.d.broadcastFeeds({ type: "likeState", state, ...(reason ? { reason } : {}), seed: id });
+    // One answer is held at a time; another seed's ask neither takes it nor drops it.
+    const mine = this.held?.fanId === m.fanId && this.held.seed === id;
+    const held = mine ? this.held!.answer : null; if (mine) this.held = null;
     const last = m.buyers !== undefined; const buyers = (m.buyers ?? []).filter((b) => b > 0).slice(0, MAX_LIKE_BUYERS);
-    let answer = held;
-    if (!(last && !buyers.length && held)) {
+    let answer: LikeAnswer;
+    if (last && !buyers.length && held) answer = held;
+    else {
       say("running");
-      const r = await ask(m.fanId, m.seeds!.map((k): SeedId => [k[0] as "a" | "t", Number(k.slice(1))]), buyers.length ? buyers : undefined);
-      if (r === null) return false;
-      if (r.ok) { if (r.data.items.length || !held) answer = r.data; }
-      else if (!held?.items.length) { say("failed", r.why); return true; }
+      // The sync gone since the page looked (a disconnect), or a build with no server: said, not walked around.
+      const r = this.d.likeServer ? await this.d.likeServer(m.fanId, m.seeds!.map((k): SeedId => [k[0] as "a" | "t", Number(k.slice(1))]), buyers.length ? buyers : undefined) : null;
+      if (r === null) { say("failed", "not-connected"); return; }
+      if (r.ok && (r.data.items.length || !held)) answer = r.data;
+      else if (held && (r.ok || held.items.length)) answer = held;
+      else { say("failed", r.ok ? "empty" : r.why); return; }
     }
-    if (!answer) return false;
-    if (answer.thin && !last) { this.held = { fanId: m.fanId, seed: id, answer }; say("running", "thin"); return true; }
-    if (!answer.items.length) { say("failed", "empty"); return true; }
+    if (answer.thin && !last) { this.held = { fanId: m.fanId, seed: id, answer }; say("running", "thin"); return; }
+    if (!answer.items.length) { say("failed", "empty"); return; }
     const releases = await this.cut(m.fanId, m.like, answer);
     // AC-11: nothing left once the person's own and hidden are out: said, and the previous list stays.
-    if (!releases.length) { say("failed", "all-yours"); return true; }
-    await this.keepLike(m.fanId, { v: 1 as const, builtAt: this.d.now(), seed: m.like, source: "server", nightAt: answer.built_at * 1000, ...(ORIGIN.test(answer.version) ? { version: answer.version } : {}), graph: { fans: answer.looked, items: releases.length }, releases });
-    return true;
+    if (!releases.length) { say("failed", "all-yours"); return; }
+    await this.keepLike(m.fanId, { v: 1 as const, builtAt: this.d.now(), seed: m.like, source: "server", nightAt: answer.built_at * 1000, ...(ORIGIN.test(answer.version) ? { version: answer.version } : {}), graph: { fans: answer.looked, items: releases.length }, releases }, id);
   }
   /** 020 AC-11, in this order: the seed's own band or label out (AC-8); what the person owns and hid out; three a band and three a label a page; 200 kept. Each entry's card fields are the answer's own: no store read. */
   private async cut(fanId: number, like: LikeSeed, a: LikeAnswer): Promise<LikeRecord["releases"]> {
@@ -298,9 +301,10 @@ export class RecommendHub {
     const out = new Set([...(c?.owned ?? []), ...(await this.negatives(fanId)).items]);
     const own = (i: LikeAnswer["items"][number]) => (like.kind === "band" ? i.band === like.bandId : like.kind === "label" ? i.label === like.bandId || i.band === like.bandId : false);
     // A release with no band cannot be asked of Bandcamp, so its card could neither load nor play: left out.
-    const kept = a.items.filter((i) => i.band && !own(i) && !out.has(`${i.type}${i.id}`)).map((i) => ({ score: i.score, band: i.band!, label: i.label ?? 0, i })).sort((x, y) => y.score - x.score);
-    return variety(kept, LIKE_KEPT).map(({ i }) => ({
-      key: `${i.type}${i.id}`, score: i.score, neighbours: i.k ?? 0, shared: 0, bandId: i.band!, reason: i.k ? { form: "bought" as const, fans: i.k, of: a.looked } : { form: "bought" as const },
+    // A set walk carries no scores, only an order: each item's place stands in for one.
+    const kept = a.items.map((i, rank) => ({ score: i.score ?? 1 / (rank + 1), band: i.band ?? 0, label: i.label ?? 0, i })).filter(({ i }) => i.band && !own(i) && !out.has(`${i.type}${i.id}`)).sort((x, y) => y.score - x.score);
+    return variety(kept, LIKE_KEPT).map(({ i, score }) => ({
+      key: `${i.type}${i.id}`, score, neighbours: i.k ?? 0, shared: 0, bandId: i.band!, reason: i.k ? { form: "bought" as const, fans: i.k, of: a.looked } : { form: "bought" as const },
       item: { type: i.type, id: i.id, bandId: i.band!, artId: i.art ?? 0, title: i.title.slice(0, 200), artist: (i.artist ?? "").slice(0, 200), supporters: i.fans, ...(i.released !== undefined ? { releasedAt: i.released * 1000 } : {}) },
     }));
   }

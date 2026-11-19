@@ -12,8 +12,8 @@ const Whole = z.number().check(z.int(), z.minimum(0)); const Pos = z.number().ch
 const Text = z.string().check(z.maxLength(300));
 /** The server's answer, checked before any of it is used (020 AC-13). `k` is absent on a list walked from supplied buyers. */
 const LikeAnswerSchema = z.object({
-  built_at: Whole, version: z.string().check(z.regex(/^like@[0-9.]{1,12}$/)), known: Whole, looked: Whole, thin: z.boolean(),
-  items: z.array(z.object({ type: z.union([z.literal("a"), z.literal("t")]), id: Pos, title: Text.check(z.minLength(1)), artist: z.optional(Text), band: z.optional(Pos), label: z.optional(Pos), art: z.optional(Pos), released: z.optional(z.number().check(z.int())), fans: Whole, score: z.number(), k: z.optional(Pos) })).check(z.maxLength(500)),
+  built_at: Whole.check(z.maximum(4_102_444_800)), version: z.string().check(z.regex(/^like@[0-9.]{1,12}$/)), known: Whole, looked: Whole, thin: z.boolean(),
+  items: z.array(z.object({ type: z.union([z.literal("a"), z.literal("t")]), id: Pos, title: Text.check(z.minLength(1)), artist: z.optional(Text), band: z.optional(Pos), label: z.optional(Pos), art: z.optional(Pos), released: z.optional(z.number().check(z.int())), fans: Whole, /** Absent, with `k`, on a set walk. */ score: z.optional(z.number()), k: z.optional(Pos) })).check(z.maxLength(500)),
 });
 export type LikeAnswer = z.infer<typeof LikeAnswerSchema>;
 export type Liked = { ok: true; data: LikeAnswer } | { ok: false; why: LikeWhy };
@@ -26,8 +26,6 @@ export class LocalNote extends Error {}
 
 const STORE = "lists";
 const MAX_CHARS = 32 * 1024 * 1024;
-const DAY_MS = 86_400_000;
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 interface Kept { etag: string; text: string }
 const req = <T>(r: IDBRequest<T>): Promise<T> => new Promise((resolve, reject) => { r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); });
 function open(): Promise<IDBDatabase> {
@@ -52,6 +50,8 @@ export class ServerLists {
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: likeBody(seeds, buyers) });
       if (r.status !== 200) return { ok: false, why: LIKE_STATUS[r.status] ?? "server-away" };
       const p = LikeAnswerSchema.safeParse(await r.json());
+      // A list of another shape is no answer; the line that says so holds a count, never an id or a word of it (BP-6).
+      if (!p.success && import.meta.env.DEV) console.debug(`[bandpass] like: the server's answer was refused, ${p.error.issues.length} issues`);
       return p.success ? { ok: true, data: p.data } : { ok: false, why: "server-away" };
     } catch { return { ok: false, why: "server-away" }; }
   }
@@ -138,20 +138,4 @@ export function clearLists(): Promise<void> {
   return new Promise((resolve) => { try { const r = indexedDB.deleteDatabase("bandpass-server"); r.onsuccess = () => resolve(); r.onerror = () => resolve(); r.onblocked = () => resolve(); } catch { resolve(); } });
 }
 
-/**
- * AC-24, for the rail's build line. The server's list says where and when it was built ("Built on the server, 19 Nov":
- * the live pass of 2026-11-19 read "Built just now", the time of the fetch, and could not tell the server from the browser);
- * "Last built 12 Nov" when it is over three days old; that, and why, when it is a kept copy. The laptop's own list (no
- * server) says nothing while fresh, as before.
- */
-export function listNote(raw: unknown, now: number): string | null {
-  const o = raw as { built_at?: unknown; from_cache?: unknown; from_server?: unknown } | null;
-  const at = o && typeof o.built_at === "number" && o.built_at > 0 ? o.built_at : null;
-  const kept = Boolean(o && o.from_cache === true);
-  if (at === null) return kept ? "The server did not answer" : null;
-  const d = new Date(at);   // the person's own day; month names fixed here, since the platform's short names vary ("Sept")
-  const said = `Last built ${d.getDate()} ${MONTHS[d.getMonth()]}`;
-  if (kept) return `${said}, the server did not answer`;
-  if (now - at > 3 * DAY_MS) return said;
-  return o?.from_server === true ? `Built on the server, ${d.getDate()} ${MONTHS[d.getMonth()]}` : null;
-}
+export { listNote } from "./note";

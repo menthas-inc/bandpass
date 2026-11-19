@@ -64,7 +64,8 @@ export async function putCollectors(key: string, value: Collectors, now = Date.n
 /** 020: a first-page read (the pass, Like this) never replaces a longer list already kept; the longer one stays as it is. */
 export async function putCollectorsPage(key: string, value: Collectors, now = Date.now(), bandId?: number): Promise<void> {
   const kept = await getCollectors(key, now);
-  if (!kept || kept.fanIds.length <= value.fanIds.length) await putCollectors(key, value, now, bandId);
+  // What the kept entry knew of the item (its band, a new release's shorter life) stays with the list that replaces it.
+  if (!kept || kept.fanIds.length <= value.fanIds.length) await putCollectors(key, value, now, bandId ?? kept?.bandId, kept?.releasedAt);
 }
 
 /** A track's buyers are its own list plus its album's, since Bandcamp keeps them apart. `known` is true once the item's own list is stored. */

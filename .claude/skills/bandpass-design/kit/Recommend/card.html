@@ -112,8 +112,8 @@ body{margin:0;font-family:Inter,"Helvetica Neue",Helvetica,Arial,sans-serif;back
 <div>
   <div class="cap">Bandpass · LikeControls, the Like this tab's field (019, deep blue)</div>
   <div id="like" style="width:274px"></div>
-  <div class="cap" style="margin-top:14px">020: the server did not answer, over a list three days old</div>
-  <div id="like-away" style="width:274px"></div>
+  <div class="cap" style="margin-top:14px">020: the server did not answer, over an older list, at the rail's narrow width</div>
+  <div id="like-away" style="width:216px"></div>
 </div>
 </div>
 <div class="note">The card on the right is laid out from the host's measurements, <b style="color:#2C2C2A;font-weight:500">HOST</b> in <code>theme.js</code>: the 50&nbsp;px sidebar with the mark in the avatar's 42&nbsp;px box, the 595&nbsp;px white card with the host's tail, the 14&nbsp;px story line with the actor in 700 and the 11&nbsp;px stamp floated right, the 300&nbsp;px art with the 50&nbsp;px play control 8&nbsp;px in from its corner, the item title in 700&nbsp;12/14 and the artist in 400&nbsp;12/14 under it, "supported by" 30&nbsp;px to the right holding our reason and the count in the deets type, the actions row with the host's dot between buy now (14&nbsp;px, 700, the host's blue, through our cart callback), the wishlist control and Not for me, the track list under the art once the release lands, and the 35&nbsp;px footer in the host's grey with our line where the tags sit.<br><br>The only visible differences: the 1&nbsp;px moss edge around the card and the 3&nbsp;px moss left edge (the accent, from <code>accent()</code>), the mark in ochre where the avatar sits, and our copy. Play on the playing card reads Pause and pauses. The person card keeps the same frame with the slug as the actor and Play, Follow and Not for me.</div>
@@ -148,7 +148,7 @@ function Like() {
 if (NS.LikeControls) ReactDOM.createRoot(document.getElementById('like')).render(h(Like));
 function LikeAway() {
   const [used, setUsed] = React.useState(false);
-  return h(NS.LikeControls, { draft: 'https://burial.bandcamp.com/album/untrue', note: used ? 'Built here, not on the server.' : 'Last built 12 Nov, the server did not answer',
+  return h(NS.LikeControls, { draft: 'https://burial.bandcamp.com/album/untrue', note: used ? 'Built here, not on the server.' : 'Last built 12 Nov',
     status: used ? "Using this browser's own data." : 'The server did not answer.', tone: used ? null : 'error', action: used ? null : { label: 'Use this browser instead', onPress: () => setUsed(true) } });
 }
 if (NS.LikeControls) ReactDOM.createRoot(document.getElementById('like-away')).render(h(LikeAway));

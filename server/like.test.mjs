@@ -71,6 +71,18 @@ test("the seed's own entities are never in the list, an untitled one neither, an
   assert.deepEqual({ ...back.items.find((i) => i.id === 10), score: 0, k: 0 }, { type: "a", id: 10, title: "T1", artist: "Seed artist", band: 5, label: 3, art: 77, released: 1_790_000_000, fans: 5, score: 0, k: 0 });
 });
 
+test("security review: more than one seed answers only as a set, so no fan can be read out by adding a seed: no count, no score, a floor of three", async (t) => {
+  const { like } = small(t);
+  const one = await like.ask({ seeds: [["a", 10]] });
+  const two = await like.ask({ seeds: [["a", 10], ["a", 100]] });      // seed 10's five buyers and seed 100's four
+  assert.deepEqual({ known: two.known, looked: two.looked, thin: two.thin }, { known: 9, looked: 0, thin: true });
+  for (const i of two.items) { assert.ok(!("k" in i), "a count on a list of several seeds"); assert.ok(!("score" in i), "a score on a list of several seeds"); }
+  assert.ok(ids(two).includes(20) && !ids(two).includes(30));         // six of the nine bought album 2; two bought album 3
+  assert.ok(ids(one).includes(30) && "k" in one.items[0] && "score" in one.items[0]);
+  // An album and its own track are one seed, and answer as one.
+  assert.deepEqual(await like.ask({ seeds: [["a", 10], ["t", 7]] }), one);
+});
+
 test("a track seed counts as its album, and a track the index knows no album for walks as itself", async (t) => {
   const { like } = small(t);
   assert.deepEqual(await like.ask({ seeds: [["t", 7]] }), await like.ask({ seeds: [["a", 10]] }));
@@ -153,11 +165,11 @@ test("with twenty supplied fans known, the list is theirs as a set: no count, an
   const a = await like.ask({ seeds: [["a", 10]], buyers: SUPPLIED });
   assert.deepEqual({ known: a.known, looked: a.looked, thin: a.thin }, { known: 3, looked: 0, thin: true });
   assert.deepEqual(ids(a).sort(), [20, 40, 50]);              // X, Z and the seven's; not Y, which two bought
-  for (const i of a.items) assert.ok(!("k" in i), "a supplied walk carries no per-album count");
-  // One supplied fan more or less cannot be read out of any count: only the scores move.
+  for (const i of a.items) { assert.ok(!("k" in i), "a supplied walk carries no per-album count"); assert.ok(!("score" in i), "nor a score: a fan's own share could be subtracted out of it"); }
+  // One supplied fan more or less cannot be read out of any number in the answer: only the order may move.
   const less = await like.ask({ seeds: [["a", 10]], buyers: SUPPLIED.filter((f) => f !== 32 && f !== 900) });
-  const counts = (x) => ({ ...x, items: x.items.map((i) => ({ ...i, score: 0 })).sort((p, q) => p.id - q.id) });
-  assert.deepEqual(counts(less), counts(a));
+  const byId = (x) => ({ ...x, items: [...x.items].sort((p, q) => p.id - q.id) });
+  assert.deepEqual(byId(less), byId(a));
 });
 
 test("with fewer than twenty supplied fans known, the answer is exactly the one given without them", async (t) => {
@@ -200,7 +212,8 @@ test("POST /like answers a fan's token and nobody else; its log line holds count
   assert.equal(r.status, 200);
   const body = await r.json();
   assert.deepEqual(Object.keys(body).sort(), ["built_at", "items", "known", "looked", "thin", "version"]);
-  assert.match(lines.at(-1), new RegExp(`^POST /like 200 \\d+ms fan=42 known=5 looked=5 items=${body.items.length}$`));
+  // Not how many buyers the seed has: with the index beside it, that number names the album (security review).
+  assert.match(lines.at(-1), /^POST \/like 200 \d+ms fan=42 list=1 thin=1$/);
 });
 
 test("a body outside the limits is refused whole, the field named and no value echoed", async (t) => {
@@ -216,7 +229,7 @@ test("a body outside the limits is refused whole, the field named and no value e
 });
 
 test("one request in flight a fan; other fans and the health check are answered while a walk runs", async (t) => {
-  const waiting = []; let hold = true; const none = { known: 0, looked: 0, items: [] };
+  const waiting = []; let hold = true; const none = { known: 0, looked: 0, thin: true, items: [] };
   const like = { ask: () => (hold ? new Promise((resolve) => waiting.push(resolve)) : Promise.resolve(none)) };
   const { post, call, state } = await serve(t, { like }); const a = state.addFan("a", 42); const b = state.addFan("b", 43);
   const first = post({ seeds: [["a", 10]] }, a);
@@ -230,6 +243,14 @@ test("one request in flight a fan; other fans and the health check are answered 
   hold = false; for (const done of waiting) done(none);
   assert.equal((await first).status, 200); assert.equal((await other).status, 200);
   assert.equal((await post({ seeds: [["a", 10]] }, a)).status, 200);          // free again once it answered
+  // Four walks at once at most, whoever asks: each holds its own arrays (security review).
+  hold = true; waiting.length = 0;
+  const fans = [a, b, state.addFan("c", 44), state.addFan("d", 45)]; const walks = fans.map((f) => post({ seeds: [["a", 10]] }, f));
+  while (waiting.length < 4) await new Promise((r) => setTimeout(r, 5));
+  const fifth = await post({ seeds: [["a", 10]] }, state.addFan("e", 46));
+  assert.equal(fifth.status, 503);
+  hold = false; for (const done of waiting) done(none);
+  for (const w of walks) assert.equal((await w).status, 200);
 });
 
 test("thirty a minute per fan, and a hundred a day with supplied buyers", async (t) => {

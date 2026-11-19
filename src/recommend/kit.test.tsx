@@ -459,8 +459,11 @@ describe("019 Like this: the third tab, the deep-blue accent, the field", () => 
     expect(sentence.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(button.style.minHeight).toBe("44px");
     expect(rgba(screen.getByText("Last built 12 Nov").style.color)).toBe(rgba(BP.muted));
+    // A press that was not taken (a Recs build is running) leaves focus on the button, which stays.
+    onPress.mockReturnValueOnce(false); button.focus(); fireEvent.click(button);
+    expect(document.activeElement).toBe(button);
     fireEvent.click(button);
-    expect(onPress).toHaveBeenCalledTimes(1);
+    expect(onPress).toHaveBeenCalledTimes(2);
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Find similar" }));
     // With no action and no note, neither is drawn.
     rerender(<FilterRail filters={[]} tabs={{ active: "like", like: true, onSwitch: () => undefined }} like={{ draft: "", status: "Using this browser's own data." }} applyLabel="Find similar" accent={LIKE} />);
