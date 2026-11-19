@@ -4,7 +4,7 @@ Newest first. One block per `/usability-test` run.
 
 ## Pending
 
-- 020 Like this on the server (2026-11-19): S3 (the server away, "Use this browser instead"), S4 (Disconnect in the Sync section, then Recommendations off from the popup) and S5 (heart, open on Bandcamp, Not for me on a server-drawn card) by hand: the driver cannot open the options page or the popup, and does not press hearts unasked. Also: the new story line ("Fans of Untrue also bought this.") and the look-up going ahead of the queue, both changed after run 1 and not yet seen live; whether the job row under the tabs ("Fetching buyer lists and details · n of 118") reads as the list still being built.
+- 020 Like this on the server (2026-11-19): S3 (the server away, "Use this browser instead"), S4 (Disconnect in the Sync section, then Recommendations off from the popup) and S5 (heart, open on Bandcamp, Not for me on a server-drawn card) by hand: the driver cannot open the options page or the popup, and does not press hearts unasked. Also: whether the job row under the tabs ("Fetching buyer lists and details · n of 118") reads as the list still being built.
 - 021 For you and Not for me on the phone (2026-11-19): S1 to S4 of `021-phone-for-you.md`, all of them. They need the server's first night with the words: until then the phone has no row to play, filter or swipe. First to watch: the swipe beside the system's back gesture and against the scroll, and whether Undo is seen in time.
 - 019 Like this (2026-11-10): S5 by hand (Recommendations off from the popup, then on: no tabs, the story list as without Bandpass, the last Like list back); the 216 px rail (three tabs on one line, the field at width); the follow leg of S4; again after the fixes: no Unheard only on the tab, the page's progress and Cancel during a first search, story cards' whole track lists (Recs, Like this, the feed's stories) and the wheel scrolling the page over them.
 - 013 by hand (2026-10-15): S4, Bandpass off and on from the popup on a fan page with Bandpass's grid up (BP-1, AC-20); S2 and S5 again with a visible tab (a fresh read's pace, "Reading k of n" climbing, the swap once it lands, the return visit); the keyboard path through the row now that the shortcuts leave a focused control its keys.
@@ -27,6 +27,8 @@ Newest first. One block per `/usability-test` run.
 **S3, S4, S5: not run** (see Pending).
 
 Watch: the link's look-up waits its turn behind the fifty cards' details when a list has just been drawn, which is where S2's first seconds went; a press could go ahead of them, as a play press does. The card's headline is the Recs one ("Fans like you bought this.").
+
+**Both fixed and seen again the same night** (f185245, the extension reloaded by the person): the stored list's cards read "**Fans of Untrue** also bought this."; a second link pasted with the queue at 7 of 55 had its seed line ("Finding music like Music Has The Right To Children") by the first frame after the press, and the new list, "Fans of Music Has The Right To Children also bought this." on one line, about three seconds later.
 
 ## 2026-11-19 · 021 For you and Not for me on the phone, the build's first look (lead: the phone scripted over wireless adb)
 
