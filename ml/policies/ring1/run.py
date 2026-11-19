@@ -35,12 +35,18 @@ Picks, each cycle, up to the room in the queue:
 
 Contract (BRIEF.md): ml/bin/py policies/ring1/run.py [--dry-run | --self-check]. State in ml/data/policies/ring1/
 (state.pkl, log.csv), STOP there stops it cleanly; at most QUEUE of its jobs waiting, priority PRIORITY, requester
-bg-ring1; DAILY calls a day; it stops queueing while less than MIN_FREE_GB is free on the data disk. It bootstraps from the newest snapshot with SQLite's JSON functions (about a minute), then
-ingests only its own answers through the service; a newer snapshot rebuilds the state. Every pick is logged with its
-kind, reward, rank, hash and parent.
+bg-ring1; DAILY calls a day; it stops queueing while less than MIN_FREE_GB is free on the data disk. Every pick is logged
+with its kind, reward, rank, hash and parent.
+
+The state file is all it knows (spec 006 slice E, the person's call, 2026-11-19): the Mac lets go of answer bodies the server
+holds, so nothing here reads one after the seed. A state file from before this (no "members") is seeded once, from the newest
+snapshot, by the full scan below (about 30 minutes, while the bodies exist); from then on every stored answer, whoever asked
+for it, is taken in through the crawl service in id order (GET /api/answers after `last_id`). A snapshot whose bodies are gone
+cannot seed it: yesterday's state is kept beside it as state.prev.pkl, and nothing else holds what it has learned.
 """
 from __future__ import annotations
-import csv, glob, hashlib, json, os, pickle, shutil, sqlite3, sys, time, urllib.request
+import csv, glob, hashlib, json, os, pickle, shutil, sqlite3, sys, time, urllib.error, urllib.request
+from array import array
 from collections import Counter
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from lib.body import connect as body_connect   # bodies are stored deflated (ml/AFTER-R3.md)
@@ -50,6 +56,7 @@ STATE = os.environ.get("BP_POLICY_STATE", f"/work/data/policies/{NAME}")
 API = os.environ.get("BANDPASS_API", "http://host.docker.internal:8787")
 REQUESTER = f"bg-{NAME}"
 PRIORITY = -1          # below every research, synthesis and person job (the lead's choice for v0, kept)
+BATCH = 200            # answers a request when taking in what the service stored
 QUEUE = 1_000          # its own jobs waiting at most: more than a five-minute cycle drains (the lead, 2026-10-19)
 DAILY = 10 ** 9         # no daily cap (the person's call, 2026-10-19): the crawl service's rate is the only brake
 MIN_FREE_GB = 40       # stop queueing below this much free disk under data/ (crawl.db and its snapshots share it)
@@ -74,39 +81,56 @@ hv = lambda *a: int(hashlib.md5(":".join(map(str, (NAME,) + a)).encode()).hexdig
 
 def empty():
     return {"snapshot": "", "since": 0, "paged": {}, "appear": Counter(), "ring1": Counter(), "own": set(), "listed": set(), "holders": Counter(), "supporters": {},
-            "taken": set(), "ingested": set(), "day": "", "today": 0}
+            "taken": set(), "ingested": set(), "day": "", "today": 0, "members": {}, "last_id": 0}
 
 
-def bootstrap(snap: str, old: dict | None) -> dict:
-    """The frontier from a snapshot: paged fans and their last page, list appearances of unpaged fans, list holders."""
+def bootstrap(snap: str, old: dict | None, own: set | None = None, upto: int | None = None) -> dict:
+    """The state from a snapshot's bodies, once (the seed): paged fans and their last page, who is on which buyer list,
+    list appearances of unpaged fans, list holders. `upto` stops at an answer id (the self-check and the rehearsal)."""
     st = empty()
     if old:
         st.update(taken=old["taken"], ingested=old["ingested"], day=old["day"], today=old["today"])
     # shortcut: four SQL passes over the snapshot take about 30 minutes on the Docker bind mount, during which the queue
-    # drains; fine once per snapshot, shard it in Python (as research/r3/density/extract.py does) if snapshots get frequent.
+    # drains; it runs once.
     db = body_connect(snap)
-    q = """select json_extract(params,'$.fan_id'), json_extract(params,'$.older_than_token') is not null, json_extract(unz(body),'$.more_available'),
+    if db.execute("select 1 from responses where length(body) = 0 limit 1").fetchone():
+        raise SystemExit(f"{os.path.basename(snap)} has answers whose bodies are gone: the state cannot be seeded from it")
+    upto = db.execute("select coalesce(max(id), 0) from responses").fetchone()[0] if upto is None else upto
+    q = f"""select json_extract(params,'$.fan_id'), json_extract(params,'$.older_than_token') is not null, json_extract(unz(body),'$.more_available'),
                   json_extract(unz(body),'$.items[#-1].token'), json_array_length(unz(body),'$.items'), fetched_at
-           from responses where endpoint='collection_items' and outcome='ok' order by id"""
+           from responses where endpoint='collection_items' and outcome='ok' and id <= {upto:d} order by id"""
     for fan, deep, more, tok, n, at in db.execute(q):
         p = st["paged"].setdefault(int(fan), {"pages": 0, "token": None, "more": False, "first_at": 0, "deep_tokens": set()})
         ingest_page(p, bool(deep), bool(more), tok, n or 0, at)
-    rows = db.execute("""select json_extract(j.value,'$.tralbum_type')||json_extract(j.value,'$.tralbum_id'), count(distinct json_extract(r.params,'$.fan_id')),
+    rows = db.execute(f"""select json_extract(j.value,'$.tralbum_type')||json_extract(j.value,'$.tralbum_id'), count(distinct json_extract(r.params,'$.fan_id')),
                                 max(json_extract(j.value,'$.also_collected_count'))
-                         from responses r, json_each(unz(r.body),'$.items') j where r.endpoint='collection_items' and r.outcome='ok' group by 1""").fetchall()
+                         from responses r, json_each(unz(r.body),'$.items') j where r.endpoint='collection_items' and r.outcome='ok' and r.id <= {upto:d} group by 1""").fetchall()
     st["holders"] = Counter({k: n for k, n, _ in rows}); st["supporters"] = {k: a for k, _, a in rows}
-    st["own"] = own_keys()
-    pairs = set()
+    st["own"] = own_keys() if own is None else own
+    members = {}                                         # list key -> the fans it names, each once however often it was read
     for path in ("$.thumbs", "$.results"):
         for key, fan in db.execute(f"""select json_extract(r.params,'$.tralbum_type')||json_extract(r.params,'$.tralbum_id'), json_extract(t.value,'$.fan_id')
-                                       from responses r, json_each(unz(r.body),'{path}') t where r.endpoint='collectors' and r.outcome='ok'"""):
-            pairs.add((key, int(fan)))
-    st["listed"] = {k for k, _ in pairs}
-    st["appear"] = Counter(f for _, f in pairs if f not in st["paged"])
-    st["ring1"] = Counter(f for k, f in pairs if k in st["own"])   # fan -> lists of the person's items naming them
-    st["since"] = db.execute("select max(fetched_at) from responses").fetchone()[0] or 0
+                                       from responses r, json_each(unz(r.body),'{path}') t where r.endpoint='collectors' and r.outcome='ok' and r.id <= {upto:d} order by r.id"""):
+            members.setdefault(key, {})[int(fan)] = None   # a dict keeps the order they were read in
+    st["members"] = {k: array("q", m) for k, m in members.items()}
+    st["listed"] = set(members)
+    st["appear"] = Counter(f for m in members.values() for f in m if f not in st["paged"])
+    st["ring1"] = ring1_of(st)
+    st["since"] = db.execute(f"select max(fetched_at) from responses where id <= {upto:d}").fetchone()[0] or 0
+    st["last_id"] = upto
     st["snapshot"] = os.path.basename(snap)
     return st
+
+
+def ring1_of(st: dict) -> Counter:
+    """fan -> how many buyer lists of the person's items name them."""
+    return Counter(f for k in st["own"] for f in st["members"].get(k, ()))
+
+
+def new_own(st: dict, own: set):
+    """The person's items as their newest export has them; ring 1 again from the held lists when they changed."""
+    if own != st["own"]:
+        st["own"] = own; st["ring1"] = ring1_of(st)
 
 
 def own_keys() -> set:
@@ -117,46 +141,55 @@ def own_keys() -> set:
     return set(x.owned.key) | set(x.wished)
 
 
-def ingest_page(p: dict, deep: bool, more: bool, tok, n: int, at: int):
+def ingest_page(p: dict, deep: bool, more: bool, tok, n: int, at: int) -> bool:
+    """Whether the page was new to the fan's depth."""
     if deep:
         if tok in p["deep_tokens"]:
-            return
+            return False
         p["deep_tokens"].add(tok)
     else:
         p["first_at"] = max(p["first_at"], at)
         if p["pages"]:              # a refreshed first page does not reset the depth already read
-            return
+            return False
     p["pages"] += 1
     p["token"], p["more"] = (tok, more and n > 0)
+    return True
 
 
-def ingest_job(st: dict, job: dict):
-    """One of our own answers (GET /api/jobs/<id>) into the state."""
-    r, prm = job.get("response") or {}, job["params"]   # the service sends params parsed (crawler/queue.mjs job())
-    prm = json.loads(prm) if isinstance(prm, str) else prm
-    body = r.get("body") or {}
-    if r.get("outcome") != "ok":
-        return
-    if job["endpoint"] == "collection_items":
-        f = int(prm["fan_id"]); items = body.get("items", [])
-        new = f not in st["paged"]
+def ingest(st: dict, a: dict) -> bool:
+    """One stored answer (GET /api/answers: id, endpoint, params, fetched_at, outcome, body), whoever asked for it, into the
+    state; in id order. False when it was a page or a list whose body is gone or unreadable: nothing was learned from it."""
+    st["last_id"] = a["id"]
+    body, prm = a.get("body"), a["params"]
+    if a.get("outcome") != "ok" or a["endpoint"] not in ("collection_items", "collectors"):
+        return True
+    if not isinstance(body, dict):
+        return False
+    if a["endpoint"] == "collection_items":
+        f = int(prm["fan_id"]); items = body.get("items") or []
         p = st["paged"].setdefault(f, {"pages": 0, "token": None, "more": False, "first_at": 0, "deep_tokens": set()})
-        ingest_page(p, "older_than_token" in prm, bool(body.get("more_available")), items[-1].get("token") if items else None, len(items), r.get("fetched_at", 0))
+        counted = ingest_page(p, "older_than_token" in prm, bool(body.get("more_available")), items[-1].get("token") if items else None, len(items), a.get("fetched_at", 0))
         st["appear"].pop(f, None)
-        if new or "older_than_token" in prm:
-            for it in items:
-                k = f"{it['tralbum_type']}{it['tralbum_id']}"
+        for it in items:
+            k = f"{it.get('tralbum_type')}{it.get('tralbum_id')}"
+            # shortcut: a holder is counted once a page that was new, so items a refreshed first page adds are missed (the
+            # scan counted distinct fans); holders only rank the lists that refill a thin frontier.
+            if counted:
                 st["holders"][k] += 1
-                st["supporters"][k] = max(st["supporters"].get(k) or 0, it.get("also_collected_count") or 0)
+            st["supporters"][k] = max(st["supporters"].get(k) or 0, it.get("also_collected_count") or 0)
     else:
         k = f"{prm['tralbum_type']}{prm['tralbum_id']}"
         st["listed"].add(k)
-        for t in (body.get("results") if prm.get("token") else body.get("thumbs")) or []:
+        for t in (body.get("thumbs") or []) + (body.get("results") or []):
             f = t.get("fan_id")
-            if f and f not in st["paged"]:
+            if not f or f in st["members"].get(k, ()):
+                continue
+            st["members"].setdefault(k, array("q")).append(f)
+            if f not in st["paged"]:
                 st["appear"][f] += 1
-            if f and k in st["own"]:
+            if k in st["own"]:
                 st["ring1"][f] += 1
+    return True
 
 
 def plan(st: dict, room: int, now: int, lv=LEVERS) -> list:
@@ -216,22 +249,40 @@ def main(dry: bool):
     os.makedirs(STATE, exist_ok=True)
     sp = os.path.join(STATE, "state.pkl")
     st = pickle.load(open(sp, "rb")) if os.path.exists(sp) else None
-    while not os.path.exists(os.path.join(STATE, "STOP")):
+    save = lambda: (pickle.dump(st, open(sp + ".tmp", "wb")), os.replace(sp + ".tmp", sp))
+    if st is None or "members" not in st:      # once: the seed, from the newest snapshot while its bodies exist
         snap = max(glob.glob("/work/data/snapshots/crawl-*.db"), key=os.path.getmtime)
-        if st is None or os.path.basename(snap) != st["snapshot"]:
-            print(time.strftime("%H:%M"), "bootstrapping from", os.path.basename(snap), flush=True)
-            st = bootstrap(snap, st)
+        print(time.strftime("%H:%M"), "seeding the state from", os.path.basename(snap), flush=True)
+        st = bootstrap(snap, st)
+        if not dry:
+            save()
+    while not os.path.exists(os.path.join(STATE, "STOP")):
         try:
             lv = LEVERS | (api("/api/policy") or {})
         except Exception as e:                 # an older service without levers: the defaults
             print("levers:", e, flush=True); lv = LEVERS
+        took = lost = 0
+        try:
+            while True:                        # every answer stored since the last one taken in, whoever asked for it
+                rows = api(f"/api/answers?after={st['last_id']}&limit={BATCH}")
+                took += len(rows); lost += sum(not ingest(st, a) for a in rows)
+                if len(rows) < BATCH:
+                    break
+                if not dry and took % (50 * BATCH) == 0:   # a long catch-up (after the seed) keeps what it has taken in
+                    save()
+        except urllib.error.HTTPError as e:    # a crawl service from before the route: plan from what is known until it restarts
+            if e.code != 404:
+                raise
+            print("the crawl service has no /api/answers: restart it (ml/crawler/server.mjs); nothing new was taken in", flush=True)
+        if lost:
+            print(f"{lost} answers had no body here: nothing was learned from them", flush=True)
         mine = api(f"/api/jobs?requester={REQUESTER}&limit=20000")
-        for j in mine:
-            if j["state"] == "done" and j["id"] not in st["ingested"] and (j.get("done_at") or 0) > st["since"]:
-                ingest_job(st, api(f"/api/jobs/{j['id']}")); st["ingested"].add(j["id"])
         waiting = sum(j["state"] in ("queued", "running") for j in mine)
         day = time.strftime("%Y-%m-%d")
         if st["day"] != day:
+            if not dry and os.path.exists(sp):
+                shutil.copyfile(sp, os.path.join(STATE, "state.prev.pkl"))   # nothing else holds what the planner has learned
+            new_own(st, own_keys())
             st.update(day=day, today=0)
         room = max(0, min(lv["queue"] - waiting, DAILY - st["today"]))
         free_gb = shutil.disk_usage("/work/data").free / 2 ** 30
@@ -241,7 +292,7 @@ def main(dry: bool):
         picks = plan(st, 20 if dry else room, now, lv) if (room > 50 or dry) else []
         frontier = sum(n >= MIN_LISTS for n in st["appear"].values())
         r1 = sum(f not in st["paged"] for f in st["ring1"])
-        print(f"{time.strftime('%H:%M')} paged {len(st['paged']):,}, ring 1 unpaged {r1:,}, ring 2 frontier {frontier:,}, waiting {waiting}, today {st['today']:,}; queueing {len(picks)}", flush=True)
+        print(f"{time.strftime('%H:%M')} took in {took:,}, paged {len(st['paged']):,}, ring 1 unpaged {r1:,}, ring 2 frontier {frontier:,}, waiting {waiting}, today {st['today']:,}; queueing {len(picks)}", flush=True)
         mix = Counter(k if k != "page" else par for k, _, _, _, par, _ in picks)
         if not dry:
             api("/api/policy/status", {"at": now, "paged": len(st["paged"]), "ring1Unpaged": r1, "frontier": frontier, "waiting": waiting, "queued": len(picks), "mix": mix, "levers": lv})
@@ -260,7 +311,7 @@ def main(dry: bool):
                     w.writerow([now, k, key, pg, rew, rank, parent, h, st["snapshot"], frontier])
             st["taken"] |= {(k, key, pg) for k, key, pg, *_ in picks}
             st["today"] += len(picks)
-        pickle.dump(st, open(sp + ".tmp", "wb")); os.replace(sp + ".tmp", sp)
+        save()
         time.sleep(300)
     print("STOP present: exiting")
 
@@ -301,6 +352,42 @@ def selfcheck():
     p = {"pages": 0, "token": None, "more": False, "first_at": 0, "deep_tokens": set()}
     ingest_page(p, False, True, "x", 100, 5); ingest_page(p, True, True, "y", 100, 6); ingest_page(p, True, True, "y", 100, 7); ingest_page(p, False, True, "z", 100, 8)
     assert p["pages"] == 2 and p["token"] == "y" and p["first_at"] == 8, p      # a repeat deep page and a refresh do not count
+    # 006 slice E: the state file alone carries the frontier. A scan of the first answers, then every later answer taken in
+    # one at a time as the service hands it over (whoever asked), is the scan of them all.
+    import tempfile, zlib
+    page = lambda fan, toks, more, tok=None: ("collection_items", {"fan_id": fan} | ({"older_than_token": tok} if tok else {}),
+                                              {"items": [{"tralbum_type": "a", "tralbum_id": int(t), "also_collected_count": int(t) * 2, "token": f"tok{t}"} for t in toks], "more_available": more})
+    lst = lambda tid, fans, tok=None: ("collectors", {"tralbum_type": "a", "tralbum_id": tid} | ({"token": tok} if tok else {}), {"results" if tok else "thumbs": [{"fan_id": f, "token": f"l{f}"} for f in fans]})
+    answers = [lst(1, [5, 6, 7]), page(5, [1, 2], True), lst(2, [6, 7, 8]), page(5, [3], False, "tok2"),
+               lst(1, [5, 6, 9]),                 # the same list asked again: 5 and 6 are not counted twice, 9 is new
+               page(6, [1, 3], True), page(5, [4, 1, 2], True),   # a refreshed first page does not reset fan 5's depth
+               lst(3, [7, 8], "l0"), page(6, [2], False, "tok3"), page(6, [2], False, "tok3"), lst(4, [])]
+    with tempfile.TemporaryDirectory() as d:
+        con = sqlite3.connect(os.path.join(d, "s.db"))
+        con.execute("create table responses(id integer primary key, endpoint text, params text, fetched_at integer, outcome text, body blob)")
+        con.executemany("insert into responses values (?,?,?,?,'ok',?)", [(i + 1, e, json.dumps(prm), 100 + i, zlib.compress(json.dumps(b).encode())) for i, (e, prm, b) in enumerate(answers)])
+        con.commit(); con.close()
+        own = {"a1", "a3"}
+        full = bootstrap(os.path.join(d, "s.db"), None, own=own)
+        for cut in range(len(answers) + 1):
+            part = pickle.loads(pickle.dumps(bootstrap(os.path.join(d, "s.db"), None, own=own, upto=cut)))   # through the file's format
+            assert part["last_id"] == cut, part["last_id"]
+            for i, (e, prm, b) in enumerate(answers[cut:], cut):
+                assert ingest(part, {"id": i + 1, "endpoint": e, "params": prm, "fetched_at": 100 + i, "outcome": "ok", "body": b})
+            for k in ("paged", "appear", "ring1", "members", "supporters", "last_id"):
+                assert +part[k] == +full[k] if isinstance(full[k], Counter) else part[k] == full[k], (cut, k, part[k], full[k])
+            assert plan(part, 20, 10 ** 13) == plan(full, 20, 10 ** 13), cut
+        assert full["appear"] == Counter({7: 3, 8: 2, 9: 1}) and full["ring1"] == Counter({5: 1, 6: 1, 7: 2, 8: 1, 9: 1}) and full["last_id"] == 11, full
+        assert full["paged"][5]["pages"] == 2 and full["paged"][6]["pages"] == 2 and full["holders"]["a1"] == 2, full
+        st3 = bootstrap(os.path.join(d, "s.db"), None, own=own)
+        assert not ingest(st3, {"id": 12, "endpoint": "collectors", "params": {"tralbum_type": "a", "tralbum_id": 9}, "outcome": "ok", "body": None}) and st3["last_id"] == 12   # a body gone: nothing learned, and said
+        st3["own"] = set(); new_own(st3, {"a2"})
+        assert st3["ring1"] == Counter({6: 1, 7: 1, 8: 1}), st3["ring1"]      # the person's items changed: ring 1 from the held lists
+        con = sqlite3.connect(os.path.join(d, "s.db")); con.execute("update responses set body = '' where id = 3"); con.commit(); con.close()
+        try:
+            bootstrap(os.path.join(d, "s.db"), None, own=own); raise AssertionError("a snapshot without bodies was scanned")
+        except SystemExit:
+            pass
     print("self-check ok", kinds)
 
 
