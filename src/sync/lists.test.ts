@@ -102,9 +102,9 @@ describe("006: lists from the server", () => {
       const s = fakeServer(); await connect(); const source = recsSource(make(s), laptop);
       await expect(source(9)).rejects.toEqual(new LocalNote("No list yet."));
       s.files["/recs"] = { text: '{"built_at":5,"items":[]}', etag: '"a"' };
-      expect(await source(9)).toEqual({ built_at: 5, items: [] });
+      expect(await source(9)).toEqual({ built_at: 5, items: [], from_server: true });
       s.set("down");
-      expect(await source(9)).toEqual({ built_at: 5, items: [], from_cache: true });
+      expect(await source(9)).toEqual({ built_at: 5, items: [], from_server: true, from_cache: true });
       fakeBrowser.reset(); Object.defineProperty(globalThis, "indexedDB", { value: new IDBFactory(), configurable: true }); await connect();
       await expect(recsSource(make(s), laptop)(9)).rejects.toEqual(new LocalNote("Local: the server did not answer"));
       expect(laptop).not.toHaveBeenCalled();
@@ -123,6 +123,10 @@ describe("006: lists from the server", () => {
   it("the note for the rail: nothing for a fresh list, its date when it is over three days old or the server did not answer", () => {
     const now = Date.UTC(2026, 10, 18, 12); const day = 86_400_000;
     expect(listNote({ built_at: now - day }, now)).toBeNull();
+    // The server's own list says where it was built and when, fresh or not (the live pass, 2026-11-19: "Built just now" said neither).
+    expect(listNote({ built_at: now - day, from_server: true }, now)).toBe("Built on the server, 17 Nov");
+    expect(listNote({ built_at: Date.UTC(2026, 10, 12, 9), from_server: true }, now)).toBe("Last built 12 Nov");
+    expect(listNote({ built_at: now - day, from_server: true, from_cache: true }, now)).toBe("Last built 17 Nov, the server did not answer");
     expect(listNote({ built_at: Date.UTC(2026, 10, 12, 9) }, now)).toBe("Last built 12 Nov");
     expect(listNote({ built_at: now - day, from_cache: true }, now)).toBe("Last built 17 Nov, the server did not answer");
     expect(listNote({ items: [] }, now)).toBeNull(); expect(listNote(null, now)).toBeNull(); expect(listNote({ built_at: "x", from_cache: true }, now)).toBe("The server did not answer");

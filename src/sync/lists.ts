@@ -71,8 +71,8 @@ export function recsSource(lists: ServerLists | null, laptop: () => Promise<unkn
     if (!lists || (await lists.fan()) !== fanId) return laptop();
     const r = await lists.get("recs");
     if (!r.ok) throw new LocalNote(r.why === "none" ? "No list yet." : "Local: the server did not answer");
-    // `from_cache` and `built_at` only ever choose between fixed lines of ours (listNote); a server cannot put words on the rail.
-    return r.fromCache && r.data && typeof r.data === "object" ? { ...r.data, from_cache: true } : r.data;
+    // `from_server`, `from_cache` and `built_at` only ever choose between fixed lines of ours (listNote); a server cannot put words on the rail.
+    return r.data && typeof r.data === "object" ? { ...r.data, from_server: true, ...(r.fromCache ? { from_cache: true } : {}) } : r.data;
   };
 }
 
@@ -93,13 +93,20 @@ export function clearLists(): Promise<void> {
   return new Promise((resolve) => { try { const r = indexedDB.deleteDatabase("bandpass-server"); r.onsuccess = () => resolve(); r.onerror = () => resolve(); r.onblocked = () => resolve(); } catch { resolve(); } });
 }
 
-/** AC-24, for the rail's build line: nothing for a fresh list; its date when it is over three days old; that, and why, when it is a kept copy. */
+/**
+ * AC-24, for the rail's build line. The server's list says where and when it was built ("Built on the server, 19 Nov":
+ * the live pass of 2026-11-19 read "Built just now", the time of the fetch, and could not tell the server from the browser);
+ * "Last built 12 Nov" when it is over three days old; that, and why, when it is a kept copy. The laptop's own list (no
+ * server) says nothing while fresh, as before.
+ */
 export function listNote(raw: unknown, now: number): string | null {
-  const o = raw as { built_at?: unknown; from_cache?: unknown } | null;
+  const o = raw as { built_at?: unknown; from_cache?: unknown; from_server?: unknown } | null;
   const at = o && typeof o.built_at === "number" && o.built_at > 0 ? o.built_at : null;
   const kept = Boolean(o && o.from_cache === true);
   if (at === null) return kept ? "The server did not answer" : null;
   const d = new Date(at);   // the person's own day; month names fixed here, since the platform's short names vary ("Sept")
   const said = `Last built ${d.getDate()} ${MONTHS[d.getMonth()]}`;
-  return kept ? `${said}, the server did not answer` : now - at > 3 * DAY_MS ? said : null;
+  if (kept) return `${said}, the server did not answer`;
+  if (now - at > 3 * DAY_MS) return said;
+  return o?.from_server === true ? `Built on the server, ${d.getDate()} ${MONTHS[d.getMonth()]}` : null;
 }

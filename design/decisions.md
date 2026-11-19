@@ -20,6 +20,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Why:** Spec 021, the person's answers of 2026-11-19: a card on Home, the feed's row, a swipe with Undo, one Hidden line. Built from frames 01, 05 and 06 so nothing new had to be drawn.
 **Design system impact:** none to tokens or icons: `surface1`, `surface2`, `sheetFlat`, `accent`, `textMuted`, the `sheetTitle`, `secondary`, `caption` and `body` roles, the existing filters, back and close icons. Owed to Tide: a frame for the For you card and screen, and for the swipe, which is the app's first; and the confirm dialog, which wears Material's own surface and type as the playlist dialogs do. The Hidden row has no "·" before Clear: the action sits at the row's right edge. After the UX review the words under a sliding row are in the text colour and the sliding row is opaque on `baseMid`. Not yet looked at on the phone.
 
+### 2026-11-19 · The server's list says where and when it was built
+**Surface:** Host page (the recommendations rail's build line, What: Local)
+**Was:** "Built just now" (the moment the browser fetched the list) over "Early: 0 fans of the 100 it needs", the browser model's own note, under a list the server had built hours earlier from the whole crawl.
+**Is:** "Built on the server, 19 Nov" for the server's list while it is fresh; "Last built 12 Nov" past three days and "Last built 12 Nov, the server did not answer" for a kept copy, as before. The "Early" note is not drawn for Local.
+**Why:** The live pass of 2026-11-19, first night of server lists: nothing on the rail said the list came from the server, and the one note under it described a different model and read as a fault.
+**Design system impact:** none: the build line's own slot.
+
 ### 2026-11-19 · The scenes line speaks when Your scenes is chosen, and says "none yet" in its own words
 **Surface:** Host page (the row above a band's or label's grid; the heading over a fan's collection grid)
 **Was:** A band page drew "Your scenes did not load: the service did not answer" on every load once the scores failed to come, whatever order was chosen, and the same words when the server had answered that it has built none for this fan yet.

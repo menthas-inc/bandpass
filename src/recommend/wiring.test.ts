@@ -128,6 +128,12 @@ describe("startRecommend", () => {
     expect(reasonFor(1, 9)).toBe("1 fan who owns 9 of yours");
     expect(reasonFor(2, 1)).toBe("2 fans who own 1 of yours");
   });
+  it("006: a Local list is not the browser's model: no \"Early: n fans of the 100 it needs\" under it (the live pass, 2026-11-19)", async () => {
+    await fakeBrowser.storage.local.set({ "recommend:result:9": { ...result(), settings: { what: "local", taste: 1, seed: "all" }, graph: { fans: 0, items: 0, extendedAt: 0 }, note: "Built on the server, 19 Nov" } });
+    handle = startRecommend(deps);
+    await waitFor(() => expect(slice0(handle!).recs?.built?.line).toBe("Built on the server, 19 Nov"));
+    expect(slice0(handle!).recs?.built?.early).toBe(false);
+  });
   it("006: a Local list from the server that is old, or kept because the server did not answer, says so where the build time is", async () => {
     await fakeBrowser.storage.local.set({ "recommend:result:9": { ...result(), note: "Last built 12 Nov, the server did not answer" } });
     handle = startRecommend(deps);
