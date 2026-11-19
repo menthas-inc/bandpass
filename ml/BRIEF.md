@@ -131,7 +131,7 @@ One call each; `pages` follows the answer's own cursor.
 curl -s -X POST -H 'Content-Type: application/json' localhost:8787/api/jobs -d '[{"endpoint":"collectors","params":{"tralbum_type":"a","tralbum_id":123},"pages":2,"priority":5,"requester":"r1-crawl"}]'
 ```
 
-- **Reading an answer:** `GET localhost:8787/api/jobs/<id>`; your own jobs: `GET /api/jobs?requester=<you>`.
+- **Reading an answer:** `GET localhost:8787/api/jobs/<id>`; your own jobs: `GET /api/jobs?requester=<you>`. Every stored answer after an id, whoever asked: `GET /api/answers?after=<id>&limit=<n>` (200 by default, 500 at most). Once the Mac lets go of bodies the server holds (spec 006 slice E), an old answer's `body` is null and its detail says so; read a downloaded release instead (`node ml/crawler/release.mjs <folder>`).
 - **Freshness:** an answer younger than `max_age_s` (default 7 days) is reused without a call.
 
 **Round 0's shared crawl** is enqueued before any agent runs, about 3,000 calls:

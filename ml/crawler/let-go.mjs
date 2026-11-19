@@ -4,6 +4,8 @@
 // key, params, time fetched, status, outcome, cursor. It prints what goes and what stays and does nothing without --yes.
 // RUN BY THE PERSON, BY HAND, with the crawl service stopped; a run that is not from a terminal is refused until a hand run
 // has left its marker beside the ledger. A removed body is '' and cannot be brought back from this Mac.
+// The ledger alone is not believed: the server is asked what it holds now (GET /crawl/status), and a server holding fewer
+// answers than the ledger records (one restored from an older backup, say) stops the removal.
 //   node ml/crawler/let-go.mjs <crawl.db> <upload.db>          what it would remove and keep (opens both read-only)
 //   node ml/crawler/let-go.mjs <crawl.db> <upload.db> --yes    removes
 // The file does not shrink: the freed pages are reused by the answers that come after.
@@ -12,7 +14,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { readBody } from "./queue.mjs";
-import { forUpload } from "./upload.mjs";
+import { call, forUpload, readConfig } from "./upload.mjs";
 import { sha } from "../../server/wire.mjs";
 
 const DAY = 86_400_000;
@@ -22,10 +24,14 @@ const n = (x) => x.toLocaleString("en");
 const answers = (x) => `${n(x)} answer${x === 1 ? "" : "s"}`;
 
 /** `{ remove, removed, keep: { recent, notUploaded, mismatch, noCursor }, gone }`. Throws, with nothing removed, when it must not run. */
-export function letGo({ dbFile, ledgerFile, marker, yes = false, byHand = false, now = Date.now(), log = console.log }) {
+export function letGo({ dbFile, ledgerFile, marker, server = null, yes = false, byHand = false, now = Date.now(), log = console.log }) {
   if (yes && !byHand && !fs.existsSync(marker)) throw new Error("the first removal is run by hand, from a terminal: nothing was removed");
-  const acked = new Map();
-  { const l = new DatabaseSync(ledgerFile, { readOnly: true }); try { for (const r of l.prepare("select id, sha, acked_at from uploaded").all()) acked.set(r.id, r); } finally { l.close(); } }
+  const acked = new Map(); let ackedMax = 0;
+  { const l = new DatabaseSync(ledgerFile, { readOnly: true }); try { for (const r of l.prepare("select id, sha, acked_at from uploaded").all()) { acked.set(r.id, r); ackedMax = Math.max(ackedMax, r.id); } } finally { l.close(); } }
+  // `server` is its /crawl/status, asked just now. It must hold at least what the ledger records.
+  const held = Boolean(server) && server.count >= acked.size && server.maxId >= ackedMax;
+  log(server ? `The server holds ${n(server.count)} answers, the last is ${server.maxId}; the ledger records ${n(acked.size)}, the last is ${ackedMax}.` : "The server did not answer.");
+  if (yes && !held) throw new Error("the server does not hold what the ledger records: nothing was removed");
   const keep = { recent: 0, notUploaded: 0, mismatch: 0, noCursor: 0 }; const ids = []; let gone = 0, bytes = 0;
   const db = new DatabaseSync(dbFile, { readOnly: true });
   try {
@@ -66,6 +72,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const [dbFile, ledgerFile, flag] = process.argv.slice(2);
   if (!dbFile || !ledgerFile || (flag && flag !== "--yes")) { console.error("usage: node ml/crawler/let-go.mjs <crawl.db> <upload.db> [--yes]"); process.exit(2); }
   try {
-    letGo({ dbFile, ledgerFile, marker: path.join(path.dirname(path.resolve(ledgerFile)), "let-go.first-hand-run"), yes: flag === "--yes", byHand: Boolean(process.stdin.isTTY && process.stdout.isTTY) });
+    const cfg = readConfig();
+    const server = cfg ? await call(cfg, "GET", "/crawl/status").then((r) => (r.status === 200 ? r.body : null), () => null) : null;
+    letGo({ dbFile, ledgerFile, server, marker: path.join(path.dirname(path.resolve(ledgerFile)), "let-go.first-hand-run"), yes: flag === "--yes", byHand: Boolean(process.stdin.isTTY && process.stdout.isTTY) });
   } catch (e) { console.error(e.message); process.exit(1); }
 }

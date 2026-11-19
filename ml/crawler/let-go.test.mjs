@@ -23,7 +23,7 @@ function world(t) {
   const ledger = openLedger(ledgerFile);
   for (const [id, days] of [[1, 31], [2, 29], [4, 31], [5, 31]]) ledger.prepare("insert into uploaded(id, sha, acked_at) values (?,?,?)").run(id, id === 4 ? "another" : prepare(db.prepare("select * from responses where id = ?").get(id)).sha, NOW - days * DAY);
   ledger.close(); db.close();
-  return { dbFile, ledgerFile, marker, now: NOW, log: () => {} };
+  return { dbFile, ledgerFile, marker, now: NOW, log: () => {}, server: { count: 4, maxId: 5 } };
 }
 /** Every value of every table, as plain data. */
 function dump(file) {
@@ -68,4 +68,14 @@ test("a database that keeps no cursors is refused whole", (t) => {
   const before = dump(w.dbFile);
   assert.throws(() => letGo({ ...w, yes: true, byHand: true }), /cursor/);
   assert.deepEqual(dump(w.dbFile), before);
+});
+
+test("the server is asked first: when it holds fewer answers than the ledger says, or does not answer, nothing is removed", (t) => {
+  const w = world(t); const before = dump(w.dbFile);
+  // A server restored from an older backup: the ledger is ahead of it.
+  assert.throws(() => letGo({ ...w, yes: true, byHand: true, server: { count: 3, maxId: 4 } }), /server/);
+  assert.throws(() => letGo({ ...w, yes: true, byHand: true, server: null }), /server/);
+  assert.deepEqual(dump(w.dbFile), before);
+  assert.equal(fs.existsSync(w.marker), false);
+  assert.equal(letGo({ ...w, server: null }).removed, 0, "what it would do can still be read without the server");
 });

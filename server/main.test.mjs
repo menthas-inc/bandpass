@@ -344,3 +344,16 @@ test("GET /dataset/latest streams the newest release whole as one archive, to th
   assert.equal(fs.readFileSync(path.join(out, "v10", "tables", "t.parquet"), "utf8"), "rows of v10");
   assert.equal(JSON.parse(fs.readFileSync(path.join(out, "v10", "manifest.json"), "utf8")).version, "v10");
 });
+
+test("one release is sent at a time: a second caller is told to wait, and the next one after it ends is served", async (t) => {
+  const dir = lists(t); const { call } = await serve(t, { dataDir: dir });
+  fs.mkdirSync(path.join(dir, "dataset", "v1", "tables"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "dataset", "v1", "manifest.json"), "{}");
+  fs.writeFileSync(path.join(dir, "dataset", "v1", "tables", "big.parquet"), Buffer.alloc(64 * 1024 * 1024));   // more than a socket holds unread
+  const first = await call("GET", "/dataset/latest");
+  assert.equal(first.status, 200);
+  assert.equal((await call("GET", "/dataset/latest")).status, 429);
+  assert.ok((await first.arrayBuffer()).byteLength > 64 * 1024 * 1024);
+  await new Promise((r) => setTimeout(r, 50));
+  const again = await call("GET", "/dataset/latest"); assert.equal(again.status, 200); await again.arrayBuffer();
+});

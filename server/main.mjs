@@ -30,6 +30,7 @@ const WRONG_TOKENS = 10;          // in a minute, from one address
 const CLOSED_MS = 10 * MINUTE;
 const WRITES_A_MINUTE = 60;       // per fan
 const READS_A_MINUTE = 30;        // per fan, of the list files (megabytes each)
+const RELEASE_IDLE_MS = 120_000;  // a release download that moves nothing for this long is hung up on
 
 const HttpError = Refused;
 /** An answer that is not this server's JSON: a file as the nightly wrote it, or no body at all. */
@@ -61,13 +62,19 @@ async function nightReport({ dataDir }) {
  * The newest dataset release whole (`<data>/dataset/vN`, the highest N whose manifest is written), as one tar stream: what
  * the Mac's research reads once its own copy of the answers is gone (AC-35). The Mac checks every file against the manifest.
  */
-async function latestRelease({ dataDir }) {
+async function latestRelease(ctx, req) {
+  const { dataDir } = ctx;
   const root = path.join(dataDir ?? "", "dataset");
   const names = dataDir ? await fs.promises.readdir(root).catch(() => []) : [];
   const v = names.filter((n) => /^v\d+$/.test(n) && fs.existsSync(path.join(root, n, "manifest.json"))).sort((a, b) => b.slice(1) - a.slice(1))[0];
   if (!v) throw new HttpError(404, "no release yet");
+  // One at a time (a release is over a gigabyte), and a caller that stops reading is hung up on, which ends its tar.
+  if (ctx.releasing) throw new HttpError(429, "a release is already being sent");
+  ctx.releasing = true;
+  req.socket.setTimeout(RELEASE_IDLE_MS, () => req.socket.destroy());
   const tar = spawn("tar", ["-cf", "-", "-C", root, v], { stdio: ["ignore", "pipe", "ignore"] });
-  tar.on("error", () => {});   // no tar in the image: an empty archive, which the Mac refuses
+  tar.on("error", () => { ctx.releasing = false; });   // no tar in the image: an empty archive, which the Mac refuses
+  tar.on("close", () => { ctx.releasing = false; });
   return new Raw(200, { "Content-Type": "application/x-tar", "Content-Disposition": `attachment; filename="${v}.tar"` }, tar.stdout);
 }
 const digest = (s) => createHash("sha256").update(s).digest();
@@ -101,7 +108,7 @@ export const ROUTES = [
   // The listed fans, as ids, for the Mac's daily read of their public pages (AC-21).
   { method: "GET", path: "/crawl/fans", auth: "upload", run: ({ state }) => state.fans().map((f) => f.fanId) },
   { method: "GET", path: "/night", auth: "upload", run: (ctx) => nightReport(ctx) },
-  { method: "GET", path: "/dataset/latest", auth: "upload", run: (ctx) => latestRelease(ctx) },
+  { method: "GET", path: "/dataset/latest", auth: "upload", run: (ctx, _, __, ___, req) => latestRelease(ctx, req) },
   { method: "GET", path: "/recs", auth: "fan", metered: true, run: (ctx, _, __, fanId, req) => fanFile(ctx, "recs", fanId, req) },
   { method: "GET", path: "/scenes", auth: "fan", metered: true, run: (ctx, _, __, fanId, req) => fanFile(ctx, "scenes", fanId, req) },
   { method: "POST", path: "/crawl/responses", auth: "upload", limit: MAX_UPLOAD, run: ({ archive }, body, note) => {
