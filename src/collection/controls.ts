@@ -42,6 +42,8 @@ export interface RowState {
 export interface RowHandlers { onOrder(id: CollOrder, e: Event): void; onFilter(id: CollFilter, on: boolean, e: Event): void; onRead(e: Event): void; onStop(e: Event): void; onBuyers(e: Event): void; onStopBuyers(e: Event): void; onClear(e: Event): void }
 
 const n = (x: number) => x.toLocaleString("en-US");
+/** The phases in which nothing has been sorted. */
+const UNSORTED: ReadonlySet<string> = new Set(["press", "private", "empty", "error", "off"]);
 
 export function controlsProps(s: RowState, h: RowHandlers): CollectionControlsProps {
   const lines: CollectionLine[] = [];
@@ -70,7 +72,10 @@ export function controlsProps(s: RowState, h: RowHandlers): CollectionControlsPr
   const status = s.read === 0 ? "" : s.complete ? `${n(s.shown)} of ${n(s.read)} shown` : of ? `${n(s.shown)} shown · ${n(s.read)} read of ${of}` : `${n(s.shown)} shown · ${n(s.read)} read so far`;
   return {
     orders: [...COLL_ORDERS, ...(s.scenes ? ["scenes" as const] : [])].map((id) => ({ id, label: ORDER_LABELS[id], names: ORDER_NAMES[id], ...(id === "random" ? { shuffle: true } : {}) })),
-    order: s.selection.order, reversed: s.selection.reversed,
+    // The chip drawn as chosen is the order the grid is in. Until the collection is read (or when it cannot be) that is
+    // Bandcamp's own purchase order, whatever was pressed: the line above offers the read, and the pressed order is drawn
+    // once rows are being sorted by it (the live pass, 2026-11-19: a latched chip over an unsorted grid read as applied).
+    ...(UNSORTED.has(s.phase) ? { order: "purchase" as const, reversed: false } : { order: s.selection.order, reversed: s.selection.reversed }),
     onOrder: (id, e) => h.onOrder(id as CollOrder, e),
     // No count before anything is read: a 0 there reads as a fact about the collection (live pass).
     filters: COLL_FILTERS.map((id) => ({ id, label: FILTER_LABELS[id], on: s.selection.filters[id], ...(s.counts && s.read > 0 ? { count: s.counts[id] } : {}) })),

@@ -20,6 +20,27 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Why:** Spec 021, the person's answers of 2026-11-19: a card on Home, the feed's row, a swipe with Undo, one Hidden line. Built from frames 01, 05 and 06 so nothing new had to be drawn.
 **Design system impact:** none to tokens or icons: `surface1`, `surface2`, `sheetFlat`, `accent`, `textMuted`, the `sheetTitle`, `secondary`, `caption` and `body` roles, the existing filters, back and close icons. Owed to Tide: a frame for the For you card and screen, and for the swipe, which is the app's first; and the confirm dialog, which wears Material's own surface and type as the playlist dialogs do. The Hidden row has no "·" before Clear: the action sits at the row's right edge. After the UX review the words under a sliding row are in the text colour and the sliding row is opaque on `baseMid`. Not yet looked at on the phone.
 
+### 2026-11-19 (night) · An order is drawn as chosen once the grid is in it
+**Surface:** Host page (the row above a fan's collection grid)
+**Was:** Pressing Supporters, Bought by fans you follow or Your scenes on a collection not yet read lit that chip with its arrow at once, over a grid still in Bandcamp's order, beside "Your scenes needs the whole collection · Read all 4,863 to sort".
+**Is:** Until the collection is read (and when it is private, empty, unreadable or fetching is off) the chip drawn as chosen is Purchase order, the order the grid is in. The line and its Read action are as before; the pressed order is drawn from the moment rows are sorted by it.
+**Why:** The live pass, 2026-11-19: a lit chip over an unsorted grid read as applied.
+**Design system impact:** none: `CollectionControls` is given the applied order; its props and drawing are unchanged.
+
+### 2026-11-19 (night) · A press that lands as Build feed turns into Cancel is not taken
+**Surface:** Host page (the rail's footer on the Recs and Like this tabs)
+**Was:** One button, Build feed or Find similar while idle and Cancel while a build runs; the label could change under the pointer, so a press meant for one landed on the other (the rail also starts a build by itself when Recs is the restored tab).
+**Is:** For 600 ms after the footer turns either way, a press on it does nothing.
+**Why:** The live pass, 2026-11-19: the first press of a session was a coin toss between starting and cancelling a build.
+**Design system impact:** none: the kit's footer is unchanged; the wiring declines the press. If the one-slot swap keeps costing presses, the kit change is Cancel on the job row.
+
+### 2026-11-19 (night) · A recommendation card's numbers and its first seconds
+**Surface:** Host page (recommendation and Like this cards)
+**Was:** "0 supporters" over six supporter photos when Bandcamp's count had not been read; "68 supporters · 86 fans like you"; the top card of a list reading "Loading the details" with no art for as long as the queue ahead of it took (forty seconds behind a running build), though the server's list knew its title.
+**Is:** A count of 0 is left out of the note, which then leads with the reason. The count is never below the fans the reason says bought that release. The first three cards of a list ask for their details ahead of everything queued. A card of the server's list draws the title, artist and art the list carries when the browser's own graph has never seen the album.
+**Why:** The live pass, 2026-11-19: numbers the page itself contradicted, and the card the person looks at first was the last to fill in.
+**Design system impact:** none: `RecCard` already draws a note with no count.
+
 ### 2026-11-19 · The server's list says where and when it was built
 **Surface:** Host page (the recommendations rail's build line, What: Local)
 **Was:** "Built just now" (the moment the browser fetched the list) over "Early: 0 fans of the 100 it needs", the browser model's own note, under a list the server had built hours earlier from the whole crawl.

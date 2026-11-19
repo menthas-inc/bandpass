@@ -18,7 +18,7 @@ Planned 2026-11-19; nothing built. Ordered by track; the Server track ships firs
 
 ## Extension
 
-- [x] **E1 · The list's new fields change nothing.** Test first, `src/worker/recommend.test.ts` (or beside `LocalRecsSchema`): the fixture's `recs` parses, and the parsed items hold no `title`. Expected to pass as soon as F1 lands; if it does, say so in the commit and keep it as the guard (a red-first test that comes up green is checked before it is trusted: confirm it fails with the schema made strict). *(AC-16)*
+- [x] **E1 · The list's new fields change nothing.** *(Changed 2026-11-19, the person's ask after the live pass: the extension now draws a card's title, artist and art from the list when its own graph has never seen the album, so the top card does not sit on "Loading the details". The guard still fails on any other field of an item being kept: `track_id`, `label_id`, `age_days`.)* Test first, `src/worker/recommend.test.ts` (or beside `LocalRecsSchema`): the fixture's `recs` parses, and the parsed items hold no `title`. Expected to pass as soon as F1 lands; if it does, say so in the commit and keep it as the guard (a red-first test that comes up green is checked before it is trusted: confirm it fails with the schema made strict). *(AC-16)*
   - *Built 2026-11-19:* in `src/worker/recommend.test.ts`, through `generateLocal`; green at once as expected, and red with the item schema made strict.
 
 ## Android · Data and Sync

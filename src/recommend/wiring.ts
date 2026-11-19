@@ -63,7 +63,10 @@ export interface RecommendDeps {
   onPlayingChange?(cb: () => void): () => void;
   getRelease(key: string): Promise<(Release & { stale?: boolean }) | null>;
   /** Asks the queue for a release at person priority; the feed asks for at most fifty per page session (AC-6). */
-  enqueueRelease(card: { type: "a" | "t"; tralbumId: number; bandId: number }): Promise<void>;
+  /** How long after the footer turns between its action and Cancel a press is not taken; 600 ms when absent. */
+  swapGuardMs?: number;
+  /** `first`: one of the cards at the top of the list, asked ahead of whatever is already queued. */
+  enqueueRelease(card: { type: "a" | "t"; tralbumId: number; bandId: number; first?: boolean }): Promise<void>;
   /** Asks the queue for an item's buyer list at person priority, so the card's supporter row can draw the first six (2026-09-10 night); the same cap as releases. */
   enqueueCollectors(card: { type: "a" | "t"; tralbumId: number; bandId: number }): Promise<void>;
   /** The page session's supporter thumbs for an item, once its buyer list ran in this tab. */
@@ -141,6 +144,8 @@ const defaultObserve = (el: Element, cb: () => void): (() => void) => {
 /** 015: the What choices; Local only in the development build, which alone may reach the laptop's service. */
 export const whatOptions = (dev: boolean): Array<{ value: GenerateSettings["what"]; label: string }> =>
   [{ value: "albums", label: "Albums" }, { value: "labels", label: "Labels" }, { value: "fans", label: "Fans" }, ...(dev ? [{ value: "local" as const, label: "Local" }] : [])];
+/** How many cards at the top of a list ask for their details ahead of the queue. */
+const FIRST_CARDS = 3;
 export function reasonText(r: { form: "band" | "label"; name: string; fans: number } | { form: "walk"; fans: number } | { form: "tags"; items: number } | { form: "local"; text: string }): string {
   const n = (x: number) => x.toLocaleString();
   const fans = (x: number) => `${n(x)} ${x === 1 ? "fan" : "fans"} like you`;
@@ -166,6 +171,13 @@ export function leadTrack(rel: Pick<Release, "tracks" | "featuredTrackId">, buye
 
 export function startRecommend(d: RecommendDeps): RecommendHandle {
   const now = d.now ?? Date.now;
+  // The footer's one button is the list's action or Cancel by turns. A press that lands just after the turn was aimed at
+  // the other one, so it is not taken (the live pass, 2026-11-19: the first press of a session was a coin toss).
+  // Each tab's footer keeps its own turn, and both are noted on every draw whichever tab is up, so a build ending while
+  // the other tab is shown is not taken for a turn at the moment the person comes back (code review).
+  const footers = { recs: { cancels: false, at: -Infinity }, like: { cancels: false, at: -Infinity } };
+  const turn = (f: { cancels: boolean; at: number }, cancels: boolean) => { if (cancels !== f.cancels) { f.cancels = cancels; f.at = now(); } };
+  const settled = (f: { at: number }) => now() - f.at >= (d.swapGuardMs ?? 600);
   const observe = d.observe ?? defaultObserve;
   const cleanups: Array<() => void> = [];
   let settings: Settings | null = null;
@@ -282,15 +294,18 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   const askReleases = () => {
     // Only while the tab is open and the switch on: a stored feed under the Feed tab asks Bandcamp for nothing (host-page review 2026-09-10 night).
     if (!blockActive()) return;
+    // The cards the person looks at first get their details first: a build already running had left the top card reading
+    // "Loading the details" for forty seconds behind fifty queued asks (the live pass, 2026-11-19).
+    let nth = 0;
     for (const it of shownItems()) {
       if (it.kind !== "release") continue;
-      const r = it.r;
+      const r = it.r; const first = nth++ < FIRST_CARDS;
       if (!r.item) continue;
       // A future-dated release has no buyers yet: no list for it (host-page review 2026-09-14).
       if (!d.thumbsOf(r.key) && !askedThumbs.has(r.key) && askedThumbs.size < 120 && !(r.item.releasedAt !== undefined && r.item.releasedAt > now())) { askedThumbs.add(r.key); void d.enqueueCollectors({ type: r.item.type, tralbumId: r.item.id, bandId: r.item.bandId }).catch(() => undefined); }
       if ((releases.has(r.key) && !releases.get(r.key)?.stale) || asked.has(r.key) || asked.size >= 120) continue;
       asked.set(r.key, now());
-      void d.enqueueRelease({ type: r.item.type, tralbumId: r.item.id, bandId: r.item.bandId }).catch(() => undefined);
+      void d.enqueueRelease({ type: r.item.type, tralbumId: r.item.id, bandId: r.item.bandId, ...(first ? { first } : {}) }).catch(() => undefined);
     }
   };
   const loadReleases = async () => {
@@ -306,6 +321,11 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   const wishItem = (r: Rel): WishlistItem | null => (r.item ? { fanId: d.fanId, itemId: r.item.id, itemType: r.item.type, bandId: r.item.bandId } : null);
   const releaseCard = (r: Rel): RecCardProps => {
     const i = r.item!; const rel = releases.get(r.key); const card = cardOf(r.key, i, r);
+    // The count is Bandcamp's as last read, and 0 there means "not read yet", never a fact: the note then leaves it out.
+    // Fans the reason counts as buyers of this very release are supporters too, so the count is never below them (the
+    // live pass, 2026-11-19: "0 supporters" over six supporter photos, "68 supporters · 86 fans like you").
+    const buyers = likeActive() ? r.neighbours : r.reason ? (r.reason.form === "walk" ? r.reason.fans : 0) : r.neighbours;
+    const supporters = Math.max(i.supporters, buyers);
     const askedAt = asked.get(r.key); const failed = !rel && askedAt !== undefined && now() - askedAt > 10 * 60_000;
     const thumbs = d.thumbsOf(r.key)?.map((t) => ({ url: avatarUrl(t.imageId) ?? null, href: t.slug ? fanUrl(t.slug) : null, name: t.name }));
     const follow = i.bandId ? { on: bandFollows.get(i.bandId) ?? d.bandFollowed(i.bandId), busy: bandBusy.has(i.bandId), onToggle: (on: boolean) => { if (bandBusy.has(i.bandId)) return; bandBusy.add(i.bandId); render(); void d.followBand(i.bandId, on).then((res) => { if (res !== null) bandFollows.set(i.bandId, res); else announce(on ? "Could not follow this artist" : "Could not unfollow this artist"); }).catch(() => undefined).finally(() => { bandBusy.delete(i.bandId); render(); }); } } : undefined;
@@ -329,7 +349,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     } : { loading: asked.has(r.key) && !failed, note: failed ? "Tracks could not load" : i.source === "band" && !asked.has(r.key) ? "Tracks and price load when played" : asked.has(r.key) ? undefined : asked.size >= 120 ? "Tracks load when played" : undefined };
     return {
       kind: "release", id: r.key, title: card.title || "Loading the details", artist: card.artist, artUrl: i.artId ? artUrl(i.artId, 5) ?? null : rel?.artId ? artUrl(rel.artId, 5) ?? null : null, itemUrl: rel?.pageUrl ?? d.releaseUrl?.(r.key) ?? null, artistUrl: rel?.pageUrl ? bandUrl(rel.pageUrl) ?? null : null,
-      reason: likeActive() && likeRecord ? likeReason(likeRecord.seed, r.neighbours) : r.reason ? reasonText(r.reason) : reasonFor(r.neighbours, r.shared), story: r.reason?.form === "tags" || (r.reason && r.reason.form !== "walk" && r.reason.form !== "local" && r.reason.fans === 0) ? "taste" as const : "fans" as const, supporters: i.supporters,
+      reason: likeActive() && likeRecord ? likeReason(likeRecord.seed, r.neighbours) : r.reason ? reasonText(r.reason) : reasonFor(r.neighbours, r.shared), story: r.reason?.form === "tags" || (r.reason && r.reason.form !== "walk" && r.reason.form !== "local" && r.reason.fans === 0) ? "taste" as const : "fans" as const, ...(supporters ? { supporters } : {}),
       ...(thumbs ? { thumbs } : {}), ...(tags ? { tags } : {}), ...(track ? { track } : {}), ...(rel?.bandImageId ? { avatarUrl: avatarUrl(rel.bandImageId) ?? null } : {}), ...(follow ? { follow } : {}), askPrice: !(settings?.buyAtMinimum ?? true) && !rel?.setPrice,
       playing: isPlaying(r.key), paused, heard: d.heard?.(r.key) ?? false, wishlisted: wishlisted.has(r.key), wishlistBusy: wishBusy.has(r.key),
       likeHref: likeHref(d.doc, { key: r.key, bandId: i.bandId, title: card.title, artist: card.artist }) ?? undefined,
@@ -637,6 +657,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
 
   const rail = (): RailSlice => {
     const active = recsActive();
+    turn(footers.recs, genState === "running"); turn(footers.like, likeBusy === "build" || (likeBusy === "read" && readProgress !== null));
     const tabs: RailSlice["tabs"] = on() && loaded ? { active: ui.tab, ...(likeOn() ? { like: true } : {}), onSwitch: (tab) => { if (tab === ui.tab) return; setUi({ tab }); announce(tab === "recs" ? "Recommendations" : tab === "like" ? "Like this" : "Bandcamp's feed"); if (tab === "recs") { refreshDriver(); refreshStatus(); readCounts(); if (stale()) build(); } } } : null;
     if (likeActive()) {
       const all = mixed();
@@ -647,7 +668,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
         applyLabel: "Find similar", applyDisabled: !likeDraft.trim() || likeBusy !== null || genState === "running",
         ...(undo ? { undo: { label: undo.label, onUndo: () => { void undo?.run(); } } } : {}),
         ...(likeBusy === "read" && readProgress ? { scanning: { label: LIKE_COPY.reading, done: readProgress.done, of: readProgress.of } } : likeBusy === "build" ? { scanning: { label: "Finding similar", done: 0, of: 1 } } : {}),
-        onApply: () => { void findSimilar(); }, onCancel: cancelLike, onReset: resetLike,
+        onApply: () => { if (settled(footers.like)) void findSimilar(); }, onCancel: () => { if (settled(footers.like)) cancelLike(); }, onReset: resetLike,
         filters: [], onFilter: () => undefined, newOnly: false, newCount: 0,
         shown: all.length, total: listed().filter((r) => r.item).length, dirty: false,
       };
@@ -667,7 +688,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
       applyDisabled: active && likeBusy !== null,
       ...(active && undo ? { undo: { label: undo.label, onUndo: () => { void undo?.run(); } } } : {}),
       ...(active && genState === "running" ? { scanning: { label: "Building", done: progress?.done ?? 0, of: progress?.of ?? 1 } } : {}),
-      onApply: build, onCancel: () => d.client.cancel(), onReset: () => { panelSettings = DEFAULT_SETTINGS; setUi({ unheard: false, purchasable: false, albumsOnly: false, newToMe: false }); },
+      onApply: () => { if (settled(footers.recs)) build(); }, onCancel: () => { if (settled(footers.recs)) d.client.cancel(); }, onReset: () => { panelSettings = DEFAULT_SETTINGS; setUi({ unheard: false, purchasable: false, albumsOnly: false, newToMe: false }); },
       filters: active ? [{ id: "purchasable", label: "Purchasable", count: count((r) => releases.get(r.key)?.purchasable !== false), on: ui.purchasable }, { id: "albumsOnly", label: "Albums only", count: count((r) => r.item!.type === "a"), on: ui.albumsOnly }, { id: "newToMe", label: "New to me", count: count(newToMe, newList), on: ui.newToMe ?? false }] : [],
       onFilter: (id, on) => { if (id === "purchasable" || id === "albumsOnly" || id === "newToMe") setUi({ [id]: on }); },
       newOnly: ui.unheard, newCount: count((r) => seen[r.key] === undefined), onNewOnly: (on) => setUi({ unheard: on }),

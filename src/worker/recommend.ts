@@ -32,7 +32,9 @@ type LikeRelease = { key: string; score: number; fans: number; bandId?: number; 
 const NEGATIVES = (fanId: number) => `recommend:negatives:${fanId}`;
 const WEEK = 7 * 86_400_000;
 /** 015: the laptop's recommendations as the service sends them (ml/local/recs.py predict): ids, a score and short reasons. */
-const LocalRecsSchema = z.object({ items: z.array(z.object({ album_id: z.number().check(z.int(), z.positive()), band_id: z.nullable(z.optional(z.number().check(z.int(), z.positive()))), score: z.number(), reasons: z.array(z.string().check(z.maxLength(120))).check(z.maxLength(5)) })).check(z.maxLength(200)) });
+const LocalRecsSchema = z.object({ items: z.array(z.object({ album_id: z.number().check(z.int(), z.positive()), band_id: z.nullable(z.optional(z.number().check(z.int(), z.positive()))), score: z.number(), reasons: z.array(z.string().check(z.maxLength(120))).check(z.maxLength(5)),
+  /** 021: the server's list carries the album's own words; a card draws them when the graph has never seen the album. Text, drawn as text. */
+  title: z.optional(z.string().check(z.maxLength(300))), artist: z.optional(z.nullable(z.string().check(z.maxLength(300)))), art_id: z.optional(z.nullable(z.number().check(z.int(), z.positive()))) })).check(z.maxLength(200)) });
 const LOCAL_FAILED = "Local: the service did not answer";
 export const fetchLaptopRecs = async (): Promise<unknown> => { const r = await fetch(`${RESEARCH_SERVICE}/api/recs`); if (!r.ok) throw new Error(`status ${r.status}`); return r.json(); };
 
@@ -202,6 +204,8 @@ export class RecommendHub {
   }
   /** 006: the Local list's standing, carried from the fetch to the record it is written with. */
   private note: string | null = null;
+  /** 021: the Local list's own words by key, for the cards the graph cannot name; set for the one `finish` that follows. */
+  private words = new Map<string, { type: "a"; id: number; bandId: number; artId: number; title: string; artist: string; supporters: number }>();
   /** 015: Local runs no model here; the laptop's service has the list (development build only). A bad answer keeps the old list. */
   private async generateLocal(fanId: number, settings: GenerateSettings): Promise<void> {
     if (!import.meta.env.DEV) { this.d.broadcastFeeds({ type: "generateState", state: "failed", reason: LOCAL_FAILED }); return; }
@@ -216,10 +220,13 @@ export class RecommendHub {
     }
     this.pending = { kind: "generate", fanId, settings };
     this.note = listNote(raw, this.d.now());
-    await this.finish({
-      releases: parsed.data.items.map((i) => ({ key: `a${i.album_id}`, score: i.score, neighbours: 0, shared: 0, ...(i.band_id ? { bandId: i.band_id } : {}), reason: { form: "local" as const, text: i.reasons[0] || "from your local model" } })),
-      fans: [], score: null, graph: { fans: 0, items: 0 },
-    });
+    this.words = new Map(parsed.data.items.flatMap((i) => (i.title && i.band_id ? [[`a${i.album_id}`, { type: "a" as const, id: i.album_id, bandId: i.band_id, artId: i.art_id ?? 0, title: i.title.slice(0, 200), artist: (i.artist ?? "").slice(0, 200), supporters: 0 }]] : [])));
+    try {
+      await this.finish({
+        releases: parsed.data.items.map((i) => ({ key: `a${i.album_id}`, score: i.score, neighbours: 0, shared: 0, ...(i.band_id ? { bandId: i.band_id } : {}), reason: { form: "local" as const, text: i.reasons[0] || "from your local model" } })),
+        fans: [], score: null, graph: { fans: 0, items: 0 },
+      });
+    } finally { this.words = new Map(); }   // another list never borrows these
   }
   /** 019: Find similar. The tab resolved the link and read what it needed; the snapshot is the Build's, unchanged (the tech-lead review). */
   private async like(fanId: number, like: LikeSeed): Promise<void> {
@@ -294,7 +301,10 @@ export class RecommendHub {
       return { ...r, reason: name ? { ...why, name: name.slice(0, 120) } : { form: "walk", fans: r.neighbours } };
     };
     const resolve = (list: typeof result.releases) => Promise.all(list.map(named).map(async ({ via, ...r }) => {
-      const item = await itemOf({ ...r, ...(via ? { via } : {}) });
+      const own = await itemOf({ ...r, ...(via ? { via } : {}) });
+      const w = this.words.get(r.key);
+      // The graph's row wins where it has the words; the list's own fill a row that has none, or stand in for no row at all.
+      const item = own ? (w && !own.title ? { ...own, title: w.title, artist: own.artist || w.artist, artId: own.artId || w.artId } : own) : w;
       return item ? { ...r, item } : r;
     }));
     const releases = await resolve(result.releases);

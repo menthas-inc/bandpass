@@ -6,7 +6,7 @@ import { SCHEDULER } from "./config";
 interface TaskBase {
   tralbumType: "a" | "t";
   tralbumId: number;
-  /** 1 is most urgent. */
+  /** Lower is more urgent: 1 is an ask of the person's, 0 the first cards of a list they just opened, 2 and up background work. */
   priority: number;
   attempts?: number;
 }

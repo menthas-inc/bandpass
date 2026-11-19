@@ -51,7 +51,7 @@ describe("startRecommend", () => {
     cached.set("a900", { key: "a900", type: "a", id: 900, albumId: 900, bandId: 1, title: "Fan pick 0", artist: "X", trackCount: 1, tracks: [{ id: 9001, title: "Pick", duration: 100, num: 1 }], artId: 1, label: "", releaseDate: 0 });
     await fakeBrowser.storage.local.set({ settings: settings(), "recommend:result:9": result(), "recommend:ui:9": { tab: "recs", unheard: false, purchasable: false, albumsOnly: false }, "collection:9": { writtenAt: Date.now(), owned: [], wishlisted: ["a2"], following: [2_000_003], purchasedAt: {} }, "seen:9": { writtenAt: NOW, keys: { a3: 1 } } });
     deps = {
-      doc: document, fanId: 9, getURL: (p) => p, now: () => NOW,
+      doc: document, fanId: 9, getURL: (p) => p, now: () => NOW, swapGuardMs: 0,
       play: async (card, source, origin, startTrackId) => { plays.push([card, source, origin, startTrackId]); }, playing: () => (playingKey ? { storyKey: playingKey, trackId: playingTrack, albumId: 0 } : undefined), pause: () => { pauses++; },
       onPlayingChange: (cb) => { playingListeners.add(cb); return () => { playingListeners.delete(cb); }; },
       bandFollowed: (id) => bandFollows.get(id) ?? false, followBand: async (id, on) => { followed.push([id, on]); bandFollows.set(id, on); return on; },
@@ -242,6 +242,28 @@ describe("startRecommend", () => {
     await waitFor(() => expect(host()).toBeNull());
     expect(list().style.display).toBe("");
     expect(handle.rail().tabs).toBeNull();
+  });
+  it("a press that lands just as the footer turns from Build feed to Cancel, or back, is not taken (the live pass, 2026-11-19)", async () => {
+    await fakeBrowser.storage.local.set({ "recommend:result:9": { ...result(), generatedAt: NOW - 60_000 } });
+    let t = NOW; let cancelled = 0;
+    deps = { ...deps, now: () => t, swapGuardMs: 600, client: { ...deps.client, cancel: () => { cancelled++; } } };
+    handle = startRecommend(deps);
+    await waitFor(() => expect(host()).not.toBeNull());
+    handle.rail().onApply(); expect(generated.length).toBe(1);                       // a settled Build feed is taken
+    for (const cb of states) cb({ type: "generateState", state: "running" });
+    expect(handle.rail().scanning).toMatchObject({ label: "Building" });               // the footer now reads Cancel
+    t += 200; handle.rail().onCancel(); expect(cancelled).toBe(0);                     // aimed at Build feed a moment ago
+    t += 600; handle.rail().onCancel(); expect(cancelled).toBe(1);
+    for (const cb of states) cb({ type: "generateState", state: "done" });
+    handle.rail();                                                                     // the footer reads Build feed again
+    t += 200; handle.rail().onApply(); expect(generated.length).toBe(1);               // aimed at Cancel a moment ago
+    t += 600; handle.rail().onApply(); expect(generated.length).toBe(2);
+    // A build that ends while another tab is up is noted when it ends, not when the person comes back to this one.
+    for (const cb of states) cb({ type: "generateState", state: "running" }); handle.rail();
+    t += 5_000; handle.rail().tabs!.onSwitch("feed"); handle.rail();
+    for (const cb of states) cb({ type: "generateState", state: "done" }); handle.rail();
+    t += 5_000; handle.rail().tabs!.onSwitch("recs");
+    handle.rail().onApply(); expect(generated.length).toBe(3);                         // the first press back on the tab is taken
   });
   it("Build feed sends the controls' settings; the slice reads Cancel while running; a person card plays their known purchases as a run", async () => {
     await fakeBrowser.storage.local.set({ "recommend:result:9": { ...result(), generatedAt: NOW - 60_000 } });
@@ -484,6 +506,33 @@ describe("010: the tab", () => {
     return handle;
   };
   const item = (n: number, over: object = {}) => ({ type: "a", id: n, bandId: 10 + n, artId: 100 + n, title: `Title ${n}`, artist: "Arc", supporters: 20, ...over });
+  it("a card's numbers are never ones the page contradicts: no \"0 supporters\", and never fewer supporters than the fans who bought it (the live pass, 2026-11-19)", async () => {
+    await setup({ releases: [
+      { key: "a1", score: 1, neighbours: 0, shared: 0, item: item(1, { supporters: 0 }), bandId: 11, reason: { form: "local", text: "you own 10 from this band" } },
+      { key: "a2", score: 0.9, neighbours: 86, shared: 1, item: item(2, { supporters: 68 }), bandId: 12, reason: { form: "walk", fans: 86 } },
+      { key: "a3", score: 0.8, neighbours: 1, shared: 1, item: item(3, { supporters: 5 }), bandId: 13, reason: { form: "band", name: "Hyperdub", fans: 40 } },
+    ] });
+    const text = root().textContent ?? "";
+    expect(text).not.toContain("0 supporters");
+    expect(text).toContain("You own 10 from this band");                 // with no count before it, the reason leads
+    expect(text).toContain("86 supporters"); expect(text).not.toContain("68 supporters");
+    expect(text).toContain("5 supporters");                              // a band reason's fans bought from the band, not this release
+  });
+  it("only fans who bought this very release raise its count: a label's, or tags, or a list with no reason of its own beyond its fans, each read as they are", async () => {
+    await setup({ releases: [
+      { key: "a1", score: 1, neighbours: 1, shared: 1, item: item(1, { supporters: 7 }), bandId: 11, reason: { form: "label", name: "Sacred Bones Records", fans: 300 } },
+      { key: "a2", score: 0.9, neighbours: 0, shared: 0, item: item(2, { supporters: 9 }), bandId: 12, reason: { form: "tags", items: 400 } },
+      { key: "a3", score: 0.8, neighbours: 31, shared: 3, item: item(3, { supporters: 4 }) },
+    ] });
+    const text = root().textContent ?? "";
+    expect(text).toContain("7 supporters"); expect(text).not.toContain("300 supporters"); expect(text).not.toContain("400 supporters");
+    expect(text).toContain("31 supporters");                             // no reason form: the card's fans own it, so they are supporters
+  });
+  it("the first cards on screen ask for their details ahead of whatever is already queued (the live pass, 2026-11-19)", async () => {
+    await setup({ releases: Array.from({ length: 6 }, (_, k) => ({ key: `a${k + 1}`, score: 1 - k / 10, neighbours: 1, shared: 1, item: item(k + 1), bandId: 11 + k })) });
+    await waitFor(() => expect(releasesAsked.length).toBeGreaterThanOrEqual(6));
+    expect(releasesAsked.slice(0, 6).map((c) => Boolean((c as { first?: boolean }).first))).toEqual([true, true, true, false, false, false]);
+  });
   it("T1: the reason reads by source and the story line follows it; a tags-only card carries no supporters note; a v1 reason still reads (AC-7)", async () => {
     await setup({ releases: [
       { key: "a1", score: 1, neighbours: 1, shared: 1, item: item(1), bandId: 11, reason: { form: "band", name: "Hyperdub", fans: 4 } },

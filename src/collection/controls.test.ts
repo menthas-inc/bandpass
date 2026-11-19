@@ -27,6 +27,19 @@ describe("the row's props (013 H9)", () => {
     expect(p.status).toBe("84 shown · 1,200 read of 3,918");
     expect(texts(p)).toContainEqual(["Sorted over the 1,200 read so far", "Read the rest"]);
   });
+  it("an order the grid is not in yet is not drawn as chosen: until the collection is read the row shows Purchase order, and the line offers the read (the live pass, 2026-11-19)", () => {
+    const scenes = { ...DEFAULT_COLL_SELECTION, order: "scenes" as const, reversed: true };
+    for (const phase of ["press", "private", "empty", "error", "off"] as const) {
+      const p = controlsProps(state({ phase, selection: scenes, scenes: true }), h());
+      expect([phase, p.order, p.reversed]).toEqual([phase, "purchase", false]);
+    }
+    expect(texts(controlsProps(state({ phase: "press", selection: scenes, scenes: true }), h()))).toEqual([["Your scenes needs the whole collection", "Read all 3,918 to sort"]]);
+    // Once rows are being sorted, or are, the chosen order is the one drawn.
+    const reading = controlsProps(state({ phase: "reading", read: 1200, selection: scenes, scenes: true }), h());
+    expect([reading.order, reading.reversed]).toEqual(["scenes", true]);
+    const partial = controlsProps(state({ phase: "partial", read: 1200, selection: scenes, scenes: true }), h());
+    expect([partial.order, partial.reversed]).toEqual(["scenes", true]);
+  });
   it("the press, the read's progress with Stop, and the three refusals", () => {
     const handlers = h();
     const press = controlsProps(state({ phase: "press" }), handlers);

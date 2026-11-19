@@ -41,6 +41,19 @@ describe("RecommendHub", () => {
   it("a player message it does not own is not handled", () => {
     expect(hub.onFeed(port(), { type: "hostPlaying" })).toBe(false);
   });
+  it("021/006 Local from the server: a list that carries its own words draws the card with them when the graph has never seen the album", async () => {
+    const answer = { built_at: NOW - 1_000, items: [
+      { album_id: 11, band_id: 5, score: 1, reasons: [], title: "Plant Up", artist: "Lo Kindre", art_id: 77 },
+      { album_id: 12, band_id: 6, score: 0.9, reasons: [] },
+      { album_id: 13, score: 0.8, reasons: [], title: "No band id" },
+    ] };
+    hub = new RecommendHub({ store: async () => store, toOffscreen: async (m) => { off.push(m); }, broadcastFeeds: (m) => { feeds.push(m); }, now: () => NOW, budgetBytes: 10_000_000, fetchLocal: async () => answer });
+    hub.onFeed(port(), { type: "generate", fanId: 9, settings: { what: "local", taste: 1, seed: "all" } }); await hub.idle();
+    const rec = (await fakeBrowser.storage.local.get("recommend:result:9"))["recommend:result:9"] as { releases: Array<{ key: string; item?: { type: string; id: number; bandId: number; artId: number; title: string; artist: string } }> };
+    expect(rec.releases.find((r) => r.key === "a11")!.item).toMatchObject({ type: "a", id: 11, bandId: 5, artId: 77, title: "Plant Up", artist: "Lo Kindre" });
+    expect(rec.releases.find((r) => r.key === "a12")!.item?.title ?? "").toBe("");   // no words: as before, the card waits for its details
+    expect(rec.releases.find((r) => r.key === "a13")!.item).toBeUndefined();   // a card cannot play without its band
+  });
   it("006 Local from the server: the list's own age and a server that did not answer go on the record as a note; no list has its own line", async () => {
     let answer: unknown = { built_at: NOW - 6 * 86_400_000, items: [{ album_id: 11, band_id: 5, score: 1, reasons: [] }] };
     const { LocalNote } = await import("../sync/lists");
@@ -60,7 +73,7 @@ describe("RecommendHub", () => {
     hub.onFeed(port(), { type: "generate", fanId: 9, settings }); await hub.idle();
     expect(feeds.at(-1)).toEqual({ type: "generateState", state: "failed", reason: "No list yet." });
   });
-  it("021 the nightly list with an album's words reads as before: the same keys, bands and reasons, and no word of it is kept", async () => {
+  it("021 the nightly list with an album's words reads as before: the same keys, bands and reasons; its words go only onto the card, as any card's do (2026-11-19), and no other field of it is kept", async () => {
     const { readFileSync } = await import("node:fs");
     const list = (JSON.parse(readFileSync("tests/fixtures/phone-wire.json", "utf8")) as { recs: unknown }).recs;
     hub = new RecommendHub({ store: async () => store, toOffscreen: async (m) => { off.push(m); }, broadcastFeeds: (m) => { feeds.push(m); }, now: () => NOW, budgetBytes: 10_000_000, fetchLocal: async () => list });
@@ -69,7 +82,10 @@ describe("RecommendHub", () => {
     const stored = (await fakeBrowser.storage.local.get("recommend:result:9"))["recommend:result:9"] as { releases: Array<{ key: string; bandId?: number; reason?: unknown }> };
     expect(stored.releases.map((r) => [r.key, r.bandId])).toEqual([["a100", 7], ["a101", 8], ["a102", undefined]]);
     expect(stored.releases[0]!.reason).toEqual({ form: "local", text: "bought by fans who buy what you buy" });
-    expect(JSON.stringify(stored)).not.toMatch(/"title":"Album"|No band|"track_id"|"art_id"/);
+    // The card's own fields (title, artist, art) are the list's since 2026-11-19, so the top card does not read "Loading the
+    // details" while the album is new to the graph; an album with no band id draws no card, and nothing else of an item is kept.
+    expect((stored.releases[0] as { item?: { title?: string } }).item?.title).toBe("Album");
+    expect(JSON.stringify(stored)).not.toMatch(/No band|"track_id"|"art_id"|"label_id"|"age_days"/);
   });
   it("015 Local asks the laptop's service instead of the model, draws each album by its band with the service's reason, and an unreachable service fails and keeps the list", async () => {
     let answer: unknown = { served: "model", items: [{ album_id: 11, band_id: 5, score: 1.2, rank: 1, reasons: ["you own 2 from this band"] }, { album_id: 12, band_id: 6, score: 0.5, rank: 2, reasons: [] }] };

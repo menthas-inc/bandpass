@@ -383,7 +383,8 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
       pause: () => client.command({ command: "pause" }),
       onPlayingChange: (cb) => { viewListeners.add(cb); return () => { viewListeners.delete(cb); }; },
       getRelease: (key) => getRelease(key), onReleasesChanged: (cb) => onReleasesChanged(cb),
-      enqueueRelease: async (c) => { const task: Task = { kind: "release", tralbumType: c.type, tralbumId: c.tralbumId, bandId: c.bandId, priority: 1 }; await updateState((s) => (s.queue.some((t) => taskKey(t) === taskKey(task)) ? raise(s, taskKey(task), 1) : enqueue(s, task))); },
+      // Priority 0 is a list's first cards (spaced like any ask of the person's, taken before the rest of the queue).
+      enqueueRelease: async (c) => { const priority = c.first ? 0 : 1; const task: Task = { kind: "release", tralbumType: c.type, tralbumId: c.tralbumId, bandId: c.bandId, priority }; await updateState((s) => (s.queue.some((t) => taskKey(t) === taskKey(task)) ? raise(s, taskKey(task), priority) : enqueue(s, task))); },
       // 010: the band phase's day from the shared scheduler state; the followed bands the page knows.
       bandStatus: async () => { const s = await readState(); const t = Date.now(); const today = bandCallsToday(s, t); const inWindow = (s.bandCalls ?? []).filter((r) => t - r < 24 * 3_600_000); return { lastAt: inWindow.length ? Math.max(...inWindow) : null, oldestAt: inWindow.length ? Math.min(...inWindow) : null, today, capped: today >= SCHEDULER.bandDailyCap }; },
       fanPage: (fanId, cursor) => loadMoreFanItems(fanId, cursor, { readState, updateState, fetch: (id, c) => fetchFanPage(id, c) }),
