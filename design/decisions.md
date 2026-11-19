@@ -13,6 +13,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-11-19 · Android: For you, a card on Home and a list screen, and Not for me by a swipe
+**Surface:** The Android app (Tide): Home, a new For you screen with its filter sheet, the feed's filter sheet
+**Was:** Home held the Feed card, three tiles and Following. Tide has no frame for recommendations, for a swipe on a row, or for a list the person can take things out of.
+**Is:** A For you card under the Feed card, the same card (name, a line or two in the muted secondary style, three covers, the accent pill "Play For you"); with no list it is the one line that says why and nothing else. The screen is the feed's screen less its order, range and Who bought: the title, the list's note in muted secondary, the filter button, three chips with what each alone keeps, "47 of 200 albums", then the feed's row with the server's reason where the story line is. A row swiped to the left past half its width leaves at once; while it slides, the space under it is `surface2` with "Not for me" in muted secondary at the right edge, drawn only while the row moves because a row at rest is see-through. The app's notice then reads "Hidden <title>" with Undo. The sheet is the feed's sheet with one section, Filters, whose last row is "Hidden 12" in the body style with a Clear action in the accent, and Clear asks in a dialog before it empties the set on every device. The feed's sheet gains the same last row.
+**Why:** Spec 021, the person's answers of 2026-11-19: a card on Home, the feed's row, a swipe with Undo, one Hidden line. Built from frames 01, 05 and 06 so nothing new had to be drawn.
+**Design system impact:** none to tokens or icons: `surface1`, `surface2`, `sheetFlat`, `accent`, `textMuted`, the `sheetTitle`, `secondary`, `caption` and `body` roles, the existing filters, back and close icons. Owed to Tide: a frame for the For you card and screen, and for the swipe, which is the app's first. Not yet looked at on the phone.
+
 ### 2026-11-19 · The scenes line speaks when Your scenes is chosen, and says "none yet" in its own words
 **Surface:** Host page (the row above a band's or label's grid; the heading over a fan's collection grid)
 **Was:** A band page drew "Your scenes did not load: the service did not answer" on every load once the scores failed to come, whatever order was chosen, and the same words when the server had answered that it has built none for this fan yet.
