@@ -89,7 +89,7 @@ def release() -> dict:
     m = json.load(open(os.path.join(rel, "manifest.json")))
     out = {"release": os.path.basename(rel), "built_at": m.get("built_at"), "stats": {k: v for k, v in (m.get("stats") or {}).items() if isinstance(v, (int, float)) and "person" not in k}}
     c = pq.read_table(os.path.join(rel, "tables", "collection.parquet"), columns=["fan_id", "album", "purchased"]).to_pandas()
-    c = c[c.purchased.notna()]
+    c = c[c.purchased.notna()].drop_duplicates(["fan_id", "album"])       # a purchase is a fan and an album, as the release counts it
     out["purchases"] = int(len(c)); out["fans"] = int(c.fan_id.nunique()); out["albums"] = int(c.album.nunique())
     per_fan = c.groupby("fan_id").size().to_numpy(); per_album = c.groupby("album").size().to_numpy()
     out["purchases_per_fan"] = hist(per_fan, [1, 10, 25, 50, 100, 250, 500, 1000, 2500])

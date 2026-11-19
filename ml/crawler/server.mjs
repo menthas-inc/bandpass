@@ -105,6 +105,16 @@ const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, `http://127.0.0.1:${PORT}`); const p = url.pathname; const now = Date.now();
     if (req.method === "GET" && (p === "/" || p === "/index.html")) return send(res, 200, fs.readFileSync(path.join(ML, "dashboard", "index.html")), "text/html; charset=utf-8");
     if (req.method === "GET" && p === "/graph") return send(res, 200, fs.readFileSync(path.join(ML, "dashboard", "graph.html")), "text/html; charset=utf-8");
+    // The server's nights, as the server reports them (GET /night, GET /crawl/status): asked here with the upload key, so
+    // the key never reaches the page.
+    if (req.method === "GET" && p === "/nights") return send(res, 200, fs.readFileSync(path.join(ML, "dashboard", "nights.html")), "text/html; charset=utf-8");
+    if (req.method === "GET" && p === "/api/nights") {
+      if (!serverCfg) return send(res, 404, { error: "no server is set" });
+      try {
+        const [night, status] = await Promise.all([call(serverCfg, "GET", "/night"), call(serverCfg, "GET", "/crawl/status")]);
+        return night.status === 200 ? send(res, 200, { ...night.body, jobs: status.body?.jobs ?? [] }) : send(res, 502, { error: "the server did not answer" });
+      } catch { return send(res, 502, { error: "the server did not answer" }); }
+    }
     if (req.method === "GET" && p === "/api/graph") { const f = path.join(DATA, "graph", "graph.json"); return fs.existsSync(f) ? send(res, 200, fs.readFileSync(f), "application/json; charset=utf-8") : send(res, 404, { error: "no graph yet" }); }
     // The local recommendations (ml/local/recs.py predict, nightly): the person's list, for the dev extension's Local source.
     if (req.method === "GET" && p === "/api/recs") { const f = path.join(DATA, "recs", "latest.json"); return fs.existsSync(f) ? send(res, 200, fs.readFileSync(f), "application/json; charset=utf-8") : send(res, 404, { error: "no recommendations yet" }); }

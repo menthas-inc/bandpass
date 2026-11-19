@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bandpass server nights</title>
+<style>
+/* The server's nightly, as it reports itself (ml/dataset/night_report.py, GET /night on the server, proxied by the crawl
+   service so the upload key never reaches this page). The research dashboard's tokens; light only, as that page is. */
+@font-face { font-family: Inter; src: url(/fonts/Inter.woff2) format("woff2"); font-weight: 100 900; }
+@font-face { font-family: "Inter Tight"; src: url(/fonts/InterTight-600.woff2) format("woff2"); font-weight: 600; }
+:root {
+  --paper: #F1EFE8; --ink: #2C2C2A; --muted: #5F5E5A; --ochre: #BA7517; --rule: rgba(186,117,23,0.16);
+  --soft: rgba(186,117,23,0.09); --grid: rgba(44,44,42,0.10);
+  --ui: Inter, "Helvetica Neue", Helvetica, Arial, sans-serif; --tight: "Inter Tight", Inter, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--paper); color: var(--ink); font: 400 15px/1.5 var(--ui); font-variant-numeric: tabular-nums; }
+a { color: var(--ink); text-decoration: none; box-shadow: inset 0 -1px 0 var(--ochre); }
+a:hover { color: var(--ochre); }
+h1, h2, h3 { margin: 0; font-weight: 500; }
+.top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 20px; padding: 18px 24px 14px; border-bottom: 1px solid var(--rule); }
+.mark { font: 600 17px/1 var(--tight); letter-spacing: -.3px; }
+.mark span { color: var(--muted); }
+.top .when { font-size: 13px; color: var(--muted); }
+.top a { margin-left: auto; font-size: 13px; }
+main { padding: 22px 24px 60px; max-width: 1280px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0 28px; margin-bottom: 8px; }
+.tile { border-top: 3px solid var(--ochre); padding: 14px 0 18px; }
+.tile .k { font-size: 13px; color: var(--muted); }
+.tile .v { font: 600 40px/1.1 var(--tight); letter-spacing: -1px; margin-top: 2px; }
+.tile .s { font-size: 13px; color: var(--muted); min-height: 19px; }
+.tile.bad .v::before { content: "✕ "; }
+.tile.bad { border-top-color: var(--ink); }
+.block { border-top: 3px solid var(--ochre); padding: 16px 0 6px; margin-top: 22px; }
+.block h2 { font: 500 20px/1.3 var(--ui); margin-bottom: 4px; }
+.block .note { font-size: 13px; color: var(--muted); margin-bottom: 10px; }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 8px 36px; }
+.chart h3 { font: 500 15px/1.4 var(--ui); margin-top: 10px; }
+.chart .note { margin-bottom: 4px; }
+svg { display: block; width: 100%; height: auto; overflow: visible; }
+svg text { font: 400 11px/1 var(--ui); fill: var(--muted); }
+svg text.val { fill: var(--ink); }
+.legend { display: flex; gap: 16px; font-size: 13px; color: var(--muted); margin: 2px 0 4px; }
+.legend i { display: inline-block; width: 18px; height: 0; border-top: 2px solid var(--ochre); vertical-align: middle; margin-right: 6px; }
+.legend i.ref { border-top: 2px dashed var(--muted); }
+details { font-size: 13px; color: var(--muted); margin: 2px 0 10px; }
+summary { cursor: pointer; min-height: 28px; }
+table { border-collapse: collapse; font-size: 13px; color: var(--ink); }
+th, td { text-align: right; padding: 3px 14px 3px 0; border-bottom: 1px solid var(--grid); font-weight: 400; }
+th:first-child, td:first-child { text-align: left; }
+th { color: var(--muted); }
+.steps td.bar { width: 46%; padding-right: 0; }
+.steps .b { height: 12px; background: var(--ochre); border-radius: 0 4px 4px 0; min-width: 2px; }
+.steps tr.failed .b { background: var(--ink); }
+.state { padding: 40px 0; color: var(--muted); }
+#tip { position: fixed; pointer-events: none; background: var(--ink); color: var(--paper); font-size: 12px; line-height: 1.4; padding: 6px 9px; border-radius: 4px; display: none; z-index: 5; white-space: nowrap; }
+</style>
+</head>
+<body>
+<div class="top">
+  <h1 class="mark">bandpass <span>server nights</span></h1>
+  <span class="when" id="when" role="status"></span>
+  <a href="/">The crawl</a>
+</div>
+<main id="main"><p class="state">Reading the server's report…</p></main>
+<div id="tip" role="tooltip"></div>
+<script>
+"use strict";
+// Everything drawn here is numbers the night wrote about itself; text goes in through textContent, never as markup.
+const $ = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) k === "text" ? (e.textContent = v) : e.setAttribute(k, v); e.append(...kids); return e; };
+const S = (tag, attrs = {}, text) => { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); if (text !== undefined) e.textContent = text; return e; };
+const n = (x) => (x == null ? "–" : Math.round(x).toLocaleString("en-US"));
+const dur = (s) => (s == null ? "–" : s < 90 ? `${Math.round(s)} s` : s < 5400 ? `${Math.round(s / 60)} min` : `${Math.floor(s / 3600)} h ${String(Math.round((s % 3600) / 60)).padStart(2, "0")} min`);
+const size = (mb) => (mb == null ? "–" : mb >= 1000 ? `${(mb / 1000).toFixed(1)} GB` : `${n(mb)} MB`);
+const day = (ms) => new Date(ms).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const ago = (ms) => { const h = (Date.now() - ms) / 3_600_000; return h < 1 ? `${Math.round(h * 60)} min ago` : h < 48 ? `${Math.round(h)} h ago` : `${Math.round(h / 24)} days ago`; };
+const tip = document.getElementById("tip");
+const hover = (el, text) => { el.addEventListener("mousemove", (e) => { tip.textContent = text; tip.style.display = "block"; tip.style.left = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8) + "px"; tip.style.top = e.clientY + 14 + "px"; }); el.addEventListener("mouseleave", () => { tip.style.display = "none"; }); };
+
+/** A table of what a chart shows, for a reader who wants the numbers (and for a screen reader). */
+function tableOf(head, rows) {
+  const t = $("table"); t.append($("tr", {}, ...head.map((h) => $("th", { text: h }))));
+  for (const r of rows) t.append($("tr", {}, ...r.map((c) => $("td", { text: String(c) }))));
+  return $("details", {}, $("summary", { text: "The numbers" }), t);
+}
+
+/** Bars from a baseline: one series, one hue. A 2 px gap between bars, 4 px round ends, a label on the tallest; the rest on hover and in the table. */
+function bars(rows, { fmt = n, every = Math.ceil(rows.length / 8) } = {}) {
+  const W = 520, H = 150, L = 6, B = 22, T = 14, max = Math.max(1, ...rows.map((r) => r.v));
+  const svg = S("svg", { viewBox: `0 0 ${W} ${H}`, role: "img" });
+  const bw = (W - L) / rows.length, top = rows.reduce((b, r, i) => (r.v > rows[b].v ? i : b), 0);
+  svg.append(S("line", { x1: L, x2: W, y1: H - B, y2: H - B, stroke: "var(--grid)" }));
+  rows.forEach((r, i) => {
+    const h = Math.max(r.v > 0 ? 2 : 0, (r.v / max) * (H - B - T)), x = L + i * bw + 1, w = Math.max(1, bw - 2), y = H - B - h, rad = Math.min(4, w / 2, h);
+    const bar = S("path", { d: `M${x},${H - B} V${y + rad} Q${x},${y} ${x + rad},${y} H${x + w - rad} Q${x + w},${y} ${x + w},${y + rad} V${H - B} Z`, fill: "var(--ochre)" });
+    const hit = S("rect", { x: L + i * bw, y: 0, width: bw, height: H - B, fill: "transparent" });
+    hover(hit, `${r.k}: ${fmt(r.v)}`);
+    svg.append(bar, hit);
+    if (i % every === 0 || i === rows.length - 1) svg.append(S("text", { x: x + w / 2, y: H - 7, "text-anchor": i === 0 ? "start" : i === rows.length - 1 ? "end" : "middle" }, r.k));
+    if (i === top) svg.append(S("text", { class: "val", x: x + w / 2, y: Math.max(10, y - 4), "text-anchor": i > rows.length * 0.8 ? "end" : i < rows.length * 0.2 ? "start" : "middle" }, fmt(r.v)));
+  });
+  return svg;
+}
+
+/** Lines over nights: the series in ochre, an optional reference dashed in the muted ink, each named in the legend and at its end. */
+function lines(points, { a, b, fmt: raw = n }) {
+  const fmt = (v) => (v == null ? "–" : raw(v));                       // a night with no measure of this kind
+  const W = 520, H = 150, L = 6, R = 64, B = 22, T = 12;
+  const vals = points.flatMap((p) => [p[a.key], b ? p[b.key] : null]).filter((v) => v != null);
+  const svg = S("svg", { viewBox: `0 0 ${W} ${H}`, role: "img" });
+  if (!vals.length) return svg;
+  const lo = Math.min(...vals), hi = Math.max(...vals), span = hi - lo || 1;
+  const x = (i) => L + (points.length === 1 ? 0 : (i / (points.length - 1)) * (W - L - R)), y = (v) => T + (1 - (v - lo) / span) * (H - B - T);
+  svg.append(S("line", { x1: L, x2: W - R, y1: H - B, y2: H - B, stroke: "var(--grid)" }));
+  for (const s of [b, a].filter(Boolean)) {
+    const pts = points.map((p, i) => [x(i), p[s.key]]).filter((p) => p[1] != null);
+    if (!pts.length) continue;
+    svg.append(S("polyline", { points: pts.map(([px, v]) => `${px},${y(v)}`).join(" "), fill: "none", stroke: s === a ? "var(--ochre)" : "var(--muted)", "stroke-width": 2, "stroke-linejoin": "round", ...(s === a ? {} : { "stroke-dasharray": "5 4" }) }));
+    const [lx, lv] = pts.at(-1);
+    svg.append(S("circle", { cx: lx, cy: y(lv), r: 4, fill: s === a ? "var(--ochre)" : "var(--muted)", stroke: "var(--paper)", "stroke-width": 2 }), S("text", { class: "val", x: lx + 8, y: y(lv) + 4 }, fmt(lv)));
+  }
+  points.forEach((p, i) => { const hit = S("rect", { x: x(i) - (W - L - R) / points.length / 2, y: 0, width: Math.max(6, (W - L - R) / points.length), height: H - B, fill: "transparent" }); hover(hit, `${day(p.finished_at)} · ${a.name} ${fmt(p[a.key])}${b && p[b.key] != null ? ` · ${b.name} ${fmt(p[b.key])}` : ""}`); svg.append(hit); });
+  svg.append(S("text", { x: L, y: H - 7 }, day(points[0].finished_at)), S("text", { x: W - R, y: H - 7, "text-anchor": "end" }, day(points.at(-1).finished_at)));
+  return svg;
+}
+
+const chart = (title, note, body, table) => $("div", { class: "chart" }, $("h3", { text: title }), $("div", { class: "note", text: note }), body, table);
+const histRows = (h, unit) => h.edges.map((e, i) => ({ k: i === h.edges.length - 1 ? `${n(e)}+` : `${n(e)}`, v: h.counts[i], label: i === h.edges.length - 1 ? `${n(e)} or more ${unit}` : `${n(e)} to ${n(h.edges[i + 1] - 1)} ${unit}` }));
+
+function draw({ latest, history = [], jobs = [] }) {
+  const main = document.getElementById("main"); main.replaceChildren();
+  if (!latest) { main.append($("p", { class: "state", text: "No night has reported yet. The report is written at the end of the next one." })); return; }
+  const L = latest, ok = L.outcome === "ok", acc = L.accuracy || {}, rel = L.release || {}, ar = L.archive || {}, li = L.lists || {}, sz = L.sizes || {};
+  document.getElementById("when").textContent = `last report ${ago(L.finished_at)}`;
+  const peak = Math.max(0, ...(L.steps || []).map((s) => s.peak_mb || 0));
+  const tile = (k, v, s, bad) => $("div", { class: bad ? "tile bad" : "tile" }, $("div", { class: "k", text: k }), $("div", { class: "v", text: v }), $("div", { class: "s", text: s || "" }));
+  main.append($("div", { class: "tiles" },
+    tile("Last night", ok ? "Finished" : "Failed", ok ? `${day(L.finished_at)} · ${dur(L.seconds)}` : `at ${L.failed_step} · ${day(L.finished_at)}`, !ok),
+    tile("Took", dur(L.seconds), peak ? `peak memory ${size(peak)}` : ""),
+    tile("Recall at 100", acc.recall100?.model != null ? `${acc.recall100.model.toFixed(1)} %` : "–", acc.recall100?.blend != null ? `the blend it replaced: ${acc.recall100.blend.toFixed(1)} % · serving the ${acc.serve || "?"}` : ""),
+    tile("Answers in the archive", n(ar.answers), rel.release ? `release ${rel.release} · ${n(rel.fans)} fans · ${n(rel.purchases)} purchases` : ""),
+    tile("Lists written", n(li.fans), li.items ? `${n(li.items)} albums · ${n(li.with_words)} with titles · ${n(li.new)} new` : "")));
+
+  // The steps of the last night.
+  const steps = L.steps || [], longest = Math.max(1, ...steps.map((s) => s.seconds));
+  const st = $("table", { class: "steps" }); st.append($("tr", {}, ...["Step", "", "Time", "Peak memory", "Ended"].map((h) => $("th", { text: h }))));
+  for (const s of steps) st.append($("tr", s.code ? { class: "failed" } : {}, $("td", { text: s.name }), $("td", { class: "bar" }, $("div", { class: "b", style: `width:${(s.seconds / longest) * 100}%` })), $("td", { text: dur(s.seconds) }), $("td", { text: s.peak_mb ? size(s.peak_mb) : "–" }), $("td", { text: s.code ? `✕ failed, exit ${s.code}` : "ok" })));
+  main.append($("div", { class: "block" }, $("h2", { text: "The last night, step by step" }), $("div", { class: "note", text: steps.length ? "Each step's wall time. Peak memory is the largest process of the step, where it set a new high for the night." : "This night ran no step." }), st));
+
+  // Night after night.
+  const H = history.filter((h) => h.finished_at);
+  const sched = jobs.length ? $("details", {}, $("summary", { text: "The scheduler's own record (runs started by hand are not in it)" }), (() => { const t = $("table"); t.append($("tr", {}, ...["Started", "Took", "Outcome"].map((h) => $("th", { text: h })))); for (const j of jobs) t.append($("tr", {}, $("td", { text: day(j.startedAt) }), $("td", { text: j.ms == null ? "running" : dur(j.ms / 1000) }), $("td", { text: j.outcome ?? "running" }))); return t; })()) : "";
+  main.append($("div", { class: "block" }, $("h2", { text: "Night after night" }), $("div", { class: "note", text: `${H.length} ${H.length === 1 ? "night" : "nights"} reported, ${H.filter((h) => h.outcome !== "ok").length} failed.` }),
+    $("div", { class: "cols" },
+      chart("How long a night took", "Minutes, oldest on the left.", bars(H.map((h) => ({ k: day(h.finished_at).split(",")[0], v: (h.seconds || 0) / 60 })), { fmt: (v) => `${Math.round(v)} min` }), tableOf(["Night", "Took", "Outcome", "Peak memory"], H.map((h) => [day(h.finished_at), dur(h.seconds), h.outcome + (h.failed_step ? ` at ${h.failed_step}` : ""), size(h.peak_mb)]))),
+      chart("Recall at 100", "The share of held-out fans' next purchases the ranker's list caught, at each training.", $("div", {}, $("div", { class: "legend" }, $("span", {}, $("i"), "the ranker"), $("span", {}, $("i", { class: "ref" }), "the blend, for reference")), lines(H, { a: { key: "recall100", name: "ranker" }, b: { key: "blend100", name: "blend" }, fmt: (v) => `${v.toFixed(1)} %` })), tableOf(["Night", "Ranker", "Blend"], H.map((h) => [day(h.finished_at), h.recall100 ?? "–", h.blend100 ?? "–"]))),
+      chart("Answers in the archive", "What the crawl has sent, at the end of each night.", lines(H, { a: { key: "answers", name: "answers" } }), tableOf(["Night", "Answers", "Purchases", "Fans", "Albums"], H.map((h) => [day(h.finished_at), n(h.answers), n(h.purchases), n(h.fans), n(h.albums)]))),
+      chart("Room left on the volume", "Gigabytes free after each night.", lines(H, { a: { key: "free_mb", name: "free" }, fmt: size }), tableOf(["Night", "Free", "Archive", "Dataset"], H.map((h) => [day(h.finished_at), size(h.free_mb), size(h.archive_mb), size(h.dataset_mb)])))), sched));
+
+  // Sizes.
+  const names = { archive_mb: "The crawl's archive", dataset_mb: "The dataset (releases and parsed parts)", parts_mb: "of which parsed parts", words_mb: "of which titles", recs_mb: "Lists and the ranker", scenes_mb: "Scenes", like_mb: "Like this index", state_mb: "Sync state", logs_mb: "Logs", free_mb: "Free on the volume" };
+  const szt = $("table"); szt.append($("tr", {}, $("th", { text: "On the volume" }), $("th", { text: "Size" })));
+  for (const [k, label] of Object.entries(names)) if (sz[k] != null) szt.append($("tr", {}, $("td", { text: label }), $("td", { text: size(sz[k]) })));
+  main.append($("div", { class: "block" }, $("h2", { text: "Data sizes" }), szt));
+
+  // The shape of the data.
+  const cols = $("div", { class: "cols" });
+  if (rel.purchases_per_fan) { const r = histRows(rel.purchases_per_fan, "purchases"); cols.append(chart("Purchases per fan", `Fans by how much they bought. Median ${n(rel.per_fan_median)}.`, bars(r.map((x) => ({ k: x.k, v: x.v })), { every: 1 }), tableOf(["Purchases", "Fans"], r.map((x) => [x.label, n(x.v)])))); }
+  if (rel.buyers_per_album) { const r = histRows(rel.buyers_per_album, "buyers"); cols.append(chart("Buyers per album", `Albums by how many fans in the crawl bought them. Median ${n(rel.per_album_median)}.`, bars(r.map((x) => ({ k: x.k, v: x.v })), { every: 1 }), tableOf(["Buyers", "Albums"], r.map((x) => [x.label, n(x.v)])))); }
+  if (rel.purchases_per_month) cols.append(chart("Purchases by month", "The last two years, oldest on the left. The newest months are thin until fans' pages are read again.", bars(rel.purchases_per_month.map((m) => ({ k: m.months_ago === 0 ? "now" : `−${m.months_ago}`, v: m.n })), { every: 4 }), tableOf(["Months ago", "Purchases"], rel.purchases_per_month.map((m) => [m.months_ago, n(m.n)]))));
+  if (ar.answers_per_day?.length) cols.append(chart("Answers per day", "What the crawl fetched each day, last thirty days.", bars(ar.answers_per_day.map((d) => ({ k: d.day.slice(5), v: d.n }))), tableOf(["Day", "Answers"], ar.answers_per_day.map((d) => [d.day, n(d.n)]))));
+  if (li.scores) cols.append(chart("Scores in the lists", "How the ranker's scores spread across every listed album.", bars(li.scores.edges.map((e, i) => ({ k: e.toFixed(2), v: li.scores.counts[i] })), { every: 3 }), tableOf(["Score from", "Albums"], li.scores.edges.map((e, i) => [e, n(li.scores.counts[i])]))));
+  if (li.age_days) { const r = histRows(li.age_days, "days"); cols.append(chart("How old the listed albums are", "Days since release.", bars(r.map((x) => ({ k: x.k, v: x.v })), { every: 1 }), tableOf(["Age", "Albums"], r.map((x) => [x.label, n(x.v)])))); }
+  if (ar.answers_by_endpoint?.length) {
+    // Names too long for an axis: rows with a bar each, as the steps are drawn.
+    const most = Math.max(1, ...ar.answers_by_endpoint.map((e) => e.n)); const t = $("table", { class: "steps" });
+    for (const e of ar.answers_by_endpoint) t.append($("tr", {}, $("td", { text: e.endpoint.replace(/_/g, " ") }), $("td", { class: "bar" }, $("div", { class: "b", style: `width:${(e.n / most) * 100}%` })), $("td", { text: n(e.n) })));
+    cols.append($("div", { class: "chart" }, $("h3", { text: "What the archive is made of" }), $("div", { class: "note", text: "Answers by kind." }), t));
+  }
+  if (cols.children.length) main.append($("div", { class: "block" }, $("h2", { text: "The shape of the data" }), $("div", { class: "note", text: `From release ${rel.release || "–"} and the lists of the last night.` }), cols));
+}
+
+async function load() {
+  try {
+    const r = await fetch("/api/nights", { cache: "no-store" });
+    if (r.status === 404) { document.getElementById("main").replaceChildren($("p", { class: "state", text: "No server is set on this Mac (~/.config/bandpass/upload.env)." })); return; }
+    if (!r.ok) throw new Error(String(r.status));
+    draw(await r.json());
+  } catch (e) { console.error("nights:", e); if (!document.querySelector(".tiles")) document.getElementById("main").replaceChildren($("p", { class: "state", text: "The server did not answer. Trying again in a minute." })); document.getElementById("when").textContent = "the server did not answer"; }
+}
+load(); setInterval(load, 60_000);
+</script>
+</body>
+</html>

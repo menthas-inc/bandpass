@@ -18,7 +18,7 @@ def world() -> None:
     db.commit(); db.close()
     rel = os.path.join(DATA, "dataset", "v3", "tables"); os.makedirs(rel)
     json.dump({"built_at": "2026-11-19T19:00:00+00:00", "stats": {"fans_with_page": 3, "person": 9000001, "person_items": 9}}, open(os.path.join(DATA, "dataset", "v3", "manifest.json"), "w"))
-    rows = [(1, 10, NOW - 5 * 86_400_000), (1, 11, NOW - 40 * 86_400_000), (2, 10, NOW - 2 * 86_400_000), (3, 12, None)]
+    rows = [(1, 10, NOW - 5 * 86_400_000), (1, 11, NOW - 40 * 86_400_000), (2, 10, NOW - 2 * 86_400_000), (3, 12, None), (2, 10, NOW - 86_400_000)]   # the last: a second track of an album already bought
     pd.DataFrame(rows, columns=["fan_id", "album", "purchased"]).to_parquet(os.path.join(rel, "collection.parquet"))
     os.makedirs(os.path.join(DATA, "recs", "model"))
     json.dump({"built_at": NOW, "items": [{"album_id": 5, "score": 0.9, "age_days": 12.0, "new": True, "title": "A Secret Title", "artist": "Somebody"}, {"album_id": 6, "score": 0.1, "age_days": 800.0}]},
