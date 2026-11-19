@@ -352,16 +352,23 @@ def predict(fans: list | None = None):
     S = scenes(C, T, os.path.join(SCENES, "levels.npz")) if ev["serve"] == "model" and "scene_tree" in feats else None
     os.makedirs(OUT, exist_ok=True)
     have = set(C.fan_id.unique())
+    lists = {}
     for fan in (fans if fans is not None else [person]):
         if fan not in have:
             log(f"fan {fan}: no purchases in the release, no list"); continue
-        _predict_one(lgb, g, C, A, S, ev, feats, T, rel, fan, f"{fan}.json" if fans is not None else "latest.json")
+        out = _predict_one(lgb, g, C, A, S, ev, feats, T, rel, fan)
+        if out: lists[f"{fan}.json" if fans is not None else "latest.json"] = out
+    # 021: every fan is scored first, so the words are read once for all their albums.
+    for name, out in with_words(lists).items():
+        json.dump(out, open(os.path.join(OUT, name + ".tmp"), "w"))
+        os.replace(os.path.join(OUT, name + ".tmp"), os.path.join(OUT, name))   # a night that fails leaves yesterday's file
+        log(f"predicted {len(out['items'])} for {name}, served {ev['serve']}")
 
 
-def _predict_one(lgb, g, C, A, S, ev, feats, T, rel, person, name):
+def _predict_one(lgb, g, C, A, S, ev, feats, T, rel, person):
     F = cases(g, C, [person], A, S)
     if not len(F):
-        log(f"fan {person}: no candidates, no list"); return
+        log(f"fan {person}: no candidates, no list"); return None
     if ev["serve"] == "model":
         F["score"] = lgb.Booster(model_file=os.path.join(OUT, "model", "ranker.txt")).predict(F[feats])
     else:
@@ -371,11 +378,57 @@ def _predict_one(lgb, g, C, A, S, ev, feats, T, rel, person, name):
               "score": round(float(r.score), 5), "rank": i + 1, "reasons": reasons(r),
               "new": bool(r.age_days <= NEW_DAYS), "age_days": round(float(r.age_days), 1)}
              for i, (r, b, l) in enumerate(zip(F.itertuples(), g.band[g.col.get_indexer(F.album)], g.label[g.col.get_indexer(F.album)]))]
-    out = {"built_at": int(time.time() * 1000), "as_of": T, "release": rel, "fan_id": person, "served": ev["serve"],
-           "eval": {k: ev.get(k) for k in ("cutoff", "recall100", "model_minus_blend")}, "items": items}
-    json.dump(out, open(os.path.join(OUT, name + ".tmp"), "w"))
-    os.replace(os.path.join(OUT, name + ".tmp"), os.path.join(OUT, name))   # a night that fails leaves yesterday's file
-    log(f"predicted {len(items)} for {name}, served {ev['serve']}")
+    return {"built_at": int(time.time() * 1000), "as_of": T, "release": rel, "fan_id": person, "served": ev["serve"],
+            "eval": {k: ev.get(k) for k in ("cutoff", "recall100", "model_minus_blend")}, "items": items}
+
+
+# ---------- 021: an album's words, for the devices that draw a list without asking Bandcamp ----------
+# Everything a list item may hold. An album's own catalogue fields and nothing else: no fan, no URL (BP-3, spec 006 AC-31 as amended).
+ITEM_KEYS = frozenset(("album_id", "band_id", "label_id", "score", "rank", "reasons", "new", "age_days", "title", "artist", "art_id", "track_id"))
+
+
+def closed(item: dict) -> dict:
+    extra = set(item) - ITEM_KEYS
+    if extra:
+        raise ValueError(f"a list item may not hold: {', '.join(sorted(extra))}")   # the key's name, never its value
+    return item
+
+
+def words(albums: set) -> dict:
+    """album id -> its row of the words part (ml/dataset/build.py WORDS): a release's own answer over a page's, then the newest."""
+    import pyarrow.parquet as pq
+    fs = sorted(glob.glob(os.path.join(DATA, "dataset", "parts", "words", "c*.parquet")))
+    ids = [int(a) for a in albums]
+    # An empty chunk's columns are untyped and cannot be filtered: skipped by its row count.
+    got = [pd.read_parquet(f, filters=[("album_id", "in", ids)]) for f in fs if ids and pq.ParquetFile(f).metadata.num_rows]
+    if not got:
+        return {}
+    W = pd.concat(got, ignore_index=True)
+    W = W[W.album_id.isin(ids)].assign(own=lambda d: d.src == "details").sort_values(["own", "rid"]).drop_duplicates("album_id", keep="last")
+    return {int(r.album_id): r for r in W.itertuples()}
+
+
+def with_words(lists: dict) -> dict:
+    """Each list's albums with their title, artist, art id and lead track where the archive has them, and a band where the
+    graph had none. One read for every list. The words go into the items and nowhere else: the log gets counts."""
+    try:
+        W = words({i["album_id"] for o in lists.values() for i in o["items"]})
+    except Exception as e:
+        log(f"words not read: {type(e).__name__}"); W = {}
+    for name, o in lists.items():
+        n = 0
+        for i in o["items"]:
+            w = W.get(i["album_id"])
+            if w is not None:
+                n += 1
+                i["title"] = str(w.title)[:200]
+                if isinstance(w.artist, str): i["artist"] = w.artist[:200]
+                for key, v in (("art_id", w.art_id), ("track_id", w.track_id)):
+                    if pd.notna(v) and int(v) > 0: i[key] = int(v)
+                if i.get("band_id") is None and pd.notna(w.band_id) and int(w.band_id) > 0: i["band_id"] = int(w.band_id)
+            closed(i)
+        log(f"words for {n} of {len(o['items'])} in {name}")
+    return lists
 
 
 def selfcheck():
@@ -399,6 +452,46 @@ def selfcheck():
     N_WALK, N_EASE = 0, 0
     F = cases(g, C, [1], A, S)
     assert F.src_scene.tolist() == [1] and np.isfinite(F[SCENE_FEATURES]).all(axis=None), F
+    # 021: an album's words joined into every fan's list from one read of the words part; nothing of them in the log.
+    import contextlib, io, shutil, tempfile
+    global DATA
+    was, DATA = DATA, tempfile.mkdtemp()
+    try:
+        item = lambda album, band: {"album_id": album, "band_id": band, "label_id": None, "score": 1.0, "rank": 1, "reasons": [], "new": False, "age_days": 1.0}
+        lists = lambda: {"1.json": {"fan_id": 1, "items": [item(100, 7), item(101, None), item(102, 8)]}, "2.json": {"fan_id": 2, "items": [item(100, 7), item(104, None)]}}
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            plain = with_words(lists())                        # no words folder: every list as it was
+        assert plain == lists() and "words not read" not in out.getvalue(), out.getvalue()
+        d = os.path.join(DATA, "dataset", "parts", "words"); os.makedirs(d)
+        cols = ["rid", "album_id", "band_id", "title", "artist", "art_id", "track_id", "src"]
+        pd.DataFrame([(2, 100, 7, "Page words", "Artist", 59, 5, "page"), (9, 101, 8, "Older", "B", 1, 1, "page")], columns=cols).to_parquet(os.path.join(d, "c000000.parquet"), index=False)
+        pd.DataFrame([(1001, 100, 7, "Its own answer", "Artist", 60, 6, "details"), (1002, 100, 7, "A later page", "Artist", 61, 7, "page"), (1003, 101, 8, "Newer", "B", None, None, "page"),
+                      (1004, 555, 9, "Not asked for", "Z", 2, 2, "page")], columns=cols).assign(fan_id=9001).to_parquet(os.path.join(d, "c000001.parquet"), index=False)
+        pd.DataFrame([], columns=cols).to_parquet(os.path.join(d, "c000002.parquet"), index=False)   # an empty chunk
+        reads = []; real = pd.read_parquet
+        pd.read_parquet = lambda f, *a, **k: (reads.append(f), real(f, *a, **k))[1]
+        out = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(out):
+                got = with_words(lists())
+        finally:
+            pd.read_parquet = real
+        a, b, c = got["1.json"]["items"]
+        assert (a["title"], a["artist"], a["art_id"], a["track_id"]) == ("Its own answer", "Artist", 60, 6), a      # a release's own answer over a page's
+        assert (b["title"], b["band_id"]) == ("Newer", 8) and "art_id" not in b and "track_id" not in b, b            # the newer page; the band filled in
+        assert c == item(102, 8) and got["2.json"]["items"][1] == item(104, None)                                    # no words: as it was
+        assert got["2.json"]["items"][0]["title"] == "Its own answer" and len(reads) == 2, reads                     # one read of each file for both fans, the empty one skipped
+        assert not any("fan_id" in i for o in got.values() for i in o["items"])
+        said = out.getvalue()
+        assert "words for 2 of 3 in 1.json" in said and "words for 1 of 2 in 2.json" in said, said
+        assert not any(w in said for w in ("Its own answer", "Newer", "Artist", "Page words")), said
+        try:
+            closed({"album_id": 1, "fan_name": "someone"}); raise AssertionError("a key outside the list must be refused")
+        except ValueError as e:
+            assert "fan_name" in str(e) and "someone" not in str(e), e
+    finally:
+        shutil.rmtree(DATA); DATA = was
     print("self-check ok")
 
 
