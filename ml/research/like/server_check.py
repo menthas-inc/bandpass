@@ -85,10 +85,22 @@ def conditions(X, Xt, Xp, gpop, seed_e: int, buyers: np.ndarray, buyer_t: np.nda
     out["server_count"] = count
     out["server_cosine"] = np.where(count > 0, count / np.sqrt(np.maximum(gpop, 1)), 0)
     out["server_jaccard"] = np.where(count > 0, count / np.maximum(gpop + len(keep) - count, 1), 0)
-    w = Xt[keep].copy(); w.data = np.exp(-(T - w.data) / (TAU_DAYS * DAY)).astype(np.float64)
-    deg = np.asarray(w.sum(1)).ravel()
-    p = w.T @ (1 / np.sqrt(max(len(keep), 1)) / np.sqrt(np.maximum(deg, 1e-9)))
-    out["server_recent"] = np.where(p > 0, p / np.maximum(gpop, 1) ** 0.2, 0)
+    def recent(rows: np.ndarray, tau: int, beta: float) -> np.ndarray:
+        w = Xt[rows].copy(); w.data = np.exp(-(T - w.data) / (tau * DAY)).astype(np.float64)
+        deg = np.asarray(w.sum(1)).ravel()
+        p = w.T @ (1 / np.sqrt(max(len(rows), 1)) / np.sqrt(np.maximum(deg, 1e-9)))
+        return np.where(p > 0, p / np.maximum(gpop, 1) ** beta, 0)
+    out["server_recent"] = recent(keep, TAU_DAYS, 0.2)
+    # Second run (2026-11-19), after the first showed recency leading: its half-life, its penalty, the cheap stand-in for
+    # it (a fan's newest N purchases, which is one `order by ... limit` on the server), and the newest buyers as the sample.
+    for tau in (180, 730):
+        out[f"server_recent_tau{tau}"] = recent(keep, tau, 0.2)
+    out["server_recent_b0"] = recent(keep, TAU_DAYS, 0.0)
+    newest_buyers = buyers[order[:FANS_MAX]]
+    out["server_recent_newestbuyers"] = recent(newest_buyers, TAU_DAYS, 0.2)
+    for n, M in (("100", Xp),):
+        out[f"server_page{n}_walk0.2"] = walk_from(M[keep], gpop, 0.2)
+        out[f"server_page{n}_walk0.0"] = walk_from(M[keep], gpop, 0.0)
     sup = X[buyers[order[:SUPPLIED]]]
     sc = np.asarray(sup.sum(0)).ravel()
     out["supplied_walk"] = np.where(sc >= FLOOR, walk_from(sup, gpop, 0.2), 0)
@@ -135,16 +147,25 @@ def run(C: pd.DataFrame, person: int, T: int, cases: int = CASES, seed: int = 0)
         if n % 500 == 0:
             log("cases", {k: len(v) for k, v in rows.items()})
     res = {"cutoff": "2026-09-15", "graph": {"fans": int(X.shape[0]), "albums": int(X.shape[1]), "purchases": int(X.nnz)}, "buckets": {}}
+    os.makedirs(OUT, exist_ok=True)
+    pd.concat([pd.DataFrame(v).assign(bucket=name) for name, v in rows.items() if v]).to_parquet(os.path.join(OUT, "server_cases.parquet"))   # recalls and counts only
+    # How few buyers are still worth answering from: the thin bucket split, and every condition against the leader.
+    thin = pd.DataFrame(rows["under20"])
+    if len(thin):
+        res["thin_by_buyers"] = {f"{lo}-{hi - 1}": {"cases": int(((thin.buyers >= lo) & (thin.buyers < hi)).sum()), **{c: round(100 * float(thin[c][(thin.buyers >= lo) & (thin.buyers < hi)].mean()), 3) for c in ("browser_walk@100", "server_recent@100", "server_walk0.0@100", "gpop@100")}} for lo, hi in ((1, 3), (3, 5), (5, 10), (10, 20))}
     for name, v in rows.items():
         R = pd.DataFrame(v)
         if not len(R):
             res["buckets"][name] = {"cases": 0}; continue
         cols = [c for c in R.columns if "@" in c]
         b = {"cases": len(R), "median_buyers": float(R.buyers.median()), "mean": {c: round(100 * float(R[c].mean()), 3) for c in cols}, "minus_browser_walk": {}}
+        b["minus_server_recent"] = {}
         for c in cols:
             cond, k = c.split("@")
             if cond != "browser_walk":
                 b["minus_browser_walk"][c] = [round(100 * x, 3) for x in boot((R[c] - R[f"browser_walk@{k}"]).to_numpy())]
+            if cond != "server_recent":
+                b["minus_server_recent"][c] = [round(100 * x, 3) for x in boot((R[c] - R[f"server_recent@{k}"]).to_numpy())]
         res["buckets"][name] = b
     return res
 
