@@ -197,4 +197,19 @@ describe("startBandPage (011 A8)", () => {
     expect([...grid.children]).toEqual(before);
     expect(document.querySelector("[data-bandpass='fc-row']")).toBeNull();
   });
+
+  it("006: the row says nothing about the scenes until Your scenes is chosen, then why there are none: not built yet, or no answer", async () => {
+    const rowText = () => rowShadow(document.querySelector<HTMLElement>("[data-bandpass='fc-row']")!)!.textContent ?? "";
+    const press = async () => { [...rowShadow(document.querySelector<HTMLElement>("[data-bandpass='fc-row']")!)!.querySelectorAll<HTMLElement>("[role='radio']")].find((b) => b.textContent?.includes("Your scenes"))!.click(); await tick(); };
+    const before = [...findMusicGrid(document)!.children];
+    for (const [answer, line] of [["none", "No scenes yet. The server builds them overnight."], [null, "Your scenes did not load: the service did not answer"]] as const) {
+      handles = startBandPage(document, { enabled: true, background: false }, { fanId: FAN, origin: ORIGIN }, (p) => p, { connect: () => port as never, near: () => "near", trusted: () => true, scenes: async () => answer });
+      await tick();
+      expect(rowText()).not.toMatch(/scenes yet|did not load|Loading/);
+      await press();
+      expect(rowText()).toContain(line);
+      expect([...findMusicGrid(document)!.children]).toEqual(before);   // Bandcamp's order stands
+      handles.stop(); handles = null;
+    }
+  });
 });

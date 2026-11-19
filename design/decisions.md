@@ -13,6 +13,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-11-19 · The scenes line speaks when Your scenes is chosen, and says "none yet" in its own words
+**Surface:** Host page (the row above a band's or label's grid; the heading over a fan's collection grid)
+**Was:** A band page drew "Your scenes did not load: the service did not answer" on every load once the scores failed to come, whatever order was chosen, and the same words when the server had answered that it has built none for this fan yet.
+**Is:** The row says nothing about the scenes until Your scenes is the chosen order. Then: "Loading your scenes", or "No scenes yet. The server builds them overnight." when the server has none for this fan, or the old sentence when nothing answered. The collection heading adds "; no scenes yet, the server builds them overnight" in the same case.
+**Why:** The live pass of 006, 2026-11-19: with the sync connected and no night finished, every band page opened with a failure nobody had asked about, in words that were not true. The person's ask the same day.
+**Design system impact:** none: the row's existing status slot and the heading's own line.
+
 ### 2026-11-19 · The feed's Unheard only hides what was heard on another device
 **Surface:** Host page (the feed's rail and story list)
 **Was:** "Unheard only" on the feed hid what the feed's own seen record held; a release played on the phone lit its chip on the laptop and stayed in the list for good.

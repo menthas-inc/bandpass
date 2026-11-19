@@ -41,7 +41,7 @@ export interface CollectionDeps {
   graphWrite?(m: GraphWrite): void;
   buyers?: Omit<BuyersDeps, "onProgress" | "onEnd">;
   /** 016: the person's scene percentiles by album id, for Your scenes (development build); null when the laptop did not answer. */
-  scenes?(): Promise<Map<number, number> | null>;
+  scenes?(): Promise<Map<number, number> | null | "none">;
 }
 export interface CollectionHandle { stop(): void }
 
@@ -140,9 +140,9 @@ export function startCollection(d: CollectionDeps): CollectionHandle {
   };
 
   // 016: the scene scores load once a visit; until then (or if the laptop does not answer) every item is unknown to Your scenes.
-  let scenes: Map<number, number> | undefined; let scenesFailed = false;
+  let scenes: Map<number, number> | undefined; let scenesFailed = false; let scenesNone = false;
   const rankCtx = () => ({ owned, heard, followedFans, lists, ...(scenes ? { scenes } : {}) });
-  const headingFor = (r: CollRanked<CollectionPageItem>) => `${n(r.shown)} of ${n(items.length)}, sorted by ${ORDER_NAMES[selection.order][selection.reversed ? "reversed" : "forward"].toLowerCase()}${selection.order === "scenes" && scenesFailed ? "; your scenes did not load" : ""}`;
+  const headingFor = (r: CollRanked<CollectionPageItem>) => `${n(r.shown)} of ${n(items.length)}, sorted by ${ORDER_NAMES[selection.order][selection.reversed ? "reversed" : "forward"].toLowerCase()}${selection.order !== "scenes" ? "" : scenesNone ? "; no scenes yet, the server builds them overnight" : scenesFailed ? "; your scenes did not load" : ""}`;
 
   /** Ranks what is held and puts the right grid up: Bandcamp's for purchase order with no filter, Bandpass's otherwise. Fenced: a throw gives Bandcamp's grid back. */
   function apply(focus?: "head" | "host" | "end"): void {
@@ -185,7 +185,7 @@ export function startCollection(d: CollectionDeps): CollectionHandle {
     apply(byPerson && wasDefault !== nowDefault ? (nowDefault ? "host" : "head") : undefined);
     if (!items.length && !nowDefault && phase !== "reading") void decide(false);
   };
-  if (d.scenes) void d.scenes().catch(() => null).then((m) => { if (stopped) return; if (m) scenes = m; else scenesFailed = true; apply(); });
+  if (d.scenes) void d.scenes().catch(() => null).then((m) => { if (stopped) return; if (m === "none") scenesNone = true; else if (m) scenes = m; else scenesFailed = true; apply(); });
   const pressOrder = (id: CollOrder) => {
     // Random pressed, or pressed again, draws a new shuffle; the others flip (2026-11-10).
     const next = id === "random" ? { ...selection, order: id, reversed: false, seed: newSeed() }

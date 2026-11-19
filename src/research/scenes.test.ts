@@ -13,6 +13,7 @@ describe("loadScenes (016)", () => {
     expect(await loadScenes(() => p)).toEqual(new Map([[5, 0.9], [6, 0.1]]));
     expect(p.sent).toEqual([{ type: "scenes" }]); expect(p.disconnected).toBe(true);
     expect(await loadScenes(() => port({ type: "scenes", failed: true }))).toBeNull();
+    expect(await loadScenes(() => port({ type: "scenes", failed: true, none: true }))).toBe("none");   // 006: the server has built none yet
     expect(await loadScenes(() => port({ type: "scenes", ids: [1, 2], pct: [0.5] }))).toBeNull();
     expect(await loadScenes(() => port(undefined), 20)).toBeNull();
   });

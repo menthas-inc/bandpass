@@ -66,7 +66,8 @@ describe("016: ScenesRelay", () => {
     let calls = 0; const from: unknown = "none";
     const relay = new ScenesRelay({ ownId: "me", service: "http://127.0.0.1:8787", fetch: vi.fn(async () => new Response("{}")), source: async () => { calls++; return from; } });
     const ask = async () => { const p = new Port({ id: "me", url: "https://bandcamp.com/someone" }); relay.accept(p); p.receive({ type: "scenes" }); await vi.waitFor(() => expect(p.sent.length).toBe(1)); return p.sent[0]; };
-    expect(await ask()).toEqual({ type: "scenes", failed: true }); expect(await ask()).toEqual({ type: "scenes", failed: true });
+    // "none" travels to the page, which says "No scenes yet" and not that the server did not answer (the live pass, 2026-11-19).
+    expect(await ask()).toEqual({ type: "scenes", failed: true, none: true }); expect(await ask()).toEqual({ type: "scenes", failed: true, none: true });
     expect(calls).toBe(1);
     const down = new ScenesRelay({ ownId: "me", service: "http://127.0.0.1:8787", fetch: vi.fn(async () => new Response("{}")), source: async () => { calls++; return "down"; } });
     const again = async () => { const p = new Port({ id: "me", url: "https://bandcamp.com/someone" }); down.accept(p); p.receive({ type: "scenes" }); await vi.waitFor(() => expect(p.sent.length).toBe(1)); };

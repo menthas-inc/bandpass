@@ -70,13 +70,15 @@ export interface ScenesDeps { ownId: string; service: string; fetch?: (url: stri
 export class ScenesRelay {
   private cache: Promise<{ ids: number[]; pct: number[] } | null> | null = null;
   private at = 0;
+  private none = false;
   constructor(private d: ScenesDeps) {}
   accept(port: PortLike): void {
     // Fan pages are on the apex, band pages on a subdomain: either, of this extension, nothing else.
     if (port.sender?.id !== this.d.ownId || !/^https:\/\/([a-z0-9-]+\.)?bandcamp\.com\//.test(port.sender?.url ?? "")) { port.disconnect?.(); return; }
     port.onMessage.addListener((m) => {
       if ((m as { type?: string })?.type !== "scenes") return;
-      void this.load().then((r) => { try { port.postMessage(r ? { type: "scenes", ids: r.ids, pct: r.pct } : { type: "scenes", failed: true }); } catch { /* the tab went away */ } });
+      // `none`: the server answered and has built no scores for this fan yet, which the page says in other words than "did not answer".
+      void this.load().then((r) => { try { port.postMessage(r ? { type: "scenes", ids: r.ids, pct: r.pct } : { type: "scenes", failed: true, ...(this.none ? { none: true } : {}) }); } catch { /* the tab went away */ } });
     });
   }
   /** Fetched once an hour across tabs; a failure is not cached. */
@@ -88,8 +90,8 @@ export class ScenesRelay {
       const t0 = Date.now();
       const laptop = () => fetch(`${this.d.service}/api/scenes`).then((r) => (r.ok ? (r.json() as Promise<unknown>) : null));
       // "none": the server has built no scores for this fan yet; that answer stands for the hour like any other.
-      let none = false;
-      this.cache = (this.d.source ? this.d.source().then((v) => (v === undefined ? laptop() : v === "none" ? ((none = true), null) : v === "down" ? null : v)) : laptop()).then((j) => {
+      let none = false; this.none = false;
+      this.cache = (this.d.source ? this.d.source().then((v) => (v === undefined ? laptop() : v === "none" ? ((none = this.none = true), null) : v === "down" ? null : v)) : laptop()).then((j) => {
         const t1 = Date.now();
         const v = validScenes(j);
         console.debug(`[bandpass] scenes: fetched in ${t1 - t0} ms, checked in ${Date.now() - t1} ms`);

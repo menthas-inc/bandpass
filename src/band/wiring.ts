@@ -40,7 +40,7 @@ export interface BandPageHooks {
   near?(li: HTMLElement): "near" | "far" | "gone";
   trusted?(e: Event): boolean;
   /** 017: the person's scene percentiles by album id (development build); null when the laptop did not answer. */
-  scenes?(): Promise<Map<number, number> | null>;
+  scenes?(): Promise<Map<number, number> | null | "none">;
 }
 export interface BandPageHandles { stop(): void; setBackground(on: boolean): void }
 
@@ -311,14 +311,15 @@ export function startBandPage(doc: Document, settings: Pick<Settings, "enabled" 
   if (hooks.scenes && grid.parentElement) {
     const row = mountRow(doc, grid.parentElement, grid);
     let order: "bandcamp" | "random" | "scenes" = "bandcamp"; let reversed = false; let announce = ""; let seed = 0;
-    let scores: Map<number, number> | null = null; let failed = false;
+    let scores: Map<number, number> | null = null; let failed = false; let none = false;
     let restore: (() => void) | null = null; let sortedKeys = ""; let stopArt: (() => void) | null = null;
     const keysNow = () => gridCards(grid, ctx.origin).map((c) => c.key).sort().join();
     const BANDCAMP = { forward: "Bandcamp's order", reversed: "Bandcamp's order" };
     const render = () => row.render({
       orders: [{ id: "bandcamp", label: "Bandcamp's order", names: BANDCAMP }, { id: "random", label: "Random", names: ORDER_NAMES.random, shuffle: true }, { id: "scenes", label: "Your scenes", names: ORDER_NAMES.scenes }],
       order, reversed, announce,
-      ...(failed ? { status: "Your scenes did not load: the service did not answer" } : order === "scenes" && !scores ? { status: "Loading your scenes" } : {}),
+      // Said only once Your scenes is the chosen order: a row nobody asked about stays quiet (the live pass, 2026-11-19).
+      ...(order !== "scenes" || scores ? {} : { status: none ? "No scenes yet. The server builds them overnight." : failed ? "Your scenes did not load: the service did not answer" : "Loading your scenes" }),
       onOrder: (id, e) => {
         if (hooks.trusted && !hooks.trusted(e)) return;
         if (id === order) { if (id === "scenes") reversed = !reversed; } else { order = id === "scenes" ? "scenes" : id === "random" ? "random" : "bandcamp"; reversed = false; }
@@ -341,7 +342,7 @@ export function startBandPage(doc: Document, settings: Pick<Settings, "enabled" 
     };
     // Cards the grid gains while sorted are sorted in; our own moves change no keys and pass.
     scenesSync = () => { if ((order === "random" || (order === "scenes" && scores)) && keysNow() !== sortedKeys) apply(); };
-    void hooks.scenes().catch(() => null).then((m) => { if (m) scores = m; else failed = true; apply(); });
+    void hooks.scenes().catch(() => null).then((m) => { if (m === "none") none = true; else if (m) scores = m; else failed = true; apply(); });
     cleanups.push(() => { stopArt?.(); restore?.(); restore = null; row.unmount(); });
     render();
   }
