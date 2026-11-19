@@ -194,6 +194,50 @@ object Wire {
     }
     private val MONTHS = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
+    // ---- spec 020 slice B: Like this, asked of the server. The body is seeds and buyers and nothing else (AC-10). ----
+    const val MAX_SEEDS = 20
+    const val MAX_BUYERS = 200
+    private const val MAX_LIKE = 500
+    private const val WORD_MAX = 300           // longer than any title the server sends: the item is of another shape
+    private const val BUILT_MAX = 4_102_444_800L
+    private val VERSION = Regex("like@[0-9.]{1,12}")
+
+    /** The request: [seeds] as `[type, id]`, and for a thin seed fan ids off its public buyer list. With no buyers there is no key: the server refuses an empty list. */
+    fun likeBody(seeds: List<Pair<String, Long>>, buyers: List<Long> = emptyList()): String = buildJsonObject {
+        putJsonArray("seeds") { seeds.take(MAX_SEEDS).forEach { (type, id) -> addJsonArray { add(type); add(id) } } }
+        if (buyers.isNotEmpty()) putJsonArray("buyers") { buyers.take(MAX_BUYERS).forEach { add(it) } }
+    }.toString()
+
+    /**
+     * The server's answer (server/like.mjs), checked before any of it is used (AC-13), or null when it is of another shape.
+     * An item of another shape is left out and the rest stands; a list with no sound item at all is no answer.
+     */
+    fun likePage(text: String): LikePage? = runCatching {
+        val o = Json.parseToJsonElement(text).jsonObject
+        val builtAt = whole(o["built_at"])?.takeIf { it <= BUILT_MAX } ?: return null
+        val version = (o["version"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf(VERSION::matches) ?: return null
+        val raw = (o["items"] as? JsonArray)?.takeIf { it.size <= MAX_LIKE } ?: return null
+        val items = raw.mapNotNull(::likeItem).distinctBy { it.key }
+        if (raw.isNotEmpty() && items.isEmpty()) return null
+        LikePage(builtAt * 1000, version, whole(o["known"]) ?: return null, whole(o["looked"]) ?: return null, bool(o["thin"]) ?: return null, items)
+    }.getOrNull()
+
+    private fun likeItem(e: JsonElement): LikeItem? {
+        val o = e as? JsonObject ?: return null
+        // Absent, or a positive whole number: anything else is another shape. 0 stands for absent.
+        val id = { name: String -> o[name].let { if (it == null) 0L else number(it)?.takeIf { n -> n > 0 } } }
+        val word = { name: String -> o[name].let { if (it == null) "" else (it as? JsonPrimitive)?.takeIf { p -> p.isString && p.content.length <= WORD_MAX }?.content?.let { s -> words(s, TEXT) } } }
+        return LikeItem(
+            type = text(o["type"])?.takeIf { it == "a" || it == "t" } ?: return null, id = id("id")?.takeIf { it > 0 } ?: return null,
+            title = word("title")?.takeIf { it.isNotEmpty() } ?: return null, artist = word("artist") ?: return null,
+            band = id("band") ?: return null, label = id("label") ?: return null, art = id("art") ?: return null, track = id("track") ?: return null,
+            fans = whole(o["fans"]) ?: return null, k = id("k") ?: return null,
+        )
+    }
+
+    /** The code a play from a Like this list is logged with: the server's ranking version, when the plays' own pattern takes it (AC-20). */
+    fun listCode(version: String): String = version.takeIf(ORIGIN::matches).orEmpty()
+
     /** The plays answer: how many were new to the server. */
     fun stored(text: String): Long? = runCatching { whole(Json.parseToJsonElement(text).jsonObject["stored"]) }.getOrNull()
 
@@ -217,6 +261,28 @@ sealed interface RecsAnswer {
     data object Same : RecsAnswer
     data object None : RecsAnswer
 }
+/**
+ * Spec 020: one release of a Like this answer, with what a row draws and what the phone's cut reads; 0 and "" stand for what
+ * the answer did not hold. [fans]: its buyers in the archive. [k]: how many of the fans looked at bought it, 0 on a set walk.
+ */
+data class LikeItem(val type: String, val id: Long, val title: String, val artist: String, val band: Long, val label: Long, val art: Long, val track: Long, val fans: Long, val k: Long) {
+    val key get() = "$type$id"
+}
+/** [builtAt]: the night's, in milliseconds. [known]: the seed's buyers the archive holds; [looked]: the fans walked, 0 on a set walk. [thin]: the phone may improve it (AC-9). */
+data class LikePage(val builtAt: Long, val version: String, val known: Long, val looked: Long, val thin: Boolean, val items: List<LikeItem>)
+/** What the server said to a Like this ask: its list, or which of the reasons there is none (AC-14, AC-26). */
+sealed interface Liked {
+    data class Ok(val page: LikePage) : Liked
+    /** The token: refused, or not there. */
+    data object Refused : Liked
+    data object TooMany : Liked
+    /** No finished night. */
+    data object NoData : Liked
+    /** Another ask of this fan's is still being answered. */
+    data object Busy : Liked
+    /** Unreachable, an error, five seconds gone, or an answer of another shape. */
+    data object Away : Liked
+}
 /** [set]: the whole Not for me set, or null when the server's version is the one the phone holds. */
 data class NegPage(val seq: Long, val set: List<Hidden>?)
 
@@ -235,6 +301,8 @@ interface Server {
     suspend fun negatives(token: String, since: Long, add: List<Hidden>, remove: List<Hidden>): Answer<NegPage> = Answer.Unreachable
     /** [tag]: the kept copy's, or empty. [fan]: whose list it must be. */
     suspend fun recs(token: String, tag: String, fan: Long): Answer<RecsAnswer> = Answer.Unreachable
+    /** Spec 020: music like [seeds] (`[type, id]`), with a thin seed's [buyers] when the phone read them. */
+    suspend fun like(token: String, seeds: List<Pair<String, Long>>, buyers: List<Long>): Liked = Liked.Away
 }
 
 /** The server over HTTPS. No cookie store is attached to these connections, and a redirect is not followed. */
@@ -271,6 +339,31 @@ class HttpServer(private val base: String) : Server {
         } catch (e: IOException) { Answer.Unreachable } catch (e: SecurityException) { Answer.Unreachable }
     }
 
+    /**
+     * Spec 020: a POST, so every id travels in the body (AC-7); the same connection rules as [call]. Five seconds to connect
+     * and five between bytes: the server refuses by itself after four, so its word arrives inside them.
+     */
+    override suspend fun like(token: String, seeds: List<Pair<String, Long>>, buyers: List<Long>): Liked = withContext(Dispatchers.IO) {
+        try {
+            val c = URL("$base/like").openConnection() as HttpURLConnection
+            try {
+                c.instanceFollowRedirects = false; c.useCaches = false
+                c.connectTimeout = LIKE_MS; c.readTimeout = LIKE_MS
+                c.setRequestProperty("Authorization", "Bearer $token")
+                c.requestMethod = "POST"; c.doOutput = true; c.setRequestProperty("Content-Type", "application/json")
+                c.outputStream.use { it.write(Wire.likeBody(seeds, buyers).toByteArray()) }
+                when (c.responseCode) {
+                    200 -> c.inputStream.use { it.readNBytes(RECS_BYTES + 1) }.takeIf { it.size <= RECS_BYTES }?.let { Wire.likePage(String(it)) }?.let { Liked.Ok(it) } ?: Liked.Away
+                    401 -> Liked.Refused
+                    404 -> Liked.NoData
+                    409 -> Liked.Busy
+                    429 -> Liked.TooMany
+                    else -> Liked.Away
+                }
+            } finally { c.disconnect() }
+        } catch (e: IOException) { Liked.Away } catch (e: SecurityException) { Liked.Away }
+    }
+
     private suspend fun <T : Any> call(token: String, path: String, body: String?, read: (String) -> T?): Answer<T> = withContext(Dispatchers.IO) {
         try {
             val c = URL(base + path).openConnection() as HttpURLConnection
@@ -290,7 +383,7 @@ class HttpServer(private val base: String) : Server {
     }
 
     companion object {
-        private const val TIMEOUT_MS = 20_000; private const val MAX_BYTES = 8_000_000; private const val RECS_BYTES = 1_000_000
+        private const val TIMEOUT_MS = 20_000; private const val MAX_BYTES = 8_000_000; private const val RECS_BYTES = 1_000_000; private const val LIKE_MS = 5_000
         private val TAG = Regex("[\\x21-\\x7E]{1,200}")
         /** The list's tag as it may be sent back in a header: printable, short, or none at all. */
         fun tag(header: String?): String = header?.takeIf(TAG::matches).orEmpty()
@@ -363,7 +456,7 @@ class HeardSync(
 ) {
     private val lock = Mutex()
     /** A refused token is not tried again before the app next starts (AC-10): this object lives as long as the process. */
-    private var quiet = false
+    @Volatile private var quiet = false
     private var lastTry = 0L
     val hasServer get() = server != null
 
@@ -402,6 +495,21 @@ class HeardSync(
             Answer.Refused -> { quiet = true; store.save(state.copy(error = SyncState.REFUSED)) }
             Answer.Unreachable -> Unit
         }
+    }
+
+    /**
+     * Spec 020: music like a seed, asked on the person's press. Not under the sync's lock: a press does not wait for a sync.
+     * Never asked with no token, with another account's, or while the token stands refused; a 401 is the sync's own
+     * refusal, quiet until the next start or paste (006 AC-10). An answer that lands after a disconnect is dropped.
+     */
+    suspend fun like(seeds: List<Pair<String, Long>>, buyers: List<Long> = emptyList()): Liked {
+        val s = server ?: return Liked.Away
+        val state = store.state() ?: return Liked.Refused
+        if (quiet || state.error == SyncState.REFUSED || state.error == SyncState.OTHER) return Liked.Refused
+        val token = store.token() ?: return Liked.Refused
+        val r = s.like(token, seeds, buyers)
+        if (r == Liked.Refused) lock.withLock { quiet = true; store.state()?.let { store.save(it.copy(error = SyncState.REFUSED)) } }
+        return if (store.state()?.fanId == state.fanId) r else Liked.Refused
     }
 
     /** One sync, never two at once, and at most one a minute. [fan]: the fan logged in to Bandcamp on this phone, when known. */

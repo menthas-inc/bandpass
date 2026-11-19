@@ -43,5 +43,31 @@
       { "album_id": 101, "band_id": 8, "label_id": null, "score": 0.8, "rank": 2, "reasons": ["fits your collection's pattern"], "new": true, "age_days": 12.5 },
       { "album_id": 102, "band_id": null, "label_id": null, "score": 0.7, "rank": 3, "reasons": [], "new": false, "age_days": 800.0, "title": "No band", "artist": "Artist", "art_id": 56, "track_id": 9 }
     ]
+  },
+  "about020": "Spec 020 slice B: the phone's Like this body (android Wire.likeBody) and the answer it reads (Wire.likePage). The answer is server/like.mjs's own, printed once from `index` (the arguments of likeIndex in server/fixtures.mjs) for `body`: an album with every field, one with only the fields that are always there, and a single. Made-up ids and words.",
+  "like": {
+    "index": {
+      "ents": [
+        { "id": 1, "item": 100, "title": "Seed" },
+        { "id": 2, "item": 9, "title": "Album", "artist": "Artist", "band": 7, "label": 3, "art": 55, "released": 1790000000, "track": 5 },
+        { "id": 3, "item": 10, "title": "Bare" },
+        { "id": 4, "type": "t", "item": 6, "title": "Single", "artist": "Artist", "band": 7, "art": 56, "track": 6 }
+      ],
+      "buys": [
+        [1, 1, 19990], [1, 2, 19990], [1, 3, 19990], [1, 4, 19990], [1, 5, 19990], [1, 6, 19990],
+        [2, 1, 19995], [2, 2, 19995], [2, 3, 19995], [2, 4, 19995], [2, 5, 19995], [2, 6, 19995],
+        [3, 1, 19000], [3, 2, 19000], [3, 3, 19000], [3, 4, 19000], [3, 5, 19000],
+        [4, 1, 18000], [4, 2, 18000], [4, 3, 18000], [4, 4, 18000], [4, 5, 18000]
+      ]
+    },
+    "body": { "seeds": [["a", 100]], "buyers": [11, 22] },
+    "answer": {
+      "built_at": 1728000000, "version": "like@020.1", "known": 6, "thin": true, "looked": 6,
+      "items": [
+        { "type": "a", "id": 9, "title": "Album", "artist": "Artist", "band": 7, "label": 3, "art": 55, "released": 1790000000, "track": 5, "fans": 6, "score": 1.1890650588443965, "k": 6 },
+        { "type": "a", "id": 10, "title": "Bare", "fans": 5, "score": 0.06709724496245484, "k": 5 },
+        { "type": "t", "id": 6, "title": "Single", "artist": "Artist", "band": 7, "art": 56, "track": 6, "fans": 5, "score": 0.004333679529631505, "k": 5 }
+      ]
+    }
   }
 }
