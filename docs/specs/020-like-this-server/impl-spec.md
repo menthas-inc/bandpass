@@ -32,7 +32,7 @@ Nothing new is read from bandcamp.com. Everything below exists; this spec change
 
 ```
 ent(id integer primary key, type text, item integer, title text, artist text, band integer, label integer, art integer, released integer, fans integer, unique(type, item))
-buys(ent integer, fan integer, primary key(ent, fan)) without rowid            -- who bought it
+buys(ent integer, fan integer, at integer, primary key(ent, fan)) without rowid -- who bought it, and when
 owns(fan integer, ent integer, at integer, primary key(fan, ent)) without rowid -- what a fan bought, with the purchase day
 track(id integer primary key, ent integer)                                      -- a track's album
 meta(built_at integer, version text, fans integer)
@@ -75,10 +75,10 @@ thin      { "built_at": …, "version": …, "known": 4, "looked": 0, "thin": tr
 **The ask, `server/like.mjs`.** `new Like(path)` opens the index read-only and opens it again when the file's inode has changed (a new night). `ask({ seeds, buyers }, { deadline, closed })` takes the handle and its prepared statements once at entry and uses them to the end, so a night landing mid-walk changes nothing for it:
 
 1. Fold track seeds to their album through `track`; a track the index does not know there stays as itself.
-2. The seed's fans: `buys` for each seed entity, unioned. If that is under twenty and `buyers` came, those of the supplied ids that have rows in `owns`; if it is twenty or more, `buyers` is ignored.
-3. Still under twenty: `thin`.
-4. Over 2,000 fans: keep the 2,000 with the smallest `mix(fan, built_at)`, a fixed integer hash; nothing is stored.
-5. For each fan, their newest 2,000 rows of `owns`; accumulate per entity by the ranker AC-1 chose (for the walk: `1 / degree(fan)` per fan, then divided by `fans(ent) ^ β`). **Fifty fans a slice, then `setImmediate`**: the route is awaited, so syncs and the health check are answered between slices. Each slice checks the deadline and whether the response has closed, and stops with `503` or with nothing to send.
+2. The seed's own fans: `buys` for each seed entity, unioned; `known` is their number. Twenty or more: `buyers` is ignored. Under twenty with `buyers`: if twenty or more of the supplied ids have rows in `owns`, the walk is from those as a set (step 6's floor, no counts); otherwise they are left aside.
+3. Under five fans to walk from: no list. Under twenty of the seed's own: the answer is flagged `thin` whether or not it carries a list.
+4. Over 2,000 fans: the 2,000 who bought the seed most recently (`buys.at`). No hash; the same all night.
+5. For each fan, their newest 2,000 rows of `owns`; accumulate per entity by AC-1's ranker: each purchase weighs `exp(-age / 365 days)`, a fan's weights are divided by the square root of their sum and by the square root of the number of fans, and an entity's total is divided by `fans(ent) ^ 0.2` (the person kept 019's penalty). **Fifty fans a slice, then `setImmediate`**: the route is awaited, so syncs and the health check are answered between slices. Each slice checks the deadline and whether the response has closed, and stops with `503` or with nothing to send.
 6. Drop the seeds; for a supplied walk drop entities fewer than three of the fans bought; take the top 500; join `ent` for the card fields; leave out any with no title.
 
 Both bounds are fixed numbers, so the same seed gives the same list all night. At about 130 purchases a fan the worst walk reads some 260,000 rows and holds one map of at most a few hundred thousand numbers: tens of megabytes for the moment of one request, one request a fan.
@@ -116,8 +116,9 @@ A 401 is handed to the sync's own refusal (one method on the `Sync` class, which
 
 - A seed that is itself in the top of its own walk is dropped, with every album in the seed set.
 - A track seed whose album the archive does not know walks as itself and is usually thin.
-- A band seed whose twenty newest releases have fewer than twenty buyers between them is thin; the device reads three buyer lists, not twenty.
+- A band seed whose twenty newest releases have fewer than twenty buyers between them is flagged; the device reads three buyer lists, not twenty.
 - A buyers-supplied request where the archive knows the seed after all (the device's record was older than the night): the server ignores `buyers` when `known` is twenty or more, and answers with counts.
+- A seed with five to nineteen known buyers answers twice: a list at once, flagged, and after the buyer-list read either a set walk (twenty or more supplied fans known, no counts) or the same list again. The page draws the first while the read runs only if the read fails; otherwise it waits for the second, so the list does not change under the reader.
 - The same fan pressing twice quickly: the second gets 409 and its sentence; the first lands.
 - A list entirely owned or hidden after the device's filter: 019's sentence; the record is not written.
 - Disconnect mid-ask: the answer is dropped (the sync's generation counter, as the lists use).

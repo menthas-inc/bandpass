@@ -63,7 +63,7 @@ With one or two buyers a list is little better than popularity. From five it is 
 
 By AC-1's rule, the ask-time candidate with the best recall@100 in the middle bucket: **the recency-weighted walk with a one-year decay and no popularity penalty** (6.46; the plain count, the tie-breaker, is 1.83 behind and outside the interval). Each purchase weighs `exp(-age / 365 days)`; a fan's weights are divided by the square root of their sum, as the walk divides by the square root of a fan's purchases.
 
-Proposed to the person, not yet in the spec:
+**The person's call, 2026-11-19: "keep penalty, do the other 2."** The ranking built is the recency-weighted walk with the penalty at 0.2 (5.58 in the middle bucket, 7.80 for popular seeds, 2.52 for thin ones: level with the browser where the browser was ahead, and well ahead elsewhere). Changes 2 and 3 are in the spec. As proposed:
 
 1. **The penalty.** 0 by this measure. Keeping 019's 0.2 costs about 0.9 points for seeds with 20 to 200 buyers and 0.5 for thin ones, nothing for popular seeds, and gives lists that lean less on what everyone bought. A matter of taste the measure cannot settle.
 2. **The thin rule.** Answer from five known buyers, not twenty. Under twenty, still ask the device for the buyer list and add the fans the archive has pages for; refuse only when fewer than five are known after that. The guard on supplied buyers is unchanged: they count only as a set of twenty or more, with the floor of three and no counts, so a seed with five to nineteen known buyers and too few supplied ones is answered from the archive's own.
