@@ -78,7 +78,7 @@ Ordered by slice; each slice ships alone. Every task starts with the test named,
 
 ### Usability
 
-- [ ] **B13 · Live pass:** S1 to S4 of `docs/usability/006-server.md`. *(QUAL-4)*
+- [ ] **B13 · Live pass:** S1 to S4 of `docs/usability/006-server.md`. *(QUAL-4)* A first pass ran 2026-11-18/19 on the person's own six scenarios (`docs/usability/log.md`): it found and fixed the phone's sync triggers, the feed's Unheard only ignoring another device's marks, the uploader's cadence and a crash on the phone. S1, S3 and S5 as written still need the options page, which only the person can open.
   - *2026-11-18, the first live sync:* the person reloaded the extension and pasted the token; the server logged `POST /sync/heard 200 in=1982 out=0` and holds 1,982 heard marks. S1 to S4 as written are still to run.
   - *2026-11-18:* the person is listed on the Railway server (`add-fan` over `railway ssh`); the token answers `/me` with their fan id. The dev build's manifest carries the Railway address, and `android/local.properties` has `bandpass.server`. The paste on each device is theirs.
   - *2026-11-18:* the dev build was rebuilt against a local test server and its manifest carries the address in both lines. The paste itself is the person's: the tools here can open the options page but cannot read or press an extension page.

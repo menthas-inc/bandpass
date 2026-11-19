@@ -18,6 +18,7 @@ import { loadCards as defaultLoadCards, type LoadStop } from "../feed/loadCards"
 import { rank, type Ranked } from "../feed/ranking";
 import { rebuild as runRebuild } from "../feed/rebuild";
 import { markAllSeen, onSeenChanged, readSeen, replaceSeen, type Seen } from "../feed/seenStore";
+import { readHeard } from "../feed/heardStore";
 import { newSeed } from "../shuffle";
 import { DEFAULT_SELECTION, getSelection, isDefaultSelection, onSelectionChanged, ORDERS, RANGE_DAYS, RANGE_SECONDS, RANGES, setSelection, type Order, type Range, type Selection } from "../feed/selectionStore";
 import { walk as defaultWalk, type WalkStop } from "../feed/walk";
@@ -85,6 +86,12 @@ function debug(message: string): void {
 export class RailController {
   private selection: Selection = DEFAULT_SELECTION;
   private seen: Seen = {};
+  /**
+   * 006: what the heard record held when the page loaded, another device's marks among them: "Unheard only" hides those
+   * like anything seen here. Read once: a mark that arrives later lights its chip and moves nothing until the next page
+   * load (AC-18, BP-1).
+   */
+  private heardAtLoad: Seen = {};
   private walkData: Walk = { oldest: null, newest: null, end: false, stories: [] };
   private owned = new Set<string>();
   /** 009 slice 0: the last Fans like you ranking and its score. */
@@ -125,12 +132,13 @@ export class RailController {
   constructor(private d: ControllerDeps) {}
 
   async start(): Promise<void> {
-    const [selection, seen, walkData] = await Promise.all([getSelection(this.d.fanId), readSeen(this.d.fanId), readWalk(this.d.fanId)]);
+    const [selection, seen, walkData, heard] = await Promise.all([getSelection(this.d.fanId), readSeen(this.d.fanId), readWalk(this.d.fanId), readHeard(this.d.fanId)]);
+    this.heardAtLoad = heard;
     if (this.stopped) return;
-    this.selection = selection; this.seen = seen; this.walkData = walkData;
+    this.selection = selection; this.seen = { ...heard, ...seen }; this.walkData = walkData;
     this.d.info.absorbWalk(walkData);
     this.cleanups.push(onSelectionChanged(this.d.fanId, (s) => { this.selection = s; void this.recompute(); }));
-    this.cleanups.push(onSeenChanged(this.d.fanId, (s) => { this.seen = s; void this.recompute(); }));
+    this.cleanups.push(onSeenChanged(this.d.fanId, (s) => { this.seen = { ...this.heardAtLoad, ...s }; void this.recompute(); }));
     // Buyer lists land every couple of seconds for a long while; one pass per burst is plenty.
     const onData = debounce(() => void this.recompute(), this.d.dataDebounceMs ?? DATA_DEBOUNCE_MS);
     this.cleanups.push(onCollectorsChanged(onData));

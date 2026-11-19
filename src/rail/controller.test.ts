@@ -309,6 +309,24 @@ describe("RailController (003 AC-2, AC-3, AC-8, AC-9, AC-15, AC-17)", () => {
     expect(await readSeen(1)).toEqual({});
     expect(controller.railProps().undo).toBeUndefined();
   });
+  it("Unheard only hides what was heard on another device by the time the page loaded; a mark arriving later moves nothing (006 AC-18)", async () => {
+    const [first, second] = stories(list);
+    // The heard record holds a mark the sync brought from the phone; the feed's own seen record knows nothing of it.
+    await fakeBrowser.storage.local.set({ "heard:1": { writtenAt: 1, keys: { [first!.key]: 5 }, from: "sync" } });
+    controller = make();
+    await controller.start();
+    controller.setNewOnly(true);
+    for (let i = 0; i < 5; i++) await tick();
+    expect(first!.li.hasAttribute("data-bandpass-hidden")).toBe(true);
+    expect(controller.railProps().newCount).toBe(9);
+    // A second mark arrives while the page is open, and then the person's own play changes the seen record: the card stays.
+    await fakeBrowser.storage.local.set({ "heard:1": { writtenAt: 2, keys: { [first!.key]: 5, [second!.key]: 6 }, from: "sync" } });
+    await fakeBrowser.storage.local.set({ "seen:1": { writtenAt: 2, keys: { [stories(list)[2]!.key]: 7 } } });
+    for (let i = 0; i < 6; i++) await tick();
+    expect(second!.li.hasAttribute("data-bandpass-hidden")).toBe(false);
+    expect(stories(list)[2]!.li.hasAttribute("data-bandpass-hidden")).toBe(true);
+    expect(first!.li.hasAttribute("data-bandpass-hidden")).toBe(true);
+  });
   it("New only hides seen stories live and the fan solo keeps one buyer", async () => {
     controller = make();
     await controller.start();

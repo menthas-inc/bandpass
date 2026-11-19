@@ -13,6 +13,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-11-19 · The feed's Unheard only hides what was heard on another device
+**Surface:** Host page (the feed's rail and story list)
+**Was:** "Unheard only" on the feed hid what the feed's own seen record held; a release played on the phone lit its chip on the laptop and stayed in the list for good.
+**Is:** It also hides whatever the heard record held when the page loaded, marks from another device among them, and the count beside it follows. A mark that arrives while the page is open lights its chip and moves nothing until the next page load.
+**Why:** The live pass of 006, 2026-11-19: the person's own scenario ("I listen on the phone, it is hidden from Unheard only on the web") did not hold on the feed. Spec 006 AC-18, BP-1.
+**Design system impact:** none.
+
 ### 2026-11-18 · Android: a Sync section on the admin screen
 **Surface:** The Android app's Settings screen (Tide), above Data
 **Was:** Pacing, Background, Data, Account.
