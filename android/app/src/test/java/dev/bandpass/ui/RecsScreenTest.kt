@@ -40,7 +40,8 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class RecsScreenTest {
     @get:Rule val compose = createComposeRule()
-    private fun row(rank: Int, new: Boolean = false) = RecRow(rank, 100L + rank, rank.toLong(), "Album $rank", "Artist $rank", 55, 5, "bought by fans who buy what you buy", new)
+    // No art id: a row with one asks Bandcamp's image host for its cover, and a test must not (it also aborts the test JVM's decoder).
+    private fun row(rank: Int, new: Boolean = false) = RecRow(rank, 100L + rank, rank.toLong(), "Album $rank", "Artist $rank", 0, 5, "bought by fans who buy what you buy", new)
     private val rows = listOf(row(1), row(2, new = true), row(3))
     private fun state(sel: RecSelection = RecSelection(), facts: RecFacts = RecFacts(), hidden: Int = 0, standing: RecStanding = RecStanding(null, list = true), of: List<RecRow> = rows) =
         RecsState("For you", standing, Recs.view(of, sel, facts), sel, hidden)
@@ -109,6 +110,15 @@ class RecsScreenTest {
         assertEquals(1, seen.cleared)
         compose.onNodeWithContentDescription("Close").performClick()
         compose.onNodeWithText("1 of 3 albums").assertIsDisplayed()       // New releases only was switched on in the sheet
+    }
+
+    /** The live pass, 2026-11-19: with one entry the question read "Clear all 1 hidden releases and fans?". */
+    @Test fun withOneEntryHiddenTheQuestionIsInTheSingular() {
+        show(state(hidden = 1))
+        compose.onNodeWithContentDescription("Filters").performClick()
+        compose.onNodeWithText("Hidden 1").assertIsDisplayed()
+        compose.onNodeWithText("Clear").performClick()
+        compose.onNodeWithText("Clear the one hidden release or fan?").assertIsDisplayed()
     }
 
     @Test fun withNothingHiddenThereIsNoHiddenLine() {

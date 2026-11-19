@@ -256,7 +256,8 @@ internal fun HiddenLine(count: Int, onClear: () -> Unit) {
         SmallAction("Clear", "Clear Not for me") { asking = true }
     }
     if (asking) androidx.compose.material3.AlertDialog({ asking = false },
-        title = { Text("Clear all $count hidden releases and fans?") }, text = { Text("This clears them on every device.") },
+        title = { Text(if (count == 1) "Clear the one hidden release or fan?" else "Clear all $count hidden releases and fans?") },
+        text = { Text(if (count == 1) "This clears it on every device." else "This clears them on every device.") },
         confirmButton = { androidx.compose.material3.TextButton({ asking = false; onClear() }) { Text("Clear", color = Tide.accent) } },
         dismissButton = { androidx.compose.material3.TextButton({ asking = false }) { Text("Cancel", color = Tide.text) } })
 }
