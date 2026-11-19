@@ -101,6 +101,7 @@ Recommendations off (extension): no tabs, no field, no call to Bandcamp or to th
 - The server replaces the in-browser walk on a connected device; an unconnected one keeps 019.
 - The extension and the phone in the same spec.
 - A few rankers are compared offline before the build.
+- Titles and art for the cards come from the archive's fan pages as well as from releases' own answers, kept by album and never beside a fan id; one catalogue serves this spec and 021 ("let's go with your recommended option A").
 
 ## Reviews (2026-11-19)
 

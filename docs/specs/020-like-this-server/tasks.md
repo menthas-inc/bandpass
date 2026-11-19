@@ -8,7 +8,7 @@ Ordered; slice A ships alone, slice B waits for 021. Every task starts with the 
 
 ## Slice A · Server, nightly
 
-- [ ] **T1 · The catalogue.** Test first (`ml/dataset/test_like_index.py`): from a small archive fixture, an item's newest title, artist and art id are kept; a second run reads only responses above the first run's last id; an album seen only as a track's `album_title` gets that title and the track's art; a body that is not a fan page is skipped. Then `like_index.py catalogue` over `archive.db` into `<DATA>/like/catalogue.db`. *(AC-2)*
+- [ ] **T1 · Titles from 021's words.** After 021's S1 to S3 are in. Test first (`ml/dataset/test_like_index.py`): from a small `parts/words` folder, an album takes the row with the highest `rid`, a release's own answer before a fan page's; an album with no words row has no title and is left out of `ent`'s answerable set; no archive body is opened by this step. *(AC-2)*
 - [ ] **T2 · The index.** Test first: from a small release, `buys` and `owns` hold the dated, non-person purchases and nothing private; `ent.fans` equals the count of its `buys` rows; a track folds to its album and an albumless track stands as itself without colliding with an album of the same number; the file is complete with no `-wal` beside it; a failing build leaves the previous file in place. Then `like_index.py index`. *(AC-2, AC-5, AC-6)*
 - [ ] **T3 · In the night, measured.** Run both by hand on a full copy first and write minutes and bytes into the impl-spec's Cost; then the last line of `ml/service/nightly-server.sh`, after the scenes and the release cleanup. Check: the image holds `ml/dataset/like_index.py` (the build's own step imports it). *(AC-6, AC-7b)*
 

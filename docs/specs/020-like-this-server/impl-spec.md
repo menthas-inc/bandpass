@@ -7,7 +7,7 @@ The how for `feature-spec.md`. Grounded in 006's server (`server/`, one `node:ht
 | Track | Slice | What changes |
 | --- | --- | --- |
 | **ML (offline)** | A | `ml/research/like/server_check.py`: AC-0. Writes `docs/specs/020-like-this-server/AC-0.md`. |
-| **Server, nightly** | A | One new script, `ml/dataset/like_index.py` (that folder is already copied into the image; `ml/service/` is not), run last by `ml/service/nightly-server.sh`. It keeps `<DATA>/like/catalogue.db` and writes `<DATA>/like/index.db`. `build.py` is not touched. |
+| **Server, nightly** | A | One new script, `ml/dataset/like_index.py` (that folder is already copied into the image; `ml/service/` is not), run last by `ml/service/nightly-server.sh`. It writes `<DATA>/like/index.db`, taking titles from the words part 021 adds to the dataset's parse (one catalogue for both specs, the person's call 2026-11-19). |
 | **Server, request** | A | `server/like.mjs` (the ask) and one route in `server/main.mjs`, `POST /like`. |
 | **Background** | A | `likeBody` in `src/sync/client.ts` and the POST beside `ServerLists.get` in `src/sync/lists.ts`; `src/worker/recommend.ts` chooses the server for a connected fan and cuts the answer to the list. |
 | **Host page** | A | `src/recommend/wiring.ts` and `src/feed/wiring.ts`: the thin-seed read, the status sentences, the button, the seed line's suffix. No new selector or endpoint. |
@@ -40,7 +40,7 @@ meta(built_at integer, version text, fans integer)
 
 - `ent.id` is the index's own number; `(type, item)` is Bandcamp's identity, so a track that stands for itself never collides with an album of the same number. An entity is the dataset's folded one (`albums.parquet`'s `ent_type`, `ent_id`; `tracks.parquet` for the fold).
 - The rows walked are the rows `albums.parquet` counts: `collection.parquet` with a purchase date, the person's own rows left out, so `ent.fans` in the popularity penalty is the count of the rows in `buys`.
-- **Titles are not in the dataset**, which holds ids only, and adding them to `build.py`'s parse would mean re-parsing every sealed chunk, on the server and on the Mac. The index step keeps its own `<DATA>/like/catalogue.db` instead: it reads `collection_items` bodies from `archive.db` above the response id it last reached (through `ml/lib/body.py`), and keeps for each item the newest title, artist and art id seen (`item_title`, `band_name`, `item_art_id`, and `album_title` for a track's album; all four survive 006's strip, `ITEM_KEEP` in `ml/crawler/queue.mjs`). The first night reads every body once; later nights read what arrived.
+- **Titles come from 021's words part**, not from a catalogue of this spec's own (the person, 2026-11-19: one catalogue, and the words may come from fans' collection rows, kept by album and never beside a fan id). 021 adds `parts/words/cNNNNNN.parquet` to the dataset's parse (`rid, album_id, band_id, title, artist, art_id, track_id, src`); the index step reads `<DATA>/dataset/parts/words` and keeps the row with the highest `rid` for each album, a release's own answer before a fan page's, as 021's join does. So this step parses no archive body, and 021's server tasks (S1 to S3) come before T1.
 - An album the archive knows only through purchases of its tracks takes its title from those rows' `album_title`, its artist from `band_name` and its art from the track's. An entity with no title after that is left out of answers: a card with no title is not drawn.
 - About 26 M rows twice: an estimated 0.8 to 1 GB, twice that for the moment a new file sits beside the old one, on a 50 GB volume. Minutes and bytes are measured before the step joins the night (AC-7b).
 - The step runs **last** in `nightly-server.sh`, after the scenes and the release cleanup: the script stops at the first failure, so a failing index must not cost the night its lists. It then marks the night failed in the job status, which is how anyone hears of it; the old index stays.
@@ -137,13 +137,14 @@ A 401 is handed to the sync's own refusal (one method on the `Sync` class, which
 | The record and the cards | already here | `LikeRecordSchema` and `ReleaseEntry.item`; `finishLike`, split; 019's wiring. |
 | The band and label caps | already here | `perBand` / `perLabel` in `src/recommend/model.ts`, exported. |
 | The thin read | already here | `readForSeed`'s resolution and `PassDeps.collectors.fetch` under the lease. |
-| `like_index.py` and its catalogue | new | The one new script; it reads the archive's bodies with `ml/lib/body.py` and leaves `build.py` and its sealed chunks alone. |
+| The titles | already here (021) | `parts/words`, written by the dataset's parse for 021's list; read, not rebuilt. |
+| `like_index.py` | new | The one new script: parquet in, one SQLite file out. |
 
 Left out on purpose: a worker thread (the slices; see the shortcut), a cache of answers (AC-7), a precomputed neighbour table, a queue of thin seeds for the crawl, persisted daily counts, any setting for the source.
 
 ## Not verified here
 
-- The index's size and build time, the first night's catalogue read, and the p95 of a walk for a seed with tens of thousands of buyers.
+- The index's size and build time, and the p95 of a walk for a seed with tens of thousands of buyers.
 - That a sliced walk on the main thread leaves `/health` and the syncs unaffected under a real press.
 - How many albums end with no title (known only through an id on another row).
 - The phone's search answer carrying `item_url_root` and `item_url_path` (the extension's does).
@@ -151,7 +152,7 @@ Left out on purpose: a worker thread (the slices; see the shortcut), a cache of 
 ## Build order
 
 1. AC-0 and AC-1 on the Mac: independent of everything, and they settle the ranker.
-2. The index step, run by hand on a copy: size and minutes measured before it joins the night.
+2. 021's words part (its S1 to S3), then the index step, run by hand on a copy: size and minutes measured before it joins the night.
 3. `server/like.mjs` and the route; p95 per bucket measured with `/health` polled alongside.
 4. `likeBody`, the POST, then the worker's server path with the `finishLike` split and the cut.
 5. The page: codes to sentences, the button, the thin re-ask.
