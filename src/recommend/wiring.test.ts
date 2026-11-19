@@ -1018,7 +1018,7 @@ describe("010: the tab", () => {
 
       it("T12: a buyer list that could not be read still asks, with none; its own reason is what the person is left with", async () => {
         await open();
-        for (const [read, line] of [[{ stopped: "rate-limited", calls: 0, waitMs: 4 * 60_000 }, "Bandcamp asked Bandpass to slow down · resumes in 4 min"], [{ stopped: "changed", calls: 1 }, "Bandcamp's buyer list changed; Like this cannot read who bought this until Bandpass is updated."], [{ stopped: "band-cap", calls: 0 }, "Band limit reached for today"]] as const) {
+        for (const [read, line] of [[{ stopped: "rate-limited", calls: 0, waitMs: 4 * 60_000 }, "Bandcamp asked Bandpass to slow down · resumes in 4 min"], [{ stopped: "changed", calls: 1 }, "Bandcamp's buyer list changed; Like this cannot read who bought this until Bandpass is updated."], [{ stopped: "band-cap", calls: 0 }, "Band limit reached for today · asking with what Bandpass has"]] as const) {
           sent.length = 0; buyersRead = async () => read;
           await pressed(); state("running", "thin");
           await waitFor(() => expect(sent.length).toBe(2));
@@ -1071,7 +1071,7 @@ describe("010: the tab", () => {
         const none = async (r: object, line: string) => { deps.like!.read = async () => r as never; await go(); await waitFor(() => expect(slice0(handle!).like!.status).toBe(line)); expect(sent).toEqual([]); expect(slice0(handle!).applyDisabled).toBe(false); };
         await none({ stopped: "band-cap", calls: 0 }, "Band limit reached for today");
         await none({ stopped: "rate-limited", calls: 0, waitMs: 2 * 60_000 }, "Bandcamp asked Bandpass to slow down · resumes in 2 min");
-        await none({ stopped: "done", calls: 1, keys: [] }, "Not enough fans who bought this are in Bandpass's data yet.");
+        await none({ stopped: "done", calls: 1, keys: [] }, "Bandcamp lists no releases for this artist or label. Paste one of their release links.");
         await none({ stopped: "network", calls: 1 }, "Could not look it up. Try again.");
       });
 
@@ -1170,14 +1170,14 @@ describe("010: the tab", () => {
       describe("the list the server built", () => {
         const NIGHT = Date.UTC(2025, 8, 9, 12);
         const serverRecord = (o: object = {}) => ({ ...likeRecord(), source: "server", nightAt: NIGHT, version: "like@020.1", graph: { fans: 37, items: 3 }, releases: [{ ...rel(51), shared: 0, reason: { form: "bought", fans: 3, of: 37 } }, { ...rel(52), neighbours: 0, shared: 0, reason: { form: "bought" } }], ...o });
-        it("a card's reason reads k of n, or the plain form for a set walk; plays carry the server's version; nothing is said of a fresh night", async () => {
+        it("a card's reason reads k of n, or the plain form for a set walk; plays carry the server's version; a fresh night says it was built on the server", async () => {
           await fakeBrowser.storage.local.set({ "recommend:like:9": [serverRecord()] });
           cached.set("a51", { ...cached.get("a1")!, key: "a51", id: 51, albumId: 51 });
           await open();
           expect(text()).toContain("3 of 37 fans who bought it also bought this"); expect(text()).toContain("Fans who bought it also bought this");
           expect(text()).not.toContain("Bought by");
           expect(slice0(handle!).receipt).toEqual({ message: "Like Untrue by Burial", accent: LIKE });
-          expect(slice0(handle!).like!.note ?? null).toBeNull();
+          expect(slice0(handle!).like!.note).toBe("Built on the server, 9 Sep");           // a fresh night says where, as the Recs tab's list does
           buttons(/^play$/i)[0]!.click();
           await waitFor(() => expect(plays.length).toBe(1));
           expect(plays[0]![2]).toBe("like@020.1");

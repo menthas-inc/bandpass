@@ -42,7 +42,7 @@ const LIKE_COPY = {
   recsRunning: "A Recs build is running.", likeRunning: "Finding similar in Like this.", failed: "Finding similar failed. The previous list is kept.", lookupFailed: "Could not look it up. Try again.",
   band: "Band limit reached for today · built from what Bandpass has", slow: (ms: number) => `Bandcamp asked Bandpass to slow down · resumes in ${Math.max(1, Math.ceil(ms / 60_000))} min`,
   /** 020 (feature-spec AC-14, AC-17, AC-18, States). */
-  thin: "This one is new to Bandpass. Reading who bought it…", buyersChanged: "Bandcamp's buyer list changed; Like this cannot read who bought this until Bandpass is updated.", bandCap: "Band limit reached for today",
+  thin: "This one is new to Bandpass. Reading who bought it…", buyersChanged: "Bandcamp's buyer list changed; Like this cannot read who bought this until Bandpass is updated.", bandCap: "Band limit reached for today", bandCapOn: "Band limit reached for today · asking with what Bandpass has", noReleases: "Bandcamp lists no releases for this artist or label. Paste one of their release links.",
   useBrowser: "Use this browser instead", usingBrowser: "Using this browser's own data.", builtHere: "Built here, not on the server.", fromBrowser: " · from this browser",
 };
 /** 020 AC-14: the worker's codes, each a sentence of ours (never the server's words); `true` where the browser's own walk is another way. */
@@ -640,7 +640,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     if (!current()) return;
     if (!res.keys?.length) {
       endLike();
-      const line = res.stopped === "rate-limited" ? LIKE_COPY.slow(res.waitMs ?? 30 * 60_000) : res.stopped === "band-cap" ? LIKE_COPY.bandCap : res.stopped === "done" ? LIKE_COPY.empty : res.stopped === "cancelled" ? null : LIKE_COPY.lookupFailed;
+      const line = res.stopped === "rate-limited" ? LIKE_COPY.slow(res.waitMs ?? 30 * 60_000) : res.stopped === "band-cap" ? LIKE_COPY.bandCap : res.stopped === "done" ? LIKE_COPY.noReleases : res.stopped === "cancelled" ? null : LIKE_COPY.lookupFailed;
       setLike(line, line !== null); return;
     }
     readCtl = null; serverSeeds = res.keys; likeBusy = "build"; page = 1; watchServer(); render();
@@ -653,7 +653,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     const res = await d.like!.read(seed, { signal: ctl.signal, report: () => undefined, upTo: "buyers" }).catch((): LikeReadResult => ({ stopped: "network", calls: 0 }));
     if (!current()) return;
     // A backoff, the band cap or a list of another shape: said in its own words, and the ask still goes, with no buyers (AC-17).
-    thinNote = res.stopped === "rate-limited" ? LIKE_COPY.slow(res.waitMs ?? 30 * 60_000) : res.stopped === "band-cap" ? LIKE_COPY.bandCap : res.stopped === "changed" ? LIKE_COPY.buyersChanged : null;
+    thinNote = res.stopped === "rate-limited" ? LIKE_COPY.slow(res.waitMs ?? 30 * 60_000) : res.stopped === "band-cap" ? LIKE_COPY.bandCapOn : res.stopped === "changed" ? LIKE_COPY.buyersChanged : null;
     readCtl = null; likeBusy = "build"; watchServer();
     d.client.like?.(d.fanId, seed, { seeds: serverSeeds, buyers: res.buyers ?? [] });
     // The way back to "Finding similar…" is not announced: a press's first and last lines are.
@@ -713,9 +713,10 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
       setLike(note ?? LIKE_COPY.building);
     } catch (e) { debug(`like failed: ${(e as Error).name}`); if (!current()) return; endLike(); setLike(LIKE_COPY.failed, true); }
   };
-  /** 020 AC-18: where and when the list on screen was built: the button's list says so; the server's says its night once that is over three days old, and that the
+  /** 020 AC-18: where and when the list on screen was built: the button's list says so; the server's says "Built on the server, 19 Nov" (the person, 2026-11-19, as
+      the Recs tab does), "Last built 12 Nov" once its night is over three days old, and that the
       server did not answer a later press (006's words) once the status line no longer says it itself: never the same sentence twice, one over the other. */
-  const likeNote = (): string | null => (!likeRecord ? null : likeRecord.source === "browser" ? LIKE_COPY.builtHere : likeRecord.source === "server" && likeRecord.nightAt ? listNote({ built_at: likeRecord.nightAt, ...(serverAway && likeStatus !== LIKE_CODES["server-away"]![0] ? { from_cache: true } : {}) }, now()) : null);
+  const likeNote = (): string | null => (!likeRecord ? null : likeRecord.source === "browser" ? LIKE_COPY.builtHere : likeRecord.source === "server" && likeRecord.nightAt ? listNote({ built_at: likeRecord.nightAt, from_server: true, ...(serverAway && likeStatus !== LIKE_CODES["server-away"]![0] ? { from_cache: true } : {}) }, now()) : null);
   const likeSlice = (): LikeControlsProps => ({
     draft: likeDraft, onDraft: (t) => { likeDraft = t.slice(0, 400); if (!likeBusy) { likeStatus = null; likeError = false; offer = null; } d.onRailChange(); }, onSubmit: () => { void findSimilar(); }, status: likeStatus, tone: likeError ? "error" : null,
     ...(offer && !likeBusy && likeStatus ? { action: { label: LIKE_COPY.useBrowser, onPress: useBrowser } } : {}), note: likeNote(),

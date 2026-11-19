@@ -118,9 +118,12 @@ Code, security, UX and host-page reviews of the two build commits. Folded in: a 
 - **The supplied-buyers path stays as AC-9 wrote it.** Known and accepted: whoever holds a listed fan's token composes the fan set, so with two known buyers of an album among twenty supplied, adding a third fan makes that album appear or not, which says whether that fan bought it. Counts and scores no longer leak; presence does. Only listed fans hold tokens and the rows are public collections; the gate's BP-3 line stands on that reading. The alternatives offered and not taken: dropping the path, a floor that grows with the set, ten supplied requests a day.
 - **Singles and albums known only by their tracks get their titles** (they were about one purchase in seven, and absent from every server list): the dataset's parse names them, in a new singles part and as `track` rows of the words part, and 021's phone list gains the same album titles.
 - **The answer carries each release's lead track**, for the phone's rows (slice B).
+- **A fresh server list says where it was built:** "Built on the server, 19 Nov" under the field, the Recs tab's own words; "Last built 12 Nov" once the night is over three days old. This amends AC-6, which showed nothing while fresh.
+- **Two lines made true:** an artist or label with no releases reads "Bandcamp lists no releases for this artist or label. Paste one of their release links."; the band limit met while a thin seed's buyers are read reads "Band limit reached for today · asking with what Bandpass has", so the bare line always means the press ended.
+- **The design system is kept in this repository from now on**; the Claude Design project is being retired, so nothing is owed to it.
 - **No Cancel while the server is asked.** The ask cannot be recalled, so the footer stays Find similar, greyed, as it does for Use this browser instead; Cancel remains 019's, for the walk this browser can stop.
 
-Deferred: a truer line for an artist whose discography is empty; "Band limit reached for today" meaning two things; tolerant parsing of a single bad item (AC-13 says another shape is no answer).
+Deferred: tolerant parsing of a single bad item (AC-13 says another shape is no answer).
 
 ## Constitution gate (2026-11-19)
 
