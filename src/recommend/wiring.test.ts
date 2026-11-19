@@ -986,6 +986,9 @@ describe("010: the tab", () => {
         await open(); await pressed();
         expect(sent).toEqual([[9, seed, { seeds: ["a7"] }]]); expect(reads).toEqual([[seed, "keys"]]);
         expect(slice0(handle!).like!.status).toBe("Finding similar…");
+        // The ask cannot be recalled, so nothing offers to: the footer stays Find similar, greyed, with no Cancel in the column either.
+        state("running");
+        expect(slice0(handle!).scanning).toBeUndefined(); expect(slice0(handle!).applyDisabled).toBe(true); expect(buttons(/^cancel$/i)).toEqual([]);
         state("done");
         sent.length = 0; reads.length = 0; deps.like!.connected = async () => false;      // disconnected: the next press is 019's
         await pressed();
@@ -1035,9 +1038,9 @@ describe("010: the tab", () => {
         expect(reads).toEqual([[seed, "keys"]]); expect(sent.length).toBe(1);             // no buyer list read for a seed the server did not call thin
         state("failed", "server-away", "a9");
         expect(slice0(handle!).like!.status).toBe("Finding similar…"); expect(slice0(handle!).like!.action ?? null).toBeNull();
-        expect(slice0(handle!).scanning).toEqual({ label: "Finding similar", done: 0, of: 1 });
+        expect(slice0(handle!).applyDisabled).toBe(true);                                // still this tab's press
         state("done", undefined, "a9");
-        expect(slice0(handle!).scanning).toEqual({ label: "Finding similar", done: 0, of: 1 });
+        expect(slice0(handle!).applyDisabled).toBe(true); expect(slice0(handle!).like!.status).toBe("Finding similar…");
         expect(announced).not.toContain("Found similar music");
         state("running", "thin");                                                        // this tab's own
         await waitFor(() => expect(sent.length).toBe(2));

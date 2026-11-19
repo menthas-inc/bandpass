@@ -407,7 +407,8 @@ def closed(item: dict) -> dict:
 
 
 def words(albums: set) -> dict:
-    """album id -> its row of the words part (ml/dataset/build.py WORDS): a release's own answer over a page's, then the newest."""
+    """album id -> its row of the words part (ml/dataset/build.py WORDS): a release's own answer over a page's, a page's over
+    the name a track bought on its own gives its album (020), then the newest."""
     import pyarrow.parquet as pq
     fs = sorted(glob.glob(os.path.join(DATA, "dataset", "parts", "words", "c*.parquet")))
     ids = [int(a) for a in albums]
@@ -416,7 +417,7 @@ def words(albums: set) -> dict:
     if not got:
         return {}
     W = pd.concat(got, ignore_index=True)
-    W = W[W.album_id.isin(ids)].assign(own=lambda d: d.src == "details").sort_values(["own", "rid"]).drop_duplicates("album_id", keep="last")
+    W = W[W.album_id.isin(ids)].assign(own=lambda d: d.src.map({"details": 2, "page": 1}).fillna(0)).sort_values(["own", "rid"]).drop_duplicates("album_id", keep="last")
     return {int(r.album_id): r for r in W.itertuples()}
 
 
@@ -494,6 +495,12 @@ def selfcheck():
         assert (b["title"], b["band_id"]) == ("Newer", 8) and "art_id" not in b and "track_id" not in b, b            # the newer page; the band filled in
         assert c == item(102, 8) and got["2.json"]["items"][1] == item(104, None)                                    # no words: as it was
         assert got["2.json"]["items"][0]["title"] == "Its own answer" and len(reads) == 2, reads                     # one read of each file for both fans, the empty one skipped
+        # 020: an album named only by a track bought on its own gets that name; a page's own row outranks it, however new.
+        pd.DataFrame([(2001, 104, 9, "Named by its track", "C", 70, 71, "track"), (2002, 101, 8, "A track's word for it", "B", 72, 73, "track")], columns=cols).to_parquet(os.path.join(d, "c000003.parquet"), index=False)
+        with contextlib.redirect_stdout(io.StringIO()):
+            got = with_words(lists())
+        assert got["2.json"]["items"][1]["title"] == "Named by its track" and got["2.json"]["items"][1]["track_id"] == 71, got["2.json"]["items"][1]
+        assert got["1.json"]["items"][1]["title"] == "Newer", got["1.json"]["items"][1]
         assert not any("fan_id" in i for o in got.values() for i in o["items"])
         said = out.getvalue()
         assert "words for 2 of 3 in 1.json" in said and "words for 1 of 2 in 2.json" in said, said

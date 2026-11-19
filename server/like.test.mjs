@@ -23,7 +23,7 @@ const ids = (answer) => answer.items.map((i) => i.id);
 function small(t) {
   const dir = folder(t);
   likeIndex(fileIn(dir), {
-    ents: [{ id: 1, band: 5, label: 3, art: 77, released: 1_790_000_000, artist: "Seed artist" }, { id: 2 }, { id: 3 }, { id: 4 }, { id: 5 }, { id: 6, title: null }, { id: 7 }, { id: 8, type: "t", item: 77 }, { id: 9 }, { id: 10 },
+    ents: [{ id: 1, band: 5, label: 3, art: 77, released: 1_790_000_000, artist: "Seed artist", track: 71 }, { id: 2 }, { id: 3 }, { id: 4 }, { id: 5 }, { id: 6, title: null }, { id: 7 }, { id: 8, type: "t", item: 77 }, { id: 9 }, { id: 10 },
       ...range(1000, 2999).map((id) => ({ id }))],
     buys: [
       ...range(1, 5).map((f) => [1, f, B - 9 - f]),
@@ -68,7 +68,7 @@ test("the seed's own entities are never in the list, an untitled one neither, an
   const both = await like.ask({ seeds: [["a", 10], ["a", 70]] });
   assert.ok(!ids(both).includes(10) && !ids(both).includes(70));
   const back = await like.ask({ seeds: [["a", 20]] });      // album 2's buyers lead back to the first seed, with all its fields
-  assert.deepEqual({ ...back.items.find((i) => i.id === 10), score: 0, k: 0 }, { type: "a", id: 10, title: "T1", artist: "Seed artist", band: 5, label: 3, art: 77, released: 1_790_000_000, fans: 5, score: 0, k: 0 });
+  assert.deepEqual({ ...back.items.find((i) => i.id === 10), score: 0, k: 0 }, { type: "a", id: 10, title: "T1", artist: "Seed artist", band: 5, label: 3, art: 77, released: 1_790_000_000, track: 71, fans: 5, score: 0, k: 0 });
 });
 
 test("security review: more than one seed answers only as a set, so no fan can be read out by adding a seed: no count, no score, a floor of three", async (t) => {

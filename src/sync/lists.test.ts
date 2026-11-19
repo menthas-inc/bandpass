@@ -121,7 +121,7 @@ describe("006: lists from the server", () => {
   });
 
   describe("020: Like this", () => {
-    const item = { type: "a", id: 9, title: "A title", artist: "An artist", band: 5, label: 3, art: 77, released: 1_790_000_000, fans: 412, score: 0.41, k: 6 };
+    const item = { type: "a", id: 9, title: "A title", artist: "An artist", band: 5, label: 3, art: 77, released: 1_790_000_000, track: 31, fans: 412, score: 0.41, k: 6 };
     const answer = (o: object = {}) => ({ built_at: 1_795_046_400, version: "like@020.1", known: 37, looked: 37, thin: false, items: [item], ...o });
     function likeServer(reply: (init: RequestInit) => Response | Promise<Response>) {
       const calls: Array<Record<string, unknown>> = [];

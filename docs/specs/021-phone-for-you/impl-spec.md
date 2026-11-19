@@ -63,6 +63,8 @@ No change to `server/*.mjs`: `GET /recs` serves the file as written and `POST /s
 
 The server's track ships first: until a night has run with it, the list has no words and the phone reads "No list yet."
 
+*Changed by 020, 2026-11-19:* the words part gains rows with `src` `track`, an album named by a track bought on its own (the title from that row's `album_title`, the lead track that track). `words()` in `ml/local/recs.py` takes a release's own answer, then a page's, then a track's, so an album that had no words now has them and one that had them keeps them. A track with no album has its own part, `singles`, which this list does not read.
+
 ## Host page dependencies
 
 The app has no page. This is its contract with bandcamp.com for this feature.

@@ -549,7 +549,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
       // The hub never stores an empty list (an empty walk keeps the previous one and says so in the status), so an empty page means hidden.
       // While a first search runs the page says what it does, with Cancel, where the person is looking (019 live pass).
       // 020 AC-17: the column says what the status line says; a seed already known (More like this) has nothing to look up.
-      const searching = !likeRecord && likeBusy ? { text: likeStatus ?? (pendingSeed ? LIKE_COPY.building : LIKE_COPY.lookingUp), ...(likeBusy !== "lookup" && via !== "browser" ? { action: { label: "Cancel", onPress: () => cancelLike() } } : {}) } : null;
+      const searching = !likeRecord && likeBusy ? { text: likeStatus ?? (pendingSeed ? LIKE_COPY.building : LIKE_COPY.lookingUp), ...(likeBusy !== "lookup" && via === null ? { action: { label: "Cancel", onPress: () => cancelLike() } } : {}) } : null;
       const empty = searching ?? (!likeRecord ? { text: LIKE_COPY.nothing } : all.length === 0 ? { text: LIKE_COPY.allHidden } : undefined);
       return { cards: show.map((it) => (it.kind === "release" ? releaseCard(it.r) : fanCard(it.f))), more: show.length < all.length, loading: false, ...(empty ? { empty } : {}), onMore, width: HOST_STORY_COLUMN_WIDTH, accent: LIKE };
     }
@@ -728,16 +728,13 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     likeKey = null; likeRecord = null; setHash(""); render();
   };
   /** Cancel while reading builds from what was read (AC-12); while the worker builds, it stops the build. */
-  const cancelLike = () => {
-    // 020: an ask of the server cannot be recalled; this tab stops waiting for it, and whatever lands is kept without moving the tab.
-    if (via === "server") { likeRun++; readCtl?.abort(); endLike(); setLike(null); return; }
-    if (readCtl) readCtl.abort(); else if (likeBusy === "build") d.client.cancelLike?.();
-  };
+  const cancelLike = () => { if (readCtl) readCtl.abort(); else if (likeBusy === "build") d.client.cancelLike?.(); };
 
   const rail = (): RailSlice => {
     const active = recsActive();
-    // 020 AC-14: the button's walk has no Cancel, so the footer never turns under the focus the press just handed it.
-    const walking = likeBusy === "build" && via !== "browser";
+    // Cancel is 019's own, for the walk this tab can stop. An ask of the server cannot be recalled (the person, 2026-11-19: no
+    // Cancel there), and the button's walk has none (020 AC-14), so the footer never turns under the focus the press handed it.
+    const walking = likeBusy === "build" && via === null;
     turn(footers.recs, genState === "running"); turn(footers.like, walking || (likeBusy === "read" && readProgress !== null));
     const tabs: RailSlice["tabs"] = on() && loaded ? { active: ui.tab, ...(likeOn() ? { like: true } : {}), onSwitch: (tab) => { if (tab === ui.tab) return; setUi({ tab }); announce(tab === "recs" ? "Recommendations" : tab === "like" ? "Like this" : "Bandcamp's feed"); if (tab === "recs") { refreshDriver(); refreshStatus(); readCounts(); if (stale()) build(); } } } : null;
     if (likeActive()) {

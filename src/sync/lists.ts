@@ -13,7 +13,7 @@ const Text = z.string().check(z.maxLength(300));
 /** The server's answer, checked before any of it is used (020 AC-13). `k` is absent on a list walked from supplied buyers. */
 const LikeAnswerSchema = z.object({
   built_at: Whole.check(z.maximum(4_102_444_800)), version: z.string().check(z.regex(/^like@[0-9.]{1,12}$/)), known: Whole, looked: Whole, thin: z.boolean(),
-  items: z.array(z.object({ type: z.union([z.literal("a"), z.literal("t")]), id: Pos, title: Text.check(z.minLength(1)), artist: z.optional(Text), band: z.optional(Pos), label: z.optional(Pos), art: z.optional(Pos), released: z.optional(z.number().check(z.int())), fans: Whole, /** Absent, with `k`, on a set walk. */ score: z.optional(z.number()), k: z.optional(Pos) })).check(z.maxLength(500)),
+  items: z.array(z.object({ type: z.union([z.literal("a"), z.literal("t")]), id: Pos, title: Text.check(z.minLength(1)), artist: z.optional(Text), band: z.optional(Pos), label: z.optional(Pos), art: z.optional(Pos), released: z.optional(z.number().check(z.int())), /** The lead track: an album's featured one, a single itself (the phone starts a row on it). */ track: z.optional(Pos), fans: Whole, /** Absent, with `k`, on a set walk. */ score: z.optional(z.number()), k: z.optional(Pos) })).check(z.maxLength(500)),
 });
 export type LikeAnswer = z.infer<typeof LikeAnswerSchema>;
 export type Liked = { ok: true; data: LikeAnswer } | { ok: false; why: LikeWhy };

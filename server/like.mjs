@@ -44,7 +44,7 @@ class Night {
       ent: q("select id from ent where type = ? and item = ?"), fold: q("select ent from track where id = ?"),
       buyers: q("select fan, at from buys where ent = ?"), known: q("select 1 from owns where fan = ? limit 1"),
       owns: q(`select ent, at from owns where fan = ? order by at desc, ent desc limit ${ROWS_MAX}`),
-      card: q("select type, item, title, artist, band, label, art, released, fans from ent where id = ?"),
+      card: q("select type, item, title, artist, band, label, art, released, track, fans from ent where id = ?"),
       weights: q("select id, fans, title is not null as titled from ent where id > ? order by id limit 100000"),
     };
     this.loading = null;
@@ -128,7 +128,7 @@ async function walk(n, seeds, buyers, check) {
   const items = top.map((e) => {
     const c = q.card.get(e);
     const item = { type: c.type, id: c.item, title: c.title };
-    for (const f of ["artist", "band", "label", "art", "released"]) if (c[f] !== null) item[f] = c[f];
+    for (const f of ["artist", "band", "label", "art", "released", "track"]) if (c[f] !== null) item[f] = c[f];
     // A set walk names no count and no score for an album, only its place: from either, two asks a fan apart would
     // read that fan's purchases out (and from the score, when they bought it).
     return { ...item, fans: c.fans, ...(set ? {} : { score: sum[e], k: k[e] }) };

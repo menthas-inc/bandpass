@@ -32,27 +32,38 @@ release("v2", [
     (13, "a", 9, 9, 44 * DAY, False, False),            # and never collides with the album of the same number
     (14, "a", 100, 100, 45 * DAY, False, False),
     (14, "a", 9, 9, 46 * DAY, False, False),
-    (14, "a", 400, 400, 47 * DAY, False, False),        # an album with no words
+    (14, "a", 400, 400, 47 * DAY, False, False),        # an album the words name only by its track
     (14, "t", 60, 400, 47 * DAY, False, False),         # its track, folded by the page's own album id
-], [("a", 100, 5.0, 3.0, 1_790_000_000_000), ("a", 9, None, None, None), ("t", 9, 7.0, None, None), ("a", 200, 8.0, None, None), ("a", 400, None, None, None)],
+    (14, "a", 500, 500, 48 * DAY, False, False),        # an album with no words at all
+], [("a", 100, 5.0, 3.0, 1_790_000_000_000), ("a", 9, None, None, None), ("t", 9, 7.0, None, None), ("a", 200, 8.0, None, None), ("a", 400, None, None, None), ("a", 500, None, None, None)],
    [(7, 100), (8, 100), (50, 999)])
 W = os.path.join(tmp, "dataset", "parts", "words"); os.makedirs(W)
 cols = ["rid", "album_id", "band_id", "title", "artist", "art_id", "track_id", "src"]
 pd.DataFrame([(2, 100, 5, "Old page title", "Artist", 55, 7, "page"), (3, 100, 5, "Its own answer", "Artist", 56, 7, "details"), (4, 9, 6, "Nine, older", "B", 57, 1, "page")], columns=cols).to_parquet(os.path.join(W, "c000000.parquet"), index=False)
-pd.DataFrame([(9, 100, 5, "Newer page title", "Artist", 58, 7, "page"), (8, 9, 6, "Nine", "B", 59, 1, "page"), (10, 200, 8, "Private elsewhere", "C", 60, 2, "page"), (11, 9, 31, "Nine", "B", 59, 1, "page")], columns=cols).to_parquet(os.path.join(W, "c000001.parquet"), index=False)
+pd.DataFrame([(9, 100, 5, "Newer page title", "Artist", 58, 7, "page"), (8, 9, 6, "Nine", "B", 59, 1, "page"), (10, 200, 8, "Private elsewhere", "C", 60, 2, "page"), (11, 9, 31, "Nine", "B", 59, 1, "page"),
+              # 020: an album named by a track bought on its own: used when nothing better names it, never over a page's row however new
+              (12, 400, 31, "Four hundred, by its track", "D", 61, 60, "track"), (99, 9, 6, "Nine, by a track", "B", 1, 2, "track")], columns=cols).to_parquet(os.path.join(W, "c000001.parquet"), index=False)
 pd.DataFrame([], columns=cols).to_parquet(os.path.join(W, "c000002.parquet"), index=False)   # an empty chunk's columns are untyped
+# 020: the singles part, by track id. Track 100 is not album 100.
+S = os.path.join(tmp, "dataset", "parts", "singles"); os.makedirs(S)
+scols = ["rid", "track_id", "band_id", "title", "artist", "art_id", "src"]
+pd.DataFrame([(20, 9, 7, "A single, as a page had it", "S", 70, "page"), (21, 9, 7, "A single", "S", 71, "details"), (22, 100, 1, "Not the album", "X", 1, "page")], columns=scols).to_parquet(os.path.join(S, "c000000.parquet"), index=False)
+pd.DataFrame([(30, 9, 7, "A later page", "S", 72, "page")], columns=scols).to_parquet(os.path.join(S, "c000001.parquet"), index=False)
+pd.DataFrame([], columns=scols).to_parquet(os.path.join(S, "c000002.parquet"), index=False)
 
 like_index.index(tmp, out, now=1_795_046_400)
 con = sqlite3.connect(out)
 q = lambda sql, *a: con.execute(sql, a).fetchall()
 
 # T1: titles from the words part. A release's own answer before a page's, then the highest rid; none means no title.
-ent = {(t, i): (id_, title, artist, band, label, art, released, fans) for id_, t, i, title, artist, band, label, art, released, fans in q("select id, type, item, title, artist, band, label, art, released, fans from ent")}
-assert set(ent) == {("a", 100), ("a", 9), ("t", 9), ("a", 400)}, set(ent)          # nothing private, undated or the person's alone
-assert ent[("a", 100)][1:] == ("Its own answer", "Artist", 5, 3, 56, 1_790_000_000, 3), ent[("a", 100)]
-assert ent[("a", 9)][1:] == ("Nine", "B", 31, None, 59, None, 2), ent[("a", 9)]      # the highest rid; its band from the words where the release had none
-assert ent[("t", 9)][1] is None and ent[("t", 9)][3] == 7 and ent[("t", 9)][7] == 1, ent[("t", 9)]
-assert ent[("a", 400)][1:] == (None, None, None, None, None, None, 1), ent[("a", 400)]   # no words row: no title, and the route leaves it out
+ent = {(t, i): (id_, title, artist, band, label, art, released, fans, track) for id_, t, i, title, artist, band, label, art, released, fans, track in q("select id, type, item, title, artist, band, label, art, released, fans, track from ent")}
+assert set(ent) == {("a", 100), ("a", 9), ("t", 9), ("a", 400), ("a", 500)}, set(ent)          # nothing private, undated or the person's alone
+assert ent[("a", 100)][1:] == ("Its own answer", "Artist", 5, 3, 56, 1_790_000_000, 3, 7), ent[("a", 100)]   # and its lead track
+assert ent[("a", 9)][1:] == ("Nine", "B", 31, None, 59, None, 2, 1), ent[("a", 9)]      # the highest rid of a page; its band from the words where the release had none
+# 020: a single is named by the singles part (its own answer over a page's) and leads with itself; an album known by its track, by that track.
+assert ent[("t", 9)][1:] == ("A single", "S", 7, None, 71, None, 1, 9), ent[("t", 9)]
+assert ent[("a", 400)][1:] == ("Four hundred, by its track", "D", 31, None, 61, None, 1, 60), ent[("a", 400)]
+assert ent[("a", 500)][1:] == (None, None, None, None, None, None, 1, None), ent[("a", 500)]   # no words row: no title, and the route leaves it out
 src = inspect.getsource(like_index)
 assert "archive.db" not in src and "responses" not in src and "lib.body" not in src   # no archive body is opened by this step
 
@@ -60,7 +71,7 @@ assert "archive.db" not in src and "responses" not in src and "lib.body" not in 
 id_of = {k: v[0] for k, v in ent.items()}
 buys = q("select ent, fan, at from buys order by ent, fan")
 assert buys == sorted([(id_of[("a", 100)], 11, 30), (id_of[("a", 100)], 12, 41), (id_of[("a", 100)], 14, 45), (id_of[("a", 9)], 13, 44), (id_of[("a", 9)], 14, 46),
-                       (id_of[("t", 9)], 13, 43), (id_of[("a", 400)], 14, 47)]), buys
+                       (id_of[("t", 9)], 13, 43), (id_of[("a", 400)], 14, 47), (id_of[("a", 500)], 14, 48)]), buys
 assert sorted(q("select ent, fan, at from owns")) == buys
 assert all(n == q("select count(*) from buys where ent = ?", i)[0][0] for i, n in q("select id, fans from ent"))
 assert not q("select 1 from buys where fan in (1, 77)") and not q("select 1 from owns where fan in (1, 77)")
@@ -68,7 +79,7 @@ assert not q("select 1 from buys where fan in (1, 77)") and not q("select 1 from
 assert dict(q("select id, ent from track")) == {7: id_of[("a", 100)], 8: id_of[("a", 100)], 60: id_of[("a", 400)]}, q("select * from track")
 assert q("select built_at, version, fans from meta") == [(1_795_046_400, "like@020.1", 4)]
 # A fan's newest purchases come straight off the key, newest first.
-assert [r[0] for r in q("select ent from owns where fan = 14 order by at desc, ent desc")] == [id_of[("a", 400)], id_of[("a", 9)], id_of[("a", 100)]]
+assert [r[0] for r in q("select ent from owns where fan = 14 order by at desc, ent desc")] == [id_of[("a", 500)], id_of[("a", 400)], id_of[("a", 9)], id_of[("a", 100)]]
 assert "USING PRIMARY KEY" in q("explain query plan select ent, at from owns where fan = 14 order by at desc, ent desc limit 3")[0][3], "the newest rows are not read off the key"
 assert q("pragma integrity_check") == [("ok",)] and q("pragma journal_mode") == [("delete",)]
 con.close()

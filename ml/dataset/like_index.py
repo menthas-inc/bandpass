@@ -1,6 +1,6 @@
 """The night's index for Like this (spec 020, docs/specs/020-like-this-server/impl-spec.md): the newest dataset release ->
 <DATA>/like/index.db, the one SQLite file the server's POST /like walks. Parquet in, one file out: titles come from the
-words part (021), so no stored answer is opened here.
+words and singles parts (021, 020), so no stored answer is opened here.
 
     python ml/dataset/like_index.py index [--data DIR] [--out PATH]      (DIR: $BANDPASS_DATA, the server's volume)
 
@@ -14,7 +14,7 @@ import numpy as np, pandas as pd
 VERSION = "like@020.1"
 DAY = 86_400_000
 SCHEMA = """
-create table ent(id integer primary key, type text, item integer, title text, artist text, band integer, label integer, art integer, released integer, fans integer, unique(type, item));
+create table ent(id integer primary key, type text, item integer, title text, artist text, band integer, label integer, art integer, released integer, fans integer, track integer, unique(type, item));
 create table buys(ent integer, fan integer, at integer, primary key(ent, fan)) without rowid;
 create table owns(fan integer, at integer, ent integer, primary key(fan, at, ent)) without rowid;
 create table track(id integer primary key, ent integer);
@@ -30,16 +30,20 @@ def release_dir(data: str) -> str:
     return max(vs, key=lambda d: int(os.path.basename(d)[1:]))
 
 
-def words(data: str, albums: np.ndarray) -> pd.DataFrame:
-    """One row an album of the words part: a release's own answer over a page's, then the highest rid (as ml/local/recs.py words)."""
+RANK = {"details": 2, "page": 1}   # then `track`: the name a track bought on its own gives its album
+
+
+def named(data: str, part: str, key: str, ids: np.ndarray, more: tuple = ()) -> pd.DataFrame:
+    """One row an id of a words part (ml/dataset/build.py: `words` by album, `singles` by track): a release's own answer
+    over a page's, a page's over a track's name for its album, then the highest rid (as ml/local/recs.py words)."""
     import pyarrow.parquet as pq
-    fs = sorted(glob.glob(os.path.join(data, "dataset", "parts", "words", "c*.parquet")))
-    best = pd.DataFrame(columns=["rid", "album_id", "band_id", "title", "artist", "art_id", "src"])
-    for i in range(0, len(fs), 50):   # fifty chunks at a time: the part holds a row for every page an album was seen on
+    fs = sorted(glob.glob(os.path.join(data, "dataset", "parts", part, "c*.parquet")))
+    best = pd.DataFrame(columns=["rid", key, "band_id", "title", "artist", "art_id", *more, "src"])
+    for i in range(0, len(fs), 50):   # fifty chunks at a time: a part holds a row for every page an item was seen on
         # An empty chunk's columns are untyped: skipped by its row count.
         got = [pd.read_parquet(f, columns=list(best.columns)) for f in fs[i:i + 50] if pq.ParquetFile(f).metadata.num_rows]
-        W = pd.concat([best] + [g[g.album_id.isin(albums)] for g in got], ignore_index=True) if got else best
-        best = W.assign(own=W.src == "details").sort_values(["own", "rid"]).drop_duplicates("album_id", keep="last").drop(columns="own")
+        W = pd.concat([best] + [g[g[key].isin(ids)] for g in got], ignore_index=True) if got else best
+        best = W.assign(own=W.src.map(RANK).fillna(0)).sort_values(["own", "rid"]).drop_duplicates(key, keep="last").drop(columns="own")
     return best
 
 
@@ -61,8 +65,11 @@ def index(data: str, out: str, now: int | None = None) -> dict:
     ent = pd.DataFrame({"id": np.arange(1, len(keys) + 1), "type": np.where(keys % 2, "t", "a"), "item": keys // 2, "fans": np.bincount(E.ent.to_numpy(), minlength=len(keys) + 1)[1:]})
     A = pd.read_parquet(os.path.join(R, "albums.parquet"), columns=["ent_type", "ent_id", "band_id", "label_id", "release_date"]).rename(columns={"ent_type": "type", "ent_id": "item"})
     ent = ent.merge(A.drop_duplicates(["type", "item"]), on=["type", "item"], how="left")
-    W = words(data, ent.item[ent.type == "a"].to_numpy()).rename(columns={"album_id": "item", "band_id": "wband"}).assign(type="a")
-    ent = ent.merge(W[["type", "item", "title", "artist", "art_id", "wband"]], on=["type", "item"], how="left")
+    # An album's words, with its lead track; a single's, which leads with itself. Two parts, since the two ids are separate numbers.
+    W = named(data, "words", "album_id", ent.item[ent.type == "a"].to_numpy(), ("track_id",)).rename(columns={"album_id": "item"}).assign(type="a")
+    S = named(data, "singles", "track_id", ent.item[ent.type == "t"].to_numpy()).assign(type="t", item=lambda d: d.track_id)
+    N = pd.concat([x for x in (W, S) if len(x)] or [W], ignore_index=True).rename(columns={"band_id": "wband"})
+    ent = ent.merge(N[["type", "item", "title", "artist", "art_id", "wband", "track_id"]], on=["type", "item"], how="left")
     ent["band_id"] = ent.band_id.fillna(ent.wband)
     ent["released"] = ent.release_date // 1000
     log("entities", len(ent), "titled", int(ent.title.notna().sum()), "purchases", len(E))
@@ -81,7 +88,7 @@ def index(data: str, out: str, now: int | None = None) -> dict:
     try:
         con.executescript("pragma journal_mode = delete; pragma synchronous = off;" + SCHEMA)
         nn = lambda s: [None if pd.isna(v) else v if isinstance(v, str) else int(v) for v in s]
-        con.executemany("insert into ent values (?,?,?,?,?,?,?,?,?,?)", zip(*(nn(ent[c]) for c in ("id", "type", "item", "title", "artist", "band_id", "label_id", "art_id", "released", "fans"))))
+        con.executemany("insert into ent values (?,?,?,?,?,?,?,?,?,?,?)", zip(*(nn(ent[c]) for c in ("id", "type", "item", "title", "artist", "band_id", "label_id", "art_id", "released", "fans", "track_id"))))
         # Each table goes in in its key's order, a million rows at a time.
         for table, cols in (("buys", ["ent", "fan", "at"]), ("owns", ["fan", "at", "ent"])):
             S = E.sort_values(cols[:2] if table == "buys" else cols)
