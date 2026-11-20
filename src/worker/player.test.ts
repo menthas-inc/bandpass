@@ -194,6 +194,8 @@ describe("PlayerWorker (004)", () => {
     expect(feed.last<{ key: string }>("needItem")!.key).toBe("t2");
     feed.receive({ type: "item", key: "t2", current: current(2, "t2"), streams: [stream(2)], startTrackId: 2 }); await tick();
     expect(off.last<{ autoplay: boolean; stream: { trackId: number } }>("load")).toMatchObject({ autoplay: false, stream: { trackId: 2 } });
+    // Live check: no audio starts, so nothing else ends the wait; the bar must not sit on "Loading…".
+    expect(feed.last<{ view: { busy: boolean; playing: boolean } }>("state")!.view).toMatchObject({ busy: false, playing: false });
     feed.receive({ type: "command", command: { command: "prev" } }); await tick();     // back through what played, from memory
     expect(off.last<{ autoplay: boolean; stream: { trackId: number } }>("load")).toMatchObject({ autoplay: false, stream: { trackId: 1 } });
     feed.receive({ type: "command", command: { command: "resume" } }); await tick();

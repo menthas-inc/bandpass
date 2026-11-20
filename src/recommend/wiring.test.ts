@@ -706,6 +706,14 @@ describe("010: the tab", () => {
     await waitFor(() => expect(sent.length).toBe(30));
     expect(sent[29]).toEqual(["a30", 29, NOW, `albums@${MODEL_VERSION}`, built]);
   });
+  it("live check 2026-11-19: over the server's list the receipt does not say the list was made in this browser", async () => {
+    const rec = result();
+    await fakeBrowser.storage.local.set({ "recommend:result:9": { ...rec, settings: { ...rec.settings, what: "local" }, note: "Built on the server, 19 Nov" } });
+    handle = startRecommend(deps);
+    await waitFor(() => expect(handle!.rail().receipt).not.toBeNull());
+    expect(handle.rail().receipt!.message).toBe("Built on the Bandpass server from purchases fans have made public on Bandcamp, yours among them. Your Bandcamp sign-in never leaves this browser.");
+    expect(handle.rail().receipt!.message).not.toContain("in your browser");
+  });
   it("live pass 2026-11-19: a running build names its step and counts it in the rail", async () => {
     handle = startRecommend(deps);
     await waitFor(() => expect(handle!.rail().recsActive).toBe(true));

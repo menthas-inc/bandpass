@@ -195,7 +195,7 @@ export function FilterRail({
      reaches `onApply`, so the caller can say why nothing happens (019 UX review). */
   const label = scanning ? (applyLabel === 'Build feed' || applyLabel === 'Find similar' ? 'Cancel' : 'Cancel scan') : (applyLabel ?? 'Rebuild feed');
   return (
-    <div onPointerEnter={() => setInside(true)} onPointerLeave={() => setInside(false)} style={{ width, maxHeight, display: 'flex', flexDirection: 'column', background: BP.ground, border: `1px solid ${accent().hairline}`, borderTop: `3px solid ${accent().ochre}`, boxSizing: 'border-box', fontFamily: BP.ui }}>
+    <div onMouseEnter={() => setInside(true)} onMouseLeave={() => setInside(false)} style={{ width, maxHeight, display: 'flex', flexDirection: 'column', background: BP.ground, border: `1px solid ${accent().hairline}`, borderTop: `3px solid ${accent().ochre}`, boxSizing: 'border-box', fontFamily: BP.ui }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 11px 9px', borderBottom: RULE(), flexShrink: 0 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <IconMark size={14} />

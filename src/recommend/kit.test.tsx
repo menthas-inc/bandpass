@@ -361,18 +361,18 @@ describe("FilterRail's job row holds still under the pointer (live pass 2026-11-
     const { container, rerender } = render(rail(job));
     const row = () => container.querySelector('[data-bandpass-row="background"]');
     const root = container.firstElementChild as HTMLElement;
-    fireEvent.pointerEnter(root);
+    fireEvent.mouseEnter(root);
     rerender(rail(null));
     expect(row()).not.toBeNull();                                                   // the queue emptied: the row stays while the pointer is here
     rerender(rail({ ...job, done: 4 }));
     expect(row()!.textContent).toContain("4 of 10");                                  // and still reads the queue while it shows
-    fireEvent.pointerLeave(root);
+    fireEvent.mouseLeave(root);
     rerender(rail(null));
     expect(row()).toBeNull();
-    fireEvent.pointerEnter(root);
+    fireEvent.mouseEnter(root);
     rerender(rail(job));
     expect(row()).toBeNull();                                                       // a job that starts under the pointer waits for it to leave
-    fireEvent.pointerLeave(root);
+    fireEvent.mouseLeave(root);
     expect(row()).not.toBeNull();
   });
 });

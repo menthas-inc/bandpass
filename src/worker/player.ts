@@ -535,6 +535,8 @@ export class PlayerWorker {
     try { await this.d.ensureOffscreen(); } catch { this.note = "Could not start the player"; this.busy = false; this.broadcast(); return; }
     if (this.stayPaused) { autoplay = false; this.stayPaused = false; }
     await this.toOffscreen({ type: "load", stream: { trackId, url }, startAt, autoplay, metadata: { title: r.current.title, artist: r.current.artist, album: r.current.album, artId: r.current.artId } });
+    // A load that does not play is done once handed over: no "playing" will come to end the wait (live check 2026-11-19).
+    if (!autoplay) { this.busy = false; r.playing = false; this.broadcast(); }
     await this.save();
   }
 
