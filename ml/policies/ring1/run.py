@@ -67,10 +67,10 @@ MIN_LISTS = 3          # a new fan needs this many held lists naming them
 # person's graph and the Local model, not the ring-1 ranking test.
 DEPTH_SHARE = 0.25
 ARMS = ("R1U", "R1O", "R2")   # K9 switched on (the person's call, 2026-10-19), from K8's default ("R1O",). K9's test is ("R1U", "R1O", "R2"): equal turns, arm logged as `parent`
-DEPTH_MAX = 50         # pages a fan at most (5,000 purchases: a whole collection for all but a few)
+DEPTH_MAX = 10         # pages a fan at most (1,000 purchases; the person set it on the dashboard and made it the default, 2026-11-20)
 FRONTIER_MIN = 2_000   # below this many eligible new fans, lists refill the frontier
 LIST_MIN_FANS = 5      # a release needs this many graph fans before its list is worth a call
-REFRESH_DAYS = 90
+REFRESH_DAYS = 30      # the person, 2026-11-20, from the dashboard (was 90)
 # The defaults above; the dashboard's levers (GET /api/policy, 2026-10-26) override them each cycle. An arm's weight is its
 # share of page turns (equal weights are K9's test), 0 drops it; refresh_days 0 turns refresh off.
 LEVERS = {"arms": dict.fromkeys(ARMS, 1), "depth_share": DEPTH_SHARE, "depth_max": DEPTH_MAX, "frontier_min": FRONTIER_MIN,
