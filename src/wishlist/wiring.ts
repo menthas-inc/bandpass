@@ -25,9 +25,10 @@ import { CartFlow } from "../player/cartFlow";
 import type { PlayerView } from "../messages";
 import { getSettings, onSettingsChanged, type Settings } from "../storage/settings";
 import { queueNote } from "./queueNote";
-import { watchHeard } from "../feed/heardStore";
+import { heardWithAlbum, watchHeard } from "../feed/heardStore";
 import { startEnrichment, type CardTracks } from "./enrichment";
 import { startCards, type CardView, type CartState } from "./cards";
+import { fanPageOrigin } from "../recommend/metrics";
 
 export interface FanPageHooks {
   alive?(): boolean;
@@ -245,7 +246,7 @@ export function startFanPage(doc: Document, settings: Pick<Settings, "enabled" |
       if (c.tracks.some((t) => t.trackId === startTrackId)) { client.command({ command: "playTrack", trackId: startTrackId }); return; }
     }
     // 0 means the first track: on the grids a card press plays the whole release from the top, not from the featured track.
-    void client.play(card, cards(), { expand: true, startTrackId });
+    void client.play(card, cards(), { expand: true, startTrackId, origin: fanPageOrigin(data.ownPage, doc.location.pathname) });
   };
 
   // ---- views ----
@@ -281,7 +282,7 @@ export function startFanPage(doc: Document, settings: Pick<Settings, "enabled" |
       // 013: no collectors line to forward to (Bandpass's own card, or a host card without one): the chip is a named image, not a dead button.
       chipInert: !card.alsoLink,
       ...(standIn?.following?.(card.key) !== undefined ? { following: standIn.following(card.key) } : {}),
-      heard: heard.has(card.key),
+      heard: heardWithAlbum((k) => heard.has(k), card.key, data.items.get(card.key)?.albumId),
     };
   };
   // ---- mounts ----

@@ -2,7 +2,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { SCHEDULER } from "../scheduler/config";
-import { addSynced, markHeard, onHeardChanged, readHeard, seedHeard, watchHeard } from "./heardStore";
+import { addSynced, heardWithAlbum, markHeard, onHeardChanged, readHeard, seedHeard, watchHeard } from "./heardStore";
+
+describe("2026-11-20: a card is heard by its own key or its album's", () => {
+  it("a track of a heard album reads heard; an album needs its own key; no album id, no album rule", () => {
+    const has = (k: string) => k === "a9";
+    expect(heardWithAlbum(has, "t1", 9)).toBe(true);
+    expect(heardWithAlbum(has, "t1", undefined)).toBe(false);
+    expect(heardWithAlbum(has, "t1", 0)).toBe(false);
+    expect(heardWithAlbum(has, "a9")).toBe(true);
+    expect(heardWithAlbum(has, "a8", 9)).toBe(false);
+  });
+});
 
 describe("heard store (011)", () => {
   beforeEach(() => fakeBrowser.reset());

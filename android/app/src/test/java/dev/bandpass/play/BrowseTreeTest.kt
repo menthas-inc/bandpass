@@ -53,6 +53,7 @@ class BrowseTreeTest {
         assertTrue(release.mediaMetadata.isBrowsable == true)
         val tracks = library.children(release.mediaId, 0, 10).drop(1) // after Play from here
         assertEquals(listOf(10L, 11L), tracks.map { PlaybackService.refOf(it)!!.trackId })
+        assertEquals(listOf(Origins.CAR, Origins.CAR), tracks.map { PlaybackService.refOf(it)!!.origin })   // a play started in the car says so
         assertTrue(tracks.all { it.mediaMetadata.isPlayable == true })
         // A press on one queues its siblings from there, with their words.
         val (queue, start) = library.queueFor(tracks[1].mediaId)!!

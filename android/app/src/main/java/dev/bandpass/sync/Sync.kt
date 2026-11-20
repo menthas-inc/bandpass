@@ -4,6 +4,7 @@ import dev.bandpass.data.Heard
 import dev.bandpass.data.Listen
 import dev.bandpass.data.Playlist
 import dev.bandpass.data.PlaylistTrack
+import dev.bandpass.data.QueuedAction
 import dev.bandpass.data.RecRow
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -76,7 +77,11 @@ object Wire {
     fun sendable(p: Playlist) = LIST_ID.matches(p.id) && p.name.isNotEmpty() && p.name.length <= TEXT && p.createdAt >= 0 && p.lastAddedAt >= 0
     fun sendable(t: PlaylistTrack) = LIST_ID.matches(t.playlistId) && t.trackId > 0 && t.bandId >= 0 && (t.type == "a" || t.type == "t") && t.tralbumId >= 0 && t.artId >= 0 && t.position >= 0 && t.addedAt >= 0
     fun sendable(l: Listen, now: Long) = KEY.matches(l.key) && l.at > 0 && l.at <= now + 60_000 && l.seconds in 0..SECONDS_MAX && (l.outcome == "ended" || l.outcome == "skipped") &&
-        (l.origin == null || ORIGIN.matches(l.origin))
+        (l.origin == null || ORIGIN.matches(l.origin)) && (l.album == null || ALBUM.matches(l.album)) && (l.duration == null || l.duration in 0..SECONDS_MAX)
+    fun sendable(a: QueuedAction, now: Long) = KEY.matches(a.key) && (a.kind == "wishlist" || a.kind == "cart") && a.at > 0 && a.at <= now + 60_000
+    private val ALBUM = Regex("a\\d{1,16}")
+    /** The device every row of this app's names (server/state.mjs DEVICES). */
+    private const val DEVICE = "phone"
     /** A list's code as the server takes it (server/state.mjs ORIGIN): a title cannot pass. */
     private val ORIGIN = Regex("[a-z]{1,16}(@[0-9]{1,4}(\\.[0-9]{1,3})?)?")
 
@@ -90,9 +95,14 @@ object Wire {
         } } }
     }.toString()
 
-    /** The plays request's body: key, time, seconds, ending, and the list the play was started from, or null (spec 021: only For you names one). */
+    /** The plays request's body: key, time, seconds, ending, the list the play was started from, the device, the album and the track's length; null where not known. */
     fun listensBody(rows: List<Listen>): String = buildJsonObject {
-        putJsonArray("rows") { rows.forEach { l -> addJsonArray { add(l.key); add(l.at); add(l.seconds); add(l.outcome); if (l.origin == null) add(JsonNull) else add(l.origin) } } }
+        putJsonArray("rows") { rows.forEach { l -> addJsonArray { add(l.key); add(l.at); add(l.seconds); add(l.outcome); add(l.origin); add(DEVICE); add(l.album); add(l.duration) } } }
+    }.toString()
+
+    /** The actions request's body: `[key, kind, time, device]` rows and nothing else. */
+    fun actionsBody(rows: List<QueuedAction>): String = buildJsonObject {
+        putJsonArray("rows") { rows.forEach { a -> addJsonArray { add(a.key); add(a.kind); add(a.at); add(DEVICE) } } }
     }.toString()
 
     /** The server's playlists answer, or null when any of it is of another shape. A row read here has no stamp of this phone's: it was not changed here. */
@@ -301,6 +311,8 @@ interface Server {
     suspend fun heard(token: String, since: Long, add: List<Heard>, now: Long): Answer<HeardPage>
     suspend fun playlists(token: String, since: Long, lists: List<Playlist>, tracks: List<PlaylistTrack>): Answer<PlaylistPage>
     suspend fun listens(token: String, rows: List<Listen>): Answer<Long>
+    /** Wishlist adds made here. A server that has no such call does not answer it. */
+    suspend fun actions(token: String, rows: List<QueuedAction>): Answer<Long> = Answer.Unreachable
     /** Spec 021. A server that has no such call does not answer it. */
     suspend fun negatives(token: String, since: Long, add: List<Hidden>, remove: List<Hidden>): Answer<NegPage> = Answer.Unreachable
     /** [tag]: the kept copy's, or empty. [fan]: whose list it must be. */
@@ -315,6 +327,7 @@ class HttpServer(private val base: String) : Server {
     override suspend fun heard(token: String, since: Long, add: List<Heard>, now: Long) = call(token, "/sync/heard", Wire.heardBody(since, add)) { Wire.heardPage(it, now) }
     override suspend fun playlists(token: String, since: Long, lists: List<Playlist>, tracks: List<PlaylistTrack>) = call(token, "/sync/playlists", Wire.playlistsBody(since, lists, tracks)) { Wire.playlistPage(it) }
     override suspend fun listens(token: String, rows: List<Listen>) = call(token, "/sync/listens", Wire.listensBody(rows)) { Wire.stored(it) }
+    override suspend fun actions(token: String, rows: List<QueuedAction>) = call(token, "/sync/actions", Wire.actionsBody(rows)) { Wire.stored(it) }
     override suspend fun negatives(token: String, since: Long, add: List<Hidden>, remove: List<Hidden>) = call(token, "/sync/negatives", Wire.negativesBody(since, add, remove)) { Wire.negativesPage(it) }
 
     /** The fan's list file: the same connection rules as [call], asked with the kept copy's tag, and never more than a megabyte read. */
@@ -400,6 +413,8 @@ data class SyncState(
     val fanId: Long, val heardSeq: Long = 0, val pushedAt: Long = 0, val syncedAt: Long = 0, val error: String? = null,
     /** Slice D: the playlists' cursor and last push, and the newest play sent. Apart from the heard record's, so one failing costs the other nothing. */
     val listSeq: Long = 0, val listPushedAt: Long = 0, val listenAt: Long = 0,
+    /** The whole play log went up once after plays gained device, album and length, so the server fills them on the plays it holds. */
+    val listensResent: Boolean = false,
     /** Spec 021: the version of the Not for me set this phone holds, and whether the set here was made as another fan (it is then neither sent nor merged). */
     val negSeq: Long = 0, val negOther: Boolean = false,
     /** Spec 021: the kept list's tag and build time, when the server was last asked for it, and how that went (null, [NONE] or [UNREACHABLE]). */
@@ -451,12 +466,18 @@ fun interface RecPort { suspend fun replace(rows: List<RecRow>) }
 /** The plays this phone logged after a time, oldest first. */
 fun interface ListenPort { suspend fun since(afterMs: Long): List<Listen> }
 
+/** The wishlist adds made here and not yet taken by the server (the action_queue table). */
+interface ActionPort {
+    suspend fun waiting(): List<QueuedAction>
+    suspend fun sent(rows: List<QueuedAction>)
+}
+
 enum class Outcome { None, Quiet, OtherAccount, Ok, Refused, Unreachable }
 
 class HeardSync(
     private val server: Server?, private val store: SyncStore, private val heard: HeardPort,
     private val lists: PlaylistPort? = null, private val listens: ListenPort? = null, private val negatives: NegativePort? = null,
-    private val recs: RecPort? = null, private val now: () -> Long = System::currentTimeMillis,
+    private val recs: RecPort? = null, private val actions: ActionPort? = null, private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val lock = Mutex()
     /** A refused token is not tried again before the app next starts (AC-10): this object lives as long as the process. */
@@ -554,7 +575,7 @@ class HeardSync(
         // After the heard record and apart from it, and from each other (spec 021): a part that fails costs none of what is
         // saved and holds back no part after it. Only a refused token stops the run, since every part would be refused.
         var failed = false
-        for (part in listOf<suspend (SyncState) -> Answer<SyncState>>({ hidden(s, token, it) }, { playlists(s, token, it, startedAt) }, { plays(s, token, it, startedAt) }, { listed(s, token, it, HOUR_MS) })) {
+        for (part in listOf<suspend (SyncState) -> Answer<SyncState>>({ hidden(s, token, it) }, { playlists(s, token, it, startedAt) }, { plays(s, token, it, startedAt) }, { acted(s, token, it, startedAt) }, { listed(s, token, it, HOUR_MS) })) {
             when (val r = part(next)) {
                 is Answer.Ok -> { next = r.value; store.save(next) }
                 Answer.Refused -> { quiet = true; store.save(next.copy(error = SyncState.REFUSED)); return Outcome.Refused }
@@ -643,14 +664,25 @@ class HeardSync(
      */
     private suspend fun plays(s: Server, token: String, state: SyncState, startedAt: Long): Answer<SyncState> {
         val port = listens ?: return Answer.Ok(state)
-        val rows = port.since(state.listenAt - DAY_MS).filter { Wire.sendable(it, startedAt) }
-        if (rows.none { it.at > state.listenAt }) return Answer.Ok(state)
+        val rows = port.since(if (state.listensResent) state.listenAt - DAY_MS else 0).filter { Wire.sendable(it, startedAt) }
+        if (state.listensResent && rows.none { it.at > state.listenAt }) return Answer.Ok(state)
         for (chunk in rows.chunked(Wire.MAX_MARKS)) when (s.listens(token, chunk)) {
             is Answer.Ok -> Unit
             Answer.Refused -> return Answer.Refused
             Answer.Unreachable -> return Answer.Unreachable
         }
-        return Answer.Ok(state.copy(listenAt = rows.maxOf { it.at }))
+        return Answer.Ok(state.copy(listenAt = maxOf(state.listenAt, rows.maxOfOrNull { it.at } ?: 0), listensResent = true))
+    }
+
+    /** Wishlist adds made here, sent until the server took them, and only then dropped here. One the server would refuse stays here, unsent. */
+    private suspend fun acted(s: Server, token: String, state: SyncState, startedAt: Long): Answer<SyncState> {
+        val port = actions ?: return Answer.Ok(state)
+        for (chunk in port.waiting().filter { Wire.sendable(it, startedAt) }.chunked(Wire.MAX_MARKS)) when (s.actions(token, chunk)) {
+            is Answer.Ok -> port.sent(chunk)
+            Answer.Refused -> return Answer.Refused
+            Answer.Unreachable -> return Answer.Unreachable
+        }
+        return Answer.Ok(state)
     }
 
     companion object {

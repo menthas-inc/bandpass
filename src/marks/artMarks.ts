@@ -16,6 +16,7 @@ import type { FeedInfo } from "../feed/info";
 import { debounce } from "../feed/debounce";
 import { playsCard, type PlayingCard } from "../player/run";
 import { ownShadow } from "../player/shortcuts";
+import { heardWithAlbum } from "../feed/heardStore";
 
 const shadows = new WeakMap<HTMLElement, ShadowRoot>();
 /** A mark's closed root (the chips, the supporters note with its reason), for tests and for nothing on the page (security review 2026-09-10). */
@@ -277,7 +278,7 @@ export function startArtMarks(doc: Document, deps: ArtMarksDeps): () => void {
         const supporters = own?.total ?? deps.info.supportersOf(card.key);
         const now = deps.playing?.();
         const playing = now && playsCard(now.current, card.key) ? now.playing : undefined;
-        const marks: Marks = { trackCount: release && release.trackCount >= 2 ? release.trackCount : undefined, playing, playBox: playing !== undefined ? playBox(card) : undefined, ...(deps.heard?.(card.key) ? { heard: true } : {}) };
+        const marks: Marks = { trackCount: release && release.trackCount >= 2 ? release.trackCount : undefined, playing, playBox: playing !== undefined ? playBox(card) : undefined, ...(deps.heard && heardWithAlbum(deps.heard, card.key, card.type === "t" ? deps.info.albumIdOf(card.key) : undefined) ? { heard: true } : {}) };
         if (marks.trackCount === undefined && marks.playing === undefined && !marks.heard && !deps.markHeard) unmountKey(card.key + "@" + card.fanId);
         else mountFor(card, marks);
         noteFor(card, supporters, following);

@@ -113,7 +113,13 @@ data class Listen(
     val key: String, val at: Long, val seconds: Int, val outcome: String,
     /** v6 (021): the list the play was started from, as its short code; null for every other play. */
     val origin: String? = null,
+    /** v7 (the shared play contract): the album as `a{id}`, and the track's length in whole seconds; null when not known, and on every play logged before v7. */
+    val album: String? = null, val duration: Int? = null,
 )
+
+/** v7: a wishlist add made here, kept until the server's action log took it. Ids and a time only. */
+@Entity(tableName = "action_queue", primaryKeys = ["key", "kind", "at"])
+data class QueuedAction(val key: String, val kind: String, val at: Long)
 
 @Entity(tableName = "plays")
 data class Plays(@PrimaryKey val trackId: Long, val count: Int)
@@ -205,6 +211,9 @@ interface PlayDao {
     /** The log is for the server, which is sent the last day's: ninety days is kept here and no more. */
     @Query("DELETE FROM listen WHERE at < :before") suspend fun dropListens(before: Long)
     @Query("SELECT * FROM listen WHERE at > :after ORDER BY at") suspend fun listensSince(after: Long): List<Listen>
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun queueAction(row: QueuedAction)
+    @Query("SELECT * FROM action_queue ORDER BY at") suspend fun actions(): List<QueuedAction>
+    @androidx.room.Delete suspend fun dropActions(rows: List<QueuedAction>)
     @Query("SELECT * FROM queue WHERE id = 0") suspend fun queue(): QueueRow?
     @Upsert suspend fun putQueue(row: QueueRow)
 }
@@ -313,11 +322,11 @@ class ReadListsAgain : androidx.room.migration.AutoMigrationSpec {
     entities = [
         FeedItem::class, FeedStory::class, FeedRun::class, ReleaseRow::class, BuyersRow::class, Heard::class, Plays::class, QueueRow::class, Mine::class, PacingRow::class,
         Fan::class, CollectionRow::class, CollectionRead::class, FollowedBandRow::class, BandRow::class,
-        Playlist::class, PlaylistTrack::class, Listen::class, RecRow::class, Negative::class,
+        Playlist::class, PlaylistTrack::class, Listen::class, RecRow::class, Negative::class, QueuedAction::class,
     ],
     version = Db.VERSION,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4, spec = ReadListsAgain::class), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4, spec = ReadListsAgain::class), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7)],
 )
 abstract class Db : RoomDatabase() {
     abstract fun feed(): FeedDao
@@ -332,7 +341,7 @@ abstract class Db : RoomDatabase() {
     abstract fun negatives(): NegativeDao
 
     companion object {
-        const val VERSION = 6
+        const val VERSION = 7
         @Volatile private var instance: Db? = null
         fun get(context: Context): Db = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, Db::class.java, "bandpass.db").build().also { instance = it }

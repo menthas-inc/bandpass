@@ -26,14 +26,19 @@ object Tracks {
     /** A release's tracks, from a cache under thirty days old, else one call that fills it; asks for the same release share that call. */
     suspend fun releaseOf(db: Db, call: Call, type: String, id: Long, bandId: Long): Release? = reading.withLock {
         // One at a time is the pacer's rule anyway; holding the lock means a car's retried ask finds the first answer cached (host-page review).
-        db.cache().release("$type$id")?.takeIf { System.currentTimeMillis() - it.fetchedAt < KEEP_MS }
-            ?.let { row -> runCatching { Json.decodeFromString(Release.serializer(), row.projection) }.getOrNull()?.let { return@withLock it } }
+        db.cache().release("$type$id")?.let { row ->
+            val age = System.currentTimeMillis() - row.fetchedAt
+            // A track that could not play may since have come out (a preorder's): such a copy holds for a day, not thirty.
+            runCatching { Json.decodeFromString(Release.serializer(), row.projection) }.getOrNull()
+                ?.takeIf { age < KEEP_MS && (age < DAY_MS || it.tracks.all { t -> t.streamable }) }?.let { return@withLock it }
+        }
         val body = (Releases.fetch(call, type, id, bandId) as? Got.Ok)?.value ?: return@withLock null
         val rel = (Releases.parse(body) as? Got.Ok)?.value ?: return@withLock null
         db.cache().putRelease(ReleaseRow(rel.key, Json.encodeToString(Release.serializer(), rel), System.currentTimeMillis()))
         rel
     }
     private const val KEEP_MS = 30 * 86_400_000L
+    private const val DAY_MS = 86_400_000L
 
     /** Track id to why it cannot play, from the held releases; a release not held yet says nothing. */
     fun unplayable(tracks: List<PlaylistTrack>, releases: Map<String, Release>, plays: Map<Long, Int>): Map<Long, String> = tracks.mapNotNull { t ->
@@ -79,6 +84,20 @@ object Tracks {
         fun earlier(r: TrackRef) = r.releaseKey == key && !r.lead
         val before = queue.take(current).filterNot(::earlier) + listOfNotNull(queue[current].takeUnless(::earlier))
         return before + refs + queue.drop(current + 1).filterNot(::earlier) to before.size
+    }
+
+    /** The album a queued track belongs to: a track on an album counts as that album. */
+    private fun albumOf(r: TrackRef) = if (r.type == "t" && r.albumId > 0) "a${r.albumId}" else r.releaseKey
+
+    /**
+     * The player's |<< and >>| (the person, 2026-11-19), as ↑ and ↓ step the run on the web: [delta] 1 answers the first track
+     * of the next release in the queue, -1 the start of the release before this one; null with none there.
+     */
+    fun albumStep(queue: List<TrackRef>, index: Int, delta: Int): Int? {
+        if (index !in queue.indices) return null
+        fun start(i: Int): Int { var s = i; while (s > 0 && albumOf(queue[s - 1]) == albumOf(queue[i])) s--; return s }
+        return if (delta > 0) (index + 1 until queue.size).firstOrNull { albumOf(queue[it]) != albumOf(queue[index]) }
+        else start(index).takeIf { it > 0 }?.let { start(it - 1) }
     }
 
     /** A track on an album opens the album: Bandcamp's details for the track alone hold just that track. A single stays as it is. */

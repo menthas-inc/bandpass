@@ -137,7 +137,7 @@ export const ItemRowSchema = z.object({ key: StoryKey, type: ItemType, id: Id, b
 /** 012: the fans a close fan follows, ids only. */
 export const FollowsRowSchema = z.object({ fanId: Id, ids: z.array(Id).check(z.maxLength(100)), fetchedAt: z.number() });
 export const FetchRowSchema = z.object({ fanId: Id, fetchedAt: z.number(), state: z.union([z.literal("ok"), z.literal("nodata")]) });
-export const ListenRowSchema = z.object({ id: z.optional(z.number()), key: StoryKey, at: z.number(), seconds: z.number().check(z.minimum(0)), outcome: z.union([z.literal("ended"), z.literal("skipped")]), /** 012: the algorithm whose list the play came from. */ origin: z.optional(Origin), followed: z.optional(z.union([z.literal("wishlist"), z.literal("purchase"), z.literal("none")])), checkedAt: z.optional(z.number()) });
+export const ListenRowSchema = z.object({ id: z.optional(z.number()), key: StoryKey, at: z.number(), seconds: z.number().check(z.minimum(0)), outcome: z.union([z.literal("ended"), z.literal("skipped")]), /** 012: the algorithm whose list the play came from. */ origin: z.optional(Origin), followed: z.optional(z.union([z.literal("wishlist"), z.literal("purchase"), z.literal("none")])), checkedAt: z.optional(z.number()), track: z.optional(Id), album: z.optional(Id), duration: z.optional(Id) });
 /** 009 (2026-09-10 rework): the seed window also bounds Recent; the feed pages twenty at a time, so no count. */
 /** 012: three separate sources, no Both (the person's call, 2026-10-14). */
 export const GenerateSettingsSchema = z.object({ what: z.union([z.literal("albums"), z.literal("labels"), z.literal("fans"), /** 015, development build only */ z.literal("local")]), taste: z.union([z.literal(0), z.literal(1), z.literal(2)]), seed: z.union([z.literal("all"), z.literal("30d"), z.literal("90d")]) });
@@ -268,7 +268,7 @@ export type WorkerToOffscreen = z.infer<typeof WorkerToOffscreen>;
 // Offscreen -> worker
 export const OffscreenToWorker = z.discriminatedUnion("type", [
   z.object({ type: z.literal("ready") }),
-  z.object({ type: z.literal("tick"), position: z.number(), buffered: z.number(), duration: z.number() }),
+  z.object({ type: z.literal("tick"), position: z.number(), buffered: z.number(), duration: z.number(), /** 2026-11-20: seconds sounded since the load, the seen mark's own count. */ played: z.optional(z.number()) }),
   z.object({ type: z.literal("playing"), playing: z.boolean() }),
   z.object({ type: z.literal("ended") }),
   z.object({ type: z.literal("error"), kind: z.union([z.literal("network"), z.literal("decode"), z.literal("aborted"), z.literal("other")]) }),

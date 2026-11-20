@@ -1,6 +1,20 @@
 package dev.bandpass.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.graphicsLayer
+import dev.bandpass.bandcamp.Buyers
+import dev.bandpass.bandcamp.Release
+import java.util.Calendar
+import java.util.Date
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -78,9 +92,18 @@ fun PlayerScreen(
     onArtist: () -> Unit = {}, onAlbum: () -> Unit = {}, onShare: () -> Unit = {},
     /** Spec 020 AC-22: Like this for what is playing, in the ••• menu; null with no token, and there is no ••• then. */
     onLike: (() -> Unit)? = null,
+    /** The cover turns over to its album's tracks (the person, 2026-11-19): [back] null until read, [onTracks] asks for it on a turn. */
+    back: CoverBack? = null, onTracks: () -> Unit = {}, onPlayTrack: (Long) -> Unit = {},
+    onPreviousAlbum: () -> Unit = {}, onNextAlbum: () -> Unit = {},
 ) {
     val ref = s.ref ?: return
     val flat = animationsOff()
+    var turned by remember { mutableStateOf(false) }
+    val turn by animateFloatAsState(if (turned) 180f else 0f, if (flat) snap() else tween(450), label = "turn")
+    BackHandler(turned) { turned = false }
+    // Play that leaves the album shows the new track's cover, as Next does with the cover up (the person, 2026-11-19).
+    val release = back?.release
+    if (turned && release != null && release.tracks.none { it.id == ref.trackId }) turned = false
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = sz("playerPad"))) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconAction(R.drawable.ic_collapse, "Collapse the player", onCollapse)
@@ -99,7 +122,11 @@ fun PlayerScreen(
         }, contentAlignment = Alignment.Center) {
             // As large as the screen allows: 12 dp from its edges, past the player's own margin, and never taller than the room above the controls (the person, 2026-11-03).
             val side = minOf(maxWidth + (sz("playerPad") - 12.dp) * 2, maxHeight)
-            Art(TrackRef.artUrl(ref.artId, 10), "card", side, Modifier.requiredSize(side).testTag("cover"))
+            Box(Modifier.requiredSize(side).testTag("cover").graphicsLayer { rotationY = turn; cameraDistance = 12f * density }) {
+                if (turn <= 90f) Art(TrackRef.artUrl(ref.artId, 10), "card", side, Modifier.clickable(onClickLabel = "Show the tracks", role = Role.Button) { turned = true; onTracks() }
+                    .semantics { contentDescription = "Cover of ${ref.album.ifEmpty { ref.title }}" })
+                else CoverTracks(back, ref.trackId, onPlayTrack, { turned = false }, Modifier.graphicsLayer { rotationY = 180f })
+            }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -127,16 +154,58 @@ fun PlayerScreen(
                 color = Tide.accent, trackColor = Tide.surfaceSelected, amplitude = { if (flat) 0f else 1f })
         }
         Row { Text(time(s.positionMs), style = t("time"), color = Tide.textMuted); Spacer(Modifier.weight(1f)); Text(time(s.durationMs), style = t("time"), color = Tide.textMuted) }
-        Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            IconAction(R.drawable.ic_previous, "Previous", onPrevious, Modifier.size(sz("transportSide")), size = 28.dp)
-            Box(Modifier.size(sz("play")).clip(CircleShape).background(Tide.accent), contentAlignment = Alignment.Center) {
-                PlayButton(s.playing, s.starting && !flat, ref.title, onPlayPause, size = 32.dp)
-                if (s.starting && flat) Text("…", color = Tide.onAccent, modifier = Modifier.semantics { contentDescription = "Starting" })
+        // The album jumps at the edges, the track skips larger and spread evenly with play in the room between (the person, 2026-11-19).
+        Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconAction(R.drawable.ic_previous_album, "Previous album", onPreviousAlbum, tint = Tide.textMuted, size = 28.dp)
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                IconAction(R.drawable.ic_previous, "Previous", onPrevious, Modifier.size(sz("transportSide")), size = 36.dp)
+                Box(Modifier.size(sz("play")).clip(CircleShape).background(Tide.accent), contentAlignment = Alignment.Center) {
+                    PlayButton(s.playing, s.starting && !flat, ref.title, onPlayPause, size = 32.dp)
+                    if (s.starting && flat) Text("…", color = Tide.onAccent, modifier = Modifier.semantics { contentDescription = "Starting" })
+                }
+                IconAction(R.drawable.ic_next, "Next", onNext, Modifier.size(sz("transportSide")), size = 36.dp)
             }
-            IconAction(R.drawable.ic_next, "Next", onNext, Modifier.size(sz("transportSide")), size = 28.dp)
+            IconAction(R.drawable.ic_next_album, "Next album", onNextAlbum, tint = Tide.textMuted, size = 28.dp)
         }
         PlayerPlaylists(slots, onSlot, onMorePlaylists)
         Spacer(Modifier.height(16.dp))
+    }
+}
+
+/** The cover's back once read: [release] null when it could not be; [buyers] null while not known. */
+data class CoverBack(val release: Release?, val buyers: Buyers? = null)
+
+/** "2021 · 312 buyers", "1,000+ buyers" past what was read; whichever half is known. */
+private fun coverLine(release: Release?, buyers: Buyers?): String? = listOfNotNull(
+    release?.releaseDate?.takeIf { it > 0 }?.let { Calendar.getInstance().apply { time = Date(it * 1000) }.get(Calendar.YEAR).toString() },
+    buyers?.let { b -> val n = b.fanIds.size; "%,d%s %s".format(n, if (b.complete) "" else "+", if (n == 1 && b.complete) "buyer" else "buyers") },
+).joinToString(" · ").ifEmpty { null }
+
+/** The back of the cover: the album's tracks, the playing one marked; a tap plays as the album page's row does. The switch at the top right turns it back. */
+@Composable
+private fun CoverTracks(back: CoverBack?, playing: Long, onPlay: (Long) -> Unit, onCover: () -> Unit, modifier: Modifier) {
+    val release = back?.release
+    val list = rememberLazyListState()
+    LaunchedEffect(release?.key) { release?.tracks?.indexOfFirst { it.id == playing }?.takeIf { it >= 0 }?.let { list.scrollToItem(it) } }
+    Column(modifier.fillMaxSize().clip(rad("card")).background(Tide.surface1)) {
+        Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(release?.title ?: if (back == null) "Opening…" else "Couldn't open this album", style = t("rowTitle"), color = Tide.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                coverLine(release, back?.buyers)?.let { Text(it, style = t("caption"), color = Tide.textMuted, maxLines = 1) }
+            }
+            IconAction(R.drawable.ic_cover, "Show the cover", onCover)
+        }
+        if (release != null) LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 8.dp)) {
+            items(release.tracks, key = { it.id }) { tr ->
+                Row(Modifier.fillMaxWidth().playingRow(tr.id == playing).clickable(enabled = tr.streamable, role = Role.Button) { onPlay(tr.id) }
+                    .defaultMinSize(minHeight = sz("trackRow")).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("${tr.num}", style = t("time"), color = Tide.textMuted, modifier = Modifier.width(28.dp))
+                    Text(tr.title, style = t("rowTitle"), color = when { tr.id == playing -> Tide.accent; tr.streamable -> Tide.text; else -> Tide.textDisabled },
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    if (tr.duration > 0) Text(time((tr.duration * 1000).toLong()), style = t("time"), color = Tide.textMuted)
+                }
+            }
+        }
     }
 }
 

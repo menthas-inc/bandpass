@@ -283,10 +283,11 @@ describe("PlayerWorker (004)", () => {
     worker.attachRecommend({ onFeed: () => false, onOffscreen: () => false, track: (ev) => { events.push(ev); } });
     feed.receive({ type: "play", fanId: 7, run: [runItem("t1", "t", 1, 1), runItem("t2", "t", 2, 2)], cursor: 0, current: current(1, "t1"), streams: [stream(1), stream(2)], origin: "albums@012.1" });
     await tick();
-    off.receive({ type: "tick", position: 4, buffered: 0, duration: 100 }); await tick();
+    off.receive({ type: "tick", position: 4, buffered: 0, duration: 100, played: 4 }); await tick();
     off.receive({ type: "playedSeen" }); await tick();
-    expect(events).toContainEqual({ kind: "tick", key: "t1", position: 4, origin: "albums@012.1" });
-    expect(events).toContainEqual({ kind: "seen", key: "t1", fanId: 7, origin: "albums@012.1" });
+    // 2026-11-20: the tick names the track, its album, its length and the seconds sounded.
+    expect(events).toContainEqual({ kind: "tick", key: "t1", position: 4, trackId: 1, albumId: 900, duration: 100, played: 4, origin: "albums@012.1" });
+    expect(events).toContainEqual({ kind: "seen", key: "t1", fanId: 7, trackId: 1, origin: "albums@012.1" });
     feed.receive({ type: "command", command: { command: "queue", item: track(50) } }); await tick();
     off.receive({ type: "ended" }); await tick();
     off.receive({ type: "tick", position: 2, buffered: 0, duration: 100 }); await tick();

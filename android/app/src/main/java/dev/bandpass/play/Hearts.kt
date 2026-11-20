@@ -6,6 +6,7 @@ import dev.bandpass.bandcamp.Got
 import dev.bandpass.bandcamp.Wishlist
 import dev.bandpass.data.Db
 import dev.bandpass.data.Mine
+import dev.bandpass.data.QueuedAction
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -42,7 +43,8 @@ class Hearts(private val db: Db, private val fanId: suspend (Call) -> Long?) {
         val r = Wishlist.set(call, fan, item.type, item.id, item.bandId, on)
         // The outcome only: never the item (AC-2).
         android.util.Log.i("Bandpass", "heart type=${item.type} on=$on result=${(r as? Got.Fail)?.failure ?: "ok"}")
-        if (r is Got.Ok) { if (on) db.mine().put(Mine(item.key, owned = false, bandId = item.bandId)) else db.mine().remove(item.key) }
+        // An add goes to the server's action log with the next sync (the shared contract); a removal is not logged.
+        if (r is Got.Ok) { if (on) { db.mine().put(Mine(item.key, owned = false, bandId = item.bandId)); db.play().queueAction(QueuedAction(item.key, "wishlist", System.currentTimeMillis())) } else db.mine().remove(item.key) }
         pending.value = pending.value - item.key
         return r
     }

@@ -25,7 +25,7 @@ export function startAudio(audio: AudioLike, port: PortLike, mediaSession: Media
   let currentUrl = "";
 
   const buffered = () => { try { const b = audio.buffered; return b.length && audio.duration ? Math.min(1, b.end(b.length - 1) / audio.duration) : 0; } catch { return 0; } };
-  const tick = () => send({ type: "tick", position: audio.currentTime || 0, buffered: buffered(), duration: Number.isFinite(audio.duration) ? audio.duration : 0 });
+  const tick = () => send({ type: "tick", position: audio.currentTime || 0, buffered: buffered(), duration: Number.isFinite(audio.duration) ? audio.duration : 0, played });
   const startTicks = () => { if (!timer) timer = setInterval(tick, TICK_MS); };
   const stopTicks = () => { if (timer) { clearInterval(timer); timer = null; } };
 

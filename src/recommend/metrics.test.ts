@@ -2,9 +2,19 @@
 // and the report: each outcome attributed to the latest play of its album before it.
 import { beforeEach, describe, expect, it } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
-import { MODEL_VERSION, NEW_TO_ME_ORIGIN, noteAction, noteBuild, noteImpressions, noteWishlist, originOf, readBuilds, readImpressions, readMetrics, report } from "./metrics";
+import { MODEL_VERSION, NEW_TO_ME_ORIGIN, fanPageOrigin, noteAction, noteBuild, noteImpressions, noteWishlist, originOf, readBuilds, readImpressions, readMetrics, report } from "./metrics";
 
 const H = 3_600_000, D = 24 * H;
+
+describe("2026-11-20: every play names the page it started on", () => {
+  it("the person's own collection and wishlist, another fan's page", () => {
+    expect(fanPageOrigin(true, "/someone")).toBe("collection");
+    expect(fanPageOrigin(true, "/someone/wishlist")).toBe("wishlist");
+    expect(fanPageOrigin(true, "/someone/wishlist/")).toBe("wishlist");
+    expect(fanPageOrigin(false, "/other/wishlist")).toBe("fan");
+    expect(fanPageOrigin(false, "/other")).toBe("fan");
+  });
+});
 
 describe("the action log", () => {
   beforeEach(() => fakeBrowser.reset());

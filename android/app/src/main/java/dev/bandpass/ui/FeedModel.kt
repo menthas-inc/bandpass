@@ -54,7 +54,7 @@ object FeedModel {
         val gaps = if (sel.order == Order.Newest && !sel.reversed) runs.dropLast(1).toMutableList() else mutableListOf()
         for (i in r.items) {
             while (gaps.isNotEmpty() && i.newestStoryDate < gaps.first().oldest) entries += FeedEntry.Gap(gaps.removeAt(0))
-            entries += FeedEntry.Row(i, line(i, facts.followedFans), i.key in facts.heard)
+            entries += FeedEntry.Row(i, line(i, facts.followedFans), Ranking.heard(i.key, i.albumId, facts.heard))
         }
         return FeedView(entries, r.items.size, r.total, r.counts, r.fans, r.otherFans, r.otherCount)
     }

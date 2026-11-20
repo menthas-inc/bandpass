@@ -14,6 +14,11 @@ export const FEED_ORIGIN = "feed";
 /** 015: the laptop's model versions itself; the extension's version does not apply to it. */
 export const LOCAL_ORIGIN = "local@1";
 export const originOf = (what: GenerateSettings["what"]): string => (what === "fans" ? FANS_ORIGIN : what === "local" ? LOCAL_ORIGIN : `${what}@${MODEL_VERSION}`);
+/** 2026-11-20: plays started on a page rather than a list: the band's page, discover, and a fan's page (see fanPageOrigin). */
+export const BAND_ORIGIN = "band";
+export const DISCOVER_ORIGIN = "discover";
+/** The person's own collection or wishlist, or another fan's page, read off the address at the time of the play. */
+export const fanPageOrigin = (ownPage: boolean, pathname: string): "collection" | "wishlist" | "fan" => (!ownPage ? "fan" : /\/wishlist\/?$/.test(pathname) ? "wishlist" : "collection");
 /** 014: New to me's own list under Albums (the walk), its plays and cards apart from the Albums list's. */
 export const NEW_TO_ME_ORIGIN = `newtome@${MODEL_VERSION}`;
 

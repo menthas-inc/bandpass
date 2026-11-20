@@ -90,4 +90,32 @@ class TracksTest {
         val t = track(albumId = 9)
         assertEquals(t, Tracks.wholeOf(db, { Got.Fail(Failure.Network) }, t, bandId = 7))
     }
+
+    // The person, 2026-11-19: a preorder read weeks ago kept its tracks greyed on the cover's back after they came out.
+    @Test fun aHeldReleaseWithUnplayableTracksIsReadAgainAfterADay() = runTest {
+        val held = Release("a3", "a", 3, 3, 7, "Out now", "Artist", "", 0, 0, 0, listOf(ReleaseTrack(1, "One", 60.0, 1, true), ReleaseTrack(2, "Two", 60.0, 2, false)), 1, 0, null, null, true, true)
+        val twoDays = System.currentTimeMillis() - 2 * 86_400_000L
+        db.cache().putRelease(dev.bandpass.data.ReleaseRow("a3", kotlinx.serialization.json.Json.encodeToString(Release.serializer(), held), twoDays))
+        db.cache().putRelease(dev.bandpass.data.ReleaseRow("a4", kotlinx.serialization.json.Json.encodeToString(Release.serializer(), held.copy(key = "a4", id = 4, tracks = held.tracks.take(1))), twoDays))
+        var calls = 0
+        val call: Call = { calls++; Got.Ok(Reply(0, 200, "application/json", body = """{"id":3,"type":"a","tracks":[{"track_id":1,"is_streamable":true},{"track_id":2,"is_streamable":true}]}""")) }
+        assertEquals(listOf(true, true), Tracks.releaseOf(db, call, "a", 3, 7)!!.tracks.map { it.streamable })
+        Tracks.releaseOf(db, call, "a", 4, 7) // all playable: the held copy stands
+        assertEquals(1, calls)
+    }
+
+    // The person, 2026-11-19: the player's |<< and >>| jump over albums, as ↑ and ↓ step the run on the web.
+    @Test fun anAlbumStepJumpsToTheNextReleaseOrBackToTheStartOfTheLastOne() {
+        val q = listOf(
+            TrackRef(1, "a", 10, 1, lead = true), TrackRef(1, "a", 10, 2), TrackRef(1, "a", 10, 3), // a feed album, opened
+            TrackRef(1, "t", 20, 20, albumId = 30), TrackRef(1, "a", 30, 31), // a track from album 30, then album 30 itself
+            TrackRef(1, "t", 40, 40), // a single
+        )
+        assertEquals(3, Tracks.albumStep(q, 1, 1))
+        assertEquals(5, Tracks.albumStep(q, 3, 1))
+        assertEquals(null, Tracks.albumStep(q, 5, 1))
+        assertEquals(3, Tracks.albumStep(q, 5, -1))
+        assertEquals(0, Tracks.albumStep(q, 4, -1))
+        assertEquals(null, Tracks.albumStep(q, 2, -1))
+    }
 }

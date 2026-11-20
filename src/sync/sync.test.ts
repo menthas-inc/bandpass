@@ -12,7 +12,7 @@ const TOKEN = `bp_${"a".repeat(43)}`;
 /** The server's heard store for one fan, as server/state.mjs keeps it: marks once with their first time, in arrival order. */
 function fakeServer(fanId = 9) {
   const rows: Array<[string, number]> = []; const calls: Array<{ path: string; body: unknown; auth: string | null }> = [];
-  const neg = new Set<string>(); let negSeq = 0; const listens: Array<[string, number, number, string, string | null]> = [];
+  const neg = new Set<string>(); let negSeq = 0; const listens: Array<Array<string | number | null>> = []; const actions: Array<Array<string | number>> = [];
   let mode: "ok" | "refuse" | "down" | "garbage" = "ok"; let token = TOKEN; let page = 5_000; let failOn = 0; let gate: Promise<void> | null = null;
   const fetchFn = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
     const path = new URL(String(url)).pathname; const body: unknown = init?.body ? JSON.parse(String(init.body)) : undefined;
@@ -31,8 +31,13 @@ function fakeServer(fanId = 9) {
       return new Response(JSON.stringify({ seq: negSeq, set: [...neg].map((e) => e.split(":")) }), { status: 200 });
     }
     if (path === "/sync/listens") {
-      const b = body as { rows: Array<[string, number, number, string, string | null]> }; let stored = 0;
-      for (const r of b.rows) if (!listens.some((l) => l[0] === r[0] && l[1] === r[1])) { listens.push(r); stored++; }
+      const b = body as { rows: Array<Array<string | number | null>> }; let stored = 0;
+      for (const r of b.rows) { const i = listens.findIndex((l) => l[0] === r[0] && l[1] === r[1]); if (i < 0) { listens.push(r); stored++; } else listens[i] = r; }
+      return new Response(JSON.stringify({ stored }), { status: 200 });
+    }
+    if (path === "/sync/actions") {
+      const b = body as { rows: Array<Array<string | number>> }; let stored = 0;
+      for (const r of b.rows) if (!actions.some((a) => a.join() === r.join())) { actions.push(r); stored++; }
       return new Response(JSON.stringify({ stored }), { status: 200 });
     }
     const b = body as { since: number; add: Array<[string, number]> };
@@ -41,7 +46,7 @@ function fakeServer(fanId = 9) {
     const sent = new Set(b.add.map((m) => m[0]));
     return new Response(JSON.stringify({ seq: b.since + out.length, add: out.filter((r) => !sent.has(r[0])), more }), { status: 200 });
   });
-  return { rows, neg, listens, bump: () => { negSeq++; }, calls, fetchFn: fetchFn as unknown as typeof fetch, set: (o: { mode?: typeof mode; token?: string; page?: number; failOn?: number; gate?: Promise<void> | null }) => { mode = o.mode ?? mode; token = o.token ?? token; page = o.page ?? page; failOn = o.failOn ?? failOn; if (o.gate !== undefined) gate = o.gate; } };
+  return { rows, neg, listens, actions, bump: () => { negSeq++; }, calls, fetchFn: fetchFn as unknown as typeof fetch, set: (o: { mode?: typeof mode; token?: string; page?: number; failOn?: number; gate?: Promise<void> | null }) => { mode = o.mode ?? mode; token = o.token ?? token; page = o.page ?? page; failOn = o.failOn ?? failOn; if (o.gate !== undefined) gate = o.gate; } };
 }
 const heardCalls = (s: { calls: Array<{ path: string; body: unknown }> }) => s.calls.filter((c) => c.path === "/sync/heard");
 const state = async () => (await fakeBrowser.storage.local.get(SYNC_STATE))[SYNC_STATE] as SyncState | undefined;
@@ -319,7 +324,7 @@ describe("006: sync", () => {
       const s = fakeServer(); const plays = [{ id: 1, key: "a10", at: now - 5_000, seconds: 212.4, outcome: "ended" as const, origin: "albums@014" }, { id: 2, key: "t11", at: now - 1_000, seconds: 4, outcome: "skipped" as const }];
       const sync = new Sync({ server: SERVER, fetch: s.fetchFn, now: () => now, listens: async (since) => plays.filter((p) => p.at >= since) });
       await sync.connect(TOKEN);
-      expect(s.listens).toEqual([["a10", now - 5_000, 212, "ended", "albums@014"], ["t11", now - 1_000, 4, "skipped", null]]);
+      expect(s.listens).toEqual([["a10", now - 5_000, 212, "ended", "albums@014", "web", "a10", null], ["t11", now - 1_000, 4, "skipped", null, "web", null, null]]);
       now += 120_000; plays.push({ id: 3, key: "a12", at: now - 100, seconds: 60, outcome: "ended" as const, origin: "feed" });
       await sync.run(9);
       expect(s.listens.map((l) => l[0])).toEqual(["a10", "t11", "a12"]);
@@ -332,7 +337,27 @@ describe("006: sync", () => {
       const s = fakeServer(); const plays = [{ key: "nope", at: now - 5, seconds: 5, outcome: "ended" as const }, { key: "a1", at: now - 4, seconds: 5, outcome: "ended" as const, origin: "A title, by an artist" }, { key: "a3", at: now - 2, seconds: 5, outcome: "ended" as const, origin: "Untrue" }, { key: "a2", at: now - 3, seconds: 5, outcome: "ended" as const, origin: "feed" }];
       const sync = new Sync({ server: SERVER, fetch: s.fetchFn, now: () => now, listens: async () => plays });
       await sync.connect(TOKEN);
-      expect([...s.listens].sort((x, y) => x[0].localeCompare(y[0]))).toEqual([["a1", now - 4, 5, "ended", null], ["a2", now - 3, 5, "ended", "feed"], ["a3", now - 2, 5, "ended", null]]);
+      expect([...s.listens].sort((x, y) => String(x[0]).localeCompare(String(y[0])))).toEqual([["a1", now - 4, 5, "ended", null, "web", "a1", null], ["a2", now - 3, 5, "ended", "feed", "web", "a2", null], ["a3", now - 2, 5, "ended", null, "web", "a3", null]]);
+    });
+    it("2026-11-20: a play goes up as the track that sounded with its album and length; the whole log goes up once so older rows get their fields", async () => {
+      const s = fakeServer();
+      const plays = [{ key: "a10", at: now - 9 * 86_400_000, seconds: 30, outcome: "ended" as const }, { key: "a10", at: now - 1_000, seconds: 40, outcome: "skipped" as const, origin: "feed", track: 11, album: 10, duration: 200 }];
+      const sync = new Sync({ server: SERVER, fetch: s.fetchFn, now: () => now, listens: async (since) => plays.filter((p) => p.at >= since) });
+      await fakeBrowser.storage.local.set({ [SYNC_STATE]: { fanId: 9, heardSeq: 0, pushedAt: 0, syncedAt: 0, listenAt: now - 1_000 }, [SYNC_TOKEN]: TOKEN });
+      now += 120_000; await sync.run(9);   // a device that synced before this change: its whole log, once
+      expect(s.listens).toEqual([["a10", now - 120_000 - 9 * 86_400_000, 30, "ended", null, "web", "a10", null], ["t11", now - 121_000, 40, "skipped", "feed", "web", "a10", 200]]);
+      const sent = s.calls.filter((c) => c.path === "/sync/listens").length;
+      now += 120_000; await sync.run(9);
+      expect(s.calls.filter((c) => c.path === "/sync/listens").length).toBe(sent);   // once only
+    });
+    it("2026-11-20: wishlist and cart adds go up once each, with their time and this device", async () => {
+      const s = fakeServer(); const sync = make(s);
+      await fakeBrowser.storage.local.set({ "metrics:9": { v: 1, actions: [["a10", "wishlist", now - 5_000], ["t11", "cart", now - 1_000]] } });
+      await sync.connect(TOKEN);
+      expect(s.actions).toEqual([["a10", "wishlist", now - 5_000, "web"], ["t11", "cart", now - 1_000, "web"]]);
+      const sent = s.calls.filter((c) => c.path === "/sync/actions").length;
+      now += 120_000; await sync.run(9);
+      expect(s.calls.filter((c) => c.path === "/sync/actions").length).toBe(sent);   // nothing new: no request
     });
     it("the extension neither reads nor writes playlists (AC-28)", async () => {
       const { readdirSync, readFileSync, statSync } = await import("node:fs");

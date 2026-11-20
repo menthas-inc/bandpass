@@ -4,6 +4,7 @@
 // ties keep purchase order.
 
 import { shuffleValue } from "../shuffle";
+import { heardWithAlbum } from "../feed/heardStore";
 
 /** 016: "scenes" is the development build's, from the laptop's scene scores; the row offers it only there. */
 export type CollOrder = "purchase" | "supporters" | "following" | "random" | "scenes";
@@ -58,7 +59,7 @@ export function rankCollection<T extends RankItem>(items: readonly T[], ctx: Ran
     notOwned: (i) => !ctx.owned.has(i.key),
     purchasable: (i) => i.purchasable,
     albumsOnly: (i) => i.type === "a",
-    unheard: (i) => !ctx.heard.has(i.key),
+    unheard: (i) => !heardWithAlbum((k) => ctx.heard.has(k), i.key, i.albumId),
     // Kept while not known: the filter cannot say no about an item it has no list for.
     following: (i) => (following.get(i.key) ?? 1) > 0,
   };

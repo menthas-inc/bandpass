@@ -287,10 +287,11 @@ test("the slice D routes take the fan from the token, and the upload key opens n
   assert.equal(neg.status, 200); assert.deepEqual((await neg.json()).set, [["item", "a10"]]);
   assert.deepEqual((await (await call("POST", "/sync/negatives", { add: [], remove: [] }, b)).json()).set, []);
   assert.deepEqual(await (await call("POST", "/sync/listens", { rows: [["a10", 5, 30, "ended", "feed"]] }, a)).json(), { stored: 1 });
+  assert.deepEqual(await (await call("POST", "/sync/actions", { rows: [["a10", "cart", 5, "web"]] }, a)).json(), { stored: 1 });
   const pl = await call("POST", "/sync/playlists", { since: 0, playlists: [{ id: "p1", name: "Road trip", createdAt: 1, lastAddedAt: 1, rank: null, deleted: false }], tracks: [] }, a);
   assert.equal(pl.status, 200);
   assert.deepEqual((await (await call("POST", "/sync/playlists", { since: 0, playlists: [], tracks: [] }, b)).json()).playlists, []);
-  for (const path of ["/sync/negatives", "/sync/listens", "/sync/playlists"]) {
+  for (const path of ["/sync/negatives", "/sync/listens", "/sync/actions", "/sync/playlists"]) {
     assert.equal((await call("POST", path, {}, KEY)).status, 401);
     assert.equal((await call("POST", path, {}, a)).status, 400);
     assert.equal((await call("GET", path, undefined, a)).status, 405);

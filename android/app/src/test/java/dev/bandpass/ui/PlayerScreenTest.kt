@@ -6,6 +6,7 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -89,6 +90,64 @@ class PlayerScreenTest {
         compose.setContent { WithShare("Night Swimmer", { shared++ }) { Heart(dev.bandpass.play.Hearts.State.Off, "Night Swimmer", {}) } }
         compose.onNodeWithContentDescription("Share Night Swimmer").performClick()
         assertEquals(1, shared)
+    }
+
+    // The person, 2026-11-19: the cover turns over to the album's tracks; a tap plays one, the switch at its top right turns it back.
+    @Test fun theCoverTurnsToItsTracksAndItsSwitchTurnsItBack() {
+        val rel = dev.bandpass.bandcamp.Release("a3", "a", 3, 0, 5, "Colourgrade", "Tirzah", "", 0, 0, 0,
+            listOf(dev.bandpass.bandcamp.ReleaseTrack(5, "Night Swimmer", 200.0, 1, true), dev.bandpass.bandcamp.ReleaseTrack(6, "Tectonic", 180.0, 2, true)),
+            7, 0, null, null, false, false)
+        var asked = 0; val played = mutableListOf<Long>(); var nexts = 0
+        compose.setContent { PlayerScreen(state(), {}, {}, {}, {}, {}, { nexts++ }, {}, {}, back = CoverBack(rel), onTracks = { asked++ }, onPlayTrack = { played += it }) }
+        assertEquals(0, compose.onAllNodesWithText("Tectonic").fetchSemanticsNodes().size)
+        compose.onNodeWithTag("cover", useUnmergedTree = true).performClick()
+        compose.onNodeWithText("Tectonic").performClick()
+        assertEquals(listOf(6L), played)
+        assertEquals(1, asked)
+        // The controls outside the card work as ever and leave the tracks showing (the person, 2026-11-19).
+        compose.onNodeWithContentDescription("Next").performClick()
+        assertEquals(1, nexts)
+        compose.onNodeWithText("Tectonic").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Show the cover").performClick()
+        assertEquals(0, compose.onAllNodesWithText("Tectonic").fetchSemanticsNodes().size)
+    }
+
+    // The person, 2026-11-19: a next track from the same album keeps the tracks; one from elsewhere shows its own cover.
+    @Test fun theCoverComesBackWhenPlayLeavesTheAlbum() {
+        val rel = dev.bandpass.bandcamp.Release("a3", "a", 3, 0, 5, "Colourgrade", "Tirzah", "", 0, 0, 0,
+            listOf(dev.bandpass.bandcamp.ReleaseTrack(5, "Night Swimmer", 200.0, 1, true), dev.bandpass.bandcamp.ReleaseTrack(6, "Tectonic", 180.0, 2, true)),
+            7, 0, null, null, false, false)
+        var r by mutableStateOf(ref)
+        compose.setContent { PlayerScreen(state().copy(ref = r), {}, {}, {}, {}, {}, {}, {}, {}, back = CoverBack(rel)) }
+        compose.onNodeWithTag("cover", useUnmergedTree = true).performClick()
+        r = ref.copy(trackId = 6, title = "Tectonic")
+        compose.onNodeWithText("Night Swimmer").assertIsDisplayed()
+        r = ref.copy(type = "a", tralbumId = 9, trackId = 99, title = "Elsewhere")
+        assertEquals(0, compose.onAllNodesWithText("Night Swimmer").fetchSemanticsNodes().size)
+    }
+
+    // The person, 2026-11-19: the back's header carries the year and how many bought it.
+    @Test fun theBackSaysTheYearAndTheBuyersOrThatItCouldNotOpen() {
+        val rel = dev.bandpass.bandcamp.Release("a3", "a", 3, 0, 5, "Colourgrade", "Tirzah", "", 0, 0, 1_622_505_600,
+            listOf(dev.bandpass.bandcamp.ReleaseTrack(5, "Night Swimmer", 200.0, 1, true)), 5, 0, null, null, false, false)
+        var back by mutableStateOf<CoverBack?>(CoverBack(rel, dev.bandpass.bandcamp.Buyers(List(312) { it.toLong() }, complete = true)))
+        compose.setContent { PlayerScreen(state(), {}, {}, {}, {}, {}, {}, {}, {}, back = back) }
+        compose.onNodeWithTag("cover", useUnmergedTree = true).performClick()
+        compose.onNodeWithText("2021 · 312 buyers").assertIsDisplayed()
+        back = CoverBack(rel, dev.bandpass.bandcamp.Buyers(List(1000) { it.toLong() }, complete = false))
+        compose.onNodeWithText("2021 · 1,000+ buyers").assertIsDisplayed()
+        back = CoverBack(null)
+        compose.onNodeWithText("Couldn't open this album").assertIsDisplayed()
+    }
+
+    @Test fun theAlbumButtonsSitOutsideTheTrackButtons() {
+        val pressed = mutableListOf<String>()
+        compose.setContent { PlayerScreen(state(), {}, {}, {}, { pressed += "previous" }, {}, { pressed += "next" }, {}, {},
+            onPreviousAlbum = { pressed += "previous album" }, onNextAlbum = { pressed += "next album" }) }
+        listOf("Previous album", "Previous", "Next", "Next album").forEach { compose.onNodeWithContentDescription(it).performClick() }
+        assertEquals(listOf("previous album", "previous", "next", "next album"), pressed)
+        val x = listOf("Previous album", "Previous", "Next", "Next album").map { compose.onNodeWithContentDescription(it).getBoundsInRoot().left.value }
+        assertEquals(x.sorted(), x)
     }
 
     @Test fun theShareButtonSitsByTheHeart() {

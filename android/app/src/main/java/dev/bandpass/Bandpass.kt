@@ -58,6 +58,10 @@ object Bandpass {
                 { after -> db(app).play().listensSince(after) },
                 negatives = negatives(app),
                 recs = { rows -> db(app).recs().replace(rows) },
+                actions = object : dev.bandpass.sync.ActionPort {
+                    override suspend fun waiting() = db(app).play().actions()
+                    override suspend fun sent(rows: List<dev.bandpass.data.QueuedAction>) = db(app).play().dropActions(rows)
+                },
             )
         }.also { sync = it }
     }

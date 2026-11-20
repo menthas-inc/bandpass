@@ -31,6 +31,15 @@ class SlowOrderTest {
     private val asked = mutableListOf<String>()
     private val call: Call = { r -> asked += r.path; Got.Ok(Reply(0, 200, "application/json", body = """{"thumbs":[{"fan_id":11}],"more_thumbs_available":false}""")) }
 
+    // The person, 2026-11-19: the cover's back counts the buyers; a held list answers, else one read kept for the orders too.
+    @Test fun oneItemsBuyersAreReadOnceAndKept() = runTest {
+        db.cache().putBuyers(BuyersRow("a2", "", complete = false, fetchedAt = 0)) // a 404 before: not asked again
+        assertEquals(listOf(11L), SlowOrder.buyersOf(call, db, "a", 1)?.fanIds)
+        assertEquals(listOf(11L), SlowOrder.buyersOf(call, db, "a", 1)?.fanIds)
+        assertEquals(null, SlowOrder.buyersOf(call, db, "a", 2))
+        assertEquals(1, asked.size)
+    }
+
     @Test fun anOrderThatNeedsNoCallMakesNone() {
         val items = listOf(I("a1", supporters = 3), I("a2", supporters = 0))
         assertTrue(SlowOrder.missing(items, ListOrder.Position, emptySet()).isEmpty())

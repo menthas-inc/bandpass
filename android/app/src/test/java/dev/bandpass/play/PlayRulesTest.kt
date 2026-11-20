@@ -42,10 +42,20 @@ class PlayRulesTest {
     @Test fun aPlayIsLoggedOnceHeard() {
         val ref = TrackRef(7, "a", 100, 5, "Song", "Artist")
         assertEquals(null, PlayRules.listen(ref, heard = false, seconds = 2, ended = false, at = 9))
-        assertEquals(dev.bandpass.data.Listen("t5", 9, 42, "ended"), PlayRules.listen(ref, heard = true, seconds = 42, ended = true, at = 9))
-        assertEquals(dev.bandpass.data.Listen("t5", 9, 86_400, "skipped"), PlayRules.listen(ref, heard = true, seconds = 100_000, ended = false, at = 9))
+        assertEquals(dev.bandpass.data.Listen("t5", 9, 42, "ended", album = "a100"), PlayRules.listen(ref, heard = true, seconds = 42, ended = true, at = 9))
+        assertEquals(dev.bandpass.data.Listen("t5", 9, 86_400, "skipped", album = "a100"), PlayRules.listen(ref, heard = true, seconds = 100_000, ended = false, at = 9))
         // 021: a play started from a list carries the list's code; every other play has none.
-        assertEquals(dev.bandpass.data.Listen("t5", 9, 42, "ended", "local@1"), PlayRules.listen(ref.copy(origin = Origins.FOR_YOU), heard = true, seconds = 42, ended = true, at = 9))
+        assertEquals(dev.bandpass.data.Listen("t5", 9, 42, "ended", "local@1", album = "a100"), PlayRules.listen(ref.copy(origin = Origins.FOR_YOU), heard = true, seconds = 42, ended = true, at = 9))
         assertEquals(null, PlayRules.listen(ref, heard = true, seconds = 42, ended = true, at = 9)!!.origin)
+    }
+
+    /** The shared contract: a play names its album (the release itself, or a track's album) and the track's length in whole seconds, or null when not known. */
+    @Test fun aPlayNamesItsAlbumAndTheTracksLength() {
+        val ref = TrackRef(7, "a", 100, 5, "Song", "Artist")
+        assertEquals(dev.bandpass.data.Listen("t5", 9, 42, "ended", album = "a100", duration = 215), PlayRules.listen(ref, heard = true, seconds = 42, ended = true, at = 9, duration = 215))
+        assertEquals("a80", PlayRules.listen(TrackRef(7, "t", 5, 5, albumId = 80), heard = true, seconds = 42, ended = true, at = 9)!!.album)
+        assertEquals(null, PlayRules.listen(TrackRef(7, "t", 5, 5), heard = true, seconds = 42, ended = true, at = 9)!!.album)
+        assertEquals(null, PlayRules.listen(ref, heard = true, seconds = 42, ended = true, at = 9)!!.duration)
+        assertEquals(null, PlayRules.listen(ref, heard = true, seconds = 42, ended = true, at = 9, duration = 86_401)!!.duration)
     }
 }

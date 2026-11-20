@@ -24,7 +24,9 @@ import { RESEARCH_SERVICE } from "./research";
 
 export interface HubDeps { /** 020: Like this asked of the Bandpass server for the connected fan (src/sync/lists.ts likeSource); null when the sync is not connected as this fan, and 019's walk runs. */ likeServer?(fanId: number, seeds: SeedId[], buyers?: number[]): Promise<Liked | null>; /** 015: Local's list for this fan: the laptop's (GET /api/recs) by default, the Bandpass server's for a connected fan (006, src/sync/lists.ts). */ fetchLocal?(fanId: number): Promise<unknown>; store(): Promise<GraphStore>; toOffscreen(m: WorkerToOffscreen): Promise<void>; broadcastFeeds(m: WorkerToFeed): void; broadcastPopups?(m: WorkerToPopup): void; now(): number; budgetBytes?: number; /** The byte sweep runs every this many fan writes (25). */ sweepEvery?: number }
 interface PortOut { postMessage(m: unknown): void }
-export type TrackEvent = { kind: "tick"; key: string; position: number; origin?: string } | { kind: "seen"; key: string; fanId?: number; origin?: string } | { kind: "ended"; key: string };
+/** 2026-11-20: a tick names the track that sounds (an album card plays several), its album and length, and the seconds it has sounded. */
+type Sounding = { trackId?: number; albumId?: number; duration?: number; played?: number };
+export type TrackEvent = ({ kind: "tick"; key: string; position: number; origin?: string } & Sounding) | { kind: "seen"; key: string; fanId?: number; origin?: string; trackId?: number } | { kind: "ended"; key: string };
 
 const Negatives = z.object({ writtenAt: z.number(), items: z.array(z.string()), fans: z.array(z.number()) });
 const RESULT = (fanId: number) => `recommend:result:${fanId}`;
@@ -49,7 +51,7 @@ export class RecommendHub {
   /** One build at a time, tagged (019): a Recs Build or a Like, each answering on its own channel. */
   private pending: { kind: "generate"; fanId: number; settings: GenerateSettings ; /** 010: the snapshot's band and label counts, for the record. */ bands?: number; labels?: number } | { kind: "like"; fanId: number; like: LikeSeed; /** 020: Use this browser instead, said on the record. */ source?: "browser" } | null = null;
   // The listen log's in-flight play: key, last position, and whether it crossed the seen mark.
-  private playing: { key: string; position: number; seen: boolean; /** 012 */ origin?: string } | null = null;
+  private playing: ({ key: string; position: number; seen: boolean; /** 012 */ origin?: string } & Sounding) | null = null;
   private writes = 0;
 
   constructor(private d: HubDeps) {}
@@ -95,22 +97,26 @@ export class RecommendHub {
   /** The player's events, in order; a row is written only for a play that crossed the seen mark. */
   track(ev: TrackEvent): void {
     const p = this.playing;
+    const same = (e: { key: string; trackId?: number }) => p !== null && p.key === e.key && (e.trackId === undefined || p.trackId === undefined || p.trackId === e.trackId);
+    const sounding = (e: Sounding): Sounding => ({ ...(e.trackId ? { trackId: e.trackId } : {}), ...(e.albumId ? { albumId: e.albumId } : {}), ...(e.duration ? { duration: e.duration } : {}), ...(e.played !== undefined ? { played: e.played } : {}) });
     if (ev.kind === "tick") {
-      if (p && p.key === ev.key) { p.position = ev.position; if (ev.origin) p.origin = ev.origin; return; }
-      if (p?.seen) this.log(p.key, p.position, "skipped", p.origin);
-      this.playing = { key: ev.key, position: ev.position, seen: false, ...(ev.origin ? { origin: ev.origin } : {}) };
+      if (p && same(ev)) { Object.assign(p, { position: ev.position }, sounding(ev)); if (ev.origin) p.origin = ev.origin; return; }
+      if (p?.seen) this.log(p, "skipped");
+      this.playing = { key: ev.key, position: ev.position, seen: false, ...sounding(ev), ...(ev.origin ? { origin: ev.origin } : {}) };
       return;
     }
     if (ev.kind === "seen") {
-      if (p && p.key === ev.key) { p.seen = true; if (ev.origin) p.origin = ev.origin; } else this.playing = { key: ev.key, position: 0, seen: true, ...(ev.origin ? { origin: ev.origin } : {}) };
+      if (p && same(ev)) { p.seen = true; if (ev.origin) p.origin = ev.origin; } else this.playing = { key: ev.key, position: 0, seen: true, ...(ev.trackId ? { trackId: ev.trackId } : {}), ...(ev.origin ? { origin: ev.origin } : {}) };
       // A play past the seen mark is an engagement: its buyers join the graph at the pass's next tick (AC-3).
       if (ev.fanId !== undefined) this.run(() => noteEngaged(ev.fanId!, ev.key, this.d.now()).catch(() => undefined));
       return;
     }
-    if (p && p.key === ev.key) { if (p.seen) this.log(p.key, p.position, "ended", p.origin); this.playing = null; }
+    if (p && p.key === ev.key) { if (p.seen) this.log(p, "ended"); this.playing = null; }
   }
-  private log(key: string, seconds: number, outcome: ListenRow["outcome"], origin?: string): void {
-    const row: ListenRow = { key, at: this.d.now(), seconds: Math.max(0, Math.round(seconds)), outcome, ...(origin ? { origin } : {}) };
+  /** Seconds are the seconds sounded when the player said so (a seek adds none), else the last position, as rows before 2026-11-20. */
+  private log(p: NonNullable<RecommendHub["playing"]>, outcome: ListenRow["outcome"]): void {
+    const row: ListenRow = { key: p.key, at: this.d.now(), seconds: Math.max(0, Math.round(p.played ?? p.position)), outcome, ...(p.origin ? { origin: p.origin } : {}),
+      ...(p.trackId ? { track: p.trackId } : {}), ...(p.albumId ? { album: p.albumId } : {}), ...(p.duration ? { duration: Math.round(p.duration) } : {}) };
     this.run(async () => { const s = await this.d.store(); await s.putListen(row, { cap: SCHEDULER.listenCap, maxAgeMs: SCHEDULER.listenMaxAgeMs }); });
   }
 

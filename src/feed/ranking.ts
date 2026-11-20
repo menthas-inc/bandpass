@@ -7,6 +7,7 @@ import type { Seen } from "./seenStore";
 import type { WalkedStory } from "./walkStore";
 import { playsCard, type PlayingCard } from "../player/run";
 import { shuffleValue } from "../shuffle";
+import { heardWithAlbum } from "./heardStore";
 
 export interface RankContext {
   nowSeconds: number;
@@ -23,6 +24,8 @@ export interface RankContext {
   playing?: PlayingCard;
   /** 009 slice 0: the walk's rank per story key (0 first); a key it did not score sorts after, in Bandcamp's order. */
   similar?: Map<string, number>;
+  /** 2026-11-20: a track card's album, when known: a card is unheard only while neither it nor its album is heard. */
+  albumOf?: (key: string) => number | undefined;
 }
 export interface RankOptions { fanCut?: number; /** The order's other direction (2026-10-07): fewest first, oldest first, last first; unknown values stay last, ties stay by position. */ reversed?: boolean; /** Which shuffle Random shows. */ seed?: number }
 export interface FanRow { id: number; name: string; count: number; on: boolean; avatarUrl?: string }
@@ -156,7 +159,7 @@ export function rank(cards: StoryCard[], walked: WalkedStory[], selection: Selec
     if (filters.notOwned && ctx.owned.has(r.card.key)) hidden.add(el);
     if (fansOff.has(r.card.fanId)) hidden.add(el);
     if (selection.otherOff && r.card.fanId && !topIds.has(r.card.fanId)) hidden.add(el);
-    if (selection.newOnly && ctx.seen[r.card.key] !== undefined && !playsCard(ctx.playing, r.card.key)) hidden.add(el);
+    if (selection.newOnly && heardWithAlbum((k) => ctx.seen[k] !== undefined, r.card.key, ctx.albumOf?.(r.card.key)) && !playsCard(ctx.playing, r.card.key)) hidden.add(el);
     if (selection.releasesOnly && !RELEASE_STORY_TYPES.has(r.card.storyType)) hidden.add(el);
   }
 

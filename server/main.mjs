@@ -147,6 +147,12 @@ export const ROUTES = [
     note(`in=${body.rows.length} stored=${out.stored}`);
     return out;
   } },
+  { method: "POST", path: "/sync/actions", auth: "fan", limit: MAX_SYNC, run: ({ state }, body, note, fanId) => {
+    if (!body || typeof body !== "object") throw new HttpError(400, "body");
+    const out = state.actionsAdd(fanId, body.rows);
+    note(`in=${body.rows.length} stored=${out.stored}`);
+    return out;
+  } },
   { method: "POST", path: "/sync/playlists", auth: "fan", limit: MAX_PLAYLISTS, run: ({ state }, body, note, fanId) => {
     const out = state.playlistsSync(fanId, body);
     note(`in=${body.playlists.length + body.tracks.length} out=${out.playlists.length + out.tracks.length}`);

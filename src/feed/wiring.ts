@@ -271,7 +271,7 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
       bar?.restoreDrawer();
       pauseHostAudio(doc);
       drawerFor = how === "preview" ? tile.key : null;
-      void client.play(tile, tiles().filter((t) => t.li === tile.li || isShown(t.li)), { expand: true, featured: true });
+      void client.play(tile, tiles().filter((t) => t.li === tile.li || isShown(t.li)), { expand: true, featured: true, origin: FEED_ORIGIN });
     }));
   }
   if (list0) {

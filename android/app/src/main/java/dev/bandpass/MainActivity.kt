@@ -123,6 +123,7 @@ import dev.bandpass.ui.HomeState
 import dev.bandpass.ui.LapsedScreen
 import dev.bandpass.ui.MiniPlayer
 import dev.bandpass.ui.PlayerScreen
+import dev.bandpass.ui.CoverBack
 import dev.bandpass.ui.PlayerState
 import dev.bandpass.ui.QueueSheet
 import dev.bandpass.ui.Status
@@ -344,7 +345,16 @@ private fun App() {
     }
     fun play(refs: List<TrackRef>, source: String, startKey: String) { playAllJob?.cancel(); startQueue(refs, source, startKey) }
     // A press inside an album goes into the queue after the playing item; the list it came from carries on after it (2026-11-17).
-    fun playInQueue(refs: List<TrackRef>, source: String, startKey: String) {
+    /** The player's |<< and >>|: to the next release in the queue, or back to the start of the one before. */
+    fun albumStep(delta: Int) {
+        val c = controller ?: return
+        val queue = (0 until c.mediaItemCount).map { PlaybackService.refOf(c.getMediaItemAt(it)) ?: TrackRef(0, "", 0, 0) }
+        Tracks.albumStep(queue, c.currentMediaItemIndex, delta)?.let { c.seekTo(it, 0) }
+    }
+
+    /** A press on an album's tracks (its screen, or the album behind the player): logged as from the album. */
+    fun playInQueue(tracks: List<TrackRef>, source: String, startKey: String) {
+        val refs = tracks.map { it.copy(origin = Origins.ALBUM) }
         val c = controller ?: return
         if (refs.isEmpty()) return
         if (c.mediaItemCount == 0) { play(refs, source, startKey); return }
@@ -391,10 +401,10 @@ private fun App() {
         playAllJob = scope.launch {
             val first = shown.firstNotNullOfOrNull { r -> releaseOf(r.type, r.id, r.bandId)?.takeIf { refsOf(it, r.bandId).isNotEmpty() }?.let { r to it } }
             if (first == null) { starting = null; snackbar.showSnackbar("Couldn't play this"); return@launch }
-            startQueue(refsOf(first.second, first.first.bandId), source, first.first.key)
+            startQueue(refsOf(first.second, first.first.bandId).map { it.copy(origin = Origins.BAND) }, source, first.first.key)
             for (r in shown.dropWhile { it != first.first }.drop(1)) {
                 val lead = releaseOf(r.type, r.id, r.bandId)?.let { leadOf(it, r.bandId) } ?: continue
-                controller?.addMediaItem(PlaybackService.itemOf(lead))
+                controller?.addMediaItem(PlaybackService.itemOf(lead.copy(origin = Origins.BAND)))
             }
         }
     }
@@ -415,7 +425,7 @@ private fun App() {
     } }
 
     fun feedRefs(from: List<FeedItem>): List<TrackRef> = from.filter { it.featuredTrackId > 0 }.map {
-        TrackRef(it.bandId, it.type, it.itemId, it.featuredTrackId, it.title, it.artist, it.artId, lead = true, albumId = it.albumId)
+        TrackRef(it.bandId, it.type, it.itemId, it.featuredTrackId, it.title, it.artist, it.artId, lead = true, albumId = it.albumId, origin = Origins.FEED)
     }
 
     // ---- Spec 021: For you, the server's nightly list, and Not for me ----
@@ -562,12 +572,12 @@ private fun App() {
                     )
                 }
                 HomeScreen(
-                    HomeState(FeedModel.age(prefs.refreshedAt, System.currentTimeMillis(), feedStatus == Status.Loading), items.count { it.key !in heardSet },
+                    HomeState(FeedModel.age(prefs.refreshedAt, System.currentTimeMillis(), feedStatus == Status.Loading), items.count { !Ranking.heard(it.key, it.albumId, heardSet) },
                         items.take(3).map { TrackRef.artUrl(it.artId, 16) }, mine.count { it.owned }, mine.count { !it.owned }, followed.size, allPlaylists.size, forYou),
                     onForYou = { nav.navigate("foryou") },
                     onPlayForYou = { play(recRefs(recs.rows.map { it.row }), "Playing from For you", recs.rows.firstOrNull()?.row?.key ?: "foryou") },
                     onFeed = { nav.navigate("feed") },
-                    onPlayFeed = { play(feedRefs(items.filter { it.key !in heardSet }), "Playing from your feed", "feed") },
+                    onPlayFeed = { play(feedRefs(items.filter { !Ranking.heard(it.key, it.albumId, heardSet) }), "Playing from your feed", "feed") },
                     onAdmin = { nav.navigate("admin") },
                     onOwned = { nav.navigate("collection/Owned") }, onWishlist = { nav.navigate("collection/Wishlist") },
                     onFollowing = { nav.navigate("following") }, onSearch = { nav.navigate("search") },
@@ -623,7 +633,7 @@ private fun App() {
                     onStop = { walkJob?.cancel() },
                     onOpen = { e -> nav.navigate(dev.bandpass.ui.FeedModel.albumRoute(e.item)) },
                     onPlay = { e -> play(feedRefs(rows.dropWhile { it.key != e.item.key }), "Playing from your feed", e.item.key) },
-                    onQueue = { e -> addToQueue(e.item.type, e.item.itemId, e.item.bandId, e.item.title) },
+                    onQueue = { e -> addToQueue(e.item.type, e.item.itemId, e.item.bandId, e.item.title, Origins.FEED) },
                     // The person, 2026-11-17: a row marked heard by hand, to correct the record; Unheard only then hides it.
                     onMarkHeard = { e -> scope.launch { db.play().heard(listOf(dev.bandpass.data.Heard(e.item.key, System.currentTimeMillis()))) } },
                     onLoad = { run -> scope.launch {
@@ -756,7 +766,8 @@ private fun App() {
                     onArtist = { r -> nav.navigate("band/${r.bandId}") },
                     onPlay = { r ->
                         val from = ranked.items.dropWhile { it.key != r.key }.filter { !it.preorder && it.featuredTrackId > 0 }
-                        play(from.map { TrackRef(it.bandId, it.type, it.itemId, it.featuredTrackId, it.title, it.artist, it.artId, lead = true, albumId = it.albumId) },
+                        val origin = if (tab == CollectionTab.Owned) Origins.COLLECTION else Origins.WISHLIST
+                        play(from.map { TrackRef(it.bandId, it.type, it.itemId, it.featuredTrackId, it.title, it.artist, it.artId, lead = true, albumId = it.albumId, origin = origin) },
                             if (tab == CollectionTab.Owned) "Playing from your collection" else "Playing from your wishlist", r.key)
                     },
                     onLike = likeThis?.let { ask -> { r -> ask(LikeSeed.release(r.type, r.itemId, r.albumId, r.title, r.artist)) } },
@@ -879,7 +890,7 @@ private fun App() {
                     onBack = { nav.popBackStack() }, onType = query::type, onChip = query::chip, onRetry = { query.chip(s.filter) },
                     onBand = { h -> nav.navigate("band/${h.bandId}") },
                     onAlbum = { h -> nav.navigate("album/a/${h.id}/${h.bandId}") },
-                    onTrack = { h -> play(listOf(TrackRef(h.bandId, "t", h.id, h.id, h.name, h.bandName, h.artId)), "Playing from search", "t${h.id}") },
+                    onTrack = { h -> play(listOf(TrackRef(h.bandId, "t", h.id, h.id, h.name, h.bandName, h.artId, origin = Origins.SEARCH)), "Playing from search", "t${h.id}") },
                     onAddTrack = { h -> adding = h.name to listOf(TrackRef(h.bandId, "t", h.id, h.id, h.name, h.bandName, h.artId)) },
                     onLike = likeThis?.let { ask -> { h -> ask(LikeSeed.release(if (h.kind == Search.Kind.Album) "a" else "t", h.id, h.albumId, h.name, h.bandName)) } },
                     onLink = if (likeThis == null) null else { text -> val link = Search.link(text); if (link != null) likeLink(link) },
@@ -895,7 +906,7 @@ private fun App() {
                 val unplayable = remember(tracks, held, plays) { Tracks.unplayable(tracks, held, plays.associate { it.trackId to it.count }) }
                 PlaylistScreen(p?.name, tracks, player?.ref?.trackId, starting,
                     onBack = { nav.popBackStack() },
-                    onPlay = { i -> play(tracks.drop(i).filter { it.trackId !in unplayable }.map { TrackRef(it.bandId, it.type, it.tralbumId, it.trackId, it.title, it.artist, it.artId, it.album) }, "Playing ${p?.name.orEmpty()}", "t${tracks[i].trackId}") },
+                    onPlay = { i -> play(tracks.drop(i).filter { it.trackId !in unplayable }.map { TrackRef(it.bandId, it.type, it.tralbumId, it.trackId, it.title, it.artist, it.artId, it.album, origin = Origins.PLAYLIST) }, "Playing ${p?.name.orEmpty()}", "t${tracks[i].trackId}") },
                     onMove = { from, to -> scope.launch { playlists.moveTrack(id, from, to) } },
                     onRemove = { tr -> scope.launch { playlists.remove(id, listOf(tr.trackId)) } },
                     onRename = { name -> scope.launch { playlists.rename(id, name) } },
@@ -1004,6 +1015,17 @@ private fun App() {
         if (expanded && player?.ref != null) {
             // shortcut: back collapses without the predictive peek; upgrade to PredictiveBackHandler if the live pass misses it.
             BackHandler { expanded = false }
+            // The album behind the cover, read on each turn only (skipping with the cover up reads nothing); the same cached read as the album page.
+            var turnedOn by remember { mutableStateOf<TrackRef?>(null) }
+            // Each answer carries the track it was read for: the last album, still held for a frame after a turn, turned the new cover straight back.
+            val read by produceState<Pair<TrackRef, CoverBack>?>(null, turnedOn) {
+                val t = turnedOn ?: return@produceState
+                val rel = releaseOf(t.type, t.tralbumId, t.bandId)?.let { Tracks.wholeOf(db, Bandpass.press(context), it, t.bandId) }
+                value = t to CoverBack(rel)
+                if (rel != null) SlowOrder.buyersOf(Bandpass.press(context), db, rel.type, rel.id)?.let { value = t to CoverBack(rel, it) }
+            }
+            val back = read?.takeIf { it.first == turnedOn }?.second
+            val behind = back?.release
             Box(Modifier.fillMaxSize().tideBackground(seed = 2, artGlow = true).blockTouches()) {
                 PlayerScreen(player, heart = heartOf("t${player.ref.trackId}", "t", player.ref.trackId, player.ref.bandId, player.ref.title),
                     onCollapse = { expanded = false }, onQueue = { queueOpen = true },
@@ -1016,7 +1038,11 @@ private fun App() {
                     slots = allPlaylists.take(3).map { PlayerSlot(it.name, (nowHolding[it.id] ?: 0) > 0) },
                     onSlot = { i -> allPlaylists.getOrNull(i)?.let { togglePlaylist(it, listOf(player.ref)) } },
                     onMorePlaylists = { adding = player.ref.title to listOf(player.ref) },
-                    onLike = likeThis?.let { ask -> { ask(LikeSeed.release(player.ref.type, player.ref.tralbumId, player.ref.albumId, player.ref.title, player.ref.artist, player.ref.album)) } })
+                    onLike = likeThis?.let { ask -> { ask(LikeSeed.release(player.ref.type, player.ref.tralbumId, player.ref.albumId, player.ref.title, player.ref.artist, player.ref.album)) } },
+                    back = back, onTracks = { turnedOn = player.ref },
+                    onPreviousAlbum = { albumStep(-1) }, onNextAlbum = { albumStep(1) },
+                    // As the album page's track row plays (onPlayTrack there).
+                    onPlayTrack = { tid -> behind?.let { rel -> playInQueue(refsOf(rel, player.ref.bandId).dropWhile { it.trackId != tid }, "Playing ${rel.title}", "track$tid") } })
             }
         }
         if (queueOpen && controller != null) {

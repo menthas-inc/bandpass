@@ -99,6 +99,14 @@ class FeedOrdersTest {
         assertEquals(listOf("a4"), keys(Ranking.rank(items, Selection(albumsOnly = true, notOwned = true), f)))
     }
 
+    /** The shared contract: a track whose album was heard reads heard, as the album does. */
+    @Test fun aTrackOfAHeardAlbumReadsHeard() {
+        val f = facts.copy(heard = setOf("a2"))
+        assertEquals(listOf("t1", "a4"), keys(Ranking.rank(items, Selection(unheardOnly = true, range = Range.All), f)))
+        assertEquals(2, Ranking.rank(items, Selection(), f).counts.unheard)
+        assertTrue(Ranking.heard("t3", 2, setOf("a2"))); assertTrue(!Ranking.heard("t3", 0, setOf("a0")))
+    }
+
     @Test fun unheardOnlyNeverHidesWhatIsPlaying() {
         val f = facts.copy(heard = setOf("t1"), playing = "t1")
         assertTrue("t1" in keys(Ranking.rank(items, Selection(unheardOnly = true), f)))

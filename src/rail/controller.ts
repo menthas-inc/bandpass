@@ -24,6 +24,7 @@ import { DEFAULT_SELECTION, getSelection, isDefaultSelection, onSelectionChanged
 import { walk as defaultWalk, type WalkStop } from "../feed/walk";
 import { readWalk, type Walk } from "../feed/walkStore";
 import type { PlayingCard } from "../player/run";
+import { heardWithAlbum } from "../feed/heardStore";
 
 export const ORDER_LABELS: Record<Order, string> = { newest: "Newest first", following: "Bought by fans you follow", supporters: "Supporters", released: "Release date", similar: "Fans like you", random: "Random" };
 /** The order rows' accessible names by direction (2026-10-07): the chosen row says which way it runs. */
@@ -371,7 +372,7 @@ export class RailController {
       try { this.similar = await (this.d.similar ?? defaultSimilar)(cards.map((c) => c.key), this.d.fanId, (this.d.now ?? Date.now)()); } catch { this.similar = null; }
     }
     const similar = this.similar ? new Map(this.similar.order.map((k, i) => [k, i])) : undefined;
-    const ranked = rank(cards, this.walkData.stories, s, { nowSeconds: now, untilSeconds, owned: this.owned, followedFans: this.followedFans, collectors, seen: this.seen, releaseDates: dates, ...(playing ? { playing } : {}), ...(similar ? { similar } : {}) }, { reversed: this.reversed, seed: this.seed });
+    const ranked = rank(cards, this.walkData.stories, s, { nowSeconds: now, untilSeconds, owned: this.owned, followedFans: this.followedFans, collectors, seen: this.seen, albumOf: (k) => this.d.info.albumIdOf(k), releaseDates: dates, ...(playing ? { playing } : {}), ...(similar ? { similar } : {}) }, { reversed: this.reversed, seed: this.seed });
     const cardLis = new Set(cards.map((c) => c.li));
     this.otherEls = Array.from(this.d.list.querySelectorAll<HTMLElement>(":scope > li.story:has(> .story-innards)")).filter((li) => !cardLis.has(li));
     this.cards = cards; this.ranked = ranked; this.others = Math.max(0, countStories(this.d.list) - cards.length);
@@ -407,7 +408,7 @@ export class RailController {
   }
   railProps(): FilterRailProps {
     const s = this.selection; const r = this.ranked;
-    const seenCount = this.cards.filter((c) => this.seen[c.key] !== undefined).length;
+    const seenCount = this.cards.filter((c) => heardWithAlbum((k) => this.seen[k] !== undefined, c.key, this.d.info.albumIdOf(c.key))).length;
     return {
       orders: ORDERS.map((id) => ({ id, label: ORDER_LABELS[id], names: ORDER_ROW_NAMES[id], ...(id === "random" ? { shuffle: true } : {}) })), order: s.order, orderReversed: this.reversed,
       ranges: RANGES.map((id) => ({ id, label: RANGE_LABELS[id] })), range: s.range,

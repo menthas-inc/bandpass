@@ -29,7 +29,7 @@ object ListRanking {
         }
         val dir = if (sel.reversed) -1 else 1
         val kept = items.withIndex().filter { (_, i) ->
-            !(sel.albumsOnly && i.type != "a") && !(sel.purchasable && !i.purchasable) && !(sel.notOwned && i.key in known.owned) && !(sel.unheardOnly && i.key in known.heard)
+            !(sel.albumsOnly && i.type != "a") && !(sel.purchasable && !i.purchasable) && !(sel.notOwned && i.key in known.owned) && !(sel.unheardOnly && Ranking.heard(i.key, i.albumId, known.heard))
         }
         val sorted = if (sel.order == ListOrder.Position) (if (sel.reversed) kept.reversed() else kept) else kept.sortedWith { a, b ->
             val va = value(a.value); val vb = value(b.value)
@@ -40,7 +40,7 @@ object ListRanking {
         }
         val counts = ListCounts(
             albums = items.count { it.type == "a" }, purchasable = items.count { it.purchasable },
-            notOwned = items.count { it.key !in known.owned }, unheard = items.count { it.key !in known.heard },
+            notOwned = items.count { it.key !in known.owned }, unheard = items.count { !Ranking.heard(it.key, it.albumId, known.heard) },
         )
         return ListRanked(sorted.map { it.value }, items.size, counts, following, items.count { value(it) == null })
     }

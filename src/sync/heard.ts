@@ -6,12 +6,13 @@
 import { browser } from "wxt/browser";
 import { addSynced, readHeard } from "../feed/heardStore";
 import { readNegativesStrict, writeNegatives } from "../recommend/stores";
-import { MARK_KEY, MAX_MARKS, ORIGIN, SYNC_NEGATIVES, SYNC_STATE, SYNC_TOKEN, SyncClient, SyncStateSchema, type Hidden, type Mark, type Play, type SyncState } from "./client";
+import { LISTEN_V, MARK_KEY, MAX_MARKS, ORIGIN, SYNC_NEGATIVES, SYNC_STATE, SYNC_TOKEN, SyncClient, SyncStateSchema, type ActionRow, type Hidden, type Mark, type Play, type SyncState } from "./client";
+import { readMetrics } from "../recommend/metrics";
 import { clearLists } from "./lists";
 
 export type Outcome = "none" | "quiet" | "other-account" | "ok" | "refused" | "unreachable";
 /** A play as the graph store keeps it (src/recommend/graphStore.ts ListenRow). */
-export interface Listened { key: string; at: number; seconds: number; outcome: string; origin?: string }
+export interface Listened { key: string; at: number; seconds: number; outcome: string; origin?: string; track?: number; album?: number; duration?: number }
 export interface SyncDeps { server: string | null; fetch?: typeof fetch; now?: () => number; /** Slice D: the plays at or after a time, from the listen log. Absent, no play is sent. */ listens?: (since: number) => Promise<Listened[]> }
 const TOKEN_SHAPE = /^bp_[A-Za-z0-9_-]{20,100}$/;
 const HELLO_MS = 60_000;
@@ -153,7 +154,11 @@ export class Sync {
     let next: SyncState = { ...kept, heardSeq: seq, pushedAt: startedAt, syncedAt: this.now() };
     await this.save(next, gen);
     // Slice D, after the heard record and apart from it: a failure here costs none of what is already saved.
-    const more = await this.negatives(client, next).then(async (n) => (n ? { ...n, ...(await this.plays(client, { ...next, ...n })) } : null)).catch(() => null);
+    const more = await this.negatives(client, next).then(async (n) => {
+      if (!n) return null;
+      const p = await this.plays(client, { ...next, ...n }); if (!p) return null;
+      const a = await this.actions(client, { ...next, ...n }); return a ? { ...n, ...p, ...a } : null;
+    }).catch(() => null);
     if (gen !== this.gen) return "none";
     if (!more) { await this.save({ ...next, error: "unreachable" }, gen); return "unreachable"; }
     next = { ...next, ...more };
@@ -195,14 +200,33 @@ export class Sync {
    * The listen log (AC-30): sent, never fetched. Every play of the last day is sent again with a new one, since a play is
    * written when it ends and can be older than the newest one sent; the server keeps a play once. With nothing new, no request.
    */
-  private async plays(client: SyncClient, state: SyncState): Promise<{ listenAt?: number } | null> {
+  private async plays(client: SyncClient, state: SyncState): Promise<{ listenAt?: number; listenV?: number } | null> {
     if (!this.d.listens) return {};
-    const since = state.listenAt ?? 0;
+    // A device that sent rows of an older version sends its whole log once: the server fills the fields those rows lack.
+    const full = (state.listenV ?? 0) < LISTEN_V;
+    const since = full ? 0 : state.listenAt ?? 0;
     // A play dated ahead of now is left out: the server refuses a body that holds one, and every later sync would fail on it.
     const rows = (await this.d.listens(Math.max(0, since - DAY_MS))).filter((p) => MARK_KEY.test(p.key) && Number.isFinite(p.at) && p.at > 0 && p.at <= this.now() + 60_000 && (p.outcome === "ended" || p.outcome === "skipped"));
-    if (!rows.some((p) => p.at > since)) return {};
-    const out: Play[] = rows.map((p) => [p.key, Math.round(p.at), Math.min(86_400, Math.max(0, Math.round(p.seconds) || 0)), p.outcome as "ended" | "skipped", p.origin && ORIGIN.test(p.origin) ? p.origin : null]);
+    if (!rows.some((p) => full || p.at > since)) return full ? { listenV: LISTEN_V } : {};
+    const whole = (n: number | undefined) => (n !== undefined && Number.isInteger(n) && n > 0 ? n : null);
+    // The track that sounded is the play's key; a row from before 2026-11-20 keeps the card's key it was first sent under.
+    const out: Play[] = rows.map((p) => {
+      const track = whole(p.track); const album = whole(p.album); const duration = whole(p.duration);
+      return [track ? `t${track}` : p.key, Math.round(p.at), Math.min(86_400, Math.max(0, Math.round(p.seconds) || 0)), p.outcome as "ended" | "skipped", p.origin && ORIGIN.test(p.origin) ? p.origin : null,
+        "web", album ? `a${album}` : p.key.startsWith("a") ? p.key : null, duration !== null && duration <= 86_400 ? duration : null];
+    });
     for (let i = 0; i < out.length; i += MAX_MARKS) if (!(await client.listens(out.slice(i, i + MAX_MARKS))).ok) return null;
-    return { listenAt: Math.round(Math.max(...rows.map((p) => p.at))) };
+    return { listenAt: Math.round(Math.max(...rows.map((p) => p.at))), listenV: LISTEN_V };
   }
+
+  /** Wishlist and cart adds from the metrics log: the research's outcomes. Sent, never fetched; every add of the last day again, as plays. */
+  private async actions(client: SyncClient, state: SyncState): Promise<{ actionAt?: number } | null> {
+    const since = state.actionAt ?? 0;
+    const rows = (await readMetrics(state.fanId)).actions.filter(([key, , at]) => MARK_KEY.test(key) && Number.isSafeInteger(at) && at > 0 && at <= this.now() + 60_000 && at >= since - DAY_MS);
+    if (!rows.some(([, , at]) => at > since)) return {};
+    const out: ActionRow[] = rows.map(([key, kind, at]) => [key, kind, at, "web"]);
+    for (let i = 0; i < out.length; i += MAX_MARKS) if (!(await client.actions(out.slice(i, i + MAX_MARKS))).ok) return null;
+    return { actionAt: Math.max(...rows.map(([, , at]) => at)) };
+  }
+
 }

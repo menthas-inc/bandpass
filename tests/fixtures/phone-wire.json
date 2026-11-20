@@ -26,7 +26,7 @@
     }
   },
   "listens": {
-    "body": { "rows": [["t5", 1799999990000, 42, "ended", null], ["t6", 1799999995000, 7, "skipped", null]] }
+    "body": { "rows": [["t5", 1799999990000, 42, "ended", "feed", "phone", "a100", 215], ["t6", 1799999995000, 7, "skipped", null, "phone", null, null]] }
   },
   "about021": "Spec 021: the phone's Not for me body and its answer (server/state.test.mjs hides a200 first, as another device would), a play that carries its list's code, and a nightly list with the words the phone draws: one album with all of them, one with none, one with no band. The extension's reader takes the same list (src/worker/recommend.test.ts).",
   "negatives": {
@@ -34,7 +34,7 @@
     "answer": { "seq": 4, "set": [["item", "a100"], ["fan", "77"]] }
   },
   "listensFromList": {
-    "body": { "rows": [["t7", 1799999996000, 30, "ended", "local@1"]] }
+    "body": { "rows": [["t7", 1799999996000, 30, "ended", "local@1", "phone", "a101", null]] }
   },
   "recs": {
     "built_at": 1799999990000, "as_of": 1799999000000, "release": "v9", "fan_id": 1, "served": "blend", "eval": { "cutoff": null, "recall100": null, "model_minus_blend": null },

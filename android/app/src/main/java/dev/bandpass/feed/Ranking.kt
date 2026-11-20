@@ -65,6 +65,8 @@ object Ranking {
 
     /** Spec 021 AC-10: an item is hidden when it is in Not for me, or when it is a track whose album is. */
     fun hides(i: FeedItem, hidden: Set<String>) = i.key in hidden || (i.type == "t" && i.albumId > 0 && "a${i.albumId}" in hidden)
+    /** The shared contract: an item reads heard when it was, or when its album was (another track of it heard, or the album itself). */
+    fun heard(key: String, albumId: Long, heard: Set<String>) = key in heard || (albumId > 0 && "a$albumId" in heard)
 
     fun rank(held: List<FeedItem>, sel: Selection, facts: Facts, fanCut: Int = 20): Ranked {
         val items = if (facts.hidden.isEmpty()) held else held.filterNot { hides(it, facts.hidden) }
@@ -109,17 +111,17 @@ object Ranking {
         val floor = if (sel.range == Range.All) Long.MIN_VALUE else facts.nowSeconds - sel.range.seconds
         var older = 0
         val kept = items.filter { i ->
-            val heard = i.key in facts.heard && i.key != facts.playing
+            val wasHeard = heard(i.key, i.albumId, facts.heard) && i.key != facts.playing
             val fans = storyFans(i)
             // A fan's switch hides an item only when every fan whose story brought it is off; a release story is no fan's.
             val fansHide = fans.isNotEmpty() && fans.all { it in sel.fansOff || (sel.otherOff && it !in topIds) }
             val tooOld = i.newestStoryDate < floor
             if (tooOld) older++
-            !tooOld && !(sel.unheardOnly && heard) && !(sel.releasesOnly && "nr" !in i.kinds.split(',')) &&
+            !tooOld && !(sel.unheardOnly && wasHeard) && !(sel.releasesOnly && "nr" !in i.kinds.split(',')) &&
                 !(sel.notOwned && i.key in facts.owned) && !(sel.purchasable && !i.purchasable) && !(sel.albumsOnly && i.type != "a") && !fansHide
         }
         val counts = Counts(
-            unheard = items.count { it.key !in facts.heard || it.key == facts.playing },
+            unheard = items.count { !heard(it.key, it.albumId, facts.heard) || it.key == facts.playing },
             releases = items.count { "nr" in it.kinds.split(',') },
             notOwned = items.count { it.key !in facts.owned },
             purchasable = items.count { it.purchasable },

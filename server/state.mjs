@@ -15,7 +15,12 @@ create table if not exists listen(fan_id integer not null, key text not null, at
 -- received of a row is the one kept: a change replaces the row and takes a new seq.
 create table if not exists playlist_row(seq integer primary key autoincrement, fan_id integer not null, playlist_id text not null, track_id integer not null, body text not null, gone integer not null default 0, unique(fan_id, playlist_id, track_id));
 create index if not exists playlist_fan on playlist_row(fan_id, seq);
+-- Wishlist and cart adds, sent and never read back: the research's outcomes that no crawl can see (the cart).
+create table if not exists action(fan_id integer not null, key text not null, kind text not null, at integer not null, device text not null, primary key(fan_id, key, kind, at, device)) without rowid;
 `;
+// Added to the listen log on 2026-11-20: which device played, the album of the track, and the track's length in seconds.
+const LISTEN_COLUMNS = [["device", "text"], ["album", "text"], ["duration", "integer"]];
+const DEVICES = new Set(["web", "phone"]);
 const DAY_MS = 86_400_000;
 export const MAX_MARKS = 5_000;
 /** One fan's heard record at most: far past any collection, and short of what would fill the volume the archive shares. */
@@ -36,6 +41,8 @@ const bad = (message) => { throw new Refused(400, message); };
 export class State {
   constructor(db, { now = Date.now, page = MAX_MARKS, maxMarks = MAX_HEARD, maxNegatives = MAX_NEGATIVES, maxPlaylistRows = MAX_PLAYLIST_ROWS } = {}) {
     Object.assign(this, { db, now, page, maxMarks, maxNegatives, maxPlaylistRows }); db.exec(SCHEMA);
+    const have = new Set(db.prepare("select name from pragma_table_info('listen')").all().map((c) => c.name));
+    for (const [name, type] of LISTEN_COLUMNS) if (!have.has(name)) db.exec(`alter table listen add column ${name} ${type}`);
   }
 
   // ---- the list, kept by the operator (server/admin.mjs) ----
@@ -60,7 +67,7 @@ export class State {
     const gone = (sql) => Number(this.db.prepare(sql).run(fanId).changes);
     this.db.exec("begin immediate");
     try {
-      const out = { heard: gone("delete from heard where fan_id = ?"), negatives: gone("delete from negative where fan_id = ?"), listens: gone("delete from listen where fan_id = ?"),
+      const out = { heard: gone("delete from heard where fan_id = ?"), negatives: gone("delete from negative where fan_id = ?"), listens: gone("delete from listen where fan_id = ?"), actions: gone("delete from action where fan_id = ?"),
         playlists: gone("delete from playlist_row where fan_id = ? and track_id = 0"), tracks: gone("delete from playlist_row where fan_id = ?") };
       this.db.prepare("delete from fan where fan_id = ?").run(fanId);
       this.db.exec("commit");
@@ -128,16 +135,37 @@ export class State {
   }
 
   // ---- slice D: the listen log (AC-30), sent and never fetched ----
-  /** `[key, atMs, seconds, "ended" | "skipped", origin | null]` rows; a play is its fan, item and time, kept once. */
+  /**
+   * `[key, atMs, seconds, "ended" | "skipped", origin | null, device, album | null, duration | null]` rows (the first five alone from
+   * an older client); a play is its fan, item and time, kept once. A play sent again fills the fields its stored row lacks and
+   * changes nothing else, so a device can send its whole log once to complete the rows it sent before.
+   */
   listensAdd(fanId, rows) {
     const latest = this.now() + DAY_MS;
-    const ok = (r) => Array.isArray(r) && r.length === 5 && typeof r[0] === "string" && KEY.test(r[0]) && Number.isSafeInteger(r[1]) && r[1] > 0 && r[1] <= latest
-      && whole(r[2]) && r[2] <= 86_400 && (r[3] === "ended" || r[3] === "skipped") && (r[4] === null || (typeof r[4] === "string" && ORIGIN.test(r[4])));
-    if (!Array.isArray(rows) || rows.length > MAX_MARKS || !rows.every(ok)) bad("rows are [key, time, seconds, outcome, origin]");
+    const ok = (r) => Array.isArray(r) && (r.length === 5 || r.length === 8) && typeof r[0] === "string" && KEY.test(r[0]) && Number.isSafeInteger(r[1]) && r[1] > 0 && r[1] <= latest
+      && whole(r[2]) && r[2] <= 86_400 && (r[3] === "ended" || r[3] === "skipped") && (r[4] === null || (typeof r[4] === "string" && ORIGIN.test(r[4])))
+      && (r.length === 5 || (DEVICES.has(r[5]) && (r[6] === null || (typeof r[6] === "string" && /^a\d{1,16}$/.test(r[6]))) && (r[7] === null || (whole(r[7]) && r[7] <= 86_400))));
+    if (!Array.isArray(rows) || rows.length > MAX_MARKS || !rows.every(ok)) bad("rows are [key, time, seconds, outcome, origin, device, album, duration]");
     return this.tx(() => {
-      const put = this.db.prepare("insert or ignore into listen(fan_id, key, at, seconds, outcome, origin) values (?,?,?,?,?,?)");
-      let stored = 0; for (const r of rows) stored += Number(put.run(fanId, r[0], r[1], r[2], r[3], r[4]).changes);
+      const known = this.db.prepare("select 1 from listen where fan_id = ? and key = ? and at = ?");
+      const put = this.db.prepare(`insert into listen(fan_id, key, at, seconds, outcome, origin, device, album, duration) values (?,?,?,?,?,?,?,?,?)
+        on conflict(fan_id, key, at) do update set origin = coalesce(origin, excluded.origin), device = coalesce(device, excluded.device), album = coalesce(album, excluded.album), duration = coalesce(duration, excluded.duration)`);
+      let stored = 0;
+      for (const r of rows) { if (!known.get(fanId, r[0], r[1])) stored++; put.run(fanId, r[0], r[1], r[2], r[3], r[4], r[5] ?? null, r[6] ?? null, r[7] ?? null); }
       if (stored && this.db.prepare("select count(*) n from listen where fan_id = ?").get(fanId).n > MAX_LISTENS) throw new Refused(413, "the listen log is full");
+      return { stored };
+    });
+  }
+
+  /** `[key, "wishlist" | "cart", atMs, device]` rows, sent and never read back; each kept once. */
+  actionsAdd(fanId, rows) {
+    const latest = this.now() + DAY_MS;
+    const ok = (r) => Array.isArray(r) && r.length === 4 && typeof r[0] === "string" && KEY.test(r[0]) && (r[1] === "wishlist" || r[1] === "cart") && Number.isSafeInteger(r[2]) && r[2] > 0 && r[2] <= latest && DEVICES.has(r[3]);
+    if (!Array.isArray(rows) || rows.length > MAX_MARKS || !rows.every(ok)) bad("rows are [key, kind, time, device]");
+    return this.tx(() => {
+      const put = this.db.prepare("insert or ignore into action(fan_id, key, kind, at, device) values (?,?,?,?,?)");
+      let stored = 0; for (const r of rows) stored += Number(put.run(fanId, r[0], r[1], r[2], r[3]).changes);
+      if (stored && this.db.prepare("select count(*) n from action where fan_id = ?").get(fanId).n > MAX_LISTENS) throw new Refused(413, "the action log is full");
       return { stored };
     });
   }

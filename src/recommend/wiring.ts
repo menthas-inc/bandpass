@@ -29,6 +29,7 @@ import type { Seen } from "../feed/seenStore";
 import type { PassProgress } from "./pass";
 import { addNegative, clearLike, clearNegatives, DEFAULT_UI, onLikeChanged, readLikes, seedId, type LikeRecord, describeProgress, describeWaiting, onResultChanged, readDriverState, readNegatives, readResult, readUi, removeNegative, writeUi, type DriverState, type RecsUi, type ResultRecord, readPassProgress } from "./stores";
 import { ownShadow } from "../player/shortcuts";
+import { heardWithAlbum } from "../feed/heardStore";
 
 export const BLOCK_HOST_SELECTOR = '[data-bandpass="recommend"]';
 type GenerateState = Extract<WorkerToFeed, { type: "generateState" }>;
@@ -270,12 +271,14 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     const first = rel ? (lead ? leadTrack(rel, lead.trackBuyers, owned) : rel.tracks[0]) : undefined;
     return { li: identityOf(key), key, type: i.type, tralbumId: i.id, bandId: i.bandId, art: null, storyType: "", fanId: 0, fanName: "", fanImage: null, supportedBy: null, supportedByHeader: null, playButton: null, featuredTrackId: first?.id ?? 0, collect: null, collectList: null, itemUrl: null, title: i.title || rel?.title || "", artist: i.artist || rel?.artist || "", artId: i.artId };
   };
+  // 2026-11-20: a track rec reads heard by its album too, once its release is known.
+  const heardRec = (key: string) => heardWithAlbum((k) => seen[k] !== undefined, key, releases.get(key)?.albumId);
   const passes = (r: Rel): boolean => {
     if (!r.item || negatives.items.includes(r.key)) return false;
     // 019: the Like list has no chips (feature-spec Out of scope).
     if (likeActive()) return true;
     // The playing card stays until play moves on, as the feed's rule (the person, 2026-10-07); the playing-change listener re-renders.
-    if (ui.unheard && seen[r.key] !== undefined && !isPlaying(r.key)) return false;
+    if (ui.unheard && heardRec(r.key) && !isPlaying(r.key)) return false;
     if (ui.albumsOnly && r.item.type !== "a") return false;
     // On the Build's own New to me list too: the follows (and bands bought since the Build) are only known here.
     if (ui.newToMe && !newToMe(r)) return false;
@@ -780,7 +783,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
       // A Fans list is people, not releases: Unheard only and the chips would read 0 and do nothing (live pass 2026-11-19).
       filters: active && !fansList ? [{ id: "purchasable", label: "Purchasable", count: count((r) => releases.get(r.key)?.purchasable !== false), on: ui.purchasable }, { id: "albumsOnly", label: "Albums only", count: count((r) => r.item!.type === "a"), on: ui.albumsOnly }, { id: "newToMe", label: "New to me", count: count(newToMe, newList), on: ui.newToMe ?? false }] : [],
       onFilter: (id, on) => { if (id === "purchasable" || id === "albumsOnly" || id === "newToMe") setUi({ [id]: on }); },
-      newOnly: ui.unheard, newCount: count((r) => seen[r.key] === undefined), ...(fansList ? {} : { onNewOnly: (on: boolean) => setUi({ unheard: on }) }),
+      newOnly: ui.unheard, newCount: count((r) => !heardRec(r.key)), ...(fansList ? {} : { onNewOnly: (on: boolean) => setUi({ unheard: on }) }),
       shown: all.length, total: listed().filter((r) => r.item).length + (record?.fans.length ?? 0), dirty: dirty(),
     };
   };

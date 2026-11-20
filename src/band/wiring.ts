@@ -31,6 +31,7 @@ import { queueNote } from "../wishlist/queueNote";
 import { startEnrichment, type CardTracks } from "../wishlist/enrichment";
 import { startCards, type CardView, type CartState } from "../wishlist/cards";
 import { paletteFromColor, type Palette } from "../wishlist/palette";
+import { BAND_ORIGIN } from "../recommend/metrics";
 
 export interface BandPageContext { fanId: number; /** The page's own origin, checked by the caller against the subdomain pattern. */ origin: string }
 export interface BandPageHooks {
@@ -224,7 +225,7 @@ export function startBandPage(doc: Document, settings: Pick<Settings, "enabled" 
       if (c.tracks.some((t) => t.trackId === startTrackId)) { client.command({ command: "playTrack", trackId: startTrackId }); return; }
     }
     // The page names no featured track: every card plays from its first streamable track, as the recommendations do.
-    void client.play(card, cards(), { expand: true, startTrackId, anyTrack: true });
+    void client.play(card, cards(), { expand: true, startTrackId, anyTrack: true, origin: BAND_ORIGIN });
   };
 
   // ---- views ----

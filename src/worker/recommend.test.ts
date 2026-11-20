@@ -360,6 +360,18 @@ describe("RecommendHub", () => {
     expect(rows.map((r) => [r.key, r.outcome, r.seconds])).toEqual([["a1", "ended", 1], ["aB", "ended", 40], ["aC", "skipped", 12]]);
     expect(rows.every((r) => r.at === NOW)).toBe(true);
   });
+  it("2026-11-20: a row carries the track, its album and length, and the seconds sounded; a skip to another track of the same card is its own play", async () => {
+    hub.track({ kind: "tick", key: "a1", position: 3, played: 3, trackId: 11, albumId: 1, duration: 200 });
+    hub.track({ kind: "seen", key: "a1", trackId: 11 });
+    hub.track({ kind: "tick", key: "a1", position: 150, played: 9, trackId: 11, albumId: 1, duration: 200 });   // a seek: 9 s sounded
+    hub.track({ kind: "tick", key: "a1", position: 1, played: 1, trackId: 12, albumId: 1, duration: 180 });   // Next, same card
+    hub.track({ kind: "seen", key: "a1", trackId: 12 });
+    hub.track({ kind: "tick", key: "a1", position: 4, played: 4, trackId: 12, albumId: 1, duration: 180 });
+    hub.track({ kind: "ended", key: "a1" });
+    await hub.idle();
+    const rows = await store.listens(0);
+    expect(rows.map((r) => [r.key, r.track, r.album, r.duration, r.seconds, r.outcome])).toEqual([["a1", 11, 1, 200, 9, "skipped"], ["a1", 12, 1, 180, 4, "ended"]]);
+  });
   it("012: a play's origin reaches its listen row; a play with none writes none", async () => {
     hub.track({ kind: "tick", key: "a1", position: 1, origin: "albums@012.1" });
     hub.track({ kind: "seen", key: "a1", fanId: 9, origin: "albums@012.1" });

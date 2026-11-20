@@ -38,6 +38,18 @@ data class TrackRef(
 object Origins {
     /** The server's nightly list: the For you screen here, Local in the extension. */
     const val FOR_YOU = "local@1"
+    const val FEED = "feed"
+    /** A press on an album's screen, or on the album behind the player. */
+    const val ALBUM = "album"
+    const val SEARCH = "search"
+    const val PLAYLIST = "playlist"
+    /** Android Auto's library. */
+    const val CAR = "car"
+    /** A band's or a label's page, as the web's "band". */
+    const val BAND = "band"
+    /** Owned. */
+    const val COLLECTION = "collection"
+    const val WISHLIST = "wishlist"
 }
 
 /** AC-22: the queue, its source, where it was. Ids and words only. */

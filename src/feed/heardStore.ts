@@ -10,6 +10,9 @@ import { SCHEDULER } from "../scheduler/config";
 const KEY_SHAPE = /^[at]\d{1,16}$/;
 const Schema = z.object({ writtenAt: z.number(), keys: z.record(z.string(), z.number()), from: z.optional(z.literal("sync")) });
 export type Heard = Record<string, number>;
+/** 2026-11-20: one track heard marks its album (011 AC-8), so a track card reads heard by its album's key too, wherever the album is known. */
+export const heardWithAlbum = (has: (key: string) => boolean, key: string, albumId?: number): boolean =>
+  has(key) || (key.startsWith("t") && albumId !== undefined && albumId > 0 && has(`a${albumId}`));
 const key = (fanId: number) => `heard:${fanId}`;
 const seededKey = (fanId: number) => `heard:seeded:${fanId}`;
 const validFan = (fanId: number) => Number.isInteger(fanId) && fanId > 0;

@@ -43,4 +43,11 @@ class ListRankingTest {
         assertEquals(listOf("a4"), keys(ListRanking.rank(items, ListSelection(albumsOnly = true, notOwned = true, unheardOnly = true), k)))
         assertEquals(ListCounts(albums = 3, purchasable = 3, notOwned = 3, unheard = 3), ListRanking.rank(items, ListSelection(), k).counts)
     }
+
+    /** The shared contract: a track whose album was heard reads heard. */
+    @Test fun aTrackOfAHeardAlbumReadsHeard() {
+        val k = Known(heard = setOf("a1"))
+        assertEquals(listOf("a3", "a4"), keys(ListRanking.rank(items, ListSelection(unheardOnly = true), k)))
+        assertEquals(2, ListRanking.rank(items, ListSelection(), k).counts.unheard)
+    }
 }

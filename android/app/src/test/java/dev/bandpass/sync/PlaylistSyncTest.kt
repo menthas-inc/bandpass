@@ -7,6 +7,7 @@ import dev.bandpass.data.Heard
 import dev.bandpass.data.Listen
 import dev.bandpass.data.Playlist
 import dev.bandpass.data.PlaylistTrack
+import dev.bandpass.data.QueuedAction
 import dev.bandpass.data.Playlists
 import dev.bandpass.play.TrackRef
 import java.io.File
@@ -61,6 +62,8 @@ class PlaylistSyncTest {
             plays += fresh
             return Answer.Ok(fresh.size.toLong())
         }
+        val actions = ArrayList<QueuedAction>(); var actionsDown = false
+        override suspend fun actions(token: String, rows: List<QueuedAction>): Answer<Long> { if (actionsDown) return Answer.Unreachable; actions += rows; return Answer.Ok(rows.size.toLong()) }
         fun deleted(id: String) = rows["$id/0"]?.list?.deleted == true
         fun name(id: String) = rows["$id/0"]?.list?.name
     }
@@ -83,7 +86,10 @@ class PlaylistSyncTest {
         private var ids = 0
         val lists = Playlists(db, clock = { now }, newId = { "$name${++ids}" })
         val store = Memory()
-        private val sync = HeardSync(server, store, NoHeard, lists, { db.play().listensSince(it) }) { now }
+        private val sync = HeardSync(server, store, NoHeard, lists, { db.play().listensSince(it) }, actions = object : ActionPort {
+            override suspend fun waiting() = db.play().actions()
+            override suspend fun sent(rows: List<QueuedAction>) = db.play().dropActions(rows)
+        }) { now }
         /** A sync a minute and a bit later, so the once-a-minute rule never stands in the way. */
         suspend fun sync(): Outcome { now += 61_000; return if (store.token == null) sync.connect(token) else sync.run(9) }
         suspend fun names() = lists.all().first().map { it.name }
@@ -188,6 +194,31 @@ class PlaylistSyncTest {
         a.sync(); assertEquals(setOf("t5", "t7"), s.plays.map { it.key }.toSet())
     }
 
+    /** After the update that added device, album and length, the whole log goes up once, so the server fills them on the plays it holds; then only what is new. */
+    @Test fun theWholeLogGoesUpOnceAfterTheUpdate() = runTest {
+        val s = FakeServer(); val a = Phone(s, "a")
+        a.store.connect(token, SyncState(9, listenAt = now - 1_000))                    // a phone synced before the update
+        a.db.play().listen(Listen("t5", now - 5 * 86_400_000L, 42, "ended")); a.db.play().listen(Listen("t6", now - 2_000, 7, "skipped"))
+        assertEquals(Outcome.Ok, a.sync())
+        assertEquals(setOf("t5", "t6"), s.plays.map { it.key }.toSet()); assertTrue(a.store.state!!.listensResent)
+        a.sync(); assertEquals(1, s.playCalls)
+    }
+
+    /** A heart on the phone goes to the server's action log, and is kept here until the server took it. */
+    @Test fun aWishlistAddGoesUpAndIsKeptUntilTheServerTookIt() = runTest {
+        val s = FakeServer(); val a = Phone(s, "a")
+        val at = now - 1_000
+        a.db.play().queueAction(QueuedAction("a10", "wishlist", at))
+        s.actionsDown = true
+        assertEquals(Outcome.Unreachable, a.sync())
+        assertEquals(1, a.db.play().actions().size)
+        s.actionsDown = false
+        assertEquals(Outcome.Ok, a.sync())
+        assertEquals(listOf(QueuedAction("a10", "wishlist", at)), s.actions)
+        assertEquals(0, a.db.play().actions().size)
+        assertEquals(Json.parseToJsonElement("""{"rows":[["a10","wishlist",5,"phone"]]}"""), Json.parseToJsonElement(Wire.actionsBody(listOf(QueuedAction("a10", "wishlist", 5)))))
+    }
+
     @Test fun aFailureInOnePartCostsNothingAlreadySaved() = runTest {
         val s = FakeServer(); val a = Phone(s, "a")
         a.lists.create("List", listOf(track(1))); a.db.play().listen(Listen("t5", now, 42, "ended"))
@@ -212,13 +243,17 @@ class PlaylistSyncTest {
         val wire = fx["playlists"]!!.jsonObject
         assertEquals(wire["body"], Json.parseToJsonElement(Wire.playlistsBody(0, lists, tracks)))
         assertEquals(PlaylistPage(4, lists, tracks, false), Wire.playlistPage(wire["answer"].toString()))
-        val plays = listOf(Listen("t5", 1_799_999_990_000L, 42, "ended"), Listen("t6", 1_799_999_995_000L, 7, "skipped"))
+        val plays = listOf(Listen("t5", 1_799_999_990_000L, 42, "ended", "feed", "a100", 215), Listen("t6", 1_799_999_995_000L, 7, "skipped"))
         assertEquals(fx["listens"]!!.jsonObject["body"], Json.parseToJsonElement(Wire.listensBody(plays)))
         // 021: a play with its list's code, as the server's own test takes it; a code the server would refuse keeps the play out of the body.
-        val fromList = Listen("t7", 1_799_999_996_000L, 30, "ended", dev.bandpass.play.Origins.FOR_YOU)
+        val fromList = Listen("t7", 1_799_999_996_000L, 30, "ended", dev.bandpass.play.Origins.FOR_YOU, "a101")
         assertEquals(fx["listensFromList"]!!.jsonObject["body"], Json.parseToJsonElement(Wire.listensBody(listOf(fromList))))
         assertTrue(Wire.sendable(fromList, 1_800_000_000_000L)); assertTrue(Wire.sendable(plays[0], 1_800_000_000_000L))
         for (bad in listOf("Not A Code", "local@", "x".repeat(17), "")) assertTrue(bad, !Wire.sendable(fromList.copy(origin = bad), 1_800_000_000_000L))
+        // The album and the length as the server takes them (server/state.mjs listensAdd).
+        for (bad in listOf("t5", "a", "a12345678901234567", "")) assertTrue(bad, !Wire.sendable(fromList.copy(album = bad), 1_800_000_000_000L))
+        for (bad in listOf(-1, 86_401)) assertTrue("$bad", !Wire.sendable(fromList.copy(duration = bad), 1_800_000_000_000L))
+        assertTrue(Wire.sendable(fromList.copy(duration = 0), 1_800_000_000_000L))
         assertTrue(lists.all(Wire::sendable) && tracks.all(Wire::sendable) && plays.all { Wire.sendable(it, now) })
     }
 

@@ -74,6 +74,17 @@ class SchemaTest {
             db.query("SELECT COUNT(*) FROM rec").use { c -> assertTrue(c.moveToFirst()); assertEquals(0, c.getInt(0)) }
             db.query("SELECT COUNT(*) FROM negative").use { c -> assertTrue(c.moveToFirst()); assertEquals(0, c.getInt(0)) }
         }
-        assertEquals(6, Db.VERSION)
+    }
+
+    /** The shared play contract: v6's plays come through with no album and no length, and the action queue starts empty. */
+    @Test fun v6PlaysSurviveIntoV7() {
+        helper.createDatabase("r", 6).use { it.execSQL("INSERT INTO listen (`key`, at, seconds, outcome, origin) VALUES ('t5', 9, 42, 'ended', 'local@1')") }
+        helper.runMigrationsAndValidate("r", 7, true).use { db ->
+            db.query("SELECT seconds, origin, album, duration FROM listen WHERE `key` = 't5'").use { c ->
+                assertTrue(c.moveToFirst()); assertEquals(42, c.getInt(0)); assertEquals("local@1", c.getString(1)); assertTrue(c.isNull(2)); assertTrue(c.isNull(3))
+            }
+            db.query("SELECT COUNT(*) FROM action_queue").use { c -> assertTrue(c.moveToFirst()); assertEquals(0, c.getInt(0)) }
+        }
+        assertEquals(7, Db.VERSION)
     }
 }

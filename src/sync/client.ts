@@ -25,6 +25,8 @@ export const SyncStateSchema = z.object({
   error: z.optional(z.union([z.literal("refused"), z.literal("other-account"), z.literal("unreachable")])),
   /** Slice D: the version of the Not for me list this device holds, and the newest play it has sent. */
   negSeq: z.optional(Count), listenAt: z.optional(Count),
+  /** 2026-11-20: the play row's version this device has sent its whole log at (below LISTEN_V, the next sync sends all of it once), and the newest wishlist or cart add sent. */
+  listenV: z.optional(Count), actionAt: z.optional(Count),
   /** The browser session a refusal happened in: quiet until the next one (AC-10). */
   refusedIn: z.optional(z.string().check(z.maxLength(80))),
 });
@@ -61,12 +63,24 @@ export function negativesBody(since: number | undefined, add: Hidden[], remove: 
 
 /** The list a play came from, as a short code ("feed", "albums@014"); anything else is not sent (AC-31). */
 export const ORIGIN = /^[a-z]{1,16}(@[0-9]{1,4}(\.[0-9]{1,3})?)?$/;
-export type Play = [key: string, atMs: number, seconds: number, outcome: "ended" | "skipped", origin: string | null];
-/** The listens request's body: rows of item key, time, seconds, ending and list. Sent, never fetched (AC-30). */
+/** The play row's version: 2 (2026-11-20) added the device, the album and the track's length. */
+export const LISTEN_V = 2;
+export type Play = [key: string, atMs: number, seconds: number, outcome: "ended" | "skipped", origin: string | null, device: "web", album: string | null, duration: number | null];
+const ALBUM_KEY = /^a\d{1,16}$/;
+const secondsOk = (n: unknown) => whole(n) && n >= 0 && n <= 86_400;
+/** The listens request's body: rows of item key, time, seconds, ending, list, device, album and length. Sent, never fetched (AC-30). */
 export function listensBody(rows: Play[]): string {
   if (rows.length > MAX_MARKS) throw new Error("too many plays");
-  for (const r of rows) if (r.length !== 5 || !MARK_KEY.test(r[0]) || !whole(r[1]) || r[1] <= 0 || !whole(r[2]) || r[2] < 0 || r[2] > 86_400 || (r[3] !== "ended" && r[3] !== "skipped") || !(r[4] === null || ORIGIN.test(r[4]))) throw new Error("play");
-  return JSON.stringify({ rows: rows.map(([k, at, s, o, from]) => [k, at, s, o, from]) });
+  for (const r of rows) if (r.length !== 8 || !MARK_KEY.test(r[0]) || !whole(r[1]) || r[1] <= 0 || !secondsOk(r[2]) || (r[3] !== "ended" && r[3] !== "skipped") || !(r[4] === null || ORIGIN.test(r[4]))
+    || r[5] !== "web" || !(r[6] === null || ALBUM_KEY.test(r[6])) || !(r[7] === null || secondsOk(r[7]))) throw new Error("play");
+  return JSON.stringify({ rows: rows.map((r) => [...r]) });
+}
+export type ActionRow = [key: string, kind: "wishlist" | "cart", atMs: number, device: "web"];
+/** The actions request's body: wishlist and cart adds by item key, time and device. Sent, never fetched. */
+export function actionsBody(rows: ActionRow[]): string {
+  if (rows.length > MAX_MARKS) throw new Error("too many actions");
+  for (const r of rows) if (r.length !== 4 || !MARK_KEY.test(r[0]) || (r[1] !== "wishlist" && r[1] !== "cart") || !whole(r[2]) || r[2] <= 0 || r[3] !== "web") throw new Error("action");
+  return JSON.stringify({ rows: rows.map((r) => [...r]) });
 }
 
 /** 020: a Like this seed on the wire: an album or a track by its id. */
@@ -110,6 +124,7 @@ export class SyncClient {
   heard(since: number, add: Mark[]): Promise<Answer<{ seq: number; add: Mark[]; more: boolean }>> { return this.call("/sync/heard", HeardSchema, heardBody(since, add)); }
   negatives(since: number | undefined, add: Hidden[], remove: Hidden[]): Promise<Answer<{ seq: number; set?: Hidden[] }>> { return this.call("/sync/negatives", NegSchema, negativesBody(since, add, remove)); }
   listens(rows: Play[]): Promise<Answer<{ stored: number }>> { return this.call("/sync/listens", StoredSchema, listensBody(rows)); }
+  actions(rows: ActionRow[]): Promise<Answer<{ stored: number }>> { return this.call("/sync/actions", StoredSchema, actionsBody(rows)); }
 }
 
 /** The options page's one line (AC-19). `waiting`: marks made on this device since the last push. */

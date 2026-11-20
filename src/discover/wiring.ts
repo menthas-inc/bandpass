@@ -29,6 +29,7 @@ import { startEnrichment, type CardTracks } from "../wishlist/enrichment";
 import { startCards, type CardView, type CartState } from "../wishlist/cards";
 import { createResultsIndex } from "./results";
 import { paletteFromColor, type Palette } from "../wishlist/palette";
+import { DISCOVER_ORIGIN } from "../recommend/metrics";
 
 export interface DiscoverHooks {
   alive?(): boolean;
@@ -231,7 +232,7 @@ export function startDiscover(doc: Document, settings: Pick<Settings, "enabled" 
       if (!startTrackId || startTrackId === c.trackId) { client.command({ command: view!.playing ? "pause" : "resume" }); return; }
       if (c.tracks.some((t) => t.trackId === startTrackId)) { client.command({ command: "playTrack", trackId: startTrackId }); return; }
     }
-    void client.play(card, cards(), { expand: true, startTrackId });
+    void client.play(card, cards(), { expand: true, startTrackId, origin: DISCOVER_ORIGIN });
   };
 
   // ---- views ----

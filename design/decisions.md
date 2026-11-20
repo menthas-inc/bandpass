@@ -13,6 +13,27 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-11-20 · A track of an album you have heard reads heard
+**Surface:** Host page (feed, recommendations, collection, wishlist and fan pages), Android (feed, For you)
+**Was:** Hearing one track marked it and its album heard, but a story for another track of that album still showed unheard: no headphones chip, kept by Unheard only, counted in the unheard count.
+**Is:** A track card whose album is heard shows the heard chip, leaves under Unheard only and drops out of the count, on both devices. Discover and the band page still read the card's own mark.
+**Why:** The person, 2026-11-20: hearing part of an album should keep its other tracks from coming back as new.
+**Design system impact:** none
+
+### 2026-11-20 · The phone player jumps by album
+**Surface:** Android (the open player)
+**Was:** Previous, play, Next spread evenly across the row, the skips drawn at 28 dp.
+**Is:** |<< and >>| at the row's ends (48 dp touch, 28 dp glyph, muted), Previous and Next drawn at 36 dp, spread evenly with play in the room between the album buttons (about 14 dp of air either side of play on the Pixel 9; a first cut set them flush against it, too close for the person). >>| goes to the first track of the next release in the queue; |<< to the start of the release before this one, as ↑ and ↓ step the run on the web. A track from an album counts as that album. The whole row is 308 dp, so it fits a 360 dp phone.
+**Why:** The person, 2026-11-19.
+**Design system impact:** Two icons added to the Tide set, `next-album.svg` and `previous-album.svg`, drawn as the skip glyphs with a second triangle.
+
+### 2026-11-20 · The phone player's cover turns over to its album's tracks
+**Surface:** Android (the open player)
+**Was:** The large cover was a picture only; the album's tracks were a page away (the title or album name opens it, and closes the player).
+**Is:** A tap on the cover turns it over (a 450 ms turn about its vertical axis; a cut with animations off) to the album's tracks on the card's own surface: the album's name over its year and buyer count ("2021 · 312 buyers", "1,000+ buyers" past the two pages read; "Couldn't open this album" when it cannot be read) with a switch at the top right (a new `cover` icon, a vinyl record: rim, one groove, label, hole; a first frame-with-a-disc read as Instagram's logo to the person), then number, title, time, the playing track marked and scrolled to, unplayable ones dimmed. A tap on a track plays it and rebuilds the queue as the album page's row does. The switch, or Back, turns it back; the controls outside the card work as ever and leave the tracks showing. While the playing track is on the list the tracks stay; once play leaves the album (Next into the rest of the feed, say) the card turns back to the new track's cover. The album is read on each turn only, through the same 30-day cache as the album page, so skipping with the cover up reads nothing.
+**Why:** The person, 2026-11-19. A first cut turned back on any tap outside the card, which ate a press on Next; the person asked for the switch instead.
+**Design system impact:** One icon added to the Tide set, `design/android/tide/icons/cover.svg`, in the set's 1.8 stroke.
+
 ### 2026-11-20 · Four small fixes: seen is heard, counts match what shows, the tab you chose stays chosen, separators on the phone
 **Surface:** Host page (the feed rail, the Like tab's address); Android (counts)
 **Was:** Mark all as seen hid stories on this browser only; "Unheard only 9" sat beside "10 stories" because a fan's activity row stays visible under the filter but was not in the switch's count (the same for every switch); leaving Like this for Feed kept `#bandpass-like=…` in the address, so a reload or Back opened Like this again; the phone wrote "117 of 1696", "1466 unheard", "1234 of 1466 stories", "1234 of 5,000".

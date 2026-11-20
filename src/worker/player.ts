@@ -10,6 +10,7 @@ import { markSeen } from "../feed/seenStore";
 import { markHeard } from "../feed/heardStore";
 import { getSettings, onSettingsChanged } from "../storage/settings";
 import { BP } from "@kit/theme";
+import type { TrackEvent } from "./recommend";
 
 export const PLAYER_KEY = "player";
 /** The volume, 0 to 1, its own key so it outlives the player record (2026-09-09). */
@@ -27,7 +28,7 @@ export interface PortLike {
   disconnect?(): void;
 }
 /** 009: what the player needs of the recommendations hub (src/worker/recommend.ts), by shape so the tests can stub it. */
-export interface RecommendLike { onFeed(port: { postMessage(m: unknown): void }, m: FeedToWorker): boolean; onOffscreen(m: OffscreenToWorker): boolean; onOffscreenReset?(): void; track(ev: { kind: "tick"; key: string; position: number; origin?: string } | { kind: "seen"; key: string; fanId?: number; origin?: string } | { kind: "ended"; key: string }): void; /** 011: the heard record's one-time seed from the listen log, for this fan. */ seedHeard?(fanId: number): void }
+export interface RecommendLike { onFeed(port: { postMessage(m: unknown): void }, m: FeedToWorker): boolean; onOffscreen(m: OffscreenToWorker): boolean; onOffscreenReset?(): void; track(ev: TrackEvent): void; /** 011: the heard record's one-time seed from the listen log, for this fan. */ seedHeard?(fanId: number): void }
 export interface WorkerDeps {
   ownId: string;
   ensureOffscreen(): Promise<void>;
@@ -227,7 +228,10 @@ export class PlayerWorker {
       case "tick": {
         if (!this.record) return;
         this.record.position = m.position; this.buffered = m.buffered; this.duration = m.duration || this.record.current?.duration || 0;
-        if (this.record.current) { const key = this.record.current.storyKey; const origin = this.originOf(key); this.recommend?.track({ kind: "tick", key, position: m.position, ...(origin ? { origin } : {}) }); }
+        if (this.record.current) {
+          const c = this.record.current; const origin = this.originOf(c.storyKey);
+          this.recommend?.track({ kind: "tick", key: c.storyKey, position: m.position, trackId: c.trackId, ...(c.albumId > 0 ? { albumId: c.albumId } : {}), ...(this.duration > 0 ? { duration: this.duration } : {}), ...(m.played !== undefined ? { played: m.played } : {}), ...(origin ? { origin } : {}) });
+        }
         this.broadcastFeeds({ type: "position", position: m.position, buffered: m.buffered, duration: this.duration });
         if (this.record.playing && this.now() - this.lastSave > SAVE_EVERY_MS) await this.save();
         return;
@@ -260,7 +264,7 @@ export class PlayerWorker {
         await markHeard(this.record.fanId, [c.storyKey, own, ...(c.albumId > 0 ? [`a${c.albumId}`] : [])], at).catch(() => undefined);
         this.recommend?.seedHeard?.(this.record.fanId);
         const origin = this.originOf(c.storyKey);
-        this.recommend?.track({ kind: "seen", key: c.storyKey, fanId: this.record.fanId, ...(origin ? { origin } : {}) });
+        this.recommend?.track({ kind: "seen", key: c.storyKey, fanId: this.record.fanId, trackId: c.trackId, ...(origin ? { origin } : {}) });
         return;
       }
       case "mediaKey": return this.command({ command: m.command } as PlayerCommand);

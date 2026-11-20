@@ -197,6 +197,28 @@ test("the listen log keeps every device's plays once each, and is never read bac
   assert.throws(() => s.listensAdd(2, Array.from({ length: 5_001 }, (_, i) => ["a1", i + 1, 1, "ended", null])), (e) => e.status === 400);
 });
 
+test("a play row carries its device, album and length; a resend fills what an older row lacked and adds no play", () => {
+  const s = fresh(() => 1_800_000_000_000); s.addFan("a", 1);
+  const read = () => s.db.prepare("select key, at, seconds, origin, device, album, duration from listen order by at").all().map((r) => ({ ...r }));
+  assert.deepEqual(s.listensAdd(1, [["t11", 5, 40, "skipped", null], ["t12", 6, 200, "ended", "feed", "phone", "a90", 201]]), { stored: 2 });
+  assert.deepEqual(s.listensAdd(1, [["t11", 5, 40, "skipped", "feed", "web", "a90", 180]]), { stored: 0 });   // the same play, now with its fields
+  assert.deepEqual(s.listensAdd(1, [["t12", 6, 200, "ended", null, "web", null, null]]), { stored: 0 });      // nothing known is overwritten
+  assert.deepEqual(read(), [
+    { key: "t11", at: 5, seconds: 40, origin: "feed", device: "web", album: "a90", duration: 180 },
+    { key: "t12", at: 6, seconds: 200, origin: "feed", device: "phone", album: "a90", duration: 201 }]);
+  for (const bad of [["t1", 7, 1, "ended", null, "tablet", null, null], ["t1", 7, 1, "ended", null, "web", "t5", null], ["t1", 7, 1, "ended", null, "web", null, -1], ["t1", 7, 1, "ended", null, "web", null], ["t1", 7, 1, "ended", null, null, null, null]])
+    assert.throws(() => s.listensAdd(1, [bad]), (e) => e.status === 400, JSON.stringify(bad));
+});
+
+test("wishlist and cart adds are kept once each, per device, and leave with the fan", () => {
+  const s = fresh(() => 1_800_000_000_000); s.addFan("a", 1);
+  assert.deepEqual(s.actionsAdd(1, [["a10", "wishlist", 5, "web"], ["t11", "cart", 6, "web"]]), { stored: 2 });
+  assert.deepEqual(s.actionsAdd(1, [["a10", "wishlist", 5, "web"], ["a10", "wishlist", 9, "phone"]]), { stored: 1 });
+  for (const bad of [[["x1", "cart", 5, "web"]], [["a1", "buy", 5, "web"]], [["a1", "cart", 0, "web"]], [["a1", "cart", 5, "tv"]], [["a1", "cart", 5]], "rows"])
+    assert.throws(() => s.actionsAdd(1, bad), (e) => e.status === 400, JSON.stringify(bad));
+  assert.equal(s.deleteFan(1).actions, 3);
+});
+
 const list = (id, o = {}) => ({ id, name: `List ${id}`, createdAt: 100, lastAddedAt: 100, rank: null, deleted: false, ...o });
 const track = (playlistId, trackId, o = {}) => ({ playlistId, trackId, bandId: 9, type: "t", tralbumId: trackId, title: `Song ${trackId}`, artist: "Artist", album: "Album", artId: 55, position: trackId, addedAt: 100, removed: false, ...o });
 
@@ -248,7 +270,7 @@ test("playlists: one fan's are never another's, and a bad body is refused whole"
 test("delete-fan removes the fan's hidden list, listens and playlists too", () => {
   const s = fresh(); s.addFan("a", 1);
   s.negativesSync(1, { add: [["item", "a10"]], remove: [] }); s.listensAdd(1, [["a10", 5, 1, "ended", null]]); s.playlistsSync(1, { since: 0, playlists: [list("p1")], tracks: [track("p1", 1)] });
-  assert.deepEqual(s.deleteFan(1), { heard: 0, negatives: 1, listens: 1, playlists: 1, tracks: 1 });
+  assert.deepEqual(s.deleteFan(1), { heard: 0, negatives: 1, listens: 1, actions: 0, playlists: 1, tracks: 1 });
 });
 
 test("the ceilings count what is kept, not what was removed, so removing makes room again", () => {

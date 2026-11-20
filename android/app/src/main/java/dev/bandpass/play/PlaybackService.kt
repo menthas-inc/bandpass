@@ -72,6 +72,8 @@ class PlaybackService : MediaLibraryService() {
     private var countedFor = -1L
     /** Seconds the current track has sounded: what its play is logged with (006 AC-30). */
     private var playedS = 0
+    /** The current track's length in whole seconds, read while it is current: at a transition the player has moved on. */
+    private var durationS: Int? = null
     private val playlists by lazy { Playlists(Bandpass.db(this)) }
     private val sources by lazy { LibrarySources(this) }
     private val library by lazy { Library(sources) }
@@ -101,6 +103,7 @@ class PlaybackService : MediaLibraryService() {
                 current.value = ref
                 heardFor = -1
                 playedS = 0
+                durationS = null
                 countedFor = -1
                 Playing.note.value = null
                 save(player)
@@ -151,13 +154,14 @@ class PlaybackService : MediaLibraryService() {
         session = MediaLibrarySession.Builder(this, player, Callback()).setSessionActivity(open).build()
         dev.bandpass.work.Backfill.start(this)
 
-        // Heard at three seconds of play, with its release (AC-25).
+        // Heard at three seconds sounded, with its release (AC-25): the same count the play is logged with, so a logged play has at least three.
         scope.launch {
             while (true) {
                 delay(1_000)
                 val ref = current.value ?: continue
+                if (player.duration != C.TIME_UNSET) durationS = (player.duration / 1000).toInt()
                 if (player.isPlaying) playedS++
-                if (player.isPlaying && heardFor != ref.trackId && PlayRules.heard(player.currentPosition)) {
+                if (player.isPlaying && heardFor != ref.trackId && PlayRules.heard(playedS * 1_000L)) {
                     heardFor = ref.trackId
                     val at = System.currentTimeMillis()
                     db.play().heard(PlayRules.heardKeys(ref).map { Heard(it, at) })
@@ -188,8 +192,8 @@ class PlaybackService : MediaLibraryService() {
      */
     private fun logListen(ended: Boolean) {
         val ref = current.value ?: return
-        val row = PlayRules.listen(ref, heardFor == ref.trackId, playedS, ended, System.currentTimeMillis()) ?: return
-        heardFor = -1; playedS = 0
+        val row = PlayRules.listen(ref, heardFor == ref.trackId, playedS, ended, System.currentTimeMillis(), durationS) ?: return
+        heardFor = -1; playedS = 0; durationS = null
         scope.launch {
             Bandpass.db(this@PlaybackService).play().run { listen(row); dropListens(row.at - LISTENS_KEPT_MS) }
             Bandpass.syncNow(this@PlaybackService)

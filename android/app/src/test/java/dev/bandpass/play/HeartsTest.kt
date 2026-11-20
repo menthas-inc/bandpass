@@ -56,6 +56,19 @@ class HeartsTest {
         assertEquals(1, sent)
     }
 
+    /** The shared contract: an add to the wishlist is queued for the server's action log; a removal and a failure are not. */
+    @Test fun anAddIsQueuedForTheServer() = runTest {
+        var ok = true
+        val call: Call = { if (ok) Got.Ok(Reply(0, 200, "application/json", body = """{"ok":true}""")) else Got.Fail(Failure.Network) }
+        val hearts = Hearts(db, fanId = { 1 })
+        hearts.toggle(call, item)
+        assertEquals(listOf("t5" to "wishlist"), db.play().actions().map { it.key to it.kind })
+        hearts.toggle(call, item)
+        assertEquals(1, db.play().actions().size)
+        ok = false; hearts.toggle(call, item.copy(key = "a6", type = "a", id = 6))
+        assertEquals(1, db.play().actions().size)
+    }
+
     @Test fun aFailureRevertsAndSaysSo() = runTest {
         val call: Call = { Got.Fail(Failure.Network) }
         val hearts = Hearts(db, fanId = { 1 })

@@ -140,7 +140,7 @@ class Library(private val sources: Sources) {
 
     private fun track(ref: TrackRef, parent: String?): MediaItem {
         val id = if (parent == null) ref.uri else Uri.parse(ref.uri).buildUpon().appendQueryParameter("in", parent).build().toString()
-        val base = PlaybackService.itemOf(ref)
+        val base = PlaybackService.itemOf(ref.copy(origin = Origins.CAR))
         return base.buildUpon().setMediaId(id).setUri(id)
             .setMediaMetadata(base.mediaMetadata.buildUpon().setExtras(Bundle(base.mediaMetadata.extras ?: Bundle.EMPTY)).setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC).build())
             .build()

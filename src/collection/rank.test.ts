@@ -40,11 +40,11 @@ describe("rankCollection (013 H4)", () => {
     expect(r).toMatchObject({ knownLists: 4 });
     expect(keys(rankCollection(items, ctx({ lists }), sel({ order: "following", reversed: true })))).toEqual(["a5", "a1", "a2", "t4", "a3"]);
   });
-  it("each filter's solo count; the filters combine as AND; Unheard reads the heard set", () => {
+  it("each filter's solo count; the filters combine as AND; Unheard reads the heard set, a track by its album too (2026-11-20)", () => {
     const lists = new Map([["a1", [7]], ["a2", [1]]]);
     const c = ctx({ owned: new Set(["a1"]), heard: new Set(["a2"]), lists });
     const r = rankCollection(items, c, sel());
-    expect(r.counts).toEqual({ notOwned: 4, purchasable: 4, albumsOnly: 4, unheard: 4, following: 4 });
+    expect(r.counts).toEqual({ notOwned: 4, purchasable: 4, albumsOnly: 4, unheard: 3, following: 4 });   // a2 and its track t4
     // following keeps a1 (a followed buyer) and the unknown a3, t4, a5; drops a2 (known, none followed)
     const both = rankCollection(items, c, sel({}, { notOwned: true, unheard: true, albumsOnly: true }));
     expect(keys(both)).toEqual(["a3", "a5"]);

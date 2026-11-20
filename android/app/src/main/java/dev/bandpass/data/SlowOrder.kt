@@ -1,5 +1,6 @@
 package dev.bandpass.data
 
+import dev.bandpass.bandcamp.Buyers
 import dev.bandpass.bandcamp.Call
 import dev.bandpass.bandcamp.Collectors
 import dev.bandpass.bandcamp.Failure
@@ -27,6 +28,18 @@ object SlowOrder {
     /** Buyer lists to rank by: a row left by a 404 or a changed answer is not asked again, and is not a count of zero. */
     fun known(rows: List<BuyersRow>): Map<String, List<Long>> =
         rows.filter { it.complete || it.fanIds.isNotEmpty() }.associate { b -> b.key to b.fanIds.split(',').mapNotNull(String::toLongOrNull) }
+
+    /** One item's buyers for the cover's back: the held list, else one read kept as [read] keeps them; null where none can be had. */
+    suspend fun buyersOf(call: Call, db: Db, type: String, id: Long, clock: () -> Long = System::currentTimeMillis): Buyers? {
+        val key = "$type$id"
+        db.cache().buyers(listOf(key)).firstOrNull()?.let { b ->
+            return if (b.complete || b.fanIds.isNotEmpty()) Buyers(b.fanIds.split(',').mapNotNull(String::toLongOrNull), b.complete) else null
+        }
+        return when (val r = Collectors.fetch(call, type, id)) {
+            is Got.Ok -> r.value.also { db.cache().putBuyers(BuyersRow(key, it.fanIds.joinToString(","), it.complete, clock())) }
+            is Got.Fail -> null
+        }
+    }
 
     suspend fun read(call: Call, db: Db, missing: List<Rankable>, clock: () -> Long = System::currentTimeMillis, progress: (read: Int) -> Unit): SlowRead {
         val batch = missing.take(PER_PRESS)
