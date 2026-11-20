@@ -78,16 +78,32 @@ Cutoff 2026-05-01 (2,591 cases), R@100: 60-day popularity about 1.98% at every s
 | newest 100 a fan | **3.50%** |
 | active fans only | 2.82% |
 
-- The walk passes popularity only from about 26,000 fans, and still gains in the last doubling (+0.25).
-- Newest 100 a fan beats the full graph by +0.78, as under RH.
-- Active fans only: +0.10 under TC against -0.56 under RH. Unsettled; no crawl choice turns on it.
-- Cutoffs 2026-07-01 and 2026-09-01 and the intervals: still running when this was written.
+All three cutoffs (2026-05-01, 07-01, 09-01; 7,309 cases), RP3\* minus 60-day popularity, pooled (fan counts are the
+May graph's; the other two are within 3%):
+
+| Fans | RP3\* minus pop60 |
+|---|---|
+| 4,364 | +0.03 |
+| 7,421 | +0.09 |
+| 13,432 | +0.17 |
+| 25,639 | +0.28 |
+| 49,960 | +0.51 |
+| 98,776 | +0.61 |
+| 195,927 | +0.67 |
+
+- Per doubling over all: +0.13 [+0.08, +0.17] (round 3: +0.33 between 3,300 and 39,000). Over the upper three
+  fractions +0.08 [-0.01, +0.17]; the last doubling +0.06 [-0.09, +0.21]. K10 (the TC slope fails if its upper bound is
+  below +0.1) does not fire, but forward in time new fans now buy little.
+- Newest 100 a fan minus the full graph: **+0.69 [+0.51, +0.88]**, the same direction as RH.
+- Active fans only minus the full graph: +0.07 [+0.01, +0.13], against -0.56 under RH. The protocols disagree; no
+  crawl choice turns on it.
 
 ## What follows for the crawl (applied 2026-11-20, docs/tech/decisions.md)
 
 - Depth to 0: older purchases lower the walk under both protocols, and they cost 40% of the calls.
 - Refresh first, by expected new purchases (`REFRESH_MIN` 4), not after the frontier.
 - One ring-1 arm: ring 1 is used up.
-- New fans keep a place behind refresh: they still add under TC, with RH flattening above 100,000.
+- New fans keep a place behind refresh, a small one: RH flattens above 100,000 fans and TC adds +0.06 [-0.09, +0.21]
+  for the last doubling. A new frontier source (buyer lists) is not worth building for ranking alone.
 - For the rankers, not the crawl: a training graph cut to each fan's newest 100 purchases scored better under both
   protocols. Worth a test in the nightly before trusting it.
