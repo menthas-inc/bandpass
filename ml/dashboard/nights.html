@@ -128,8 +128,9 @@ function lines(points, { a, b, fmt: raw = n }) {
 // The server starts a night at the first minute at or after 09:00 UTC, once a UTC day (server/nightly.mjs, hourUtc), and
 // trains the ranker on Sundays (ml/service/nightly-server.sh). A full night runs these steps; a run by hand may run fewer.
 const HOUR_UTC = 9, DAY_MS = 86_400_000, FULL = ["build", "predict", "scenes", "like"];
-function nextNight(jobs, now = Date.now()) {
+function nextNight(jobs, run, now = Date.now()) {
   const nights = jobs.filter((j) => j.name === "nightly"), running = nights.find((j) => j.outcome == null);
+  if (run && !run.abandoned) return { v: "Running", s: run.current ? `on ${run.current.step} for ${dur((now - run.current.since) / 1000)}` : `started ${ago(run.started_at)}` };
   if (running) return { v: "Running", s: `started ${ago(running.startedAt)}` };
   const d = new Date(now); let at = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), HOUR_UTC);
   if (nights.some((j) => Math.floor(j.startedAt / DAY_MS) === Math.floor(now / DAY_MS))) at += DAY_MS;      // today's has run
@@ -141,23 +142,36 @@ const covers = (steps) => { const ran = steps.map((s) => s.name), missing = FULL
 const chart = (title, note, body, table) => $("div", { class: "chart" }, $("h3", { text: title }), $("div", { class: "note", text: note }), body, table);
 const histRows = (h, unit) => h.edges.map((e, i) => ({ k: i === h.edges.length - 1 ? `${n(e)}+` : `${n(e)}`, v: h.counts[i], label: i === h.edges.length - 1 ? `${n(e)} or more ${unit}` : `${n(e)} to ${n(h.edges[i + 1] - 1)} ${unit}` }));
 
-function draw({ latest, history = [], jobs = [] }) {
+/** A night under way, or one that stopped without its report (GET /night `running`): what it has done and what it is on. */
+function runningBlock(run) {
+  const now = Date.now(), t = $("table", { class: "steps" });
+  t.append($("tr", {}, ...["Step", "Time", "Peak memory", "Ended"].map((h) => $("th", { text: h }))));
+  for (const s of run.steps) t.append($("tr", s.code ? { class: "failed" } : {}, $("td", { text: s.name }), $("td", { text: dur(s.seconds) }), $("td", { text: s.peak_mb ? size(s.peak_mb) : "–" }), $("td", { text: s.code ? `✕ failed, exit ${s.code}` : "ok" })));
+  if (run.current && !run.abandoned) t.append($("tr", {}, $("td", { text: run.current.step }), $("td", { text: `${dur((now - run.current.since) / 1000)} so far` }), $("td", { text: "–" }), $("td", { text: "running" })));
+  const last = run.steps.at(-1)?.name;
+  const note = run.abandoned ? `Started ${day(run.started_at)} and stopped without its report${last ? `, after ${last}` : ""}: a deploy or the memory cap ends a night before it can write one. Yesterday's files are still served.`
+    : `Started ${ago(run.started_at)} (${day(run.started_at)}). A whole night runs build, predict, scenes and like${run.current ? `; it is on ${run.current.step}` : ""}.`;
+  return $("div", { class: "block" }, $("h2", { text: run.abandoned ? "The last night did not finish" : "Running now" }), $("div", { class: "note", text: note }), t);
+}
+
+function draw({ latest, running = null, history = [], jobs = [] }) {
   const main = document.getElementById("main"); main.replaceChildren();
-  if (!latest) { main.append($("p", { class: "state", text: "No night has reported yet. The report is written at the end of the next one." })); return; }
+  if (!latest) { if (running) main.append(runningBlock(running)); else main.append($("p", { class: "state", text: "No night has reported yet. The report is written at the end of the next one." })); return; }
   const L = latest, ok = L.outcome === "ok", acc = L.accuracy || {}, rel = L.release || {}, ar = L.archive || {}, li = L.lists || {}, sz = L.sizes || {};
   document.getElementById("when").textContent = `last report ${ago(L.finished_at)}`;
   const peak = Math.max(0, ...(L.steps || []).map((s) => s.peak_mb || 0));
   // A report covers the steps that ran: a run by hand of one step is not a night, and its minutes are not a night's.
-  const cov = covers(L.steps || []), part = ok && cov.partial, next = nextNight(jobs);
+  const cov = covers(L.steps || []), part = ok && cov.partial, next = nextNight(jobs, running);
   const tile = (k, v, s, bad) => $("div", { class: bad ? "tile bad" : "tile" }, $("div", { class: "k", text: k }), $("div", { class: "v", text: v }), $("div", { class: "s", text: s || "" }));
   main.append($("div", { class: "tiles" },
     tile(part ? "Last report" : "Last night", !ok ? "Failed" : part ? "Partial run" : "Finished", !ok ? `at ${L.failed_step} · ${day(L.finished_at)}` : part ? `${day(L.finished_at)} · only ${cov.ran}, not a whole night` : `${day(L.finished_at)} · ${dur(L.seconds)}`, !ok),
-    tile("Next night", next.v, next.s),
+    running?.abandoned ? tile("Since then", "Did not finish", `started ${day(running.started_at)}`, true) : tile(running ? "Now" : "Next night", next.v, next.s),
     tile(part ? `Took, for ${cov.ran} alone` : "Took", dur(L.seconds), peak ? `peak memory ${size(peak)}` : ""),
     tile("Recall at 100", acc.recall100?.model != null ? `${acc.recall100.model.toFixed(1)} %` : "–", acc.recall100?.blend != null ? `the blend it replaced: ${acc.recall100.blend.toFixed(1)} % · serving the ${acc.serve || "?"}` : ""),
     tile("Answers in the archive", n(ar.answers), rel.release ? `release ${rel.release} · ${n(rel.fans)} fans · ${n(rel.purchases)} purchases` : ""),
     tile("Lists written", n(li.fans), li.items ? `${n(li.items)} albums · ${n(li.with_words)} with titles · ${n(li.new)} new` : "")));
 
+  if (running) main.append(runningBlock(running));
   // The steps of the last night.
   const steps = L.steps || [], longest = Math.max(1, ...steps.map((s) => s.seconds));
   const st = $("table", { class: "steps" }); st.append($("tr", {}, ...["Step", "", "Time", "Peak memory", "Ended"].map((h) => $("th", { text: h }))));

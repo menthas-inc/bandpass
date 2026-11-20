@@ -312,7 +312,7 @@ test("a playlist's name, its tracks' titles and what was played never reach a lo
 
 test("GET /night gives the operator the last night's report and a line a night before it; nobody else, and nothing when there is none", async (t) => {
   const dir = lists(t); const { call, state, lines } = await serve(t, { dataDir: dir }); const fan = state.addFan("a", 42);
-  assert.deepEqual(await (await call("GET", "/night")).json(), { latest: null, history: [] });
+  assert.deepEqual(await (await call("GET", "/night")).json(), { latest: null, running: null, history: [] });
   fs.mkdirSync(path.join(dir, "night"));
   fs.writeFileSync(path.join(dir, "night", "latest.json"), JSON.stringify({ v: 1, outcome: "ok", seconds: 3461, steps: [{ name: "build", seconds: 700, code: 0 }] }));
   fs.writeFileSync(path.join(dir, "night", "history.jsonl"), Array.from({ length: 70 }, (_, i) => JSON.stringify({ finished_at: i, outcome: "ok" })).join("\n") + "\nnot json\n");
@@ -323,6 +323,25 @@ test("GET /night gives the operator the last night's report and a line a night b
   assert.equal((await call("GET", "/night", undefined, fan)).status, 401);                        // a fan's token is not the operator's key
   assert.equal((await call("GET", "/night", undefined, null)).status, 401);
   assert.ok(lines.some((l) => /^GET \/night 200 /.test(l)));
+});
+
+test("GET /night says a night is running, with the steps it has done and the one it is on; one that stopped without a report says so (2026-11-20)", async (t) => {
+  const dir = lists(t); const { call } = await serve(t, { dataDir: dir }); const n = path.join(dir, "night"); fs.mkdirSync(n);
+  const now = Date.now();
+  fs.writeFileSync(path.join(n, "latest.json"), JSON.stringify({ v: 1, outcome: "ok", started_at: now - 86_400_000, steps: [] }));
+  fs.writeFileSync(path.join(n, "steps.jsonl"), [{ started_at: now - 600_000 }, { name: "build", seconds: 500, code: 0 }].map((r) => JSON.stringify(r)).join("\n") + "\n");
+  fs.writeFileSync(path.join(n, "current.json"), JSON.stringify({ step: "predict", since: now - 100_000 }));
+  let body = await (await call("GET", "/night")).json();
+  assert.deepEqual(body.running, { started_at: now - 600_000, steps: [{ name: "build", seconds: 500, code: 0 }], current: { step: "predict", since: now - 100_000 } });
+  // Seven hours on (past the scheduler's six-hour limit) with no report: it stopped, a deploy or the memory cap.
+  fs.writeFileSync(path.join(n, "steps.jsonl"), JSON.stringify({ started_at: now - 7 * 3_600_000 }) + "\n");
+  body = await (await call("GET", "/night")).json();
+  assert.equal(body.running.abandoned, true);
+  // The report written after it: nothing is running.
+  fs.writeFileSync(path.join(n, "latest.json"), JSON.stringify({ v: 1, outcome: "ok", started_at: now - 7 * 3_600_000, steps: [] }));
+  fs.rmSync(path.join(n, "current.json"));
+  body = await (await call("GET", "/night")).json();
+  assert.equal(body.running, null);
 });
 
 // ---- slice E: the release download (AC-35) ----

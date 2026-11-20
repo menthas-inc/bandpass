@@ -30,11 +30,14 @@ def test() -> None:
     world()
     nr.start()
     assert nr.run("build", [sys.executable, "-c", "x = bytearray(30_000_000)"]) == 0
+    seen = os.path.join(DATA, "seen-current.json")       # the step the night says it is on, as read from inside the step
+    assert nr.run("scan", [sys.executable, "-c", "import shutil, sys; shutil.copy(sys.argv[1], sys.argv[2])", nr.CURRENT, seen]) == 0
+    assert json.load(open(seen))["step"] == "scan" and not os.path.exists(nr.CURRENT), "the step is marked while it runs and unmarked after"
     assert nr.run("predict", [sys.executable, "-c", "import sys; sys.exit(3)"]) == 3        # the step's own code comes back
     nr.finish()
     s = json.load(open(nr.LATEST))
     assert s["outcome"] == "failed" and s["failed_step"] == "predict", s
-    assert [x["name"] for x in s["steps"]] == ["build", "predict"] and s["steps"][0]["code"] == 0 and s["steps"][0]["seconds"] >= 0
+    assert [x["name"] for x in s["steps"]] == ["build", "scan", "predict"] and s["steps"][0]["code"] == 0 and s["steps"][0]["seconds"] >= 0
     assert s["steps"][0].get("peak_mb", 0) >= 20, s["steps"]                                # the build's 30 MB showed
     assert s["archive"]["answers"] == 5 and s["archive"]["max_response_id"] == 5
     assert sum(d["n"] for d in s["archive"]["answers_per_day"]) == 5

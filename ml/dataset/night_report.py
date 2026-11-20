@@ -13,7 +13,7 @@ import glob, json, os, resource, sqlite3, subprocess, sys, time
 
 DATA = os.environ.get("BANDPASS_DATA") or os.environ.get("DATA_DIR") or "/data"
 NIGHT = os.path.join(DATA, "night")
-STEPS, LATEST, HISTORY = (os.path.join(NIGHT, n) for n in ("steps.jsonl", "latest.json", "history.jsonl"))
+STEPS, LATEST, HISTORY, CURRENT = (os.path.join(NIGHT, n) for n in ("steps.jsonl", "latest.json", "history.jsonl", "current.json"))
 KEEP = 200          # nights of history
 DAY = 86_400_000
 
@@ -27,7 +27,14 @@ def start() -> None:
 def run(name: str, cmd: list) -> int:
     os.makedirs(NIGHT, exist_ok=True)
     t0 = time.time(); before = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
-    code = subprocess.call(cmd)
+    # The step it is on, for the operator's page while the night runs (GET /night, 2026-11-20); unmarked when it ends.
+    with open(CURRENT + ".tmp", "w") as f:
+        json.dump({"step": name[:40], "since": int(t0 * 1000)}, f)
+    os.replace(CURRENT + ".tmp", CURRENT)
+    try: code = subprocess.call(cmd)
+    finally:
+        try: os.remove(CURRENT)
+        except OSError: pass
     peak = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
     # ru_maxrss is the largest child so far, in kilobytes on Linux: a step that set no new high is reported as unknown.
     row = {"name": name[:40], "seconds": round(time.time() - t0, 1), "code": code, **({"peak_mb": round(peak / 1024)} if peak > before else {})}

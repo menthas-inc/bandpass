@@ -13,6 +13,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-11-20 · The nights page shows a night while it runs
+**Surface:** The operator's nights page (ml/dashboard/nights.html, not shipped)
+**Was:** A night in progress did not show: the page read the last finished report, and the scheduler's record leaves out a night started by hand.
+**Is:** While a night runs the "Next night" tile reads "Now · Running · on predict for 4 min" and a "Running now" block lists the steps done (time, peak memory) and the one it is on. A night that started over six hours ago and left no report reads "Did not finish" with the last step it finished.
+**Why:** The person, 2026-11-20: a manual night was running and the page showed no running job.
+**Design system impact:** none.
+
 ### 2026-11-19 (late night) · A link shared too soon says so
 **Surface:** Android (a link shared to Bandpass from another app)
 **Was:** A second link shared within half a minute of the first was dropped without a word: the screen stayed on the last list.

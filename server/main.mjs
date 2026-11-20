@@ -54,10 +54,21 @@ async function fanFile({ dataDir }, kind, fanId, req) {
  * The night's own report (ml/dataset/night_report.py), for the operator's dashboard: the last night whole and a line a
  * night for the sixty before it. Times, sizes, counts and distributions; no fan, no title (the report's own test).
  */
+const NIGHT_LIMIT_MS = 6 * 3_600_000;   // server/nightly.mjs LIMIT_MS
 async function nightReport({ dataDir }) {
   const read = async (name) => { try { return await fs.promises.readFile(path.join(dataDir ?? "", "night", name), "utf8"); } catch { return ""; } };
   const parse = (t) => { try { return JSON.parse(t); } catch { return null; } };
-  return { latest: parse(await read("latest.json")), history: (await read("history.jsonl")).split("\n").map(parse).filter(Boolean).slice(-60) };
+  const latest = parse(await read("latest.json"));
+  // A night that started after the last report is running (2026-11-20: the page showed nothing while one ran), or, past the
+  // scheduler's six-hour limit, stopped without writing one: a deploy or the memory cap kills it before its own trap can.
+  const rows = (await read("steps.jsonl")).split("\n").map(parse).filter(Boolean);
+  const started = rows.find((r) => typeof r.started_at === "number")?.started_at;
+  const running = started && started > (latest?.started_at ?? 0) ? {
+    started_at: started, steps: rows.filter((r) => typeof r.name === "string"),
+    ...((c) => (c ? { current: c } : {}))(parse(await read("current.json"))),
+    ...(Date.now() - started > NIGHT_LIMIT_MS ? { abandoned: true } : {}),
+  } : null;
+  return { latest, running, history: (await read("history.jsonl")).split("\n").map(parse).filter(Boolean).slice(-60) };
 }
 /**
  * The newest dataset release whole (`<data>/dataset/vN`, the highest N whose manifest is written), as one tar stream: what
