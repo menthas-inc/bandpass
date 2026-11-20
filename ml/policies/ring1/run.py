@@ -128,16 +128,25 @@ def ring1_of(st: dict) -> Counter:
 
 
 def new_own(st: dict, own: set):
-    """The person's items as their newest export has them; ring 1 again from the held lists when they changed."""
+    """The person's items as their newest export has them, with what their own pages added since (the export is made by
+    hand; the pages arrive daily); ring 1 again from the held lists when they changed."""
+    own = own | st.get("mine", set())
     if own != st["own"]:
         st["own"] = own; st["ring1"] = ring1_of(st)
 
 
 def own_keys() -> set:
     """The person's owned and wishlisted keys, from their newest export."""
+    return own_of(export())
+
+
+def export():
     sys.path.insert(0, "/work")
     from lib.bpdata import load_export
-    x = load_export()
+    return load_export()
+
+
+def own_of(x) -> set:
     return set(x.owned.key) | set(x.wished)
 
 
@@ -161,6 +170,15 @@ def ingest(st: dict, a: dict) -> bool:
     state; in id order. False when it was a page or a list whose body is gone or unreadable: nothing was learned from it."""
     st["last_id"] = a["id"]
     body, prm = a.get("body"), a["params"]
+    # The person's own collection and wishlist pages (the crawl reads them daily, spec 006 AC-21) add to their items as they
+    # land, so ring 1 follows what they bought or wishlisted since their last export (the person, 2026-11-20).
+    if a.get("outcome") == "ok" and a["endpoint"] in ("collection_items", "wishlist_items") and isinstance(body, dict) and st.get("person") and str(prm.get("fan_id")) == str(st["person"]):
+        keys = {f"{it.get('tralbum_type')}{it.get('tralbum_id')}" for it in body.get("items") or [] if it.get("tralbum_id")}
+        st.setdefault("mine", set()).update(keys)
+        for k in keys - st["own"]:
+            st["own"].add(k)
+            for f in st["members"].get(k, ()):
+                st["ring1"][f] += 1
     if a.get("outcome") != "ok" or a["endpoint"] not in ("collection_items", "collectors"):
         return True
     if not isinstance(body, dict):
@@ -256,6 +274,8 @@ def main(dry: bool):
         st = bootstrap(snap, st)
         if not dry:
             save()
+    if not st.get("person"):                   # a state from before 2026-11-20: whose own pages add to their items
+        x = export(); st["person"] = x.fan_id; new_own(st, own_of(x))
     while not os.path.exists(os.path.join(STATE, "STOP")):
         try:
             lv = LEVERS | (api("/api/policy") or {})
@@ -282,7 +302,8 @@ def main(dry: bool):
         if st["day"] != day:
             if not dry and os.path.exists(sp):
                 shutil.copyfile(sp, os.path.join(STATE, "state.prev.pkl"))   # nothing else holds what the planner has learned
-            new_own(st, own_keys())
+            x = export(); st["person"] = x.fan_id
+            new_own(st, own_of(x))
             st.update(day=day, today=0)
         room = max(0, min(lv["queue"] - waiting, DAILY - st["today"]))
         free_gb = shutil.disk_usage("/work/data").free / 2 ** 30
@@ -383,6 +404,15 @@ def selfcheck():
         assert not ingest(st3, {"id": 12, "endpoint": "collectors", "params": {"tralbum_type": "a", "tralbum_id": 9}, "outcome": "ok", "body": None}) and st3["last_id"] == 12   # a body gone: nothing learned, and said
         st3["own"] = set(); new_own(st3, {"a2"})
         assert st3["ring1"] == Counter({6: 1, 7: 1, 8: 1}), st3["ring1"]      # the person's items changed: ring 1 from the held lists
+        # The person, 2026-11-20: the person's own collection and wishlist pages (read daily as a listed fan) add to their items
+        # as they land, so ring 1 follows what they bought or wishlisted since their last export; the daily export keeps them.
+        st3["person"] = 77
+        ingest(st3, {"id": 13, "endpoint": "wishlist_items", "params": {"fan_id": 77}, "outcome": "ok", "body": {"items": [{"tralbum_type": "a", "tralbum_id": 3}]}})
+        assert "a3" in st3["own"] and st3["ring1"] == Counter({6: 1, 7: 2, 8: 2}), st3["ring1"]       # list a3 names 7 and 8
+        ingest(st3, {"id": 14, "endpoint": "wishlist_items", "params": {"fan_id": 78}, "outcome": "ok", "body": {"items": [{"tralbum_type": "a", "tralbum_id": 1}]}})
+        assert "a1" not in st3["own"], st3["own"]                                   # another fan's wishlist is not the person's
+        new_own(st3, {"a2"})                                                        # the next day's export, older than the page
+        assert st3["own"] == {"a2", "a3"} and st3["ring1"] == ring1_of(st3), st3["own"]
         con = sqlite3.connect(os.path.join(d, "s.db")); con.execute("update responses set body = '' where id = 3"); con.commit(); con.close()
         try:
             bootstrap(os.path.join(d, "s.db"), None, own=own); raise AssertionError("a snapshot without bodies was scanned")
