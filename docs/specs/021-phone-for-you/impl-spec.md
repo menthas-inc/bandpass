@@ -210,8 +210,8 @@ None added. `INTERNET` is held; `POST_NOTIFICATIONS` is already asked for by `st
 
 ## Not verified
 
-- The size of the words part on the full archive, and what the re-parse and the join add to a night on the server (AC-17). The Mac's four minutes for a full parse is not the server's.
-- The share of a list's albums the pages can name. Release answers name 2 of 200 (measured); the pages' share is not measured.
+- ~~The size of the words part on the full archive, and what the re-parse and the join add to a night~~ Measured 2026-11-20: 1.3 GB; the one-time re-parse about 12 minutes of the night of 2026-11-19; predict with the join 6.1 min, peak 9.1 GB (S4).
+- ~~The share of a list's albums the pages can name~~ Measured 2026-11-20: 200 of the person's 200 (196 the night before); release answers alone name 2.
 - That `featured_track` on a collection item is the album's featured track id for every item kind (the references list the key; no value was checked against a release's own `featured_track_id`).
 - `SwipeToDismissBox` beside predictive back on the Pixel 9: the edge strip, a swipe begun on the heart or the play, a swipe against a vertical scroll. S2 runs them.
 - Whether Material's dismiss threshold can be set to half the row in the version pinned.

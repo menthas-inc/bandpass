@@ -197,15 +197,27 @@ All JSON over HTTPS. The server sends no CORS headers at all: the extension's wo
 
 Railway Pro is $20 a month and includes $20 of usage (RAM $10 per GB-month, CPU $20 per vCPU-month, volume $0.15 per GB-month, egress $0.05 per GB; read 2026-11-17).
 
-| | Estimate a month |
+**Measured, 2026-11-20** (AC-26): a whole night started by hand at 00:06 UTC over 453,625 answers (release v5: 27.0 M purchases, 211,554 fans, 1.39 M albums), no training, finished in **49 minutes**. Each step's time and its largest process, from the night's own report (`GET /night`):
+
+| Step | Time | Peak memory |
+| --- | --- | --- |
+| build (the release) | 18.9 min | 13.6 GB |
+| predict (one list, words for all 200 albums) | 6.1 min | 9.1 GB |
+| scenes | 19.8 min | 6.5 GB |
+| like (the Like this index, 1.78 M releases) | 4.0 min | 7.2 GB |
+
+On the volume after it: archive 6.2 GB, dataset 6.0 GB (parts 3.2 GB, of which words 1.3 GB), Like index 1.3 GB, 34 GB free of 50.
+
+| | A month, upper bound |
 | --- | --- |
 | The process idle (about 150 MB) | $1.50 |
-| Volume, 20 GB, plus incremental backups | $3.50 |
-| Nightly build and predict (16 min, up to 16 GB, 8 vCPU) | $3.50 |
-| Weekly training (1 h 49 min, up to 16 GB, 8 vCPU) | $3.50 |
-| **Usage** | **about $12, inside the included $20** |
+| Volume, 50 GB by size (about 14 GB used), plus incremental backups | $9.00 |
+| Nightly, 49 min: memory at each step's peak for its whole time (about 470 GB-minutes a night) | $3.30 |
+| Nightly, 49 min at 8 vCPU | $5.40 |
+| Weekly training (not yet measured on the server: 1 h 49 min on the Mac, up to 16 GB, 8 vCPU) | $3.50 |
+| **Usage** | **about $23, at the included $20** |
 
-These are upper bounds from the Mac's Docker caps, not measurements: only the dataset build's peak is known (4.1 GB). AC-26 replaces this table with one measured night. Whether a volume is billed by size or by use was not confirmed; the table assumes by size.
+Upper bounds still: memory is charged by use, and a step sits at its peak for only part of its time; the vCPU line assumes all eight busy. Whether the volume is billed by size or by use, and whether the file cache a night leaves is billed as memory afterwards, are not confirmed. Built-in risk: the build's 13.6 GB is 85 % of the service's 16 GB, and it grows with the archive. The spending limit stands (alert $35, hard limit $60).
 
 ## Reuse and skips
 
