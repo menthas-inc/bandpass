@@ -195,6 +195,16 @@ internal object Shared {
     }
     /** Whether a shared link may be looked up now: one a half minute. */
     fun due(now: Long = System.currentTimeMillis()): Boolean = (now - lastAt >= GAP_MS).also { if (it) lastAt = now }
+    /** What a share is answered with, in this order; null when its link is to be looked up now. A share is never dropped
+        without a word (S6 live pass 2026-11-19). The half minute is counted only for a link that would be looked up. */
+    fun answer(lapsed: Boolean, connected: Boolean, isLink: Boolean, now: Long = System.currentTimeMillis()): String? = when {
+        lapsed -> Like.LOGGED_OUT
+        !connected -> Like.NOT_CONNECTED
+        !isLink -> Like.NOT_A_LINK
+        // Another app sharing again and again would spend the person's Bandcamp calls: one shared link a half minute (security review).
+        !due(now) -> Like.SHARED_SOON
+        else -> null
+    }
 }
 
 /**
@@ -509,14 +519,8 @@ private fun App() {
             if (text == null) return@collect
             Shared.text.value = null
             val link = Search.shared(text)
-            when {
-                Session.current.value == Session.State.Lapsed -> scope.launch { snackbar.brief(Like.LOGGED_OUT) }
-                settings.sync.first() == null -> scope.launch { snackbar.brief(Like.NOT_CONNECTED) }
-                link == null -> scope.launch { snackbar.brief(Like.NOT_A_LINK) }
-                // Another app sharing again and again would spend the person's Bandcamp calls: one shared link a half minute (security review).
-                !Shared.due() -> Unit
-                else -> likeLink(link)
-            }
+            val said = Shared.answer(lapsed = Session.current.value == Session.State.Lapsed, connected = settings.sync.first() != null, isLink = link != null)
+            if (said != null) scope.launch { snackbar.brief(said) } else likeLink(link!!)
         }
     }
 

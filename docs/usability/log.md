@@ -20,6 +20,17 @@ Newest first. One block per `/usability-test` run.
 - 003 background row (2026-09-08): the queue's job row in the rail while a long Rebuild's buyer lists come in; whether the label and the 2 px progress read at a glance and stay quiet when idle.
 - 004 S8 (play from the sidebar, 2026-09-08): the person's own pass (the driver's pass is in run 1's follow-up below).
 
+## 2026-11-19 · 020 S6 Like this on the phone, and the evening's fixes re-checked (lead: the Pixel over wireless adb, Claude in Chrome)
+
+The release build with slice B (63430f5) installed with `adb install -r` over the daily app at 19:09; the app opened on its data (1,466 unheard, For you 127 of 193). The phone was held in landscape.
+
+- **From the player — pass.** Play the feed, open the player, ••• offers "Like this" (one item); the list came within eight seconds, headed "Like Tokoto by Inigo Vontier", 200 albums with Unheard only 199, New to me 190, New releases 0, each row "2 of 48 fans who bought it also bought this". A row's play button played it; Back went home.
+- **A shared link — pass.** A message "Check this out https://burial.bandcamp.com/album/untrue" shared to Bandpass opened "Like Untrue by Burial" with Inferno by Boards of Canada first at "117 of 1696 fans who bought it also bought this", the list the web drew; Bandpass claims no Bandcamp URL in the manifest (shared text only).
+- **A second link inside the half minute — fixed.** It was dropped without a word (the security review's one share a half minute); it now says "One shared link every half minute. Share it again in a moment." Not seen live yet.
+- **Not run:** TalkBack, the server away, a long press on a feed row.
+- **Friction, open:** in landscape the mini player covers the lower half of a list, one row readable (every list, not only Like this); the phone writes "1696" where the web writes "1,696".
+- **The evening's fixes on the web, after the person's reloads — pass:** a reload on the Recs tab builds nothing; the job row held at "56 of 57" under the mouse after the queue emptied and went the moment the mouse left; the server's list's receipt reads "Built on the Bandpass server…"; Next and Previous on a paused bar move and stay "Paused where you left it". Not seen: a build's step count (a browser build would replace the person's list), the Fans list's missing filters, "1 track".
+
 ## 2026-11-19 · 020 Like this on the server · run 1 (driver: Claude in Chrome, the extension reloaded by the person, the index built by hand after the evening's night)
 
 **S1 Music like an album the browser has never seen: pass.** Burial's Untrue pasted, Find similar: the list redrew inside three seconds (the server's own line: `POST /like 200`, 0.7 to 1.3 s). The seed line reads "Like Untrue by Burial", the rail under the field "Built on the server, 19 Nov". Every card seen had its title, artist and art; the first, Inferno by Boards of Canada, reads "3,072 supporters · 117 of 1,696 fans who bought it also bought this" and played from its art (the bar showed its track, 0:05 and counting; paused again). The same seed in the browser's own list an hour earlier began with a release two fans shared. Track lists and supporter thumbs fill in card by card from the queue (release details and buyer lists, 118 asks for the first fifty cards, no fan page read).

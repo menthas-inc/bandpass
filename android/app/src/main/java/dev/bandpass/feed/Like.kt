@@ -62,6 +62,8 @@ object Like {
     const val THIN = "This one is new to Bandpass. Reading who bought it…"
     const val LOOKING = "Looking it up…"
     const val NOT_A_LINK = "Paste a link to an album, a track, an artist or a label."
+    /** A second link shared inside the half minute (S6 live pass 2026-11-19: it was dropped without a word). */
+    const val SHARED_SOON = "One shared link every half minute. Share it again in a moment."
     /** A link shared to a phone with no token: Like this is offered nowhere on it (AC-26), so the share says why. */
     const val NOT_CONNECTED = "Like this needs the Bandpass server. Connect it under Sync."
     const val MISS = "Bandcamp's search did not find that page."
