@@ -219,7 +219,7 @@ object Wire {
         val raw = (o["items"] as? JsonArray)?.takeIf { it.size <= MAX_LIKE } ?: return null
         val items = raw.mapNotNull(::likeItem).distinctBy { it.key }
         if (raw.isNotEmpty() && items.isEmpty()) return null
-        LikePage(builtAt * 1000, version, whole(o["known"]) ?: return null, whole(o["looked"]) ?: return null, bool(o["thin"]) ?: return null, items)
+        LikePage(builtAt * 1000, version, count(o["known"]) ?: return null, count(o["looked"]) ?: return null, bool(o["thin"]) ?: return null, items)
     }.getOrNull()
 
     private fun likeItem(e: JsonElement): LikeItem? {
@@ -231,9 +231,13 @@ object Wire {
             type = text(o["type"])?.takeIf { it == "a" || it == "t" } ?: return null, id = id("id")?.takeIf { it > 0 } ?: return null,
             title = word("title")?.takeIf { it.isNotEmpty() } ?: return null, artist = word("artist") ?: return null,
             band = id("band") ?: return null, label = id("label") ?: return null, art = id("art") ?: return null, track = id("track") ?: return null,
-            fans = whole(o["fans"]) ?: return null, k = id("k") ?: return null,
+            fans = count(o["fans"]) ?: return null, k = id("k")?.takeIf { it <= COUNT_MAX } ?: return null,
         )
     }
+
+    /** A count of fans: no archive holds a billion (the security review: an unbounded one was drawn as it came). */
+    private const val COUNT_MAX = 1_000_000_000L
+    private fun count(e: JsonElement?): Long? = whole(e)?.takeIf { it <= COUNT_MAX }
 
     /** The code a play from a Like this list is logged with: the server's ranking version, when the plays' own pattern takes it (AC-20). */
     fun listCode(version: String): String = version.takeIf(ORIGIN::matches).orEmpty()

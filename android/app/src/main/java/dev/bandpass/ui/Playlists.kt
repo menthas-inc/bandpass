@@ -244,7 +244,7 @@ fun PlaylistScreen(
             val playingRow = playingTrack == tr.trackId
             val why = unplayable[tr.trackId]
             Likeable(tr.title, onLike?.let { { it(tr) } }) { long ->
-            Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = sz("trackRow")).playingRow(playingRow).press(tr.title, long, enabled = why == null) { onPlay(i) }
+            Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = sz("trackRow")).playingRow(playingRow).press(tr.title, long, enabled = why == null || long != null) { if (why == null) onPlay(i) }
                 .semantics { if (why != null) stateDescription = why }.padding(start = 8.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 DragHandle(tr.title, i, tracks.lastIndex) { to -> if (to != i) onMove(i, to) }

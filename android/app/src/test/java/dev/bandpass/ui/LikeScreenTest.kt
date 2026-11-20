@@ -18,6 +18,12 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.longClick
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import dev.bandpass.bandcamp.Release
 import androidx.compose.ui.unit.dp
 import dev.bandpass.bandcamp.Band
 import dev.bandpass.bandcamp.BandRelease
@@ -204,6 +210,39 @@ class LikeScreenTest {
         assertEquals(listOf("like band", "like a1"), events)
     }
 
+    /** Both reviews: a dimmed track kept its long press disabled with its tap. */
+    @Test fun anUnplayablePlaylistTrackStillOffersItAndStillDoesNotPlay() {
+        val tracks = listOf(1L, 2L).map { PlaylistTrack("p0", it, 7, "a", 100, "Song $it", "Artist", "Album", 0, it.toInt(), 0) }
+        var liked: Long? = null; val played = mutableListOf<Int>()
+        compose.setContent { PlaylistScreen("Road trip", tracks, null, null, {}, { played += it }, { _, _ -> }, {}, {}, {}, unplayable = mapOf(2L to "Unavailable"), onLike = { liked = it.trackId }) }
+        compose.onNodeWithText("Song 2").performClick(); assertEquals(emptyList<Int>(), played)
+        // A finger's long press: a disabled clickable still lists the action for a screen reader, but takes no gesture.
+        compose.onNodeWithText("Song 2").performTouchInput { longClick() }; likeFromMenu("Song 2")
+        assertEquals(2L, liked)
+    }
+
+    /** Both reviews: a track result's finger long press was untested, and its named action not reachable by a screen reader. */
+    @Test fun aTrackResultTakesAFingersLongPressAndOffersTheActionOnItsOwnNode() {
+        val events = mutableListOf<String>()
+        search(SearchState("tir", hits = hits, asked = true), events)
+        compose.onNodeWithText("Gravity").performTouchInput { longClick() }
+        likeFromMenu("Gravity")
+        val merged = compose.onNode(hasText("Gravity") and SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions))
+        compose.runOnIdle { merged.fetchSemanticsNode().config[SemanticsActions.CustomActions].single { it.label == "Like this, Gravity" }.action() }
+        assertEquals(listOf("like 3", "like 3"), events)
+    }
+
+    /** AC-22: the release page every row opens into offers it beside Play. */
+    @Test fun anAlbumsPageCarriesItBesidePlay() {
+        var liked = 0
+        val rel = Release("a3", "a", 3, 0, 7, "Colourgrade", "Tirzah", "Domino", 0, 0, 0, emptyList(), 0, 0, null, null, true, false)
+        var on by mutableStateOf(true)
+        compose.setContent { AlbumScreen(AlbumState(rel, Status.Ready, 0, null, null, emptyMap()), {}, { _, _ -> }, {}, {}, {}, {}, onLike = if (on) ({ liked++ }) else null) }
+        compose.onNodeWithContentDescription("Like this, Colourgrade").assertHeightIsAtLeast(48.dp).performClick(); assertEquals(1, liked)
+        on = false
+        assertTrue(compose.onAllNodesWithContentDescription("Like this, Colourgrade").fetchSemanticsNodes().isEmpty())
+    }
+
     @Test fun aLabelsPageCarriesItTooAndWithNoTokenNoPageDoes() {
         val events = mutableListOf<String>()
         band(Bands.Kind.Label, events)
@@ -246,6 +285,38 @@ class LikeScreenTest {
         compose.onNodeWithText("Retry").performClick(); assertEquals(1, retried)
         assertTrue(compose.onAllNodesWithText("albums", substring = true).fetchSemanticsNodes().isEmpty())
         assertNull(compose.onAllNodesWithContentDescription("Filters").fetchSemanticsNodes().firstOrNull())
+    }
+
+    /** The UX review: "Everything similar is already yours or hidden." comes with Hidden · Clear (the States). */
+    @Test fun withNoListButHiddenEntriesTheFiltersAndTheHiddenLineAreReachable() {
+        compose.setContent {
+            RecList(RecsState("Like Colourgrade by Tirzah", RecStanding("Everything similar is already yours or hidden.", list = false), Recs.view(emptyList(), RecSelection(), RecFacts()), RecSelection(), 4, announce = true),
+                heart = {}, playing = null, starting = null, onBack = {}, onRetry = {}, onSelect = {}, onOpen = {}, onPlay = {}, onQueue = {}, onMarkHeard = {}, onHide = null, onClearHidden = {})
+        }
+        compose.onNodeWithContentDescription("Filters").performClick()
+        compose.onNodeWithText("Hidden 4").assertIsDisplayed()
+    }
+
+    /** The UX review: a list that lands on a fresh night has no note; its result line is what is announced. */
+    @Test fun aListThatLandsIsAnnounced() {
+        list(RecStanding(null, list = true))
+        compose.onNode(polite and hasText("2 of 2 albums")).assertIsDisplayed()
+    }
+
+    /** The UX review: a second press from the list replaces it in place, and the new heading takes focus too. */
+    @Test fun aNewHeadingTakesFocusAgain() {
+        var heading by mutableStateOf("Like Colourgrade by Tirzah")
+        lateinit var focusManager: androidx.compose.ui.focus.FocusManager
+        compose.setContent {
+            focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+            RecList(RecsState(heading, RecStanding(null, list = true), Recs.view(rows, RecSelection(), RecFacts()), RecSelection(), 0, announce = true), heart = {}, playing = null, starting = null,
+                onBack = {}, onRetry = {}, onSelect = {}, onOpen = {}, onPlay = {}, onQueue = {}, onMarkHeard = {}, onHide = null, onClearHidden = {})
+        }
+        compose.onNodeWithText("Album 2").assertIsDisplayed()
+        compose.onNodeWithText("Like Colourgrade by Tirzah").assertIsFocused()
+        compose.runOnIdle { focusManager.clearFocus(force = true) }                              // the person moved on down the list
+        compose.runOnIdle { heading = "Like Album 2 by Artist 2" }
+        compose.onNodeWithText("Like Album 2 by Artist 2").assertIsFocused()
     }
 
     /** 021's own screen is as it was: its heading does not take focus, and its note is not announced. */

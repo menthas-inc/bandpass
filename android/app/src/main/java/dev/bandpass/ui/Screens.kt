@@ -176,6 +176,8 @@ fun AlbumScreen(
     s: AlbumState, albumHeart: @Composable () -> Unit, trackHeart: @Composable (Long, String) -> Unit,
     onBack: () -> Unit, onPlayAll: () -> Unit, onPlayTrack: (Long) -> Unit, onRetry: () -> Unit, onArtist: () -> Unit = {},
     onAddAlbum: () -> Unit = {}, onAddTrack: (Long) -> Unit = {},
+    /** Spec 020 AC-22: Like this beside Play; null with no token. */
+    onLike: (() -> Unit)? = null,
 ) {
     val r = s.release
     val list = rememberLazyListState()
@@ -207,6 +209,7 @@ fun AlbumScreen(
                 Spacer(Modifier.width(8.dp))
                 albumHeart()
                 IconAction(R.drawable.ic_playlist_add, "Add album to a playlist", onAddAlbum)
+                if (onLike != null) LikePill(r.title, onLike)
             }
         }
         items(r.tracks, key = { it.id }) { tr ->

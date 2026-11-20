@@ -25,6 +25,7 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.foundation.focusable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.remember
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -83,18 +84,20 @@ fun RecList(
     if (sheet) { RecSheet(s, onSelect, onClearHidden) { sheet = false }; return }
     val sel = s.selection
     val live = if (s.announce) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier
+    // Outside the list: an item scrolled back into view would take focus again. Keyed on the heading, so a new press's list does too.
+    val focus = remember { FocusRequester() }
+    if (s.announce) LaunchedEffect(s.heading) { withFrameNanos { }; runCatching { focus.requestFocus() } }
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), state = list, contentPadding = bottomRoom()) {
         item {
             Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconAction(R.drawable.ic_back, "Back", onBack)
                 Spacer(Modifier.weight(1f))
-                if (s.standing.list) Box(contentAlignment = Alignment.Center) {
+                // With no list but entries hidden, the sheet is how Hidden · Clear is reached (020's "already yours or hidden").
+                if (s.standing.list || s.hidden > 0) Box(contentAlignment = Alignment.Center) {
                     Box(Modifier.size(sz("controlVisual")).clip(CircleShape).background(Tide.surface1))
                     IconAction(R.drawable.ic_filters, "Filters", { sheet = true }, size = 20.dp)
                 }
             }
-            val focus = remember { FocusRequester() }
-            if (s.announce) LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
             Text(s.heading, style = t("screenTitle"), modifier = pad.semantics { heading() }.then(if (s.announce) Modifier.focusRequester(focus).focusable() else Modifier))
             // Over a list: its note, and Retry beside it when the list is a kept one and asking again can help (020 AC-26).
             if (s.standing.list) s.standing.note?.let { note ->
@@ -116,7 +119,8 @@ fun RecList(
                 Chip("New to me", c.newToMe, sel.newToMe) { onSelect { it.copy(newToMe = !it.newToMe) } }
                 Chip("New releases", c.newOnly, sel.newOnly) { onSelect { it.copy(newOnly = !it.newOnly) } }
             }
-            Text("${s.view.shown} of ${s.view.total} albums", style = t("caption"), color = Tide.textMuted, modifier = pad)
+            // A list that lands with no note is announced by this line (020 AC-25).
+            Text("${s.view.shown} of ${s.view.total} albums", style = t("caption"), color = Tide.textMuted, modifier = pad.then(if (s.standing.note == null) live else Modifier))
         }
         when (s.view.empty) {
             RecEmpty.NoList -> item { Placeholder("No list yet.") }

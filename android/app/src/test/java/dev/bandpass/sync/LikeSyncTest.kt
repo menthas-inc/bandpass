@@ -57,6 +57,7 @@ class LikeSyncTest {
             with(good, """"built_at":"soon","version":"like@020.1","known":6,"looked":6,"thin":false"""),
             with(good, """"built_at":9999999999999,"version":"like@020.1","known":6,"looked":6,"thin":false"""),
             with(good, """"built_at":1728000000,"version":"like@020.1","known":-1,"looked":6,"thin":false"""),
+            with(good, """"built_at":1728000000,"version":"like@020.1","known":6,"looked":1000000000000000000,"thin":false"""),   // the security review: no count past what an archive holds
             with(good, """"built_at":1728000000,"version":"like@020.1","known":6,"looked":6,"thin":"no""""),
             """{"built_at":1728000000,"version":"like@020.1","known":6,"looked":6,"thin":false,"items":{}}""", "[]", "nonsense",
         )) assertNull(bad, Wire.likePage(bad))
@@ -67,7 +68,7 @@ class LikeSyncTest {
         val bads = listOf(
             """{"type":"a","id":"9","title":"Album","fans":6}""", """{"type":"x","id":9,"title":"Album","fans":6}""", """{"type":"a","id":0,"title":"Album","fans":6}""",
             """{"type":"a","id":9,"title":"","fans":6}""", """{"type":"a","id":9,"title":"${"x".repeat(301)}","fans":6}""", """{"type":"a","id":9,"title":"Album"}""",
-            """{"type":"a","id":9,"title":"Album","fans":6,"band":-7}""", """{"type":"a","id":9,"title":"Album","fans":6,"track":1.5}""", """{"type":"a","id":9,"title":"Album","fans":6,"artist":7}""", "7",
+            """{"type":"a","id":9,"title":"Album","fans":6,"band":-7}""", """{"type":"a","id":9,"title":"Album","fans":6,"k":1000000000000}""", """{"type":"a","id":9,"title":"Album","fans":6,"track":1.5}""", """{"type":"a","id":9,"title":"Album","fans":6,"artist":7}""", "7",
         )
         val page = Wire.likePage(with((bads + good).joinToString(",")))!!
         assertEquals(listOf(LikeItem("a", 9, "Album", "", 0, 0, 0, 0, 6, 0)), page.items)

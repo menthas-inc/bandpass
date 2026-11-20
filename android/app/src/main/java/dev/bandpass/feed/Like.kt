@@ -1,6 +1,8 @@
 package dev.bandpass.feed
 
 import dev.bandpass.bandcamp.Band
+import dev.bandpass.bandcamp.Failure
+import dev.bandpass.bandcamp.Got
 import dev.bandpass.data.RecRow
 import dev.bandpass.sync.HeardSync
 import dev.bandpass.sync.LikeItem
@@ -40,6 +42,8 @@ sealed interface LikeOutcome {
     data class Listed(val rows: List<RecRow>, val builtAt: Long, val origin: String) : LikeOutcome
     /** [retry]: whether asking again can help; a refused token asks nothing more (AC-26). */
     enum class None(val retry: Boolean) : LikeOutcome { Away(true), Refused(false), TooMany(true), NoData(true), Busy(true), NotEnough(false), AllYours(false) }
+    /** A thin seed whose buyer lists Bandcamp would not give, with nothing else to show: said in Bandcamp's terms, not as Bandpass's data being short. */
+    data class Unread(val failure: Failure) : LikeOutcome
 }
 
 /**
@@ -63,6 +67,10 @@ object Like {
     const val MISS = "Bandcamp's search did not find that page."
     const val NO_RELEASES = "Bandcamp lists no releases for this artist or label. Paste one of their release links."
     const val LOOKUP_FAILED = "Could not look it up. Try again."
+    const val ARTIST_MISS = "Bandcamp's search did not find that artist. Paste one of their release links."
+    const val SEARCH_CHANGED = "Bandcamp's search changed; Like this cannot look links up until Bandpass is updated."
+    const val BUYERS_CHANGED = "Bandcamp's buyer list changed; Like this cannot read who bought this until Bandpass is updated."
+    const val LOGGED_OUT = "Log in to Bandcamp, then share the link again."
     private const val KEEP = 200
     private const val PAGE = 20
     private const val PER = 3
@@ -74,23 +82,31 @@ object Like {
      * not come, or nothing could be read (AC-9, AC-24). No fan page is ever read for this.
      */
     suspend fun ask(
-        seed: LikeSeed, me: Long?, like: suspend (List<Pair<String, Long>>, List<Long>) -> Liked, buyers: suspend (String, Long) -> List<Long>?,
+        seed: LikeSeed, me: Long?, like: suspend (List<Pair<String, Long>>, List<Long>) -> Liked, buyers: suspend (String, Long) -> Got<List<Long>>,
         cut: (LikePage) -> List<RecRow>, onThin: () -> Unit = {},
     ): LikeOutcome {
-        var page = when (val r = like(seed.seeds, emptyList())) {
-            is Liked.Ok -> r.page
-            Liked.Refused -> return LikeOutcome.None.Refused
-            Liked.TooMany -> return LikeOutcome.None.TooMany
-            Liked.NoData -> return LikeOutcome.None.NoData
-            Liked.Busy -> return LikeOutcome.None.Busy
-            Liked.Away -> return LikeOutcome.None.Away
+        fun why(r: Liked) = when (r) {
+            is Liked.Ok -> LikeOutcome.None.NotEnough
+            Liked.Refused -> LikeOutcome.None.Refused
+            Liked.TooMany -> LikeOutcome.None.TooMany
+            Liked.NoData -> LikeOutcome.None.NoData
+            Liked.Busy -> LikeOutcome.None.Busy
+            Liked.Away -> LikeOutcome.None.Away
         }
+        var page = when (val r = like(seed.seeds, emptyList())) { is Liked.Ok -> r.page; else -> return why(r) }
         if (page.thin) {
             onThin()
             val ids = LinkedHashSet<Long>()
-            for ((type, id) in seed.readable) buyers(type, id)?.let { ids += it }
+            var unread: Failure? = null
+            for ((type, id) in seed.readable) when (val g = buyers(type, id)) { is Got.Ok -> ids += g.value; is Got.Fail -> unread = g.failure }
             val supplied = ids.filter { it > 0 && it != me }.take(Wire.MAX_BUYERS)
-            if (supplied.isNotEmpty()) (like(seed.seeds, supplied) as? Liked.Ok)?.page?.takeIf { it.items.isNotEmpty() }?.let { page = it }
+            val second = if (supplied.isNotEmpty()) like(seed.seeds, supplied) else null
+            (second as? Liked.Ok)?.page?.takeIf { it.items.isNotEmpty() }?.let { page = it }
+            // Nothing to show at all: what went wrong on the way, rather than "not enough fans" (the extension's order: the second ask's failure, then the read's).
+            if (page.items.isEmpty()) {
+                if (second != null && second !is Liked.Ok) return why(second)
+                if (ids.isEmpty()) unread?.takeIf { it != Failure.Network }?.let { return LikeOutcome.Unread(it) }
+            }
         }
         if (page.items.isEmpty()) return LikeOutcome.None.NotEnough
         val rows = cut(page)
@@ -150,7 +166,8 @@ object Like {
         LikeOutcome.None.Refused -> HeardSync.statusLine(SyncState(0, error = SyncState.REFUSED), 0, 0)
         LikeOutcome.None.TooMany -> "Too many requests just now. Try again in a minute."
         LikeOutcome.None.NoData -> "No data yet. The server builds it overnight."
-        LikeOutcome.None.Busy -> "A Find similar is already running."
+        // The phone's own control is Like this; the extension's is Find similar.
+        LikeOutcome.None.Busy -> "A Like this is already running."
         LikeOutcome.None.NotEnough -> "Not enough fans who bought this are in Bandpass's data yet."
         LikeOutcome.None.AllYours -> "Everything similar is already yours or hidden."
     }

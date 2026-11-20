@@ -130,10 +130,7 @@ fun BandScreen(
                         Text("Play all", style = t("body"), color = Tide.onAccent, modifier = Modifier.padding(start = 8.dp))
                     }
                     // The quiet pill beside the filled one, as the player's More playlists is drawn.
-                    if (onLike != null && b.releases.isNotEmpty()) Box(Modifier.defaultMinSize(minHeight = sz("minTouch")).clip(rad("pill")).border(1.dp, Tide.outline, rad("pill"))
-                        .clickable(role = Role.Button, onClick = onLike).semantics { contentDescription = "Like this, ${b.name}" }.padding(horizontal = 20.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
-                        Text("Like this", style = t("body"), color = Tide.text)
-                    }
+                    if (onLike != null && b.releases.isNotEmpty()) LikePill(b.name, onLike)
                 }
                 ListControls(s.selection, "Newest first", onSelect) {
                     ListChip("Unheard", s.counts.unheard, s.selection.unheardOnly) { onSelect { it.copy(unheardOnly = !it.unheardOnly) } }

@@ -181,10 +181,17 @@ internal fun LikeMenu(open: Boolean, title: String, onLike: () -> Unit, onClose:
     androidx.compose.material3.DropdownMenuItem({ Text("Like this", style = t("body")) }, { onClose(); onLike() }, Modifier.semantics { contentDescription = "Like this, $title" })
 }
 
+/** Like this as a quiet pill beside a page's filled Play, as the player's More playlists pill is drawn. */
+@Composable
+internal fun LikePill(name: String, onLike: () -> Unit) = Box(Modifier.defaultMinSize(minHeight = sz("minTouch")).clip(rad("pill")).border(1.dp, Tide.outline, rad("pill"))
+    .clickable(role = Role.Button, onClick = onLike).semantics { contentDescription = "Like this, $name" }.padding(horizontal = 20.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
+    Text("Like this", style = t("body"), color = Tide.text)
+}
+
 /** A row's own press, with the long press [Likeable] hands it when there is one. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 internal fun Modifier.press(title: String, long: (() -> Unit)?, enabled: Boolean = true, onClick: () -> Unit): Modifier =
-    combinedClickable(enabled = enabled, role = Role.Button, onLongClickLabel = long?.let { "More for $title" }, onLongClick = long, onClick = onClick)
+    combinedClickable(enabled = enabled, role = Role.Button, onLongClickLabel = long?.let { "see more for $title" }, onLongClick = long, onClick = onClick)
 
 @Composable
 fun WithShare(name: String, onShare: () -> Unit, heart: @Composable () -> Unit) = androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {

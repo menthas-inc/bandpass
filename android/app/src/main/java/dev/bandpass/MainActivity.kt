@@ -184,9 +184,28 @@ class MainActivity : ComponentActivity() {
  */
 internal object Shared {
     val text = MutableStateFlow<String?>(null)
+    private const val GAP_MS = 30_000L
+    private var lastAt = 0L
     fun take(intent: Intent?) {
-        if (intent?.action == Intent.ACTION_SEND && intent.type?.startsWith("text/") == true) text.value = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
+        // Reopened from recents, the activity is handed its last intent again: a share already acted on is not replayed (security review).
+        if (intent == null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        if (intent.action != Intent.ACTION_SEND || intent.type != "text/plain") return
+        // Another app's extras may hold a class this app does not have, which throws when unparcelled: such a share is no share.
+        text.value = runCatching { intent.getStringExtra(Intent.EXTRA_TEXT) }.getOrNull().orEmpty()
     }
+    /** Whether a shared link may be looked up now: one a half minute. */
+    fun due(now: Long = System.currentTimeMillis()): Boolean = (now - lastAt >= GAP_MS).also { if (it) lastAt = now }
+}
+
+/**
+ * Spec 020: the Like this list and its press, held for the process (see LikeList's shortcut), so a rotation keeps both. Never synced, never stored.
+ */
+internal object Liking {
+    val list = MutableStateFlow<LikeList?>(null)
+    val selection = MutableStateFlow(RecSelection())
+    /** Owned as it was at the press: what the list on screen left out (AC-11). */
+    val owned = MutableStateFlow(emptySet<String>())
+    var job: Job? = null
 }
 
 /** An overlay takes every touch, so nothing reaches the screen under the player or the queue (UX review). */
@@ -425,50 +444,58 @@ private fun App() {
     }
 
     // ---- Spec 020 slice B: Like this, asked of the Bandpass server on a press ----
-    var like by remember { mutableStateOf<LikeList?>(null) }
-    var likeJob by remember { mutableStateOf<Job?>(null) }
-    var likeSelection by remember { mutableStateOf(RecSelection()) }
-    /** Owned as it was at the press: what the list on screen left out (AC-11). */
-    var likeOwned by remember { mutableStateOf(emptySet<String>()) }
-    /** A thin seed's buyers (AC-24): the list the phone already holds, else its first page, one call at the press pace. Null: it could not be read. */
-    suspend fun buyersOf(type: String, id: Long): List<Long>? =
-        db.cache().buyers(listOf("$type$id")).firstOrNull()?.fanIds?.split(',')?.mapNotNull { it.toLongOrNull() }?.takeIf { it.isNotEmpty() }
-            ?: (Collectors.fetch(Bandpass.press(context), type, id, pages = 1) as? Got.Ok)?.value?.fanIds
+    // The list and its press live outside the screen (Liking), so a rotation or a fold neither loses the list nor stops the ask (UX review).
+    val like by Liking.list.collectAsState()
+    val likeSelection by Liking.selection.collectAsState()
+    val likeOwned by Liking.owned.collectAsState()
+    val app = context.applicationContext
+    /** A thin seed's buyers (AC-24): the list the phone already holds, else its first page, one call at the press pace; never kept. */
+    suspend fun buyersOf(type: String, id: Long): Got<List<Long>> =
+        db.cache().buyers(listOf("$type$id")).firstOrNull()?.fanIds?.split(',')?.mapNotNull { it.toLongOrNull() }?.takeIf { it.isNotEmpty() }?.let { Got.Ok(it) }
+            ?: when (val r = Collectors.fetch(Bandpass.press(app), type, id, pages = 1)) { is Got.Ok -> Got.Ok(r.value.fanIds); is Got.Fail -> r }
     suspend fun askLike(seed: LikeSeed) {
         // Retry keeps that seed's last list under its line; another seed starts with none.
-        like = (like?.takeIf { it.seed == seed } ?: LikeList(seed.heading, seed)).copy(asking = Like.ASKING, line = null, retry = false)
+        Liking.list.value = (Liking.list.value?.takeIf { it.seed == seed } ?: LikeList(seed.heading, seed)).copy(asking = Like.ASKING, line = null, retry = false)
         val owned = db.mine().flow().first().filter { it.owned }.mapTo(HashSet()) { it.key }
         val hidden = negatives.items.first()
-        val out = Like.ask(seed, Bandpass.fan(), like = { s, b -> Bandpass.sync(context).like(s, b) }, buyers = { type, id -> buyersOf(type, id) },
-            cut = { Like.rows(it, seed, owned, hidden) }, onThin = { like = like?.copy(asking = Like.THIN) })
-        like = when (out) {
-            is LikeOutcome.Listed -> { likeOwned = owned; LikeList(seed.heading, seed, asking = null, rows = out.rows, builtAt = out.builtAt, origin = out.origin) }
-            is LikeOutcome.None -> like?.copy(asking = null, line = Like.line(out), retry = out.retry)
+        // The person's own id never goes up with a seed's buyers: the token's fan, which is the logged-in one, known even before Bandcamp is first asked who is logged in (security review).
+        val me = settings.sync.first()?.fanId ?: Bandpass.fan()
+        val out = Like.ask(seed, me, like = { s, b -> Bandpass.sync(app).like(s, b) }, buyers = { type, id -> buyersOf(type, id) },
+            cut = { Like.rows(it, seed, owned, hidden) }, onThin = { Liking.list.value = Liking.list.value?.copy(asking = Like.THIN) })
+        Liking.list.value = when (out) {
+            is LikeOutcome.Listed -> { Liking.owned.value = owned; LikeList(seed.heading, seed, asking = null, rows = out.rows, builtAt = out.builtAt, origin = out.origin) }
+            is LikeOutcome.None -> Liking.list.value?.copy(asking = null, line = Like.line(out), retry = out.retry)
+            // Bandcamp would not give the buyer list: its own words, a pause's or a changed answer's (the States).
+            is LikeOutcome.Unread -> Liking.list.value?.copy(asking = null, retry = false,
+                line = if (out.failure == Failure.Shape) Like.BUYERS_CHANGED else statusText(statusOf(out.failure), Like.line(LikeOutcome.None.NotEnough)!!))
         }
     }
-    /** One press at a time; the list screen opens at once, on the press's own line. */
+    /** One press at a time; the list screen opens at once, on the press's own line, and back from it leaves it (one entry, never two). */
     fun openLike(block: suspend () -> Unit) {
-        likeJob?.cancel(); expanded = false; queueOpen = false
-        likeJob = scope.launch { block() }
-        if (route?.destination?.route != "like") nav.navigate("like")
+        Liking.job?.cancel(); expanded = false; queueOpen = false
+        Liking.job = Bandpass.scope.launch { block() }
+        if (route?.destination?.route != "like") nav.navigate("like") { launchSingleTop = true; popUpTo("like") { inclusive = true } }
     }
     /** Offered only while a token is there (AC-26): with none every surface is handed null, and draws nothing. */
     val likeThis: ((LikeSeed) -> Unit)? = if (connected == null) null else { seed -> if (seed.seeds.isNotEmpty()) openLike { askLike(seed) } }
     /** A shared or pasted link (AC-23): found with Bandcamp's search at the press pace, three calls at most, then asked like any seed. */
     fun likeLink(link: SeedLink) = openLike {
-        fun say(line: String, retry: Boolean = false) { like = LikeList("Like this", null, link, asking = null, line = line, retry = retry) }
-        fun failed(f: Failure) = say(statusText(statusOf(f), Like.LOOKUP_FAILED) ?: Like.LOOKUP_FAILED, retry = f !is Failure.Paused && f != Failure.Shape)
-        like = LikeList("Like this", null, link, asking = Like.LOOKING)
-        val hit = when (val r = Search.lookup(Bandpass.press(context), link)) {
+        fun say(line: String, retry: Boolean = false) { Liking.list.value = LikeList("Like this", null, link, asking = null, line = line, retry = retry) }
+        fun failed(f: Failure) = when (f) {
+            Failure.Shape -> say(Like.SEARCH_CHANGED)
+            else -> say(statusText(statusOf(f), Like.LOOKUP_FAILED) ?: Like.LOOKUP_FAILED, retry = f !is Failure.Paused && f != Failure.LoggedOut)
+        }
+        Liking.list.value = LikeList("Like this", null, link, asking = Like.LOOKING)
+        val hit = when (val r = Search.lookup(Bandpass.press(app), link)) {
             is Got.Fail -> { failed(r.failure); return@openLike }
-            is Got.Ok -> r.value ?: run { say(Like.MISS); return@openLike }
+            is Got.Ok -> r.value ?: run { say(if (link.kind == "b") Like.ARTIST_MISS else Like.MISS); return@openLike }
         }
         val seed = when (hit.kind) {
             Search.Kind.Album -> LikeSeed.release("a", hit.id, 0, hit.name, hit.bandName)
             Search.Kind.Track -> LikeSeed.release("t", hit.id, hit.albumId, hit.name, hit.bandName)
             else -> {
                 // An artist or a label is asked by its releases: one discography read, kept as the artist's page keeps it.
-                val read = BandStore(db).band(Bandpass.press(context), hit.bandId)
+                val read = BandStore(db).band(Bandpass.press(app), hit.bandId)
                 val band = read.band?.takeIf { it.releases.isNotEmpty() }
                 if (band == null) { read.failure?.let { failed(it) } ?: say(Like.NO_RELEASES); return@openLike }
                 LikeSeed.band(band)
@@ -483,10 +510,11 @@ private fun App() {
             Shared.text.value = null
             val link = Search.shared(text)
             when {
-                // Logged out of Bandcamp: the screen asking to log in is all there is, and nothing can be looked up.
-                Session.current.value == Session.State.Lapsed -> Unit
+                Session.current.value == Session.State.Lapsed -> scope.launch { snackbar.brief(Like.LOGGED_OUT) }
                 settings.sync.first() == null -> scope.launch { snackbar.brief(Like.NOT_CONNECTED) }
                 link == null -> scope.launch { snackbar.brief(Like.NOT_A_LINK) }
+                // Another app sharing again and again would spend the person's Bandcamp calls: one shared link a half minute (security review).
+                !Shared.due() -> Unit
                 else -> likeLink(link)
             }
         }
@@ -644,7 +672,7 @@ private fun App() {
                     playing = playingKey, starting = starting,
                     onBack = { nav.popBackStack() },
                     onRetry = { val s = l.seed; val link = l.link; if (s != null) openLike { askLike(s) } else if (link != null) likeLink(link) },
-                    onSelect = { f -> likeSelection = f(likeSelection) },
+                    onSelect = { f -> Liking.selection.value = f(likeSelection) },
                     onOpen = { r -> nav.navigate("album/a/${r.albumId}/${r.bandId}?track=${r.trackId}") },
                     // A play from the list is logged with the server's ranking version (AC-20).
                     onPlay = { r -> play(recRefs(view.rows.map { it.row }.dropWhile { it.key != r.key }, l.origin), "Playing from Like this", r.key) },
@@ -770,6 +798,7 @@ private fun App() {
                     onArtist = { r?.let { nav.navigate("band/${it.bandId.takeIf { b -> b > 0 } ?: band}") } },
                     onAddAlbum = { r?.let { rel -> refs(rel).takeIf { it.isNotEmpty() }?.let { adding = rel.title to it } } },
                     onAddTrack = { tid -> r?.let { rel -> refs(rel).filter { it.trackId == tid }.takeIf { it.isNotEmpty() }?.let { adding = it.single().title to it } } },
+                    onLike = likeThis?.let { ask -> { r?.let { rel -> ask(LikeSeed.release(rel.type, rel.id, rel.albumId, rel.title, rel.artist)) } } },
                 )
             }
             composable("band/{id}", listOf(navArgument("id") { type = NavType.LongType })) { entry ->
@@ -835,7 +864,7 @@ private fun App() {
                 val query = remember {
                     // A pasted link is offered as a seed (020 AC-23), not searched for as words.
                     SearchQuery(local) { text, filter ->
-                        if (connected != null && Search.link(text) != null) Got.Ok(emptyList())
+                        if (Search.link(text) != null && settings.sync.first() != null) Got.Ok(emptyList())
                         else Search.fetch(Bandpass.press(context), text, filter, (Session.current.value as? Session.State.In)?.fanId)
                     }
                 }

@@ -112,7 +112,7 @@ fun SearchScreen(
                     Search.Kind.Album -> HitRow(TrackRef.artUrl(h.artId, 16), "artSmall", h.name, h.bandName, onLike?.let { { it(h) } }) { onAlbum(h) }
                     // A track's row is not a button (its controls are), so its long press is a gesture of its own, and a named action for a screen reader.
                     Search.Kind.Track -> Likeable(h.name, onLike?.let { { it(h) } }) { long -> Row(Modifier.fillMaxWidth().playingRow(playing == "t${h.id}")
-                        .then(if (long == null) Modifier else Modifier.pointerInput(h.id) { detectTapGestures(onLongPress = { long() }) }.semantics { customActions = listOf(CustomAccessibilityAction("Like this, ${h.name}") { onLike?.invoke(h); true }) })
+                        .then(if (long == null) Modifier else Modifier.pointerInput(h.id) { detectTapGestures(onLongPress = { long() }) }.semantics(mergeDescendants = true) { customActions = listOf(CustomAccessibilityAction("Like this, ${h.name}") { onLike?.invoke(h); true }) })
                         .padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Art(TrackRef.artUrl(h.artId, 16), "artSmall", 56.dp)
                         Column(Modifier.weight(1f).padding(start = 14.dp)) {

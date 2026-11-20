@@ -3,6 +3,8 @@ package dev.bandpass.feed
 import dev.bandpass.bandcamp.Band
 import dev.bandpass.bandcamp.BandRelease
 import dev.bandpass.bandcamp.Bands
+import dev.bandpass.bandcamp.Failure
+import dev.bandpass.bandcamp.Got
 import dev.bandpass.data.RecRow
 import dev.bandpass.sync.LikeItem
 import dev.bandpass.sync.LikePage
@@ -63,10 +65,10 @@ class LikeTest {
     }
 
     // ---- the ask and the thin read ----
-    private class Asks(var answers: List<Liked>, val lists: Map<Long, List<Long>?> = emptyMap()) {
+    private class Asks(var answers: List<Liked>, val lists: Map<Long, List<Long>?> = emptyMap(), val fails: Map<Long, Failure> = emptyMap()) {
         val asked = ArrayList<Pair<List<Pair<String, Long>>, List<Long>>>(); val read = ArrayList<Pair<String, Long>>(); val said = ArrayList<String>()
         suspend fun run(seed: LikeSeed, me: Long? = null, cut: (LikePage) -> List<RecRow> = { p -> Like.rows(p, seed, emptySet(), emptySet()) }) = Like.ask(seed, me,
-            like = { s, b -> asked += s to b; answers[minOf(asked.size - 1, answers.lastIndex)] }, buyers = { t, id -> read += t to id; lists[id] }, cut = cut, onThin = { said += "thin" })
+            like = { s, b -> asked += s to b; answers[minOf(asked.size - 1, answers.lastIndex)] }, buyers = { t, id -> read += t to id; fails[id]?.let { Got.Fail(it) } ?: lists[id]?.let { Got.Ok(it) } ?: Got.Fail(Failure.Network) }, cut = cut, onThin = { said += "thin" })
     }
 
     @Test fun aSeedTheServerKnowsIsOneAskAndNoBuyerListIsRead() = runTest {
@@ -105,6 +107,23 @@ class LikeTest {
         assertEquals(listOf(1L), (unread.run(seed) as LikeOutcome.Listed).rows.map { it.albumId }); assertEquals(1, unread.asked.size)   // nothing to send: no second ask
         val mineOnly = Asks(listOf(first), mapOf(100L to listOf(3L)))
         mineOnly.run(seed, me = 3); assertEquals(1, mineOnly.asked.size)
+    }
+
+    /** The code review: a seed the archive barely knows, its second ask refused, read as "not enough fans" with no Retry. */
+    @Test fun whenTheFirstAnswerHasNoListTheSecondAsksOwnFailureIsWhatIsSaid() = runTest {
+        val empty = Liked.Ok(page(emptyList(), thin = true))
+        for ((second, why) in listOf(Liked.TooMany to LikeOutcome.None.TooMany, Liked.Away to LikeOutcome.None.Away, Liked.Busy to LikeOutcome.None.Busy))
+            assertEquals(why, Asks(listOf(empty, second), mapOf(100L to listOf(7L, 8L))).run(seed))
+    }
+
+    /** The UX review: a buyer list Bandcamp would not give is said as that, not as Bandpass's data being short. */
+    @Test fun aBuyerListThatCouldNotBeReadIsSaidWhenNothingElseCame() = runTest {
+        val empty = Liked.Ok(page(emptyList(), thin = true))
+        assertEquals(LikeOutcome.Unread(Failure.Shape), Asks(listOf(empty), fails = mapOf(100L to Failure.Shape)).run(seed))
+        assertEquals(LikeOutcome.Unread(Failure.Paused(9)), Asks(listOf(empty), fails = mapOf(100L to Failure.Paused(9))).run(seed))
+        // A first answer with a list stands over a failed read, as before.
+        assertTrue(Asks(listOf(Liked.Ok(page(listOf(item(1)), thin = true))), fails = mapOf(100L to Failure.Shape)).run(seed) is LikeOutcome.Listed)
+        assertEquals("Bandcamp's buyer list changed; Like this cannot read who bought this until Bandpass is updated.", Like.BUYERS_CHANGED)
     }
 
     @Test fun eachWayOfHavingNoListIsToldApart() = runTest {
@@ -152,7 +171,7 @@ class LikeTest {
         assertEquals("The server did not answer.", Like.line(LikeOutcome.None.Away))
         assertEquals("Too many requests just now. Try again in a minute.", Like.line(LikeOutcome.None.TooMany))
         assertEquals("No data yet. The server builds it overnight.", Like.line(LikeOutcome.None.NoData))
-        assertEquals("A Find similar is already running.", Like.line(LikeOutcome.None.Busy))
+        assertEquals("A Like this is already running.", Like.line(LikeOutcome.None.Busy))   // the phone has no Find similar
         assertEquals("Not enough fans who bought this are in Bandpass's data yet.", Like.line(LikeOutcome.None.NotEnough))
         assertEquals("Everything similar is already yours or hidden.", Like.line(LikeOutcome.None.AllYours))
         assertEquals("Not connected. That token no longer works.", Like.line(LikeOutcome.None.Refused))   // the Sync section's own line
