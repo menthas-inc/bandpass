@@ -6,9 +6,13 @@
 ML="$(cd "$(dirname "$0")/.." && pwd)"
 # ml/data is a symlink to the dataset outside the repo: mount its real folder over it.
 DATA="$(cd "$ML/data" && pwd -P)"
+# `--name x` first: one container of that name at a time, so a new start replaces one a killed client left running
+# (2026-11-20: launchd's -9 on the client orphaned a ring1 container, and two planners queued the same fans).
+NAME=""
+if [ "$1" = "--name" ]; then NAME="$2"; shift 2; docker rm -f "$NAME" >/dev/null 2>&1 || true; fi
 if [ "$1" = "--heavy" ]; then
   shift
   echo "heavy job: waiting for the lock" >&2
-  exec /usr/bin/lockf -k /tmp/bandpass-ml-heavy.lock docker run --rm -i --memory 16g -v "$ML":/work -v "$DATA":/work/data -v bandpass-ml-cache:/root/.cache -w /work -e PYTHONUNBUFFERED=1 bandpass-ml python "$@"
+  exec /usr/bin/lockf -k /tmp/bandpass-ml-heavy.lock docker run ${NAME:+--name "$NAME"} --rm -i --memory 16g -v "$ML":/work -v "$DATA":/work/data -v bandpass-ml-cache:/root/.cache -w /work -e PYTHONUNBUFFERED=1 bandpass-ml python "$@"
 fi
-exec docker run --rm -i --memory 3g -v "$ML":/work -v "$DATA":/work/data -v bandpass-ml-cache:/root/.cache -w /work -e PYTHONUNBUFFERED=1 bandpass-ml python "$@"
+exec docker run ${NAME:+--name "$NAME"} --rm -i --memory 3g -v "$ML":/work -v "$DATA":/work/data -v bandpass-ml-cache:/root/.cache -w /work -e PYTHONUNBUFFERED=1 bandpass-ml python "$@"

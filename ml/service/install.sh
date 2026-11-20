@@ -42,7 +42,7 @@ EOF
 agent tunnel 10 /usr/bin/ssh -N -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -D 127.0.0.1:1080 you@your-proxy-host
 agent crawl 5 "$NODE" "$ML/crawler/server.mjs"
 # ring1 runs in the research image: it waits (and launchd retries a minute later) while Docker is not up.
-agent ring1 60 "$ML/bin/py" policies/ring1/run.py
+agent ring1 60 "$ML/bin/py" --name bandpass-ring1 policies/ring1/run.py
 
 # The nightly snapshot of crawl.db (nightly.sh; the build moved to the server, 2026-11-19): 04:00 every day, not kept alive.
 plist="$AGENTS/com.bandpass.nightly.plist"

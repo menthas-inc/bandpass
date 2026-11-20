@@ -29,9 +29,11 @@ Picks, each cycle, up to the room in the queue:
   holding the release x the share of its buyers one call sees). A list is a frontier source only: its memberships must
   not enter a training graph. shortcut: the person's own lists past their first two pages would extend ring 1 further;
   add them when ring 1 runs out.
-- **refresh**: a first page older than REFRESH_DAYS, after the frontier: Bandcamp shows a fan's newest 100, so a page
-  drifts by roughly a quarter a quarter (the median page spans about a year); deeper pages never change and are never
-  refreshed; lists are only a frontier source and are never refreshed.
+- **refresh** (2026-11-20, ml/research/lead/slope/notes.md): right after the depth share and before any new fan, the
+  first pages expected to miss REFRESH_MIN or more purchases (the fan's purchases a day on that page x days since it was
+  read, at least REFRESH_DAYS), most first. Bandcamp shows a fan's newest 100, so a page drifts; deeper pages never change
+  and are never refreshed; lists are only a frontier source and are never refreshed. Until then refresh came after the
+  frontier and never ran: 44% of first pages were over 30 days old and none had been read again.
 
 Contract (BRIEF.md): ml/bin/py policies/ring1/run.py [--dry-run | --self-check]. State in ml/data/policies/ring1/
 (state.pkl, log.csv), STOP there stops it cleanly; at most QUEUE of its jobs waiting, priority PRIORITY, requester
@@ -48,6 +50,7 @@ from __future__ import annotations
 import csv, glob, hashlib, json, os, pickle, shutil, sqlite3, sys, time, urllib.error, urllib.request
 from array import array
 from collections import Counter
+from email.utils import parsedate_to_datetime
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from lib.body import connect as body_connect   # bodies are stored deflated (ml/AFTER-R3.md)
 
@@ -70,7 +73,12 @@ ARMS = ("R1U", "R1O", "R2")   # K9 switched on (the person's call, 2026-10-19), 
 DEPTH_MAX = 10         # pages a fan at most (1,000 purchases; the person set it on the dashboard and made it the default, 2026-11-20)
 FRONTIER_MIN = 2_000   # below this many eligible new fans, lists refill the frontier
 LIST_MIN_FANS = 5      # a release needs this many graph fans before its list is worth a call
-REFRESH_DAYS = 30      # the person, 2026-11-20, from the dashboard (was 90)
+REFRESH_DAYS = 30      # the person, 2026-11-20, from the dashboard (was 90): a first page is not refreshed younger than this
+# A first page is refreshed, ahead of new fans, once it is expected to miss this many purchases: a ring-2 first page brought
+# 3.9 new items in the week of 2026-11-17 (ml/research/lead/slope/notes.md). shortcut: a fan with no purchase in the year
+# before their page has rate 0 and is never refreshed, so a returning one is missed; give rate-0 fans a yearly turn if
+# forward evals show returners matter.
+REFRESH_MIN = 4
 # The defaults above; the dashboard's levers (GET /api/policy, 2026-10-26) override them each cycle. An arm's weight is its
 # share of page turns (equal weights are K9's test), 0 drops it; refresh_days 0 turns refresh off.
 LEVERS = {"arms": dict.fromkeys(ARMS, 1), "depth_share": DEPTH_SHARE, "depth_max": DEPTH_MAX, "frontier_min": FRONTIER_MIN,
@@ -165,6 +173,40 @@ def ingest_page(p: dict, deep: bool, more: bool, tok, n: int, at: int) -> bool:
     return True
 
 
+def rate_of(items: list, at: int, more: bool) -> float | None:
+    """Purchases a day on a first page: over the year before it was read, or over the span a full page covers (a page shows
+    the newest 100). Tested against the next 30 days on 215,629 pages: calibrated within 20%, the top 40% of fans by rate
+    made 83% of the purchases (ml/research/lead/slope/notes.md)."""
+    ages = []
+    for it in items:
+        try:
+            ages.append((at - parsedate_to_datetime(it["purchased"]).timestamp() * 1000) / DAY_MS)
+        except (KeyError, TypeError, ValueError):
+            pass
+    if not ages:
+        return None
+    w = max(1.0, min(365.0, max(ages))) if more else 365.0
+    return sum(a <= w for a in ages) / w
+
+
+def seed_rates(st: dict, root: str = "/work/data/dataset"):
+    """Fans read before rates were kept (2026-11-20): their rate from the newest dataset release, purchases in the year
+    before their first page was read. Fans the release does not hold yet are tried again the next day."""
+    need = {f for f, p in st["paged"].items() if "rate" not in p}
+    rel = glob.glob(os.path.join(root, "v*", "manifest.json"))
+    if not need or not rel:
+        return
+    import pandas as pd
+    c = pd.read_parquet(os.path.join(os.path.dirname(max(rel, key=os.path.getmtime)), "tables", "collection.parquet"), columns=["fan_id", "purchased"])
+    c = c[c.fan_id.isin(need)]
+    held = set(c.fan_id.astype("int64"))
+    c = c[c.purchased.notna()]
+    age = (c.fan_id.astype("int64").map({f: st["paged"][f]["first_at"] for f in held}) - c.purchased.astype("int64")) / DAY_MS
+    n = c[(age >= 0) & (age <= 365)].groupby(c.fan_id.astype("int64")).size()
+    for f in held:
+        st["paged"][f]["rate"] = int(n.get(f, 0)) / 365
+
+
 def ingest(st: dict, a: dict) -> bool:
     """One stored answer (GET /api/answers: id, endpoint, params, fetched_at, outcome, body), whoever asked for it, into the
     state; in id order. False when it was a page or a list whose body is gone or unreadable: nothing was learned from it."""
@@ -187,6 +229,8 @@ def ingest(st: dict, a: dict) -> bool:
         f = int(prm["fan_id"]); items = body.get("items") or []
         p = st["paged"].setdefault(f, {"pages": 0, "token": None, "more": False, "first_at": 0, "deep_tokens": set()})
         counted = ingest_page(p, "older_than_token" in prm, bool(body.get("more_available")), items[-1].get("token") if items else None, len(items), a.get("fetched_at", 0))
+        if "older_than_token" not in prm and (r := rate_of(items, a.get("fetched_at", 0), bool(body.get("more_available")))) is not None:
+            p["rate"] = r
         st["appear"].pop(f, None)
         for it in items:
             k = f"{it.get('tralbum_type')}{it.get('tralbum_id')}"
@@ -225,6 +269,10 @@ def plan(st: dict, room: int, now: int, lv=LEVERS) -> list:
                    if p["more"] and p["token"] and p["pages"] < lv["depth_max"] and ("depth", f, p["pages"]) not in tk)
     n_depth = min(len(depth), round(lv["depth_share"] * room))
     out = [("depth", f, k, r, f, round(key[1], 6)) for key, r, f, k in depth[:n_depth]]
+    if lv["refresh_days"]:                   # refresh by expected new purchases (rate x days since read, a page holds 100), most first
+        due = sorted((-min(100, (p.get("rate") or 0) * (now - p["first_at"]) / DAY_MS), f, p["first_at"]) for f, p in st["paged"].items()
+                     if now - p["first_at"] > lv["refresh_days"] * DAY_MS and ("refresh", f, p["first_at"]) not in tk)
+        out += [("refresh", f, at, round(-e), "due", 0.0) for e, f, at in due[:room - len(out)] if -e >= REFRESH_MIN]
     its, live, sent = {a: iter(arm[a]) for a in arms}, set(arms), Counter()
     while len(out) < room and live:          # weighted turns: the arm furthest below its share goes next, while it has a frontier
         a = min(live, key=lambda a: ((sent[a] + 1) / arms[a], a))
@@ -239,9 +287,6 @@ def plan(st: dict, room: int, now: int, lv=LEVERS) -> list:
         lists = sorted(((round(n * min(1.0, 500 / max(1, st["supporters"].get(k) or 1)), 2), k) for k, n in st["holders"].items()
                         if n >= LIST_MIN_FANS and k not in st["listed"] and ("list", k, 0) not in tk), reverse=True)
         out += [("list", k, 0, r, "holders", 0.0) for r, k in lists[:room - len(out)]]
-    if len(out) < room and lv["refresh_days"]:
-        stale = sorted((p["first_at"], f) for f, p in st["paged"].items() if now - p["first_at"] > lv["refresh_days"] * DAY_MS and ("refresh", f, p["first_at"]) not in tk)
-        out += [("refresh", f, at, round((now - at) / DAY_MS), "stale", 0.0) for at, f in stale[:room - len(out)]]
     if len(out) < room:  # the frontier is thin: depth takes the rest
         out += [("depth", f, k, r, f, round(key[1], 6)) for key, r, f, k in depth[n_depth:n_depth + room - len(out)]]
     return out[:room]
@@ -276,6 +321,7 @@ def main(dry: bool):
             save()
     if not st.get("person"):                   # a state from before 2026-11-20: whose own pages add to their items
         x = export(); st["person"] = x.fan_id; new_own(st, own_of(x))
+    seed_rates(st)
     while not os.path.exists(os.path.join(STATE, "STOP")):
         try:
             lv = LEVERS | (api("/api/policy") or {})
@@ -304,6 +350,7 @@ def main(dry: bool):
                 shutil.copyfile(sp, os.path.join(STATE, "state.prev.pkl"))   # nothing else holds what the planner has learned
             x = export(); st["person"] = x.fan_id
             new_own(st, own_of(x))
+            seed_rates(st)
             st.update(day=day, today=0)
         room = max(0, min(lv["queue"] - waiting, DAILY - st["today"]))
         free_gb = shutil.disk_usage("/work/data").free / 2 ** 30
@@ -340,7 +387,7 @@ def main(dry: bool):
 def selfcheck():
     st = empty()
     st["paged"] = {4: {"pages": 1, "token": "t4", "more": True, "first_at": 10 ** 13, "deep_tokens": set()},
-                   1: {"pages": 1, "token": "t1", "more": True, "first_at": 0, "deep_tokens": set()},
+                   1: {"pages": 1, "token": "t1", "more": True, "first_at": 0, "deep_tokens": set(), "rate": 0.1},
                    2: {"pages": 3, "token": "t2", "more": True, "first_at": 10 ** 13, "deep_tokens": set()},
                    3: {"pages": 1, "token": "t3", "more": False, "first_at": 10 ** 13, "deep_tokens": set()}}
     st["appear"] = Counter({10: 5, 11: 3, 12: 2, 13: 9, 22: 4}); st["ring1"] = Counter({20: 1, 21: 2, 22: 3, 23: 1, 24: 5, 25: 1, 1: 1, 4: 7})
@@ -370,6 +417,23 @@ def selfcheck():
     mix = Counter(o[4] for o in plan(st2, 40, 0, LEVERS | {"arms": {"R1U": 0, "R1O": 3, "R2": 1}, "depth_share": 0}))
     assert mix == Counter({"R1O": 30, "R2": 10}), mix
     assert not [o for o in plan(st, 14, 10 ** 13, LEVERS | {"refresh_days": 0}) if o[0] == "refresh"]
+    # Refresh by expected yield (2026-11-20): a fan buying `rate` a day whose first page is `age` days old has about
+    # rate x age purchases it does not show. At REFRESH_MIN or more it is refreshed before any new fan, most first; a fan
+    # with no rate (never measured) or read within refresh_days is not.
+    st4 = empty(); st4["appear"] = Counter({f: 5 for f in range(200, 210)})
+    pg4 = lambda at, r: {"pages": 1, "token": "t", "more": False, "first_at": at, "deep_tokens": set()} | ({} if r is None else {"rate": r})
+    st4["paged"] = {1: pg4(0, 0.2), 2: pg4(0, 0.5), 3: pg4(0, 0.01), 4: pg4(0, None), 5: pg4(90 * DAY_MS, 5.0)}
+    out4 = plan(st4, 8, 100 * DAY_MS, LEVERS | {"depth_share": 0})
+    assert [o[:2] for o in out4[:2]] == [("refresh", 2), ("refresh", 1)] and out4[0][3] == 50, out4
+    assert [o[0] for o in out4[2:]] == ["page"] * 6, out4
+    # The rate is read off each first page: purchases in the year before it was read, or over the span a full page covers.
+    gmt = lambda days: time.strftime("%d %b %Y %H:%M:%S GMT", time.gmtime(10 ** 9 - days * 86_400))
+    st5 = empty()
+    ingest(st5, {"id": 1, "endpoint": "collection_items", "params": {"fan_id": 8}, "fetched_at": 10 ** 12, "outcome": "ok",
+                 "body": {"items": [{"tralbum_type": "a", "tralbum_id": i, "purchased": gmt(d)} for i, d in ((1, 10), (2, 100), (3, 400))], "more_available": False}})
+    ingest(st5, {"id": 2, "endpoint": "collection_items", "params": {"fan_id": 9}, "fetched_at": 10 ** 12, "outcome": "ok",
+                 "body": {"items": [{"tralbum_type": "a", "tralbum_id": i, "purchased": gmt(i)} for i in range(1, 51)], "more_available": True}})
+    assert abs(st5["paged"][8]["rate"] - 2 / 365) < 1e-9 and abs(st5["paged"][9]["rate"] - 1.0) < 1e-9, st5["paged"]
     p = {"pages": 0, "token": None, "more": False, "first_at": 0, "deep_tokens": set()}
     ingest_page(p, False, True, "x", 100, 5); ingest_page(p, True, True, "y", 100, 6); ingest_page(p, True, True, "y", 100, 7); ingest_page(p, False, True, "z", 100, 8)
     assert p["pages"] == 2 and p["token"] == "y" and p["first_at"] == 8, p      # a repeat deep page and a refresh do not count
@@ -413,6 +477,13 @@ def selfcheck():
         assert "a1" not in st3["own"], st3["own"]                                   # another fan's wishlist is not the person's
         new_own(st3, {"a2"})                                                        # the next day's export, older than the page
         assert st3["own"] == {"a2", "a3"} and st3["ring1"] == ring1_of(st3), st3["own"]
+        # Fans read before rates were kept: theirs from the newest dataset release, the year before their page was read.
+        import pandas as pd
+        os.makedirs(os.path.join(d, "v9", "tables")); open(os.path.join(d, "v9", "manifest.json"), "w").close()
+        pd.DataFrame({"fan_id": [5, 5, 5, 6], "purchased": [10 ** 12 - 10 * DAY_MS, 10 ** 12 - 400 * DAY_MS, None, None]}).to_parquet(os.path.join(d, "v9", "tables", "collection.parquet"))
+        st6 = empty(); st6["paged"] = {5: pg4(10 ** 12, None), 6: pg4(10 ** 12, None), 7: pg4(10 ** 12, None), 8: pg4(10 ** 12, 0.3)}
+        seed_rates(st6, d)
+        assert st6["paged"][5]["rate"] == 1 / 365 and st6["paged"][6]["rate"] == 0 and "rate" not in st6["paged"][7] and st6["paged"][8]["rate"] == 0.3, st6["paged"]
         con = sqlite3.connect(os.path.join(d, "s.db")); con.execute("update responses set body = '' where id = 3"); con.commit(); con.close()
         try:
             bootstrap(os.path.join(d, "s.db"), None, own=own); raise AssertionError("a snapshot without bodies was scanned")
