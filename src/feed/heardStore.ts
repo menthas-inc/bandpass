@@ -1,6 +1,6 @@
 // What the person has heard, per fan: release and track key to the second it was first marked (011).
-// Written only by plays: the Bandpass player, Bandcamp's own player on the feed and on a release's own
-// page. Never by Mark all as seen, which writes the seen record the Unheard filter reads. One record,
+// Written by plays (the Bandpass player, Bandcamp's own player on the feed and on a release's own page) and, since
+// 2026-11-20, by Mark all as seen once its Undo has passed: the person's rule, seen and heard are one mark. One record,
 // capped like the seen record. Read live by the heard chip. Since 006 it syncs with the Bandpass server (src/sync/):
 // a write that brought marks from another device says `from: "sync"`, so a page can light chips and move nothing.
 import * as z from "zod/mini";

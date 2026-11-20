@@ -18,7 +18,7 @@ import { loadCards as defaultLoadCards, type LoadStop } from "../feed/loadCards"
 import { rank, type Ranked } from "../feed/ranking";
 import { rebuild as runRebuild } from "../feed/rebuild";
 import { markAllSeen, onSeenChanged, readSeen, replaceSeen, type Seen } from "../feed/seenStore";
-import { readHeard } from "../feed/heardStore";
+import { markHeard, readHeard } from "../feed/heardStore";
 import { newSeed } from "../shuffle";
 import { DEFAULT_SELECTION, getSelection, isDefaultSelection, onSelectionChanged, ORDERS, RANGE_DAYS, RANGE_SECONDS, RANGES, setSelection, type Order, type Range, type Selection } from "../feed/selectionStore";
 import { walk as defaultWalk, type WalkStop } from "../feed/walk";
@@ -50,6 +50,8 @@ const FILTER_LABELS = { notOwned: "Not in my collection", purchasable: "Purchasa
 export const DATA_DEBOUNCE_MS = 1_500;
 
 export interface ControllerDeps {
+  /** How long Mark all as seen holds its heard marks while Undo is offered (30 s); a test's own. */
+  heardHoldMs?: number;
   doc: Document;
   list: HTMLOListElement;
   fanId: number;
@@ -92,6 +94,13 @@ export class RailController {
    * load (AC-18, BP-1).
    */
   private heardAtLoad: Seen = {};
+  /** Mark all as seen's heard marks, held while Undo is offered: once synced a mark cannot be taken back (the record only grows). */
+  private heldHeard: { keys: string[]; at: number; timer: ReturnType<typeof setTimeout> } | null = null;
+  private flushHeard(): void {
+    const h = this.heldHeard; if (!h) return;
+    this.heldHeard = null; clearTimeout(h.timer);
+    void markHeard(this.d.fanId, h.keys, h.at).catch(() => undefined);
+  }
   private walkData: Walk = { oldest: null, newest: null, end: false, stories: [] };
   private owned = new Set<string>();
   /** 009 slice 0: the last Fans like you ranking and its score. */
@@ -155,6 +164,7 @@ export class RailController {
   }
 
   stop(): void {
+    this.flushHeard();   // a page left before Undo's hold ends keeps its marks
     this.stopped = true;
     this.abort?.abort();
     for (const c of this.cleanups.splice(0)) { try { c(); } catch { /* best effort */ } }
@@ -213,7 +223,11 @@ export class RailController {
 
   markAll = () => {
     const keys = Array.from(new Set(this.cards.map((c) => c.key)));
-    void markAllSeen(this.d.fanId, keys, Math.floor((this.d.now ?? Date.now)() / 1000)).then((previous) => {
+    const at = Math.floor((this.d.now ?? Date.now)() / 1000);
+    // The person, 2026-11-20: seen and heard are one mark, on every device. The heard marks (which sync) wait out Undo.
+    this.flushHeard();
+    this.heldHeard = { keys, at, timer: setTimeout(() => this.flushHeard(), this.d.heardHoldMs ?? 30_000) };
+    void markAllSeen(this.d.fanId, keys, at).then((previous) => {
       const n = keys.length;
       this.undo = { label: `${n} ${n === 1 ? "story" : "stories"} marked as seen`, previous };
       this.announce = this.undo.label;
@@ -222,6 +236,7 @@ export class RailController {
   };
   undoMarkAll = () => {
     const u = this.undo; this.undo = null;
+    if (this.heldHeard) { clearTimeout(this.heldHeard.timer); this.heldHeard = null; }
     if (u) void replaceSeen(this.d.fanId, u.previous).then(() => { this.announce = "Undone"; this.d.render(); }).catch(() => undefined);
   };
   cancel = () => { this.abort?.abort(); };
@@ -396,8 +411,10 @@ export class RailController {
     return {
       orders: ORDERS.map((id) => ({ id, label: ORDER_LABELS[id], names: ORDER_ROW_NAMES[id], ...(id === "random" ? { shuffle: true } : {}) })), order: s.order, orderReversed: this.reversed,
       ranges: RANGES.map((id) => ({ id, label: RANGE_LABELS[id] })), range: s.range,
-      filters: (Object.keys(FILTER_LABELS) as Array<keyof typeof FILTER_LABELS>).map((id) => ({ id, label: FILTER_LABELS[id], on: s.filters[id], count: r?.counts[id] ?? this.cards.length })),
-      newOnly: s.newOnly, newCount: this.cards.length - seenCount, onNewOnly: this.setNewOnly,
+      // A switch's count is what the page shows with it on: the rows it cannot judge (a fan's activity, a band post) stay, so they
+      // count; only New releases only hides them (live pass 2026-11-19: "Unheard only 9" beside "10 stories").
+      filters: (Object.keys(FILTER_LABELS) as Array<keyof typeof FILTER_LABELS>).map((id) => ({ id, label: FILTER_LABELS[id], on: s.filters[id], count: (r?.counts[id] ?? this.cards.length) + this.others })),
+      newOnly: s.newOnly, newCount: this.cards.length - seenCount + this.others, onNewOnly: this.setNewOnly,
       releasesOnly: Boolean(s.releasesOnly), releasesCount: r?.releases ?? 0, onReleasesOnly: this.setReleasesOnly,
       fans: r?.fans ?? [], otherFans: r?.otherFans ?? 0, otherCount: r?.otherCount ?? 0, otherOn: !s.otherOff,
       shown: (r?.shown ?? this.cards.length) + this.othersShown(), total: (r?.total ?? this.cards.length) + this.others,

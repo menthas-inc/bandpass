@@ -145,6 +145,11 @@ class LikeTest {
         assertEquals(RecRow(1, 1, 1, "Album 1", "Artist 1", 55, 5, "3 of 37 fans who bought it also bought this", false), rows[0])
     }
 
+    @Test fun aLargeCountReadsWithItsSeparatorAsTheWebWritesIt() {   // S6 live pass 2026-11-19: "117 of 1696"
+        val rows = Like.rows(page(listOf(item(1).copy(k = 1117)), looked = 21696), seed, mine = emptySet(), hidden = emptySet())
+        assertEquals("1,117 of 21,696 fans who bought it also bought this", rows[0].reason)
+    }
+
     @Test fun anArtistsOrLabelsOwnReleasesAreLeftOut() {
         val warp = LikeSeed.band(Band(9, "Warp", "", 0, Bands.Kind.Label, emptyList(), listOf(BandRelease("a100", "a", 100, "R", "Warp", 0, 9, 1))))
         val rows = Like.rows(page(listOf(item(1, band = 9), item(2, band = 4, label = 9), item(3, band = 4, label = 8))), warp, emptySet(), emptySet())

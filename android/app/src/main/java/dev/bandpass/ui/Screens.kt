@@ -109,7 +109,7 @@ fun HomeScreen(
             }
         }
         item {
-            HubCard("Feed", "Feed, ${s.feedAge}", s.feedAge.removePrefix("Updated "), listOf(if (s.unheard == 1) "1 unheard" else "${s.unheard} unheard"), s.covers, "Play the feed", onFeed, onPlayFeed, pad.padding(top = 16.dp))
+            HubCard("Feed", "Feed, ${s.feedAge}", s.feedAge.removePrefix("Updated "), listOf(if (s.unheard == 1) "1 unheard" else "%,d unheard".format(s.unheard)), s.covers, "Play the feed", onFeed, onPlayFeed, pad.padding(top = 16.dp))
         }
         // Spec 021: the server's list under the feed, drawn the same way. With no list it holds the line that says why and nothing to press but itself.
         s.forYou?.let { f ->
@@ -253,8 +253,8 @@ fun AdminScreen(
         Row(Modifier.padding(horizontal = 8.dp)) { IconAction(R.drawable.ic_back, "Back", onBack) }
         Text("Settings", style = t("screenTitle"), modifier = pad.semantics { heading() })
         Section("Pacing")
-        Line("Calls this hour", "${s.hour} of 2,000")
-        Line("Calls today", "${s.day} of 5,000")
+        Line("Calls this hour", "%,d of 2,000".format(s.hour))
+        Line("Calls today", "%,d of 5,000".format(s.day))
         Line("Paused", if (s.pausedUntil > now) "until ${DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(s.pausedUntil))}" else "No")
         Action("Reset pacing", onReset)
         onPretend429?.let { Action("Pretend Bandcamp said 429", it) }

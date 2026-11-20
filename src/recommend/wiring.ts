@@ -741,7 +741,10 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     // Cancel there), and the button's walk has none (020 AC-14), so the footer never turns under the focus the press handed it.
     const walking = likeBusy === "build" && via === null;
     turn(footers.recs, genState === "running"); turn(footers.like, walking || (likeBusy === "read" && readProgress !== null));
-    const tabs: RailSlice["tabs"] = on() && loaded ? { active: ui.tab, ...(likeOn() ? { like: true } : {}), onSwitch: (tab) => { if (tab === ui.tab) return; setUi({ tab }); announce(tab === "recs" ? "Recommendations" : tab === "like" ? "Like this" : "Bandcamp's feed"); if (tab === "recs") { refreshDriver(); refreshStatus(); readCounts(); if (stale()) build(); } } } : null;
+    const tabs: RailSlice["tabs"] = on() && loaded ? { active: ui.tab, ...(likeOn() ? { like: true } : {}), onSwitch: (tab) => { if (tab === ui.tab) return;
+      // The fragment names the Like tab's list: it leaves with the tab and comes back with it, so a reload opens the tab chosen (live pass 2026-11-19).
+      setHash(tab === "like" && likeRecord ? likeHash(likeRecord.seed) : "");
+      setUi({ tab }); announce(tab === "recs" ? "Recommendations" : tab === "like" ? "Like this" : "Bandcamp's feed"); if (tab === "recs") { refreshDriver(); refreshStatus(); readCounts(); if (stale()) build(); } } } : null;
     if (likeActive()) {
       const all = mixed();
       return {

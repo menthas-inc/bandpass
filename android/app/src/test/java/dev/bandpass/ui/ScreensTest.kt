@@ -259,6 +259,12 @@ class ScreensTest {
         assertTrue(admin)
     }
 
+    /** S6 live pass 2026-11-19: counts past 999 read with their separator, as the web writes them ("1466 unheard" before). */
+    @Test fun theFeedCardsCountHasItsSeparator() {
+        compose.setContent { HomeScreen(HomeState("Updated 12 min ago", 1466, emptyList(), owned = 1, wished = 2), {}, {}, {}) }
+        compose.onNodeWithText("1,466 unheard").assertIsDisplayed()
+    }
+
     /** 021 AC-1: the For you card under the Feed card: the note, the count line, Play For you; the note alone with no list; nothing when not connected. */
     @Test fun homeShowsTheForYouCardOnlyWhileConnectedAndItsButtonOnlyWithAList() {
         var card by mutableStateOf<ForYouCard?>(ForYouCard("Last built 12 Nov", "12 unheard", listOf(null, null, null), canPlay = true))

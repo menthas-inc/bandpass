@@ -7,6 +7,7 @@ import { createFeedInfo } from "../feed/info";
 import { appendWalk, toWalked } from "../feed/walkStore";
 import { getSelection } from "../feed/selectionStore";
 import { readSeen } from "../feed/seenStore";
+import { readHeard } from "../feed/heardStore";
 import { putRelease } from "../feed/releaseCache";
 import type { Release } from "../host/release";
 import type { Task } from "../scheduler/queue";
@@ -68,6 +69,15 @@ describe("RailController (003 AC-2, AC-3, AC-8, AC-9, AC-15, AC-17)", () => {
     const r = controller.receiptProps()!;
     expect(r.shown).toBe(1); expect(r.total).toBe(11);
     expect(other.hasAttribute("data-bandpass-hidden")).toBe(false);
+    // Live pass 2026-11-19: "Unheard only 9" beside "10 stories". A switch's count is what the page shows with it on, and
+    // the rows it cannot judge stay; only New releases only hides them.
+    const p = controller.railProps();
+    expect(p.newCount).toBe(p.shown); expect(p.shown).toBe(1);
+    controller.setNewOnly(false);
+    const albums = controller.railProps().filters!.find((f) => f.id === "albumsOnly")!.count;
+    controller.setFilter("albumsOnly", true);
+    for (let i = 0; i < 6; i++) await tick();
+    expect(controller.railProps().shown).toBe(albums);
   });
   it("does not hide cards for being older than the range until a Rebuild has applied one", async () => {
     controller = make();
@@ -308,6 +318,33 @@ describe("RailController (003 AC-2, AC-3, AC-8, AC-9, AC-15, AC-17)", () => {
     for (let i = 0; i < 5; i++) await tick();
     expect(await readSeen(1)).toEqual({});
     expect(controller.railProps().undo).toBeUndefined();
+  });
+  it("the person, 2026-11-20: seen and heard are one mark; Mark all as seen writes heard marks too once Undo has passed, so they reach the phone; Undo in time writes none", async () => {
+    const keys = stories(list).map((c) => c.key).filter((k) => /^[at]\d+$/.test(k));
+    expect(keys.length).toBeGreaterThan(0);
+    controller = make({ heardHoldMs: 30 });
+    await controller.start();
+    controller.markAll();
+    for (let i = 0; i < 5; i++) await tick();
+    expect(await readHeard(1)).toEqual({});                                      // held while Undo is offered: a synced mark cannot be taken back
+    await new Promise((r) => setTimeout(r, 60));
+    expect(Object.keys(await readHeard(1)).sort()).toEqual([...keys].sort());
+    controller.stop(); await fakeBrowser.storage.local.remove("heard:1");
+    controller = make({ heardHoldMs: 30 });
+    await controller.start();
+    controller.markAll();
+    for (let i = 0; i < 5; i++) await tick();
+    controller.railProps().undo!.onUndo();
+    await new Promise((r) => setTimeout(r, 60));
+    expect(await readHeard(1)).toEqual({});
+    controller.stop(); await fakeBrowser.storage.local.remove("heard:1");
+    controller = make({ heardHoldMs: 60_000 });                                  // a page left before the hold ends still writes them
+    await controller.start();
+    controller.markAll();
+    for (let i = 0; i < 5; i++) await tick();
+    controller.stop();
+    for (let i = 0; i < 5; i++) await tick();
+    expect(Object.keys(await readHeard(1)).length).toBe(keys.length);
   });
   it("Unheard only hides what was heard on another device by the time the page loaded; a mark arriving later moves nothing (006 AC-18)", async () => {
     const [first, second] = stories(list);

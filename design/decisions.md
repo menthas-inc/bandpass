@@ -13,6 +13,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-11-20 · Four small fixes: seen is heard, counts match what shows, the tab you chose stays chosen, separators on the phone
+**Surface:** Host page (the feed rail, the Like tab's address); Android (counts)
+**Was:** Mark all as seen hid stories on this browser only; "Unheard only 9" sat beside "10 stories" because a fan's activity row stays visible under the filter but was not in the switch's count (the same for every switch); leaving Like this for Feed kept `#bandpass-like=…` in the address, so a reload or Back opened Like this again; the phone wrote "117 of 1696", "1466 unheard", "1234 of 1466 stories", "1234 of 5,000".
+**Is:** Mark all as seen also marks the stories heard (the headphones chip, and the phone's Unheard only) once its Undo has passed; Undo in time leaves no heard mark. A switch's count is what the page shows with it on, the rows it cannot judge included. Leaving Like this drops the fragment and coming back restores it. The phone writes 1,696 and 1,466 as the web does.
+**Why:** The person, 2026-11-20: "seen and heard are all the same concept" and "fix" for the three findings of the evening pass. The press that "landed on Like this" is my reading of it: the tabs never move under a press, but the kept fragment reopens Like this on the next load.
+**Design system impact:** none.
+
 ### 2026-11-20 · The nights page shows a night while it runs
 **Surface:** The operator's nights page (ml/dashboard/nights.html, not shipped)
 **Was:** A night in progress did not show: the page read the last finished report, and the scheduler's record leaves out a night started by hand.

@@ -136,7 +136,7 @@ fun FeedScreen(
                 Chip("Albums only", c.albums, sel.albumsOnly) { onSelect { it.copy(albumsOnly = !it.albumsOnly) } }
             }
             s.walk?.let { w -> WalkLine(w, onStop) }
-            Text("${s.view.shown} of ${s.view.total} stories", style = t("caption"), color = Tide.textMuted, modifier = pad)
+            Text("%,d of %,d stories".format(s.view.shown, s.view.total), style = t("caption"), color = Tide.textMuted, modifier = pad)
         }
         item { StatusLine(s.status, onRefresh) }
         if (s.view.total == 0 && s.status == Status.Loading) item { Placeholder("Reading your feed…") }

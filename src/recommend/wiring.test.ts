@@ -894,6 +894,18 @@ describe("010: the tab", () => {
       expect(location.hash).toContain("bandpass-like="); expect(location.pathname).toBe("/fan/feed");
       history.replaceState(null, "", "/fan/feed");
     });
+    it("live pass 2026-11-19: leaving Like this for Feed drops the fragment, so the page reloads on the tab chosen and not on Like this", async () => {
+      await fakeBrowser.storage.local.set({ "recommend:like:9": [likeRecord()] });
+      history.replaceState(null, "", `/fan/feed#bandpass-like=${encodeURIComponent(new URLSearchParams({ k: "a1", b: "11", t: "Untrue", a: "Burial" }).toString())}`);
+      handle = startRecommend(deps);
+      await waitFor(() => expect(slice0(handle!).tabs).toMatchObject({ active: "like" }));
+      slice0(handle).tabs!.onSwitch("feed");
+      expect(location.hash).toBe(""); expect(location.pathname).toBe("/fan/feed");
+      handle.stop();
+      handle = startRecommend(deps);                                                    // the reload
+      await waitFor(() => expect(slice0(handle!).tabs).toMatchObject({ active: "feed" }));
+      history.replaceState(null, "", "/fan/feed");
+    });
     it("2026-11-17: several Like lists; each tab keeps its own seed's list when another tab's lands, and its fragment reopens it with no new search", async () => {
       const other = { ...likeRecord(), builtAt: NOW, seed: { kind: "release", key: "a7", bandId: 3, title: "Seven", artist: "Band" }, releases: [61, 62].map((n) => ({ ...rel(n), shared: 0, reason: { form: "walk", fans: 4 } })) };
       await fakeBrowser.storage.local.set({ "recommend:like:9": [other, likeRecord()] });

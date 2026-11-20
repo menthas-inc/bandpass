@@ -125,7 +125,7 @@ object Like {
         val kept = page.items.filter { it.type == "a" && it.band > 0 && it.track > 0 && (seed.band == 0L || (it.band != seed.band && it.label != seed.band)) && it.key !in mine && it.key !in hidden }
         return variety(kept).mapIndexed { i, it ->
             RecRow(i + 1, it.id, it.band, it.title, it.artist, it.art, it.track,
-                if (it.k > 0 && page.looked > 0) "${it.k} of ${page.looked} fans who bought it also bought this" else "Fans who bought it also bought this", isNew = false)
+                if (it.k > 0 && page.looked > 0) "%,d of %,d fans who bought it also bought this".format(it.k, page.looked) else "Fans who bought it also bought this", isNew = false)
         }
     }
 
