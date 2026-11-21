@@ -58,6 +58,21 @@ test("five failures in the last fifty calls, or a median three times slower than
   assert.equal(s.events.at(-1).reason, "slow");
 });
 
+test("a long outage backs off to a call every 30 s at most, and its ceiling stops at 5 s, so the ramp brings it back", () => {
+  // 2026-11-20: the tunnel's network errors doubled the interval to 8,192 s and the ceiling to 5,120 s; a day lost.
+  const r = new RateController();
+  let t = 0;
+  for (let round = 0; round < 20; round++) {
+    t = r.pausedUntil + 1;
+    for (let i = 0; i < 5; i++) { r.began(t); r.record({ outcome: "network", ms: 200 }, t); }
+  }
+  assert.equal(r.events.filter((e) => e.type === "trouble").length, 20);
+  assert.equal(r.intervalMs, 30_000);
+  assert.equal(r.ceilingMs, 5_000);
+  work(r, r.pausedUntil, r.pausedUntil + 5 * 60 * MIN, 30_000);
+  assert.equal(r.intervalMs, 5_000);
+});
+
 test("a 404 is an answer, not trouble", () => {
   const r = new RateController();
   for (let i = 0; i < 60; i++) r.record({ outcome: "client", ms: 200 }, i * 1_000);

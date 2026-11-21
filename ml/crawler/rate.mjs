@@ -4,6 +4,10 @@
 // ceiling at 80 % of the rate that failed, which the ramp never crosses again. Pure: every method takes `now`.
 const MIN = 60_000;
 const WINDOW = 50;
+// Backoff stops at a call every 30 s, and the ceiling at 5 s: a failure slower than that is the tunnel or the host, not
+// our rate. Uncapped, the tunnel's errors of 2026-11-20 doubled the interval to 8,192 s and stalled the crawl a day.
+const MAX_INTERVAL_MS = 30_000;
+const MAX_CEILING_MS = 5_000;
 
 const median = (xs) => { if (!xs.length) return 0; const s = [...xs].sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
 
@@ -49,8 +53,8 @@ export class RateController {
   }
   trouble(reason, now, retryAfterMs = 0) {
     const failing = this.intervalMs;
-    this.ceilingMs = Math.max(this.ceilingMs ?? 0, failing / 0.8);
-    this.intervalMs = Math.max(this.intervalMs * 2, this.ceilingMs);
+    this.ceilingMs = Math.min(MAX_CEILING_MS, Math.max(this.ceilingMs ?? 0, failing / 0.8));
+    this.intervalMs = Math.min(MAX_INTERVAL_MS, Math.max(this.intervalMs * 2, this.ceilingMs));
     this.pausedUntil = now + Math.max(this.pauseMs, retryAfterMs);
     this.lastStepAt = this.pausedUntil; this.callsSinceStep = 0; this.recent = [];
     this.events.push({ at: now, type: "trouble", reason, failingMs: failing, intervalMs: this.intervalMs, ceilingMs: this.ceilingMs, until: this.pausedUntil });
