@@ -33,7 +33,8 @@ Each fan's first page, as it would have looked 30 days before it was read, again
   next month: the top 20% of fans by rate made 62% of the purchases, the top 40% 83%. Calibration by rate band:
   predicted 0.37 / 1.77 / 5.34 / 20.3 against actual 0.81 / 2.25 / 5.21 / 15.5.
 - On the planner's state of 2026-11-20 (with rates seeded from v18): 40,650 first pages are expected to miss 4 or more
-  purchases, 433,000 in all, about 10.7 a call against 3.9 for a ring-2 page. Steady state, refreshing a page once 4 are
+  purchases, 433,000 in all, about 10.7 a call (not comparable with the table's 3.9 for ring 2, which counts items new to the
+  whole archive: see Live, below). Steady state, refreshing a page once 4 are
   expected: about 3,000 calls a day.
 
 ## The replay (run.py, analyse.py)
@@ -107,3 +108,15 @@ May graph's; the other two are within 3%):
   for the last doubling. A new frontier source (buyer lists) is not worth building for ranking alone.
 - For the rankers, not the crawl: a training graph cut to each fan's newest 100 purchases scored better under both
   protocols. Worth a test in the nightly before trusting it.
+
+## Live, three days on (2026-11-23, live_check.py, snapshot crawl-20261123T090902)
+
+- 45,139 refreshes answered of 46,008 picked, no fan twice, the youngest page 30.0 days old: 534,769 items the fan's last
+  page did not show (11.85 a call, median 5, 28% brought none), 530,413 of them dated after that page was read. The backlog
+  is done: 2 pages were due and not yet asked on 2026-11-23.
+- By predicted yield: 4 -> 4.3, 5.5 -> 5.4, 8.6 -> 12.6, 14.7 -> 13.2, 27.7 -> 24.5, 56 -> 43.8, 100 -> 77.2.
+- 389 refreshes (0.9%) were 100 new items out of 100: purchases older than those may be missing. Nothing reads them, with depth at 0.
+- **The comparison of 11-20 was in two units.** Ring 2's 3.9 "new items" are items no page had shown before; the refresh's
+  10.7 are purchases new to the fan. In purchases new to the fan: a refresh 11.85, a ring-2 page 55.1 (1,106 sampled), of which
+  2.35 from the last 35 days and 18.8 from the last year. Refresh first is right for recency only; whether recent purchases
+  of known fans help the ranker more than new fans has not been replayed.

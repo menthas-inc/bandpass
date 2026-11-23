@@ -58,15 +58,26 @@ test("five failures in the last fifty calls, or a median three times slower than
   assert.equal(s.events.at(-1).reason, "slow");
 });
 
-test("a long outage backs off to a call every 30 s at most, and its ceiling stops at 5 s, so the ramp brings it back", () => {
-  // 2026-11-20: the tunnel's network errors doubled the interval to 8,192 s and the ceiling to 5,120 s; a day lost.
+test("network errors alone (the Mac asleep, the tunnel down) pause the crawl and leave its speed and ceiling as they were", () => {
+  // 2026-11-20 to 23: the lid shut, dark wakes failed a call or two each; slowed to 30 s with a 5 s ceiling, the crawl
+  // came back crippled until a hand reset it.
   const r = new RateController();
-  let t = 0;
   for (let round = 0; round < 20; round++) {
-    t = r.pausedUntil + 1;
+    const t = r.pausedUntil + 1;
     for (let i = 0; i < 5; i++) { r.began(t); r.record({ outcome: "network", ms: 200 }, t); }
   }
-  assert.equal(r.events.filter((e) => e.type === "trouble").length, 20);
+  assert.equal(r.events.filter((e) => e.type === "trouble" && e.reason === "network").length, 20);
+  assert.equal(r.dueIn(r.pausedUntil - 30 * MIN), 30 * MIN);
+  assert.equal(r.intervalMs, 1_000);
+  assert.equal(r.ceilingMs, null);
+});
+
+test("a long run of the host's own errors backs off to a call every 30 s at most, and its ceiling stops at 5 s", () => {
+  const r = new RateController();
+  for (let round = 0; round < 20; round++) {
+    const t = r.pausedUntil + 1;
+    for (let i = 0; i < 5; i++) { r.began(t); r.record({ outcome: "server", ms: 200 }, t); }
+  }
   assert.equal(r.intervalMs, 30_000);
   assert.equal(r.ceilingMs, 5_000);
   work(r, r.pausedUntil, r.pausedUntil + 5 * 60 * MIN, 30_000);

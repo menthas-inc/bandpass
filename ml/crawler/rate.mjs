@@ -1,11 +1,12 @@
 // The crawl's adaptive rate (one call at a time). Starts at a call a second; after fifteen quiet minutes of
 // work it is 15 % faster, down to a floor; trouble (a 429, a client challenge, a run of errors, answers three
 // times slower than at the start) pauses it thirty minutes or the Retry-After, halves the speed, and sets a
-// ceiling at 80 % of the rate that failed, which the ramp never crosses again. Pure: every method takes `now`.
+// ceiling at 80 % of the rate that failed, which the ramp never crosses again. Errors that are all the network's (the Mac
+// asleep, the tunnel down; no answer from Bandcamp at all) only pause it: they say nothing about the speed. Pure: every
+// method takes `now`.
 const MIN = 60_000;
 const WINDOW = 50;
-// Backoff stops at a call every 30 s, and the ceiling at 5 s: a failure slower than that is the tunnel or the host, not
-// our rate. Uncapped, the tunnel's errors of 2026-11-20 doubled the interval to 8,192 s and stalled the crawl a day.
+// Backoff stops at a call every 30 s, and the ceiling at 5 s: a failure slower than that is the host, not our rate.
 const MAX_INTERVAL_MS = 30_000;
 const MAX_CEILING_MS = 5_000;
 
@@ -47,14 +48,17 @@ export class RateController {
     if (r.outcome === "ok" && this.baselineMs === null) { this.okTimes.push(r.ms); if (this.okTimes.length >= WINDOW) this.baselineMs = median(this.okTimes); }
     if (this.paused(now)) return;
     if (r.outcome === "rate" || r.outcome === "challenge") return this.trouble(r.outcome, now, r.retryAfterMs);
-    if (this.recent.filter((x) => x.outcome === "server" || x.outcome === "network").length >= 5) return this.trouble("errors", now);
+    const failed = this.recent.filter((x) => x.outcome === "server" || x.outcome === "network");
+    if (failed.length >= 5) return this.trouble(failed.every((x) => x.outcome === "network") ? "network" : "errors", now);
     const last = this.recent.slice(-30);
     if (this.baselineMs !== null && last.length === 30 && median(last.map((x) => x.ms)) > Math.max(3 * this.baselineMs, 2_000)) return this.trouble("slow", now);
   }
   trouble(reason, now, retryAfterMs = 0) {
     const failing = this.intervalMs;
-    this.ceilingMs = Math.min(MAX_CEILING_MS, Math.max(this.ceilingMs ?? 0, failing / 0.8));
-    this.intervalMs = Math.min(MAX_INTERVAL_MS, Math.max(this.intervalMs * 2, this.ceilingMs));
+    if (reason !== "network") {
+      this.ceilingMs = Math.min(MAX_CEILING_MS, Math.max(this.ceilingMs ?? 0, failing / 0.8));
+      this.intervalMs = Math.min(MAX_INTERVAL_MS, Math.max(this.intervalMs * 2, this.ceilingMs));
+    }
     this.pausedUntil = now + Math.max(this.pauseMs, retryAfterMs);
     this.lastStepAt = this.pausedUntil; this.callsSinceStep = 0; this.recent = [];
     this.events.push({ at: now, type: "trouble", reason, failingMs: failing, intervalMs: this.intervalMs, ceilingMs: this.ceilingMs, until: this.pausedUntil });
