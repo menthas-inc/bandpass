@@ -39,7 +39,7 @@ const kvSet = (k, v) => db.prepare("insert into kv(k, v) values (?, ?) on confli
 const saveRate = () => kvSet("rate", rate.toJSON());
 // The background policy's levers (ml/policies/ring1/run.py LEVERS), set from the dashboard, read by the policy each cycle.
 const LEVER_RANGE = { depth_share: [0, 1], depth_max: [1, 10_000], frontier_min: [0, 1_000_000], refresh_days: [0, 3_650], queue: [60, 20_000] };
-const ARM_NAMES = ["R1U", "R1O", "R2"];
+const ARM_NAMES = ["R1U", "R1O", "R2", "D"];
 const num = (v, [lo, hi]) => { const x = Number(v); if (!Number.isFinite(x) || x < lo || x > hi) throw new Error(`lever out of range: ${v}`); return x; };
 function setLevers(b) {
   const out = {};
@@ -48,7 +48,7 @@ function setLevers(b) {
   const lv = { ...(kvGet("policy") ?? {}), ...out }; kvSet("policy", lv); return lv;
 }
 // What a job is, for the mix: a buyer list, a fan's first page, or a deeper page of a fan already read.
-const KIND = "case when endpoint = 'collectors' then 'buyer list' when params like '%older_than_token%' then 'deeper page' when endpoint = 'collection_items' then 'first page' else endpoint end";
+const KIND = "case when endpoint = 'collectors' then 'buyer list' when params like '%older_than_token%' then 'deeper page' when endpoint = 'collection_items' then 'first page' when endpoint = 'tralbum_details' then 'details' else endpoint end";
 
 function state() {
   const now = Date.now(); const q = (sql, ...a) => db.prepare(sql).all(...a);

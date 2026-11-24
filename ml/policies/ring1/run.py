@@ -23,6 +23,8 @@ What the replay showed (ml/research/r3/density/report.md):
 Picks, each cycle, up to the room in the queue:
 - **page**: one turn per arm in ARMS while it has a frontier (an arm that runs out drops out of the turns); when
   ARMS has no R2 and ring 1 is used up, ring-2 pages follow before any list.
+- **details** (the person, 2026-11-24; ARMS "D"): one release-details call (date, tags, tracks) for each album DETAILS_MIN paged fans
+  hold, most held first, in turns with the pages: what a model that reads releases would learn from.
 - **depth**: the next page of a paged fan whose last page said more; reward = how many of the person's items' buyer
   lists name the fan (most first), at most DEPTH_MAX pages a fan, DEPTH_SHARE of each cycle.
 - **list**: only while the three page frontiers together have fewer than FRONTIER_MIN fans: v0's reward (graph fans
@@ -63,13 +65,14 @@ BATCH = 200            # answers a request when taking in what the service store
 QUEUE = 1_000          # its own jobs waiting at most: more than a five-minute cycle drains (the lead, 2026-10-19)
 DAILY = 10 ** 9         # no daily cap (the person's call, 2026-10-19): the crawl service's rate is the only brake
 MIN_FREE_GB = 40       # stop queueing below this much free disk under data/ (crawl.db and its snapshots share it)
-MIN_LISTS = 3          # a new fan needs this many held lists naming them
+MIN_LISTS = 1          # a new fan needs this many held lists naming them, most named first (the person, 2026-11-24; was 3: that frontier ran out)
+DETAILS_MIN = 10       # an album this many paged fans hold gets one details call (release date, tags): 5% of albums had a date, 0.14% tags (the person, 2026-11-24)
 # Depth, the person's call (2026-10-19): a quarter of each cycle goes to reading fans' whole collections, the fans most
 # named on the person's items' buyer lists first. Their first page hides the older purchases the person shares (minim:
 # one page read, on 108 held buyer lists). Offline it tied fan-out (H3, true depth +0.05 [-0.18, +0.29]); this is for the
 # person's graph and the Local model, not the ring-1 ranking test.
 DEPTH_SHARE = 0.25
-ARMS = ("R1U", "R1O", "R2")   # K9 switched on (the person's call, 2026-10-19), from K8's default ("R1O",). K9's test is ("R1U", "R1O", "R2"): equal turns, arm logged as `parent`
+ARMS = ("R1U", "R1O", "R2", "D")   # D: the details arm (2026-11-24). The fans' arms: K9 switched on (the person's call, 2026-10-19), from K8's default ("R1O",). K9's test is ("R1U", "R1O", "R2"): equal turns, arm logged as `parent`
 DEPTH_MAX = 10         # pages a fan at most (1,000 purchases; the person set it on the dashboard and made it the default, 2026-11-20)
 FRONTIER_MIN = 2_000   # below this many eligible new fans, lists refill the frontier
 LIST_MIN_FANS = 5      # a release needs this many graph fans before its list is worth a call
@@ -89,7 +92,8 @@ hv = lambda *a: int(hashlib.md5(":".join(map(str, (NAME,) + a)).encode()).hexdig
 
 def empty():
     return {"snapshot": "", "since": 0, "paged": {}, "appear": Counter(), "ring1": Counter(), "own": set(), "listed": set(), "holders": Counter(), "supporters": {},
-            "taken": set(), "ingested": set(), "day": "", "today": 0, "members": {}, "last_id": 0}
+            "taken": set(), "ingested": set(), "day": "", "today": 0, "members": {}, "last_id": 0,
+            "bands": {}, "detailed": set()}     # albums waiting for their details call -> the band it needs; items whose details were answered
 
 
 def bootstrap(snap: str, old: dict | None, own: set | None = None, upto: int | None = None) -> dict:
@@ -203,12 +207,19 @@ def seed_rates(st: dict, read):
                 st["paged"][f]["rate"] = r; need.discard(f)
 
 
+def seed_details(st: dict, detailed, bands):
+    """Once (2026-11-24): the items whose details are held, and the albums' bands as release v18 knew them; the rest come off
+    the pages as they land."""
+    st["detailed"] = set(detailed)
+    st["bands"] = {k: b for k, b in bands if st["holders"][k] >= DETAILS_MIN and k not in st["detailed"]}
+
+
 def unask(st: dict, waiting: set):
-    """Page and refresh picks whose job failed (neither waiting nor answered) may be asked again: once a day, at the rollover.
+    """Page, refresh and details picks whose job failed (neither waiting nor answered) may be asked again: once a day, at the rollover.
     The Mac's sleep fails a few jobs a night (121 lost by 2026-11-23)."""
     P = st["paged"]
     st["taken"] -= {(k, f, x) for k, f, x in st["taken"]
-                    if f not in waiting and (k == "page" and f not in P or k == "refresh" and f in P and P[f]["first_at"] == x)}
+                    if f not in waiting and (k == "page" and f not in P or k == "refresh" and f in P and P[f]["first_at"] == x or k == "details" and f not in st["detailed"])}
 
 
 def ingest(st: dict, a: dict) -> bool:
@@ -225,6 +236,9 @@ def ingest(st: dict, a: dict) -> bool:
             st["own"].add(k)
             for f in st["members"].get(k, ()):
                 st["ring1"][f] += 1
+    if a["endpoint"] == "tralbum_details" and a.get("outcome") in ("ok", "client"):   # a 404 is an answer too
+        k = f"{prm['tralbum_type']}{prm['tralbum_id']}"
+        st["detailed"].add(k); st["bands"].pop(k, None)
     if a.get("outcome") != "ok" or a["endpoint"] not in ("collection_items", "collectors"):
         return True
     if not isinstance(body, dict):
@@ -242,6 +256,8 @@ def ingest(st: dict, a: dict) -> bool:
             # scan counted distinct fans); holders only rank the lists that refill a thin frontier.
             if counted:
                 st["holders"][k] += 1
+            if it.get("tralbum_type") == "a" and it.get("band_id") and st["holders"][k] >= DETAILS_MIN and k not in st["detailed"]:
+                st["bands"][k] = int(it["band_id"])
             st["supporters"][k] = max(st["supporters"].get(k) or 0, it.get("also_collected_count") or 0)
     else:
         k = f"{prm['tralbum_type']}{prm['tralbum_id']}"
@@ -268,6 +284,8 @@ def plan(st: dict, room: int, now: int, lv=LEVERS) -> list:
            "R1O": sorted((-n, hv("ring1", f), n, hv("ring1", f), f) for f, n in r1 if "R1U" not in arms or hv("arm", f) >= 0.5),
            "R2": sorted((-n, hv("page", f), n, hv("page", f), f) for f, n in st["appear"].items()
                         if n >= MIN_LISTS and f not in st["ring1"] and ("page", f, 0) not in tk)}
+    fans = sum(map(len, arm.values()))
+    arm["D"] = sorted((-st["holders"][k], k, st["holders"][k], 0.0, k) for k in st["bands"] if ("details", k, 0) not in tk)
     # (sort key, reward, fan, next page): most of the person's items' buyer lists naming the fan first, then a hash.
     depth = sorted(((-st["ring1"].get(f, 0), hv("depth", f, p["pages"])), st["ring1"].get(f, 0), f, p["pages"]) for f, p in st["paged"].items()
                    if p["more"] and p["token"] and p["pages"] < lv["depth_max"] and ("depth", f, p["pages"]) not in tk)
@@ -284,10 +302,10 @@ def plan(st: dict, room: int, now: int, lv=LEVERS) -> list:
         if x is None:
             live.discard(a)
         else:
-            sent[a] += 1; out.append(("page", x[-1], 0, round(x[-3], 8), a, round(x[-2], 8)))
+            sent[a] += 1; out.append(("details" if a == "D" else "page", x[-1], 0, round(x[-3], 8), a, round(x[-2], 8)))
     if "R2" not in arms:                     # ring 1 used up: ring-2 pages before any list
         out += [("page", x[-1], 0, round(x[-3], 8), "R2", round(x[-2], 8)) for x in arm["R2"][:room - len(out)]]
-    if sum(map(len, arm.values())) < lv["frontier_min"] and len(out) < room:
+    if fans < lv["frontier_min"] and len(out) < room:
         lists = sorted(((round(n * min(1.0, 500 / max(1, st["supporters"].get(k) or 1)), 2), k) for k, n in st["holders"].items()
                         if n >= LIST_MIN_FANS and k not in st["listed"] and ("list", k, 0) not in tk), reverse=True)
         out += [("list", k, 0, r, "holders", 0.0) for r, k in lists[:room - len(out)]]
@@ -300,6 +318,8 @@ def job_of(st: dict, kind, key, page, lv=LEVERS) -> dict:
     j = {"priority": PRIORITY, "requester": REQUESTER}
     if kind == "list":
         return j | {"endpoint": "collectors", "params": {"tralbum_type": key[0], "tralbum_id": int(key[1:])}, "pages": 1}
+    if kind == "details":                     # one already held, whatever its age, is reused without a call
+        return j | {"endpoint": "tralbum_details", "params": {"band_id": st["bands"][key], "tralbum_type": key[0], "tralbum_id": int(key[1:])}, "max_age_s": 10 * 365 * 86_400}
     if kind == "depth":
         return j | {"endpoint": "collection_items", "params": {"fan_id": key, "older_than_token": st["paged"][key]["token"]}}
     if kind == "refresh":
@@ -327,6 +347,13 @@ def main(dry: bool):
         x = export(); st["person"] = x.fan_id; new_own(st, own_of(x))
     if not st.get("rates_seeded"):            # 436,657: the last answer release v18 held
         seed_rates(st, lambda after: api(f"/api/answers?after={max(after, 436_657)}&limit={BATCH}")); st["rates_seeded"] = True
+    if "bands" not in st:                      # a state from before the details arm
+        import pandas as pd
+        db = sqlite3.connect(f"file:{max(glob.glob('/work/data/snapshots/crawl-*.db'), key=os.path.getmtime)}?mode=ro", uri=True)
+        held = [json.loads(p) for p, in db.execute("select params from responses where endpoint = 'tralbum_details' and outcome in ('ok', 'client')")]
+        rel = pd.read_parquet("/work/data/dataset/v18/tables/releases.parquet", columns=["item_type", "item_id", "band_id"], filters=[("item_type", "==", "a")]).dropna()
+        seed_details(st, (f"{p['tralbum_type']}{p['tralbum_id']}" for p in held), ((f"a{i}", int(b)) for i, b in zip(rel.item_id, rel.band_id)))
+        print(f"{len(st['detailed']):,} items have their details; {len(st['bands']):,} albums wait for theirs", flush=True)
     while not os.path.exists(os.path.join(STATE, "STOP")):
         try:
             lv = LEVERS | (api("/api/policy") or {})
@@ -355,7 +382,8 @@ def main(dry: bool):
                 shutil.copyfile(sp, os.path.join(STATE, "state.prev.pkl"))   # nothing else holds what the planner has learned
             x = export(); st["person"] = x.fan_id
             new_own(st, own_of(x))
-            unask(st, {json.loads(j["params"]).get("fan_id") for j in mine if j["state"] in ("queued", "running")})
+            prms = [json.loads(j["params"]) for j in mine if j["state"] in ("queued", "running")]
+            unask(st, {q.get("fan_id") or f"{q.get('tralbum_type')}{q.get('tralbum_id')}" for q in prms})
             st.update(day=day, today=0)
         room = max(0, min(lv["queue"] - waiting, DAILY - st["today"]))
         free_gb = shutil.disk_usage("/work/data").free / 2 ** 30
@@ -365,10 +393,10 @@ def main(dry: bool):
         picks = plan(st, 20 if dry else room, now, lv) if (room > 50 or dry) else []
         frontier = sum(n >= MIN_LISTS for n in st["appear"].values())
         r1 = sum(f not in st["paged"] for f in st["ring1"])
-        print(f"{time.strftime('%H:%M')} took in {took:,}, paged {len(st['paged']):,}, ring 1 unpaged {r1:,}, ring 2 frontier {frontier:,}, waiting {waiting}, today {st['today']:,}; queueing {len(picks)}", flush=True)
+        print(f"{time.strftime('%H:%M')} took in {took:,}, paged {len(st['paged']):,}, ring 1 unpaged {r1:,}, ring 2 frontier {frontier:,}, albums without details {len(st['bands']):,}, waiting {waiting}, today {st['today']:,}; queueing {len(picks)}", flush=True)
         mix = Counter(k if k != "page" else par for k, _, _, _, par, _ in picks)
         if not dry:
-            api("/api/policy/status", {"at": now, "paged": len(st["paged"]), "ring1Unpaged": r1, "frontier": frontier, "waiting": waiting, "queued": len(picks), "mix": mix, "levers": lv})
+            api("/api/policy/status", {"at": now, "paged": len(st["paged"]), "ring1Unpaged": r1, "frontier": frontier, "details": len(st["bands"]), "waiting": waiting, "queued": len(picks), "mix": mix, "levers": lv})
         if dry:
             for p in picks:
                 print("  ", p)
@@ -398,13 +426,13 @@ def selfcheck():
     st["appear"] = Counter({10: 5, 11: 3, 12: 2, 13: 9, 22: 4}); st["ring1"] = Counter({20: 1, 21: 2, 22: 3, 23: 1, 24: 5, 25: 1, 1: 1, 4: 7})
     st["holders"] = Counter({"a1": 9, "a2": 2}); st["supporters"] = {"a1": 100}
     r1o = [o for o in plan(st, 14, 10 ** 13, LEVERS | {"arms": {"R1O": 1}}) if o[0] == "page"]
-    assert [o[1] for o in r1o][:1] == [24] and [o[4] for o in r1o] == ["R1O"] * 6 + ["R2"] * 3 and [o[3] for o in r1o[:6]] == sorted([o[3] for o in r1o[:6]], reverse=True), r1o  # K8 default: whole ring-1 frame, most lists first
-    out = plan(st, 14, 10 ** 13)
+    assert [o[1] for o in r1o][:1] == [24] and [o[4] for o in r1o] == ["R1O"] * 6 + ["R2"] * 4 and [o[3] for o in r1o[:6]] == sorted([o[3] for o in r1o[:6]], reverse=True), r1o  # K8 default: whole ring-1 frame, most lists first
+    out = plan(st, 16, 10 ** 13)
     kinds = [o[0] for o in out]
     pg = [(o[1], o[4], o[3]) for o in out if o[0] == "page"]
     by = {a: [f for f, arm, _ in pg if arm == a] for a in ("R1U", "R1O", "R2")}
     assert sorted(by["R1U"] + by["R1O"]) == [20, 21, 22, 23, 24, 25] and by["R1U"] and by["R1O"], pg   # 1 is paged; ring-1 arms disjoint
-    assert by["R2"] == [13, 10, 11], pg                                          # reward order, 12 below MIN_LISTS, 22 is ring 1
+    assert by["R2"] == [13, 10, 11, 12], pg                                      # reward order, down to MIN_LISTS; 22 is ring 1
     assert [r for f, arm, r in pg if arm == "R1O"] == sorted([r for f, arm, r in pg if arm == "R1O"], reverse=True), pg
     assert [r for f, arm, r in pg if arm == "R1U"] == sorted([r for f, arm, r in pg if arm == "R1U"]), pg
     assert sorted(arm for _, arm, _ in pg[:3]) == ["R1O", "R1U", "R2"], pg                # one turn each
@@ -414,7 +442,7 @@ def selfcheck():
     # first, read to DEPTH_MAX pages; 3 has no more pages.
     dp = [o for o in out if o[0] == "depth"]
     assert [o[1] for o in dp[:3]] == [4, 1, 2] and dp[0][3] == 7 and out[0][0] == "depth", out
-    assert kinds.count("depth") == min(3, round(DEPTH_SHARE * 14)), out   # all three eligible fans, inside the share
+    assert kinds.count("depth") == min(3, round(DEPTH_SHARE * 16)), out   # all three eligible fans, inside the share
     st["taken"] |= {o[:3] for o in out}
     assert not [o for o in plan(st, 10, 10 ** 13) if o[:3] in st["taken"]]      # never asks twice
     # Levers (the dashboard, 2026-10-26): arm weights set the share of page turns, 0 drops an arm; refresh 0 is off.
@@ -455,6 +483,34 @@ def selfcheck():
     # Depth at 0 is off: an empty frontier leaves room unused, it does not read deeper pages.
     st8 = empty(); st8["paged"] = {1: {"pages": 1, "token": "t", "more": True, "first_at": 10 ** 13, "deep_tokens": set()}}
     assert plan(st8, 5, 10 ** 13, LEVERS | {"depth_share": 0}) == [] and len(plan(st8, 5, 10 ** 13)) == 1
+    # The way to a million answers (the person, 2026-11-24): fans on one or two lists too, the most named first, taking turns
+    # with the details (release date, tags) of albums DETAILS_MIN fans hold, the most held first; 0 turns the details off.
+    st9 = empty(); st9["appear"] = Counter({10: 1, 11: 3, 12: 2}); st9["holders"] = Counter({"a1": 12, "a2": 30}); st9["bands"] = {"a1": 7, "a2": 8}
+    lv9 = LEVERS | {"depth_share": 0, "frontier_min": 0, "arms": {"R1U": 0, "R1O": 1, "R2": 1, "D": 1}}
+    out9 = plan(st9, 10, 0, lv9)
+    assert [o[:3] for o in out9] == [("details", "a2", 0), ("page", 11, 0), ("details", "a1", 0), ("page", 12, 0), ("page", 10, 0)], out9
+    assert job_of(st9, *out9[0][:3]) == {"priority": PRIORITY, "requester": REQUESTER, "endpoint": "tralbum_details", "params": {"band_id": 8, "tralbum_type": "a", "tralbum_id": 2}, "max_age_s": 10 * 365 * 86_400}
+    assert [o[0] for o in plan(st9, 10, 0, lv9 | {"arms": {"R2": 1}})] == ["page"] * 3
+    assert "list" in [o[0] for o in plan(st9, 10, 0, lv9 | {"frontier_min": 4})] and "list" not in [o[0] for o in plan(st9, 10, 0, lv9 | {"frontier_min": 3})]   # three fans left: albums are not fans
+    st9["taken"] = {o[:3] for o in out9}
+    assert plan(st9, 10, 0, lv9) == []
+    # An album's band comes off the pages that list it; its answer, a 404 included, settles it for good.
+    held = lambda i, f, at=0: {"id": i, "endpoint": "collection_items", "params": {"fan_id": f}, "fetched_at": at, "outcome": "ok", "body": {"items": [{"tralbum_type": "a", "tralbum_id": 5, "band_id": 70}, {"tralbum_type": "t", "tralbum_id": 6, "band_id": 70}]}}
+    det = lambda i, oc, tid=5: {"id": i, "endpoint": "tralbum_details", "params": {"band_id": 70, "tralbum_type": "a", "tralbum_id": tid}, "fetched_at": 0, "outcome": oc, "body": None}
+    sta = empty()
+    for f in range(DETAILS_MIN - 1):
+        ingest(sta, held(f, f))
+    assert sta["bands"] == {}, sta["bands"]
+    ingest(sta, held(90, 90)); assert sta["bands"] == {"a5": 70}, sta["bands"]
+    assert ingest(sta, det(91, "server")) and sta["bands"] == {"a5": 70} and not sta["detailed"]
+    assert ingest(sta, det(92, "client")) and sta["bands"] == {} and sta["detailed"] == {"a5"}
+    ingest(sta, held(93, 93)); assert sta["bands"] == {}, sta["bands"]
+    # Once: what is already held, and the bands of the albums release v18 knew.
+    stb = empty(); stb["holders"] = Counter({"a1": DETAILS_MIN, "a2": DETAILS_MIN - 1, "a3": 40})
+    seed_details(stb, ["a3"], [("a1", 7), ("a2", 8), ("a3", 9)])
+    assert stb["bands"] == {"a1": 7} and stb["detailed"] == {"a3"}, stb
+    stb["taken"] = {("details", "a1", 0), ("details", "a3", 0), ("details", "a4", 0)}
+    unask(stb, {"a4"}); assert stb["taken"] == {("details", "a3", 0), ("details", "a4", 0)}, stb["taken"]
     p = {"pages": 0, "token": None, "more": False, "first_at": 0, "deep_tokens": set()}
     ingest_page(p, False, True, "x", 100, 5); ingest_page(p, True, True, "y", 100, 6); ingest_page(p, True, True, "y", 100, 7); ingest_page(p, False, True, "z", 100, 8)
     assert p["pages"] == 2 and p["token"] == "y" and p["first_at"] == 8, p      # a repeat deep page and a refresh do not count
