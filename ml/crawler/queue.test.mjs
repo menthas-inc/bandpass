@@ -106,6 +106,14 @@ test("several fetchers take turns at the one rate; a fetcher silent for ten seco
   assert.deepEqual(q.fetchers(now).map((f) => f.id), ["a"]);
 });
 
+test("a release's details are kept without their prose (about, credits): date and tags stay (the person, 2026-11-24)", () => {
+  const q = fresh();
+  const [id] = q.enqueue({ endpoint: "tralbum_details", params: { band_id: 9, tralbum_type: "a", tralbum_id: 5 } });
+  const kept = { id: 5, type: "a", release_date: 1762923738, tags: [{ name: "Dance", norm_name: "dance", isloc: false }], tracks: [{ track_id: 1, title: "t" }] };
+  const j = q.next().job; q.result({ id: j.id, status: 200, ms: 50, body: json({ ...kept, about: "prose", credits: "prose" }) });
+  assert.deepEqual(q.detail(id).response.body, kept);
+});
+
 test("a page keeps what the dataset and a list display need, and drops player, store and third parties' text (ml/AFTER-R3.md)", () => {
   const item = { fan_id: 1, item_type: "a", item_id: 2, tralbum_type: "a", tralbum_id: 2, album_id: 2, band_id: 3, label_id: 4, label: "L", genre_id: 5,
     purchased: "01 Oct 2026 10:00:00 GMT", added: "x", updated: "y", also_collected_count: 7, token: "1:2:a::", hidden: null, is_private: false, index: 0,

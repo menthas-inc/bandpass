@@ -78,6 +78,13 @@ export function trim(endpoint, body) {
   return JSON.stringify(out);
 }
 
+/** The answer as it is saved: trimmed, and a release's details without their prose (the person, 2026-11-24: dates and tags, no text). Here and not in
+ *  `trim`: the uploader and let-go.mjs recompute an older answer's checksum through `trim`, and those were sent with their prose. */
+export function toStore(endpoint, body) {
+  if (endpoint !== "tralbum_details") return trim(endpoint, body);
+  try { const b = JSON.parse(body); delete b.about; delete b.credits; return JSON.stringify(b); } catch { return body; }
+}
+
 /** The next page's params from an answer, or null. */
 export function nextPage(endpoint, params, body) {
   let b; try { b = JSON.parse(body); } catch { return null; }
@@ -184,7 +191,7 @@ export class Queue {
     this.rate.record({ outcome, ms: r.ms, retryAfterMs: r.retryAfterMs }, now);
     if (this.rate.events.length > events) this.rate.events.at(-1).windows = this.windows(now);
     if (outcome === "ok" || outcome === "client") {
-      const stored = deflateSync(outcome === "ok" ? trim(j.endpoint, body) : body);
+      const stored = deflateSync(outcome === "ok" ? toStore(j.endpoint, body) : body);
       const next = nextPage(j.endpoint, j.params, body);
       const { lastInsertRowid } = this.db.prepare(`insert into responses(endpoint, key, params, fetched_at, status, ms, outcome, body${this.cursors ? ", next" : ""}) values (?,?,?,?,?,?,?,?${this.cursors ? ",?" : ""})`)
         .run(j.endpoint, j.key, JSON.stringify(j.params), now, r.status, r.ms, outcome, stored, ...(this.cursors ? [cursorOf(j.endpoint, next)] : []));
