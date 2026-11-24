@@ -214,10 +214,14 @@ On the volume after it: archive 6.2 GB, dataset 6.0 GB (parts 3.2 GB, of which w
 | Volume, 50 GB by size (about 14 GB used), plus incremental backups | $9.00 |
 | Nightly, 49 min: memory at each step's peak for its whole time (about 470 GB-minutes a night) | $3.30 |
 | Nightly, 49 min at 8 vCPU | $5.40 |
-| Weekly training (not yet measured on the server: 1 h 49 min on the Mac, up to 16 GB, 8 vCPU) | $3.50 |
-| **Usage** | **about $23, at the included $20** |
+| Weekly training, 3 h 30 min at 13.8 GB and 8 vCPU (measured 2026-11-22; 1 h 49 min on the Mac) | $6.30 |
+| **Usage** | **about $25.50, over the included $20** |
 
 Upper bounds still: memory is charged by use, and a step sits at its peak for only part of its time; the vCPU line assumes all eight busy. Whether the volume is billed by size or by use, and whether the file cache a night leaves is billed as memory afterwards, are not confirmed. Built-in risk: the build's 13.6 GB is 85 % of the service's 16 GB, and it grows with the archive. The spending limit stands (alert $35, hard limit $60).
+
+**The first training on the server, 2026-11-22** (218,071 fans, 27.9 M purchases): the train step took 12,582 s (3 h 30 min) of a 4 h 58 min night. The night's largest process was 13.8 GB; the history keeps one peak a night, so the training's own is at most that. The model serves (recall@100 10.82, blend 4.59).
+
+**The night since, 2026-11-24** (280,486 fans, 579,378 answers): 110 min (build 33.9, predict 22.0, scenes 43.6, like 10.3), peak 14.7 GB in the build, about 1,090 GB-minutes. At that length the two nightly lines are $7.60 and $12.20 and the usage about $36.50 (same upper bounds), over the $35 alert. The build's peak over the six nights from 211,554 to 280,486 fans grew about 15.8 MB per 1,000 fans: on that line it reaches 16 GB at about 360,000 to 380,000 fans and needs about 25 GB at a million.
 
 ## Reuse and skips
 
