@@ -10,8 +10,7 @@ else a step prints goes to the run's own file (BP-6). The steps hold no credenti
 from __future__ import annotations
 import glob, hashlib, json, os, re, shutil, signal, subprocess, sys, tempfile, time
 
-RUN = re.compile(r"^n-\d{8}-[0-9a-f]{8}$"); SHA = re.compile(r"^[0-9a-f]{64}$")
-STALE = 2 * 3_600_000
+SHA = re.compile(r"^[0-9a-f]{64}$")
 MARK = ".bandpass-job"     # in the data folder: this one is the job's own and may be emptied
 CARRIED = {"gammas.json": "scenes/gammas.json", "levels.npz": "scenes/levels.npz"}
 PAIR = {"ranker.txt": "recs/model/ranker.txt", "eval.json": "recs/model/eval.json"}
@@ -62,6 +61,9 @@ def copy_whole(src, dst):
 
 
 class Night:
+    KIND, RUN, STALE = "night", re.compile(r"^n-\d{8}-[0-9a-f]{8}$"), 2 * 3_600_000
+    KINDS = KINDS
+
     def __init__(self, *, archive, work, releases, data, keep, root, now=lambda: int(time.time() * 1000), out=print, commit=lambda: None, poll=1.0, path=None):
         self.archive, self.work, self.releases, self.data, self.keep, self.root = archive, work, releases, str(data), str(keep), str(root)
         self.now, self.out, self.commit, self.poll, self.path = now, out, commit, poll, path or os.environ.get("PATH", "")
@@ -74,9 +76,9 @@ class Night:
             self.ask = self._ask()
             if self.ask is None:
                 self.out("no ask"); return 0
-            return self._night()
+            return self._work()
         except Exception as e:
-            self.out(f"{getattr(self, 'ask', None) and self.ask['run'] or 'night'} {self.at} {type(e).__name__}{': ' + str(e) if isinstance(e, Refused) else ''}")
+            self.out(f"{getattr(self, 'ask', None) and self.ask['run'] or self.KIND} {self.at} {type(e).__name__}{': ' + str(e) if isinstance(e, Refused) else ''}")
             return 1
         finally:
             self._kill(); shutil.rmtree(self.tmp, ignore_errors=True)
@@ -93,23 +95,28 @@ class Night:
     def _key(self, rest): return f"runs/{self.ask['run']}/{rest}"
 
     def _ask(self):
-        a = self._json(self.work, "asks/night.json")
+        a = self._json(self.work, f"asks/{self.KIND}.json")
         if a is None: return None
-        ok = (isinstance(a, dict) and a.get("kind") == "night" and isinstance(a.get("run"), str) and RUN.match(a["run"]) and whole(a.get("asked_at")) and whole(a.get("upto")) and a["upto"] % 1000 == 999
-              and whole(a.get("count")) and isinstance(a.get("rollups"), str) and SHA.match(a["rollups"]) and whole(a.get("version")) and a["version"] > 0
-              and isinstance(a.get("fans"), list) and a["fans"] and all(whole(f) and f > 0 for f in a["fans"]))
+        ok = (isinstance(a, dict) and a.get("kind") == self.KIND and isinstance(a.get("run"), str) and self.RUN.match(a["run"]) and whole(a.get("asked_at")) and whole(a.get("upto")) and a["upto"] % 1000 == 999
+              and whole(a.get("count")) and isinstance(a.get("rollups"), str) and SHA.match(a["rollups"]) and self._own(a))
         if not ok: raise Refused("the ask is not one")
-        if self.now() - a["asked_at"] > STALE or self._json(self.work, f"runs/{a['run']}/report.json") is not None: return None
+        if self.now() - a["asked_at"] > self.STALE or self._json(self.work, f"runs/{a['run']}/report.json") is not None: return None
         return a
+    def _own(self, a) -> bool:
+        return whole(a.get("version")) and a["version"] > 0 and isinstance(a.get("fans"), list) and bool(a["fans"]) and all(whole(f) and f > 0 for f in a["fans"])
 
     # ---- the night ----
-    def _night(self) -> int:
+    def _work(self) -> int:
         self.at = "bring"; self._bring()
         held = self._assemble()
         if held is not None:
             self.out(f"{self.ask['run']} archive exit 1"); self._report({"outcome": "failed", "failed_step": "archive", "archive": {"asked": self.ask["count"], "held": held}}); return 1
         self.at = "state"; self._state()
         self.at = "steps"; code = self._steps()
+        return self._end(code)
+
+    def _end(self, code: int, more: dict | None = None) -> int:
+        """The run's own files, then its account, last of all."""
         self.at = "report"
         for name, f in (("parity.json", "night/parity.json"), ("log.txt", "night/log.txt")):
             if os.path.exists(os.path.join(self.data, f)): self.work.put(os.path.join(self.data, f), self._key(name))
@@ -117,14 +124,14 @@ class Night:
             with open(os.path.join(self.data, "night/latest.json")) as f: r = json.load(f)
         except (OSError, ValueError): r = {"outcome": "failed"}
         if code and r.get("outcome") == "ok": r = {**r, "outcome": "failed", "failed_step": "publish"}
-        self._report(r)
+        self._report({**r, **(more or {})})
         self.commit()
         return 1 if code else 0
 
     def _report(self, r):
-        a = self.ask; self._put_json(self.work, self._key("report.json"), {**r, "run": a["run"], "kind": "night", "upto": a["upto"], "version": a["version"], "model": self.model})
+        a = self.ask; self._put_json(self.work, self._key("report.json"), {**r, "run": a["run"], "kind": self.KIND, "upto": a["upto"], "version": a.get("version"), "model": self.model})
 
-    def _bring(self):
+    def _empty(self):
         """The container's own disk, laid out as the server's /data: emptied only when it is the job's."""
         if os.path.isdir(self.data) and os.listdir(self.data) and not os.path.exists(os.path.join(self.data, MARK)): raise Refused("the data folder is not the job's own")
         os.makedirs(self.data, exist_ok=True)
@@ -133,7 +140,9 @@ class Night:
             p = os.path.join(self.data, n)
             if n != MARK: shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)
         for d in ("night", "recs/model", "scenes", "like", ".publish"): os.makedirs(os.path.join(self.data, d))
-        kept = os.path.join(self.keep, "dataset")
+
+    def _bring(self):
+        self._empty(); kept = os.path.join(self.keep, "dataset")
         if os.path.isdir(kept): shutil.copytree(kept, os.path.join(self.data, "dataset"), ignore=lambda _, names: [n for n in names if n.endswith((".part", ".tmp"))])
         self.archive.sync("v1/", os.path.join(self.keep, "archive"))
 
@@ -178,15 +187,18 @@ class Night:
 
     # ---- the steps ----
     def _steps(self) -> int:
-        a = self.ask
-        env = {"PATH": self.path, "HOME": os.environ.get("HOME", "/root"), "DATA_DIR": self.data, "FANS": ",".join(map(str, a["fans"])), "TRAIN": "0", "UPTO": str(a["upto"]), "VERSION": str(a["version"]),
-               "PUBLISH": f"{sys.executable} {os.path.abspath(__file__)} publish", **({"PARITY": "1"} if a.get("state") is not None else {})}
+        env = {"PATH": self.path, "HOME": os.environ.get("HOME", "/root"), "DATA_DIR": self.data, **self._env()}
         with open(os.path.join(self.data, "night/log.txt"), "ab") as log:
-            self.child = subprocess.Popen(["sh", os.path.join(self.root, "ml/service/nightly-server.sh")], cwd=self.root, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
+            self.child = subprocess.Popen(self._command(), cwd=self.root, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
         while self.child.poll() is None:
             self._look(); time.sleep(self.poll)
         self._look()
         return self.child.returncode
+    def _command(self): return ["sh", os.path.join(self.root, "ml/service/nightly-server.sh")]
+    def _env(self):
+        a = self.ask
+        return {"FANS": ",".join(map(str, a["fans"])), "TRAIN": "0", "UPTO": str(a["upto"]), "VERSION": str(a["version"]),
+                "PUBLISH": f"{sys.executable} {os.path.abspath(__file__)} publish", **({"PARITY": "1"} if a.get("state") is not None else {})}
 
     def _kill(self):
         if self.child is not None:
@@ -208,9 +220,9 @@ class Night:
         except (OSError, ValueError): current = None
         if (steps, current) != self.last:
             self.last = (steps, current)
-            try: self._put_json(self.work, self._key("progress.json"), {"run": self.ask["run"], "kind": "night", "steps": steps, "current": current})
+            try: self._put_json(self.work, self._key("progress.json"), {"run": self.ask["run"], "kind": self.KIND, "steps": steps, "current": current})
             except BucketError as e: self.out(f"{self.ask['run']} progress {type(e).__name__}")       # the page's, and the next one replaces it
-        for kind in KINDS:
+        for kind in self.KINDS:
             asked, done = (os.path.join(self.data, ".publish", f"{kind}.{x}") for x in ("ask", "done"))
             if os.path.exists(asked) and not os.path.exists(done):
                 code = 0
@@ -273,10 +285,10 @@ def publish(kind: str, data: str) -> int:
     with open(done) as f: return int(f.read())
 
 
-def from_env(commit=lambda: None) -> Night:
+def from_env(job=Night, commit=lambda: None):
     e = os.environ; root = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../.."))
     bucket = lambda name, who: Bucket(name, root, e["BANDPASS_R2_ENDPOINT"], e[f"BANDPASS_{who}_ID"], e[f"BANDPASS_{who}_PASS"])
-    return Night(archive=bucket("bandpass-archive", "ARCHIVE"), work=bucket("bandpass-work", "WORK"), releases=bucket("bandpass-releases", "WORK"), data=e.get("DATA_DIR", "/data"), keep=e.get("BANDPASS_KEEP", "/keep"), root=root, commit=commit)
+    return job(archive=bucket("bandpass-archive", "ARCHIVE"), work=bucket("bandpass-work", "WORK"), releases=bucket("bandpass-releases", "WORK"), data=e.get("DATA_DIR", "/data"), keep=e.get("BANDPASS_KEEP", "/keep"), root=root, commit=commit)
 
 
 if __name__ == "__main__":

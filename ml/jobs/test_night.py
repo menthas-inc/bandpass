@@ -80,6 +80,10 @@ elif kind == "scenes":
     for f in opt("--fans").split(","):
         if f != "77": put(f"scenes/{f}.json", "scenes")
     put("scenes/gammas.json", before + "+1"); put("scenes/levels.npz", "levels of tonight"); put("scenes/person.json", "the person's own")
+elif kind == "train":
+    put("recs/model/ranker.txt", "tonight's tree")
+    if not os.path.exists(os.path.join(CTL, "half")): put("recs/model/eval.json", json.dumps({"release": "v12", "cutoff": "2026-10-26", "val_fans": 3000, "fans_sha": "abc", "recall100": {"model": 10.9, "blend": 4.7}, "serve": "model"}))
+    put("seen.json", json.dumps(sorted(os.listdir(os.path.join(D, "dataset")))))
 elif kind == "like": put("like/index.db", "index")
 elif kind == "parity": put("night/parity.json", "{}")
 '''

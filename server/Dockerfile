@@ -15,6 +15,7 @@ COPY server/ server/
 COPY ml/lib/ ml/lib/
 COPY ml/dataset/ ml/dataset/
 COPY ml/local/ ml/local/
+COPY ml/jobs/ ml/jobs/
 COPY ml/research/lead/scenes/ ml/research/lead/scenes/
 COPY ml/service/nightly-server.sh ml/service/nightly-server.sh
 # Spec 020: the night's last step is in the image and imports with the pinned packages.

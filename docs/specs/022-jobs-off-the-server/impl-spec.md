@@ -124,13 +124,13 @@ In `shadow` the server's own night is given the ask: `Nightly` passes `UPTO`, `V
 
 Plain Python and `sh`, no package beyond the standard library in the runner, run as `python ml/jobs/night.py run`. Its tests (`python3 ml/jobs/test_night.py`, on the host: they need Node) run the real script, the real report and the server's own chunk files, with stub steps and folders as buckets. It empties its data folder only when its own mark is in it, so pointed at the server's `/data` by mistake it refuses.
 
-1. Read the ask for the kind; older than two hours, or its `report.json` exists: print the step `no ask`, exit 0.
+1. Read the ask for the kind; older than two hours (six for the training, which is asked at 08:50 and begins at 11:30), or its `report.json` exists: print the step `no ask`, exit 0.
 2. Bring the volume's tree and the chunk files to `/data`; assemble; check.
 3. Resolve `models/current.json` once (in the shadow, the ask's state); copy the pair to `/data/recs/model`, keeping the file times, since the report reads `trained_at` from them; write its run to the report.
 4. `FANS=… TRAIN=0 UPTO=… VERSION=… PUBLISH="…" sh ml/service/nightly-server.sh` under `BANDPASS_DATA=/data`. `PUBLISH build` uploads the release to `bandpass-releases`; `PUBLISH lists`, `scenes`, `like` write that kind's files, then its `.json`. A publish that fails ends the run. The steps hold no credential: `PUBLISH` is `python ml/jobs/night.py publish`, which asks the runner through a file and waits for its answer, and the script's environment is an allow-list. A release whose manifest is in the bucket is not written again.
 5. Copy what a night carries to the volume; `progress`, `report` and the log to the work bucket. The run's log holds the steps' own output; Modal's log gets the step's name, time, exit code and, for a failure, the class of the error.
 
-The training: the newest release on the volume whose manifest is written, `recs.py train`, then `models/<run>/` and `models/current.json`.
+The training (`ml/jobs/train.py`, the same runner with one step): the newest release on the volume whose manifest is written, `recs.py train`, then `models/<run>/` and `models/current.json`, only when it ended and wrote both files. Its report names the release it read.
 
 ### `ml/jobs/app.py`
 
@@ -169,7 +169,7 @@ The run's `progress.json` feeds `steps.jsonl` and `current.json`, the files the 
 
 ### The comparison (slice B)
 
-`ml/jobs/parity.py digest <data>`: per release table the row count and an order-free hash of its values (`pandas.util.hash_pandas_object`, summed, one table at a time); per fan the album ids in order, scores and words' hash; per fan the scenes' ids and values; the index's counts and order-free hashes of `ent`, `buys`, `owns`, `track`; for a training, the window, the fans' hash and the recall. Ignored: `built_at`, `builder_sha256`, `source_snapshot`, `meta.built_at`, file sizes.
+`ml/jobs/parity.py digest <data>`: per release table the row count and an order-free hash of its values (`pandas.util.hash_pandas_object`, summed, one table at a time); per fan the album ids in order, scores and words' hash; per fan the scenes' ids and values; the index's counts and order-free hashes of `ent`, `buys`, `owns`, `track`; for a training, the window, the fans' hash and the recall (`eval.json` gained `fans_sha`). On a Sunday in the shadow the script predicts once more before it trains and keeps those lists (`night/before/`) for the digest, so both sides' lists are of the model of before the training. Scenes: the whole ids' and values' hash, and two thousand of the values to measure how far apart two are. The release alone took 12 s and 1.8 GB on 32.6 M purchases (the Mac, 2026-11-25). Ignored: `built_at`, `builder_sha256`, `source_snapshot`, `meta.built_at`, file sizes.
 
 Both nights write `parity.json` as their last step (`PARITY=1`), the server's to `<data>/night/parity.json`, the run's to the work bucket. `server/compare.mjs` reads both and writes one result per line of AC-12 to the history, with the tolerance from `<data>/night/tolerance.json`.
 

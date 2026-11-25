@@ -7,6 +7,7 @@ ml/*
 !ml/lib/
 !ml/dataset/
 !ml/local/
+!ml/jobs/
 !ml/service/
 ml/service/*
 !ml/service/nightly-server.sh
@@ -19,4 +20,5 @@ server/*.test.mjs
 server/fixtures.mjs
 **/__pycache__
 **/*.test.mjs
+ml/jobs/test_*.py
 ml/data

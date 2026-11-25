@@ -341,7 +341,7 @@ def train(with_scenes=False):
     # Scenes are served only if they beat the earlier ranker with a paired lower bound above 0.
     best = "scenes" if with_scenes and ci("scenes", "base")[1] > 0 else "base"
     res["model"] = res[best]; model = models[best]; feats = variants[best][1]
-    ev = {"release": rel, "cutoff": day(gate_T), "val_fans": int(len(den)), "train_rows": int(len(tr)), "variant": best, "features": feats,
+    ev = {"release": rel, "cutoff": day(gate_T), "val_fans": int(len(den)), "fans_sha": hashlib.sha256(",".join(map(str, sorted(map(int, gate_fans)))).encode()).hexdigest()[:16], "train_rows": int(len(tr)), "variant": best, "features": feats,
           "recall100": {k: round(float(v.mean()) * 100, 2) for k, v in res.items()},
           "model_minus_blend": ci("model", "blend"), **({"scenes_minus_base": ci("scenes", "base"), "scand_minus_base": ci("base_scand", "base")} if with_scenes else {}),
           "gain": dict(sorted(zip(feats, model.booster_.feature_importance("gain").round(1).tolist()), key=lambda x: -x[1]))}

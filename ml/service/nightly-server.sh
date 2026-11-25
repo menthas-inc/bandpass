@@ -17,6 +17,7 @@ echo "$(date -u '+%F %T') nightly start"
 # the ranker's recall and a few distributions (ml/dataset/night_report.py). Written however the night ends.
 R="python ml/dataset/night_report.py"
 $R start
+rm -rf "$DATA/night/before"
 trap '$R finish' EXIT
 step() { name="$1"; shift; $R run "$name" -- "$@"; }
 after() { if [ -n "${PUBLISH:-}" ]; then $PUBLISH "$1"; fi; }
@@ -28,6 +29,11 @@ PERSON="${FANS%%,*}"
 step build python ml/dataset/build.py --snapshot "$DATA/archive.db" --out "$DATA/dataset" --person "$PERSON" --no-designs --workers "${WORKERS:-4}" ${UPTO:+--upto "$UPTO"} ${VERSION:+--version "v$VERSION"}
 after build
 if [ "${TRAIN:-1}" != 0 ] && { [ "${1:-}" = "--train" ] || [ "$(date -u +%u)" = 7 ] || [ ! -f "$DATA/recs/model/ranker.txt" ]; }; then
+  # AC-13: the job's lists are made with the model of before this training, so the server's are too, once, for the digest.
+  if [ "${PARITY:-}" = 1 ] && [ -f "$DATA/recs/model/ranker.txt" ]; then
+    step predict-before python ml/local/recs.py predict --fans "$FANS"
+    mkdir -p "$DATA/night/before"; for f in "$DATA"/recs/[0-9]*.json; do cp "$f" "$DATA/night/before/"; done
+  fi
   step train python ml/local/recs.py train
 fi
 step predict python ml/local/recs.py predict --fans "$FANS"

@@ -8,6 +8,7 @@
 !/ml/lib
 !/ml/dataset
 !/ml/local
+!/ml/jobs
 !/ml/service
 /ml/service/*
 !/ml/service/nightly-server.sh
