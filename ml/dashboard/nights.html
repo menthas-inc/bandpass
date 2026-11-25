@@ -154,7 +154,22 @@ function runningBlock(run) {
   return $("div", { class: "block" }, $("h2", { text: run.abandoned ? "The last night did not finish" : "Running now" }), $("div", { class: "note", text: note }), t);
 }
 
-function draw({ latest, running = null, history = [], jobs = [], copy = null }) {
+/** The runs on the jobs' side (spec 022, GET /night `modal`): what is running there, what was taken and why not, and each morning's comparison. */
+function modalBlock(m) {
+  const block = $("div", { class: "block" }, $("h2", { text: "The same night on Modal" }));
+  if (m.running) block.append($("div", { class: "note", text: `Running now: ${m.running.kind}, asked ${ago(m.running.started_at)}${m.running.current?.step ? `, on ${m.running.current.step}` : ""}.` }));
+  const taken = Object.entries(m.taken || {}).map(([kind, k]) => `${kind}: ${k.refused ? `not taken, ${k.refused}` : k.at ? `taken ${day(k.at)}` : "none yet"}`);
+  if (taken.length) block.append($("div", { class: "note", text: taken.join(" · ") }));
+  const t = $("table"); t.append($("tr", {}, ...["Run", "Took", "Outcome", "Against the server's", "What differs"].map((h) => $("th", { text: h }))));
+  for (const h of [...(m.history || [])].reverse().slice(0, 14)) {
+    const c = (m.compared || []).find((x) => x.run === h.run);
+    t.append($("tr", c && !c.equal ? { class: "failed" } : {}, $("td", { text: `${h.kind}, ${day(h.finished_at)}` }), $("td", { text: dur(h.seconds) }), $("td", { text: h.outcome + (h.failed_step ? ` at ${h.failed_step}` : "") }),
+      $("td", { text: !c ? "not compared yet" : c.equal ? "equal" : "✕ different" }), $("td", { text: c ? c.lines.filter((l) => !l.equal).map((l) => `${l.line}: ${l.note}`).join(" · ") || "–" : "–" })));
+  }
+  block.append((m.history || []).length ? t : $("div", { class: "note", text: "No run has ended yet." }));
+  return block;
+}
+function draw({ latest, running = null, history = [], jobs = [], copy = null, modal = null }) {
   const main = document.getElementById("main"); main.replaceChildren();
   if (!latest) { if (running) main.append(runningBlock(running)); else main.append($("p", { class: "state", text: "No night has reported yet. The report is written at the end of the next one." })); return; }
   const L = latest, ok = L.outcome === "ok", acc = L.accuracy || {}, rel = L.release || {}, ar = L.archive || {}, li = L.lists || {}, sz = L.sizes || {};
@@ -175,6 +190,7 @@ function draw({ latest, running = null, history = [], jobs = [], copy = null }) 
       copy.stopped ? copy.stopped : copy.waiting ? `for ${copy.waiting} from the Mac` : `the last answer id${copy.at ? ` · ${day(copy.at)}` : ""}${copy.behind ? ` · ${n(copy.behind)} thousand wait` : ""}${copy.old ? " · more than a day old" : ""}${copy.failures ? ` · failed ${n(copy.failures)} in a row` : ""}`, Boolean(copy.stopped || copy.old)) : ""));
 
   if (running) main.append(runningBlock(running));
+  if (modal) main.append(modalBlock(modal));
   // The steps of the last night.
   const steps = L.steps || [], longest = Math.max(1, ...steps.map((s) => s.seconds));
   const st = $("table", { class: "steps" }); st.append($("tr", {}, ...["Step", "", "Time", "Peak memory", "Ended"].map((h) => $("th", { text: h }))));

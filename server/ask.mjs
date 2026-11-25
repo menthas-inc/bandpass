@@ -38,7 +38,7 @@ export class Ask {
     const at = this.now(); const run = `${kind[0]}-${new Date(at).toISOString().slice(0, 10).replaceAll("-", "")}-${randomBytes(4).toString("hex")}`;
     const ask = { run, kind, asked_at: at, upto: last * CHUNK + CHUNK - 1, count: held.reduce((n, l) => n + l.count, 0), rollups: rollups(held.map((l) => l.rollup)) };
     if (kind === "night") Object.assign(ask, { fans: this.state.fanIds(), version: this.#version() });
-    this.state.addRun({ id: run, kind, version: ask.version ?? null, askedAt: at, upto: ask.upto });
+    this.state.addRun({ id: run, kind, version: ask.version ?? null, askedAt: at, upto: ask.upto, fans: ask.fans });
     try {
       if (kind === "night" && this.mode === "shadow") ask.state = await this.#carry(run);
       await this.work.put(`asks/${kind}.json`, Buffer.from(JSON.stringify(ask)));

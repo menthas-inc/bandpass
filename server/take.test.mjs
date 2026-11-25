@@ -1,0 +1,249 @@
+// The take (spec 022 B8, AC-17): what the server asked for, whole and checked, into a folder of its own; nothing else.
+// Run: node --test "server/**/*.test.mjs"
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { createHash } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
+import { State } from "./state.mjs";
+import { Take } from "./take.mjs";
+import { likeIndex } from "./fixtures.mjs";
+
+const hex = (b) => createHash("sha256").update(b).digest("hex");
+const HOUR = 3_600_000, DAY = 86_400_000, T0 = Date.UTC(2026, 10, 25, 8, 50);
+const R1 = "n-20261125-00000001", R2 = "n-20261125-00000002", R3 = "n-20261126-00000003", TR = "t-20261125-00000009";
+class Fake {
+  constructor() { this.o = new Map(); this.gets = []; this.fails = () => null; this.lie = null; }
+  async get(key, { to = null, max = 64 << 20 } = {}) {
+    this.gets.push(key); const e = this.fails(key); if (e) throw e;
+    const b = this.o.get(key); if (!b) return null; if (b.length > max) throw new Error(`bucket: GET ${key}: larger than ${max} bytes`);
+    if (!to) return b; fs.writeFileSync(to, b); return { size: b.length, sha256: hex(b) };
+  }
+  async list(prefix) { return [...this.o].filter(([k]) => k.startsWith(prefix)).sort().map(([key, b]) => ({ key, size: b.length })); }
+  async del(key) { this.o.delete(key); }
+  put(key, v) { this.o.set(key, Buffer.isBuffer(v) ? v : Buffer.from(typeof v === "string" ? v : JSON.stringify(v))); }
+}
+const list = (fan) => JSON.stringify({ fan_id: fan, items: [{ album_id: 1 }] });
+const ents = (n) => Array.from({ length: n }, (_, i) => ({ id: i + 1 }));
+// Thirty fans who each hold entity 1 and some others, so a walk from it answers.
+const buys = (n) => { const out = []; for (let f = 1; f <= 30; f++) for (let e = 1; e <= n; e++) if (e === 1 || (e + f) % 2) out.push([e, f, 19_000]); return out; };
+function index(dir, n, name = "index.db") { const f = path.join(dir, name); likeIndex(f, { ents: ents(n), buys: buys(n) }); return f; }
+
+function world(t, { mode = "shadow", fans = [5, 900], own = 20 } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "take-")); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const data = path.join(dir, "data"); fs.mkdirSync(path.join(data, "night"), { recursive: true });
+  if (own) index(path.join(data, "like"), own);
+  const clock = { now: T0 }, said = []; const db = new DatabaseSync(":memory:"); const state = new State(db, { now: () => clock.now });
+  for (const f of fans) state.addFan(`fan${f}`, f);
+  const work = new Fake(); const room = { free: 100e9 };
+  const make = () => new Take({ state, work, dataDir: data, mode, now: () => clock.now, log: (l) => said.push(l), free: () => room.free });
+  const w = { dir, data, work, clock, said, state, db, room, make, take: make(),
+    run(id = R1, o = {}) { state.addRun({ id, kind: "night", version: 12, askedAt: clock.now, upto: 1999, fans, ...o }); },
+    publish(run, kind, files, o = {}) {
+      for (const [name, body] of Object.entries(files)) work.put(`runs/${run}/${kind}/${name}`, body);
+      work.put(`runs/${run}/${kind}.json`, { run, kind, built_at: clock.now, upto: 1999, model: null, not_scored: [], files: Object.entries(files).map(([name, body]) => ({ name, size: Buffer.byteLength(body), sha256: hex(body) })), ...o });
+    },
+    kept: (kind) => { try { return fs.readdirSync(path.join(data, "taken", kind)).sort(); } catch { return []; } },
+    file: (kind, run, name) => fs.readFileSync(path.join(data, "taken", kind, run, name), "utf8"),
+    why: (kind) => w.take.state()[kind]?.refused ?? null };
+  return w;
+}
+const LISTS = { "5.json": list(5), "900.json": list(900) };
+const SCENES = { "5.json": JSON.stringify({ ids: [1, 2], pct: [0.1, 0.2] }), "900.json": JSON.stringify({ ids: [1], pct: [1] }) };
+
+test("each kind is taken when it is there, whole, by itself, and once", async (t) => {
+  const w = world(t); w.run(); await w.take.tick(); assert.deepEqual(w.kept("lists"), []);
+  w.publish(R1, "lists", LISTS); await w.take.tick(); assert.deepEqual([w.kept("lists"), w.kept("scenes")], [[R1], []]); assert.equal(w.file("lists", R1, "5.json"), list(5));
+  w.publish(R1, "scenes", SCENES); const f = index(w.dir, 20); w.publish(R1, "like", { "index.db": fs.readFileSync(f) }); await w.take.tick();
+  assert.deepEqual([w.kept("scenes"), w.kept("like")], [[R1], [R1]], w.said.join()); assert.deepEqual(["lists", "scenes", "like"].map(w.why), [null, null, null]);
+  assert.equal(w.take.state().like.run, R1);
+  const n = w.work.gets.filter((k) => /lists|scenes|like/.test(k)).length; await w.take.tick(); assert.equal(w.work.gets.filter((k) => /lists|scenes|like/.test(k)).length, n, "nothing is fetched twice");
+  assert.equal(w.take.state().lists.run, R1); assert.equal(fs.existsSync(path.join(w.data, "recs")), false, "in the shadow nothing is served");
+});
+
+const refusals = {
+  "another run's list": [(w) => w.publish(R1, "lists", LISTS, { run: R2 }), "another run"],
+  "another kind's": [(w) => w.publish(R1, "lists", LISTS, { kind: "scenes" }), "another run"],
+  "another last id": [(w) => w.publish(R1, "lists", LISTS, { upto: 2999 }), "another last id"],
+  "not JSON": [(w) => w.work.put(`runs/${R1}/lists.json`, "{"), "its list does not parse"],
+  "no files": [(w) => w.publish(R1, "lists", {}), "its list is not one"],
+  "a name in a folder": [(w) => w.publish(R1, "lists", { "a/5.json": list(5), ...LISTS }), "a name"],
+  "a name above": [(w) => w.publish(R1, "lists", { "../5.json": list(5), ...LISTS }), "a name"],
+  "an absolute name": [(w) => w.publish(R1, "lists", { "/etc/5.json": list(5), ...LISTS }), "a name"],
+  "a name of another shape": [(w) => w.publish(R1, "lists", { "latest.json": list(5), ...LISTS }), "a name"],
+  "a name twice": [(w) => w.publish(R1, "lists", LISTS, { files: [5, 5].map(() => ({ name: "5.json", size: 1, sha256: "0".repeat(64) })) }), "a name"],
+  "a size that is not one": [(w) => w.publish(R1, "lists", LISTS, { files: [{ name: "5.json", size: -1, sha256: "0".repeat(64) }] }), "its list is not one"],
+  "a file over its cap": [(w) => w.publish(R1, "lists", { "5.json": JSON.stringify({ items: [1], x: "y".repeat(4 << 20) }), "900.json": list(900) }), "a size"],
+  "a size that is not the file's": [(w) => { w.publish(R1, "lists", LISTS); w.work.put(`runs/${R1}/lists/5.json`, "short"); }, "5.json is not the one named"],
+  "a longer file": [(w) => { w.publish(R1, "lists", LISTS); w.work.put(`runs/${R1}/lists/5.json`, `${list(5)} `); }, "5.json is not the one named"],
+  "a checksum": [(w) => { w.publish(R1, "lists", LISTS); w.work.put(`runs/${R1}/lists/5.json`, list(6)); }, "5.json is not the one named"],
+  "too little room": [(w) => { w.publish(R1, "lists", LISTS); w.room.free = 5e9; }, "no room"],
+  "a list that does not parse": [(w) => w.publish(R1, "lists", { ...LISTS, "5.json": "{" }), "5.json is not usable"],
+  "a list with no items": [(w) => w.publish(R1, "lists", { ...LISTS, "5.json": JSON.stringify({ items: [] }) }), "5.json is not usable"],
+  "a fan without a list": [(w) => w.publish(R1, "lists", { "5.json": list(5) }), "fan 900 has none"],
+  "a fan nobody asked for": [(w) => w.publish(R1, "lists", { ...LISTS, "77.json": list(77) }), "fan 77 was not asked for"],
+  "scenes that do not match": [(w) => w.publish(R1, "scenes", { ...SCENES, "5.json": JSON.stringify({ ids: [1], pct: [] }) }), "5.json is not usable", "scenes"],
+  "an index that is not one": [(w) => w.publish(R1, "like", { "index.db": "not a database" }), "index.db is not usable", "like"],
+  "an index with something that runs": [(w) => { const f = index(w.dir, 20); const d = new DatabaseSync(f); d.exec("create view v as select 1"); d.close(); w.publish(R1, "like", { "index.db": fs.readFileSync(f) }); }, "index.db is not usable", "like"],
+  "an index that answers nothing": [(w) => { const f = path.join(w.dir, "i.db"); likeIndex(f, { ents: ents(20), buys: [] }); w.publish(R1, "like", { "index.db": fs.readFileSync(f) }); }, "index.db is not usable", "like"],
+  "an index a tenth smaller": [(w) => w.publish(R1, "like", { "index.db": fs.readFileSync(index(w.dir, 17)) }), "17 entities, 20 in service", "like"],
+};
+for (const [name, [make, why, kind = "lists"]] of Object.entries(refusals)) {
+  test(`refused whole, with its reason: ${name}`, async (t) => {
+    const w = world(t); w.run(); make(w); const before = fs.readdirSync(w.dir, { recursive: true }).filter((p) => !/taken/.test(p)).sort();
+    await w.take.tick(); assert.equal(w.why(kind), why); assert.deepEqual(w.kept(kind), [], "not a file of it stays");
+    assert.deepEqual(fs.readdirSync(w.dir, { recursive: true }).filter((p) => !/taken/.test(p)).sort(), before, "nothing outside its folder");
+    const n = w.work.gets.filter((k) => k.startsWith(`runs/${R1}/${kind}/`)).length; await w.take.tick(); assert.equal(w.work.gets.filter((k) => k.startsWith(`runs/${R1}/${kind}/`)).length, n, "not tried again as it is");
+  });
+}
+
+test("what was refused is tried again when its list changes, as after a run started again", async (t) => {
+  const w = world(t); w.run(); w.publish(R1, "lists", { "5.json": list(5) }); await w.take.tick(); assert.equal(w.why("lists"), "fan 900 has none");
+  w.publish(R1, "lists", LISTS); await w.take.tick(); assert.deepEqual([w.kept("lists"), w.why("lists")], [[R1], null]);
+});
+
+test("no more of a file is ever read than its list says it is", async (t) => {
+  const w = world(t); w.run(); w.publish(R1, "lists", LISTS); const asked = []; const get = w.work.get.bind(w.work);
+  w.work.get = (key, o) => { if (o?.to) asked.push(o.max); return get(key, o); }; await w.take.tick(); assert.deepEqual(asked, [list(5).length, list(900).length]);
+});
+
+test("room that comes back is enough to take it", async (t) => {
+  const w = world(t); w.run(); w.publish(R1, "lists", LISTS); w.room.free = 5e9; await w.take.tick(); assert.equal(w.why("lists"), "no room");
+  w.room.free = 100e9; await w.take.tick(); assert.deepEqual([w.kept("lists"), w.why("lists")], [[R1], null]);
+});
+
+test("a fan named as not scored needs no list; an index within a tenth is taken; with none in service any that answers is", async (t) => {
+  const w = world(t); w.run(); w.publish(R1, "lists", { "5.json": list(5) }, { not_scored: [900] }); w.publish(R1, "like", { "index.db": fs.readFileSync(index(w.dir, 18)) }); await w.take.tick();
+  assert.deepEqual([w.kept("lists"), w.kept("like")], [[R1], [R1]], JSON.stringify(w.take.state()));
+  const x = world(t, { own: 0 }); x.run(); x.publish(R1, "like", { "index.db": fs.readFileSync(index(x.dir, 5)) }); await x.take.tick(); assert.deepEqual(x.kept("like"), [R1]);
+});
+
+test("a run the server did not ask for is never looked at, and one that is not newer than what was taken is refused", async (t) => {
+  const w = world(t); w.publish(R2, "lists", LISTS); await w.take.tick(); assert.deepEqual([w.work.gets, w.kept("lists")], [[], []]);
+  w.run(R1); w.clock.now += 60_000; w.run(R2); await w.take.tick(); assert.deepEqual(w.kept("lists"), [R2]);
+  w.publish(R1, "lists", LISTS); await w.take.tick(); assert.deepEqual(w.kept("lists"), [R2]); assert.equal(w.take.state().lists.run, R2);
+  w.state.endRun(R2, "not asked"); const x = world(t); x.run(R1); x.state.endRun(R1, "not asked"); x.publish(R1, "lists", LISTS); await x.take.tick(); assert.deepEqual(x.kept("lists"), []);
+});
+
+test("a file of a fan no longer listed is dropped, at the take and after it", async (t) => {
+  const w = world(t); w.run(); w.state.db.prepare("delete from fan where fan_id = 900").run(); w.publish(R1, "lists", LISTS); await w.take.tick();
+  assert.deepEqual(fs.readdirSync(path.join(w.data, "taken/lists", R1)), ["5.json"]);
+  w.state.db.prepare("delete from fan where fan_id = 5").run(); await w.take.tick(); assert.deepEqual(fs.readdirSync(path.join(w.data, "taken/lists", R1)), []);
+});
+
+test("the newest two are kept", async (t) => {
+  const w = world(t);
+  for (const id of [R1, R2, R3]) { w.clock.now += HOUR; w.run(id); w.publish(id, "lists", LISTS); await w.take.tick(); }
+  assert.deepEqual(w.kept("lists"), [R2, R3]);
+});
+
+test("a restart in the middle of a take leaves nothing half, and takes it again", async (t) => {
+  const w = world(t); w.run(); w.publish(R1, "lists", LISTS); w.work.fails = (k) => (k.endsWith("900.json") ? new Error(`bucket: GET ${k}: 503`) : null);
+  await w.take.tick(); assert.deepEqual(w.kept("lists"), []); assert.match(w.said.join("\n"), /take failed bucket: GET runs\/.*: 503/); assert.equal(w.why("lists"), null, "a bucket that did not answer is no refusal");
+  fs.mkdirSync(path.join(w.data, "taken/lists", `.${R1}`), { recursive: true }); fs.writeFileSync(path.join(w.data, "taken/lists", `.${R1}`, "old"), "x");
+  w.take = w.make(); assert.deepEqual(w.kept("lists"), []); w.work.fails = () => null; await w.take.tick(); assert.deepEqual(fs.readdirSync(path.join(w.data, "taken/lists", R1)).sort(), ["5.json", "900.json"]);
+});
+
+test("a link where its folder goes is removed, not followed", async (t) => {
+  const w = world(t); w.run(); w.publish(R1, "lists", LISTS); const out = path.join(w.dir, "outside"); fs.mkdirSync(out); fs.mkdirSync(path.join(w.data, "taken/lists"), { recursive: true }); fs.symlinkSync(out, path.join(w.data, "taken/lists", `.${R1}`));
+  await w.take.tick(); assert.deepEqual(fs.readdirSync(out), []); assert.deepEqual(w.kept("lists"), [R1]); assert.ok(fs.lstatSync(path.join(w.data, "taken/lists", R1)).isDirectory());
+});
+
+test("looked at each minute for eight hours, then each hour for a day, then not; off never", async (t) => {
+  const w = world(t); w.run(); const n = () => { const c = w.work.gets.length; w.work.gets.length = 0; return c; };
+  await w.take.tick(); assert.ok(n()); w.clock.now += 60_000; await w.take.tick(); assert.ok(n());
+  w.clock.now = T0 + 9 * HOUR; await w.take.tick(); n(); w.clock.now += 60_000; await w.take.tick(); assert.equal(n(), 0); w.clock.now += HOUR; await w.take.tick(); assert.ok(n());
+  w.clock.now = T0 + 25 * HOUR; await w.take.tick(); assert.equal(n(), 0);
+  const off = world(t, { mode: "off" }); off.run(); await off.take.tick(); assert.equal(off.work.gets.length, 0);
+});
+
+test("a night without its report eight hours on is recorded as crashed; one with it as it says", async (t) => {
+  const w = world(t); w.run(); await w.take.tick(); w.clock.now += 8 * HOUR + 1; await w.take.tick(); assert.equal(w.state.runs()[0].outcome, "crashed");
+  const x = world(t); x.run(); x.work.put(`runs/${R1}/report.json`, { run: R2, outcome: "ok" }); await x.take.tick(); assert.equal(x.state.runs()[0].outcome, null, "another run's report is not this one's");
+  x.work.put(`runs/${R1}/report.json`, { run: R1, kind: "night", outcome: "failed", failed_step: "like" }); await x.take.tick(); assert.equal(x.state.runs()[0].outcome, "failed");
+  x.publish(R1, "lists", LISTS); await x.take.tick(); assert.deepEqual(x.kept("lists"), [R1], "what a failed run published stands");
+});
+
+test("once a day the bucket lets go of what is old and of what is an unlisted fan's", async (t) => {
+  const w = world(t); const old = "n-20260901-0000000a", mid = "n-20261010-0000000b", older = "t-20260801-0000000c", oldest = "t-20260701-0000000d";
+  for (const r of [old, mid, R1, R3]) for (const k of ["log.txt", "report.json", "lists/5.json", "lists/77.json", "scenes/77.json", "like/index.db"]) w.work.put(`runs/${r}/${k}`, "x");
+  for (const r of [oldest, older, TR]) w.work.put(`models/${r}/ranker.txt`, "x");
+  w.work.put(`asks/${old}/state/ranker.txt`, "x"); w.work.put(`asks/${mid}/state/ranker.txt`, "x"); for (const k of ["asks/night.json", "models/current.json", "state/gammas.json", "notes.txt"]) w.work.put(k, "x");
+  w.work.put(`models/${oldest}x`, "x"); await w.take.sweep();
+  const left = [...w.work.o.keys()].sort();
+  assert.deepEqual(left, [`asks/${mid}/state/ranker.txt`, "asks/night.json", "models/current.json", `models/${older}/ranker.txt`, `models/${TR}/ranker.txt`, `models/${oldest}x`,
+    ...[mid].flatMap((r) => ["like/index.db", "lists/5.json", "report.json"].map((k) => `runs/${r}/${k}`)), ...[R1, R3].flatMap((r) => ["like/index.db", "lists/5.json", "log.txt", "report.json"].map((k) => `runs/${r}/${k}`)), "notes.txt", "state/gammas.json"].sort());
+  w.work.put(`runs/${old}/report.json`, "x"); w.work.fails = () => null; w.run(); w.clock.now += 60_000; await w.take.tick(); assert.ok(w.work.o.has(`runs/${old}/report.json`), "once a day"); w.clock.now += DAY; await w.take.tick(); assert.ok(!w.work.o.has(`runs/${old}/report.json`));
+});
+
+test("the last two runs of a kind are never swept, however old", async (t) => {
+  const w = world(t); for (const r of ["n-20250101-00000001", "n-20250102-00000001", "n-20250103-00000001"]) w.work.put(`runs/${r}/report.json`, "x"); await w.take.sweep();
+  assert.deepEqual([...w.work.o.keys()], ["runs/n-20250102-00000001/report.json", "runs/n-20250103-00000001/report.json"]);
+});
+
+// ---- B9: the report, each field from its owner, and the comparison ----
+const REPORT = { v: 1, run: R1, kind: "night", started_at: 5, finished_at: 9, seconds: 4, outcome: "ok", steps: [{ name: "build", seconds: 3, code: 0, peak_mb: 70 }, { name: "like", seconds: 1, code: 0 }], model: "server", upto: 1999, version: 12,
+  sizes: { archive_mb: 1, state_mb: 2, logs_mb: 3, free_mb: 4, dataset_mb: 5, recs_mb: 6 }, archive: { answers: 1 }, release: { release: "v12", purchases: 7, fans: 8, albums: 9 }, lists: { fans: 2 }, accuracy: { recall100: { model: 10.9, blend: 4.7 }, trained_at: 77 } };
+const DIGEST = { upto: 1999, version: 12, lists_from: "recs", release: { tags: { rows: 1, hash: "a", columns: "c" } }, lists: {}, scenes: {}, index: {} };
+const put = (w, name, v) => fs.writeFileSync(path.join(w.data, "night", name), JSON.stringify(v));
+
+test("a run under way is the page's, and its report replaces it: the run's fields are the run's, the server's are left to the server", async (t) => {
+  const w = world(t); w.run(); w.work.put(`runs/${R1}/progress.json`, { run: R1, kind: "night", steps: [{ name: "build", seconds: 3, code: 0 }], current: { step: "predict", since: 4 } }); await w.take.tick();
+  let p = w.take.page(); assert.deepEqual(p.running, { run: R1, kind: "night", started_at: T0, steps: [{ name: "build", seconds: 3, code: 0 }], current: { step: "predict", since: 4 } }); assert.equal(p.latest, null);
+  w.work.put(`runs/${R1}/report.json`, REPORT); await w.take.tick(); p = w.take.page();
+  assert.equal(p.running, null); assert.deepEqual(p.latest.sizes, { dataset_mb: 5, recs_mb: 6 }); assert.equal("archive" in p.latest, false); assert.deepEqual([p.latest.accuracy.trained_at, p.latest.run, p.latest.steps.length], [77, R1, 2]);
+  assert.deepEqual(p.history, [{ where: "modal", run: R1, kind: "night", finished_at: 9, seconds: 4, outcome: "ok", steps: { build: 3, like: 1 }, peak_mb: 70, purchases: 7, fans: 8, albums: 9, recall100: 10.9, blend100: 4.7 }]);
+  await w.take.tick(); assert.equal(w.take.page().history.length, 1, "one line a run"); w.take = w.make(); assert.equal(w.take.page().history.length, 1);
+});
+
+test("the training is a line of its own, and the night's account stays the night's", async (t) => {
+  const w = world(t); w.run(); w.work.put(`runs/${R1}/report.json`, REPORT); await w.take.tick(); w.clock.now += 60_000; w.run(TR, { kind: "train", version: null, fans: [] });
+  w.work.put(`runs/${TR}/report.json`, { ...REPORT, run: TR, kind: "train", outcome: "failed", failed_step: "train", steps: [{ name: "train", seconds: 9, code: 1 }], release_read: "v12" }); await w.take.tick();
+  const p = w.take.page(); assert.equal(p.latest.run, R1); assert.deepEqual(p.history.map((h) => [h.run, h.kind, h.outcome, h.failed_step]), [[R1, "night", "ok", undefined], [TR, "train", "failed", "train"]]); assert.equal(w.state.run(TR).outcome, "failed");
+});
+
+test("what does not say it is this run's is not shown, nor what is not an object, nor more than a report's size", async (t) => {
+  for (const [key, v] of [["progress", { run: R2, steps: [] }], ["progress", "[]"], ["progress", "{"], ["report", { ...REPORT, run: R2 }], ["report", { ...REPORT, pad: "x".repeat(300_000) }], ["report", "null"]]) {
+    const w = world(t); w.run(); w.work.put(`runs/${R1}/${key}.json`, v); await w.take.tick(); const p = w.take.page(); assert.deepEqual([p.running, p.latest, p.history], [null, null, []], key); assert.equal(w.state.run(R1).outcome, null);
+    w.clock.now += 8 * HOUR + 1; await w.take.tick(); assert.equal(w.state.run(R1).outcome, "crashed");
+  }
+});
+
+test("both digests in: the comparison, once, kept; the server's is waited for and an old one is not used", async (t) => {
+  const w = world(t); w.run(); w.work.put(`runs/${R1}/report.json`, REPORT); w.work.put(`runs/${R1}/parity.json`, DIGEST); await w.take.tick(); assert.deepEqual(w.take.page().compared, [], "the server's night is still running");
+  put(w, "parity.json", { ...DIGEST, upto: 999 }); await w.take.tick(); assert.deepEqual(w.take.page().compared, [], "yesterday's");
+  put(w, "parity.json", { ...DIGEST, version: 11 }); await w.take.tick(); assert.deepEqual(w.take.page().compared, [], "another ask's, of the same last id");
+  put(w, "parity.json", DIGEST); await w.take.tick(); await w.take.tick();
+  assert.deepEqual(w.take.page().compared, [{ run: R1, kind: "night", at: T0, equal: true, lines: ["release", "lists", "scenes", "index"].map((line) => ({ line, equal: true, note: "" })) }]);
+  w.take = w.make(); await w.take.tick(); assert.equal(w.take.page().compared.length, 1);
+});
+
+test("a difference is a difference, the tolerance is the file's, and a night that has one side only is not equal", async (t) => {
+  const two = (s) => ({ ...DIGEST, lists: { 5: { albums: [1], scores: [s], words: "w", rest: "r", served: "model", as_of: 1 } } });
+  for (const [tol, equal] of [[null, false], [{ scores: 0.1 }, true]]) {
+    const w = world(t); w.run(); w.work.put(`runs/${R1}/report.json`, REPORT); w.work.put(`runs/${R1}/parity.json`, two(0.5)); put(w, "parity.json", two(0.55)); if (tol) put(w, "tolerance.json", tol); await w.take.tick(); assert.equal(w.take.page().compared[0].equal, equal);
+  }
+  const x = world(t); x.run(); x.work.put(`runs/${R1}/report.json`, { ...REPORT, outcome: "failed" }); put(x, "parity.json", DIGEST); await x.take.tick(); assert.deepEqual(x.take.page().compared, []); x.clock.now += 8 * HOUR + 1; await x.take.tick();
+  assert.deepEqual([x.take.page().compared[0].equal, x.take.page().compared[0].lines[0].note], [false, "no digest of the run's"]);
+});
+
+test("a training is compared when both have trained, on its own line", async (t) => {
+  const training = { release: "v12", cutoff: "c", val_fans: 1, fans_sha: "f", recall: 10.9 }; const w = world(t);
+  w.run(); w.clock.now += 1; w.run(TR, { kind: "train", version: null, fans: [] }); put(w, "parity.json", { ...DIGEST, lists_from: "before", training }); w.work.put(`runs/${R1}/report.json`, REPORT); w.work.put(`runs/${R1}/parity.json`, DIGEST); await w.take.tick();
+  assert.deepEqual(w.take.page().compared.map((c) => [c.run, c.equal, c.lines.length]), [[R1, true, 4]], "the night's does not wait for the training's");
+  w.work.put(`runs/${TR}/report.json`, { ...REPORT, run: TR, kind: "train" }); w.work.put(`runs/${TR}/parity.json`, { training: { ...training, recall: 11.2 } }); await w.take.tick();
+  assert.deepEqual(w.take.page().compared.slice(1).map((c) => [c.run, c.equal, c.lines]), [[TR, false, [{ line: "training", equal: false, note: "recall 10.9 and 11.2" }]]]);
+});
+
+test("a run's digest is read once the run has ended; a training that neither side made is said so", async (t) => {
+  const w = world(t); w.run(); put(w, "parity.json", DIGEST); w.work.put(`runs/${R1}/parity.json`, DIGEST); await w.take.tick(); assert.deepEqual(w.take.page().compared, []);
+  w.work.put(`runs/${R1}/report.json`, REPORT); await w.take.tick(); assert.equal(w.take.page().compared.length, 1);
+  w.run(TR, { kind: "train", version: null, fans: [] }); w.clock.now += 8 * HOUR + 1; await w.take.tick();
+  assert.deepEqual(w.take.page().compared[1], { run: TR, kind: "train", at: w.clock.now, equal: false, lines: [{ line: "training", equal: false, note: "one side did not train" }] });
+});
+
+test("outside the shadow nothing is compared", async (t) => {
+  const w = world(t, { mode: "serve" }); w.run(); w.work.put(`runs/${R1}/report.json`, REPORT); w.work.put(`runs/${R1}/parity.json`, DIGEST); put(w, "parity.json", DIGEST); await w.take.tick(); assert.deepEqual(w.take.page().compared, []);
+});

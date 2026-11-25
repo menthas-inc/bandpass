@@ -47,7 +47,8 @@ def changed(base: dict, other: dict) -> list:
 
 def test() -> None:
     base = digest()
-    assert sorted(base) == ["index", "lists", "lists_from", "release", "scenes"], sorted(base)
+    assert sorted(base) == ["index", "lists", "lists_from", "release", "scenes", "upto", "version"], sorted(base)
+    assert (base["upto"], base["version"]) == (None, None); os.environ.update(UPTO="1999", VERSION="12"); x = digest(); assert (x["upto"], x["version"]) == (1999, 12); del os.environ["UPTO"], os.environ["VERSION"]
     assert base["release"]["collection"]["rows"] == N and sorted(base["release"]) == ["collection", "empty", "tags"] and base["release"]["empty"]["rows"] == 0
     assert base["lists"] == {"5": {"albums": [10, 11, 12, 13], "scores": [1.0, 0.9, 0.8, 0.7], "words": base["lists"]["5"]["words"], "rest": base["lists"]["5"]["rest"], "served": "model", "as_of": 99}}, base["lists"]
     assert base["lists_from"] == "recs" and base["scenes"]["5"]["n"] == 5000 and len(base["scenes"]["5"]["sample"]) <= 2000 and base["index"]["ent"]["rows"] == 2 and sorted(base["index"]) == ["buys", "ent", "owns", "track"]

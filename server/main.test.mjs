@@ -19,7 +19,7 @@ async function serve(t, o = {}) {
   const archive = o.archive ?? new Archive(new DatabaseSync(":memory:")); const lines = [];
   const clock = { now: o.now ?? Date.now() };
   const state = new State(new DatabaseSync(":memory:"), { now: () => clock.now });
-  const server = http.createServer(createApp({ archive, state, uploadKey: KEY, log: (l) => lines.push(l), now: () => clock.now, dataDir: o.dataDir, jobs: o.jobs, seal: o.seal }));
+  const server = http.createServer(createApp({ archive, state, uploadKey: KEY, log: (l) => lines.push(l), now: () => clock.now, dataDir: o.dataDir, jobs: o.jobs, seal: o.seal, take: o.take }));
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   t.after(() => new Promise((r) => { server.closeAllConnections(); server.close(r); }));
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -333,6 +333,15 @@ test("GET /night carries what the copy in the bucket says of itself, and no such
   assert.equal("copy" in await (await (await serve(t, { dataDir: lists(t) })).call("GET", "/night")).json(), false);
   const broken = await serve(t, { dataDir: lists(t), seal: { state: () => { throw new Error("x"); } } });
   const r = await broken.call("GET", "/night"); assert.equal(r.status, 200); assert.equal((await r.json()).copy, null, "its failure is not the page's");
+});
+
+test("GET /night carries the runs on the jobs' side apart, so the server's own night reads as it did (022 B9)", async (t) => {
+  const dir = lists(t); fs.mkdirSync(path.join(dir, "night")); fs.writeFileSync(path.join(dir, "night", "latest.json"), JSON.stringify({ started_at: 9, outcome: "ok" })); fs.writeFileSync(path.join(dir, "night", "history.jsonl"), '{"finished_at":1}\n');
+  const page = { running: { run: "n-1", started_at: 99, steps: [] }, latest: null, history: [{ where: "modal", finished_at: 2 }], compared: [], taken: {} };
+  const body = await (await (await serve(t, { dataDir: dir, take: { page: () => page } })).call("GET", "/night")).json();
+  assert.deepEqual(body.modal, page); assert.equal(body.running, null); assert.deepEqual(body.history, [{ finished_at: 1 }]);
+  assert.equal("modal" in await (await (await serve(t, { dataDir: dir })).call("GET", "/night")).json(), false);
+  const broken = await serve(t, { dataDir: dir, take: { page: () => { throw new Error("x"); } } }); const r = await broken.call("GET", "/night"); assert.equal(r.status, 200); assert.equal((await r.json()).modal, null);
 });
 
 test("GET /night says a night is running, with the steps it has done and the one it is on; one that stopped without a report says so (2026-11-20)", async (t) => {

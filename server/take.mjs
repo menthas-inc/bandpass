@@ -1,0 +1,198 @@
+// The take (spec 022 AC-17): what a run the server asked for has put in the bucket, brought into a folder of its own, each kind
+// whole and checked or not at all. In the shadow nothing is served from it. Names and sizes are the bucket's word and are read as
+// data: no name reaches a path before it has matched its kind's pattern.
+import fs from "node:fs";
+import path from "node:path";
+import { createHash } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
+import { compare } from "./compare.mjs";
+import { Like } from "./like.mjs";
+
+const HOUR = 3_600_000, DAY = 24 * HOUR, SOON = 8 * HOUR, MB = 1024 * 1024;
+const ROOM = 5 * 1024 * MB;
+const JSON_MAX = 64 * 1024, REPORT_MAX = 256 * 1024, DIGEST_MAX = 4 * MB;
+const FAN_FILE = /^\d{1,15}\.json$/;
+/** Each kind's names and the size of one file at most: about twice today's (2026-11-24). */
+const KINDS = { lists: { name: FAN_FILE, max: 4 * MB }, scenes: { name: FAN_FILE, max: 16 * MB }, like: { name: /^index\.db$/, max: 3 * 1024 * MB } };
+const RUN = /^[nt]-\d{8}-[0-9a-f]{8}$/;
+const KEPT_DAYS = 60, LOG_DAYS = 30;
+const whole = (v) => Number.isSafeInteger(v) && v >= 0;
+const sha = (b) => createHash("sha256").update(b).digest("hex");
+const drop = (p) => fs.rmSync(p, { recursive: true, force: true });
+
+/** What in a run's report is the server's to say, not the run's (AC-24). */
+const SERVERS = ["archive_mb", "state_mb", "logs_mb", "free_mb"];
+const KEEP_LINES = 200;
+const plain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+
+/** Why a kind is not taken, for the page: names of files, ids and counts. `again` is one that may be gone in a minute. */
+class No extends Error { constructor(message, again = false) { super(message); this.again = again; } }
+
+export class Take {
+  constructor({ state, work, dataDir, mode, now = Date.now, log = console.log, free = () => { const s = fs.statfsSync(dataDir); return s.bavail * s.bsize; } }) {
+    Object.assign(this, { state_: state, work, dataDir, mode, now, log, free, running: false, refused: new Map(), hourly: 0, swept: 0 });
+    // What a restart cut short.
+    for (const kind of Object.keys(KINDS)) for (const n of this.#names(kind)) if (n.startsWith(".")) drop(this.#dir(kind, n));
+  }
+  #dir(kind, ...rest) { return path.join(this.dataDir, "taken", kind, ...rest); }
+  #names(kind) { try { return fs.readdirSync(this.#dir(kind)); } catch { return []; } }
+  /** The runs a kind was taken from, the newest first. */
+  #taken(kind) { return this.#names(kind).filter((n) => RUN.test(n)).map((n) => this.state_.run(n)).filter(Boolean).sort((a, b) => b.askedAt - a.askedAt); }
+
+  /** For the nights page: each kind's run in hand, and why the newest one offered was not taken. */
+  state() {
+    return Object.fromEntries(Object.keys(KINDS).map((kind) => { const r = this.#taken(kind)[0]; const no = [...this.refused].filter(([k]) => k.endsWith(`/${kind}`)).at(-1)?.[1];
+      return [kind, { run: r?.id ?? null, at: r ? Math.round(fs.statSync(this.#dir(kind, r.id)).mtimeMs) : null, ...(no ? { refused: no.why } : {}) }]; }));
+  }
+
+  /** Called every minute. Never throws, and never two at once. */
+  async tick() {
+    if (this.mode === "off" || this.running) return;
+    this.running = true;
+    try {
+      const now = this.now(); const hourly = now - this.hourly >= HOUR; if (hourly) this.hourly = now;
+      this.#unlisted();
+      for (const r of this.state_.runs().reverse()) {
+        const age = now - r.askedAt;
+        if (r.outcome === "not asked" || age > DAY || (age > SOON && !hourly)) continue;
+        try { await this.look(r); } catch (e) { this.#failed(e); }
+      }
+      if (now - this.swept >= DAY) try { await this.sweep(); } catch (e) { this.#failed(e); }
+    } finally { this.running = false; }
+  }
+  #failed(e) { this.log(`take failed ${/^bucket: /.test(e?.message) ? e.message : String(e?.code ?? e?.name ?? "error")}`); }
+
+  async look(r) {
+    if (r.kind === "night") for (const kind of Object.keys(KINDS)) try { await this.#kind(r, kind); } catch (e) { this.#failed(e); }
+    if (r.outcome === null) await this.#account(r);
+    if (this.mode === "shadow") await this.#compare(r);
+  }
+  /** The run's own account of itself: what it is on while it runs, then its report, kept beside the server's own night and apart from it. */
+  async #account(r) {
+    const report = await this.#json(`runs/${r.id}/report.json`, REPORT_MAX);
+    if (plain(report) && report.run === r.id) {
+      const rest = Object.fromEntries(Object.entries(report).filter(([k]) => k !== "archive")); const steps = Array.isArray(rest.steps) ? rest.steps.filter(plain) : [];
+      const sizes = Object.fromEntries(Object.entries(plain(rest.sizes) ? rest.sizes : {}).filter(([k]) => !SERVERS.includes(k)));
+      if (r.kind === "night") this.#write("latest.json", { ...rest, steps, sizes });
+      const rel = plain(rest.release) ? rest.release : {}, recall = plain(rest.accuracy?.recall100) ? rest.accuracy.recall100 : {};
+      this.#line("history.jsonl", { where: "modal", run: r.id, kind: r.kind, finished_at: rest.finished_at ?? this.now(), seconds: rest.seconds, outcome: rest.outcome, failed_step: rest.failed_step, steps: Object.fromEntries(steps.map((s) => [s.name, s.seconds])),
+        peak_mb: Math.max(0, ...steps.map((s) => s.peak_mb ?? 0)), purchases: rel.purchases, fans: rel.fans, albums: rel.albums, recall100: recall.model, blend100: recall.blend });
+      drop(this.#night("progress.json")); this.state_.endRun(r.id, rest.outcome === "ok" ? "ok" : "failed");
+    } else if (this.now() - r.askedAt > SOON) { drop(this.#night("progress.json")); this.state_.endRun(r.id, "crashed"); }
+    else {
+      const p = await this.#json(`runs/${r.id}/progress.json`, JSON_MAX);
+      if (plain(p) && p.run === r.id) this.#write("progress.json", { run: r.id, kind: r.kind, started_at: r.askedAt, steps: Array.isArray(p.steps) ? p.steps.filter(plain) : [], ...(plain(p.current) ? { current: p.current } : {}) });
+    }
+  }
+  /** Both sides' digests of one ask, once (AC-13). The server's night may end after the run's: it is waited for, eight hours at most. */
+  async #compare(r) {
+    if (this.#lines("compared.jsonl").some((c) => c.run === r.id)) return;
+    const late = this.now() - r.askedAt > SOON;
+    const own = this.#read(path.join(this.dataDir, "night", "parity.json")), mine = own?.upto === r.upto && (r.kind === "train" || own.version === r.version) ? own : null;
+    const theirs = this.state_.run(r.id).outcome === null ? null : await this.#json(`runs/${r.id}/parity.json`, DIGEST_MAX);
+    if (!(mine && theirs) && !late) return;
+    const tolerance = this.#read(path.join(this.dataDir, "night", "tolerance.json"));
+    const lines = compare(mine, theirs, tolerance).filter((l) => (l.line === "training") === (r.kind === "train"));
+    if (r.kind === "train" && !lines.length) lines.push({ line: "training", equal: false, note: "one side did not train" });
+    this.#line("compared.jsonl", { run: r.id, kind: r.kind, at: this.now(), equal: lines.every((l) => l.equal), lines });
+  }
+  #night(name) { return path.join(this.dataDir, "night", "modal", name); }
+  #read(file) { try { const v = JSON.parse(fs.readFileSync(file, "utf8")); return plain(v) ? v : null; } catch { return null; } }
+  #write(name, v) { const f = this.#night(name); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(`${f}.tmp`, JSON.stringify(v)); fs.renameSync(`${f}.tmp`, f); }
+  #lines(name) { try { return fs.readFileSync(this.#night(name), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } }
+  #line(name, v) { const f = this.#night(name); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(`${f}.tmp`, [...this.#lines(name).slice(1 - KEEP_LINES), v].map((l) => `${JSON.stringify(l)}\n`).join("")); fs.renameSync(`${f}.tmp`, f); }
+  /** GET /night's part of it. */
+  page() { return { running: this.#read(this.#night("progress.json")), latest: this.#read(this.#night("latest.json")), history: this.#lines("history.jsonl").slice(-60), compared: this.#lines("compared.jsonl").slice(-30), taken: this.state() }; }
+  async #json(key, max) { let b; try { b = await this.work.get(key, { max }); } catch (e) { if (/larger than/.test(e?.message)) return null; throw e; } if (!b) return null; try { return JSON.parse(b.toString("utf8")); } catch { return null; } }
+
+  async #kind(r, kind) {
+    const held = this.#taken(kind)[0]; if (held && held.askedAt >= r.askedAt) return;        // this one's, or a newer's: an older is not taken over it
+    const bytes = await this.work.get(`runs/${r.id}/${kind}.json`, { max: JSON_MAX }); if (!bytes) return;
+    const key = `${r.id}/${kind}`, seen = sha(bytes);
+    if (this.refused.get(key)?.seen === seen) return;
+    const tmp = this.#dir(kind, `.${r.id}`);
+    try {
+      const files = this.#listed(r, kind, bytes);
+      drop(tmp); fs.mkdirSync(tmp, { recursive: true });
+      for (const f of files) {
+        let got; try { got = await this.work.get(`runs/${r.id}/${kind}/${f.name}`, { to: path.join(tmp, f.name), max: f.size }); } catch (e) { if (/larger than/.test(e?.message)) throw new No(`${f.name} is not the one named`); throw e; }
+        if (!got || got.sha256 !== f.sha256) throw new No(`${f.name} is not the one named`);
+        await this.#usable(kind, f.name, path.join(tmp, f.name));
+      }
+      const now = new Set(this.state_.fanIds());
+      if (kind !== "like") for (const f of files) if (!now.has(Number.parseInt(f.name, 10))) fs.rmSync(path.join(tmp, f.name));
+      fs.renameSync(tmp, this.#dir(kind, r.id));
+      this.refused.delete(key); this.log(`take ${kind} run=${r.id} files=${files.length}`);
+      for (const old of this.#names(kind).filter((n) => !this.#taken(kind).slice(0, 2).some((k) => k.id === n))) drop(this.#dir(kind, old));
+    } catch (e) {
+      drop(tmp);
+      if (!(e instanceof No)) throw e;
+      this.refused.set(key, { seen: e.again ? null : seen, why: e.message }); this.log(`take refused ${kind} run=${r.id} ${e.message}`);
+    }
+  }
+
+  /** The kind's own list, read as data: the files it names, or the reason it is refused. */
+  #listed(r, kind, bytes) {
+    const { name: shape, max } = KINDS[kind];
+    let j; try { j = JSON.parse(bytes.toString("utf8")); } catch { throw new No("its list does not parse"); }
+    if (j?.run !== r.id || j.kind !== kind) throw new No("another run");
+    if (j.upto !== r.upto) throw new No("another last id");
+    const files = j.files;
+    if (!Array.isArray(files) || !files.length || files.length > 10_000 || !Array.isArray(j.not_scored) || !j.not_scored.every(whole)) throw new No("its list is not one");
+    if (files.some((f) => typeof f?.name !== "string" || !shape.test(f.name)) || new Set(files.map((f) => f.name)).size !== files.length) throw new No("a name");
+    if (files.some((f) => !whole(f.size) || !/^[0-9a-f]{64}$/.test(f.sha256))) throw new No("its list is not one");
+    if (files.some((f) => f.size > max)) throw new No("a size");
+    if (kind !== "like") {
+      const asked = this.state_.runFans(r.id), here = files.map((f) => Number.parseInt(f.name, 10)), excused = new Set(j.not_scored);
+      const odd = here.find((f) => !asked.includes(f)); if (odd !== undefined) throw new No(`fan ${odd} was not asked for`);
+      const none = asked.find((f) => !here.includes(f) && !excused.has(f)); if (none !== undefined) throw new No(`fan ${none} has none`);
+    }
+    if (this.free() - files.reduce((n, f) => n + f.size, 0) < ROOM) throw new No("no room", true);
+    return files;
+  }
+
+  async #usable(kind, name, file) {
+    const not = () => new No(`${name} is not usable`);
+    if (kind === "like") return this.#index(file, not);
+    let j; try { j = JSON.parse(fs.readFileSync(file, "utf8")); } catch { throw not(); }
+    if (kind === "lists" ? !(Array.isArray(j?.items) && j.items.length) : !(Array.isArray(j?.ids) && j.ids.length && Array.isArray(j.pct) && j.pct.length === j.ids.length)) throw not();
+  }
+  /** Opens read-only, holds its tables and nothing that runs, answers the best known entity, and is not a tenth smaller than the one in service. */
+  async #index(file, not) {
+    const ours = path.join(this.dataDir, "like", "index.db"); let seed = null, count = 0;
+    const read = (f) => { const db = new DatabaseSync(f, { readOnly: true }); try {
+      db.exec("pragma trusted_schema = off");
+      if (db.prepare("select type, name from sqlite_master").all().some((x) => !["table", "index"].includes(x.type) || (x.type === "table" && !["ent", "buys", "owns", "track", "meta"].includes(x.name)))) throw new Error("a schema that is not the index's");
+      return { n: db.prepare("select count(*) n from ent").get().n, top: db.prepare("select type, item from ent order by fans desc, id limit 1").get() };
+    } finally { db.close(); } };
+    if (fs.existsSync(ours)) ({ n: count, top: seed } = read(ours));
+    const like = new Like(file); let n;
+    try {
+      const got = read(file); n = got.n; seed ??= got.top;
+      const out = await like.ask({ seeds: [[seed.type, seed.item]], buyers: null });
+      if (!out.items.length && n >= count * 0.9) throw not();
+    } catch { throw not(); } finally { try { like.night?.db.close(); } catch { /* not open */ } }
+    if (n < count * 0.9) throw new No(`${n} entities, ${count} in service`);
+  }
+
+  /** No file of a fan who is not listed stays in any kept folder: the list of fans is the rule (AC-22). */
+  #unlisted() {
+    const now = new Set(this.state_.fanIds());
+    for (const kind of ["lists", "scenes"]) for (const run of this.#names(kind)) if (RUN.test(run)) for (const n of fs.readdirSync(this.#dir(kind, run))) if (!FAN_FILE.test(n) || !now.has(Number.parseInt(n, 10))) fs.rmSync(this.#dir(kind, run, n), { force: true });
+  }
+
+  /** What the bucket lets go of, once a day: runs and models past sixty days and never the newest two of a kind, logs past thirty, and any file of a fan not listed. */
+  async sweep() {
+    this.swept = this.now();
+    const age = (id) => (this.now() - Date.UTC(id.slice(2, 6), id.slice(6, 8) - 1, id.slice(8, 10))) / DAY;
+    const listed = new Set(this.state_.fanIds());
+    for (const prefix of ["runs/", "models/", "asks/"]) {
+      const held = (await this.work.list(prefix)).map(({ key }) => ({ key, run: key.split("/")[1], rest: key.split("/").slice(2) })).filter((o) => RUN.test(o.run) && o.rest.length);
+      const newest = new Set((prefix === "asks/" ? [] : ["n", "t"]).flatMap((k) => [...new Set(held.map((o) => o.run))].filter((id) => id.startsWith(k)).sort().slice(-2)));
+      for (const { key, run, rest } of held) {
+        const fan = FAN_FILE.test(rest[1] ?? "") && ["lists", "scenes"].includes(rest[0]) ? Number.parseInt(rest[1], 10) : null;
+        if ((age(run) > KEPT_DAYS && !newest.has(run)) || (rest[0] === "log.txt" && age(run) > LOG_DAYS) || (fan !== null && !listed.has(fan))) await this.work.del(key);
+      }
+    }
+  }
+}

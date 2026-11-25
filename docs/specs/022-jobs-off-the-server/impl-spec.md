@@ -74,7 +74,7 @@ Kept: `runs/` and `models/` 60 days and never the two newest of a kind, `log.txt
 
 `<data>/taken/<kind>/<run>/…`. In `serve`, `<data>/recs`, `<data>/scenes` and `<data>/like` are symlinks to a taken folder, and a swap is one `rename` of a new link over the old. `statSync` in `like.mjs` follows the link, so a new run changes the inode and re-opens it, as today; `fanFile`'s `O_NOFOLLOW` guards only the last component. Nothing that reads those paths changes, `admin.mjs back` is one rename, and the slice's one migration moves today's real folders to `recs.own`, `scenes.own`, `like.own`. At start the links follow the mode: `off` and `shadow` point at the `.own` folders, which the server's own night writes and nothing else.
 
-`state.db` gains `run(id text primary key, kind text, version integer, asked_at integer not null, upto integer not null, outcome text)`. In slice C (C6) `job_run`'s schema and reader move out of `nightly.mjs` into `state.mjs`, so the take can write a row for a run it took (`name` `nightly` or `train`), and `GET /crawl/status` reads as today in every mode.
+`state.db` gains `run(id text primary key, kind text, version integer, asked_at integer not null, upto integer not null, fans text, outcome text)`; `fans` is what the run was given, so a list missing for one of them is seen. In slice C (C6) `job_run`'s schema and reader move out of `nightly.mjs` into `state.mjs`, so the take can write a row for a run it took (`name` `nightly` or `train`), and `GET /crawl/status` reads as today in every mode.
 
 ### Never in a bucket, on a runner or in a run
 
@@ -147,7 +147,8 @@ The training (`ml/jobs/train.py`, the same runner with one step): the newest rel
 
 1. `get runs/<run>/progress.json` and `report.json` into the report (below).
 2. For each kind not yet taken from this run: `get runs/<run>/<kind>.json` (64 KB at most). Refuse, with a reason the page shows, unless: `run`, `kind` and `upto` are the ones asked; the run is newer than the one in service; every name matches the kind's pattern (`^\d{1,15}\.json$` for lists and scenes, `^index\.db$`); every size is under twice today's (a list 4 MB, a fan's scenes 16 MB, the index 3 GB) and the volume keeps 5 GB free after it. Volume budget: archive 7.6 GB, the index twice 2.8 GB, the old night's 8.5 GB until slice D; 31 GB are free today.
-3. Download to `<data>/taken/<kind>/.<run>/`, each file checked as it streams; then the usable check (feature spec AC-17); drop the files of any fan not listed now; rename the folder; in `serve`, swap the link.
+   A refusal holds until the kind's list changes (a run started again may put it right); one for want of room is tried again each minute.
+3. Download to `<data>/taken/<kind>/.<run>/`, no more of a file than its list says, each checked as it streams; the index must hold its own tables and nothing that runs; then the usable check (feature spec AC-17); drop the files of any fan not listed now; rename the folder; in `serve`, swap the link.
 4. Keep the one in service and the one before; remove the others.
 
 `main.mjs` changes in one place: `latestRelease` answers 410 in `serve` (AC-26). In slice D the route and `ml/crawler/release.mjs` are removed; `ml/graph/extract.py` then names the last local release only.
@@ -165,13 +166,13 @@ The training (`ml/jobs/train.py`, the same runner with one step): the newest rel
 | `sizes`: `archive_mb`, `state_mb`, `logs_mb`, `free_mb`; `archive` (count, last id, per day) | the server, from its own volume |
 | `outcome`, `late`, `where` (`server` or `modal`), `run` | the server |
 
-The run's `progress.json` feeds `steps.jsonl` and `current.json`, the files the page already reads, in `serve`. In the shadow the job's report and progress go to `<data>/night/modal/`, apart, so `nightReport`'s running check (`main.mjs`, newest start against the last report) sees one night; `history.jsonl` gets the modal line after the server's, marked `where: "modal"`, and the page's charts plot one series. `history.jsonl` keeps its fields.
+The run's `progress.json` feeds `steps.jsonl` and `current.json`, the files the page already reads, in `serve`. In the shadow the job's report, progress, history and comparisons are the server's files under `<data>/night/modal/`, and `GET /night` carries them as `modal`, apart: `nightReport`'s running check sees one night, `history.jsonl` is the script's alone (it rewrites the file as it ends, so a line added from the server could be lost), and the page's charts plot one series. The page draws them as a block of their own.
 
 ### The comparison (slice B)
 
 `ml/jobs/parity.py digest <data>`: per release table the row count and an order-free hash of its values (`pandas.util.hash_pandas_object`, summed, one table at a time); per fan the album ids in order, scores and words' hash; per fan the scenes' ids and values; the index's counts and order-free hashes of `ent`, `buys`, `owns`, `track`; for a training, the window, the fans' hash and the recall (`eval.json` gained `fans_sha`). On a Sunday in the shadow the script predicts once more before it trains and keeps those lists (`night/before/`) for the digest, so both sides' lists are of the model of before the training. Scenes: the whole ids' and values' hash, and two thousand of the values to measure how far apart two are. The release alone took 12 s and 1.8 GB on 32.6 M purchases (the Mac, 2026-11-25). Ignored: `built_at`, `builder_sha256`, `source_snapshot`, `meta.built_at`, file sizes.
 
-Both nights write `parity.json` as their last step (`PARITY=1`), the server's to `<data>/night/parity.json`, the run's to the work bucket. `server/compare.mjs` reads both and writes one result per line of AC-12 to the history, with the tolerance from `<data>/night/tolerance.json`.
+Both nights write `parity.json` as their last step (`PARITY=1`), the server's to `<data>/night/parity.json`, the run's to the work bucket. `server/compare.mjs` reads both and gives one result per line of AC-12, with the tolerance from `<data>/night/tolerance.json`; the take keeps them (`night/modal/compared.jsonl`). A digest carries its ask's last id and release number, so another night's is never compared; the server's is waited for, eight hours at most, and a missing side then counts as a difference. A training is compared as its own run.
 
 The tolerance: `parity.py digest` of the server's night run twice on one `UPTO` (the second into an empty folder with the archive linked in), and the largest difference of each kind rounded up: the code's own noise. The threads are the same on both sides (above), so what is left over is the machine's floating point; a line outside the tolerance is read by the person before it counts as a difference or widens it.
 

@@ -39,6 +39,7 @@ test("an ask says what the night reads: the last sealed id, its count and roll-u
   assert.deepEqual({ ...a, run: "", state: 0 }, { run: "", kind: "night", asked_at: WED, upto: 2999, count: 2997, rollups: rollups(["r0", "r1", "r2"]), fans: [5, 900], version: 1, state: 0 });
   assert.deepEqual(w.read("asks/night.json"), a);
   assert.deepEqual(w.state.runs(), [{ id: a.run, kind: "night", version: 1, askedAt: WED, upto: 2999, outcome: null }]);
+  assert.deepEqual(w.state.runFans(a.run), [5, 900]);
   const text = w.work.o.get("asks/night.json").toString(); assert.ok(!/second_listed|third|bp_/.test(text), "no username, no token");
 });
 

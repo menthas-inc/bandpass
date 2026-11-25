@@ -95,7 +95,8 @@ def _trained(data: str) -> bool:
 def digest(data: str) -> None:
     """Left out, since they name a time, a build or a machine: built_at, builder_sha256, source_snapshot, the index's meta, file sizes."""
     before = os.path.isdir(os.path.join(data, "night/before"))      # a Sunday in the shadow: the lists of before the training (AC-13)
-    out = {"release": _release(data), "lists_from": "before" if before else "recs", "lists": _lists(data, "night/before" if before else "recs"), "scenes": _scenes(data), "index": _index(data)}
+    number = lambda k: int(os.environ[k]) if os.environ.get(k) else None
+    out = {"upto": number("UPTO"), "version": number("VERSION"), "release": _release(data), "lists_from": "before" if before else "recs", "lists": _lists(data, "night/before" if before else "recs"), "scenes": _scenes(data), "index": _index(data)}
     if _trained(data): out["training"] = training(data)
     p = os.path.join(data, "night/parity.json")
     with open(p + ".tmp", "w") as f: json.dump(out, f)

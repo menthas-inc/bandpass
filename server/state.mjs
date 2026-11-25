@@ -18,7 +18,7 @@ create index if not exists playlist_fan on playlist_row(fan_id, seq);
 -- Wishlist and cart adds, sent and never read back: the research's outcomes that no crawl can see (the cart).
 create table if not exists action(fan_id integer not null, key text not null, kind text not null, at integer not null, device text not null, primary key(fan_id, key, kind, at, device)) without rowid;
 -- Spec 022: the runs the server asked of the jobs. Nothing is taken from a run that is not here.
-create table if not exists run(id text primary key, kind text not null, version integer, asked_at integer not null, upto integer not null, outcome text);
+create table if not exists run(id text primary key, kind text not null, version integer, asked_at integer not null, upto integer not null, fans text not null default '[]', outcome text);
 `;
 // Added to the listen log on 2026-11-20: which device played, the album of the track, and the track's length in seconds.
 const LISTEN_COLUMNS = [["device", "text"], ["album", "text"], ["duration", "integer"]];
@@ -83,10 +83,13 @@ export class State {
   fanIds() { return this.fans().sort((x, y) => x.createdAt - y.createdAt || x.fanId - y.fanId).map((f) => f.fanId); }
 
   // ---- the runs asked of the jobs (spec 022, server/ask.mjs) ----
-  addRun({ id, kind, version, askedAt, upto }) { this.db.prepare("insert into run(id, kind, version, asked_at, upto) values (?,?,?,?,?)").run(id, kind, version, askedAt, upto); }
+  addRun({ id, kind, version, askedAt, upto, fans = [] }) { this.db.prepare("insert into run(id, kind, version, asked_at, upto, fans) values (?,?,?,?,?,?)").run(id, kind, version, askedAt, upto, JSON.stringify(fans)); }
   endRun(id, outcome) { this.db.prepare("update run set outcome = ? where id = ?").run(outcome, id); }
   /** The newest first. */
   runs() { return this.db.prepare("select id, kind, version, asked_at askedAt, upto, outcome from run order by asked_at desc, rowid desc limit 20").all().map((r) => ({ ...r })); }
+  run(id) { const r = this.db.prepare("select id, kind, version, asked_at askedAt, upto, outcome from run where id = ?").get(id); return r ? { ...r } : null; }
+  /** The fans a run was given, as it was asked. */
+  runFans(id) { return JSON.parse(this.db.prepare("select fans from run where id = ?").get(id)?.fans ?? "[]"); }
   maxVersion() { return this.db.prepare("select coalesce(max(version), 0) v from run").get().v; }
   /** The fan a token belongs to, or null. */
   fanOf(token) {
