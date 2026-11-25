@@ -84,6 +84,7 @@ Kept: `runs/` and `models/` 60 days and never the two newest of a kind, `log.txt
 | Job, work | object read and write, `bandpass-work` | Modal secret `bandpass-work` | same |
 | Mac, backlog | object read and write, `bandpass-archive`, expires in 7 days | `~/.config/bandpass/bucket.env`, mode 600 | revoked when AC-4 is done |
 | Mac, drill | object read, `bandpass-archive` | same file | made for each drill |
+| Mac, release | object read, `bandpass-work` (which also holds the listed fans' lists and scenes; the operator's own machine) | same file | new token, replace the line |
 | Modal deploy | the Modal workspace | the Mac, `modal token` | Modal's page |
 
 R2's object tokens scope to buckets and cannot change a lock or delete a bucket (R2 docs, 2026-11-24). Nothing holds an admin token but the account owner.

@@ -37,7 +37,7 @@ Ordered by slice; each slice ships alone. Every task starts with the test named,
 - [ ] **C2 · Serving the take.** `server/take.test.mjs`: each kind is swapped when it is ready, alone; routes, bodies, tags and 304s as today (`server/main.test.mjs` re-run against taken folders); a device's date is the list's own. *(AC-18, AC-19)*
 - [ ] **C3 · A fan removed.** `server/admin.test.mjs`: files leave every kept folder and nothing puts them back; the bucket's follow in the sweep; re-adding works. *(AC-22)*
 - [ ] **C4 · The operator's commands.** `server/admin.test.mjs`: `ask night|train`, `back <kind>`, `check-bucket`. *(AC-8, AC-23)*
-- [ ] **C5 · The release from the bucket.** `ml/crawler/release.test.mjs`: the same refusals over the bucket's objects, a stray file ignored, the manifest's own list; the route answers 410 in `serve`. *(AC-26)*
+- [ ] **C5 · The release from the bucket.** `ml/crawler/release.test.mjs`: the same refusals over the bucket's objects, a stray file ignored, the manifest's own list; the route answers 410 in `serve`; a missing key says which one to add. *(AC-26)*
 - [ ] **C6 · The page in serve.** `server/main.test.mjs` and `ml/dashboard/nights.html`: the run's progress as today's; late after 26 hours; training as its own run; `job_run` rows. *(AC-24, AC-25)*
 - [ ] **C7 · [H] The switch.** After seven equal nights: `BANDPASS_JOBS=serve`, then the first morning watched, the lists' hour, the phone and the laptop each read once. Off again and on once, the same day. *(AC-19, AC-28, AC-29)*
 - [ ] **C8 · The bill.** A month after C7: the real bills beside the estimate in the impl-spec's Cost. *(AC-31)*
