@@ -67,7 +67,7 @@ Kept: `runs/` and `models/` 60 days and never the two newest of a kind, `log.txt
 ### On the runner
 
 - **The volume** `bandpass-keep` (Modal Volume v2) is a cache: `archive/` (the chunk files, verified once), `dataset/parts`, `dataset/v*` (the two newest, pruned after each copy-back as the script does locally). Losing it costs one long night (every part parsed again) and no result: the model and the scenes' state are in the bucket, the version comes from the ask.
-- **Work happens on the container's own disk** at `/data`, laid out as the server's `/data`, with `ephemeral_disk` declared once measured. A step's results are copied to the volume only when its step has ended; parts first, `state.json` last. A killed run leaves the volume as it was (AC-15). Every chunk the night reads is whole, so no open tail chunk is ever copied between runs.
+- **Work happens on the container's own disk** at `/data`, laid out as the server's `/data`, which is the disk that comes with a container: asking for more is billed as memory at 20 to 1 (Modal docs, read 2026-11-25), and a night needs about 35 GB. A step's results are copied to the volume only when its step has ended; parts first, `state.json` last. A killed run leaves the volume as it was (AC-15). Every chunk the night reads is whole, so no open tail chunk is ever copied between runs.
 - `archive.db` is assembled on `/data` from the chunk files (`node server/seal.mjs restore <dir> <out.db>`, the same command as the drill's, one implementation), counted and rolled up against the ask; a mismatch ends the run before any step. The first three chunks (36 MB) restored in 0.17 s on the Mac (2026-11-24), so the whole is expected under a minute there; measured on the runner in slice B; past ten minutes, `archive.db` itself is kept on the volume and only new chunks are added.
 
 ### On the server
@@ -88,7 +88,7 @@ Kept: `runs/` and `models/` 60 days and never the two newest of a kind, `log.txt
 | Job, archive | object read, `bandpass-archive` | Modal secret `bandpass-archive-read` | new token, replace secret |
 | Job, work | object read and write, `bandpass-work` and `bandpass-releases` | Modal secret `bandpass-work` | same |
 | Research | object read, `bandpass-releases` | Modal secret `bandpass-releases-read`, made when the first experiment needs it | same |
-| Mac, backlog | object read and write, `bandpass-archive`, expires in 7 days | `~/.config/bandpass/bucket.env`, mode 600 | revoked when AC-4 is done |
+| Mac, backlog | object read and write, `bandpass-archive`, expires in 7 days | the repo's `.env` (git-ignored, the person's own), mapped to the copy's names by the command that ran it | revoked when AC-4 is done |
 | Mac, drill | object read, `bandpass-archive` | same file | made for each drill |
 | Modal deploy | the Modal workspace | the Mac, `modal token` | Modal's page |
 
@@ -135,10 +135,10 @@ The training (`ml/jobs/train.py`, the same runner with one step): the newest rel
 ### `ml/jobs/app.py`
 
 - `image = modal.Image.from_dockerfile("server/Dockerfile", context_dir=".")`: the pins are the server's own file (AC-11). At slice D the Python half moves to `ml/jobs/Dockerfile` and the test of the pins goes with it.
-- `night`: `cpu=(2, 16)`, `memory=(16_384, 32_768)`, `ephemeral_disk` as measured, `timeout=6*3600`, `retries=1`, `max_containers=1`, `schedule=modal.Cron("0 9 * * *")`, volume, two secrets.
+- `night`: `cpu=(2, 16)`, `memory=(16_384, 32_768)`, `timeout=6*3600`, `retries=1`, `max_containers=1`, `schedule=modal.Cron("0 9 * * *")`, volume, two secrets.
 - `train`: `cpu=(4, 16)`, `memory=(16_384, 32_768)`, `timeout=6*3600`, `schedule=modal.Cron("30 11 * * 0")`.
 - Threads come from `nightly-server.sh` (8 in both places), since Modal would otherwise set them to the CPU request, which is 2 (Modal docs, read 2026-11-24).
-- One-off size (AC-8): `modal run ml/jobs/app.py::night --memory 65536 --cpu 8`, which calls the same function with `with_options`.
+- One-off size (AC-8): `modal run ml/jobs/app.py --job night --memory 65536 --cpu 8`, which calls the same function with `with_options`.
 - A schedule cannot be paused; turning one off is `JOBS_NIGHT=0` read by `app.py` at deploy, and a deploy.
 
 ### `server/take.mjs`

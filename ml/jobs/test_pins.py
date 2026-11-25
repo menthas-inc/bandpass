@@ -1,0 +1,78 @@
+"""Modal's file (spec 022 B10): python3 ml/jobs/test_pins.py. No Modal account: a stand-in records what the file declares."""
+import importlib, os, re, subprocess, sys, types, unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent; ROOT = HERE.parent.parent
+# The image of the night (AC-11): what the server's own night runs on, to the version. Change it there and here together.
+PINS = {"numpy": "2.5.4", "pandas": "3.0.6", "pyarrow": "26.0.0", "scipy": "1.18.1", "scikit-learn": "1.9.1", "lightgbm": "4.7.0", "igraph": "1.0.0", "leidenalg": "0.12.0"}
+
+
+class Fn:
+    def __init__(self, f, o): self.f, self.o, self.calls, self.with_ = f, o, [], None
+    def with_options(self, **o): g = Fn(self.f, {**self.o, **o}); g.with_ = o; Fn.last = g; return g
+    def remote(self): self.calls.append(1)
+
+
+def load(local=True, **env):
+    """app.py as `modal deploy` reads it, under an environment."""
+    m = types.ModuleType("modal"); m.said = {}
+    class App:
+        def __init__(self, name): m.said["app"] = name
+        def function(self, **o): return lambda f: Fn(f, o)
+        def local_entrypoint(self, **_): return lambda f: f
+    class Image:
+        @staticmethod
+        def from_dockerfile(path, **o): m.said["image"] = (str(path), o); i = Image(); return i
+        def workdir(self, p): m.said["workdir"] = p; return self
+    m.App, m.Image, m.Cron = App, Image, lambda s: f"cron {s}"
+    m.Volume = types.SimpleNamespace(from_name=lambda n, **o: types.SimpleNamespace(name=n, o=o, reload=lambda: m.said.setdefault("reload", 1), commit=lambda: None))
+    m.Secret = types.SimpleNamespace(from_name=lambda n, **o: (n, tuple(o["required_keys"])))
+    m.is_local = lambda: local
+    old = {k: os.environ.pop(k, None) for k in ("JOBS_NIGHT", "JOBS_TRAIN")}; os.environ.update(env); sys.modules["modal"] = m; sys.modules.pop("app", None); sys.path.insert(0, str(HERE))
+    try: return importlib.import_module("app"), m
+    finally:
+        sys.path.remove(str(HERE))
+        for k in ("JOBS_NIGHT", "JOBS_TRAIN"): os.environ.pop(k, None)
+        os.environ.update({k: v for k, v in old.items() if v is not None})
+
+
+class Pins(unittest.TestCase):
+    def test_the_image_is_the_servers_own_and_its_packages_are_these(self):
+        _, m = load(); path, o = m.said["image"]
+        self.assertEqual((Path(path), Path(o["context_dir"])), (ROOT / "server/Dockerfile", ROOT)); self.assertEqual(set(o), {"context_dir"}, "the .dockerignore decides what goes up"); self.assertEqual(m.said["workdir"], "/app")
+        d = (ROOT / "server/Dockerfile").read_text(); self.assertEqual(dict(re.findall(r"([a-z-]+)==([\d.]+)", d)), PINS); self.assertIn("FROM python:3.12-slim", d); self.assertIn("COPY ml/jobs/ ml/jobs/", d); self.assertIn("WORKDIR /app", d)
+        self.assertIn("!ml/jobs/", (ROOT / ".dockerignore").read_text()); self.assertIn("!/ml/jobs", (ROOT / ".railwayignore").read_text())
+
+    def test_each_job_has_its_size_its_clock_and_only_its_keys(self):
+        a, _ = load(); n, t = a.night.o, a.train.o
+        self.assertEqual((n["cpu"], n["memory"], n["schedule"]), ((2, 16), (16_384, 32_768), "cron 0 9 * * *")); self.assertEqual((t["cpu"], t["memory"], t["schedule"]), ((4, 16), (16_384, 32_768), "cron 30 11 * * 0"))
+        for o in (n, t): self.assertEqual((o["timeout"], o["retries"], o["max_containers"], list(o["volumes"])), (6 * 3600, 1, 1, ["/keep"])); self.assertNotIn("ephemeral_disk", o, "asking for more disk than comes with a container is billed as memory, 20 to 1")
+        self.assertEqual(n["secrets"], [("bandpass-archive-read", ("BANDPASS_R2_ENDPOINT", "BANDPASS_ARCHIVE_ID", "BANDPASS_ARCHIVE_PASS")), ("bandpass-work", ("BANDPASS_R2_ENDPOINT", "BANDPASS_WORK_ID", "BANDPASS_WORK_PASS"))]); self.assertEqual(t["secrets"], n["secrets"])
+        self.assertEqual((n["volumes"]["/keep"].name, n["volumes"]["/keep"].o), ("bandpass-keep", {"version": 2, "create_if_missing": True}))
+
+    def test_turning_one_off_leaves_the_other(self):
+        a, _ = load(JOBS_NIGHT="0"); self.assertEqual((a.night.o["schedule"], a.train.o["schedule"]), (None, "cron 30 11 * * 0"))
+        a, _ = load(JOBS_TRAIN="0"); self.assertEqual((a.night.o["schedule"], a.train.o["schedule"]), ("cron 0 9 * * *", None))
+
+    def test_a_run_by_hand_at_another_size_and_nothing_edited(self):
+        a, _ = load(); a.main("train"); self.assertEqual(a.train.calls, [1]); self.assertEqual(a.night.calls, [])
+        a.main("night", memory=65_536, cpu=8); self.assertEqual((Fn.last.with_, Fn.last.calls, a.night.calls), ({"memory": 65_536, "cpu": 8}, [1], []))
+        a.main("night", memory=65_536); self.assertEqual(Fn.last.with_, {"memory": 65_536})
+        with self.assertRaises(SystemExit): a.main("lunch")
+
+    def test_in_the_container_it_runs_the_images_own_code_and_says_when_it_failed(self):
+        a, m = load(local=False); seen = []
+        for name, kind in (("night", "Night"), ("train", "Train")):
+            mod = types.ModuleType(name); setattr(mod, kind, kind); job = types.SimpleNamespace(run=lambda: seen[-1][1]); mod.from_env = lambda job_=None, commit=None, **o: (seen.append((o.get("job", job_), seen_code[0], commit is not None)), job)[1]; sys.modules[name] = mod; self.addCleanup(sys.modules.pop, name, None)
+        for code in (0, 1):
+            seen_code = [code]
+            for f in (a.night, a.train):
+                if code:
+                    with self.assertRaises(RuntimeError) as e: f.f()
+                    self.assertRegex(str(e.exception), r"^(night|train) exit 1$")
+                else: f.f()
+        self.assertEqual([s[0] for s in seen], ["Night", "Train"] * 2); self.assertTrue(all(s[2] for s in seen)); self.assertIn("reload", m.said); self.assertEqual(sys.path[0], "/app/ml/jobs"); sys.path.remove("/app/ml/jobs")
+
+
+if __name__ == "__main__":
+    unittest.main()
