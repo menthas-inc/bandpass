@@ -56,9 +56,10 @@ export class Ask {
   async #carry(run) {
     const sent = [];
     for (const [name, rel] of CARRIED) {
-      let body; try { body = fs.readFileSync(path.join(this.dataDir, rel)); } catch (e) { if (e.code === "ENOENT") continue; throw e; }
+      const file = path.join(this.dataDir, rel);
+      let body, at; try { body = fs.readFileSync(file); at = Math.round(fs.statSync(file).mtimeMs); } catch (e) { if (e.code === "ENOENT") continue; throw e; }
       await this.work.put(`asks/${run}/state/${name}`, body);
-      sent.push({ name, size: body.length, sha256: createHash("sha256").update(body).digest("hex") });
+      sent.push({ name, size: body.length, sha256: createHash("sha256").update(body).digest("hex"), at });
     }
     return sent;
   }

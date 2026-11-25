@@ -52,8 +52,10 @@ Before the Mac writes anything it proves the lock on a key of its own (`v1/lock-
 - `asks/night.json`, `asks/train.json`: the newest ask of each kind, overwritten by the server.
 - `asks/<run>/state/{gammas.json, levels.npz, ranker.txt, eval.json}`, in the shadow only: the server's carried state, so both nights start from it (AC-13).
 - `runs/<run>/<kind>.json` with kind `lists | scenes | like`: `{run, kind, built_at, upto, model, files: [{name, size, sha256}], not_scored: [fanId]}`, written last for its kind. Files at `runs/<run>/<kind>/<name>`.
+- `runs/<run>/start.json` and `runs/<run>/state/{gammas.json, levels.npz}`, outside the shadow: the model pair and the scenes' state this run starts from, written down the first time. Without them a run killed after it had put the new state back would, started again, start from its own result (found by its test, 2026-11-25).
+- `models/current.json` = `{run, trained_at, files: [{name, size, sha256}]}`.
 - `runs/<run>/progress.json` (replaced as it goes), `report.json` (last), `parity.json` (shadow), `log.txt`.
-- `models/<run>/ranker.txt`, `models/<run>/eval.json`, and `models/current.json` = `{run}`, written last.
+- `models/<run>/ranker.txt`, `models/<run>/eval.json`, and `models/current.json`, written last.
 - `state/{gammas.json, levels.npz}`, the scenes' carried state, copied after the scenes step and read at a run's start. It is the one carried thing that cannot be rebuilt from the archive, so it lives here and not only on the volume. `predict` reads `levels.npz` when the served variant has scene features (`recs.py`, none today); it runs before `scenes`, so it is the previous run's.
 
 `bandpass-releases`: `v<N>/…`, the release's files as the manifest names them, `manifest.json` last (AC-26); each `put` with `If-None-Match: *`. The two newest and every Sunday's are kept. A bucket of its own because R2's keys scope to buckets: a research container's key opens releases and nothing else.
@@ -64,7 +66,7 @@ Kept: `runs/` and `models/` 60 days and never the two newest of a kind, `log.txt
 
 ### On the runner
 
-- **The volume** `bandpass-keep` (Modal Volume v2) is a cache: `archive/` (the chunk files, verified once), `dataset/parts`, `dataset/v*` (the two newest, pruned after each copy-back as the script does locally), `recs/model`. Losing it costs one long night (every part parsed again) and no result: the model and the scenes' state are in the bucket, the version comes from the ask.
+- **The volume** `bandpass-keep` (Modal Volume v2) is a cache: `archive/` (the chunk files, verified once), `dataset/parts`, `dataset/v*` (the two newest, pruned after each copy-back as the script does locally). Losing it costs one long night (every part parsed again) and no result: the model and the scenes' state are in the bucket, the version comes from the ask.
 - **Work happens on the container's own disk** at `/data`, laid out as the server's `/data`, with `ephemeral_disk` declared once measured. A step's results are copied to the volume only when its step has ended; parts first, `state.json` last. A killed run leaves the volume as it was (AC-15). Every chunk the night reads is whole, so no open tail chunk is ever copied between runs.
 - `archive.db` is assembled on `/data` from the chunk files (`node server/seal.mjs restore <dir> <out.db>`, the same command as the drill's, one implementation), counted and rolled up against the ask; a mismatch ends the run before any step. The first three chunks (36 MB) restored in 0.17 s on the Mac (2026-11-24), so the whole is expected under a minute there; measured on the runner in slice B; past ten minutes, `archive.db` itself is kept on the volume and only new chunks are added.
 
@@ -120,12 +122,12 @@ In `shadow` the server's own night is given the ask: `Nightly` passes `UPTO`, `V
 
 ### `ml/jobs/night.py` and `train.py`
 
-Plain Python and `sh`, run as `python -m jobs.night`:
+Plain Python and `sh`, no package beyond the standard library in the runner, run as `python ml/jobs/night.py run`. Its tests (`python3 ml/jobs/test_night.py`, on the host: they need Node) run the real script, the real report and the server's own chunk files, with stub steps and folders as buckets. It empties its data folder only when its own mark is in it, so pointed at the server's `/data` by mistake it refuses.
 
 1. Read the ask for the kind; older than two hours, or its `report.json` exists: print the step `no ask`, exit 0.
 2. Bring the volume's tree and the chunk files to `/data`; assemble; check.
 3. Resolve `models/current.json` once (in the shadow, the ask's state); copy the pair to `/data/recs/model`, keeping the file times, since the report reads `trained_at` from them; write its run to the report.
-4. `FANS=… TRAIN=0 UPTO=… VERSION=… PUBLISH="…" sh ml/service/nightly-server.sh` under `BANDPASS_DATA=/data`. `PUBLISH build` uploads the release to `bandpass-releases`; `PUBLISH lists`, `scenes`, `like` write that kind's files, then its `.json`. A publish that fails ends the run.
+4. `FANS=… TRAIN=0 UPTO=… VERSION=… PUBLISH="…" sh ml/service/nightly-server.sh` under `BANDPASS_DATA=/data`. `PUBLISH build` uploads the release to `bandpass-releases`; `PUBLISH lists`, `scenes`, `like` write that kind's files, then its `.json`. A publish that fails ends the run. The steps hold no credential: `PUBLISH` is `python ml/jobs/night.py publish`, which asks the runner through a file and waits for its answer, and the script's environment is an allow-list. A release whose manifest is in the bucket is not written again.
 5. Copy what a night carries to the volume; `progress`, `report` and the log to the work bucket. The run's log holds the steps' own output; Modal's log gets the step's name, time, exit code and, for a failure, the class of the error.
 
 The training: the newest release on the volume whose manifest is written, `recs.py train`, then `models/<run>/` and `models/current.json`.

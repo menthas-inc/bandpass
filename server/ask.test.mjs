@@ -23,7 +23,7 @@ class Fake {
 const STATE = { "scenes/gammas.json": "{\"g\":1}", "scenes/levels.npz": "levels", "recs/model/ranker.txt": "tree", "recs/model/eval.json": "{}" };
 function world(t, { mode = "shadow", at = WED, chunks = 3, through = 1, files = STATE } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ask-")); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  for (const [k, v] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(dir, k)), { recursive: true }); fs.writeFileSync(path.join(dir, k), v); }
+  for (const [k, v] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(dir, k)), { recursive: true }); fs.writeFileSync(path.join(dir, k), v); fs.utimesSync(path.join(dir, k), 1_700_000_000, 1_700_000_000); }
   const archive = new Fake(), work = new Fake();
   for (let c = 0; c < chunks; c++) { archive.o.set(`v1/c00000${c}.db`, Buffer.from("x")); archive.o.set(`v1/c00000${c}.json`, Buffer.from(JSON.stringify({ from: c * 1000, to: c * 1000 + 999, count: 1000 - c, rollup: `r${c}` }))); }
   if (through !== null) archive.o.set("v1/backlog.json", Buffer.from(JSON.stringify({ through })));
@@ -60,7 +60,7 @@ test("nothing is asked while the backlog is not marked done, and the mark's own 
 
 test("in the shadow the server's carried state goes first, each file with its checksum; a missing one is left out; in serve none goes", async (t) => {
   const w = world(t); const a = await w.ask.write("night");
-  assert.deepEqual(a.state, ["gammas.json", "levels.npz", "ranker.txt", "eval.json"].map((name, i) => { const body = Object.values(STATE)[i]; return { name, size: body.length, sha256: hex(body) }; }));
+  assert.deepEqual(a.state, ["gammas.json", "levels.npz", "ranker.txt", "eval.json"].map((name, i) => { const body = Object.values(STATE)[i]; return { name, size: body.length, sha256: hex(body), at: 1_700_000_000_000 }; }));
   assert.deepEqual(w.work.puts, [...a.state.map((f) => `asks/${a.run}/state/${f.name}`), "asks/night.json"]);
   assert.equal(w.work.o.get(`asks/${a.run}/state/ranker.txt`).toString(), "tree");
   const rest = Object.fromEntries(Object.entries(STATE).filter(([k]) => k !== "recs/model/ranker.txt"));
