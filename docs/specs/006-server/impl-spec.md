@@ -208,20 +208,26 @@ Railway Pro is $20 a month and includes $20 of usage (RAM $10 per GB-month, CPU 
 
 On the volume after it: archive 6.2 GB, dataset 6.0 GB (parts 3.2 GB, of which words 1.3 GB), Like index 1.3 GB, 34 GB free of 50.
 
-| | A month, upper bound |
-| --- | --- |
-| The process idle (about 150 MB) | $1.50 |
-| Volume, 50 GB by size (about 14 GB used), plus incremental backups | $9.00 |
-| Nightly, 49 min: memory at each step's peak for its whole time (about 470 GB-minutes a night) | $3.30 |
-| Nightly, 49 min at 8 vCPU | $5.40 |
-| Weekly training, 3 h 30 min at 13.8 GB and 8 vCPU (measured 2026-11-22; 1 h 49 min on the Mac) | $6.30 |
-| **Usage** | **about $25.50, over the included $20** |
+**The real bill** (read on Railway's usage page on 2026-11-24, 20:58 EST, with its per-minute CPU and memory from `railway metrics`, which agree with the bill: 2,251 vCPU-minutes in both, 11,594 GB-minutes against 11,427). Bandpass since the deploy on 2026-11-18: **$4.44** (memory $2.65, CPU $1.04, volume $0.48, backups $0.26, egress $0.01), two failed trainings included.
 
-Upper bounds still: memory is charged by use, and a step sits at its peak for only part of its time; the vCPU line assumes all eight busy. Whether the volume is billed by size or by use, and whether the file cache a night leaves is billed as memory afterwards, are not confirmed. Built-in risk: the build's 13.6 GB is 85 % of the service's 16 GB, and it grows with the archive. The spending limit stands (alert $35, hard limit $60).
+| | A month, estimate of 2026-11-20 (upper bound) | A month, from the real usage at 2026-11-24's size |
+| --- | --- | --- |
+| The process idle (0.15 GB assumed; 0.30 GB real) | $1.50 | $2.80 |
+| Volume | $9.00 (50 GB) | $2.90 (billed by the gigabytes used, 19.2) |
+| Backups | in the line above | $1.30 (8.7 GB on average, growing) |
+| The nights without training | $8.70 (49 min, 8 vCPU) | $7.30 (110 min, 1.4 vCPU on average, 751 GB-minutes: $0.24 each) |
+| Weekly training | $3.50 (1 h 49 min, 16 GB, 8 vCPU) | $2.20 (3 h 30 min, 2.0 vCPU on average, 8.5 GB peak: $0.50 each) |
+| **Usage** | **about $23** | **about $16.50** |
 
-**The first training on the server, 2026-11-22** (218,071 fans, 27.9 M purchases): the train step took 12,582 s (3 h 30 min) of a 4 h 58 min night. The night's largest process was 13.8 GB; the history keeps one peak a night, so the training's own is at most that. The model serves (recall@100 10.82, blend 4.59).
+- A night costs about 60 % more than on 2026-11-20 ($0.15 to $0.24) with a third more fans. The estimate was high because it took eight busy cores and each step at its peak throughout.
+- The file cache a night leaves is not billed afterwards: memory is under 0.5 GB five minutes after.
+- The workspace (three projects) stood at $15.63 of usage for 2026-10-30 to 11-30, $22.19 estimated for the period with the plan's $20 fee covering the first $20; at $16.50 here a full month of all three is near $30. The spending limit stands (alert $35, hard limit $60, compute).
 
-**The night since, 2026-11-24** (280,486 fans, 579,378 answers): 110 min (build 33.9, predict 22.0, scenes 43.6, like 10.3), peak 14.7 GB in the build, about 1,090 GB-minutes. At that length the two nightly lines are $7.60 and $12.20 and the usage about $36.50 (same upper bounds), over the $35 alert. The build's peak over the six nights from 211,554 to 280,486 fans grew about 15.8 MB per 1,000 fans: on that line it reaches 16 GB at about 360,000 to 380,000 fans and needs about 25 GB at a million.
+**The memory limit is 24 GB, not 16** (`MEMORY_LIMIT_GB` 24 and 24 vCPU on every sample since the deploy; "up to 24 GB of RAM" is also what the plan allows). Earlier versions of this section said 16, which was the Mac's Docker cap and never read from Railway; the container itself passed 16.5 GB on 2026-11-20 without trouble.
+
+**The first training on the server, 2026-11-22** (218,071 fans, 27.9 M purchases): the train step took 12,582 s (3 h 30 min) of a 4 h 58 min night; the night's largest process was 13.8 GB (the build's), the container during the train step at most 8.5 GB. The model serves (recall@100 10.82, blend 4.59).
+
+**The night of 2026-11-24** (280,486 fans, 579,378 answers): 110 min (build 33.9, predict 22.0, scenes 43.6, like 10.3), peak 14.7 GB in the build. Over the six nights from 211,554 to 280,486 fans the build's peak grew about 15.8 MB per 1,000 fans: on that line it reaches 24 GB at about 865,000 to 900,000 fans and needs about 26 GB at a million. Six nights over a narrow range, extended three times over: a rough line.
 
 ## Reuse and skips
 
@@ -291,7 +297,6 @@ What the code settled, beyond the design check above.
 
 ## Not verified
 
-- Peak memory of predict, train and scenes (AC-26).
 - That `railway ssh` reaches a running service's volume as assumed, and that backups can be scheduled on the Pro plan from the dashboard without an API.
 - Whether a restore can be rehearsed without replacing the live volume. If not, the drill is: restore, compare `/crawl/check` with the Mac's ledger, keep the restored volume.
 - That the phone's item keys equal the extension's (`a123`, `t456`); the shared fixture is the check.
