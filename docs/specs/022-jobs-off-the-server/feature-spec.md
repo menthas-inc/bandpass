@@ -10,7 +10,7 @@ Everything the recommender does runs as one child process of the server that ans
 - **One size.** The server has one shape, and no graphics card exists there. What the research needs next cannot run beside the API.
 - **The data is in one place.** The archive, the parsed parts, the releases and the models live on one volume that nothing else can mount.
 
-This spec moves the jobs and gives them the data. It is a move at parity: the same models, the same lists, the same routes. Research on new models, data formats and graphics cards starts after it, on top of it.
+This spec moves the jobs and gives them the data. It is a move at parity: the same models, the same lists, the same routes for every device. Research on new models, data formats and graphics cards starts after it, on top of it, and not on the Mac: many containers in the cloud, each with a hypothesis and resources of its own (the person, 2026-11-24). What this spec leaves ready for that is AC-26.
 
 ## Who
 
@@ -29,7 +29,7 @@ The operator. The listed fans notice nothing.
 | The fans' own state | Heard, playlists, Not for me, listens, actions, tokens: on the server and nowhere else. A listed fan's **list and scene scores**, which are made from the public archive, pass through the bucket (BP-3, below) |
 | The Mac's own night | The snapshot, unchanged |
 
-**Four changes are deliberate, and no others:** a Sunday's model is first used by Monday's lists (the person's call, AC-20); a list, the scenes and the index reach the server a few minutes after they are made instead of at once (AC-19); a night reads whole thousands of answers, so up to the 999 newest wait a day (AC-3); and the operator's release download reads the bucket instead of the server, with the same command (AC-26).
+**Four changes are deliberate, and no others:** a Sunday's model is first used by Monday's lists (the person's call, AC-20); a list, the scenes and the index reach the server a few minutes after they are made instead of at once (AC-19); a night reads whole thousands of answers, so up to the 999 newest wait a day (AC-3); and the Mac's release download retires, since research moves to cloud containers that read the releases where they are (the person, 2026-11-24; AC-26).
 
 ## Four slices, each shipping alone
 
@@ -86,7 +86,7 @@ A is worth having without the rest: a locked copy of the one thing that cannot b
 - **AC-23** The operator can put the previous lists, scenes or index back with one command, from the server's own disk. Nothing outside the server can.
 - **AC-24** The nights page reads as it does today with its history unbroken: steps with times, peak memory and outcome, a run under way, sizes, recall, the lists. The run supplies its steps, times, memory, sizes of what it holds, the release's counts and the accuracy; the server supplies its own sizes and keeps the history. Training is its own run on the page. `GET /crawl/status` still lists each run's last start, outcome and duration.
 - **AC-25** A night that has not succeeded for 26 hours is said on the page; the server decides that by itself.
-- **AC-26** The operator's download of the newest release (006 AC-35) is the same command with the same checks, reading the bucket with a read-only credential. While the server serves the jobs' work, `GET /dataset/latest` answers that the release has moved, so an old release is never mistaken for the newest.
+- **AC-26** Every release is kept whole in a private bucket of its own, its manifest written last and its checksums in it, unchanged once written: the two newest, and every Sunday's until the operator removes it, so an experiment can name the release it read. A research container reads them with a credential that opens that bucket alone and only to read: not the archive, not a fan's list, not the model in service. The Mac's download (006 AC-35) retires: its route says the release has moved while the server serves the jobs' work, and the route and the command leave in slice D.
 - **AC-27** The server's volume holds, per kind, the one in service and the one before. Everything the old night made stays until slice D.
 
 ## D. The old night goes
@@ -110,7 +110,8 @@ Nothing here draws on a Bandcamp page. The operator's switch is AC-29's setting.
 - Rewriting the build (DuckDB, larger than memory), `.npy` training sets.
 - The Mac uploading to the bucket in place of the server; removing answers from the server's archive or the Mac.
 - Moving the fans' state, the API or Like this off the server.
-- The Mac's planner, graph and snapshot.
+- The Mac's planner and snapshot. The fan graph page stays on the last release on the Mac (v18); moving it is a later choice.
+- Running research: experiments, their tracking, sizes and budgets. The Mac keeps the releases and research files it has.
 
 ## The person's answers, 2026-11-24
 

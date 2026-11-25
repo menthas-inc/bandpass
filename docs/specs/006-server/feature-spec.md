@@ -90,7 +90,7 @@ A comes first because it protects the one thing that cannot be made again. E com
 - **AC-32** Nothing in A to D removes anything from the Mac. This slice starts only when all three are true: the crawl's planner and the graph build no longer read answer bodies on the Mac (they run on the server, or from what AC-33 keeps); a backup has been restored into an empty server once, end to end, and the restored archive's checksums matched; and the person has read AC-6's report.
 - **AC-33** The Mac then removes the body of an answer only when the server acknowledged it more than 30 days ago with a matching checksum (AC-4). It keeps, per answer, what the queue needs to avoid asking twice and to carry on a paged read: the endpoint, the key, the time fetched, the outcome and the next page's cursor.
 - **AC-34** Removing the backlog is a command the person runs by hand. It prints what it will remove and what it will keep before it does anything, and nothing runs it on a timer until the person has run it once.
-- **AC-35** The operator can download the newest dataset release to the Mac, so research in `ml/research/` still has data to read. The restore of AC-32 is repeated every quarter.
+- **AC-35** The operator can download the newest dataset release to the Mac, so research in `ml/research/` still has data to read (retired by spec 022 AC-26 when its slice C ships: research moves to cloud containers; the person, 2026-11-24). The restore of AC-32 is repeated every quarter.
 
 ## Switched off
 

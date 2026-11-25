@@ -50,10 +50,11 @@ A chunk is sealed once the archive holds an id past its end (the Mac uploads in 
 - `asks/night.json`, `asks/train.json`: the newest ask of each kind, overwritten by the server.
 - `asks/<run>/state/{gammas.json, levels.npz, ranker.txt, eval.json}`, in the shadow only: the server's carried state, so both nights start from it (AC-13).
 - `runs/<run>/<kind>.json` with kind `lists | scenes | like`: `{run, kind, built_at, upto, model, files: [{name, size, sha256}], not_scored: [fanId]}`, written last for its kind. Files at `runs/<run>/<kind>/<name>`.
-- `releases/<version>/…`, the release's files as the manifest names them, `manifest.json` last: what the operator downloads (AC-26). The newest two, and a Sunday's, are kept.
 - `runs/<run>/progress.json` (replaced as it goes), `report.json` (last), `parity.json` (shadow), `log.txt`.
 - `models/<run>/ranker.txt`, `models/<run>/eval.json`, and `models/current.json` = `{run}`, written last.
 - `state/{gammas.json, levels.npz}`, the scenes' carried state, copied after the scenes step and read at a run's start. It is the one carried thing that cannot be rebuilt from the archive, so it lives here and not only on the volume. `predict` reads `levels.npz` when the served variant has scene features (`recs.py`, none today); it runs before `scenes`, so it is the previous run's.
+
+`bandpass-releases`: `v<N>/…`, the release's files as the manifest names them, `manifest.json` last (AC-26); each `put` with `If-None-Match: *`. The two newest and every Sunday's are kept. A bucket of its own because R2's keys scope to buckets: a research container's key opens releases and nothing else.
 
 A run id is `n-` or `t-`, the date, and 8 random hex characters; nothing else is in it. Fan ids appear as file names inside `lists` and `scenes`, usernames nowhere.
 
@@ -79,12 +80,12 @@ Kept: `runs/` and `models/` 60 days and never the two newest of a kind, `log.txt
 
 | Credential | Opens | Lives | Replaced by |
 | --- | --- | --- | --- |
-| Server | object read and write, `bandpass-archive` and `bandpass-work` | Railway variables `BANDPASS_R2_*` | new token, set, redeploy, revoke |
+| Server | object read and write, `bandpass-archive`, `bandpass-work` and `bandpass-releases` (the sweep) | Railway variables `BANDPASS_R2_*` | new token, set, redeploy, revoke |
 | Job, archive | object read, `bandpass-archive` | Modal secret `bandpass-archive-read` | new token, replace secret |
-| Job, work | object read and write, `bandpass-work` | Modal secret `bandpass-work` | same |
+| Job, work | object read and write, `bandpass-work` and `bandpass-releases` | Modal secret `bandpass-work` | same |
+| Research | object read, `bandpass-releases` | Modal secret `bandpass-releases-read`, made when the first experiment needs it | same |
 | Mac, backlog | object read and write, `bandpass-archive`, expires in 7 days | `~/.config/bandpass/bucket.env`, mode 600 | revoked when AC-4 is done |
 | Mac, drill | object read, `bandpass-archive` | same file | made for each drill |
-| Mac, release | object read, `bandpass-work` (which also holds the listed fans' lists and scenes; the operator's own machine) | same file | new token, replace the line |
 | Modal deploy | the Modal workspace | the Mac, `modal token` | Modal's page |
 
 R2's object tokens scope to buckets and cannot change a lock or delete a bucket (R2 docs, 2026-11-24). Nothing holds an admin token but the account owner.
@@ -122,7 +123,7 @@ Plain Python and `sh`, run as `python -m jobs.night`:
 1. Read the ask for the kind; older than two hours, or its `report.json` exists: print the step `no ask`, exit 0.
 2. Bring the volume's tree and the chunk files to `/data`; assemble; check.
 3. Resolve `models/current.json` once (in the shadow, the ask's state); copy the pair to `/data/recs/model`, keeping the file times, since the report reads `trained_at` from them; write its run to the report.
-4. `FANS=… TRAIN=0 UPTO=… VERSION=… PUBLISH="…" sh ml/service/nightly-server.sh` under `BANDPASS_DATA=/data`. `PUBLISH build` uploads the release to `releases/<version>/`; `PUBLISH lists`, `scenes`, `like` write that kind's files, then its `.json`. A publish that fails ends the run.
+4. `FANS=… TRAIN=0 UPTO=… VERSION=… PUBLISH="…" sh ml/service/nightly-server.sh` under `BANDPASS_DATA=/data`. `PUBLISH build` uploads the release to `bandpass-releases`; `PUBLISH lists`, `scenes`, `like` write that kind's files, then its `.json`. A publish that fails ends the run.
 5. Copy what a night carries to the volume; `progress`, `report` and the log to the work bucket. The run's log holds the steps' own output; Modal's log gets the step's name, time, exit code and, for a failure, the class of the error.
 
 The training: the newest release on the volume whose manifest is written, `recs.py train`, then `models/<run>/` and `models/current.json`.
@@ -145,7 +146,7 @@ The training: the newest release on the volume whose manifest is written, `recs.
 3. Download to `<data>/taken/<kind>/.<run>/`, each file checked as it streams; then the usable check (feature spec AC-17); drop the files of any fan not listed now; rename the folder; in `serve`, swap the link.
 4. Keep the one in service and the one before; remove the others.
 
-`main.mjs` changes in one place: `latestRelease` answers 410 in `serve` (AC-26). `ml/crawler/release.mjs` reads `releases/` from the bucket instead of the route, with the same checks and the manifest's own list of files (never a folder walk: `__pycache__` has appeared in one).
+`main.mjs` changes in one place: `latestRelease` answers 410 in `serve` (AC-26). In slice D the route and `ml/crawler/release.mjs` are removed; `ml/graph/extract.py` then names the last local release only.
 
 **A fan removed** (`admin.mjs delete-fan`): its files leave every kept folder (`taken/*/*`, the `.own` folders), so `back` has nothing to put back; the next sweep deletes the bucket's list and scene files whose fan is not listed. No table: the list of fans is the rule.
 
@@ -231,6 +232,6 @@ DEV-1: the table above, and the cuts in the feature spec. QUAL-3: tasks name tes
 
 ## What the tech-lead review changed, and what it did not
 
-Changed: chunks of a thousand ids instead of ranges of twenty thousand (two writers cannot disagree, and the build's own chunk is never open); the guard moved to a module in the server's image and its re-run stated for what it is; the own night takes `UPTO` through an allow-list instead of reading past the sealed id, threads are the same on both sides, and in the shadow both start from the same state (without these the seven nights would compare noise); the swap is a directory link, so `like.mjs` and every reader stay as they are; every report field has an owner; `TRAIN=0` covers all three triggers and `FANS` has a default; the release number comes from the server; the volume is pruned; the release is read from the bucket by the operator instead of being copied to Railway each night; one switch, not two; no `removed_fan` table; the take checks `upto`; `let-go` refuses until the backlog is done; the caps are twice today's files, with a volume budget.
+Changed: chunks of a thousand ids instead of ranges of twenty thousand (two writers cannot disagree, and the build's own chunk is never open); the guard moved to a module in the server's image and its re-run stated for what it is; the own night takes `UPTO` through an allow-list instead of reading past the sealed id, threads are the same on both sides, and in the shadow both start from the same state (without these the seven nights would compare noise); the swap is a directory link, so `like.mjs` and every reader stay as they are; every report field has an owner; `TRAIN=0` covers all three triggers and `FANS` has a default; the release number comes from the server; the volume is pruned; the release is not copied to Railway each night; one switch, not two; no `removed_fan` table; the take checks `upto`; `let-go` refuses until the backlog is done; the caps are twice today's files, with a volume budget.
 
 Not changed: the archive is assembled each night until measured (the review wants it kept on the volume at once; a copy of a 7.6 GB SQLite file there and back each night is not obviously cheaper, so slice B measures first); `levels.npz` is carried for the scene variants though nothing served reads it today (the review read `predict` as failing without it, which the code does only when the served variant has scene features).

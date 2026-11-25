@@ -10,7 +10,7 @@ Ordered by slice; each slice ships alone. Every task starts with the test named,
 - [ ] **A4 · The restore.** `server/seal.test.mjs`: chunks to one `archive.db` with the same count and checksum as the source; a missing, short or altered chunk refuses. `node server/seal.mjs restore`. *(AC-2, AC-7)*
 - [ ] **A5 · The three-way check.** `server/admin.test.mjs`: `check-bucket` prints the bucket's, the server's and (from the Mac's ledger, on the Mac) the third, and says where they differ. *(AC-2)*
 - [ ] **A6 · The backlog from the Mac.** `ml/crawler/backlog.test.mjs`: an answer whose stripped text does not hash to the ledger's checksum stops it and is named by id; resumable by chunk; a body the Mac no longer holds is named; the done mark is written only when the bucket's rollup equals the ledger's. `ml/crawler/backlog.mjs`. `ml/crawler/let-go.test.mjs`: `let-go` refuses without the done mark. *(AC-4)*
-- [ ] **A7 · [H] The buckets.** A Cloudflare account and R2; `bandpass-archive` with the 90-day lock on `v1/` and `bandpass-work`; the tokens of the impl-spec's table; a billing notification. The first chunk by hand, then: a `put` over it refused, a `del` refused, `If-None-Match` as expected (the Not verified line). Railway variables set from stdin, the names only ever printed.
+- [ ] **A7 · [H] The buckets.** A Cloudflare account and R2; `bandpass-archive` with the 90-day lock on `v1/`, `bandpass-work` and `bandpass-releases`; the tokens of the impl-spec's table; a billing notification. The first chunk by hand, then: a `put` over it refused, a `del` refused, `If-None-Match` as expected (the Not verified line). Railway variables set from stdin, the names only ever printed.
 - [ ] **A8 · The first copy.** `backlog.mjs` run by the operator; its report pasted here; `check-bucket` agrees three ways. *(AC-2, AC-4)*
 - [ ] **A9 · The seal live, and the page's line.** `server/main.test.mjs`: the nights report carries the last sealed id and its age, and says so past a day. Deploy with `BANDPASS_JOBS=off`; one day watched. *(AC-3, AC-6)*
 - [ ] **A10 · The restore drill.** From the bucket into an empty folder with a read-only token; the checksum equals the Mac's ledger; minutes and bytes written here. *(AC-7)*
@@ -37,7 +37,7 @@ Ordered by slice; each slice ships alone. Every task starts with the test named,
 - [ ] **C2 · Serving the take.** `server/take.test.mjs`: each kind is swapped when it is ready, alone; routes, bodies, tags and 304s as today (`server/main.test.mjs` re-run against taken folders); a device's date is the list's own. *(AC-18, AC-19)*
 - [ ] **C3 · A fan removed.** `server/admin.test.mjs`: files leave every kept folder and nothing puts them back; the bucket's follow in the sweep; re-adding works. *(AC-22)*
 - [ ] **C4 · The operator's commands.** `server/admin.test.mjs`: `ask night|train`, `back <kind>`, `check-bucket`. *(AC-8, AC-23)*
-- [ ] **C5 · The release from the bucket.** `ml/crawler/release.test.mjs`: the same refusals over the bucket's objects, a stray file ignored, the manifest's own list; the route answers 410 in `serve`; a missing key says which one to add. *(AC-26)*
+- [ ] **C5 · The releases' bucket.** `ml/jobs/test_night.py`: a release's manifest is written last, a version already there is never written over, and what is kept is the two newest and the Sundays (`server/take.test.mjs`, the sweep). `server/main.test.mjs`: the route answers 410 in `serve`. A read of one release with the research credential, and the same credential refused on the other two buckets, by hand once. *(AC-26)*
 - [ ] **C6 · The page in serve.** `server/main.test.mjs` and `ml/dashboard/nights.html`: the run's progress as today's; late after 26 hours; training as its own run; `job_run` rows. *(AC-24, AC-25)*
 - [ ] **C7 · [H] The switch.** After seven equal nights: `BANDPASS_JOBS=serve`, then the first morning watched, the lists' hour, the phone and the laptop each read once. Off again and on once, the same day. *(AC-19, AC-28, AC-29)*
 - [ ] **C8 · The bill.** A month after C7: the real bills beside the estimate in the impl-spec's Cost. *(AC-31)*
@@ -45,7 +45,7 @@ Ordered by slice; each slice ships alone. Every task starts with the test named,
 ## Slice D · The old night goes (AC-28 to AC-30)
 
 - [ ] **D1 · [H] At the person's word, four weeks after C7.** Read AC-29 and C8 first.
-- [ ] **D2 · The server without Python.** `server/Dockerfile` loses the Python and its packages, `ml/jobs/Dockerfile` carries them (`ml/jobs/test_pins.py` follows); `nightly.mjs`, its spawn and the shadow's comparison leave. *(AC-30)*
+- [ ] **D2 · The server without Python.** `server/Dockerfile` loses the Python and its packages, `ml/jobs/Dockerfile` carries them (`ml/jobs/test_pins.py` follows); `nightly.mjs`, its spawn and the shadow's comparison leave, with `GET /dataset/latest` and `ml/crawler/release.mjs` and their tests. *(AC-26, AC-30)*
 - [ ] **D3 · [H] The volume.** The parts and releases the server no longer uses, by the operator's command, listed first; the archive untouched; a restore drill again. *(AC-30, AC-7)*
 
 ## Usability
