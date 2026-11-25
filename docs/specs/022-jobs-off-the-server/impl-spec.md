@@ -100,7 +100,7 @@ None: no manifest line, no host permission, no Android permission.
 
 ### `server/bucket.mjs`
 
-AWS Signature V4 over `fetch`, about 80 lines, no dependency: `get(key, {to, max})` streams to a file or a buffer and stops past `max`; `put(key, body|file, {sha256, ifNoneMatch})`; `head`, `list(prefix)`, `del`. Every header that changes what a request does is signed, `if-none-match` among them; a listing that repeats its page or never ends is given up. One configured endpoint, https, `redirect: "error"`, 30 s idle timeout, errors that name the key and the status and never a header. A `put` of a chunk uses `If-None-Match: *`: a key that exists must have the same `rollup` in its `.json`, and is never written over. It is also a command (`node server/bucket.mjs get|put|list …`), which the jobs use, so there is one client and no new Python package.
+AWS Signature V4 over `fetch`, about 80 lines, no dependency: `get(key, {to, max})` streams to a file or a buffer and stops past `max`; `put(key, body|file, {sha256, ifNoneMatch})`; `head`, `list(prefix)`, `del`. Every header that changes what a request does is signed, `if-none-match` among them; a listing that repeats its page or never ends is given up. One configured endpoint, https, `redirect: "error"`, 60 s idle timeout (the first copy met stalls of 42 s that then went through, 2026-11-25), errors that name the key and the status and never a header. A `put` of a chunk uses `If-None-Match: *`: a key that exists must have the same `rollup` in its `.json`, and is never written over. Under the lock R2 answers 409, not 412, to a `put` over a key that is there, condition or not (seen 2026-11-25, when an upload cut off by the clock had landed): `put` with `once` asks with a `head` and says the key is there. It is also a command (`node server/bucket.mjs get|put|list …`), which the jobs use, so there is one client and no new Python package.
 
 ### `server/seal.mjs`
 
@@ -228,7 +228,6 @@ DEV-1: the table above, and the cuts in the feature spec. QUAL-3: tasks name tes
 
 - Modal's and R2's throughput on this data; how long the archive takes to assemble and the volume's 6,000 parts to copy; whether an interrupted run and `retries=1` add up. AC-19's times are read off the shadow nights and corrected there, not asserted.
 - Modal's workspace budget and whether it stops a run or only warns; its largest container.
-- That R2 honours `If-None-Match: *` on a `put` in a locked bucket the way its docs say for any `put` (tried on the first chunk, A7).
 - That equal thread counts make equal lists on two machines; the tolerance decides.
 - Railway's egress for the daily seal is billed at $0.05/GB (about $0.40 a month).
 - Deferred from slice A's security review: one R2 credential for the server's three buckets. A key per bucket is a setting away (`fromEnv`) and is decided at B11, when the second bucket is first used.

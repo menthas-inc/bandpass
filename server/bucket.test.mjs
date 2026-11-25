@@ -22,8 +22,8 @@ test("the signature is the one curl makes for a get, a list and a put", () => {
   assert.equal(signed({ method: "PUT", path: "/b/v1/c000001.db", query: {} }, hex("hello")), "3a09d3326a9c76ab2b6320504e9f5133a14039ef695555fa2a71a99def729983");
 });
 
-/** A small S3: what the client sent, and objects that answer as R2 does. `answer` may take over a request. */
-async function s3(t, answer = () => false) {
+/** A small S3: what the client sent, and objects that answer as R2 does (a locked key answers 409 before its condition is read, seen 2026-11-25). `answer` may take over a request. */
+async function s3(t, answer = () => false, { locked = null } = {}) {
   const objects = new Map(); const seen = [];
   const srv = http.createServer((req, res) => {
     const chunks = [];
@@ -33,6 +33,7 @@ async function s3(t, answer = () => false) {
       seen.push({ method: req.method, key, headers: req.headers, query: Object.fromEntries(url.searchParams), body });
       if (answer(req, res, key)) return;
       if (req.method === "PUT") {
+        if (locked && key.startsWith(locked) && objects.has(key)) return res.writeHead(409).end("<Code>ObjectLockedByBucketPolicy</Code>");
         if (req.headers["if-none-match"] === "*" && objects.has(key)) return res.writeHead(412).end();
         if (req.headers["x-amz-content-sha256"] !== hex(body)) return res.writeHead(400).end("<Code>XAmzContentSHA256Mismatch</Code>");
         objects.set(key, body); return res.writeHead(200).end();
@@ -79,6 +80,19 @@ test("once: an object that is there is left as it is, and said", async (t) => {
   assert.deepEqual(await bucket.put("v1/a", Buffer.from("one"), { once: true }), { created: true });
   assert.deepEqual(await bucket.put("v1/a", Buffer.from("two"), { once: true }), { created: false });
   assert.equal(objects.get("v1/a").toString(), "one");
+});
+
+test("once, under the lock: the bucket's 409 over an object that is there says it is there", async (t) => {
+  const { bucket, objects } = await s3(t, undefined, { locked: "v1/" });
+  assert.deepEqual(await bucket.put("v1/a", Buffer.from("one"), { once: true }), { created: true });
+  assert.deepEqual(await bucket.put("v1/a", Buffer.from("two"), { once: true }), { created: false });
+  await assert.rejects(bucket.put("v1/a", Buffer.from("two")), /^Error: bucket: PUT v1\/a: 409$/);   // the lock's own refusal, what its proof reads
+  assert.equal(objects.get("v1/a").toString(), "one");
+});
+
+test("once: a 409 with nothing there is a failure, not an object", async (t) => {
+  const { bucket } = await s3(t, (req, res) => req.method === "PUT" && !!res.writeHead(409).end("<Code>ConditionalRequestConflict</Code>"));
+  await assert.rejects(bucket.put("v1/a", Buffer.from("one"), { once: true }), /^Error: bucket: PUT v1\/a: 409$/);
 });
 
 test("every header that changes what a request does is signed, write-once among them", async (t) => {

@@ -27,7 +27,7 @@ export function signature({ id, pass, region, at, method, path: p, query, header
 
 export class Bucket {
   #id; #pass;
-  constructor({ endpoint, bucket, id, pass, region = "auto", idleMs = 30_000, now = Date.now }) {
+  constructor({ endpoint, bucket, id, pass, region = "auto", idleMs = 60_000, now = Date.now }) {
     const u = URL.canParse(endpoint) ? new URL(endpoint) : null;
     const local = u && ["127.0.0.1", "localhost"].includes(u.hostname);
     if (!u || (u.protocol !== "https:" && !local) || u.pathname !== "/" || u.search) throw new Error("the bucket's endpoint must be an https origin");
@@ -83,7 +83,9 @@ export class Bucket {
     const h = createHash("sha256");
     if (Buffer.isBuffer(from)) h.update(from); else for await (const c of fs.createReadStream(from.file)) h.update(c);
     return this.#call("PUT", key, { body, payload: h.digest("hex"), headers: once ? { "if-none-match": "*" } : {}, take: async (r, _, fail) => {
-      if (once && r.status === 412) return { created: false };
+      // R2 reads its lock before the condition, so a locked object answers 409 where an open one answers 412; a 409 can also be
+      // two writers at once, so what is there decides.
+      if (once && (r.status === 412 || (r.status === 409 && await this.head(key)))) return { created: false };
       Bucket.#status(r, fail);
       return { created: true };
     } });
