@@ -9,6 +9,7 @@ import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { State } from "./state.mjs";
 import { Take } from "./take.mjs";
+import { Links } from "./serve.mjs";
 import { likeIndex } from "./fixtures.mjs";
 
 const hex = (b) => createHash("sha256").update(b).digest("hex");
@@ -37,9 +38,9 @@ function world(t, { mode = "shadow", fans = [5, 900], own = 20 } = {}) {
   if (own) index(path.join(data, "like"), own);
   const clock = { now: T0 }, said = []; const db = new DatabaseSync(":memory:"); const state = new State(db, { now: () => clock.now });
   for (const f of fans) state.addFan(`fan${f}`, f);
-  const work = new Fake(); const room = { free: 100e9 };
-  const make = () => new Take({ state, work, dataDir: data, mode, now: () => clock.now, log: (l) => said.push(l), free: () => room.free });
-  const w = { dir, data, work, clock, said, state, db, room, make, take: make(),
+  const work = new Fake(), releases = new Fake(); const room = { free: 100e9 }; const links = new Links(data, () => {}); links.migrate();
+  const make = () => new Take({ state, work, releases, links, dataDir: data, mode, now: () => clock.now, log: (l) => said.push(l), free: () => room.free });
+  const w = { dir, data, work, releases, links, clock, said, state, db, room, make, take: make(),
     run(id = R1, o = {}) { state.addRun({ id, kind: "night", version: 12, askedAt: clock.now, upto: 1999, fans, ...o }); },
     publish(run, kind, files, o = {}) {
       for (const [name, body] of Object.entries(files)) work.put(`runs/${run}/${kind}/${name}`, body);
@@ -60,7 +61,7 @@ test("each kind is taken when it is there, whole, by itself, and once", async (t
   assert.deepEqual([w.kept("scenes"), w.kept("like")], [[R1], [R1]], w.said.join()); assert.deepEqual(["lists", "scenes", "like"].map(w.why), [null, null, null]);
   assert.equal(w.take.state().like.run, R1);
   const n = w.work.gets.filter((k) => /lists|scenes|like/.test(k)).length; await w.take.tick(); assert.equal(w.work.gets.filter((k) => /lists|scenes|like/.test(k)).length, n, "nothing is fetched twice");
-  assert.equal(w.take.state().lists.run, R1); assert.equal(fs.existsSync(path.join(w.data, "recs")), false, "in the shadow nothing is served");
+  assert.equal(w.take.state().lists.run, R1); assert.equal(w.links.current("lists"), "own", "in the shadow nothing is served");
 });
 
 const refusals = {
@@ -258,4 +259,37 @@ test("a run's digest is read once the run has ended; a training that neither sid
 
 test("outside the shadow nothing is compared", async (t) => {
   const w = world(t, { mode: "serve" }); w.run(); w.work.put(`runs/${R1}/report.json`, REPORT); w.work.put(`runs/${R1}/parity.json`, DIGEST); put(w, "parity.json", DIGEST); await w.take.tick(); assert.deepEqual(w.take.page().compared, []);
+});
+
+// ---- slice C: serving what was taken ----
+const served = (w, folder, name) => fs.readFileSync(path.join(w.data, folder, name), "utf8");
+
+test("in serve each kind goes into service as it is taken, by itself; the one in service is never removed", async (t) => {
+  const w = world(t, { mode: "serve" }); fs.writeFileSync(path.join(w.data, "recs.own/5.json"), "own");
+  w.run(); w.publish(R1, "lists", LISTS); await w.take.tick(); assert.equal(served(w, "recs", "5.json"), list(5)); assert.equal(w.links.current("scenes"), "own", "the scenes wait for theirs");
+  w.publish(R1, "scenes", SCENES); await w.take.tick(); assert.equal(w.links.current("scenes"), R1);
+  for (const id of [R2, R3]) { w.clock.now += HOUR; w.run(id); w.publish(id, "lists", { "5.json": list(5).replace("1}", "2}"), "900.json": list(900) }); await w.take.tick(); }
+  assert.equal(w.links.current("lists"), R3); w.links.swap("lists", R2); w.clock.now += HOUR; const R4 = "n-20261127-00000004"; w.run(R4); w.publish(R4, "lists", LISTS); await w.take.tick();
+  assert.deepEqual(w.kept("lists"), [R3, R4].sort(), "the one in service and the one before it"); assert.equal(w.links.current("lists"), R4);
+  assert.deepEqual(w.take.order("lists"), [R4, R3]);
+  const x = world(t, { mode: "shadow" }); x.run(); x.publish(R1, "lists", LISTS); await x.take.tick(); assert.equal(x.links.current("lists"), "own", "in the shadow nothing is served");
+});
+
+test("in serve a run's end is a row of the scheduler's record, as the server's own night's were", async (t) => {
+  const w = world(t, { mode: "serve" }); w.run(); w.work.put(`runs/${R1}/report.json`, { ...REPORT, seconds: 4100, outcome: "ok" }); await w.take.tick();
+  w.clock.now += 60_000; w.run(TR, { kind: "train", version: null, fans: [] }); w.work.put(`runs/${TR}/report.json`, { ...REPORT, run: TR, kind: "train", seconds: 60, outcome: "failed" }); await w.take.tick();
+  const x = world(t, { mode: "serve" }); x.run(); x.clock.now += 8 * HOUR + 1; await x.take.tick();
+  assert.deepEqual(w.state.jobRuns().map((r) => [r.name, r.ms, r.outcome]), [["train", 60_000, "failed"], ["nightly", 4_100_000, "ok"]]); assert.deepEqual(x.state.jobRuns().map((r) => [r.name, r.outcome]), [["nightly", "crashed"]]);
+  const s = world(t); s.run(); s.work.put(`runs/${R1}/report.json`, REPORT); await s.take.tick(); assert.deepEqual(s.state.jobRuns(), [], "in the shadow the record is the server's own night's");
+});
+
+test("the releases' bucket keeps the two newest and every Sunday's, and lets go of half ones only below them", async (t) => {
+  const w = world(t); const sun = "2026-11-22T11:00:00+00:00", wed = "2026-11-25T10:00:00+00:00";
+  const rel = (v, built) => { w.releases.put(`v${v}/tables/a.parquet`, "x"); if (built) w.releases.put(`v${v}/manifest.json`, { version: `v${v}`, built_at: built }); };
+  rel(8, wed); rel(9, sun); rel(10, wed); rel(11, null); rel(12, wed); rel(13, wed); rel(14, null);
+  await w.take.sweep(); assert.deepEqual([...new Set([...w.releases.o.keys()].map((k) => k.split("/")[0]))].sort(), ["v12", "v13", "v14", "v9"]);
+  for (const whole of [[], [3]]) {      // the first nights: a release being written has no manifest yet, and nothing above it to be below
+    const x = world(t); for (const v of whole) { x.releases.put(`v${v}/manifest.json`, { built_at: wed }); } x.releases.put("v4/tables/a.parquet", "x");
+    await x.take.sweep(); assert.ok(x.releases.o.has("v4/tables/a.parquet"), JSON.stringify(whole));
+  }
 });

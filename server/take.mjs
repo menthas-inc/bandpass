@@ -28,12 +28,18 @@ const TRIES = 20;        // of one kind of one run, however often its list chang
 const word = (v) => (typeof v === "string" ? v.slice(0, 60) : undefined), number = (v) => (Number.isFinite(v) ? v : undefined);
 const plain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
+/** A JSON object from a bucket, or null: not there, past `max`, or not JSON. */
+async function readJson(bucket, key, max) {
+  let b; try { b = await bucket.get(key, { max }); } catch (e) { if (/larger than/.test(e?.message)) return null; throw e; }
+  if (!b) return null; try { return JSON.parse(b.toString("utf8")); } catch { return null; }
+}
+
 /** Why a kind is not taken, for the page: names of files, ids and counts. `again` is one that may be gone in a minute. */
 class No extends Error { constructor(message, again = false) { super(message); this.again = again; } }
 
 export class Take {
-  constructor({ state, work, dataDir, mode, now = Date.now, log = console.log, free = () => { const s = fs.statfsSync(dataDir); return s.bavail * s.bsize; } }) {
-    Object.assign(this, { state_: state, work, dataDir, mode, now, log, free, running: false, refused: new Map(), hourly: 0, swept: 0 });
+  constructor({ state, work, releases = null, links = null, dataDir, mode, now = Date.now, log = console.log, free = () => { const s = fs.statfsSync(dataDir); return s.bavail * s.bsize; } }) {
+    Object.assign(this, { state_: state, work, releases, links, dataDir, mode, now, log, free, running: false, refused: new Map(), hourly: 0, swept: 0 });
     // What a restart cut short.
     for (const kind of Object.keys(KINDS)) for (const n of this.#names(kind)) if (n.startsWith(".")) drop(this.#dir(kind, n));
   }
@@ -41,6 +47,8 @@ export class Take {
   #names(kind) { try { return fs.readdirSync(this.#dir(kind)); } catch { return []; } }
   /** The runs a kind was taken from, the newest first. */
   #taken(kind) { return this.#names(kind).filter((n) => RUN.test(n)).map((n) => this.state_.run(n)).filter(Boolean).sort((a, b) => b.askedAt - a.askedAt); }
+  /** The runs taken of a kind, the newest first: what `back` and a start in serve choose from. */
+  order(kind) { return this.#taken(kind).map((r) => r.id); }
 
   /** For the nights page: each kind's run in hand, and why the newest one offered was not taken. */
   state() {
@@ -80,12 +88,17 @@ export class Take {
       const rel = plain(rest.release) ? rest.release : {}, recall = plain(rest.accuracy?.recall100) ? rest.accuracy.recall100 : {};
       this.#line("history.jsonl", { where: "modal", run: r.id, kind: r.kind, finished_at: number(rest.finished_at) ?? this.now(), seconds: number(rest.seconds), outcome: word(rest.outcome), failed_step: word(rest.failed_step), steps: Object.fromEntries(steps.slice(0, 30).map((s) => [word(s.name), number(s.seconds)])),
         peak_mb: Math.max(0, ...steps.map((s) => number(s.peak_mb) ?? 0)), purchases: number(rel.purchases), fans: number(rel.fans), albums: number(rel.albums), recall100: number(recall.model), blend100: number(recall.blend) });
-      drop(this.#night("progress.json")); this.state_.endRun(r.id, rest.outcome === "ok" ? "ok" : "failed");
-    } else if (this.now() - r.askedAt > SOON) { drop(this.#night("progress.json")); this.state_.endRun(r.id, "crashed"); }
+      drop(this.#night("progress.json")); this.#ended(r, rest.outcome === "ok" ? "ok" : "failed", (number(rest.seconds) ?? 0) * 1000);
+    } else if (this.now() - r.askedAt > SOON) { drop(this.#night("progress.json")); this.#ended(r, "crashed", null); }
     else {
       const p = await this.#json(`runs/${r.id}/progress.json`, JSON_MAX);
       if (plain(p) && p.run === r.id) this.#write("progress.json", { run: r.id, kind: r.kind, started_at: r.askedAt, steps: Array.isArray(p.steps) ? p.steps.filter(plain) : [], ...(plain(p.current) ? { current: p.current } : {}) });
     }
+  }
+  #ended(r, outcome, ms) {
+    this.state_.endRun(r.id, outcome);
+    // In serve the jobs' runs are the night: the scheduler's record (GET /crawl/status) has them as it had the server's own.
+    if (this.mode === "serve") this.state_.addJobRun({ name: r.kind === "night" ? "nightly" : "train", startedAt: r.askedAt, ms, outcome });
   }
   /** Both sides' digests of one ask, once (AC-13). The server's night may end after the run's: it is waited for, eight hours at most. */
   async #compare(r) {
@@ -106,7 +119,7 @@ export class Take {
   #line(name, v) { const f = this.#night(name); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(`${f}.tmp`, [...this.#lines(name).slice(1 - KEEP_LINES), v].map((l) => `${JSON.stringify(l)}\n`).join("")); fs.renameSync(`${f}.tmp`, f); }
   /** GET /night's part of it. */
   page() { return { running: this.#read(this.#night("progress.json")), latest: this.#read(this.#night("latest.json")), history: this.#lines("history.jsonl").slice(-60), compared: this.#lines("compared.jsonl").slice(-30), taken: this.state() }; }
-  async #json(key, max) { let b; try { b = await this.work.get(key, { max }); } catch (e) { if (/larger than/.test(e?.message)) return null; throw e; } if (!b) return null; try { return JSON.parse(b.toString("utf8")); } catch { return null; } }
+  #json(key, max) { return readJson(this.work, key, max); }
 
   async #kind(r, kind) {
     const held = this.#taken(kind)[0]; if (held && held.askedAt >= r.askedAt) return;        // this one's, or a newer's: an older is not taken over it
@@ -126,7 +139,10 @@ export class Take {
       if (kind !== "like") for (const f of files) if (!now.has(Number.parseInt(f.name, 10))) fs.rmSync(path.join(tmp, f.name));
       fs.renameSync(tmp, this.#dir(kind, r.id));
       this.refused.delete(key); this.log(`take ${kind} run=${r.id} files=${files.length}`);
-      for (const old of this.#names(kind).filter((n) => !this.#taken(kind).slice(0, 2).some((k) => k.id === n))) drop(this.#dir(kind, old));
+      if (this.mode === "serve") this.links.swap(kind, r.id);
+      // The one in service (in serve, the one just swapped in) and the one before it.
+      const keep = new Set(this.order(kind).slice(0, 2));
+      for (const old of this.#names(kind).filter((n) => !keep.has(n))) drop(this.#dir(kind, old));
     } catch (e) {
       drop(tmp);
       if (!(e instanceof No)) throw e;
@@ -184,9 +200,24 @@ export class Take {
     for (const kind of ["lists", "scenes"]) for (const run of this.#names(kind)) if (RUN.test(run)) for (const n of fs.readdirSync(this.#dir(kind, run))) if (!FAN_FILE.test(n) || !now.has(Number.parseInt(n, 10))) fs.rmSync(this.#dir(kind, run, n), { force: true });
   }
 
+  /** The releases' bucket (AC-26): the two newest whole ones and every one built on a Sunday stay; anything else, and a half one below them, goes. */
+  async #releases() {
+    const all = await this.releases.list("v"); const by = new Map();
+    for (const { key } of all) { const m = /^v(\d{1,9})\/(.+)$/.exec(key); if (m) (by.get(Number(m[1])) ?? by.set(Number(m[1]), []).get(Number(m[1]))).push(key); }
+    const whole = [];
+    for (const [v, keys] of by) if (keys.includes(`v${v}/manifest.json`)) { const m = await readJson(this.releases, `v${v}/manifest.json`, JSON_MAX); whole.push({ v, sunday: new Date(m?.built_at ?? NaN).getUTCDay() === 0 }); }
+    const newest = whole.map((x) => x.v).sort((a, b) => b - a).slice(0, 2), floor = newest.length ? Math.min(...newest) : -1;   // with no whole one, a half one is being written
+    for (const [v, keys] of by) {
+      const w = whole.find((x) => x.v === v);
+      if (w ? newest.includes(v) || w.sunday : v > floor) continue;
+      for (const key of keys) await this.releases.del(key);
+    }
+  }
+
   /** What the bucket lets go of, once a day: runs and models past sixty days and never the newest two of a kind, logs past thirty, and any file of a fan not listed. */
   async sweep() {
     this.swept = this.now();
+    if (this.releases) await this.#releases();
     const age = (id) => (this.now() - Date.UTC(id.slice(2, 6), id.slice(6, 8) - 1, id.slice(8, 10))) / DAY;
     const listed = new Set(this.state_.fanIds());
     for (const prefix of ["runs/", "models/", "asks/"]) {

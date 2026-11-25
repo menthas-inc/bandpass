@@ -3,6 +3,10 @@
 import { createHash, randomBytes } from "node:crypto";
 import { Refused } from "./wire.mjs";
 
+/** The scheduler's record: the server's own night writes it (nightly.mjs) and, in serve, the take does for the jobs' runs. One owner of its shape. */
+export const JOB_RUN = "create table if not exists job_run(name text not null, started_at integer not null, ms integer, outcome text, primary key(name, started_at));";
+export const jobRuns = (db) => db.prepare("select name, started_at startedAt, ms, outcome from job_run order by started_at desc limit 10").all().map((r) => ({ ...r }));
+
 const SCHEMA = `
 create table if not exists fan(fan_id integer primary key, username text not null, token_sha text not null unique, created_at integer not null);
 create table if not exists heard(seq integer primary key autoincrement, fan_id integer not null, key text not null, at integer not null, unique(fan_id, key));
@@ -18,6 +22,7 @@ create index if not exists playlist_fan on playlist_row(fan_id, seq);
 -- Wishlist and cart adds, sent and never read back: the research's outcomes that no crawl can see (the cart).
 create table if not exists action(fan_id integer not null, key text not null, kind text not null, at integer not null, device text not null, primary key(fan_id, key, kind, at, device)) without rowid;
 -- Spec 022: the runs the server asked of the jobs. Nothing is taken from a run that is not here.
+${JOB_RUN}
 create table if not exists run(id text primary key, kind text not null, version integer, asked_at integer not null, upto integer not null, fans text not null default '[]', outcome text);
 `;
 // Added to the listen log on 2026-11-20: which device played, the album of the track, and the track's length in seconds.
@@ -87,6 +92,9 @@ export class State {
   endRun(id, outcome) { this.db.prepare("update run set outcome = ? where id = ?").run(outcome, id); }
   /** The newest first. */
   runs() { return this.db.prepare("select id, kind, version, asked_at askedAt, upto, outcome from run order by asked_at desc, rowid desc limit 20").all().map((r) => ({ ...r })); }
+  addJobRun({ name, startedAt, ms, outcome }) { this.db.prepare("insert or replace into job_run(name, started_at, ms, outcome) values (?,?,?,?)").run(name, startedAt, ms, outcome); }
+  /** The newest first, as `Nightly.runs()` gives them. */
+  jobRuns() { return jobRuns(this.db); }
   run(id) { const r = this.db.prepare("select id, kind, version, asked_at askedAt, upto, outcome from run where id = ?").get(id); return r ? { ...r } : null; }
   /** The fans a run was given, as it was asked. */
   runFans(id) { return JSON.parse(this.db.prepare("select fans from run where id = ?").get(id)?.fans ?? "[]"); }

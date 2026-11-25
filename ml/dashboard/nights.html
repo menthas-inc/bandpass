@@ -169,7 +169,7 @@ function modalBlock(m) {
   block.append((m.history || []).length ? t : $("div", { class: "note", text: "No run has ended yet." }));
   return block;
 }
-function draw({ latest, running = null, history = [], jobs = [], copy = null, modal = null }) {
+function draw({ latest, running = null, history = [], jobs = [], copy = null, modal = null, late = false }) {
   const main = document.getElementById("main"); main.replaceChildren();
   if (!latest) { if (running) main.append(runningBlock(running)); else main.append($("p", { class: "state", text: "No night has reported yet. The report is written at the end of the next one." })); return; }
   const L = latest, ok = L.outcome === "ok", acc = L.accuracy || {}, rel = L.release || {}, ar = L.archive || {}, li = L.lists || {}, sz = L.sizes || {};
@@ -180,7 +180,8 @@ function draw({ latest, running = null, history = [], jobs = [], copy = null, mo
   const tile = (k, v, s, bad) => $("div", { class: bad ? "tile bad" : "tile" }, $("div", { class: "k", text: k }), $("div", { class: "v", text: v }), $("div", { class: "s", text: s || "" }));
   main.append($("div", { class: "tiles" },
     tile(part ? "Last report" : "Last night", !ok ? "Failed" : part ? "Partial run" : "Finished", !ok ? `at ${L.failed_step} · ${day(L.finished_at)}` : part ? `${day(L.finished_at)} · only ${cov.ran}, not a whole night` : `${day(L.finished_at)} · ${dur(L.seconds)}`, !ok),
-    running?.abandoned ? tile("Since then", "Did not finish", `started ${day(running.started_at)}`, true) : tile(running ? "Now" : "Next night", next.v, next.s),
+    // AC-25: the server decides a night is late; the page says so.
+    late && !running ? tile("Since then", "Late", "no night has finished well in 26 hours", true) : running?.abandoned ? tile("Since then", "Did not finish", `started ${day(running.started_at)}`, true) : tile(running ? "Now" : "Next night", next.v, next.s),
     tile(part ? `Took, for ${cov.ran} alone` : "Took", dur(L.seconds), peak ? `peak memory ${size(peak)}` : ""),
     tile("Recall at 100", acc.recall100?.model != null ? `${acc.recall100.model.toFixed(1)} %` : "–", acc.recall100?.blend != null ? `${acc.trained_at ? `measured at the training of ${day(acc.trained_at)}${acc.cutoff ? `, on the 30 days from ${acc.cutoff}` : ""} · ` : ""}the blend it replaced: ${acc.recall100.blend.toFixed(1)} % · serving the ${acc.serve || "?"}` : ""),
     tile("Answers in the archive", n(ar.answers), rel.release ? `release ${rel.release} · ${n(rel.fans)} fans · ${n(rel.purchases)} purchases` : ""),
@@ -198,7 +199,7 @@ function draw({ latest, running = null, history = [], jobs = [], copy = null, mo
   main.append($("div", { class: "block" }, $("h2", { text: part ? "The last report, step by step" : "The last night, step by step" }), $("div", { class: "note", text: steps.length ? (part ? `A run by hand of ${cov.ran} only; a whole night runs ${FULL.join(", ")} (and train on Sundays). ` : "") + "Each step's wall time. Peak memory is the largest process of the step, where it set a new high for the night." : "This night ran no step." }), st));
 
   // Night after night.
-  const H = history.filter((h) => h.finished_at);
+  const H = history.filter((h) => h.finished_at && h.kind !== "train");   // a training is its own run, in its own line of the history
   const whole = H.filter((h) => h.outcome !== "ok" || !covers(Object.keys(h.steps || {}).map((name) => ({ name }))).partial);
   const sched = jobs.length ? $("details", {}, $("summary", { text: "The scheduler's own record (runs started by hand are not in it)" }), (() => { const t = $("table"); t.append($("tr", {}, ...["Started", "Took", "Outcome"].map((h) => $("th", { text: h })))); for (const j of jobs) t.append($("tr", {}, $("td", { text: day(j.startedAt) }), $("td", { text: j.ms == null ? "running" : dur(j.ms / 1000) }), $("td", { text: j.outcome ?? "running" }))); return t; })()) : "";
   main.append($("div", { class: "block" }, $("h2", { text: "Night after night" }), $("div", { class: "note", text: `${H.length} ${H.length === 1 ? "night" : "nights"} reported, ${H.filter((h) => h.outcome !== "ok").length} failed.` }),

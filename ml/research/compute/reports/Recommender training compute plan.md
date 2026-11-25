@@ -1,5 +1,7 @@
 # Recommender training compute plan
 
+> **Note, 2026-11-25:** Modal's Starter plan includes $30 of compute a month only once a card is on the account; before that it is $1 (read on the workspace's own usage page). The workspace's limit is set at $30.
+
 2026-11-24. Evidence and every source: the four files in `../research_notes/Recommender training compute plan/`. Prices marked ✓ were read again on the vendor's own page for this plan; the rest are the notes'.
 
 ## Recommendation

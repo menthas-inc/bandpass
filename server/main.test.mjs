@@ -18,8 +18,8 @@ const KEY = "k".repeat(43);
 async function serve(t, o = {}) {
   const archive = o.archive ?? new Archive(new DatabaseSync(":memory:")); const lines = [];
   const clock = { now: o.now ?? Date.now() };
-  const state = new State(new DatabaseSync(":memory:"), { now: () => clock.now });
-  const server = http.createServer(createApp({ archive, state, uploadKey: KEY, log: (l) => lines.push(l), now: () => clock.now, dataDir: o.dataDir, jobs: o.jobs, seal: o.seal, take: o.take, scrub: o.scrub }));
+  const state = new State(new DatabaseSync(":memory:"), { now: () => clock.now }); if (o.jobRuns) state.jobRuns = o.jobRuns;
+  const server = http.createServer(createApp({ archive, state, uploadKey: KEY, log: (l) => lines.push(l), now: () => clock.now, dataDir: o.dataDir, jobs: o.jobs, seal: o.seal, take: o.take, scrub: o.scrub, mode: o.mode }));
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   t.after(() => new Promise((r) => { server.closeAllConnections(); server.close(r); }));
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -313,7 +313,7 @@ test("a playlist's name, its tracks' titles and what was played never reach a lo
 
 test("GET /night gives the operator the last night's report and a line a night before it; nobody else, and nothing when there is none", async (t) => {
   const dir = lists(t); const { call, state, lines } = await serve(t, { dataDir: dir }); const fan = state.addFan("a", 42);
-  assert.deepEqual(await (await call("GET", "/night")).json(), { latest: null, running: null, history: [] });
+  assert.deepEqual(await (await call("GET", "/night")).json(), { latest: null, running: null, history: [], late: true });
   fs.mkdirSync(path.join(dir, "night"));
   fs.writeFileSync(path.join(dir, "night", "latest.json"), JSON.stringify({ v: 1, outcome: "ok", seconds: 3461, steps: [{ name: "build", seconds: 700, code: 0 }] }));
   fs.writeFileSync(path.join(dir, "night", "history.jsonl"), Array.from({ length: 70 }, (_, i) => JSON.stringify({ finished_at: i, outcome: "ok" })).join("\n") + "\nnot json\n");
@@ -402,4 +402,23 @@ test("one release is sent at a time: a second caller is told to wait, and the ne
   assert.ok((await first.arrayBuffer()).byteLength > 64 * 1024 * 1024);
   await new Promise((r) => setTimeout(r, 50));
   const again = await call("GET", "/dataset/latest"); assert.equal(again.status, 200); await again.arrayBuffer();
+});
+
+// ---- slice C: serve ----
+test("in serve the release route says it has moved; otherwise it is as it was (022 AC-26)", async (t) => {
+  assert.equal((await (await serve(t, { dataDir: lists(t), mode: "serve" })).call("GET", "/dataset/latest")).status, 410);
+  assert.equal((await (await serve(t, { dataDir: lists(t), mode: "shadow" })).call("GET", "/dataset/latest")).status, 404);
+});
+
+test("in serve the page's night is the jobs' run: its report, its progress, one history, and late past 26 hours (022 C6)", async (t) => {
+  const dir = lists(t); fs.mkdirSync(path.join(dir, "night")); const now = Date.now();
+  fs.writeFileSync(path.join(dir, "night", "latest.json"), JSON.stringify({ started_at: 1, finished_at: now - 40 * 3_600_000, outcome: "ok" })); fs.writeFileSync(path.join(dir, "night", "history.jsonl"), `{"finished_at":${now - 40 * 3_600_000},"outcome":"ok"}\n`);
+  const page = { running: { run: "n-1", started_at: now - 60_000, steps: [] }, latest: { finished_at: now - 30 * 3_600_000, outcome: "ok", run: "n-0" }, history: [{ where: "modal", kind: "night", finished_at: now - 30 * 3_600_000, outcome: "ok" }, { where: "modal", kind: "train", finished_at: now - 3_600_000, outcome: "ok" }], compared: [], taken: {} };
+  const take = { page: () => page };
+  const body = await (await (await serve(t, { dataDir: dir, mode: "serve", take })).call("GET", "/night")).json();
+  assert.deepEqual([body.latest.run, body.running.run, body.history.length, body.late], ["n-0", "n-1", 3, true], "a training an hour ago is not a night");
+  page.latest.finished_at = now - 3_600_000; page.history[0].finished_at = now - 3_600_000; assert.equal((await (await (await serve(t, { dataDir: dir, mode: "serve", take })).call("GET", "/night")).json()).late, false);
+  const own = await (await (await serve(t, { dataDir: dir, mode: "shadow", take })).call("GET", "/night")).json(); assert.deepEqual([own.latest.started_at, own.running, own.late], [1, null, true], "the server's own night, as it was");
+  const st = { jobRuns: () => [{ name: "nightly", startedAt: 5, ms: 6, outcome: "ok" }] };
+  assert.deepEqual((await (await (await serve(t, { dataDir: dir, mode: "serve", take, jobRuns: st.jobRuns })).call("GET", "/crawl/status")).json()).jobs, st.jobRuns());
 });

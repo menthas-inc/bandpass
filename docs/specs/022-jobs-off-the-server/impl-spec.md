@@ -166,6 +166,8 @@ The training (`ml/jobs/train.py`, the same runner with one step): the newest rel
 3. Download to `<data>/taken/<kind>/.<run>/`, no more of a file than its list says, each checked as it streams; the index must hold its own tables and nothing that runs; then the usable check (feature spec AC-17); drop the files of any fan not listed now; rename the folder; in `serve`, swap the link.
 4. Keep the one in service and the one before; remove the others.
 
+In `serve` the server's own night does not start (`BANDPASS_NIGHTLY` is ignored): the folders it writes are not the ones served. Without a bucket the mode is `off` whatever the variable says. `server/serve.mjs` (`Links`) moves today's folders behind the links at every start (once), points them at the newest run taken of each kind in `serve` and at `.own` otherwise, and puts back a link that leads anywhere else. In `serve` a run's end is a `job_run` row (`nightly` or `train`), so `GET /crawl/status` reads as it did; the page's night is the run's report and progress, the history one list, and `late` is the server's (no night ended well in 26 hours; a training does not count).
+
 `main.mjs` changes in one place: `latestRelease` answers 410 in `serve` (AC-26). In slice D the route and `ml/crawler/release.mjs` are removed; `ml/graph/extract.py` then names the last local release only.
 
 **A fan removed** (`admin.mjs delete-fan`): its files leave every kept folder (`taken/*/*`, the `.own` folders), so `back` has nothing to put back; the next sweep deletes the bucket's list and scene files whose fan is not listed. No table: the list of fans is the rule.
@@ -219,7 +221,7 @@ The tolerance: `parity.py digest` of the server's night run twice on one `UPTO` 
 
 ## Cost
 
-Per month, at today's size, from the plan (Modal and R2 prices read 2026-11-24): Modal nights about $9.80 and training $1.80, inside the $30 credit; R2 under $0.25; Railway about $7.40 after slice C (from $16.50). To be replaced by the first month's bills (AC-31). Limits set before the first run: Modal's workspace budget, Railway's as it is ($35 alert, $60 hard), Cloudflare's billing notification.
+Per month, at today's size, from the plan (Modal and R2 prices read 2026-11-24): Modal nights about $9.80 and training $1.80, inside the Starter plan's $30 of compute a month, which it gives once a card is on the account ($1 before; read on Modal's usage page, 2026-11-25); the workspace's usage limit is $30, so nothing is charged past it; R2 under $0.25; Railway about $7.40 after slice C (from $16.50). To be replaced by the first month's bills (AC-31). Limits set before the first run: Modal's workspace budget, Railway's as it is ($35 alert, $60 hard), Cloudflare's billing notification.
 
 ## Reuse and skips
 
