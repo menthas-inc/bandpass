@@ -12,6 +12,7 @@ import { pathToFileURL } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { Archive } from "./archive.mjs";
 import { State } from "./state.mjs";
+import { Ask } from "./ask.mjs";
 import { Nightly } from "./nightly.mjs";
 import { fromEnv } from "./bucket.mjs";
 import { Seal } from "./seal.mjs";
@@ -261,14 +262,19 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const stateDb = new DatabaseSync(path.join(DATA, "state.db"));
   stateDb.exec("pragma journal_mode = wal; pragma synchronous = full;");
   // The nightly (slice C): BANDPASS_NIGHTLY is its command; without one this server builds nothing.
-  const jobs = process.env.BANDPASS_NIGHTLY ? new Nightly({ db: stateDb, command: process.env.BANDPASS_NIGHTLY, hourUtc: Number(process.env.BANDPASS_NIGHTLY_HOUR_UTC ?? 9) }) : null;
+  const jobs = process.env.BANDPASS_NIGHTLY ? new Nightly({ db: stateDb, command: process.env.BANDPASS_NIGHTLY, hourUtc: Number(process.env.BANDPASS_NIGHTLY_HOUR_UTC ?? 9), ask: () => ask?.today() ?? null }) : null;
   if (jobs) setInterval(() => jobs.tick(), 60_000);
+  const state = new State(stateDb);
   const archive = new Archive(db);
   // Spec 022 slice A: the archive's copy in the bucket, a chunk a minute at most; without a bucket set there is none.
   const bucket = fromEnv(process.env, process.env.BANDPASS_R2_ARCHIVE ?? "bandpass-archive");
   const seal = bucket ? new Seal({ archive, bucket, dir: path.join(DATA, "seal") }) : null;
   if (seal) setInterval(() => seal.tick(), 60_000);
-  const app = createApp({ archive, state: new State(stateDb), uploadKey: process.env.BANDPASS_UPLOAD_KEY, dataDir: DATA, jobs, seal });
+  // Slice B: the runs on the jobs' side, BANDPASS_JOBS = shadow or serve; anything else is off.
+  const mode = ["shadow", "serve"].includes(process.env.BANDPASS_JOBS) ? process.env.BANDPASS_JOBS : "off";
+  const ask = bucket && mode !== "off" ? new Ask({ state, archive: bucket, work: fromEnv(process.env, process.env.BANDPASS_R2_WORK ?? "bandpass-work"), dataDir: DATA, mode }) : null;
+  if (ask) setInterval(() => ask.tick(), 60_000);
+  const app = createApp({ archive, state, uploadKey: process.env.BANDPASS_UPLOAD_KEY, dataDir: DATA, jobs, seal });
   const port = Number(process.env.PORT ?? 8080);
   http.createServer(app).listen(port, "::", () => console.log(`bandpass server on :${port}`));
 }

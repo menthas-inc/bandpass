@@ -8,19 +8,20 @@ import { spawn as spawnChild } from "node:child_process";
 const SCHEMA = "create table if not exists job_run(name text not null, started_at integer not null, ms integer, outcome text, primary key(name, started_at));";
 const day = (ms) => Math.floor(ms / 86_400_000);
 const LIMIT_MS = 6 * 3_600_000;
-/** What the job is given: the data folder and a path, not the server's keys (it needs none); its output to a file, not the platform's log (BP-6). */
-export const childOptions = (env, fd) => ({ env: Object.fromEntries(["PATH", "DATA_DIR", "HOME"].filter((k) => env[k] !== undefined).map((k) => [k, env[k]])), stdio: ["ignore", fd, fd] });
+/** What the job is given: the data folder and a path, not the server's keys (it needs none), and in the shadow the ask both nights run on (spec 022); its output to a file, not the platform's log (BP-6). */
+export const childOptions = (env, fd, ask = null) => ({ env: { ...Object.fromEntries(["PATH", "DATA_DIR", "HOME"].filter((k) => env[k] !== undefined).map((k) => [k, env[k]])),
+  ...(ask ? { UPTO: String(ask.upto), VERSION: String(ask.version), PARITY: "1" } : {}) }, stdio: ["ignore", fd, fd] });
 /** `sh -c command`, its output appended to <DATA_DIR>/logs/nightly.log on the volume. */
-const shell = (command) => {
+const shell = (command, ask) => {
   const dir = path.join(process.env.DATA_DIR ?? "/data", "logs"); fs.mkdirSync(dir, { recursive: true });
   const fd = fs.openSync(path.join(dir, "nightly.log"), "a");
-  const c = spawnChild("sh", ["-c", command], childOptions(process.env, fd)); fs.closeSync(fd);
+  const c = spawnChild("sh", ["-c", command], childOptions(process.env, fd, ask)); fs.closeSync(fd);
   return { onExit: (cb) => { c.on("exit", (code) => cb(code ?? 1)); c.on("error", () => cb(1)); }, kill: () => { c.kill("SIGKILL"); } };
 };
 
 export class Nightly {
-  constructor({ db, command, spawn = shell, now = Date.now, hourUtc = 9, name = "nightly" }) {
-    Object.assign(this, { db, command, spawn, now, hourUtc, name });
+  constructor({ db, command, spawn = shell, now = Date.now, hourUtc = 9, name = "nightly", ask = () => null }) {
+    Object.assign(this, { db, command, spawn, now, hourUtc, name, ask });
     this.current = null;
     db.exec(SCHEMA);
     // A run with no outcome was running when the process died (a deploy, an out-of-memory kill): closed, and not run again that day.
@@ -48,7 +49,8 @@ export class Nightly {
       this.current = null;
       this.db.prepare("update job_run set ms = ?, outcome = ? where name = ? and started_at = ?").run(this.now() - now, code === 0 ? "ok" : `exit ${code}`, this.name, now);
     };
-    try { run.child = this.spawn(this.command); run.child.onExit(done); } catch { done(1); }
+    let ask = null; try { ask = this.ask() ?? null; } catch { /* a night without an ask runs as it always did */ }
+    try { run.child = this.spawn(this.command, ask); run.child.onExit(done); } catch { done(1); }
   }
 
   /** The newest runs, for the operator (AC-25). */

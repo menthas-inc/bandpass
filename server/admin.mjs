@@ -31,9 +31,7 @@ export function run(argv, { state, archive, out = console.log, dataDir = null, b
     } else if (cmd === "list" && argv.length === 1) {
       for (const f of state.fans()) out(`${f.fanId}\t${f.username}\t${new Date(f.createdAt).toISOString().slice(0, 10)}`);
     } else if (cmd === "fans" && argv.length === 1) {
-      // For the nightly (ml/service/nightly-server.sh): the ids alone, the first one listed first. That one is the person the
-      // dataset release is built around.
-      out(state.fans().sort((x, y) => x.createdAt - y.createdAt || x.fanId - y.fanId).map((f) => f.fanId).join(","));
+      out(state.fanIds().join(","));   // for the nightly (ml/service/nightly-server.sh)
     } else if (cmd === "check" && (argv.length === 1 || (argv.length === 3 && id(a) !== null && id(b) !== null))) {
       const c = archive.check(...(argv.length === 3 ? [id(a), id(b)] : []));
       out(`${c.count} answers, ids ${c.minId} to ${c.maxId}, checksum ${c.sha}`);

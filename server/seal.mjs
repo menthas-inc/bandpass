@@ -93,6 +93,13 @@ export async function inBucket(bucket) {
   return { through: mark && JSON.parse(mark.toString()).through, chunks: new Set((await bucket.list(PREFIX)).map((o) => numberOf(o.key)).filter(Number.isInteger)) };
 }
 
+/** The lists of chunks 0 to `last`, in order, eight asked for at a time. */
+export async function lists(bucket, last) {
+  const held = [];
+  for (let c = 0; c <= last; c += 8) held.push(...await Promise.all(Array.from({ length: Math.min(8, last - c + 1) }, async (_, i) => JSON.parse((await bucket.get(`${chunkName(c + i)}.json`)).toString()))));
+  return held;
+}
+
 /**
  * That the bucket refuses to have a key under the prefix written over or deleted (AC-5), on a key of its own. A refusal is the
  * bucket's own answer (4xx); a host that does not answer proves nothing. Run before the Mac trusts the copy.

@@ -17,6 +17,8 @@ create table if not exists playlist_row(seq integer primary key autoincrement, f
 create index if not exists playlist_fan on playlist_row(fan_id, seq);
 -- Wishlist and cart adds, sent and never read back: the research's outcomes that no crawl can see (the cart).
 create table if not exists action(fan_id integer not null, key text not null, kind text not null, at integer not null, device text not null, primary key(fan_id, key, kind, at, device)) without rowid;
+-- Spec 022: the runs the server asked of the jobs. Nothing is taken from a run that is not here.
+create table if not exists run(id text primary key, kind text not null, version integer, asked_at integer not null, upto integer not null, outcome text);
 `;
 // Added to the listen log on 2026-11-20: which device played, the album of the track, and the track's length in seconds.
 const LISTEN_COLUMNS = [["device", "text"], ["album", "text"], ["duration", "integer"]];
@@ -77,6 +79,15 @@ export class State {
   /** Runs `fn` in one transaction: a body is applied whole or not at all. */
   tx(fn) { this.db.exec("begin immediate"); try { const r = fn(); this.db.exec("commit"); return r; } catch (e) { this.db.exec("rollback"); throw e; } }
   fans() { return this.db.prepare("select fan_id fanId, username, created_at createdAt from fan order by fan_id").all().map((f) => ({ ...f })); }
+  /** The listed fans' ids as the night takes them, the first one listed first: that one is the person the release is built around. */
+  fanIds() { return this.fans().sort((x, y) => x.createdAt - y.createdAt || x.fanId - y.fanId).map((f) => f.fanId); }
+
+  // ---- the runs asked of the jobs (spec 022, server/ask.mjs) ----
+  addRun({ id, kind, version, askedAt, upto }) { this.db.prepare("insert into run(id, kind, version, asked_at, upto) values (?,?,?,?,?)").run(id, kind, version, askedAt, upto); }
+  endRun(id, outcome) { this.db.prepare("update run set outcome = ? where id = ?").run(outcome, id); }
+  /** The newest first. */
+  runs() { return this.db.prepare("select id, kind, version, asked_at askedAt, upto, outcome from run order by asked_at desc, rowid desc limit 20").all().map((r) => ({ ...r })); }
+  maxVersion() { return this.db.prepare("select coalesce(max(version), 0) v from run").get().v; }
   /** The fan a token belongs to, or null. */
   fanOf(token) {
     if (typeof token !== "string" || !token) return null;

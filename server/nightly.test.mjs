@@ -7,10 +7,10 @@ import { Nightly, childOptions } from "./nightly.mjs";
 
 const DAY = 86_400_000; const HOUR = 3_600_000;
 const T0 = Date.UTC(2026, 10, 18);   // midnight UTC
-function make(db = new DatabaseSync(":memory:"), at = T0) {
+function make(db = new DatabaseSync(":memory:"), at = T0, ask = undefined) {
   const clock = { now: at }; const children = [];
-  const spawn = (command) => { const c = { command, exit: null, killed: false }; children.push(c); return { onExit: (cb) => { c.exit = cb; }, kill: () => { c.killed = true; } }; };
-  return { db, clock, children, n: new Nightly({ db, spawn, now: () => clock.now, hourUtc: 9, command: "sh nightly.sh" }) };
+  const spawn = (command, ask) => { const c = { command, ask, exit: null, killed: false }; children.push(c); return { onExit: (cb) => { c.exit = cb; }, kill: () => { c.killed = true; } }; };
+  return { db, clock, children, n: new Nightly({ db, spawn, now: () => clock.now, hourUtc: 9, command: "sh nightly.sh", ...(ask ? { ask } : {}) }) };
 }
 
 test("runs once a day at its hour, never before, and never twice", () => {
@@ -68,4 +68,18 @@ test("the job gets the data folder and a path, not the server's keys, and its ou
   const o = childOptions({ PATH: "/bin", DATA_DIR: "/data", BANDPASS_UPLOAD_KEY: "secret", HOME: "/root", RAILWAY_TOKEN: "x" }, 7);
   assert.deepEqual(o.env, { PATH: "/bin", DATA_DIR: "/data", HOME: "/root" });
   assert.deepEqual(o.stdio, ["ignore", 7, 7]);
+});
+
+test("in the shadow the job is given the ask beside the three, and nothing else of the environment (022 B2)", () => {
+  const env = { PATH: "/bin", DATA_DIR: "/data", HOME: "/root", BANDPASS_UPLOAD_KEY: "no", BANDPASS_R2_PASS: "no", UPTO: "1", PARITY: "0" };
+  assert.deepEqual(childOptions(env, 7, { run: "n-x", upto: 637999, version: 42, fans: [1] }).env, { PATH: "/bin", DATA_DIR: "/data", HOME: "/root", UPTO: "637999", VERSION: "42", PARITY: "1" });
+  assert.deepEqual(childOptions(env, 7).env, { PATH: "/bin", DATA_DIR: "/data", HOME: "/root" });
+  assert.deepEqual(childOptions(env, 7, null).env, { PATH: "/bin", DATA_DIR: "/data", HOME: "/root" });
+});
+
+test("the ask is read when the night starts; a night without one, or that cannot read one, runs as it always did (022 B2)", () => {
+  const run = (ask) => { const w = make(undefined, T0 + 9 * HOUR, ask); w.n.tick(); return w.children.map((c) => c.ask); };
+  let asked = 0; assert.deepEqual(run(() => { asked++; return { upto: 5, version: 2 }; }), [{ upto: 5, version: 2 }]); assert.equal(asked, 1);
+  assert.deepEqual(run(() => null), [null]); assert.deepEqual(run(undefined), [null]);
+  assert.deepEqual(run(() => { throw new Error("no"); }), [null]);
 });

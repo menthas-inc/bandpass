@@ -72,7 +72,7 @@ Kept: `runs/` and `models/` 60 days and never the two newest of a kind, `log.txt
 
 `<data>/taken/<kind>/<run>/…`. In `serve`, `<data>/recs`, `<data>/scenes` and `<data>/like` are symlinks to a taken folder, and a swap is one `rename` of a new link over the old. `statSync` in `like.mjs` follows the link, so a new run changes the inode and re-opens it, as today; `fanFile`'s `O_NOFOLLOW` guards only the last component. Nothing that reads those paths changes, `admin.mjs back` is one rename, and the slice's one migration moves today's real folders to `recs.own`, `scenes.own`, `like.own`. At start the links follow the mode: `off` and `shadow` point at the `.own` folders, which the server's own night writes and nothing else.
 
-`state.db` gains `run(id text primary key, kind text, version integer, asked_at integer not null, upto integer not null, outcome text)`. `job_run`'s schema and reader move out of `nightly.mjs` into `state.mjs`, so the take can write a row for a run it took (`name` `nightly` or `train`), and `GET /crawl/status` reads as today in every mode.
+`state.db` gains `run(id text primary key, kind text, version integer, asked_at integer not null, upto integer not null, outcome text)`. In slice C (C6) `job_run`'s schema and reader move out of `nightly.mjs` into `state.mjs`, so the take can write a row for a run it took (`name` `nightly` or `train`), and `GET /crawl/status` reads as today in every mode.
 
 ### Never in a bucket, on a runner or in a run
 
@@ -114,9 +114,9 @@ A failure logs the step and the error's class, retries at the next tick with 1 t
 
 ### `server/ask.mjs`
 
-At 08:50 UTC in `shadow` and `serve` (and on `admin.mjs ask night|train`): the last sealed id, the count and the hash of the rollups up to it, the listed fans as `admin.mjs fans` orders them, the next release number (one past the greatest in `run` and in the server's `dataset/`), a fresh run id; a `run` row; in `shadow` the four state files; then `put` the ask. The training's ask is written on Sundays at the same minute. If the seal failed, the ask still goes out, with the last sealed id (AC-3).
+At 08:50 UTC in `shadow` and `serve` (and on `admin.mjs ask night|train`): the last sealed id, the count and the hash of the rollups up to it, the listed fans as `admin.mjs fans` orders them, the next release number (one past the greatest in `run` and in the server's `dataset/`), a fresh run id; a `run` row; in `shadow` the four state files; then `put` the ask. The training's ask is written on Sundays at the same minute. If the seal failed, the ask still goes out, with the last sealed id (AC-3). The count and the roll-ups come from the bucket's own lists, read eight at a time, not from the archive (its checksums lie behind the bodies, so reading them means reading all of it). A copy that is not whole up to the backlog's mark is not asked of. A bucket that does not answer is tried again each minute until 09:00; its run is closed as `not asked`. The carried files travel with their size and checksum in the ask. The training's ask has no fan, number or state.
 
-In `shadow` the server's own night is given the ask: `Nightly` passes `UPTO`, `VERSION`, `PARITY=1` and the thread variables to its child beside the three it passes today (`childOptions`, an allow-list; the server's keys still never reach it). At 09:00 both nights start from the same id, state and model.
+In `shadow` the server's own night is given the ask: `Nightly` passes `UPTO`, `VERSION` and `PARITY=1` (the threads are the script's own default) to its child beside the three it passes today (`childOptions`, an allow-list; the server's keys still never reach it). At 09:00 both nights start from the same id, state and model.
 
 ### `ml/jobs/night.py` and `train.py`
 
