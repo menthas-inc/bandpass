@@ -66,7 +66,7 @@ Kept: `runs/` and `models/` 60 days and never the two newest of a kind, `log.txt
 
 - **The volume** `bandpass-keep` (Modal Volume v2) is a cache: `archive/` (the chunk files, verified once), `dataset/parts`, `dataset/v*` (the two newest, pruned after each copy-back as the script does locally), `recs/model`. Losing it costs one long night (every part parsed again) and no result: the model and the scenes' state are in the bucket, the version comes from the ask.
 - **Work happens on the container's own disk** at `/data`, laid out as the server's `/data`, with `ephemeral_disk` declared once measured. A step's results are copied to the volume only when its step has ended; parts first, `state.json` last. A killed run leaves the volume as it was (AC-15). Every chunk the night reads is whole, so no open tail chunk is ever copied between runs.
-- `archive.db` is assembled on `/data` from the chunk files (`node server/seal.mjs restore <dir> <out.db>`, the same command as the drill's, one implementation), counted and rolled up against the ask; a mismatch ends the run before any step. Measured in slice B; past ten minutes, `archive.db` itself is kept on the volume and only new chunks are added.
+- `archive.db` is assembled on `/data` from the chunk files (`node server/seal.mjs restore <dir> <out.db>`, the same command as the drill's, one implementation), counted and rolled up against the ask; a mismatch ends the run before any step. The first three chunks (36 MB) restored in 0.17 s on the Mac (2026-11-24), so the whole is expected under a minute there; measured on the runner in slice B; past ten minutes, `archive.db` itself is kept on the volume and only new chunks are added.
 
 ### On the server
 
