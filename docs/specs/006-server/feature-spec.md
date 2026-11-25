@@ -38,7 +38,7 @@ A comes first because it protects the one thing that cannot be made again. E com
 - **AC-4** The server acknowledges each batch with a count and a checksum of what it stored. The Mac compares that with a checksum it computed itself over what it sent.
 - **AC-5** The upload has its own credential, separate from every fan's token. It can add answers and read checksums and job reports. It cannot remove or change an answer and cannot reach a fan's state.
 - **AC-6** The first upload of what exists today is resumable and ends with a printed report: answers on the Mac, answers on the server, checksums agreeing. With the server unreachable the Mac keeps crawling and nothing is lost; the upload resumes where it stopped. The crawl dashboard shows the last id acknowledged and how many wait.
-- **AC-7** The archive is the operator's. No route gives one fan another fan's purchases, and nothing in it is public. The volume is backed up daily by Railway's own backups, and nowhere else (the person's call).
+- **AC-7** The archive is the operator's. No route gives one fan another fan's purchases, and nothing in it is public. The volume is backed up daily by Railway's own backups, and the archive has one private copy in the bucket (amended 2026-11-24 by spec 022, the person's call; until then "nowhere else").
 
 ## B. A token, and heard everywhere
 
