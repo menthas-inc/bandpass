@@ -18,7 +18,7 @@ keep = modal.Volume.from_name("bandpass-keep", version=2, create_if_missing=True
 # Read on the archive's copy; read and write on the jobs' own buckets. Nothing of the server's.
 keys = [modal.Secret.from_name("bandpass-archive-read", required_keys=["BANDPASS_R2_ENDPOINT", "BANDPASS_ARCHIVE_ID", "BANDPASS_ARCHIVE_PASS"]),
         modal.Secret.from_name("bandpass-work", required_keys=["BANDPASS_R2_ENDPOINT", "BANDPASS_WORK_ID", "BANDPASS_WORK_PASS"])]
-BOTH = dict(image=image, volumes={"/keep": keep}, secrets=keys, timeout=6 * 3600, retries=1, max_containers=1)
+BOTH = dict(image=image, volumes={"/keep": keep}, timeout=6 * 3600, retries=1, max_containers=1)
 
 
 def clock(job: str, cron: str):
@@ -38,11 +38,11 @@ def run(job: str):
 
 
 # (asked for, at most): cores, and MiB. The build's peak was 15.1 GB at 300 thousand fans (2026-11-25), about 16 MB more per thousand.
-@app.function(cpu=(2, 16), memory=(16_384, 32_768), schedule=clock("NIGHT", "0 9 * * *"), **BOTH)
+@app.function(cpu=(2, 16), memory=(16_384, 32_768), schedule=clock("NIGHT", "0 9 * * *"), secrets=keys, **BOTH)
 def night(): run("night")
 
 
-@app.function(cpu=(4, 16), memory=(16_384, 32_768), schedule=clock("TRAIN", "30 11 * * 0"), **BOTH)
+@app.function(cpu=(4, 16), memory=(16_384, 32_768), schedule=clock("TRAIN", "30 11 * * 0"), secrets=keys[1:], **BOTH)        # reads no archive
 def train(): run("train")
 
 

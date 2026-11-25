@@ -273,8 +273,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const bucket = fromEnv(process.env, process.env.BANDPASS_R2_ARCHIVE ?? "bandpass-archive");
   const seal = bucket ? new Seal({ archive, bucket, dir: path.join(DATA, "seal") }) : null;
   if (seal) setInterval(() => seal.tick(), 60_000);
-  // Slice B: the runs on the jobs' side, BANDPASS_JOBS = shadow or serve; anything else is off.
-  const mode = ["shadow", "serve"].includes(process.env.BANDPASS_JOBS) ? process.env.BANDPASS_JOBS : "off";
+  // Slice B: the runs on the jobs' side, BANDPASS_JOBS = shadow; anything else is off. `serve` comes with slice C, which serves.
+  const mode = process.env.BANDPASS_JOBS === "shadow" ? "shadow" : "off";
   const work = fromEnv(process.env, process.env.BANDPASS_R2_WORK ?? "bandpass-work");
   const ask = work && mode !== "off" ? new Ask({ state, archive: bucket, work, dataDir: DATA, mode }) : null;
   const take = ask ? new Take({ state, work, dataDir: DATA, mode }) : null;

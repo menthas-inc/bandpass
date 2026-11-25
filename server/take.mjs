@@ -23,6 +23,9 @@ const drop = (p) => fs.rmSync(p, { recursive: true, force: true });
 /** What in a run's report is the server's to say, not the run's (AC-24). */
 const SERVERS = ["archive_mb", "state_mb", "logs_mb", "free_mb"];
 const KEEP_LINES = 200;
+const TRIES = 20;        // of one kind of one run, however often its list changes
+/** A run's own words and numbers, as short as theirs are. */
+const word = (v) => (typeof v === "string" ? v.slice(0, 60) : undefined), number = (v) => (Number.isFinite(v) ? v : undefined);
 const plain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
 /** Why a kind is not taken, for the page: names of files, ids and counts. `again` is one that may be gone in a minute. */
@@ -54,7 +57,7 @@ export class Take {
       this.#unlisted();
       for (const r of this.state_.runs().reverse()) {
         const age = now - r.askedAt;
-        if (r.outcome === "not asked" || age > DAY || (age > SOON && !hourly)) continue;
+        if (age > DAY || (age > SOON && !hourly)) continue;
         try { await this.look(r); } catch (e) { this.#failed(e); }
       }
       if (now - this.swept >= DAY) try { await this.sweep(); } catch (e) { this.#failed(e); }
@@ -75,8 +78,8 @@ export class Take {
       const sizes = Object.fromEntries(Object.entries(plain(rest.sizes) ? rest.sizes : {}).filter(([k]) => !SERVERS.includes(k)));
       if (r.kind === "night") this.#write("latest.json", { ...rest, steps, sizes });
       const rel = plain(rest.release) ? rest.release : {}, recall = plain(rest.accuracy?.recall100) ? rest.accuracy.recall100 : {};
-      this.#line("history.jsonl", { where: "modal", run: r.id, kind: r.kind, finished_at: rest.finished_at ?? this.now(), seconds: rest.seconds, outcome: rest.outcome, failed_step: rest.failed_step, steps: Object.fromEntries(steps.map((s) => [s.name, s.seconds])),
-        peak_mb: Math.max(0, ...steps.map((s) => s.peak_mb ?? 0)), purchases: rel.purchases, fans: rel.fans, albums: rel.albums, recall100: recall.model, blend100: recall.blend });
+      this.#line("history.jsonl", { where: "modal", run: r.id, kind: r.kind, finished_at: number(rest.finished_at) ?? this.now(), seconds: number(rest.seconds), outcome: word(rest.outcome), failed_step: word(rest.failed_step), steps: Object.fromEntries(steps.slice(0, 30).map((s) => [word(s.name), number(s.seconds)])),
+        peak_mb: Math.max(0, ...steps.map((s) => number(s.peak_mb) ?? 0)), purchases: number(rel.purchases), fans: number(rel.fans), albums: number(rel.albums), recall100: number(recall.model), blend100: number(recall.blend) });
       drop(this.#night("progress.json")); this.state_.endRun(r.id, rest.outcome === "ok" ? "ok" : "failed");
     } else if (this.now() - r.askedAt > SOON) { drop(this.#night("progress.json")); this.state_.endRun(r.id, "crashed"); }
     else {
@@ -109,7 +112,7 @@ export class Take {
     const held = this.#taken(kind)[0]; if (held && held.askedAt >= r.askedAt) return;        // this one's, or a newer's: an older is not taken over it
     const bytes = await this.work.get(`runs/${r.id}/${kind}.json`, { max: JSON_MAX }); if (!bytes) return;
     const key = `${r.id}/${kind}`, seen = sha(bytes);
-    if (this.refused.get(key)?.seen === seen) return;
+    const was = this.refused.get(key); if (was?.seen === seen || was?.tries >= TRIES) return;
     const tmp = this.#dir(kind, `.${r.id}`);
     try {
       const files = this.#listed(r, kind, bytes);
@@ -127,7 +130,7 @@ export class Take {
     } catch (e) {
       drop(tmp);
       if (!(e instanceof No)) throw e;
-      this.refused.set(key, { seen: e.again ? null : seen, why: e.message }); this.log(`take refused ${kind} run=${r.id} ${e.message}`);
+      this.refused.set(key, { seen: e.again ? null : seen, why: e.message, tries: (was?.tries ?? 0) + (e.again ? 0 : 1) }); this.log(`take refused ${kind} run=${r.id} ${e.message}`);
     }
   }
 

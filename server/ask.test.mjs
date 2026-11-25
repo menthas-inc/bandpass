@@ -94,9 +94,18 @@ test("an ask by hand earlier that day does not take the morning's place", async 
 
 test("a bucket that does not answer is tried again until the hour, never throws, and leaves no ask behind", async (t) => {
   const w = world(t, { at: WED + 8 * 60 * MIN + 50 * MIN }); w.work.fails = (m, k) => (k === "asks/night.json" ? new Error(`bucket: PUT ${k}: 503`) : null);
-  await w.ask.tick(); assert.deepEqual(w.state.runs().map((r) => r.outcome), ["not asked"]); assert.match(w.said.join("\n"), /ask failed bucket: PUT asks\/night\.json: 503/); assert.equal(w.ask.today(), null);
-  w.work.fails = () => null; w.clock.now += 3 * MIN; await w.ask.tick(); assert.deepEqual(w.state.runs().map((r) => r.outcome).sort(), ["not asked", null].sort());
+  await w.ask.tick(); assert.deepEqual(w.state.runs(), []); assert.match(w.said.join("\n"), /ask failed bucket: PUT asks\/night\.json: 503/); assert.equal(w.ask.today(), null);
+  w.work.fails = () => null; w.clock.now += 3 * MIN; await w.ask.tick(); assert.deepEqual(w.state.runs().map((r) => r.outcome), [null]);
   const late = world(t, { at: WED + 9 * 60 * MIN }); await late.ask.tick(); assert.deepEqual(late.state.runs(), [], "past the hour the night has begun without one");
+});
+
+test("a server killed while it asks has asked nothing: the next one asks, and its own night is not given a run no job heard of", async (t) => {
+  for (const stuck of ["state/ranker.txt", "asks/night.json"]) {
+    const w = world(t, { at: WED + 8 * 60 * MIN + 51 * MIN }); const put = w.work.put.bind(w.work);
+    w.work.put = (key, from) => (key.endsWith(stuck) ? new Promise(() => {}) : put(key, from)); w.ask.tick(); await new Promise((r) => setTimeout(r, 20));
+    w.work.put = put; w.ask = w.make(); assert.equal(w.ask.today(), null, stuck); w.clock.now += MIN; await w.ask.tick();
+    assert.equal(w.state.runs().length, 1); assert.equal(w.ask.today().run, w.read("asks/night.json").run);
+  }
 });
 
 test("the server's own night is given today's ask, in the shadow only, and not an old one", async (t) => {

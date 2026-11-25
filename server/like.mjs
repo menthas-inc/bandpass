@@ -32,17 +32,22 @@ export function likeBody(body) {
 const turn = () => new Promise((resolve) => setImmediate(resolve));
 
 /** One night's file, open read-only, with its statements. Resident: SQLite's page cache (64 MB at most) and one number an entity. */
+const ENTS_MAX = 20_000_000;    // eleven times today's; a walk holds 18 bytes for each
+/** Every buyer of one entity: far past any entity's (2026-11), and short of what would fill the memory. */
+export const BUYERS = "select fan, at from buys where ent = ? limit 1000000";
 class Night {
   constructor(file, ino) {
     this.ino = ino; this.users = 0; this.stale = false;
     this.db = new DatabaseSync(file, { readOnly: true });
-    this.db.exec("pragma cache_size = -65536");
+    // A file from elsewhere (022): read as data, and no walk over it may ask for memory past any catalogue.
+    this.db.exec("pragma trusted_schema = off; pragma cache_size = -65536");
     const q = (sql) => this.db.prepare(sql);
     this.meta = q("select built_at, version from meta").get();
     this.size = (q("select max(id) n from ent").get().n ?? 0) + 1;
+    if (this.size > ENTS_MAX) { this.db.close(); throw new Error("too many entities"); }
     this.q = {
       ent: q("select id from ent where type = ? and item = ?"), fold: q("select ent from track where id = ?"),
-      buyers: q("select fan, at from buys where ent = ?"), known: q("select 1 from owns where fan = ? limit 1"),
+      buyers: q(BUYERS), known: q("select 1 from owns where fan = ? limit 1"),
       owns: q(`select ent, at from owns where fan = ? order by at desc, ent desc limit ${ROWS_MAX}`),
       card: q("select type, item, title, artist, band, label, art, released, track, fans from ent where id = ?"),
       weights: q("select id, fans, title is not null as titled from ent where id > ? order by id limit 100000"),

@@ -288,7 +288,7 @@ def publish(kind: str, data: str) -> int:
 def from_env(job=Night, commit=lambda: None):
     e = os.environ; root = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../.."))
     bucket = lambda name, who: Bucket(name, root, e["BANDPASS_R2_ENDPOINT"], e[f"BANDPASS_{who}_ID"], e[f"BANDPASS_{who}_PASS"])
-    return job(archive=bucket("bandpass-archive", "ARCHIVE"), work=bucket("bandpass-work", "WORK"), releases=bucket("bandpass-releases", "WORK"), data=e.get("DATA_DIR", "/data"), keep=e.get("BANDPASS_KEEP", "/keep"), root=root, commit=commit)
+    return job(archive=bucket("bandpass-archive", "ARCHIVE") if "BANDPASS_ARCHIVE_ID" in e else None, work=bucket("bandpass-work", "WORK"), releases=bucket("bandpass-releases", "WORK"), data=e.get("DATA_DIR", "/data"), keep=e.get("BANDPASS_KEEP", "/keep"), root=root, commit=commit)
 
 
 if __name__ == "__main__":

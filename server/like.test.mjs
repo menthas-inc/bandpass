@@ -10,7 +10,7 @@ import { DatabaseSync } from "node:sqlite";
 import { Archive } from "./archive.mjs";
 import { State } from "./state.mjs";
 import { createApp } from "./main.mjs";
-import { Like } from "./like.mjs";
+import { BUYERS, Like } from "./like.mjs";
 import { likeIndex } from "./fixtures.mjs";
 
 const B = 20_000;                       // the night's day; a purchase's `at` is a day
@@ -298,4 +298,12 @@ test("an unexpected failure is logged as a code, with nothing of the body", asyn
   assert.equal(r.status, 500); assert.deepEqual(await r.json(), { error: "server" });
   assert.match(lines.at(-1), /^POST \/like 500 \d+ms fan=42 err=ERR_SQLITE_ERROR$/);
   assert.equal((await post({ seeds: [["a", 10]] }, a)).status, 500);          // and the fan is not left marked as in flight
+});
+
+test("an index file is opened as data: nothing in its schema is trusted, ids past any catalogue are refused, and a walk reads a bounded number of buyers (022)", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "like-")); t.after(() => fs.rmSync(dir, { recursive: true, force: true })); const file = path.join(dir, "index.db");
+  likeIndex(file, { ents: [{ id: 1 }], buys: [[1, 5, 1]] }); const like = new Like(file); const n = like.open(); t.after(() => n.db.close());
+  assert.equal(n.db.prepare("pragma trusted_schema").get().trusted_schema, 0); assert.match(BUYERS, / limit \d+$/);
+  const big = path.join(dir, "big.db"); likeIndex(big, { ents: [{ id: 1 }], buys: [] }); const d = new DatabaseSync(big); d.exec("insert into ent(id, type, item, fans) values (4000000000, 'a', 9, 0)"); d.close();
+  assert.throws(() => new Like(big).open(), /too many/);
 });

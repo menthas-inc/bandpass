@@ -3,6 +3,8 @@
 
 /** With no tolerance measured, equal means equal. Recall's is the spec's, 0.15 points. */
 const tol = (t) => ({ scores: t?.scores ?? 0, scenes: t?.scenes ?? 0, recall: t?.recall ?? 0.15 });
+/** What differs, cut to a line's length: a digest is the bucket's word, and holds what it likes. */
+const some = (list) => [...list.slice(0, 10).map((s) => s.slice(0, 160)), ...(list.length > 10 ? [`and ${list.length - 10} more`] : [])].join("; ");
 const short = (x) => Number(x.toPrecision(2));
 const both = (a, b, name, one) => [...new Set([...Object.keys(a), ...Object.keys(b)])].map((k) => (!(k in b) ? `${name}${k}: only the server's` : !(k in a) ? `${name}${k}: only the run's` : one(a[k], b[k], k))).filter(Boolean);
 
@@ -30,8 +32,8 @@ function scenes(a, b, fan, t) {
 function training(a, b, t) {
   if (!b) return "not trained by the run yet";
   if (!a) return "not trained by the server";
-  return [...["release", "cutoff", "val_fans", "fans_sha"].filter((k) => a[k] !== b[k]).map((k) => `${k} ${a[k]} and ${b[k]}`),
-    ...(typeof a.recall === "number" && typeof b.recall === "number" && Math.abs(a.recall - b.recall) <= t.recall + 1e-9 ? [] : [`recall ${a.recall} and ${b.recall}`])].join("; ");
+  return some([...["release", "cutoff", "val_fans", "fans_sha"].filter((k) => a[k] !== b[k]).map((k) => `${k} ${a[k]} and ${b[k]}`),
+    ...(typeof a.recall === "number" && typeof b.recall === "number" && Math.abs(a.recall - b.recall) <= t.recall + 1e-9 ? [] : [`recall ${a.recall} and ${b.recall}`])]);
 }
 
 const KINDS = { release: (a, b) => both(a, b, "", table), lists: (a, b, t) => both(a, b, "fan ", (x, y, f) => list(x, y, f, t)), scenes: (a, b, t) => both(a, b, "fan ", (x, y, f) => scenes(x, y, f, t)), index: (a, b) => both(a, b, "", table) };
@@ -48,7 +50,7 @@ export function compare(own, run, tolerance) {
     if (!own[name] || !run[name]) return own[name] ? "only the server's" : "only the run's";
     // A night that trained has lists of a newer model; the ones to compare are those it made before.
     if (name === "lists" && own.training && own.lists_from !== "before") return "the server's are of after its training";
-    return f(own[name], run[name], t).join("; ");
+    return some(f(own[name], run[name], t));
   }));
   return own?.training || run?.training ? [...lines, line("training", () => training(own.training, run.training, t))] : lines;
 }

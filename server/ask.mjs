@@ -21,7 +21,7 @@ export class Ask {
     this.running = true;
     try {
       for (const kind of new Date(now).getUTCDay() === 0 ? ["night", "train"] : ["night"]) {
-        if (this.state.runs().some((r) => r.kind === kind && r.askedAt >= day + AT && r.outcome !== "not asked")) continue;
+        if (this.state.runs().some((r) => r.kind === kind && r.askedAt >= day + AT)) continue;
         try { const a = await this.write(kind); this.log(`ask ${a.run} upto=${a.upto}`); }
         catch (e) { this.log(`ask failed ${/^(bucket|ask): /.test(e?.message) ? e.message : String(e?.code ?? e?.name ?? "error")}`); }
       }
@@ -38,11 +38,10 @@ export class Ask {
     const at = this.now(); const run = `${kind[0]}-${new Date(at).toISOString().slice(0, 10).replaceAll("-", "")}-${randomBytes(4).toString("hex")}`;
     const ask = { run, kind, asked_at: at, upto: last * CHUNK + CHUNK - 1, count: held.reduce((n, l) => n + l.count, 0), rollups: rollups(held.map((l) => l.rollup)) };
     if (kind === "night") Object.assign(ask, { fans: this.state.fanIds(), version: this.#version() });
+    if (kind === "night" && this.mode === "shadow") ask.state = await this.#carry(run);
+    await this.work.put(`asks/${kind}.json`, Buffer.from(JSON.stringify(ask)));
+    // Last: a run is here once its ask is there. A server killed before this has asked nothing, and asks again; the newer ask is the one read.
     this.state.addRun({ id: run, kind, version: ask.version ?? null, askedAt: at, upto: ask.upto, fans: ask.fans });
-    try {
-      if (kind === "night" && this.mode === "shadow") ask.state = await this.#carry(run);
-      await this.work.put(`asks/${kind}.json`, Buffer.from(JSON.stringify(ask)));
-    } catch (e) { this.state.endRun(run, "not asked"); throw e; }
     return ask;
   }
 

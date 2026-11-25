@@ -53,6 +53,10 @@ class Train(tn.Base):
         self.release("v12"); self.put_ask(asked_at=NOW - 6 * 3_600_000 - 1); self.assertEqual(self.train(), 0); self.put_ask(run=tn.RUN); self.assertEqual(self.train(), 1); self.put_ask(kind="night"); self.assertEqual(self.train(), 1)
         self.assertEqual(self.ran(), []); self.assertEqual(self.work.puts, [])
 
+    def test_it_needs_no_key_of_the_archive(self):
+        env = {"BANDPASS_R2_ENDPOINT": "https://x.example", "BANDPASS_WORK_ID": "a", "BANDPASS_WORK_PASS": "b"}; os.environ.update(env); self.addCleanup(lambda: [os.environ.pop(k) for k in env])
+        j = tn.nt.from_env(job=tr.Train); self.assertIsNone(j.archive); self.assertEqual((j.work.name, j.releases.name), ("bandpass-work", "bandpass-releases"))
+
     def test_the_training_is_given_no_credential_and_the_same_threads(self):
         os.environ["BANDPASS_WORK_PASS"] = "x"; self.addCleanup(os.environ.pop, "BANDPASS_WORK_PASS"); self.release("v12"); self.put_ask(); self.train(); env = self.ran()[0][2]
         self.assertEqual([env[k] for k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")], ["8"] * 3); self.assertEqual(sorted(k for k in env if k.startswith("BANDPASS")), ["BANDPASS_DATA", "BANDPASS_ML"])

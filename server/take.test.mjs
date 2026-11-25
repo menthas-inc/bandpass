@@ -88,6 +88,7 @@ const refusals = {
   "an index that is not one": [(w) => w.publish(R1, "like", { "index.db": "not a database" }), "index.db is not usable", "like"],
   "an index with something that runs": [(w) => { const f = index(w.dir, 20); const d = new DatabaseSync(f); d.exec("create view v as select 1"); d.close(); w.publish(R1, "like", { "index.db": fs.readFileSync(f) }); }, "index.db is not usable", "like"],
   "an index that answers nothing": [(w) => { const f = path.join(w.dir, "i.db"); likeIndex(f, { ents: ents(20), buys: [] }); w.publish(R1, "like", { "index.db": fs.readFileSync(f) }); }, "index.db is not usable", "like"],
+  "an index whose ids would fill the memory": [(w) => { const f = index(w.dir, 20); const d = new DatabaseSync(f); d.exec("insert into ent(id, type, item, fans) values (4000000000, 'a', 9, 0)"); d.close(); w.publish(R1, "like", { "index.db": fs.readFileSync(f) }); }, "index.db is not usable", "like"],
   "an index a tenth smaller": [(w) => w.publish(R1, "like", { "index.db": fs.readFileSync(index(w.dir, 17)) }), "17 entities, 20 in service", "like"],
 };
 for (const [name, [make, why, kind = "lists"]] of Object.entries(refusals)) {
@@ -109,6 +110,12 @@ test("no more of a file is ever read than its list says it is", async (t) => {
   w.work.get = (key, o) => { if (o?.to) asked.push(o.max); return get(key, o); }; await w.take.tick(); assert.deepEqual(asked, [list(5).length, list(900).length]);
 });
 
+test("a list that keeps changing is not downloaded for ever", async (t) => {
+  const w = world(t); w.run(); let n = 0;
+  for (let i = 0; i < 40; i++) { w.publish(R1, "lists", { ...LISTS, "900.json": "{" }, { built_at: i }); w.work.gets.length = 0; await w.take.tick(); n += w.work.gets.filter((k) => k.endsWith("/5.json")).length; }
+  assert.equal(n, 20); assert.deepEqual(w.kept("lists"), []);
+});
+
 test("room that comes back is enough to take it", async (t) => {
   const w = world(t); w.run(); w.publish(R1, "lists", LISTS); w.room.free = 5e9; await w.take.tick(); assert.equal(w.why("lists"), "no room");
   w.room.free = 100e9; await w.take.tick(); assert.deepEqual([w.kept("lists"), w.why("lists")], [[R1], null]);
@@ -124,7 +131,6 @@ test("a run the server did not ask for is never looked at, and one that is not n
   const w = world(t); w.publish(R2, "lists", LISTS); await w.take.tick(); assert.deepEqual([w.work.gets, w.kept("lists")], [[], []]);
   w.run(R1); w.clock.now += 60_000; w.run(R2); await w.take.tick(); assert.deepEqual(w.kept("lists"), [R2]);
   w.publish(R1, "lists", LISTS); await w.take.tick(); assert.deepEqual(w.kept("lists"), [R2]); assert.equal(w.take.state().lists.run, R2);
-  w.state.endRun(R2, "not asked"); const x = world(t); x.run(R1); x.state.endRun(R1, "not asked"); x.publish(R1, "lists", LISTS); await x.take.tick(); assert.deepEqual(x.kept("lists"), []);
 });
 
 test("a file of a fan no longer listed is dropped, at the take and after it", async (t) => {
@@ -227,6 +233,12 @@ test("a difference is a difference, the tolerance is the file's, and a night tha
   }
   const x = world(t); x.run(); x.work.put(`runs/${R1}/report.json`, { ...REPORT, outcome: "failed" }); put(x, "parity.json", DIGEST); await x.take.tick(); assert.deepEqual(x.take.page().compared, []); x.clock.now += 8 * HOUR + 1; await x.take.tick();
   assert.deepEqual([x.take.page().compared[0].equal, x.take.page().compared[0].lines[0].note], [false, "no digest of the run's"]);
+});
+
+test("what a run says of itself is cut to a line's length", async (t) => {
+  const w = world(t), long = "x".repeat(20_000); w.run(); w.work.put(`runs/${R1}/report.json`, { ...REPORT, outcome: long, failed_step: long, finished_at: long, steps: Array.from({ length: 900 }, (_, i) => ({ name: `s${i}${long.slice(0, 100)}`, seconds: 1 })) });
+  w.work.put(`runs/${R1}/parity.json`, { ...DIGEST, release: Object.fromEntries(Array.from({ length: 3_000 }, (_, i) => [`t${i}${"y".repeat(500)}`, { rows: i ? 1 : long }])) }); put(w, "parity.json", DIGEST); await w.take.tick();
+  const p = w.take.page(); assert.equal(p.history.length, 1); assert.equal(p.compared.length, 1); assert.ok(JSON.stringify([p.history, p.compared]).length < 5_000, String(JSON.stringify([p.history, p.compared]).length)); assert.equal(p.compared[0].equal, false);
 });
 
 test("a training is compared when both have trained, on its own line", async (t) => {

@@ -58,7 +58,7 @@ Before the Mac writes anything it proves the lock on a key of its own (`v1/lock-
 - `models/<run>/ranker.txt`, `models/<run>/eval.json`, and `models/current.json`, written last.
 - `state/{gammas.json, levels.npz}`, the scenes' carried state, copied after the scenes step and read at a run's start. It is the one carried thing that cannot be rebuilt from the archive, so it lives here and not only on the volume. `predict` reads `levels.npz` when the served variant has scene features (`recs.py`, none today); it runs before `scenes`, so it is the previous run's.
 
-`bandpass-releases`: `v<N>/…`, the release's files as the manifest names them, `manifest.json` last (AC-26); each `put` with `If-None-Match: *`. The two newest and every Sunday's are kept. A bucket of its own because R2's keys scope to buckets: a research container's key opens releases and nothing else.
+`bandpass-releases`: `v<N>/…`, the release's files as the manifest names them, `manifest.json` last (AC-26); a release whose manifest is there is never written again, and one cut off before it is written over whole (a `put` once would leave a run started again with files of the first and a manifest of the second). The two newest and every Sunday's are kept. A bucket of its own because R2's keys scope to buckets: a research container's key opens releases and nothing else.
 
 A run id is `n-` or `t-`, the date, and 8 random hex characters; nothing else is in it. Fan ids appear as file names inside `lists` and `scenes`, usernames nowhere.
 
@@ -116,7 +116,7 @@ A failure logs the step and the error's class, retries at the next tick with 1 t
 
 ### `server/ask.mjs`
 
-At 08:50 UTC in `shadow` and `serve` (and on `admin.mjs ask night|train`): the last sealed id, the count and the hash of the rollups up to it, the listed fans as `admin.mjs fans` orders them, the next release number (one past the greatest in `run` and in the server's `dataset/`), a fresh run id; a `run` row; in `shadow` the four state files; then `put` the ask. The training's ask is written on Sundays at the same minute. If the seal failed, the ask still goes out, with the last sealed id (AC-3). The count and the roll-ups come from the bucket's own lists, read eight at a time, not from the archive (its checksums lie behind the bodies, so reading them means reading all of it). A copy that is not whole up to the backlog's mark is not asked of. A bucket that does not answer is tried again each minute until 09:00; its run is closed as `not asked`. The carried files travel with their size and checksum in the ask. The training's ask has no fan, number or state.
+At 08:50 UTC in `shadow` and `serve` (and on `admin.mjs ask night|train`): the last sealed id, the count and the hash of the rollups up to it, the listed fans as `admin.mjs fans` orders them, the next release number (one past the greatest in `run` and in the server's `dataset/`), a fresh run id; in `shadow` the four state files; then `put` the ask, and last the `run` row. The training's ask is written on Sundays at the same minute. If the seal failed, the ask still goes out, with the last sealed id (AC-3). The count and the roll-ups come from the bucket's own lists, read eight at a time, not from the archive (its checksums lie behind the bodies, so reading them means reading all of it). A copy that is not whole up to the backlog's mark is not asked of. A bucket that does not answer is tried again each minute until 09:00; there is no run until its ask is in the bucket, so a server killed while asking asks again. The carried files travel with their size and checksum in the ask. The training's ask has no fan, number or state.
 
 In `shadow` the server's own night is given the ask: `Nightly` passes `UPTO`, `VERSION` and `PARITY=1` (the threads are the script's own default) to its child beside the three it passes today (`childOptions`, an allow-list; the server's keys still never reach it). At 09:00 both nights start from the same id, state and model.
 
@@ -229,6 +229,7 @@ DEV-1: the table above, and the cuts in the feature spec. QUAL-3: tasks name tes
 
 ## Not verified
 
+- Security review of slice B (2026-11-25), accepted and left: fan ids in `compared.jsonl`'s notes outlive a removed fan (ids only, 200 lines); `publish` waits without a deadline of its own (Modal's six hours end it). Checked: Modal's own matcher leaves `.env`, `.git` and the dataset out of the context (40 files go up).
 - Modal's and R2's throughput on this data; how long the archive takes to assemble and the volume's 6,000 parts to copy; whether an interrupted run and `retries=1` add up. AC-19's times are read off the shadow nights and corrected there, not asserted.
 - Modal's workspace budget and whether it stops a run or only warns; its largest container.
 - That equal thread counts make equal lists on two machines; the tolerance decides.

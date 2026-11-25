@@ -41,13 +41,14 @@ class Pins(unittest.TestCase):
         _, m = load(); path, o = m.said["image"]
         self.assertEqual((Path(path), Path(o["context_dir"])), (ROOT / "server/Dockerfile", ROOT)); self.assertEqual(set(o), {"context_dir"}, "the .dockerignore decides what goes up"); self.assertEqual(m.said["workdir"], "/app")
         d = (ROOT / "server/Dockerfile").read_text(); self.assertEqual(dict(re.findall(r"([a-z-]+)==([\d.]+)", d)), PINS); self.assertIn("FROM python:3.12-slim", d); self.assertIn("COPY ml/jobs/ ml/jobs/", d); self.assertIn("WORKDIR /app", d)
+        self.assertEqual([l for l in (ROOT / ".dockerignore").read_text().splitlines() if l and l[0] != "#"][0], "*", "everything is left out that is not named: a .env beside it too"); self.assertFalse((ROOT / "server/.dockerignore").exists() or (ROOT / "server/Dockerfile.dockerignore").exists(), "Modal would read these first")
         self.assertIn("!ml/jobs/", (ROOT / ".dockerignore").read_text()); self.assertIn("!/ml/jobs", (ROOT / ".railwayignore").read_text())
 
     def test_each_job_has_its_size_its_clock_and_only_its_keys(self):
         a, _ = load(); n, t = a.night.o, a.train.o
         self.assertEqual((n["cpu"], n["memory"], n["schedule"]), ((2, 16), (16_384, 32_768), "cron 0 9 * * *")); self.assertEqual((t["cpu"], t["memory"], t["schedule"]), ((4, 16), (16_384, 32_768), "cron 30 11 * * 0"))
         for o in (n, t): self.assertEqual((o["timeout"], o["retries"], o["max_containers"], list(o["volumes"])), (6 * 3600, 1, 1, ["/keep"])); self.assertNotIn("ephemeral_disk", o, "asking for more disk than comes with a container is billed as memory, 20 to 1")
-        self.assertEqual(n["secrets"], [("bandpass-archive-read", ("BANDPASS_R2_ENDPOINT", "BANDPASS_ARCHIVE_ID", "BANDPASS_ARCHIVE_PASS")), ("bandpass-work", ("BANDPASS_R2_ENDPOINT", "BANDPASS_WORK_ID", "BANDPASS_WORK_PASS"))]); self.assertEqual(t["secrets"], n["secrets"])
+        self.assertEqual(n["secrets"], [("bandpass-archive-read", ("BANDPASS_R2_ENDPOINT", "BANDPASS_ARCHIVE_ID", "BANDPASS_ARCHIVE_PASS")), ("bandpass-work", ("BANDPASS_R2_ENDPOINT", "BANDPASS_WORK_ID", "BANDPASS_WORK_PASS"))]); self.assertEqual(t["secrets"], n["secrets"][1:], "a training reads no archive")
         self.assertEqual((n["volumes"]["/keep"].name, n["volumes"]["/keep"].o), ("bandpass-keep", {"version": 2, "create_if_missing": True}))
 
     def test_turning_one_off_leaves_the_other(self):
