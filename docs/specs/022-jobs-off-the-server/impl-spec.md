@@ -43,7 +43,9 @@ None. No selector, page or Bandcamp endpoint is read or called by anything here 
 - `v1/c000580.db`: a SQLite file with today's `responses` table and the chunk's rows, no index, vacuumed. SQLite because the build reads SQLite (AC-1). About 13 MB; about 580 of them today.
 - `v1/c000580.json`: `{from, to, count, size, sha256, rollup, sealed_at}`. `rollup` is `Archive.check(from, to).sha` (over `id:sha`), so the same whoever wrote the file. Written after its `.db`; a chunk without its `.json` does not exist.
 
-A chunk is sealed once the archive holds an id past its end (the Mac uploads in id order, so nothing lands behind), and only when every earlier chunk is. The boundaries depend on the id alone, so the Mac's backlog and the server never overlap, and the server seals nothing before the first chunk the backlog has not reached (`v1/` listed once at start). Two writers' files are not byte-equal (`requesters` and deflate can differ); every check compares `rollup`, never file hashes. The whole copy's checksum in an ask is the hash of the chunks' rollups in order.
+A chunk is sealed once the archive holds an id past its end (the Mac uploads in id order, so nothing lands behind), and only when every earlier chunk is. The boundaries depend on the id alone, so the Mac's backlog and the server never overlap, and the server seals nothing until the Mac's backlog is marked done (`v1/backlog.json`: `{through, chunks, rollups, at}`, written once, under the lock like the rest); from there it adds (`v1/` listed once at start). Two writers' files are not byte-equal (`requesters` and deflate can differ); every check compares `rollup`, never file hashes. The whole copy's checksum in an ask is the hash of the chunks' rollups in order. A chunk file is one table and nothing that runs (no view, trigger or second table), checked before it is believed.
+
+Before the Mac writes anything it proves the lock on a key of its own (`v1/lock-probe.json`): writing over it and deleting it must both be refused by the bucket. Nothing else under the prefix is ever written over or deleted by this code. `ml/crawler/let-go.mjs` removes only what the copy's mark covers, and nothing without it.
 
 `bandpass-work`:
 
@@ -80,7 +82,7 @@ Kept: `runs/` and `models/` 60 days and never the two newest of a kind, `log.txt
 
 | Credential | Opens | Lives | Replaced by |
 | --- | --- | --- | --- |
-| Server | object read and write, `bandpass-archive`, `bandpass-work` and `bandpass-releases` (the sweep) | Railway variables `BANDPASS_R2_*` | new token, set, redeploy, revoke |
+| Server | object read and write, `bandpass-archive`, `bandpass-work` and `bandpass-releases` (the sweep) | Railway variables `BANDPASS_R2_ENDPOINT`, `BANDPASS_R2_ID`, `BANDPASS_R2_PASS` (the archive's bucket name is `BANDPASS_R2_ARCHIVE`, default `bandpass-archive`) | new token, set, redeploy, revoke |
 | Job, archive | object read, `bandpass-archive` | Modal secret `bandpass-archive-read` | new token, replace secret |
 | Job, work | object read and write, `bandpass-work` and `bandpass-releases` | Modal secret `bandpass-work` | same |
 | Research | object read, `bandpass-releases` | Modal secret `bandpass-releases-read`, made when the first experiment needs it | same |
@@ -98,13 +100,13 @@ None: no manifest line, no host permission, no Android permission.
 
 ### `server/bucket.mjs`
 
-AWS Signature V4 over `fetch`, about 80 lines, no dependency: `get(key, {to, max})` streams to a file or a buffer and stops past `max`; `put(key, body|file, {sha256, ifNoneMatch})`; `head`, `list(prefix)`, `del`. One configured endpoint, https, `redirect: "error"`, 30 s idle timeout, errors that name the key and the status and never a header. A `put` of a chunk uses `If-None-Match: *`: a key that exists must have the same `rollup` in its `.json`, and is never written over. It is also a command (`node server/bucket.mjs get|put|list …`), which the jobs use, so there is one client and no new Python package.
+AWS Signature V4 over `fetch`, about 80 lines, no dependency: `get(key, {to, max})` streams to a file or a buffer and stops past `max`; `put(key, body|file, {sha256, ifNoneMatch})`; `head`, `list(prefix)`, `del`. Every header that changes what a request does is signed, `if-none-match` among them; a listing that repeats its page or never ends is given up. One configured endpoint, https, `redirect: "error"`, 30 s idle timeout, errors that name the key and the status and never a header. A `put` of a chunk uses `If-None-Match: *`: a key that exists must have the same `rollup` in its `.json`, and is never written over. It is also a command (`node server/bucket.mjs get|put|list …`), which the jobs use, so there is one client and no new Python package.
 
 ### `server/seal.mjs`
 
 `tick(now)`, called each minute: one chunk a tick while any is whole and unsealed (20 to 80 a day), and before an ask:
 
-1. For each row: inflate, then `scrub` must remove nothing and `GUARD` must not match; one hit stops and names the id (AC-5). `GUARD`, `scrub`, their lists and the private-item filter (with the two fan-page endpoint names) move to `server/guard.mjs`, which `ml/crawler/upload.mjs` imports, so there is one copy and it is in the server's image; a private or hidden item, like a stream address, must not be there to remove. (`trim` stays in the crawler: it is a keep list for fan pages, applied before the upload.) 25 rows a slice, then the event loop is given back.
+1. For each row: inflate, then `scrub` must remove nothing and `GUARD` must not match; one hit stops and names the id (AC-5). the text is the one its checksum names; `unclean` then says whether the upload of today would take anything out (`strip`) or the guard would stop it. `GUARD`, `strip`, their lists and the two fan-page endpoint names move to `server/guard.mjs`, which `ml/crawler/upload.mjs` imports, so there is one copy and it is in the server's image; a private or hidden item, like a stream address, must not be there to remove. (`trim` stays in the crawler: it is a keep list for fan pages, applied before the upload.) 25 rows a slice, then the event loop is given back.
 2. Write the chunk to a temporary SQLite file on the volume, checksum it, `put` `.db` then `.json` (`If-None-Match: *`; a key already there must have the same `rollup`).
 3. Remove the temporary file.
 
@@ -229,6 +231,7 @@ DEV-1: the table above, and the cuts in the feature spec. QUAL-3: tasks name tes
 - That R2 honours `If-None-Match: *` on a `put` in a locked bucket the way its docs say for any `put` (tried on the first chunk, A7).
 - That equal thread counts make equal lists on two machines; the tolerance decides.
 - Railway's egress for the daily seal is billed at $0.05/GB (about $0.40 a month).
+- Deferred from slice A's security review: one R2 credential for the server's three buckets. A key per bucket is a setting away (`fromEnv`) and is decided at B11, when the second bucket is first used.
 
 ## What the tech-lead review changed, and what it did not
 

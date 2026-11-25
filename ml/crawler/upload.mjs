@@ -10,31 +10,11 @@ import path from "node:path";
 import { deflateSync } from "node:zlib";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { DatabaseSync } from "node:sqlite";
-import { FAN_PAGES, readBody, trim } from "./queue.mjs";
+import { readBody, trim } from "./queue.mjs";
+import { GUARD, strip } from "../../server/guard.mjs";
 import { sha, batchSha } from "../../server/wire.mjs";
 
 // ---- what leaves ----
-/** The guard, broad on purpose: any trace of a stream address or a signed one in what is about to leave stops the upload for a person to look. */
-const GUARD = /stream_redirect|mp3-128|bcbits\.com\/stream|[?&]sig=/;
-/** What is removed, narrow on purpose: a stream address as a value, not any text that mentions one (a bio stays, and trips the guard). */
-const STREAM_URL = /^https?:\/\/\S*(stream_redirect|bcbits\.com\/stream)/;
-const STREAM_KEY = /^(streaming_url|mp3-(128|v0|320))$/;
-// What an answer says about whoever asked. From a census of `is_*` keys over the stored answers (2026-11-17): the first four in
-// discover, the last two in the follow lists. A new endpoint gets the same census before its answers go up.
-const VIEWER = new Set(["is_wishlisted", "is_owned", "is_following_band", "is_following_discover_spec", "is_following", "is_subscribed"]);
-
-/** Removes in place; answers how many fields went. */
-function scrub(v) {
-  if (Array.isArray(v)) return v.reduce((n, x) => n + scrub(x), 0);
-  if (!v || typeof v !== "object") return 0;
-  let n = 0;
-  for (const [k, x] of Object.entries(v)) {
-    if (STREAM_KEY.test(k) || VIEWER.has(k) || (typeof x === "string" && STREAM_URL.test(x))) { delete v[k]; n++; }
-    else n += scrub(x);
-  }
-  return n;
-}
-
 /**
  * An answer's text as it leaves the Mac. A removal list, not a keep list: the Mac will one day let go of its copy, and a
  * keep list loses for good every field nobody thought to name (`trim` is already the keep list for fan pages and buyer lists).
@@ -46,14 +26,7 @@ export function forUpload(endpoint, outcome, text) {
   let b; try { b = JSON.parse(ok ? trim(endpoint, text) : text); } catch { b = undefined; }
   let out = text;
   if (b && typeof b === "object") {
-    let removed = 0;
-    if (FAN_PAGES.has(endpoint) && Array.isArray(b.items)) {
-      const gone = b.items.filter((i) => i?.is_private || i?.hidden);
-      b.items = b.items.filter((i) => !(i?.is_private || i?.hidden));
-      if (b.tracklists && typeof b.tracklists === "object") for (const i of gone) delete b.tracklists[`${i.tralbum_type}${i.tralbum_id}`];
-      removed += gone.length;
-    }
-    removed += scrub(b);
+    const removed = strip(endpoint, b);
     if (ok || removed) out = JSON.stringify(b);
   }
   if (GUARD.test(out)) throw new Error("a stream address is left in the answer");
@@ -177,10 +150,15 @@ export async function drain(u, { sleep = (ms) => new Promise((r) => setTimeout(r
 }
 
 // ---- settings and the wire ----
+/** The NAME=value lines of a settings file outside the repo; empty when there is none. */
+export function envFile(file) {
+  const f = {};
+  try { for (const line of fs.readFileSync(file, "utf8").split("\n")) { const m = /^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/.exec(line); if (m) f[m[1]] = m[2].replace(/^(['"])(.*)\1$/, "$2"); } } catch { /* no file */ }
+  return f;
+}
 /** The server's address and the upload key, from the environment or ~/.config/bandpass/upload.env; never from the repo. https only. */
 export function readConfig(env = process.env, file = path.join(os.homedir(), ".config", "bandpass", "upload.env")) {
-  const f = {};
-  try { for (const line of fs.readFileSync(file, "utf8").split("\n")) { const m = /^\s*([A-Z_]+)\s*=\s*(.*?)\s*$/.exec(line); if (m) f[m[1]] = m[2].replace(/^(['"])(.*)\1$/, "$2"); } } catch { /* no file */ }
+  const f = envFile(file);
   const server = env.BANDPASS_SERVER ?? f.BANDPASS_SERVER; const key = env.BANDPASS_UPLOAD_KEY ?? f.BANDPASS_UPLOAD_KEY;
   if (!server || !key) return null;
   let u; try { u = new URL(server); } catch { return null; }

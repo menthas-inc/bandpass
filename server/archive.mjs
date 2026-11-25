@@ -4,10 +4,12 @@ import { createHash } from "node:crypto";
 import { inflateSync } from "node:zlib";
 import { Refused, sha, batchSha } from "./wire.mjs";
 
-const SCHEMA = `
-create table if not exists responses(id integer primary key, endpoint text not null, key text not null, params text not null,
+/** The table alone, as a chunk of the bucket's copy holds it (seal.mjs). */
+export const TABLE = `create table if not exists responses(id integer primary key, endpoint text not null, key text not null, params text not null,
   fetched_at integer not null, status integer not null, ms integer not null, outcome text not null,
-  requesters text not null, priority integer, body blob not null, sha text not null);
+  requesters text not null, priority integer, body blob not null, sha text not null);`;
+export const COLUMNS = ["id", "endpoint", "key", "params", "fetched_at", "status", "ms", "outcome", "requesters", "priority", "body", "sha"];
+const SCHEMA = `${TABLE}
 create index if not exists responses_key on responses(key, fetched_at);
 create index if not exists responses_endpoint on responses(endpoint, fetched_at);
 `;
@@ -67,6 +69,9 @@ export class Archive {
   }
 
   status() { const r = this.db.prepare("select coalesce(max(id), 0) maxId, count(*) count from responses").get(); return { maxId: r.maxId, count: r.count }; }
+
+  /** The stored answers of an id range as they are stored, for the bucket's copy (spec 022): read at once, a chunk at a time. */
+  rows(from, to) { return this.db.prepare(`select ${COLUMNS.join(", ")} from responses where id >= ? and id <= ? order by id`).all(from, to); }
 
   /** The count and the checksum of the stored answers in an id range, as `batchSha` would give it: the restore drill compares it with the Mac's ledger. */
   check(from = 0, to = Number.MAX_SAFE_INTEGER) {

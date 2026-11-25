@@ -154,7 +154,7 @@ function runningBlock(run) {
   return $("div", { class: "block" }, $("h2", { text: run.abandoned ? "The last night did not finish" : "Running now" }), $("div", { class: "note", text: note }), t);
 }
 
-function draw({ latest, running = null, history = [], jobs = [] }) {
+function draw({ latest, running = null, history = [], jobs = [], copy = null }) {
   const main = document.getElementById("main"); main.replaceChildren();
   if (!latest) { if (running) main.append(runningBlock(running)); else main.append($("p", { class: "state", text: "No night has reported yet. The report is written at the end of the next one." })); return; }
   const L = latest, ok = L.outcome === "ok", acc = L.accuracy || {}, rel = L.release || {}, ar = L.archive || {}, li = L.lists || {}, sz = L.sizes || {};
@@ -169,7 +169,10 @@ function draw({ latest, running = null, history = [], jobs = [] }) {
     tile(part ? `Took, for ${cov.ran} alone` : "Took", dur(L.seconds), peak ? `peak memory ${size(peak)}` : ""),
     tile("Recall at 100", acc.recall100?.model != null ? `${acc.recall100.model.toFixed(1)} %` : "–", acc.recall100?.blend != null ? `${acc.trained_at ? `measured at the training of ${day(acc.trained_at)}${acc.cutoff ? `, on the 30 days from ${acc.cutoff}` : ""} · ` : ""}the blend it replaced: ${acc.recall100.blend.toFixed(1)} % · serving the ${acc.serve || "?"}` : ""),
     tile("Answers in the archive", n(ar.answers), rel.release ? `release ${rel.release} · ${n(rel.fans)} fans · ${n(rel.purchases)} purchases` : ""),
-    tile("Lists written", n(li.fans), li.items ? `${n(li.items)} albums · ${n(li.with_words)} with titles · ${n(li.new)} new` : "")));
+    tile("Lists written", n(li.fans), li.items ? `${n(li.items)} albums · ${n(li.with_words)} with titles · ${n(li.new)} new` : ""),
+    // Spec 022: the archive's copy in the bucket. Nothing is drawn while no bucket is set.
+    copy ? tile("Copied to the bucket", copy.stopped ? "Stopped" : copy.waiting ? "Waiting" : copy.lastId == null ? "–" : n(copy.lastId),
+      copy.stopped ? copy.stopped : copy.waiting ? `for ${copy.waiting} from the Mac` : `the last answer id${copy.at ? ` · ${day(copy.at)}` : ""}${copy.behind ? ` · ${n(copy.behind)} thousand wait` : ""}${copy.old ? " · more than a day old" : ""}${copy.failures ? ` · failed ${n(copy.failures)} in a row` : ""}`, Boolean(copy.stopped || copy.old)) : ""));
 
   if (running) main.append(runningBlock(running));
   // The steps of the last night.

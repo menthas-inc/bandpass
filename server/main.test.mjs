@@ -19,7 +19,7 @@ async function serve(t, o = {}) {
   const archive = o.archive ?? new Archive(new DatabaseSync(":memory:")); const lines = [];
   const clock = { now: o.now ?? Date.now() };
   const state = new State(new DatabaseSync(":memory:"), { now: () => clock.now });
-  const server = http.createServer(createApp({ archive, state, uploadKey: KEY, log: (l) => lines.push(l), now: () => clock.now, dataDir: o.dataDir, jobs: o.jobs }));
+  const server = http.createServer(createApp({ archive, state, uploadKey: KEY, log: (l) => lines.push(l), now: () => clock.now, dataDir: o.dataDir, jobs: o.jobs, seal: o.seal }));
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   t.after(() => new Promise((r) => { server.closeAllConnections(); server.close(r); }));
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -324,6 +324,15 @@ test("GET /night gives the operator the last night's report and a line a night b
   assert.equal((await call("GET", "/night", undefined, fan)).status, 401);                        // a fan's token is not the operator's key
   assert.equal((await call("GET", "/night", undefined, null)).status, 401);
   assert.ok(lines.some((l) => /^GET \/night 200 /.test(l)));
+});
+
+test("GET /night carries what the copy in the bucket says of itself, and no such line when no bucket is set (022 AC-6)", async (t) => {
+  const copy = { lastId: 1_999, at: 5, behind: 0, old: false, stopped: null, failures: 0, waiting: null };
+  const { call } = await serve(t, { dataDir: lists(t), seal: { state: () => copy } });
+  assert.deepEqual((await (await call("GET", "/night")).json()).copy, copy);
+  assert.equal("copy" in await (await (await serve(t, { dataDir: lists(t) })).call("GET", "/night")).json(), false);
+  const broken = await serve(t, { dataDir: lists(t), seal: { state: () => { throw new Error("x"); } } });
+  const r = await broken.call("GET", "/night"); assert.equal(r.status, 200); assert.equal((await r.json()).copy, null, "its failure is not the page's");
 });
 
 test("GET /night says a night is running, with the steps it has done and the one it is on; one that stopped without a report says so (2026-11-20)", async (t) => {

@@ -23,7 +23,8 @@ function world(t) {
   const ledger = openLedger(ledgerFile);
   for (const [id, days] of [[1, 31], [2, 29], [4, 31], [5, 31]]) ledger.prepare("insert into uploaded(id, sha, acked_at) values (?,?,?)").run(id, id === 4 ? "another" : prepare(db.prepare("select * from responses where id = ?").get(id)).sha, NOW - days * DAY);
   ledger.close(); db.close();
-  return { dbFile, ledgerFile, marker, now: NOW, log: () => {}, server: { count: 4, maxId: 5 } };
+  const copied = path.join(dir, "backlog.json"); fs.writeFileSync(copied, JSON.stringify({ through: 0 }));
+  return { dbFile, ledgerFile, marker, copied, now: NOW, log: () => {}, server: { count: 4, maxId: 5 } };
 }
 /** Every value of every table, as plain data. */
 function dump(file) {
@@ -37,7 +38,7 @@ function dump(file) {
 test("without --yes it says what it would remove and keep, and the file is byte for byte what it was", (t) => {
   const w = world(t); const before = fs.readFileSync(w.dbFile); const said = [];
   const r = letGo({ ...w, log: (l) => said.push(l) });
-  assert.deepEqual(r, { remove: 1, removed: 0, keep: { recent: 1, notUploaded: 1, mismatch: 1, noCursor: 1 }, gone: 0 });
+  assert.deepEqual(r, { remove: 1, removed: 0, keep: { recent: 1, notUploaded: 1, mismatch: 1, noCursor: 1, notCopied: 0 }, gone: 0 });
   assert.ok(before.equals(fs.readFileSync(w.dbFile)));
   assert.equal(fs.existsSync(w.marker), false);
   const text = said.join("\n");
@@ -50,8 +51,19 @@ test("with --yes, by hand, only the body acknowledged over 30 days ago with the 
   const expected = structuredClone(before); expected.responses[0].body = "";
   assert.deepEqual(dump(w.dbFile), expected);
   assert.ok(fs.existsSync(w.marker), "the first hand run leaves its marker");
-  assert.deepEqual(letGo({ ...w, yes: true, byHand: true }), { remove: 0, removed: 0, keep: { recent: 1, notUploaded: 1, mismatch: 1, noCursor: 1 }, gone: 1 });
+  assert.deepEqual(letGo({ ...w, yes: true, byHand: true }), { remove: 0, removed: 0, keep: { recent: 1, notUploaded: 1, mismatch: 1, noCursor: 1, notCopied: 0 }, gone: 1 });
   assert.deepEqual(dump(w.dbFile), expected);
+});
+
+test("nothing is removed before the copy in the bucket is marked done (022 AC-4)", (t) => {
+  const w = world(t); fs.rmSync(w.copied); const before = dump(w.dbFile); const said = [];
+  assert.throws(() => letGo({ ...w, yes: true, byHand: true }), /not copied to the bucket/);
+  assert.deepEqual(dump(w.dbFile), before); assert.equal(fs.existsSync(w.marker), false);
+  const dry = letGo({ ...w, log: (l) => said.push(l) }); assert.match(said.join("\n"), /not copied to the bucket/);          // without --yes it only says so
+  assert.deepEqual([dry.remove, dry.keep.notCopied], [0, 1], "nothing may go before the copy, and the preview says that too");
+  for (const bad of ["", "not json", "{}"]) { fs.writeFileSync(w.copied, bad); assert.throws(() => letGo({ ...w, yes: true, byHand: true }), /not copied/, bad); }
+  // Only what the mark covers: an answer past the copied chunks stays.
+  fs.writeFileSync(w.copied, JSON.stringify({ through: -1 })); assert.equal(letGo({ ...w, yes: true, byHand: true }).removed, 0);
 });
 
 test("a run that is not by hand is refused until a hand run has left its marker", (t) => {

@@ -13,6 +13,8 @@ import { DatabaseSync } from "node:sqlite";
 import { Archive } from "./archive.mjs";
 import { State } from "./state.mjs";
 import { Nightly } from "./nightly.mjs";
+import { fromEnv } from "./bucket.mjs";
+import { Seal } from "./seal.mjs";
 import { Refused } from "./wire.mjs";
 import { Like, likeBody } from "./like.mjs";
 
@@ -55,7 +57,7 @@ async function fanFile({ dataDir }, kind, fanId, req) {
  * night for the sixty before it. Times, sizes, counts and distributions; no fan, no title (the report's own test).
  */
 const NIGHT_LIMIT_MS = 6 * 3_600_000;   // server/nightly.mjs LIMIT_MS
-async function nightReport({ dataDir }) {
+async function nightReport({ dataDir, seal }) {
   const read = async (name) => { try { return await fs.promises.readFile(path.join(dataDir ?? "", "night", name), "utf8"); } catch { return ""; } };
   const parse = (t) => { try { return JSON.parse(t); } catch { return null; } };
   const latest = parse(await read("latest.json"));
@@ -68,7 +70,9 @@ async function nightReport({ dataDir }) {
     ...((c) => (c ? { current: c } : {}))(parse(await read("current.json"))),
     ...(Date.now() - started > NIGHT_LIMIT_MS ? { abandoned: true } : {}),
   } : null;
-  return { latest, running, history: (await read("history.jsonl")).split("\n").map(parse).filter(Boolean).slice(-60) };
+  // The archive's copy in the bucket (spec 022 AC-6), as it says of itself; its failure is not the page's.
+  const copy = () => { try { return seal.state(); } catch { return null; } };
+  return { latest, running, history: (await read("history.jsonl")).split("\n").map(parse).filter(Boolean).slice(-60), ...(seal ? { copy: copy() } : {}) };
 }
 /**
  * The newest dataset release whole (`<data>/dataset/vN`, the highest N whose manifest is written), as one tar stream: what
@@ -196,9 +200,9 @@ export class Minute {
 }
 
 /** The request handler. Its log lines hold the route, the status, the time, a fan id and counts: never a body, a key or a name (BP-6). */
-export function createApp({ archive, state, uploadKey, log = console.log, now = Date.now, dataDir = null, jobs = null, like = dataDir ? new Like(path.join(dataDir, "like", "index.db")) : null }) {
+export function createApp({ archive, state, uploadKey, log = console.log, now = Date.now, dataDir = null, jobs = null, seal = null, like = dataDir ? new Like(path.join(dataDir, "like", "index.db")) : null }) {
   if (typeof uploadKey !== "string" || uploadKey.length < 32) throw new Error("the upload key is missing or shorter than 32 characters");
-  const ctx = { archive, state, dataDir, jobs, like, now, likes: new Minute(), asking: new Set(), supplied: new Map() };
+  const ctx = { archive, state, dataDir, jobs, seal, like, now, likes: new Minute(), asking: new Set(), supplied: new Map() };
   const wrong = new Minute(); const writes = new Minute(); const reads = new Minute(); const closed = new Map();
   return async (req, res) => {
     const t0 = Date.now(); const notes = [];
@@ -259,7 +263,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   // The nightly (slice C): BANDPASS_NIGHTLY is its command; without one this server builds nothing.
   const jobs = process.env.BANDPASS_NIGHTLY ? new Nightly({ db: stateDb, command: process.env.BANDPASS_NIGHTLY, hourUtc: Number(process.env.BANDPASS_NIGHTLY_HOUR_UTC ?? 9) }) : null;
   if (jobs) setInterval(() => jobs.tick(), 60_000);
-  const app = createApp({ archive: new Archive(db), state: new State(stateDb), uploadKey: process.env.BANDPASS_UPLOAD_KEY, dataDir: DATA, jobs });
+  const archive = new Archive(db);
+  // Spec 022 slice A: the archive's copy in the bucket, a chunk a minute at most; without a bucket set there is none.
+  const bucket = fromEnv(process.env, process.env.BANDPASS_R2_ARCHIVE ?? "bandpass-archive");
+  const seal = bucket ? new Seal({ archive, bucket, dir: path.join(DATA, "seal") }) : null;
+  if (seal) setInterval(() => seal.tick(), 60_000);
+  const app = createApp({ archive, state: new State(stateDb), uploadKey: process.env.BANDPASS_UPLOAD_KEY, dataDir: DATA, jobs, seal });
   const port = Number(process.env.PORT ?? 8080);
   http.createServer(app).listen(port, "::", () => console.log(`bandpass server on :${port}`));
 }
