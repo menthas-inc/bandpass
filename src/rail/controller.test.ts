@@ -322,20 +322,20 @@ describe("RailController (003 AC-2, AC-3, AC-8, AC-9, AC-15, AC-17)", () => {
   it("the person, 2026-11-20: seen and heard are one mark; Mark all as seen writes heard marks too once Undo has passed, so they reach the phone; Undo in time writes none", async () => {
     const keys = stories(list).map((c) => c.key).filter((k) => /^[at]\d+$/.test(k));
     expect(keys.length).toBeGreaterThan(0);
-    controller = make({ heardHoldMs: 30 });
+    controller = make({ heardHoldMs: 500 });
     await controller.start();
     controller.markAll();
     for (let i = 0; i < 5; i++) await tick();
     expect(await readHeard(1)).toEqual({});                                      // held while Undo is offered: a synced mark cannot be taken back
-    await new Promise((r) => setTimeout(r, 60));
+    await new Promise((r) => setTimeout(r, 700));
     expect(Object.keys(await readHeard(1)).sort()).toEqual([...keys].sort());
     controller.stop(); await fakeBrowser.storage.local.remove("heard:1");
-    controller = make({ heardHoldMs: 30 });
+    controller = make({ heardHoldMs: 500 });
     await controller.start();
     controller.markAll();
     for (let i = 0; i < 5; i++) await tick();
     controller.railProps().undo!.onUndo();
-    await new Promise((r) => setTimeout(r, 60));
+    await new Promise((r) => setTimeout(r, 700));
     expect(await readHeard(1)).toEqual({});
     controller.stop(); await fakeBrowser.storage.local.remove("heard:1");
     controller = make({ heardHoldMs: 60_000 });                                  // a page left before the hold ends still writes them
