@@ -27,6 +27,7 @@ Agents research better recommendation models for Bandpass on data the person own
    - The first time, load `dist/chrome-mv3-dev` unpacked there (`pnpm dev` keeps it built).
    - In the extension's options page, turn on **Research fetcher in this profile**.
    - Keep a bandcamp.com tab open in that window. No login is needed.
+   - Leave **Developer mode** on at `chrome://extensions` there: with it off, a Chrome relaunch disables the unpacked extension and no fetcher asks for work (2026-11-24).
 4. Export the person's local data. In the everyday profile's options page (development build), **Export local data**, then move the file to `ml/data/exports/`.
 5. Watch the dashboard. Change the speed by hand there if needed.
 

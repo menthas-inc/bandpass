@@ -31,8 +31,9 @@ N_WALK, N_EASE, N_NEW, N_SCENE = 300, 300, 200, 200
 EASE_ITEMS, EASE_LAMBDA = 20_000, 300.0
 HALF_LIFE_DAYS = 90            # time decay of the history (ml/research/lead/decay: helps long histories)
 HORIZON, NEW_DAYS, HOT_DAYS = 30, 60, 14
-CUTOFFS = ["2026-04-01", "2026-05-01", "2026-06-01", "2026-07-01", "2026-08-01", "2026-09-15"]   # the last one is the gate's
-FANS_PER_CUTOFF = 3_000
+N_CUTOFFS, CUTOFF_STEP, GATE_GAP = 5, 30, 45   # training cutoffs, days apart, the newest GATE_GAP days before the gate's: its labels end before the gate
+FANS_PER_CUTOFF = 3_000        # fans a training cutoff, and the gate's
+LOOK_BACK = 180                # days the gate may move back to find that many
 SCENES = os.path.join(DATA, "scenes")
 t0 = time.time(); log = lambda *a: print(f"[{time.time() - t0:6.0f}s]", *a, flush=True)
 
@@ -247,13 +248,40 @@ def labels(F: pd.DataFrame, C: pd.DataFrame, T: int):
 
 
 # ---------- training, the gate, prediction ----------
-def sample_fans(C, T, person, buckets, n, seed):
+def last_read(rel: str) -> pd.Series:
+    """When each fan's newest first page was read: what they bought after it is not known."""
+    P = pd.read_parquet(os.path.join(DATA, "dataset", rel, "tables", "pages.parquet"), columns=["kind", "fan_id", "deep", "fetched_at"])
+    return P[(P.kind == "coll") & (P.deep == 0)].groupby("fan_id").fetched_at.max()
+
+
+def sample_fans(C, T, person, buckets, n, seed, seen=None):
+    """Fans with 5+ purchases before T, one in the 30 days after, and (with `seen`) read past them. At most n, by a hash of the
+    fan: the same fans again while they qualify, whoever joins (a random draw changed with the pool; 2026-11-24)."""
     before = C[C.t < T].groupby("fan_id").size()
-    after = C[(C.t >= T) & (C.t < T + HORIZON * DAY)].fan_id.unique()
-    after = set(after)
-    ok = [f for f in before.index[before >= 5] if f in after and bucket(f) in buckets and f != person]
-    rng = np.random.default_rng(seed)
-    return sorted(rng.choice(ok, min(n, len(ok)), replace=False).tolist()) if ok else []
+    after = set(C[(C.t >= T) & (C.t < T + HORIZON * DAY)].fan_id.unique())
+    ok = [f for f in before.index[before >= 5].tolist() if f in after and bucket(f) in buckets and f != person
+          and (seen is None or seen.get(f, 0) >= T + HORIZON * DAY)]
+    return sorted(sorted(ok, key=lambda f: hashlib.md5(f"cases:{seed}:{f}".encode()).hexdigest())[:n])
+
+
+def pick_gate(C, seen, person, n=FANS_PER_CUTOFF):
+    """The gate's cutoff and fans: the newest one whose 30 days n val fans were read past, back a day at a time (the person,
+    2026-11-24: fresh and fixed in size; it was 2026-09-15, which no purchase made or refreshed since could move). With
+    fewer than n anywhere in LOOK_BACK days, the one with the most."""
+    V = C.loc[C.fan_id.isin([f for f in seen.index.tolist() if bucket(f) == "val"]), ["fan_id", "t"]]
+    last = int(seen.max()) // DAY * DAY - HORIZON * DAY
+    best = (last, [])
+    for T in range(last, last - (LOOK_BACK + 1) * DAY, -DAY):
+        fans = sample_fans(V, T, person, ("val",), n, "gate", seen)
+        if len(fans) > len(best[1]):
+            best = (T, fans)
+        if len(fans) >= n:
+            break
+    return best
+
+
+def train_cutoffs(gate: int) -> list:
+    return [gate - (GATE_GAP + k * CUTOFF_STEP) * DAY for k in reversed(range(N_CUTOFFS))]
 
 
 def recall_at(F, score, denom, k=100):
@@ -267,17 +295,19 @@ def train(with_scenes=False):
     """Without scenes, one ranker. With them, three rankers on the same cutoffs: the earlier one (no scenes, the walk/EASE/new candidates only), the same
     features over the candidates with the scenes' added, and those plus the scene features. Scenes are built from
     purchases before the gate's cutoff (scenes.py asof); the earlier cutoffs reuse them.
-    shortcut: the training cutoffs' scenes see up to 2026-09-15, a mild leak in training only; date them per cutoff if scenes win narrowly."""
+    shortcut: the training cutoffs' scenes see up to the gate's, a mild leak in training only; date them per cutoff if scenes win narrowly."""
     import lightgbm as lgb
     C, A, person, rel = load()
-    lv = os.path.join(SCENES, f"levels-asof-{CUTOFFS[-1]}.npz")
+    seen = last_read(rel)
+    gate_T, gate_fans = pick_gate(C, seen, person)
+    day = lambda T: str(pd.Timestamp(T, unit="ms").date())
+    lv = os.path.join(SCENES, f"levels-asof-{day(gate_T)}.npz")
     if with_scenes and not os.path.exists(lv):
-        sys.path.insert(0, os.path.join(ML, "research", "lead", "scenes")); import scenes as sc; sc.asof(CUTOFFS[-1])
+        sys.path.insert(0, os.path.join(ML, "research", "lead", "scenes")); import scenes as sc; sc.asof(day(gate_T))
     parts = []
-    for i, d in enumerate(CUTOFFS):
-        T = int(pd.Timestamp(d, tz="UTC").value // 10**6)
-        gate = i == len(CUTOFFS) - 1
-        fans = sample_fans(C, T, person, ("val",) if gate else ("train",), FANS_PER_CUTOFF, i)
+    for i, T in enumerate(train_cutoffs(gate_T) + [gate_T]):
+        d, gate = day(T), T == gate_T
+        fans = gate_fans if gate else sample_fans(C, T, person, ("train",), FANS_PER_CUTOFF, i, seen)
         if not gate:
             fans = sorted(set(fans) | ({person} if (C.fan_id == person).any() else set()))   # the person trains, never scores
         g = Graph(C, T)
@@ -311,7 +341,7 @@ def train(with_scenes=False):
     # Scenes are served only if they beat the earlier ranker with a paired lower bound above 0.
     best = "scenes" if with_scenes and ci("scenes", "base")[1] > 0 else "base"
     res["model"] = res[best]; model = models[best]; feats = variants[best][1]
-    ev = {"release": rel, "cutoff": CUTOFFS[-1], "val_fans": int(len(den)), "train_rows": int(len(tr)), "variant": best, "features": feats,
+    ev = {"release": rel, "cutoff": day(gate_T), "val_fans": int(len(den)), "train_rows": int(len(tr)), "variant": best, "features": feats,
           "recall100": {k: round(float(v.mean()) * 100, 2) for k, v in res.items()},
           "model_minus_blend": ci("model", "blend"), **({"scenes_minus_base": ci("scenes", "base"), "scand_minus_base": ci("base_scand", "base")} if with_scenes else {}),
           "gain": dict(sorted(zip(feats, model.booster_.feature_importance("gain").round(1).tolist()), key=lambda x: -x[1]))}
@@ -459,6 +489,22 @@ def selfcheck():
     assert set(F.album) == {12}, F.album.tolist()       # 10 and 11 are the fan's own
     F["y"], den = labels(F, C, 5 * DAY)
     assert F.y.sum() == 0 and den.empty
+    # The gate (2026-11-24): the newest 30 days that enough held-out fans were read past, looking back a day at a time until
+    # there are n of them; a fan read before the window ends is not in it, and the same fans are scored while they qualify.
+    v = [f for f in range(1, 2_000) if bucket(f) == "val"][:6]
+    buys = lambda f, *days: [(f, 100 * f + k, d * DAY) for k, d in enumerate((1, 2, 3, 4, 5) + days)]
+    Cg = pd.DataFrame(buys(v[0], 75) + buys(v[1], 65) + buys(v[2], 75) + buys(v[3]) + [(v[4], 9, 75 * DAY)] + buys(v[5], 75), columns=["fan_id", "album", "t"])
+    seen = pd.Series({v[0]: 100 * DAY, v[1]: 100 * DAY, v[2]: 80 * DAY, v[3]: 100 * DAY, v[4]: 100 * DAY, v[5]: 100 * DAY + 5})
+    T, fans = pick_gate(Cg, seen, v[5], n=1); assert (T, fans) == (70 * DAY, [v[0]]), (T / DAY, fans)      # v[2] was read inside the window, v[3] bought nothing, v[4] has no history, v[5] is the person
+    T, fans = pick_gate(Cg, seen, v[5], n=2); assert (T, fans) == (65 * DAY, sorted(v[:2])), (T / DAY, fans)   # one at 70: back to where there are two
+    T, fans = pick_gate(Cg, seen, v[5], n=9); assert fans == sorted([v[0], v[1], v[2]]) and T == 50 * DAY, (T / DAY, fans)   # never nine: the most there are, as late as that is so
+    many = [f for f in range(1, 4_000) if bucket(f) == "val"][:60]
+    Cm = pd.DataFrame(sum((buys(f, 75) for f in many), []), columns=["fan_id", "album", "t"]); sm = pd.Series({f: 100 * DAY for f in many})
+    half = pick_gate(Cm[Cm.fan_id.isin(many[:40])], sm[many[:40]], 0, n=10)[1]; full = pick_gate(Cm, sm, 0, n=10)[1]
+    assert len(half) == len(full) == 10 and len(set(half) & set(full)) >= 4, (half, full)      # a fresh draw would share fewer; only newcomers that rank higher replace a fan
+    assert pick_gate(pd.concat([Cm, pd.DataFrame(buys(many[0] + 10**6), columns=Cm.columns)]), sm, 0, n=10)[1] == full
+    assert train_cutoffs(200 * DAY) == [35 * DAY, 65 * DAY, 95 * DAY, 125 * DAY, 155 * DAY]    # each 30 days apart, the last label window closing 15 days before the gate
+    assert sample_fans(Cg, 70 * DAY, 0, ("val",), 9, 0, seen) == sorted([v[0], v[5]]) and v[2] in sample_fans(Cg, 70 * DAY, 0, ("val",), 9, 0)
     # Scenes: 12 shares fan 1's niche, so it is a scene candidate with finite scene features; 13 is not in the graph.
     sys.path.insert(0, os.path.join(ML, "research", "lead", "scenes")); from scenes import Scenes
     S = Scenes(np.array([10, 11, 12, 13]), {"niche": np.array([0, 0, 0, 1]), "mid": np.array([0, 0, 0, 1]), "broad": np.array([0, 0, 0, 1])}, C)

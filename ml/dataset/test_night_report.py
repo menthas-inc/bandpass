@@ -23,7 +23,7 @@ def world() -> None:
     os.makedirs(os.path.join(DATA, "recs", "model"))
     json.dump({"built_at": NOW, "items": [{"album_id": 5, "score": 0.9, "age_days": 12.0, "new": True, "title": "A Secret Title", "artist": "Somebody"}, {"album_id": 6, "score": 0.1, "age_days": 800.0}]},
               open(os.path.join(DATA, "recs", "9000001.json"), "w"))
-    json.dump({"variant": "base", "recall100": {"model": 10.84, "blend": 4.68}, "model_minus_blend": [6.16, 5.54, 6.82], "serve": "model"}, open(os.path.join(DATA, "recs", "model", "eval.json"), "w"))
+    json.dump({"variant": "base", "cutoff": "2026-10-20", "recall100": {"model": 10.84, "blend": 4.68}, "model_minus_blend": [6.16, 5.54, 6.82], "serve": "model"}, open(os.path.join(DATA, "recs", "model", "eval.json"), "w"))
 
 
 def test() -> None:
@@ -50,6 +50,7 @@ def test() -> None:
     assert s["lists"]["fans"] == 1 and s["lists"]["items"] == 2 and s["lists"]["with_words"] == 1 and s["lists"]["new"] == 1
     assert sum(s["lists"]["scores"]["counts"]) == 2 and sum(s["lists"]["age_days"]["counts"]) == 2
     assert s["accuracy"]["recall100"]["model"] == 10.84 and s["accuracy"]["serve"] == "model"
+    assert s["accuracy"]["cutoff"] == "2026-10-20", s["accuracy"]                           # the test's window moves with each training (2026-11-24)
     assert s["sizes"]["archive_mb"] >= 0 and "free_mb" in s["sizes"]
     text = json.dumps(s)
     assert "Secret" not in text and "Somebody" not in text and "9000001" not in text, "a title, a name or a fan id is in the report"

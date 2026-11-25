@@ -8,8 +8,9 @@ difference is the graph. Writes data/recs/scale-<old>-<new>.json.
 import json, os, sys
 import numpy as np, pandas as pd
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from recs import (CUTOFFS, DAY, FANS_PER_CUTOFF, FEATURES, HORIZON, OUT, Graph, bucket, cases, labels, load, log, recall_at, sample_fans)
+from recs import (DAY, FANS_PER_CUTOFF, FEATURES, HORIZON, OUT, Graph, bucket, cases, labels, load, log, recall_at, sample_fans)
 
+CUTOFFS = ["2026-04-01", "2026-05-01", "2026-06-01", "2026-07-01", "2026-08-01", "2026-09-15"]   # the last one is the gate's (recs.py moved its own on 2026-11-24)
 ts = lambda d: int(pd.Timestamp(d, tz="UTC").value // 10**6)
 
 

@@ -130,7 +130,7 @@ def lists() -> dict:
 def accuracy() -> dict:
     p = os.path.join(DATA, "recs", "model", "eval.json")
     e = json.load(open(p))
-    return {"variant": e.get("variant"), "recall100": e.get("recall100"), "model_minus_blend": e.get("model_minus_blend"), "serve": e.get("serve"), "trained_at": int(os.path.getmtime(p) * 1000)}
+    return {"variant": e.get("variant"), "cutoff": e.get("cutoff"), "recall100": e.get("recall100"), "model_minus_blend": e.get("model_minus_blend"), "serve": e.get("serve"), "trained_at": int(os.path.getmtime(p) * 1000)}
 
 
 def finish() -> None:
