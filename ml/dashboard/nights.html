@@ -186,8 +186,8 @@ function draw({ latest, running = null, history = [], jobs = [], copy = null, mo
     tile("Answers in the archive", n(ar.answers), rel.release ? `release ${rel.release} · ${n(rel.fans)} fans · ${n(rel.purchases)} purchases` : ""),
     tile("Lists written", n(li.fans), li.items ? `${n(li.items)} albums · ${n(li.with_words)} with titles · ${n(li.new)} new` : ""),
     // Spec 022: the archive's copy in the bucket. Nothing is drawn while no bucket is set.
-    copy ? tile("Copied to the bucket", copy.stopped ? "Stopped" : copy.waiting ? "Waiting" : copy.lastId == null ? "–" : n(copy.lastId),
-      copy.stopped ? copy.stopped : copy.waiting ? `for ${copy.waiting} from the Mac` : `the last answer id${copy.at ? ` · ${day(copy.at)}` : ""}${copy.behind ? ` · ${n(copy.behind)} thousand wait` : ""}${copy.old ? " · more than a day old" : ""}${copy.failures ? ` · failed ${n(copy.failures)} in a row` : ""}`, Boolean(copy.stopped || copy.old)) : ""));
+    copy ? tile("Copied to the bucket", copy.scrub?.bad.length ? "Damaged" : copy.stopped ? "Stopped" : copy.waiting ? "Waiting" : copy.lastId == null ? "–" : n(copy.lastId),
+      copy.scrub?.bad.length ? copy.scrub.bad.map((b) => `file ${b.chunk}: ${b.why}`).join(" · ") : copy.stopped ? copy.stopped : copy.waiting ? `for ${copy.waiting} from the Mac` : `the last answer id${copy.at ? ` · ${day(copy.at)}` : ""}${copy.behind ? ` · ${n(copy.behind)} thousand wait` : ""}${copy.old ? " · more than a day old" : ""}${copy.failures ? ` · failed ${n(copy.failures)} in a row` : ""}${copy.scrub ? ` · ${n(copy.scrub.checked)} of ${n(copy.scrub.of)} files read back${copy.scrub.oldest ? `, the oldest ${ago(copy.scrub.oldest)}` : ""}${copy.scrub.failures ? `, ${n(copy.scrub.failures)} tries failed` : ""}` : ""}`, Boolean(copy.stopped || copy.old || copy.scrub?.bad.length)) : ""));
 
   if (running) main.append(runningBlock(running));
   if (modal) main.append(modalBlock(modal));

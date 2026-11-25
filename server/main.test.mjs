@@ -19,7 +19,7 @@ async function serve(t, o = {}) {
   const archive = o.archive ?? new Archive(new DatabaseSync(":memory:")); const lines = [];
   const clock = { now: o.now ?? Date.now() };
   const state = new State(new DatabaseSync(":memory:"), { now: () => clock.now });
-  const server = http.createServer(createApp({ archive, state, uploadKey: KEY, log: (l) => lines.push(l), now: () => clock.now, dataDir: o.dataDir, jobs: o.jobs, seal: o.seal, take: o.take }));
+  const server = http.createServer(createApp({ archive, state, uploadKey: KEY, log: (l) => lines.push(l), now: () => clock.now, dataDir: o.dataDir, jobs: o.jobs, seal: o.seal, take: o.take, scrub: o.scrub }));
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   t.after(() => new Promise((r) => { server.closeAllConnections(); server.close(r); }));
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -333,6 +333,14 @@ test("GET /night carries what the copy in the bucket says of itself, and no such
   assert.equal("copy" in await (await (await serve(t, { dataDir: lists(t) })).call("GET", "/night")).json(), false);
   const broken = await serve(t, { dataDir: lists(t), seal: { state: () => { throw new Error("x"); } } });
   const r = await broken.call("GET", "/night"); assert.equal(r.status, 200); assert.equal((await r.json()).copy, null, "its failure is not the page's");
+});
+
+test("GET /night carries the standing check, and the status the figure the Mac holds its ledger against (022 AC-33)", async (t) => {
+  const seal = { state: () => ({ lastId: 1_999 }) }, scrub = { state: () => ({ checked: 2, of: 2, oldest: 5, bad: [], failures: 0 }), figure: () => ({ through: 1, rollups: "r" }) };
+  const { call } = await serve(t, { dataDir: lists(t), seal, scrub }); assert.deepEqual((await (await call("GET", "/night")).json()).copy, { lastId: 1_999, scrub: scrub.state() });
+  assert.deepEqual((await (await call("GET", "/crawl/status")).json()).check, { through: 1, rollups: "r" });
+  assert.equal("check" in await (await (await serve(t, {})).call("GET", "/crawl/status")).json(), false);
+  const broken = await serve(t, { dataDir: lists(t), seal, scrub: { state: () => { throw new Error("x"); }, figure: () => { throw new Error("x"); } } }); assert.equal((await broken.call("GET", "/night")).status, 200); assert.equal((await broken.call("GET", "/crawl/status")).status, 200);
 });
 
 test("GET /night carries the runs on the jobs' side apart, so the server's own night reads as it did (022 B9)", async (t) => {

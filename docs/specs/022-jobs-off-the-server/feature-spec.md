@@ -99,6 +99,7 @@ A is worth having without the rest: a locked copy of the one thing that cannot b
 
 - **AC-31** Each provider has a spending limit set before its first run. A month's real bill is written into the impl-spec against the plan's estimate.
 - **AC-32** What a job prints goes to a file of its run, kept 30 days. A provider's log gets the run, the step's name, its time and its exit code. A failure reaches it as the step and the error's class, never its message, and a test fails when a title would reach either (BP-6).
+- **AC-33** What is at rest is checked over time, not only when it moves (the person, 2026-11-25). Each file of the archive's copy is read back soon after it is written and again within every thirty days: the file against its list, every answer in it against its own checksum, and the server's own answers of the same ids against theirs and the file's. Once a day the Mac holds its ledger against what the server has read of its own. What is wrong is said on the nights page and the crawl page, by file and id, until it is right; nothing is changed or removed by a check.
 
 ## Switched off
 

@@ -206,10 +206,11 @@ function render(s) {
   const d = s.dataset;
   $("dataset").innerHTML = [["Answers kept", d.responses], ["On disk", null]].map(([l, v]) => `<div class="stat"><strong>${v === null ? bytes(d.bytes) : n(v)}</strong><span>${l}</span></div>`).join("");
   const up = s.upload;
-  $("upload").className = up?.stopped ? "notice" : "sub";
+  const agrees = up?.agrees;
+  $("upload").className = up?.stopped || agrees?.ok === false ? "notice" : "sub";
   $("upload").textContent = !up ? "Not uploading: no server is set."
     : up.stopped ? `The upload stopped: ${up.stopped}. Nothing was removed; restart the service once it is sorted.`
-    : `Uploaded through answer ${n(up.ackedId)}; ${n(up.waiting)} waiting.${up.lastAckAt ? ` Last confirmed ${ago(up.lastAckAt, now)}.` : ""}`;
+    : `Uploaded through answer ${n(up.ackedId)}; ${n(up.waiting)} waiting.${up.lastAckAt ? ` Last confirmed ${ago(up.lastAckAt, now)}.` : ""}${!agrees ? "" : agrees.ok ? ` The server read its own through ${n(agrees.lastId)} and holds the same answers (${ago(agrees.at, now)}).` : ` The server does not hold the same answers as the ledger, through ${n(agrees.lastId)}: run node ml/crawler/backlog.mjs check.`}`;
   $("endpoints").innerHTML = d.byEndpoint.map((x) => `<li><span>${esc(x.endpoint.replace(/_/g, " "))}</span><span>${n(x.n)}</span></li>`).join("");
   const ps = s.policy?.status; const stale = !ps || now - ps.at > 15 * 60000;
   $("policy").className = stale ? "notice" : "sub";

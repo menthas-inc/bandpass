@@ -62,10 +62,10 @@ export async function writeChunk(file, c, rows) {
 
 /** A chunk file is one table and nothing that runs: it came from the bucket, and is read before it is believed. */
 const plain = (db, schema = "main") => { const all = db.prepare(`select type, name from ${schema}.sqlite_master`).all(); return all.length === 1 && all[0].type === "table" && all[0].name === "responses"; };
-/** What a chunk file holds, read back; null when it is not one. */
-function inspect(file) {
+/** What a chunk file holds, read back (or what `read` takes out of it); null when it is not one. */
+export function inspect(file, read = null) {
   const db = new DatabaseSync(file, { readOnly: true });
-  try { db.exec("pragma trusted_schema = off"); if (!plain(db)) return null; const h = roll(); let count = 0; for (const r of db.prepare("select id, sha from responses order by id").iterate()) { h.add(r); count++; } return { count, rollup: h.end() }; } finally { db.close(); }
+  try { db.exec("pragma trusted_schema = off"); if (!plain(db)) return null; if (read) return read(db); const h = roll(); let count = 0; for (const r of db.prepare("select id, sha from responses order by id").iterate()) { h.add(r); count++; } return { count, rollup: h.end() }; } finally { db.close(); }
 }
 
 /** A chunk and its list into the bucket, each once. One already there must hold the same answers; its own size and checksum are then the list's. */

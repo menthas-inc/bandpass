@@ -16,6 +16,7 @@ import { Take } from "./take.mjs";
 import { Ask } from "./ask.mjs";
 import { Nightly } from "./nightly.mjs";
 import { fromEnv } from "./bucket.mjs";
+import { Scrub } from "./scrub.mjs";
 import { Seal } from "./seal.mjs";
 import { Refused } from "./wire.mjs";
 import { Like, likeBody } from "./like.mjs";
@@ -59,7 +60,8 @@ async function fanFile({ dataDir }, kind, fanId, req) {
  * night for the sixty before it. Times, sizes, counts and distributions; no fan, no title (the report's own test).
  */
 const NIGHT_LIMIT_MS = 6 * 3_600_000;   // server/nightly.mjs LIMIT_MS
-async function nightReport({ dataDir, seal, take }) {
+const quiet = (f) => { try { return f(); } catch { return null; } };
+async function nightReport({ dataDir, seal, take, scrub }) {
   const read = async (name) => { try { return await fs.promises.readFile(path.join(dataDir ?? "", "night", name), "utf8"); } catch { return ""; } };
   const parse = (t) => { try { return JSON.parse(t); } catch { return null; } };
   const latest = parse(await read("latest.json"));
@@ -73,9 +75,9 @@ async function nightReport({ dataDir, seal, take }) {
     ...(Date.now() - started > NIGHT_LIMIT_MS ? { abandoned: true } : {}),
   } : null;
   // The archive's copy in the bucket (spec 022 AC-6), as it says of itself; its failure is not the page's.
-  const copy = () => { try { return seal.state(); } catch { return null; } };
+  const copy = () => quiet(() => ({ ...seal.state(), ...(scrub ? { scrub: quiet(() => scrub.state()) } : {}) }));
   // The runs on the jobs' side (022 slice B), apart, so that the server's own night reads as it always did.
-  const modal = () => { try { return take.page(); } catch { return null; } };
+  const modal = () => quiet(() => take.page());
   return { latest, running, history: (await read("history.jsonl")).split("\n").map(parse).filter(Boolean).slice(-60), ...(seal ? { copy: copy() } : {}), ...(take ? { modal: modal() } : {}) };
 }
 /**
@@ -124,7 +126,7 @@ function readJson(req, limit) {
  */
 export const ROUTES = [
   { method: "GET", path: "/health", run: () => ({ ok: true }) },
-  { method: "GET", path: "/crawl/status", auth: "upload", run: ({ archive, jobs }) => ({ ...archive.status(), ...(jobs ? { jobs: jobs.runs() } : {}) }) },
+  { method: "GET", path: "/crawl/status", auth: "upload", run: ({ archive, jobs, scrub }) => ({ ...archive.status(), ...(jobs ? { jobs: jobs.runs() } : {}), ...(scrub ? { check: quiet(() => scrub.figure()) } : {}) }) },
   // The listed fans, as ids, for the Mac's daily read of their public pages (AC-21).
   { method: "GET", path: "/crawl/fans", auth: "upload", run: ({ state }) => state.fans().map((f) => f.fanId) },
   { method: "GET", path: "/night", auth: "upload", run: (ctx) => nightReport(ctx) },
@@ -204,9 +206,9 @@ export class Minute {
 }
 
 /** The request handler. Its log lines hold the route, the status, the time, a fan id and counts: never a body, a key or a name (BP-6). */
-export function createApp({ archive, state, uploadKey, log = console.log, now = Date.now, dataDir = null, jobs = null, seal = null, take = null, like = dataDir ? new Like(path.join(dataDir, "like", "index.db")) : null }) {
+export function createApp({ archive, state, uploadKey, log = console.log, now = Date.now, dataDir = null, jobs = null, seal = null, take = null, scrub = null, like = dataDir ? new Like(path.join(dataDir, "like", "index.db")) : null }) {
   if (typeof uploadKey !== "string" || uploadKey.length < 32) throw new Error("the upload key is missing or shorter than 32 characters");
-  const ctx = { archive, state, dataDir, jobs, seal, take, like, now, likes: new Minute(), asking: new Set(), supplied: new Map() };
+  const ctx = { archive, state, dataDir, jobs, seal, take, scrub, like, now, likes: new Minute(), asking: new Set(), supplied: new Map() };
   const wrong = new Minute(); const writes = new Minute(); const reads = new Minute(); const closed = new Map();
   return async (req, res) => {
     const t0 = Date.now(); const notes = [];
@@ -272,14 +274,16 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   // Spec 022 slice A: the archive's copy in the bucket, a chunk a minute at most; without a bucket set there is none.
   const bucket = fromEnv(process.env, process.env.BANDPASS_R2_ARCHIVE ?? "bandpass-archive");
   const seal = bucket ? new Seal({ archive, bucket, dir: path.join(DATA, "seal") }) : null;
-  if (seal) setInterval(() => seal.tick(), 60_000);
+  // What is at rest, read again over and over (AC-33): a file a minute while any is unread, then each within thirty days.
+  const scrub = seal ? new Scrub({ archive, bucket, db: stateDb, dir: path.join(DATA, "scrub"), sealed: () => seal.state().lastId }) : null;
+  if (seal) setInterval(() => { seal.tick(); scrub.tick(); }, 60_000);
   // Slice B: the runs on the jobs' side, BANDPASS_JOBS = shadow; anything else is off. `serve` comes with slice C, which serves.
   const mode = process.env.BANDPASS_JOBS === "shadow" ? "shadow" : "off";
   const work = fromEnv(process.env, process.env.BANDPASS_R2_WORK ?? "bandpass-work");
   const ask = work && mode !== "off" ? new Ask({ state, archive: bucket, work, dataDir: DATA, mode }) : null;
   const take = ask ? new Take({ state, work, dataDir: DATA, mode }) : null;
   if (ask) setInterval(() => { ask.tick(); take.tick(); }, 60_000);
-  const app = createApp({ archive, state, uploadKey: process.env.BANDPASS_UPLOAD_KEY, dataDir: DATA, jobs, seal, take });
+  const app = createApp({ archive, state, uploadKey: process.env.BANDPASS_UPLOAD_KEY, dataDir: DATA, jobs, seal, take, scrub });
   const port = Number(process.env.PORT ?? 8080);
   http.createServer(app).listen(port, "::", () => console.log(`bandpass server on :${port}`));
 }

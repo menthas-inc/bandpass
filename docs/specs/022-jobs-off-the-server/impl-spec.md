@@ -114,6 +114,21 @@ AWS Signature V4 over `fetch`, about 80 lines, no dependency: `get(key, {to, max
 
 A failure logs the step and the error's class, retries at the next tick with 1 to 30 minutes of back-off, and never throws into the server. `shortcut: one process, so a seal and a device's request share it; move it to a child process if a request is ever slower while it seals.`
 
+### What checks what (AC-33)
+
+| Data | As it moves | At rest |
+| --- | --- | --- |
+| Answer, Mac to server | its text's checksum, on arrival (`archive.mjs`) | `scrub`: each within 30 days. The Mac's ledger against the server's figure, daily |
+| Answer, server or Mac to bucket | checksum and guard before, R2 checks the signed hash of the body | `scrub`: read back once written, then each within 30 days |
+| Archive, bucket to a job | every file, count and roll-up (`seal.mjs restore`) | the same, each night |
+| Lists, scenes, index, bucket to server | every file's checksum, then that it is usable (`take.mjs`) | replaced nightly |
+| Model and carried state | checksum named beside each | the same, each run |
+| Release | the manifest's checksums, by whoever reads it (`bench.py`) | by its readers |
+
+### `server/scrub.mjs`
+
+`tick(now)`, each minute, one file when one is due: never read, then one found wrong a day ago, then the longest unread once `30 days / files` has passed since the last. State in `state.db` (`scrub`: chunk, when, the server's own roll-up, what was wrong), so a restart goes on. 644 files, 8 GB, are first read over about eleven hours; then about 22 a day. R2 charges nothing to read out; a file is about a second of work, given back every 25 answers. `GET /crawl/status` carries `check`: one figure over the chunks from the first to the first not read or not right.
+
 ### `server/ask.mjs`
 
 At 08:50 UTC in `shadow` and `serve` (and on `admin.mjs ask night|train`): the last sealed id, the count and the hash of the rollups up to it, the listed fans as `admin.mjs fans` orders them, the next release number (one past the greatest in `run` and in the server's `dataset/`), a fresh run id; in `shadow` the four state files; then `put` the ask, and last the `run` row. The training's ask is written on Sundays at the same minute. If the seal failed, the ask still goes out, with the last sealed id (AC-3). The count and the roll-ups come from the bucket's own lists, read eight at a time, not from the archive (its checksums lie behind the bodies, so reading them means reading all of it). A copy that is not whole up to the backlog's mark is not asked of. A bucket that does not answer is tried again each minute until 09:00; there is no run until its ask is in the bucket, so a server killed while asking asks again. The carried files travel with their size and checksum in the ask. The training's ask has no fan, number or state.

@@ -11,7 +11,7 @@ import { DatabaseSync } from "node:sqlite";
 import { Queue } from "./queue.mjs";
 import { RateController } from "./rate.mjs";
 import { snapshot } from "./snapshot.mjs";
-import { call, readConfig, startUploader } from "./upload.mjs";
+import { Agreement, call, openReadOnly, readConfig, startUploader } from "./upload.mjs";
 import { startListed } from "./listed.mjs";
 
 const ML = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -30,6 +30,9 @@ const queue = new Queue(db, rate);
 // (~/.config/bandpass/upload.env), and then the crawl runs exactly as before.
 const serverCfg = readConfig();
 const uploader = startUploader(DATA, serverCfg);
+// 022 AC-33: once a day, the ledger beside what the server has read of its own answers.
+const agreement = serverCfg ? new Agreement({ ledger: openReadOnly(path.join(DATA, "upload.db")), status: async () => { const r = await call(serverCfg, "GET", "/crawl/status"); if (r.status !== 200) throw new Error("no status"); return r.body; } }) : null;
+if (agreement) setInterval(() => agreement.tick(), 60_000);
 // 006 slice C: the listed fans' public pages, asked of this queue once a day (ml/crawler/listed.mjs).
 if (serverCfg) startListed({ queue, db, fetchFans: async () => { const r = await call(serverCfg, "GET", "/crawl/fans"); if (r.status !== 200) throw new Error("no list"); return r.body; } });
 let lastPollAt = 0;
@@ -74,7 +77,7 @@ function state() {
     dataset: { responses: count("select count(*) n from responses"), byEndpoint: q("select endpoint, count(*) n from responses group by endpoint order by n desc"), bytes: fs.statSync(path.join(DATA, "crawl.db")).size },
     perMinute, events: rate.events.slice(-15).reverse(),
     policy: { levers: kvGet("policy"), status: kvGet("policy_status") },
-    upload: uploader?.state() ?? null,
+    upload: uploader ? { ...uploader.state(), agrees: agreement?.state() ?? null } : null,
   };
 }
 

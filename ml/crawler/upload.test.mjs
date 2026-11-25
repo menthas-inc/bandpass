@@ -9,8 +9,9 @@ import { deflateSync, inflateSync } from "node:zlib";
 import { DatabaseSync } from "node:sqlite";
 import { Queue } from "./queue.mjs";
 import { RateController } from "./rate.mjs";
-import { drain, forUpload, prepare, Uploader, openLedger, openReadOnly, readConfig, report } from "./upload.mjs";
+import { Agreement, drain, forUpload, ledgerChunk, prepare, Uploader, openLedger, openReadOnly, readConfig, report } from "./upload.mjs";
 import { Archive } from "../../server/archive.mjs";
+import { rollups } from "../../server/seal.mjs";
 import { sha, batchSha } from "../../server/wire.mjs";
 
 const json = (o) => JSON.stringify(o);
@@ -292,4 +293,27 @@ test("while the crawl adds answers the uploader sends them in batches: a rest af
   await u.run({ sleep: async (ms) => { sleeps.push(ms); if (sleeps.length === 1) add(1); else if (sleeps.length === 2) add(9); else u.stop("the test is over"); } });
   assert.deepEqual(s.posts, [[1, 2, 3, 4], [5, 6], [7, 8, 9, 10], [11, 12, 13, 14]]);   // never one request an answer
   assert.deepEqual(sleeps, [300_000, 300_000, 300_000]);
+});
+
+// ---- 022 AC-33: the ledger beside what the server has read of its own ----
+const agreeing = (o = {}) => {
+  const ledger = openLedger(":memory:"); const put = ledger.prepare("insert into uploaded(id, sha, acked_at) values (?,?,1)"); for (let i = 1; i < 3_000; i++) put.run(i, String(i).padStart(64, "0"));
+  const server = { check: { through: 1, rollups: rollups([0, 1].map((c) => ledgerChunk(ledger, c).rollup)) } }; const clock = { now: 5 * 86_400_000 }; let asked = 0;
+  const a = new Agreement({ ledger, status: async () => { asked++; if (o.fails?.()) throw new Error("no"); return server; }, now: () => clock.now });
+  return { a, ledger, server, clock, asked: () => asked };
+};
+
+test("the Mac's ledger and the server's own answers agree, looked at once a day", async () => {
+  const w = agreeing(); assert.equal(w.a.state(), null); await w.a.tick(); assert.deepEqual(w.a.state(), { at: w.clock.now, ok: true, lastId: 1_999 });
+  w.clock.now += 3_600_000; await w.a.tick(); assert.equal(w.asked(), 1); w.clock.now += 86_400_000; await w.a.tick(); assert.equal(w.asked(), 2); assert.equal(w.a.state().at, w.clock.now);
+});
+
+test("a ledger that holds something else is said, and goes on being said until it agrees", async () => {
+  const w = agreeing(); w.ledger.exec("update uploaded set sha = 'x' where id = 1500"); await w.a.tick(); assert.deepEqual(w.a.state(), { at: w.clock.now, ok: false, lastId: 1_999 });
+  w.ledger.prepare("update uploaded set sha = ? where id = 1500").run("1500".padStart(64, "0")); w.clock.now += 3_600_000; await w.a.tick(); assert.equal(w.a.state().ok, true, "not left for a day");
+});
+
+test("a server that does not answer, or has read nothing yet, changes nothing and is asked again in an hour", async () => {
+  let down = true; const w = agreeing({ fails: () => down }); await w.a.tick(); assert.equal(w.a.state(), null); await w.a.tick(); assert.equal(w.asked(), 1); down = false; w.clock.now += 3_600_000; await w.a.tick(); assert.equal(w.a.state().ok, true);
+  const x = agreeing(); x.server.check = null; await x.a.tick(); assert.equal(x.a.state(), null); x.server.check = { through: 1e9, rollups: "z" }; x.clock.now += 3_600_000; await x.a.tick(); assert.equal(x.a.state(), null, "past what the ledger holds");
 });

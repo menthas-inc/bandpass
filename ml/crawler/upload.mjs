@@ -7,11 +7,13 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { createHash } from "node:crypto";
 import { deflateSync } from "node:zlib";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { readBody, trim } from "./queue.mjs";
 import { GUARD, strip } from "../../server/guard.mjs";
+import { CHUNK, rollups } from "../../server/seal.mjs";
 import { sha, batchSha } from "../../server/wire.mjs";
 
 // ---- what leaves ----
@@ -177,6 +179,34 @@ export function startUploader(dataDir, cfg = readConfig()) {
   const u = new Uploader({ db: openReadOnly(path.join(dataDir, "crawl.db")), ledger: openLedger(path.join(dataDir, "upload.db")), post: (rows) => call(cfg, "POST", "/crawl/responses", { rows }) });
   u.run().catch((e) => { u.stop(`the uploader failed: ${String(e?.code ?? e?.name ?? "error")}`); });
   return u;
+}
+
+// ---- the ledger beside what the server has read of its own (spec 022 AC-33) ----
+export const span = (c) => [c * CHUNK, c * CHUNK + CHUNK - 1];
+/** What the ledger records of a chunk, as the server's `Archive.check` would give it. */
+export function ledgerChunk(ledger, c) {
+  const h = createHash("sha256"); let count = 0;
+  for (const r of ledger.prepare("select id, sha from uploaded where id >= ? and id <= ? order by id").iterate(...span(c))) { h.update(`${r.id}:${r.sha}\n`); count++; }
+  return { count, rollup: h.digest("hex") };
+}
+const HOUR = 3_600_000;
+/** Once a day: the server says, as one figure, what it has read of its own answers and found right; the ledger gives the same or it does not. */
+export class Agreement {
+  constructor({ ledger, status, now = Date.now }) { Object.assign(this, { ledger, status, now, seen: null, next: 0, running: false }); }
+  /** `{ at, ok, lastId }`, or null before the first. */
+  state() { return this.seen; }
+  async tick() {
+    if (this.running || this.now() < this.next) return;
+    this.running = true; this.next = this.now() + HOUR;
+    try {
+      const check = (await this.status())?.check; const top = this.ledger.prepare("select coalesce(max(id), -1) id from uploaded").get().id;
+      if (!check || !Number.isSafeInteger(check.through) || span(check.through)[1] > top) return;
+      const rolls = [];
+      for (let c = 0; c <= check.through; c++) { rolls.push(ledgerChunk(this.ledger, c).rollup); if (c % 50 === 49) await new Promise((r) => setImmediate(r)); }
+      this.seen = { at: this.now(), ok: rollups(rolls) === check.rollups, lastId: span(check.through)[1] };
+      if (this.seen.ok) this.next = this.now() + 24 * HOUR;
+    } catch { /* asked again in an hour */ } finally { this.running = false; }
+  }
 }
 
 // ---- the report (AC-6) ----

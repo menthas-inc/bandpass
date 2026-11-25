@@ -7,20 +7,12 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { createHash } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { envFile, openReadOnly, prepare } from "./upload.mjs";
+import { envFile, ledgerChunk, openReadOnly, prepare, span } from "./upload.mjs";
 import { fromEnv } from "../../server/bucket.mjs";
 import { CHUNK, MARK, Stop, chunkName, compareCopy, inBucket, proveLock, putChunk, rollups, writeChunk } from "../../server/seal.mjs";
 
 export const markFile = (dataDir) => path.join(dataDir, "backlog.json");
-const span = (c) => [c * CHUNK, c * CHUNK + CHUNK - 1];
-/** What the ledger records of a chunk, as the server's `Archive.check` would give it. */
-export function ledgerChunk(ledger, c) {
-  const h = createHash("sha256"); let count = 0;
-  for (const r of ledger.prepare("select id, sha from uploaded where id >= ? and id <= ? order by id").iterate(...span(c))) { h.update(`${r.id}:${r.sha}\n`); count++; }
-  return { count, rollup: h.digest("hex") };
-}
 /** Written whole, beside the ledger: what `let-go` asks for before it removes anything. */
 const keepMark = (file, m) => { fs.writeFileSync(`${file}.tmp`, JSON.stringify(m)); fs.renameSync(`${file}.tmp`, file); };
 
