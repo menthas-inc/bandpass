@@ -11,7 +11,7 @@ import parity  # noqa: E402
 from night import PAIR, Night, Refused, from_env, sha  # noqa: E402
 
 # One step through the night's own account of itself, so a training reads on the page as a night does.
-STEP = "R='python ml/dataset/night_report.py'; $R start; trap '$R finish' EXIT; $R run train -- python ml/local/recs.py train"
+STEP = ". ml/service/numerics.sh; R='python ml/dataset/night_report.py'; $R start; trap '$R finish' EXIT; $R run train -- python ml/local/recs.py train"
 
 
 class Train(Night):

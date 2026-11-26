@@ -95,7 +95,7 @@ class Base(unittest.TestCase):
         self.archive, self.work, self.releases = (Folder(self.t / n) for n in ("archive", "work", "releases"))
         self.ctl = self.t / "ctl"; self.ctl.mkdir(); (self.ctl / "step.py").write_text(STEP)
         py = self.ctl / "python"
-        py.write_text(f'#!/bin/sh\ncase "$1" in *night_report.py) exec "{sys.executable}" "$@";; *) exec "{sys.executable}" "{self.ctl}/step.py" "$@";; esac\n'); py.chmod(py.stat().st_mode | stat.S_IEXEC)
+        py.write_text(f'#!/bin/sh\ncase "$1" in -c) echo "AVX512F AVX512_SKX";; *night_report.py) exec "{sys.executable}" "$@";; *) exec "{sys.executable}" "{self.ctl}/step.py" "$@";; esac\n'); py.chmod(py.stat().st_mode | stat.S_IEXEC)
         (self.archive.root / "v1").mkdir()
         for p in chunks().iterdir():
             if p.name != "ask": shutil.copyfile(p, self.archive.root / "v1" / p.name)

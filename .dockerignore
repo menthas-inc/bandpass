@@ -11,6 +11,7 @@ ml/*
 !ml/service/
 ml/service/*
 !ml/service/nightly-server.sh
+!ml/service/numerics.sh
 !ml/research/
 ml/research/*
 !ml/research/lead/

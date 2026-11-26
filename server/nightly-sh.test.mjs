@@ -97,3 +97,14 @@ test("every step computes as on any x86 machine: numpy's AVX-512 paths off and O
   assert.deepEqual(night(t, { arch: "arm64", cpu: "" }).cpus, ["unset unset"], "not x86: nothing pinned");
   assert.deepEqual(night(t, { env: { NPY_DISABLE_CPU_FEATURES: "AVX512_SPR", OPENBLAS_CORETYPE: "Zen" } }).cpus, ["AVX512_SPR Zen"], "a setting given is kept");
 });
+
+test("the server's image carries every file the night sources: the Dockerfile copies it and both ignore files let it through (2026-11-26)", () => {
+  const root = path.join(path.dirname(SCRIPT), "../.."), read = (f) => fs.readFileSync(path.join(root, f), "utf8");
+  const sourced = [...read("ml/service/nightly-server.sh").matchAll(/^\. "\$ROOT\/(\S+)"/gm)].map((m) => m[1]);
+  assert.deepEqual(sourced, ["ml/service/numerics.sh"]);
+  for (const f of sourced) {
+    assert.match(read("server/Dockerfile"), new RegExp(`^COPY ${f} ${f}$`, "m"), "copied into the image");
+    assert.match(read(".dockerignore"), new RegExp(`^!${f}$`, "m"), "let through .dockerignore");
+    assert.match(read(".railwayignore"), new RegExp(`^!/${f}$`, "m"), "let through .railwayignore");
+  }
+});

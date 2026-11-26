@@ -62,5 +62,11 @@ class Train(tn.Base):
         self.assertEqual([env[k] for k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")], ["8"] * 3); self.assertEqual(sorted(k for k in env if k.startswith("BANDPASS")), ["BANDPASS_DATA", "BANDPASS_ML"])
 
 
+    def test_the_training_runs_on_the_nights_numerics_baseline(self):
+        # 2026-11-26: the night pins numpy and OpenBLAS below AVX-512 on x86; the training on Modal's mixed fleet needs the same.
+        (self.ctl / "uname").write_text("#!/bin/sh\necho x86_64\n"); (self.ctl / "uname").chmod(0o755)
+        self.release("v12"); self.put_ask(); self.train(); env = self.ran()[0][2]
+        self.assertEqual((env.get("NPY_DISABLE_CPU_FEATURES"), env.get("OPENBLAS_CORETYPE")), ("AVX512F AVX512_SKX", "Haswell"))
+
 if __name__ == "__main__":
     unittest.main()
