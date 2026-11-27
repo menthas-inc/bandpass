@@ -1,0 +1,124 @@
+"""The inputs' self-check on a hand-built fan: `python ml/research/v2-models/train/test_data.py` (numpy, pandas, torch)."""
+import os, sys
+import numpy as np, pandas as pd
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import data as D  # noqa: E402
+
+H, DAY = 3_600_000, D.DAY
+T0 = 1_000 * DAY
+T = T0 + 100 * DAY
+
+
+def world():
+    rows = [  # fan, album, band, ms from T0
+        (1, 10, 100, 0), (1, 11, 100, H), (1, 12, 200, 10 * DAY), (1, 13, 200, 10 * DAY + 2 * H), (1, 14, 300, 30 * DAY),
+        (1, 15, 300, 101 * DAY),                            # after the cutoff: never an input
+        (2, 12, 200, 5 * DAY), (2, 10, 100, 50 * DAY),
+    ]
+    for f in range(3, 7):                                   # four more buyers each: 10, 12 and 14 reach five before T
+        rows += [(f, 10, 100, f * DAY), (f, 12, 200, f * DAY + 10 * H), (f, 14, 300, f * DAY + 20 * DAY)]
+    rows += [(f, 16, 400, 90 * DAY) for f in range(3, 7)] + [(2, 16, 400, 102 * DAY)]   # 16: four buyers before T, a fifth after
+    return pd.DataFrame([{"fan_id": f, "album": a, "band_id": float(b), "label_id": np.nan, "t": T0 + d} for f, a, b, d in rows])
+
+
+def setup():
+    C = world(); cat = D.Catalog(C, T, genre=pd.Series({10: 7.0, 12: 7.0, 14: 8.0})); fans = D.Fans(C, cat)
+    return C, cat, fans, {a: int(cat.rows([a])[0]) for a in (10, 11, 12, 13, 14, 15, 16)}
+
+
+def test_catalog_as_of_T():
+    _, cat, _, r = setup()
+    assert r[15] == 0 and r[16] > 0                                              # sold only after T: not in the catalogue
+    assert cat.id_of[0] == 0 and cat.band_of[0] == 0                             # row 0 is padding
+    assert [cat.id_of[r[a]] > 0 for a in (10, 11, 12, 13, 14, 16)] == [True, False, True, False, True, False]   # 16's fifth buyer came after T
+    assert cat.count[r[16]] == 4 and cat.count[r[10]] == 6                       # 10: fans 1 to 6, all before T
+    assert cat.sizes == {"id": 3, "band": 4, "label": 0, "genre": 2}
+    assert cat.band_of[r[10]] == cat.band_of[r[11]] != cat.band_of[r[12]] and cat.genre_of[r[11]] == 0   # unknown genre is 0
+    assert cat.ids.tolist() == sorted(r[a] for a in (10, 12, 14))
+
+
+def test_carts():
+    _, _, fans, r = setup()
+    i = int(np.flatnonzero(fans.fans == 1)[0]); item, t, cart, has_id = fans.of(i)
+    assert item.tolist() == [r[a] for a in (10, 11, 12, 13, 14)] and (t < T).all()   # 15 is past the cutoff
+    assert cart.tolist() == [0, 0, 1, 1, 2] and has_id.tolist() == [True, False, True, False, True]
+    j = int(np.flatnonzero(fans.fans == 2)[0])
+    assert fans.of(j)[2].tolist() == [0, 1]                                      # the next fan's carts start again at 0
+
+
+def test_take_is_the_same_fans():
+    _, _, fans, _ = setup()
+    sub = fans.take([4, 0])
+    assert sub.fans.tolist() == [fans.fans[4], fans.fans[0]] and len(sub) == 2
+    for k, i in enumerate((4, 0)):
+        assert all((a == b).all() for a, b in zip(sub.of(k), fans.of(i)))
+
+
+def test_newest_cart_hidden():
+    _, _, fans, r = setup(); i = int(np.flatnonzero(fans.fans == 1)[0])
+    ex = D.example(fans, i, np.random.default_rng(0), hide="newest", context="all")
+    assert ex["pos"] == r[14] and ex["hidden"].tolist() == [r[14]]
+    assert sorted(ex["ctx"].tolist()) == sorted(r[a] for a in (10, 11, 12, 13))
+    assert (ex["age"] >= 14).all()                                               # every context purchase is before the hidden cart
+
+
+def test_random_cart_hidden_never_leaks():
+    _, _, fans, r = setup(); i = int(np.flatnonzero(fans.fans == 1)[0]); rng = np.random.default_rng(1)
+    seen, after = set(), False
+    for _ in range(200):
+        ex = D.example(fans, i, rng, hide="random", context="all")
+        assert not set(ex["ctx"]) & set(ex["hidden"])                            # a cart sibling of the positive is never context
+        assert set(ex["ctx"]) | set(ex["hidden"]) == {r[a] for a in (10, 11, 12, 13, 14)}
+        assert ex["pos"] in (r[10], r[12], r[14]) and ex["pos"] in ex["hidden"]  # only an album with its own id is a positive
+        seen.add(ex["pos"]); after |= bool((ex["age"] <= 12).any())
+    assert seen == {r[10], r[12], r[14]} and after                               # with all other carts as context, some are from after
+
+
+def test_context_before_only():
+    _, _, fans, r = setup(); i = int(np.flatnonzero(fans.fans == 1)[0]); rng = np.random.default_rng(2)
+    seen = set()
+    for _ in range(100):
+        ex = D.example(fans, i, rng, hide="random", context="before")
+        assert (ex["age"] >= 14).all()                                           # nothing from after the hidden cart
+        seen.add(ex["pos"])
+    assert seen == {r[12], r[14]}                                                # the first cart has nothing before it: never hidden
+
+
+def test_truncation_keeps_the_newest():
+    _, _, fans, r = setup(); i = int(np.flatnonzero(fans.fans == 1)[0]); rng = np.random.default_rng(3)
+    lens = set()
+    for _ in range(100):
+        ex = D.example(fans, i, rng, hide="newest", context="all", truncate=1.0)
+        lens.add(len(ex["ctx"]))
+        assert ex["ctx"].tolist() == [r[a] for a in (10, 11, 12, 13)][-len(ex["ctx"]):]   # the purchases nearest the hidden cart survive
+    assert lens == {1, 2, 3, 4}
+    assert len(D.example(fans, i, rng, hide="newest", max_len=2)["ctx"]) == 2
+
+
+def test_nothing_to_hide():
+    C, cat, _, _ = setup()
+    one = D.Fans(pd.DataFrame([{"fan_id": 9, "album": 10, "band_id": 100.0, "label_id": np.nan, "t": T0}]), cat)
+    assert D.example(one, 0, np.random.default_rng(0)) is None                   # a single cart leaves no context
+
+
+def test_serving_and_ages():
+    _, _, fans, r = setup(); i = int(np.flatnonzero(fans.fans == 1)[0])
+    s = D.serving(fans, i, T)
+    assert s["ctx"].tolist() == [r[a] for a in (10, 11, 12, 13, 14)] and (s["age"] >= 14).all()
+    b = D.age_bucket(np.array([-5000, -30, -1, 0, 1, 30, 5000]))
+    assert b.tolist() == sorted(b.tolist()) and b.min() >= 0 and b.max() == 26 and 13 not in b
+    assert D.age_bucket(np.array([0]))[0] == 14 and D.age_bucket(np.array([-1]))[0] == 11
+
+
+def test_collate_pads():
+    _, _, fans, _ = setup(); rng = np.random.default_rng(0)
+    out = D.collate([D.example(fans, i, rng, hide="newest") for i in range(len(fans))] + [None])
+    assert out["ctx"].shape == out["age"].shape and out["ctx"].shape[0] == len(out["pos"]) == out["hidden"].shape[0]
+    assert (out["age"][out["ctx"] == 0] == 0).all()
+
+
+if __name__ == "__main__":
+    for name, fn in sorted(globals().items()):
+        if name.startswith("test_"):
+            fn(); print("ok", name)

@@ -1,29 +1,64 @@
 """Research runs on Modal (round 2, ml/research/v2-models/PLAN.md phase 2). Its own app: `bandpass-jobs` is the night's,
-and a deploy there kills a running night. Nothing here is deployed: every run is `modal run`. From the repo root:
+and a deploy there kills a running night. Nothing here is deployed: every run is `modal run`. From the repo root, with
+A = ml/research/v2-models/train/app.py:
 
-    uvx modal run ml/research/v2-models/train/app.py::check    the research key: reads releases, refused a write and the archive
+    uvx modal run A::check                          the research key: reads releases, refused a write and the archive
+    uvx modal run A::pin                            copy the newest release to the research Volume (the bucket sweeps old ones)
+    uvx modal run A::bench                          the baselines' rows at three cutoffs -> leaderboard.jsonl, LEADERBOARD.md
+    uvx modal run A::overfit                        ten fans learned by heart on a GPU: every recorded signal read back
+    uvx modal run A::experiment --spec <file.json>  a spec's arms x cutoffs x seeds, trained in parallel, then their rows
+    uvx modal run A::runs                           the cards of the runs on the Volume
+    uvx modal serve A                               TensorBoard over every run, at the URL it prints, while it is served
+
+A spec: {"name": "e0", "release": "v14", "cutoffs": ["2026-09-15"], "seeds": [0, 1, 2], "base": {..run.DEFAULTS overrides..},
+"arms": {"mean": {}, "newest": {"hide": "newest"}}}.
 """
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
 import modal
 
 app = modal.App("bandpass-research")
-image = modal.Image.debian_slim(python_version="3.12").pip_install("boto3")
+HERE = Path(__file__).resolve().parent
+ROUND = HERE.parent
+CUTOFFS = "2026-08-15,2026-09-15,2026-10-15"
+VOL = "/vol"
+vol = modal.Volume.from_name("bandpass-research", create_if_missing=True)
 # Object read on the releases' bucket and nothing else (022's impl-spec, the keys' table). Values only ever typed by the owner.
 key = modal.Secret.from_name("bandpass-releases-read", required_keys=["BANDPASS_R2_ENDPOINT", "BANDPASS_RELEASES_ID", "BANDPASS_RELEASES_PASS"])
 RELEASES = "bandpass-releases"
+light = modal.Image.debian_slim(python_version="3.12").pip_install("boto3")
+image = (modal.Image.debian_slim(python_version="3.12")
+         .pip_install("torch", "lightning", "tensorboard", "numpy", "pandas", "pyarrow", "scipy")
+         .env({"BANDPASS_DATA": VOL, "PYTHONUNBUFFERED": "1"})
+         .add_local_dir(ROUND / "bench", "/app/bench", ignore=["__pycache__"])
+         .add_local_dir(HERE, "/app/train", ignore=["__pycache__"])
+         .add_local_file(ROUND.parent.parent / "local" / "recs.py", "/app/local/recs.py"))
+
+
+def paths():
+    sys.path[:0] = ["/app/train", "/app/bench", "/app/local"]
 
 
 def bucket():
-    import os
     import boto3
     return boto3.client("s3", endpoint_url=os.environ["BANDPASS_R2_ENDPOINT"], aws_access_key_id=os.environ["BANDPASS_RELEASES_ID"],
                         aws_secret_access_key=os.environ["BANDPASS_RELEASES_PASS"], region_name="auto")
 
 
-@app.function(image=image, secrets=[key], timeout=120)
+def versions(s3) -> list:
+    found = s3.list_objects_v2(Bucket=RELEASES, Delimiter="/").get("CommonPrefixes", [])
+    return sorted((p["Prefix"].rstrip("/") for p in found if p["Prefix"][1:-1].isdigit()), key=lambda v: int(v[1:]))
+
+
+# ---------- the key, and the pin ----------
+@app.function(image=light, secrets=[key], timeout=120)
 def check() -> dict:
     """What the key can do, proven both ways: the newest release's manifest is read, and a write and another bucket are refused.
     The delete names a key that does not exist, so a key wrongly given write changes nothing."""
-    import json
     from botocore.exceptions import ClientError
     s3 = bucket()
 
@@ -32,14 +67,264 @@ def check() -> dict:
         except ClientError as e: return e.response["Error"]["Code"]
         return None
 
-    found = s3.list_objects_v2(Bucket=RELEASES, Delimiter="/").get("CommonPrefixes", [])
-    versions = sorted((p["Prefix"].rstrip("/") for p in found if p["Prefix"][1:-1].isdigit()), key=lambda v: int(v[1:]))
-    out = {"releases": versions, "write": refused(lambda: s3.delete_object(Bucket=RELEASES, Key="research-key-check-absent")),
+    vs = versions(s3)
+    out = {"releases": vs, "write": refused(lambda: s3.delete_object(Bucket=RELEASES, Key="research-key-check-absent")),
            "archive": refused(lambda: s3.list_objects_v2(Bucket="bandpass-archive", MaxKeys=1))}
-    if versions:
-        m = json.loads(s3.get_object(Bucket=RELEASES, Key=f"{versions[-1]}/manifest.json")["Body"].read())
+    if vs:
+        m = json.loads(s3.get_object(Bucket=RELEASES, Key=f"{vs[-1]}/manifest.json")["Body"].read())
         st = m.get("stats", {})
         out["newest"] = {k: m.get(k) for k in ("version", "built_at", "max_response_id")} | {k: st.get(k) for k in ("fans_with_page", "fan_album_edges", "albums")}
     print(json.dumps(out, indent=1))
-    assert versions and out["write"] and out["archive"], "the key must read releases and be refused a write and the archive"
+    assert vs and out["write"] and out["archive"], "the key must read releases and be refused a write and the archive"
     return out
+
+
+@app.function(image=light, secrets=[key], volumes={VOL: vol}, timeout=3600)
+def pin_release(version: str = "") -> dict:
+    """A release, whole, onto the Volume at dataset/<version>/, every file checked against the manifest's sha256. The
+    bucket keeps the two newest and the Sundays; a round is measured on one release from its first run to its last."""
+    import hashlib
+    s3 = bucket()
+    v = version or versions(s3)[-1]
+    m = json.loads(s3.get_object(Bucket=RELEASES, Key=f"{v}/manifest.json")["Body"].read())
+    root = f"{VOL}/dataset/{v}"; total = 0
+    for name, meta in sorted(m["files"].items()):
+        to = f"{root}/{name}"; os.makedirs(os.path.dirname(to), exist_ok=True)
+        if not (os.path.exists(to) and os.path.getsize(to) == meta["bytes"]):
+            s3.download_file(RELEASES, f"{v}/{name}", to + ".part"); os.replace(to + ".part", to)
+        h = hashlib.sha256()
+        with open(to, "rb") as f:
+            for chunk in iter(lambda: f.read(1 << 22), b""): h.update(chunk)
+        assert h.hexdigest() == meta["sha256"], f"{name}: the copy's sha256 is not the manifest's"
+        total += meta["bytes"]; print("ok", name, meta["bytes"])
+    with open(f"{root}/manifest.json", "w") as f:              # last: a pin with a manifest is whole
+        json.dump(m, f)
+    vol.commit()
+    st = m.get("stats", {})
+    return {"version": v, "built_at": m.get("built_at"), "files": len(m["files"]), "bytes": total, **{k: st.get(k) for k in ("fans_with_page", "fan_album_edges", "albums")}}
+
+
+# ---------- the benchmark: cases, today's sources and the baselines' rows, as of each cutoff ----------
+def release(rel: str):
+    """The pinned release as the nightly reads it, plus each album's first sale and genre and each fan's last read."""
+    paths()
+    import pandas as pd, recs
+    assert os.path.exists(f"{VOL}/dataset/{rel}/manifest.json"), f"{rel} is not pinned: run pin first"
+    C, _, person, _ = recs.load(rel)
+    A = pd.read_parquet(f"{VOL}/dataset/{rel}/tables/albums.parquet", columns=["ent_type", "ent_id", "first_purchase", "genre_id"])
+    A = A.sort_values("ent_type").drop_duplicates("ent_id").set_index("ent_id")     # a track id that collides with an album's: the album wins (recs.cases)
+    first = pd.Series(recs.ms(A.first_purchase), index=A.index)
+    return C, person, first, A.genre_id, recs.last_read(rel).to_dict()
+
+
+@app.function(image=image, volumes={VOL: vol}, cpu=8, memory=(32_768, 98_304), timeout=5 * 3600)
+def baselines(rel: str, cutoffs: list, n: int = 3000) -> list:
+    """For each cutoff: the cases, today's sources, and what a training run needs (the catalogue, the fans' carts), all
+    as of it, kept on the Volume; then the baselines' rows over the cutoffs together."""
+    paths()
+    import pickle
+    import numpy as np, pandas as pd
+    import bench as B, data as D, recs
+    C, person, first, genre, seen = release(rel)
+    os.makedirs(f"{VOL}/bench/{rel}", exist_ok=True)
+    kept = []
+    for day in cutoffs:
+        T = int(pd.Timestamp(day, tz="UTC").timestamp() * 1000)
+        cs = B.cases(C, T, B.pick(C, T, seen, n, person=person), first)
+        recs.log(f"T {day}: {len(cs.fans)} fans, {len(cs.targets)} targets")
+        src = B.sources(recs.Graph(C, T), C, cs, first, log=recs.log)
+        base, ctl = B.today(src)
+        cat = D.Catalog(C, T, genre=genre)
+        fans = pd.Series(C.fan_id[C.t < T].unique())
+        tr = D.Fans(C, cat, fans=fans[[B.bucket(f) == "train" for f in fans]])
+        with open(f"{VOL}/bench/{rel}/{day}.pkl", "wb") as f:
+            pickle.dump({"cases": cs, "sources": src, "base": base, "controls": ctl, "cat": cat, "train": tr, "val_fans": D.Fans(C, cat, fans=cs.fans)}, f)
+        vol.commit()
+        recs.log(f"T {day}: kept. catalogue {cat.sizes}, {len(tr)} training fans")
+        kept.append((cs, src, base, ctl))
+    rows = [B.row(k, [(cs, src[k]) for cs, src, _, _ in kept]) for k in ("pop30", "own_band", "walk", "ease", "blend")]
+    rows.append(B.row("today: walk 300 + EASE 300 + new releases", [(cs, base) for cs, _, base, _ in kept], ks=(None,)))
+    for c in ("walk_next", "ease_next"):
+        rows.append(B.row(f"today + {c} 300", [(cs, B.union(base, ctl[c])) for cs, _, base, ctl in kept], ks=(None,)))
+    return [{**r, "release": rel} for r in rows]
+
+
+# ---------- training ----------
+# At most four runs at once: parallel runs cost the same GPU time, but they spend the budget before the first curve is read.
+@app.function(image=image, volumes={VOL: vol}, gpu="T4", cpu=8, memory=(16_384, 65_536), timeout=6 * 3600, max_containers=4)
+def train(job: dict) -> dict:
+    """One run: job = {"name", "arm", "release", "cutoff", "seed", "commit", "config": {...}, "overfit": n fans or 0}."""
+    paths()
+    import pickle
+    import run as R
+    with open(f"{VOL}/bench/{job['release']}/{job['cutoff']}.pkl", "rb") as f:
+        p = pickle.load(f)
+    over = int(job.get("overfit") or 0)
+    tr = p["train"].take(range(over)) if over else p["train"]
+    val = {"overfit": True} if over else {"cases": p["cases"], "fans": p["val_fans"], "base": p["base"], "controls": p["controls"]}
+    run_dir = f"{VOL}/runs/{job['name']}/{job['arm']}-T{job['cutoff']}-s{job['seed']}"
+    card = R.fit({**job["config"], "name": job["name"], "seed": job["seed"]}, p["cat"], tr, val, run_dir,
+                 card={k: job[k] for k in ("name", "arm", "release", "commit")})
+    vol.commit()
+    return card
+
+
+@app.function(image=image, volumes={VOL: vol}, cpu=4, memory=(8_192, 32_768), timeout=3600)
+def summarize(name: str) -> dict:
+    """An experiment's rows: per arm and seed, the lists of its cutoffs scored together, with what they add at equal budget;
+    and per arm the spread over seeds, which is the noise a difference has to clear."""
+    paths()
+    import glob, pickle
+    import numpy as np
+    import bench as B
+    vol.reload()
+    runs = {}
+    for card in glob.glob(f"{VOL}/runs/{name}/*/card.json"):
+        c = json.load(open(card)); d = os.path.dirname(card)
+        if os.path.exists(f"{d}/ranked.pkl"):
+            runs.setdefault((c["arm"], c["config"]["seed"]), {})[c["cutoff"]] = (c, pickle.load(open(f"{d}/ranked.pkl", "rb")))
+    bench = {}
+    rows = []
+    for (arm, seed), by_day in sorted(runs.items()):
+        per = []
+        for day, (c, ranked) in sorted(by_day.items()):
+            if (c["release"], day) not in bench:
+                bench[(c["release"], day)] = pickle.load(open(f"{VOL}/bench/{c['release']}/{day}.pkl", "rb"))
+            p = bench[(c["release"], day)]
+            per.append((p["cases"], p["base"], ranked, p["controls"]))
+        r = B.row(f"{name}/{arm}", [(cs, ranked) for cs, _, ranked, _ in per])
+        r |= {"seed": seed, "release": c["release"], "commit": c["commit"], "adds": {s: B.adds(per, stratum=s) for s in ("all", "new_band", "old_new_band")},
+              "minutes": round(sum(c["minutes"] for c, _ in by_day.values()), 1), "steps": [c["steps"] for c, _ in by_day.values()]}
+        rows.append(r)
+    spread = {}
+    for arm in sorted({a for a, _ in runs}):
+        mine = [r for r in rows if r["name"] == f"{name}/{arm}"]
+        for label, get in (("recall@300", lambda r: r["metrics"]["all"]["recall@300"][0]), ("adds@300", lambda r: r["adds"]["all"]["adds"][0])):
+            v = np.array([get(r) for r in mine], float)
+            spread.setdefault(arm, {})[label] = {"mean": round(float(v.mean()), 3), "sd": round(float(v.std(ddof=1)), 3) if len(v) > 1 else None, "seeds": len(v)}
+    return {"rows": rows, "spread": spread}
+
+
+@app.function(image=image, volumes={VOL: vol}, timeout=600)
+def cards(name: str = "") -> list:
+    import glob
+    vol.reload()
+    return [json.load(open(c)) | {"dir": os.path.dirname(c)} for c in sorted(glob.glob(f"{VOL}/runs/{name or '*'}/*/card.json"))]
+
+
+@app.function(image=image, volumes={VOL: vol}, timeout=600)
+def read_run(run_dir: str, tail: int = 0) -> dict:
+    """A run's files as text, for reading a run from the laptop: the card and the metrics table."""
+    import glob
+    vol.reload()
+    csv = open(f"{run_dir}/csv/metrics.csv").read()
+    return {"card": json.load(open(f"{run_dir}/card.json")), "metrics_csv": csv if not tail else "\n".join(csv.splitlines()[:1] + csv.splitlines()[-tail:]),
+            "files": sorted(os.path.relpath(p, run_dir) for p in glob.glob(f"{run_dir}/**", recursive=True) if os.path.isfile(p))}
+
+
+# ---------- TensorBoard over the Volume (`modal serve`: up while it is served, at a public URL) ----------
+@app.function(image=image, volumes={VOL: vol}, max_containers=1, scaledown_window=300)
+@modal.concurrent(max_inputs=100)
+@modal.wsgi_app()
+def tensorboard():
+    import tensorboard
+    board = tensorboard.program.TensorBoard()
+    board.configure(logdir=f"{VOL}/runs")
+    data_provider, deprecated_multiplexer = board._make_data_provider()
+    inner = tensorboard.backend.application.TensorBoardWSGIApp(board.flags, board.plugin_loader, data_provider, board.assets_zip_provider, deprecated_multiplexer)
+
+    def fresh(environ, start_response):                       # a run written since the container started is on the Volume, not yet in this view of it
+        if environ.get("PATH_INFO", "").endswith(("/runs", "/environment")):
+            try: vol.reload()
+            except Exception: pass
+        return inner(environ, start_response)
+    return fresh
+
+
+# ---------- from the laptop ----------
+def commit() -> str:
+    rev = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, cwd=HERE).stdout.strip()
+    dirty = subprocess.run(["git", "status", "--porcelain", "--", str(ROUND)], capture_output=True, text=True, cwd=HERE).stdout.strip()
+    return rev + ("+dirty" if dirty else "")
+
+
+def board(rows: list):
+    """Appends rows to leaderboard.jsonl and draws LEADERBOARD.md from the whole file (newest row of a name and seed wins)."""
+    import datetime
+    path = ROUND / "leaderboard.jsonl"
+    when = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M")
+    with open(path, "a") as f:
+        for r in rows:
+            f.write(json.dumps({"when": when, **r}) + "\n")
+    last = {}
+    for line in open(path):
+        r = json.loads(line); last[(r["name"], r.get("seed"))] = r
+    ci = lambda v: "" if v is None or v[0] != v[0] else f"{v[0]:.2f} [{v[1]:.2f}, {v[2]:.2f}]"
+    cell = lambda r, s, k: ci(r["metrics"].get(s, {}).get(k))
+    out = ["# Leaderboard (round 2)", "",
+           "Forward in time, validation fans (the select half), recall in points with 95% fan-bootstrap intervals. Drawn by",
+           "`train/app.py` from `leaderboard.jsonl`; do not edit by hand. `any`: a set scored by membership, not a ranked list.", "",
+           "| Model | Seed | Release | Cutoffs | Fans | R@100 | R@300 | R@300 new band | R@300 old, new band | Adds @300 (against) | When |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+    for (name, seed), r in last.items():
+        k = "recall@300" if "recall@300" in r["metrics"]["all"] else "recall@any"
+        adds = f"{ci(r['adds']['all']['adds'])} ({r['adds']['all']['against']})" if r.get("adds") else ""
+        out.append(f"| {name} | {'' if seed is None else seed} | {r.get('release', '')} | {len(r['cutoffs'])} | {r['fans']} | {cell(r, 'all', 'recall@100')} | "
+                   f"{cell(r, 'all', k)}{' (any)' if k.endswith('any') else ''} | {cell(r, 'new_band', k)} | {cell(r, 'old_new_band', k)} | {adds} | {r['when']} |")
+    (ROUND / "LEADERBOARD.md").write_text("\n".join(out) + "\n")
+    print("\n".join(out[5:]))
+
+
+@app.local_entrypoint()
+def pin(version: str = ""):
+    print(json.dumps(pin_release.remote(version), indent=1))
+
+
+@app.local_entrypoint()
+def bench(release: str = "", cutoffs: str = CUTOFFS, n: int = 3000, write: bool = True):
+    """`--no-write`: a smoke run, printed and not put on the leaderboard."""
+    rel = release or pinned()
+    rows = baselines.remote(rel, cutoffs.split(","), n)
+    if write: board(rows)
+    else:
+        for r in rows: print(r["name"], r["fans"], "fans", r["targets"], "targets", {s: v for s, v in r["metrics"].items() if s in ("all", "new_band", "old_new_band", "young")})
+
+
+def pinned() -> str:
+    """The newest release on the Volume."""
+    names = [e.path.rstrip("/").split("/")[-1] for e in vol.listdir("/dataset")]
+    vs = sorted((v for v in names if v[1:].isdigit()), key=lambda v: int(v[1:]))
+    assert vs, "nothing is pinned: run pin first"
+    return vs[-1]
+
+
+@app.local_entrypoint()
+def overfit(release: str = "", cutoff: str = "2026-09-15", fans: int = 10, epochs: int = 300):
+    """Ten fans learned by heart: the whole path on a GPU, and every recorded signal read back from the Volume."""
+    rel = release or pinned()
+    job = {"name": "overfit", "arm": f"fans{fans}", "release": rel, "cutoff": cutoff, "seed": 0, "commit": commit(), "overfit": fans,
+           "config": {"epochs": epochs, "batch": 64, "uniform": 4096, "lr": 0.01, "warmup": 10, "log_every": 5, "hist_every": 50, "workers": 0}}
+    card = train.remote(job)
+    print(json.dumps({k: card[k] for k in ("device", "minutes", "steps", "parameters", "sizes", "best", "last")}, indent=1))
+    back = read_run.remote(f"{VOL}/runs/overfit/fans{fans}-T{cutoff}-s0", tail=3)
+    print("files:", back["files"]); print(back["metrics_csv"][:3000])
+
+
+@app.local_entrypoint()
+def experiment(spec: str):
+    """A spec's arms x cutoffs x seeds in parallel, then their rows onto the leaderboard and <spec folder>/out/summary.json."""
+    s = json.load(open(spec)); rev = commit()
+    jobs = [{"name": s["name"], "arm": arm, "release": s["release"], "cutoff": day, "seed": seed, "commit": rev, "config": {**s.get("base", {}), **over}}
+            for arm, over in s["arms"].items() for day in s["cutoffs"] for seed in s["seeds"]]
+    print(f"{len(jobs)} runs: {len(s['arms'])} arms x {len(s['cutoffs'])} cutoffs x {len(s['seeds'])} seeds, at {rev}")
+    for card in train.map(jobs, order_outputs=False, return_exceptions=True):
+        print(card if isinstance(card, Exception) else f"done {card['arm']} T{card['cutoff']} s{card['config']['seed']}: {card['best']} in {card['minutes']} min, {card['steps']} steps, early stop {card['stopped_early']}")
+    out = summarize.remote(s["name"])
+    to = Path(spec).resolve().parent / "out"; to.mkdir(exist_ok=True)
+    (to / "summary.json").write_text(json.dumps(out, indent=1))
+    board(out["rows"]); print(json.dumps(out["spread"], indent=1))
+
+
+@app.local_entrypoint()
+def runs(name: str = ""):
+    for c in cards.remote(name):
+        print(c["dir"], c["device"], f"{c['minutes']} min", c["steps"], "steps", c["best"], "early stop" if c["stopped_early"] else "")

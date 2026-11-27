@@ -1,0 +1,77 @@
+"""A run's self-check: two tiny runs on CPU, and every recorded signal read back from the run folder.
+`python ml/research/v2-models/train/test_run.py` (torch, lightning, tensorboard, numpy, pandas, scipy)."""
+import glob, json, os, sys, tempfile, warnings
+import numpy as np, pandas as pd
+
+warnings.filterwarnings("ignore")
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [HERE, os.path.join(HERE, "..", "bench")]
+import bench as B, data as D, run as R  # noqa: E402
+
+DAY = D.DAY
+T = 2_000 * DAY
+
+
+def world(seed=0):
+    """Two scenes of 15 albums each; a fan buys inside one scene, a cart a week, before and after T."""
+    rng = np.random.default_rng(seed); rows = []
+    for f in range(1, 61):
+        scene = f % 2
+        for w in range(8):
+            for a in rng.choice(15, 2, replace=False):
+                band = scene * 10 + a % 3 if a < 10 else 1000 + scene * 15 + a      # albums 10 to 14 are each their own band: new-band targets
+                rows.append((f, 100 + scene * 15 + a, band, T + (w - 6) * 7 * DAY + rng.integers(0, 3_600_000)))
+    C = pd.DataFrame([{"fan_id": f, "album": a, "band_id": float(b), "label_id": np.nan, "t": t} for f, a, b, t in rows])
+    return C.sort_values("t").drop_duplicates(["fan_id", "album"])
+
+
+def read(run_dir):
+    m = pd.read_csv(os.path.join(run_dir, "csv", "metrics.csv"))
+    return m, json.load(open(os.path.join(run_dir, "card.json")))
+
+
+def test_overfit_run_records_everything():
+    C = world(); cat = D.Catalog(C, T); fans = D.Fans(C, cat, fans=range(1, 11))
+    with tempfile.TemporaryDirectory() as d:
+        card = R.fit({"epochs": 150, "batch": 16, "uniform": 16, "lr": 0.03, "warmup": 5, "dim": 16, "log_every": 5, "hist_every": 50, "workers": 0, "name": "overfit"},
+                     cat, fans, {"overfit": True}, d, card={"commit": "test"}, accelerator="cpu")
+        m, read_card = read(d)
+        last = m.ffill().iloc[-1]
+        assert last["val/hidden_first"] == 1.0 and last[R.MONITOR] == 1.0, last[["val/hidden_first", R.MONITOR]]   # ten fans, learned by heart
+        assert m["train/loss"].dropna().iloc[-1] < 0.1 < m["train/loss"].dropna().iloc[0]
+        for col in ("train/loss", "train/temperature", "train/positive_first", "train/owned_negatives", "lr-AdamW", "grad/emb_id", "weight/emb_id",
+                    "update/emb_id", "grad/emb_band", "grad/age", "val/masked_loss", "health/item_effective_rank", "health/item_norm_by_popularity"):
+            assert col in m and m[col].notna().any(), col
+        assert m["update/emb_id"].dropna().gt(0).all() and m["grad/emb_id"].dropna().gt(0).all()
+        assert glob.glob(os.path.join(d, "tb", "events.out.tfevents.*")) and os.path.exists(os.path.join(d, "ckpt", "last.ckpt"))
+        assert read_card == card and card["commit"] == "test" and card["config"]["name"] == "overfit" and card["cutoff"] == str(np.datetime64(T, "ms"))[:10]
+        assert card["stopped_early"] is False and card["epochs_run"] == 150 and card["sizes"]["id"] == 30
+
+
+def test_forward_run_scores_on_the_benchmark_and_stops_early():
+    C = world(); cat = D.Catalog(C, T)
+    val_fans = [f for f in range(1, 61) if f % 3 == 0]
+    cs = B.cases(C, T, val_fans)
+    train = D.Fans(C, cat, fans=[f for f in range(1, 61) if f % 3])
+    val = {"cases": cs, "fans": D.Fans(C, cat, fans=cs.fans), "base": {int(f): np.array([], int) for f in cs.fans},
+           "controls": {"none": {int(f): np.array([], int) for f in cs.fans}}}
+    with tempfile.TemporaryDirectory() as d:
+        card = R.fit({"epochs": 40, "batch": 16, "uniform": 8, "lr": 0.02, "warmup": 5, "dim": 16, "log_every": 2, "hist_every": 20, "workers": 0, "patience": 3,
+                      "k": 2, "depth": 1, "heads": 2, "val_every": 1.0}, cat, train, val, d, accelerator="cpu")
+        m, _ = read(d)
+        for col in (R.MONITOR, "val/recall100", "val/recall300_new_band", "val/adds300", "health/vector_cosine", "health/vector_share_max", "grad/layer_0", "grad/queries"):
+            assert col in m and m[col].notna().any(), col
+        assert m[R.MONITOR].max() == 100.0            # 30 albums: any top 300 holds every target, so the forward metric is at its ceiling
+        assert m["val/recall100"].max() == 100.0 and card["stopped_early"] is True and card["epochs_run"] < 40
+        assert m["val/adds300"].dropna().iloc[-1] == 100.0     # against an empty base and an empty control, all of it is added
+        import pickle
+        ranked = pickle.load(open(os.path.join(d, "ranked.pkl"), "rb"))                 # the best checkpoint's lists, as the leaderboard will read them
+        assert set(ranked) == set(cs.fans.tolist()) and card["row"]["recall@300"][0] == 100.0
+        own = {f: set(cs.hist[f][0].tolist()) for f in ranked}
+        assert all(not own[f] & set(r.tolist()) for f, r in ranked.items())             # nothing a fan holds is in their list
+
+
+if __name__ == "__main__":
+    for name, fn in sorted(globals().items()):
+        if name.startswith("test_"):
+            fn(); print("ok", name)

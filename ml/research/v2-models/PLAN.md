@@ -39,8 +39,8 @@ a test window nobody tuned on. "Better than the walk" is not a result any more.
 ### The benchmark (`bench/`)
 
 1. **Fixed for the round:** a pinned release; forward in time at three cutoffs; the same validation fans for every
-   model; fan-bootstrap intervals. One function: scores in, a leaderboard row out. The metric code is round 1's
-   `ml/lib/evalkit.py`, which has its own self-check.
+   model; fan-bootstrap intervals. One function: lists in, a leaderboard row out (`bench/bench.py`, with its own
+   self-check; round 1's `ml/lib/evalkit.py` is bound to round 1's export format and was not reused).
 2. **Nothing after the cutoff, anywhere** (review R1, I1, I2). A model scored at a cutoff is **trained** on
    purchases dated before it, for all fans: one training per cutoff. Its derived inputs too: the graph, the scene
    tree, the 5+ line, the vocabularies, the popularity counts of the loss. As a ranker feature the candidate model
@@ -75,7 +75,7 @@ Ready libraries for everything that is not our idea, so a bug is in our inputs a
 | Learned semantic ids, if the k-means codes earn a follow-up | GRID (Snap's open framework: RQ-VAE, RVQ, residual k-means) | Only its tokenizer; to be read before it is depended on |
 | Scene path | `ml/research/lead/scenes/scenes.py asof` | Already runs in the night |
 | Library baselines | `implicit` | The cross-check above |
-| Metrics | `ml/lib/evalkit.py` | Same numbers as every past result |
+| Today's sources (walk, EASE, new releases) | `ml/local/recs.py` `Graph` | The night's own code, as of each cutoff |
 | Sweeps | Modal `.map()` over configurations, one container each | Seeds and arms in parallel |
 
 The only model code we write: the item tower's sum, the pooling into K vectors, the masking of carts, and the loss
@@ -89,9 +89,10 @@ overfitting ten fans to zero loss.
 
 ### What every run records (so a run can be read, not only scored)
 
-Written as JSON lines on the run's Volume folder, which the agent reads, and as TensorBoard logs beside them
-(Lightning's `TensorBoardLogger`; histograms of gradients and weights per parameter group), which the person opens
-through a Modal web endpoint. Nothing goes to an outside service (D6).
+Written as a CSV in the run's Volume folder (Lightning's `CSVLogger`), which the agent reads, and as TensorBoard
+logs beside it (`TensorBoardLogger`; histograms of gradients and weights per parameter group), which the person
+opens with `uvx modal serve ml/research/v2-models/train/app.py`. Nothing goes to an outside service (D6). The
+TensorBoard URL is public while the app is served or a run is in flight: it shows curves and run names, no fan ids.
 
 - **Every N steps:** training loss; learning rate; temperature; gradient norm and update-to-weight ratio per
   parameter group (album ids, semantic ids, side features, each tower layer, the K queries); share of the batch's
