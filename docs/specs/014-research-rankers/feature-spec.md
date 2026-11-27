@@ -1,5 +1,7 @@
 # 014 What the research recommends, feature spec
 
+> **Superseded in part by 023 (2026-11-27).** The fused Albums order, New to me's own walk list and the coin per page (AC-2, AC-6 to AC-9) are gone with the Albums source: the tab is one list, For you, from the Bandpass server, New to me a filter on it, no random slot (`docs/specs/023-for-you/`). Still in force: the Build and impression logs (AC-1, AC-3 to AC-5, a Build's slots now empty) and the lead track (AC-10).
+
 Status: planned 2026-10-19 from the offline research's final report (`ml/research/FINAL.md`, in the main checkout, not in git): its hypotheses 1 and 2 and its table "Online tests the extension could ship". Product-level; the how is in `impl-spec.md`. Builds on 012 (the learned Albums model, fixed in 9baee32 as "012.2") and 012's per-source metrics.
 
 ## Why

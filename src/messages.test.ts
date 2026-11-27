@@ -44,26 +44,24 @@ describe("009 recommendations messages", () => {
     expect(OFFSCREEN_REASONS).toEqual(["AUDIO_PLAYBACK", "WORKERS"]);
     expect(FeedToWorker.safeParse({ type: "graphWrite", fans: [{ fanId: 1, slug: "f", fetchedAt: 1, items: [{ key: "a1", month: 202609 }], shared: 0, source: "buyers" }] }).success).toBe(true);
     expect(FeedToWorker.safeParse({ type: "graphWrite", fans: Array.from({ length: 51 }, (_, i) => ({ fanId: i, slug: "f", fetchedAt: 1, items: [], shared: 0, source: "buyers" })) }).success).toBe(false);
-    expect(FeedToWorker.safeParse({ type: "generate", fanId: 9, settings: { what: "albums", taste: 1, seed: "30d" } }).success).toBe(true);
-    expect(GenerateSettingsSchema.safeParse({ what: "albums", taste: 3, seed: "all" }).success).toBe(false);
+    expect(FeedToWorker.safeParse({ type: "generate", fanId: 9, settings: { what: "local" } }).success).toBe(true);
+    // 023: one list, the server's. The sources built in the browser are refused, with or without their old knobs.
+    for (const what of ["albums", "labels", "fans", "both"]) { expect(GenerateSettingsSchema.safeParse({ what }).success).toBe(false); expect(FeedToWorker.safeParse({ type: "generate", fanId: 9, settings: { what, taste: 1, seed: "all" } }).success).toBe(false); }
+    expect(GenerateSettingsSchema.safeParse({ what: "local", taste: 1, seed: "all" }).data).toEqual({ what: "local" });
+    expect(WorkerToOffscreen.safeParse({ type: "model", command: "generate" }).success).toBe(false);
     expect(WorkerToOffscreen.safeParse({ type: "model", command: "cancel" }).success).toBe(true);
-    expect(OffscreenToWorker.safeParse({ type: "modelProgress", done: 1, of: 2 }).success).toBe(true);
-    expect(OffscreenToWorker.safeParse({ type: "modelResult", result: { releases: [], fans: [], score: null, graph: { fans: 0, items: 0 } } }).success).toBe(true);
+    // 023: the model builds no list, so its progress and result messages are gone; the Like walk's answer stays.
+    for (const type of ["modelProgress", "modelResult"]) expect(OffscreenToWorker.safeParse({ type, done: 1, of: 2, result: { releases: [], fans: [], graph: { fans: 0, items: 0 } } }).success).toBe(false);
+    expect(OffscreenToWorker.safeParse({ type: "likeResult", releases: [], graph: { fans: 0, items: 0 } }).success).toBe(true);
   });
-  it("012: three separate sources, no Both; a hundred items per fan row, exploration fans, the item's album, label and genre, follow ids; the learned model's score", async () => {
-    const { FeedToWorker, GenerateSettingsSchema, OffscreenToWorker, SnapshotSchema } = await import("./messages");
-    for (const what of ["albums", "labels", "fans"]) expect(GenerateSettingsSchema.safeParse({ what, taste: 1, seed: "all" }).success).toBe(true);
-    for (const what of ["both", "releases"]) expect(GenerateSettingsSchema.safeParse({ what, taste: 1, seed: "all" }).success).toBe(false);
+  it("012: a hundred items per fan row, exploration fans, the item's album, label and genre, follow ids", async () => {
+    const { FeedToWorker, SnapshotSchema } = await import("./messages");
     const row = (n: number) => ({ fanId: 1, fetchedAt: 1, items: Array.from({ length: n }, (_, i) => ({ key: `a${i}`, month: 202609 })), shared: 0, source: "explore" });
     expect(FeedToWorker.safeParse({ type: "graphWrite", fans: [row(100)] }).success).toBe(true);
     expect(FeedToWorker.safeParse({ type: "graphWrite", fans: [row(101)] }).success).toBe(false);
     expect(FeedToWorker.safeParse({ type: "graphWrite", items: [{ key: "t1", type: "t", id: 1, bandId: 2, artId: 3, title: "x", artist: "y", supporters: 4, seenAt: 1, albumId: 9, labelId: 8, labelName: "L", genreId: 10 }] }).success).toBe(true);
     expect(FeedToWorker.safeParse({ type: "graphWrite", follows: [{ fanId: 1, ids: Array.from({ length: 100 }, (_, i) => i), fetchedAt: 1 }] }).success).toBe(true);
     expect(FeedToWorker.safeParse({ type: "graphWrite", follows: [{ fanId: 1, ids: Array.from({ length: 101 }, (_, i) => i), fetchedAt: 1 }] }).success).toBe(false);
-    const metric = { cases: 600, recall20: 0.18, recall100: 0.4, ndcg20: 0.1, se20: 0.01, reached: 0.7 };
-    const score = { model: "albums", test: metric, close: metric, person: null, train: 1500, weights: [{ name: "walk", w: 0.9 }] };
-    expect(OffscreenToWorker.safeParse({ type: "modelResult", result: { releases: [], fans: [], score, graph: { fans: 0, items: 0 } } }).success).toBe(true);
-    expect(OffscreenToWorker.safeParse({ type: "modelResult", result: { releases: [], fans: [], score: { heldOut: 4, recovered: 0, k: 100 }, graph: { fans: 0, items: 0 } } }).success).toBe(false);
     const snap = { fanId: 1, owned: [], purchasedAt: {}, wished: [], followed: [], negatives: { items: [], fans: [] }, buyers: {}, fans: [], items: { t1: { key: "t1", type: "t", id: 1, bandId: 2, artId: 3, supporters: 4, albumId: 9, labelId: 8, genreId: 10 } }, follows: { 5: [6, 7] } };
     expect(SnapshotSchema.safeParse(snap).success).toBe(true);
   });

@@ -15,7 +15,8 @@ export const originLabel = (origin: string): string => {
   if (origin === "feed") return "Bandcamp feed";
   if (origin === "other") return "Elsewhere";
   const [what, version] = origin.split("@");
-  const name = what === "newtome" ? "New to me" : `${what![0]!.toUpperCase()}${what!.slice(1)}`;
+  // 023: `local` is For you, the server's list; the retired lists keep their names until their rows age out.
+  const name = what === "newtome" ? "New to me" : what === "local" ? "For you" : `${what![0]!.toUpperCase()}${what!.slice(1)}`;
   return `${name}${version ? ` ${version}` : ""}`;
 };
 

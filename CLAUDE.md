@@ -65,13 +65,14 @@ Short list. Add to it when something costs real time.
 ## Where things live
 
 - Product and technical specs: `docs/specs/NNN-feature-slug/` (feature-spec, impl-spec, tasks)
+- ML research log: `ml/research/` (`README.md` the routine, `FINDINGS.md` what we know, one folder a round). Read `FINDINGS.md` and the round's `QUEUE.md` before any ML work.
 - Usability scenarios and the friction log: `docs/usability/`
 - Enforced principles, the gate: `docs/constitution/principles.md`
 - Stack, architecture, decisions: `docs/tech/`
 - Host page ground truth: `research/`
 - **The research dataset is irreplaceable: never delete, move, overwrite or clean it, and ask the person before any command that could.** `ml/data` is a symlink to `~/bandpass-research-data` (`crawl.db`, exports, snapshots: weeks of rate-limited crawling). A `git clean -x` here removes only the symlink; recreate it with `ln -s ~/bandpass-research-data ml/data`.
 - Design: `design/` and the design decision log `design/decisions.md`
-- Workflows: `/plan-feature`, `/implement`, `/tweak`, `/review`, `/usability-test`, `/capture-page`
+- Workflows: `/plan-feature`, `/implement`, `/tweak`, `/review`, `/usability-test`, `/capture-page`, `/research`
 - Reviewer personas: `.claude/agents/`
 - Mechanical gates: `.claude/hooks/` (secrets, pre-commit tests and lint, extension guard)
 
@@ -104,6 +105,8 @@ Short list. Add to it when something costs real time.
 - **Subagents:** use them for research or for a well-fenced module with a written contract; for ordinary work, do it yourself. The person finds the overhead slower than the work.
 
 ## Status
+
+Built 2026-11-27, development build only (the store build has no server): spec 023 (`docs/specs/023-for-you/`): the feed's recommendations tab is one list, **For you**, the server's nightly one, drawn only while the browser is connected; Albums, Labels and Fans, What, Taste and Seed and the learning in the browser are removed in every build; New to me filters the list; plays keep `local@1`. The graph, the collection pass and Like this stay. Open: the live pass, the person cards' dead code (C1), New to me from the night after 022 B13 and C7 (N1), whether the production build may reach the server (P1). Where the paragraphs below speak of Albums, Labels, Fans, Local or the model's score in the popup, 023 has replaced them.
 
 In shadow since 2026-11-25: spec 022 (`docs/specs/022-jobs-off-the-server/`), the night and the training as jobs on Modal reading the archive's copy in Cloudflare R2, at parity with the server's own night. Live: the copy in `bandpass-archive` (one file a thousand answers, a 90-day lock on `v1/`; the backlog copied from the Mac, the server sealing each new file a minute after it is whole); the standing check (`server/scrub.mjs`: every file read back once written and again within 30 days, the Mac's ledger against the server's figure daily, both pages say what is wrong); `BANDPASS_JOBS=shadow` (the server asks at 08:50 UTC, both nights run from the same ask at 09:00, the server takes what the job made into `taken/` and compares, serving nothing from it; `recs`, `scenes`, `like` on the volume are links to `*.own`). Modal (`ml/jobs/app.py`): the CLI is signed in on the Mac for 90 days, secrets `bandpass-archive-read` and `bandpass-work`, a $30 usage limit (the Starter credit with a card). Keys: the server's R2 key is in Railway; the Mac's own expires 2026-12-02; their values sit in the repo's git-ignored `.env`, read by name only. Open: seven equal shadow nights (B13), then `serve` (C7, the person's call), the restore drill (A10), the research key (C5), slice D. The Chrome gate (`~/.claude/hooks/browser-gate.py`) refuses the person's Chrome without their word.
 

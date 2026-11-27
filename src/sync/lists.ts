@@ -22,9 +22,11 @@ export type Liked = { ok: true; data: LikeAnswer } | { ok: false; why: LikeWhy }
 const LIKE_STATUS: Record<number, LikeWhy> = { 401: "not-connected", 404: "no-data", 409: "busy", 429: "too-many" };
 
 export type ListKind = "recs" | "scenes";
-export type Listed = { ok: true; data: unknown; /** The server did not answer: this is the copy kept from before. */ fromCache: boolean } | { ok: false; why: "none" | "unreachable" };
+export type Listed = { ok: true; data: unknown; /** The server did not answer: this is the copy kept from before. */ fromCache: boolean } | { ok: false; why: "none" | "unreachable" | /** 023: the token stands refused; nothing was asked. */ "refused" };
 /** A line for the person in place of a list, as it is to be shown. */
 export class LocalNote extends Error {}
+/** 023: For you has no list in a build with no server, or while the sync is not connected as this fan. */
+export const NOT_CONNECTED = "This browser is not connected. Check Sync on the options page.";
 
 const STORE = "lists";
 const MAX_CHARS = 32 * 1024 * 1024;
@@ -78,6 +80,8 @@ export class ServerLists {
     const got = await browser.storage.local.get([SYNC_TOKEN, SYNC_STATE]);
     const token: unknown = got[SYNC_TOKEN]; const st = SyncStateSchema.safeParse(got[SYNC_STATE]);
     if (typeof token !== "string" || !st.success) return { ok: false, why: "unreachable" };
+    // 023: a token the server refused is not sent again (as `like` above); the sync alone clears that standing.
+    if (st.data.error === "refused") return { ok: false, why: "refused" };
     const key = `${kind}:${st.data.fanId}`;
     const kept = await this.kept(key);
     const fromKept = (fromCache: boolean): Listed => { const data = kept ? parse(kept.text) : undefined; return data === undefined ? { ok: false, why: "unreachable" } : { ok: true, data, fromCache }; };
@@ -98,16 +102,16 @@ export class ServerLists {
 }
 
 /**
- * Where Local's list comes from (015, 006 AC-23): the server for the fan the sync is connected as, never the laptop then;
- * the laptop's own service otherwise, as before. A list kept because the server did not answer says so (`from_cache`).
+ * Where the For you list comes from (023; 015, 006 AC-23): the server, for the fan the sync is connected as. A build with no
+ * server, another fan or a refused token has no list and asks nobody. A list kept because the server did not answer says so.
  */
-export function recsSource(lists: ServerLists | null, laptop: () => Promise<unknown>): (fanId: number) => Promise<unknown> {
+export function recsSource(lists: ServerLists | null): (fanId: number) => Promise<unknown> {
   return async (fanId) => {
-    if (!lists || (await lists.fan()) !== fanId) return laptop();
+    if (!lists || (await lists.fan()) !== fanId) throw new LocalNote(NOT_CONNECTED);
     const r = await lists.get("recs");
-    if (!r.ok) throw new LocalNote(r.why === "none" ? "No list yet." : "Local: the server did not answer");
-    // `from_server`, `from_cache` and `built_at` only ever choose between fixed lines of ours (listNote); a server cannot put words on the rail.
-    return r.data && typeof r.data === "object" ? { ...r.data, from_server: true, ...(r.fromCache ? { from_cache: true } : {}) } : r.data;
+    if (!r.ok) throw new LocalNote(r.why === "none" ? "No list yet. The server builds one each night." : r.why === "refused" ? NOT_CONNECTED : "The server did not answer");
+    // `from_server` and `from_cache` are ours, set after the server's own fields so its body cannot set them; with `built_at` they only ever choose between fixed lines of ours (listNote).
+    return r.data && typeof r.data === "object" ? { ...r.data, from_server: true, from_cache: r.fromCache } : r.data;
   };
 }
 

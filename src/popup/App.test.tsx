@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { fakeBrowser } from "wxt/testing/fake-browser";
-import { App, describeModel, describeTab } from "./App";
+import { App, describeTab } from "./App";
 import { getSettings, setEnabled, setRecommend } from "../storage/settings";
 import { SCHEDULER } from "../scheduler/config";
 
@@ -174,18 +174,12 @@ describe("App recommendations (009 AC-1, AC-5, AC-13)", () => {
     render(<App queryPageState={async () => undefined} connectPlayer={() => null} />);
     await waitFor(() => expect(screen.getByText("Recommendations · collecting fan pages · 7 so far")).toBeTruthy());
   });
-  it("012: the last build's model score under the Recommendations line: the test fans, the close ones, the person (trained on), the reach", async () => {
-    const metric = (r20: number) => ({ cases: 600, recall20: r20, recall100: 0.41, ndcg20: 0.12, se20: 0.012, reached: 0.72 });
-    const score = { model: "albums", test: metric(0.183), close: { ...metric(0.24), cases: 80 }, person: { ...metric(0.31), cases: 1 }, train: 1500, weights: [{ name: "walk", w: 0.9 }] };
-    await fakeBrowser.storage.local.set({ settings: { enabled: true, background: true, recommend: true, recommendExplore: "normal" }, "recommend:result:9": { v: 3, generatedAt: Date.now() - 60_000, settings: { what: "albums", taste: 1, seed: "all" }, graph: { fans: 5_000, items: 1, extendedAt: 1 }, score, releases: [], fans: [] } });
-    render(<App queryPageState={async () => undefined} connectPlayer={() => null} />);
-    await waitFor(() => expect(screen.getByText("Albums model · recall@20 0.18 ±0.01 · @100 0.41 · 600 test fans")).toBeTruthy());
-    expect(screen.getByText("close fans 0.24 · you 0.31 (trained on) · reached 72 %")).toBeTruthy();
-  });
-  it("012: describeModel says when there is no score yet, and names the source", () => {
-    expect(describeModel({ settings: { what: "labels", taste: 1, seed: "all" }, score: null })).toEqual(["Labels model · not scored yet"]);
-    expect(describeModel({ settings: { what: "fans", taste: 1, seed: "all" }, score: null })).toEqual(["Fans · ranked by closeness, no learned score"]);
-    expect(describeModel(null)).toEqual([]);
+  it("023 AC-8: no model is trained in the browser, so the popup shows no model line, whatever a stored record holds", async () => {
+    await fakeBrowser.storage.local.set({ settings: { enabled: true, background: true, recommend: true, recommendExplore: "normal" }, "recommend:result:9": { v: 3, generatedAt: Date.now() - 60_000, settings: { what: "local", taste: 1, seed: "all" }, graph: { fans: 0, items: 0, extendedAt: 0 }, score: null, releases: [], fans: [] } });
+    const { container } = render(<App queryPageState={async () => undefined} connectPlayer={() => null} />);
+    await waitFor(() => expect(screen.getByText(/^Recommendations · /)).toBeTruthy());
+    await new Promise((r) => setTimeout(r, 50));
+    expect(container.textContent).not.toMatch(/model|recall|scored|closeness/i);
   });
   it("shows the last rate-limit event until dismissed", async () => {
     await fakeBrowser.storage.local.set({ ratelimit: { events: [{ at: Date.UTC(2026, 8, 10, 17, 42), kind: "429", runsInHour: 412, intervalMs: 5_000, pass: "recommend" }] } });

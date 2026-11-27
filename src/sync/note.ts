@@ -11,7 +11,8 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
  */
 export function listNote(raw: unknown, now: number): string | null {
   const o = raw as { built_at?: unknown; from_cache?: unknown; from_server?: unknown } | null;
-  const at = o && typeof o.built_at === "number" && o.built_at > 0 ? o.built_at : null;
+  // Bounded at the year 2100 (as the Like answer's own time): a number no night could have is no time.
+  const at = o && typeof o.built_at === "number" && o.built_at > 0 && o.built_at <= 4_102_444_800_000 ? o.built_at : null;
   const kept = Boolean(o && o.from_cache === true);
   if (at === null) return kept ? "The server did not answer" : null;
   const d = new Date(at);   // the person's own day; month names fixed here, since the platform's short names vary ("Sept")

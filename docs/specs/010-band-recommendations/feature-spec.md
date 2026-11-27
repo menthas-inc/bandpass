@@ -1,5 +1,7 @@
 # 010 Band-level recommendations, feature spec
 
+> **Superseded in part by 023 (2026-11-27).** The band-level model, its reasons by source and the Fans source no longer rank anything: the recommendations tab is one list, For you, from the Bandpass server (`docs/specs/023-for-you/`). Still in force: the band phase of the collection pass under its daily cap, the New to me rule (now a filter on For you), one card per item, three a band and a label a page (Like this).
+
 Status: draft 2026-09-14, the person's call after the first public release; clarified with the person the same evening; revised after the four reviews (project lead, UX, host page, security); constitution gate below. Product-level; the how is in `impl-spec.md`. Builds on 009 (the pass, the graph, the tab, the cards, the held-out score) and changes what the model counts.
 
 ## Why

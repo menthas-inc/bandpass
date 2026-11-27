@@ -1,8 +1,8 @@
-// The offscreen document's side of the model worker (009 AC-19): one Worker per Generate, spawned
+// The offscreen document's side of the model worker (009 AC-19): one Worker per run (023: a Like this walk), spawned
 // from the bundle by extension URL, its messages validated before they are relayed to the worker
 // port, terminated on result, error or cancel. The audio messages pass through untouched.
 import * as z from "zod/mini";
-import { GenerateResultSchema, LikeReleaseSchema, OffscreenToWorker, WorkerToOffscreen } from "../messages";
+import { LikeReleaseSchema, OffscreenToWorker, WorkerToOffscreen } from "../messages";
 import { writeDiag } from "../recommend/stores";
 import { issueReason, runModel } from "../recommend/modelRun";
 
@@ -13,8 +13,6 @@ export type WorkerFactory = () => WorkerLike;
 interface PortOut { postMessage(m: unknown): void }
 
 const Out = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("progress"), done: z.number().check(z.int(), z.minimum(0)), of: z.number().check(z.int(), z.minimum(0)) }),
-  z.object({ type: z.literal("result"), result: GenerateResultSchema }),
   z.object({ type: z.literal("error"), reason: z.string().check(z.maxLength(200)) }),
   /** 019 */
   z.object({ type: z.literal("likeResult"), releases: z.array(LikeReleaseSchema).check(z.maxLength(200)), graph: z.object({ fans: z.number(), items: z.number() }) }),
@@ -43,13 +41,13 @@ export function startModelRelay(port: PortOut, factory: WorkerFactory = defaultF
     handle(m) {
       if (m.type !== "model") return false;
       if (m.command === "cancel") { generation++; kill(); return true; }
-      if (!m.snapshot || (m.command === "like" ? !m.like : !m.settings)) return true;
+      if (!m.snapshot || !m.like) return true;
       kill();
       const mine = ++generation;
       const t0 = Date.now();
       debug(`spawning the model worker: ${m.snapshot.fans.length} fans, ${Object.keys(m.snapshot.items).length} items, ${Object.keys(m.snapshot.buyers).length} lists`);
       // The marker is awaited before the spawn, so a crash in the spawn itself leaves it behind (2026-09-14).
-      const snapshot = m.snapshot; const settings = m.settings; const like = m.like; const now = m.now ?? Date.now(); const seed = m.seed ?? 1;
+      const snapshot = m.snapshot; const like = m.like; const now = m.now ?? Date.now();
       void writeDiag("spawning the model worker", `${snapshot.fans.length} fans, ${Object.keys(snapshot.items).length} items, ${Object.keys(snapshot.buyers).length} lists`).then(() => {
       if (generation !== mine) return; // cancelled or replaced while the marker was written
       const w = factory(); worker = w;
@@ -58,12 +56,10 @@ export function startModelRelay(port: PortOut, factory: WorkerFactory = defaultF
         // An answer in another shape is said aloud, never dropped (2026-09-15): the worker hears why.
         if (!p.success) { const reason = `result: ${issueReason(p.error.issues)}`; debug(`model answer rejected: ${reason}`); void writeDiag("model answer rejected", reason); send({ type: "modelError", reason }); if (worker === w) kill(); return; }
         if (p.data.type === "error") { debug(`model input rejected: ${p.data.reason}`); void writeDiag("model input rejected", p.data.reason); send({ type: "modelError", reason: p.data.reason }); if (worker === w) kill(); return; }
-        if (p.data.type === "likeResult") { void writeDiag("model worker answered", `${p.data.releases.length} similar in ${Date.now() - t0} ms`); send({ type: "likeResult", releases: p.data.releases, graph: p.data.graph }); if (worker === w) kill(); return; }
-        if (p.data.type === "progress") { debug(`progress ${p.data.done} of ${p.data.of} at ${Date.now() - t0} ms`); void writeDiag("model worker running", `${Date.now() - t0} ms in`); send({ type: "modelProgress", done: p.data.done, of: p.data.of }); }
-        else { debug(`result: ${p.data.result.releases.length} releases, ${p.data.result.fans.length} fans at ${Date.now() - t0} ms`); void writeDiag("model worker answered", `${p.data.result.releases.length} releases in ${Date.now() - t0} ms`); send({ type: "modelResult", result: p.data.result }); if (worker === w) kill(); }
+        void writeDiag("model worker answered", `${p.data.releases.length} similar in ${Date.now() - t0} ms`); send({ type: "likeResult", releases: p.data.releases, graph: p.data.graph }); if (worker === w) kill();
       };
       w.onerror = (e) => { debug(`worker error at ${Date.now() - t0} ms: ${e?.message ?? "?"}`); void writeDiag("model worker error", `${Date.now() - t0} ms in`); send({ type: "modelError" }); if (worker === w) kill(); };
-      w.postMessage(m.command === "like" ? { command: "like", snapshot, like, now } : { command: "generate", snapshot, settings, now, seed });
+      w.postMessage({ command: "like", snapshot, like, now });
       });
       return true;
     },

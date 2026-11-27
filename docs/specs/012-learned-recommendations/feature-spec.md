@@ -1,5 +1,7 @@
 # 012 Learned recommendations, feature spec
 
+> **Superseded by 023 (2026-11-27).** Albums, Labels and Fans are removed in every build and no model is learned in the browser: the tab is one list, For you, from the Bandpass server (`docs/specs/023-for-you/`). Still in force: tracks folded into albums and the graph the walk reads (Like this), the per-source metrics and the plays' origins, the fan pages at a hundred items, the person's own collection read.
+
 Status: built 2026-10-14 at the person's request (live pass with the person still to run), from the research session of the same day (the album fold, the sparsity measurements, the framing and its critique). Product-level; the how is in `impl-spec.md`. Replaces 009's walk and 010's band model as the sources of release recommendations; 010's fan model stays the source of Fans.
 
 ## Why

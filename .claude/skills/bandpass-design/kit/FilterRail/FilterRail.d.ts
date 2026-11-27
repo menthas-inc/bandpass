@@ -61,14 +61,15 @@ export interface FilterRailProps {
   onApply?: () => void;
   /** 009 (2026-09-10 rework): the two feed sources, shown only while recommendations are on. */
   /** 019: `like` draws a third tab, Like this, and the labels shorten to Feed · Recs · Like this. */
-  tabs?: { active: 'feed' | 'recs' | 'like'; like?: boolean; onSwitch?: (tab: 'feed' | 'recs' | 'like') => void } | null;
+  /** 023: Feed, then For you with `recs`, then Like this with `like`; an `active` that is not drawn reads as Feed. */
+  tabs?: { active: 'feed' | 'recs' | 'like'; recs?: boolean; like?: boolean; onSwitch?: (tab: 'feed' | 'recs' | 'like') => void } | null;
   /** The recommendations tab's controls, drawn first in the scrolling middle. */
   recs?: import('../Recommend/Recommend').RecsControlsProps | null;
   /** 019: Like this's controls, drawn where `recs` is. */
   like?: import('../Recommend/Recommend').LikeControlsProps | null;
-  /** The footer action's label: "Rebuild feed" (default), "Build feed" or (019) "Find similar"; while `scanning` it reads "Cancel scan" or "Cancel". */
-  applyLabel?: 'Rebuild feed' | 'Build feed' | 'Find similar';
-  /** The footer action is `aria-disabled` and ignores a press (never natively disabled): Build feed until the settings change (2026-09-10 evening). */
+  /** The footer action's label: "Rebuild feed" (default), (023) "Refresh list" or (019) "Find similar"; while `scanning` it reads "Cancel scan", or "Cancel" under Find similar. Refresh list has no Cancel: the caller disables it while the list is read. */
+  applyLabel?: 'Rebuild feed' | 'Refresh list' | 'Find similar';
+  /** The footer action is `aria-disabled` and ignores a press (never natively disabled): Refresh list while the list is read; Find similar on an empty field. */
   applyDisabled?: boolean;
   /** The accent in force: null for ochre, the kit's RECS for the recommendations tab. */
   accent?: import('../Recommend/Recommend').Accent | null;

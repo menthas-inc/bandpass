@@ -13,6 +13,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-11-27 · The recommendations tab is one list, For you
+**Surface:** Host page (feed: the rail and the list above Bandcamp's stories), popup
+**Was:** A tab labelled Recs (Recommendations without Like this) with a What row (Albums, Labels, Fans, and Local in the development build), Taste and Seed rows, the browser graph's lines (fans and releases held, collecting, bands asked, "Exploration normal · change"), a footer reading Build feed that turned to Cancel, a receipt saying the page was made by a model in the browser, and two model-score lines in the popup.
+**Is:** The tab reads For you and is drawn only while the browser is connected to the Bandpass server; without the connection the row is Feed and Like this. Its rail block is the list's own lines: the built line ("Built on the server, 27 Nov"), a line while the list is read or why it could not be (in ink, as Like this draws a failure), Hidden · Clear; with nothing to say the block is not drawn. Under it, Unheard only and the filter rows Purchasable, Albums only and New to me, which now filters the list. The footer reads Refresh list, is disabled while the list is read and never turns to Cancel. The receipt is the server's sentence. The popup's model lines are gone. The moss accent stays: it marks Bandpass's own list as it did. Spec 023.
+**Why:** The person, 2026-11-27: one list, the server's, under one name on the web and the phone. A source or knob that does not shape that list has no place beside it, and a tab that cannot have a list is not offered.
+**Design system impact:** `kit/Recommend`: `RecsControls` loses `settings`, `explore`, `graph`, `collecting`, `bandsLine`, `step`, `onChange`, `onOpenOptions` and `whatOptions`, and its segmented rows; `BuiltInfo` is the line alone; `GenerateSettings` and `ExploreLevel` leave the `.d.ts`. `kit/FilterRail`: `tabs` takes `recs` beside `like`, the middle tab reads For you, an active tab that is not drawn reads as Feed; `applyLabel` is Rebuild feed, Refresh list or Find similar. `FanCard` is still in the kit with no list to draw it (023 tasks, C1). None to the brand.
+
 ### 2026-11-20 · A track of an album you have heard reads heard
 **Surface:** Host page (feed, recommendations, collection, wishlist and fan pages), Android (feed, For you)
 **Was:** Hearing one track marked it and its album heard, but a story for another track of that album still showed unheard: no headphones chip, kept by Unheard only, counted in the unheard count.

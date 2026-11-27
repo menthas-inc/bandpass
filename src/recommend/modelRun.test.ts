@@ -10,6 +10,12 @@ describe("runModel", () => {
     expect(out[0]).toMatchObject({ type: "error" });
     expect((out[0] as { reason: string }).reason).toMatch(/^snapshot: /);
   });
+  it("023: the model builds no list: a generate command is an input of another shape, whatever it carries", () => {
+    const out: ModelOut[] = [];
+    const snapshot = { fanId: 9, owned: [], purchasedAt: {}, wished: [], followed: [], negatives: { items: [], fans: [] }, buyers: {}, items: {}, fans: [] };
+    runModel({ command: "generate", snapshot, settings: { what: "local" }, now: 1, seed: 1 }, (o) => out.push(o));
+    expect(out).toEqual([{ type: "error", reason: expect.stringMatching(/^snapshot: command /) }]);
+  });
   it("019: a like answers likeResult from the walk, no progress, no learning", () => {
     const out: ModelOut[] = [];
     const snapshot = { fanId: 9, owned: [], purchasedAt: {}, wished: [], followed: [], negatives: { items: [], fans: [] }, buyers: {}, items: {},

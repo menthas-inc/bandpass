@@ -87,27 +87,33 @@ describe("006: lists from the server", () => {
   });
 
   describe("where Local and Your scenes read from", () => {
-    const laptop = vi.fn(async () => ({ items: [], from: "laptop" }));
-    beforeEach(() => laptop.mockClear());
-    it("a fan who is not connected, or a build with no server, reads the laptop as before", async () => {
-      const s = fakeServer();
-      expect(await recsSource(null, laptop)(9)).toEqual({ items: [], from: "laptop" });
-      expect(await recsSource(make(s), laptop)(9)).toEqual({ items: [], from: "laptop" });
+    it("023: a fan who is not connected, or a build with no server, has no list and nobody is asked", async () => {
+      const s = fakeServer(); const line = new LocalNote("This browser is not connected. Check Sync on the options page.");
+      await expect(recsSource(null)(9)).rejects.toEqual(line);
+      await expect(recsSource(make(s))(9)).rejects.toEqual(line);
       await connect(4);
-      expect(await recsSource(make(s), laptop)(9)).toEqual({ items: [], from: "laptop" });   // the token is another fan's
-      expect(s.calls).toEqual([]); expect(laptop).toHaveBeenCalledTimes(3);
+      await expect(recsSource(make(s))(9)).rejects.toEqual(line);   // the token is another fan's
+      expect(s.calls).toEqual([]);
       expect(await scenesSource(null)()).toBeUndefined(); expect(await scenesSource(make(s))()).toBeDefined();
     });
-    it("a connected fan reads the server, never the laptop; no list and no answer each have their line", async () => {
-      const s = fakeServer(); await connect(); const source = recsSource(make(s), laptop);
-      await expect(source(9)).rejects.toEqual(new LocalNote("No list yet."));
+    it("a connected fan reads the server; no list and no answer each have their line", async () => {
+      const s = fakeServer(); await connect(); const source = recsSource(make(s));
+      await expect(source(9)).rejects.toEqual(new LocalNote("No list yet. The server builds one each night."));
       s.files["/recs"] = { text: '{"built_at":5,"items":[]}', etag: '"a"' };
-      expect(await source(9)).toEqual({ built_at: 5, items: [], from_server: true });
+      expect(await source(9)).toEqual({ built_at: 5, items: [], from_server: true, from_cache: false });
       s.set("down");
       expect(await source(9)).toEqual({ built_at: 5, items: [], from_server: true, from_cache: true });
       fakeBrowser.reset(); Object.defineProperty(globalThis, "indexedDB", { value: new IDBFactory(), configurable: true }); await connect();
-      await expect(recsSource(make(s), laptop)(9)).rejects.toEqual(new LocalNote("Local: the server did not answer"));
-      expect(laptop).not.toHaveBeenCalled();
+      await expect(recsSource(make(s))(9)).rejects.toEqual(new LocalNote("The server did not answer"));
+    });
+    it("023 security review: a refused token asks nobody and reads as not connected; the server's own body cannot say the list is a kept copy", async () => {
+      const s = fakeServer(); s.files["/recs"] = { text: '{"built_at":5,"items":[],"from_cache":true,"from_server":false}', etag: '"a"' }; await connect();
+      expect(await recsSource(make(s))(9)).toEqual({ built_at: 5, items: [], from_server: true, from_cache: false });
+      await fakeBrowser.storage.local.set({ [SYNC_STATE]: { fanId: 9, heardSeq: 0, pushedAt: 0, syncedAt: 1, error: "refused", refusedIn: "s1" } });
+      s.calls.length = 0;
+      await expect(recsSource(make(s))(9)).rejects.toEqual(new LocalNote("This browser is not connected. Check Sync on the options page."));
+      expect(await make(s).get("scenes")).toEqual({ ok: false, why: "refused" });
+      expect(s.calls).toEqual([]);
     });
     it("scenes: the server's scores for a connected fan, null when there are none, the laptop's turn when not connected", async () => {
       const s = fakeServer(); const source = scenesSource(make(s));
@@ -215,6 +221,8 @@ describe("006: lists from the server", () => {
     expect(listNote({ built_at: now - day, from_server: true }, now)).toBe("Built on the server, 17 Nov");
     expect(listNote({ built_at: Date.UTC(2026, 10, 12, 9), from_server: true }, now)).toBe("Last built 12 Nov");
     expect(listNote({ built_at: now - day, from_server: true, from_cache: true }, now)).toBe("Last built 17 Nov, the server did not answer");
+    // 023 security review: a time no night could have is no time, never "Last built NaN undefined".
+    expect(listNote({ built_at: 1e18, from_server: true }, now)).toBeNull();
     expect(listNote({ built_at: Date.UTC(2026, 10, 12, 9) }, now)).toBe("Last built 12 Nov");
     expect(listNote({ built_at: now - day, from_cache: true }, now)).toBe("Last built 17 Nov, the server did not answer");
     expect(listNote({ items: [] }, now)).toBeNull(); expect(listNote(null, now)).toBeNull(); expect(listNote({ built_at: "x", from_cache: true }, now)).toBe("The server did not answer");

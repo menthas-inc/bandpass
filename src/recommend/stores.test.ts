@@ -33,9 +33,17 @@ describe("recommend stores", () => {
     expect(await readNegatives(9)).toEqual({ items: [], fans: [] });
   });
   it("result: validated on read, an older or malformed record reads as null", async () => {
-    const record = { v: 3, generatedAt: NOW, settings: { what: "albums", taste: 1, seed: "all" }, graph: { fans: 1, items: 2, extendedAt: NOW }, score: null, releases: [{ key: "a1", score: 0.1, neighbours: 1, shared: 1 }], fans: [] };
+    const record = { v: 3, generatedAt: NOW, settings: { what: "local" }, releases: [{ key: "a1", score: 0.1, neighbours: 1, shared: 1 }], fans: [] };
     await fakeBrowser.storage.local.set({ "recommend:result:9": record });
     expect(await readResult(9)).toEqual(record);
+    // 023 AC-7: a Local record from before, with its unused knobs, the graph's counts, a null score and a New to me list, reads as the same list.
+    await fakeBrowser.storage.local.set({ "recommend:result:9": { ...record, settings: { what: "local", taste: 1, seed: "all" }, graph: { fans: 1, items: 2, extendedAt: NOW }, score: null, newToMe: [{ key: "a2", score: 0.1, neighbours: 1, shared: 1 }] } });
+    expect(await readResult(9)).toEqual(record);
+    // A list a removed source built is not For you's: it reads as absent.
+    for (const what of ["albums", "labels", "fans"]) {
+      await fakeBrowser.storage.local.set({ "recommend:result:9": { ...record, settings: { what, taste: 1, seed: "all" } } });
+      expect(await readResult(9)).toBeNull();
+    }
     // 012: a record from before the learned model (v1, v2, What "both") reads as absent; the tab builds on open.
     for (const older of [{ ...record, v: 2 }, { ...record, v: 1, settings: { what: "both", taste: 1, seed: "all" } }]) {
       await fakeBrowser.storage.local.set({ "recommend:result:9": older });

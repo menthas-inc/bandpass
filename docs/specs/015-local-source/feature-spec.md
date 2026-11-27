@@ -1,5 +1,7 @@
 # 015 Local, feature spec
 
+> **Replaced by 023 (2026-11-27).** Local is now **For you**, the only list of the recommendations tab, in every build that has a server and only while this browser is connected to it; the laptop's service is no longer asked (`docs/specs/023-for-you/`). AC-2 to AC-6 carry over with the server in the laptop's place and "from your list" as the fallback reason; AC-1 and AC-7 are moot (no What control); New to me is no longer out of scope.
+
 Status: built 2026-10-19 at the person's request. Development build only: it never ships in the store build. It builds on 014's sources and logs.
 
 ## Why

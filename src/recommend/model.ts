@@ -1,6 +1,6 @@
-// The recommendation sources. 012: Albums and Labels from the learned models (learned.ts); Fans by
-// 010's closeness over bands, labels and tags. The 009 walk stays for slice 0 (the feed's "Fans like
-// you" order). Pure, deterministic, no I/O; runs in the model worker and, for slice 0, in the feed tab.
+// What the browser's own graph still ranks (023: the For you list is the server's; Albums, Labels and Fans are gone):
+// Like this's walk from a seed (019), in the model worker, and the 009 walk for slice 0 (the feed's "Fans like
+// you" order), in the feed tab. Pure, deterministic, no I/O.
 export interface FanRecord { fanId: number; slug?: string; /** The fan's first page: item key and purchase month (yyyymm) or null. */ items: Array<{ key: string; month: number | null }>; total?: number }
 /** 012: title and artist only for the person's own items; the album, label and genre when Bandcamp said. */
 export interface ItemRecord { key: string; type: "a" | "t"; id: number; bandId: number; artId: number; title?: string; artist?: string; supporters: number; releasedAt?: number; albumId?: number; labelId?: number; labelName?: string; genreId?: number }
@@ -24,31 +24,17 @@ export interface Snapshot {
   follows?: Record<string, number[]>;
 }
 export interface BandSnapshot { id: number; name: string; kind: "artist" | "label" | "unknown"; releases: Array<{ key: string; releasedAt: number | null }> }
-/** 010: why a card is there, by source. */
-export type Reason = { form: "band" | "label"; name: string; fans: number } | { form: "walk"; fans: number } | { form: "tags"; items: number };
-/** The seed window also bounds Recent: under 30d or 90d only what the neighbours bought in that window is a candidate (2026-09-10 rework). 012: three sources, no Both. */
-export interface GenerateSettings { what: "albums" | "labels" | "fans" | "local"; taste: 0 | 1 | 2; seed: "all" | "30d" | "90d" }
-export interface ReleaseRec { key: string; score: number; neighbours: number; shared: number; /** 010 */ bandId?: number; reason?: Reason; /** 012: a key to draw an album by when the album itself was never seen (one of its tracks). */ via?: string; /** 014: the album's tracks with the fans in the graph who bought them on their own, most first. */ trackBuyers?: Array<[trackId: number, fans: number]> }
-/** 014: a randomised slot: at `pos`, a coin (1: 012's album, 0: the fused order's) chose `shown` over `other`. */
-export interface Slot { pos: number; shown: string; other: string; coin: 0 | 1 }
-export interface FanRec { fanId: number; slug?: string; score: number; shared: number; total?: number; unowned: number; /** The fan's own page items, for the person card's run. */ items: string[]; /** 010: of the person's labels and bands, how many the fan buys from. */ labels?: number; bands?: number }
-export interface GenerateResult { releases: ReleaseRec[]; fans: FanRec[]; score: ModelScore | null; graph: { fans: number; items: number }; /** 014, Albums only. */ newToMe?: ReleaseRec[]; slots?: Slot[] }
-
-import { bagOf, closeness, personBag, tagFrequency, type Bag, type TagFreq } from "./profile";
-import { buildGraph, entityOf, fuse, learn, RP3_ALPHA, scratchFor, walkFrom, type Ranked } from "./learned";
-import type { LikeSeed, ModelScore } from "../messages";
+import { buildGraph, entityOf, RP3_ALPHA, scratchFor, walkFrom } from "./learned";
+import type { LikeSeed } from "../messages";
 
 const BETA = [0, 0.5, 1] as const;
-/** 010: the top twenty carries at most this many from one band, one label or one fan's page. */
+/** 010: a page of twenty carries at most this many from one band or one label. */
 const TOP_PER = 3;
 const TOP = 20;
 /** The feed pages twenty at a time from these. */
 const RELEASES = 200;
 /** 014: track buyers kept per album. */
 const TRACK_BUYERS = 5;
-const FANS = 100;
-const DAY = 86_400_000;
-const windowOf = (seed: GenerateSettings["seed"]): number | null => (seed === "all" ? null : seed === "30d" ? 30 * DAY : 90 * DAY);
 
 
 /** Fan → the items we know they bought: their page plus every buyer list they appear in. */
@@ -122,65 +108,20 @@ function reason(g: Graph, acc: Float64Array, seedSet: Set<string>, key: string):
   return { neighbours, shared: shared.size };
 }
 
-/** Owned items at full weight (the last 90 days only under Seed 90d, all when none are that recent), the wishlist at WISH. */
-function seedsFor(s: Snapshot, setting: GenerateSettings["seed"], now: number): Seeds {
-  const w = windowOf(setting);
-  const recent = w !== null ? s.owned.filter((k) => (s.purchasedAt[k] ?? 0) >= now - w) : s.owned;
-  const owned = recent.length ? recent : s.owned;
-  const seeds: Seeds = new Map(owned.map((k) => [k, 1]));
+/** Owned items at full weight, the wishlist at WISH. */
+function seedsFor(s: Snapshot): Seeds {
+  const seeds: Seeds = new Map(s.owned.map((k) => [k, 1]));
   for (const k of s.wished) if (!seeds.has(k)) seeds.set(k, WISH);
   return seeds;
 }
 
-
-
-// ---- 010: fans like you ----
-/** The fans with any closeness to the person, their bags and closeness. */
-function closeFans(s: Snapshot, g: Graph, person: Bag, freq: TagFreq): Array<{ f: FanRecord; bag: Bag; c: number }> {
-  const skip = new Set([...s.negatives.fans, s.fanId]);
-  const out: Array<{ f: FanRecord; bag: Bag; c: number }> = [];
-  for (const f of s.fans) {
-    if (skip.has(f.fanId)) continue;
-    // Everything the graph knows the fan bought: their page and every seed's buyer list they appear in (as the walk's graph does).
-    const gi = g.fanIndex.get(f.fanId);
-    const keys = gi !== undefined ? g.itemsOf[gi]! : f.items.map((i) => i.key);
-    const bag = bagOf(s, keys, freq);
-    out.push({ f, bag, c: closeness(person, bag, f.total ?? keys.length) });
-  }
-  return out;
-}
 /** A label's own discography lists the releases it put out: they carry the label (2026-09-15). */
 function withBandLabels(s0: Snapshot): Snapshot {
   const labels: Record<string, number> = { ...(s0.labels ?? {}) };
   for (const b of Object.values(s0.bands ?? {})) if (b.kind === "label") for (const r of b.releases) if (labels[r.key] === undefined) labels[r.key] = b.id;
   return { ...s0, labels };
 }
-/** Fans like you: by closeness, with the person's labels and bands they buy from; tags alone make no fan like you (010 What 7). */
-function fansLikeYou(s0: Snapshot, g: Graph, seedKeys: string[]): FanRec[] {
-  const s = withBandLabels(s0);
-  const freq = tagFrequency(s);
-  const person = personBag(s, freq, seedKeys);
-  const seedSet = new Set([...seedKeys, ...s.wished]);
-  const mine = new Set([...s.owned, ...s.wished]);
-  const skip = new Set([...s.followed, ...s.negatives.fans, s.fanId]);
-  const fanRecs: FanRec[] = [];
-  for (const { f, bag, c } of closeFans(s, g, person, freq)) {
-    if (c <= 0 || skip.has(f.fanId)) continue;
-    let bands = 0; for (const b of bag.bands.keys()) if (person.bands.has(b)) bands++;
-    let labels = 0; for (const l of bag.labels.keys()) if (person.labels.has(l)) labels++;
-    if (bands === 0 && labels === 0) continue;
-    // Shared: over everything the graph knows the fan bought (their page and the seeds' lists); unowned: their page alone.
-    const gi = g.fanIndex.get(f.fanId);
-    let shared = 0, unowned = 0;
-    for (const k of gi !== undefined ? g.itemsOf[gi]! : f.items.map((i) => i.key)) if (seedSet.has(k)) shared++;
-    for (const i of f.items) if (!mine.has(i.key)) unowned++;
-    fanRecs.push({ fanId: f.fanId, ...(f.slug ? { slug: f.slug } : {}), score: c, shared, ...(f.total !== undefined ? { total: f.total } : {}), unowned, items: f.items.map((i) => i.key).slice(0, 20), labels, bands });
-  }
-  fanRecs.sort((a, b) => b.score - a.score || a.fanId - b.fanId);
-  return fanRecs.slice(0, FANS);
-}
 
-// ---- 012: albums and labels ----
 /** Exported for its test. Variety, page by page (2026-09-15): each page of twenty carries at most three from one band or one label; what a page
     turns away waits for the next by score, and a page the caps close early fills with diminishing returns. */
 export function variety<T extends { score: number; band: number; label: number }>(scored: T[], n: number): T[] {
@@ -207,31 +148,6 @@ export function variety<T extends { score: number; band: number; label: number }
   }
   return ordered.slice(0, n);
 }
-const releaseOf = (r: Ranked): ReleaseRec => {
-  const w = r.why;
-  const reason: Reason = w.form === "band" || w.form === "label" ? { form: w.form, name: "", fans: w.fans } : w.form === "walk" ? { form: "walk", fans: w.fans } : { form: "tags", items: w.items };
-  return { key: r.key, score: r.score, neighbours: r.fans, shared: 0, ...(r.band ? { bandId: r.band } : {}), reason, ...(r.member !== r.key ? { via: r.member } : {}) };
-};
-
-/** 014: a seeded generator (mulberry32), so a Build's coins are reproducible from its seed. */
-export function rng(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-}
-/** 014 AC-2: per page of twenty, one position where 012's order and the fused order disagree (012's album not already listed), and a fair coin between the two there. */
-export function coinSlots<T extends { key: string }>(fused: T[], own: T[], rnd: () => number): { list: T[]; slots: Slot[] } {
-  const list = [...fused]; const keys = new Set(list.map((x) => x.key)); const slots: Slot[] = [];
-  for (let p0 = 0; p0 < list.length; p0 += TOP) {
-    const open: number[] = [];
-    for (let i = p0; i < Math.min(p0 + TOP, list.length); i++) { const o = own[i]; if (o && o.key !== list[i]!.key && !keys.has(o.key)) open.push(i); }
-    if (!open.length) continue;
-    const pos = open[Math.floor(rnd() * open.length)]!; const coin = rnd() < 0.5 ? 1 : 0;
-    const f = list[pos]!, o = own[pos]!;
-    if (coin) { list[pos] = o; keys.delete(f.key); keys.add(o.key); }
-    slots.push({ pos, shown: coin ? o.key : f.key, other: coin ? f.key : o.key, coin });
-  }
-  return { list, slots };
-}
 /** 014 AC-10: per album asked, its tracks with the fans in the graph who bought them on their own (pages and buyer lists, never the person), most first, ties by id. */
 export function trackBuyers(s: Snapshot, albums: string[]): Map<string, Array<[number, number]>> {
   const want = new Set(albums.filter((k) => k[0] === "a")); const fold = entityOf(s, "albums");
@@ -247,44 +163,6 @@ export function trackBuyers(s: Snapshot, albums: string[]): Map<string, Array<[n
   const out = new Map<string, Array<[number, number]>>();
   for (const [a, tracks] of by) out.set(a, [...tracks].map(([id, fans]): [number, number] => [id, fans.size]).sort((x, y) => y[1] - x[1] || x[0] - y[0]).slice(0, TRACK_BUYERS));
   return out;
-}
-
-const buyersOn = (s: Snapshot, keys: string[]) => { const b = trackBuyers(s, keys); return (r: ReleaseRec): ReleaseRec => { const t = b.get(r.key); return t ? { ...r, trackBuyers: t } : r; }; };
-
-export function generate(s0: Snapshot, settings: GenerateSettings, o: { now: number; seed?: number }): GenerateResult {
-  const s = withBandLabels(s0);
-  const g = build(s);
-  const graph = { fans: g.fanOf.length, items: new Set([...Object.keys(s.items), ...Object.keys(s.buyers)]).size };
-  if (settings.what === "fans") {
-    const seeds = seedsFor(s, settings.seed, o.now);
-    return { releases: [], fans: fansLikeYou(s, g, [...seeds.keys()].filter((k) => seeds.get(k) === 1)), score: null, graph };
-  }
-  const opts = { now: o.now, taste: settings.taste, seed: settings.seed };
-  if (settings.what === "albums") {
-    const L = learn(s, "albums", opts);
-    // 014: the fused order served, with one coin a page against 012's own order; New to me from the walk alone.
-    const { list, slots } = coinSlots(variety(fuse(L.ranked, L.walkRanked), RELEASES), variety(L.ranked, RELEASES), rng(o.seed ?? 1));
-    const newToMe = variety(L.newToMe, RELEASES);
-    const withBuyers = buyersOn(s, [...list, ...newToMe].map((x) => x.key));
-    return { releases: list.map(releaseOf).map(withBuyers), newToMe: newToMe.map(releaseOf).map(withBuyers), slots, fans: [], score: L.score, graph };
-  }
-  // Labels: the learned label order; each label's albums the person does not have, best reached first, three at most.
-  const L = learn(s, "labels", opts);
-  const A = buildGraph(s, "albums");
-  const mine = new Set<number>(A.selfTime.keys());
-  const negatives = new Set(s.negatives.items.map((k) => A.entIndex.get(k)).filter((e): e is number => e !== undefined));
-  const hist = [...A.selfTime].filter(([, t]) => t !== null).map(([e]) => e);
-  const walk = walkFrom(A, hist, null, A.self, true);
-  const onLabel = new Map<number, number[]>();
-  for (let e = 0; e < A.ents.length; e++) { const l = A.label[e]!; if (!l || mine.has(e) || negatives.has(e)) continue; const list = onLabel.get(l) ?? []; list.push(e); onLabel.set(l, list); }
-  const releases: ReleaseRec[] = [];
-  for (const lab of L.ranked) {
-    if (releases.length >= RELEASES) break;
-    const albums = (onLabel.get(lab.label || Number(lab.key.slice(1))) ?? []).sort((a, b) => walk.p3[b]! - walk.p3[a]! || A.pop[b]! - A.pop[a]! || a - b).slice(0, TOP_PER);
-    for (const e of albums) releases.push({ key: A.ents[e]!, score: lab.score, neighbours: lab.fans, shared: 0, ...(A.band[e] ? { bandId: A.band[e]! } : {}), reason: { form: "label", name: "", fans: lab.why.form === "label" ? lab.why.fans : lab.fans }, ...(A.member[e] !== A.ents[e] ? { via: A.member[e]! } : {}) });
-  }
-  const out = releases.slice(0, RELEASES);
-  return { releases: out.map(buyersOn(s, out.map((x) => x.key))), fans: [], score: L.score, graph };
 }
 
 // ---- 019: Like this ----
@@ -326,7 +204,7 @@ export function similar(s0: Snapshot, seed: LikeSeed, beta = LIKE_BETA): { relea
 /** Slice 0 (AC-20): the loaded stories in the walk's order at Balanced taste, unknown ones last in their given order. */
 export function rankStories(keys: string[], s: Snapshot): { order: string[]; reasons: Map<string, { neighbours: number; shared: number }> } {
   const g = build(s);
-  const seeds = seedsFor(s, "all", 0);
+  const seeds = seedsFor(s);
   const acc = twoStep(s, g, seeds);
   const score = threeStep(s, g, acc, new Set(), BETA[1], null);
   const seedSet = new Set(seeds.keys());

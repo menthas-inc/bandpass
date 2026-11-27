@@ -20,13 +20,12 @@ function colours(root: HTMLElement): string[] {
 }
 const release = (id: string, over: Partial<Parameters<typeof RecCard>[0]> = {}) => ({ id, title: `Title ${id}`, artist: "Artist", artUrl: null, itemUrl: null, reason: "3 fans who own 2 of yours", supporters: 12, ...over });
 const fan = (id: number, over: Partial<Parameters<typeof FanCard>[0]> = {}) => ({ kind: "fan" as const, id, url: "https://bandcamp.com/fantwo", label: "fantwo", sharedLine: "owns 23 of yours · 3,918 items", count: 12, ...over });
-const built = (over: Partial<NonNullable<Parameters<typeof RecsControls>[0]["built"]>> = {}) => ({ line: "Built 2 h ago from 1,240 fans and 9,800 releases · Balanced · whole collection", fans: 1_240, ...over });
 
 describe("tokens, hits and attributes", () => {
   afterEach(cleanup);
   it("renders no class or stylesheet, every colour a token, ochre never on text under 19 px, every button at least 44 px", () => {
     // The supporter thumbs are the one path that carries a stranger's name: rendered here so the guard below sees it (security review 2026-09-10 night).
-    const { container } = render(<div><RecommendFeed cards={[release("a1", { thumbs: [{ url: "https://f4.bcbits.com/img/0022536411_42.jpg", href: "https://bandcamp.com/five", name: "Five" }] }), fan(2)]} accent={RECS} /><RecsControls settings={{ what: "albums", taste: 1, seed: "all" }} explore="normal" graph={{ fans: 1, items: 2 }} collecting state="idle" built={built()} /></div>);
+    const { container } = render(<div><RecommendFeed cards={[release("a1", { thumbs: [{ url: "https://f4.bcbits.com/img/0022536411_42.jpg", href: "https://bandcamp.com/five", name: "Five" }] }), fan(2)]} accent={RECS} /><RecsControls state="idle" built={{ line: "Built on the server, 27 Nov" }} hiddenCount={1} /></div>);
     expect(container.querySelectorAll("[class], style, link").length).toBe(0);
     for (const c of colours(container as HTMLElement)) expect(tokens.has(rgba(c)), c).toBe(true);
     for (const el of container.querySelectorAll<HTMLElement>("*")) {
@@ -51,17 +50,6 @@ describe("RecommendFeed", () => {
     expect(screen.getByText("bought this.", { exact: false })).toBeTruthy();
     expect(screen.getByText("buys what you buy.", { exact: false })).toBeTruthy();
     expect(container.innerHTML).not.toMatch(/transition/);
-  });
-  it("the rail's controls carry what the feed was built from and the early line; the score and how it is made stay out of the rail (the person, 2026-09-15: no implementation detail in the UI)", () => {
-    render(<RecsControls settings={{ what: "albums", taste: 1, seed: "all" }} explore="normal" graph={null} collecting={false} state="idle" built={built()} />);
-    expect(screen.getByText("Built 2 h ago from 1,240 fans and 9,800 releases · Balanced · whole collection")).toBeTruthy();
-    expect(screen.queryByText(/held back/)).toBeNull();
-    expect(screen.queryByText("How this is scored")).toBeNull();
-    expect(screen.queryByText(/seeds the walk/)).toBeNull();
-    cleanup();
-    render(<RecsControls settings={{ what: "albums", taste: 1, seed: "all" }} explore="normal" graph={null} collecting={false} state="idle" built={built({ fans: 12, early: true, earlyFans: 100 })} />);
-    expect(screen.getByText("Early: 12 fans of the 100 it needs")).toBeTruthy();
-    expect(screen.queryByText(/held back/)).toBeNull();
   });
   it("hands the caller its sentinel, says Loading more while loading and That's all when no more", () => {
     const onMore = vi.fn();
@@ -170,7 +158,7 @@ describe("RecCard and FanCard", () => {
   it("the sidebar shows the release's own avatar, never the mark, with the host's follow link under it; a person card's sidebar is a blank box (2026-09-10 night)", () => {
     const onToggle = vi.fn();
     const card = (on: boolean) => release("a1", { avatarUrl: "https://f4.bcbits.com/img/0022536411_42.jpg", follow: { on, onToggle } });
-    const { container, rerender } = render(<div><RecommendFeed accent={RECS} cards={[card(false), fan(2)]} /><RecsControls settings={{ what: "albums", taste: 1, seed: "all" }} explore="normal" graph={null} collecting={false} state="idle" /></div>);
+    const { container, rerender } = render(<div><RecommendFeed accent={RECS} cards={[card(false), fan(2)]} /><RecsControls state="idle" built={{ line: "Built on the server, 27 Nov" }} /></div>);
     const sidebars = [...container.querySelectorAll<HTMLElement>("section > div > div:first-child")].filter((d) => d.style.width === `${HOST.sidebar}px`);
     expect(sidebars.length).toBe(2);
     const img = sidebars[0]!.querySelector("img")!;
@@ -179,7 +167,7 @@ describe("RecCard and FanCard", () => {
     rerender(<div><RecommendFeed accent={RECS} cards={[fan(3, { avatarUrl: "https://f4.bcbits.com/img/0000000123_42.jpg" })]} /></div>);
     const fanSidebar = [...container.querySelectorAll<HTMLElement>("section > div > div:first-child")].find((d) => d.style.width === `${HOST.sidebar}px`)!;
     expect(fanSidebar.querySelector("img")!.getAttribute("src")).toBe("https://f4.bcbits.com/img/0000000123_42.jpg");
-    rerender(<div><RecommendFeed accent={RECS} cards={[card(false), fan(2)]} /><RecsControls settings={{ what: "albums", taste: 1, seed: "all" }} explore="normal" graph={null} collecting={false} state="idle" /></div>);
+    rerender(<div><RecommendFeed accent={RECS} cards={[card(false), fan(2)]} /><RecsControls state="idle" built={{ line: "Built on the server, 27 Nov" }} /></div>);
     const follow = within(sidebars[0]!).getByRole("button", { name: "Follow" });
     expect(rgba(follow.style.color)).toBe(rgba(HOST.sidebarFollow)); expect(follow.style.fontSize).toBe("11px"); expect(follow.getAttribute("aria-pressed")).toBe("false");
     fireEvent.click(follow); expect(onToggle).toHaveBeenCalledWith(true);
@@ -345,13 +333,6 @@ describe("FanCard's list follows the playing row (2026-10-07)", () => {
   });
 });
 
-describe("RecsControls while a build runs (live pass 2026-11-19: a build showed no count of its own)", () => {
-  afterEach(cleanup);
-  it("names the step and counts it", () => {
-    const { container } = render(<RecsControls settings={{ what: "albums", taste: 1, seed: "all" }} explore="normal" graph={null} state="generating" step="Ranking · 2 of 3" collecting={false} onChange={() => undefined} onOpenOptions={() => undefined} />);
-    expect(container.textContent).toContain("Building the feed · Ranking · 2 of 3");
-  });
-});
 
 describe("FilterRail's job row holds still under the pointer (live pass 2026-11-19: its coming and going moved the filters a row)", () => {
   afterEach(cleanup);
@@ -378,6 +359,7 @@ describe("FilterRail's job row holds still under the pointer (live pass 2026-11-
 });
 
 describe("FilterRail's order direction (2026-10-07)", () => {
+  afterEach(cleanup);
   it("the chosen order row carries a direction arrow and says reversed in its name; the others carry neither", () => {
     const onOrder = vi.fn();
     const orders = [{ id: "newest", label: "Newest first", names: { forward: "Newest first", reversed: "Oldest first" } }, { id: "supporters", label: "Supporters", names: { forward: "Supporters, most first", reversed: "Supporters, fewest first" } }];
@@ -400,46 +382,27 @@ describe("FilterRail's order direction (2026-10-07)", () => {
 
 describe("RecsControls and the rail's tabs", () => {
   afterEach(cleanup);
-  it("each segmented press reports the new settings; the seed line explains the window; hidden offers Clear", () => {
-    const onChange = vi.fn(); const onClearHidden = vi.fn();
-    render(<RecsControls settings={{ what: "albums", taste: 1, seed: "all" }} explore="wide" graph={{ fans: 1_240, items: 9_800 }} collecting="collecting buyer lists · 312 of 1,916" state="idle" hiddenCount={2} onChange={onChange} onClearHidden={onClearHidden} />);
-    fireEvent.click(screen.getByRole("radio", { name: "Fans" })); expect(onChange).toHaveBeenLastCalledWith({ what: "fans", taste: 1, seed: "all" });
-    // 012: three sources, no Both.
-    fireEvent.click(screen.getByRole("radio", { name: "Labels" })); expect(onChange).toHaveBeenLastCalledWith({ what: "labels", taste: 1, seed: "all" });
-    expect(screen.getByRole("radio", { name: "Albums" }).getAttribute("aria-checked")).toBe("true");
-    expect(screen.queryByRole("radio", { name: "Both" })).toBeNull();
-    expect(screen.queryByRole("radio", { name: "Releases" })).toBeNull();
-    fireEvent.click(screen.getByRole("radio", { name: "Adventurous" })); expect(onChange).toHaveBeenLastCalledWith({ what: "albums", taste: 2, seed: "all" });
-    fireEvent.click(screen.getByRole("radio", { name: "Last 30 days" })); expect(onChange).toHaveBeenLastCalledWith({ what: "albums", taste: 1, seed: "30d" });
-    // 010: the counts on one line, the pass's clause on its own under it.
-    expect(screen.getByText(/^1,240 fans · /)).toBeTruthy();
-    expect(screen.getByText("collecting buyer lists · 312 of 1,916")).toBeTruthy();
-    expect(screen.getByText(/Exploration wide/)).toBeTruthy();
-    expect(screen.queryByRole("radiogroup", { name: "Count" })).toBeNull();
-    expect(screen.queryByRole("switch", { name: "Recent" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Clear" })); expect(onClearHidden).toHaveBeenCalled();
-  });
-  it("the rail shows the two tabs only when given, switches on a press, draws the recs controls in the recs tab with Build feed in the footer, and takes the accent", () => {
+  it("the rail shows the tabs only when given, switches on a press, draws the For you lines in its tab with Refresh list in the footer, and takes the accent", () => {
     const onSwitch = vi.fn(); const onApply = vi.fn();
-    const { container, rerender } = render(<FilterRail shown={3} total={3} tabs={{ active: "feed", onSwitch }} onApply={onApply} />);
+    const { container, rerender } = render(<FilterRail shown={3} total={3} tabs={{ active: "feed", recs: true, onSwitch }} onApply={onApply} />);
     const tabs = within(container as HTMLElement).getByRole("tablist", { name: "Feed source" });
     expect(within(tabs).getByRole("tab", { name: "Feed" }).getAttribute("aria-selected")).toBe("true");
-    fireEvent.click(within(tabs).getByRole("tab", { name: "Recommendations" }));
+    fireEvent.click(within(tabs).getByRole("tab", { name: "For you" }));
     expect(onSwitch).toHaveBeenCalledWith("recs");
     // A tablist: one tab stop, the arrows move the selection (UX review 2026-09-10).
-    expect(within(tabs).getByRole("tab", { name: "Feed" }).getAttribute("tabindex")).toBe("0"); expect(within(tabs).getByRole("tab", { name: "Recommendations" }).getAttribute("tabindex")).toBe("-1");
+    expect(within(tabs).getByRole("tab", { name: "Feed" }).getAttribute("tabindex")).toBe("0"); expect(within(tabs).getByRole("tab", { name: "For you" }).getAttribute("tabindex")).toBe("-1");
     onSwitch.mockClear(); fireEvent.keyDown(within(tabs).getByRole("tab", { name: "Feed" }), { key: "ArrowRight" }); expect(onSwitch).toHaveBeenCalledWith("recs");
     onSwitch.mockClear(); fireEvent.keyDown(within(tabs).getByRole("tab", { name: "Feed" }), { key: "ArrowLeft" }); expect(onSwitch).toHaveBeenCalledWith("recs");
     onSwitch.mockClear(); fireEvent.keyDown(within(tabs).getByRole("tab", { name: "Feed" }), { key: "End" }); expect(onSwitch).toHaveBeenCalledWith("recs");
     expect(screen.getByRole("button", { name: "Rebuild feed" })).toBeTruthy();
-    rerender(<FilterRail shown={0} total={0} tabs={{ active: "recs", onSwitch }} accent={RECS} applyLabel="Build feed" onApply={onApply} recs={{ settings: { what: "albums", taste: 1, seed: "all" }, explore: "normal", graph: null, collecting: false, state: "idle" }} filters={[{ id: "purchasable", label: "Purchasable", on: false }]} />);
+    rerender(<FilterRail shown={0} total={0} tabs={{ active: "recs", recs: true, onSwitch }} accent={RECS} applyLabel="Refresh list" onApply={onApply} recs={{ built: { line: "Built on the server, 27 Nov" }, state: "idle" }} filters={[{ id: "purchasable", label: "Purchasable", on: false }]} />);
     expect(container.querySelector('[data-bandpass-row="recs-controls"]')).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Build feed" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Refresh list" })).toBeTruthy();
     const root = container.firstElementChild as HTMLElement;
     expect(rgba(root.style.borderTopColor)).toBe(rgba(RECS.ochre));
     expect(screen.getByText("Purchasable")).toBeTruthy();
-    rerender(<FilterRail shown={0} total={0} tabs={{ active: "recs", onSwitch }} accent={RECS} applyLabel="Build feed" applyDisabled onApply={onApply} />);
-    const idle = screen.getByRole("button", { name: "Build feed" });
+    rerender(<FilterRail shown={0} total={0} tabs={{ active: "recs", recs: true, onSwitch }} accent={RECS} applyLabel="Refresh list" applyDisabled onApply={onApply} />);
+    const idle = screen.getByRole("button", { name: "Refresh list" });
     expect(idle.getAttribute("aria-disabled")).toBe("true");
     fireEvent.click(idle);
     // 019 UX review: the press still reaches the caller, which says why nothing happens.
@@ -447,6 +410,36 @@ describe("RecsControls and the rail's tabs", () => {
     rerender(<FilterRail shown={3} total={3} />);
     expect(container.querySelector('[role="tablist"]')).toBeNull();
     expect(rgba(root.style.borderTopColor)).toBe(rgba(BP.ochre));
+  });
+  it("023: RecsControls is the list's own lines: the built line and Hidden with Clear, no radiogroup, no graph line; a read says so, a failure gives its reason in ink, and with nothing to say it draws nothing", () => {
+    const onClearHidden = vi.fn();
+    const { container, rerender } = render(<RecsControls state="idle" built={{ line: "Built on the server, 27 Nov" }} hiddenCount={2} onClearHidden={onClearHidden} />);
+    expect(screen.getByRole("group", { name: "For you" })).toBeTruthy();
+    expect(screen.getByText("Built on the server, 27 Nov")).toBeTruthy();
+    expect(screen.queryAllByRole("radiogroup")).toEqual([]); expect(screen.queryAllByRole("radio")).toEqual([]);
+    expect(container.textContent).not.toMatch(/Exploration|Nothing collected|Early|collecting/);
+    fireEvent.click(screen.getByRole("button", { name: "Clear" })); expect(onClearHidden).toHaveBeenCalled();
+    rerender(<RecsControls state="generating" />);
+    expect(screen.getByText("Reading the list…")).toBeTruthy();
+    rerender(<RecsControls state="failed" failedReason="No list yet. The server builds one each night." />);
+    expect(rgba(screen.getByText("No list yet. The server builds one each night.").style.color)).toBe(rgba(BP.ink));
+    rerender(<RecsControls state="failed" />);
+    expect(screen.getByText("Could not read the list. Try again")).toBeTruthy();
+    rerender(<RecsControls state="idle" />);
+    expect(container.querySelector('[data-bandpass-row="recs-controls"]')).toBeNull();
+  });
+  it("023: the tabs are Feed, For you and Like this, each drawn by its own flag; an active tab that is not drawn falls to Feed, which keeps the tab stop", () => {
+    const onSwitch = vi.fn();
+    const { rerender } = render(<FilterRail shown={0} total={0} tabs={{ active: "recs", recs: true, like: true, onSwitch }} accent={RECS} applyLabel="Refresh list" onApply={() => undefined} />);
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Feed", "For you", "Like this"]);
+    expect(screen.getByRole("button", { name: "Refresh list" })).toBeTruthy();
+    rerender(<FilterRail shown={0} total={0} tabs={{ active: "recs", like: true, onSwitch }} onApply={() => undefined} />);
+    const two = screen.getAllByRole("tab");
+    expect(two.map((t) => t.textContent)).toEqual(["Feed", "Like this"]);
+    expect(two.map((t) => [t.getAttribute("aria-selected"), t.getAttribute("tabindex")])).toEqual([["true", "0"], ["false", "-1"]]);
+    fireEvent.keyDown(two[0]!, { key: "ArrowRight" }); expect(onSwitch).toHaveBeenLastCalledWith("like");
+    rerender(<FilterRail shown={0} total={0} tabs={{ active: "feed", recs: true, onSwitch }} onApply={() => undefined} />);
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Feed", "For you"]);
   });
   it("ago", () => {
     expect(ago(NOW - 10_000, NOW)).toBe("just now");
@@ -458,15 +451,15 @@ describe("RecsControls and the rail's tabs", () => {
 
 describe("019 Like this: the third tab, the deep-blue accent, the field", () => {
   afterEach(cleanup);
-  it("draws three tabs, Feed · Recs · Like this, on one line each, and two tabs without `like`", () => {
-    const { rerender } = render(<FilterRail shown={0} total={0} tabs={{ active: "like", like: true, onSwitch: () => undefined }} accent={LIKE} onApply={() => undefined} />);
+  it("draws three tabs, Feed · For you · Like this, on one line each, and two tabs without `like`", () => {
+    const { rerender } = render(<FilterRail shown={0} total={0} tabs={{ active: "like", recs: true, like: true, onSwitch: () => undefined }} accent={LIKE} onApply={() => undefined} />);
     const tabs = screen.getAllByRole("tab");
-    expect(tabs.map((t) => t.textContent)).toEqual(["Feed", "Recs", "Like this"]);
+    expect(tabs.map((t) => t.textContent)).toEqual(["Feed", "For you", "Like this"]);
     expect(tabs[2]!.getAttribute("aria-selected")).toBe("true");
     for (const t of tabs) { expect(t.style.whiteSpace).toBe("nowrap"); expect(t.style.minHeight).toBe("44px"); }
     expect(rgba(tabs[2]!.style.background)).toBe(rgba(LIKE.ochreLight));
-    rerender(<FilterRail shown={0} total={0} tabs={{ active: "feed", onSwitch: () => undefined }} onApply={() => undefined} />);
-    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Feed", "Recommendations"]);
+    rerender(<FilterRail shown={0} total={0} tabs={{ active: "feed", recs: true, onSwitch: () => undefined }} onApply={() => undefined} />);
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Feed", "For you"]);
   });
   it("an aria-disabled footer still hears the press, so the caller can say why (UX review): Find similar on an empty field", () => {
     const onApply = vi.fn();

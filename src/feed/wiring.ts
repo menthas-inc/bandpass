@@ -6,8 +6,7 @@ import type { PageData } from "../host/pagedata";
 import { findStoryList, findNewReleases, newReleases, isShown, containStories } from "../host/feed";
 import { observePlayback } from "../host/player";
 import { startExecutor } from "../scheduler/executor";
-import { SCHEDULER } from "../scheduler/config";
-import { clearQueue, enqueue, raise, taskKey, type Task, bandCallsToday } from "../scheduler/queue";
+import { clearQueue, enqueue, raise, taskKey, type Task } from "../scheduler/queue";
 import { loadMoreFanItems } from "../recommend/fanMore";
 import { updateState } from "../scheduler/store";
 import { startArtMarks } from "../marks/artMarks";
@@ -42,7 +41,7 @@ import { onThumbsChanged, thumbsOf } from "./supportersPreview";
 import { startRecommend, type RecommendHandle } from "../recommend/wiring";
 import { readSeen, onSeenChanged } from "./seenStore";
 import { GraphClient } from "../recommend/client";
-import { buildPassDeps, collectProgress, onCollectProgress } from "../recommend/collect";
+import { buildPassDeps } from "../recommend/collect";
 import { lookupSeed } from "../host/search";
 import { likeLease, readForSeed } from "../recommend/likeRead";
 import { connectedAs } from "../sync/client";
@@ -385,10 +384,7 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
       getRelease: (key) => getRelease(key), onReleasesChanged: (cb) => onReleasesChanged(cb),
       // Priority 0 is a list's first cards (spaced like any ask of the person's, taken before the rest of the queue).
       enqueueRelease: async (c) => { const priority = c.first ? 0 : 1; const task: Task = { kind: "release", tralbumType: c.type, tralbumId: c.tralbumId, bandId: c.bandId, priority }; await updateState((s) => (s.queue.some((t) => taskKey(t) === taskKey(task)) ? raise(s, taskKey(task), priority) : enqueue(s, task))); },
-      // 010: the band phase's day from the shared scheduler state; the followed bands the page knows.
-      bandStatus: async () => { const s = await readState(); const t = Date.now(); const today = bandCallsToday(s, t); const inWindow = (s.bandCalls ?? []).filter((r) => t - r < 24 * 3_600_000); return { lastAt: inWindow.length ? Math.max(...inWindow) : null, oldestAt: inWindow.length ? Math.min(...inWindow) : null, today, capped: today >= SCHEDULER.bandDailyCap }; },
       fanPage: (fanId, cursor) => loadMoreFanItems(fanId, cursor, { readState, updateState, fetch: (id, c) => fetchFanPage(id, c) }),
-      followedBands: () => Object.keys(pageData.followingBands).filter((k) => pageData.followingBands[k]).map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 5_000),
       enqueueCollectors: async (c) => { const task: Task = { kind: "collectors", tralbumType: c.type, tralbumId: c.tralbumId, bandId: c.bandId, priority: 1 }; await updateState((s) => (s.queue.some((t) => taskKey(t) === taskKey(task)) ? raise(s, taskKey(task), 1) : enqueue(s, task))); },
       thumbsOf: (key) => thumbsOf(key), onThumbsChanged: (cb) => onThumbsChanged(cb),
       bandFollowed: (bandId) => followOverrides.get(bandId) ?? pageData.followingBands[String(bandId)] ?? false,
@@ -413,9 +409,10 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
         // 020: the sync's standing, read without the token (src/sync/client.ts); false in a build with no server.
         connected: () => connectedAs(fanId),
       },
+      // 023: the same standing decides whether the For you tab is drawn at all.
+      connected: () => connectedAs(fanId),
       announce: (text) => { recAnnounce = { text, at: Date.now() }; rail?.refresh(); },
       onRailChange: () => { rail?.refresh(); receipt?.refresh(); },
-      collecting: collectProgress, onCollecting: onCollectProgress,
       seen: () => readSeen(fanId), onSeenChanged: (cb) => onSeenChanged(fanId, cb),
       heard: (key) => heard.has(key), onHeardChange: (cb) => { heardListeners.add(cb); return () => { heardListeners.delete(cb); }; },
       markHeard: markHeardByHand,

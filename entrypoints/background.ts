@@ -3,7 +3,7 @@
 import { defineBackground } from "wxt/utils/define-background";
 import { browser } from "wxt/browser";
 import { PlayerWorker } from "@/src/worker/player";
-import { RecommendHub, fetchLaptopRecs } from "@/src/worker/recommend";
+import { RecommendHub } from "@/src/worker/recommend";
 import { GraphStore } from "@/src/recommend/graphStore";
 import { OFFSCREEN_REASONS } from "@/src/messages";
 import { startRemoteLog } from "@/src/dev/remoteLog";
@@ -65,7 +65,8 @@ export default defineBackground(() => {
   // 006: the heard record synced with that server; with none, nothing here exists and nothing is ever sent.
   const sync = server ? new Sync({ server, listens: async (since) => (await store()).listens(since) }) : null;
   // 020: Like this asks the server for the connected fan; a refused token is the sync's own to mark.
-  const hub = new RecommendHub({ ...(import.meta.env.DEV ? { fetchLocal: recsSource(lists, fetchLaptopRecs) } : {}), ...(lists && sync ? { likeServer: likeSource(lists, () => sync.refused()) } : {}), store, toOffscreen: (m) => worker.sendOffscreen(m), broadcastFeeds: (m) => worker.sendFeeds(m), broadcastPopups: (m) => worker.sendPopups(m), now: Date.now });
+  // 023: For you is the server's list in every build; with no server (`lists` null, as in the store build) it asks nobody and says so.
+  const hub = new RecommendHub({ fetchLocal: recsSource(lists), ...(lists && sync ? { likeServer: likeSource(lists, () => sync.refused()) } : {}), store, toOffscreen: (m) => worker.sendOffscreen(m), broadcastFeeds: (m) => worker.sendFeeds(m), broadcastPopups: (m) => worker.sendPopups(m), now: Date.now });
   worker.attachRecommend(hub);
   void hub.start().catch(() => undefined);
   // 012: the research relay, development build only: the local research service's jobs to a bandcamp.com tab (ml/README.md).

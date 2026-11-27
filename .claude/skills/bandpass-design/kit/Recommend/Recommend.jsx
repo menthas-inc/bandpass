@@ -370,58 +370,17 @@ export function RecommendFeed({ cards = [], more = false, loading = false, empty
   );
 }
 
-function Seg({ children, on, onClick, innerRef }) {
-  const [hov, setHov] = React.useState(false);
+/* 023: the For you tab's own lines in the rail: when and where the list was built, the line that says it is being
+   read or why it could not be (a failure in ink, as Like this draws one), and Hidden with Clear. Nothing else: the list
+   is the server's, so there is no source or knob to set. Refresh list is the rail's footer action (the caller's
+   `applyLabel`). With nothing to say the block is not drawn, so no empty ruled strip sits above the filters. */
+export function RecsControls({ state = 'idle', hiddenCount = 0, built, failedReason, onClearHidden }) {
+  const status = state === 'generating' ? 'Reading the list…' : state === 'failed' ? (failedReason || 'Could not read the list. Try again') : null;
+  if (!built && !status && !hiddenCount) return null;
   return (
-    <button type="button" role="radio" aria-checked={String(!!on)} onClick={onClick} ref={innerRef}
-      onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
-      style={{ ...RESET, flex: '1 1 0', minHeight: 44, padding: '0 6px', ...text(on ? 500 : 400, 12, BP.ink, 1.2), textAlign: 'center', ...(on ? FILL() : { background: 'transparent' }), boxShadow: hov ? `inset 0 0 0 2px ${BP.ink}` : `inset 0 0 0 1px ${accent().hairline}` }}>
-      {children}
-    </button>
-  );
-}
-function Segmented({ label, options, value, onPick, firstRef }) {
-  return (
-    <div style={{ padding: '6px 0 2px' }}>
-      <div style={{ ...micro, color: BP.muted, marginBottom: 4 }}>{label}</div>
-      <div role="radiogroup" aria-label={label} style={{ display: 'flex', gap: 4 }}>
-        {options.map((o, i) => <Seg key={String(o.value)} on={o.value === value} onClick={() => onPick(o.value)} innerRef={i === 0 ? firstRef : undefined}>{o.label}</Seg>)}
-      </div>
-    </div>
-  );
-}
-/* 012: three separate sources, no Both (the person's call, 2026-10-14). */
-const WHAT = [{ value: 'albums', label: 'Albums' }, { value: 'labels', label: 'Labels' }, { value: 'fans', label: 'Fans' }];
-const TASTE = [{ value: 0, label: 'Familiar' }, { value: 1, label: 'Balanced' }, { value: 2, label: 'Adventurous' }];
-const SEED = [{ value: 'all', label: 'All' }, { value: '30d', label: 'Last 30 days' }, { value: '90d', label: 'Last 90 days' }];
-
-/* The recommendations tab's controls in the rail: what to build the feed from. Build feed is the
-   rail's footer action (the caller's `applyLabel`), so this block carries no button of its own. */
-export function RecsControls({ settings, explore, graph, collecting = false, state = 'idle', step, hiddenCount = 0, built, bandsLine, failedReason, onChange, onOpenOptions, onClearHidden, whatOptions = WHAT }) {
-  const set = (patch) => onChange?.({ ...settings, ...patch });
-  /* `collecting` is the pass's own line ("collecting buyer lists · 312 of 1,916") or false while it rests. */
-  /* 010: what the graph holds, every count from one read ("7,975 fans · 1,030 releases · 412 bands · 96 labels"); the pass's own clause on a line of its own under it. */
-  const held = graph ? [`${n(graph.fans)} ${graph.fans === 1 ? 'fan' : 'fans'}`, `${n(graph.items)} ${graph.items === 1 ? 'release' : 'releases'}`, graph.bands ? `${n(graph.bands)} ${graph.bands === 1 ? 'band' : 'bands'}` : null, graph.labels ? `${n(graph.labels)} ${graph.labels === 1 ? 'label' : 'labels'}` : null].filter(Boolean).join(' · ') : null;
-  const status = held ?? 'Nothing collected yet';
-  const phase = typeof collecting === 'string' && collecting ? collecting : collecting ? 'collecting' : null;
-  return (
-    <div role="group" aria-label="Build the recommendations" data-bandpass-row="recs-controls" style={{ padding: '4px 11px 8px', borderBottom: RULE(), fontFamily: BP.ui }}>
-      {built ? (
-        <div style={{ padding: '6px 0 4px', borderBottom: RULE(), marginBottom: 2 }}>
-          <div style={text(400, 12, BP.ink, 1.4)}>{built.line}</div>
-          {built.early ? <div style={text(400, 12, BP.ink, 1.4)}>Early: {n(built.fans)} fans of the {n(built.earlyFans ?? 100)} it needs</div> : null}
-        </div>
-      ) : null}
-      <Segmented label="What" options={whatOptions} value={settings.what} onPick={(v) => set({ what: v })} />
-      <Segmented label="Taste" options={TASTE} value={settings.taste} onPick={(v) => set({ taste: v })} />
-      <Segmented label="Seed" options={SEED} value={settings.seed} onPick={(v) => set({ seed: v })} />
-      <div style={{ ...text(400, 12, BP.muted), display: 'flex', alignItems: 'center', gap: 6, marginTop: 6 }}>
-        <span>Exploration {explore} ·</span>
-        <Action onClick={onOpenOptions}>change</Action>
-      </div>
-      <div style={text(400, 12, BP.muted)}>{state === 'generating' ? (step ? `Building the feed · ${step}` : 'Building the feed…') : state === 'failed' ? `Could not build. Try again${failedReason ? ` · ${failedReason}` : ''}` : status}</div>
-      {phase && state !== 'generating' ? <div style={text(400, 12, BP.muted)}>{phase}</div> : null}
-      {bandsLine ? <div style={text(400, 12, BP.muted)}>{bandsLine}</div> : null}
+    <div role="group" aria-label="For you" data-bandpass-row="recs-controls" style={{ padding: '4px 11px 8px', borderBottom: RULE(), fontFamily: BP.ui }}>
+      {built ? <div style={{ ...text(400, 12, BP.ink, 1.4), padding: '6px 0 2px' }}>{built.line}</div> : null}
+      {status ? <div style={text(400, 12, state === 'failed' ? BP.ink : BP.muted)}>{status}</div> : null}
       {hiddenCount ? (
         <div style={{ ...text(400, 12, BP.muted), display: 'flex', alignItems: 'center', gap: 6 }}>
           <span>Hidden: {n(hiddenCount)} ·</span>

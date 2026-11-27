@@ -141,23 +141,26 @@ function BackgroundRow({ background }) {
    Only Order and Range set `dirty`: they need more of the feed than the page holds.
    Filters, fans and New only apply live. */
 
-/* 009: the two sources of the feed, only while recommendations are on. The active tab carries the
-   accent's fill; the other is ink on the ground. Real buttons in a tablist, 44 px each. */
+/* 009: the sources of the feed, only while recommendations are on. The active tab carries the
+   accent's fill; the others are ink on the ground. Real buttons in a tablist, 44 px each. */
 function Tabs({ tabs }) {
-  /* 019: a third source, Like this; the labels shorten to fit three in the 216 px rail. */
-  const items = tabs.like ? [{ id: 'feed', label: 'Feed' }, { id: 'recs', label: 'Recs' }, { id: 'like', label: 'Like this' }] : [{ id: 'feed', label: 'Feed' }, { id: 'recs', label: 'Recommendations' }];
+  /* 023: Feed, For you, Like this, each of ours drawn by its own flag (For you only while the browser is connected to
+     the server); three short labels fit the 216 px rail. */
+  const items = [{ id: 'feed', label: 'Feed' }, ...(tabs.recs ? [{ id: 'recs', label: 'For you' }] : []), ...(tabs.like ? [{ id: 'like', label: 'Like this' }] : [])];
+  /* An active tab that is not drawn falls to Feed, so the tablist always has its one tab stop and a selected tab (UX review 2026-11-27). */
+  const active = items.some((t) => t.id === tabs.active) ? tabs.active : 'feed';
   /* One tab stop (the active tab); the arrows, Home and End move the selection (UX review 2026-09-10). */
   const onKey = (e) => {
-    const i = items.findIndex((t) => t.id === tabs.active);
+    const i = items.findIndex((t) => t.id === active);
     const next = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? items[(i + 1) % items.length] : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? items[(i - 1 + items.length) % items.length] : e.key === 'Home' ? items[0] : e.key === 'End' ? items[items.length - 1] : null;
-    if (!next || next.id === tabs.active) return;
+    if (!next || next.id === active) return;
     e.preventDefault(); tabs.onSwitch?.(next.id);
     const el = e.currentTarget.parentElement?.querySelector(`[data-tab="${next.id}"]`); el?.focus();
   };
   return (
     <div role="tablist" aria-label="Feed source" style={{ display: 'flex', borderBottom: RULE(), flexShrink: 0 }}>
       {items.map((t) => {
-        const on = tabs.active === t.id;
+        const on = active === t.id;
         return (
           <button key={t.id} type="button" role="tab" data-tab={t.id} aria-selected={String(on)} tabIndex={on ? 0 : -1} onKeyDown={onKey} onClick={() => { if (!on) tabs.onSwitch?.(t.id); }}
             style={{ ...RESET, flex: '1 1 0', minHeight: 44, whiteSpace: 'nowrap', ...micro, fontFamily: BP.ui, textAlign: 'center', color: BP.ink, ...(on ? FILL() : { background: 'transparent' }), boxShadow: on ? 'none' : `inset 0 -1px 0 ${accent().ruleOchre}`, cursor: on ? 'default' : 'pointer' }}>
@@ -175,7 +178,7 @@ export function FilterRail({
   fans = [], fanListHeight = 196, otherFans = 0, otherCount = 0, otherOn = true,
   shown = 0, total = 0, dirty = false,
   scanning, onCancel, undo, onMarkAllSeen, announce, background,
-  /* 009 (2026-09-10 rework): two tabs, Feed and Recommendations, only while recommendations are on; the recs body under them. */
+  /* 009 (2026-09-10 rework), 023: the tabs, only while recommendations are on; the For you or Like this body under them. */
   tabs, recs, like, applyLabel, applyDisabled = false, accent: accentProp,
   onOrder, onRange, onFilter, onFan, onFansAll, onFanOnly, onOther, onReset, onApply,
 }) {
@@ -193,7 +196,7 @@ export function FilterRail({
   const allOn = offCount === 0 && otherOn !== false;
   /* The footer is always the action; counts live in the receipt. `dirty` only emphasises it. An aria-disabled press still
      reaches `onApply`, so the caller can say why nothing happens (019 UX review). */
-  const label = scanning ? (applyLabel === 'Build feed' || applyLabel === 'Find similar' ? 'Cancel' : 'Cancel scan') : (applyLabel ?? 'Rebuild feed');
+  const label = scanning ? (applyLabel === 'Find similar' ? 'Cancel' : 'Cancel scan') : (applyLabel ?? 'Rebuild feed');
   return (
     <div onMouseEnter={() => setInside(true)} onMouseLeave={() => setInside(false)} style={{ width, maxHeight, display: 'flex', flexDirection: 'column', background: BP.ground, border: `1px solid ${accent().hairline}`, borderTop: `3px solid ${accent().ochre}`, boxSizing: 'border-box', fontFamily: BP.ui }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 11px 9px', borderBottom: RULE(), flexShrink: 0 }}>

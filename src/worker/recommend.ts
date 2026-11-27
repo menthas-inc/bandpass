@@ -1,6 +1,6 @@
 // The recommendations hub in the service worker (009): the graph store's only writer, the
-// snapshot builder, Generate through the offscreen document's model worker, the listen log fed
-// by the player, and Forget. Holds nothing that must survive: the graph, the result and the
+// snapshot builder, the For you list read from the Bandpass server (023), Like this through the
+// offscreen document's model worker (019), the listen log fed by the player, and Forget. Holds nothing that must survive: the graph, the result and the
 // cursor are in storage (BP-8). Never calls Bandcamp; the pass in the tab does (decisions.md).
 import { sweepCopies } from "../collection/store";
 import { browser } from "wxt/browser";
@@ -10,19 +10,18 @@ import { getRelease, releaseFacets } from "../feed/releaseCache";
 import { readWalk } from "../feed/walkStore";
 import { allBands } from "../recommend/bandStore";
 import { GraphStore, type ListenRow } from "../recommend/graphStore";
-import { LocalNote, clearLists, listNote, type LikeAnswer, type Liked } from "../sync/lists";
+import { LocalNote, NOT_CONNECTED, clearLists, listNote, type LikeAnswer, type Liked } from "../sync/lists";
 import { MAX_LIKE_BUYERS, ORIGIN, type SeedId } from "../sync/client";
 import { variety } from "../recommend/model";
 import { seedHeard } from "../feed/heardStore";
-import { LIKE_LISTS, noteEngaged, readLikes, seedId, writeDiag, type LikeRecord } from "../recommend/stores";
+import { LIKE_LISTS, noteEngaged, readLikes, seedId, type LikeRecord } from "../recommend/stores";
 import { MODEL_VERSION, noteBuild, noteImpressions } from "../recommend/metrics";
 import { setRecommend } from "../storage/settings";
 import { SCHEDULER } from "../scheduler/config";
-import type { FeedToWorker, GenerateResultMessage, GenerateSettings, LikeSeed, SnapshotMessage, WorkerToFeed, WorkerToOffscreen, WorkerToPopup } from "../messages";
+import type { FeedToWorker, GenerateSettings, LikeSeed, SnapshotMessage, WorkerToFeed, WorkerToOffscreen, WorkerToPopup } from "../messages";
 import * as z from "zod/mini";
-import { RESEARCH_SERVICE } from "./research";
 
-export interface HubDeps { /** 020: Like this asked of the Bandpass server for the connected fan (src/sync/lists.ts likeSource); null when the sync is not connected as this fan, and 019's walk runs. */ likeServer?(fanId: number, seeds: SeedId[], buyers?: number[]): Promise<Liked | null>; /** 015: Local's list for this fan: the laptop's (GET /api/recs) by default, the Bandpass server's for a connected fan (006, src/sync/lists.ts). */ fetchLocal?(fanId: number): Promise<unknown>; store(): Promise<GraphStore>; toOffscreen(m: WorkerToOffscreen): Promise<void>; broadcastFeeds(m: WorkerToFeed): void; broadcastPopups?(m: WorkerToPopup): void; now(): number; budgetBytes?: number; /** The byte sweep runs every this many fan writes (25). */ sweepEvery?: number }
+export interface HubDeps { /** 020: Like this asked of the Bandpass server for the connected fan (src/sync/lists.ts likeSource); null when the sync is not connected as this fan, and 019's walk runs. */ likeServer?(fanId: number, seeds: SeedId[], buyers?: number[]): Promise<Liked | null>; /** 023: the For you list for this fan, from the Bandpass server (src/sync/lists.ts recsSource); absent in a build with no server, and the list then fails as not connected. */ fetchLocal?(fanId: number): Promise<unknown>; store(): Promise<GraphStore>; toOffscreen(m: WorkerToOffscreen): Promise<void>; broadcastFeeds(m: WorkerToFeed): void; broadcastPopups?(m: WorkerToPopup): void; now(): number; budgetBytes?: number; /** The byte sweep runs every this many fan writes (25). */ sweepEvery?: number }
 interface PortOut { postMessage(m: unknown): void }
 /** 2026-11-20: a tick names the track that sounds (an album card plays several), its album and length, and the seconds it has sounded. */
 type Sounding = { trackId?: number; albumId?: number; duration?: number; played?: number };
@@ -34,22 +33,20 @@ const RESULT = (fanId: number) => `recommend:result:${fanId}`;
 const LIKE = (fanId: number) => `recommend:like:${fanId}`;
 type LikeRelease = { key: string; score: number; fans: number; bandId?: number; trackBuyers?: Array<[number, number]> };
 const NEGATIVES = (fanId: number) => `recommend:negatives:${fanId}`;
-const WEEK = 7 * 86_400_000;
 /** 020 AC-11: of the server's 500, what the device keeps (019's 200). */
 const LIKE_KEPT = 200;
-/** 015: the laptop's recommendations as the service sends them (ml/local/recs.py predict): ids, a score and short reasons. */
+/** 015: the nightly list as the server sends it (ml/local/recs.py predict): ids, a score and short reasons. */
 const LocalRecsSchema = z.object({ items: z.array(z.object({ album_id: z.number().check(z.int(), z.positive()), band_id: z.nullable(z.optional(z.number().check(z.int(), z.positive()))), score: z.number(), reasons: z.array(z.string().check(z.maxLength(120))).check(z.maxLength(5)),
   /** 021: the server's list carries the album's own words; a card draws them when the graph has never seen the album. Text, drawn as text. */
   title: z.optional(z.string().check(z.maxLength(300))), artist: z.optional(z.nullable(z.string().check(z.maxLength(300)))), art_id: z.optional(z.nullable(z.number().check(z.int(), z.positive()))) })).check(z.maxLength(200)) });
-const LOCAL_FAILED = "Local: the service did not answer";
-export const fetchLaptopRecs = async (): Promise<unknown> => { const r = await fetch(`${RESEARCH_SERVICE}/api/recs`); if (!r.ok) throw new Error(`status ${r.status}`); return r.json(); };
+const LIST_FAILED = "The list could not be read";
 
 function debug(message: string): void { if (import.meta.env.DEV) console.debug(`[bandpass] recommend: ${message}`); }
 
 export class RecommendHub {
   private chain: Promise<unknown> = Promise.resolve();
-  /** One build at a time, tagged (019): a Recs Build or a Like, each answering on its own channel. */
-  private pending: { kind: "generate"; fanId: number; settings: GenerateSettings ; /** 010: the snapshot's band and label counts, for the record. */ bands?: number; labels?: number } | { kind: "like"; fanId: number; like: LikeSeed; /** 020: Use this browser instead, said on the record. */ source?: "browser" } | null = null;
+  /** The model's one run (019): a Like walk in this browser. For you runs no model (023). */
+  private pending: { kind: "like"; fanId: number; like: LikeSeed; /** 020: Use this browser instead, said on the record. */ source?: "browser" } | null = null;
   // The listen log's in-flight play: key, last position, and whether it crossed the seen mark.
   private playing: ({ key: string; position: number; seen: boolean; /** 012 */ origin?: string } & Sounding) | null = null;
   private writes = 0;
@@ -64,23 +61,19 @@ export class RecommendHub {
     switch (m.type) {
       case "graphWrite": this.run(() => this.write(m)); return true;
       case "graphRead": this.run(() => this.read(port, m)); return true;
-      case "generate": this.run(() => this.generate(m.fanId, m.settings, m.followedBands).catch((e) => { this.pending = null; this.d.broadcastFeeds({ type: "generateState", state: "failed", reason: `worker: ${(e as Error).name}` }); })); return true;
-      case "like": this.run(() => this.like(m).catch((e) => { if (this.pending?.kind === "like") this.pending = null; this.d.broadcastFeeds({ type: "likeState", state: "failed", reason: `worker: ${(e as Error).name}` }); })); return true;
-      case "cancelLike": this.run(async () => { if (this.pending?.kind !== "like") return; this.pending = null; await this.d.toOffscreen({ type: "model", command: "cancel" }); this.d.broadcastFeeds({ type: "likeState", state: "cancelled" }); }); return true;
-      case "cancelGenerate": this.run(async () => { if (this.pending?.kind === "like") return; this.pending = null; await this.d.toOffscreen({ type: "model", command: "cancel" }); this.d.broadcastFeeds({ type: "generateState", state: "cancelled" }); }); return true;
+      case "generate": this.run(() => this.generate(m.fanId, m.settings).catch((e) => { this.d.broadcastFeeds({ type: "generateState", state: "failed", reason: `${LIST_FAILED} · worker: ${(e as Error).name}` }); })); return true;
+      case "like": this.run(() => this.like(m).catch((e) => { this.pending = null; this.d.broadcastFeeds({ type: "likeState", state: "failed", reason: `worker: ${(e as Error).name}` }); })); return true;
+      case "cancelLike": this.run(async () => { if (!this.pending) return; this.pending = null; await this.d.toOffscreen({ type: "model", command: "cancel" }); this.d.broadcastFeeds({ type: "likeState", state: "cancelled" }); }); return true;
       case "forget": this.run(() => this.forget()); return true;
       case "impressions": this.run(() => noteImpressions(m.fanId, m.rows, this.d.now())); return true;
       default: return false;
     }
   }
-  /** The offscreen document reconnected (a worker restart or a reload): a Generate in flight is lost, and the tabs must not wait forever. */
-  onOffscreenReset(): void { const p = this.pending; if (p) { this.pending = null; this.d.broadcastFeeds({ type: p.kind === "like" ? "likeState" : "generateState", state: "failed" }); } }
+  /** The offscreen document reconnected (a worker restart or a reload): a walk in flight is lost, and the tabs must not wait forever. */
+  onOffscreenReset(): void { if (this.pending) { this.pending = null; this.d.broadcastFeeds({ type: "likeState", state: "failed" }); } }
   onOffscreen(m: { type: string } & Record<string, unknown>): boolean {
     switch (m.type) {
-      // A build's three steps (live pass 2026-11-19): reading what Bandpass holds, ranking (the model's own mark), saving the list.
-      case "modelProgress": this.d.broadcastFeeds({ type: "generateState", state: "running", progress: { done: 1, of: 3 } }); return true;
-      case "modelResult": this.run(() => this.finish(m.result as GenerateResultMessage)); return true;
-      case "modelError": { const reason = typeof m.reason === "string" ? m.reason : undefined; this.run(async () => { const like = this.pending?.kind === "like"; this.pending = null; this.d.broadcastFeeds({ type: like ? "likeState" : "generateState", state: "failed", ...(reason !== undefined ? { reason } : {}) }); }); return true; }
+      case "modelError": { const reason = typeof m.reason === "string" ? m.reason : undefined; this.run(async () => { this.pending = null; this.d.broadcastFeeds({ type: "likeState", state: "failed", ...(reason !== undefined ? { reason } : {}) }); }); return true; }
       case "likeResult": this.run(() => this.finishLike(m.releases as LikeRelease[], m.graph as { fans: number; items: number })); return true;
       default: return false;
     }
@@ -166,7 +159,7 @@ export class RecommendHub {
     try { const p = Negatives.safeParse((await browser.storage.local.get(NEGATIVES(fanId)))[NEGATIVES(fanId)]); return p.success ? { items: p.data.items, fans: p.data.fans } : { items: [], fans: [] }; } catch { return { items: [], fans: [] }; }
   }
   /** The graph, 003's buyer lists, the person's collection and the negatives, as the model reads them. */
-  private async snapshot(fanId: number, followedBands: number[] = []): Promise<SnapshotMessage> {
+  private async snapshot(fanId: number): Promise<SnapshotMessage> {
     const s = await this.d.store();
     const c = await readCollection(fanId, this.d.now());
     const fans = (await s.allFans()).map((f) => ({ fanId: f.fanId, ...(f.slug ? { slug: f.slug } : {}), items: f.items, ...(f.total !== undefined ? { total: f.total } : {}) }));
@@ -187,58 +180,37 @@ export class RecommendHub {
     const facetKeys = new Set<string>([...(c?.owned ?? []), ...(c?.wishlisted ?? []), ...Object.keys(items), ...Object.values(bands).flatMap((b) => b.releases.map((r) => r.key))]);
     const labels: Record<string, number> = {}; const tags: Record<string, string[]> = {};
     for (const [k, f] of await releaseFacets([...facetKeys].slice(0, 20_000))) { if (f.labelId) labels[k] = f.labelId; if (f.tags) tags[k] = f.tags.slice(0, 20); }
-    return { fanId, owned: c?.owned ?? [], purchasedAt: c?.purchasedAt ?? {}, wished: c?.wishlisted ?? [], followed: c?.following ?? [], negatives: await this.negatives(fanId), buyers, buyerCounts, fans, items, bandIds, labels, tags, bands, followedBands: followedBands.slice(0, 5_000), follows };
+    return { fanId, owned: c?.owned ?? [], purchasedAt: c?.purchasedAt ?? {}, wished: c?.wishlisted ?? [], followed: c?.following ?? [], negatives: await this.negatives(fanId), buyers, buyerCounts, fans, items, bandIds, labels, tags, bands, follows };
   }
-  /** The listen log's look-forward: a week after a play, was the item wishlisted or bought? Once per row, no call. */
-  private async lookForward(fanId: number, s: GraphStore): Promise<void> {
-    const c = await readCollection(fanId, this.d.now()); if (!c) return;
-    const owned = new Set(c.owned), wished = new Set(c.wishlisted); const now = this.d.now();
-    for (const row of await s.listens(0)) {
-      if (row.checkedAt !== undefined || now - row.at < WEEK) continue;
-      await s.updateListen({ ...row, checkedAt: now, followed: owned.has(row.key) ? "purchase" : wished.has(row.key) ? "wishlist" : "none" });
-    }
-  }
-  private async generate(fanId: number, settings: GenerateSettings, followedBands?: number[]): Promise<void> {
-    if (this.pending?.kind === "like") { this.d.broadcastFeeds({ type: "generateState", state: "failed", reason: "like-running" }); return; }
-    if (settings.what === "local") return this.generateLocal(fanId, settings);
-    this.d.broadcastFeeds({ type: "generateState", state: "running", progress: { done: 0, of: 3 } });
-    const s = await this.d.store();
-    await this.lookForward(fanId, s).catch(() => undefined);
-    const t0 = this.d.now();
-    const snapshot = await this.snapshot(fanId, followedBands);
-    const ids = Object.values(snapshot.buyers).reduce((n, l) => n + l.length, 0);
-    const sizes = `${snapshot.fans.length} fans, ${Object.keys(snapshot.items).length} items, ${Object.keys(snapshot.buyers).length} lists holding ${ids} ids, ~${Math.round(JSON.stringify(snapshot).length / 1e6)} MB, built in ${this.d.now() - t0} ms`;
-    debug(`snapshot: ${sizes}`);
-    await writeDiag("sent to the offscreen document", sizes, this.d.now());
-    this.pending = { kind: "generate", fanId, settings, bands: Object.keys(snapshot.bands ?? {}).length, labels: new Set(Object.values(snapshot.labels ?? {})).size };
-    this.d.broadcastFeeds({ type: "generateState", state: "running", progress: { done: 1, of: 3 } });
-    await this.d.toOffscreen({ type: "model", command: "generate", snapshot, settings, now: this.d.now(), seed: this.d.now() % 2_147_483_647 });
-  }
-  /** 006: the Local list's standing, carried from the fetch to the record it is written with. */
-  private note: string | null = null;
-  /** 021: the Local list's own words by key, for the cards the graph cannot name; set for the one `finish` that follows. */
-  private words = new Map<string, { type: "a"; id: number; bandId: number; artId: number; title: string; artist: string; supporters: number }>();
-  /** 015: Local runs no model here; the laptop's service has the list (development build only). A bad answer keeps the old list. */
-  private async generateLocal(fanId: number, settings: GenerateSettings): Promise<void> {
-    if (!import.meta.env.DEV) { this.d.broadcastFeeds({ type: "generateState", state: "failed", reason: LOCAL_FAILED }); return; }
+  /**
+   * 023: For you. The one list is the server's nightly one for this fan (src/sync/lists.ts); no model runs here, in any build.
+   * A build with no server, a list of another shape or a source that fails keeps the old list and says why.
+   */
+  private async generate(fanId: number, settings: GenerateSettings): Promise<void> {
     this.d.broadcastFeeds({ type: "generateState", state: "running" });
-    let raw: unknown = null; let why = LOCAL_FAILED;
-    try { raw = await (this.d.fetchLocal ?? fetchLaptopRecs)(fanId); } catch (e) { if (e instanceof LocalNote) why = e.message.slice(0, 200); }
+    let raw: unknown = null; let why = LIST_FAILED;
+    try { if (!this.d.fetchLocal) throw new LocalNote(NOT_CONNECTED); raw = await this.d.fetchLocal(fanId); } catch (e) { if (e instanceof LocalNote) why = e.message.slice(0, 200); }
     const parsed = LocalRecsSchema.safeParse(raw);
     if (!parsed.success) {
       // A list of another shape is dropped and the old one stays; the line that says so holds a count, never its words (BP-6).
-      if (raw !== null) debug(`local list refused: ${parsed.error.issues.length} issues`);
+      if (raw !== null) debug(`list refused: ${parsed.error.issues.length} issues`);
       this.d.broadcastFeeds({ type: "generateState", state: "failed", reason: why }); return;
     }
-    this.pending = { kind: "generate", fanId, settings };
-    this.note = listNote(raw, this.d.now());
-    this.words = new Map(parsed.data.items.flatMap((i) => (i.title && i.band_id ? [[`a${i.album_id}`, { type: "a" as const, id: i.album_id, bandId: i.band_id, artId: i.art_id ?? 0, title: i.title.slice(0, 200), artist: (i.artist ?? "").slice(0, 200), supporters: 0 }]] : [])));
-    try {
-      await this.finish({
-        releases: parsed.data.items.map((i) => ({ key: `a${i.album_id}`, score: i.score, neighbours: 0, shared: 0, ...(i.band_id ? { bandId: i.band_id } : {}), reason: { form: "local" as const, text: i.reasons[0] || "from your local model" } })),
-        fans: [], score: null, graph: { fans: 0, items: 0 },
-      });
-    } finally { this.words = new Map(); }   // another list never borrows these
+    const list = parsed.data.items.map((i) => ({ key: `a${i.album_id}`, score: i.score, neighbours: 0, shared: 0, ...(i.band_id ? { bandId: i.band_id } : {}), reason: { form: "local" as const, text: i.reasons[0] || "from your list" } }));
+    // 021: the list's own words by key, for the cards the graph cannot name.
+    const words = new Map(parsed.data.items.flatMap((i) => (i.title && i.band_id ? [[`a${i.album_id}` as string, { type: "a" as const, id: i.album_id, bandId: i.band_id, artId: i.art_id ?? 0, title: i.title.slice(0, 200), artist: (i.artist ?? "").slice(0, 200), supporters: 0 }] as const] : [])));
+    const { itemOf } = await this.catalogue(fanId, list);
+    const releases = await Promise.all(list.map(async (r) => {
+      const own = await itemOf(r); const w = words.get(r.key);
+      // The graph's row wins where it has the words; the list's own fill a row that has none, or stand in for no row at all.
+      const item = own ? (w && !own.title ? { ...own, title: w.title, artist: own.artist || w.artist, artId: own.artId || w.artId } : own) : w;
+      return item ? { ...r, item } : r;
+    }));
+    const generatedAt = this.d.now(); const note = listNote(raw, generatedAt);
+    try { await browser.storage.local.set({ [RESULT(fanId)]: { v: 3 as const, generatedAt, ...(note ? { note } : {}), settings, releases, fans: [] } }); } catch (e) { debug(`result write failed: ${(e as Error).name}`); }
+    // 014 AC-1: the Build log, keyed by the record's own time so impressions join to it. 023: the server's order, no random slot.
+    await noteBuild(fanId, { at: generatedAt, version: MODEL_VERSION, what: "local", list: list.map((r) => r.key), slots: [] });
+    this.d.broadcastFeeds({ type: "generateState", state: "done" });
   }
   /** 019: Find similar. The tab resolved the link and read what it needed; the snapshot is the Build's, unchanged (the tech-lead review). */
   private async like(m: Extract<FeedToWorker, { type: "like" }>): Promise<void> {
@@ -246,7 +218,6 @@ export class RecommendHub {
     // A page that sent keys chose the server: it gets the server's list or a reason, never the browser's walk in its place (AC-14).
     if (m.source !== "browser" && m.seeds?.length) return this.likeFromServer(m);
     const { fanId, like } = m;
-    if (this.pending?.kind === "generate") { this.d.broadcastFeeds({ type: "likeState", state: "refused", reason: "build-running" }); return; }
     const snapshot = await this.snapshot(fanId);
     this.pending = { kind: "like", fanId, like, ...(m.source ? { source: m.source } : {}) };
     this.d.broadcastFeeds({ type: "likeState", state: "running" });
@@ -254,7 +225,7 @@ export class RecommendHub {
   }
   /** 019: the Like list in the Recs entry's shape (reached fans as neighbours, a walk reason), so the tab draws it with the same code; no Build record. */
   private async finishLike(list: LikeRelease[], graph: { fans: number; items: number }): Promise<void> {
-    const p = this.pending; if (!p || p.kind !== "like") return;
+    const p = this.pending; if (!p) return;
     this.pending = null;
     // AC-13: a walk that reached nothing keeps the previous list.
     if (!list.length) { this.d.broadcastFeeds({ type: "likeState", state: "failed", reason: "empty" }); return; }
@@ -316,7 +287,7 @@ export class RecommendHub {
       item: { type: i.type, id: i.id, bandId: i.band!, artId: i.art ?? 0, title: i.title.slice(0, 200), artist: (i.artist ?? "").slice(0, 200), supporters: i.fans, ...(i.released !== undefined ? { releasedAt: i.released * 1000 } : {}) },
     }));
   }
-  /** A card's catalogue fields: the graph's item store, else the feed's release cache, the walk store, a buyer list's band (shared by the Recs result and the Like list, 019). */
+  /** A card's catalogue fields: the graph's item store, else the feed's release cache, the walk store, a buyer list's band (shared by the For you list and the Like list). */
   private async catalogue(fanId: number, list: ReadonlyArray<{ key: string; via?: string }>) {
     const s = await this.d.store();
     const items = new Map((await s.getItems([...list.map((r) => r.key), ...list.flatMap((r) => (r.via ? [r.via] : []))])).map((i) => [i.key, i]));
@@ -344,51 +315,6 @@ export class RecommendHub {
       return undefined;
     };
     return { items, itemOf };
-  }
-  private async finish(result: GenerateResultMessage): Promise<void> {
-    const p = this.pending; if (!p || p.kind !== "generate") return;
-    this.pending = null;
-    this.d.broadcastFeeds({ type: "generateState", state: "running", progress: { done: 2, of: 3 } });
-    debug(`result received: ${result.releases.length} releases, ${result.fans.length} fans`);
-    await writeDiag("result received by the worker", `${result.releases.length} releases, ${result.fans.length} fans`, this.d.now());
-    const s = await this.d.store();
-    const fans = await s.allFans();
-    const extendedAt = fans.reduce((m, f) => Math.max(m, f.fetchedAt), 0) || this.d.now();
-    // A card's catalogue fields: the graph's item store, else the feed's release cache (the feed's own items are the whole universe until fan pages land).
-    const lists = [...result.releases, ...(result.newToMe ?? [])];
-    const { items, itemOf } = await this.catalogue(p.fanId, lists);
-    // 012: a band or label reason's name from the graph's rows (the model carries ids only); the band store for a label known by its discography.
-    const bandNames = new Map<number, string>(); for (const [id, b] of await allBands(this.d.now())) if (b.name) bandNames.set(id, b.name);
-    const named = (r: (typeof result.releases)[number]): (typeof result.releases)[number] => {
-      const why = r.reason; if (!why || (why.form !== "band" && why.form !== "label") || why.name) return r;
-      const row = items.get(r.key) ?? (r.via ? items.get(r.via) : undefined);
-      const name = why.form === "band" ? row?.artist || (r.bandId ? bandNames.get(r.bandId) : "") || "" : row?.labelName || (row?.labelId ? bandNames.get(row.labelId) : "") || "";
-      return { ...r, reason: name ? { ...why, name: name.slice(0, 120) } : { form: "walk", fans: r.neighbours } };
-    };
-    const resolve = (list: typeof result.releases) => Promise.all(list.map(named).map(async ({ via, ...r }) => {
-      const own = await itemOf({ ...r, ...(via ? { via } : {}) });
-      const w = this.words.get(r.key);
-      // The graph's row wins where it has the words; the list's own fill a row that has none, or stand in for no row at all.
-      const item = own ? (w && !own.title ? { ...own, title: w.title, artist: own.artist || w.artist, artId: own.artId || w.artId } : own) : w;
-      return item ? { ...r, item } : r;
-    }));
-    const releases = await resolve(result.releases);
-    const newToMe = result.newToMe ? await resolve(result.newToMe) : undefined;
-    // A person card plays their known purchases: the catalogue of each fan's page items, from the item store.
-    const fanRows = new Map((await s.getFans(result.fans.map((f) => f.fanId))).map((r) => [r.fanId, r]));
-    const fanItems = await Promise.all(result.fans.map(async (f) => {
-      const rows = await s.getItems(f.items.slice(0, 20));
-      const img = fanRows.get(f.fanId)?.imageId;
-      return { ...f, ...(img ? { imageId: img } : {}), items: rows.map((i) => ({ key: i.key, type: i.type, id: i.id, bandId: i.bandId, artId: i.artId, title: i.title, artist: i.artist })) };
-    }));
-    const listCount = (await allCollectors(this.d.now())).size;
-    const generatedAt = this.d.now();
-    const note = p.settings.what === "local" ? this.note : null; this.note = null;
-    const record = { v: 3 as const, generatedAt, ...(note ? { note } : {}), settings: p.settings, graph: { fans: result.graph.fans, items: result.graph.items, lists: listCount, extendedAt, bands: p.bands, labels: p.labels }, score: result.score, releases, ...(newToMe ? { newToMe } : {}), fans: fanItems };
-    try { await browser.storage.local.set({ [RESULT(p.fanId)]: record }); } catch (e) { debug(`result write failed: ${(e as Error).name}`); }
-    // 014 AC-1: the Build log, keyed by the record's own time so impressions join to it.
-    if (p.settings.what !== "fans") await noteBuild(p.fanId, { at: generatedAt, version: MODEL_VERSION, what: p.settings.what, list: result.releases.map((r) => r.key), ...(result.newToMe ? { newToMe: result.newToMe.map((r) => r.key) } : {}), slots: result.slots ?? [] });
-    this.d.broadcastFeeds({ type: "generateState", state: "done" });
   }
   /** 013 AC-15: at worker start, fan collection copies older than thirty days go, whether or not their fan is opened again. */
   async start(): Promise<void> { const t = this.d.now(); const n = await sweepCopies(t); debug(`collection sweep: ${n} removed in ${this.d.now() - t} ms`); }

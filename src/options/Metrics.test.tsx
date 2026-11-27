@@ -18,6 +18,7 @@ describe("options: per-algorithm metrics (012)", () => {
     expect(originLabel("feed")).toBe("Bandcamp feed");
     expect(originLabel("other")).toBe("Elsewhere");
     expect(originLabel("newtome@014")).toBe("New to me 014");
+    expect(originLabel("local@1")).toBe("For you 1");   // 023: the server's list, under the name the rail and the phone give it
   });
   it("reads the listen log, the action log and the person's purchases, folding a track into its album", async () => {
     const now = 40 * D;

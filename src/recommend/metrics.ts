@@ -3,24 +3,21 @@
 // attributes each outcome to the latest play of the album before it. Ids, origins, counts and times only (BP-6).
 import { browser } from "wxt/browser";
 import * as z from "zod/mini";
-import { ImpressionSchema, SlotSchema, StoryKey, type GenerateSettings } from "../messages";
+import { ImpressionSchema, SlotSchema, StoryKey } from "../messages";
 
-/** Bumped whenever a learned model changes, so the metrics compare versions. */
+/** The browser's own rankers' version: stamps a Like list walked here, and the Build log. */
 export const MODEL_VERSION = "014";
-/** The Fans source (010's closeness). */
-export const FANS_ORIGIN = "fans@015";   // 010's closeness, one band capped (2026-10-19)
+/** The person cards' plays (010's closeness); no list carries them since 023. */
+export const FANS_ORIGIN = "fans@015";
 /** Bandcamp's own feed, played through Bandpass: the baseline. */
 export const FEED_ORIGIN = "feed";
-/** 015: the laptop's model versions itself; the extension's version does not apply to it. */
+/** 023: For you, the server's nightly list, on the web and the phone alike (015 named it for the laptop it came from). The server's model versions itself. */
 export const LOCAL_ORIGIN = "local@1";
-export const originOf = (what: GenerateSettings["what"]): string => (what === "fans" ? FANS_ORIGIN : what === "local" ? LOCAL_ORIGIN : `${what}@${MODEL_VERSION}`);
 /** 2026-11-20: plays started on a page rather than a list: the band's page, discover, and a fan's page (see fanPageOrigin). */
 export const BAND_ORIGIN = "band";
 export const DISCOVER_ORIGIN = "discover";
 /** The person's own collection or wishlist, or another fan's page, read off the address at the time of the play. */
 export const fanPageOrigin = (ownPage: boolean, pathname: string): "collection" | "wishlist" | "fan" => (!ownPage ? "fan" : /\/wishlist\/?$/.test(pathname) ? "wishlist" : "collection");
-/** 014: New to me's own list under Albums (the walk), its plays and cards apart from the Albums list's. */
-export const NEW_TO_ME_ORIGIN = `newtome@${MODEL_VERSION}`;
 
 
 export type ActionKind = "wishlist" | "cart";

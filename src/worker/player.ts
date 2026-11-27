@@ -156,7 +156,7 @@ export class PlayerWorker {
   private async onFeed(port: PortLike, m: FeedToWorker): Promise<void> {
     this.lastFeed = port;
     if (m.type === "forget") { this.recommend?.onFeed(port, m); return; }
-    if (!this.enabled && m.type !== "command" && m.type !== "hostPlaying") { /* Bandpass off: nothing else is serviced (AC-14) */ if (m.type === "graphWrite" || m.type === "graphRead" || m.type === "generate" || m.type === "cancelGenerate" || m.type === "openOptions" || /* 019 security review */ m.type === "like" || m.type === "cancelLike" || m.type === "impressions") return; }
+    if (!this.enabled && m.type !== "command" && m.type !== "hostPlaying") { /* Bandpass off: nothing else is serviced (AC-14) */ if (m.type === "graphWrite" || m.type === "graphRead" || m.type === "generate" || m.type === "openOptions" || /* 019 security review */ m.type === "like" || m.type === "cancelLike" || m.type === "impressions") return; }
     if (this.recommend?.onFeed(port, m)) return;
     switch (m.type) {
       case "hello": return;

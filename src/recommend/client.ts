@@ -50,8 +50,8 @@ export class GraphClient {
     });
   }
   async write(m: Omit<Extract<FeedToWorker, { type: "graphWrite" }>, "type">): Promise<void> { this.send({ type: "graphWrite", ...m }); }
-  generate(fanId: number, settings: GenerateSettings, followedBands?: number[]): void { this.send({ type: "generate", fanId, settings, ...(followedBands?.length ? { followedBands } : {}) }); }
-  cancel(): void { this.send({ type: "cancelGenerate" }); }
+  /** 023: read the server's For you list. */
+  generate(fanId: number, settings: GenerateSettings): void { this.send({ type: "generate", fanId, settings }); }
   /** 019: Find similar, once the tab resolved the link and read what it needed. */
   like(fanId: number, like: LikeSeed, o: { seeds?: string[]; buyers?: number[]; source?: "browser" } = {}): void { this.send({ type: "like", fanId, like, ...o }); }
   cancelLike(): void { this.send({ type: "cancelLike" }); }

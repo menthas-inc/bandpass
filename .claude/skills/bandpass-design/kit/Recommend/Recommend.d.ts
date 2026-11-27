@@ -1,8 +1,5 @@
 import type { WishlistExtrasProps } from '../WishlistExtras/WishlistExtras';
 
-export type ExploreLevel = 'light' | 'normal' | 'wide';
-/** The seed window also bounds Recent (2026-09-10 rework); the feed pages twenty at a time. 012: three sources, no Both. */
-export interface GenerateSettings { what: 'albums' | 'labels' | 'fans' | 'local'; taste: 0 | 1 | 2; seed: 'all' | '30d' | '90d' }
 export interface Accent { ochre: string; ochreLight: string; passband: string; passbandSoft: string; hairline: string; ruleOchre: string }
 
 export interface RecCardProps {
@@ -83,11 +80,10 @@ export interface FanCardProps {
   footer?: string;
   onPlay?: () => void; onFollow?: (on: boolean) => void; onNotForMe?: () => void;
 }
-/** What the feed was built from, shown in the rail above the controls (2026-09-10 evening). */
+/** 023: when and where the For you list was built, shown at the top of the rail's block. */
 export interface BuiltInfo {
-  /** "Built 30 min ago from 7,975 fans and 1,030 releases · Balanced · whole collection" */
+  /** "Built on the server, 27 Nov", "Last built 12 Nov, the server did not answer" */
   line: string;
-  fans: number; early?: boolean; earlyFans?: number;
 }
 export interface RecommendFeedProps {
   cards: Array<RecCardProps | FanCardProps>;
@@ -99,23 +95,14 @@ export interface RecommendFeedProps {
   width?: number;
   accent?: Accent | null;
 }
+/** 023: the For you tab's own lines. The list is the server's nightly one, so there is no source or knob here. */
 export interface RecsControlsProps {
   built?: BuiltInfo | null;
-  settings: GenerateSettings; explore: ExploreLevel;
-  graph: { fans: number; items: number; /** 010 */ bands?: number; labels?: number } | null;
-  /** The pass's own line while it runs ("collecting buyer lists · 312 of 1,916"), true for a bare "collecting", false while it rests. */
-  collecting: boolean | string;
-  /** 010: "Bands last asked 2 h ago", "No band asked yet · reasons improve after the next pass", or "Band limit reached for today · resumes in 6 h". */
-  bandsLine?: string;
-  /** 2026-09-15: why the last build failed, a path and a code, never content. */
+  /** 'generating': the list is being read from the server ("Reading the list…"). 'failed': `failedReason`, in ink. */
+  state?: 'idle' | 'generating' | 'done' | 'failed';
+  /** Why the read gave no list, one of our own sentences ("No list yet. The server builds one each night."); "Could not read the list. Try again" when absent. Text, never markup. */
   failedReason?: string;
-  state: 'idle' | 'generating' | 'done' | 'failed';
-  /** While generating: the step and its count, "Ranking · 2 of 3", drawn as "Building the feed · Ranking · 2 of 3" (live pass 2026-11-19). */
-  step?: string;
-  hiddenCount?: number;
-  onChange?: (s: GenerateSettings) => void; onOpenOptions?: () => void; onClearHidden?: () => void;
-  /** 015: the What choices; Albums, Labels and Fans when absent (the development build adds Local). */
-  whatOptions?: Array<{ value: GenerateSettings['what']; label: string }>;
+  hiddenCount?: number; onClearHidden?: () => void;
 }
 
 /** 019 Like this: the tab's field, its status line and the hidden row; Find similar is the rail's footer. */
@@ -144,7 +131,7 @@ export declare function RecCard(p: RecCardProps): JSX.Element;
 export declare function FanCard(p: FanCardProps): JSX.Element;
 /** The recommendations feed, in a closed root of the caller's in place of Bandcamp's story list: story-shaped cards one under another, each with the accent's edge; nothing above them. */
 export declare function RecommendFeed(p: RecommendFeedProps): JSX.Element;
-/** The recommendations tab's controls in the rail (What, Taste, Seed, the exploration line, the status, Hidden · Clear); Build feed is the rail's footer. */
+/** The For you tab's lines in the rail (the built line, the read's status, Hidden · Clear); Refresh list is the rail's footer. Draws nothing with nothing to say. */
 export declare function RecsControls(p: RecsControlsProps): JSX.Element;
 /** 019: a labelled field, 44 px tall, 400 characters at most; keys, input and pastes stop at the root; Escape clears the draft. */
 export declare function LikeControls(p: LikeControlsProps): JSX.Element;

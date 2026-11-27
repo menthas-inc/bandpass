@@ -1,5 +1,7 @@
 # 009 Recommendations, feature spec
 
+> **Superseded in part by 023 (2026-11-27).** The recommendations tab is now one list, For you, read from the Bandpass server (`docs/specs/023-for-you/`): nothing in the browser builds a list for it, and the What, Taste and Seed controls, the Generate through the model worker and the person cards' source are gone. Still in force: the graph and its collection pass, the cards in Bandcamp's story frame, Not for me, the listen log, Forget, and slice 0 (the feed's Fans like you order).
+
 Status: draft 2026-09-10, clarified with the person, revised the same day after the four reviews (project lead, UX, host page, security); constitution gate below. Product-level; the how is in `impl-spec.md`. Design: four new pieces on the kit's tokens, specified whole in this spec because 008's card was never built: `RecommendPanel` (the intent panel in the rail), `RecommendBlock` (header and strip above the story list), `RecCard` (a compact release card) and `FanRow`; plus `kit/FilterRail` (one row, one order) and `kit/PlayerBar` as they are. Research: `research/feed/FEED_REFERENCE.md` (the page), `research/fan/FAN_REFERENCE.md` (another fan's collection page, the graph's source), `research/wishlist/WISHLIST_REFERENCE.md` (the item shape).
 
 ## Why
