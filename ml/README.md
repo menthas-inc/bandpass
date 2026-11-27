@@ -14,7 +14,7 @@ Agents research better recommendation models for Bandpass on data the person own
   - Bandcamp answers anything that is not a browser with a challenge page, so the calls have to come from Chrome.
 - **Compute:** `bin/py` runs Python in the `bandpass-ml` Docker image, CPU only. Build it with `docker build -t bandpass-ml ml/docker`.
 - **Shared helpers:** `lib/bpdata.py` and `lib/evalkit.py` (`bin/py lib/evalkit.py` runs the self-check).
-- **Research output:** `research/r<round>/<slug>/`.
+- **Research output:** `research/` is the research log: `README.md` its rules, `FINDINGS.md` what we know, one folder a round (`v2-models/` now).
 
 ## Running it
 

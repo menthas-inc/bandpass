@@ -1,0 +1,86 @@
+# ml/research: the research log
+
+What we know about recommending music on Bandpass, how we came to know it, and what we are testing now. Read
+`FINDINGS.md` before proposing anything: most first ideas are already in it, with a number.
+
+## Layout
+
+| Path | What |
+| --- | --- |
+| `FINDINGS.md` | The current understanding: what worked, what did not, why we think so, and the open hypotheses. One page, kept current. |
+| `v2-models/` | The round in progress (from 2026-11-27): `PLAN.md` the phases and gates (stable), `QUEUE.md` what is next and what waits on the person (changes daily), `LOG.md` the dated entries (append-only), `<slug>/` one folder an experiment (its code and `out/`). |
+| `r0/` to `r3/`, `final/`, `FINAL.md` | Round 1 (2026-10-17 to 10-19): four sub-rounds, then the locked bucket opened once. History; `FINAL.md` is its summary. |
+| `lead/` | Three one-off studies after round 1: `decay`, `scenes`, `slope` (the crawl at 200,000 fans). |
+| `like/` | The offline check behind Like this (spec 019 AC-0). |
+| `compute/` | The compute plan that led to spec 022. |
+| `PINS.md` | Old snapshots as prefixes of the live database. |
+
+A new round gets its own folder beside `v2-models/` with the same two files.
+
+## The routine
+
+`/research` runs a session by this routine (`.claude/commands/research.md`).
+
+Who does what: **the person** picks the questions, orders the queue and decides at the forks (what ships, what the
+budget is, what the crawl may do). **The agent** runs the experiments, writes the entries and keeps the three files
+true. Neither holds the state in their head: a session that starts cold must be able to continue from the files alone.
+
+**A session starts** by reading `FINDINGS.md`, the round's `QUEUE.md` and the last three entries of `LOG.md`. It takes
+the top of the queue unless the person says otherwise.
+
+**An experiment** is one hypothesis, one entry, one run:
+1. Write the entry's first line (bar, metric, drop rule) and commit it. This is the pre-registration, and it is short.
+2. Run it on the small slice for correctness only: it trains, the loss falls, it can overfit a handful of fans, the
+   baselines' rows come out as known. **A small slice never kills a model**: capacity shows its value only with data,
+   and the winner here has already changed with graph size once (BLEND at 34,500 fans against 5,000).
+3. Models are compared by their learning curves: the same model at nested sizes up to the full release (fans sampled
+   whole, never single purchases), and at two capacities at full size. A model dies when it is below the bar at full
+   size and its curve is no steeper than the bar's. A run of an hour or more: its first real output is read back and
+   proven before walking away, and a watch is armed for a stall.
+4. Finish the entry: the result as written by the run (a path, not a memory), the reading, one Next.
+5. Update `FINDINGS.md` and the leaderboard in the same commit. Move the queue.
+
+**An idea that arrives mid-experiment** goes to the queue, not into the run. One variable changes per entry.
+
+**A session ends** with the log entry written even if the run failed, the queue re-ordered, and anything only the
+person can decide added under "Waiting on the person" with a recommendation.
+
+**At a ship gate** (a model going into the night, a crawl policy changing) and only there: the test window is opened
+once, an independent reviewer reads the entry and the code without the conclusion, and the person decides.
+
+**Once a week:** the person and the agent read `FINDINGS.md` top to bottom, strike what no longer holds, and re-rank
+the open hypotheses by what each would change if true, over what it costs to find out.
+
+What this routine is built to prevent, since each has happened here or happens to agents:
+- a result that confirms the hypothesis because no bar was written first;
+- a negative result that was never logged and gets run again;
+- a number quoted from a note instead of the artefact;
+- a long run found broken at its end;
+- a round that drifts because every side idea was chased;
+- a bug in the training data mistaken for a property of the model (round 1's largest effect was one line).
+
+## The rules of the log
+
+1. **Write the bar before the run.** Every experiment's log entry starts with the question, the baseline it must beat,
+   the metric, and what result would make us drop it. Three lines, not a document. A result with no bar written first
+   is exploratory and is tagged so.
+2. **Every number is a paired difference with an interval**, against a named baseline, on a named release and protocol.
+   Absolute levels are context: they move with the graph and the protocol.
+3. **A dead end is logged the same day**, with why we think it died. A negative result nobody wrote down gets run again.
+4. **`FINDINGS.md` changes in the same commit as the entry that changes it.** A superseded line is struck through with a
+   date and a pointer, not deleted.
+5. **Each finding carries its strength:** `locked` (pre-registered, held-out fans, opened once), `val` (validation
+   fans, pre-registered), `exploratory` (seen, not pre-registered), `prod` (the nightly's own gate).
+6. **One command reproduces an entry:** the commit, the dataset release and the command line are in it.
+
+## A log entry
+
+```
+## 2026-11-27 · <slug> · <one-line question>
+Bar: <baseline>, <metric>, <protocol>, release v<N>. Drop if: <rule>.
+Ran: <commit> · <command> · <where, how long, what it cost>
+Result: <paired difference [interval]>, <n cases>. <table or path to it>
+Reading: <why we think it came out this way; what it rules in or out>
+Next: <the one thing this unblocks or kills>
+Findings: <the line changed in FINDINGS.md, or "none">
+```
