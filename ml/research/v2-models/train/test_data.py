@@ -19,11 +19,12 @@ def world():
     for f in range(3, 7):                                   # four more buyers each: 10, 12 and 14 reach five before T
         rows += [(f, 10, 100, f * DAY), (f, 12, 200, f * DAY + 10 * H), (f, 14, 300, f * DAY + 20 * DAY)]
     rows += [(f, 16, 400, 90 * DAY) for f in range(3, 7)] + [(2, 16, 400, 102 * DAY)]   # 16: four buyers before T, a fifth after
-    return pd.DataFrame([{"fan_id": f, "album": a, "band_id": float(b), "label_id": np.nan, "t": T0 + d} for f, a, b, d in rows])
+    genre = {10: 7.0, 12: 7.0, 14: 8.0}
+    return pd.DataFrame([{"fan_id": f, "album": a, "band_id": float(b), "label_id": np.nan, "genre_id": genre.get(a, np.nan), "t": T0 + d} for f, a, b, d in rows])
 
 
 def setup():
-    C = world(); cat = D.Catalog(C, T, genre=pd.Series({10: 7.0, 12: 7.0, 14: 8.0})); fans = D.Fans(C, cat)
+    C = world(); cat = D.Catalog(C, T); fans = D.Fans(C, cat)
     return C, cat, fans, {a: int(cat.rows([a])[0]) for a in (10, 11, 12, 13, 14, 15, 16)}
 
 

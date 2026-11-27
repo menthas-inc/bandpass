@@ -124,8 +124,8 @@ ten-fan overfit run shows every recorded signal on the dashboard and in the file
   enters as a candidate source and as ranker features.
 - **Unit.** Albums. Track purchases fold into their album; subscriptions and bundles fold to one item a band. Which
   track was bought stays as a side table (the lead track, later radio). The 11% of track items the manifest calls
-  unfolded are tracks with no known album: the builder keeps each as an item of its own. Whether they are true
-  singles or albums we never read is checked when the inputs are built.
+  unfolded are standalone singles, tracks Bandcamp lists with no album: each is an album of one track (D9), its id
+  minus the track's (`bench.purchases`). The night's loader drops them; the round's data keeps them.
 - **Method.** No search over architectures. One architecture is fixed below; the experiments are on inputs, labels
   and negatives, one variable an entry.
 

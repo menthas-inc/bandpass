@@ -20,6 +20,21 @@ def world():
     return pd.DataFrame([{"fan_id": f, "album": a, "band_id": float(b), "t": T + d * D} for f, a, b, d in rows])
 
 
+def test_a_single_is_an_album_of_one_track():
+    P = pd.DataFrame([  # fan, type, item, album (the builder's fold), band, purchased
+        (1, "a", 10, 10.0, 100, T - 5 * D), (1, "t", 501, 10.0, 100, T - 9 * D),      # a track of album 10, bought before the album
+        (1, "t", 777, np.nan, 100, T - 3 * D),                                          # a standalone single
+        (2, "t", 777, np.nan, 100, T - 2 * D), (2, "t", 502, 11.0, 100, None),          # no purchase date: not a purchase
+        (3, "a", 777, 777.0, 300, T - 1 * D),                                           # an album whose id is the single's track id
+    ], columns=["fan_id", "item_type", "item_id", "album", "band_id", "purchased"]).assign(label_id=np.nan, genre_id=5.0, is_person=False)
+    C = B.purchases(P)
+    assert sorted(zip(C.fan_id, C.album)) == [(1, -777), (1, 10), (2, -777), (3, 777)]   # the single is -777, apart from album 777
+    assert int(C[(C.fan_id == 1) & (C.album == 10)].t.iloc[0]) == T - 9 * D               # folded to the album at its first purchase
+    assert list(C.columns) == ["fan_id", "album", "band_id", "label_id", "genre_id", "t", "is_person"]
+    cs = B.cases(pd.concat([C, pd.DataFrame([{"fan_id": 3, "album": -777, "band_id": 100.0, "t": T + D}])]), T, [3])
+    assert cs.targets.single.tolist() == [True] and B.per_fan(cs, np.array([True]), "single").to_dict() == {3: 1.0}
+
+
 def test_cases_cut_at_T():
     cs = B.cases(world(), T, [1, 2, 3])
     assert set(zip(cs.targets.fan, cs.targets.album)) == {(1, 12), (1, 20), (2, 10)}, cs.targets   # 13 is past the horizon, 3 has no history
@@ -103,7 +118,7 @@ def test_sources_as_of_T():
     rows += [(1, 5, 500, 2), (2, 5, 500, 2), (3, 5, 500, 2)]   # album 5 exists only after T
     C = pd.DataFrame([{"fan_id": f, "album": a, "band_id": float(b), "label_id": np.nan, "t": T + d * D} for f, a, b, d in rows])
     cs = B.cases(C, T, [9]); g = recs.Graph(C, T); first = C.groupby("album").t.min()
-    src = B.sources(g, C, cs, first, log=lambda *a: None)
+    src = B.sources(g, cs, first, log=lambda *a: None)
     assert 5 not in g.ents and all(5 not in src[k][9] for k in src)             # an album first sold after T is in no list
     assert all(1 not in src[k][9] for k in src)                                  # nor is what the fan owns
     assert src["walk"][9][0] == 2 and src["ease"][9][0] == 2                     # the co-purchase of album 1

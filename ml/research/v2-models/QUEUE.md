@@ -17,27 +17,29 @@ it at any time. Each line: what, why now, rough cost. Done lines move to `LOG.md
 - **D1** $100 a month on Modal was the choice, GPU allowed; every entry states its cost. The Starter plan allowed
   $42.50 at most, and the limit is set there (2026-11-27, read back from Modal's page: "$1.21 / $42.50"). The page
   also says: "Next payment at $10 in charges, your limit auto-raises after." $30 of it is the plan's monthly credit.
+  The person, 2026-11-27 evening: spend up to $100 if Modal allows it. The limit itself is still $42.50; raising it
+  needs their Chrome, so it waits for them.
 - **D2** The research key: Modal secret `bandpass-releases-read`, made by the person and proven 2026-11-27
   (`train/app.py::check`: reads the releases, a write and the archive's bucket both refused).
 - **D4** A depth sample in the crawl, a few percent of calls, uniform fans; the exact change is approved before it runs.
+- **D9** A standalone single is an album of one track (its id is minus the track's): in the benchmark's targets, the
+  baselines and the candidate model. The night's own loader changes only after 022's shadow nights.
 - **D5** The plan is signed off: `PLAN.md` phases 2 and 3, experiments E0 to E9.
 - **D6** TensorBoard on Modal: logs on the Volume, opened through a Modal web endpoint. No outside service.
 
 ## Next
 
-1. **Phase 1, the rest of `01-production.md`**: the jobs diagram (clocks, inputs, outputs) and one traced example
-   per surface. The algorithms map is done (2026-11-27).
-2. **Read the listen log** (after D8): plays per fan, per origin, outcomes, seconds over length.
-2b. **Propose the depth sample** to the planner (D4a): the change, its cost in calls a day, a test.
-3. **Phase 2: the benchmark** (`bench/`). First the pin: the releases' bucket keeps only the two newest and the
-   Sundays, so the round's release is copied to the research Volume before anything is measured on it. Then the forward protocol with nothing after the cutoff, the strata, the
-   baselines' rows, one library model as a cross-check. CPU.
-4. **Phase 2: the training harness** (`train/`) on Modal: Lightning, the recorded signals, the
-   three failing-first tests, a ten-fan overfit run.
-5. **The baselines' learning curves** at the nested sizes.
-6. **The inputs' tables**: the fold (tracks, subscriptions, bundles; the unfolded tracks), carts, purchase ages,
-   the scene path as of each cutoff, residual k-means codes and their balance.
-7. **E0**: the simplest model and the noise floor. Then E1 to E9 in `PLAN.md`'s order.
+1. **E0: the floor** (`PLAN.md` phase 3): write its bar from the leaderboard's baselines, a `spec.json`, tune
+   temperature, learning rate and batch size once on one cutoff, then five seeds at three cutoffs.
+2. **The bars still missing from the leaderboard:** the nightly ranker's own row (LightGBM, trained per cutoff),
+   EASE on more than 20,000 albums, a tuned iALS from `implicit`. And the baselines' learning curves at nested sizes.
+3. **The inputs' tables** before E4 and E5: subscriptions and bundles folded to one item a band, the scene path as of
+   each cutoff, residual k-means codes and their balance.
+4. **Phase 1, the rest of `01-production.md`**: the jobs diagram and one traced example per surface.
+5. **Read the listen log** (after D8): plays per fan, per origin, outcomes, seconds over length.
+6. **Propose the depth sample** to the planner (D4a): the change, its cost in calls a day, a test.
+7. **Not built in the harness yet:** 300 / K lists per fan vector (E7), a resume from `last.ckpt` after a container
+   is lost, the cost of a run in dollars on its card (minutes and device are there).
 
 ## Parked (ideas, not yet ordered)
 

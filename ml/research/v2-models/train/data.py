@@ -17,7 +17,7 @@ AGE_BUCKETS = 27                  # 13 log2 buckets each side of the reference d
 class Catalog:
     """Every album bought before T. Row 0 is padding; an album's row carries what the item tower sums: its own id
     (0 when it has under MIN_BUYERS buyers), its band, label and genre (0 when unknown)."""
-    def __init__(self, C: pd.DataFrame, T: int, genre: pd.Series | None = None, min_buyers: int = MIN_BUYERS):
+    def __init__(self, C: pd.DataFrame, T: int, min_buyers: int = MIN_BUYERS):
         E = C[C.t < T]
         n = E.album.value_counts().sort_index()
         self.T, self.albums = T, n.index.to_numpy()
@@ -27,7 +27,7 @@ class Catalog:
         self.id_of = np.zeros(len(n) + 1, np.int64); self.id_of[1:][own] = np.arange(1, own.sum() + 1)
         self.ids = np.flatnonzero(self.id_of > 0)             # the rows a list is drawn from, in id order
         meta = E.drop_duplicates("album").set_index("album").reindex(n.index)
-        cols = {"band": meta.band_id, "label": meta.label_id, "genre": genre.reindex(n.index) if genre is not None else pd.Series(np.nan, index=n.index)}
+        cols = {"band": meta.band_id, "label": meta.label_id, "genre": meta.genre_id if "genre_id" in meta else pd.Series(np.nan, index=n.index)}
         self.vocab = {}
         for k, v in cols.items():
             codes, uniq = pd.factorize(v.to_numpy(), use_na_sentinel=True)     # -1 for unknown -> 0

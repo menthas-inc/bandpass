@@ -4,7 +4,9 @@ A = ml/research/v2-models/train/app.py:
 
     uvx modal run A::check                          the research key: reads releases, refused a write and the archive
     uvx modal run A::pin                            copy the newest release to the research Volume (the bucket sweeps old ones)
-    uvx modal run A::bench                          the baselines' rows at three cutoffs -> leaderboard.jsonl, LEADERBOARD.md
+    uvx modal run --detach A::bench_start           the baselines' rows at three cutoffs, left running (about 40 minutes)
+    uvx modal run A::bench_board                    ... and, once done, onto leaderboard.jsonl and LEADERBOARD.md
+    uvx modal run A::bench --cutoffs 2026-09-15 --n 200 --no-write     a smoke run of the same, printed
     uvx modal run A::overfit                        ten fans learned by heart on a GPU: every recorded signal read back
     uvx modal run A::experiment --spec <file.json>  a spec's arms x cutoffs x seeds, trained in parallel, then their rows
     uvx modal run A::runs                           the cards of the runs on the Volume
@@ -106,47 +108,75 @@ def pin_release(version: str = "") -> dict:
 
 # ---------- the benchmark: cases, today's sources and the baselines' rows, as of each cutoff ----------
 def release(rel: str):
-    """The pinned release as the nightly reads it, plus each album's first sale and genre and each fan's last read."""
+    """The pinned release as the round reads it: purchases with singles as albums of one track (bench.purchases), each
+    album's first sale, and each fan's last read."""
     paths()
-    import pandas as pd, recs
+    import pandas as pd, bench as B, recs
     assert os.path.exists(f"{VOL}/dataset/{rel}/manifest.json"), f"{rel} is not pinned: run pin first"
-    C, _, person, _ = recs.load(rel)
-    A = pd.read_parquet(f"{VOL}/dataset/{rel}/tables/albums.parquet", columns=["ent_type", "ent_id", "first_purchase", "genre_id"])
-    A = A.sort_values("ent_type").drop_duplicates("ent_id").set_index("ent_id")     # a track id that collides with an album's: the album wins (recs.cases)
-    first = pd.Series(recs.ms(A.first_purchase), index=A.index)
-    return C, person, first, A.genre_id, recs.last_read(rel).to_dict()
+    C = B.purchases(pd.read_parquet(f"{VOL}/dataset/{rel}/tables/collection.parquet", columns=B.COLUMNS))
+    recs.log("release", rel, "purchases", len(C), "of them singles", int((C.album < 0).sum()), "fans", C.fan_id.nunique(), "albums", C.album.nunique())
+    return C, int(C.fan_id[C.is_person].iloc[0]), C.groupby("album").t.min(), recs.last_read(rel).to_dict()
 
 
 @app.function(image=image, volumes={VOL: vol}, cpu=8, memory=(32_768, 98_304), timeout=5 * 3600)
 def baselines(rel: str, cutoffs: list, n: int = 3000) -> list:
     """For each cutoff: the cases, today's sources, and what a training run needs (the catalogue, the fans' carts), all
-    as of it, kept on the Volume; then the baselines' rows over the cutoffs together."""
+    as of it, kept on the Volume; then the baselines' rows over the cutoffs together. Today's sources are built twice:
+    on the night's own purchases (no singles: what is served now) and with singles as items (what a model has to beat)."""
     paths()
     import pickle
-    import numpy as np, pandas as pd
+    import pandas as pd
     import bench as B, data as D, recs
-    C, person, first, genre, seen = release(rel)
+    C, person, first, seen = release(rel)
+    night = C[C.album > 0]
     os.makedirs(f"{VOL}/bench/{rel}", exist_ok=True)
     kept = []
     for day in cutoffs:
         T = int(pd.Timestamp(day, tz="UTC").timestamp() * 1000)
         cs = B.cases(C, T, B.pick(C, T, seen, n, person=person), first)
-        recs.log(f"T {day}: {len(cs.fans)} fans, {len(cs.targets)} targets")
-        src = B.sources(recs.Graph(C, T), C, cs, first, log=recs.log)
+        recs.log(f"T {day}: {len(cs.fans)} fans, {len(cs.targets)} targets, {int(cs.targets.single.sum())} of them singles")
+        was = B.sources(recs.Graph(night, T), cs, first, log=recs.log)
+        src = B.sources(recs.Graph(C, T), cs, first, log=recs.log)
         base, ctl = B.today(src)
-        cat = D.Catalog(C, T, genre=genre)
+        cat = D.Catalog(C, T)
         fans = pd.Series(C.fan_id[C.t < T].unique())
         tr = D.Fans(C, cat, fans=fans[[B.bucket(f) == "train" for f in fans]])
         with open(f"{VOL}/bench/{rel}/{day}.pkl", "wb") as f:
-            pickle.dump({"cases": cs, "sources": src, "base": base, "controls": ctl, "cat": cat, "train": tr, "val_fans": D.Fans(C, cat, fans=cs.fans)}, f)
+            pickle.dump({"cases": cs, "sources": src, "night": was, "base": base, "controls": ctl, "cat": cat, "train": tr, "val_fans": D.Fans(C, cat, fans=cs.fans)}, f)
         vol.commit()
         recs.log(f"T {day}: kept. catalogue {cat.sizes}, {len(tr)} training fans")
-        kept.append((cs, src, base, ctl))
-    rows = [B.row(k, [(cs, src[k]) for cs, src, _, _ in kept]) for k in ("pop30", "own_band", "walk", "ease", "blend")]
-    rows.append(B.row("today: walk 300 + EASE 300 + new releases", [(cs, base) for cs, _, base, _ in kept], ks=(None,)))
+        kept.append((cs, src, was, base, ctl))
+    rows = [B.row(k, [(cs, src[k]) for cs, src, _, _, _ in kept]) for k in ("pop30", "own_band", "walk", "ease", "blend")]
+    rows.append(B.row("today: walk 300 + EASE 300 + new releases", [(cs, base) for cs, _, _, base, _ in kept], ks=(None,)))
     for c in ("walk_next", "ease_next"):
-        rows.append(B.row(f"today + {c} 300", [(cs, B.union(base, ctl[c])) for cs, _, base, ctl in kept], ks=(None,)))
+        rows.append(B.row(f"today + {c} 300", [(cs, B.union(base, ctl[c])) for cs, _, _, base, ctl in kept], ks=(None,)))
+    rows += [B.row(f"night (no singles): {k}", [(cs, was[k]) for cs, _, was, _, _ in kept]) for k in ("walk", "ease", "blend")]
+    rows.append(B.row("night (no singles): walk 300 + EASE 300 + new releases", [(cs, B.today(was)[0]) for cs, _, was, _, _ in kept], ks=(None,)))
     return [{**r, "release": rel} for r in rows]
+
+
+@app.function(image=image, volumes={VOL: vol}, cpu=8, memory=(32_768, 98_304), timeout=5 * 3600)
+def baselines_kept(rel: str, cutoffs: list, n: int = 3000):
+    """`baselines` for a run longer than a client stays: the rows, or why it failed, are left on the Volume."""
+    import traceback
+    out = f"{VOL}/bench/{rel}"; os.makedirs(out, exist_ok=True)
+    for f in ("rows.json", "FAILED"):
+        if os.path.exists(f"{out}/{f}"): os.remove(f"{out}/{f}")
+    vol.commit()
+    try:
+        rows = baselines.local(rel, cutoffs, n)
+        with open(f"{out}/rows.json", "w") as f: json.dump(rows, f)
+    except BaseException:
+        with open(f"{out}/FAILED", "w") as f: f.write(traceback.format_exc())
+        raise
+    finally:
+        vol.commit()
+
+
+@app.function(image=image, volumes={VOL: vol}, timeout=300)
+def bench_rows(rel: str) -> list:
+    vol.reload()
+    return json.load(open(f"{VOL}/bench/{rel}/rows.json"))
 
 
 # ---------- training ----------
@@ -223,22 +253,12 @@ def read_run(run_dir: str, tail: int = 0) -> dict:
 
 
 # ---------- TensorBoard over the Volume (`modal serve`: up while it is served, at a public URL) ----------
-@app.function(image=image, volumes={VOL: vol}, max_containers=1, scaledown_window=300)
-@modal.concurrent(max_inputs=100)
-@modal.wsgi_app()
+@app.function(image=image, volumes={VOL: vol}, max_containers=1, scaledown_window=120)
+@modal.web_server(6006, startup_timeout=120)
 def tensorboard():
-    import tensorboard
-    board = tensorboard.program.TensorBoard()
-    board.configure(logdir=f"{VOL}/runs")
-    data_provider, deprecated_multiplexer = board._make_data_provider()
-    inner = tensorboard.backend.application.TensorBoardWSGIApp(board.flags, board.plugin_loader, data_provider, board.assets_zip_provider, deprecated_multiplexer)
-
-    def fresh(environ, start_response):                       # a run written since the container started is on the Volume, not yet in this view of it
-        if environ.get("PATH_INFO", "").endswith(("/runs", "/environment")):
-            try: vol.reload()
-            except Exception: pass
-        return inner(environ, start_response)
-    return fresh
+    """TensorBoard's own server over the runs. A container sees the Volume as it was when it started, and this one
+    stops two minutes after the last request: close the tab, wait, and reopen to see runs written since."""
+    subprocess.Popen(["tensorboard", "--logdir", f"{VOL}/runs", "--host", "0.0.0.0", "--port", "6006", "--reload_interval", "30"])
 
 
 # ---------- from the laptop ----------
@@ -264,12 +284,13 @@ def board(rows: list):
     out = ["# Leaderboard (round 2)", "",
            "Forward in time, validation fans (the select half), recall in points with 95% fan-bootstrap intervals. Drawn by",
            "`train/app.py` from `leaderboard.jsonl`; do not edit by hand. `any`: a set scored by membership, not a ranked list.", "",
-           "| Model | Seed | Release | Cutoffs | Fans | R@100 | R@300 | R@300 new band | R@300 old, new band | Adds @300 (against) | When |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+           "| Model | Seed | Release | Cutoffs | Fans | R@100 | R@300 | R@300 new band | R@300 old, new band | R@300 singles | Adds @300 (against) | When |",
+           "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
     for (name, seed), r in last.items():
         k = "recall@300" if "recall@300" in r["metrics"]["all"] else "recall@any"
         adds = f"{ci(r['adds']['all']['adds'])} ({r['adds']['all']['against']})" if r.get("adds") else ""
         out.append(f"| {name} | {'' if seed is None else seed} | {r.get('release', '')} | {len(r['cutoffs'])} | {r['fans']} | {cell(r, 'all', 'recall@100')} | "
-                   f"{cell(r, 'all', k)}{' (any)' if k.endswith('any') else ''} | {cell(r, 'new_band', k)} | {cell(r, 'old_new_band', k)} | {adds} | {r['when']} |")
+                   f"{cell(r, 'all', k)}{' (any)' if k.endswith('any') else ''} | {cell(r, 'new_band', k)} | {cell(r, 'old_new_band', k)} | {cell(r, 'single', k)} | {adds} | {r['when']} |")
     (ROUND / "LEADERBOARD.md").write_text("\n".join(out) + "\n")
     print("\n".join(out[5:]))
 
@@ -286,7 +307,21 @@ def bench(release: str = "", cutoffs: str = CUTOFFS, n: int = 3000, write: bool 
     rows = baselines.remote(rel, cutoffs.split(","), n)
     if write: board(rows)
     else:
-        for r in rows: print(r["name"], r["fans"], "fans", r["targets"], "targets", {s: v for s, v in r["metrics"].items() if s in ("all", "new_band", "old_new_band", "young")})
+        for r in rows: print(r["name"], r["fans"], "fans", r["targets"], "targets", {s: v for s, v in r["metrics"].items() if s in ("all", "new_band", "single", "on_album")})
+
+
+@app.local_entrypoint()
+def bench_start(release: str = "", cutoffs: str = CUTOFFS, n: int = 3000):
+    """The full benchmark, left running (`modal run --detach`): half an hour and more, longer than a client should wait."""
+    rel = release or pinned()
+    call = baselines_kept.spawn(rel, cutoffs.split(","), n)
+    print("started", rel, cutoffs, n, call.object_id)
+
+
+@app.local_entrypoint()
+def bench_board(release: str = ""):
+    """The rows a finished `bench_start` left on the Volume, onto the leaderboard."""
+    board(bench_rows.remote(release or pinned()))
 
 
 def pinned() -> str:

@@ -31,6 +31,24 @@ def half(fan: int) -> str:
     return "select" if int(hashlib.md5(f"half:{fan}".encode()).hexdigest(), 16) % 2 == 0 else "confirm"
 
 
+COLUMNS = ["fan_id", "item_type", "item_id", "album", "band_id", "label_id", "genre_id", "purchased", "is_person"]
+
+
+def purchases(P: pd.DataFrame) -> pd.DataFrame:
+    """The round's purchases from a release's collection table (COLUMNS): one row a fan and album, at its first purchase.
+
+    A track bought on an album folds into the album (the builder's `album`). A standalone single, a track Bandcamp lists
+    with no album, is an album of one track (the person, 2026-11-27): its id is minus the track's, so it can never meet
+    an album's. The night's loader drops these rows; they are 11% of all purchases (FINDINGS, the data today)."""
+    P = P[P.purchased.notna()]
+    single = P.album.isna() & (P.item_type == "t")
+    C = pd.DataFrame({"fan_id": P.fan_id.to_numpy(), "album": np.where(single, -P.item_id.to_numpy(), P.album.fillna(0).to_numpy()).astype("int64"),
+                      "band_id": P.band_id.to_numpy(), "label_id": P.label_id.to_numpy(), "genre_id": P.genre_id.to_numpy(),
+                      "t": P.purchased.to_numpy().astype("int64"), "is_person": P.is_person.to_numpy()})
+    C = C[C.album != 0]
+    return C.sort_values("t", kind="stable").drop_duplicates(["fan_id", "album"]).reset_index(drop=True)
+
+
 def pick(C: pd.DataFrame, T: int, seen, n: int, person: int | None = None, which: str = "select", min_hist: int = 5) -> list:
     """The validation fans of one half who are cases at T: `min_hist` purchases before it, one in the HORIZON days after,
     and read again after that window closed (`seen`: fan -> when their newest first page was read), so the window is
@@ -69,6 +87,7 @@ def cases(C: pd.DataFrame, T: int, fans, first: pd.Series | None = None) -> Case
         "fan": tg.fan_id.to_numpy(), "album": tg.album.to_numpy(),
         "new_band": [b not in own_bands[f] for f, b in zip(tg.fan_id, tg.band_id)],
         "young": ~(fs < T - YOUNG * DAY),                    # first sold in the last YOUNG days, or only after the cutoff
+        "single": tg.album.to_numpy() < 0,                   # a standalone single: `purchases`
         "buyers": buyers.reindex(tg.album).fillna(0).to_numpy().astype(int),
         "hist_len": [len(hist[f][0]) for f in tg.fan_id],
     })
@@ -80,6 +99,7 @@ STRATA = {
     "new_band": lambda t: t.new_band.to_numpy(), "own_band": lambda t: ~t.new_band.to_numpy(),
     "old": lambda t: ~t.young.to_numpy(), "young": lambda t: t.young.to_numpy(),
     "old_new_band": lambda t: ~t.young.to_numpy() & t.new_band.to_numpy(),       # where a candidate model has to earn its place
+    "single": lambda t: t.single.to_numpy(), "on_album": lambda t: ~t.single.to_numpy(),
     "buyers_0_4": lambda t: t.buyers.to_numpy() < 5, "buyers_5_49": lambda t: (t.buyers.to_numpy() >= 5) & (t.buyers.to_numpy() < 50),
     "buyers_50+": lambda t: t.buyers.to_numpy() >= 50,
     "hist_1_19": lambda t: t.hist_len.to_numpy() < 20, "hist_20_99": lambda t: (t.hist_len.to_numpy() >= 20) & (t.hist_len.to_numpy() < 100),
@@ -154,7 +174,7 @@ def adds(runs: list, k: int = N_BASE, stratum: str = "all") -> dict:
 
 
 # ---------- today's sources, as of the cutoff (borrows the nightly's graph) ----------
-def sources(g, C: pd.DataFrame, cs: Cases, first: pd.Series, log=print) -> dict:
+def sources(g, cs: Cases, first: pd.Series, log=print) -> dict:
     """{name: {fan: album ids, best first}} from a recs.Graph built at cs.T: the walk (penalty 0.2), EASE, BLEND and the
     own-band and popularity lists to 2 x N_BASE, and `new` (the hot new releases plus the new ones of a fan's bands)."""
     import scipy.sparse as sp

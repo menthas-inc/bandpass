@@ -8,6 +8,26 @@ at three cutoffs are on the leaderboard, forward in time, nothing after the cuto
 (the metric, the cases, the carts and masking, the loss) has a test seen failing for the right reason; (4) a ten-fan
 overfit run on Modal drives the loss to near zero and every recorded signal is read back from the Volume.
 Not in this entry: the nightly ranker's own row, EASE on more albums, a tuned iALS, the nested sizes. They are queued.
+Ran: 405b5f8 and after · `uvx modal run A::pin`, `A::bench --no-write` (smoke: one cutoff, 200 fans, 4.5 min),
+`--detach A::bench_start` then `A::bench_board` (three cutoffs, 3,000 fans each, 8 cores, 40 min), `A::overfit` (T4, under
+2 min), `modal serve A` (TensorBoard). Self-checks: `bench/test_bench.py` (9), `train/test_data.py` (10),
+`train/test_model.py` (8), `train/test_run.py` (2); 34 mutations of the code on a copy, every one caught after three
+tests were added. Cost: not read from Modal.
+Result: (1) v14 is pinned: 17 files, 1.62 GB, every sha256 the manifest's. (2) `LEADERBOARD.md`: 5,396 fans over cutoffs
+2026-08-15, 09-15, 10-15. The walk R@300 7.94 [7.52, 8.36], BLEND 8.66 [8.22, 9.11], EASE 5.05, popularity 3.67. Today's
+candidates (walk 300 + EASE 300 + new releases) hold 15.30 [14.79, 15.85] of the next 30 days' purchases; the walk's next
+300 take that to 17.85, EASE's next 300 to 16.32: the control a new source is weighed against is the walk's. The same
+sources as the night builds them (no singles): 14.41. (3) Tests: as above. (4) Overfit on ten fans: loss 0.0003, every
+hidden album first, and the CSV, the TensorBoard events (scalars, gradient and weight histograms) and the checkpoints
+read back from the Volume; TensorBoard serves them.
+Reading: the harness reproduces the night's own gate in level (the walk 4.1 and BLEND 4.4 at @100 here; 4.19 and 4.86
+on v11 at one cutoff) so the benchmark and the night agree on what they measure. Singles as items give today's sources
++0.9 points of candidate recall for nothing: the loader fix is worth doing whatever the model does. Two things went
+wrong on the way and are in the learning log: a run called dead from a quiet log, and TensorBoard's internals written
+from memory (its own server is used instead).
+Next: E0. Open in the harness: the nightly ranker's row, EASE on more albums, a tuned iALS, nested sizes, 300 / K
+lists, resume after a lost container, cost on the card (`QUEUE.md`).
+Findings: singles (the data today); the candidate recall of today's sources (W9).
 
 ## 2026-11-27 · research-key · does the new key read releases and nothing else
 Bar: done when a run on Modal reads the newest release's manifest with the key and is refused a write and another bucket.

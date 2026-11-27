@@ -16,6 +16,11 @@ Dataset release v18 on the Mac (2026-11-19, `ml/data/dataset/v18/manifest.json`)
 - Metadata is thin: genre on 91% of albums, a label on 14%, a release date on 6% (13% of the 5+ albums), tags on 0.1%.
   The crawler's details arm (release date, tags, tracks; since 2026-11-24) is filling this for the most-held albums.
 - 8.3 M buyer-list memberships over 32,597 lists; 590 fans' wishlists; 400 fans' follows.
+- **Standalone singles are 11% of all purchases, and the night never sees them.** A track Bandcamp lists with no
+  album (released on its own) is kept by the dataset builder as an item of its own, but the night's loader keeps only
+  rows with an album id (`ml/local/recs.py` `load`, `dropna(subset=["album", ...])`). On v18: 3.68 M of 32.6 M
+  purchases, 382,581 tracks, 108,420 of them with 5+ buyers (88% of those purchases), the most bought with 4,007.
+  The ranker, the walk, EASE, scenes and round 2's baselines all run without them; the Like index holds them.
 - **Listens exist only for listed fans** (the server's `listen` table: item, time, seconds, outcome, origin list;
   device, album and track length since 2026-11-20). The crawl holds purchases, never plays. In October the person's
   log was 497 plays in 5 days, 95% skipped (`ml/BRIEF.md`); today's size has not been read.
@@ -45,6 +50,7 @@ Dataset release v18 on the Mac (2026-11-19, `ml/data/dataset/v18/manifest.json`)
 | W6 | **Popularity owns a release's first weeks, and only those.** | `locked` C4: the walk does not beat 7-day popularity forward on new-band targets, -0.36 [-1.49, +0.77]; as a whole list popularity is last, -11.30 under RH (`FINAL.md`). | A new release has no co-purchase edges yet. |
 | W7 | **Scenes are real and nested.** A fan as a mix over three altitudes of co-purchase communities predicts better than any one altitude. | `exploratory`: tree 5.14, niche only 4.56, broad only 2.58, popularity 1.31; tree minus niche +0.57 [+0.28, +0.86], 2,000 validation fans forward from 2026-09-15 (`lead/scenes/RESULT.md`). On the person the clusters are coherent by label. | Fans are blends; one shared scene says nothing about the others. |
 | W8 | **Refreshing known fans' first pages is cheap recency.** | Live: 45,139 refreshes brought 11.85 purchases new to the fan a call; the purchase rate predicts the next month (top 20% of fans by rate make 62% of purchases) (`lead/slope`). | Follows from W5. Whether it beats new fans for ranking has not been replayed. |
+| W9 | **Today's candidates hold 15% of what a fan buys next, and the cheapest way to more is more of the walk.** | `val`, round 2's benchmark (`v2-models/LEADERBOARD.md`): walk 300 + EASE 300 + new releases 15.30 [14.79, 15.85] of the next 30 days' purchases, 5,396 fans at three cutoffs; with the walk's next 300, 17.85; with EASE's next 300, 16.32. As the night builds them, without singles: 14.41. | The ranker can only order what a source hands it, so 85% of purchases are out of its reach. A new source has to beat the walk's next 300, not zero. Counting singles as items is worth +0.9 with no model at all. |
 
 ## What did not work, and why we think so
 
