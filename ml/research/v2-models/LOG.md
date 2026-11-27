@@ -2,6 +2,13 @@
 
 Newest first. The entry format and the rules are in `../README.md`.
 
+## 2026-11-27 · harness · the benchmark, the training harness and the tracking
+Bar (not an experiment): done when (1) the round's release is pinned on the research Volume; (2) the baselines' rows
+at three cutoffs are on the leaderboard, forward in time, nothing after the cutoff; (3) each piece of our own code
+(the metric, the cases, the carts and masking, the loss) has a test seen failing for the right reason; (4) a ten-fan
+overfit run on Modal drives the loss to near zero and every recorded signal is read back from the Volume.
+Not in this entry: the nightly ranker's own row, EASE on more albums, a tuned iALS, the nested sizes. They are queued.
+
 ## 2026-11-27 · research-key · does the new key read releases and nothing else
 Bar: done when a run on Modal reads the newest release's manifest with the key and is refused a write and another bucket.
 Ran: `uvx modal run ml/research/v2-models/train/app.py::check` · app `bandpass-research` (ephemeral), CPU, under a minute.
