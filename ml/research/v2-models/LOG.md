@@ -2,6 +2,16 @@
 
 Newest first. The entry format and the rules are in `../README.md`.
 
+## 2026-11-27 · e0-floor · what does the simplest model score, and how much do seeds move it
+Bar: the walk's next 300 (today's candidates with them: 17.85 [17.30, 18.45]; without: 15.30), adds@300 at equal budget
+and recall@300 alone, forward at 2026-08-15, 09-15, 10-15, validation fans (select half), release v14 with singles.
+The model: the fan as a mean over their purchases with age, K = 1, own id + band + label + genre, in-batch and 4,096
+uniform negatives, a random cart hidden with all other carts as context. No drop rule: this is the floor, and its
+five-seed spread becomes the noise every later difference has to clear twice over. One stop: if, tuned, it cannot
+pass popularity's recall@300 alone (3.67), the harness is suspect and E1 waits until that is explained.
+Steps: one run to time it and read its curves (`e0-floor/spec-first.json`); temperature, learning rate and batch size
+on one cutoff, one seed (`spec-tune.json`); then five seeds at three cutoffs (`spec.json`).
+
 ## 2026-11-27 · harness · the benchmark, the training harness and the tracking
 Bar (not an experiment): done when (1) the round's release is pinned on the research Volume; (2) the baselines' rows
 at three cutoffs are on the leaderboard, forward in time, nothing after the cutoff; (3) each piece of our own code

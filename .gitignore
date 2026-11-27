@@ -26,6 +26,9 @@ ml/**/*.rerun
 ml/**/*.orig
 ml/**/*.txt
 ml/research/**/*.json
+# round 2 keeps what a run was asked (its spec) and what it found (its summary)
+!ml/research/v2-models/**/spec*.json
+!ml/research/v2-models/**/out/summary.json
 ml/research/**/*.flag
 
 # Local secrets

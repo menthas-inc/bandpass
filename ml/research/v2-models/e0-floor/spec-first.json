@@ -1,0 +1,8 @@
+{
+  "name": "e0-first",
+  "release": "v14",
+  "cutoffs": ["2026-09-15"],
+  "seeds": [0],
+  "base": {},
+  "arms": {"mean": {}}
+}

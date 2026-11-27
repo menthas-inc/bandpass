@@ -186,8 +186,9 @@ def fit(cfg: dict, cat: D.Catalog, train: D.Fans, val: dict, run_dir: str, card:
     L.seed_everything(cfg["seed"], workers=True)
     over = bool(val.get("overfit"))
     os.makedirs(run_dir, exist_ok=True)
-    loader = lambda ds, shuffle: DataLoader(ds, batch_size=cfg["batch"], shuffle=shuffle, collate_fn=D.collate, num_workers=cfg["workers"],
-                                            persistent_workers=cfg["workers"] > 0, drop_last=shuffle and len(ds) > cfg["batch"])
+    # Scoring a fan against every album is [fans, albums] floats: validation goes 256 fans at a time whatever the training batch.
+    loader = lambda ds, shuffle: DataLoader(ds, batch_size=cfg["batch"] if shuffle else min(cfg["batch"], 256), shuffle=shuffle, collate_fn=D.collate,
+                                            num_workers=cfg["workers"], persistent_workers=cfg["workers"] > 0, drop_last=shuffle and len(ds) > cfg["batch"])
     tr = loader(Examples(train, cfg, fixed=over), True)
     va = loader(Examples(train, cfg, fixed=True) if over else Serving(val["fans"], cat.T, cfg["max_len"]), False)
     model = CG(cfg, cat, val)

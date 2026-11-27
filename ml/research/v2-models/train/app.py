@@ -8,7 +8,9 @@ A = ml/research/v2-models/train/app.py:
     uvx modal run A::bench_board                    ... and, once done, onto leaderboard.jsonl and LEADERBOARD.md
     uvx modal run A::bench --cutoffs 2026-09-15 --n 200 --no-write     a smoke run of the same, printed
     uvx modal run A::overfit                        ten fans learned by heart on a GPU: every recorded signal read back
-    uvx modal run A::experiment --spec <file.json>  a spec's arms x cutoffs x seeds, trained in parallel, then their rows
+    uvx modal run --detach A::experiment --spec <file.json>    a spec's arms x cutoffs x seeds, left running, four at a time
+    uvx modal run A::experiment_board --spec <file.json>       ... and, once done, their rows and the spread over seeds
+    uvx modal run A::read --run <name>/<run> --tail 40         a run's card and the end of its metrics table
     uvx modal run A::runs                           the cards of the runs on the Volume
     uvx modal serve A                               TensorBoard over every run, at the URL it prints, while it is served
 
@@ -181,22 +183,32 @@ def bench_rows(rel: str) -> list:
 
 # ---------- training ----------
 # At most four runs at once: parallel runs cost the same GPU time, but they spend the budget before the first curve is read.
-@app.function(image=image, volumes={VOL: vol}, gpu="T4", cpu=8, memory=(16_384, 65_536), timeout=6 * 3600, max_containers=4)
+@app.function(image=image, volumes={VOL: vol}, gpu="T4", cpu=4, memory=(16_384, 65_536), timeout=6 * 3600, max_containers=4)
 def train(job: dict) -> dict:
-    """One run: job = {"name", "arm", "release", "cutoff", "seed", "commit", "config": {...}, "overfit": n fans or 0}."""
+    """One run: job = {"name", "arm", "release", "cutoff", "seed", "commit", "config": {...}, "overfit": n fans or 0}.
+    When it ends it leaves <name>/_done/<run>.json (its card) or <name>/_failed/<run>.txt (why): what a watch looks for."""
     paths()
-    import pickle
+    import pickle, shutil, traceback
     import run as R
-    with open(f"{VOL}/bench/{job['release']}/{job['cutoff']}.pkl", "rb") as f:
-        p = pickle.load(f)
-    over = int(job.get("overfit") or 0)
-    tr = p["train"].take(range(over)) if over else p["train"]
-    val = {"overfit": True} if over else {"cases": p["cases"], "fans": p["val_fans"], "base": p["base"], "controls": p["controls"]}
-    run_dir = f"{VOL}/runs/{job['name']}/{job['arm']}-T{job['cutoff']}-s{job['seed']}"
-    card = R.fit({**job["config"], "name": job["name"], "seed": job["seed"]}, p["cat"], tr, val, run_dir,
-                 card={k: job[k] for k in ("name", "arm", "release", "commit")})
-    vol.commit()
-    return card
+    run = f"{job['arm']}-T{job['cutoff']}-s{job['seed']}"
+    root = f"{VOL}/runs/{job['name']}"; run_dir = f"{root}/{run}"
+    for d in ("_done", "_failed"): os.makedirs(f"{root}/{d}", exist_ok=True)
+    try:
+        shutil.rmtree(run_dir, ignore_errors=True)            # a run started again starts clean: its curves are one run's
+        with open(f"{VOL}/bench/{job['release']}/{job['cutoff']}.pkl", "rb") as f:
+            p = pickle.load(f)
+        over = int(job.get("overfit") or 0)
+        tr = p["train"].take(range(over)) if over else p["train"]
+        val = {"overfit": True} if over else {"cases": p["cases"], "fans": p["val_fans"], "base": p["base"], "controls": p["controls"]}
+        card = R.fit({**job["config"], "name": job["name"], "seed": job["seed"]}, p["cat"], tr, val, run_dir,
+                     card={k: job[k] for k in ("name", "arm", "release", "commit")})
+        with open(f"{root}/_done/{run}.json", "w") as f: json.dump(card, f)
+        return card
+    except BaseException:
+        with open(f"{root}/_failed/{run}.txt", "w") as f: f.write(traceback.format_exc())
+        raise
+    finally:
+        vol.commit()
 
 
 @app.function(image=image, volumes={VOL: vol}, cpu=4, memory=(8_192, 32_768), timeout=3600)
@@ -344,19 +356,42 @@ def overfit(release: str = "", cutoff: str = "2026-09-15", fans: int = 10, epoch
     print("files:", back["files"]); print(back["metrics_csv"][:3000])
 
 
+def jobs_of(spec: str) -> tuple:
+    s = json.load(open(spec)); rev = commit()
+    return s, [{"name": s["name"], "arm": arm, "release": s["release"], "cutoff": day, "seed": seed, "commit": rev, "config": {**s.get("base", {}), **over}}
+               for arm, over in s["arms"].items() for day in s["cutoffs"] for seed in s["seeds"]]
+
+
 @app.local_entrypoint()
 def experiment(spec: str):
-    """A spec's arms x cutoffs x seeds in parallel, then their rows onto the leaderboard and <spec folder>/out/summary.json."""
-    s = json.load(open(spec)); rev = commit()
-    jobs = [{"name": s["name"], "arm": arm, "release": s["release"], "cutoff": day, "seed": seed, "commit": rev, "config": {**s.get("base", {}), **over}}
-            for arm, over in s["arms"].items() for day in s["cutoffs"] for seed in s["seeds"]]
-    print(f"{len(jobs)} runs: {len(s['arms'])} arms x {len(s['cutoffs'])} cutoffs x {len(s['seeds'])} seeds, at {rev}")
-    for card in train.map(jobs, order_outputs=False, return_exceptions=True):
-        print(card if isinstance(card, Exception) else f"done {card['arm']} T{card['cutoff']} s{card['config']['seed']}: {card['best']} in {card['minutes']} min, {card['steps']} steps, early stop {card['stopped_early']}")
+    """`modal run --detach`: a spec's arms x cutoffs x seeds, started and left running, four at a time. Each run leaves
+    a card under runs/<name>/_done or a reason under _failed; `experiment_board` reads them when they are all there."""
+    s, jobs = jobs_of(spec)
+    for j in jobs: train.spawn(j)
+    print(f"started {len(jobs)} runs of {s['name']}: {len(s['arms'])} arms x {len(s['cutoffs'])} cutoffs x {len(s['seeds'])} seeds, at {jobs[0]['commit']}")
+
+
+@app.local_entrypoint()
+def experiment_board(spec: str):
+    """A finished experiment's rows onto the leaderboard, and <spec folder>/out/summary.json."""
+    s, _ = jobs_of(spec)
     out = summarize.remote(s["name"])
     to = Path(spec).resolve().parent / "out"; to.mkdir(exist_ok=True)
     (to / "summary.json").write_text(json.dumps(out, indent=1))
     board(out["rows"]); print(json.dumps(out["spread"], indent=1))
+
+
+@app.local_entrypoint()
+def read(run: str, tail: int = 40, columns: str = ""):
+    """`--columns a,b` keeps those columns of the table (and step); empty rows are dropped."""
+    import csv, io
+    back = read_run.remote(f"{VOL}/runs/{run}")
+    print(json.dumps({k: back["card"].get(k) for k in ("arm", "cutoff", "device", "minutes", "steps", "epochs_run", "stopped_early", "best", "row")}, indent=1))
+    rows = list(csv.DictReader(io.StringIO(back["metrics_csv"])))
+    keep = [c for c in columns.split(",") if c] or [c for c in rows[0] if c not in ("epoch", "step")]
+    lines = [{c: r[c] for c in keep if r.get(c)} | {"step": r["step"]} for r in rows]
+    for r in [l for l in lines if len(l) > 1][-tail:]:
+        print(r["step"], {k: round(float(v), 4) for k, v in r.items() if k != "step"})
 
 
 @app.local_entrypoint()
