@@ -1,0 +1,15 @@
+{
+  "name": "e6",
+  "release": "v14",
+  "cutoffs": ["2026-08-15", "2026-09-15", "2026-10-15"],
+  "seeds": [0, 1, 2],
+  "reference": "e2a/half",
+  "base": {"epochs": 20, "warmup": 300, "lr": 0.01, "patience": 100000, "correction": 0.5},
+  "arms": {
+    "wide": {"dim": 256},
+    "untied": {"untied": true},
+    "mlp": {"fan_mlp": 256},
+    "attn": {"depth": 2, "heads": 4},
+    "gate": {"item_mix": "gate"}
+  }
+}

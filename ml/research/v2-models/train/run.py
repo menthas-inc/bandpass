@@ -23,6 +23,8 @@ import data as D, model as M, bench as B  # noqa: E402
 DEFAULTS = dict(
     name="e0", seed=0,
     dim=64, depth=0, heads=4, k=1, parts=("id", "band", "label", "genre"), temperature=0.07,
+    untied=False, fan_mlp=0, item_mix="sum",                          # the topology options (model.Towers; 03-topology-review.md)
+    lr_dense=None,                                                    # the layers' learning rate; a tenth of the tables' when not given
     hide="random", context="all", truncate=0.0, max_len=256,          # the label and the input (E1, E4)
     batch=1024, uniform=4096, correction=1.0,                         # in-batch negatives, uniform ones a step, the popularity correction's strength (E2)
     hard="none", hard_n=0,                                            # negatives chosen for the fan: "exposed" or "twostep", how many a row (E2c)
@@ -63,7 +65,8 @@ class CG(L.LightningModule):
     def __init__(self, cfg: dict, cat: D.Catalog, val: dict):
         super().__init__()
         self.cfg, self.cat, self.val = cfg, cat, val
-        self.m = M.Towers(cat.tensors(), cat.sizes, dim=cfg["dim"], depth=cfg["depth"], heads=cfg["heads"], k=cfg["k"], parts=tuple(cfg["parts"]), temperature=cfg["temperature"])
+        self.m = M.Towers(cat.tensors(), cat.sizes, dim=cfg["dim"], depth=cfg["depth"], heads=cfg["heads"], k=cfg["k"], parts=tuple(cfg["parts"]), temperature=cfg["temperature"],
+                          untied=cfg["untied"], fan_mlp=cfg["fan_mlp"], item_mix=cfg["item_mix"])
         ids = torch.as_tensor(cat.ids)
         p = torch.as_tensor(cat.count[cat.ids], dtype=torch.float); p = p / p.sum()
         # How often a row is expected among a step's negatives: once a batch row whose positive it is, plus its share of the uniform draw.
@@ -139,7 +142,11 @@ class CG(L.LightningModule):
 
     def configure_optimizers(self):
         c = self.cfg
-        opt = torch.optim.AdamW(self.parameters(), lr=c["lr"], weight_decay=c["weight_decay"])
+        dense = self.m.dense(); mine = {id(p) for p in dense}
+        groups = [{"params": [p for p in self.parameters() if id(p) not in mine], "lr": c["lr"]}]
+        if dense:                                             # layers learn at their own, lower rate; the schedule scales both
+            groups.append({"params": dense, "lr": c["lr_dense"] if c["lr_dense"] is not None else c["lr"] / 10})
+        opt = torch.optim.AdamW(groups, weight_decay=c["weight_decay"])
         total = max(int(self.trainer.estimated_stepping_batches), c["warmup"] + 1)
         shape = lambda s: (s + 1) / c["warmup"] if s < c["warmup"] else 0.5 * (1 + math.cos(math.pi * min(1.0, (s - c["warmup"]) / (total - c["warmup"]))))
         return {"optimizer": opt, "lr_scheduler": {"scheduler": torch.optim.lr_scheduler.LambdaLR(opt, shape), "interval": "step"}}

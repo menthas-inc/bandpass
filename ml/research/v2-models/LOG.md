@@ -2,6 +2,20 @@
 
 Newest first. The entry format and the rules are in `../README.md`.
 
+## 2026-11-28 · e6-topology · is the network itself the bottleneck: five single changes
+Bar: E2a's `half` (today's network: an album a plain sum of four table rows, a fan the average, 64 dimensions; the
+correction at 0.5, 20 epochs: recall@300 10.33, adds@300 +1.89, seed sd 0.13 and 0.08). Five arms, each one change,
+chosen from the literature in `03-topology-review.md`: `wide` (256 dimensions), `untied` (separate tables for an album
+held and an album scored), `mlp` (a hidden layer with GELU on the fan vector, a residual starting at zero), `attn` (a
+two-layer transformer over the fan's purchases), `gate` (the album's parts weighted per album). Layers train at a
+tenth of the tables' learning rate. Each minus the reference, seeds averaged and fans paired; three seeds, three
+cutoffs, v14. Recall first (D11): an arm is a lead if its recall@300 is higher by more than 0.26 (twice the seed
+spread) with the interval above zero; adds@300 and new-band recall are reported beside it. An arm whose validation
+curve is still climbing over its last five epochs is not called at 20: it is run again at 40 first, so a larger
+network is not dismissed at a budget tuned for a smaller one. Expected from the literature: width and untied tables
+are the likeliest to help; layers on pure id vectors often do not (LightGCN). Moved ahead of E2b, the ceiling and
+the ranker check by the person (2026-11-28): if the network is the limit, the later experiments say little.
+
 ## 2026-11-28 · e2c-kinds · do negatives chosen for the fan beat negatives drawn at random
 Bar: E2a's `none` (the batch's own negatives plus 4,096 at random, no correction, 20 epochs: adds@300 +2.07, recall@300
 10.17, seed sd 0.08 and 0.11). Four arms add, for each fan, negatives of one kind on top of those: `exposed` (other

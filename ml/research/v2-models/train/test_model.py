@@ -73,6 +73,43 @@ def test_k_vectors_score_by_their_best():
     assert set(m.groups()) == {"emb_id", "emb_band", "emb_label", "emb_genre", "age", "temperature", "queries"}
 
 
+def test_untied_tables_separate_held_from_scored():
+    m = M.Towers(CAT, SIZES, dim=8, untied=True)
+    ctx, age = torch.tensor([[1, 2, 4]]), torch.tensor([[14, 15, 20]])
+    u, v = m.fans(ctx, age).clone(), m.items(torch.tensor([1, 2, 4])).clone()
+    assert not torch.allclose(m.items(torch.tensor([1])), m.items(torch.tensor([1]), held=True))      # two vectors an album
+    with torch.no_grad(): m.emb["id"].weight[1] += 1.0
+    assert torch.allclose(m.fans(ctx, age), u) and not torch.allclose(m.items(torch.tensor([1, 2, 4])), v)   # the scored table does not move a fan
+    with torch.no_grad(): m.held["id"].weight[1] += 1.0
+    assert not torch.allclose(m.fans(ctx, age), u)
+    tied = M.Towers(CAT, SIZES, dim=8)
+    assert torch.allclose(tied.items(torch.tensor([1])), tied.items(torch.tensor([1]), held=True))    # tied: one vector
+    assert {"held_id", "held_band"} <= set(m.groups()) and not m.dense()
+
+
+def test_hidden_layer_starts_as_the_plain_average():
+    m = M.Towers(CAT, SIZES, dim=8, fan_mlp=16)
+    ctx, age = torch.tensor([[1, 2, 4]]), torch.tensor([[14, 15, 20]])
+    plain = (m.items(ctx[0], held=True) + m.age(age[0])).mean(0)
+    assert torch.allclose(m.fans(ctx, age)[0, 0], plain, atol=1e-6)                                    # a residual that starts at zero
+    with torch.no_grad(): m.mlp[-1].weight.normal_()
+    assert not torch.allclose(m.fans(ctx, age)[0, 0], plain, atol=1e-4)
+    assert isinstance(m.mlp[2], torch.nn.GELU) and "mlp" in m.groups() and len(m.dense()) == 6           # norm, two linears: weights and biases
+
+
+def test_gate_starts_as_the_plain_sum_and_weighs_per_album():
+    m = M.Towers(CAT, SIZES, dim=8, item_mix="gate")
+    rows = torch.tensor([0, 1, 3])
+    summed = sum(m.emb[p](getattr(m, f"{p}_of")[rows]) for p in m.parts)
+    assert torch.allclose(m.items(rows), summed, atol=1e-6) and torch.equal(m.items(rows)[0], torch.zeros(8))
+    with torch.no_grad(): m.gate.weight[1] = torch.tensor([3.0, 0.0, 0.0, 0.0])                          # album 1 leans on its own id
+    w = torch.softmax(m.gate.weight[1], -1) * 4
+    want = sum(w[i] * m.emb[p].weight[CAT[p][1]] for i, p in enumerate(m.parts))
+    assert torch.allclose(m.items(torch.tensor([1]))[0], want, atol=1e-6) and abs(float(w.sum()) - 4) < 1e-6
+    assert torch.allclose(m.items(torch.tensor([3])), summed[2:3], atol=1e-6)                           # an album with no id keeps the shared row, untouched
+    assert "gate" in m.groups()
+
+
 def test_effective_rank():
     one = torch.outer(torch.randn(50), torch.randn(8))
     assert M.effective_rank(one + torch.arange(8.0)) < 1.5                              # one direction, whatever the offset

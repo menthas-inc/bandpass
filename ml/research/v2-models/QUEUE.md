@@ -41,18 +41,18 @@ it at any time. Each line: what, why now, rough cost. Done lines move to `LOG.md
 
 ## Next
 
-1. **E2c** (running 2026-11-28): exposed and two-steps-out negatives, 16 or 128 a row, against `e2a/none`.
+1. **E6, the network** (running 2026-11-28, moved first by the person): five single changes to the topology against
+   `e2a/half` (`03-topology-review.md`, `e6-topology/`). Then combinations of what wins, and anything still climbing
+   at 20 epochs again at 40. **E2c** runs beside it: exposed and two-steps-out negatives, 16 or 128 a row.
 2. **E2b**: the number and the share of negatives, on the kind E2c favours (or on random ones if neither helps), at
    correction 0.5, against `e2a/half`.
 3. **The ceiling** (no GPU): of the next 30 days' purchases, how many are albums with an id at the cutoff, how many
    thin (1 to 4 buyers), how many first sold after the cutoff; and of each, how many today's sources already hold.
 4. **The ranker check**: the current model as a fourth source and as features in a copy of the night's training
    (a model per ranker cutoff; nothing of the shadow nights touched).
-5. **Capacity and topology, a few runs:** a two-layer transformer fan tower (the first activations in the model),
-   width 256, an item tower that mixes its parts through a hidden layer in place of a plain sum, and a learned
-   scorer on top in place of the cosine.
-6. **Identity for albums with no id** (E5, after the ceiling): thin and new albums in the list through their band,
-   label and genre; a fallback id from the band's scene path; a vector pooled from the album's few buyers.
+6. **Identity for albums with no id** (E5, after the ceiling). The person's choice (2026-11-28): band and label, and a
+   fallback id from the band's scene path, together (band and label alone if the scene path is hard); trained with the
+   album's own id sometimes hidden so those parts learn to stand in (DropoutNet), on the `gate` item tower if E6 keeps it.
 7. **The bars still missing from the leaderboard:** the nightly ranker's own row, EASE on more than 20,000 albums,
    a tuned iALS; the baselines' learning curves at nested sizes.
 8. Phase 1's jobs diagram; the listen log (D8); the depth sample for the planner (D4a).

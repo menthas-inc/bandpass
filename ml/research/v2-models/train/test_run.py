@@ -82,6 +82,26 @@ def test_hard_negatives_enter_the_loss():
         assert mm["train/hard_found"].dropna().between(0, 1).all() and mm["train/hard_found"].dropna().max() > 0 and "train/hard_above_positive" in mm
 
 
+def test_topology_options_train_and_layers_get_their_own_rate():
+    C = world(); cat = D.Catalog(C, T); fans = D.Fans(C, cat, fans=range(1, 21))
+    with tempfile.TemporaryDirectory() as d:
+        card = R.fit({"epochs": 30, "batch": 16, "uniform": 8, "lr": 0.02, "warmup": 2, "dim": 8, "log_every": 1, "hist_every": 50, "workers": 0, "correction": 0.5,
+                      "untied": True, "fan_mlp": 16, "item_mix": "gate"}, cat, fans, {"overfit": True}, d, accelerator="cpu")
+        m, _ = read(d)
+        for col in ("grad/held_id", "grad/gate", "grad/mlp", "update/mlp", "lr-AdamW/pg1", "lr-AdamW/pg2"):
+            assert col in m and m[col].notna().any(), col
+        both = m[["lr-AdamW/pg1", "lr-AdamW/pg2"]].dropna()
+        assert np.allclose(both["lr-AdamW/pg2"] * 10, both["lr-AdamW/pg1"])            # the layers at a tenth of the tables' rate, all the way
+        assert m["grad/mlp"].dropna().gt(0).any() and m["grad/gate"].dropna().gt(0).any()
+        assert m["train/loss"].dropna().iloc[-1] < m["train/loss"].dropna().iloc[0] and card["config"]["untied"] is True
+    with tempfile.TemporaryDirectory() as d:
+        R.fit({"epochs": 2, "batch": 16, "uniform": 8, "dim": 8, "log_every": 1, "workers": 0, "fan_mlp": 16, "lr": 0.02, "lr_dense": 0.005},
+              cat, fans, {"overfit": True}, d, accelerator="cpu")
+        m, _ = read(d)
+        both = m[["lr-AdamW/pg1", "lr-AdamW/pg2"]].dropna()
+        assert np.allclose(both["lr-AdamW/pg2"] * 4, both["lr-AdamW/pg1"])             # or at the rate it is given
+
+
 def test_forward_run_scores_on_the_benchmark_and_stops_early():
     C = world(); cat = D.Catalog(C, T)
     val_fans = [f for f in range(1, 61) if f % 3 == 0]

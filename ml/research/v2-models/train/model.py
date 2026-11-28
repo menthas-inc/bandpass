@@ -17,18 +17,31 @@ AGE_BUCKETS = 27                  # data.py's
 
 class Towers(nn.Module):
     def __init__(self, cat: dict, sizes: dict, dim: int = 64, depth: int = 0, heads: int = 4, k: int = 1,
-                 parts: tuple = ("id", "band", "label", "genre"), temperature: float = 0.07):
-        """`cat`: per catalogue row, the index of each part (row 0 is padding and every part of it is 0)."""
+                 parts: tuple = ("id", "band", "label", "genre"), temperature: float = 0.07,
+                 untied: bool = False, fan_mlp: int = 0, item_mix: str = "sum"):
+        """`cat`: per catalogue row, the index of each part (row 0 is padding and every part of it is 0).
+        The topology options (03-topology-review.md), each off by default:
+          `untied`    a second set of tables for an album as something a fan holds, apart from the album as something scored;
+          `fan_mlp`   a hidden layer of this width (GELU) on the fan vector, as a residual that starts at zero;
+          `item_mix`  "gate": the album's parts weighted per album (a softmax, starting at the plain sum) instead of summed."""
         super().__init__()
-        self.parts, self.k, self.depth = tuple(parts), k, depth
-        for p in self.parts:
+        self.parts, self.k, self.depth, self.item_mix = tuple(parts), k, depth, item_mix
+        for p in {*self.parts, "id"}:
             self.register_buffer(f"{p}_of", torch.as_tensor(cat[p], dtype=torch.long), persistent=False)
-        self.emb = nn.ModuleDict({p: nn.Embedding(sizes[p] + 1, dim, padding_idx=0) for p in self.parts})
+        tables = lambda: nn.ModuleDict({p: nn.Embedding(sizes[p] + 1, dim, padding_idx=0) for p in self.parts})
+        self.emb = tables()
+        self.held = tables() if untied else None
         self.age = nn.Embedding(AGE_BUCKETS, dim)
-        for e in [*self.emb.values(), self.age]:
+        for e in [*self.emb.values(), *(self.held.values() if untied else []), self.age]:
             nn.init.normal_(e.weight, std=dim ** -0.5)
-        for e in self.emb.values():
+        for e in [*self.emb.values(), *(self.held.values() if untied else [])]:
             with torch.no_grad(): e.weight[0].zero_()
+        self.gate = nn.Embedding(sizes["id"] + 1, len(self.parts)) if item_mix == "gate" else None   # albums with no id share row 0
+        if self.gate is not None:
+            nn.init.zeros_(self.gate.weight)
+        self.mlp = nn.Sequential(nn.LayerNorm(dim), nn.Linear(dim, fan_mlp), nn.GELU(), nn.Linear(fan_mlp, dim)) if fan_mlp else None
+        if self.mlp is not None:
+            nn.init.zeros_(self.mlp[-1].weight); nn.init.zeros_(self.mlp[-1].bias)
         self.encoder = nn.TransformerEncoder(nn.TransformerEncoderLayer(dim, heads, 4 * dim, dropout=0.0, batch_first=True, norm_first=True), depth,
                                              enable_nested_tensor=False) if depth else None
         if k > 1:
@@ -36,20 +49,28 @@ class Towers(nn.Module):
             self.pool = nn.MultiheadAttention(dim, heads, batch_first=True)
         self.log_temp = nn.Parameter(torch.tensor(math.log(temperature)))
 
-    def items(self, rows: torch.Tensor) -> torch.Tensor:
-        """Catalogue rows -> vectors: the sum of the parts' embeddings. Row 0 (padding) is the zero vector."""
-        return sum(self.emb[p](getattr(self, f"{p}_of")[rows]) for p in self.parts)
+    def items(self, rows: torch.Tensor, held: bool = False) -> torch.Tensor:
+        """Catalogue rows -> vectors: the parts' embeddings summed (or weighted per album). Row 0 (padding) is the zero
+        vector. `held`: the album as something a fan holds, which is its own set of tables when the model is untied."""
+        tables = self.held if held and self.held is not None else self.emb
+        vs = [tables[p](getattr(self, f"{p}_of")[rows]) for p in self.parts]
+        if self.gate is None:
+            return sum(vs)
+        w = torch.softmax(self.gate(self.id_of[rows]), -1) * len(vs)
+        return sum(w[..., i:i + 1] * v for i, v in enumerate(vs))
 
     def fans(self, ctx: torch.Tensor, age: torch.Tensor) -> torch.Tensor:
         """[B, L] context rows (0 pads) and their age buckets -> [B, K, dim]."""
         mask = ctx > 0
-        x = self.items(ctx) + self.age(age)                   # a padded position is masked out of every pooling below
+        x = self.items(ctx, held=True) + self.age(age)        # a padded position is masked out of every pooling below
         if self.encoder is not None:
             x = self.encoder(x, src_key_padding_mask=~mask)
         if self.k == 1:
-            return ((x * mask.unsqueeze(-1)).sum(1) / mask.sum(1, keepdim=True).clamp(min=1)).unsqueeze(1)
-        q = self.queries.unsqueeze(0).expand(len(ctx), -1, -1)
-        return self.pool(q, x, x, key_padding_mask=~mask, need_weights=False)[0]
+            u = ((x * mask.unsqueeze(-1)).sum(1) / mask.sum(1, keepdim=True).clamp(min=1)).unsqueeze(1)
+        else:
+            q = self.queries.unsqueeze(0).expand(len(ctx), -1, -1)
+            u = self.pool(q, x, x, key_padding_mask=~mask, need_weights=False)[0]
+        return u if self.mlp is None else u + self.mlp(u)
 
     def score(self, u: torch.Tensor, v: torch.Tensor) -> torch.Tensor:
         """[B, K, d] fans against [N, d] items -> [B, N]: the best cosine over a fan's vectors, over the temperature."""
@@ -69,12 +90,28 @@ class Towers(nn.Module):
     def groups(self) -> dict:
         """Parameter groups by role, for the gradient and weight norms a run records."""
         g = {f"emb_{p}": [self.emb[p].weight] for p in self.parts} | {"age": [self.age.weight], "temperature": [self.log_temp]}
+        if self.held is not None:
+            g |= {f"held_{p}": [self.held[p].weight] for p in self.parts}
+        if self.gate is not None:
+            g["gate"] = [self.gate.weight]
+        if self.mlp is not None:
+            g["mlp"] = list(self.mlp.parameters())
         if self.encoder is not None:
             for i, layer in enumerate(self.encoder.layers):
                 g[f"layer_{i}"] = list(layer.parameters())
         if self.k > 1:
             g["queries"] = [self.queries, *self.pool.parameters()]
         return g
+
+
+    def dense(self) -> list:
+        """The layers, as opposed to the tables: they take a lower learning rate (03-topology-review.md, T10)."""
+        ps = list(self.mlp.parameters()) if self.mlp is not None else []
+        if self.encoder is not None:
+            ps += list(self.encoder.parameters())
+        if self.k > 1:
+            ps += [self.queries, *self.pool.parameters()]
+        return ps
 
 
 def sampled_softmax(pos: torch.Tensor, neg: torch.Tensor, logq: torch.Tensor, valid: torch.Tensor) -> torch.Tensor:
