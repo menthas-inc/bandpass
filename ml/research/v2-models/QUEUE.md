@@ -24,6 +24,13 @@ it at any time. Each line: what, why now, rough cost. Done lines move to `LOG.md
 - **D2** The research key: Modal secret `bandpass-releases-read`, made by the person and proven 2026-11-27
   (`train/app.py::check`: reads the releases, a write and the archive's bucket both refused).
 - **D4** A depth sample in the crawl, a few percent of calls, uniform fans; the exact change is approved before it runs.
+- **D11** Recall@300 alone comes first when choosing between arms; adds@300 is reported beside it and breaks ties
+  (the person, 2026-11-28). By that rule the correction's default is 0.5: it ties the full correction on recall
+  (10.33 against 10.31) and adds more (+1.89 against +1.64); none adds most (+2.07) at -0.14 recall. Reference
+  from E2b on: `e2a/half`. E2c was launched before this, at no correction, against `e2a/none`: read it as relative.
+- **D12** After E2c, in this order (the person, 2026-11-28): E2b (number and share of negatives, on the winning kind);
+  the ceiling (which targets the model can reach at all); the ranker check (a first E9); a few capacity and topology
+  runs (layers with activations, width, how the towers meet), not a search; then identity for thin and new albums.
 - **D10** Arms are compared at 20 epochs, the schedule run to its end, no early stop; the arm that wins, and E9, are
   run again at 40 (the person, 2026-11-28, after first choosing always 40). The 20-epoch floor is E1c's `epochs20`:
   adds@300 +1.64, recall@300 10.31, seed sd 0.09.
@@ -34,21 +41,22 @@ it at any time. Each line: what, why now, rough cost. Done lines move to `LOG.md
 
 ## Next
 
-1. **E2c first, then E2b** (the person, 2026-11-28: the number of negatives may only pay under the right kind, so
-   the kind is settled first). **E2c**: which negatives. Arms, each added to the batch's own negatives: exposed
-   (albums of the fan's bands that they do not hold); neighbourhood (an album drawn two steps out: a fan who shares
-   an album with this one, then one of that fan's albums this one lacks); each at a small and a large share of the
-   step's negatives. New code and tests. **E2b** after it, on the winning kind: the number and the share. The floor
-   at 20 epochs is E2a's `none`: adds@300 +2.07, recall@300 10.17 (`correction: 0`). At 40 epochs it has not been run.
-2. **The bars still missing from the leaderboard:** the nightly ranker's own row (LightGBM, trained per cutoff),
-   EASE on more than 20,000 albums, a tuned iALS from `implicit`. And the baselines' learning curves at nested sizes.
-3. **The inputs' tables** before E4 and E5: subscriptions and bundles folded to one item a band, the scene path as of
-   each cutoff, residual k-means codes and their balance.
-4. **Phase 1, the rest of `01-production.md`**: the jobs diagram and one traced example per surface.
-5. **Read the listen log** (after D8): plays per fan, per origin, outcomes, seconds over length.
-6. **Propose the depth sample** to the planner (D4a): the change, its cost in calls a day, a test.
-7. **Not built in the harness yet:** 300 / K lists per fan vector (E7), a resume from `last.ckpt` after a container
-   is lost, the cost of a run in dollars on its card (minutes and device are there).
+1. **E2c** (running 2026-11-28): exposed and two-steps-out negatives, 16 or 128 a row, against `e2a/none`.
+2. **E2b**: the number and the share of negatives, on the kind E2c favours (or on random ones if neither helps), at
+   correction 0.5, against `e2a/half`.
+3. **The ceiling** (no GPU): of the next 30 days' purchases, how many are albums with an id at the cutoff, how many
+   thin (1 to 4 buyers), how many first sold after the cutoff; and of each, how many today's sources already hold.
+4. **The ranker check**: the current model as a fourth source and as features in a copy of the night's training
+   (a model per ranker cutoff; nothing of the shadow nights touched).
+5. **Capacity and topology, a few runs:** a two-layer transformer fan tower (the first activations in the model),
+   width 256, an item tower that mixes its parts through a hidden layer in place of a plain sum, and a learned
+   scorer on top in place of the cosine.
+6. **Identity for albums with no id** (E5, after the ceiling): thin and new albums in the list through their band,
+   label and genre; a fallback id from the band's scene path; a vector pooled from the album's few buyers.
+7. **The bars still missing from the leaderboard:** the nightly ranker's own row, EASE on more than 20,000 albums,
+   a tuned iALS; the baselines' learning curves at nested sizes.
+8. Phase 1's jobs diagram; the listen log (D8); the depth sample for the planner (D4a).
+9. **Not built in the harness yet:** 300 / K lists per fan vector (E7), the cost of a run in dollars on its card.
 
 ## Parked (ideas, not yet ordered)
 
