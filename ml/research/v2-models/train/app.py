@@ -272,6 +272,20 @@ def summarize(name: str, reference: str = "") -> dict:
     return {"rows": rows, "spread": spread, "versus": versus}
 
 
+@app.function(image=image, volumes={VOL: vol}, cpu=4, memory=(16_384, 65_536), timeout=1800)
+def baseline_points(rel: str, cutoffs: list) -> list:
+    """Each of today's lists as a point: its recall@300 alone, and what its top 300 add against the walk's next 300.
+    A list that is already among today's candidates adds nothing, so it sits at minus what the walk's next 300 add."""
+    paths()
+    import pickle
+    import bench as B
+    vol.reload()
+    per = [pickle.load(open(f"{VOL}/bench/{rel}/{d}.pkl", "rb")) for d in cutoffs]
+    lists = {k: [p["sources"][k] for p in per] for k in ("pop30", "own_band", "walk", "ease", "blend")} | {c: [p["controls"][c] for p in per] for c in ("walk_next", "ease_next")}
+    return [{"name": k, "recall@300": B.row(k, [(p["cases"], l) for p, l in zip(per, ls)])["metrics"]["all"]["recall@300"],
+             "adds@300": B.adds([(p["cases"], p["base"], l, p["controls"]) for p, l in zip(per, ls)])["each"]["walk_next"]} for k, ls in lists.items()]
+
+
 @app.function(image=image, volumes={VOL: vol}, timeout=600)
 def cards(name: str = "") -> list:
     import glob
@@ -416,6 +430,13 @@ def read(run: str, tail: int = 40, columns: str = ""):
     lines = [{c: r[c] for c in keep if r.get(c)} | {"step": r["step"]} for r in rows]
     for r in [l for l in lines if len(l) > 1][-tail:]:
         print(r["step"], {k: round(float(v), 4) for k, v in r.items() if k != "step"})
+
+
+@app.local_entrypoint()
+def points(release: str = "", cutoffs: str = CUTOFFS):
+    """The baselines as (adds@300, recall@300) points -> baseline-points.json beside the leaderboard."""
+    out = baseline_points.remote(release or pinned(), cutoffs.split(","))
+    (ROUND / "baseline-points.json").write_text(json.dumps(out, indent=1)); print(json.dumps(out))
 
 
 @app.local_entrypoint()
