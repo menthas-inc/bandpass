@@ -1,0 +1,12 @@
+{
+  "name": "e1",
+  "release": "v14",
+  "cutoffs": ["2026-08-15", "2026-09-15", "2026-10-15"],
+  "seeds": [0, 1, 2],
+  "reference": "e0/mean",
+  "base": {"epochs": 40, "warmup": 300, "lr": 0.01},
+  "arms": {
+    "random-before": {"hide": "random", "context": "before"},
+    "newest": {"hide": "newest"}
+  }
+}

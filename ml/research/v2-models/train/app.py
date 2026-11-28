@@ -9,7 +9,7 @@ A = ml/research/v2-models/train/app.py:
     uvx modal run A::bench --cutoffs 2026-09-15 --n 200 --no-write     a smoke run of the same, printed
     uvx modal run A::overfit                        ten fans learned by heart on a GPU: every recorded signal read back
     uvx modal run --detach A::experiment --spec <file.json>    a spec's arms x cutoffs x seeds, left running, four at a time
-    uvx modal run A::experiment_board --spec <file.json>       ... and, once done, their rows and the spread over seeds
+    uvx modal run A::experiment_board --spec <file.json>       ... and, once done, their rows, the spread over seeds, each arm minus the spec's "reference"
     uvx modal run A::read --run <name>/<run> --tail 40         a run's card and the end of its metrics table
     uvx modal run A::runs                           the cards of the runs on the Volume
     uvx modal serve A                               TensorBoard over every run, at the URL it prints, while it is served
@@ -212,19 +212,24 @@ def train(job: dict) -> dict:
 
 
 @app.function(image=image, volumes={VOL: vol}, cpu=4, memory=(8_192, 32_768), timeout=3600)
-def summarize(name: str) -> dict:
+def summarize(name: str, reference: str = "") -> dict:
     """An experiment's rows: per arm and seed, the lists of its cutoffs scored together, with what they add at equal budget;
-    and per arm the spread over seeds, which is the noise a difference has to clear."""
+    per arm the spread over seeds, which is the noise a difference has to clear; and, with `reference` ("arm", or
+    "experiment/arm" for an arm of an earlier experiment), each arm minus it, seeds averaged and fans paired."""
     paths()
     import glob, pickle
     import numpy as np
     import bench as B
     vol.reload()
-    runs = {}
-    for card in glob.glob(f"{VOL}/runs/{name}/*/card.json"):
-        c = json.load(open(card)); d = os.path.dirname(card)
-        if os.path.exists(f"{d}/ranked.pkl"):
-            runs.setdefault((c["arm"], c["config"]["seed"]), {})[c["cutoff"]] = (c, pickle.load(open(f"{d}/ranked.pkl", "rb")))
+
+    def load(exp):
+        got = {}
+        for card in glob.glob(f"{VOL}/runs/{exp}/*/card.json"):
+            c = json.load(open(card)); d = os.path.dirname(card)
+            if os.path.exists(f"{d}/ranked.pkl"):
+                got.setdefault((c["arm"], c["config"]["seed"]), {})[c["cutoff"]] = (c, pickle.load(open(f"{d}/ranked.pkl", "rb")))
+        return got
+    runs = load(name)
     bench = {}
     rows = []
     for (arm, seed), by_day in sorted(runs.items()):
@@ -244,7 +249,25 @@ def summarize(name: str) -> dict:
         for label, get in (("recall@300", lambda r: r["metrics"]["all"]["recall@300"][0]), ("adds@300", lambda r: r["adds"]["all"]["adds"][0])):
             v = np.array([get(r) for r in mine], float)
             spread.setdefault(arm, {})[label] = {"mean": round(float(v.mean()), 3), "sd": round(float(v.std(ddof=1)), 3) if len(v) > 1 else None, "seeds": len(v)}
-    return {"rows": rows, "spread": spread}
+    versus = {}
+    if reference:
+        ref_exp, ref_arm = reference.split("/") if "/" in reference else (name, reference)
+        pool = runs if ref_exp == name else load(ref_exp)
+        days = sorted(next(iter(runs.values())))
+        seeds_of = lambda src, arm: [[(bench[(by[d][0]["release"], d)]["cases"], by[d][1]) for d in days] for (a, _), by in sorted(src.items()) if a == arm and all(d in by for d in days)]
+        for (_, by) in pool.items():                          # the reference's cutoffs may not have been loaded yet
+            for d, (c, _) in by.items():
+                if (c["release"], d) not in bench: bench[(c["release"], d)] = pickle.load(open(f"{VOL}/bench/{c['release']}/{d}.pkl", "rb"))
+        ref = seeds_of(pool, ref_arm); rel = next(iter(runs.values()))[days[0]][0]["release"]
+        base = [bench[(rel, d)]["base"] for d in days]
+        for arm in sorted({a for a, _ in runs}):
+            if ref_exp == name and arm == ref_arm: continue
+            mine = seeds_of(runs, arm)
+            versus[arm] = {"reference": reference, "seeds": [len(mine), len(ref)],
+                           "adds@300": {s: B.versus(mine, ref, stratum=s, base=base) for s in ("all", "new_band", "old_new_band", "single")},
+                           "recall@300": {s: B.versus(mine, ref, stratum=s) for s in ("all", "new_band", "own_band", "old_new_band", "single")},
+                           "recall@100": {s: B.versus(mine, ref, k=100, stratum=s) for s in ("all", "new_band")}}
+    return {"rows": rows, "spread": spread, "versus": versus}
 
 
 @app.function(image=image, volumes={VOL: vol}, timeout=600)
@@ -373,12 +396,11 @@ def experiment(spec: str):
 
 @app.local_entrypoint()
 def experiment_board(spec: str):
-    """A finished experiment's rows onto the leaderboard, and <spec folder>/out/summary.json."""
+    """A finished experiment's rows onto the leaderboard, and <spec folder>/summary-<name>.json."""
     s, _ = jobs_of(spec)
-    out = summarize.remote(s["name"])
-    to = Path(spec).resolve().parent / "out"; to.mkdir(exist_ok=True)
-    (to / "summary.json").write_text(json.dumps(out, indent=1))
-    board(out["rows"]); print(json.dumps(out["spread"], indent=1))
+    out = summarize.remote(s["name"], s.get("reference", ""))
+    (Path(spec).resolve().parent / f"summary-{s['name']}.json").write_text(json.dumps(out, indent=1))
+    board(out["rows"]); print(json.dumps({"spread": out["spread"], "versus": out["versus"]}, indent=1))
 
 
 @app.local_entrypoint()

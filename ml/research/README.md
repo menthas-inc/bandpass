@@ -8,7 +8,7 @@ What we know about recommending music on Bandpass, how we came to know it, and w
 | Path | What |
 | --- | --- |
 | `FINDINGS.md` | The current understanding: what worked, what did not, why we think so, and the open hypotheses. One page, kept current. |
-| `v2-models/` | The round in progress (from 2026-11-27): `PLAN.md` the phases and gates (stable), `QUEUE.md` what is next and what waits on the person (changes daily), `LOG.md` the dated entries (append-only), `bench/` the benchmark, `train/` the model and the Modal app (its docstring lists the commands), `LEADERBOARD.md` drawn from `leaderboard.jsonl`, `NOTES.md` how the model learns (what each experiment's curves showed: for intuition, not results), `<slug>/` one folder an experiment (its `spec.json` and `out/`). |
+| `v2-models/` | The round in progress (from 2026-11-27): `PLAN.md` the phases and gates (stable), `QUEUE.md` what is next and what waits on the person (changes daily), `LOG.md` the dated entries (append-only), `bench/` the benchmark, `train/` the model and the Modal app (its docstring lists the commands), `LEADERBOARD.md` drawn from `leaderboard.jsonl`, `NOTES.md` how the model learns (what each experiment's curves showed: for intuition, not results), `<slug>/` one folder an experiment (its `spec*.json` and `summary-*.json`). |
 | `r0/` to `r3/`, `final/`, `FINAL.md` | Round 1 (2026-10-17 to 10-19): four sub-rounds, then the locked bucket opened once. History; `FINAL.md` is its summary. |
 | `lead/` | Three one-off studies after round 1: `decay`, `scenes`, `slope` (the crawl at 200,000 fans). |
 | `like/` | The offline check behind Like this (spec 019 AC-0). |

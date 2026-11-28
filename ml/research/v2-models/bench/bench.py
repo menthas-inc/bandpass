@@ -152,6 +152,27 @@ def diff(runs_a: list, runs_b: list, k: int = 300, stratum: str = "all") -> list
     return boot(parts)
 
 
+def versus(a: list, b: list, k: int = 300, stratum: str = "all", base: list | None = None) -> list:
+    """Arm A minus arm B in points, each arm averaged over its own seeds first, then paired by fan and cutoff: the seeds'
+    noise is averaged away and the fans' cancels. `a`, `b`: one entry a seed, each [(Cases, ranked)] a cutoff, the cutoffs
+    in the same order. With `base` (today's candidates, one a cutoff) the thing compared is candidate recall once the
+    arm's top k are added: the difference in what each arm adds at equal budget."""
+    parts = []
+    for c, (cs, _) in enumerate(a[0]):
+        def mean(arm):
+            vals = []
+            for seed in arm:
+                r = seed[c][1]
+                if base is None:
+                    hit = ranks(cs, r) < k
+                else:
+                    hit = np.isfinite(ranks(cs, union(base[c], {f: np.asarray(x)[:k] for f, x in r.items()})))
+                vals.append(per_fan(cs, hit, stratum))
+            return sum(vals) / len(vals)
+        parts.append(mean(a) - mean(b))
+    return boot(parts)
+
+
 def union(*lists) -> dict:
     """Per fan, the lists joined: an order is kept only so `ranks` can read it; membership is what counts."""
     fans = set().union(*[set(l) for l in lists])

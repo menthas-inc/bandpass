@@ -100,6 +100,19 @@ def test_adds_is_budget_matched():
     assert two["against"] == "strong" and two["adds"][0] == 50.0 and two["each"]["weak"][0] == 75.0
 
 
+def test_versus_averages_seeds_then_pairs_fans():
+    cs = B.cases(world(), T, [1, 2])                                             # targets: fan 1: 12 (own band) and 20; fan 2: 10
+    hit, miss, half = {1: [12, 20], 2: [10]}, {1: [99], 2: [98]}, {1: [12], 2: [98]}
+    a = [[(cs, hit)], [(cs, miss)]]                                              # arm A, two seeds: one perfect, one empty: 0.5 a fan
+    b = [[(cs, half)]]                                                           # arm B, one seed: fan 1 0.5, fan 2 0
+    assert B.versus(a, b)[0] == 25.0                                             # fan 1: 0.5 - 0.5; fan 2: 0.5 - 0
+    assert B.versus(a, a) == [0.0, 0.0, 0.0] and B.versus(b, a)[0] == -25.0
+    assert B.versus(a, b, k=1)[0] == 12.5                                        # at one album a fan, the perfect seed gets half of fan 1
+    assert B.versus(a, b, stratum="own_band")[0] == -50.0 and B.versus(a, b, stratum="new_band")[0] == 50.0
+    assert B.versus(a, b, base=[{1: [20], 2: []}])[0] == 12.5                    # with today's candidates under both: fan 1 0.75 - 1, fan 2 0.5 - 0
+    assert B.versus(a, b, k=1, base=[{1: [], 2: []}])[0] == 12.5                 # only an arm's top k join the candidates: fan 1's second album does not
+
+
 def test_halves_and_top():
     hs = [B.half(f) for f in range(2000)]
     assert 900 < hs.count("select") < 1100 and B.half(5) == B.half(5)

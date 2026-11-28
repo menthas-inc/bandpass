@@ -2,6 +2,15 @@
 
 Newest first. The entry format and the rules are in `../README.md`.
 
+## 2026-11-27 · e1-hidden · which cart is hidden, and may the context come from after it
+Bar: E0 (a random cart hidden, every other cart as context; adds@300 +0.99, recall@300 9.24, new band 7.33). Each arm
+minus E0, seeds averaged and fans paired (`bench.versus`): adds@300 at equal budget, on all and on new-band targets, and
+recall@300; forward at three cutoffs, validation fans (select half), v14 with singles; three seeds an arm against E0's
+five. An arm replaces E0's label only if its adds@300 is more than 0.08 above E0's (twice the seed spread) with the
+paired interval above zero. A tie keeps E0's: it has the most examples and no train-serve argument against it was shown.
+Arms: `random-before` (a random cart, context only from carts before it) and `newest` (the newest cart hidden). Nothing
+comes after the newest cart, so the plan's 2 x 2 has three distinct cells, and E0 is the third.
+
 ## 2026-11-27 · e0-floor · what does the simplest model score, and how much do seeds move it
 Bar: the walk's next 300 (today's candidates with them: 17.85 [17.30, 18.45]; without: 15.30), adds@300 at equal budget
 and recall@300 alone, forward at 2026-08-15, 09-15, 10-15, validation fans (select half), release v14 with singles.
@@ -14,7 +23,7 @@ on one cutoff, one seed (`spec-tune.json`); then five seeds at three cutoffs (`s
 Ran: c528ce8 (first), 76292b1 (tuning), 2b140ae (the fifteen) · `uvx modal run --detach A::experiment --spec
 e0-floor/<spec>` then `A::experiment_board` · T4, four at a time; a run 8 to 16 min, 21 runs, $3.90 of Modal's metered
 cost (2.34 before, 6.23 after, read from `modal billing summary`).
-Result (`e0-floor/out/summary.json`, `LEADERBOARD.md`; 5,396 fans, three cutoffs, five seeds):
+Result (`e0-floor/summary-e0.json`, `LEADERBOARD.md`; 5,396 fans, three cutoffs, five seeds):
 | | E0, mean of seeds (sd over seeds) | Each seed's fan interval | The walk |
 | --- | --- | --- | --- |
 | Adds@300 against the walk's next 300 | **+0.99 (0.04)** | lowest [0.67, 1.20], highest [0.74, 1.28] | 0 by definition |
