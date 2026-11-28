@@ -56,3 +56,40 @@ that is 0.05%. Popularity gets 3.7%, the co-purchase walk 7.9%.
   to watch is whether it drops as the id vectors pick up structure.
 - **Open after this run:** does a higher learning rate reach the same place faster or a better one (the tuning
   arms); where does recall flatten; does new-band recall keep growing after own-band has flattened.
+
+## E0, tuning (five runs at one cutoff, one seed each: read as directions, not results)
+
+| Run | Best recall@300 | At epoch | Adds@300 there | New band | Own band | Minutes |
+| --- | --- | --- | --- | --- | --- | --- |
+| learning rate 0.001, batch 1,024 | 9.19 | 14.8 | +0.74 | 7.17 | 15.88 | 16 |
+| 0.003, batch 1,024 | 8.56 | 6.3 | +0.50 | 6.61 | 15.01 | 8 |
+| 0.003, batch 512 | 8.95 | 5.8 | +0.74 | 7.02 | 15.57 | 8 |
+| 0.003, batch 2,048 | 8.48 | about 8 | +0.25 | 6.48 | 14.3 | 8 |
+| 0.01, batch 1,024 | 9.13 | 12.3 | +1.01 | 7.47 | 14.91 | 14 |
+
+Each number carries a fan-bootstrap interval of about 0.7 either side, so no two of these rows are told apart.
+
+- **The learning rate changes the speed, not the destination.** Ten times the rate reaches 8.2 by epoch four where
+  the slow run needed eleven, and all five runs end between 8.5 and 9.2. For a bag of embeddings the loss surface
+  seems forgiving: there is one place to go and the rate decides how soon.
+- **The training task keeps improving long after the forward metric has flattened.** At rate 0.01, between epochs 5
+  and 14 the share of rows where the hidden album beats every negative doubles (13% to 28%) and the loss falls from
+  10.0 to 8.1, while recall@300 moves from 8.3 to 8.8. The model keeps getting better at telling a fan's hidden
+  album from 5,000 others, and almost none of that carries to "what will they buy next month". It is a plateau,
+  not a fall: nothing like the sharp second-epoch drop the literature warns of (review R8) showed up.
+- **Late training is where new-band recall comes from.** Own-band recall is done by epoch four or five (about 14
+  to 15) and then drifts sideways or slightly down. New-band recall keeps creeping (6.5 to 7.5 at rate 0.01), and
+  what the model adds over the walk's next 300 rises with it (+0.4 to +1.0). The reading: the shared band vectors
+  are learned early; the albums' own vectors, which carry who-buys-with-whom, fill in slowly because each gets
+  gradient rarely. Stopping early would keep the easy half and lose the half we want.
+- **Smaller batches looked a little better at the same rate** (adds +0.74, +0.50, +0.25 at 512, 1,024, 2,048). A
+  smaller batch is more steps an epoch and fewer in-batch negatives a row; these runs cannot say which matters, or
+  whether the order is real.
+- **The temperature only ever sharpens after the first few hundred steps:** 0.07 at the start, up to about 0.09
+  while the model is mostly wrong, then down to 0.044 (rate 0.01) or 0.056 (rate 0.001) by the end.
+- **All 64 dimensions stay in use** (effective rank 63.0 to 63.8 in every run). No sign of the embedding collapse
+  the literature describes (R7) at this width; whether a wider table would be used as fully is E6's question.
+- **Popular albums grow longer vectors** (correlation of length with popularity 0.1 to 0.2 by the end): they get
+  more updates. With a cosine score the length buys nothing, so this is a curiosity, not a bias.
+- **Cost and speed:** 192 steps an epoch at batch 1,024, about a minute an epoch on a T4 with four validations in
+  it; a run is 8 to 16 minutes and about $0.19 (five runs raised Modal's metered cost by $0.95).
