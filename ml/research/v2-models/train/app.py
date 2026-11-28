@@ -183,7 +183,8 @@ def bench_rows(rel: str) -> list:
 
 # ---------- training ----------
 # At most four runs at once: parallel runs cost the same GPU time, but they spend the budget before the first curve is read.
-@app.function(image=image, volumes={VOL: vol}, gpu="T4", cpu=4, memory=(16_384, 65_536), timeout=6 * 3600, max_containers=4)
+# A container Modal interrupts (it happens: 1 in 18 runs on 2026-11-28) is started again, from the beginning, up to twice.
+@app.function(image=image, volumes={VOL: vol}, gpu="T4", cpu=4, memory=(16_384, 65_536), timeout=6 * 3600, max_containers=4, retries=2)
 def train(job: dict) -> dict:
     """One run: job = {"name", "arm", "release", "cutoff", "seed", "commit", "config": {...}, "overfit": n fans or 0}.
     When it ends it leaves <name>/_done/<run>.json (its card) or <name>/_failed/<run>.txt (why): what a watch looks for."""
@@ -203,6 +204,7 @@ def train(job: dict) -> dict:
         card = R.fit({**job["config"], "name": job["name"], "seed": job["seed"]}, p["cat"], tr, val, run_dir,
                      card={k: job[k] for k in ("name", "arm", "release", "commit")})
         with open(f"{root}/_done/{run}.json", "w") as f: json.dump(card, f)
+        if os.path.exists(f"{root}/_failed/{run}.txt"): os.remove(f"{root}/_failed/{run}.txt")   # an earlier attempt's reason, no longer true
         return card
     except BaseException:
         with open(f"{root}/_failed/{run}.txt", "w") as f: f.write(traceback.format_exc())

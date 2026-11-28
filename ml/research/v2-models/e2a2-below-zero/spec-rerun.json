@@ -1,0 +1,9 @@
+{
+  "name": "e2a2",
+  "release": "v14",
+  "cutoffs": ["2026-10-15"],
+  "seeds": [0],
+  "reference": "e2a/none",
+  "base": {"epochs": 20, "warmup": 300, "lr": 0.01, "patience": 100000},
+  "arms": {"minus-half": {"correction": -0.5}}
+}
