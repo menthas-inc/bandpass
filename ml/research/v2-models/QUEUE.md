@@ -29,8 +29,8 @@ it at any time. Each line: what, why now, rough cost. Done lines move to `LOG.md
 
 ## Next
 
-1. **E0: the floor** (`PLAN.md` phase 3): write its bar from the leaderboard's baselines, a `spec.json`, tune
-   temperature, learning rate and batch size once on one cutoff, then five seeds at three cutoffs.
+1. **E1: what is hidden** (`PLAN.md` phase 3). E0 is done: adds@300 +0.99 (seed sd 0.04), recall@300 9.24; the
+   noise floor is 0.08 and 0.13. Hiding the newest cart leaves nothing after it, so the 2 x 2 has three distinct arms.
 2. **The bars still missing from the leaderboard:** the nightly ranker's own row (LightGBM, trained per cutoff),
    EASE on more than 20,000 albums, a tuned iALS from `implicit`. And the baselines' learning curves at nested sizes.
 3. **The inputs' tables** before E4 and E5: subscriptions and bundles folded to one item a band, the scene path as of

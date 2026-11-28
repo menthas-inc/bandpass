@@ -11,6 +11,31 @@ five-seed spread becomes the noise every later difference has to clear twice ove
 pass popularity's recall@300 alone (3.67), the harness is suspect and E1 waits until that is explained.
 Steps: one run to time it and read its curves (`e0-floor/spec-first.json`); temperature, learning rate and batch size
 on one cutoff, one seed (`spec-tune.json`); then five seeds at three cutoffs (`spec.json`).
+Ran: c528ce8 (first), 76292b1 (tuning), 2b140ae (the fifteen) · `uvx modal run --detach A::experiment --spec
+e0-floor/<spec>` then `A::experiment_board` · T4, four at a time; a run 8 to 16 min, 21 runs, $3.90 of Modal's metered
+cost (2.34 before, 6.23 after, read from `modal billing summary`).
+Result (`e0-floor/out/summary.json`, `LEADERBOARD.md`; 5,396 fans, three cutoffs, five seeds):
+| | E0, mean of seeds (sd over seeds) | Each seed's fan interval | The walk |
+| --- | --- | --- | --- |
+| Adds@300 against the walk's next 300 | **+0.99 (0.04)** | lowest [0.67, 1.20], highest [0.74, 1.28] | 0 by definition |
+| Adds@300, new-band targets | +1.12 | about [0.74, 1.46] | |
+| Recall@300 alone | 9.24 (0.06) | about [8.8, 9.7] | 7.94 [7.52, 8.36] |
+| Recall@100 alone | 4.86 | | 4.09 [3.82, 4.40] |
+| Recall@300, new band | 7.33 | | 5.77 [5.39, 6.14] |
+| Recall@300, singles | 4.96 | | 3.53 [3.03, 4.07] |
+Tuning (one cutoff, one seed): learning rates 0.001, 0.003 and 0.01 and batches 512 to 2,048 all end between 8.5 and
+9.2; 0.01 at batch 1,024 was kept. By cutoff: 8.67, 9.10, 9.96 (seed sd 0.08 to 0.22 at a single cutoff).
+Reading: the simplest model in the plan, with no layer and no activation, already puts more of next month's purchases
+in its top 300 than the walk does, and its 300 are worth about one point more candidate recall than the walk's next
+300, with every seed's interval clear of zero. So the round's bar is met at the floor, and the question for E1 to E8
+changes from "can a candidate model earn a place" to "what improves on this one". Why it beats the walk is not yet
+known: it has what the walk lacks (band, label and genre vectors, a learned weighting of old against new purchases),
+and E5 and E4 will say which matters. Seeds barely move it (0.04 on adds, 0.06 on recall@300 over three cutoffs), so
+the noise floor is 0.08 and 0.13; fans are the larger uncertainty (about 0.28 either side), which a paired comparison
+between arms removes. Not shown: that the ranker gets better with these candidates (E9), and the stop condition's
+other bars (the nightly ranker's row, a tuned iALS, EASE on more albums) are still missing from the leaderboard.
+Next: E1, what is hidden. The harness needs one addition first: a paired difference between two arms.
+Findings: W10.
 
 ## 2026-11-27 · harness · the benchmark, the training harness and the tracking
 Bar (not an experiment): done when (1) the round's release is pinned on the research Volume; (2) the baselines' rows

@@ -93,3 +93,22 @@ Each number carries a fan-bootstrap interval of about 0.7 either side, so no two
   more updates. With a cosine score the length buys nothing, so this is a curiosity, not a bias.
 - **Cost and speed:** 192 steps an epoch at batch 1,024, about a minute an epoch on a T4 with four validations in
   it; a run is 8 to 16 minutes and about $0.19 (five runs raised Modal's metered cost by $0.95).
+
+## E0, the fifteen runs (five seeds at three cutoffs, learning rate 0.01)
+
+- **The destination barely depends on the seed.** Over three cutoffs together, recall@300 is 9.24 with a spread of
+  0.06 across seeds, and what the model adds over the walk's next 300 is +0.99 with a spread of 0.04. At a single
+  cutoff the spread is 0.08 to 0.22: three thousand fans are a noisier ruler than five thousand. For this model the
+  random start and the order of batches hardly matter; which fans you measure on matters five times more.
+- **Every run looks the same.** Best checkpoint after 10 to 14 epochs (1,900 to 2,400 steps), 10 to 13 minutes,
+  temperature settled at 0.05, 21% to 24% of training rows with the hidden album first, all 64 dimensions in use
+  (effective rank 63.7). A curve that departs from this shape in a later experiment is the thing to look at.
+- **Later cutoffs score higher**: 8.67 at 2026-08-15, 9.10 at 09-15, 9.96 at 10-15. More purchases are in the
+  graph at a later cutoff and the fans scored are a little different, so this cannot be read as "more data helps"
+  on its own; the learning curve at nested sizes (E6) is the clean version of that question.
+- **Size:** 70 to 73 million parameters, nearly all of them the two big tables: 705,000 to 738,000 album ids and
+  331,000 to 389,000 bands, 64 numbers each. Labels (13,000) and genres (27) are small change.
+- **A model with no layers beat the walk.** The walk is co-purchase with a fixed normalisation; this model has
+  co-purchase through learned vectors plus band, label and genre, and can learn how much an old purchase counts.
+  Which of those carries the gain is E4's and E5's to say. The lesson so far is about priors, not depth: the first
+  thing to try on a new source was the simplest thing, and it was enough to clear the bar.
