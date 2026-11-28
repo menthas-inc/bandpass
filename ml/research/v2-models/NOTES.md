@@ -131,3 +131,36 @@ Each number carries a fan-bootstrap interval of about 0.7 either side, so no two
   a slow learner gains in two epochs, so a run of bad luck ends it. Runs of this arm stopped anywhere from epoch 7
   to epoch 24, and the early ones were a point lower. Seed spread went from 0.06 to 0.30 for that reason alone.
   When one arm's seeds disagree far more than another's, look at where each run stopped before believing either.
+
+## E1b, the stop rule (the same model trained to the end): a correction to what is above
+
+**What I wrote under "E0, tuning" was wrong in one place, and it matters.** I read the flat stretch after epoch six
+as a plateau ("the learning rate changes the speed, not the destination"; "the training task keeps improving long
+after the forward metric has flattened"). It was not flat. It was creeping more slowly than my stop rule could see.
+
+- **The curve of a run allowed to finish** (2026-10-15, one seed; recall@300 / new band / adds / learning rate):
+
+  | Epoch | Recall@300 | New band | Adds@300 | Learning rate |
+  | --- | --- | --- | --- | --- |
+  | 5 | 8.9 | 7.0 | +0.5 | 0.0098 |
+  | 10 | 9.9 | 7.7 | +1.0 | 0.0088 |
+  | 16 | 10.4 | 8.3 | +1.4 | 0.0071 |
+  | 21 | 10.5 | 8.5 | +1.6 | 0.0051 |
+  | 26 | 10.9 | 8.8 | +1.7 | 0.0030 |
+  | 31 | 11.2 | 9.2 | +2.0 | 0.0013 |
+  | 36 to 40 | 11.3 | 9.45 | +2.0 | 0.0003 to 0 |
+
+- **Three phases.** Fast (epochs 1 to 5: zero to 9, mostly band-level knowledge). Slow (5 to 30: about 0.1 a epoch,
+  nearly all of it new-band recall, which grows by a third). Settling (the last few epochs, as the learning rate
+  goes to zero).
+- **Why the short rule failed.** Between two validations the metric wobbles by 0.1 to 0.2 (3,000 fans, a different
+  set of hidden carts in the last batches). The slow phase gains 0.025 a validation. "No gain in eight validations"
+  therefore fires on noise, typically between epochs 7 and 16. Waiting 24 validations let most runs reach the cap.
+- **What it cost:** 1.1 points of recall@300 and 0.8 of adds, more than anything E1 varied. The lesson for reading
+  curves here: a plateau is only a plateau if the smoothed curve is flat for longer than the noise can hide a
+  slope. Compare the average of the last ten validations with the ten before, not the best against the last eight.
+- **Not separated yet:** the learning rate decays over those same epochs, so the late gain may come from smaller
+  steps (the tables settling) as much as from more steps. E1c runs shorter schedules to their end to tell.
+- **Still true from before:** own-band is learned first and new-band late; the albums' own vectors are the slow
+  part; all 64 dimensions stay in use (effective rank 63.85 at the end); the temperature keeps sharpening (0.034).
+  The share of training rows with the hidden album first reaches 36% and is still rising slowly at the end.

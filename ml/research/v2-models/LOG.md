@@ -2,12 +2,43 @@
 
 Newest first. The entry format and the rules are in `../README.md`.
 
+## 2026-11-27 · e1c-length · how long does the floor need, when every schedule runs to its end
+Bar: E1b's `random-all` (40 epochs at most, stopped after six flat epochs: adds@300 +1.79, recall@300 10.36). The same
+model at 10 and at 20 epochs, the learning rate decaying to zero over exactly that length, no early stop; each minus
+the reference, seeds averaged and fans paired; three seeds, three cutoffs, v14. If 20 epochs is within the noise floor
+of 40 (0.30 adds, 0.50 recall@300) with an interval that includes zero, 20 epochs to the end of the schedule becomes
+the default for E2 onward (half the cost); if 10 is too, 10. If both are clearly below, the default is 40 and a longer
+arm is queued. This also says whether the late gain was the decaying rate (short schedules reach the same place) or
+the number of steps (they do not).
+
 ## 2026-11-27 · e1b-patience · the two random-cart labels again, neither cut short
 Bar: `random-all` (E0's label) under the same new stop rule: no gain in 24 validations (six epochs), 40 epochs at most.
 `random-before` minus it, seeds averaged and fans paired: adds@300 and recall@300, all and new-band; three seeds, three
 cutoffs, v14. `random-before` replaces E0's label only if its adds@300 is more than 0.08 higher with the interval above
 zero. Also read: how far `random-all` under the longer rule moves from E0 (9.24, +0.99): if by more than the noise
 floor, the longer rule becomes the default and E0's reference is these runs.
+Ran: 751a25d · `uvx modal run --detach A::experiment --spec e1b-patience/spec.json`, then `A::experiment_board` · T4,
+four at a time, 18 runs of about 34 min, 2 h 20 min in all, $7.56 (Modal's metered cost 8.70 to 16.26).
+Result (`e1b-patience/summary-e1b.json`; 5,396 fans, three cutoffs, three seeds an arm):
+| | `random-all` (E0's label), long rule | E0, short rule | `random-before` minus `random-all`, long rule |
+| --- | --- | --- | --- |
+| Adds@300 | **+1.79** (seed sd 0.15) | +0.99 (0.04) | -0.06 [-0.22, +0.08] |
+| Recall@300 | **10.36** (0.25) | 9.24 (0.06) | +0.16 [-0.04, +0.35] |
+| Recall@300, new band | 8.54 | 7.33 | +0.11 [-0.12, +0.31] |
+| Recall@100 | 5.61 | 4.86 | -0.03 [-0.18, +0.13] |
+| Recall@300, singles | 5.56 | 4.96 | +0.50 [+0.16, +0.85] |
+Reading: two results, and the second is the larger. (1) Under a rule that lets both finish, the two random-cart labels
+tie on the bar's metric: E0's label is kept, as the bar said a tie would. (2) The same model, same label, same
+learning rate, trained to the end of its schedule instead of being stopped after two flat epochs, is 1.1 points of
+recall@300 and 0.8 points of adds better than E0: the short stop rule was costing more than any label choice in E1.
+A full run's curve never flattens until the learning rate reaches zero (2026-10-15, seed 0: 8.9 at epoch 5, 9.9 at
+10, 10.5 at 21, 11.2 at 31, 11.3 at 40; new band 7.0 to 9.5). Most runs were still going at the 40-epoch cap, so these
+runs cannot say whether the gain is from more steps or from the rate decaying, nor where it ends. Per the bar, the
+long rule is the default from here and these `random-all` runs are the round's floor: adds@300 +1.79, recall@300
+10.36, with a noise floor of 0.30 and 0.50 (twice the seed sd; larger than E0's because a few runs still stopped early).
+Next: E1c: how long. The same model at 10 and 20 epochs with the schedule run to its end, against these 40.
+Findings: W10 and W11 revised; W12.
+
 
 ## 2026-11-27 · e1-hidden · which cart is hidden, and may the context come from after it
 Bar: E0 (a random cart hidden, every other cart as context; adds@300 +0.99, recall@300 9.24, new band 7.33). Each arm

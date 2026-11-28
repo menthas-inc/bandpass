@@ -29,9 +29,9 @@ it at any time. Each line: what, why now, rough cost. Done lines move to `LOG.md
 
 ## Next
 
-1. **E1b** (running 2026-11-27 night): the two random-cart labels under a stop rule that waits six epochs. Then **E2:
-   negatives**: the correction's strength and the number of uniform negatives need no new code; exposed and
-   neighbourhood negatives do.
+1. **E1c** (running 2026-11-27 night): the floor at 10 and 20 epochs with the schedule run to its end, against 40.
+   Then **E2: negatives**: the correction's strength (`correction`) and the number of uniform negatives need no new
+   code; exposed and neighbourhood negatives do. The floor is now E1b's `random-all`: adds@300 +1.79, recall@300 10.36.
 2. **The bars still missing from the leaderboard:** the nightly ranker's own row (LightGBM, trained per cutoff),
    EASE on more than 20,000 albums, a tuned iALS from `implicit`. And the baselines' learning curves at nested sizes.
 3. **The inputs' tables** before E4 and E5: subscriptions and bundles folded to one item a band, the scene path as of
