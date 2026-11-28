@@ -1,0 +1,13 @@
+{
+  "name": "e0-tune",
+  "release": "v14",
+  "cutoffs": ["2026-09-15"],
+  "seeds": [0],
+  "base": {"epochs": 40, "warmup": 300},
+  "arms": {
+    "lr3e-3": {"lr": 0.003},
+    "lr1e-2": {"lr": 0.01},
+    "lr3e-3-b2048": {"lr": 0.003, "batch": 2048},
+    "lr3e-3-b512": {"lr": 0.003, "batch": 512}
+  }
+}
