@@ -25,6 +25,7 @@ DEFAULTS = dict(
     dim=64, depth=0, heads=4, k=1, parts=("id", "band", "label", "genre"), temperature=0.07,
     hide="random", context="all", truncate=0.0, max_len=256,          # the label and the input (E1, E4)
     batch=1024, uniform=4096, correction=1.0,                         # in-batch negatives, uniform ones a step, the popularity correction's strength (E2)
+    hard="none", hard_n=0,                                            # negatives chosen for the fan: "exposed" or "twostep", how many a row (E2c)
     lr=1e-3, weight_decay=0.0, warmup=500, epochs=30, clip=1.0,       # the schedule (E8)
     val_every=0.25, patience=8,                                       # validations an epoch (R8); validations without a gain before stopping
     log_every=50, hist_every=500, workers=4,
@@ -34,15 +35,16 @@ MONITOR = "val/recall300"
 
 class Examples(Dataset):
     """A training example a fan a pass; the hidden cart is drawn anew each time unless `fixed` (the overfit check)."""
-    def __init__(self, fans: D.Fans, cfg: dict, fixed: bool = False):
-        self.fans, self.cfg, self.fixed = fans, cfg, fixed
+    def __init__(self, fans: D.Fans, cfg: dict, fixed: bool = False, hard: D.Hard | None = None):
+        self.fans, self.cfg, self.fixed, self.hard = fans, cfg, fixed, hard
 
     def __len__(self): return len(self.fans)
 
     def __getitem__(self, i):
         rng = np.random.default_rng(i if self.fixed else int(torch.randint(0, 2**31 - 1, (1,))))
         c = self.cfg
-        return D.example(self.fans, i, rng, hide="newest" if self.fixed else c["hide"], context=c["context"], max_len=c["max_len"], truncate=0.0 if self.fixed else c["truncate"])
+        return D.example(self.fans, i, rng, hide="newest" if self.fixed else c["hide"], context=c["context"], max_len=c["max_len"], truncate=0.0 if self.fixed else c["truncate"],
+                         hard=self.hard, hard_kind=c["hard"], hard_n=c["hard_n"])
 
 
 class Serving(Dataset):
@@ -82,7 +84,14 @@ class CG(L.LightningModule):
         valid = ~torch.isin(torch.arange(len(u), device=self.device)[:, None] * R + neg[None], own)
         mine = neg[None] == b["pos"][:, None]
         pos = logits[torch.arange(len(u)), torch.arange(len(u))]
-        return M.sampled_softmax(pos, logits, self.logq[neg], valid & ~mine), pos, logits, valid, mine
+        logq, ok = self.logq[neg], valid & ~mine
+        self._hard = None
+        if "hard" in b:                                       # a fan's own negatives sit beside the shared ones, uncorrected: they were not drawn by popularity
+            h = b["hard"]
+            hl, hv = self.m.rows(u, self.m.items(h)), (h > 0) & (h != b["pos"][:, None])
+            self._hard = (hl, hv)
+            return M.sampled_softmax(pos, torch.cat([logits, hl], 1), torch.cat([logq, logq.new_zeros(h.shape[1])]), torch.cat([ok, hv], 1)), pos, logits, valid, mine
+        return M.sampled_softmax(pos, logits, logq, ok), pos, logits, valid, mine
 
     def training_step(self, b, _):
         loss, pos, logits, valid, mine = self._loss(b)
@@ -91,6 +100,9 @@ class CG(L.LightningModule):
             self.log_dict({"train/loss": loss, "train/temperature": self.m.log_temp.exp(), "train/positive_first": 1 - beaten.float().mean(),
                            "train/owned_negatives": 1 - (valid | mine).float().mean(), "train/context_len": (b["ctx"] > 0).sum(1).float().mean()},
                           batch_size=len(pos))
+            if self._hard is not None:                        # how many of the chosen negatives are real, and how often one outranks the hidden album
+                hl, hv = self._hard
+                self.log_dict({"train/hard_found": hv.float().mean(), "train/hard_above_positive": ((hl >= pos[:, None]) & hv).any(1).float().mean()}, batch_size=len(pos))
         return loss
 
     def on_before_optimizer_step(self, _):
@@ -190,7 +202,8 @@ def fit(cfg: dict, cat: D.Catalog, train: D.Fans, val: dict, run_dir: str, card:
     # Scoring a fan against every album is [fans, albums] floats: validation goes 256 fans at a time whatever the training batch.
     loader = lambda ds, shuffle: DataLoader(ds, batch_size=cfg["batch"] if shuffle else min(cfg["batch"], 256), shuffle=shuffle, collate_fn=D.collate,
                                             num_workers=cfg["workers"], persistent_workers=cfg["workers"] > 0, drop_last=shuffle and len(ds) > cfg["batch"])
-    tr = loader(Examples(train, cfg, fixed=over), True)
+    hard = D.Hard(cat, train) if cfg["hard"] != "none" and cfg["hard_n"] else None
+    tr = loader(Examples(train, cfg, fixed=over, hard=hard), True)
     va = loader(Examples(train, cfg, fixed=True) if over else Serving(val["fans"], cat.T, cfg["max_len"]), False)
     model = CG(cfg, cat, val)
     stop = [] if over else [EarlyStopping(MONITOR, mode="max", patience=cfg["patience"])]

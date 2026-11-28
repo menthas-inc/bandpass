@@ -68,6 +68,8 @@ def test_k_vectors_score_by_their_best():
     each = torch.einsum("bkd,nd->bkn", F.normalize(u, dim=-1), F.normalize(v, dim=-1)) / m.log_temp.exp()
     assert torch.allclose(m.score(u, v), each.amax(1), atol=1e-6)
     assert torch.allclose(m.pair(u, v[:2]), m.score(u, v)[torch.arange(2), torch.arange(2)], atol=1e-6)
+    own = torch.tensor([[1, 4], [2, 1]])                                                # each fan's own two albums
+    assert torch.allclose(m.rows(u, m.items(own)), m.score(u, m.items(torch.tensor([1, 2, 4])))[[[0, 0], [1, 1]], [[0, 2], [1, 0]]], atol=1e-6)
     assert set(m.groups()) == {"emb_id", "emb_band", "emb_label", "emb_genre", "age", "temperature", "queries"}
 
 

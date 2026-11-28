@@ -1,0 +1,14 @@
+{
+  "name": "e2c",
+  "release": "v14",
+  "cutoffs": ["2026-08-15", "2026-09-15", "2026-10-15"],
+  "seeds": [0, 1, 2],
+  "reference": "e2a/none",
+  "base": {"epochs": 20, "warmup": 300, "lr": 0.01, "patience": 100000, "correction": 0.0},
+  "arms": {
+    "exposed-16": {"hard": "exposed", "hard_n": 16},
+    "exposed-128": {"hard": "exposed", "hard_n": 128},
+    "twostep-16": {"hard": "twostep", "hard_n": 16},
+    "twostep-128": {"hard": "twostep", "hard_n": 128}
+  }
+}

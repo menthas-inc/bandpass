@@ -74,6 +74,47 @@ class Fans:
         return self.item[a:b], self.t[a:b], self.cart[a:b], self.has_id[a:b]
 
 
+class Hard:
+    """Negatives chosen on purpose for one fan (E2c), drawn from the catalogue's rows that have an id of their own and
+    that the fan does not hold:
+      "exposed"   an album of a band the fan buys from (a held album is drawn, then another album of its band);
+      "twostep"   an album two steps out in the purchase graph (a held album, another fan who holds it, one of theirs).
+    Both are close to what a fan buys next, so some are false negatives: how many to use is the experiment's question."""
+    def __init__(self, cat: Catalog, fans: Fans):
+        self.fans, self.has_id = fans, cat.id_of > 0
+        self.band_of = cat.band_of
+        rows = np.flatnonzero(self.has_id & (cat.band_of > 0))
+        order = rows[np.argsort(cat.band_of[rows], kind="stable")]
+        self.band_rows, self.band_ptr = order, np.r_[0, np.cumsum(np.bincount(cat.band_of[rows], minlength=cat.band_of.max() + 1))]
+        owner = np.repeat(np.arange(len(fans)), np.diff(fans.ptr))
+        by_item = np.argsort(fans.item, kind="stable")
+        self.item_fans, self.item_ptr = owner[by_item], np.r_[0, np.cumsum(np.bincount(fans.item, minlength=len(cat.id_of)))]
+
+    def draw(self, i: int, rng: np.random.Generator, kind: str, n: int) -> np.ndarray:
+        """n rows for fan i, 0 where fewer could be found in 4 n tries."""
+        held = self.fans.of(i)[0]
+        out = np.zeros(n, np.int64)
+        if not len(held):
+            return out
+        seed = held[rng.integers(0, len(held), 4 * n)]
+        if kind == "exposed":
+            band = self.band_of[seed]
+            a, b = self.band_ptr[band], self.band_ptr[band + 1]
+            ok = (band > 0) & (b > a)
+            cand = np.where(ok, self.band_rows[np.minimum(a + (rng.random(len(seed)) * (b - a)).astype(np.int64), len(self.band_rows) - 1)], 0)
+        elif kind == "twostep":
+            a, b = self.item_ptr[seed], self.item_ptr[seed + 1]
+            other = self.item_fans[a + (rng.random(len(seed)) * (b - a)).astype(np.int64)]      # a held album always has a holder: the fan
+            a, b = self.fans.ptr[other], self.fans.ptr[other + 1]
+            cand = self.fans.item[a + (rng.random(len(seed)) * (b - a)).astype(np.int64)]
+        else:
+            raise ValueError(kind)
+        cand = cand[self.has_id[cand] & ~np.isin(cand, held)]
+        cand = cand[np.sort(np.unique(cand, return_index=True)[1])][:n]                         # each once, in the order drawn
+        out[:len(cand)] = cand
+        return out
+
+
 def age_bucket(days: np.ndarray) -> np.ndarray:
     """Days from a purchase to the reference date (negative: bought after it) -> one of AGE_BUCKETS, log2-spaced."""
     d = np.asarray(days, float)
@@ -82,7 +123,7 @@ def age_bucket(days: np.ndarray) -> np.ndarray:
 
 
 def example(fans: Fans, i: int, rng: np.random.Generator, hide: str = "random", context: str = "all", max_len: int = 256,
-            truncate: float = 0.0):
+            truncate: float = 0.0, hard: "Hard | None" = None, hard_kind: str = "exposed", hard_n: int = 0):
     """One training example from fan i, or None when the fan has nothing to hide.
 
     A whole cart is hidden and one of its albums (with an id of its own) is the positive. `hide`: "random" cart or the
@@ -107,7 +148,10 @@ def example(fans: Fans, i: int, rng: np.random.Generator, hide: str = "random", 
         keep = keep[:rng.integers(1, len(keep) + 1)]
     keep = np.sort(keep[:max_len])
     pos = rng.choice(item[hidden & has_id])
-    return {"ctx": ci[keep], "age": age_bucket((ref - ct[keep]) / DAY), "pos": int(pos), "hidden": item[hidden]}
+    out = {"ctx": ci[keep], "age": age_bucket((ref - ct[keep]) / DAY), "pos": int(pos), "hidden": item[hidden]}
+    if hard is not None and hard_n:
+        out["hard"] = hard.draw(i, rng, hard_kind, hard_n)   # never something the fan holds, the hidden cart included
+    return out
 
 
 def serving(fans: Fans, i: int, T: int, max_len: int = 256):
@@ -131,4 +175,6 @@ def collate(batch: list) -> dict:
     out = {"ctx": ctx, "age": age}
     if H:
         out["pos"] = torch.tensor([b["pos"] for b in batch]); out["hidden"] = hid
+    if "hard" in batch[0]:
+        out["hard"] = torch.from_numpy(np.stack([b["hard"] for b in batch]))
     return out

@@ -60,6 +60,28 @@ def test_correction_strength_scales_the_log_counts():
     assert full.max() > full.min()                                               # a popular album is corrected more than a rare one
 
 
+def test_hard_negatives_enter_the_loss():
+    import torch
+    C = world(); cat = D.Catalog(C, T); fans = D.Fans(C, cat, fans=range(1, 21)); hard = D.Hard(cat, fans)
+    rng = np.random.default_rng(0)
+    batch = D.collate([D.example(fans, i, rng, hard=hard, hard_kind="twostep", hard_n=4) for i in range(len(fans))])
+    cfg = {**R.DEFAULTS, "batch": 16, "uniform": 8, "dim": 8, "correction": 0.0, "hard": "twostep", "hard_n": 4}
+    torch.manual_seed(0); m = R.CG(cfg, cat, {"overfit": True})
+    torch.manual_seed(1); with_hard = m._loss(batch)[0]
+    hl, hv = m._hard
+    assert hl.shape == (len(batch["pos"]), 4) and hv.any() and not (batch["hard"] == batch["pos"][:, None]).any()
+    plain = {k: v for k, v in batch.items() if k != "hard"}
+    torch.manual_seed(1); without = m._loss(plain)[0]                                # the same uniform draw, the fans' own negatives left out
+    assert with_hard > without                                                       # more negatives in the softmax: the loss can only rise
+    gone = dict(batch, hard=torch.zeros_like(batch["hard"]))                         # all padding: as if there were none
+    torch.manual_seed(1); assert torch.allclose(m._loss(gone)[0], without, atol=1e-6)
+    with tempfile.TemporaryDirectory() as d:
+        R.fit({"epochs": 3, "batch": 16, "uniform": 8, "lr": 0.02, "warmup": 2, "dim": 8, "log_every": 1, "hist_every": 50, "workers": 0, "correction": 0.0,
+               "hard": "exposed", "hard_n": 4}, cat, fans, {"overfit": True}, d, accelerator="cpu")
+        mm, _ = read(d)
+        assert mm["train/hard_found"].dropna().between(0, 1).all() and mm["train/hard_found"].dropna().max() > 0 and "train/hard_above_positive" in mm
+
+
 def test_forward_run_scores_on_the_benchmark_and_stops_early():
     C = world(); cat = D.Catalog(C, T)
     val_fans = [f for f in range(1, 61) if f % 3 == 0]

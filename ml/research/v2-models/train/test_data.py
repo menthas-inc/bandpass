@@ -112,6 +112,46 @@ def test_serving_and_ages():
     assert D.age_bucket(np.array([0]))[0] == 14 and D.age_bucket(np.array([-1]))[0] == 11
 
 
+def hard_world():
+    """Fan 1 holds A (band 100) and B (band 200). Band 100 also has C (5 buyers) and D (thin); fans 2 to 6 hold A, C and E (band 300)."""
+    rows = [(1, 10, 100, 0), (1, 20, 200, 10 * DAY)]                                 # ten days apart: each purchase its own cart
+    for f in range(2, 7):
+        rows += [(f, 10, 100, f * H), (f, 11, 100, f * H + 10 * DAY), (f, 30, 300, f * H + 20 * DAY)]
+    rows += [(2, 12, 100, 50 * DAY), (7, 20, 200, 0), (7, 40, 400, 10 * DAY)]        # D (12): one buyer; fan 7 shares B with fan 1 and holds F (40), thin
+    C = pd.DataFrame([{"fan_id": f, "album": a, "band_id": float(b), "label_id": np.nan, "t": T0 + d} for f, a, b, d in rows])
+    cat = D.Catalog(C, T); fans = D.Fans(C, cat)
+    return cat, fans, D.Hard(cat, fans), {a: int(cat.rows([a])[0]) for a in (10, 11, 12, 20, 30, 40)}
+
+
+def test_exposed_negatives_are_the_fans_bands_unheld_albums():
+    cat, fans, hard, r = hard_world(); i = int(np.flatnonzero(fans.fans == 1)[0]); rng = np.random.default_rng(0)
+    seen = set()
+    for _ in range(50):
+        got = hard.draw(i, rng, "exposed", 4)
+        assert got.shape == (4,) and len(set(got[got > 0])) == (got > 0).sum()       # each once, zeros pad the rest
+        seen |= set(got[got > 0].tolist())
+    assert seen == {r[11]}        # C: band 100, five buyers, not held. Not A or B (held), not D (no id), not E (a band the fan does not buy)
+
+
+def test_twostep_negatives_are_what_co_holders_hold():
+    cat, fans, hard, r = hard_world(); i = int(np.flatnonzero(fans.fans == 1)[0]); rng = np.random.default_rng(0)
+    seen = set()
+    for _ in range(80):
+        seen |= set(hard.draw(i, rng, "twostep", 4).tolist()) - {0}
+    assert seen == {r[11], r[30]}  # C and E, through the fans who share A. Not F (40): fan 7 shares B, but F has no id. Never what fan 1 holds
+    lone = D.Hard(cat, fans).draw(int(np.flatnonzero(fans.fans == 7)[0]), rng, "exposed", 3)
+    assert lone.tolist() == [0, 0, 0]                                               # fan 7's bands have nothing else with an id: all padding
+
+
+def test_example_carries_hard_negatives():
+    cat, fans, hard, r = hard_world(); i = int(np.flatnonzero(fans.fans == 2)[0]); rng = np.random.default_rng(0)
+    ex = D.example(fans, i, rng, hard=hard, hard_kind="twostep", hard_n=3)
+    assert ex["hard"].shape == (3,) and not set(ex["hard"].tolist()) & (set(ex["ctx"].tolist()) | set(ex["hidden"].tolist()))
+    assert "hard" not in D.example(fans, i, rng)
+    out = D.collate([D.example(fans, j, rng, hard=hard, hard_kind="exposed", hard_n=3) for j in range(len(fans))])
+    assert out["hard"].shape == (len(out["pos"]), 3)
+
+
 def test_collate_pads():
     _, _, fans, _ = setup(); rng = np.random.default_rng(0)
     out = D.collate([D.example(fans, i, rng, hide="newest") for i in range(len(fans))] + [None])

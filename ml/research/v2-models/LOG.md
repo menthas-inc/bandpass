@@ -2,6 +2,19 @@
 
 Newest first. The entry format and the rules are in `../README.md`.
 
+## 2026-11-28 · e2c-kinds · do negatives chosen for the fan beat negatives drawn at random
+Bar: E2a's `none` (the batch's own negatives plus 4,096 at random, no correction, 20 epochs: adds@300 +2.07, recall@300
+10.17, seed sd 0.08 and 0.11). Four arms add, for each fan, negatives of one kind on top of those: `exposed` (other
+albums of the bands the fan buys from) or `twostep` (albums of fans who share an album with this one), 16 or 128 a
+row. Each minus the reference, seeds averaged and fans paired: adds@300 and recall@300 on all, new-band and own-band;
+three seeds, three cutoffs, v14. An arm becomes the default only if its adds@300 is higher by more than 0.15 (twice the
+seed spread) with the interval above zero. Expected, and the reason the share is an arm: both kinds are close to what
+a fan buys next. `exposed` should cost own-band recall (those albums are the easiest future purchases) and may not
+matter to adds, since the new-release source already covers owned bands. `twostep` draws from what the walk would
+recommend, so at 128 a row it may push real targets down; at 16 it may sharpen the model where random negatives are
+too easy. Also recorded each step: how many chosen negatives were found, and how often one outranks the hidden album.
+The number and share of negatives (E2b) follows on whichever kind wins (the person's order, 2026-11-28).
+
 ## 2026-11-28 · e2a2-below-zero · does pushing popular negatives harder than their share add more still
 Bar: E2a's `none` (no correction: adds@300 +2.07, recall@300 10.17, seed sd 0.08 and 0.11, 20 epochs). The correction
 at -0.5 and at -1 (a popular negative counts more than once) minus it, seeds averaged and fans paired: adds@300 and

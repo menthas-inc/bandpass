@@ -56,6 +56,11 @@ class Towers(nn.Module):
         s = torch.einsum("bkd,nd->bkn", F.normalize(u, dim=-1), F.normalize(v, dim=-1)).amax(1)
         return s / self.log_temp.exp().clamp(0.01, 1.0)
 
+    def rows(self, u: torch.Tensor, v: torch.Tensor) -> torch.Tensor:
+        """[B, K, d] fans each against their own [B, n, d] items -> [B, n]: for negatives that are a fan's alone."""
+        s = torch.einsum("bkd,bnd->bkn", F.normalize(u, dim=-1), F.normalize(v, dim=-1)).amax(1)
+        return s / self.log_temp.exp().clamp(0.01, 1.0)
+
     def pair(self, u: torch.Tensor, v: torch.Tensor) -> torch.Tensor:
         """[B, K, d] fans against their own [B, d] item -> [B]."""
         s = torch.einsum("bkd,bd->bk", F.normalize(u, dim=-1), F.normalize(v, dim=-1)).amax(1)
