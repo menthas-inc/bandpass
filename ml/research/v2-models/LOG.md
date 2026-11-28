@@ -8,6 +8,23 @@ at -0.5 and at -1 (a popular negative counts more than once) minus it, seeds ave
 recall@300 on all, new-band and singles, and recall by buyers; three seeds, three cutoffs, v14. An arm replaces `none`
 only if its adds@300 is higher by more than 0.15 (twice the seed spread) with the interval above zero. Expected: adds
 rises a little more at -0.5 and turns over by -1, where the list gives up too many popular targets.
+Ran: 17462d6 (and cdff6d2 for one run again) · `uvx modal run --detach A::experiment --spec e2a2-below-zero/spec.json`,
+then `A::experiment_board` · T4, four at a time, 18 runs of 17 min; Modal interrupted four containers and ran them again
+on its own, and I ran one of those a third time by mistake; $6.72 (Modal's metered cost 25.52 to 32.24).
+Result (`e2a2-below-zero/summary-e2a2.json`; each arm minus no correction, seeds averaged, fans paired):
+| Correction | Adds@300 | Recall@300 alone | Recall@300 alone, new band | Absolute adds@300 | Absolute recall@300 |
+| --- | --- | --- | --- | --- | --- |
+| -0.5 | -0.02 [-0.10, +0.06] | -0.63 [-0.74, -0.51] | -0.59 [-0.73, -0.46] | +2.05 | 9.55 |
+| -1 | -0.35 [-0.47, -0.23] | -1.70 [-1.87, -1.51] | -1.54 [-1.74, -1.33] | +1.72 | 8.47 |
+The whole knob, at 20 epochs: full +1.64 / 10.31; half +1.89 / 10.33; **none +2.07 / 10.17**; -0.5 +2.05 / 9.55; -1 +1.72 / 8.47.
+Reading: it turns over where expected. Past zero the list keeps trading popular targets for less-held ones (5 to 49
+buyers: 7.1, 7.9, 8.2; 50+: 18.5, 16.8, 14.1) but stops gaining anything the other sources lack, and its standalone
+recall falls fast. No correction is the best point: the most added, for the smallest loss alone. The default stays
+`correction: 0`.
+Next: E2b (the number of uniform negatives), then E2c (exposed and neighbourhood negatives, new code). Modal's limit
+has about $10 left.
+Findings: W13, the range added.
+
 
 ## 2026-11-28 · e2a-correction · how strong should the popularity correction be
 Bar: E1c's `epochs20` (the full correction, 20 epochs to the end of the schedule: adds@300 +1.64, recall@300 10.31, seed

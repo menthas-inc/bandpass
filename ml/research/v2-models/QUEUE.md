@@ -15,7 +15,7 @@ it at any time. Each line: what, why now, rough cost. Done lines move to `LOG.md
 ## Decided (2026-11-27)
 
 - **Spent so far** (read from `modal billing summary`, 2026-11-28 00:55): $20.27 metered this month, about $18.70 of
-  it round 2's: the harness $3.20, E0 $3.90, E1 $2.47, E1b $7.56, E1c $4.01, E2a $5.25 ($25.52 metered by 04:07). The plan's monthly credit is $30.
+  it round 2's: the harness $3.20, E0 $3.90, E1 $2.47, E1b $7.56, E1c $4.01, E2a $5.25, E2a2 $6.72: $32.24 metered by 06:12, $1.32 of it billed past the plan's $30 credit. The limit is $42.50. The plan's monthly credit is $30.
 - **D1** $100 a month on Modal was the choice, GPU allowed; every entry states its cost. The Starter plan allowed
   $42.50 at most, and the limit is set there (2026-11-27, read back from Modal's page: "$1.21 / $42.50"). The page
   also says: "Next payment at $10 in charges, your limit auto-raises after." $30 of it is the plan's monthly credit.
@@ -34,9 +34,9 @@ it at any time. Each line: what, why now, rough cost. Done lines move to `LOG.md
 
 ## Next
 
-1. **E2a2** (running 2026-11-28): the correction below zero (-0.5, -1) against none, 20 epochs. E2a moved the default
-   to no correction: adds@300 +2.07, recall@300 10.17 at 20 epochs. Then E2b: the number of uniform negatives; E2c:
-   exposed and mid-ranked neighbourhood negatives (new code).
+1. **E2b**: the number of uniform negatives (1,024 and 16,384 against 4,096), at no correction, 20 epochs. Then
+   **E2c**: exposed and mid-ranked neighbourhood negatives (new code). The floor at 20 epochs is E2a's `none`:
+   adds@300 +2.07, recall@300 10.17 (`correction: 0`, the default from here). At 40 epochs it has not been run.
 2. **The bars still missing from the leaderboard:** the nightly ranker's own row (LightGBM, trained per cutoff),
    EASE on more than 20,000 albums, a tuned iALS from `implicit`. And the baselines' learning curves at nested sizes.
 3. **The inputs' tables** before E4 and E5: subscriptions and bundles folded to one item a band, the scene path as of

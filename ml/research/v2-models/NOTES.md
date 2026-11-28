@@ -199,3 +199,17 @@ after the forward metric has flattened"). It was not flat. It was creeping more 
   0.042): with popular negatives counting in full, the model is less sure.
 - **A habit to keep:** when a change moves standalone recall and adds in opposite directions, look at the strata
   by buyers. The answer is usually in who the list is for, not in how good it is.
+
+## E2a2, the correction below zero (-0.5 and -1)
+
+- **The knob has a best point, and it is at zero.** Adds@300 across the whole range: +1.64 (full), +1.89 (half),
+  +2.07 (none), +2.05 (-0.5), +1.72 (-1). Standalone recall@300: 10.31, 10.33, 10.17, 9.55, 8.47.
+- **Why it turns over.** Each step down trades popular targets for less-held ones (targets with 50+ buyers: 19.4,
+  19.2, 18.5, 16.8, 14.1; with 5 to 49: 5.7, 6.3, 7.1, 7.9, 8.2). Up to zero, what is given up was mostly already
+  among today's candidates, so the trade is free. Past zero the model gives up popular albums the other sources
+  had not found either, and the tail it gains is thinner than what it loses.
+- **A way to think about any source:** its value is recall on what the others miss, and there is a point where
+  leaning away from them starts costing more than the overlap it avoids. A knob like this should be swept until it
+  turns over, as here, not stopped at the first gain.
+- **On the harness:** Modal interrupts a container now and then and runs the work again on its own. A failure
+  marker is therefore not final; the run's card is. (I re-ran one such run by hand before learning this.)
