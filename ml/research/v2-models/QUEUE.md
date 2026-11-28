@@ -34,9 +34,12 @@ it at any time. Each line: what, why now, rough cost. Done lines move to `LOG.md
 
 ## Next
 
-1. **E2b**: the number of uniform negatives (1,024 and 16,384 against 4,096), at no correction, 20 epochs. Then
-   **E2c**: exposed and mid-ranked neighbourhood negatives (new code). The floor at 20 epochs is E2a's `none`:
-   adds@300 +2.07, recall@300 10.17 (`correction: 0`, the default from here). At 40 epochs it has not been run.
+1. **E2c first, then E2b** (the person, 2026-11-28: the number of negatives may only pay under the right kind, so
+   the kind is settled first). **E2c**: which negatives. Arms, each added to the batch's own negatives: exposed
+   (albums of the fan's bands that they do not hold); neighbourhood (an album drawn two steps out: a fan who shares
+   an album with this one, then one of that fan's albums this one lacks); each at a small and a large share of the
+   step's negatives. New code and tests. **E2b** after it, on the winning kind: the number and the share. The floor
+   at 20 epochs is E2a's `none`: adds@300 +2.07, recall@300 10.17 (`correction: 0`). At 40 epochs it has not been run.
 2. **The bars still missing from the leaderboard:** the nightly ranker's own row (LightGBM, trained per cutoff),
    EASE on more than 20,000 albums, a tuned iALS from `implicit`. And the baselines' learning curves at nested sizes.
 3. **The inputs' tables** before E4 and E5: subscriptions and bundles folded to one item a band, the scene path as of
