@@ -48,6 +48,18 @@ def test_overfit_run_records_everything():
         assert card["stopped_early"] is False and card["epochs_run"] == 150 and card["sizes"]["id"] == 30
 
 
+def test_correction_strength_scales_the_log_counts():
+    import torch
+    C = world(); cat = D.Catalog(C, T)
+    cfg = {**R.DEFAULTS, "batch": 16, "uniform": 8, "dim": 8}
+    full = R.CG(cfg, cat, {"overfit": True}).logq[cat.ids]
+    p = torch.as_tensor(cat.count[cat.ids], dtype=torch.float); p = p / p.sum()
+    assert torch.allclose(full, torch.log(16 * p + 8 / len(cat.ids)))            # expected draws of each album among a step's negatives
+    assert torch.allclose(R.CG({**cfg, "correction": 0.5}, cat, {"overfit": True}).logq[cat.ids], 0.5 * full)
+    assert (R.CG({**cfg, "correction": 0.0}, cat, {"overfit": True}).logq[cat.ids] == 0).all()
+    assert full.max() > full.min()                                               # a popular album is corrected more than a rare one
+
+
 def test_forward_run_scores_on_the_benchmark_and_stops_early():
     C = world(); cat = D.Catalog(C, T)
     val_fans = [f for f in range(1, 61) if f % 3 == 0]

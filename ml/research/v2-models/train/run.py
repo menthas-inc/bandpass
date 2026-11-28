@@ -24,7 +24,7 @@ DEFAULTS = dict(
     name="e0", seed=0,
     dim=64, depth=0, heads=4, k=1, parts=("id", "band", "label", "genre"), temperature=0.07,
     hide="random", context="all", truncate=0.0, max_len=256,          # the label and the input (E1, E4)
-    batch=1024, uniform=4096,                                         # in-batch negatives, and uniform ones a step (E2)
+    batch=1024, uniform=4096, correction=1.0,                         # in-batch negatives, uniform ones a step, the popularity correction's strength (E2)
     lr=1e-3, weight_decay=0.0, warmup=500, epochs=30, clip=1.0,       # the schedule (E8)
     val_every=0.25, patience=8,                                       # validations an epoch (R8); validations without a gain before stopping
     log_every=50, hist_every=500, workers=4,
@@ -65,7 +65,8 @@ class CG(L.LightningModule):
         ids = torch.as_tensor(cat.ids)
         p = torch.as_tensor(cat.count[cat.ids], dtype=torch.float); p = p / p.sum()
         # How often a row is expected among a step's negatives: once a batch row whose positive it is, plus its share of the uniform draw.
-        logq = torch.full((len(cat.count),), float("nan")); logq[ids] = torch.log(cfg["batch"] * p + cfg["uniform"] / len(ids))
+        # `correction`: 1 is the full correction, 0 none (popular albums are then pushed down for being drawn often).
+        logq = torch.full((len(cat.count),), float("nan")); logq[ids] = cfg["correction"] * torch.log(cfg["batch"] * p + cfg["uniform"] / len(ids))
         at = torch.full((len(cat.count),), -1, dtype=torch.long); at[ids] = torch.arange(len(ids))
         for k, v in (("ids", ids), ("logq", logq), ("at", at), ("logpop", torch.log(torch.as_tensor(cat.count[cat.ids], dtype=torch.float)))):
             self.register_buffer(k, v, persistent=False)
