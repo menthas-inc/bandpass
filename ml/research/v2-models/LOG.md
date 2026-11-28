@@ -10,6 +10,25 @@ of 40 (0.30 adds, 0.50 recall@300) with an interval that includes zero, 20 epoch
 the default for E2 onward (half the cost); if 10 is too, 10. If both are clearly below, the default is 40 and a longer
 arm is queued. This also says whether the late gain was the decaying rate (short schedules reach the same place) or
 the number of steps (they do not).
+Ran: 2d71b47 · `uvx modal run --detach A::experiment --spec e1c-length/spec.json`, then `A::experiment_board` · T4,
+four at a time, 18 runs (10 epochs: 10 min a run; 20 epochs: 17 min), $4.01 (Modal's metered cost 16.26 to 20.27).
+Result (`e1c-length/summary-e1c.json`; 5,396 fans, three cutoffs, three seeds an arm; differences are against 40 epochs):
+| Epochs, schedule run to its end | Adds@300 (seed sd) | Recall@300 | Adds@300 minus 40 epochs | Recall@300 minus 40 epochs |
+| --- | --- | --- | --- | --- |
+| 10 | +1.23 (0.09) | 9.83 | -0.56 [-0.70, -0.42] | -0.53 [-0.73, -0.33] |
+| 20 | +1.64 (0.09) | 10.31 | -0.15 [-0.28, -0.05] | -0.06 [-0.22, +0.11] |
+| 40, stopped after six flat epochs (E1b) | +1.79 (0.15) | 10.36 | | |
+| about 10 to 14, stopped mid-schedule (E0) | +0.99 (0.04) | 9.24 | | |
+Reading: both things matter. Ending the schedule matters: ten epochs with the rate decayed to zero reach 9.83 where
+runs stopped at about the same length with the rate still high reached 9.24. And steps matter, with diminishing
+returns: 10 epochs is clearly short, 20 gets the recall of 40 and 92% of its adds, with the adds interval just clear
+of zero. By the bar as written (20 becomes the default only if the interval includes zero) the default stays 40
+epochs; but that is the person's trade to make, since 20 halves the cost of every later experiment (D10). A fixed
+length is also the steadier ruler: seed spread 0.09 at 10 and at 20 epochs, against 0.15 to 0.25 under the stop rule.
+Next: E2, negatives, once D10 is answered. From here every run trains a fixed number of epochs to the end of its
+schedule, with no early stop.
+Findings: W12 revised.
+
 
 ## 2026-11-27 · e1b-patience · the two random-cart labels again, neither cut short
 Bar: `random-all` (E0's label) under the same new stop rule: no gain in 24 validations (six epochs), 40 epochs at most.

@@ -164,3 +164,20 @@ after the forward metric has flattened"). It was not flat. It was creeping more 
 - **Still true from before:** own-band is learned first and new-band late; the albums' own vectors are the slow
   part; all 64 dimensions stay in use (effective rank 63.85 at the end); the temperature keeps sharpening (0.034).
   The share of training rows with the hidden album first reaches 36% and is still rising slowly at the end.
+
+## E1c, how long (10 and 20 epochs run to the end of their schedule, against 40)
+
+- **The decay and the steps each buy something.** Ten epochs with the learning rate taken all the way to zero end
+  at 9.83. Runs of about the same length that were stopped with the rate still near its peak (E0) ended at 9.24.
+  So settling the tables with small steps is worth about 0.6 on its own. Then more epochs add more, less each
+  time: 9.83 at ten, 10.31 at twenty, 10.36 at forty.
+- **Diminishing returns set in around twenty epochs** for recall; what the model adds over the walk still gains a
+  little from twenty to forty (+1.64 to +1.79), and that little is new-band recall, the slow part once more.
+- **A fixed length is a steadier ruler than a stop rule.** Three seeds differ by 0.09 at ten and at twenty epochs.
+  Under "stop when flat" they differed by 0.15 to 0.25, because where a run stops is itself random.
+- **How to train this model, as of now:** learning rate 0.01, warm-up 300 steps, cosine decay to zero over a
+  fixed 20 or 40 epochs, no early stop; keep the best checkpoint by the forward metric (in practice the last
+  few are the best). About a minute an epoch on a T4.
+- **What I would look at in the next curve:** whether a change (negatives, inputs, layers) moves the fast phase
+  (band-level, first five epochs) or the slow one (album-level, new-band). So far everything that helped did so
+  in the slow phase.
