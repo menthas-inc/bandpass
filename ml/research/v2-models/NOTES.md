@@ -181,3 +181,21 @@ after the forward metric has flattened"). It was not flat. It was creeping more 
 - **What I would look at in the next curve:** whether a change (negatives, inputs, layers) moves the fast phase
   (band-level, first five epochs) or the slow one (album-level, new-band). So far everything that helped did so
   in the slow phase.
+
+## E2a, the popularity correction (full, half, none; 20 epochs)
+
+- **What the correction is, in one line.** An album bought by many fans turns up as a negative in many batches.
+  The correction discounts each negative by how often it is expected to turn up, so a popular album is not
+  punished just for being common. Without it, popular albums are pushed down harder.
+- **What removing it did to the list.** The model found more of the less-held targets (5 to 49 buyers: 5.7% to
+  7.1%) and fewer of the popular ones (50+ buyers: 19.4% to 18.5%). Taken alone the list was no better.
+- **Why it still won.** The walk and EASE already put the popular albums among today's candidates. A list that
+  leans away from them overlaps less, so its 300 bring more that is new: adds went from +1.64 to +2.07.
+  The same model has two different jobs, "be good alone" and "add to what is there", and they pull the popularity
+  knob in opposite directions. Round 1 found the same shape in the walk itself (a popularity penalty helps).
+- **How the curves differ.** The loss sits near 4 instead of 8 (the correction adds about 4 to every random
+  negative's score, so levels are not comparable across this knob; slopes are). Recall alone trails the corrected
+  run by about 0.3 all the way; adds leads it from epoch five on. The temperature settles softer (0.054 against
+  0.042): with popular negatives counting in full, the model is less sure.
+- **A habit to keep:** when a change moves standalone recall and adds in opposite directions, look at the strata
+  by buyers. The answer is usually in who the list is for, not in how good it is.

@@ -2,6 +2,13 @@
 
 Newest first. The entry format and the rules are in `../README.md`.
 
+## 2026-11-28 · e2a2-below-zero · does pushing popular negatives harder than their share add more still
+Bar: E2a's `none` (no correction: adds@300 +2.07, recall@300 10.17, seed sd 0.08 and 0.11, 20 epochs). The correction
+at -0.5 and at -1 (a popular negative counts more than once) minus it, seeds averaged and fans paired: adds@300 and
+recall@300 on all, new-band and singles, and recall by buyers; three seeds, three cutoffs, v14. An arm replaces `none`
+only if its adds@300 is higher by more than 0.15 (twice the seed spread) with the interval above zero. Expected: adds
+rises a little more at -0.5 and turns over by -1, where the list gives up too many popular targets.
+
 ## 2026-11-28 · e2a-correction · how strong should the popularity correction be
 Bar: E1c's `epochs20` (the full correction, 20 epochs to the end of the schedule: adds@300 +1.64, recall@300 10.31, seed
 sd 0.09; D10: arms are compared at 20 epochs). `half` (0.5) and `none` (0) minus it, seeds averaged and fans paired:
@@ -11,6 +18,26 @@ otherwise the full correction, which is the derivation's, stays. Expected: witho
 pushed down for being drawn often as negatives, so `none` should lose recall on albums with 50+ buyers and may gain on
 the tail. (A first launch at 40 epochs with its own reference arm was stopped before any run finished, when the person
 moved D10 to 20 epochs.)
+Ran: 97b6288 · `uvx modal run --detach A::experiment --spec e2a-correction/spec.json`, then `A::experiment_board` · T4,
+four at a time, 18 runs of 17 min, $5.25 with the stopped launch (Modal's metered cost 20.27 to 25.52).
+Result (`e2a-correction/summary-e2a.json`; each arm minus the full correction, seeds averaged, fans paired):
+| Correction | Adds@300 | Adds@300, new band | Recall@300 alone | Recall@300 alone, new band | Recall@300, singles |
+| --- | --- | --- | --- | --- | --- |
+| half (0.5) | +0.25 [+0.18, +0.32] | +0.27 [+0.18, +0.36] | +0.02 [-0.08, +0.13] | -0.03 [-0.14, +0.08] | +0.30 [+0.14, +0.47] |
+| **none (0)** | **+0.42 [+0.32, +0.53]** | +0.41 [+0.30, +0.52] | -0.14 [-0.28, +0.02] | -0.27 [-0.43, -0.11] | +0.54 [+0.32, +0.79] |
+By the album's buyers as of the cutoff (recall@300 alone, mean of seeds): 5 to 49 buyers 5.7 with the full correction,
+6.3 at half, 7.1 with none; 50+ buyers 19.4, 19.2, 18.5. Absolute: `none` adds +2.07 (seed sd 0.08), recall@300 10.17.
+Reading: as expected in direction, and it wins on the bar's metric. Without the correction, popular albums are pushed
+down for being drawn often as negatives, so the model's list leans to the less-held albums: it finds a quarter more of
+the 5-to-49-buyer targets and a little less of the 50+. Alone that is a wash (recall@300 -0.14, interval through zero).
+But today's sources already hold the popular albums, so a list that leans away from them adds more: +0.42 over the
+full correction, clear of the 0.18 floor. By the bar the default becomes no correction, and adds@300 at 20 epochs
+moves from +1.64 to +2.07. Two cautions. Standalone quality on old new-band targets fell (-0.71), which matters where
+the model is used alone (Like this), not where it feeds the ranker. And the trend had not turned over at zero, so the
+best strength may lie past it: a list is complementary because it avoids what the others already found.
+Next: E2a2: the correction below zero (-0.5, -1), where popular negatives count more than their share.
+Findings: W13.
+
 
 ## 2026-11-27 · e1c-length · how long does the floor need, when every schedule runs to its end
 Bar: E1b's `random-all` (40 epochs at most, stopped after six flat epochs: adds@300 +1.79, recall@300 10.36). The same
