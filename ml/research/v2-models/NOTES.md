@@ -112,3 +112,22 @@ Each number carries a fan-bootstrap interval of about 0.7 either side, so no two
   co-purchase through learned vectors plus band, label and genre, and can learn how much an old purchase counts.
   Which of those carries the gain is E4's and E5's to say. The lesson so far is about priors, not depth: the first
   thing to try on a new source was the simplest thing, and it was enough to clear the bar.
+
+## E1, what is hidden (two arms against E0, three seeds, three cutoffs)
+
+- **A fixed example a fan is memorised in two epochs.** Hiding always the newest cart gives the model the same
+  198,000 (fan, cart) pairs every epoch. Its training curve falls in steps, one an epoch (loss 10.4, 7.5, 5.8), the
+  share of rows with the hidden album first shoots to 60%, and validation recall peaks at epoch two (7.8) and
+  slides to 6.4 to 7.1. This is the sharp overfit the literature warns of (review R8), and here its cause is plain:
+  not the model's size but the number of distinct examples. E0 draws a different cart each time a fan comes round,
+  so no epoch repeats the last, and it never shows this shape.
+- **How to recognise it:** training "accuracy" racing ahead (above 40%) while validation turns down. In E0 the two
+  drift apart slowly and validation only flattens.
+- **A harder input learns more slowly, not worse.** With context only from earlier carts the model sees about 42
+  purchases a fan instead of 70, and recall climbs about 0.1 a epoch for twenty epochs where E0 is done by epoch
+  six. Its one long run ended above E0's level at that cutoff (9.80 against 9.10).
+- **The stop rule is part of the experiment.** "No gain in eight validations" (two epochs) is fine for a curve that
+  flattens early and wrong for one that creeps: validation wobbles by 0.1 to 0.2 between checks, about as much as
+  a slow learner gains in two epochs, so a run of bad luck ends it. Runs of this arm stopped anywhere from epoch 7
+  to epoch 24, and the early ones were a point lower. Seed spread went from 0.06 to 0.30 for that reason alone.
+  When one arm's seeds disagree far more than another's, look at where each run stopped before believing either.

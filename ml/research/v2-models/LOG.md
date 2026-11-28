@@ -2,6 +2,13 @@
 
 Newest first. The entry format and the rules are in `../README.md`.
 
+## 2026-11-27 · e1b-patience · the two random-cart labels again, neither cut short
+Bar: `random-all` (E0's label) under the same new stop rule: no gain in 24 validations (six epochs), 40 epochs at most.
+`random-before` minus it, seeds averaged and fans paired: adds@300 and recall@300, all and new-band; three seeds, three
+cutoffs, v14. `random-before` replaces E0's label only if its adds@300 is more than 0.08 higher with the interval above
+zero. Also read: how far `random-all` under the longer rule moves from E0 (9.24, +0.99): if by more than the noise
+floor, the longer rule becomes the default and E0's reference is these runs.
+
 ## 2026-11-27 · e1-hidden · which cart is hidden, and may the context come from after it
 Bar: E0 (a random cart hidden, every other cart as context; adds@300 +0.99, recall@300 9.24, new band 7.33). Each arm
 minus E0, seeds averaged and fans paired (`bench.versus`): adds@300 at equal budget, on all and on new-band targets, and
@@ -10,6 +17,25 @@ five. An arm replaces E0's label only if its adds@300 is more than 0.08 above E0
 paired interval above zero. A tie keeps E0's: it has the most examples and no train-serve argument against it was shown.
 Arms: `random-before` (a random cart, context only from carts before it) and `newest` (the newest cart hidden). Nothing
 comes after the newest cart, so the plan's 2 x 2 has three distinct cells, and E0 is the third.
+Ran: 1cbbfe7 · `uvx modal run --detach A::experiment --spec e1-hidden/spec.json`, then `A::experiment_board` · T4,
+four at a time, 18 runs, 11 to 46 min a seed over its three cutoffs, $2.47 (Modal's metered cost 6.23 to 8.70).
+Result (`e1-hidden/summary-e1.json`; each arm minus E0, seeds averaged, fans paired, 5,396 fans, three cutoffs):
+| Arm | Adds@300 | Adds@300, new band | Recall@300 | Recall@300, new band | Seed sd of recall@300 |
+| --- | --- | --- | --- | --- | --- |
+| `newest` | **-0.85 [-1.00, -0.69]** | -0.96 [-1.15, -0.78] | -1.33 [-1.57, -1.08] | -1.73 [-1.99, -1.49] | 0.09 |
+| `random-before` | -0.16 [-0.29, -0.03] | -0.17 [-0.32, -0.01] | +0.01 [-0.16, +0.20] | +0.04 [-0.15, +0.22] | 0.30 (E0: 0.06) |
+Reading: hiding only the newest cart loses clearly. It is the arm that matches serving, and it has one fixed example a
+fan: the model has the training set by heart after two epochs (60% of rows with the hidden album first, against 25% for
+E0) and validation falls from there. More examples beat a closer match to serving. Restricting a random cart's context
+to earlier carts neither helps nor clearly hurts: recall ties, adds is 0.16 lower with an interval that just excludes
+zero, and nothing suggests that letting the model see later carts as context costs anything forward in time. So the
+person's a-temporal framing stands, in its simplest form: E0's label is kept.
+One thing makes the second row unfair: `random-before` learns more slowly (its long run was still rising at epoch 22,
+at 9.80 on one cutoff) and the stop rule (no gain in eight validations, two epochs) ended some of its runs at epoch
+seven, a point lower; hence its seed spread, five times E0's. The review's R4 warned of exactly this.
+Next: E1b: both random-cart arms again under a stop rule that waits six epochs, so the slower learner is not cut short.
+Findings: W11 and N12.
+
 
 ## 2026-11-27 · e0-floor · what does the simplest model score, and how much do seeds move it
 Bar: the walk's next 300 (today's candidates with them: 17.85 [17.30, 18.45]; without: 15.30), adds@300 at equal budget

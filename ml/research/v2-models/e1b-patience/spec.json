@@ -1,0 +1,12 @@
+{
+  "name": "e1b",
+  "release": "v14",
+  "cutoffs": ["2026-08-15", "2026-09-15", "2026-10-15"],
+  "seeds": [0, 1, 2],
+  "reference": "random-all",
+  "base": {"epochs": 40, "warmup": 300, "lr": 0.01, "patience": 24},
+  "arms": {
+    "random-all": {"hide": "random", "context": "all"},
+    "random-before": {"hide": "random", "context": "before"}
+  }
+}
