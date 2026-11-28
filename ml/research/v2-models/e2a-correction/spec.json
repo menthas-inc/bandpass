@@ -3,10 +3,9 @@
   "release": "v14",
   "cutoffs": ["2026-08-15", "2026-09-15", "2026-10-15"],
   "seeds": [0, 1, 2],
-  "reference": "full",
-  "base": {"epochs": 40, "warmup": 300, "lr": 0.01, "patience": 100000},
+  "reference": "e1c/epochs20",
+  "base": {"epochs": 20, "warmup": 300, "lr": 0.01, "patience": 100000},
   "arms": {
-    "full": {"correction": 1.0},
     "half": {"correction": 0.5},
     "none": {"correction": 0.0}
   }

@@ -3,13 +3,14 @@
 Newest first. The entry format and the rules are in `../README.md`.
 
 ## 2026-11-28 · e2a-correction · how strong should the popularity correction be
-Bar: `full` (the correction at 1, as every run so far), re-run here at a fixed 40 epochs so the reference is under the
-same rule as the arms (D10). `half` (0.5) and `none` (0) minus it, seeds averaged and fans paired: adds@300 and
-recall@300, on all, new-band and singles; three seeds, three cutoffs, v14. An arm replaces the full correction only if
-its adds@300 is higher by more than twice the seed spread of `full` here with the interval above zero; otherwise the
-full correction, which is the derivation's, stays. Expected: without the correction popular albums are pushed down for
-being drawn often as negatives, so `none` should lose recall on albums with 50+ buyers and may gain on the tail. Also
-read: `full` against E1b's `random-all` (+1.79, 10.36): the same model, fixed length instead of the stop rule.
+Bar: E1c's `epochs20` (the full correction, 20 epochs to the end of the schedule: adds@300 +1.64, recall@300 10.31, seed
+sd 0.09; D10: arms are compared at 20 epochs). `half` (0.5) and `none` (0) minus it, seeds averaged and fans paired:
+adds@300 and recall@300, on all, new-band and singles; three seeds, three cutoffs, v14. An arm replaces the full
+correction only if its adds@300 is higher by more than 0.18 (twice the seed spread) with the interval above zero;
+otherwise the full correction, which is the derivation's, stays. Expected: without the correction popular albums are
+pushed down for being drawn often as negatives, so `none` should lose recall on albums with 50+ buyers and may gain on
+the tail. (A first launch at 40 epochs with its own reference arm was stopped before any run finished, when the person
+moved D10 to 20 epochs.)
 
 ## 2026-11-27 · e1c-length · how long does the floor need, when every schedule runs to its end
 Bar: E1b's `random-all` (40 epochs at most, stopped after six flat epochs: adds@300 +1.79, recall@300 10.36). The same
