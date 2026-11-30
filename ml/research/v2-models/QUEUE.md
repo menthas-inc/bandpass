@@ -15,7 +15,7 @@ it at any time. Each line: what, why now, rough cost. Done lines move to `LOG.md
 ## Decided (2026-11-27)
 
 - **Spent so far** (read from `modal billing summary`, 2026-11-28 00:55): $20.27 metered this month, about $18.70 of
-  it round 2's: the harness $3.20, E0 $3.90, E1 $2.47, E1b $7.56, E1c $4.01, E2a $5.25, E2a2 $6.72: $32.24 metered by 06:12, $1.32 of it billed past the plan's $30 credit. The limit is $42.50. The plan's monthly credit is $30.
+  it round 2's: the harness $3.20, E0 $3.90, E1 $2.47, E1b $7.56, E1c $4.01, E2a $5.25, E2a2 $6.72, E2c and the start of E6 about $18: $52.03 metered by 2026-11-30, $18.91 of it billed past the plan's $30 credit. The runs stopped there. The plan's monthly credit is $30.
 - **D1** $100 a month on Modal was the choice, GPU allowed; every entry states its cost. The Starter plan allowed
   $42.50 at most, and the limit is set there (2026-11-27, read back from Modal's page: "$1.21 / $42.50"). The page
   also says: "Next payment at $10 in charges, your limit auto-raises after." $30 of it is the plan's monthly credit.
@@ -41,11 +41,11 @@ it at any time. Each line: what, why now, rough cost. Done lines move to `LOG.md
 
 ## Next
 
-1. **E6, the network** (running 2026-11-28, moved first by the person): five single changes to the topology against
-   `e2a/half` (`03-topology-review.md`, `e6-topology/`). Then combinations of what wins, and anything still climbing
-   at 20 epochs again at 40. **E2c** runs beside it: exposed and two-steps-out negatives, 16 or 128 a row.
-2. **E2b**: the number and the share of negatives, on the kind E2c favours (or on random ones if neither helps), at
-   correction 0.5, against `e2a/half`.
+1. **E6, the network** (stopped 2026-11-28 at Modal's spending limit, 7 of 45 runs done, all `wide`): relaunch the
+   unfinished runs once the limit has room (`e6-topology/spec.json`; finished runs keep their cards). Then
+   combinations of what wins, and anything still climbing at 20 epochs again at 40. E2c is done: chosen negatives
+   lose to random ones (N13).
+2. **E2b**: the number of random negatives (E2c found no kind that beats them), at correction 0.5, against `e2a/half`.
 3. **The ceiling** (no GPU): of the next 30 days' purchases, how many are albums with an id at the cutoff, how many
    thin (1 to 4 buyers), how many first sold after the cutoff; and of each, how many today's sources already hold.
 4. **The ranker check**: the current model as a fourth source and as features in a copy of the night's training

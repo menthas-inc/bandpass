@@ -72,6 +72,7 @@ Dataset release v18 on the Mac (2026-11-19, `ml/data/dataset/v18/manifest.json`)
 | N10 | **PPR with band edges; three-team multileaving; own-band newest-first; the personal repeat ranker** | Cart artefact (+3.18 RH, -0.17 RHC); loses its level; intervals include 0 (`FINAL.md`). | |
 | N11 | **LightGCN** | One cell lost to the walk by -2.47; the registered grid never ran, for compute. **Untested, not ruled out.** | |
 | N12 | **Training only on each fan's newest cart** (the label that matches serving) | `val`, round 2 E1: -0.85 [-1.00, -0.69] adds@300 and -1.33 recall@300 against a random hidden cart. | One fixed example a fan: memorised in two epochs (60% of training rows right, validation falling). The match to serving is worth less than the examples it gives up. |
+| N13 | **Negatives chosen for the fan: other albums of their bands, or albums two steps out in the purchase graph** | `val`, round 2 E2c (`v2-models/e2c-kinds/`), against random negatives: two steps out -0.21 recall@300 at 16 a row and -0.93 at 128; exposed -0.67 and -1.88, with own-band recall down 2.5 and 6.0 points. Only gain: exposed at 16 a row, new-band recall +0.15 [+0.04, +0.27]. | They are drawn from where the next purchases are, so too many are false negatives; the more of them, the worse. Mid-ranked negatives, which avoid the top, were not tried. |
 
 ## What we learned about measuring
 

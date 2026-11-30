@@ -213,3 +213,18 @@ after the forward metric has flattened"). It was not flat. It was creeping more 
   turns over, as here, not stopped at the first gain.
 - **On the harness:** Modal interrupts a container now and then and runs the work again on its own. A failure
   marker is therefore not final; the run's card is. (I re-ran one such run by hand before learning this.)
+
+## E2c, negatives chosen for the fan (exposed, two steps out; 16 or 128 a row)
+
+- **A hard negative is only useful if it is truly a negative.** Both kinds are drawn from the neighbourhood a
+  fan's next purchases come from. In the first steps of training one of them outranked the hidden album in 95% of
+  rows, and still in 75% after five epochs: the model keeps being told that plausible albums are wrong.
+- **The dose shows it.** Sixteen a row cost 0.2 (two steps out) or 0.7 (exposed) of recall@300; 128 a row cost 0.9
+  or 1.9. A helpful negative would get better with more of it, up to a point; these only get worse.
+- **Exposed negatives teach a specific wrong lesson.** "This fan does not want more from the bands they own" is
+  false more often than any other statement about a fan, and own-band recall fell by 2.5 and 6 points. The small
+  gain on new-band targets (+0.15 at 16 a row) is the same lesson's good side: attention moved off owned bands.
+- **What the curves looked like:** `train/hard_above_positive` started near 0.95 and fell slowly; the temperature
+  stayed softer than in a plain run (0.08 against 0.06 at the same step), the model less sure of everything.
+- **What this does not rule out:** negatives from the middle of a ranking, which skip the top where the false
+  ones are, and far fewer than 16 a row.

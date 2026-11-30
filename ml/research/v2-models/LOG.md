@@ -28,6 +28,26 @@ matter to adds, since the new-release source already covers owned bands. `twoste
 recommend, so at 128 a row it may push real targets down; at 16 it may sharpen the model where random negatives are
 too easy. Also recorded each step: how many chosen negatives were found, and how often one outranks the hidden album.
 The number and share of negatives (E2b) follows on whichever kind wins (the person's order, 2026-11-28).
+Ran: 7a1ff21 · `uvx modal run --detach A::experiment --spec e2c-kinds/spec.json`, then `A::experiment_board` · T4, four
+at a time, 36 runs, all finished; cost not separated from E6's, which ran beside it (Modal's metered cost 34.02 to 52.03
+for both).
+Result (`e2c-kinds/summary-e2c.json`; each arm minus `e2a/none`, seeds averaged, fans paired):
+| Arm | Recall@300 | Recall@300, own band | Recall@300, new band | Adds@300 |
+| --- | --- | --- | --- | --- |
+| `twostep-16` | -0.21 [-0.30, -0.14] | -0.46 [-0.60, -0.32] | -0.07 [-0.14, +0.00] | -0.04 [-0.10, +0.01] |
+| `twostep-128` | -0.93 [-1.07, -0.80] | -1.65 [-1.90, -1.40] | -0.57 [-0.69, -0.46] | -0.26 [-0.36, -0.18] |
+| `exposed-16` | -0.67 [-0.81, -0.53] | -2.45 [-2.73, -2.18] | **+0.15 [+0.04, +0.27]** | -0.13 [-0.22, -0.05] |
+| `exposed-128` | -1.88 [-2.09, -1.67] | -5.98 [-6.40, -5.54] | -0.21 [-0.38, -0.04] | -0.58 [-0.72, -0.45] |
+Reading: neither kind helps and more of either hurts more: the dose-response the bar expected. Both kinds are drawn
+from where a fan's next purchases are, so they are false negatives often enough to cost more than their hardness
+buys. Exposed negatives do exactly what they say: they teach the model that a fan does not want more from the bands
+they own, and own-band recall falls by 2.5 points at 16 a row and 6 at 128. The one gain in the table is real but
+small: at 16 a row, new-band recall rises 0.15, the model's attention moved off owned bands. Two steps out at 16 a
+row is nearly free and nearly useless. Random negatives stay the default. Not tried: negatives from the middle of a
+ranking, which avoid the top where the false negatives are.
+Next: E6 (the network), stopped at Modal's limit with 7 of 45 runs done. E2b after it.
+Findings: N13.
+
 
 ## 2026-11-28 · e2a2-below-zero · does pushing popular negatives harder than their share add more still
 Bar: E2a's `none` (no correction: adds@300 +2.07, recall@300 10.17, seed sd 0.08 and 0.11, 20 epochs). The correction
