@@ -2,6 +2,18 @@
 
 Newest first. The entry format and the rules are in `../README.md`.
 
+## 2026-11-30 · e6b-attention · what in the transformer carries E6's gain, and how deep
+Bar: E6's `attn` (two transformer layers over the fan's purchases, 4 heads, the mean after them: recall@300 11.23,
+adds@300 +2.64, seed sd 0.05 and 0.06). Three arms, each one change from it, all else as E6: `purchase` (no attention:
+one hidden layer of 256 with GELU on each purchase's vector-plus-age before the mean, a residual starting at zero;
+the transformer's per-purchase half without its purchase-to-purchase half), `attn1` (one layer), `attn4` (four).
+Each minus `e6/attn`, fans paired; **one seed** at each of three cutoffs against the reference's three (a screen: a
+difference inside ±0.3 on recall@300 is read as a tie, and a winner is rerun at three seeds before it becomes the
+default). Recall first. Decides: if `purchase` ties `attn`, the gain is age-and-layer per purchase and attention is
+dropped (simpler, twice as fast); if `attn1` ties, later arms run on one layer; if `attn4` leads by more than 0.3,
+depth goes on. Expected: `purchase` recovers part of the gain, not all; `attn1` most of it; `attn4` no more than
+`attn` (the curves flattened, and histories are sets, not long sequences).
+
 ## 2026-11-28 · e6-topology · is the network itself the bottleneck: five single changes
 Bar: E2a's `half` (today's network: an album a plain sum of four table rows, a fan the average, 64 dimensions; the
 correction at 0.5, 20 epochs: recall@300 10.33, adds@300 +1.89, seed sd 0.13 and 0.08). Five arms, each one change,
@@ -15,6 +27,37 @@ curve is still climbing over its last five epochs is not called at 20: it is run
 network is not dismissed at a budget tuned for a smaller one. Expected from the literature: width and untied tables
 are the likeliest to help; layers on pure id vectors often do not (LightGCN). Moved ahead of E2b, the ceiling and
 the ranker check by the person (2026-11-28): if the network is the limit, the later experiments say little.
+Ran: c37d8bd (`wide`'s first seven runs) and be31a57 (the rest) · `uvx modal run --detach A::experiment --spec
+e6-topology/spec.json`, resumed with `spec-first.json` and `spec-rest-{a,b,c}.json` after Modal's spending limit stopped
+it, then `A::experiment_board --spec e6-topology/spec.json` · T4, four at a time, 45 runs, all finished; a run took 17
+min (`gate`, `mlp`), 22 (`untied`), 34 (`attn`), 35 (`wide`); the 38 runs after the stop cost $13.94 (Modal's metered
+cost 52.03 to 65.97), the first seven are inside E2c's figure.
+Result (`e6-topology/summary-e6.json`; each arm minus `e2a/half`, seeds averaged, fans paired; 5,396 fans, three cutoffs):
+| Arm | Recall@300 | Recall@300, new band | Recall@300, own band | Adds@300 | Level: recall@300, adds@300 (seed sd) |
+| --- | --- | --- | --- | --- | --- |
+| `attn` | **+0.90 [+0.67, +1.15]** | **+0.85 [+0.60, +1.11]** | +0.41 [-0.07, +0.91] | **+0.74 [+0.57, +0.93]** | 11.23 (0.05), +2.64 (0.06) |
+| `mlp` | +0.06 [-0.14, +0.27] | -0.04 [-0.27, +0.21] | +0.34 [-0.07, +0.72] | +0.20 [+0.04, +0.37] | 10.39 (0.21), +2.09 (0.10) |
+| `untied` | -0.07 [-0.29, +0.14] | -0.08 [-0.31, +0.16] | -0.46 [-0.85, -0.07] | -0.08 [-0.23, +0.08] | 10.26 (0.18), +1.82 (0.02) |
+| `wide` | -0.23 [-0.41, -0.02] | -0.61 [-0.84, -0.39] | +1.45 [+1.01, +1.88] | -0.17 [-0.31, -0.02] | 10.11 (0.12), +1.72 (0.11) |
+| `gate` | -0.29 [-0.49, -0.11] | -0.16 [-0.37, +0.04] | -0.71 [-1.08, -0.37] | -0.09 [-0.24, +0.05] | 10.04 (0.10), +1.80 (0.07) |
+
+Recall@100 for `attn`: +0.87 [+0.68, +1.09]. On standalone singles nothing moved for `attn` (+0.05 [-0.38, +0.44]).
+Reading: **the transformer over the fan's purchases is a lead by the bar, and the only one.** It is ahead at every
+cutoff and seed (the runs' own validation: 10.79, 11.27, 11.40 against 9.78, 10.15, 10.96), most of it on bands the
+fan has never bought from, and it adds 40% more to today's candidates than the reference did. It is not capacity:
+the two layers are 0.1 M parameters beside 70 M of tables, and its training loss ends *higher* than the reference's
+(6.19 against 6.07) while it validates higher: a better-shaped fan vector, not a better-fitted one. No arm was still
+climbing at the end (each gained 0.05 or less over the last two epochs, the learning rate by then near zero), so none
+is rerun at 40 on that rule. The literature's two favourites lost: `wide` fits the training carts far better (loss
+4.57, the hidden album first in 47% of rows against 31%) and spends it on bands the fan already owns (+1.45) at the
+cost of new ones (-0.61): memory, not generalisation, with no regulariser in the run. `untied` is a tie, `gate` a
+small loss. `mlp` ties on recall and adds a little (+0.20). What the transformer does that the mean cannot is one of
+two things, and this experiment does not say which: each purchase passes through a layer together with its age (so
+age can change how much a purchase counts, where the mean only adds an age vector to the total), or purchases inform
+each other. Detail and curves: `NOTES.md`.
+Next: E6b: which part of the transformer carries the gain, and whether one layer is enough or four are better.
+Findings: W14 added (attention over the purchases); N14 added (width, untied tables, weighted parts, a layer on the
+fan vector); H1 and H2 noted.
 
 ## 2026-11-28 · e2c-kinds · do negatives chosen for the fan beat negatives drawn at random
 Bar: E2a's `none` (the batch's own negatives plus 4,096 at random, no correction, 20 epochs: adds@300 +2.07, recall@300

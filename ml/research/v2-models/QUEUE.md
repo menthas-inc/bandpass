@@ -15,12 +15,13 @@ it at any time. Each line: what, why now, rough cost. Done lines move to `LOG.md
 ## Decided (2026-11-27)
 
 - **Spent so far** (read from `modal billing summary`, 2026-11-28 00:55): $20.27 metered this month, about $18.70 of
-  it round 2's: the harness $3.20, E0 $3.90, E1 $2.47, E1b $7.56, E1c $4.01, E2a $5.25, E2a2 $6.72, E2c and the start of E6 about $18: $52.03 metered by 2026-11-30, $18.91 of it billed past the plan's $30 credit. The runs stopped there. The plan's monthly credit is $30.
+  it round 2's: the harness $3.20, E0 $3.90, E1 $2.47, E1b $7.56, E1c $4.01, E2a $5.25, E2a2 $6.72, E2c and the start of E6 about $18: $52.03 metered by 2026-11-30, $18.91 of it billed past the plan's $30 credit. The rest of E6 $13.94: $65.97 metered after it (2026-11-30), $32.85 billed. The runs stopped there. The plan's monthly credit is $30.
 - **D1** $100 a month on Modal was the choice, GPU allowed; every entry states its cost. The Starter plan allowed
   $42.50 at most, and the limit is set there (2026-11-27, read back from Modal's page: "$1.21 / $42.50"). The page
   also says: "Next payment at $10 in charges, your limit auto-raises after." $30 of it is the plan's monthly credit.
   The person, 2026-11-27 evening: spend up to $100 if Modal allows it. The limit itself is still $42.50; raising it
   needs their Chrome, so it waits for them.
+  The person raised the limit to $100 on 2026-11-30.
 - **D2** The research key: Modal secret `bandpass-releases-read`, made by the person and proven 2026-11-27
   (`train/app.py::check`: reads the releases, a write and the archive's bucket both refused).
 - **D4** A depth sample in the crawl, a few percent of calls, uniform fans; the exact change is approved before it runs.
@@ -41,10 +42,11 @@ it at any time. Each line: what, why now, rough cost. Done lines move to `LOG.md
 
 ## Next
 
-1. **E6, the network** (stopped 2026-11-28 at Modal's spending limit, 7 of 45 runs done, all `wide`): relaunch the
-   unfinished runs once the limit has room (`e6-topology/spec.json`; finished runs keep their cards). Then
-   combinations of what wins, and anything still climbing at 20 epochs again at 40. E2c is done: chosen negatives
-   lose to random ones (N13).
+1. **E6b, inside the transformer** (running 2026-11-30, `e6b-attention/spec.json`, 9 runs, one seed a cutoff): a
+   layer on each purchase with no attention, one layer, four layers, each against `e6/attn`. Then: the winner at
+   three seeds if it is not `attn` itself, and it becomes the reference for everything below. E6 is done: the
+   transformer over the purchases is the lead (+0.90 recall@300, W14); width, untied tables, weighted parts and a
+   layer on the fan vector are not (N14).
 2. **E2b**: the number of random negatives (E2c found no kind that beats them), at correction 0.5, against `e2a/half`.
 3. **The ceiling** (no GPU): of the next 30 days' purchases, how many are albums with an id at the cutoff, how many
    thin (1 to 4 buyers), how many first sold after the cutoff; and of each, how many today's sources already hold.
@@ -52,7 +54,8 @@ it at any time. Each line: what, why now, rough cost. Done lines move to `LOG.md
    (a model per ranker cutoff; nothing of the shadow nights touched).
 6. **Identity for albums with no id** (E5, after the ceiling). The person's choice (2026-11-28): band and label, and a
    fallback id from the band's scene path, together (band and label alone if the scene path is hard); trained with the
-   album's own id sometimes hidden so those parts learn to stand in (DropoutNet), on the `gate` item tower if E6 keeps it.
+   album's own id sometimes hidden so those parts learn to stand in (DropoutNet). E6 did not keep the `gate` item
+   tower (-0.29), so this builds on the plain sum.
 7. **The bars still missing from the leaderboard:** the nightly ranker's own row, EASE on more than 20,000 albums,
    a tuned iALS; the baselines' learning curves at nested sizes.
 8. Phase 1's jobs diagram; the listen log (D8); the depth sample for the planner (D4a).
@@ -60,6 +63,9 @@ it at any time. Each line: what, why now, rough cost. Done lines move to `LOG.md
 
 ## Parked (ideas, not yet ordered)
 
+- Width with a regulariser (weight decay on the tables, or dropout on the purchases): E6's `wide` memorised with
+  none (N14); the published gains from width come with one. One arm on the transformer, at 128.
+- Several fan vectors (E7) on the transformer: needs the 300 / K lists in the harness first.
 - Audio embeddings for the cold tail (H4): needs a decision on fetching audio at all.
 - Own-band signal as taste or exposure (H7): probably only testable online.
 - Read the logs spec 014 already writes (H8): builds and impressions.

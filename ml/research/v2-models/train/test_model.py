@@ -97,6 +97,17 @@ def test_hidden_layer_starts_as_the_plain_average():
     assert isinstance(m.mlp[2], torch.nn.GELU) and "mlp" in m.groups() and len(m.dense()) == 6           # norm, two linears: weights and biases
 
 
+def test_purchase_layer_starts_as_the_plain_average_and_acts_before_it():
+    m = M.Towers(CAT, SIZES, dim=8, tok_mlp=16)
+    ctx, age = torch.tensor([[1, 2, 4, 0]]), torch.tensor([[14, 15, 20, 0]])
+    x = m.items(ctx[0, :3], held=True) + m.age(age[0, :3])
+    assert torch.allclose(m.fans(ctx, age)[0, 0], x.mean(0), atol=1e-6)                                # a residual that starts at zero
+    with torch.no_grad(): m.tok[-1].weight.normal_()
+    assert torch.allclose(m.fans(ctx, age)[0, 0], (x + m.tok(x)).mean(0), atol=1e-6)                   # each purchase through the layer, then the average; the pad left out
+    assert not torch.allclose(m.fans(ctx, age)[0, 0], x.mean(0), atol=1e-4)
+    assert "tok" in m.groups() and len(m.dense()) == 6
+
+
 def test_gate_starts_as_the_plain_sum_and_weighs_per_album():
     m = M.Towers(CAT, SIZES, dim=8, item_mix="gate")
     rows = torch.tensor([0, 1, 3])

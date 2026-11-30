@@ -228,3 +228,52 @@ after the forward metric has flattened"). It was not flat. It was creeping more 
   stayed softer than in a plain run (0.08 against 0.06 at the same step), the model less sure of everything.
 - **What this does not rule out:** negatives from the middle of a ranking, which skip the top where the false
   ones are, and far fewer than 16 a row.
+
+## E6, the network (five single changes to the bag of embeddings; 20 epochs, nine runs each)
+
+Recall@300 on the runs' own validation, averaged over each arm's nine runs, by epoch:
+
+| Epoch | reference | `attn` | `mlp` | `untied` | `wide` | `gate` |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 2.2 | 1.4 | 2.2 | 1.1 | 4.3 | 2.3 |
+| 3 | 7.0 | 7.0 | 7.3 | 6.5 | 7.3 | 6.9 |
+| 5 | 8.1 | 8.7 | 8.4 | 7.9 | 8.0 | 8.0 |
+| 10 | 9.1 | 10.3 | 9.5 | 9.4 | 9.1 | 9.0 |
+| 15 | 9.9 | 10.9 | 10.0 | 10.0 | 9.7 | 9.7 |
+| 20 | 10.3 | 11.2 | 10.3 | 10.2 | 10.1 | 10.0 |
+| Training loss at 20 | 6.07 | 6.19 | 5.86 | 6.48 | 4.57 | 6.08 |
+| Hidden album ranked first, training | 31% | 28% | 33% | 28% | 47% | 32% |
+
+- **The transformer wins by generalising, not by fitting.** It starts slower than the mean (two epochs behind), passes
+  it at epoch 4 and holds about 0.9 from epoch 8 on. Its training loss is *worse* than the reference's at every epoch
+  and it ranks the hidden album first less often, yet it validates higher. A model that fits training less and
+  predicts the future better has learned a more transferable way to summarise a fan, which is what two small layers
+  (0.1 M parameters) over the purchases can change and 70 M of table rows cannot.
+- **Width did the opposite: it fits and does not transfer.** At 256 dimensions the training loss falls to 4.57 and
+  the hidden album is first in 47% of rows, but validation ends below the reference. The split tells why: own-band
+  recall +1.45, new-band -0.61. With four times the room per album the model memorises which fans hold which albums
+  (every dimension in use: effective rank 254 of 256) and leans on the most literal signal, the band. It was ahead
+  for the first three epochs (4.3 at epoch 1 against 2.2), so a wide model looks best exactly when it is read too
+  early. This is the opposite of the published result for factorisation models (review T1), and the likely reason is
+  that those are trained with a tuned penalty on the vectors' size and this run had none (weight decay 0): width
+  without a regulariser buys memory. Width is not ruled out with one; it is ruled out as a free gain.
+- **Parameters are not the constraint; the summary of the fan is.** Three arms added parameters to the tables
+  (`wide` 4x, `untied` 2x, `gate` a weight per album and part) and none helped. The one arm that changed how a fan's
+  purchases are combined did. For the next ideas this says: look at the fan side and at what each purchase is
+  allowed to say, before the item side.
+- **Untied tables halve the lesson per table.** Each album now learns two vectors from the same carts; training loss
+  ends higher (6.48), the start is slower, the end a tie. The thing it can express and the tied model cannot ("holds
+  A, goes on to buy B") either matters little here or needs more data per album than a 5-buyer album has.
+- **The weighted parts (`gate`) moved weight off the album's own id for popular albums**: the link between an
+  album's vector length and its popularity turned negative (-0.08 against +0.10), and own-band recall fell 0.7. A
+  small loss, so the plain sum stays; the missing-id work will need another base than this.
+- **A hidden layer on the finished fan vector barely matters** (recall a tie, adds +0.2). The same kind of layer
+  inside the transformer acts on each purchase *before* the average, and that position may be the whole
+  difference: after the average, the layer sees one blended vector and can only reshape the blend; before it, it can
+  change what each purchase contributes, including by its age. E6b tests exactly that.
+- **How to read "still climbing" under this schedule:** every arm flattens over the last epochs because the learning
+  rate goes to zero there (update sizes reach 0.000 by epoch 18), so a flat tail shows the schedule ending, not the
+  model being done. The honest test of "would more training help" is a longer schedule, which gave the reference
+  +0.05 from 20 to 40 epochs (E1c).
+- **Layers trained without trouble at a tenth of the tables' rate:** gradient norms of the two layers stayed between
+  0.4 and 0.7 all run, no spikes, and the temperature followed the reference's path (0.047 at the end).

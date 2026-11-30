@@ -18,11 +18,13 @@ AGE_BUCKETS = 27                  # data.py's
 class Towers(nn.Module):
     def __init__(self, cat: dict, sizes: dict, dim: int = 64, depth: int = 0, heads: int = 4, k: int = 1,
                  parts: tuple = ("id", "band", "label", "genre"), temperature: float = 0.07,
-                 untied: bool = False, fan_mlp: int = 0, item_mix: str = "sum"):
+                 untied: bool = False, fan_mlp: int = 0, item_mix: str = "sum", tok_mlp: int = 0):
         """`cat`: per catalogue row, the index of each part (row 0 is padding and every part of it is 0).
         The topology options (03-topology-review.md), each off by default:
           `untied`    a second set of tables for an album as something a fan holds, apart from the album as something scored;
           `fan_mlp`   a hidden layer of this width (GELU) on the fan vector, as a residual that starts at zero;
+          `tok_mlp`   the same hidden layer on each purchase before the average, with no purchase seeing another (E6b: is it
+                      the transformer's attention that helps, or its layer on each purchase);
           `item_mix`  "gate": the album's parts weighted per album (a softmax, starting at the plain sum) instead of summed."""
         super().__init__()
         self.parts, self.k, self.depth, self.item_mix = tuple(parts), k, depth, item_mix
@@ -40,8 +42,11 @@ class Towers(nn.Module):
         if self.gate is not None:
             nn.init.zeros_(self.gate.weight)
         self.mlp = nn.Sequential(nn.LayerNorm(dim), nn.Linear(dim, fan_mlp), nn.GELU(), nn.Linear(fan_mlp, dim)) if fan_mlp else None
-        if self.mlp is not None:
-            nn.init.zeros_(self.mlp[-1].weight); nn.init.zeros_(self.mlp[-1].bias)
+        hidden = lambda width: nn.Sequential(nn.LayerNorm(dim), nn.Linear(dim, width), nn.GELU(), nn.Linear(width, dim))
+        self.tok = hidden(tok_mlp) if tok_mlp else None
+        for layer in (self.mlp, self.tok):
+            if layer is not None:
+                nn.init.zeros_(layer[-1].weight); nn.init.zeros_(layer[-1].bias)
         self.encoder = nn.TransformerEncoder(nn.TransformerEncoderLayer(dim, heads, 4 * dim, dropout=0.0, batch_first=True, norm_first=True), depth,
                                              enable_nested_tensor=False) if depth else None
         if k > 1:
@@ -63,6 +68,8 @@ class Towers(nn.Module):
         """[B, L] context rows (0 pads) and their age buckets -> [B, K, dim]."""
         mask = ctx > 0
         x = self.items(ctx, held=True) + self.age(age)        # a padded position is masked out of every pooling below
+        if self.tok is not None:
+            x = x + self.tok(x)
         if self.encoder is not None:
             x = self.encoder(x, src_key_padding_mask=~mask)
         if self.k == 1:
@@ -96,6 +103,8 @@ class Towers(nn.Module):
             g["gate"] = [self.gate.weight]
         if self.mlp is not None:
             g["mlp"] = list(self.mlp.parameters())
+        if self.tok is not None:
+            g["tok"] = list(self.tok.parameters())
         if self.encoder is not None:
             for i, layer in enumerate(self.encoder.layers):
                 g[f"layer_{i}"] = list(layer.parameters())
@@ -106,7 +115,7 @@ class Towers(nn.Module):
 
     def dense(self) -> list:
         """The layers, as opposed to the tables: they take a lower learning rate (03-topology-review.md, T10)."""
-        ps = list(self.mlp.parameters()) if self.mlp is not None else []
+        ps = [p for layer in (self.mlp, self.tok) if layer is not None for p in layer.parameters()]
         if self.encoder is not None:
             ps += list(self.encoder.parameters())
         if self.k > 1:

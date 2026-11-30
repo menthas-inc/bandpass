@@ -1,0 +1,13 @@
+{
+  "name": "e6b",
+  "release": "v14",
+  "cutoffs": ["2026-08-15", "2026-09-15", "2026-10-15"],
+  "seeds": [0],
+  "reference": "e6/attn",
+  "base": {"epochs": 20, "warmup": 300, "lr": 0.01, "patience": 100000, "correction": 0.5},
+  "arms": {
+    "purchase": {"tok_mlp": 256},
+    "attn1": {"depth": 1, "heads": 4},
+    "attn4": {"depth": 4, "heads": 4}
+  }
+}
