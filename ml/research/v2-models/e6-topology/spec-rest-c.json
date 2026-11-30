@@ -1,0 +1,24 @@
+{
+  "name": "e6",
+  "release": "v14",
+  "reference": "e2a/half",
+  "base": {
+    "epochs": 20,
+    "warmup": 300,
+    "lr": 0.01,
+    "patience": 100000,
+    "correction": 0.5
+  },
+  "cutoffs": [
+    "2026-10-15"
+  ],
+  "seeds": [
+    1,
+    2
+  ],
+  "arms": {
+    "wide": {
+      "dim": 256
+    }
+  }
+}
