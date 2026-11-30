@@ -15,7 +15,7 @@ it at any time. Each line: what, why now, rough cost. Done lines move to `LOG.md
 ## Decided (2026-11-27)
 
 - **Spent so far** (read from `modal billing summary`, 2026-11-28 00:55): $20.27 metered this month, about $18.70 of
-  it round 2's: the harness $3.20, E0 $3.90, E1 $2.47, E1b $7.56, E1c $4.01, E2a $5.25, E2a2 $6.72, E2c and the start of E6 about $18: $52.03 metered by 2026-11-30, $18.91 of it billed past the plan's $30 credit. The rest of E6 $13.94: $65.97 metered after it (2026-11-30), $32.85 billed. The runs stopped there. The plan's monthly credit is $30.
+  it round 2's: the harness $3.20, E0 $3.90, E1 $2.47, E1b $7.56, E1c $4.01, E2a $5.25, E2a2 $6.72, E2c and the start of E6 about $18: $52.03 metered by 2026-11-30, $18.91 of it billed past the plan's $30 credit. The rest of E6 $13.94: $65.97 metered after it (2026-11-30), $32.85 billed. E6b $4.44: $70.41 metered, $37.29 billed. The runs stopped there. The plan's monthly credit is $30.
 - **D1** $100 a month on Modal was the choice, GPU allowed; every entry states its cost. The Starter plan allowed
   $42.50 at most, and the limit is set there (2026-11-27, read back from Modal's page: "$1.21 / $42.50"). The page
   also says: "Next payment at $10 in charges, your limit auto-raises after." $30 of it is the plan's monthly credit.
@@ -42,12 +42,12 @@ it at any time. Each line: what, why now, rough cost. Done lines move to `LOG.md
 
 ## Next
 
-1. **E6b, inside the transformer** (running 2026-11-30, `e6b-attention/spec.json`, 9 runs, one seed a cutoff): a
-   layer on each purchase with no attention, one layer, four layers, each against `e6/attn`. Then: the winner at
-   three seeds if it is not `attn` itself, and it becomes the reference for everything below. E6 is done: the
-   transformer over the purchases is the lead (+0.90 recall@300, W14); width, untied tables, weighted parts and a
-   layer on the fan vector are not (N14).
-2. **E2b**: the number of random negatives (E2c found no kind that beats them), at correction 0.5, against `e2a/half`.
+1. **E2b, the number of random negatives** (running 2026-11-30, `e2b-count/spec.json`, 9 runs, one seed a cutoff):
+   none, 1,024 or 16,384 a step beside the batch's own, against `e6/attn` (4,096). E6b is done: the transformer's
+   gain is its attention; one layer is most of it, four a little more (W14). **Reference from here on: `e6/attn`**
+   (two layers, correction 0.5, 20 epochs).
+2. **The final's candidates, when the inputs and labels are settled:** four layers against two, at three seeds and
+   40 epochs, with the layers' learning rate (a tenth of the tables' so far, never tuned) as the one other knob.
 3. **The ceiling** (no GPU): of the next 30 days' purchases, how many are albums with an id at the cutoff, how many
    thin (1 to 4 buyers), how many first sold after the cutoff; and of each, how many today's sources already hold.
 4. **The ranker check**: the current model as a fourth source and as features in a copy of the night's training

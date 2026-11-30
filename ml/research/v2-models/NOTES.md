@@ -277,3 +277,41 @@ Recall@300 on the runs' own validation, averaged over each arm's nine runs, by e
   +0.05 from 20 to 40 epochs (E1c).
 - **Layers trained without trouble at a tenth of the tables' rate:** gradient norms of the two layers stayed between
   0.4 and 0.7 all run, no spikes, and the temperature followed the reference's path (0.047 at the end).
+
+## E6b, inside the transformer (no attention; one layer; four; one seed at three cutoffs)
+
+Recall@300 on the runs' own validation (seed 0), by epoch, with the plain mean and E6's two layers beside them:
+
+| Epoch | mean | `purchase` | 1 layer | 2 layers | 4 layers |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 2.2 | 2.1 | 1.6 | 1.4 | 1.3 |
+| 3 | 7.0 | 7.2 | 7.2 | 7.0 | 6.8 |
+| 5 | 8.0 | 8.2 | 8.8 | 8.7 | 8.6 |
+| 10 | 9.1 | 9.6 | 10.1 | 10.2 | 10.4 |
+| 15 | 9.9 | 10.1 | 10.8 | 10.9 | 11.2 |
+| 20 | 10.3 | 10.3 | 11.0 | 11.1 | 11.4 |
+| Training loss at 20 | 6.11 | 5.89 | 6.01 | 6.22 | 6.47 |
+| Hidden album first, training | 30% | 33% | 31% | 28% | 25% |
+| Minutes a run | 17 | 19 | 25 | 34 | 51 |
+
+- **What helps is purchases reading each other.** The `purchase` arm gives every purchase the same kind of layer the
+  transformer has (256 wide, GELU, with the purchase's age in its input) but no attention, and it ends exactly where
+  the plain mean does. So it is not the activation, not the extra layer, and not age acting on a purchase. With
+  attention, what an album says about a fan depends on what else that fan holds: one techno record means something
+  different in a jazz collection than in a techno one, and the mean cannot express that at any width.
+- **Fitting training and predicting the future came apart again.** `purchase` fits best of all (loss 5.89, first in
+  33% of rows) and predicts no better than the mean; four layers fit worst (6.47, 25%) and predict best. In this task
+  the training loss does not rank models. Read validation, and read training loss only for *whether* a model learns.
+- **Depth: most of it in the first layer, the rest slow and steady.** Zero, one, two, four layers: 10.3, 11.0, 11.1,
+  11.4 here (officially 10.33, 11.08, 11.23, 11.48). The deeper towers start slower (epoch 1 to 3) and are ahead
+  from epoch 10; their gain is on bands the fan has not bought from.
+- **The deeper towers look under-trained, not saturated.** Their training loss is the highest, their layers train at
+  a tenth of the tables' rate (a guess from the literature, never tuned here), and 20 epochs was sized for the
+  plain mean. A longer schedule or a higher layer rate may give them more; that is one run at the final step, not
+  a search.
+- **Gradients reach every layer:** in the four-layer tower the layers' gradient norms are 0.57, 0.34, 0.26, 0.29
+  from the first to the last, steady all run. Nothing vanishes at this depth.
+- **The albums' vectors use fewer directions as the fan tower deepens** (effective rank 63.8, 62.3, 61.1, 59.6 of
+  64). My guess: the more the tower can do with the vectors, the less the vectors have to spread to do it alone.
+  Not a problem at these values; it would be one if it kept falling.
+

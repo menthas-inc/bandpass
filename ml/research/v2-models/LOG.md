@@ -2,6 +2,18 @@
 
 Newest first. The entry format and the rules are in `../README.md`.
 
+## 2026-11-30 · e2b-count · how many random negatives, and in what share with the batch's own
+Bar: E6's `attn` (two transformer layers; each step's negatives are the batch's 1,024 other hidden albums plus 4,096
+drawn uniformly from the albums with an id, so 80% uniform; correction 0.5: recall@300 11.23, adds@300 +2.64, seed sd
+0.05 and 0.06). Three arms, each changing only the uniform draw: `u0` (none: the batch alone, 0% uniform), `u1024`
+(50%), `u16384` (94%). The correction follows the draw (it is computed from how often an album is expected among a
+step's negatives). Each minus `e6/attn`, fans paired; one seed at each of three cutoffs against the reference's three
+(a screen, as E6b: inside ±0.3 on recall@300 is a tie; a winner is rerun at three seeds). Recall first; adds@300 and
+recall by the target's number of buyers beside it. Expected: `u0` loses, most on thin albums (an album is then a
+negative only as often as it is bought, so most are never pushed away from anyone); `u1024` a small loss; `u16384` a
+tie or a small gain, slower a step. E2c found no chosen kind that beats random (N13), so the count is judged on
+random ones (the person, 2026-11-28: run it to get a sense of the share).
+
 ## 2026-11-30 · e6b-attention · what in the transformer carries E6's gain, and how deep
 Bar: E6's `attn` (two transformer layers over the fan's purchases, 4 heads, the mean after them: recall@300 11.23,
 adds@300 +2.64, seed sd 0.05 and 0.06). Three arms, each one change from it, all else as E6: `purchase` (no attention:
@@ -13,6 +25,29 @@ default). Recall first. Decides: if `purchase` ties `attn`, the gain is age-and-
 dropped (simpler, twice as fast); if `attn1` ties, later arms run on one layer; if `attn4` leads by more than 0.3,
 depth goes on. Expected: `purchase` recovers part of the gain, not all; `attn1` most of it; `attn4` no more than
 `attn` (the curves flattened, and histories are sets, not long sequences).
+Ran: b9e02ec · `uvx modal run --detach A::experiment --spec e6b-attention/spec.json`, then `A::experiment_board` · T4,
+four at a time, 9 runs, all finished; a run took 19 min (`purchase`), 25 (`attn1`), 51 (`attn4`), against 34 for two
+layers; $4.44 (Modal's metered cost 65.97 to 70.41).
+Result (`e6b-attention/summary-e6b.json`; each arm's one seed minus `e6/attn`'s three, fans paired):
+| Arm | Recall@300 | Recall@300, new band | Recall@300, own band | Adds@300 | Level: recall@300, adds@300 |
+| --- | --- | --- | --- | --- | --- |
+| `purchase` (no attention) | **-0.88 [-1.18, -0.57]** | -0.85 [-1.18, -0.51] | -0.31 [-0.97, +0.30] | -0.48 [-0.70, -0.24] | 10.35, +2.16 |
+| `attn1` | -0.16 [-0.42, +0.10] | -0.27 [-0.54, +0.02] | +0.14 [-0.33, +0.65] | -0.08 [-0.30, +0.13] | 11.08, +2.56 |
+| `attn4` | +0.25 [-0.04, +0.52] | **+0.47 [+0.18, +0.79]** | -0.13 [-0.63, +0.32] | +0.24 [+0.03, +0.46] | 11.48, +2.88 |
+
+Reading: **the gain is the attention.** A layer on each purchase with its age, and no purchase seeing another, ends
+where the plain mean did (10.35 against 10.33) although it fits training better: E6's other explanation (age changing
+how much a purchase counts) is ruled out. By the screen's rule `attn1` is a tie with two layers and `attn4` is not a
+lead (inside ±0.3 on recall@300). Read together the ladder is monotone, though: 0, 1, 2, 4 layers give 10.33, 11.08,
+11.23, 11.48; the first layer is three quarters of it, and what depth adds after that is on new-band targets (four
+layers +0.47 there, interval above zero). The deeper the tower, the *less* it fits training (loss at the end 6.11,
+6.01, 6.22, 6.47; hidden album first in 30%, 31%, 28%, 25% of rows): nothing here is overfitting, and the deeper
+towers may be under-trained at 20 epochs and a layer learning rate that was never tuned.
+Next: the rule said later arms run on one layer; they stay on two instead, because two has its three-seed reference
+(`e6/attn`) and one would need six more runs to get one, for 9 minutes saved a run. Four layers is not searched
+further now: it goes to the final as a candidate, at three seeds and 40 epochs, with the layers' learning rate.
+Then E2b on `e6/attn`.
+Findings: W14 extended (it is attention; the depth ladder).
 
 ## 2026-11-28 · e6-topology · is the network itself the bottleneck: five single changes
 Bar: E2a's `half` (today's network: an album a plain sum of four table rows, a fan the average, 64 dimensions; the
