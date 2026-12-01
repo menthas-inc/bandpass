@@ -25,6 +25,7 @@ DEFAULTS = dict(
     dim=64, depth=0, heads=4, k=1, parts=("id", "band", "label", "genre"), temperature=0.07,
     untied=False, fan_mlp=0, item_mix="sum", tok_mlp=0,               # the topology options (model.Towers; 03-topology-review.md)
     id_drop=0.0,                                                      # the chance an album's own id is hidden in training (model.Towers)
+    pool="id",                                                        # the albums a list, a positive and a negative are drawn from: those with an "id" of their own, or "all" sold before the cutoff (E5)
     lr_dense=None,                                                    # the layers' learning rate; a tenth of the tables' when not given
     hide="random", context="all", truncate=0.0, max_len=256,          # the label and the input (E1, E4)
     batch=1024, uniform=4096, correction=1.0,                         # in-batch negatives, uniform ones a step, the popularity correction's strength (E2)
@@ -47,7 +48,7 @@ class Examples(Dataset):
         rng = np.random.default_rng(i if self.fixed else int(torch.randint(0, 2**31 - 1, (1,))))
         c = self.cfg
         return D.example(self.fans, i, rng, hide="newest" if self.fixed else c["hide"], context=c["context"], max_len=c["max_len"], truncate=0.0 if self.fixed else c["truncate"],
-                         hard=self.hard, hard_kind=c["hard"], hard_n=c["hard_n"])
+                         hard=self.hard, hard_kind=c["hard"], hard_n=c["hard_n"], pool=c["pool"])
 
 
 class Serving(Dataset):
@@ -68,13 +69,13 @@ class CG(L.LightningModule):
         self.cfg, self.cat, self.val = cfg, cat, val
         self.m = M.Towers(cat.tensors(), cat.sizes, dim=cfg["dim"], depth=cfg["depth"], heads=cfg["heads"], k=cfg["k"], parts=tuple(cfg["parts"]), temperature=cfg["temperature"],
                           untied=cfg["untied"], fan_mlp=cfg["fan_mlp"], item_mix=cfg["item_mix"], tok_mlp=cfg["tok_mlp"], id_drop=cfg["id_drop"])
-        ids = torch.as_tensor(cat.ids)
-        p = torch.as_tensor(cat.count[cat.ids], dtype=torch.float); p = p / p.sum()
+        ids = torch.as_tensor(cat.ids if cfg["pool"] == "id" else np.arange(1, len(cat.count)))
+        p = torch.as_tensor(cat.count[ids], dtype=torch.float); p = p / p.sum()
         # How often a row is expected among a step's negatives: once a batch row whose positive it is, plus its share of the uniform draw.
         # `correction`: 1 is the full correction, 0 none (popular albums are then pushed down for being drawn often).
         logq = torch.full((len(cat.count),), float("nan")); logq[ids] = cfg["correction"] * torch.log(cfg["batch"] * p + cfg["uniform"] / len(ids))
         at = torch.full((len(cat.count),), -1, dtype=torch.long); at[ids] = torch.arange(len(ids))
-        for k, v in (("ids", ids), ("logq", logq), ("at", at), ("logpop", torch.log(torch.as_tensor(cat.count[cat.ids], dtype=torch.float)))):
+        for k, v in (("ids", ids), ("logq", logq), ("at", at), ("logpop", torch.log(torch.as_tensor(cat.count[ids], dtype=torch.float)))):
             self.register_buffer(k, v, persistent=False)
         self._seen, self._snap = [], None
 
@@ -200,9 +201,10 @@ class CG(L.LightningModule):
         self.log_dict({k: float(v) for k, v in out.items()})
 
 
-def fit(cfg: dict, cat: D.Catalog, train: D.Fans, val: dict, run_dir: str, card: dict | None = None, accelerator: str = "auto") -> dict:
+def fit(cfg: dict, cat: D.Catalog, train: D.Fans, val: dict, run_dir: str, card: dict | None = None, accelerator: str = "auto", weights: str | None = None) -> dict:
     """Trains one configuration into `run_dir` and returns its card. `val` as CG's; with {"overfit": True} the run trains
-    and scores on the same fixed examples and stops only at `epochs`."""
+    and scores on the same fixed examples and stops only at `epochs`. `weights`: a finished run's checkpoint, scored as this
+    configuration lists it (its `pool`), with no training: the card says so and its steps are 0."""
     cfg = {**DEFAULTS, **cfg}
     L.seed_everything(cfg["seed"], workers=True)
     over = bool(val.get("overfit"))
@@ -223,15 +225,20 @@ def fit(cfg: dict, cat: D.Catalog, train: D.Fans, val: dict, run_dir: str, card:
         callbacks=[*stop, ModelCheckpoint(os.path.join(run_dir, "ckpt"), monitor=MONITOR, mode="max", save_last=True), LearningRateMonitor("step")],
         enable_progress_bar=False, deterministic=False,
     )
-    trainer.fit(model, tr, va)
+    if weights:
+        model.load_state_dict(torch.load(weights, map_location="cpu", weights_only=False)["state_dict"])
+    else:
+        trainer.fit(model, tr, va)
     best = trainer.checkpoint_callback.best_model_score
     out = {**(card or {}), "config": {k: (list(v) if isinstance(v, tuple) else v) for k, v in cfg.items()}, "cutoff": str(np.datetime64(int(cat.T), "ms"))[:10],
            "sizes": cat.sizes, "train_fans": len(train), "parameters": sum(p.numel() for p in model.parameters()),
            "device": torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu", "minutes": round((time.time() - t0) / 60, 2),
            "steps": trainer.global_step, "epochs_run": trainer.current_epoch, "stopped_early": bool(stop and stop[0].stopped_epoch),
            "best": {MONITOR: None if best is None else round(float(best), 4)}, "last": {k: round(float(v), 4) for k, v in trainer.callback_metrics.items()}}
+    if weights:
+        out["weights"] = weights
     if not over:                                              # the best checkpoint's lists, kept for the leaderboard and for unions later
-        model.load_state_dict(torch.load(trainer.checkpoint_callback.best_model_path, map_location=model.device, weights_only=False)["state_dict"])
+        if not weights: model.load_state_dict(torch.load(trainer.checkpoint_callback.best_model_path, map_location=model.device, weights_only=False)["state_dict"])
         L.Trainer(accelerator=accelerator, devices=1, logger=False, enable_progress_bar=False, enable_checkpointing=False).validate(model, va, verbose=False)
         import pickle
         with open(os.path.join(run_dir, "ranked.pkl"), "wb") as f:

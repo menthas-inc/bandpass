@@ -55,6 +55,8 @@ def test_recall_and_strata():
     assert B.per_fan(cs, r < 2).to_dict() == {1: 0.5, 2: 0.0}
     assert B.per_fan(cs, r < 3, "own_band").to_dict() == {1: 1.0}             # fan 2 has no own-band target: left out
     assert B.per_fan(cs, r < 3, "new_band").to_dict() == {1: 1.0, 2: 0.0}
+    assert B.per_fan(cs, r < 2, "buyers_0_4").to_dict() == {1: 0.5, 2: 0.0}      # 12 has no buyer as of T and is not in the top two
+    assert B.per_fan(cs, r < 2, "buyers_1_4").to_dict() == {1: 1.0, 2: 0.0}      # the thin albums alone: bought before T, by under five
     out = B.row("m", [(cs, {1: [20, 99, 12], 2: [99]})])
     assert out["metrics"]["all"]["recall@100"][0] == 50.0 and out["fans"] == 2 and out["targets"] == 3
 

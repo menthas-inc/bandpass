@@ -1,0 +1,11 @@
+{
+  "name": "e5b",
+  "release": "v14",
+  "cutoffs": ["2026-08-15", "2026-09-15", "2026-10-15"],
+  "seeds": [0],
+  "reference": "e2b/u16384",
+  "base": {"pool": "all"},
+  "arms": {
+    "ref-all": {"weights_of": "e2b/u16384"}
+  }
+}

@@ -100,7 +100,8 @@ STRATA = {
     "old": lambda t: ~t.young.to_numpy(), "young": lambda t: t.young.to_numpy(),
     "old_new_band": lambda t: ~t.young.to_numpy() & t.new_band.to_numpy(),       # where a candidate model has to earn its place
     "single": lambda t: t.single.to_numpy(), "on_album": lambda t: ~t.single.to_numpy(),
-    "buyers_0_4": lambda t: t.buyers.to_numpy() < 5, "buyers_5_49": lambda t: (t.buyers.to_numpy() >= 5) & (t.buyers.to_numpy() < 50),
+    "buyers_0_4": lambda t: t.buyers.to_numpy() < 5, "buyers_1_4": lambda t: (t.buyers.to_numpy() >= 1) & (t.buyers.to_numpy() < 5),   # thin: in the catalogue, no id of its own
+    "buyers_5_49": lambda t: (t.buyers.to_numpy() >= 5) & (t.buyers.to_numpy() < 50),
     "buyers_50+": lambda t: t.buyers.to_numpy() >= 50,
     "hist_1_19": lambda t: t.hist_len.to_numpy() < 20, "hist_20_99": lambda t: (t.hist_len.to_numpy() >= 20) & (t.hist_len.to_numpy() < 100),
     "hist_100+": lambda t: t.hist_len.to_numpy() >= 100,

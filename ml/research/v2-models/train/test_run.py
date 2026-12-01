@@ -132,6 +132,51 @@ def test_forward_run_scores_on_the_benchmark_and_stops_early():
         assert all(not own[f] & set(r.tolist()) for f, r in ranked.items())             # nothing a fan holds is in their list
 
 
+def thin_world():
+    """`world` with two albums of two buyers each before T (no id of their own), each bought by a validation fan after T."""
+    rows = [(2, 900, 0, -20), (4, 900, 0, -19), (1, 901, 10, -20), (3, 901, 10, -19), (6, 900, 0, 1), (9, 901, 10, 1)]
+    more = pd.DataFrame([{"fan_id": f, "album": a, "band_id": float(b), "label_id": np.nan, "t": T + d * DAY} for f, a, b, d in rows])
+    return pd.concat([world(), more]).sort_values("t")
+
+
+def test_pool_all_draws_hides_and_lists_albums_with_no_id():
+    import torch
+    C = thin_world(); cat = D.Catalog(C, T); thin = cat.rows([900, 901])
+    assert (cat.id_of[thin] == 0).all() and cat.sizes["id"] == 30
+    cfg = {**R.DEFAULTS, "batch": 16, "uniform": 8, "dim": 8}
+    ids, every = R.CG(cfg, cat, {"overfit": True}), R.CG({**cfg, "pool": "all"}, cat, {"overfit": True})
+    assert len(ids.ids) == 30 and not set(thin) & set(ids.ids.tolist())                 # as before: a list is drawn from albums with an id
+    assert len(every.ids) == 32 and set(thin) <= set(every.ids.tolist())                # every album sold before T
+    assert torch.isfinite(every.logq[thin]).all() and (every.at[thin] >= 0).all()       # a thin album has its expected draws and its place among the scores
+    p = torch.as_tensor(cat.count[1:], dtype=torch.float); p = p / p.sum()
+    assert torch.allclose(every.logq[1:], torch.log(16 * p + 8 / 32))                   # the correction counts every album in the pool
+    fans = D.Fans(C, cat, fans=[1, 2, 3, 4])
+    hidden = lambda c: {int(e["pos"]) for i in range(4) for e in (R.Examples(fans, c)[i] for _ in range(80)) if e is not None}
+    assert not set(thin) & hidden(cfg) and set(thin) <= hidden({**cfg, "pool": "all"})  # and can be the album that is hidden
+
+
+def test_a_finished_runs_weights_are_scored_under_another_pool():
+    import pickle
+    C = thin_world(); cat = D.Catalog(C, T)
+    val_fans = [f for f in range(1, 61) if f % 3 == 0]
+    cs = B.cases(C, T, val_fans)
+    train = D.Fans(C, cat, fans=[f for f in range(1, 61) if f % 3])
+    val = {"cases": cs, "fans": D.Fans(C, cat, fans=cs.fans), "base": {int(f): np.array([], int) for f in cs.fans},
+           "controls": {"none": {int(f): np.array([], int) for f in cs.fans}}}
+    cfg = {"epochs": 3, "batch": 16, "uniform": 8, "lr": 0.02, "warmup": 2, "dim": 8, "log_every": 2, "workers": 0, "val_every": 1.0}
+    with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as e:
+        first = R.fit(cfg, cat, train, val, d, accelerator="cpu")
+        a = pickle.load(open(os.path.join(d, "ranked.pkl"), "rb"))
+        assert not any({900, 901} & set(r.tolist()) for r in a.values()) and first["row"]["recall@300"][0] < 100.0   # the two thin targets cannot be listed
+        best = [f for f in glob.glob(os.path.join(d, "ckpt", "*.ckpt")) if not f.endswith("last.ckpt")][0]
+        card = R.fit({**cfg, "pool": "all"}, cat, train, val, e, accelerator="cpu", weights=best)
+        b = pickle.load(open(os.path.join(e, "ranked.pkl"), "rb"))
+        assert card["steps"] == 0 and card["weights"] == best and card["config"]["pool"] == "all" and json.load(open(os.path.join(e, "card.json"))) == card
+        assert 900 in b[6] and 901 in b[9] and card["row"]["recall@300"][0] == 100.0    # 32 albums: with the thin ones in the pool every target is listed
+        for f in a:                                                                      # the same weights: the albums with an id keep their order
+            assert [x for x in b[f].tolist() if x not in (900, 901)] == a[f].tolist(), f
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_"):

@@ -69,7 +69,8 @@ The person's order, 2026-12-01 (D13).
 1. **One regularised arm, with album ids hidden at random.** Nothing in the model is regularised (N14: `wide`
    memorised). Hiding an album's own id at random in training (DropoutNet) is a regulariser on the id tables and is
    what teaches band, label and genre to stand in for a thin album: one arm does both jobs.
-2. **Identity for albums with no id** (E5): band and label, and a fallback id from the band's scene path, together
+2. **Identity for albums with no id** (E5), begun 2026-12-01 with a measurement that trains nothing (`e5b-thin-pool/`:
+   finished runs' weights scored with thin albums in the pool; the harness has `pool` and `weights_of` for it): band and label, and a fallback id from the band's scene path, together
    (band and label alone if the scene path is hard); builds on the plain sum (`gate` lost, -0.29) and on 1. Thin
    albums have to be scored at validation for this to show: today a list is drawn from albums with an id only.
    The ceiling sizes it: thin albums are 6.7% of recall's weight (5.5% by bands the fan does not hold, found by no

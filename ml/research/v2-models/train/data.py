@@ -123,15 +123,17 @@ def age_bucket(days: np.ndarray) -> np.ndarray:
 
 
 def example(fans: Fans, i: int, rng: np.random.Generator, hide: str = "random", context: str = "all", max_len: int = 256,
-            truncate: float = 0.0, hard: "Hard | None" = None, hard_kind: str = "exposed", hard_n: int = 0):
+            truncate: float = 0.0, hard: "Hard | None" = None, hard_kind: str = "exposed", hard_n: int = 0, pool: str = "id"):
     """One training example from fan i, or None when the fan has nothing to hide.
 
-    A whole cart is hidden and one of its albums (with an id of its own) is the positive. `hide`: "random" cart or the
+    A whole cart is hidden and one of its albums (with an id of its own, or any album when `pool` is "all") is the positive. `hide`: "random" cart or the
     "newest". `context`: "all" other carts, or only the carts "before" the hidden one. The hidden cart's other albums are
     returned too, so they are never used as negatives. Ages are days from each context purchase to the hidden cart's
     start. `truncate`: the chance that the context is cut to a random number of its newest purchases, as a first page
     holds only a fan's newest (review I8)."""
     item, t, cart, has_id = fans.of(i)
+    if pool == "all":
+        has_id = np.ones_like(has_id)
     n_carts = int(cart[-1]) + 1 if len(cart) else 0
     ok = np.unique(cart[has_id])                              # carts holding something that can be a positive
     if context == "before":

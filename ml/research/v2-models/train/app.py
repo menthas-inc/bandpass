@@ -188,6 +188,7 @@ def bench_rows(rel: str) -> list:
 @app.function(image=image, volumes={VOL: vol}, gpu="T4", cpu=4, memory=(16_384, 65_536), timeout=6 * 3600, max_containers=4, retries=2)
 def train(job: dict) -> dict:
     """One run: job = {"name", "arm", "release", "cutoff", "seed", "commit", "config": {...}, "overfit": n fans or 0}.
+    A config with "weights_of": "experiment/arm" trains nothing: it scores that run's weights under its own config with this one's changes (E5: the `pool`).
     When it ends it leaves <name>/_done/<run>.json (its card) or <name>/_failed/<run>.txt (why): what a watch looks for."""
     paths()
     import pickle, shutil, traceback
@@ -202,8 +203,15 @@ def train(job: dict) -> dict:
         over = int(job.get("overfit") or 0)
         tr = p["train"].take(range(over)) if over else p["train"]
         val = {"overfit": True} if over else {"cases": p["cases"], "fans": p["val_fans"], "base": p["base"], "controls": p["controls"]}
-        card = R.fit({**job["config"], "name": job["name"], "seed": job["seed"]}, p["cat"], tr, val, run_dir,
-                     card={k: job[k] for k in ("name", "arm", "release", "commit")})
+        cfg, weights = dict(job["config"]), None
+        src = cfg.pop("weights_of", None)                     # "experiment/arm": that run's best weights at this cutoff and seed, scored as this configuration lists them; no training
+        if src:
+            import glob
+            d = f"{VOL}/runs/{src.split('/')[0]}/{src.split('/')[1]}-T{job['cutoff']}-s{job['seed']}"
+            cfg = {**{k: v for k, v in json.load(open(f"{d}/card.json"))["config"].items() if k not in ("name", "seed")}, **cfg}
+            weights = [f for f in glob.glob(f"{d}/ckpt/*.ckpt") if not f.endswith("last.ckpt")][0]
+        card = R.fit({**cfg, "name": job["name"], "seed": job["seed"]}, p["cat"], tr, val, run_dir,
+                     card={k: job[k] for k in ("name", "arm", "release", "commit")}, weights=weights)
         with open(f"{root}/_done/{run}.json", "w") as f: json.dump(card, f)
         if os.path.exists(f"{root}/_failed/{run}.txt"): os.remove(f"{root}/_failed/{run}.txt")   # an earlier attempt's reason, no longer true
         return card

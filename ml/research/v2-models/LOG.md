@@ -2,6 +2,23 @@
 
 Newest first. The entry format and the rules are in `../README.md`.
 
+## 2026-12-01 · e5b-thin-pool · the same weights, with thin albums allowed into the list
+Bar: `e2b/u16384` as it is scored today (lists drawn from albums with an id: recall@300 11.58 at three seeds, the
+niche row 7.31, 50+ buyers 21.28, thin albums 0 by construction). No training: a finished run's best weights are
+scored again with every album sold before the cutoff in the pool (`pool: "all"`, `weights_of`; new in the harness
+with this entry, with the thin stratum `buyers_1_4`), so a thin album is ranked by its band, label and genre alone.
+Three arms, seed 0 at three cutoffs: `ref-all` (the reference's weights, whose band, label and genre were never
+asked to stand alone; `e5b-thin-pool/spec.json`, now) and `drop15-all`, `drop40-all` (the id-hiding runs' weights,
+when they finish; `spec-drops.json`). Read: recall@300 on thin albums (1 to 4 buyers; 6.7% of recall's weight, so 10%
+found there is +0.67 overall), what the thin albums cost the rows with an id by taking places in the 300, and the
+total. Decides how identity is trained: if a hidden-id arm finds thin albums and its total is within 0.3 of its own
+score with the pool of ids, hiding alone gives a usable stand-in and identity builds on it (the scene fallback on
+top); if thin albums flood the list (total down more than 0.3) or are not found (under 3% on the thin row), the
+next arm trains with thin albums in the pool, as positives and negatives. Expected, with little to go on:
+`ref-all` finds a few thin albums by bands the fan holds (thin row 2 to 6) and loses more than that on the rows
+with an id, since every thin album of a band shares one vector and they enter the list together; hiding ids helps
+the thin row and does not fix the crowding. Minutes of a T4 per run, cents.
+
 ## 2026-12-01 · e6c-layers-lr · the transformer's learning rate, never tuned: three times higher and lower
 Bar: `e2b/u16384` (three seeds: recall@300 11.58, sd 0.06; the niche row 7.31; adds@300 +2.77), whose layers learn
 at 0.001, a tenth of the tables' 0.01, a rate set once (03-topology-review.md, T10) and never tested. Two arms, one
