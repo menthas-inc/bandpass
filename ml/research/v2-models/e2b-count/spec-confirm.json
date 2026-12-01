@@ -1,0 +1,11 @@
+{
+  "name": "e2b",
+  "release": "v14",
+  "cutoffs": ["2026-08-15", "2026-09-15", "2026-10-15"],
+  "seeds": [1, 2],
+  "reference": "e6/attn",
+  "base": {"epochs": 20, "warmup": 300, "lr": 0.01, "patience": 100000, "correction": 0.5, "depth": 2, "heads": 4},
+  "arms": {
+    "u16384": {"uniform": 16384}
+  }
+}

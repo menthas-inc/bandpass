@@ -10,6 +10,7 @@ A = ml/research/v2-models/train/app.py:
     uvx modal run A::overfit                        ten fans learned by heart on a GPU: every recorded signal read back
     uvx modal run --detach A::experiment --spec <file.json>    a spec's arms x cutoffs x seeds, left running, four at a time
     uvx modal run A::experiment_board --spec <file.json>       ... and, once done, their rows, the spread over seeds, each arm minus the spec's "reference"
+    uvx modal run A::ceiling_board                             recall taken apart by kind of target (bench.kinds) -> ceiling/summary-ceiling.json
     uvx modal run A::read --run <name>/<run> --tail 40         a run's card and the end of its metrics table
     uvx modal run A::runs                           the cards of the runs on the Volume
     uvx modal serve A                               TensorBoard over every run, at the URL it prints, while it is served
@@ -286,6 +287,30 @@ def baseline_points(rel: str, cutoffs: list) -> list:
              "adds@300": B.adds([(p["cases"], p["base"], l, p["controls"]) for p, l in zip(per, ls)])["each"]["walk_next"]} for k, ls in lists.items()]
 
 
+@app.function(image=image, volumes={VOL: vol}, cpu=4, memory=(32_768, 98_304), timeout=3600)
+def ceiling(rel: str, cutoffs: list, model: str = "e6/attn", seed: int = 0) -> dict:
+    """Recall taken apart by what it takes to reach a target (bench.kinds), for today's candidates, the walk's 300, one
+    run's 300 and the two together: where the points are, and which targets no list can hold."""
+    paths()
+    import pickle
+    import numpy as np
+    import bench as B
+    vol.reload()
+    C, _, _, _ = release(rel)
+    band_of = C.drop_duplicates("album").set_index("album").band_id
+    exp, arm = model.split("/")
+    cut = lambda l: {f: np.asarray(r)[:B.N_BASE] for f, r in l.items()}
+    parts = []
+    for day in cutoffs:
+        p = pickle.load(open(f"{VOL}/bench/{rel}/{day}.pkl", "rb")); cs = p["cases"]
+        mine = cut(pickle.load(open(f"{VOL}/runs/{exp}/{arm}-T{day}-s{seed}/ranked.pkl", "rb")))
+        sold = C.band_id[C.t < cs.T].dropna().unique()
+        lists = {"today": p["base"], "walk": cut(p["sources"]["walk"]), "model": mine, "today+model": B.union(p["base"], mine)}
+        parts.append((cs, {k: np.isfinite(B.ranks(cs, l)) for k, l in lists.items()}, B.kinds(cs.targets, np.isin(band_of.reindex(cs.targets.album).to_numpy(), sold))))
+    return {"release": rel, "cutoffs": cutoffs, "model": f"{model}, seed {seed}", "fans": int(sum(len(cs.fans) for cs, _, _ in parts)),
+            "targets": int(sum(len(cs.targets) for cs, _, _ in parts)), "kinds": B.reach(parts)}
+
+
 @app.function(image=image, volumes={VOL: vol}, timeout=600)
 def cards(name: str = "") -> list:
     import glob
@@ -437,6 +462,18 @@ def points(release: str = "", cutoffs: str = CUTOFFS):
     """The baselines as (adds@300, recall@300) points -> baseline-points.json beside the leaderboard."""
     out = baseline_points.remote(release or pinned(), cutoffs.split(","))
     (ROUND / "baseline-points.json").write_text(json.dumps(out, indent=1)); print(json.dumps(out))
+
+
+@app.local_entrypoint()
+def ceiling_board(release: str = "", cutoffs: str = CUTOFFS, model: str = "e6/attn"):
+    """Recall by kind of target -> ceiling/summary-ceiling.json, and the table."""
+    out = ceiling.remote(release or pinned(), cutoffs.split(","), model)
+    (ROUND / "ceiling").mkdir(exist_ok=True); (ROUND / "ceiling" / "summary-ceiling.json").write_text(json.dumps(out, indent=1))
+    lists = ("today", "walk", "model", "today+model")
+    print(f"{out['fans']} cases, {out['targets']} targets, {out['model']}. Share of recall's weight; then each list's points of recall (its recall inside the kind).")
+    for k, v in sorted(out["kinds"].items(), key=lambda kv: -kv[1]["share"]):
+        print(f"{k:44s} {v['share']:6.2f}  " + "  ".join(f"{l} {v[l]['points']:.2f} ({v[l]['within']:.1f})" for l in lists))
+    print(f"{'all':44s} {sum(v['share'] for v in out['kinds'].values()):6.2f}  " + "  ".join(f"{l} {sum(v[l]['points'] for v in out['kinds'].values()):.2f}" for l in lists))
 
 
 @app.local_entrypoint()

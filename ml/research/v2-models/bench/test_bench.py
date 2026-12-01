@@ -113,6 +113,28 @@ def test_versus_averages_seeds_then_pairs_fans():
     assert B.versus(a, b, k=1, base=[{1: [], 2: []}])[0] == 12.5                 # only an arm's top k join the candidates: fan 1's second album does not
 
 
+def test_reach_takes_recall_apart_by_kind():
+    rows = [(1, 10, 100, -100), (1, 12, 100, 1), (1, 20, 200, 5), (1, 30, 300, 6), (1, 31, 400, 7),   # fan 1 holds band 100; buys 12, 20, 30, 31
+            (2, 20, 200, -200), (2, 10, 100, 2),                                                      # fan 2 holds band 200; buys 10
+            (3, 20, 200, -9), (4, 20, 200, -9), (5, 20, 200, -9), (6, 20, 200, -9), (7, 30, 300, -9)] # album 20: five buyers before T; 30: one
+    C = pd.DataFrame([{"fan_id": f, "album": a, "band_id": float(b), "t": T + d * D} for f, a, b, d in rows])
+    cs = B.cases(C, T, [1, 2])
+    t = cs.targets.set_index(["fan", "album"])
+    known = np.array([a in (12, 30) for a in cs.targets.album])                  # band 100 and 300 sold before T; 31's band 400 did not
+    kind = pd.Series(B.kinds(cs.targets, known), index=t.index)
+    assert kind[(1, 20)] == "id, 5 to 49 buyers" and kind[(1, 30)] == "thin, another band" and kind[(2, 10)] == "thin, another band"
+    assert kind[(1, 12)] == "unseen, a band the fan holds" and kind[(1, 31)] == "unseen, band unseen too"
+    lists = {"a": {1: [20, 30], 2: [10]}, "b": {1: [20], 2: []}}
+    out = B.reach([(cs, {k: np.isfinite(B.ranks(cs, l)) for k, l in lists.items()}, kind.to_numpy())])
+    assert sum(v["share"] for v in out.values()) == 100.0 and out["thin, another band"]["share"] == 62.5      # fan 1: 1 of 4; fan 2: 1 of 1; over two fans
+    for l in lists:                                                              # a list's points over the kinds are its recall
+        assert round(sum(v[l]["points"] for v in out.values()), 2) == B.row(l, [(cs, lists[l])], ks=(None,))["metrics"]["all"]["recall@any"][0]
+    assert out["thin, another band"]["a"] == {"points": 62.5, "within": 100.0} and out["thin, another band"]["b"]["points"] == 0.0
+    assert out["id, 5 to 49 buyers"]["targets"] == 1 and out["unseen, band unseen too"]["a"]["within"] == 0.0
+    two = B.reach([(cs, {"a": np.ones(len(cs.targets), bool)}, kind.to_numpy())] * 2)                         # a second cutoff: the weights halve
+    assert two["thin, another band"]["share"] == 62.5 and two["thin, another band"]["targets"] == 4
+
+
 def test_halves_and_top():
     hs = [B.half(f) for f in range(2000)]
     assert 900 < hs.count("select") < 1100 and B.half(5) == B.half(5)

@@ -2,6 +2,46 @@
 
 Newest first. The entry format and the rules are in `../README.md`.
 
+## 2026-12-01 · ceiling · which of next month's purchases can any list reach
+Bar: none to beat; a count, with what I expect written first. Every target of the benchmark (5,396 fans, three
+cutoffs, v14) is put in one of seven kinds by what it takes to reach it as of the cutoff (`bench.kinds`): an album
+with its own id in the candidate model (50+ buyers; 5 to 49), a thin album (1 to 4 buyers: in the catalogue by its
+band, label and genre only; a band the fan holds, or another), an unseen album (no buyer before the cutoff, so in no
+list built from purchases; a band the fan holds, a band sold before, a band unseen too). For each kind: its share of
+recall's weight (a target weighs one over its fan's targets, so the shares sum to 100 and a list's points sum to its
+leaderboard recall), and the recall inside it of today's candidates, the walk's 300, `e6/attn`'s 300 (seed 0) and
+today's with the model's. Expected, from the strata the board already prints (0 on under five buyers, 7.7 on 5 to
+49, 20.3 on 50+, 11.2 on all): about a quarter of the weight is under five buyers, more of it unseen than thin;
+today's candidates hold some thin albums through the new-release source and no unseen one. Decides the order of
+what follows: if thin albums and unseen albums of known bands together are more than 15% of the weight, identity
+for albums with no id is worth more than anything tuned so far (the round has moved recall@300 by 2.3 points); what
+is unseen with its band unseen too is the crawl's question, not the model's.
+
+## 2026-12-01 · e2b-confirm · 16,384 random negatives at three seeds, and 65,536 once
+Bar: `e6/attn` (4,096 random negatives a step, three seeds: recall@300 11.23, adds@300 +2.64, seed sd 0.05 and 0.06).
+`u16384` at seeds 1 and 2 beside E2b's seed 0 (`e2b-count/spec-confirm.json`): three seeds against three, fans
+paired. It becomes the default and the reference if recall@300 is higher by more than 0.10 (twice the seed sd) with
+the interval above zero. Expected: it holds, near E2b's +0.34. Beside it one screen (`e2b2-more/spec.json`):
+`u65536`, one seed at three cutoffs, against `u16384`'s three seeds. Inside ±0.3 of `u16384` is a tie and 16,384
+stays (65,536 costs more time a run); outside it, it is rerun at three seeds. Expected: a gain of 0.2 to 0.35 if
+every four times more keeps paying a third of a point, so most likely inside the band; about an hour a run.
+
+## 2026-12-01 · direction-review · the direction against the literature, and the person's order
+The person asked for a critique of the direction (a search of the published work, each claim checked by three
+readers, then my own reading). What held: the forward split on the whole catalogue is the recommended design and
+rare in papers, so our measurements outweigh published priors; the model's lead over the walk is too large to be a
+baseline artefact; the correction's flat response is expected once random negatives outnumber the batch's. What was
+criticised: no end-to-end ranker check after ten experiments; the ceiling never measured (every arm scores 0 on
+targets under five buyers, by construction); depth is the weakest lever (+0.25 on one seed, inside the tie band);
+E6's `wide` does not test width (no regulariser anywhere in the model); the EASE and iALS bars are still soft;
+knobs tuned one at a time on different bases. Not covered by any checked claim: hard negatives, the number of
+negatives, several hidden carts a fan, the loss, dropout, cold-item embeddings.
+The person's order (2026-12-01): the ceiling; beside it E2b's confirmation and a 65,536 screen; one regularised
+arm with album ids hidden at random; identity for albums with no id; the final's candidates; then the diagram, the
+listen log and the depth sample; then the harness gaps. **No ranker check now** (the person: the ranker is to be
+iterated on heavily next, so a result on today's ranker might not hold). The tuned bars are parked, not in the order.
+Findings: none (a review, no measurement).
+
 ## 2026-11-30 · e2b-count · how many random negatives, and in what share with the batch's own
 Bar: E6's `attn` (two transformer layers; each step's negatives are the batch's 1,024 other hidden albums plus 4,096
 drawn uniformly from the albums with an id, so 80% uniform; correction 0.5: recall@300 11.23, adds@300 +2.64, seed sd

@@ -193,6 +193,33 @@ def adds(runs: list, k: int = N_BASE, stratum: str = "all") -> dict:
     base = boot([per_fan(cs, np.isfinite(ranks(cs, b)), stratum) for cs, b, _, _ in runs])
     return {"against": best, "adds": out[best], "each": out, "base": base}
 
+# ---------- the ceiling: recall taken apart by what it takes to reach a target ----------
+KINDS = ("id, 50+ buyers", "id, 5 to 49 buyers", "thin (1 to 4 buyers), a band the fan holds", "thin, another band",
+         "unseen, a band the fan holds", "unseen, a band sold before", "unseen, band unseen too")
+
+
+def kinds(t: pd.DataFrame, known_band: np.ndarray) -> np.ndarray:
+    """One of KINDS a target, as of the cutoff. An album with five buyers has an id of its own in the candidate model
+    (train/data.py MIN_BUYERS); a thin one is in the catalogue through its band, label and genre only; an unseen one had
+    no buyer before the cutoff, so no list built from purchases can hold it. `known_band`: the target's band had a sale
+    before the cutoff."""
+    b, own = t.buyers.to_numpy(), ~t.new_band.to_numpy()
+    return np.select([b >= 50, b >= 5, (b >= 1) & own, b >= 1, own, np.asarray(known_band, bool)], KINDS[:6], KINDS[6])
+
+
+def reach(parts: list) -> dict:
+    """{kind: {"targets", "share", <list>: {"points", "within"}}}. `parts`: [(Cases, {list: hit a target}, kind a target)]
+    a cutoff. A target weighs 1 / (its fan's targets) / (the fans, over the cutoffs): the shares sum to 100, and a list's
+    points sum over the kinds to its leaderboard recall (`row`'s mean). `within` is the list's recall inside the kind."""
+    n = sum(len(cs.fans) for cs, _, _ in parts)
+    rows = []
+    for cs, hits, kind in parts:
+        w = (1 / cs.targets.groupby("fan").album.transform("size") / n).to_numpy()
+        rows.append(pd.DataFrame({"kind": kind, "targets": 1, "share": w, **{k: w * np.asarray(h, float) for k, h in hits.items()}}))
+    g = pd.concat(rows).groupby("kind").sum()
+    return {k: {"targets": int(r.targets), "share": round(100 * r.share, 2),
+                **{l: {"points": round(100 * r[l], 2), "within": round(100 * r[l] / r.share, 2)} for l in parts[0][1]}} for k, r in g.iterrows()}
+
 
 # ---------- today's sources, as of the cutoff (borrows the nightly's graph) ----------
 def sources(g, cs: Cases, first: pd.Series, log=print) -> dict:
