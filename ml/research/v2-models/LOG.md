@@ -13,6 +13,30 @@ no cost to the 300, and what such a list finds is the next measurement. An arm s
 training with thin albums hurts the model itself, and they stay out of training as well. Expected, with little to
 go on: most of it comes back (11.2 to 11.6), the niche row with it, because thin albums of a band sit beside that
 band's little-bought albums and take their places first. Seconds of a T4 per run, cents.
+Ran: a1afda0 · `uvx modal run --detach A::experiment --spec e5d-apart/spec.json`, then `A::experiment_board` · T4,
+six runs of about ten seconds each, cents.
+Result (`e5d-apart/summary-e5d.json`; seed 0 at three cutoffs; each pair is one set of weights listed two ways):
+| Weights | Listed from | recall@300 | Against the reference | Thin, 1 to 4 buyers | 5 to 49 buyers | 50+ buyers | Own band | adds@300 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `e2b/u16384` (three seeds) | ids | 11.58 | | 0 | 7.31 | 21.28 | 17.59 | +2.77 |
+| `e5c/all` | every album | 10.76 | -0.83 [-1.11, -0.54] | 3.09 | 6.01 | 19.69 | 16.86 | +2.27 |
+| `all-ids` | ids | 10.73 | -0.85 [-1.12, -0.57] | 0 | 6.42 | 20.11 | 16.51 | +2.25 |
+| `e5c/all-drop15` | every album | 10.92 | -0.66 [-0.95, -0.38] | 2.98 | 5.70 | 20.26 | 17.55 | +2.37 |
+| `all-drop15-ids` | ids | 10.89 | -0.69 [-0.97, -0.42] | 0 | 6.03 | 20.63 | 17.15 | +2.37 |
+
+Reading: **nothing comes back: the loss is the model, not the places.** Taking thin albums out of the list moves the
+total by 0.03 in both arms. In the list they take places worth 0.3 to 0.4 on each of the two rows with an id and
+give the same back by being found (mostly by bands the fan holds: own-band recall is higher with them listed), a
+wash. What is left, 0.7 to 0.85, is a model that ranks albums with an id worse for having trained with thin albums
+in the pool. By the rule **thin albums stay out of training.** My expectation (11.2 to 11.6) was wrong. Why the
+model is worse is not measured. A guess: the 16,384 random negatives are drawn evenly from the pool, thin albums
+are most of it, so an album with an id meets far fewer negatives (1,024 a step scored 10.88 in E2b); against that,
+fewer negatives raised the niche row in E2b and here it fell. The share of the pool that is thin is not on the card.
+Next: identity as ordered has two findings against it (E5c, E5d). What is still open is a list of thin albums apart
+from the main one, from weights trained without them (E5b's setting: the reference's weights found 4.9% of thin
+albums while competing with every other album for the 300), and a better input for them (the scene path). The
+person's call, asked 2026-12-01.
+Findings: N16.
 
 ## 2026-12-01 · e5c-train-all · thin albums trained in the pool, as positives and negatives
 Bar: `e2b/u16384` (three seeds, pool of ids: recall@300 11.58, sd 0.06; thin albums 0; the niche row 7.31; 50+
@@ -47,7 +71,7 @@ label and genre are worth about 3 to 5% of thin albums however they are trained,
 different input, not a different pool. My expectation was wrong on all three counts: the thin row (3, not 4 to 8),
 the niche row (down 1.3, not up) and the total (-0.8, not -0.3 to +0.4). The curve (`all`, cutoff 2026-10-15): the
 training loss ends where the reference's does (6.55 against 6.60, not comparable, the negatives differ) and
-validation runs 0.5 to 0.9 under the reference from step 1,000 on and is still rising at the end (best at step
+validation runs 0.5 to 1.0 under the reference from step 1,000 on and is still rising at the end (best at step
 3,489 of 3,880; the reference's best is at 2,617), so 40 epochs would close some of it, not 0.8. Not known from
 this: whether the 1.0 is thin albums taking places in the 300 or a model that ranks albums with an id worse.
 Next: `e5d-apart` (above), which answers that for cents.
@@ -169,7 +193,18 @@ with a higher niche row wins: **`corr25` is rerun at seeds 1 and 2** (`spec-conf
 the two and the one that keeps some correction. It becomes the default and the reference if, at three seeds
 against three, its recall@300 interval includes zero or sits above it and its niche row is higher than the
 reference's by more than 0.2 (twice the reference's seed sd on that row, 0.10).
-Findings: none yet; one after the three seeds.
+Confirmation, 2026-12-01 (2c58d2c · `spec-confirm.json`, `corr25` at seeds 1 and 2 · T4, six runs of 38 to 39
+minutes; `summary-e2a3.json` now holds three seeds against the reference's three):
+| | recall@300 | Difference | Niche row, 5 to 49 buyers | 50+ buyers | Own band | adds@300 | adds diff |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `e2b/u16384` (0.5) | 11.58, sd 0.06 | | 7.31 (7.37, 7.19, 7.36) | 21.28 | 17.59 | +2.77 | |
+| `corr25` (0.25) | 11.60, sd 0.10 | +0.02 [-0.05, +0.09] | 7.60 (7.71, 7.42, 7.66) | 21.20 | 17.64 | +2.84 | +0.07 [+0.02, +0.12] |
+
+Both conditions of the rule hold: the recall@300 interval includes zero, and the niche row is 0.29 higher (more
+than 0.2; higher at each seed, by 0.34, 0.23, 0.30). **`e2a3/corr25` is the reference from here and 0.25 the
+correction's default.** The gain on the niche row is smaller at three seeds than seed 0 showed (0.29, not 0.40),
+the cost on the 50+ row smaller too (0.08, not 0.33). No paired interval was computed on the niche row.
+Findings: W16.
 
 ## 2026-12-01 · popularity-stance · the person on the flat 65,536 and on the lean to popular albums
 Decision, no run. On 65,536 adding nothing, the person: "this is probably a data size issue, our dataset is too

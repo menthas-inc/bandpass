@@ -49,7 +49,7 @@ As of 2026-12-01. Not shown: today's candidates as a set (15.30, any rank), whic
 <script>
 // One row an arm: id, idea, experiment (index into G), type, family (index into F), recall@300 (seeds averaged),
 // seeds, parameters in millions at the 2026-08-15 cutoff, minutes a run, was a reference, label drawn on the plot.
-const G = [['baselines', '11-27'], ['e0', '11-27'], ['e1', '11-27'], ['e1b', '11-27'], ['e1c', '11-27'], ['e2a', '11-28'], ['e2a2', '11-28'], ['e2c', '11-28'], ['e6', '11-30'], ['e6b', '11-30'], ['e2b', '12-01'], ['e2b2', '12-01'], ['e5a', '12-01'], ['e5b', '12-01'], ['e2a3', '12-01'], ['e6c', '12-01'], ['e5c', '12-01']];
+const G = [['baselines', '11-27'], ['e0', '11-27'], ['e1', '11-27'], ['e1b', '11-27'], ['e1c', '11-27'], ['e2a', '11-28'], ['e2a2', '11-28'], ['e2c', '11-28'], ['e6', '11-30'], ['e6b', '11-30'], ['e2b', '12-01'], ['e2b2', '12-01'], ['e5a', '12-01'], ['e5b', '12-01'], ['e2a3', '12-01'], ['e6c', '12-01'], ['e5c', '12-01'], ['e5d', '12-01']];
 const F = ['Baseline', 'Floor and training length', 'Label and context', 'Popularity correction', 'Negatives', 'Network', 'Album identity'];
 const ROWS = [
   ['pop30', 'Most bought in the last 30 days', 0, 'base', 0, 3.67, 1, 0, 0, 0, 'most bought'],
@@ -89,12 +89,14 @@ const ROWS = [
   ['e5b/ref-all', 'Thin albums let into the list, reference weights, no training', 13, 'attn', 6, 7.49, 1, 70.2, 0, 0],
   ['e5b/drop15-all', 'Thin albums let into the list, weights trained with 15% hidden', 13, 'attn', 6, 10.27, 1, 70.2, 0, 0],
   ['e5b/drop40-all', 'Thin albums let into the list, weights trained with 40% hidden', 13, 'attn', 6, 10.44, 1, 70.2, 0, 0],
-  ['e2a3/corr25', 'Popularity correction at a quarter, 16,384 negatives', 14, 'attn', 3, 11.53, 1, 70.2, 39, 0],
+  ['e2a3/corr25', 'Popularity correction at a quarter, 16,384 negatives', 14, 'attn', 3, 11.60, 3, 70.2, 39, 1, 'Correction 0.25'],
   ['e2a3/corr0', 'No popularity correction, 16,384 negatives', 14, 'attn', 3, 11.48, 1, 70.2, 37, 0],
   ['e6c/dense03', 'Layers learn three times slower', 15, 'attn', 5, 11.40, 1, 70.2, 37, 0],
   ['e6c/dense3', 'Layers learn three times faster', 15, 'attn', 5, 11.65, 1, 70.2, 37, 0],
   ['e5c/all', 'Thin albums trained in the pool and listed', 16, 'attn', 6, 10.76, 1, 70.2, 39, 0],
   ['e5c/all-drop15', 'Thin albums trained in the pool, 15% of ids hidden', 16, 'attn', 6, 10.92, 1, 70.2, 42, 0],
+  ['e5d/all-ids', 'Trained with thin albums, listed without them', 17, 'attn', 6, 10.73, 1, 70.2, 0, 0],
+  ['e5d/all-drop15-ids', 'Trained with thin albums and 15% hidden, listed without them', 17, 'attn', 6, 10.89, 1, 70.2, 0, 0],
 ];
 
 (function () {

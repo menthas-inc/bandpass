@@ -389,6 +389,24 @@ Recall@300 forward by epoch, seed 0, mean of three cutoffs:
 - **Not known:** how many of the 300 places thin albums took; whether the thin albums found are mostly by bands the
   fan holds (own-band recall fell least in the hidden-id arms, which suggests so).
 
+## E5c and E5d, thin albums trained in the pool (two arms; then the same weights listed without them)
+
+- **A model trained to rank thin albums ranks the others worse, and it is not about places.** With every album sold
+  before the cutoff in the pool the total falls 0.7 to 0.8. Listing from albums with an id again gives back 0.03.
+  In the list, thin albums take about as much as they find: a wash. The damage is in the weights.
+- **The curve says slower, not broken.** Validation runs 0.5 to 1.0 under the reference from step 1,000 and is still
+  rising at the last step (best at 3,489 of 3,880; the reference peaks at 2,617 and stays flat). The training loss
+  ends at the same value, which means little: the negatives are a different set. Twice the epochs would close
+  some of the gap; nothing suggests all of it.
+- **The parts are worth 3 to 5% of thin albums, three ways now** (untrained 4.9, hidden ids 4.2 and 3.8, trained in
+  the pool 3.1 and 3.0). Training them to rank made them find fewer. That is the ceiling of band, label and genre
+  as an identity; more needs a new input, not a new way to train these.
+- **Three expectations in a row were wrong here** (hiding ids helps niche albums; thin albums trained in the pool
+  come out near the reference; the loss is places). Each rested on an analogy to the count of negatives. The pool is
+  a different knob: it changes what the model is asked to rank, not only how many negatives it meets.
+- **Not known:** what share of the pool is thin (so how many of the 16,384 negatives still fall on albums with an
+  id), and whether more negatives with the wide pool would restore the rest.
+
 ## E2a3 and E6c, the correction at 16,384 negatives and the layers' rate (two screens, one seed at three cutoffs)
 
 - **The correction's effect is all there by 0.25.** Going from 0.5 to 0.25 lifts recall on 5-to-49-buyer albums by
@@ -403,6 +421,9 @@ Recall@300 forward by epoch, seed 0, mean of three cutoffs:
   larger to the end (0.94 and 0.83 against 0.68 and 0.54), a sign they are still moving when the schedule runs out.
   Higher: their weights grow by a quarter and gradients fall; validation is slower in the first epochs and level by
   the end. No instability at either. Tables at 0.01 and layers at 0.001 was a reasonable first guess.
+- **At three seeds the correction's trade is smaller and one-sided.** Seed 0 said +0.40 on the niche row for -0.33
+  on 50+; three seeds say +0.29 for -0.08, the total level (+0.02). One seed gets the direction of a buyer row
+  right and its size wrong by a third: a row's seed sd is about 0.1, larger than the total's.
 
 ## The ceiling (which of next month's purchases any list could hold; no training)
 
