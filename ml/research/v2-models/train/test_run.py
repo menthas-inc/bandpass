@@ -177,6 +177,25 @@ def test_a_finished_runs_weights_are_scored_under_another_pool():
             assert [x for x in b[f].tolist() if x not in (900, 901)] == a[f].tolist(), f
 
 
+def test_pool_thin_lists_only_the_albums_with_no_id():
+    import pickle
+    C = thin_world(); cat = D.Catalog(C, T); thin = set(cat.rows([900, 901]).tolist())
+    cfg = {**R.DEFAULTS, "batch": 16, "uniform": 8, "dim": 8}
+    assert set(R.CG({**cfg, "pool": "thin"}, cat, {"overfit": True}).ids.tolist()) == thin   # the pool is the albums without an id, and nothing else
+    val_fans = [f for f in range(1, 61) if f % 3 == 0]
+    cs = B.cases(C, T, val_fans)
+    train = D.Fans(C, cat, fans=[f for f in range(1, 61) if f % 3])
+    val = {"cases": cs, "fans": D.Fans(C, cat, fans=cs.fans), "base": {int(f): np.array([], int) for f in cs.fans},
+           "controls": {"none": {int(f): np.array([], int) for f in cs.fans}}}
+    fit = {"epochs": 2, "batch": 16, "uniform": 8, "lr": 0.02, "warmup": 2, "dim": 8, "log_every": 2, "workers": 0, "val_every": 1.0}
+    with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as e:
+        R.fit(fit, cat, train, val, d, accelerator="cpu")
+        best = [f for f in glob.glob(os.path.join(d, "ckpt", "*.ckpt")) if not f.endswith("last.ckpt")][0]
+        R.fit({**fit, "pool": "thin"}, cat, train, val, e, accelerator="cpu", weights=best)
+        b = pickle.load(open(os.path.join(e, "ranked.pkl"), "rb"))
+        assert all(set(r.tolist()) <= {900, 901} for r in b.values()) and 900 in b[6] and 901 in b[9]   # a list of thin albums alone finds both thin targets
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_"):

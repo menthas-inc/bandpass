@@ -25,7 +25,7 @@ DEFAULTS = dict(
     dim=64, depth=0, heads=4, k=1, parts=("id", "band", "label", "genre"), temperature=0.07,
     untied=False, fan_mlp=0, item_mix="sum", tok_mlp=0,               # the topology options (model.Towers; 03-topology-review.md)
     id_drop=0.0,                                                      # the chance an album's own id is hidden in training (model.Towers)
-    pool="id",                                                        # the albums a list, a positive and a negative are drawn from: those with an "id" of their own, or "all" sold before the cutoff (E5)
+    pool="id",                                                        # the albums a list, a positive and a negative are drawn from: those with an "id" of their own, "all" sold before the cutoff, or (scoring only) the "thin" ones with no id (E5)
     lr_dense=None,                                                    # the layers' learning rate; a tenth of the tables' when not given
     hide="random", context="all", truncate=0.0, max_len=256,          # the label and the input (E1, E4)
     batch=1024, uniform=4096, correction=1.0,                         # in-batch negatives, uniform ones a step, the popularity correction's strength (E2)
@@ -69,7 +69,8 @@ class CG(L.LightningModule):
         self.cfg, self.cat, self.val = cfg, cat, val
         self.m = M.Towers(cat.tensors(), cat.sizes, dim=cfg["dim"], depth=cfg["depth"], heads=cfg["heads"], k=cfg["k"], parts=tuple(cfg["parts"]), temperature=cfg["temperature"],
                           untied=cfg["untied"], fan_mlp=cfg["fan_mlp"], item_mix=cfg["item_mix"], tok_mlp=cfg["tok_mlp"], id_drop=cfg["id_drop"])
-        ids = torch.as_tensor(cat.ids if cfg["pool"] == "id" else np.arange(1, len(cat.count)))
+        every = np.arange(1, len(cat.count))                  # "thin": the albums with no id of their own, for scoring a list of them apart (never trained on: E5e)
+        ids = torch.as_tensor({"id": cat.ids, "all": every, "thin": every[np.asarray(cat.id_of)[every] == 0]}[cfg["pool"]])
         p = torch.as_tensor(cat.count[ids], dtype=torch.float); p = p / p.sum()
         # How often a row is expected among a step's negatives: once a batch row whose positive it is, plus its share of the uniform draw.
         # `correction`: 1 is the full correction, 0 none (popular albums are then pushed down for being drawn often).

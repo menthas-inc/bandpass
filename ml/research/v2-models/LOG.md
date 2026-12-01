@@ -2,6 +2,21 @@
 
 Newest first. The entry format and the rules are in `../README.md`.
 
+## 2026-12-01 · e5e-thin-list · a list of thin albums alone, from weights already trained
+Bar: thin albums (1 to 4 buyers) are 6.7% of recall's weight, 5.5% by bands the fan does not hold, found by no
+list today (the ceiling). In one list with everything else they are found at 3.0 to 4.9% and cost the rest (E5b,
+E5c). Here they get 300 places of their own: finished weights scored with the pool the albums with no id only
+(`pool: "thin"`, new in the harness with this entry, scoring only), seed 0 at three cutoffs
+(`e5e-thin-list/spec.json`): `thin-ref` (the reference's weights, `e2a3/corr25`), `thin-drop15` (trained with 15% of
+ids hidden, `e5a/drop15`), `thin-all` (trained with thin albums in the pool, `e5c/all`). Read: recall@300 and @100
+on the thin row, and adds@300 against today's sources, which is what such a list would bring the ranker as a
+separate source (the walk and own-band lists already hold some thin albums). Rule: 10% or more of thin targets at
+300 (+0.67 of recall's weight) makes a thin list a source worth carrying into the ranker work, and gives the scene
+fallback somewhere to pay; under 6% (+0.4) band, label and genre are no identity even uncontested, and identity for
+thin albums waits for content. Between the two it is the person's call. Expected: 6 to 9%; in E5b's mixed list thin
+albums already held a large share of the 300 places and 4.9% were found, so places of their own add less than
+they seem to. `thin-all` highest, since it was trained to rank them. Seconds of a T4 per run, cents.
+
 ## 2026-12-01 · e6d-final · the final's candidates: four layers against two, 40 epochs, three seeds
 Bar: `e2a3/corr25` (two layers, 16,384 random negatives, correction 0.25, 20 epochs; three seeds: recall@300 11.60,
 sd 0.10; adds@300 +2.84; the niche row 7.60; 50+ buyers 21.20). The person, 2026-12-01: "Yes, both" (the finals now,
