@@ -2,6 +2,18 @@
 
 Newest first. The entry format and the rules are in `../README.md`.
 
+## 2026-12-01 · e5d-apart · the weights trained with thin albums, listed from albums with an id only
+Bar: `e2b/u16384` (recall@300 11.58 at three seeds, the niche row 7.31, 50+ buyers 21.28). `e5c`'s two arms lost
+0.83 and 0.66 with thin albums in the list. No training: their best weights are scored again with the list drawn
+from albums with an id (`weights_of`, `pool: "id"`; `e5d-apart/spec.json`), seed 0 at three cutoffs. It separates
+two causes: thin albums taking places in the 300, or a model that ranks albums with an id worse for having trained
+with them. Rule: an arm within 0.3 of the reference with the niche row no more than 0.5 below means the loss was
+places only; thin albums then get a list of their own beside the main one (a separate source for the ranker), at
+no cost to the 300, and what such a list finds is the next measurement. An arm still more than 0.3 down means
+training with thin albums hurts the model itself, and they stay out of training as well. Expected, with little to
+go on: most of it comes back (11.2 to 11.6), the niche row with it, because thin albums of a band sit beside that
+band's little-bought albums and take their places first. Seconds of a T4 per run, cents.
+
 ## 2026-12-01 · e5c-train-all · thin albums trained in the pool, as positives and negatives
 Bar: `e2b/u16384` (three seeds, pool of ids: recall@300 11.58, sd 0.06; thin albums 0; the niche row 7.31; 50+
 buyers 21.28; adds@300 +2.77). `e5b` showed thin albums are found by band, label and genre alone (about 4%) and
@@ -17,6 +29,29 @@ negatives now fall on thin albums and fewer on albums with an id (the regime of 
 leaned niche in E2b); the total between -0.3 and +0.4. Every thin album of a band still shares one vector, so
 they still enter a list together: watch own-band targets. Each validation now scores every album, so runs are
 slower: six runs, about $5.
+Ran: 357b15e · `uvx modal run --detach A::experiment --spec e5c-train-all/spec.json`, then `A::experiment_board` · T4,
+six runs of 39 to 42 minutes; December's metered spend went from $20.11 to $27.55 with the correction's two extra
+seeds still running beside it.
+Result (`e5c-train-all/summary-e5c.json`; seed 0 at three cutoffs against the reference's three seeds):
+| Arm | recall@300 | Against the reference | Thin, 1 to 4 buyers | 5 to 49 buyers | 50+ buyers | Own band | adds@300 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `e2b/u16384` (pool of ids) | 11.58 | | 0 | 7.31 | 21.28 | 17.59 | +2.77 |
+| `all` | 10.76 | -0.83 [-1.11, -0.54] | 3.09 [2.40, 3.80] | 6.01 | 19.69 | 16.86 | +2.27 |
+| `all-drop15` | 10.92 | -0.66 [-0.95, -0.38] | 2.98 [2.33, 3.69] | 5.70 | 20.26 | 17.55 | +2.37 |
+
+Reading: **both arms lose by the bar's rule (more than 0.3 down, the intervals clear of it), and both fail the niche
+guard (-1.30 and -1.61).** Training with thin albums in the pool removes most of the flooding `e5b` saw (-0.8
+where the untrained weights lost 4.1) and finds no more thin albums: 3.0%, under the 3.8 to 4.9% the untrained
+weights found. 3% of the thin row is +0.2 overall; the rows with an id lose about 1.0, the niche row most. So band,
+label and genre are worth about 3 to 5% of thin albums however they are trained, and by the rule identity needs a
+different input, not a different pool. My expectation was wrong on all three counts: the thin row (3, not 4 to 8),
+the niche row (down 1.3, not up) and the total (-0.8, not -0.3 to +0.4). The curve (`all`, cutoff 2026-10-15): the
+training loss ends where the reference's does (6.55 against 6.60, not comparable, the negatives differ) and
+validation runs 0.5 to 0.9 under the reference from step 1,000 on and is still rising at the end (best at step
+3,489 of 3,880; the reference's best is at 2,617), so 40 epochs would close some of it, not 0.8. Not known from
+this: whether the 1.0 is thin albums taking places in the 300 or a model that ranks albums with an id worse.
+Next: `e5d-apart` (above), which answers that for cents.
+Findings: H4's note extended (below the bar in `FINDINGS.md`).
 
 ## 2026-12-01 · listen-log · how much listening the server holds (D8)
 Bar: none; a count, asked for in the plan's phase 1 and 3 ("count the plays"). Expected: small, one listener.

@@ -1,0 +1,12 @@
+{
+  "name": "e5d",
+  "release": "v14",
+  "cutoffs": ["2026-08-15", "2026-09-15", "2026-10-15"],
+  "seeds": [0],
+  "reference": "e2b/u16384",
+  "base": {"pool": "id"},
+  "arms": {
+    "all-ids": {"weights_of": "e5c/all"},
+    "all-drop15-ids": {"weights_of": "e5c/all-drop15"}
+  }
+}
