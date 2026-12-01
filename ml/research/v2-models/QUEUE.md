@@ -64,6 +64,8 @@ The person's order, 2026-12-01 (D13).
 
 0. **Beside the id-hiding arm: a weaker popularity correction at 16,384** (`e2a3-correction-16k/spec.json`: 0.25 and
    none against 0.5), to see whether the niche row comes back without losing the total (D15). Six runs, about $3.50.
+0. **Beside them too: the layers' learning rate** (`e6c-layers-lr/spec.json`: 0.003 and 0.0003 against 0.001), a
+   piece of item 3's comparison that depends on nothing else. Six runs, about $3.50.
 1. **One regularised arm, with album ids hidden at random.** Nothing in the model is regularised (N14: `wide`
    memorised). Hiding an album's own id at random in training (DropoutNet) is a regulariser on the id tables and is
    what teaches band, label and genre to stand in for a thin album: one arm does both jobs.

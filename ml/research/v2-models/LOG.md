@@ -2,6 +2,18 @@
 
 Newest first. The entry format and the rules are in `../README.md`.
 
+## 2026-12-01 · e6c-layers-lr · the transformer's learning rate, never tuned: three times higher and lower
+Bar: `e2b/u16384` (three seeds: recall@300 11.58, sd 0.06; the niche row 7.31; adds@300 +2.77), whose layers learn
+at 0.001, a tenth of the tables' 0.01, a rate set once (03-topology-review.md, T10) and never tested. Two arms, one
+seed at three cutoffs each (`e6c-layers-lr/spec.json`): `dense3` (0.003) and `dense03` (0.0003). Run now, beside
+id hiding and the correction, because the person asked for the next steps in parallel and this one depends on none
+of them; it is a piece of the final's comparison (two layers against four, "with the layers' learning rate"), not
+the comparison. Rule: inside ±0.3 of recall@300 is a tie and a tenth stays; an arm outside it is rerun at three
+seeds and, if it holds, is the rate both depths get in the final; D15's guard on the niche row applies. Expected: a
+tie both ways. `dense03` a little down (-0.1 to -0.4: the layers' gradient norms were healthy at 0.001 in E6b, and
+20 epochs is short for a rate three times lower); `dense3` anywhere in -0.2 to +0.2, with the first epochs to watch
+(warm-up is 300 steps for both groups). Six runs of about 39 minutes, about $3.50.
+
 ## 2026-12-01 · e2a3-correction-16k · does a weaker popularity correction bring the niche row back at 16,384
 Bar: `e2b/u16384` (three seeds: recall@300 11.58, sd 0.06; the niche row, 5 to 49 buyers, 7.31; 50+ buyers 21.28;
 adds@300 +2.77). The person's stance (D15) makes the niche row a guard, and 16,384 negatives cost it 0.43 against
