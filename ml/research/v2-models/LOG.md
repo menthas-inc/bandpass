@@ -13,6 +13,37 @@ recall by the target's number of buyers beside it. Expected: `u0` loses, most on
 negative only as often as it is bought, so most are never pushed away from anyone); `u1024` a small loss; `u16384` a
 tie or a small gain, slower a step. E2c found no chosen kind that beats random (N13), so the count is judged on
 random ones (the person, 2026-11-28: run it to get a sense of the share).
+Ran: 5aaf898 · `uvx modal run --detach A::experiment --spec e2b-count/spec.json`, then `A::experiment_board` · T4,
+four at a time, 9 runs, all finished; a run took 33 min (`u0`), 34 (`u1024`), 39 (`u16384`), against 34 for the
+reference; $4.73 (Modal's metered cost for November 70.41 to 75.14). My watch on the runs stopped reading the volume
+and reported a stall that was not one; the runs were unaffected.
+Result (`e2b-count/summary-e2b.json`; each arm's one seed minus `e6/attn`'s three, fans paired):
+| Uniform negatives a step | Recall@300 | Recall@300, new band | Recall@300, own band | Adds@300 | Level: recall@300, adds@300 |
+| --- | --- | --- | --- | --- | --- |
+| `u0` (none) | **-1.67 [-1.95, -1.41]** | -1.87 [-2.17, -1.57] | -1.38 [-1.90, -0.83] | -0.81 [-1.02, -0.59] | 9.56, +1.82 |
+| `u1024` | -0.35 [-0.59, -0.12] | -0.54 [-0.82, -0.28] | -0.24 [-0.72, +0.21] | -0.09 [-0.28, +0.11] | 10.88, +2.55 |
+| 4,096 (`e6/attn`, the reference) | | | | | 11.23, +2.64 |
+| `u16384` | **+0.34 [+0.07, +0.58]** | +0.42 [+0.13, +0.69] | +0.00 [-0.42, +0.46] | +0.23 [+0.03, +0.43] | 11.57, +2.87 |
+By the target's buyers as of the cutoff (recall@300 alone; the reference is the mean of its seeds), for 0 / 1,024 /
+4,096 / 16,384: 5 to 49 buyers 8.53, 8.96, 7.74, 7.37; 50+ buyers 15.92, 18.81, 20.32, 21.13.
+
+Reading: every four times more random negatives is worth about a third of a point, and it had not flattened at
+16,384: 9.56, 10.88, 11.23, 11.57. `u16384` is outside the screen's tie band with its interval above zero, on recall,
+recall@100 (+0.26) and adds; by the bar it is a winner to rerun at three seeds, not yet the default. It costs 15% more
+time a run. **My expectation of where `u0` loses was wrong.** With no random negatives the model is *better* on thin
+albums (8.53 against 7.74) and far worse on popular ones (15.92 against 20.32). The batch's own negatives are drawn
+by popularity, so popular albums are pushed away most; random negatives fall evenly on every album with an id, so on
+average on far less-bought ones (the share under 50 buyers was not counted); the more of them, the more the thin
+albums are pushed away and the more the list leans popular. That is the
+same axis as the correction (E2a), with one difference: there, leaning to the tail raised adds and cost recall; here,
+more random negatives raise recall *and* adds, and the gain is on bands the fan has not bought from (+0.42; older
+albums by new bands +0.52), none on owned bands. So it is not only a shift along popularity: the model is better.
+Not separated: the count from the share. More random negatives here is also a larger share of them (0%, 50%, 80%,
+94%) and more negatives in all; only a different batch size would pull those apart. And the correction's 0.5 was
+chosen at 4,096: at 16,384 the list leans more popular, so the best strength may have moved.
+Next: `u16384` at two more seeds (six runs, about $3.50), with one 65,536 screen beside it since the trend had not
+turned; waits for the person, who is reviewing the direction (2026-11-30).
+Findings: W15.
 
 ## 2026-11-30 · e6b-attention · what in the transformer carries E6's gain, and how deep
 Bar: E6's `attn` (two transformer layers over the fan's purchases, 4 heads, the mean after them: recall@300 11.23,

@@ -315,3 +315,39 @@ Recall@300 on the runs' own validation (seed 0), by epoch, with the plain mean a
   64). My guess: the more the tower can do with the vectors, the less the vectors have to spread to do it alone.
   Not a problem at these values; it would be one if it kept falling.
 
+## E2b, how many random negatives (none, 1,024, 4,096, 16,384 a step; one seed at three cutoffs)
+
+Recall@300 forward by epoch, seed 0, mean of three cutoffs:
+
+| Epoch | none | 1,024 | 4,096 (reference) | 16,384 |
+| --- | --- | --- | --- | --- |
+| 1 | 1.1 | 1.3 | 1.4 | 1.6 |
+| 2 | 4.6 | 4.8 | 5.1 | 5.4 |
+| 5 | 7.4 | 8.2 | 8.7 | 9.1 |
+| 10 | 8.6 | 9.8 | 10.2 | 10.4 |
+| 15 | 9.3 | 10.6 | 10.9 | 11.3 |
+| 20 | 9.5 | 10.7 | 11.1 | 11.5 |
+| Training loss at 20 | 5.57 | 5.93 | 6.22 | 6.65 |
+| Hidden album first, training | 35% | 31% | 28% | 24% |
+| Albums' effective rank (of 64) | 59.6 | 60.8 | 61.1 | 61.1 |
+| Minutes a run | 33 | 34 | 34 | 39 |
+
+- **More negatives learn faster from the first epoch, and stay ahead.** The order of the four arms at epoch 1 is
+  their order at epoch 20. Nothing crosses. A step with 16,384 negatives tells the model about four times as many
+  albums as a step with 4,096, and it shows at once.
+- **The training loss cannot be compared between these arms.** Picking the hidden album out of 17,000 is harder
+  than out of 1,000, so the loss is higher and "hidden album first" lower with more negatives, while the model is
+  better. Across arms with different negatives, read validation only.
+- **Which negatives decide which albums the list leans to.** The batch's own negatives are other fans' purchases,
+  so they are popular albums; random ones fall evenly on every album with an id, so on thinner ones on average. No random negatives: thin albums are never
+  pushed away and popular ones always are, and the list leans thin (recall on 5-to-49-buyer albums 8.5, on 50+
+  15.9). 16,384: the reverse (7.4 and 21.1). I expected the opposite for the first arm and was wrong: an album
+  that is never a negative is not lost, it is over-recommended.
+- **But the gain is more than that lean.** Leaning popular by weakening the correction (E2a) cost adds; here adds
+  go up with recall. The extra is on bands the fan has not bought from. My reading: with few random negatives the
+  model never learns where most of the catalogue sits relative to a fan; with many, it does.
+- **Random negatives keep the albums' vectors spread out** (effective rank 59.6 with none, 61.1 with 4,096 or
+  more): each one is a small push apart for an album nobody in the batch bought.
+- **The layers learn the same in every arm:** gradient norms 0.68 and 0.54 at the end in all four. The count of
+  negatives changes what is learned, not whether the transformer trains.
+- **Not known:** where it flattens (not by 16,384), and whether it is the count or the share (they moved together).

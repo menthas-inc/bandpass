@@ -15,7 +15,7 @@ it at any time. Each line: what, why now, rough cost. Done lines move to `LOG.md
 ## Decided (2026-11-27)
 
 - **Spent so far** (read from `modal billing summary`, 2026-11-28 00:55): $20.27 metered this month, about $18.70 of
-  it round 2's: the harness $3.20, E0 $3.90, E1 $2.47, E1b $7.56, E1c $4.01, E2a $5.25, E2a2 $6.72, E2c and the start of E6 about $18: $52.03 metered by 2026-11-30, $18.91 of it billed past the plan's $30 credit. The rest of E6 $13.94: $65.97 metered after it (2026-11-30), $32.85 billed. E6b $4.44: $70.41 metered, $37.29 billed. The runs stopped there. The plan's monthly credit is $30.
+  it round 2's: the harness $3.20, E0 $3.90, E1 $2.47, E1b $7.56, E1c $4.01, E2a $5.25, E2a2 $6.72, E2c and the start of E6 about $18: $52.03 metered by 2026-11-30, $18.91 of it billed past the plan's $30 credit. The rest of E6 $13.94: $65.97 metered after it (2026-11-30), $32.85 billed. E6b $4.44: $70.41 metered, $37.29 billed. E2b $4.73: $75.14 metered for November, $42.02 billed. December starts at zero (its scoring ran on 2026-12-01 UTC). The plan's monthly credit is $30.
 - **D1** $100 a month on Modal was the choice, GPU allowed; every entry states its cost. The Starter plan allowed
   $42.50 at most, and the limit is set there (2026-11-27, read back from Modal's page: "$1.21 / $42.50"). The page
   also says: "Next payment at $10 in charges, your limit auto-raises after." $30 of it is the plan's monthly credit.
@@ -42,10 +42,10 @@ it at any time. Each line: what, why now, rough cost. Done lines move to `LOG.md
 
 ## Next
 
-1. **E2b, the number of random negatives** (running 2026-11-30, `e2b-count/spec.json`, 9 runs, one seed a cutoff):
-   none, 1,024 or 16,384 a step beside the batch's own, against `e6/attn` (4,096). E6b is done: the transformer's
-   gain is its attention; one layer is most of it, four a little more (W14). **Reference from here on: `e6/attn`**
-   (two layers, correction 0.5, 20 epochs).
+1. **Confirm 16,384 random negatives** (E2b: +0.34 [+0.07, +0.58] on one seed, W15): two more seeds at three
+   cutoffs (six runs, about $3.50), and one 65,536 screen beside it, since the gain had not flattened. If it holds
+   it is the default and the reference. Waits for the person's word after their review of the direction
+   (2026-11-30). **Reference until then: `e6/attn`** (two layers, 4,096 random negatives, correction 0.5, 20 epochs).
 2. **The final's candidates, when the inputs and labels are settled:** four layers against two, at three seeds and
    40 epochs, with the layers' learning rate (a tenth of the tables' so far, never tuned) as the one other knob.
 3. **The ceiling** (no GPU): of the next 30 days' purchases, how many are albums with an id at the cutoff, how many
@@ -63,6 +63,9 @@ it at any time. Each line: what, why now, rough cost. Done lines move to `LOG.md
 
 ## Parked (ideas, not yet ordered)
 
+- The correction's strength again at 16,384 random negatives: 0.5 was chosen at 4,096, and more random negatives
+  lean the list popular (E2b), so the best point may have moved.
+- The count of random negatives apart from their share: needs a different batch size.
 - Width with a regulariser (weight decay on the tables, or dropout on the purchases): E6's `wide` memorised with
   none (N14); the published gains from width come with one. One arm on the transformer, at 128.
 - Several fan vectors (E7) on the transformer: needs the 300 / K lists in the harness first.
