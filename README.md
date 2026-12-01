@@ -28,6 +28,8 @@ It shipped to the Chrome Web Store in September 2026 (version 2.1.2) and has bee
 | Research | A rate-limited research crawler, the evaluation harness, and a log of every round | `ml/` |
 | Android | Kotlin, Media3 | `android/` |
 
+The adapters are built against captures of Bandcamp's real pages. Those captures are not in this repository: they are Bandcamp's own code and the author's logged-in pages. The fixtures cut from them, in `src/host/__fixtures__/`, are.
+
 Three facts about the host shape everything: Bandcamp's terms forbid bulk automation, its markup can change any week, and the person's session must stay in their browser. The rules that follow from them are written down and enforced in `docs/constitution/principles.md`; the architecture is in `docs/tech/architecture.md`, and every technical and design call made along the way is in `docs/tech/decisions.md` and `design/decisions.md`.
 
 ### Built with agents, spec first
