@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -22,7 +22,8 @@ const NAMES = [/"username":\s*"(?!fan")/, /"name":\s*"(?!Fan Name")/];
 const researchDir = path.resolve(process.cwd(), "research");
 // Every capture under research/, found at test time: a new capture is under the gate the moment it lands.
 const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : e.name.endsWith(".html") ? [path.join(dir, e.name)] : []));
-const RESEARCH_HTML = walk(researchDir);
+// The public copy of this repo leaves research/ out (.claude/scripts/publish-public.sh).
+const RESEARCH_HTML = existsSync(researchDir) ? walk(researchDir) : [];
 
 describe("recorded fixtures are redacted (AC-3, AC-14, AC-15)", () => {
   it("013: the gate reads escaped page data as the page would", () => {
@@ -36,7 +37,7 @@ describe("recorded fixtures are redacted (AC-3, AC-14, AC-15)", () => {
     const text = read(f);
     for (const re of SECRETS) expect(text, String(re)).not.toMatch(re);
   });
-  it("lists the wishlist research captures", () => {
+  it.skipIf(!existsSync(researchDir))("lists the wishlist research captures", () => {
     expect(RESEARCH_HTML.length).toBeGreaterThanOrEqual(6);
   });
   // The captures are the raw page (stream urls and the username are its anatomy); what must never be in them is the person's account: ids, image id, gift-link name.
