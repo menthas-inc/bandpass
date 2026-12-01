@@ -35,6 +35,18 @@ next arm trains with thin albums in the pool, as positives and negatives. Expect
 `ref-all` finds a few thin albums by bands the fan holds (thin row 2 to 6) and loses more than that on the rows
 with an id, since every thin album of a band shares one vector and they enter the list together; hiding ids helps
 the thin row and does not fix the crowding. Minutes of a T4 per run, cents.
+Result so far (`ref-all` alone, 2026-12-01; `e5b-thin-pool/summary-e5b.json`; seed 0 at three cutoffs, against the
+reference's three seeds with the pool of ids):
+| Arm | recall@300 | Against `e2b/u16384` | Thin, 1 to 4 buyers | 5 to 49 buyers | 50+ buyers | Own band | adds@300 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `e2b/u16384`, pool of ids | 11.58 | | 0 | 7.31 | 21.28 | 17.59 | +2.77 |
+| `ref-all`, the same weights, every album | 7.49 | -4.09 [-4.40, -3.81] | 4.89 [4.07, 5.75] | 3.80 | 13.36 | 12.48 | +0.50 |
+
+Reading so far: the direction I expected, far larger. The reference's band, label and genre vectors do find thin
+albums (4.9% of them, worth +0.33 overall at their 6.7% weight), but the thin albums take so many of the 300
+places that the rows with an id lose about half their recall, and the total falls by 4.1. So with these weights
+thin albums cannot simply be let into the list. Whether hiding ids in training changes that is the two arms still
+to come; how many of the 300 places thin albums take was not counted.
 
 ## 2026-12-01 · e6c-layers-lr · the transformer's learning rate, never tuned: three times higher and lower
 Bar: `e2b/u16384` (three seeds: recall@300 11.58, sd 0.06; the niche row 7.31; adds@300 +2.77), whose layers learn
