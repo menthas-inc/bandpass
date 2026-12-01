@@ -108,6 +108,21 @@ def test_purchase_layer_starts_as_the_plain_average_and_acts_before_it():
     assert "tok" in m.groups() and len(m.dense()) == 6
 
 
+def test_hidden_ids_leave_an_album_its_other_parts_in_training_only():
+    rows = torch.tensor([[1, 2, 4, 0]])
+    m = M.Towers(CAT, SIZES, dim=8, id_drop=1.0)
+    rest = sum(m.emb[p](torch.tensor(CAT[p])[rows]) for p in ("band", "label", "genre"))
+    full = rest + m.emb["id"](torch.tensor(CAT["id"])[rows])
+    m.train(); assert torch.allclose(m.items(rows), rest) and not torch.allclose(m.items(rows), full)      # every id hidden: band, label, genre alone
+    assert torch.equal(m.items(rows)[0, 3], torch.zeros(8))                                                  # padding stays nothing
+    m.eval(); assert torch.allclose(m.items(rows), full)                                                     # a list is always scored with the ids
+    half = M.Towers(CAT, SIZES, dim=8, id_drop=0.5).train()
+    many = torch.ones(4000, dtype=torch.long)                                                                # album 1, four thousand times
+    hid = torch.isclose(half.items(many), half.emb["band"].weight[1] + half.emb["genre"].weight[1]).all(1).float().mean()
+    assert 0.45 < hid < 0.55, hid                                                                            # each occurrence on its own
+    m.id_drop = 0.0; m.train(); assert torch.allclose(m.items(rows), full)                                   # off: training sees every id
+
+
 def test_gate_starts_as_the_plain_sum_and_weighs_per_album():
     m = M.Towers(CAT, SIZES, dim=8, item_mix="gate")
     rows = torch.tensor([0, 1, 3])

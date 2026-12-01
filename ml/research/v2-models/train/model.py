@@ -18,16 +18,19 @@ AGE_BUCKETS = 27                  # data.py's
 class Towers(nn.Module):
     def __init__(self, cat: dict, sizes: dict, dim: int = 64, depth: int = 0, heads: int = 4, k: int = 1,
                  parts: tuple = ("id", "band", "label", "genre"), temperature: float = 0.07,
-                 untied: bool = False, fan_mlp: int = 0, item_mix: str = "sum", tok_mlp: int = 0):
+                 untied: bool = False, fan_mlp: int = 0, item_mix: str = "sum", tok_mlp: int = 0, id_drop: float = 0.0):
         """`cat`: per catalogue row, the index of each part (row 0 is padding and every part of it is 0).
         The topology options (03-topology-review.md), each off by default:
           `untied`    a second set of tables for an album as something a fan holds, apart from the album as something scored;
           `fan_mlp`   a hidden layer of this width (GELU) on the fan vector, as a residual that starts at zero;
           `tok_mlp`   the same hidden layer on each purchase before the average, with no purchase seeing another (E6b: is it
                       the transformer's attention that helps, or its layer on each purchase);
-          `item_mix`  "gate": the album's parts weighted per album (a softmax, starting at the plain sum) instead of summed."""
+          `item_mix`  "gate": the album's parts weighted per album (a softmax, starting at the plain sum) instead of summed;
+          `id_drop`   in training, each album's own id is hidden with this chance wherever the album appears (held, hidden
+                      or a negative), so its band, label and genre have to stand in: a regulariser on the id tables, and
+                      what an album with no id of its own is to the model anyway (DropoutNet; 03-topology-review.md T9)."""
         super().__init__()
-        self.parts, self.k, self.depth, self.item_mix = tuple(parts), k, depth, item_mix
+        self.parts, self.k, self.depth, self.item_mix, self.id_drop = tuple(parts), k, depth, item_mix, id_drop
         for p in {*self.parts, "id"}:
             self.register_buffer(f"{p}_of", torch.as_tensor(cat[p], dtype=torch.long), persistent=False)
         tables = lambda: nn.ModuleDict({p: nn.Embedding(sizes[p] + 1, dim, padding_idx=0) for p in self.parts})
@@ -58,7 +61,10 @@ class Towers(nn.Module):
         """Catalogue rows -> vectors: the parts' embeddings summed (or weighted per album). Row 0 (padding) is the zero
         vector. `held`: the album as something a fan holds, which is its own set of tables when the model is untied."""
         tables = self.held if held and self.held is not None else self.emb
-        vs = [tables[p](getattr(self, f"{p}_of")[rows]) for p in self.parts]
+        at = {p: getattr(self, f"{p}_of")[rows] for p in self.parts}
+        if self.training and self.id_drop and "id" in at:
+            at["id"] = at["id"].masked_fill(torch.rand(rows.shape, device=rows.device) < self.id_drop, 0)
+        vs = [tables[p](at[p]) for p in self.parts]
         if self.gate is None:
             return sum(vs)
         w = torch.softmax(self.gate(self.id_of[rows]), -1) * len(vs)

@@ -24,6 +24,7 @@ DEFAULTS = dict(
     name="e0", seed=0,
     dim=64, depth=0, heads=4, k=1, parts=("id", "band", "label", "genre"), temperature=0.07,
     untied=False, fan_mlp=0, item_mix="sum", tok_mlp=0,               # the topology options (model.Towers; 03-topology-review.md)
+    id_drop=0.0,                                                      # the chance an album's own id is hidden in training (model.Towers)
     lr_dense=None,                                                    # the layers' learning rate; a tenth of the tables' when not given
     hide="random", context="all", truncate=0.0, max_len=256,          # the label and the input (E1, E4)
     batch=1024, uniform=4096, correction=1.0,                         # in-batch negatives, uniform ones a step, the popularity correction's strength (E2)
@@ -66,7 +67,7 @@ class CG(L.LightningModule):
         super().__init__()
         self.cfg, self.cat, self.val = cfg, cat, val
         self.m = M.Towers(cat.tensors(), cat.sizes, dim=cfg["dim"], depth=cfg["depth"], heads=cfg["heads"], k=cfg["k"], parts=tuple(cfg["parts"]), temperature=cfg["temperature"],
-                          untied=cfg["untied"], fan_mlp=cfg["fan_mlp"], item_mix=cfg["item_mix"], tok_mlp=cfg["tok_mlp"])
+                          untied=cfg["untied"], fan_mlp=cfg["fan_mlp"], item_mix=cfg["item_mix"], tok_mlp=cfg["tok_mlp"], id_drop=cfg["id_drop"])
         ids = torch.as_tensor(cat.ids)
         p = torch.as_tensor(cat.count[cat.ids], dtype=torch.float); p = p / p.sum()
         # How often a row is expected among a step's negatives: once a batch row whose positive it is, plus its share of the uniform draw.

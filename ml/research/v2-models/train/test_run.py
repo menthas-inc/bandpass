@@ -100,6 +100,13 @@ def test_topology_options_train_and_layers_get_their_own_rate():
         m, _ = read(d)
         both = m[["lr-AdamW/pg1", "lr-AdamW/pg2"]].dropna()
         assert np.allclose(both["lr-AdamW/pg2"] * 4, both["lr-AdamW/pg1"])             # or at the rate it is given
+        assert m["grad/emb_id"].dropna().gt(0).any()                                    # ids learn when they are shown
+    with tempfile.TemporaryDirectory() as d:
+        card = R.fit({"epochs": 2, "batch": 16, "uniform": 8, "dim": 8, "log_every": 1, "workers": 0, "lr": 0.02, "id_drop": 1.0},
+                     cat, fans, {"overfit": True}, d, accelerator="cpu")
+        m, _ = read(d)
+        assert card["config"]["id_drop"] == 1.0 and m["grad/emb_id"].dropna().eq(0).all()   # every id hidden in training: the id table gets no gradient
+        assert m["grad/emb_band"].dropna().gt(0).any()                                  # and the band has to carry the album
 
 
 def test_forward_run_scores_on_the_benchmark_and_stops_early():
