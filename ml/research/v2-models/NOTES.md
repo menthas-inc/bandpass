@@ -404,6 +404,10 @@ Recall@300 forward by epoch, seed 0, mean of three cutoffs:
 - **Three expectations in a row were wrong here** (hiding ids helps niche albums; thin albums trained in the pool
   come out near the reference; the loss is places). Each rested on an analogy to the count of negatives. The pool is
   a different knob: it changes what the model is asked to rank, not only how many negatives it meets.
+- **Given places of their own, the parts find 6 to 9% of thin albums** (E5e). Training to rank thin albums is worth
+  three points there (9.5 against 6.4) and costs the main list 0.8: the two jobs want different weights. A model
+  that is good at telling a band's obscure albums apart from other bands' obscure albums is not the model that
+  is good at ordering albums it knows by id.
 - **Not known:** what share of the pool is thin (so how many of the 16,384 negatives still fall on albums with an
   id), and whether more negatives with the wide pool would restore the rest.
 

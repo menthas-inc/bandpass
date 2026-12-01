@@ -16,6 +16,28 @@ fallback somewhere to pay; under 6% (+0.4) band, label and genre are no identity
 thin albums waits for content. Between the two it is the person's call. Expected: 6 to 9%; in E5b's mixed list thin
 albums already held a large share of the 300 places and 4.9% were found, so places of their own add less than
 they seem to. `thin-all` highest, since it was trained to rank them. Seconds of a T4 per run, cents.
+Ran: 7978494 · `uvx modal run --detach A::experiment --spec e5e-thin-list/spec.json`, then `A::experiment_board` · T4,
+nine runs of seconds each beside the finals, cents.
+Result (`e5e-thin-list/summary-e5e.json`; seed 0 at three cutoffs; 300 places, thin albums only):
+| Weights | Thin targets found @300 | @100 | Of all targets | Added to today's sources |
+| --- | --- | --- | --- | --- |
+| `thin-ref` (the reference) | 6.41 [5.49, 7.37] | 3.80 | 0.53 | +0.34 |
+| `thin-drop15` (15% of ids hidden) | 6.29 [5.42, 7.24] | 3.96 | 0.51 | +0.32 |
+| `thin-all` (trained with thin albums) | 9.46 [8.37, 10.56] | 5.53 | 0.64 | +0.41 |
+
+"Added to today's sources" is the any-list recall with the 300 thin albums beside today's lists (15.30), read from
+the board's difference to the controls: 300 more of the walk add 2.55, 300 more of EASE 1.02, the candidate model
+itself about 5.4. About a third of what a thin list finds, today's lists already hold.
+Reading: **between the bar's two lines, so the person's call: a list of thin albums alone finds 6.4% of them with
+the weights we have and 9.5% with weights trained to rank them, worth +0.3 to +0.4 on top of today's sources.**
+As expected in size (6 to 9%) and order (`thin-all` highest). Hiding ids changes nothing here (6.3 against 6.4).
+The better list needs a second model: `thin-all`'s weights cost the main list 0.83 (E5c), so it would be trained
+and kept only for this. For scale, a thin list of 300 brings about a third of what 300 more of EASE bring, and
+every thin album in it is one buyer to four: the kind of album the person's stance wants reachable. No ranker has
+been asked what it does with such a source. Not on the plot (`progress.html`): its axis is the main list's recall.
+Next: the person's call whether a thin source goes into the ranker work, and with which weights; the scene
+fallback would be judged on this list (6.4% to beat), not in the main one.
+Findings: N16 extended.
 
 ## 2026-12-01 · e6d-final · the final's candidates: four layers against two, 40 epochs, three seeds
 Bar: `e2a3/corr25` (two layers, 16,384 random negatives, correction 0.25, 20 epochs; three seeds: recall@300 11.60,

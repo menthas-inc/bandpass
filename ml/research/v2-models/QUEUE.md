@@ -73,8 +73,9 @@ sets `"correction": 0.25`.
    untrained, thin albums flood the list (-1.1 to -4.1) and about 4% of them are found. Trained in the pool
    from the first step (`e5c-train-all/`) they cost 0.7 to 0.8 and 3% are found: both arms lose and fail the niche
    guard. Listed from albums with an id only (`e5d-apart/`) those weights are still 0.7 to 0.85 down: the loss is
-   the model, so **thin albums stay out of training** (N16). Open, the person's call: a list of thin albums apart
-   from the main one, from weights trained without them, and whether the scene fallback is still wanted. As first
+   the model, so **thin albums stay out of training** (N16). A list of thin albums alone (`e5e-thin-list/`) finds
+   6.4% of them with the reference's weights, 9.5% with weights trained with them: +0.3 to +0.4 on top of today's
+   sources. Open, the person's call: whether a thin source goes into the ranker work, and the scene fallback (judged on that list). As first
    written: band and label, and a fallback id from the band's scene path, together
    (band and label alone if the scene path is hard); builds on the plain sum (`gate` lost, -0.29) and on 1. Thin
    albums have to be scored at validation for this to show: today a list is drawn from albums with an id only.
