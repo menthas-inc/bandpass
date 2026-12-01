@@ -80,8 +80,9 @@ sets `"correction": 0.25`.
    albums have to be scored at validation for this to show: today a list is drawn from albums with an id only.
    The ceiling sizes it: thin albums are 6.7% of recall's weight (5.5% by bands the fan does not hold, found by no
    list), so about +0.5 of recall@300 if they are found at the 5-to-49 rate. Judged on the thin kinds.
-3. **The final's candidates, when the inputs and labels are settled:** four layers against two, at three seeds and
-   40 epochs, with the layers' learning rate (a tenth of the tables' so far, never tuned).
+3. **The final's candidates** (the person, 2026-12-01: "Yes, both"): four layers against two, at three seeds and
+   40 epochs. **Running: `e6d-final/`** (18 runs, about $26). Beside it: a list of thin albums alone, from the
+   reference's weights (`e5e`).
 4. Phase 1's jobs diagram is written (`01-production.md`, "Jobs", 2026-12-01: 17 scheduled things, clocks read from the
    code); one traced example per surface is still to write. The listen log is counted (D8); the
    depth sample runs (D4a); read its first week (calls a fan, how many are whole) before using it.

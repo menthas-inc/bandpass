@@ -2,6 +2,23 @@
 
 Newest first. The entry format and the rules are in `../README.md`.
 
+## 2026-12-01 · e6d-final · the final's candidates: four layers against two, 40 epochs, three seeds
+Bar: `e2a3/corr25` (two layers, 16,384 random negatives, correction 0.25, 20 epochs; three seeds: recall@300 11.60,
+sd 0.10; adds@300 +2.84; the niche row 7.60; 50+ buyers 21.20). The person, 2026-12-01: "Yes, both" (the finals now,
+the thin-only list beside them); thin albums stay out of training (N16), which settles the main model's inputs.
+Two arms at the reference's configuration and 40 epochs, three seeds at three cutoffs each: `l2` (two layers,
+`e6d-final/spec-l2.json`) and `l4` (four, `spec-l4.json`; one experiment, two apps, so eight run at once). What
+went before: four layers at 20 epochs and 4,096 negatives, one seed, +0.25 [-0.04, +0.52] over two (E6b), with
++0.47 on new-band targets and signs of being under-trained; 40 epochs against 20 on the mean model, +0.06 recall
+and +0.15 adds (E1c). Rule: **four layers is the final if `l4` minus `l2` on recall@300, fans paired over three
+seeds, has an interval above zero and its niche row is no more than 0.5 below `l2`'s (D15); otherwise two layers,**
+which cost half the minutes. `l2` against the reference says what 40 epochs is worth on the transformer; the
+round's final is whichever of 20 and 40 the person takes for the night, reported with its cost. Expected: 40
+epochs +0.0 to +0.2 (the reference's validation is flat from two thirds of its schedule); four layers +0.2 to
++0.4 over two, most of it on new-band targets, the niche row level. Not in it: the layers' rate on four layers
+(E6c tied at two; a third arm would be nine more runs). 18 runs, about 80 minutes (`l2`) and 110 (`l4`) each by
+earlier runs' minutes, about $26; December stands at $27.35 metered of the $100 limit.
+
 ## 2026-12-01 · e5d-apart · the weights trained with thin albums, listed from albums with an id only
 Bar: `e2b/u16384` (recall@300 11.58 at three seeds, the niche row 7.31, 50+ buyers 21.28). `e5c`'s two arms lost
 0.83 and 0.66 with thin albums in the list. No training: their best weights are scored again with the list drawn
