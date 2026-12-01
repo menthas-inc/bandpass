@@ -350,7 +350,17 @@ Recall@300 forward by epoch, seed 0, mean of three cutoffs:
   more): each one is a small push apart for an album nobody in the batch bought.
 - **The layers learn the same in every arm:** gradient norms 0.68 and 0.54 at the end in all four. The count of
   negatives changes what is learned, not whether the transformer trains.
-- **Not known:** where it flattens (not by 16,384), and whether it is the count or the share (they moved together).
+- **It flattens between 16,384 and 65,536** (confirmation, 2026-12-01: 16,384 at three seeds 11.58, 65,536 once
+  11.55). With 65,536 a step almost a tenth of the albums with an id are a negative in every step; whatever the
+  model gains from seeing where the rest of the catalogue sits, it has by 16,384.
+- **The lean to popular albums does not flatten.** Recall on 5-to-49-buyer albums goes 7.7, 7.3, 6.8 from 4,096 to
+  65,536 and on 50+ 20.3, 21.3, 21.6. A random negative falls on every album with an id alike and a purchase mostly on
+  much-bought ones, so every extra random one pushes the less-bought albums down a little more; the correction (0.5) was set at 4,096 and no longer balances
+  it. The total hides this: watch the two buyer rows, not only recall@300.
+- **Seeds agree closely at 16,384** (11.57, 11.53, 11.65; sd 0.06, as at 4,096), so a one-seed screen against it
+  can still be read with the ±0.3 band.
+- **Not known:** whether it is the count or the share (they moved together); the per-epoch curves of the 65,536
+  runs were not read.
 
 ## The ceiling (which of next month's purchases any list could hold; no training)
 

@@ -1,0 +1,12 @@
+{
+  "name": "e5a",
+  "release": "v14",
+  "cutoffs": ["2026-08-15", "2026-09-15", "2026-10-15"],
+  "seeds": [0],
+  "reference": "e2b/u16384",
+  "base": {"epochs": 20, "warmup": 300, "lr": 0.01, "patience": 100000, "correction": 0.5, "depth": 2, "heads": 4, "uniform": 16384},
+  "arms": {
+    "drop15": {"id_drop": 0.15},
+    "drop40": {"id_drop": 0.4}
+  }
+}

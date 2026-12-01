@@ -2,6 +2,22 @@
 
 Newest first. The entry format and the rules are in `../README.md`.
 
+## 2026-12-01 · e5a-iddrop · does hiding album ids at random in training regularise, and what does it cost
+Bar: `e2b/u16384` (three seeds: recall@300 11.58, adds@300 +2.77, seed sd 0.06 and 0.11; by buyers 7.31 on 5 to 49
+and 21.28 on 50+). Two arms on its config, one seed at three cutoffs each (`e5a-iddrop/spec.json`): `drop15` and
+`drop40`, `id_drop` 0.15 and 0.4. In training every occurrence of an album (held, hidden or a negative) loses its
+own id with that chance and is its band, label and genre only; at validation nothing is hidden. Inside ±0.3 of
+recall@300 is a tie; outside it, the arm is rerun at three seeds. Decides the base for identity (next in the order):
+identity needs band, label and genre trained to stand in for an id, and this is the cheapest way to train them. A
+dose that ties or wins becomes that base, the higher of two tying doses first since it trains the stand-in more. If
+both lose by more than 0.3, hiding costs too much at this width and identity gets its stand-in another way (thin
+albums as positives and negatives in their own right). Expected: `drop15` a tie (-0.1 to +0.2), a little up on
+5-to-49-buyer albums, whose id rows are the least trained; `drop40` down 0.2 to 0.5, on 50+ albums, where the id
+carries most. Read beside recall: the two buyer rows, the band and label tables' update norms (should rise), and
+"hidden album first" in training (should fall if this regularises at all). What it cannot show: how well the
+stand-in ranks a thin album, since no thin album is scored yet; the runs' checkpoints are kept for that. Six runs
+of about 39 minutes, about $3 (E2b's nine runs of 34 minutes were $4.73).
+
 ## 2026-12-01 · ceiling · which of next month's purchases can any list reach
 Bar: none to beat; a count, with what I expect written first. Every target of the benchmark (5,396 fans, three
 cutoffs, v14) is put in one of seven kinds by what it takes to reach it as of the cutoff (`bench.kinds`): an album
@@ -58,6 +74,28 @@ the interval above zero. Expected: it holds, near E2b's +0.34. Beside it one scr
 `u65536`, one seed at three cutoffs, against `u16384`'s three seeds. Inside ±0.3 of `u16384` is a tie and 16,384
 stays (65,536 costs more time a run); outside it, it is rerun at three seeds. Expected: a gain of 0.2 to 0.35 if
 every four times more keeps paying a third of a point, so most likely inside the band; about an hour a run.
+Ran: af72209 · `uvx modal run --detach A::experiment --spec e2b-count/spec-confirm.json` and `--spec
+e2b2-more/spec.json`, then `A::experiment_board` on each · T4, nine runs, 39 min a run at 16,384 and 52 at 65,536;
+Modal preempted one (`u16384`, 2026-10-15, seed 2) and ran it again from the start, so its `_failed` marker is one
+attempt, not the run. December so far $8.26 metered, $0 billed (the ceiling, E2b's scoring, these runs, the boards).
+Result (`e2b-count/summary-e2b.json`, `e2b2-more/summary-e2b2.json`; differences are arm minus reference, fans paired):
+| Arm | Seeds | recall@300 | Against | recall@300 diff | adds@300 | adds diff | recall@100 diff | 5 to 49 buyers | 50+ buyers | Own band |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `e6/attn` (4,096) | 3 | 11.23 | | | +2.64 | | | 7.74 | 20.32 | 17.38 |
+| `u16384` | 3 | 11.58 (sd 0.06) | `e6/attn` | +0.35 [+0.20, +0.49] | +2.77 (sd 0.11) | +0.13 [+0.02, +0.24] | +0.24 [+0.12, +0.36] | 7.31 | 21.28 | 17.59 |
+| `u65536` | 1 | 11.55 | `u16384` | -0.03 [-0.28, +0.20] | +2.77 | +0.00 [-0.19, +0.19] | +0.07 [-0.15, +0.27] | 6.76 | 21.55 | 16.99 |
+
+Reading: **16,384 holds and is the default and the reference** (bar: more than +0.10 with the interval above zero;
+got +0.35 [+0.20, +0.49], the one-seed screen had said +0.34). The gain is on bands the fan has not bought from
+(+0.41 [+0.25, +0.57]); own-band targets do not move (+0.20 [-0.05, +0.46]). **65,536 is a tie and 16,384 stays**
+(inside ±0.3, and 13 minutes more a run). I expected +0.2 to +0.35 and was wrong: the third of a point for every
+four times more stops between 16,384 and 65,536. What does not stop is the lean to popular albums: recall on
+5-to-49-buyer albums falls at every step (7.74, 7.31, 6.76) while 50+ rises (20.32, 21.28, 21.55), and at 65,536
+own-band targets fall too (-0.60 [-1.04, -0.17]). So past 16,384 the extra negatives only move the list toward
+popular albums, and the two cancel. The count and the share still moved together.
+Next: every later spec carries `"uniform": 16384` and names `e2b/u16384` as its reference. The thin end's loss
+(5 to 49 buyers) is what the id-hiding arm and identity are judged against, beside the total.
+Findings: W15 revised (flat past 16,384).
 
 ## 2026-12-01 · direction-review · the direction against the literature, and the person's order
 The person asked for a critique of the direction (a search of the published work, each claim checked by three
