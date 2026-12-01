@@ -69,11 +69,11 @@ The person's order, 2026-12-01 (D13).
    none against 0.5), to see whether the niche row comes back without losing the total (D15). Six runs, about $3.50.
 0. **Beside them too: the layers' learning rate** (`e6c-layers-lr/spec.json`: 0.003 and 0.0003 against 0.001), a
    piece of item 3's comparison that depends on nothing else. Six runs, about $3.50.
-1. **One regularised arm, with album ids hidden at random.** Nothing in the model is regularised (N14: `wide`
-   memorised). Hiding an album's own id at random in training (DropoutNet) is a regulariser on the id tables and is
-   what teaches band, label and genre to stand in for a thin album: one arm does both jobs.
+1. Done 2026-12-01 (E5a): hiding ids ties on the total and fails the niche guard at both doses (N15). Not a default.
 2. **Identity for albums with no id** (E5), begun 2026-12-01 with a measurement that trains nothing (`e5b-thin-pool/`:
-   finished runs' weights scored with thin albums in the pool; the harness has `pool` and `weights_of` for it): band and label, and a fallback id from the band's scene path, together
+   finished runs' weights scored with thin albums in the pool; the harness has `pool` and `weights_of` for it):
+   untrained, thin albums flood the list (-1.1 to -4.1) and about 4% of them are found. **Running: `e5c-train-all/`**,
+   thin albums in the pool from the first step, with and without 15% of ids hidden. Then the scene fallback. band and label, and a fallback id from the band's scene path, together
    (band and label alone if the scene path is hard); builds on the plain sum (`gate` lost, -0.29) and on 1. Thin
    albums have to be scored at validation for this to show: today a list is drawn from albums with an id only.
    The ceiling sizes it: thin albums are 6.7% of recall's weight (5.5% by bands the fan does not hold, found by no

@@ -2,6 +2,22 @@
 
 Newest first. The entry format and the rules are in `../README.md`.
 
+## 2026-12-01 · e5c-train-all · thin albums trained in the pool, as positives and negatives
+Bar: `e2b/u16384` (three seeds, pool of ids: recall@300 11.58, sd 0.06; thin albums 0; the niche row 7.31; 50+
+buyers 21.28; adds@300 +2.77). `e5b` showed thin albums are found by band, label and genre alone (about 4%) and
+flood the list when they are let in untrained (-1.1 to -4.1). Here they are in the pool from the first step
+(`pool: "all"`): any album sold before the cutoff can be the hidden album, a random negative, and listed. Two arms,
+one seed at three cutoffs each (`e5c-train-all/spec.json`): `all`, and `all-drop15` (ids hidden 15% of the time as
+well, which cut the flooding to a third in `e5b`). Rule: an arm inside ±0.3 of the reference's recall@300 with a
+thin row above zero and the niche row no more than 0.5 below (D15) is the base for the scene fallback and is rerun
+at three seeds; an arm more than 0.3 down loses, and identity then needs a different input (the scene path, or
+content), not a different pool. Expected: the thin row at 4 to 8, since the stand-in is now trained to rank; the
+rows with an id close to the reference, a little down on 50+ and up on the niche row, because most random
+negatives now fall on thin albums and fewer on albums with an id (the regime of fewer random negatives, which
+leaned niche in E2b); the total between -0.3 and +0.4. Every thin album of a band still shares one vector, so
+they still enter a list together: watch own-band targets. Each validation now scores every album, so runs are
+slower: six runs, about $5.
+
 ## 2026-12-01 · listen-log · how much listening the server holds (D8)
 Bar: none; a count, asked for in the plan's phase 1 and 3 ("count the plays"). Expected: small, one listener.
 Ran: at the person's word ("run the query you need me to run yourself"), read-only, once, over `railway ssh` on the
@@ -35,18 +51,29 @@ next arm trains with thin albums in the pool, as positives and negatives. Expect
 `ref-all` finds a few thin albums by bands the fan holds (thin row 2 to 6) and loses more than that on the rows
 with an id, since every thin album of a band shares one vector and they enter the list together; hiding ids helps
 the thin row and does not fix the crowding. Minutes of a T4 per run, cents.
-Result so far (`ref-all` alone, 2026-12-01; `e5b-thin-pool/summary-e5b.json`; seed 0 at three cutoffs, against the
-reference's three seeds with the pool of ids):
-| Arm | recall@300 | Against `e2b/u16384` | Thin, 1 to 4 buyers | 5 to 49 buyers | 50+ buyers | Own band | adds@300 |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| `e2b/u16384`, pool of ids | 11.58 | | 0 | 7.31 | 21.28 | 17.59 | +2.77 |
-| `ref-all`, the same weights, every album | 7.49 | -4.09 [-4.40, -3.81] | 4.89 [4.07, 5.75] | 3.80 | 13.36 | 12.48 | +0.50 |
+Ran: df87961 (`ref-all`) and b4436cf (the two hidden-id arms) · `uvx modal run --detach A::experiment --spec
+e5b-thin-pool/spec.json`, then `spec-drops.json`, then `A::experiment_board` · T4, nine runs of a few seconds each, cents.
+Result (`e5b-thin-pool/summary-e5b.json`; seed 0 at three cutoffs; each `-all` row is the row above it scored again
+with every album in the pool):
+| Weights | Pool | recall@300 | Change from its own pool of ids | Thin, 1 to 4 buyers | 5 to 49 buyers | 50+ buyers | Own band | adds@300 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `e2b/u16384` (three seeds) | ids | 11.58 | | 0 | 7.31 | 21.28 | 17.59 | +2.77 |
+| `ref-all` | every album | 7.49 | -4.09 | 4.89 [4.07, 5.75] | 3.80 | 13.36 | 12.48 | +0.50 |
+| `e5a/drop15` | ids | 11.63 | | 0 | 6.50 | 21.76 | 17.53 | +2.84 |
+| `drop15-all` | every album | 10.27 | -1.36 | 4.17 [3.42, 4.95] | 4.72 | 18.56 | 16.33 | +2.08 |
+| `e5a/drop40` | ids | 11.53 | | 0 | 5.90 | 22.02 | 17.80 | +2.54 |
+| `drop40-all` | every album | 10.44 | -1.09 | 3.76 [3.06, 4.45] | 4.38 | 19.39 | 16.89 | +1.87 |
 
-Reading so far: the direction I expected, far larger. The reference's band, label and genre vectors do find thin
-albums (4.9% of them, worth +0.33 overall at their 6.7% weight), but the thin albums take so many of the 300
-places that the rows with an id lose about half their recall, and the total falls by 4.1. So with these weights
-thin albums cannot simply be let into the list. Whether hiding ids in training changes that is the two arms still
-to come; how many of the 300 places thin albums take was not counted.
+Reading: **band, label and genre alone do find thin albums, about 4% of them whatever the training (3.8 to 4.9),
+and letting them into the list costs far more than they bring.** 4% of the thin row is +0.27 overall; the rows with
+an id lose 1.1 to 4.1. Hiding ids in training cuts that loss to about a third (the model has met albums without an id
+and ranks them more soberly) and does not remove it, and it finds no more thin albums: the thin row goes down a
+little with more hiding, not up. By the bar's rule (total down more than 0.3) **hiding alone does not give a usable
+stand-in; the next arm trains with thin albums in the pool**, as positives and negatives, so their place in the
+order is learned and not left over. My expectation held in direction (found on the thin row, lost on the rest) and
+was far too small in size for the reference's weights. Not counted: how many of the 300 places thin albums take.
+Next: `e5c-train-all` (bar above this entry).
+Findings: H4 noted (the stand-in's 4%, and the cost of letting thin albums in untrained).
 
 ## 2026-12-01 · e6c-layers-lr · the transformer's learning rate, never tuned: three times higher and lower
 Bar: `e2b/u16384` (three seeds: recall@300 11.58, sd 0.06; the niche row 7.31; adds@300 +2.77), whose layers learn
@@ -97,6 +124,25 @@ carries most. Read beside recall: the two buyer rows, the band and label tables'
 "hidden album first" in training (should fall if this regularises at all). What it cannot show: how well the
 stand-in ranks a thin album, since no thin album is scored yet; the runs' checkpoints are kept for that. Six runs
 of about 39 minutes, about $3 (E2b's nine runs of 34 minutes were $4.73).
+Ran: 34de1b9 · `uvx modal run --detach A::experiment --spec e5a-iddrop/spec.json`, then `A::experiment_board` · T4,
+six runs of 37 minutes, all finished.
+Result (`e5a-iddrop/summary-e5a.json`; one seed at three cutoffs against the reference's three):
+| Arm | recall@300 | Against `e2b/u16384` | 5 to 49 buyers | 50+ buyers | Own band | adds@300 | adds diff | Hidden album first, training | Id table's norm |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `e2b/u16384` | 11.58 | | 7.31 | 21.28 | 17.59 | +2.77 | | 24% | 2,933 |
+| `drop15` | 11.63 | +0.05 [-0.23, +0.31] | 6.50 | 21.76 | 17.53 | +2.84 | +0.07 [-0.15, +0.29] | 19% | 2,682 |
+| `drop40` | 11.53 | -0.06 [-0.33, +0.22] | 5.90 | 22.02 | 17.80 | +2.54 | -0.22 [-0.43, -0.02] | 14% | 2,499 |
+
+Reading: **both doses tie on the total and both fail the guard on the niche row** (D15, written after this bar:
+0.5 at most; they lose 0.81 and 1.41). Hiding ids moves recall from albums with 5 to 49 buyers to albums with 50 or
+more, the same trade as more random negatives, and buys nothing overall. I expected the niche row to go up a
+little (its id rows being the least trained) and had it backwards: an album with few buyers is told apart from its
+band's other albums by its id and by little else, so making the model lean on band, label and genre costs exactly
+those albums. As a regulariser it does what it says in training (the hidden album is first 24%, 19%, 14% of the
+time; the id table's norm shrinks) and validation does not move: this model is not overfitting in the way hiding
+ids would fix. Neither dose becomes the reference. Whether one is still worth having for thin albums is `e5b`'s
+question (the entry above this one).
+Findings: N15.
 
 ## 2026-12-01 · ceiling · which of next month's purchases can any list reach
 Bar: none to beat; a count, with what I expect written first. Every target of the benchmark (5,396 fans, three

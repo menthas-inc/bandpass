@@ -366,6 +366,29 @@ Recall@300 forward by epoch, seed 0, mean of three cutoffs:
 - **Which knob leans which way** (worth keeping straight; I got it backwards once): a stronger popularity
   correction leans the list to popular albums, a weaker one to niche ones; more random negatives lean it popular.
 
+## E5a and E5b, hiding ids and letting thin albums in (two doses; then the same weights with every album listed)
+
+- **Hiding ids makes training harder and validation no better.** With 15% and 40% of ids hidden the hidden album is
+  first 19% and 14% of the time in training (24% with none) and the id table's norm shrinks (2,933, 2,682, 2,499);
+  the validation curves lie on the reference's from the first epoch to the last (at the September cutoff: 4.05,
+  4.27, 4.22 after one epoch; 11.62, 11.66, 11.57 at the end). A regulariser helps when the gap between training and
+  validation is the problem. Here it is not: the model at this width and 20 epochs is not memorising ids.
+- **What an id is for.** Hiding it costs the albums with 5 to 49 buyers and pays the ones with 50 or more. A
+  little-bought album has almost nothing but its id to set it apart from its band's other albums; a much-bought
+  one is well described by its band and label anyway. So the id matters most exactly where it is trained least.
+- **Three knobs now lean the list popular** (more random negatives, a stronger correction, hidden ids) and one row
+  shows it every time: recall on albums with 5 to 49 buyers. The total hid all three.
+- **Band, label and genre alone find about 4% of thin albums, and that number did not move with training**
+  (4.9, 4.2, 3.8 for no hiding, 15%, 40%). The parts carry some signal about a thin album; hiding ids does not
+  add any, it only changes how confidently the model ranks an album it knows by its parts.
+- **An album the model was never asked to rank ends up too high.** The reference's weights, shown thin albums at
+  scoring time only, give them so many of the 300 places that the albums with an id lose half their recall
+  (11.58 to 7.49). The same thing as E2b's first arm (no random negatives): what is never a negative is not lost, it
+  is over-recommended. With ids hidden in training the model has met such albums as negatives, and the loss
+  falls to 1.1 to 1.4. Hence the next arm: thin albums in the pool from the first step.
+- **Not known:** how many of the 300 places thin albums took; whether the thin albums found are mostly by bands the
+  fan holds (own-band recall fell least in the hidden-id arms, which suggests so).
+
 ## The ceiling (which of next month's purchases any list could hold; no training)
 
 - **Recall here has three ceilings, not one.** Of a fan's next 30 days of purchases, by weight: 71% are albums
