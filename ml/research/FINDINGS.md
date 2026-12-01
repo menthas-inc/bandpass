@@ -91,6 +91,14 @@ Dataset release v18 on the Mac (2026-11-19, `ml/data/dataset/v18/manifest.json`)
   now; a fresh test is those fans' purchases in a window nobody has tuned on.
 - **Purchases are rare**: recall@100 forward in time sits at 2 to 12 points whatever the model. Small absolute gaps are
   the norm, so every comparison needs thousands of cases.
+- **A fixed cutoff has a ceiling of 77%, and the model's is 71%** (`val`, round 2 `v2-models/ceiling/`, 81,142
+  targets at three cutoffs, by recall's weight). 45.8% of next month's purchases are albums with 50+ buyers at the
+  cutoff, 24.9% with 5 to 49, 6.7% with 1 to 4 (in the catalogue, never scored by the candidate model), and 22.6%
+  had no buyer among the fans we read: of those with a release date (a third, not a random third), 98% were released
+  after the cutoff. Half of them are by bands the fan already holds. So a fifth of what fans buy in a month are
+  releases of that month: reaching them is a matter of rebuilding daily and hearing of releases early, not of the
+  model, and a 30-day benchmark at one cutoff cannot credit it. Inside the albums it scores, the model finds 15.8%
+  and today's candidates with it 28.3%.
 - **A bug outweighed every model choice.** The shipped 012 trained on appended targets; fixing one line gave +4.64
   under RH. Check the training data before the architecture.
 
@@ -102,8 +110,8 @@ Dataset release v18 on the Mac (2026-11-19, `ml/data/dataset/v18/manifest.json`)
 | H2 | **Capacity pays now.** N1 and N11 were measured on a sixth of the data. | Nothing at 200,000 fans. Round 2 E6 (N14): at 332,000 fans width alone did not pay (256 dimensions, no regulariser: memorises); a small transformer did (W14). | A tuned iALS or EASE at today's size as the bar, before any neural model. |
 | H3 | **Graded listening feedback improves a listener's lists**: a play past X seconds, a wishlist add and a purchase as positives, a shorter play as a negative. | A listen log for the listed fans only; none for the crawl. Skips are the only real negatives we have. | Count the plays; calibrate X on what the listener then bought; then the graded objective on the listener's part of the model against the purchase-only model, on held-out plays. |
 | H9 | **The negatives decide a contrastive model here.** Exposed negatives (owned bands' releases not bought, the week's sellers) and mid-ranked neighbourhood negatives beat uniform ones; the neighbourhood's top are false negatives. | The nightly ranker already trains on hard negatives of this kind: candidates the walk and EASE returned that the fan did not buy in 30 days (W2). Nothing for a retrieval model. "Does not own" is partly "not read" for the 44% of fans with more than 100 items. | The negative policy as the one variable, on the sequence model, forward in time, new-band targets reported apart. |
-| H4 | **Content fills the cold tail** (38% of albums have one buyer). Tags, release dates and tracks from the details arm; audio untested. | N7 killed names only. | Coverage of the details arm first, then tags as item features under H1's model. |
+| H4 | **Content fills the cold tail** (38% of albums have one buyer). Tags, release dates and tracks from the details arm; audio untested. | N7 killed names only. Round 2's ceiling: thin albums (1 to 4 buyers) are 6.7% of recall's weight, 5.5% of it by bands the fan does not hold, which no list finds today. | Coverage of the details arm first, then tags as item features under H1's model. |
 | H5 | **A scene makes a coherent radio.** | W7: scenes are coherent by label on the person. No listening test, no track-level order. | A session's seconds listened and skip rate against a shuffle of the fan's own list. |
-| H6 | **The crawl should follow the model.** A sequence model wants depth back (N6); a content model wants details; recency wants refresh (W8). | The walk's answers only. | The replay of `lead/slope` with round 2's winner. |
+| H6 | **The crawl should follow the model.** A sequence model wants depth back (N6); a content model wants details; recency wants refresh (W8). | The walk's answers only. Round 2's ceiling: 22.6% of a month's purchases are albums no fan we read had bought at the cutoff, nearly all releases of that month; the release's discography table holds 113,274 rows against 2.06 M albums, so hearing of a release before its first buyer is not something the crawl does yet. | The replay of `lead/slope` with round 2's winner. |
 | H7 | **Own-band signal: taste or feed exposure?** | Unidentified (`FINAL.md` open question 5). | Probably only online. |
 | H8 | **None of it is proven on the person.** Online tests O1 to O4 (`FINAL.md`) are specified; spec 014 logs builds, impressions and a coin. | The live pass is still to run. | The logs, read. |

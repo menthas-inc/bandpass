@@ -130,6 +130,8 @@ def test_reach_takes_recall_apart_by_kind():
     for l in lists:                                                              # a list's points over the kinds are its recall
         assert round(sum(v[l]["points"] for v in out.values()), 2) == B.row(l, [(cs, lists[l])], ks=(None,))["metrics"]["all"]["recall@any"][0]
     assert out["thin, another band"]["a"] == {"points": 62.5, "within": 100.0} and out["thin, another band"]["b"]["points"] == 0.0
+    import pickle
+    assert b"numpy" not in pickle.dumps(out)                                     # plain types: a client without numpy has to unpickle it
     assert out["id, 5 to 49 buyers"]["targets"] == 1 and out["unseen, band unseen too"]["a"]["within"] == 0.0
     two = B.reach([(cs, {"a": np.ones(len(cs.targets), bool)}, kind.to_numpy())] * 2)                         # a second cutoff: the weights halve
     assert two["thin, another band"]["share"] == 62.5 and two["thin, another band"]["targets"] == 4

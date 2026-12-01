@@ -16,6 +16,39 @@ today's candidates hold some thin albums through the new-release source and no u
 what follows: if thin albums and unseen albums of known bands together are more than 15% of the weight, identity
 for albums with no id is worth more than anything tuned so far (the round has moved recall@300 by 2.3 points); what
 is unseen with its band unseen too is the crawl's question, not the model's.
+Ran: af72209 plus the working tree (the count's own code: `bench.kinds`, `bench.reach`, `train/app.py::ceiling`) ·
+`uvx modal run A::ceiling_board` · CPU, four runs of about three minutes (the first could not hand its result back:
+numpy values in it; two more to add the release-date counts), cents.
+Result (`ceiling/summary-ceiling.json`; 9,000 fan-cutoff cases, 81,142 targets; the lists' columns are recall inside
+the kind; a list's points over the kinds sum to its leaderboard recall: 15.30, 7.93, 11.18):
+| Kind of target, as of the cutoff | Share of recall's weight | Today's candidates | The walk's 300 | `e6/attn`'s 300 | Today's with the model's | Release date known | Of those, released after the cutoff |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Own id, 50+ buyers | 45.75 | 24.5 | 15.1 | 19.6 | 33.4 | 72% | 7% |
+| Own id, 5 to 49 buyers | 24.93 | 14.3 | 3.7 | 9.0 | 19.0 | 17% | 40% |
+| Unseen, a band the fan holds | 10.93 | 0 | 0 | 0 | 0 | 34% | 98% |
+| Unseen, a band sold before | 9.52 | 0 | 0 | 0 | 0 | 25% | 98% |
+| Thin (1 to 4 buyers), another band | 5.50 | 0.4 | 0.4 | 0 | 0.4 | 4% | 46% |
+| Unseen, band unseen too | 2.16 | 0 | 0 | 0 | 0 | 6% | 100% |
+| Thin, a band the fan holds | 1.21 | 40.7 | 6.7 | 0 | 40.7 | 12% | 64% |
+
+Reading: three things. **(1) The model can reach 70.7% of recall's weight and finds 15.8% of that** (today's
+candidates 20.9%, both together 28.3%): most of what is missed is still on albums the model already scores, so the
+work on the model itself is not near a ceiling. **(2) 22.6% of the weight is albums nobody we crawl had bought at the
+cutoff, and they are new releases**: of the ones with a release date, 98% came out after the cutoff, inside the
+30-day window. Nothing built at the cutoff could list them; half are by bands the fan already holds. I expected
+"more unseen than thin", not that the unseen were this uniformly releases of the window. The dated ones are a third
+of them and not a random third (dates come from the details arm, which reads the most-held albums), so 98% is firm
+for those and a guess for the rest. **(3) Thin albums are 6.7%**, and today's new-release source already finds 41%
+of the ones by a held band; the ones by another band (5.5%) nobody finds. The bar's rule fires as written (thin and
+unseen of known bands are 27.2%, over 15%), but its premise fails: identity in the model can reach the thin 6.7%,
+not the 20.5% released after the cutoff. If the model found thin albums of other bands at its 5-to-49 rate (9%)
+that is +0.5 of recall@300: worth doing, smaller than the bar assumed. What the benchmark cannot show is identity's
+use at serving, where the night is rebuilt daily and a release of the window can be listed the day after it is
+known: a fixed cutoff scores every list as if it were 30 days stale.
+Next: the person's order stands (the regularised arm with ids hidden, then identity), with identity judged on the
+thin kinds, which have to be scored at validation first. New for the person (D14): how fast a new release becomes
+known to us, and whether the benchmark should say what a nightly rebuild would reach.
+Findings: the ceiling, under measuring; H6 and H4 noted.
 
 ## 2026-12-01 · e2b-confirm · 16,384 random negatives at three seeds, and 65,536 once
 Bar: `e6/attn` (4,096 random negatives a step, three seeds: recall@300 11.23, adds@300 +2.64, seed sd 0.05 and 0.06).

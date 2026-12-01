@@ -217,8 +217,8 @@ def reach(parts: list) -> dict:
         w = (1 / cs.targets.groupby("fan").album.transform("size") / n).to_numpy()
         rows.append(pd.DataFrame({"kind": kind, "targets": 1, "share": w, **{k: w * np.asarray(h, float) for k, h in hits.items()}}))
     g = pd.concat(rows).groupby("kind").sum()
-    return {k: {"targets": int(r.targets), "share": round(100 * r.share, 2),
-                **{l: {"points": round(100 * r[l], 2), "within": round(100 * r[l] / r.share, 2)} for l in parts[0][1]}} for k, r in g.iterrows()}
+    return {str(k): {"targets": int(r.targets), "share": round(100 * float(r.share), 2),
+                **{l: {"points": round(100 * float(r[l]), 2), "within": round(100 * float(r[l] / r.share), 2)} for l in parts[0][1]}} for k, r in g.iterrows()}
 
 
 # ---------- today's sources, as of the cutoff (borrows the nightly's graph) ----------

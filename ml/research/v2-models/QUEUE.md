@@ -11,6 +11,7 @@ it at any time. Each line: what, why now, rough cost. Done lines move to `LOG.md
 | D4a | Approve the planner change for the depth sample (to be proposed: about 3% of calls, uniform fans by hash). | | The depth sample |
 | D7 | Read every locked-bucket fan once more after the test window closes (about 40,000 calls, one time), so the test is not heavy buyers only. A crawl change. | Yes, about 30 days after the window opens. | The test window |
 | D8 | A read-only count of the listen log on the Railway server. | Yes. | Phase 3, listening |
+| D14 | The ceiling found 22.6% of a month's purchases are releases of that month, unseen at the cutoff. Two things follow, both yours: (a) a count of how soon after its release an album first appears in the crawl (no GPU, from the release's tables); (b) whether the benchmark should also score a list rebuilt inside the window, so that work on new releases can show. | (a) yes, it sizes the crawl question of Phase 5; (b) not yet. | Phase 5; how identity is judged |
 
 ## Decided (2026-11-27)
 
@@ -46,22 +47,21 @@ it at any time. Each line: what, why now, rough cost. Done lines move to `LOG.md
 
 The person's order, 2026-12-01 (D13).
 
-1. **The ceiling** (`ceiling_board`, no GPU; bar in the log): of next month's purchases, how much of recall's weight
-   is albums with an id, thin albums (1 to 4 buyers) and albums no one had bought at the cutoff, and what each list
-   holds of each.
-2. **Beside it: confirm 16,384 random negatives** at three seeds (`e2b-count/spec-confirm.json`, six runs) **and one
+1. **Beside the ceiling (done 2026-12-01: 70.7% of recall's weight has an id, 6.7% is thin, 22.6% unseen): confirm 16,384 random negatives** at three seeds (`e2b-count/spec-confirm.json`, six runs) **and one
    65,536 screen** (`e2b2-more/spec.json`, three runs); about $6. If 16,384 holds it is the default and the
    reference. **Reference until then: `e6/attn`** (two layers, 4,096 random negatives, correction 0.5, 20 epochs).
-3. **One regularised arm, with album ids hidden at random.** Nothing in the model is regularised (N14: `wide`
+2. **One regularised arm, with album ids hidden at random.** Nothing in the model is regularised (N14: `wide`
    memorised). Hiding an album's own id at random in training (DropoutNet) is a regulariser on the id tables and is
    what teaches band, label and genre to stand in for a thin album: one arm does both jobs.
-4. **Identity for albums with no id** (E5): band and label, and a fallback id from the band's scene path, together
-   (band and label alone if the scene path is hard); builds on the plain sum (`gate` lost, -0.29) and on 3. Thin
+3. **Identity for albums with no id** (E5): band and label, and a fallback id from the band's scene path, together
+   (band and label alone if the scene path is hard); builds on the plain sum (`gate` lost, -0.29) and on 2. Thin
    albums have to be scored at validation for this to show: today a list is drawn from albums with an id only.
-5. **The final's candidates, when the inputs and labels are settled:** four layers against two, at three seeds and
+   The ceiling sizes it: thin albums are 6.7% of recall's weight (5.5% by bands the fan does not hold, found by no
+   list), so about +0.5 of recall@300 if they are found at the 5-to-49 rate. Judged on the thin kinds.
+4. **The final's candidates, when the inputs and labels are settled:** four layers against two, at three seeds and
    40 epochs, with the layers' learning rate (a tenth of the tables' so far, never tuned).
-6. Phase 1's jobs diagram; the listen log (D8); the depth sample for the planner (D4a).
-7. **Not built in the harness yet:** 300 / K lists per fan vector (E7), the cost of a run in dollars on its card.
+5. Phase 1's jobs diagram; the listen log (D8); the depth sample for the planner (D4a).
+6. **Not built in the harness yet:** 300 / K lists per fan vector (E7), the cost of a run in dollars on its card.
 
 ## Parked (ideas, not yet ordered)
 

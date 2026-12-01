@@ -351,3 +351,22 @@ Recall@300 forward by epoch, seed 0, mean of three cutoffs:
 - **The layers learn the same in every arm:** gradient norms 0.68 and 0.54 at the end in all four. The count of
   negatives changes what is learned, not whether the transformer trains.
 - **Not known:** where it flattens (not by 16,384), and whether it is the count or the share (they moved together).
+
+## The ceiling (which of next month's purchases any list could hold; no training)
+
+- **Recall here has three ceilings, not one.** Of a fan's next 30 days of purchases, by weight: 71% are albums
+  with five or more buyers at the cutoff (the model scores these), 7% are thin albums (in the catalogue, never
+  scored), 23% had no buyer among the fans we read. The model's 11.2 is 15.8% of the first group and nothing of
+  the rest.
+- **The unseen ones are the releases of the window itself.** Where we know the release date, 98% came out after
+  the cutoff. A fan's month of buying is one fifth albums that did not exist when the list was built, and half
+  of those are from bands they already hold. No model fixes that; a list rebuilt daily and a way to hear of
+  releases does.
+- **Inside the albums it can score, the model is far from done.** 19.6% of the 50+ albums and 9.0% of the
+  5-to-49 ones in 300 guesses. Today's candidates and the model together reach 28%; they overlap less than their
+  sizes suggest, which is why the model adds.
+- **Popular albums are where recall lives.** 46% of the weight is on albums with 50+ buyers and both lists do
+  twice as well there. This is why more random negatives (which lean the list popular) raised recall, and why the
+  correction (which leans it to the tail) trades recall for adds.
+- **Pre-orders exist:** 7% of dated 50+ albums and 40% of dated 5-to-49 ones were released after the cutoff and
+  already had buyers. An album can be known before it is out.

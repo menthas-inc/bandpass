@@ -290,7 +290,10 @@ def baseline_points(rel: str, cutoffs: list) -> list:
 @app.function(image=image, volumes={VOL: vol}, cpu=4, memory=(32_768, 98_304), timeout=3600)
 def ceiling(rel: str, cutoffs: list, model: str = "e6/attn", seed: int = 0) -> dict:
     """Recall taken apart by what it takes to reach a target (bench.kinds), for today's candidates, the walk's 300, one
-    run's 300 and the two together: where the points are, and which targets no list can hold."""
+    run's 300 and the two together: where the points are, and which targets no list can hold. Beside them two counts
+    that are not lists: `dated` (the release holds the album's release date; few do, and not at random) and `new`
+    (dated, and released in the 30 days before the cutoff or later), `after` (dated, and released at the cutoff or later:
+    nothing built at the cutoff could know it)."""
     paths()
     import pickle
     import numpy as np
@@ -298,6 +301,11 @@ def ceiling(rel: str, cutoffs: list, model: str = "e6/attn", seed: int = 0) -> d
     vol.reload()
     C, _, _, _ = release(rel)
     band_of = C.drop_duplicates("album").set_index("album").band_id
+    import pandas as pd
+    R = pd.read_parquet(f"{VOL}/dataset/{rel}/tables/releases.parquet", columns=["item_type", "item_id", "album", "release_date"]).dropna(subset=["release_date"])
+    R["key"] = R.album.where(R.album.notna(), -R.item_id).astype("int64")       # a standalone single is minus its track id (bench.purchases)
+    R = R[R.album.notna() | (R.item_type == "t")]
+    born = R.groupby("key").release_date.min().astype("int64")
     exp, arm = model.split("/")
     cut = lambda l: {f: np.asarray(r)[:B.N_BASE] for f, r in l.items()}
     parts = []
@@ -306,7 +314,9 @@ def ceiling(rel: str, cutoffs: list, model: str = "e6/attn", seed: int = 0) -> d
         mine = cut(pickle.load(open(f"{VOL}/runs/{exp}/{arm}-T{day}-s{seed}/ranked.pkl", "rb")))
         sold = C.band_id[C.t < cs.T].dropna().unique()
         lists = {"today": p["base"], "walk": cut(p["sources"]["walk"]), "model": mine, "today+model": B.union(p["base"], mine)}
-        parts.append((cs, {k: np.isfinite(B.ranks(cs, l)) for k, l in lists.items()}, B.kinds(cs.targets, np.isin(band_of.reindex(cs.targets.album).to_numpy(), sold))))
+        rd = born.reindex(cs.targets.album).to_numpy(float)
+        dates = {"dated": ~np.isnan(rd), "new": rd >= cs.T - 30 * B.DAY, "after": rd >= cs.T}
+        parts.append((cs, {k: np.isfinite(B.ranks(cs, l)) for k, l in lists.items()} | dates, B.kinds(cs.targets, np.isin(band_of.reindex(cs.targets.album).to_numpy(), sold))))
     return {"release": rel, "cutoffs": cutoffs, "model": f"{model}, seed {seed}", "fans": int(sum(len(cs.fans) for cs, _, _ in parts)),
             "targets": int(sum(len(cs.targets) for cs, _, _ in parts)), "kinds": B.reach(parts)}
 
@@ -472,7 +482,8 @@ def ceiling_board(release: str = "", cutoffs: str = CUTOFFS, model: str = "e6/at
     lists = ("today", "walk", "model", "today+model")
     print(f"{out['fans']} cases, {out['targets']} targets, {out['model']}. Share of recall's weight; then each list's points of recall (its recall inside the kind).")
     for k, v in sorted(out["kinds"].items(), key=lambda kv: -kv[1]["share"]):
-        print(f"{k:44s} {v['share']:6.2f}  " + "  ".join(f"{l} {v[l]['points']:.2f} ({v[l]['within']:.1f})" for l in lists))
+        print(f"{k:44s} {v['share']:6.2f}  " + "  ".join(f"{l} {v[l]['points']:.2f} ({v[l]['within']:.1f})" for l in lists)
+              + f"  dated {v['dated']['within']:.1f}%, of them new {100 * v['new']['points'] / max(v['dated']['points'], 1e-9):.0f}%, after the cutoff {100 * v['after']['points'] / max(v['dated']['points'], 1e-9):.0f}%")
     print(f"{'all':44s} {sum(v['share'] for v in out['kinds'].values()):6.2f}  " + "  ".join(f"{l} {sum(v[l]['points'] for v in out['kinds'].values()):.2f}" for l in lists))
 
 
