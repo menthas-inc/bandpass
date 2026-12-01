@@ -6,13 +6,13 @@ The night and the training as containers on Modal (spec 022, `docs/specs/022-job
 | --- | --- |
 | `app.py` | Modal only: image, sizes, clocks, volume, keys |
 | `night.py`, `train.py` | The two runs, with no Modal in them |
-| `parity.py` | What a night made as counts and hashes; `server/compare.mjs` compares two |
+| `Dockerfile` | Their image: Python and its pinned packages, and Node for the server's bucket code |
 
 ## Commands (from the repo root)
 
 - Both, on their clocks: `modal deploy ml/jobs/app.py`. To leave one's clock out: `JOBS_NIGHT=0` or `JOBS_TRAIN=0` before it. A clock cannot be paused, only left out at a deploy.
 - One by hand, at another size: `modal run ml/jobs/app.py --job night --memory 65536 --cpu 8`. It needs an ask less than two hours old (six for the training), or it prints `no ask` and ends.
-- Tests: `python3 ml/jobs/test_night.py`, `test_train.py`, `test_pins.py` on the host (they need Node); `ml/bin/py jobs/test_parity.py` in the research image.
+- Tests: `python3 ml/jobs/test_night.py`, `test_train.py`, `test_pins.py` on the host (they need Node).
 
 ## Keys (values only ever typed by the owner)
 

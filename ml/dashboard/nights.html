@@ -154,17 +154,15 @@ function runningBlock(run) {
   return $("div", { class: "block" }, $("h2", { text: run.abandoned ? "The last night did not finish" : "Running now" }), $("div", { class: "note", text: note }), t);
 }
 
-/** The runs on the jobs' side (spec 022, GET /night `modal`): what is running there, what was taken and why not, and each morning's comparison. */
+/** The runs on the jobs' side (spec 022, GET /night `modal`): what is running there, what was taken and why not, and the last runs. */
 function modalBlock(m) {
-  const block = $("div", { class: "block" }, $("h2", { text: "The same night on Modal" }));
+  const block = $("div", { class: "block" }, $("h2", { text: "The runs on Modal" }));
   if (m.running) block.append($("div", { class: "note", text: `Running now: ${m.running.kind}, asked ${ago(m.running.started_at)}${m.running.current?.step ? `, on ${m.running.current.step}` : ""}.` }));
   const taken = Object.entries(m.taken || {}).map(([kind, k]) => `${kind}: ${k.refused ? `not taken, ${k.refused}` : k.at ? `taken ${day(k.at)}` : "none yet"}`);
   if (taken.length) block.append($("div", { class: "note", text: taken.join(" · ") }));
-  const t = $("table"); t.append($("tr", {}, ...["Run", "Took", "Outcome", "Against the server's", "What differs"].map((h) => $("th", { text: h }))));
+  const t = $("table"); t.append($("tr", {}, ...["Run", "Took", "Outcome"].map((h) => $("th", { text: h }))));
   for (const h of [...(m.history || [])].reverse().slice(0, 14)) {
-    const c = (m.compared || []).find((x) => x.run === h.run);
-    t.append($("tr", c && !c.equal ? { class: "failed" } : {}, $("td", { text: `${h.kind}, ${day(h.finished_at)}` }), $("td", { text: dur(h.seconds) }), $("td", { text: h.outcome + (h.failed_step ? ` at ${h.failed_step}` : "") }),
-      $("td", { text: !c ? "not compared yet" : c.equal ? "equal" : "✕ different" }), $("td", { text: c ? c.lines.filter((l) => !l.equal).map((l) => `${l.line}: ${l.note}`).join(" · ") || "–" : "–" })));
+    t.append($("tr", h.outcome !== "ok" ? { class: "failed" } : {}, $("td", { text: `${h.kind}, ${day(h.finished_at)}` }), $("td", { text: dur(h.seconds) }), $("td", { text: h.outcome + (h.failed_step ? ` at ${h.failed_step}` : "") })));
   }
   block.append((m.history || []).length ? t : $("div", { class: "note", text: "No run has ended yet." }));
   return block;

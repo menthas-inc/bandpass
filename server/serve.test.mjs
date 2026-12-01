@@ -36,7 +36,7 @@ test("the mode picks the folder at start: the newest taken in serve, the server'
   const d = data(t); const l = new Links(d, () => {}); l.migrate(); taken(d, "lists", R1, { "5.json": "one" }); taken(d, "lists", R2, { "5.json": "two" });
   const order = (kind) => [R2, R1].filter((r) => fs.existsSync(path.join(d, "taken", kind, r)));
   l.start("serve", order); assert.equal(read(d, "recs/5.json"), "two"); assert.equal(fs.readlinkSync(path.join(d, "scenes")), "scenes.own", "none taken of that kind: its own");
-  l.start("shadow", order); assert.equal(read(d, "recs/5.json"), "own list"); l.start("off", order); assert.equal(fs.readlinkSync(path.join(d, "recs")), "recs.own");
+  l.start("off", order); assert.equal(read(d, "recs/5.json"), "own list"); l.start("off", order); assert.equal(fs.readlinkSync(path.join(d, "recs")), "recs.own");
 });
 
 test("a swap is one rename, and going back is another", (t) => {

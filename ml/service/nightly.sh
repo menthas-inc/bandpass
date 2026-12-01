@@ -3,8 +3,7 @@
 # launchd com.bandpass.nightly, 04:00; ml/service/install.sh):
 #   a fresh snapshot of crawl.db, then only the newest snapshot is kept, each older one checked before it goes.
 # The snapshot is the queue's only local backup, which is why this much stays. The dataset, the ranker, the lists and
-# the scenes are built on the server (ml/service/nightly-server.sh); research fetches a release by hand:
-#   node ml/crawler/release.mjs <folder>
+# the scenes are built by the jobs on Modal (ml/jobs/, spec 022); research reads a release from the bandpass-releases bucket.
 # data/recs, data/scenes and the graph's scenes layer are no longer rewritten here: /api/recs and /api/scenes serve what
 # the last local night left (2026-11-19). Nothing in this file reads a body. Run by hand: sh ml/service/nightly.sh
 set -eu

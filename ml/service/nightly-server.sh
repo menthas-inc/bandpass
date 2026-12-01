@@ -1,12 +1,12 @@
 #!/bin/sh
-# The server's night (spec 006 slice C; server/nightly.mjs runs it once a day): the archive -> a dataset release ->
+# The night (spec 006 slice C; since spec 022 slice D only the jobs' container runs it, ml/jobs/night.py): the archive -> a dataset release ->
 # (Sundays, or with no model yet) the ranker -> one list and one set of scene scores for every listed fan.
 # Every file a device reads is written whole and renamed, so a night that fails leaves yesterday's in place.
 # The Mac's own night is ml/service/nightly.sh and is not this file. By hand: sh ml/service/nightly-server.sh [--train]
-# The job's container runs this same file (spec 022); each of these changes one thing, and unset is the server's night:
+# Each of these changes one thing (spec 022), and unset is a night as the server ran it:
 #   FANS=1,2    the listed fans, where there is no state to ask     UPTO=<id> VERSION=<n>   the last answer read, the release's number
 #   TRAIN=0     no training, whatever the day, argument or model    PUBLISH=<command>       run with build|lists|scenes|like once that is made
-#   PARITY=1    a digest of what was made, as the last step         OMP_NUM_THREADS and its two siblings: 8, the same in both places
+#   OMP_NUM_THREADS and its two siblings: 8
 set -eu
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"; cd "$ROOT"
 DATA="${DATA_DIR:-/data}"
@@ -18,7 +18,6 @@ echo "$(date -u '+%F %T') nightly start"
 # the ranker's recall and a few distributions (ml/dataset/night_report.py). Written however the night ends.
 R="python ml/dataset/night_report.py"
 $R start
-rm -rf "$DATA/night/before"
 trap '$R finish' EXIT
 step() { name="$1"; shift; $R run "$name" -- "$@"; }
 after() { if [ -n "${PUBLISH:-}" ]; then $PUBLISH "$1"; fi; }
@@ -30,11 +29,6 @@ PERSON="${FANS%%,*}"
 step build python ml/dataset/build.py --snapshot "$DATA/archive.db" --out "$DATA/dataset" --person "$PERSON" --no-designs --workers "${WORKERS:-4}" ${UPTO:+--upto "$UPTO"} ${VERSION:+--version "v$VERSION"}
 after build
 if [ "${TRAIN:-1}" != 0 ] && { [ "${1:-}" = "--train" ] || [ "$(date -u +%u)" = 7 ] || [ ! -f "$DATA/recs/model/ranker.txt" ]; }; then
-  # AC-13: the job's lists are made with the model of before this training, so the server's are too, once, for the digest.
-  if [ "${PARITY:-}" = 1 ] && [ -f "$DATA/recs/model/ranker.txt" ]; then
-    step predict-before python ml/local/recs.py predict --fans "$FANS"
-    mkdir -p "$DATA/night/before"; for f in "$DATA"/recs/[0-9]*.json; do cp "$f" "$DATA/night/before/"; done
-  fi
   step train python ml/local/recs.py train
 fi
 step predict python ml/local/recs.py predict --fans "$FANS"
@@ -48,5 +42,4 @@ echo "$nums" | awk -v n="$(echo "$nums" | grep -c .)" 'NR <= n - 2' | while read
 # not cost the lists above; it then marks the night failed and yesterday's index stays.
 step like python ml/dataset/like_index.py index
 after like
-if [ "${PARITY:-}" = 1 ]; then step parity python ml/jobs/parity.py digest "$DATA"; fi
 echo "$(date -u '+%F %T') nightly done"

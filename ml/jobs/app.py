@@ -12,8 +12,8 @@ import modal
 
 app = modal.App("bandpass-jobs")
 ROOT = Path(__file__).resolve().parent.parent.parent if modal.is_local() else Path("/app")
-# The server's own image, so the packages are the server's to the version (AC-11). What goes up is .dockerignore's to say.
-image = modal.Image.from_dockerfile(ROOT / "server/Dockerfile", context_dir=ROOT).workdir("/app")
+# The jobs' own image, the server's packages to the version until slice D moved them here (AC-11). What goes up is .dockerignore's to say.
+image = modal.Image.from_dockerfile(ROOT / "ml/jobs/Dockerfile", context_dir=ROOT).workdir("/app")
 keep = modal.Volume.from_name("bandpass-keep", version=2, create_if_missing=True)
 # Read on the archive's copy; read and write on the jobs' own buckets. Nothing of the server's.
 keys = [modal.Secret.from_name("bandpass-archive-read", required_keys=["BANDPASS_R2_ENDPOINT", "BANDPASS_ARCHIVE_ID", "BANDPASS_ARCHIVE_PASS"]),

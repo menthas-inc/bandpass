@@ -1,8 +1,8 @@
 """The graph build's first step: a dataset release's collection table into data/graph/extract/owned.tsv.
 
 It read the live crawl.db's bodies until spec 006 slice E; the Mac lets go of those, so it reads a release instead: the
-newest one written under data/releases/ (downloaded: node ml/crawler/release.mjs ml/data/releases) or data/dataset/ (the
-Mac's own night, while it runs), or the folder named. A release holds no names, so urls.tsv (fan -> page path, for the
+newest one written under data/releases/ (a copy from the bandpass-releases bucket, spec 022) or data/dataset/ (the
+Mac's own night, while it ran), or the folder named. A release holds no names, so urls.tsv (fan -> page path, for the
 graph's links) is left as the last extract from the bodies wrote it; fans met since have no link.
 
 Run: ml/bin/py graph/extract.py [release folder]      Then ml/bin/py --heavy graph/build.py.
@@ -16,7 +16,7 @@ OUT = os.path.join(ML, "data", "graph", "extract")
 def newest() -> str:
     found = [m for d in ("releases", "dataset") for m in glob.glob(os.path.join(ML, "data", d, "v*", "manifest.json"))]
     if not found:
-        raise SystemExit("no release under data/releases or data/dataset: node ml/crawler/release.mjs ml/data/releases")
+        raise SystemExit("no release under data/releases or data/dataset: copy one from the bandpass-releases bucket into ml/data/releases")
     return os.path.dirname(max(found, key=os.path.getmtime))
 
 

@@ -5,8 +5,6 @@
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
-import { spawn } from "node:child_process";
-import { pipeline } from "node:stream";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { DatabaseSync } from "node:sqlite";
@@ -14,7 +12,6 @@ import { Archive } from "./archive.mjs";
 import { State } from "./state.mjs";
 import { Take } from "./take.mjs";
 import { Ask } from "./ask.mjs";
-import { Nightly } from "./nightly.mjs";
 import { fromEnv } from "./bucket.mjs";
 import { Scrub } from "./scrub.mjs";
 import { Links } from "./serve.mjs";
@@ -37,7 +34,6 @@ const WRONG_TOKENS = 10;          // in a minute, from one address
 const CLOSED_MS = 10 * MINUTE;
 const WRITES_A_MINUTE = 60;       // per fan
 const READS_A_MINUTE = 30;        // per fan, of the list files (megabytes each)
-const RELEASE_IDLE_MS = 120_000;  // a release download that moves nothing for this long is hung up on
 
 const HttpError = Refused;
 /** An answer that is not this server's JSON: a file as the nightly wrote it, or no body at all. */
@@ -57,55 +53,22 @@ async function fanFile({ dataDir }, kind, fanId, req) {
   } finally { await fh.close(); }
 }
 /**
- * The night's own report (ml/dataset/night_report.py), for the operator's dashboard: the last night whole and a line a
- * night for the sixty before it. Times, sizes, counts and distributions; no fan, no title (the report's own test).
+ * The night's report (ml/dataset/night_report.py), for the operator's dashboard: the jobs' last run whole, what is running there,
+ * and a line a night for the sixty before it, the server's own past nights among them. Times, sizes, counts and distributions; no fan, no title.
  */
-const NIGHT_LIMIT_MS = 6 * 3_600_000;   // server/nightly.mjs LIMIT_MS
 const quiet = (f) => { try { return f(); } catch { return null; } };
 const LATE_MS = 26 * 3_600_000;   // AC-25
-async function nightReport({ dataDir, seal, take, scrub, mode, now }) {
-  const read = async (name) => { try { return await fs.promises.readFile(path.join(dataDir ?? "", "night", name), "utf8"); } catch { return ""; } };
+async function nightReport({ dataDir, seal, take, scrub, now }) {
   const parse = (t) => { try { return JSON.parse(t); } catch { return null; } };
-  const latest = parse(await read("latest.json"));
-  // A night that started after the last report is running (2026-11-20: the page showed nothing while one ran), or, past the
-  // scheduler's six-hour limit, stopped without writing one: a deploy or the memory cap kills it before its own trap can.
-  const rows = (await read("steps.jsonl")).split("\n").map(parse).filter(Boolean);
-  const started = rows.find((r) => typeof r.started_at === "number")?.started_at;
-  const running = started && started > (latest?.started_at ?? 0) ? {
-    started_at: started, steps: rows.filter((r) => typeof r.name === "string"),
-    ...((c) => (c ? { current: c } : {}))(parse(await read("current.json"))),
-    ...(Date.now() - started > NIGHT_LIMIT_MS ? { abandoned: true } : {}),
-  } : null;
+  // The nights the server ran itself before spec 022 slice D: history only.
+  const own = (await fs.promises.readFile(path.join(dataDir ?? "", "night", "history.jsonl"), "utf8").catch(() => "")).split("\n").map(parse).filter(Boolean);
   // The archive's copy in the bucket (spec 022 AC-6), as it says of itself; its failure is not the page's.
   const copy = () => quiet(() => ({ ...seal.state(), ...(scrub ? { scrub: quiet(() => scrub.state()) } : {}) }));
-  // The runs on the jobs' side (022 slice B), apart, so that the server's own night reads as it always did.
-  const modal = () => quiet(() => take.page());
-  const history = (await read("history.jsonl")).split("\n").map(parse).filter(Boolean).slice(-60);
-  const m = take ? modal() : null;
-  // In serve the night is the jobs' run: its report and its progress are the page's, and its lines follow the server's in one history.
-  const night = mode === "serve" && m ? { latest: m.latest, running: m.running, history: [...history, ...(m.history ?? [])].sort((a, b) => (a.finished_at ?? 0) - (b.finished_at ?? 0)).slice(-60) } : { latest, running, history };
-  const ok = Math.max(0, ...night.history.filter((h) => h.outcome === "ok" && h.kind !== "train").map((h) => h.finished_at ?? 0), night.latest?.outcome === "ok" ? night.latest.finished_at ?? 0 : 0);
-  return { ...night, late: now() - ok > LATE_MS, ...(seal ? { copy: copy() } : {}), ...(take ? { modal: m } : {}) };
-}
-/**
- * The newest dataset release whole (`<data>/dataset/vN`, the highest N whose manifest is written), as one tar stream: what
- * the Mac's research reads once its own copy of the answers is gone (AC-35). The Mac checks every file against the manifest.
- */
-async function latestRelease(ctx, req) {
-  const { dataDir } = ctx;
-  if (ctx.mode === "serve") throw new HttpError(410, "the release has moved to its own bucket (spec 022)");
-  const root = path.join(dataDir ?? "", "dataset");
-  const names = dataDir ? await fs.promises.readdir(root).catch(() => []) : [];
-  const v = names.filter((n) => /^v\d+$/.test(n) && fs.existsSync(path.join(root, n, "manifest.json"))).sort((a, b) => b.slice(1) - a.slice(1))[0];
-  if (!v) throw new HttpError(404, "no release yet");
-  // One at a time (a release is over a gigabyte), and a caller that stops reading is hung up on, which ends its tar.
-  if (ctx.releasing) throw new HttpError(429, "a release is already being sent");
-  ctx.releasing = true;
-  req.socket.setTimeout(RELEASE_IDLE_MS, () => req.socket.destroy());
-  const tar = spawn("tar", ["-cf", "-", "-C", root, v], { stdio: ["ignore", "pipe", "ignore"] });
-  tar.on("error", () => { ctx.releasing = false; });   // no tar in the image: an empty archive, which the Mac refuses
-  tar.on("close", () => { ctx.releasing = false; });
-  return new Raw(200, { "Content-Type": "application/x-tar", "Content-Disposition": `attachment; filename="${v}.tar"` }, tar.stdout);
+  const m = take ? quiet(() => take.page()) : null;
+  const history = [...own, ...(m?.history ?? [])].sort((a, b) => (a.finished_at ?? 0) - (b.finished_at ?? 0)).slice(-60);
+  const latest = m?.latest ?? null;
+  const ok = Math.max(0, ...history.filter((h) => h.outcome === "ok" && h.kind !== "train").map((h) => h.finished_at ?? 0), latest?.outcome === "ok" ? latest.finished_at ?? 0 : 0);
+  return { latest, running: m?.running ?? null, history, late: now() - ok > LATE_MS, ...(seal ? { copy: copy() } : {}), ...(take ? { modal: m } : {}) };
 }
 const digest = (s) => createHash("sha256").update(s).digest();
 /** Compared as digests, so the time taken says nothing about the key or its length. */
@@ -134,11 +97,10 @@ function readJson(req, limit) {
  */
 export const ROUTES = [
   { method: "GET", path: "/health", run: () => ({ ok: true }) },
-  { method: "GET", path: "/crawl/status", auth: "upload", run: ({ archive, jobs, scrub, state, mode }) => ({ ...archive.status(), ...(jobs ? { jobs: jobs.runs() } : mode === "serve" ? { jobs: state.jobRuns() } : {}), ...(scrub ? { check: quiet(() => scrub.figure()) } : {}) }) },
+  { method: "GET", path: "/crawl/status", auth: "upload", run: ({ archive, scrub, state, mode }) => ({ ...archive.status(), ...(mode === "serve" ? { jobs: state.jobRuns() } : {}), ...(scrub ? { check: quiet(() => scrub.figure()) } : {}) }) },
   // The listed fans, as ids, for the Mac's daily read of their public pages (AC-21).
   { method: "GET", path: "/crawl/fans", auth: "upload", run: ({ state }) => state.fans().map((f) => f.fanId) },
   { method: "GET", path: "/night", auth: "upload", run: (ctx) => nightReport(ctx) },
-  { method: "GET", path: "/dataset/latest", auth: "upload", run: (ctx, _, __, ___, req) => latestRelease(ctx, req) },
   { method: "GET", path: "/recs", auth: "fan", metered: true, run: (ctx, _, __, fanId, req) => fanFile(ctx, "recs", fanId, req) },
   { method: "GET", path: "/scenes", auth: "fan", metered: true, run: (ctx, _, __, fanId, req) => fanFile(ctx, "scenes", fanId, req) },
   { method: "POST", path: "/crawl/responses", auth: "upload", limit: MAX_UPLOAD, run: ({ archive }, body, note) => {
@@ -214,9 +176,9 @@ export class Minute {
 }
 
 /** The request handler. Its log lines hold the route, the status, the time, a fan id and counts: never a body, a key or a name (BP-6). */
-export function createApp({ archive, state, uploadKey, log = console.log, now = Date.now, dataDir = null, jobs = null, seal = null, take = null, scrub = null, mode = "off", like = dataDir ? new Like(path.join(dataDir, "like", "index.db")) : null }) {
+export function createApp({ archive, state, uploadKey, log = console.log, now = Date.now, dataDir = null, seal = null, take = null, scrub = null, mode = "off", like = dataDir ? new Like(path.join(dataDir, "like", "index.db")) : null }) {
   if (typeof uploadKey !== "string" || uploadKey.length < 32) throw new Error("the upload key is missing or shorter than 32 characters");
-  const ctx = { archive, state, dataDir, jobs, seal, take, scrub, mode, like, now, likes: new Minute(), asking: new Set(), supplied: new Map() };
+  const ctx = { archive, state, dataDir, seal, take, scrub, mode, like, now, likes: new Minute(), asking: new Set(), supplied: new Map() };
   const wrong = new Minute(); const writes = new Minute(); const reads = new Minute(); const closed = new Map();
   return async (req, res) => {
     const t0 = Date.now(); const notes = [];
@@ -260,9 +222,7 @@ export function createApp({ archive, state, uploadKey, log = console.log, now = 
     const hangUp = !req.complete;
     const raw = out instanceof Raw ? out : null;
     res.writeHead(status, { ...(raw ? raw.headers : { "Content-Type": "application/json" }), "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", ...(hangUp ? { Connection: "close" } : {}) });
-    // A stream (the release): a caller that goes away ends its source too.
-    if (raw?.body?.pipe) pipeline(raw.body, res, () => {});
-    else res.end(raw ? raw.body ?? undefined : JSON.stringify(out), () => { if (hangUp) req.destroy(); });
+    res.end(raw ? raw.body ?? undefined : JSON.stringify(out), () => { if (hangUp) req.destroy(); });
     log([req.method, pathname, status, `${Date.now() - t0}ms`, ...notes].join(" "));
   };
 }
@@ -274,7 +234,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   db.exec("pragma journal_mode = wal; pragma synchronous = full;");
   const stateDb = new DatabaseSync(path.join(DATA, "state.db"));
   stateDb.exec("pragma journal_mode = wal; pragma synchronous = full;");
-  // The nightly (slice C): BANDPASS_NIGHTLY is its command; without one this server builds nothing.
   const state = new State(stateDb);
   const archive = new Archive(db);
   // Spec 022 slice A: the archive's copy in the bucket, a chunk a minute at most; without a bucket set there is none.
@@ -283,19 +242,16 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   // What is at rest, read again over and over (AC-33): a file a minute while any is unread, then each within thirty days.
   const scrub = seal ? new Scrub({ archive, bucket, db: stateDb, dir: path.join(DATA, "scrub"), sealed: () => seal.state().lastId }) : null;
   if (seal) setInterval(() => { seal.tick(); scrub.tick(); }, 60_000);
-  // Slices B and C: BANDPASS_JOBS = shadow (the jobs beside the server's own night) or serve (their lists in service, the own
-  // night off); anything else, or no bucket, is off. Read at start: setting it back to shadow or off brings the own night back (AC-29).
+  // Spec 022: BANDPASS_JOBS=serve puts the jobs' lists, scenes and index in service; anything else, or no bucket, is off, and
+  // nothing is asked or taken. The server builds nothing itself since slice D.
   const work = fromEnv(process.env, process.env.BANDPASS_R2_WORK ?? "bandpass-work");
-  const mode = bucket && work && ["shadow", "serve"].includes(process.env.BANDPASS_JOBS) ? process.env.BANDPASS_JOBS : "off";
+  const mode = bucket && work && process.env.BANDPASS_JOBS === "serve" ? "serve" : "off";
   const ask = mode !== "off" ? new Ask({ state, archive: bucket, work, dataDir: DATA, mode }) : null;
   const links = new Links(DATA); links.migrate();
   const take = ask ? new Take({ state, work, releases: fromEnv(process.env, process.env.BANDPASS_R2_RELEASES ?? "bandpass-releases"), links, dataDir: DATA, mode }) : null;
   links.start(mode, (kind) => take.order(kind));
   if (ask) setInterval(() => { ask.tick(); take.tick(); }, 60_000);
-  // The nightly (006 slice C): BANDPASS_NIGHTLY is its command. Never in serve: the folders it writes are not the ones served.
-  const jobs = process.env.BANDPASS_NIGHTLY && mode !== "serve" ? new Nightly({ db: stateDb, command: process.env.BANDPASS_NIGHTLY, hourUtc: Number(process.env.BANDPASS_NIGHTLY_HOUR_UTC ?? 9), ask: () => ask?.today() ?? null }) : null;
-  if (jobs) setInterval(() => jobs.tick(), 60_000);
-  const app = createApp({ archive, state, uploadKey: process.env.BANDPASS_UPLOAD_KEY, dataDir: DATA, jobs, seal, take, scrub, mode });
+  const app = createApp({ archive, state, uploadKey: process.env.BANDPASS_UPLOAD_KEY, dataDir: DATA, seal, take, scrub, mode });
   const port = Number(process.env.PORT ?? 8080);
   http.createServer(app).listen(port, "::", () => console.log(`bandpass server on :${port}`));
 }

@@ -13,6 +13,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-12-01 · The nights page lists the runs on Modal without a comparison
+**Surface:** The operator's nights page (`ml/dashboard/nights.html`)
+**Was:** A block headed The same night on Modal, each run with Against the server's and What differs columns.
+**Is:** The block is headed The runs on Modal, with Run, Took and Outcome; a run that did not end ok reads as failed. The page above it is the jobs' last run, as it has been in serve.
+**Why:** Spec 022 slice D, the person's word on 2026-12-01: the server runs no night of its own, so there is nothing to compare against.
+**Design system impact:** none
+
 ### 2026-11-27 · The recommendations tab is one list, For you
 **Surface:** Host page (feed: the rail and the list above Bandcamp's stories), popup
 **Was:** A tab labelled Recs (Recommendations without Like this) with a What row (Albums, Labels, Fans, and Local in the development build), Taste and Seed rows, the browser graph's lines (fans and releases held, collecting, bands asked, "Exploration normal · change"), a footer reading Build feed that turned to Cancel, a receipt saying the page was made by a model in the browser, and two model-score lines in the popup.

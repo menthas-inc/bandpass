@@ -4,10 +4,9 @@ made the current one last. A training that did not end, or wrote one file of the
     python ml/jobs/train.py run
 """
 from __future__ import annotations
-import json, os, re, shutil, sys
+import os, re, shutil, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import parity  # noqa: E402
 from night import PAIR, Night, Refused, from_env, sha  # noqa: E402
 
 # One step through the night's own account of itself, so a training reads on the page as a night does.
@@ -36,7 +35,6 @@ class Train(Night):
             for p in made: self.work.put(p, f"models/{run}/{os.path.basename(p)}")
             self._put_json(self.work, "models/current.json", {"run": run, "trained_at": int(os.path.getmtime(made[1]) * 1000), "files": [{"name": os.path.basename(p), "size": os.path.getsize(p), "sha256": sha(p)} for p in made]})
             self.model = run
-            with open(os.path.join(self.data, "night/parity.json"), "w") as f: json.dump({"training": parity.training(self.data)}, f)
         return self._end(code, more)
 
 

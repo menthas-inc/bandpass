@@ -118,8 +118,7 @@ class Night:
     def _end(self, code: int, more: dict | None = None) -> int:
         """The run's own files, then its account, last of all."""
         self.at = "report"
-        for name, f in (("parity.json", "night/parity.json"), ("log.txt", "night/log.txt")):
-            if os.path.exists(os.path.join(self.data, f)): self.work.put(os.path.join(self.data, f), self._key(name))
+        if os.path.exists(os.path.join(self.data, "night/log.txt")): self.work.put(os.path.join(self.data, "night/log.txt"), self._key("log.txt"))
         try:
             with open(os.path.join(self.data, "night/latest.json")) as f: r = json.load(f)
         except (OSError, ValueError): r = {"outcome": "failed"}
@@ -161,15 +160,8 @@ class Night:
         if whole(f.get("at")): os.utime(to, (f["at"] / 1000, f["at"] / 1000))     # the report reads `trained_at` off the file
 
     def _state(self):
-        """What a night starts from. In the shadow the server's, sent with the ask. Else the current pair and the last night's scenes
-        state, written down under this run the first time, so that a run started again starts from the same."""
-        a = self.ask
-        if a.get("state") is not None:
-            for f in a["state"]:
-                rel = {**CARRIED, **PAIR}.get(f.get("name"))
-                if rel is None: raise Refused("the state is not one")
-                self._bring_file(f"asks/{a['run']}/state/{f['name']}", f, rel)
-            self.model = "server"; return
+        """What a night starts from: the current pair and the last night's scenes state, written down under this run the first
+        time, so that a run started again starts from the same."""
         start = self._json(self.work, self._key("start.json"))
         if start is None:
             start = {"pair": self._json(self.work, "models/current.json"), "state": []}
@@ -198,7 +190,7 @@ class Night:
     def _env(self):
         a = self.ask
         return {"FANS": ",".join(map(str, a["fans"])), "TRAIN": "0", "UPTO": str(a["upto"]), "VERSION": str(a["version"]),
-                "PUBLISH": f"{sys.executable} {os.path.abspath(__file__)} publish", **({"PARITY": "1"} if a.get("state") is not None else {})}
+                "PUBLISH": f"{sys.executable} {os.path.abspath(__file__)} publish"}
 
     def _kill(self):
         if self.child is not None:

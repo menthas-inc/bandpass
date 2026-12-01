@@ -1,16 +1,15 @@
 // The take (spec 022 AC-17): what a run the server asked for has put in the bucket, brought into a folder of its own, each kind
-// whole and checked or not at all. In the shadow nothing is served from it. Names and sizes are the bucket's word and are read as
+// whole and checked or not at all, and put in service as it is. Names and sizes are the bucket's word and are read as
 // data: no name reaches a path before it has matched its kind's pattern.
 import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import { compare } from "./compare.mjs";
 import { Like } from "./like.mjs";
 
 const HOUR = 3_600_000, DAY = 24 * HOUR, SOON = 8 * HOUR, MB = 1024 * 1024;
 const ROOM = 5 * 1024 * MB;
-const JSON_MAX = 64 * 1024, REPORT_MAX = 256 * 1024, DIGEST_MAX = 4 * MB;
+const JSON_MAX = 64 * 1024, REPORT_MAX = 256 * 1024;
 const FAN_FILE = /^\d{1,15}\.json$/;
 /** Each kind's names and the size of one file at most: about twice today's (2026-11-24). */
 const KINDS = { lists: { name: FAN_FILE, max: 4 * MB }, scenes: { name: FAN_FILE, max: 16 * MB }, like: { name: /^index\.db$/, max: 3 * 1024 * MB } };
@@ -76,9 +75,8 @@ export class Take {
   async look(r) {
     if (r.kind === "night") for (const kind of Object.keys(KINDS)) try { await this.#kind(r, kind); } catch (e) { this.#failed(e); }
     if (r.outcome === null) await this.#account(r);
-    if (this.mode === "shadow") await this.#compare(r);
   }
-  /** The run's own account of itself: what it is on while it runs, then its report, kept beside the server's own night and apart from it. */
+  /** The run's own account of itself: what it is on while it runs, then its report: the page's night. */
   async #account(r) {
     const report = await this.#json(`runs/${r.id}/report.json`, REPORT_MAX);
     if (plain(report) && report.run === r.id) {
@@ -97,20 +95,8 @@ export class Take {
   }
   #ended(r, outcome, ms) {
     this.state_.endRun(r.id, outcome);
-    // In serve the jobs' runs are the night: the scheduler's record (GET /crawl/status) has them as it had the server's own.
-    if (this.mode === "serve") this.state_.addJobRun({ name: r.kind === "night" ? "nightly" : "train", startedAt: r.askedAt, ms, outcome });
-  }
-  /** Both sides' digests of one ask, once (AC-13). The server's night may end after the run's: it is waited for, eight hours at most. */
-  async #compare(r) {
-    if (this.#lines("compared.jsonl").some((c) => c.run === r.id)) return;
-    const late = this.now() - r.askedAt > SOON;
-    const own = this.#read(path.join(this.dataDir, "night", "parity.json")), mine = own?.upto === r.upto && (r.kind === "train" || own.version === r.version) ? own : null;
-    const theirs = this.state_.run(r.id).outcome === null ? null : await this.#json(`runs/${r.id}/parity.json`, DIGEST_MAX);
-    if (!(mine && theirs) && !late) return;
-    const tolerance = this.#read(path.join(this.dataDir, "night", "tolerance.json"));
-    const lines = compare(mine, theirs, tolerance).filter((l) => (l.line === "training") === (r.kind === "train"));
-    if (r.kind === "train" && !lines.length) lines.push({ line: "training", equal: false, note: "one side did not train" });
-    this.#line("compared.jsonl", { run: r.id, kind: r.kind, at: this.now(), equal: lines.every((l) => l.equal), lines });
+    // The jobs' runs are the night: the scheduler's record (GET /crawl/status) has them as it had the server's own.
+    this.state_.addJobRun({ name: r.kind === "night" ? "nightly" : "train", startedAt: r.askedAt, ms, outcome });
   }
   #night(name) { return path.join(this.dataDir, "night", "modal", name); }
   #read(file) { try { const v = JSON.parse(fs.readFileSync(file, "utf8")); return plain(v) ? v : null; } catch { return null; } }
@@ -118,7 +104,7 @@ export class Take {
   #lines(name) { try { return fs.readFileSync(this.#night(name), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } }
   #line(name, v) { const f = this.#night(name); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(`${f}.tmp`, [...this.#lines(name).slice(1 - KEEP_LINES), v].map((l) => `${JSON.stringify(l)}\n`).join("")); fs.renameSync(`${f}.tmp`, f); }
   /** GET /night's part of it. */
-  page() { return { running: this.#read(this.#night("progress.json")), latest: this.#read(this.#night("latest.json")), history: this.#lines("history.jsonl").slice(-60), compared: this.#lines("compared.jsonl").slice(-30), taken: this.state() }; }
+  page() { return { running: this.#read(this.#night("progress.json")), latest: this.#read(this.#night("latest.json")), history: this.#lines("history.jsonl").slice(-60), taken: this.state() }; }
   #json(key, max) { return readJson(this.work, key, max); }
 
   async #kind(r, kind) {
@@ -139,8 +125,8 @@ export class Take {
       if (kind !== "like") for (const f of files) if (!now.has(Number.parseInt(f.name, 10))) fs.rmSync(path.join(tmp, f.name));
       fs.renameSync(tmp, this.#dir(kind, r.id));
       this.refused.delete(key); this.log(`take ${kind} run=${r.id} files=${files.length}`);
-      if (this.mode === "serve") this.links.swap(kind, r.id);
-      // The one in service (in serve, the one just swapped in) and the one before it.
+      this.links.swap(kind, r.id);
+      // The one in service (the one just swapped in) and the one before it.
       const keep = new Set(this.order(kind).slice(0, 2));
       for (const old of this.#names(kind).filter((n) => !keep.has(n))) drop(this.#dir(kind, old));
     } catch (e) {

@@ -3,7 +3,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { Refused } from "./wire.mjs";
 
-/** The scheduler's record: the server's own night writes it (nightly.mjs) and, in serve, the take does for the jobs' runs. One owner of its shape. */
+/** The scheduler's record: the take writes a row for each of the jobs' runs (the server's own night did, until 022 slice D). One owner of its shape. */
 export const JOB_RUN = "create table if not exists job_run(name text not null, started_at integer not null, ms integer, outcome text, primary key(name, started_at));";
 export const jobRuns = (db) => db.prepare("select name, started_at startedAt, ms, outcome from job_run order by started_at desc limit 10").all().map((r) => ({ ...r }));
 

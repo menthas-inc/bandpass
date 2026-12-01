@@ -32,7 +32,7 @@ const ents = (n) => Array.from({ length: n }, (_, i) => ({ id: i + 1 }));
 const buys = (n) => { const out = []; for (let f = 1; f <= 30; f++) for (let e = 1; e <= n; e++) if (e === 1 || (e + f) % 2) out.push([e, f, 19_000]); return out; };
 function index(dir, n, name = "index.db") { const f = path.join(dir, name); likeIndex(f, { ents: ents(n), buys: buys(n) }); return f; }
 
-function world(t, { mode = "shadow", fans = [5, 900], own = 20 } = {}) {
+function world(t, { mode = "serve", fans = [5, 900], own = 20 } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "take-")); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const data = path.join(dir, "data"); fs.mkdirSync(path.join(data, "night"), { recursive: true });
   if (own) index(path.join(data, "like"), own);
@@ -61,7 +61,7 @@ test("each kind is taken when it is there, whole, by itself, and once", async (t
   assert.deepEqual([w.kept("scenes"), w.kept("like")], [[R1], [R1]], w.said.join()); assert.deepEqual(["lists", "scenes", "like"].map(w.why), [null, null, null]);
   assert.equal(w.take.state().like.run, R1);
   const n = w.work.gets.filter((k) => /lists|scenes|like/.test(k)).length; await w.take.tick(); assert.equal(w.work.gets.filter((k) => /lists|scenes|like/.test(k)).length, n, "nothing is fetched twice");
-  assert.equal(w.take.state().lists.run, R1); assert.equal(w.links.current("lists"), "own", "in the shadow nothing is served");
+  assert.equal(w.take.state().lists.run, R1); assert.equal(w.links.current("lists"), R1);
 });
 
 const refusals = {
@@ -193,9 +193,6 @@ test("the last two runs of a kind are never swept, however old", async (t) => {
 // ---- B9: the report, each field from its owner, and the comparison ----
 const REPORT = { v: 1, run: R1, kind: "night", started_at: 5, finished_at: 9, seconds: 4, outcome: "ok", steps: [{ name: "build", seconds: 3, code: 0, peak_mb: 70 }, { name: "like", seconds: 1, code: 0 }], model: "server", upto: 1999, version: 12,
   sizes: { archive_mb: 1, state_mb: 2, logs_mb: 3, free_mb: 4, dataset_mb: 5, recs_mb: 6 }, archive: { answers: 1 }, release: { release: "v12", purchases: 7, fans: 8, albums: 9 }, lists: { fans: 2 }, accuracy: { recall100: { model: 10.9, blend: 4.7 }, trained_at: 77 } };
-const DIGEST = { upto: 1999, version: 12, lists_from: "recs", release: { tags: { rows: 1, hash: "a", columns: "c" } }, lists: {}, scenes: {}, index: {} };
-const put = (w, name, v) => fs.writeFileSync(path.join(w.data, "night", name), JSON.stringify(v));
-
 test("a run under way is the page's, and its report replaces it: the run's fields are the run's, the server's are left to the server", async (t) => {
   const w = world(t); w.run(); w.work.put(`runs/${R1}/progress.json`, { run: R1, kind: "night", steps: [{ name: "build", seconds: 3, code: 0 }], current: { step: "predict", since: 4 } }); await w.take.tick();
   let p = w.take.page(); assert.deepEqual(p.running, { run: R1, kind: "night", started_at: T0, steps: [{ name: "build", seconds: 3, code: 0 }], current: { step: "predict", since: 4 } }); assert.equal(p.latest, null);
@@ -218,47 +215,11 @@ test("what does not say it is this run's is not shown, nor what is not an object
   }
 });
 
-test("both digests in: the comparison, once, kept; the server's is waited for and an old one is not used", async (t) => {
-  const w = world(t); w.run(); w.work.put(`runs/${R1}/report.json`, REPORT); w.work.put(`runs/${R1}/parity.json`, DIGEST); await w.take.tick(); assert.deepEqual(w.take.page().compared, [], "the server's night is still running");
-  put(w, "parity.json", { ...DIGEST, upto: 999 }); await w.take.tick(); assert.deepEqual(w.take.page().compared, [], "yesterday's");
-  put(w, "parity.json", { ...DIGEST, version: 11 }); await w.take.tick(); assert.deepEqual(w.take.page().compared, [], "another ask's, of the same last id");
-  put(w, "parity.json", DIGEST); await w.take.tick(); await w.take.tick();
-  assert.deepEqual(w.take.page().compared, [{ run: R1, kind: "night", at: T0, equal: true, lines: ["release", "lists", "scenes", "index"].map((line) => ({ line, equal: true, note: "" })) }]);
-  w.take = w.make(); await w.take.tick(); assert.equal(w.take.page().compared.length, 1);
-});
-
-test("a difference is a difference, the tolerance is the file's, and a night that has one side only is not equal", async (t) => {
-  const two = (s) => ({ ...DIGEST, lists: { 5: { albums: [1], scores: [s], words: "w", rest: "r", served: "model", as_of: 1 } } });
-  for (const [tol, equal] of [[null, false], [{ scores: 0.1 }, true]]) {
-    const w = world(t); w.run(); w.work.put(`runs/${R1}/report.json`, REPORT); w.work.put(`runs/${R1}/parity.json`, two(0.5)); put(w, "parity.json", two(0.55)); if (tol) put(w, "tolerance.json", tol); await w.take.tick(); assert.equal(w.take.page().compared[0].equal, equal);
-  }
-  const x = world(t); x.run(); x.work.put(`runs/${R1}/report.json`, { ...REPORT, outcome: "failed" }); put(x, "parity.json", DIGEST); await x.take.tick(); assert.deepEqual(x.take.page().compared, []); x.clock.now += 8 * HOUR + 1; await x.take.tick();
-  assert.deepEqual([x.take.page().compared[0].equal, x.take.page().compared[0].lines[0].note], [false, "no digest of the run's"]);
-});
-
 test("what a run says of itself is cut to a line's length", async (t) => {
   const w = world(t), long = "x".repeat(20_000); w.run(); w.work.put(`runs/${R1}/report.json`, { ...REPORT, outcome: long, failed_step: long, finished_at: long, steps: Array.from({ length: 900 }, (_, i) => ({ name: `s${i}${long.slice(0, 100)}`, seconds: 1 })) });
-  w.work.put(`runs/${R1}/parity.json`, { ...DIGEST, release: Object.fromEntries(Array.from({ length: 3_000 }, (_, i) => [`t${i}${"y".repeat(500)}`, { rows: i ? 1 : long }])) }); put(w, "parity.json", DIGEST); await w.take.tick();
-  const p = w.take.page(); assert.equal(p.history.length, 1); assert.equal(p.compared.length, 1); assert.ok(JSON.stringify([p.history, p.compared]).length < 5_000, String(JSON.stringify([p.history, p.compared]).length)); assert.equal(p.compared[0].equal, false);
-});
-
-test("a training is compared when both have trained, on its own line", async (t) => {
-  const training = { release: "v12", cutoff: "c", val_fans: 1, fans_sha: "f", recall: 10.9 }; const w = world(t);
-  w.run(); w.clock.now += 1; w.run(TR, { kind: "train", version: null, fans: [] }); put(w, "parity.json", { ...DIGEST, lists_from: "before", training }); w.work.put(`runs/${R1}/report.json`, REPORT); w.work.put(`runs/${R1}/parity.json`, DIGEST); await w.take.tick();
-  assert.deepEqual(w.take.page().compared.map((c) => [c.run, c.equal, c.lines.length]), [[R1, true, 4]], "the night's does not wait for the training's");
-  w.work.put(`runs/${TR}/report.json`, { ...REPORT, run: TR, kind: "train" }); w.work.put(`runs/${TR}/parity.json`, { training: { ...training, recall: 11.2 } }); await w.take.tick();
-  assert.deepEqual(w.take.page().compared.slice(1).map((c) => [c.run, c.equal, c.lines]), [[TR, false, [{ line: "training", equal: false, note: "recall 10.9 and 11.2" }]]]);
-});
-
-test("a run's digest is read once the run has ended; a training that neither side made is said so", async (t) => {
-  const w = world(t); w.run(); put(w, "parity.json", DIGEST); w.work.put(`runs/${R1}/parity.json`, DIGEST); await w.take.tick(); assert.deepEqual(w.take.page().compared, []);
-  w.work.put(`runs/${R1}/report.json`, REPORT); await w.take.tick(); assert.equal(w.take.page().compared.length, 1);
-  w.run(TR, { kind: "train", version: null, fans: [] }); w.clock.now += 8 * HOUR + 1; await w.take.tick();
-  assert.deepEqual(w.take.page().compared[1], { run: TR, kind: "train", at: w.clock.now, equal: false, lines: [{ line: "training", equal: false, note: "one side did not train" }] });
-});
-
-test("outside the shadow nothing is compared", async (t) => {
-  const w = world(t, { mode: "serve" }); w.run(); w.work.put(`runs/${R1}/report.json`, REPORT); w.work.put(`runs/${R1}/parity.json`, DIGEST); put(w, "parity.json", DIGEST); await w.take.tick(); assert.deepEqual(w.take.page().compared, []);
+  await w.take.tick();
+  const p = w.take.page(); assert.equal(p.history.length, 1); assert.ok(JSON.stringify(p.history).length < 5_000, String(JSON.stringify(p.history).length));
+  assert.equal("compared" in p, false, "nothing is compared since slice D");
 });
 
 // ---- slice C: serving what was taken ----
@@ -272,7 +233,6 @@ test("in serve each kind goes into service as it is taken, by itself; the one in
   assert.equal(w.links.current("lists"), R3); w.links.swap("lists", R2); w.clock.now += HOUR; const R4 = "n-20261127-00000004"; w.run(R4); w.publish(R4, "lists", LISTS); await w.take.tick();
   assert.deepEqual(w.kept("lists"), [R3, R4].sort(), "the one in service and the one before it"); assert.equal(w.links.current("lists"), R4);
   assert.deepEqual(w.take.order("lists"), [R4, R3]);
-  const x = world(t, { mode: "shadow" }); x.run(); x.publish(R1, "lists", LISTS); await x.take.tick(); assert.equal(x.links.current("lists"), "own", "in the shadow nothing is served");
 });
 
 test("in serve a run's end is a row of the scheduler's record, as the server's own night's were", async (t) => {
@@ -280,7 +240,6 @@ test("in serve a run's end is a row of the scheduler's record, as the server's o
   w.clock.now += 60_000; w.run(TR, { kind: "train", version: null, fans: [] }); w.work.put(`runs/${TR}/report.json`, { ...REPORT, run: TR, kind: "train", seconds: 60, outcome: "failed" }); await w.take.tick();
   const x = world(t, { mode: "serve" }); x.run(); x.clock.now += 8 * HOUR + 1; await x.take.tick();
   assert.deepEqual(w.state.jobRuns().map((r) => [r.name, r.ms, r.outcome]), [["train", 60_000, "failed"], ["nightly", 4_100_000, "ok"]]); assert.deepEqual(x.state.jobRuns().map((r) => [r.name, r.outcome]), [["nightly", "crashed"]]);
-  const s = world(t); s.run(); s.work.put(`runs/${R1}/report.json`, REPORT); await s.take.tick(); assert.deepEqual(s.state.jobRuns(), [], "in the shadow the record is the server's own night's");
 });
 
 test("the releases' bucket keeps the two newest and every Sunday's, and lets go of half ones only below them", async (t) => {

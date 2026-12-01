@@ -58,7 +58,7 @@ def put(rel, text):
     p = os.path.join(D, rel); os.makedirs(os.path.dirname(p), exist_ok=True)
     with open(p, "w") as f: f.write(text)
 opt = lambda k: a[a.index(k) + 1]
-kind = {"build.py": "build", "recs.py": a[0] if a else "", "scenes.py": "scenes", "like_index.py": "like", "parity.py": "parity"}[name]
+kind = {"build.py": "build", "recs.py": a[0] if a else "", "scenes.py": "scenes", "like_index.py": "like"}[name]
 with open(os.path.join(CTL, "ran"), "a") as f: f.write(json.dumps([kind, a, {k: v for k, v in os.environ.items()}]) + "\n")
 print("a step prints A Secret Title")
 if os.path.exists(os.path.join(CTL, "fail")) and open(os.path.join(CTL, "fail")).read() == kind: raise ValueError("A Secret Title")
@@ -85,7 +85,6 @@ elif kind == "train":
     if not os.path.exists(os.path.join(CTL, "half")): put("recs/model/eval.json", json.dumps({"release": "v12", "cutoff": "2026-10-26", "val_fans": 3000, "fans_sha": "abc", "recall100": {"model": 10.9, "blend": 4.7}, "serve": "model"}))
     put("seen.json", json.dumps(sorted(os.listdir(os.path.join(D, "dataset")))))
 elif kind == "like": put("like/index.db", "index")
-elif kind == "parity": put("night/parity.json", "{}")
 '''
 
 
@@ -202,18 +201,13 @@ class Carried(Base):
         self.assertEqual((self.work.root / "state/gammas.json").read_text(), "g7+1"); self.assertEqual((self.work.root / "state/levels.npz").read_text(), "levels of tonight")
         self.assertEqual(self.work.json(f"runs/{RUN}/lists.json")["model"], "t-20261122-00000000"); self.assertEqual(self.work.json(f"runs/{RUN}/report.json")["model"], "t-20261122-00000000")
 
-    def test_in_the_shadow_the_asks_own_state_is_used_and_the_digest_is_made(self):
+    def test_state_sent_with_an_ask_is_not_read_and_no_digest_is_made(self):        # 022 D2: the server runs no night to send it
         self.pair(); (self.work.root / "state").mkdir(); (self.work.root / "state/gammas.json").write_text("g7")
         self.put_ask(state=self.state()); self.assertEqual(self.run_night(), 0, self.said)
-        self.assertEqual(json.loads((self.data / "recs/5.json").read_text())["model"], "the server's tree"); self.assertEqual((self.work.root / "state/gammas.json").read_text(), "g0+1")
-        self.assertEqual(int((self.data / "recs/model/eval.json").stat().st_mtime), 1_600_000_000)
-        self.assertEqual(self.work.json(f"runs/{RUN}/lists.json")["model"], "server"); self.assertEqual(self.steps()[-1], "parity"); self.assertIn(f"runs/{RUN}/parity.json", self.work.puts)
+        self.assertEqual(json.loads((self.data / "recs/5.json").read_text())["model"], "the tree"); self.assertEqual((self.work.root / "state/gammas.json").read_text(), "g7+1")
+        self.assertEqual(self.work.json(f"runs/{RUN}/lists.json")["model"], "t-20261122-00000000"); self.assertNotIn("parity", self.steps()); self.assertNotIn(f"runs/{RUN}/parity.json", self.work.puts)
 
-    def test_a_pair_or_a_state_that_is_not_what_was_named_ends_the_run_before_a_step(self):
-        s = self.state(); (self.work.root / f"asks/{RUN}/state/ranker.txt").write_text("another tree!!!!!"); self.put_ask(state=s)
-        self.assertEqual(self.run_night(), 1); self.assertEqual(self.ran(), [])
-        for name in ("../x", "archive.db"):      # there, and as it says, but not one of the four
-            self.put_ask(state=[{**self.state(**{"archive.db": "x"})[-1], "name": name}]); self.assertEqual(self.run_night(), 1, name); self.assertEqual(self.ran(), [])
+    def test_a_pair_that_is_not_what_was_named_ends_the_run_before_a_step(self):
         self.pair(); (self.work.root / "models/t-20261122-00000000/eval.json").unlink(); self.put_ask(); self.assertEqual(self.run_night(), 1); self.assertEqual(self.ran(), [])
 
 

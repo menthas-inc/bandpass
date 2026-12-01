@@ -91,9 +91,9 @@ A is worth having without the rest: a locked copy of the one thing that cannot b
 
 ## D. The old night goes
 
-- **AC-28** The person switches slice C on after seven nights in a row, one a Sunday, reported no difference (AC-13).
-- **AC-29** For four weeks after it, one setting, read when the server starts, brings the server's own night back from the next night, with the parsed parts and the last two releases it needs still on the volume. The two nights never write the same files: with the setting on, nothing is fetched.
-- **AC-30** After those four weeks, at the person's word: the server's image loses Python and its packages, and the volume loses the parts and releases it no longer uses. The archive is not touched.
+- **AC-28** The person switches slice C on after seven nights in a row, one a Sunday, reported no difference (AC-13). *Amended 2026-12-01, the person: switched on five equal nights in a row (11-27 to 12-01, the Sunday 11-29 and its training among them).*
+- **AC-29** *Waived 2026-12-01, the person: slice D the same day as the switch, so there is no own night to bring back; `BANDPASS_JOBS` off now means nothing is asked or taken, and `back <kind>` still puts the one before in service.* For four weeks after it, one setting, read when the server starts, brings the server's own night back from the next night, with the parsed parts and the last two releases it needs still on the volume. The two nights never write the same files: with the setting on, nothing is fetched.
+- **AC-30** *The image's half done 2026-12-01 at the person's word (D2); the volume's waits for D3.* After those four weeks, at the person's word: the server's image loses Python and its packages, and the volume loses the parts and releases it no longer uses. The archive is not touched.
 
 ## Operator, money, logs
 

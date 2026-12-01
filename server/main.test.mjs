@@ -7,7 +7,6 @@ import net from "node:net";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
 import { Archive } from "./archive.mjs";
 import { State } from "./state.mjs";
@@ -257,12 +256,6 @@ test("the listed fans are for the upload key alone, as ids", async (t) => {
   assert.equal((await call("GET", "/crawl/fans", undefined, a)).status, 401);
 });
 
-test("the status carries the nightly's last runs when there is a nightly", async (t) => {
-  const runs = [{ name: "nightly", startedAt: 5, ms: 7, outcome: "ok" }];
-  const { call } = await serve(t, { jobs: { runs: () => runs } });
-  assert.deepEqual(await (await call("GET", "/crawl/status")).json(), { maxId: 0, count: 0, jobs: runs });
-});
-
 test("a list is read at most thirty times a minute per fan, and every answer says not to sniff its type", async (t) => {
   const dir = lists(t); const { call, state, clock } = await serve(t, { dataDir: dir }); const a = state.addFan("a", 42); const b = state.addFan("b", 43);
   fs.writeFileSync(path.join(dir, "recs", "42.json"), "{}"); fs.writeFileSync(path.join(dir, "recs", "43.json"), "{}");
@@ -311,15 +304,16 @@ test("a playlist's name, its tracks' titles and what was played never reach a lo
   for (const l of lines) for (const word of ["SECRET", "a987654", "a123456", "feed"]) assert.ok(!l.includes(word), l);
 });
 
-test("GET /night gives the operator the last night's report and a line a night before it; nobody else, and nothing when there is none", async (t) => {
+test("GET /night gives the operator the server's past nights as history and none of their reports; nobody else, and nothing when there is none (022 D2)", async (t) => {
   const dir = lists(t); const { call, state, lines } = await serve(t, { dataDir: dir }); const fan = state.addFan("a", 42);
   assert.deepEqual(await (await call("GET", "/night")).json(), { latest: null, running: null, history: [], late: true });
   fs.mkdirSync(path.join(dir, "night"));
   fs.writeFileSync(path.join(dir, "night", "latest.json"), JSON.stringify({ v: 1, outcome: "ok", seconds: 3461, steps: [{ name: "build", seconds: 700, code: 0 }] }));
+  fs.writeFileSync(path.join(dir, "night", "steps.jsonl"), JSON.stringify({ started_at: Date.now() }) + "\n");
   fs.writeFileSync(path.join(dir, "night", "history.jsonl"), Array.from({ length: 70 }, (_, i) => JSON.stringify({ finished_at: i, outcome: "ok" })).join("\n") + "\nnot json\n");
   const r = await call("GET", "/night"); assert.equal(r.status, 200);
   const body = await r.json();
-  assert.equal(body.latest.steps[0].name, "build");
+  assert.deepEqual([body.latest, body.running], [null, null], "the server runs no night of its own");
   assert.equal(body.history.length, 60); assert.equal(body.history.at(-1).finished_at, 69);      // the newest sixty; a broken line is skipped
   assert.equal((await call("GET", "/night", undefined, fan)).status, 401);                        // a fan's token is not the operator's key
   assert.equal((await call("GET", "/night", undefined, null)).status, 401);
@@ -343,71 +337,11 @@ test("GET /night carries the standing check, and the status the figure the Mac h
   const broken = await serve(t, { dataDir: lists(t), seal, scrub: { state: () => { throw new Error("x"); }, figure: () => { throw new Error("x"); } } }); assert.equal((await broken.call("GET", "/night")).status, 200); assert.equal((await broken.call("GET", "/crawl/status")).status, 200);
 });
 
-test("GET /night carries the runs on the jobs' side apart, so the server's own night reads as it did (022 B9)", async (t) => {
-  const dir = lists(t); fs.mkdirSync(path.join(dir, "night")); fs.writeFileSync(path.join(dir, "night", "latest.json"), JSON.stringify({ started_at: 9, outcome: "ok" })); fs.writeFileSync(path.join(dir, "night", "history.jsonl"), '{"finished_at":1}\n');
-  const page = { running: { run: "n-1", started_at: 99, steps: [] }, latest: null, history: [{ where: "modal", finished_at: 2 }], compared: [], taken: {} };
-  const body = await (await (await serve(t, { dataDir: dir, take: { page: () => page } })).call("GET", "/night")).json();
-  assert.deepEqual(body.modal, page); assert.equal(body.running, null); assert.deepEqual(body.history, [{ finished_at: 1 }]);
-  assert.equal("modal" in await (await (await serve(t, { dataDir: dir })).call("GET", "/night")).json(), false);
-  const broken = await serve(t, { dataDir: dir, take: { page: () => { throw new Error("x"); } } }); const r = await broken.call("GET", "/night"); assert.equal(r.status, 200); assert.equal((await r.json()).modal, null);
-});
-
-test("GET /night says a night is running, with the steps it has done and the one it is on; one that stopped without a report says so (2026-11-20)", async (t) => {
-  const dir = lists(t); const { call } = await serve(t, { dataDir: dir }); const n = path.join(dir, "night"); fs.mkdirSync(n);
-  const now = Date.now();
-  fs.writeFileSync(path.join(n, "latest.json"), JSON.stringify({ v: 1, outcome: "ok", started_at: now - 86_400_000, steps: [] }));
-  fs.writeFileSync(path.join(n, "steps.jsonl"), [{ started_at: now - 600_000 }, { name: "build", seconds: 500, code: 0 }].map((r) => JSON.stringify(r)).join("\n") + "\n");
-  fs.writeFileSync(path.join(n, "current.json"), JSON.stringify({ step: "predict", since: now - 100_000 }));
-  let body = await (await call("GET", "/night")).json();
-  assert.deepEqual(body.running, { started_at: now - 600_000, steps: [{ name: "build", seconds: 500, code: 0 }], current: { step: "predict", since: now - 100_000 } });
-  // Seven hours on (past the scheduler's six-hour limit) with no report: it stopped, a deploy or the memory cap.
-  fs.writeFileSync(path.join(n, "steps.jsonl"), JSON.stringify({ started_at: now - 7 * 3_600_000 }) + "\n");
-  body = await (await call("GET", "/night")).json();
-  assert.equal(body.running.abandoned, true);
-  // The report written after it: nothing is running.
-  fs.writeFileSync(path.join(n, "latest.json"), JSON.stringify({ v: 1, outcome: "ok", started_at: now - 7 * 3_600_000, steps: [] }));
-  fs.rmSync(path.join(n, "current.json"));
-  body = await (await call("GET", "/night")).json();
-  assert.equal(body.running, null);
-});
-
-// ---- slice E: the release download (AC-35) ----
-test("GET /dataset/latest streams the newest release whole as one archive, to the upload key alone", async (t) => {
-  const dir = lists(t); const { call, state } = await serve(t, { dataDir: dir }); const a = state.addFan("a", 42);
-  assert.equal((await call("GET", "/dataset/latest")).status, 404);
-  for (const v of ["v2", "v10", "v11.tmp", "v12", "frozen"]) {
-    fs.mkdirSync(path.join(dir, "dataset", v, "tables"), { recursive: true });
-    fs.writeFileSync(path.join(dir, "dataset", v, "tables", "t.parquet"), `rows of ${v}`);
-    if (v !== "v12") fs.writeFileSync(path.join(dir, "dataset", v, "manifest.json"), JSON.stringify({ version: v }));   // v12 is half written: no manifest yet
-  }
-  assert.equal((await call("GET", "/dataset/latest", undefined, a)).status, 401);
-  assert.equal((await call("GET", "/dataset/latest", undefined, null)).status, 401);
-  const r = await call("GET", "/dataset/latest");
-  assert.equal(r.status, 200); assert.equal(r.headers.get("content-type"), "application/x-tar");
-  const out = fs.mkdtempSync(path.join(os.tmpdir(), "bandpass-release-")); t.after(() => fs.rmSync(out, { recursive: true, force: true }));
-  execFileSync("tar", ["-xf", "-", "-C", out], { input: Buffer.from(await r.arrayBuffer()) });
-  assert.deepEqual(fs.readdirSync(out), ["v10"]);
-  assert.equal(fs.readFileSync(path.join(out, "v10", "tables", "t.parquet"), "utf8"), "rows of v10");
-  assert.equal(JSON.parse(fs.readFileSync(path.join(out, "v10", "manifest.json"), "utf8")).version, "v10");
-});
-
-test("one release is sent at a time: a second caller is told to wait, and the next one after it ends is served", async (t) => {
-  const dir = lists(t); const { call } = await serve(t, { dataDir: dir });
-  fs.mkdirSync(path.join(dir, "dataset", "v1", "tables"), { recursive: true });
-  fs.writeFileSync(path.join(dir, "dataset", "v1", "manifest.json"), "{}");
-  fs.writeFileSync(path.join(dir, "dataset", "v1", "tables", "big.parquet"), Buffer.alloc(64 * 1024 * 1024));   // more than a socket holds unread
-  const first = await call("GET", "/dataset/latest");
-  assert.equal(first.status, 200);
-  assert.equal((await call("GET", "/dataset/latest")).status, 429);
-  assert.ok((await first.arrayBuffer()).byteLength > 64 * 1024 * 1024);
-  await new Promise((r) => setTimeout(r, 50));
-  const again = await call("GET", "/dataset/latest"); assert.equal(again.status, 200); await again.arrayBuffer();
-});
-
 // ---- slice C: serve ----
-test("in serve the release route says it has moved; otherwise it is as it was (022 AC-26)", async (t) => {
-  assert.equal((await (await serve(t, { dataDir: lists(t), mode: "serve" })).call("GET", "/dataset/latest")).status, 410);
-  assert.equal((await (await serve(t, { dataDir: lists(t), mode: "shadow" })).call("GET", "/dataset/latest")).status, 404);
+test("the release route is gone: the releases are in their own bucket (022 AC-26, D2)", async (t) => {
+  const dir = lists(t); fs.mkdirSync(path.join(dir, "dataset", "v1"), { recursive: true }); fs.writeFileSync(path.join(dir, "dataset", "v1", "manifest.json"), "{}");
+  assert.equal(ROUTES.some((r) => r.path === "/dataset/latest"), false);
+  assert.equal((await (await serve(t, { dataDir: dir, mode: "serve" })).call("GET", "/dataset/latest")).status, 404);
 });
 
 test("in serve the page's night is the jobs' run: its report, its progress, one history, and late past 26 hours (022 C6)", async (t) => {
@@ -417,8 +351,9 @@ test("in serve the page's night is the jobs' run: its report, its progress, one 
   const take = { page: () => page };
   const body = await (await (await serve(t, { dataDir: dir, mode: "serve", take })).call("GET", "/night")).json();
   assert.deepEqual([body.latest.run, body.running.run, body.history.length, body.late], ["n-0", "n-1", 3, true], "a training an hour ago is not a night");
+  assert.deepEqual(body.modal, page);
+  const broken = await serve(t, { dataDir: dir, mode: "serve", take: { page: () => { throw new Error("x"); } } }); const r = await broken.call("GET", "/night"); assert.equal(r.status, 200); assert.equal((await r.json()).modal, null, "its failure is not the page's");
   page.latest.finished_at = now - 3_600_000; page.history[0].finished_at = now - 3_600_000; assert.equal((await (await (await serve(t, { dataDir: dir, mode: "serve", take })).call("GET", "/night")).json()).late, false);
-  const own = await (await (await serve(t, { dataDir: dir, mode: "shadow", take })).call("GET", "/night")).json(); assert.deepEqual([own.latest.started_at, own.running, own.late], [1, null, true], "the server's own night, as it was");
   const st = { jobRuns: () => [{ name: "nightly", startedAt: 5, ms: 6, outcome: "ok" }] };
   assert.deepEqual((await (await (await serve(t, { dataDir: dir, mode: "serve", take, jobRuns: st.jobRuns })).call("GET", "/crawl/status")).json()).jobs, st.jobRuns());
 });

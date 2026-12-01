@@ -25,9 +25,8 @@ class Train(tn.Base):
         (self.keep / "dataset/v14.tmp").mkdir(); self.put_ask(); self.assertEqual(self.train(), 0, self.said)
         self.assertEqual(self.steps(), ["train"]); self.assertEqual(self.ran()[0][1], ["train"]); self.assertEqual(json.loads((self.data / "seen.json").read_text()), ["v12"])
         mine = [k for k in self.work.puts if not k.endswith("progress.json")]
-        self.assertEqual(mine, [f"models/{RUN}/ranker.txt", f"models/{RUN}/eval.json", "models/current.json"] + [f"runs/{RUN}/{k}" for k in ("parity.json", "log.txt", "report.json")])
+        self.assertEqual(mine, [f"models/{RUN}/ranker.txt", f"models/{RUN}/eval.json", "models/current.json"] + [f"runs/{RUN}/{k}" for k in ("log.txt", "report.json")])
         cur = self.work.json("models/current.json"); self.assertEqual((cur["run"], [f["name"] for f in cur["files"]], cur["trained_at"] > 0), (RUN, ["ranker.txt", "eval.json"], True))
-        self.assertEqual(self.work.json(f"runs/{RUN}/parity.json"), {"training": {"release": "v12", "cutoff": "2026-10-26", "val_fans": 3000, "fans_sha": "abc", "recall": 10.9}})
         r = self.work.json(f"runs/{RUN}/report.json"); self.assertEqual([r[k] for k in ("run", "kind", "outcome", "model", "release_read")], [RUN, "train", "ok", RUN, "v12"])
         self.assertEqual(self.archive.puts + self.releases.puts, [])
 

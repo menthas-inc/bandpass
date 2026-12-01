@@ -57,7 +57,7 @@ export function run(argv, { state, archive, out = console.log, dataDir = null, b
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const DATA = process.env.DATA_DIR ?? "/data";
   const state = new State(new DatabaseSync(path.join(DATA, "state.db"))), bucket = fromEnv(process.env, process.env.BANDPASS_R2_ARCHIVE ?? "bandpass-archive");
-  const mode = ["shadow", "serve"].includes(process.env.BANDPASS_JOBS) ? process.env.BANDPASS_JOBS : "off", work = fromEnv(process.env, process.env.BANDPASS_R2_WORK ?? "bandpass-work");
+  const mode = process.env.BANDPASS_JOBS === "serve" ? "serve" : "off", work = fromEnv(process.env, process.env.BANDPASS_R2_WORK ?? "bandpass-work");
   const ask = bucket && work && mode !== "off" ? new Ask({ state, archive: bucket, work, dataDir: DATA, mode }) : null;
   process.exit(await run(process.argv.slice(2), { state, archive: new Archive(new DatabaseSync(path.join(DATA, "archive.db"))), dataDir: DATA, bucket, ask }));
 }
