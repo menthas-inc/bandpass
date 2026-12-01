@@ -82,10 +82,18 @@ REFRESH_DAYS = 30      # the person, 2026-11-20, from the dashboard (was 90): a 
 # before their page has rate 0 and is never refreshed, so a returning one is missed; give rate-0 fans a yearly turn if
 # forward evals show returners matter.
 REFRESH_MIN = 4
+# The depth sample (D4a, the person, 2026-12-01; ml/research/v2-models/d4a-depth-sample.md): whole histories for a uniform 3%
+# of read fans, to test whether a model that reads order wants old purchases. A fan is in it by a hash of the id alone,
+# whatever they hold; lowest hash first, a page a cycle, to SAMPLE_PAGES pages (3,000 purchases: the person's cap). In a full
+# cycle its picks take the place of the last ones, so the day's total does not change; with an empty frontier they are added.
+SAMPLE_FRAC = 0.03
+SAMPLE_PAGES = 30
+SAMPLE_CYCLE = 8       # picks a cycle, so a day's 1,000 are asked whatever the cycles' length
+SAMPLE_DAY = 1_000     # picks a day; the lever `sample_day`, 0 turns the sample off
 # The defaults above; the dashboard's levers (GET /api/policy, 2026-10-26) override them each cycle. An arm's weight is its
 # share of page turns (equal weights are K9's test), 0 drops it; refresh_days 0 turns refresh off.
 LEVERS = {"arms": dict.fromkeys(ARMS, 1), "depth_share": DEPTH_SHARE, "depth_max": DEPTH_MAX, "frontier_min": FRONTIER_MIN,
-          "refresh_days": REFRESH_DAYS, "queue": QUEUE}
+          "refresh_days": REFRESH_DAYS, "queue": QUEUE, "sample_day": SAMPLE_DAY}
 DAY_MS = 86_400_000
 hv = lambda *a: int(hashlib.md5(":".join(map(str, (NAME,) + a)).encode()).hexdigest()[:12], 16) / 16 ** 12
 
@@ -215,11 +223,12 @@ def seed_details(st: dict, detailed, bands):
 
 
 def unask(st: dict, waiting: set):
-    """Page, refresh and details picks whose job failed (neither waiting nor answered) may be asked again: once a day, at the rollover.
+    """Page, refresh, details and deeper-page picks whose job failed (neither waiting nor answered) may be asked again: once a day, at the rollover.
     The Mac's sleep fails a few jobs a night (121 lost by 2026-11-23)."""
     P = st["paged"]
     st["taken"] -= {(k, f, x) for k, f, x in st["taken"]
-                    if f not in waiting and (k == "page" and f not in P or k == "refresh" and f in P and P[f]["first_at"] == x or k == "details" and f not in st["detailed"])}
+                    if f not in waiting and (k == "page" and f not in P or k == "refresh" and f in P and P[f]["first_at"] == x or k == "details" and f not in st["detailed"]
+                                             or k == "depth" and f in P and P[f]["pages"] == x)}
 
 
 def ingest(st: dict, a: dict) -> bool:
@@ -311,7 +320,12 @@ def plan(st: dict, room: int, now: int, lv=LEVERS) -> list:
         out += [("list", k, 0, r, "holders", 0.0) for r, k in lists[:room - len(out)]]
     if len(out) < room and lv["depth_share"]:  # the frontier is thin: depth takes the rest, unless it is off
         out += [("depth", f, k, r, f, round(key[1], 6)) for key, r, f, k in depth[n_depth:n_depth + room - len(out)]]
-    return out[:room]
+    out = out[:room]
+    asked = tk | {o[:3] for o in out}        # a page the old depth already asks for this cycle is not asked twice
+    smp = sorted((h, f, p["pages"]) for f, p in st["paged"].items() if p["more"] and p["token"] and p["pages"] < SAMPLE_PAGES
+                 and (h := hv("sample", f)) < SAMPLE_FRAC and ("depth", f, p["pages"]) not in asked)
+    n = max(0, min(len(smp), SAMPLE_CYCLE, room, lv["sample_day"] - st.get("sampled", 0)))
+    return [("depth", f, k, 0, "S", round(h, 6)) for h, f, k in smp[:n]] + out[:room - n]
 
 
 def job_of(st: dict, kind, key, page, lv=LEVERS) -> dict:
@@ -384,7 +398,7 @@ def main(dry: bool):
             new_own(st, own_of(x))
             prms = [json.loads(j["params"]) for j in mine if j["state"] in ("queued", "running")]
             unask(st, {q.get("fan_id") or f"{q.get('tralbum_type')}{q.get('tralbum_id')}" for q in prms})
-            st.update(day=day, today=0)
+            st.update(day=day, today=0, sampled=0)
         room = max(0, min(lv["queue"] - waiting, DAILY - st["today"]))
         free_gb = shutil.disk_usage("/work/data").free / 2 ** 30
         if free_gb < MIN_FREE_GB:
@@ -412,6 +426,7 @@ def main(dry: bool):
                     w.writerow([now, k, key, pg, rew, rank, parent, h, st["snapshot"], frontier])
             st["taken"] |= {(k, key, pg) for k, key, pg, *_ in picks}
             st["today"] += len(picks)
+            st["sampled"] = st.get("sampled", 0) + sum(par == "S" for *_, par, _ in picks)
         save()
         time.sleep(300)
     print("STOP present: exiting")
@@ -483,6 +498,29 @@ def selfcheck():
     # Depth at 0 is off: an empty frontier leaves room unused, it does not read deeper pages.
     st8 = empty(); st8["paged"] = {1: {"pages": 1, "token": "t", "more": True, "first_at": 10 ** 13, "deep_tokens": set()}}
     assert plan(st8, 5, 10 ** 13, LEVERS | {"depth_share": 0}) == [] and len(plan(st8, 5, 10 ** 13)) == 1
+    # The depth sample (D4a, the person, 2026-12-01): 3% of read fans by a hash of the id alone, lowest hash first, a page a
+    # cycle up to 30 pages (3,000 purchases), eight picks a cycle and 1,000 a day. In a full cycle they take the place of
+    # the last picks (the day's total does not change); with an empty frontier they are added.
+    sf = [f for f in range(1, 4_000) if hv("sample", f) < 0.03][:12]; out_of = next(f for f in range(1, 4_000) if hv("sample", f) >= 0.03)
+    deep = lambda pages, more=True: {"pages": pages, "token": "t", "more": more, "first_at": 10 ** 13, "deep_tokens": set()}
+    stS = empty(); stS["appear"] = Counter({f: 5 for f in range(5_000, 5_100)})
+    stS["paged"] = {sf[0]: deep(1), sf[1]: deep(29), sf[2]: deep(30), sf[3]: deep(1, more=False), out_of: deep(1)} | {f: deep(2) for f in sf[4:]}
+    lvS = LEVERS | {"depth_share": 0, "frontier_min": 0}
+    want = sorted((hv("sample", f), f) for f in [sf[0], sf[1]] + sf[4:])[:8]
+    outS = plan(stS, 60, 10 ** 13, lvS); smp = [o for o in outS if o[4] == "S"]
+    assert [(o[0], o[1], o[2]) for o in smp] == [("depth", f, stS["paged"][f]["pages"]) for _, f in want], smp   # not the fan at 30 pages, the one with no more, or one outside the sample
+    assert len(outS) == 60 and outS[:8] == smp and [o[0] for o in outS[8:]] == ["page"] * 52, outS          # a full cycle stays its size
+    assert [o[4] for o in plan(stS | {"appear": Counter()}, 60, 10 ** 13, lvS)] == ["S"] * 8                  # an empty frontier: the sample alone
+    assert len([o for o in plan(stS | {"sampled": 997}, 60, 10 ** 13, lvS) if o[4] == "S"]) == 3             # 1,000 a day
+    assert not [o for o in plan(stS, 60, 10 ** 13, lvS | {"sample_day": 0}) if o[4] == "S"]                  # the lever at 0 turns it off
+    stS["taken"] |= {o[:3] for o in smp}
+    again = [o[1] for o in plan(stS, 60, 10 ** 13, lvS) if o[4] == "S"]
+    assert again and not set(again) & {o[1] for o in smp}, again                                             # a page asked is not asked twice
+    # A sample page whose job failed is asked again the next day; one answered (the fan has moved a page on) or waiting is not.
+    a, b, c = want[0][1], want[1][1], want[2][1]
+    stS["paged"][b]["pages"] += 1
+    unask(stS, {c})
+    assert ("depth", a, stS["paged"][a]["pages"]) not in stS["taken"] and {o[:3] for o in smp if o[1] in (b, c)} <= stS["taken"], stS["taken"]
     # The way to a million answers (the person, 2026-11-24): fans on one or two lists too, the most named first, taking turns
     # with the details (release date, tags) of albums DETAILS_MIN fans hold, the most held first; 0 turns the details off.
     st9 = empty(); st9["appear"] = Counter({10: 1, 11: 3, 12: 2}); st9["holders"] = Counter({"a1": 12, "a2": 30}); st9["bands"] = {"a1": 7, "a2": 8}

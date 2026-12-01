@@ -1,5 +1,13 @@
 # D4a · The depth sample: the planner change, for approval
 
+**Approved by the person, 2026-12-01, with three answers, and built the same day** (`ml/policies/ring1/run.py`,
+`docs/tech/decisions.md`): (1) a fixed count once the frontier runs out: "okay"; (2) "cap at 3000 items"; (3) uniform
+over all buckets: "okay". As built it differs from the diff below in three ways. One rule covers both of question
+1's cases: **1,000 picks a day** (`sample_day`, the lever; 0 is off), eight a cycle, taking the place of a full
+cycle's last picks and added when the frontier is empty; 3% of today's picks was about 1,030 a day, so the share
+and the fixed count were the same number. A fan is read to **30 pages** (3,000 purchases). A page the old depth
+already asks for in the cycle is not asked twice. The rest of this page is the proposal as it was written.
+
 A proposal, 2026-12-01. Nothing is changed and no crawl command was run. D4 decided "a depth sample in the crawl, a
 few percent of calls, uniform fans; the exact change is approved before it runs"; this is that exact change. Why:
 depth went to zero because old purchases dilute the walk (N6); a model that reads order may want them (PLAN.md,

@@ -41,7 +41,7 @@ const kvGet = (k) => { const r = db.prepare("select v from kv where k = ?").get(
 const kvSet = (k, v) => db.prepare("insert into kv(k, v) values (?, ?) on conflict(k) do update set v = excluded.v").run(k, JSON.stringify(v));
 const saveRate = () => kvSet("rate", rate.toJSON());
 // The background policy's levers (ml/policies/ring1/run.py LEVERS), set from the dashboard, read by the policy each cycle.
-const LEVER_RANGE = { depth_share: [0, 1], depth_max: [1, 10_000], frontier_min: [0, 1_000_000], refresh_days: [0, 3_650], queue: [60, 20_000] };
+const LEVER_RANGE = { depth_share: [0, 1], depth_max: [1, 10_000], frontier_min: [0, 1_000_000], refresh_days: [0, 3_650], queue: [60, 20_000], sample_day: [0, 100_000] };
 const ARM_NAMES = ["R1U", "R1O", "R2", "D"];
 const num = (v, [lo, hi]) => { const x = Number(v); if (!Number.isFinite(x) || x < lo || x > hi) throw new Error(`lever out of range: ${v}`); return x; };
 function setLevers(b) {

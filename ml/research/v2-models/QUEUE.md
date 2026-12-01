@@ -8,12 +8,14 @@ it at any time. Each line: what, why now, rough cost. Done lines move to `LOG.md
 | # | Decision | Recommendation | Blocks |
 | --- | --- | --- | --- |
 | D3 | Radio v0 early (after the benchmark), or strictly fourth. | Early: it needs no new model and it is the source of listening data. | Phase 4 |
-| D4a | Approve the planner change for the depth sample: `d4a-depth-sample.md` (3% of read fans by hash, 3% of each cycle's picks, about 1,030 calls a day taken from ring-2 pages and details, the day's total unchanged). Three questions in its last section; the first matters most: the crawl is about a week from the end of its frontier, after which 3% is about 80 calls a day. | Approve, with a fixed 1,000 a day once the frontier runs out, no page cap, uniform over buckets. | The depth sample |
 | D7 | Read every locked-bucket fan once more after the test window closes (about 40,000 calls, one time), so the test is not heavy buyers only. A crawl change. | Yes, about 30 days after the window opens. | The test window |
 | D8 | A read-only count of the listen log on the Railway server: table `listen` in `/data/state.db` (schema `server/state.mjs:17`; nothing reads it yet). Yours to run there with `sqlite3 -readonly /data/state.db`: `select date(at / 1000, 'unixepoch', 'weekday 0', '-6 days') as week, coalesce(origin, '(none)') as origin, coalesce(device, '(none)') as device, count(*) as n from listen group by week, origin, device order by week, origin, device;` | Yes. | Phase 3, listening |
 
 ## Decided (2026-11-27)
 
+- **D4a** The depth sample is approved and built (the person, 2026-12-01: a fixed count once the frontier runs out,
+  "cap at 3000 items", uniform over buckets): 3% of read fans by hash, 1,000 picks a day, 30 pages a fan at most
+  (`d4a-depth-sample.md`, `docs/tech/decisions.md`). Its first week measures the calls a fan needs.
 - **D15** The stance on popularity (the person, 2026-12-01): "slight popularity bias is good and okay. but we
   shouldn't hurt the ratio too much. finding niche and interesting music is good. and the 5...49 includes a bunch of
   promising new albums just getting traction." As a rule, from now on: recall@300 still picks the winner; **the
@@ -79,7 +81,7 @@ The person's order, 2026-12-01 (D13).
    40 epochs, with the layers' learning rate (a tenth of the tables' so far, never tuned).
 4. Phase 1's jobs diagram is written (`01-production.md`, "Jobs", 2026-12-01: 17 scheduled things, clocks read from the
    code); one traced example per surface is still to write. The listen log (D8, the query is in the table above); the
-   depth sample for the planner (D4a, proposed in `d4a-depth-sample.md`, waiting on the person).
+   depth sample runs (D4a); read its first week (calls a fan, how many are whole) before using it.
 5. **Not built in the harness yet:** 300 / K lists per fan vector (E7), the cost of a run in dollars on its card.
 
 ## Parked (ideas, not yet ordered)
