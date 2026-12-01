@@ -86,6 +86,22 @@ seeds and, if it holds, is the rate both depths get in the final; D15's guard on
 tie both ways. `dense03` a little down (-0.1 to -0.4: the layers' gradient norms were healthy at 0.001 in E6b, and
 20 epochs is short for a rate three times lower); `dense3` anywhere in -0.2 to +0.2, with the first epochs to watch
 (warm-up is 300 steps for both groups). Six runs of about 39 minutes, about $3.50.
+Ran: 19dcaaa · `uvx modal run --detach A::experiment --spec e6c-layers-lr/spec.json`, then `A::experiment_board` ·
+T4, six runs of 37 minutes, all finished.
+Result (`e6c-layers-lr/summary-e6c.json`; one seed at three cutoffs against the reference's three):
+| Arm | Layers' rate | recall@300 | Against `e2b/u16384` | Niche row | 50+ buyers | adds@300 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `dense03` | 0.0003 | 11.40 | -0.19 [-0.44, +0.06] | 6.82 | 21.18 | +2.68 |
+| `e2b/u16384` | 0.001 | 11.58 | | 7.31 | 21.28 | +2.77 |
+| `dense3` | 0.003 | 11.65 | +0.07 [-0.19, +0.35] | 7.47 | 21.33 | +2.84 |
+
+Reading: **a tie both ways; a tenth of the tables' rate stays.** As expected: three times lower is a little down
+(and at the edge of the niche guard, -0.49), three times higher is level. The order of the three follows the
+rate, so if anything the layers want more, not less, but 0.07 is a quarter of the band. At the higher rate the
+layers' weights grow (norms 27.8 and 25.4 against 21.6 and 20.7) and their gradients shrink; nothing unstable in
+the first epochs. The final's two depths both get 0.001; four layers may want its own look, since deeper stacks
+are the ones known to be touchy about it.
+Findings: none; a tie.
 
 ## 2026-12-01 · e2a3-correction-16k · does a weaker popularity correction bring the niche row back at 16,384
 Bar: `e2b/u16384` (three seeds: recall@300 11.58, sd 0.06; the niche row, 5 to 49 buyers, 7.31; 50+ buyers 21.28;
@@ -100,6 +116,25 @@ more than 0.3 down on the total loses whatever its niche row. Expected: smaller 
 batch's own negatives, the ones the correction is mostly about, are 6% of a step's negatives here against 20%:
 `corr0` niche row +0.3 to +0.6, 50+ down about as much, the total -0.1 to -0.2 (a tie); `corr25` half of that.
 Six runs of about 39 minutes, about $3.50.
+Ran: 9f0e6f7 · `uvx modal run --detach A::experiment --spec e2a3-correction-16k/spec.json`, then
+`A::experiment_board` · T4, six runs of 38 minutes, all finished.
+Result (`e2a3-correction-16k/summary-e2a3.json`; one seed at three cutoffs against the reference's three):
+| Arm | recall@300 | Against `e2b/u16384` | Niche row, 5 to 49 buyers | 50+ buyers | Own band | adds@300 | adds diff |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `e2b/u16384` (correction 0.5) | 11.58 | | 7.31 (seeds 7.37, 7.19, 7.36) | 21.28 | 17.59 | +2.77 | |
+| `corr25` | 11.53 | -0.05 [-0.27, +0.18] | 7.71 | 20.95 | 17.58 | +2.90 | +0.13 [-0.04, +0.31] |
+| `corr0` | 11.48 | -0.10 [-0.34, +0.15] | 7.75 | 20.81 | 17.40 | +2.88 | +0.12 [-0.07, +0.30] |
+
+Reading: **a weaker correction gives the niche row back at no cost to the total.** Both arms tie the reference
+overall and both lift the niche row by 0.4, to where it stood at 4,096 negatives (7.74), while keeping 16,384's
+gain; the 50+ row gives up 0.3 to 0.5 and adds go up a little. As expected in size and direction for `corr0`
+(+0.44 on the niche row, -0.10 overall); not as expected for `corr25`, which I put at half of `corr0` and which
+does the same: the effect is all there by 0.25. The two cannot be told apart at one seed. By D15's rule a tie
+with a higher niche row wins: **`corr25` is rerun at seeds 1 and 2** (`spec-confirm.json`), the smaller change of
+the two and the one that keeps some correction. It becomes the default and the reference if, at three seeds
+against three, its recall@300 interval includes zero or sits above it and its niche row is higher than the
+reference's by more than 0.2 (twice the reference's seed sd on that row, 0.10).
+Findings: none yet; one after the three seeds.
 
 ## 2026-12-01 · popularity-stance · the person on the flat 65,536 and on the lean to popular albums
 Decision, no run. On 65,536 adding nothing, the person: "this is probably a data size issue, our dataset is too

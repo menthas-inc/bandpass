@@ -32,7 +32,7 @@ it at any time. Each line: what, why now, rough cost. Done lines move to `LOG.md
 - **D13** The order after the direction review (the person, 2026-12-01): the list under Next. No ranker check now:
   "I want to iterate on the ranker heavily next so the results might not hold."
 - **Spent so far** (read from `modal billing summary`, 2026-11-28 00:55): $20.27 metered this month, about $18.70 of
-  it round 2's: the harness $3.20, E0 $3.90, E1 $2.47, E1b $7.56, E1c $4.01, E2a $5.25, E2a2 $6.72, E2c and the start of E6 about $18: $52.03 metered by 2026-11-30, $18.91 of it billed past the plan's $30 credit. The rest of E6 $13.94: $65.97 metered after it (2026-11-30), $32.85 billed. E6b $4.44: $70.41 metered, $37.29 billed. E2b $4.73: $75.14 metered for November, $42.02 billed. December starts at zero (its scoring ran on 2026-12-01 UTC). The ceiling, the confirmation of 16,384 and the 65,536 screen: $8.26 metered in December by 2026-12-01, $0 billed. The plan's monthly credit is $30.
+  it round 2's: the harness $3.20, E0 $3.90, E1 $2.47, E1b $7.56, E1c $4.01, E2a $5.25, E2a2 $6.72, E2c and the start of E6 about $18: $52.03 metered by 2026-11-30, $18.91 of it billed past the plan's $30 credit. The rest of E6 $13.94: $65.97 metered after it (2026-11-30), $32.85 billed. E6b $4.44: $70.41 metered, $37.29 billed. E2b $4.73: $75.14 metered for November, $42.02 billed. December starts at zero (its scoring ran on 2026-12-01 UTC). The ceiling, the confirmation of 16,384 and the 65,536 screen: $8.26 metered in December by 2026-12-01, $0 billed. Id hiding, the correction at 16,384, the layers' rate and the thin-pool rescoring: $20.11 metered in December after them (2026-12-01), $0 billed. The plan's monthly credit is $30.
 - **D1** $100 a month on Modal was the choice, GPU allowed; every entry states its cost. The Starter plan allowed
   $42.50 at most, and the limit is set there (2026-11-27, read back from Modal's page: "$1.21 / $42.50"). The page
   also says: "Next payment at $10 in charges, your limit auto-raises after." $30 of it is the plan's monthly credit.
@@ -67,8 +67,9 @@ The person's order, 2026-12-01 (D13).
 
 0. **Beside the id-hiding arm: a weaker popularity correction at 16,384** (`e2a3-correction-16k/spec.json`: 0.25 and
    none against 0.5), to see whether the niche row comes back without losing the total (D15). Six runs, about $3.50.
-0. **Beside them too: the layers' learning rate** (`e6c-layers-lr/spec.json`: 0.003 and 0.0003 against 0.001), a
-   piece of item 3's comparison that depends on nothing else. Six runs, about $3.50.
+0. **The correction at 16,384:** 0.25 and none both tie overall and lift the niche row by 0.4 (E2a3). `corr25` is being
+   rerun at seeds 1 and 2 (`e2a3-correction-16k/spec-confirm.json`); if it holds it is the default and the reference.
+   The layers' rate (E6c): a tie three times up and down; 0.001 stays.
 1. Done 2026-12-01 (E5a): hiding ids ties on the total and fails the niche guard at both doses (N15). Not a default.
 2. **Identity for albums with no id** (E5), begun 2026-12-01 with a measurement that trains nothing (`e5b-thin-pool/`:
    finished runs' weights scored with thin albums in the pool; the harness has `pool` and `weights_of` for it):

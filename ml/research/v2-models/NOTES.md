@@ -389,6 +389,21 @@ Recall@300 forward by epoch, seed 0, mean of three cutoffs:
 - **Not known:** how many of the 300 places thin albums took; whether the thin albums found are mostly by bands the
   fan holds (own-band recall fell least in the hidden-id arms, which suggests so).
 
+## E2a3 and E6c, the correction at 16,384 negatives and the layers' rate (two screens, one seed at three cutoffs)
+
+- **The correction's effect is all there by 0.25.** Going from 0.5 to 0.25 lifts recall on 5-to-49-buyer albums by
+  0.4 and lowers 50+ by 0.3; going on to none changes almost nothing more. At 4,096 negatives the same steps moved
+  things evenly (full, half, none). Why it saturates here: the correction acts on how often an album is expected
+  among a step's negatives, and with 16,384 random ones that count is nearly flat across albums already (the batch's
+  own, popular, negatives are 6% of a step, against 20% at 4,096). There is little left to correct.
+- **The curves do not show it.** `corr25` and `corr0` lie on the reference's validation curve the whole way
+  (September cutoff, epoch 5: 9.64, 9.70, 9.71; end: 11.62, 11.60, 11.51) and train alike (hidden album first 24%
+  in all three). The whole difference is which albums the 300 are, so it only shows in the buyer rows.
+- **The layers' rate, three times up or down, barely matters at two layers.** Lower: the layers' gradients stay
+  larger to the end (0.94 and 0.83 against 0.68 and 0.54), a sign they are still moving when the schedule runs out.
+  Higher: their weights grow by a quarter and gradients fall; validation is slower in the first epochs and level by
+  the end. No instability at either. Tables at 0.01 and layers at 0.001 was a reasonable first guess.
+
 ## The ceiling (which of next month's purchases any list could hold; no training)
 
 - **Recall here has three ceilings, not one.** Of a fan's next 30 days of purchases, by weight: 71% are albums
