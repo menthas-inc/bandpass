@@ -2,6 +2,23 @@
 
 Newest first. The entry format and the rules are in `../README.md`.
 
+## 2026-12-01 · listen-log · how much listening the server holds (D8)
+Bar: none; a count, asked for in the plan's phase 1 and 3 ("count the plays"). Expected: small, one listener.
+Ran: at the person's word ("run the query you need me to run yourself"), read-only, once, over `railway ssh` on the
+server: `listen` in `/data/state.db` grouped by week, origin, device and outcome; counts only, no ids.
+Result: **1,500 plays, one listener, 50.4 hours, from the week of 2026-10-01 to the week of 2026-11-26.** 106 ended
+and 1,394 were skipped (7% played to the end); a play lasts 121 seconds on average. By week: 61, 425, 37, 144, 25,
+311, 122, 306, 69; on the phone from the week of 2026-11-19 (364 plays), the web before. By origin: none recorded
+903 (28.1 h), `feed` 320 (12.6 h), `like@014` 99, `local@1` (the nightly list) 49 (1.4 h), `like@020.1` 44, `album`
+39, `fans@015` 27, `car` 9, `albums@012.1` 6, `playlist` 2, `albums@014` 1, `labels@014` 1.
+Reading: as expected, and smaller where it matters: the served lists together have about 230 plays, the nightly
+list 49. Nothing can be calibrated on this (what a listen predicts about a purchase needs listeners in the
+hundreds), and "seconds listened for every served list" would be a number about one person. Plays stay out of the
+candidate model, as planned (I8). What it is good for today: the person's own exposed negatives in their own list.
+60% of plays carry no origin, so even that is partial; worth a look at which player paths do not send one.
+Next: nothing in this round rests on listening; radio (phase 4) is what would produce it (D3).
+Findings: none; a count.
+
 ## 2026-12-01 · e5b-thin-pool · the same weights, with thin albums allowed into the list
 Bar: `e2b/u16384` as it is scored today (lists drawn from albums with an id: recall@300 11.58 at three seeds, the
 niche row 7.31, 50+ buyers 21.28, thin albums 0 by construction). No training: a finished run's best weights are
