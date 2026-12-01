@@ -1,0 +1,12 @@
+{
+  "name": "e2a3",
+  "release": "v14",
+  "cutoffs": ["2026-08-15", "2026-09-15", "2026-10-15"],
+  "seeds": [0],
+  "reference": "e2b/u16384",
+  "base": {"epochs": 20, "warmup": 300, "lr": 0.01, "patience": 100000, "depth": 2, "heads": 4, "uniform": 16384},
+  "arms": {
+    "corr25": {"correction": 0.25},
+    "corr0": {"correction": 0.0}
+  }
+}

@@ -2,6 +2,28 @@
 
 Newest first. The entry format and the rules are in `../README.md`.
 
+## 2026-12-01 · e2a3-correction-16k · does a weaker popularity correction bring the niche row back at 16,384
+Bar: `e2b/u16384` (three seeds: recall@300 11.58, sd 0.06; the niche row, 5 to 49 buyers, 7.31; 50+ buyers 21.28;
+adds@300 +2.77). The person's stance (D15) makes the niche row a guard, and 16,384 negatives cost it 0.43 against
+4,096. The correction is the knob that trades the two rows: at 4,096 on the mean model (E2a, E2a2) going from full
+to half to none moved the niche row 5.67, 6.31, 7.11 and the 50+ row 19.39, 19.20, 18.48, the total 10.31, 10.33,
+10.17. So the arms are **weaker** corrections, `corr25` (0.25) and `corr0` (none), one seed at three cutoffs each
+(`e2a3-correction-16k/spec.json`). (I offered the person "stronger, 0.75 and 1.0" in the question; that was the
+wrong direction, read from memory and not from E2a's rows.) Rule, D15's: an arm inside ±0.3 of the reference on
+recall@300 with a higher niche row wins the tie and is rerun at three seeds before it becomes the reference; an arm
+more than 0.3 down on the total loses whatever its niche row. Expected: smaller moves than at 4,096, since the
+batch's own negatives, the ones the correction is mostly about, are 6% of a step's negatives here against 20%:
+`corr0` niche row +0.3 to +0.6, 50+ down about as much, the total -0.1 to -0.2 (a tie); `corr25` half of that.
+Six runs of about 39 minutes, about $3.50.
+
+## 2026-12-01 · popularity-stance · the person on the flat 65,536 and on the lean to popular albums
+Decision, no run. On 65,536 adding nothing, the person: "this is probably a data size issue, our dataset is too
+biased and small for this to work". Not tested; it would show as the same arm gaining on a larger crawl, and as a
+smaller gain on a subsample of this one. On the lean, their stance is D15 in the queue: a slight popularity bias is
+fine, the ratio must not be hurt much, and the 5-to-49 row holds promising albums just getting traction. Asked how
+to make it a rule, they chose a guard on the niche row with a tolerance above 0.3 (I set 0.5), and to keep 16,384
+with a screen of the correction on it (the entry above).
+
 ## 2026-12-01 · e5a-iddrop · does hiding album ids at random in training regularise, and what does it cost
 Bar: `e2b/u16384` (three seeds: recall@300 11.58, adds@300 +2.77, seed sd 0.06 and 0.11; by buyers 7.31 on 5 to 49
 and 21.28 on 50+). Two arms on its config, one seed at three cutoffs each (`e5a-iddrop/spec.json`): `drop15` and

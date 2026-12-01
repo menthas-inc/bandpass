@@ -14,6 +14,13 @@ it at any time. Each line: what, why now, rough cost. Done lines move to `LOG.md
 
 ## Decided (2026-11-27)
 
+- **D15** The stance on popularity (the person, 2026-12-01): "slight popularity bias is good and okay. but we
+  shouldn't hurt the ratio too much. finding niche and interesting music is good. and the 5...49 includes a bunch of
+  promising new albums just getting traction." As a rule, from now on: recall@300 still picks the winner; **the
+  niche row is recall@300 on albums with 5 to 49 buyers, and an arm cannot become the reference if its niche row is
+  more than 0.5 below the reference's**; between arms that tie on the total, the higher niche row wins. The person
+  chose the guard and asked for a tolerance above the 0.3 first offered; 0.5 is my number (16,384 negatives cost
+  0.43 and was kept), theirs to change. 16,384 stays the reference, with a screen of the correction on it (`e2a3`).
 - **D14** New releases and cold starts are not this model's job (the person, 2026-12-01): "those will mostly surface
   in the feed by the bands and fans I follow and that'll be considered the main mechanic for accessing new releases
   and cold starts". So no count of how fast a release reaches the crawl and no rebuilt list in the benchmark for this
@@ -52,9 +59,11 @@ it at any time. Each line: what, why now, rough cost. Done lines move to `LOG.md
 The person's order, 2026-12-01 (D13).
 
 **Reference: `e2b/u16384`** (two layers, 16,384 random negatives, correction 0.5, 20 epochs; three seeds: recall@300
-11.58, adds@300 +2.77, seed sd 0.06 and 0.11; by buyers 7.31 on 5 to 49 and 21.28 on 50+). Confirmed 2026-12-01;
+11.58, adds@300 +2.77, seed sd 0.06 and 0.11; the niche row, 5 to 49 buyers, 7.31; 50+ buyers 21.28). Confirmed 2026-12-01;
 65,536 tied it.
 
+0. **Beside the id-hiding arm: a weaker popularity correction at 16,384** (`e2a3-correction-16k/spec.json`: 0.25 and
+   none against 0.5), to see whether the niche row comes back without losing the total (D15). Six runs, about $3.50.
 1. **One regularised arm, with album ids hidden at random.** Nothing in the model is regularised (N14: `wide`
    memorised). Hiding an album's own id at random in training (DropoutNet) is a regulariser on the id tables and is
    what teaches band, label and genre to stand in for a thin album: one arm does both jobs.
@@ -74,8 +83,6 @@ The person's order, 2026-12-01 (D13).
   (D13): the ranker itself is to be reworked next, so a result on today's ranker might not hold.
 - **The bars still missing from the leaderboard:** the nightly ranker's own row, EASE on more than 20,000 albums, a
   tuned iALS; the baselines' learning curves at nested sizes. Not in the person's order of 2026-12-01.
-- The correction's strength again at 16,384 random negatives: 0.5 was chosen at 4,096, and more random negatives
-  lean the list popular (5 to 49 buyers 7.74 at 4,096, 7.31 at 16,384), so the best point may have moved.
 - The count of random negatives apart from their share: needs a different batch size.
 - Width itself (128 or 256) once item 1 has a regulariser that works: the published gains from width come with one.
 - Several fan vectors (E7) on the transformer: needs the 300 / K lists in the harness first.

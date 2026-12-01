@@ -361,6 +361,10 @@ Recall@300 forward by epoch, seed 0, mean of three cutoffs:
   can still be read with the ±0.3 band.
 - **Not known:** whether it is the count or the share (they moved together); the per-epoch curves of the 65,536
   runs were not read.
+- **The person's reading of the flat 65,536:** the dataset is too small and too biased for more negatives to pay.
+  Not tested. If right, the place it flattens should move up as the crawl grows.
+- **Which knob leans which way** (worth keeping straight; I got it backwards once): a stronger popularity
+  correction leans the list to popular albums, a weaker one to niche ones; more random negatives lean it popular.
 
 ## The ceiling (which of next month's purchases any list could hold; no training)
 
