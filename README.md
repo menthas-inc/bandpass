@@ -1,59 +1,68 @@
 # Bandpass
 
-A Chrome extension (Manifest V3) that sits on top of bandcamp.com for a logged-in fan. It adds a player that plays the feed and the wishlist end to end, filters and marks on the feed, one-press buying at a release's minimum, and the small controls the site lacks. It draws next to Bandcamp's page, never inside its scripts, and it never sends the person's Bandcamp session anywhere.
+**A Chrome extension that makes bandcamp.com a better place to dig for music.**
 
-Version 1.0 covers the fan feed and the person's own wishlist and collection pages. Account sync (spec 006) is next.
+Bandpass sits on top of Bandcamp for a logged-in fan. It adds the controls the site lacks: a player that runs through the feed, the wishlist and any collection end to end, filters and marks on the feed, one-press buying at a release's minimum price, and recommendations built from who bought what. It draws in the margins of Bandcamp's page and never inside its scripts, and the person's Bandcamp session never leaves their browser.
 
-## Get dev going
+It shipped to the Chrome Web Store in September 2026 (version 2.1.2) and has been built, one spec at a time, since then.
 
-Requirements: Node 22 or newer, pnpm 11, Chrome 116 or newer, a Bandcamp account you are logged in with in the profile you will use.
+> Bandpass is an independent project. It is not made, endorsed or supported by Bandcamp.
+
+## What it does
+
+- **A player that survives navigation.** Every Bandcamp page is a full page load, so the audio lives in an offscreen document owned by the extension's worker. The bar at the bottom of the page is a projection of that state and reattaches on every load. Queue and album drawers open upward from it.
+- **A feed you can filter.** A rail in the left gutter filters and orders the feed (unheard only, fans you follow bought it, purchase order, either direction), with marks on the art for what you have heard and how many tracks a release has.
+- **The wishlist treatment everywhere.** Tracks, play, cart and heart on your wishlist, on any fan's collection, and on a band's or a label's own grid.
+- **Recommendations.** "For you" is built nightly on the server from a graph of who bought what; "Like this" ranks albums near the one you are on. The research behind them, round by round, is in `ml/research/`.
+- **An Android companion** (`android/`) for For you, playlists and the heard record on the phone.
+
+## How it is built
+
+| Part | What | Where |
+| --- | --- | --- |
+| Extension | TypeScript, Preact, [WXT](https://wxt.dev), Manifest V3 | `entrypoints/`, `src/` |
+| Host adapters | The only code that knows Bandcamp's markup and endpoints, each with fixture tests | `src/host/` |
+| Design system | Tokens and kit components, each styled inline and mounted in a shadow root so the host's CSS cannot reach it | `.claude/skills/bandpass-design/` |
+| Server | Node 22 alone (`node:http`, `node:sqlite`), one container with a volume | `server/` |
+| Night jobs | Python on [Modal](https://modal.com), reading an archive in Cloudflare R2 | `ml/jobs/` |
+| Research | A rate-limited research crawler, the evaluation harness, and a log of every round | `ml/` |
+| Android | Kotlin, Media3 | `android/` |
+
+Three facts about the host shape everything: Bandcamp's terms forbid bulk automation, its markup can change any week, and the person's session must stay in their browser. The rules that follow from them are written down and enforced in `docs/constitution/principles.md`; the architecture is in `docs/tech/architecture.md`, and every technical and design call made along the way is in `docs/tech/decisions.md` and `design/decisions.md`.
+
+### Built with agents, spec first
+
+Most of this code was written with [Claude Code](https://claude.com/claude-code), driven by a small set of workflows checked into `.claude/`: `/plan-feature` writes a feature spec, has it reviewed by several reviewer personas (`.claude/agents/`) and gated against the constitution, then breaks it into tasks; `/implement` builds it test first (a failing test before any code); `/review` and `/usability-test` check it, the second on the live page. `CLAUDE.md` is what every contributor, human or agent, is held to. Each feature's spec, implementation plan and task list is in `docs/specs/NNN-name/`, so the reasoning behind every commit is readable next to it.
+
+## Try it
 
 ```bash
 pnpm install
-pnpm prepare        # generates .wxt/ types (scripts are off by default in .npmrc)
-pnpm dev            # watch build to dist/chrome-mv3-dev; no browser is launched
+pnpm prepare      # generates WXT's types
+pnpm build        # the production bundle in dist/chrome-mv3
 ```
 
-Then in Chrome: open `chrome://extensions`, turn on Developer mode, press **Load unpacked**, and pick `dist/chrome-mv3-dev` inside this repo. Open `https://bandcamp.com/<your-name>/feed` or `https://bandcamp.com/<your-name>/wishlist`.
+Then in Chrome: `chrome://extensions`, turn on Developer mode, **Load unpacked**, pick `dist/chrome-mv3`, and open your Bandcamp feed. Requirements: Node 22 or newer, pnpm 11, Chrome 116 or newer, and a Bandcamp account you are logged in with.
 
-The loop after that:
+The extension works on its own. The server, the night jobs and the research crawler are only needed for For you, Like this and sync; [docs/setup.md](docs/setup.md) covers each of them, and [docs/local-dev.md](docs/local-dev.md) covers the day-to-day development loop.
 
-- Change a content-script file: WXT rebuilds; reload the Bandcamp tab to see it.
-- Change the worker (`src/worker/`), the offscreen document, `wxt.config.ts` or the manifest: press the extension's reload icon on `chrome://extensions`, then reload the tab.
-- The popup picks up changes on its next open.
-
-`pnpm build` makes the production bundle in `dist/chrome-mv3`, fails if the manifest differs from `manifest.expected.json`, and fails if the content script grows past 256 KB.
-
-## Gates
+## Tests
 
 ```bash
-pnpm test           # vitest with happy-dom, against captured fixtures
+pnpm test         # vitest with happy-dom, against fixtures cut from real pages
 pnpm lint
 pnpm typecheck
+node --test "server/*.test.mjs" "ml/**/*.test.mjs"
 ```
 
-All three run before every `git commit` through the repo's Claude Code hook. Fix what fails; never skip the hook.
+## Privacy
 
-## Where things are
+Bandpass calls Bandcamp's own endpoints as you, from your browser, and keeps what it learns in extension storage. Stream URLs are fetched fresh and never stored. The store build never contacts any server but Bandcamp's; the server is used by the development build only, and receives Bandpass's own data (what you have heard, your playlists), never your Bandcamp session. The full policy is in `docs/store/privacy.md`.
 
-| Path | What |
-| --- | --- |
-| `src/host/` | The only code that knows Bandcamp's markup and endpoints. One adapter per page, each with fixtures under `src/host/__fixtures__/`. |
-| `src/feed/`, `src/rail/`, `src/marks/` | The feed: data, the filter rail, the marks on the art. |
-| `src/wishlist/` | The wishlist and collection grids: toolbar, card mounts, track enrichment, wiring. |
-| `src/player/` | The player's page side: the bar, the run, the cart flow. |
-| `src/worker/`, `entrypoints/` | The background worker, the offscreen audio document, the popup, the content script entry. |
-| `src/scheduler/` | The one background queue every Bandcamp request goes through. |
-| `.claude/skills/bandpass-design/kit/` | The design system: tokens and the kit components the extension renders. |
-| `docs/specs/` | One folder per feature: feature spec, implementation spec, task list. |
-| `docs/tech/decisions.md`, `design/decisions.md` | The two decision logs. |
-| `docs/usability/` | Scenarios and the friction log from live runs. |
-| `research/` | Captures of the real pages, with a reference document per page. |
+## The research crawler
 
-## Working in this repo
+`ml/crawler/` is published as a record of the research, not as a tool to run. **Running it against bandcamp.com requires Bandcamp's express consent.** Bandcamp's terms forbid automated access to the site, and calling a website's private endpoints in bulk without permission is wrong whatever the code allows. See [docs/setup.md](docs/setup.md#the-research-crawler) before reading further, and the licence below on responsibility.
 
-Read `CLAUDE.md` first. It is short and it is what every contributor, human or agent, is held to. The enforced rules are in `docs/constitution/principles.md`. Feature work goes through the workflows under `.claude/commands/`: `/plan-feature`, `/implement`, `/tweak`, `/review`, `/usability-test`, `/capture-page`.
+## Licence
 
-## Privacy, in one paragraph
-
-Bandpass calls Bandcamp's own endpoints as you, from your browser, and keeps what it learns in extension storage: ids, times, counts and the small projections the features need. Stream URLs are fetched fresh and never stored. Nothing about what you listen to, own or wish for leaves the browser. The manifest asks for bandcamp.com, storage, unlimited storage and an offscreen document, and nothing else.
+[MIT](LICENSE). The software is provided as is, without warranty of any kind. The author accepts no responsibility for any use or misuse of this code, including any use against Bandcamp or any other site, by anyone else.

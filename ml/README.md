@@ -1,5 +1,7 @@
 # ml/: the research harness
 
+> **Do not run the crawler against bandcamp.com without Bandcamp's express consent.** Bandcamp's terms forbid automated access, and calling a website's private endpoints in bulk without the owner's permission is wrong whatever this code makes possible. It is published so the research can be read and checked. The author accepts no responsibility for anyone else's use of it ([LICENSE](../LICENSE)).
+
 Agents research better recommendation models for Bandpass on data the person owns plus a polite, budgeted crawl. The brief every agent reads is `BRIEF.md`.
 
 ## Pieces
