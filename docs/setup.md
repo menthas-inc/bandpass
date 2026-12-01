@@ -1,17 +1,18 @@
 # Setting up Bandpass
 
-Bandpass has four parts. Only the first is needed to use the extension; the rest power For you, Like this and sync, and are wired into the development build only (the store build talks to bandcamp.com and nothing else).
+Bandpass is an app with two clients, a server between them, and an ML pipeline that builds the recommendations every night:
 
-1. [The extension](#the-extension)
-2. [The server](#the-server)
-3. [The archive and the night jobs](#the-archive-and-the-night-jobs)
-4. [The research crawler](#the-research-crawler)
+1. [The Chrome extension](#the-chrome-extension): the player, filters and marks work with nothing else running.
+2. [The Android app](#the-android-app)
+3. [The server](#the-server): sync between the clients, and the lists the pipeline makes.
+4. [The ML pipeline](#the-ml-pipeline): the dataset releases, the ranker, scenes and the Like this index, on Modal.
+5. [The research crawler](#the-research-crawler) and the research environment.
 
-Plus [the Android app](#the-android-app).
+The extension's store build talks to bandcamp.com and nothing else; the server is wired into the development build and the Android app.
 
 Secrets never go in the repo. Every value below is set in the platform's own settings or in a git-ignored file, and the code reads them by name.
 
-## The extension
+## The Chrome extension
 
 Requirements: Node 22 or newer, pnpm 11, Chrome 116 or newer, and a Bandcamp account you are logged in with in the profile you will use.
 
@@ -24,6 +25,10 @@ pnpm dev          # watch build to dist/chrome-mv3-dev
 In Chrome: `chrome://extensions`, Developer mode on, **Load unpacked**, pick `dist/chrome-mv3-dev`. Keep `pnpm dev` running: the dev build loads some of its pages from `localhost:3000`. `pnpm build` makes the store bundle in `dist/chrome-mv3` and fails if the manifest drifts from `manifest.expected.json`.
 
 The development loop, reloading rules and fixtures are in [local-dev.md](local-dev.md).
+
+## The Android app
+
+`android/` plays For you, Like this and playlists on the phone, and shares the heard record with the browser through the server. Bandcamp's session stays in the app's own web view. Build it with Android Studio's JDK and your own keystore (`keystore.properties`, git-ignored); the server it talks to is set at build time as `bandpass.server` in `android/local.properties`. The commands are in [android/README.md](../android/README.md).
 
 ## The server
 
@@ -63,13 +68,22 @@ node server/admin.mjs list
 
 A token is printed once and stored only as a hash. Run these in a shell on the container (`railway ssh` on Railway), never as a start or deploy command, where the platform would keep the output.
 
-### Point the extension at it
+### Point the apps at it
 
-Create `.env.local` at the repo root (git-ignored) with `WXT_BANDPASS_SERVER=https://your-server`, restart `pnpm dev`, and reload the extension. In the extension's options page, paste the fan's token under sync. Only the development build ever names a server.
+- **Extension:** create `.env.local` at the repo root (git-ignored) with `WXT_BANDPASS_SERVER=https://your-server`, restart `pnpm dev`, and reload the extension. In its options page, paste the fan's token under Sync. Only the development build ever names a server.
+- **Android:** build with `bandpass.server` set (above), then paste the same token in the app.
 
-## The archive and the night jobs
+## The ML pipeline
 
-The night (For you, scenes, the Like this index) and the weekly training run on [Modal](https://modal.com), reading a copy of the crawl's archive in Cloudflare R2.
+The recommendations are rebuilt every night by jobs on [Modal](https://modal.com), reading a copy of the crawl's archive in Cloudflare R2:
+
+1. **A dataset release:** the purchase graph (fans, albums, dated purchases) cut from the archive, versioned, with a data card.
+2. **Candidates** for each listed fan from the co-purchase walk (RP3β), EASE and new releases.
+3. **The ranker:** a LightGBM LambdaRank model over the candidates' features, retrained weekly and served only if it beats the baseline on validation fans.
+4. **Scenes:** each fan's mix over co-purchase communities at three scales.
+5. **The Like this index**, walked by the server when someone asks for albums like one.
+
+The server asks for a night, takes back only what it asked for, and serves each fan their own lists. The models and how they were chosen are in [`ml/research/FINDINGS.md`](../ml/research/FINDINGS.md).
 
 ### Buckets
 
@@ -93,6 +107,8 @@ They need two Modal secrets, and a recent ask from the server, or they print `no
 
 ## The research crawler
 
+The research rounds train and evaluate new models on the same purchase graph, offline. The data comes from the crawler below.
+
 > **Do not run the crawler against bandcamp.com without Bandcamp's express consent.** Bandcamp's terms forbid automated access to the site, and calling a website's private endpoints in bulk without the owner's permission is wrong whatever this code makes possible. The code is published so the research can be read and checked, not as a tool to point at anyone's site. Nothing in it works around a bot check, and nothing should be added that does. The author accepts no responsibility for how anyone else uses it; see the [licence](../LICENSE).
 
 With that understood, this is how the pieces fit:
@@ -103,7 +119,3 @@ With that understood, this is how the pieces fit:
 - **Compute** for the research runs in a Docker image (`docker build -t bandpass-ml ml/docker`, then `ml/bin/py`).
 
 `ml/data` is a symlink to a folder outside the repo (`ln -s ~/bandpass-research-data ml/data`), so no `git clean` can reach the data. The full routine is in [ml/README.md](../ml/README.md), the research log in `ml/research/`. Tests: `node --test "ml/**/*.test.mjs"`.
-
-## The Android app
-
-`android/` is a personal app for For you, playlists and the heard record, syncing through the same server. Build it with Android Studio's JDK and your own keystore (`keystore.properties`, git-ignored); the commands are in [android/README.md](../android/README.md).

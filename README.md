@@ -1,52 +1,69 @@
 # Bandpass
 
-**A Chrome extension that makes bandcamp.com a better place to dig for music.**
+**A music discovery app for Bandcamp fans, and a running set of experiments on alternative music recommendation systems.**
 
-Bandpass sits on top of Bandcamp for a logged-in fan. It adds the controls the site lacks: a player that runs through the feed, the wishlist and any collection end to end, filters and marks on the feed, one-press buying at a release's minimum price, and recommendations built from who bought what. It draws in the margins of Bandcamp's page and never inside its scripts, and the person's Bandcamp session never leaves their browser.
+Bandpass comes as a Chrome extension that sits on top of bandcamp.com and an Android app. Both are backed by a small server and a nightly ML pipeline that learns from a graph of who bought what. The apps add what the site lacks: a player that runs through a feed, a wishlist or a collection end to end, filters and marks on the feed, one-press buying, and personal recommendations. The research behind those recommendations is in the open, round by round, with every experiment that worked and every one that did not.
 
-It shipped to the Chrome Web Store in September 2026 (version 2.1.2) and has been built, one spec at a time, since then.
+The extension shipped to the Chrome Web Store in September 2026 and has been built one spec at a time since then.
 
 > Bandpass is an independent project. It is not made, endorsed or supported by Bandcamp.
 
-## What it does
+## The recommendation research
 
-- **A player that survives navigation.** Every Bandcamp page is a full page load, so the audio lives in an offscreen document owned by the extension's worker. The bar at the bottom of the page is a projection of that state and reattaches on every load. Queue and album drawers open upward from it.
-- **A feed you can filter.** A rail in the left gutter filters and orders the feed (unheard only, fans you follow bought it, purchase order, either direction), with marks on the art for what you have heard and how many tracks a release has.
-- **The wishlist treatment everywhere.** Tracks, play, cart and heart on your wishlist, on any fan's collection, and on a band's or a label's own grid.
-- **Recommendations.** "For you" is built nightly on the server from a graph of who bought what; "Like this" ranks albums near the one you are on. The research behind them, round by round, is in `ml/research/`.
-- **An Android companion** (`android/`) for For you, playlists and the heard record on the phone.
+Bandcamp's own discovery is mostly editorial and social. The question here is how far a purchase graph can go instead: a purchase on Bandcamp is a deliberate, paid choice, which makes it a far cleaner signal than a stream or a like.
+
+- **The data.** A dataset built from public fan collections: about 330,000 fans, 37 million fan-album purchases and 2 million albums in the latest release, with purchase dates. Each nightly release is versioned, with its own data card.
+- **The methods.** Graph random walks over co-purchases (RP3β), linear autoencoders (EASE), matrix factorisation (iALS), LightGCN, co-purchase community detection at several scales ("scenes"), rank fusion, a two-stage learned ranker (LightGBM LambdaRank over candidate sources), and in the current round, neural retrieval models: embeddings for each album, its band, label and genre, combined per fan by a small transformer over their purchases and trained with sampled softmax.
+- **The evaluation.** Forward in time: every model is scored on what fans actually bought after a cutoff, never on a random holdout alone, with fan-bootstrap confidence intervals, pre-registered kill criteria, and a locked set of test fans. Part of the research is about the measuring itself: the protocol can reverse the order of two models, and one data bug outweighed every architecture choice.
+- **Some findings.** A learned ranker over several candidate sources more than doubles the best single list (recall@100 11.4 against 4.9). Attention over a fan's purchases beats a plain average of them as a candidate generator (recall@300 +0.9 points), and leaning away from popularity makes a source add more to the others. A fifth of what fans buy in a month did not exist at the start of the month, so there is a ceiling on what any model can reach without hearing of releases early.
+
+The research log is in [`ml/research/`](ml/research/): [`FINDINGS.md`](ml/research/FINDINGS.md) is what is known today, `README.md` is the routine every round follows, and each round has its own folder with specs, results and a leaderboard ([round 2](ml/research/v2-models/LEADERBOARD.md)).
+
+### What runs in production
+
+- **Every night,** jobs on [Modal](https://modal.com) build a dataset release from the archive in Cloudflare R2, generate candidates from the walk, EASE and new releases, rank them with the learned ranker (served only if it beats the baseline on validation fans), score each fan's scenes, and build the index behind "Like this". The ranker retrains weekly.
+- **On the device,** earlier versions of the extension built a smaller graph of their own and ranked in the browser, fusing a learned ranker with the walk. The store release still does.
+- **In the apps,** "For you" is the nightly list, "Like this" ranks albums near the one you are on, and plays and skips are logged so the lists can be judged by what people listen to, not only by what they buy.
+
+## What the apps do
+
+- **A player that survives navigation.** Every Bandcamp page is a full page load, so the extension keeps the audio in an offscreen document owned by its worker. The bar at the bottom of the page is a projection of that state and reattaches on every load.
+- **A feed you can filter.** A rail in the left gutter filters and orders the feed (unheard only, bought by fans you follow, purchase order, either direction), with marks on the art for what you have heard.
+- **The wishlist treatment everywhere.** Tracks, play, cart and heart on your wishlist, on any fan's collection, and on a band's or a label's own page.
+- **For you, Like this and playlists on the phone.** The Android app plays the nightly recommendations, shares a heard record and playlists with the browser, and takes "Like this" from any Bandcamp link shared to it.
 
 ## How it is built
 
 | Part | What | Where |
 | --- | --- | --- |
-| Extension | TypeScript, Preact, [WXT](https://wxt.dev), Manifest V3 | `entrypoints/`, `src/` |
-| Host adapters | The only code that knows Bandcamp's markup and endpoints, each with fixture tests | `src/host/` |
-| Design system | Tokens and kit components, each styled inline and mounted in a shadow root so the host's CSS cannot reach it | `.claude/skills/bandpass-design/` |
+| Chrome extension | TypeScript, Preact, [WXT](https://wxt.dev), Manifest V3 | `entrypoints/`, `src/` |
+| Android app | Kotlin, Media3 | `android/` |
 | Server | Node 22 alone (`node:http`, `node:sqlite`), one container with a volume | `server/` |
-| Night jobs | Python on [Modal](https://modal.com), reading an archive in Cloudflare R2 | `ml/jobs/` |
-| Research | A rate-limited research crawler, the evaluation harness, and a log of every round | `ml/` |
-| Android | Kotlin, Media3 | `android/` |
+| ML pipeline | Python on Modal: dataset releases, candidates, the ranker, scenes, the Like this index | `ml/jobs/`, `ml/local/`, `ml/dataset/` |
+| Research | The training and evaluation harness, and the log of every round | `ml/research/`, `ml/lib/` |
+| Data collection | A rate-limited research crawler (see the notice below) | `ml/crawler/` |
+| Host adapters | The only code that knows Bandcamp's markup and endpoints, each with fixture tests | `src/host/` |
+| Design system | Tokens and kit components, styled inline and mounted in shadow roots so the host's CSS cannot reach them | `.claude/skills/bandpass-design/` |
 
-The adapters are built against captures of Bandcamp's real pages. Those captures are not in this repository: they are Bandcamp's own code and the author's logged-in pages. The fixtures cut from them, in `src/host/__fixtures__/`, are.
+The adapters are built against captures of Bandcamp's real pages. Those captures are not in this repository, since they are Bandcamp's own code and the author's logged-in pages. The fixtures cut from them, in `src/host/__fixtures__/`, are.
 
-Three facts about the host shape everything: Bandcamp's terms forbid bulk automation, its markup can change any week, and the person's session must stay in their browser. The rules that follow from them are written down and enforced in `docs/constitution/principles.md`; the architecture is in `docs/tech/architecture.md`, and every technical and design call made along the way is in `docs/tech/decisions.md` and `design/decisions.md`.
+Three facts about the host shape everything: Bandcamp's terms forbid bulk automation, its markup can change any week, and a fan's session must stay in their browser. The rules that follow are written down and enforced in `docs/constitution/principles.md`; the architecture is in `docs/tech/architecture.md`, and every technical and design call is logged in `docs/tech/decisions.md` and `design/decisions.md`.
 
 ### Built with agents, spec first
 
-Most of this code was written with [Claude Code](https://claude.com/claude-code), driven by a small set of workflows checked into `.claude/`: `/plan-feature` writes a feature spec, has it reviewed by several reviewer personas (`.claude/agents/`) and gated against the constitution, then breaks it into tasks; `/implement` builds it test first (a failing test before any code); `/review` and `/usability-test` check it, the second on the live page. `CLAUDE.md` is what every contributor, human or agent, is held to. Each feature's spec, implementation plan and task list is in `docs/specs/NNN-name/`, so the reasoning behind every commit is readable next to it.
+Most of this code, and most of the research runs, were written with [Claude Code](https://claude.com/claude-code), driven by workflows checked into `.claude/`. `/plan-feature` writes a feature spec, has it reviewed by several reviewer personas (`.claude/agents/`) and gated against the constitution, then breaks it into tasks. `/implement` builds it test first, with a failing test before any code. `/review` and `/usability-test` check it, the second on the live page. `/research` runs one research session by the routine in `ml/research/README.md`. Each feature's spec, plan and task list is in `docs/specs/NNN-name/`, so the reasoning behind every commit can be read next to it.
 
 ## Try it
 
 ```bash
 pnpm install
 pnpm prepare      # generates WXT's types
-pnpm build        # the production bundle in dist/chrome-mv3
+pnpm build        # the extension's production bundle in dist/chrome-mv3
 ```
 
 Then in Chrome: `chrome://extensions`, turn on Developer mode, **Load unpacked**, pick `dist/chrome-mv3`, and open your Bandcamp feed. Requirements: Node 22 or newer, pnpm 11, Chrome 116 or newer, and a Bandcamp account you are logged in with.
 
-The extension works on its own. The server, the night jobs and the research crawler are only needed for For you, Like this and sync; [docs/setup.md](docs/setup.md) covers each of them, and [docs/local-dev.md](docs/local-dev.md) covers the day-to-day development loop.
+The extension's player, filters and marks work on their own. Recommendations, the Android app and sync need the server and the nightly pipeline; [docs/setup.md](docs/setup.md) covers each part, and [docs/local-dev.md](docs/local-dev.md) covers the day-to-day loop.
 
 ## Tests
 
@@ -59,11 +76,11 @@ node --test "server/*.test.mjs" "ml/**/*.test.mjs"
 
 ## Privacy
 
-Bandpass calls Bandcamp's own endpoints as you, from your browser, and keeps what it learns in extension storage. Stream URLs are fetched fresh and never stored. The store build never contacts any server but Bandcamp's; the server is used by the development build only, and receives Bandpass's own data (what you have heard, your playlists), never your Bandcamp session. The full policy is in `docs/store/privacy.md`.
+The apps call Bandcamp's own endpoints as you, from your browser or the phone's web view, and keep what they learn on the device. Stream URLs are fetched fresh and never stored. The store build of the extension never contacts any server but Bandcamp's. The server receives Bandpass's own data (what you have heard, your playlists), never your Bandcamp session. The full policy is in `docs/store/privacy.md`.
 
 ## The research crawler
 
-`ml/crawler/` is published as a record of the research, not as a tool to run. **Running it against bandcamp.com requires Bandcamp's express consent.** Bandcamp's terms forbid automated access to the site, and calling a website's private endpoints in bulk without permission is wrong whatever the code allows. See [docs/setup.md](docs/setup.md#the-research-crawler) before reading further, and the licence below on responsibility.
+`ml/crawler/` is published as a record of how the research data was gathered, not as a tool to run. **Running it against bandcamp.com requires Bandcamp's express consent.** Bandcamp's terms forbid automated access to the site, and calling a website's private endpoints in bulk without permission is wrong whatever the code allows. See [docs/setup.md](docs/setup.md#the-research-crawler) before reading further, and the licence below on responsibility.
 
 ## Licence
 
