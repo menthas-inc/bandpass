@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Round 2: recall@300 by experiment</title>
+<style>
+  :root { --surface: #fcfcfb; --ink: #0b0b0b; --ink2: #52514e; --muted: #898781; --grid: #e1e0d9; --axis: #c3c2b7; --mean: #2a78d6; --attn: #eb6834; }
+  @media (prefers-color-scheme: dark) { :root { --surface: #151515; --ink: #f0efec; --ink2: #c3c2b7; --muted: #898781; --grid: #2c2c2a; --axis: #383835; --mean: #3987e5; --attn: #d95926; } }
+  body { margin: 0; background: var(--surface); color: var(--ink); font: 14px/1.5 system-ui, sans-serif; }
+  main { max-width: 900px; margin: 0 auto; padding: 24px 16px 40px; }
+  h1 { font-size: 20px; font-weight: 500; margin: 0 0 4px; }
+  p { color: var(--ink2); margin: 0 0 16px; max-width: 70ch; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin: 0 0 8px; font-size: 13px; color: var(--ink2); }
+  .row label { display: flex; align-items: center; gap: 6px; }
+  select { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 4px 6px; }
+  .note { font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+<h1>Round 2: recall@300 by experiment</h1>
+<p>Every arm on the leaderboard, in the order the experiments ran. Recall@300 on the validation fans, three cutoffs,
+seeds averaged. A dot's colour and shape are the model's type, its size the parameter count, its name (on hover) the
+idea tested. Rows are added by hand with each experiment, from <code>leaderboard.jsonl</code> and the run cards.
+As of 2026-12-01. Not shown: today's candidates as a set (15.30, any rank), which is not a list of 300.</p>
+
+<div class="row">
+  <label><input type="checkbox" id="t-base" checked><svg width="12" height="12" aria-hidden="true"><rect x="2.5" y="2.5" width="7" height="7" transform="rotate(45 6 6)" fill="#898781"/></svg>No training</label>
+  <label><input type="checkbox" id="t-mean" checked><svg width="12" height="12" aria-hidden="true"><circle cx="6" cy="6" r="5" fill="var(--mean)"/></svg>Towers, mean of purchases</label>
+  <label><input type="checkbox" id="t-attn" checked><svg width="12" height="12" aria-hidden="true"><path d="M6 1 L11 11 L1 11 Z" fill="var(--attn)"/></svg>Towers, transformer</label>
+</div>
+<div class="row">
+  <label>What was changed <select id="fam"><option value="">Everything</option></select></label>
+  <label>Seeds <select id="seeds"><option value="1">Any</option><option value="3">Three or more</option></select></label>
+  <label><input type="checkbox" id="refs">References only</label>
+  <span id="count" class="note"></span>
+</div>
+<div style="position:relative;width:100%;height:480px">
+  <canvas id="c" role="img" aria-label="Recall at 300 by experiment in time order. Baselines 3.7 to 8.7, the floor 9.2, the transformer 11.2, 16,384 random negatives 11.6.">Recall at 300 rises from 9.24 at the floor to 11.58 with a transformer and 16,384 random negatives; the co-purchase walk scores 7.94.</canvas>
+</div>
+<div class="row note" style="margin-top:8px">
+  <span style="display:flex;align-items:center;gap:6px">Dot size, parameters:
+    <svg width="74" height="26" aria-hidden="true"><circle cx="8" cy="13" r="6" fill="none" stroke="currentColor"/><circle cx="30" cy="13" r="8.5" fill="none" stroke="currentColor"/><circle cx="58" cy="13" r="12" fill="none" stroke="currentColor"/></svg>70 M, 140 M, 280 M</span>
+  <span style="display:flex;align-items:center;gap:6px"><svg width="22" height="8" aria-hidden="true"><line x1="0" y1="4" x2="22" y2="4" stroke="currentColor" stroke-width="1.5"/></svg>the reference, as it moved</span>
+</div>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script>
+// One row an arm: id, idea, experiment (index into G), type, family (index into F), recall@300 (seeds averaged),
+// seeds, parameters in millions at the 2026-08-15 cutoff, minutes a run, was a reference, label drawn on the plot.
+const G = [['baselines', '11-27'], ['e0', '11-27'], ['e1', '11-27'], ['e1b', '11-27'], ['e1c', '11-27'], ['e2a', '11-28'], ['e2a2', '11-28'], ['e2c', '11-28'], ['e6', '11-30'], ['e6b', '11-30'], ['e2b', '12-01'], ['e2b2', '12-01']];
+const F = ['Baseline', 'Floor and training length', 'Label and context', 'Popularity correction', 'Negatives', 'Network'];
+const ROWS = [
+  ['pop30', 'Most bought in the last 30 days', 0, 'base', 0, 3.67, 1, 0, 0, 0, 'most bought'],
+  ['ease', 'EASE, in the night today', 0, 'base', 0, 5.05, 1, 0, 0, 0, 'EASE'],
+  ['own_band', 'More from bands the fan holds', 0, 'base', 0, 5.69, 1, 0, 0, 0, 'own bands'],
+  ['walk', 'Co-purchase walk, in the night today', 0, 'base', 0, 7.94, 1, 0, 0, 0, 'walk'],
+  ['blend', 'Walk blended with own bands', 0, 'base', 0, 8.66, 1, 0, 0, 0, 'walk + own bands'],
+  ['e0/mean', 'Floor: mean of purchases, early stop', 1, 'mean', 1, 9.24, 5, 70.1, 10, 1, 'floor'],
+  ['e1/newest', 'Hide the newest cart', 2, 'mean', 2, 7.91, 3, 70.1, 4, 0],
+  ['e1/random-before', 'Hide a random cart, context from before it only', 2, 'mean', 2, 9.25, 3, 70.1, 9, 0],
+  ['e1b/random-all', 'Random cart, all context, not cut short', 3, 'mean', 2, 10.36, 3, 70.1, 23, 0],
+  ['e1b/random-before', 'Random cart, context before, not cut short', 3, 'mean', 2, 10.52, 3, 70.1, 24, 0],
+  ['e1c/epochs10', 'Fixed 10 epochs, full correction', 4, 'mean', 1, 9.83, 3, 70.1, 10, 0],
+  ['e1c/epochs20', 'Fixed 20 epochs, full correction', 4, 'mean', 1, 10.31, 3, 70.1, 18, 1, '20 epochs'],
+  ['e2a/none', 'No popularity correction', 5, 'mean', 3, 10.17, 3, 70.1, 17, 0],
+  ['e2a/half', 'Popularity correction at half', 5, 'mean', 3, 10.33, 3, 70.1, 17, 1, 'correction 0.5'],
+  ['e2a2/minus-one', 'Correction reversed, full', 6, 'mean', 3, 8.47, 3, 70.1, 18, 0],
+  ['e2a2/minus-half', 'Correction reversed, half', 6, 'mean', 3, 9.55, 3, 70.1, 17, 0],
+  ['e2c/exposed-128', 'Chosen negatives, exposed kind, 128 a fan', 7, 'mean', 4, 8.29, 3, 70.1, 21, 0],
+  ['e2c/exposed-16', 'Chosen negatives, exposed kind, 16 a fan', 7, 'mean', 4, 9.5, 3, 70.1, 19, 0],
+  ['e2c/twostep-128', 'Chosen negatives, two steps away, 128 a fan', 7, 'mean', 4, 9.24, 3, 70.1, 21, 0],
+  ['e2c/twostep-16', 'Chosen negatives, two steps away, 16 a fan', 7, 'mean', 4, 9.96, 3, 70.1, 19, 0],
+  ['e6/gate', 'Gated mix of id, band and label', 8, 'mean', 5, 10.04, 3, 72.9, 17, 0],
+  ['e6/wide', 'Width 256', 8, 'mean', 5, 10.1, 3, 280.4, 35, 0],
+  ['e6/untied', 'Separate tables for held and scored', 8, 'mean', 5, 10.26, 3, 140.2, 21, 0],
+  ['e6/mlp', 'MLP on the fan vector', 8, 'mean', 5, 10.39, 3, 70.1, 16, 0],
+  ['e6/attn', 'Transformer over purchases, 2 layers', 8, 'attn', 5, 11.23, 3, 70.2, 34, 1, 'transformer'],
+  ['e6b/purchase', 'MLP on each purchase, no attention', 9, 'mean', 5, 10.35, 1, 70.1, 17, 0],
+  ['e6b/attn1', 'Transformer, 1 layer', 9, 'attn', 5, 11.08, 1, 70.1, 25, 0],
+  ['e6b/attn4', 'Transformer, 4 layers', 9, 'attn', 5, 11.48, 1, 70.3, 52, 0],
+  ['e2b/u0', 'No random negatives', 10, 'attn', 4, 9.56, 1, 70.2, 33, 0],
+  ['e2b/u1024', '1,024 random negatives', 10, 'attn', 4, 10.88, 1, 70.2, 37, 0],
+  ['e2b/u16384', '16,384 random negatives', 10, 'attn', 4, 11.58, 3, 70.2, 39, 1, '16,384 negatives'],
+  ['e2b2/u65536', '65,536 random negatives', 11, 'attn', 4, 11.55, 1, 70.2, 52, 0],
+];
+
+(function () {
+  const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const ink = css('--ink2'), muted = css('--muted'), grid = css('--grid'), axis = css('--axis'), surf = css('--surface');
+  const COL = { base: '#898781', mean: css('--mean'), attn: css('--attn') };
+  const R = ROWS.map(a => ({ id: a[0], idea: a[1], g: a[2], type: a[3], fam: F[a[4]], y: a[5], seeds: a[6], par: a[7], min: a[8], ref: !!a[9], lab: a[10] }));
+  const per = {}; R.forEach(r => { (per[r.g] = per[r.g] || []).push(r); });
+  Object.values(per).forEach(a => a.forEach((r, i) => { r.x = r.g + (r.type === 'base' ? 0 : (i - (a.length - 1) / 2) * 0.2); r.rad = r.par ? 6 * Math.sqrt(r.par / 70) : 5; }));
+  const refs = R.filter(r => r.ref);
+  const sel = document.getElementById('fam');
+  F.forEach(f => { const o = document.createElement('option'); o.value = f; o.textContent = f; sel.appendChild(o); });
+  const SH = { base: 'rectRot', mean: 'circle', attn: 'triangle' };
+  const ds = t => ({ label: t, data: [], backgroundColor: COL[t], borderColor: surf, borderWidth: 1.5, pointStyle: SH[t], pointRadius: c => c.raw ? c.raw.rad * (t === 'attn' ? 1.15 : 1) : 5, pointHoverRadius: c => c.raw ? c.raw.rad + 2 : 6, order: 1 });
+  const labels = { id: 'labels', afterDatasetsDraw(ch) {
+    const c = ch.ctx; c.save(); c.font = '12px system-ui, sans-serif'; c.fillStyle = ink; c.strokeStyle = axis; c.lineWidth = 1;
+    ch.data.datasets.forEach((d, i) => { if (d.type === 'line') return; ch.getDatasetMeta(i).data.forEach((p, j) => {
+      const r = d.data[j]; if (!r.lab) return;
+      if (r.type === 'base') { c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(r.lab, p.x + 10, p.y); return; }
+      const h = refs.indexOf(r) % 2 ? 42 : 26;       // neighbours' labels sit at two heights so they do not collide
+      c.beginPath(); c.moveTo(p.x, p.y - r.rad - 3); c.lineTo(p.x, p.y - h + 4); c.stroke();
+      c.textAlign = 'center'; c.textBaseline = 'bottom'; c.fillText(r.lab, p.x, p.y - h + 2);
+    }); });
+    c.restore();
+  } };
+  const chart = new Chart(document.getElementById('c'), { type: 'scatter',
+    data: { datasets: [{ type: 'line', label: 'ref', data: [], borderColor: axis, borderWidth: 1.5, pointRadius: 0, pointHoverRadius: 0, order: 5 }, ds('base'), ds('mean'), ds('attn')] },
+    options: { responsive: true, maintainAspectRatio: false, animation: false, layout: { padding: { top: 8, right: 8 } },
+      scales: {
+        x: { min: -0.6, max: G.length - 0.3, grid: { display: false }, border: { color: axis }, ticks: { stepSize: 1, autoSkip: false, maxRotation: 0, color: muted, font: { size: 11 }, callback: v => Number.isInteger(v) && G[v] ? G[v] : '' } },
+        y: { min: 3, max: 13, grid: { color: grid }, border: { display: false }, ticks: { color: muted, font: { size: 11 } }, title: { display: true, text: 'Recall@300, points', color: muted, font: { size: 12 } } } },
+      plugins: { legend: { display: false }, tooltip: { filter: i => i.dataset.type !== 'line', displayColors: false, callbacks: {
+        title: it => it[0].raw.idea,
+        label: it => { const r = it.raw; const a = [r.id + ' · recall@300 ' + r.y.toFixed(2), r.fam + ' · ' + r.seeds + (r.seeds > 1 ? ' seeds' : ' seed')]; if (r.par) a.push(r.par.toFixed(1) + ' M parameters · ' + r.min + ' min a run'); return a; } } } } },
+    plugins: [labels] });
+  function draw() {
+    const on = { base: document.getElementById('t-base').checked, mean: document.getElementById('t-mean').checked, attn: document.getElementById('t-attn').checked };
+    const fam = sel.value, sd = +document.getElementById('seeds').value, ro = document.getElementById('refs').checked;
+    const keep = R.filter(r => on[r.type] && (!fam || r.fam === fam) && r.seeds >= sd && (!ro || r.ref));
+    ['base', 'mean', 'attn'].forEach((t, i) => { chart.data.datasets[i + 1].data = keep.filter(r => r.type === t); });
+    chart.data.datasets[0].data = keep.filter(r => r.ref).sort((a, b) => a.x - b.x);
+    document.getElementById('count').textContent = 'Showing ' + keep.length + ' of ' + R.length;
+    chart.update();
+  }
+  ['t-base', 't-mean', 't-attn', 'fam', 'seeds', 'refs'].forEach(id => document.getElementById(id).addEventListener('change', draw));
+  draw();
+})();
+</script>
+</body>
+</html>

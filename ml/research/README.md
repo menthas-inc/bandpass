@@ -8,7 +8,7 @@ What we know about recommending music on Bandpass, how we came to know it, and w
 | Path | What |
 | --- | --- |
 | `FINDINGS.md` | The current understanding: what worked, what did not, why we think so, and the open hypotheses. One page, kept current. |
-| `v2-models/` | The round in progress (from 2026-11-27): `PLAN.md` the phases and gates (stable), `QUEUE.md` what is next and what waits on the person (changes daily), `LOG.md` the dated entries (append-only), `bench/` the benchmark, `train/` the model and the Modal app (its docstring lists the commands), `LEADERBOARD.md` drawn from `leaderboard.jsonl`, `NOTES.md` how the model learns (what each experiment's curves showed: for intuition, not results), `<slug>/` one folder an experiment (its `spec*.json` and `summary-*.json`). |
+| `v2-models/` | The round in progress (from 2026-11-27): `PLAN.md` the phases and gates (stable), `QUEUE.md` what is next and what waits on the person (changes daily), `LOG.md` the dated entries (append-only), `bench/` the benchmark, `train/` the model and the Modal app (its docstring lists the commands), `LEADERBOARD.md` drawn from `leaderboard.jsonl`, `progress.html` the round on one page (recall@300 of every arm in the order the experiments ran, with filters; open it in a browser; an experiment's arms are added to its `ROWS` by hand when its result is written), `NOTES.md` how the model learns (what each experiment's curves showed: for intuition, not results), `<slug>/` one folder an experiment (its `spec*.json` and `summary-*.json`). |
 | `r0/` to `r3/`, `final/`, `FINAL.md` | Round 1 (2026-10-17 to 10-19): four sub-rounds, then the locked bucket opened once. History; `FINAL.md` is its summary. |
 | `lead/` | Three one-off studies after round 1: `decay`, `scenes`, `slope` (the crawl at 200,000 fans). |
 | `like/` | The offline check behind Like this (spec 019 AC-0). |
@@ -40,7 +40,7 @@ the top of the queue unless the person says otherwise.
 4. Finish the entry: the result as written by the run (a path, not a memory), the reading, one Next. What the
    curves showed about how the model learns (what moved first, what stalled, what a signal meant) goes in the
    round's `NOTES.md`: the person reads it to build intuition for the task.
-5. Update `FINDINGS.md` and the leaderboard in the same commit. Move the queue.
+5. Update `FINDINGS.md`, the leaderboard and the round's `progress.html` in the same commit. Move the queue.
 
 **An idea that arrives mid-experiment** goes to the queue, not into the run. One variable changes per entry.
 
