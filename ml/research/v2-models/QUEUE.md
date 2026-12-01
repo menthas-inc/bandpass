@@ -12,6 +12,10 @@ it at any time. Each line: what, why now, rough cost. Done lines move to `LOG.md
 
 ## Decided (2026-11-27)
 
+- **D16** Thin albums get a list of their own, as a separate source in the ranker work, from the main model's
+  weights (the person, 2026-12-01: "Yes, reference weights"; E5e: 6.4% of thin targets, +0.34 on today's sources).
+  No second model for it. The scene fallback, if it is tried, is judged on that list. The final's weights are
+  scored on the thin-only list when the finals end.
 - **D8** The listen log is counted (2026-12-01, run by the session at the person's word): 1,500 plays of one listener,
   50.4 hours, 7% played to the end, 60% with no origin; the nightly list has 49. Too little to calibrate anything.
 - **D4a** The depth sample is approved and built (the person, 2026-12-01: a fixed count once the frontier runs out,
@@ -75,7 +79,7 @@ sets `"correction": 0.25`.
    guard. Listed from albums with an id only (`e5d-apart/`) those weights are still 0.7 to 0.85 down: the loss is
    the model, so **thin albums stay out of training** (N16). A list of thin albums alone (`e5e-thin-list/`) finds
    6.4% of them with the reference's weights, 9.5% with weights trained with them: +0.3 to +0.4 on top of today's
-   sources. Open, the person's call: whether a thin source goes into the ranker work, and the scene fallback (judged on that list). As first
+   sources. Decided (D16): a thin list from the main model's weights is a source in the ranker work; the scene fallback is judged on that list. As first
    written: band and label, and a fallback id from the band's scene path, together
    (band and label alone if the scene path is hard); builds on the plain sum (`gate` lost, -0.29) and on 1. Thin
    albums have to be scored at validation for this to show: today a list is drawn from albums with an id only.

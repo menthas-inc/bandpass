@@ -35,8 +35,8 @@ The better list needs a second model: `thin-all`'s weights cost the main list 0.
 and kept only for this. For scale, a thin list of 300 brings about a third of what 300 more of EASE bring, and
 every thin album in it is one buyer to four: the kind of album the person's stance wants reachable. No ranker has
 been asked what it does with such a source. Not on the plot (`progress.html`): its axis is the main list's recall.
-Next: the person's call whether a thin source goes into the ranker work, and with which weights; the scene
-fallback would be judged on this list (6.4% to beat), not in the main one.
+Next: the person, 2026-12-01: "Yes, reference weights" (D16): the thin list is a source in the ranker work, from
+the main model's weights; the scene fallback would be judged on this list (6.4% to beat), not in the main one.
 Findings: N16 extended.
 
 ## 2026-12-01 · e6d-final · the final's candidates: four layers against two, 40 epochs, three seeds
