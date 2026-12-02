@@ -244,6 +244,28 @@ def test_avg_tail_averages_the_tail_checks_weights_and_lists_from_them():
         assert "avg" not in R.fit(cfg, cat, train, val, tempfile.mkdtemp(), accelerator="cpu")           # off unless asked
 
 
+def test_lists_give_the_ranker_the_models_top_albums_its_thin_ones_and_its_score_for_any_candidate():
+    import pickle
+    C = thin_world(); cat, cs, train, val = forward_world(C)
+    cfg = {"epochs": 2, "batch": 16, "uniform": 8, "lr": 0.02, "warmup": 2, "dim": 8, "log_every": 2, "workers": 0, "val_every": 1.0, "patience": 100, "list_from": "last"}
+    with tempfile.TemporaryDirectory() as d:
+        card = R.fit(cfg, cat, train, val, d, accelerator="cpu")
+        ranked = pickle.load(open(os.path.join(d, "ranked.pkl"), "rb"))                 # the run's own list: the same weights, albums with an id
+        fans = val["fans"]; own = {int(f): set(cs.hist[f][0].tolist()) for f in fans.fans}
+        some = [int(a) for a in cat.albums[:6]]                                         # six albums the catalogue knows, beside the two thin ones and one it does not
+        want = {int(f): np.array([a for a in (900, 901, *some, 10**9) if a not in own[int(f)]]) for f in fans.fans}
+        L = R.lists(card["config"], cat, fans, os.path.join(d, "ckpt", "last.ckpt"), want, k=5)
+        assert not L.duplicated(["fan", "album"]).any() and set(L.fan) == set(own)
+        for f, x in L.groupby("fan"):
+            top = x[x.cg_top > 0].sort_values("cg_top")
+            assert top.album.tolist() == ranked[f][:5].tolist() and top.cg_top.tolist() == [1, 2, 3, 4, 5]   # the model's first five, in its order
+            assert top.cg.is_monotonic_decreasing and not set(x.album) & own[f]         # best first; nothing the fan holds
+            thin = x[x.thin_top > 0]
+            assert set(thin.album) == {900, 901} - own[f] and not (thin.cg_top > 0).any()   # the two albums with no id, in a list of their own
+            asked = set(want[f].tolist()) - {10**9}
+            assert len(asked) >= 3 and asked <= set(x.album) and 10**9 not in set(x.album) and x.cg.notna().all()   # a score for every candidate asked for that the catalogue knows
+
+
 def test_pool_thin_lists_only_the_albums_with_no_id():
     import pickle
     C = thin_world(); cat = D.Catalog(C, T); thin = set(cat.rows([900, 901]).tolist())

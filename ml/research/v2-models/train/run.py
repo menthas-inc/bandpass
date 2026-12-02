@@ -231,6 +231,48 @@ class CG(L.LightningModule):
         self.log_dict({k: float(v) for k, v in out.items()})
 
 
+def lists(cfg: dict, cat: D.Catalog, fans: D.Fans, weights: str, want: dict | None = None, k: int = 300):
+    """A finished run's weights as a source for the ranker (R1). For each fan: the model's top `k` albums with an id of
+    their own, its top `k` thin albums (no id: a list apart, D16), and its score for every album in `want` ({fan: album
+    ids}, the ranker's own candidates) that the catalogue knows. One row a (fan, album): `cg` the score, `cg_top` and
+    `thin_top` its place in the two lists (1 is first, 0 not in it). Nothing a fan holds is listed."""
+    import pandas as pd
+    cfg = {**DEFAULTS, **cfg, "pool": "all"}                  # every album sold before the cutoff can be scored; the two lists are cut from it
+    model = CG(cfg, cat, {"overfit": True})
+    model.load_state_dict(torch.load(weights, map_location="cpu", weights_only=False)["state_dict"])
+    dev = "cuda" if torch.cuda.is_available() else "cpu"
+    model.to(dev).eval()
+    has_id = torch.as_tensor(cat.id_of[model.ids.cpu().numpy()] > 0, device=dev)
+    parts, at = [], 0
+    with torch.no_grad():
+        V = model.m.items(model.ids)
+        for b in DataLoader(Serving(fans, cat.T, cfg["max_len"]), batch_size=128, shuffle=False, collate_fn=D.collate):
+            ctx = b["ctx"].to(dev)
+            s = model.m.score(model.m.fans(ctx, b["age"].to(dev)), V)
+            held = model.at[ctx]                              # as in validation: what the fan holds is never listed
+            mine = torch.zeros_like(s).scatter_reduce_(1, held.clamp(min=0), (held >= 0).float(), "amax")
+            s = s.masked_fill(mine > 0, float("-inf"))
+            tops = [tuple(x.cpu().numpy() for x in s.masked_fill(~m, float("-inf")).topk(min(k, s.shape[1]), 1)) for m in (has_id, ~has_id)]
+            pool = model.ids.cpu().numpy()
+            for j in range(len(ctx)):
+                fan = int(fans.fans[at + j])
+                alb, sc, place = [], [], [[], []]
+                for which, (best, idx) in enumerate(tops):
+                    ok = np.isfinite(best[j])
+                    alb.append(cat.albums[pool[idx[j][ok]] - 1]); sc.append(best[j][ok])
+                    for w in (0, 1): place[w].append(np.arange(1, ok.sum() + 1) if w == which else np.zeros(ok.sum(), int))
+                rows = cat.rows((want or {}).get(fan, []))
+                rows = rows[rows > 0]
+                got = s[j, model.at[torch.as_tensor(rows, device=dev)]].cpu().numpy() if len(rows) else np.zeros(0)
+                ok = np.isfinite(got)
+                alb.append(cat.albums[rows[ok] - 1]); sc.append(got[ok])
+                for w in (0, 1): place[w].append(np.zeros(ok.sum(), int))
+                parts.append(pd.DataFrame({"fan": fan, "album": np.concatenate(alb), "cg": np.concatenate(sc).astype(np.float32),
+                                           "cg_top": np.concatenate(place[0]), "thin_top": np.concatenate(place[1])}))
+            at += len(ctx)
+    return pd.concat(parts, ignore_index=True).groupby(["fan", "album"], as_index=False).agg(cg=("cg", "max"), cg_top=("cg_top", "max"), thin_top=("thin_top", "max"))
+
+
 def fit(cfg: dict, cat: D.Catalog, train: D.Fans, val: dict, run_dir: str, card: dict | None = None, accelerator: str = "auto", weights: str | None = None) -> dict:
     """Trains one configuration into `run_dir` and returns its card. `val` as CG's; with {"overfit": True} the run trains
     and scores on the same fixed examples and stops only at `epochs`. `weights`: a finished run's checkpoint, scored as this
