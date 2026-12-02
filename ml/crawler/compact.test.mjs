@@ -5,8 +5,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { Queue, readBody } from "./queue.mjs";
-import { RateController } from "./rate.mjs";
+import { Queue, readBody } from "../../server/queue.mjs";
+import { RateController } from "../../server/rate.mjs";
 import { build, verify } from "./compact.mjs";
 
 test("build copies every table and trims and deflates bodies; verify passes, then catches a changed row; build never overwrites", () => {

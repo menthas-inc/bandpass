@@ -8,11 +8,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
-import { Queue } from "./queue.mjs";
-import { RateController } from "./rate.mjs";
+import { Queue } from "../../server/queue.mjs";
+import { RateController } from "../../server/rate.mjs";
 import { snapshot } from "./snapshot.mjs";
 import { Agreement, call, openReadOnly, readConfig, startUploader } from "./upload.mjs";
-import { startListed } from "./listed.mjs";
+import { startListed } from "../../server/listed.mjs";
 
 const ML = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DATA = path.join(ML, "data");
@@ -64,7 +64,7 @@ function state() {
   const count = (sql, ...a) => db.prepare(sql).get(...a).n;
   return {
     now,
-    fetcher: { connected: now - lastPollAt < 15_000, lastPollAt, fetchers: queue.fetchers(now) },
+    fetcher: { connected: now - lastPollAt < 15_000, lastPollAt, fetchers: [] },   // one call in flight since spec 024: no turns to show
     rate: { intervalMs: rate.intervalMs, floorMs: rate.floorMs, ceilingMs: rate.ceilingMs, pausedUntil: rate.pausedUntil > now ? rate.pausedUntil : null, nextRampAt: rate.lastStepAt === null ? null : rate.lastStepAt + rate.stepMs, callsLastMinute: count("select count(*) n from calls where at > ?", now - 60_000) },
     health: { calls15m: total, troubleRate: total ? trouble / total : 0, p50ms: p50, byOutcome: Object.fromEntries(recent.map((r) => [r.outcome, r.n])) },
     queue: {
@@ -139,7 +139,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "GET" && p === "/api/policy") return send(res, 200, kvGet("policy") ?? {});
     if (req.method === "POST" && p === "/api/policy") return send(res, 200, setLevers(await readJson(req)));
     if (req.method === "POST" && p === "/api/policy/status") { kvSet("policy_status", await readJson(req, 64 * 1024)); return send(res, 200, { ok: true }); }
-    if (req.method === "GET" && p === "/api/next") { lastPollAt = now; const f = url.searchParams.get("fetcher"); const n = queue.next(f && /^[a-z0-9]{1,16}$/.test(f) ? f : "default"); saveRate(); return send(res, 200, n); }
+    if (req.method === "GET" && p === "/api/next") { lastPollAt = now; const n = queue.next(); saveRate(); return send(res, 200, n); }
     if (req.method === "POST" && p === "/api/result") { queue.result(await readJson(req)); return send(res, 200, { ok: true }); }
     if (req.method === "POST" && p === "/api/jobs") { const body = await readJson(req); return send(res, 200, { ids: queue.enqueue(Array.isArray(body) ? body : [body]) }); }
     if (req.method === "GET" && p === "/api/jobs") {

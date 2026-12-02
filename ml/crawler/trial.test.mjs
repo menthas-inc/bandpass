@@ -3,8 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { Queue, validate } from "./queue.mjs";
-import { RateController } from "./rate.mjs";
+import { Queue, validate } from "../../server/queue.mjs";
+import { RateController } from "../../server/rate.mjs";
 import { report, trialJobs } from "./trial.mjs";
 
 function scratch() {

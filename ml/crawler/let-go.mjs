@@ -13,7 +13,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { DatabaseSync } from "node:sqlite";
-import { readBody } from "./queue.mjs";
+import { readBody } from "../../server/queue.mjs";
 import { call, forUpload, readConfig } from "./upload.mjs";
 import { CHUNK } from "../../server/seal.mjs";
 import { sha } from "../../server/wire.mjs";

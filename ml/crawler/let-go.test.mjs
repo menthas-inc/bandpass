@@ -7,8 +7,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { Queue } from "./queue.mjs";
-import { RateController } from "./rate.mjs";
+import { Queue } from "../../server/queue.mjs";
+import { RateController } from "../../server/rate.mjs";
 import { openLedger, prepare } from "./upload.mjs";
 import { letGo } from "./let-go.mjs";
 

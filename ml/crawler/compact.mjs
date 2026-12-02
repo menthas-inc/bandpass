@@ -7,7 +7,7 @@
 import fs from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { deflateSync } from "node:zlib";
-import { trim, readBody } from "./queue.mjs";
+import { trim, readBody } from "../../server/queue.mjs";
 
 const BATCH = 2_000;
 const stored = (r) => typeof r.body === "string" ? deflateSync(r.outcome === "ok" ? trim(r.endpoint, r.body) : r.body) : r.body;   // already compact: as is

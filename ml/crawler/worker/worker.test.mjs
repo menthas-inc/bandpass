@@ -9,7 +9,7 @@ import http from "node:http";
 import { pathToFileURL } from "node:url";
 import { execFileSync } from "node:child_process";
 import { GUARD, strip } from "../../../server/guard.mjs";
-import { trim } from "../queue.mjs";
+import { trim } from "../../../server/queue.mjs";
 import { LAUNCH, PAGE, client, launch, pageCall, serve, session } from "./worker.mjs";
 import { door } from "./trial-door.mjs";
 
@@ -137,7 +137,8 @@ test("a collection page with a signed address in a field the stored form does no
   assert.equal(posts(r).length, 1);
   const sent = posts(r)[0].body.body;
   assert.doesNotMatch(sent, GUARD);
-  // The strip still takes private and hidden items; task A.2 keeps them (the person's call), and this line follows it.
+  // The loop strips with what it is given: here the upload's own strip, which takes private and hidden items. main.mjs gives
+  // it the keeping one (spec 024 change 6), which server/guard.test.mjs holds.
   assert.equal(JSON.parse(sent).items.length, page.items.filter((i) => !(i.is_private || i.hidden)).length);
   assert.equal(JSON.parse(sent).items[0].download_url, undefined);
   assert.equal(trim("collection_items", sent), sent);   // already the stored form: the queue's own trim changes nothing

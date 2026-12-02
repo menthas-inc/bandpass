@@ -6,7 +6,7 @@
 import fs from "node:fs";
 import { answerOf, researchRequest } from "../../../src/host/research.ts";
 import { GUARD, strip } from "../../../server/guard.mjs";
-import { trim } from "../queue.mjs";
+import { trim } from "../../../server/queue.mjs";
 import { client, launch, serve, session } from "./worker.mjs";
 
 export { researchRequest };   // worker.test.mjs holds the bundle to the adapter's fixture
@@ -19,7 +19,7 @@ async function main(env) {
   const { default: puppeteer } = await import("puppeteer");   // in the container's image, not in this repo
   const browser = await launch(puppeteer, env.PROFILE_DIR);
   console.log(`worker: started, ${await browser.version()}, queue ${unix ? "over a socket" : "over https"}`);
-  const end = await serve({ ask, call: session(browser), toRequest: researchRequest, toAnswer: answerOf, strip, trim, guard: GUARD, prefix: unix ? "/api" : "/crawl", ownClock: unix });
+  const end = await serve({ ask, call: session(browser), toRequest: researchRequest, toAnswer: answerOf, strip: (endpoint, b) => strip(endpoint, b, { keepPrivate: true }), trim, guard: GUARD, prefix: unix ? "/api" : "/crawl", ownClock: unix });
   console.log(`worker: stopping: ${end}`);
   await browser.close();
   process.exit(1);

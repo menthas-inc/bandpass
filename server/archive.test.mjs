@@ -3,6 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
+import { deflateSync, inflateSync } from "node:zlib";
 import { Archive } from "./archive.mjs";
 import { sha, batchSha } from "./wire.mjs";
 import { row } from "./fixtures.mjs";
@@ -60,4 +61,36 @@ test("a batch whose answers inflate past the batch's budget is refused whole", (
   assert.throws(() => a.store([row(1, "a".repeat(600)), row(2, "b".repeat(600))]), (e) => e.status === 400 && /batch/.test(e.message));
   assert.equal(a.status().count, 0);
   assert.equal(a.store([row(1, "a".repeat(600))]).stored, 1);
+});
+
+// ---- spec 024: the crawl's own answers, stored by the server under the next id ----
+const one = (o = {}) => ({ endpoint: "band_details", key: 'band_details {"band_id":3}', params: '{"band_id":3}', fetched_at: 1_000, status: 200, ms: 120, outcome: "ok", requesters: ["bg-ring1"], priority: -1, text: '{"id":3,"name":"x"}', ...o });
+
+test("add stores one answer under the id after the highest, with the checksum of its text", () => {
+  const a = new Archive(new DatabaseSync(":memory:"));
+  assert.equal(a.add(one()), 1);
+  assert.equal(a.add(one({ text: '{"id":4}' })), 2);
+  assert.deepEqual(a.status(), { maxId: 2, count: 2 });
+  const got = a.get(2);
+  assert.deepEqual([got.text, got.sha, got.requesters, got.priority], ['{"id":4}', sha('{"id":4}'), ["bg-ring1"], -1]);
+  assert.throws(() => a.add(one({ outcome: "challenge" })), /outcome/);   // only what the crawl keeps
+});
+
+test("an answer is the same row whether it was uploaded or added (024 AC-14)", () => {
+  const up = new Archive(new DatabaseSync(":memory:")); const own = new Archive(new DatabaseSync(":memory:"));
+  const o = one();
+  up.store([{ id: 1, endpoint: o.endpoint, key: o.key, params: o.params, fetched_at: o.fetched_at, status: o.status, ms: o.ms, outcome: o.outcome, requesters: o.requesters, priority: o.priority, body: deflateSync(o.text).toString("base64"), sha: sha(o.text) }]);
+  own.add(o);
+  const row = (a) => { const [r] = a.rows(1, 1); return { ...r, body: inflateSync(r.body).toString("utf8") }; };
+  assert.deepEqual(row(own), row(up));
+});
+
+test("once the crawl is the server's, an upload above the handover id is refused and one below is still taken", () => {
+  const a = new Archive(new DatabaseSync(":memory:"));
+  const wire = (id) => ({ id, endpoint: "band_details", key: "k", params: "{}", fetched_at: 1, status: 200, ms: 1, outcome: "ok", requesters: [], priority: null, body: deflateSync("{}").toString("base64"), sha: sha("{}") });
+  a.store([wire(1), wire(2)]);
+  a.ceiling = 2;
+  assert.throws(() => a.store([wire(3)]), (e) => e.status === 409 && /handover/.test(e.message));
+  assert.deepEqual(a.store([wire(2)]), { stored: 0, known: 1, maxId: 2, sha: a.store([wire(2)]).sha });
+  assert.equal(a.add(one()), 3);   // the server's own answers carry on from it
 });

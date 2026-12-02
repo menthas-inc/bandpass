@@ -7,7 +7,7 @@
 //   node ml/crawler/cursor-fill.mjs <crawl.db> --check     every cursor against its body; exits 1 on any difference
 import { pathToFileURL } from "node:url";
 import { DatabaseSync } from "node:sqlite";
-import { cursorOf, nextPage, readBody } from "./queue.mjs";
+import { cursorOf, nextPage, readBody } from "../../server/queue.mjs";
 
 const BATCH = 1_000;
 const hasNext = (db) => db.prepare("pragma table_info(responses)").all().some((c) => c.name === "next");

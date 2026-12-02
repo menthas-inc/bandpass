@@ -11,7 +11,7 @@ import { createHash } from "node:crypto";
 import { deflateSync } from "node:zlib";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { DatabaseSync } from "node:sqlite";
-import { readBody, trim } from "./queue.mjs";
+import { readBody, trim } from "../../server/queue.mjs";
 import { GUARD, strip } from "../../server/guard.mjs";
 import { CHUNK, rollups } from "../../server/seal.mjs";
 import { sha, batchSha } from "../../server/wire.mjs";

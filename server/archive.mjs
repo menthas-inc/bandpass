@@ -1,7 +1,7 @@
 // The crawl's archive on the server (spec 006 slice A): every answer the Mac uploads, once, under the Mac's own
 // response id. Rows are only ever added: there is no update and no delete here, and no route offers one (AC-5).
 import { createHash } from "node:crypto";
-import { inflateSync } from "node:zlib";
+import { deflateSync, inflateSync } from "node:zlib";
 import { Refused, sha, batchSha } from "./wire.mjs";
 
 /** The table alone, as a chunk of the bucket's copy holds it (seal.mjs). */
@@ -44,7 +44,23 @@ function parse(r, budget) {
 }
 
 export class Archive {
-  constructor(db, { maxBatchText = MAX_BATCH_TEXT } = {}) { this.db = db; this.maxBatchText = maxBatchText; db.exec(SCHEMA); }
+  constructor(db, { maxBatchText = MAX_BATCH_TEXT } = {}) {
+    this.db = db; this.maxBatchText = maxBatchText; db.exec(SCHEMA);
+    /** Spec 024: the last id the Mac uploaded, once the crawl is the server's (main.mjs sets it); no upload may go above it. */
+    this.ceiling = null;
+  }
+
+  /**
+   * One answer of the server's own crawl (spec 024), under the id after the highest: the id it got. No transaction of its
+   * own: the queue stores an answer, its record and its job's end as one (server/queue.mjs `result`).
+   */
+  add({ endpoint, key, params, fetched_at, status, ms, outcome, requesters, priority, text }) {
+    if (!OUTCOMES.has(outcome)) bad("outcome");
+    const id = this.db.prepare("select coalesce(max(id), 0) + 1 id from responses").get().id;
+    this.db.prepare("insert into responses(id, endpoint, key, params, fetched_at, status, ms, outcome, requesters, priority, body, sha) values (?,?,?,?,?,?,?,?,?,?,?,?)")
+      .run(id, endpoint, key, params, fetched_at, status, ms, outcome, JSON.stringify(requesters), priority, deflateSync(text), sha(text));
+    return id;
+  }
 
   /** A batch in, whole or not at all: `{ stored, known, maxId, sha }`. A known id with another checksum is a 409. */
   store(rows) {
@@ -52,6 +68,9 @@ export class Archive {
     const budget = { left: this.maxBatchText };
     const parsed = rows.map((r) => parse(r, budget));
     if (new Set(parsed.map((r) => r.id)).size !== parsed.length) bad("an id appears twice in the batch");
+    // One writer of ids (024 AC-13): above the handover id, an answer is the server's own or it is nobody's.
+    const over = this.ceiling === null ? null : parsed.find((r) => r.id > this.ceiling);
+    if (over) throw new Refused(409, `response ${over.id} is above the handover id ${this.ceiling}: the crawl is the server's now`);
     const known = this.db.prepare("select sha from responses where id = ?");
     const insert = this.db.prepare("insert into responses(id, endpoint, key, params, fetched_at, status, ms, outcome, requesters, priority, body, sha) values (?,?,?,?,?,?,?,?,?,?,?,?)");
     let stored = 0;

@@ -328,3 +328,25 @@ Not changed:
 - **A `next` column on the server** (to save inflating a body on reuse): reuse inflates only when a fresh answer exists for the key, which the planner's picks rarely have. `shortcut:` add the column to a side table if `enqueue` is seen holding the server.
 - **`mine` stays in the state**: the review read it as a local of the loop; `run.py` `ingest` and `new_own` keep it in the state as well.
 - **Whether the production build may reach the server (023's P1)** is not this spec's: the worker's key opens two routes and no fan's.
+
+## As built, slice A (2026-12-02): where the code differs from the text above
+
+The text above is the plan; these are the places the build chose otherwise, and why. Where they disagree, this section is the code.
+
+- **One queue, two homes.** `server/queue.mjs` is the one file. Given an `archive` (the server) it makes only `jobs`, `calls`, `kv` and `answer_job`, stores through `archive.add`, holds a worker to its lease and refuses a dirty answer. Given none (the Mac, until the handover) it keeps its own `responses` table and stores as it always has. No `LEGACY_SCHEMA` for tests to apply: the Mac's tests build the queue as before. One call in flight, a batch whole or not at all, and a late answer still told to the rate hold in both.
+- **Leases are in memory,** not a column: `crawl.db` is not to be altered, and the same file serves both homes. A lease handed out before a restart is refused after it; the job goes out again when its minute is up (one call). The failure-modes row "the server restarts mid-lease" is therefore: the late answer is counted for the rate and dropped.
+- **The upload's strip is untouched.** `strip(endpoint, b, { keepPrivate })`: the worker and `unclean` (the seal's check and the queue's) keep private and hidden items; the Mac's upload, `let-go.mjs` and `backlog.mjs` pass nothing and strip them, because they work old answers' checksums out again from the Mac's copy.
+- **`server/crawl.mjs`** holds what the plan spread over `main.mjs`: `openCrawl` (the switch and the handover id), the `Crawl` class (the worker's two asks, the operator's hands, the state for the page, the planner's supervision, the listed fans' read). `main.mjs` gains nine route lines, the `worker` auth and the quiet log.
+- **The answer limit is 1 MB of text** (`MAX_RESULT`), not 4 MB: the largest stored page is under 100 KB. Taking one in measures about 2 ms on the Mac.
+- **The planner's state is not imported by the child from `planner/import/` yet,** and `export_state.py` is not written: both are task B.1. With no state on the volume and no daily copy in the bucket, the child starts from nothing and takes in the archive from its first answer, which is correct but slow (`ingest` looks a fan up in a buyer list by walking it, as `run.py` does).
+- **`members` in the planner's state are plain arrays** and `taken`'s entries strings (`kind|key|page`); `person` is a set of listed fan ids.
+- **Dates:** the port reads the RFC 2822 dates Bandcamp sends (a zone of GMT, UT, UTC, Z or ±hhmm); `run.py` also reads zone names like EST and zone-less dates, which no stored answer has been seen to carry.
+- **The rotation's dashboard field** (`fetcher.fetchers`) is an empty list on the Mac until the page is changed in B.4.
+- **After the two reviews of slice A's code (2026-12-02):**
+  - *A worker's key is no lever on the rate.* On the server an answer counts (the call log, the rate) only under a lease the queue gave: the job's own, or one that ended in the last five minutes, whose answer is counted once and not stored (AC-9's late 429). Under any other lease it is nothing but a number on the page (`unleased`). This replaces "every answer is told to the rate" above. At most 300 answers a minute are read at all.
+  - *What an answer says is checked like what a person asks:* a next page's params pass `validate` or queue nothing; a buyer's fan id that is not a positive whole number is not taken in by the planner; a text too deep to walk fails its job as `unreadable` and nothing more.
+  - *The remote hand on the rate stops at a call a second* (the ramp's own floor) and at a ceiling a failure set; a pause is a day at most. **This is less than the Mac's page allowed** (its slider went to four calls a second, the person's call of 2026-10-18): over the network a key is all it takes. The person can put it back; it is one line in `Crawl.rateAct`.
+  - *The planner's process is given* `PATH`, `DATA_DIR` and the bucket's settings, and none of the server's keys. What it restores from the bucket must be a planner's state (the bucket is shared with the night's runners), 4 GiB at most.
+  - *The call log is kept a week,* tidied hourly. The page's count of answers is ten minutes old at most; the highest id is live.
+  - *A refused answer's log line says so* (`outcome=dirty`, `unreadable`, `unleased`).
+  - Not done: a cap on the wrong-key limiter's own map (as before this spec); the planner's log is not rotated.

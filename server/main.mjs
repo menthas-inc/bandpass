@@ -6,7 +6,7 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { createHash, timingSafeEqual } from "node:crypto";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { Archive } from "./archive.mjs";
 import { State } from "./state.mjs";
@@ -18,6 +18,7 @@ import { Links } from "./serve.mjs";
 import { Seal } from "./seal.mjs";
 import { Refused } from "./wire.mjs";
 import { Like, likeBody } from "./like.mjs";
+import { MAX_RESULT, openCrawl } from "./crawl.mjs";
 
 const MAX_LIKE = 64 * 1024;
 const LIKES_A_MINUTE = 30;        // per fan (spec 020 AC-7a)
@@ -34,6 +35,7 @@ const WRONG_TOKENS = 10;          // in a minute, from one address
 const CLOSED_MS = 10 * MINUTE;
 const WRITES_A_MINUTE = 60;       // per fan
 const READS_A_MINUTE = 30;        // per fan, of the list files (megabytes each)
+const RESULTS_A_MINUTE = 300;     // from the crawl's worker (spec 024)
 
 const HttpError = Refused;
 /** An answer that is not this server's JSON: a file as the nightly wrote it, or no body at all. */
@@ -90,10 +92,14 @@ function readJson(req, limit) {
   });
 }
 
+/** The crawl (spec 024), or a 409: with it off, its routes say so and do nothing (AC-17). */
+const crawlOf = (ctx) => { if (!ctx.crawl) throw new HttpError(409, "the crawl is off"); return ctx.crawl; };
+const query = (req) => Object.fromEntries(new URL(req.url, "http://server").searchParams);
+
 /**
  * Every route there is. GET and POST only: nothing here updates or removes a stored answer (AC-5), and a test walks this list.
- * `auth` says whose credential opens it: the upload key (the Mac's crawl service) or a fan's token. Neither opens the other's
- * routes, and a fan route gets its fan from the token alone (SEC-2).
+ * `auth` says whose credential opens it: the upload key (the operator's: the Mac's crawl service and its page), a fan's
+ * token, or the crawl worker's key (spec 024). None opens another's routes, and a fan route gets its fan from the token alone (SEC-2).
  */
 export const ROUTES = [
   { method: "GET", path: "/health", run: () => ({ ok: true }) },
@@ -108,6 +114,28 @@ export const ROUTES = [
     note(`rows=${body.rows.length}`);
     return archive.store(body.rows);
   } },
+  // Spec 024: the crawl's queue. A worker asks for a job and hands in its answer; it can do nothing else here (AC-10).
+  // `quiet`: an ask that hands out nothing writes no log line. Counts and outcomes are noted, never a param or an answer's text (AC-16).
+  { method: "GET", path: "/crawl/next", auth: "worker", quiet: true, run: (ctx, _, note, __, req) => {
+    if (!ctx.crawl) return { waitMs: 60_000 };
+    const n = ctx.crawl.next(query(req).start === "1");
+    if (n.job) note("job=1");
+    return n;
+  } },
+  { method: "POST", path: "/crawl/result", auth: "worker", limit: MAX_RESULT + 4_096, run: (ctx, body, note) => {
+    // The rate's fastest is four calls a second; more answers than that a minute are not a worker working.
+    if (ctx.results.add("worker", ctx.now()) > RESULTS_A_MINUTE) throw new HttpError(429, "too many answers this minute");
+    const r = crawlOf(ctx).result(body);
+    note(`outcome=${r.outcome} stored=${r.stored ? 1 : 0}`);
+    return { ok: true };
+  } },
+  { method: "GET", path: "/crawl/state", auth: "upload", run: (ctx) => crawlOf(ctx).state() },
+  { method: "GET", path: "/crawl/jobs", auth: "upload", run: (ctx, _, __, ___, req) => crawlOf(ctx).jobs(query(req)) },
+  { method: "POST", path: "/crawl/jobs", auth: "upload", limit: MAX_SYNC, run: (ctx, body, note) => { const ids = crawlOf(ctx).enqueue(body); note(`jobs=${ids.length}`); return { ids }; } },
+  { method: "GET", path: "/crawl/job", auth: "upload", run: (ctx, _, __, ___, req) => crawlOf(ctx).job(Number(query(req).id)) },
+  { method: "GET", path: "/crawl/policy", auth: "upload", run: (ctx) => crawlOf(ctx).policy() },
+  { method: "POST", path: "/crawl/policy", auth: "upload", limit: 64 * 1024, run: (ctx, body) => crawlOf(ctx).setPolicy(body) },
+  { method: "POST", path: "/crawl/rate", auth: "upload", limit: 1_024, run: (ctx, body) => crawlOf(ctx).rateAct(body) },
   { method: "GET", path: "/me", auth: "fan", run: (_, __, ___, fanId) => ({ fanId }) },
   { method: "POST", path: "/sync/heard", auth: "fan", limit: MAX_SYNC, run: ({ state }, body, note, fanId) => {
     if (!body || typeof body !== "object") throw new HttpError(400, "body");
@@ -176,13 +204,15 @@ export class Minute {
 }
 
 /** The request handler. Its log lines hold the route, the status, the time, a fan id and counts: never a body, a key or a name (BP-6). */
-export function createApp({ archive, state, uploadKey, log = console.log, now = Date.now, dataDir = null, seal = null, take = null, scrub = null, mode = "off", like = dataDir ? new Like(path.join(dataDir, "like", "index.db")) : null }) {
+export function createApp({ archive, state, uploadKey, workerKey = null, crawl = null, log = console.log, now = Date.now, dataDir = null, seal = null, take = null, scrub = null, mode = "off", like = dataDir ? new Like(path.join(dataDir, "like", "index.db")) : null }) {
   if (typeof uploadKey !== "string" || uploadKey.length < 32) throw new Error("the upload key is missing or shorter than 32 characters");
-  const ctx = { archive, state, dataDir, seal, take, scrub, mode, like, now, likes: new Minute(), asking: new Set(), supplied: new Map() };
+  // No worker's key, or one that is the operator's own: nothing opens the worker's routes.
+  const keys = { upload: uploadKey, worker: typeof workerKey === "string" && workerKey.length >= 32 && workerKey !== uploadKey ? workerKey : null };
+  const ctx = { archive, state, crawl, dataDir, seal, take, scrub, mode, like, now, likes: new Minute(), results: new Minute(), asking: new Set(), supplied: new Map() };
   const wrong = new Minute(); const writes = new Minute(); const reads = new Minute(); const closed = new Map();
   return async (req, res) => {
     const t0 = Date.now(); const notes = [];
-    let pathname = "-"; let status = 500; let out = { error: "server" };
+    let pathname = "-"; let status = 500; let out = { error: "server" }; let quiet = false;
     res.on("error", () => {});   // a caller that hung up is not this process's error
     try {
       try { pathname = new URL(req.url, "http://server").pathname.slice(0, 80); } catch { throw new HttpError(400, "target"); }
@@ -194,7 +224,7 @@ export function createApp({ archive, state, uploadKey, log = console.log, now = 
       if (route.auth) {
         const given = /^Bearer (.+)$/.exec(req.headers.authorization ?? "")?.[1];
         if (route.auth === "fan") fanId = state.fanOf(given);
-        if (route.auth === "upload" ? !given || !same(given, uploadKey) : fanId === null) {
+        if (route.auth === "fan" ? fanId === null : !given || !keys[route.auth] || !same(given, keys[route.auth])) {
           // Wrong tokens are slowed, then refused (AC-10). Keyed on the connection and on no header: a caller cannot claim another
           // address, and behind the host's edge, where every caller arrives from the edge, this is one count for all of them.
           // That harms nobody, because a right token always passes: a fan cannot be locked out by someone else's guessing.
@@ -213,6 +243,7 @@ export function createApp({ archive, state, uploadKey, log = console.log, now = 
       const body = route.limit ? await readJson(req, route.limit) : undefined;
       out = await route.run(ctx, body, (n) => notes.push(n), fanId, req);
       status = out instanceof Raw ? out.status : 200;
+      quiet = Boolean(route.quiet) && notes.length === 0;
     } catch (e) {
       if (e instanceof Refused) { status = e.status; out = { error: e.message }; }
       else if (e?.errcode === SQLITE_FULL) { status = 507; out = { error: "the volume is full" }; }
@@ -223,7 +254,7 @@ export function createApp({ archive, state, uploadKey, log = console.log, now = 
     const raw = out instanceof Raw ? out : null;
     res.writeHead(status, { ...(raw ? raw.headers : { "Content-Type": "application/json" }), "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", ...(hangUp ? { Connection: "close" } : {}) });
     res.end(raw ? raw.body ?? undefined : JSON.stringify(out), () => { if (hangUp) req.destroy(); });
-    log([req.method, pathname, status, `${Date.now() - t0}ms`, ...notes].join(" "));
+    if (!quiet) log([req.method, pathname, status, `${Date.now() - t0}ms`, ...notes].join(" "));
   };
 }
 
@@ -251,7 +282,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const take = ask ? new Take({ state, work, releases: fromEnv(process.env, process.env.BANDPASS_R2_RELEASES ?? "bandpass-releases"), links, dataDir: DATA, mode }) : null;
   links.start(mode, (kind) => take.order(kind));
   if (ask) setInterval(() => { ask.tick(); take.tick(); }, 60_000);
-  const app = createApp({ archive, state, uploadKey: process.env.BANDPASS_UPLOAD_KEY, dataDir: DATA, seal, take, scrub, mode });
+  // Spec 024: the crawl's queue, the planner and the listed fans' read; null unless switched on at the handover id.
+  const crawl = openCrawl({ env: process.env, db, archive, state, dataDir: DATA });
+  if (crawl) {
+    crawl.start({ plannerFile: fileURLToPath(new URL("./planner-run.mjs", import.meta.url)), plannerMemoryMb: Number(process.env.BANDPASS_PLANNER_MB) || 3_000 });
+    console.log(`crawl: on from answer ${archive.ceiling}`);
+  }
+  const app = createApp({ archive, state, uploadKey: process.env.BANDPASS_UPLOAD_KEY, workerKey: process.env.BANDPASS_WORKER_KEY, crawl, dataDir: DATA, seal, take, scrub, mode });
   const port = Number(process.env.PORT ?? 8080);
   http.createServer(app).listen(port, "::", () => console.log(`bandpass server on :${port}`));
 }
