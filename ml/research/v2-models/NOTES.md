@@ -461,6 +461,21 @@ Recall@300 forward by epoch, seed 0, mean of three cutoffs:
 - **The final's weights make the same thin list** (6.4% at 300): more epochs help albums through their own ids, and
   a thin album has none.
 
+## R0 to R2, the ranker (today's row; the candidate model into it; training size)
+
+- **A ranker cannot rank what it is not shown.** Today's ranker keeps 91% of what its candidates hold by 300.
+  Given the model's 300 as candidates it gains 3.4 points at 300; given only the model's score on the candidates
+  it already had, 0.1. The source is the gain, the feature is how the ranker reads the source.
+- **The two models are different kinds of thing.** The ranker alone is an own-band model (31.7 against 7.8 on new
+  bands); the candidate model alone finds more new-band targets than the ranker's whole candidate set held.
+  Together both rows rise: the model also lists albums of the fan's bands that the walk misses.
+- **More rows do not help a small model.** Four times the training fans: +0.14 at 100. 15,700 purchases fit 21
+  features. Whether that holds with new candidates and features is one fit away.
+- **A new source crowds the quietest rows.** With the model's 300 in, albums with one to four buyers lose 0.7 at
+  300; a list of their own gives it back. Any later source should be read on that row.
+- **There is no best checkpoint, only a lucky one.** Chosen on half the fans, it is 0.16 worse than the last step
+  on the other half. The average of the second half's weights is 0.15 better than the last step every time.
+
 ## The ceiling (which of next month's purchases any list could hold; no training)
 
 - **Recall here has three ceilings, not one.** Of a fan's next 30 days of purchases, by weight: 71% are albums

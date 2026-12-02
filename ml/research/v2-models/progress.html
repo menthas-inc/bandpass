@@ -49,7 +49,7 @@ As of 2026-12-01. Not shown: today's candidates as a set (15.30, any rank), whic
 <script>
 // One row an arm: id, idea, experiment (index into G), type, family (index into F), recall@300 (seeds averaged),
 // seeds, parameters in millions at the 2026-08-15 cutoff, minutes a run, was a reference, label drawn on the plot.
-const G = [['baselines', '11-27'], ['e0', '11-27'], ['e1', '11-27'], ['e1b', '11-27'], ['e1c', '11-27'], ['e2a', '11-28'], ['e2a2', '11-28'], ['e2c', '11-28'], ['e6', '11-30'], ['e6b', '11-30'], ['e2b', '12-01'], ['e2b2', '12-01'], ['e5a', '12-01'], ['e5b', '12-01'], ['e2a3', '12-01'], ['e6c', '12-01'], ['e5c', '12-01'], ['e5d', '12-01'], ['e6d', '12-01'], ['e4', '12-01'], ['r0', '12-01']];
+const G = [['baselines', '11-27'], ['e0', '11-27'], ['e1', '11-27'], ['e1b', '11-27'], ['e1c', '11-27'], ['e2a', '11-28'], ['e2a2', '11-28'], ['e2c', '11-28'], ['e6', '11-30'], ['e6b', '11-30'], ['e2b', '12-01'], ['e2b2', '12-01'], ['e5a', '12-01'], ['e5b', '12-01'], ['e2a3', '12-01'], ['e6c', '12-01'], ['e5c', '12-01'], ['e5d', '12-01'], ['e6d', '12-01'], ['e4', '12-01'], ['r0', '12-01'], ['r1', '12-02']];
 const F = ['Baseline', 'Floor and training length', 'Label and context', 'Popularity correction', 'Negatives', 'Network', 'Album identity'];
 const ROWS = [
   ['pop30', 'Most bought in the last 30 days', 0, 'base', 0, 3.67, 1, 0, 0, 0, 'most bought'],
@@ -102,6 +102,8 @@ const ROWS = [
   ['e4/len100', 'Only the newest 100 purchases', 19, 'attn', 2, 11.59, 1, 70.2, 27, 0],
   ['e4/trunc50', 'Half the training examples cut short', 19, 'attn', 2, 11.62, 1, 70.2, 39, 0],
   ['r0/today', 'The ranker in the night today, over today\'s candidates', 20, 'base', 0, 13.93, 3, 0, 2, 0, 'today\'s ranker'],
+  ['r1/feat', 'The ranker with the model\'s score as a feature only', 21, 'base', 0, 14.02, 3, 0, 2, 0],
+  ['r1/cg-thin', 'The ranker with the model\'s 300 and thin 300 as candidates', 21, 'base', 0, 17.47, 3, 0, 3, 1, 'ranker + model'],
 ];
 
 (function () {

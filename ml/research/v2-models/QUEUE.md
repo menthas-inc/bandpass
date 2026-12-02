@@ -53,7 +53,7 @@ it at any time. Each line: what, why now, rough cost. Done lines move to `LOG.md
 - **D13** The order after the direction review (the person, 2026-12-01): the list under Next. No ranker check now:
   "I want to iterate on the ranker heavily next so the results might not hold."
 - **Spent so far** (read from `modal billing summary`, 2026-11-28 00:55): $20.27 metered this month, about $18.70 of
-  it round 2's: the harness $3.20, E0 $3.90, E1 $2.47, E1b $7.56, E1c $4.01, E2a $5.25, E2a2 $6.72, E2c and the start of E6 about $18: $52.03 metered by 2026-11-30, $18.91 of it billed past the plan's $30 credit. The rest of E6 $13.94: $65.97 metered after it (2026-11-30), $32.85 billed. E6b $4.44: $70.41 metered, $37.29 billed. E2b $4.73: $75.14 metered for November, $42.02 billed. December starts at zero (its scoring ran on 2026-12-01 UTC). The ceiling, the confirmation of 16,384 and the 65,536 screen: $8.26 metered in December by 2026-12-01, $0 billed. Id hiding, the correction at 16,384, the layers' rate and the thin-pool rescoring: $20.11 metered in December after them (2026-12-01), $0 billed. Thin albums trained in the pool, the correction's two extra seeds and the rescoring from ids: $27.35 metered after them (an earlier reading the same day said $27.55), $0 billed. With twelve of the finals' eighteen runs done: $48.62 metered, $17.27 billed (2026-12-01, 20:50). After the finals (17 runs) and 50 minutes of eight layers: $57.10 metered, $25.75 billed (2026-12-01, 22:00), the history screen still running. After the history screen, the thin list of the final, and the ranker's R0 (about $1.60): $59.05 metered, $27.70 billed (2026-12-01, 22:45). After R2 and R1's ten candidate models and their cutoff files: $73.96 metered, $42.61 billed (2026-12-02, 01:00). The plan's monthly credit is $30.
+  it round 2's: the harness $3.20, E0 $3.90, E1 $2.47, E1b $7.56, E1c $4.01, E2a $5.25, E2a2 $6.72, E2c and the start of E6 about $18: $52.03 metered by 2026-11-30, $18.91 of it billed past the plan's $30 credit. The rest of E6 $13.94: $65.97 metered after it (2026-11-30), $32.85 billed. E6b $4.44: $70.41 metered, $37.29 billed. E2b $4.73: $75.14 metered for November, $42.02 billed. December starts at zero (its scoring ran on 2026-12-01 UTC). The ceiling, the confirmation of 16,384 and the 65,536 screen: $8.26 metered in December by 2026-12-01, $0 billed. Id hiding, the correction at 16,384, the layers' rate and the thin-pool rescoring: $20.11 metered in December after them (2026-12-01), $0 billed. Thin albums trained in the pool, the correction's two extra seeds and the rescoring from ids: $27.35 metered after them (an earlier reading the same day said $27.55), $0 billed. With twelve of the finals' eighteen runs done: $48.62 metered, $17.27 billed (2026-12-01, 20:50). After the finals (17 runs) and 50 minutes of eight layers: $57.10 metered, $25.75 billed (2026-12-01, 22:00), the history screen still running. After the history screen, the thin list of the final, and the ranker's R0 (about $1.60): $59.05 metered, $27.70 billed (2026-12-01, 22:45). After R2 and R1's ten candidate models and their cutoff files: $73.96 metered, $42.61 billed (2026-12-02, 01:00). After R1's lists, tables and fits: $80.49 metered, $47.40 billed (2026-12-02, 12:10). The plan's monthly credit is $30.
 - **D1** $100 a month on Modal was the choice, GPU allowed; every entry states its cost. The Starter plan allowed
   $42.50 at most, and the limit is set there (2026-11-27, read back from Modal's page: "$1.21 / $42.50"). The page
   also says: "Next payment at $10 in charges, your limit auto-raises after." $30 of it is the plan's monthly credit.
@@ -81,6 +81,10 @@ it at any time. Each line: what, why now, rough cost. Done lines move to `LOG.md
 ## Next
 
 The person's order, 2026-12-01 (D13).
+
+**Budget: $80.49 of December's $100 is metered (2026-12-02, 12:10), $47.40 billed.** About $19 is left this month:
+enough for CPU-side ranker work (a table build is cents, a fit is two minutes), not for another set of ten
+candidate models (about $12).
 
 **The final: `e6d/l2`** (the person, 2026-12-01: "Two layers"): two layers, 16,384 random negatives, correction 0.25,
 40 epochs; three seeds: recall@300 11.82 (sd 0.12), adds@300 +3.10, the niche row 8.65, 50+ buyers 21.23, 74 minutes
@@ -135,6 +139,12 @@ change; every step gets its bar in `LOG.md` before it runs.
   minutes on a CPU. Then today's ranker as a row: recall@100 and @300, the niche row, new-band and own-band rows,
   and its seed noise (three fits). This is the bar everything else is read against, and the leaderboard's missing
   row. No decision needed to start.
+- **R1, done 2026-12-02: the ranker's reference is `r1/cg-thin`** (today's candidates, the model's top 300 and thin
+  300, its score and rank as features): recall@100 11.93 (+1.62 [+1.37, +1.87] over today's), recall@300 17.47
+  (+3.53), new-band 11.96, albums with 5 to 49 buyers 15.98 (the guard's new reference), with 1 to 4 buyers 7.4
+  (W19). Tables and lists for ten cutoffs are on the Volume (`bench/v14/rank/`, `-cgthin`). Next, in my order,
+  each a few dollars of CPU: (a) the second half's averaged weights as the source (W20: the weights are kept,
+  `ckpt/avg.pt`); (b) R2's 12,000 fans on these candidates; then R3. As planned:
 - **R1. The candidate model and the thin list into it** (the plan's E9): as a fourth and fifth source and as
   features (score, rank, listed-by flags). Needs the final trained as of every cutoff the ranker trains or is
   scored at (ten models on R0's grid), with lists for training fans too. **Its ten models are trained with `"list_from": "last"`** (the harness keeps

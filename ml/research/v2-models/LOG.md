@@ -65,6 +65,44 @@ guard's spirit the other way round, by spending places on albums of one to four 
 11.6 at 300 alone. Not in it: more data (R2), labels (R3), new features beyond the model's two (R4), settings (R5).
 Ten GPU runs of about 74 minutes, about $12; CPU for the benchmark files of seven cutoffs, the lists and the
 tables, about $4; December stands at $59.05 metered, $27.70 billed.
+Ran: 88fbe9f and 39a55e0 (the ten candidate models, 66 to 72 minutes each on a T4, none failed: `A::prep` for the
+seven training cutoffs' files, then `A::experiment` on `spec-cg-bench.json`, `spec-cg-train-a.json`,
+`spec-cg-train-b.json`) · 0dd06d4 (`uvx modal run --detach A::ranker --spec r1-cg-into-ranker/spec.json`, then
+`A::ranker_board`) · CPU for lists, tables and nine jobs of three fits (5 to 9 minutes each). A first attempt at
+39a55e0 failed and is the reason for 0dd06d4: a table rebuilt in another container does not get exactly the first
+build's walk and EASE candidates at the edge (6,470 rows of one table had no score from the model, and the join
+refused them); now each rebuilt table's own rows are scored. One deviation from the bar: `cg`'s tables are
+`cg-thin`'s with the rows only the thin list named removed, not a build of their own. About $21 by Modal's meter
+with R2 beside it ($59.05 to $80.49).
+Result (`r1-cg-into-ranker/summary-r1.json`; three seeds an arm against `r0/today`'s three, fans paired):
+| Arm | Candidates hold | Recall@100 | Against today | Recall@300 | Against today | New band @300 | 5 to 49 buyers @300 | 1 to 4 buyers @300 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Today's ranker | 15.30 | 10.32 | | 13.93 | | 7.82 | 12.80 | 7.5 |
+| `feat` | 15.30 | 10.45 | +0.14 [+0.01, +0.27] | 14.02 | +0.09 [+0.01, +0.17] | 7.96 | 12.84 | 7.6 |
+| `cg` | 20.88 | 11.92 | **+1.61 [+1.36, +1.84]** | 17.37 | **+3.44 [+3.11, +3.73]** | 11.87 | 16.03 | 6.9 |
+| `cg-thin` | 21.08 | 11.93 | **+1.62 [+1.37, +1.87]** | 17.47 | **+3.53 [+3.20, +3.83]** | 11.96 | 15.98 | 7.4 |
+
+`cg` by kind at 300: new-band +4.04 [+3.71, +4.42], own-band +2.40 [+1.94, +2.90], albums with 50+ buyers +5.66,
+singles +2.48, albums with 1 to 4 buyers -0.68 [-0.97, -0.42] (`cg-thin`: -0.13 [-0.48, +0.21]). Seed sd 0.07 or
+less. Gain in `cg`'s fit: the model's rank 20.9%, the album's age 11.0%, the model's score 9.5%, BLEND 6.8%.
+The first check holds: the model's own top 300 finds 11.49 on the ranker's training fans and 11.46 on validation
+fans, mean of the seven training cutoffs (apart by -1.0 to +1.1 a cutoff, either way): it is no better on fans it
+trained on. The two readings from the close, ten runs: a checkpoint chosen on one half of the validation fans
+scores **0.16 below the last step** on the other half (below in 8 of 10) while looking 0.31 better on the half
+that chose it; the second half's averaged weights score **0.15 above the last step, in 10 of 10** (+0.04 to
++0.32). The final at its last step, the three benchmark cutoffs: 11.10, 11.86, 11.67 (11.54).
+Reading: **the candidate model as a source lifts the ranker's first 100 by 1.6 points (16%) and its 300 by 3.4
+(25%), passes the guard with room (the niche row rises 3.2), and becomes the ranker's reference.** Everything
+expected, at the top of its range; own-band targets gain too (+2.4, expected level): the model lists albums of
+the fan's bands that the walk and EASE do not. As features alone it is worth a tenth of that: the gain is the
+candidates. It is now the ranker's first feature. The thin list adds nothing to the totals (+0.01 at 100, +0.09
+at 300) and one thing to a row: with the model's 300 in, albums with one to four buyers lose 0.7 at 300 (crowded
+out), and the thin 300 give that back. So `cg-thin` is the reference, as D16 intended: same list, thin albums
+kept. On checkpoints: there is nothing to choose; the last step is the honest one and averaging the second half
+is a free 0.15 for the model alone, not yet tried as the ranker's source.
+Next: the reference is `r1/cg-thin`. In the queue: the averaged weights as the source (the weights exist: lists,
+tables and fits only); R2's 12,000 fans on these candidates; then labels (R3).
+Findings: W19, W20 (new); W18's last line.
 
 ## 2026-12-01 · e6f-last-step · the final and the reference scored at the last step
 Bar: the close found every list drawn from a run's best checkpoint, chosen on the scored fans; the person: "Yes,
