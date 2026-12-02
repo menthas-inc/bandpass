@@ -158,9 +158,11 @@ def scenes(C: pd.DataFrame, T: int, levels_path: str):
     return Scenes(lv["items"], {k: lv[k] for k in ("broad", "mid", "niche")}, C[C.t < T])
 
 
-def cases(g: Graph, C: pd.DataFrame, fans: list, A: pd.DataFrame, S=None):
+def cases(g: Graph, C: pd.DataFrame, fans: list, A: pd.DataFrame, S=None, extra: dict | None = None):
     """Candidates and features for fans as of g.T; returns one frame, one row per (fan, album). With S (the scenes),
-    the top N_SCENE by scene-tree score join the candidates and every row gets the scene features."""
+    the top N_SCENE by scene-tree score join the candidates and every row gets the scene features. `extra` (research,
+    2026-12-01; the night passes none): {fan: album ids} from an outside source, a candidate model's list; those the
+    graph holds join that fan's candidates with every feature, and `src_extra` marks the rows the outside list named."""
     first = A.sort_values("ent_type").drop_duplicates("ent_id").set_index("ent_id").first_purchase.reindex(g.ents)   # 28 track ids collide with album ids: the album wins
     first = ms(first)
     age = (g.T - first) / DAY
@@ -203,7 +205,10 @@ def cases(g: Graph, C: pd.DataFrame, fans: list, A: pd.DataFrame, S=None):
                 t2 = np.where(gi >= 0, tree, -np.inf); so = sidx[own]; t2[so[so >= 0]] = -np.inf
                 top = np.argpartition(-t2, min(N_SCENE, len(t2) - 1))[:N_SCENE]
                 top_s = gi[top[np.isfinite(t2[top])]]
-            cand = np.unique(np.concatenate([top_w, top_e, hot, band_new, top_s]))
+            top_x = np.zeros(0, int)
+            if extra is not None:
+                jx = g.col.get_indexer(np.asarray(extra.get(f, []), dtype=np.int64)); top_x = jx[jx >= 0]
+            cand = np.unique(np.concatenate([top_w, top_e, hot, band_new, top_s, top_x]))
             cand = cand[~np.isin(cand, own)]
             if not len(cand):
                 continue
@@ -231,6 +236,8 @@ def cases(g: Graph, C: pd.DataFrame, fans: list, A: pd.DataFrame, S=None):
                 F["scene_tree"] = np.log(at(tree)); F["scene_rank"] = pd.Series(-F.scene_tree).rank().to_numpy()
                 F["scene_pb"], F["scene_pm"], F["scene_pn"] = at(pb), at(pm), at(pn)
                 F["src_scene"] = np.isin(cand, top_s).astype(np.int8)
+            if extra is not None:
+                F["src_extra"] = np.isin(cand, top_x).astype(np.int8)
             mx = max(F.rp3_b02.max(), 1e-12)
             F["blend"] = np.log1p(1e4 * F.rp3_b02 / mx) + F.own_band   # FINAL.md's BLEND (own_band is already log1p)
             rows.append(F.astype({c: np.float32 for c in F.columns if F[c].dtype == np.float64}))

@@ -61,6 +61,28 @@ def test_table_reads_nothing_from_T_on_but_the_label():
     assert G.y.sum() == 0
 
 
+def test_extra_candidates_get_every_feature_and_none_leaves_the_night_as_it_is():
+    quiet()
+    C = world(fans=120, albums=1500, each=60).assign(ent=lambda c: c.album); first = C.groupby("album").t.min()
+    A = pd.DataFrame({"ent_type": "a", "ent_id": first.index.to_numpy(), "first_purchase": first.to_numpy()})
+    g = recs.Graph(C, T); fans = [1, 2, 3]
+    F0 = recs.cases(g, C, fans, A)
+    pd.testing.assert_frame_equal(F0, recs.cases(g, C, fans, A, extra=None))               # no argument, no change
+    mine = set(F0.album[F0.fan == 1]); owned = set(C.album[(C.fan_id == 1) & (C.t < T)])
+    new = [int(a) for a in g.ents if a not in mine and a not in owned][:2]                # two the night's sources did not list for fan 1
+    assert len(new) == 2 and "src_extra" not in F0
+    already = int(F0.album[F0.fan == 1].iloc[0])
+    F1 = recs.cases(g, C, fans, A, extra={1: np.array(new + [already, next(iter(owned)), 10**9])})   # with one already listed, one owned, one unknown
+    one = F1[F1.fan == 1]
+    assert set(one.album) == mine | set(new)                                              # the two join; the owned and the unknown do not
+    assert set(one.album[one.src_extra == 1]) == set(new) | {already}                     # the flag says which rows the outside list named
+    assert one[one.album.isin(new)][["rp3_b02", "rp3_rank", "pop", "age_days", "blend"]].notna().all().all()   # and they carry the night's features
+    assert not one[one.album.isin(new)][["src_walk", "src_ease", "src_new"]].any().any()
+    rest = F1[F1.fan != 1].drop(columns="src_extra").reset_index(drop=True)
+    pd.testing.assert_frame_equal(rest, F0[F0.fan != 1].reset_index(drop=True))            # a fan with no extra list is untouched
+    assert (F1.src_extra[F1.fan != 1] == 0).all()
+
+
 def test_ranked_orders_each_fan_by_score():
     F = pd.DataFrame({"fan": [7, 7, 7, 8, 8], "album": [1, 2, 3, 4, 5]})
     r = R.ranked(F, [0.1, 0.9, 0.5, 2.0, 3.0], k=2)
