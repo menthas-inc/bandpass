@@ -1,0 +1,15 @@
+{
+  "name": "r7prep",
+  "release": "v14",
+  "cutoffs": ["2026-08-15", "2026-09-15", "2026-10-15"],
+  "seeds": [0],
+  "val_kind": "confirm",
+  "prepare_only": true,
+  "lists": "r1cg/final@k600",
+  "base": {},
+  "arms": {
+    "today": {},
+    "final": {"table": "pick@k600", "table_fans": 12000, "fans": 12000, "take": {"walk": 300, "ease": 300, "cg": 600, "thin": 300},
+              "add_features": ["cg", "cg_rank", "src_cg", "src_thin"], "grade": ["niche"]}
+  }
+}

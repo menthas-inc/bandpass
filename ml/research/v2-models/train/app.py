@@ -423,6 +423,9 @@ def surface_check(kind: str, name: str, rel: str, day: str, src: str, rev: str =
 RANK_FANS = 3000   # training fans a cutoff, the night's FANS_PER_CUTOFF; the benchmark's own cap on validation fans
 
 
+HALF = {"val": "select", "confirm": "confirm"}   # a table's kind -> the half of the validation fans it holds (bench.half)
+
+
 def lag_of(cfg: dict) -> int:
     """The days of labels a training cutoff must have behind it for this configuration (rank.grid)."""
     return cfg.get("lag_days", cfg.get("label_days", 30))
@@ -521,7 +524,10 @@ def rank_table(rel: str, day: str, kind: str, n: int = RANK_FANS, variant: str =
 
     def build(extra=None, wide=0):
         C, person, first, seen = release(rel)
-        fans = B.pick(C, T, seen, RANK_FANS, person=person) if kind == "val" else sorted(set(recs.sample_fans(C, T, person, ("train",), n, day, seen)) | {person})
+        if kind in HALF:                                      # the benchmark's validation fans, or the half held back for the ship gate
+            fans = B.pick(C, T, seen, RANK_FANS, person=person, which=HALF[kind])
+        else:
+            fans = sorted(set(recs.sample_fans(C, T, person, ("train",), n, day, seen)) | {person})
         return R.table(C, T, fans, first, extra=extra, wide=wide)
     what, _, tag = variant.partition("@")                     # "cgthin@avg": the same table from another source's lists, under its own name
     lk = kind if n == RANK_FANS else f"{kind}-n{n}"
@@ -582,9 +588,10 @@ def rank_fit(job: dict) -> dict:
         return t if fans_n >= built else t[t.fan.isin(R.first_fans(set(t.fan.unique()) - {person}, d, fans_n) | {person})]
     for day, train_days in R.grid(job["cutoffs"], cfg.get("n_cutoffs", R.N_CUTOFFS), lag_of(cfg)).items():
         T = R.day_ms(day)
-        cs = B.cases(C, T, B.pick(C, T, seen, RANK_FANS, person=person), first)
+        vk = job.get("val_kind", "val")
+        cs = B.cases(C, T, B.pick(C, T, seen, RANK_FANS, person=person, which=HALF[vk]), first)
         tr = [train_table(d) for d in train_days]
-        va = taste(cut(pd.read_parquet(f"{root}/{day}-val{var}.parquet")), T)
+        va = taste(cut(pd.read_parquet(f"{root}/{day}-{vk}{var}.parquet")), T)
         m = R.fit(tr, feats, job["seed"], grade=cfg.get("grade"), gain=cfg.get("gain", 2.0), **cfg.get("params", {}))
         lists.append((cs, R.ranked(va, m.predict(va[feats]))))
         blend.append((cs, R.ranked(va, va.blend))); cand.append((cs, R.ranked(va, va.blend, k=10**9)))
@@ -769,14 +776,14 @@ def rank_bo(s: dict, rev: str) -> dict:
 
 
 @app.function(image=rank_image, volumes={VOL: vol}, cpu=4, memory=(16_384, 65_536), timeout=3600)
-def rank_versus(rel: str, cutoffs: list, name: str, arms: list, reference: str) -> dict:
+def rank_versus(rel: str, cutoffs: list, name: str, arms: list, reference: str, val_kind: str = "val") -> dict:
     """Each arm's kept lists minus the reference's ("experiment/arm"): seeds averaged, fans paired, at 100 and at 300, by stratum."""
     paths()
     import glob, pickle
     import bench as B, rank as R
     vol.reload()
     C, person, first, seen = release(rel)
-    cs = {d: B.cases(C, R.day_ms(d), B.pick(C, R.day_ms(d), seen, RANK_FANS, person=person), first) for d in cutoffs}
+    cs = {d: B.cases(C, R.day_ms(d), B.pick(C, R.day_ms(d), seen, RANK_FANS, person=person, which=HALF[val_kind]), first) for d in cutoffs}
     def seeds(exp, arm):
         return [[(cs[d], r[d]) for d in cutoffs] for r in (pickle.load(open(f, "rb")) for f in sorted(glob.glob(f"{VOL}/runs/{exp}/{arm}-s*.pkl")))]
     ref = seeds(*reference.split("/"))
@@ -796,8 +803,9 @@ def rank_prepare(s: dict, cfgs: list) -> tuple:
     src = s.get("lists", "")
     lk = lambda kind, n: kind if n == RANK_FANS else f"{kind}-n{n}"     # a table of another size has lists of its own
     days = lambda c: {d for ds in R.grid(s["cutoffs"], c.get("n_cutoffs", R.N_CUTOFFS), lag_of(c)).values() for d in ds}
-    base = sorted({(s["release"], d, "val", RANK_FANS) for d in s["cutoffs"]} | {(s["release"], d, "train", c.get("table_fans", RANK_FANS)) for c in cfgs if c.get("table") for d in days(c)})
-    want = sorted({(s["release"], d, "val", RANK_FANS, c.get("table", ""), src) for c in cfgs for d in s["cutoffs"]}
+    vk = s.get("val_kind", "val")                             # "confirm": the held-back half, read once at a ship gate
+    base = sorted({(s["release"], d, vk, RANK_FANS) for d in s["cutoffs"]} | {(s["release"], d, "train", c.get("table_fans", RANK_FANS)) for c in cfgs if c.get("table") for d in days(c)})
+    want = sorted({(s["release"], d, vk, RANK_FANS, c.get("table", ""), src) for c in cfgs for d in s["cutoffs"]}
                   | {(s["release"], d, "train", c.get("table_fans", RANK_FANS), c.get("table", ""), src) for c in cfgs for d in days(c)})
     listed = []
     if src:                                                   # a candidate model's lists rest on the night's own tables, so those first
@@ -829,8 +837,13 @@ def rank_experiment(s: dict, rev: str) -> dict:
         cfgs = [{**s.get("base", {}), **over} for over in s["arms"].values()]
         src = s.get("lists", "")
         listed, tables = rank_prepare(s, cfgs)
-        jobs = [{"name": s["name"], "arm": arm, "release": s["release"], "cutoffs": s["cutoffs"], "seed": seed, "commit": rev, "config": {**s.get("base", {}), **over}}
-                for arm, over in s["arms"].items() for seed in s["seeds"]]
+        if s.get("prepare_only"):                             # the tables alone, ahead of a run that will be read once
+            res = {"name": s["name"], "commit": rev, "prepared": True, "tables": tables, "lists": listed}
+            with open(f"{out}/summary.json", "w") as f: json.dump(res, f)
+            vol.commit()
+            return res
+        jobs = [{"name": s["name"], "arm": arm, "release": s["release"], "cutoffs": s["cutoffs"], "seed": seed, "commit": rev, "config": {**s.get("base", {}), **over},
+                 "val_kind": s.get("val_kind", "val")} for arm, over in s["arms"].items() for seed in s["seeds"]]
         fits = list(rank_fit.map(jobs))
         spread = {}
         for arm in s["arms"]:
@@ -843,7 +856,7 @@ def rank_experiment(s: dict, rev: str) -> dict:
                "candidates": {j["arm"]: f["candidates"] for f, j in zip(fits, jobs)},
                "gain": fits[0]["gain"], "train_rows": {j["arm"]: f["train_rows"] for f, j in zip(fits, jobs)}, "fit_minutes": [f["minutes"] for f in fits]}
         if s.get("reference"):
-            res["versus"] = rank_versus.remote(s["release"], s["cutoffs"], s["name"], list(s["arms"]), s["reference"])
+            res["versus"] = rank_versus.remote(s["release"], s["cutoffs"], s["name"], list(s["arms"]), s["reference"], s.get("val_kind", "val"))
         if src:
             res["cg_check"] = rank_cg_check.remote(s["release"], sorted({d for days in g.values() for d in days}), src)
         with open(f"{out}/summary.json", "w") as f: json.dump(res, f)
