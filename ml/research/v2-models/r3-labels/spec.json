@@ -1,0 +1,17 @@
+{
+  "name": "r3",
+  "release": "v14",
+  "cutoffs": ["2026-08-15", "2026-09-15", "2026-10-15"],
+  "seeds": [0],
+  "reference": "r1/cg-thin",
+  "lists": "r1cg/final",
+  "base": {"table": "cgthin", "add_features": ["cg", "cg_rank", "src_cg", "src_thin"]},
+  "arms": {
+    "newband2": {"grade": ["new_band"]},
+    "niche2": {"grade": ["niche"]},
+    "both2": {"grade": ["new_band", "niche"]},
+    "both4": {"grade": ["new_band", "niche"], "gain": 4},
+    "lag60": {"lag_days": 60, "n_cutoffs": 4},
+    "h60": {"label_days": 60, "n_cutoffs": 4}
+  }
+}

@@ -2,6 +2,28 @@
 
 Newest first. The entry format and the rules are in `../README.md`.
 
+## 2026-12-02 · r3-labels · what the ranker is asked to learn: purchases that count more, and a longer window
+Bar: second in the person's order (D21). The reference (`r1/cg-thin`): recall@100 11.93, new-band at 100 6.82,
+albums with 5 to 49 buyers at 100 12.17 and at 300 15.98. Its label is the night's: 1 for any album bought in the
+next 30 days. Six arms, each one change to the reference's fit on its own tables, one seed against its three (seed
+sd 0.06), fans paired (`r3-labels/spec.json`). Counting some purchases more, through LambdaRank's gain: `newband2`
+(a purchase from a band the fan holds nothing of counts twice), `niche2` (an album with under 50 buyers counts
+twice), `both2`, `both4` (either, four times: a dose). The window: `h60` (the label is a purchase in the next 60
+days) and its control `lag60` (30-day labels on the cutoffs `h60` has to use: a 60-day label needs training to sit
+30 days further back, four cutoffs with tables instead of five), so the window is read apart from the older
+training months it forces. The score is unchanged: the next 30 days' purchases.
+Rules. **A counting arm is adopted if its own row at 100 (new-band targets, or albums with 5 to 49 buyers) gains
+with an interval above zero while recall@100 on everything stays a tie or better (the difference's interval
+reaches zero or above) and the guard holds (D20).** That is the person's stance as a training signal (D15): lean
+to the new and the little-bought, without paying for it in the total. **`h60` is adopted if recall@100 gains with
+an interval above zero against the reference**, which has the newer months; `lag60` says why whatever it does.
+Expected: `newband2` new-band at 100 +0.1 to +0.3 and own-band down by as much, the total within 0.1; `niche2`
+its row +0.1 to +0.4, the total within 0.1; `both4` the same directions, larger, with the total starting to
+fall; `lag60` -0.1 to -0.3 (older months, one cutoff fewer); `h60` above `lag60` by 0.0 to +0.2 (more positives,
+a blurrier target) and still under the reference. Not in it: purchases the candidates never held (nothing a
+ranker can learn from a row it does not have); wishlists and plays (not in the crawl). Six jobs of three fits on
+tables that exist, CPU, about $1.
+
 ## 2026-12-02 · r1b-averaged-source · the second half's averaged weights as the ranker's source
 Bar: first of the person's order for the ranker (2026-12-02: "do 1, 3, 4, 2 in that order. the settings pass and HP
 tuning. no need for a personal layer for now. I'll up the budget to $150"). The candidate model's weights averaged

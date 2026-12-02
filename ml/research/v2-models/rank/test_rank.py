@@ -98,6 +98,20 @@ def test_the_candidate_models_columns_join_a_table_row_for_row():
     assert D2.album.tolist() == [1, 2, 4] and "src_thin" not in D2                         # only the row no other source named goes
 
 
+def test_labels_take_a_window_and_grades_and_a_longer_window_trains_further_back():
+    quiet()
+    C = world(); first = C.groupby("album").t.min()
+    F = R.table(C, T, [1, 2, 3, 4, 5, 6], first)
+    assert R.label(F, C, T).tolist() == F.y.tolist()                                       # at 30 days, the night's own label
+    wide = R.label(F, C, T, days=10)
+    assert 0 < wide.sum() < F.y.sum() and not (wide & ~F.y.astype(bool)).any()             # a shorter window keeps a part of them
+    G = pd.DataFrame({"y": [1, 1, 1, 0, 0], "own_band": [0.0, 0.7, 0.7, 0.0, 0.7], "pop": np.log1p([200, 49, 50, 3, 3])})
+    assert R.graded(G, ["new_band"]).tolist() == [2, 1, 1, 0, 0] and R.graded(G, ["niche"]).tolist() == [1, 2, 1, 0, 0]
+    assert R.graded(G, ["new_band", "niche"]).tolist() == [2, 2, 1, 0, 0]                  # a row not bought is never raised
+    g30, g60 = R.grid(["2026-10-15"]), R.grid(["2026-10-15"], n=4, lag=60)
+    assert g60["2026-10-15"] == g30["2026-10-15"][:4] and all(R.day_ms(d) + (60 + R.SLACK) * D <= R.day_ms("2026-10-15") for d in g60["2026-10-15"])
+
+
 def test_ranked_orders_each_fan_by_score():
     F = pd.DataFrame({"fan": [7, 7, 7, 8, 8], "album": [1, 2, 3, 4, 5]})
     r = R.ranked(F, [0.1, 0.9, 0.5, 2.0, 3.0], k=2)
@@ -111,6 +125,8 @@ def test_fit_is_the_nights_and_repeats_with_its_seed():
     C = world(seed=1); first = C.groupby("album").t.min()
     F = R.table(C, T, list(range(1, 61)), first)
     a = R.fit([F], seed=0, n_estimators=20, min_child_samples=5); b = R.fit([F], seed=0, n_estimators=20, min_child_samples=5)
+    up = R.fit([F], seed=0, grade=["new_band"], gain=4.0, n_estimators=20, min_child_samples=5)
+    assert up.get_params()["label_gain"] == [0, 1, 4.0] and not np.array_equal(up.predict(F[recs.FEATURES]), a.predict(F[recs.FEATURES]))   # the grades reach the fit
     pa, pb = a.predict(F[recs.FEATURES]), b.predict(F[recs.FEATURES])
     assert len(pa) == len(F) and np.isfinite(pa).all() and np.array_equal(pa, pb) and pa.std() > 0
     got = a.get_params()

@@ -379,6 +379,11 @@ def tensorboard():
 RANK_FANS = 3000   # training fans a cutoff, the night's FANS_PER_CUTOFF; the benchmark's own cap on validation fans
 
 
+def lag_of(cfg: dict) -> int:
+    """The days of labels a training cutoff must have behind it for this configuration (rank.grid)."""
+    return cfg.get("lag_days", cfg.get("label_days", 30))
+
+
 def lists_path(rel: str, lists: str, day: str, kind: str) -> str:
     return f"{VOL}/bench/{rel}/rank/lists/{lists.replace('/', '-')}/{day}-{kind}.parquet"
 
@@ -498,7 +503,9 @@ def rank_fit(job: dict) -> dict:
     """One arm and seed: at each benchmark cutoff the fit on its training tables, then the ranker's top 300 a validation
     fan; the benchmark's row over the cutoffs. Beside it, from the same validation tables: the candidates as a set and
     BLEND's order of them (R0's two checks). The lists are kept under runs/<name>/ for paired comparisons later.
-    A config may say `n_cutoffs` (training cutoffs a fit, 5), and `fans` a cutoff out of a table built for `table_fans` (R2)."""
+    A config may say `n_cutoffs` (training cutoffs a fit, 5), and `fans` a cutoff out of a table built for `table_fans` (R2);
+    `label_days` (the label's window, 30) and `lag_days` (how far back training must sit, the label's window unless
+    said); `grade` and `gain` (purchases that count more: rank.graded) (R3)."""
     paths()
     import pickle, time
     import numpy as np, pandas as pd
@@ -511,17 +518,19 @@ def rank_fit(job: dict) -> dict:
     C, person, first, seen = release(rel)
     root = f"{VOL}/bench/{rel}/rank"
     lists, blend, cand, gain, rows_n = [], [], [], np.zeros(len(feats)), []
-    fans_n, built = cfg.get("fans", RANK_FANS), cfg.get("table_fans", RANK_FANS)
+    fans_n, built, days = cfg.get("fans", RANK_FANS), cfg.get("table_fans", RANK_FANS), cfg.get("label_days", R.HORIZON)
 
     def train_table(d):
         t = pd.read_parquet(f"{root}/{d}-train{'' if built == RANK_FANS else f'-n{built}'}{var}.parquet")
+        if days != R.HORIZON:
+            t["y"] = R.label(t, C, R.day_ms(d), days)
         return t if fans_n >= built else t[t.fan.isin(R.first_fans(set(t.fan.unique()) - {person}, d, fans_n) | {person})]
-    for day, train_days in R.grid(job["cutoffs"], cfg.get("n_cutoffs", R.N_CUTOFFS)).items():
+    for day, train_days in R.grid(job["cutoffs"], cfg.get("n_cutoffs", R.N_CUTOFFS), lag_of(cfg)).items():
         T = R.day_ms(day)
         cs = B.cases(C, T, B.pick(C, T, seen, RANK_FANS, person=person), first)
         tr = [train_table(d) for d in train_days]
         va = pd.read_parquet(f"{root}/{day}-val{var}.parquet")
-        m = R.fit(tr, feats, job["seed"], **cfg.get("params", {}))
+        m = R.fit(tr, feats, job["seed"], grade=cfg.get("grade"), gain=cfg.get("gain", 2.0), **cfg.get("params", {}))
         lists.append((cs, R.ranked(va, m.predict(va[feats]))))
         blend.append((cs, R.ranked(va, va.blend))); cand.append((cs, R.ranked(va, va.blend, k=10**9)))
         gain += m.booster_.feature_importance("gain"); rows_n.append(int(sum(len(t) for t in tr)))
@@ -574,10 +583,10 @@ def rank_experiment(s: dict, rev: str) -> dict:
         cfgs = [{**s.get("base", {}), **over} for over in s["arms"].values()]
         src = s.get("lists", "")
         base = sorted({(s["release"], d, "val", RANK_FANS) for d in s["cutoffs"]} | {(s["release"], d, "train", RANK_FANS) for c in cfgs if c.get("table")
-                       for days in R.grid(s["cutoffs"], c.get("n_cutoffs", R.N_CUTOFFS)).values() for d in days})
+                       for days in R.grid(s["cutoffs"], c.get("n_cutoffs", R.N_CUTOFFS), lag_of(c)).values() for d in days})
         want = sorted({(s["release"], d, "val", RANK_FANS, c.get("table", ""), src) for c in cfgs for d in s["cutoffs"]}
                       | {(s["release"], d, "train", c.get("table_fans", RANK_FANS), c.get("table", ""), src)
-                         for c in cfgs for days in R.grid(s["cutoffs"], c.get("n_cutoffs", R.N_CUTOFFS)).values() for d in days})
+                         for c in cfgs for days in R.grid(s["cutoffs"], c.get("n_cutoffs", R.N_CUTOFFS), lag_of(c)).values() for d in days})
         listed = []
         if src:                                               # a candidate model's lists rest on the night's own tables, so those first
             list(rank_table.starmap(base))

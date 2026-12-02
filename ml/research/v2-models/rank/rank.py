@@ -23,13 +23,14 @@ def day_of(T: int) -> str:
     return str(pd.Timestamp(T, unit="ms").date())
 
 
-def grid(cutoffs: list, n: int = N_CUTOFFS) -> dict:
-    """{benchmark cutoff: its `n` training cutoffs, oldest first}. One grid for all of them, STEP days apart and
+def grid(cutoffs: list, n: int = N_CUTOFFS, lag: int = HORIZON) -> dict:
+    """{benchmark cutoff: its `n` training cutoffs, oldest first}. `lag`: the days of labels a training cutoff needs
+    (a longer label window pushes training further back: R3). One grid for all of them, STEP days apart and
     anchored GAP days before the newest benchmark cutoff, so cutoffs share tables (and, later, candidate models). A
     cutoff trains on the newest grid days whose labels end SLACK days before it: nothing it is scored on is a label."""
     anchor = max(day_ms(d) for d in cutoffs) - GAP * DAY
     days = [anchor - k * STEP * DAY for k in range(60)]
-    return {d: [day_of(T) for T in [T for T in days if T + (HORIZON + SLACK) * DAY <= day_ms(d)][:n]][::-1] for d in cutoffs}
+    return {d: [day_of(T) for T in [T for T in days if T + (lag + SLACK) * DAY <= day_ms(d)][:n]][::-1] for d in cutoffs}
 
 
 def first_fans(fans, day: str, n: int) -> set:
@@ -80,13 +81,35 @@ def drop_thin_only(F: pd.DataFrame) -> pd.DataFrame:
     return F[~only].drop(columns="src_thin").reset_index(drop=True)
 
 
-def fit(tables: list, feats: list | None = None, seed: int = 0, **params):
-    """The night's ranker on training tables: one group a (cutoff, fan). `params` override PARAMS."""
+def label(F: pd.DataFrame, C: pd.DataFrame, T: int, days: int = HORIZON) -> np.ndarray:
+    """1 where the fan bought the row's album in the `days` from T: recs.labels with the window as an argument."""
+    fut = C[(C.t >= T) & (C.t < T + days * DAY)][["fan_id", "album"]]
+    key = set(zip(fut.fan_id[fut.fan_id.isin(F.fan.unique())], fut.album[fut.fan_id.isin(F.fan.unique())]))
+    return np.fromiter(((f, a) in key for f, a in zip(F.fan, F.album)), np.int8, len(F))
+
+
+NICHE_BUYERS = 50                                             # "little-bought": under this many buyers as of the cutoff (the guard's row is 5 to 49)
+
+
+def graded(F: pd.DataFrame, grade: list) -> np.ndarray:
+    """The label with some purchases counted more (R3): 2 where a bought album is by a band the fan holds nothing of
+    ("new_band") or has under NICHE_BUYERS buyers ("niche"), 1 for any other purchase, 0 otherwise. Read from the
+    night's own features: `own_band` and `pop` are log1p of the two counts."""
+    up = np.zeros(len(F), bool)
+    if "new_band" in grade: up |= F.own_band.to_numpy() == 0
+    if "niche" in grade: up |= np.expm1(F["pop"].to_numpy()) < NICHE_BUYERS - 0.5
+    assert set(grade) <= {"new_band", "niche"}, grade
+    return (F.y.to_numpy() * (1 + up)).astype(np.int8)
+
+
+def fit(tables: list, feats: list | None = None, seed: int = 0, grade: list | None = None, gain: float = 2.0, **params):
+    """The night's ranker on training tables: one group a (cutoff, fan). `params` override PARAMS. `grade`: the kinds of
+    purchase that count `gain` times a plain one in LambdaRank's gain (`graded`); none, and the label is the night's."""
     import lightgbm as lgb, recs
     t = pd.concat(tables, ignore_index=True).sort_values(["T", "fan"], kind="stable")
     grp = t.groupby(["T", "fan"], sort=False).size().to_numpy()
-    m = lgb.LGBMRanker(**{**PARAMS, **params}, random_state=seed)
-    m.fit(t[feats or recs.FEATURES], t.y, group=grp)
+    m = lgb.LGBMRanker(**{**PARAMS, **({"label_gain": [0, 1, gain]} if grade else {}), **params}, random_state=seed)
+    m.fit(t[feats or recs.FEATURES], graded(t, grade) if grade else t.y, group=grp)
     return m
 
 
