@@ -406,18 +406,19 @@ def cg_lists(rel: str, day: str, kind: str, src: str, seed: int = 0, of: str = "
     if os.path.exists(to) or (of and os.path.exists(f"{VOL}/bench/{rel}/rank/{day}-{kind}-{of}.parquet")):   # scored already, or the table it is for is whole
         return {"day": day, "kind": kind, "of": of, "kept": True}
     t0 = time.time()
-    run, _, which = src.partition("@")                        # "experiment/arm", or "experiment/arm@avg" for its averaged weights
+    run, _, which = src.partition("@")                        # "experiment/arm"; "@avg" for its averaged weights; "@k600" for longer lists
     d = f"{VOL}/runs/{run.split('/')[0]}/{run.split('/')[1]}-T{day}-s{seed}"
     card = json.load(open(f"{d}/card.json"))
     assert card.get("last_saved"), f"{run} at {day} did not keep its last step"
     weights = f"{d}/ckpt/avg.pt" if which == "avg" else f"{d}/ckpt/last.ckpt"
-    assert which in ("", "avg") and os.path.exists(weights), weights
+    k = int(which[1:]) if which[:1] == "k" and which[1:].isdigit() else 300    # "@k600": the two lists 600 long, for a wide table
+    assert (which in ("", "avg") or k != 300) and os.path.exists(weights), (which, weights)
     with open(f"{VOL}/bench/{rel}/{day}.pkl", "rb") as f:
         cat = pickle.load(f)["cat"]
     base = pd.read_parquet(f"{VOL}/bench/{rel}/rank/{day}-{kind}{f'-{of}-raw' if of else ''}.parquet", columns=["fan", "album"])
     want = {int(f): x.album.to_numpy() for f, x in base.groupby("fan")}
     C = release(rel)[0]
-    out = R.lists(card["config"], cat, D.Fans(C, cat, fans=list(want)), weights, want)
+    out = R.lists(card["config"], cat, D.Fans(C, cat, fans=list(want)), weights, want, k=k)
     os.makedirs(os.path.dirname(to), exist_ok=True)
     out.to_parquet(to + ".part"); os.replace(to + ".part", to); vol.commit()
     return {"day": day, "kind": kind, "of": of, "fans": int(out.fan.nunique()), "rows": len(out), "top": int((out.cg_top > 0).sum()), "thin": int((out.thin_top > 0).sum()),
@@ -461,7 +462,8 @@ def rank_table(rel: str, day: str, kind: str, n: int = RANK_FANS, variant: str =
     candidate model's `lists` (cg_lists): "feat" the night's candidates with the model's score and rank on them; "cgthin"
     the model's top 300 and thin 300 joined as candidates through the night's own `cases`, in two calls with a scoring of
     its rows between them (the first leaves `-cgthin-raw`, the second joins the scores); "cgonly" that table without the
-    rows only the thin list named."""
+    rows only the thin list named; "wide@k600" as "cgthin" with the walk and EASE 600 long too and each row's place in
+    the model's lists kept, to cut any ratio of sources from (rank.take)."""
     paths()
     import time
     import bench as B, recs, rank as R
@@ -474,10 +476,10 @@ def rank_table(rel: str, day: str, kind: str, n: int = RANK_FANS, variant: str =
     import pandas as pd
     T = R.day_ms(day)
 
-    def build(extra=None):
+    def build(extra=None, wide=0):
         C, person, first, seen = release(rel)
         fans = B.pick(C, T, seen, RANK_FANS, person=person) if kind == "val" else sorted(set(recs.sample_fans(C, T, person, ("train",), n, day, seen)) | {person})
-        return R.table(C, T, fans, first, extra=extra)
+        return R.table(C, T, fans, first, extra=extra, wide=wide)
     what, _, tag = variant.partition("@")                     # "cgthin@avg": the same table from another source's lists, under its own name
     lk = kind if n == RANK_FANS else f"{kind}-n{n}"
     thin = f"cgthin@{tag}" if tag else "cgthin"
@@ -485,13 +487,13 @@ def rank_table(rel: str, day: str, kind: str, n: int = RANK_FANS, variant: str =
         F = R.with_cg(pd.read_parquet(f"{stem}.parquet"), pd.read_parquet(lists_path(rel, lists, day, lk)))
     elif what == "cgonly":
         F = R.drop_thin_only(pd.read_parquet(f"{stem}-{thin}.parquet"))
-    elif what == "cgthin":
-        raw = f"{stem}-{thin}-raw.parquet"
+    elif what in ("cgthin", "wide"):
+        raw = f"{stem}-{variant}-raw.parquet"
         if not os.path.exists(raw):
-            F = build(R.extras(pd.read_parquet(lists_path(rel, lists, day, lk)), thin=True))
+            F = build(R.extras(pd.read_parquet(lists_path(rel, lists, day, lk)), thin=True), wide=int(tag[1:]) if what == "wide" else 0)
             F.to_parquet(raw + ".part"); os.replace(raw + ".part", raw); vol.commit()
             return {"day": day, "kind": kind, "n": n, "variant": variant, "stage": "raw", "rows": len(F), "minutes": round((time.time() - t0) / 60, 1)}
-        F = R.with_cg(pd.read_parquet(raw), pd.read_parquet(lists_path(rel, lists, day, f"{lk}-{thin}")))
+        F = R.with_cg(pd.read_parquet(raw), pd.read_parquet(lists_path(rel, lists, day, f"{lk}-{variant}")), keep_tops=what == "wide")
     else:
         assert not variant, variant
         F = build()
@@ -501,7 +503,7 @@ def rank_table(rel: str, day: str, kind: str, n: int = RANK_FANS, variant: str =
             "per_fan": round(len(F) / max(F.fan.nunique(), 1), 1), "minutes": round((time.time() - t0) / 60, 1)}
 
 
-@app.function(image=rank_image, volumes={VOL: vol}, cpu=8, memory=(16_384, 65_536), timeout=2 * 3600, max_containers=6)
+@app.function(image=rank_image, volumes={VOL: vol}, cpu=8, memory=(16_384, 131_072), timeout=4 * 3600, max_containers=10)
 def rank_fit(job: dict) -> dict:
     """One arm and seed: at each benchmark cutoff the fit on its training tables, then the ranker's top 300 a validation
     fan; the benchmark's row over the cutoffs. Beside it, from the same validation tables: the candidates as a set and
@@ -520,6 +522,7 @@ def rank_fit(job: dict) -> dict:
     feats = (cfg.get("features") or recs.FEATURES) + cfg.get("add_features", []) + (R.FAN_FEATURES if cfg.get("fan") else [])
     feats = [f for f in feats if f not in cfg.get("drop_features", [])]
     taste = (lambda t, T: R.with_fan(t, R.fan_features(C, T, t.fan.unique(), first))) if cfg.get("fan") else (lambda t, T: t)
+    cut = (lambda t: R.take(t, **cfg["take"])) if cfg.get("take") else (lambda t: t)   # so many albums a source, out of a wide table (R6)
     var = f"-{cfg['table']}" if cfg.get("table") else ""
     C, person, first, seen = release(rel)
     root = f"{VOL}/bench/{rel}/rank"
@@ -527,7 +530,7 @@ def rank_fit(job: dict) -> dict:
     fans_n, built, days = cfg.get("fans", RANK_FANS), cfg.get("table_fans", RANK_FANS), cfg.get("label_days", R.HORIZON)
 
     def train_table(d):
-        t = pd.read_parquet(f"{root}/{d}-train{'' if built == RANK_FANS else f'-n{built}'}{var}.parquet")
+        t = cut(pd.read_parquet(f"{root}/{d}-train{'' if built == RANK_FANS else f'-n{built}'}{var}.parquet"))
         if days != R.HORIZON:
             t["y"] = R.label(t, C, R.day_ms(d), days)
         t = taste(t, R.day_ms(d))
@@ -536,7 +539,7 @@ def rank_fit(job: dict) -> dict:
         T = R.day_ms(day)
         cs = B.cases(C, T, B.pick(C, T, seen, RANK_FANS, person=person), first)
         tr = [train_table(d) for d in train_days]
-        va = taste(pd.read_parquet(f"{root}/{day}-val{var}.parquet"), T)
+        va = taste(cut(pd.read_parquet(f"{root}/{day}-val{var}.parquet")), T)
         m = R.fit(tr, feats, job["seed"], grade=cfg.get("grade"), gain=cfg.get("gain", 2.0), **cfg.get("params", {}))
         lists.append((cs, R.ranked(va, m.predict(va[feats]))))
         blend.append((cs, R.ranked(va, va.blend))); cand.append((cs, R.ranked(va, va.blend, k=10**9)))
@@ -684,7 +687,8 @@ def rank_experiment(s: dict, rev: str) -> dict:
         if src:                                               # a candidate model's lists rest on the night's own tables, so those first
             list(rank_table.starmap(base))
             listed = list(cg_lists.starmap([(rel, d, lk(kind, n), src) for rel, d, kind, n in base]))
-            for tv in sorted({"cgthin" + c["table"][len(c["table"].partition("@")[0]):] for c in cfgs if c.get("table", "").partition("@")[0] in ("cgthin", "cgonly")}):
+            for tv in sorted({"cgthin" + c["table"][len(c["table"].partition("@")[0]):] for c in cfgs if c.get("table", "").partition("@")[0] in ("cgthin", "cgonly")}
+                             | {c["table"] for c in cfgs if c.get("table", "").partition("@")[0] == "wide"}):
                 thin = [(rel, d, kind, n, tv, src) for rel, d, kind, n in base]
                 list(rank_table.starmap(thin))                # the rebuilt tables, raw; then the model's score for their own rows; then joined
                 listed += list(cg_lists.starmap([(rel, d, lk(kind, n), src, 0, tv) for rel, d, kind, n in base]))

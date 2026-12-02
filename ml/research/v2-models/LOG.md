@@ -2,6 +2,28 @@
 
 Newest first. The entry format and the rules are in `../README.md`.
 
+## 2026-12-02 · r6-sources · how many albums each source gives the ranker, and how long its input is
+Bar: the person, 2026-12-02: "more tuning in terms of input length and ratio between sources can be beneficial",
+beside "do HP tuning on 12,000 and let's ship the best of that". The ranker is given 300 albums from each of the
+walk, EASE, the candidate model and its thin list, plus the new releases: 1,330 a fan, the counts never tried
+otherwise. (The candidate model's own input, a fan's purchases, was tried at 100 against 256 and tied: N17.) One
+wide table a cutoff is built (`wide@k600`: every source 600 long, each row's place in each source kept) and every
+arm is cut from it (`rank.take`), at 3,000 training fans a cutoff, the reference's label and features, one seed
+(`r6-sources/spec.json`). `all300` is the reference's own shape cut from the wide table: the control, since the
+night's rank features are computed on the wide candidates and not recomputed; arms are read against it, fans
+paired. Input length: `all150`, `all600`. One source at a time, the others at 300: `cg150`, `cg600`, `walk150`,
+`walk600`, `ease0` (EASE gone as a source, its features kept), `ease600`, `thin0`, `thin600`.
+Rules. **A shape is adopted if recall@100 gains over `all300` with an interval above zero and the guard holds
+(albums with 5 to 49 buyers at 300 no more than 0.5 below `all300`'s).** **A smaller shape is adopted on a tie**
+(the interval holds zero and the estimate is no worse than -0.05 at 100 and at 300): fewer candidates are less
+for the night to build and score. The winners among single sources are then fitted together once before
+anything is believed, and the choice goes to the tuning at 12,000 fans. First read: `all300` against `r3/niche2`,
+which it should match.
+Expected: `all600` +0.1 to +0.3 at 100 and +0.5 to +1.0 at 300 (more of what is bought is there to rank), most of
+it from `cg600`; `walk600` under +0.1 (300 more of the walk add 2.55 to a set the model has since filled);
+`ease0` a tie or -0.1; `ease600` a tie; `thin0` a tie on the total and -0.5 on albums with 1 to 4 buyers;
+`all150` -0.2 to -0.5. CPU: ten wide tables, their lists and scores, eleven jobs of three fits; about $5.
+
 ## 2026-12-02 · r5-settings · the ranker's settings, tuned once
 Bar: last in the person's order (D21: "the settings pass and HP tuning"). The reference (`r3/niche2`) is fitted
 with the night's settings, never tuned: 400 trees, 63 leaves, rate 0.05, 50 rows a leaf, rows and columns

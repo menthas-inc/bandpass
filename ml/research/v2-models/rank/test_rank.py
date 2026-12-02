@@ -136,6 +136,23 @@ def test_hits_count_bought_candidates_in_each_fans_top_k():
     assert R.better_everywhere([2, 3, 4], [1, 2, 3]) and not R.better_everywhere([2, 3, 3], [1, 2, 3]) and not R.better_everywhere([9, 9, 2], [1, 2, 3])
 
 
+def test_a_wide_table_is_cut_to_any_number_a_source_and_the_nights_constants_come_back():
+    quiet()
+    C = world(fans=120, albums=1500, each=60); first = C.groupby("album").t.min()
+    before = recs.N_WALK, recs.N_EASE
+    narrow, wide = R.table(C, T, [1, 2], first), R.table(C, T, [1, 2], first, wide=450)
+    assert (recs.N_WALK, recs.N_EASE) == before == (300, 300) and len(wide) > len(narrow)   # more candidates, and the night's 300 put back
+    F = pd.DataFrame({"fan": 7, "album": [1, 2, 3, 4, 5, 6], "src_walk": [1, 1, 0, 0, 0, 0], "rp3_rank": [1, 5, 9, 9, 9, 9],
+                      "src_ease": [0, 1, 1, 0, 0, 0], "ease_rank": [9, 2, 4, 9, 9, 9], "src_new": [0, 0, 0, 0, 0, 1],
+                      "cg_top": [0, 0, 0, 2, 0, 0], "thin_top": [0, 0, 0, 0, 3, 0]})
+    a = R.take(F, walk=3, ease=3, cg=1, thin=1)
+    assert a.album.tolist() == [1, 2, 6] and a.src_walk.tolist() == [1, 0, 0] and a.src_ease.tolist() == [0, 1, 0]   # 2 stays by EASE alone and says so; the new release is never cut
+    b = R.take(F, walk=9, ease=9, cg=2, thin=3)
+    assert b.album.tolist() == [1, 2, 3, 4, 5, 6] and b.src_cg.tolist() == [0, 0, 0, 1, 0, 0] and b.src_thin.tolist() == [0, 0, 0, 0, 1, 0]
+    G = pd.DataFrame({"fan": [7, 7, 8], "album": [1, 2, 1], "cg_top": [1, 0, 0], "thin_top": [0, 0, 0], "cg": [1.0, 0.5, 0.2]})
+    assert "cg_top" in R.with_cg(G[["fan", "album"]], G, keep_tops=True) and "cg_top" not in R.with_cg(G[["fan", "album"]], G)
+
+
 def test_ranked_orders_each_fan_by_score():
     F = pd.DataFrame({"fan": [7, 7, 7, 8, 8], "album": [1, 2, 3, 4, 5]})
     r = R.ranked(F, [0.1, 0.9, 0.5, 2.0, 3.0], k=2)

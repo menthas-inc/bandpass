@@ -40,14 +40,21 @@ def first_fans(fans, day: str, n: int) -> set:
     return set(sorted(fans, key=lambda f: hashlib.md5(f"cases:{day}:{f}".encode()).hexdigest())[:n])
 
 
-def table(C: pd.DataFrame, T: int, fans: list, first: pd.Series, extra: dict | None = None) -> pd.DataFrame:
+def table(C: pd.DataFrame, T: int, fans: list, first: pd.Series, extra: dict | None = None, wide: int = 0) -> pd.DataFrame:
     """The night's candidates and features for `fans` as of T, with the label. `C`: the round's purchases (bench.purchases);
     `first`: album -> its first sale. Nothing dated T or later reaches a feature: recs.Graph and its histories cut at T.
-    `extra`: {fan: album ids} from an outside source (R1: the candidate model's lists), joined to the night's candidates."""
+    `extra`: {fan: album ids} from an outside source (R1: the candidate model's lists), joined to the night's candidates.
+    `wide`: the walk and EASE list this many albums each instead of the night's 300 (R6: a table wide enough to cut any
+    ratio of sources from, with `take`); the night's own constants are put back before this returns."""
     import recs
     assert recs.HORIZON == HORIZON
     A = pd.DataFrame({"ent_type": "a", "ent_id": first.index.to_numpy(), "first_purchase": first.to_numpy()})
-    F = recs.cases(recs.Graph(C, T), C.assign(ent=C.album), list(fans), A, extra=extra)   # `ent` is the scenes' item, unused without them
+    night = recs.N_WALK, recs.N_EASE
+    try:
+        if wide: recs.N_WALK = recs.N_EASE = wide
+        F = recs.cases(recs.Graph(C, T), C.assign(ent=C.album), list(fans), A, extra=extra)   # `ent` is the scenes' item, unused without them
+    finally:
+        recs.N_WALK, recs.N_EASE = night
     F["y"], _ = recs.labels(F, C, T)
     return F
 
@@ -61,7 +68,7 @@ def extras(L: pd.DataFrame, thin: bool) -> dict:
     return {int(f): x.album.to_numpy() for f, x in keep.groupby("fan")}
 
 
-def with_cg(F: pd.DataFrame, L: pd.DataFrame) -> pd.DataFrame:
+def with_cg(F: pd.DataFrame, L: pd.DataFrame, keep_tops: bool = False) -> pd.DataFrame:
     """A table with the candidate model on it (`run.lists`): `cg` its score for the row, `cg_rank` the row's place among
     the fan's candidates by that score (1 is best, as the night ranks the walk), `src_cg` and `src_thin` whether the
     model's own top list or its thin list named the album. Every row must have a score: the model scores any album
@@ -70,7 +77,21 @@ def with_cg(F: pd.DataFrame, L: pd.DataFrame) -> pd.DataFrame:
     assert out.cg.notna().all(), f"{int(out.cg.isna().sum())} candidates have no score from the candidate model"
     out["cg_rank"] = out.groupby("fan").cg.rank(ascending=False).astype(np.float32)
     out["src_cg"], out["src_thin"] = (out.cg_top > 0).astype(np.int8), (out.thin_top > 0).astype(np.int8)
-    return out.drop(columns=["cg_top", "thin_top"])
+    return out if keep_tops else out.drop(columns=["cg_top", "thin_top"])   # kept for `take`: an album's place in the model's two lists
+
+
+def take(F: pd.DataFrame, walk: int = 300, ease: int = 300, cg: int = 300, thin: int = 300) -> pd.DataFrame:
+    """A wide table cut to so many albums a source (R6): a row stays if some source still lists it (the walk's and EASE's
+    first `walk` and `ease` by their own rank among the candidates, the model's first `cg`, its thin list's first
+    `thin`, or the new releases, which are never cut), and the listed-by flags say what is true after the cut. The
+    night's rank features were computed on the wide table and are not recomputed."""
+    w = (F.src_walk.to_numpy() > 0) & (F.rp3_rank.to_numpy() <= walk)
+    e = (F.src_ease.to_numpy() > 0) & (F.ease_rank.to_numpy() <= ease)
+    c = (F.cg_top.to_numpy() > 0) & (F.cg_top.to_numpy() <= cg)
+    t = (F.thin_top.to_numpy() > 0) & (F.thin_top.to_numpy() <= thin)
+    keep = w | e | c | t | (F.src_new.to_numpy() > 0)
+    out = F.assign(src_walk=w.astype(np.int8), src_ease=e.astype(np.int8), src_cg=c.astype(np.int8), src_thin=t.astype(np.int8))
+    return out[keep].reset_index(drop=True)
 
 
 def drop_thin_only(F: pd.DataFrame) -> pd.DataFrame:
@@ -135,10 +156,15 @@ def fit(tables: list, feats: list | None = None, seed: int = 0, grade: list | No
     """The night's ranker on training tables: one group a (cutoff, fan). `params` override PARAMS. `grade`: the kinds of
     purchase that count `gain` times a plain one in LambdaRank's gain (`graded`); none, and the label is the night's."""
     import lightgbm as lgb, recs
-    t = pd.concat(tables, ignore_index=True).sort_values(["T", "fan"], kind="stable")
+    feats = feats or recs.FEATURES
+    cols = list(dict.fromkeys([*feats, "T", "fan", "y", "own_band", "pop"]))   # the features, the groups, the label and what grades it
+    t = pd.concat([x[cols] for x in tables], ignore_index=True)
+    dT, df = np.diff(t["T"].to_numpy()), np.diff(t.fan.to_numpy())
+    if ((dT < 0) | ((dT == 0) & (df < 0))).any():             # tables come cutoff by cutoff and fan by fan already; sorting a wide one copies it
+        t = t.sort_values(["T", "fan"], kind="stable")
     grp = t.groupby(["T", "fan"], sort=False).size().to_numpy()
     m = lgb.LGBMRanker(**{**PARAMS, **({"label_gain": [0, 1, gain]} if grade else {}), **params}, random_state=seed)
-    m.fit(t[feats or recs.FEATURES], graded(t, grade) if grade else t.y, group=grp)
+    m.fit(t[feats], graded(t, grade) if grade else t.y, group=grp)
     return m
 
 

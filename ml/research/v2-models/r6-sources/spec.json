@@ -1,0 +1,22 @@
+{
+  "name": "r6",
+  "release": "v14",
+  "cutoffs": ["2026-08-15", "2026-09-15", "2026-10-15"],
+  "seeds": [0],
+  "reference": "r6/all300",
+  "lists": "r1cg/final@k600",
+  "base": {"table": "wide@k600", "add_features": ["cg", "cg_rank", "src_cg", "src_thin"], "grade": ["niche"]},
+  "arms": {
+    "all300": {"take": {"walk": 300, "ease": 300, "cg": 300, "thin": 300}},
+    "all150": {"take": {"walk": 150, "ease": 150, "cg": 150, "thin": 150}},
+    "all600": {"take": {"walk": 600, "ease": 600, "cg": 600, "thin": 600}},
+    "cg600": {"take": {"walk": 300, "ease": 300, "cg": 600, "thin": 300}},
+    "cg150": {"take": {"walk": 300, "ease": 300, "cg": 150, "thin": 300}},
+    "walk600": {"take": {"walk": 600, "ease": 300, "cg": 300, "thin": 300}},
+    "walk150": {"take": {"walk": 150, "ease": 300, "cg": 300, "thin": 300}},
+    "ease0": {"take": {"walk": 300, "ease": 0, "cg": 300, "thin": 300}},
+    "ease600": {"take": {"walk": 300, "ease": 600, "cg": 300, "thin": 300}},
+    "thin0": {"take": {"walk": 300, "ease": 300, "cg": 300, "thin": 0}},
+    "thin600": {"take": {"walk": 300, "ease": 300, "cg": 300, "thin": 600}}
+  }
+}

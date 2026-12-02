@@ -12,6 +12,12 @@ it at any time. Each line: what, why now, rough cost. Done lines move to `LOG.md
 
 ## Decided (2026-11-27)
 
+- **D23** The ranker's last steps before the night (the person, 2026-12-02): "modal limit is raised. I think do HP
+  tuning on 12,000 and let's ship the best of that. also if you haven't, I think more tuning in terms of input
+  length and ratio between sources can be beneficial." So: the sources' counts and the input's length (R6), then
+  the settings tuned at 12,000 training fans on the shape R6 chooses (R5b), then the ship plan is put to the
+  person: what changes in the night, what it costs a night and a week, and the routine's gate (the held-back half
+  of the validation fans, the test window, an independent reader of the entry and the code).
 - **D22** The ranker leans to little-bought albums and not to new bands (the person, 2026-12-02: "Niche only"): a
   purchase of an album with under 50 buyers counts twice in the ranker's label (R3: +0.59 on that row at 100,
   -0.44 on albums with 50+ buyers, the total unchanged). Counting new-band purchases twice was not taken: +0.41
