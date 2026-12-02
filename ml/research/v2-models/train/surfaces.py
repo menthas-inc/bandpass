@@ -196,5 +196,6 @@ def taste_check(C: pd.DataFrame, person: int, T: int, cat: D.Catalog, cfg: dict,
         res["kinds"][kind] = {"lists": int(len(K)), "fans": int(K.fan.nunique()), "median_size": float(K["size"].median()), "bought_a_list": round(float(K.bought.mean()), 2),
                               "auc": {s: round(float(K[s].mean()), 4) for s in sorters},
                               "minus_pop": {s: boot((K[s] - K["pop"]).to_numpy()) for s in sorters if s != "pop"},
-                              "minus_walk": {s: boot((K[s] - K["walk"]).to_numpy()) for s in sorters if s != "walk"}}
+                              "minus_walk": {s: boot((K[s] - K["walk"]).to_numpy()) for s in sorters if s != "walk"},
+                              "minus_order": {s: boot((K[s] - K["order"]).to_numpy()) for s in sorters if s != "order"}}
     return res

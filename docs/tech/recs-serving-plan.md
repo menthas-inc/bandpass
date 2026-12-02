@@ -100,14 +100,17 @@ Like this and the taste sort are then arithmetic on those two at request time. T
 - An independent reader of the entry and the code, without the conclusion.
 - The person decides.
 
-## Decisions this plan needs from the person
+## Decided (the person, 2026-12-02)
 
-1. Fixed monthly cutoffs for training (recommended), and the gate as proposed.
-2. Ship 024 on the held-back half alone, or wait for the test window (D7).
-3. `/taste` by ids to the server (recommended: simple, within BP-3), or the vectors on the device (nothing leaves,
-   but 70 MB and more to download and keep).
-4. For you asking for a newer list by itself at page load, or staying as 023 wrote it.
-5. Like this's engine, after S1.
+1. **Training:** fixed monthly cutoffs, and the new gate: a newly trained ranker replaces the served one only if it
+   beats it at recall@100 with the niche guard holding ("Fixed monthly, new gate").
+2. **The ship gate for 024:** the held-back half of the validation fans and an independent read of the code; the
+   test window is opened later, on what is live ("Held-back half only").
+3. **Sort by your taste:** album ids to the server, scores back ("Ids to the server").
+4. **For you:** the kept list stays until asked, and the tab checks quietly and says when a newer one is ready,
+   beside Refresh list ("Say a newer one is ready"). A tweak to 023.
+
+Still open: Like this's engine, after S1.
 
 ## What it costs to run (projected from the round's rates, not measured in the night)
 

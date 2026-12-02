@@ -12,6 +12,11 @@ it at any time. Each line: what, why now, rough cost. Done lines move to `LOG.md
 
 ## Decided (2026-11-27)
 
+- **D25** The serving plan's four choices (the person, 2026-12-02; `docs/tech/recs-serving-plan.md`): training on
+  fixed monthly cutoffs with the new ranker gated against the served one ("Fixed monthly, new gate"); the new
+  night ships on the held-back half of the validation fans and an independent read, the test window later
+  ("Held-back half only"); the taste sort sends album ids to the server ("Ids to the server"); For you says when
+  a newer list is ready instead of fetching by itself ("Say a newer one is ready").
 - **D24** How the new models are served (the person, 2026-12-02). Three surfaces: the recs feed (For you), Like this,
   and sort by "your taste". The feed stays 200 a fan a night ("let's keep the size as 200 for now to avoid
   changes"). Like this works on tracks and albums and "generates a feed in real time from the item"; its history
