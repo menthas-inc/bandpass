@@ -429,6 +429,24 @@ Recall@300 forward by epoch, seed 0, mean of three cutoffs:
   on 50+; three seeds say +0.29 for -0.08, the total level (+0.02). One seed gets the direction of a buyer row
   right and its size wrong by a third: a row's seed sd is about 0.1, larger than the total's.
 
+## E6d, the finals (two and four layers at 40 epochs, three seeds; four layers' last run stopped)
+
+- **The second half of training goes to the albums with few buyers.** From 20 to 40 epochs the popular row does not
+  move (21.20 to 21.23) and the 5-to-49 row gains a full point (7.60 to 8.65). An album with ten buyers is a
+  positive ten times an epoch; it needs the epochs. The learning rate's cosine also spends longer at small steps.
+- **Fit and transfer part ways after epoch 20, without harm.** The hidden training album is first 33 to 37% of the
+  time at 40 epochs against 23 to 26% at 20 (loss 4.9 against 5.85), for +0.22 on validation. Most of the extra
+  fit is memory, some is the tail. The best checkpoint is 0.15 to 0.19 above the last step: the end of the
+  schedule is slightly past the peak, so 60 epochs is not the obvious next step.
+- **Depth past two moves recall, it does not add it.** Four layers fit training less than two (loss 5.2 against
+  4.9) and score the same at the best checkpoint; they find more new-band targets (+0.22) and fewer own-band ones
+  (-0.26) and singles (-0.31). More mixing between purchases leans the fan vector away from the literal "this
+  band again". If the ranker wants a source that leans to new bands, four layers is that source; as one list it
+  is a tie.
+- **A card is not the board.** The card's `last` is the last step; the board scores the best checkpoint. A peek at
+  cards read four layers +0.13 ahead; the board said +0.06 [-0.17, +0.29]. Read `best` on a card, or run the
+  board on what is finished.
+
 ## The ceiling (which of next month's purchases any list could hold; no training)
 
 - **Recall here has three ceilings, not one.** Of a fan's next 30 days of purchases, by weight: 71% are albums

@@ -1,0 +1,11 @@
+{
+  "name": "e5e",
+  "release": "v14",
+  "cutoffs": ["2026-08-15", "2026-09-15", "2026-10-15"],
+  "seeds": [0],
+  "reference": "e2a3/corr25",
+  "base": {"pool": "thin"},
+  "arms": {
+    "thin-final": {"weights_of": "e6d/l2"}
+  }
+}

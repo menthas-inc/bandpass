@@ -2,6 +2,14 @@
 
 Newest first. The entry format and the rules are in `../README.md`.
 
+## 2026-12-01 · e5e-final · the final's weights on the thin-only list (D16)
+Bar: D16 asks for it: the final (`e6d/l2`, two layers at 40 epochs) scored with the pool the albums with no id
+only, 300 places, seed 0 at three cutoffs (`e5e-thin-list/spec-final.json`, arm `thin-final`), beside `thin-ref`
+(the 20-epoch reference's weights: 6.41% of thin targets at 300, 3.80 at 100, +0.34 on today's sources). No rule:
+D16 stands either way; this is the number the ranker work starts from. Expected: 6.5 to 8%. 40 epochs gave albums
+with 5 to 49 buyers a full point (W17), and a thin album is scored from its band, label and genre vectors, which
+those albums train. Seconds of a T4, cents.
+
 ## 2026-12-01 · e4-history · how much of a fan's history the fan vector sees
 Bar: the person, asking what the final still lacks: "Yes, run it". The plan's E4 was never run; it is an input
 question and the harness has both switches. Today a fan's vector is built from up to 256 purchases: in training
@@ -36,6 +44,14 @@ layers at 256 purchases and a batch of 1,024 fit a T4's memory (read in the firs
 layers' rate that suits two layers suits eight. Three runs of about 175 minutes each (projected from 72 and 106
 minutes at two and four layers), about $9 at the finals' rate; December stands at $48.62 metered, $17.27 billed,
 of the $100 limit, with six finals runs still to finish (about $6).
+Ran: 7a30304 · `uvx modal run --detach A::experiment --spec e6e-depth8/spec.json` · T4, three runs.
+Result: **none: stopped at the person's word after about 50 minutes of 175** ("cancel the remaining jobs from 2, 4,
+8"; before it: "8 layers takes too much time compared to it's gains"). What was seen: eight layers fit a T4 at a
+batch of 1,024 and 256 purchases; validation at a quarter of the schedule 10.57 at the 2026-08-15 cutoff, about 42
+steps a minute against 70 at four layers and 107 at two.
+Reading: not a result. With four layers tied with two (E6d), eight had nothing to confirm.
+Next: none. Depth stops at two.
+Findings: none.
 
 ## 2026-12-01 · e5e-thin-list · a list of thin albums alone, from weights already trained
 Bar: thin albums (1 to 4 buyers) are 6.7% of recall's weight, 5.5% by bands the fan does not hold, found by no
@@ -90,6 +106,38 @@ epochs +0.0 to +0.2 (the reference's validation is flat from two thirds of its s
 +0.4 over two, most of it on new-band targets, the niche row level. Not in it: the layers' rate on four layers
 (E6c tied at two; a third arm would be nine more runs). 18 runs, about 80 minutes (`l2`) and 110 (`l4`) each by
 earlier runs' minutes, about $26; December stands at $27.35 metered of the $100 limit.
+Ran: ff3a1b2 · `uvx modal run --detach A::experiment` on `spec-l2.json` and `spec-l4.json`, then `A::experiment_board`
+on each · T4. `l2`: nine runs of 74 minutes (one preempted and rerun). `l4`: eight runs of 108 minutes; **the ninth
+(2026-10-15, seed 2) was stopped at the person's word** ("I'm going to call it on 4 layers. cancel the remaining
+jobs from 2, 4, 8"), so `l4` has two whole seeds. About $27 for the 17 runs; December at $57.10 metered, $25.75
+billed, with the history screen still running.
+Result (`e6d-final/summary-e6d-l4-vs-l2.json`, `summary-e6d-vs20.json`; three cutoffs, fans paired, each run's
+best checkpoint):
+| | Recall@300 | Adds@300 | New band | Own band | 5 to 49 buyers | 50+ buyers | Minutes a run |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Reference (two layers, 20 epochs, three seeds) | 11.60 | +2.83 | 9.59 | 17.64 | 7.60 | 21.20 | 39 |
+| `l2` (two layers, 40 epochs, three seeds) | 11.82 (sd 0.12) | +3.10 | 9.97 | 17.71 | 8.65 | 21.23 | 74 |
+| `l4` (four layers, 40 epochs, seeds 0 and 1) | 11.88 | +3.12 | 10.18 | 17.44 | 8.64 | 21.49 | 108 |
+
+`l2` minus the reference: recall@300 +0.22 [+0.04, +0.41], adds@300 +0.27 [+0.12, +0.42], new band +0.37
+[+0.16, +0.58], own band +0.06 [-0.27, +0.36]; the niche row 8.99, 8.32, 8.65 by seed against 7.71, 7.42, 7.66.
+`l4` minus `l2` (two seeds against three): recall@300 **+0.06 [-0.17, +0.29]**, recall@100 +0.15 [-0.03, +0.33],
+new band +0.22 [-0.03, +0.45] (at 100: +0.27 [+0.07, +0.45]), own band -0.26 [-0.67, +0.13], singles -0.31
+[-0.68, +0.05], adds@300 on singles -0.38 [-0.71, -0.07]; the niche row -0.02 on the same two seeds.
+Reading: **two layers at 40 epochs is the final (the person, on the scored numbers: "Two layers").** Four layers
+does not clear the bar: its interval over two holds zero, at 45% more minutes. Expected +0.2 to +0.4 and got +0.06:
+wrong. What four layers does is move recall from own-band targets and singles to new bands, not add any; E6b's
++0.25 at 20 epochs was one seed with an interval that held zero too. 40 epochs is worth +0.22 (expected +0.0 to
++0.2) and, not expected at all, **+1.05 on albums with 5 to 49 buyers** at every seed, with the popular row flat:
+the second half of training is spent on the albums that get few updates an epoch. Training fit says the same
+from the other side: the hidden album is ranked first 33 to 37% of the time against 23 to 26% at 20 epochs.
+A mistake of mine on the way: asked whether two and four could be called early, I read the runs' cards (+0.13 for
+four layers, 7 of 8 runs) as the bar's comparison. The cards hold the last step; the board scores each run's best
+checkpoint, where two layers gains 0.19 and four 0.15. The person called four layers on my figure, the board said
+a tie, and they took two.
+Next: the final's weights on the thin-only list (D16). Which of 20 and 40 epochs the night trains is the person's:
+40 doubles the minutes (74 against 39) for +0.22 and the niche row.
+Findings: W17 (new); W14's depth line.
 
 ## 2026-12-01 · e5d-apart · the weights trained with thin albums, listed from albums with an id only
 Bar: `e2b/u16384` (recall@300 11.58 at three seeds, the niche row 7.31, 50+ buyers 21.28). `e5c`'s two arms lost
