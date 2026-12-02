@@ -1,0 +1,25 @@
+{
+  "name": "r1cg7",
+  "release": "v14",
+  "cutoffs": [
+    "2026-10-08"
+  ],
+  "seeds": [
+    0
+  ],
+  "base": {
+    "epochs": 40,
+    "warmup": 300,
+    "lr": 0.01,
+    "patience": 100000,
+    "correction": 0.25,
+    "depth": 2,
+    "heads": 4,
+    "uniform": 16384,
+    "list_from": "last",
+    "avg_tail": 0.5
+  },
+  "arms": {
+    "final": {}
+  }
+}

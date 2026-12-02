@@ -2,6 +2,23 @@
 
 Newest first. The entry format and the rules are in `../README.md`.
 
+## 2026-12-02 · s3-stale-source · a week-old candidate model as the ranker's source
+Bar: the serving plan's one thing to measure before the new night ships (`docs/tech/recs-serving-plan.md`). The
+ranker is trained on lists from a candidate model trained exactly as of each cutoff; in the night the model is
+trained once a week, so it is up to seven days old when it lists: it has never seen the fans' newest purchases as
+training data, and an album first sold since has no place in it at all. One cutoff, the newest (2026-10-15): the
+final's configuration trained as of 2026-10-08 (`s3-stale-source/spec-cg.json`, `r1cg7`), listing for the
+benchmark's validation fans at 2026-10-15 from their purchases up to then, over the albums it knew a week before.
+The ranker is the reference configuration's own fit, unchanged; only the validation table's candidates and the
+two features from the model change. Read: recall@100 and @300 of the ranker with the week-old source minus the
+same ranker with the exact one, fans paired, one cutoff; the niche row; and the candidates either holds. Rule:
+**a loss at recall@100 with an interval wholly below -0.2 means the night retrains the model more often than
+weekly, or the ranker is trained on week-old lists so that it meets at training what it meets at serving;
+anything smaller ships weekly as planned.** Expected: -0.05 to -0.15 at 100: a fan's vector comes from their
+purchases, which are current either way; what goes stale is seven days of other fans' purchases in the album
+vectors and the albums of that week, which are the new-release source's and the feed's (D14). One GPU run of
+about 70 minutes ($1.20), a cutoff file and one table, CPU; about $2.
+
 ## 2026-12-02 · s1b-like-then-taste · today's walk for what is like the seed, the model for what of it is for this fan
 Bar: the person, on S1's result: "why not use today's walk, longer list, then sort by the model? isn't that the best
 outcome?". S1 tried the model as the judge of what is like a seed and it is half the walk. It did not try the
