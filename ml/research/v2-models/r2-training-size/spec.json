@@ -1,0 +1,13 @@
+{
+  "name": "r2",
+  "release": "v14",
+  "cutoffs": ["2026-08-15", "2026-09-15", "2026-10-15"],
+  "seeds": [0],
+  "reference": "r0/today",
+  "base": {},
+  "arms": {
+    "f6000": {"fans": 6000, "table_fans": 12000},
+    "f12000": {"fans": 12000, "table_fans": 12000},
+    "c8": {"n_cutoffs": 8}
+  }
+}

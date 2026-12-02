@@ -387,25 +387,25 @@ def rank_tests() -> str:
 
 
 @app.function(image=rank_image, volumes={VOL: vol}, cpu=8, memory=(32_768, 98_304), timeout=4 * 3600, max_containers=10)
-def rank_table(rel: str, day: str, kind: str) -> dict:
-    """One table kept on the Volume, bench/<rel>/rank/<day>-<kind>.parquet; a kept one is not built again. `val`: the
+def rank_table(rel: str, day: str, kind: str, n: int = RANK_FANS) -> dict:
+    """One table kept on the Volume, bench/<rel>/rank/<day>-<kind>.parquet (`-n<fans>` when it is not the night's 3,000); a kept one is not built again. `val`: the
     benchmark's validation fans at a benchmark cutoff (bench.pick, as `baselines`). `train`: the night's sample of
     training-bucket fans (recs.sample_fans, by hash) and the person, who trains and is never scored."""
     paths()
     import time
     import bench as B, recs, rank as R
-    to = f"{VOL}/bench/{rel}/rank/{day}-{kind}.parquet"
+    to = f"{VOL}/bench/{rel}/rank/{day}-{kind}{'' if n == RANK_FANS else f'-n{n}'}.parquet"
     vol.reload()
     if os.path.exists(to):
-        return {"day": day, "kind": kind, "kept": True}
+        return {"day": day, "kind": kind, "n": n, "kept": True}
     t0 = time.time()
     C, person, first, seen = release(rel)
     T = R.day_ms(day)
-    fans = B.pick(C, T, seen, RANK_FANS, person=person) if kind == "val" else sorted(set(recs.sample_fans(C, T, person, ("train",), RANK_FANS, day, seen)) | {person})
+    fans = B.pick(C, T, seen, RANK_FANS, person=person) if kind == "val" else sorted(set(recs.sample_fans(C, T, person, ("train",), n, day, seen)) | {person})
     F = R.table(C, T, fans, first)
     os.makedirs(os.path.dirname(to), exist_ok=True)
     F.to_parquet(to + ".part"); os.replace(to + ".part", to); vol.commit()
-    return {"day": day, "kind": kind, "fans": int(F.fan.nunique()), "asked": len(fans), "rows": len(F), "positives": int(F.y.sum()),
+    return {"day": day, "kind": kind, "n": n, "fans": int(F.fan.nunique()), "asked": len(fans), "rows": len(F), "positives": int(F.y.sum()),
             "per_fan": round(len(F) / max(F.fan.nunique(), 1), 1), "minutes": round((time.time() - t0) / 60, 1)}
 
 
@@ -413,7 +413,8 @@ def rank_table(rel: str, day: str, kind: str) -> dict:
 def rank_fit(job: dict) -> dict:
     """One arm and seed: at each benchmark cutoff the fit on its training tables, then the ranker's top 300 a validation
     fan; the benchmark's row over the cutoffs. Beside it, from the same validation tables: the candidates as a set and
-    BLEND's order of them (R0's two checks). The lists are kept under runs/<name>/ for paired comparisons later."""
+    BLEND's order of them (R0's two checks). The lists are kept under runs/<name>/ for paired comparisons later.
+    A config may say `n_cutoffs` (training cutoffs a fit, 5), and `fans` a cutoff out of a table built for `table_fans` (R2)."""
     paths()
     import pickle, time
     import numpy as np, pandas as pd
@@ -425,10 +426,15 @@ def rank_fit(job: dict) -> dict:
     C, person, first, seen = release(rel)
     root = f"{VOL}/bench/{rel}/rank"
     lists, blend, cand, gain, rows_n = [], [], [], np.zeros(len(feats)), []
-    for day, train_days in R.grid(job["cutoffs"]).items():
+    fans_n, built = cfg.get("fans", RANK_FANS), cfg.get("table_fans", RANK_FANS)
+
+    def train_table(d):
+        t = pd.read_parquet(f"{root}/{d}-train{'' if built == RANK_FANS else f'-n{built}'}.parquet")
+        return t if fans_n >= built else t[t.fan.isin(R.first_fans(set(t.fan.unique()) - {person}, d, fans_n) | {person})]
+    for day, train_days in R.grid(job["cutoffs"], cfg.get("n_cutoffs", R.N_CUTOFFS)).items():
         T = R.day_ms(day)
         cs = B.cases(C, T, B.pick(C, T, seen, RANK_FANS, person=person), first)
-        tr = [pd.read_parquet(f"{root}/{d}-train.parquet") for d in train_days]
+        tr = [train_table(d) for d in train_days]
         va = pd.read_parquet(f"{root}/{day}-val.parquet")
         m = R.fit(tr, feats, job["seed"], **cfg.get("params", {}))
         lists.append((cs, R.ranked(va, m.predict(va[feats]))))
@@ -445,6 +451,27 @@ def rank_fit(job: dict) -> dict:
             "train_rows": rows_n, "minutes": round((time.time() - t0) / 60, 1)}
 
 
+@app.function(image=rank_image, volumes={VOL: vol}, cpu=4, memory=(16_384, 65_536), timeout=3600)
+def rank_versus(rel: str, cutoffs: list, name: str, arms: list, reference: str) -> dict:
+    """Each arm's kept lists minus the reference's ("experiment/arm"): seeds averaged, fans paired, at 100 and at 300, by stratum."""
+    paths()
+    import glob, pickle
+    import bench as B, rank as R
+    vol.reload()
+    C, person, first, seen = release(rel)
+    cs = {d: B.cases(C, R.day_ms(d), B.pick(C, R.day_ms(d), seen, RANK_FANS, person=person), first) for d in cutoffs}
+    def seeds(exp, arm):
+        return [[(cs[d], r[d]) for d in cutoffs] for r in (pickle.load(open(f, "rb")) for f in sorted(glob.glob(f"{VOL}/runs/{exp}/{arm}-s*.pkl")))]
+    ref = seeds(*reference.split("/"))
+    assert ref, f"no kept lists for {reference}"
+    out = {}
+    for arm in arms:
+        mine = seeds(name, arm)
+        out[arm] = {"reference": reference, "seeds": [len(mine), len(ref)],
+                    **{f"recall@{k}": {st: B.versus(mine, ref, k=k, stratum=st) for st in ("all", "new_band", "own_band", "buyers_1_4", "buyers_5_49", "buyers_50+", "single")} for k in (100, 300)}}
+    return out
+
+
 @app.function(image=rank_image, volumes={VOL: vol}, timeout=6 * 3600)
 def rank_experiment(s: dict, rev: str) -> dict:
     """A ranker spec end to end, left running: the tables it lacks (in parallel), every arm and seed, the spread over
@@ -456,7 +483,9 @@ def rank_experiment(s: dict, rev: str) -> dict:
     out = f"{VOL}/runs/{s['name']}"; os.makedirs(out, exist_ok=True)
     try:
         g = R.grid(s["cutoffs"])
-        want = [(s["release"], d, "val") for d in s["cutoffs"]] + [(s["release"], d, "train") for d in sorted({d for days in g.values() for d in days})]
+        cfgs = [{**s.get("base", {}), **over} for over in s["arms"].values()]
+        want = sorted({(s["release"], d, "val", RANK_FANS) for d in s["cutoffs"]} | {(s["release"], d, "train", c.get("table_fans", RANK_FANS))
+                       for c in cfgs for days in R.grid(s["cutoffs"], c.get("n_cutoffs", R.N_CUTOFFS)).values() for d in days})
         tables = list(rank_table.starmap(want))
         jobs = [{"name": s["name"], "arm": arm, "release": s["release"], "cutoffs": s["cutoffs"], "seed": seed, "commit": rev, "config": {**s.get("base", {}), **over}}
                 for arm, over in s["arms"].items() for seed in s["seeds"]]
@@ -469,7 +498,9 @@ def rank_experiment(s: dict, rev: str) -> dict:
                 spread.setdefault(arm, {})[f"{stratum} {k}"] = {"mean": round(float(v.mean()), 3), "sd": round(float(v.std(ddof=1)), 3) if len(v) > 1 else None, "seeds": len(v)}
         res = {"name": s["name"], "commit": rev, "grid": g, "tables": tables, "rows": [f["row"] for f in fits], "spread": spread,
                "checks": {"candidates recall@any": fits[0]["candidates"], "blend": fits[0]["blend"]},
-               "gain": fits[0]["gain"], "train_rows": fits[0]["train_rows"], "fit_minutes": [f["minutes"] for f in fits]}
+               "gain": fits[0]["gain"], "train_rows": {j["arm"]: f["train_rows"] for f, j in zip(fits, jobs)}, "fit_minutes": [f["minutes"] for f in fits]}
+        if s.get("reference"):
+            res["versus"] = rank_versus.remote(s["release"], s["cutoffs"], s["name"], list(s["arms"]), s["reference"])
         with open(f"{out}/summary.json", "w") as f: json.dump(res, f)
         vol.commit()
         return res
@@ -660,4 +691,4 @@ def ranker_board(spec: str):
     s = json.load(open(spec))
     out = json.loads(b"".join(vol.read_file(f"runs/{s['name']}/summary.json")))
     (Path(spec).resolve().parent / f"summary-{s['name']}.json").write_text(json.dumps(out, indent=1))
-    board(out["rows"]); print(json.dumps({k: out[k] for k in ("spread", "checks", "gain", "train_rows", "tables", "fit_minutes")}, indent=1))
+    board(out["rows"]); print(json.dumps({k: out.get(k) for k in ("spread", "versus", "checks", "gain", "train_rows", "tables", "fit_minutes")}, indent=1))

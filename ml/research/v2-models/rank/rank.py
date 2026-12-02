@@ -23,13 +23,20 @@ def day_of(T: int) -> str:
     return str(pd.Timestamp(T, unit="ms").date())
 
 
-def grid(cutoffs: list) -> dict:
-    """{benchmark cutoff: its N_CUTOFFS training cutoffs, oldest first}. One grid for all of them, STEP days apart and
+def grid(cutoffs: list, n: int = N_CUTOFFS) -> dict:
+    """{benchmark cutoff: its `n` training cutoffs, oldest first}. One grid for all of them, STEP days apart and
     anchored GAP days before the newest benchmark cutoff, so cutoffs share tables (and, later, candidate models). A
     cutoff trains on the newest grid days whose labels end SLACK days before it: nothing it is scored on is a label."""
     anchor = max(day_ms(d) for d in cutoffs) - GAP * DAY
     days = [anchor - k * STEP * DAY for k in range(60)]
-    return {d: [day_of(T) for T in [T for T in days if T + (HORIZON + SLACK) * DAY <= day_ms(d)][:N_CUTOFFS]][::-1] for d in cutoffs}
+    return {d: [day_of(T) for T in [T for T in days if T + (HORIZON + SLACK) * DAY <= day_ms(d)][:n]][::-1] for d in cutoffs}
+
+
+def first_fans(fans, day: str, n: int) -> set:
+    """The first `n` of a cutoff's training fans in the order the night samples them (recs.sample_fans with the day as its
+    seed): a table built for many fans holds every smaller sample, so one table serves every size."""
+    import hashlib
+    return set(sorted(fans, key=lambda f: hashlib.md5(f"cases:{day}:{f}".encode()).hexdigest())[:n])
 
 
 def table(C: pd.DataFrame, T: int, fans: list, first: pd.Series) -> pd.DataFrame:

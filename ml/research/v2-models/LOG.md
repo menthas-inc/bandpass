@@ -2,6 +2,21 @@
 
 Newest first. The entry format and the rules are in `../README.md`.
 
+## 2026-12-01 · r2-training-size · does the ranker want more training fans, or more cutoffs
+Bar: run beside R1 while its candidate models train (the person, 2026-12-01: "while the CG models run can we do
+things for the ranker next steps in parallel?"). Today's ranker trains on 3,000 fans at each of five cutoffs:
+11.5 M rows but only about 15,700 purchases to learn from. On today's candidates and features, nothing else
+changed (`r2-training-size/spec.json`; one seed, since R0's seeds differ by 0.04; against `r0/today`, fans paired):
+`f6000` and `f12000` (more fans a cutoff, the night's own sample order, so each holds the smaller one), `c8` (eight
+cutoffs instead of five, reaching back to February, January and December). Rule: **a size becomes the ranker's
+default if its recall@100 minus today's has an interval above zero and the niche row holds (D20); of two that
+pass, the smaller unless the larger adds 0.3 more.** More cutoffs also cost a candidate model each, once the
+model is a source. Whatever wins is fitted once more on R1's candidates before it is believed: the candidates
+change what there is to learn. Expected: `f6000` +0.1 to +0.3 at 100, `f12000` +0.2 to +0.6, most of it where
+labels are rarest (new-band targets); `c8` -0.1 to +0.2 (older months, a different catalogue). Not in it: both
+together; sampling the negatives. CPU: seven tables of 12,000 fans (about 32 minutes each, in parallel), three
+older tables, three fits; about $3 projected.
+
 ## 2026-12-01 · r1-cg-into-ranker · does the candidate model make the ranker's list better
 Bar: the round's own question (the plan's E9), the ranker's second step. Today's ranker (R0, three seeds): recall@100
 10.32, recall@300 13.93 of the 15.30 its candidates hold, new-band 7.82, albums with 5 to 49 buyers 12.80. Built:

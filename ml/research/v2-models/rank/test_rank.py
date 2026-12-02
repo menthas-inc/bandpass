@@ -34,6 +34,17 @@ def test_grid_is_shared_and_its_labels_end_before_the_cutoff():
     assert len({d for days in g.values() for d in days}) == 7
 
 
+def test_more_cutoffs_and_fewer_fans_come_from_the_same_grid_and_sample():
+    g = R.grid(["2026-08-15", "2026-10-15"], n=8)
+    assert g["2026-10-15"][-5:] == R.grid(["2026-10-15"])["2026-10-15"] and g["2026-10-15"][0] == "2026-02-02" and len(g["2026-08-15"]) == 8
+    C = world(fans=400, each=12)
+    C["t"] = np.where(np.arange(len(C)) % 7 == 0, T + 3 * D, T - 5 * D)                 # every fan has purchases before T, most one after
+    many = recs.sample_fans(C, T, 0, ("train",), 10_000, "2026-06-01")
+    few = recs.sample_fans(C, T, 0, ("train",), 20, "2026-06-01")
+    assert len(many) > 60 and len(few) == 20 and R.first_fans(many, "2026-06-01", 20) == set(few)   # the night's own smaller sample
+    assert R.first_fans(many, "2026-07-01", 20) != set(few)                             # the order is the cutoff's own
+
+
 def test_table_reads_nothing_from_T_on_but_the_label():
     quiet()
     C = world(); first = C.groupby("album").t.min(); fans = [1, 2, 3, 4, 5]
