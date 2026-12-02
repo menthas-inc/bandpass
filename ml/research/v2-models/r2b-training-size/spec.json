@@ -1,0 +1,12 @@
+{
+  "name": "r2b",
+  "release": "v14",
+  "cutoffs": ["2026-08-15", "2026-09-15", "2026-10-15"],
+  "seeds": [0],
+  "reference": "r3/niche2",
+  "lists": "r1cg/final",
+  "base": {"table": "cgthin", "add_features": ["cg", "cg_rank", "src_cg", "src_thin"], "grade": ["niche"]},
+  "arms": {
+    "f12000": {"fans": 12000, "table_fans": 12000}
+  }
+}

@@ -477,18 +477,19 @@ def rank_table(rel: str, day: str, kind: str, n: int = RANK_FANS, variant: str =
         fans = B.pick(C, T, seen, RANK_FANS, person=person) if kind == "val" else sorted(set(recs.sample_fans(C, T, person, ("train",), n, day, seen)) | {person})
         return R.table(C, T, fans, first, extra=extra)
     what, _, tag = variant.partition("@")                     # "cgthin@avg": the same table from another source's lists, under its own name
+    lk = kind if n == RANK_FANS else f"{kind}-n{n}"
     thin = f"cgthin@{tag}" if tag else "cgthin"
     if what == "feat":
-        F = R.with_cg(pd.read_parquet(f"{stem}.parquet"), pd.read_parquet(lists_path(rel, lists, day, kind)))
+        F = R.with_cg(pd.read_parquet(f"{stem}.parquet"), pd.read_parquet(lists_path(rel, lists, day, lk)))
     elif what == "cgonly":
         F = R.drop_thin_only(pd.read_parquet(f"{stem}-{thin}.parquet"))
     elif what == "cgthin":
         raw = f"{stem}-{thin}-raw.parquet"
         if not os.path.exists(raw):
-            F = build(R.extras(pd.read_parquet(lists_path(rel, lists, day, kind)), thin=True))
+            F = build(R.extras(pd.read_parquet(lists_path(rel, lists, day, lk)), thin=True))
             F.to_parquet(raw + ".part"); os.replace(raw + ".part", raw); vol.commit()
             return {"day": day, "kind": kind, "n": n, "variant": variant, "stage": "raw", "rows": len(F), "minutes": round((time.time() - t0) / 60, 1)}
-        F = R.with_cg(pd.read_parquet(raw), pd.read_parquet(lists_path(rel, lists, day, f"{kind}-{thin}")))
+        F = R.with_cg(pd.read_parquet(raw), pd.read_parquet(lists_path(rel, lists, day, f"{lk}-{thin}")))
     else:
         assert not variant, variant
         F = build()
@@ -586,7 +587,8 @@ def rank_experiment(s: dict, rev: str) -> dict:
         g = R.grid(s["cutoffs"])
         cfgs = [{**s.get("base", {}), **over} for over in s["arms"].values()]
         src = s.get("lists", "")
-        base = sorted({(s["release"], d, "val", RANK_FANS) for d in s["cutoffs"]} | {(s["release"], d, "train", RANK_FANS) for c in cfgs if c.get("table")
+        lk = lambda kind, n: kind if n == RANK_FANS else f"{kind}-n{n}"     # a table of another size has lists of its own
+        base = sorted({(s["release"], d, "val", RANK_FANS) for d in s["cutoffs"]} | {(s["release"], d, "train", c.get("table_fans", RANK_FANS)) for c in cfgs if c.get("table")
                        for days in R.grid(s["cutoffs"], c.get("n_cutoffs", R.N_CUTOFFS), lag_of(c)).values() for d in days})
         want = sorted({(s["release"], d, "val", RANK_FANS, c.get("table", ""), src) for c in cfgs for d in s["cutoffs"]}
                       | {(s["release"], d, "train", c.get("table_fans", RANK_FANS), c.get("table", ""), src)
@@ -594,11 +596,11 @@ def rank_experiment(s: dict, rev: str) -> dict:
         listed = []
         if src:                                               # a candidate model's lists rest on the night's own tables, so those first
             list(rank_table.starmap(base))
-            listed = list(cg_lists.starmap([(rel, d, kind, src) for rel, d, kind, _ in base]))
+            listed = list(cg_lists.starmap([(rel, d, lk(kind, n), src) for rel, d, kind, n in base]))
             for tv in sorted({"cgthin" + c["table"][len(c["table"].partition("@")[0]):] for c in cfgs if c.get("table", "").partition("@")[0] in ("cgthin", "cgonly")}):
                 thin = [(rel, d, kind, n, tv, src) for rel, d, kind, n in base]
                 list(rank_table.starmap(thin))                # the rebuilt tables, raw; then the model's score for their own rows; then joined
-                listed += list(cg_lists.starmap([(rel, d, kind, src, 0, tv) for rel, d, kind, _ in base]))
+                listed += list(cg_lists.starmap([(rel, d, lk(kind, n), src, 0, tv) for rel, d, kind, n in base]))
                 list(rank_table.starmap(thin))
         tables = list(rank_table.starmap(want))
         jobs = [{"name": s["name"], "arm": arm, "release": s["release"], "cutoffs": s["cutoffs"], "seed": seed, "commit": rev, "config": {**s.get("base", {}), **over}}

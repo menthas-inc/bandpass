@@ -2,6 +2,17 @@
 
 Newest first. The entry format and the rules are in `../README.md`.
 
+## 2026-12-02 · r2b-training-size · 12,000 training fans a cutoff, on the candidates and label the ranker has now
+Bar: fourth in the person's order (D21), and what R2's own bar asked for: its result on today's candidates
+(12,000 fans: +0.14 [+0.04, +0.24] at 100) read again where there is more to learn: 1,330 candidates a fan
+instead of 770, four new features, a graded label. One arm against `r3/niche2` (`r2b-training-size/spec.json`):
+`f12000`, the reference's configuration on tables of 12,000 training fans a cutoff, built the same way (the
+night's sample, the model's lists for those fans, their rows scored). One seed, fans paired. Rule, R2's: **it
+becomes the default if recall@100 gains with an interval above zero and the guard holds**; its cost is CPU for
+tables four times the size and a fit of about 70 M rows. Expected: +0.1 to +0.3 at 100, a little more than on
+today's candidates. If R4 changes the reference's features, this is fitted again with them on the same tables.
+CPU: seven lists and tables of 12,000 fans, about 35 minutes each in parallel; about $4.
+
 ## 2026-12-02 · r4-features · the fan's taste as features, and which hand-made features still earn their place
 Bar: third in the person's order (D21). The reference is now `r3/niche2`: R1's candidates and features with a
 little-bought album counted twice (the person, asked about a new-band lean as well: "Niche only"); recall@100
