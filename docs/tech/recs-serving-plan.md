@@ -112,9 +112,24 @@ Numbered from 025: 024 is another session's (the crawl off the Mac).
 4. **For you:** the kept list stays until asked, and the tab checks quietly and says when a newer one is ready,
    beside Refresh list ("Say a newer one is ready"). A tweak to 023.
 
-5. **Like this's engine stays today's walk** (research S1, 2026-12-02: the candidate model alone finds half of what
-   the walk finds from one seed, and fused with it is a tie). So `/like` is unchanged, nothing scans the album
-   vectors at ask time, and 027 is the pages, the links and tracks asked as albums.
+5. **Like this ships with more than one engine, to be compared by feel** (the person, 2026-12-02: "I'm leaning on
+   shipping two versions: 1. just the model, even considering the worst results, to see how it 'feels' in prod.
+   because there might be a divergence between what we want this feature to be vs. what the label says 2. the
+   existing walk sorted by the model, or just today's walk. so I can compare the best label accuracy vs. feel").
+   Research S1 says what the label says: the model alone finds half of what the walk finds from one seed; S1b
+   (running) says what the walk sorted by the asking fan's taste finds. The label is what the fan bought next,
+   which is not the same thing as "like this".
+
+   What that asks of 027:
+   - `/like` takes which engine: today's walk; the walk's first K sorted by the fan's taste (K from S1b); the model
+     alone (the albums nearest the seed's own vector: the route that needs only the album vectors, no model in Node).
+   - **The model alone needs a scan of the album vectors at ask time**, which the walk never did: the vectors in
+     the server's memory (about 560 MB as 32-bit floats, 140 MB as 8-bit) and a few hundred milliseconds an ask. To
+     be sized against the server before it is specced; a list of neighbours made in the night is the alternative.
+   - The Like this page offers the engines side by side for the same seed. A link in the history is a seed and a
+     time; the engine is chosen on the page.
+   - A play from a Like this list says which engine listed it (its origin), so the listen log can be read by
+     engine. The origin's form today takes a number after the name (`like@020.1`): one number an engine.
 
 ## What it costs to run (projected from the round's rates, not measured in the night)
 

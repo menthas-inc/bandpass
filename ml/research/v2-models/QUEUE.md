@@ -12,6 +12,11 @@ it at any time. Each line: what, why now, rough cost. Done lines move to `LOG.md
 
 ## Decided (2026-11-27)
 
+- **D26** Like this ships with engines to compare by feel, not by the label alone (the person, 2026-12-02: "just the
+  model, even considering the worst results, to see how it 'feels' in prod. because there might be a divergence
+  between what we want this feature to be vs. what the label says", and "the existing walk sorted by the model, or
+  just today's walk. so I can compare the best label accuracy vs. feel"). S1's verdict (the walk stays the engine
+  by the label) is what the label says; the model alone still ships beside it. The plan has what it asks of 027.
 - **D25** The serving plan's four choices (the person, 2026-12-02; `docs/tech/recs-serving-plan.md`): training on
   fixed monthly cutoffs with the new ranker gated against the served one ("Fixed monthly, new gate"); the new
   night ships on the held-back half of the validation fans and an independent read, the test window later
