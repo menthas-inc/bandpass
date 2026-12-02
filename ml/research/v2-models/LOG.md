@@ -32,6 +32,17 @@ becomes the default if recall@100 gains with an interval above zero and the guar
 tables four times the size and a fit of about 70 M rows. Expected: +0.1 to +0.3 at 100, a little more than on
 today's candidates. If R4 changes the reference's features, this is fitted again with them on the same tables.
 CPU: seven lists and tables of 12,000 fans, about 35 minutes each in parallel; about $4.
+Ran: a0cd2a6 · `uvx modal run --detach A::ranker --spec r2b-training-size/spec.json`, then `A::ranker_board` · CPU; the
+job of three fits on about 70.7 M rows each took 27 minutes.
+Result (`r2b-training-size/summary-r2b.json`; one seed against `r3/niche2`'s three, fans paired): recall@100
+**+0.32 [+0.19, +0.45]**, recall@300 +0.14 [+0.03, +0.25]; at 100, own-band +0.54 [+0.25, +0.85], new-band +0.25
+[+0.12, +0.39], albums with 5 to 49 buyers +0.37 [+0.19, +0.54], with 50+ +0.58; the niche row at 300 +0.19.
+Reading: **adopted: 12,000 training fans a cutoff is the ranker's default.** On today's candidates the same change
+was worth +0.14 (R2); with 1,330 candidates a fan, four more features and a graded label there is more to learn
+and the same fans teach more of it. Every row rises and none is traded. Expected +0.1 to +0.3: the top of it.
+R4's features changed nothing, so there is no refit owed for them.
+Next: the settings pass (R5) was tuned at 3,000 fans; its choice and this size have not been fitted together.
+Findings: N18's last line; W22 (new).
 
 ## 2026-12-02 · r4-features · the fan's taste as features, and which hand-made features still earn their place
 Bar: third in the person's order (D21). The reference is now `r3/niche2`: R1's candidates and features with a
