@@ -32,6 +32,16 @@ only, 300 places, seed 0 at three cutoffs (`e5e-thin-list/spec-final.json`, arm 
 D16 stands either way; this is the number the ranker work starts from. Expected: 6.5 to 8%. 40 epochs gave albums
 with 5 to 49 buyers a full point (W17), and a thin album is scored from its band, label and genre vectors, which
 those albums train. Seconds of a T4, cents.
+Ran: 50dff86 · `uvx modal run --detach A::experiment --spec e5e-thin-list/spec-final.json`, then `A::experiment_board` ·
+T4, three runs of seconds, cents.
+Result (`e5e-thin-list/summary-e5e.json`): `thin-final` finds **6.38% [5.46, 7.36]** of thin targets at 300 and 4.14
+at 100, 0.50 of all targets, +0.33 on today's sources; `thin-ref` (20 epochs): 6.41, 3.80, 0.53, +0.34.
+Reading: **the same list.** Expected 6.5 to 8% and got 6.4: wrong. 40 epochs taught the albums with 5 to 49 buyers
+through their own ids (W17); a thin album has none, and its band, label and genre vectors are no better at 300
+places than they were (a little better in the first 100: 4.1 against 3.8). The ranker work starts from 6.4% and
++0.33.
+Next: the thin list goes into R1 as a source, as D16 says.
+Findings: N16's thin-list line.
 
 ## 2026-12-01 · e4-history · how much of a fan's history the fan vector sees
 Bar: the person, asking what the final still lacks: "Yes, run it". The plan's E4 was never run; it is an input
@@ -50,6 +60,26 @@ beside it: own-band and new-band rows, and `len100`'s minutes (attention costs w
 fans are past 100. `trunc50` -0.1 to +0.2, any gain on new-band targets. Not in it: the age on the tokens removed
 (no switch for it), histories longer than 256, the same question at four layers. Six runs of about 39 minutes,
 about $4 at the finals' rate.
+Ran: 0ede14c · `uvx modal run --detach A::experiment --spec e4-history/spec.json`, then `A::experiment_board` · T4,
+six runs: `len100` 27 minutes each, `trunc50` 39.
+Result (`e4-history/summary-e4.json`; seed 0 at three cutoffs against the reference's three seeds, fans paired):
+| Arm | Recall@300 | Against the reference | Adds@300 | 5 to 49 buyers | 50+ | Singles | Minutes a run |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Reference (256 purchases; seed 0 in brackets) | 11.60 (11.53) | | +2.83 | 7.60 (7.71) | 21.20 (20.95) | | 39 |
+| `len100` (the newest 100) | 11.59 | -0.01 [-0.25, +0.23] | +0.10 [-0.09, +0.28] | 7.66 | 21.08 | -0.46 [-0.82, -0.08] | 27 |
+| `trunc50` (half the examples cut short) | 11.62 | +0.02 [-0.25, +0.31] | +0.03 [-0.18, +0.26] | 7.34 | 21.51 | -0.21 [-0.65, +0.24] | 39 |
+
+By history length (seed 0; reference's seed 0): 1 to 19 purchases 13.53 and 13.75 against 13.43; 100 and more 11.52
+and 12.15 against 11.68.
+Reading: **both tie, as expected, so the final keeps 256 purchases and no truncation.** The newest 100 lose nothing
+on the total or the niche row and train in 70% of the time; the one row that moves is singles, half a point down
+with an interval under zero, on one seed. Truncation does not help short histories (13.75 against 13.43 is inside
+one seed's noise: the three seeds of the reference span 13.4 to 14.7); its niche row is 0.37 under the reference's
+seed 0, inside the guard. The transformer was already discounting old purchases by their age: what a fan bought
+long ago is neither needed nor harmful. N6's guess, that a model which sees dates wants old purchases back, has
+no support here.
+Next: none for the final. If training time matters, 100 purchases is a free 30%, with the singles row to watch.
+Findings: N17 (new).
 
 ## 2026-12-01 · e6e-depth8 · eight layers, a screen
 Bar: the person, looking at the finals' first twelve cards: "should we try 8?", then "Yes, now". Depth so far, at

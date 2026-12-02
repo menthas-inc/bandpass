@@ -447,6 +447,17 @@ Recall@300 forward by epoch, seed 0, mean of three cutoffs:
   cards read four layers +0.13 ahead; the board said +0.06 [-0.17, +0.29]. Read `best` on a card, or run the
   board on what is finished.
 
+## E4, how much history (the newest 100; truncation in training; one seed at three cutoffs)
+
+- **Old purchases are neither needed nor harmful.** Cut to the newest 100, the list is the same (-0.01) and a run
+  takes 27 minutes, not 39: attention's cost goes with length. The age on each purchase had already made the old
+  ones quiet. Singles lose half a point (one seed), the only row that moves.
+- **Training on short histories does not help short histories.** With half the examples cut to a random length,
+  fans with under 20 purchases score the same. A short history is hard because it says little, not because the
+  model never saw one.
+- **The final's weights make the same thin list** (6.4% at 300): more epochs help albums through their own ids, and
+  a thin album has none.
+
 ## The ceiling (which of next month's purchases any list could hold; no training)
 
 - **Recall here has three ceilings, not one.** Of a fan's next 30 days of purchases, by weight: 71% are albums
