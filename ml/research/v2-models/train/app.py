@@ -405,6 +405,8 @@ def surface_check(kind: str, name: str, rel: str, day: str, src: str, rev: str =
         weights = {"last": f"{d}/ckpt/last.ckpt", "avg": f"{d}/ckpt/avg.pt"}
         if kind == "like":
             res = S.like_check(C, person, T, cat, card["config"], weights, cases=cases, log=recs.log)
+        elif kind == "like-taste":                            # S1b: today's walk, then the asking fan's taste
+            res = S.like_check(C, person, T, cat, card["config"], {"last": weights["last"]}, cases=cases, log=recs.log, taste=(100, 200, 500))
         else:
             res = S.taste_check(C, person, T, cat, card["config"], weights, B.pick(C, T, seen, fans_n, person=person), log=recs.log)
         res |= {"name": name, "kind": kind, "source": src, "release": rel, "commit": rev}

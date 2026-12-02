@@ -2,6 +2,22 @@
 
 Newest first. The entry format and the rules are in `../README.md`.
 
+## 2026-12-02 · s1b-like-then-taste · today's walk for what is like the seed, the model for what of it is for this fan
+Bar: the person, on S1's result: "why not use today's walk, longer list, then sort by the model? isn't that the best
+outcome?". S1 tried the model as the judge of what is like a seed and it is half the walk. It did not try the
+model at what S2 showed it does well: sorting a list by the asking fan's taste. Same cases and ruler as S1 (800
+seeds a bucket, recall@20 and @100 against `server_recent`). Arms: `taste100`, `taste200`, `taste500` (the walk's
+first 100, 200 or 500, sorted by the fan's vector against each album's, the fan's vector from their purchases
+before the cutoff as the model meets them at serving); `rrf_taste` (the walk's order fused with that taste over
+everything the walk reached). Rule: **a taste arm becomes Like this's default order if recall@100 over the walk's
+own order has an interval above zero on all cases and in no bucket an interval wholly below zero.** What this
+ruler can and cannot say: its targets are what the fan bought next, so it rewards "for this fan" directly and is
+blind to "like the seed": an arm that drifted from the seed toward the fan's usual shelf would still score. The
+walk's first K bounds that drift, which is why K is an arm. Expected: `taste100` +0.3 to +1.0 at 20 and nothing
+at 100 by construction (the same 100 albums); `taste500` +1.0 to +2.5 at 100 (the walk's 500 hold more of what is
+bought than its 100, and the sort is right three times in four, W24); `rrf_taste` between. One CPU job of about
+45 minutes, under $1.
+
 ## 2026-12-02 · s1-like-this · the candidate model as Like this's engine, against today's walk
 Bar: D17's plan, brought forward (the person, 2026-12-02: "run the like this experiments"). Today's Like this on the
 server is a walk from the seed's buyers, each purchase weighted by its recency, divided by the album's buyers to

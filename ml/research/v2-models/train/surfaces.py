@@ -43,11 +43,14 @@ def loaded(cfg: dict, cat: D.Catalog, weights: str):
     return model, V, model.at.numpy()
 
 
-def like_check(C: pd.DataFrame, person: int, T: int, cat: D.Catalog, cfg: dict, weights: dict, cases: int = 1000, seed: int = 0, log=print) -> dict:
+def like_check(C: pd.DataFrame, person: int, T: int, cat: D.Catalog, cfg: dict, weights: dict, cases: int = 1000, seed: int = 0, log=print, taste: tuple = ()) -> dict:
     """S1. `weights`: {"last": path, "avg": path}. Arms per case, over every album, the seed and the fan's own banned:
     `server_recent` (today's engine) and `gpop` from the old check; `fan1` the seed as a fan of one purchase bought today,
     through the fan tower; `near` the albums nearest the seed's own vector; each from both sets of weights; and `rrf_*`,
-    today's engine fused with a model arm. Recall@20 and @100 a bucket of the seed's buyers, each arm minus today's."""
+    today's engine fused with a model arm. Recall@20 and @100 a bucket of the seed's buyers, each arm minus today's.
+    `taste` (S1b): list lengths K; for each, `taste<K>` is today's engine's first K sorted by the asking fan's own taste
+    (their vector, from their purchases before T, against each album's), and `rrf_taste` today's order fused with that
+    taste over everything the walk reached. The walk says what is like the seed; the model says what of it is for this fan."""
     import server_check as S, check as K
     from recs import bucket, DAY
     X, Xt, Xp, fans, ents = S.graphs(C, T)
@@ -93,6 +96,19 @@ def like_check(C: pd.DataFrame, person: int, T: int, cat: D.Catalog, cfg: dict, 
                 arms[f"{an}_{wn}"] = np.where(pos >= 0, sc[np.maximum(pos, 0)] + 2.0, 0.0)   # a cosine, shifted above zero: the old ruler drops scores at or under it
         for an in ("fan1_last", "near_last"):                 # fused with today's engine: the last step's two arms (a sort of 1.3 M albums each)
             if an in arms: arms[f"rrf_{an}"] = rrf(arms["server_recent"], arms[an])
+        if taste:
+            model, V, at = nets["last"]; pos = at[rows_of]
+            keep = np.argsort(T - ht, kind="stable")[:cfg.get("max_len", DEFAULTS["max_len"])]      # the fan as the model meets them at serving (data.serving): their newest purchases, oldest first
+            keep = keep[np.argsort(ht[keep], kind="stable")]
+            ctx = torch.as_tensor(rows_of[hist[keep]])[None]; age = torch.as_tensor(D.age_bucket((T - ht[keep]) / DAY))[None]
+            with torch.no_grad():
+                mine = (V @ torch.nn.functional.normalize(model.m.fans(ctx, age), dim=-1)[0].T).amax(1).numpy()
+            liked = np.where(pos >= 0, mine[np.maximum(pos, 0)] + 2.0, 0.0)
+            walk = arms["server_recent"].astype(np.float64).copy(); walk[banned] = 0
+            for K_ in taste:
+                top = np.argpartition(-walk, min(K_, len(walk) - 1))[:K_]; top = top[walk[top] > 0]
+                a = np.zeros(len(walk)); a[top] = liked[top]; arms[f"taste{K_}"] = a
+            arms["rrf_taste"] = rrf(walk, np.where(walk > 0, liked, 0.0))
         r = {"buyers": int(len(buyers)), "targets": int(len(tg))}
         for an, sc in arms.items():
             for k in S.KS:
