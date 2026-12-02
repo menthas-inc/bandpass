@@ -62,9 +62,12 @@ def table(C: pd.DataFrame, T: int, fans: list, first: pd.Series, extra: dict | N
 CG_FEATURES = ["cg", "cg_rank"]
 
 
-def extras(L: pd.DataFrame, thin: bool) -> dict:
-    """{fan: albums} the candidate model names for the ranker: its top list, and with `thin` its thin list too."""
-    keep = L[(L.cg_top > 0) | ((L.thin_top > 0) if thin else False)]
+def extras(L: pd.DataFrame, thin: bool, cg_k: int | None = None, thin_k: int | None = None) -> dict:
+    """{fan: albums} the candidate model names for the ranker: its top list, and with `thin` its thin list too; the first
+    `cg_k` and `thin_k` of each when lists longer than wanted were made (R6's chosen shape: 600 and 300)."""
+    top = (L.cg_top > 0) & (True if cg_k is None else L.cg_top <= cg_k)
+    low = (L.thin_top > 0) & (True if thin_k is None else L.thin_top <= thin_k)
+    keep = L[top | (low if thin else False)]
     return {int(f): x.album.to_numpy() for f, x in keep.groupby("fan")}
 
 

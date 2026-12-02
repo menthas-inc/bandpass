@@ -2,6 +2,32 @@
 
 Newest first. The entry format and the rules are in `../README.md`.
 
+## 2026-12-02 · r5b-settings-12k · the settings again, at 12,000 fans and on the shape that ships, by a Bayesian search
+Bar: the person, 2026-12-02: "do HP tuning on 12,000 and let's ship the best of that", and on the method, "would you
+consider a bayesian optimization approach instead of grid here?". R5 tuned at 3,000 fans and found the night's
+settings too large for that data, for a tie on the benchmark; at 12,000 fans (W22) and with the candidate model's
+list at 600 (R6; the person: "Model's list at 600") the answer may have moved. The configuration
+(`r5b-settings-12k/spec.json`): the walk 300, EASE 300, the model's 600, its thin 300, the new releases; the model's
+score and rank as features; little-bought albums counted twice; 12,000 training fans a cutoff.
+**The search method, and why: Optuna's TPE (multivariate, in four batches of eight), not a grid.** A trial here is
+tens of minutes on 16 cores, and seven settings interact (leaves with rows a leaf and the penalty; rate with
+trees), which a grid of two or three and single changes cannot see. Searched: leaves 15 to 255, rate 0.01 to
+0.1, rows a leaf 10 to 500, column and row sampling, an L2 penalty 0.01 to 100, the LambdaRank cut 30 to 400.
+Trees are not searched: each trial is fitted to a cap that follows its rate and read at four tree counts. The
+first batch holds the night's settings and R5's best. **Tuned where the benchmark's fans are not**, as R5: fitted
+on four training cutoffs, scored on the newest one's 12,001 training-bucket fans, by the bought candidates in the
+first 100, at the newest benchmark cutoff alone (a third of the cost; a table four times R5's makes one cutoff a
+steadier ruler than R5's three were). The best three trials are tried again at the other two cutoffs and the one
+best over all three is chosen: one cutoff's best can be its luck. Every trial is kept
+(`summary-r5b.json`, `trials`).
+Then, on the benchmark, once: `tuned` and `night` (the same configuration with the night's settings), three
+seeds each, fans paired. Rule: **`tuned` ships if recall@100 gains over `night` with an interval above zero and the
+guard holds (albums with 5 to 49 buyers at 300 no more than 0.5 below `night`'s); otherwise `night` ships.** Both
+are also read against today's ranker (`r0/today`) and `r3/niche2`, for the level. Expected: `night` here 12.3 at
+100 and 18.1 at 300 (R2b's +0.32 and R6's +0.6 on top of 11.93 and 17.39); `tuned` over it +0.0 to +0.2, the search
+landing on more leaves than R5's 31 and fewer than 127. CPU: tables of 12,000 fans in the new shape (about $4),
+32 trials and six rechecks (about $20), six final jobs (about $4); December stands at $102.63 of $150.
+
 ## 2026-12-02 · r6-sources · how many albums each source gives the ranker, and how long its input is
 Bar: the person, 2026-12-02: "more tuning in terms of input length and ratio between sources can be beneficial",
 beside "do HP tuning on 12,000 and let's ship the best of that". The ranker is given 300 albums from each of the

@@ -20,6 +20,7 @@ A = ml/research/v2-models/train/app.py:
     uvx modal run A::ranker_board --spec <file.json>           ... and, once done, its rows and checks -> summary-<name>.json, the leaderboard
     uvx modal run --detach A::tune --spec <file.json>          the ranker's settings pass (a spec with a "tune" block), left running
     uvx modal run A::tune_board --spec <file.json>             ... and, once done, what it chose and that choice's rows
+    uvx modal run --detach A::bo --spec <file.json>            the settings pass as a Bayesian search (a spec with a "bo" block); `tune_board` reads it
     uvx modal serve A                               TensorBoard over every run, at the URL it prints, while it is served
 
 A spec: {"name": "e0", "release": "v14", "cutoffs": ["2026-09-15"], "seeds": [0, 1, 2], "base": {..run.DEFAULTS overrides..},
@@ -53,7 +54,7 @@ image = (modal.Image.debian_slim(python_version="3.12")
 
 # The ranker's image: no torch, LightGBM. It never opens a pickle the training image wrote (the two may hold different numpy).
 rank_image = (modal.Image.debian_slim(python_version="3.12")
-              .pip_install("numpy", "pandas", "pyarrow", "scipy", "lightgbm", "scikit-learn")   # LGBMRanker is LightGBM's scikit-learn face
+              .pip_install("numpy", "pandas", "pyarrow", "scipy", "lightgbm", "scikit-learn", "optuna")   # LGBMRanker is LightGBM's scikit-learn face
               .env({"BANDPASS_DATA": VOL, "PYTHONUNBUFFERED": "1"})
               .add_local_dir(ROUND / "bench", "/app/bench", ignore=["__pycache__"])
               .add_local_dir(ROUND / "rank", "/app/rank", ignore=["__pycache__"])
@@ -463,7 +464,8 @@ def rank_table(rel: str, day: str, kind: str, n: int = RANK_FANS, variant: str =
     the model's top 300 and thin 300 joined as candidates through the night's own `cases`, in two calls with a scoring of
     its rows between them (the first leaves `-cgthin-raw`, the second joins the scores); "cgonly" that table without the
     rows only the thin list named; "wide@k600" as "cgthin" with the walk and EASE 600 long too and each row's place in
-    the model's lists kept, to cut any ratio of sources from (rank.take)."""
+    the model's lists kept, to cut any ratio of sources from (rank.take); "pick@k600" the shape R6 chose, built as it
+    is: the night's 300 from the walk and EASE, the model's first 600, its thin list's first 300."""
     paths()
     import time
     import bench as B, recs, rank as R
@@ -487,13 +489,15 @@ def rank_table(rel: str, day: str, kind: str, n: int = RANK_FANS, variant: str =
         F = R.with_cg(pd.read_parquet(f"{stem}.parquet"), pd.read_parquet(lists_path(rel, lists, day, lk)))
     elif what == "cgonly":
         F = R.drop_thin_only(pd.read_parquet(f"{stem}-{thin}.parquet"))
-    elif what in ("cgthin", "wide"):
+    elif what in ("cgthin", "wide", "pick"):
         raw = f"{stem}-{variant}-raw.parquet"
         if not os.path.exists(raw):
-            F = build(R.extras(pd.read_parquet(lists_path(rel, lists, day, lk)), thin=True), wide=int(tag[1:]) if what == "wide" else 0)
+            L = pd.read_parquet(lists_path(rel, lists, day, lk))
+            extra = R.extras(L, thin=True, cg_k=int(tag[1:]), thin_k=300) if what == "pick" else R.extras(L, thin=True)
+            F = build(extra, wide=int(tag[1:]) if what == "wide" else 0)
             F.to_parquet(raw + ".part"); os.replace(raw + ".part", raw); vol.commit()
             return {"day": day, "kind": kind, "n": n, "variant": variant, "stage": "raw", "rows": len(F), "minutes": round((time.time() - t0) / 60, 1)}
-        F = R.with_cg(pd.read_parquet(raw), pd.read_parquet(lists_path(rel, lists, day, f"{lk}-{variant}")), keep_tops=what == "wide")
+        F = R.with_cg(pd.read_parquet(raw), pd.read_parquet(lists_path(rel, lists, day, f"{lk}-{variant}")), keep_tops=what in ("wide", "pick"))
     else:
         assert not variant, variant
         F = build()
@@ -555,7 +559,7 @@ def rank_fit(job: dict) -> dict:
             "train_rows": rows_n, "minutes": round((time.time() - t0) / 60, 1)}
 
 
-@app.function(image=rank_image, volumes={VOL: vol}, cpu=8, memory=(16_384, 131_072), timeout=6 * 3600, max_containers=10)
+@app.function(image=rank_image, volumes={VOL: vol}, cpu=16, memory=(16_384, 131_072), timeout=6 * 3600, max_containers=8)
 def rank_tune(job: dict) -> dict:
     """One setting, tried where the benchmark's fans are not (R5). At each benchmark cutoff the ranker is fitted on its
     training cutoffs but the newest, and scored on the newest's table: training-bucket fans, a month after anything it
@@ -575,6 +579,8 @@ def rank_tune(job: dict) -> dict:
     read = lambda d: cut(pd.read_parquet(f"{VOL}/bench/{job['release']}/rank/{d}-train{'' if built == RANK_FANS else f'-n{built}'}{var}.parquet"))
     out = {n: {"hits100": [], "hits300": [], "niche100": []} for n in job["at"]}
     for day, days in R.grid(job["cutoffs"], cfg.get("n_cutoffs", R.N_CUTOFFS)).items():
+        if job.get("gates") and day not in job["gates"]:      # the benchmark cutoffs whose training side this setting is tried on (all, unless said)
+            continue
         m = R.fit([read(d) for d in days[:-1]], feats, job.get("seed", 0), grade=cfg.get("grade"), gain=cfg.get("gain", 2.0), **params)
         tu = read(days[-1]); X = tu[feats]
         niche = np.expm1(tu["pop"].to_numpy()) < R.NICHE_BUYERS - 0.5
@@ -642,6 +648,85 @@ def rank_tuning(s: dict, rev: str) -> dict:
         raise
 
 
+# The settings a search may move, and where (R5b). Trees are not searched: a trial is fitted to a cap that follows its
+# rate and read at four tree counts.
+BO_SPACE = {"num_leaves": ("int", 15, 255), "learning_rate": ("float", 0.01, 0.1), "min_child_samples": ("int", 10, 500), "colsample_bytree": ("lin", 0.4, 1.0),
+            "subsample": ("lin", 0.5, 1.0), "reg_lambda": ("float", 0.01, 100.0), "lambdarank_truncation_level": ("int", 30, 400)}
+
+
+@app.function(image=rank_image, volumes={VOL: vol}, timeout=12 * 3600)
+def rank_bo(s: dict, rev: str) -> dict:
+    """The settings pass as a Bayesian search (R5b), left running: Optuna's TPE in parallel batches over BO_SPACE, each
+    trial scored as rank_tune scores (training-side fans a month on, never the benchmark's) at the spec's `gate`; the
+    best few tried again at the other cutoffs, the one best over all three chosen; then the chosen settings and the
+    night's, both fitted as the night fits at the spec's seeds and scored on the benchmark. Every trial is in the
+    summary. runs/<name>/summary.json when whole, failed.txt with the reason when not."""
+    paths()
+    import traceback
+    import numpy as np, optuna
+    import rank as R
+    out = f"{VOL}/runs/{s['name']}"; os.makedirs(out, exist_ok=True)
+    for f in ("failed.txt", "summary.json"):
+        if os.path.exists(f"{out}/{f}"): os.remove(f"{out}/{f}")
+    vol.commit()
+    try:
+        cfg, bo = s["base"], s["bo"]
+        listed, tables = rank_prepare(s, [cfg])
+        cap = lambda lr: int(min(bo["max_trees"], max(200, round(bo["trees_x_rate"] / lr / 40) * 40)))
+        at = lambda lr: [cap(lr) // 4, cap(lr) // 2, 3 * cap(lr) // 4, cap(lr)]
+        def job(params, gates, seed=0):
+            p = {**params, "n_estimators": cap(params.get("learning_rate", R.PARAMS["learning_rate"]))}
+            return {"release": s["release"], "cutoffs": s["cutoffs"], "config": cfg, "params": p, "at": at(p.get("learning_rate", R.PARAMS["learning_rate"])), "seed": seed, "gates": gates}
+        value = lambda r: max((float(np.mean(v["hits100"])), int(n)) for n, v in r["at"].items())   # the best tree count read, and which
+        study = optuna.create_study(direction="maximize", sampler=optuna.samplers.TPESampler(seed=0, multivariate=True, constant_liar=True))
+        for known in bo.get("start", []):                     # the night's settings and the earlier pass's best, tried first
+            study.enqueue_trial(known)
+        trials = []
+        for rnd in range(bo["rounds"]):
+            asked = [study.ask() for _ in range(bo["batch"])]
+            params = []
+            for t in asked:
+                p = {}
+                for k, (kind, lo, hi) in BO_SPACE.items():
+                    p[k] = t.suggest_int(k, lo, hi, log=True) if kind == "int" else t.suggest_float(k, lo, hi, log=kind == "float")
+                params.append(p)
+            got = list(rank_tune.map([job(p, [bo["gate"]]) for p in params]))
+            for t, p, r in zip(asked, params, got):
+                v, n = value(r)
+                study.tell(t, v)
+                trials.append({"round": rnd, "params": p, "trees": n, "hits100": v, "by_trees": {k: float(np.mean(x["hits100"])) for k, x in r["at"].items()},
+                               "niche100": float(np.mean(r["at"][str(n)]["niche100"])), "minutes": r["minutes"]})
+            with open(f"{out}/trials.json", "w") as f: json.dump(trials, f)
+            vol.commit()
+        top = sorted(trials, key=lambda t: -t["hits100"])[:bo["recheck"]]
+        others = [d for d in s["cutoffs"] if d != bo["gate"]]
+        again = list(rank_tune.map([job(t["params"], others) for t in top]))
+        for t, r in zip(top, again):                          # the same tree count, at the other cutoffs: one cutoff's best can be its luck
+            rest = r["at"].get(str(t["trees"])) or r["at"][max(r["at"], key=int)]
+            t["others"] = [float(x) for x in rest["hits100"]]
+            t["all_gates"] = float(np.mean([t["hits100"], *t["others"]]))
+        night = [x for x in trials if x["round"] == 0 and x["params"] == bo["start"][0]] if bo.get("start") else []
+        best = max(top, key=lambda t: t["all_gates"])
+        chosen = {**best["params"], "n_estimators": best["trees"]}
+        arms = {"night": {}, "tuned": {"params": chosen}}
+        jobs = [{"name": s["name"], "arm": arm, "release": s["release"], "cutoffs": s["cutoffs"], "seed": seed, "commit": rev, "config": {**cfg, **over}}
+                for arm, over in arms.items() for seed in s["seeds"]]
+        fits = list(rank_fit.map(jobs))
+        res = {"name": s["name"], "commit": rev, "trials": trials, "rechecked": top, "night_trial": night[:1], "chosen": chosen,
+               "rows": [f["row"] for f in fits], "fit_minutes": [f["minutes"] for f in fits], "gain": fits[-1]["gain"], "train_rows": fits[0]["train_rows"],
+               "candidates": fits[0]["candidates"], "tables": tables, "lists": listed,
+               "versus": {"tuned over night": rank_versus.remote(s["release"], s["cutoffs"], s["name"], ["tuned"], f"{s['name']}/night")["tuned"]}}
+        for ref in s.get("references", []):                   # the two arms against earlier rankers, for the level
+            res["versus"][f"over {ref}"] = rank_versus.remote(s["release"], s["cutoffs"], s["name"], ["night", "tuned"], ref)
+        with open(f"{out}/summary.json", "w") as f: json.dump(res, f)
+        vol.commit()
+        return res
+    except Exception:
+        with open(f"{out}/failed.txt", "w") as f: f.write(traceback.format_exc())
+        vol.commit()
+        raise
+
+
 @app.function(image=rank_image, volumes={VOL: vol}, cpu=4, memory=(16_384, 65_536), timeout=3600)
 def rank_versus(rel: str, cutoffs: list, name: str, arms: list, reference: str) -> dict:
     """Each arm's kept lists minus the reference's ("experiment/arm"): seeds averaged, fans paired, at 100 and at 300, by stratum."""
@@ -663,6 +748,29 @@ def rank_versus(rel: str, cutoffs: list, name: str, arms: list, reference: str) 
     return out
 
 
+def rank_prepare(s: dict, cfgs: list) -> tuple:
+    """The tables a ranker spec's configurations read, built where missing: the night's own, a candidate model's lists
+    for them, the rebuilt ones in two calls with a scoring of their rows between. Called inside a Modal function."""
+    import rank as R
+    src = s.get("lists", "")
+    lk = lambda kind, n: kind if n == RANK_FANS else f"{kind}-n{n}"     # a table of another size has lists of its own
+    days = lambda c: {d for ds in R.grid(s["cutoffs"], c.get("n_cutoffs", R.N_CUTOFFS), lag_of(c)).values() for d in ds}
+    base = sorted({(s["release"], d, "val", RANK_FANS) for d in s["cutoffs"]} | {(s["release"], d, "train", c.get("table_fans", RANK_FANS)) for c in cfgs if c.get("table") for d in days(c)})
+    want = sorted({(s["release"], d, "val", RANK_FANS, c.get("table", ""), src) for c in cfgs for d in s["cutoffs"]}
+                  | {(s["release"], d, "train", c.get("table_fans", RANK_FANS), c.get("table", ""), src) for c in cfgs for d in days(c)})
+    listed = []
+    if src:                                                   # a candidate model's lists rest on the night's own tables, so those first
+        list(rank_table.starmap(base))
+        listed = list(cg_lists.starmap([(rel, d, lk(kind, n), src) for rel, d, kind, n in base]))
+        what = lambda c: c.get("table", "").partition("@")[0]
+        for tv in sorted({"cgthin" + c["table"][len(what(c)):] for c in cfgs if what(c) in ("cgthin", "cgonly")} | {c["table"] for c in cfgs if what(c) in ("wide", "pick")}):
+            thin = [(rel, d, kind, n, tv, src) for rel, d, kind, n in base]
+            list(rank_table.starmap(thin))                    # the rebuilt tables, raw; then the model's score for their own rows; then joined
+            listed += list(cg_lists.starmap([(rel, d, lk(kind, n), src, 0, tv) for rel, d, kind, n in base]))
+            list(rank_table.starmap(thin))
+    return listed, list(rank_table.starmap(want))
+
+
 @app.function(image=rank_image, volumes={VOL: vol}, timeout=6 * 3600)
 def rank_experiment(s: dict, rev: str) -> dict:
     """A ranker spec end to end, left running: the tables it lacks (in parallel), every arm and seed, the spread over
@@ -679,23 +787,7 @@ def rank_experiment(s: dict, rev: str) -> dict:
         g = R.grid(s["cutoffs"])
         cfgs = [{**s.get("base", {}), **over} for over in s["arms"].values()]
         src = s.get("lists", "")
-        lk = lambda kind, n: kind if n == RANK_FANS else f"{kind}-n{n}"     # a table of another size has lists of its own
-        base = sorted({(s["release"], d, "val", RANK_FANS) for d in s["cutoffs"]} | {(s["release"], d, "train", c.get("table_fans", RANK_FANS)) for c in cfgs if c.get("table")
-                       for days in R.grid(s["cutoffs"], c.get("n_cutoffs", R.N_CUTOFFS), lag_of(c)).values() for d in days})
-        want = sorted({(s["release"], d, "val", RANK_FANS, c.get("table", ""), src) for c in cfgs for d in s["cutoffs"]}
-                      | {(s["release"], d, "train", c.get("table_fans", RANK_FANS), c.get("table", ""), src)
-                         for c in cfgs for days in R.grid(s["cutoffs"], c.get("n_cutoffs", R.N_CUTOFFS), lag_of(c)).values() for d in days})
-        listed = []
-        if src:                                               # a candidate model's lists rest on the night's own tables, so those first
-            list(rank_table.starmap(base))
-            listed = list(cg_lists.starmap([(rel, d, lk(kind, n), src) for rel, d, kind, n in base]))
-            for tv in sorted({"cgthin" + c["table"][len(c["table"].partition("@")[0]):] for c in cfgs if c.get("table", "").partition("@")[0] in ("cgthin", "cgonly")}
-                             | {c["table"] for c in cfgs if c.get("table", "").partition("@")[0] == "wide"}):
-                thin = [(rel, d, kind, n, tv, src) for rel, d, kind, n in base]
-                list(rank_table.starmap(thin))                # the rebuilt tables, raw; then the model's score for their own rows; then joined
-                listed += list(cg_lists.starmap([(rel, d, lk(kind, n), src, 0, tv) for rel, d, kind, n in base]))
-                list(rank_table.starmap(thin))
-        tables = list(rank_table.starmap(want))
+        listed, tables = rank_prepare(s, cfgs)
         jobs = [{"name": s["name"], "arm": arm, "release": s["release"], "cutoffs": s["cutoffs"], "seed": seed, "commit": rev, "config": {**s.get("base", {}), **over}}
                 for arm, over in s["arms"].items() for seed in s["seeds"]]
         fits = list(rank_fit.map(jobs))
@@ -920,4 +1012,12 @@ def tune_board(spec: str):
     s = json.load(open(spec))
     out = json.loads(b"".join(vol.read_file(f"runs/{s['name']}/summary.json")))
     (Path(spec).resolve().parent / f"summary-{s['name']}.json").write_text(json.dumps(out, indent=1))
-    board(out["rows"]); print(json.dumps({k: out.get(k) for k in ("noise", "grid_best", "kept", "together", "chosen", "versus", "fit_minutes")}, indent=1))
+    board(out["rows"]); print(json.dumps({k: out.get(k) for k in ("noise", "grid_best", "kept", "together", "rechecked", "chosen", "versus", "fit_minutes")}, indent=1))
+
+
+@app.local_entrypoint()
+def bo(spec: str):
+    """`modal run --detach`: the settings pass as a Bayesian search (a spec with a "bo" block), left running; `tune_board` reads it."""
+    s = json.load(open(spec))
+    rank_bo.spawn(s, commit())
+    print(f"started {s['name']}: {s['bo']['rounds']} rounds of {s['bo']['batch']} trials at {s['bo']['gate']}")

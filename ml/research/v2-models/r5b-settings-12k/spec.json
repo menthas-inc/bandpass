@@ -1,0 +1,22 @@
+{
+  "name": "r5b",
+  "release": "v14",
+  "cutoffs": ["2026-08-15", "2026-09-15", "2026-10-15"],
+  "seeds": [0, 1, 2],
+  "lists": "r1cg/final@k600",
+  "references": ["r0/today", "r3/niche2"],
+  "base": {"table": "pick@k600", "table_fans": 12000, "fans": 12000, "take": {"walk": 300, "ease": 300, "cg": 600, "thin": 300},
+           "add_features": ["cg", "cg_rank", "src_cg", "src_thin"], "grade": ["niche"]},
+  "bo": {
+    "gate": "2026-10-15",
+    "rounds": 4,
+    "batch": 8,
+    "recheck": 3,
+    "trees_x_rate": 20,
+    "max_trees": 1200,
+    "start": [
+      {"num_leaves": 63, "learning_rate": 0.05, "min_child_samples": 50, "colsample_bytree": 0.8, "subsample": 0.8, "reg_lambda": 0.01, "lambdarank_truncation_level": 100},
+      {"num_leaves": 31, "learning_rate": 0.02, "min_child_samples": 50, "colsample_bytree": 0.8, "subsample": 0.8, "reg_lambda": 0.01, "lambdarank_truncation_level": 100}
+    ]
+  }
+}

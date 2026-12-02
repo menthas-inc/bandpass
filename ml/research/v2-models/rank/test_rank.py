@@ -91,6 +91,7 @@ def test_the_candidate_models_columns_join_a_table_row_for_row():
     assert G.cg_rank.tolist() == [2, 1, 3, 1] and G.src_cg.tolist() == [1, 1, 0, 0] and G.src_thin.tolist() == [0, 0, 1, 0]
     assert {k: v.tolist() for k, v in R.extras(L, thin=False).items()} == {7: [1, 2], 8: [9]}
     assert {k: v.tolist() for k, v in R.extras(L, thin=True).items()} == {7: [1, 2, 3], 8: [9]}
+    assert {k: v.tolist() for k, v in R.extras(L, thin=True, cg_k=1, thin_k=0).items()} == {7: [2], 8: [9]}   # the first of the model's list, none of the thin one
     try: R.with_cg(F, L[L.album != 3]); raise SystemExit("a candidate with no score passed")
     except AssertionError: pass
     T2 = pd.DataFrame({"fan": [7, 7, 7, 7], "album": [1, 2, 3, 4], "src_walk": [1, 0, 0, 0], "src_ease": 0, "src_new": 0, "src_cg": [0, 1, 0, 1], "src_thin": [0, 0, 1, 1]})
