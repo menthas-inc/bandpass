@@ -71,13 +71,14 @@ def extras(L: pd.DataFrame, thin: bool, cg_k: int | None = None, thin_k: int | N
     return {int(f): x.album.to_numpy() for f, x in keep.groupby("fan")}
 
 
-def with_cg(F: pd.DataFrame, L: pd.DataFrame, keep_tops: bool = False) -> pd.DataFrame:
+def with_cg(F: pd.DataFrame, L: pd.DataFrame, keep_tops: bool = False, missing: bool = False) -> pd.DataFrame:
     """A table with the candidate model on it (`run.lists`): `cg` its score for the row, `cg_rank` the row's place among
     the fan's candidates by that score (1 is best, as the night ranks the walk), `src_cg` and `src_thin` whether the
     model's own top list or its thin list named the album. Every row must have a score: the model scores any album
-    sold before the cutoff."""
+    sold before the cutoff. `missing`: the model is older than the table (S3), and a row for an album it never saw
+    keeps no score and no rank."""
     out = F.drop(columns=[c for c in ("src_extra",) if c in F]).merge(L, on=["fan", "album"], how="left", validate="one_to_one")
-    assert out.cg.notna().all(), f"{int(out.cg.isna().sum())} candidates have no score from the candidate model"
+    assert missing or out.cg.notna().all(), f"{int(out.cg.isna().sum())} candidates have no score from the candidate model"
     out["cg_rank"] = out.groupby("fan").cg.rank(ascending=False).astype(np.float32)
     out["src_cg"], out["src_thin"] = (out.cg_top > 0).astype(np.int8), (out.thin_top > 0).astype(np.int8)
     return out if keep_tops else out.drop(columns=["cg_top", "thin_top"])   # kept for `take`: an album's place in the model's two lists

@@ -436,12 +436,13 @@ def lists_path(rel: str, lists: str, day: str, kind: str) -> str:
 
 
 @app.function(image=image, volumes={VOL: vol}, cpu=8, memory=(32_768, 98_304), timeout=2 * 3600, max_containers=10)
-def cg_lists(rel: str, day: str, kind: str, src: str, seed: int = 0, of: str = "") -> dict:
+def cg_lists(rel: str, day: str, kind: str, src: str, seed: int = 0, of: str = "", model_day: str = "") -> dict:
     """A candidate model as a source for the ranker (run.lists), kept on the Volume: for the fans of the ranker's table at
     this cutoff, the model's top 300, its thin 300 and its score for each of the table's candidates. `src`: "experiment/arm",
     trained as of this cutoff with its last step kept; the list is from that step. On a CPU: a table's fans are few.
     `of`: a rebuilt table's variant, whose own rows are scored (its night-side candidates can differ at the edge from
-    the first build's: the walk and EASE are recomputed in another container)."""
+    the first build's: the walk and EASE are recomputed in another container). `model_day`: the model was trained as of
+    that earlier day and lists at `day` (S3): the fans' purchases up to `day`, over the albums it knew then (data.stale)."""
     paths()
     import pickle, time
     import pandas as pd
@@ -452,22 +453,24 @@ def cg_lists(rel: str, day: str, kind: str, src: str, seed: int = 0, of: str = "
         return {"day": day, "kind": kind, "of": of, "kept": True}
     t0 = time.time()
     run, _, which = src.partition("@")                        # "experiment/arm"; "@avg" for its averaged weights; "@k600" for longer lists
-    d = f"{VOL}/runs/{run.split('/')[0]}/{run.split('/')[1]}-T{day}-s{seed}"
+    d = f"{VOL}/runs/{run.split('/')[0]}/{run.split('/')[1]}-T{model_day or day}-s{seed}"
     card = json.load(open(f"{d}/card.json"))
-    assert card.get("last_saved"), f"{run} at {day} did not keep its last step"
+    assert card.get("last_saved"), f"{run} at {model_day or day} did not keep its last step"
     weights = f"{d}/ckpt/avg.pt" if which == "avg" else f"{d}/ckpt/last.ckpt"
     k = int(which[1:]) if which[:1] == "k" and which[1:].isdigit() else 300    # "@k600": the two lists 600 long, for a wide table
     assert (which in ("", "avg") or k != 300) and os.path.exists(weights), (which, weights)
-    with open(f"{VOL}/bench/{rel}/{day}.pkl", "rb") as f:
+    with open(f"{VOL}/bench/{rel}/{model_day or day}.pkl", "rb") as f:
         cat = pickle.load(f)["cat"]
     base = pd.read_parquet(f"{VOL}/bench/{rel}/rank/{day}-{kind}{f'-{of}-raw' if of else ''}.parquet", columns=["fan", "album"])
     want = {int(f): x.album.to_numpy() for f, x in base.groupby("fan")}
     C = release(rel)[0]
+    if model_day:
+        C, cat = D.stale(C, cat, int(pd.Timestamp(day, tz="UTC").timestamp() * 1000))
     out = R.lists(card["config"], cat, D.Fans(C, cat, fans=list(want)), weights, want, k=k)
     os.makedirs(os.path.dirname(to), exist_ok=True)
     out.to_parquet(to + ".part"); os.replace(to + ".part", to); vol.commit()
     return {"day": day, "kind": kind, "of": of, "fans": int(out.fan.nunique()), "rows": len(out), "top": int((out.cg_top > 0).sum()), "thin": int((out.thin_top > 0).sum()),
-            "steps": card["steps"], "minutes": round((time.time() - t0) / 60, 1)}
+            "asked": int(sum(len(v) for v in want.values())), **({"model_day": model_day} if model_day else {}), "steps": card["steps"], "minutes": round((time.time() - t0) / 60, 1)}
 
 
 @app.function(image=rank_image, volumes={VOL: vol}, cpu=4, memory=(16_384, 65_536), timeout=3600)
@@ -509,7 +512,9 @@ def rank_table(rel: str, day: str, kind: str, n: int = RANK_FANS, variant: str =
     its rows between them (the first leaves `-cgthin-raw`, the second joins the scores); "cgonly" that table without the
     rows only the thin list named; "wide@k600" as "cgthin" with the walk and EASE 600 long too and each row's place in
     the model's lists kept, to cut any ratio of sources from (rank.take); "pick@k600" the shape R6 chose, built as it
-    is: the night's 300 from the walk and EASE, the model's first 600, its thin list's first 300."""
+    is: the night's 300 from the walk and EASE, the model's first 600, its thin list's first 300. A "+name" after a
+    variant ("pick@k600+stale") is the same shape under a name of its own, from an older model's lists (S3): a row for
+    an album that model never saw keeps no score."""
     paths()
     import time
     import bench as B, recs, rank as R
@@ -529,7 +534,8 @@ def rank_table(rel: str, day: str, kind: str, n: int = RANK_FANS, variant: str =
         else:
             fans = sorted(set(recs.sample_fans(C, T, person, ("train",), n, day, seen)) | {person})
         return R.table(C, T, fans, first, extra=extra, wide=wide)
-    what, _, tag = variant.partition("@")                     # "cgthin@avg": the same table from another source's lists, under its own name
+    core, _, alt = variant.partition("+")
+    what, _, tag = core.partition("@")                        # "cgthin@avg": the same table from another source's lists, under its own name
     lk = kind if n == RANK_FANS else f"{kind}-n{n}"
     thin = f"cgthin@{tag}" if tag else "cgthin"
     if what == "feat":
@@ -544,7 +550,7 @@ def rank_table(rel: str, day: str, kind: str, n: int = RANK_FANS, variant: str =
             F = build(extra, wide=int(tag[1:]) if what == "wide" else 0)
             F.to_parquet(raw + ".part"); os.replace(raw + ".part", raw); vol.commit()
             return {"day": day, "kind": kind, "n": n, "variant": variant, "stage": "raw", "rows": len(F), "minutes": round((time.time() - t0) / 60, 1)}
-        F = R.with_cg(pd.read_parquet(raw), pd.read_parquet(lists_path(rel, lists, day, f"{lk}-{variant}")), keep_tops=what in ("wide", "pick"))
+        F = R.with_cg(pd.read_parquet(raw), pd.read_parquet(lists_path(rel, lists, day, f"{lk}-{variant}")), keep_tops=what in ("wide", "pick"), missing=bool(alt))
     else:
         assert not variant, variant
         F = build()
@@ -559,6 +565,7 @@ def rank_fit(job: dict) -> dict:
     """One arm and seed: at each benchmark cutoff the fit on its training tables, then the ranker's top 300 a validation
     fan; the benchmark's row over the cutoffs. Beside it, from the same validation tables: the candidates as a set and
     BLEND's order of them (R0's two checks). The lists are kept under runs/<name>/ for paired comparisons later.
+    `val_table`: the validation table's variant when it is not training's (S3: the same fit, scored on an older model's lists).
     A config may say `n_cutoffs` (training cutoffs a fit, 5), and `fans` a cutoff out of a table built for `table_fans` (R2);
     `label_days` (the label's window, 30) and `lag_days` (how far back training must sit, the label's window unless
     said); `grade` and `gain` (purchases that count more: rank.graded) (R3); `fan` (the fan's taste as features:
@@ -575,6 +582,7 @@ def rank_fit(job: dict) -> dict:
     taste = (lambda t, T: R.with_fan(t, R.fan_features(C, T, t.fan.unique(), first))) if cfg.get("fan") else (lambda t, T: t)
     cut = (lambda t: R.take(t, **cfg["take"])) if cfg.get("take") else (lambda t: t)   # so many albums a source, out of a wide table (R6)
     var = f"-{cfg['table']}" if cfg.get("table") else ""
+    vvar = f"-{cfg['val_table']}" if cfg.get("val_table") else var
     C, person, first, seen = release(rel)
     root = f"{VOL}/bench/{rel}/rank"
     lists, blend, cand, gain, rows_n = [], [], [], np.zeros(len(feats)), []
@@ -591,7 +599,7 @@ def rank_fit(job: dict) -> dict:
         vk = job.get("val_kind", "val")
         cs = B.cases(C, T, B.pick(C, T, seen, RANK_FANS, person=person, which=HALF[vk]), first)
         tr = [train_table(d) for d in train_days]
-        va = taste(cut(pd.read_parquet(f"{root}/{day}-{vk}{var}.parquet")), T)
+        va = taste(cut(pd.read_parquet(f"{root}/{day}-{vk}{vvar}.parquet")), T)
         m = R.fit(tr, feats, job["seed"], grade=cfg.get("grade"), gain=cfg.get("gain", 2.0), **cfg.get("params", {}))
         lists.append((cs, R.ranked(va, m.predict(va[feats]))))
         blend.append((cs, R.ranked(va, va.blend))); cand.append((cs, R.ranked(va, va.blend, k=10**9)))
@@ -817,7 +825,15 @@ def rank_prepare(s: dict, cfgs: list) -> tuple:
             list(rank_table.starmap(thin))                    # the rebuilt tables, raw; then the model's score for their own rows; then joined
             listed += list(cg_lists.starmap([(rel, d, lk(kind, n), src, 0, tv) for rel, d, kind, n in base]))
             list(rank_table.starmap(thin))
-    return listed, list(rank_table.starmap(want))
+    tables = list(rank_table.starmap(want))
+    st = s.get("stale")                                       # {"lists", "model_day", "table"}: the validation tables again, from an older model's lists (S3)
+    for d in s["cutoffs"] if st else []:
+        a = (s["release"], d, vk, RANK_FANS, st["table"], st["lists"])
+        listed.append(cg_lists.remote(s["release"], d, vk, st["lists"], 0, "", st["model_day"]))
+        rank_table.remote(*a)                                 # raw; then the older model's score for its rows; then joined
+        listed.append(cg_lists.remote(s["release"], d, vk, st["lists"], 0, st["table"], st["model_day"]))
+        tables.append(rank_table.remote(*a))
+    return listed, tables
 
 
 @app.function(image=rank_image, volumes={VOL: vol}, timeout=6 * 3600)

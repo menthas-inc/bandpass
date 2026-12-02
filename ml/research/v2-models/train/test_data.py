@@ -159,6 +159,17 @@ def test_collate_pads():
     assert (out["age"][out["ctx"] == 0] == 0).all()
 
 
+def test_a_week_old_catalogue_serves_a_later_day_with_what_it_knew():
+    rows = [(1, 10, 5), (2, 10, 5), (1, 11, 6), (1, 12, 12), (1, 10**6, 13), (2, 11, 12), (3, 10, 16)]   # fan, album, day
+    C = pd.DataFrame([{"fan_id": f, "album": a, "band_id": 1.0, "label_id": np.nan, "t": d * DAY} for f, a, d in rows])
+    cat = D.Catalog(C, 10 * DAY, min_buyers=1)                # the model's day: it knows albums 10 and 11
+    Cs, later = D.stale(C, cat, 15 * DAY)                     # served five days on
+    assert cat.T == 10 * DAY and later.T == 15 * DAY and later.albums is cat.albums        # a copy with the day moved, the same albums
+    F = D.Fans(Cs, later, fans=[1, 2, 3])
+    assert F.fans.tolist() == [1, 2] and (F.item > 0).all()   # nobody whose first purchase is after the serving day; no album the model never saw
+    assert F.of(0)[0].tolist() == cat.rows([10, 11]).tolist() and F.of(1)[0].tolist() == cat.rows([10, 11]).tolist()   # fan 2's purchase of day 12 is read
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_"):

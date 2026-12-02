@@ -94,6 +94,9 @@ def test_the_candidate_models_columns_join_a_table_row_for_row():
     assert {k: v.tolist() for k, v in R.extras(L, thin=True, cg_k=1, thin_k=0).items()} == {7: [2], 8: [9]}   # the first of the model's list, none of the thin one
     try: R.with_cg(F, L[L.album != 3]); raise SystemExit("a candidate with no score passed")
     except AssertionError: pass
+    M = R.with_cg(F, L[L.album != 3], missing=True)                                        # a week-old model has no score for an album it never saw (S3)
+    assert M[["fan", "album"]].values.tolist() == F[["fan", "album"]].values.tolist() and np.isnan(M.cg[2]) and np.isnan(M.cg_rank[2])
+    assert M.cg_rank[[0, 1, 3]].tolist() == [2, 1, 1] and M.src_cg.tolist() == [1, 1, 0, 0] and M.src_thin.tolist() == [0, 0, 0, 0]
     T2 = pd.DataFrame({"fan": [7, 7, 7, 7], "album": [1, 2, 3, 4], "src_walk": [1, 0, 0, 0], "src_ease": 0, "src_new": 0, "src_cg": [0, 1, 0, 1], "src_thin": [0, 0, 1, 1]})
     D2 = R.drop_thin_only(T2)
     assert D2.album.tolist() == [1, 2, 4] and "src_thin" not in D2                         # only the row no other source named goes

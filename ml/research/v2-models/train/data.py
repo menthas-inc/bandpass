@@ -42,6 +42,15 @@ class Catalog:
         return {k: getattr(self, f"{k}_of") for k in ("id", "band", "label", "genre")}
 
 
+def stale(C: pd.DataFrame, cat: Catalog, T: int) -> tuple:
+    """A catalogue made at an earlier day, serving at T (S3: the night's model is up to a week old): the same albums and
+    ids with the day moved, so a fan's purchases up to T are read and ages count from T; and the purchases without the
+    albums it never saw, which have no row in it."""
+    import copy
+    later = copy.copy(cat); later.T = T
+    return C[C.album.isin(cat.albums)], later
+
+
 class Fans:
     """Fans' purchases before T as flat arrays: fan i owns item[ptr[i]:ptr[i + 1]], oldest first, with the cart of each."""
     def __init__(self, C: pd.DataFrame, cat: Catalog, fans=None):
