@@ -69,7 +69,11 @@ Like this and the taste sort are then arithmetic on those two at request time. T
 - `/recs`: unchanged.
 - `/taste` (new, the fan's token): album ids in, scores out. For each id, the album's row is read from the file
   at its offset and multiplied with the fan's vector: no matrix in memory. What the server learns is the ids on
-  a list the fan asked to sort, which is what BP-3 allows it to receive (identifiers and lists by id).
+  a list the fan asked to sort. **Corrected 2026-12-02:** this plan first said BP-3 allows that. It does not, for
+  the person's own lists: BP-3 says "Their collection, feed and purchases never reach it from their session", and
+  sorting their own feed, collection or wishlist sends those. The claim was mine, from a truncated read of the
+  principle; 026's reviewers caught it. It needs the person's amendment of BP-3, or those three lists sorted
+  another way: 026's to settle before its gate.
 - `/like`: the same route and limits. A track is asked as its album (the index already maps one to the other).
   If S1 picks the model or a fusion, the engine needs the album closest to a query vector among 2.2 million: a
   scan of the vectors' file at ask time (a few hundred milliseconds in Node, and the file in memory), or a list
@@ -108,7 +112,9 @@ Numbered from 025: 024 is another session's (the crawl off the Mac).
    beats it at recall@100 with the niche guard holding ("Fixed monthly, new gate").
 2. **The ship gate for 025:** the held-back half of the validation fans and an independent read of the code; the
    test window is opened later, on what is live ("Held-back half only").
-3. **Sort by your taste:** album ids to the server, scores back ("Ids to the server").
+3. **Sort by your taste:** album ids to the server, scores back ("Ids to the server"). Chosen on my statement that
+   this was within BP-3, which was wrong for the person's own feed, collection and wishlist (see "The server"):
+   reopened in 026.
 4. **For you:** the kept list stays until asked, and the tab checks quietly and says when a newer one is ready,
    beside Refresh list ("Say a newer one is ready"). A tweak to 023.
 
