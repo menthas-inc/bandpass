@@ -230,6 +230,8 @@ change; every step gets its bar in `LOG.md` before it runs.
 
 - **S2, done 2026-12-02: the candidate model's score is the taste sort** (AUC 0.77 inside a list; above popularity
   and above newest-first on both kinds of list; W24).
+- **S1b, done 2026-12-02: the walk fused with the asking fan's taste is Like this's best order by the label**
+  (recall@100 +2.59 [+2.09, +3.13] over the walk's 5.26, every bucket; W25). It is 027's second engine (D26).
 - **S1, done 2026-12-02: today's walk stays Like this's engine** (the model alone -2.6 to -2.9 at recall@100, fused a
   tie; N21). D17's question is answered for this model; its thumbs and interleaving are not needed for it.
 

@@ -121,8 +121,10 @@ Numbered from 025: 024 is another session's (the crawl off the Mac).
    which is not the same thing as "like this".
 
    What that asks of 027:
-   - `/like` takes which engine: today's walk; the walk's first K sorted by the fan's taste (K from S1b); the model
-     alone (the albums nearest the seed's own vector: the route that needs only the album vectors, no model in Node).
+   - `/like` takes which engine: today's walk; **the walk fused with the asking fan's taste** (research S1b: half as
+     much again as the walk alone by the label, recall@100 7.86 against 5.26: the walk's own first 500 and one score
+     an album from the vectors' file, the two orders fused by rank); the model alone (the albums nearest the seed's
+     own vector: the route that needs only the album vectors, no model in Node).
    - **The model alone needs the albums nearest a vector, among 2.2 million**, which the walk never did. As a vector
      index the night builds and the server opens read-only, the way it opens the Like index today (the person,
      2026-12-02: "why wouldn't the model alone engine be vector search in a DB?"), not a scan held in the server's

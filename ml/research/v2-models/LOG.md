@@ -17,6 +17,29 @@ walk's first K bounds that drift, which is why K is an arm. Expected: `taste100`
 at 100 by construction (the same 100 albums); `taste500` +1.0 to +2.5 at 100 (the walk's 500 hold more of what is
 bought than its 100, and the sort is right three times in four, W24); `rrf_taste` between. One CPU job of about
 45 minutes, under $1.
+Ran: c33c3b6 · `uvx modal run --detach A::surface --kind like-taste --name s-like-taste` · CPU, about 55 minutes, under $1.
+Result (`s1-like-this/summary-s1b.json`; 800 seeds a bucket; each arm minus today's order):
+| Seed's buyers | Today's walk @100 | First 200 by taste | First 500 by taste | The walk fused with taste | The same at 20 (walk; fused) |
+| --- | --- | --- | --- | --- | --- |
+| Under 20 | 1.84 | +1.15 [+0.60, +1.80] | +1.65 [+1.01, +2.36] | **+1.68 [+1.09, +2.36]** | 0.70; +0.81 [+0.40, +1.29] |
+| 20 to 200 | 6.16 | +0.45 [-0.30, +1.18] | +0.97 [-0.08, +1.95] | **+2.66 [+1.77, +3.52]** | 2.94; +0.65 [-0.10, +1.44] |
+| Over 200 | 7.80 | +0.91 [+0.11, +1.70] | +2.15 [+1.06, +3.16] | **+3.45 [+2.35, +4.53]** | 3.79; +1.39 [+0.52, +2.29] |
+| All | 5.26 | +0.83 [+0.41, +1.26] | +1.59 [+1.06, +2.11] | **+2.59 [+2.09, +3.13]** | 2.48; +0.95 [+0.55, +1.36] |
+
+The walk's first 100 sorted by taste: +0.69 [+0.26, +1.11] at 20.
+Reading: **the person's guess holds: the walk for what is like the seed and the model for what of it is for this
+fan finds half as much again as the walk alone (7.86 against 5.26 at 100), in every bucket. By the rule the walk
+fused with the fan's taste is Like this's default order.** `taste500` came out as expected (+1.59); the fusion was
+expected between the sorts and is above all of them: keeping the walk's own order as half the vote is worth more
+than a longer list sorted by taste alone, because the walk's order carries what the model does not know, how
+strongly an album goes with this seed. Read with S1: the same model that is half the walk at judging likeness
+adds half again to it at choosing among what is alike. The ruler's blind side stands: these are the fan's next
+purchases, so "for this fan" is rewarded and drift from the seed is not seen; the fusion drifts least of the
+arms, since the walk still orders it. That is what the person's two versions in production are for (D26).
+Next: 027's second engine is the walk fused with the asking fan's taste. On the server that is the walk's own
+first 500 (its `TOP`) and one score an album from the vectors' file; the arm scored here fused over everything
+the walk reached, so the served form sits between `taste500` and this number until it is scored itself.
+Findings: W25 (new).
 
 ## 2026-12-02 · s1-like-this · the candidate model as Like this's engine, against today's walk
 Bar: D17's plan, brought forward (the person, 2026-12-02: "run the like this experiments"). Today's Like this on the
