@@ -27,5 +27,8 @@ export function door(service) {
   };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
-  http.createServer(door("http://127.0.0.1:8787")).listen(8788, "127.0.0.1", () => console.log("the trial's door on http://127.0.0.1:8788"));
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  // SERVICE and DOOR_PORT are for trial.sh's smoke check, which points the door at a stand-in.
+  const port = Number(process.env.DOOR_PORT ?? 8788);
+  http.createServer(door(process.env.SERVICE ?? "http://127.0.0.1:8787")).listen(port, "127.0.0.1", () => console.log(`the trial's door on http://127.0.0.1:${port}`));
+}
