@@ -33,6 +33,29 @@ Expected: `fan` +0.05 to +0.3 at 100, most on the niche and new-band rows; `no-b
 -0.1; `no-pop` -0.1 to -0.4 (new releases live on it); `no-walk` -0.1 to -0.5; `no-cg` -0.5 to -1.0, which is
 what the model is worth as features once its candidates are in. Not in it: features from the candidate model's
 vectors (a scoring pass of their own); removing a source's candidates. Six jobs of three fits, CPU, about $1.
+Ran: 188aa92 · `uvx modal run --detach A::ranker --spec r4-features/spec.json`, then `A::ranker_board` · CPU, six jobs of
+three fits in 8 to 11 minutes each.
+Result (`r4-features/summary-r4.json`; one seed an arm against `r3/niche2`'s three, fans paired):
+| Arm | Recall@100 | Recall@300 | New band @100 | 5 to 49 buyers @100 |
+| --- | --- | --- | --- | --- |
+| `fan` (seven features added) | +0.06 [-0.07, +0.21] | +0.01 [-0.12, +0.14] | +0.11 | +0.14 |
+| `no-blend` | +0.03 [-0.10, +0.14] | -0.07 [-0.18, +0.04] | +0.00 | +0.20 [+0.04, +0.35] |
+| `no-ease` | -0.15 [-0.29, -0.02] | +0.01 [-0.10, +0.12] | -0.20 | +0.14 |
+| `no-cg` | -0.38 [-0.55, -0.19] | -0.19 [-0.34, -0.04] | -0.34 | -0.28 |
+| `no-pop` | -0.46 [-0.63, -0.27] | -0.30 [-0.45, -0.15] | -0.45 | -0.68 |
+| `no-walk` | -0.88 [-1.09, -0.66] | -0.81 [-0.99, -0.65] | -1.05 | -0.63 |
+
+In `fan`'s fit the new features take a fifth of the gain (the candidate's age against the fan's usual is third,
+7.4%) and move nothing.
+Reading: **nothing is added and nothing can go.** The fan's taste as features is a tie (expected +0.05 to +0.3: the
+low end, inside the noise): the trees use them, in place of what they were already getting from the candidate's
+own age and popularity beside the fan's history length. Every hand-made group still earns its place with the
+model in: the walk most (-0.88 without it, more than the model's own features at -0.38: the model's candidates
+matter more than its score, the walk's score more than its candidates), popularity next (-0.46), EASE a little
+(-0.15 at 100, nothing at 300), BLEND least (a tie at 100, -0.07 at 300 with new bands at -0.15: it stays by the
+rule's 0.05). `no-cg` was expected at -0.5 to -1.0 and is -0.38.
+Next: the settings pass (R5) on the reference's 25 features.
+Findings: N19 (new).
 
 ## 2026-12-02 · r3-labels · what the ranker is asked to learn: purchases that count more, and a longer window
 Bar: second in the person's order (D21). The reference (`r1/cg-thin`): recall@100 11.93, new-band at 100 6.82,
