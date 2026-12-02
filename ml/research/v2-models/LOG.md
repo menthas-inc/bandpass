@@ -21,6 +21,28 @@ the walk where the seed has many buyers (the walk reads exactly who bought it) a
 (a seed nobody else has bought much is where vectors generalise): -0.5 to +0.5 at 100 over all cases; the fused
 arms +0.2 to +0.8. `near` above `fan1`: the fan tower has rarely seen a history of one purchase. One CPU job of
 about 45 minutes, under $1.
+Ran: f6cdbc7 · `uvx modal run --detach A::surface --kind like --name s-like` · CPU, 46 minutes, under $1.
+Result (`s1-like-this/summary-s1.json`; 800 cases a bucket, 2,400 in all; recall@100, each arm minus today's engine):
+| Seed's buyers | Today's walk | `fan1` | `near` | Walk fused with `fan1` | Walk fused with `near` |
+| --- | --- | --- | --- | --- | --- |
+| Under 20 (median 7) | 1.84 | -0.38 [-1.11, +0.36] | -0.20 [-0.95, +0.55] | +0.38 [-0.20, +1.00] | +0.25 [-0.30, +0.87] |
+| 20 to 200 (median 67) | 6.16 | -3.62 [-4.79, -2.49] | -3.65 [-4.83, -2.47] | -0.51 [-1.27, +0.20] | -0.43 [-1.09, +0.25] |
+| Over 200 (median 424) | 7.80 | -4.65 [-5.84, -3.56] | -3.97 [-5.12, -2.90] | -0.51 [-1.17, +0.13] | -0.72 [-1.35, -0.10] |
+| All | 5.26 | -2.88 [-3.48, -2.29] | -2.61 [-3.20, -2.01] | -0.21 [-0.59, +0.15] | -0.30 [-0.66, +0.06] |
+
+At 20 the same order: the walk 2.48 over all cases, the model's arms 1.30, the fusions 2.3 to 2.4. The averaged
+weights change nothing (2.5 against 2.4 to 2.7). Popularity among what the seed's buyers bought: 0.82.
+Reading: **no arm meets the rule: today's walk stays Like this's engine, and the candidate model is not used for
+this surface.** Expected the model alone within half a point of the walk and the fusions ahead: both wrong, and
+the first by a wide margin (-2.6 to -2.9). From one seed the walk reads exactly who bought it and what else they
+bought, lately; a vector trained to place a fan among albums says where an album sits, which is a blunter thing
+than its own buyers' shelves. Once a seed has 20 buyers the model is half the walk. The one place it is not
+behind is a seed with under 20 buyers, where the walk has little to read: alone a tie, fused +0.4 with an
+interval that holds zero. That is the bucket the server already treats apart (`THIN`), and 800 cases cannot settle
+a difference of that size.
+Next: Like this keeps its engine; spec 027 is pages and links only. Possible, not planned: the fusion for seeds
+under 20 buyers alone, with enough cases to see +0.4.
+Findings: N21 (new).
 
 ## 2026-12-02 · s2-taste-sort · the candidate model's score as "sort by your taste"
 Bar: the person's third surface (2026-12-02: sort by "your taste" on the feed, a fan's page, discover, an album

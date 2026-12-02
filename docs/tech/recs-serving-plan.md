@@ -112,7 +112,9 @@ Numbered from 025: 024 is another session's (the crawl off the Mac).
 4. **For you:** the kept list stays until asked, and the tab checks quietly and says when a newer one is ready,
    beside Refresh list ("Say a newer one is ready"). A tweak to 023.
 
-Still open: Like this's engine, after S1.
+5. **Like this's engine stays today's walk** (research S1, 2026-12-02: the candidate model alone finds half of what
+   the walk finds from one seed, and fused with it is a tie). So `/like` is unchanged, nothing scans the album
+   vectors at ask time, and 027 is the pages, the links and tracks asked as albums.
 
 ## What it costs to run (projected from the round's rates, not measured in the night)
 
