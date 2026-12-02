@@ -142,6 +142,21 @@ def fit(tables: list, feats: list | None = None, seed: int = 0, grade: list | No
     return m
 
 
+def hits(F: pd.DataFrame, score, k: int = 100, only=None) -> float:
+    """A tuning yardstick on a labelled table: the bought candidates in a fan's top `k` by a score, averaged over the
+    table's fans. Recall's denominator (a fan's purchases, most of them outside the candidates) does not change with the
+    order, so settings rank the same by this. `only`: a row mask, to count one kind of purchase (the little-bought)."""
+    y = (F.y.to_numpy() > 0) & (np.ones(len(F), bool) if only is None else np.asarray(only))
+    G = pd.DataFrame({"fan": F.fan.to_numpy(), "s": np.asarray(score, float), "y": y}).sort_values(["fan", "s"], ascending=[True, False], kind="stable")
+    return float(G.groupby("fan", sort=False).head(k).groupby("fan").y.sum().reindex(pd.unique(F.fan), fill_value=0).mean())
+
+
+def better_everywhere(a: list, b: list) -> bool:
+    """Is a setting ahead of another at every cutoff it was tuned on? `a`, `b`: one yardstick value a cutoff. The bar a
+    single change has to clear to be kept: a mean can be one cutoff's luck."""
+    return len(a) == len(b) and all(x > y for x, y in zip(a, b))
+
+
 def ranked(F: pd.DataFrame, score, k: int = 300) -> dict:
     """{fan: albums, best first, the top k} of a score over a table's candidates."""
     G = F.assign(s=np.asarray(score, float)).sort_values(["fan", "s"], ascending=[True, False], kind="stable")

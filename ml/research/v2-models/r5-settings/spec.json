@@ -1,0 +1,21 @@
+{
+  "name": "r5",
+  "release": "v14",
+  "cutoffs": ["2026-08-15", "2026-09-15", "2026-10-15"],
+  "seeds": [0, 1, 2],
+  "reference": "r3/niche2",
+  "base": {"table": "cgthin", "add_features": ["cg", "cg_rank", "src_cg", "src_thin"], "grade": ["niche"]},
+  "tune": {
+    "leaves": [15, 31, 63, 127, 255],
+    "rates": [[0.1, [100, 200, 400]], [0.05, [200, 400, 800]], [0.02, [400, 800, 1600]]],
+    "singles": {
+      "min_child_samples": [10, 20, 100, 200],
+      "colsample_bytree": [0.5, 1.0],
+      "subsample": [0.6, 1.0],
+      "reg_lambda": [1, 10, 50],
+      "lambdarank_truncation_level": [30, 50, 200, 400],
+      "lambdarank_norm": [false],
+      "objective": ["rank_xendcg"]
+    }
+  }
+}

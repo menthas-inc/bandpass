@@ -2,6 +2,26 @@
 
 Newest first. The entry format and the rules are in `../README.md`.
 
+## 2026-12-02 · r5-settings · the ranker's settings, tuned once
+Bar: last in the person's order (D21: "the settings pass and HP tuning"). The reference (`r3/niche2`) is fitted
+with the night's settings, never tuned: 400 trees, 63 leaves, rate 0.05, 50 rows a leaf, rows and columns
+sampled at 0.8, LambdaRank cut at 100. **Tuned where the benchmark's fans are not**: at each benchmark cutoff the
+ranker is fitted on its training cutoffs but the newest and scored on the newest's table (3,001 training-bucket
+fans, a month after anything it was fitted on), by the bought candidates in a fan's first 100. After the
+round's lesson on checkpoints (W20), nothing is chosen on the fans it is then scored on. The pass
+(`r5-settings/spec.json`): the reference's settings at three seeds, for the yardstick's noise; a grid of leaves
+(15 to 255) by rate and trees (0.1, 0.05, 0.02, each read at three tree counts from one fit); then single changes
+around the grid's best (rows a leaf, column and row sampling, an L2 penalty, the cut, LambdaRank's
+normalisation off, the cross-entropy ranking loss), **each kept only if it is ahead at all three cutoffs**; the
+kept ones together, used only if together they beat the grid's best. The chosen settings are then fitted as the
+night fits, on all five cutoffs, at three seeds, and scored on the benchmark once: arm `tuned` against the
+reference, fans paired. Rule: **`tuned` becomes the reference if recall@100 gains with an interval above zero and
+the guard holds (albums with 5 to 49 buyers at 300 no more than 0.5 below 16.31).** Expected: +0.05 to +0.3 at
+100: boosted trees on 25 features forgive their settings, and the night's are sensible; the likeliest change is
+more trees at a lower rate. A tie means the night's settings stay. About 35 tuning fits of three cutoffs each and
+three final ones, CPU, about $6; December stands at $87.92 metered, and the limit has to be at $150 (D21) for the
+rest of the month's work.
+
 ## 2026-12-02 · r2b-training-size · 12,000 training fans a cutoff, on the candidates and label the ranker has now
 Bar: fourth in the person's order (D21), and what R2's own bar asked for: its result on today's candidates
 (12,000 fans: +0.14 [+0.04, +0.24] at 100) read again where there is more to learn: 1,330 candidates a fan

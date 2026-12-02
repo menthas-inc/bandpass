@@ -18,6 +18,8 @@ A = ml/research/v2-models/train/app.py:
     uvx modal run A::rank_one --day 2026-03-04 --kind train    one ranker table (the night's candidates, features, labels), kept on the Volume
     uvx modal run --detach A::ranker --spec <file.json>        a ranker spec: the tables it lacks, then arms x seeds, left running
     uvx modal run A::ranker_board --spec <file.json>           ... and, once done, its rows and checks -> summary-<name>.json, the leaderboard
+    uvx modal run --detach A::tune --spec <file.json>          the ranker's settings pass (a spec with a "tune" block), left running
+    uvx modal run A::tune_board --spec <file.json>             ... and, once done, what it chose and that choice's rows
     uvx modal serve A                               TensorBoard over every run, at the URL it prints, while it is served
 
 A spec: {"name": "e0", "release": "v14", "cutoffs": ["2026-09-15"], "seeds": [0, 1, 2], "base": {..run.DEFAULTS overrides..},
@@ -550,6 +552,91 @@ def rank_fit(job: dict) -> dict:
             "train_rows": rows_n, "minutes": round((time.time() - t0) / 60, 1)}
 
 
+@app.function(image=rank_image, volumes={VOL: vol}, cpu=8, memory=(16_384, 65_536), timeout=3 * 3600, max_containers=10)
+def rank_tune(job: dict) -> dict:
+    """One setting, tried where the benchmark's fans are not (R5). At each benchmark cutoff the ranker is fitted on its
+    training cutoffs but the newest, and scored on the newest's table: training-bucket fans, a month after anything it
+    was fitted on. The yardstick is rank.hits in the top 100 (and 300, and the little-bought alone), read at each tree
+    count in `at` from one fit. job: {"release", "cutoffs", "config" (the reference's), "params", "at", "seed"}."""
+    paths()
+    import time
+    import numpy as np, pandas as pd
+    import recs, rank as R
+    vol.reload()
+    t0 = time.time()
+    cfg, params = job["config"], job["params"]
+    feats = [f for f in (cfg.get("features") or recs.FEATURES) + cfg.get("add_features", []) if f not in cfg.get("drop_features", [])]
+    var = f"-{cfg['table']}" if cfg.get("table") else ""
+    read = lambda d: pd.read_parquet(f"{VOL}/bench/{job['release']}/rank/{d}-train{var}.parquet")
+    out = {n: {"hits100": [], "hits300": [], "niche100": []} for n in job["at"]}
+    for day, days in R.grid(job["cutoffs"], cfg.get("n_cutoffs", R.N_CUTOFFS)).items():
+        m = R.fit([read(d) for d in days[:-1]], feats, job.get("seed", 0), grade=cfg.get("grade"), gain=cfg.get("gain", 2.0), **params)
+        tu = read(days[-1]); X = tu[feats]
+        niche = np.expm1(tu["pop"].to_numpy()) < R.NICHE_BUYERS - 0.5
+        for n in job["at"]:
+            sc = m.predict(X, num_iteration=n)
+            out[n]["hits100"].append(R.hits(tu, sc, 100)); out[n]["hits300"].append(R.hits(tu, sc, 300)); out[n]["niche100"].append(R.hits(tu, sc, 100, only=niche))
+    return {"params": params, "at": {str(n): v for n, v in out.items()}, "seed": job.get("seed", 0), "minutes": round((time.time() - t0) / 60, 1)}
+
+
+@app.function(image=rank_image, volumes={VOL: vol}, timeout=10 * 3600)
+def rank_tuning(s: dict, rev: str) -> dict:
+    """The settings pass, left running (R5): the reference's settings at three seeds (the yardstick's noise); a grid of
+    capacity and rate; then single changes around its best, each kept only if it is ahead at every cutoff; the kept
+    ones together; and the chosen settings fitted as the night fits (all five cutoffs) at the spec's seeds, scored on the
+    benchmark against the reference. runs/<name>/summary.json when whole, failed.txt with the reason when not."""
+    paths()
+    import traceback
+    import numpy as np
+    import rank as R
+    out = f"{VOL}/runs/{s['name']}"; os.makedirs(out, exist_ok=True)
+    for f in ("failed.txt", "summary.json"):
+        if os.path.exists(f"{out}/{f}"): os.remove(f"{out}/{f}")
+    vol.commit()
+    try:
+        cfg = s["base"]
+        job = lambda params, at, seed=0: {"release": s["release"], "cutoffs": s["cutoffs"], "config": cfg, "params": params, "at": at, "seed": seed}
+        mean = lambda r, n: float(np.mean(r["at"][str(n)]["hits100"]))
+        ref_n = R.PARAMS["n_estimators"]
+        noise = list(rank_tune.map([job({}, [ref_n], seed) for seed in (0, 1, 2)]))
+        ref = [mean(r, ref_n) for r in noise]
+        grid = [({"num_leaves": lv, "learning_rate": lr, "n_estimators": max(at)}, at) for lv in s["tune"]["leaves"] for lr, at in s["tune"]["rates"]]
+        a = list(rank_tune.map([job(p, at) for p, at in grid]))
+        best_a, best_n = max(((r, int(n)) for r in a for n in r["at"]), key=lambda x: mean(x[0], x[1]))
+        base = {**best_a["params"], "n_estimators": best_n}
+        singles = [{**base, k: v} for k, vs in s["tune"]["singles"].items() for v in vs]
+        b = list(rank_tune.map([job(p, [best_n]) for p in singles]))
+        at_base = best_a["at"][str(best_n)]["hits100"]
+        kept = {}
+        for p, r in zip(singles, b):                          # a change is kept if it is ahead of the grid's best at every cutoff; of two values of one setting, the better
+            k = next(k for k in s["tune"]["singles"] if p.get(k) != base.get(k))
+            if R.better_everywhere(r["at"][str(best_n)]["hits100"], at_base) and (k not in kept or mean(r, best_n) > kept[k][1]):
+                kept[k] = (p[k], mean(r, best_n))
+        chosen = {**base, **{k: v for k, (v, _) in kept.items()}}
+        both = rank_tune.remote(job(chosen, [best_n])) if kept else None
+        if both is not None and mean(both, best_n) <= mean(best_a, best_n):
+            chosen = base                                     # the kept changes together are no better than the grid's best alone
+        jobs = [{"name": s["name"], "arm": "tuned", "release": s["release"], "cutoffs": s["cutoffs"], "seed": seed, "commit": rev, "config": {**cfg, "params": chosen}} for seed in s["seeds"]]
+        fits = list(rank_fit.map(jobs))
+        res = {"name": s["name"], "commit": rev, "noise": {"values": ref, "mean": float(np.mean(ref)), "sd": float(np.std(ref, ddof=1))},
+               "grid": [{"params": r["params"], "hits100": {n: float(np.mean(v["hits100"])) for n, v in r["at"].items()},
+                         "niche100": {n: float(np.mean(v["niche100"])) for n, v in r["at"].items()}, "minutes": r["minutes"]} for r in a],
+               "grid_best": {"params": base, "hits100": mean(best_a, best_n), "by_cutoff": at_base},
+               "singles": [{"change": {k: p[k] for k in s["tune"]["singles"] if p.get(k) != base.get(k)}, "hits100": mean(r, best_n), "by_cutoff": r["at"][str(best_n)]["hits100"],
+                            "niche100": float(np.mean(r["at"][str(best_n)]["niche100"])), "minutes": r["minutes"]} for p, r in zip(singles, b)],
+               "kept": {k: v for k, (v, _) in kept.items()}, "together": None if both is None else mean(both, best_n), "chosen": chosen,
+               "rows": [f["row"] for f in fits], "fit_minutes": [f["minutes"] for f in fits], "gain": fits[0]["gain"]}
+        if s.get("reference"):
+            res["versus"] = rank_versus.remote(s["release"], s["cutoffs"], s["name"], ["tuned"], s["reference"])
+        with open(f"{out}/summary.json", "w") as f: json.dump(res, f)
+        vol.commit()
+        return res
+    except Exception:
+        with open(f"{out}/failed.txt", "w") as f: f.write(traceback.format_exc())
+        vol.commit()
+        raise
+
+
 @app.function(image=rank_image, volumes={VOL: vol}, cpu=4, memory=(16_384, 65_536), timeout=3600)
 def rank_versus(rel: str, cutoffs: list, name: str, arms: list, reference: str) -> dict:
     """Each arm's kept lists minus the reference's ("experiment/arm"): seeds averaged, fans paired, at 100 and at 300, by stratum."""
@@ -811,3 +898,20 @@ def ranker_board(spec: str):
     out = json.loads(b"".join(vol.read_file(f"runs/{s['name']}/summary.json")))
     (Path(spec).resolve().parent / f"summary-{s['name']}.json").write_text(json.dumps(out, indent=1))
     board(out["rows"]); print(json.dumps({k: out.get(k) for k in ("spread", "versus", "cg_check", "candidates", "checks", "gain", "train_rows", "lists", "tables", "fit_minutes")}, indent=1))
+
+
+@app.local_entrypoint()
+def tune(spec: str):
+    """`modal run --detach`: the settings pass of a spec with a "tune" block, left running; `tune_board` reads it."""
+    s = json.load(open(spec))
+    rank_tuning.spawn(s, commit())
+    print(f"started {s['name']}: {len(s['tune']['leaves']) * len(s['tune']['rates'])} grid fits, {sum(len(v) for v in s['tune']['singles'].values())} single changes")
+
+
+@app.local_entrypoint()
+def tune_board(spec: str):
+    """A finished settings pass: <spec folder>/summary-<name>.json, the chosen settings' rows onto the leaderboard."""
+    s = json.load(open(spec))
+    out = json.loads(b"".join(vol.read_file(f"runs/{s['name']}/summary.json")))
+    (Path(spec).resolve().parent / f"summary-{s['name']}.json").write_text(json.dumps(out, indent=1))
+    board(out["rows"]); print(json.dumps({k: out.get(k) for k in ("noise", "grid_best", "kept", "together", "chosen", "versus", "fit_minutes")}, indent=1))

@@ -128,6 +128,14 @@ def test_a_fans_taste_is_read_from_before_T_and_set_against_each_row():
     assert np.isclose(G.pop_gap[0], np.log1p(59) - one.fan_pop) and np.isclose(G.age_gap[0], 30.0) and set(R.FAN_FEATURES) <= set(G.columns)
 
 
+def test_hits_count_bought_candidates_in_each_fans_top_k():
+    F = pd.DataFrame({"fan": [7, 7, 7, 8, 8, 9], "album": [1, 2, 3, 4, 5, 6], "y": [2, 0, 1, 1, 0, 0]})
+    s = [0.9, 0.8, 0.1, 0.2, 0.7, 0.5]
+    assert R.hits(F, s, k=1) == (1 + 0 + 0) / 3 and R.hits(F, s, k=2) == (1 + 1 + 0) / 3 and R.hits(F, s, k=3) == (2 + 1 + 0) / 3   # a fan with nothing bought counts as zero
+    assert R.hits(F, s, k=3, only=[False, True, True, True, True, True]) == (1 + 1 + 0) / 3   # one kind of purchase alone
+    assert R.better_everywhere([2, 3, 4], [1, 2, 3]) and not R.better_everywhere([2, 3, 3], [1, 2, 3]) and not R.better_everywhere([9, 9, 2], [1, 2, 3])
+
+
 def test_ranked_orders_each_fan_by_score():
     F = pd.DataFrame({"fan": [7, 7, 7, 8, 8], "album": [1, 2, 3, 4, 5]})
     r = R.ranked(F, [0.1, 0.9, 0.5, 2.0, 3.0], k=2)
