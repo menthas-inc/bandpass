@@ -2,6 +2,24 @@
 
 Newest first. The entry format and the rules are in `../README.md`.
 
+## 2026-12-01 · e4-history · how much of a fan's history the fan vector sees
+Bar: the person, asking what the final still lacks: "Yes, run it". The plan's E4 was never run; it is an input
+question and the harness has both switches. Today a fan's vector is built from up to 256 purchases: in training
+the 256 nearest in time to the hidden cart, at serving the newest 256 before the cutoff; a training context holds
+70 purchases on average (the cards' `train/context_len`), so the cap only touches long histories. Two arms, each
+one change to the reference (`e2a3/corr25`: two layers, 20 epochs), seed 0 at three cutoffs
+(`e4-history/spec.json`): `len100` (`max_len: 100`: the walk did better on each fan's newest 100, W5; the opposite
+guess is N6's, that a model that sees dates wants old purchases back); `trunc50` (`truncate: 0.5`: half of the
+training examples keep only a random number of the purchases nearest the hidden cart, so the model trains on short
+histories too, as a newly read fan has at serving: review I8). Rule, the screen's: within ±0.3 on recall@300 is a
+tie and the final keeps what it is training on (256, no truncation); an arm more than 0.3 ahead, with a niche row
+no more than 0.5 below the reference's (D15), is rerun at three seeds and, if it holds, goes into the final. Read
+beside it: own-band and new-band rows, and `len100`'s minutes (attention costs with length). Expected: both tie.
+`len100` -0.2 to +0.1: each purchase carries its age, so the transformer can already discount old ones, and few
+fans are past 100. `trunc50` -0.1 to +0.2, any gain on new-band targets. Not in it: the age on the tokens removed
+(no switch for it), histories longer than 256, the same question at four layers. Six runs of about 39 minutes,
+about $4 at the finals' rate.
+
 ## 2026-12-01 · e6e-depth8 · eight layers, a screen
 Bar: the person, looking at the finals' first twelve cards: "should we try 8?", then "Yes, now". Depth so far, at
 20 epochs (E6, E6b): 0 / 1 / 2 / 4 layers give 10.33, 11.08, 11.23, 11.48, each step smaller than the first; in

@@ -1,0 +1,12 @@
+{
+  "name": "e4",
+  "release": "v14",
+  "cutoffs": ["2026-08-15", "2026-09-15", "2026-10-15"],
+  "seeds": [0],
+  "reference": "e2a3/corr25",
+  "base": {"epochs": 20, "warmup": 300, "lr": 0.01, "patience": 100000, "correction": 0.25, "depth": 2, "heads": 4, "uniform": 16384},
+  "arms": {
+    "len100": {"max_len": 100},
+    "trunc50": {"truncate": 0.5}
+  }
+}

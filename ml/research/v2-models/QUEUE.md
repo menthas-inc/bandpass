@@ -90,6 +90,9 @@ sets `"correction": 0.25`.
    reference's weights (`e5e`).
    **Running beside it: `e6e-depth8/`** (the person, 2026-12-01: "should we try 8?", "Yes, now"): eight layers, one
    seed, 40 epochs, against `e6d/l4`; three runs, about $9.
+   **And `e4-history/`** (the person, 2026-12-01: "Yes, run it"): the newest 100 purchases instead of 256, and random
+   truncation in training; one seed, 20 epochs, against the reference; six runs, about $4. Still never run from the
+   plan: which targets count (E3, not built), several fan vectors (E7, not built).
 4. Phase 1's jobs diagram is written (`01-production.md`, "Jobs", 2026-12-01: 17 scheduled things, clocks read from the
    code); one traced example per surface is still to write. The listen log is counted (D8); the
    depth sample runs (D4a); read its first week (calls a fan, how many are whole) before using it.
