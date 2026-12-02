@@ -6,32 +6,25 @@ Agents research better recommendation models for Bandpass on data the person own
 
 ## Pieces
 
-- **Crawl service** (`crawler/server.mjs`):
-  - holds the queue and its adaptive rate, and keeps every answer raw in `data/crawl.db`;
-  - serves the agents' API and the dashboard at <http://127.0.0.1:8787>;
-  - never calls Bandcamp itself.
-- **The research fetcher** is in the development build of the extension:
-  - it runs in a separate Chrome profile that goes through the SOCKS tunnel;
-  - its worker asks the service for the next job, and an open bandcamp.com tab makes the call.
-  - Bandcamp answers anything that is not a browser with a challenge page, so the calls have to come from Chrome.
+- **The crawl runs off the Mac since 2026-12-02** (spec 024, `docs/specs/024-crawl-off-the-mac/`):
+  - **the queue, its adaptive rate, the planner and the listed fans' read are on the Bandpass server** (`server/queue.mjs`, `rate.mjs`, `crawl.mjs`, `planner.mjs`); every answer is stored there under the next id, from 838,825 on;
+  - **the worker is on the Whatbox slot** (`crawler/worker/`): a small program beside a real, logged-out Chrome in a container, one call for one job. Bandcamp answers anything that is not a browser with a challenge page, so the calls come from Chrome;
+  - **the Mac's service** (`crawler/server.mjs`, launchd `com.bandpass.crawl`) holds no queue: it serves the dashboard at <http://127.0.0.1:8787> and passes its asks to the server with the operator's key; `data/crawl.db` is frozen at answer 838,824 (`data/HANDED_OVER`) and never written again;
+  - nothing here calls Bandcamp but the worker's Chrome.
 - **Compute:** `bin/py` runs Python in the `bandpass-ml` Docker image, CPU only. Build it with `docker build -t bandpass-ml ml/docker`.
 - **Shared helpers:** `lib/bpdata.py` and `lib/evalkit.py` (`bin/py lib/evalkit.py` runs the self-check).
 - **Research output:** `research/` is the research log: `README.md` its rules, `FINDINGS.md` what we know, one folder a round (`v2-models/` now).
 
 ## Running it
 
-1. Start the tunnel: `ssh -N -D 127.0.0.1:1080 you@your-proxy-host`.
-2. Start the service: `node ml/crawler/server.mjs`.
-3. Open the research Chrome profile through the tunnel:
-   ```
-   open -na "Google Chrome" --args --user-data-dir="$HOME/.bandpass-research-chrome" --proxy-server="socks5://127.0.0.1:1080" --proxy-bypass-list="127.0.0.1;localhost"
-   ```
-   - The first time, load `dist/chrome-mv3-dev` unpacked there (`pnpm dev` keeps it built).
-   - In the extension's options page, turn on **Research fetcher in this profile**.
-   - Keep a bandcamp.com tab open in that window. No login is needed.
-   - Leave **Developer mode** on at `chrome://extensions` there: with it off, a Chrome relaunch disables the unpacked extension and no fetcher asks for work (2026-11-24).
-4. Export the person's local data. In the everyday profile's options page (development build), **Export local data**, then move the file to `ml/data/exports/`.
-5. Watch the dashboard. Change the speed by hand there if needed.
+It runs by itself. To look at it or put a hand on it:
+
+- **The page:** <http://127.0.0.1:8787> (the Mac's service must be up). Pause, resume and the speed work from there; the speed goes no faster than a call a second.
+- **The worker** (on the slot, in `~/bandpass-worker`): `./run.sh start`, `./run.sh stop`; cron runs `./run.sh watch` every five minutes (starts it if it stopped, restarts it over 1.5 GB). A new bundle: `pnpm build:worker`, then copy `ml/crawler/worker/dist/worker.mjs` there and `./run.sh start`.
+- **The worker's key:** `~/.config/bandpass/worker.key` on the Mac, `BANDPASS_WORKER_KEY` on Railway, the podman secret `bandpass-worker-key` on the slot. To replace it: a new value in all three, and raise `BANDPASS_WORKER_KEY_NO`.
+- **Off:** unset `BANDPASS_CRAWL` on Railway (the worker is told to wait, nothing is stored), or stop the worker.
+- **A fallback worker:** the same program beside any real Chrome, with the key (`ml/crawler/worker/main.mjs`).
+- Adding jobs by hand still goes through the Mac's service (`POST /api/jobs`), which passes them on.
 
 ## The rate
 
