@@ -2,6 +2,33 @@
 
 Newest first. The entry format and the rules are in `../README.md`.
 
+## 2026-12-01 · r1-cg-into-ranker · does the candidate model make the ranker's list better
+Bar: the round's own question (the plan's E9), the ranker's second step. Today's ranker (R0, three seeds): recall@100
+10.32, recall@300 13.93 of the 15.30 its candidates hold, new-band 7.82, albums with 5 to 49 buyers 12.80. Built:
+(1) the final (`e6d/l2`'s configuration) trained as of each of the ten cutoffs the ranker trains or is scored at,
+seed 0, listing from its last step (`r1-cg-into-ranker/spec-cg.json`); each benchmark-cutoff run also reports what
+choosing a checkpoint buys (`pick`) and the list of the second half's averaged weights (`avg_tail: 0.5`), the two
+readings promised at the close; (2) from each model, for the ranker's fans at that cutoff (its 3,001 training fans,
+or the benchmark's validation fans): the model's top 300 albums with an id, its top 300 thin albums (D16), and its
+score for every candidate; (3) the ranker's tables rebuilt with those as candidates, through the night's own
+`cases` with an optional argument for extra candidates (the person, 2026-12-01: "Optional argument in recs.py"; off
+by default, the night unchanged). Arms, three seeds each, against R0's `today` with fans paired: `feat` (today's
+candidates, the model's score and rank as two features), `cg` (the model's 300 added as a source, with the two
+features and a listed-by flag), `cg-thin` (`cg` and the thin 300 as a second source).
+Rule (D20, the person: "Yes, same guard"): **an arm becomes the ranker's reference if its recall@100 minus
+today's has an interval above zero and its recall@300 on albums with 5 to 49 buyers is no more than 0.5 below
+today's 12.80.** Recall@100 is the night's gate and what the first screen shows; recall@300 and the strata are
+read beside it. First check, before any arm is read: the candidate model's recall@300 on the ranker's training
+fans against the validation fans at the benchmark's cutoffs; the ranker learns from the first and is judged on
+the second, and if the model is much better on fans it trained on, the ranker will trust its score too much.
+Expected: the candidates rise from 15.30 to about 21 (the model's 300 add 5.6 to the set; the thin 300 another
+0.3). `cg`: recall@300 16 to 17.5, recall@100 +0.7 to +1.7, new-band recall@300 from 7.8 to 10.5 to 12, own-band
+level. `feat`: +0.1 to +0.4 at 100. `cg-thin` over `cg`: under +0.2, and it is the arm most likely to fail the
+guard's spirit the other way round, by spending places on albums of one to four buyers. The last-step final: about
+11.6 at 300 alone. Not in it: more data (R2), labels (R3), new features beyond the model's two (R4), settings (R5).
+Ten GPU runs of about 74 minutes, about $12; CPU for the benchmark files of seven cutoffs, the lists and the
+tables, about $4; December stands at $59.05 metered, $27.70 billed.
+
 ## 2026-12-01 · e6f-last-step · the final and the reference scored at the last step
 Bar: the close found every list drawn from a run's best checkpoint, chosen on the scored fans; the person: "Yes,
 rescore". The harness gets `list_from` ("best", what every entry so far used and still the default so they

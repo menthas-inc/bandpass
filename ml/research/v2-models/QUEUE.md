@@ -7,12 +7,15 @@ it at any time. Each line: what, why now, rough cost. Done lines move to `LOG.md
 
 | # | Decision | Recommendation | Blocks |
 | --- | --- | --- | --- |
-| D20 | Does the ranker get a niche guard, as the candidate model has (D15)? Its reference: 12.80 on albums with 5 to 49 buyers at 300. | Yes, the same rule (no arm becomes the reference if the row falls more than 0.5), read at recall@100 too: the ranker's list is what is shown. | R1's bar |
 | D3 | Radio v0 early (after the benchmark), or strictly fourth. | Early: it needs no new model and it is the source of listening data. | Phase 4 |
 | D7 | Read every locked-bucket fan once more after the test window closes (about 40,000 calls, one time), so the test is not heavy buyers only. A crawl change. | Yes, about 30 days after the window opens. | The test window |
 
 ## Decided (2026-11-27)
 
+- **D20** The ranker has the candidate model's niche guard (the person, 2026-12-01: "Yes, same guard"): an arm does
+  not become the ranker's reference if recall@300 on albums with 5 to 49 buyers falls more than 0.5 below the
+  reference's (today's ranker: 12.80). The night's `cases` gets an optional argument for extra candidates, off by
+  default (the person, the same day: "Optional argument in recs.py"); nothing is redeployed.
 - **D19** The candidate model's first iteration is closed, at 40 epochs (the person, 2026-12-01: "40 epochs for
   now", "we're done with the first iteration of this model"). The closing review is `04-candidate-model.md`.
 - **D18** The ranker keeps its shape, and the person's own behaviour enters as inputs and rules, not as something the
