@@ -82,6 +82,12 @@ labels on the same months, and training a month further back costs -0.11: a wash
 Next: `niche2` at seeds 1 and 2 (`spec-confirm.json`); the new-band question to the person; then features (R4)
 on the new reference.
 Findings: W21 (new).
+Confirmed the same day at three seeds against three (`r3-labels/summary-r3-confirm.json`): recall@100 +0.00 [-0.10,
++0.09]; albums with 5 to 49 buyers +0.56 [+0.44, +0.69] at 100 and +0.32 [+0.22, +0.43] at 300; with 1 to 4
+buyers +0.28 [+0.13, +0.45]; with 50+ -0.45 [-0.61, -0.29]. One thing the single seed did not show: recall@300 on
+everything is -0.08 [-0.15, -0.01], a small real cost past the first 100. The rule reads at 100 and passes; the
+person chose it ("Niche only", D22). **The reference: `r3/niche2`, recall@100 11.93, recall@300 17.39, albums with 5
+to 49 buyers 16.31 at 300 (the guard's line: 15.81).**
 
 ## 2026-12-02 · r1b-averaged-source · the second half's averaged weights as the ranker's source
 Bar: first of the person's order for the ranker (2026-12-02: "do 1, 3, 4, 2 in that order. the settings pass and HP

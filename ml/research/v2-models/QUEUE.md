@@ -168,7 +168,8 @@ change; every step gets its bar in `LOG.md` before it runs.
   on the second. 40 epochs for those models (D19). A decision before it: whether the ranker gets a niche
   guard as the candidate model has (D15).
 - **R1b, done 2026-12-02:** the averaged weights as the source tie the last step (+0.02 [-0.10, +0.14]); not adopted.
-- **R3, done 2026-12-02: the reference is `r3/niche2`** (D22). A 60-day label is a wash (W21).
+- **R3, done 2026-12-02: the reference is `r3/niche2`** (D22), confirmed at three seeds: recall@100 11.93, recall@300
+  17.39, albums with 5 to 49 buyers 16.31 at 300 (the guard's line is 15.81). A 60-day label is a wash (W21).
 - **R4, running:** the fan's taste as features and five ablations (`r4-features/`).
 - **R2, done 2026-12-02 on today's candidates:** 12,000 fans a cutoff +0.14 [+0.04, +0.24] at 100, eight cutoffs +0.12,
   nothing at 300 (N18). Nothing adopted; `f12000` is fitted once more on R1's candidates. As planned:
