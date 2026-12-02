@@ -12,6 +12,10 @@ it at any time. Each line: what, why now, rough cost. Done lines move to `LOG.md
 
 ## Decided (2026-11-27)
 
+- **D22** The ranker leans to little-bought albums and not to new bands (the person, 2026-12-02: "Niche only"): a
+  purchase of an album with under 50 buyers counts twice in the ranker's label (R3: +0.59 on that row at 100,
+  -0.44 on albums with 50+ buyers, the total unchanged). Counting new-band purchases twice was not taken: +0.41
+  for them, -1.35 for the fan's own bands.
 - **D21** The ranker's order and the budget (the person, 2026-12-02): "do 1, 3, 4, 2 in that order. the settings pass
   and HP tuning. no need for a personal layer for now. I'll up the budget to $150". So: the averaged weights as
   the source (R1b), labels (R3), features (R4), 12,000 training fans on the new candidates (R2b), then settings
@@ -58,7 +62,7 @@ it at any time. Each line: what, why now, rough cost. Done lines move to `LOG.md
 - **D13** The order after the direction review (the person, 2026-12-01): the list under Next. No ranker check now:
   "I want to iterate on the ranker heavily next so the results might not hold."
 - **Spent so far** (read from `modal billing summary`, 2026-11-28 00:55): $20.27 metered this month, about $18.70 of
-  it round 2's: the harness $3.20, E0 $3.90, E1 $2.47, E1b $7.56, E1c $4.01, E2a $5.25, E2a2 $6.72, E2c and the start of E6 about $18: $52.03 metered by 2026-11-30, $18.91 of it billed past the plan's $30 credit. The rest of E6 $13.94: $65.97 metered after it (2026-11-30), $32.85 billed. E6b $4.44: $70.41 metered, $37.29 billed. E2b $4.73: $75.14 metered for November, $42.02 billed. December starts at zero (its scoring ran on 2026-12-01 UTC). The ceiling, the confirmation of 16,384 and the 65,536 screen: $8.26 metered in December by 2026-12-01, $0 billed. Id hiding, the correction at 16,384, the layers' rate and the thin-pool rescoring: $20.11 metered in December after them (2026-12-01), $0 billed. Thin albums trained in the pool, the correction's two extra seeds and the rescoring from ids: $27.35 metered after them (an earlier reading the same day said $27.55), $0 billed. With twelve of the finals' eighteen runs done: $48.62 metered, $17.27 billed (2026-12-01, 20:50). After the finals (17 runs) and 50 minutes of eight layers: $57.10 metered, $25.75 billed (2026-12-01, 22:00), the history screen still running. After the history screen, the thin list of the final, and the ranker's R0 (about $1.60): $59.05 metered, $27.70 billed (2026-12-01, 22:45). After R2 and R1's ten candidate models and their cutoff files: $73.96 metered, $42.61 billed (2026-12-02, 01:00). After R1's lists, tables and fits: $80.49 metered, $47.40 billed (2026-12-02, 12:10). The plan's monthly credit is $30.
+  it round 2's: the harness $3.20, E0 $3.90, E1 $2.47, E1b $7.56, E1c $4.01, E2a $5.25, E2a2 $6.72, E2c and the start of E6 about $18: $52.03 metered by 2026-11-30, $18.91 of it billed past the plan's $30 credit. The rest of E6 $13.94: $65.97 metered after it (2026-11-30), $32.85 billed. E6b $4.44: $70.41 metered, $37.29 billed. E2b $4.73: $75.14 metered for November, $42.02 billed. December starts at zero (its scoring ran on 2026-12-01 UTC). The ceiling, the confirmation of 16,384 and the 65,536 screen: $8.26 metered in December by 2026-12-01, $0 billed. Id hiding, the correction at 16,384, the layers' rate and the thin-pool rescoring: $20.11 metered in December after them (2026-12-01), $0 billed. Thin albums trained in the pool, the correction's two extra seeds and the rescoring from ids: $27.35 metered after them (an earlier reading the same day said $27.55), $0 billed. With twelve of the finals' eighteen runs done: $48.62 metered, $17.27 billed (2026-12-01, 20:50). After the finals (17 runs) and 50 minutes of eight layers: $57.10 metered, $25.75 billed (2026-12-01, 22:00), the history screen still running. After the history screen, the thin list of the final, and the ranker's R0 (about $1.60): $59.05 metered, $27.70 billed (2026-12-01, 22:45). After R2 and R1's ten candidate models and their cutoff files: $73.96 metered, $42.61 billed (2026-12-02, 01:00). After R1's lists, tables and fits: $80.49 metered, $47.40 billed (2026-12-02, 12:10). After R1b and R3: $84.73 metered, $51.64 billed (2026-12-02, 13:00). The plan's monthly credit is $30.
 - **D1** $100 a month on Modal was the choice, GPU allowed; every entry states its cost. The Starter plan allowed
   $42.50 at most, and the limit is set there (2026-11-27, read back from Modal's page: "$1.21 / $42.50"). The page
   also says: "Next payment at $10 in charges, your limit auto-raises after." $30 of it is the plan's monthly credit.
@@ -163,6 +167,9 @@ change; every step gets its bar in `LOG.md` before it runs.
   training-bucket fans against validation fans at one cutoff, since the ranker learns from the first and is judged
   on the second. 40 epochs for those models (D19). A decision before it: whether the ranker gets a niche
   guard as the candidate model has (D15).
+- **R1b, done 2026-12-02:** the averaged weights as the source tie the last step (+0.02 [-0.10, +0.14]); not adopted.
+- **R3, done 2026-12-02: the reference is `r3/niche2`** (D22). A 60-day label is a wash (W21).
+- **R4, running:** the fan's taste as features and five ablations (`r4-features/`).
 - **R2, done 2026-12-02 on today's candidates:** 12,000 fans a cutoff +0.14 [+0.04, +0.24] at 100, eight cutoffs +0.12,
   nothing at 300 (N18). Nothing adopted; `f12000` is fitted once more on R1's candidates. As planned:
 - **R2. How much training data.** More fans a cutoff than 3,000, more cutoffs: a learning curve on the tables R0

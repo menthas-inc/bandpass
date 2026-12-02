@@ -1,0 +1,17 @@
+{
+  "name": "r4",
+  "release": "v14",
+  "cutoffs": ["2026-08-15", "2026-09-15", "2026-10-15"],
+  "seeds": [0],
+  "reference": "r3/niche2",
+  "lists": "r1cg/final",
+  "base": {"table": "cgthin", "add_features": ["cg", "cg_rank", "src_cg", "src_thin"], "grade": ["niche"]},
+  "arms": {
+    "fan": {"fan": true},
+    "no-blend": {"drop_features": ["blend"]},
+    "no-pop": {"drop_features": ["pop", "pop7", "pop30", "pop90"]},
+    "no-ease": {"drop_features": ["ease", "ease_rank", "src_ease"]},
+    "no-walk": {"drop_features": ["rp3", "rp3_b02", "rp3_decay", "rp3_rank", "src_walk", "blend"]},
+    "no-cg": {"drop_features": ["cg", "cg_rank", "src_cg", "src_thin"]}
+  }
+}

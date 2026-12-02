@@ -2,6 +2,27 @@
 
 Newest first. The entry format and the rules are in `../README.md`.
 
+## 2026-12-02 · r4-features · the fan's taste as features, and which hand-made features still earn their place
+Bar: third in the person's order (D21). The reference is now `r3/niche2`: R1's candidates and features with a
+little-bought album counted twice (the person, asked about a new-band lean as well: "Niche only"); recall@100
+11.94, albums with 5 to 49 buyers 16.34 at 300 (one seed; two more are running). Six arms, each one change, one
+seed, fans paired (`r4-features/spec.json`). Added: `fan`, seven features of the fan's own taste read from before
+the cutoff (the mean log buyers of what they hold and the share that is little-bought; how long after an
+album's first sale they usually buy; how much they return to the same labels; purchases in the last 90 days;
+and each candidate set against the first two: its buyers and its age minus the fan's usual). Removed, to see
+what the ranker still needs now that the candidate model's rank is its first feature: `no-blend`, `no-pop` (the
+four popularity counts), `no-ease` (EASE's score, rank and flag: the 6 GB matrix), `no-walk` (the walk's four
+and BLEND, which is built on it), `no-cg` (the model's four features, its candidates kept).
+Rules. **`fan` is adopted if recall@100 gains with an interval above zero and the guard holds (the niche row at
+300 no more than 0.5 below the reference's).** **A removed group stays removed if recall@100 and recall@300 are
+both ties (the interval holds zero and the estimate is no worse than -0.05) and the guard holds**: a feature
+the ranker does not use is a thing the night need not compute. This is about features only: a source whose
+features go keeps its candidates here.
+Expected: `fan` +0.05 to +0.3 at 100, most on the niche and new-band rows; `no-blend` a tie; `no-ease` a tie or
+-0.1; `no-pop` -0.1 to -0.4 (new releases live on it); `no-walk` -0.1 to -0.5; `no-cg` -0.5 to -1.0, which is
+what the model is worth as features once its candidates are in. Not in it: features from the candidate model's
+vectors (a scoring pass of their own); removing a source's candidates. Six jobs of three fits, CPU, about $1.
+
 ## 2026-12-02 · r3-labels · what the ranker is asked to learn: purchases that count more, and a longer window
 Bar: second in the person's order (D21). The reference (`r1/cg-thin`): recall@100 11.93, new-band at 100 6.82,
 albums with 5 to 49 buyers at 100 12.17 and at 300 15.98. Its label is the night's: 1 for any album bought in the
@@ -62,6 +83,18 @@ reference's has an interval above zero and albums with 5 to 49 buyers at 300 are
 (D20).** Expected: +0.05 to +0.2 at 100 and +0.1 to +0.3 at 300: a better source by 0.15 of its own recall, read
 through a ranker that already takes most of what the source holds. A tie would mean the ranker's order hides the
 difference. CPU only: ten lists, ten tables, their scores, three jobs of fits; about $4.
+Ran: d8b1935 · `uvx modal run --detach A::ranker --spec r1b-averaged-source/spec.json`, then `A::ranker_board` · CPU;
+a list is a minute, a rebuilt table about ten; about $4 by the meter with R3 beside it ($80.49 to $84.73).
+Result (`r1b-averaged-source/summary-r1b.json`; three seeds against `r1/cg-thin`'s three, fans paired): recall@100
+**+0.02 [-0.10, +0.14]**, recall@300 -0.09 [-0.23, +0.05]; albums with 5 to 49 buyers at 300 -0.03; singles at 300
+-0.26 [-0.48, -0.05]. Its candidates hold 21.11 against 21.08.
+Reading: **a tie: not adopted. The averaged weights are a better list on their own (+0.15) and no better a source.**
+Expected +0.05 to +0.2 and wrong: the candidate set barely changes (21.11 against 21.08), so what the average
+finds that the last step does not, the walk and EASE were already holding, and the ranker's order does the rest.
+The last step stays the source; W20's advice to average is for the model served alone (Like this, D17), not for
+this pipeline.
+Next: R4 on `cgthin` tables with the niche label.
+Findings: W20's last line.
 
 ## 2026-12-01 · r2-training-size · does the ranker want more training fans, or more cutoffs
 Bar: run beside R1 while its candidate models train (the person, 2026-12-01: "while the CG models run can we do
