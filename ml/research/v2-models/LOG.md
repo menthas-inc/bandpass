@@ -2,6 +2,43 @@
 
 Newest first. The entry format and the rules are in `../README.md`.
 
+## 2026-12-02 · s1-like-this · the candidate model as Like this's engine, against today's walk
+Bar: D17's plan, brought forward (the person, 2026-12-02: "run the like this experiments"). Today's Like this on the
+server is a walk from the seed's buyers, each purchase weighted by its recency, divided by the album's buyers to
+the power 0.2 (`server_recent` in the check behind spec 020, `ml/research/like/server_check.py`). The same check's
+cases and ruler, called, not copied: a validation fan's newest album before 2026-09-15 is the seed, what they buy
+in the next 30 days the targets, the seed and what they hold banned; cases in three buckets by the seed's
+buyers (under 20, 20 to 200, over 200), 800 each; recall@20 and @100. On the round's purchases (v14, singles as
+albums), so today's engine is scored again here, not read from the old file. The model: `r1cg/final` as of
+2026-09-15 (`train/surfaces.py`). Arms: `fan1`, the seed as a fan of one purchase bought today, through the fan
+tower; `near`, the albums nearest the seed's own vector; each from the last step and from the second half's
+averaged weights (W20: the average is the better model alone); and each of the last step's two fused with today's
+engine (reciprocal ranks).
+Rule: **an arm becomes Like this's engine if recall@100 over `server_recent` on all cases has an interval above
+zero and in no bucket an interval wholly below zero.** A fused arm counts: the walk stays on the server either
+way. Otherwise today's engine stays and the model is not used for this surface. Expected: the model alone below
+the walk where the seed has many buyers (the walk reads exactly who bought it) and at or above it under 20 buyers
+(a seed nobody else has bought much is where vectors generalise): -0.5 to +0.5 at 100 over all cases; the fused
+arms +0.2 to +0.8. `near` above `fan1`: the fan tower has rarely seen a history of one purchase. One CPU job of
+about 45 minutes, under $1.
+
+## 2026-12-02 · s2-taste-sort · the candidate model's score as "sort by your taste"
+Bar: the person's third surface (2026-12-02: sort by "your taste" on the feed, a fan's page, discover, an album
+list; "sounds good" to using the candidate model's score, not the ranker: the ranker's features exist only for
+the night's candidates). Never measured: whether a fan's vector against an album's vector puts what the fan will
+buy above the rest of a list they are looking at. 1,500 validation fans at 2026-09-15; for each, one of their
+next 30 days' purchases picks two lists that hold it: the page of another fan who bought it (their newest 200)
+and its label's catalogue (10 to 500 albums), without what the fan holds. The yardstick is AUC inside the list:
+the chance a bought album is sorted above one that was not. Sorters: the model's score from `r1cg/final` (last
+step, and the averaged weights), the walk from the fan's history (the night's, which no surface could serve in
+real time: it is the strong reference), popularity, and the list's own order, newest first. A list was chosen
+because it holds a purchase, so levels are for comparing sorters, not for promising a hit rate.
+Rule: **the model's score is the taste sort if its AUC is above popularity's and above the list's own order with
+intervals above zero on both kinds of list.** Against the walk it is read, not ruled: within 0.03 is as good as
+the reference; further below says a served walk score would be worth building. Expected: the model 0.70 to 0.80,
+the walk about the same, popularity 0.55 to 0.62, the list's order near 0.5. One CPU job of about 30 minutes,
+under $1.
+
 ## 2026-12-02 · r5b-settings-12k · the settings again, at 12,000 fans and on the shape that ships, by a Bayesian search
 Bar: the person, 2026-12-02: "do HP tuning on 12,000 and let's ship the best of that", and on the method, "would you
 consider a bayesian optimization approach instead of grid here?". R5 tuned at 3,000 fans and found the night's

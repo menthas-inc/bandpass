@@ -20,6 +20,7 @@ A = ml/research/v2-models/train/app.py:
     uvx modal run A::ranker_board --spec <file.json>           ... and, once done, its rows and checks -> summary-<name>.json, the leaderboard
     uvx modal run --detach A::tune --spec <file.json>          the ranker's settings pass (a spec with a "tune" block), left running
     uvx modal run A::tune_board --spec <file.json>             ... and, once done, what it chose and that choice's rows
+    uvx modal run --detach A::surface --kind like --name s1     the candidate model as Like this's engine, or (--kind taste) as a list sorter; no training
     uvx modal run --detach A::bo --spec <file.json>            the settings pass as a Bayesian search (a spec with a "bo" block); `tune_board` reads it
     uvx modal serve A                               TensorBoard over every run, at the URL it prints, while it is served
 
@@ -49,6 +50,7 @@ image = (modal.Image.debian_slim(python_version="3.12")
          .env({"BANDPASS_DATA": VOL, "PYTHONUNBUFFERED": "1"})
          .add_local_dir(ROUND / "bench", "/app/bench", ignore=["__pycache__"])
          .add_local_dir(HERE, "/app/train", ignore=["__pycache__"])
+         .add_local_dir(ROUND.parent / "like", "/app/like", ignore=["__pycache__", "out", "*.log"])   # the check behind today's Like this, for S1
          .add_local_file(ROUND.parent.parent / "local" / "recs.py", "/app/local/recs.py"))
 
 
@@ -62,7 +64,7 @@ rank_image = (modal.Image.debian_slim(python_version="3.12")
 
 
 def paths():
-    sys.path[:0] = ["/app/train", "/app/bench", "/app/local", "/app/rank"]
+    sys.path[:0] = ["/app/train", "/app/bench", "/app/local", "/app/rank", "/app/like"]
 
 
 def bucket():
@@ -378,6 +380,43 @@ def tensorboard():
 
 
 # ---------- from the laptop ----------
+# ---------- the candidate model on other surfaces (S1, S2): no training, a finished run's weights scored ----------
+@app.function(image=image, volumes={VOL: vol}, cpu=8, memory=(32_768, 131_072), timeout=5 * 3600)
+def surface_check(kind: str, name: str, rel: str, day: str, src: str, rev: str = "", cases: int = 800, fans_n: int = 1500) -> dict:
+    """`kind` "like": Like this from one seed, the model's routes against today's engine (surfaces.like_check). "taste":
+    the model's score as a sorter of lists a fan looks at (surfaces.taste_check). `src`: "experiment/arm", trained as of
+    `day` with its last step and its averaged weights kept. runs/<name>/summary.json, or failed.txt with the reason."""
+    paths()
+    import pickle, traceback
+    import bench as B, recs, surfaces as S
+    vol.reload()
+    out = f"{VOL}/runs/{name}"; os.makedirs(out, exist_ok=True)
+    for f in ("failed.txt", "summary.json"):
+        if os.path.exists(f"{out}/{f}"): os.remove(f"{out}/{f}")
+    vol.commit()
+    try:
+        d = f"{VOL}/runs/{src.split('/')[0]}/{src.split('/')[1]}-T{day}-s0"
+        card = json.load(open(f"{d}/card.json"))
+        assert card.get("last_saved"), f"{src} at {day} did not keep its last step"
+        with open(f"{VOL}/bench/{rel}/{day}.pkl", "rb") as f:
+            cat = pickle.load(f)["cat"]
+        C, person, first, seen = release(rel)
+        T = int(cat.T)
+        weights = {"last": f"{d}/ckpt/last.ckpt", "avg": f"{d}/ckpt/avg.pt"}
+        if kind == "like":
+            res = S.like_check(C, person, T, cat, card["config"], weights, cases=cases, log=recs.log)
+        else:
+            res = S.taste_check(C, person, T, cat, card["config"], weights, B.pick(C, T, seen, fans_n, person=person), log=recs.log)
+        res |= {"name": name, "kind": kind, "source": src, "release": rel, "commit": rev}
+        with open(f"{out}/summary.json", "w") as f: json.dump(res, f)
+        vol.commit()
+        return res
+    except Exception:
+        with open(f"{out}/failed.txt", "w") as f: f.write(traceback.format_exc())
+        vol.commit()
+        raise
+
+
 # ---------- the ranker (R0 on): the night's tables a cutoff, a fit an arm and seed, the benchmark's row ----------
 RANK_FANS = 3000   # training fans a cutoff, the night's FANS_PER_CUTOFF; the benchmark's own cap on validation fans
 
@@ -1021,3 +1060,12 @@ def bo(spec: str):
     s = json.load(open(spec))
     rank_bo.spawn(s, commit())
     print(f"started {s['name']}: {s['bo']['rounds']} rounds of {s['bo']['batch']} trials at {s['bo']['gate']}")
+
+
+@app.local_entrypoint()
+def surface(kind: str, name: str, day: str = "2026-09-15", src: str = "r1cg/final", release: str = ""):
+    """`modal run --detach`: an offline check of the candidate model on another surface ("like" or "taste"), left running;
+    its summary is runs/<name>/summary.json on the Volume."""
+    rev = commit()
+    call = surface_check.spawn(kind, name, release or pinned(), day, src, rev)
+    print("started", kind, name, day, src, "at", rev, call.object_id)

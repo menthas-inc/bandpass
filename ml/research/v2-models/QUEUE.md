@@ -12,6 +12,14 @@ it at any time. Each line: what, why now, rough cost. Done lines move to `LOG.md
 
 ## Decided (2026-11-27)
 
+- **D24** How the new models are served (the person, 2026-12-02). Three surfaces: the recs feed (For you), Like this,
+  and sort by "your taste". The feed stays 200 a fan a night ("let's keep the size as 200 for now to avoid
+  changes"). Like this works on tracks and albums and "generates a feed in real time from the item"; its history
+  is links only, the last 20 requests made from that client, each "just the title of the track and time", and
+  "we call the API again each time": nothing of a result is stored ("I want the list to regenerate each time
+  anyway (on mobile to)"). Sort by taste is the candidate model's score on any list ("sounds good"), replacing
+  Fans like you. The store build is the person's to update later ("for now don't worry about it"). Both offline
+  checks (S1, S2) run before either surface is built on the model.
 - **D23** The ranker's last steps before the night (the person, 2026-12-02): "modal limit is raised. I think do HP
   tuning on 12,000 and let's ship the best of that. also if you haven't, I think more tuning in terms of input
   length and ratio between sources can be beneficial." So: the sources' counts and the input's length (R6), then
