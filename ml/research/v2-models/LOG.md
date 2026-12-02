@@ -66,6 +66,40 @@ Expected: recall@100 10 to 12 (the night's own gate read 11.38 on 2026-11-01, on
 singles), recall@300 13 to 14.5 under the candidates' 15.30, seed sd under 0.1. The niche row I do not know: it has
 never been read for the ranker. Not in it: the night's row on the night's own data (no singles); more fans or
 cutoffs (R2); any change to the ranker. CPU only, ten tables in parallel and three fits, about $2 projected.
+Ran: a2f432d · `uvx modal run A::rank_check` (the harness's four tests, in its image), `A::rank_one --day 2026-03-04`
+(the first table, read before the rest: 3,001 fans, 758 candidates a fan, 7.6 minutes), `uvx modal run --detach
+A::ranker --spec r0-ranker-today/spec.json`, then `A::ranker_board` · CPU, ten tables of 7.5 to 9.4 minutes in
+parallel, three jobs of three fits in 6 to 7 minutes, 18 minutes end to end; about $1.60 by Modal's meter
+($57.48 to $59.05 across it).
+Result (`r0-ranker-today/summary-r0.json`; 5,396 fans, 81,142 targets, three cutoffs; three seeds, sd in brackets):
+| | Recall@100 | Recall@300 | New band @300 | Own band @300 | 5 to 49 buyers @300 | 50+ @300 |
+| --- | --- | --- | --- | --- | --- | --- |
+| **Today's ranker** | **10.32 (0.04)** | **13.93 (0.04)** | 7.82 | 31.67 | 12.80 | 22.67 |
+| BLEND over the same candidates | 4.87 | 9.51 | | | | |
+| The candidates as a set | | 15.30 (any) | | | | |
+| For scale, the candidate model alone (`e6d/l2`) | 6.82 | 11.82 | 9.97 | 17.71 | 8.65 | 21.23 |
+
+One seed's fan interval: recall@100 10.27 [9.81, 10.72]. Other rows at 300: albums with 1 to 4 buyers 7.5, singles
+7.4, targets under 60 days old 18.9, older 12.3; by history, 16.1 (under 20 purchases), 13.9, 13.3 (100 and more).
+Training rows a fit: 11.5 M. Gain: the album's age 15.2%, BLEND 14.2%, the decayed walk 9.9%, days since the fan
+last bought from the band 7.1% (the night's own, 2026-11-01: 16.1, 15.4, 9.6, 5.6).
+Checks. (1) **Holds, to the third decimal:** the tables' candidates find 15.303 [14.789, 15.848], the leaderboard's
+"today" row. (2) **Misses its number:** BLEND over the tables' candidates is 4.87 at 100, the leaderboard's `blend`
+4.35, 0.52 apart where I allowed 0.3. Read in the two codes, not proven by a run: the leaderboard's row orders
+the whole catalogue and scales the walk by its largest value over every album, the fan's own included; the
+night's BLEND, which the tables carry, orders the candidates and scales over them. The tables' 4.87 is the figure
+the night's own gate reports for BLEND (4.86). I take the tables as right and my 0.3 as a guess made without
+reading both; the difference is written here so it is not found again.
+Reading: **today's ranker finds 10.3% of the next 30 days' purchases in its first 100 and 13.9% in 300, of the
+15.3% its candidates hold, and its seeds do not move it (sd 0.04).** As expected in level. Three things the row
+shows that were not known. It keeps 91% of what the candidates hold by 300 and 67% by 100: the order is where
+its room is, and the candidates are the ceiling everywhere. It is an own-band model: 31.7 on targets from bands
+the fan holds, 7.8 on new bands, where the candidate model alone, with no ranker, finds 10.0 in its 300; today's
+candidates hold only 9.3 of new-band targets in all. And it is not short of little-bought albums: 12.8 on 5 to 49
+buyers against the candidate model's 8.7. The model character is the night's: the same four features lead.
+Next: R1, the candidate model and the thin list into it. A decision before its bar: whether the ranker gets a
+niche guard as the candidate model has (D15), with 12.80 as its reference.
+Findings: W18 (new).
 
 ## 2026-12-01 · e5e-final · the final's weights on the thin-only list (D16)
 Bar: D16 asks for it: the final (`e6d/l2`, two layers at 40 epochs) scored with the pool the albums with no id
