@@ -76,7 +76,8 @@ is switched on by 025's `vectors` kind being served.
 
 - [ ] **C1 · Like this.** `src/recommend/wiring.test.ts`: the slice carries `orders` (List order, Your taste) only
   while the Like this tab is active; a press re-orders the whole answer before the cut and keeps the page; For you
-  gets none. `src/feed/wiring.test.ts`: the rail receives them. The play's origin is 027's. *(AC-5, AC-8)*
+  gets none. `src/feed/wiring.test.ts`: the rail receives them. The play's origin and the third order, Blended,
+  are 027's. *(AC-5, AC-8)*
 - [ ] **C2 · The wishlist's read.** `src/host/fan.test.ts` on a fixture cut from the wishlist capture:
   `wishlist_items` pages from the last item's own token, stops on an error envelope, and gives the collection
   read's items. *(BP-4)*

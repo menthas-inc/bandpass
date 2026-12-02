@@ -70,7 +70,8 @@ own with a bar of its own (AC-12), and Fans like you goes only when that bar is 
     order" and "Your taste", in the tab's accent. This is the second of 027's two switches (the person,
     2026-12-02: "can it be two separate toggles? (today vs. model), (default vs. model sort)"): 027 says which
     engine made the list, this says whether it is drawn in the engine's order or by the fan's taste. It sorts the
-    whole answer, before the device cuts it to what it shows.
+    whole answer, before the device cuts it to what it shows. 027 adds a third choice there, Blended (the two
+    orders fused by rank), from the same scores.
   - **A fan's wishlist tab:** the collection tab's row and its way of working (013): "Date added" and "Your taste";
     a wishlist longer than the page has loaded is read whole on a press ("Read all 143 to sort"), and Bandpass's own
     grid stands in Bandcamp's place while it is sorted, with "Show Bandcamp's grid" to go back.

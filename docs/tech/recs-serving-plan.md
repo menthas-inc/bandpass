@@ -149,7 +149,8 @@ Numbered from 025: 024 is another session's (the crawl off the Mac).
 
 6. **Like this: two switches, and the browser's side goes** (the person, 2026-12-02, on 027's draft): "can it be two
    separate toggles? (today vs. model), (default vs. model sort)": the engine (today's walk, or the model alone) and
-   the order (the engine's, or the fan's taste through 026's `/taste`, on the device). So the server gets one new
+   the order (the engine's, the fan's taste through 026's `/taste`, or the two blended by rank: "Offer both"), on
+   the device. So the server gets one new
    engine, not two, and no fused engine of its own. And "Remove all three": the browser's own walk, its graph and
    its collection pass leave in 027. Thumbs are a spec of their own, after.
 

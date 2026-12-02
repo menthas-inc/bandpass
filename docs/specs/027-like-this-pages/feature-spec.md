@@ -39,7 +39,8 @@ which engine is.
    device that is not connected has no Like this, and the recommendations read nothing from Bandcamp in the
    background any more.
 8. **Two switches, not one of three** ("can it be two separate toggles? (today vs. model), (default vs. model
-   sort)"): which engine made the list, and whether it is drawn in the engine's order or by the fan's taste.
+   sort)"): which engine made the list, and how it is ordered: the engine's order, the fan's taste alone, or the
+   two blended ("Offer both"), so the three can be compared by ear.
 9. Thumbs up and down are a spec of their own, after the engines have been listened to.
 10. A list lives in the feed's Like this tab, at its own address, as now.
 
@@ -77,12 +78,15 @@ which engine is.
 - **AC-7 The engine.** A list's page carries a switch of two, each asking the server again for the same seed:
   **Fans also bought**, today's walk (020), and **Sounds alike**, the albums nearest the seed in the candidate
   model, whoever asks.
-- **AC-8 The order.** The rail's Order group on the Like this tab (026 AC-8): **List order**, the engine's own, and
-  **Your taste**. It works on either engine, over the whole answer (up to 500) before the device cuts it to what it
-  shows, and asks the engine nothing again. *Open below: what "Your taste" does to the engine's order.*
+- **AC-8 The order.** The rail's Order group on the Like this tab (026 AC-8), three choices (the person,
+  2026-12-02: "Offer both"): **List order**, the engine's own; **Blended**, the engine's order and the fan's taste
+  fused by rank, so an album must be close to the seed and fit the fan to lead; **Your taste**, the fan's taste
+  alone, as on every other list. Each works on either engine, over the whole answer (up to 500) before the device
+  cuts it to what it shows, and asks the engine nothing again. Blended has no reverse; Your taste reverses as
+  everywhere.
 - **AC-9 The defaults** are Fans also bought in List order: today's list, until the person presses. Each switch's
   choice is remembered a device, not a seed.
-- **AC-10 A play says which of the four listed it**: the list's origin carries one number an engine and order, so
+- **AC-10 A play says which of the six listed it**: the list's origin carries one number an engine and order, so
   the listen log can be read by them. A link in the last 20 carries neither.
 - **AC-11 When Sounds alike cannot answer** (the seed is not in the model, the night built no index): the switch
   stays, the list says which in a sentence that is true for the case, and the walk's list stays under it. When Your
@@ -114,10 +118,7 @@ with everything else the device kept for the server.
 - **The night's side** of the vectors and the index: 025.
 - **A list from more than one seed** beyond 020's artist and label sets.
 
-## Open for the person
+## What the orders measured (the walk, by what the fan bought next in a hundred)
 
-- **What "Your taste" does on a Like this list.** Measured on the walk, by what the fan bought next in a hundred
-  (`ml/research/v2-models/s1-like-this/summary-s1b.json`): the walk's own order 5.27; its first 500 sorted purely by
-  taste 6.86; the walk's order and taste fused by rank 7.86. A pure sort is what the order does on every other
-  list (026) and can drift from the seed toward the fan's usual shelf; the fusion keeps the seed's say and scored
-  best. One of them is the switch.
+The walk's own order 5.27; its first 500 by taste alone 6.86; blended 7.86
+(`ml/research/v2-models/s1-like-this/summary-s1b.json`). Not measured on the model-alone engine.
