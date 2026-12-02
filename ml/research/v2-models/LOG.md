@@ -38,6 +38,30 @@ intervals above zero on both kinds of list.** Against the walk it is read, not r
 the reference; further below says a served walk score would be worth building. Expected: the model 0.70 to 0.80,
 the walk about the same, popularity 0.55 to 0.62, the list's order near 0.5. One CPU job of about 30 minutes,
 under $1.
+Ran: f6cdbc7, then 95a1f77 with one comparison added (each sorter against the list's own order, which the rule
+needs paired and the first run had not computed; the tree held only the first run's untracked summary) ·
+`uvx modal run --detach A::surface --kind taste --name s-taste` · CPU, seven minutes a run, cents.
+Result (`s2-taste-sort/summary-s2.json`; 1,005 fans, 1,205 lists; AUC inside the list):
+| Sorter | Another buyer's page (965 lists, 90 albums) | A label's catalogue (240 lists, 68 albums) |
+| --- | --- | --- |
+| The candidate model's score (last step) | **0.765** | **0.773** |
+| ... from the averaged weights | 0.763 | 0.770 |
+| The list's own order, newest first | 0.684 | 0.720 |
+| The walk | 0.616 | 0.747 |
+| Popularity | 0.447 | 0.708 |
+
+The model minus popularity: +0.319 [+0.297, +0.339] and +0.065 [+0.022, +0.112]. Minus the list's own order: +0.082
+[+0.057, +0.106] and +0.053 [+0.009, +0.096]. Minus the walk: +0.150 [+0.131, +0.168] and +0.026 [-0.013, +0.069].
+Reading: **the rule is met on both kinds of list: the candidate model's score is the taste sort.** Its level was as
+expected (0.70 to 0.80). Three expectations were wrong. The walk is not the model's equal on a stranger's page
+(0.62): it gives nothing to an album its two steps never reach, and most of such a page is that; inside a label's
+catalogue, where its neighbourhood is dense, it is as good (within 0.03). The list's own order is not random
+(0.68 to 0.72): what a fan buys next from a page or a label is often what is newest there. And popularity on
+another fan's page is worse than a coin (0.45): what is bought next from it is the less-bought part. The
+averaged weights are no better here.
+Next: the taste sort is specified on the model's score (the plan's 025); newest-first is the fallback when the
+server does not answer.
+Findings: W24 (new).
 
 ## 2026-12-02 · r5b-settings-12k · the settings again, at 12,000 fans and on the shape that ships, by a Bayesian search
 Bar: the person, 2026-12-02: "do HP tuning on 12,000 and let's ship the best of that", and on the method, "would you

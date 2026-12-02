@@ -221,6 +221,12 @@ change; every step gets its bar in `LOG.md` before it runs.
 - **Then, each once:** the second half of the validation fans, the test window (D7), and into the night at the
   person's word.
 
+## The surfaces (D24, D25; the plan is `docs/tech/recs-serving-plan.md`)
+
+- **S2, done 2026-12-02: the candidate model's score is the taste sort** (AUC 0.77 inside a list; above popularity
+  and above newest-first on both kinds of list; W24).
+- **S1, running:** the model as Like this's engine against today's walk (`train/surfaces.py`).
+
 ## After the ranker and the candidate model are final
 
 **Like this ("more like X") from the candidate model (D17).** X is an album; a track bought on its own is an album
