@@ -12,6 +12,10 @@ it at any time. Each line: what, why now, rough cost. Done lines move to `LOG.md
 
 ## Decided (2026-11-27)
 
+- **D17** Like this from the candidate model, after the ranker and the candidate model are both final (the person,
+  2026-12-01: "I think we should try both suggestions and see which performs better. for that we also need a thumbs
+  up/down feedback botton in the app/web players", then "Not now, just write the plan down, we'll do it after the
+  ranking and CG are both finalized"). The plan is under "After the ranker and the candidate model are final".
 - **D16** Thin albums get a list of their own, as a separate source in the ranker work, from the main model's
   weights (the person, 2026-12-01: "Yes, reference weights"; E5e: 6.4% of thin targets, +0.34 on today's sources).
   No second model for it. The scene fallback, if it is tried, is judged on that list. The final's weights are
@@ -97,6 +101,30 @@ sets `"correction": 0.25`.
    code); one traced example per surface is still to write. The listen log is counted (D8); the
    depth sample runs (D4a); read its first week (calls a fan, how many are whole) before using it.
 5. **Not built in the harness yet:** 300 / K lists per fan vector (E7), the cost of a run in dollars on its card.
+
+## After the ranker and the candidate model are final
+
+**Like this ("more like X") from the candidate model (D17).** X is an album; a track bought on its own is an album
+of one track (D9); a track inside an album falls back to its album. Today's Like this is the walk from one seed,
+which trails its neighbourhood's popularity by 1.13 at 100 (N9).
+
+1. **The harness scores a seed.** Two routes from the final's weights, no training: (a) X as a fan of one purchase,
+   through the fan tower, top albums by score; (b) the albums nearest X's own vector by cosine, with X's band left
+   out and kept in. Several seeds are a longer context of (a). Not built: `weights_of` scores fans, not seeds.
+2. **Offline first, on N9's test** (`like/out/result.json`: what the seed's buyers bought next): both routes against
+   the walk from one seed and the neighbourhood's popularity, the bar written before. Also the truncation arm's
+   weights if E4 kept them: it trains on short histories, which (a) is. Cents.
+3. **Thumbs up and down in the web player and the phone player**, a product spec of its own (`/plan-feature`). Today
+   there is the heart (a wishlist add on Bandcamp itself) and Not for me (a hide, on For you cards only, in no
+   player); there is no thumb anywhere (read from the code, 2026-12-01). Each verdict is stored with its play's
+   origin: which list, the seed, which route made the row, the position. A down inside Like this means "not like
+   X": whether it also hides the album everywhere, as Not for me does, is the spec's to decide. Before it: 60% of
+   plays carry no origin (D8), and a verdict that cannot be tied to a list measures nothing.
+4. **Online, the two routes interleaved in one list**, not shown on alternate days: with one listener a split takes
+   months, and interleaving compares them on the same seeds. Read: thumbs, hearts, plays past a threshold.
+
+Not known: how many verdicts a week one listener gives. The offline test picks the route if that is too few to
+separate them.
 
 ## Parked (ideas, not yet ordered)
 
