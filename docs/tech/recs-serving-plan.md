@@ -123,9 +123,13 @@ Numbered from 025: 024 is another session's (the crawl off the Mac).
    What that asks of 027:
    - `/like` takes which engine: today's walk; the walk's first K sorted by the fan's taste (K from S1b); the model
      alone (the albums nearest the seed's own vector: the route that needs only the album vectors, no model in Node).
-   - **The model alone needs a scan of the album vectors at ask time**, which the walk never did: the vectors in
-     the server's memory (about 560 MB as 32-bit floats, 140 MB as 8-bit) and a few hundred milliseconds an ask. To
-     be sized against the server before it is specced; a list of neighbours made in the night is the alternative.
+   - **The model alone needs the albums nearest a vector, among 2.2 million**, which the walk never did. As a vector
+     index the night builds and the server opens read-only, the way it opens the Like index today (the person,
+     2026-12-02: "why wouldn't the model alone engine be vector search in a DB?"), not a scan held in the server's
+     memory. Which index is 027's impl-spec to choose, after checking, not from memory: a vector table inside the
+     Like index's own SQLite file (if Node's built-in SQLite on the server can load the extension), or an
+     approximate-neighbour file with a Node binding. Not a separate database service: it is 140 to 560 MB that
+     changes once a night.
    - The Like this page offers the engines side by side for the same seed. A link in the history is a seed and a
      time; the engine is chosen on the page.
    - A play from a Like this list says which engine listed it (its origin), so the listen log can be read by
