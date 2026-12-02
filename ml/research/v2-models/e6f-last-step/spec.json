@@ -1,0 +1,12 @@
+{
+  "name": "e6f",
+  "release": "v14",
+  "cutoffs": ["2026-08-15", "2026-09-15", "2026-10-15"],
+  "seeds": [0, 1, 2],
+  "reference": "ref-last",
+  "base": {"list_from": "last"},
+  "arms": {
+    "final-last": {"weights_of": "e6d/l2"},
+    "ref-last": {"weights_of": "e2a3/corr25"}
+  }
+}

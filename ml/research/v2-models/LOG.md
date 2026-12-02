@@ -2,6 +2,19 @@
 
 Newest first. The entry format and the rules are in `../README.md`.
 
+## 2026-12-01 · e6f-last-step · the final and the reference scored at the last step
+Bar: the close found every list drawn from a run's best checkpoint, chosen on the scored fans; the person: "Yes,
+rescore". The harness gets `list_from` ("best", what every entry so far used and still the default so they
+reproduce; "last", the final step's weights, the only ones the night can serve). Then the finished weights of the
+final (`e6d/l2`, 40 epochs) and the reference (`e2a3/corr25`, 20 epochs), three seeds at three cutoffs each, are
+scored from `last.ckpt` with no training (`e6f-last-step/spec.json`: `final-last`, `ref-last`; `final-last` minus
+`ref-last`, fans paired). Rule, for what to tell the person about D19 (40 epochs is theirs): **40 epochs is
+earning its doubled minutes if, at the last step, recall@300 is not below the reference's (the interval's upper end
+above zero) and albums with 5 to 49 buyers are at least 0.5 higher; otherwise I say plainly that it is not.**
+Expected, from the cards: `final-last` about 11.6, `ref-last` about 11.5, the difference +0.1 with an interval
+that holds zero; the niche row +0.8 to +1.1, since a point is several times the checkpoint effect. From here on
+specs set `"list_from": "last"`. 18 runs of seconds on a T4, cents.
+
 ## 2026-12-01 · close · the candidate model's first iteration closed, and what its closing review found
 The person: "40 epochs for now. commit that work then, write and finalize the reviews. we're done with the first
 iteration of this model." Written: `04-candidate-model.md` (the final, what each choice rests on, what did not work,
