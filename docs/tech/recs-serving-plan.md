@@ -86,17 +86,19 @@ Like this and the taste sort are then arithmetic on those two at request time. T
 
 ## How it splits into specs
 
+Numbered from 025: 024 is another session's (the crawl off the Mac).
+
 | Spec | What | Waits on |
 | --- | --- | --- |
-| **024 The new night** | The candidate model in training and in the night, fixed cutoffs, the new ranker, the gate, the vectors kind. Clients unchanged. | R5b (the settings), then the ship gate below. |
-| **025 Sort by your taste** | `/taste`, the sort on web and phone, Fans like you removed. | 024's vectors; S2. |
-| **026 Like this, pages and links** | A page a request, the last-20 links, tracks asked as albums; the engine if S1 changes it. | S1 for the engine; the pages do not wait. |
+| **025 The new night** | The candidate model in training and in the night, fixed cutoffs, the new ranker, the gate, the vectors kind. Clients unchanged. | R5b (the settings), then the ship gate below. |
+| **026 Sort by your taste** | `/taste`, the sort on web and phone, Fans like you removed. | 025's vectors; S2. |
+| **027 Like this, pages and links** | A page a request, the last-20 links, tracks asked as albums; the engine if S1 changes it. | S1 for the engine; the pages do not wait. |
 
-## The ship gate for 024 (`ml/research/README.md`)
+## The ship gate for 025 (`ml/research/README.md`)
 
 - The held-back half of the validation fans, read once: every choice so far was made on the other half.
 - The test window, opened once. It needs the locked fans read after the window closes (the queue's D7, not yet
-  decided), so either 024 waits for it or it ships on the held-back half alone, with that said.
+  decided), so either 025 waits for it or it ships on the held-back half alone, with that said.
 - An independent reader of the entry and the code, without the conclusion.
 - The person decides.
 
@@ -104,7 +106,7 @@ Like this and the taste sort are then arithmetic on those two at request time. T
 
 1. **Training:** fixed monthly cutoffs, and the new gate: a newly trained ranker replaces the served one only if it
    beats it at recall@100 with the niche guard holding ("Fixed monthly, new gate").
-2. **The ship gate for 024:** the held-back half of the validation fans and an independent read of the code; the
+2. **The ship gate for 025:** the held-back half of the validation fans and an independent read of the code; the
    test window is opened later, on what is live ("Held-back half only").
 3. **Sort by your taste:** album ids to the server, scores back ("Ids to the server").
 4. **For you:** the kept list stays until asked, and the tab checks quietly and says when a newer one is ready,

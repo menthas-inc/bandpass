@@ -59,7 +59,7 @@ catalogue, where its neighbourhood is dense, it is as good (within 0.03). The li
 (0.68 to 0.72): what a fan buys next from a page or a label is often what is newest there. And popularity on
 another fan's page is worse than a coin (0.45): what is bought next from it is the less-bought part. The
 averaged weights are no better here.
-Next: the taste sort is specified on the model's score (the plan's 025); newest-first is the fallback when the
+Next: the taste sort is specified on the model's score (the plan's 026); newest-first is the fallback when the
 server does not answer.
 Findings: W24 (new).
 
