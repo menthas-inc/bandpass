@@ -555,7 +555,7 @@ def rank_fit(job: dict) -> dict:
             "train_rows": rows_n, "minutes": round((time.time() - t0) / 60, 1)}
 
 
-@app.function(image=rank_image, volumes={VOL: vol}, cpu=8, memory=(16_384, 65_536), timeout=3 * 3600, max_containers=10)
+@app.function(image=rank_image, volumes={VOL: vol}, cpu=8, memory=(16_384, 131_072), timeout=6 * 3600, max_containers=10)
 def rank_tune(job: dict) -> dict:
     """One setting, tried where the benchmark's fans are not (R5). At each benchmark cutoff the ranker is fitted on its
     training cutoffs but the newest, and scored on the newest's table: training-bucket fans, a month after anything it
@@ -570,7 +570,9 @@ def rank_tune(job: dict) -> dict:
     cfg, params = job["config"], job["params"]
     feats = [f for f in (cfg.get("features") or recs.FEATURES) + cfg.get("add_features", []) if f not in cfg.get("drop_features", [])]
     var = f"-{cfg['table']}" if cfg.get("table") else ""
-    read = lambda d: pd.read_parquet(f"{VOL}/bench/{job['release']}/rank/{d}-train{var}.parquet")
+    built = cfg.get("table_fans", RANK_FANS)                  # the tables' size: the reference's own (R5b: 12,000 fans a cutoff)
+    cut = (lambda t: R.take(t, **cfg["take"])) if cfg.get("take") else (lambda t: t)
+    read = lambda d: cut(pd.read_parquet(f"{VOL}/bench/{job['release']}/rank/{d}-train{'' if built == RANK_FANS else f'-n{built}'}{var}.parquet"))
     out = {n: {"hits100": [], "hits300": [], "niche100": []} for n in job["at"]}
     for day, days in R.grid(job["cutoffs"], cfg.get("n_cutoffs", R.N_CUTOFFS)).items():
         m = R.fit([read(d) for d in days[:-1]], feats, job.get("seed", 0), grade=cfg.get("grade"), gain=cfg.get("gain", 2.0), **params)
