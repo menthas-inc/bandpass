@@ -130,9 +130,10 @@ change; every step gets its bar in `LOG.md` before it runs.
   row. No decision needed to start.
 - **R1. The candidate model and the thin list into it** (the plan's E9): as a fourth and fifth source and as
   features (score, rank, listed-by flags). Needs the final trained as of every cutoff the ranker trains or is
-  scored at (ten models on R0's grid), with lists for training fans too. **Before it: the harness draws a run's
-  list from its last step, not its best checkpoint (the close, 2026-12-01), and the final and the reference are
-  rescored there once.** First check: the candidate model's recall on
+  scored at (ten models on R0's grid), with lists for training fans too. **Its ten models are trained with `"list_from": "last"`** (the harness keeps
+  and lists from the real last step since 2026-12-01; no earlier run kept one, E6f). The three at the benchmark's
+  cutoffs give the final's level and niche row at the last step (the person, 2026-12-01: "Fold into the ranker's
+  step 2"). First check: the candidate model's recall on
   training-bucket fans against validation fans at one cutoff, since the ranker learns from the first and is judged
   on the second. 40 epochs for those models (D19). A decision before it: whether the ranker gets a niche
   guard as the candidate model has (D15).

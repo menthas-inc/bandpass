@@ -222,7 +222,12 @@ def train(job: dict) -> dict:
             import glob
             d = f"{VOL}/runs/{src.split('/')[0]}/{src.split('/')[1]}-T{job['cutoff']}-s{job['seed']}"
             cfg = {**{k: v for k, v in json.load(open(f"{d}/card.json"))["config"].items() if k not in ("name", "seed")}, **cfg}
-            weights = [f for f in glob.glob(f"{d}/ckpt/*.ckpt") if not f.endswith("last.ckpt")][0]
+            src_card = json.load(open(f"{d}/card.json"))
+            if cfg.get("list_from") == "last":                # only a run that wrote its last step has one: before 2026-12-01 last.ckpt is the best checkpoint again
+                assert src_card.get("last_saved"), f"{src} did not keep its last step: train it again with this harness"
+                weights = f"{d}/ckpt/last.ckpt"
+            else:
+                weights = [f for f in glob.glob(f"{d}/ckpt/*.ckpt") if not f.endswith("last.ckpt")][0]
         card = R.fit({**cfg, "name": job["name"], "seed": job["seed"]}, p["cat"], tr, val, run_dir,
                      card={k: job[k] for k in ("name", "arm", "release", "commit")}, weights=weights)
         with open(f"{root}/_done/{run}.json", "w") as f: json.dump(card, f)

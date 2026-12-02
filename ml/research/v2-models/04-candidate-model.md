@@ -107,8 +107,10 @@ with 5 to 49 buyers falls more than 0.5 below the reference's. The last two rows
 ## What is not known
 
 - **The final's level at the step the night would serve.** Scored at the last step, not the best checkpoint: about
-  11.6 from the cards; the board has not been run that way, nor has the niche row. A rescoring of finished weights,
-  seconds a run, before the ranker's R1 builds on them.
+  11.6 from the cards; the board has not been run that way, nor has the niche row. It cannot be rescored: no run
+  kept its last step (the file named `last.ckpt` is the best checkpoint again; `LOG.md`, `e6f-last-step`). The
+  harness keeps it from 2026-12-01, and the ranker's R1 trains the final again at the benchmark's cutoffs, which
+  gives this number.
 - **Whether the ranker's list improves.** The round's own bar (E9) is not met or failed; it is the ranker's R1.
 - **Whether it holds on fans it was not chosen on.** Every choice was made on the same half of the validation
   fans. The other half and the test window are each used once, after the ranker.
@@ -132,4 +134,4 @@ uvx modal run ml/research/v2-models/train/app.py::experiment_board --spec ml/res
 ```
 
 At ff3a1b2. The weights of every run are on the research Volume under `runs/e6d/l2-T<cutoff>-s<seed>/ckpt/`: the best
-checkpoint by validation and `last.ckpt`.
+checkpoint by validation, twice (`last.ckpt` is a copy of it, not the last step).

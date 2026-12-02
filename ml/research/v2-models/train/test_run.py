@@ -177,6 +177,28 @@ def test_a_finished_runs_weights_are_scored_under_another_pool():
             assert [x for x in b[f].tolist() if x not in (900, 901)] == a[f].tolist(), f
 
 
+def test_list_from_last_draws_the_list_from_the_last_step():
+    import pickle, torch
+    C = world(); cat = D.Catalog(C, T)
+    cs = B.cases(C, T, [f for f in range(1, 61) if f % 3 == 0])
+    train = D.Fans(C, cat, fans=[f for f in range(1, 61) if f % 3])
+    val = {"cases": cs, "fans": D.Fans(C, cat, fans=cs.fans), "base": {int(f): np.array([], int) for f in cs.fans},
+           "controls": {"none": {int(f): np.array([], int) for f in cs.fans}}}
+    cfg = {"epochs": 4, "batch": 16, "uniform": 8, "lr": 0.02, "warmup": 2, "dim": 8, "log_every": 2, "workers": 0, "val_every": 1.0, "patience": 100}
+    lists = lambda d: pickle.load(open(os.path.join(d, "ranked.pkl"), "rb"))
+    step = lambda f: torch.load(f, map_location="cpu", weights_only=False)["global_step"]
+    with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as e, tempfile.TemporaryDirectory() as g:
+        card = R.fit({**cfg, "list_from": "last"}, cat, train, val, d, accelerator="cpu")
+        last = os.path.join(d, "ckpt", "last.ckpt"); best = [f for f in glob.glob(os.path.join(d, "ckpt", "*.ckpt")) if not f.endswith("last.ckpt")][0]
+        assert step(best) < step(last) == card["steps"] and card["config"]["list_from"] == "last"   # 30 albums: recall is at its ceiling from the first check, so "best" is the first
+        at_last = R.fit(cfg, cat, train, val, e, accelerator="cpu", weights=last)
+        R.fit(cfg, cat, train, val, g, accelerator="cpu", weights=best)
+        mine, b, c = lists(d), lists(e), lists(g)
+        assert all(mine[f].tolist() == b[f].tolist() for f in mine)                     # the run's list is the last step's
+        assert any(mine[f].tolist() != c[f].tolist() for f in mine)                     # and not the best checkpoint's
+        assert at_last["weights_step"] == card["steps"]                                 # a scored checkpoint says which step it is
+
+
 def test_pool_thin_lists_only_the_albums_with_no_id():
     import pickle
     C = thin_world(); cat = D.Catalog(C, T); thin = set(cat.rows([900, 901]).tolist())

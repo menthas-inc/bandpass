@@ -14,6 +14,20 @@ above zero) and albums with 5 to 49 buyers are at least 0.5 higher; otherwise I 
 Expected, from the cards: `final-last` about 11.6, `ref-last` about 11.5, the difference +0.1 with an interval
 that holds zero; the niche row +0.8 to +1.1, since a point is several times the checkpoint effect. From here on
 specs set `"list_from": "last"`. 18 runs of seconds on a T4, cents.
+Ran: not run. The bar assumed each run's `last.ckpt` is its last step. It is not: Lightning's `save_last` copies the
+newest checkpoint it saved, which with a monitor is the best one. On the Volume `last.ckpt` is written two seconds
+after the best checkpoint in every run looked at (`e6d/l2` 2026-10-15 seed 0: both at 19:38, the run ended 20:11;
+best at epoch 21 of 40; another at 29 of 40; the reference's at 13 of 20). **No run of the round kept its last
+step.** The spec is removed.
+Result: none. What exists at the last step is each run's own validation on its card: the final 11.63, the reference
+11.50 (nine runs each, unpaired), no niche row.
+Reading: the harness is fixed at this commit: a run writes its real last step (`last.ckpt`, by hand, after training),
+`list_from: "last"` draws the list from it, a card says `last_saved`, and scoring another run's last step refuses
+a run that never kept one. Seen red first: the tiny test's `last.ckpt` held step 2 of 8.
+Next: the person, asked whether to retrain now: "Fold into the ranker's step 2". The ten candidate models R1 trains
+use `list_from: "last"`; its three at the benchmark's cutoffs are the final at the last step, with the niche row.
+40 epochs against 20 at the last step is then not measured; the cards' +0.13 is what there is.
+Findings: none (W17's caveat stands as written).
 
 ## 2026-12-01 · close · the candidate model's first iteration closed, and what its closing review found
 The person: "40 epochs for now. commit that work then, write and finalize the reviews. we're done with the first
@@ -27,7 +41,7 @@ best checkpoint, chosen by validation recall on the fans the list is scored on**
 against 20 does not (160 checks to choose from against 80): W17's +0.22 is about +0.13 at the last step. The
 niche row (+1.05) is not on the cards and has not been rescored.
 Next: before the ranker's R1 trains candidate models, the harness draws the list from the last step (the only one
-the night can serve), and the final and the reference are rescored there once: seconds a run.
+the night can serve). (Written as "rescored there once: seconds a run"; that was wrong, see `e6f-last-step` above.)
 Findings: W17's caveat.
 
 ## 2026-12-01 · r0-ranker-today · the ranker's benchmark, and today's ranker as a row

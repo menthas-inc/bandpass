@@ -32,6 +32,7 @@ DEFAULTS = dict(
     hard="none", hard_n=0,                                            # negatives chosen for the fan: "exposed" or "twostep", how many a row (E2c)
     lr=1e-3, weight_decay=0.0, warmup=500, epochs=30, clip=1.0,       # the schedule (E8)
     val_every=0.25, patience=8,                                       # validations an epoch (R8); validations without a gain before stopping
+    list_from="best",                                                 # the weights a run's list is drawn from: its "best" validation check (every entry to 2026-12-01; chosen on the scored fans) or its "last" step, which is all the night can serve
     log_every=50, hist_every=500, workers=4,
 )
 MONITOR = "val/recall300"
@@ -223,13 +224,17 @@ def fit(cfg: dict, cat: D.Catalog, train: D.Fans, val: dict, run_dir: str, card:
         max_epochs=cfg["epochs"], accelerator=accelerator, devices=1, gradient_clip_val=cfg["clip"], log_every_n_steps=cfg["log_every"],
         val_check_interval=cfg["val_every"] if len(tr) * cfg["val_every"] >= 1 else 1.0, num_sanity_val_steps=0,
         logger=[TensorBoardLogger(run_dir, name="", version="tb"), CSVLogger(run_dir, name="", version="csv")],
-        callbacks=[*stop, ModelCheckpoint(os.path.join(run_dir, "ckpt"), monitor=MONITOR, mode="max", save_last=True), LearningRateMonitor("step")],
+        callbacks=[*stop, ModelCheckpoint(os.path.join(run_dir, "ckpt"), monitor=MONITOR, mode="max"), LearningRateMonitor("step")],
         enable_progress_bar=False, deterministic=False,
     )
     if weights:
-        model.load_state_dict(torch.load(weights, map_location="cpu", weights_only=False)["state_dict"])
+        ck = torch.load(weights, map_location="cpu", weights_only=False)
+        model.load_state_dict(ck["state_dict"])
     else:
         trainer.fit(model, tr, va)
+        # The last step's weights, written here: Lightning's `save_last` copies the newest checkpoint it saved, which is the
+        # best one, so no run before 2026-12-01 kept its last step (their last.ckpt is the best checkpoint again).
+        trainer.save_checkpoint(os.path.join(run_dir, "ckpt", "last.ckpt"))
     best = trainer.checkpoint_callback.best_model_score
     out = {**(card or {}), "config": {k: (list(v) if isinstance(v, tuple) else v) for k, v in cfg.items()}, "cutoff": str(np.datetime64(int(cat.T), "ms"))[:10],
            "sizes": cat.sizes, "train_fans": len(train), "parameters": sum(p.numel() for p in model.parameters()),
@@ -237,9 +242,11 @@ def fit(cfg: dict, cat: D.Catalog, train: D.Fans, val: dict, run_dir: str, card:
            "steps": trainer.global_step, "epochs_run": trainer.current_epoch, "stopped_early": bool(stop and stop[0].stopped_epoch),
            "best": {MONITOR: None if best is None else round(float(best), 4)}, "last": {k: round(float(v), 4) for k, v in trainer.callback_metrics.items()}}
     if weights:
-        out["weights"] = weights
-    if not over:                                              # the best checkpoint's lists, kept for the leaderboard and for unions later
-        if not weights: model.load_state_dict(torch.load(trainer.checkpoint_callback.best_model_path, map_location=model.device, weights_only=False)["state_dict"])
+        out["weights"], out["weights_step"] = weights, int(ck["global_step"])
+    else:
+        out["last_saved"] = True
+    if not over:                                              # the lists, kept for the leaderboard and for unions later: the best checkpoint's, or the last step's (`list_from`)
+        if not weights and cfg["list_from"] == "best": model.load_state_dict(torch.load(trainer.checkpoint_callback.best_model_path, map_location=model.device, weights_only=False)["state_dict"])
         L.Trainer(accelerator=accelerator, devices=1, logger=False, enable_progress_bar=False, enable_checkpointing=False).validate(model, va, verbose=False)
         import pickle
         with open(os.path.join(run_dir, "ranked.pkl"), "wb") as f:
