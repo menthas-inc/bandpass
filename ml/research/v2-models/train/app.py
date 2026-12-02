@@ -13,6 +13,10 @@ A = ml/research/v2-models/train/app.py:
     uvx modal run A::ceiling_board                             recall taken apart by kind of target (bench.kinds) -> ceiling/summary-ceiling.json
     uvx modal run A::read --run <name>/<run> --tail 40         a run's card and the end of its metrics table
     uvx modal run A::runs                           the cards of the runs on the Volume
+    uvx modal run A::rank_check                     the ranker harness's own tests, in its image (LightGBM does not load on the Mac)
+    uvx modal run A::rank_one --day 2026-03-04 --kind train    one ranker table (the night's candidates, features, labels), kept on the Volume
+    uvx modal run --detach A::ranker --spec <file.json>        a ranker spec: the tables it lacks, then arms x seeds, left running
+    uvx modal run A::ranker_board --spec <file.json>           ... and, once done, its rows and checks -> summary-<name>.json, the leaderboard
     uvx modal serve A                               TensorBoard over every run, at the URL it prints, while it is served
 
 A spec: {"name": "e0", "release": "v14", "cutoffs": ["2026-09-15"], "seeds": [0, 1, 2], "base": {..run.DEFAULTS overrides..},
@@ -44,8 +48,17 @@ image = (modal.Image.debian_slim(python_version="3.12")
          .add_local_file(ROUND.parent.parent / "local" / "recs.py", "/app/local/recs.py"))
 
 
+# The ranker's image: no torch, LightGBM. It never opens a pickle the training image wrote (the two may hold different numpy).
+rank_image = (modal.Image.debian_slim(python_version="3.12")
+              .pip_install("numpy", "pandas", "pyarrow", "scipy", "lightgbm", "scikit-learn")   # LGBMRanker is LightGBM's scikit-learn face
+              .env({"BANDPASS_DATA": VOL, "PYTHONUNBUFFERED": "1"})
+              .add_local_dir(ROUND / "bench", "/app/bench", ignore=["__pycache__"])
+              .add_local_dir(ROUND / "rank", "/app/rank", ignore=["__pycache__"])
+              .add_local_file(ROUND.parent.parent / "local" / "recs.py", "/app/local/recs.py"))
+
+
 def paths():
-    sys.path[:0] = ["/app/train", "/app/bench", "/app/local"]
+    sys.path[:0] = ["/app/train", "/app/bench", "/app/local", "/app/rank"]
 
 
 def bucket():
@@ -356,6 +369,110 @@ def tensorboard():
 
 
 # ---------- from the laptop ----------
+# ---------- the ranker (R0 on): the night's tables a cutoff, a fit an arm and seed, the benchmark's row ----------
+RANK_FANS = 3000   # training fans a cutoff, the night's FANS_PER_CUTOFF; the benchmark's own cap on validation fans
+
+
+@app.function(image=rank_image, volumes={VOL: vol}, cpu=4, memory=4_096, timeout=1800)
+def rank_tests() -> str:
+    """rank/test_rank.py where LightGBM loads."""
+    r = subprocess.run([sys.executable, "/app/rank/test_rank.py"], capture_output=True, text=True, cwd="/app/rank")
+    return f"exit {r.returncode}\n{r.stdout[-2000:]}{r.stderr[-2000:]}"
+
+
+@app.function(image=rank_image, volumes={VOL: vol}, cpu=8, memory=(32_768, 98_304), timeout=4 * 3600, max_containers=10)
+def rank_table(rel: str, day: str, kind: str) -> dict:
+    """One table kept on the Volume, bench/<rel>/rank/<day>-<kind>.parquet; a kept one is not built again. `val`: the
+    benchmark's validation fans at a benchmark cutoff (bench.pick, as `baselines`). `train`: the night's sample of
+    training-bucket fans (recs.sample_fans, by hash) and the person, who trains and is never scored."""
+    paths()
+    import time
+    import bench as B, recs, rank as R
+    to = f"{VOL}/bench/{rel}/rank/{day}-{kind}.parquet"
+    vol.reload()
+    if os.path.exists(to):
+        return {"day": day, "kind": kind, "kept": True}
+    t0 = time.time()
+    C, person, first, seen = release(rel)
+    T = R.day_ms(day)
+    fans = B.pick(C, T, seen, RANK_FANS, person=person) if kind == "val" else sorted(set(recs.sample_fans(C, T, person, ("train",), RANK_FANS, day, seen)) | {person})
+    F = R.table(C, T, fans, first)
+    os.makedirs(os.path.dirname(to), exist_ok=True)
+    F.to_parquet(to + ".part"); os.replace(to + ".part", to); vol.commit()
+    return {"day": day, "kind": kind, "fans": int(F.fan.nunique()), "asked": len(fans), "rows": len(F), "positives": int(F.y.sum()),
+            "per_fan": round(len(F) / max(F.fan.nunique(), 1), 1), "minutes": round((time.time() - t0) / 60, 1)}
+
+
+@app.function(image=rank_image, volumes={VOL: vol}, cpu=8, memory=(16_384, 65_536), timeout=2 * 3600, max_containers=6)
+def rank_fit(job: dict) -> dict:
+    """One arm and seed: at each benchmark cutoff the fit on its training tables, then the ranker's top 300 a validation
+    fan; the benchmark's row over the cutoffs. Beside it, from the same validation tables: the candidates as a set and
+    BLEND's order of them (R0's two checks). The lists are kept under runs/<name>/ for paired comparisons later."""
+    paths()
+    import pickle, time
+    import numpy as np, pandas as pd
+    import bench as B, recs, rank as R
+    vol.reload()
+    t0 = time.time()
+    rel, cfg = job["release"], job["config"]
+    feats = cfg.get("features") or recs.FEATURES
+    C, person, first, seen = release(rel)
+    root = f"{VOL}/bench/{rel}/rank"
+    lists, blend, cand, gain, rows_n = [], [], [], np.zeros(len(feats)), []
+    for day, train_days in R.grid(job["cutoffs"]).items():
+        T = R.day_ms(day)
+        cs = B.cases(C, T, B.pick(C, T, seen, RANK_FANS, person=person), first)
+        tr = [pd.read_parquet(f"{root}/{d}-train.parquet") for d in train_days]
+        va = pd.read_parquet(f"{root}/{day}-val.parquet")
+        m = R.fit(tr, feats, job["seed"], **cfg.get("params", {}))
+        lists.append((cs, R.ranked(va, m.predict(va[feats]))))
+        blend.append((cs, R.ranked(va, va.blend))); cand.append((cs, R.ranked(va, va.blend, k=10**9)))
+        gain += m.booster_.feature_importance("gain"); rows_n.append(int(sum(len(t) for t in tr)))
+        recs.log(f"{job['arm']} seed {job['seed']} cutoff {day}: fit on {rows_n[-1]:,} rows of {train_days}")
+    out = f"{VOL}/runs/{job['name']}"; os.makedirs(out, exist_ok=True)
+    with open(f"{out}/{job['arm']}-s{job['seed']}.pkl", "wb") as f:
+        pickle.dump({R.day_of(cs.T): {int(k): np.asarray(v) for k, v in r.items()} for cs, r in lists}, f)
+    vol.commit()
+    row = B.row(f"{job['name']}/{job['arm']}", lists) | {"seed": job["seed"], "release": rel, "commit": job["commit"]}
+    return {"row": row, "blend": B.row("blend", blend)["metrics"]["all"], "candidates": B.row("candidates", cand, ks=(None,))["metrics"]["all"],
+            "gain": dict(sorted(zip(feats, (100 * gain / gain.sum()).round(1).tolist()), key=lambda x: -x[1])),
+            "train_rows": rows_n, "minutes": round((time.time() - t0) / 60, 1)}
+
+
+@app.function(image=rank_image, volumes={VOL: vol}, timeout=6 * 3600)
+def rank_experiment(s: dict, rev: str) -> dict:
+    """A ranker spec end to end, left running: the tables it lacks (in parallel), every arm and seed, the spread over
+    seeds; runs/<name>/summary.json when it is whole, runs/<name>/failed.txt with the reason when it is not."""
+    paths()
+    import traceback
+    import numpy as np
+    import rank as R
+    out = f"{VOL}/runs/{s['name']}"; os.makedirs(out, exist_ok=True)
+    try:
+        g = R.grid(s["cutoffs"])
+        want = [(s["release"], d, "val") for d in s["cutoffs"]] + [(s["release"], d, "train") for d in sorted({d for days in g.values() for d in days})]
+        tables = list(rank_table.starmap(want))
+        jobs = [{"name": s["name"], "arm": arm, "release": s["release"], "cutoffs": s["cutoffs"], "seed": seed, "commit": rev, "config": {**s.get("base", {}), **over}}
+                for arm, over in s["arms"].items() for seed in s["seeds"]]
+        fits = list(rank_fit.map(jobs))
+        spread = {}
+        for arm in s["arms"]:
+            mine = [f["row"] for f, j in zip(fits, jobs) if j["arm"] == arm]
+            for stratum, k in (("all", "recall@100"), ("all", "recall@300"), ("buyers_5_49", "recall@300"), ("buyers_50+", "recall@300"), ("new_band", "recall@300"), ("own_band", "recall@300")):
+                v = np.array([r["metrics"][stratum][k][0] for r in mine], float)
+                spread.setdefault(arm, {})[f"{stratum} {k}"] = {"mean": round(float(v.mean()), 3), "sd": round(float(v.std(ddof=1)), 3) if len(v) > 1 else None, "seeds": len(v)}
+        res = {"name": s["name"], "commit": rev, "grid": g, "tables": tables, "rows": [f["row"] for f in fits], "spread": spread,
+               "checks": {"candidates recall@any": fits[0]["candidates"], "blend": fits[0]["blend"]},
+               "gain": fits[0]["gain"], "train_rows": fits[0]["train_rows"], "fit_minutes": [f["minutes"] for f in fits]}
+        with open(f"{out}/summary.json", "w") as f: json.dump(res, f)
+        vol.commit()
+        return res
+    except Exception:
+        with open(f"{out}/failed.txt", "w") as f: f.write(traceback.format_exc())
+        vol.commit()
+        raise
+
+
 def commit() -> str:
     rev = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, cwd=HERE).stdout.strip()
     dirty = subprocess.run(["git", "status", "--porcelain", "--", str(ROUND)], capture_output=True, text=True, cwd=HERE).stdout.strip()
@@ -499,3 +616,32 @@ def ceiling_board(release: str = "", cutoffs: str = CUTOFFS, model: str = "e6/at
 def runs(name: str = ""):
     for c in cards.remote(name):
         print(c["dir"], c["device"], f"{c['minutes']} min", c["steps"], "steps", c["best"], "early stop" if c["stopped_early"] else "")
+
+
+
+@app.local_entrypoint()
+def rank_check():
+    print(rank_tests.remote())
+
+
+@app.local_entrypoint()
+def rank_one(day: str, kind: str = "train", release: str = ""):
+    """One table, built and kept: the first proof before a whole spec is started."""
+    print(json.dumps(rank_table.remote(release or pinned(), day, kind)))
+
+
+@app.local_entrypoint()
+def ranker(spec: str):
+    """`modal run --detach`: a ranker spec, started and left running; `ranker_board` reads it when runs/<name>/summary.json is there."""
+    s = json.load(open(spec))
+    rank_experiment.spawn(s, commit())
+    print(f"started {s['name']}: {len(s['arms'])} arms x {len(s['seeds'])} seeds at {len(s['cutoffs'])} cutoffs")
+
+
+@app.local_entrypoint()
+def ranker_board(spec: str):
+    """A finished ranker spec's rows onto the leaderboard, and <spec folder>/summary-<name>.json."""
+    s = json.load(open(spec))
+    out = json.loads(b"".join(vol.read_file(f"runs/{s['name']}/summary.json")))
+    (Path(spec).resolve().parent / f"summary-{s['name']}.json").write_text(json.dumps(out, indent=1))
+    board(out["rows"]); print(json.dumps({k: out[k] for k in ("spread", "checks", "gain", "train_rows", "tables", "fit_minutes")}, indent=1))

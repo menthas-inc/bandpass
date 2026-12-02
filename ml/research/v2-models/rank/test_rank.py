@@ -1,0 +1,75 @@
+"""uv run -q --with numpy --with pandas --with scipy --with lightgbm python ml/research/v2-models/rank/test_rank.py"""
+import os, sys
+import numpy as np, pandas as pd
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [HERE, os.path.join(HERE, "..", "bench"), os.path.join(HERE, "..", "..", "..", "local"), os.path.join(HERE, "..", "local")]   # the repo's ml/local, or the image's /app/local
+import rank as R, recs
+
+D = R.DAY
+T = R.day_ms("2026-06-01")
+
+
+def world(seed=0, fans=90, albums=420, each=40):
+    """A graph large enough for the night's code (it takes the top 300 of the walk): every fan buys `each` albums at
+    random days from 200 before T to 25 after; an album's band is its id mod 60."""
+    rng = np.random.default_rng(seed)
+    rows = [(f, int(a), float(a % 60), T + int(d) * D) for f in range(1, fans + 1)
+            for a, d in zip(rng.choice(np.arange(1, albums + 1), each, replace=False), rng.integers(-200, 25, each))]
+    C = pd.DataFrame(rows, columns=["fan_id", "album", "band_id", "t"]).assign(label_id=np.nan)
+    return C.sort_values("t", kind="stable").reset_index(drop=True)
+
+
+def quiet():
+    recs.log = lambda *a: None
+
+
+def test_grid_is_shared_and_its_labels_end_before_the_cutoff():
+    g = R.grid(["2026-08-15", "2026-09-15", "2026-10-15"])
+    assert g["2026-10-15"] == ["2026-05-03", "2026-06-02", "2026-07-02", "2026-08-01", "2026-08-31"]   # the night's own five: 45 days back, 30 apart
+    assert g["2026-09-15"] == ["2026-04-03", "2026-05-03", "2026-06-02", "2026-07-02", "2026-08-01"]
+    assert g["2026-08-15"] == ["2026-03-04", "2026-04-03", "2026-05-03", "2026-06-02", "2026-07-02"]
+    for gate, days in g.items():
+        assert all(R.day_ms(d) + (R.HORIZON + R.SLACK) * D <= R.day_ms(gate) for d in days)
+    assert len({d for days in g.values() for d in days}) == 7
+
+
+def test_table_reads_nothing_from_T_on_but_the_label():
+    quiet()
+    C = world(); first = C.groupby("album").t.min(); fans = [1, 2, 3, 4, 5]
+    F = R.table(C, T, fans, first)
+    before = set(zip(C.fan_id[C.t < T], C.album[C.t < T]))
+    bought = set(zip(C.fan_id[(C.t >= T) & (C.t < T + 30 * D)], C.album[(C.t >= T) & (C.t < T + 30 * D)]))
+    pairs = list(zip(F.fan, F.album))
+    assert set(F.fan) == set(fans) and len(pairs) == len(set(pairs)) and not set(pairs) & before          # one row a candidate, never an owned album
+    assert F.y.sum() > 0 and [int(y) for y in F.y] == [int(p in bought) for p in pairs]                    # the label is the next 30 days' purchases, exactly
+    past = C[C.t < T]
+    G = R.table(past, T, fans, past.groupby("album").t.min())                                             # the same world with its future removed
+    cols = [c for c in F.columns if c != "y"]
+    pd.testing.assert_frame_equal(F[cols], G[cols])
+    assert G.y.sum() == 0
+
+
+def test_ranked_orders_each_fan_by_score():
+    F = pd.DataFrame({"fan": [7, 7, 7, 8, 8], "album": [1, 2, 3, 4, 5]})
+    r = R.ranked(F, [0.1, 0.9, 0.5, 2.0, 3.0], k=2)
+    assert r[7].tolist() == [2, 3] and r[8].tolist() == [5, 4]
+
+
+def test_fit_is_the_nights_and_repeats_with_its_seed():
+    try: import lightgbm                                     # macOS wheels want libomp from Homebrew; the image has it
+    except OSError: print("skipped here (no libomp): runs on Modal, app.py::rank_check"); return
+    quiet()
+    C = world(seed=1); first = C.groupby("album").t.min()
+    F = R.table(C, T, list(range(1, 61)), first)
+    a = R.fit([F], seed=0, n_estimators=20, min_child_samples=5); b = R.fit([F], seed=0, n_estimators=20, min_child_samples=5)
+    pa, pb = a.predict(F[recs.FEATURES]), b.predict(F[recs.FEATURES])
+    assert len(pa) == len(F) and np.isfinite(pa).all() and np.array_equal(pa, pb) and pa.std() > 0
+    got = a.get_params()
+    assert got["objective"] == "lambdarank" and got["num_leaves"] == 63 and got["lambdarank_truncation_level"] == 100 and got["n_estimators"] == 20
+
+
+if __name__ == "__main__":
+    for name, fn in sorted(globals().items()):
+        if name.startswith("test_"):
+            fn(); print("ok", name)
