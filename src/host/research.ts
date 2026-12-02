@@ -2,7 +2,7 @@
 // by endpoint name and params, to Bandcamp's own request, made same-origin from a bandcamp.com page. The answer
 // goes back raw, status and body as text, so the service keeps every field and sees a challenge page for what it is.
 // The endpoints are the public ones the adapters already call (research/fan, research/following, research/discover).
-import { firstCursor } from "./fan";
+import { firstCursor } from "./cursor";
 
 type Params = Record<string, unknown>;
 export interface ResearchRequest { method: "GET" | "POST"; path: string; json?: Record<string, unknown> }
@@ -38,8 +38,13 @@ export async function researchFetch(endpoint: string, params: Params, o: { origi
   const t0 = now();
   try {
     const res = await fetch(`${origin}${r.path}`, { method: r.method, credentials: "same-origin", ...(r.json ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(r.json) } : {}) });
-    const body = await res.text();
-    const ra = Number(res.headers.get("retry-after"));
-    return { status: res.status, ms: now() - t0, body, ...(res.status === 429 && Number.isFinite(ra) && ra > 0 ? { retryAfterMs: Math.min(ra, 3_600) * 1000 } : {}) };
+    const body = await res.text();   // read first: the time has always included the body
+    return answerOf({ status: res.status, ms: now() - t0, body, retryAfter: res.headers.get("retry-after") });
   } catch { return { status: 0, ms: now() - t0, body: "" }; }
+}
+
+/** A page's raw answer as the queue takes it: Retry-After counts on a 429 only, capped at an hour. Shared with the worker (ml/crawler/worker, spec 024). */
+export function answerOf(r: { status: number; ms: number; body: string; retryAfter?: string | null }): ResearchAnswer {
+  const ra = Number(r.retryAfter);
+  return { status: r.status, ms: r.ms, body: r.body, ...(r.status === 429 && Number.isFinite(ra) && ra > 0 ? { retryAfterMs: Math.min(ra, 3_600) * 1000 } : {}) };
 }

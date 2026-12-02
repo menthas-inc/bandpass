@@ -1,0 +1,15 @@
+{
+  "now": 1792000000000,
+  "cases": [
+    { "endpoint": "collection_items", "params": { "fan_id": 7 }, "request": { "method": "POST", "path": "/api/fancollection/1/collection_items", "json": { "fan_id": 7, "older_than_token": "1792000000::a::", "count": 100 } } },
+    { "endpoint": "wishlist_items", "params": { "fan_id": 7 }, "request": { "method": "POST", "path": "/api/fancollection/1/wishlist_items", "json": { "fan_id": 7, "older_than_token": "1792000000::a::", "count": 100 } } },
+    { "endpoint": "following_fans", "params": { "fan_id": 7, "older_than_token": "t" }, "request": { "method": "POST", "path": "/api/fancollection/1/following_fans", "json": { "fan_id": 7, "older_than_token": "t", "count": 100 } } },
+    { "endpoint": "followers", "params": { "fan_id": 7 }, "request": { "method": "POST", "path": "/api/fancollection/1/followers", "json": { "fan_id": 7, "older_than_token": "1792000000::a::", "count": 100 } } },
+    { "endpoint": "following_bands", "params": { "fan_id": 7 }, "request": { "method": "POST", "path": "/api/fancollection/1/following_bands", "json": { "fan_id": 7, "older_than_token": "1792000000::a::", "count": 100 } } },
+    { "endpoint": "collectors", "params": { "tralbum_type": "a", "tralbum_id": 5 }, "request": { "method": "POST", "path": "/api/tralbumcollectors/2/initial", "json": { "tralbum_type": "a", "tralbum_id": 5, "reviews_count": 20, "thumbs_count": 500 } } },
+    { "endpoint": "collectors", "params": { "tralbum_type": "a", "tralbum_id": 5, "token": "x" }, "request": { "method": "POST", "path": "/api/tralbumcollectors/2/thumbs", "json": { "tralbum_type": "a", "tralbum_id": 5, "token": "x", "count": 500 } } },
+    { "endpoint": "tralbum_details", "params": { "band_id": 1, "tralbum_type": "t", "tralbum_id": 2 }, "request": { "method": "GET", "path": "/api/mobile/24/tralbum_details?band_id=1&tralbum_type=t&tralbum_id=2" } },
+    { "endpoint": "band_details", "params": { "band_id": 3 }, "request": { "method": "GET", "path": "/api/mobile/24/band_details?band_id=3" } },
+    { "endpoint": "discover", "params": { "tag_norm_names": ["techno"], "slice": "new" }, "request": { "method": "POST", "path": "/api/discover/1/discover_web", "json": { "tag_norm_names": ["techno"], "slice": "new", "cursor": "*", "size": 60, "include_result_types": ["a", "s"] } } }
+  ]
+}

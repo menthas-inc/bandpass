@@ -27,7 +27,7 @@ One writer of `archive.db`: the server's main process. The planner reads and ask
 | Track | What changes |
 | --- | --- |
 | Server | The queue, the rate, the listed fans' read and the planner move in. Six routes are added. `Dockerfile` unchanged (Node alone, `server/` only) |
-| Worker (new, `ml/crawler/worker/`) | One Node program, one container file, one start script |
+| Worker (new, `ml/crawler/worker/`) | One Node program (`worker.mjs`, wired in `main.mjs`), one start-and-watch script (`run.sh`); the stock image, no image of ours |
 | Mac (`ml/crawler/`) | `server.mjs` stops holding a queue and becomes the operator's page; `queue.mjs`, `rate.mjs`, `listed.mjs` move to `server/` |
 | Host page | None drawn. `src/host/research.ts` keeps `researchRequest`; `researchFetch` goes |
 | Background (extension) | The research relay and the content-script fetcher are removed (development build only) |
@@ -176,19 +176,28 @@ The parent restarts the child when it exits (at most once a minute), counts rest
 
 - **`worker.mjs`** (about a hundred lines):
   - Settings from the environment: `QUEUE` (an https origin, or `unix:<path>` for the trial), `KEY_FILE`, `PROFILE_DIR`.
-  - `puppeteer.launch(LAUNCH)` where `LAUNCH` is exported and frozen: `{ pipe: true, userDataDir: PROFILE_DIR, args: [] }` plus whatever the sandbox needs (decided by task 0.3, then written here). `pipe: true` means no debugging port exists.
-  - `page.goto("https://bandcamp.com/")`; reloaded every six hours between jobs.
+  - `puppeteer.launch({ ...LAUNCH, userDataDir: PROFILE_DIR })` where `LAUNCH` is exported and frozen: `{ pipe: true, args: [] }`. The sandbox needs no argument (probed, below). `pipe: true` means no debugging port exists.
+  - **The page** (`session` in `worker.mjs`) is opened when the first job needs it, not at start (a worker with no queue to reach never touches Bandcamp), as an ordinary visit, and kept: there is no periodic reload (the memory watchdog restarts a worker that grows). The visit is the one request beyond a job's own call, once a start; the trial's report counts what a visit loads. A load that is refused (not a 200) is that job's answer, whole, with its Retry-After, and no call is made from it; a load that fails or lands off the apex is no answer; a page that hangs past 35 s is given up and closed (never handed in), one that throws is closed, and the next job opens another. Opening (20 s) and the call (30 s in the page, 35 s on it) end inside the one-minute lease together. Nothing is tried twice.
   - Loop: `ask("GET", "/crawl/next")` (in the trial `/api/next`). No answer, a non-200 or `{ waitMs }`: sleep (at most 5 s; 10 s when unreachable) and ask again. After 30 minutes unreachable: exit 1 (the start script brings it back).
   - The first ask after a start carries `?start=1`.
-  - A job: `req = researchRequest(endpoint, params, job.now)`; `page.evaluate` runs one `fetch(req.path, { method, credentials: "same-origin", headers, body })` with an `AbortSignal.timeout(45_000)` and returns `{ status, ms, body, retryAfter }`; `answerOf` (exported from `src/host/research.ts`, the part of `researchFetch` that reads Retry-After and status 0) shapes it.
-  - `body` that parses as JSON is stripped with `strip(endpoint, b)` from `server/guard.mjs` and re-serialised; anything else goes as it is (a challenge page must arrive whole for `classify`).
+  - A job: `req = researchRequest(endpoint, params, job.now)`; `page.evaluate` runs one `fetch(req.path, { method, credentials: "same-origin", headers, body })` with an `AbortSignal.timeout(30_000)` and returns `{ status, ms, body, retryAfter }`, or `timedOut` when the page gave it up, which is never handed in; `answerOf` (exported from `src/host/research.ts`, the part of `researchFetch` that reads Retry-After) shapes it. A job the mapping refuses, and a page that throws, are handed in as status 0.
+  - `body` that parses as JSON is stripped with `strip(endpoint, b)` from `server/guard.mjs` (re-serialised only if something went); if `GUARD` still finds a stream address in it (one inside a sentence, which the strip does not reach), the answer is not handed in and the log says so by endpoint name, as the upload stops on one today. Anything else is cut to its first 4,000 characters, which is all `classify` reads to know a challenge page, with any address the guard names removed.
+  - A job with no `now` is not called on the worker's clock (status 0), except on the trial's queue, which sends none (`ownClock`, set only for `unix:`).
+  - The queue's own answers are read to 1 MB and 90 s at most; a wait it is told is held between 50 ms and 5 s.
   - `ask("POST", "/crawl/result", { id, lease, status, ms, body })`, once. A failure to hand in is not retried: the lease ends and the job is asked again.
   - `ask` uses `node:https` with `Authorization: Bearer`, the origin fixed, no redirect followed; `node:http` with `socketPath` in the trial.
-- **Built** with the repo's esbuild into one file: `pnpm build:worker` → `ml/crawler/worker/dist/worker.mjs` (`puppeteer` left external; the image has it). The TypeScript import of `src/host/research.ts` is why it is bundled. `firstCursor` moves from `src/host/fan.ts` to a leaf module, `src/host/cursor.ts`, which both import: through `./fan` the bundle would take in zod and the fan adapter's whole graph. A test asserts the bundle is under 20 KB.
-- **`Containerfile`**: `FROM ghcr.io/puppeteer/puppeteer@sha256:<the digest pulled 2026-12-02>`, `COPY dist/worker.mjs`, `ENV PUPPETEER_CACHE_DIR=/home/pptruser/.cache/puppeteer`, `CMD ["node", "worker.mjs"]`.
-- **`run.sh`** on Whatbox: `podman run -d --name bandpass-worker --replace --secret bandpass-worker-key --memory <cap> --cpus <cap> -v <profile>:/profile ...`. `crontab`: `@reboot` and every five minutes, `podman start bandpass-worker` (a no-op while it runs). The script never puts the key on a command line.
-- **Tests** (`worker.test.mjs`, `node --test`, Chrome faked by an object with `evaluate`): one call a job; no call without a job; no call when the queue errors; the answer handed in once; a stripped stream field; `LAUNCH` deep-equals the frozen list; the source holds no `/api/` and no `bandcamp.com` but the one page address.
-- **The shared fixture**: `src/host/__fixtures__/research-requests.json`, the nine names with params and the request each becomes at a fixed `now`. Asserted by `src/host/research.test.ts` and by `worker.test.mjs` through the bundle. **The drift test** (`server/queue.test.mjs`): `Object.keys(ENDPOINTS)` equals the fixture's names.
+  - The hand-in still carries `retryAfterMs`, worked out by `answerOf` as the extension's fetcher did; the server clamps it (the routes table) and judges trouble from the status and the text.
+- **Built** with the repo's esbuild into one file: `pnpm build:worker` → `ml/crawler/worker/dist/worker.mjs` (8.5 KB; `puppeteer` left external and imported at run time; the image has it). The loop takes the mapping, `answerOf` and `strip` as arguments, so `worker.mjs` is plain JavaScript its tests import directly; `main.mjs` is the entry that wires them and is what is bundled. The TypeScript import of `src/host/research.ts` is why it is bundled. `firstCursor` moves from `src/host/fan.ts` to a leaf module, `src/host/cursor.ts`, which both import: through `./fan` the bundle would take in zod and the fan adapter's whole graph. A test asserts the bundle is under 20 KB.
+- **No image of ours.** The stock image, by digest (`ghcr.io/puppeteer/puppeteer@sha256:fc174f68…400c`, Chrome 158), with the bundle mounted read-only beside the image's own `node_modules`.
+- **`run.sh`** on Whatbox, in `~/bandpass-worker` (mode 700) beside `worker.mjs` and a one-line file `queue`: `start` (`podman run -d --replace`, the key as a podman secret readable by the worker's user alone, never on a command line), `watch` (for cron every five minutes: start it if it stopped, restart it over the memory cap), `stop`.
+- **On Whatbox, probed 2026-12-02:**
+  - *Root, whatever `--user` says.* The slot's podman runs a container's processes as uid 0 (the slot's own user outside). Chrome refuses its sandbox as root, so the command is `nice -n 10 setpriv --reuid=10042 --regid=10042 --clear-groups node worker.mjs`: the image's own unprivileged user. Launched so, with no argument of ours, `chrome://sandbox` reads "You are adequately sandboxed" (namespace sandbox, PID and network namespaces, seccomp-BPF). With `--no-sandbox` nothing more was needed; that flag is not used.
+  - *No cgroups* (`cgroups = "disabled"` in the slot's `containers.conf`): `--memory` is accepted with a warning and `podman top` and `stats` refuse. So the cap is `watch`: the sum of `RssAnon` over the container's processes, read through `podman exec`, against `CAP_KB` (default 1.5 GB). `VmRSS` summed reads 1.09 GiB for an idle worker whose private memory is 264 MB, because Chrome's processes share their file pages; the proportional figure is not readable there. There is no CPU cap; `nice` is the courtesy.
+  - *The profile* is a folder inside the container, kept across restarts and gone with `start`'s replace: a mounted folder would belong to the slot's user and the worker's user could not write it.
+  - *Stopping:* the worker is process 1 and handles SIGTERM itself (it stopped in 1 s; without the handler podman waited 10 s and killed it).
+  - *Checked:* left alone under the cap; restarted over a cap of 1 KiB; started again by `watch` after `podman kill`; every process in the container runs as uid 10042 but the `exec` that measures.
+- **Tests** (`worker.test.mjs`, `node --test`, the page and the queue faked): one call a job; no call without a job; no call when the queue errors, and a stop after thirty minutes unreachable; the answer handed in once; a call given up never handed in; a stripped stream field, a challenge page whole; `LAUNCH` deep-equals the frozen list; the source holds no Bandcamp API path, no word of the forbidden list (AC-2), and `bandcamp.com` once; the client over a unix socket; the bundle against the shared fixture.
+- **The shared fixture**: `src/host/__fixtures__/research-requests.json`, the nine names with params and the request each becomes at a fixed `now`. Asserted by `src/host/research.test.ts` and by `worker.test.mjs` through the bundle. **The drift test** (in the queue's own test, `ml/crawler/queue.test.mjs` until the queue moves): `Object.keys(ENDPOINTS)` equals the fixture's names, and each fixture case passes `validate`.
 
 ### `ml/crawler/server.mjs` on the Mac
 
@@ -218,8 +227,8 @@ Removed: `src/research/fetcher.ts` and its test, `ResearchRelay`, `PORT_RESEARCH
 
 ## The trial (slice 0), concretely
 
-- The Mac's research Chrome profile is closed. `ssh -N -R /home/examplefan/bp-trial.sock:127.0.0.1:8787 you@your-proxy-host` (a socket only this user can open; a TCP port on a shared host would be open to its other customers).
-- The worker runs with `QUEUE=unix:/run/bp-trial.sock`, the socket mounted in. The Mac's service stores what it is handed exactly as from the extension.
+- The Mac's research Chrome profile is closed. `node ml/crawler/worker/trial-door.mjs` runs on the Mac: it listens on `127.0.0.1:8788` and passes `GET /api/next` and `POST /api/result` to the crawl service, nothing else. The tunnel ends at the door, not at the service, which trusts whoever reaches it and has the archive's answers, the rate and the job list behind it (the security review's finding): `ssh -N -R /home/examplefan/bandpass-worker/trial/q.sock:127.0.0.1:8788 you@your-proxy-host` (a socket, since a TCP port on a shared host would be open to its other customers).
+- The worker runs with `queue` holding `unix:/q/q.sock`; `~/bandpass-worker/trial` (mode 711, inside the 700 folder) is mounted at `/q`, and the tunnel's socket is made there. The socket is created mode 600 by sshd, owned by the slot's user, and the worker runs as another uid: after the tunnel is up the trial's script sets it to 666 (the folders above it keep every other customer out). The Mac's service stores what it is handed exactly as from the extension.
 - **Correction to feature AC-4:** the live queue asks almost only `collection_items` and `tralbum_details` (17,111 and 15,035 of the last 32,147 answers). Those two reach 500 answers each from real jobs; for each of the other seven, 20 jobs are added by hand (`requester: "trial"`) with ids taken from stored answers. The feature spec is amended to say so.
 - The report (`ml/crawler/trial-report.mjs`, read-only on `crawl.db`): per endpoint, outcome shares before and during, median time, the largest raw text the worker saw (it logs sizes, not text), the container's peak memory and CPU from `podman stats`, the count of restarts.
 
@@ -283,6 +292,8 @@ Left out on purpose:
 - **No `next` column on the server.** Bodies never leave it.
 - **No `/api/snapshot` on the Mac.** `ml/dataset/build.py`'s message that tells the reader to POST it is changed with the route's removal.
 - **No state in SQLite for the planner.** In memory as the Python has it. `shortcut:` if the measured RSS is over the cap, the big maps (`holders`, `supporters`, `members`) move to tables before anything else is tried.
+- **No request interception on the page's visit** (to load only the document): the Mac's tab loads the page whole, and a visit that loads nothing else is less like a browser, not more. The visit happens once a start.
+- **Chrome in a container of its own, away from the key** (the security review, medium): Chrome's renderers run as the worker's user, so an escape from Chrome's sandbox reads the key. Accepted for now because the key opens two routes (AC-10) and a stolen one has its remedy (AC-12); to decide again before slice B.
 - **No systemd unit on Whatbox** (there is no `systemctl` for the user): cron starts the container.
 
 ## Constitution check
@@ -302,8 +313,8 @@ Left out on purpose:
 
 ## Not verified
 
-- Whether Chrome's sandbox works under rootless podman on Whatbox (the 2026-12-02 page load used `--no-sandbox`). Task 0.3.
-- Whether `--memory` and `--cpus` are enforced there without a user systemd session. Task 0.4; the fallback is a check in the cron line that ends a container over the cap.
+- The tunnel's socket through a reconnect: sshd refuses to bind an existing socket path unless it unlinks it, and the mode has to be set again. The trial's script (task 0.6) handles both; not yet run.
+- The cron line is not installed on the slot; it goes in with the trial, with the person's go.
 - The planner's memory in Node. Task A.9.
 - The largest raw answer. Task 0.6.
 - The server volume's free space today (the default of 5 GB free is a guess until read from Railway's own page).

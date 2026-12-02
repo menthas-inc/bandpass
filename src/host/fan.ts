@@ -7,6 +7,7 @@ import { CrumbAnswer, crumbPost, validIds } from "./crumb";
 import { bandcampFetch, type Result } from "./http";
 import { viewerOwnedFrom } from "./fanpage";
 import { SCHEDULER } from "../scheduler/config";
+import { firstCursor } from "./cursor";
 
 const Id = z.number().check(z.int(), z.minimum(0), z.maximum(2 ** 53));
 const Short = z.string().check(z.maxLength(400));
@@ -143,8 +144,7 @@ export async function fetchCollectionPage(pageFanId: number, cursor: string | nu
   return r.ok ? parseCollectionPage(r.value) : r;
 }
 
-/** Bandcamp's paging cursor is `<unix seconds>:<item id>:<type>::`; with no page in hand the first ask uses the clock and no id (accepted live 2026-09-14: twenty items and more, see `research/fan/FAN_REFERENCE.md`). */
-export const firstCursor = (nowMs: number): string => `${Math.floor(nowMs / 1000)}::a::`;
+export { firstCursor };
 
 export async function fetchFanPage(fanId: number, cursor: string | null, o: { now?: () => number; /** 2026-09-15: a person's "Load 20 more" asks a larger first page; bounded at a hundred. */ count?: number } = {}): Promise<Result<FanPage>> {
   if (!validIds(fanId)) return { ok: false, failure: { kind: "shape" } };

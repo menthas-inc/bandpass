@@ -14,7 +14,9 @@
     "build": "wxt build && node scripts/check-manifest.mjs && node scripts/measure-bundle.mjs",
     "check:manifest": "node scripts/check-manifest.mjs",
     "fixture": "node scripts/make-fixture.mjs",
+    "build:worker": "esbuild ml/crawler/worker/main.mjs --bundle --platform=node --format=esm --external:puppeteer --outfile=ml/crawler/worker/dist/worker.mjs",
     "test": "vitest run",
+    "test:node": "node --test \"ml/crawler/**/*.test.mjs\" \"server/*.test.mjs\"",
     "test:watch": "vitest",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit"
@@ -28,6 +30,7 @@
     "@types/react": "^18.3.31",
     "@types/react-dom": "^18.3.7",
     "@wxt-dev/module-react": "1.2.2",
+    "esbuild": "0.28.2",
     "eslint": "^9.39.5",
     "eslint-plugin-react": "^7.37.5",
     "fake-indexeddb": "^6.2.5",

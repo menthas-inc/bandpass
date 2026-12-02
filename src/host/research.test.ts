@@ -1,7 +1,9 @@
 // The research fetcher's adapter (dev only): a job's endpoint name and params to Bandcamp's own request, made
 // same-origin from a bandcamp.com page, the answer returned raw for the local research service.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { researchFetch, researchRequest } from "./research";
+import { answerOf, researchFetch, researchRequest } from "./research";
+import { firstCursor } from "./cursor";
+import requests from "./__fixtures__/research-requests.json";
 
 const NOW = 1_792_000_000_000;
 describe("researchRequest", () => {
@@ -13,6 +15,13 @@ describe("researchRequest", () => {
     expect(researchRequest("tralbum_details", { band_id: 1, tralbum_type: "t", tralbum_id: 2 }, NOW)).toEqual({ method: "GET", path: "/api/mobile/24/tralbum_details?band_id=1&tralbum_type=t&tralbum_id=2" });
     expect(researchRequest("band_details", { band_id: 3 }, NOW)).toEqual({ method: "GET", path: "/api/mobile/24/band_details?band_id=3" });
     expect(researchRequest("discover", { tag_norm_names: ["techno"], slice: "new" }, NOW)).toEqual({ method: "POST", path: "/api/discover/1/discover_web", json: { tag_norm_names: ["techno"], slice: "new", cursor: "*", size: 60, include_result_types: ["a", "s"] } });
+  });
+  // 024 AC-3: the one fixture the worker's test asserts too (ml/crawler/worker/worker.test.mjs).
+  it("gives the shared fixture's request for each endpoint name (the queue's own test holds the names to its list)", () => {
+    for (const c of requests.cases) expect(researchRequest(c.endpoint, c.params, requests.now)).toEqual(c.request);
+  });
+  it("makes the first cursor from the clock it is given", () => {
+    expect(firstCursor(NOW)).toBe("1792000000::a::");
   });
   it("refuses an endpoint outside the list and an id that is not an id", () => {
     expect(() => researchRequest("cart_add", {}, NOW)).toThrow(/endpoint/);
@@ -39,5 +48,14 @@ describe("researchFetch", () => {
   it("calls only from the apex: a band's subdomain or another site refuses", async () => {
     vi.stubGlobal("fetch", vi.fn());
     await expect(researchFetch("band_details", { band_id: 3 }, { origin: "https://someband.bandcamp.com" })).rejects.toThrow(/apex/);
+  });
+});
+
+describe("answerOf", () => {
+  it("keeps the status, the time and the text; reads Retry-After on a 429 only, at most an hour", () => {
+    expect(answerOf({ status: 200, ms: 12, body: "{}", retryAfter: "120" })).toEqual({ status: 200, ms: 12, body: "{}" });
+    expect(answerOf({ status: 429, ms: 5, body: "", retryAfter: "120" })).toEqual({ status: 429, ms: 5, body: "", retryAfterMs: 120_000 });
+    expect(answerOf({ status: 429, ms: 5, body: "", retryAfter: "99999" })).toMatchObject({ retryAfterMs: 3_600_000 });
+    expect(answerOf({ status: 429, ms: 5, body: "", retryAfter: null })).toEqual({ status: 429, ms: 5, body: "" });
   });
 });

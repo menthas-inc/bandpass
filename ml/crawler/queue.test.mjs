@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { Queue, classify, keyOf, nextPage, trim, readBody } from "./queue.mjs";
+import { Queue, ENDPOINTS, validate, classify, keyOf, nextPage, trim, readBody } from "./queue.mjs";
 import { RateController } from "./rate.mjs";
 
 const fresh = (now = 0) => { const db = new DatabaseSync(":memory:"); return new Queue(db, new RateController(), { now: () => now }); };
@@ -221,4 +221,12 @@ test("a job's detail carries its answer; an answer whose body the Mac let go of 
   const gone = q.detail(id).response;
   assert.equal(gone.body, null);
   assert.match(gone.gone, /on the Bandpass server/);
+});
+
+// Spec 024 AC-3: the queue's endpoint names and the host adapter's (src/host/research.ts) are one list, held by one fixture.
+test("the endpoint names are the ones the host adapter's fixture maps to requests", async () => {
+  const { readFileSync } = await import("node:fs");
+  const fixture = JSON.parse(readFileSync(new URL("../../src/host/__fixtures__/research-requests.json", import.meta.url), "utf8"));
+  assert.deepEqual([...new Set(fixture.cases.map((c) => c.endpoint))].sort(), Object.keys(ENDPOINTS).sort());
+  for (const c of fixture.cases) validate(c.endpoint, c.params);
 });
