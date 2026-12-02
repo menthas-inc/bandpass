@@ -1,0 +1,12 @@
+{
+  "name": "r1b",
+  "release": "v14",
+  "cutoffs": ["2026-08-15", "2026-09-15", "2026-10-15"],
+  "seeds": [0, 1, 2],
+  "reference": "r1/cg-thin",
+  "lists": "r1cg/final@avg",
+  "base": {},
+  "arms": {
+    "cg-thin-avg": {"table": "cgthin@avg", "add_features": ["cg", "cg_rank", "src_cg", "src_thin"]}
+  }
+}

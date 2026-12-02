@@ -12,6 +12,11 @@ it at any time. Each line: what, why now, rough cost. Done lines move to `LOG.md
 
 ## Decided (2026-11-27)
 
+- **D21** The ranker's order and the budget (the person, 2026-12-02): "do 1, 3, 4, 2 in that order. the settings pass
+  and HP tuning. no need for a personal layer for now. I'll up the budget to $150". So: the averaged weights as
+  the source (R1b), labels (R3), features (R4), 12,000 training fans on the new candidates (R2b), then settings
+  and tuning (R5). The personal layer (R6) is not planned. December's limit: $150, raised by the person at Modal;
+  until it is, runs stop at $100.
 - **D20** The ranker has the candidate model's niche guard (the person, 2026-12-01: "Yes, same guard"): an arm does
   not become the ranker's reference if recall@300 on albums with 5 to 49 buyers falls more than 0.5 below the
   reference's (today's ranker: 12.80). The night's `cases` gets an optional argument for extra candidates, off by
@@ -82,9 +87,7 @@ it at any time. Each line: what, why now, rough cost. Done lines move to `LOG.md
 
 The person's order, 2026-12-01 (D13).
 
-**Budget: $80.49 of December's $100 is metered (2026-12-02, 12:10), $47.40 billed.** About $19 is left this month:
-enough for CPU-side ranker work (a table build is cents, a fit is two minutes), not for another set of ten
-candidate models (about $12).
+**Budget: $80.49 of December's limit is metered (2026-12-02, 12:10), $47.40 billed; the limit goes to $150 (D21).**
 
 **The final: `e6d/l2`** (the person, 2026-12-01: "Two layers"): two layers, 16,384 random negatives, correction 0.25,
 40 epochs; three seeds: recall@300 11.82 (sd 0.12), adds@300 +3.10, the niche row 8.65, 50+ buyers 21.23, 74 minutes

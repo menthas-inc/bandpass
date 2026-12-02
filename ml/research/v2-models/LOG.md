@@ -2,6 +2,18 @@
 
 Newest first. The entry format and the rules are in `../README.md`.
 
+## 2026-12-02 · r1b-averaged-source · the second half's averaged weights as the ranker's source
+Bar: first of the person's order for the ranker (2026-12-02: "do 1, 3, 4, 2 in that order. the settings pass and HP
+tuning. no need for a personal layer for now. I'll up the budget to $150"). The candidate model's weights averaged
+over the second half of training score 0.15 above its last step alone, in 10 of 10 runs (W20). Does the ranker's
+list gain? One arm (`r1b-averaged-source/spec.json`): `cg-thin-avg`, the reference's tables rebuilt with the top
+300, thin 300 and scores taken from each of the ten models' kept averages (`ckpt/avg.pt`), nothing trained;
+three seeds against `r1/cg-thin`'s three, fans paired. Rule: **it becomes the reference if recall@100 minus the
+reference's has an interval above zero and albums with 5 to 49 buyers at 300 are no more than 0.5 below 15.98
+(D20).** Expected: +0.05 to +0.2 at 100 and +0.1 to +0.3 at 300: a better source by 0.15 of its own recall, read
+through a ranker that already takes most of what the source holds. A tie would mean the ranker's order hides the
+difference. CPU only: ten lists, ten tables, their scores, three jobs of fits; about $4.
+
 ## 2026-12-01 · r2-training-size · does the ranker want more training fans, or more cutoffs
 Bar: run beside R1 while its candidate models train (the person, 2026-12-01: "while the CG models run can we do
 things for the ranker next steps in parallel?"). Today's ranker trains on 3,000 fans at each of five cutoffs:
