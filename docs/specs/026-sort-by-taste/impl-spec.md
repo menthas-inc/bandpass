@@ -100,7 +100,7 @@ whatever was applied, which would move the mark from Supporters to Purchase orde
 | A | Fan's collection | `src/collection/rank.ts` (`scenes` → `taste`, `ctx.taste: Map<string, number>`), `controls.ts` (`RowState.applied`), `wiring.ts`, `selection.ts` | Bandpass's own grid standing in (013), unchanged. |
 | A | Band, label | `src/band/wiring.ts` (the row's third order) | `reorderGrid` and `loadPendingArt` (017), unchanged, where they are. |
 | B | Feed | `src/feed/selectionStore.ts`, `src/feed/ranking.ts` (one sorter), `src/rail/controller.ts` | `src/host/reorder.ts` on Rebuild feed, unchanged. |
-| C | Like this | `src/recommend/wiring.ts` (`RailSlice` gains `orders`, `order`, `onOrder`), `src/feed/wiring.ts` (passes them to the rail, which it does not today) | Our own cards; the whole answer is sorted before the device's cut. |
+| C | Like this | `src/recommend/wiring.ts` (`RailSlice` gains `orders`, `order`, `onOrder`), `src/feed/wiring.ts` (passes them to the rail, which it does not today), `src/worker/recommend.ts` (`cut`) | Our own cards. The order is applied in the worker, on the whole answer, before `variety` and the cut to 200: both depend on order, so a sort on the page afterwards would keep the engine's top 200 and its band caps (027 AC-14). |
 | C | Fan's wishlist | `src/collection/wiring.ts` started a second time with the wishlist's parts | Bandpass's own grid standing in, as the collection's. |
 | C | Discover | `src/discover/wiring.ts`: a row above the results | `visualOrder`, below. |
 

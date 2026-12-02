@@ -152,7 +152,9 @@ Numbered from 025: 024 is another session's (the crawl off the Mac).
    the order (the engine's, the fan's taste through 026's `/taste`, or the two blended by rank: "Offer both"), on
    the device. So the server gets one new
    engine, not two, and no fused engine of its own. And "Remove all three": the browser's own walk, its graph and
-   its collection pass leave in 027. Thumbs are a spec of their own, after.
+   its collection pass leave in 027, in every build ("we're not going to support the existing store build anymore. the
+   next store build is probably server enabled"). The model's engine is named Nearby albums. Thumbs are a spec of
+   their own, after.
 
 ## What it costs to run (projected from the round's rates, not measured in the night)
 
