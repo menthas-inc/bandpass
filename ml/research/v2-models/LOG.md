@@ -90,7 +90,8 @@ fans, mean of the seven training cutoffs (apart by -1.0 to +1.1 a cutoff, either
 trained on. The two readings from the close, ten runs: a checkpoint chosen on one half of the validation fans
 scores **0.16 below the last step** on the other half (below in 8 of 10) while looking 0.31 better on the half
 that chose it; the second half's averaged weights score **0.15 above the last step, in 10 of 10** (+0.04 to
-+0.32). The final at its last step, the three benchmark cutoffs: 11.10, 11.86, 11.67 (11.54).
++0.32). The final at its last step, the three benchmark cutoffs: 11.10, 11.86, 11.67 (11.54); over all ten
+cutoffs together (`summary-r1cg.json`): recall@300 11.48, adds@300 +2.96, albums with 5 to 49 buyers 8.78, 50+ 20.36.
 Reading: **the candidate model as a source lifts the ranker's first 100 by 1.6 points (16%) and its 300 by 3.4
 (25%), passes the guard with room (the niche row rises 3.2), and becomes the ranker's reference.** Everything
 expected, at the top of its range; own-band targets gain too (+2.4, expected level): the model lists albums of

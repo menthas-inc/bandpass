@@ -35,6 +35,13 @@ both sides. The comparison of 40 epochs with 20 does not: a 40-epoch run has twi
 at the last step its lead is about +0.13, not +0.22. The night has no validation fans at the present day, so it can
 only serve the last step. The niche row's full point is several times larger than this effect.
 
+**Added 2026-12-02, from the ranker's second step** (`LOG.md`, `r1-cg-into-ranker`): the final trained again as of ten
+cutoffs and listed from its last step scores recall@300 11.48, adds@300 +2.96, albums with 5 to 49 buyers 8.78,
+with 50+ 20.36 over the ten together (`r1-cg-into-ranker/summary-r1cg.json`); 11.54 on the three benchmark cutoffs.
+So the niche row's gain at 40 epochs is there at the last step too. A checkpoint chosen on validation is worth
+nothing on other fans (-0.16), the second half's averaged weights are worth +0.15 (W20), and as a source the
+model lifts the ranker's recall@100 by 1.62 and its recall@300 by 3.53 (W19): the round's own question, answered.
+
 ## What each choice rests on
 
 In the order they were made. Each row is one change against the row above it, at 20 epochs unless said.

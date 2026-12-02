@@ -90,7 +90,8 @@ candidate models (about $12).
 40 epochs; three seeds: recall@300 11.82 (sd 0.12), adds@300 +3.10, the niche row 8.65, 50+ buyers 21.23, 74 minutes
 a run (W17). Four layers tie it (+0.06 [-0.17, +0.29]) at 45% more minutes; eight was stopped unscored. 40 epochs
 (D19). Closed: `04-candidate-model.md`. Its levels are at each run's best checkpoint, picked on the scored fans; at
-the last step, which is what the night can serve, the final is about 11.63 (the cards).
+the last step, which is what the night can serve, the final is 11.54 on the benchmark's cutoffs and, over R1's ten
+cutoffs, 11.48 with the niche row at 8.78 (2026-12-02).
 
 **Reference for screens (20 epochs, D10): `e2a3/corr25`** (two layers, 16,384 random negatives, correction 0.25, 20 epochs; three seeds: recall@300
 11.60, adds@300 +2.84, seed sd 0.10 and 0.09; the niche row, 5 to 49 buyers, 7.60; 50+ buyers 21.20). Confirmed
