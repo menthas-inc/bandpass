@@ -2,6 +2,29 @@
 
 Newest first. The entry format and the rules are in `../README.md`.
 
+## 2026-12-01 · r0-ranker-today · the ranker's benchmark, and today's ranker as a row
+Bar: the first step of the ranker's order (QUEUE, "The ranker"; the person, 2026-12-01: "Yes, start R0"). Not a
+hypothesis: the ruler and the row everything after is read against, which the leaderboard has lacked since the plan
+asked for it. Built: the night's own code (`ml/local/recs.py` `cases` and `labels`, called, not copied) run at the
+benchmark's three cutoffs for the benchmark's validation fans, and at training cutoffs for 3,000 training-bucket
+fans each plus the person, on the round's purchases (singles as albums of one track, D9); the tables (one row a fan
+and candidate: 21 features, the label) are kept on the Volume, so a later experiment is a fit. Training cutoffs: a
+grid 30 days apart, anchored 45 days before the newest benchmark cutoff (2026-08-31, 08-01, 07-02, 06-02, 05-03,
+04-03, 03-04); a benchmark cutoff trains on the five newest whose 30 days of labels end at least 14 days before it.
+The night uses exactly 45 days; on this grid 2026-08-15 gets 44. One grid, so that R1 needs ten candidate models
+and not eighteen. The fit is the night's (LambdaRank, 400 trees, 63 leaves, rate 0.05, truncation 100), at three
+seeds of its row and column sampling (`r0-ranker-today/spec.json`, arm `today`). Scored by the benchmark's own
+`row`: the ranker's top 300 of its candidates a fan, recall@100 and @300, every stratum.
+Done when: the row is on the leaderboard with its seed sd; and two checks hold. (1) The candidates the tables hold
+find what the leaderboard's "today: walk 300 + EASE 300 + new releases" finds, 15.30, within 0.1 (the same lists
+built by two pieces of code). (2) Ordered by the tables' own BLEND column, recall@100 is within 0.3 of the
+leaderboard's `blend` row (that row orders the whole catalogue, this one the candidates). A failed check is a bug
+in the tables, not a result.
+Expected: recall@100 10 to 12 (the night's own gate read 11.38 on 2026-11-01, on other fans, one cutoff and no
+singles), recall@300 13 to 14.5 under the candidates' 15.30, seed sd under 0.1. The niche row I do not know: it has
+never been read for the ranker. Not in it: the night's row on the night's own data (no singles); more fans or
+cutoffs (R2); any change to the ranker. CPU only, ten tables in parallel and three fits, about $2 projected.
+
 ## 2026-12-01 · e5e-final · the final's weights on the thin-only list (D16)
 Bar: D16 asks for it: the final (`e6d/l2`, two layers at 40 epochs) scored with the pool the albums with no id
 only, 300 places, seed 0 at three cutoffs (`e5e-thin-list/spec-final.json`, arm `thin-final`), beside `thin-ref`
