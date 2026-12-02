@@ -379,6 +379,60 @@ def tensorboard():
 RANK_FANS = 3000   # training fans a cutoff, the night's FANS_PER_CUTOFF; the benchmark's own cap on validation fans
 
 
+def lists_path(rel: str, lists: str, day: str, kind: str) -> str:
+    return f"{VOL}/bench/{rel}/rank/lists/{lists.replace('/', '-')}/{day}-{kind}.parquet"
+
+
+@app.function(image=image, volumes={VOL: vol}, cpu=8, memory=(32_768, 98_304), timeout=2 * 3600, max_containers=10)
+def cg_lists(rel: str, day: str, kind: str, src: str, seed: int = 0) -> dict:
+    """A candidate model as a source for the ranker (run.lists), kept on the Volume: for the fans of the ranker's table at
+    this cutoff, the model's top 300, its thin 300 and its score for each of the table's candidates. `src`: "experiment/arm",
+    trained as of this cutoff with its last step kept; the list is from that step. On a CPU: a table's fans are few."""
+    paths()
+    import pickle, time
+    import pandas as pd
+    import data as D, run as R
+    vol.reload()
+    to = lists_path(rel, src, day, kind)
+    if os.path.exists(to):
+        return {"day": day, "kind": kind, "kept": True}
+    t0 = time.time()
+    d = f"{VOL}/runs/{src.split('/')[0]}/{src.split('/')[1]}-T{day}-s{seed}"
+    card = json.load(open(f"{d}/card.json"))
+    assert card.get("last_saved"), f"{src} at {day} did not keep its last step"
+    with open(f"{VOL}/bench/{rel}/{day}.pkl", "rb") as f:
+        cat = pickle.load(f)["cat"]
+    base = pd.read_parquet(f"{VOL}/bench/{rel}/rank/{day}-{kind}.parquet", columns=["fan", "album"])
+    want = {int(f): x.album.to_numpy() for f, x in base.groupby("fan")}
+    C = release(rel)[0]
+    out = R.lists(card["config"], cat, D.Fans(C, cat, fans=list(want)), f"{d}/ckpt/last.ckpt", want)
+    os.makedirs(os.path.dirname(to), exist_ok=True)
+    out.to_parquet(to + ".part"); os.replace(to + ".part", to); vol.commit()
+    return {"day": day, "kind": kind, "fans": int(out.fan.nunique()), "rows": len(out), "top": int((out.cg_top > 0).sum()), "thin": int((out.thin_top > 0).sum()),
+            "steps": card["steps"], "minutes": round((time.time() - t0) / 60, 1)}
+
+
+@app.function(image=rank_image, volumes={VOL: vol}, cpu=4, memory=(16_384, 65_536), timeout=3600)
+def rank_cg_check(rel: str, days: list, lists: str, seed: int = 0) -> dict:
+    """R1's first check, a training cutoff at a time: the candidate model's own top 300 scored on the ranker's training
+    fans (fans the model trained on) beside the run's row on that cutoff's validation fans (fans it never saw)."""
+    paths()
+    import pandas as pd
+    import bench as B, rank as R
+    vol.reload()
+    C, person, first, seen = release(rel)
+    out = {}
+    for day in days:
+        L = pd.read_parquet(lists_path(rel, lists, day, "train"))
+        L = L[L.cg_top > 0].sort_values(["fan", "cg_top"])
+        ranked = {int(f): x.album.to_numpy() for f, x in L.groupby("fan", sort=False) if f != person}
+        m = B.row("train fans", [(B.cases(C, R.day_ms(day), list(ranked), first), ranked)])["metrics"]
+        card = json.load(open(f"{VOL}/runs/{lists.split('/')[0]}/{lists.split('/')[1]}-T{day}-s{seed}/card.json"))
+        out[day] = {"train_fans": {k: m[k]["recall@300"] for k in ("all", "new_band", "own_band")}, "val_fans": card["row"]["recall@300"],
+                    "val_last_step": card["last"].get("val/recall300"), "pick": card.get("pick"), "avg": (card.get("avg") or {}).get("row", {}).get("all")}
+    return out
+
+
 @app.function(image=rank_image, volumes={VOL: vol}, cpu=4, memory=4_096, timeout=1800)
 def rank_tests() -> str:
     """rank/test_rank.py where LightGBM loads."""
@@ -387,25 +441,35 @@ def rank_tests() -> str:
 
 
 @app.function(image=rank_image, volumes={VOL: vol}, cpu=8, memory=(32_768, 98_304), timeout=4 * 3600, max_containers=10)
-def rank_table(rel: str, day: str, kind: str, n: int = RANK_FANS) -> dict:
+def rank_table(rel: str, day: str, kind: str, n: int = RANK_FANS, variant: str = "", lists: str = "") -> dict:
     """One table kept on the Volume, bench/<rel>/rank/<day>-<kind>.parquet (`-n<fans>` when it is not the night's 3,000); a kept one is not built again. `val`: the
     benchmark's validation fans at a benchmark cutoff (bench.pick, as `baselines`). `train`: the night's sample of
-    training-bucket fans (recs.sample_fans, by hash) and the person, who trains and is never scored."""
+    training-bucket fans (recs.sample_fans, by hash) and the person, who trains and is never scored. `variant`, with a
+    candidate model's `lists` (cg_lists): "feat" the night's candidates with the model's score and rank on them; "cg" the
+    model's top 300 joined as candidates through the night's own `cases`; "cgthin" its thin 300 as well."""
     paths()
     import time
     import bench as B, recs, rank as R
-    to = f"{VOL}/bench/{rel}/rank/{day}-{kind}{'' if n == RANK_FANS else f'-n{n}'}.parquet"
+    stem = f"{VOL}/bench/{rel}/rank/{day}-{kind}{'' if n == RANK_FANS else f'-n{n}'}"
+    to = f"{stem}{f'-{variant}' if variant else ''}.parquet"
     vol.reload()
     if os.path.exists(to):
-        return {"day": day, "kind": kind, "n": n, "kept": True}
+        return {"day": day, "kind": kind, "n": n, "variant": variant, "kept": True}
     t0 = time.time()
     C, person, first, seen = release(rel)
     T = R.day_ms(day)
     fans = B.pick(C, T, seen, RANK_FANS, person=person) if kind == "val" else sorted(set(recs.sample_fans(C, T, person, ("train",), n, day, seen)) | {person})
-    F = R.table(C, T, fans, first)
+    import pandas as pd
+    L = pd.read_parquet(lists_path(rel, lists, day, kind)) if variant else None
+    if variant == "feat":
+        F = R.with_cg(pd.read_parquet(f"{stem}.parquet"), L)
+    elif variant:
+        F = R.with_cg(R.table(C, T, fans, first, extra=R.extras(L, thin=variant == "cgthin")), L)
+    else:
+        F = R.table(C, T, fans, first)
     os.makedirs(os.path.dirname(to), exist_ok=True)
     F.to_parquet(to + ".part"); os.replace(to + ".part", to); vol.commit()
-    return {"day": day, "kind": kind, "n": n, "fans": int(F.fan.nunique()), "asked": len(fans), "rows": len(F), "positives": int(F.y.sum()),
+    return {"day": day, "kind": kind, "n": n, "variant": variant, "fans": int(F.fan.nunique()), "asked": len(fans), "rows": len(F), "positives": int(F.y.sum()),
             "per_fan": round(len(F) / max(F.fan.nunique(), 1), 1), "minutes": round((time.time() - t0) / 60, 1)}
 
 
@@ -422,20 +486,21 @@ def rank_fit(job: dict) -> dict:
     vol.reload()
     t0 = time.time()
     rel, cfg = job["release"], job["config"]
-    feats = cfg.get("features") or recs.FEATURES
+    feats = (cfg.get("features") or recs.FEATURES) + cfg.get("add_features", [])
+    var = f"-{cfg['table']}" if cfg.get("table") else ""
     C, person, first, seen = release(rel)
     root = f"{VOL}/bench/{rel}/rank"
     lists, blend, cand, gain, rows_n = [], [], [], np.zeros(len(feats)), []
     fans_n, built = cfg.get("fans", RANK_FANS), cfg.get("table_fans", RANK_FANS)
 
     def train_table(d):
-        t = pd.read_parquet(f"{root}/{d}-train{'' if built == RANK_FANS else f'-n{built}'}.parquet")
+        t = pd.read_parquet(f"{root}/{d}-train{'' if built == RANK_FANS else f'-n{built}'}{var}.parquet")
         return t if fans_n >= built else t[t.fan.isin(R.first_fans(set(t.fan.unique()) - {person}, d, fans_n) | {person})]
     for day, train_days in R.grid(job["cutoffs"], cfg.get("n_cutoffs", R.N_CUTOFFS)).items():
         T = R.day_ms(day)
         cs = B.cases(C, T, B.pick(C, T, seen, RANK_FANS, person=person), first)
         tr = [train_table(d) for d in train_days]
-        va = pd.read_parquet(f"{root}/{day}-val.parquet")
+        va = pd.read_parquet(f"{root}/{day}-val{var}.parquet")
         m = R.fit(tr, feats, job["seed"], **cfg.get("params", {}))
         lists.append((cs, R.ranked(va, m.predict(va[feats]))))
         blend.append((cs, R.ranked(va, va.blend))); cand.append((cs, R.ranked(va, va.blend, k=10**9)))
@@ -484,8 +549,16 @@ def rank_experiment(s: dict, rev: str) -> dict:
     try:
         g = R.grid(s["cutoffs"])
         cfgs = [{**s.get("base", {}), **over} for over in s["arms"].values()]
-        want = sorted({(s["release"], d, "val", RANK_FANS) for d in s["cutoffs"]} | {(s["release"], d, "train", c.get("table_fans", RANK_FANS))
-                       for c in cfgs for days in R.grid(s["cutoffs"], c.get("n_cutoffs", R.N_CUTOFFS)).values() for d in days})
+        src = s.get("lists", "")
+        base = sorted({(s["release"], d, "val", RANK_FANS) for d in s["cutoffs"]} | {(s["release"], d, "train", RANK_FANS) for c in cfgs if c.get("table")
+                       for days in R.grid(s["cutoffs"], c.get("n_cutoffs", R.N_CUTOFFS)).values() for d in days})
+        want = sorted({(s["release"], d, "val", RANK_FANS, c.get("table", ""), src) for c in cfgs for d in s["cutoffs"]}
+                      | {(s["release"], d, "train", c.get("table_fans", RANK_FANS), c.get("table", ""), src)
+                         for c in cfgs for days in R.grid(s["cutoffs"], c.get("n_cutoffs", R.N_CUTOFFS)).values() for d in days})
+        listed = []
+        if src:                                               # a candidate model's lists rest on the night's own tables, so those first
+            list(rank_table.starmap(base))
+            listed = list(cg_lists.starmap([(rel, d, kind, src) for rel, d, kind, _ in base]))
         tables = list(rank_table.starmap(want))
         jobs = [{"name": s["name"], "arm": arm, "release": s["release"], "cutoffs": s["cutoffs"], "seed": seed, "commit": rev, "config": {**s.get("base", {}), **over}}
                 for arm, over in s["arms"].items() for seed in s["seeds"]]
@@ -497,10 +570,13 @@ def rank_experiment(s: dict, rev: str) -> dict:
                 v = np.array([r["metrics"][stratum][k][0] for r in mine], float)
                 spread.setdefault(arm, {})[f"{stratum} {k}"] = {"mean": round(float(v.mean()), 3), "sd": round(float(v.std(ddof=1)), 3) if len(v) > 1 else None, "seeds": len(v)}
         res = {"name": s["name"], "commit": rev, "grid": g, "tables": tables, "rows": [f["row"] for f in fits], "spread": spread,
-               "checks": {"candidates recall@any": fits[0]["candidates"], "blend": fits[0]["blend"]},
+               "checks": {"candidates recall@any": fits[0]["candidates"], "blend": fits[0]["blend"]}, "lists": listed,
+               "candidates": {j["arm"]: f["candidates"] for f, j in zip(fits, jobs)},
                "gain": fits[0]["gain"], "train_rows": {j["arm"]: f["train_rows"] for f, j in zip(fits, jobs)}, "fit_minutes": [f["minutes"] for f in fits]}
         if s.get("reference"):
             res["versus"] = rank_versus.remote(s["release"], s["cutoffs"], s["name"], list(s["arms"]), s["reference"])
+        if src:
+            res["cg_check"] = rank_cg_check.remote(s["release"], sorted({d for days in g.values() for d in days}), src)
         with open(f"{out}/summary.json", "w") as f: json.dump(res, f)
         vol.commit()
         return res
@@ -691,4 +767,4 @@ def ranker_board(spec: str):
     s = json.load(open(spec))
     out = json.loads(b"".join(vol.read_file(f"runs/{s['name']}/summary.json")))
     (Path(spec).resolve().parent / f"summary-{s['name']}.json").write_text(json.dumps(out, indent=1))
-    board(out["rows"]); print(json.dumps({k: out.get(k) for k in ("spread", "versus", "checks", "gain", "train_rows", "tables", "fit_minutes")}, indent=1))
+    board(out["rows"]); print(json.dumps({k: out.get(k) for k in ("spread", "versus", "cg_check", "candidates", "checks", "gain", "train_rows", "lists", "tables", "fit_minutes")}, indent=1))

@@ -83,6 +83,18 @@ def test_extra_candidates_get_every_feature_and_none_leaves_the_night_as_it_is()
     assert (F1.src_extra[F1.fan != 1] == 0).all()
 
 
+def test_the_candidate_models_columns_join_a_table_row_for_row():
+    F = pd.DataFrame({"fan": [7, 7, 7, 8], "album": [1, 2, 3, 1], "src_extra": [1, 0, 1, 0], "rp3": [.1, .2, .3, .4]})
+    L = pd.DataFrame({"fan": [7, 7, 7, 8, 8], "album": [1, 2, 3, 1, 9], "cg": [0.5, 0.9, 0.1, 0.3, 0.8], "cg_top": [2, 1, 0, 0, 1], "thin_top": [0, 0, 1, 0, 0]})
+    G = R.with_cg(F, L)
+    assert G[["fan", "album"]].values.tolist() == F[["fan", "album"]].values.tolist() and "src_extra" not in G   # the table's rows, no more and no fewer
+    assert G.cg_rank.tolist() == [2, 1, 3, 1] and G.src_cg.tolist() == [1, 1, 0, 0] and G.src_thin.tolist() == [0, 0, 1, 0]
+    assert {k: v.tolist() for k, v in R.extras(L, thin=False).items()} == {7: [1, 2], 8: [9]}
+    assert {k: v.tolist() for k, v in R.extras(L, thin=True).items()} == {7: [1, 2, 3], 8: [9]}
+    try: R.with_cg(F, L[L.album != 3]); raise SystemExit("a candidate with no score passed")
+    except AssertionError: pass
+
+
 def test_ranked_orders_each_fan_by_score():
     F = pd.DataFrame({"fan": [7, 7, 7, 8, 8], "album": [1, 2, 3, 4, 5]})
     r = R.ranked(F, [0.1, 0.9, 0.5, 2.0, 3.0], k=2)

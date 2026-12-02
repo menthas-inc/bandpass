@@ -1,0 +1,14 @@
+{
+  "name": "r1",
+  "release": "v14",
+  "cutoffs": ["2026-08-15", "2026-09-15", "2026-10-15"],
+  "seeds": [0, 1, 2],
+  "reference": "r0/today",
+  "lists": "r1cg/final",
+  "base": {},
+  "arms": {
+    "feat": {"table": "feat", "add_features": ["cg", "cg_rank"]},
+    "cg": {"table": "cg", "add_features": ["cg", "cg_rank", "src_cg"]},
+    "cg-thin": {"table": "cgthin", "add_features": ["cg", "cg_rank", "src_cg", "src_thin"]}
+  }
+}

@@ -39,15 +39,37 @@ def first_fans(fans, day: str, n: int) -> set:
     return set(sorted(fans, key=lambda f: hashlib.md5(f"cases:{day}:{f}".encode()).hexdigest())[:n])
 
 
-def table(C: pd.DataFrame, T: int, fans: list, first: pd.Series) -> pd.DataFrame:
+def table(C: pd.DataFrame, T: int, fans: list, first: pd.Series, extra: dict | None = None) -> pd.DataFrame:
     """The night's candidates and features for `fans` as of T, with the label. `C`: the round's purchases (bench.purchases);
-    `first`: album -> its first sale. Nothing dated T or later reaches a feature: recs.Graph and its histories cut at T."""
+    `first`: album -> its first sale. Nothing dated T or later reaches a feature: recs.Graph and its histories cut at T.
+    `extra`: {fan: album ids} from an outside source (R1: the candidate model's lists), joined to the night's candidates."""
     import recs
     assert recs.HORIZON == HORIZON
     A = pd.DataFrame({"ent_type": "a", "ent_id": first.index.to_numpy(), "first_purchase": first.to_numpy()})
-    F = recs.cases(recs.Graph(C, T), C.assign(ent=C.album), list(fans), A)   # `ent` is the scenes' item, unused without them
+    F = recs.cases(recs.Graph(C, T), C.assign(ent=C.album), list(fans), A, extra=extra)   # `ent` is the scenes' item, unused without them
     F["y"], _ = recs.labels(F, C, T)
     return F
+
+
+CG_FEATURES = ["cg", "cg_rank"]
+
+
+def extras(L: pd.DataFrame, thin: bool) -> dict:
+    """{fan: albums} the candidate model names for the ranker: its top list, and with `thin` its thin list too."""
+    keep = L[(L.cg_top > 0) | ((L.thin_top > 0) if thin else False)]
+    return {int(f): x.album.to_numpy() for f, x in keep.groupby("fan")}
+
+
+def with_cg(F: pd.DataFrame, L: pd.DataFrame) -> pd.DataFrame:
+    """A table with the candidate model on it (`run.lists`): `cg` its score for the row, `cg_rank` the row's place among
+    the fan's candidates by that score (1 is best, as the night ranks the walk), `src_cg` and `src_thin` whether the
+    model's own top list or its thin list named the album. Every row must have a score: the model scores any album
+    sold before the cutoff."""
+    out = F.drop(columns=[c for c in ("src_extra",) if c in F]).merge(L, on=["fan", "album"], how="left", validate="one_to_one")
+    assert out.cg.notna().all(), f"{int(out.cg.isna().sum())} candidates have no score from the candidate model"
+    out["cg_rank"] = out.groupby("fan").cg.rank(ascending=False).astype(np.float32)
+    out["src_cg"], out["src_thin"] = (out.cg_top > 0).astype(np.int8), (out.thin_top > 0).astype(np.int8)
+    return out.drop(columns=["cg_top", "thin_top"])
 
 
 def fit(tables: list, feats: list | None = None, seed: int = 0, **params):
