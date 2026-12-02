@@ -2,6 +2,23 @@
 
 Newest first. The entry format and the rules are in `../README.md`.
 
+## 2026-12-01 · e6e-depth8 · eight layers, a screen
+Bar: the person, looking at the finals' first twelve cards: "should we try 8?", then "Yes, now". Depth so far, at
+20 epochs (E6, E6b): 0 / 1 / 2 / 4 layers give 10.33, 11.08, 11.23, 11.48, each step smaller than the first; in
+the finals' cards so far four layers is ahead of two on all four runs they share (+0.17 on the run's own
+validation, unpaired, not the board). Eight has not been run. One arm, `l8` (`depth: 8`, everything else the
+finals' settings: 40 epochs, 16,384 random negatives, correction 0.25), seed 0 at three cutoffs
+(`e6e-depth8/spec.json`), against `e6d/l4`. Rule: **eight layers goes to three seeds if `l8` minus `l4` on
+recall@300, fans paired, has an interval above zero and its niche row is no more than 0.5 below `l4`'s (D15);
+otherwise depth stops at four.** By the screen's own band (±0.3 is a tie) the gain I expect is a tie, so the
+interval is the read, and a pass buys only a confirmation, not a change of the final. Expected: +0.1 to +0.25 on
+recall@300, most of it on new-band targets as at every step of depth so far; own-band level or slightly down;
+training fit lower than four layers', as four's is lower than two's. Not known before it runs: whether eight
+layers at 256 purchases and a batch of 1,024 fit a T4's memory (read in the first minutes), and whether the
+layers' rate that suits two layers suits eight. Three runs of about 175 minutes each (projected from 72 and 106
+minutes at two and four layers), about $9 at the finals' rate; December stands at $48.62 metered, $17.27 billed,
+of the $100 limit, with six finals runs still to finish (about $6).
+
 ## 2026-12-01 · e5e-thin-list · a list of thin albums alone, from weights already trained
 Bar: thin albums (1 to 4 buyers) are 6.7% of recall's weight, 5.5% by bands the fan does not hold, found by no
 list today (the ceiling). In one list with everything else they are found at 3.0 to 4.9% and cost the rest (E5b,

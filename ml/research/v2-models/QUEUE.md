@@ -36,7 +36,7 @@ it at any time. Each line: what, why now, rough cost. Done lines move to `LOG.md
 - **D13** The order after the direction review (the person, 2026-12-01): the list under Next. No ranker check now:
   "I want to iterate on the ranker heavily next so the results might not hold."
 - **Spent so far** (read from `modal billing summary`, 2026-11-28 00:55): $20.27 metered this month, about $18.70 of
-  it round 2's: the harness $3.20, E0 $3.90, E1 $2.47, E1b $7.56, E1c $4.01, E2a $5.25, E2a2 $6.72, E2c and the start of E6 about $18: $52.03 metered by 2026-11-30, $18.91 of it billed past the plan's $30 credit. The rest of E6 $13.94: $65.97 metered after it (2026-11-30), $32.85 billed. E6b $4.44: $70.41 metered, $37.29 billed. E2b $4.73: $75.14 metered for November, $42.02 billed. December starts at zero (its scoring ran on 2026-12-01 UTC). The ceiling, the confirmation of 16,384 and the 65,536 screen: $8.26 metered in December by 2026-12-01, $0 billed. Id hiding, the correction at 16,384, the layers' rate and the thin-pool rescoring: $20.11 metered in December after them (2026-12-01), $0 billed. Thin albums trained in the pool, the correction's two extra seeds and the rescoring from ids: $27.35 metered after them (an earlier reading the same day said $27.55), $0 billed. The plan's monthly credit is $30.
+  it round 2's: the harness $3.20, E0 $3.90, E1 $2.47, E1b $7.56, E1c $4.01, E2a $5.25, E2a2 $6.72, E2c and the start of E6 about $18: $52.03 metered by 2026-11-30, $18.91 of it billed past the plan's $30 credit. The rest of E6 $13.94: $65.97 metered after it (2026-11-30), $32.85 billed. E6b $4.44: $70.41 metered, $37.29 billed. E2b $4.73: $75.14 metered for November, $42.02 billed. December starts at zero (its scoring ran on 2026-12-01 UTC). The ceiling, the confirmation of 16,384 and the 65,536 screen: $8.26 metered in December by 2026-12-01, $0 billed. Id hiding, the correction at 16,384, the layers' rate and the thin-pool rescoring: $20.11 metered in December after them (2026-12-01), $0 billed. Thin albums trained in the pool, the correction's two extra seeds and the rescoring from ids: $27.35 metered after them (an earlier reading the same day said $27.55), $0 billed. With twelve of the finals' eighteen runs done: $48.62 metered, $17.27 billed (2026-12-01, 20:50). The plan's monthly credit is $30.
 - **D1** $100 a month on Modal was the choice, GPU allowed; every entry states its cost. The Starter plan allowed
   $42.50 at most, and the limit is set there (2026-11-27, read back from Modal's page: "$1.21 / $42.50"). The page
   also says: "Next payment at $10 in charges, your limit auto-raises after." $30 of it is the plan's monthly credit.
@@ -88,6 +88,8 @@ sets `"correction": 0.25`.
 3. **The final's candidates** (the person, 2026-12-01: "Yes, both"): four layers against two, at three seeds and
    40 epochs. **Running: `e6d-final/`** (18 runs, about $26). Beside it: a list of thin albums alone, from the
    reference's weights (`e5e`).
+   **Running beside it: `e6e-depth8/`** (the person, 2026-12-01: "should we try 8?", "Yes, now"): eight layers, one
+   seed, 40 epochs, against `e6d/l4`; three runs, about $9.
 4. Phase 1's jobs diagram is written (`01-production.md`, "Jobs", 2026-12-01: 17 scheduled things, clocks read from the
    code); one traced example per surface is still to write. The listen log is counted (D8); the
    depth sample runs (D4a); read its first week (calls a fan, how many are whole) before using it.
