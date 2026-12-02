@@ -112,6 +112,22 @@ def test_labels_take_a_window_and_grades_and_a_longer_window_trains_further_back
     assert g60["2026-10-15"] == g30["2026-10-15"][:4] and all(R.day_ms(d) + (60 + R.SLACK) * D <= R.day_ms("2026-10-15") for d in g60["2026-10-15"])
 
 
+def test_a_fans_taste_is_read_from_before_T_and_set_against_each_row():
+    rows = [(1, 10, 100, 7.0, -40), (2, 10, 100, 7.0, -100), (1, 11, 101, 7.0, -10), (1, 12, 102, np.nan, -200), (1, 13, 103, 8.0, 5)]
+    rows += [(f, 10, 100, 7.0, -50) for f in range(3, 60)]                                # album 10 has 59 buyers before T; 11 and 12 one each
+    C = pd.DataFrame([{"fan_id": f, "album": a, "band_id": float(b), "label_id": l, "t": T + d * D} for f, a, b, l, d in rows])
+    first = C.groupby("album").t.min()
+    fan = R.fan_features(C, T, [1, 2], first)
+    one = fan.loc[1]
+    assert np.isclose(one.fan_pop, (np.log1p(59) + 2 * np.log1p(1)) / 3) and np.isclose(one.fan_niche, 2 / 3)   # three albums before T; the one after T is not seen
+    assert np.isclose(one.fan_age, 0.0) and np.isclose(fan.loc[2].fan_age, 0.0) and np.isclose(one.fan_label, 0.5)   # he bought 11 and 12 the day they first sold; two of his three have a label, the same one
+    assert np.isclose(one.fan_rate, np.log1p(2))                                          # two purchases in the last 90 days
+    pd.testing.assert_frame_equal(fan, R.fan_features(C[C.t < T], T, [1, 2], first))       # nothing from T on is read
+    F = pd.DataFrame({"fan": [1, 2], "album": [99, 99], "pop": np.float32([np.log1p(59), 0.0]), "age_days": np.float32([30, 30])})
+    G = R.with_fan(F, fan)
+    assert np.isclose(G.pop_gap[0], np.log1p(59) - one.fan_pop) and np.isclose(G.age_gap[0], 30.0) and set(R.FAN_FEATURES) <= set(G.columns)
+
+
 def test_ranked_orders_each_fan_by_score():
     F = pd.DataFrame({"fan": [7, 7, 7, 8, 8], "album": [1, 2, 3, 4, 5]})
     r = R.ranked(F, [0.1, 0.9, 0.5, 2.0, 3.0], k=2)

@@ -102,6 +102,35 @@ def graded(F: pd.DataFrame, grade: list) -> np.ndarray:
     return (F.y.to_numpy() * (1 + up)).astype(np.int8)
 
 
+FAN_FEATURES = ["fan_pop", "fan_niche", "fan_age", "fan_label", "fan_rate", "pop_gap", "age_gap"]
+
+
+def fan_features(C: pd.DataFrame, T: int, fans, first: pd.Series) -> pd.DataFrame:
+    """A fan's taste as of T, from purchases before T only (R4), indexed by fan: `fan_pop` the mean log buyers of the
+    albums they hold, `fan_niche` the share of them with under NICHE_BUYERS buyers, `fan_age` the median days between an
+    album's first sale and their buying it, `fan_label` how much they return to the same labels (1 - labels / purchases
+    with a label), `fan_rate` log1p of their purchases in the last 90 days."""
+    E = C[C.t < T]
+    pop = E.album.value_counts()
+    h = E[E.fan_id.isin(set(fans))]
+    h = h.assign(pop=h.album.map(pop).to_numpy(), age=((h.t - h.album.map(first)) / DAY).to_numpy())
+    g = h.groupby("fan_id")
+    lab = h.dropna(subset=["label_id"]).groupby("fan_id").label_id
+    out = pd.DataFrame({"fan_pop": np.log1p(h["pop"]).groupby(h.fan_id).mean(), "fan_niche": (h["pop"] < NICHE_BUYERS).groupby(h.fan_id).mean(),
+                        "fan_age": g.age.median(), "fan_label": (1 - lab.nunique() / lab.size()),
+                        "fan_rate": np.log1p((h.t >= T - 90 * DAY).groupby(h.fan_id).sum())})
+    return out.astype(np.float32)
+
+
+def with_fan(F: pd.DataFrame, fan: pd.DataFrame) -> pd.DataFrame:
+    """A table with the fan's taste on every row, and the row set against it: `pop_gap` the album's log buyers minus the
+    fan's usual, `age_gap` its age in days minus the age at which the fan usually buys."""
+    out = F.join(fan, on="fan")
+    out["pop_gap"] = (out["pop"] - out.fan_pop).astype(np.float32)
+    out["age_gap"] = (out.age_days - out.fan_age).astype(np.float32)
+    return out
+
+
 def fit(tables: list, feats: list | None = None, seed: int = 0, grade: list | None = None, gain: float = 2.0, **params):
     """The night's ranker on training tables: one group a (cutoff, fan). `params` override PARAMS. `grade`: the kinds of
     purchase that count `gain` times a plain one in LambdaRank's gain (`graded`); none, and the label is the night's."""

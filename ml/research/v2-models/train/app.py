@@ -505,7 +505,8 @@ def rank_fit(job: dict) -> dict:
     BLEND's order of them (R0's two checks). The lists are kept under runs/<name>/ for paired comparisons later.
     A config may say `n_cutoffs` (training cutoffs a fit, 5), and `fans` a cutoff out of a table built for `table_fans` (R2);
     `label_days` (the label's window, 30) and `lag_days` (how far back training must sit, the label's window unless
-    said); `grade` and `gain` (purchases that count more: rank.graded) (R3)."""
+    said); `grade` and `gain` (purchases that count more: rank.graded) (R3); `fan` (the fan's taste as features:
+    rank.fan_features) and `drop_features` (R4)."""
     paths()
     import pickle, time
     import numpy as np, pandas as pd
@@ -513,7 +514,9 @@ def rank_fit(job: dict) -> dict:
     vol.reload()
     t0 = time.time()
     rel, cfg = job["release"], job["config"]
-    feats = (cfg.get("features") or recs.FEATURES) + cfg.get("add_features", [])
+    feats = (cfg.get("features") or recs.FEATURES) + cfg.get("add_features", []) + (R.FAN_FEATURES if cfg.get("fan") else [])
+    feats = [f for f in feats if f not in cfg.get("drop_features", [])]
+    taste = (lambda t, T: R.with_fan(t, R.fan_features(C, T, t.fan.unique(), first))) if cfg.get("fan") else (lambda t, T: t)
     var = f"-{cfg['table']}" if cfg.get("table") else ""
     C, person, first, seen = release(rel)
     root = f"{VOL}/bench/{rel}/rank"
@@ -524,12 +527,13 @@ def rank_fit(job: dict) -> dict:
         t = pd.read_parquet(f"{root}/{d}-train{'' if built == RANK_FANS else f'-n{built}'}{var}.parquet")
         if days != R.HORIZON:
             t["y"] = R.label(t, C, R.day_ms(d), days)
+        t = taste(t, R.day_ms(d))
         return t if fans_n >= built else t[t.fan.isin(R.first_fans(set(t.fan.unique()) - {person}, d, fans_n) | {person})]
     for day, train_days in R.grid(job["cutoffs"], cfg.get("n_cutoffs", R.N_CUTOFFS), lag_of(cfg)).items():
         T = R.day_ms(day)
         cs = B.cases(C, T, B.pick(C, T, seen, RANK_FANS, person=person), first)
         tr = [train_table(d) for d in train_days]
-        va = pd.read_parquet(f"{root}/{day}-val{var}.parquet")
+        va = taste(pd.read_parquet(f"{root}/{day}-val{var}.parquet"), T)
         m = R.fit(tr, feats, job["seed"], grade=cfg.get("grade"), gain=cfg.get("gain", 2.0), **cfg.get("params", {}))
         lists.append((cs, R.ranked(va, m.predict(va[feats]))))
         blend.append((cs, R.ranked(va, va.blend))); cand.append((cs, R.ranked(va, va.blend, k=10**9)))
