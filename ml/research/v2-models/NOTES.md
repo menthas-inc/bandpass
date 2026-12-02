@@ -473,6 +473,15 @@ Recall@300 forward by epoch, seed 0, mean of three cutoffs:
   features. Whether that holds with new candidates and features is one fit away.
 - **A new source crowds the quietest rows.** With the model's 300 in, albums with one to four buyers lose 0.7 at
   300; a list of their own gives it back. Any later source should be read on that row.
+- **The label is a dial, the first 100 a budget.** Counting one kind of purchase twice moves places to it and takes
+  them from somewhere: little-bought albums take from popular ones, new bands take three places from the fan's own
+  bands for each one gained. The total does not move until the dose is large.
+- **The trees use a feature and gain nothing from it.** The fan's taste took a fifth of the gain and moved no
+  row: it replaced what age, popularity and history length already told. Gain share is not usefulness; only an
+  ablation says what a feature is worth (the walk's score 0.9, popularity 0.5, the model's score 0.4, EASE 0.15).
+- **Too much capacity shows on a tuning split and washes out on the benchmark.** The grid falls with every step
+  toward more leaves or trees; the smallest, slowest corner is best by 1.8% and worth +0.09. Four times the data,
+  with the settings left alone, is worth +0.32.
 - **There is no best checkpoint, only a lucky one.** Chosen on half the fans, it is 0.16 worse than the last step
   on the other half. The average of the second half's weights is 0.15 better than the last step every time.
 

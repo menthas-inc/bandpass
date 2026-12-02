@@ -21,6 +21,36 @@ the guard holds (albums with 5 to 49 buyers at 300 no more than 0.5 below 16.31)
 more trees at a lower rate. A tie means the night's settings stay. About 35 tuning fits of three cutoffs each and
 three final ones, CPU, about $6; December stands at $87.92 metered, and the limit has to be at $150 (D21) for the
 rest of the month's work.
+Ran: 2149989 · `uvx modal run --detach A::tune --spec r5-settings/spec.json`, then `A::tune_board` · CPU, 35 tuning
+jobs of three fits (4 to 33 minutes each) and three final ones, 80 minutes end to end; about $8 by the meter with
+R2b's last fits beside it.
+Result (`r5-settings/summary-r5.json`). The yardstick (bought candidates in the first 100, on the newest training
+cutoff's fans, mean of three cutoffs): the reference's settings 0.7540, seed sd 0.0003. The grid:
+| Leaves | Rate 0.1 (100 / 200 / 400 trees) | Rate 0.05 (200 / 400 / 800) | Rate 0.02 (400 / 800 / 1,600) |
+| --- | --- | --- | --- |
+| 15 | 0.759 / 0.756 / 0.750 | 0.762 / 0.765 / 0.761 | 0.762 / 0.764 / 0.765 |
+| 31 | 0.759 / 0.757 / 0.739 | 0.761 / 0.757 / 0.749 | **0.767** / 0.765 / 0.760 |
+| 63 | 0.752 / 0.744 / 0.720 | 0.761 / 0.753 (the night's) / 0.738 | 0.765 / 0.765 / 0.754 |
+| 127 | 0.739 / 0.715 / 0.679 | 0.750 / 0.737 / 0.712 | 0.764 / 0.756 / 0.735 |
+| 255 | 0.717 / 0.691 / 0.654 | 0.741 / 0.714 / 0.688 | 0.754 / 0.739 / 0.721 |
+
+The grid's best: 31 leaves, rate 0.02, 400 trees (0.7665). Of 17 single changes around it none was ahead at all
+three cutoffs (the nearest: an L2 penalty of 50, 0.768, ahead at two); LambdaRank's normalisation off 0.754; the
+cross-entropy ranking loss 0.705. So the chosen settings are the grid's best. On the benchmark, three seeds against
+`r3/niche2`'s three, fans paired: recall@100 **+0.09 [-0.02, +0.19]**, recall@300 -0.04 [-0.14, +0.06]; own-band at
+100 +0.53 [+0.29, +0.77]; albums with 5 to 49 buyers at 300 -0.06.
+Reading: **a tie on the benchmark: the night's settings stay.** As expected in size (+0.05 to +0.3, and the interval
+reaches zero). What the grid shows is clearer than the verdict: at 3,000 fans a cutoff the night's ranker has more
+capacity than its data wants. Every step toward more leaves or more trees at a given rate loses, the night's own
+cell (63 leaves, 0.05, 400) sits 0.014 under the best, and the best is the smallest, slowest corner. The
+difference is 1.8% of the yardstick and it did not carry to the benchmark as more than +0.09. Read with R2b: four
+times the data is worth +0.32 with the night's settings; the cure for too much capacity is the data, not fewer
+leaves. Not known: the best settings at 12,000 fans, where a larger model may be right; that grid is about four
+times this one's cost.
+Next: the ranker's configuration after R1 to R5 is `r2b/f12000` (the model's top 300 and thin 300 as sources, its
+score and rank as features, little-bought albums counted twice, 12,000 training fans a cutoff, the night's
+settings): recall@100 12.26, recall@300 17.53 on one seed. Two more seeds confirm it; then its closing review.
+Findings: N20 (new).
 
 ## 2026-12-02 · r2b-training-size · 12,000 training fans a cutoff, on the candidates and label the ranker has now
 Bar: fourth in the person's order (D21), and what R2's own bar asked for: its result on today's candidates
