@@ -44,6 +44,12 @@ the top of the queue unless the person says otherwise.
 
 **An idea that arrives mid-experiment** goes to the queue, not into the run. One variable changes per entry.
 
+**A tuning pass** names its search method in its bar and why (the person, 2026-12-02: "we should use more efficient HP
+tuning methods when it's feasible, like bayesian or grid"): Bayesian optimisation in parallel batches when a trial is
+expensive and the settings interact, a grid when the space is small or the shape of the surface is the point; not
+one change at a time. It tunes on fans that are not the benchmark's, logs every trial, and scores its choice on the
+benchmark once.
+
 **A session ends** with the log entry written even if the run failed, the queue re-ordered, and anything only the
 person can decide added under "Waiting on the person" with a recommendation.
 
