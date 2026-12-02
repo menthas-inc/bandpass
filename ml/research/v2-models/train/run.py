@@ -239,7 +239,8 @@ def lists(cfg: dict, cat: D.Catalog, fans: D.Fans, weights: str, want: dict | No
     import pandas as pd
     cfg = {**DEFAULTS, **cfg, "pool": "all"}                  # every album sold before the cutoff can be scored; the two lists are cut from it
     model = CG(cfg, cat, {"overfit": True})
-    model.load_state_dict(torch.load(weights, map_location="cpu", weights_only=False)["state_dict"])
+    ck = torch.load(weights, map_location="cpu", weights_only=False)
+    model.load_state_dict(ck.get("state_dict", ck))           # a checkpoint, or a run's averaged weights (ckpt/avg.pt: the parameters alone)
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     model.to(dev).eval()
     has_id = torch.as_tensor(cat.id_of[model.ids.cpu().numpy()] > 0, device=dev)

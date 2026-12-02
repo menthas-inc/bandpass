@@ -399,15 +399,18 @@ def cg_lists(rel: str, day: str, kind: str, src: str, seed: int = 0, of: str = "
     if os.path.exists(to) or (of and os.path.exists(f"{VOL}/bench/{rel}/rank/{day}-{kind}-{of}.parquet")):   # scored already, or the table it is for is whole
         return {"day": day, "kind": kind, "of": of, "kept": True}
     t0 = time.time()
-    d = f"{VOL}/runs/{src.split('/')[0]}/{src.split('/')[1]}-T{day}-s{seed}"
+    run, _, which = src.partition("@")                        # "experiment/arm", or "experiment/arm@avg" for its averaged weights
+    d = f"{VOL}/runs/{run.split('/')[0]}/{run.split('/')[1]}-T{day}-s{seed}"
     card = json.load(open(f"{d}/card.json"))
-    assert card.get("last_saved"), f"{src} at {day} did not keep its last step"
+    assert card.get("last_saved"), f"{run} at {day} did not keep its last step"
+    weights = f"{d}/ckpt/avg.pt" if which == "avg" else f"{d}/ckpt/last.ckpt"
+    assert which in ("", "avg") and os.path.exists(weights), weights
     with open(f"{VOL}/bench/{rel}/{day}.pkl", "rb") as f:
         cat = pickle.load(f)["cat"]
     base = pd.read_parquet(f"{VOL}/bench/{rel}/rank/{day}-{kind}{f'-{of}-raw' if of else ''}.parquet", columns=["fan", "album"])
     want = {int(f): x.album.to_numpy() for f, x in base.groupby("fan")}
     C = release(rel)[0]
-    out = R.lists(card["config"], cat, D.Fans(C, cat, fans=list(want)), f"{d}/ckpt/last.ckpt", want)
+    out = R.lists(card["config"], cat, D.Fans(C, cat, fans=list(want)), weights, want)
     os.makedirs(os.path.dirname(to), exist_ok=True)
     out.to_parquet(to + ".part"); os.replace(to + ".part", to); vol.commit()
     return {"day": day, "kind": kind, "of": of, "fans": int(out.fan.nunique()), "rows": len(out), "top": int((out.cg_top > 0).sum()), "thin": int((out.thin_top > 0).sum()),
@@ -429,7 +432,8 @@ def rank_cg_check(rel: str, days: list, lists: str, seed: int = 0) -> dict:
         L = L[L.cg_top > 0].sort_values(["fan", "cg_top"])
         ranked = {int(f): x.album.to_numpy() for f, x in L.groupby("fan", sort=False) if f != person}
         m = B.row("train fans", [(B.cases(C, R.day_ms(day), list(ranked), first), ranked)])["metrics"]
-        card = json.load(open(f"{VOL}/runs/{lists.split('/')[0]}/{lists.split('/')[1]}-T{day}-s{seed}/card.json"))
+        run = lists.partition("@")[0]
+        card = json.load(open(f"{VOL}/runs/{run.split('/')[0]}/{run.split('/')[1]}-T{day}-s{seed}/card.json"))
         out[day] = {"train_fans": {k: m[k]["recall@300"] for k in ("all", "new_band", "own_band")}, "val_fans": card["row"]["recall@300"],
                     "val_last_step": card["last"].get("val/recall300"), "pick": card.get("pick"), "avg": (card.get("avg") or {}).get("row", {}).get("all")}
     return out
@@ -467,17 +471,19 @@ def rank_table(rel: str, day: str, kind: str, n: int = RANK_FANS, variant: str =
         C, person, first, seen = release(rel)
         fans = B.pick(C, T, seen, RANK_FANS, person=person) if kind == "val" else sorted(set(recs.sample_fans(C, T, person, ("train",), n, day, seen)) | {person})
         return R.table(C, T, fans, first, extra=extra)
-    if variant == "feat":
+    what, _, tag = variant.partition("@")                     # "cgthin@avg": the same table from another source's lists, under its own name
+    thin = f"cgthin@{tag}" if tag else "cgthin"
+    if what == "feat":
         F = R.with_cg(pd.read_parquet(f"{stem}.parquet"), pd.read_parquet(lists_path(rel, lists, day, kind)))
-    elif variant == "cgonly":
-        F = R.drop_thin_only(pd.read_parquet(f"{stem}-cgthin.parquet"))
-    elif variant == "cgthin":
-        raw = f"{stem}-cgthin-raw.parquet"
+    elif what == "cgonly":
+        F = R.drop_thin_only(pd.read_parquet(f"{stem}-{thin}.parquet"))
+    elif what == "cgthin":
+        raw = f"{stem}-{thin}-raw.parquet"
         if not os.path.exists(raw):
             F = build(R.extras(pd.read_parquet(lists_path(rel, lists, day, kind)), thin=True))
             F.to_parquet(raw + ".part"); os.replace(raw + ".part", raw); vol.commit()
             return {"day": day, "kind": kind, "n": n, "variant": variant, "stage": "raw", "rows": len(F), "minutes": round((time.time() - t0) / 60, 1)}
-        F = R.with_cg(pd.read_parquet(raw), pd.read_parquet(lists_path(rel, lists, day, f"{kind}-cgthin")))
+        F = R.with_cg(pd.read_parquet(raw), pd.read_parquet(lists_path(rel, lists, day, f"{kind}-{thin}")))
     else:
         assert not variant, variant
         F = build()
@@ -576,10 +582,10 @@ def rank_experiment(s: dict, rev: str) -> dict:
         if src:                                               # a candidate model's lists rest on the night's own tables, so those first
             list(rank_table.starmap(base))
             listed = list(cg_lists.starmap([(rel, d, kind, src) for rel, d, kind, _ in base]))
-            thin = [(rel, d, kind, n, "cgthin", src) for rel, d, kind, n in base]
-            if any(c.get("table") in ("cgthin", "cgonly") for c in cfgs):
+            for tv in sorted({"cgthin" + c["table"][len(c["table"].partition("@")[0]):] for c in cfgs if c.get("table", "").partition("@")[0] in ("cgthin", "cgonly")}):
+                thin = [(rel, d, kind, n, tv, src) for rel, d, kind, n in base]
                 list(rank_table.starmap(thin))                # the rebuilt tables, raw; then the model's score for their own rows; then joined
-                listed += list(cg_lists.starmap([(rel, d, kind, src, 0, "cgthin") for rel, d, kind, _ in base]))
+                listed += list(cg_lists.starmap([(rel, d, kind, src, 0, tv) for rel, d, kind, _ in base]))
                 list(rank_table.starmap(thin))
         tables = list(rank_table.starmap(want))
         jobs = [{"name": s["name"], "arm": arm, "release": s["release"], "cutoffs": s["cutoffs"], "seed": seed, "commit": rev, "config": {**s.get("base", {}), **over}}

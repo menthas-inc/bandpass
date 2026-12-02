@@ -239,6 +239,9 @@ def test_avg_tail_averages_the_tail_checks_weights_and_lists_from_them():
         assert not torch.equal(first[k], last[k]) and torch.allclose(avg[k], (first[k] + last[k]) / 2, atol=1e-6)   # the mean of the two checks' weights
         assert card["avg"]["checks"] == 2 and "recall@300" in card["avg"]["row"]["all"] and "buyers_5_49" in card["avg"]["row"]
         assert any(lists(d)[f].tolist() != lists(d, "ranked_avg.pkl")[f].tolist() for f in lists(d))    # a different list from the last step's
+        L = R.lists(card["config"], cat, val["fans"], os.path.join(d, "ckpt", "avg.pt"), k=5)     # the averaged weights as a source for the ranker
+        for f, x in L[L.cg_top > 0].sort_values("cg_top").groupby("fan"):
+            assert x.album.tolist() == lists(d, "ranked_avg.pkl")[f][:5].tolist(), f       # the same list the run drew from them
         one = R.fit({**cfg, "avg_tail": 0.01}, cat, train, val, e, accelerator="cpu")   # the tail is the last check alone
         assert one["avg"]["checks"] == 1 and all(lists(e)[f].tolist() == lists(e, "ranked_avg.pkl")[f].tolist() for f in lists(e))
         assert "avg" not in R.fit(cfg, cat, train, val, tempfile.mkdtemp(), accelerator="cpu")           # off unless asked
