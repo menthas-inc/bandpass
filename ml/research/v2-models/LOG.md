@@ -2,6 +2,24 @@
 
 Newest first. The entry format and the rules are in `../README.md`.
 
+## 2026-12-02 · r7-confirm · the ranker that would ship against today's, on the held-back half, read once
+Bar: the ship gate for the new night (spec 025; D25, the person: "Held-back half only"). Every choice since R1 (the
+sources, the label, the training size, the input's shape, the settings) was made on one half of the benchmark's
+validation fans. The other half (`bench.half`: "confirm") has been read by nothing: its tables were built ahead
+(`r7-confirm/spec-prepare.json`, no score computed). One read, three benchmark cutoffs, three seeds an arm, fans
+paired: `today` (the night's ranker as it runs, R0's configuration) and `final` (what R5b's rule ships: the walk
+300, EASE 300, the model's 600, its thin 300, the new releases; the model's score and rank as features;
+little-bought albums counted twice; 12,000 training fans a cutoff; R5b's settings or the night's, by its rule).
+Rule: **`final` goes to the person as ready for the night if recall@100 over `today` has an interval above zero on
+this half and the guard holds here too (albums with 5 to 49 buyers at 300 no more than 0.5 below `today`'s, D20).
+If the interval reaches zero or the guard fails, nothing ships on this evidence, and the half is spent either way:
+it is not read again for a second try.** Read beside it, with no rule: the gain here against the same two arms on
+the first half (a gain much smaller here says the choices fitted that half, and by how much), recall@300, the
+strata. Expected: +1.6 to +2.0 at 100 (the first half's level difference is about +1.9, less a little for some ten
+choices made on it, each small and most of them several intervals wide), the niche row up by 3 or more. Not this
+entry: the test window (later, on what is live, D25); the independent read of the entry and the code follows this
+run, before the person decides. CPU: six fits; about $3.
+
 ## 2026-12-02 · s3-stale-source · a week-old candidate model as the ranker's source
 Bar: the serving plan's one thing to measure before the new night ships (`docs/tech/recs-serving-plan.md`). The
 ranker is trained on lists from a candidate model trained exactly as of each cutoff; in the night the model is
