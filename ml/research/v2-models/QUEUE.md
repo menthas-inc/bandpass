@@ -12,6 +12,13 @@ it at any time. Each line: what, why now, rough cost. Done lines move to `LOG.md
 
 ## Decided (2026-11-27)
 
+- **D18** The ranker keeps its shape, and the person's own behaviour enters as inputs and rules, not as something the
+  ranker learns (the person, 2026-12-01, asking "do you think this is still a good model architecture?" and "is
+  there a way to inject my actual behavior in the ranker and make it personalized per user essentially?", then
+  "agree with your takes. note these"). Candidates, then LightGBM LambdaRank: at 11 million rows of hand-made
+  features a neural ranker has nothing to pay with, and the candidate model is the learned part, as features. One
+  listener's 1,500 plays (106 to the end) teach a shared ranker nothing: a feature blank for every other fan gets
+  no weight. The order is under "The ranker".
 - **D17** Like this from the candidate model, after the ranker and the candidate model are both final (the person,
   2026-12-01: "I think we should try both suggestions and see which performs better. for that we also need a thumbs
   up/down feedback botton in the app/web players", then "Not now, just write the plan down, we'll do it after the
@@ -104,6 +111,43 @@ sets `"correction": 0.25`.
    depth sample runs (D4a); read its first week (calls a fan, how many are whole) before using it.
 5. **Not built in the harness yet:** 300 / K lists per fan vector (E7), the cost of a run in dollars on its card.
 
+## The ranker (next, after the candidate model's final; D18)
+
+Today's ranker (`ml/local/recs.py`): walk 300 + EASE 300 + new releases, LightGBM LambdaRank on 21 hand-made
+features, label a purchase in the next 30 days, five cutoffs of 3,000 fans (11 M rows), settings never tuned, gate
+recall@100 against BLEND. Last evaluation read (the Mac's, 2026-11-01, cutoff 2026-09-15): 11.38 against BLEND
+4.86; top features by gain: the album's age 16%, BLEND 15%, the decayed walk 10%. The order, mine, the person's to
+change; every step gets its bar in `LOG.md` before it runs.
+
+- **R0. The ranker's benchmark and today's row.** `recs.py`'s own `cases` and `labels` run on Modal at the
+  benchmark's three cutoffs for the same validation fans, and at each one's training cutoffs for training fans;
+  the tables (candidates with features and labels) are kept on the Volume, so every later experiment is a fit of
+  minutes on a CPU. Then today's ranker as a row: recall@100 and @300, the niche row, new-band and own-band rows,
+  and its seed noise (three fits). This is the bar everything else is read against, and the leaderboard's missing
+  row. No decision needed to start.
+- **R1. The candidate model and the thin list into it** (the plan's E9): as a fourth and fifth source and as
+  features (score, rank, listed-by flags). Needs the final trained as of every cutoff the ranker trains or is
+  scored at (about eight models), with lists for training fans too. First check: the candidate model's recall on
+  training-bucket fans against validation fans at one cutoff, since the ranker learns from the first and is judged
+  on the second. Decisions before it: 20 or 40 epochs for those models; whether the ranker gets a niche guard as
+  the candidate model has (D15).
+- **R2. How much training data.** More fans a cutoff than 3,000, more cutoffs: a learning curve on the tables R0
+  keeps. Before labels and features, because it says how much those can be trusted to show.
+- **R3. Labels.** The horizon (30 days against longer); new-band and little-bought purchases weighted up, which is
+  the person's stance on niche as a training signal; what to do with purchases the candidates never held.
+- **R4. Features.** The fan's own taste as features (appetite for little-bought albums, typical album age, label
+  loyalty, buying rhythm: today there are three such), learned from the whole crawl; features from the candidate
+  model's vectors; an ablation of the 21 (BLEND and the popularity windows first).
+- **R5. Settings, once, at the chosen inputs.** Trees, leaves, rate, the truncation level, LambdaRank against a
+  plain classification loss.
+- **R6. The personal layer, for the listed fans only, judged by interleaving and the person's read** (no offline
+  interval exists for one listener): (a) hearts, wishlist adds and full listens into the fan's context as weak
+  purchases, for the candidate model and the walk, no retraining; (b) early skips as a rule that demotes or drops,
+  as Not for me hides; (c) later, a few coarse dials from plays with heavy shrinkage (scene weights, appetite for
+  new bands, for popularity, for recent releases), where thumbs (D17) would feed in.
+- **Then, each once:** the second half of the validation fans, the test window (D7), and into the night at the
+  person's word.
+
 ## After the ranker and the candidate model are final
 
 **Like this ("more like X") from the candidate model (D17).** X is an album; a track bought on its own is an album
@@ -135,8 +179,6 @@ separate them.
 
 ## Parked (ideas, not yet ordered)
 
-- **The ranker check** (the model as a fourth source and as features in a copy of the night's training). Not now
-  (D13): the ranker itself is to be reworked next, so a result on today's ranker might not hold.
 - **The bars still missing from the leaderboard:** the nightly ranker's own row, EASE on more than 20,000 albums, a
   tuned iALS; the baselines' learning curves at nested sizes. Not in the person's order of 2026-12-01.
 - The count of random negatives apart from their share: needs a different batch size.
