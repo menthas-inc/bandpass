@@ -12,6 +12,8 @@ it at any time. Each line: what, why now, rough cost. Done lines move to `LOG.md
 
 ## Decided (2026-11-27)
 
+- **D19** The candidate model's first iteration is closed, at 40 epochs (the person, 2026-12-01: "40 epochs for
+  now", "we're done with the first iteration of this model"). The closing review is `04-candidate-model.md`.
 - **D18** The ranker keeps its shape, and the person's own behaviour enters as inputs and rules, not as something the
   ranker learns (the person, 2026-12-01, asking "do you think this is still a good model architecture?" and "is
   there a way to inject my actual behavior in the ranker and make it personalized per user essentially?", then
@@ -78,8 +80,9 @@ The person's order, 2026-12-01 (D13).
 
 **The final: `e6d/l2`** (the person, 2026-12-01: "Two layers"): two layers, 16,384 random negatives, correction 0.25,
 40 epochs; three seeds: recall@300 11.82 (sd 0.12), adds@300 +3.10, the niche row 8.65, 50+ buyers 21.23, 74 minutes
-a run (W17). Four layers tie it (+0.06 [-0.17, +0.29]) at 45% more minutes; eight was stopped unscored. Open, the
-person's: whether the night trains 20 or 40 epochs (39 against 74 minutes for +0.22 and +1.05 on the niche row).
+a run (W17). Four layers tie it (+0.06 [-0.17, +0.29]) at 45% more minutes; eight was stopped unscored. 40 epochs
+(D19). Closed: `04-candidate-model.md`. Its levels are at each run's best checkpoint, picked on the scored fans; at
+the last step, which is what the night can serve, the final is about 11.63 (the cards).
 
 **Reference for screens (20 epochs, D10): `e2a3/corr25`** (two layers, 16,384 random negatives, correction 0.25, 20 epochs; three seeds: recall@300
 11.60, adds@300 +2.84, seed sd 0.10 and 0.09; the niche row, 5 to 49 buyers, 7.60; 50+ buyers 21.20). Confirmed
@@ -127,10 +130,12 @@ change; every step gets its bar in `LOG.md` before it runs.
   row. No decision needed to start.
 - **R1. The candidate model and the thin list into it** (the plan's E9): as a fourth and fifth source and as
   features (score, rank, listed-by flags). Needs the final trained as of every cutoff the ranker trains or is
-  scored at (about eight models), with lists for training fans too. First check: the candidate model's recall on
+  scored at (ten models on R0's grid), with lists for training fans too. **Before it: the harness draws a run's
+  list from its last step, not its best checkpoint (the close, 2026-12-01), and the final and the reference are
+  rescored there once.** First check: the candidate model's recall on
   training-bucket fans against validation fans at one cutoff, since the ranker learns from the first and is judged
-  on the second. Decisions before it: 20 or 40 epochs for those models; whether the ranker gets a niche guard as
-  the candidate model has (D15).
+  on the second. 40 epochs for those models (D19). A decision before it: whether the ranker gets a niche
+  guard as the candidate model has (D15).
 - **R2. How much training data.** More fans a cutoff than 3,000, more cutoffs: a learning curve on the tables R0
   keeps. Before labels and features, because it says how much those can be trusted to show.
 - **R3. Labels.** The horizon (30 days against longer); new-band and little-bought purchases weighted up, which is

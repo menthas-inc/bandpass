@@ -2,6 +2,21 @@
 
 Newest first. The entry format and the rules are in `../README.md`.
 
+## 2026-12-01 · close · the candidate model's first iteration closed, and what its closing review found
+The person: "40 epochs for now. commit that work then, write and finalize the reviews. we're done with the first
+iteration of this model." Written: `04-candidate-model.md` (the final, what each choice rests on, what did not work,
+what the three reviews asked and got, what is not known, the cost); `02-design-review.md` and
+`03-topology-review.md` closed with a pointer to it.
+Found while writing it (exploratory: a reading of finished runs' cards, no bar): **a run's list is drawn from its
+best checkpoint, chosen by validation recall on the fans the list is scored on** (`run.py`: `ModelCheckpoint` on
+`val/recall300`, then `best_model_path`). From the cards, nine runs each: the final 11.82 at its best checkpoint,
+11.63 at its last step; the reference 11.60 and 11.50. Arms of one length carry the same optimism; 40 epochs
+against 20 does not (160 checks to choose from against 80): W17's +0.22 is about +0.13 at the last step. The
+niche row (+1.05) is not on the cards and has not been rescored.
+Next: before the ranker's R1 trains candidate models, the harness draws the list from the last step (the only one
+the night can serve), and the final and the reference are rescored there once: seconds a run.
+Findings: W17's caveat.
+
 ## 2026-12-01 · r0-ranker-today · the ranker's benchmark, and today's ranker as a row
 Bar: the first step of the ranker's order (QUEUE, "The ranker"; the person, 2026-12-01: "Yes, start R0"). Not a
 hypothesis: the ruler and the row everything after is read against, which the leaderboard has lacked since the plan

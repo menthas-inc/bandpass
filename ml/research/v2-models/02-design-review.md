@@ -1,5 +1,8 @@
 # Design review of the candidate model (2026-11-27)
 
+> Closed 2026-12-01. What each point led to is in `04-candidate-model.md`, "What the reviews asked, and what
+> happened". The text below is as written on the day.
+
 The plan in `PLAN.md` phase 3, read against published work and by an independent reviewer who had not seen its
 reasoning. What each source says, and what it changed. Sources were read as search summaries, not in full, unless
 said; a claim marked (memory) was not confirmed today.

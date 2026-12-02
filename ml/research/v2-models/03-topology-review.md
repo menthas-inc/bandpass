@@ -1,5 +1,8 @@
 # Topology review: where could the network itself be the bottleneck (2026-11-28)
 
+> Closed 2026-12-01. What each point led to is in `04-candidate-model.md`, "What the reviews asked, and what
+> happened". The text below is as written on the day.
+
 Every run so far is one network: an album is the sum of four table rows, a fan is the average of their albums'
 vectors, the score is a cosine (`NOTES.md`; no layer, no activation). The person's question: is that simplicity what
 limits learning, and which few changes are worth testing, given that the space of possible networks is unbounded.

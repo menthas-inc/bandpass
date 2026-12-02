@@ -446,6 +446,9 @@ Recall@300 forward by epoch, seed 0, mean of three cutoffs:
 - **A card is not the board.** The card's `last` is the last step; the board scores the best checkpoint. A peek at
   cards read four layers +0.13 ahead; the board said +0.06 [-0.17, +0.29]. Read `best` on a card, or run the
   board on what is finished.
+- **The best checkpoint is picked on the fans it is scored on.** Every row of the round carries that optimism: 0.10
+  at 20 epochs (80 checks to choose from), 0.19 at 40 (160). It cancels between arms of one length and inflates a
+  longer run against a shorter one. The night can only serve the last step; score there from now on.
 
 ## E4, how much history (the newest 100; truncation in training; one seed at three cutoffs)
 
