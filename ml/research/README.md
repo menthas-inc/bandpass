@@ -60,6 +60,9 @@ What this routine is built to prevent, since each has happened here or happens t
 - a long run found broken at its end;
 - a round that drifts because every side idea was chased;
 - a bug in the training data mistaken for a property of the model (round 1's largest effect was one line).
+- a score that exists only at a checkpoint chosen on the fans it is scored on, and a file named "last" that is not the
+  last step (round 2, 2026-12-01: no run had kept the weights the night would serve, and the final was trained again).
+  A harness's first test reads the saved checkpoint's step and where the scored list comes from.
 
 ## The rules of the log
 
