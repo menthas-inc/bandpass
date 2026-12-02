@@ -67,11 +67,13 @@ own with a bar of its own (AC-12), and Fans like you goes only when that bar is 
 - **AC-7 Slice B, the feed.** The rail's Order group, beside Fans like you until AC-12 is met, then in its place.
 - **AC-8 Slice C, the web's new rows.**
   - **A Like this list:** the rail's own Order group while the Like this tab is active, with two orders, "List
-    order" and "Your taste", in the tab's accent. 027's fused engine orders the list by the asking fan's taste
-    already; this is the same idea as a switch on the engine that is not.
-  - **A fan's wishlist tab:** the collection row's own control with the wishlist's orders: "Date added" and
-    "Your taste". It sorts the albums the page has loaded and its heading says so ("20 of 143 loaded, sorted by
-    your taste"); loading more sorts them in.
+    order" and "Your taste", in the tab's accent. This is the second of 027's two switches (the person,
+    2026-12-02: "can it be two separate toggles? (today vs. model), (default vs. model sort)"): 027 says which
+    engine made the list, this says whether it is drawn in the engine's order or by the fan's taste. It sorts the
+    whole answer, before the device cuts it to what it shows.
+  - **A fan's wishlist tab:** the collection tab's row and its way of working (013): "Date added" and "Your taste";
+    a wishlist longer than the page has loaded is read whole on a press ("Read all 143 to sort"), and Bandpass's own
+    grid stands in Bandcamp's place while it is sorted, with "Show Bandcamp's grid" to go back.
   - **Discover:** a row with "Bandcamp's order" and "Your taste", placed so it cannot be read as Bandcamp's own
     sort menu. It sorts the results loaded so far; more results are sorted in; a change of Bandcamp's own filters
     or sort gives the list back to Bandcamp and the row returns to Bandcamp's order.
@@ -81,15 +83,17 @@ own with a bar of its own (AC-12), and Fans like you goes only when that bar is 
 
 ### Asking the server
 
-- **AC-10 The ask.** The device sends the ids of the albums to be scored and the fan's token, and gets back one whole
-  number an id that it knows, from 0 to 1000, comparable across asks of the same night, with the night it is from.
-  Not the model's own number. Ids it was not asked for are dropped, a number out of range counts as no score, and
+- **AC-10 The ask.** The device sends the keys of the albums to be scored (an album's or a stand-alone track's id
+  with its kind) and the fan's token, and gets back one whole
+  number a key that it knows, from 0 to 1000, comparable across asks of the same night, with the night it is from.
+  Ids it was not asked for are dropped, a number out of range counts as no score, and
   nothing from the answer is ever drawn as text.
-- **AC-11 Limits and what is kept.** At most 500 ids an ask, asked for by the worker (never from the page), once
-  per batch a list gains, for ids not already scored. The server caps asks a fan a minute and distinct ids a fan a
+- **AC-11 Limits and what is kept.** At most 2,000 ids an ask, asked for by the worker (never from the page), once
+  per batch a list gains, for ids not already scored; a long list is sorted as its answers arrive, and the count
+  in AC-3 grows. The server caps asks a fan a minute and ids a fan a
   day, checks the body whole and refuses naming the field and never a value, stores nothing of an ask and logs the
-  fan and counts only (BP-6). Scores are kept on the device in the extension's own store, keyed to the fan, until
-  the server's next night, and are dropped by Disconnect and Forget.
+  fan and counts only (BP-6). Scores are held in the worker's memory only, never across two nights and never
+  written to the device's storage.
 - **AC-12 The feed's bar.** Before Fans like you is removed, a live pass on the person's own feed at the 7-day range
   reports the share of its albums that were scored. Under half, the feed keeps both orders and the slice is
   reopened with that number. At half or more, Fans like you, its note on cards and the code that sorts by it are
@@ -101,8 +105,9 @@ own with a bar of its own (AC-12), and Fans like you goes only when that bar is 
   scenes' nightly file and the server's route for it stay (decision 6).
 - **AC-14 A stored choice of a removed order** reads as the list's default order; the rest of the stored selection
   (filters, range) is kept.
-- **AC-15 Plays and filters are untouched.** The order moves cards; it marks none heard and hides none. A play keeps
-  its list's origin, and a drawn card's record says which order was in force, so the listen log can be read by it.
+- **AC-15 Plays and filters are untouched.** The order moves cards; it marks none heard and hides none. A play from
+  a list in taste order says so in its origin (the list's own code with this spec's number; on Like this, the
+  number 027 gives each engine and order), so the listen log can be read by it; nothing else of a play changes.
 
 ## States
 
@@ -111,9 +116,12 @@ own with a bar of its own (AC-12), and Fans like you goes only when that bar is 
 - **None scored:** the list's own order, "Nothing here has a score yet."
 - **The server did not answer** (no answer, too many asks, the server busy): the list stays as it was, the row says
   "Your taste: the server did not answer" with **Try again**. Nothing is hidden or blocked (BP-1).
-- **Not connected, a refused token, or a build with no server:** the order is in the row, not choosable, with one
-  line: "Your taste needs the Bandpass server." A stored choice of it draws the list's own order and stays stored.
-  A refused token goes through the sync's own standing and asks nobody again until the sync clears it (023 AC-11).
+- **The night has built nothing for this fan yet:** the list's own order, "Your taste is built overnight. Nothing
+  to sort by yet."
+- **Not connected or a refused token:** the order is in the row; a press changes nothing and the row says "Your
+  taste needs the Bandpass server." A stored choice of it draws the list's own order and stays stored. A refused
+  token goes through the sync's own standing and asks nobody again until the sync clears it (023 AC-11). A build
+  with no server does not offer the order.
 - **Bandcamp changed** (a grid or a row's anchor the adapter no longer finds): the row is not drawn and the page is
   Bandcamp's; the development build says which shape was missing, by id only.
 
@@ -124,9 +132,9 @@ list's own order. With Recommendations off no order row offers it and nothing is
 are gone and every page is Bandcamp's. A failure while sorting leaves the list as it was.
 
 **What is lost and accepted:** Fans like you works with the server away, since it is computed in the browser; Your
-taste does not. And when Fans like you goes, nothing drawn on the web reads the graph the collection pass fills.
-That pass is background reading of Bandcamp with no consumer left: whether it is switched off with slice B is
-flagged for the person below, not decided here.
+taste does not. The browser's graph and its collection pass are read by Like this's own walk (019) until 027
+removes that walk; the person decided the same day that all three go ("Remove all three"), and 027's first slice
+carries the removal.
 
 ## Out of scope
 
@@ -135,13 +143,8 @@ flagged for the person below, not decided here.
 - **For you** (AC-5) and the feed's other orders.
 - **The store build.**
 - **A score or a reason shown on a card.**
-- **Reading a whole wishlist** to sort it: the loaded part is sorted (AC-8).
-
-## Open for the person
-
-- **The collection pass after slice B.** 023 kept the browser's graph and its pass at the person's word. With Fans
-  like you gone nothing on the web reads it. Recommended: switch the pass off in the same slice, as its own
-  decision; the person has since said "we're fully moving to server side".
+- **Keeping a wishlist once read:** it is read again on the next visit's press.
+- **The browser's graph and collection pass:** removed by 027 (the person, 2026-12-02).
 
 ## What the reviews changed (2026-12-02)
 
@@ -154,6 +157,11 @@ the wishlist reusing the collection's control with "Date added" (UX); the wishli
 discover giving way to Bandcamp's own filters (host page); a stored removed order keeping the rest of the
 selection (host page over the lead's "delete the clause", which would have reset filters); the order recorded on a
 drawn card (lead).
+
+Changed again by the lead's review of the impl-spec, the same day: the wishlist is read whole on a press and
+drawn in Bandpass's own grid, as the collection is (sorting the twenty cards Bandcamp has loaded cannot answer "what
+of my wishlist should I buy", and moving its cards risks Bandcamp's own paging); a long list is sorted as answers
+arrive; the scores are not stored on the device; an ask holds up to 2,000 ids.
 
 Not taken: dropping Like this from this spec for 027 to own (lead): the person asked for the switch there in so
 many words, and 027's engines differ in whether they need it. Dropping discover (host page rated it the riskiest):

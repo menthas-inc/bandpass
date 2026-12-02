@@ -59,8 +59,12 @@ Like this and the taste sort are then arithmetic on those two at request time. T
   about a minute on CPU.
 - `recs.py predict` takes those as extra candidates through `cases`' optional argument (added 2026-12-01, off by
   default) and adds the two features. Still 200 items.
-- A new kind beside lists, scenes and like: **vectors**: the album vectors as one fixed-width file with an index
-  from album id to row, and each listed fan's vector. About 560 MB as 32-bit floats, 280 MB as 16-bit.
+- A new kind beside lists, scenes and like: **vectors**: every album's vector and each listed fan's. About 560 MB
+  as 32-bit floats, and the take keeps two runs. **The file's shape is 025's to fix.** This plan first said one
+  fixed-width file with an index; 026's impl-spec proposes a SQLite file instead (`album(key, v)`, `fan(id, v)`,
+  `meta`), read as the Like index is, since `/taste` is point reads. The constraint 025 must weigh against that:
+  027's model-alone engine needs the nearest albums to a vector among 2.2 million, which a fixed-width file scans
+  cheaply and plain SQLite does not.
 - An album first sold after the weekly training has no id of its own in the model and is scored from its band,
   label and genre, as thin albums are. New releases stay the feed's job (D14).
 
@@ -68,7 +72,7 @@ Like this and the taste sort are then arithmetic on those two at request time. T
 
 - `/recs`: unchanged.
 - `/taste` (new, the fan's token): album ids in, scores out. For each id, the album's row is read from the file
-  at its offset and multiplied with the fan's vector: no matrix in memory. What the server learns is the ids on
+  (see the vectors kind above for where) and multiplied with the fan's vector: no matrix in memory. What the server learns is the ids on
   a list the fan asked to sort. **Corrected 2026-12-02:** this plan first said BP-3 allows that. It does not, for
   the person's own lists: BP-3 says "Their collection, feed and purchases never reach it from their session", and
   sorting their own feed, collection or wishlist sends those. The claim was mine, from a truncated read of the
@@ -142,6 +146,12 @@ Numbered from 025: 024 is another session's (the crawl off the Mac).
      time; the engine is chosen on the page.
    - A play from a Like this list says which engine listed it (its origin), so the listen log can be read by
      engine. The origin's form today takes a number after the name (`like@020.1`): one number an engine.
+
+6. **Like this: two switches, and the browser's side goes** (the person, 2026-12-02, on 027's draft): "can it be two
+   separate toggles? (today vs. model), (default vs. model sort)": the engine (today's walk, or the model alone) and
+   the order (the engine's, or the fan's taste through 026's `/taste`, on the device). So the server gets one new
+   engine, not two, and no fused engine of its own. And "Remove all three": the browser's own walk, its graph and
+   its collection pass leave in 027. Thumbs are a spec of their own, after.
 
 ## What it costs to run (projected from the round's rates, not measured in the night)
 
