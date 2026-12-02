@@ -23,6 +23,33 @@ fall; `lag60` -0.1 to -0.3 (older months, one cutoff fewer); `h60` above `lag60`
 a blurrier target) and still under the reference. Not in it: purchases the candidates never held (nothing a
 ranker can learn from a row it does not have); wishlists and plays (not in the crawl). Six jobs of three fits on
 tables that exist, CPU, about $1.
+Ran: cf6cf7f · `uvx modal run --detach A::ranker --spec r3-labels/spec.json`, then `A::ranker_board` · CPU, six jobs of
+three fits in 5 to 10 minutes each, 15 minutes end to end.
+Result (`r3-labels/summary-r3.json`; one seed an arm against `r1/cg-thin`'s three, fans paired; at 100 unless said):
+| Arm | Everything | New band | Own band | 5 to 49 buyers | 50+ buyers | 5 to 49 at 300 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `niche2` | +0.01 [-0.12, +0.14] | -0.06 | +0.09 | **+0.59 [+0.43, +0.76]** | -0.44 [-0.66, -0.22] | +0.36 [+0.23, +0.50] |
+| `newband2` | -0.08 [-0.22, +0.04] | **+0.41 [+0.28, +0.56]** | -1.35 [-1.66, -1.03] | -0.23 [-0.40, -0.08] | +0.01 | -0.16 |
+| `both2` | -0.07 [-0.20, +0.07] | +0.26 [+0.11, +0.40] | -1.04 [-1.32, -0.78] | +0.20 [+0.05, +0.35] | -0.31 | +0.05 |
+| `both4` | -0.18 [-0.33, -0.04] | +0.36 [+0.21, +0.49] | -2.13 [-2.49, -1.78] | +0.27 [+0.10, +0.43] | -0.61 | +0.16 |
+| `lag60` | -0.11 [-0.24, +0.01] | -0.18 [-0.30, -0.05] | -0.15 | -0.00 | -0.23 | -0.06 |
+| `h60` | +0.05 [-0.09, +0.20] | +0.01 | +0.20 | -0.11 | +0.03 | -0.05 |
+
+Recall@300 on everything: within 0.12 of the reference in every arm. `niche2` on albums with 1 to 4 buyers at 300:
++0.28 [+0.09, +0.50].
+Reading: **counting a little-bought album twice moves the list toward them at no cost to the total: +0.59 on its
+row at 100, the popular row down 0.44, everything else still. It is adopted** (`niche2` is the new reference once
+its two other seeds are in). The effects are larger than expected (+0.1 to +0.4 for the niche row, +0.1 to +0.3
+for new bands) and the total as steady as expected. Counting new-band purchases twice also does what it says
+(+0.41) and also passes the rule's letter, but its price is not the popular row: it is the fan's own bands,
+-1.35 at 100, three times what it gains, and the niche row with it. Both together is a mix of the two; at four
+times the total starts to fall, as expected. Whether to lean to new bands at that price is the person's: D14 says
+the feed is where a fan's own bands' releases surface, which is a reason to take it; the list losing what the
+fan is surest to buy is a reason not to. The window: a 60-day label is worth about +0.16 at 100 over 30-day
+labels on the same months, and training a month further back costs -0.11: a wash, not adopted.
+Next: `niche2` at seeds 1 and 2 (`spec-confirm.json`); the new-band question to the person; then features (R4)
+on the new reference.
+Findings: W21 (new).
 
 ## 2026-12-02 · r1b-averaged-source · the second half's averaged weights as the ranker's source
 Bar: first of the person's order for the ranker (2026-12-02: "do 1, 3, 4, 2 in that order. the settings pass and HP
