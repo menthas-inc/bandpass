@@ -23,6 +23,40 @@ Expected: `all600` +0.1 to +0.3 at 100 and +0.5 to +1.0 at 300 (more of what is 
 it from `cg600`; `walk600` under +0.1 (300 more of the walk add 2.55 to a set the model has since filled);
 `ease0` a tie or -0.1; `ease600` a tie; `thin0` a tie on the total and -0.5 on albums with 1 to 4 buyers;
 `all150` -0.2 to -0.5. CPU: ten wide tables, their lists and scores, eleven jobs of three fits; about $5.
+Ran: 2f1cd44 · `uvx modal run --detach A::ranker --spec r6-sources/spec.json`, then `A::ranker_board` · CPU, ten wide
+tables, eleven jobs of three fits in 7 to 15 minutes each, 35 minutes end to end; about $4 by the meter.
+Result (`r6-sources/summary-r6.json`; one seed an arm against `all300`, fans paired). The control matches the
+reference it stands for: `all300` 11.99 at 100 and 17.41 at 300 (`r3/niche2`: 11.93, 17.39).
+| Arm | Candidates hold | Recall@100 | Recall@300 | 5 to 49 buyers @300 | 1 to 4 buyers @300 | Training rows |
+| --- | --- | --- | --- | --- | --- | --- |
+| `all300` (the control) | 21.08 | 11.99 | 17.41 | 16.29 | | 17.5 M |
+| `all150` | 17.06 | -0.37 [-0.56, -0.19] | -1.52 [-1.77, -1.27] | -1.43 | +0.53 | 10.7 M |
+| `all600` | 25.75 | +0.04 [-0.15, +0.22] | **+0.83 [+0.61, +1.05]** | +1.13 | -0.00 | 31.3 M |
+| `cg600` | 23.66 | +0.02 [-0.15, +0.20] | **+0.63 [+0.43, +0.83]** | +0.81 | -0.19 | 21.6 M |
+| `cg150` | 19.11 | -0.21 [-0.38, -0.05] | -0.78 [-0.97, -0.58] | -1.16 | +0.32 | 15.4 M |
+| `walk600` | 22.84 | -0.10 [-0.26, +0.05] | +0.34 [+0.18, +0.50] | +0.28 | +0.06 | 21.1 M |
+| `walk150` | 20.02 | -0.13 [-0.30, +0.02] | -0.28 [-0.44, -0.12] | -0.29 | +0.00 | 15.9 M |
+| `ease0` | 19.94 | -0.02 [-0.17, +0.14] | -0.12 [-0.29, +0.02] | +0.10 | +0.01 | 14.6 M |
+| `ease600` | 21.87 | -0.08 [-0.23, +0.07] | +0.07 [-0.06, +0.22] | -0.00 | -0.11 | 21.8 M |
+| `thin0` | 20.88 | -0.03 [-0.19, +0.13] | +0.02 [-0.10, +0.14] | +0.02 | -0.54 | 15.1 M |
+| `thin600` | 21.14 | +0.04 [-0.10, +0.17] | +0.09 [-0.03, +0.19] | +0.11 | +0.11 | 19.7 M |
+
+Reading: **by the rule, nothing is adopted: no shape moves the first 100.** Twice the input finds 4.7 points more
+candidates (25.75) and none of it reaches the first 100 (+0.04); half the input costs 0.37 there. **The whole
+effect is past 100: at 300, twice the input is +0.83, and the candidate model's list alone at 600 is +0.63**, with
+the little-bought row up 0.8 to 1.1. As expected in direction and size at 300; at 100 I expected +0.1 to +0.3
+and there is nothing. The first 100 are filled from each source's own top, which every shape here already
+holds; depth only pays where the list is deep. Source by source: the model's list is the one whose length
+matters both ways (150: -0.21 at 100); the walk's matters a little at 300; EASE as a source is nearly nothing
+(-0.02 at 100, -0.12 at 300, its interval reaching zero: it stays by the rule's 0.05, narrowly); EASE longer is
+nothing; the thin list is the thin row and nothing else (-0.54 without it, as R1 found), and no better longer.
+The rule was written at 100 because that is the night's gate. **The list the night serves is 200 long**, which
+the benchmark does not score: between a tie at 100 and +0.6 to +0.8 at 300. So the rule's verdict and the
+product's interest may differ here, and that is the person's to settle before the tuning at 12,000 fans picks
+its tables: the shape as it is; the model's list at 600 (24% more rows, a minute more of scoring a cutoff, no
+more walk or EASE); or everything at 600 (79% more rows, the walk and EASE twice as long).
+Next: the person's choice of shape; then R5b on it.
+Findings: W23 (new).
 
 ## 2026-12-02 · r5-settings · the ranker's settings, tuned once
 Bar: last in the person's order (D21: "the settings pass and HP tuning"). The reference (`r3/niche2`) is fitted
