@@ -6,6 +6,7 @@ A = ml/research/v2-models/train/app.py:
     uvx modal run A::pin                            copy the newest release to the research Volume (the bucket sweeps old ones)
     uvx modal run --detach A::bench_start           the baselines' rows at three cutoffs, left running (about 40 minutes)
     uvx modal run A::bench_board                    ... and, once done, onto leaderboard.jsonl and LEADERBOARD.md
+    uvx modal run --detach A::prep --cutoffs 2026-03-04,2026-04-03   the benchmark's file for cutoffs that have none (a candidate model can then be trained as of them)
     uvx modal run A::bench --cutoffs 2026-09-15 --n 200 --no-write     a smoke run of the same, printed
     uvx modal run A::overfit                        ten fans learned by heart on a GPU: every recorded signal read back
     uvx modal run --detach A::experiment --spec <file.json>    a spec's arms x cutoffs x seeds, left running, four at a time
@@ -532,6 +533,16 @@ def bench_start(release: str = "", cutoffs: str = CUTOFFS, n: int = 3000):
     rel = release or pinned()
     call = baselines_kept.spawn(rel, cutoffs.split(","), n)
     print("started", rel, cutoffs, n, call.object_id)
+
+
+@app.local_entrypoint()
+def prep(cutoffs: str, release: str = "", n: int = 3000):
+    """`modal run --detach`: the benchmark's file (cases, today's sources, the catalogue, the training fans) for cutoffs
+    that have none, one container each: the ranker's training cutoffs, where a candidate model is trained too (R1).
+    Nothing goes on the leaderboard and rows.json is left alone."""
+    rel = release or pinned()
+    for day in cutoffs.split(","): baselines.spawn(rel, [day], n)
+    print("started", rel, cutoffs)
 
 
 @app.local_entrypoint()
