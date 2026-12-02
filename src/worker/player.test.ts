@@ -296,6 +296,21 @@ describe("PlayerWorker (004)", () => {
     expect(last.origin).toBeUndefined();
     await worker.stop();
   });
+  it("a track queued from a list carries that list's origin, not the run's (2026-12-01: queued plays reached the listen log with none)", async () => {
+    const events: unknown[] = [];
+    worker.attachRecommend({ onFeed: () => false, onOffscreen: () => false, track: (ev) => { events.push(ev); } });
+    feed.receive({ type: "play", fanId: 7, run: [runItem("t1", "t", 1, 1), runItem("t2", "t", 2, 2)], cursor: 0, current: current(1, "t1"), streams: [stream(1), stream(2)], origin: "local@1" });
+    await tick();
+    feed.receive({ type: "command", command: { command: "queue", item: { ...track(50), origin: "feed" } } }); await tick();
+    off.receive({ type: "ended" }); await tick();
+    // The page answers with the track's release, as it does for a stream not in memory: the answer must not drop the list.
+    feed.receive({ type: "item", key: "t50", current: current(50, "t50"), streams: [stream(50)], startTrackId: 50 }); await tick();
+    off.receive({ type: "tick", position: 2, buffered: 0, duration: 100 }); await tick();
+    off.receive({ type: "playedSeen" }); await tick();
+    expect(events.at(-2)).toMatchObject({ kind: "tick", key: "t50", origin: "feed" });
+    expect(events.at(-1)).toMatchObject({ kind: "seen", key: "t50", origin: "feed" });
+    await worker.stop();
+  });
   it("a track heard inside an album marks its own story heard too, whatever played it (bug 2026-10-06: the drawer's track stayed in the feed under Unheard only)", async () => {
     // An album story plays its second track from the drawer; that track is also a story of its own in the feed.
     feed.receive({ type: "play", fanId: 7, run: [runItem("a900", "a", 900, 10), runItem("t11", "t", 11, 11)], cursor: 0, current: current(11, "a900", [track(10, 1), track(11, 2)]), streams: [stream(10), stream(11)] });

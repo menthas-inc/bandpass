@@ -17,6 +17,7 @@ Each task names its failing test first (QUAL-3).
 - [x] **U2** Popup: `App.test.tsx` shows the two score lines from the last result, and "not scored yet". AC-12.
 - [x] **D1** `docs/tech/decisions.md`, `design/decisions.md`, `research/fan/FAN_REFERENCE.md`, `CLAUDE.md` status.
 - [x] **X1** Origin: `worker/player.test.ts` carries the run's origin on its listen events and none for a track queued from elsewhere; `worker/recommend.test.ts` writes it on the listen row; `client.test.ts` sends it; `wiring.test.ts` gives release cards their source's origin and person cards `fans@010`. AC-15.
+- [x] **X1b** (2026-12-01) A queued track carries the list it was queued from: `QueueItem.origin`, set by `client.queue(card, origin)` (the feed), kept across the page's answer; `worker/player.test.ts`, `player/client.test.ts`.
 - [x] **X2** Actions: `metrics.test.ts` the action log and the wishlist's silent baseline; `collectionCache.test.ts` a press and a summary feed it; `cartFlow.test.ts` a successful add does; the registry and Forget cover `metrics:`; the storage-hygiene test holds ids, kinds and times only. AC-16.
 - [x] **X3** Report: `metrics.test.ts` per origin, the latest play before an outcome, the horizons, early skips; `Metrics.test.tsx` reads the logs and folds a track into its album, draws the table and its empty line; `App.test.tsx` the popup's link in the development build. AC-17, AC-18.
 

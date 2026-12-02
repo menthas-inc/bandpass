@@ -78,8 +78,8 @@ export class PlayerWorker {
   /** 009: the recommendations hub takes the graph, generate and forget messages and the listen log's events. */
   private recommend: RecommendLike | null = null;
   attachRecommend(hub: RecommendLike): void { this.recommend = hub; }
-  /** 012: a story of the run carries the run's origin; one queued from elsewhere carries none. */
-  private originOf(storyKey: string): string | undefined { const run = this.record?.run; return run?.origin && run.items.some((i) => i.key === storyKey) ? run.origin : undefined; }
+  /** 012: a story of the run carries the run's origin; a queued track the list it was queued from (2026-12-01), none when it came with none. */
+  private originOf(c: Current): string | undefined { const run = this.record?.run; return c.origin ?? (run?.origin && run.items.some((i) => i.key === c.storyKey) ? run.origin : undefined); }
   /** 009: the hub sends to the offscreen document and the feed tabs through the player's plumbing. */
   sendOffscreen(m: WorkerToOffscreen): Promise<void> { return this.toOffscreen(m); }
   sendFeeds(m: WorkerToFeed): void { this.broadcastFeeds(m); }
@@ -178,10 +178,12 @@ export class PlayerWorker {
         if (!this.waiting || this.waiting.key !== m.key || !this.record) return;
         const startAt = this.waiting.startAt;
         this.waiting = null; this.busy = false;
-        this.record = { ...this.record, current: m.current, position: startAt };
+        // A queued track keeps the list it was queued from: the page's answer knows the release, not where the press was (2026-12-01).
+        const from = this.record.current?.storyKey === m.current.storyKey ? this.record.current.origin : undefined;
+        this.record = { ...this.record, current: from ? { ...m.current, origin: from } : m.current, position: startAt };
         this.playedKeys.add(m.current.storyKey);
         this.setStreams(m.streams);
-        this.rememberRelease(m.current);
+        this.rememberRelease(this.record.current!);
         // On the grids a release that becomes current through the run carries its remaining tracks in the queue (2026-09-09).
         const r0 = this.record;
         if (r0.run?.expand && r0.run.items[r0.run.cursor]?.key === m.key) this.queueRest();
@@ -229,7 +231,7 @@ export class PlayerWorker {
         if (!this.record) return;
         this.record.position = m.position; this.buffered = m.buffered; this.duration = m.duration || this.record.current?.duration || 0;
         if (this.record.current) {
-          const c = this.record.current; const origin = this.originOf(c.storyKey);
+          const c = this.record.current; const origin = this.originOf(c);
           this.recommend?.track({ kind: "tick", key: c.storyKey, position: m.position, trackId: c.trackId, ...(c.albumId > 0 ? { albumId: c.albumId } : {}), ...(this.duration > 0 ? { duration: this.duration } : {}), ...(m.played !== undefined ? { played: m.played } : {}), ...(origin ? { origin } : {}) });
         }
         this.broadcastFeeds({ type: "position", position: m.position, buffered: m.buffered, duration: this.duration });
@@ -263,7 +265,7 @@ export class PlayerWorker {
         // 011: the play-only heard record: the card, the track and the album it belongs to, so every card of the release reads heard.
         await markHeard(this.record.fanId, [c.storyKey, own, ...(c.albumId > 0 ? [`a${c.albumId}`] : [])], at).catch(() => undefined);
         this.recommend?.seedHeard?.(this.record.fanId);
-        const origin = this.originOf(c.storyKey);
+        const origin = this.originOf(c);
         this.recommend?.track({ kind: "seen", key: c.storyKey, fanId: this.record.fanId, trackId: c.trackId, ...(origin ? { origin } : {}) });
         return;
       }
@@ -466,7 +468,7 @@ export class PlayerWorker {
     const key = `t${q.trackId}`;
     if (r.current && !this.detour) this.detour = r.current;
     // A queued track's story key is the track's: the card that queued it shows "playing" and is what seen marks.
-    r.current = { storyKey: `t${q.trackId}`, trackId: q.trackId, albumId: q.albumId, bandId: q.bandId, title: q.title, artist: q.artist, album: "", artId: q.artId, duration: q.duration, num: q.num, tracks: [] };
+    r.current = { storyKey: `t${q.trackId}`, trackId: q.trackId, albumId: q.albumId, bandId: q.bandId, title: q.title, artist: q.artist, album: "", artId: q.artId, duration: q.duration, num: q.num, tracks: [], ...(q.origin ? { origin: q.origin } : {}) };
     r.position = 0;
     // A track queued from a release already loaded (Queue all) plays from memory: no feed round trip.
     if (this.streams.has(q.trackId)) { this.playedKeys.add(key); this.note = null; return this.load(q.trackId, 0, true); }

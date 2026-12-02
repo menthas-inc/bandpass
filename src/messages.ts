@@ -34,11 +34,11 @@ const StreamUrl = z.string().check(z.regex(/^https:\/\/([a-z0-9-]+\.bcbits\.com\
 export const Stream = z.object({ trackId: Id, url: StreamUrl });
 export type Stream = z.infer<typeof Stream>;
 
-export const QueueItem = z.object({ trackId: Id, albumId: Id, bandId: Id, title: Short, artist: Short, artId: Id, duration: z.number().check(z.minimum(0)), num: Id, /** False when Bandcamp streams no audio for it (a pre-order's, an unavailable one): the drawer draws it disabled (2026-10-07). */ streamable: z.optional(z.boolean()), /** The track's own price, for the cart button (2026-09-08). */ price: z.optional(z.number().check(z.minimum(0))) });
-export type QueueItem = z.infer<typeof QueueItem>;
-
 /** 012: where a play came from: an algorithm and its version ("albums@012.1"), or a surface ("feed"). */
 export const Origin = z.string().check(z.regex(/^[a-z0-9@._-]{1,40}$/));
+export const QueueItem = z.object({ trackId: Id, albumId: Id, bandId: Id, title: Short, artist: Short, artId: Id, duration: z.number().check(z.minimum(0)), num: Id, /** False when Bandcamp streams no audio for it (a pre-order's, an unavailable one): the drawer draws it disabled (2026-10-07). */ streamable: z.optional(z.boolean()), /** The track's own price, for the cart button (2026-09-08). */ price: z.optional(z.number().check(z.minimum(0))), /** The list it was queued from, for the listen log (2026-12-01); the run's own items carry the run's. */ origin: z.optional(Origin) });
+export type QueueItem = z.infer<typeof QueueItem>;
+
 export const RunItem = z.object({ key: z.string().check(z.regex(/^[at]\d{1,16}$/)), type: ItemType, id: Id, bandId: Id, featuredTrackId: Id, title: Short, artist: Short, artId: Id });
 export type RunItem = z.infer<typeof RunItem>;
 /** A run card as the queue list shows it: what comes next after the explicit queue (2026-09-08). */
@@ -60,6 +60,8 @@ export const Current = z.object({
   purchasable: z.optional(z.boolean()),
   /** A fixed price (Bandcamp's `is_set_price`): the cart posts it as is, no picker (2026-09-14 evening). */
   setPrice: z.optional(z.boolean()),
+  /** A queued track's own list (2026-12-01); absent for an item of the run. */
+  origin: z.optional(Origin),
 });
 export type Current = z.infer<typeof Current>;
 

@@ -167,11 +167,12 @@ export class PlayerClient {
     this.send(msg);
   }
 
-  /** Queue a card's track without interrupting playback. */
-  async queue(card: StoryCard): Promise<QueueItem | null> {
+  /** Queue a card's track without interrupting playback. `origin`: the list the card is on, for the listen log. */
+  async queue(card: StoryCard, origin?: string): Promise<QueueItem | null> {
     const r = await this.release(card.type, card.tralbumId, card.bandId);
-    const item = toQueueItem(card, r);
-    if (!item) { this.d.onNote?.("Could not queue this one"); return null; }
+    const queued = toQueueItem(card, r);
+    if (!queued) { this.d.onNote?.("Could not queue this one"); return null; }
+    const item = origin ? { ...queued, origin } : queued;
     this.command({ command: "queue", item });
     return item;
   }

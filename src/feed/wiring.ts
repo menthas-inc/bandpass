@@ -275,7 +275,7 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
   }
   if (list0) {
     cleanups.push(startQueueControls(doc, {
-      onQueue: async (card) => (await client.queue(card)) !== null,
+      onQueue: async (card) => (await client.queue(card, FEED_ORIGIN)) !== null,
       queuedKeys: () => queuedKeysOf(view?.queue ?? []),
       onQueueChange: (cb) => { viewListeners.add(cb); return () => viewListeners.delete(cb); },
     }));

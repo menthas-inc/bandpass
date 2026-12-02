@@ -86,6 +86,13 @@ describe("PlayerClient (004 AC-1, AC-4, AC-16)", () => {
     await client.play(cards[1]!, cards);
     expect(port.last<{ origin?: string }>("play").origin).toBeUndefined();
   });
+  it("queue carries the list the card was queued from, and none when given none (2026-12-01)", async () => {
+    const cards = stories(findStoryList(document)!);
+    await client.queue(cards[1]!, "feed");
+    expect(port.last<{ command: { item: { origin?: string } } }>("command").command.item.origin).toBe("feed");
+    await client.queue(cards[1]!);
+    expect(port.last<{ command: { item: { origin?: string } } }>("command").command.item.origin).toBeUndefined();
+  });
   it("says hello, then play builds the run and sends the item with its streams after one release call under the lease", async () => {
     expect(port.types()).toEqual(["hello"]);
     const cards = stories(findStoryList(document)!);
