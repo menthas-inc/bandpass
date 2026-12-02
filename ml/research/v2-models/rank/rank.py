@@ -72,6 +72,14 @@ def with_cg(F: pd.DataFrame, L: pd.DataFrame) -> pd.DataFrame:
     return out.drop(columns=["cg_top", "thin_top"])
 
 
+def drop_thin_only(F: pd.DataFrame) -> pd.DataFrame:
+    """A table built with the model's top list and its thin list, as it would be with the top list alone: the rows only
+    the thin list named are dropped, and `src_thin` with them. One build serves both arms; the night's rank features were
+    computed with those rows present, at the bottom of the walk's order, which moves the other rows' ranks little."""
+    only = (F.src_thin == 1) & (F.src_cg == 0) & (F[["src_walk", "src_ease", "src_new"]].sum(axis=1) == 0)
+    return F[~only].drop(columns="src_thin").reset_index(drop=True)
+
+
 def fit(tables: list, feats: list | None = None, seed: int = 0, **params):
     """The night's ranker on training tables: one group a (cutoff, fan). `params` override PARAMS."""
     import lightgbm as lgb, recs

@@ -93,6 +93,9 @@ def test_the_candidate_models_columns_join_a_table_row_for_row():
     assert {k: v.tolist() for k, v in R.extras(L, thin=True).items()} == {7: [1, 2, 3], 8: [9]}
     try: R.with_cg(F, L[L.album != 3]); raise SystemExit("a candidate with no score passed")
     except AssertionError: pass
+    T2 = pd.DataFrame({"fan": [7, 7, 7, 7], "album": [1, 2, 3, 4], "src_walk": [1, 0, 0, 0], "src_ease": 0, "src_new": 0, "src_cg": [0, 1, 0, 1], "src_thin": [0, 0, 1, 1]})
+    D2 = R.drop_thin_only(T2)
+    assert D2.album.tolist() == [1, 2, 4] and "src_thin" not in D2                         # only the row no other source named goes
 
 
 def test_ranked_orders_each_fan_by_score():

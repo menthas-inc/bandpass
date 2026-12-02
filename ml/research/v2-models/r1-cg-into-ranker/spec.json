@@ -8,7 +8,7 @@
   "base": {},
   "arms": {
     "feat": {"table": "feat", "add_features": ["cg", "cg_rank"]},
-    "cg": {"table": "cg", "add_features": ["cg", "cg_rank", "src_cg"]},
+    "cg": {"table": "cgonly", "add_features": ["cg", "cg_rank", "src_cg"]},
     "cg-thin": {"table": "cgthin", "add_features": ["cg", "cg_rank", "src_cg", "src_thin"]}
   }
 }

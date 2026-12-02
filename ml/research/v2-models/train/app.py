@@ -384,31 +384,33 @@ def lists_path(rel: str, lists: str, day: str, kind: str) -> str:
 
 
 @app.function(image=image, volumes={VOL: vol}, cpu=8, memory=(32_768, 98_304), timeout=2 * 3600, max_containers=10)
-def cg_lists(rel: str, day: str, kind: str, src: str, seed: int = 0) -> dict:
+def cg_lists(rel: str, day: str, kind: str, src: str, seed: int = 0, of: str = "") -> dict:
     """A candidate model as a source for the ranker (run.lists), kept on the Volume: for the fans of the ranker's table at
     this cutoff, the model's top 300, its thin 300 and its score for each of the table's candidates. `src`: "experiment/arm",
-    trained as of this cutoff with its last step kept; the list is from that step. On a CPU: a table's fans are few."""
+    trained as of this cutoff with its last step kept; the list is from that step. On a CPU: a table's fans are few.
+    `of`: a rebuilt table's variant, whose own rows are scored (its night-side candidates can differ at the edge from
+    the first build's: the walk and EASE are recomputed in another container)."""
     paths()
     import pickle, time
     import pandas as pd
     import data as D, run as R
     vol.reload()
-    to = lists_path(rel, src, day, kind)
-    if os.path.exists(to):
-        return {"day": day, "kind": kind, "kept": True}
+    to = lists_path(rel, src, day, f"{kind}-{of}" if of else kind)
+    if os.path.exists(to) or (of and os.path.exists(f"{VOL}/bench/{rel}/rank/{day}-{kind}-{of}.parquet")):   # scored already, or the table it is for is whole
+        return {"day": day, "kind": kind, "of": of, "kept": True}
     t0 = time.time()
     d = f"{VOL}/runs/{src.split('/')[0]}/{src.split('/')[1]}-T{day}-s{seed}"
     card = json.load(open(f"{d}/card.json"))
     assert card.get("last_saved"), f"{src} at {day} did not keep its last step"
     with open(f"{VOL}/bench/{rel}/{day}.pkl", "rb") as f:
         cat = pickle.load(f)["cat"]
-    base = pd.read_parquet(f"{VOL}/bench/{rel}/rank/{day}-{kind}.parquet", columns=["fan", "album"])
+    base = pd.read_parquet(f"{VOL}/bench/{rel}/rank/{day}-{kind}{f'-{of}-raw' if of else ''}.parquet", columns=["fan", "album"])
     want = {int(f): x.album.to_numpy() for f, x in base.groupby("fan")}
     C = release(rel)[0]
     out = R.lists(card["config"], cat, D.Fans(C, cat, fans=list(want)), f"{d}/ckpt/last.ckpt", want)
     os.makedirs(os.path.dirname(to), exist_ok=True)
     out.to_parquet(to + ".part"); os.replace(to + ".part", to); vol.commit()
-    return {"day": day, "kind": kind, "fans": int(out.fan.nunique()), "rows": len(out), "top": int((out.cg_top > 0).sum()), "thin": int((out.thin_top > 0).sum()),
+    return {"day": day, "kind": kind, "of": of, "fans": int(out.fan.nunique()), "rows": len(out), "top": int((out.cg_top > 0).sum()), "thin": int((out.thin_top > 0).sum()),
             "steps": card["steps"], "minutes": round((time.time() - t0) / 60, 1)}
 
 
@@ -445,8 +447,10 @@ def rank_table(rel: str, day: str, kind: str, n: int = RANK_FANS, variant: str =
     """One table kept on the Volume, bench/<rel>/rank/<day>-<kind>.parquet (`-n<fans>` when it is not the night's 3,000); a kept one is not built again. `val`: the
     benchmark's validation fans at a benchmark cutoff (bench.pick, as `baselines`). `train`: the night's sample of
     training-bucket fans (recs.sample_fans, by hash) and the person, who trains and is never scored. `variant`, with a
-    candidate model's `lists` (cg_lists): "feat" the night's candidates with the model's score and rank on them; "cg" the
-    model's top 300 joined as candidates through the night's own `cases`; "cgthin" its thin 300 as well."""
+    candidate model's `lists` (cg_lists): "feat" the night's candidates with the model's score and rank on them; "cgthin"
+    the model's top 300 and thin 300 joined as candidates through the night's own `cases`, in two calls with a scoring of
+    its rows between them (the first leaves `-cgthin-raw`, the second joins the scores); "cgonly" that table without the
+    rows only the thin list named."""
     paths()
     import time
     import bench as B, recs, rank as R
@@ -456,20 +460,30 @@ def rank_table(rel: str, day: str, kind: str, n: int = RANK_FANS, variant: str =
     if os.path.exists(to):
         return {"day": day, "kind": kind, "n": n, "variant": variant, "kept": True}
     t0 = time.time()
-    C, person, first, seen = release(rel)
-    T = R.day_ms(day)
-    fans = B.pick(C, T, seen, RANK_FANS, person=person) if kind == "val" else sorted(set(recs.sample_fans(C, T, person, ("train",), n, day, seen)) | {person})
     import pandas as pd
-    L = pd.read_parquet(lists_path(rel, lists, day, kind)) if variant else None
+    T = R.day_ms(day)
+
+    def build(extra=None):
+        C, person, first, seen = release(rel)
+        fans = B.pick(C, T, seen, RANK_FANS, person=person) if kind == "val" else sorted(set(recs.sample_fans(C, T, person, ("train",), n, day, seen)) | {person})
+        return R.table(C, T, fans, first, extra=extra)
     if variant == "feat":
-        F = R.with_cg(pd.read_parquet(f"{stem}.parquet"), L)
-    elif variant:
-        F = R.with_cg(R.table(C, T, fans, first, extra=R.extras(L, thin=variant == "cgthin")), L)
+        F = R.with_cg(pd.read_parquet(f"{stem}.parquet"), pd.read_parquet(lists_path(rel, lists, day, kind)))
+    elif variant == "cgonly":
+        F = R.drop_thin_only(pd.read_parquet(f"{stem}-cgthin.parquet"))
+    elif variant == "cgthin":
+        raw = f"{stem}-cgthin-raw.parquet"
+        if not os.path.exists(raw):
+            F = build(R.extras(pd.read_parquet(lists_path(rel, lists, day, kind)), thin=True))
+            F.to_parquet(raw + ".part"); os.replace(raw + ".part", raw); vol.commit()
+            return {"day": day, "kind": kind, "n": n, "variant": variant, "stage": "raw", "rows": len(F), "minutes": round((time.time() - t0) / 60, 1)}
+        F = R.with_cg(pd.read_parquet(raw), pd.read_parquet(lists_path(rel, lists, day, f"{kind}-cgthin")))
     else:
-        F = R.table(C, T, fans, first)
+        assert not variant, variant
+        F = build()
     os.makedirs(os.path.dirname(to), exist_ok=True)
     F.to_parquet(to + ".part"); os.replace(to + ".part", to); vol.commit()
-    return {"day": day, "kind": kind, "n": n, "variant": variant, "fans": int(F.fan.nunique()), "asked": len(fans), "rows": len(F), "positives": int(F.y.sum()),
+    return {"day": day, "kind": kind, "n": n, "variant": variant, "fans": int(F.fan.nunique()), "rows": len(F), "positives": int(F.y.sum()),
             "per_fan": round(len(F) / max(F.fan.nunique(), 1), 1), "minutes": round((time.time() - t0) / 60, 1)}
 
 
@@ -546,6 +560,9 @@ def rank_experiment(s: dict, rev: str) -> dict:
     import numpy as np
     import rank as R
     out = f"{VOL}/runs/{s['name']}"; os.makedirs(out, exist_ok=True)
+    for f in ("failed.txt", "summary.json"):                  # an earlier attempt's end is not this one's
+        if os.path.exists(f"{out}/{f}"): os.remove(f"{out}/{f}")
+    vol.commit()
     try:
         g = R.grid(s["cutoffs"])
         cfgs = [{**s.get("base", {}), **over} for over in s["arms"].values()]
@@ -559,6 +576,11 @@ def rank_experiment(s: dict, rev: str) -> dict:
         if src:                                               # a candidate model's lists rest on the night's own tables, so those first
             list(rank_table.starmap(base))
             listed = list(cg_lists.starmap([(rel, d, kind, src) for rel, d, kind, _ in base]))
+            thin = [(rel, d, kind, n, "cgthin", src) for rel, d, kind, n in base]
+            if any(c.get("table") in ("cgthin", "cgonly") for c in cfgs):
+                list(rank_table.starmap(thin))                # the rebuilt tables, raw; then the model's score for their own rows; then joined
+                listed += list(cg_lists.starmap([(rel, d, kind, src, 0, "cgthin") for rel, d, kind, _ in base]))
+                list(rank_table.starmap(thin))
         tables = list(rank_table.starmap(want))
         jobs = [{"name": s["name"], "arm": arm, "release": s["release"], "cutoffs": s["cutoffs"], "seed": seed, "commit": rev, "config": {**s.get("base", {}), **over}}
                 for arm, over in s["arms"].items() for seed in s["seeds"]]
