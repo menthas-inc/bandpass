@@ -118,8 +118,13 @@ which trails its neighbourhood's popularity by 1.13 at 100 (N9).
    there is the heart (a wishlist add on Bandcamp itself) and Not for me (a hide, on For you cards only, in no
    player); there is no thumb anywhere (read from the code, 2026-12-01). Each verdict is stored with its play's
    origin: which list, the seed, which route made the row, the position. A down inside Like this means "not like
-   X": whether it also hides the album everywhere, as Not for me does, is the spec's to decide. Before it: 60% of
-   plays carry no origin (D8), and a verdict that cannot be tied to a list measures nothing.
+   X": whether it also hides the album everywhere, as Not for me does, is the spec's to decide. A verdict that
+   cannot be tied to a list measures nothing, and plays can be: the 60% with no origin (D8) is the log since
+   October, nearly all from before 0de009c (2026-11-19), which named the page plays on the web and the phone. By
+   this morning's count the phone has logged an origin on every play since its new build (69 of 69 in the week
+   of 2026-11-25); the web has had no plays since, so it is unproven there. The one gap found by reading, a
+   track queued from the feed, is closed (7287546, 2026-12-01). Not covered: a jump back to a track of an
+   earlier page's run.
 4. **Online, the two routes interleaved in one list**, not shown on alternate days: with one listener a split takes
    months, and interleaving compares them on the same seeds. Read: thumbs, hearts, plays past a threshold.
 
