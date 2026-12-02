@@ -1,0 +1,31 @@
+{
+  "name": "r3",
+  "release": "v14",
+  "cutoffs": [
+    "2026-08-15",
+    "2026-09-15",
+    "2026-10-15"
+  ],
+  "seeds": [
+    1,
+    2
+  ],
+  "reference": "r1/cg-thin",
+  "lists": "r1cg/final",
+  "base": {
+    "table": "cgthin",
+    "add_features": [
+      "cg",
+      "cg_rank",
+      "src_cg",
+      "src_thin"
+    ]
+  },
+  "arms": {
+    "niche2": {
+      "grade": [
+        "niche"
+      ]
+    }
+  }
+}
