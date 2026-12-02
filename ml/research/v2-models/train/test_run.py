@@ -199,6 +199,51 @@ def test_list_from_last_draws_the_list_from_the_last_step():
         assert at_last["weights_step"] == card["steps"]                                 # a scored checkpoint says which step it is
 
 
+def forward_world(C):
+    cat = D.Catalog(C, T)
+    cs = B.cases(C, T, [f for f in range(1, 61) if f % 3 == 0])
+    train = D.Fans(C, cat, fans=[f for f in range(1, 61) if f % 3])
+    return cat, cs, train, {"cases": cs, "fans": D.Fans(C, cat, fans=cs.fans), "base": {int(f): np.array([], int) for f in cs.fans},
+                            "controls": {"none": {int(f): np.array([], int) for f in cs.fans}}}
+
+
+def test_each_check_is_scored_on_two_halves_and_the_card_says_what_choosing_on_one_buys():
+    cat, cs, train, val = forward_world(thin_world())                                   # two targets no list can hold: recall is under its ceiling
+    cfg = {"epochs": 3, "batch": 16, "uniform": 8, "lr": 0.02, "warmup": 2, "dim": 8, "log_every": 2, "workers": 0, "val_every": 1.0, "patience": 100}
+    with tempfile.TemporaryDirectory() as d:
+        card = R.fit(cfg, cat, train, val, d, accelerator="cpu")
+        m, _ = read(d)
+        checks = m.dropna(subset=[R.MONITOR])
+        fans = sorted(set(cs.targets.fan.tolist()))
+        na = sum(R.side(f) for f in fans); nb = len(fans) - na
+        assert na > 0 and nb > 0 and len(checks) == 3
+        both = (na * checks["val/recall300_a"] + nb * checks["val/recall300_b"]) / (na + nb)
+        assert np.allclose(both, checks[R.MONITOR]) and checks[R.MONITOR].max() < 100.0   # the two halves are the whole, fan for fan
+        assert card["pick"] == R.pick(checks["val/recall300_a"], checks["val/recall300_b"]) and card["pick"]["checks"] == 3
+    # Half a peaks at its second check, where b is at its worst; b peaks at its last. Chosen on a, b reads 1 against its last 4;
+    # chosen on b, a reads its own last. On the half that chose, the same checks look 3 and 0 better than the last.
+    assert R.pick([1, 5, 2], [3, 1, 4]) == {"gain": -1.5, "on_itself": 1.5, "checks": 3, "best_check": [1, 2]}
+
+
+def test_avg_tail_averages_the_tail_checks_weights_and_lists_from_them():
+    import pickle, torch
+    cat, cs, train, val = forward_world(world())
+    cfg = {"epochs": 2, "batch": 16, "uniform": 8, "lr": 0.02, "warmup": 2, "dim": 8, "log_every": 2, "workers": 0, "val_every": 1.0, "patience": 100, "list_from": "last"}
+    lists = lambda d, name="ranked.pkl": pickle.load(open(os.path.join(d, name), "rb"))
+    sd = lambda f: torch.load(f, map_location="cpu", weights_only=False)["state_dict"]
+    with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as e:
+        card = R.fit({**cfg, "avg_tail": 1.0}, cat, train, val, d, accelerator="cpu")   # both checks: the end of each epoch
+        first = sd([f for f in glob.glob(os.path.join(d, "ckpt", "*.ckpt")) if not f.endswith("last.ckpt")][0]); last = sd(os.path.join(d, "ckpt", "last.ckpt"))
+        avg = torch.load(os.path.join(d, "ckpt", "avg.pt"), map_location="cpu")
+        k = "m.emb.band.weight"
+        assert not torch.equal(first[k], last[k]) and torch.allclose(avg[k], (first[k] + last[k]) / 2, atol=1e-6)   # the mean of the two checks' weights
+        assert card["avg"]["checks"] == 2 and "recall@300" in card["avg"]["row"]["all"] and "buyers_5_49" in card["avg"]["row"]
+        assert any(lists(d)[f].tolist() != lists(d, "ranked_avg.pkl")[f].tolist() for f in lists(d))    # a different list from the last step's
+        one = R.fit({**cfg, "avg_tail": 0.01}, cat, train, val, e, accelerator="cpu")   # the tail is the last check alone
+        assert one["avg"]["checks"] == 1 and all(lists(e)[f].tolist() == lists(e, "ranked_avg.pkl")[f].tolist() for f in lists(e))
+        assert "avg" not in R.fit(cfg, cat, train, val, tempfile.mkdtemp(), accelerator="cpu")           # off unless asked
+
+
 def test_pool_thin_lists_only_the_albums_with_no_id():
     import pickle
     C = thin_world(); cat = D.Catalog(C, T); thin = set(cat.rows([900, 901]).tolist())

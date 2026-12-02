@@ -32,10 +32,27 @@ DEFAULTS = dict(
     hard="none", hard_n=0,                                            # negatives chosen for the fan: "exposed" or "twostep", how many a row (E2c)
     lr=1e-3, weight_decay=0.0, warmup=500, epochs=30, clip=1.0,       # the schedule (E8)
     val_every=0.25, patience=8,                                       # validations an epoch (R8); validations without a gain before stopping
+    avg_tail=0.0,                                                     # the share of the schedule, at its end, whose checks' weights are averaged and listed beside the run's own list (0: off)
     list_from="best",                                                 # the weights a run's list is drawn from: its "best" validation check (every entry to 2026-12-01; chosen on the scored fans) or its "last" step, which is all the night can serve
     log_every=50, hist_every=500, workers=4,
 )
 MONITOR = "val/recall300"
+
+
+def pick(a, b) -> dict:
+    """What choosing a checkpoint is worth. `a`, `b`: recall at each check on the two halves of the validation fans.
+    `gain`: the check that is best on one half, read on the other, minus the last check there (both ways, averaged): what
+    a chosen checkpoint brings fans it was not chosen on. `on_itself`: the same read on the half that chose it, which is
+    what a leaderboard row scored at its best checkpoint carries."""
+    a, b = np.asarray(a, float), np.asarray(b, float)
+    return {"gain": float(((b[a.argmax()] - b[-1]) + (a[b.argmax()] - a[-1])) / 2), "on_itself": float(((a.max() - a[-1]) + (b.max() - b[-1])) / 2),
+            "checks": len(a), "best_check": [int(a.argmax()), int(b.argmax())]}
+
+
+def side(fan: int) -> bool:
+    """Which of two halves a validation fan is in, for asking what choosing a checkpoint on one half buys on the other."""
+    import hashlib
+    return int(hashlib.md5(f"pick:{fan}".encode()).hexdigest(), 16) % 2 == 0
 
 
 class Examples(Dataset):
@@ -68,6 +85,7 @@ class CG(L.LightningModule):
     def __init__(self, cfg: dict, cat: D.Catalog, val: dict):
         super().__init__()
         self.cfg, self.cat, self.val = cfg, cat, val
+        self.halves, self.avg, self.avg_n = [], {}, 0         # each check's recall on the two halves; the tail's averaged weights
         self.m = M.Towers(cat.tensors(), cat.sizes, dim=cfg["dim"], depth=cfg["depth"], heads=cfg["heads"], k=cfg["k"], parts=tuple(cfg["parts"]), temperature=cfg["temperature"],
                           untied=cfg["untied"], fan_mlp=cfg["fan_mlp"], item_mix=cfg["item_mix"], tok_mlp=cfg["tok_mlp"], id_drop=cfg["id_drop"])
         every = np.arange(1, len(cat.count))                  # "thin": the albums with no id of their own, for scoring a list of them apart (never trained on: E5e)
@@ -194,6 +212,16 @@ class CG(L.LightningModule):
             if "base" in self.val:
                 a = B.adds([(cs, self.val["base"], ranked, self.val["controls"])])
                 out["val/adds300"], out["val/adds300_low"] = a["adds"][0], a["adds"][1]
+            pf = B.per_fan(cs, B.ranks(cs, ranked) < 300)     # recall a fan, then by half: is the best check best for fans it was not chosen on
+            a_side = np.array([side(f) for f in pf.index])
+            out["val/recall300_a"], out["val/recall300_b"] = 100 * pf[a_side].mean(), 100 * pf[~a_side].mean()
+            if self.trainer.state.fn == "fit":
+                self.halves.append((out["val/recall300_a"], out["val/recall300_b"]))
+                if self.cfg["avg_tail"] and self.trainer.global_step >= (1 - self.cfg["avg_tail"]) * self.trainer.estimated_stepping_batches:
+                    self.avg_n += 1                           # a running mean of the tail checks' weights
+                    for k, v in self.named_parameters():
+                        w = v.detach()
+                        self.avg[k] = w.clone() if self.avg_n == 1 else self.avg[k] + (w - self.avg[k]) / self.avg_n
         pick = torch.randperm(len(V), generator=torch.Generator().manual_seed(0))[:20_000].to(V.device)
         v = V[pick]; n = v.norm(dim=1)
         out |= {"health/item_effective_rank": M.effective_rank(v.float().cpu()), "health/item_norm_mean": n.mean(),
@@ -252,6 +280,16 @@ def fit(cfg: dict, cat: D.Catalog, train: D.Fans, val: dict, run_dir: str, card:
         with open(os.path.join(run_dir, "ranked.pkl"), "wb") as f:
             pickle.dump(model.ranked, f)
         out["row"] = B.row(cfg["name"], [(val["cases"], model.ranked)])["metrics"]["all"]
+        if len(model.halves) > 1:
+            out["pick"] = pick(*zip(*model.halves))
+        if model.avg_n:                                       # the tail's averaged weights: kept, listed and scored beside the run's own list
+            torch.save({k: v.cpu() for k, v in model.avg.items()}, os.path.join(run_dir, "ckpt", "avg.pt"))
+            model.load_state_dict(model.avg, strict=False)
+            L.Trainer(accelerator=accelerator, devices=1, logger=False, enable_progress_bar=False, enable_checkpointing=False).validate(model, va, verbose=False)
+            with open(os.path.join(run_dir, "ranked_avg.pkl"), "wb") as f:
+                pickle.dump(model.ranked, f)
+            m = B.row(cfg["name"], [(val["cases"], model.ranked)])["metrics"]
+            out["avg"] = {"checks": model.avg_n, "row": {k: m[k] for k in ("all", "buyers_5_49", "buyers_50+", "new_band", "own_band")}}
     with open(os.path.join(run_dir, "card.json"), "w") as f:
         json.dump(out, f, indent=1)
     return out

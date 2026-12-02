@@ -133,7 +133,12 @@ change; every step gets its bar in `LOG.md` before it runs.
   scored at (ten models on R0's grid), with lists for training fans too. **Its ten models are trained with `"list_from": "last"`** (the harness keeps
   and lists from the real last step since 2026-12-01; no earlier run kept one, E6f). The three at the benchmark's
   cutoffs give the final's level and niche row at the last step (the person, 2026-12-01: "Fold into the ranker's
-  step 2"). First check: the candidate model's recall on
+  step 2"). Two readings ride on those three runs, both in the harness since 2026-12-01 (the person,
+  asked why not serve the best checkpoint: "sure"): each check scored on two halves of the validation fans, so
+  the card says what a checkpoint chosen on one half brings the other (`pick.gain`; `pick.on_itself` is the
+  optimism every row so far carries); and the weights of the schedule's second half averaged and listed beside the
+  last step's (`"avg_tail": 0.5`). The best checkpoint cannot be chosen at the present day: its yardstick is the
+  next 30 days. First check: the candidate model's recall on
   training-bucket fans against validation fans at one cutoff, since the ranker learns from the first and is judged
   on the second. 40 epochs for those models (D19). A decision before it: whether the ranker gets a niche
   guard as the candidate model has (D15).
