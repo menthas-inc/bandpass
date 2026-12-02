@@ -25,6 +25,7 @@ const UNREACHABLE_MS = 30 * 60_000;
 const MAX_ANSWER = 1024 * 1024;  // of the queue's own answers: a job or a wait
 const ASK_MS = 90_000;
 const NO_ANSWER = { status: 0, ms: 0, body: "" };
+const DIRTY_STOP = 5;
 const TEXT_KEEP = 4_000;         // of an answer that is not JSON: what the queue reads to tell a challenge page
 
 /**
@@ -102,26 +103,30 @@ export function session(browser, { navMs = NAV_MS, callMs = CALL_MS, now = Date.
 }
 
 /**
- * What of an answer leaves. JSON: without what the strip removes (server/guard.mjs), and not at all (null) if the guard
- * still finds a stream address in it, as the upload refuses one. Anything else, a challenge page above all: its first
+ * What of an answer leaves, in the upload's own order (ml/crawler/upload.mjs `forUpload`). JSON: trimmed to the stored
+ * form first (a raw fan page holds signed addresses in fields that form never keeps: without this every collection page
+ * was called and dropped, 2026-12-02), then without what the strip removes; `{ dirty }` naming the guard's pattern, never
+ * the text, if the guard still finds one, as the upload refuses it. Anything else, a challenge page above all: its first
  * few thousand characters, which is all the queue reads of it, without any address the guard names.
  */
-function leaving({ strip, guard }, endpoint, body) {
-  let b; try { b = JSON.parse(body); } catch { b = undefined; }
+function leaving({ strip, trim, guard }, endpoint, status, body) {
+  const text = status >= 200 && status < 300 ? trim(endpoint, body) : body;
+  let b; try { b = JSON.parse(text); } catch { b = undefined; }
   if (b && typeof b === "object") {
-    const out = strip(endpoint, b) ? JSON.stringify(b) : body;
-    return guard.test(out) ? null : out;
+    const out = strip(endpoint, b) ? JSON.stringify(b) : text;
+    const hit = guard.exec(out);
+    return hit ? { dirty: hit[0].replace(/^[?&]/, "") } : { body: out };
   }
-  return body.slice(0, TEXT_KEEP).replace(new RegExp(`\\S*(?:${guard.source})\\S*`, "g"), "");
+  return { body: body.slice(0, TEXT_KEEP).replace(new RegExp(`\\S*(?:${guard.source})\\S*`, "g"), "") };
 }
 
 /**
- * The loop, until `signal` aborts or the queue has been unreachable for thirty minutes (returns "unreachable"; whatever
- * started the worker starts it again). `ask` is the queue's client, `call` the page's (`session`).
+ * The loop, until `signal` aborts, the queue has been unreachable for thirty minutes (returns "unreachable"), or five
+ * answers in a row could not leave. It returns why; whatever started the worker starts it again. `ask` is the queue's client, `call` the page's (`session`).
  * `ownClock`: the trial's queue (the Mac's service) sends no time with a job; only there may the worker's clock make a cursor.
  */
-export async function serve({ ask, call, toRequest, toAnswer, strip, guard, prefix, ownClock = false, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now, signal, log = console.log }) {
-  let first = true; let downSince = null;
+export async function serve({ ask, call, toRequest, toAnswer, strip, trim = (_, body) => body, guard, prefix, ownClock = false, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now, signal, log = console.log }) {
+  let first = true; let downSince = null; let dirty = 0;
   while (!signal?.aborted) {
     let next;
     try {
@@ -144,9 +149,15 @@ export async function serve({ ask, call, toRequest, toAnswer, strip, guard, pref
       let raw; try { raw = await call(req); } catch { raw = null; }
       if (raw?.timedOut) continue;   // given up: its lease ends and the queue asks again
       if (raw) {
-        const a = toAnswer(raw); const body = leaving({ strip, guard }, job.endpoint, a.body);
-        if (body === null) { log(`a stream address was left in a ${job.endpoint} answer: not handed in`); continue; }
-        answer = { ...a, body };
+        const a = toAnswer(raw); const out = leaving({ strip, trim, guard }, job.endpoint, a.status, a.body);
+        if (out.dirty) {
+          log(`a ${job.endpoint} answer still held what the guard names (${out.dirty}): not handed in`);
+          // Each of these was a call made for nothing, and its job will be asked for again: a run of them is a fault here, not Bandcamp's.
+          if (++dirty >= DIRTY_STOP) return "handing in nothing: five answers in a row held what the guard names";
+          continue;
+        }
+        dirty = 0;
+        answer = { ...a, body: out.body };
       }
     }
     // Once. An answer that cannot be handed in is dropped: the lease ends and the job is asked for again.

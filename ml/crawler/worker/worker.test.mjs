@@ -9,6 +9,7 @@ import http from "node:http";
 import { pathToFileURL } from "node:url";
 import { execFileSync } from "node:child_process";
 import { GUARD, strip } from "../../../server/guard.mjs";
+import { trim } from "../queue.mjs";
 import { LAUNCH, PAGE, client, launch, pageCall, serve, session } from "./worker.mjs";
 import { door } from "./trial-door.mjs";
 
@@ -28,7 +29,7 @@ function rig(script, { answer = { status: 200, ms: 7, body: "{}" }, toRequest = 
   };
   const call = async (req) => { calls.push(req); return typeof answer === "function" ? answer(req) : answer; };
   const logs = [];
-  const run = () => serve({ ask, call, toRequest, toAnswer: (r) => ({ status: r.status, ms: r.ms, body: r.body }), strip, guard: GUARD, prefix: "/crawl", ownClock,
+  const run = () => serve({ ask, call, toRequest, toAnswer: (r) => ({ status: r.status, ms: r.ms, body: r.body }), strip, trim, guard: GUARD, prefix: "/crawl", ownClock,
     sleep: async (ms) => { sleeps.push(ms); t += ms; }, now: () => t, signal: stop.signal, log: (m) => logs.push(m) });
   return { run, asks, calls, sleeps, logs };
 }
@@ -113,7 +114,7 @@ test("a stream address the strip cannot reach never leaves: a JSON answer is not
   const a = rig({ next: [job(), { status: 200, body: { waitMs: 1 } }] }, { answer: { status: 200, ms: 1, body: bio } });
   await a.run();
   assert.equal(posts(a).length, 0);
-  assert.deepEqual(a.logs, ["a stream address was left in a band_details answer: not handed in"]);
+  assert.deepEqual(a.logs, ["a band_details answer still held what the guard names (bcbits.com/stream): not handed in"]);   // which pattern, never the text
   const html = `<title>Client Challenge</title> <a href="https://t4.bcbits.com/stream/abc?sig=ff">x</a> ${"y".repeat(9_000)}`;
   const b = rig({ next: [job(), { status: 200, body: { waitMs: 1 } }] }, { answer: { status: 200, ms: 1, body: html } });
   await b.run();
@@ -121,6 +122,35 @@ test("a stream address the strip cannot reach never leaves: a JSON answer is not
   assert.match(sent, /Client Challenge/);
   assert.doesNotMatch(sent, GUARD);
   assert.ok(sent.length <= 4_000);
+});
+
+// The trial's first hour (2026-12-02): every collection page was called and then dropped, 642 times, because a raw page
+// holds addresses in fields the stored form never keeps. The answer is trimmed to the stored form first, as the upload does.
+test("a collection page with a signed address in a field the stored form does not keep is handed in, trimmed to what is stored", async () => {
+  // The captured page (scrubbed of such addresses, like every fixture) with one put back where a raw page has them.
+  const page = JSON.parse(fs.readFileSync(path.join(HERE, "../../../src/host/__fixtures__/fan-collection-100.json"), "utf8")).ok;
+  page.items[0].download_url = "https://example.test/download?id=1&sig=abc"; page.purchase_infos = { p1: { url: "https://example.test/x?sig=abc" } };
+  const raw = JSON.stringify(page);
+  assert.match(raw, GUARD);
+  const r = rig({ next: [job({ endpoint: "collection_items", params: { fan_id: 7 } }), { status: 200, body: { waitMs: 1 } }] }, { answer: { status: 200, ms: 1, body: raw } });
+  await r.run();
+  assert.equal(posts(r).length, 1);
+  const sent = posts(r)[0].body.body;
+  assert.doesNotMatch(sent, GUARD);
+  // The strip still takes private and hidden items; task A.2 keeps them (the person's call), and this line follows it.
+  assert.equal(JSON.parse(sent).items.length, page.items.filter((i) => !(i.is_private || i.hidden)).length);
+  assert.equal(JSON.parse(sent).items[0].download_url, undefined);
+  assert.equal(trim("collection_items", sent), sent);   // already the stored form: the queue's own trim changes nothing
+});
+
+test("five answers in a row that cannot leave, and the worker stops rather than call for nothing", async () => {
+  const bio = JSON.stringify({ bio: "listen at https://t4.bcbits.com/stream/abc" });   // inside a sentence: the strip takes only a value that is an address
+  const r = rig({ next: Array.from({ length: 50 }, (_, i) => job({ id: i })) }, { answer: { status: 200, ms: 1, body: bio } });
+  assert.equal(await r.run(), "handing in nothing: five answers in a row held what the guard names");
+  assert.equal(r.calls.length, 5);
+  const mixed = rig({ next: [...Array.from({ length: 4 }, (_, i) => job({ id: i })), job({ id: 9, endpoint: "tralbum_details" }), ...Array.from({ length: 4 }, (_, i) => job({ id: 10 + i })), { status: 200, body: { waitMs: 1 } }] },
+    { answer: (req) => ({ status: 200, ms: 1, body: req.endpoint === "tralbum_details" ? "{}" : bio }) });
+  assert.equal(await mixed.run(), undefined);   // a clean answer between them starts the count again
 });
 
 test("a job the mapping refuses makes no call and is handed in as no answer", async () => {
