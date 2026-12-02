@@ -13,28 +13,34 @@ import { RateController } from "../../server/rate.mjs";
 import { snapshot } from "./snapshot.mjs";
 import { Agreement, call, openReadOnly, readConfig, startUploader } from "./upload.mjs";
 import { startListed } from "../../server/listed.mjs";
+import { after, readMarker } from "./after.mjs";
 
 const ML = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const DATA = path.join(ML, "data");
+// BANDPASS_CRAWL_DATA: another data folder, for the tests that start this service on a scratch one.
+const DATA = process.env.BANDPASS_CRAWL_DATA ?? path.join(ML, "data");
 const PORT = Number(process.env.PORT ?? 8787);
-fs.mkdirSync(path.join(DATA, "snapshots"), { recursive: true });
+// Spec 024: after the handover the queue is on the Bandpass server. This service then writes nothing to crawl.db, starts no
+// queue, no uploader and no listed fans' read, and is the operator's page (after.mjs).
+const handedOver = readMarker(DATA);
+if (handedOver === null) fs.mkdirSync(path.join(DATA, "snapshots"), { recursive: true });
 
-const db = new DatabaseSync(path.join(DATA, "crawl.db"));
-db.exec("pragma journal_mode = wal; pragma synchronous = normal;");
-const saved = (() => { try { db.exec("create table if not exists kv(k text primary key, v text not null)"); const r = db.prepare("select v from kv where k = 'rate'").get(); return r ? JSON.parse(r.v) : null; } catch { return null; } })();
+const db = new DatabaseSync(path.join(DATA, "crawl.db"), handedOver === null ? {} : { readOnly: true });
+if (handedOver === null) db.exec("pragma journal_mode = wal; pragma synchronous = normal;");
+const saved = handedOver !== null ? null : (() => { try { db.exec("create table if not exists kv(k text primary key, v text not null)"); const r = db.prepare("select v from kv where k = 'rate'").get(); return r ? JSON.parse(r.v) : null; } catch { return null; } })();
 const rate = saved ? RateController.from(saved) : new RateController();
 // A state saved before the floor moved keeps its old floor: adopt the current default either way.
 rate.floorMs = new RateController().floorMs;
-const queue = new Queue(db, rate);
+const queue = handedOver === null ? new Queue(db, rate) : null;
 // 006 slice A: every answer also goes to the Bandpass server, from a read-only handle of its own. Null until a server is set
 // (~/.config/bandpass/upload.env), and then the crawl runs exactly as before.
 const serverCfg = readConfig();
-const uploader = startUploader(DATA, serverCfg);
+const uploader = handedOver === null ? startUploader(DATA, serverCfg) : null;
+const afterHandover = handedOver === null ? null : after({ cfg: serverCfg, call, from: handedOver });
 // 022 AC-33: once a day, the ledger beside what the server has read of its own answers.
-const agreement = serverCfg ? new Agreement({ ledger: openReadOnly(path.join(DATA, "upload.db")), status: async () => { const r = await call(serverCfg, "GET", "/crawl/status"); if (r.status !== 200) throw new Error("no status"); return r.body; } }) : null;
+const agreement = serverCfg && handedOver === null ? new Agreement({ ledger: openReadOnly(path.join(DATA, "upload.db")), status: async () => { const r = await call(serverCfg, "GET", "/crawl/status"); if (r.status !== 200) throw new Error("no status"); return r.body; } }) : null;
 if (agreement) setInterval(() => agreement.tick(), 60_000);
 // 006 slice C: the listed fans' public pages, asked of this queue once a day (ml/crawler/listed.mjs).
-if (serverCfg) startListed({ queue, db, fetchFans: async () => { const r = await call(serverCfg, "GET", "/crawl/fans"); if (r.status !== 200) throw new Error("no list"); return r.body; } });
+if (serverCfg && handedOver === null) startListed({ queue, db, fetchFans: async () => { const r = await call(serverCfg, "GET", "/crawl/fans"); if (r.status !== 200) throw new Error("no list"); return r.body; } });
 let lastPollAt = 0;
 
 const kvGet = (k) => { const r = db.prepare("select v from kv where k = ?").get(k); return r ? JSON.parse(r.v) : null; };
@@ -106,6 +112,10 @@ const server = http.createServer(async (req, res) => {
   try {
     if (!ALLOWED_ORIGIN(req.headers.origin)) return send(res, 403, { error: "origin" });
     const url = new URL(req.url, `http://127.0.0.1:${PORT}`); const p = url.pathname; const now = Date.now();
+    if (afterHandover) {
+      const gone = await afterHandover(req.method, p, url.search, req.method === "POST" && (p.startsWith("/api/rate") || p.startsWith("/api/policy") || p.startsWith("/api/jobs")) ? await readJson(req) : undefined);
+      if (gone) return send(res, gone.status, gone.body);
+    }
     if (req.method === "GET" && (p === "/" || p === "/index.html")) return send(res, 200, fs.readFileSync(path.join(ML, "dashboard", "index.html")), "text/html; charset=utf-8");
     if (req.method === "GET" && p === "/graph") return send(res, 200, fs.readFileSync(path.join(ML, "dashboard", "graph.html")), "text/html; charset=utf-8");
     // The server's nights, as the server reports them (GET /night, GET /crawl/status): asked here with the upload key, so

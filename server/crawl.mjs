@@ -116,7 +116,8 @@ export class Crawl {
       worker: { connected: this.lastAskAt > 0 && now - this.lastAskAt < 15_000, lastAskAt: this.lastAskAt, startsToday: starts?.day === day(now) ? starts.n : 0,
         noAnswerHour: count("select count(*) n from jobs where state = 'failed' and error = 'no answer' and done_at > ?", now - HOUR) },
       planner: { up: this.planner.child !== null, rssMb: this.planner.rssMb, restartsToday: pr.day === day(now) ? pr.n : 0 },
-      rate: { intervalMs: rate.intervalMs, floorMs: rate.floorMs, ceilingMs: rate.ceilingMs, pausedUntil: rate.pausedUntil > now ? rate.pausedUntil : null, nextRampAt: rate.lastStepAt === null ? null : rate.lastStepAt + rate.stepMs, callsLastMinute: count("select count(*) n from calls where at > ?", now - MIN) },
+      // `floorMs`: the least a hand on the page can set from here (rateAct), which is where its slider ends.
+      rate: { intervalMs: rate.intervalMs, floorMs: Math.max(rate.rampFloorMs, rate.ceilingMs ?? 0), ceilingMs: rate.ceilingMs, pausedUntil: rate.pausedUntil > now ? rate.pausedUntil : null, nextRampAt: rate.lastStepAt === null ? null : rate.lastStepAt + rate.stepMs, callsLastMinute: count("select count(*) n from calls where at > ?", now - MIN) },
       health: { calls15m: total, troubleRate: total ? trouble / total : 0, p50ms: p50, byOutcome: Object.fromEntries(recent.map((r) => [r.outcome, r.n])) },
       queue: {
         queued: count("select count(*) n from jobs where state = 'queued'"), running: count("select count(*) n from jobs where state = 'running'"),

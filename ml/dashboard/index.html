@@ -183,8 +183,20 @@ function render(s) {
   const waiting = s.queue.queued, perMin = r.pausedUntil ? 0 : 60000 / r.intervalMs;
   const eta = waiting && perMin ? (waiting / perMin < 90 ? `about ${Math.round(waiting / perMin)} min` : `about ${(waiting / perMin / 60).toFixed(1)} h`) : "";
   $("run").textContent = waiting ? `${n(waiting)} calls waiting${eta ? `, ${eta} at the current speed` : ""}.` : "The crawl queue is empty.";
-  const fs = s.fetcher.fetchers ?? [];
-  $("fetcher").innerHTML = s.fetcher.connected ? (fs.length > 1 ? `<p class="sub">${fs.length} fetchers take turns: ${fs.map((f) => `${f.id} ${n(f.served)} calls`).join(", ")}.</p>` : "") : `<p class="notice">No fetcher is asking for work. Open bandcamp.com in the research Chrome profile, with the research fetcher on in its options page.</p>`;
+  // After the handover (spec 024) the state is the Bandpass server's: a worker on a rented box, the planner as its own process.
+  const w = s.worker;
+  if (w) {
+    const lines = [];
+    if (!w.connected) lines.push(`<p class="notice">${w.lastAskAt ? `No worker has asked for work since ${clock(w.lastAskAt)}.` : "No worker has asked for work yet."} The queue waits.</p>`);
+    const times = (k) => (k === 1 ? "once" : `${n(k)} times`);
+    const facts = [w.startsToday > 1 ? `the worker started ${times(w.startsToday)} today` : "", w.noAnswerHour ? `${n(w.noAnswerHour)} ${w.noAnswerHour === 1 ? "job" : "jobs"} failed for want of an answer in the last hour` : "",
+      s.planner ? (s.planner.up ? `the planner holds ${s.planner.rssMb === null ? "?" : n(s.planner.rssMb)} MB${s.planner.restartsToday ? ` and was restarted ${times(s.planner.restartsToday)} today` : ""}` : "the planner is down") : ""].filter(Boolean);
+    if (facts.length) lines.push(`<p class="sub">${esc(facts.join("; ").replace(/^./, (c) => c.toUpperCase()))}.</p>`);
+    $("fetcher").innerHTML = lines.join("");
+  } else {
+    const fs = s.fetcher.fetchers ?? [];
+    $("fetcher").innerHTML = s.fetcher.connected ? (fs.length > 1 ? `<p class="sub">${fs.length} fetchers take turns: ${fs.map((f) => `${f.id} ${n(f.served)} calls`).join(", ")}.</p>` : "") : `<p class="notice">No fetcher is asking for work. Open bandcamp.com in the research Chrome profile, with the research fetcher on in its options page.</p>`;
+  }
   $("cpm").textContent = n(r.callsLastMinute);
   const pace = $("pace");
   pace.className = r.pausedUntil ? "sub trouble" : "sub";
@@ -204,18 +216,19 @@ function render(s) {
   $("queue").innerHTML = [["Waiting", q.queued], ["In flight", q.running], ["Done, last hour", q.doneHour], ["Failed, last hour", q.failedHour]].map(([l, v]) => `<div class="stat"><strong>${n(v)}</strong><span>${l}</span></div>`).join("");
   $("requesters").innerHTML = q.byRequester.length ? q.byRequester.map((x) => `<li><span>${esc(x.requester)}</span><span>${n(x.n)} waiting</span></li>`).join("") : `<li class="empty">Nothing waiting.</li>`;
   const d = s.dataset;
-  $("dataset").innerHTML = [["Answers kept", d.responses], ["On disk", null]].map(([l, v]) => `<div class="stat"><strong>${v === null ? bytes(d.bytes) : n(v)}</strong><span>${l}</span></div>`).join("");
+  $("dataset").innerHTML = [["Answers kept", d.responses], [d.bytes === undefined ? "Free on the server's volume" : "On disk", null]].map(([l, v]) => `<div class="stat"><strong>${v === null ? (d.bytes === undefined ? (d.freeBytes === null ? "?" : bytes(d.freeBytes)) : bytes(d.bytes)) : n(v)}</strong><span>${l}</span></div>`).join("");
   const up = s.upload;
   const agrees = up?.agrees;
   $("upload").className = up?.stopped || agrees?.ok === false ? "notice" : "sub";
-  $("upload").textContent = !up ? "Not uploading: no server is set."
+  $("upload").textContent = s.handedOver ? `The Mac handed the crawl over at answer ${n(s.handedOver)}. The server stores what the worker brings, from answer ${n(s.handedOver + 1)} on; the last is ${n(d.lastId)}.`
+    : !up ? "Not uploading: no server is set."
     : up.stopped ? `The upload stopped: ${up.stopped}. Nothing was removed; restart the service once it is sorted.`
     : `Uploaded through answer ${n(up.ackedId)}; ${n(up.waiting)} waiting.${up.lastAckAt ? ` Last confirmed ${ago(up.lastAckAt, now)}.` : ""}${!agrees ? "" : agrees.ok ? ` The server read its own through ${n(agrees.lastId)} and holds the same answers (${ago(agrees.at, now)}).` : ` The server does not hold the same answers as the ledger, through ${n(agrees.lastId)}: run node ml/crawler/backlog.mjs check.`}`;
   $("endpoints").innerHTML = d.byEndpoint.map((x) => `<li><span>${esc(x.endpoint.replace(/_/g, " "))}</span><span>${n(x.n)}</span></li>`).join("");
   const ps = s.policy?.status; const stale = !ps || now - ps.at > 15 * 60000;
   $("policy").className = stale ? "notice" : "sub";
   $("policy").textContent = !ps ? "The background policy has not reported yet: it does each cycle once it runs this version of ml/policies/ring1/run.py."
-    : stale ? `The background policy last reported ${ago(ps.at, now)}. Is ml/policies/ring1/run.py running?`
+    : stale ? `The background policy last reported ${ago(ps.at, now)}. ${w ? "Is the planner up?" : "Is ml/policies/ring1/run.py running?"}`
     : `${n(ps.paged)} fans read; ${n(ps.ring1Unpaged)} on your items' buyer lists and ${n(ps.frontier)} on the ring-2 frontier still to read${ps.details ? `; ${n(ps.details)} albums without their details` : ""}.`;
   fillLevers(s.policy);
   $("mix").innerHTML = [

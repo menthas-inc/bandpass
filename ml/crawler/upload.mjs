@@ -211,11 +211,20 @@ export class Agreement {
 
 // ---- the report (AC-6) ----
 const said = (c) => `${c.count} answer${c.count === 1 ? "" : "s"}, the last is ${c.maxId}`;
-/** The Mac, the ledger and the server side by side. `server` is the server's `/crawl/status`, or null when it did not answer. */
-export function report({ db, ledger, server }) {
+/**
+ * The Mac, the ledger and the server side by side. `server` is the server's `/crawl/status`, or null when it did not answer.
+ * `upTo` (spec 024 AC-30): the handover id. After it the server stores answers of its own and is never equal again, so the
+ * report is frozen there: the Mac and the ledger must agree, and the server must have reached that id.
+ */
+export function report({ db, ledger, server, upTo = null }) {
   const mac = db.prepare("select count(*) count, coalesce(max(id), 0) maxId from responses").get();
   const led = ledger.prepare("select count(*) count, coalesce(max(id), 0) maxId from uploaded").get();
   const same = (a, b) => a.count === b.count && a.maxId === b.maxId;
+  if (upTo !== null) {
+    const ok = Boolean(server) && same(mac, led) && mac.maxId === upTo && server.maxId >= upTo;
+    return { ok, lines: [`On the Mac: ${said(mac)}`, `Confirmed by checksum: ${said(led)}`, `On the server: ${server ? said(server) : "no answer from the server"}`,
+      ok ? `Frozen at the handover (answer ${upTo}): the Mac and the ledger agree, and the server has carried on from there.` : `They do not agree up to the handover (answer ${upTo}).`] };
+  }
   const ok = Boolean(server) && same(mac, led) && same(led, server);
   const waits = mac.count - led.count;
   return { ok, lines: [`On the Mac: ${said(mac)}`, `Confirmed by checksum: ${said(led)}`, `On the server: ${server ? said(server) : "no answer from the server"}`,
@@ -234,7 +243,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     if (end !== "done") { console.error(`The upload stopped: ${end}`); process.exit(1); }
   }
   const server = cfg ? await call(cfg, "GET", "/crawl/status").then((r) => (r.status === 200 ? r.body : null), () => null) : null;
-  const r = report({ db, ledger, server });
+  // After the handover (the marker beside the data) the report is frozen at its id.
+  const marker = path.join(DATA, "HANDED_OVER");
+  const r = report({ db, ledger, server, upTo: fs.existsSync(marker) ? Number(fs.readFileSync(marker, "utf8").trim()) : null });
   console.log(r.lines.join("\n")); if (!cfg) console.log("No server is set (~/.config/bandpass/upload.env).");
   process.exit(r.ok ? 0 : 1);
 }

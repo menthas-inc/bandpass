@@ -127,3 +127,19 @@ test("between rollovers the state is saved every sixth cycle only, and never cop
   await upkeep({ st, file, log: path.join(dir, "log.csv"), bucket, now: T0, rolled: true, n: 7 });   // the copy fails; the save stands
   assert.deepEqual(loadState(file), st);
 });
+
+// Task B.1: the Mac's state, out of its pickle (ml/policies/ring1/export_state.py) and into the server's own form.
+test("the Python planner's state comes over field for field, and both sides count the same", { timeout: 30_000 }, async () => {
+  const { execFileSync } = await import("node:child_process"); const { importState } = await import("./planner-run.mjs");
+  const dir = tmp();
+  const py = JSON.parse(execFileSync("python3", ["-B", new URL("../ml/policies/ring1/export_state.py", import.meta.url).pathname, "--self-check", dir], { encoding: "utf8" }));
+  const { st, counts } = await importState(dir);
+  assert.deepEqual(counts, py);
+  assert.deepEqual(st.paged, new Map([[100, { pages: 2, token: "1:2:a::", more: true, first_at: 11, deep_tokens: new Set(["t1"]), rate: 0.5 }], [101, { pages: 1, token: null, more: false, first_at: 12, deep_tokens: new Set() }]]));
+  assert.deepEqual([st.appear, st.ring1, st.holders, st.supporters, st.bands], [new Map([[200, 2], [201, 1]]), new Map([[200, 3]]), new Map([["a1", 4], ["t2", 1]]), new Map([["a1", 9], ["t2", null]]), new Map([["a1", 55]])]);
+  assert.deepEqual(st.members, new Map([["a1", [200, 201]]]));
+  assert.deepEqual([[...st.own], [...st.mine], [...st.listed], [...st.detailed], [...st.taken].sort()], [["a1"], ["a1"], ["a1"], ["t2"], [tkey("details", "a1", 0), tkey("page", 200, 0)]]);
+  assert.deepEqual([st.snapshot, st.since, st.last_id, st.day, st.today, st.sampled, st.rates_seeded, [...st.person]], ["crawl-x.db", 5, 99, "2026-12-02", 3, 1, true, [7]]);
+  assert.deepEqual(Object.keys(st).sort(), [...Object.keys(empty()), "mine", "person", "sampled", "rates_seeded"].filter((k, i, a) => a.indexOf(k) === i).sort());
+  fs.rmSync(dir, { recursive: true });
+});

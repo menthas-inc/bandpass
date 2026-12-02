@@ -285,6 +285,17 @@ test("the report says what waits, and that it cannot agree without the server", 
   assert.equal(report({ db, ledger, server: { maxId: 3, count: 2 } }).ok, false);
 });
 
+// Spec 024 AC-30: after the handover the server holds more than the Mac ever will; the report stops at the handover id.
+test("after the handover the report is frozen at its id: the Mac and the ledger must agree up to it, and the server has gone past", async () => {
+  const db = crawl(3); const ledger = ledgerOf(); const s = fakeServer();
+  await new Uploader({ db, ledger, post: s.post }).step();
+  const r = report({ db, ledger, server: { maxId: 950, count: 950 }, upTo: 3 });
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.lines, ["On the Mac: 3 answers, the last is 3", "Confirmed by checksum: 3 answers, the last is 3", "On the server: 950 answers, the last is 950", "Frozen at the handover (answer 3): the Mac and the ledger agree, and the server has carried on from there."]);
+  assert.equal(report({ db, ledger, server: { maxId: 2, count: 2 }, upTo: 3 }).ok, false);   // a server behind the handover id is not that server
+  assert.equal(report({ db, ledger, server: null, upTo: 3 }).ok, false);
+});
+
 test("while the crawl adds answers the uploader sends them in batches: a rest after a part batch, none while a full one waits", async () => {
   const db = crawl(5); const s = fakeServer(); const sleeps = []; let last = 5;
   const add = (n) => { for (let k = 0; k < n; k++) { last++; db.prepare("insert into responses(id, endpoint, key, params, fetched_at, status, ms, outcome, body) values (?,?,?,?,?,?,?,?,?)").run(last, "band_details", `k${last}`, "{}", 1, 200, 9, "ok", deflateSync("{}")); } };

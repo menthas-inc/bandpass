@@ -13,6 +13,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-12-02 · The crawl page reads the server's queue once the Mac has handed it over
+**Surface:** The operator's crawl page (`ml/dashboard/index.html`)
+**Was:** The page read the Mac's own queue: a notice when no fetcher (the research Chrome profile) was asking, On disk for the Mac's database, and the upload's progress.
+**Is:** Before the handover, unchanged. After it (spec 024) the same page shows the Bandpass server's queue: a notice when no worker has asked, with since when; one line of facts when there are any (the worker's starts today, jobs failed for want of an answer in the last hour, the planner's memory and restarts); Free on the server's volume in place of On disk; and in place of the upload's line, the answer the Mac handed over at and the last one stored. The speed slider ends at a call a second, where the server stops a hand from the network.
+**Why:** The queue moves to the server and the fetcher to a rented box; the operator keeps one page. Rendered against a state made by the server's own code on scratch data, worker present and away.
+**Design system impact:** none
+
 ### 2026-12-01 · The nights page lists the runs on Modal without a comparison
 **Surface:** The operator's nights page (`ml/dashboard/nights.html`)
 **Was:** A block headed The same night on Modal, each run with Against the server's and What differs columns.

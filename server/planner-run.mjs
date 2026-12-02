@@ -5,6 +5,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import v8 from "node:v8";
+import readline from "node:readline";
 import { inflateSync } from "node:zlib";
 import { pathToFileURL } from "node:url";
 import { DatabaseSync } from "node:sqlite";
@@ -55,6 +56,36 @@ export async function upkeep({ st, file, log, bucket, now, rolled, n }) {
     if (fs.existsSync(log)) await bucket.put("planner/log.csv", { file: log });
     await bucket.put(LATEST, Buffer.from(JSON.stringify({ key, at: now })));
   } catch { /* tomorrow */ }
+}
+
+// ---- the Mac's state, once (task B.1) ----
+const MAPS = ["paged", "appear", "ring1", "holders", "supporters", "members", "bands"];
+const SETS = ["own", "mine", "listed", "taken", "ingested", "detailed"];
+/**
+ * The state `ml/policies/ring1/export_state.py` wrote out of the Python planner's pickle: one JSON value a line, a file a
+ * field. `{ st, counts }`; the export prints the same counts, and the two are compared before the state is used.
+ */
+export async function importState(dir) {
+  const st = empty(); const counts = {};
+  const lines = async function* (name) {
+    const file = path.join(dir, `${name}.jsonl`); if (!fs.existsSync(file)) return;
+    for await (const line of readline.createInterface({ input: fs.createReadStream(file), crlfDelay: Infinity })) if (line) yield JSON.parse(line);
+  };
+  for (const f of MAPS) {
+    const m = new Map();
+    for await (const [k, v] of lines(f)) m.set(k, f === "paged" ? { ...v, deep_tokens: new Set(v.deep_tokens) } : v);
+    st[f] = m; counts[f] = m.size;
+  }
+  for (const f of SETS) {
+    const s = new Set();
+    for await (const v of lines(f)) s.add(f === "taken" ? tkey(v[0], v[1], v[2]) : v);
+    st[f] = s; counts[f] = s.size;
+  }
+  const { person, ...meta } = JSON.parse(fs.readFileSync(path.join(dir, "meta.json"), "utf8"));
+  Object.assign(st, meta);
+  // One fan there, the listed fans here (AC-23); the first rollover reads the list itself.
+  st.person = new Set(person === undefined || person === null ? [] : [Number(person)]);
+  return { st, counts };
 }
 
 // ---- one cycle ----
@@ -142,5 +173,10 @@ async function main(env) {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href && process.argv[2] === "run")
-  main(process.env).catch((e) => { console.error(`planner: ${String(e?.message ?? e).slice(0, 300)}`); process.exit(1); });
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const [cmd, from, to] = process.argv.slice(2);
+  if (cmd === "run") main(process.env).catch((e) => { console.error(`planner: ${String(e?.message ?? e).slice(0, 300)}`); process.exit(1); });
+  // On the Mac, once: node server/planner-run.mjs import <the export's folder> <state.bin>
+  else if (cmd === "import" && from && to) importState(from).then(({ st, counts }) => { saveState(to, st); console.log(JSON.stringify(Object.fromEntries(Object.entries(counts).sort()))); console.log(`memory after the import: ${Math.round(process.memoryUsage().rss / 2 ** 20)} MB`); });
+  else { console.error("usage: node server/planner-run.mjs run | import <folder> <state.bin>"); process.exit(2); }
+}
