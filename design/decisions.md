@@ -13,6 +13,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-12-02 · The options page's Research section is the export alone
+**Surface:** Options page (development build only)
+**Was:** A switch, Research fetcher in this profile, above Export local data, under a line explaining the fetcher.
+**Is:** Export local data alone, under a line saying what the file is and that it is sent nowhere.
+**Why:** Spec 024: the crawl's calls are made by a worker off this machine, so no profile fetches for it.
+**Design system impact:** none
+
 ### 2026-12-02 · The crawl page reads the server's queue once the Mac has handed it over
 **Surface:** The operator's crawl page (`ml/dashboard/index.html`)
 **Was:** The page read the Mac's own queue: a notice when no fetcher (the research Chrome profile) was asking, On disk for the Mac's database, and the upload's progress.

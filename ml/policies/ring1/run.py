@@ -1,3 +1,6 @@
+# Frozen 2026-12-02 (spec 024): not run. The planner that runs is server/planner.mjs, ported from this file function for
+# function; this one is kept as the reference the research's replays build on (ml/research/r3/synthesis/make_plan.py) and
+# for parity.py, which proves the two make the same picks.
 """The background crawler, v1 "ring1" (r3-density, 2026-10-18, revised after critique 1). Replaces ring v0 (ml/policies/ring/run.py).
 
 What the replay showed (ml/research/r3/density/report.md):

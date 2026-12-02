@@ -1,7 +1,7 @@
 // The research fetcher's adapter (dev only): a job's endpoint name and params to Bandcamp's own request, made
 // same-origin from a bandcamp.com page, the answer returned raw for the local research service.
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { answerOf, researchFetch, researchRequest } from "./research";
+import { describe, expect, it } from "vitest";
+import { answerOf, researchRequest } from "./research";
 import { firstCursor } from "./cursor";
 import requests from "./__fixtures__/research-requests.json";
 
@@ -29,25 +29,9 @@ describe("researchRequest", () => {
   });
 });
 
-describe("researchFetch", () => {
-  afterEach(() => vi.unstubAllGlobals());
-  it("calls the page's own origin and returns the status, the time and the body as text, a challenge page included", async () => {
-    const fetch = vi.fn(async () => new Response("<title>Client Challenge</title>", { status: 200 }));
-    vi.stubGlobal("fetch", fetch);
-    const r = await researchFetch("band_details", { band_id: 3 }, { origin: "https://bandcamp.com", now: () => NOW });
-    expect(fetch).toHaveBeenCalledWith("https://bandcamp.com/api/mobile/24/band_details?band_id=3", expect.objectContaining({ method: "GET", credentials: "same-origin" }));
-    expect(r).toMatchObject({ status: 200, body: "<title>Client Challenge</title>" });
-    expect(typeof r.ms).toBe("number");
-  });
-  it("reads a 429's Retry-After, and a network failure as status 0", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 429, headers: { "retry-after": "120" } })));
-    expect(await researchFetch("band_details", { band_id: 3 }, { origin: "https://bandcamp.com" })).toMatchObject({ status: 429, retryAfterMs: 120_000 });
-    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("offline"); }));
-    expect(await researchFetch("band_details", { band_id: 3 }, { origin: "https://bandcamp.com" })).toMatchObject({ status: 0, body: "" });
-  });
-  it("calls only from the apex: a band's subdomain or another site refuses", async () => {
-    vi.stubGlobal("fetch", vi.fn());
-    await expect(researchFetch("band_details", { band_id: 3 }, { origin: "https://someband.bandcamp.com" })).rejects.toThrow(/apex/);
+describe("024: the adapter is the mapping", () => {
+  it("exports the request mapping and the answer's shaping, and makes no call of its own", async () => {
+    expect(Object.keys(await import("./research")).sort()).toEqual(["answerOf", "researchRequest"]);
   });
 });
 

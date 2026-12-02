@@ -11,12 +11,11 @@ import { GraphStore } from "../recommend/graphStore";
 describe("options: research (012)", () => {
   beforeEach(() => { fakeBrowser.reset(); Object.defineProperty(globalThis, "indexedDB", { value: new IDBFactory(), configurable: true }); });
   afterEach(cleanup);
-  it("the fetcher switch is off by default and writes this profile's flag", async () => {
+  it("024: there is no fetcher switch: the crawl's calls are made off this machine", async () => {
     render(<ResearchSection />);
-    const sw = await screen.findByRole("switch", { name: "Research fetcher in this profile" });
-    expect((sw as HTMLInputElement).checked).toBe(false);
-    fireEvent.click(sw);
-    await waitFor(async () => expect((await fakeBrowser.storage.local.get("research:fetcher"))["research:fetcher"]).toBe(true));
+    await screen.findByRole("button", { name: "Export local data" });
+    expect(screen.queryByRole("switch")).toBeNull();
+    expect(screen.queryByText(/research fetcher/i)).toBeNull();
   });
   it("the export holds every stored key and the graph's stores", async () => {
     await fakeBrowser.storage.local.set({ "collection:9": { owned: ["a1"] }, "metrics:9": { v: 1, actions: [] } });

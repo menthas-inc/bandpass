@@ -98,7 +98,7 @@ One page load from Chrome in a container on Whatbox was served on 2026-12-02 (st
 
 - **AC-27 The operator's page shows the same things,** served on the Mac as today, which asks the server with the operator's key as the nights page does: whether a worker is connected, the rate and its events, the queue by kind and requester, the health of the last fifteen minutes, the planner's status and levers. The buttons work: faster, slower, pause, resume, the levers. A key never reaches a page.
 - **AC-28 Nothing opens `crawl.db` for writing.** After the handover no process of ours writes to it; a test of the Mac's service proves the refusal, and the file's checksum is recorded at the handover.
-- **AC-29 The development extension loses its research fetcher:** the content-script fetcher, its relay in the worker and its switch on the options page are removed, with their tests. The adapter's mapping and its test stay (AC-3). The store build is byte for byte what it was.
+- **AC-29 The development extension loses its research fetcher:** the content-script fetcher, its relay in the worker and its switch on the options page are removed, with their tests. The adapter's mapping and its test stay (AC-3). The store build holds nothing of the fetcher before or after (its files differ only by where one shared helper lands in the bundle).
 - **AC-30 The Mac's uploader and its daily agreement stop cleanly:** the uploader reports nothing waiting and stops; the agreement shows its last figure and the handover id it is frozen at.
 
 ## Switching it off, and going back

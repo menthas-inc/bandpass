@@ -1,6 +1,7 @@
-// The research fetcher's adapter (development build only): a job from the local research service (ml/crawler),
-// by endpoint name and params, to Bandcamp's own request, made same-origin from a bandcamp.com page. The answer
-// goes back raw, status and body as text, so the service keeps every field and sees a challenge page for what it is.
+// The research crawl's adapter: a job from the crawl's queue, by endpoint name and params, to Bandcamp's own request.
+// The call itself is made by the crawl's worker from a bandcamp.com page in a real Chrome (ml/crawler/worker, spec 024),
+// which bundles this file; the extension makes no research call since then. The answer goes back raw, status and body as
+// text, so the queue keeps every field and sees a challenge page for what it is.
 // The endpoints are the public ones the adapters already call (research/fan, research/following, research/discover).
 import { firstCursor } from "./cursor";
 
@@ -27,20 +28,6 @@ export function researchRequest(endpoint: string, p: Params, now: number): Resea
     return { method: "POST", path: "/api/discover/1/discover_web", json: { ...q, cursor: (p.cursor as string | undefined) ?? "*", size: 60, include_result_types: ["a", "s"] } };
   }
   throw new Error(`unknown endpoint ${endpoint}`);
-}
-
-/** One call from the page's own origin, which must be the apex (the API lives there). Never throws for an answer; status 0 is no answer. */
-export async function researchFetch(endpoint: string, params: Params, o: { origin?: string; now?: () => number } = {}): Promise<ResearchAnswer> {
-  const origin = o.origin ?? (typeof location !== "undefined" ? location.origin : "");
-  if (origin !== "https://bandcamp.com") throw new Error("research calls run on the apex only");
-  const now = o.now ?? Date.now;
-  const r = researchRequest(endpoint, params, now());
-  const t0 = now();
-  try {
-    const res = await fetch(`${origin}${r.path}`, { method: r.method, credentials: "same-origin", ...(r.json ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(r.json) } : {}) });
-    const body = await res.text();   // read first: the time has always included the body
-    return answerOf({ status: res.status, ms: now() - t0, body, retryAfter: res.headers.get("retry-after") });
-  } catch { return { status: 0, ms: now() - t0, body: "" }; }
 }
 
 /** A page's raw answer as the queue takes it: Retry-After counts on a 429 only, capped at an hour. Shared with the worker (ml/crawler/worker, spec 024). */

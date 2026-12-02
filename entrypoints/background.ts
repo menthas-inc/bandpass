@@ -7,7 +7,7 @@ import { RecommendHub } from "@/src/worker/recommend";
 import { GraphStore } from "@/src/recommend/graphStore";
 import { OFFSCREEN_REASONS } from "@/src/messages";
 import { startRemoteLog } from "@/src/dev/remoteLog";
-import { PORT_RESEARCH, PORT_SCENES, RESEARCH_SERVICE, ResearchRelay, ScenesRelay } from "@/src/worker/research";
+import { PORT_SCENES, RESEARCH_SERVICE, ScenesRelay } from "@/src/worker/research";
 import { serverOrigin } from "@/src/sync/client";
 import { Sync } from "@/src/sync/heard";
 import { helloFan, syncListener } from "@/src/sync/wire";
@@ -69,8 +69,6 @@ export default defineBackground(() => {
   const hub = new RecommendHub({ fetchLocal: recsSource(lists), ...(lists && sync ? { likeServer: likeSource(lists, () => sync.refused()) } : {}), store, toOffscreen: (m) => worker.sendOffscreen(m), broadcastFeeds: (m) => worker.sendFeeds(m), broadcastPopups: (m) => worker.sendPopups(m), now: Date.now });
   worker.attachRecommend(hub);
   void hub.start().catch(() => undefined);
-  // 012: the research relay, development build only: the local research service's jobs to a bandcamp.com tab (ml/README.md).
-  const research = import.meta.env.DEV ? new ResearchRelay({ ownId: browser.runtime.id, service: RESEARCH_SERVICE }) : null;
   // 016: the person's scene scores for the fan page's Your scenes order, development build only.
   const scenes = import.meta.env.DEV ? new ScenesRelay({ ownId: browser.runtime.id, service: RESEARCH_SERVICE, source: scenesSource(lists) }) : null;
   if (sync) {
@@ -78,7 +76,6 @@ export default defineBackground(() => {
     browser.runtime.onMessage.addListener(syncListener(sync, browser.runtime.id, browser.runtime.getURL("")) as never);
   }
   browser.runtime.onConnect.addListener((port) => {
-    if (research && port.name === PORT_RESEARCH) return research.accept(port as never);
     if (scenes && port.name === PORT_SCENES) return scenes.accept(port as never);
     // A page's hello names the fan logged in there: a sync when the last one is more than a minute old.
     if (sync && port.sender?.id === browser.runtime.id) port.onMessage.addListener((m: unknown) => { const fan = helloFan(m); if (fan !== null) sync.hello(fan); });
