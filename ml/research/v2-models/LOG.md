@@ -16,6 +16,28 @@ change what there is to learn. Expected: `f6000` +0.1 to +0.3 at 100, `f12000` +
 labels are rarest (new-band targets); `c8` -0.1 to +0.2 (older months, a different catalogue). Not in it: both
 together; sampling the negatives. CPU: seven tables of 12,000 fans (about 32 minutes each, in parallel), three
 older tables, three fits; about $3 projected.
+Ran: 137b8be · `uvx modal run --detach A::ranker --spec r2-training-size/spec.json`, then `A::ranker_board` · CPU: seven
+tables of 12,000 fans in 23 to 24 minutes each, three older tables of 7 to 9; the three arms' jobs (three fits
+each) 11, 21 and 8 minutes.
+Result (`r2-training-size/summary-r2.json`; one seed against `r0/today`'s three, fans paired):
+| Arm | Training rows a fit | Recall@100 | Against today | Recall@300 | 5 to 49 buyers @300 |
+| --- | --- | --- | --- | --- | --- |
+| Today (3,000 fans, five cutoffs) | 11.5 M | 10.32 | | 13.93 | 12.80 |
+| `f6000` | 23.0 M | 10.39 | +0.08 [-0.02, +0.18] | -0.00 [-0.07, +0.07] | -0.04 |
+| `f12000` | 46.0 M | 10.45 | +0.14 [+0.04, +0.24] | +0.05 [-0.02, +0.12] | +0.02 |
+| `c8` (eight cutoffs) | 18.3 M | 10.43 | +0.12 [+0.02, +0.22] | +0.05 [-0.01, +0.12] | +0.04 |
+
+At 100, by kind: `f12000` own-band +0.35 [+0.08, +0.58], new-band +0.13 [+0.04, +0.23]; `c8` own-band +0.38
+[+0.15, +0.60], new-band +0.04 [-0.06, +0.14].
+Reading: **the ranker is not short of training data. Four times the fans buys +0.14 at 100 and nothing at 300;
+three more months buy +0.12.** Both clear the rule's letter (an interval above zero, the niche row level) and
+neither is worth much: about 1% of the list's recall. Expected +0.2 to +0.6 for 12,000 fans: wrong, low. The 15,700
+purchases the night's ranker learns from are enough for 21 features; the gain that exists is mostly a better
+order of own-band albums. By the rule the smaller of the two that pass is `c8`, but it is the dearer one once
+the candidate model is a source (a model a cutoff, about 70 minutes of a T4 each), where `f12000` costs CPU only.
+Next: nothing adopted now. After R1, one fit of `f12000` on R1's candidates, as the bar says: new candidates and
+two new features may want more data than today's 21 do.
+Findings: N18 (new).
 
 ## 2026-12-01 · r1-cg-into-ranker · does the candidate model make the ranker's list better
 Bar: the round's own question (the plan's E9), the ranker's second step. Today's ranker (R0, three seeds): recall@100
