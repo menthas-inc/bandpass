@@ -13,6 +13,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-12-03 · The phone: a list read to the end says how many it lists
+**Surface:** Android app (My collection, Owned and Wishlist)
+**Was:** Under the controls, a list holding fewer items than Bandcamp's summary counts read "1,680 of 1,714 items read" even after its read had reached the end, so a finished read looked partial.
+**Is:** Once the last read reached the end, the line is the number listed ("1,680 items"). "1,680 of 1,714 items read" is kept for a read that stopped or failed, "Reading 300 of 1,714" with Stop while one runs, and "12 of 1,680 items" under filters. Home's Owned and Wishlist counts stay Bandcamp's summary. The difference between the summary and its pages is Bandcamp's; the list says what it lists.
+**Why:** Live pass, 2026-12-03: Owned read whole said "1,680 of 1,714 items read".
+**Design system impact:** none: the same caption line, fewer words.
+
 ### 2026-12-03 · A feed story's More like this comes before its tracks
 **Surface:** Host page (feed, a story's details column)
 **Was:** A story drew nothing of ours until its release details were fetched: More like this and the track list came together, minutes late when the details queue was long (the live pass: 10 of 736).
