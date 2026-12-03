@@ -237,6 +237,40 @@ Modal, read on its documentation the same day: functions are preemptible by defa
 input; `nonpreemptible=True` exists for CPU functions only, at three times the price; a timeout may be up to 24
 hours; memory is `(request, limit)` in MiB; a volume is mounted read-only with `with_mount_options(read_only=True)`.
 
+## As built, slices 2 to 4 (2026-12-03)
+
+Where this differs from the plan above, the plan's text is superseded:
+
+- **The week's model is trained on Saturdays** (`cg`, 13:00 UTC), not Sundays, so the ranker's Sunday training finds it.
+  The same function then trains a model as of each of the two days the ranker will newly ask for and no kept week
+  covers (`cg.dates`): three trainings at most a week. `--job cg --as-of d1,d2` makes dated models by hand, three
+  containers at a time. Each dated model has a pointer, `models/dated/<day>.json` (`{run, T, release, files}`).
+- **The new ranker's code is `ml/local/recs2.py`**, not new branches inside `recs.py`: `recs.py`'s `plan`, `table`, `train`
+  and `predict` commands go to it when `BANDPASS_RECS=2`, and it falls back to `recs.predict` by itself when no pair
+  of the new kind is in service. The research's `rank.py` imports `extras`, `with_cg`, `graded` and `fit` from it,
+  so the measured numbers and the night run the same functions.
+- **The setting is at a deploy**, as a schedule's being off is: `JOBS_RECS=2 modal deploy ml/jobs/app.py` puts
+  `BANDPASS_RECS=2` in the night's and the training's image; `JOBS_RANKER=base` with it is the way back (AC-15);
+  `JOBS_TRACKS=1` with it lets a lone track into a list (AC-20). Under it the training has the research's size
+  (8 to 16 cores, 32 to 128 GB, ten hours).
+- **The training is steps: `plan`, a `table` a cutoff that has none, `train`.** The runner brings what the plan names
+  between them (the pair in service, each cutoff's kept table or its day's model, the gate's model) and puts each
+  table as it is made (`tables/<day>.parquet`, `.fans.json`, and `<day>.json` naming them last). A training that
+  stops, by a failed fit or a container taken back, goes on from the tables it has. A day's model or table is the
+  one made within three days of it.
+- **The pair is three files** (`ranker.txt`, `eval.json`, `ranker-base.txt`); `eval.json`'s `gate.replace` decides. When
+  the gate keeps the served ranker the new pair is still put under its run, `current.json` is not written, and the
+  run's report says `gate: "kept"`.
+- **The sweep's numbers** (`server/take.mjs`): a run a dated pointer or `models/cg.json` names is never swept, whatever
+  its id's date (a model as of an old day carries that day in its id); a dated pointer goes once its table exists and
+  its day is past 100 days, or past 250; a table goes past 230 days (five cutoffs 28 days apart, the newest 49 days
+  before the gate, is 161 days back, plus slack). The plan's 80 and 125 were too short for that calendar.
+- **A lone track's words** come from the dataset's `singles` part (by track id), read by `recs.words(part="singles",
+  key="track_id")`; `ITEM_KEYS` is unchanged.
+- **The report** has a `models` part (the ranker's checksum, the candidate model's run and age in days, how many lists
+  each ranker made, how many fell back), and the server's history line carries `serve`, `niche300`, `gate`
+  (`replaced` or `kept`), `cg_run`, `cg_age_days` and `fell_back`: words, runs and numbers.
+
 ## Open decisions this leans on
 
 None at the bottom of `docs/tech/decisions.md`. It leans on the ship gate (research r7) for slice 3, on Modal's

@@ -1,8 +1,8 @@
 # 025 tasks
 
 Each task starts with the test named, seen red for the right reason first (QUAL-3). **[H]** is the person's, by hand.
-Nothing is built. Slices 1, 2 and 4 can start now; slice 3 is switched on only after the ship gate (research r7), an
-independent read of it, and the person's yes. A task that spends on Modal says so.
+Slice 3 is switched on only after the ship gate (research r7), an independent read of it, and the person's yes
+(given 2026-12-03: "Switch if it passes"; the gate passed and the read found nothing blocking). A task that spends on Modal says so.
 
 ## 1 · The weekly model and the vectors (AC-1 to AC-6)
 
@@ -46,7 +46,7 @@ first runs. As built, where it differs from the first plan (the impl-spec says t
   `models/cg.json` is written only after a pass, and `models/current.json` is byte for byte what it was. *(AC-4)*
 - [x] **1.7 · A finished step is skipped.** Same file: the chain started again with `prep`'s files present runs
   `prep` no second time; with one file's checksum wrong it runs it again. *(the impl-spec's restart rule)*
-- [ ] **1.8 · The images.** The night's image imports torch (CPU) and safetensors at build and copies `ml/cg/`;
+- [x] **1.8 · The images.** *(Built and deployed 2026-12-03; `cg` is a function of its own, see above.)* The night's image imports torch (CPU) and safetensors at build and copies `ml/cg/`;
   `Dockerfile.gpu` builds with every package pinned and its import check. `ml/jobs/app.py`: `train` calls
   `cg_train` and waits; `cg_train` holds no secret. **[Modal: one build, one training, about $1.50.]**
 
@@ -75,36 +75,52 @@ first runs. As built, where it differs from the first plan (the impl-spec says t
 
 ## 2 · Neighbours (AC-7, AC-8)
 
-- [ ] **2.1 · `near`.** `ml/jobs/test_cg.py`: on a tiny model, each album with an id has its nearest in order,
+*Built 2026-12-03 (commit dc5e2e8): `cg.near` on the week's model after its check, `near.bin` beside the weights, and the
+night's `vectors` step copies it into the file's `near` table. Tests: `ml/jobs/test_cg.py`.*
+
+- [x] **2.1 · `near`.** `ml/jobs/test_cg.py`: on a tiny model, each album with an id has its nearest in order,
   itself absent, an untitled album absent from both sides, no score in the file; blocks of 2 and of 1,000 give the
   same file. *(AC-7, AC-8)*
-- [ ] **2.2 · In the night's file.** The `near` table holds one row an album from the week's `near.bin`, and is
+- [x] **2.2 · In the night's file.** The `near` table holds one row an album from the week's `near.bin`, and is
   empty before one exists; the take's check passes both. *(AC-7)*
 - [ ] **2.3 · [H] The first run's time and size** on the T4, written into the feature spec. **[Modal.]**
 
 ## 3 · The new ranker (AC-9 to AC-17) · held on the ship gate and the person's yes
 
-- [ ] **3.1 · The loader.** `recs.py selfcheck`, red first: a stand-alone track is an album of minus its id in the
+*Built 2026-12-03 (commits 1a2ef6e to 35ee5cd), each test seen red first. As built, where it differs from the tasks' words
+(the impl-spec's "As built, slices 2 to 4" says the same):*
+
+- *The code is `ml/local/recs2.py`, reached from `recs.py`'s commands under `BANDPASS_RECS=2`, and its tests are
+  `ml/local/test_recs2.py` (nine, run in the jobs' image: LightGBM and Lightning), not `recs.py`'s self-check. The research's
+  `rank.py` imports the moved pieces from it.*
+- *A list's top says `served` (`cg` or `base`) and, when the model made it, `cg` (the model's run).*
+- *The training is `plan`, a `table` step a cutoff, `train`; each table is put when it is whole, so a stopped training goes
+  on from them (`ml/jobs/test_train.py`, class `Recs2`).*
+- *The sweep: a run a dated pointer or `models/cg.json` names is never swept; pointers 100 days once their table exists, or
+  250; tables 230. The 80 and 125 of 3.7 were too short for five cutoffs 28 days apart.*
+- *The setting is at a deploy: `JOBS_RECS=2`, `JOBS_RANKER=base`, `JOBS_TRACKS=1` (`ml/jobs/test_pins.py`).*
+
+- [x] **3.1 · The loader.** `recs.py selfcheck`, red first: a stand-alone track is an album of minus its id in the
   graph, in `cases` and in the labels; its first sale is its first purchase; `genre_id` is read; an album bought
   both as an album and by track is one entity. *(AC-9)*
-- [ ] **3.2 · The calendar.** `selfcheck` (its `train_cutoffs` assertion changes): five anchors 28 days apart, the
+- [x] **3.2 · The calendar.** `selfcheck` (its `train_cutoffs` assertion changes): five anchors 28 days apart, the
   newest 49 days before the gate, every date a Sunday; no anchor's label window reaches the gate. *(AC-11)*
-- [ ] **3.3 · The moved pieces.** `extras`, `with_cg`, `graded` and `fit` in `recs.py` with the research's own tests
+- [x] **3.3 · The moved pieces.** `extras`, `with_cg`, `graded` and `fit` in `recs.py` with the research's own tests
   moved beside them; `rank.py` imports them back and its tests stay green. *(DEV-1)*
-- [ ] **3.4 · A table from a kept model.** `selfcheck` on the tiny world: `table <date>` with a saved model gives
+- [x] **3.4 · A table from a kept model.** `selfcheck` on the tiny world: `table <date>` with a saved model gives
   every row a score, the model's 600 and 300 as rows, the fans' list beside it; run again it is not rebuilt.
   *(AC-10)*
-- [ ] **3.5 · Two rankers, and the gate.** `selfcheck`: `cg` uses the four model features and the doubled niche
+- [x] **3.5 · Two rankers, and the gate.** `selfcheck`: `cg` uses the four model features and the doubled niche
   label, `base` neither; the gate's niche recall is over targets of albums with 5 to 49 buyers as of the gate's
   date (a hand-made case where the row mask and the target mask differ); the served ranker is scored on its own
   feature list, and a missing feature refuses the comparison; a new ranker a little worse replaces, one clearly
   worse does not, one that fails the guard does not. `ml/jobs/test_train.py`: `PAIR` with and without
   `ranker-base.txt` is brought; a pair with another name is refused. *(AC-11, AC-12, AC-14)*
-- [ ] **3.6 · The night's branches.** `selfcheck` and `test_night.py`: `serve: "cg"` with a model lists through it and
+- [x] **3.6 · The night's branches.** `selfcheck` and `test_night.py`: `serve: "cg"` with a model lists through it and
   writes `ranker` and `cg` at the file's top; a row with no score from the model is ranked, not dropped; no model,
   or `BANDPASS_RANKER=base`, serves the base ranker and says so; neither ranker, BLEND; the list is 200 with
   stand-alone tracks dropped before the cut. *(AC-13 to AC-16)*
-- [ ] **3.7 · The report and the sweep.** `ml/dataset/test_night_report.py`: the new fields, each a number, a run
+- [x] **3.7 · The report and the sweep.** `ml/dataset/test_night_report.py`: the new fields, each a number, a run
   id or an outcome word; `ml/jobs/test_night.py`: no word of a title in them. `server/take.test.mjs`: the history
   line carries them; the sweep keeps models 80 days and tables 125, and never the model in use. *(AC-17, BP-6)*
 - [ ] **3.8 · The first training.** Six calls, one a date. **[Modal: six GPU runs and six tables, about $12, at the
@@ -126,7 +142,7 @@ first runs. As built, where it differs from the first plan (the impl-spec says t
   page with such an item (today null); two tracks are two rows; an album and a track with the same number are two
   rows; an item with neither id is still no page. `RecsTest`: the row is left out, heard and hidden by its own key
   (`t<id>`), which the Not for me set takes, and `Recs.refs` plays it as a track. *(AC-19)*
-- [ ] **4.3 · The night emits them behind the setting.** `selfcheck`: with `LIST_TRACKS=1` a ranked stand-alone track
+- [x] **4.3 · The night emits them behind the setting.** *(Built 2026-12-03: `test_recs2.py` test 5; the words come from the dataset's `singles` part.)* `selfcheck`: with `LIST_TRACKS=1` a ranked stand-alone track
   is an item with `track_id`, its own words and no `album_id`, and `closed()` passes it; without, it is dropped
   before the 200. *(AC-18, AC-20)*
 - [ ] **4.4 · [H] Both devices updated, then the setting on;** one scenario added to `docs/usability/023-for-you.md`

@@ -13,6 +13,34 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-12-03 · The phone: Recent lists on Home, and a Like this list is a screen of its own
+**Surface:** Android app (Home, the list screen, a new Recent lists screen)
+**Was:** One Like this screen, replaced on each press, its heading in the phone's own words for the seed; nothing of it on Home. A For you list could hold albums only.
+**Is:** Home has a row under Following, Recent lists, with its count, drawn as Following's row, and only with a token and at least one link. It opens a screen of the last twenty requests made on the phone, newest first: the title, then the artist and the age on one muted line ("Tirzah · 5 h ago"), 64 dp rows; a press asks the server again. Each list is its own screen on the back stack with its own place; its heading takes focus on arrival and, once the answer lands, reads "Like <title> by <artist>" in the server's words for what it answered. A For you row that is a track sold on its own is the feed's track row: no queue button.
+**Why:** Spec 027 AC-11 and AC-12 (the person, 2026-12-02: a list is made again each time, a history page in Home, as many open as wanted); spec 025 AC-19.
+**Design system impact:** none to Tide's tokens. Neither the row nor the screen is in `Tide.html`: both reuse Following's row and Following's list rows.
+
+### 2026-12-03 · Like this is the server's or nothing: no "Use this browser instead", no person cards, no pass lines
+**Surface:** Host page (feed: the Like this tab, the For you list, every card's More like this), popup, options page
+**Was:** A failed Like this ask offered "Use this browser instead" under its sentence; the list could say "Built here, not on the server." and "· from this browser"; the footer turned to Cancel while the browser walked. The For you list drew a person card after every fourth release. The popup had a Recommendations line under its switch (collecting, the limit reached), and the options page a Recommendations section with three Exploration levels. More like this was on every card whatever the connection.
+**Is:** Every failure's one button is Try again. Not connected to the Bandpass server there is no Like this tab and no More like this on any card (feed stories, For you and Like this cards, the wishlist, collection, fan, band and discover grids); Recommendations off takes More like this away too. A browser that disconnects mid-visit keeps the tab and the list it has drawn until the next load, under one line: "Like this needs the Bandpass server." The tab row follows the connection quietly. No Cancel anywhere on the tab. The For you list is release cards only. The popup's line and the options page's section are gone.
+**Why:** Spec 027 slice 0, the person's "Remove all three" (2026-12-02): the browser's own walk, its graph and the collection pass leave every build.
+**Design system impact:** `kit/Recommend`: `FanCard` and its purchase rows removed (`.jsx`, `.d.ts`, `card.html`); `LikeControls`' button now only ever reads Try again. No token changed.
+
+### 2026-12-03 · Like this: the links to the last requests stand where the empty line stood
+**Surface:** Host page (feed, the Like this tab's content column and rail)
+**Was:** With no seed chosen the column read "Paste a link to find music like it." A list was kept on the device and drawn again as it was; its address carried the seed's ids and words in the fragment. A failure's button sat under its sentence in the rail.
+**Is:** With no seed chosen the column lists the last twenty requests made in this browser: a head, "Recent: 12 · Clear" (after the press "Cleared · Undo", in place, for ten seconds), then a row a request with the seed's title and artist as the server named them and when ("5 h ago"); a row is a link that opens that list in a new tab, 44 px tall. With none, the old line. A list is asked for again on every load and its address is `#bandpass-like=` and sixteen hex characters. Its heading says what was answered ("Like the album Untrue by Burial"). A failure's sentence is in the rail and in the column where the list would be, with Try again there; a new seed on a load reads "This one is new to Bandpass." with "Read who bought it". Reset returns to the links.
+**Why:** Spec 027 slice A (AC-6 to AC-10, AC-22): nothing of a result is kept, any number of lists open at once, and a fragment this device did not write asks nothing.
+**Design system impact:** `kit/Recommend`: new `LikeRecents` and `RecommendFeed`'s `recents` prop; `RecCard` and `WishlistExtras` gain `onLikePress` (the press is heard on pointerdown and Enter, before the click navigates); `LikeControls` loses `action` and `onActed`, and `FilterRail` its focus hand-off to the footer. No token changed.
+
+### 2026-12-03 · The operator's page names the new ranker as the ranker
+**Surface:** Server (`/ops`: the Model in service tile, Recall at 100 by ranking)
+**Was:** Anything in service but `model` read "Serving the …, not the ranker" in the attention state; the bars listed whatever keys the report had.
+**Is:** A night served by the ranker with the candidate model is the ranker in service (the ok state, its margin over the blend). The bars name it "Ranker with the candidate model" and last week's "Last week's ranker", and the duplicate `model` bar is left out when both are reported.
+**Why:** Spec 025 slice 3: the weekly pair reports `serve: "cg"`, which the page would have flagged every night.
+**Design system impact:** none.
+
 ### 2026-12-03 · The operator's page, hosted: one pipeline page behind a sign-in
 **Surface:** The operator's hosted page (`server/ops/`, at `/ops` on the Bandpass server); new
 **Was:** The pipeline could be looked at only on the Mac: the crawl page and the nights page of `ml/dashboard/`.
