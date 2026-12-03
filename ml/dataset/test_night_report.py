@@ -58,6 +58,20 @@ def test() -> None:
     nr.start(); assert nr.run("build", [sys.executable, "-c", "pass"]) == 0; nr.finish()
     s2 = json.load(open(nr.LATEST)); h = [json.loads(l) for l in open(nr.HISTORY)]
     assert s2["outcome"] == "ok" and "failed_step" not in s2 and [x["name"] for x in s2["steps"]] == ["build"]
+    # Spec 025 AC-17: the pair and the candidate model in service, by run, age and checksum; whether a list fell back; the gate's numbers. Nothing that names an album or a fan.
+    import hashlib
+    open(os.path.join(DATA, "recs", "model", "ranker.txt"), "w").write("a tree")
+    os.makedirs(os.path.join(DATA, "cg")); json.dump({"run": "t-20261205-0000beef", "trained_at": NOW - 3 * 86_400_000}, open(os.path.join(DATA, "cg", "pointer.json"), "w"))
+    json.dump({"built_at": NOW, "served": "base", "cg": None, "items": [{"album_id": 5, "title": "A Secret Title"}]}, open(os.path.join(DATA, "recs", "9000001.json"), "w"))
+    json.dump({"built_at": NOW, "served": "cg", "cg": "t-20261205-0000beef", "items": [{"album_id": 6}]}, open(os.path.join(DATA, "recs", "77.json"), "w"))
+    ev = json.load(open(os.path.join(DATA, "recs", "model", "eval.json")))
+    json.dump({**ev, "serve": "cg", "niche300": {"cg": 17.1, "served": 12.8}, "cg_minus_served": [2.5, 2.2, 2.8], "gate": {"replace": True, "why": "not worse", "served": "model"}, "cutoffs": ["2026-09-06"]}, open(os.path.join(DATA, "recs", "model", "eval.json"), "w"))
+    nr.start(); nr.finish(); s4 = json.load(open(nr.LATEST)); m = s4["models"]
+    assert m["ranker_sha256"] == hashlib.sha256(b"a tree").hexdigest() and m["cg_run"] == "t-20261205-0000beef" and m["cg_age_days"] == 3, m
+    assert m["served"] == {"base": 1, "cg": 1} and m["fell_back"] == 1, m
+    assert s4["accuracy"]["gate"] == {"replace": True, "why": "not worse", "served": "model"} and s4["accuracy"]["niche300"]["cg"] == 17.1 and s4["accuracy"]["cg_minus_served"] == [2.5, 2.2, 2.8]
+    assert "Secret" not in json.dumps(s4) and "9000001" not in json.dumps(s4)
+    os.remove(os.path.join(DATA, "recs", "77.json")); shutil_rmtree = __import__("shutil").rmtree; shutil_rmtree(os.path.join(DATA, "cg"))
     # Spec 025: the vectors step is soft: its failure is said, and the night is not called failed for it.
     nr.start(); assert nr.run("like", [sys.executable, "-c", "pass"]) == 0; assert nr.run("vectors", [sys.executable, "-c", "import sys; sys.exit(1)"]) == 1; nr.finish()
     s3 = json.load(open(nr.LATEST))

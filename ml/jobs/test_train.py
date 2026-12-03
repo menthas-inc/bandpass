@@ -67,5 +67,58 @@ class Train(tn.Base):
         self.release("v12"); self.put_ask(); self.train(); env = self.ran()[0][2]
         self.assertEqual((env.get("NPY_DISABLE_CPU_FEATURES"), env.get("OPENBLAS_CORETYPE")), ("AVX512F AVX512_SKX", "Haswell"))
 
+class Recs2(Train):
+    """Spec 025 slice 3: with BANDPASS_RECS=2 the training plans its days, is brought what they need, and its gate decides."""
+    def setUp(self):
+        super().setUp(); os.environ["BANDPASS_RECS"] = "2"; self.addCleanup(os.environ.pop, "BANDPASS_RECS", None); self.release("v12")
+    def put(self, key, body):
+        p = self.work.root / key; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(body); return {"name": key.split("/")[-1], "size": len(body), "sha256": tn.hashlib.sha256(body.encode()).hexdigest()}
+    def dated(self, day, run):
+        files = [self.put(f"models/{run}/weights.safetensors", "w " + day), self.put(f"models/{run}/catalog.npz", "c " + day)]
+        self.put(f"models/dated/{day}.json", json.dumps({"run": run, "T": 1, "release": "v12", "files": files}))
+    def table(self, day):
+        t = self.put(f"tables/{day}.parquet", "kept table " + day); self.put(f"tables/{day}.json", json.dumps({"files": [t, self.put(f"tables/{day}.fans.json", "{}")]}))
+    def served(self):
+        files = [self.put("models/t-20261122-00000000/ranker.txt", "the tree in service"), self.put("models/t-20261122-00000000/eval.json", "{}")]
+        self.put("models/current.json", json.dumps({"run": "t-20261122-00000000", "trained_at": 1_700_000_000_000, "files": files}))
+
+    def test_the_days_models_and_tables_are_brought_the_new_tables_kept_and_the_pair_of_three_made_current(self):
+        self.served(); self.table("2026-07-12"); self.dated("2026-07-12", "t-20260712-000000a1"); self.dated("2026-08-08", "t-20260808-000000a2"); self.dated("2026-10-25", "t-20261025-000000a4")
+        self.put_ask(); self.assertEqual(self.train(), 0, self.said); self.assertEqual(self.steps(), ["plan", "train"])
+        b = json.loads((self.data / "brought.json").read_text())
+        self.assertEqual(b["model"], ["eval.json", "ranker.txt"], "the pair in service, for the gate"); self.assertEqual(b["tables"], ["2026-07-12.fans.json", "2026-07-12.parquet"], "a kept table comes as it is")
+        self.assertEqual(b["cg"], [f"{d}/{n}" for d in ("2026-08-08", "2026-10-25") for n in ("catalog.npz", "pointer.json", "weights.safetensors")], "a model only where a table must be made (a day off its target is its day), and the gate's; none for a day with neither")
+        mine = [k for k in self.work.puts if not k.endswith("progress.json")]
+        self.assertEqual(mine, ["tables/2026-08-08.parquet", "tables/2026-08-08.fans.json", "tables/2026-08-08.json"] + [f"models/{RUN}/{n}" for n in ("ranker.txt", "eval.json", "ranker-base.txt")] + ["models/current.json"] + [f"runs/{RUN}/{k}" for k in ("log.txt", "report.json")])
+        cur = self.work.json("models/current.json"); self.assertEqual((cur["run"], [f["name"] for f in cur["files"]]), (RUN, ["ranker.txt", "eval.json", "ranker-base.txt"]))
+        t = self.work.json("tables/2026-08-08.json"); self.assertEqual([f["name"] for f in t["files"]], ["2026-08-08.parquet", "2026-08-08.fans.json"]); self.assertEqual(t["files"][0]["size"], len("table of 2026-08-08"))
+        self.assertEqual(self.work.json(f"runs/{RUN}/report.json")["outcome"], "ok")
+
+    def test_a_ranker_the_gate_does_not_take_is_kept_and_what_serves_stays(self):
+        self.served(); self.dated("2026-09-06", "t-20260906-000000a3"); self.dated("2026-10-25", "t-20261025-000000a4"); (self.ctl / "worse").write_text("")
+        self.put_ask(); self.assertEqual(self.train(), 0, self.said)
+        self.assertEqual(self.work.json("models/current.json")["run"], "t-20261122-00000000"); self.assertIn(f"models/{RUN}/ranker.txt", self.work.puts, "kept, for whoever looks into it")
+        r = self.work.json(f"runs/{RUN}/report.json"); self.assertEqual((r["outcome"], r["gate"], r["model"]), ("ok", "kept", None))
+
+    def test_a_model_or_a_table_that_is_not_the_one_named_is_not_brought(self):
+        self.served(); self.dated("2026-09-06", "t-20260906-000000a3"); self.dated("2026-10-25", "t-20261025-000000a4"); self.table("2026-08-09")
+        (self.work.root / "models/t-20260906-000000a3/catalog.npz").write_text("another"); (self.work.root / "tables/2026-08-09.parquet").write_text("another")
+        self.put_ask(); self.train(); b = json.loads((self.data / "brought.json").read_text())
+        self.assertEqual((b["tables"], sorted({x.split("/")[0] for x in b["cg"]})), ([], ["2026-10-25"]), "each is whole and the one its list names, or absent")
+
+    def test_the_night_takes_a_pair_of_three_and_refuses_a_name_that_is_not_the_pairs(self):
+        files = [self.put(f"models/{RUN}/{n}", n) for n in ("ranker.txt", "eval.json", "ranker-base.txt")]; self.put("models/current.json", json.dumps({"run": RUN, "trained_at": 1, "files": files}))
+        ask = {"run": tn.RUN, "kind": "night", "asked_at": NOW, "upto": 1999, "fans": [5], "version": 13, **json.loads((tn.chunks() / "ask").read_text())}
+        (self.work.root / "asks").mkdir(exist_ok=True); (self.work.root / "asks/night.json").write_text(json.dumps(ask))
+        self.assertEqual(self.night().run(), 0, self.said); self.assertEqual((self.data / "recs/model/ranker-base.txt").read_text(), "ranker-base.txt")
+        self.assertEqual(self.ran()[1][2].get("BANDPASS_RECS"), "2", "the night's steps are told which path they are on")
+        shutil.rmtree(self.data); (self.work.root / f"runs/{tn.RUN}").exists() and shutil.rmtree(self.work.root / f"runs/{tn.RUN}")
+        files.append(self.put(f"models/{RUN}/run.py", "x")); self.put("models/current.json", json.dumps({"run": RUN, "trained_at": 1, "files": files}))
+        self.assertEqual(self.night().run(), 1); self.assertTrue(any("not one" in l for l in self.said), self.said)
+
+
+for _name in [n for n in vars(Train) if n.startswith("test_")]: setattr(Recs2, _name, None)       # Train's own tests are Train's: here only its helpers are wanted
+
+
 if __name__ == "__main__":
     unittest.main()

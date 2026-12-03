@@ -27,15 +27,16 @@ def load(local=True, **env):
         @staticmethod
         def from_dockerfile(path, **o): m.said.setdefault("images", []).append((str(path), o)); m.said.setdefault("image", (str(path), o)); i = Image(); i.path = str(path); return i
         def workdir(self, p): m.said["workdir"] = p; return self
+        def env(self, e): i = Image(); i.path = self.path; i.vars = {**getattr(self, "vars", {}), **e}; return i
     m.App, m.Image, m.Cron = App, Image, lambda s: f"cron {s}"
     m.Volume = types.SimpleNamespace(from_name=lambda n, **o: types.SimpleNamespace(name=n, o=o, reload=lambda: m.said.setdefault("reload", 1), commit=lambda: None))
     m.Secret = types.SimpleNamespace(from_name=lambda n, **o: (n, tuple(o["required_keys"])))
     m.is_local = lambda: local
-    old = {k: os.environ.pop(k, None) for k in ("JOBS_NIGHT", "JOBS_TRAIN", "JOBS_CG")}; os.environ.update(env); sys.modules["modal"] = m; sys.modules.pop("app", None); sys.path.insert(0, str(HERE))
+    old = {k: os.environ.pop(k, None) for k in ("JOBS_NIGHT", "JOBS_TRAIN", "JOBS_CG", "JOBS_RECS", "JOBS_RANKER", "JOBS_TRACKS")}; os.environ.update(env); sys.modules["modal"] = m; sys.modules.pop("app", None); sys.path.insert(0, str(HERE))
     try: return importlib.import_module("app"), m
     finally:
         sys.path.remove(str(HERE))
-        for k in ("JOBS_NIGHT", "JOBS_TRAIN", "JOBS_CG"): os.environ.pop(k, None)
+        for k in ("JOBS_NIGHT", "JOBS_TRAIN", "JOBS_CG", "JOBS_RECS", "JOBS_RANKER", "JOBS_TRACKS"): os.environ.pop(k, None)
         os.environ.update({k: v for k, v in old.items() if v is not None})
 
 
@@ -65,6 +66,15 @@ class Pins(unittest.TestCase):
         a.main("cg", as_of="2026-09-13,2026-08-16"); self.assertEqual(a.cg.spawned, [("2026-09-13",), ("2026-08-16",)], "models of earlier days, each a call of its own")
         with self.assertRaises(SystemExit): a.main("cg", as_of="yesterday")
         d = a.dates.o; self.assertEqual((Path(d["image"].path).name, list(d["volumes"]), d.get("gpu"), d.get("schedule")), ("Dockerfile", ["/keep"], None, None))
+
+    def test_the_new_rankers_path_is_one_setting_at_a_deploy_and_gives_the_training_its_room(self):
+        a, _ = load(); self.assertEqual(getattr(a.night.o["image"], "vars", {}), {}, "unset, the steps are told nothing and run as they did"); self.assertEqual(a.train.o["memory"], (16_384, 32_768))
+        a, _ = load(JOBS_RECS="2"); n, t = a.night.o, a.train.o
+        self.assertEqual((n["image"].vars, t["image"].vars), ({"BANDPASS_RECS": "2"}, {"BANDPASS_RECS": "2"}))
+        self.assertEqual((t["cpu"], t["memory"], t["timeout"]), ((8, 16), (32_768, 131_072), 10 * 3600), "a table of 12,000 fans and a fit of 87 million rows: the research's sizes")
+        self.assertEqual((n["cpu"], n["memory"], n["timeout"]), ((2, 16), (16_384, 32_768), 6 * 3600))
+        a, _ = load(JOBS_RECS="2", JOBS_RANKER="base", JOBS_TRACKS="1"); self.assertEqual(a.night.o["image"].vars, {"BANDPASS_RECS": "2", "BANDPASS_RANKER": "base", "LIST_TRACKS": "1"}, "the way back, and tracks in the list: each a setting")
+        self.assertEqual(getattr(a.cg.o["image"], "vars", {}), {}, "the candidate model's own job has no such setting")
 
     def test_each_job_has_its_size_its_clock_and_only_its_keys(self):
         a, _ = load(); n, t = a.night.o, a.train.o

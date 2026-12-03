@@ -133,7 +133,32 @@ def lists() -> dict:
 def accuracy() -> dict:
     p = os.path.join(DATA, "recs", "model", "eval.json")
     e = json.load(open(p))
-    return {"variant": e.get("variant"), "cutoff": e.get("cutoff"), "recall100": e.get("recall100"), "model_minus_blend": e.get("model_minus_blend"), "serve": e.get("serve"), "trained_at": int(os.path.getmtime(p) * 1000)}
+    return {"variant": e.get("variant"), "cutoff": e.get("cutoff"), "recall100": e.get("recall100"), "model_minus_blend": e.get("model_minus_blend"), "serve": e.get("serve"), "trained_at": int(os.path.getmtime(p) * 1000),
+            # Spec 025: the weekly gate's numbers, when the pair is of the new kind.
+            **{k: e[k] for k in ("niche300", "cg_minus_served", "gate", "cutoffs") if k in e}}
+
+
+def models() -> dict:
+    """Spec 025 AC-17: what is in service tonight. The ranker by its checksum, the candidate model by its run and its age, and which
+    ranker made each list (a list that fell back to the ranker without the model is counted). Runs, counts and days only."""
+    import hashlib
+    out = {}
+    rk = os.path.join(DATA, "recs", "model", "ranker.txt")
+    if os.path.exists(rk):
+        with open(rk, "rb") as f: out["ranker_sha256"] = hashlib.sha256(f.read()).hexdigest()
+    try:
+        with open(os.path.join(DATA, "cg", "pointer.json")) as f: p = json.load(f)
+        out["cg_run"] = str(p.get("run"))[:40]
+        if isinstance(p.get("trained_at"), (int, float)): out["cg_age_days"] = int((time.time() * 1000 - p["trained_at"]) // 86_400_000)
+    except (OSError, ValueError): pass
+    served = {}
+    for f in glob.glob(os.path.join(DATA, "recs", "*.json")):
+        if os.path.basename(f)[:-5].isdigit():
+            try: k = str(json.load(open(f)).get("served"))[:12]
+            except (OSError, ValueError): continue
+            served[k] = served.get(k, 0) + 1
+    out["served"] = served; out["fell_back"] = served.get("base", 0) if "cg_run" in out else 0
+    return out
 
 
 def finish() -> None:
@@ -155,7 +180,7 @@ def finish() -> None:
             "words_mb": size_mb(os.path.join(DATA, "dataset", "parts", "words")), "recs_mb": size_mb(os.path.join(DATA, "recs")),
             "scenes_mb": size_mb(os.path.join(DATA, "scenes")), "like_mb": size_mb(os.path.join(DATA, "like")), "logs_mb": size_mb(os.path.join(DATA, "logs")),
             "free_mb": free}.items() if v is not None},
-        "archive": part(archive, {}), "release": part(release, {}), "lists": part(lists, {}), "accuracy": part(accuracy, {}),
+        "archive": part(archive, {}), "release": part(release, {}), "lists": part(lists, {}), "accuracy": part(accuracy, {}), "models": part(models, {}),
     }
     tmp = LATEST + ".tmp"
     with open(tmp, "w") as f:

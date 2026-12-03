@@ -81,6 +81,16 @@ elif kind == "scenes":
     for f in opt("--fans").split(","):
         if f != "77": put(f"scenes/{f}.json", "scenes")
     put("scenes/gammas.json", before + "+1"); put("scenes/levels.npz", "levels of tonight"); put("scenes/person.json", "the person's own")
+elif kind == "plan":
+    put("recs/plan.json", json.dumps({"release": "v12", "gate": "2026-10-25", "anchors": ["2026-07-12", "2026-08-09", "2026-09-06"]}))
+elif kind == "train" and os.environ.get("BANDPASS_RECS") == "2":
+    # Spec 025 slice 3: what the runner brought is written down for the test, a table is made for each day that has a model and no table, and the pair is three files.
+    here = lambda d: sorted(os.path.relpath(os.path.join(r, f), os.path.join(D, d)) for r, _, fs in os.walk(os.path.join(D, d)) for f in fs)
+    put("brought.json", json.dumps({"model": here("recs/model"), "cg": here("cg-at"), "tables": here("recs/tables")}))
+    for day in sorted(os.listdir(os.path.join(D, "cg-at"))) if os.path.isdir(os.path.join(D, "cg-at")) else []:
+        if day != "2026-10-25" and not os.path.exists(os.path.join(D, "recs/tables", day + ".parquet")): put(f"recs/tables/{day}.parquet", "table of " + day); put(f"recs/tables/{day}.fans.json", "{}")
+    put("recs/model/ranker.txt", "the new tree"); put("recs/model/ranker-base.txt", "the tree without the model")
+    put("recs/model/eval.json", json.dumps({"serve": "cg", "cutoff": "2026-10-25", "recall100": {"model": 12.9, "blend": 4.7}, "gate": {"replace": not os.path.exists(os.path.join(CTL, "worse")), "why": "x"}}))
 elif kind == "train":
     put("recs/model/ranker.txt", "tonight's tree")
     if not os.path.exists(os.path.join(CTL, "half")): put("recs/model/eval.json", json.dumps({"release": "v12", "cutoff": "2026-10-26", "val_fans": 3000, "fans_sha": "abc", "recall100": {"model": 10.9, "blend": 4.7}, "serve": "model"}))

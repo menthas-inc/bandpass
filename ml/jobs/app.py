@@ -17,6 +17,13 @@ app = modal.App("bandpass-jobs")
 ROOT = Path(__file__).resolve().parent.parent.parent if modal.is_local() else Path("/app")
 # The jobs' own image, the server's packages to the version until slice D moved them here (AC-11). What goes up is .dockerignore's to say.
 image = modal.Image.from_dockerfile(ROOT / "ml/jobs/Dockerfile", context_dir=ROOT).workdir("/app")
+# Spec 025 slice 3: which path the night and the training are on is a setting at a deploy, as a schedule's being off is.
+#   JOBS_RECS=2 modal deploy ml/jobs/app.py      the new ranker's path (ml/local/recs2.py); unset, the night as it was
+#   JOBS_RANKER=base                             with it: the week's ranker without the candidate model (the way back, AC-15)
+#   JOBS_TRACKS=1                                with it: a track sold on its own may be in a list (slice 4: both devices first)
+RECS2 = os.environ.get("JOBS_RECS") == "2"
+SETTINGS = {k: os.environ[j] for j, k in (("JOBS_RECS", "BANDPASS_RECS"), ("JOBS_RANKER", "BANDPASS_RANKER"), ("JOBS_TRACKS", "LIST_TRACKS")) if os.environ.get(j)}
+if SETTINGS: image = image.env(SETTINGS)
 keep = modal.Volume.from_name("bandpass-keep", version=2, create_if_missing=True)
 # Read on the archive's copy; read and write on the jobs' own buckets. Nothing of the server's.
 keys = [modal.Secret.from_name("bandpass-archive-read", required_keys=["BANDPASS_R2_ENDPOINT", "BANDPASS_ARCHIVE_ID", "BANDPASS_ARCHIVE_PASS"]),
@@ -47,7 +54,12 @@ def run(job: str):
 def night(): run("night")
 
 
-@app.function(cpu=(4, 16), memory=(16_384, 32_768), schedule=clock("TRAIN", "30 11 * * 0"), secrets=keys[1:], **BOTH)        # reads no archive
+# On the new ranker's path the training makes a table of 12,000 fans and fits 87 million rows twice: the research's sizes for those
+# (LOG r7: a fit took 35 minutes at eight cores). The first training makes five tables and the gate's: hours, hence its limit.
+TRAIN = dict(cpu=(8, 16), memory=(32_768, 131_072), timeout=10 * 3600) if RECS2 else dict(cpu=(4, 16), memory=(16_384, 32_768))
+
+
+@app.function(schedule=clock("TRAIN", "30 11 * * 0"), secrets=keys[1:], **{**BOTH, **TRAIN})        # reads no archive
 def train(): run("train")
 
 

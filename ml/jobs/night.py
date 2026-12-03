@@ -14,6 +14,8 @@ SHA = re.compile(r"^[0-9a-f]{64}$")
 MARK = ".bandpass-job"     # in the data folder: this one is the job's own and may be emptied
 CARRIED = {"gammas.json": "scenes/gammas.json", "levels.npz": "scenes/levels.npz"}
 PAIR = {"ranker.txt": "recs/model/ranker.txt", "eval.json": "recs/model/eval.json"}
+PAIR_MORE = {"ranker-base.txt": "recs/model/ranker-base.txt"}     # spec 025 slice 3: the week's ranker without a candidate model, in a pair of the new kind
+PASSED = ("BANDPASS_RECS", "BANDPASS_RANKER", "LIST_TRACKS")      # the settings a step is told, when they are set: which path it is on, and nothing that opens anything
 KINDS = ("build", "lists", "scenes", "like", "vectors")
 # Spec 025: the candidate model in use, named by a pointer of its own (models/cg.json): the training writes the pair's pointer whole.
 CG = {"weights.safetensors": True, "catalog.npz": True, "near.bin": False, "health.json": False}      # name -> needed
@@ -180,8 +182,14 @@ class Night:
         for f in start["state"]: self._bring_file(self._key(f"state/{f['name']}"), f, CARRIED[f["name"]])
         pair = start["pair"]
         if pair is None: return
-        if not re.match(r"^t-\d{8}-[0-9a-f]{8}$", str(pair.get("run"))) or sorted(f["name"] for f in pair["files"]) != sorted(PAIR): raise Refused("the current model is not one")
-        for f in pair["files"]: self._bring_file(f"models/{pair['run']}/{f['name']}", {**f, "at": pair["trained_at"]}, PAIR[f["name"]])
+        self._pair(pair)
+
+    def _pair(self, pair):
+        """The pair in service onto the disk: the two files every pair has, and the third a pair of the new kind has; no other name."""
+        names = [f.get("name") for f in pair["files"]] if isinstance(pair, dict) and isinstance(pair.get("files"), list) and all(isinstance(f, dict) for f in pair["files"]) else None
+        if names is None or not re.match(r"^t-\d{8}-[0-9a-f]{8}$", str(pair.get("run"))) or len(set(names)) != len(names) or not set(PAIR) <= set(names) <= set(PAIR) | set(PAIR_MORE):
+            raise Refused("the current model is not one")
+        for f in pair["files"]: self._bring_file(f"models/{pair['run']}/{f['name']}", {**f, "at": pair["trained_at"]}, {**PAIR, **PAIR_MORE}[f["name"]])
         self.model = pair["run"]
 
     def _cg(self):
@@ -200,10 +208,10 @@ class Night:
         except (Refused, BucketError, KeyError, TypeError, OSError) as e:
             shutil.rmtree(to, ignore_errors=True); self.out(f"{self.ask['run']} cg {type(e).__name__}")
     # ---- the steps ----
-    def _steps(self) -> int:
-        env = {"PATH": self.path, "HOME": os.environ.get("HOME", "/root"), "DATA_DIR": self.data, **self._env()}
+    def _steps(self, command=None) -> int:
+        env = {"PATH": self.path, "HOME": os.environ.get("HOME", "/root"), "DATA_DIR": self.data, **self._env(), **{k: os.environ[k] for k in PASSED if os.environ.get(k)}}
         with open(os.path.join(self.data, "night/log.txt"), "ab") as log:
-            self.child = subprocess.Popen(self._command(), cwd=self.root, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
+            self.child = subprocess.Popen(command or self._command(), cwd=self.root, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
         while self.child.poll() is None:
             self._look(); time.sleep(self.poll)
         self._look()

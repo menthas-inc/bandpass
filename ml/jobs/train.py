@@ -4,13 +4,18 @@ made the current one last. A training that did not end, or wrote one file of the
     python ml/jobs/train.py run
 """
 from __future__ import annotations
-import os, re, shutil, sys
+import calendar, json, os, re, shutil, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from night import PAIR, Night, Refused, from_env, sha  # noqa: E402
+from night import PAIR, PAIR_MORE, BucketError, Night, Refused, from_env, sha, whole  # noqa: E402
 
 # One step through the night's own account of itself, so a training reads on the page as a night does.
 STEP = ". ml/service/numerics.sh; R='python ml/dataset/night_report.py'; $R start; trap '$R finish' EXIT; $R run train -- python ml/local/recs.py train"
+
+
+# Spec 025 slice 3 (BANDPASS_RECS=2): the plan is a step of its own, before the runner brings what it names. A plan that fails ends the run's account there.
+PLAN = ". ml/service/numerics.sh; R='python ml/dataset/night_report.py'; $R start; $R run plan -- python ml/local/recs.py plan || { $R finish; exit 1; }"
+NEAR = 3      # days: a model or a table made within this many of a cutoff's day is that cutoff's (recs2.NEAR_DAYS)
 
 
 class Train(Night):
@@ -26,16 +31,84 @@ class Train(Night):
         whole = [int(m[1]) for m in (re.match(r"^v(\d+)$", n) for n in (os.listdir(kept) if os.path.isdir(kept) else [])) if m and os.path.exists(os.path.join(kept, m[0], "manifest.json"))]
         if not whole: raise Refused("no release on the volume")
         v = f"v{max(whole)}"; self._empty(); shutil.copytree(os.path.join(kept, v), os.path.join(self.data, "dataset", v))
-        self.at = "steps"; code = self._steps()
-        made = [os.path.join(self.data, rel) for rel in PAIR.values()]
+        recs2 = os.environ.get("BANDPASS_RECS") == "2"
+        if recs2:
+            # Spec 025 slice 3: the week plans its days, is brought what they need (the steps hold no key), and trains.
+            self.at = "plan"; code = self._steps(["sh", "-c", PLAN])
+            if code == 0: self.at = "needs"; had = self._needs(); self.at = "steps"; code = self._steps(["sh", "-c", STEP.replace("$R start; ", "")])
+        else:
+            self.at = "steps"; code = self._steps()
+        names = [*PAIR, *(n for n, rel in PAIR_MORE.items() if os.path.exists(os.path.join(self.data, rel)))] if recs2 else list(PAIR)
+        made = [os.path.join(self.data, {**PAIR, **PAIR_MORE}[n]) for n in names]
         more = {"release_read": v}
         if code == 0 and not all(map(os.path.exists, made)): code = 1; more.update(outcome="failed", failed_step="model")
         if code == 0:
             self.at = "model"; run = self.ask["run"]
+            if recs2: self._tables(had)
             for p in made: self.work.put(p, f"models/{run}/{os.path.basename(p)}")
-            self._put_json(self.work, "models/current.json", {"run": run, "trained_at": int(os.path.getmtime(made[1]) * 1000), "files": [{"name": os.path.basename(p), "size": os.path.getsize(p), "sha256": sha(p)} for p in made]})
-            self.model = run
+            keep = False
+            if recs2:
+                try:
+                    with open(made[1]) as f: keep = json.load(f).get("gate", {}).get("replace") is False
+                except (OSError, ValueError, AttributeError): keep = False
+            if keep: more["gate"] = "kept"                    # the gate did not take it: put for whoever looks into it, and what serves stays (AC-12)
+            else:
+                self._put_json(self.work, "models/current.json", {"run": run, "trained_at": int(os.path.getmtime(made[1]) * 1000), "files": [{"name": os.path.basename(p), "size": os.path.getsize(p), "sha256": sha(p)} for p in made]})
+                self.model = run
         return self._end(code, more)
+
+    def _needs(self) -> set:
+        """What the plan's days need, onto the disk: the pair in service (the gate scores it); for each cutoff its kept table, or
+        its day's model where no table is kept; the gate's model. A day's is the one named within NEAR days of it. Each is
+        whole and the one its list names, or it is left out and the training does without it. Returns the tables brought."""
+        try:
+            pair = self._json(self.work, "models/current.json")
+            if pair is not None: self._pair(pair); self.model = None
+        except (Refused, BucketError, KeyError, TypeError) as e:
+            shutil.rmtree(os.path.join(self.data, "recs/model"), ignore_errors=True); os.makedirs(os.path.join(self.data, "recs/model")); self.out(f"{self.ask['run']} pair {type(e).__name__}")
+        with open(os.path.join(self.data, "recs/plan.json")) as f: plan = json.load(f)
+        day = re.compile(r"^(?:models/dated|tables)/(\d{4}-\d{2}-\d{2})\.json$")
+        ms = lambda d: calendar.timegm(time.strptime(d, "%Y-%m-%d")) * 1000
+        near = lambda target, days: min((d for d in days if abs(ms(d) - ms(target)) <= NEAR * 86_400_000), key=lambda d: abs(ms(d) - ms(target)), default=None)
+        dated = sorted(m[1] for m in map(day.match, self.work.list("models/dated/")) if m); tables = sorted(m[1] for m in map(day.match, self.work.list("tables/")) if m)
+        had = set()
+        def table(d):
+            try:
+                t = self._json(self.work, f"tables/{d}.json")
+                if [f.get("name") for f in t["files"]] != [f"{d}.parquet", f"{d}.fans.json"]: raise Refused("its list is not one")
+                for f in t["files"]: self._bring_file(f"tables/{f['name']}", f, f"recs/tables/{f['name']}")
+                had.add(d); return True
+            except (Refused, BucketError, KeyError, TypeError, AttributeError) as e:
+                for n in (f"{d}.parquet", f"{d}.fans.json"):
+                    if os.path.exists(os.path.join(self.data, "recs/tables", n)): os.remove(os.path.join(self.data, "recs/tables", n))
+                self.out(f"{self.ask['run']} table {d} {type(e).__name__}"); return False
+        def model(d):
+            to = os.path.join(self.data, "cg-at", d)
+            try:
+                p = self._json(self.work, f"models/dated/{d}.json")
+                if sorted(f.get("name") for f in p["files"]) != ["catalog.npz", "weights.safetensors"] or not re.match(r"^t-\d{8}-[0-9a-f]{8}$", str(p.get("run"))) or not whole(p.get("T")): raise Refused("its pointer is not one")
+                for f in p["files"]: self._bring_file(f"models/{p['run']}/{f['name']}", f, f"cg-at/{d}/{f['name']}")
+                with open(os.path.join(to, "pointer.json"), "w") as f: json.dump({"run": p["run"], "T": p["T"]}, f)
+            except (Refused, BucketError, KeyError, TypeError, AttributeError) as e:
+                shutil.rmtree(to, ignore_errors=True); self.out(f"{self.ask['run']} model {d} {type(e).__name__}")
+        os.makedirs(os.path.join(self.data, "recs/tables"), exist_ok=True)
+        for target in plan.get("anchors", []):
+            t = near(target, tables)
+            if t and table(t): continue
+            m = near(target, dated)
+            if m: model(m)
+        g = near(plan.get("gate", "1970-01-01"), dated)
+        if g: model(g)
+        return had
+
+    def _tables(self, had: set):
+        """The tables this week made, kept for the weeks that will use them again: the files, then the list that names them."""
+        d = os.path.join(self.data, "recs/tables")
+        for name in sorted(n[:-8] for n in (os.listdir(d) if os.path.isdir(d) else []) if n.endswith(".parquet") and n[:-8] not in had):
+            files = []
+            for n in (f"{name}.parquet", f"{name}.fans.json"):
+                p = os.path.join(d, n); self.work.put(p, f"tables/{n}"); files.append({"name": n, "size": os.path.getsize(p), "sha256": sha(p)})
+            self._put_json(self.work, f"tables/{name}.json", {"files": files})
 
 
 if __name__ == "__main__":
