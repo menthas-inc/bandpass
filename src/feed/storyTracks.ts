@@ -46,7 +46,11 @@ export function startStoryTracks(doc: Document, deps: StoryTracksDeps): () => vo
   const draw = async (card: StoryCard) => {
     const r = await deps.getRelease(listKey(card, deps.info)).catch(() => null);
     const details = storyDetails(card);
-    if (stopped || !r?.tracks.length || !details) return;
+    // The live pass, 2026-12-03: More like this needs only the story's key and band, which the story has; it is drawn as soon as the story is
+    // near, and the tracks fill in under it when the release lands (the details job may be hundreds behind). With neither, nothing is drawn.
+    const likeHref = deps.like.href(doc, card.key);
+    const tracks = r?.tracks.length ? r : null;
+    if (stopped || (!tracks && !likeHref) || !details) return;
     let m = roots.get(card.li);
     if (!m || !m.host.isConnected) {
       const host = doc.createElement("div"); host.dataset.bandpass = "story-tracks"; host.style.marginTop = "8px";
@@ -57,11 +61,11 @@ export function startStoryTracks(doc: Document, deps: StoryTracksDeps): () => vo
     const p = deps.playing()?.current;
     const playingTrackId = p && playsCard(p, card.key) ? p.trackId : undefined;
     const props = {
-      tracks: r.tracks.map((t) => ({ id: t.id, n: t.num, title: t.title, duration: t.duration, ...(t.streamable === false ? { streamable: false } : {}) })),
+      tracks: tracks ? tracks.tracks.map((t) => ({ id: t.id, n: t.num, title: t.title, duration: t.duration, ...(t.streamable === false ? { streamable: false } : {}) })) : [],
       // The whole list, no inner scroll: stories stack, and a list that scrolls takes the wheel from the page (019 live pass).
-      trackCount: r.trackCount, albumTitle: r.title, cartState: NO_CART, playingTrackId, listHeight: "none" as const,
+      ...(tracks ? { trackCount: tracks.trackCount } : {}), albumTitle: tracks?.title || card.title, cartState: NO_CART, playingTrackId, listHeight: "none" as const,
       onPlayTrack: (t: { id?: number | string }) => { try { deps.onPlay(card, Number(t.id)); } catch { /* ours */ } },
-      likeHref: deps.like.href(doc, card.key), onLikePress: () => { deps.like.press({ key: card.key, bandId: card.bandId }); },
+      likeHref, onLikePress: () => { deps.like.press({ key: card.key, bandId: card.bandId }); },
     };
     try { flushSync(() => m!.root.render(createElement(WishlistExtras, props))); } catch { /* never the page's problem */ }
   };

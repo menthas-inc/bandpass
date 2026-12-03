@@ -81,9 +81,29 @@ describe("the feed's story cards list their album's tracks (the person, 2026-11-
     expect(rows(track).length).toBe(2);
     stop();
   });
-  it("draws nothing for a card whose release is not in yet, and fills in when it lands", async () => {
+  it("live pass 2026-12-03: More like this is drawn as soon as the story is near, before its release lands; no empty track list stands under it, and the tracks fill in when the release does, the link where it was", async () => {
+    document.body.insertAdjacentHTML("afterbegin", `<menu-bar page-context="${JSON.stringify({ identity: { fanUsername: "fan" } }).replace(/"/g, "&quot;")}"></menu-bar>`);
     const album = cards[0]!;
     const stop = startStoryTracks(document, deps);
+    show(album); await tick();
+    const shadow = () => storyTracksShadow(album.li.querySelector<HTMLElement>(STORY_TRACKS_SELECTOR)!)!;
+    const link = shadow().querySelector<HTMLAnchorElement>("a[aria-label^='More like']")!;
+    expect(link.getAttribute("aria-label")).toBe(`More like ${album.title}`);
+    expect(link.getAttribute("href")).toBe("https://bandcamp.com/fan/feed#bandpass-like=0123456789abcdef");
+    pressed.length = 0; link.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    expect(pressed).toEqual([{ key: album.key, bandId: album.bandId }]);
+    expect(shadow().querySelector("[role='group']")).toBeNull();                    // no hairline over nothing
+    expect(shadow().textContent).toBe("More like this");
+    releases.set(album.key, rel(album.key, ["One"]));
+    changed!(); await tick();
+    expect(rows(album).length).toBe(1);
+    expect(shadow().querySelectorAll("a[aria-label^='More like']").length).toBe(1);
+    expect(album.li.querySelectorAll(STORY_TRACKS_SELECTOR).length).toBe(1);        // the same host, filled
+    stop();
+  });
+  it("with Like this off, a card whose release is not in yet draws nothing, and fills in when it lands", async () => {
+    const album = cards[0]!;
+    const stop = startStoryTracks(document, { ...deps, like: { href: () => undefined, press: deps.like.press } });
     show(album); await tick();
     expect(album.li.querySelector(STORY_TRACKS_SELECTOR)).toBeNull();
     releases.set(album.key, rel(album.key, ["One"]));

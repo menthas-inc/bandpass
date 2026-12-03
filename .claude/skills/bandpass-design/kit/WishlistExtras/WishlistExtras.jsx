@@ -224,7 +224,8 @@ export function WishlistExtras({
           <span style={{ font: `12px/1 ${BP.mono}`, fontVariantNumeric: 'tabular-nums', color: P.muted }}>{known ?? ''}</span>
         </span>
       </div>
-      <div ref={listRef} role="group" aria-label={groupLabel}
+      {/* With no tracks, no loading line and no note there is no list to draw (2026-12-03: a feed story's More like this comes before its tracks): no hairline over nothing. */}
+      {tracks.length || loading || note ? <div ref={listRef} role="group" aria-label={groupLabel}
         style={{ ...(whole ? {} : { maxHeight: cap, overflowY: 'auto', scrollbarGutter: 'stable', paddingRight: 6 }), borderTop: `1px solid ${P.rule}`, paddingTop: 3 }}>
         {tracks.map((t) => (
           <Track key={t.id ?? t.n} t={t} playing={t.id === playingTrackId} state={trackStates[t.id] || 'idle'}
@@ -232,7 +233,7 @@ export function WishlistExtras({
         ))}
         {loading ? <div style={noteRow(P)}>Loading the rest of the tracks…</div> : null}
         {note ? <div style={noteRow(P)}>{note}</div> : null}
-      </div>
+      </div> : null}
       {picking?.kind === 'track' ? picker : null}
       <CartRow state={cartState} price={price} currency={currency} cartError={cartError} onAdd={buyRelease} onViewCart={onViewCart} P={P} narrow={narrow} />
       {picking?.kind === 'release' ? picker : null}
