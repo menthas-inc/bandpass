@@ -1,6 +1,6 @@
 # 028 The operator's page, hosted, feature spec
 
-Status: written 2026-12-02 from the person's ask and their three answers the same evening; built 2026-12-03, with a security review folded in before it went up. A short spec on purpose: one page, one password, nothing new stored. The how is in `impl-spec.md`.
+Status: written 2026-12-02 from the person's ask and their three answers the same evening; built 2026-12-03, with a security review folded in before it went up. Live since 2026-12-03 16:50 UTC at `/ops` on the server: checked there with the real password (the page redirects to the sign-in without the cookie, a wrong password is a 401, the cookie's attributes are AC-1's, the summary answers behind it, plain http is turned to https by the host's edge). Not done: a UX review by the reviewer persona, a look on a phone. A short spec on purpose: one page, one password, nothing new stored. The how is in `impl-spec.md`.
 
 ## Why
 
