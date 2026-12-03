@@ -34,6 +34,8 @@ export interface CollectionControlsProps {
 export declare function CollectionControls(props: CollectionControlsProps): JSX.Element;
 
 export interface CollectionFrameProps {
+  /** The region's name; "Bandpass's collection grid" when absent. 026: "Bandpass's wishlist grid" on a wishlist. */
+  label?: string;
   /** The region's heading, read by assistive technology and focused when the block replaces Bandcamp's grid: "84 of 312, sorted by supporters, most first". */
   heading?: string;
   /** "Show Bandcamp's grid": back to purchase order with no filter, Bandcamp's grid shown exactly as it was. */

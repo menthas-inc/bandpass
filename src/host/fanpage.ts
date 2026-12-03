@@ -160,13 +160,31 @@ export function isOwnPage(container: HTMLElement): boolean {
 }
 
 /** 013: the collection tab's wrapper, the inner block Bandpass's row and grid mount in, and Bandcamp's grid with its pager (research 2026-10-15: `#collection-grid > div.inner > #collection-items > (ol, div.expand-container > button.show-more)`). */
-export interface CollectionParts { grid: HTMLElement; inner: HTMLElement; items: HTMLElement; /** "view all": inside `items` in the capture, resolved on its own so a pager Bandcamp moves is hidden too (host-page review). */ pager: HTMLElement | null }
+export interface CollectionParts { grid: HTMLElement; inner: HTMLElement; items: HTMLElement; /** "view all": inside `items` in the capture, resolved on its own so a pager Bandcamp moves is hidden too (host-page review). */ pager: HTMLElement | null;
+  /** 026, the wishlist: the child of `inner` that Bandpass's row and grid go before. Absent (the collection), the row is at the head of `inner` and the grid before `items`. */ before?: HTMLElement }
 export function collectionWrapper(container: HTMLElement): CollectionParts | null {
   const grid = container.querySelector<HTMLElement>("#collection-grid");
   const items = grid?.querySelector<HTMLElement>("#collection-items.collection-items") ?? null;
   const inner = items?.parentElement ?? null;
   const pager = grid?.querySelector<HTMLElement>("button.show-more") ?? null;
   return grid && items && inner && grid.contains(inner) ? { grid, inner, items, pager } : null;
+}
+/** 026 C3: the wishlist tab's wrapper, in the collection's shape (fixtures wishlist.html, wishlist-not-mine.html and research/wishlist/capture: `#wishlist-grid > <one block> … ol.collection-grid`,
+ * the block's id and depth differing between them, so it is found by its shape: the grid's child that holds the list). The whole block is Bandcamp's grid, its "view all" and its
+ * loader, and it is what the takeover hides; so Bandpass's row and grid cannot go inside it. They go beside the wishlist's grid: in its parent (`#grids`), before it.
+ * Never inside `#grid-tabs-sticky`, which goes `position: fixed` on scroll (005's bug): a grid that sits there is not this shape. */
+export function wishlistWrapper(container: HTMLElement): CollectionParts | null {
+  const grid = container.querySelector<HTMLElement>("#wishlist-grid");
+  // The grid's own child that holds the list, whatever sits between them: the captures disagree on the nesting (the list directly in the block, or one more div in).
+  let items = grid?.querySelector<HTMLElement>("ol.collection-grid") ?? null;
+  while (items && items.parentElement !== grid) items = items.parentElement;
+  const inner = grid?.parentElement ?? null;
+  const pager = grid?.querySelector<HTMLElement>("button.show-more") ?? null;
+  return grid && items && inner && !inner.closest("#grid-tabs-sticky") ? { grid, inner, items, pager, before: grid } : null;
+}
+/** A search in the wishlist tab: Bandcamp shows its own results grid, and Bandpass's row and grid step aside. */
+export function isWishlistSearchActive(container: HTMLElement): boolean {
+  return container.querySelector("#wishlist-search-grid.active") !== null;
 }
 /** 013 AC-11, the named takeover: Bandcamp's collection grid and its "view all" button hidden by one inline style while Bandpass's grid stands; given back exactly. */
 export function hideHostCollection(parts: CollectionParts, on: boolean): void {

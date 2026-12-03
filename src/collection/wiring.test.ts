@@ -10,7 +10,7 @@ import { STAND_IN_SELECTOR, standInShadow } from "./grid";
 import { DEFAULT_COLL_SELECTION } from "./rank";
 import { setCollSelection, getCollSelection } from "./selection";
 import { writeCopy } from "./store";
-import { startCollection, type CollectionHandle } from "./wiring";
+import { startCollection, startWishlist, type CollectionHandle } from "./wiring";
 import { addSynced, markHeard } from "../feed/heardStore";
 
 const wishCalls: unknown[] = [];
@@ -181,6 +181,24 @@ describe("the collection tab (013 H10)", () => {
     expect((document.querySelector("#collection-items") as HTMLElement).getAttribute("style")).toBeNull();
     expect(fan.setStandIn.mock.calls.at(-1)![0]).toBeNull();
     expect(await getCollSelection(1)).toEqual(DEFAULT_COLL_SELECTION);
+  });
+
+  it("026 C4: the fan page's cards are Bandpass's grid only while the collection tab is the one shown: another tab gets its own cards back, and the collection's return when it does", async () => {
+    page(165); const src = source(165);
+    start(src); await tick(10);
+    press(row(), "Supporters"); await tick(4);
+    expect(fan.setStandIn.mock.calls.at(-1)![0]).not.toBeNull();
+    const tabs = document.querySelector("#grid-tabs")!; const wishTab = document.createElement("li"); wishTab.dataset.tab = "wishlist"; tabs.append(wishTab);
+    const show = (tab: "collection" | "wishlist") => {
+      for (const li of tabs.querySelectorAll("li[data-tab]")) li.classList.toggle("active", (li as HTMLElement).dataset.tab === tab);
+      document.querySelector("#collection-grid")!.classList.toggle("active", tab === "collection"); document.querySelector("#wishlist-grid")!.classList.toggle("active", tab === "wishlist");
+    };
+    show("wishlist");
+    await vi.waitFor(() => expect(fan.setStandIn.mock.calls.at(-1)![0]).toBeNull());   // the wishlist's own cards are the fan page's again
+    expect(standIn()).not.toBeNull();                                                 // the collection's grid is as it was, under Bandcamp's own hiding
+    show("collection");
+    await vi.waitFor(() => expect(fan.setStandIn.mock.calls.at(-1)![0]).not.toBeNull());
+    expect((fan.setStandIn.mock.calls.at(-1)![0] as { cards(): GridCard[] }).cards()[0]!.key).toBe("a2");
   });
 
   it("stop takes the row and Bandpass's grid away, gives Bandcamp's grid back and cancels a read in flight", async () => {
@@ -393,6 +411,172 @@ describe("the collection tab (013 H10)", () => {
       await tick(6);
       expect(row().textContent).toContain("Your taste"); expect(off.load).toHaveBeenCalledTimes(1);
     });
+  });
+});
+
+describe("026 C4: Your taste on the wishlist tab", () => {
+  type Pending = { keys: string[]; onScores: (s: ReadonlyMap<string, number>) => void; end: (how: string) => void };
+  let handle: CollectionHandle | null = null;
+  let fan: { setStandIn: ReturnType<typeof vi.fn>; play: ReturnType<typeof vi.fn> };
+  let asks: Pending[];
+  const taste = (offered = true) => ({ offered, load: vi.fn((keys: readonly string[], onScores: (s: ReadonlyMap<string, number>) => void) => new Promise<string>((resolve) => { asks.push({ keys: [...keys], onScores, end: resolve }); })) });
+  /** The person's own wishlist tab, as captured, saying it holds `count` items. */
+  function wishPage(count: number) {
+    const blob = JSON.parse(fx("wishlist-pagedata.json")); blob.wishlist_data.item_count = count;
+    document.body.innerHTML = `<div id="pagedata"></div>${fx("wishlist.html")}`;
+    document.querySelector("#pagedata")!.setAttribute("data-blob", JSON.stringify(blob));
+  }
+  beforeEach(async () => {
+    fakeBrowser.reset(); asks = [];
+    await fakeBrowser.storage.local.set({ "collection:1": { writtenAt: Date.now(), owned: [], wishlisted: [], following: [] }, settings: { enabled: true, background: true, recommend: true, buyAtMinimum: true } });
+    fan = { setStandIn: vi.fn(), play: vi.fn() };
+  });
+  afterEach(() => { handle?.stop(); handle = null; document.body.innerHTML = ""; });
+  const start = (src: ReturnType<typeof source>, t: ReturnType<typeof taste>) => {
+    handle = startWishlist({ doc: document, data: readFanPageData(document)!, fan: fan as never, background: () => true, isVisible: () => true, trusted: () => true, now: () => NOW, fetchPage: src.fetchPage, underLease: (fn: () => Promise<unknown>) => fn(), sleep: async () => undefined, taste: t } as never);
+    return handle;
+  };
+  const host = () => document.querySelector<HTMLElement>(ROW_SELECTOR);
+  const row = () => rowShadow(host()!)!;
+  const standIn = () => { const h = document.querySelector<HTMLElement>(STAND_IN_SELECTOR); return h ? standInShadow(h) ?? null : null; };
+  const radios = () => Array.from(row().querySelectorAll<HTMLElement>("[role=radio]"));
+  const chosen = () => { const b = row().querySelector<HTMLElement>("[role=radio][aria-checked=true]"); return b?.getAttribute("aria-label") ?? b?.textContent ?? ""; };
+  const press = (root: ShadowRoot, name: string | RegExp) => {
+    const b = Array.from(root.querySelectorAll<HTMLElement>("button, [role=radio]")).find((x) => (typeof name === "string" ? (x.getAttribute("aria-label") ?? x.textContent) === name : name.test(x.getAttribute("aria-label") ?? x.textContent ?? "")));
+    if (!b) throw new Error(`no ${String(name)}`);
+    b.click();
+  };
+  const block = () => document.querySelector<HTMLElement>("#wishlist-items-container")!;
+  const order = () => (fan.setStandIn.mock.calls.at(-1)?.[0] as { cards(): GridCard[] } | null)?.cards().slice(0, 3).map((c) => `T${c.key.slice(1)}`) ?? [];
+
+  it("the row sits in #grids before the wishlist's grid and offers Date added and Your taste and no filter; on arrival nothing is read, asked or moved", async () => {
+    wishPage(143); const src = source(143); const t = taste();
+    start(src, t);
+    await tick(10);
+    expect(host()!.parentElement!.id).toBe("grids"); expect(host()!.nextElementSibling!.id).toBe("wishlist-grid");
+    expect(host()!.closest("#grid-tabs-sticky")).toBeNull();
+    expect(radios().map((r) => r.textContent!.replace(/[^A-Za-z ]/g, "").trim())).toEqual(["Date added", "Your taste"]);
+    expect(row().querySelectorAll("[role=checkbox]").length).toBe(0);
+    expect(chosen()).toBe("Date added");
+    expect(src.calls).toEqual([]); expect(t.load).not.toHaveBeenCalled(); expect(standIn()).toBeNull();
+    expect(block().getAttribute("style")).toBeNull();
+    press(row(), "Date added"); await tick();                                          // Bandcamp's own order does not reverse (AC-1)
+    expect(chosen()).toBe("Date added"); expect(src.calls).toEqual([]); expect(standIn()).toBeNull();
+  });
+
+  it("under 500, Your taste reads the whole wishlist on its own and asks for its keys; sorted, Bandpass's grid stands in, the heading says the count scored, and nothing of the wishlist is kept on the device", async () => {
+    wishPage(143); const src = source(143); const t = taste();
+    start(src, t);
+    await tick(10);
+    const before = Object.keys(await fakeBrowser.storage.local.get(null)).sort();
+    press(row(), "Your taste");
+    await tick(12);
+    expect(src.calls).toEqual([null, "100"]);
+    expect(t.load).toHaveBeenCalledTimes(1); expect(asks[0]!.keys.length).toBe(143); expect(asks[0]!.keys[0]).toBe("a143");
+    expect(chosen()).toBe("Date added"); expect(standIn()).toBeNull();                 // AC-4: the mark and the grid stay until scores land
+    expect(row().textContent).toContain("Sorting by your taste…");
+    asks[0]!.onScores(new Map([["a1", 900], ["a7", 100], ["a9", 500]])); asks[0]!.end("done");
+    await tick();
+    expect(chosen()).toBe("Closest to your taste first");
+    expect(order()).toEqual(["T1", "T9", "T7"]);
+    expect(standIn()!.querySelector("[role=region]")!.getAttribute("aria-label")).toBe("Bandpass's wishlist grid");
+    expect(standIn()!.textContent).toContain("3 of 143 scored");
+    expect(row().textContent).toContain("Sorted by your taste, 3 of 143 scored");
+    expect(block().style.display).toBe("none");                                       // the takeover: Bandcamp's grid, pager and loader, one inline style
+    const grid = document.querySelector<HTMLElement>(STAND_IN_SELECTOR)!;
+    expect(grid.parentElement!.id).toBe("grids"); expect(grid.nextElementSibling!.id).toBe("wishlist-grid"); expect(grid.previousElementSibling).toBe(host());
+    expect(fan.setStandIn.mock.calls.at(-1)![0]).toMatchObject({ taste: true });      // the fan page's plays then say wishlist@026
+    // No copy and no selection: the wishlist is held for the visit. The one write is the hour's count of reads nobody pressed, times only (013's budget).
+    expect(Object.keys(await fakeBrowser.storage.local.get(null)).sort()).toEqual([...before, "fancoll:auto"].sort());
+    expect(JSON.stringify(await fakeBrowser.storage.local.get(null))).not.toContain("T143");
+    press(row(), /taste/i); await tick();                                              // pressed again: furthest first, no second ask and no second read
+    expect(order()).toEqual(["T7", "T9", "T1"]); expect(t.load).toHaveBeenCalledTimes(1); expect(src.calls.length).toBe(2);
+  });
+
+  it("Show Bandcamp's grid, and Date added, put Bandcamp's wishlist back exactly; Your taste again sorts what is held without a second read", async () => {
+    wishPage(143); const src = source(143); const t = taste();
+    start(src, t);
+    await tick(10);
+    block().setAttribute("style", "opacity: 0.9;");
+    press(row(), "Your taste"); await tick(12);
+    asks[0]!.onScores(new Map([["a1", 900]])); asks[0]!.end("done"); await tick();
+    expect(block().style.display).toBe("none");
+    press(standIn()!, "Show Bandcamp's grid"); await tick();
+    expect(standIn()).toBeNull(); expect(block().getAttribute("style")).toBe("opacity: 0.9;");
+    expect(chosen()).toBe("Date added"); expect(fan.setStandIn.mock.calls.at(-1)![0]).toBeNull();
+    press(row(), "Your taste"); await tick();
+    expect(src.calls.length).toBe(2);                                                  // the wishlist is held for the visit
+    asks.at(-1)!.onScores(new Map([["a1", 900]])); asks.at(-1)!.end("done"); await tick();
+    expect(standIn()).not.toBeNull();
+    press(row(), "Date added"); await tick();
+    expect(standIn()).toBeNull(); expect(block().getAttribute("style")).toBe("opacity: 0.9;");
+  });
+
+  it("a wishlist of 500 or more waits for the press: the row offers to read all of it, and reads only then", async () => {
+    wishPage(600); const src = source(600); const t = taste();
+    start(src, t);
+    await tick(10);
+    press(row(), "Your taste"); await tick(10);
+    expect(src.calls).toEqual([]); expect(t.load).not.toHaveBeenCalled();
+    expect(row().textContent).toContain("Your taste needs the whole wishlist"); expect(row().textContent).toContain("Read all 600 to sort");
+    expect(chosen()).toBe("Date added"); expect(standIn()).toBeNull();
+    press(row(), "Read all 600 to sort"); await tick(20);
+    expect(src.calls.length).toBe(6);
+    expect(asks[0]!.keys.length).toBe(600);
+  });
+
+  it("Bandcamp's own wishlist search, and another tab, hide the row and give Bandcamp's block back; back on the wishlist the sorted grid returns", async () => {
+    wishPage(143); const src = source(143); const t = taste();
+    start(src, t);
+    await tick(10);
+    press(row(), "Your taste"); await tick(12);
+    asks[0]!.onScores(new Map([["a1", 900]])); asks[0]!.end("done"); await tick();
+    const search = document.querySelector("#wishlist-search-grid")!;
+    search.classList.add("active");
+    await vi.waitFor(() => expect(host()!.style.display).toBe("none"));
+    expect(standIn()).toBeNull(); expect(block().style.display).toBe(""); expect(fan.setStandIn.mock.calls.at(-1)![0]).toBeNull();
+    search.classList.remove("active");
+    await vi.waitFor(() => expect(host()!.style.display).toBe(""));
+    expect(standIn()).not.toBeNull(); expect(block().style.display).toBe("none");
+    // The collection tab: Bandcamp moves `active` between the tabs and their grids.
+    document.querySelector("#grid-tabs li[data-tab=wishlist]")!.classList.remove("active"); document.querySelector("#grid-tabs li[data-tab=collection]")!.classList.add("active");
+    document.querySelector("#wishlist-grid")!.classList.remove("active"); document.querySelector("#collection-grid")!.classList.add("active");
+    await vi.waitFor(() => expect(host()!.style.display).toBe("none"));
+    expect(standIn()).toBeNull(); expect(block().style.display).toBe("");
+  });
+
+  it("where Your taste is not offered (Recommendations off, or a build with no server) there is no row to draw: the wishlist is Bandcamp's", async () => {
+    wishPage(143); const src = source(143);
+    start(src, taste(false));
+    await tick(10);
+    expect(host()!.style.display).toBe("none");
+    handle!.stop(); handle = null;
+    expect(host()).toBeNull();
+    await fakeBrowser.storage.local.set({ settings: { enabled: true, background: true, recommend: false, buyAtMinimum: true } });
+    wishPage(143);
+    start(src, taste());
+    await tick(10);
+    expect(host()!.style.display).toBe("none");
+    await fakeBrowser.storage.local.set({ settings: { enabled: true, background: true, recommend: true, buyAtMinimum: true } });
+    await vi.waitFor(() => expect(host()!.style.display).toBe(""));
+    expect(src.calls).toEqual([]);
+  });
+
+  it("another fan's wishlist is drawn by Bandcamp only when its tab is opened: the row starts then", async () => {
+    page(165);                                                                        // another fan's page, on the collection tab: #wishlist-grid is empty
+    const src = source(40); const t = taste();
+    start(src, t);
+    await tick(10);
+    expect(host()).toBeNull();
+    const grid = document.querySelector<HTMLElement>("#wishlist-grid")!;
+    grid.innerHTML = `<div class="inner"><div id="wishlist-items" class="collection-items"><ol class="collection-grid" data-iswish="true"><li class="collection-item-container"></li></ol></div></div>`;
+    document.querySelector("#grid-tabs li[data-tab=collection]")!.classList.remove("active"); document.querySelector("#collection-grid")!.classList.remove("active");
+    const tab = document.createElement("li"); tab.dataset.tab = "wishlist"; tab.className = "active"; document.querySelector("#grid-tabs")!.append(tab);
+    grid.classList.add("active");
+    await vi.waitFor(() => expect(host()).not.toBeNull());
+    await tick(10);
+    expect(host()!.nextElementSibling).toBe(grid); expect(host()!.style.display).toBe("");
+    expect(radios().length).toBe(2);
   });
 });
 

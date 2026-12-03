@@ -128,13 +128,34 @@ B1 and B2 built 2026-12-03 on `claude/recs-web-883f7a`. As built, where the task
   are 027's. *(AC-5, AC-8)* Built 2026-12-03 in one change with 027 B1 to B4 (its tasks file has the notes), so
   the slice carries three orders from the start; the rail's half is in `src/feed/wiring.taste.test.ts` (there is
   no `src/feed/wiring.test.ts`).
-- [ ] **C2 · The wishlist's read.** `src/host/fan.test.ts` on a fixture cut from the wishlist capture:
+C2 to C4 built 2026-12-03 on `claude/recs-web-883f7a`. As built, where the tasks' words left room:
+
+- **C2:** the fixture is 018's capture of a live `wishlist_items` answer (`src/host/__fixtures__/wishlist-items.json`,
+  already scrubbed and scanned); `fetchWishlistPage` goes through the collection read's parser.
+- **C3:** the captures disagree on the nesting inside `#wishlist-grid` (the list directly in
+  `#wishlist-items-container`, one div deeper in `research/wishlist/capture`, and `div.inner > #wishlist-items` in
+  the derived not-mine fixture), so the block is found by its shape: the grid's own child that holds the list. That
+  whole block is what the takeover hides, so the row and our grid go beside the wishlist's grid: `inner` is its
+  parent (`#grids` on the page) and `before` the grid itself; a grid inside `#grid-tabs-sticky` is no wrapper.
+- **C4:** the wishlist's row is the collection's wiring with `surface: "wishlist"`, started by `startWishlist`, which
+  waits for the wrapper (another fan's `#wishlist-grid` is empty until its tab is opened). Nothing is read on
+  arrival: the press of Your taste reads, on its own under 500 (it counts in 013's hour of unpressed reads) and
+  behind "Read all N to sort" at 500 or more. No copy and no selection are stored. Date added is Bandcamp's own
+  order and does not reverse. Because the row and grid sit outside the tab's own grid, the wiring shows them only
+  on the wishlist tab and out of its search, and gives Bandcamp's block back when they hide; with Your taste not
+  offered there is no row. The row and grid are held to the width of Bandcamp's block and centred (measured; not
+  seen live). `CollectionFrame` gains `label` ("Bandpass's wishlist grid"). **Found on the way, and fixed with a
+  test:** the collection's stand-in kept the fan page's cards while another tab was shown (the wishlist's own
+  cards then got no treatment); it hands them back when its tab is left and takes them again on return. The
+  origin's test, missing since A8, is in `src/wishlist/wiring.test.ts` (`wishlist@026`, `collection@026`).
+
+- [x] **C2 · The wishlist's read.** `src/host/fan.test.ts` on a fixture cut from the wishlist capture:
   `wishlist_items` pages from the last item's own token, stops on an error envelope, and gives the collection
   read's items. *(BP-4)*
-- [ ] **C3 · The wishlist's wrapper.** `src/host/fanpage.test.ts` on `wishlist.html` and `wishlist-not-mine.html`:
+- [x] **C3 · The wishlist's wrapper.** `src/host/fanpage.test.ts` on `wishlist.html` and `wishlist-not-mine.html`:
   `wishlistWrapper` finds the grid, the inner block and the pager; the row's host is inside `#grids`, before the
   wishlist's grid, outside `#grid-tabs-sticky`; hiding and giving back restores every inline style. *(BP-1, BP-4)*
-- [ ] **C4 · The wishlist row.** `src/collection/wiring.test.ts`: started on the wishlist's parts, the row offers
+- [x] **C4 · The wishlist row.** `src/collection/wiring.test.ts`: started on the wishlist's parts, the row offers
   Date added and Your taste and no filter; a wishlist longer than loaded offers "Read all N to sort"; sorted, our
   grid stands in and the heading says the count scored; Show Bandcamp's grid puts it back; Bandcamp's search grid
   hides the row; a play carries `wishlist@026`. *(AC-8, AC-15)*

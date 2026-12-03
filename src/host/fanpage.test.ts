@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { Window } from "happy-dom";
-import { activeGrid, artistUrl, collectionWrapper, fanSlug, firstHostCardLink, hostGridWidth, hideHostCollection, isCollectionSearchActive, isPrivateGrid, findFanContainer, gridCards, interceptGridPlay, isFanPageUrl, isOwnPage, observeGrids, pressCollectors, readFanPageData, treatCard, collectorsOpen, extrasAnchor } from "./fanpage";
+import { activeGrid, artistUrl, collectionWrapper, wishlistWrapper, isWishlistSearchActive, fanSlug, firstHostCardLink, hostGridWidth, hideHostCollection, isCollectionSearchActive, isPrivateGrid, findFanContainer, gridCards, interceptGridPlay, isFanPageUrl, isOwnPage, observeGrids, pressCollectors, readFanPageData, treatCard, collectorsOpen, extrasAnchor } from "./fanpage";
 
 const fx = (f: string) => readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__", f), "utf8");
 function page(html = fx("wishlist.html"), url = "https://bandcamp.com/fan/wishlist", blob?: string) {
@@ -376,6 +376,67 @@ describe("another fan's page, seen as a visitor (013 H1)", () => {
     const g = activeGrid(findFanContainer(doc)!)!;
     expect(g.tab).toBe("collection");
     expect(gridCards(g.list).length).toBe(6);
+  });
+});
+
+describe("026 C3: the wishlist tab's wrapper", () => {
+  it("on the person's own wishlist: Bandcamp's grid block, its pager when there is one, and a mount place inside #grids, before the wishlist's grid, outside the sticky tab block and clear of the wishlist's controls", () => {
+    const container = findFanContainer(page())!;
+    const parts = wishlistWrapper(container)!;
+    expect(parts.grid.id).toBe("wishlist-grid");
+    expect(parts.items.id).toBe("wishlist-items-container");
+    expect(parts.items.querySelector(":scope > ol.collection-grid[data-iswish='true']")).not.toBeNull();
+    expect(parts.pager).toBeNull();                                                   // ten of ten loaded in the capture: no "view all"
+    expect(firstHostCardLink(parts)).not.toBeNull();                                  // where focus lands when Bandcamp's grid comes back
+    expect(parts.inner.id).toBe("grids"); expect(parts.before).toBe(parts.grid);
+    expect(parts.grid.parentElement).toBe(parts.inner);
+    // Where Bandpass's row goes: a child of #grids just before the wishlist's grid.
+    const host = container.ownerDocument.createElement("div");
+    parts.inner.insertBefore(host, parts.before!);
+    expect(host.nextElementSibling).toBe(parts.grid);
+    expect(host.closest("#grid-tabs-sticky")).toBeNull(); expect(host.closest("#wishlist-controls")).toBeNull(); expect(host.closest("#wishlist-grid")).toBeNull();
+    // A wishlist longer than loaded has Bandcamp's "view all" in the block: found, and hidden with it.
+    const more = container.ownerDocument.createElement("button"); more.className = "show-more g-button";
+    parts.items.querySelector(".expand-container")!.prepend(more);
+    expect(wishlistWrapper(container)!.pager).toBe(more);
+  });
+  it("on another fan's wishlist the block has another id and is found by its shape; hiding and giving back restores every inline style, the pager's too when Bandcamp lifts it out", () => {
+    const container = findFanContainer(page(fx("wishlist-not-mine.html")))!;
+    const parts = wishlistWrapper(container)!;
+    expect(parts.grid.id).toBe("wishlist-grid");
+    expect(parts.items.parentElement).toBe(parts.grid); expect(parts.items.querySelector("#wishlist-items > ol.collection-grid")).not.toBeNull();
+    expect(parts.inner).toBe(parts.grid.parentElement);
+    // The live capture nests the list one div deeper than the fixture: the same block is found.
+    const captured = wishlistWrapper(findFanContainer(page(readFileSync(path.resolve(process.cwd(), "research/wishlist/capture/wishlist-dom.html"), "utf8")))!)!;
+    expect(captured.items.id).toBe("wishlist-items-container"); expect(captured.inner.id).toBe("grids");
+    expect(captured.items.querySelector("#wishlist-items > ol.collection-grid")).not.toBeNull();
+    parts.items.setAttribute("style", "opacity: 0.9;");
+    const pager = container.ownerDocument.createElement("button"); pager.className = "show-more"; pager.setAttribute("style", "color: red;");
+    parts.grid.append(pager);
+    const lifted = wishlistWrapper(container)!;
+    hideHostCollection(lifted, true);
+    expect(lifted.items.style.display).toBe("none"); expect(pager.style.display).toBe("none");
+    hideHostCollection(lifted, false);
+    expect(lifted.items.getAttribute("style")).toBe("opacity: 0.9;"); expect(pager.getAttribute("style")).toBe("color: red;");
+  });
+  it("no wrapper where the shape is not there: no wishlist grid, a grid with no list, or a grid that sits inside the sticky block", () => {
+    const doc = page();
+    const container = findFanContainer(doc)!;
+    const grid = container.querySelector<HTMLElement>("#wishlist-grid")!;
+    container.querySelector("#grid-tabs-sticky")!.append(grid);
+    expect(wishlistWrapper(container)).toBeNull();
+    const again = findFanContainer(page())!;
+    again.querySelector("#wishlist-grid ol.collection-grid")!.remove();
+    expect(wishlistWrapper(again)).toBeNull();
+    const none = findFanContainer(page())!;
+    none.querySelector("#wishlist-grid")!.remove();
+    expect(wishlistWrapper(none)).toBeNull();
+  });
+  it("Bandcamp's own wishlist search is read from its results grid being the active one", () => {
+    const container = findFanContainer(page())!;
+    expect(isWishlistSearchActive(container)).toBe(false);
+    container.querySelector("#wishlist-search-grid")!.classList.add("active");
+    expect(isWishlistSearchActive(container)).toBe(true);
   });
 });
 

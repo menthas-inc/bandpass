@@ -86,12 +86,12 @@ export function CollectionControls({ orders = [], order, reversed = false, onOrd
 /** The block that stands in for Bandcamp's grid: a named region with its heading (what is shown and in which order, the focus target
  *  when the block replaces Bandcamp's grid), its head (back to Bandcamp's grid, skip past the grid), the cards on the host's bleed
  *  and wrap, "Show 100 more" when more are left, and an end marker. Skip is a button: a same-page link cannot reach an id in a shadow root. */
-export function CollectionFrame({ heading = '', onShowHost, onMore, moreLabel, headRef, endRef, gridWidth, children }) {
+export function CollectionFrame({ heading = '', label = "Bandpass's collection grid", onShowHost, onMore, moreLabel, headRef, endRef, gridWidth, children }) {
   const end = React.useRef(null);
   const [headFocus, setHeadFocus] = React.useState(false);
   const setEnd = (el) => { end.current = el; endRef?.(el); };
   return (
-    <div role="region" aria-label="Bandpass's collection grid" style={{ ...EDGE, fontFamily: BP.ui, boxSizing: 'border-box', width: '100%', paddingTop: 4 }}>
+    <div role="region" aria-label={label} style={{ ...EDGE, fontFamily: BP.ui, boxSizing: 'border-box', width: '100%', paddingTop: 4 }}>
       {/* Visible, with a drawn ring: focus lands here when the block replaces Bandcamp's grid (live pass 2026-10-15). */}
       <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 4, marginBottom: 8 }}>
         <div role="heading" aria-level={2} ref={headRef} tabIndex={-1} onFocus={() => setHeadFocus(true)} onBlur={() => setHeadFocus(false)}

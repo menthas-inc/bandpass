@@ -22,8 +22,13 @@ export const ORDER_NAMES: Record<CollOrder, { forward: string; reversed: string 
 // The followed-fans filter is named for what it keeps, apart from the order's words: one row, two controls, two names (UX review, live pass).
 const FILTER_LABELS: Record<CollFilter, string> = { notOwned: "Not in my collection", purchasable: "Purchasable", albumsOnly: "Albums only", unheard: "Unheard only", following: "Has a buyer you follow" };
 
+/** 026 C4: the wishlist's row. Its first order is Bandcamp's own, which does not reverse (AC-1). */
+const DATE_ADDED = { id: "purchase" as const, label: "Date added", names: { forward: "Date added", reversed: "Date added" } };
+
 export type RowPhase = "idle" | "press" | "reading" | "partial" | "private" | "empty" | "error" | "off";
 export interface RowState {
+  /** 026 C4: the wishlist's row: Date added and Your taste, no filter, and the lines say wishlist. Absent, the collection's. */
+  surface?: "wishlist";
   selection: CollSelection;
   /** 026 AC-4: the order the grid is in, where that is not the chosen one: Your taste is chosen at the press and applied when its scores land. Absent, the selection's own. */
   applied?: { order: CollOrder; reversed: boolean };
@@ -51,18 +56,19 @@ const UNSORTED: ReadonlySet<string> = new Set(["press", "private", "empty", "err
 
 export function controlsProps(s: RowState, h: RowHandlers): CollectionControlsProps {
   const lines: CollectionLine[] = [];
+  const wish = s.surface === "wishlist"; const noun = wish ? "wishlist" : "collection";
   const of = s.count !== undefined ? n(s.count) : null;
   const filtered = COLL_FILTERS.some((f) => s.selection.filters[f]);
   switch (s.phase) {
     case "press":
-      lines.push({ text: s.selection.order !== "purchase" ? `${ORDER_LABELS[s.selection.order]} needs the whole collection` : filtered ? "These filters need the whole collection" : "", action: { label: of ? `Read all ${of} to sort` : "Read the whole collection to sort", onPress: (e: Event) => h.onRead(e) } });
+      lines.push({ text: s.selection.order !== "purchase" ? `${ORDER_LABELS[s.selection.order]} needs the whole ${noun}` : filtered ? "These filters need the whole collection" : "", action: { label: of ? `Read all ${of} to sort` : `Read the whole ${noun} to sort`, onPress: (e: Event) => h.onRead(e) } });
       break;
     case "reading": lines.push({ text: of ? `Reading ${n(s.read)} of ${of}` : `Reading ${n(s.read)}`, action: { label: "Stop", onPress: (e: Event) => h.onStop(e) } }); break;
     case "partial": lines.push({ text: `Sorted over the ${n(s.read)} read so far`, action: { label: "Read the rest", onPress: (e: Event) => h.onRead(e) } }); break;
-    case "private": lines.push({ text: "This fan's collection is private" }); break;
-    case "empty": lines.push({ text: "Nothing in this collection to sort" }); break;
-    case "error": lines.push({ text: "Could not read this collection.", action: { label: "Try again", onPress: (e: Event) => h.onRead(e) } }); break;
-    case "off": lines.push({ text: "Background fetching is off. Turn it on in the Bandpass popup to read this collection." }); break;
+    case "private": lines.push({ text: `This fan's ${noun} is private` }); break;
+    case "empty": lines.push({ text: `Nothing in this ${noun} to sort` }); break;
+    case "error": lines.push({ text: `Could not read this ${noun}.`, action: { label: "Try again", onPress: (e: Event) => h.onRead(e) } }); break;
+    case "off": lines.push({ text: `Background fetching is off. Turn it on in the Bandpass popup to read this ${noun}.` }); break;
     default: break;
   }
   if (s.selection.order === "following" && s.read > 0 && s.phase !== "reading") {
@@ -87,7 +93,8 @@ export function controlsProps(s: RowState, h: RowHandlers): CollectionControlsPr
   // 026 AC-3: a sorted list says how many of its items were scored, so a sort over a few of many does not pass for a sort of all.
   const status = tasteSorted && s.taste!.scored ? `${TASTE.sorted(s.taste!.scored, s.taste!.of)} · ${shownOf}` : shownOf;
   return {
-    orders: [...COLL_ORDERS, ...(s.taste ? ["taste" as const] : [])].map((id) => ({ id, label: ORDER_LABELS[id], names: ORDER_NAMES[id], ...(id === "random" ? { shuffle: true } : {}) })),
+    orders: wish ? [DATE_ADDED, ...(s.taste ? [{ id: "taste" as const, label: ORDER_LABELS.taste, names: ORDER_NAMES.taste }] : [])]
+      : [...COLL_ORDERS, ...(s.taste ? ["taste" as const] : [])].map((id) => ({ id, label: ORDER_LABELS[id], names: ORDER_NAMES[id], ...(id === "random" ? { shuffle: true } : {}) })),
     // The chip drawn as chosen is the order the grid is in. Until the collection is read (or when it cannot be) that is
     // Bandcamp's own purchase order, whatever was pressed: the line above offers the read, and the pressed order is drawn
     // once rows are being sorted by it (the live pass, 2026-11-19: a latched chip over an unsorted grid read as applied).
@@ -95,7 +102,7 @@ export function controlsProps(s: RowState, h: RowHandlers): CollectionControlsPr
     ...(UNSORTED.has(s.phase) ? { order: "purchase" as const, reversed: false } : applied),
     onOrder: (id, e) => h.onOrder(id as CollOrder, e),
     // No count before anything is read: a 0 there reads as a fact about the collection (live pass).
-    filters: COLL_FILTERS.map((id) => ({ id, label: FILTER_LABELS[id], on: s.selection.filters[id], ...(s.counts && s.read > 0 ? { count: s.counts[id] } : {}) })),
+    filters: wish ? [] : COLL_FILTERS.map((id) => ({ id, label: FILTER_LABELS[id], on: s.selection.filters[id], ...(s.counts && s.read > 0 ? { count: s.counts[id] } : {}) })),
     onFilter: (id, on, e) => h.onFilter(id as CollFilter, on, e),
     status, lines, announce: s.announce,
   };
@@ -105,7 +112,7 @@ export const ROW_SELECTOR = '[data-bandpass="fc-row"]';
 const shadows = new WeakMap<HTMLElement, ShadowRoot>();
 /** The row's closed root, for tests and for nothing on the page (011's rule for new hosts). */
 export function rowShadow(host: HTMLElement): ShadowRoot | undefined { return shadows.get(host); }
-export interface RowMount { render(p: CollectionControlsProps): void; unmount(): void; shadow(): ShadowRoot | null }
+export interface RowMount { render(p: CollectionControlsProps): void; unmount(): void; shadow(): ShadowRoot | null; /** 026: our own host, shown or not (the wishlist's row sits beside the tab's grid, so the tab does not hide it), and held to a width, centred. */ place(o: { shown: boolean; width?: number }): void }
 /** The row's one shadow root, before `before` inside `parent` (the collection tab's inner block, ahead of Bandpass's grid and Bandcamp's). */
 export function mountRow(doc: Document, parent: HTMLElement, before: Element | null): RowMount {
   const host = doc.createElement("div");
@@ -119,5 +126,9 @@ export function mountRow(doc: Document, parent: HTMLElement, before: Element | n
     render(p) { try { flushSync(() => root.render(createElement(CollectionControls, p))); } catch { /* the page keeps working */ } },
     unmount() { try { root.unmount(); } catch { /* stale */ } host.remove(); },
     shadow: () => shadow,
+    place(o) {
+      host.style.display = o.shown ? "" : "none";
+      if (o.width && o.width > 0) Object.assign(host.style, { width: `${o.width}px`, maxWidth: "100%", marginLeft: "auto", marginRight: "auto", marginTop: "16px" });
+    },
   };
 }

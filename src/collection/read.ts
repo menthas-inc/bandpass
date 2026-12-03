@@ -47,6 +47,8 @@ export interface ReadDeps {
   now(): number;
   sleep(ms: number): Promise<void>;
   onProgress(p: ReadProgress): void;
+  /** 026: false for a read that is held for the visit and never written (a wishlist: the copy store is the collection's). */
+  keep?: false;
 }
 
 const WRITE_EVERY = 5;
@@ -72,7 +74,7 @@ export async function readCollection(d: ReadDeps, plan: Exclude<ReadPlan, { kind
     return dedupe([...read, ...prior] as CollectionPageItem[]);
   };
   const complete = () => (plan.kind === "refresh" ? !refreshGap : !more);
-  const save = async () => { await writeCopy(d.pageFanId, { v: 1, readAt: startAt, openedAt: d.now(), complete: complete(), count: count ?? assemble().length, items: assemble() }, d.now()); };
+  const save = async () => { if (d.keep === false) return; await writeCopy(d.pageFanId, { v: 1, readAt: startAt, openedAt: d.now(), complete: complete(), count: count ?? assemble().length, items: assemble() }, d.now()); };
 
   while (more) {
     if (d.signal?.aborted) { state = "stopped"; break; }

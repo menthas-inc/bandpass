@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
-import { findFanContainer, readFanPageData } from "../host/fanpage";
+import { activeGrid, findFanContainer, gridCards, readFanPageData } from "../host/fanpage";
 import { putRelease } from "../feed/releaseCache";
 import { markHeard } from "../feed/heardStore";
 import type { Release } from "../host/release";
@@ -64,6 +64,23 @@ describe("startFanPage (005 D4, D5, D6)", () => {
     await tick(4);
     expect(chip(lis[0]!)).not.toBeNull();
     expect(chip(lis[1]!)).toBeNull();
+  });
+  it("026 (AC-15): a play from a grid in the fan's taste order says so in its origin: wishlist@026 on the person's own wishlist, collection@026 on their collection; any other order is the page's plain code", async () => {
+    const was = location.pathname;
+    try {
+      history.replaceState(null, "", "/fan/wishlist");
+      start(); await tick();
+      const cards = gridCards(activeGrid(findFanContainer(document)!)!.list);
+      const origin = async () => { handles!.play(cards[0]!); await tick(10); return port.last<{ origin?: string }>("play").origin; };
+      expect(await origin()).toBe("wishlist");
+      handles!.setStandIn({ cards: () => cards, box: () => null, taste: true });
+      expect(await origin()).toBe("wishlist@026");
+      handles!.setStandIn({ cards: () => cards, box: () => null });
+      expect(await origin()).toBe("wishlist");
+      history.replaceState(null, "", "/fan");
+      handles!.setStandIn({ cards: () => cards, box: () => null, taste: true });
+      expect(await origin()).toBe("collection@026");
+    } finally { history.replaceState(null, "", was); }
   });
   it("treats every card of the active grid; a press on the first card's native play anchor starts a run of the grid, expanded, from its first track", async () => {
     start();
