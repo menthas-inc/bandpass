@@ -288,6 +288,28 @@ def test_pool_thin_lists_only_the_albums_with_no_id():
         assert all(set(r.tolist()) <= {900, 901} for r in b.values()) and 900 in b[6] and 901 in b[9]   # a list of thin albums alone finds both thin targets
 
 
+def test_a_training_without_validation_ends_on_the_weights_the_measured_training_ends_on():
+    """Spec 025: the night trains with no validation fans (there are none for today). One epoch, so the research run's one
+    validation comes after its last step: the two must then hold the same weights, and list the same albums."""
+    import torch
+    from safetensors.torch import load_file
+    C = thin_world(); cat, cs, train, val = forward_world(C)
+    cfg = {"epochs": 1, "batch": 16, "uniform": 8, "lr": 0.02, "warmup": 2, "dim": 8, "log_every": 2, "workers": 0, "val_every": 1.0, "patience": 100, "list_from": "last", "seed": 3}
+    with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
+        R.fit(cfg, cat, train, val, a, accelerator="cpu")
+        card = R.fit(cfg, cat, train, None, b, accelerator="cpu")
+        assert card["steps"] > 1 and card["last_saved"] and not os.path.exists(os.path.join(b, "ckpt")) and not glob.glob(os.path.join(b, "*.pkl"))   # no checkpoint, no pickle
+        was = torch.load(os.path.join(a, "ckpt", "last.ckpt"), map_location="cpu", weights_only=False)["state_dict"]
+        now = load_file(os.path.join(b, "weights.safetensors"))
+        assert now and all(torch.equal(was[k], v) for k, v in now.items()), "the same training, step for step"
+        # Listed from the saved weights and a catalogue read back from its file, as the night will.
+        cat.save(os.path.join(b, "catalog.npz")); back = D.Catalog.load(os.path.join(b, "catalog.npz"))
+        fans = val["fans"]; want = {int(f): cat.albums[:6] for f in fans.fans}
+        L1 = R.lists(card["config"], cat, fans, os.path.join(a, "ckpt", "last.ckpt"), want, k=5)
+        L2 = R.lists(card["config"], back, fans, os.path.join(b, "weights.safetensors"), want, k=5)
+        assert len(L1) and L1.equals(L2)
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_"):

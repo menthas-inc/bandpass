@@ -152,7 +152,7 @@ class CG(L.LightningModule):
             w = torch.sqrt(sum((p.detach() ** 2).sum() for p in ps))
             self.log_dict({f"grad/{name}": g, f"weight/{name}": w})
             self._snap[name] = [self._sample(p).clone() for p in ps]
-            if step % self.cfg["hist_every"] == 0:
+            if self.cfg["hist_every"] and step % self.cfg["hist_every"] == 0:
                 tb = self.loggers[0].experiment
                 tb.add_histogram(f"weights/{name}", torch.cat([self._sample(p).flatten() for p in ps]), step)
                 gs = [self._sample(p.grad).flatten() for p in ps if p.grad is not None]
@@ -250,8 +250,12 @@ def lists(cfg: dict, cat: D.Catalog, fans: D.Fans, weights: str, want: dict | No
     import pandas as pd
     cfg = {**DEFAULTS, **cfg, "pool": "all"}                  # every album sold before the cutoff can be scored; the two lists are cut from it
     model = CG(cfg, cat, {"overfit": True})
-    ck = torch.load(weights, map_location="cpu", weights_only=False)
-    model.load_state_dict(ck.get("state_dict", ck))           # a checkpoint, or a run's averaged weights (ckpt/avg.pt: the parameters alone)
+    if weights.endswith(".safetensors"):                      # the night's (spec 025): numbers only, read into a model built from this code
+        from safetensors.torch import load_model
+        load_model(model, weights)
+    else:
+        ck = torch.load(weights, map_location="cpu", weights_only=False)
+        model.load_state_dict(ck.get("state_dict", ck))       # the research's own: a checkpoint, or a run's averaged weights (ckpt/avg.pt: the parameters alone)
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     model.to(dev).eval()
     has_id = torch.as_tensor(cat.id_of[model.ids.cpu().numpy()] > 0, device=dev)
@@ -290,34 +294,40 @@ def fit(cfg: dict, cat: D.Catalog, train: D.Fans, val: dict, run_dir: str, card:
     and scores on the same fixed examples and stops only at `epochs`. `weights`: a finished run's checkpoint, scored as this
     configuration lists it (its `pool`), with no training: the card says so and its steps are 0."""
     cfg = {**DEFAULTS, **cfg}
+    plain = val is None                                       # the night's training (spec 025): there are no validation fans for today, and it keeps its last step
+    if plain: cfg["hist_every"] = 0
     L.seed_everything(cfg["seed"], workers=True)
-    over = bool(val.get("overfit"))
+    over = bool(val and val.get("overfit"))
     os.makedirs(run_dir, exist_ok=True)
     # Scoring a fan against every album is [fans, albums] floats: validation goes 256 fans at a time whatever the training batch.
     loader = lambda ds, shuffle: DataLoader(ds, batch_size=cfg["batch"] if shuffle else min(cfg["batch"], 256), shuffle=shuffle, collate_fn=D.collate,
                                             num_workers=cfg["workers"], persistent_workers=cfg["workers"] > 0, drop_last=shuffle and len(ds) > cfg["batch"])
     hard = D.Hard(cat, train) if cfg["hard"] != "none" and cfg["hard_n"] else None
     tr = loader(Examples(train, cfg, fixed=over, hard=hard), True)
-    va = loader(Examples(train, cfg, fixed=True) if over else Serving(val["fans"], cat.T, cfg["max_len"]), False)
-    model = CG(cfg, cat, val)
-    stop = [] if over else [EarlyStopping(MONITOR, mode="max", patience=cfg["patience"])]
+    va = None if plain else loader(Examples(train, cfg, fixed=True) if over else Serving(val["fans"], cat.T, cfg["max_len"]), False)
+    model = CG(cfg, cat, val or {"overfit": True})
+    stop = [] if over or plain else [EarlyStopping(MONITOR, mode="max", patience=cfg["patience"])]
     t0 = time.time()
     trainer = L.Trainer(
         max_epochs=cfg["epochs"], accelerator=accelerator, devices=1, gradient_clip_val=cfg["clip"], log_every_n_steps=cfg["log_every"],
         val_check_interval=cfg["val_every"] if len(tr) * cfg["val_every"] >= 1 else 1.0, num_sanity_val_steps=0,
-        logger=[TensorBoardLogger(run_dir, name="", version="tb"), CSVLogger(run_dir, name="", version="csv")],
-        callbacks=[*stop, ModelCheckpoint(os.path.join(run_dir, "ckpt"), monitor=MONITOR, mode="max"), LearningRateMonitor("step")],
-        enable_progress_bar=False, deterministic=False,
+        logger=[CSVLogger(run_dir, name="", version="csv")] if plain else [TensorBoardLogger(run_dir, name="", version="tb"), CSVLogger(run_dir, name="", version="csv")],
+        callbacks=[*stop, *([] if plain else [ModelCheckpoint(os.path.join(run_dir, "ckpt"), monitor=MONITOR, mode="max")]), LearningRateMonitor("step")],
+        enable_checkpointing=not plain, enable_progress_bar=False, deterministic=False,
     )
     if weights:
         ck = torch.load(weights, map_location="cpu", weights_only=False)
         model.load_state_dict(ck["state_dict"])
+    elif plain:
+        trainer.fit(model, tr)
+        from safetensors.torch import save_model               # numbers only: a file carried between runs must not be code (spec 025 AC-3)
+        save_model(model, os.path.join(run_dir, "weights.safetensors"))
     else:
         trainer.fit(model, tr, va)
         # The last step's weights, written here: Lightning's `save_last` copies the newest checkpoint it saved, which is the
         # best one, so no run before 2026-12-01 kept its last step (their last.ckpt is the best checkpoint again).
         trainer.save_checkpoint(os.path.join(run_dir, "ckpt", "last.ckpt"))
-    best = trainer.checkpoint_callback.best_model_score
+    best = None if plain else trainer.checkpoint_callback.best_model_score
     out = {**(card or {}), "config": {k: (list(v) if isinstance(v, tuple) else v) for k, v in cfg.items()}, "cutoff": str(np.datetime64(int(cat.T), "ms"))[:10],
            "sizes": cat.sizes, "train_fans": len(train), "parameters": sum(p.numel() for p in model.parameters()),
            "device": torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu", "minutes": round((time.time() - t0) / 60, 2),
@@ -327,7 +337,7 @@ def fit(cfg: dict, cat: D.Catalog, train: D.Fans, val: dict, run_dir: str, card:
         out["weights"], out["weights_step"] = weights, int(ck["global_step"])
     else:
         out["last_saved"] = True
-    if not over:                                              # the lists, kept for the leaderboard and for unions later: the best checkpoint's, or the last step's (`list_from`)
+    if not over and not plain:                                # the lists, kept for the leaderboard and for unions later: the best checkpoint's, or the last step's (`list_from`)
         if not weights and cfg["list_from"] == "best": model.load_state_dict(torch.load(trainer.checkpoint_callback.best_model_path, map_location=model.device, weights_only=False)["state_dict"])
         L.Trainer(accelerator=accelerator, devices=1, logger=False, enable_progress_bar=False, enable_checkpointing=False).validate(model, va, verbose=False)
         import pickle
