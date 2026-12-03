@@ -63,7 +63,7 @@ own with a bar of its own (AC-12), and Fans like you goes only when that bar is 
 
 - **AC-6 Slice A, the web's rows that exist.** A fan's collection tab, in the place of Your scenes (the whole
   collection is sorted: it is already read whole when an order is on, 013). A band's or a label's page, in the place
-  of Your scenes.
+  of Your scenes. On another fan's collection a stored Your taste asks only on that visit's press (States).
 - **AC-7 Slice B, the feed.** The rail's Order group, beside Fans like you until AC-12 is met, then in its place.
 - **AC-8 Slice C, the web's new rows.**
   - **A Like this list:** the rail's own Order group while the Like this tab is active, with two orders, "List
@@ -123,6 +123,11 @@ own with a bar of its own (AC-12), and Fans like you goes only when that bar is 
   taste needs the Bandpass server." A stored choice of it draws the list's own order and stays stored. A refused
   token goes through the sync's own standing and asks nobody again until the sync clears it (023 AC-11). A build
   with no server does not offer the order.
+- **A stored Your taste on another fan's collection** (the owner, 2026-12-03: "require a press"): nothing is sent on
+  arrival. The grid opens in the list's own order with the mark there, Your taste is offered, and the ask is made only
+  on that visit's press of it; a selection written by another tab, or Recommendations switched back on, is not that
+  press. On the person's own collection a stored Your taste still applies on arrival. The wishlist starts on Date
+  added every visit, on any page.
 - **Bandcamp changed** (a grid or a row's anchor the adapter no longer finds): the row is not drawn and the page is
   Bandcamp's; the development build says which shape was missing, by id only.
 

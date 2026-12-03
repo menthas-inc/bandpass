@@ -24,7 +24,10 @@ that found it:
   `AbortSignal`. The order's words are one table, `TASTE`, in `src/taste/client.ts`.
 - **A8, A9:** the order is offered in a build that has a server while Recommendations is on (the switch-off
   story); with the switch off the collection row loses it and the band row keeps Bandcamp's order and Random. A
-  stored choice of Your taste asks once the collection is read, as any stored order sorts on arrival. Your taste
+  stored choice of Your taste asks once the collection is read, as any stored order sorts on arrival; **on another
+  fan's collection it asks only on that visit's press** (the owner, 2026-12-03, built in the web track's Stop 6: the
+  grid opens in the list's own order, Your taste offered; `pressedTaste` in `src/collection/wiring.ts`; a selection
+  from another tab and the switch coming back on are not the press). Your taste
   pressed again before it ever applied (it was asking, or could not answer) asks again; it reverses only what is on
   screen. The band page's row, which only the development build drew (it came with Your scenes), is drawn wherever
   the build has a server. Plays say `band@026`, `collection@026`, `fan@026` while the list is in taste order.

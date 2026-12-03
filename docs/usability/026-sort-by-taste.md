@@ -45,5 +45,5 @@ device, by the person.
 **Starts at:** another fan's collection tab.
 **Wants to:** use the page as before.
 **Done when:** not connected, a press on Your taste changes nothing and the row says it needs the Bandpass server; with the server away the row says it did not answer, with Try again, and the grid keeps its order; with Recommendations off the order is not offered; with Bandpass off the row is gone.
-**Watch for:** whether the not-connected line says where to go; whether a stored Your taste choice silently drawing purchase order confuses.
+**Watch for:** whether the not-connected line says where to go; whether a stored Your taste choice silently drawing purchase order confuses (on another fan's collection it is now drawn so until pressed, the owner's decision of 2026-12-03: not a question for the pass).
 **Must not:** nothing is asked of the server while not connected; no overlay or half-sorted grid is left behind by a failure.
