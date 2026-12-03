@@ -62,26 +62,27 @@ def table(C: pd.DataFrame, T: int, fans: list, first: pd.Series, extra: dict | N
 CG_FEATURES = ["cg", "cg_rank"]
 
 
-def extras(L: pd.DataFrame, thin: bool, cg_k: int | None = None, thin_k: int | None = None) -> dict:
-    """{fan: albums} the candidate model names for the ranker: its top list, and with `thin` its thin list too; the first
-    `cg_k` and `thin_k` of each when lists longer than wanted were made (R6's chosen shape: 600 and 300)."""
-    top = (L.cg_top > 0) & (True if cg_k is None else L.cg_top <= cg_k)
-    low = (L.thin_top > 0) & (True if thin_k is None else L.thin_top <= thin_k)
-    keep = L[top | (low if thin else False)]
-    return {int(f): x.album.to_numpy() for f, x in keep.groupby("fan")}
+# Since spec 025 these four are the night's own (ml/local/recs2.py), where the weekly training uses them; the round calls them there.
+def extras(*a, **k):
+    import recs2; return recs2.extras(*a, **k)
 
 
-def with_cg(F: pd.DataFrame, L: pd.DataFrame, keep_tops: bool = False, missing: bool = False) -> pd.DataFrame:
-    """A table with the candidate model on it (`run.lists`): `cg` its score for the row, `cg_rank` the row's place among
-    the fan's candidates by that score (1 is best, as the night ranks the walk), `src_cg` and `src_thin` whether the
-    model's own top list or its thin list named the album. Every row must have a score: the model scores any album
-    sold before the cutoff. `missing`: the model is older than the table (S3), and a row for an album it never saw
-    keeps no score and no rank."""
-    out = F.drop(columns=[c for c in ("src_extra",) if c in F]).merge(L, on=["fan", "album"], how="left", validate="one_to_one")
-    assert missing or out.cg.notna().all(), f"{int(out.cg.isna().sum())} candidates have no score from the candidate model"
-    out["cg_rank"] = out.groupby("fan").cg.rank(ascending=False).astype(np.float32)
-    out["src_cg"], out["src_thin"] = (out.cg_top > 0).astype(np.int8), (out.thin_top > 0).astype(np.int8)
-    return out if keep_tops else out.drop(columns=["cg_top", "thin_top"])   # kept for `take`: an album's place in the model's two lists
+def with_cg(*a, **k):
+    import recs2; return recs2.with_cg(*a, **k)
+
+
+def graded(*a, **k):
+    import recs2; return recs2.graded(*a, **k)
+
+
+def fit(tables, feats=None, seed=0, grade=None, gain=2.0, **params):
+    import recs2; assert recs2.PARAMS == PARAMS, "the night's settings moved: the round's fit is the night's"
+    return recs2.fit(tables, feats, seed, grade, gain, **params)
+
+
+NICHE_BUYERS = 50                                             # recs2.NICHE_BUYERS, restated: fan_features reads it
+
+
 
 
 def take(F: pd.DataFrame, walk: int = 300, ease: int = 300, cg: int = 300, thin: int = 300) -> pd.DataFrame:
@@ -113,20 +114,6 @@ def label(F: pd.DataFrame, C: pd.DataFrame, T: int, days: int = HORIZON) -> np.n
     return np.fromiter(((f, a) in key for f, a in zip(F.fan, F.album)), np.int8, len(F))
 
 
-NICHE_BUYERS = 50                                             # "little-bought": under this many buyers as of the cutoff (the guard's row is 5 to 49)
-
-
-def graded(F: pd.DataFrame, grade: list) -> np.ndarray:
-    """The label with some purchases counted more (R3): 2 where a bought album is by a band the fan holds nothing of
-    ("new_band") or has under NICHE_BUYERS buyers ("niche"), 1 for any other purchase, 0 otherwise. Read from the
-    night's own features: `own_band` and `pop` are log1p of the two counts."""
-    up = np.zeros(len(F), bool)
-    if "new_band" in grade: up |= F.own_band.to_numpy() == 0
-    if "niche" in grade: up |= np.expm1(F["pop"].to_numpy()) < NICHE_BUYERS - 0.5
-    assert set(grade) <= {"new_band", "niche"}, grade
-    return (F.y.to_numpy() * (1 + up)).astype(np.int8)
-
-
 FAN_FEATURES = ["fan_pop", "fan_niche", "fan_age", "fan_label", "fan_rate", "pop_gap", "age_gap"]
 
 
@@ -154,22 +141,6 @@ def with_fan(F: pd.DataFrame, fan: pd.DataFrame) -> pd.DataFrame:
     out["pop_gap"] = (out["pop"] - out.fan_pop).astype(np.float32)
     out["age_gap"] = (out.age_days - out.fan_age).astype(np.float32)
     return out
-
-
-def fit(tables: list, feats: list | None = None, seed: int = 0, grade: list | None = None, gain: float = 2.0, **params):
-    """The night's ranker on training tables: one group a (cutoff, fan). `params` override PARAMS. `grade`: the kinds of
-    purchase that count `gain` times a plain one in LambdaRank's gain (`graded`); none, and the label is the night's."""
-    import lightgbm as lgb, recs
-    feats = feats or recs.FEATURES
-    cols = list(dict.fromkeys([*feats, "T", "fan", "y", "own_band", "pop"]))   # the features, the groups, the label and what grades it
-    t = pd.concat([x[cols] for x in tables], ignore_index=True)
-    dT, df = np.diff(t["T"].to_numpy()), np.diff(t.fan.to_numpy())
-    if ((dT < 0) | ((dT == 0) & (df < 0))).any():             # tables come cutoff by cutoff and fan by fan already; sorting a wide one copies it
-        t = t.sort_values(["T", "fan"], kind="stable")
-    grp = t.groupby(["T", "fan"], sort=False).size().to_numpy()
-    m = lgb.LGBMRanker(**{**PARAMS, **({"label_gain": [0, 1, gain]} if grade else {}), **params}, random_state=seed)
-    m.fit(t[feats], graded(t, grade) if grade else t.y, group=grp)
-    return m
 
 
 def hits(F: pd.DataFrame, score, k: int = 100, only=None) -> float:

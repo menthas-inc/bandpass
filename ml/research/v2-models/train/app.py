@@ -52,7 +52,8 @@ image = (modal.Image.debian_slim(python_version="3.12")
          .add_local_dir(HERE, "/app/train", ignore=["__pycache__"])
          .add_local_dir(ROUND.parent.parent / "cg", "/app/cg", ignore=["__pycache__"])   # the candidate model's own code, production's since spec 025
          .add_local_dir(ROUND.parent / "like", "/app/like", ignore=["__pycache__", "out", "*.log"])   # the check behind today's Like this, for S1
-         .add_local_file(ROUND.parent.parent / "local" / "recs.py", "/app/local/recs.py"))
+         .add_local_file(ROUND.parent.parent / "local" / "recs.py", "/app/local/recs.py")
+              .add_local_file(ROUND.parent.parent / "local" / "recs2.py", "/app/local/recs2.py"))
 
 
 # The ranker's image: no torch, LightGBM. It never opens a pickle the training image wrote (the two may hold different numpy).
@@ -61,7 +62,8 @@ rank_image = (modal.Image.debian_slim(python_version="3.12")
               .env({"BANDPASS_DATA": VOL, "PYTHONUNBUFFERED": "1"})
               .add_local_dir(ROUND / "bench", "/app/bench", ignore=["__pycache__"])
               .add_local_dir(ROUND / "rank", "/app/rank", ignore=["__pycache__"])
-              .add_local_file(ROUND.parent.parent / "local" / "recs.py", "/app/local/recs.py"))
+              .add_local_file(ROUND.parent.parent / "local" / "recs.py", "/app/local/recs.py")
+              .add_local_file(ROUND.parent.parent / "local" / "recs2.py", "/app/local/recs2.py"))
 
 
 def paths():
