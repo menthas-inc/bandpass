@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/preact";
 import { BP, HOST, LIKE, RECS } from "@kit/theme";
 import * as Kit from "@kit/Recommend/Recommend";
+import { WishlistExtras } from "@kit/WishlistExtras/WishlistExtras";
 import { LikeControls, RecCard, RecommendFeed, RecsControls, ago } from "@kit/Recommend/Recommend";
 import { FilterRail } from "@kit/FilterRail/FilterRail";
 import { FeedReceipt } from "@kit/FeedMarks/FeedMarks";
@@ -395,24 +396,58 @@ describe("019 Like this: the third tab, the deep-blue accent, the field", () => 
     expect(rgba(screen.getByText("Looking it up…").style.color)).toBe(rgba(BP.muted));
     expect(rgba(screen.getByText("Paste a Bandcamp link").style.color)).toBe(rgba(BP.muted));
   });
-  it("020, 027: the status line's one button (Try again) follows its sentence, is 44 px tall, and hands focus to Find similar when pressed; the note says where and when the list was built", () => {
-    const onPress = vi.fn();
-    const like = { draft: "", status: "The server did not answer.", tone: "error" as const, action: { label: "Try again", onPress }, note: "Last built 12 Nov" };
-    const { rerender } = render(<FilterRail filters={[]} tabs={{ active: "like", like: true, onSwitch: () => undefined }} like={like} applyLabel="Find similar" accent={LIKE} />);
-    const button = screen.getByRole("button", { name: "Try again" });
-    const sentence = screen.getByText("The server did not answer.");
-    expect(sentence.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(button.style.minHeight).toBe("44px");
+  it("027 A: the status line has no button of its own (a failure's Try again is drawn in the column, where the list would be); the note says where and when the list was built", () => {
+    const like = { draft: "", status: "The server did not answer.", tone: "error" as const, note: "Last built 12 Nov", action: { label: "Try again", onPress: () => undefined } };
+    const { rerender } = render(<FilterRail filters={[]} tabs={{ active: "like", like: true, onSwitch: () => undefined }} like={like as never} applyLabel="Find similar" accent={LIKE} />);
+    expect(screen.getByText("The server did not answer.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
     expect(rgba(screen.getByText("Last built 12 Nov").style.color)).toBe(rgba(BP.muted));
-    // A press that was not taken (a Recs build is running) leaves focus on the button, which stays.
-    onPress.mockReturnValueOnce(false); button.focus(); fireEvent.click(button);
-    expect(document.activeElement).toBe(button);
-    fireEvent.click(button);
-    expect(onPress).toHaveBeenCalledTimes(2);
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Find similar" }));
-    // With no action and no note, neither is drawn.
     rerender(<FilterRail filters={[]} tabs={{ active: "like", like: true, onSwitch: () => undefined }} like={{ draft: "", status: "Finding similar…" }} applyLabel="Find similar" accent={LIKE} />);
-    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull(); expect(screen.queryByText("Last built 12 Nov")).toBeNull();
+    expect(screen.queryByText("Last built 12 Nov")).toBeNull();
+  });
+  it("027 A8: LikeRecents draws each request's title, artist and when, as rows of 44 px that are links to a new tab, under a head with the count and Clear; cleared, the head offers Undo in place; empty, nothing is drawn", () => {
+    const NOW = 1_800_000_000_000; const onClear = vi.fn(), onUndo = vi.fn();
+    const items = [
+      { id: "00000000000000aa", title: "Untrue", artist: "Burial", at: NOW - 5 * 3_600_000, href: "https://bandcamp.com/fan/feed#bandpass-like=00000000000000aa" },
+      { id: "00000000000000bb", title: "Hyperdub", at: NOW - 30_000, href: "https://bandcamp.com/fan/feed#bandpass-like=00000000000000bb" },
+    ];
+    const { container, rerender } = render(<RecommendFeed accent={LIKE} cards={[]} recents={{ items, now: NOW, onClear }} />);
+    const group = screen.getByRole("group", { name: "Recent lists" });
+    const rows = [...group.querySelectorAll<HTMLAnchorElement>("a")];
+    expect(rows.map((a) => a.textContent)).toEqual(["UntrueBurial5 h ago", "Hyperdubjust now"]);
+    for (const a of rows) { expect(a.target).toBe("_blank"); expect(a.rel).toContain("noopener"); expect(a.style.minHeight).toBe("44px"); expect(a.style.height).toBe(""); }
+    expect(rows[0]!.getAttribute("href")).toBe(items[0]!.href);
+    expect(group.textContent).toContain("Recent: 2 ·");
+    const clear = within(group).getByRole("button", { name: "Clear" });
+    expect(clear.style.minHeight).toBe("44px");
+    fireEvent.click(clear); expect(onClear).toHaveBeenCalledTimes(1);
+    // The frame is the column's own: the accent's edges, no class, every colour a token, and the id only where the address needs it.
+    expect(rgba(group.style.borderLeftColor)).toBe(rgba(LIKE.ochre)); expect(group.style.width).toBe("595px");
+    expect(container.querySelectorAll("[class], style, link").length).toBe(0);
+    for (const c of colours(container as HTMLElement)) expect(likeTokens.has(rgba(c)), c).toBe(true);
+    expect(container.innerHTML.match(/00000000000000aa/g)!.length).toBe(1);
+    // Cleared: the head says so with Undo, in the same place, and no row is left.
+    rerender(<RecommendFeed accent={LIKE} cards={[]} recents={{ items: [], now: NOW, undo: { onUndo } }} />);
+    const cleared = screen.getByRole("group", { name: "Recent lists" });
+    expect(cleared.textContent).toContain("Cleared ·"); expect(cleared.querySelectorAll("a").length).toBe(0);
+    fireEvent.click(within(cleared).getByRole("button", { name: "Undo" })); expect(onUndo).toHaveBeenCalledTimes(1);
+    // Empty and nothing to undo: not drawn, and the column's own line stands.
+    rerender(<RecommendFeed accent={LIKE} cards={[]} recents={{ items: [], now: NOW }} empty={{ text: "Paste a link to find music like it." }} />);
+    expect(screen.queryByRole("group", { name: "Recent lists" })).toBeNull();
+    expect(screen.getByText("Paste a link to find music like it.")).toBeTruthy();
+    expect(Kit.LikeRecents({ items: [], now: NOW })).toBeNull();
+  });
+  it("027 A7: More like this tells its caller of a press before the click navigates: on pointerdown and on Enter, on a release card and on a track list", () => {
+    const onLikePress = vi.fn();
+    const { rerender } = render(<RecCard {...release("a1", { likeHref: "https://bandcamp.com/fan/feed#bandpass-like=00000000000000aa", onLikePress })} />);
+    const link = screen.getByRole("link", { name: "More like Title a1" });
+    fireEvent.pointerDown(link); expect(onLikePress).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(link, { key: "Enter" }); expect(onLikePress).toHaveBeenCalledTimes(2);
+    fireEvent.keyDown(link, { key: "Tab" }); expect(onLikePress).toHaveBeenCalledTimes(2);
+    rerender(<WishlistExtras tracks={[{ id: 1, n: 1, title: "One", duration: 100 }]} albumTitle="LP" likeHref="https://bandcamp.com/fan/feed#bandpass-like=00000000000000bb" onLikePress={onLikePress} />);
+    const second = screen.getByRole("link", { name: "More like LP" });
+    fireEvent.pointerDown(second); fireEvent.keyDown(second, { key: "Enter" });
+    expect(onLikePress).toHaveBeenCalledTimes(4);
   });
   it("live pass 2026-11-10: a story card's track list is shown whole, with no inner scroll to trap the wheel", () => {
     const tracks = Array.from({ length: 12 }, (_, i) => ({ id: i + 1, n: i + 1, title: `T${i + 1}`, duration: 100 }));

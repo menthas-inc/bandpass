@@ -172,6 +172,18 @@ describe("006: lists from the server", () => {
       expect(await likeServer(() => json(answer({ items: [...Array.from({ length: 500 }, () => item), "one more"] }))).lists().like([["a", 10]])).toEqual({ ok: false, why: "server-away" });
       expect(await likeServer(() => json(answer({ thin: true, items: [] }))).lists().like([["a", 10]])).toEqual({ ok: true, data: answer({ thin: true, items: [] }) });   // an empty list is an answer
     });
+    it("027 A5: the answer's seed is checked as text: a type, a title and an artist of 300 characters at most; a word past that, or a seed of another shape, refuses the whole answer", async () => {
+      await connect();
+      const ask = (seed: unknown) => likeServer(() => json(answer({ seed }))).lists().like([["a", 10]]);
+      expect(await ask({ type: "a", title: "Untrue", artist: "Burial" })).toEqual({ ok: true, data: answer({ seed: { type: "a", title: "Untrue", artist: "Burial" } }) });
+      expect(await ask({ type: "t", title: "x".repeat(300) })).toMatchObject({ ok: true, data: { seed: { type: "t", title: "x".repeat(300) } } });
+      expect(await ask({ title: "From a server before the type was said" })).toMatchObject({ ok: true, data: { seed: { title: "From a server before the type was said" } } });
+      expect((await likeServer(() => json(answer())).lists().like([["a", 10]])) as { data: object }).not.toHaveProperty("data.seed");   // a set walk names none
+      // Anything the answer's seed holds beyond the three is dropped before it is used.
+      expect(await ask({ type: "a", title: "T", url: "https://x.bandcamp.com/album/t", fan: 7 })).toEqual({ ok: true, data: answer({ seed: { type: "a", title: "T" } }) });
+      for (const bad of [{ type: "a", title: "x".repeat(301) }, { type: "a", title: "T", artist: "y".repeat(301) }, { type: "a", title: "" }, { type: "a" }, { type: "b", title: "T" }, { type: "a", title: 7 }, "Untrue", ["T"], null])
+        expect(await ask(bad), JSON.stringify(bad).slice(0, 40)).toEqual({ ok: false, why: "server-away" });
+    });
 
     it("each refusal has its code, and five seconds of silence is the server away", async () => {
       await connect();

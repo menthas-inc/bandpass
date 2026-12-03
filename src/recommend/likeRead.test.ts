@@ -2,7 +2,7 @@
 // by, and for a thin seed its buyer lists. One call at a time under the shared lease; no fan page, and nothing written to a graph.
 import { describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
-import { likeLease, readForSeed, type LikeReadDeps } from "./likeRead";
+import { cachedBuyers, likeLease, readForSeed, type LikeReadDeps } from "./likeRead";
 import { emptyState } from "../scheduler/queue";
 import { writeState } from "../scheduler/store";
 import type { Result } from "../host/http";
@@ -104,6 +104,20 @@ describe("readForSeed", () => {
       const w = world();
       expect(await readForSeed(release, { ...w.d, collectors: { ...w.d.collectors, fetch: async () => ({ ok: false, failure: { kind: "shape" } }) } }, "buyers")).toEqual({ stopped: "changed", calls: 1 });
     });
+  });
+});
+
+describe("027 AC-8: a load never calls Bandcamp", () => {
+  it("cachedBuyers answers only from the buyer lists already kept: a release's one, an artist's three newest; one missing is null; never the person, 200 at most; nothing is fetched", async () => {
+    const w = world({ lists: { a1: [9, 5, 6], a2: [6, 7], a3: [8], a4: [1] } });
+    const d = { fanId: 9, getMany: w.d.collectors.getMany };
+    expect(await cachedBuyers(["a1"], d)).toEqual([5, 6]);
+    expect(await cachedBuyers(["a1", "a2", "a3", "a4", "a99"], d)).toEqual([5, 6, 7, 8]);   // the three newest; the fourth and the unknown fifth are not read
+    expect(await cachedBuyers(["a1", "a99"], d)).toBeNull();
+    expect(await cachedBuyers([], d)).toBeNull();
+    const big = world({ lists: { a1: buyers(300) } });
+    expect((await cachedBuyers(["a1"], { fanId: 9, getMany: big.d.collectors.getMany }))!.length).toBe(200);
+    expect(w.calls).toEqual([]); expect(big.calls).toEqual([]);
   });
 });
 

@@ -292,7 +292,7 @@ export function startFanPage(doc: Document, settings: Pick<Settings, "enabled" |
   const like = watchLikeOn(fanId, () => refreshAll());
   cleanups.push(() => like.stop());
   const cardsHandle = startCards({
-    likeOn: () => like.on(),
+    like,
     doc, container, cards, view: viewFor, ...(hooks.near ? { near: hooks.near } : {}), ...(hooks.trusted ? { trusted: hooks.trusted } : {}), getURL, coarse,
     onPlayTrack: (card, trackId) => playCard(card, trackId),
     askPrice: () => askPrice,

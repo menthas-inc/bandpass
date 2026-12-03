@@ -43,7 +43,7 @@ import { GraphClient } from "../recommend/client";
 import { seedReadDeps } from "../recommend/seedDeps";
 import { watchLikeOn } from "../recommend/likeOn";
 import { lookupSeed } from "../host/search";
-import { likeLease, readForSeed } from "../recommend/likeRead";
+import { cachedBuyers, likeLease, readForSeed } from "../recommend/likeRead";
 import { connectedAs, watchConnected } from "../sync/client";
 import { setWishlisted as setWishlistedItem } from "../host/wishlist";
 import { markSeen } from "./seenStore";
@@ -323,7 +323,7 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
   const like = watchLikeOn(fanId, () => { for (const cb of likeListeners) cb(); });
   cleanups.push(() => like.stop());
   cleanups.push(startStoryTracks(doc, {
-    likeOn: () => like.on(),
+    like,
     getRelease: (key) => getRelease(key), info, onDataChange: (cb) => { const off = onDataChange(cb); likeListeners.add(cb); return () => { off(); likeListeners.delete(cb); }; }, playing: playingNow,
     onPlayingChange: (cb) => { viewListeners.add(cb); return () => viewListeners.delete(cb); },
     onPlay: (card, trackId) => { bar?.restoreDrawer(); pauseHostAudio(doc); void client.play(card, undefined, { expand: true, featured: true, startTrackId: trackId, origin: FEED_ORIGIN }); },
@@ -408,7 +408,10 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
         }, o.upTo),
         // 020: the sync's standing, read without the token (src/sync/client.ts); false in a build with no server.
         connected: () => connectedAs(fanId),
+        // 027 AC-8: a load never calls Bandcamp: a thin seed's buyers only from the lists already kept.
+        cachedBuyers: (keys) => cachedBuyers(keys, { fanId, getMany: (k) => getCollectorsMany(k) }),
       },
+      likeLinks: like,
       // 023: the same standing decides whether the For you tab is drawn at all; 027: and Like this, kept current while the page is open.
       connected: () => connectedAs(fanId), onConnectedChange: (cb) => watchConnected(fanId, cb),
       announce: (text) => { recAnnounce = { text, at: Date.now() }; rail?.refresh(); },

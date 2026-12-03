@@ -180,7 +180,7 @@ export function WishlistExtras({
   artist, artistUrl, label, tracks = [], trackCount, currency = 'USD',
   price, cartState = 'idle', trackStates = {}, playingTrackId,
   listHeight, loading = false, coarse = false, albumTitle, cartError, note, narrow = false,
-  palette, askPrice = false, setPrice = false, likeHref,
+  palette, askPrice = false, setPrice = false, likeHref, onLikePress,
   onPlayTrack, onBuyTrack, onAddToCart, onArtist, onViewCart,
 }) {
   /* With askPrice (2026-09-14: "Buy at the minimum" off) a cart press opens the picker here instead of posting; the amount is the caller's on confirm. */
@@ -219,6 +219,7 @@ export function WishlistExtras({
           {/* More like this (2026-11-17): the person's feed in a new tab with Like this seeded by this release. The row's own size
               is kept; the link's hit area reaches 44 px through padding the negative margin takes back. */}
           {likeHref ? <a href={likeHref} target="_blank" rel="noopener noreferrer" aria-label={albumTitle ? `More like ${albumTitle}` : undefined}
+            onPointerDown={() => onLikePress?.()} onKeyDown={(e) => { if (e.key === 'Enter') onLikePress?.(); }}
             style={{ font: `400 12px/1.35 ${BP.ui}`, color: P.ink, textDecoration: 'underline', textDecorationColor: accent().ochre, whiteSpace: 'nowrap', padding: '14px 0', margin: '-14px 0' }}>More like this</a> : null}
           <span style={{ font: `12px/1 ${BP.mono}`, fontVariantNumeric: 'tabular-nums', color: P.muted }}>{known ?? ''}</span>
         </span>

@@ -1,5 +1,6 @@
 // The recommendations hub in the service worker (009): the For you list read from the Bandpass server (023), Like this asked
-// of the same server (020; 027: the browser's own walk, its graph and their writers are gone), the listen log fed by the
+// of the same server and answered to the tab that asked, with nothing kept (020; 027: the browser's own walk, its graph and
+// their writers are gone, and so is the stored list), the listen log fed by the
 // player, the graph's one-time cleanup, and Forget. Holds nothing that must survive (BP-8). Never calls Bandcamp.
 import { sweepCopies } from "../collection/store";
 import { browser } from "wxt/browser";
@@ -12,11 +13,10 @@ import { LocalNote, NOT_CONNECTED, clearLists, listNote, type LikeAnswer, type L
 import { MAX_LIKE_BUYERS, ORIGIN, type SeedId } from "../sync/client";
 import { variety } from "../recommend/model";
 import { seedHeard } from "../feed/heardStore";
-import { LIKE_LISTS, readLikes, seedId, type LikeRecord } from "../recommend/stores";
 import { MODEL_VERSION, noteBuild, noteImpressions } from "../recommend/metrics";
 import { setRecommend } from "../storage/settings";
 import { SCHEDULER } from "../scheduler/config";
-import type { FeedToWorker, GenerateSettings, LikeSeed, WorkerToFeed, WorkerToPopup } from "../messages";
+import type { FeedToWorker, GenerateSettings, LikeSeed, ReleaseEntry, WorkerToFeed, WorkerToPopup } from "../messages";
 import * as z from "zod/mini";
 
 export interface HubDeps { /** 020: Like this asked of the Bandpass server for the connected fan (src/sync/lists.ts likeSource); null when the sync is not connected as this fan, absent in a build with no server: the ask then fails as not connected. */ likeServer?(fanId: number, seeds: SeedId[], buyers?: number[]): Promise<Liked | null>; /** 023: the For you list for this fan, from the Bandpass server (src/sync/lists.ts recsSource); absent in a build with no server, and the list then fails as not connected. */ fetchLocal?(fanId: number): Promise<unknown>; /** The listen log's database (it was the graph's, and keeps the name). */ store(): Promise<GraphStore>; broadcastFeeds(m: WorkerToFeed): void; broadcastPopups?(m: WorkerToPopup): void; now(): number }
@@ -27,12 +27,14 @@ export type TrackEvent = ({ kind: "tick"; key: string; position: number; origin?
 
 const Negatives = z.object({ writtenAt: z.number(), items: z.array(z.string()), fans: z.array(z.number()) });
 const RESULT = (fanId: number) => `recommend:result:${fanId}`;
-/** 019: Like this's list, under the `recommend:` prefix so Forget and the never-sync registry cover it. */
-const LIKE = (fanId: number) => `recommend:like:${fanId}`;
 const NEGATIVES = (fanId: number) => `recommend:negatives:${fanId}`;
 const GRAPH_CLEARED = "recommend:graph-cleared";
 /** 020 AC-11: of the server's 500, what the device keeps (019's 200). */
 const LIKE_KEPT = 200;
+/** 027: how many answers the worker's memory holds. */
+const HOLD = 3;
+/** To one tab's port; a tab that is gone hears nothing. */
+function post(port: PortOut, m: WorkerToFeed): void { try { port.postMessage(m); } catch { /* tab gone */ } }
 /** 015: the nightly list as the server sends it (ml/local/recs.py predict): ids, a score and short reasons. */
 const LocalRecsSchema = z.object({ items: z.array(z.object({ album_id: z.number().check(z.int(), z.positive()), band_id: z.nullable(z.optional(z.number().check(z.int(), z.positive()))), score: z.number(), reasons: z.array(z.string().check(z.maxLength(120))).check(z.maxLength(5)),
   /** 021: the server's list carries the album's own words; a card draws them when the graph has never seen the album. Text, drawn as text. */
@@ -43,19 +45,21 @@ function debug(message: string): void { if (import.meta.env.DEV) console.debug(`
 
 export class RecommendHub {
   private chain: Promise<unknown> = Promise.resolve();
+  /** 027: asks of the Bandpass server wait on a queue of their own, one at a time: on the hub's one chain a five-second ask would sit in front of a play's listen row, which is only in memory until it is written. */
+  private asks: Promise<unknown> = Promise.resolve();
   // The listen log's in-flight play: key, last position, and whether it crossed the seen mark.
   private playing: ({ key: string; position: number; seen: boolean; /** 012 */ origin?: string } & Sounding) | null = null;
 
   constructor(private d: HubDeps) {}
 
   /** Serialises the hub's work; tests await it. */
-  idle(): Promise<void> { return this.chain.then(() => undefined, () => undefined); }
+  idle(): Promise<void> { return Promise.all([this.chain, this.asks]).then(() => undefined, () => undefined); }
   private run(fn: () => Promise<void>): void { this.chain = this.chain.then(fn, fn).catch((e) => debug(`failed: ${(e as Error).name}`)); }
 
-  onFeed(_port: PortOut, m: FeedToWorker): boolean {
+  onFeed(port: PortOut, m: FeedToWorker): boolean {
     switch (m.type) {
       case "generate": this.run(() => this.generate(m.fanId, m.settings).catch((e) => { this.d.broadcastFeeds({ type: "generateState", state: "failed", reason: `${LIST_FAILED} · worker: ${(e as Error).name}` }); })); return true;
-      case "like": this.run(() => this.likeFromServer(m).catch((e) => { this.d.broadcastFeeds({ type: "likeState", state: "failed", reason: `worker: ${(e as Error).name}`, seed: seedId(m.like) }); })); return true;
+      case "like": { const ask = () => this.likeFromServer(port, m).catch((e) => { post(port, { type: "likeState", state: "failed", reason: `worker: ${(e as Error).name}`, id: m.id }); }); this.asks = this.asks.then(ask, ask); return true; }
       case "forget": this.run(() => this.forget()); return true;
       case "impressions": this.run(() => noteImpressions(m.fanId, m.rows, this.d.now())); return true;
       default: return false;
@@ -127,27 +131,27 @@ export class RecommendHub {
     await noteBuild(fanId, { at: generatedAt, version: MODEL_VERSION, what: "local", list: list.map((r) => r.key), slots: [] });
     this.d.broadcastFeeds({ type: "generateState", state: "done" });
   }
-  /** The kept record, one per seed, newest first (020). */
-  private async keepLike(fanId: number, record: LikeRecord, seed: string): Promise<void> {
-    try { await browser.storage.local.set({ [LIKE(fanId)]: [record, ...(await readLikes(fanId)).filter((r) => seedId(r.seed) !== seedId(record.seed))].slice(0, LIKE_LISTS) }); } catch (e) { debug(`like write failed: ${(e as Error).name}`); }
-    this.d.broadcastFeeds({ type: "likeState", state: "done", seed });
-  }
   /** 020: a thin first answer, held until the page has read the buyer list and asks again (AC-9). Memory only (BP-8): lost with the worker, and the page's own timer then says the server did not answer. */
-  private held: { fanId: number; seed: string; answer: LikeAnswer } | null = null;
+  private held: { fanId: number; seeds: string; answer: LikeAnswer } | null = null;
+  /** 027 AC-6: the last three answers a list was cut from, by fan and the keys asked by. A cache and nothing more, so a Back moments later draws at once: memory only, gone with the worker, and a miss is an ask. */
+  private hold: Array<{ fanId: number; seeds: string; answer: LikeAnswer }> = [];
   /**
-   * 020: the server's list. Every state names the seed, so only the tab that asked acts on it, and every failure is a code for the
-   * page's own sentences (AC-14), never the server's words. A `like` carrying `buyers` is the second and last ask of a thin
-   * seed: its list, or the first answer's when it has none, did not come, or the buyer list could not be read.
+   * 020, 027: a list from the server, to the tab that asked and to no other; nothing of it is written anywhere (AC-6). Every state
+   * and the list name the list's id, and every failure is a code for the page's own sentences (AC-14), never the server's words.
+   * A `like` carrying `buyers` is the second and last ask of a thin seed: its list, or the first answer's when it has none, did
+   * not come, or the buyer list could not be read.
    */
-  private async likeFromServer(m: Extract<FeedToWorker, { type: "like" }>): Promise<void> {
-    const id = seedId(m.like);
-    const say = (state: "running" | "done" | "failed", reason?: string) => this.d.broadcastFeeds({ type: "likeState", state, ...(reason ? { reason } : {}), seed: id });
-    // One answer is held at a time; another seed's ask neither takes it nor drops it.
-    const mine = this.held?.fanId === m.fanId && this.held.seed === id;
+  private async likeFromServer(port: PortOut, m: Extract<FeedToWorker, { type: "like" }>): Promise<void> {
+    const say = (state: "running" | "failed", reason?: string) => post(port, { type: "likeState", state, ...(reason ? { reason } : {}), id: m.id });
+    const seeds = m.seeds.join(","); const same = (h: { fanId: number; seeds: string }) => h.fanId === m.fanId && h.seeds === seeds;
+    // One thin answer is held at a time; another seed's ask neither takes it nor drops it.
+    const mine = this.held !== null && same(this.held);
     const held = mine ? this.held!.answer : null; if (mine) this.held = null;
     const last = m.buyers !== undefined; const buyers = (m.buyers ?? []).filter((b) => b > 0).slice(0, MAX_LIKE_BUYERS);
+    const kept = last ? undefined : this.hold.find(same)?.answer;
     let answer: LikeAnswer;
-    if (last && !buyers.length && held) answer = held;
+    if (kept) answer = kept;
+    else if (last && !buyers.length && held) answer = held;
     else {
       say("running");
       // The sync gone since the page looked (a disconnect), or a build with no server: said, not walked around.
@@ -157,15 +161,16 @@ export class RecommendHub {
       else if (held && (r.ok || held.items.length)) answer = held;
       else { say("failed", r.ok ? "empty" : r.why); return; }
     }
-    if (answer.thin && !last) { this.held = { fanId: m.fanId, seed: id, answer }; say("running", "thin"); return; }
+    if (answer.thin && !last && !kept) { this.held = { fanId: m.fanId, seeds, answer }; say("running", "thin"); return; }
     if (!answer.items.length) { say("failed", "empty"); return; }
+    this.hold = [{ fanId: m.fanId, seeds, answer }, ...this.hold.filter((h) => !same(h))].slice(0, HOLD);
     const releases = await this.cut(m.fanId, m.like, answer);
-    // AC-11: nothing left once the person's own and hidden are out: said, and the previous list stays.
+    // AC-11: nothing left once the person's own and hidden are out: said.
     if (!releases.length) { say("failed", "all-yours"); return; }
-    await this.keepLike(m.fanId, { v: 1 as const, builtAt: this.d.now(), seed: m.like, source: "server", nightAt: answer.built_at * 1000, ...(ORIGIN.test(answer.version) ? { version: answer.version } : {}), graph: { fans: answer.looked, items: releases.length }, releases }, id);
+    post(port, { type: "likeList", id: m.id, releases, ...(answer.seed ? { seed: answer.seed } : {}), builtAt: this.d.now(), nightAt: answer.built_at * 1000, ...(ORIGIN.test(answer.version) ? { version: answer.version } : {}) });
   }
   /** 020 AC-11, in this order: the seed's own band or label out (AC-8); what the person owns and hid out; three a band and three a label a page; 200 kept. Each entry's card fields are the answer's own: no store read. */
-  private async cut(fanId: number, like: LikeSeed, a: LikeAnswer): Promise<LikeRecord["releases"]> {
+  private async cut(fanId: number, like: LikeSeed, a: LikeAnswer): Promise<ReleaseEntry[]> {
     const c = await readCollection(fanId, this.d.now());
     const out = new Set([...(c?.owned ?? []), ...(await this.negatives(fanId)).items]);
     const own = (i: LikeAnswer["items"][number]) => (like.kind === "band" ? i.band === like.bandId : like.kind === "label" ? i.label === like.bandId || i.band === like.bandId : false);
@@ -214,6 +219,7 @@ export class RecommendHub {
   }
   /** Forget (AC-5): the listen log, every `recommend:` key and the rate-limit events; says what it freed. */
   private async forget(): Promise<void> {
+    this.hold = []; this.held = null;
     const s = await this.d.store();
     let bytes = await s.bytes().catch(() => 0);
     await clearLists();   // 006: the Local list and scene scores kept from the server are this feature's too

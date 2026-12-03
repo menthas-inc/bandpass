@@ -8,7 +8,7 @@ import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { LIKE, RECS } from "@kit/theme";
-import { ago, RecommendFeed, type RecCardProps, type RecommendFeedProps, type RecsControlsProps, type LikeControlsProps, type Accent } from "@kit/Recommend/Recommend";
+import { ago, RecommendFeed, type RecCardProps, type RecommendFeedProps, type RecsControlsProps, type LikeControlsProps, type LikeRecentsProps, type Accent } from "@kit/Recommend/Recommend";
 import { registerFonts } from "../fonts";
 import { findStoriesHeader, findStoryList, HOST_STORY_COLUMN_WIDTH, type StoryCard } from "../host/feed";
 import { avatarUrl, fanUrl } from "../host/fan";
@@ -18,32 +18,36 @@ import type { Result } from "../host/http";
 import type { WishlistItem } from "../host/wishlist";
 import { artUrl, type GenerateSettings, type LikeSeed, type WorkerToFeed } from "../messages";
 import { parseSeedLink, type SeedHit, type SeedLink } from "../host/search";
-import { likeHash, likeHref, readLikeLink } from "../host/likeLink";
+import { feedSlug, likeHash, likeHref, readLikeLink } from "../host/likeLink";
 import type { LikeReadResult, LikeReadUpTo } from "./likeRead";
+import type { LikeCards } from "./likeOn";
 import { listNote } from "../sync/note";
 import type { AddResult } from "../player/cartFlow";
 import { playsCard, type PlayingCard } from "../player/run";
 import { getSettings, onSettingsChanged, type Settings } from "../storage/settings";
 import type { Seen } from "../feed/seenStore";
-import { addNegative, clearLike, clearNegatives, DEFAULT_UI, onLikeChanged, readLikes, seedId, type LikeRecord, onResultChanged, readNegatives, readResult, readUi, removeNegative, writeUi, type RecsUi, type ResultRecord } from "./stores";
+import { addNegative, clearNegatives, DEFAULT_UI, likeSeedKey, nameLikeLink, newLikeId, onLikeLinksChanged, putLikeLink, readLikeLinks, writeLikeLinks, type LikeLink, onResultChanged, readNegatives, readResult, readUi, removeNegative, writeUi, type RecsUi, type ResultRecord } from "./stores";
 import { ownShadow } from "../player/shortcuts";
 import { heardWithAlbum } from "../feed/heardStore";
 
 export const BLOCK_HOST_SELECTOR = '[data-bandpass="recommend"]';
 type GenerateState = Extract<WorkerToFeed, { type: "generateState" }>;
 type LikeState = Extract<WorkerToFeed, { type: "likeState" }>;
+type LikeListMessage = Extract<WorkerToFeed, { type: "likeList" }>;
 const PAGE = 20;
 /** 019: Like this's words (feature-spec AC-6, AC-7, AC-12, AC-13, States). */
 const LIKE_COPY = {
   notSeed: "Paste a link to an album, a track, an artist or a label.", miss: "Bandcamp's search did not find that page.", artistMiss: "Bandcamp's search did not find that artist. Paste one of their release links.",
   changed: "Bandcamp's search changed; Like this cannot look links up until Bandpass is updated.", lookingUp: "Looking it up…", building: "Finding similar…",
   empty: "Not enough fans who bought this are in Bandpass's data yet.", allHidden: "Everything similar is already yours or hidden.", nothing: "Paste a link to find music like it.",
-  failed: "Finding similar failed. The previous list is kept.", lookupFailed: "Could not look it up. Try again.",
+  failed: "Finding similar failed.", lookupFailed: "Could not look it up. Try again.",
   slow: (ms: number) => `Bandcamp asked Bandpass to slow down · resumes in ${Math.max(1, Math.ceil(ms / 60_000))} min`,
   /** 020 (feature-spec AC-14, AC-17, AC-18, States). */
   thin: "This one is new to Bandpass. Reading who bought it…", buyersChanged: "Bandcamp's buyer list changed; Like this cannot read who bought this until Bandpass is updated.", bandCap: "Band limit reached for today", bandCapOn: "Band limit reached for today · asking with what Bandpass has", noReleases: "Bandcamp lists no releases for this artist or label. Paste one of their release links.",
   /** 027 AC-4, States: every failure's one button, and the line a list keeps when the connection goes mid-visit. */
   tryAgain: "Try again", needsServer: "Like this needs the Bandpass server.",
+  /** 027 AC-8: a load never reads Bandcamp: a thin seed with no buyer list kept says so, and the press reads it. */
+  thinLoad: "This one is new to Bandpass.", readBuyers: "Read who bought it",
 };
 /** 020 AC-14: the worker's codes, each a sentence of ours (never the server's words); `true` where asking again can come to something else (027: Try again, the only button). */
 const LIKE_CODES: Record<string, readonly [string, boolean]> = {
@@ -53,8 +57,9 @@ const LIKE_CODES: Record<string, readonly [string, boolean]> = {
 };
 /** 020: how long this tab waits for the worker's word on a server ask (the ask itself gives up at five seconds). */
 const SERVER_WAIT_MS = 20_000;
-const seedLine = (s: LikeSeed): string => (s.kind === "release" ? `Like ${s.title} by ${s.artist}` : `Like ${s.title}`);
-const likeReason = (s: LikeSeed, n: number): string => `Bought by ${n > 0 ? `${n.toLocaleString()} ${n === 1 ? "fan" : "fans"}` : "fans"} who bought ${s.kind === "release" ? "" : "from "}${s.title}`;
+/** The heading of a list, in the answer's own words for what was answered (027 AC-12: a track the server folded reads as its album). */
+const seedLine = (s: { kind: LikeSeed["kind"]; title: string; artist: string; type?: "a" | "t" }): string => (s.kind === "release" ? `Like ${s.type === "a" ? "the album " : s.type === "t" ? "the track " : ""}${s.title}${s.artist ? ` by ${s.artist}` : ""}` : `Like ${s.title}`);
+const likeReason = (s: { kind: LikeSeed["kind"]; title: string }, n: number): string => `Bought by ${n > 0 ? `${n.toLocaleString()} ${n === 1 ? "fan" : "fans"}` : "fans"} who bought ${s.kind === "release" ? "" : "from "}${s.title}`;
 /** The receipt above "Fan Activity" while the For you tab is active, in the Feed tab's own mount and frame, with the moss edge: the list is not made in this browser, and the receipt says where it was (live check 2026-11-19). */
 const RECEIPT_SERVER = "Built on the Bandpass server from purchases fans have made public on Bandcamp, yours among them. Your Bandcamp sign-in never leaves this browser.";
 
@@ -96,10 +101,15 @@ export interface RecommendDeps {
   /** 027 AC-4: the connection changed while the page is open; the tab row follows it quietly. */
   onConnectedChange?(cb: (c: boolean | "refused") => void): () => void;
   client: { /** 023: read the server's list. */ generate(fanId: number, s: GenerateSettings): void; onState(cb: (s: GenerateState) => void): () => void;
-    /** 020: the keys to ask the server by, and a thin seed's buyers. */ like?(fanId: number, like: LikeSeed, o: { seeds: string[]; buyers?: number[] }): void; onLikeState?(cb: (s: LikeState) => void): () => void };
+    /** 020, 027: the list's id, the keys to ask the server by, and a thin seed's buyers; the states and the list come back to this tab alone. */ like?(fanId: number, like: LikeSeed, o: { id: string; seeds: string[]; buyers?: number[] }): void; onLikeState?(cb: (s: LikeState) => void): () => void; onLikeList?(cb: (m: LikeListMessage) => void): () => void };
   /** 019: Like this's lookup (`src/host/search.ts`) and seed read (`likeRead.ts`); without them the tab is not drawn. */
   like?: { lookup(link: SeedLink): Promise<Result<SeedHit | null>>; read(seed: LikeSeed, o: { signal: AbortSignal; /** Stop at the keys to ask by, or at the buyers of a thin seed. */ upTo: LikeReadUpTo }): Promise<LikeReadResult>;
-    /** 020 AC-12: the sync's standing, read again at each press: anything but `true` (not connected, or a token that no longer works) and nothing is asked, of the server or of Bandcamp. */ connected?(): Promise<boolean | "refused"> };
+    /** 020 AC-12: the sync's standing, read again at each press: anything but `true` (not connected, or a token that no longer works) and nothing is asked, of the server or of Bandcamp. */ connected?(): Promise<boolean | "refused">;
+    /** 027 AC-8: a thin seed's buyers from the lists already kept, for a load (which never calls Bandcamp); null when one is missing. */ cachedBuyers?(keys: string[]): Promise<number[] | null> };
+  /** 027: More like this on this wiring's own cards: the list's address for a card, and the press that writes its record (src/recommend/likeOn.ts). */
+  likeLinks?: Pick<LikeCards, "href" | "press">;
+  /** 027 A7: how long a load whose id is not in the store waits for the record (a press in another tab writes it as the click navigates); two seconds when absent. */
+  linkWaitMs?: number;
   announce(text: string): void;
   /** The rail re-renders (its tabs, controls and footer come from `rail()`). */
   onRailChange(): void;
@@ -183,14 +193,21 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   let settings: Settings | null = null;
   let ui: RecsUi = DEFAULT_UI;
   let record: ResultRecord | null = null;
-  /** 019: Like this: the stored list, the field's draft (never stored), the status line, what runs. */
-  let likeRecord: LikeRecord | null = null; let likeDraft = ""; let likeStatus: string | null = null;
+  /** 027 AC-6: the list this page holds, and nothing of it anywhere else: set by the worker's `likeList` alone, never by `reload()`. Its link carries the seed's
+      words as the answer named them. */
+  type LikeList = { link: LikeLink & { type?: "a" | "t" }; releases: ResultRecord["releases"]; builtAt: number; nightAt?: number; version?: string };
+  let likeRecord: LikeList | null = null; let likeDraft = ""; let likeStatus: string | null = null;
+  /** 027: the links for the view with no list; the ask in flight (its record, its seed, whether it came from a load); what the column says in a list's place
+      (a failure with Try again, a thin seed on a load); the links just cleared, while Undo is offered; the id a load is still waiting on. */
+  let links: LikeLink[] = []; let asking: { link: LikeLink; seed: LikeSeed; load: boolean } | null = null;
+  let column: { text: string; action?: { label: string; onPress: () => void } } | null = null;
+  let cleared: { was: LikeLink[]; timer: ReturnType<typeof setTimeout> } | null = null;
+  let waitingFor: { id: string; timer: ReturnType<typeof setTimeout> } | null = null;
   let likeBusy: "lookup" | "read" | "build" | null = null; let readCtl: AbortController | null = null;
-  /** The seed being found, for the seed line before its list lands; a failure's status reads as one; each press a run, so a Reset or a later press makes an older continuation stop (review 2026-11-10). */
-  let pendingSeed: LikeSeed | null = null; let likeError = false; let likeRun = 0; let likeTimer: ReturnType<typeof setTimeout> | null = null;
-  /** 020: the keys the press in flight asked by; what Try again asks again (027: the failed press's own seed, or the draft when it never got one);
-      why a thin seed's buyer list could not be read; the last press found the server away (the kept list's line says so). */
-  let serverSeeds: string[] = []; let retry: { seed?: LikeSeed } | null = null; let thinNote: string | null = null; let serverAway = false;
+  /** A failure's status reads as one; each press a run, so a Reset or a later press makes an older continuation stop (review 2026-11-10). */
+  let likeError = false; let likeRun = 0; let likeTimer: ReturnType<typeof setTimeout> | null = null;
+  /** 020: why a thin seed's buyer list could not be read. */
+  let thinNote: string | null = null;
   let negatives: { items: string[]; fans: number[] } = { items: [], fans: [] };
   let seen: Seen = {};
   let wishlisted = new Set<string>(); let owned = new Set<string>();
@@ -227,9 +244,8 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   let hidden: { list: HTMLElement; display: string | null; heading: HTMLElement | null; headingDisplay: string | null } | null = null;
   let unobserve: () => void = () => undefined;
   let stopped = false; let loaded = false;
-  let linkSeed: LikeSeed | null = d.like ? readLikeLink(d.doc.defaultView?.location.hash ?? "") : null;
-  /** The seed of this tab's own Like list (2026-11-17): the fragment's, else the newest when the tab first reads; null after Reset. */
-  let likeKey: string | null | undefined = linkSeed ? seedId(linkSeed) : undefined;
+  /** 027 AC-7: the id in the fragment this page was opened with; it names a list only if this device wrote a record for it. */
+  let linkId: string | null = d.like ? readLikeLink(d.doc.defaultView?.location.hash ?? "") : null;
   const setHash = (hash: string) => { try { const l = d.doc.defaultView?.location; if (l) d.doc.defaultView!.history.replaceState(null, "", l.pathname + l.search + hash); } catch { /* the page keeps it */ } };
 
   const on = () => Boolean(settings?.enabled && settings.recommend);
@@ -339,11 +355,11 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     } : { loading: asked.has(r.key) && !failed, note: failed ? "Tracks could not load" : i.source === "band" && !asked.has(r.key) ? "Tracks and price load when played" : asked.has(r.key) ? undefined : asked.size >= 120 ? "Tracks load when played" : undefined };
     return {
       kind: "release", id: r.key, title: card.title || "Loading the details", artist: card.artist, artUrl: i.artId ? artUrl(i.artId, 5) ?? null : rel?.artId ? artUrl(rel.artId, 5) ?? null : null, itemUrl: rel?.pageUrl ?? d.releaseUrl?.(r.key) ?? null, artistUrl: rel?.pageUrl ? bandUrl(rel.pageUrl) ?? null : null,
-      reason: likeActive() && likeRecord && r.reason?.form !== "bought" ? likeReason(likeRecord.seed, r.neighbours) : r.reason ? reasonText(r.reason) : reasonFor(r.neighbours, r.shared), story: r.reason?.form === "tags" || (r.reason && r.reason.form !== "walk" && r.reason.form !== "local" && r.reason.fans === 0) ? "taste" as const : "fans" as const, ...(likeActive() && likeRecord ? { seedTitle: likeRecord.seed.title } : {}), ...(supporters ? { supporters } : {}),
+      reason: likeActive() && likeRecord && r.reason?.form !== "bought" ? likeReason(likeRecord.link, r.neighbours) : r.reason ? reasonText(r.reason) : reasonFor(r.neighbours, r.shared), story: r.reason?.form === "tags" || (r.reason && r.reason.form !== "walk" && r.reason.form !== "local" && r.reason.fans === 0) ? "taste" as const : "fans" as const, ...(likeActive() && likeRecord?.link.title ? { seedTitle: likeRecord.link.title } : {}), ...(supporters ? { supporters } : {}),
       ...(thumbs ? { thumbs } : {}), ...(tags ? { tags } : {}), ...(track ? { track } : {}), ...(rel?.bandImageId ? { avatarUrl: avatarUrl(rel.bandImageId) ?? null } : {}), ...(follow ? { follow } : {}), askPrice: !(settings?.buyAtMinimum ?? true) && !rel?.setPrice,
       playing: isPlaying(r.key), paused, heard: d.heard?.(r.key) ?? false, wishlisted: wishlisted.has(r.key), wishlistBusy: wishBusy.has(r.key),
       // 027 AC-4: no More like this while Like this itself is not there.
-      likeHref: likeOn() ? likeHref(d.doc, { key: r.key, bandId: i.bandId, title: card.title, artist: card.artist }) ?? undefined : undefined,
+      likeHref: likeOn() ? d.likeLinks?.href(d.doc, r.key) : undefined, onLikePress: () => { d.likeLinks?.press({ key: r.key, bandId: i.bandId }); },
       ...(d.markHeard ? { onMarkHeard: () => { d.markHeard!(r.key); } } : {}),
       extras,
       onPlay: () => {
@@ -388,12 +404,13 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   const feedProps = (): RecommendFeedProps => {
     const all = visibleReleases(); const show = all.slice(0, PAGE * page);
     if (likeActive()) {
-      // The hub never stores an empty list (an empty walk keeps the previous one and says so in the status), so an empty page means hidden.
-      // While a first search runs the page says what it does, where the person is looking (019 live pass); an ask of the server has no Cancel.
-      // 020 AC-17: the column says what the status line says; a seed already known (More like this) has nothing to look up.
-      const searching = !likeRecord && likeBusy ? { text: likeStatus ?? (pendingSeed ? LIKE_COPY.building : LIKE_COPY.lookingUp) } : null;
-      const empty = searching ?? (!likeRecord ? { text: LIKE_COPY.nothing } : all.length === 0 ? { text: LIKE_COPY.allHidden } : undefined);
-      return { cards: show.map(releaseCard), more: show.length < all.length, loading: false, ...(empty ? { empty } : {}), onMore, width: HOST_STORY_COLUMN_WIDTH, accent: LIKE };
+      // With no list (027 AC-6: none is kept, so there is none until one is asked for): what is being done, where the person is looking
+      // (019 live pass; an ask of the server has no Cancel); else what came of the ask, with its one button; else the links to the last requests (AC-10), or 019's line.
+      // 020 AC-17: the column says what the status line says; a seed already known (More like this, a link) has nothing to look up.
+      const searching = !likeRecord && (likeBusy || waitingFor) ? { text: likeStatus ?? (asking || waitingFor ? LIKE_COPY.building : LIKE_COPY.lookingUp) } : null;
+      const empty = searching ?? (!likeRecord ? column ?? { text: LIKE_COPY.nothing } : all.length === 0 ? { text: LIKE_COPY.allHidden } : undefined);
+      const recents = !likeRecord && !searching && !column ? recentsProps() : undefined;
+      return { cards: show.map(releaseCard), more: show.length < all.length, loading: false, ...(empty ? { empty } : {}), ...(recents ? { recents } : {}), onMore, width: HOST_STORY_COLUMN_WIDTH, accent: LIKE };
     }
     // 023 States: nothing kept yet (the read, its reason when it gave none, or the way to ask), or a list all filtered away (the phone's words).
     const empty = !record ? (genState === "running" ? { text: "Reading your list from the Bandpass server." } : { text: failedReason ?? "Your list is built each night on the Bandpass server.", action: { label: "Refresh list", onPress: build } })
@@ -466,88 +483,142 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   // ---- 019: Like this ----
   const setLike = (status: string | null, error = false, quiet = false) => { likeStatus = status; likeError = error; if (status && !quiet) announce(status); render(); };
   /** A press is over, however it ended. */
-  const endLike = () => { likeRun++; readCtl?.abort(); clearLikeTimer(); likeBusy = null; pendingSeed = null; readCtl = null; };
+  const endLike = () => { likeRun++; readCtl?.abort(); clearLikeTimer(); likeBusy = null; readCtl = null; };
   const clearLikeTimer = () => { if (likeTimer) { clearTimeout(likeTimer); likeTimer = null; } };
-  /** 020: the worker's word on a server ask never came (it restarted, and held nothing): the server's own sentence, by this tab's clock. */
-  const watchServer = () => { clearLikeTimer(); likeTimer = setTimeout(() => { likeTimer = null; if (likeBusy !== "build") return; retry = pendingSeed ? { seed: pendingSeed } : {}; serverAway = true; endLike(); setLike(LIKE_CODES["server-away"]![0], true); }, SERVER_WAIT_MS); };
-  /** 020: a connected device. The seed's keys (one discography call at most), then the worker asks the server; no buyer list and no fan page is read. */
-  const askServer = async (seed: LikeSeed, current: () => boolean, said: boolean) => {
-    // A press's first line is announced and its last; "Finding similar…" after "Looking it up…" is neither (AC-17).
-    likeBusy = "read"; const ctl = new AbortController(); readCtl = ctl; setLike(LIKE_COPY.building, false, said);
-    const res = await d.like!.read(seed, { signal: ctl.signal, upTo: "keys" });
-    if (!current()) return;
-    if (!res.keys?.length) {
-      endLike();
-      const line = res.stopped === "rate-limited" ? LIKE_COPY.slow(res.waitMs ?? 30 * 60_000) : res.stopped === "band-cap" ? LIKE_COPY.bandCap : res.stopped === "done" ? LIKE_COPY.noReleases : res.stopped === "cancelled" ? null : LIKE_COPY.lookupFailed;
-      setLike(line, line !== null); return;
-    }
-    readCtl = null; serverSeeds = res.keys; likeBusy = "build"; page = 1; watchServer(); render();
-    d.client.like?.(d.fanId, seed, { seeds: res.keys });
+  const seedOf = (l: LikeLink): LikeSeed => ({ kind: l.kind, key: l.kind === "release" ? l.seeds[0]! : null, bandId: l.bandId, title: l.title, artist: l.artist });
+  /** An ask came to nothing: the sentence, in the rail and in the column where the list would be, with Try again where asking again can come to something else. */
+  const failAsk = (line: string, again: boolean, quiet = false) => {
+    const a = asking; endLike();
+    column = { text: line, ...(again && a ? { action: { label: LIKE_COPY.tryAgain, onPress: () => { if (!likeBusy) void connectedAsk(a.link, a.seed); } } } : {}) };
+    setLike(line, true, quiet);
   };
-  /** 020 AC-9: the server knows the seed too little. The first page of its buyer list (three lists for an artist or label, none already kept), then one more ask with the ids; no fan page. */
-  const readThin = async (seed: LikeSeed) => {
+  /** 020: the worker's word on an ask never came (it restarted, and held nothing): the server's own sentence, by this tab's clock. */
+  const watchServer = () => { clearLikeTimer(); likeTimer = setTimeout(() => { likeTimer = null; if (likeBusy !== "build") return; failAsk(LIKE_CODES["server-away"]![0], true); }, SERVER_WAIT_MS); };
+  /** 027: ask the worker for the list this link names. The record is on the device by now, so the address resolves; the worker asks the Bandpass
+      server (or answers from its memory) and nobody else. `load`: the ask came from a load, which never reads Bandcamp (AC-8). */
+  const ask = (link: LikeLink, seed: LikeSeed, load: boolean, quiet = false) => {
+    asking = { link, seed, load }; likeRecord = null; column = null; thinNote = null; likeBusy = "build"; page = 1; watchServer();
+    d.client.like?.(d.fanId, seed, { id: link.id, seeds: link.seeds });
+    setLike(LIKE_COPY.building, false, quiet);
+  };
+  /** Try again: the same record asked again, once the connection is looked at; nothing is looked up or read a second time. */
+  const connectedAsk = async (link: LikeLink, seed: LikeSeed) => {
+    const conn = (await d.like?.connected?.().catch(() => false)) ?? false;
+    if (stopped || likeBusy) return;
+    if (conn !== true) { asking = { link, seed, load: false }; failAsk(LIKE_CODES["not-connected"]![0], true); return; }
+    ask(link, seed, false);
+  };
+  /** 020 AC-9: the server knows the seed too little. The first page of its buyer list (three lists for an artist or label, none already kept), then one more ask with the ids; no fan page.
+      A press reads it at once; after a load, only the press on Read who bought it does (027 AC-8). */
+  const readThin = async () => {
+    const a = asking; if (!a) return;
     const run = likeRun; const current = () => run === likeRun && !stopped && likeOn();
-    clearLikeTimer(); likeBusy = "read"; const ctl = new AbortController(); readCtl = ctl; setLike(LIKE_COPY.thin);
-    const res = await d.like!.read(seed, { signal: ctl.signal, upTo: "buyers" }).catch((): LikeReadResult => ({ stopped: "network", calls: 0 }));
+    clearLikeTimer(); column = null; likeBusy = "read"; const ctl = new AbortController(); readCtl = ctl; setLike(LIKE_COPY.thin);
+    const res = await d.like!.read(a.seed, { signal: ctl.signal, upTo: "buyers" }).catch((): LikeReadResult => ({ stopped: "network", calls: 0 }));
     if (!current()) return;
     // A backoff, the band cap or a list of another shape: said in its own words, and the ask still goes, with no buyers (AC-17).
     thinNote = res.stopped === "rate-limited" ? LIKE_COPY.slow(res.waitMs ?? 30 * 60_000) : res.stopped === "band-cap" ? LIKE_COPY.bandCapOn : res.stopped === "changed" ? LIKE_COPY.buyersChanged : null;
     readCtl = null; likeBusy = "build"; watchServer();
-    d.client.like?.(d.fanId, seed, { seeds: serverSeeds, buyers: res.buyers ?? [] });
+    d.client.like?.(d.fanId, a.seed, { id: a.link.id, seeds: a.link.seeds, buyers: res.buyers ?? [] });
     // The way back to "Finding similar…" is not announced: a press's first and last lines are.
     setLike(thinNote ?? LIKE_COPY.building, false, thinNote === null);
   };
-  /** 027: Try again, every failure's one button: the same seed asked again (no second search), or the draft when the press never got as far as a seed.
-      False when the press was not taken: the button stays, and focus stays on it. */
-  const tryAgain = (): boolean => {
-    const again = retry; if (!again || likeBusy) return false;
-    void findSimilar(again.seed);
-    return true;
+  /** 027 AC-8: a thin seed on a load. The buyer lists already kept go with a second ask and Bandcamp is not called; with one missing, the line and its one button. */
+  const thinOnLoad = async () => {
+    const a = asking; if (!a) return;
+    const run = likeRun;
+    const buyers = (await d.like?.cachedBuyers?.(a.link.seeds).catch(() => null)) ?? null;
+    if (run !== likeRun || stopped || asking !== a) return;
+    if (buyers) { watchServer(); d.client.like?.(d.fanId, a.seed, { id: a.link.id, seeds: a.link.seeds, buyers }); return; }
+    clearLikeTimer(); likeBusy = null;
+    column = { text: LIKE_COPY.thinLoad, action: { label: LIKE_COPY.readBuyers, onPress: () => { if (!likeBusy) { asking = { ...a, load: false }; void readThin(); } } } };
+    setLike(LIKE_COPY.thinLoad);
   };
-  /** Find similar: parse on the device, one search call, the seed's keys, then the worker asks the server. */
-  /** `given` (2026-11-17): a seed from a More like this link or a Try again, already known, so no search. */
-  const findSimilar = async (given?: LikeSeed) => {
+  /** Find similar: parse on the device, one search call, the seed's keys (one discography call at most), the link's record, then the worker asks the server. */
+  const findSimilar = async () => {
     if (likeBusy || !d.like) return;
-    // A new press: the last one's Try again and its reasons go with it, whatever this one comes to.
-    retry = null; serverAway = false; thinNote = null;
-    const link = given ? null : parseSeedLink(likeDraft);
-    if (!given && !link) { setLike(LIKE_COPY.notSeed, true); return; }
+    thinNote = null;
+    const link = parseSeedLink(likeDraft);
+    if (!link) { setLike(LIKE_COPY.notSeed, true); return; }
     const run = ++likeRun; const current = () => run === likeRun && !stopped && likeOn();
-    likeBusy = "lookup"; if (given) pendingSeed = given; render();
+    likeBusy = "lookup"; render();
     try {
       // 020 AC-12: connecting or disconnecting takes effect here, at the press, before anything is asked of Bandcamp.
-      // 027: not connected, or a token that no longer works: nothing is asked, of the server or of Bandcamp on its behalf; the sentence, and Try again.
+      // 027: not connected, or a token that no longer works: nothing is asked, of the server or of Bandcamp on its behalf; the sentence.
       const conn = (await d.like.connected?.().catch(() => false)) ?? false;
       if (!current()) return;
-      if (conn !== true) { endLike(); retry = given ? { seed: given } : {}; setLike(LIKE_CODES["not-connected"]![0], true); return; }
-      if (link) setLike(LIKE_COPY.lookingUp);
-      let seed: LikeSeed;
-      if (given) seed = given;
-      else {
-        const r = await d.like.lookup(link!);
-        if (!current()) return;
-        if (!r.ok) { endLike(); setLike(r.failure.kind === "shape" ? LIKE_COPY.changed : r.failure.kind === "rate-limited" ? LIKE_COPY.slow(r.failure.retryAfterMs ?? 30 * 60_000) : LIKE_COPY.lookupFailed, true); return; }
-        if (!r.value) { endLike(); setLike(link!.kind === "b" ? LIKE_COPY.artistMiss : LIKE_COPY.miss, true); return; }
-        seed = { kind: r.value.kind, key: r.value.key, bandId: r.value.bandId, title: r.value.title, artist: r.value.artist };
+      if (conn !== true) { endLike(); setLike(LIKE_CODES["not-connected"]![0], true); return; }
+      setLike(LIKE_COPY.lookingUp);
+      const r = await d.like.lookup(link);
+      if (!current()) return;
+      if (!r.ok) { endLike(); setLike(r.failure.kind === "shape" ? LIKE_COPY.changed : r.failure.kind === "rate-limited" ? LIKE_COPY.slow(r.failure.retryAfterMs ?? 30 * 60_000) : LIKE_COPY.lookupFailed, true); return; }
+      if (!r.value) { endLike(); setLike(link.kind === "b" ? LIKE_COPY.artistMiss : LIKE_COPY.miss, true); return; }
+      const seed: LikeSeed = { kind: r.value.kind, key: r.value.key, bandId: r.value.bandId, title: r.value.title, artist: r.value.artist };
+      // The keys to ask by. A press's first line is announced and its last; "Finding similar…" after "Looking it up…" is neither (AC-17).
+      likeBusy = "read"; const ctl = new AbortController(); readCtl = ctl; asking = null; setLike(LIKE_COPY.building, false, true);
+      const res = await d.like.read(seed, { signal: ctl.signal, upTo: "keys" });
+      if (!current()) return;
+      if (!res.keys?.length) {
+        endLike();
+        const line = res.stopped === "rate-limited" ? LIKE_COPY.slow(res.waitMs ?? 30 * 60_000) : res.stopped === "band-cap" ? LIKE_COPY.bandCap : res.stopped === "done" ? LIKE_COPY.noReleases : res.stopped === "cancelled" ? null : LIKE_COPY.lookupFailed;
+        setLike(line, line !== null); return;
       }
-      pendingSeed = seed;
-      await askServer(seed, current, link !== null);
+      readCtl = null;
+      // The record, with the ids the press resolved and no words of a release yet (the answer names it; an artist's or a label's name is this lookup's):
+      // from here the address names this list, and a reload asks by the record alone.
+      const record = await putLikeLink(d.fanId, { id: newLikeId(), seeds: res.keys, kind: seed.kind, bandId: seed.bandId, title: seed.kind === "release" ? "" : seed.title, artist: "" }, now());
+      if (!current()) return;
+      setHash(likeHash(record.id));
+      ask(record, seed, false, true);
     } catch (e) { debug(`like failed: ${(e as Error).name}`); if (!current()) return; endLike(); setLike(LIKE_COPY.failed, true); }
   };
   /** 020 AC-18: where and when the list on screen was built: "Built on the server, 19 Nov" (the person, 2026-11-19, as the Recs tab does), "Last built 12 Nov"
-      once its night is over three days old, and that the server did not answer a later press (006's words) once the status line no longer says it itself:
-      never the same sentence twice, one over the other. */
-  const likeNote = (): string | null => (likeRecord?.nightAt ? listNote({ built_at: likeRecord.nightAt, from_server: true, ...(serverAway && likeStatus !== LIKE_CODES["server-away"]![0] ? { from_cache: true } : {}) }, now()) : null);
+      once its night is over three days old. */
+  const likeNote = (): string | null => (likeRecord?.nightAt ? listNote({ built_at: likeRecord.nightAt, from_server: true }, now()) : null);
   const likeSlice = (): LikeControlsProps => ({
-    draft: likeDraft, onDraft: (t) => { likeDraft = t.slice(0, 400); if (!likeBusy) { likeStatus = null; likeError = false; retry = null; } d.onRailChange(); }, onSubmit: () => { void findSimilar(); }, status: likeStatus, tone: likeError ? "error" : null,
-    ...(retry && !likeBusy && likeStatus ? { action: { label: LIKE_COPY.tryAgain, onPress: tryAgain } } : {}), note: likeNote(),
+    draft: likeDraft, onDraft: (t) => { likeDraft = t.slice(0, 400); if (!likeBusy) { likeStatus = null; likeError = false; } d.onRailChange(); }, onSubmit: () => { void findSimilar(); }, status: likeStatus, tone: likeError ? "error" : null,
+    note: likeNote(),
     hiddenCount: negatives.items.length, onClearHidden: () => { void clearNegatives(d.fanId).then(async () => { negatives = await readNegatives(d.fanId); render(); }); },
   });
-  /** Reset ends whatever runs (the code review): an older continuation sees its run is over, and the worker's answer, if one still comes, is not this tab's. */
+  /** Reset ends whatever runs (the code review) and returns to the links view (027 AC-10): the fragment goes, the link stays among the recent ones. */
   const resetLike = () => {
-    endLike(); retry = null; serverAway = false; thinNote = null; likeDraft = ""; likeStatus = null; likeError = false; page = 1;
-    if (likeKey) void clearLike(d.fanId, likeKey).catch(() => undefined);
-    likeKey = null; likeRecord = null; setHash(""); render();
+    endLike(); stopWaiting(); asking = null; column = null; thinNote = null; likeDraft = ""; likeStatus = null; likeError = false; page = 1;
+    likeRecord = null; setHash(""); render(); void reload();
+  };
+  // ---- 027 AC-10: the links view ----
+  const stopWaiting = () => { if (waitingFor) { clearTimeout(waitingFor.timer); waitingFor = null; } };
+  const endUndo = () => { if (cleared) { clearTimeout(cleared.timer); cleared = null; } };
+  /** How long Undo is offered after Clear. */
+  const UNDO_MS = 10_000;
+  const clearLinks = () => {
+    const was = links; if (!was.length) return;
+    endUndo(); cleared = { was, timer: setTimeout(() => { cleared = null; render(); }, UNDO_MS) }; links = [];
+    void writeLikeLinks(d.fanId, []).catch(() => undefined);
+    render(); announce("Recent lists cleared. Undo in the list's place");
+  };
+  /** Undo puts back what Clear took; a request made since stays, on top. */
+  const undoLinks = async () => {
+    const back = cleared?.was; if (!back) return;
+    endUndo();
+    const since = await readLikeLinks(d.fanId); const have = new Set(since.map(likeSeedKey));
+    links = [...since, ...back.filter((l) => !have.has(likeSeedKey(l)))];
+    await writeLikeLinks(d.fanId, links).catch(() => undefined);
+    render(); announce("Restored");
+  };
+  /** The rows are the requests whose answer named them; the address is this person's own feed with the list's id. */
+  const recentsProps = (): LikeRecentsProps | undefined => {
+    const slug = feedSlug(d.doc);
+    const items = links.flatMap((l) => { const href = l.title ? likeHref(slug, l.id) : null; return href ? [{ id: l.id, title: l.title, ...(l.artist ? { artist: l.artist } : {}), at: l.at, href }] : []; });
+    return items.length || cleared ? { items, now: now(), onClear: clearLinks, ...(cleared ? { undo: { onUndo: () => { void undoLinks(); } } } : {}) } : undefined;
+  };
+  /** 027 AC-7: a page opened with a fragment. An id this device wrote asks for its list; one it did not asks nothing and draws the links view, once the
+      store has had `linkWaitMs` to show it (a press in another tab writes the record as the click navigates). */
+  const openLink = (id: string) => {
+    const link = links.find((l) => l.id === id);
+    if (link) { stopWaiting(); ask(link, seedOf(link), true); return; }
+    if (waitingFor) return;
+    waitingFor = { id, timer: setTimeout(() => { waitingFor = null; setHash(""); render(); }, d.linkWaitMs ?? 2_000) };
+    render();
   };
 
   const rail = (): RailSlice => {
@@ -555,14 +626,14 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     // 023 AC-1, 027 AC-4: a stored For you or Like this choice draws Bandcamp's feed while its tab is not offered, and comes back with the connection; with neither of our tabs there is no row.
     const tabs: RailSlice["tabs"] = on() && loaded && (recsOn() || likeOn()) ? { active: (ui.tab === "recs" && !recsOn()) || (ui.tab === "like" && !likeOn()) ? "feed" : ui.tab, recs: recsOn(), ...(likeOn() ? { like: true } : {}), onSwitch: (tab) => { if (tab === ui.tab || (tab === "recs" && !recsOn())) return;
       // The fragment names the Like tab's list: it leaves with the tab and comes back with it, so a reload opens the tab chosen (live pass 2026-11-19).
-      setHash(tab === "like" && likeRecord ? likeHash(likeRecord.seed) : "");
+      setHash(tab === "like" && (likeRecord ?? asking) ? likeHash((likeRecord ?? asking)!.link.id) : "");
       setUi({ tab }); announce(tab === "recs" ? "For you" : tab === "like" ? "Like this" : "Bandcamp's feed"); if (tab === "recs" && stale()) build(); } } : null;
     if (likeActive()) {
       const all = visibleReleases();
       return {
         tabs, recsActive: true, recs: null, like: likeSlice(), accent: LIKE,
         // While a search runs the line above the list names it; then the seed line of the list drawn.
-        receipt: pendingSeed ? { message: `Finding music like ${pendingSeed.title}`, accent: LIKE } : likeRecord ? { message: seedLine(likeRecord.seed), accent: LIKE } : null,
+        receipt: likeBusy && asking?.seed.title ? { message: `Finding music like ${asking.seed.title}`, accent: LIKE } : likeRecord ? { message: seedLine(likeRecord.link), accent: LIKE } : null,
         applyLabel: "Find similar", applyDisabled: !likeDraft.trim() || likeBusy !== null,
         ...(undo ? { undo: { label: undo.label, onUndo: () => { void undo?.run(); } } } : {}),
         onApply: () => { void findSimilar(); }, onCancel: () => undefined, onReset: resetLike,
@@ -592,48 +663,50 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   };
 
   // ---- subscriptions ----
+  /** The For you record, the hidden list and the links. Never the list this page holds: that is `likeList`'s alone (027 AC-6). */
   const reload = async () => {
     record = await readResult(d.fanId);
-    const likes = d.like ? await readLikes(d.fanId) : [];
-    if (likeKey === undefined) likeKey = likes[0] ? seedId(likes[0].seed) : null;
-    likeRecord = likes.find((r) => seedId(r.seed) === likeKey) ?? null;
+    links = d.like ? await readLikeLinks(d.fanId) : [];
     negatives = await readNegatives(d.fanId);
     loaded = true;
-    // A feed opened from More like this (2026-11-17): the Like tab, the fragment's seed found at once unless its list is
-    // already kept (a reload, Back), so the fragment stays.
-    if (linkSeed && likeOn()) {
-      const seed = linkSeed; linkSeed = null;
+    // A feed opened on a list's address (More like this, a link from the recent ones, a reload, Back): the Like tab, and the list asked for by its record.
+    if (linkId && likeOn()) {
+      const id = linkId; linkId = null;
       ui = { ...ui, tab: "like" }; void writeUi(d.fanId, ui).catch(() => undefined);
-      if (!likeRecord) void findSimilar(seed);
-    }
+      openLink(id);
+    } else if (waitingFor) openLink(waitingFor.id);
     // The pages read stay (2026-10-07): a build that finishes while the person is deep in the list must not collapse it to the first
     // page under them. Build pressed and a filter change reset the page themselves.
     render(); askReleases(); void loadReleases();
   };
   cleanups.push(onResultChanged(d.fanId, () => { void reload(); }));
-  if (d.like) cleanups.push(onLikeChanged(d.fanId, () => { void reload(); }));
+  // A tab with a list, or asking for one, ignores the links key (two tabs are two lists, AC-9); the links view re-reads it, and a load waiting on its record finds it.
+  if (d.like) cleanups.push(onLikeLinksChanged(d.fanId, () => { if (likeRecord || (asking && !waitingFor)) return; void reload(); }));
   if (d.client.onLikeState) cleanups.push(d.client.onLikeState((s) => {
-    // 020: an ask names its seed, and is the business of the tab that asked alone. Any other tab reads the list when it lands and
-    // shows, says and reads nothing else of it.
-    const own = pendingSeed !== null && s.seed === seedId(pendingSeed);
-    if (!own) { if (s.state === "done") void reload(); return; }
+    // The worker speaks to the tab that asked, of the list it asked for; anything else (an ask this tab gave up on) is dropped.
+    if (!asking || s.id !== asking.link.id || !likeBusy) return;
     if (s.state === "running") {
-      // The server knows the seed too little: its buyer list is read, once.
-      if (s.reason === "thin") { if (likeBusy === "build") void readThin(pendingSeed!); return; }
+      // The server knows the seed too little: its buyer list is read, once: at a press, now; after a load, from what is kept or on a press.
+      if (s.reason === "thin") { if (likeBusy !== "build") return; if (asking.load) void thinOnLoad(); else void readThin(); return; }
       if (likeBusy === "read") return;
       likeBusy = "build"; watchServer(); if (!likeStatus || likeStatus === LIKE_COPY.lookingUp) likeStatus = LIKE_COPY.building; render(); return;
     }
-    const mine = pendingSeed!; const note = thinNote; endLike(); thinNote = null;
-    const code = s.state === "failed" && s.reason ? LIKE_CODES[s.reason] : undefined;
-    if (code) {
-      // Try again asks for the same seed; a buyer list that could not be read is the truer line when nothing came of the ask.
-      retry = code[1] ? { seed: mine } : null; serverAway = s.reason === "server-away";
-      const line = s.reason === "empty" && note ? note : code[0];
-      setLike(line, true, line === likeStatus); return;
-    }
-    if (s.state === "done") { likeStatus = null; likeError = false; retry = null; serverAway = false; likeKey = seedId(mine); setHash(likeHash(mine)); page = 1; announce("Found similar music"); void reload(); return; }
-    // A failure the worker gave no code of ours for (it threw): the plain sentence, and Try again.
-    retry = { seed: mine }; setLike(LIKE_COPY.failed, true);
+    if (s.state !== "failed") return;
+    const note = thinNote; thinNote = null;
+    const code = s.reason ? LIKE_CODES[s.reason] : undefined;
+    // A buyer list that could not be read is the truer line when nothing came of the ask; a failure the worker gave no code of ours for (it threw) is the plain sentence.
+    const line = code ? (s.reason === "empty" && note ? note : code[0]) : LIKE_COPY.failed;
+    failAsk(line, code ? code[1] : true, line === likeStatus);
+  }));
+  if (d.client.onLikeList) cleanups.push(d.client.onLikeList((m) => {
+    if (!asking || m.id !== asking.link.id) return;
+    const a = asking; endLike(); thinNote = null; column = null; asking = null;
+    // The seed's words are the answer's (AC-10); an artist's or a label's name is the lookup's, on the record since the press.
+    const title = m.seed?.title ?? (a.link.title || a.seed.title); const artist = m.seed ? m.seed.artist ?? "" : a.link.artist || (a.seed.kind === "release" ? a.seed.artist : "");
+    likeRecord = { link: { ...a.link, title, artist, ...(m.seed?.type ? { type: m.seed.type } : {}) }, releases: m.releases, builtAt: m.builtAt, ...(m.nightAt !== undefined ? { nightAt: m.nightAt } : {}), ...(m.version ? { version: m.version } : {}) };
+    if (m.seed) void nameLikeLink(d.fanId, a.link.id, { title: m.seed.title, artist: m.seed.artist ?? "" }).catch(() => undefined);
+    likeStatus = null; likeError = false; page = 1;
+    announce("Found similar music"); render(); askReleases(); void loadReleases();
   }));
   /** Why the last read gave no list, in the worker's own fixed sentences ("No list yet…", "The server did not answer"). */
   let failedReason: string | undefined;
@@ -679,6 +752,6 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   return {
     rail, root: () => shadow,
     noteWishlisted: (key, on) => { if (on) wishlisted.add(key); else wishlisted.delete(key); render(); },
-    stop: () => { stopped = true; readCtl?.abort(); clearLikeTimer(); if (genTimer) clearTimeout(genTimer); clearPending(); for (const c of cleanups.splice(0)) { try { c(); } catch { /* best effort */ } } detach(); },
+    stop: () => { stopped = true; readCtl?.abort(); clearLikeTimer(); stopWaiting(); endUndo(); if (genTimer) clearTimeout(genTimer); clearPending(); for (const c of cleanups.splice(0)) { try { c(); } catch { /* best effort */ } } detach(); },
   };
 }

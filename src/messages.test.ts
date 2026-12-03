@@ -59,7 +59,7 @@ describe("019 Like this messages", () => {
   it("a like carries ids, a kind, a bounded title and the keys to ask the server by, never an address; 027: none without keys, and no way to ask for the browser's walk", async () => {
     const { FeedToWorker, WorkerToFeed } = await import("./messages");
     const like = { kind: "release", key: "a12", bandId: 3, title: "Untrue", artist: "Burial" };
-    const ask = (over: object = {}) => FeedToWorker.safeParse({ type: "like", fanId: 9, like, seeds: ["a12"], ...over });
+    const ask = (over: object = {}) => FeedToWorker.safeParse({ type: "like", fanId: 9, id: "0123456789abcdef", like, seeds: ["a12"], ...over });
     expect(ask().success).toBe(true);
     expect(ask({ buyers: [5, 6] }).success).toBe(true);
     expect(ask({ like: { ...like, kind: "band", key: null }, seeds: ["a1", "t2"] }).success).toBe(true);
@@ -72,8 +72,33 @@ describe("019 Like this messages", () => {
     expect(ask({ like: { ...like, title: "x".repeat(401) } }).success).toBe(false);
     expect(ask({ like: { ...like, kind: "fan" } }).success).toBe(false);
     expect(FeedToWorker.safeParse({ type: "cancelLike" }).success).toBe(false);
-    expect(WorkerToFeed.safeParse({ type: "likeState", state: "failed", reason: "server-away", seed: "a12" }).success).toBe(true);
+    expect(WorkerToFeed.safeParse({ type: "likeState", state: "failed", reason: "server-away", id: "0123456789abcdef" }).success).toBe(true);
     expect(WorkerToFeed.safeParse({ type: "likeState", state: "refused", reason: "build-running" }).success).toBe(false);
+  });
+});
+
+describe("027 A5: a list is a message to the tab that asked", () => {
+  const ID = "0123456789abcdef";
+  const release = (n: number) => ({ key: `a${n}`, score: 1 / n, neighbours: 3, shared: 0, bandId: 5, reason: { form: "bought", fans: 3, of: 37 }, item: { type: "a", id: n, bandId: 5, artId: 9, title: "T", artist: "A", supporters: 4 } });
+  it("likeList takes 200 releases and refuses 201; it carries an id this device wrote, the seed's words as text, and nothing of an address", async () => {
+    const { WorkerToFeed } = await import("./messages");
+    const list = (n: number, over: object = {}) => WorkerToFeed.safeParse({ type: "likeList", id: ID, builtAt: 5, nightAt: 4, releases: Array.from({ length: n }, (_, i) => release(i + 1)), ...over });
+    expect(list(200).success).toBe(true);
+    expect(list(201).success).toBe(false);
+    expect(list(1, { seed: { type: "a", title: "Untrue", artist: "Burial" }, version: "like@020.1" }).success).toBe(true);
+    expect(list(0).success).toBe(true);
+    for (const over of [{ id: "a12" }, { id: `${ID}0` }, { id: undefined }, { seed: { title: "x".repeat(301) } }, { seed: { title: "T", artist: 7 } }, { releases: [{ ...release(1), key: "https://x.bandcamp.com/album/t" }] }, { builtAt: "now" }]) expect(list(1, over).success, JSON.stringify(over).slice(0, 50)).toBe(false);
+    expect(list(1, { seed: { title: "T", url: "https://x.bandcamp.com" } }).data).toMatchObject({ seed: { title: "T" } });
+    expect(JSON.stringify(list(1, { seed: { title: "T", url: "https://x.bandcamp.com" } }).data)).not.toContain("bandcamp.com");
+  });
+  it("an ask and its states name the list's id, sixteen hex: an ask without one is refused, and a state is the asking tab's alone", async () => {
+    const { FeedToWorker, WorkerToFeed } = await import("./messages");
+    const like = { kind: "release", key: "a12", bandId: 3, title: "", artist: "" };
+    expect(FeedToWorker.safeParse({ type: "like", fanId: 9, id: ID, like, seeds: ["a12"] }).success).toBe(true);
+    expect(FeedToWorker.safeParse({ type: "like", fanId: 9, like, seeds: ["a12"] }).success).toBe(false);
+    expect(FeedToWorker.safeParse({ type: "like", fanId: 9, id: "Untrue by Burial", like, seeds: ["a12"] }).success).toBe(false);
+    expect(WorkerToFeed.safeParse({ type: "likeState", state: "failed", reason: "server-away", id: ID }).success).toBe(true);
+    expect(WorkerToFeed.safeParse({ type: "likeState", state: "running", reason: "thin", id: "a12" }).success).toBe(false);
   });
 });
 

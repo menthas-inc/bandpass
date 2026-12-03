@@ -1,10 +1,11 @@
 // The feature's small `chrome.storage.local` stores (009): the tab and its filters, the negatives, the result
-// (validated on read, AC-10), Like this's kept lists and the rate-limit events (counts and times only, AC-13).
+// (validated on read, AC-10), the links to the last Like this requests (027: a link, never a list) and the
+// rate-limit events (counts and times only, AC-13).
 // All under the never-sync registry; Forget removes every `recommend:` key and `ratelimit`. 027: the pass's
 // cursor, driver and cross-tab record left with the pass.
 import * as z from "zod/mini";
 import { browser } from "wxt/browser";
-import { GenerateSettingsSchema, LikeSeedSchema, Origin, StoryKey as Key, ReasonSchema } from "../messages";
+import { GenerateSettingsSchema, ReleaseEntrySchema, StoryKey as Key } from "../messages";
 
 const Id = z.number().check(z.int(), z.minimum(0));
 
@@ -51,23 +52,16 @@ export async function writeNegatives(fanId: number, n: { items: string[]; fans: 
 }
 
 // ---- the result ----
-const ReleaseEntry = z.object({ key: Key, score: z.number(), neighbours: Id, shared: Id, /** 010 */ bandId: z.optional(Id), reason: z.optional(ReasonSchema), /** The item's catalogue fields from the graph, so a card draws without a call (AC-6); absent when the item store had none. */ item: z.optional(z.object({ type: z.union([z.literal("a"), z.literal("t")]), id: Id, bandId: Id, artId: Id, title: z.string().check(z.maxLength(400)), artist: z.string().check(z.maxLength(400)), supporters: Id, /** 010: from a band's discography, no release call yet: buyability unknown. */ source: z.optional(z.literal("band")), /** 010: a future date gets no buyer list. */ releasedAt: z.optional(z.number()) })) });
 export const ResultSchema = z.object({
   // 023: the For you list, the server's. `settings` names it: a v3 record a removed source built (Albums, Labels, Fans) fails here and reads as absent.
   // What a record from before 023 also held (the graph's counts, the model's score, New to me's own list), and the person cards an older one listed (027), is dropped on read.
   v: z.literal(3), generatedAt: z.number(), settings: GenerateSettingsSchema,
   /** 006: the list's own standing, for the rail's build line: "Last built 12 Nov", and whether the server answered. */
   note: z.optional(z.string().check(z.maxLength(80))),
-  releases: z.array(ReleaseEntry).check(z.maxLength(200)),
+  releases: z.array(ReleaseEntrySchema).check(z.maxLength(200)),
 });
 export type ResultRecord = z.infer<typeof ResultSchema>;
 const RESULT = (fanId: number) => `recommend:result:${fanId}`;
-/** 019: Like this's list, the Recs entry's shape, its seed by ids and names; never the pasted address. */
-export const LikeRecordSchema = z.object({ v: z.literal(1), builtAt: z.number(), seed: LikeSeedSchema, graph: z.object({ fans: Id, items: Id }), releases: z.array(ReleaseEntry).check(z.maxLength(200)),
-  /** 020: where the list was built (absent: this browser, as 019), the server night it was read from, and the server's ranking version for the plays' origin. */
-  source: z.optional(z.enum(["server", "browser"])), nightAt: z.optional(z.number()), version: z.optional(Origin) });
-export type LikeRecord = z.infer<typeof LikeRecordSchema>;
-const LIKE = (fanId: number) => `recommend:like:${fanId}`;
 const readKey = async <T>(key: string, schema: z.ZodMiniType<T>): Promise<T | null> => {
   try { const p = schema.safeParse((await browser.storage.local.get(key))[key]); return p.success ? p.data : null; } catch { return null; }
 };
@@ -78,20 +72,47 @@ const onKeyChanged = (key: string, cb: () => void): (() => void) => {
 };
 export const readResult = (fanId: number): Promise<ResultRecord | null> => readKey(RESULT(fanId), ResultSchema);
 export const onResultChanged = (fanId: number, cb: () => void): (() => void) => onKeyChanged(RESULT(fanId), cb);
-/** 2026-11-17: one list per seed, newest first, so each tab keeps its own; a single record from before reads as one list. */
-export const LIKE_LISTS = 10;
-/** A list's seed: its key, or an artist's or label's band id (their key is null). */
-export const seedId = (s: LikeRecord["seed"]): string => s.key ?? `${s.kind}:${s.bandId}`;
-export const LikeListsSchema = z.array(LikeRecordSchema).check(z.maxLength(LIKE_LISTS));
-export async function readLikes(fanId: number): Promise<LikeRecord[]> {
-  return (await readKey(LIKE(fanId), LikeListsSchema)) ?? ((r) => (r ? [r] : []))(await readKey(LIKE(fanId), LikeRecordSchema));
+
+// ---- 027: the links to the last Like this requests ----
+// A link is what a press resolved (the keys to ask the server by, the kind, the band) and, once an answer landed, the seed's words
+// as the answer named them; an artist's or a label's name is the device's own lookup's. Never a result: a list is asked for again
+// every time (AC-6). The id is the address's fragment, so this store is also the allow-list of fragments this device wrote (AC-7).
+export const LIKE_LINKS = 20;
+const LINK_WORD = 300;
+export const LIKE_ID = /^[0-9a-f]{16}$/;
+const LikeLinkSchema = z.object({ id: z.string().check(z.regex(LIKE_ID)), seeds: z.array(Key).check(z.minLength(1), z.maxLength(20)), kind: z.enum(["release", "band", "label"]), bandId: Id,
+  /** Empty until the answer lands; a record with no title is not listed. */ title: z.string().check(z.maxLength(LINK_WORD)), artist: z.string().check(z.maxLength(LINK_WORD)), at: z.number() });
+export type LikeLink = z.infer<typeof LikeLinkSchema>;
+const LIKES = (fanId: number) => `recommend:likes:${fanId}`;
+/** Sixteen random hex characters. */
+export const newLikeId = (): string => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("");
+/** What makes two links the same seed: a release's key to ask by, or an artist's or a label's band (its releases change; it does not). */
+export const likeSeedKey = (l: Pick<LikeLink, "kind" | "seeds" | "bandId">): string => (l.kind === "release" ? l.seeds[0]! : `${l.kind}:${l.bandId}`);
+/** Newest first; a record of another shape is dropped and the rest stand. */
+export async function readLikeLinks(fanId: number): Promise<LikeLink[]> {
+  try {
+    const raw: unknown = (await browser.storage.local.get(LIKES(fanId)))[LIKES(fanId)];
+    return Array.isArray(raw) ? raw.flatMap((r) => { const p = LikeLinkSchema.safeParse(r); return p.success ? [p.data] : []; }).slice(0, LIKE_LINKS) : [];
+  } catch { return []; }
 }
-export const onLikeChanged = (fanId: number, cb: () => void): (() => void) => onKeyChanged(LIKE(fanId), cb);
-/** Reset on the Like tab (019 AC-3): only that seed's list. */
-export async function clearLike(fanId: number, id: string): Promise<void> {
-  const rest = (await readLikes(fanId)).filter((r) => seedId(r.seed) !== id);
-  if (rest.length) await browser.storage.local.set({ [LIKE(fanId)]: rest }); else await browser.storage.local.remove(LIKE(fanId));
+export async function writeLikeLinks(fanId: number, links: LikeLink[]): Promise<void> {
+  if (links.length) await browser.storage.local.set({ [LIKES(fanId)]: links.slice(0, LIKE_LINKS) }); else await browser.storage.local.remove(LIKES(fanId));
 }
+/** A press: the link goes to the top. A seed asked again keeps its id (the address already out there still opens it) and the words it has; the record as stored is returned. */
+export async function putLikeLink(fanId: number, l: Omit<LikeLink, "at">, now = Date.now()): Promise<LikeLink> {
+  const links = await readLikeLinks(fanId); const same = likeSeedKey(l);
+  const was = links.find((x) => likeSeedKey(x) === same);
+  const link: LikeLink = { id: was?.id ?? l.id, seeds: l.seeds.slice(0, 20), kind: l.kind, bandId: l.bandId, title: (l.title || was?.title || "").slice(0, LINK_WORD), artist: (l.artist || was?.artist || "").slice(0, LINK_WORD), at: now };
+  await writeLikeLinks(fanId, [link, ...links.filter((x) => x !== was && x.id !== link.id)]);
+  return link;
+}
+/** The answer landed: its words for the seed, on the record the page asked by. Its place and time stay. */
+export async function nameLikeLink(fanId: number, id: string, words: { title: string; artist: string }): Promise<void> {
+  const links = await readLikeLinks(fanId);
+  if (!links.some((l) => l.id === id)) return;
+  await writeLikeLinks(fanId, links.map((l) => (l.id === id ? { ...l, title: words.title.slice(0, LINK_WORD), artist: words.artist.slice(0, LINK_WORD) } : l)));
+}
+export const onLikeLinksChanged = (fanId: number, cb: () => void): (() => void) => onKeyChanged(LIKES(fanId), cb);
 
 // ---- rate-limit events ----
 /** One refusal or failure of a Bandcamp call, for the popup's line: a time, a kind and counts, never content (AC-13). `pass` names who asked; "recommend" is Like this's read since the pass left (027). */

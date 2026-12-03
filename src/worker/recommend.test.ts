@@ -2,15 +2,14 @@
 // the same server (020; 027: no walk in the browser, no graph), the listen log, the graph's one-time cleanup, Forget.
 import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { RecommendHub } from "./recommend";
 import { GraphStore } from "../recommend/graphStore";
 import { graphCounts, seedGraph } from "../../tests/graphRaw";
 import { putCollectors } from "../feed/collectorsStore";
-import { LikeListsSchema } from "../recommend/stores";
 import type { LikeAnswer, Liked } from "../sync/lists";
-import type { FeedToWorker, WorkerToFeed } from "../messages";
+import { WorkerToFeed as WorkerToFeedSchema, type FeedToWorker, type WorkerToFeed } from "../messages";
 
 const NOW = 1_757_500_000_000;
 const port = () => { const sent: WorkerToFeed[] = []; return { sent, postMessage: (m: unknown) => { sent.push(m as WorkerToFeed); } }; };
@@ -138,100 +137,146 @@ describe("RecommendHub", () => {
     expect(stored).toMatchObject({ v: 3, generatedAt: NOW, settings: { what: "local" }, releases: [{ key: "a1", item: { type: "a", id: 1, bandId: 1, artId: 0, title: "", artist: "", supporters: 5 } }, { key: "a2", item: { type: "a", id: 2, bandId: 5, artId: 7, title: "Y", artist: "y", supporters: 3 } }, { key: "a3", item: { type: "a", id: 3, bandId: 777, artId: 0, title: "", artist: "", supporters: 1 } }, { key: "a4" }] });
     expect(stored).not.toHaveProperty("fans");
   });
-  describe("020: Like this from the server", () => {
+  describe("020, 027: Like this from the server, a list a request", () => {
+    const ID = "00000000000000aa";
     const like = { kind: "release" as const, key: "a10", bandId: 4, title: "Seed", artist: "Band" };
     const entry = (id: number, o: object = {}) => ({ type: "a" as const, id, title: `T${id}`, artist: `A${id}`, band: 100 + id, art: 200 + id, fans: 50, score: 1 / id, k: 3, ...o });
     const answer = (o: object = {}): LikeAnswer => ({ built_at: Math.floor(NOW / 1000) - 86_400, version: "like@020.1", known: 37, looked: 37, thin: false, items: [entry(1, { label: 9, released: 1_700_000_000 }), entry(2)], ...o });
     let asked: Array<{ fanId: number; seeds: unknown; buyers?: number[] }>; let replies: Array<Liked | null>; let opened: number; let p: ReturnType<typeof port>;
-    beforeEach(() => {
-      asked = []; replies = []; opened = 0; p = port();
-      hub = new RecommendHub({ store: async () => { opened++; return store; }, broadcastFeeds: (m) => { feeds.push(m); }, now: () => NOW,
-        likeServer: async (fanId, seeds, buyers) => { asked.push({ fanId, seeds, ...(buyers ? { buyers } : {}) }); return replies.length > 1 ? replies.shift()! : replies[0] ?? null; } });
-    });
-    const records = async () => ((await fakeBrowser.storage.local.get("recommend:like:9"))["recommend:like:9"] as Array<Record<string, unknown> & { releases: Array<{ key: string; item?: { bandId: number } }> }> | undefined) ?? [];
-    const press = async (m: object = {}) => { hub.onFeed(p, { type: "like", fanId: 9, like, seeds: ["a10"], ...m }); await hub.idle(); };
+    const server = () => new RecommendHub({ store: async () => { opened++; return store; }, broadcastFeeds: (m) => { feeds.push(m); }, now: () => NOW,
+      likeServer: async (fanId, seeds, buyers) => { asked.push({ fanId, seeds, ...(buyers ? { buyers } : {}) }); return replies.length > 1 ? replies.shift()! : replies[0] ?? null; } });
+    beforeEach(() => { asked = []; replies = []; opened = 0; p = port(); hub = server(); });
+    type List = Extract<WorkerToFeed, { type: "likeList" }>;
+    const lists = (from = p) => from.sent.filter((m): m is List => m.type === "likeList");
+    const press = async (m: object = {}, from = p) => { hub.onFeed(from, { type: "like", fanId: 9, id: ID, like, seeds: ["a10"], ...m }); await hub.idle(); };
+    const running = { type: "likeState", state: "running", id: ID };
+    const failed = (reason: string, id = ID) => ({ type: "likeState", state: "failed", reason, id });
 
-    it("a connected fan's Like asks the server; the list is the answer's own, with its source and its night", async () => {
-      replies = [{ ok: true, data: answer() }];
+    it("A5: a served list is posted to the asking port and to no other, in the message's own shape, and nothing of it is written anywhere", async () => {
+      const before = Object.keys(await fakeBrowser.storage.local.get(null)).sort();
+      const other = port(); hub.onFeed(other, { type: "impressions", fanId: 9, rows: [] });   // another feed tab, known to the hub
+      replies = [{ ok: true, data: answer({ seed: { type: "a", title: "Seed album", artist: "Band" } }) }];
       await press({ seeds: ["a10", "t7"] });
       expect(asked).toEqual([{ fanId: 9, seeds: [["a", 10], ["t", 7]] }]);
       expect(opened).toBe(0);                                              // no store read for any entry
-      expect(feeds).toEqual([{ type: "likeState", state: "running", seed: "a10" }, { type: "likeState", state: "done", seed: "a10" }]);
-      expect(await records()).toEqual([{ v: 1, builtAt: NOW, seed: like, source: "server", nightAt: (Math.floor(NOW / 1000) - 86_400) * 1000, version: "like@020.1", graph: { fans: 37, items: 2 }, releases: [
+      expect(p.sent).toEqual([running, { type: "likeList", id: ID, builtAt: NOW, nightAt: (Math.floor(NOW / 1000) - 86_400) * 1000, version: "like@020.1", seed: { type: "a", title: "Seed album", artist: "Band" }, releases: [
         { key: "a1", score: 1, neighbours: 3, shared: 0, bandId: 101, reason: { form: "bought", fans: 3, of: 37 }, item: { type: "a", id: 1, bandId: 101, artId: 201, title: "T1", artist: "A1", supporters: 50, releasedAt: 1_700_000_000_000 } },
         { key: "a2", score: 0.5, neighbours: 3, shared: 0, bandId: 102, reason: { form: "bought", fans: 3, of: 37 }, item: { type: "a", id: 2, bandId: 102, artId: 202, title: "T2", artist: "A2", supporters: 50 } },
       ] }]);
-      expect(LikeListsSchema.safeParse(await records()).success).toBe(true);
+      expect(WorkerToFeedSchema.safeParse(p.sent[1]).success).toBe(true);
+      expect(other.sent).toEqual([]); expect(feeds).toEqual([]);             // no broadcast: a tab that did not ask hears nothing
+      expect(Object.keys(await fakeBrowser.storage.local.get(null)).sort()).toEqual(before);   // AC-6: nothing of a result reaches storage
+      expect(JSON.stringify(await fakeBrowser.storage.local.get(null))).not.toContain("T1");
     });
 
-    it("027: there is no walk in the browser to fall back to: the sync gone since the page looked, or a build with no server, is said by its code and nothing else happens", async () => {
+    it("A5: the hold is memory and nothing more: a seed it has is answered with no fetch, to whoever asks; a miss asks; it keeps the last three, one fan's are not another's, and Forget empties it", async () => {
+      replies = [{ ok: true, data: answer() }];
+      await press();
+      expect(asked.length).toBe(1);
+      const back = port(); await press({ id: "00000000000000bb" }, back);   // a Back moments later, or a second tab on the same seed
+      expect(asked.length).toBe(1);
+      expect(back.sent).toEqual([{ ...lists()[0], id: "00000000000000bb" }]);   // drawn at once: no "Finding similar…" on the way
+      await press({ seeds: ["a11"] }); await press({ seeds: ["a12"] });
+      expect(asked.length).toBe(3);
+      await press(); expect(asked.length).toBe(3);                          // a10 is still one of the last three
+      await press({ seeds: ["a13"] }); await press({ seeds: ["a11"] });    // a11 was the oldest held: asked again
+      expect(asked.length).toBe(5);
+      await press({ fanId: 8 }); expect(asked.length).toBe(6);              // another fan's ask is never answered from this one's
+      hub.onFeed(p, { type: "forget" }); await hub.idle();
+      await press(); expect(asked.length).toBe(7);
+      // What the hold answers is cut again each time: something hidden since is gone from the next list.
+      await fakeBrowser.storage.local.set({ "recommend:negatives:9": { writtenAt: NOW, items: ["a1"], fans: [] } });
+      await press(); expect(asked.length).toBe(7);
+      expect(lists().at(-1)!.releases.map((r) => r.key)).toEqual(["a2"]);
+    });
+
+    it("A5: an ask of the server is off the hub's one chain: a play's listen row is written while an ask is still out", async () => {
+      let answerNow: (r: Liked) => void = () => undefined;
+      hub = new RecommendHub({ store: async () => store, broadcastFeeds: (m) => { feeds.push(m); }, now: () => NOW, likeServer: () => new Promise((resolve) => { answerNow = resolve; }) });
+      hub.onFeed(p, { type: "like", fanId: 9, id: ID, like, seeds: ["a10"] });
+      await vi.waitFor(() => expect(p.sent).toEqual([running]));
+      hub.track({ kind: "seen", key: "a1" }); hub.track({ kind: "tick", key: "a1", position: 31 }); hub.track({ kind: "ended", key: "a1" });
+      await vi.waitFor(async () => expect((await store.listens(0)).map((r) => r.key)).toEqual(["a1"]), { timeout: 2_000 });
+      expect(lists()).toEqual([]);                                          // the ask is still out
+      // Asks themselves go one at a time: a second waits for the first.
+      const second = port(); hub.onFeed(second, { type: "like", fanId: 9, id: "00000000000000bb", like, seeds: ["a11"] });
+      await new Promise((r) => setTimeout(r, 20));
+      expect(second.sent).toEqual([]);
+      answerNow({ ok: true, data: answer() });
+      await vi.waitFor(() => expect(lists().length).toBe(1));
+      await vi.waitFor(() => expect(second.sent.length).toBe(1));
+      answerNow({ ok: true, data: answer() }); await hub.idle();
+    });
+
+    it("027: there is no walk in the browser to fall back to: the sync gone since the page looked, or a build with no server, is said by its code to the tab that asked and nothing else happens", async () => {
       replies = [null];                                                    // a disconnect mid-press
       await press();
       expect(asked.length).toBe(1);
-      expect(feeds.at(-1)).toEqual({ type: "likeState", state: "failed", reason: "not-connected", seed: "a10" });
+      expect(p.sent.at(-1)).toEqual(failed("not-connected"));
       const bare = new RecommendHub({ store: async () => { opened++; return store; }, broadcastFeeds: (m) => { feeds.push(m); }, now: () => NOW });
-      bare.onFeed(p, { type: "like", fanId: 9, like, seeds: ["a10"] }); await bare.idle();   // a build with no server
-      expect(feeds.at(-1)).toEqual({ type: "likeState", state: "failed", reason: "not-connected", seed: "a10" });
-      expect(await records()).toEqual([]); expect(opened).toBe(0);
-      // An ask that throws in the worker still names its seed, so the tab that asked hears it and no other does.
+      bare.onFeed(p, { type: "like", fanId: 9, id: ID, like, seeds: ["a10"] }); await bare.idle();   // a build with no server
+      expect(p.sent.at(-1)).toEqual(failed("not-connected"));
+      expect(lists()).toEqual([]); expect(opened).toBe(0); expect(feeds).toEqual([]);
+      // An ask that throws in the worker still names its list, so the tab that asked hears it.
       const broken = new RecommendHub({ store: async () => store, broadcastFeeds: (m) => { feeds.push(m); }, now: () => NOW, likeServer: async () => { throw new TypeError("x"); } });
-      broken.onFeed(p, { type: "like", fanId: 9, like, seeds: ["a10"] }); await broken.idle();
-      expect(feeds.at(-1)).toEqual({ type: "likeState", state: "failed", reason: "worker: TypeError", seed: "a10" });
+      broken.onFeed(p, { type: "like", fanId: 9, id: ID, like, seeds: ["a10"] }); await broken.idle();
+      expect(p.sent.at(-1)).toEqual(failed("worker: TypeError"));
     });
 
-    it("a server that gives no list says which, as a code, and the kept list stays", async () => {
-      replies = [{ ok: true, data: answer() }]; await press();
+    it("a server that gives no list says which, as a code, and no list is posted", async () => {
       for (const why of ["server-away", "not-connected", "too-many", "no-data", "busy"] as const) {
         replies = [{ ok: false, why }]; await press();
-        expect(feeds.at(-1)).toEqual({ type: "likeState", state: "failed", reason: why, seed: "a10" });
+        expect(p.sent.at(-1)).toEqual(failed(why));
       }
-      expect((await records()).length).toBe(1); expect((await records())[0]!.releases.length).toBe(2);
+      expect(lists()).toEqual([]);
+      replies = [{ ok: true, data: answer() }]; await press();              // a failure is never held: the next ask goes to the server
+      expect(asked.length).toBe(6); expect(lists().length).toBe(1);
     });
 
     it("a thin seed waits for the buyer list: the second answer's list, or the first's when the second has none", async () => {
       const first = answer({ thin: true, known: 7, looked: 7, items: [entry(1)] });
       const second = answer({ thin: true, known: 7, looked: 0, items: [{ ...entry(3), k: undefined, score: undefined }, { ...entry(4), k: undefined, score: undefined }] });
       replies = [{ ok: true, data: first }]; await press();
-      expect(feeds.at(-1)).toEqual({ type: "likeState", state: "running", reason: "thin", seed: "a10" }); expect(await records()).toEqual([]);
+      expect(p.sent.at(-1)).toEqual({ type: "likeState", state: "running", reason: "thin", id: ID }); expect(lists()).toEqual([]);
       replies = [{ ok: true, data: second }]; await press({ buyers: [5, 6] });
       expect(asked.at(-1)).toEqual({ fanId: 9, seeds: [["a", 10]], buyers: [5, 6] });
       // A set walk has no scores: the server's order stands.
-      expect((await records())[0]).toMatchObject({ graph: { fans: 0, items: 2 }, releases: [{ key: "a3", neighbours: 0, reason: { form: "bought" } }, { key: "a4" }] });
-      expect(LikeListsSchema.safeParse(await records()).success).toBe(true);
-      expect((await records())[0]!.releases[0]).not.toHaveProperty("reason.fans");
+      expect(lists().at(-1)).toMatchObject({ releases: [{ key: "a3", neighbours: 0, reason: { form: "bought" } }, { key: "a4" }] });
+      expect(lists().at(-1)!.releases[0]).not.toHaveProperty("reason.fans");
+      expect(WorkerToFeedSchema.safeParse(lists().at(-1)).success).toBe(true);
       // The second has none, the second did not come, or the buyer list could not be read (no buyers): the first's.
       for (const [again, m] of [[{ ok: true, data: answer({ thin: true, known: 7, looked: 0, items: [] }) }, { buyers: [5] }], [{ ok: false, why: "server-away" }, { buyers: [5] }], [null, { buyers: [] }]] as Array<[Liked | null, object]>) {
+        hub = server(); p = port();                                         // a worker that holds nothing yet
         replies = [{ ok: true, data: first }]; await press(); const n = asked.length;
         replies = again ? [again] : []; await press(m);
         expect(asked.length).toBe(again ? n + 1 : n);
-        expect(feeds.at(-1)).toEqual({ type: "likeState", state: "done", seed: "a10" });
-        expect((await records())[0]).toMatchObject({ graph: { fans: 7 }, releases: [{ key: "a1", reason: { form: "bought", fans: 3, of: 7 } }] });
+        expect(lists().at(-1)).toMatchObject({ id: ID, releases: [{ key: "a1", reason: { form: "bought", fans: 3, of: 7 } }] });
       }
+      // The list a thin seed came to is held as any other: asked again without buyers, it is not thin again.
+      { const n = asked.length; await press(); expect(asked.length).toBe(n); expect(p.sent.at(-1)).toMatchObject({ type: "likeList" }); }
       // Another seed asked in between (another tab) neither takes nor drops what is held for this one.
+      hub = server(); p = port();
       replies = [{ ok: true, data: first }]; await press();
-      replies = [{ ok: true, data: answer() }]; await press({ like: { ...like, key: "a77" }, seeds: ["a77"] });
-      expect(feeds.at(-1)).toEqual({ type: "likeState", state: "done", seed: "a77" });
-      { const n = asked.length; replies = []; await press({ buyers: [] }); expect(asked.length).toBe(n); expect(feeds.at(-1)).toEqual({ type: "likeState", state: "done", seed: "a10" }); }
-      // Still nothing after the read: 019's sentence, by its code, and nothing written.
-      const before = await records();
+      replies = [{ ok: true, data: answer() }]; await press({ id: "00000000000000cc", like: { ...like, key: "a77" }, seeds: ["a77"] });
+      expect(p.sent.at(-1)).toMatchObject({ type: "likeList", id: "00000000000000cc" });
+      { const n = asked.length; replies = []; await press({ buyers: [] }); expect(asked.length).toBe(n); expect(p.sent.at(-1)).toMatchObject({ type: "likeList", id: ID }); }
+      // Still nothing after the read: 019's sentence, by its code, and no list.
+      hub = server(); p = port();
       replies = [{ ok: true, data: answer({ thin: true, known: 2, looked: 0, items: [] }) }]; await press(); await press({ buyers: [] });
-      expect(feeds.at(-1)).toEqual({ type: "likeState", state: "failed", reason: "empty", seed: "a10" });
-      expect(await records()).toEqual(before);
+      expect(p.sent.at(-1)).toEqual(failed("empty")); expect(lists()).toEqual([]);
       // A second ask that arrives with nothing held (the worker restarted) is simply asked.
       hub = new RecommendHub({ store: async () => store, broadcastFeeds: (m) => { feeds.push(m); }, now: () => NOW, likeServer: async () => ({ ok: true, data: second }) });
       await press({ buyers: [5] });
-      expect(feeds.at(-1)).toEqual({ type: "likeState", state: "done", seed: "a10" });
+      expect(p.sent.at(-1)).toMatchObject({ type: "likeList", releases: [{ key: "a3" }, { key: "a4" }] });
     });
 
     it("AC-19, 023: a For you read and a Like never refuse each other: they share no model", async () => {
       replies = [{ ok: true, data: answer() }];
       hub.onFeed(p, { type: "generate", fanId: 9, settings: { what: "local" } }); await hub.idle();
       await press();
-      expect(feeds.at(-1)).toEqual({ type: "likeState", state: "done", seed: "a10" });
+      expect(p.sent.at(-1)).toMatchObject({ type: "likeList", id: ID });
       hub.onFeed(p, { type: "generate", fanId: 9, settings: { what: "local" } }); await hub.idle();
       expect(feeds.at(-1)).toMatchObject({ type: "generateState", state: "failed", reason: expect.stringMatching(/^This browser is not connected/) });
-      await press();
-      expect(feeds.at(-1)).toEqual({ type: "likeState", state: "done", seed: "a10" });
     });
 
     it("T11, the cut: the seed's band or label, the owned and the hidden go before the pages; three a band and a label a page; 200 kept", async () => {
@@ -239,28 +284,29 @@ describe("RecommendHub", () => {
       const many = [entry(1), entry(2), { ...entry(3), type: "t" as const }, entry(4), entry(5), entry(6, { band: undefined }), entry(7, { title: "x".repeat(300), artist: undefined, art: undefined }),
         ...[11, 12, 13, 14, 15].map((id) => entry(id, { band: 300 })), ...[21, 22, 23, 24].map((id) => entry(id, { label: 400 })), ...Array.from({ length: 260 }, (_, i) => entry(1000 + i))];
       replies = [{ ok: true, data: answer({ items: many }) }]; await press();
-      const got = (await records())[0]!.releases; const keys = got.map((r) => r.key);
+      const got = lists().at(-1)!.releases; const keys = got.map((r) => r.key);
       expect(keys.slice(0, 2)).toEqual(["a1", "a4"]);                      // owned a2 and t3 and hidden a5 are out; a wishlisted one stays
       expect(keys).not.toContain("a6");                                    // no band: a card could not load or play it
-      expect((got.find((r) => r.key === "a7") as { item: object }).item).toEqual({ type: "a", id: 7, bandId: 107, artId: 0, title: "x".repeat(200), artist: "", supporters: 50 });
+      expect(got.find((r) => r.key === "a7")!.item).toEqual({ type: "a", id: 7, bandId: 107, artId: 0, title: "x".repeat(200), artist: "", supporters: 50 });
       const firstPage = got.slice(0, 20);
       expect(firstPage.filter((r) => r.item?.bandId === 300).length).toBe(3); expect(firstPage.filter((r) => ["a21", "a22", "a23", "a24"].includes(r.key)).length).toBe(3);
       expect(keys).toContain("a15"); expect(keys).toContain("a24");        // what a page turned away waits for the next
       expect(got.length).toBe(200);
+      expect(WorkerToFeedSchema.safeParse(lists().at(-1)).success).toBe(true);
       // A band seed leaves out everything by that band; a label seed everything on that label or sold by it.
       const mixed = [entry(31, { band: 77 }), entry(32, { label: 77 }), entry(33)];
       replies = [{ ok: true, data: answer({ items: mixed }) }];
       await press({ like: { ...like, kind: "band", key: null, bandId: 77 }, seeds: ["a50", "a51"] });
-      expect((await records())[0]!.releases.map((r) => r.key)).toEqual(["a32", "a33"]);
+      expect(lists().at(-1)!.releases.map((r) => r.key)).toEqual(["a32", "a33"]);
       await press({ like: { ...like, kind: "label", key: null, bandId: 77 }, seeds: ["a50"] });
-      expect((await records())[0]!.releases.map((r) => r.key)).toEqual(["a33"]);
+      expect(lists().at(-1)!.releases.map((r) => r.key)).toEqual(["a33"]);
     });
 
-    it("T11: a list that is all owned or hidden says so by its code and writes no record", async () => {
+    it("T11: a list that is all owned or hidden says so by its code and posts no list", async () => {
       await fakeBrowser.storage.local.set({ "collection:9": { writtenAt: NOW, owned: ["a1"], wishlisted: [], following: [], purchasedAt: {} }, "recommend:negatives:9": { writtenAt: NOW, items: ["a2"], fans: [] } });
       replies = [{ ok: true, data: answer() }]; await press();
-      expect(feeds.at(-1)).toEqual({ type: "likeState", state: "failed", reason: "all-yours", seed: "a10" });
-      expect(await records()).toEqual([]);
+      expect(p.sent.at(-1)).toEqual(failed("all-yours"));
+      expect(lists()).toEqual([]);
     });
   });
   it("the listen log: a play past the seen mark that ends is `ended`, one left for another is `skipped` with its seconds, one that never reached the mark writes nothing; 027: a seen play notes nothing for a pass", async () => {

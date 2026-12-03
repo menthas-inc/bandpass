@@ -148,6 +148,13 @@ export const ImpressionSchema = z.tuple([StoryKey, Id.check(z.maximum(1_000)), z
 /** 019: a Like this seed as the tab resolved it: ids, a kind, the title and artist for the seed line; never the pasted address. Named `like`, never `seed` (Generate's window). */
 export const LikeSeedSchema = z.strictObject({ kind: z.enum(["release", "band", "label"]), key: z.nullable(StoryKey), bandId: Id, title: Short, artist: Short });
 export type LikeSeed = z.infer<typeof LikeSeedSchema>;
+/** 027: a Like this list's id, the fragment of its address and the name of its link record on this device: sixteen hex, never a word of the seed. */
+export const LikeId = z.string().check(z.regex(/^[0-9a-f]{16}$/));
+/** A list's entry as a card draws it (the For you record's and a Like list's): ids, a score, a reason and the item's catalogue fields, as text. Moved here from the stores (027), which import it. */
+export const ReleaseEntrySchema = z.object({ key: StoryKey, score: z.number(), neighbours: Id, shared: Id, /** 010 */ bandId: z.optional(Id), reason: z.optional(ReasonSchema), /** The item's catalogue fields, so a card draws without a call (AC-6); absent when nothing held them. */ item: z.optional(z.object({ type: ItemType, id: Id, bandId: Id, artId: Id, title: Short, artist: Short, supporters: Id, /** 010: from a band's discography, no release call yet: buyability unknown. */ source: z.optional(z.literal("band")), /** 010: a future date gets no buyer list. */ releasedAt: z.optional(z.number()) })) });
+export type ReleaseEntry = z.infer<typeof ReleaseEntrySchema>;
+/** 027 A1: the seed as the server's answer named it: what it is (the album a track was folded into) and its words, 300 characters each; drawn as text. */
+export const LikeSeedWordsSchema = z.object({ type: z.optional(ItemType), title: z.string().check(z.minLength(1), z.maxLength(300)), artist: z.optional(z.string().check(z.maxLength(300))) });
 export const GenerateState = z.union([z.literal("running"), z.literal("done"), z.literal("failed"), z.literal("cancelled")]);
 /** The offscreen document's one reason: audio (004). The model worker's left with the browser's walk (027). */
 export const OFFSCREEN_REASONS = ["AUDIO_PLAYBACK"] as const;
@@ -168,7 +175,7 @@ export const FeedToWorker = z.discriminatedUnion("type", [
   z.object({ type: z.literal("generate"), fanId: Id, settings: GenerateSettingsSchema }),
   /** 020: Find similar, asked of the Bandpass server. `seeds` are the keys to ask by (the release, or a band's twenty newest); `buyers` follow a thin answer
       (fan ids from the public buyer list, empty when it could not be read). 027: the browser's own walk is gone, and `source` with it. */
-  z.object({ type: z.literal("like"), fanId: Id, like: LikeSeedSchema, seeds: z.array(StoryKey).check(z.minLength(1), z.maxLength(20)), buyers: z.optional(z.array(Id).check(z.maxLength(200))) }),
+  z.object({ type: z.literal("like"), fanId: Id, /** 027: the list's id; the worker's states and its list name it back. */ id: LikeId, like: LikeSeedSchema, seeds: z.array(StoryKey).check(z.minLength(1), z.maxLength(20)), buyers: z.optional(z.array(Id).check(z.maxLength(200))) }),
   z.object({ type: z.literal("forget") }),
   /** 014: the cards a feed tab drew, for the worker to log (one writer for the metrics). */
   z.object({ type: z.literal("impressions"), fanId: Id, rows: z.array(ImpressionSchema).check(z.maxLength(200)) }),
@@ -185,8 +192,11 @@ export const WorkerToFeed = z.discriminatedUnion("type", [
   z.object({ type: z.literal("needItem"), key: StoryKey, itemType: ItemType, id: Id, bandId: Id, startTrackId: Id, inAlbum: z.optional(z.boolean()) }),
   z.object({ type: z.literal("generateState"), state: GenerateState, progress: z.optional(z.object({ done: Id, of: Id })), /** 2026-09-15: why a build failed, a path and a code. */ reason: z.optional(z.string().check(z.maxLength(200))) }),
   z.object({ type: z.literal("forgotten"), bytes: z.number() }),
-  /** 019: Find similar's own state, so the Recs tab never announces it. */
-  z.object({ type: z.literal("likeState"), state: GenerateState, reason: z.optional(z.string().check(z.maxLength(200))), /** 020: a server ask names its seed (a key, or `kind:bandId`), so only the tab that asked acts on it. */ seed: z.optional(z.string().check(z.maxLength(40))) }),
+  /** 019: Find similar's own state, so the Recs tab never announces it. 027: posted to the tab that asked alone, naming the list's id. */
+  z.object({ type: z.literal("likeState"), state: GenerateState, reason: z.optional(z.string().check(z.maxLength(200))), id: LikeId }),
+  /** 027 AC-6: a list, to the page that asked for it and kept nowhere: at most 200 releases, the seed's words as the server's answer named them (none for an
+      artist's or a label's), when it was made and the night it was read from; `version` is the server's ranking version, for the play's origin until 027 B4. */
+  z.object({ type: z.literal("likeList"), id: LikeId, releases: z.array(ReleaseEntrySchema).check(z.maxLength(200)), seed: z.optional(LikeSeedWordsSchema), builtAt: z.number(), nightAt: z.optional(z.number()), version: z.optional(Origin) }),
 ]);
 export type WorkerToFeed = z.infer<typeof WorkerToFeed>;
 

@@ -5,6 +5,7 @@
 import * as z from "zod/mini";
 import { browser } from "wxt/browser";
 import { SYNC_STATE, SYNC_TOKEN, SyncStateSchema, likeBody, type SeedId } from "./client";
+import { LikeSeedWordsSchema } from "../messages";
 
 /** 020: why the server gave no list, as codes; the page owns the sentences, and the server's own words are never shown. */
 export type LikeWhy = "server-away" | "not-connected" | "too-many" | "no-data" | "busy";
@@ -16,6 +17,8 @@ const LikeItemSchema = z.object({ type: z.union([z.literal("a"), z.literal("t")]
 const LikeAnswerSchema = z.object({
   built_at: Whole.check(z.maximum(4_102_444_800)), version: z.string().check(z.regex(/^like@[0-9.]{1,12}$/)), known: Whole, looked: Whole, thin: z.boolean(),
   items: z.array(z.unknown()).check(z.maxLength(500)),
+  /** 027 A1: one seed's own words from the index; absent for a set. A word past 300 characters refuses the answer whole. */
+  seed: z.optional(LikeSeedWordsSchema),
 });
 export type LikeAnswer = Omit<z.infer<typeof LikeAnswerSchema>, "items"> & { items: Array<z.infer<typeof LikeItemSchema>> };
 export type Liked = { ok: true; data: LikeAnswer } | { ok: false; why: LikeWhy };

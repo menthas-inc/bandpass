@@ -36,9 +36,14 @@ describe("GraphClient", () => {
     const c = new GraphClient(() => port as never);
     const gen: string[] = []; const like: string[] = [];
     c.onState((s) => gen.push(s.state)); c.onLikeState((s) => like.push(s.state));
-    c.like(9, { kind: "release", key: "a1", bandId: 2, title: "T", artist: "A" }, { seeds: ["a1"] });
-    expect(port.sent.at(-1)).toEqual({ type: "like", fanId: 9, like: { kind: "release", key: "a1", bandId: 2, title: "T", artist: "A" }, seeds: ["a1"] });
-    port.receive({ type: "likeState", state: "failed", reason: "empty", seed: "a1" });
+    const lists: string[] = []; c.onLikeList((m) => lists.push(m.id));
+    c.like(9, { kind: "release", key: "a1", bandId: 2, title: "T", artist: "A" }, { id: "00000000000000aa", seeds: ["a1"] });
+    expect(port.sent.at(-1)).toEqual({ type: "like", fanId: 9, id: "00000000000000aa", like: { kind: "release", key: "a1", bandId: 2, title: "T", artist: "A" }, seeds: ["a1"] });
+    port.receive({ type: "likeState", state: "failed", reason: "empty", id: "00000000000000aa" });
     expect(like).toEqual(["failed"]); expect(gen).toEqual([]);
+    // 027: the list is a message of its own, to this tab's subscribers; one of another shape is dropped.
+    port.receive({ type: "likeList", id: "00000000000000aa", builtAt: 1, releases: [] });
+    port.receive({ type: "likeList", id: "a1", builtAt: 1, releases: [] } as never);
+    expect(lists).toEqual(["00000000000000aa"]); expect(like).toEqual(["failed"]);
   });
 });

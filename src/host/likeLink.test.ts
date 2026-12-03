@@ -1,32 +1,38 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { likeHash, likeHref, readLikeLink } from "./likeLink";
+import { feedSlug, likeHash, likeHref, readLikeLink } from "./likeLink";
 
 const menubar = (ctx: unknown) => `<menu-bar page-context="${JSON.stringify(ctx).replace(/"/g, "&quot;")}"></menu-bar>`;
+const ID = "0123456789abcdef";
 
-describe("More like this links (2026-11-17)", () => {
+describe("More like this links (2026-11-17; 027 A4: the fragment is an id this device wrote, and nothing else)", () => {
   afterEach(() => { document.body.innerHTML = ""; });
-  const seed = { key: "a42", bandId: 7, title: "Spiral 2 the Other Side", artist: "Maara & co" };
 
-  it("points at the person's own feed with the seed in the fragment, read from the menubar's identity, and reads back as a release seed", () => {
+  it("points at the person's own feed, read from the menubar's identity, with the list's id alone in the fragment", () => {
     document.body.innerHTML = menubar({ identity: { fanUsername: "somefan", isLoggedIn: true } });
-    const href = likeHref(document, seed)!;
-    expect(href.startsWith("https://bandcamp.com/somefan/feed#bandpass-like=")).toBe(true);
-    expect(new URL(href).search).toBe(""); // nothing about the seed reaches the server
-    expect(readLikeLink(new URL(href).hash)).toEqual({ kind: "release", ...seed });
+    const slug = feedSlug(document)!;
+    const href = likeHref(slug, ID)!;
+    expect(href).toBe(`https://bandcamp.com/somefan/feed#bandpass-like=${ID}`);
+    expect(new URL(href).search).toBe("");                                         // nothing about the list reaches Bandcamp
+    expect(readLikeLink(new URL(href).hash)).toBe(ID);
+    expect(likeHash(ID)).toBe(`#bandpass-like=${ID}`);
   });
-  it("falls back to the page data's fan_url; with neither, no link", () => {
+  it("falls back to the page data's fan_url; with neither, no feed and no link", () => {
     document.body.innerHTML = `<div id="pagedata" data-blob="${JSON.stringify({ menubar: { fan_url: "https://bandcamp.com/otherfan" } }).replace(/"/g, "&quot;")}"></div>`;
-    expect(likeHref(document, seed)!.startsWith("https://bandcamp.com/otherfan/feed#")).toBe(true);
+    expect(likeHref(feedSlug(document), ID)).toBe(`https://bandcamp.com/otherfan/feed#bandpass-like=${ID}`);
     document.body.innerHTML = menubar({ identity: { fanUsername: "../evil", isLoggedIn: true } });
-    expect(likeHref(document, seed)).toBeNull();
+    expect(feedSlug(document)).toBeNull(); expect(likeHref(feedSlug(document), ID)).toBeNull();
     document.body.innerHTML = "";
-    expect(likeHref(document, seed)).toBeNull();
+    expect(likeHref(feedSlug(document), ID)).toBeNull();
   });
-  it("an artist or label seed (no key) round-trips through a tab's fragment; a release seed with no key does not", () => {
-    for (const kind of ["band", "label"] as const) expect(readLikeLink(likeHash({ kind, key: null, bandId: 7, title: "", artist: "Maara" }))).toEqual({ kind, key: null, bandId: 7, title: "", artist: "Maara" });
-    expect(readLikeLink(likeHash({ kind: "release", key: null, bandId: 7, title: "x", artist: "y" }))).toBeNull();
+  it("an id is sixteen lowercase hex and nothing else: a fragment of any other shape reads as none, and no link is built from one", () => {
+    const old = `#bandpass-like=${encodeURIComponent(new URLSearchParams({ k: "a42", b: "7", t: "Spiral 2 the Other Side", a: "Maara" }).toString())}`;   // the fragment before 027: a seed's ids and words
+    for (const h of ["", "#other", "#bandpass-like=", old, `#bandpass-like=${ID}0`, `#bandpass-like=${ID.slice(1)}`, `#bandpass-like=${ID.toUpperCase()}`, `#bandpass-like=${ID}&t=Title`, `#bandpass-like=${ID}%20`, `#x=1&bandpass-like=${ID}`, "#bandpass-like=a42"]) expect(readLikeLink(h), h).toBeNull();
+    for (const id of ["", "a42", `${ID}0`, "Spiral 2 the Other Side", "0123456789abcdeg", `${ID}#t=Title`]) expect(likeHref("somefan", id), id).toBeNull();
+    expect(likeHref("../evil", ID)).toBeNull();
   });
-  it("refuses a fragment that is not a well-formed release seed", () => {
-    for (const h of ["", "#other", "#bandpass-like=", "#bandpass-like=k%3Db1%26b%3D7", "#bandpass-like=k%3Da1%26b%3D-3%26t%3Dx%26a%3Dy", `#bandpass-like=k%3Da1%26b%3D7%26t%3D${"x".repeat(600)}%26a%3Dy`]) expect(readLikeLink(h)).toBeNull();
+  it("BP-6: no title or artist can be put in the address: the two builders take a slug and an id, and what they make holds only those", () => {
+    expect(likeHref.length).toBe(2); expect(likeHash.length).toBe(1);
+    const href = likeHref("somefan", ID)!;
+    expect(href.replace("https://bandcamp.com/somefan/feed#bandpass-like=", "")).toBe(ID);
   });
 });

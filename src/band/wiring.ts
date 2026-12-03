@@ -276,7 +276,7 @@ export function startBandPage(doc: Document, settings: Pick<Settings, "enabled" 
   const like = watchLikeOn(fanId, () => refreshAll());
   cleanups.push(() => like.stop());
   const cardsHandle = startCards({
-    likeOn: () => like.on(),
+    like,
     doc, container: column, cards, view: (c) => viewFor(c as BandCard), ...(hooks.near ? { near: hooks.near } : {}), ...(hooks.trusted ? { trusted: hooks.trusted } : {}), getURL, coarse, closed: true,
     narrow: (c) => { try { return c.li.getBoundingClientRect().width < NARROW_BELOW; } catch { return true; } },
     treat: (card, on) => treatBandCard(card as BandCard, on),

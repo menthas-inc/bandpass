@@ -140,10 +140,12 @@ function HostAction({ children, onClick, blocked = false, busy = false, pressed,
     </button>
   );
 }
-/* More like this (2026-11-17): ours in the row, as Not for me; a link to the person's feed with Like this seeded by the card. */
-function MoreLikeLink({ href, title }) {
+/* More like this (2026-11-17): ours in the row, as Not for me; a link to the person's feed, opening a Like this list for the card.
+   027: the caller writes the list's record before the click navigates, so it hears the press on pointerdown and on Enter's keydown. */
+function MoreLikeLink({ href, title, onPress }) {
   return (
     <a href={href} target="_blank" rel="noopener noreferrer" aria-label={title ? `More like ${title}` : undefined}
+      onPointerDown={() => onPress?.()} onKeyDown={(e) => { if (e.key === 'Enter') onPress?.(); }}
       style={{ font: HOST.action, color: BP.ink, display: 'inline-flex', alignItems: 'center', minHeight: 44, whiteSpace: 'nowrap', textDecoration: 'underline', textDecorationColor: accent().ochre, textUnderlineOffset: 3 }}>More like this</a>
   );
 }
@@ -192,7 +194,7 @@ const NO_CART = 'unpurchasable';
    the host's type, "supported by" on the right with our note (count and reason) and the first supporters' thumbs,
    the host's actions row (buy now, the heart and wishlist, Not for me), the track list under the art where the
    host's tracklist goes once the release lands, and the tags in the footer as the host draws them. */
-export function RecCard({ title, artist, artUrl, itemUrl, artistUrl, avatarUrl, follow, reason, supporters, thumbs, tags, track, askPrice = false, playing = false, paused = false, heard = false, wishlisted = false, wishlistBusy = false, extras, footer, story = 'fans', seedTitle, likeHref, onPlay, onWishlist, onNotForMe, onMarkHeard }) {
+export function RecCard({ title, artist, artUrl, itemUrl, artistUrl, avatarUrl, follow, reason, supporters, thumbs, tags, track, askPrice = false, playing = false, paused = false, heard = false, wishlisted = false, wishlistBusy = false, extras, footer, story = 'fans', seedTitle, likeHref, onLikePress, onPlay, onWishlist, onNotForMe, onMarkHeard }) {
   /* 010: the story line follows the source. A card only tags back draws no supporters note and no thumbs: no fan is counted. */
   const taste = story === 'taste';
   const titleNode = <div style={{ font: HOST.item, color: HOST.cardText, marginBottom: 2 }}>{title}</div>;
@@ -251,10 +253,39 @@ export function RecCard({ title, artist, artUrl, itemUrl, artistUrl, avatarUrl, 
           {track ? <TrackAdd price={track.price} currency={track.currency} state={track.state} askPrice={askPrice} onAdd={track.onAdd} /> : null}
           <HostAction onClick={() => onWishlist?.(!wishlisted)} pressed={wishlisted} busy={wishlistBusy} blocked={wishlistBusy} icon={<IconHeart size={14} filled={wishlisted} />}>{wishlisted ? 'in wishlist' : 'wishlist'}</HostAction>
           <HostAction onClick={onNotForMe} ours>Not for me</HostAction>
-          {likeHref ? <MoreLikeLink href={likeHref} title={title} /> : null}
+          {likeHref ? <MoreLikeLink href={likeHref} title={title} onPress={onLikePress} /> : null}
         </Actions>
       </div>
     </Story>
+  );
+}
+
+/* 027 AC-10: the links to the last Like this requests, in the content column where the empty line stands, in the column's own
+   frame. A head, "Recent: 12 · Clear" (after the press "Cleared · Undo", in place, for as long as the caller offers it), then a row
+   a request: the seed's title and artist as the server's answer named them, and when, in the kit's own form. A row is a link that
+   opens that list in a new tab, as More like this does; 44 px tall by `min-height`. Nothing is kept of a result: opening one asks again.
+   With no row and nothing to undo it draws nothing. */
+function RecentRow({ it, now }) {
+  const [hov, setHov] = React.useState(false);
+  return (
+    <a href={it.href} target="_blank" rel="noopener noreferrer" onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
+      style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 44, boxSizing: 'border-box', borderTop: RULE(), textDecoration: 'none', background: hov ? accent().passbandSoft : 'transparent' }}>
+      <span style={{ ...text(500, 13, BP.ink, 1.3), ...clip }}>{it.title}</span>
+      {it.artist ? <span style={{ ...text(400, 13, BP.muted, 1.3), ...clip }}>{it.artist}</span> : null}
+      <span style={{ ...text(400, 12, BP.muted, 1.3), marginLeft: 'auto', whiteSpace: 'nowrap', flexShrink: 0 }}>{ago(it.at, now)}</span>
+    </a>
+  );
+}
+export function LikeRecents({ items = [], now, onClear, undo }) {
+  if (!items.length && !undo) return null;
+  return (
+    <div role="group" aria-label="Recent lists" style={{ marginLeft: HOST.sidebar, width: HOST.cardW, boxSizing: 'border-box', background: HOST.card, border: `1px solid ${accent().ochre}`, borderLeft: `3px solid ${accent().ochre}`, padding: `0 ${HOST.cardPad}px`, fontFamily: BP.ui }}>
+      <div style={{ ...text(400, 12, BP.muted), display: 'flex', alignItems: 'center', gap: 6, minHeight: 44 }}>
+        <span>{undo ? 'Cleared ·' : `Recent: ${n(items.length)} ·`}</span>
+        {undo ? <Action onClick={undo.onUndo}>Undo</Action> : <Action onClick={onClear}>Clear</Action>}
+      </div>
+      {items.map((it) => <RecentRow key={it.id} it={it} now={now} />)}
+    </div>
   );
 }
 
@@ -262,13 +293,14 @@ export function RecCard({ title, artist, artUrl, itemUrl, artistUrl, avatarUrl, 
    host's own rhythm, nothing above them (what the list was built from lives in the rail), the undo
    line when a card was just removed, twenty at a time; the sentinel at the end asks for the next
    page as it comes into view. */
-export function RecommendFeed({ cards = [], more = false, loading = false, empty, onMore, width = 645, accent: accentProp }) {
+export function RecommendFeed({ cards = [], more = false, loading = false, empty, recents, onMore, width = 645, accent: accentProp }) {
   setAccent(accentProp ?? null);
   const sentinel = React.useRef(null);
   React.useEffect(() => { onMore?.(sentinel.current); }, [onMore]);
   return (
     <section aria-label="Recommendations" style={{ width, boxSizing: 'border-box', paddingTop: HOST.storyGap, fontFamily: HOST.font }}>
-      {empty ? (
+      {/* 027: the Like this tab with no list chosen shows its links here; with none to show, the column's own line. */}
+      {recents && (recents.items?.length || recents.undo) ? <LikeRecents {...recents} /> : empty ? (
         <div style={{ marginLeft: HOST.sidebar, width: HOST.cardW, boxSizing: 'border-box', background: HOST.card, border: `1px solid ${accent().ochre}`, borderLeft: `3px solid ${accent().ochre}`, padding: `${HOST.bodyPadY}px ${HOST.cardPad}px`, ...text(400, 13, BP.ink, 1.45), display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', fontFamily: BP.ui }}>
           <span>{empty.text}</span>
           {empty.action ? <Action onClick={empty.action.onPress}>{empty.action.label}</Action> : null}
@@ -306,11 +338,9 @@ export function RecsControls({ state = 'idle', hiddenCount = 0, built, failedRea
    React root, so bubble-phase listeners on the page never see them; a capture-phase listener still can, and nothing in
    the DOM prevents that. Our own document shortcuts read the focus through the closed root (`ownShadow`). Escape clears
    the draft; Enter on an empty field does nothing. A failure (`tone: 'error'`) is drawn in ink, progress in the muted grey.
-   Find similar is the rail's footer. */
-export function LikeControls({ draft = '', onDraft, onSubmit, status, tone, action, onActed, note, hiddenCount = 0, onClearHidden }) {
-  // 020, 027: the button (Try again) leaves with its sentence, so a press that was taken tells the rail, which moves focus to its footer action;
-  // a press that was refused (`false`) leaves the button, and focus, where they are.
-  const press = () => { if (action.onPress?.() !== false) onActed?.(); };
+   Find similar is the rail's footer. 027: the status line has no button of its own; a failure's Try again is drawn in the
+   column, where the list would be (RecommendFeed's `empty.action`). */
+export function LikeControls({ draft = '', onDraft, onSubmit, status, tone, note, hiddenCount = 0, onClearHidden }) {
   const stop = (e) => e.nativeEvent?.stopPropagation?.();
   const onKey = (e) => {
     stop(e);
@@ -327,7 +357,6 @@ export function LikeControls({ draft = '', onDraft, onSubmit, status, tone, acti
       </label>
       {note ? <div style={{ ...text(400, 12, BP.muted), paddingTop: 6 }}>{note}</div> : null}
       {status ? <div style={{ ...text(400, 12, tone === 'error' ? BP.ink : BP.muted), paddingTop: 6 }}>{status}</div> : null}
-      {status && action ? <div><Action tight onClick={press}>{action.label}</Action></div> : null}
       {hiddenCount ? (
         <div style={{ ...text(400, 12, BP.muted), display: 'flex', alignItems: 'center', gap: 6, paddingTop: 4 }}>
           <span>Hidden: {n(hiddenCount)} ·</span>

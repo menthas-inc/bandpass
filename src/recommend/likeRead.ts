@@ -43,6 +43,15 @@ const WAIT_MS = 20_000;
     for an artist) goes at the next free moment, as a play press does (live pass 2026-11-19: the look-up waited behind fifty cards' details). */
 export const likeLease = (holder: string) => <T>(fn: () => Promise<Result<T>>): Promise<Result<T>> => withLease(holder, fn, { preempt: true });
 
+/** 027 AC-8: a thin seed's buyers for a load, which never calls Bandcamp: from the buyer lists already kept for the keys the press would read
+    (a release's one, an artist's or a label's three newest), or null when one of them is missing. Never the person. */
+export async function cachedBuyers(keys: string[], d: { fanId: number; getMany: LikeReadDeps["collectors"]["getMany"] }): Promise<number[] | null> {
+  const want = keys.slice(0, LIKE_SEED_LISTS);
+  const stored = await d.getMany(want);
+  if (!want.length || want.some((k) => !stored.has(k))) return null;
+  return [...new Set(want.flatMap((k) => stored.get(k)!.fanIds))].filter((id) => id !== d.fanId).slice(0, SERVER_BUYERS);
+}
+
 export async function readForSeed(seed: LikeSeed, d: LikeReadDeps, upTo: LikeReadUpTo): Promise<LikeReadResult> {
   let calls = 0;
   const stop = (stopped: LikeReadStop, extra: Partial<LikeReadResult> = {}): LikeReadResult => ({ stopped, calls, ...extra });

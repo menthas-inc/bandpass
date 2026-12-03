@@ -42,6 +42,8 @@ export interface RecCardProps {
   /** Play on the playing card (`playing`) reads Pause and the caller pauses. */
   /** More like this (2026-11-17): the person's feed with Like this seeded by this card, in a new tab; ours in the actions row after Not for me. */
   likeHref?: string;
+  /** 027: More like this was pressed (pointerdown, or Enter's keydown), before the click navigates: the caller writes the list's record now. */
+  onLikePress?: () => void;
   /** 2026-11-17: an unheard card's art offers Mark as heard (the heard chip's off state); pressed, this. */
   onMarkHeard?: () => void;
   onPlay?: () => void; onWishlist?: (on: boolean) => void; onNotForMe?: () => void;
@@ -51,11 +53,22 @@ export interface BuiltInfo {
   /** "Built on the server, 27 Nov", "Last built 12 Nov, the server did not answer" */
   line: string;
 }
+/** 027 AC-10: the links to the last Like this requests. */
+export interface LikeRecentsProps {
+  /** Newest first. `title` and `artist` are the server's answer's words for the seed (an artist's or a label's name the device's own lookup's); text, never markup. `href` opens that list in a new tab. */
+  items: Array<{ id: string; title: string; artist?: string; at: number; href: string }>;
+  now: number;
+  onClear?: () => void;
+  /** Just cleared: the head reads "Cleared · Undo" in place for as long as this is given. */
+  undo?: { onUndo: () => void } | null;
+}
 export interface RecommendFeedProps {
   cards: RecCardProps[];
   /** More pages exist; the caller observes the sentinel `[data-bandpass-slot="more"]` and appends. */
   more?: boolean; loading?: boolean;
   empty?: { text: string; action?: { label: string; onPress: () => void } };
+  /** 027: the Like this tab with no list chosen: its links, drawn where `empty` would be whenever there is a row or an Undo to show. */
+  recents?: LikeRecentsProps;
   /** Called once with the sentinel element on mount, for the caller's IntersectionObserver. */
   onMore?: (sentinel: HTMLElement | null) => void;
   width?: number;
@@ -82,10 +95,6 @@ export interface LikeControlsProps {
   status?: string | null;
   /** A failure's line is drawn in ink; progress in the muted grey. */
   tone?: 'error' | null;
-  /** 020, 027: one text button after the status ("Try again": the browser's own walk is gone, and "Use this browser instead" with it), the kit's own Action, 44 px tall, drawn only with a status. `onPress` returns false when the press was not taken. */
-  action?: { label: string; onPress: () => boolean | void } | null;
-  /** 020: a press on `action` was taken. FilterRail sets this to move focus to its footer action, since the button leaves with its sentence. */
-  onActed?: () => void;
   /** 020: where and when the list on screen was built, under the field in the muted grey ("Built on the server, 19 Nov", "Last built 12 Nov"); text, never markup. */
   note?: string | null;
   hiddenCount?: number; onClearHidden?: () => void;
@@ -97,5 +106,7 @@ export declare function RecCard(p: RecCardProps): JSX.Element;
 export declare function RecommendFeed(p: RecommendFeedProps): JSX.Element;
 /** The For you tab's lines in the rail (the built line, the read's status, Hidden · Clear); Refresh list is the rail's footer. Draws nothing with nothing to say. */
 export declare function RecsControls(p: RecsControlsProps): JSX.Element;
+/** 027: the links view; draws nothing with no row and nothing to undo. */
+export declare function LikeRecents(p: LikeRecentsProps): JSX.Element | null;
 /** 019: a labelled field, 44 px tall, 400 characters at most; keys, input and pastes stop at the root; Escape clears the draft. */
 export declare function LikeControls(p: LikeControlsProps): JSX.Element;

@@ -62,15 +62,15 @@ test("a known seed returns what its buyers bought: a recent purchase above an ol
 
 test("027 A1: the answer names its seed in the index's own words: an album's title and artist, a folded track's album's, none for a set or an untitled seed; a word is 300 characters at most", async (t) => {
   const { like, dir } = small(t);
-  assert.deepEqual((await like.ask({ seeds: [["a", 10]] })).seed, { title: "T1", artist: "Seed artist" });
-  assert.deepEqual((await like.ask({ seeds: [["t", 7]] })).seed, { title: "T1", artist: "Seed artist" });       // track 7 is on album 1: the answer is the album's
-  assert.deepEqual((await like.ask({ seeds: [["a", 20]] })).seed, { title: "T2" });                               // the index has no artist for it
-  assert.deepEqual((await like.ask({ seeds: [["t", 77]] })).seed, { title: "T8" });                               // a track standing as itself
+  assert.deepEqual((await like.ask({ seeds: [["a", 10]] })).seed, { type: "a", title: "T1", artist: "Seed artist" });
+  assert.deepEqual((await like.ask({ seeds: [["t", 7]] })).seed, { type: "a", title: "T1", artist: "Seed artist" });       // track 7 is on album 1: the answer is the album's
+  assert.deepEqual((await like.ask({ seeds: [["a", 20]] })).seed, { type: "a", title: "T2" });                               // the index has no artist for it
+  assert.deepEqual((await like.ask({ seeds: [["t", 77]] })).seed, { type: "t", title: "T8" });                               // a track standing as itself
   assert.equal("seed" in (await like.ask({ seeds: [["a", 10], ["a", 20]] })), false);                            // a set: its name is the device's own lookup's
   assert.equal("seed" in (await like.ask({ seeds: [["a", 60]] })), false);                                       // untitled
   assert.equal("seed" in (await like.ask({ seeds: [["a", 999_999]] })), false);                                  // not in the index
   // Supplied buyers make the walk a set, not the seed: one seed still has its words.
-  assert.deepEqual((await like.ask({ seeds: [["a", 100]], buyers: range(1, 5) })).seed, { title: "T10" });
+  assert.deepEqual((await like.ask({ seeds: [["a", 100]], buyers: range(1, 5) })).seed, { type: "a", title: "T10" });
   const long = path.join(dir, "long", "index.db");
   likeIndex(long, { ents: [{ id: 1, title: "t".repeat(400), artist: "a".repeat(400) }], buys: range(1, 5).map((f) => [1, f, B - 1]) });
   const seed = (await new Like(long).ask({ seeds: [["a", 10]] })).seed;
@@ -111,7 +111,7 @@ test("a track seed counts as its album, and a track the index knows no album for
 test("five buyers give a list and four give none; under twenty the answer is flagged either way", async (t) => {
   const { like } = small(t);
   const four = await like.ask({ seeds: [["a", 100]] });
-  assert.deepEqual(four, { built_at: B * 86_400, version: "like@020.1", known: 4, thin: true, seed: { title: "T10" }, looked: 0, items: [] });
+  assert.deepEqual(four, { built_at: B * 86_400, version: "like@020.1", known: 4, thin: true, seed: { type: "a", title: "T10" }, looked: 0, items: [] });
   const five = await like.ask({ seeds: [["a", 10]] });
   assert.ok(five.thin && five.items.length > 0);
 });
@@ -229,7 +229,7 @@ test("POST /like answers a fan's token and nobody else; its log line holds count
   assert.equal(r.status, 200);
   const body = await r.json();
   assert.deepEqual(Object.keys(body).sort(), ["built_at", "items", "known", "looked", "seed", "thin", "version"]);
-  assert.deepEqual(body.seed, { title: "T1", artist: "Seed artist" });   // 027 A1: the answer's own words for what was answered
+  assert.deepEqual(body.seed, { type: "a", title: "T1", artist: "Seed artist" });   // 027 A1: the answer's own words for what was answered
   // Not how many buyers the seed has: with the index beside it, that number names the album (security review).
   assert.match(lines.at(-1), /^POST \/like 200 \d+ms fan=42 list=1 thin=1$/);
 });

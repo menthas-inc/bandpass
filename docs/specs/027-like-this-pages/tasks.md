@@ -54,6 +54,31 @@ A6) and on 025 serving vectors.
 
 ## A · A list a request, and the links (AC-6 to AC-13)
 
+Server and web built 2026-12-03 on `claude/recs-web-883f7a` (A1 to A8); the phone's A10 to A14 are the phone track's.
+Corrections and choices made while building, each in the commit that found it:
+
+- **A1:** the answer's `seed` also says what was answered, `type` (`a` or `t`), since AC-12's heading ("Like the album
+  …") cannot be told from the words alone; `{ type, title, artist? }`, each word cut at 300 on the server. One seed
+  is named whether or not buyers were supplied; several seeds (an artist's or a label's) are not.
+- **A5.0, read before the rewrite:** `reload()` was called by the result key, the old kept-list key, a `likeState`
+  of `done` (the asker's and any other tab's) and the startup path; `likeRecord` was read by `listed`,
+  `releaseOrigin`, a card's reason and story line, the column's empty states, the impressions' `builtAt`, the note
+  line, Reset, the tab switch's fragment, the receipt, and the disconnect rule. Now `likeRecord` is set by
+  `likeList` alone and `reload()` reads the For you record, the hidden list and the links.
+- **A5:** every ask checks the worker's hold first (a press too: the index changes once a night, and an answer is
+  cut again each time it is used); an ask carrying `buyers` never reads it. The ask, its states and its list name
+  the list's id (the record's), not the seed. `likeList` also carries `nightAt` and, until B4, `version`.
+- **A6:** a thin seed on a load first looks at the buyer lists already kept (`cachedBuyers`, no call) and asks
+  again with them; only with one missing does it draw the line and the button. An unknown id shows "Finding
+  similar…" for the wait (two seconds) and then drops the fragment.
+- **A7:** the id for a card's link is the seed's own if it is already among the links, so "keeps its id" and "the
+  address already drawn" agree; it is minted otherwise, kept for the page's life, and written on the press
+  (`src/recommend/likeOn.ts`, which the five wirings already held). A failure's Try again is drawn in the column
+  (`RecommendFeed`'s `empty.action`), since a failed ask leaves no list there; the rail keeps the sentence. Try
+  again asks by the record, with no second search. Reset keeps the link (AC-10) where 019's Reset forgot the list.
+- **A8:** Undo is offered for ten seconds (`shortcut:` a fixed window; the kit takes `undo` for as long as it is
+  given), and puts back what Clear took under any request made since.
+
 **Server**
 
 - [x] **A1 · The seed's words.** `server/like.test.mjs`: an album's answer carries `seed.title` and `seed.artist` from
@@ -64,30 +89,30 @@ A6) and on 025 serving vectors.
 
 **Background and host page**
 
-- [ ] **A3 · The link records.** `src/recommend/stores.test.ts`: twenty at most, newest first; a seed asked again
+- [x] **A3 · The link records.** `src/recommend/stores.test.ts`: twenty at most, newest first; a seed asked again
   moves up and keeps its id; a record of another shape is dropped on read; words longer than 300 are cut; the key
   is under `recommend:`. *(AC-10)*
-- [ ] **A4 · The address.** `src/host/likeLink.test.ts`: the fragment is the id alone, sixteen hex; a fragment of any
+- [x] **A4 · The address.** `src/host/likeLink.test.ts`: the fragment is the id alone, sixteen hex; a fragment of any
   other shape reads as none; no title or artist can be put in it. *(AC-7, BP-6)*
-- [ ] **A5.0 · Read `src/recommend/wiring.ts` whole** and list every caller of `reload()` and every read of
+- [x] **A5.0 · Read `src/recommend/wiring.ts` whole** and list every caller of `reload()` and every read of
   `likeRecord` in this file before A5 to A7.
-- [ ] **A5 · Nothing is written, and only the asker hears.** `src/worker/recommend.test.ts`: a served list is posted
+- [x] **A5 · Nothing is written, and only the asker hears.** `src/worker/recommend.test.ts`: a served list is posted
   to the asking port and to no other, and `storage.local` holds no list; an ask for a seed the hold has is answered
   with no fetch; a miss asks; a play's listen row is written while an ask is still out. `src/messages.test.ts`:
   `likeList` takes 200 releases and refuses 201. `src/sync/lists.test.ts`: the answer's `seed` is checked, a word
   past 300 refuses it. `src/recommend/wiring.test.ts`: a tab with a list keeps it when another tab's ask ends.
   *(AC-6, AC-9)*
-- [ ] **A6 · A load.** `src/recommend/wiring.test.ts`: an id not in the store draws the links view and asks nobody;
+- [x] **A6 · A load.** `src/recommend/wiring.test.ts`: an id not in the store draws the links view and asks nobody;
   a known id asks the server once and Bandcamp never (the fake scheduler sees no lease taken); a thin answer with
   no cached buyer list draws the line and Read who bought it, and only the press takes the lease; the record gets
   the answer's words. *(AC-7, AC-8)*
-- [ ] **A7 · A press.** Same file: a card's More like this carries an id minted at draw with nothing written; the
+- [x] **A7 · A press.** Same file: a card's More like this carries an id minted at draw with nothing written; the
   record is written on `pointerdown` and on Enter; a load with an unknown id waits for the links key and asks when
   the record lands inside two seconds, and draws the links view when it does not; the record gains its words when
   the answer lands, and a record without words is not listed; the paste field's Find similar writes it and sets
   the fragment; Reset drops the fragment and draws the links view; a tab
   with a list does not redraw when the links key changes. *(AC-9, AC-10)*
-- [ ] **A8 · The links view.** `src/recommend/kit.test.tsx`: `LikeRecents` draws title, artist and `ago`, rows of 44
+- [x] **A8 · The links view.** `src/recommend/kit.test.tsx`: `LikeRecents` draws title, artist and `ago`, rows of 44
   px that are links to a new tab, the head with its count and Clear; empty, it is not drawn. `wiring.test.ts`:
   Clear empties the store and Undo restores it. *(AC-10, AC-22)*
 - [ ] **A9 · [H] Live pass**, S1, S2, S4; one entry in `design/decisions.md`.

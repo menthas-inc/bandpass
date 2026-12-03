@@ -2,7 +2,7 @@
 // events. 027: the pass's cursor, driver and cross-tab record left with the pass.
 import { beforeEach, describe, expect, it } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
-import { addNegative, clearNegatives, dismissRateLimit, readNegatives, readRateLimits, readResult, readUi, recordRateLimit, removeNegative, writeUi } from "./stores";
+import { LIKE_LINKS, addNegative, clearNegatives, dismissRateLimit, nameLikeLink, newLikeId, onLikeLinksChanged, putLikeLink, readLikeLinks, readNegatives, readRateLimits, readResult, readUi, recordRateLimit, removeNegative, writeLikeLinks, writeUi } from "./stores";
 
 const NOW = 1_757_500_000_000;
 describe("recommend stores", () => {
@@ -49,6 +49,60 @@ describe("recommend stores", () => {
     expect((await readRateLimits()).undismissed).toBeNull();
     await recordRateLimit({ at: NOW + 30, kind: "network", runsInHour: 1, intervalMs: 5_000, pass: "recommend" });
     expect((await readRateLimits()).undismissed).toMatchObject({ at: NOW + 30 });
+  });
+});
+
+describe("027 A3: the links to the last twenty Like this requests", () => {
+  beforeEach(() => fakeBrowser.reset());
+  const KEY = "recommend:likes:9";
+  const id = (n: number) => n.toString(16).padStart(16, "0");
+  const link = (n: number, over: object = {}) => ({ id: id(n), seeds: [`a${n}`], kind: "release" as const, bandId: 5, title: `Title ${n}`, artist: "Arc", ...over });
+  const stored = async () => (await fakeBrowser.storage.local.get(KEY))[KEY] as Array<{ id: string; at: number; title: string; artist: string }>;
+  it("twenty at most, newest first, under the recommendations' never-synced prefix; a new id is sixteen hex", async () => {
+    for (let n = 1; n <= 23; n++) await putLikeLink(9, link(n), NOW + n);
+    const links = await readLikeLinks(9);
+    expect(links.length).toBe(LIKE_LINKS); expect(LIKE_LINKS).toBe(20);
+    expect(links.map((l) => l.id)).toEqual(Array.from({ length: 20 }, (_, i) => id(23 - i)));
+    expect(links[0]).toEqual({ ...link(23), at: NOW + 23 });
+    expect(Object.keys(await fakeBrowser.storage.local.get(null))).toEqual([KEY]); expect(KEY.startsWith("recommend:")).toBe(true);
+    expect(await readLikeLinks(8)).toEqual([]);
+    const a = newLikeId(), b = newLikeId();
+    expect(a).toMatch(/^[0-9a-f]{16}$/); expect(b).not.toBe(a);
+  });
+  it("a seed asked again moves up and keeps its id; the same band as an artist and as a label are two seeds", async () => {
+    await putLikeLink(9, link(1), NOW); await putLikeLink(9, link(2), NOW + 1);
+    const again = await putLikeLink(9, { ...link(1), id: id(99), title: "", artist: "" }, NOW + 2);
+    expect(again.id).toBe(id(1));                                                  // the address already out there still opens it
+    expect((await readLikeLinks(9)).map((l) => [l.id, l.at])).toEqual([[id(1), NOW + 2], [id(2), NOW + 1]]);
+    expect((await readLikeLinks(9))[0]!.title).toBe("Title 1");                     // a press with no words yet does not wipe the ones the answer gave
+    await putLikeLink(9, link(3, { kind: "band", seeds: ["a7", "a8"], bandId: 77, title: "Artist" }), NOW + 3);
+    await putLikeLink(9, link(4, { kind: "label", seeds: ["a7", "a9"], bandId: 77, title: "Label" }), NOW + 4);
+    await putLikeLink(9, link(5, { kind: "band", seeds: ["a10"], bandId: 77, title: "Artist" }), NOW + 5);   // the same artist, its releases changed since
+    expect((await readLikeLinks(9)).map((l) => l.id)).toEqual([id(3), id(4), id(1), id(2)]);
+    expect((await readLikeLinks(9))[0]!.seeds).toEqual(["a10"]);
+  });
+  it("the answer's words are written onto the record, each cut at 300; a record of another shape is dropped on read and the rest stand", async () => {
+    await putLikeLink(9, link(1, { title: "", artist: "" }), NOW);
+    await nameLikeLink(9, id(1), { title: "t".repeat(400), artist: "a".repeat(400) });
+    await nameLikeLink(9, id(7), { title: "No such record", artist: "" });
+    const got = await readLikeLinks(9);
+    expect([got.length, got[0]!.title.length, got[0]!.artist.length, got[0]!.at]).toEqual([1, 300, 300, NOW]);
+    await putLikeLink(9, link(2, { title: "x".repeat(900) }), NOW + 1);
+    expect((await stored())[0]!.title.length).toBe(300);
+    await fakeBrowser.storage.local.set({ [KEY]: [...(await stored()), { id: "nope", seeds: ["a3"], kind: "release", bandId: 1, title: "", artist: "", at: 1 }, { ...link(4), at: 2, seeds: ["<script>"] }, { ...link(5), at: 3, title: "y".repeat(301) }, "junk", { ...link(6), at: 4 }] });
+    expect((await readLikeLinks(9)).map((l) => l.id)).toEqual([id(2), id(1), id(6)]);
+    await fakeBrowser.storage.local.set({ [KEY]: { not: "a list" } });
+    expect(await readLikeLinks(9)).toEqual([]);
+  });
+  it("Clear empties the store and Undo's write puts the same records back; a change is heard", async () => {
+    await putLikeLink(9, link(1), NOW); await putLikeLink(9, link(2), NOW + 1);
+    const before = await readLikeLinks(9);
+    let heard = 0; const off = onLikeLinksChanged(9, () => { heard++; });
+    await writeLikeLinks(9, []);
+    expect(await readLikeLinks(9)).toEqual([]); expect((await fakeBrowser.storage.local.get(KEY))[KEY]).toBeUndefined();
+    await writeLikeLinks(9, before);
+    expect(await readLikeLinks(9)).toEqual(before);
+    expect(heard).toBe(2); off();
   });
 });
 

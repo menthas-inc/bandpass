@@ -4,6 +4,8 @@ Status: reviewed 2026-11-10 (project lead, UX, host page, security), the person'
 
 > **Superseded in part by 027 slice 0 (built 2026-12-03):** AC-8, AC-12, AC-16 and AC-17 no longer hold. The browser's own walk, the seed read of fan pages, the graph and the collection pass are removed in every build; Like this is the server's list or nothing (`docs/specs/027-like-this-pages/`).
 
+> **Superseded in part by 027 slice A (built 2026-12-03):** the kept list is gone. A list lives in the page that asked for it and is asked for again on every load; the fragment is a list's id, never a seed's words; Reset returns to the links to the last twenty requests.
+
 ## Why
 
 The recommendations tab answers "what would I like?" from the person's whole collection. Digging often starts from one record instead: a friend's link, a track heard in a mix, an artist page open in another tab. Bandcamp's own answer is the "you may also like" strip on a release page, a handful of covers with no way to listen through them. The person wants to paste one release or one artist and get a feed of music like it, played the way the feed plays now: album by album, from the card's lead track, under the same keys.
