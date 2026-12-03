@@ -42,6 +42,7 @@ DEFAULTS = dict(
     batch=1024, uniform=4096, correction=1.0,                         # in-batch negatives, uniform ones a step, the popularity correction's strength (E2)
     hard="none", hard_n=0,                                            # negatives chosen for the fan: "exposed" or "twostep", how many a row (E2c)
     lr=1e-3, weight_decay=0.0, warmup=500, epochs=30, clip=1.0,       # the schedule (E8)
+    keep_every=4,                                                     # epochs between the checkpoints a stopped training goes on from (0: none); the final model's epoch is 93 s on a T4
     val_every=0.25, patience=8,                                       # validations an epoch (R8); validations without a gain before stopping
     avg_tail=0.0,                                                     # the share of the schedule, at its end, whose checks' weights are averaged and listed beside the run's own list (0: off)
     list_from="best",                                                 # the weights a run's list is drawn from: its "best" validation check (every entry to 2026-12-01; chosen on the scored fans) or its "last" step, which is all the night can serve
@@ -173,6 +174,13 @@ class CG(L.LightningModule):
             self.log(f"update/{name}", d / torch.sqrt(sum((o ** 2).sum() for o in old)).clamp(min=1e-12))
         self._snap = None
 
+    def on_save_checkpoint(self, ck):                         # what a training that goes on needs and the weights do not hold
+        ck["tail"] = {"halves": [[float(a), float(b)] for a, b in self.halves], "avg": self.avg, "avg_n": int(self.avg_n)}   # plain numbers and tensors: the checkpoint is read back as data, not as code
+
+    def on_load_checkpoint(self, ck):
+        t = ck.get("tail")
+        if t: self.halves, self.avg, self.avg_n = [tuple(h) for h in t["halves"]], dict(t["avg"]), int(t["avg_n"])
+
     def configure_optimizers(self):
         c = self.cfg
         dense = self.m.dense(); mine = {id(p) for p in dense}
@@ -289,10 +297,24 @@ def lists(cfg: dict, cat: D.Catalog, fans: D.Fans, weights: str, want: dict | No
     return pd.concat(parts, ignore_index=True).groupby(["fan", "album"], as_index=False).agg(cg=("cg", "max"), cg_top=("cg_top", "max"), thin_top=("thin_top", "max"))
 
 
-def fit(cfg: dict, cat: D.Catalog, train: D.Fans, val: dict, run_dir: str, card: dict | None = None, accelerator: str = "auto", weights: str | None = None) -> dict:
+class Kept(ModelCheckpoint):
+    """The checkpoint a stopped training goes on from: the newest, one file written over, and `saved()` after each write (the
+    volume's commit: a container taken back has thirty seconds, not enough to write one then)."""
+    def __init__(self, *a, saved=None, **k):
+        super().__init__(*a, **k); self.saved = saved
+    def _save_checkpoint(self, trainer, filepath):
+        super()._save_checkpoint(trainer, filepath)
+        if self.saved: self.saved()
+
+
+def fit(cfg: dict, cat: D.Catalog, train: D.Fans, val: dict, run_dir: str, card: dict | None = None, accelerator: str = "auto", weights: str | None = None,
+        kept=None) -> dict:
     """Trains one configuration into `run_dir` and returns its card. `val` as CG's; with {"overfit": True} the run trains
     and scores on the same fixed examples and stops only at `epochs`. `weights`: a finished run's checkpoint, scored as this
-    configuration lists it (its `pool`), with no training: the card says so and its steps are 0."""
+    configuration lists it (its `pool`), with no training: the card says so and its steps are 0.
+    A training keeps a checkpoint every `keep_every` epochs in `run_dir`/resume and calls `kept()` after each; started again
+    in a folder that holds one, it goes on from it (the card's `resumed_at` is the step), and a finished run removes it.
+    The caller decides whether a folder's checkpoint is this run's: one of another configuration must be removed first."""
     cfg = {**DEFAULTS, **cfg}
     plain = val is None                                       # the night's training (spec 025): there are no validation fans for today, and it keeps its last step
     if plain: cfg["hist_every"] = 0
@@ -307,23 +329,26 @@ def fit(cfg: dict, cat: D.Catalog, train: D.Fans, val: dict, run_dir: str, card:
     va = None if plain else loader(Examples(train, cfg, fixed=True) if over else Serving(val["fans"], cat.T, cfg["max_len"]), False)
     model = CG(cfg, cat, val or {"overfit": True})
     stop = [] if over or plain else [EarlyStopping(MONITOR, mode="max", patience=cfg["patience"])]
+    resume = os.path.join(run_dir, "resume"); last = os.path.join(resume, "last.ckpt")
+    keeper = [Kept(resume, filename="last", every_n_epochs=cfg["keep_every"], save_top_k=1, save_on_train_epoch_end=True, enable_version_counter=False, saved=kept)] if cfg["keep_every"] and not weights else []
+    from_step = int(torch.load(last, map_location="cpu", weights_only=False)["global_step"]) if keeper and os.path.exists(last) else None
     t0 = time.time()
     trainer = L.Trainer(
         max_epochs=cfg["epochs"], accelerator=accelerator, devices=1, gradient_clip_val=cfg["clip"], log_every_n_steps=cfg["log_every"],
         val_check_interval=cfg["val_every"] if len(tr) * cfg["val_every"] >= 1 else 1.0, num_sanity_val_steps=0,
         logger=[CSVLogger(run_dir, name="", version="csv")] if plain else [TensorBoardLogger(run_dir, name="", version="tb"), CSVLogger(run_dir, name="", version="csv")],
-        callbacks=[*stop, *([] if plain else [ModelCheckpoint(os.path.join(run_dir, "ckpt"), monitor=MONITOR, mode="max")]), LearningRateMonitor("step")],
-        enable_checkpointing=not plain, enable_progress_bar=False, deterministic=False,
+        callbacks=[*stop, *([] if plain else [ModelCheckpoint(os.path.join(run_dir, "ckpt"), monitor=MONITOR, mode="max")]), *keeper, LearningRateMonitor("step")],   # the forward metric's checkpoint first: it is `trainer.checkpoint_callback`
+        enable_checkpointing=not plain or bool(keeper), enable_progress_bar=False, deterministic=False,
     )
     if weights:
         ck = torch.load(weights, map_location="cpu", weights_only=False)
         model.load_state_dict(ck["state_dict"])
     elif plain:
-        trainer.fit(model, tr)
+        trainer.fit(model, tr, ckpt_path=last if from_step is not None else None)
         from safetensors.torch import save_model               # numbers only: a file carried between runs must not be code (spec 025 AC-3)
         save_model(model, os.path.join(run_dir, "weights.safetensors"))
     else:
-        trainer.fit(model, tr, va)
+        trainer.fit(model, tr, va, ckpt_path=last if from_step is not None else None)
         # The last step's weights, written here: Lightning's `save_last` copies the newest checkpoint it saved, which is the
         # best one, so no run before 2026-12-01 kept its last step (their last.ckpt is the best checkpoint again).
         trainer.save_checkpoint(os.path.join(run_dir, "ckpt", "last.ckpt"))
@@ -336,7 +361,9 @@ def fit(cfg: dict, cat: D.Catalog, train: D.Fans, val: dict, run_dir: str, card:
     if weights:
         out["weights"], out["weights_step"] = weights, int(ck["global_step"])
     else:
-        out["last_saved"] = True
+        out["last_saved"], out["resumed_at"] = True, from_step
+        import shutil
+        shutil.rmtree(resume, ignore_errors=True)             # the run is whole: nothing is left to go on from
     if not over and not plain:                                # the lists, kept for the leaderboard and for unions later: the best checkpoint's, or the last step's (`list_from`)
         if not weights and cfg["list_from"] == "best": model.load_state_dict(torch.load(trainer.checkpoint_callback.best_model_path, map_location=model.device, weights_only=False)["state_dict"])
         L.Trainer(accelerator=accelerator, devices=1, logger=False, enable_progress_bar=False, enable_checkpointing=False).validate(model, va, verbose=False)

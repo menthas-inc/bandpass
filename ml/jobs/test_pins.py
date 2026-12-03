@@ -58,7 +58,7 @@ class Pins(unittest.TestCase):
         self.assertNotIn("tensorboard", night_d + gpu_d); self.assertIn("!ml/cg/", (ROOT / ".dockerignore").read_text())
         c = a.cg.o
         # Saturdays, so the week's model and the two dated ones the ranker asks for are there before Sunday's training; three at once at most, for a backfill by hand.
-        self.assertEqual((c["gpu"], c["schedule"], c["timeout"], c["max_containers"], list(c["volumes"]), Path(c["image"].path).name), ("T4", "cron 0 13 * * 6", 10 * 3600, 3, ["/keep"], "Dockerfile.gpu"))
+        self.assertEqual((c["gpu"], c["schedule"], c["timeout"], c["max_containers"], list(c["volumes"]), Path(c["image"].path).name), ("T4", "cron 0 13 * * 6", 5 * 3600, 3, ["/keep"], "Dockerfile.gpu"), "three trainings of an hour and their steps; a hang is not paid for ten hours")
         self.assertEqual(c["secrets"], [("bandpass-work", ("BANDPASS_R2_ENDPOINT", "BANDPASS_WORK_ID", "BANDPASS_WORK_PASS"))], "it reads the release off the volume: no key of the archive")
         self.assertEqual((Path(a.night.o["image"].path).name, Path(a.train.o["image"].path).name), ("Dockerfile", "Dockerfile"))
         a2, _ = load(JOBS_CG="0"); self.assertEqual((a2.cg.o["schedule"], a2.night.o["schedule"]), (None, "cron 0 9 * * *"))

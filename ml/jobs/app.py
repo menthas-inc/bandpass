@@ -65,12 +65,13 @@ def train(): run("train")
 
 # Spec 025: the week's candidate model, Sundays after the ranker's training (the two are independent until 025's slice 3). On a T4:
 # about 70 minutes for 40 epochs. It reads the release off the volume and holds the jobs' own bucket's key and no other.
-# A GPU function cannot be made non-preemptible on Modal: one that is replaced starts again, and cg.weekly skips the steps
-# whose files are on the volume. shortcut: a training cut short is trained again from its start; checkpoint by epoch if a
-# Sunday is ever lost to it twice.
+# A GPU function cannot be made non-preemptible on Modal: one that is replaced starts again, cg.weekly skips the steps whose
+# files are on the volume, and the training goes on from the checkpoint it keeps every four epochs (about six minutes), so a
+# container taken back costs minutes, not the hour (2026-12-03: one of seven trainings was, 37 minutes in). A run that
+# keeps starting stops itself (cg.MAX_STARTS). The limit is per start: three trainings of an hour and their steps.
 # Saturdays: the week's model, then a model as of each of the two days the ranker's Sunday training will newly ask for and no
 # kept week covers (cg.dates), three trainings at most. `as_of`: one such model by hand. Three containers at most, for a backfill.
-@app.function(image=gpu_image, gpu="T4", cpu=4, memory=(16_384, 65_536), volumes={"/keep": keep}, timeout=10 * 3600, retries=1, max_containers=3,
+@app.function(image=gpu_image, gpu="T4", cpu=4, memory=(16_384, 65_536), volumes={"/keep": keep}, timeout=5 * 3600, retries=1, max_containers=3,
               schedule=clock("CG", "0 13 * * 6"), secrets=keys[1:])
 def cg(as_of: str = ""):
     sys.path.insert(0, "/app/ml/jobs")

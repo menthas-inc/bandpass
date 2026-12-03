@@ -72,6 +72,7 @@ def copy_whole(src, dst):
 class Night:
     KIND, RUN, STALE = "night", re.compile(r"^n-\d{8}-[0-9a-f]{8}$"), 2 * 3_600_000
     KINDS = KINDS
+    MAX_STARTS = 2       # a night taken back once is made again from its start (49 minutes); a third start is something else
 
     def __init__(self, *, archive, work, releases, data, keep, root, now=lambda: int(time.time() * 1000), out=print, commit=lambda: None, poll=1.0, path=None):
         self.archive, self.work, self.releases, self.data, self.keep, self.root = archive, work, releases, str(data), str(keep), str(root)
@@ -85,6 +86,12 @@ class Night:
             self.ask = self._ask()
             if self.ask is None:
                 self.out("no ask"); return 0
+            # Modal starts a function again when it takes its container back, and names no limit to it (its documentation, 2026-12-03).
+            # A run counts its own starts where a new container can read them; one too many ends with a report, which ends the asking.
+            self.at = "starts"; n = self._json(self.work, self._key("starts.json")); n = (n.get("n", 0) if isinstance(n, dict) and whole(n.get("n", 0)) else 0) + 1
+            if n > self.MAX_STARTS:
+                self.out(f"{self.ask['run']} stopped: started {n - 1} times and never ended"); self._report({"outcome": "failed", "failed_step": "restarts"}); return 1
+            self._put_json(self.work, self._key("starts.json"), {"n": n})
             return self._work()
         except Exception as e:
             self.out(f"{getattr(self, 'ask', None) and self.ask['run'] or self.KIND} {self.at} {type(e).__name__}{': ' + str(e) if isinstance(e, Refused) else ''}")
