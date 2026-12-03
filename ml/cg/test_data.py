@@ -203,6 +203,33 @@ def test_fans_saved_and_loaded_are_the_same():
     assert len(back) == 3 and [x.tolist() for x in back.of(1)] == [x.tolist() for x in F.of(1)]
 
 
+def test_albums_the_catalogue_never_saw_are_appended_with_what_it_knows_of_them():
+    rows = [(f, a, 10 + a % 3, 5) for a in (20, 21, 22) for f in range(1, 7)]
+    C = pd.DataFrame([{"fan_id": f, "album": a, "band_id": float(b), "label_id": 7.0 if a == 20 else np.nan, "genre_id": 1.0, "t": d * DAY} for f, a, b, d in rows])
+    cat = D.Catalog(C, 10 * DAY)
+    ext = cat.appended([50, -9, 51], band=[11.0, 999.0, np.nan], label=[7.0, np.nan, np.nan], genre=[1.0, 1.0, 8.0])      # a known band and label; a single of an unknown band; nothing known
+    n = len(cat.albums)
+    assert ext.rows([20, 21, 22]).tolist() == cat.rows([20, 21, 22]).tolist() and ext.rows([50, -9, 51]).tolist() == [n + 1, n + 2, n + 3]     # appended, never inserted
+    assert ext.id_of[n + 1:].tolist() == [0, 0, 0] and ext.count[n + 1:].tolist() == [0, 0, 0] and ext.ids.tolist() == cat.ids.tolist()      # no id of their own; the listed pool is as it was
+    assert ext.band_of[n + 1:].tolist() == [int(cat.band_of[cat.rows([22])[0]]), 0, 0]                 # album 22's band is 10 + 22 % 3 = 11
+    assert ext.label_of[n + 1:].tolist() == [int(cat.label_of[cat.rows([20])[0]]), 0, 0] and ext.genre_of[n + 1:].tolist() == [int(cat.genre_of[1]), int(cat.genre_of[1]), 0]
+    assert ext.sizes == cat.sizes and ext.T == cat.T and len(cat.albums) == n and all(len(v) == n + 4 for v in ext.tensors().values())   # the tables do not grow; the original is untouched
+    assert cat.appended([], band=[], label=[], genre=[]).rows([20]).tolist() == cat.rows([20]).tolist()
+
+
+def test_purchases_are_read_as_the_round_reads_them():
+    P = pd.DataFrame([
+        {"fan_id": 1, "item_type": "a", "item_id": 10, "album": 10.0, "band_id": 1.0, "label_id": np.nan, "genre_id": 2.0, "purchased": 5 * DAY, "is_person": False},
+        {"fan_id": 1, "item_type": "t", "item_id": 77, "album": 10.0, "band_id": 1.0, "label_id": np.nan, "genre_id": 2.0, "purchased": 3 * DAY, "is_person": False},     # a track of that album, bought earlier
+        {"fan_id": 1, "item_type": "t", "item_id": 88, "album": np.nan, "band_id": 4.0, "label_id": np.nan, "genre_id": np.nan, "purchased": 6 * DAY, "is_person": False},  # sold on its own
+        {"fan_id": 2, "item_type": "a", "item_id": 11, "album": 11.0, "band_id": 1.0, "label_id": np.nan, "genre_id": 2.0, "purchased": np.nan, "is_person": True},         # undated: not a purchase
+        {"fan_id": 2, "item_type": "p", "item_id": 12, "album": np.nan, "band_id": 1.0, "label_id": np.nan, "genre_id": 2.0, "purchased": 7 * DAY, "is_person": True},      # no album and not a track: nothing
+    ])
+    C = D.purchases(P)
+    assert C[["fan_id", "album", "t"]].values.tolist() == [[1, 10, 3 * DAY], [1, -88, 6 * DAY]]        # the album at its first purchase; the single as minus its id
+    assert C.album.dtype == np.int64 and list(C.columns) == ["fan_id", "album", "band_id", "label_id", "genre_id", "t", "is_person"]
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_"):

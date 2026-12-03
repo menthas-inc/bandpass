@@ -310,6 +310,17 @@ def test_a_training_without_validation_ends_on_the_weights_the_measured_training
         assert len(L1) and L1.equals(L2)
 
 
+def test_the_nights_reading_of_purchases_is_the_benchmarks():
+    """Spec 025: ml/cg reads a release for the weekly training without the benchmark; it must read what the round measured on."""
+    rng = np.random.default_rng(0); n = 400
+    P = pd.DataFrame({"fan_id": rng.integers(1, 30, n), "item_type": rng.choice(["a", "t", "p"], n, p=[0.6, 0.35, 0.05]), "item_id": rng.integers(1, 80, n),
+                      "album": np.where(rng.random(n) < 0.7, rng.integers(1, 40, n).astype(float), np.nan), "band_id": rng.integers(1, 9, n).astype(float),
+                      "label_id": np.where(rng.random(n) < 0.3, 5.0, np.nan), "genre_id": rng.integers(0, 4, n).astype(float),
+                      "purchased": np.where(rng.random(n) < 0.9, rng.integers(1, 50, n) * float(DAY), np.nan), "is_person": rng.random(n) < 0.05})
+    a, b = D.purchases(P), B.purchases(P)
+    assert len(a) > 50 and (a.album < 0).any() and a.equals(b)
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_"):

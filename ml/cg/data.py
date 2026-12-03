@@ -14,6 +14,19 @@ MIN_BUYERS = 5                    # an album with this many buyers before the cu
 AGE_BUCKETS = 27                  # 13 log2 buckets each side of the reference date, and day 0
 
 
+def purchases(P: pd.DataFrame) -> pd.DataFrame:
+    """A release's collection table as the round reads it (the research's bench.purchases, kept equal to it by a test): one row
+    a fan and album at its first purchase; a track bought on an album is the album; a track sold on its own is an album
+    of one track whose id is minus the track's, so it can never meet an album's."""
+    P = P[P.purchased.notna()]
+    single = P.album.isna() & (P.item_type == "t")
+    C = pd.DataFrame({"fan_id": P.fan_id.to_numpy(), "album": np.where(single, -P.item_id.to_numpy(), P.album.fillna(0).to_numpy()).astype("int64"),
+                      "band_id": P.band_id.to_numpy(), "label_id": P.label_id.to_numpy(), "genre_id": P.genre_id.to_numpy(),
+                      "t": P.purchased.to_numpy().astype("int64"), "is_person": P.is_person.to_numpy()})
+    C = C[C.album != 0]
+    return C.sort_values("t", kind="stable").drop_duplicates(["fan_id", "album"]).reset_index(drop=True)
+
+
 class Catalog:
     """Every album bought before T. Row 0 is padding; an album's row carries what the item tower sums: its own id
     (0 when it has under MIN_BUYERS buyers), its band, label and genre (0 when unknown)."""
@@ -58,6 +71,18 @@ class Catalog:
         self.vocab = {k: len(getattr(self, f"{k}_ids")) for k in self.PARTS}
         self.sizes = {"id": int((self.id_of > 0).sum()), **self.vocab}
         return self
+
+    def appended(self, albums, band, label, genre) -> "Catalog":
+        """This catalogue with albums it never saw put after its own (the night's, for albums first sold since the model was
+        trained): no id of their own, and the code of their band, label and genre where it knows them. No row of the
+        original moves and no table grows, so the model's weights still point where they did."""
+        import copy
+        new = copy.copy(self); albums = np.asarray(albums, dtype=np.int64); z = np.zeros(len(albums), np.int64)
+        new.albums, new.count, new.id_of = np.r_[self.albums, albums], np.r_[self.count, z], np.r_[self.id_of, z]
+        for k, ids in (("band", band), ("label", label), ("genre", genre)):
+            setattr(new, f"{k}_of", np.r_[getattr(self, f"{k}_of"), self.codes(k, ids)])
+        new.row = pd.Series(np.arange(1, len(new.albums) + 1), index=new.albums)
+        return new
 
     def codes(self, part: str, ids) -> np.ndarray:
         """The code of each band, label or genre id as this catalogue numbered them; 0 for one it never saw, and for none."""
