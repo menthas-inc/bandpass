@@ -22,6 +22,28 @@ Newest first. One block per `/usability-test` run.
 - 003 background row (2026-09-08): the queue's job row in the rail while a long Rebuild's buyer lists come in; whether the label and the 2 px progress read at a glance and stay quiet when idle.
 - 004 S8 (play from the sidebar, 2026-09-08): the person's own pass (the driver's pass is in run 1's follow-up below).
 
+## 2026-12-03 · 027 slices A to C, 026, 023's tweak: the first pass, before any vectors exist (lead: Claude in Chrome, the person's profile)
+
+The extension reloaded by the person; the build proven on the page first (the Like this tab's rail showed Similar by and the three orders). Only Bandpass's own controls and Bandcamp's page tabs were pressed; nothing was played, carted, hearted or followed. No vectors file is on the server yet, so every Your taste and Nearby albums ask was expected to fail politely.
+
+- **Like this, the links view (027 A) — pass.** With no seed and no request yet: "Paste a link to find music like it." After one list: "Recent: 1 · Clear" and a row with the seed's title, artist and "just now".
+- **A list from a card — pass.** More like this on a For you card opened a new tab on `#bandpass-like=` and sixteen hex characters; the list drew, headed "Like the album <title> by <artist>", 200 cards, each "N of 88 fans who bought it also bought this". A reload drew it again. The page's own calls on that reload were Bandcamp's `collection_summary` and tracker and the cards' `tralbum_details` (the details job), none for the list.
+- **A crafted address — pass.** `#bandpass-like=ffffffffffffffff` drew the links view and asked nothing.
+- **The orders (027 B) — pass for today's state.** Your taste and Blended each left the list as it was, the mark on List order, and one line under the group: "Your taste is built overnight. Nothing to sort by yet." A press that failed is still the remembered choice: a second tab with no list showed the mark on Blended.
+- **The engine switch (027 C) — pass for today's state.** Nearby albums read "Finding similar…", the same list came back, the mark stayed on Fans also bought, and under the switch: "Nearby albums are made with each week's model. None yet."
+- **For you (023) — as before.** "Built on the server, 2 Dec", the list drawn; no "A newer list is ready." (no newer list exists: the night of 3 Dec did not run).
+- **The collection row (026 A) — pass.** Purchase order, Supporters, Bought by fans you follow, Random, Your taste; no Your scenes. Your taste on a 1,715-item collection read "Your taste needs the whole collection" with "Read all 1,715 to sort" and asked nothing (not pressed).
+- **The wishlist row (026 C) — pass, and the probe.** The row (Date added, Your taste) sits between the tabs and the grid at the grid's width. Your taste read "Reading 0 of 65" with Stop, then "65 of 65 shown" and the built-overnight sentence. **One `POST wishlist_items` returned all 65**: a count over 20 is taken on this endpoint and the first cursor is accepted. A wishlist over 100 is still unobserved.
+- **Discover (026 C) — pass, one wording.** The row sits above the results in a row of its own at the grid's width, a cream band on the dark page. Your taste read **"Nothing here has a score yet."**, where every other surface says the built-overnight sentence for the same state.
+
+Friction and defects:
+- **Like this fails on a cold server.** The first ask after the server's deploy answered "The server did not answer." (the log: `/like 503` at 4,460 ms), and a seed with 2,000 buyers failed three times before it listed (503 at 4,089 ms). It answered once the file was warm. Every deploy and every night's new index starts cold.
+- **A new release reads as a failure first.** A two-hour-old album: "Not enough fans who bought this are in Bandpass's data yet." Correct, but the same press had first said the server did not answer (the cold start above).
+- **More like this on a feed story appears late.** A story has no track list, and so no More like this, until its details are fetched; the job row read "Fetching buyer lists and details 10 of 736" and five of ten stories had theirs some minutes later. The wishlist's cards said "Loading · 689 ahead in the queue".
+- **The job row restarts its count** on each Like this redraw (713, 703, 716 in turn).
+
+Not run: the slot fix (it needs both grids standing in: the collection's needs a whole read, the wishlist's needs scores); a narrow window on discover; anything not connected or with Recommendations off (no setting was changed); the phone (not on adb).
+
 ## 2026-11-19 · 020 S6 Like this on the phone, and the evening's fixes re-checked (lead: the Pixel over wireless adb, Claude in Chrome)
 
 The release build with slice B (63430f5) installed with `adb install -r` over the daily app at 19:09; the app opened on its data (1,466 unheard, For you 127 of 193). The phone was held in landscape.
