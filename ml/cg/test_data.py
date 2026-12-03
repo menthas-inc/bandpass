@@ -170,6 +170,39 @@ def test_a_week_old_catalogue_serves_a_later_day_with_what_it_knew():
     assert F.of(0)[0].tolist() == cat.rows([10, 11]).tolist() and F.of(1)[0].tolist() == cat.rows([10, 11]).tolist()   # fan 2's purchase of day 12 is read
 
 
+def test_a_catalogue_saved_and_loaded_is_the_same_and_one_built_later_is_not():
+    import tempfile
+    rows = [(f, a, 10 + a % 3, 5) for a in (20, 21, 22, 23) for f in range(1, 7)] + [(1, 30, 99, 6), (2, 31, np.nan, 6)]      # fan, album, band, day
+    C = pd.DataFrame([{"fan_id": f, "album": a, "band_id": float(b), "label_id": np.nan, "genre_id": float(a % 2), "t": d * DAY} for f, a, b, d in rows])
+    cat = D.Catalog(C, 10 * DAY)
+    with tempfile.TemporaryDirectory() as d:
+        f = os.path.join(d, "catalog.npz"); cat.save(f); back = D.Catalog.load(f)
+        z = np.load(f, allow_pickle=False)                    # arrays of numbers and nothing else: a file that cannot be code (025 AC-3)
+        assert not any(z[k].dtype == object for k in z.files)
+    for k in ("albums", "count", "id_of", "ids", "band_of", "label_of", "genre_of"):
+        assert np.array_equal(getattr(back, k), getattr(cat, k)), k
+    assert (back.T, back.sizes, back.vocab) == (cat.T, cat.sizes, cat.vocab) and back.rows([23, 20, 31, 777]).tolist() == cat.rows([23, 20, 31, 777]).tolist()
+    assert back.tensors().keys() == cat.tensors().keys() and all(np.array_equal(back.tensors()[k], cat.tensors()[k]) for k in cat.tensors())
+    # The ids each code stands for are kept, so an album the catalogue never saw can be given its band's, label's and genre's code (025 AC-5).
+    assert back.codes("band", [10.0, 12.0, 99.0, 555.0, np.nan]).tolist() == [int(cat.band_of[cat.rows([21])[0]]), int(cat.band_of[cat.rows([20])[0]]), int(cat.band_of[cat.rows([30])[0]]), 0, 0]
+    assert back.codes("genre", [0.0, 1.0, 7.0]).tolist() == [int(cat.genre_of[cat.rows([20])[0]]), int(cat.genre_of[cat.rows([21])[0]]), 0] and back.codes("label", [3.0]).tolist() == [0]
+    # Built again from a release that has since learned of an older album, every later album's place moves: why it is kept and never rebuilt (AC-2).
+    later = D.Catalog(pd.concat([C, pd.DataFrame([{"fan_id": 9, "album": 5, "band_id": 1.0, "label_id": np.nan, "genre_id": 0.0, "t": 4 * DAY}])]), 10 * DAY)
+    assert later.rows([20]).tolist() != cat.rows([20]).tolist()
+
+
+def test_fans_saved_and_loaded_are_the_same():
+    import tempfile
+    rows = [(1, 10, 5), (2, 10, 5), (1, 11, 6), (2, 11, 9), (3, 10, 7)]
+    C = pd.DataFrame([{"fan_id": f, "album": a, "band_id": 1.0, "label_id": np.nan, "t": d * DAY} for f, a, d in rows])
+    cat = D.Catalog(C, 10 * DAY, min_buyers=1); F = D.Fans(C, cat)
+    with tempfile.TemporaryDirectory() as d:
+        f = os.path.join(d, "fans.npz"); F.save(f); back = D.Fans.load(f); np.load(f, allow_pickle=False)
+    for k in ("fans", "ptr", "item", "t", "cart", "has_id"):
+        assert np.array_equal(getattr(back, k), getattr(F, k)), k
+    assert len(back) == 3 and [x.tolist() for x in back.of(1)] == [x.tolist() for x in F.of(1)]
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_"):

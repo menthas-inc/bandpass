@@ -20,7 +20,7 @@ class Catalog:
     def __init__(self, C: pd.DataFrame, T: int, min_buyers: int = MIN_BUYERS):
         E = C[C.t < T]
         n = E.album.value_counts().sort_index()
-        self.T, self.albums = T, n.index.to_numpy()
+        self.T, self.albums, self.min_buyers = T, n.index.to_numpy(), min_buyers
         self.row = pd.Series(np.arange(1, len(n) + 1), index=n.index)
         self.count = np.r_[0, n.to_numpy()]
         own = n.to_numpy() >= min_buyers
@@ -32,7 +32,39 @@ class Catalog:
         for k, v in cols.items():
             codes, uniq = pd.factorize(v.to_numpy(), use_na_sentinel=True)     # -1 for unknown -> 0
             setattr(self, f"{k}_of", np.r_[0, codes + 1].astype(np.int64)); self.vocab[k] = len(uniq)
+            setattr(self, f"{k}_ids", np.asarray(uniq, dtype=np.float64))     # the id code c + 1 stands for: kept so the catalogue can be saved and an unseen album coded (spec 025)
         self.sizes = {"id": int(own.sum()), **self.vocab}
+
+    PARTS = ("band", "label", "genre")
+
+    def save(self, path: str) -> None:
+        """Everything the model's weights point into, as arrays of numbers (no pickle: a file from a bucket must not be code).
+        A catalogue is saved with its model and never built again: built later, from a release that has learned of older
+        purchases, every album's row and every code moves, and the weights point at other albums (spec 025 AC-2)."""
+        import os
+        arrays = {"albums": self.albums, "count": self.count, "id_of": self.id_of, "T": np.int64(self.T), "min_buyers": np.int64(self.min_buyers)}
+        for k in self.PARTS: arrays[f"{k}_of"], arrays[f"{k}_ids"] = getattr(self, f"{k}_of"), getattr(self, f"{k}_ids")
+        with open(path + ".part", "wb") as f: np.savez(f, **arrays)
+        os.replace(path + ".part", path)
+
+    @classmethod
+    def load(cls, path: str) -> "Catalog":
+        z = np.load(path, allow_pickle=False)
+        self = object.__new__(cls)
+        self.T, self.min_buyers, self.albums, self.count, self.id_of = int(z["T"]), int(z["min_buyers"]), z["albums"], z["count"], z["id_of"]
+        self.row = pd.Series(np.arange(1, len(self.albums) + 1), index=self.albums)
+        self.ids = np.flatnonzero(self.id_of > 0)
+        for k in self.PARTS: setattr(self, f"{k}_of", z[f"{k}_of"]); setattr(self, f"{k}_ids", z[f"{k}_ids"])
+        self.vocab = {k: len(getattr(self, f"{k}_ids")) for k in self.PARTS}
+        self.sizes = {"id": int((self.id_of > 0).sum()), **self.vocab}
+        return self
+
+    def codes(self, part: str, ids) -> np.ndarray:
+        """The code of each band, label or genre id as this catalogue numbered them; 0 for one it never saw, and for none."""
+        known = getattr(self, f"{part}_ids"); ids = np.asarray(ids, dtype=np.float64)
+        if not len(known): return np.zeros(len(ids), np.int64)
+        order = np.argsort(known); at = np.searchsorted(known[order], ids).clip(max=len(known) - 1)
+        return np.where(known[order][at] == ids, order[at] + 1, 0).astype(np.int64)
 
     def rows(self, albums) -> np.ndarray:
         """Catalogue rows of album ids; 0 for an album not sold before T."""
@@ -68,6 +100,20 @@ class Fans:
         self.has_id = cat.id_of[self.item] > 0
 
     def __len__(self): return len(self.fans)
+
+    KEPT = ("fans", "ptr", "item", "t", "cart", "has_id")
+
+    def save(self, path: str) -> None:
+        """As arrays, for the step that trains on another machine than the one that built them (spec 025: no pickle between runs)."""
+        import os
+        with open(path + ".part", "wb") as f: np.savez(f, **{k: getattr(self, k) for k in self.KEPT})
+        os.replace(path + ".part", path)
+
+    @classmethod
+    def load(cls, path: str) -> "Fans":
+        z = np.load(path, allow_pickle=False); self = object.__new__(cls)
+        for k in cls.KEPT: setattr(self, k, z[k])
+        return self
 
     def take(self, idx) -> "Fans":
         """The fans at these positions, as a Fans of their own."""
