@@ -100,6 +100,15 @@ export async function connectedAs(fanId: number): Promise<boolean | "refused"> {
   if (!serverOrigin()) return false;
   try { const st = SyncStateSchema.safeParse((await browser.storage.local.get(SYNC_STATE))[SYNC_STATE]); return st.success && st.data.fanId === fanId ? (st.data.error === "refused" ? "refused" : true) : false; } catch { return false; }
 }
+/** 027 AC-4: `connectedAs`, followed: `cb` with the standing as stored, then again whenever the sync's state changes it. A storage read, never a call. */
+export function watchConnected(fanId: number, cb: (c: boolean | "refused") => void): () => void {
+  let last: boolean | "refused" | undefined; let stopped = false;
+  const read = () => { void connectedAs(fanId).then((c) => { if (stopped || c === last) return; last = c; cb(c); }); };
+  const listener = (changes: Record<string, unknown>, area: string) => { if (area === "local" && SYNC_STATE in changes) read(); };
+  try { browser.storage.onChanged.addListener(listener); } catch { /* no storage events here: the first read stands */ }
+  read();
+  return () => { stopped = true; try { browser.storage.onChanged.removeListener(listener); } catch { /* gone */ } };
+}
 
 const NegSchema = z.object({ seq: Count, set: z.optional(z.array(z.tuple([z.union([z.literal("item"), z.literal("fan")]), z.string().check(z.maxLength(17))])).check(z.maxLength(20_000))) });
 const StoredSchema = z.object({ stored: Count });

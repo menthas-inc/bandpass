@@ -1,39 +1,55 @@
 # 027 tasks (slices 0, A and B)
 
+Slice 0 built 2026-12-03 on `claude/recs-web-883f7a` (the web track). Corrections made while building, each in the
+commit that found it: **0.1** names `src/sync/heard.test.ts`, which did not exist (the sync's tests are in
+`sync.test.ts`); it was created for this one test, with the raw helpers both it and `graphStore.test.ts` use in
+`tests/graphRaw.ts`. **0.3** removed more than the list names, each because nothing read it once the pass and the
+person cards were gone: `src/host/fan.ts`' `fetchFanPage`, `fetchFollowingFans` and `setFanFollowed` with their
+parsers, tests and three fixtures; `src/recommend/collect.ts` became `seedDeps.ts` (`seedReadDeps`); the scheduler's
+pass-only numbers; `leadTrack` lost its buyers argument; `diag:model` joined the keys the cleanup removes. **0.6**:
+"connected" for Like this is anything but a plain no, so a token that stopped working keeps the tab and gets its
+sentence at a press (For you stays hidden on anything but a plain yes, 023 AC-1); Recommendations off also takes
+More like this off every card, which it did not before. Left in place, unread outside their own tests:
+`tombstoneBand`, `allBands`, `slugOf`, `fanSlug`, and the reason forms `band`, `label` and `tags`.
+
 Each task starts with the test named, seen red for the right reason first (QUAL-3). **[H]** is the person's, by hand.
 Nothing is built. Slice C has no tasks until 025 answers AC-20. Slice B waits on 026's `/taste` (its tasks A1 to
 A6) and on 025 serving vectors.
 
 ## 0 · The browser's side leaves (AC-1 to AC-5)
 
-- [ ] **0.1 · The listen log is fenced first.** `src/recommend/graphStore.test.ts`: after `clearGraph()` the four
+- [x] **0.1 · The listen log is fenced first.** `src/recommend/graphStore.test.ts`: after `clearGraph()` the four
   stores are empty and every row of `listen` is still there, in order; a `putListen` during it lands.
   `src/sync/heard.test.ts`: the plays sync reads the same rows before and after. *(AC-2, AC-3)*
-- [ ] **0.2 · The cleanup runs once.** `src/worker/recommend.test.ts`: at start with no `recommend:graph-cleared` the
+- [x] **0.2 · The cleanup runs once.** `src/worker/recommend.test.ts`: at start with no `recommend:graph-cleared` the
   stores are cleared, `recommend:pass:<fanId>`, `recommend:driver`, the `pass` lease and the old `recommend:like:`
   key are removed, and the key is written last; a transaction that fails leaves the key unset and the next start tries again; with the key
   set nothing is touched. *(AC-3)*
-- [ ] **0.3 · The types go, and the checker names the callers.** Delete the fan, fetch, item and follow rows' types
+- [x] **0.3 · The types go, and the checker names the callers.** Delete the fan, fetch, item and follow rows' types
   and methods, `PassDeps`, `similar` and `SnapshotMessage`; follow `pnpm typecheck` to every caller. Expected, to
   be corrected by the checker: the impl-spec's Background, Offscreen, Host page, Popup and options paragraphs, and
   023's C1. Tests that only exercised what went go with it; `rg` for the storage keys and message types read by
   string (`"model"`, `likeResult`, `graph`, `recommend:pass`) finds none left; `itemRow`, `trackBuyers` and their
   schemas are gone. `src/popup/App.test.tsx`: the Forget line's size is the listen log's, not zero. *(AC-1)*
-- [ ] **0.4 · What must still work.** Each seen green before 0.3 and after: `src/recommend/model.test.ts` (`variety`,
+- [x] **0.4 · What must still work.** Each seen green before 0.3 and after: `src/recommend/model.test.ts` (`variety`,
   `rankStories`); `src/recommend/likeRead.test.ts` (a thin seed reads one buyer list; an artist seed one
   discography call under the cap; a 429 is recorded); `src/collection/read.test.ts` (013's read, no graph write);
   `src/feed/tasks.test.ts` (cards' release and buyer-list calls); `src/worker/player.test.ts` (a play is logged);
   `src/options/Metrics.test.tsx` (a track folds into its album from the release cache). *(AC-2, AC-5)*
-- [ ] **0.5 · No browser walk is offered.** `src/recommend/wiring.test.ts`: every server failure draws its sentence
+- [x] **0.5 · No browser walk is offered.** `src/recommend/wiring.test.ts`: every server failure draws its sentence
   with Try again and no other button; the worker has no `source: "browser"` branch. *(AC-1, States)*
-- [ ] **0.6 · Not connected.** `src/recommend/wiring.test.ts`, `src/feed/storyTracks.test.ts`,
+- [x] **0.6 · Not connected.** `src/recommend/wiring.test.ts`, `src/feed/storyTracks.test.ts`,
   `src/wishlist/cards.test.ts`: with `likeOn` false a card draws no More like this and nothing else moves; a
   disconnect mid-visit keeps the tab and the drawn list with the one line; the tab row is drawn from the last known
   connection. *(AC-4)*
-- [ ] **0.7 · The manifest and the build.** `wxt.config` test or the build's own check: no `worker-src`, the
+- [x] **0.7 · The manifest and the build.** `wxt.config` test or the build's own check: no `worker-src`, the
   offscreen reasons without `WORKERS`; a play starts in the development build afterwards (its offscreen page loads
   from the watcher); `pnpm build` passes `scripts/measure-bundle.mjs`, and the feed script's size goes in this
   file. Status lines on 019 and 020; one entry in `design/decisions.md`. *(BP-5, AC-22, DEV-2)*
+  **Done 2026-12-03:** `pnpm build` passes the manifest and size checks; `feed.js` 289.9 KB minified (323.5 KB on
+  2026-11-27), `fan.js` 217.2 KB, `discover.js` 184.5 KB, `host.js` 186.7 KB, the limit 350 KB. The play in the
+  development build is the live pass's (0.8): no browser was driven from this track. The `design/decisions.md`
+  entry is in the track's Stop 1 report for the lead to add on `main` (shared state).
 - [ ] **0.8 · [H] Live pass**, S5: plays and heard marks from before the update are all there.
 
 ## A · A list a request, and the links (AC-6 to AC-13)

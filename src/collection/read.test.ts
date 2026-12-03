@@ -21,9 +21,9 @@ function collection(n: number, size = 100) {
   return { all, calls, fetchPage };
 }
 const copyOf = (items: CollectionPageItem[], over: Partial<CollectionCopy> = {}): CollectionCopy => ({ v: 1, readAt: NOW - 1_000, openedAt: NOW, complete: true, count: items.length, items, ...over });
-function deps(fetchPage: ReadDeps["fetchPage"], over: Partial<ReadDeps> = {}): ReadDeps & { progress: unknown[]; writes: unknown[] } {
-  const progress: unknown[] = [], writes: unknown[] = [];
-  return { pageFanId: 1000001, viewerId: 1, fetchPage, underLease: (fn) => fn(), isVisible: () => true, background: () => true, now: () => NOW, sleep: async () => undefined, owned: () => new Set(["a2"]), recommendOn: () => false, graphWrite: (m) => { writes.push(m); }, onProgress: (p) => { progress.push(p); }, progress, writes, ...over };
+function deps(fetchPage: ReadDeps["fetchPage"], over: Partial<ReadDeps> = {}): ReadDeps & { progress: unknown[] } {
+  const progress: unknown[] = [];
+  return { pageFanId: 1000001, fetchPage, underLease: (fn) => fn(), isVisible: () => true, background: () => true, now: () => NOW, sleep: async () => undefined, onProgress: (p) => { progress.push(p); }, progress, ...over };
 }
 
 describe("planRead (013 AC-4, AC-5)", () => {
@@ -142,19 +142,12 @@ describe("readCollection (013 H5)", () => {
     expect(await readCopy(1000001, NOW)).toBeNull();
   });
 
-  it("with Recommendations on, the newest hundred go to the graph once as an opened fan with the viewer named; off, nothing", async () => {
-    const c = collection(250);
-    const on = deps(c.fetchPage, { recommendOn: () => true, slug: "fan", owned: () => new Set(["a250", "a2"]) });
-    await readCollection(on, { kind: "full", auto: true }, 250);
-    expect(on.writes).toHaveLength(1);
-    const w = on.writes[0] as { viewerId: number; fans: Array<{ fanId: number; source: string; items: unknown[]; shared: number; total: number; slug: string }>; items: unknown[] };
-    expect(w.viewerId).toBe(1);
-    expect(w.fans[0]).toMatchObject({ fanId: 1000001, source: "opened", shared: 1, total: 250, slug: "fan" });
-    expect(w.fans[0]!.items).toHaveLength(100);
-    expect(w.items).toHaveLength(100);
-    const off = deps(collection(250).fetchPage);
-    await readCollection(off, { kind: "full", auto: true }, 250);
-    expect(off.writes).toHaveLength(0);
+  it("027: 013's read keeps what it read and writes nothing to the graph: its deps have no way to", async () => {
+    const d = deps(collection(250).fetchPage);
+    const out = await readCollection(d, { kind: "full", auto: true }, 250);
+    expect(out.state).toBe("done"); expect(out.items).toHaveLength(250);
+    expect(Object.keys(d)).not.toEqual(expect.arrayContaining(["graphWrite"]));
+    expect(Object.keys(await fakeBrowser.storage.local.get(null)).filter((k) => !k.startsWith("fancoll:"))).toEqual([]);
   });
 
   it("the auto-read counter keeps call-start times only, for the rolling hour", async () => {

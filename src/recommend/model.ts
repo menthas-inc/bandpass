@@ -1,6 +1,6 @@
-// What the browser's own graph still ranks (023: the For you list is the server's; Albums, Labels and Fans are gone):
-// Like this's walk from a seed (019), in the model worker, and the 009 walk for slice 0 (the feed's "Fans like
-// you" order), in the feed tab. Pure, deterministic, no I/O.
+// What is still ranked in the browser (027: Like this's own walk and the graph it read are gone): the page-by-page
+// variety rule the server's Like list is cut by, and the 009 walk for slice 0 (the feed's "Fans like you" order,
+// until 026 removes it), in the feed tab. Pure, deterministic, no I/O.
 export interface FanRecord { fanId: number; slug?: string; /** The fan's first page: item key and purchase month (yyyymm) or null. */ items: Array<{ key: string; month: number | null }>; total?: number }
 /** 012: title and artist only for the person's own items; the album, label and genre when Bandcamp said. */
 export interface ItemRecord { key: string; type: "a" | "t"; id: number; bandId: number; artId: number; title?: string; artist?: string; supporters: number; releasedAt?: number; albumId?: number; labelId?: number; labelName?: string; genreId?: number }
@@ -14,27 +14,12 @@ export interface Snapshot {
   buyerCounts?: Record<string, number>;
   fans: FanRecord[];
   items: Record<string, ItemRecord>;
-  /** 010: the person's own keys → seller band id (the collection summary); label ids and tags for cached releases; the cached discographies; the followed bands the page knows. All optional: a snapshot without them runs the walk alone. */
-  bandIds?: Record<string, number>;
-  labels?: Record<string, number>;
-  tags?: Record<string, string[]>;
-  bands?: Record<string, BandSnapshot>;
-  followedBands?: number[];
-  /** 012: close fans' follow ids, by fan id. */
-  follows?: Record<string, number[]>;
 }
-export interface BandSnapshot { id: number; name: string; kind: "artist" | "label" | "unknown"; releases: Array<{ key: string; releasedAt: number | null }> }
-import { buildGraph, entityOf, RP3_ALPHA, scratchFor, walkFrom } from "./learned";
-import type { LikeSeed } from "../messages";
 
 const BETA = [0, 0.5, 1] as const;
 /** 010: a page of twenty carries at most this many from one band or one label. */
 const TOP_PER = 3;
 const TOP = 20;
-/** The feed pages twenty at a time from these. */
-const RELEASES = 200;
-/** 014: track buyers kept per album. */
-const TRACK_BUYERS = 5;
 
 
 /** Fan → the items we know they bought: their page plus every buyer list they appear in. */
@@ -115,13 +100,6 @@ function seedsFor(s: Snapshot): Seeds {
   return seeds;
 }
 
-/** A label's own discography lists the releases it put out: they carry the label (2026-09-15). */
-function withBandLabels(s0: Snapshot): Snapshot {
-  const labels: Record<string, number> = { ...(s0.labels ?? {}) };
-  for (const b of Object.values(s0.bands ?? {})) if (b.kind === "label") for (const r of b.releases) if (labels[r.key] === undefined) labels[r.key] = b.id;
-  return { ...s0, labels };
-}
-
 /** Exported for its test. Variety, page by page (2026-09-15): each page of twenty carries at most three from one band or one label; what a page
     turns away waits for the next by score, and a page the caps close early fills with diminishing returns. */
 export function variety<T extends { score: number; band: number; label: number }>(scored: T[], n: number): T[] {
@@ -148,59 +126,6 @@ export function variety<T extends { score: number; band: number; label: number }
   }
   return ordered.slice(0, n);
 }
-/** 014 AC-10: per album asked, its tracks with the fans in the graph who bought them on their own (pages and buyer lists, never the person), most first, ties by id. */
-export function trackBuyers(s: Snapshot, albums: string[]): Map<string, Array<[number, number]>> {
-  const want = new Set(albums.filter((k) => k[0] === "a")); const fold = entityOf(s, "albums");
-  const by = new Map<string, Map<number, Set<number>>>();
-  const add = (key: string, fan: number) => {
-    if (key[0] !== "t" || fan === s.fanId) return;
-    const a = fold(key); if (!a || !want.has(a)) return;
-    const tracks = by.get(a) ?? new Map<number, Set<number>>(); by.set(a, tracks);
-    const id = Number(key.slice(1)); const fans = tracks.get(id) ?? new Set<number>(); tracks.set(id, fans); fans.add(fan);
-  };
-  for (const f of s.fans) for (const it of f.items) add(it.key, f.fanId);
-  for (const [key, ids] of Object.entries(s.buyers)) for (const id of ids) add(key, id);
-  const out = new Map<string, Array<[number, number]>>();
-  for (const [a, tracks] of by) out.set(a, [...tracks].map(([id, fans]): [number, number] => [id, fans.size]).sort((x, y) => y[1] - x[1] || x[0] - y[0]).slice(0, TRACK_BUYERS));
-  return out;
-}
-
-// ---- 019: Like this ----
-/** 019 AC-0: the walk's popularity penalty for a one-seed list (0.2 tied or beat 0.25 everywhere, ml/research/like). */
-export const LIKE_BETA = 0.2;
-/** A band or label seed starts from at most this many of its albums, newest first (the 2026-11-10 tech-lead review). */
-const LIKE_SEED_ALBUMS = 20;
-export interface LikeRelease { key: string; score: number; /** Reached fans who bought it. */ fans: number; bandId?: number; trackBuyers?: Array<[number, number]> }
-
-/** 019 AC-9 to AC-11: 014's walk from one seed instead of the person: its buyers, what else they bought, the penalty;
-    the seed (and for a band or label, everything by it or on it), what the person owns and Not for me left out; 014's
-    caps per page. No learning: the graph and one walk. */
-export function similar(s0: Snapshot, seed: LikeSeed, beta = LIKE_BETA): { releases: LikeRelease[]; graph: { fans: number; items: number } } {
-  const s = withBandLabels(s0);
-  const g = buildGraph(s, "albums");
-  const graph = { fans: g.fanIds.length, items: g.ents.length };
-  const fold = entityOf(s, "albums");
-  const at = (k: string) => g.entIndex.get(fold(k) ?? k);
-  const mine = (e: number) => (seed.kind === "band" ? g.band[e] === seed.bandId : seed.kind === "label" ? g.label[e] === seed.bandId : false);
-  let start: number[] = [];
-  if (seed.kind === "release") { const e = seed.key ? at(seed.key) : undefined; if (e !== undefined) start = [e]; }
-  else for (let e = 0; e < g.ents.length; e++) if (mine(e)) start.push(e);
-  start = start.sort((a, b) => (g.released[b] ?? -Infinity) - (g.released[a] ?? -Infinity) || a - b).slice(0, LIKE_SEED_ALBUMS);
-  if (!start.length) return { releases: [], graph };
-  const w = walkFrom(g, start, null, g.self, true, scratchFor(g), RP3_ALPHA);
-  const out = new Set<number>(start);
-  for (const k of s.owned) { const e = at(k); if (e !== undefined) out.add(e); }
-  for (const k of s.negatives.items) { const e = at(k); if (e !== undefined) out.add(e); }
-  const fansOn = new Map<number, number>();
-  for (const f of w.fans) for (const e of g.fanEnts[f]!) fansOn.set(e, (fansOn.get(e) ?? 0) + 1);
-  const scored: Array<{ e: number; score: number; band: number; label: number }> = [];
-  for (const e of w.touched) { const p = w.p3[e]!; if (p > 0 && !out.has(e) && !mine(e)) scored.push({ e, score: p / g.entFans[e]!.length ** beta, band: g.band[e]!, label: g.label[e]! }); }
-  scored.sort((a, b) => b.score - a.score || a.e - b.e);
-  const list = variety(scored, RELEASES);
-  const tb = trackBuyers(s, list.map((x) => g.ents[x.e]!));
-  return { releases: list.map((x) => { const key = g.ents[x.e]!; const t = tb.get(key); return { key, score: x.score, fans: fansOn.get(x.e) ?? 0, ...(x.band ? { bandId: x.band } : {}), ...(t ? { trackBuyers: t } : {}) }; }), graph };
-}
-
 /** Slice 0 (AC-20): the loaded stories in the walk's order at Balanced taste, unknown ones last in their given order. */
 export function rankStories(keys: string[], s: Snapshot): { order: string[]; reasons: Map<string, { neighbours: number; shared: number }> } {
   const g = build(s);

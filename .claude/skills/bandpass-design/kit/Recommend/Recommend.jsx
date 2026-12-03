@@ -1,19 +1,17 @@
 import { BP, HOST, micro, accent, setAccent, fmtPrice } from '../theme.js';
-import { IconPlay, IconPause, IconHeart, IconCart, IconAlbum, IconOwned } from '../Glyphs/Glyphs.jsx';
+import { IconHeart } from '../Glyphs/Glyphs.jsx';
 import { WishlistExtras } from '../WishlistExtras/WishlistExtras.jsx';
 import { SupportersNote, HeardChip, NowPlaying, CoverGlyph } from '../FeedMarks/FeedMarks.jsx';
 import { PricePicker } from '../PricePicker/PricePicker.jsx';
 
 /* 009 Recommendations (2026-09-10 rework): the recommendations feed that replaces Bandcamp's
-   stories while its tab is active, its release and person cards, and the controls in the rail. Everything inline from the tokens, no class names, no
+   stories while its tab is active, its release cards (027: the person card went with the browser's graph), and the controls in the rail. Everything inline from the tokens, no class names, no
    stylesheet, so the host's CSS (and Bandcamp Enhancement Suite's) cannot reach in.
    Ochre carries no text anywhere here (AC-15): it is the block's one top edge, the mark,
    the underline under an action, and the fill behind ink on the filled controls. */
 
 const RULE = () => `1px solid ${accent().ruleOchre}`;
 const RESET = { appearance: 'none', font: 'inherit', color: 'inherit', background: 'transparent', border: 0, margin: 0, padding: 0, textAlign: 'left', boxSizing: 'border-box', cursor: 'pointer' };
-/* The accessible fill: ink on ochreLight clears 4.5:1, ink or white on ochre does not. */
-const FILL = () => ({ background: accent().ochreLight, color: BP.ink });
 const text = (weight, size, color, lh = 1.4) => ({ font: `${weight} ${size}px/${lh} ${BP.ui}`, color });
 const clip = { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 };
 /* Counts in prose take the locale's separator, in Inter: mono is for durations only. */
@@ -70,7 +68,7 @@ function Disclosure({ summary, children }) {
    host's grey. Every measurement is HOST's; the 1 px edge around the card, the 3 px left edge and the tail's
    colour are the accent's, and they are the only tell that this card is Bandpass's. */
 /* The sidebar as the host's: the actor's 42 px photo (the band's, once the release is known; a blank box before, and
-   for a person, whose photo the graph never keeps; never the mark, since the work is theirs), and under it the host's
+   never the mark, since the work is theirs), and under it the host's
    follow link (`.story-sidebar .follow-fan`: 11 px, #ccc, underlined #999 on hover), a button with its pressed state. */
 function FollowLink({ on, busy = false, onToggle }) {
   const [hov, setHov] = React.useState(false);
@@ -260,93 +258,6 @@ export function RecCard({ title, artist, artUrl, itemUrl, artistUrl, avatarUrl, 
   );
 }
 
-/* One of a person's purchases as a row (2026-09-15 evening): the number, the title, the album glyph after it so the titles
-   align, the artist, then the row's own heart, the owned mark's slot and the cart in the wishlist card's compact rhythm. The row plays; the two icons
-   are siblings, never nested. */
-const ROW_H = 28;
-function PurchaseRow({ it, i, onPlay, onWishlist, onCart }) {
-  const [h, setH] = React.useState(false);
-  const [hw, setHw] = React.useState(false);
-  const [hc, setHc] = React.useState(false);
-  const wishOn = Boolean(it.wishlisted);
-  const cart = it.cartState ?? 'idle';
-  // The list shows ten rows: the playing one scrolls into view within it, so play past the tenth is never out of sight (the person, 2026-10-07).
-  const rowRef = React.useRef(null);
-  React.useEffect(() => { if (it.playing) rowRef.current?.scrollIntoView?.({ block: 'nearest' }); }, [it.playing]);
-  /* The icon slots take the row's full 44 px width, the smallest targets in the product (UX review 2026-09-15); the glyphs in the
-     card's own text ink, the hover in the accent's passband as everywhere Bandpass draws a control. */
-  const icon = (hov, on) => ({ ...RESET, width: 44, minHeight: ROW_H, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: on ? BP.ink : HOST.cardText, background: hov ? accent().passbandSoft : 'transparent' });
-  const name = `Play ${it.title}${it.artist ? ` by ${it.artist}` : ''}${it.album ? ', album' : ''}`;
-  return (
-    <div onMouseEnter={() => setH(true)} onMouseLeave={() => setH(false)} style={{ display: 'flex', alignItems: 'center', background: it.playing ? accent().passband : (h ? HOST.tagrow : 'transparent') }}>
-      <button type="button" ref={rowRef} onClick={onPlay} aria-label={name} aria-current={it.playing ? 'true' : undefined}
-        style={{ ...RESET, flexGrow: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 6, minHeight: ROW_H, padding: '2px 0', color: it.playing ? HOST.title : HOST.cardText, fontWeight: it.playing ? 700 : 400 }}>
-        <span style={{ width: 18, flexShrink: 0, color: HOST.tagLabel, fontVariantNumeric: 'tabular-nums' }}>{i + 1}.</span>
-        <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {it.title}
-          {it.album ? <span style={{ display: 'inline-flex', verticalAlign: -1, marginLeft: 5, color: HOST.tagLabel }}><IconAlbum size={12} /></span> : null}
-          {it.artist ? <span style={{ color: HOST.cardText }}> by {it.artist}</span> : null}
-        </span>
-      </button>
-      <button type="button" onClick={() => { if (!it.wishlistBusy) onWishlist?.(!wishOn); }} aria-label={wishOn ? `${it.title} is in your wishlist` : `Add ${it.title} to your wishlist`} aria-pressed={String(wishOn)} aria-busy={it.wishlistBusy ? 'true' : undefined}
-        onMouseEnter={() => setHw(true)} onMouseLeave={() => setHw(false)} style={{ ...icon(hw, wishOn), opacity: it.wishlistBusy ? 0.5 : 1 }}>
-        <IconHeart size={14} filled={wishOn} />
-      </button>
-      {/* The owned mark in a slot of its own, right of the heart (the person, 2026-09-15 night); the slot stays so the carts align. */}
-      <span style={{ width: 20, minHeight: ROW_H, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: BP.ink }}>{it.owned ? <IconOwned size={12} /> : null}</span>
-      {/* The cart stays on an owned or unpurchasable item so the rows look alike, disabled (the person, 2026-09-15 night). */}
-      <button type="button" onClick={() => { if (cart === 'idle') onCart?.(); }} aria-label={cart === 'incart' ? `${it.title} is in your cart` : cart === 'unavailable' ? `${it.title} can't be added to cart` : `Add ${it.title} to cart`} aria-pressed={cart === 'incart' ? 'true' : undefined} aria-busy={cart === 'pending' ? 'true' : undefined} aria-disabled={cart === 'unavailable' ? 'true' : undefined}
-        onMouseEnter={() => setHc(true)} onMouseLeave={() => setHc(false)} style={{ ...icon(hc && cart !== 'unavailable', cart === 'incart'), opacity: cart === 'pending' ? 0.5 : cart === 'unavailable' ? 0.35 : 1, cursor: cart === 'unavailable' ? 'default' : 'pointer' }}>
-        <IconCart size={14} filled={cart === 'incart'} />
-      </button>
-    </div>
-  );
-}
-
-/* A recommended person in the same frame: the story line "<slug> buys what you buy." with the slug as a link,
-   the body's lines (what they own of yours, what you don't), Play (their known purchases as a run) beside them,
-   their purchases as rows, Follow and Not for me in the actions row, and the footer. The id is never in the copy or an attribute (AC-18). */
-export function FanCard({ url, label, avatarUrl, sharedLine, unownedLine, count, playing = false, following = false, followBusy = false, followError, footer, items = [], canMore = false, moreBusy = false, pricing, onPlay, onPlayItem, onWishlistItem, onCartItem, onMore, onFollow, onNotForMe }) {
-  const [hov, setHov] = React.useState(false);
-  const name = url ? <a href={url} target="_blank" rel="noopener noreferrer" style={{ fontWeight: 700, color: HOST.title, textDecoration: 'none' }}>{label}</a> : <span style={{ fontWeight: 700, color: HOST.title }}>{label}</span>;
-  return (
-    <Story title={<React.Fragment>{name} buys what you buy.</React.Fragment>} stamp="fan to follow" footer={footer ?? 'recommended'} avatarUrl={avatarUrl} avatarHref={url}>
-      <div style={{ display: 'flex', gap: HOST.cardPad, alignItems: 'flex-start' }}>
-        <button type="button" onClick={() => { if (count) onPlay?.(); }} aria-label={playing ? 'Pause' : 'Play'} aria-pressed={String(!!playing)} aria-disabled={count ? undefined : 'true'}
-          onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
-          style={{ ...RESET, width: HOST.play, minHeight: HOST.play, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', ...FILL(), opacity: count ? 1 : 0.5, boxShadow: hov && count ? `inset 0 0 0 2px ${BP.ink}` : 'none' }}>
-          {playing ? <IconPause size={18} /> : <IconPlay size={18} />}
-        </button>
-        <div style={{ minWidth: 0, flexGrow: 1, font: HOST.meta, color: HOST.cardText, display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <div>{sharedLine}</div>
-          {unownedLine ? <div>{unownedLine}</div> : null}
-          {!count && !items.length ? <div>Nothing to play yet</div> : null}
-          {followError ? <div style={{ ...text(400, 12, BP.ink, 1.4) }}>{followError}</div> : null}
-        </div>
-      </div>
-      {/* Their recent purchases as rows (2026-09-15): ten rows tall, the rest by scroll; a press plays the run from that item;
-          the last row asks for twenty more. The price picker, when the person asks for a price, sits under the row it is for. */}
-      {items.length ? (
-        <div role="group" aria-label="Their purchases" style={{ marginTop: HOST.titleGap, maxHeight: ROW_H * 10, overflowY: 'auto', font: HOST.meta, color: HOST.cardText }}>
-          {items.map((it, i) => (
-            <React.Fragment key={it.id}>
-              <PurchaseRow it={it} i={i} onPlay={() => onPlayItem?.(i)} onWishlist={(on) => onWishlistItem?.(i, on)} onCart={() => onCartItem?.(i)} />
-              {pricing && pricing.index === i ? <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '4px 0' }}><PricePicker amount={pricing.amount} min={pricing.min} currency={pricing.currency} label={it.title} onChange={pricing.onChange} onCancel={pricing.onCancel} onConfirm={pricing.onConfirm} /></div> : null}
-            </React.Fragment>
-          ))}
-          {canMore ? <HostAction ours onClick={onMore} busy={moreBusy} blocked={moreBusy}>{moreBusy ? 'Loading…' : 'Load 20 more'}</HostAction> : null}
-        </div>
-      ) : null}
-      <div style={{ margin: `0 ${-HOST.cardPad}px ${-HOST.bodyPadY}px` }}>
-        <Actions>
-          <HostAction onClick={() => onFollow?.(!following)} pressed={following} busy={followBusy} blocked={followBusy}>{followBusy ? 'Following…' : following ? 'Following' : 'Follow'}</HostAction>
-          <HostAction onClick={onNotForMe} ours>Not for me</HostAction>
-        </Actions>
-      </div>
-    </Story>
-  );
-}
-
 /* The recommendations feed in place of Bandcamp's story list: the cards one under another in the
    host's own rhythm, nothing above them (what the list was built from lives in the rail), the undo
    line when a card was just removed, twenty at a time; the sentinel at the end asks for the next
@@ -362,7 +273,7 @@ export function RecommendFeed({ cards = [], more = false, loading = false, empty
           <span>{empty.text}</span>
           {empty.action ? <Action onClick={empty.action.onPress}>{empty.action.label}</Action> : null}
         </div>
-      ) : cards.map((c) => (c.kind === 'fan' ? <FanCard key={`f${c.id}`} {...c} /> : <RecCard key={c.id} {...c} />))}
+      ) : cards.map((c) => <RecCard key={c.id} {...c} />)}
       <div ref={sentinel} data-bandpass-slot="more" style={{ minHeight: 24, display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: BP.ui }}>
         <span style={text(400, 12, BP.muted, 1.3)}>{loading ? 'Loading more' : more ? '' : cards.length ? "That's all Bandpass can rank for now" : ''}</span>
       </div>
@@ -397,7 +308,7 @@ export function RecsControls({ state = 'idle', hiddenCount = 0, built, failedRea
    the draft; Enter on an empty field does nothing. A failure (`tone: 'error'`) is drawn in ink, progress in the muted grey.
    Find similar is the rail's footer. */
 export function LikeControls({ draft = '', onDraft, onSubmit, status, tone, action, onActed, note, hiddenCount = 0, onClearHidden }) {
-  // 020: the button leaves with its sentence, so a press that was taken tells the rail, which moves focus to its footer action;
+  // 020, 027: the button (Try again) leaves with its sentence, so a press that was taken tells the rail, which moves focus to its footer action;
   // a press that was refused (`false`) leaves the button, and focus, where they are.
   const press = () => { if (action.onPress?.() !== false) onActed?.(); };
   const stop = (e) => e.nativeEvent?.stopPropagation?.();

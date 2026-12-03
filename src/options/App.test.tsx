@@ -55,25 +55,15 @@ describe("options: the keyboard shortcuts (2026-09-09)", () => {
   });
 });
 
-describe("options: Exploration (009 AC-3a)", () => {
+describe("options: 027, the collection pass is gone", () => {
   beforeEach(() => fakeBrowser.reset());
   afterEach(cleanup);
-  it("renders the three levels at Normal with a cost line each, writes the level on press, and reads a stored level back", async () => {
+  it("offers no Exploration level, whatever an older build stored", async () => {
+    await fakeBrowser.storage.local.set({ settings: { enabled: true, background: true, recommend: true, recommendExplore: "wide", buyAtMinimum: true } });
     render(<App />);
-    expect(await screen.findByText("Recommendations")).toBeTruthy();
-    const normal = screen.getByRole("radio", { name: /^Normal/ });
-    expect((normal as HTMLInputElement).checked).toBe(true);
-    expect(screen.getByText(/^5,000 fans/)).toBeTruthy();
-    expect(screen.getByText(/^1,000 fans/)).toBeTruthy();
-    expect(screen.getByText(/^15,000 fans/)).toBeTruthy();
-    // 012: the hop keeps follow lists only, and Normal and Wide give a fifth of the cap to exploration fans.
-    expect(screen.getByText("5,000 fans, 15 buyers per item, the follow lists of fans sharing 3 or more, a fifth of them read for breadth")).toBeTruthy();
-    expect(screen.getByText("1,000 fans, 5 buyers per item, no follow lists")).toBeTruthy();
-    fireEvent.click(screen.getByRole("radio", { name: /^Wide/ }));
-    await waitFor(async () => expect((await getSettings()).recommendExplore).toBe("wide"));
-    cleanup();
-    render(<App />);
-    await waitFor(() => expect((screen.getByRole("radio", { name: /^Wide/ }) as HTMLInputElement).checked).toBe(true));
-    expect(parseInt((screen.getByRole("radio", { name: /^Wide/ }).closest("label") as HTMLElement).style.minHeight)).toBeGreaterThanOrEqual(44);
+    await screen.findByRole("button", { name: "Reset to defaults" });
+    expect(screen.queryByRole("radiogroup")).toBeNull(); expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.queryByText(/Exploration|collection pass/)).toBeNull();
+    expect(await getSettings()).toEqual({ enabled: true, background: true, recommend: true, buyAtMinimum: true });
   });
 });

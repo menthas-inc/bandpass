@@ -35,14 +35,11 @@ describe("startBandpass", () => {
   });
   afterEach(() => { controller?.stop(); document.body.innerHTML = ""; });
 
-  it("starts the collection pass driver with the logged-in fan id on an apex page, and stops it with the script (009)", async () => {
-    const stop = vi.fn();
-    const startCollecting = vi.fn<(o: { fanId: number; holder: string }) => { stop(): void; running(): boolean }>(() => ({ stop, running: () => false }));
-    controller = await startBandpass(document, FEED, getURL, { startCollecting, pages: ALL_PAGES });
-    expect(startCollecting).toHaveBeenCalledTimes(1);
-    expect(startCollecting.mock.calls[0]![0]).toMatchObject({ fanId: expect.any(Number) });
+  it("027: starts no collection pass: a feed page mounts and nothing of a pass is written", async () => {
+    controller = await startBandpass(document, FEED, getURL, { pages: ALL_PAGES });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(Object.keys(await fakeBrowser.storage.local.get(null)).filter((k) => k === "pass" || k.startsWith("recommend:pass") || k === "recommend:driver")).toEqual([]);
     controller.stop();
-    expect(stop).toHaveBeenCalled();
   });
   it("mounts on the feed when enabled, with the live count", async () => {
     controller = await startBandpass(document, FEED, getURL, { pages: ALL_PAGES });
@@ -291,13 +288,11 @@ describe("a band's own page (011 A9)", () => {
   });
   afterEach(() => { c?.stop(); c = undefined; document.documentElement.innerHTML = "<head></head><body></body>"; });
 
-  it("treats a subdomain's grid, follows the switch, starts no collection pass, and answers 'bandcamp'", async () => {
+  it("treats a subdomain's grid, follows the switch, and answers 'bandcamp'", async () => {
     document.documentElement.innerHTML = strip(band);
-    const startCollecting = vi.fn(() => ({ stop: () => undefined, running: () => false }));
-    c = await startBandpass(document, new URL("https://robsoulrecordings.bandcamp.com/music"), getURL, { pages: [bandPage], startCollecting });
+    c = await startBandpass(document, new URL("https://robsoulrecordings.bandcamp.com/music"), getURL, { pages: [bandPage] });
     await new Promise((r) => setTimeout(r, 0));
     expect(document.querySelectorAll(ART_HOST_SELECTOR).length).toBe(4); // three grid cards and the featured release
-    expect(startCollecting).not.toHaveBeenCalled();
     expect(c.state()).toEqual({ kind: "bandcamp" });
     await setEnabled(false);
     expect(document.querySelectorAll("[data-bandpass]").length).toBe(0);

@@ -22,6 +22,8 @@ export function storyTracksShadow(host: HTMLElement): ShadowRoot | undefined { r
 
 export interface StoryTracksDeps {
   getRelease(key: string): Promise<Release | null>;
+  /** 027 AC-4: Like this exists for this fan now; false, no story draws More like this. A change arrives through `onDataChange`. */
+  likeOn(): boolean;
   info: FeedInfo;
   /** Fires when a release lands; returns the unsubscribe. */
   onDataChange(cb: () => void): () => void;
@@ -59,7 +61,7 @@ export function startStoryTracks(doc: Document, deps: StoryTracksDeps): () => vo
       // The whole list, no inner scroll: stories stack, and a list that scrolls takes the wheel from the page (019 live pass).
       trackCount: r.trackCount, albumTitle: r.title, cartState: NO_CART, playingTrackId, listHeight: "none" as const,
       onPlayTrack: (t: { id?: number | string }) => { try { deps.onPlay(card, Number(t.id)); } catch { /* ours */ } },
-      likeHref: likeHref(doc, { key: card.key, bandId: card.bandId, title: card.title || r.title, artist: card.artist || r.artist }) ?? undefined,
+      likeHref: !deps.likeOn() ? undefined : likeHref(doc, { key: card.key, bandId: card.bandId, title: card.title || r.title, artist: card.artist || r.artist }) ?? undefined,
     };
     try { flushSync(() => m!.root.render(createElement(WishlistExtras, props))); } catch { /* never the page's problem */ }
   };

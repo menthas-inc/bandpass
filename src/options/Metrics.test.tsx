@@ -6,6 +6,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/preact";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { MetricsSection, originLabel, readReport } from "./Metrics";
 import { GraphStore } from "../recommend/graphStore";
+import { putRelease } from "../feed/releaseCache";
 
 const D = 86_400_000;
 describe("options: per-algorithm metrics (012)", () => {
@@ -20,10 +21,10 @@ describe("options: per-algorithm metrics (012)", () => {
     expect(originLabel("newtome@014")).toBe("New to me 014");
     expect(originLabel("local@1")).toBe("For you 1");   // 023: the server's list, under the name the rail and the phone give it
   });
-  it("reads the listen log, the action log and the person's purchases, folding a track into its album", async () => {
+  it("reads the listen log, the action log and the person's purchases, folding a track into its album from the release cache (027: the graph's items are gone)", async () => {
     const now = 40 * D;
     const s = await GraphStore.open();
-    await s.putItems([{ key: "t11", type: "t", id: 11, bandId: 1, artId: 1, title: "x", artist: "y", supporters: 0, seenAt: 1, albumId: 1 }]);
+    await putRelease({ key: "t11", type: "t", id: 11, albumId: 1, bandId: 1, title: "x", artist: "y", trackCount: 1, tracks: [{ id: 11, title: "x", duration: 100, num: 1 }], artId: 1, label: "", releaseDate: 0 }, now);
     await s.putListen({ key: "a1", at: 20 * D, seconds: 200, outcome: "ended", origin: "albums@012.1" }, { cap: 100, maxAgeMs: 1e12 });
     s.close();
     await fakeBrowser.storage.local.set({ "collection:9": { writtenAt: now, owned: ["t11"], wishlisted: [], following: [], purchasedAt: { t11: 22 * D } }, "metrics:9": { v: 1, actions: [["a1", "cart", 21 * D]] }, "metrics:imp:9": [["a1", 0, 20 * D, "albums@012.1", 1], ["a2", 1, 20 * D, "albums@012.1", 1]] });

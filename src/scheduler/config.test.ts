@@ -30,18 +30,10 @@ describe("scheduler defaults (docs/tech/decisions.md, tightened for 003)", () =>
 });
 
 describe("009 recommendations defaults", () => {
-  it("pins the pass's pace, reserve, freshness and the Exploration table (AC-2, AC-3a, AC-4)", () => {
-    expect(SCHEDULER.recommendIntervalMs).toBe(5_000);
-    expect(SCHEDULER.passReserve).toBe(200);
-    expect(SCHEDULER.fanFreshMs).toBe(30 * 24 * 3_600_000);
-    expect(SCHEDULER.fanNoDataMs).toBe(90 * 24 * 3_600_000);
+  it("pins the listen log's bounds and the band store's (027: the collection pass's own numbers are gone with it)", () => {
     expect(SCHEDULER.listenCap).toBe(5_000);
     expect(SCHEDULER.listenMaxAgeMs).toBe(180 * 24 * 3_600_000);
-    expect(SCHEDULER.recommendEarlyFans).toBe(100);
-    // 012: a hundred items per page, the person's own collection weekly, the budget for five times the items.
-    expect(SCHEDULER.graphBudgetBytes).toBe(100 * 1024 * 1024);
-    expect(SCHEDULER.fanPageCount).toBe(100);
-    expect(SCHEDULER.ownFreshMs).toBe(7 * 24 * 3_600_000);
+    for (const gone of ["recommendIntervalMs", "passReserve", "fanFreshMs", "fanNoDataMs", "recommendEarlyFans", "graphBudgetBytes", "fanPageCount", "ownFreshMs", "bandInterleave", "recommendExplore"]) expect(SCHEDULER).not.toHaveProperty(gone);
     // 010: the band phase and the band store (2026-09-14).
     expect(SCHEDULER.bandDailyCap).toBe(300);
     expect(SCHEDULER.bandKeep).toBe(20);
@@ -50,11 +42,5 @@ describe("009 recommendations defaults", () => {
     expect(SCHEDULER.bandFreshActiveMs).toBe(24 * 3_600_000);
     expect(SCHEDULER.bandFreshQuietMs).toBe(7 * 24 * 3_600_000);
     expect(SCHEDULER.bandActiveWindowMs).toBe(90 * 24 * 3_600_000);
-    expect(SCHEDULER.bandInterleave).toBe(4);
-    expect(SCHEDULER.recommendExplore).toEqual({
-      light: { fanCap: 1_000, perItem: 5, followed: 0, close: Infinity, explore: 0 },
-      normal: { fanCap: 5_000, perItem: 15, followed: 100, close: 3, explore: 0.2 },
-      wide: { fanCap: 15_000, perItem: 30, followed: 100, close: 2, explore: 0.2 },
-    });
   });
 });

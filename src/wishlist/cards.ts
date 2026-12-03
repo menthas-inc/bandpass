@@ -80,6 +80,8 @@ export interface CardsDeps {
   /** Where the extras host goes; default before the tagline's top-level holder in the details block (007 B1). */
   mountPoint?(card: GridCard): { parent: HTMLElement; before: Element | null } | null;
   getURL?(p: string): string;
+  /** 027 AC-4: Like this exists for this fan now (Recommendations on and connected to the Bandpass server); absent or false, no card draws More like this. */
+  likeOn?(): boolean;
   coarse?: boolean;
   /** 011: the card is narrower than the grids' (the band page's 168 px cards): the extras draw their narrow variant. */
   narrow?(card: GridCard): boolean;
@@ -188,7 +190,7 @@ export function startCards(deps: CardsDeps): CardsHandle {
       askPrice: deps.askPrice?.() ?? false, setPrice: v.setPrice ?? false,
       onBuyTrack: (t: { id?: number | string }, amount?: number) => guarded.onBuyTrack(entry.card, Number(t.id), amount),
       onAddToCart: (amount?: number) => guarded.onAddToCart(entry.card, amount),
-      likeHref: likeHref(deps.doc, { key: entry.card.key, bandId: entry.card.bandId, title: entry.card.title || v.albumTitle || "", artist: entry.card.artist || v.artist || "" }) ?? undefined,
+      likeHref: !deps.likeOn?.() ? undefined : likeHref(deps.doc, { key: entry.card.key, bandId: entry.card.bandId, title: entry.card.title || v.albumTitle || "", artist: entry.card.artist || v.artist || "" }) ?? undefined,
     };
     try { flushSync(() => entry.extrasRoot.render(createElement(WishlistExtras, props))); } catch { /* the page keeps working */ }
   };

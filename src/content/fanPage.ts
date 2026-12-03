@@ -2,7 +2,6 @@
 import { isFanPageUrl, readFanPageData } from "../host/fanpage";
 import { startFanPage, type FanPageHandles } from "../wishlist/wiring";
 import { startCollection, type CollectionHandle } from "../collection/wiring";
-import { getSettings, onSettingsChanged } from "../storage/settings";
 import { loadScenes } from "../research/scenes";
 import { followSettings, type PageModule } from "./pages";
 
@@ -15,14 +14,11 @@ export const fanPage: PageModule = {
     let fan: FanPageHandles | null = null;
     let coll: CollectionHandle | null = null;
     let background = true;
-    let recommend = false;
-    void getSettings().then((s) => { recommend = s.recommend; }).catch(() => undefined);
-    ctx.cleanups.push(onSettingsChanged((s) => { recommend = s.recommend; }));
     const mount = (s: { background: boolean }) => {
       background = s.background;
       if (!fan) {
         fan = startFanPage(doc, { enabled: true, background: s.background }, fanData, ctx.getURL, { alive: ctx.alive, onDead: () => { ctx.debug("extension context gone; tearing down"); ctx.teardown(); } });
-        coll = startCollection({ doc, data: fanData, fan, background: () => background, recommendOn: () => recommend, ...(import.meta.env.DEV ? { scenes: () => loadScenes() } : {}) });
+        coll = startCollection({ doc, data: fanData, fan, background: () => background, ...(import.meta.env.DEV ? { scenes: () => loadScenes() } : {}) });
       } else fan.setBackground(s.background);
     };
     const unmount = () => { coll?.stop(); coll = null; fan?.stop(); fan = null; };

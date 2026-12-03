@@ -30,7 +30,7 @@ async function ensureOffscreen(): Promise<void> {
     // A createDocument that never settles would otherwise hold every later call on this one promise for the
     // worker's whole life (usability run 1, 2026-09-09: twenty minutes with nothing answering). Ten seconds, then
     // the document is closed if it exists and the next call starts afresh.
-    const create = offscreen.createDocument({ url: OFFSCREEN_URL, reasons: [...OFFSCREEN_REASONS], justification: "Plays Bandcamp streams across page navigations and runs the recommendations model in a worker" })
+    const create = offscreen.createDocument({ url: OFFSCREEN_URL, reasons: [...OFFSCREEN_REASONS], justification: "Plays Bandcamp streams across page navigations" })
       .catch((e: unknown) => { if (!/already exists|single offscreen/i.test(String(e))) throw e; });
     let timer: ReturnType<typeof setTimeout> | null = null;
     const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("offscreen document did not start in time")), 10_000); });
@@ -56,7 +56,7 @@ export default defineBackground(() => {
     });
   }
   const worker = new PlayerWorker({ ownId: browser.runtime.id, ensureOffscreen, closeOffscreen });
-  // 009: the graph store opens once per worker life; the hub routes through the player's ports.
+  // The listen log's database (it was the graph's, 009) opens once per worker life; the hub routes through the player's ports.
   let graph: Promise<GraphStore> | null = null;
   const store = () => (graph ??= GraphStore.open().catch((e) => { graph = null; throw e; }));
   // 006: the Bandpass server, in a development build that was given one (WXT_BANDPASS_SERVER); otherwise none of it exists.
@@ -66,7 +66,7 @@ export default defineBackground(() => {
   const sync = server ? new Sync({ server, listens: async (since) => (await store()).listens(since) }) : null;
   // 020: Like this asks the server for the connected fan; a refused token is the sync's own to mark.
   // 023: For you is the server's list in every build; with no server (`lists` null, as in the store build) it asks nobody and says so.
-  const hub = new RecommendHub({ fetchLocal: recsSource(lists), ...(lists && sync ? { likeServer: likeSource(lists, () => sync.refused()) } : {}), store, toOffscreen: (m) => worker.sendOffscreen(m), broadcastFeeds: (m) => worker.sendFeeds(m), broadcastPopups: (m) => worker.sendPopups(m), now: Date.now });
+  const hub = new RecommendHub({ fetchLocal: recsSource(lists), ...(lists && sync ? { likeServer: likeSource(lists, () => sync.refused()) } : {}), store, broadcastFeeds: (m) => worker.sendFeeds(m), broadcastPopups: (m) => worker.sendPopups(m), now: Date.now });
   worker.attachRecommend(hub);
   void hub.start().catch(() => undefined);
   // 016: the person's scene scores for the fan page's Your scenes order, development build only.

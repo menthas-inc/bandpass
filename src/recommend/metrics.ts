@@ -7,8 +7,6 @@ import { ImpressionSchema, SlotSchema, StoryKey } from "../messages";
 
 /** The browser's own rankers' version: stamps a Like list walked here, and the Build log. */
 export const MODEL_VERSION = "014";
-/** The person cards' plays (010's closeness); no list carries them since 023. */
-export const FANS_ORIGIN = "fans@015";
 /** Bandcamp's own feed, played through Bandpass: the baseline. */
 export const FEED_ORIGIN = "feed";
 /** 023: For you, the server's nightly list, on the web and the phone alike (015 named it for the laptop it came from). The server's model versions itself. */

@@ -27,7 +27,7 @@ describe("the feed's story cards list their album's tracks (the person, 2026-11-
     releases.clear(); playing = null;
     const track = cards.find((c) => c.type === "t")!;
     const info = createFeedInfo({ fanId: 1, oldestStoryDate: 0, newestStoryDate: 0, followingBands: {}, supporters: {}, tracks: [{ trackId: track.tralbumId, title: "", duration: 0, albumId: 777, bandId: 1 }] } as never);
-    deps = { getRelease: async (k) => releases.get(k) ?? null, info, onDataChange: (cb) => { changed = cb; return () => { changed = null; }; }, playing: () => playing, onPlayingChange: () => () => undefined, onPlay: vi.fn<(card: StoryCard, trackId: number) => void>() };
+    deps = { likeOn: () => true, getRelease: async (k) => releases.get(k) ?? null, info, onDataChange: (cb) => { changed = cb; return () => { changed = null; }; }, playing: () => playing, onPlayingChange: () => () => undefined, onPlay: vi.fn<(card: StoryCard, trackId: number) => void>() };
   });
   afterEach(() => { document.body.innerHTML = ""; });
   const show = (c: StoryCard) => io!([{ target: c.li, isIntersecting: true }]);
@@ -61,6 +61,21 @@ describe("the feed's story cards list their album's tracks (the person, 2026-11-
     show(track); await tick();
     const link = storyTracksShadow(track.li.querySelector<HTMLElement>(STORY_TRACKS_SELECTOR)!)!.querySelector<HTMLAnchorElement>("a[aria-label^='More like']")!;
     expect(decodeURIComponent(link.getAttribute("href")!.split("#bandpass-like=")[1]!)).toContain(`k=${track.key}&b=${track.bandId}`);
+    stop();
+  });
+  it("027 AC-4: with Like this off a story's list draws no More like this and the same rows; it comes back when the connection lands", async () => {
+    document.body.insertAdjacentHTML("afterbegin", `<menu-bar page-context="${JSON.stringify({ identity: { fanUsername: "fan" } }).replace(/"/g, "&quot;")}"></menu-bar>`);
+    const track = cards.find((c) => c.type === "t")!;
+    releases.set("a777", rel("a777", ["Intro", "Song"]));
+    let on = false;
+    const stop = startStoryTracks(document, { ...deps, likeOn: () => on });
+    show(track); await tick();
+    const shadow = () => storyTracksShadow(track.li.querySelector<HTMLElement>(STORY_TRACKS_SELECTOR)!)!;
+    expect(shadow().querySelector("a[aria-label^='More like']")).toBeNull();
+    expect(rows(track).length).toBe(2);
+    on = true; changed!(); await tick();
+    expect(shadow().querySelector("a[aria-label^='More like']")).not.toBeNull();
+    expect(rows(track).length).toBe(2);
     stop();
   });
   it("draws nothing for a card whose release is not in yet, and fills in when it lands", async () => {

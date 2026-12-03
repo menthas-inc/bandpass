@@ -17,20 +17,16 @@ describe("options: research (012)", () => {
     expect(screen.queryByRole("switch")).toBeNull();
     expect(screen.queryByText(/research fetcher/i)).toBeNull();
   });
-  it("the export holds every stored key and the graph's stores", async () => {
+  it("the export holds every stored key and the listen log (027: the graph's other stores are empty and left out)", async () => {
     await fakeBrowser.storage.local.set({ "collection:9": { owned: ["a1"] }, "metrics:9": { v: 1, actions: [] } });
     const s = await GraphStore.open();
-    await s.putFan({ fanId: 5, fetchedAt: 1, items: [{ key: "a1", month: 202609 }], shared: 1, source: "buyers" });
     await s.putListen({ key: "a1", at: 2, seconds: 30, outcome: "ended" }, { cap: 10, maxAgeMs: 1e12 });
-    await s.putFollows({ fanId: 5, ids: [6], fetchedAt: 1 });
     s.close();
     const x = await buildExport(123);
     expect(x.exportedAt).toBe(123);
     expect(x.storage["collection:9"]).toEqual({ owned: ["a1"] });
-    expect(x.graph.fans.map((f) => f.fanId)).toEqual([5]);
     expect(x.graph.listen.map((l) => l.key)).toEqual(["a1"]);
-    expect(x.graph.follows).toEqual([{ fanId: 5, ids: [6], fetchedAt: 1 }]);
-    expect(Object.keys(x.graph).sort()).toEqual(["fans", "fetches", "follows", "items", "listen"]);
+    expect(Object.keys(x.graph)).toEqual(["listen"]);
   });
   it("006: the export never holds the sync's token or cursor", async () => {
     await fakeBrowser.storage.local.set({ "sync:token": "bp_secret", "sync:state": { fanId: 9, heardSeq: 1, pushedAt: 1, syncedAt: 1 }, "heard:9": { writtenAt: 1, keys: { a1: 5 } } });

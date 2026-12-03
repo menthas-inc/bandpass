@@ -5,14 +5,16 @@ import { getSettings, onSettingsChanged, setBackground, setEnabled, setRecommend
 describe("settings storage", () => {
   beforeEach(() => fakeBrowser.reset());
 
-  it("defaults to enabled with background on, and recommendations off at Normal exploration (009 AC-1, AC-3a)", async () => {
-    expect(await getSettings()).toEqual({ enabled: true, background: true, recommend: false, recommendExplore: "normal", buyAtMinimum: true });
+  it("defaults to enabled with background on, and recommendations off (009 AC-1)", async () => {
+    expect(await getSettings()).toEqual({ enabled: true, background: true, recommend: false, buyAtMinimum: true });
   });
-  it("round-trips the recommendation settings, reads a malformed exploration level as normal, and reads the two earlier switches as one (009 AC-3a)", async () => {
-    await setRecommend({ on: true, explore: "wide" });
-    expect(await getSettings()).toMatchObject({ recommend: true, recommendExplore: "wide" });
-    await fakeBrowser.storage.local.set({ settings: { enabled: true, background: true, recommend: 1, recommendExplore: "huge" } });
-    expect(await getSettings()).toMatchObject({ recommend: false, recommendExplore: "normal" });
+  it("round-trips the Recommendations switch, drops a stored Exploration level (027: the pass it set is gone), and reads the two earlier switches as one", async () => {
+    await fakeBrowser.storage.local.set({ settings: { enabled: true, background: true, recommend: false, recommendExplore: "wide", buyAtMinimum: true } });
+    await setRecommend({ on: true });
+    expect(await getSettings()).toEqual({ enabled: true, background: true, recommend: true, buyAtMinimum: true });
+    expect((await fakeBrowser.storage.local.get("settings")).settings).toEqual({ enabled: true, background: true, recommend: true, buyAtMinimum: true });
+    await fakeBrowser.storage.local.set({ settings: { enabled: true, background: true, recommend: 1 } });
+    expect(await getSettings()).toMatchObject({ recommend: false });
     await fakeBrowser.storage.local.set({ settings: { enabled: true, background: true, recommendCollect: false, recommendShow: true } });
     expect(await getSettings()).toMatchObject({ recommend: true });
   });

@@ -7,7 +7,6 @@
 import { SCHEDULER } from "../scheduler/config";
 import type { CollectionPage, CollectionPageItem } from "../host/fan";
 import type { Result } from "../host/http";
-import type { GraphWrite } from "../recommend/pass";
 import { mergeNewer, writeCopy, type CollectionCopy, type CollectionItem } from "./store";
 
 export type ReadPlan =
@@ -39,9 +38,6 @@ export interface ReadOutcome { state: ReadState; items: CollectionPageItem[]; co
 export interface ReadProgress { read: number; of: number | undefined }
 export interface ReadDeps {
   pageFanId: number;
-  viewerId: number;
-  /** The page fan's slug from the page's own path, for the recommendations' row; optional. */
-  slug?: string;
   fetchPage(cursor: string | null): Promise<Result<CollectionPage>>;
   /** One request under the shared lease, paced and counted (`withLease`). */
   underLease<T>(fn: () => Promise<Result<T>>): Promise<Result<T>>;
@@ -50,9 +46,6 @@ export interface ReadDeps {
   signal?: AbortSignal;
   now(): number;
   sleep(ms: number): Promise<void>;
-  owned(): Set<string>;
-  recommendOn(): boolean;
-  graphWrite(m: GraphWrite): void;
   onProgress(p: ReadProgress): void;
 }
 
@@ -60,18 +53,6 @@ const WRITE_EVERY = 5;
 /** A refresh that meets nothing it knew in this many pages keeps only what it read: the gap behind it is not guessed at. */
 const REFRESH_PAGES = 3;
 const dedupe = <T extends { key: string }>(list: T[]): T[] => { const seen = new Set<string>(); return list.filter((i) => (seen.has(i.key) ? false : (seen.add(i.key), true))); };
-
-/** The recommendations' row for an opened fan: the newest hundred as the pass would keep them (012's fields), nothing more. */
-function graphRow(d: ReadDeps, first: CollectionPageItem[], count: number | undefined): GraphWrite {
-  const now = d.now();
-  const newest = first.slice(0, SCHEDULER.fanPageCount);
-  const owned = d.owned();
-  return {
-    viewerId: d.viewerId,
-    fans: [{ fanId: d.pageFanId, ...(d.slug ? { slug: d.slug } : {}), fetchedAt: now, items: newest.map((i) => ({ key: i.key, month: i.month })), shared: newest.filter((i) => owned.has(i.key)).length, source: "opened", ...(count !== undefined ? { total: count } : {}) }],
-    items: newest.map((i) => ({ key: i.key, type: i.type, id: i.id, bandId: i.bandId, artId: i.artId, title: i.title, artist: i.artist, supporters: Math.max(0, i.supporters), seenAt: now, ...(i.albumId ? { albumId: i.albumId } : {}), ...(i.labelId ? { labelId: i.labelId, labelName: i.labelName } : {}), ...(i.genreId ? { genreId: i.genreId } : {}) })),
-  };
-}
 
 export async function readCollection(d: ReadDeps, plan: Exclude<ReadPlan, { kind: "press" } | { kind: "none" }>, count: number | undefined): Promise<ReadOutcome> {
   const prior: CollectionItem[] = plan.kind === "full" ? [] : plan.copy.items;
@@ -108,7 +89,6 @@ export async function readCollection(d: ReadDeps, plan: Exclude<ReadPlan, { kind
       if (page.error) return { state: "error", items: [], complete: false, cursor: null, viewerOwned };
       if (page.private) return { state: "private", items: [], complete: false, cursor: null, viewerOwned };
       if (!page.items.length && !page.more && !prior.length) return { state: "empty", items: [], complete: false, cursor: null, viewerOwned };
-      if (d.recommendOn() && page.items.length) d.graphWrite(graphRow(d, page.items, count));
     }
     pages++;
     for (const k of page.viewerOwned) viewerOwned.add(k);

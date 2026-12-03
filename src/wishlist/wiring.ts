@@ -28,6 +28,7 @@ import { queueNote } from "./queueNote";
 import { heardWithAlbum, watchHeard } from "../feed/heardStore";
 import { startEnrichment, type CardTracks } from "./enrichment";
 import { startCards, type CardView, type CartState } from "./cards";
+import { watchLikeOn } from "../recommend/likeOn";
 import { fanPageOrigin } from "../recommend/metrics";
 
 export interface FanPageHooks {
@@ -287,7 +288,11 @@ export function startFanPage(doc: Document, settings: Pick<Settings, "enabled" |
   };
   // ---- mounts ----
   const coarse = (() => { try { return typeof globalThis.matchMedia === "function" && globalThis.matchMedia("(pointer: coarse)").matches; } catch { return false; } })();
+  // 027 AC-4: More like this only while Like this exists (Recommendations on, connected to the Bandpass server); the cards follow it.
+  const like = watchLikeOn(fanId, () => refreshAll());
+  cleanups.push(() => like.stop());
   const cardsHandle = startCards({
+    likeOn: () => like.on(),
     doc, container, cards, view: viewFor, ...(hooks.near ? { near: hooks.near } : {}), ...(hooks.trusted ? { trusted: hooks.trusted } : {}), getURL, coarse,
     onPlayTrack: (card, trackId) => playCard(card, trackId),
     askPrice: () => askPrice,

@@ -106,7 +106,7 @@ body{margin:0;font-family:Inter,"Helvetica Neue",Helvetica,Arial,sans-serif;back
   </ol></div></div>
 </div>
 <div>
-  <div class="cap">Bandpass · RecCard and FanCard in the recommendations feed (moss)</div>
+  <div class="cap">Bandpass · RecCard in the recommendations feed (moss)</div>
   <div id="feed"></div>
 </div>
 <div>
@@ -126,15 +126,12 @@ function Feed() {
   const [playing, setPlaying] = React.useState(null);
   const [wish, setWish] = React.useState(false);
   const [cart, setCart] = React.useState('idle');
-  const [following, setFollowing] = React.useState(false);
   const cards = [
     { kind: 'release', id: 'r1', title: 'You Can Always Leave (Curtains) feat. Gry Bagøien (DJ Sprinkles Remix)', artist: 'Francis Harris', artUrl: null, itemUrl: 'https://example.bandcamp.com/album/you-can-always-leave',
       reason: '14 fans who own 6 of yours', supporters: 1284, playing: playing === 'r1', wishlisted: wish,
       extras: { albumTitle: 'You Can Always Leave', price: 7, currency: 'USD', cartState: cart, tracks: [{ id: 1, n: 1, title: 'You Can Always Leave (Curtains)', duration: 421 }, { id: 2, n: 2, title: 'Frank & Tony with DJ Sprinkles', duration: 388 }, { id: 3, n: 3, title: 'Companion', duration: 301 }], listHeight: 80,
         onPlayTrack: () => setPlaying('r1'), onAddToCart: () => { setCart('pending'); setTimeout(() => setCart('incart'), 600); } },
       onPlay: () => setPlaying(playing === 'r1' ? null : 'r1'), onWishlist: setWish, onNotForMe: () => {} },
-    { kind: 'fan', id: 2, url: 'https://bandcamp.com/quietmachines', label: 'quietmachines', sharedLine: 'owns 23 of yours · 3,918 items', unownedLine: '12 recent purchases you don’t own', count: 12, playing: playing === 'f2', following,
-      onPlay: () => setPlaying(playing === 'f2' ? null : 'f2'), onFollow: setFollowing, onNotForMe: () => {} },
   ];
   return h(RecommendFeed, { cards, accent });
 }
@@ -143,13 +140,13 @@ function Like() {
   const [draft, setDraft] = React.useState('https://burial.bandcamp.com/album/untrue');
   const [status, setStatus] = React.useState(null);
   NS.setAccent && NS.setAccent(NS.LIKE || null);
-  return h(NS.LikeControls, { draft, onDraft: setDraft, onSubmit: () => setStatus('Reading fans who bought it · 6 of 20'), status, hiddenCount: 2, onClearHidden: () => {} });
+  return h(NS.LikeControls, { draft, onDraft: setDraft, onSubmit: () => setStatus('Finding similar…'), status, hiddenCount: 2, onClearHidden: () => {} });
 }
 if (NS.LikeControls) ReactDOM.createRoot(document.getElementById('like')).render(h(Like));
 function LikeAway() {
-  const [used, setUsed] = React.useState(false);
-  return h(NS.LikeControls, { draft: 'https://burial.bandcamp.com/album/untrue', note: used ? 'Built here, not on the server.' : 'Last built 12 Nov',
-    status: used ? "Using this browser's own data." : 'The server did not answer.', tone: used ? null : 'error', action: used ? null : { label: 'Use this browser instead', onPress: () => setUsed(true) } });
+  const [asking, setAsking] = React.useState(false);
+  return h(NS.LikeControls, { draft: 'https://burial.bandcamp.com/album/untrue', note: 'Last built 12 Nov',
+    status: asking ? 'Finding similar…' : 'The server did not answer.', tone: asking ? null : 'error', action: asking ? null : { label: 'Try again', onPress: () => setAsking(true) } });
 }
 if (NS.LikeControls) ReactDOM.createRoot(document.getElementById('like-away')).render(h(LikeAway));
 </script>

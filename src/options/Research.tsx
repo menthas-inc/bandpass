@@ -12,8 +12,8 @@ export async function buildExport(now = Date.now()) {
   const { GraphStore } = await import("../recommend/graphStore");
   const s = await GraphStore.open();
   try {
-    const [fans, items, listen, follows, fetches] = await Promise.all([s.allFans(), s.allItems(), s.listens(0), s.allFollows(), s.allFetches()]);
-    return { exportedAt: now, storage, graph: { fans, items, listen, follows, fetches } };
+    // 027: the graph's fans, items, fetches and follows are gone; the listen log keeps its place in the file.
+    return { exportedAt: now, storage, graph: { listen: await s.listens(0) } };
   } finally { s.close(); }
 }
 
@@ -25,7 +25,7 @@ export function ResearchSection() {
     const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" }));
     const a = document.createElement("a"); a.href = url; a.download = `bandpass-export-${new Date(data.exportedAt).toISOString().slice(0, 10)}.json`; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    setNote(`Exported ${data.graph.fans.length.toLocaleString()} fans and ${data.graph.listen.length.toLocaleString()} plays`);
+    setNote(`Exported ${data.graph.listen.length.toLocaleString()} plays`);
   };
   return (
     <section aria-label="Research">

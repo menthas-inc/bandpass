@@ -28,7 +28,7 @@ export interface PortLike {
   disconnect?(): void;
 }
 /** 009: what the player needs of the recommendations hub (src/worker/recommend.ts), by shape so the tests can stub it. */
-export interface RecommendLike { onFeed(port: { postMessage(m: unknown): void }, m: FeedToWorker): boolean; onOffscreen(m: OffscreenToWorker): boolean; onOffscreenReset?(): void; track(ev: TrackEvent): void; /** 011: the heard record's one-time seed from the listen log, for this fan. */ seedHeard?(fanId: number): void }
+export interface RecommendLike { onFeed(port: { postMessage(m: unknown): void }, m: FeedToWorker): boolean; track(ev: TrackEvent): void; /** 011: the heard record's one-time seed from the listen log, for this fan. */ seedHeard?(fanId: number): void }
 export interface WorkerDeps {
   ownId: string;
   ensureOffscreen(): Promise<void>;
@@ -81,7 +81,6 @@ export class PlayerWorker {
   /** 012: a story of the run carries the run's origin; a queued track the list it was queued from (2026-12-01), none when it came with none. */
   private originOf(c: Current): string | undefined { const run = this.record?.run; return c.origin ?? (run?.origin && run.items.some((i) => i.key === c.storyKey) ? run.origin : undefined); }
   /** 009: the hub sends to the offscreen document and the feed tabs through the player's plumbing. */
-  sendOffscreen(m: WorkerToOffscreen): Promise<void> { return this.toOffscreen(m); }
   sendFeeds(m: WorkerToFeed): void { this.broadcastFeeds(m); }
 
   constructor(private d: WorkerDeps) { this.now = d.now ?? Date.now; }
@@ -131,7 +130,6 @@ export class PlayerWorker {
     if (this.waiting) this.askItem();
   }
   private acceptOffscreen(port: PortLike): void {
-    if (this.offscreen && this.offscreen !== port) this.recommend?.onOffscreenReset?.();
     this.offscreen = port;
     port.onMessage.addListener((raw) => { const p = OffscreenToWorker.safeParse(raw); if (p.success) void this.onOffscreen(p.data); });
     port.onDisconnect.addListener(() => { if (this.offscreen === port) this.offscreen = null; });
@@ -156,7 +154,7 @@ export class PlayerWorker {
   private async onFeed(port: PortLike, m: FeedToWorker): Promise<void> {
     this.lastFeed = port;
     if (m.type === "forget") { this.recommend?.onFeed(port, m); return; }
-    if (!this.enabled && m.type !== "command" && m.type !== "hostPlaying") { /* Bandpass off: nothing else is serviced (AC-14) */ if (m.type === "graphWrite" || m.type === "graphRead" || m.type === "generate" || m.type === "openOptions" || /* 019 security review */ m.type === "like" || m.type === "cancelLike" || m.type === "impressions") return; }
+    if (!this.enabled && m.type !== "command" && m.type !== "hostPlaying") { /* Bandpass off: nothing else is serviced (AC-14) */ if (m.type === "generate" || m.type === "openOptions" || /* 019 security review */ m.type === "like" || m.type === "impressions") return; }
     if (this.recommend?.onFeed(port, m)) return;
     switch (m.type) {
       case "hello": return;
@@ -223,7 +221,6 @@ export class PlayerWorker {
 
   // ---- offscreen messages ----
   private async onOffscreen(m: OffscreenToWorker): Promise<void> {
-    if (this.recommend?.onOffscreen(m)) return;
     switch (m.type) {
       // A fresh offscreen document starts at full volume; it is told ours before anything plays.
       case "ready": await this.toOffscreen({ type: "volume", level: this.volume }); return;
@@ -266,7 +263,7 @@ export class PlayerWorker {
         await markHeard(this.record.fanId, [c.storyKey, own, ...(c.albumId > 0 ? [`a${c.albumId}`] : [])], at).catch(() => undefined);
         this.recommend?.seedHeard?.(this.record.fanId);
         const origin = this.originOf(c);
-        this.recommend?.track({ kind: "seen", key: c.storyKey, fanId: this.record.fanId, trackId: c.trackId, ...(origin ? { origin } : {}) });
+        this.recommend?.track({ kind: "seen", key: c.storyKey, trackId: c.trackId, ...(origin ? { origin } : {}) });
         return;
       }
       case "mediaKey": return this.command({ command: m.command } as PlayerCommand);

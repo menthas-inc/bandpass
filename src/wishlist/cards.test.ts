@@ -326,10 +326,26 @@ describe("startCards (005 D2)", () => {
   const artShadow = (card: GridCard) => cardShadow(card.art!.querySelector<HTMLElement>(ART_HOST_SELECTOR)!)!;
   const extrasShadow = (card: GridCard) => cardShadow(card.details.querySelector<HTMLElement>(EXTRAS_HOST_SELECTOR)!)!;
 
+  it("027 AC-4: with Like this off (not connected, or Recommendations off) a card draws no More like this, and nothing else of it moves", () => {
+    const a = makeCard(); cardList = [a];
+    document.body.insertAdjacentHTML("afterbegin", `<menu-bar page-context="${JSON.stringify({ identity: { fanUsername: "fan" } }).replace(/"/g, "&quot;")}"></menu-bar>`);
+    let on = true;
+    const h = startCards({ ...deps, likeOn: () => on }); h.scan();
+    const drawn = () => { const d = document.createElement("div"); d.innerHTML = extrasShadow(a).innerHTML; const link = d.querySelector("a[aria-label='More like LP']"); link?.remove(); return { link: link !== null, rest: d.innerHTML }; };
+    const before = drawn(); expect(before.link).toBe(true);
+    on = false; h.refresh();
+    expect(drawn()).toEqual({ link: false, rest: before.rest });
+    h.stop();
+    // A wiring that says nothing about Like this draws none.
+    const b = makeCard(); cardList = [b];
+    const h2 = startCards(deps); h2.scan();
+    expect(extrasShadow(b).querySelector("a[aria-label='More like LP']")).toBeNull();
+    h2.stop();
+  });
   it("2026-11-17: every card's extras carry More like this to the person's feed, seeded by the card; none when the feed is not known", () => {
     const a = makeCard(); cardList = [a];
     document.body.insertAdjacentHTML("afterbegin", `<menu-bar page-context="${JSON.stringify({ identity: { fanUsername: "fan" } }).replace(/"/g, "&quot;")}"></menu-bar>`);
-    const h = startCards(deps); h.scan();
+    const h = startCards({ ...deps, likeOn: () => true }); h.scan();
     const link = extrasShadow(a).querySelector<HTMLAnchorElement>("a[aria-label='More like LP']")!;
     expect(link.target).toBe("_blank");
     expect(link.getAttribute("href")!.startsWith("https://bandcamp.com/fan/feed#bandpass-like=")).toBe(true);

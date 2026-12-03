@@ -5,8 +5,6 @@ import { BP } from "@kit/theme";
 import { IconMark } from "@kit/Glyphs/Glyphs";
 import { describeKey, labelKey } from "../player/keys";
 import { ACTIONS, DEFAULT_SHORTCUTS, getShortcuts, onShortcutsChanged, resetShortcuts, setShortcuts, type ShortcutAction, type Shortcuts } from "../storage/shortcuts";
-import { EXPLORE_LEVELS, getSettings, onSettingsChanged, setRecommend, type ExploreLevel, type Settings } from "../storage/settings";
-import { SCHEDULER } from "../scheduler/config";
 import { MetricsSection } from "./Metrics";
 import { SyncSection } from "./Sync";
 import { ResearchSection } from "./Research";
@@ -21,32 +19,17 @@ export const LABELS: Record<ShortcutAction, string> = {
   seekBack: "Seek back 15 s",
 };
 
-/** 009 AC-3a: each level's cost in one line, from the table the pass reads. */
-export const EXPLORE_LABELS: Record<ExploreLevel, { name: string; cost: string }> = Object.fromEntries((["light", "normal", "wide"] as const).map((l) => {
-  const t = SCHEDULER.recommendExplore[l];
-  // 012: the hop keeps a close fan's follow list (ids, one call) and reads no followed fan's page; a share of the cap goes to exploration fans.
-  const hop = t.followed === 0 ? "no follow lists" : `the follow lists of fans sharing ${t.close} or more`;
-  const breadth = t.explore > 0 ? `, ${t.explore === 0.2 ? "a fifth" : `${Math.round(t.explore * 100)} %`} of them read for breadth` : "";
-  return [l, { name: l === "light" ? "Light" : l === "normal" ? "Normal" : "Wide", cost: `${t.fanCap.toLocaleString()} fans, ${t.perItem} buyers per item, ${hop}${breadth}` }];
-})) as Record<ExploreLevel, { name: string; cost: string }>;
-
 const RULE = `1px solid ${BP.ruleOchre}`;
 const row = { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, minHeight: 44, borderBottom: RULE } as const;
 
 export function App() {
   const [s, setS] = useState<Shortcuts | null>(null);
   const [listening, setListening] = useState<ShortcutAction | null>(null);
-  const [settings, setSettings] = useState<Settings | null>(null);
 
   useEffect(() => {
     getShortcuts().then(setS);
     return onShortcutsChanged(setS);
   }, []);
-  useEffect(() => {
-    getSettings().then(setSettings);
-    return onSettingsChanged(setSettings);
-  }, []);
-  const chooseExplore = (explore: ExploreLevel) => { setSettings((p) => (p ? { ...p, recommendExplore: explore } : p)); void setRecommend({ explore }); };
 
   useEffect(() => {
     if (!listening) return;
@@ -119,23 +102,6 @@ export function App() {
           <div style={{ ...row, borderBottom: 0, justifyContent: "flex-end" }}>
             <button type="button" onClick={reset} style={{ minHeight: 32, padding: "0 10px", font: `500 12px/1 ${BP.ui}`, color: BP.ink, background: "transparent", border: 0, boxShadow: `inset 0 0 0 1px ${BP.hairline}`, cursor: "pointer" }}>Reset to defaults</button>
           </div>
-        </div>
-      ) : null}
-      <h1 style={{ margin: "28px 0 4px", font: `500 20px/1.3 ${BP.ui}` }}>Recommendations</h1>
-      <p style={{ margin: "0 0 18px", font: `400 13px/1.45 ${BP.ui}`, color: BP.muted }}>
-        Exploration is how much of Bandcamp the collection pass reads on your behalf: the fans it keeps, the buyers it follows per record, and whether it looks one hop further. A change applies at the next tick; a smaller level lets go of what no longer fits.
-      </p>
-      {settings ? (
-        <div role="radiogroup" aria-label="Exploration" style={{ background: BP.ground, border: `1px solid ${BP.hairline}`, borderTop: `3px solid ${BP.ochre}`, padding: "0 14px" }}>
-          {EXPLORE_LEVELS.map((l, i) => (
-            <label key={l} style={{ ...row, cursor: "pointer", borderBottom: i === EXPLORE_LEVELS.length - 1 ? 0 : RULE }}>
-              <span style={{ display: "flex", flexDirection: "column", font: `400 15px/1.5 ${BP.ui}` }}>
-                <span>{EXPLORE_LABELS[l].name}</span>
-                <span style={{ font: `400 12px/1.4 ${BP.ui}`, color: BP.muted }}>{EXPLORE_LABELS[l].cost}</span>
-              </span>
-              <input type="radio" name="explore" aria-label={`${EXPLORE_LABELS[l].name}: ${EXPLORE_LABELS[l].cost}`} checked={settings.recommendExplore === l} onChange={() => chooseExplore(l)} style={{ width: 20, height: 20, accentColor: BP.ochre, margin: 0 }} />
-            </label>
-          ))}
         </div>
       ) : null}
       {/* 012: the per-algorithm metrics, in the development build only. */}

@@ -31,7 +31,7 @@ describe("recorded fixtures are redacted (AC-3, AC-14, AC-15)", () => {
   });
   it("lists every fixture in the folder", () => {
     expect(ALL.length).toBeGreaterThanOrEqual(18);
-    for (const f of ["pagedata.json", "feed-updates.json", "collection-summary.json", "tralbum-details.json", "band-details.json", "band-details-label.json", "band-details-404.json", "supporters-initial.json", "supporters-thumbs.json", "feed.html", "player.html", "collect-item.json", "follow-band.json", "cart-add.json", "wishlist.html", "wishlist-not-mine.html", "wishlist-pagedata.json", "fan-collection-items.json", "fan-following-fans.json", "fan-followers.json", "fan-follow.json", "bandpage.html", "bandpage-album.html", /* 013 */ "fan-visitor.html", "fan-collection-100.json", /* 018: hand-made cases plus B1's live captures */ "following-bands.json", "search-autocomplete.json", "wishlist-items.json"]) expect(ALL).toContain(f);
+    for (const f of ["pagedata.json", "feed-updates.json", "collection-summary.json", "tralbum-details.json", "band-details.json", "band-details-label.json", "band-details-404.json", "supporters-initial.json", "supporters-thumbs.json", "feed.html", "player.html", "collect-item.json", "follow-band.json", "cart-add.json", "wishlist.html", "wishlist-not-mine.html", "wishlist-pagedata.json", "fan-followers.json", "bandpage.html", "bandpage-album.html", /* 013 */ "fan-visitor.html", "fan-collection-100.json", /* 018: hand-made cases plus B1's live captures */ "following-bands.json", "search-autocomplete.json", "wishlist-items.json"]) expect(ALL).toContain(f);
   });
   it.each(readdirSync(dir).filter((f) => /\.(json|html)$/.test(f)))("%s carries no stream url, email or the fan's username", (f) => {
     const text = read(f);
@@ -46,7 +46,7 @@ describe("recorded fixtures are redacted (AC-3, AC-14, AC-15)", () => {
     const text = readFileSync(f, "utf8");
     for (const re of IDENTIFIERS) expect(text, String(re)).not.toMatch(re);
   });
-  it.each(["pagedata.json", "feed-updates.json", "collection-summary.json", "tralbum-details.json", "supporters-initial.json", "supporters-thumbs.json", "wishlist-pagedata.json", "fan-collection-items.json", "fan-following-fans.json", "fan-followers.json", "fan-collection-100.json", "fan-visitor.html"])("%s carries no third-party names", (f) => {
+  it.each(["pagedata.json", "feed-updates.json", "collection-summary.json", "tralbum-details.json", "supporters-initial.json", "supporters-thumbs.json", "wishlist-pagedata.json", "fan-followers.json", "fan-collection-100.json", "fan-visitor.html"])("%s carries no third-party names", (f) => {
     const text = read(f);
     for (const re of NAMES) expect(text, String(re)).not.toMatch(re);
   });

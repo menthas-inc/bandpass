@@ -1,24 +1,21 @@
-// The tab's client for the worker's graph, generate and forget messages (009 AC-19): request ids,
-// validated answers, and state broadcasts.
-import { describe, expect, it, vi } from "vitest";
+// The tab's client for the worker's generate, like and forget messages (009 AC-19): validated answers and state broadcasts.
+import { describe, expect, it } from "vitest";
 import { GraphClient } from "./client";
 import type { WorkerToFeed } from "../messages";
 
 class FakePort { sent: unknown[] = []; private cbs: Array<(m: unknown) => void> = []; postMessage(m: unknown) { this.sent.push(m); } onMessage = { addListener: (cb: (m: unknown) => void) => { this.cbs.push(cb); } }; onDisconnect = { addListener: () => undefined }; disconnect() { /* noop */ } receive(m: WorkerToFeed) { for (const cb of this.cbs) cb(m); } }
 
 describe("GraphClient", () => {
-  it("answers a read by request id, ignores an unrelated or malformed answer, and writes fire and forget", async () => {
+  it("027: the graph's reads and writes are gone: an answer of that kind, or a malformed one, is dropped and nothing of it is sent", () => {
     const port = new FakePort();
     const c = new GraphClient(() => port as never);
-    const p = c.read("counts");
-    const sent = port.sent[0] as { type: string; kind: string; requestId: number };
-    expect(sent).toMatchObject({ type: "graphRead", kind: "counts" });
-    port.receive({ type: "graph", requestId: sent.requestId + 1, counts: { fans: 9, items: 9 } });
+    const states: string[] = []; c.onState((s) => states.push(s.state));
+    c.generate(9, { what: "local" });
+    port.receive({ type: "graph", requestId: 1, counts: { fans: 9, items: 9 } } as never);
     port.receive({ type: "nonsense" } as never);
-    port.receive({ type: "graph", requestId: sent.requestId, counts: { fans: 1, items: 2 } });
-    expect(await p).toMatchObject({ counts: { fans: 1, items: 2 } });
-    await c.write({ items: [] });
-    expect(port.sent.at(-1)).toMatchObject({ type: "graphWrite" });
+    expect(states).toEqual([]);
+    expect(Object.getOwnPropertyNames(GraphClient.prototype)).not.toEqual(expect.arrayContaining(["read"]));
+    expect(port.sent.map((m) => (m as { type: string }).type)).toEqual(["generate"]);
   });
   it("generate sends the settings and reports state changes to a subscriber; forget answers with the bytes", async () => {
     const port = new FakePort();
@@ -34,25 +31,14 @@ describe("GraphClient", () => {
     port.receive({ type: "forgotten", bytes: 1234 });
     expect(await f).toBe(1234);
   });
-  it("a read times out with null when the worker never answers", async () => {
-    vi.useFakeTimers();
-    const port = new FakePort();
-    const c = new GraphClient(() => port as never, { timeoutMs: 10 });
-    const p = c.read("fetchStates");
-    vi.advanceTimersByTime(11);
-    expect(await p).toBeNull();
-    vi.useRealTimers();
-  });
-  it("019: like sends the seed, cancelLike cancels, and Like's own state reaches its own subscribers only", () => {
+  it("020: like sends the seed with the keys to ask by, and Like's own state reaches its own subscribers only", () => {
     const port = new FakePort();
     const c = new GraphClient(() => port as never);
     const gen: string[] = []; const like: string[] = [];
     c.onState((s) => gen.push(s.state)); c.onLikeState((s) => like.push(s.state));
-    c.like(9, { kind: "release", key: "a1", bandId: 2, title: "T", artist: "A" });
-    expect(port.sent.at(-1)).toEqual({ type: "like", fanId: 9, like: { kind: "release", key: "a1", bandId: 2, title: "T", artist: "A" } });
-    c.cancelLike();
-    expect(port.sent.at(-1)).toEqual({ type: "cancelLike" });
-    port.receive({ type: "likeState", state: "refused", reason: "build-running" });
-    expect(like).toEqual(["refused"]); expect(gen).toEqual([]);
+    c.like(9, { kind: "release", key: "a1", bandId: 2, title: "T", artist: "A" }, { seeds: ["a1"] });
+    expect(port.sent.at(-1)).toEqual({ type: "like", fanId: 9, like: { kind: "release", key: "a1", bandId: 2, title: "T", artist: "A" }, seeds: ["a1"] });
+    port.receive({ type: "likeState", state: "failed", reason: "empty", seed: "a1" });
+    expect(like).toEqual(["failed"]); expect(gen).toEqual([]);
   });
 });
