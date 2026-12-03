@@ -21,6 +21,7 @@ N_CG, N_THIN = 600, 300                                        # the model's fir
 FANS_PER_CUTOFF = 12_000                                       # training fans a cutoff (R2b)
 NICHE_BUYERS = 50                                              # "little-bought": under this many buyers as of the cutoff (the guard's row is 5 to 49)
 STEP, GAP = 28, 49                                             # days between training cutoffs; the newest one's distance from the gate (its labels end 19 days before)
+LOOSE_DAYS = 14                                                # a cutoff with no day of its own takes a kept table this near (the calendar moves a week at a time, the tables are four apart)
 NEAR_DAYS = 3                                                  # a model made within this many days of a cutoff's day is that cutoff's
 GUARD = 0.5                                                    # points of recall@300 on albums with 5 to 49 buyers a new ranker may lose (D20)
 # The night's fit (recs.train), nothing tuned: the settings pass was set aside (D27).
@@ -184,10 +185,23 @@ def verdict(diff: list, niche_new: float, niche_served: float) -> tuple:
 
 
 # ---------- the week ----------
-def nearest(target: str, have: dict) -> str | None:
-    """Of the days a model or a table exists for ({day: cutoff ms}), the one whose cutoff is nearest `target`'s day, within NEAR_DAYS."""
+def nearest(target: str, have: dict, days: int = NEAR_DAYS) -> str | None:
+    """Of the days a model or a table exists for ({day: cutoff ms}), the one whose cutoff is nearest `target`'s day, within `days`."""
     best = min(have, key=lambda d: abs(have[d] - day_ms(target)), default=None)
-    return best if best is not None and abs(have[best] - day_ms(target)) <= NEAR_DAYS * DAY else None
+    return best if best is not None and abs(have[best] - day_ms(target)) <= days * DAY else None
+
+
+def assign(anchors: list, kept: dict, models: dict) -> list:
+    """For each of the plan's cutoffs, the day whose table or model is its: one made within NEAR_DAYS of it, a table before a
+    model; else a kept table within LOOSE_DAYS (the gate moves a week at a time and a kept table is of an earlier week's
+    calendar: until sixteen weeks of tables exist, a cutoff's own day has one only every fourth week). A day serves one
+    cutoff. None: neither. `kept`, `models`: {day: cutoff ms}. The runner brings by the same rule (ml/jobs/train.py)."""
+    out, used = [], set()
+    for target in anchors:
+        free = lambda have: {d: t for d, t in have.items() if d not in used}
+        d = nearest(target, free(kept)) or nearest(target, free(models)) or nearest(target, free(kept), LOOSE_DAYS)
+        used.add(d); out.append(d)
+    return out
 
 
 def plan() -> dict:
@@ -218,8 +232,8 @@ def _days(p: dict, M: dict):
     """The kept tables ({day: file}) and, for each of the plan's cutoffs, the day whose table or model is its (None: neither)."""
     tdir = os.path.join(recs.OUT, "tables"); os.makedirs(tdir, exist_ok=True)
     kept = {os.path.basename(f)[:-8]: f for f in glob.glob(os.path.join(tdir, "*.parquet"))}        # <day>.parquet: a table by its own cutoff's day
-    cutoff_of = {d: int(pd.read_parquet(f, columns=["T"])["T"].iloc[0]) for d, f in kept.items()} | {d: T for d, (_, T) in M.items()}
-    return kept, [(target, nearest(target, cutoff_of)) for target in p["anchors"]]
+    days = assign(p["anchors"], {d: int(pd.read_parquet(f, columns=["T"])["T"].iloc[0]) for d, f in kept.items()}, {d: T for d, (_, T) in M.items()})
+    return kept, list(zip(p["anchors"], days))
 
 
 def _make(d, C, A, person, seen, M, n_fans, cfg) -> pd.DataFrame:
@@ -253,7 +267,7 @@ def train(cfg: dict | None = None, n_fans: int = FANS_PER_CUTOFF, n_gate: int = 
     M = models(); kept, each = _days(p, M)
     tabs, days = [], []
     for target, d in each:
-        if d is None: log(f"cutoff {target}: no candidate model and no table within {NEAR_DAYS} days: left out"); continue
+        if d is None: log(f"cutoff {target}: no candidate model within {NEAR_DAYS} days and no table within {LOOSE_DAYS}: left out"); continue
         tabs.append(pd.read_parquet(kept[d]) if d in kept else _make(d, C, A, person, seen, M, n_fans, cfg)); days.append(d)
     gd = nearest(p["gate"], {d: T for d, (_, T) in M.items()})
     if len(tabs) < 3 or gd is None:

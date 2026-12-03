@@ -62,6 +62,17 @@ class Pure(unittest.TestCase):
         self.assertEqual([R2.nearest(t, have) for t in ("2026-09-06", "2026-09-13", "2026-09-10", "2026-08-05", "2026-07-01")], ["2026-09-05", "2026-09-13", "2026-09-13", None, None])
         self.assertIsNone(R2.nearest("2026-09-06", {}))
 
+    def test_a_cutoff_with_no_day_of_its_own_takes_a_kept_table_within_two_weeks_and_a_table_serves_one_cutoff(self):
+        ms = R2.day_ms; kept = {d: ms(d) for d in ("2026-05-17", "2026-06-14", "2026-07-12", "2026-08-09", "2026-09-06")}
+        # The week after the first training: every cutoff is seven days on. The newest has its model; the others take last week's tables.
+        self.assertEqual(R2.assign(["2026-05-24", "2026-06-21", "2026-07-19", "2026-08-16", "2026-09-13"], kept, {"2026-09-13": ms("2026-09-13")}), ["2026-05-17", "2026-06-14", "2026-07-12", "2026-08-09", "2026-09-13"])
+        # Two weeks on, each is between two tables: five different days all the same.
+        got = R2.assign(["2026-05-31", "2026-06-28", "2026-07-26", "2026-08-23", "2026-09-20"], kept | {"2026-09-13": ms("2026-09-13")}, {"2026-09-20": ms("2026-09-20")})
+        self.assertEqual((len(set(got)), got[-1], None in got), (5, "2026-09-20", False))
+        # A day of its own comes first; a model alone is never stretched; fifteen days is too far.
+        self.assertEqual(R2.assign(["2026-09-06", "2026-09-20"], kept, {}), ["2026-09-06", None])
+        self.assertEqual(R2.assign(["2026-08-16"], {}, {"2026-08-09": ms("2026-08-09")}), [None]); self.assertEqual(R2.assign(["2026-09-21"], kept, {}), [None])
+
 
 class Week(unittest.TestCase):
     """One world and its models for the class: a model as of each day the plan names."""

@@ -112,6 +112,12 @@ class Recs2(Train):
         self.put_ask(); self.train(); b = json.loads((self.data / "brought.json").read_text())
         self.assertEqual((b["tables"], sorted({x.split("/")[0] for x in b["cg"]})), ([], ["2026-10-25"]), "each is whole and the one its list names, or absent")
 
+    def test_a_cutoff_with_no_day_of_its_own_is_brought_a_kept_table_within_two_weeks(self):
+        # The plan's cutoffs: 07-12, 08-09, 09-06. 08-09 has a model a day off (its day); 09-06 has neither and takes the table of two weeks before; 07-12 has nothing within two weeks.
+        self.served(); self.table("2026-08-23"); self.table("2026-06-27"); self.dated("2026-08-08", "t-20260808-000000a2"); self.dated("2026-10-25", "t-20261025-000000a4")
+        self.put_ask(); self.train(); b = json.loads((self.data / "brought.json").read_text())
+        self.assertEqual(b["tables"], ["2026-08-23.fans.json", "2026-08-23.parquet"]); self.assertEqual(sorted({x.split("/")[0] for x in b["cg"]}), ["2026-08-08", "2026-10-25"])
+
     def test_the_night_takes_a_pair_of_three_and_refuses_a_name_that_is_not_the_pairs(self):
         files = [self.put(f"models/{RUN}/{n}", n) for n in ("ranker.txt", "eval.json", "ranker-base.txt")]; self.put("models/current.json", json.dumps({"run": RUN, "trained_at": 1, "files": files}))
         ask = {"run": tn.RUN, "kind": "night", "asked_at": NOW, "upto": 1999, "fans": [5], "version": 13, **json.loads((tn.chunks() / "ask").read_text())}

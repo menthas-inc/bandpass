@@ -17,7 +17,7 @@ STEP = ". ml/service/numerics.sh; R='python ml/dataset/night_report.py'; $R star
 PLAN = ". ml/service/numerics.sh; R='python ml/dataset/night_report.py'; $R start; $R run plan -- python ml/local/recs.py plan || { $R finish; exit 1; }"
 # A table a step, each kept as it is made: a training that stops (a failed fit, a container taken back) goes on from the tables it has.
 TABLE = ". ml/service/numerics.sh; R='python ml/dataset/night_report.py'; $R run table -- python ml/local/recs.py table || { $R finish; exit 1; }"
-NEAR = 3      # days: a model or a table made within this many of a cutoff's day is that cutoff's (recs2.NEAR_DAYS)
+NEAR, LOOSE = 3, 14      # days: a model or a table made within NEAR of a cutoff's day is that cutoff's; with neither, a kept table within LOOSE (recs2.assign)
 
 
 class Train(Night):
@@ -80,7 +80,7 @@ class Train(Night):
         with open(os.path.join(self.data, "recs/plan.json")) as f: plan = json.load(f)
         day = re.compile(r"^(?:models/dated|tables)/(\d{4}-\d{2}-\d{2})\.json$")
         ms = lambda d: calendar.timegm(time.strptime(d, "%Y-%m-%d")) * 1000
-        near = lambda target, days: min((d for d in days if abs(ms(d) - ms(target)) <= NEAR * 86_400_000), key=lambda d: abs(ms(d) - ms(target)), default=None)
+        near = lambda target, days, within=NEAR: min((d for d in days if abs(ms(d) - ms(target)) <= within * 86_400_000), key=lambda d: abs(ms(d) - ms(target)), default=None)
         dated = sorted(m[1] for m in map(day.match, self.work.list("models/dated/")) if m); tables = sorted(m[1] for m in map(day.match, self.work.list("tables/")) if m)
         had = set()
         def table(d):
@@ -103,11 +103,15 @@ class Train(Night):
             except (Refused, BucketError, KeyError, TypeError, AttributeError) as e:
                 shutil.rmtree(to, ignore_errors=True); self.out(f"{self.ask['run']} model {d} {type(e).__name__}")
         os.makedirs(os.path.join(self.data, "recs/tables"), exist_ok=True)
+        used = set()                                          # a day serves one cutoff
         for target in plan.get("anchors", []):
-            t = near(target, tables)
-            if t and table(t): continue
-            m = near(target, dated)
-            if m: model(m)
+            free = [d for d in tables if d not in used]
+            t = near(target, free)
+            if t and table(t): used.add(t); continue
+            m = near(target, [d for d in dated if d not in used])
+            if m: model(m); used.add(m); continue
+            t = near(target, free, LOOSE)
+            if t and table(t): used.add(t)
         g = near(plan.get("gate", "1970-01-01"), dated)
         if g: model(g)
         return had

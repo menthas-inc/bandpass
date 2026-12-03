@@ -258,6 +258,12 @@ Where this differs from the plan above, the plan's text is superseded:
   table as it is made (`tables/<day>.parquet`, `.fans.json`, and `<day>.json` naming them last). A training that
   stops, by a failed fit or a container taken back, goes on from the tables it has. A day's model or table is the
   one made within three days of it.
+- **A cutoff with no day of its own takes a kept table within fourteen days**, each table serving one cutoff
+  (`recs2.assign`, mirrored by the runner). The gate moves a week at a time and the cutoffs with it, while kept tables
+  are four weeks apart on the calendar of the week that made them: with the three-day rule alone, three trainings
+  in four would have found fewer than three cutoffs and made no ranker until sixteen weeks of tables existed. The
+  newest cutoff is always its own day's (Saturday trains its model); the older four are 21 to 35 days apart instead
+  of exactly 28 for those weeks.
 - **The pair is three files** (`ranker.txt`, `eval.json`, `ranker-base.txt`); `eval.json`'s `gate.replace` decides. When
   the gate keeps the served ranker the new pair is still put under its run, `current.json` is not written, and the
   run's report says `gate: "kept"`.
