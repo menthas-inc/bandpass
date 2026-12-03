@@ -159,10 +159,26 @@ C2 to C4 built 2026-12-03 on `claude/recs-web-883f7a`. As built, where the tasks
   Date added and Your taste and no filter; a wishlist longer than loaded offers "Read all N to sort"; sorted, our
   grid stands in and the heading says the count scored; Show Bandcamp's grid puts it back; Bandcamp's search grid
   hides the row; a play carries `wishlist@026`. *(AC-8, AC-15)*
-- [ ] **C5 · `visualOrder` and the anchor.** `src/host/discover.test.ts` on `research/discover/capture`: sets `order`
+C5 and C6 built 2026-12-03 on `claude/recs-web-883f7a`. As built, where the tasks' words left room:
+
+- **C5:** `visualOrder(grid, lis)` gives the handed cards `order` below zero (the first of n is `-n`), so a card
+  not handed over (zero, the default) draws after them in Bandcamp's own order; it styles only cards that are the
+  grid's own children and returns its restore. The capture has sixty results, fifty-eight of them release cards.
+  The row's anchor is `discoverRowAnchor`: the results container, before `div.results-grid`. Both are in the
+  server's HTML, so they are the same two nodes after Vue replaces `ul.card-grid`; Bandcamp's own sort menu is in
+  the filter banner above, outside the container.
+- **C6:** the row is the collection's (`mountRow`, `CollectionControls`) with two orders, Bandcamp's order and Your
+  taste, drawn where the build has a server and shown while Recommendations is on; its host takes a whole row of
+  the container's CSS grid. Keys are the cards' own (`a<id>`, `t<id>`): the results call names no album for a
+  track, so a track of an album has no score here (the impl-spec's `shortcut:`). Only cards the results call has
+  joined are sorted; an unjoined card is untouched and draws after. The run the player gets is the drawn order. A
+  replaced grid node resets the row and drops the scores held. Not seen live: the gate in C7 (keyboard focus
+  follows Bandcamp's order) stands as written.
+
+- [x] **C5 · `visualOrder` and the anchor.** `src/host/discover.test.ts` on `research/discover/capture`: sets `order`
   on the given `li`s and nothing else, restore removes exactly what it set, a card not handed to it is untouched;
   the row's anchor resolves on the capture and again after the grid node is replaced. *(BP-1, BP-4)*
-- [ ] **C6 · The discover row.** `src/discover/wiring.test.ts`: Bandcamp's order and Your taste; a batch from "View
+- [x] **C6 · The discover row.** `src/discover/wiring.test.ts`: Bandcamp's order and Your taste; a batch from "View
   more results" is asked for and ordered in; a replaced grid node resets the row to Bandcamp's order; the player's
   queue follows the drawn order; a play carries `discover@026`. *(AC-8, AC-15)*
 - [ ] **C7 · [H] Live pass**, S3 and S4. **The gate on discover:** tabbing through a sorted grid; if the focus

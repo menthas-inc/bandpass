@@ -6,6 +6,8 @@ import { discoverCards, findCardGrid, findResultsContainer, readDiscoverContext,
 import { markHeard } from "../feed/heardStore";
 import { EXTRAS_HOST_SELECTOR, ART_HOST_SELECTOR } from "../wishlist/cards";
 import { startDiscover, type DiscoverHandles } from "./wiring";
+import { ROW_SELECTOR, rowShadow } from "../collection/controls";
+import { bandcampFetch } from "../host/http";
 import { barShadow } from "../player/bar";
 
 const fx = (f: string) => readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__", f), "utf8");
@@ -196,5 +198,142 @@ describe("startDiscover (007 B3)", () => {
     expect(container.querySelector<HTMLElement>(".focused-result")!.getAttribute("style") ?? "").toBe("");
     expect(findCardGrid(document)!.getAttribute("style") ?? "").toBe("");
     for (const art of document.querySelectorAll<HTMLElement>("div.image-container")) expect(art.getAttribute("style") ?? "").toBe("");
+  });
+});
+
+describe("026 C6: Your taste on discover", () => {
+  type Pending = { keys: string[]; onScores: (s: ReadonlyMap<string, number>) => void; end: (how: string) => void };
+  let port: FakePort; let handles: DiscoverHandles | null = null; let asks: Pending[];
+  const taste = (offered = true) => ({ offered, load: vi.fn((keys: readonly string[], onScores: (s: ReadonlyMap<string, number>) => void) => new Promise<string>((resolve) => { asks.push({ keys: [...keys], onScores, end: resolve }); })) });
+  const KEYS = ["a3062985372", "a824574161", "a3543734916", "a3533068293", "a2296857657", "a295441197"];
+  beforeEach(async () => {
+    fakeBrowser.reset(); adds.length = 0; httpCalls.length = 0; asks = [];
+    await fakeBrowser.storage.local.set({ session: { id: "s1", startedAt: 1 }, settings: { enabled: true, background: false, recommend: true, buyAtMinimum: true } });
+    vi.stubGlobal("IntersectionObserver", class { cb: (e: unknown[]) => void; constructor(cb: (e: unknown[]) => void) { this.cb = cb; } observe(el: Element) { this.cb([{ target: el, isIntersecting: true, intersectionRatio: 1 }]); } unobserve() {} disconnect() {} });
+    vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+    document.body.innerHTML = fx("discover.html");
+    document.getElementById("DiscoverApp")!.setAttribute("data-blob", ctxBlob);
+    port = new FakePort();
+  });
+  afterEach(() => { handles?.stop(); handles = null; document.body.innerHTML = ""; });
+  const start = (t: ReturnType<typeof taste>) => {
+    handles = startDiscover(document, { enabled: true, background: false }, readDiscoverContext(document)!, (p) => p, { connect: () => port as never, near: () => "near", trusted: () => true, location: () => new URL("https://bandcamp.com/discover"), taste: t as never });
+    return handles;
+  };
+  const host = () => document.querySelector<HTMLElement>(ROW_SELECTOR);
+  const row = () => rowShadow(host()!)!;
+  const radios = () => Array.from(row().querySelectorAll<HTMLElement>("[role=radio]"));
+  const chosen = () => { const b = row().querySelector<HTMLElement>("[role=radio][aria-checked=true]"); return b?.getAttribute("aria-label") ?? b?.textContent ?? ""; };
+  const press = (name: string | RegExp) => {
+    const b = Array.from(row().querySelectorAll<HTMLElement>("button, [role=radio]")).find((x) => (typeof name === "string" ? (x.getAttribute("aria-label") ?? x.textContent) === name : name.test(x.getAttribute("aria-label") ?? x.textContent ?? "")));
+    if (!b) throw new Error(`no ${String(name)}`);
+    b.click();
+  };
+  const lis = () => Array.from(findCardGrid(document)!.querySelectorAll<HTMLElement>(":scope > li.tralbum-card"));
+  const idOf = (li: HTMLElement) => `a${li.getAttribute("data-test")!.replace("results-grid-item-", "")}`;
+  /** The cards as CSS draws them: by `order`, then by place in the list. */
+  const drawn = () => lis().map((li, i) => ({ li, i, o: Number(li.style.order || 0) })).sort((x, y) => x.o - y.o || x.i - y.i).map((x) => idOf(x.li));
+  const playRun = async (li: HTMLElement) => { li.querySelector<HTMLElement>("button.play-pause-button")!.click(); await tick(10); return port.last<{ run: Array<{ key: string }>; origin?: string }>("play"); };
+
+  it("the row sits in the results container above the grid's block and offers Bandcamp's order and Your taste, nothing else; nothing is asked or styled until a press", async () => {
+    const t = taste(); start(t); await tick(8);
+    expect(host()!.parentElement).toBe(findResultsContainer(document)); expect(host()!.nextElementSibling!.matches("div.results-grid")).toBe(true);
+    expect(radios().map((r) => r.textContent!.replace(/[^A-Za-z' ]/g, "").trim())).toEqual(["Bandcamp's order", "Your taste"]);
+    expect(row().querySelectorAll("[role=checkbox]").length).toBe(0);
+    expect(chosen()).toBe("Bandcamp's order");
+    expect(t.load).not.toHaveBeenCalled(); expect(drawn()).toEqual(KEYS); expect(lis().every((li) => li.style.order === "")).toBe(true);
+    expect((await playRun(lis()[2]!)).origin).toBe("discover");
+  });
+
+  it("Your taste asks for the cards' keys and keeps the mark while it asks; as scores land the cards are drawn closest first without one being moved; the player's run follows the drawn order and says discover@026; pressed again it reverses with no ask", async () => {
+    const t = taste(); start(t); await tick(8);
+    const before = lis();
+    press("Your taste"); await tick();
+    expect(t.load).toHaveBeenCalledTimes(1); expect(asks[0]!.keys).toEqual(KEYS);
+    expect(chosen()).toBe("Bandcamp's order"); expect(row().textContent).toContain("Sorting by your taste…"); expect(drawn()).toEqual(KEYS);
+    asks[0]!.onScores(new Map([[KEYS[4]!, 900], [KEYS[1]!, 300]])); asks[0]!.end("done"); await tick();
+    expect(chosen()).toBe("Closest to your taste first");
+    expect(drawn()).toEqual([KEYS[4], KEYS[1], KEYS[0], KEYS[2], KEYS[3], KEYS[5]]);   // unscored after, in Bandcamp's order
+    expect(lis()).toEqual(before);                                                    // no card moved: Vue's list is as Vue left it
+    expect(row().textContent).toContain("Sorted by your taste, 2 of 6 scored");
+    const play = await playRun(lis()[1]!);
+    expect(play.run.map((r) => r.key)).toEqual([KEYS[4], KEYS[1], KEYS[0], KEYS[2], KEYS[3], KEYS[5]]);
+    expect(play.origin).toBe("discover@026");
+    press(/taste/i); await tick();
+    expect(t.load).toHaveBeenCalledTimes(1);
+    expect(drawn()).toEqual([KEYS[1], KEYS[4], KEYS[0], KEYS[2], KEYS[3], KEYS[5]]);
+    expect(chosen()).toBe("Furthest from your taste first");
+    press("Bandcamp's order"); await tick();
+    expect(drawn()).toEqual(KEYS); expect(lis().every((li) => li.style.order === "")).toBe(true);
+    expect((await playRun(lis()[2]!)).origin).toBe("discover");
+  });
+
+  it("a batch from View more results is asked for and ordered in", async () => {
+    const t = taste(); start(t); await tick(8);
+    press("Your taste"); await tick();
+    asks[0]!.onScores(new Map([[KEYS[4]!, 900]])); asks[0]!.end("done"); await tick();
+    // Bandcamp appends the next batch; the results call's next page knows it.
+    vi.mocked(bandcampFetch).mockImplementationOnce(async () => ({ ok: true, value: { ...results, results: [{ ...results.results[0], item_id: 777 }], cursor: null } }) as never);
+    const grid = findCardGrid(document)!;
+    const more = grid.querySelector("li.tralbum-card")!.cloneNode(true) as HTMLElement;
+    more.setAttribute("data-test", "results-grid-item-777"); more.removeAttribute("style");
+    for (const ours of more.querySelectorAll("[data-bandpass]")) ours.remove();
+    grid.append(more);
+    await vi.waitFor(() => expect(t.load).toHaveBeenCalledTimes(2), { timeout: 3_000 });
+    expect(asks[1]!.keys).toEqual([...KEYS, "a777"]);
+    expect(drawn().at(-1)).toBe("a777");                                              // untouched until its score lands: after the sorted ones
+    asks[1]!.onScores(new Map([[KEYS[4]!, 900], ["a777", 950]])); asks[1]!.end("done"); await tick();
+    expect(drawn().slice(0, 2)).toEqual(["a777", KEYS[4]]);
+    expect(row().textContent).toContain("Sorted by your taste, 2 of 7 scored");
+  });
+
+  it("a grid node Bandcamp replaces (a filter change) puts the row back on Bandcamp's order: nothing of the old sort is carried over", async () => {
+    const t = taste(); start(t); await tick(8);
+    press("Your taste"); await tick();
+    asks[0]!.onScores(new Map([[KEYS[4]!, 900]])); asks[0]!.end("done"); await tick();
+    expect(chosen()).toBe("Closest to your taste first");
+    const old = findCardGrid(document)!;
+    const next = old.cloneNode(true) as HTMLElement;
+    for (const li of next.querySelectorAll<HTMLElement>("li")) { li.style.removeProperty("order"); for (const ours of li.querySelectorAll("[data-bandpass]")) ours.remove(); }
+    old.replaceWith(next);
+    await vi.waitFor(() => expect(chosen()).toBe("Bandcamp's order"), { timeout: 3_000 });
+    expect(t.load).toHaveBeenCalledTimes(1);
+    expect(lis().every((li) => li.style.order === "")).toBe(true);
+    expect(row().textContent).not.toContain("Sorted by your taste");
+    expect(host()!.isConnected).toBe(true);
+    expect((await playRun(lis()[2]!)).origin).toBe("discover");
+  });
+
+  it("States: the server away says so with Try again and the cards stay as they are; none scored says so; stop takes the row and every order away", async () => {
+    const t = taste(); const h = start(t); await tick(8);
+    press("Your taste"); await tick();
+    asks[0]!.end("away"); await tick();
+    expect(row().textContent).toContain("Your taste: the server did not answer"); expect(chosen()).toBe("Bandcamp's order"); expect(drawn()).toEqual(KEYS);
+    press("Try again"); await tick();
+    expect(t.load).toHaveBeenCalledTimes(2);
+    asks[1]!.onScores(new Map()); asks[1]!.end("done"); await tick();
+    expect(row().textContent).toContain("Nothing here has a score yet."); expect(chosen()).toBe("Bandcamp's order");
+    press("Your taste"); await tick();
+    asks[2]!.onScores(new Map([[KEYS[2]!, 500]])); asks[2]!.end("done"); await tick();
+    expect(drawn()[0]).toBe(KEYS[2]);
+    h.stop(); handles = null;
+    expect(host()).toBeNull(); expect(lis().every((li) => li.style.order === "")).toBe(true);
+    expect(document.querySelectorAll("[data-bandpass]").length).toBe(0);
+  });
+
+  it("where Your taste is not offered there is no row: a build with no server, or Recommendations off; switched off while sorted, Bandcamp's order comes back", async () => {
+    start(taste(false)); await tick(8);
+    expect(host()).toBeNull();
+    handles!.stop(); handles = null;
+    const t = taste(); start(t); await tick(8);
+    press("Your taste"); await tick();
+    asks[0]!.onScores(new Map([[KEYS[4]!, 900]])); asks[0]!.end("done"); await tick();
+    expect(drawn()[0]).toBe(KEYS[4]);
+    await fakeBrowser.storage.local.set({ settings: { enabled: true, background: false, recommend: false, buyAtMinimum: true } });
+    await vi.waitFor(() => expect(host()!.style.display).toBe("none"));
+    expect(drawn()).toEqual(KEYS); expect(lis().every((li) => li.style.order === "")).toBe(true);
+    await fakeBrowser.storage.local.set({ settings: { enabled: true, background: false, recommend: true, buyAtMinimum: true } });
+    await vi.waitFor(() => expect(host()!.style.display).toBe(""));
+    expect(chosen()).toBe("Bandcamp's order");
   });
 });

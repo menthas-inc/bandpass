@@ -257,6 +257,28 @@ export function applyDiscoverLayout(doc: Document, on: boolean, opts: { minGridW
   return relayout;
 }
 
+// ---- 026: the drawn order, and the row's place ----
+/**
+ * Draws the given cards first, in the given order, without moving one: `ul.card-grid` is `display: grid`, so an inline `order`
+ * places a card, and Vue's list stays as Vue left it (a moved node is one Vue would lose track of). The handed cards sort below
+ * zero, the default, so a card not handed over (a batch not sorted in yet, another extension's node) is untouched and draws after
+ * them in Bandcamp's own order. Returns the restore: it takes back exactly what this call set. A filter change replaces the grid
+ * node and our styles go with it. shortcut: keyboard focus still follows Bandcamp's order while the eye follows ours; if the
+ * live pass reads that as broken, discover gets a grid of our own (013's pattern) in place of this.
+ */
+export function visualOrder(grid: HTMLElement, lis: HTMLElement[]): () => void {
+  const mine = lis.filter((li) => li.parentElement === grid);
+  mine.forEach((li, i) => setStyle(li, "order", String(i - mine.length), true));
+  return () => { for (const li of mine) setStyle(li, "order", "", false); };
+}
+/** Where Bandpass's row goes: in the results container, before the block that holds the grid. Both are in the server's own HTML, so
+ * they outlive a filter change (which replaces the grid inside the block); it is below Bandcamp's filter banner and its sort menu, not in it. */
+export function discoverRowAnchor(root: ParentNode): { parent: HTMLElement; before: HTMLElement } | null {
+  const parent = findResultsContainer(root);
+  const before = parent?.querySelector<HTMLElement>(":scope > div.results-grid") ?? null;
+  return parent && before ? { parent, before } : null;
+}
+
 // ---- the takeover ----
 /** A trusted press on Bandcamp's play control or on the art's hover target of a card in the treated list is Bandpass's; anything else goes on to Bandcamp (BP-1 as amended). */
 export function interceptDiscoverPlay(container: HTMLElement, onPlay: (card: DiscoverCard) => void, opts: { trusted?: (e: Event) => boolean; within?: () => HTMLElement | null } = {}): () => void {

@@ -2,7 +2,7 @@
 // the enrichment controller, the shared cart flow and 004's player. Nothing of ours reaches
 // the page's world (BP-1); selectors and the endpoint live in src/host/discover.ts (BP-4).
 import { browser } from "wxt/browser";
-import { applyDiscoverLayout, discoverCards, extrasMountPoint, findCardGrid, findResultsContainer, interceptDiscoverPlay, observeResults, queryFromUrl, treatDiscoverCard, withItem, type DiscoverCard, type DiscoverContext, type DiscoverItem } from "../host/discover";
+import { applyDiscoverLayout, discoverCards, discoverRowAnchor, visualOrder, extrasMountPoint, findCardGrid, findResultsContainer, interceptDiscoverPlay, observeResults, queryFromUrl, treatDiscoverCard, withItem, type DiscoverCard, type DiscoverContext, type DiscoverItem } from "../host/discover";
 import { HOST_STORY_COLUMN_WIDTH } from "../host/feed";
 import { pauseHostAudio } from "../host/takeover";
 import { setWishlisted } from "../host/wishlist";
@@ -30,7 +30,10 @@ import { startCards, type CardView, type CartState } from "../wishlist/cards";
 import { watchLikeOn } from "../recommend/likeOn";
 import { createResultsIndex } from "./results";
 import { paletteFromColor, type Palette } from "../wishlist/palette";
-import { DISCOVER_ORIGIN } from "../recommend/metrics";
+import { DISCOVER_ORIGIN, TASTE_ORIGIN } from "../recommend/metrics";
+import { mountRow, type RowMount } from "../collection/controls";
+import { TASTE, loadTaste, tasteOffered, tasteOrder } from "../taste/client";
+import type { TasteWhy } from "../sync/lists";
 
 export interface DiscoverHooks {
   alive?(): boolean;
@@ -40,6 +43,8 @@ export interface DiscoverHooks {
   trusted?(e: Event): boolean;
   /** The page's url, re-read on every sync (the app navigates with pushState); tests hand in a stub. */
   location?(): URL | Location;
+  /** 026: Your taste: whether this build offers the row (it has a server), and the ask over the worker's port; tests hand in a fake. */
+  taste?: { offered: boolean; load: typeof loadTaste };
 }
 export interface DiscoverHandles { stop(): void; setBackground(on: boolean): void }
 
@@ -71,7 +76,9 @@ export function startDiscover(doc: Document, settings: Pick<Settings, "enabled" 
   const index = createResultsIndex({ onChange: () => sync() });
   const items = new Map<string, DiscoverItem>();
   let cardList: DiscoverCard[] = [];
-  const cards = (): DiscoverCard[] => cardList;
+  /** 026: the cards in the order they are drawn, which is Bandcamp's unless Your taste is applied; the player's run follows it. */
+  let drawnList: DiscoverCard[] = [];
+  const cards = (): DiscoverCard[] => drawnList;
   const cardFor = (key: string | undefined): DiscoverCard | null => (key ? cards().find((c) => c.key === key) ?? null : null);
 
   // ---- player ----
@@ -233,7 +240,7 @@ export function startDiscover(doc: Document, settings: Pick<Settings, "enabled" 
       if (!startTrackId || startTrackId === c.trackId) { client.command({ command: view!.playing ? "pause" : "resume" }); return; }
       if (c.tracks.some((t) => t.trackId === startTrackId)) { client.command({ command: "playTrack", trackId: startTrackId }); return; }
     }
-    void client.play(card, cards(), { expand: true, startTrackId, origin: DISCOVER_ORIGIN });
+    void client.play(card, cards(), { expand: true, startTrackId, origin: `${DISCOVER_ORIGIN}${tasteApplied() ? TASTE_ORIGIN : ""}` });
   };
 
   // ---- views ----
@@ -300,8 +307,103 @@ export function startDiscover(doc: Document, settings: Pick<Settings, "enabled" 
   });
   cleanups.push(interceptDiscoverPlay(container, (card) => { const joined = cardFor(card.key); if (joined) playCard(joined, 0); }, { ...(hooks.trusted ? { trusted: hooks.trusted } : {}), within: () => grid }));
 
+  // ---- 026 C6: a row above the results (a build with a server, Recommendations on): Bandcamp's order and Your taste ----
+  // The cards are not moved: Vue owns the list, so the order is drawn with CSS `order` on the cards (src/host/discover.ts
+  // `visualOrder`) and taken back exactly on Bandcamp's order, switch-off and leaving (BP-1). Your taste is chosen at the press
+  // and applied when its scores land; until then, and where none do, the cards and the mark stay as they were (AC-4).
+  let tasteApplied: () => boolean = () => false;
+  let orderSync: (replaced: boolean) => void = () => { drawnList = cardList; };
+  const tasteDeps = hooks.taste ?? { offered: tasteOffered(), load: loadTaste };
+  if (tasteDeps.offered) {
+    type Order = "bandcamp" | "taste";
+    let row: RowMount | null = null;
+    let chosen: Order = "bandcamp"; let applied: Order = "bandcamp"; let reversed = false; let announce = "";
+    let recommend = false;
+    let scores: ReadonlyMap<string, number> = new Map(); let state: "idle" | "asking" | "sorted" | TasteWhy = "idle"; let ctl: AbortController | null = null; let askedKeys = "";
+    let restore: (() => void) | null = null;
+    const keyOf = (c: DiscoverCard) => c.key;
+    const keysNow = () => cardList.map(keyOf).sort().join();
+    const scored = () => cardList.reduce((n, c) => n + (scores.has(c.key) ? 1 : 0), 0);
+    const BANDCAMP = { forward: "Bandcamp's order", reversed: "Bandcamp's order" };
+    const TASTE_NAMES = { forward: TASTE.direction(false), reversed: TASTE.direction(true) };
+    /** The row's place is resolved again on every pass: if Bandcamp's app ever drops our node, it goes back above the grid's block. */
+    const ensureRow = (): RowMount | null => {
+      const anchor = discoverRowAnchor(doc);
+      if (!anchor) { debug("no place for the row: the results container or the grid's block is not there"); return row; }
+      if (row && row.shadow()?.host.isConnected) return row;
+      try { row?.unmount(); } catch { /* gone */ }
+      row = mountRow(doc, anchor.parent, anchor.before);
+      // The container is a CSS grid: the row takes a whole row of it, whatever its columns are.
+      try { (row.shadow()!.host as HTMLElement).style.setProperty("grid-column", "1 / -1"); } catch { /* fine */ }
+      return row;
+    };
+    const render = () => {
+      const r = ensureRow(); if (!r) return;
+      r.place({ shown: recommend });
+      // Said only once Your taste is the chosen order: a row nobody asked about stays quiet.
+      const line = chosen !== "taste" ? null : state === "asking" ? { text: TASTE.asking } : state === "sorted" ? (scored() ? null : { text: TASTE.noneScored })
+        : state === "away" || state === "too-many" ? { text: TASTE.failed(state), action: { label: TASTE.retry, onPress: (e: Event) => { if (!hooks.trusted || hooks.trusted(e)) void ask(); } } }
+        : state === "idle" ? null : { text: TASTE.failed(state) };
+      r.render({
+        orders: [{ id: "bandcamp", label: "Bandcamp's order", names: BANDCAMP }, { id: "taste", label: TASTE.label, names: TASTE_NAMES }],
+        order: applied, reversed: applied === "taste" && reversed, announce,
+        ...(applied === "taste" && state === "sorted" && scored() ? { status: TASTE.sorted(scored(), cardList.length) } : {}),
+        ...(line ? { lines: [line] } : {}),
+        onOrder: (id, e) => {
+          if ((hooks.trusted && !hooks.trusted(e)) || !recommend) return;
+          if (id === "taste") {
+            // Pressed while it is what the grid is drawn in: the other way round, with no ask. Pressed before it ever applied: asked (again).
+            if (applied === "taste") { reversed = !reversed; announce = TASTE.direction(reversed); apply(); return; }
+            chosen = "taste"; reversed = false; void ask(); return;
+          }
+          ctl?.abort(); ctl = null; if (state !== "sorted") state = "idle";
+          chosen = applied = "bandcamp"; reversed = false; announce = "Bandcamp's order";
+          apply();
+        },
+      });
+    };
+    const apply = () => {
+      try {
+        restore?.(); restore = null;
+        drawnList = applied === "taste" ? tasteOrder(cardList, keyOf, scores, reversed) : cardList;
+        if (applied === "taste" && grid) restore = visualOrder(grid, drawnList.map((c) => c.li));
+      } catch { drawnList = cardList; /* Bandcamp's order stands */ }
+      render();
+    };
+    /** One ask for the joined cards' keys; what the worker already holds comes back at once. */
+    const ask = async () => {
+      if (!recommend) return;
+      ctl?.abort(); const mine = new AbortController(); ctl = mine; state = "asking"; announce = TASTE.asking; askedKeys = keysNow(); render();
+      const live = () => ctl === mine && !mine.signal.aborted;
+      const end = await tasteDeps.load(cardList.map(keyOf), (s) => {
+        if (!live()) return;
+        scores = new Map(s);
+        if (scores.size && chosen === "taste") { applied = "taste"; apply(); }
+      }, { signal: mine.signal }).catch((): "away" => "away");
+      if (!live()) return;
+      ctl = null;
+      if (end === "cancelled") { state = "idle"; return; }
+      if (end === "done") { state = "sorted"; announce = scored() ? TASTE.sorted(scored(), cardList.length) : TASTE.noneScored; }
+      else { state = end; announce = TASTE.failed(end); }
+      apply();
+    };
+    const reset = () => { ctl?.abort(); ctl = null; state = "idle"; chosen = applied = "bandcamp"; reversed = false; scores = new Map(); askedKeys = ""; restore = null; };
+    tasteApplied = () => applied === "taste";
+    orderSync = (replaced) => {
+      // A filter change replaced the grid node: the old sort went with it, and the row is back on Bandcamp's order.
+      if (replaced) { reset(); announce = ""; }
+      apply();
+      // A batch from "View more results": asked for (the cards held are answered from the worker's memory) and ordered in.
+      if (chosen === "taste" && (applied === "taste" || state === "asking") && keysNow() !== askedKeys) void ask();
+    };
+    cleanups.push(onSettingsChanged((s) => { const on = s.enabled && s.recommend; if (on === recommend) return; recommend = on; if (!on) { restore?.(); reset(); } apply(); }));
+    void getSettings().then((s) => { recommend = s.enabled && s.recommend; render(); }).catch(() => undefined);
+    cleanups.push(() => { ctl?.abort(); restore?.(); restore = null; try { row?.unmount(); } catch { /* gone */ } row = null; });
+  }
+
   let observed = new Map<string, DiscoverCard>();
   let syncing = false;
+  let lastGrid: HTMLElement | null = null;
   const sync = () => {
     if (syncing) return; syncing = true;
     try {
@@ -313,6 +415,8 @@ export function startDiscover(doc: Document, settings: Pick<Settings, "enabled" 
       cardList = [];
       items.clear();
       for (const c of raw) { const it = index.get(c.tralbumId); if (it && it.type === c.type) { items.set(c.key, it); cardList.push(withItem(c, it)); } }
+      const replaced = lastGrid !== null && grid !== lastGrid; lastGrid = grid;
+      orderSync(replaced);
       cardsHandle.scan();
       const present = new Map(cardList.map((c) => [c.key, c] as const));
       for (const [key, c] of observed) if (!present.has(key)) enrichment.unobserve(c);

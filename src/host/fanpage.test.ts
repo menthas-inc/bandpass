@@ -407,7 +407,7 @@ describe("026 C3: the wishlist tab's wrapper", () => {
     expect(parts.items.parentElement).toBe(parts.grid); expect(parts.items.querySelector("#wishlist-items > ol.collection-grid")).not.toBeNull();
     expect(parts.inner).toBe(parts.grid.parentElement);
     // The live capture nests the list one div deeper than the fixture: the same block is found.
-    const captured = wishlistWrapper(findFanContainer(page(readFileSync(path.resolve(process.cwd(), "research/wishlist/capture/wishlist-dom.html"), "utf8")))!)!;
+    const captured = wishlistWrapper(findFanContainer(page(readFileSync(path.resolve(process.cwd(), "research/wishlist/capture/wishlist-dom.html"), "utf8").replace(/<script\b[\s\S]*?<\/script>|<link\b[^>]*>/gi, "")))!)!;
     expect(captured.items.id).toBe("wishlist-items-container"); expect(captured.inner.id).toBe("grids");
     expect(captured.items.querySelector("#wishlist-items > ol.collection-grid")).not.toBeNull();
     parts.items.setAttribute("style", "opacity: 0.9;");
