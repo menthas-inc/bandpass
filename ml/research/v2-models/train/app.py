@@ -577,6 +577,11 @@ def rank_fit(job: dict) -> dict:
     vol.reload()
     t0 = time.time()
     rel, cfg = job["release"], job["config"]
+    done = f"{VOL}/runs/{job['name']}/{job['arm']}-s{job['seed']}.json"
+    was = R.kept(done, job)                                   # a run whose container was replaced starts again: a fit it finished is not fitted twice (R5b, 2026-12-03)
+    if was is not None:
+        recs.log(f"{job['arm']} seed {job['seed']}: kept from before, not fitted again")
+        return was
     feats = (cfg.get("features") or recs.FEATURES) + cfg.get("add_features", []) + (R.FAN_FEATURES if cfg.get("fan") else [])
     feats = [f for f in feats if f not in cfg.get("drop_features", [])]
     taste = (lambda t, T: R.with_fan(t, R.fan_features(C, T, t.fan.unique(), first))) if cfg.get("fan") else (lambda t, T: t)
@@ -610,9 +615,12 @@ def rank_fit(job: dict) -> dict:
         pickle.dump({R.day_of(cs.T): {int(k): np.asarray(v) for k, v in r.items()} for cs, r in lists}, f)
     vol.commit()
     row = B.row(f"{job['name']}/{job['arm']}", lists) | {"seed": job["seed"], "release": rel, "commit": job["commit"]}
-    return {"row": row, "blend": B.row("blend", blend)["metrics"]["all"], "candidates": B.row("candidates", cand, ks=(None,))["metrics"]["all"],
-            "gain": dict(sorted(zip(feats, (100 * gain / gain.sum()).round(1).tolist()), key=lambda x: -x[1])),
-            "train_rows": rows_n, "minutes": round((time.time() - t0) / 60, 1)}
+    res = {"row": row, "blend": B.row("blend", blend)["metrics"]["all"], "candidates": B.row("candidates", cand, ks=(None,))["metrics"]["all"],
+           "gain": dict(sorted(zip(feats, (100 * gain / gain.sum()).round(1).tolist()), key=lambda x: -x[1])),
+           "train_rows": rows_n, "minutes": round((time.time() - t0) / 60, 1)}
+    res = json.loads(json.dumps(res))                         # as a restart will read it back
+    R.keep(done, job, res); vol.commit()
+    return res
 
 
 @app.function(image=rank_image, volumes={VOL: vol}, cpu=16, memory=(16_384, 131_072), timeout=6 * 3600, max_containers=8)

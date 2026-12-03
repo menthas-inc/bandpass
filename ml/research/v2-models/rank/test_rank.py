@@ -157,6 +157,21 @@ def test_a_wide_table_is_cut_to_any_number_a_source_and_the_nights_constants_com
     assert "cg_top" in R.with_cg(G[["fan", "album"]], G, keep_tops=True) and "cg_top" not in R.with_cg(G[["fan", "album"]], G)
 
 
+def test_a_finished_fit_is_kept_for_a_restart_and_only_for_the_same_job():
+    import json, tempfile
+    job = {"name": "x", "arm": "a", "release": "v1", "cutoffs": ["2026-08-15"], "seed": 1, "commit": "abc", "config": {"fans": 3000}}
+    with tempfile.TemporaryDirectory() as d:
+        f = os.path.join(d, "a-s1.json")
+        assert R.kept(f, job) is None                                                       # nothing kept yet
+        R.keep(f, job, {"row": {"name": "x/a"}, "minutes": 3.0})
+        assert R.kept(f, job) == {"row": {"name": "x/a"}, "minutes": 3.0}                   # the same job again: its result, no fit
+        assert R.kept(f, {**job, "commit": "def"}) == {"row": {"name": "x/a"}, "minutes": 3.0}   # the restart may carry another commit string; the work is the same
+        assert R.kept(f, {**job, "config": {"fans": 12000}}) is None and R.kept(f, {**job, "seed": 2}) is None   # another configuration or seed is another fit
+        assert R.kept(f, {**job, "cutoffs": ["2026-09-15"]}) is None and R.kept(f, {**job, "val_kind": "confirm"}) is None
+        open(f, "w").write("{half")                                                         # a file cut off mid-write is nothing kept
+        assert R.kept(f, job) is None
+
+
 def test_ranked_orders_each_fan_by_score():
     F = pd.DataFrame({"fan": [7, 7, 7, 8, 8], "album": [1, 2, 3, 4, 5]})
     r = R.ranked(F, [0.1, 0.9, 0.5, 2.0, 3.0], k=2)

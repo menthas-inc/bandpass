@@ -191,3 +191,21 @@ def ranked(F: pd.DataFrame, score, k: int = 300) -> dict:
     """{fan: albums, best first, the top k} of a score over a table's candidates."""
     G = F.assign(s=np.asarray(score, float)).sort_values(["fan", "s"], ascending=[True, False], kind="stable")
     return {int(f): x.album.to_numpy()[:k] for f, x in G.groupby("fan", sort=False)}
+
+
+def keep(path: str, job: dict, result: dict) -> None:
+    """A finished fit's result beside its lists, with the job it answers: what a restarted run reads before fitting again."""
+    import json, os
+    with open(path + ".part", "w") as f: json.dump({"job": job, "result": result}, f)
+    os.replace(path + ".part", path)
+
+
+def kept(path: str, job: dict):
+    """The result kept for this job, or None: the same release, cutoffs, seed, validation half and configuration."""
+    import json
+    same = lambda j: {k: j.get(k) for k in ("name", "arm", "release", "cutoffs", "seed", "config")} | {"val_kind": j.get("val_kind", "val")}
+    try:
+        with open(path) as f: was = json.load(f)
+        return was["result"] if same(was["job"]) == same(job) else None
+    except (OSError, ValueError, KeyError):
+        return None
