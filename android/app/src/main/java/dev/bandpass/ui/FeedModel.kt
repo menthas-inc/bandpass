@@ -65,6 +65,9 @@ object FeedModel {
     }.toMap()
     private val json = Json { ignoreUnknownKeys = true }
 
+    /** What the feed's line says once a refresh lands after it was said, the background job's included. */
+    fun landed(status: Status): Status = if (status == Status.Loading) status else Status.Ready
+
     /** "Updated 12 min ago" (AC-7). */
     fun age(refreshedAt: Long, now: Long, refreshing: Boolean = false): String {
         if (refreshing) return "Refreshing…"

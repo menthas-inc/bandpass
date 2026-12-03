@@ -310,6 +310,8 @@ private fun App() {
     val session by Session.current.collectAsState()
     val prefs by settings.prefs.collectAsState(Prefs())
     var feedStatus by remember { mutableStateOf<Status>(Status.Ready) }
+    // "Updated …" reads the last refresh that landed, the background job's included; a line said before it is out of date.
+    LaunchedEffect(prefs.refreshedAt) { feedStatus = FeedModel.landed(feedStatus) }
 
     // The player: a controller on the media service; position read twice a second while something is loaded.
     // Released with the screen: a controller left behind crashed the app when the service stopped (HeldTest).
