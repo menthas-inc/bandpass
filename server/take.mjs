@@ -18,6 +18,10 @@ const KINDS = { lists: { name: FAN_FILE, max: 4 * MB, fans: true }, scenes: { na
 const VECTOR_TABLES = ["album", "fan", "near", "meta"], DIM = 64;
 const RUN = /^[nt]-\d{8}-[0-9a-f]{8}$/;
 const KEPT_DAYS = 60, LOG_DAYS = 30;
+// Spec 025: a candidate model named by its day is the ranker's training's until that day's table is made (about 13 weeks after
+// the day: the gate runs some six weeks behind the calendar and the newest cutoff seven weeks behind the gate); a table is read
+// until its day is the oldest of five cutoffs four weeks apart. Past these, with room to spare, they are let go.
+const MODEL_DAYS = 100, TABLE_DAYS = 230, POINTER_DAYS = 250;
 const whole = (v) => Number.isSafeInteger(v) && v >= 0;
 const sha = (b) => createHash("sha256").update(b).digest("hex");
 const drop = (p) => fs.rmSync(p, { recursive: true, force: true });
@@ -239,11 +243,23 @@ export class Take {
     if (this.releases) await this.#releases();
     const age = (id) => (this.now() - Date.UTC(id.slice(2, 6), id.slice(6, 8) - 1, id.slice(8, 10))) / DAY;
     const listed = new Set(this.state_.fanIds());
+    // The dated candidate models and the ranker's tables (spec 025). A run a pointer names is not swept below, however old its id.
+    const days = (d) => (this.now() - Date.parse(`${d}T00:00:00Z`)) / DAY, named = new Set();
+    const tables = (await this.work.list("tables/")).map(({ key }) => ({ key, day: /^tables\/(\d{4}-\d{2}-\d{2})\.(?:parquet|fans\.json|json)$/.exec(key)?.[1] })).filter((o) => o.day);
+    const made = new Set(tables.filter((o) => o.key.endsWith(".parquet")).map((o) => o.day));
+    for (const { key } of await this.work.list("models/dated/")) {
+      const d = /^models\/dated\/(\d{4}-\d{2}-\d{2})\.json$/.exec(key)?.[1]; const p = d ? await readJson(this.work, key, JSON_MAX) : null;
+      if (!plain(p) || !RUN.test(p.run)) continue;            // not a pointer: not this rule's
+      if ((made.has(d) && days(d) > MODEL_DAYS) || days(d) > POINTER_DAYS) await this.work.del(key); else named.add(p.run);
+    }
+    const inUse = await readJson(this.work, "models/cg.json", JSON_MAX); if (plain(inUse) && RUN.test(inUse.run)) named.add(inUse.run);
+    for (const o of tables) if (days(o.day) > TABLE_DAYS) await this.work.del(o.key);
     for (const prefix of ["runs/", "models/", "asks/"]) {
       const held = (await this.work.list(prefix)).map(({ key }) => ({ key, run: key.split("/")[1], rest: key.split("/").slice(2) })).filter((o) => RUN.test(o.run) && o.rest.length);
       const newest = new Set((prefix === "asks/" ? [] : ["n", "t"]).flatMap((k) => [...new Set(held.map((o) => o.run))].filter((id) => id.startsWith(k)).sort().slice(-2)));
       for (const { key, run, rest } of held) {
         const fan = FAN_FILE.test(rest[1] ?? "") && ["lists", "scenes"].includes(rest[0]) ? Number.parseInt(rest[1], 10) : null;
+        if (prefix === "models/" && named.has(run)) continue;
         if ((age(run) > KEPT_DAYS && !newest.has(run)) || (rest[0] === "log.txt" && age(run) > LOG_DAYS) || (fan !== null && !listed.has(fan))) await this.work.del(key);
       }
     }

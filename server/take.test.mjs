@@ -129,7 +129,8 @@ test("a fan named as not scored needs no list; an index within a tenth is taken;
 });
 
 test("a run the server did not ask for is never looked at, and one that is not newer than what was taken is refused", async (t) => {
-  const w = world(t); w.publish(R2, "lists", LISTS); await w.take.tick(); assert.deepEqual([w.work.gets, w.kept("lists")], [[], []]);
+  // (The day's sweep reads one pointer of its own, the candidate model in use: spec 025. No run's file is read.)
+  const w = world(t); w.publish(R2, "lists", LISTS); await w.take.tick(); assert.deepEqual([w.work.gets.filter((k) => k !== "models/cg.json"), w.kept("lists")], [[], []]);
   w.run(R1); w.clock.now += 60_000; w.run(R2); await w.take.tick(); assert.deepEqual(w.kept("lists"), [R2]);
   w.publish(R1, "lists", LISTS); await w.take.tick(); assert.deepEqual(w.kept("lists"), [R2]); assert.equal(w.take.state().lists.run, R2);
 });
@@ -214,7 +215,7 @@ test("a link where its folder goes is removed, not followed", async (t) => {
 });
 
 test("looked at each minute for eight hours, then each hour for a day, then not; off never", async (t) => {
-  const w = world(t); w.run(); const n = () => { const c = w.work.gets.length; w.work.gets.length = 0; return c; };
+  const w = world(t); w.run(); const n = () => { const c = w.work.gets.filter((k) => k !== "models/cg.json").length; w.work.gets.length = 0; return c; };   // the day's sweep reads that one pointer (025)
   await w.take.tick(); assert.ok(n()); w.clock.now += 60_000; await w.take.tick(); assert.ok(n());
   w.clock.now = T0 + 9 * HOUR; await w.take.tick(); n(); w.clock.now += 60_000; await w.take.tick(); assert.equal(n(), 0); w.clock.now += HOUR; await w.take.tick(); assert.ok(n());
   w.clock.now = T0 + 25 * HOUR; await w.take.tick(); assert.equal(n(), 0);
@@ -238,6 +239,24 @@ test("once a day the bucket lets go of what is old and of what is an unlisted fa
   assert.deepEqual(left, [`asks/${mid}/state/ranker.txt`, "asks/night.json", "models/current.json", `models/${older}/ranker.txt`, `models/${TR}/ranker.txt`, `models/${oldest}x`,
     ...[mid].flatMap((r) => ["like/index.db", "lists/5.json", "report.json"].map((k) => `runs/${r}/${k}`)), ...[R1, R3].flatMap((r) => ["like/index.db", "lists/5.json", "log.txt", "report.json"].map((k) => `runs/${r}/${k}`)), "notes.txt", "state/gammas.json"].sort());
   w.work.put(`runs/${old}/report.json`, "x"); w.work.fails = () => null; w.run(); w.clock.now += 60_000; await w.take.tick(); assert.ok(w.work.o.has(`runs/${old}/report.json`), "once a day"); w.clock.now += DAY; await w.take.tick(); assert.ok(!w.work.o.has(`runs/${old}/report.json`));
+});
+
+test("a candidate model a pointer names is never swept; a day's pointer goes once its table is made and it is old; a table goes when it is past every week that could use it (025)", async (t) => {
+  const w = world(t);   // the clock stands at 2026-11-25
+  const asof = "t-20260517-000000a1", gate = "t-20261025-000000a2", inUse = "t-20260815-000000a3", loose = "t-20260601-000000a4", done = "t-20260614-000000a5", newer = "t-20261122-000000a6", newest = "t-20261123-000000a7";
+  for (const r of [asof, gate, inUse, loose, done, newer, newest]) for (const f of ["weights.safetensors", "catalog.npz"]) w.work.put(`models/${r}/${f}`, "x");
+  const point = (day, run) => w.work.put(`models/dated/${day}.json`, { run, T: 1, files: [] });
+  point("2026-05-17", asof); point("2026-10-25", gate); point("2026-06-14", done); w.work.put("models/dated/notes.txt", "x"); w.work.put("models/dated/2026-06-01.json", "{not json");
+  w.work.put("models/cg.json", { run: inUse, files: [] }); w.work.put("models/current.json", "x");
+  for (const d of ["2026-06-14", "2026-10-25", "2026-03-01"]) for (const x of ["parquet", "fans.json", "json"]) w.work.put(`tables/${d}.${x}`, "x");
+  await w.take.sweep(); const left = new Set(w.work.o.keys());
+  for (const r of [asof, gate, inUse, newer, newest]) assert.ok(left.has(`models/${r}/weights.safetensors`), `${r}: a pointer names it, or it is one of the newest two`);
+  assert.ok(!left.has(`models/${loose}/weights.safetensors`), "old, and nothing names it"); assert.ok(!left.has(`models/${done}/catalog.npz`) && !left.has("models/dated/2026-06-14.json"), "its day's table is made and the day is long past: the pointer goes, and the model with it");
+  assert.ok(left.has("models/dated/2026-05-17.json"), "no table yet: the training still needs this model, however old its day"); assert.ok(left.has("models/dated/2026-10-25.json"), "a table, but the day is recent: it will be a cutoff again");
+  assert.ok(left.has("models/dated/notes.txt") && left.has("models/dated/2026-06-01.json"), "what is not a pointer is not this rule's");
+  // A cutoff's table is used from seven weeks after its day until twenty-three, and the gate runs about six weeks behind the calendar: 230 days covers it.
+  assert.ok(!left.has("tables/2026-03-01.parquet") && !left.has("tables/2026-03-01.json") && !left.has("tables/2026-03-01.fans.json"), "past 230 days no week uses it");
+  assert.ok(left.has("tables/2026-10-25.parquet") && left.has("tables/2026-06-14.parquet") && left.has("tables/2026-06-14.json")); assert.ok(left.has("models/cg.json") && left.has("models/current.json"));
 });
 
 test("the last two runs of a kind are never swept, however old", async (t) => {
