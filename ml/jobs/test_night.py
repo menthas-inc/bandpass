@@ -169,7 +169,7 @@ class Whole(Base):
 
     def test_each_kind_is_published_whole_its_list_last(self):
         self.put_ask(); self.assertEqual(self.run_night(), 0)
-        mine = [k for k in self.work.puts if not k.endswith("progress.json")]
+        mine = [k for k in self.work.puts if not k.endswith(("progress.json", "starts.json"))]
         self.assertEqual(mine, [f"runs/{RUN}/{k}" for k in ("start.json", "lists/5.json", "lists/900.json", "lists.json", "scenes/5.json", "scenes/900.json", "scenes.json")] + ["state/gammas.json", "state/levels.npz"] +
                          [f"runs/{RUN}/{k}" for k in ("like/index.db", "like.json", "log.txt", "report.json")])
         lists = self.work.json(f"runs/{RUN}/lists.json"); body = (self.work.root / f"runs/{RUN}/lists/5.json").read_bytes()
@@ -239,7 +239,7 @@ class Carried(Base):
         self.assertEqual((self.data / "cg/weights.safetensors").read_text(), "w7"); self.assertEqual(int((self.data / "cg/catalog.npz").stat().st_mtime), 1_700_600_000)
         self.assertEqual(json.loads((self.data / "cg/pointer.json").read_text())["run"], "t-20261129-0000000c", "the step names the model its vectors are from")
         self.assertEqual(self.ran()[-1][1], ["vectors", "--fans", "5,900,77"])
-        mine = [k for k in self.work.puts if not k.endswith("progress.json")]
+        mine = [k for k in self.work.puts if not k.endswith(("progress.json", "starts.json"))]
         self.assertEqual(mine[-4:], [f"runs/{RUN}/{k}" for k in ("vectors/vectors.db", "vectors.json", "log.txt", "report.json")])
         v = self.work.json(f"runs/{RUN}/vectors.json"); self.assertEqual(([f["name"] for f in v["files"]], v["kind"], v["not_scored"]), (["vectors.db"], "vectors", []))
         self.assertEqual((self.work.root / f"runs/{RUN}/vectors/vectors.db").read_text(), "vectors of w7")
@@ -292,7 +292,7 @@ class Broken(Base):
 
     def test_what_the_runner_itself_raises_is_said_as_its_class(self):
         def at(key): raise RuntimeError(SECRET)
-        for bucket, where in ((self.releases, "publish-build"), (self.work, "state")):
+        for bucket, where in ((self.releases, "publish-build"), (self.work, "starts")):       # a run that cannot count its starts does not start
             bucket.at = at; self.put_ask(); self.assertEqual(self.run_night(), 1); self.assertEqual([l for l in self.said if "RuntimeError" in l][-1:], [f"{RUN} {where} RuntimeError"]); self.assertNotIn(SECRET, "\n".join(self.said))
             bucket.at = lambda key: None; shutil.rmtree(self.work.root / "runs", True)
 
@@ -323,7 +323,7 @@ class Interrupted(Base):
             self.seed(); (self.work.root / "state").mkdir(); (self.work.root / "state/gammas.json").write_text("g7"); self.put_ask()
             if end: self.kill_at(self.work, end)
             self.assertEqual(self.run_night(), 0, (end, self.said))
-            got = {**{f"w/{k}": v for k, v in self.work.tree().items() if not k.endswith(("report.json", "progress.json", "log.txt"))}, **{f"r/{k}": v for k, v in self.releases.tree().items()}, **{f"k/{k}": v for k, v in self.kept().items()}}
+            got = {**{f"w/{k}": v for k, v in self.work.tree().items() if not k.endswith(("report.json", "progress.json", "log.txt", "starts.json"))}, **{f"r/{k}": v for k, v in self.releases.tree().items()}, **{f"k/{k}": v for k, v in self.kept().items()}}
             clean = clean or got
             self.assertEqual({k: got.get(k) for k in set(got) | set(clean) if got.get(k) != clean.get(k)}, {}, end)
 

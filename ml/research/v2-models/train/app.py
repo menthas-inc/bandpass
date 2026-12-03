@@ -219,7 +219,14 @@ def train(job: dict) -> dict:
     root = f"{VOL}/runs/{job['name']}"; run_dir = f"{root}/{run}"
     for d in ("_done", "_failed"): os.makedirs(f"{root}/{d}", exist_ok=True)
     try:
-        shutil.rmtree(run_dir, ignore_errors=True)            # a run started again starts clean: its curves are one run's
+        # A run started again by hand starts clean: its curves are one run's. One whose container was taken back goes on from
+        # the checkpoint it kept (run.fit), when the job in its folder is this one to the letter.
+        mine = f"{run_dir}/job.json"
+        try: same = json.load(open(mine)) == job and os.path.exists(f"{run_dir}/resume/last.ckpt")
+        except (OSError, ValueError): same = False
+        if not same:
+            shutil.rmtree(run_dir, ignore_errors=True); os.makedirs(run_dir)
+            with open(mine, "w") as f: json.dump(job, f)
         with open(f"{VOL}/bench/{job['release']}/{job['cutoff']}.pkl", "rb") as f:
             p = pickle.load(f)
         over = int(job.get("overfit") or 0)
@@ -238,7 +245,7 @@ def train(job: dict) -> dict:
             else:
                 weights = [f for f in glob.glob(f"{d}/ckpt/*.ckpt") if not f.endswith("last.ckpt")][0]
         card = R.fit({**cfg, "name": job["name"], "seed": job["seed"]}, p["cat"], tr, val, run_dir,
-                     card={k: job[k] for k in ("name", "arm", "release", "commit")}, weights=weights)
+                     card={k: job[k] for k in ("name", "arm", "release", "commit")}, weights=weights, kept=vol.commit)
         with open(f"{root}/_done/{run}.json", "w") as f: json.dump(card, f)
         if os.path.exists(f"{root}/_failed/{run}.txt"): os.remove(f"{root}/_failed/{run}.txt")   # an earlier attempt's reason, no longer true
         return card
@@ -638,6 +645,10 @@ def rank_tune(job: dict) -> dict:
     import recs, rank as R
     vol.reload()
     t0 = time.time()
+    tried = f"{VOL}/runs/{job['name']}/tune" if job.get("name") else None     # a pass that starts again asks for the same settings: each is fitted once
+    was = R.held(tried, job) if tried else None
+    if was is not None:
+        return was
     cfg, params = job["config"], job["params"]
     feats = [f for f in (cfg.get("features") or recs.FEATURES) + cfg.get("add_features", []) if f not in cfg.get("drop_features", [])]
     var = f"-{cfg['table']}" if cfg.get("table") else ""
@@ -654,10 +665,34 @@ def rank_tune(job: dict) -> dict:
         for n in job["at"]:
             sc = m.predict(X, num_iteration=n)
             out[n]["hits100"].append(R.hits(tu, sc, 100)); out[n]["hits300"].append(R.hits(tu, sc, 300)); out[n]["niche100"].append(R.hits(tu, sc, 100, only=niche))
-    return {"params": params, "at": {str(n): v for n, v in out.items()}, "seed": job.get("seed", 0), "minutes": round((time.time() - t0) / 60, 1)}
+    res = {"params": params, "at": {str(n): v for n, v in out.items()}, "seed": job.get("seed", 0), "minutes": round((time.time() - t0) / 60, 1)}
+    if tried:
+        R.hold(tried, job, res); vol.commit()
+    return res
 
 
-@app.function(image=rank_image, volumes={VOL: vol}, timeout=10 * 3600)
+# Preemption (Modal's documentation, read 2026-12-03): a function's container can be taken back at any time and the function is
+# started again with the same input, as often as it happens; only a CPU function can opt out (`nonpreemptible`, three times
+# the price of its CPU and memory), a GPU function cannot. So here:
+#   - a pass that only directs other functions (rank_tuning, rank_bo, rank_experiment) opts out: it uses almost nothing, and
+#     taken back it cancelled every fit under it and began again (R5b: twice, $25 over its budget, no result);
+#   - what it directs keeps its result by its job (rank_table, cg_lists, rank_fit, rank_tune), so a pass that does start
+#     again reads what is done; a pass counts its starts and refuses a third (rank.started);
+#   - a training on a GPU keeps a checkpoint every few epochs and goes on from it (ml/cg/run.py).
+MAX_PASS_STARTS = 2
+
+
+def pass_stopped(out: str) -> bool:
+    """True, with failed.txt saying so, when this pass has started too often to be started again. Commits either way."""
+    import rank as R
+    n = R.started(out, MAX_PASS_STARTS)
+    if n is None:
+        with open(f"{out}/failed.txt", "w") as f: f.write(f"stopped: this pass was started {MAX_PASS_STARTS} times and never ended; remove {out}/starts to run it again")
+    vol.commit()
+    return n is None
+
+
+@app.function(image=rank_image, volumes={VOL: vol}, timeout=10 * 3600, nonpreemptible=True)
 def rank_tuning(s: dict, rev: str) -> dict:
     """The settings pass, left running (R5): the reference's settings at three seeds (the yardstick's noise); a grid of
     capacity and rate; then single changes around its best, each kept only if it is ahead at every cutoff; the kept
@@ -670,10 +705,10 @@ def rank_tuning(s: dict, rev: str) -> dict:
     out = f"{VOL}/runs/{s['name']}"; os.makedirs(out, exist_ok=True)
     for f in ("failed.txt", "summary.json"):
         if os.path.exists(f"{out}/{f}"): os.remove(f"{out}/{f}")
-    vol.commit()
+    if pass_stopped(out): return {"name": s["name"], "stopped": True}
     try:
         cfg = s["base"]
-        job = lambda params, at, seed=0: {"release": s["release"], "cutoffs": s["cutoffs"], "config": cfg, "params": params, "at": at, "seed": seed}
+        job = lambda params, at, seed=0: {"name": s["name"], "release": s["release"], "cutoffs": s["cutoffs"], "config": cfg, "params": params, "at": at, "seed": seed}
         mean = lambda r, n: float(np.mean(r["at"][str(n)]["hits100"]))
         ref_n = R.PARAMS["n_estimators"]
         noise = list(rank_tune.map([job({}, [ref_n], seed) for seed in (0, 1, 2)]))
@@ -707,11 +742,11 @@ def rank_tuning(s: dict, rev: str) -> dict:
         if s.get("reference"):
             res["versus"] = rank_versus.remote(s["release"], s["cutoffs"], s["name"], ["tuned"], s["reference"])
         with open(f"{out}/summary.json", "w") as f: json.dump(res, f)
-        vol.commit()
+        R.ended(out); vol.commit()
         return res
     except Exception:
         with open(f"{out}/failed.txt", "w") as f: f.write(traceback.format_exc())
-        vol.commit()
+        R.ended(out); vol.commit()
         raise
 
 
@@ -721,7 +756,7 @@ BO_SPACE = {"num_leaves": ("int", 15, 255), "learning_rate": ("float", 0.01, 0.1
             "subsample": ("lin", 0.5, 1.0), "reg_lambda": ("float", 0.01, 100.0), "lambdarank_truncation_level": ("int", 30, 400)}
 
 
-@app.function(image=rank_image, volumes={VOL: vol}, timeout=12 * 3600)
+@app.function(image=rank_image, volumes={VOL: vol}, timeout=12 * 3600, nonpreemptible=True)
 def rank_bo(s: dict, rev: str) -> dict:
     """The settings pass as a Bayesian search (R5b), left running: Optuna's TPE in parallel batches over BO_SPACE, each
     trial scored as rank_tune scores (training-side fans a month on, never the benchmark's) at the spec's `gate`; the
@@ -735,7 +770,7 @@ def rank_bo(s: dict, rev: str) -> dict:
     out = f"{VOL}/runs/{s['name']}"; os.makedirs(out, exist_ok=True)
     for f in ("failed.txt", "summary.json"):
         if os.path.exists(f"{out}/{f}"): os.remove(f"{out}/{f}")
-    vol.commit()
+    if pass_stopped(out): return {"name": s["name"], "stopped": True}
     try:
         cfg, bo = s["base"], s["bo"]
         listed, tables = rank_prepare(s, [cfg])
@@ -743,7 +778,7 @@ def rank_bo(s: dict, rev: str) -> dict:
         at = lambda lr: [cap(lr) // 4, cap(lr) // 2, 3 * cap(lr) // 4, cap(lr)]
         def job(params, gates, seed=0):
             p = {**params, "n_estimators": cap(params.get("learning_rate", R.PARAMS["learning_rate"]))}
-            return {"release": s["release"], "cutoffs": s["cutoffs"], "config": cfg, "params": p, "at": at(p.get("learning_rate", R.PARAMS["learning_rate"])), "seed": seed, "gates": gates}
+            return {"name": s["name"], "release": s["release"], "cutoffs": s["cutoffs"], "config": cfg, "params": p, "at": at(p.get("learning_rate", R.PARAMS["learning_rate"])), "seed": seed, "gates": gates}
         value = lambda r: max((float(np.mean(v["hits100"])), int(n)) for n, v in r["at"].items())   # the best tree count read, and which
         study = optuna.create_study(direction="maximize", sampler=optuna.samplers.TPESampler(seed=0, multivariate=True, constant_liar=True))
         for known in bo.get("start", []):                     # the night's settings and the earlier pass's best, tried first
@@ -786,11 +821,11 @@ def rank_bo(s: dict, rev: str) -> dict:
         for ref in s.get("references", []):                   # the two arms against earlier rankers, for the level
             res["versus"][f"over {ref}"] = rank_versus.remote(s["release"], s["cutoffs"], s["name"], ["night", "tuned"], ref)
         with open(f"{out}/summary.json", "w") as f: json.dump(res, f)
-        vol.commit()
+        R.ended(out); vol.commit()
         return res
     except Exception:
         with open(f"{out}/failed.txt", "w") as f: f.write(traceback.format_exc())
-        vol.commit()
+        R.ended(out); vol.commit()
         raise
 
 
@@ -847,7 +882,7 @@ def rank_prepare(s: dict, cfgs: list) -> tuple:
     return listed, tables
 
 
-@app.function(image=rank_image, volumes={VOL: vol}, timeout=6 * 3600)
+@app.function(image=rank_image, volumes={VOL: vol}, timeout=6 * 3600, nonpreemptible=True)
 def rank_experiment(s: dict, rev: str) -> dict:
     """A ranker spec end to end, left running: the tables it lacks (in parallel), every arm and seed, the spread over
     seeds; runs/<name>/summary.json when it is whole, runs/<name>/failed.txt with the reason when it is not."""
@@ -858,7 +893,7 @@ def rank_experiment(s: dict, rev: str) -> dict:
     out = f"{VOL}/runs/{s['name']}"; os.makedirs(out, exist_ok=True)
     for f in ("failed.txt", "summary.json"):                  # an earlier attempt's end is not this one's
         if os.path.exists(f"{out}/{f}"): os.remove(f"{out}/{f}")
-    vol.commit()
+    if pass_stopped(out): return {"name": s["name"], "stopped": True}
     try:
         g = R.grid(s["cutoffs"])
         cfgs = [{**s.get("base", {}), **over} for over in s["arms"].values()]
@@ -867,7 +902,7 @@ def rank_experiment(s: dict, rev: str) -> dict:
         if s.get("prepare_only"):                             # the tables alone, ahead of a run that will be read once
             res = {"name": s["name"], "commit": rev, "prepared": True, "tables": tables, "lists": listed}
             with open(f"{out}/summary.json", "w") as f: json.dump(res, f)
-            vol.commit()
+            R.ended(out); vol.commit()
             return res
         jobs = [{"name": s["name"], "arm": arm, "release": s["release"], "cutoffs": s["cutoffs"], "seed": seed, "commit": rev, "config": {**s.get("base", {}), **over},
                  "val_kind": s.get("val_kind", "val")} for arm, over in s["arms"].items() for seed in s["seeds"]]
@@ -887,11 +922,11 @@ def rank_experiment(s: dict, rev: str) -> dict:
         if src:
             res["cg_check"] = rank_cg_check.remote(s["release"], sorted({d for days in g.values() for d in days}), src)
         with open(f"{out}/summary.json", "w") as f: json.dump(res, f)
-        vol.commit()
+        R.ended(out); vol.commit()
         return res
     except Exception:
         with open(f"{out}/failed.txt", "w") as f: f.write(traceback.format_exc())
-        vol.commit()
+        R.ended(out); vol.commit()
         raise
 
 

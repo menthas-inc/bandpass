@@ -225,6 +225,28 @@ def test_each_check_is_scored_on_two_halves_and_the_card_says_what_choosing_on_o
     assert R.pick([1, 5, 2], [3, 1, 4]) == {"gain": -1.5, "on_itself": 1.5, "checks": 3, "best_check": [1, 2]}
 
 
+def test_a_run_whose_container_is_taken_back_goes_on_with_its_checks_and_its_tail():
+    """A GPU function cannot opt out of being taken back (Modal). A measured run that goes on from its kept checkpoint has every
+    check it made before (the two halves, the tail's average), not only those after: they ride in the checkpoint."""
+    cat, cs, train, val = forward_world(thin_world())
+    cfg = {"epochs": 4, "batch": 16, "uniform": 8, "lr": 0.02, "warmup": 2, "dim": 8, "log_every": 2, "workers": 0, "val_every": 1.0, "patience": 100, "keep_every": 1, "avg_tail": 1.0, "list_from": "last"}
+    with tempfile.TemporaryDirectory() as d:
+        was = R.CG.on_train_epoch_start
+        def taken_back(self):
+            if self.current_epoch == 3: raise RuntimeError("taken back")
+        R.CG.on_train_epoch_start = taken_back
+        try:
+            try: R.fit(cfg, cat, train, val, d, accelerator="cpu")
+            except RuntimeError as e: assert str(e) == "taken back"
+            else: raise AssertionError("the first run was not stopped")
+        finally: R.CG.on_train_epoch_start = was
+        assert os.path.exists(os.path.join(d, "resume", "last.ckpt"))
+        card = R.fit(cfg, cat, train, val, d, accelerator="cpu")
+        assert card["resumed_at"] == 3 * (len(train) // 16) and card["epochs_run"] == 4
+        assert card["pick"]["checks"] == 4 and card["avg"]["checks"] == 4, (card["pick"], card["avg"]["checks"])
+        assert not os.path.exists(os.path.join(d, "resume")) and os.path.exists(os.path.join(d, "ckpt", "last.ckpt"))
+
+
 def test_avg_tail_averages_the_tail_checks_weights_and_lists_from_them():
     import pickle, torch
     cat, cs, train, val = forward_world(world())

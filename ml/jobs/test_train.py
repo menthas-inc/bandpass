@@ -24,7 +24,7 @@ class Train(tn.Base):
         for v, whole in (("v9", True), ("v12", True), ("v13", False)): self.release(v, whole)
         (self.keep / "dataset/v14.tmp").mkdir(); self.put_ask(); self.assertEqual(self.train(), 0, self.said)
         self.assertEqual(self.steps(), ["train"]); self.assertEqual(self.ran()[0][1], ["train"]); self.assertEqual(json.loads((self.data / "seen.json").read_text()), ["v12"])
-        mine = [k for k in self.work.puts if not k.endswith("progress.json")]
+        mine = [k for k in self.work.puts if not k.endswith(("progress.json", "starts.json"))]
         self.assertEqual(mine, [f"models/{RUN}/ranker.txt", f"models/{RUN}/eval.json", "models/current.json"] + [f"runs/{RUN}/{k}" for k in ("log.txt", "report.json")])
         cur = self.work.json("models/current.json"); self.assertEqual((cur["run"], [f["name"] for f in cur["files"]], cur["trained_at"] > 0), (RUN, ["ranker.txt", "eval.json"], True))
         r = self.work.json(f"runs/{RUN}/report.json"); self.assertEqual([r[k] for k in ("run", "kind", "outcome", "model", "release_read")], [RUN, "train", "ok", RUN, "v12"])
@@ -50,7 +50,7 @@ class Train(tn.Base):
     def test_no_release_no_ask_an_old_one_and_a_nights_each_train_nothing(self):
         self.assertEqual(self.train(), 0); self.assertEqual(self.said, ["no ask"]); self.put_ask(); self.assertEqual(self.train(), 1); self.assertIn("no release", self.said[-1])
         self.release("v12"); self.put_ask(asked_at=NOW - 6 * 3_600_000 - 1); self.assertEqual(self.train(), 0); self.put_ask(run=tn.RUN); self.assertEqual(self.train(), 1); self.put_ask(kind="night"); self.assertEqual(self.train(), 1)
-        self.assertEqual(self.ran(), []); self.assertEqual(self.work.puts, [])
+        self.assertEqual(self.ran(), []); self.assertEqual([k for k in self.work.puts if not k.endswith("starts.json")], [], "a start that found no release counted itself and put nothing else")
 
     def test_it_needs_no_key_of_the_archive(self):
         env = {"BANDPASS_R2_ENDPOINT": "https://x.example", "BANDPASS_WORK_ID": "a", "BANDPASS_WORK_PASS": "b"}; os.environ.update(env); self.addCleanup(lambda: [os.environ.pop(k) for k in env])
@@ -88,7 +88,7 @@ class Recs2(Train):
         b = json.loads((self.data / "brought.json").read_text())
         self.assertEqual(b["model"], ["eval.json", "ranker.txt"], "the pair in service, for the gate"); self.assertEqual(b["tables"], ["2026-07-12.fans.json", "2026-07-12.parquet"], "a kept table comes as it is")
         self.assertEqual(b["cg"], [f"{d}/{n}" for d in ("2026-08-08", "2026-10-25") for n in ("catalog.npz", "pointer.json", "weights.safetensors")], "a model only where a table must be made (a day off its target is its day), and the gate's; none for a day with neither")
-        mine = [k for k in self.work.puts if not k.endswith("progress.json")]
+        mine = [k for k in self.work.puts if not k.endswith(("progress.json", "starts.json"))]
         self.assertEqual(mine, ["tables/2026-08-08.parquet", "tables/2026-08-08.fans.json", "tables/2026-08-08.json"] + [f"models/{RUN}/{n}" for n in ("ranker.txt", "eval.json", "ranker-base.txt")] + ["models/current.json"] + [f"runs/{RUN}/{k}" for k in ("log.txt", "report.json")])
         cur = self.work.json("models/current.json"); self.assertEqual((cur["run"], [f["name"] for f in cur["files"]]), (RUN, ["ranker.txt", "eval.json", "ranker-base.txt"]))
         t = self.work.json("tables/2026-08-08.json"); self.assertEqual([f["name"] for f in t["files"]], ["2026-08-08.parquet", "2026-08-08.fans.json"]); self.assertEqual(t["files"][0]["size"], len("table of 2026-08-08"))
@@ -99,6 +99,14 @@ class Recs2(Train):
         self.put_ask(); self.assertEqual(self.train(), 1); self.assertEqual(self.steps(), ["plan", "table", "table", "train"], "a step a table, then the fit, which fails here")
         self.assertEqual([k for k in self.work.puts if k.startswith("tables/")], [f"tables/2026-{d}.{x}" for d in ("08-08", "09-06") for x in ("parquet", "fans.json", "json")], "both are kept though no ranker was made")
         self.assertEqual(self.work.json("models/current.json")["run"], "t-20261122-00000000")
+
+    def test_a_run_that_keeps_starting_is_stopped_by_its_own_count_not_by_the_bill(self):
+        # Modal starts a function again when it takes its container back, with no limit of its own; a run counts its starts in the bucket.
+        self.served(); self.dated("2026-08-08", "t-20260808-000000a2"); self.dated("2026-10-25", "t-20261025-000000a4")
+        self.put_ask(); (self.work.root / f"runs/{RUN}").mkdir(parents=True, exist_ok=True); (self.work.root / f"runs/{RUN}/starts.json").write_text(json.dumps({"n": tr.Train.MAX_STARTS}))
+        self.assertEqual(self.train(), 1); self.assertEqual(self.ran(), [], "nothing is run"); self.assertTrue(any("started" in l for l in self.said), self.said)
+        r = self.work.json(f"runs/{RUN}/report.json"); self.assertEqual((r["outcome"], r["failed_step"]), ("failed", "restarts"))
+        self.said.clear(); self.assertEqual(self.train(), 0); self.assertEqual(self.said, ["no ask"], "and its report ends the asking: a further start does nothing")
 
     def test_a_ranker_the_gate_does_not_take_is_kept_and_what_serves_stays(self):
         self.served(); self.dated("2026-09-06", "t-20260906-000000a3"); self.dated("2026-10-25", "t-20261025-000000a4"); (self.ctl / "worse").write_text("")

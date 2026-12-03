@@ -23,6 +23,7 @@ NEAR, LOOSE = 3, 14      # days: a model or a table made within NEAR of a cutoff
 class Train(Night):
     KIND, RUN, STALE = "train", re.compile(r"^t-\d{8}-[0-9a-f]{8}$"), 6 * 3_600_000      # asked at 08:50 with the night's, begun at 11:30
     KINDS = ()
+    MAX_STARTS = 4       # each table is kept as it is made, so a start is seldom all lost; the fits (35 minutes each) are
 
     def _own(self, a): return True
     def _command(self): return ["sh", "-c", STEP]

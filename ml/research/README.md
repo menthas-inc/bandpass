@@ -70,6 +70,30 @@ What this routine is built to prevent, since each has happened here or happens t
   last step (round 2, 2026-12-01: no run had kept the weights the night would serve, and the final was trained again).
   A harness's first test reads the saved checkpoint's step and where the scored list comes from.
 
+## Before anything runs on Modal
+
+Modal can take a function's container back at any time and starts the function again with the same input, as often
+as it happens (its documentation, read 2026-12-03). Only a CPU function can opt out (`nonpreemptible=True`, three times
+the price of its CPU and memory); a GPU function cannot. Its limit of time is per start. What that has cost here:
+R5b (2026-12-02), a pass that held hours of fits in one container and began again from nothing twice: $52.69 against
+about $28 budgeted and no result; one training of an hour, 37 minutes in (2026-12-03).
+
+So, before a launch, each function it will run is one of these, and the entry's "Ran" line can say which:
+
+- **It keeps what it finishes, by its job, and reads it before working.** A table, a list, a fit, a tried setting
+  (`rank_table`, `cg_lists`, `rank_fit`, `rank_tune`): started again, it does only what is missing.
+- **It goes on from where it was.** A training keeps a checkpoint every few epochs and resumes from it
+  (`ml/cg/run.py`, `keep_every`); the card's `resumed_at` says when one did. A resumed run ends on the same step but not
+  on the same weights to the bit: say so where two runs are compared seed for seed.
+- **It only directs others, and opts out.** `rank_tuning`, `rank_bo`, `rank_experiment` are `nonpreemptible`: they use
+  almost nothing, and one taken back cancels everything under it.
+- **It is short enough to lose whole,** and the entry says how long that is.
+
+And every pass counts its starts and refuses one too many (`rank.started`; the jobs' runner and `cg.weekly` do the
+same in production), so a loop ends by its own count, not by the bill. A new long function that is none of the four
+is not launched. The watch on a run ends on the app's own state and on the month's metered spend, with a cap under
+the person's line: `python3 ml/research/watch.py <app id> <cap $>` beside every launch.
+
 ## The rules of the log
 
 1. **Write the bar before the run.** Every experiment's log entry starts with the question, the baseline it must beat,

@@ -172,6 +172,22 @@ def test_a_finished_fit_is_kept_for_a_restart_and_only_for_the_same_job():
         assert R.kept(f, job) is None
 
 
+def test_a_tried_setting_is_held_by_the_whole_of_its_job_and_a_pass_counts_its_starts():
+    import tempfile
+    job = {"name": "x", "release": "v1", "cutoffs": ["2026-08-15"], "config": {"table": "pick"}, "params": {"num_leaves": 31}, "at": [100, 200], "seed": 0, "gates": ["2026-08-15"]}
+    with tempfile.TemporaryDirectory() as d:
+        f = os.path.join(d, "tune")
+        assert R.held(f, job) is None
+        R.hold(f, job, {"at": {"100": 1.5}})
+        assert R.held(f, job) == {"at": {"100": 1.5}} and R.held(f, dict(reversed(list(job.items())))) == {"at": {"100": 1.5}}   # the same job, its keys in any order
+        for other in ({"params": {"num_leaves": 63}}, {"at": [100]}, {"seed": 1}, {"gates": None}, {"config": {"table": "wide"}}):
+            assert R.held(f, {**job, **other}) is None, other                                # anything else of it is another trial
+        assert len(os.listdir(f)) == 1
+        # A pass counts its starts where its next container reads them, and one start too many is refused (R5b: two restarts from nothing, a third queued).
+        assert [R.started(d, 3) for _ in range(4)] == [1, 2, 3, None]
+        R.ended(d); assert R.started(d, 3) == 1
+
+
 def test_ranked_orders_each_fan_by_score():
     F = pd.DataFrame({"fan": [7, 7, 7, 8, 8], "album": [1, 2, 3, 4, 5]})
     r = R.ranked(F, [0.1, 0.9, 0.5, 2.0, 3.0], k=2)

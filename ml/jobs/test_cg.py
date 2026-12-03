@@ -190,6 +190,20 @@ class Weekly(unittest.TestCase):
         self.assertEqual(self.work.json("models/cg.json")["run"], "t-20261129-00000001", "last week's serves on"); self.assertTrue(any("check" in l for l in self.said), self.said)
         self.assertFalse(any(k.endswith("near.bin") for k in self.work.puts), "no neighbours are made from a model that is not fit to serve")
 
+    def test_a_training_keeps_its_checkpoints_through_the_volumes_commit_and_a_chain_that_keeps_starting_stops(self):
+        # Modal starts a function again when it takes its container back, with no limit of its own (its documentation, 2026-12-03).
+        release(self.keep, "v3"); got = []
+        def taken_back(out, **k): got.append(k); raise RuntimeError("taken back")
+        commits = []
+        for n in range(cg.MAX_STARTS):
+            with self.assertRaises(RuntimeError): cg.weekly(work=self.work, keep=str(self.keep), now=lambda: 1_796_500_000_000, out=self.said.append, commit=lambda: commits.append(1), train=taken_back, cfg=TINY)
+        self.assertEqual(len(got), cg.MAX_STARTS); before = len(commits); got[0]["kept"](); self.assertEqual(len(commits), before + 1, "the training is handed the volume's commit, to call after each checkpoint it keeps")
+        self.assertEqual(cg.weekly(work=self.work, keep=str(self.keep), now=lambda: 1_796_500_000_000, out=self.said.append, commit=lambda: None, train=taken_back, cfg=TINY), 1)
+        self.assertEqual(len(got), cg.MAX_STARTS, "one start too many trains nothing"); self.assertTrue(any("started" in l and "stopped" in l for l in self.said), self.said)
+        self.assertEqual(self.work.puts, [])
+        # A training that ends clears the count: the next day's chain is its own.
+        self.said.clear(); self.assertEqual(self.weekly(now=lambda: 1_796_500_000_000 + 86_400_000), 0, self.said)
+
     def test_no_whole_release_is_no_model(self):
         (self.keep / "dataset/v9").mkdir(parents=True)
         self.assertEqual(self.weekly(), 1); self.assertEqual(self.work.puts, []); self.assertTrue(any("no release" in l for l in self.said))

@@ -78,9 +78,14 @@ def prep(release: str, out: str, T: int | None = None) -> dict:
     return {"T": T, "albums": len(cat.albums), "with_id": cat.sizes["id"], "fans": len(fans), "purchases": int(len(C))}
 
 
-def train(out: str, cfg: dict | None = None, accelerator: str = "auto") -> dict:
+MAX_STARTS = 6       # of one run's training: Modal starts a function again when it takes its container back, with no limit of its own
+
+
+def train(out: str, cfg: dict | None = None, accelerator: str = "auto", kept=None) -> dict:
+    """`kept`: called after each checkpoint the training keeps (ml/cg/run.py: every four epochs), so one whose container is
+    taken back goes on from the last of them instead of from its first step."""
     import data as D, run as R
-    return R.fit(cfg or FINAL, D.Catalog.load(os.path.join(out, "catalog.npz")), D.Fans.load(os.path.join(out, "fans.npz")), None, out, accelerator=accelerator)
+    return R.fit(cfg or FINAL, D.Catalog.load(os.path.join(out, "catalog.npz")), D.Fans.load(os.path.join(out, "fans.npz")), None, out, accelerator=accelerator, kept=kept)
 
 
 def model_of(folder: str, cat, cfg: dict | None = None):
@@ -224,7 +229,16 @@ def weekly(work, keep: str, now=lambda: int(time.time() * 1000), out=print, comm
         if all(os.path.exists(os.path.join(d, n)) for n in made): out(f"{run} {name} kept"); return
         t0 = time.time(); fn(); commit(); out(f"{run} {name} {round(time.time() - t0)}s")
     step("prep", ("catalog.npz", "fans.npz"), lambda: prep(os.path.join(kept, v), d, day_ms(as_of) if as_of else None))
-    step("train", ("weights.safetensors",), lambda: train(d))
+    # A training goes on from its last kept checkpoint, so a start is seldom wasted; one that keeps starting all the same (a
+    # container taken back inside its first minutes each time, or a fault that looks like it) is stopped here, not by the bill.
+    starts = os.path.join(d, "starts")
+    if not os.path.exists(os.path.join(d, "weights.safetensors")):
+        n = (int(open(starts).read() or 0) if os.path.exists(starts) else 0) + 1
+        if n > MAX_STARTS: out(f"{run} stopped: its training was started {n - 1} times and never ended; remove {starts} to try again"); return 1
+        with open(starts, "w") as f: f.write(str(n))
+        commit()
+    step("train", ("weights.safetensors",), lambda: train(d, kept=commit))
+    if os.path.exists(starts): os.remove(starts)
     prev, fans = None, []
     try:
         pointer = None if as_of else work_json(work, "models/cg.json", d)
