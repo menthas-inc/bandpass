@@ -58,6 +58,20 @@ describe("rank (003 AC-9, AC-10, AC-11)", () => {
     expect(ids(r.ordered)).toEqual(["c1", "c3", "c2", "c0", "c4"]);
     expect(ids(rank(cards, data, sel({ order: "similar" }), ctx()).ordered)).toEqual(["c0", "c1", "c2", "c3", "c4"]);
   });
+  it("Your taste (026 AC-1, AC-2): highest score first, a track by its album's score, unscored last both ways, ties by position; scored counts the shown", () => {
+    // t1 belongs to album 900 and takes its score; t4 was sold on its own and has one; t3 has none.
+    const taste = new Map([["a2", 900], ["a900", 400], ["t4", 400], ["t1", 999]]);
+    const c = ctx({ taste, untilSeconds: 0, albumOf: (k) => (k === "t1" ? 900 : undefined) });
+    const r = rank(cards, data, sel({ order: "taste" }), c);
+    expect(ids(r.ordered)).toEqual(["c1", "c3", "c0", "c4", "c2"]);
+    expect(ids(rank(cards, data, sel({ order: "taste" }), c, { reversed: true }).ordered)).toEqual(["c0", "c4", "c1", "c3", "c2"]);
+    expect(r.shown).toBe(4); // c3 is the duplicate
+    expect(r.scored).toBe(3);
+    expect(rank(cards, data, sel({ order: "taste", filters: { ...DEFAULT_SELECTION.filters, albumsOnly: true } }), c).scored).toBe(1);
+    const none = rank(cards, data, sel({ order: "taste" }), ctx({ untilSeconds: 0 }));
+    expect(ids(none.ordered)).toEqual(["c0", "c1", "c2", "c3", "c4"]);
+    expect(none.scored).toBe(0);
+  });
   it("supporters orders by the count, ties by position", () => {
     expect(ids(rank(cards, data, sel({ order: "supporters" }), ctx()).ordered)).toEqual(["c1", "c3", "c2", "c0", "c4"]);
   });

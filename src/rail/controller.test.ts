@@ -5,7 +5,8 @@ import { fakeBrowser } from "wxt/testing/fake-browser";
 import { findStoryList, stories } from "../host/feed";
 import { createFeedInfo } from "../feed/info";
 import { appendWalk, toWalked } from "../feed/walkStore";
-import { getSelection } from "../feed/selectionStore";
+import { DEFAULT_SELECTION, getSelection, setSelection } from "../feed/selectionStore";
+import { TASTE, type loadTaste } from "../taste/client";
 import { readSeen } from "../feed/seenStore";
 import { readHeard } from "../feed/heardStore";
 import { putRelease } from "../feed/releaseCache";
@@ -193,6 +194,139 @@ describe("RailController (003 AC-2, AC-3, AC-8, AC-9, AC-15, AC-17)", () => {
     expect(r.note ?? "").not.toContain("held back"); // the score stays in the record, not the receipt (2026-09-15)
     expect(controller.reasonFor(cards0[4]!.key)).toBe("3 fans who own 2 of yours");
     expect(controller.reasonFor(cards0[0]!.key)).toBeUndefined();
+  });
+  describe("Your taste (026 slice B)", () => {
+    type Load = typeof loadTaste;
+    /** Scores for the cards at these positions of the fixture's list, by the key the controller asks for. */
+    const answering = (scoreAt: Record<number, number>, atAsk?: () => void, cards = stories(list)) => vi.fn<Load>(async (keys, onScores) => {
+      atAsk?.();
+      const scores = new Map<string, number>();
+      for (const [i, v] of Object.entries(scoreAt)) { const k = Number(i) === 1 ? "a777" : cards[Number(i)]!.key; if (keys.includes(k)) scores.set(k, v); }
+      onScores(scores);
+      return "done";
+    });
+    /** The walk says the second card's track belongs to album 777 (by key: a later walk finds the list reordered). */
+    let albumTrack = "";
+    beforeEach(() => { albumTrack = stories(list)[1]!.key; });
+    const walk = async () => ({ stopped: "covered" as const, inRange: 10, walk: await appendWalk(1, walkedFromCards(list).map((w) => toWalked(w.key === albumTrack ? { ...w, albumId: 777 } : w)), { oldest: NOW - 40_000, end: false }, NOW) });
+    const settle = async (n = 20) => { for (let i = 0; i < n; i++) await tick(); };
+
+    it("B1: choosing it is pending and asks nothing; Rebuild feed says it is asking before the ask, asks for the cards' keys and applies; a filter afterwards asks nothing (AC-4, AC-7)", async () => {
+      const cards0 = stories(list);
+      const curtain: string[] = []; const seen: Array<string | undefined> = [];
+      const load = answering({ 5: 800, 3: 300, 7: 800, 1: 100 }, () => { seen.push(controller.receiptProps()?.message, curtain.at(-1), controller.railProps().announce); });
+      controller = make({ walk, taste: { offered: () => true, load }, curtain: (text) => { curtain.push(text); return { update: (t) => { curtain.push(t); }, hide: () => undefined }; } });
+      await controller.start();
+      const orders = controller.railProps().orders!;
+      expect(orders.map((o) => o.id)).toEqual(["newest", "following", "supporters", "released", "similar", "taste", "random"]);
+      expect(orders.find((o) => o.id === "taste")).toMatchObject({ label: "Your taste", names: { forward: "Closest to your taste first", reversed: "Furthest from your taste first" } });
+      controller.setOrder("taste"); await settle(4);
+      expect(controller.railProps().dirty).toBe(true);
+      expect(load).not.toHaveBeenCalled();
+      expect(stories(list).map((c) => c.li)).toEqual(cards0.map((c) => c.li));
+      expect(controller.tasteApplied()).toBe(false);
+      controller.rebuild(); await settle();
+      expect(load).toHaveBeenCalledTimes(1);
+      expect(load.mock.calls[0]![0]).toEqual(Array.from(new Set(cards0.map((c, i) => (i === 1 ? "a777" : c.key)))));
+      expect(seen).toEqual([TASTE.asking, TASTE.asking, TASTE.asking]);
+      const after = stories(list).map((c) => c.li);
+      expect(after.slice(0, 4)).toEqual([cards0[5]!.li, cards0[7]!.li, cards0[3]!.li, cards0[1]!.li]);
+      expect(after.slice(4)).toEqual(cards0.filter((_, i) => ![5, 7, 3, 1].includes(i)).map((c) => c.li));
+      expect(controller.railProps().dirty).toBe(false);
+      expect(controller.tasteApplied()).toBe(true);
+      const r = controller.receiptProps()!;
+      expect(`Reordered by ${r.orderLabel}`).toBe("Reordered by your taste");
+      expect(r.message).toBeUndefined();
+      expect(controller.railProps().announce).toContain("Reordered by your taste");
+      controller.setFilter("albumsOnly", true); await settle(6);
+      expect(load).toHaveBeenCalledTimes(1);
+      expect(stories(list).map((c) => c.li)).toEqual(after);
+    });
+    it("B1: pressed again it runs furthest first, and that Rebuild asks again", async () => {
+      const cards0 = stories(list);
+      const load = answering({ 5: 800, 3: 300 });
+      controller = make({ walk, taste: { offered: () => true, load } });
+      await controller.start();
+      controller.setOrder("taste"); await settle(4); controller.setOrder("taste"); await settle(4);
+      expect(controller.railProps().orderReversed).toBe(true);
+      controller.rebuild(); await settle();
+      expect(stories(list).map((c) => c.li).slice(0, 2)).toEqual([cards0[3]!.li, cards0[5]!.li]);
+      expect(controller.receiptProps()!.orderLabel).toBe("furthest from your taste first");
+      controller.setOrder("taste"); await settle(4); controller.rebuild(); await settle();
+      expect(load).toHaveBeenCalledTimes(2);
+      expect(stories(list).map((c) => c.li).slice(0, 2)).toEqual([cards0[5]!.li, cards0[3]!.li]);
+    });
+    it("B1: a failed ask leaves the applied order and says so, each failure in its own words", async () => {
+      let end: "away" | "none" | "not-connected" = "away";
+      const load = vi.fn<Load>(async () => end);
+      controller = make({ walk, taste: { offered: () => true, load } });
+      await controller.start();
+      controller.setOrder("supporters"); await settle(4); controller.rebuild(); await settle();
+      const bySupporters = stories(list).map((c) => c.li);
+      controller.setOrder("taste"); await settle(4); controller.rebuild(); await settle();
+      expect(load).toHaveBeenCalledTimes(1);
+      expect(stories(list).map((c) => c.li)).toEqual(bySupporters);
+      let r = controller.receiptProps()!;
+      expect(r.orderLabel).toBe("supporters");
+      expect(r.note).toBe("Your taste: the server did not answer");
+      expect(controller.railProps().dirty).toBe(true); // Rebuild feed is the way to try again
+      expect(controller.railProps().order).toBe("taste");
+      expect(controller.tasteApplied()).toBe(false);
+      end = "none"; controller.rebuild(); await settle();
+      r = controller.receiptProps()!;
+      expect(r.note).toBe("Your taste is built overnight. Nothing to sort by yet.");
+      end = "not-connected"; controller.rebuild(); await settle();
+      expect(controller.receiptProps()!.note).toBe("Your taste needs the Bandpass server.");
+      expect(stories(list).map((c) => c.li)).toEqual(bySupporters);
+    });
+    it("B2: the receipt carries scored of shown, live with the filters, and the development build logs the two numbers and nothing else (AC-3, AC-12)", async () => {
+      const said: string[] = [];
+      const log = vi.spyOn(console, "debug").mockImplementation((m: unknown) => { said.push(String(m)); });
+      try {
+        controller = make({ walk, taste: { offered: () => true, load: answering({ 5: 800, 3: 300, 7: 800, 1: 100 }) } });
+        await controller.start();
+        controller.setOrder("taste"); await settle(4); controller.rebuild(); await settle();
+        expect(controller.receiptProps()!.note).toBe("4 of 10 scored");
+        const lines = said.filter((m) => m.includes("taste"));
+        expect(lines).toEqual(["[bandpass] rail: taste: 4 of 10 shown scored"]);
+        controller.setFilter("albumsOnly", true); await settle(6);
+        expect(controller.receiptProps()!.note).toBe("1 of 2 scored");
+        controller.setFilter("albumsOnly", false); await settle(6);
+        // Another order chosen and not yet rebuilt: the list is still in taste order, and the receipt still counts.
+        controller.setOrder("supporters"); await settle(4);
+        expect(controller.receiptProps()!.note).toBe("4 of 10 scored");
+      } finally { log.mockRestore(); }
+    });
+    it("B2: a Rebuild that scored nothing says so, and a note of the scan's own follows the count", async () => {
+      controller = make({ walk, taste: { offered: () => true, load: answering({}) }, loadCards: async () => "stalled" });
+      await controller.start();
+      controller.setOrder("taste"); await settle(4); controller.rebuild(); await settle();
+      expect(controller.tasteApplied()).toBe(true);
+      expect(controller.receiptProps()!.note).toBe("Nothing here has a score yet. · Bandcamp stopped loading");
+    });
+    it("B1: not offered (no server, or Recommendations off) the rail has no such order, a stored choice reads as Bandcamp's order, and a list in it goes back when the offer ends", async () => {
+      await setSelection(1, { ...DEFAULT_SELECTION, order: "taste", range: "7d" });
+      controller = make({ walk });
+      await controller.start();
+      expect(controller.railProps().orders!.map((o) => o.id)).not.toContain("taste");
+      expect(controller.railProps().order).toBe("newest"); expect(controller.railProps().range).toBe("7d"); expect(controller.railProps().dirty).toBe(true); // the range alone
+      controller.setOrder("taste"); await settle(4);
+      expect(controller.railProps().order).toBe("newest");
+      controller.stop();
+      let on = true;
+      const cards0 = stories(list).map((c) => c.li);
+      const load = answering({ 5: 800 });
+      controller = make({ walk, taste: { offered: () => on, load } });
+      await controller.start();
+      expect(controller.railProps().order).toBe("taste");
+      controller.rebuild(); await settle();
+      expect(stories(list)[0]!.li).toBe(cards0[5]);
+      on = false; controller.tasteOfferChanged(); await settle(6);
+      expect(stories(list).map((c) => c.li)).toEqual(cards0);
+      expect(controller.railProps().order).toBe("newest");
+      expect(controller.railProps().orders!.map((o) => o.id)).not.toContain("taste");
+      expect(controller.tasteApplied()).toBe(false);
+    });
   });
   it("release date: Rebuild orders by the cached release dates, asks the queue for the missing ones, and offers Re-rank when another lands (tweak 2026-09-08)", async () => {
     const cards0 = stories(list);

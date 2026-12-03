@@ -6,7 +6,8 @@ import { browser } from "wxt/browser";
 /** 2026-09-08: "Times bought" and "Price" removed at the person's request; stored values outside this list read as the default. */
 /** 009: "similar" is Fans like you, the walk over 003's buyer lists (slice 0). */
 /** 2026-11-10: "random", a shuffle drawn per page load and again on a second press; the seed is never stored. */
-export const ORDERS = ["newest", "following", "supporters", "released", "similar", "random"] as const;
+/** 026: `taste` sits beside Fans like you; the rail offers it only where the build has a server and Recommendations is on. */
+export const ORDERS = ["newest", "following", "supporters", "released", "similar", "taste", "random"] as const;
 export const RANGES = ["24h", "3d", "7d", "14d", "30d"] as const;
 export type Order = (typeof ORDERS)[number];
 export type Range = (typeof RANGES)[number];

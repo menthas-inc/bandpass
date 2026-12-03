@@ -1,6 +1,7 @@
 // Glue inside the content script: the scheduler executor, the art marks, the
 // rail, the receipt above the story list, and the seen observer, all behind the two switches.
-import { FEED_ORIGIN } from "../recommend/metrics";
+import { FEED_ORIGIN, TASTE_ORIGIN } from "../recommend/metrics";
+import { loadTaste, tasteOffered } from "../taste/client";
 import { browser } from "wxt/browser";
 import type { PageData } from "../host/pagedata";
 import { findStoryList, findNewReleases, newReleases, isShown, containStories } from "../host/feed";
@@ -62,6 +63,8 @@ export interface FeedDataHooks {
   onDead?(): void;
   /** Which events count as the person's on the bar; default `isTrusted`. For tests. */
   trusted?(e: Event): boolean;
+  /** 026: Your taste: whether this build offers the order (it has a server), and the ask over the worker's port; tests hand in a fake. */
+  taste?: { offered: boolean; load: typeof loadTaste };
 }
 
 export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" | "background">, pageData: PageData, getURL: (p: string) => string = (p) => p, hooks: FeedDataHooks = {}): FeedDataHandles {
@@ -108,6 +111,9 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
   let drawerFor: string | null = null;
   let bar: BarHandle | null = null;
   let recommend: RecommendHandle | null = null;
+  /** 026: a play from the feed in taste order carries the feed's origin with the spec's number. */
+  let tasteApplied: () => boolean = () => false;
+  const feedOrigin = () => `${FEED_ORIGIN}${tasteApplied() ? TASTE_ORIGIN : ""}`;
   let wishlistPending = false;
   let wishlistOverride: { key: string; on: boolean } | null = null;
   const currentKey = () => view?.current?.storyKey;
@@ -261,7 +267,7 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
   cleanups.push(() => { client.stop(); bar?.unmount(); bar = null; });
   cleanups.push(startShortcuts(doc, { view: () => view, command: (c) => client.command(c), album: (c) => client.albumOf(c), playIn: (id) => { const c = view?.current; if (c) void client.playIn(c, id); } }));
   if (list0) {
-    cleanups.push(interceptPlay(list0, (card) => { bar?.restoreDrawer(); pauseHostAudio(doc); void client.play(card, undefined, { expand: true, featured: true, origin: FEED_ORIGIN }); }));
+    cleanups.push(interceptPlay(list0, (card) => { bar?.restoreDrawer(); pauseHostAudio(doc); void client.play(card, undefined, { expand: true, featured: true, origin: feedOrigin() }); }));
   }
   if (sidebar) {
     // A tile's run is the tiles Bandcamp shows, in their order; a hidden one is only in it when it was pressed.
@@ -274,7 +280,7 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
   }
   if (list0) {
     cleanups.push(startQueueControls(doc, {
-      onQueue: async (card) => (await client.queue(card, FEED_ORIGIN)) !== null,
+      onQueue: async (card) => (await client.queue(card, feedOrigin())) !== null,
       queuedKeys: () => queuedKeysOf(view?.queue ?? []),
       onQueueChange: (cb) => { viewListeners.add(cb); return () => viewListeners.delete(cb); },
     }));
@@ -326,7 +332,7 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
     like,
     getRelease: (key) => getRelease(key), info, onDataChange: (cb) => { const off = onDataChange(cb); likeListeners.add(cb); return () => { off(); likeListeners.delete(cb); }; }, playing: playingNow,
     onPlayingChange: (cb) => { viewListeners.add(cb); return () => viewListeners.delete(cb); },
-    onPlay: (card, trackId) => { bar?.restoreDrawer(); pauseHostAudio(doc); void client.play(card, undefined, { expand: true, featured: true, startTrackId: trackId, origin: FEED_ORIGIN }); },
+    onPlay: (card, trackId) => { bar?.restoreDrawer(); pauseHostAudio(doc); void client.play(card, undefined, { expand: true, featured: true, startTrackId: trackId, origin: feedOrigin() }); },
   }));
 
   // The rail, the receipt above the story list, and the seen observer.
@@ -334,6 +340,10 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
   let rail: RailHandle | null = null;
   let receipt: ReceiptHandle | null = null;
   if (list) {
+    // 026: Your taste is offered where the build has a server and Recommendations is on; the switch is read before the rail starts,
+    // so a stored choice is not mistaken for one that is not offered.
+    const tasteDeps = hooks.taste ?? { offered: tasteOffered(), load: loadTaste };
+    let recommendOn = false;
     const controller = new RailController({
       doc, list, fanId, holder, newestStoryDate: pageData.newestStoryDate, info,
       playing: playingNow,
@@ -344,7 +354,10 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
       curtain: (text, onCancel) => showCurtain(doc, text, onCancel),
       collection,
       enqueue: async (task) => { await updateState((s) => (s.queue.some((t) => taskKey(t) === taskKey(task)) ? raise(s, taskKey(task), task.priority) : enqueue(s, task))); },
+      taste: { offered: () => tasteDeps.offered && recommendOn, load: tasteDeps.load },
     });
+    tasteApplied = () => controller.tasteApplied();
+    cleanups.push(onSettingsChanged((s) => { const on = s.enabled && s.recommend; if (on === recommendOn) return; recommendOn = on; controller.tasteOfferChanged(); }));
     // The background queue's size and progress, as one job in the rail (2026-09-08).
     let job: Job | null = null;
     let schedulerState: SchedulerState | null = null;
@@ -423,7 +436,7 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
     cleanups.push(() => { recommend?.stop(); recommend = null; graphClient.close(); });
     // In the Recommendations tab the same mount, above "Fan Activity", carries that tab's one line in moss (2026-09-10 night).
     receipt = mountReceipt(doc, () => { const r = recommend?.rail(); return r?.recsActive ? r.receipt : controller.receiptProps(); }, getURL);
-    void controller.start().catch((e) => { if (import.meta.env.DEV) console.debug(`[bandpass] rail start failed: ${(e as Error).name}: ${(e as Error).message}`); });
+    void getSettings().then((s) => { recommendOn = s.enabled && s.recommend; }).catch(() => undefined).then(() => controller.start()).catch((e) => { if (import.meta.env.DEV) console.debug(`[bandpass] rail start failed: ${(e as Error).name}: ${(e as Error).message}`); });
     reasonOf = (key) => controller.reasonFor(key);
     cleanups.push(() => { controller.stop(); rail?.unmount(); receipt?.unmount(); });
     // Bandcamp's own player: its plays still mark seen unless Bandpass owns play; and when it starts, Bandpass pauses.

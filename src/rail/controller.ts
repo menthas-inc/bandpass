@@ -25,8 +25,9 @@ import { walk as defaultWalk, type WalkStop } from "../feed/walk";
 import { readWalk, type Walk } from "../feed/walkStore";
 import type { PlayingCard } from "../player/run";
 import { heardWithAlbum } from "../feed/heardStore";
+import { TASTE, tasteKey, type loadTaste, type TasteEnd } from "../taste/client";
 
-export const ORDER_LABELS: Record<Order, string> = { newest: "Newest first", following: "Bought by fans you follow", supporters: "Supporters", released: "Release date", similar: "Fans like you", random: "Random" };
+export const ORDER_LABELS: Record<Order, string> = { newest: "Newest first", following: "Bought by fans you follow", supporters: "Supporters", released: "Release date", similar: "Fans like you", taste: TASTE.label, random: "Random" };
 /** The order rows' accessible names by direction (2026-10-07): the chosen row says which way it runs. */
 export const ORDER_ROW_NAMES: Record<Order, { forward: string; reversed: string }> = {
   newest: { forward: "Newest first", reversed: "Oldest first" },
@@ -34,6 +35,7 @@ export const ORDER_ROW_NAMES: Record<Order, { forward: string; reversed: string 
   supporters: { forward: "Supporters, most first", reversed: "Supporters, fewest first" },
   released: { forward: "Release date, newest first", reversed: "Release date, oldest first" },
   similar: { forward: "Fans like you, most first", reversed: "Fans like you, least first" },
+  taste: { forward: TASTE.direction(false), reversed: TASTE.direction(true) },
   random: { forward: "Random order", reversed: "Random order" },
 };
 /** The receipt's and the announcement's words for each direction (2026-10-07); the default direction keeps the order's own label. */
@@ -43,6 +45,8 @@ export const ORDER_DIRECTION_LABELS: Record<Order, { forward: string; reversed: 
   supporters: { forward: "supporters", reversed: "fewest supporters first" },
   released: { forward: "release date", reversed: "oldest release first" },
   similar: { forward: "fans like you", reversed: "least like you first" },
+  // After "Reordered by": "by your taste" and "furthest from your taste first" (026 AC-1).
+  taste: { forward: "your taste", reversed: TASTE.by(true) },
   random: { forward: "a shuffle", reversed: "a shuffle" },
 };
 export const RANGE_LABELS: Record<Range, string> = { "24h": "24h", "3d": "3d", "7d": "7d", "14d": "14d", "30d": "30d" };
@@ -78,6 +82,9 @@ export interface ControllerDeps {
   playing?(): { current: PlayingCard; playing: boolean } | null;
   /** 009 slice 0: the walk over the stored buyer lists for the loaded story keys; the default reads the stores and runs the model. */
   similar?: typeof defaultSimilar;
+  /** 026 slice B: Your taste. `offered` is the build having a server and Recommendations being on, read at each use; `load` asks
+      the worker for the cards' scores. Absent, the order is not in the rail. */
+  taste?: { offered(): boolean; load: typeof loadTaste };
 }
 
 interface Progress { label: string; done: number; of: number; paused: boolean }
@@ -138,6 +145,22 @@ export class RailController {
   /** Every ranking pass, live or from Rebuild, runs through this chain, one at a time. */
   private chain: Promise<unknown> = Promise.resolve();
   private pending = false;
+  /** 026: the scores the last Rebuild in taste order asked for; a live pass reads them and asks nothing. */
+  private taste: ReadonlyMap<string, number> = new Map();
+  /** 026 AC-4: Rebuild is asking for the scores; its own flag, because `compute()` renders only when it returns. */
+  private asking = false;
+  private tasteOn(): boolean { return this.d.taste?.offered() === true; }
+  /** A stored Your taste where it is not offered reads as Bandcamp's order, range and filters kept; nothing is written. */
+  private read(s: Selection): Selection { return s.order === "taste" && !this.tasteOn() ? { ...s, order: "newest" } : s; }
+  /** The list is in taste order: its plays carry `feed@026`. */
+  tasteApplied(): boolean { return this.reordered && this.applied.order === "taste"; }
+  /** Recommendations switched: the order leaves the rail or returns to it, and a list in it goes back to Bandcamp's order. */
+  tasteOfferChanged = () => {
+    if (this.tasteOn() || this.selection.order !== "taste") { this.d.render(); return; }
+    if (this.tasteApplied()) this.restoreOrder();
+    this.reversed = false; this.selection = this.read(this.selection);
+    void this.recompute();
+  };
 
   constructor(private d: ControllerDeps) {}
 
@@ -145,9 +168,9 @@ export class RailController {
     const [selection, seen, walkData, heard] = await Promise.all([getSelection(this.d.fanId), readSeen(this.d.fanId), readWalk(this.d.fanId), readHeard(this.d.fanId)]);
     this.heardAtLoad = heard;
     if (this.stopped) return;
-    this.selection = selection; this.seen = { ...heard, ...seen }; this.walkData = walkData;
+    this.selection = this.read(selection); this.seen = { ...heard, ...seen }; this.walkData = walkData;
     this.d.info.absorbWalk(walkData);
-    this.cleanups.push(onSelectionChanged(this.d.fanId, (s) => { this.selection = s; void this.recompute(); }));
+    this.cleanups.push(onSelectionChanged(this.d.fanId, (s) => { this.selection = this.read(s); void this.recompute(); }));
     this.cleanups.push(onSeenChanged(this.d.fanId, (s) => { this.seen = { ...this.heardAtLoad, ...s }; void this.recompute(); }));
     // Buyer lists land every couple of seconds for a long while; one pass per burst is plenty.
     const onData = debounce(() => void this.recompute(), this.d.dataDebounceMs ?? DATA_DEBOUNCE_MS);
@@ -184,7 +207,7 @@ export class RailController {
     await this.recompute();
   }
   setOrder = (id: string) => {
-    if (!(ORDERS as readonly string[]).includes(id)) return;
+    if (!(ORDERS as readonly string[]).includes(id) || (id === "taste" && !this.tasteOn())) return;
     // The chosen order pressed again flips its direction (the person, 2026-10-07); another order starts in its own direction.
     // Random pressed again reshuffles instead (2026-11-10).
     if (id === this.selection.order) { if (id === "random") this.seed = newSeed(); else this.reversed = !this.reversed; this.undo = null; this.note = null; void this.recompute(); return; }
@@ -260,7 +283,7 @@ export class RailController {
     this.d.render();
     const walkFn = this.d.walk ?? defaultWalk;
     const loadFn = this.d.loadCards ?? defaultLoadCards;
-    let walkStopped = "covered" as WalkStop; let loadStopped = "covered" as LoadStop;
+    let walkStopped = "covered" as WalkStop; let loadStopped = "covered" as LoadStop; let tasteEnd = "done" as TasteEnd;
     // A holder, not a let: the closures below assign it and TypeScript would otherwise narrow it to null.
     // The curtain goes up at the press (fix 2026-09-10): the scan used to run for ten silent seconds before anything took the page.
     const curtain: { current: { update(text: string): void; hide(): void } | null } = { current: this.d.curtain?.(`Scanning · 0 of ${days} days`, this.cancel) ?? null };
@@ -282,12 +305,24 @@ export class RailController {
         return loadStopped;
       },
       matches: () => (this.snap ? matches(this.d.list, this.snap) : true),
-      rank: () => this.serialized(async () => {
+      rank: async () => {
+        // 026: the one place the scores are asked for. The line is rendered before the ask; a failure throws, so nothing is applied.
+        if (order === "taste") {
+          this.asking = true; this.announce = TASTE.asking; curtain.current?.update(TASTE.asking); this.d.render();
+          const keys = Array.from(new Set(stories(this.d.list).map((c) => tasteKey({ key: c.key, albumId: this.d.info.albumIdOf(c.key) }))));
+          let scores: ReadonlyMap<string, number> = new Map();
+          tasteEnd = await this.d.taste!.load(keys, (m) => { scores = new Map(m); }, { signal: ac.signal }).catch((): TasteEnd => "away");
+          this.asking = false;
+          if (tasteEnd !== "done") throw new Error("taste");
+          this.taste = scores;
+        }
+        return this.serialized(async () => {
         const current = snapshot(this.d.list);
         this.snap = this.snap ? [...this.snap, ...current.filter((el) => !this.snap!.includes(el))] : current;
         await this.compute();
         return { shown: this.ranked?.shown ?? 0, total: this.ranked?.total ?? 0 };
-      }),
+        });
+      },
       apply: () => {
         if (!this.ranked) return;
         applyOrder(this.d.list, this.ranked.ordered, this.ranked.hidden);
@@ -298,9 +333,12 @@ export class RailController {
       scrollToReceipt: () => this.d.scrollToReceipt(),
     });
     curtain.current?.hide();
-    this.progress = null; this.abort = null;
+    this.progress = null; this.abort = null; this.asking = false;
     this.d.onBusy?.(false);
-    if (!result.ok) {
+    if (!result.ok && tasteEnd !== "done") {
+      // The list keeps the order it is in and the rail stays dirty: Rebuild feed is the way to try again.
+      this.note = tasteEnd === "cancelled" ? "Scan cancelled" : TASTE.failed(tasteEnd); this.announce = this.note;
+    } else if (!result.ok) {
       this.note = result.reason === "cancelled" ? "Scan cancelled" : result.reason === "rate-limited" ? "Bandcamp asked us to slow down; try again in a few minutes" : result.reason === "network" ? "Lost the connection; what was scanned is kept" : result.reason === "reset" ? "Bandcamp reset the order" : "Something went wrong; nothing was changed";
     } else {
       const notes: string[] = [];
@@ -309,6 +347,8 @@ export class RailController {
       if (loadStopped === "stalled") notes.push("Bandcamp stopped loading");
       this.note = notes.length ? notes.join("; ") : null;
       this.announce = `Reordered by ${ORDER_DIRECTION_LABELS[order][reversed ? "reversed" : "forward"]}, ${result.shown} of ${result.total} stories`;
+      // 026 AC-12: the share scored, by count only, for the live pass to read.
+      if (order === "taste") debug(`taste: ${this.ranked?.scored ?? 0} of ${result.shown} shown scored`);
     }
     this.d.render();
   }
@@ -372,7 +412,7 @@ export class RailController {
       try { this.similar = await (this.d.similar ?? defaultSimilar)(cards.map((c) => c.key), this.d.fanId, (this.d.now ?? Date.now)()); } catch { this.similar = null; }
     }
     const similar = this.similar ? new Map(this.similar.order.map((k, i) => [k, i])) : undefined;
-    const ranked = rank(cards, this.walkData.stories, s, { nowSeconds: now, untilSeconds, owned: this.owned, followedFans: this.followedFans, collectors, seen: this.seen, albumOf: (k) => this.d.info.albumIdOf(k), releaseDates: dates, ...(playing ? { playing } : {}), ...(similar ? { similar } : {}) }, { reversed: this.reversed, seed: this.seed });
+    const ranked = rank(cards, this.walkData.stories, s, { nowSeconds: now, untilSeconds, owned: this.owned, followedFans: this.followedFans, collectors, seen: this.seen, albumOf: (k) => this.d.info.albumIdOf(k), releaseDates: dates, ...(playing ? { playing } : {}), ...(similar ? { similar } : {}), ...(s.order === "taste" || this.applied.order === "taste" ? { taste: this.taste } : {}) }, { reversed: this.reversed, seed: this.seed });
     const cardLis = new Set(cards.map((c) => c.li));
     this.otherEls = Array.from(this.d.list.querySelectorAll<HTMLElement>(":scope > li.story:has(> .story-innards)")).filter((li) => !cardLis.has(li));
     this.cards = cards; this.ranked = ranked; this.others = Math.max(0, countStories(this.d.list) - cards.length);
@@ -410,7 +450,7 @@ export class RailController {
     const s = this.selection; const r = this.ranked;
     const seenCount = this.cards.filter((c) => heardWithAlbum((k) => this.seen[k] !== undefined, c.key, this.d.info.albumIdOf(c.key))).length;
     return {
-      orders: ORDERS.map((id) => ({ id, label: ORDER_LABELS[id], names: ORDER_ROW_NAMES[id], ...(id === "random" ? { shuffle: true } : {}) })), order: s.order, orderReversed: this.reversed,
+      orders: ORDERS.filter((id) => id !== "taste" || this.tasteOn()).map((id) => ({ id, label: ORDER_LABELS[id], names: ORDER_ROW_NAMES[id], ...(id === "random" ? { shuffle: true } : {}) })), order: s.order, orderReversed: this.reversed,
       ranges: RANGES.map((id) => ({ id, label: RANGE_LABELS[id] })), range: s.range,
       // A switch's count is what the page shows with it on: the rows it cannot judge (a fan's activity, a band post) stay, so they
       // count; only New releases only hides them (live pass 2026-11-19: "Unheard only 9" beside "10 stories").
@@ -431,7 +471,7 @@ export class RailController {
   }
   receiptProps(): FeedReceiptProps | null {
     const s = this.selection; const r = this.ranked;
-    if (this.progress) return { orderLabel: ORDER_LABELS[s.order].toLowerCase(), progress: { label: this.progress.label, done: this.progress.done, of: this.progress.of }, onCancel: this.cancel };
+    if (this.progress) return { ...(this.asking ? { message: TASTE.asking } : {}), orderLabel: ORDER_LABELS[s.order].toLowerCase(), progress: { label: this.progress.label, done: this.progress.done, of: this.progress.of }, onCancel: this.cancel };
     // Duplicates hide in Bandcamp's own order too (2026-09-14), and the receipt says so even with nothing else on.
     if (!this.reordered && !this.liveFiltersActive() && !this.note && !r?.duplicates) return null;
     // Cards older than the range are not part of the count: "30 stories · 80 older hidden".
@@ -444,6 +484,9 @@ export class RailController {
     const moreLists = this.applied.order === "following" && r && r.knownLists > this.listsAtRebuild;
     const moreDates = this.applied.order === "released" && r && r.knownDates > this.datesAtRebuild;
     const rerank = this.reordered && (moreLists || moreDates);
+    // 026 AC-3: a list in taste order says how many of the cards it shows were scored, live with the filters.
+    const scored = this.tasteApplied() && r ? (r.scored ? `${r.scored.toLocaleString()} of ${r.shown.toLocaleString()} scored` : TASTE.noneScored) : null;
+    const note = [scored, this.note].filter(Boolean).join(" · ");
     return {
       orderLabel: this.reordered ? ORDER_DIRECTION_LABELS[this.applied.order][this.applied.reversed ? "reversed" : "forward"] : undefined,
       rangeLabel: this.reordered ? RANGE_LONG[this.applied.range] : undefined,
@@ -451,7 +494,7 @@ export class RailController {
       shown: (r?.shown ?? 0) + this.othersShown(), total: (r?.total ?? 0) + this.others - older,
       olderHidden: older || undefined,
       duplicatesHidden: r?.duplicates || undefined,
-      note: this.note || undefined,
+      note: note || undefined,
       onRerank: rerank ? this.rerank : undefined,
       rerankLabel: r ? (this.applied.order === "released" ? `Re-rank (${r.knownDates} of ${r.knownDates + r.unknownDates} dates known)` : `Re-rank (${r.knownLists} of ${r.knownLists + r.unknownLists} lists known)`) : undefined,
       onReset: this.reordered ? this.bandcampOrder : undefined,

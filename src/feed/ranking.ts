@@ -8,6 +8,7 @@ import type { WalkedStory } from "./walkStore";
 import { playsCard, type PlayingCard } from "../player/run";
 import { shuffleValue } from "../shuffle";
 import { heardWithAlbum } from "./heardStore";
+import { tasteKey } from "../taste/client";
 
 export interface RankContext {
   nowSeconds: number;
@@ -24,6 +25,8 @@ export interface RankContext {
   playing?: PlayingCard;
   /** 009 slice 0: the walk's rank per story key (0 first); a key it did not score sorts after, in Bandcamp's order. */
   similar?: Map<string, number>;
+  /** 026: the fan's score by `tasteKey` (a track by its album's when `albumOf` knows it); a card with none sorts after, in Bandcamp's order. */
+  taste?: ReadonlyMap<string, number>;
   /** 2026-11-20: a track card's album, when known: a card is unheard only while neither it nor its album is heard. */
   albumOf?: (key: string) => number | undefined;
 }
@@ -46,6 +49,8 @@ export interface Ranked {
   olderHidden: number;
   /** Release stories (nr, np) among the cards, hidden or not. */
   releases: number;
+  /** 026 AC-3: the shown cards that have a taste score. */
+  scored: number;
   /** Cards hidden as a second story of an item already shown (the person, 2026-09-14): the latest story stands. */
   duplicates: number;
   /** How many cards each of the three filters would keep on its own: the count on its rail row. */
@@ -99,6 +104,7 @@ export function rank(cards: StoryCard[], walked: WalkedStory[], selection: Selec
     const d = ctx.releaseDates?.get(r.card.key);
     if (d !== undefined) { r.released = d; knownDates++; } else unknownDates++;
   }
+  const tasteOf = (r: Row) => ctx.taste?.get(tasteKey({ key: r.card.key, albumId: ctx.albumOf?.(r.card.key) }));
   // `dir` is the order's direction (2026-10-07): -1 reverses the term alone; what is unknown stays last and ties stay by position.
   const dir = opts.reversed ? -1 : 1;
   // One draw per item and buyer: two stories of one release are two cards.
@@ -122,6 +128,12 @@ export function rank(cards: StoryCard[], walked: WalkedStory[], selection: Selec
       const ka = ra !== undefined, kb = rb !== undefined;
       if (ka !== kb) return ka ? -1 : 1;
       return dir * ((ra ?? 0) - (rb ?? 0)) || byIndex(a, b);
+    },
+    taste: (a, b) => {
+      const ta = tasteOf(a), tb = tasteOf(b);
+      const ka = ta !== undefined, kb = tb !== undefined;
+      if (ka !== kb) return ka ? -1 : 1;
+      return dir * ((tb ?? 0) - (ta ?? 0)) || byIndex(a, b);
     },
   };
   const ordered = rows.slice().sort(sorters[selection.order]);
@@ -194,6 +206,7 @@ export function rank(cards: StoryCard[], walked: WalkedStory[], selection: Selec
     olderHidden: older.size,
     releases: rows.filter((r) => RELEASE_STORY_TYPES.has(r.card.storyType)).length,
     duplicates,
+    scored: ctx.taste ? rows.filter((r) => !hidden.has(r.card.li) && tasteOf(r) !== undefined).length : 0,
     counts: keep,
     otherFans: tail.length,
     otherCount: tail.reduce((n, f) => n + f.count, 0),

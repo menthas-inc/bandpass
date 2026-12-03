@@ -88,11 +88,28 @@ that found it:
 
 ## B · The feed (AC-7, AC-12)
 
-- [ ] **B1 · The order.** `src/feed/ranking.test.ts`: a `taste` sorter, unscored last both ways, ties by position.
+B1 and B2 built 2026-12-03 on `claude/recs-web-883f7a`. As built, where the task's words left room:
+
+- **B1:** the asking line is Rebuild's own: the curtain, the receipt (in place of its progress text, Cancel kept)
+  and the rail's live region all read "Sorting by your taste…" before the ask goes out. A failed ask applies
+  nothing of that Rebuild: the list keeps its order, the receipt's note says why in the failure's own words, and the
+  rail stays dirty, so Rebuild feed is the way to try again. Every Rebuild in taste order asks (the worker answers
+  a repeat from its memory); a live pass reads the scores the last Rebuild held. The order is offered where the
+  build has a server and Recommendations is on (`ControllerDeps.taste.offered()`); where it is not, a stored
+  choice reads as Bandcamp's order with range and filters kept and nothing written, and a list in taste order goes
+  back to Bandcamp's order when the switch goes off. `ORDERS` stays one list until B4 (nothing stored fails to
+  parse yet); the split the impl-spec names belongs to the removal of `similar`. The wiring's half (the offer, the
+  switch, `feed@026` on a play and on a queued card; the sidebar's new releases keep `feed`) is in a new file,
+  `src/feed/wiring.taste.test.ts`.
+- **B2:** the count is the receipt's note, "48 of 60 scored", of the cards shown, live with the filters ("Nothing
+  here has a score yet." when none); a note of the scan's own follows it after " · ". The development build's line
+  is `[bandpass] rail: taste: 48 of 60 shown scored`, at the Rebuild that applied it.
+
+- [x] **B1 · The order.** `src/feed/ranking.test.ts`: a `taste` sorter, unscored last both ways, ties by position.
   `src/rail/controller.test.ts`: choosing it sets the pending state and asks nothing; Rebuild feed renders the
   asking line before the ask, asks for the cards' keys (`tasteKey`) and applies; a live filter change afterwards
   asks nothing; the receipt says "by your taste"; a failed ask leaves the applied order and says so. *(AC-4, AC-7)*
-- [ ] **B2 · The count.** Same file: the receipt carries scored of shown, and the development build logs the two
+- [x] **B2 · The count.** Same file: the receipt carries scored of shown, and the development build logs the two
   numbers by count only. *(AC-3, AC-12)*
 - [ ] **B3 · [H] The bar.** S2 on the person's own feed at 7 days: the share scored goes in
   `docs/usability/log.md`. Under half: stop here, both orders stay, the slice reopens with the number. *(AC-12)*
