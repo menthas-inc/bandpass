@@ -54,9 +54,9 @@ data class CollectionRow(
     @ColumnInfo(defaultValue = "") val kind: String = "",
 ) : dev.bandpass.feed.Rankable
 
-/** v2: how far a list has been read: [complete] once a first read reached the end; a Stop leaves it false. */
+/** v2: how far a list has been read: [complete] once a first read reached the end; a Stop leaves it false. v9: [wholeAt], when a read last took the whole list. */
 @Entity(tableName = "collection_read")
-data class CollectionRead(@PrimaryKey val list: String, val complete: Boolean, val readAt: Long)
+data class CollectionRead(@PrimaryKey val list: String, val complete: Boolean, val readAt: Long, @androidx.room.ColumnInfo(defaultValue = "0") val wholeAt: Long = 0)
 
 /** v2: a band or label the person follows, in follow order by [position], newest follow at 0. */
 @Entity(tableName = "following_band")
@@ -235,6 +235,7 @@ interface PlayDao {
 interface MineDao {
     @Query("SELECT * FROM mine") fun flow(): Flow<List<Mine>>
     @Query("SELECT * FROM mine WHERE `key` = :key") fun one(key: String): Flow<Mine?>
+    @Query("SELECT COUNT(*) FROM mine WHERE owned = :owned") suspend fun count(owned: Boolean): Int
     @Upsert suspend fun put(row: Mine)
     @Query("DELETE FROM mine WHERE `key` = :key") suspend fun remove(key: String)
     @Query("DELETE FROM mine") suspend fun clear()
@@ -349,7 +350,7 @@ class ReadListsAgain : androidx.room.migration.AutoMigrationSpec {
     ],
     version = Db.VERSION,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4, spec = ReadListsAgain::class), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4, spec = ReadListsAgain::class), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9)],
 )
 abstract class Db : RoomDatabase() {
     abstract fun feed(): FeedDao
@@ -365,7 +366,7 @@ abstract class Db : RoomDatabase() {
     abstract fun likes(): LikeLinkDao
 
     companion object {
-        const val VERSION = 8
+        const val VERSION = 9
         @Volatile private var instance: Db? = null
         fun get(context: Context): Db = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, Db::class.java, "bandpass.db").build().also { instance = it }

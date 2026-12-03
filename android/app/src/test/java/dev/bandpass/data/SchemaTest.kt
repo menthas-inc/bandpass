@@ -98,6 +98,16 @@ class SchemaTest {
             db.query("SELECT album FROM listen WHERE `key` = 't5'").use { c -> assertTrue(c.moveToFirst()); assertEquals("a100", c.getString(0)) }
             db.query("SELECT COUNT(*) FROM like_link").use { c -> assertTrue(c.moveToFirst()); assertEquals(0, c.getInt(0)) }
         }
-        assertEquals(8, Db.VERSION)
+    }
+
+    /** 2026-12-03: how far each list was read comes through, with no whole read on record, so the first open that differs reads whole. */
+    @Test fun v8ReadsSurviveIntoV9() {
+        helper.createDatabase("r", 8).use { it.execSQL("INSERT INTO collection_read (list, complete, readAt) VALUES ('wishlist', 1, 42)") }
+        helper.runMigrationsAndValidate("r", 9, true).use { db ->
+            db.query("SELECT complete, readAt, wholeAt FROM collection_read WHERE list = 'wishlist'").use { c ->
+                assertTrue(c.moveToFirst()); assertEquals(1, c.getInt(0)); assertEquals(42L, c.getLong(1)); assertEquals(0L, c.getLong(2))
+            }
+        }
+        assertEquals(9, Db.VERSION)
     }
 }

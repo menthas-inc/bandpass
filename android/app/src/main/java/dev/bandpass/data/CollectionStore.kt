@@ -15,11 +15,14 @@ class CollectionStore(private val db: Db, private val clock: () -> Long = System
     private val dao = db.collection()
 
     /** Null once the list is current; otherwise the failure that stopped the read, with the list kept as it was. */
-    suspend fun read(call: Call, kind: Collections.Kind, fanId: Long, progress: (read: Int) -> Unit = {}): Failure? {
+    /** [listed]: how many the summary counts; when the held list differs, it is read whole, at most once a day. */
+    suspend fun read(call: Call, kind: Collections.Kind, fanId: Long, listed: Int? = null, progress: (read: Int) -> Unit = {}): Failure? {
         val list = listOf(kind)
         val start = clock()
         val state = dao.read(list)
-        return if (state?.complete == true && start - state.readAt < KEEP_MS) newest(call, kind, fanId, list, start, progress)
+        // Something left the list elsewhere (bought, or taken off on the web): only a whole read drops it (live pass, 2026-12-03).
+        val differs = listed != null && start - (state?.wholeAt ?: 0) >= DAY_MS && dao.keys(list).size != listed
+        return if (state?.complete == true && start - state.readAt < KEEP_MS && !differs) newest(call, kind, fanId, list, start, state.wholeAt, progress)
         else whole(call, kind, fanId, list, start, progress)
     }
 
@@ -41,14 +44,14 @@ class CollectionStore(private val db: Db, private val clock: () -> Long = System
         }
         // A whole read that reached the end is the list: what was not in it has left it.
         dao.dropOlder(list, start)
-        dao.putRead(CollectionRead(list, complete = true, readAt = start))
+        dao.putRead(CollectionRead(list, complete = true, readAt = start, wholeAt = start))
         return null
     }
 
-    private suspend fun newest(call: Call, kind: Collections.Kind, fanId: Long, list: String, start: Long, progress: (Int) -> Unit): Failure? {
+    private suspend fun newest(call: Call, kind: Collections.Kind, fanId: Long, list: String, start: Long, wholeAt: Long, progress: (Int) -> Unit): Failure? {
         val known = dao.keys(list).toSet()
         // Each page lands as it is read, above what was held; a Stop leaves the list incomplete so the next open reads it whole.
-        dao.putRead(CollectionRead(list, complete = false, readAt = start))
+        dao.putRead(CollectionRead(list, complete = false, readAt = start, wholeAt = wholeAt))
         val base = (dao.minPosition(list) ?: 0) - CATCH_UP
         var cursor: String? = null
         var landed = 0
@@ -62,7 +65,7 @@ class CollectionStore(private val db: Db, private val clock: () -> Long = System
             if (n == MAX_PAGES - 1) return Failure.Shape
             cursor = page.next
         }
-        dao.putRead(CollectionRead(list, complete = true, readAt = start))
+        dao.putRead(CollectionRead(list, complete = true, readAt = start, wholeAt = wholeAt))
         return null
     }
 
@@ -75,6 +78,7 @@ class CollectionStore(private val db: Db, private val clock: () -> Long = System
 
     companion object {
         const val KEEP_MS = 30 * 86_400_000L
+        private const val DAY_MS = 86_400_000L
         /** A list Bandcamp says is 20,000 long is 200 pages; past that the walk is stuck, not long. */
         private const val MAX_PAGES = 250
         /** Room above the held list for a catch-up's new items, newest first. */

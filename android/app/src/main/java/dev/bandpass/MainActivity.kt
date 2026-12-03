@@ -812,6 +812,7 @@ private fun App() {
                 val kind = if (tab == CollectionTab.Owned) Collections.Kind.Owned else Collections.Kind.Wishlist
                 val list = CollectionStore.listOf(kind)
                 val rows by remember(list) { db.collection().flow(list) }.collectAsState(emptyList())
+                val readState by remember(list) { db.collection().readFlow(list) }.collectAsState(null)
                 val mine by db.mine().flow().collectAsState(emptyList())
                 val heard by db.play().heardFlow().collectAsState(emptyList())
                 val following by settings.following.collectAsState(emptySet())
@@ -840,7 +841,9 @@ private fun App() {
                         val fan = Who.fanId(Bandpass.press(context)) ?: run { status = if (Session.current.value == Session.State.Lapsed) Status.Lapsed else Status.Failed; return@launch }
                         status = Status.Ready
                         try {
-                            val f = CollectionStore(db).read(Bandpass.press(context), kind, fan) { n -> reading = Reading(n, maxOf(n, total)) }
+                            // The summary's count, read now, not the screen's: the wishlist is read whole once a day while the two differ.
+                            val listed = if (kind == Collections.Kind.Wishlist) db.mine().count(owned = false) else null
+                            val f = CollectionStore(db).read(Bandpass.press(context), kind, fan, listed) { n -> reading = Reading(n, maxOf(n, total)) }
                             if (f == Failure.LoggedOut) Session.lapsed()
                             status = statusOf(f)
                         } finally { reading = null }
@@ -862,7 +865,7 @@ private fun App() {
                 }
                 CollectionScreen(
                     CollectionState(tab, ranked.items, held = rows.size, total = total, counts = ranked.counts, selection = sel, status = status,
-                        reading = reading, slow = slow, moreToRead = more, taste = taste.note),
+                        reading = reading, slow = slow, moreToRead = more, taste = taste.note, whole = readState?.complete == true),
                     heart = { r -> WithShare(r.title, { share(TrackRef(r.bandId, r.type, r.itemId, r.featuredTrackId, r.title, r.artist, lead = true)) }) { heartOf(r.key, r.type, r.itemId, r.bandId, r.title, onOff = { db.collection().remove(list, r.key) })() } },
                     playing = player?.ref?.releaseKey, starting = starting,
                     onBack = { nav.popBackStack() }, onTab = { tab = it },

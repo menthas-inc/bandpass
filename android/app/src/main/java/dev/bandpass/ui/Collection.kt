@@ -61,6 +61,8 @@ data class CollectionState(
     val moreToRead: Int = 0,
     /** Spec 026: where the order Your taste stands. */
     val taste: dev.bandpass.feed.TasteNote = dev.bandpass.feed.TasteNote(),
+    /** The last read reached the end: the list is what Bandcamp's pages list, whatever its summary counts. */
+    val whole: Boolean = false,
 )
 
 internal fun ListSelection.orderLabel(position: String): String = when (order) {
@@ -120,7 +122,7 @@ fun CollectionScreen(
                 // Says when the list itself is partial (a Stop, a failed read), not only when filters narrow it (UX review).
                 Text(when {
                     s.rows.size != s.held -> "%,d of %,d items".format(s.rows.size, s.held)
-                    s.held < s.total -> "%,d of %,d items read".format(s.held, s.total)
+                    !s.whole && s.held < s.total -> "%,d of %,d items read".format(s.held, s.total)
                     else -> "%,d items".format(s.held)
                 },
                     style = t("caption"), color = Tide.textMuted, modifier = pad.padding(top = 4.dp, bottom = 8.dp))
