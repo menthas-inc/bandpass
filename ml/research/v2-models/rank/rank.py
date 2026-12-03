@@ -171,6 +171,49 @@ def keep(path: str, job: dict, result: dict) -> None:
     os.replace(path + ".part", path)
 
 
+def _held_at(folder: str, job: dict) -> str:
+    import hashlib, json, os
+    return os.path.join(folder, hashlib.sha256(json.dumps(job, sort_keys=True).encode()).hexdigest()[:20] + ".json")
+
+
+def hold(folder: str, job: dict, result: dict) -> None:
+    """A tried setting's result, by the whole of its job: what a pass that starts again reads instead of fitting it again."""
+    import os
+    os.makedirs(folder, exist_ok=True); keep(_held_at(folder, job), job, result)
+
+
+def held(folder: str, job: dict):
+    """The result held for exactly this job, or None."""
+    import json
+    try:
+        with open(_held_at(folder, job)) as f: was = json.load(f)
+        return was["result"] if was["job"] == job else None
+    except (OSError, ValueError, KeyError):
+        return None
+
+
+def started(folder: str, most: int):
+    """Counts one more start of the pass that works in `folder` and returns the count, or None when it would pass `most`: Modal
+    starts a function again when it takes its container back and names no limit to it, and a pass that starts from
+    nothing each time is paid for each time (R5b, 2026-12-03: twice, a third queued, $25 over its budget)."""
+    import os
+    p = os.path.join(folder, "starts")
+    try:
+        with open(p) as f: n = int(f.read() or 0)
+    except (OSError, ValueError): n = 0
+    if n >= most: return None
+    os.makedirs(folder, exist_ok=True)
+    with open(p, "w") as f: f.write(str(n + 1))
+    return n + 1
+
+
+def ended(folder: str) -> None:
+    """The pass ended, whole or not: its count goes, so the next one by that name is its own."""
+    import os
+    try: os.remove(os.path.join(folder, "starts"))
+    except OSError: pass
+
+
 def kept(path: str, job: dict):
     """The result kept for this job, or None: the same release, cutoffs, seed, validation half and configuration."""
     import json
