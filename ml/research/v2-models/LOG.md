@@ -184,6 +184,22 @@ are also read against today's ranker (`r0/today`) and `r3/niche2`, for the level
 100 and 18.1 at 300 (R2b's +0.32 and R6's +0.6 on top of 11.93 and 17.39); `tuned` over it +0.0 to +0.2, the search
 landing on more leaves than R5's 31 and fewer than 127. CPU: tables of 12,000 fans in the new shape (about $4),
 32 trials and six rechecks (about $20), six final jobs (about $4); December stands at $102.63 of $150.
+Ran: the commit of the entry above · `uvx modal run --detach A::bo --spec r5b-settings-12k/spec.json` · started
+2026-12-02 15:39 EST. **Not finished, and stopped by hand at 03:00 on 2026-12-03.** What happened, from the app's
+own log: the search's 32 trials ended at about 18:50 (best 0.8496 bought candidates in the first 100 a fan, against
+0.8428 for the night's settings and 0.8448 for R5's best); the rechecks ran; during the benchmark fits, at 19:22,
+Modal preempted the container that runs the whole pass ("Container terminated due to preemption. Your Function
+will be restarted with the same input"), cancelled its six fits, and started the pass again from nothing. The second
+pass ran all 32 trials again (the ones kept: `r5b-settings-12k/summary-r5b-trials.json`; best 0.8490, the night's 0.8428, R5's
+0.8448; the first pass's trials were overwritten), was preempted again inside the benchmark fits, and was queued
+for a third when it was stopped. **No benchmark number exists for `tuned` or for `night` at 12,000 fans on this
+shape: the rule cannot be applied.** What the two searches agree on, on the tuning fans only: about 30 to 50
+leaves, a rate near 0.014, the tree cap of 1,200, a strong L2 penalty and a LambdaRank cut near 40 to 60, worth
++0.006 on 0.843 (0.7%) over the night's settings and +0.004 over R5's; the niche count a hair lower (0.262
+against 0.264). R5's like-sized gain on the tuning fans was a tie on the benchmark. Cost: the pass twice and a
+part of its fits twice: December's metered total is $155.32, **$5.32 over the person's $150**, where one pass was
+budgeted at about $28. Owed before anything runs again: the pass must resume from what it has kept (trials,
+rechecks, each fit's list) instead of starting over when its container is replaced.
 
 ## 2026-12-02 · r6-sources · how many albums each source gives the ranker, and how long its input is
 Bar: the person, 2026-12-02: "more tuning in terms of input length and ratio between sources can be beneficial",
