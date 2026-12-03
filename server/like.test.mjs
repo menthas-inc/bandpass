@@ -10,8 +10,10 @@ import { DatabaseSync } from "node:sqlite";
 import { Archive } from "./archive.mjs";
 import { State } from "./state.mjs";
 import { createApp } from "./main.mjs";
-import { BUYERS, Like } from "./like.mjs";
-import { likeIndex } from "./fixtures.mjs";
+import { BUYERS, Like, likeBody } from "./like.mjs";
+import { Taste } from "./taste.mjs";
+import { Refused } from "./wire.mjs";
+import { likeIndex, unit, vectorsDb } from "./fixtures.mjs";
 
 const B = 20_000;                       // the night's day; a purchase's `at` is a day
 const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
@@ -207,12 +209,68 @@ test("supplied buyers are ignored when the index already knows twenty of the see
   assert.deepEqual(await like.ask({ seeds: [["a", 70]], buyers: SUPPLIED }), own);
 });
 
+// ---- 027 slice C, C2: Nearby albums ----
+const VB = 1_796_000_000;
+/** The small world's index, and a vectors file beside it whose `near` rows are keyed as the catalogue keys them (an album's id, minus a stand-alone track's). */
+function nearby(t, rows) {
+  const { dir, like } = small(t);
+  const vfile = path.join(dir, "vectors", "vectors.db");
+  vectorsDb(vfile, { albums: [[1, unit(0)]], near: rows, builtAt: VB });
+  return { dir, like, near: new Taste(vfile) };
+}
+test("027 C2: likeBody takes the walk, Nearby albums or no word, and nothing else; buyers belong to the walk alone", () => {
+  assert.deepEqual(likeBody({ seeds: [["a", 10]] }), { seeds: [["a", 10]], buyers: undefined, engine: "walk" });
+  assert.equal(likeBody({ seeds: [["a", 10]], engine: "walk" }).engine, "walk");
+  assert.equal(likeBody({ seeds: [["a", 10]], engine: "near" }).engine, "near");
+  for (const engine of ["Near", "nearby", "", 1, null, ["near"]]) assert.throws(() => likeBody({ seeds: [["a", 10]], engine }), (e) => e instanceof Refused && e.status === 400 && e.message === "engine", String(engine));
+  assert.throws(() => likeBody({ seeds: [["a", 10]], engine: "near", buyers: [5] }), (e) => e instanceof Refused && e.message === "buyers");
+});
+test("027 C2: one seed answers its row in order, each named by the index's own card, an untitled or unknown one left out, with no score and no count; the same for whoever asks", async (t) => {
+  // Seed a10 is entity 1; its row: entity 3 (a30), entity 6 (a60, untitled), a999 (not in the index), the stand-alone track t77 (entity 8), entity 2 (a20).
+  const { like, near } = nearby(t, [[10, [30, 60, 999, -77, 20]]]);
+  const a = await like.ask({ seeds: [["a", 10]], engine: "near" }, { near });
+  assert.deepEqual(a.items.map((i) => `${i.type}${i.id}`), ["a30", "t77", "a20"]);
+  assert.deepEqual({ built_at: a.built_at, version: a.version, known: a.known, looked: a.looked, thin: a.thin, engine: a.engine }, { built_at: VB, version: "like@020.1", known: 0, looked: 0, thin: false, engine: "near" });
+  assert.deepEqual(a.seed, { type: "a", title: "T1", artist: "Seed artist" });
+  for (const i of a.items) { assert.equal(i.score, undefined); assert.equal(i.k, undefined); assert.equal(typeof i.fans, "number"); }
+  assert.deepEqual(a.items[0], { type: "a", id: 30, title: "T3", fans: 2 });
+  assert.deepEqual(await like.ask({ seeds: [["a", 10]], engine: "near" }, { near }), a);   // no fan is read: the same list for anyone
+});
+test("027 C2: a track seed is asked by its album where the index folds it, and by minus its own id where it stands alone; a seed with no row is an empty list", async (t) => {
+  const { like, near } = nearby(t, [[10, [20]], [-77, [30, 20]]]);
+  assert.deepEqual(ids(await like.ask({ seeds: [["t", 7]], engine: "near" }, { near })), [20]);        // track 7 folds into entity 1, album a10
+  assert.deepEqual(ids(await like.ask({ seeds: [["t", 77]], engine: "near" }, { near })), [30, 20]);    // t77 is entity 8, a track standing as itself
+  const none = await like.ask({ seeds: [["a", 20]], engine: "near" }, { near });
+  assert.deepEqual(none.items, []); assert.equal(none.engine, "near");
+});
+test("027 C2: several seeds (an artist's, a label's) fuse their rows by rank, 1 / (60 + place), ties by the smaller key, the seeds themselves left out", async (t) => {
+  // a10's row: 30, 20, 40; a20's row: 40, 10, 50. 40: 1/63 + 1/61; 30: 1/61; 50: 1/63. 20 and 10 are seeds.
+  const { like, near } = nearby(t, [[10, [30, 20, 40]], [20, [40, 10, 50]]]);
+  const a = await like.ask({ seeds: [["a", 10], ["a", 20]], engine: "near" }, { near });
+  assert.deepEqual(ids(a), [40, 30, 50]);
+  assert.equal(a.seed, undefined);                                          // a set's name is the device's own lookup's
+  // Ties: two rows that each put a different album first give them equal sums; the smaller key leads.
+  const tie = nearby(t, [[10, [40, 30]], [20, [30, 40]]]);
+  assert.deepEqual(ids(await tie.like.ask({ seeds: [["a", 10], ["a", 20]], engine: "near" }, { near: tie.near })), [30, 40]);
+});
+test("027 C2: no vectors file, or no near rows this night, is 404 none; a deadline passed or a caller gone ends it", async (t) => {
+  const { like, dir } = small(t);
+  const vfile = path.join(dir, "vectors", "vectors.db");
+  await assert.rejects(like.ask({ seeds: [["a", 10]], engine: "near" }, { near: new Taste(vfile) }), (e) => e instanceof Refused && e.status === 404 && e.message === "none");
+  await assert.rejects(like.ask({ seeds: [["a", 10]], engine: "near" }, {}), (e) => e instanceof Refused && e.status === 404);
+  vectorsDb(vfile, { albums: [[1, unit(0)]], builtAt: VB });
+  await assert.rejects(like.ask({ seeds: [["a", 10]], engine: "near" }, { near: new Taste(vfile) }), (e) => e.status === 404 && e.message === "none");
+  vectorsDb(vfile, { albums: [[1, unit(0)]], near: [[10, [20]]], builtAt: VB });
+  await assert.rejects(like.ask({ seeds: [["a", 10]], engine: "near" }, { near: new Taste(vfile), deadline: Date.now() - 1 }), (e) => e.status === 503);
+  await assert.rejects(like.ask({ seeds: [["a", 10]], engine: "near" }, { near: new Taste(vfile), closed: () => true }), (e) => e.status === 400);
+});
+
 // ---- T6, T7: the route ----
 const KEY = "k".repeat(43);
 async function serve(t, o = {}) {
   const lines = []; const clock = { now: Date.UTC(2026, 10, 19, 12) };
   const state = new State(new DatabaseSync(":memory:"), { now: () => clock.now });
-  const server = http.createServer(createApp({ archive: new Archive(new DatabaseSync(":memory:")), state, uploadKey: KEY, log: (l) => lines.push(l), now: () => clock.now, dataDir: o.dataDir, like: o.like }));
+  const server = http.createServer(createApp({ archive: new Archive(new DatabaseSync(":memory:")), state, uploadKey: KEY, log: (l) => lines.push(l), now: () => clock.now, dataDir: o.dataDir, like: o.like, ...(o.taste ? { taste: o.taste } : {}) }));
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   t.after(() => new Promise((r) => { server.closeAllConnections(); server.close(r); }));
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -295,6 +353,38 @@ test("thirty a minute per fan, and a hundred a day with supplied buyers", async 
   assert.equal((await post({ seeds: [["a", 100]] }, b)).status, 200);          // without buyers it still answers
   clock.now += 86_400_000;
   assert.equal((await post({ seeds: [["a", 100]], buyers: [5] }, b)).status, 200);
+});
+
+test("027 C3: Nearby albums by the route: 404 none with no vectors file, the list once there is one; counted in the minute, the three in flight and the four in all as a walk; the note holds the word and no id", async (t) => {
+  const { dir } = small(t); const { post, state, lines } = await serve(t, { dataDir: dir }); const a = state.addFan("a", 42);
+  const r0 = await post({ seeds: [["a", 10]], engine: "near" }, a);
+  assert.equal(r0.status, 404); assert.deepEqual(await r0.json(), { error: "none" });
+  vectorsDb(path.join(dir, "vectors", "vectors.db"), { albums: [[1, unit(0)]], near: [[10, [30, 20]]], builtAt: VB });
+  const r = await post({ seeds: [["a", 10]], engine: "near" }, a);
+  assert.equal(r.status, 200);
+  const body = await r.json();
+  assert.deepEqual(body.items.map((i) => i.id), [30, 20]); assert.equal(body.engine, "near");
+  assert.match(lines.at(-1), /^POST \/like 200 \d+ms fan=42 engine=near list=1$/);
+  assert.ok(!/\b10\b|\b30\b/.test(lines.at(-1).replace(/^POST \/like 200 \d+ms fan=42/, "")));
+  assert.equal((await post({ seeds: [["a", 10]], engine: "Near" }, a)).status, 400);
+  // The minute's thirty are one count for both engines (three spent above, the 404 and the refusal among them).
+  for (let i = 0; i < 27; i++) assert.equal((await post({ seeds: [["a", 10]], engine: i % 2 ? "near" : "walk" }, a)).status, 200);
+  assert.equal((await post({ seeds: [["a", 10]], engine: "near" }, a)).status, 429);
+  assert.equal((await post({ seeds: [["a", 10]] }, a)).status, 429);
+});
+test("027 C3: the three in flight a fan and the four in all count a Nearby ask as a walk", async (t) => {
+  const waiting = []; const none = { known: 0, looked: 0, thin: false, items: [] };
+  const like = { ask: (_ask, o) => { assert.ok(o.near !== undefined); return new Promise((resolve) => waiting.push(resolve)); } };
+  const { post, state } = await serve(t, { like, taste: {} }); const a = state.addFan("a", 42); const b = state.addFan("b", 43);
+  const inFlight = async (n) => { for (let i = 0; waiting.length < n; i++) { assert.ok(i < 400); await new Promise((r) => setTimeout(r, 5)); } };
+  const mine = [post({ seeds: [["a", 10]], engine: "near" }, a), post({ seeds: [["a", 10]] }, a), post({ seeds: [["a", 10]], engine: "near" }, a)];
+  await inFlight(3);
+  assert.equal((await post({ seeds: [["a", 10]], engine: "near" }, a)).status, 409);
+  const other = post({ seeds: [["a", 10]], engine: "near" }, b);
+  await inFlight(4);
+  assert.equal((await post({ seeds: [["a", 10]], engine: "near" }, b)).status, 503);
+  for (const w of waiting) w(none);
+  for (const r of [...mine, other]) assert.equal((await r).status, 200);
 });
 
 test("a server with no index says so: 404, none", async (t) => {

@@ -12,7 +12,7 @@ import { State } from "./state.mjs";
 import { createApp } from "./main.mjs";
 import { Refused } from "./wire.mjs";
 import { Taste, floats, tasteBody } from "./taste.mjs";
-import { unit, vectorsDb } from "./fixtures.mjs";
+import { nearBlob, unit, vectorsDb } from "./fixtures.mjs";
 
 function folder(t) { const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bandpass-taste-")); t.after(() => fs.rmSync(dir, { recursive: true, force: true })); return dir; }
 const fileIn = (dir) => path.join(dir, "vectors", "vectors.db");
@@ -99,6 +99,44 @@ test("a file that is not the night's is no file: 404, each time, and no handle o
     vectorsDb(fileIn(dir), { fans: [[42, unit(0)]], albums: [[1, unit(0)]], builtAt: B });
     assert.deepEqual(await taste.ask(42, ["a1"]), { built_at: B, scores: [["a1", 1000]] });
   }
+});
+
+// ---- 027 slice C, C1: the neighbours ----
+test("027 C1: a row's neighbours in order, stopped at the first zero; a track sold on its own is minus its id, as a row and as a neighbour; a key with no row is []", async (t) => {
+  const dir = folder(t);
+  vectorsDb(fileIn(dir), { albums: [[1, unit(0)]], near: [[10, [11, -12, 13]], [-20, [10, -21]], [30, []]], builtAt: B });
+  const taste = new Taste(fileIn(dir));
+  assert.deepEqual(await taste.near([10, -20, 30, 99]), { built_at: B, rows: [[11, -12, 13], [10, -21], [], []] });
+  // A full row: the hundred, and nothing past them.
+  const full = Array.from({ length: 100 }, (_, i) => 1_000 + i);
+  vectorsDb(fileIn(dir), { albums: [[1, unit(0)]], near: [[10, full]], builtAt: B + 1 });
+  assert.deepEqual((await taste.near([10])).rows[0], full);
+});
+test("027 C1: a row of another shape is no row: 7 bytes, 808, not a blob, an id past what JavaScript holds exactly; reading stops there and the rows around it stand", async (t) => {
+  const dir = folder(t);
+  const big = Buffer.alloc(24); big.writeBigInt64LE(11n, 0); big.writeBigInt64LE(2n ** 60n, 8); big.writeBigInt64LE(13n, 16);
+  vectorsDb(fileIn(dir), { albums: [[1, unit(0)]], near: [[1, Buffer.alloc(7)], [2, Buffer.alloc(808)], [3, "a word"], [4, big], [5, [7, 8]]], builtAt: B });
+  assert.deepEqual((await new Taste(fileIn(dir)).near([1, 2, 3, 4, 5])).rows, [[], [], [], [11], [7, 8]]);
+});
+test("027 C1: an empty near table is no index (null), as is no file (404); the file replaced under the reader is read anew", async (t) => {
+  const dir = folder(t); const taste = new Taste(fileIn(dir));
+  await assert.rejects(taste.near([10]), (e) => e instanceof Refused && e.status === 404 && e.message === "none");
+  vectorsDb(fileIn(dir), { albums: [[1, unit(0)]], builtAt: B });
+  assert.equal(await taste.near([10]), null);
+  vectorsDb(fileIn(dir), { albums: [[1, unit(0)]], near: [[10, [11]]], builtAt: B + 86_400 });
+  assert.deepEqual(await taste.near([10]), { built_at: B + 86_400, rows: [[11]] });
+  // A file with no near table at all (written by hand, or older than the table): no index, and Your taste still reads it.
+  fs.rmSync(fileIn(dir)); { const db = new DatabaseSync(fileIn(dir)); db.exec("create table album(id integer primary key, v blob); create table fan(id integer primary key, v blob); create table meta(k text primary key, v)"); db.prepare("insert into meta values ('built_at', ?)").run(B + 2); db.prepare("insert into fan values (42, ?)").run(unit(0)); db.prepare("insert into album values (1, ?)").run(unit(0)); db.close(); }
+  assert.equal(await taste.near([10]), null);
+  assert.deepEqual(await taste.ask(42, ["a1"]), { built_at: B + 2, scores: [["a1", 1000]] });
+});
+test("027 C1: a deadline already past or a caller gone stops the reads", async (t) => {
+  const dir = folder(t);
+  vectorsDb(fileIn(dir), { albums: [[1, unit(0)]], near: [[10, [11]]], builtAt: B });
+  const taste = new Taste(fileIn(dir));
+  await assert.rejects(taste.near([10], { deadline: Date.now() - 1 }), (e) => e.status === 503);
+  await assert.rejects(taste.near([10], { closed: () => true }), (e) => e.status === 400);
+  assert.ok(nearBlob([1]).byteLength === 800);
 });
 
 // ---- A4: the route ----

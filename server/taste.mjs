@@ -29,7 +29,20 @@ export function floats(blob) {
 
 const turn = () => new Promise((resolve) => setImmediate(resolve));
 
-/** One night's file, open read-only, with its two statements. Resident: SQLite's page cache, 16 MB at most. */
+/** A row of `near` (ml/jobs/cg.py `near`): up to 100 little-endian int64, nearest first, zeros past the last. The take checks the shape and this
+    reads it as untrusted all the same: anything but a blob of 8 to 800 bytes in eights is no row, and an id JavaScript cannot hold exactly ends it. */
+export function neighbours(blob) {
+  if (!(blob instanceof Uint8Array) || blob.byteLength < 8 || blob.byteLength > 800 || blob.byteLength % 8) return [];
+  const view = new DataView(blob.buffer, blob.byteOffset, blob.byteLength); const out = [];
+  for (let i = 0; i < blob.byteLength; i += 8) {
+    const id = view.getBigInt64(i, true);
+    if (id === 0n || id > BigInt(Number.MAX_SAFE_INTEGER) || id < -BigInt(Number.MAX_SAFE_INTEGER)) break;
+    out.push(Number(id));
+  }
+  return out;
+}
+
+/** One night's file, open read-only, with its statements. Resident: SQLite's page cache, 16 MB at most. */
 class Night {
   constructor(file, ino) {
     this.ino = ino; this.users = 0; this.stale = false;
@@ -41,6 +54,9 @@ class Night {
       if (!Number.isFinite(this.builtAt)) throw new Error("no built_at");   // the device refuses an answer without it
       this.fan = this.db.prepare("select v from fan where id = ?");
       this.album = this.db.prepare("select v from album where id = ?");
+      // 027 slice C: each album's nearest, one row an album. A file with no such table, or none in it yet (every night before the first
+      // week that makes them), has no index; Your taste reads it all the same.
+      try { this.near = this.db.prepare("select 1 from near limit 1").get() ? this.db.prepare("select v from near where id = ?") : null; } catch { this.near = null; }
     } catch (e) { this.db.close(); throw e; }   // a handle left open at each ask would end in no file opening anywhere in the server
   }
 }
@@ -65,6 +81,21 @@ export class Taste {
    * the same night. `null` when the fan has no vector. One point read a key; `deadline` (a time) refuses with 503 and `closed()`
    * ends an ask nobody waits for, each looked at before the first read and every 250 after, with the loop given back in between.
    */
+  /**
+   * 027 slice C: the albums nearest each key in the candidate model, in order, from the night's `near` table: one point read a key (an
+   * album's id, or minus a stand-alone track's). `null` when the file has no index; `[]` for a key with no row. No fan's row is read.
+   */
+  async near(keys, { deadline = Infinity, closed = () => false } = {}) {
+    const n = this.open(); n.users++;
+    try {
+      const check = () => { if (closed()) throw new Refused(400, "cut off"); if (Date.now() > deadline) throw new Refused(503, "deadline"); };
+      check();
+      if (!n.near) return null;
+      const rows = [];
+      for (let i = 0; i < keys.length; i++) { if (i && i % SLICE === 0) { await turn(); check(); } rows.push(neighbours(n.near.get(keys[i])?.v)); }
+      return { built_at: n.builtAt, rows };
+    } finally { if (!--n.users && n.stale) n.db.close(); }
+  }
   async ask(fanId, keys, { deadline = Infinity, closed = () => false } = {}) {
     const n = this.open(); n.users++;
     try {

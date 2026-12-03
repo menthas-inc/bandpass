@@ -220,7 +220,7 @@ export const ROUTES = [
   } },
   // Spec 020: music like a seed, walked over the night's index. A POST so that every id travels in the body; nothing of
   // it is kept or logged (AC-7), and the counts below live in memory only.
-  { method: "POST", path: "/like", auth: "fan", limit: MAX_LIKE, run: async ({ like, likes, asking, supplied, now }, body, note, fanId, req) => {
+  { method: "POST", path: "/like", auth: "fan", limit: MAX_LIKE, run: async ({ like, likes, asking, supplied, now, taste }, body, note, fanId, req) => {
     if (likes.add(fanId, now()) > LIKES_A_MINUTE) throw new HttpError(429, "too many requests this minute");
     const ask = likeBody(body);
     if (!like) throw new HttpError(404, "none");
@@ -240,9 +240,10 @@ export const ROUTES = [
     }
     asking.set(fanId, mine + 1);
     try {
-      const out = await like.ask(ask, { deadline: Date.now() + LIKE_MS, closed: () => req.socket.destroyed });
-      // Not the seed's buyer count: beside the index, that number names the album asked about (AC-7).
-      note(`list=${out.items.length ? 1 : 0} thin=${out.thin ? 1 : 0}`);
+      // 027 slice C: Nearby albums reads the night's vectors file beside the index, through the same counters as a walk (AC-19).
+      const out = await like.ask(ask, { deadline: Date.now() + LIKE_MS, closed: () => req.socket.destroyed, near: taste ?? undefined });
+      // Not the seed's buyer count: beside the index, that number names the album asked about (AC-7). The engine's word and nothing of the seed.
+      note(ask.engine === "near" ? `engine=near list=${out.items.length ? 1 : 0}` : `list=${out.items.length ? 1 : 0} thin=${out.thin ? 1 : 0}`);
       return out;
     } finally { const left = asking.get(fanId) - 1; if (left > 0) asking.set(fanId, left); else asking.delete(fanId); }
   } },

@@ -41,14 +41,18 @@ export function unit(axis, value = 1, axis2, value2) {
  * The night's vectors file (spec 025's impl-spec; spec 026 reads it) under another name and renamed, as the take puts one in service:
  * `album(id integer primary key, v blob)` where the id is an album's or minus a stand-alone track's, `fan(id, v)`, `near(id, v)`,
  * `meta(k text primary key, v)` holding `built_at`, `cg_run` and `dim`. `albums` and `fans`: [id, blob] pairs, hand-made.
+ * `near` (027 slice C): [id, neighbours] pairs written as `ml/jobs/cg.py` writes them, 100 little-endian int64 after the key, nearest
+ * first, zeros past the last; or [id, blob] for a row of another shape.
  */
-export function vectorsDb(file, { albums = [], fans = [], builtAt = 1_796_000_000, run = "t-20261122-0000000c" } = {}) {
+export function nearBlob(ids, k = 100) { const b = Buffer.alloc(k * 8); ids.slice(0, k).forEach((id, i) => b.writeBigInt64LE(BigInt(id), i * 8)); return b; }
+export function vectorsDb(file, { albums = [], fans = [], near = [], builtAt = 1_796_000_000, run = "t-20261122-0000000c" } = {}) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.tmp`; fs.rmSync(tmp, { force: true });
   const db = new DatabaseSync(tmp);
   db.exec("create table album(id integer primary key, v blob); create table fan(id integer primary key, v blob); create table near(id integer primary key, v blob); create table meta(k text primary key, v)");
   const a = db.prepare("insert into album values (?, ?)"); for (const [id, v] of albums) a.run(id, v);
   const f = db.prepare("insert into fan values (?, ?)"); for (const [id, v] of fans) f.run(id, v);
+  const nr = db.prepare("insert into near values (?, ?)"); for (const [id, v] of near) nr.run(id, Array.isArray(v) ? nearBlob(v) : v);
   const m = db.prepare("insert into meta values (?, ?)"); m.run("built_at", builtAt); m.run("cg_run", run); m.run("dim", 64);
   db.close();
   fs.renameSync(tmp, file);
