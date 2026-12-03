@@ -366,7 +366,11 @@ export function startDiscover(doc: Document, settings: Pick<Settings, "enabled" 
       try {
         restore?.(); restore = null;
         drawnList = applied === "taste" ? tasteOrder(cardList, keyOf, scores, reversed) : cardList;
-        if (applied === "taste" && grid) restore = visualOrder(grid, drawnList.map((c) => c.li));
+        if (applied === "taste" && grid) {
+          restore = visualOrder(grid, drawnList.map((c) => c.li));
+          // The results no longer lay out as a grid: nothing could move, so the row says nothing of a sort and stays on Bandcamp's order.
+          if (!restore) { ctl?.abort(); ctl = null; state = "idle"; chosen = applied = "bandcamp"; reversed = false; drawnList = cardList; announce = "Bandcamp's order"; }
+        }
       } catch { drawnList = cardList; /* Bandcamp's order stands */ }
       render();
     };

@@ -148,6 +148,17 @@ question the order is for. So it works as the collection does: read whole, drawn
 grid and pager hidden by one inline style and given back exactly by "Show Bandcamp's grid" (BP-1's takeover, the
 same one 013 names, on the wishlist's wrapper).
 
+**What the host-page review of the built wishlist and discover rows wrote down (2026-12-03), not changed.** Stop on a
+read lets one more Bandcamp request out: the abort is read at the loop's top, as 013's read has always done. One
+press on a 10,000-item wishlist is about a hundred calls at a hundred a call, at the scheduler's two seconds apart
+(three to four minutes); if `wishlist_items` answers twenty a call (the only size observed on it,
+`research/wishlist/WISHLIST_REFERENCE.md`), it is five hundred calls, about seventeen minutes. The read now bounds
+itself in pages of what the first page held, so either size reads whole. **Unobserved until the live pass:**
+`wishlist_items` at a count of 100 (what comes back, `last_token`'s behaviour, the synthetic first cursor accepted or
+not), and `wishlist_data.hidden` as `true` (read as a wishlist that cannot be read; the captures hold `[]`).
+`visualOrder` sets nothing when the results are not laid out as a grid or a flex row, and the row stays on
+Bandcamp's order.
+
 **Discover's cards are not moved.** The results are a Vue list (`research/discover/DISCOVER_REFERENCE.md`: Vue draws
 `ul.card-grid`, and a filter change replaces the node). `ul.card-grid` is `display: grid`, so `visualOrder` sets an
 inline `order` on each `li` and its restore removes it: no child moves, and a filter change takes our styles away

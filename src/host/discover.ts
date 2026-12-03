@@ -262,11 +262,15 @@ export function applyDiscoverLayout(doc: Document, on: boolean, opts: { minGridW
  * Draws the given cards first, in the given order, without moving one: `ul.card-grid` is `display: grid`, so an inline `order`
  * places a card, and Vue's list stays as Vue left it (a moved node is one Vue would lose track of). The handed cards sort below
  * zero, the default, so a card not handed over (a batch not sorted in yet, another extension's node) is untouched and draws after
- * them in Bandcamp's own order. Returns the restore: it takes back exactly what this call set. A filter change replaces the grid
+ * them in Bandcamp's own order. Returns the restore: it takes back exactly what this call set; `null`, having set nothing, when the
+ * container is not laid out as a grid or a flex row (the caller then stays on Bandcamp's order). A filter change replaces the grid
  * node and our styles go with it. shortcut: keyboard focus still follows Bandcamp's order while the eye follows ours; if the
  * live pass reads that as broken, discover gets a grid of our own (013's pattern) in place of this.
  */
-export function visualOrder(grid: HTMLElement, lis: HTMLElement[]): () => void {
+export function visualOrder(grid: HTMLElement, lis: HTMLElement[]): (() => void) | null {
+  // `order` places a child only in a grid or a flex container: in anything else nothing would move while the row said "sorted" (host-page review 3).
+  let display = ""; try { display = grid.ownerDocument.defaultView?.getComputedStyle(grid).display ?? ""; } catch { display = ""; }
+  if (!/^(inline-)?(grid|flex)$/.test(display)) { if (import.meta.env.DEV) console.debug(`[bandpass] discover: the results are laid out as "${display || "nothing"}", not a grid: Bandcamp's order stands`); return null; }
   const mine = lis.filter((li) => li.parentElement === grid);
   mine.forEach((li, i) => setStyle(li, "order", String(i - mine.length), true));
   return () => { for (const li of mine) setStyle(li, "order", "", false); };

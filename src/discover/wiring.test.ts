@@ -213,6 +213,7 @@ describe("026 C6: Your taste on discover", () => {
     vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
     document.body.innerHTML = fx("discover.html");
     document.getElementById("DiscoverApp")!.setAttribute("data-blob", ctxBlob);
+    findCardGrid(document)!.style.display = "grid";   // Bandcamp's stylesheet's, which the fixture does not carry
     port = new FakePort();
   });
   afterEach(() => { handles?.stop(); handles = null; document.body.innerHTML = ""; });
@@ -304,6 +305,30 @@ describe("026 C6: Your taste on discover", () => {
     expect((await playRun(lis()[2]!)).origin).toBe("discover");
   });
 
+  it("host-page review 4: a swap that passes through no grid at all (Vue removes the list, then draws the next) still puts the row back on Bandcamp's order", async () => {
+    const t = taste(); start(t); await tick(8);
+    press("Your taste"); await tick();
+    asks[0]!.onScores(new Map([[KEYS[4]!, 900]])); asks[0]!.end("done"); await tick();
+    expect(chosen()).toBe("Closest to your taste first");
+    const old = findCardGrid(document)!; const parent = old.parentElement!;
+    const next = old.cloneNode(true) as HTMLElement;
+    for (const li of next.querySelectorAll<HTMLElement>("li")) { li.style.removeProperty("order"); for (const ours of li.querySelectorAll("[data-bandpass]")) ours.remove(); }
+    old.remove();
+    await new Promise((r) => setTimeout(r, 250));                                 // the observer's pass with no grid
+    parent.append(next);
+    await vi.waitFor(() => expect(chosen()).toBe("Bandcamp's order"), { timeout: 3_000 });
+    expect(row().textContent).not.toContain("Sorted by your taste");
+  });
+  it("host-page review 3: a grid that is no longer laid out as a grid keeps Bandcamp's order: nothing moves and nothing says it is sorted", async () => {
+    findCardGrid(document)!.style.display = "block";
+    const t = taste(); start(t); await tick(8);
+    press("Your taste"); await tick();
+    asks[0]!.onScores(new Map([[KEYS[4]!, 900]])); asks[0]!.end("done"); await tick();
+    expect(chosen()).toBe("Bandcamp's order");
+    expect(row().textContent).not.toContain("Sorted by your taste");
+    expect(lis().every((li) => li.style.order === "")).toBe(true);
+    expect((await playRun(lis()[2]!)).origin).toBe("discover");
+  });
   it("States: the server away says so with Try again and the cards stay as they are; none scored says so; stop takes the row and every order away", async () => {
     const t = taste(); const h = start(t); await tick(8);
     press("Your taste"); await tick();

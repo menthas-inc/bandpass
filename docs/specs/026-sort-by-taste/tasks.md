@@ -176,6 +176,16 @@ C5 and C6 built 2026-12-03 on `claude/recs-web-883f7a`. As built, where the task
   replaced grid node resets the row and drops the scores held. Not seen live: the gate in C7 (keyboard focus
   follows Bandcamp's order) stands as written.
 
+**The host-page review of C2 to C6 (2026-12-03), each fix seen red first but 4 and 7:** (1) one owner for the fan
+page's stand-in slot, and the collection hands its cards over only while its tab is shown
+(`src/collection/wiring.slot.test.ts`, both rows on the real fan page); (2) a read bounded in pages of what its first
+page held; (3) `visualOrder` refuses a container that is not a grid or flex row and the row stays on Bandcamp's
+order; (4) a swap through no grid: the test was **green on arrival**: the pass with no grid already counts as a
+swap (`null !== lastGrid`) and resets the row; kept as a guard; (5) the wishlist's width measured before the block
+is hidden; (6) the wishlist's own words in two announcements; (7) a handle that did not mount is not kept: no test,
+since the caller and `startCollection` read the same wrapper in the same task and no path to red was found;
+(8) `wishlist_data.hidden` true read as a wishlist that cannot be read.
+
 - [x] **C5 · `visualOrder` and the anchor.** `src/host/discover.test.ts` on `research/discover/capture`: sets `order`
   on the given `li`s and nothing else, restore removes exactly what it set, a card not handed to it is untouched;
   the row's anchor resolves on the capture and again after the grid node is replaced. *(BP-1, BP-4)*
