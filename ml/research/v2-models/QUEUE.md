@@ -12,6 +12,13 @@ it at any time. Each line: what, why now, rough cost. Done lines move to `LOG.md
 
 ## Decided (2026-11-27)
 
+- **D27** The settings pass and the week-old check are set aside (the person, 2026-12-03: "let's skip both the
+  week-old check and HP tuning for now"), after R5b was stopped unfinished and December's Modal total passed the
+  $150 limit ($155.32). The night's settings stay: the search's best was +0.7% on the tuning fans, never scored on
+  the benchmark (LOG, r5b). S3's model is trained (`r1cg7`) and its harness is in; the comparison has not run, so
+  what a week-old model costs the ranker is unmeasured, and 025 says so where it plans weekly training. Neither is
+  run again without the person's word. Still owed before the new night ships: the held-back half, read once (R7,
+  its bar is committed), which also needs their word on the budget.
 - **D26** Like this ships with engines to compare by feel, not by the label alone (the person, 2026-12-02: "just the
   model, even considering the worst results, to see how it 'feels' in prod. because there might be a divergence
   between what we want this feature to be vs. what the label says", and "the existing walk sorted by the model, or
