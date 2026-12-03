@@ -148,6 +148,12 @@ question the order is for. So it works as the collection does: read whole, drawn
 grid and pager hidden by one inline style and given back exactly by "Show Bandcamp's grid" (BP-1's takeover, the
 same one 013 names, on the wishlist's wrapper).
 
+**A stored Your taste on another fan's collection (the owner, 2026-12-03).** `src/collection/wiring.ts` holds
+`pressedTaste`, true from the start on the person's own page and on the wishlist row, and otherwise set by this
+visit's press of Your taste. Until then `settle()` treats a stored Your taste as it treats one that is not offered
+(the list's own order, the choice left stored), and `askTaste()` sends nothing, whatever calls it: the read's end,
+another tab's selection, the Recommendations switch.
+
 **What the host-page review of the built wishlist and discover rows wrote down (2026-12-03), not changed.** Stop on a
 read lets one more Bandcamp request out: the abort is read at the loop's top, as 013's read has always done. One
 press on a 10,000-item wishlist is about a hundred calls at a hundred a call, at the scheduler's two seconds apart

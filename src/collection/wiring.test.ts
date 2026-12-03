@@ -380,13 +380,34 @@ describe("the collection tab (013 H10)", () => {
       expect(row().textContent).toContain("Nothing here has a score yet.");
       expect(chosen()).toContain("Purchase order"); expect(standIn()).toBeNull();
     });
-    it("a stored choice of Your taste asks once the collection is read; a stored Your scenes is purchase order; a build with no server offers no Your taste and a stored choice of it draws the list's own order", async () => {
+    it("the owner, 2026-12-03: on another fan's collection a stored Your taste sends nothing on arrival: the list's own order, Your taste offered, the ask on this visit's press; on the person's own collection it applies on arrival", async () => {
       await setCollSelection(1, { ...DEFAULT_COLL_SELECTION, order: "taste" });
-      page(165); const src = source(165); const t = taste();
-      start(src, { taste: t });
+      page(165); const t = taste();
+      start(source(165), { taste: t });
       await tick(12);
+      expect(t.load).not.toHaveBeenCalled();
+      expect(chosen()).toContain("Purchase order"); expect(standIn()).toBeNull(); expect(row().textContent).toContain("Your taste");
+      expect(row().textContent).not.toContain("Sorting by your taste…");
+      expect((await getCollSelection(1)).order).toBe("taste");                       // the choice stays stored
+      // Another tab writing the selection, and Recommendations coming back on, are not this visit's press either.
+      await setCollSelection(1, { ...DEFAULT_COLL_SELECTION, order: "taste", reversed: true }); await tick(6);
+      await fakeBrowser.storage.local.set({ settings: { enabled: true, background: true, recommend: false, buyAtMinimum: true } }); await tick(4);
+      await fakeBrowser.storage.local.set({ settings: { enabled: true, background: true, recommend: true, buyAtMinimum: true } }); await tick(6);
+      expect(t.load).not.toHaveBeenCalled();
+      press(row(), /taste/i); await tick();
       expect(t.load).toHaveBeenCalledTimes(1); expect(asks[0]!.keys.length).toBe(165);
       handle!.stop(); handle = null;
+      // The person's own collection: the stored order applies on arrival.
+      document.body.innerHTML = "";
+      page(165);
+      { const el = document.querySelector("#pagedata")!; const blob = JSON.parse(el.getAttribute("data-blob")!); blob.fan_data.is_own_page = true; el.setAttribute("data-blob", JSON.stringify(blob)); }
+      const own = taste(); asks = [];
+      start(source(165), { taste: own });
+      await tick(12);
+      // Asked on arrival, over the copy the visit above kept, and again over the refresh (the worker answers the repeat from its memory).
+      expect(own.load).toHaveBeenCalled(); expect(asks[0]!.keys.length).toBe(165);
+    });
+    it("a stored Your scenes is purchase order; a build with no server offers no Your taste and a stored choice of it draws the list's own order", async () => {
       await fakeBrowser.storage.local.set({ "selection:collection:1": { order: "scenes", reversed: false, filters: DEFAULT_COLL_SELECTION.filters } });
       page(165); const none = { offered: false, load: vi.fn() };
       start(source(165), { taste: none });
@@ -409,7 +430,7 @@ describe("the collection tab (013 H10)", () => {
       expect(row().textContent).not.toContain("Your taste"); expect(off.load).not.toHaveBeenCalled(); expect(standIn()).toBeNull();
       await fakeBrowser.storage.local.set({ settings: { enabled: true, background: true, recommend: true, buyAtMinimum: true } });
       await tick(6);
-      expect(row().textContent).toContain("Your taste"); expect(off.load).toHaveBeenCalledTimes(1);
+      expect(row().textContent).toContain("Your taste"); expect(off.load).not.toHaveBeenCalled();   // another fan's page: the press, not the switch, asks
     });
   });
 });

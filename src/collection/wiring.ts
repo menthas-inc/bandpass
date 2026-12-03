@@ -164,6 +164,9 @@ export function startCollection(d: CollectionDeps): CollectionHandle {
   /** Offered in a build with a server while Recommendations is on (026, switch-off): off, no row offers it and nothing is asked. */
   let recommend = false;
   const tasteOn = () => tasteDeps.offered && recommend;
+  /** The owner, 2026-12-03: on another fan's collection a stored Your taste sends nothing on arrival; the ask waits for this visit's press. On the
+      person's own collection (and on the wishlist, which starts on Date added every visit) a stored choice may ask on arrival. */
+  let pressedTaste = d.data.ownPage || wish;
   /** The scores so far (the worker holds them for the night; nothing of them is stored here), and where the ask stands. */
   const taste: { scores: ReadonlyMap<string, number>; state: "idle" | "asking" | "sorted" | TasteWhy; ctl: AbortController | null } = { scores: new Map(), state: "idle", ctl: null };
   /** AC-4: the order the grid is in. Any other order is applied as it is chosen; Your taste when its scores land, so until then the mark and the grid stay as they were. */
@@ -172,7 +175,7 @@ export function startCollection(d: CollectionDeps): CollectionHandle {
   const scoredCount = () => items.reduce((c, i) => c + (taste.scores.has(tasteKey(i)) ? 1 : 0), 0);
   /** After the selection changed: what the grid is in now. True when Your taste was chosen and is still to be asked for. */
   const settle = (): boolean => {
-    if (selection.order !== "taste" || !tasteOn()) {
+    if (selection.order !== "taste" || !tasteOn() || !pressedTaste) {
       taste.ctl?.abort(); taste.ctl = null; if (taste.state !== "sorted") taste.state = "idle";
       // A build with no server does not offer the order; a stored choice of it draws the list's own (States).
       applied = selection.order === "taste" ? { order: "purchase", reversed: false } : { order: selection.order, reversed: selection.reversed };
@@ -183,7 +186,7 @@ export function startCollection(d: CollectionDeps): CollectionHandle {
   };
   /** One ask for everything held, by the keys the scores are looked up by. The list stays as it is until scores land, and where none do (BP-1). */
   const askTaste = async () => {
-    if (stopped || !tasteOn() || !items.length || selection.order !== "taste") return;
+    if (stopped || !tasteOn() || !pressedTaste || !items.length || selection.order !== "taste") return;
     taste.ctl?.abort(); const ctl = new AbortController(); taste.ctl = ctl; taste.state = "asking"; announce = TASTE.asking; renderRow();
     const mine = () => !stopped && taste.ctl === ctl && !ctl.signal.aborted;
     const end = await tasteDeps.load(items.map(tasteKey), (s) => {
@@ -255,6 +258,7 @@ export function startCollection(d: CollectionDeps): CollectionHandle {
     const next = id === "random" ? { ...selection, order: id, reversed: false, seed: newSeed() }
       : id === "taste" && applied.order !== "taste" ? { ...selection, order: id, reversed: false }
       : id === selection.order ? { ...selection, reversed: !selection.reversed } : { ...selection, order: id, reversed: false };
+    if (id === "taste") pressedTaste = true;
     if (id === "taste" && applied.order !== "taste" && selection.order === "taste") { void askTaste(); return; }
     const asks = id === "following" && selection.order !== "following";
     setSelection(next, true);
