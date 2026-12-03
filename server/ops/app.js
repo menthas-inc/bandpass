@@ -80,7 +80,7 @@ function line(rows, { caption, key, fmt = n, table, w: W = 560 }) {
 
 // ---- the sections ----
 const STEP = { build: "Build", predict: "Predict", scenes: "Scenes", like: "Like index", parity: "Parity", train: "Train" };
-const VARIANT = { model: "Ranker", base: "Base", blend: "Blend", rp3: "RP3 walk", pop7: "Popular" };
+const VARIANT = { model: "Ranker", cg: "Ranker with the candidate model", served: "Last week's ranker", base: "Base", blend: "Blend", rp3: "RP3 walk", pop7: "Popular" };
 const EVENT = {
   trouble: (e) => `Trouble (${e.reason}): paused, then a call every ${(e.intervalMs / 1000).toFixed(2)} s`, ramp: (e) => `Faster: a call every ${(e.intervalMs / 1000).toFixed(2)} s`,
   manual: (e) => `Set by hand: a call every ${(e.intervalMs / 1000).toFixed(2)} s`, paused: () => "Paused by hand", resumed: () => "Resumed by hand", "ceiling-reset": () => "Ceiling cleared by hand",
@@ -95,7 +95,7 @@ function glance(s) {
     night.running ? state("", "A run is in progress") : night.late ? state("attn", "Late: no good night in 26 hours") : l ? state(l.outcome === "ok" ? "ok" : "attn", `Finished ${ago(l.finished_at, now)}`) : state("", "No run reported")));
   const serving = acc?.recall100?.[acc.serve];
   out.push(tile("Model in service", serving === undefined ? "–" : serving.toFixed(2), "recall at 100",
-    !acc ? state("", "No accuracy reported") : acc.serve === "model" ? state("ok", `${(acc.recall100.model - acc.recall100.blend >= 0 ? "+" : "")}${(acc.recall100.model - acc.recall100.blend).toFixed(2)} over the blend`) : state("attn", `Serving the ${VARIANT[acc.serve] ?? acc.serve}, not the ranker`)));
+    !acc ? state("", "No accuracy reported") : acc.serve === "model" || acc.serve === "cg" ? state("ok", `${(acc.recall100.model - acc.recall100.blend >= 0 ? "+" : "")}${(acc.recall100.model - acc.recall100.blend).toFixed(2)} over the blend`) : state("attn", `Serving the ${VARIANT[acc.serve] ?? acc.serve}, not the ranker`)));
   const last = c?.dataset?.lastId ?? copy?.lastId;
   out.push(tile("Archive", short(last), "answers",
     !copy ? state("", "No copy reported") : copy.stopped ? state("attn", "The copy to the bucket stopped") : copy.scrub?.bad?.length ? state("attn", `${n(copy.scrub.bad.length)} copied files read back wrong`) : copy.old ? state("attn", "The copy is more than a day old") : state("ok", `Copied through ${n(copy.lastId)}`)));
@@ -146,7 +146,7 @@ function data(s) {
 function models(s) {
   const now = s.now; const l = s.night.latest; const a = l?.accuracy; if (!a?.recall100) return [empty("No model has been scored yet.")];
   const out = [el("h3", { text: "Recall at 100, by ranking" })];
-  const rows = Object.entries(a.recall100).filter(([k]) => k !== "base" || a.recall100.base !== a.recall100.model).sort((x, y) => y[1] - x[1]); const hi = Math.max(...rows.map(([, v]) => v));
+  const rows = Object.entries(a.recall100).filter(([k]) => (k !== "base" || a.recall100.base !== a.recall100.model) && (k !== "model" || !("cg" in a.recall100))).sort((x, y) => y[1] - x[1]); const hi = Math.max(...rows.map(([, v]) => v));
   for (const [k, v] of rows) { const bar = el("i"); bar.style.width = `${Math.max(1, (v / hi) * 100)}%`; out.push(el("div", { class: `hbar${k === a.serve ? " serving" : ""}` }, el("span", { class: "n", text: `${VARIANT[k] ?? k}${k === a.serve ? ", serving" : ""}` }), bar, el("span", { class: "v", text: v.toFixed(2) }))); }
   out.push(el("h3", { text: "The ranker" }), pairs([["In service", VARIANT[a.serve] ?? a.serve], ["Over the blend, by fold", (a.model_minus_blend ?? []).map((d) => `${d >= 0 ? "+" : ""}${d.toFixed(2)}`).join("  ") || "–"], ["Trained", a.trained_at ? `${date(a.trained_at)}, ${ago(a.trained_at, now)}` : "–"], ["Test cutoff", a.cutoff ?? "–"], ["Model", l.model ?? "–"],
     l.lists ? ["Lists built", `${n(l.lists.fans)} ${l.lists.fans === 1 ? "fan" : "fans"}, ${n(l.lists.items)} albums, ${n(l.lists.new)} new`] : null]));

@@ -138,6 +138,22 @@ class Week(unittest.TestCase):
         try: self.assertEqual(R2.predict([2], TINY), "the night's own"); self.assertEqual(asked, [[2]])
         finally: recs.predict = was; (self.data / "recs/model/eval.json").write_text(json.dumps(ev))
 
+    def test_5_asked_for_a_track_sold_on_its_own_is_an_item_of_its_own_with_its_own_words(self):
+        if not (self.data / "recs/model/ranker.txt").exists(): R2.train(TINY, n_fans=60, n_gate=40)
+        d = self.data / "dataset/parts/singles"; d.mkdir(parents=True, exist_ok=True); ids = [9000 + s * 10 + k for s in (0, 1) for k in range(5)]
+        # Two rows a track: a page's, then the release's own answer, which wins. An album's words part holds one album with a single's number.
+        pd.DataFrame([{"rid": r, "track_id": t, "band_id": 90 + (t // 10) % 2, "title": f"{src} {t}", "artist": f"band of {t}", "art_id": t + 1, "src": src} for t in ids for r, src in ((1, "details"), (2, "page"))]).to_parquet(d / "c000000.parquet")
+        w = self.data / "dataset/parts/words"; w.mkdir(parents=True, exist_ok=True)
+        pd.DataFrame([{"rid": 1, "album_id": 9000, "band_id": 5, "title": "an album with a single's number", "artist": "x", "art_id": 7, "track_id": 8, "src": "details"}]).to_parquet(w / "c000000.parquet")
+        os.environ["LIST_TRACKS"] = "1"
+        try: R2.predict([2, 3], TINY)
+        finally: del os.environ["LIST_TRACKS"]
+        items = [i for f in (2, 3) for i in json.loads((self.data / f"recs/{f}.json").read_text())["items"]]; lone = [i for i in items if "album_id" not in i]
+        self.assertTrue(lone, "the world's singles are bought as often as its albums: one is ranked"); self.assertTrue(all(i["track_id"] in ids for i in lone))
+        for i in lone: self.assertEqual((i["title"], i["artist"], i["art_id"], i["band_id"]), (f"details {i['track_id']}", f"band of {i['track_id']}", i["track_id"] + 1, 90 + (i["track_id"] // 10) % 2))
+        self.assertTrue(all(("album_id" in i) != (i.get("track_id") in ids) for i in items), "an item is an album or a lone track, never both")
+        R2.predict([2], TINY); self.assertTrue(all("album_id" in i for i in json.loads((self.data / "recs/2.json").read_text())["items"]), "unasked, none")
+
 
 if __name__ == "__main__":
     unittest.main()

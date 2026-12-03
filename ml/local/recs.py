@@ -448,38 +448,43 @@ def closed(item: dict) -> dict:
     return item
 
 
-def words(albums: set) -> dict:
+def words(albums: set, part: str = "words", key: str = "album_id") -> dict:
     """album id -> its row of the words part (ml/dataset/build.py WORDS): a release's own answer over a page's, a page's over
-    the name a track bought on its own gives its album (020), then the newest."""
+    the name a track bought on its own gives its album (020), then the newest. With part "singles" and key "track_id": the
+    same for a track that is a release of its own (spec 025 slice 4): the two ids are separate numbers and separate parts."""
     import pyarrow.parquet as pq
-    fs = sorted(glob.glob(os.path.join(DATA, "dataset", "parts", "words", "c*.parquet")))
+    fs = sorted(glob.glob(os.path.join(DATA, "dataset", "parts", part, "c*.parquet")))
     ids = [int(a) for a in albums]
     # An empty chunk's columns are untyped and cannot be filtered: skipped by its row count.
-    got = [pd.read_parquet(f, filters=[("album_id", "in", ids)]) for f in fs if ids and pq.ParquetFile(f).metadata.num_rows]
+    got = [pd.read_parquet(f, filters=[(key, "in", ids)]) for f in fs if ids and pq.ParquetFile(f).metadata.num_rows]
     if not got:
         return {}
     W = pd.concat(got, ignore_index=True)
-    W = W[W.album_id.isin(ids)].assign(own=lambda d: d.src.map({"details": 2, "page": 1}).fillna(0)).sort_values(["own", "rid"]).drop_duplicates("album_id", keep="last")
-    return {int(r.album_id): r for r in W.itertuples()}
+    W = W[W[key].isin(ids)].assign(own=lambda d: d.src.map({"details": 2, "page": 1}).fillna(0)).sort_values(["own", "rid"]).drop_duplicates(key, keep="last")
+    return {int(getattr(r, key)): r for r in W.itertuples()}
 
 
 def with_words(lists: dict) -> dict:
     """Each list's albums with their title, artist, art id and lead track where the archive has them, and a band where the
     graph had none. One read for every list. The words go into the items and nowhere else: the log gets counts."""
-    try:
-        W = words({i["album_id"] for o in lists.values() for i in o["items"]})
-    except Exception as e:
-        log(f"words not read: {type(e).__name__}"); W = {}
+    # An item is an album, or (spec 025 slice 4) a track sold on its own: `track_id` and no `album_id`, its words its own part's.
+    W = {}
+    for key, part in (("album_id", "words"), ("track_id", "singles")):
+        try:
+            W[key] = words({i[key] for o in lists.values() for i in o["items"] if (key == "album_id") == ("album_id" in i)}, part, key)
+        except Exception as e:
+            log(f"{part} not read: {type(e).__name__}"); W[key] = {}
     for name, o in lists.items():
         n = 0
         for i in o["items"]:
-            w = W.get(i["album_id"])
+            key = "album_id" if "album_id" in i else "track_id"
+            w = W[key].get(i[key])
             if w is not None:
                 n += 1
                 i["title"] = str(w.title)[:200]
                 if isinstance(w.artist, str): i["artist"] = w.artist[:200]
-                for key, v in (("art_id", w.art_id), ("track_id", w.track_id)):
-                    if pd.notna(v) and int(v) > 0: i[key] = int(v)
+                for k, v in (("art_id", w.art_id), ("track_id", w.track_id)):
+                    if pd.notna(v) and int(v) > 0: i[k] = int(v)
                 if i.get("band_id") is None and pd.notna(w.band_id) and int(w.band_id) > 0: i["band_id"] = int(w.band_id)
             closed(i)
         log(f"words for {n} of {len(o['items'])} in {name}")

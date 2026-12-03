@@ -276,6 +276,17 @@ test("a run under way is the page's, and its report replaces it: the run's field
   await w.take.tick(); assert.equal(w.take.page().history.length, 1, "one line a run"); w.take = w.make(); assert.equal(w.take.page().history.length, 1);
 });
 
+test("the new ranker's night says which ranker and which model made its lists: words, runs and numbers, nothing else (025 AC-17)", async (t) => {
+  const w = world(t), long = "x".repeat(500); w.run();
+  w.work.put(`runs/${R1}/report.json`, { ...REPORT, accuracy: { serve: "cg", recall100: { model: 13.1, cg: 13.1, base: 11, blend: 4.7 }, niche300: { cg: 17.2, served: 16.9 }, gate: { replace: false, why: long, served: "cg" } },
+    models: { ranker_sha256: "ab".repeat(32), cg_run: "t-20261203-951d3fda", cg_age_days: 3, served: { cg: 5, base: 1, [long]: 9 }, fell_back: 1, title: "a name" } });
+  await w.take.tick(); const [h] = w.take.page().history;
+  assert.deepEqual([h.serve, h.niche300, h.gate, h.cg_run, h.cg_age_days, h.fell_back], ["cg", 17.2, "kept", "t-20261203-951d3fda", 3, 1]);
+  assert.ok(!JSON.stringify(h).includes("xxx") && !JSON.stringify(h).includes("a name"), "a reason's sentence and anything unnamed stay in the report");
+  const w2 = world(t); w2.run(); w2.work.put(`runs/${R1}/report.json`, REPORT); await w2.take.tick();
+  for (const k of ["serve", "niche300", "gate", "cg_run", "cg_age_days", "fell_back"]) assert.equal(k in w2.take.page().history[0], false, `${k}: a night as before has a line as before`);
+});
+
 test("the training is a line of its own, and the night's account stays the night's", async (t) => {
   const w = world(t); w.run(); w.work.put(`runs/${R1}/report.json`, REPORT); await w.take.tick(); w.clock.now += 60_000; w.run(TR, { kind: "train", version: null, fans: [] });
   w.work.put(`runs/${TR}/report.json`, { ...REPORT, run: TR, kind: "train", outcome: "failed", failed_step: "train", steps: [{ name: "train", seconds: 9, code: 1 }], release_read: "v12" }); await w.take.tick();

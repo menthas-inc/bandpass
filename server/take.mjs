@@ -90,9 +90,11 @@ export class Take {
       const rest = Object.fromEntries(Object.entries(report).filter(([k]) => k !== "archive")); const steps = Array.isArray(rest.steps) ? rest.steps.filter(plain) : [];
       const sizes = Object.fromEntries(Object.entries(plain(rest.sizes) ? rest.sizes : {}).filter(([k]) => !SERVERS.includes(k)));
       if (r.kind === "night") this.#write("latest.json", { ...rest, steps, sizes });
-      const rel = plain(rest.release) ? rest.release : {}, recall = plain(rest.accuracy?.recall100) ? rest.accuracy.recall100 : {};
+      const rel = plain(rest.release) ? rest.release : {}, acc = plain(rest.accuracy) ? rest.accuracy : {}, recall = plain(acc.recall100) ? acc.recall100 : {}, made = plain(rest.models) ? rest.models : {};
       this.#line("history.jsonl", { where: "modal", run: r.id, kind: r.kind, finished_at: number(rest.finished_at) ?? this.now(), seconds: number(rest.seconds), outcome: word(rest.outcome), failed_step: word(rest.failed_step), steps: Object.fromEntries(steps.slice(0, 30).map((s) => [word(s.name), number(s.seconds)])),
-        peak_mb: Math.max(0, ...steps.map((s) => number(s.peak_mb) ?? 0)), purchases: number(rel.purchases), fans: number(rel.fans), albums: number(rel.albums), recall100: number(recall.model), blend100: number(recall.blend) });
+        peak_mb: Math.max(0, ...steps.map((s) => number(s.peak_mb) ?? 0)), purchases: number(rel.purchases), fans: number(rel.fans), albums: number(rel.albums), recall100: number(recall.model), blend100: number(recall.blend),
+        // Spec 025 AC-17: which ranker and which candidate model made the lists. Words, runs and numbers only (BP-6): a gate's reason stays in the report.
+        serve: word(acc.serve), niche300: number(acc.niche300?.cg), gate: plain(acc.gate) ? (acc.gate.replace ? "replaced" : "kept") : undefined, cg_run: word(made.cg_run), cg_age_days: number(made.cg_age_days), fell_back: number(made.fell_back) });
       drop(this.#night("progress.json")); this.#ended(r, rest.outcome === "ok" ? "ok" : "failed", (number(rest.seconds) ?? 0) * 1000);
     } else if (this.now() - r.askedAt > SOON) { drop(this.#night("progress.json")); this.#ended(r, "crashed", null); }
     else {
