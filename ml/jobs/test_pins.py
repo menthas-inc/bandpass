@@ -10,9 +10,10 @@ PINS = {"numpy": "2.5.4", "pandas": "3.0.6", "pyarrow": "26.0.0", "scipy": "1.18
 
 
 class Fn:
-    def __init__(self, f, o): self.f, self.o, self.calls, self.with_ = f, o, [], None
+    def __init__(self, f, o): self.f, self.o, self.calls, self.with_, self.spawned = f, o, [], None, []
     def with_options(self, **o): g = Fn(self.f, {**self.o, **o}); g.with_ = o; Fn.last = g; return g
-    def remote(self): self.calls.append(1)
+    def remote(self, *a): self.calls.append(a if (a or self.f.__name__ == "cg") else 1)
+    def spawn(self, *a): self.spawned.append(a)
 
 
 def load(local=True, **env):
@@ -55,11 +56,15 @@ class Pins(unittest.TestCase):
         for d in (night_d, gpu_d): self.assertIn("COPY ml/cg/ ml/cg/", d); self.assertIn("import torch, lightning, safetensors", d, "a missing package fails the build, not a training")
         self.assertNotIn("tensorboard", night_d + gpu_d); self.assertIn("!ml/cg/", (ROOT / ".dockerignore").read_text())
         c = a.cg.o
-        self.assertEqual((c["gpu"], c["schedule"], c["timeout"], c["max_containers"], list(c["volumes"]), Path(c["image"].path).name), ("T4", "cron 0 13 * * 0", 6 * 3600, 1, ["/keep"], "Dockerfile.gpu"))
+        # Saturdays, so the week's model and the two dated ones the ranker asks for are there before Sunday's training; three at once at most, for a backfill by hand.
+        self.assertEqual((c["gpu"], c["schedule"], c["timeout"], c["max_containers"], list(c["volumes"]), Path(c["image"].path).name), ("T4", "cron 0 13 * * 6", 10 * 3600, 3, ["/keep"], "Dockerfile.gpu"))
         self.assertEqual(c["secrets"], [("bandpass-work", ("BANDPASS_R2_ENDPOINT", "BANDPASS_WORK_ID", "BANDPASS_WORK_PASS"))], "it reads the release off the volume: no key of the archive")
         self.assertEqual((Path(a.night.o["image"].path).name, Path(a.train.o["image"].path).name), ("Dockerfile", "Dockerfile"))
         a2, _ = load(JOBS_CG="0"); self.assertEqual((a2.cg.o["schedule"], a2.night.o["schedule"]), (None, "cron 0 9 * * *"))
-        a.main("cg"); self.assertEqual(a.cg.calls, [1])
+        a.main("cg"); self.assertEqual(a.cg.calls, [()])
+        a.main("cg", as_of="2026-09-13,2026-08-16"); self.assertEqual(a.cg.spawned, [("2026-09-13",), ("2026-08-16",)], "models of earlier days, each a call of its own")
+        with self.assertRaises(SystemExit): a.main("cg", as_of="yesterday")
+        d = a.dates.o; self.assertEqual((Path(d["image"].path).name, list(d["volumes"]), d.get("gpu"), d.get("schedule")), ("Dockerfile", ["/keep"], None, None))
 
     def test_each_job_has_its_size_its_clock_and_only_its_keys(self):
         a, _ = load(); n, t = a.night.o, a.train.o

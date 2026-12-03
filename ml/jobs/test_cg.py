@@ -138,7 +138,8 @@ class Weekly(unittest.TestCase):
         (self.work.root / "asks").mkdir(); (self.work.root / "asks/night.json").write_text(json.dumps({"fans": [2, 3]}))
         self.assertEqual(self.weekly(), 0, self.said); p = self.work.json("models/cg.json"); run = p["run"]
         self.assertRegex(run, r"^t-\d{8}-[0-9a-f]{8}$"); self.assertEqual(sorted(f["name"] for f in p["files"]), ["catalog.npz", "health.json", "near.bin", "weights.safetensors"]); self.assertEqual(p["release"], "v4")
-        mine = [k for k in self.work.puts]; self.assertEqual(mine[-1], "models/cg.json"); self.assertEqual(set(mine[:-1]), {f"models/{run}/{n}" for n in ("catalog.npz", "health.json", "near.bin", "weights.safetensors")})
+        mine = [k for k in self.work.puts]; self.assertEqual(mine[-1], "models/cg.json"); self.assertEqual({k for k in mine[:-1] if "/dated/" not in k}, {f"models/{run}/{n}" for n in ("catalog.npz", "health.json", "near.bin", "weights.safetensors")})
+        self.assertEqual(len([k for k in mine if k.startswith("models/dated/")]), 1, "and its pointer by day, for the ranker's training")
         self.assertEqual((self.work.root / "models/current.json").read_text(), "the ranker's", "the ranker pair's pointer is not this job's to write")
         for f in p["files"]: self.assertEqual(os.path.getsize(self.work.root / f"models/{run}/{f['name']}"), f["size"])
         self.assertNotIn("fans.npz", [f["name"] for f in p["files"]], "the training fans' purchases are for the training step and are not kept in the bucket")
@@ -148,6 +149,36 @@ class Weekly(unittest.TestCase):
         self.work.puts.clear(); self.assertEqual(self.weekly(now=lambda: 1_796_500_000_000 + 7 * 86_400_000), 0, self.said)
         p2 = self.work.json("models/cg.json"); self.assertNotEqual(p2["run"], run); self.assertEqual(self.trained, 2)
         self.assertIn("overlap100", json.loads((self.work.root / f"models/{p2['run']}/health.json").read_text()))
+
+    def test_every_model_is_named_by_its_day_and_one_as_of_a_day_is_cut_there_and_serves_nobody(self):
+        release(self.keep, "v3"); (self.work.root / "models").mkdir(parents=True)
+        self.assertEqual(self.weekly(targets=[]), 0, self.said); run = self.work.json("models/cg.json")["run"]
+        day = str(pd.Timestamp(D.Catalog.load(str(self.keep / "cg" / run / "catalog.npz")).T, unit="ms").date())
+        d = self.work.json(f"models/dated/{day}.json"); self.assertEqual((d["run"], sorted(f["name"] for f in d["files"])), (run, ["catalog.npz", "weights.safetensors"]))
+        self.assertEqual(d["T"], D.Catalog.load(str(self.keep / "cg" / run / "catalog.npz")).T)
+        as_of = str(pd.Timestamp(T - 20 * DAY, unit="ms").date()); self.work.puts.clear()
+        self.assertEqual(self.weekly(as_of=as_of), 0, self.said)
+        a = self.work.json(f"models/dated/{as_of}.json"); cat = D.Catalog.load(str(self.keep / "cg" / a["run"] / "catalog.npz")); fans = D.Fans.load(str(self.keep / "cg" / a["run"] / "fans.npz"))
+        cut = int(pd.Timestamp(as_of, tz="UTC").timestamp() * 1000)
+        self.assertEqual((cat.T, a["T"]), (cut, cut)); self.assertLess(int(fans.t.max()), cut); self.assertNotEqual(a["run"], run)
+        self.assertEqual(self.work.json("models/cg.json")["run"], run, "a model of the past is for the ranker's training: it is never the one in use")
+        self.assertFalse(any(k.endswith(("near.bin", "cg.json")) for k in self.work.puts), self.work.puts)
+        self.assertTrue(os.path.isdir(self.keep / "cg" / run), "another run's working files are not this run's to remove")
+
+    def test_the_week_also_makes_the_models_the_rankers_training_will_ask_for_once(self):
+        release(self.keep, "v3"); (self.work.root / "models").mkdir(parents=True)
+        day = lambda k: str(pd.Timestamp(T - k * DAY, unit="ms").normalize().date())
+        self.assertEqual(self.weekly(targets=[day(20), day(27)]), 0, self.said); self.assertEqual(self.trained, 3)
+        self.assertEqual(len(self.work.list("models/dated/")), 3)
+        # A week later the same two days are there (one of them two days off its target): nothing is trained for them again.
+        self.assertEqual(self.weekly(now=lambda: 1_796_500_000_000 + 7 * 86_400_000, targets=[day(22), day(27)]), 0, self.said); self.assertEqual(self.trained, 4, "the week's own and no other")
+
+    def test_the_days_the_ranker_will_ask_for_are_sundays_on_its_calendar(self):
+        rel = release(self.keep, "v3"); P = pd.read_parquet(rel / "tables/collection.parquet")
+        pd.DataFrame({"kind": "coll", "fan_id": P.fan_id.unique(), "deep": 0, "fetched_at": T + 45 * DAY}).to_parquet(rel / "tables/pages.parquet")
+        got = cg.dates(str(self.keep)); days = [pd.Timestamp(d) for d in (got["gate"], *got["anchors"])]
+        self.assertTrue(all(d.dayofweek == 6 for d in days), got); self.assertEqual(len(got["anchors"]), 5)
+        self.assertEqual([(days[0] - d).days for d in days[1:]], [49 + 28 * k for k in (4, 3, 2, 1, 0)]); self.assertEqual(got["needed"], [got["gate"], got["anchors"][-1]])
 
     def test_a_model_that_fails_its_check_is_put_and_not_pointed_at(self):
         release(self.keep, "v3"); (self.work.root / "models").mkdir(parents=True); (self.work.root / "models/cg.json").write_text(json.dumps({"run": "t-20261129-00000001", "files": []}))

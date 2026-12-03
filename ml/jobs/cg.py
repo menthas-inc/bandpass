@@ -34,13 +34,44 @@ def read(release: str):
     return D.purchases(pd.read_parquet(os.path.join(release, "tables", "collection.parquet"), columns=COLUMNS))
 
 
-def prep(release: str, out: str) -> dict:
-    """The catalogue as of the release's last purchase, and the fans the round trains on (its training bucket: the validation
-    and locked fans stay unseen by every model, so a gate or a later test on them means what it did in the research)."""
+DAY = 86_400_000
+
+
+def day_ms(day: str) -> int:
+    import calendar
+    return calendar.timegm(time.strptime(day, "%Y-%m-%d")) * 1000
+
+
+def day_of(T: int) -> str:
+    return time.strftime("%Y-%m-%d", time.gmtime(T / 1000))
+
+
+def newest(keep: str) -> str | None:
+    kept = os.path.join(keep, "dataset")
+    whole = [int(m[1]) for m in (re.match(r"^v(\d+)$", n) for n in (os.listdir(kept) if os.path.isdir(kept) else [])) if m and os.path.exists(os.path.join(kept, m[0], "manifest.json"))]
+    return f"v{max(whole)}" if whole else None
+
+
+def dates(keep: str) -> dict:
+    """The days the ranker's weekly training will ask a candidate model for (spec 025 AC-10 to AC-12), on its calendar: the gate
+    (the newest Sunday whose 30 days enough validation fans were read past) and five cutoffs four weeks apart, the newest
+    seven weeks before it. `needed`: the two a week adds, the gate's and the newest cutoff's."""
+    import recs
+    v = newest(keep); recs.DATA = keep
+    C = read(os.path.join(keep, "dataset", v)); person = int(C.fan_id[C.is_person].iloc[0]) if C.is_person.any() else 0
+    gate, _ = recs.pick_gate(C, recs.last_read(v), person, weekly=True)
+    anchors = recs.train_cutoffs(gate, step=28, gap=49)
+    return {"release": v, "gate": day_of(gate), "anchors": [day_of(a) for a in anchors], "needed": [day_of(gate), day_of(anchors[-1])]}
+
+
+def prep(release: str, out: str, T: int | None = None) -> dict:
+    """The catalogue as of the release's last purchase (or as of T, for a model of an earlier day), and the fans the round trains
+    on (its training bucket: the validation and locked fans stay unseen by every model, so a gate or a later test on them
+    means what it did in the research). Nothing dated T or later is read: the catalogue and the fans both cut there."""
     import numpy as np
     import data as D
     from recs import bucket
-    C = read(release); T = int(C.t.max()) + 1
+    C = read(release); T = T or int(C.t.max()) + 1
     cat = D.Catalog(C, T)
     ids = np.sort(C.fan_id.unique()); fans = D.Fans(C, cat, fans=ids[[bucket(int(f)) == "train" for f in ids]])
     os.makedirs(out, exist_ok=True); cat.save(os.path.join(out, "catalog.npz")); fans.save(os.path.join(out, "fans.npz"))
@@ -175,24 +206,28 @@ def vectors(data: str, fans: list, cfg: dict | None = None) -> dict | None:
     return {"albums": albums, "fans": n_fans, "new_albums": int(len(new)), "cg_run": run}
 
 
-def weekly(work, keep: str, now=lambda: int(time.time() * 1000), out=print, commit=lambda: None, train=train, cfg: dict | None = None) -> int:
+def weekly(work, keep: str, now=lambda: int(time.time() * 1000), out=print, commit=lambda: None, train=train, cfg: dict | None = None,
+           as_of: str | None = None, targets: list | None = None) -> int:
     """The week's model: the newest whole release on the volume -> prep, train, check -> the bucket, its pointer (models/cg.json)
     last and only when the check passes. Every step's files stay on the volume under the run, and a step whose files are
-    there is not run again: a container that is replaced starts this function over (R5b, 2026-12-03)."""
-    kept = os.path.join(keep, "dataset")
-    whole = [int(m[1]) for m in (re.match(r"^v(\d+)$", n) for n in (os.listdir(kept) if os.path.isdir(kept) else [])) if m and os.path.exists(os.path.join(kept, m[0], "manifest.json"))]
-    if not whole: out("cg: no release on the volume"); return 1
-    v = f"v{max(whole)}"; day = time.strftime("%Y%m%d", time.gmtime(now() / 1000))
-    run = f"t-{day}-{hashlib.sha256(f'cg {day} {v}'.encode()).hexdigest()[:8]}"          # the same run for the same day and release, however often it starts
+    there is not run again: a container that is replaced starts this function over (R5b, 2026-12-03).
+    Every model is also named by its day (models/dated/<day>.json, with its exact cutoff), for the ranker's training, which
+    needs the model of each of its cutoffs. `as_of`: a model of an earlier day, for that alone: cut at the day's start,
+    never checked against the one in use, never pointed at. `targets`: the days the ranker will ask for (`dates`, when
+    not given); one with no model within three days of it is made as of it, after the week's own."""
+    kept = os.path.join(keep, "dataset"); v = newest(keep)
+    if not v: out("cg: no release on the volume"); return 1
+    day = as_of.replace("-", "") if as_of else time.strftime("%Y%m%d", time.gmtime(now() / 1000))
+    run = f"t-{day}-{hashlib.sha256(f'cg {as_of or ''} {day} {v}'.encode()).hexdigest()[:8]}"          # the same run for the same day and release, however often it starts
     d = os.path.join(keep, "cg", run); os.makedirs(d, exist_ok=True)
     def step(name, made, fn):
         if all(os.path.exists(os.path.join(d, n)) for n in made): out(f"{run} {name} kept"); return
         t0 = time.time(); fn(); commit(); out(f"{run} {name} {round(time.time() - t0)}s")
-    step("prep", ("catalog.npz", "fans.npz"), lambda: prep(os.path.join(kept, v), d))
+    step("prep", ("catalog.npz", "fans.npz"), lambda: prep(os.path.join(kept, v), d, day_ms(as_of) if as_of else None))
     step("train", ("weights.safetensors",), lambda: train(d))
     prev, fans = None, []
     try:
-        pointer = work_json(work, "models/cg.json", d)
+        pointer = None if as_of else work_json(work, "models/cg.json", d)
         if pointer and pointer.get("run") != run and re.match(r"^t-\d{8}-[0-9a-f]{8}$", str(pointer.get("run"))):
             prev = os.path.join(d, "prev"); os.makedirs(prev, exist_ok=True)
             for f in pointer.get("files", []):
@@ -207,18 +242,33 @@ def weekly(work, keep: str, now=lambda: int(time.time() * 1000), out=print, comm
     h = check(d, prev=prev, release=os.path.join(kept, v), fans=fans, cfg=cfg)
     shutil.rmtree(os.path.join(d, "prev"), ignore_errors=True); commit()
     out(f"{run} check ok={h['ok']} finite={h['finite']} rank={h.get('effective_rank')} overlap={h.get('overlap100')} flags={','.join(h['flags']) or 'none'}")
-    if h["ok"]: step("near", ("near.bin",), lambda: near(d, cfg=cfg))
+    if h["ok"] and not as_of: step("near", ("near.bin",), lambda: near(d, cfg=cfg))
     files = []
-    for n in (*KEPT, *(("near.bin",) if h["ok"] else ())):
+    for n in (*KEPT, *(("near.bin",) if h["ok"] and not as_of else ())):
         p = os.path.join(d, n); work.put(p, f"models/{run}/{n}"); files.append({"name": n, "size": os.path.getsize(p), "sha256": sha(p)})
     if not h["ok"]: return 1
-    tmp = os.path.join(d, "cg.json")
-    with open(tmp, "w") as f: json.dump({"run": run, "trained_at": now(), "release": v, "files": files}, f)
-    work.put(tmp, "models/cg.json")
-    for old in os.listdir(os.path.join(keep, "cg")):           # the volume keeps this run's working files only
-        if old != run: shutil.rmtree(os.path.join(keep, "cg", old), ignore_errors=True)
+    import data as D
+    cut = D.Catalog.load(os.path.join(d, "catalog.npz")).T; tmp = os.path.join(d, "pointer.json")
+    with open(tmp, "w") as f: json.dump({"run": run, "T": cut, "release": v, "files": [x for x in files if x["name"] in ("weights.safetensors", "catalog.npz")]}, f)
+    work.put(tmp, f"models/dated/{as_of or day_of(cut)}.json")
+    if not as_of:
+        with open(tmp, "w") as f: json.dump({"run": run, "trained_at": now(), "release": v, "files": files}, f)
+        work.put(tmp, "models/cg.json")
+    for old in os.listdir(os.path.join(keep, "cg")):           # working files of runs three days gone; never another run's that may be under way
+        p = os.path.join(keep, "cg", old)
+        if old != run and now() / 1000 - os.path.getmtime(p) > 3 * 86_400: shutil.rmtree(p, ignore_errors=True)
     commit()
-    return 0
+    code = 0
+    if not as_of:
+        try:
+            want = dates(keep)["needed"] if targets is None else targets
+            have = [day_ms(m[1]) for m in (re.search(r"/(\d{4}-\d{2}-\d{2})\.json$", k) for k in work.list("models/dated/")) if m]
+        except Exception as e:
+            out(f"{run} dates {type(e).__name__}"); want, have = [], []
+        for t in want:
+            if not any(abs(day_ms(t) - x) <= 3 * DAY for x in have):
+                code |= weekly(work, keep, now=now, out=out, commit=commit, train=train, cfg=cfg, as_of=t)
+    return code
 
 
 def work_json(work, key: str, tmp: str):
@@ -236,9 +286,11 @@ if __name__ == "__main__":
     if a[:1] == ["vectors"] and len(a) == 3 and a[1] == "--fans":
         made = vectors(os.environ.get("DATA_DIR", "/data"), [int(f) for f in a[2].split(",") if f])
         print("vectors", json.dumps(made)); sys.exit(0)
-    elif a == ["weekly"]:
+    elif a[:1] == ["weekly"] and len(a) in (1, 3) and (len(a) == 1 or a[1] == "--as-of"):
         import night as nt
         e = os.environ; root = os.path.abspath(os.path.join(HERE, "../.."))
         work = nt.Bucket("bandpass-work", root, e["BANDPASS_R2_ENDPOINT"], e["BANDPASS_WORK_ID"], e["BANDPASS_WORK_PASS"])
-        sys.exit(weekly(work, e.get("KEEP_DIR", "/keep")))
+        sys.exit(weekly(work, e.get("KEEP_DIR", "/keep"), as_of=a[2] if len(a) == 3 else None))
+    elif a == ["dates"]:
+        print(json.dumps(dates(os.environ.get("KEEP_DIR", "/keep")))); sys.exit(0)
     print(__doc__); sys.exit(2)

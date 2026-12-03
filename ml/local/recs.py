@@ -271,14 +271,19 @@ def sample_fans(C, T, person, buckets, n, seed, seen=None):
     return sorted(sorted(ok, key=lambda f: hashlib.md5(f"cases:{seed}:{f}".encode()).hexdigest())[:n])
 
 
-def pick_gate(C, seen, person, n=FANS_PER_CUTOFF):
+def pick_gate(C, seen, person, n=FANS_PER_CUTOFF, weekly=False):
     """The gate's cutoff and fans: the newest one whose 30 days n val fans were read past, back a day at a time (the person,
     2026-11-24: fresh and fixed in size; it was 2026-09-15, which no purchase made or refreshed since could move). With
-    fewer than n anywhere in LOOK_BACK days, the one with the most."""
+    fewer than n anywhere in LOOK_BACK days, the one with the most. `weekly` (spec 025): the gate is a Sunday and moves back a week
+    at a time, so it and the training cutoffs behind it are days a weekly candidate model was made for."""
     V = C.loc[C.fan_id.isin([f for f in seen.index.tolist() if bucket(f) == "val"]), ["fan_id", "t"]]
     last = int(seen.max()) // DAY * DAY - HORIZON * DAY
+    step = DAY
+    if weekly:
+        last -= ((last // DAY + 4) % 7) * DAY               # back to a Sunday: day 0 of the epoch was a Thursday
+        step = 7 * DAY
     best = (last, [])
-    for T in range(last, last - (LOOK_BACK + 1) * DAY, -DAY):
+    for T in range(last, last - (LOOK_BACK + 1) * DAY, -step):
         fans = sample_fans(V, T, person, ("val",), n, "gate", seen)
         if len(fans) > len(best[1]):
             best = (T, fans)
@@ -287,8 +292,8 @@ def pick_gate(C, seen, person, n=FANS_PER_CUTOFF):
     return best
 
 
-def train_cutoffs(gate: int) -> list:
-    return [gate - (GATE_GAP + k * CUTOFF_STEP) * DAY for k in reversed(range(N_CUTOFFS))]
+def train_cutoffs(gate: int, step: int = CUTOFF_STEP, gap: int = GATE_GAP) -> list:
+    return [gate - (gap + k * step) * DAY for k in reversed(range(N_CUTOFFS))]
 
 
 def recall_at(F, score, denom, k=100):
@@ -511,6 +516,11 @@ def selfcheck():
     assert len(half) == len(full) == 10 and len(set(half) & set(full)) >= 4, (half, full)      # a fresh draw would share fewer; only newcomers that rank higher replace a fan
     assert pick_gate(pd.concat([Cm, pd.DataFrame(buys(many[0] + 10**6), columns=Cm.columns)]), sm, 0, n=10)[1] == full
     assert train_cutoffs(200 * DAY) == [35 * DAY, 65 * DAY, 95 * DAY, 125 * DAY, 155 * DAY]    # each 30 days apart, the last label window closing 15 days before the gate
+    # Spec 025: on the weekly calendar the gate is a Sunday and moves back a week at a time, so every cutoff is a day a weekly model was made for.
+    sunday = lambda T: pd.Timestamp(T, unit="ms").dayofweek == 6
+    T7, f7 = pick_gate(Cg, seen, v[5], n=1, weekly=True); assert sunday(T7) and T7 <= 70 * DAY and T7 > 63 * DAY and f7, (T7 / DAY, f7)
+    T7b, f7b = pick_gate(Cg, seen, v[5], n=2, weekly=True); assert sunday(T7b) and T7b <= 65 * DAY and (T7 - T7b) % (7 * DAY) == 0 and len(f7b) == 2, (T7b / DAY, f7b)
+    assert train_cutoffs(203 * DAY, step=28, gap=49) == [42 * DAY, 70 * DAY, 98 * DAY, 126 * DAY, 154 * DAY]   # four weeks apart, the newest seven weeks before the gate: its labels end 19 days before
     assert sample_fans(Cg, 70 * DAY, 0, ("val",), 9, 0, seen) == sorted([v[0], v[5]]) and v[2] in sample_fans(Cg, 70 * DAY, 0, ("val",), 9, 0)
     # Scenes: 12 shares fan 1's niche, so it is a scene candidate with finite scene features; 13 is not in the graph.
     sys.path.insert(0, os.path.join(ML, "research", "lead", "scenes")); from scenes import Scenes

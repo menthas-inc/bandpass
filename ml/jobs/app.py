@@ -4,6 +4,8 @@ and train.py, which know nothing of Modal. From the repo root:
     modal deploy ml/jobs/app.py                                         both, on their clocks (JOBS_NIGHT=0 or JOBS_TRAIN=0 leaves one's out)
     modal run ml/jobs/app.py --job night --memory 65536 --cpu 8         one run by hand, at another size
     modal run ml/jobs/app.py --job cg                                   the week's candidate model by hand (spec 025)
+    modal run ml/jobs/app.py --job dates                                the days the ranker's training will ask a model for
+    modal run --detach ml/jobs/app.py --job cg --as-of 2026-09-13,2026-08-16     models of earlier days, for those days' tables
 """
 import os
 import sys
@@ -54,19 +56,37 @@ def train(): run("train")
 # A GPU function cannot be made non-preemptible on Modal: one that is replaced starts again, and cg.weekly skips the steps
 # whose files are on the volume. shortcut: a training cut short is trained again from its start; checkpoint by epoch if a
 # Sunday is ever lost to it twice.
-@app.function(image=gpu_image, gpu="T4", cpu=4, memory=(16_384, 65_536), volumes={"/keep": keep}, timeout=6 * 3600, retries=1, max_containers=1,
-              schedule=clock("CG", "0 13 * * 0"), secrets=keys[1:])
-def cg():
+# Saturdays: the week's model, then a model as of each of the two days the ranker's Sunday training will newly ask for and no
+# kept week covers (cg.dates), three trainings at most. `as_of`: one such model by hand. Three containers at most, for a backfill.
+@app.function(image=gpu_image, gpu="T4", cpu=4, memory=(16_384, 65_536), volumes={"/keep": keep}, timeout=10 * 3600, retries=1, max_containers=3,
+              schedule=clock("CG", "0 13 * * 6"), secrets=keys[1:])
+def cg(as_of: str = ""):
     sys.path.insert(0, "/app/ml/jobs")
     import cg as c, night as n
     keep.reload()
     e = os.environ
     work = n.Bucket("bandpass-work", "/app", e["BANDPASS_R2_ENDPOINT"], e["BANDPASS_WORK_ID"], e["BANDPASS_WORK_PASS"])
-    if c.weekly(work, "/keep", commit=keep.commit): raise RuntimeError("cg exit 1")
+    if c.weekly(work, "/keep", commit=keep.commit, as_of=as_of or None): raise RuntimeError("cg exit 1")
+
+
+@app.function(image=image, cpu=2, memory=(16_384, 32_768), volumes={"/keep": keep}, timeout=1800)
+def dates():
+    """The ranker's calendar on the newest release: its gate and its five cutoffs (cg.dates). Reads the volume; holds no key."""
+    sys.path.insert(0, "/app/ml/jobs")
+    import cg as c
+    keep.reload()
+    d = c.dates("/keep"); print(d); return d
 
 
 @app.local_entrypoint()
-def main(job: str, memory: int = 0, cpu: float = 0):
-    f = {"night": night, "train": train, "cg": cg}.get(job) or sys.exit("--job night, --job train or --job cg")
+def main(job: str, memory: int = 0, cpu: float = 0, as_of: str = ""):
+    import re
+    if job == "cg" and as_of:
+        days = as_of.split(",")
+        if not all(re.fullmatch(r"\d{4}-\d{2}-\d{2}", d) for d in days): sys.exit("--as-of takes days as 2026-09-13, comma-separated")
+        for d in days: cg.spawn(d)
+        return
+    if job == "dates": return dates.remote()
+    f = {"night": night, "train": train, "cg": cg}.get(job) or sys.exit("--job night, --job train, --job cg or --job dates")
     size = {k: v for k, v in (("memory", memory), ("cpu", cpu)) if v}
     (f.with_options(**size) if size else f).remote()

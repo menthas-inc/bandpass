@@ -45,6 +45,11 @@ class Bucket:
         return True
     def put(self, file, key): self._call("put", file, key)
     def sync(self, prefix, to): self._call("sync", prefix, to)
+    def list(self, prefix) -> list:
+        """The keys under a prefix (spec 025: the dated candidate models)."""
+        r = subprocess.run(["node", "--no-warnings", os.path.join(self.root, "server/bucket.mjs"), self.name, "list", prefix], capture_output=True, text=True, env=self.env)
+        if r.returncode: raise BucketError(r.stderr.strip()[-200:])
+        return [l.split("\t", 1)[1] for l in r.stdout.splitlines() if "\t" in l]
 
 
 def sha(path) -> str:

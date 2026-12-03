@@ -47,6 +47,7 @@ class Folder:
     def sync(self, prefix, to):
         Path(to).mkdir(parents=True, exist_ok=True)
         for p in (self.root / prefix).iterdir(): shutil.copyfile(p, Path(to) / p.name)
+    def list(self, prefix): return sorted(str(p.relative_to(self.root)) for p in self.root.rglob("*") if p.is_file() and str(p.relative_to(self.root)).startswith(prefix))
     def json(self, key): return json.loads((self.root / key).read_text())
     def tree(self): return {str(p.relative_to(self.root)): p.read_bytes() for p in sorted(self.root.rglob("*")) if p.is_file()}
 
