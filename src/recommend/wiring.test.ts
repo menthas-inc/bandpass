@@ -8,7 +8,6 @@ import { fakeBrowser } from "wxt/testing/fake-browser";
 import { fireEvent } from "@testing-library/preact";
 import { BLOCK_HOST_SELECTOR, reasonFor, reasonText, startRecommend, type RecommendDeps, type RecommendHandle } from "./wiring";
 import { readNegatives } from "./stores";
-import { MODEL_VERSION } from "./metrics";
 import { LIKE, RECS } from "@kit/theme";
 import type { StoryCard } from "../host/feed";
 import { getRelease as cacheGet, onReleasesChanged as cacheChanged, putRelease } from "../feed/releaseCache";
@@ -753,7 +752,7 @@ describe("010: the tab", () => {
     // A list's address stays in the page's; the next test must not open on it.
     afterEach(() => { history.replaceState(null, "", "/fan/feed"); });
     const state = (st: "running" | "failed", reason?: string, id = ID) => { for (const cb of likeStates) cb({ type: "likeState", state: st, ...(reason ? { reason } : {}), id }); };
-    const land = (ns = [51, 52, 53], over: object = {}, id = ID) => { for (const cb of likeLists) cb({ type: "likeList", id, builtAt: NOW, nightAt: NIGHT, version: "like@020.1", releases: releasesOf(ns), seed: { type: "a", title: "Untrue", artist: "Burial" }, ...over } as never); };
+    const land = (ns = [51, 52, 53], over: object = {}, id = ID) => { for (const cb of likeLists) cb({ type: "likeList", id, builtAt: NOW, nightAt: NIGHT, releases: releasesOf(ns), seed: { type: "a", title: "Untrue", artist: "Burial" }, ...over } as never); };
     const start = (fragment: string | null = ID) => { history.replaceState(null, "", fragment ? `/fan/feed#bandpass-like=${fragment}` : "/fan/feed"); handle = startRecommend(deps); return handle; };
     /** A feed opened on a list's address, its answer landed. */
     const opened = async () => { start(); await waitFor(() => expect(sent.length).toBe(1)); land(); await waitFor(() => expect(text()).toContain("Title 51")); };
@@ -1150,7 +1149,7 @@ describe("010: the tab", () => {
     });
 
     describe("the list on screen", () => {
-      it("a card's reason reads k of n, or the plain form for a set walk; its story line names the seed; plays carry the server's version as an album run; a night more than three days old is said", async () => {
+      it("a card's reason reads k of n, or the plain form for a set walk; its story line names the seed; plays carry the engine and order's code (027 B4) as an album run; a night more than three days old is said", async () => {
         cached.set("a51", { ...cached.get("a1")!, key: "a51", id: 51, albumId: 51 });
         start(); await waitFor(() => expect(sent.length).toBe(1));
         land([51, 52], { releases: [{ ...rel(51), shared: 0, reason: { form: "bought", fans: 3, of: 37 } }, { ...rel(52), neighbours: 0, shared: 0, reason: { form: "bought" } }] });
@@ -1160,17 +1159,17 @@ describe("010: the tab", () => {
         expect(slice0(handle!).onNewOnly).toBeUndefined();                              // no Unheard only on this tab (live pass 2026-11-10)
         buttons(/^play$/i)[0]!.click();
         await waitFor(() => expect(plays.length).toBe(1));
-        expect(plays[0]![2]).toBe("like@020.1"); expect(plays[0]![1].map((c) => c.key)).toEqual(["a51", "a52"]);
+        expect(plays[0]![2]).toBe("like@027.1"); expect(plays[0]![1].map((c) => c.key)).toEqual(["a51", "a52"]);
         expect(reasonText({ form: "bought", fans: 1, of: 5 })).toBe("1 of 5 fans who bought it also bought this");
         handle!.stop(); document.body.innerHTML = fixture; sent.length = 0; plays.length = 0;
         start(); await waitFor(() => expect(sent.length).toBe(1));
-        land([51], { nightAt: Date.UTC(2025, 8, 4, 12), version: undefined, seed: { type: "t", title: "Archangel", artist: "Burial" } });
+        land([51], { nightAt: Date.UTC(2025, 8, 4, 12), seed: { type: "t", title: "Archangel", artist: "Burial" } });
         await waitFor(() => expect(text()).toContain("Title 51"));
         expect(slice0(handle!).like!.note).toBe("Last built 4 Sep");
         expect(slice0(handle!).receipt?.message).toBe("Like the track Archangel by Burial");
         buttons(/^play$/i)[0]!.click();
         await waitFor(() => expect(plays.length).toBe(1));
-        expect(plays[0]![2]).toBe(`like@${MODEL_VERSION}`);
+        expect(plays[0]![2]).toBe("like@027.1");
       });
       it("Reset clears the field and the list and returns to the links view; Recommendations off takes the tabs away", async () => {
         menubar();
@@ -1183,6 +1182,155 @@ describe("010: the tab", () => {
         await waitFor(() => expect(slice0(handle!).tabs).toBeNull());
         expect(host()).toBeNull(); expect(list().style.display).toBe("");
         expect((await stored())!.map((l) => l.id)).toEqual([ID]);                       // Switch-off story: the links stay stored and return with the switch
+      });
+    });
+
+    describe("026 C1, 027 B3, B4: the order of the list on screen (AC-14, AC-15, AC-21)", () => {
+      const ui = async () => (await fakeBrowser.storage.local.get("recommend:ui:9"))["recommend:ui:9"] as { tab: string; likeOrder?: string };
+      const titles = () => [...text().matchAll(/Title (\d+)/g)].map((m) => Number(m[1])).filter((n, i, all) => all.indexOf(n) === i);
+      const group = () => slice0(handle!).orderGroup;
+
+      it("three orders, on the Like this tab only: List order, Blended (which does not reverse) and Your taste; For you and the Feed tab get none", async () => {
+        await opened();
+        const s = slice0(handle!);
+        expect(s.orders).toEqual([
+          { id: "list", label: "List order", names: { forward: "List order", reversed: "List order" }, reversible: false },
+          { id: "blended", label: "Blended", names: { forward: "Blended, the list and your taste together", reversed: "Blended, the list and your taste together" }, reversible: false },
+          { id: "taste", label: "Your taste", names: { forward: "Closest to your taste first", reversed: "Furthest from your taste first" } }]);
+        expect(s.order).toBe("list"); expect(s.orderReversed).toBe(false); expect(group()).toEqual({ blocked: false, line: null });
+        s.tabs!.onSwitch("recs");
+        await waitFor(() => expect(slice0(handle!).tabs!.active).toBe("recs"));
+        expect(slice0(handle!).orders).toBeUndefined(); expect(slice0(handle!).onOrder).toBeUndefined(); expect(slice0(handle!).orderGroup).toBeUndefined();
+        slice0(handle!).tabs!.onSwitch("feed");
+        await waitFor(() => expect(slice0(handle!).tabs!.active).toBe("feed"));
+        expect(slice0(handle!).orders).toBeUndefined();
+      });
+
+      it("a press keeps the list drawn: the mark stays on the order the list is in and the group says it is sorting; the list re-orders when the worker's re-cut lands, with the count said, the pages read kept and the choice remembered", async () => {
+        start(); await waitFor(() => expect(sent.length).toBe(1));
+        const thirty = Array.from({ length: 30 }, (_, i) => 51 + i);
+        land(thirty); await waitFor(() => expect(text()).toContain("Title 51"));
+        sentinelCb!(); await waitFor(() => expect(titles().length).toBe(30));
+        slice0(handle!).onOrder!("taste");
+        expect(sent.length).toBe(2);
+        expect(sent[1]).toEqual([9, { kind: "release", key: "a1", bandId: 11, title: "Untrue", artist: "Burial" }, { id: ID, seeds: ["a1"], order: "taste" }]);
+        expect(slice0(handle!).order).toBe("list");                                      // AC-15: the mark is where the list is
+        expect(group()).toEqual({ blocked: true, line: "Sorting by your taste…" });
+        expect(announced.at(-1)).toBe("Sorting by your taste…");
+        expect(text()).toContain("Title 51"); expect(text()).not.toContain("Finding similar…");
+        slice0(handle!).onOrder!("blended"); slice0(handle!).onOrder!("list");            // a blocked group takes no press
+        expect(sent.length).toBe(2);
+        state("running");                                                                 // the worker had slept and asks /like again first: the list still stays
+        expect(text()).toContain("Title 51"); expect(group()!.blocked).toBe(true);
+        land([...thirty].reverse(), { order: "taste", scored: 28, of: 30 });
+        await waitFor(() => expect(slice0(handle!).order).toBe("taste"));
+        expect(titles()).toEqual([...thirty].reverse());                                  // re-ordered, and all thirty still drawn
+        expect(group()).toEqual({ blocked: false, line: "Sorted by your taste, 28 of 30 scored" });
+        expect(announced.at(-1)).toBe("Sorted by your taste, 28 of 30 scored");
+        expect(announced).not.toContain("Found similar music, again");
+        expect(announced.filter((a) => a === "Found similar music").length).toBe(1);     // an order is not a new search
+        expect((await ui()).likeOrder).toBe("taste");
+        expect(slice0(handle!).receipt?.message).toBe("Like the album Untrue by Burial");
+      });
+
+      it("Your taste pressed again reverses; Blended and List order pressed again ask nothing; each says what it did", async () => {
+        await opened();
+        slice0(handle!).onOrder!("taste"); land([53, 52, 51], { order: "taste", scored: 3, of: 3 });
+        await waitFor(() => expect(slice0(handle!).order).toBe("taste"));
+        slice0(handle!).onOrder!("taste");
+        expect(sent.at(-1)![2]).toEqual({ id: ID, seeds: ["a1"], order: "taste", reversed: true });
+        land([51, 52, 53], { order: "taste", reversed: true, scored: 3, of: 3 });
+        await waitFor(() => expect(slice0(handle!).orderReversed).toBe(true));
+        expect(announced.at(-1)).toBe("Furthest from your taste first, 3 of 3 scored");
+        slice0(handle!).onOrder!("blended");
+        expect(sent.at(-1)![2]).toEqual({ id: ID, seeds: ["a1"], order: "blended" });
+        land([52, 51, 53], { order: "blended", scored: 2, of: 3 });
+        await waitFor(() => expect(slice0(handle!).order).toBe("blended"));
+        expect(slice0(handle!).orderReversed).toBe(false);
+        expect(announced.at(-1)).toBe("Blended, the list and your taste together, 2 of 3 scored");
+        expect(group()).toEqual({ blocked: false, line: "Blended, 2 of 3 scored" });
+        const n = sent.length;
+        slice0(handle!).onOrder!("blended"); expect(sent.length).toBe(n);
+        slice0(handle!).onOrder!("list");
+        expect(sent.at(-1)![2]).toEqual({ id: ID, seeds: ["a1"] });
+        expect(group()).toEqual({ blocked: true, line: null });                           // nothing to say while the engine's own order is put back
+        land([51, 52, 53], { order: "list" });
+        await waitFor(() => expect(slice0(handle!).order).toBe("list"));
+        expect(announced.at(-1)).toBe("List order"); expect(group()).toEqual({ blocked: false, line: null });
+        slice0(handle!).onOrder!("list"); expect(sent.length).toBe(n + 1);
+        slice0(handle!).onOrder!("nonsense"); expect(sent.length).toBe(n + 1);
+      });
+
+      it("an order that cannot answer leaves the list as it was and says so once: 026's sentences, the server's own, and an answer that never comes", async () => {
+        await opened();
+        slice0(handle!).onOrder!("taste");
+        land([53, 52, 51], { order: "list", tasteWhy: "none" });                          // the worker's list in the engine's order: not taken
+        await waitFor(() => expect(group()!.blocked).toBe(false));
+        expect(titles()).toEqual([51, 52, 53]); expect(slice0(handle!).order).toBe("list");
+        expect(group()!.line).toBe("Your taste is built overnight. Nothing to sort by yet.");
+        expect(announced.filter((a) => a === "Your taste is built overnight. Nothing to sort by yet.").length).toBe(1);
+        slice0(handle!).onOrder!("blended");
+        expect(group()).toEqual({ blocked: true, line: "Sorting by your taste…" });       // a new press clears the old sentence
+        state("failed", "server-away");
+        expect(group()).toEqual({ blocked: false, line: "The server did not answer." });
+        expect(titles()).toEqual([51, 52, 53]); expect(column(/^try again$/i).length).toBe(0);   // the list is there: no button in its place
+        expect(slice0(handle!).like!.status).toBeNull();
+        vi.useFakeTimers();
+        try {
+          slice0(handle!).onOrder!("taste");
+          vi.advanceTimersByTime(20_001);
+          expect(group()).toEqual({ blocked: false, line: "The server did not answer." });
+        } finally { vi.useRealTimers(); }
+        expect(titles()).toEqual([51, 52, 53]);
+        for (const [why, line] of [["away", "Your taste: the server did not answer"], ["not-connected", "Your taste needs the Bandpass server."]] as const) {
+          slice0(handle!).onOrder!("taste"); land([53], { order: "list", tasteWhy: why });
+          expect(group()!.line).toBe(line);
+        }
+      });
+
+      it("the order is remembered a device: the next load asks in it; a remembered order that cannot answer draws the engine's order and says so once", async () => {
+        await fakeBrowser.storage.local.set({ "recommend:ui:9": { tab: "like", unheard: false, purchasable: false, albumsOnly: false, likeOrder: "blended" } });
+        start(); await waitFor(() => expect(sent.length).toBe(1));
+        expect(sent[0]![2]).toEqual({ id: ID, seeds: ["a1"], order: "blended" });
+        expect(slice0(handle!).order).toBe("blended");                                    // no list yet: the mark is the remembered choice
+        land([51, 52], { order: "list", tasteWhy: "none" });
+        await waitFor(() => expect(text()).toContain("Title 51"));
+        expect(slice0(handle!).order).toBe("list");
+        expect(group()).toEqual({ blocked: false, line: "Your taste is built overnight. Nothing to sort by yet." });
+        expect(announced.filter((a) => a.includes("Nothing to sort by yet")).length).toBe(1);
+        expect((await ui()).likeOrder).toBe("blended");                                   // still the choice: the next night may answer it
+        handle!.stop(); document.body.innerHTML = fixture; sent.length = 0;
+        start(); await waitFor(() => expect(sent.length).toBe(1));
+        land([52, 51], { order: "blended", scored: 2, of: 2 });
+        await waitFor(() => expect(text()).toContain("Title 51"));
+        expect(slice0(handle!).order).toBe("blended"); expect(group()!.line).toBe("Blended, 2 of 2 scored");
+        // With no list on screen a press only moves the remembered choice.
+        slice0(handle!).onReset();
+        await waitFor(() => expect(text()).not.toContain("Title 51"));
+        const n = sent.length;
+        slice0(handle!).onOrder!("taste");
+        expect(sent.length).toBe(n); expect(slice0(handle!).order).toBe("taste");
+        await waitFor(async () => expect((await ui()).likeOrder).toBe("taste"));
+      });
+
+      it("B4: a play says the engine and the order in force, and a thin seed's second ask keeps the order", async () => {
+        cached.set("a51", { ...cached.get("a1")!, key: "a51", id: 51, albumId: 51 });
+        await opened();
+        const origin = async () => { plays.length = 0; buttons(/^play$/i)[0]!.click(); await waitFor(() => expect(plays.length).toBe(1)); buttons(/^pause$/i)[0]?.click(); return plays[0]![2]; };
+        expect(await origin()).toBe("like@027.1");
+        slice0(handle!).onOrder!("blended"); land([51, 52], { order: "blended", scored: 1, of: 2 });
+        await waitFor(() => expect(slice0(handle!).order).toBe("blended"));
+        expect(await origin()).toBe("like@027.2");
+        slice0(handle!).onOrder!("taste"); land([51, 52], { order: "taste", scored: 1, of: 2 });
+        await waitFor(() => expect(slice0(handle!).order).toBe("taste"));
+        expect(await origin()).toBe("like@027.3");
+        // A reopened list in the remembered order: the worker's thin answer is followed by the buyers' ask, in the same order.
+        handle!.stop(); document.body.innerHTML = fixture; sent.length = 0; keptBuyers = [5, 6];
+        start(); await waitFor(() => expect(sent.length).toBe(1));
+        expect(sent[0]![2]).toEqual({ id: ID, seeds: ["a1"], order: "taste" });
+        state("running", "thin");
+        await waitFor(() => expect(sent.length).toBe(2));
+        expect(sent[1]![2]).toEqual({ id: ID, seeds: ["a1"], buyers: [5, 6], order: "taste" });
       });
     });
 

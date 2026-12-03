@@ -3,7 +3,7 @@
 // its place in a closed root, twenty cards a page as the person scrolls, every card with the
 // accent's edge (027: the person cards went with the browser's graph). The rail's tabs, controls and footer action
 // come from here and the feed wiring composes them by tab. Errors stay inside (BP-1).
-import { LOCAL_ORIGIN, MODEL_VERSION, type Impression } from "./metrics";
+import { LOCAL_ORIGIN, likeOrigin, type Impression } from "./metrics";
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
@@ -16,7 +16,8 @@ import { bandUrl, tagUrl, type Release, type ReleaseTrack } from "../host/releas
 import type { SupporterThumb } from "../feed/supportersPreview";
 import type { Result } from "../host/http";
 import type { WishlistItem } from "../host/wishlist";
-import { artUrl, type GenerateSettings, type LikeSeed, type WorkerToFeed } from "../messages";
+import { artUrl, LikeOrderSchema, type GenerateSettings, type LikeOrder, type LikeSeed, type WorkerToFeed } from "../messages";
+import { TASTE } from "../taste/client";
 import { parseSeedLink, type SeedHit, type SeedLink } from "../host/search";
 import { feedSlug, likeHash, likeHref, readLikeLink } from "../host/likeLink";
 import type { LikeReadResult, LikeReadUpTo } from "./likeRead";
@@ -55,6 +56,13 @@ const LIKE_CODES: Record<string, readonly [string, boolean]> = {
   "too-many": ["Too many requests just now. Try again in a minute.", true], "no-data": ["No data yet. The server builds it overnight.", true],
   busy: ["A Find similar is already running.", true], empty: [LIKE_COPY.empty, false], "all-yours": [LIKE_COPY.allHidden, false],
 };
+/** 026 C1, 027 AC-14: the Like this tab's three orders. List order and Blended run one way; Your taste reverses as everywhere. */
+const BLENDED = "Blended, the list and your taste together";
+const LIKE_ORDERS: NonNullable<RailSlice["orders"]> = [
+  { id: "list", label: "List order", names: { forward: "List order", reversed: "List order" }, reversible: false },
+  { id: "blended", label: "Blended", names: { forward: BLENDED, reversed: BLENDED }, reversible: false },
+  { id: "taste", label: TASTE.label, names: { forward: TASTE.direction(false), reversed: TASTE.direction(true) } },
+];
 /** 020: how long this tab waits for the worker's word on a server ask (the ask itself gives up at five seconds). */
 const SERVER_WAIT_MS = 20_000;
 /** The heading of a list, in the answer's own words for what was answered (027 AC-12: a track the server folded reads as its album). */
@@ -101,7 +109,7 @@ export interface RecommendDeps {
   /** 027 AC-4: the connection changed while the page is open; the tab row follows it quietly. */
   onConnectedChange?(cb: (c: boolean | "refused") => void): () => void;
   client: { /** 023: read the server's list. */ generate(fanId: number, s: GenerateSettings): void; onState(cb: (s: GenerateState) => void): () => void;
-    /** 020, 027: the list's id, the keys to ask the server by, and a thin seed's buyers; the states and the list come back to this tab alone. */ like?(fanId: number, like: LikeSeed, o: { id: string; seeds: string[]; buyers?: number[] }): void; onLikeState?(cb: (s: LikeState) => void): () => void; onLikeList?(cb: (m: LikeListMessage) => void): () => void };
+    /** 020, 027: the list's id, the keys to ask the server by, and a thin seed's buyers; the states and the list come back to this tab alone. */ like?(fanId: number, like: LikeSeed, o: { id: string; seeds: string[]; buyers?: number[]; /** 027 AC-14: the order to cut the answer in; absent, the engine's own. */ order?: LikeOrder; reversed?: boolean }): void; onLikeState?(cb: (s: LikeState) => void): () => void; onLikeList?(cb: (m: LikeListMessage) => void): () => void };
   /** 019: Like this's lookup (`src/host/search.ts`) and seed read (`likeRead.ts`); without them the tab is not drawn. */
   like?: { lookup(link: SeedLink): Promise<Result<SeedHit | null>>; read(seed: LikeSeed, o: { signal: AbortSignal; /** Stop at the keys to ask by, or at the buyers of a thin seed. */ upTo: LikeReadUpTo }): Promise<LikeReadResult>;
     /** 020 AC-12: the sync's standing, read again at each press: anything but `true` (not connected, or a token that no longer works) and nothing is asked, of the server or of Bandcamp. */ connected?(): Promise<boolean | "refused">;
@@ -141,6 +149,12 @@ export interface RailSlice {
   onApply: () => void; onCancel: () => void; onReset: () => void;
   filters: Array<{ id: string; label: string; count?: number; on?: boolean }>;
   onFilter: (id: string, on: boolean) => void;
+  /** 026 C1, 027 AC-14: the Order group, on the Like this tab alone (For you offers none, 026 AC-5; the Feed tab's is the rail controller's). `order` is the order the
+      list on screen is in (AC-15: the mark stays there until the re-cut lands), or with no list the remembered choice. `orderGroup`: blocked while an ask or a re-cut
+      is out, and the one line under the group (sorting, the count scored, or why an order could not answer). */
+  orders?: Array<{ id: LikeOrder; label: string; names: { forward: string; reversed: string }; reversible?: boolean }>;
+  order?: LikeOrder; orderReversed?: boolean; onOrder?: (id: string) => void;
+  orderGroup?: { blocked: boolean; line: string | null };
   /** Unheard only; absent on Like this, which has no chips (019 live pass: the switch was drawn there, dead). */
   newOnly: boolean; newCount: number; onNewOnly?: (on: boolean) => void;
   shown: number; total: number; dirty: boolean;
@@ -195,8 +209,13 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   let record: ResultRecord | null = null;
   /** 027 AC-6: the list this page holds, and nothing of it anywhere else: set by the worker's `likeList` alone, never by `reload()`. Its link carries the seed's
       words as the answer named them. */
-  type LikeList = { link: LikeLink & { type?: "a" | "t" }; releases: ResultRecord["releases"]; builtAt: number; nightAt?: number; version?: string };
+  type LikeList = { link: LikeLink & { type?: "a" | "t" }; releases: ResultRecord["releases"]; builtAt: number; nightAt?: number };
   let likeRecord: LikeList | null = null; let likeDraft = ""; let likeStatus: string | null = null;
+  /** 027 AC-14, AC-15: the order the list on screen is in, with its count scored when the order read the fan's taste; the re-cut asked for while the list stays
+      drawn (its timer is this tab's own clock on the worker's word); and why the last order asked for could not answer, said once. */
+  let likeOrder: { order: LikeOrder; reversed: boolean; scored?: number; of?: number } = { order: "list", reversed: false };
+  let ordering: { timer: ReturnType<typeof setTimeout> } | null = null;
+  let orderFailed: string | null = null;
   /** 027: the links for the view with no list; the ask in flight (its record, its seed, whether it came from a load); what the column says in a list's place
       (a failure with Try again, a thin seed on a load); the links just cleared, while Undo is offered; the id a load is still waiting on. */
   let links: LikeLink[] = []; let asking: { link: LikeLink; seed: LikeSeed; load: boolean } | null = null;
@@ -286,7 +305,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   const visibleReleases = () => listed().filter(passes);
   const cards = (): StoryCard[] => visibleReleases().map((r) => cardOf(r.key, r.item!));
   /** The origin of the release cards: the Like list's, else For you's one code, New to me on or off (023 AC-6). */
-  const releaseOrigin = (): string => (likeActive() ? likeRecord?.version || `like@${MODEL_VERSION}` : LOCAL_ORIGIN);
+  const releaseOrigin = (): string => (likeActive() ? likeOrigin("walk", likeOrder.order) : LOCAL_ORIGIN);
   const clearPending = () => { if (!pendingPlay) return; clearTimeout(pendingPlay.timer); pendingPlay = null; };
   const markPending = (key: string) => { clearPending(); pendingPlay = { key, timer: setTimeout(() => { pendingPlay = null; render(); }, 3_000) }; };
   /** Whether a card reads Pause: the pending one while a press waits on the player, else what the view plays. */
@@ -485,6 +504,36 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   /** A press is over, however it ended. */
   const endLike = () => { likeRun++; readCtl?.abort(); clearLikeTimer(); likeBusy = null; readCtl = null; };
   const clearLikeTimer = () => { if (likeTimer) { clearTimeout(likeTimer); likeTimer = null; } };
+  // ---- 026 C1, 027 slice B: the order ----
+  /** What an ask for a list carries: the remembered order, when it is not the engine's own. */
+  const chosenOrder = (): { order?: LikeOrder } => (ui.likeOrder && ui.likeOrder !== "list" ? { order: ui.likeOrder } : {});
+  const endOrdering = () => { if (ordering) { clearTimeout(ordering.timer); ordering = null; } };
+  /** What a list says of its order: 026's line for Your taste, Blended's own, nothing for the engine's. */
+  const orderSaid = (o: typeof likeOrder, aloud: boolean): string | null => {
+    const count = o.scored !== undefined && o.of !== undefined ? `${o.scored.toLocaleString()} of ${o.of.toLocaleString()} scored` : null;
+    if (o.order === "taste") return count ? (o.reversed ? `${TASTE.direction(true)}, ${count}` : TASTE.sorted(o.scored!, o.of!)) : TASTE.label;
+    if (o.order === "blended") return count ? `${aloud ? BLENDED : "Blended"}, ${count}` : BLENDED;
+    return aloud ? "List order" : null;
+  };
+  /** An order that could not answer: the list stays as it was, and the group says why, once. */
+  const failOrder = (line: string) => { endOrdering(); orderFailed = line; announce(line); render(); };
+  /** A press in the Order group. With a list on screen the worker re-cuts the answer it holds (or asks the server again when it holds none) and the list stays
+      drawn until that lands; Your taste pressed again runs the other way, the other two pressed again do nothing. With no list it is the remembered choice alone. */
+  const pressOrder = (id: string) => {
+    const p = LikeOrderSchema.safeParse(id); if (!p.success || likeBusy || ordering) return;
+    const order = p.data;
+    if (!likeRecord) { if (order !== (ui.likeOrder ?? "list")) { ui = { ...ui, likeOrder: order }; void writeUi(d.fanId, ui).catch(() => undefined); orderFailed = null; render(); } return; }
+    const again = order === likeOrder.order;
+    if (again && order !== "taste") return;
+    const reversed = again && !likeOrder.reversed;
+    ui = { ...ui, likeOrder: order }; void writeUi(d.fanId, ui).catch(() => undefined);
+    orderFailed = null;
+    ordering = { timer: setTimeout(() => { if (ordering) failOrder(LIKE_CODES["server-away"]![0]); }, SERVER_WAIT_MS) };
+    const link = likeRecord.link;
+    d.client.like?.(d.fanId, seedOf(link), { id: link.id, seeds: link.seeds, ...(order !== "list" ? { order } : {}), ...(reversed ? { reversed } : {}) });
+    if (order !== "list") announce(TASTE.asking);
+    render();
+  };
   const seedOf = (l: LikeLink): LikeSeed => ({ kind: l.kind, key: l.kind === "release" ? l.seeds[0]! : null, bandId: l.bandId, title: l.title, artist: l.artist });
   /** An ask came to nothing: the sentence, in the rail and in the column where the list would be, with Try again where asking again can come to something else. */
   const failAsk = (line: string, again: boolean, quiet = false) => {
@@ -497,8 +546,8 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   /** 027: ask the worker for the list this link names. The record is on the device by now, so the address resolves; the worker asks the Bandpass
       server (or answers from its memory) and nobody else. `load`: the ask came from a load, which never reads Bandcamp (AC-8). */
   const ask = (link: LikeLink, seed: LikeSeed, load: boolean, quiet = false) => {
-    asking = { link, seed, load }; likeRecord = null; column = null; thinNote = null; likeBusy = "build"; page = 1; watchServer();
-    d.client.like?.(d.fanId, seed, { id: link.id, seeds: link.seeds });
+    asking = { link, seed, load }; likeRecord = null; column = null; thinNote = null; likeBusy = "build"; page = 1; endOrdering(); orderFailed = null; watchServer();
+    d.client.like?.(d.fanId, seed, { id: link.id, seeds: link.seeds, ...chosenOrder() });
     setLike(LIKE_COPY.building, false, quiet);
   };
   /** Try again: the same record asked again, once the connection is looked at; nothing is looked up or read a second time. */
@@ -519,7 +568,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     // A backoff, the band cap or a list of another shape: said in its own words, and the ask still goes, with no buyers (AC-17).
     thinNote = res.stopped === "rate-limited" ? LIKE_COPY.slow(res.waitMs ?? 30 * 60_000) : res.stopped === "band-cap" ? LIKE_COPY.bandCapOn : res.stopped === "changed" ? LIKE_COPY.buyersChanged : null;
     readCtl = null; likeBusy = "build"; watchServer();
-    d.client.like?.(d.fanId, a.seed, { id: a.link.id, seeds: a.link.seeds, buyers: res.buyers ?? [] });
+    d.client.like?.(d.fanId, a.seed, { id: a.link.id, seeds: a.link.seeds, buyers: res.buyers ?? [], ...chosenOrder() });
     // The way back to "Finding similar…" is not announced: a press's first and last lines are.
     setLike(thinNote ?? LIKE_COPY.building, false, thinNote === null);
   };
@@ -529,7 +578,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     const run = likeRun;
     const buyers = (await d.like?.cachedBuyers?.(a.link.seeds).catch(() => null)) ?? null;
     if (run !== likeRun || stopped || asking !== a) return;
-    if (buyers) { watchServer(); d.client.like?.(d.fanId, a.seed, { id: a.link.id, seeds: a.link.seeds, buyers }); return; }
+    if (buyers) { watchServer(); d.client.like?.(d.fanId, a.seed, { id: a.link.id, seeds: a.link.seeds, buyers, ...chosenOrder() }); return; }
     clearLikeTimer(); likeBusy = null;
     column = { text: LIKE_COPY.thinLoad, action: { label: LIKE_COPY.readBuyers, onPress: () => { if (!likeBusy) { asking = { ...a, load: false }; void readThin(); } } } };
     setLike(LIKE_COPY.thinLoad);
@@ -582,7 +631,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   });
   /** Reset ends whatever runs (the code review) and returns to the links view (027 AC-10): the fragment goes, the link stays among the recent ones. */
   const resetLike = () => {
-    endLike(); stopWaiting(); asking = null; column = null; thinNote = null; likeDraft = ""; likeStatus = null; likeError = false; page = 1;
+    endLike(); stopWaiting(); endOrdering(); orderFailed = null; asking = null; column = null; thinNote = null; likeDraft = ""; likeStatus = null; likeError = false; page = 1;
     likeRecord = null; setHash(""); render(); void reload();
   };
   // ---- 027 AC-10: the links view ----
@@ -639,6 +688,9 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
         onApply: () => { void findSimilar(); }, onCancel: () => undefined, onReset: resetLike,
         filters: [], onFilter: () => undefined, newOnly: false, newCount: 0,
         shown: all.length, total: listed().filter((r) => r.item).length, dirty: false,
+        // The mark is where the list is; with no list, the remembered choice (which the next list is asked in).
+        orders: LIKE_ORDERS, order: likeRecord ? likeOrder.order : ui.likeOrder ?? "list", orderReversed: likeRecord !== null && likeOrder.reversed, onOrder: pressOrder,
+        orderGroup: { blocked: likeBusy !== null || ordering !== null, line: ordering ? (ui.likeOrder && ui.likeOrder !== "list" ? TASTE.asking : null) : orderFailed ?? (likeRecord ? orderSaid(likeOrder, false) : null) },
       };
     }
     const all = active ? visibleReleases() : [];
@@ -683,6 +735,8 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   // A tab with a list, or asking for one, ignores the links key (two tabs are two lists, AC-9); the links view re-reads it, and a load waiting on its record finds it.
   if (d.like) cleanups.push(onLikeLinksChanged(d.fanId, () => { if (likeRecord || (asking && !waitingFor)) return; void reload(); }));
   if (d.client.onLikeState) cleanups.push(d.client.onLikeState((s) => {
+    // 027 AC-15: the worker's word on a re-cut. A failure (it held no answer and the server gave none) leaves the list and says so; anything else is on its way.
+    if (ordering && !asking && likeRecord && s.id === likeRecord.link.id) { if (s.state === "failed") { const code = s.reason ? LIKE_CODES[s.reason] : undefined; failOrder(code ? code[0] : LIKE_COPY.failed); } return; }
     // The worker speaks to the tab that asked, of the list it asked for; anything else (an ask this tab gave up on) is dropped.
     if (!asking || s.id !== asking.link.id || !likeBusy) return;
     if (s.state === "running") {
@@ -699,14 +753,27 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     failAsk(line, code ? code[1] : true, line === likeStatus);
   }));
   if (d.client.onLikeList) cleanups.push(d.client.onLikeList((m) => {
+    // 027 AC-15: the re-cut of the list on screen. An order that could not answer comes back in the engine's order with its reason: that list is not
+    // taken, and the one drawn stays as it was. Otherwise the same cards re-ordered, the pages read kept.
+    if (ordering && !asking && likeRecord && m.id === likeRecord.link.id) {
+      if (m.tasteWhy) { failOrder(TASTE.failed(m.tasteWhy)); return; }
+      endOrdering(); orderFailed = null;
+      likeRecord = { ...likeRecord, releases: m.releases, builtAt: m.builtAt, ...(m.nightAt !== undefined ? { nightAt: m.nightAt } : {}) };
+      likeOrder = { order: m.order ?? "list", reversed: m.reversed === true, ...(m.scored !== undefined && m.of !== undefined ? { scored: m.scored, of: m.of } : {}) };
+      announce(orderSaid(likeOrder, true) ?? "List order"); render(); askReleases(); void loadReleases();
+      return;
+    }
     if (!asking || m.id !== asking.link.id) return;
     const a = asking; endLike(); thinNote = null; column = null; asking = null;
     // The seed's words are the answer's (AC-10); an artist's or a label's name is the lookup's, on the record since the press.
     const title = m.seed?.title ?? (a.link.title || a.seed.title); const artist = m.seed ? m.seed.artist ?? "" : a.link.artist || (a.seed.kind === "release" ? a.seed.artist : "");
-    likeRecord = { link: { ...a.link, title, artist, ...(m.seed?.type ? { type: m.seed.type } : {}) }, releases: m.releases, builtAt: m.builtAt, ...(m.nightAt !== undefined ? { nightAt: m.nightAt } : {}), ...(m.version ? { version: m.version } : {}) };
+    likeRecord = { link: { ...a.link, title, artist, ...(m.seed?.type ? { type: m.seed.type } : {}) }, releases: m.releases, builtAt: m.builtAt, ...(m.nightAt !== undefined ? { nightAt: m.nightAt } : {}) };
+    // AC-17: a remembered order that could not answer draws the engine's and says so once, here.
+    likeOrder = { order: m.order ?? "list", reversed: m.reversed === true, ...(m.scored !== undefined && m.of !== undefined ? { scored: m.scored, of: m.of } : {}) };
+    orderFailed = m.tasteWhy ? TASTE.failed(m.tasteWhy) : null;
     if (m.seed) void nameLikeLink(d.fanId, a.link.id, { title: m.seed.title, artist: m.seed.artist ?? "" }).catch(() => undefined);
     likeStatus = null; likeError = false; page = 1;
-    announce("Found similar music"); render(); askReleases(); void loadReleases();
+    announce(orderFailed ? `Found similar music. ${orderFailed}` : "Found similar music"); render(); askReleases(); void loadReleases();
   }));
   /** Why the last read gave no list, in the worker's own fixed sentences ("No list yet…", "The server did not answer"). */
   let failedReason: string | undefined;
@@ -752,6 +819,6 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   return {
     rail, root: () => shadow,
     noteWishlisted: (key, on) => { if (on) wishlisted.add(key); else wishlisted.delete(key); render(); },
-    stop: () => { stopped = true; readCtl?.abort(); clearLikeTimer(); stopWaiting(); endUndo(); if (genTimer) clearTimeout(genTimer); clearPending(); for (const c of cleanups.splice(0)) { try { c(); } catch { /* best effort */ } } detach(); },
+    stop: () => { stopped = true; readCtl?.abort(); clearLikeTimer(); stopWaiting(); endUndo(); endOrdering(); if (genTimer) clearTimeout(genTimer); clearPending(); for (const c of cleanups.splice(0)) { try { c(); } catch { /* best effort */ } } detach(); },
   };
 }

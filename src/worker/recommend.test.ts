@@ -9,6 +9,7 @@ import { GraphStore } from "../recommend/graphStore";
 import { graphCounts, seedGraph } from "../../tests/graphRaw";
 import { putCollectors } from "../feed/collectorsStore";
 import type { LikeAnswer, Liked } from "../sync/lists";
+import type { TasteScores } from "./taste";
 import { WorkerToFeed as WorkerToFeedSchema, type FeedToWorker, type WorkerToFeed } from "../messages";
 
 const NOW = 1_757_500_000_000;
@@ -164,9 +165,12 @@ describe("RecommendHub", () => {
     const entry = (id: number, o: object = {}) => ({ type: "a" as const, id, title: `T${id}`, artist: `A${id}`, band: 100 + id, art: 200 + id, fans: 50, score: 1 / id, k: 3, ...o });
     const answer = (o: object = {}): LikeAnswer => ({ built_at: Math.floor(NOW / 1000) - 86_400, version: "like@020.1", known: 37, looked: 37, thin: false, items: [entry(1, { label: 9, released: 1_700_000_000 }), entry(2)], ...o });
     let asked: Array<{ fanId: number; seeds: unknown; buyers?: number[] }>; let replies: Array<Liked | null>; let opened: number; let p: ReturnType<typeof port>;
+    /** 027 B2: the taste relay as the hub sees it: the keys of each ask, and what it answers. */
+    let tasteAsks: string[][] = []; let tasteReply: TasteScores = { ok: false, why: "none" };
     const server = () => new RecommendHub({ store: async () => { opened++; return store; }, broadcastFeeds: (m) => { feeds.push(m); }, now: () => NOW,
+      taste: async (keys) => { tasteAsks.push(keys); return tasteReply; },
       likeServer: async (fanId, seeds, buyers) => { asked.push({ fanId, seeds, ...(buyers ? { buyers } : {}) }); return replies.length > 1 ? replies.shift()! : replies[0] ?? null; } });
-    beforeEach(() => { asked = []; replies = []; opened = 0; p = port(); hub = server(); });
+    beforeEach(() => { asked = []; replies = []; opened = 0; tasteAsks = []; tasteReply = { ok: false, why: "none" }; p = port(); hub = server(); });
     type List = Extract<WorkerToFeed, { type: "likeList" }>;
     const lists = (from = p) => from.sent.filter((m): m is List => m.type === "likeList");
     const press = async (m: object = {}, from = p) => { hub.onFeed(from, { type: "like", fanId: 9, id: ID, like, seeds: ["a10"], ...m }); await hub.idle(); };
@@ -180,7 +184,7 @@ describe("RecommendHub", () => {
       await press({ seeds: ["a10", "t7"] });
       expect(asked).toEqual([{ fanId: 9, seeds: [["a", 10], ["t", 7]] }]);
       expect(opened).toBe(0);                                              // no store read for any entry
-      expect(p.sent).toEqual([running, { type: "likeList", id: ID, builtAt: NOW, nightAt: (Math.floor(NOW / 1000) - 86_400) * 1000, version: "like@020.1", seed: { type: "a", title: "Seed album", artist: "Band" }, releases: [
+      expect(p.sent).toEqual([running, { type: "likeList", id: ID, builtAt: NOW, nightAt: (Math.floor(NOW / 1000) - 86_400) * 1000, order: "list", seed: { type: "a", title: "Seed album", artist: "Band" }, releases: [
         { key: "a1", score: 1, neighbours: 3, shared: 0, bandId: 101, reason: { form: "bought", fans: 3, of: 37 }, item: { type: "a", id: 1, bandId: 101, artId: 201, title: "T1", artist: "A1", supporters: 50, releasedAt: 1_700_000_000_000 } },
         { key: "a2", score: 0.5, neighbours: 3, shared: 0, bandId: 102, reason: { form: "bought", fans: 3, of: 37 }, item: { type: "a", id: 2, bandId: 102, artId: 202, title: "T2", artist: "A2", supporters: 50 } },
       ] }]);
@@ -321,6 +325,90 @@ describe("RecommendHub", () => {
       expect(lists().at(-1)!.releases.map((r) => r.key)).toEqual(["a32", "a33"]);
       await press({ like: { ...like, kind: "label", key: null, bandId: 77 }, seeds: ["a50"] });
       expect(lists().at(-1)!.releases.map((r) => r.key)).toEqual(["a33"]);
+    });
+
+    describe("027 B2 (AC-14): the order, applied to the whole answer before the variety rule and the 200", () => {
+      const scores = (m: Record<string, number>): TasteScores => ({ ok: true, scores: new Map(Object.entries(m)) });
+      const keys = () => lists().at(-1)!.releases.map((r) => r.key);
+
+      it("Your taste: the kept items by the fan's score, unscored last in the engine's order; it reverses; the list says its order and how many were scored; nothing owned or hidden is asked about", async () => {
+        await fakeBrowser.storage.local.set({ "collection:9": { writtenAt: NOW, owned: ["a2"], wishlisted: [], following: [], purchasedAt: {} } });
+        replies = [{ ok: true, data: answer({ items: [entry(1), entry(2), entry(3), entry(4), entry(5)] }) }];
+        tasteReply = scores({ a4: 900, a3: 100, a5: 900 });
+        await press({ order: "taste" });
+        expect(tasteAsks).toEqual([["a1", "a3", "a4", "a5"]]);
+        expect(keys()).toEqual(["a4", "a5", "a3", "a1"]);                    // a tie keeps the engine's order; a1 has no score
+        expect(lists().at(-1)).toMatchObject({ order: "taste", scored: 3, of: 4 });
+        expect(lists().at(-1)).not.toHaveProperty("reversed");
+        expect(lists().at(-1)!.releases[0]!.score).toBe(1 / 4);             // an entry keeps the engine's score, whatever order it is drawn in
+        expect(WorkerToFeedSchema.safeParse(lists().at(-1)).success).toBe(true);
+        await press({ order: "taste", reversed: true });
+        expect(keys()).toEqual(["a3", "a4", "a5", "a1"]);
+        expect(lists().at(-1)).toMatchObject({ order: "taste", reversed: true, scored: 3, of: 4 });
+        expect(asked.length).toBe(1);                                       // an order press asks /like nothing while the hold has the answer
+      });
+
+      it("Blended: the engine's order and the fan's taste fused by rank; it does not reverse; a set walk's places stand in for its scores", async () => {
+        replies = [{ ok: true, data: answer({ items: [entry(1), entry(2), entry(3), entry(4)] }) }];
+        tasteReply = scores({ a4: 900, a3: 800 });
+        await press({ order: "blended", reversed: true });
+        // a4: 1/64 + 1/61, a3: 1/63 + 1/62, a1: 1/61, a2: 1/62.
+        expect(keys()).toEqual(["a4", "a3", "a1", "a2"]);
+        expect(lists().at(-1)).toMatchObject({ order: "blended", scored: 2, of: 4 });
+        expect(lists().at(-1)).not.toHaveProperty("reversed");
+        const set = [1, 2, 3, 4].map((id) => ({ ...entry(id), k: undefined, score: undefined }));
+        replies = [{ ok: true, data: answer({ items: set }) }];
+        await press({ order: "blended", like: { ...like, kind: "band", key: null, bandId: 77 }, seeds: ["a50", "a51"] });
+        expect(keys()).toEqual(["a4", "a3", "a1", "a2"]);
+      });
+
+      it("the order comes before the variety rule: a band with five albums at the top of taste still shows three a page", async () => {
+        const many = [...Array.from({ length: 30 }, (_, i) => entry(100 + i)), ...[11, 12, 13, 14, 15].map((id) => entry(id, { band: 300 }))];
+        replies = [{ ok: true, data: answer({ items: many }) }];
+        tasteReply = scores({ a11: 990, a12: 980, a13: 970, a14: 960, a15: 950, a120: 500 });
+        await press({ order: "taste" });
+        const got = lists().at(-1)!.releases;
+        expect(got.slice(0, 4).map((r) => r.key)).toEqual(["a11", "a12", "a13", "a120"]);
+        expect(got.slice(0, 20).filter((r) => r.item?.bandId === 300).length).toBe(3);
+        expect(got.slice(20, 22).map((r) => r.key)).toEqual(["a14", "a15"]);   // what the page turned away leads the next
+      });
+
+      it("the order is cut before the 200: of 260 kept, the 200 closest to the fan's taste are the list, not the engine's top 200 re-sorted", async () => {
+        const many = Array.from({ length: 260 }, (_, i) => entry(1000 + i));
+        replies = [{ ok: true, data: answer({ items: many }) }];
+        tasteReply = scores(Object.fromEntries(many.map((e, i) => [`a${e.id}`, i])));   // the engine's last is the closest
+        await press({ order: "taste" });
+        expect(keys().length).toBe(200);
+        expect(keys()[0]).toBe("a1259"); expect(keys()).not.toContain("a1000");
+        expect(lists().at(-1)).toMatchObject({ scored: 260, of: 260 });
+      });
+
+      it("an order change re-cuts the held answer with no /like ask and one ask of the relay; with the hold empty /like is asked first; List order asks the relay nothing", async () => {
+        replies = [{ ok: true, data: answer() }]; tasteReply = scores({ a2: 700 });
+        await press();
+        expect(tasteAsks).toEqual([]); expect(lists().at(-1)).toMatchObject({ order: "list" }); expect(keys()).toEqual(["a1", "a2"]);
+        await press({ order: "taste" }); await press({ order: "blended" }); await press({ order: "list" });
+        expect(asked.length).toBe(1); expect(tasteAsks.length).toBe(2);
+        hub = server(); p = port();                                         // the worker slept: nothing held
+        await press({ order: "taste" });
+        expect(asked.length).toBe(2);
+        expect(p.sent.map((m) => m.type)).toEqual(["likeState", "likeList"]);
+        expect(keys()).toEqual(["a2", "a1"]);
+      });
+
+      it("an order that cannot answer (026's states, or a build with no relay) posts the list in the engine's order and says why by its code", async () => {
+        replies = [{ ok: true, data: answer() }];
+        for (const why of ["none", "away", "not-connected", "too-many"] as const) {
+          tasteReply = { ok: false, why };
+          await press({ order: why === "none" ? "blended" : "taste", reversed: true });
+          expect(lists().at(-1)).toMatchObject({ order: "list", tasteWhy: why }); expect(keys()).toEqual(["a1", "a2"]);
+          expect(lists().at(-1)).not.toHaveProperty("reversed"); expect(lists().at(-1)).not.toHaveProperty("scored");
+          expect(WorkerToFeedSchema.safeParse(lists().at(-1)).success).toBe(true);
+        }
+        const bare = new RecommendHub({ store: async () => store, broadcastFeeds: (m) => { feeds.push(m); }, now: () => NOW, likeServer: async () => ({ ok: true, data: answer() }) });
+        bare.onFeed(p, { type: "like", fanId: 9, id: ID, like, seeds: ["a10"], order: "taste" }); await bare.idle();
+        expect(lists().at(-1)).toMatchObject({ order: "list", tasteWhy: "not-connected" });
+      });
     });
 
     it("T11: a list that is all owned or hidden says so by its code and posts no list", async () => {

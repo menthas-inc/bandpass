@@ -25,6 +25,11 @@ describe("options: per-algorithm metrics (012)", () => {
     expect(originLabel("collection@026")).toBe("Collection, by your taste"); expect(originLabel("fan@026")).toBe("Fan, by your taste");
     expect(originLabel("wishlist@026")).toBe("Wishlist, by your taste"); expect(originLabel("discover@026")).toBe("Discover, by your taste");
     expect(originLabel("feed@026")).toBe("Bandcamp feed, by your taste");
+    // 027 AC-21: a Like this list by its engine and its order; a row from before 027 keeps the server's version.
+    expect(["1", "2", "3", "4", "5", "6"].map((n) => originLabel(`like@027.${n}`))).toEqual([
+      "Like this · Fans also bought · List order", "Like this · Fans also bought · Blended", "Like this · Fans also bought · Your taste",
+      "Like this · Nearby albums · List order", "Like this · Nearby albums · Blended", "Like this · Nearby albums · Your taste"]);
+    expect(originLabel("like@020.1")).toBe("Like 020.1"); expect(originLabel("like@027.7")).toBe("Like 027.7");
   });
   it("reads the listen log, the action log and the person's purchases, folding a track into its album from the release cache (027: the graph's items are gone)", async () => {
     const now = 40 * D;

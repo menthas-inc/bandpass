@@ -2,9 +2,18 @@
 // and the report: each outcome attributed to the latest play of its album before it.
 import { beforeEach, describe, expect, it } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
-import { LOCAL_ORIGIN, MODEL_VERSION, fanPageOrigin, noteAction, noteBuild, noteImpressions, noteWishlist, readBuilds, readImpressions, readMetrics, report } from "./metrics";
+import { ORIGIN } from "../sync/client";
+import { LOCAL_ORIGIN, MODEL_VERSION, fanPageOrigin, likeOrigin, noteAction, noteBuild, noteImpressions, noteWishlist, readBuilds, readImpressions, readMetrics, report } from "./metrics";
 
 const H = 3_600_000, D = 24 * H;
+
+describe("027 B4 (AC-21): a play from a Like this list says which engine and order listed it", () => {
+  it("six codes, like@027.1 to .6, one an engine and an order, each of the wire's own pattern and none naming a seed", () => {
+    const codes = (["walk", "near"] as const).flatMap((engine) => (["list", "blended", "taste"] as const).map((order) => likeOrigin(engine, order)));
+    expect(codes).toEqual(["like@027.1", "like@027.2", "like@027.3", "like@027.4", "like@027.5", "like@027.6"]);
+    for (const c of codes) expect(ORIGIN.test(c), c).toBe(true);
+  });
+});
 
 describe("2026-11-20: every play names the page it started on", () => {
   it("the person's own collection and wishlist, another fan's page", () => {

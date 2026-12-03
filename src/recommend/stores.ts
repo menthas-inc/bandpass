@@ -5,12 +5,13 @@
 // cursor, driver and cross-tab record left with the pass.
 import * as z from "zod/mini";
 import { browser } from "wxt/browser";
-import { GenerateSettingsSchema, ReleaseEntrySchema, StoryKey as Key } from "../messages";
+import { GenerateSettingsSchema, LikeOrderSchema, ReleaseEntrySchema, StoryKey as Key } from "../messages";
 
 const Id = z.number().check(z.int(), z.minimum(0));
 
 // ---- the tab and the recs filters, per fan (2026-09-10 rework) ----
-const UiSchema = z.object({ tab: z.union([z.literal("feed"), z.literal("recs"), /** 019 */ z.literal("like")]), unheard: z.boolean(), purchasable: z.boolean(), albumsOnly: z.boolean(), /** 2026-09-15: hide releases from bands the person buys from or follows; absent on a record written before. */ newToMe: z.optional(z.boolean()) });
+const UiSchema = z.object({ tab: z.union([z.literal("feed"), z.literal("recs"), /** 019 */ z.literal("like")]), unheard: z.boolean(), purchasable: z.boolean(), albumsOnly: z.boolean(), /** 2026-09-15: hide releases from bands the person buys from or follows; absent on a record written before. */ newToMe: z.optional(z.boolean()),
+  /** 027 AC-17: the order chosen for Like this lists, remembered a device (not a seed); absent is the engine's own. */ likeOrder: z.optional(LikeOrderSchema) });
 export type RecsUi = z.infer<typeof UiSchema>;
 export const DEFAULT_UI: RecsUi = { tab: "feed", unheard: false, purchasable: false, albumsOnly: false, newToMe: false };
 const UI = (fanId: number) => `recommend:ui:${fanId}`;

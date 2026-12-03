@@ -14,6 +14,8 @@ interface PortLike { name: string; sender?: { id?: string; url?: string }; postM
 export interface TasteDeps { ownId: string; /** The fan the sync is connected as, or null (also in a build with no server). */ fan(): Promise<number | null>; /** One run of at most 2,000 keys, asked of the server. */ taste(keys: string[]): Promise<Tasted>; /** A token that stopped working: the sync writes that standing, and nothing is asked again until it clears (023 AC-11). */ refused(): Promise<void> }
 /** One run's scores as they land (`done` on the last), or why there are none. */
 export type TasteRun = { scores: Array<[string, number]>; builtAt: number; done: boolean } | { why: TasteWhy };
+/** A whole request's scores, one night's, or why there are none: what the hub's Like this orders read (027). */
+export type TasteScores = { ok: true; scores: Map<string, number> } | { ok: false; why: TasteWhy };
 
 export class TasteRelay {
   /** One fan's, one night's: a key maps to its score, or to null when the server had no vector for it. */
@@ -38,6 +40,21 @@ export class TasteRelay {
     const job = () => this.serve([...new Set(keys)], say).catch(() => { say({ why: "away" }); });
     this.chain = this.chain.then(job, job);
     return this.idle();
+  }
+
+  /** 027 AC-14: the same ask for the worker's own use (a Like this list's order): this map, this rule for a new night, and the whole answer at once. */
+  scores(keys: string[]): Promise<TasteScores> {
+    if (!keys.length) return Promise.resolve({ ok: true, scores: new Map() });
+    return new Promise((resolve) => {
+      const scores = new Map<string, number>(); let night: number | null = null;
+      void this.request(keys, (run) => {
+        if ("why" in run) { resolve({ ok: false, why: run.why }); return; }
+        if (night !== null && night !== run.builtAt) scores.clear();
+        night = run.builtAt;
+        for (const [k, v] of run.scores) scores.set(k, v);
+        if (run.done) resolve({ ok: true, scores });
+      }).then(() => resolve({ ok: false, why: "away" }));   // a request that ended without its last run: no answer
+    });
   }
 
   private async serve(keys: string[], say: (run: TasteRun) => void): Promise<void> {

@@ -122,10 +122,12 @@ B1 and B2 built 2026-12-03 on `claude/recs-web-883f7a`. As built, where the task
 
 ## C · The rows that are new (AC-8)
 
-- [ ] **C1 · Like this.** `src/recommend/wiring.test.ts`: the slice carries `orders` (List order, Your taste) only
+- [x] **C1 · Like this.** `src/recommend/wiring.test.ts`: the slice carries `orders` (List order, Your taste) only
   while the Like this tab is active; a press re-orders the whole answer before the cut and keeps the page; For you
   gets none. `src/feed/wiring.test.ts`: the rail receives them. The play's origin and the third order, Blended,
-  are 027's. *(AC-5, AC-8)*
+  are 027's. *(AC-5, AC-8)* Built 2026-12-03 in one change with 027 B1 to B4 (its tasks file has the notes), so
+  the slice carries three orders from the start; the rail's half is in `src/feed/wiring.taste.test.ts` (there is
+  no `src/feed/wiring.test.ts`).
 - [ ] **C2 · The wishlist's read.** `src/host/fan.test.ts` on a fixture cut from the wishlist capture:
   `wishlist_items` pages from the last item's own token, stops on an error envelope, and gives the collection
   read's items. *(BP-4)*

@@ -3,7 +3,7 @@
 // attributes each outcome to the latest play of the album before it. Ids, origins, counts and times only (BP-6).
 import { browser } from "wxt/browser";
 import * as z from "zod/mini";
-import { ImpressionSchema, SlotSchema, StoryKey } from "../messages";
+import { ImpressionSchema, SlotSchema, StoryKey, type LikeOrder } from "../messages";
 
 /** The browser's own rankers' version: stamps a Like list walked here, and the Build log. */
 export const MODEL_VERSION = "014";
@@ -17,6 +17,12 @@ export const DISCOVER_ORIGIN = "discover";
 /** The person's own collection or wishlist, or another fan's page, read off the address at the time of the play. */
 /** 026 AC-15: a play from a list in taste order carries the list's own origin with this spec's number: `band@026`, `collection@026`, `fan@026`, `feed@026` (Like this has its own, 027). */
 export const TASTE_ORIGIN = "@026";
+/** 027 AC-21: a play from a Like this list says which engine and which order listed it, composed on the device and naming no seed. Fans also bought (the walk):
+    `like@027.1` List order, `.2` Blended, `.3` Your taste; Nearby albums (slice C): `.4`, `.5`, `.6`. The phone composes the same six. */
+export type LikeEngine = "walk" | "near";
+export const LIKE_ENGINES: readonly LikeEngine[] = ["walk", "near"];
+export const LIKE_ORDERS: readonly LikeOrder[] = ["list", "blended", "taste"];
+export const likeOrigin = (engine: LikeEngine, order: LikeOrder): string => `like@027.${LIKE_ENGINES.indexOf(engine) * 3 + LIKE_ORDERS.indexOf(order) + 1}`;
 export const fanPageOrigin = (ownPage: boolean, pathname: string): "collection" | "wishlist" | "fan" => (!ownPage ? "fan" : /\/wishlist\/?$/.test(pathname) ? "wishlist" : "collection");
 
 

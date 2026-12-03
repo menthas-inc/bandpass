@@ -16,6 +16,9 @@ export const originLabel = (origin: string): string => {
   if (origin === "feed") return "Bandcamp feed";
   if (origin === "other") return "Elsewhere";
   const [what, version] = origin.split("@");
+  // 027 AC-21: a Like this list by its engine and its order.
+  const like = what === "like" ? /^027\.([1-6])$/.exec(version ?? "") : null;
+  if (like) { const n = Number(like[1]) - 1; return `Like this · ${["Fans also bought", "Nearby albums"][Math.floor(n / 3)]} · ${["List order", "Blended", "Your taste"][n % 3]}`; }
   // 026 AC-15: a list in taste order is that list, by your taste (Like this has its own codes, 027).
   if (version === "026" && what !== "like") return `${originLabel(what!)}, by your taste`;
   // 023: `local` is For you, the server's list; the retired lists keep their names until their rows age out.

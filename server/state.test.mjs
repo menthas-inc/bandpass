@@ -288,6 +288,8 @@ test("the ceilings count what is kept, not what was removed, so removing makes r
 test("a list's name is a short lowercase code, so a title cannot ride in as one; a body takes two thousand tracks at most", () => {
   const s = fresh(() => 1_800_000_000_000); s.addFan("a", 1);
   for (const origin of ["feed", "albums@014", "local@1", "newtome@014"]) assert.equal(s.listensAdd(1, [["a1", origin.length, 1, "ended", origin]]).stored, 1);
+  // 027 AC-21: Like this's six codes, an engine and an order each, pass as any list's code does.
+  for (const n of [1, 2, 3, 4, 5, 6]) assert.equal(s.listensAdd(1, [["a1", 100 + n, 1, "ended", `like@027.${n}`]]).stored, 1);
   for (const origin of ["Untrue", "two words", "albums@", "feed@abc", "x".repeat(17)]) assert.throws(() => s.listensAdd(1, [["a1", 5, 1, "ended", origin]]), (e) => e.status === 400, origin);
   assert.throws(() => s.playlistsSync(1, { since: 0, playlists: [list("p1")], tracks: Array.from({ length: 2_001 }, (_, i) => track("p1", i + 1)) }), (e) => e.status === 400);
 });
