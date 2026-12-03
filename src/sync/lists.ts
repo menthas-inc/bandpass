@@ -31,7 +31,7 @@ export type Tasted = { ok: true; builtAt: number; scores: Array<[string, number]
 const TasteAnswerSchema = z.object({ built_at: Whole.check(z.maximum(4_102_444_800)), scores: z.array(z.tuple([z.string().check(z.regex(MARK_KEY)), Whole.check(z.maximum(1_000))])).check(z.maxLength(MAX_TASTE_KEYS)) });
 const TASTE_STATUS: Record<number, TasteWhy> = { 401: "not-connected", 404: "none", 429: "too-many" };
 
-export type ListKind = "recs" | "scenes";
+export type ListKind = "recs";
 export type Listed = { ok: true; data: unknown; /** The server did not answer: this is the copy kept from before. */ fromCache: boolean } | { ok: false; why: "none" | "unreachable" | /** 023: the token stands refused; nothing was asked. */ "refused" };
 /** A line for the person in place of a list, as it is to be shown. */
 export class LocalNote extends Error {}
@@ -104,7 +104,7 @@ export class ServerLists {
     return typeof got[SYNC_TOKEN] === "string" && st.success ? st.data.fanId : null;
   }
 
-  /** The connected fan's own file. The answer is data, checked by whoever uses it (LocalRecsSchema, validScenes), never run. */
+  /** The connected fan's own file. The answer is data, checked by whoever uses it (LocalRecsSchema), never run. */
   async get(kind: ListKind): Promise<Listed> {
     const got = await browser.storage.local.get([SYNC_TOKEN, SYNC_STATE]);
     const token: unknown = got[SYNC_TOKEN]; const st = SyncStateSchema.safeParse(got[SYNC_STATE]);
@@ -141,18 +141,6 @@ export function recsSource(lists: ServerLists | null): (fanId: number) => Promis
     if (!r.ok) throw new LocalNote(r.why === "none" ? "No list yet. The server builds one each night." : r.why === "refused" ? NOT_CONNECTED : "The server did not answer");
     // `from_server` and `from_cache` are ours, set after the server's own fields so its body cannot set them; with `built_at` they only ever choose between fixed lines of ours (listNote).
     return r.data && typeof r.data === "object" ? { ...r.data, from_server: true, from_cache: r.fromCache } : r.data;
-  };
-}
-
-/**
- * Where Your scenes' scores come from: the server's for a connected fan; "none" when it has built none yet (a steady state,
- * remembered for the hour) and "down" when it did not answer (asked again next time); `undefined` to leave it to the laptop.
- */
-export function scenesSource(lists: ServerLists | null): () => Promise<unknown> {
-  return async () => {
-    if (!lists || (await lists.fan()) === null) return undefined;
-    const r = await lists.get("scenes");
-    return r.ok ? r.data : r.why === "none" ? "none" : "down";
   };
 }
 

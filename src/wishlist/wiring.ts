@@ -29,7 +29,7 @@ import { heardWithAlbum, watchHeard } from "../feed/heardStore";
 import { startEnrichment, type CardTracks } from "./enrichment";
 import { startCards, type CardView, type CartState } from "./cards";
 import { watchLikeOn } from "../recommend/likeOn";
-import { fanPageOrigin } from "../recommend/metrics";
+import { TASTE_ORIGIN, fanPageOrigin } from "../recommend/metrics";
 
 export interface FanPageHooks {
   alive?(): boolean;
@@ -42,7 +42,7 @@ export interface FanPageHooks {
   trusted?(e: Event): boolean;
 }
 /** 013: Bandpass's own grid standing in for Bandcamp's on the collection tab; its cards are treated, enriched and played as Bandcamp's are. */
-export interface StandInSource { cards(): GridCard[]; box(): HTMLElement | null; /** Followed buyers per item once its list is known. */ following?(key: string): number | undefined }
+export interface StandInSource { cards(): GridCard[]; box(): HTMLElement | null; /** Followed buyers per item once its list is known. */ following?(key: string): number | undefined; /** 026: the stand-in is in the fan's taste order; a play from it says so in its origin (AC-15). */ taste?: true }
 export interface FanPageHandles {
   stop(): void; setBackground(on: boolean): void;
   /** 013: while set, the cards are the stand-in's and `items` join the page's own item data (purchasable, preorder, supporters, track counts). */
@@ -247,7 +247,7 @@ export function startFanPage(doc: Document, settings: Pick<Settings, "enabled" |
       if (c.tracks.some((t) => t.trackId === startTrackId)) { client.command({ command: "playTrack", trackId: startTrackId }); return; }
     }
     // 0 means the first track: on the grids a card press plays the whole release from the top, not from the featured track.
-    void client.play(card, cards(), { expand: true, startTrackId, origin: fanPageOrigin(data.ownPage, doc.location.pathname) });
+    void client.play(card, cards(), { expand: true, startTrackId, origin: `${fanPageOrigin(data.ownPage, doc.location.pathname)}${standIn?.taste ? TASTE_ORIGIN : ""}` });
   };
 
   // ---- views ----

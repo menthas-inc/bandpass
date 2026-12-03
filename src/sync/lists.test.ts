@@ -5,7 +5,7 @@ import { IDBFactory } from "fake-indexeddb";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { SYNC_STATE, SYNC_TOKEN } from "./client";
-import { LocalNote, ServerLists, clearLists, likeSource, listNote, recsSource, scenesSource, tasteSource } from "./lists";
+import { LocalNote, ServerLists, clearLists, likeSource, listNote, recsSource, tasteSource } from "./lists";
 import { tasteBody } from "./client";
 import { Sync } from "./heard";
 
@@ -43,13 +43,16 @@ describe("006: lists from the server", () => {
   });
 
   it("with the server away the kept copy is served and said to be so; with none kept it is unreachable", async () => {
-    const s = fakeServer(); s.files["/scenes"] = { text: '{"built_at":5,"ids":[1],"pct":[0.5]}', etag: '"a"' }; await connect();
-    const lists = make(s); await lists.get("scenes");
+    const s = fakeServer(); s.files["/recs"] = { text: '{"built_at":5,"items":[]}', etag: '"a"' }; await connect();
+    const lists = make(s); await lists.get("recs");
     s.set("down");
-    expect(await lists.get("scenes")).toEqual({ ok: true, data: { built_at: 5, ids: [1], pct: [0.5] }, fromCache: true });
-    expect(await lists.get("recs")).toEqual({ ok: false, why: "unreachable" });
+    expect(await lists.get("recs")).toEqual({ ok: true, data: { built_at: 5, items: [] }, fromCache: true });
     s.set("refuse");
-    expect(await lists.get("scenes")).toMatchObject({ ok: true, fromCache: true });
+    expect(await lists.get("recs")).toMatchObject({ ok: true, fromCache: true });
+    // A device that never read it has nothing kept.
+    Object.defineProperty(globalThis, "indexedDB", { value: new IDBFactory(), configurable: true });
+    s.set("down");
+    expect(await make(s).get("recs")).toEqual({ ok: false, why: "unreachable" });
   });
 
   it("a fan with no list is told so, and nothing is sent without a token", async () => {
@@ -87,7 +90,7 @@ describe("006: lists from the server", () => {
     expect(await make(s).get("recs")).toEqual({ ok: false, why: "unreachable" });
   });
 
-  describe("where Local and Your scenes read from", () => {
+  describe("where For you reads from", () => {
     it("023: a fan who is not connected, or a build with no server, has no list and nobody is asked", async () => {
       const s = fakeServer(); const line = new LocalNote("This browser is not connected. Check Sync on the options page.");
       await expect(recsSource(null)(9)).rejects.toEqual(line);
@@ -95,7 +98,6 @@ describe("006: lists from the server", () => {
       await connect(4);
       await expect(recsSource(make(s))(9)).rejects.toEqual(line);   // the token is another fan's
       expect(s.calls).toEqual([]);
-      expect(await scenesSource(null)()).toBeUndefined(); expect(await scenesSource(make(s))()).toBeDefined();
     });
     it("a connected fan reads the server; no list and no answer each have their line", async () => {
       const s = fakeServer(); await connect(); const source = recsSource(make(s));
@@ -113,17 +115,8 @@ describe("006: lists from the server", () => {
       await fakeBrowser.storage.local.set({ [SYNC_STATE]: { fanId: 9, heardSeq: 0, pushedAt: 0, syncedAt: 1, error: "refused", refusedIn: "s1" } });
       s.calls.length = 0;
       await expect(recsSource(make(s))(9)).rejects.toEqual(new LocalNote("This browser is not connected. Check Sync on the options page."));
-      expect(await make(s).get("scenes")).toEqual({ ok: false, why: "refused" });
+      expect(await make(s).get("recs")).toEqual({ ok: false, why: "refused" });
       expect(s.calls).toEqual([]);
-    });
-    it("scenes: the server's scores for a connected fan, null when there are none, the laptop's turn when not connected", async () => {
-      const s = fakeServer(); const source = scenesSource(make(s));
-      expect(await source()).toBeUndefined();
-      await connect();
-      expect(await source()).toBe("none");
-      s.set("down"); expect(await source()).toBe("down"); s.set("ok");
-      s.files["/scenes"] = { text: '{"built_at":5,"ids":[1],"pct":[0.5]}', etag: '"a"' };
-      expect(await source()).toEqual({ built_at: 5, ids: [1], pct: [0.5] });
     });
   });
 

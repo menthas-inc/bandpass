@@ -7,11 +7,10 @@ import { RecommendHub } from "@/src/worker/recommend";
 import { GraphStore } from "@/src/recommend/graphStore";
 import { OFFSCREEN_REASONS } from "@/src/messages";
 import { startRemoteLog } from "@/src/dev/remoteLog";
-import { PORT_SCENES, RESEARCH_SERVICE, ScenesRelay } from "@/src/worker/research";
 import { serverOrigin } from "@/src/sync/client";
 import { Sync } from "@/src/sync/heard";
 import { helloFan, syncListener } from "@/src/sync/wire";
-import { ServerLists, likeSource, recsSource, scenesSource, tasteSource } from "@/src/sync/lists";
+import { ServerLists, likeSource, recsSource, tasteSource } from "@/src/sync/lists";
 import { PORT_TASTE, TasteRelay } from "@/src/worker/taste";
 
 const OFFSCREEN_URL = "/offscreen.html";
@@ -70,8 +69,6 @@ export default defineBackground(() => {
   const hub = new RecommendHub({ fetchLocal: recsSource(lists), ...(lists && sync ? { likeServer: likeSource(lists, () => sync.refused()) } : {}), store, broadcastFeeds: (m) => worker.sendFeeds(m), broadcastPopups: (m) => worker.sendPopups(m), now: Date.now });
   worker.attachRecommend(hub);
   void hub.start().catch(() => undefined);
-  // 016: the person's scene scores for the fan page's Your scenes order, development build only.
-  const scenes = import.meta.env.DEV ? new ScenesRelay({ ownId: browser.runtime.id, service: RESEARCH_SERVICE, source: scenesSource(lists) }) : null;
   // 026: the taste scores for a list a page is sorting, asked of the server for the connected fan and held in memory for their night.
   // With no server, or not connected, it answers that and asks nobody.
   const taste = new TasteRelay({ ownId: browser.runtime.id, ...tasteSource(lists, () => (sync ? sync.refused() : Promise.resolve())) });
@@ -80,7 +77,6 @@ export default defineBackground(() => {
     browser.runtime.onMessage.addListener(syncListener(sync, browser.runtime.id, browser.runtime.getURL("")) as never);
   }
   browser.runtime.onConnect.addListener((port) => {
-    if (scenes && port.name === PORT_SCENES) return scenes.accept(port as never);
     if (port.name === PORT_TASTE) return taste.accept(port as never);
     // A page's hello names the fan logged in there: a sync when the last one is more than a minute old.
     if (sync && port.sender?.id === browser.runtime.id) port.onMessage.addListener((m: unknown) => { const fan = helloFan(m); if (fan !== null) sync.hello(fan); });

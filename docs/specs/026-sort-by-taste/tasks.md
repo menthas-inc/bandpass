@@ -22,6 +22,17 @@ that found it:
 - **A7:** `tasteOrder(items, keyOf, scores, reversed)` takes the key function, so each surface passes `tasteKey`
   over its own item shape. `loadTaste` also splits a list past 20,000 keys into requests and takes an
   `AbortSignal`. The order's words are one table, `TASTE`, in `src/taste/client.ts`.
+- **A8, A9:** the order is offered in a build that has a server while Recommendations is on (the switch-off
+  story); with the switch off the collection row loses it and the band row keeps Bandcamp's order and Random. A
+  stored choice of Your taste asks once the collection is read, as any stored order sorts on arrival. Your taste
+  pressed again before it ever applied (it was asking, or could not answer) asks again; it reverses only what is on
+  screen. The band page's row, which only the development build drew (it came with Your scenes), is drawn wherever
+  the build has a server. Plays say `band@026`, `collection@026`, `fan@026` while the list is in taste order.
+- **A10:** `src/worker/research.ts` went whole (it held only the scenes relay and the laptop service's address) and
+  `ServerLists`' list kinds are `recs` alone; `rg -i scenes src` finds the stored selection's read side and its tests.
+- **A11:** `originLabel` reads any `<list>@026` as "<List>, by your taste" (`wishlist`, `discover` and `feed` too,
+  for slices B and C). The `design/decisions.md` entry and the status lines on 016 and 017 are in the web track's
+  Stop 2 report for the lead (shared state; 016 and 017's own status lines were written here).
 - **A4:** the route's tests are in `server/taste.test.mjs` beside the reader's (as `/like`'s are in
   `like.test.mjs`), not in `main.test.mjs`, whose walk of the route list covers `/taste` on its own. No file and no
   vector for the fan are both `404 none`. A day's keys are counted only for an ask that was answered.
@@ -58,19 +69,19 @@ that found it:
 - [x] **A7 · `tasteKey`, `loadTaste` and `tasteOrder`.** `src/taste/client.test.ts`: an album, a track of a named
   album and a stand-alone track give `a<id>`, the album's key and `t<id>`; twenty seconds with no message is
   `away`, and each message restarts the wait; scored first, then unscored in the list's order, both ways. *(AC-2)*
-- [ ] **A8 · The collection tab.** `src/collection/rank.test.ts`: `taste` in place of `scenes`. `controls.test.ts`:
+- [x] **A8 · The collection tab.** `src/collection/rank.test.ts`: `taste` in place of `scenes`. `controls.test.ts`:
   the label and both names; with the grid in Supporters order and Your taste pressed, the mark stays on
   Supporters until scores land (`RowState.applied`); the status line holds "N of M
   scored"; the not-connected, nothing-yet and did-not-answer lines, the last with Try again. `selection.test.ts`: a
   stored `scenes` reads as purchase order with its filters kept. `wiring.test.ts`: a press asks once, a second press
   reverses without asking, another order pressed while asking drops the answer. *(AC-1, AC-3, AC-4, AC-14, States)*
-- [ ] **A9 · The band and label page.** `src/band/wiring.test.ts`: the row offers Bandcamp's order, Random and Your
+- [x] **A9 · The band and label page.** `src/band/wiring.test.ts`: the row offers Bandcamp's order, Random and Your
   taste; cards the grid gains are asked for and sorted in; Bandcamp's order puts every node back; a play in taste
   order carries `band@026`. *(AC-6, AC-15, BP-1)*
-- [ ] **A10 · Your scenes leaves the client.** The files and names in the impl-spec's "What leaves", with their tests;
+- [x] **A10 · Your scenes leaves the client.** The files and names in the impl-spec's "What leaves", with their tests;
   `rg -i scenes src` afterwards finds only the read side of the stored selection. The server's `/scenes` test stays
   green. *(AC-13, DEV-1)*
-- [ ] **A11 · The words and the log.** `src/options/Metrics.test.tsx`: `band@026`, `collection@026` and `fan@026` read as their lists
+- [x] **A11 · The words and the log.** `src/options/Metrics.test.tsx`: `band@026`, `collection@026` and `fan@026` read as their lists
   "by your taste". One entry in `design/decisions.md` (Your scenes replaced, the unlatched mark, the lines);
   status lines on 016 and 017. *(AC-15, BP-9, DEV-2)*
 - [ ] **A12 · [H] Live pass**, `docs/usability/026-sort-by-taste.md` S1 and S5, once 025 serves vectors. *(QUAL-4)*

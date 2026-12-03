@@ -60,7 +60,7 @@ describe("loadTaste", () => {
     const port = new FakePort(); let got: Array<[string, number]> = [];
     const p = loadTaste(["a1", "a2", "a3"], (s) => { got = [...s]; }, { connect: () => port });
     port.receive({ type: "taste", id: 2, scores: [["a1", 5]], builtAt: B, done: true });
-    port.receive({ type: "scenes" }); port.receive(null);
+    port.receive({ type: "other" }); port.receive(null);
     port.receive({ type: "taste", id: 1, scores: [["a1", 500], ["a9", 500], ["a2", 1001], ["a3", 1.5], ["Untrue", 3], "x", ["a2"]], builtAt: B, done: true });
     expect(await p).toBe("done"); expect(got).toEqual([["a1", 500]]);
   });

@@ -7,12 +7,19 @@ import { DEFAULT_COLL_SELECTION, type CollSelection } from "./rank";
 
 const key = (viewerId: number) => `selection:collection:${viewerId}`;
 const Schema = z.object({
-  order: z.union([z.literal("purchase"), z.literal("supporters"), z.literal("following"), z.literal("random"), /** 016 */ z.literal("scenes")]),
+  // What is read is wider than what is offered (026 AC-14): `scenes` is the order Your taste replaced.
+  order: z.union([z.literal("purchase"), z.literal("supporters"), z.literal("following"), z.literal("random"), z.literal("taste"), z.literal("scenes")]),
   reversed: z.boolean(),
   seed: z.optional(z.number().check(z.int(), z.minimum(0))),
   filters: z.object({ notOwned: z.boolean(), purchasable: z.boolean(), albumsOnly: z.boolean(), unheard: z.boolean(), following: z.boolean() }),
 });
-const parse = (raw: unknown): CollSelection => { const p = Schema.safeParse(raw); return p.success ? p.data : DEFAULT_COLL_SELECTION; };
+/** A malformed record is the default; a stored choice of a removed order is the list's own order, with the rest of the selection kept (026 AC-14). */
+const parse = (raw: unknown): CollSelection => {
+  const p = Schema.safeParse(raw);
+  if (!p.success) return DEFAULT_COLL_SELECTION;
+  const { order, ...rest } = p.data;
+  return order === "scenes" ? { ...rest, order: "purchase", reversed: false } : { ...rest, order };
+};
 
 export async function getCollSelection(viewerId: number): Promise<CollSelection> {
   try { return parse((await browser.storage.local.get(key(viewerId)))[key(viewerId)]); } catch { return DEFAULT_COLL_SELECTION; }

@@ -2,7 +2,6 @@
 import { isFanPageUrl, readFanPageData } from "../host/fanpage";
 import { startFanPage, type FanPageHandles } from "../wishlist/wiring";
 import { startCollection, type CollectionHandle } from "../collection/wiring";
-import { loadScenes } from "../research/scenes";
 import { followSettings, type PageModule } from "./pages";
 
 export const fanPage: PageModule = {
@@ -18,7 +17,7 @@ export const fanPage: PageModule = {
       background = s.background;
       if (!fan) {
         fan = startFanPage(doc, { enabled: true, background: s.background }, fanData, ctx.getURL, { alive: ctx.alive, onDead: () => { ctx.debug("extension context gone; tearing down"); ctx.teardown(); } });
-        coll = startCollection({ doc, data: fanData, fan, background: () => background, ...(import.meta.env.DEV ? { scenes: () => loadScenes() } : {}) });
+        coll = startCollection({ doc, data: fanData, fan, background: () => background });
       } else fan.setBackground(s.background);
     };
     const unmount = () => { coll?.stop(); coll = null; fan?.stop(); fan = null; };

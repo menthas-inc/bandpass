@@ -8,14 +8,16 @@ import type { CollectionControlsProps, CollectionLine } from "@kit/Collection/Co
 import { SCHEDULER } from "../scheduler/config";
 import { COLL_FILTERS, COLL_ORDERS, type CollFilter, type CollOrder, type CollSelection } from "./rank";
 import { ownShadow } from "../player/shortcuts";
+import { TASTE } from "../taste/client";
+import type { TasteWhy } from "../sync/lists";
 
-export const ORDER_LABELS: Record<CollOrder, string> = { purchase: "Purchase order", supporters: "Supporters", following: "Bought by fans you follow", random: "Random", scenes: "Your scenes" };
+export const ORDER_LABELS: Record<CollOrder, string> = { purchase: "Purchase order", supporters: "Supporters", following: "Bought by fans you follow", random: "Random", taste: TASTE.label };
 export const ORDER_NAMES: Record<CollOrder, { forward: string; reversed: string }> = {
   purchase: { forward: "Purchase order, newest first", reversed: "Purchase order, oldest first" },
   supporters: { forward: "Supporters, most first", reversed: "Supporters, fewest first" },
   following: { forward: "Bought by fans you follow, most first", reversed: "Bought by fans you follow, fewest first" },
   random: { forward: "Random order", reversed: "Random order" },
-  scenes: { forward: "Closest to your scenes first", reversed: "Furthest from your scenes first" },
+  taste: { forward: TASTE.direction(false), reversed: TASTE.direction(true) },
 };
 // The followed-fans filter is named for what it keeps, apart from the order's words: one row, two controls, two names (UX review, live pass).
 const FILTER_LABELS: Record<CollFilter, string> = { notOwned: "Not in my collection", purchasable: "Purchasable", albumsOnly: "Albums only", unheard: "Unheard only", following: "Has a buyer you follow" };
@@ -23,8 +25,10 @@ const FILTER_LABELS: Record<CollFilter, string> = { notOwned: "Not in my collect
 export type RowPhase = "idle" | "press" | "reading" | "partial" | "private" | "empty" | "error" | "off";
 export interface RowState {
   selection: CollSelection;
-  /** 016: offer Your scenes (development build, scores from the laptop). */
-  scenes?: boolean;
+  /** 026 AC-4: the order the grid is in, where that is not the chosen one: Your taste is chosen at the press and applied when its scores land. Absent, the selection's own. */
+  applied?: { order: CollOrder; reversed: boolean };
+  /** 026: offer Your taste (a build with a server), and where its ask stands: asking, sorted (`scored` of `of` items have a score), or why not. */
+  taste?: { state: "idle" | "asking" | "sorted" | TasteWhy; scored: number; of: number };
   /** The page's own collection count. */
   count?: number;
   /** Items held (read now or kept). */
@@ -39,7 +43,7 @@ export interface RowState {
   announce: string;
 }
 /** Every handler gets the press's event, so the caller acts only on the person's own (security review). */
-export interface RowHandlers { onOrder(id: CollOrder, e: Event): void; onFilter(id: CollFilter, on: boolean, e: Event): void; onRead(e: Event): void; onStop(e: Event): void; onBuyers(e: Event): void; onStopBuyers(e: Event): void; onClear(e: Event): void }
+export interface RowHandlers { onOrder(id: CollOrder, e: Event): void; onFilter(id: CollFilter, on: boolean, e: Event): void; onRead(e: Event): void; onStop(e: Event): void; onBuyers(e: Event): void; onStopBuyers(e: Event): void; onClear(e: Event): void; /** 026: Try again, after the server did not answer. */ onTaste(e: Event): void }
 
 const n = (x: number) => x.toLocaleString("en-US");
 /** The phases in which nothing has been sorted. */
@@ -68,14 +72,27 @@ export function controlsProps(s: RowState, h: RowHandlers): CollectionControlsPr
       lines.push({ text: `Buyers known for ${n(s.knownLists)} of ${n(s.read)}`, action: { label: missing > SCHEDULER.fanCollBuyersPerPress ? `Ask for the next ${n(SCHEDULER.fanCollBuyersPerPress)}` : `Ask for the other ${n(missing)}`, onPress: (e: Event) => h.onBuyers(e) } });
     }
   }
+  // 026: Your taste's own line, while it is the chosen order and the collection is there to sort (States). The list is never hidden or blocked by it.
+  const applied = s.applied ?? { order: s.selection.order, reversed: s.selection.reversed };
+  const tasteSorted = s.taste?.state === "sorted" && applied.order === "taste";
+  if (s.taste && s.selection.order === "taste" && s.read > 0 && s.phase !== "reading") {
+    const t = s.taste.state;
+    if (t === "asking") lines.push({ text: TASTE.asking });
+    else if (t === "sorted") { if (!s.taste.scored) lines.push({ text: TASTE.noneScored }); }
+    else if (t === "away" || t === "too-many") lines.push({ text: TASTE.failed(t), action: { label: TASTE.retry, onPress: (e: Event) => h.onTaste(e) } });
+    else if (t !== "idle") lines.push({ text: TASTE.failed(t) });
+  }
   if (s.read > 0 && s.shown === 0 && filtered) lines.push({ text: "Nothing left under these filters", action: { label: "Clear filters", onPress: (e: Event) => h.onClear(e) } });
-  const status = s.read === 0 ? "" : s.complete ? `${n(s.shown)} of ${n(s.read)} shown` : of ? `${n(s.shown)} shown · ${n(s.read)} read of ${of}` : `${n(s.shown)} shown · ${n(s.read)} read so far`;
+  const shownOf = s.read === 0 ? "" : s.complete ? `${n(s.shown)} of ${n(s.read)} shown` : of ? `${n(s.shown)} shown · ${n(s.read)} read of ${of}` : `${n(s.shown)} shown · ${n(s.read)} read so far`;
+  // 026 AC-3: a sorted list says how many of its items were scored, so a sort over a few of many does not pass for a sort of all.
+  const status = tasteSorted && s.taste!.scored ? `${TASTE.sorted(s.taste!.scored, s.taste!.of)} · ${shownOf}` : shownOf;
   return {
-    orders: [...COLL_ORDERS, ...(s.scenes ? ["scenes" as const] : [])].map((id) => ({ id, label: ORDER_LABELS[id], names: ORDER_NAMES[id], ...(id === "random" ? { shuffle: true } : {}) })),
+    orders: [...COLL_ORDERS, ...(s.taste ? ["taste" as const] : [])].map((id) => ({ id, label: ORDER_LABELS[id], names: ORDER_NAMES[id], ...(id === "random" ? { shuffle: true } : {}) })),
     // The chip drawn as chosen is the order the grid is in. Until the collection is read (or when it cannot be) that is
     // Bandcamp's own purchase order, whatever was pressed: the line above offers the read, and the pressed order is drawn
     // once rows are being sorted by it (the live pass, 2026-11-19: a latched chip over an unsorted grid read as applied).
-    ...(UNSORTED.has(s.phase) ? { order: "purchase" as const, reversed: false } : { order: s.selection.order, reversed: s.selection.reversed }),
+    // 026 AC-4: and while Your taste's scores are being asked for, the order it was in before.
+    ...(UNSORTED.has(s.phase) ? { order: "purchase" as const, reversed: false } : applied),
     onOrder: (id, e) => h.onOrder(id as CollOrder, e),
     // No count before anything is read: a 0 there reads as a fact about the collection (live pass).
     filters: COLL_FILTERS.map((id) => ({ id, label: FILTER_LABELS[id], on: s.selection.filters[id], ...(s.counts && s.read > 0 ? { count: s.counts[id] } : {}) })),

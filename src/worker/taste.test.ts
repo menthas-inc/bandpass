@@ -88,7 +88,7 @@ describe("TasteRelay", () => {
   });
   it("a message of another shape is dropped: no keys, 20,001 keys, a key that is not one, an id that is not a whole number", async () => {
     const p = open();
-    for (const m of [{ type: "taste", id: 1 }, { type: "taste", id: 1, keys: [] }, { type: "taste", id: 1, keys: keys(20_001) }, { type: "taste", id: 1, keys: ["a1", "Untrue"] }, { type: "taste", id: "1", keys: ["a2"] }, { type: "taste", id: 1.5, keys: ["a2"] }, { type: "scenes" }, null, "taste"]) { p.receive(m); await relay.idle(); }
+    for (const m of [{ type: "taste", id: 1 }, { type: "taste", id: 1, keys: [] }, { type: "taste", id: 1, keys: keys(20_001) }, { type: "taste", id: 1, keys: ["a1", "Untrue"] }, { type: "taste", id: "1", keys: ["a2"] }, { type: "taste", id: 1.5, keys: ["a2"] }, { type: "other" }, null, "taste"]) { p.receive(m); await relay.idle(); }
     expect(p.sent).toEqual([]); expect(asked).toEqual([]);
     await ask(p, keys(20_000));
     expect(asked.length).toBe(10);

@@ -5,9 +5,10 @@
 
 import { shuffleValue } from "../shuffle";
 import { heardWithAlbum } from "../feed/heardStore";
+import { tasteKey } from "../taste/client";
 
-/** 016: "scenes" is the development build's, from the laptop's scene scores; the row offers it only there. */
-export type CollOrder = "purchase" | "supporters" | "following" | "random" | "scenes";
+/** 026: "taste" is the fan's score from the Bandpass server; the row offers it only in a build that has a server. (It took the place of 016's order.) */
+export type CollOrder = "purchase" | "supporters" | "following" | "random" | "taste";
 export const COLL_ORDERS: readonly CollOrder[] = ["purchase", "supporters", "following", "random"];
 export type CollFilter = "notOwned" | "purchasable" | "albumsOnly" | "unheard" | "following";
 export const COLL_FILTERS: readonly CollFilter[] = ["notOwned", "purchasable", "albumsOnly", "unheard", "following"];
@@ -26,8 +27,8 @@ export interface RankContext {
   followedFans: Set<number>;
   /** Buyer lists known by item key (003's store, fresh ones only). */
   lists: Map<string, number[]>;
-  /** 016: the person's percentile per album id in their scene tree (development build). */
-  scenes?: Map<number, number>;
+  /** 026: the fan's taste score, 0 to 1000, by `tasteKey`; absent or empty, nothing is scored. */
+  taste?: ReadonlyMap<string, number>;
 }
 export interface CollRanked<T extends RankItem> {
   ordered: T[];
@@ -68,9 +69,9 @@ export function rankCollection<T extends RankItem>(items: readonly T[], ctx: Ran
   const kept = items.map((item, index) => ({ item, index })).filter(({ item }) => on.every((keep) => keep(item)));
 
   const dir = sel.reversed ? -1 : 1;
-  // 016: a track sorts by its album's scene score.
-  const sceneOf = (i: T): number | null => ctx.scenes?.get(i.type === "a" ? Number(i.key.slice(1)) : i.albumId) ?? null;
-  const value = (i: T): number | null => (sel.order === "random" ? shuffleValue(i.key, sel.seed ?? 0) : sel.order === "supporters" ? (i.supporters >= 0 ? i.supporters : null) : sel.order === "following" ? following.get(i.key) ?? null : sel.order === "scenes" ? sceneOf(i) : null);
+  // 026 AC-2: an album by its own score, a track of an album by its album's, a track sold on its own by its own.
+  const tasteOf = (i: T): number | null => ctx.taste?.get(tasteKey(i)) ?? null;
+  const value = (i: T): number | null => (sel.order === "random" ? shuffleValue(i.key, sel.seed ?? 0) : sel.order === "supporters" ? (i.supporters >= 0 ? i.supporters : null) : sel.order === "following" ? following.get(i.key) ?? null : sel.order === "taste" ? tasteOf(i) : null);
   kept.sort((a, b) => {
     if (sel.order === "purchase") return dir * (a.index - b.index);
     const va = value(a.item), vb = value(b.item);
