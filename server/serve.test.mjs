@@ -20,9 +20,9 @@ const R1 = "n-20261125-00000001", R2 = "n-20261126-00000002";
 
 test("today's folders move to .own once, behind links, and a second run changes nothing", (t) => {
   const d = data(t); const l = new Links(d, () => {}); l.migrate();
-  for (const k of ["recs", "scenes", "like"]) { assert.ok(fs.lstatSync(path.join(d, k)).isSymbolicLink(), k); assert.equal(fs.readlinkSync(path.join(d, k)), `${k}.own`); }
+  for (const k of ["recs", "scenes", "like", "vectors"]) { assert.ok(fs.lstatSync(path.join(d, k)).isSymbolicLink(), k); assert.equal(fs.readlinkSync(path.join(d, k)), `${k}.own`); }
   assert.equal(read(d, "recs/5.json"), "own list"); assert.equal(read(d, "recs/model/ranker.txt"), "tree"); assert.equal(read(d, "recs.own/5.json"), "own list");
-  l.migrate(); assert.equal(fs.readlinkSync(path.join(d, "recs")), "recs.own"); assert.deepEqual(fs.readdirSync(d).sort(), ["like", "like.own", "recs", "recs.own", "scenes", "scenes.own"]);
+  l.migrate(); assert.equal(fs.readlinkSync(path.join(d, "recs")), "recs.own"); assert.deepEqual(fs.readdirSync(d).sort(), ["like", "like.own", "recs", "recs.own", "scenes", "scenes.own", "vectors", "vectors.own"]);   // 025: the vectors are a kind
   const both = data(t); fs.mkdirSync(path.join(both, "recs.own")); assert.throws(() => new Links(both, () => {}).migrate(), /both folders/);
   const e = data(t, { old: false }); new Links(e, () => {}).migrate(); assert.deepEqual(fs.readdirSync(path.join(e, "recs")), [], "a new volume starts with empty .own folders");
 });

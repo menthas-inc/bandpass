@@ -134,6 +134,61 @@ test("a run the server did not ask for is never looked at, and one that is not n
   w.publish(R1, "lists", LISTS); await w.take.tick(); assert.deepEqual(w.kept("lists"), [R2]); assert.equal(w.take.state().lists.run, R2);
 });
 
+// Spec 025 slice 1: the night's vectors, one SQLite file. Unit vectors of 64 little-endian floats; ids are an album's, or minus a stand-alone track's.
+const vec = (i) => { const v = new Float32Array(64); v[i % 64] = 1; return Buffer.from(v.buffer); };
+function vectors(dir, { albums = 20, fans = [5, 900], run = "t-20261122-0000000c", name = "v.db", edit = null } = {}) {
+  const f = path.join(dir, name); fs.rmSync(f, { force: true }); const d = new DatabaseSync(f);
+  d.exec("create table album(id integer primary key, v blob); create table fan(id integer primary key, v blob); create table near(id integer primary key, v blob); create table meta(k text primary key, v)");
+  const a = d.prepare("insert into album values (?, ?)"); for (let i = 1; i <= albums; i++) a.run(i % 7 ? i : -i, vec(i));
+  const q = d.prepare("insert into fan values (?, ?)"); for (const id of fans) q.run(id, vec(id));
+  const m = d.prepare("insert into meta values (?, ?)"); m.run("built_at", 1_796_000_000); m.run("cg_run", run); m.run("dim", 64);
+  edit?.(d); d.close(); return fs.readFileSync(f);
+}
+const rows = (file, table) => { const d = new DatabaseSync(file, { readOnly: true }); try { return d.prepare(`select id from ${table} order by id`).all().map((r) => r.id); } finally { d.close(); } };
+
+test("the vectors are taken as one file, checked as data, and go into service", async (t) => {
+  const w = world(t); w.run(); w.publish(R1, "vectors", { "vectors.db": vectors(w.dir) }); await w.take.tick();
+  assert.deepEqual(w.kept("vectors"), [R1], w.said.join()); assert.equal(w.why("vectors"), null); assert.equal(w.links.current("vectors"), R1);
+  assert.deepEqual(rows(path.join(w.data, "vectors/vectors.db"), "fan"), [5, 900]); assert.equal(rows(path.join(w.data, "vectors/vectors.db"), "album").length, 20);
+  // The night's other kinds do not wait for it, and it does not wait for them.
+  assert.deepEqual(w.kept("lists"), []);
+});
+
+test("a fan who is not listed has no row in the vectors once they are taken, and the file is not written again after", async (t) => {
+  const w = world(t); w.run(); w.publish(R1, "vectors", { "vectors.db": vectors(w.dir, { fans: [5, 77, 900] }) }, { fans: undefined }); await w.take.tick();
+  const f = path.join(w.data, "taken/vectors", R1, "vectors.db"); assert.deepEqual(rows(f, "fan"), [5, 900]);
+  const at = fs.statSync(f).mtimeMs; w.clock.now += 60_000; await w.take.tick(); await w.take.tick(); assert.equal(fs.statSync(f).mtimeMs, at);
+  assert.deepEqual(fs.readdirSync(path.dirname(f)), ["vectors.db"], "no journal is left beside it");
+});
+
+const vectorRefusals = {
+  "not a database": [() => "not a database", "vectors.db is not usable"],
+  "a table that is not its own": [(w) => vectors(w.dir, { edit: (d) => d.exec("create table extra(x)") }), "vectors.db is not usable"],
+  "something that runs": [(w) => vectors(w.dir, { edit: (d) => d.exec("create view v as select 1") }), "vectors.db is not usable"],
+  "a trigger": [(w) => vectors(w.dir, { edit: (d) => d.exec("create trigger tr after insert on fan begin delete from album; end") }), "vectors.db is not usable"],
+  "no fans' table": [(w) => vectors(w.dir, { edit: (d) => d.exec("drop table fan") }), "vectors.db is not usable"],
+  "no night named": [(w) => vectors(w.dir, { edit: (d) => d.exec("delete from meta where k = 'built_at'") }), "vectors.db is not usable"],
+  "a model's run that is not one": [(w) => vectors(w.dir, { run: "../../etc" }), "vectors.db is not usable"],
+  "another width": [(w) => vectors(w.dir, { edit: (d) => d.exec("update meta set v = 32 where k = 'dim'") }), "vectors.db is not usable"],
+  "a vector of another length": [(w) => vectors(w.dir, { edit: (d) => d.prepare("update album set v = ? where id = 3").run(Buffer.alloc(255)) }), "vectors.db is not usable"],
+  "no albums": [(w) => vectors(w.dir, { albums: 0 }), "vectors.db is not usable"],
+};
+for (const [name, [make, why]] of Object.entries(vectorRefusals)) {
+  test(`the vectors are refused whole, with the reason: ${name}`, async (t) => {
+    const w = world(t); w.run(); w.publish(R1, "vectors", { "vectors.db": make(w) }); await w.take.tick();
+    assert.equal(w.why("vectors"), why); assert.deepEqual(w.kept("vectors"), []); assert.equal(w.links.current("vectors"), "own");
+  });
+}
+
+test("vectors a tenth under the ones in service are refused; the two newest are kept and the one before can be put back", async (t) => {
+  const w = world(t); w.run(); w.publish(R1, "vectors", { "vectors.db": vectors(w.dir, { albums: 20 }) }); await w.take.tick();
+  w.clock.now += HOUR; w.run(R2); w.publish(R2, "vectors", { "vectors.db": vectors(w.dir, { albums: 17 }) }); await w.take.tick();
+  assert.equal(w.why("vectors"), "17 albums, 20 in service"); assert.equal(w.links.current("vectors"), R1);
+  w.clock.now += HOUR; w.run(R3); w.publish(R3, "vectors", { "vectors.db": vectors(w.dir, { albums: 19 }) }); await w.take.tick();
+  assert.equal(w.links.current("vectors"), R3); assert.deepEqual(w.kept("vectors"), [R1, R3].sort());
+  assert.equal(w.links.back("vectors", w.take.order("vectors")), R1); assert.equal(rows(path.join(w.data, "vectors/vectors.db"), "album").length, 20);
+});
+
 test("a file of a fan no longer listed is dropped, at the take and after it", async (t) => {
   const w = world(t); w.run(); w.state.db.prepare("delete from fan where fan_id = 900").run(); w.publish(R1, "lists", LISTS); await w.take.tick();
   assert.deepEqual(fs.readdirSync(path.join(w.data, "taken/lists", R1)), ["5.json"]);

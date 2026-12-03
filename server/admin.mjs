@@ -13,7 +13,7 @@ import { State } from "./state.mjs";
 import { Ask } from "./ask.mjs";
 import { FOLDER, Links } from "./serve.mjs";
 
-const USAGE = "usage: node server/admin.mjs add-fan <username> <fanId> | replace-token <fanId> | delete-fan <fanId> | list | fans | check [from to] | check-bucket | ask night|train | back lists|scenes|like";
+const USAGE = "usage: node server/admin.mjs add-fan <username> <fanId> | replace-token <fanId> | delete-fan <fanId> | list | fans | check [from to] | check-bucket | ask night|train | back lists|scenes|like|vectors";
 const id = (v) => (/^\d{1,15}$/.test(v ?? "") ? Number(v) : null);
 
 /** One command; the exit code. `out` gets the lines: a token is printed once, here, and nowhere else. */
@@ -47,7 +47,9 @@ export function run(argv, { state, archive, out = console.log, dataDir = null, b
       if (!ask) { out("The jobs are not on (BANDPASS_JOBS)."); return 2; }
       return ask.write(a).then((x) => { out(`Asked ${x.run}, up to answer ${x.upto}.`); return 0; }, (e) => { out(String(e.message ?? e)); return 2; });
     } else if (cmd === "back" && Object.hasOwn(FOLDER, a ?? "") && argv.length === 2 && dataDir) {
-      const order = fs.readdirSync(path.join(dataDir, "taken", a), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => state.run(e.name)).filter(Boolean).sort((x, y) => y.askedAt - x.askedAt).map((r) => r.id);
+      // A kind nothing was ever taken of has no folder yet: then there is nothing before, said as that.
+      const taken = (() => { try { return fs.readdirSync(path.join(dataDir, "taken", a), { withFileTypes: true }); } catch { return []; } })();
+      const order = taken.filter((e) => e.isDirectory()).map((e) => state.run(e.name)).filter(Boolean).sort((x, y) => y.askedAt - x.askedAt).map((r) => r.id);
       out(`${a}: ${new Links(dataDir).back(a, order)} is in service again.`);
     } else { out(USAGE); return 2; }
     return 0;

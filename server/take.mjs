@@ -11,8 +11,11 @@ const HOUR = 3_600_000, DAY = 24 * HOUR, SOON = 8 * HOUR, MB = 1024 * 1024;
 const ROOM = 5 * 1024 * MB;
 const JSON_MAX = 64 * 1024, REPORT_MAX = 256 * 1024;
 const FAN_FILE = /^\d{1,15}\.json$/;
-/** Each kind's names and the size of one file at most: about twice today's (2026-11-24). */
-const KINDS = { lists: { name: FAN_FILE, max: 4 * MB }, scenes: { name: FAN_FILE, max: 16 * MB }, like: { name: /^index\.db$/, max: 3 * 1024 * MB } };
+/** Each kind's names and the size of one file at most: about twice today's (2026-11-24). `fans`: a file a listed fan, named by the fan.
+ *  `vectors` (spec 025): the candidate model's vectors for every album and listed fan, one SQLite file. */
+const KINDS = { lists: { name: FAN_FILE, max: 4 * MB, fans: true }, scenes: { name: FAN_FILE, max: 16 * MB, fans: true }, like: { name: /^index\.db$/, max: 3 * 1024 * MB },
+  vectors: { name: /^vectors\.db$/, max: 2 * 1024 * MB } };
+const VECTOR_TABLES = ["album", "fan", "near", "meta"], DIM = 64;
 const RUN = /^[nt]-\d{8}-[0-9a-f]{8}$/;
 const KEPT_DAYS = 60, LOG_DAYS = 30;
 const whole = (v) => Number.isSafeInteger(v) && v >= 0;
@@ -122,7 +125,9 @@ export class Take {
         await this.#usable(kind, f.name, path.join(tmp, f.name));
       }
       const now = new Set(this.state_.fanIds());
-      if (kind !== "like") for (const f of files) if (!now.has(Number.parseInt(f.name, 10))) fs.rmSync(path.join(tmp, f.name));
+      if (KINDS[kind].fans) for (const f of files) if (!now.has(Number.parseInt(f.name, 10))) fs.rmSync(path.join(tmp, f.name));
+      // A fan no longer listed has no row (AC-22, 025 AC-6): here, once, before the file is in service; it is not written again after.
+      if (kind === "vectors") this.#onlyListed(path.join(tmp, "vectors.db"), [...now]);
       fs.renameSync(tmp, this.#dir(kind, r.id));
       this.refused.delete(key); this.log(`take ${kind} run=${r.id} files=${files.length}`);
       this.links.swap(kind, r.id);
@@ -147,7 +152,7 @@ export class Take {
     if (files.some((f) => typeof f?.name !== "string" || !shape.test(f.name)) || new Set(files.map((f) => f.name)).size !== files.length) throw new No("a name");
     if (files.some((f) => !whole(f.size) || !/^[0-9a-f]{64}$/.test(f.sha256))) throw new No("its list is not one");
     if (files.some((f) => f.size > max)) throw new No("a size");
-    if (kind !== "like") {
+    if (KINDS[kind].fans) {
       const asked = this.state_.runFans(r.id), here = files.map((f) => Number.parseInt(f.name, 10)), excused = new Set(j.not_scored);
       const odd = here.find((f) => !asked.includes(f)); if (odd !== undefined) throw new No(`fan ${odd} was not asked for`);
       const none = asked.find((f) => !here.includes(f) && !excused.has(f)); if (none !== undefined) throw new No(`fan ${none} has none`);
@@ -159,6 +164,7 @@ export class Take {
   async #usable(kind, name, file) {
     const not = () => new No(`${name} is not usable`);
     if (kind === "like") return this.#index(file, not);
+    if (kind === "vectors") return this.#vectors(file, not);
     let j; try { j = JSON.parse(fs.readFileSync(file, "utf8")); } catch { throw not(); }
     if (kind === "lists" ? !(Array.isArray(j?.items) && j.items.length) : !(Array.isArray(j?.ids) && j.ids.length && Array.isArray(j.pct) && j.pct.length === j.ids.length)) throw not();
   }
@@ -178,6 +184,33 @@ export class Take {
       if (!out.items.length && n >= count * 0.9) throw not();
     } catch { throw not(); } finally { try { like.night?.db.close(); } catch { /* not open */ } }
     if (n < count * 0.9) throw new No(`${n} entities, ${count} in service`);
+  }
+
+  /** The vectors (spec 025 AC-6), read as data: its own tables and nothing that runs, the night and the model's run named, every sampled
+   *  vector the width it says, and not a tenth fewer albums than the one in service. */
+  #vectors(file, not) {
+    const read = (f, strict) => { const db = new DatabaseSync(f, { readOnly: true }); try {
+      db.exec("pragma trusted_schema = off");
+      const master = db.prepare("select type, name from sqlite_master").all();
+      if (master.some((x) => !["table", "index"].includes(x.type) || (x.type === "table" && !VECTOR_TABLES.includes(x.name)))) throw new Error("a schema that is not the vectors'");
+      if (strict) {
+        const meta = Object.fromEntries(db.prepare("select k, v from meta").all().map((r) => [r.k, r.v]));
+        if (!whole(meta.built_at) || meta.built_at === 0 || !/^t-\d{8}-[0-9a-f]{8}$/.test(String(meta.cg_run)) || meta.dim !== DIM) throw new Error("its meta");
+        for (const t of ["album", "fan"]) if (db.prepare(`select 1 from ${t} where typeof(v) != 'blob' or length(v) != ? limit 1`).get(DIM * 4)) throw new Error("a vector of another length");
+      }
+      return db.prepare("select count(*) n from album").get().n;   // a missing table fails here or above: no check of its own
+    } finally { db.close(); } };
+    let n; try { n = read(file, true); } catch { throw not(); }
+    if (!n) throw not();
+    const ours = path.join(this.dataDir, "vectors", "vectors.db"); let count = 0;
+    if (fs.existsSync(ours)) try { count = read(ours, false); } catch { /* the one in service does not open: any sound one is better */ }
+    if (n < count * 0.9) throw new No(`${n} albums, ${count} in service`);
+  }
+  #onlyListed(file, fans) {
+    const db = new DatabaseSync(file); try {
+      db.exec("pragma trusted_schema = off; pragma journal_mode = delete");
+      db.prepare(`delete from fan where id not in (${fans.map(() => "?").join(",") || "null"})`).run(...fans);
+    } finally { db.close(); }
   }
 
   /** No file of a fan who is not listed stays in any kept folder: the list of fans is the rule (AC-22). */

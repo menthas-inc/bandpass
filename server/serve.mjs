@@ -5,7 +5,8 @@ import fs from "node:fs";
 import path from "node:path";
 
 /** What the jobs call a kind, and the folder the devices read it from. */
-export const FOLDER = { lists: "recs", scenes: "scenes", like: "like" };
+/** `vectors` (spec 025): the candidate model's vectors, one SQLite file a night, which /taste reads. */
+export const FOLDER = { lists: "recs", scenes: "scenes", like: "like", vectors: "vectors" };
 const RUN = /^n-\d{8}-[0-9a-f]{8}$/;
 
 export class Links {

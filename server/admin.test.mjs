@@ -59,4 +59,6 @@ test("back <kind> puts the one before in service, from the server's own disk", a
   links.swap("lists", R2); assert.equal(await run(["back", "lists"], { archive, state, dataDir: d, out: (l) => said.push(l) }), 0); assert.equal(fs.readFileSync(path.join(d, "recs/5.json"), "utf8"), R1); assert.equal(said.at(-1), `lists: ${R1} is in service again.`);
   assert.equal(await run(["back", "lists"], { archive, state, dataDir: d, out: (l) => said.push(l) }), 2); assert.match(said.at(-1), /nothing before/);
   assert.equal(await run(["back", "recs"], { archive, state, dataDir: d, out: (l) => said.push(l) }), 2);
+  // Spec 025: the vectors are a kind like the others.
+  assert.equal(await run(["back", "vectors"], { archive, state, dataDir: d, out: (l) => said.push(l) }), 2); assert.match(said.at(-1), /nothing before what serves vectors/);
 });
