@@ -3,6 +3,7 @@ and train.py, which know nothing of Modal. From the repo root:
 
     modal deploy ml/jobs/app.py                                         both, on their clocks (JOBS_NIGHT=0 or JOBS_TRAIN=0 leaves one's out)
     modal run ml/jobs/app.py --job night --memory 65536 --cpu 8         one run by hand, at another size
+    modal run ml/jobs/app.py --job cg                                   the week's candidate model by hand (spec 025)
 """
 import os
 import sys
@@ -19,6 +20,8 @@ keep = modal.Volume.from_name("bandpass-keep", version=2, create_if_missing=True
 keys = [modal.Secret.from_name("bandpass-archive-read", required_keys=["BANDPASS_R2_ENDPOINT", "BANDPASS_ARCHIVE_ID", "BANDPASS_ARCHIVE_PASS"]),
         modal.Secret.from_name("bandpass-work", required_keys=["BANDPASS_R2_ENDPOINT", "BANDPASS_WORK_ID", "BANDPASS_WORK_PASS"])]
 BOTH = dict(image=image, volumes={"/keep": keep}, timeout=6 * 3600, retries=1, max_containers=1)
+# Spec 025: the weekly training of the candidate model. Its own image (torch with CUDA); the night's stays CPU.
+gpu_image = modal.Image.from_dockerfile(ROOT / "ml/jobs/Dockerfile.gpu", context_dir=ROOT).workdir("/app")
 
 
 def clock(job: str, cron: str):
@@ -46,8 +49,24 @@ def night(): run("night")
 def train(): run("train")
 
 
+# Spec 025: the week's candidate model, Sundays after the ranker's training (the two are independent until 025's slice 3). On a T4:
+# about 70 minutes for 40 epochs. It reads the release off the volume and holds the jobs' own bucket's key and no other.
+# A GPU function cannot be made non-preemptible on Modal: one that is replaced starts again, and cg.weekly skips the steps
+# whose files are on the volume. shortcut: a training cut short is trained again from its start; checkpoint by epoch if a
+# Sunday is ever lost to it twice.
+@app.function(image=gpu_image, gpu="T4", cpu=4, memory=(16_384, 65_536), volumes={"/keep": keep}, timeout=6 * 3600, retries=1, max_containers=1,
+              schedule=clock("CG", "0 13 * * 0"), secrets=keys[1:])
+def cg():
+    sys.path.insert(0, "/app/ml/jobs")
+    import cg as c, night as n
+    keep.reload()
+    e = os.environ
+    work = n.Bucket("bandpass-work", "/app", e["BANDPASS_R2_ENDPOINT"], e["BANDPASS_WORK_ID"], e["BANDPASS_WORK_PASS"])
+    if c.weekly(work, "/keep", commit=keep.commit): raise RuntimeError("cg exit 1")
+
+
 @app.local_entrypoint()
 def main(job: str, memory: int = 0, cpu: float = 0):
-    f = {"night": night, "train": train}.get(job) or sys.exit("--job night or --job train")
+    f = {"night": night, "train": train, "cg": cg}.get(job) or sys.exit("--job night, --job train or --job cg")
     size = {k: v for k, v in (("memory", memory), ("cpu", cpu)) if v}
     (f.with_options(**size) if size else f).remote()

@@ -30,7 +30,7 @@ function night(t, { env = {}, args = [], day = 3, model = true, fans = "11,22", 
 }
 const BUILD = "ml/dataset/build.py --snapshot /data/archive.db --out /data/dataset --person 11 --no-designs --workers 4";
 const PREDICT = "ml/local/recs.py predict --fans 11,22", SCENES = "ml/research/lead/scenes/scenes.py person --fans 11,22", LIKE = "ml/dataset/like_index.py index", TRAIN = "ml/local/recs.py train";
-const VECTORS = "ml/jobs/cg.py vectors";   // spec 025: last of all
+const VECTORS = "ml/jobs/cg.py vectors --fans 11,22";   // spec 025: last of all
 
 test("with nothing set, a night is what it was", (t) => {
   const r = night(t, { releases: ["v1", "v2", "v10"] });

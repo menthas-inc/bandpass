@@ -224,6 +224,8 @@ class Carried(Base):
     def test_the_candidate_model_in_use_is_brought_and_its_vectors_are_published_last(self):
         self.pair(); self.cg(); self.put_ask(); self.assertEqual(self.run_night(), 0, self.said)
         self.assertEqual((self.data / "cg/weights.safetensors").read_text(), "w7"); self.assertEqual(int((self.data / "cg/catalog.npz").stat().st_mtime), 1_700_600_000)
+        self.assertEqual(json.loads((self.data / "cg/pointer.json").read_text())["run"], "t-20261129-0000000c", "the step names the model its vectors are from")
+        self.assertEqual(self.ran()[-1][1], ["vectors", "--fans", "5,900,77"])
         mine = [k for k in self.work.puts if not k.endswith("progress.json")]
         self.assertEqual(mine[-4:], [f"runs/{RUN}/{k}" for k in ("vectors/vectors.db", "vectors.json", "log.txt", "report.json")])
         v = self.work.json(f"runs/{RUN}/vectors.json"); self.assertEqual(([f["name"] for f in v["files"]], v["kind"], v["not_scored"]), (["vectors.db"], "vectors", []))

@@ -4,7 +4,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent; ROOT = HERE.parent.parent
 # The image of the night (AC-11): ml/jobs/Dockerfile's pins, to the version. Change it there and here together.
-PINS = {"numpy": "2.5.4", "pandas": "3.0.6", "pyarrow": "26.0.0", "scipy": "1.18.1", "scikit-learn": "1.9.1", "lightgbm": "4.7.0", "igraph": "1.0.0", "leidenalg": "0.12.0"}
+PINS = {"numpy": "2.5.4", "pandas": "3.0.6", "pyarrow": "26.0.0", "scipy": "1.18.1", "scikit-learn": "1.9.1", "lightgbm": "4.7.0", "igraph": "1.0.0", "leidenalg": "0.12.0",
+        # Spec 025: the candidate model. The night's image runs it on the CPU (the vectors); the weekly training's image on a GPU. The same versions in both.
+        "torch": "2.15.0", "lightning": "2.6.6", "safetensors": "0.8.0"}
 
 
 class Fn:
@@ -22,17 +24,17 @@ def load(local=True, **env):
         def local_entrypoint(self, **_): return lambda f: f
     class Image:
         @staticmethod
-        def from_dockerfile(path, **o): m.said["image"] = (str(path), o); i = Image(); return i
+        def from_dockerfile(path, **o): m.said.setdefault("images", []).append((str(path), o)); m.said.setdefault("image", (str(path), o)); i = Image(); i.path = str(path); return i
         def workdir(self, p): m.said["workdir"] = p; return self
     m.App, m.Image, m.Cron = App, Image, lambda s: f"cron {s}"
     m.Volume = types.SimpleNamespace(from_name=lambda n, **o: types.SimpleNamespace(name=n, o=o, reload=lambda: m.said.setdefault("reload", 1), commit=lambda: None))
     m.Secret = types.SimpleNamespace(from_name=lambda n, **o: (n, tuple(o["required_keys"])))
     m.is_local = lambda: local
-    old = {k: os.environ.pop(k, None) for k in ("JOBS_NIGHT", "JOBS_TRAIN")}; os.environ.update(env); sys.modules["modal"] = m; sys.modules.pop("app", None); sys.path.insert(0, str(HERE))
+    old = {k: os.environ.pop(k, None) for k in ("JOBS_NIGHT", "JOBS_TRAIN", "JOBS_CG")}; os.environ.update(env); sys.modules["modal"] = m; sys.modules.pop("app", None); sys.path.insert(0, str(HERE))
     try: return importlib.import_module("app"), m
     finally:
         sys.path.remove(str(HERE))
-        for k in ("JOBS_NIGHT", "JOBS_TRAIN"): os.environ.pop(k, None)
+        for k in ("JOBS_NIGHT", "JOBS_TRAIN", "JOBS_CG"): os.environ.pop(k, None)
         os.environ.update({k: v for k, v in old.items() if v is not None})
 
 
@@ -44,6 +46,20 @@ class Pins(unittest.TestCase):
         self.assertEqual([l for l in (ROOT / ".dockerignore").read_text().splitlines() if l and l[0] != "#"][0], "*", "everything is left out that is not named: a .env beside it too"); self.assertFalse((ROOT / "ml/jobs/.dockerignore").exists() or (ROOT / "ml/jobs/Dockerfile.dockerignore").exists(), "Modal would read these first")
         self.assertNotIn("pip", (ROOT / "server/Dockerfile").read_text(), "the server's image has no Python since slice D")
         self.assertIn("!ml/jobs/", (ROOT / ".dockerignore").read_text())
+
+    def test_the_candidate_models_packages_are_pinned_alike_in_both_images_and_the_weekly_training_has_a_gpu(self):
+        a, m = load(); night_d, gpu_d = (ROOT / "ml/jobs/Dockerfile").read_text(), (ROOT / "ml/jobs/Dockerfile.gpu").read_text()
+        self.assertEqual([Path(p) for p, _ in m.said["images"]], [ROOT / "ml/jobs/Dockerfile", ROOT / "ml/jobs/Dockerfile.gpu"])
+        self.assertEqual(dict(re.findall(r"([a-z-]+)==([\d.]+)", gpu_d)), PINS, "the GPU image pins every package, to the night's versions")
+        self.assertIn("download.pytorch.org/whl/cpu", night_d, "the night has no GPU: the CPU build"); self.assertNotIn("download.pytorch.org/whl/cpu", gpu_d)
+        for d in (night_d, gpu_d): self.assertIn("COPY ml/cg/ ml/cg/", d); self.assertIn("import torch, lightning, safetensors", d, "a missing package fails the build, not a training")
+        self.assertNotIn("tensorboard", night_d + gpu_d); self.assertIn("!ml/cg/", (ROOT / ".dockerignore").read_text())
+        c = a.cg.o
+        self.assertEqual((c["gpu"], c["schedule"], c["timeout"], c["max_containers"], list(c["volumes"]), Path(c["image"].path).name), ("T4", "cron 0 13 * * 0", 6 * 3600, 1, ["/keep"], "Dockerfile.gpu"))
+        self.assertEqual(c["secrets"], [("bandpass-work", ("BANDPASS_R2_ENDPOINT", "BANDPASS_WORK_ID", "BANDPASS_WORK_PASS"))], "it reads the release off the volume: no key of the archive")
+        self.assertEqual((Path(a.night.o["image"].path).name, Path(a.train.o["image"].path).name), ("Dockerfile", "Dockerfile"))
+        a2, _ = load(JOBS_CG="0"); self.assertEqual((a2.cg.o["schedule"], a2.night.o["schedule"]), (None, "cron 0 9 * * *"))
+        a.main("cg"); self.assertEqual(a.cg.calls, [1])
 
     def test_each_job_has_its_size_its_clock_and_only_its_keys(self):
         a, _ = load(); n, t = a.night.o, a.train.o

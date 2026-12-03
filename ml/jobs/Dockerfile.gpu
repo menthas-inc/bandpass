@@ -1,0 +1,18 @@
+# The weekly training's image (spec 025; Modal builds it from ml/jobs/app.py, from the repo root): the candidate model on a GPU.
+# The night's packages to the version (ml/jobs/Dockerfile; ml/jobs/test_pins.py holds the two together), with torch's own
+# default build, which carries CUDA. Node is here for the bucket client the jobs share (server/bucket.mjs). Nothing that
+# draws or serves: no notebook and no board for curves (the loss by step is a CSV).
+FROM python:3.12-slim
+RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 libstdc++6 && rm -rf /var/lib/apt/lists/*
+COPY --from=node:22-slim /usr/local/bin/node /usr/local/bin/node
+RUN pip install --no-cache-dir numpy==2.5.4 pandas==3.0.6 pyarrow==26.0.0 scipy==1.18.1 scikit-learn==1.9.1 lightgbm==4.7.0 igraph==1.0.0 leidenalg==0.12.0
+RUN pip install --no-cache-dir torch==2.15.0 lightning==2.6.6 safetensors==0.8.0
+# The build fails here, not seventy minutes into a training, when a package is missing.
+RUN python -c "import torch, lightning, safetensors, pandas, pyarrow, scipy.sparse"
+WORKDIR /app
+COPY server/ server/
+COPY ml/lib/ ml/lib/
+COPY ml/local/ ml/local/
+COPY ml/jobs/ ml/jobs/
+COPY ml/cg/ ml/cg/
+RUN python -c "import sys; sys.path[:0] = ['ml/jobs', 'ml/cg', 'ml/local']; import cg, run, data, model, night"

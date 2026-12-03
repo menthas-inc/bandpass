@@ -45,7 +45,7 @@ after like
 # Spec 025: the candidate model's vectors, which /taste reads. Last of all and soft: when it fails the lists, the scenes and
 # the index above are made and published already, and the report says it failed without calling the night failed
 # (night_report.py SOFT). Published only when the step made its file: a night with no candidate model makes none.
-if step vectors python ml/jobs/cg.py vectors; then
+if step vectors python ml/jobs/cg.py vectors --fans "$FANS"; then
   if [ -f "$DATA/vectors/vectors.db" ]; then after vectors || echo "the vectors were not published"; fi
 else
   echo "the vectors step failed: the night stands"

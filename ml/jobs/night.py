@@ -191,6 +191,7 @@ class Night:
                 raise Refused("the candidate model is not one")
             os.makedirs(to, exist_ok=True)
             for f in cg["files"]: self._bring_file(f"models/{cg['run']}/{f['name']}", {**f, "at": cg.get("trained_at")}, f"cg/{f['name']}")
+            with open(os.path.join(to, "pointer.json"), "w") as f: json.dump({"run": cg["run"], "trained_at": cg.get("trained_at")}, f)     # the vectors name the model they are from
         except (Refused, BucketError, KeyError, TypeError, OSError) as e:
             shutil.rmtree(to, ignore_errors=True); self.out(f"{self.ask['run']} cg {type(e).__name__}")
     # ---- the steps ----

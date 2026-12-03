@@ -1,0 +1,218 @@
+"""The candidate model in the jobs (spec 025): the weekly training and the night's vectors.
+
+    python ml/jobs/cg.py weekly                      prep, train, check, put: the week's model (Modal: ml/jobs/app.py `cg`, on a GPU)
+    python ml/jobs/cg.py vectors --fans 5,900        the night's last step: a vector for every album and listed fan (nightly-server.sh)
+
+The model, its training and its lists are ml/cg's, the code the research measured (ml/research/v2-models). Nothing carried
+between runs is code: weights are safetensors, the catalogue and the fans are arrays, each named with its size and checksum.
+"""
+from __future__ import annotations
+import hashlib, json, os, re, shutil, sqlite3, sys, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [HERE, os.path.join(HERE, "..", "cg"), os.path.join(HERE, "..", "local")]
+
+COLUMNS = ["fan_id", "item_type", "item_id", "album", "band_id", "label_id", "genre_id", "purchased", "is_person"]
+# The round's final (ml/research/v2-models/04-candidate-model.md; the card of r1cg/final): two layers over a fan's newest 256
+# purchases, 16,384 uniform negatives a step, the popularity correction at a quarter, 40 epochs, its last step kept.
+FINAL = dict(dim=64, depth=2, heads=4, k=1, parts=("id", "band", "label", "genre"), temperature=0.07, pool="id", max_len=256,
+             batch=1024, uniform=16384, correction=0.25, lr=0.01, warmup=300, epochs=40, clip=1.0)
+KEPT = ("weights.safetensors", "catalog.npz", "health.json")       # what a week's model is, in the bucket; fans.npz is the training step's alone
+RANK_BAND, OVERLAP_FLOOR, ENFORCED = 0.2, 0.3, False                 # the check's bands: estimates until four weeks' own numbers set them (spec 025 AC-4), and then enforced
+
+
+def sha(path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        while b := f.read(1 << 20): h.update(b)
+    return h.hexdigest()
+
+
+def read(release: str):
+    import pandas as pd
+    import data as D
+    return D.purchases(pd.read_parquet(os.path.join(release, "tables", "collection.parquet"), columns=COLUMNS))
+
+
+def prep(release: str, out: str) -> dict:
+    """The catalogue as of the release's last purchase, and the fans the round trains on (its training bucket: the validation
+    and locked fans stay unseen by every model, so a gate or a later test on them means what it did in the research)."""
+    import numpy as np
+    import data as D
+    from recs import bucket
+    C = read(release); T = int(C.t.max()) + 1
+    cat = D.Catalog(C, T)
+    ids = np.sort(C.fan_id.unique()); fans = D.Fans(C, cat, fans=ids[[bucket(int(f)) == "train" for f in ids]])
+    os.makedirs(out, exist_ok=True); cat.save(os.path.join(out, "catalog.npz")); fans.save(os.path.join(out, "fans.npz"))
+    return {"T": T, "albums": len(cat.albums), "with_id": cat.sizes["id"], "fans": len(fans), "purchases": int(len(C))}
+
+
+def train(out: str, cfg: dict | None = None, accelerator: str = "auto") -> dict:
+    import data as D, run as R
+    return R.fit(cfg or FINAL, D.Catalog.load(os.path.join(out, "catalog.npz")), D.Fans.load(os.path.join(out, "fans.npz")), None, out, accelerator=accelerator)
+
+
+def model_of(folder: str, cat, cfg: dict | None = None):
+    """The model in `folder` over `cat`, every album it has a row for listable. Its weights are read as safetensors and as nothing
+    else: a file of another kind raises there and is never unpickled."""
+    import run as R
+    from safetensors.torch import load_model
+    m = R.CG({**R.DEFAULTS, **(cfg or FINAL), "pool": "all"}, cat, {"overfit": True})
+    load_model(m, os.path.join(folder, "weights.safetensors"))
+    return m.eval()
+
+
+def tops(folder: str, cat, C, fans: list, cfg: dict | None, T: int, k: int = 100) -> dict:
+    """Each fan's first `k` from the model in `folder`, as of T."""
+    import data as D, run as R
+    Cs, later = D.stale(C, cat, T)
+    F = D.Fans(Cs, later, fans=fans)
+    if not len(F): return {}
+    L = R.lists({**(cfg or FINAL)}, later, F, os.path.join(folder, "weights.safetensors"), k=k)
+    return {int(f): set(x[x.cg_top > 0].album.tolist()) for f, x in L.groupby("fan")}
+
+
+def check(out: str, prev: str | None = None, release: str | None = None, fans: list | None = None, cfg: dict | None = None) -> dict:
+    """Spec 025 AC-4: is this week's model fit to serve? No weight that is not a number (refused always); how many dimensions
+    its albums use, against the model in use; how much of each listed fan's first hundred it shares with that model's."""
+    import numpy as np, torch
+    import data as D, model as M
+    from safetensors.torch import load_file
+    w = load_file(os.path.join(out, "weights.safetensors"))
+    finite = all(bool(torch.isfinite(v).all()) for v in w.values())
+    def rank(folder):
+        cat = D.Catalog.load(os.path.join(folder, "catalog.npz")); m = model_of(folder, cat, cfg)
+        pick = torch.randperm(len(cat.ids), generator=torch.Generator().manual_seed(0))[:20_000]
+        with torch.no_grad(): return float(M.effective_rank(m.m.items(torch.as_tensor(cat.ids)[pick]).float()))
+    h = {"finite": finite, "enforced": ENFORCED}
+    if finite:
+        h["effective_rank"] = round(rank(out), 4)
+        if prev:
+            h["prev_effective_rank"] = round(rank(prev), 4)
+            if release and fans:
+                C = read(release); T = int(C.t.max()) + 1
+                a = tops(out, D.Catalog.load(os.path.join(out, "catalog.npz")), C, fans, cfg, T); b = tops(prev, D.Catalog.load(os.path.join(prev, "catalog.npz")), C, fans, cfg, T)
+                both = [f for f in a if f in b and a[f]]
+                if both: h["overlap100"] = round(float(np.mean([len(a[f] & b[f]) / len(a[f]) for f in both])), 4); h["fans"] = len(both)
+    drift = "prev_effective_rank" in h and abs(h["effective_rank"] - h["prev_effective_rank"]) > RANK_BAND * h["prev_effective_rank"]
+    apart = "overlap100" in h and h["overlap100"] < OVERLAP_FLOOR
+    h["flags"] = [n for n, on in (("effective_rank", drift), ("overlap100", apart)) if on]
+    h["ok"] = finite and not (ENFORCED and h["flags"])
+    with open(os.path.join(out, "health.json.part"), "w") as f: json.dump(h, f)
+    os.replace(os.path.join(out, "health.json.part"), os.path.join(out, "health.json"))
+    return h
+
+
+def vectors(data: str, fans: list, cfg: dict | None = None) -> dict | None:
+    """The night's (spec 025 AC-5): <data>/vectors/vectors.db from the model in <data>/cg and tonight's release. A vector for
+    every album and stand-alone track the catalogue knows; for one first sold since, from its band, label and genre where
+    the model knows them, and no row where it knows none; for every listed fan, from their purchases up to tonight."""
+    import glob
+    import numpy as np, torch
+    import data as D, run as R
+    from torch.utils.data import DataLoader
+    cgd, out = os.path.join(data, "cg"), os.path.join(data, "vectors", "vectors.db")
+    for old in (out, out + ".part"):
+        if os.path.exists(old): os.remove(old)                 # tonight's or none: never yesterday's under tonight's name
+    if not os.path.exists(os.path.join(cgd, "weights.safetensors")):
+        print("no candidate model in use: no vectors"); return None
+    with open(os.path.join(cgd, "pointer.json")) as f: run = str(json.load(f)["run"])
+    rels = [d for d in glob.glob(os.path.join(data, "dataset", "v*")) if os.path.basename(d)[1:].isdigit()]
+    C = read(max(rels, key=lambda d: int(os.path.basename(d)[1:]))); T = int(C.t.max()) + 1
+    cat = D.Catalog.load(os.path.join(cgd, "catalog.npz"))
+    new = C[~C.album.isin(cat.row.index)].drop_duplicates("album")
+    ext = cat.appended(new.album.to_numpy(), band=new.band_id.to_numpy(), label=new.label_id.to_numpy(), genre=new.genre_id.to_numpy())
+    Cs, later = D.stale(C, ext, T)
+    full = {**R.DEFAULTS, **(cfg or FINAL)}
+    m = model_of(cgd, later, cfg); dim = full["dim"]
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    db = sqlite3.connect(out + ".part")
+    db.executescript("create table album(id integer primary key, v blob); create table fan(id integer primary key, v blob); create table near(id integer primary key, v blob); create table meta(k text primary key, v);")
+    blob = lambda v: np.ascontiguousarray(v, dtype="<f4").tobytes()
+    albums = n_fans = 0
+    with torch.no_grad():
+        rows = torch.arange(1, len(later.albums) + 1)
+        for at in range(0, len(rows), 200_000):
+            r = rows[at:at + 200_000]; v = m.m.items(r); n = v.norm(dim=1); ok = (n > 0).numpy()     # nothing known of it: no vector, and no row
+            v = (v / n.clamp(min=1e-12)[:, None]).numpy()
+            db.executemany("insert into album values (?, ?)", [(int(later.albums[int(i) - 1]), blob(x)) for i, x, k in zip(r.tolist(), v, ok) if k]); albums += int(ok.sum())
+        F = D.Fans(Cs, later, fans=[int(f) for f in fans])
+        at = 0
+        for b in (DataLoader(R.Serving(F, T, full["max_len"]), batch_size=128, shuffle=False, collate_fn=D.collate) if len(F) else ()):
+            u = torch.nn.functional.normalize(m.m.fans(b["ctx"], b["age"])[:, 0], dim=-1).numpy()
+            db.executemany("insert into fan values (?, ?)", [(int(F.fans[at + j]), blob(x)) for j, x in enumerate(u)]); at += len(u); n_fans += len(u)
+    near = os.path.join(cgd, "near.bin")                       # slice 2: each album's nearest, one row an album; none before the first week that makes them
+    if os.path.exists(near):
+        a = np.fromfile(near, dtype="<i8").reshape(-1, 101)
+        db.executemany("insert into near values (?, ?)", [(int(r[0]), r[1:].tobytes()) for r in a])
+    db.executemany("insert into meta values (?, ?)", [("built_at", int(time.time())), ("cg_run", run), ("dim", dim)])
+    db.commit(); db.close(); os.replace(out + ".part", out)
+    return {"albums": albums, "fans": n_fans, "new_albums": int(len(new)), "cg_run": run}
+
+
+def weekly(work, keep: str, now=lambda: int(time.time() * 1000), out=print, commit=lambda: None, train=train, cfg: dict | None = None) -> int:
+    """The week's model: the newest whole release on the volume -> prep, train, check -> the bucket, its pointer (models/cg.json)
+    last and only when the check passes. Every step's files stay on the volume under the run, and a step whose files are
+    there is not run again: a container that is replaced starts this function over (R5b, 2026-12-03)."""
+    kept = os.path.join(keep, "dataset")
+    whole = [int(m[1]) for m in (re.match(r"^v(\d+)$", n) for n in (os.listdir(kept) if os.path.isdir(kept) else [])) if m and os.path.exists(os.path.join(kept, m[0], "manifest.json"))]
+    if not whole: out("cg: no release on the volume"); return 1
+    v = f"v{max(whole)}"; day = time.strftime("%Y%m%d", time.gmtime(now() / 1000))
+    run = f"t-{day}-{hashlib.sha256(f'cg {day} {v}'.encode()).hexdigest()[:8]}"          # the same run for the same day and release, however often it starts
+    d = os.path.join(keep, "cg", run); os.makedirs(d, exist_ok=True)
+    def step(name, made, fn):
+        if all(os.path.exists(os.path.join(d, n)) for n in made): out(f"{run} {name} kept"); return
+        t0 = time.time(); fn(); commit(); out(f"{run} {name} {round(time.time() - t0)}s")
+    step("prep", ("catalog.npz", "fans.npz"), lambda: prep(os.path.join(kept, v), d))
+    step("train", ("weights.safetensors",), lambda: train(d))
+    prev, fans = None, []
+    try:
+        pointer = work_json(work, "models/cg.json", d)
+        if pointer and pointer.get("run") != run and re.match(r"^t-\d{8}-[0-9a-f]{8}$", str(pointer.get("run"))):
+            prev = os.path.join(d, "prev"); os.makedirs(prev, exist_ok=True)
+            for f in pointer.get("files", []):
+                if f.get("name") in ("weights.safetensors", "catalog.npz"):
+                    to = os.path.join(prev, f["name"])
+                    if not work.get(f"models/{pointer['run']}/{f['name']}", to) or sha(to) != f.get("sha256"): raise ValueError("the model in use is not the one named")
+            if not all(os.path.exists(os.path.join(prev, n)) for n in ("weights.safetensors", "catalog.npz")): prev = None
+        ask = work_json(work, "asks/night.json", d)
+        fans = [int(f) for f in (ask or {}).get("fans", []) if isinstance(f, int)]
+    except Exception as e:                                     # the comparison is a help, not a need: without it the check is the model's own
+        out(f"{run} prev {type(e).__name__}"); prev = None
+    h = check(d, prev=prev, release=os.path.join(kept, v), fans=fans, cfg=cfg)
+    shutil.rmtree(os.path.join(d, "prev"), ignore_errors=True); commit()
+    out(f"{run} check ok={h['ok']} finite={h['finite']} rank={h.get('effective_rank')} overlap={h.get('overlap100')} flags={','.join(h['flags']) or 'none'}")
+    files = []
+    for n in KEPT:
+        p = os.path.join(d, n); work.put(p, f"models/{run}/{n}"); files.append({"name": n, "size": os.path.getsize(p), "sha256": sha(p)})
+    if not h["ok"]: return 1
+    tmp = os.path.join(d, "cg.json")
+    with open(tmp, "w") as f: json.dump({"run": run, "trained_at": now(), "release": v, "files": files}, f)
+    work.put(tmp, "models/cg.json")
+    for old in os.listdir(os.path.join(keep, "cg")):           # the volume keeps this run's working files only
+        if old != run: shutil.rmtree(os.path.join(keep, "cg", old), ignore_errors=True)
+    commit()
+    return 0
+
+
+def work_json(work, key: str, tmp: str):
+    p = os.path.join(tmp, ".get.json")
+    try:
+        if not work.get(key, p): return None
+        with open(p) as f: return json.load(f)
+    except ValueError: return None
+    finally:
+        if os.path.exists(p): os.remove(p)
+
+
+if __name__ == "__main__":
+    a = sys.argv[1:]
+    if a[:1] == ["vectors"] and len(a) == 3 and a[1] == "--fans":
+        made = vectors(os.environ.get("DATA_DIR", "/data"), [int(f) for f in a[2].split(",") if f])
+        print("vectors", json.dumps(made)); sys.exit(0)
+    elif a == ["weekly"]:
+        import night as nt
+        e = os.environ; root = os.path.abspath(os.path.join(HERE, "../.."))
+        work = nt.Bucket("bandpass-work", root, e["BANDPASS_R2_ENDPOINT"], e["BANDPASS_WORK_ID"], e["BANDPASS_WORK_PASS"])
+        sys.exit(weekly(work, e.get("KEEP_DIR", "/keep")))
+    print(__doc__); sys.exit(2)
