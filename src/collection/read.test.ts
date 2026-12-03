@@ -26,6 +26,22 @@ function deps(fetchPage: ReadDeps["fetchPage"], over: Partial<ReadDeps> = {}): R
   return { pageFanId: 1000001, fetchPage, underLease: (fn) => fn(), isVisible: () => true, background: () => true, now: () => NOW, sleep: async () => undefined, onProgress: (p) => { progress.push(p); }, progress, ...over };
 }
 
+describe("026 (host-page review 2): a read that pages by fewer than it asked for", () => {
+  beforeEach(() => { fakeBrowser.reset(); });
+  it("a wishlist that answers twenty a call is read whole: the bound on calls comes from what the first page returned, not from the size asked", async () => {
+    const w = collection(143, 20);
+    const out = await readCollection(deps(w.fetchPage), { kind: "full", auto: false }, 143);
+    expect(out.state).toBe("done"); expect(out.complete).toBe(true);
+    expect(out.items.length).toBe(143); expect(w.calls.length).toBe(8);
+  });
+  it("one whose pages stop short of the count is a part, and says so: not complete, its cursor kept for the rest", async () => {
+    const w = collection(143, 20);
+    const out = await readCollection(deps(w.fetchPage), { kind: "full", auto: false }, 60);   // a count that undersells: the bound trips
+    expect(out.complete).toBe(false); expect(out.state).toBe("changed");
+    expect(out.items.length).toBeLessThan(143);
+  });
+});
+
 describe("planRead (013 AC-4, AC-5)", () => {
   it("auto under 500 with a count and room in the hour; a press otherwise", () => {
     expect(planRead(null, 499, { autoFansInHour: 0, pressed: false })).toEqual({ kind: "full", auto: true });

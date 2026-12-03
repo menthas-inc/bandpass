@@ -45,7 +45,8 @@ export interface CollectionDeps {
       taste and held for the visit (no copy, no stored selection), and the row drawn only where Your taste is offered. Absent, the collection tab. */
   surface?: "wishlist";
 }
-export interface CollectionHandle { stop(): void }
+/** `mounted: false`: nothing was mounted (no fan page, or no such grid yet); a caller waiting for the grid tries again. */
+export interface CollectionHandle { stop(): void; mounted?: false }
 
 function debug(message: string): void { if (import.meta.env.DEV) console.debug(`[bandpass] collection: ${message}`); }
 const holderId = () => `c${Math.random().toString(36).slice(2, 10)}`;
@@ -60,7 +61,7 @@ const queueBuyers = (): Omit<BuyersDeps, "onProgress" | "onEnd"> => ({
 });
 
 export function startCollection(d: CollectionDeps): CollectionHandle {
-  const noop: CollectionHandle = { stop: () => undefined };
+  const noop: CollectionHandle = { stop: () => undefined, mounted: false };
   const container = findFanContainer(d.doc);
   const wish = d.surface === "wishlist";
   const parts = container ? (wish ? wishlistWrapper(container) : collectionWrapper(container)) : null;
@@ -131,9 +132,12 @@ export function startCollection(d: CollectionDeps): CollectionHandle {
 
   /** The wishlist's row and grid sit beside the tab's own grid, so nothing of Bandcamp's hides them: they are drawn only on the wishlist tab, out of its search,
       and only where Your taste is offered (a row with one order is no row). At the width of Bandcamp's own block, centred as it is. */
+  /** Bandcamp's block's width, measured while it lays out: once our grid stands in it is hidden and measures nothing (host-page review 5). */
+  let blockWidth = 0;
   const place = () => {
     if (!wish) return;
-    let width = 0; try { width = parts.items.getBoundingClientRect().width; } catch { width = 0; }
+    try { const w = parts.items.getBoundingClientRect().width; if (w > 0) blockWidth = w; } catch { /* the last width stands */ }
+    const width = blockWidth;
     row.place({ shown: tasteOn() && collectionActive(), width });
     const box = standIn.box(); if (box && width > 0) Object.assign(box.style, { width: `${width}px`, maxWidth: "100%", marginLeft: "auto", marginRight: "auto" });
   };
@@ -206,6 +210,7 @@ export function startCollection(d: CollectionDeps): CollectionHandle {
       // The wishlist's grid stands only while its tab is the one shown (Bandcamp's own hiding does not reach it), and gives the block back when it is not.
       const wantStandIn = !isDefaultCollSelection(effective()) && items.length > 0 && (!wish || collectionActive());
       if (wantStandIn) {
+        place();   // the block's width, before it is hidden
         const shown = ranked.ordered.slice(0, shownCount);
         const rest = ranked.ordered.length - shown.length;
         const f = focus === "head" && !standInUp ? "head" as const : focus === "end" ? "end" as const : undefined;
@@ -236,7 +241,7 @@ export function startCollection(d: CollectionDeps): CollectionHandle {
     const nowDefault = isDefaultCollSelection(effective());
     announce = asks ? TASTE.asking : `${ORDER_NAMES[applied.order][applied.reversed ? "reversed" : "forward"]}${items.length ? `, ${n(next.shown)} shown` : ""}`;
     // In the press phase the announcement says what the order is waiting for (UX review).
-    if (!items.length && !isDefaultCollSelection(s) && phase === "press") announce = `${announce}. ${count !== undefined ? `Read all ${n(count)} to sort` : "Read the whole collection to sort"}`;
+    if (!items.length && !isDefaultCollSelection(s) && phase === "press") announce = `${announce}. ${count !== undefined ? `Read all ${n(count)} to sort` : `Read the whole ${wish ? "wishlist" : "collection"} to sort`}`;
     if (!wish) void setCollSelection(viewer, s);
     apply(byPerson && wasDefault !== nowDefault ? (nowDefault ? "host" : "head") : undefined);
     if (!items.length && !isDefaultCollSelection(s) && phase !== "reading") void decide(false);
@@ -318,7 +323,7 @@ export function startCollection(d: CollectionDeps): CollectionHandle {
         : items.length ? "partial"
           : out.state === "stopped" ? "press"
             : "error";
-    if (!silent) announce = phase === "idle" ? `Collection read, ${n(items.length)} items` : phase === "partial" ? `Read stopped at ${n(items.length)}` : announce;
+    if (!silent) announce = phase === "idle" ? `${wish ? "Wishlist" : "Collection"} read, ${n(items.length)} items` : phase === "partial" ? `Read stopped at ${n(items.length)}` : announce;
     debug(`read ${out.state}, ${items.length} items, complete ${complete}`);
     await loadLists();
     apply();
@@ -331,7 +336,7 @@ export function startCollection(d: CollectionDeps): CollectionHandle {
     if (stopped || busy || reading) return;
     busy = true;
     try {
-      if (!wish && isPrivateGrid(container)) { phase = "private"; items = []; apply(); return; }
+      if (wish ? d.data.wishlistHidden === true : isPrivateGrid(container)) { phase = "private"; items = []; apply(); return; }
       if (pressed && cursor && items.length) { await run({ kind: "continue", copy: { v: 1, readAt: now(), openedAt: now(), complete: false, count: count ?? items.length, items }, cursor, auto: false }); return; }
       const c = wish ? null : copy !== undefined ? copy : await readCopy(pageFan, now());
       const plan = planRead(c, count, { autoFansInHour: await autoFansInHour(now()), pressed });
@@ -404,7 +409,8 @@ export function startWishlist(d: CollectionDeps): CollectionHandle {
   const container = findFanContainer(d.doc);
   if (!container) return { stop: () => undefined };
   let inner: CollectionHandle | null = null; let stopped = false;
-  const tryStart = () => { if (!stopped && !inner && wishlistWrapper(container)) inner = startCollection({ ...d, surface: "wishlist" }); };
+  // A handle that did not mount is not kept, so the next change of the grids tries again (host-page review 7).
+  const tryStart = () => { if (stopped || inner || !wishlistWrapper(container)) return; const h = startCollection({ ...d, surface: "wishlist" }); if (h.mounted !== false) inner = h; };
   tryStart();
   const unobserve = observeGrids(container, tryStart);
   return { stop() { stopped = true; unobserve(); inner?.stop(); inner = null; } };

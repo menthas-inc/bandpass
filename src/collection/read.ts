@@ -66,7 +66,7 @@ export async function readCollection(d: ReadDeps, plan: Exclude<ReadPlan, { kind
   let pages = 0, more = true, state: ReadState = "done";
   let refreshGap = false;
   // Never more pages than the count allows, with two to spare for purchases made while reading (host-page review: a cursor that stops moving must not loop).
-  const maxPages = plan.kind === "refresh" ? REFRESH_PAGES : Math.ceil(Math.max(count ?? 0, prior.length) / SCHEDULER.fanCollPageSize) + 2;
+  let maxPages = plan.kind === "refresh" ? REFRESH_PAGES : Math.ceil(Math.max(count ?? 0, prior.length) / SCHEDULER.fanCollPageSize) + 2;
 
   const assemble = (): CollectionPageItem[] => {
     if (plan.kind === "refresh") return refreshGap ? dedupe(read) : mergeNewer(prior, read).items as CollectionPageItem[];
@@ -93,6 +93,10 @@ export async function readCollection(d: ReadDeps, plan: Exclude<ReadPlan, { kind
       if (!page.items.length && !page.more && !prior.length) return { state: "empty", items: [], complete: false, cursor: null, viewerOwned };
     }
     pages++;
+    // 026 (host-page review): the bound counts in pages of what the first one actually held, not of the size asked for. `wishlist_items` was
+    // seen at twenty a call (research/wishlist/WISHLIST_REFERENCE.md) and a hundred was observed only on `collection_items`.
+    const held = page.items.length + page.dropped;
+    if (pages === 1 && plan.kind !== "refresh" && page.more && held > 0 && held < SCHEDULER.fanCollPageSize) maxPages = Math.ceil(Math.max(count ?? 0, prior.length) / held) + 2;
     for (const k of page.viewerOwned) viewerOwned.add(k);
     const before = new Set(read.map((i) => i.key));
     read.push(...page.items.filter((i) => !before.has(i.key)));
