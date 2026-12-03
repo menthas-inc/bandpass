@@ -13,6 +13,15 @@ that found it:
   stand-alone track's; `fan`, `near`, `meta` with `built_at`, `cg_run`, `dim`), written beside the file and renamed,
   as the take puts one in service. `vectorsDb(file, { albums, fans, builtAt })` takes [id, blob] pairs; `unit()`
   makes the blobs.
+- **A5:** `ServerLists.taste` answers `{ ok, builtAt, scores }` or a code (`not-connected`, `none`, `away`,
+  `too-many`); an answer that scores a key that was not asked is refused whole, as the task says (AC-10's "dropped"
+  is stricter here).
+- **A6:** the relay always exists: with no server, or not connected, it answers `not-connected` and asks nobody. A
+  key the server had no vector for is remembered too, so it is not asked again that night. Its `request(keys, say)`
+  is the way in for 027 B2. A night that changes a second time inside one request ends it as `away`.
+- **A7:** `tasteOrder(items, keyOf, scores, reversed)` takes the key function, so each surface passes `tasteKey`
+  over its own item shape. `loadTaste` also splits a list past 20,000 keys into requests and takes an
+  `AbortSignal`. The order's words are one table, `TASTE`, in `src/taste/client.ts`.
 - **A4:** the route's tests are in `server/taste.test.mjs` beside the reader's (as `/like`'s are in
   `like.test.mjs`), not in `main.test.mjs`, whose walk of the route list covers `/taste` on its own. No file and no
   vector for the fan are both `404 none`. A day's keys are counted only for an ask that was answered.
@@ -35,18 +44,18 @@ that found it:
 
 **Background**
 
-- [ ] **A5 · `tasteBody` on the device and `ServerLists.taste`.** `src/sync/lists.test.ts`: no token or a refused one
+- [x] **A5 · `tasteBody` on the device and `ServerLists.taste`.** `src/sync/lists.test.ts`: no token or a refused one
   asks nobody; the request has no cookie and only `keys`; an answer with a key not asked, a number out of 0..1000, a
   fraction, 2,001 pairs or a `built_at` past 2100 is no answer; 401, 404, 429 and a timeout map to their codes.
   `src/recommend/egress.test.ts`' file list gains the two new files. *(AC-10, BP-3)*
-- [ ] **A6 · `TasteRelay`.** `src/worker/taste.test.ts`: a port from another extension or another site is closed;
+- [x] **A6 · `TasteRelay`.** `src/worker/taste.test.ts`: a port from another extension or another site is closed;
   5,000 keys are asked in three runs and answered a run, the last with `done`; keys held are answered at once and
   not asked again; a changed `built_at` empties the map and starts the request again once; a 401 calls the sync's
   `refused`; nothing is written to storage (the test's storage and IndexedDB stay empty). *(AC-11)*
 
 **Host page**
 
-- [ ] **A7 · `tasteKey`, `loadTaste` and `tasteOrder`.** `src/taste/client.test.ts`: an album, a track of a named
+- [x] **A7 · `tasteKey`, `loadTaste` and `tasteOrder`.** `src/taste/client.test.ts`: an album, a track of a named
   album and a stand-alone track give `a<id>`, the album's key and `t<id>`; twenty seconds with no message is
   `away`, and each message restarts the wait; scored first, then unscored in the list's order, both ways. *(AC-2)*
 - [ ] **A8 · The collection tab.** `src/collection/rank.test.ts`: `taste` in place of `scenes`. `controls.test.ts`:

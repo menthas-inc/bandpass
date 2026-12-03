@@ -5,7 +5,8 @@ import { IDBFactory } from "fake-indexeddb";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { SYNC_STATE, SYNC_TOKEN } from "./client";
-import { LocalNote, ServerLists, clearLists, likeSource, listNote, recsSource, scenesSource } from "./lists";
+import { LocalNote, ServerLists, clearLists, likeSource, listNote, recsSource, scenesSource, tasteSource } from "./lists";
+import { tasteBody } from "./client";
 import { Sync } from "./heard";
 
 const SERVER = "https://server.test"; const TOKEN = `bp_${"a".repeat(43)}`;
@@ -123,6 +124,73 @@ describe("006: lists from the server", () => {
       s.set("down"); expect(await source()).toBe("down"); s.set("ok");
       s.files["/scenes"] = { text: '{"built_at":5,"ids":[1],"pct":[0.5]}', etag: '"a"' };
       expect(await source()).toEqual({ built_at: 5, ids: [1], pct: [0.5] });
+    });
+  });
+
+  describe("026 A5: the taste ask", () => {
+    const B = 1_796_000_000;
+    function tasteServer(reply: (init: RequestInit) => Response | Promise<Response>) {
+      const calls: Array<Record<string, unknown>> = [];
+      const fetchFn = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+        const h = new Headers(init?.headers);
+        calls.push({ url: String(url), method: init?.method, auth: h.get("authorization"), type: h.get("content-type"), cookie: h.get("cookie"), body: init?.body, credentials: init?.credentials, redirect: init?.redirect, cache: init?.cache });
+        return reply(init ?? {});
+      });
+      return { calls, lists: (likeMs?: number) => new ServerLists({ server: SERVER, fetch: fetchFn as unknown as typeof fetch, ...(likeMs ? { likeMs } : {}) }) };
+    }
+    const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+    it("tasteBody is the keys and nothing else: 1 to 2,000 item keys, or it throws", () => {
+      expect(tasteBody(["a123", "t456"])).toBe('{"keys":["a123","t456"]}');
+      expect(JSON.parse(tasteBody(Array.from({ length: 2_000 }, (_, i) => `a${i}`))).keys.length).toBe(2_000);
+      for (const bad of [[], Array.from({ length: 2_001 }, (_, i) => `a${i}`), ["b1"], ["a1", "https://x.bandcamp.com/album/y"], ["a1", 7 as never], ["a1", "Untrue"], ["a-1"]]) expect(() => tasteBody(bad as string[]), JSON.stringify(bad).slice(0, 40)).toThrow("keys");
+    });
+    it("posts the keys in the body with the token and no cookie, and returns the scores once they are checked", async () => {
+      await connect(); const s = tasteServer(() => json({ built_at: B, scores: [["a10", 713], ["t7", 0]] }));
+      expect(await s.lists().taste(["a10", "t7", "a11"])).toEqual({ ok: true, builtAt: B, scores: [["a10", 713], ["t7", 0]] });
+      expect(s.calls).toEqual([{ url: `${SERVER}/taste`, method: "POST", auth: `Bearer ${TOKEN}`, type: "application/json", cookie: null, body: '{"keys":["a10","t7","a11"]}', credentials: "omit", redirect: "error", cache: "no-store" }]);
+      expect(Object.keys(JSON.parse(String(s.calls[0]!.body)))).toEqual(["keys"]);   // no fan id, no title, no page (BP-3, BP-6)
+      expect(await tasteServer(() => json({ built_at: B, scores: [] })).lists().taste(["a10"])).toEqual({ ok: true, builtAt: B, scores: [] });
+    });
+    it("no token, or one that stands refused, asks nobody", async () => {
+      const s = tasteServer(() => json({ built_at: B, scores: [] }));
+      expect(await s.lists().taste(["a10"])).toEqual({ ok: false, why: "not-connected" });
+      await fakeBrowser.storage.local.set({ [SYNC_TOKEN]: TOKEN, [SYNC_STATE]: { fanId: 9, heardSeq: 0, pushedAt: 0, syncedAt: 1, error: "refused" } });
+      expect(await s.lists().taste(["a10"])).toEqual({ ok: false, why: "not-connected" });
+      expect(s.calls).toEqual([]);
+      // Keys of another shape never reach the wire either.
+      await connect();
+      expect(await s.lists().taste(["Untrue by Burial"])).toEqual({ ok: false, why: "away" }); expect(s.calls).toEqual([]);
+    });
+    it("an answer with a key not asked, a number out of 0 to 1000, a fraction, 2,001 pairs or a built_at past 2100 is no answer", async () => {
+      await connect();
+      const ok = { built_at: B, scores: [["a10", 500]] };
+      const bad: unknown[] = [
+        { ...ok, scores: [["a10", 500], ["a99", 500]] }, { ...ok, scores: [["a10", 1001]] }, { ...ok, scores: [["a10", -1]] }, { ...ok, scores: [["a10", 500.5]] }, { ...ok, scores: [["a10", "500"]] }, { ...ok, scores: [["a10"]] }, { ...ok, scores: [["a10", 500, "x"]] },
+        { ...ok, scores: [["Untrue", 500]] }, { ...ok, scores: "none" }, { ...ok, scores: Array.from({ length: 2_001 }, () => ["a10", 1]) }, { ...ok, built_at: 4_102_444_801 }, { ...ok, built_at: 1.5 }, { ...ok, built_at: "today" }, { scores: [["a10", 500]] }, [], "taste", null,
+      ];
+      for (const b of bad) expect(await tasteServer(() => json(b)).lists().taste(["a10", "a11"]), JSON.stringify(b)?.slice(0, 80)).toEqual({ ok: false, why: "away" });
+      expect(await tasteServer(() => new Response("<html>", { status: 200 })).lists().taste(["a10"])).toEqual({ ok: false, why: "away" });
+      // Anything else the answer holds is dropped before it is used.
+      expect(await tasteServer(() => json({ ...ok, title: "Untrue", fan: 9 })).lists().taste(["a10"])).toEqual({ ok: true, builtAt: B, scores: [["a10", 500]] });
+    });
+    it("401, 404, 429 and a timeout map to their codes; anything else is the server away", async () => {
+      await connect();
+      for (const [status, why] of [[401, "not-connected"], [404, "none"], [429, "too-many"], [503, "away"], [500, "away"], [400, "away"]] as const)
+        expect(await tasteServer(() => json({ error: "x" }, status)).lists().taste(["a10"]), String(status)).toEqual({ ok: false, why });
+      expect(await tasteServer(() => { throw new TypeError("Failed to fetch"); }).lists().taste(["a10"])).toEqual({ ok: false, why: "away" });
+      const slow = tasteServer((init) => new Promise((_, reject) => init.signal!.addEventListener("abort", () => reject(new DOMException("timeout", "TimeoutError")))));
+      expect(await slow.lists(20).taste(["a10"])).toEqual({ ok: false, why: "away" });
+    });
+    it("tasteSource is the connected fan's and nobody else's; a build with no server has no fan and asks nobody", async () => {
+      await connect(9); const refused = vi.fn(async () => undefined);
+      const s = tasteServer(() => json({ built_at: B, scores: [["a10", 1]] }));
+      const src = tasteSource(s.lists(), refused);
+      expect(await src.fan()).toBe(9);
+      expect(await src.taste(["a10"])).toEqual({ ok: true, builtAt: B, scores: [["a10", 1]] });
+      const no = tasteSource(tasteServer(() => json({}, 401)).lists(), refused);
+      expect(await no.taste(["a10"])).toEqual({ ok: false, why: "not-connected" }); expect(no.refused).toBe(refused);   // the relay hands a 401 to the sync (src/worker/taste.test.ts)
+      const none = tasteSource(null, refused);
+      expect(await none.fan()).toBeNull(); expect(await none.taste(["a10"])).toEqual({ ok: false, why: "not-connected" });
     });
   });
 

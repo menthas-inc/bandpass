@@ -4,7 +4,7 @@
 // storage write is handed to every listener in every tab. The worker reads a copy only when a page asks for it.
 import * as z from "zod/mini";
 import { browser } from "wxt/browser";
-import { SYNC_STATE, SYNC_TOKEN, SyncStateSchema, likeBody, type SeedId } from "./client";
+import { MARK_KEY, MAX_TASTE_KEYS, SYNC_STATE, SYNC_TOKEN, SyncStateSchema, likeBody, tasteBody, type SeedId } from "./client";
 import { LikeSeedWordsSchema } from "../messages";
 
 /** 020: why the server gave no list, as codes; the page owns the sentences, and the server's own words are never shown. */
@@ -23,6 +23,13 @@ const LikeAnswerSchema = z.object({
 export type LikeAnswer = Omit<z.infer<typeof LikeAnswerSchema>, "items"> & { items: Array<z.infer<typeof LikeItemSchema>> };
 export type Liked = { ok: true; data: LikeAnswer } | { ok: false; why: LikeWhy };
 const LIKE_STATUS: Record<number, LikeWhy> = { 401: "not-connected", 404: "no-data", 409: "busy", 429: "too-many" };
+
+/** 026: why the server gave no scores, as codes; the page owns the sentences. `none`: no vectors taken yet, or none for this fan. */
+export type TasteWhy = "not-connected" | "none" | "away" | "too-many";
+export type Tasted = { ok: true; builtAt: number; scores: Array<[string, number]> } | { ok: false; why: TasteWhy };
+/** The server's scores, checked whole before any is used (026 AC-10): the night they are from, and a whole number 0 to 1000 a key. Numbers only: nothing of this is ever drawn as text. */
+const TasteAnswerSchema = z.object({ built_at: Whole.check(z.maximum(4_102_444_800)), scores: z.array(z.tuple([z.string().check(z.regex(MARK_KEY)), Whole.check(z.maximum(1_000))])).check(z.maxLength(MAX_TASTE_KEYS)) });
+const TASTE_STATUS: Record<number, TasteWhy> = { 401: "not-connected", 404: "none", 429: "too-many" };
 
 export type ListKind = "recs" | "scenes";
 export type Listed = { ok: true; data: unknown; /** The server did not answer: this is the copy kept from before. */ fromCache: boolean } | { ok: false; why: "none" | "unreachable" | /** 023: the token stands refused; nothing was asked. */ "refused" };
@@ -64,6 +71,25 @@ export class ServerLists {
       if (import.meta.env.DEV && (!sound || items.length < p.data.items.length)) console.debug(`[bandpass] like: ${p.success ? `${p.data.items.length - items.length} of ${p.data.items.length} items left out` : `the server's answer was refused, ${p.error.issues.length} issues`}`);
       return sound ? { ok: true, data: { ...p.data, items } } : { ok: false, why: "server-away" };
     } catch { return { ok: false, why: "server-away" }; }
+  }
+  /**
+   * 026: the connected fan's score for each key, asked of the server. A POST with the keys in the body and the sync's token; never
+   * asked with no token or while the token stands refused. An answer of another shape, or one that scores a key that was not asked,
+   * is no answer. Nothing is kept here: the worker's relay holds the scores in memory for their night.
+   */
+  async taste(keys: string[]): Promise<Tasted> {
+    const got = await browser.storage.local.get([SYNC_TOKEN, SYNC_STATE]);
+    const token: unknown = got[SYNC_TOKEN]; const st = SyncStateSchema.safeParse(got[SYNC_STATE]);
+    if (typeof token !== "string" || !st.success || st.data.error === "refused") return { ok: false, why: "not-connected" };
+    try {
+      const r = await (this.d.fetch ?? globalThis.fetch.bind(globalThis))(`${this.d.server}/taste`, { method: "POST", credentials: "omit", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(this.d.likeMs ?? 5_000),
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: tasteBody(keys) });
+      if (r.status !== 200) return { ok: false, why: TASTE_STATUS[r.status] ?? "away" };
+      const p = TasteAnswerSchema.safeParse(await r.json());
+      const asked = new Set(keys);
+      if (!p.success || !p.data.scores.every(([k]) => asked.has(k))) { if (import.meta.env.DEV) console.debug(`[bandpass] taste: the server's answer was refused${p.success ? "" : `, ${p.error.issues.length} issues`}`); return { ok: false, why: "away" }; }
+      return { ok: true, builtAt: p.data.built_at, scores: p.data.scores };
+    } catch { return { ok: false, why: "away" }; }
   }
   private async kept(key: string): Promise<Kept | undefined> {
     try { const db = await open(); try { return await req(db.transaction(STORE).objectStore(STORE).get(key) as IDBRequest<Kept | undefined>); } finally { db.close(); } } catch { return undefined; }
@@ -142,6 +168,21 @@ export function likeSource(lists: ServerLists | null, refused: () => Promise<voi
     if ((await lists.fan()) !== fanId) return { ok: false, why: "not-connected" };
     if (!r.ok && r.why === "not-connected") await refused().catch(() => undefined);
     return r;
+  };
+}
+
+/**
+ * 026: where the taste relay asks: the server, for the fan the sync is connected as. A build with no server has no fan and asks nobody.
+ * `refused` is the sync's, which alone writes a token's standing; the relay calls it when the server says 401.
+ */
+export function tasteSource(lists: ServerLists | null, refused: () => Promise<void>): { fan(): Promise<number | null>; taste(keys: string[]): Promise<Tasted>; refused(): Promise<void> } {
+  return {
+    fan: async () => (lists ? lists.fan() : null),
+    taste: async (keys) => {
+      if (!lists) return { ok: false, why: "not-connected" };
+      return lists.taste(keys);
+    },
+    refused,
   };
 }
 
