@@ -156,6 +156,13 @@ Numbered from 025: 024 is another session's (the crawl off the Mac).
    next store build is probably server enabled"). The model's engine is named Nearby albums. Thumbs are a spec of
    their own, after.
 
+7. **The ranker is weekly too, and each week's model is its own cutoff** (the person, 2026-12-03, on 025's draft:
+   "why not do the ranker weekly like CG? otherwise replace unless worse sounds good"). This replaces decision 1's
+   monthly cutoffs: they were there to avoid five GPU trainings a week, and keeping the weekly serving model as
+   that week's cutoff model needs none. The gate replaces unless the new ranker is clearly worse. It goes live by a
+   switch with a way back ("Switch, with a way back"), not shadow nights. The tuning pass and the week-old check
+   are set aside (research D27).
+
 ## What it costs to run (projected from the round's rates, not measured in the night)
 
 About $1.20 a week for the serving model, $1.20 and a table a month for a new cutoff, minutes of CPU for the
