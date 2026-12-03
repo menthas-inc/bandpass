@@ -82,6 +82,11 @@ export class Like {
     }
     return this.night;
   }
+  /** The night's weights read before anybody asks: at start and whenever a new night's file is found, so the first ask after a deploy
+   *  or a night does not pay for them inside its four seconds (live pass, 2026-12-03: a 503 at 4.4 s). Never throws; no file is nothing to do. */
+  warm() {
+    try { this.open().weights().catch(() => undefined); } catch { /* no index yet, or one that does not open: an ask will say so */ }
+  }
   /**
    * `seeds`: [type, id] pairs; `buyers`: fan ids from the seed's public buyer list, used for this one answer and kept nowhere.
    * `deadline` (a time) refuses with 503 and `closed()` ends a walk nobody waits for; neither ever shortens a list.

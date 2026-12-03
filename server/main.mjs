@@ -369,7 +369,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     crawl.start({ plannerFile: fileURLToPath(new URL("./planner-run.mjs", import.meta.url)), plannerMemoryMb: Number(process.env.BANDPASS_PLANNER_MB) || 3_000 });
     console.log(`crawl: on from answer ${archive.ceiling}`);
   }
-  const app = createApp({ archive, state, uploadKey: process.env.BANDPASS_UPLOAD_KEY, workerKey: process.env.BANDPASS_WORKER_KEY, crawl, ops: Ops.fromEnv(process.env), dataDir: DATA, seal, take, scrub, mode });
+  // The Like index's weights are read at start and again when a night has put a new file there (looked for every ten minutes).
+  const like = new Like(path.join(DATA, "like", "index.db")); like.warm(); setInterval(() => like.warm(), 600_000).unref();
+  const app = createApp({ archive, state, uploadKey: process.env.BANDPASS_UPLOAD_KEY, workerKey: process.env.BANDPASS_WORKER_KEY, crawl, ops: Ops.fromEnv(process.env), dataDir: DATA, seal, take, scrub, mode, like });
   const port = Number(process.env.PORT ?? 8080);
   http.createServer(app).listen(port, "::", () => console.log(`bandpass server on :${port}`));
 }

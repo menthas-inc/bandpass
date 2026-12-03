@@ -159,6 +159,18 @@ test("no index is 404; a new night's file is read by the next ask", async (t) =>
   assert.equal((await like.ask({ seeds: [["a", 10]] })).built_at, 222);
 });
 
+test("warm reads a night's weights before anybody asks, costs nothing with no file, and reads a new night's when it is there", async (t) => {
+  // Live pass, 2026-12-03: the first ask after a deploy paid for the weights and took a 503 at 4.4 s.
+  const dir = folder(t); const like = new Like(fileIn(dir));
+  like.warm(); assert.equal(like.night, null, "no file: nothing opened, nothing thrown");
+  likeIndex(fileIn(dir), { ents: [{ id: 1 }], buys: [[1, 1, B]], builtAt: 111 });
+  like.warm(); const first = like.night; assert.ok(first.loading, "the read has begun without an ask");
+  const w = await first.loading; like.warm(); assert.equal(await like.night.weights(), w, "warm again is the same night and the same read");
+  likeIndex(fileIn(dir), { ents: [{ id: 1 }, { id: 2 }], buys: [[1, 1, B]], builtAt: 222 });
+  like.warm(); assert.notEqual(like.night, first); assert.ok(like.night.loading, "the next night's file is read when it is found");
+  assert.equal((await like.ask({ seeds: [["a", 10]] })).built_at, 222);
+});
+
 // ---- T5: supplied buyers answer only as a set ----
 /** Seed 1: three known buyers. Seed 6: six. Seed 7: twenty. Fans 11 to 32 are buyers a device may supply; 900 and up are unknown here. */
 function thin(t) {
