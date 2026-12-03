@@ -6,28 +6,45 @@ independent read of it, and the person's yes. A task that spends on Modal says s
 
 ## 1 · The weekly model and the vectors (AC-1 to AC-6)
 
+*Built 2026-12-03 on main (commits 8009120 to 9f912cf), each task's test seen red first; 1.8 and 1.13 are the deploy and the
+first runs. As built, where it differs from the first plan (the impl-spec says the same):*
+
+- *The production training is the research's own `fit`, called with no validation (`ml/cg/run.py`, `val=None`), not a subclass
+  split off it: the whole module moved to `ml/cg` and reaches the benchmark only when a run validates. On one epoch its
+  weights equal the measured training's (`test_run.py`), and the mutant with another seed is caught.*
+- *The weekly model trains on the round's training bucket of fans only (60% by hash), as every measured model did, so the
+  validation and locked fans stay unseen by any model: the ranker's weekly gate and a later test window read fans the
+  model never trained on, as the research did.*
+- *The week's model is a function of its own on Modal (`cg`, Sundays 13:00 UTC, a T4), not a step inside `train`: the two are
+  independent until slice 3. Its run id is made from the day and the release, so a restarted container finds its own
+  steps on the volume and skips them.*
+- *1.11 has no test of its own: the vectors' tests drove it, and each of their guards was checked by a mutant on a copy.*
+- *Tests: `node --test server/take.test.mjs` (65), `python3 ml/jobs/test_night.py` (25), `test_pins.py` (6), and with torch
+  `uv run --with torch --with lightning --with pandas --with pyarrow --with safetensors --with scipy python ml/jobs/test_cg.py` (8),
+  `ml/cg/test_data.py`, `ml/cg/test_fit.py`.*
+
 **The move**
 
-- [ ] **1.1 · `ml/cg/` exists and the research still passes.** `data.py`, `model.py` and their tests moved;
+- [x] **1.1 · `ml/cg/` exists and the research still passes.** `data.py`, `model.py` and their tests moved;
   `ml/research/v2-models/train/run.py` imports them. First: both research test files green from the new paths.
-- [ ] **1.2 · The catalogue saves and loads.** `ml/cg/test_data.py`: a catalogue saved and loaded gives the same row
+- [x] **1.2 · The catalogue saves and loads.** `ml/cg/test_data.py`: a catalogue saved and loaded gives the same row
   for every album, the same codes, and the three id arrays; `np.load` with `allow_pickle=False` reads it; a
   catalogue built again from a release with more purchases gives *different* rows (the reason it is kept). *(AC-2)*
-- [ ] **1.3 · A fit without validation, tied to the research's.** `ml/cg/test_fit.py`: on the tiny world, CPU, one
+- [x] **1.3 · A fit without validation, tied to the research's.** `ml/cg/test_fit.py`: on the tiny world, CPU, one
   seed, `ml/cg/fit.py`'s last-step weights equal the research `fit`'s; it imports nothing from `bench`; it writes
   `weights.safetensors` and no checkpoint. *(AC-1, decision 4)*
-- [ ] **1.4 · `lists` reads safetensors.** Same file: the lists from saved weights and a loaded catalogue equal the
+- [x] **1.4 · `lists` reads safetensors.** Same file: the lists from saved weights and a loaded catalogue equal the
   lists from the in-memory model; a pickle handed as weights is refused. *(AC-3)*
 
 **The weekly chain**
 
-- [ ] **1.5 · Modal's own limits, read first.** GPU function memory and timeout, a read-only mount, what a preempted
+- [x] **1.5 · Modal's own limits, read first.** GPU function memory and timeout, a read-only mount, what a preempted
   function restarts with: read on Modal's documentation and written into the impl-spec where it says "checked".
-- [ ] **1.6 · `prep`, `check`.** `ml/jobs/test_cg.py`: `prep` on a tiny release writes `catalog.npz` and `fans.npz`
+- [x] **1.6 · `prep`, `check`.** `ml/jobs/test_cg.py`: `prep` on a tiny release writes `catalog.npz` and `fans.npz`
   with their sizes and checksums in `files.json`; `check` refuses a weight that is not a number, reports the
   effective rank and the overlap with last week's lists, and in its first four weeks reports without refusing;
   `models/cg.json` is written only after a pass, and `models/current.json` is byte for byte what it was. *(AC-4)*
-- [ ] **1.7 · A finished step is skipped.** Same file: the chain started again with `prep`'s files present runs
+- [x] **1.7 · A finished step is skipped.** Same file: the chain started again with `prep`'s files present runs
   `prep` no second time; with one file's checksum wrong it runs it again. *(the impl-spec's restart rule)*
 - [ ] **1.8 · The images.** The night's image imports torch (CPU) and safetensors at build and copies `ml/cg/`;
   `Dockerfile.gpu` builds with every package pinned and its import check. `ml/jobs/app.py`: `train` calls
@@ -35,20 +52,20 @@ independent read of it, and the person's yes. A task that spends on Modal says s
 
 **The night**
 
-- [ ] **1.9 · The vectors.** `ml/jobs/test_cg.py`: on a tiny release with a saved model, `vectors.db` has a row for
+- [x] **1.9 · The vectors.** `ml/jobs/test_cg.py`: on a tiny release with a saved model, `vectors.db` has a row for
   every catalogue album, unit length, 256 bytes; a new album of a known band has that band's vector; a new album
   with nothing known has no row; a stand-alone track's id is negative; a listed fan's vector uses a purchase made
   after the model's date; `meta` holds the three values; with no `cg.json` nothing is written. *(AC-5)*
-- [ ] **1.10 · The step cannot fail the night.** `server/nightly-sh.test.mjs` and `ml/jobs/test_night.py` (both pin
+- [x] **1.10 · The step cannot fail the night.** `server/nightly-sh.test.mjs` and `ml/jobs/test_night.py` (both pin
   the step names and go red first): `vectors` is last; with it exiting 1 the night ends 0, the lists and the index
   are published, and the report marks the step failed. `night.py`: `KINDS`, `_put_vectors`, `_empty`'s folder,
   `_state` bringing `cg.json`'s files; a `current.json` with no `cg.json` beside it is a night as before. *(AC-5)*
 
 **The server**
 
-- [ ] **1.11 · A kind has a check.** `server/take.test.mjs`: the three existing kinds pass as before through
+- [x] **1.11 · A kind has a check.** `server/take.test.mjs`: the three existing kinds pass as before through
   `KINDS[kind].check` (no `kind !== "like"` left). *(refactor, red by a test that names the member)*
-- [ ] **1.12 · The vectors' take.** Same file, with a fixture file: taken when sound; refused for a table outside
+- [x] **1.12 · The vectors' take.** Same file, with a fixture file: taken when sound; refused for a table outside
   the four, a missing `album`, `fan` or `meta`, a blob of another length, an album count a tenth under the one in
   service, a size over the cap; a fan not in the run's list has no row after the take; the file's bytes are not
   touched again after the rename; `back vectors` returns the earlier run. `server/admin.test.mjs`: the usage line.

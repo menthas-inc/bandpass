@@ -217,6 +217,26 @@ holds the bucket's key); the share of lists unchanged since last night (the take
 for the first time, on the path that puts lists in service: a follow-up if AC-4's weekly check proves too slow a
 signal); validation inside the production fit; tuning; retraining a week.
 
+## As built, slice 1 (2026-12-03)
+
+Three things differ from the plan above, and the plan's text is superseded by them:
+
+- **`ml/cg/run.py` is the research's training module moved whole**, not `fit.py` with a subclass left behind. `fit(..., val=None)`
+  is the night's: no validation fans, no early stopping, no checkpoint, the last step saved as safetensors. The
+  benchmark is imported only when a run validates. The plan's worry (production code the measured numbers never ran
+  through) is answered more strongly this way: it is the same code, and a test holds the weights equal.
+- **The weekly model is its own Modal function, `cg`** (a T4, Sundays 13:00 UTC), with a run id made from the day and
+  the release (`t-<day>-<hash>`), not a step of `train` under the server's ask. Slice 3 decides how the ranker's steps
+  wait for it. A GPU function cannot be made non-preemptible on Modal (its documentation, read 2026-12-03); a
+  replaced container starts `weekly` again and it skips the steps whose files are on the volume.
+- **It trains on the training bucket's fans** (60% by hash, `recs.bucket`), as every measured model did. The validation
+  and locked fans are never trained on, so the weekly gate (AC-12) and a later test window score fans the model has
+  not seen, which is what the research's numbers mean.
+
+Modal, read on its documentation the same day: functions are preemptible by default and restart with the same
+input; `nonpreemptible=True` exists for CPU functions only, at three times the price; a timeout may be up to 24
+hours; memory is `(request, limit)` in MiB; a volume is mounted read-only with `with_mount_options(read_only=True)`.
+
 ## Open decisions this leans on
 
 None at the bottom of `docs/tech/decisions.md`. It leans on the ship gate (research r7) for slice 3, on Modal's
