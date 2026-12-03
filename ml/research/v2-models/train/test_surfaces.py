@@ -3,7 +3,7 @@ import os, sys
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [HERE, os.path.join(HERE, "..", "bench"), os.path.join(HERE, "..", "..", "..", "local")]
+sys.path[:0] = [HERE, os.path.join(HERE, "..", "bench"), os.path.join(HERE, "..", "..", "..", "local"), os.path.join(HERE, "..", "..", "..", "cg")]
 import surfaces as S  # noqa: E402
 
 

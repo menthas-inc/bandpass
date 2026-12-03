@@ -5,7 +5,7 @@ import numpy as np, pandas as pd
 
 warnings.filterwarnings("ignore")
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [HERE, os.path.join(HERE, "..", "bench")]
+sys.path[:0] = [HERE, os.path.join(HERE, "..", "bench"), os.path.join(HERE, "..", "..", "..", "cg")]   # the model's code is production's since spec 025 (ml/cg)
 import bench as B, data as D, run as R  # noqa: E402
 
 DAY = D.DAY

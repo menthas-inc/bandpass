@@ -17,8 +17,19 @@ from lightning.pytorch.loggers import CSVLogger, TensorBoardLogger
 from torch.utils.data import DataLoader, Dataset
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [HERE, os.path.join(HERE, "..", "bench")]
-import data as D, model as M, bench as B  # noqa: E402
+sys.path[:0] = [HERE]
+import data as D, model as M  # noqa: E402
+
+
+class _Bench:
+    """The research's benchmark (ml/research/v2-models/bench), imported when a run validates and never before: the night and
+    the weekly training (spec 025) train and list through this module without it, and their image does not hold it."""
+    def __getattr__(self, name):
+        import bench
+        return getattr(bench, name)
+
+
+B = _Bench()
 
 DEFAULTS = dict(
     name="e0", seed=0,
