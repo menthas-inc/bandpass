@@ -1,0 +1,179 @@
+// Sort by your taste on the server (spec 026): the reader over the night's vectors, then the route, its limits and its no-record rule.
+// Run: node --test "server/**/*.test.mjs"
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import http from "node:http";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { Archive } from "./archive.mjs";
+import { State } from "./state.mjs";
+import { createApp } from "./main.mjs";
+import { Refused } from "./wire.mjs";
+import { Taste, floats, tasteBody } from "./taste.mjs";
+import { unit, vectorsDb } from "./fixtures.mjs";
+
+function folder(t) { const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bandpass-taste-")); t.after(() => fs.rmSync(dir, { recursive: true, force: true })); return dir; }
+const fileIn = (dir) => path.join(dir, "vectors", "vectors.db");
+const B = 1_796_000_000;
+/** Fan 42 points along the first axis, fan 43 along the second. Albums 1, 2, 3 sit at cosine 1, 0 and -1 to fan 42; track 4 is sold on its own. */
+function small(t, o = {}) {
+  const dir = folder(t);
+  vectorsDb(fileIn(dir), { fans: [[42, unit(0)], [43, unit(1)]], albums: [[1, unit(0)], [2, unit(1)], [3, unit(0, -1)], [-4, unit(0)], [5, unit(0, 0.6, 1, 0.8)]], builtAt: B, ...o });
+  return { dir, taste: new Taste(fileIn(dir)) };
+}
+
+test("A1: the fixture is the night's file: the four tables and no other, opened read-only, a fan's row and an album's row 64 floats wide", (t) => {
+  const { dir } = small(t);
+  const db = new DatabaseSync(fileIn(dir), { readOnly: true });
+  t.after(() => db.close());
+  assert.deepEqual(db.prepare("select name from sqlite_master where type = 'table' order by name").all().map((r) => r.name), ["album", "fan", "meta", "near"]);
+  assert.equal(db.prepare("select v from fan where id = 42").get().v.byteLength, 64 * 4);
+  assert.equal(db.prepare("select v from album where id = 1").get().v.byteLength, 64 * 4);
+  assert.equal(db.prepare("select v from album where id = -4").get().v.byteLength, 64 * 4);   // a track sold on its own: minus its id
+  assert.deepEqual(Object.fromEntries(db.prepare("select k, v from meta").all().map((r) => [r.k, r.v])), { built_at: B, cg_run: "t-20261122-0000000c", dim: 64 });
+  assert.throws(() => db.exec("delete from fan"), /readonly/);
+});
+
+test("A2: tasteBody takes 1 to 2,000 keys of the one shape, drops repeats, and refuses anything else naming `keys` and no value", () => {
+  assert.deepEqual(tasteBody({ keys: ["a123", "t456", "a123"] }), { keys: ["a123", "t456"] });
+  assert.equal(tasteBody({ keys: Array.from({ length: 2_000 }, (_, i) => `a${i}`) }).keys.length, 2_000);
+  const refused = (body) => assert.throws(() => tasteBody(body), (e) => e instanceof Refused && e.status === 400 && e.message === "keys", JSON.stringify(body)?.slice(0, 60));
+  refused({ keys: [] }); refused({}); refused({ keys: "a1" }); refused({ keys: Array.from({ length: 2_001 }, (_, i) => `a${i}`) });
+  for (const k of ["b1", "a", "a1x", "A1", " a1", "a-1", `a${"1".repeat(17)}`, 12, null, ["a1"], "https://x.bandcamp.com/album/y"]) refused({ keys: ["a1", k] });
+  for (const body of [null, undefined, "a1", 7, ["a1"], [{ keys: ["a1"] }]]) refused(body);
+});
+
+test("A3: a fan against albums at cosine 1, 0 and -1 scores 1000, 500 and 0; a track sold on its own by its own key; a key with no row is left out; a fan with no row is null", async (t) => {
+  const { taste } = small(t);
+  assert.deepEqual(await taste.ask(42, ["a1", "a2", "a3", "t4", "a5", "a999", "t1", "a4"]), { built_at: B, scores: [["a1", 1000], ["a2", 500], ["a3", 0], ["t4", 1000], ["a5", 800]] });
+  assert.deepEqual((await taste.ask(43, ["a1", "a2"])).scores, [["a1", 500], ["a2", 1000]]);
+  assert.equal(await taste.ask(7, ["a1"]), null);
+});
+
+test("A3: a blob of the wrong length is no score, a fan's of the wrong length no fan; a vector at an odd byte offset reads the same numbers", async (t) => {
+  const short = Buffer.from(new Float32Array(63).buffer);
+  const { taste, dir } = small(t, { albums: [[1, unit(0)], [2, short], [3, "not a blob"]], fans: [[42, unit(0)], [43, short]] });
+  assert.deepEqual((await taste.ask(42, ["a1", "a2", "a3"])).scores, [["a1", 1000]]);
+  assert.equal(await taste.ask(43, ["a1"]), null);
+  const v = unit(3, 0.25, 9, -0.5); const moved = new Uint8Array(v.byteLength + 1); moved.set(v, 1);
+  assert.deepEqual([...floats(moved.subarray(1))], [...new Float32Array(v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength))]);
+  assert.equal(moved.subarray(1).byteOffset % 4, 1);
+  assert.equal(floats(short), null); assert.equal(floats("x"), null); assert.equal(floats(undefined), null);
+  assert.ok(fs.existsSync(fileIn(dir)));
+});
+
+test("A3: a deadline already past or a caller gone stops the reads; a long ask gives the loop back and is checked again on the way", async (t) => {
+  const { taste } = small(t);
+  await assert.rejects(taste.ask(42, ["a1"], { deadline: Date.now() - 1 }), (e) => e instanceof Refused && e.status === 503);
+  await assert.rejects(taste.ask(42, ["a1"], { closed: () => true }), (e) => e instanceof Refused && e.status === 400);
+  const keys = Array.from({ length: 2_000 }, (_, i) => `a${i + 1}`);
+  let checks = 0; let turns = 0; const tick = setImmediate(function again() { turns++; if (turns < 1_000) setImmediate(again); });
+  const out = await taste.ask(42, keys, { closed: () => { checks++; return false; } });
+  clearImmediate(tick);
+  assert.equal(out.scores.length, 4);                       // a1, a2, a3, a5 of the 2,000 asked
+  assert.equal(checks, 8);                                  // once every 250 keys
+  assert.ok(turns >= 7, `${turns} turns of the loop while it read`);
+  let n = 0;
+  await assert.rejects(taste.ask(42, keys, { closed: () => ++n > 3 }), (e) => e instanceof Refused && e.status === 400);
+});
+
+test("A3: no file is 404; a file swapped under an open one is read from the new one on the next ask", async (t) => {
+  const dir = folder(t); const taste = new Taste(fileIn(dir));
+  await assert.rejects(taste.ask(42, ["a1"]), (e) => e instanceof Refused && e.status === 404 && e.message === "none");
+  vectorsDb(fileIn(dir), { fans: [[42, unit(0)]], albums: [[1, unit(0)]], builtAt: B });
+  assert.deepEqual(await taste.ask(42, ["a1"]), { built_at: B, scores: [["a1", 1000]] });
+  vectorsDb(fileIn(dir), { fans: [[42, unit(0)]], albums: [[1, unit(1)]], builtAt: B + 86_400 });   // the next night: written beside it and renamed over
+  assert.deepEqual(await taste.ask(42, ["a1"]), { built_at: B + 86_400, scores: [["a1", 500]] });
+});
+
+// ---- A4: the route ----
+const KEY = "k".repeat(43);
+async function serve(t, o = {}) {
+  const lines = []; const clock = { now: Date.UTC(2026, 11, 3, 12) };
+  const state = new State(new DatabaseSync(":memory:"), { now: () => clock.now });
+  const server = http.createServer(createApp({ archive: new Archive(new DatabaseSync(":memory:")), state, uploadKey: KEY, log: (l) => lines.push(l), now: () => clock.now, dataDir: o.dataDir, ...(o.taste ? { taste: o.taste } : {}) }));
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  t.after(() => new Promise((r) => { server.closeAllConnections(); server.close(r); }));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const call = (method, route, body, key) => fetch(base + route, { method, headers: { ...(key ? { Authorization: `Bearer ${key}` } : {}), ...(body !== undefined ? { "Content-Type": "application/json" } : {}) }, body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body) });
+  return { state, clock, lines, call, post: (body, key) => call("POST", "/taste", body, key) };
+}
+
+test("POST /taste scores the token's own fan and never one a body names; nobody else is answered; its log line holds counts and no key", async (t) => {
+  const { dir } = small(t); const { post, call, state, lines } = await serve(t, { dataDir: dir }); const a = state.addFan("a", 42); const b = state.addFan("b", 43);
+  assert.equal((await post({ keys: ["a1"] }, null)).status, 401);
+  assert.equal((await post({ keys: ["a1"] }, KEY)).status, 401);
+  assert.equal((await call("GET", "/taste", undefined, a)).status, 405);
+  const mine = await post({ keys: ["a1", "a2", "t4", "a999"] }, a);
+  assert.equal(mine.status, 200);
+  assert.deepEqual(await mine.json(), { built_at: B, scores: [["a1", 1000], ["a2", 500], ["t4", 1000]] });
+  // SEC-2: the fan is the token's. A body that names another fan, in any spelling, changes nothing.
+  const theirs = await post({ keys: ["a1", "a2"], fan: 42, fan_id: 42, fanId: 42 }, b);
+  assert.deepEqual((await theirs.json()).scores, [["a1", 500], ["a2", 1000]]);
+  const line = lines.find((l) => l.includes("/taste") && l.includes(" 200 "));
+  assert.match(line, /asked=4 scored=3/);
+  for (const l of lines) assert.doesNotMatch(l, /a999|t4\b|"keys"|\ba1\b/, l);
+});
+
+test("a body outside the limits is refused whole, the field named and no value echoed", async (t) => {
+  const { dir } = small(t); const { post, state, lines } = await serve(t, { dataDir: dir }); const a = state.addFan("a", 42);
+  for (const body of [{ keys: [] }, { keys: ["a1", "https://x.bandcamp.com/album/secret"] }, { keys: Array.from({ length: 2_001 }, (_, i) => `a${i}`) }, ["a1"], {}]) {
+    const r = await post(body, a); assert.equal(r.status, 400); assert.deepEqual(await r.json(), { error: "keys" });
+  }
+  assert.equal((await post(JSON.stringify({ keys: ["a1"], pad: "x".repeat(64 * 1024) }), a)).status, 413);
+  for (const l of lines) assert.doesNotMatch(l, /secret|bandcamp/, l);
+});
+
+test("no file taken, or no vector for this fan, is 404 none: the night has built nothing to sort by yet", async (t) => {
+  const none = await serve(t, { dataDir: folder(t) }); const a = none.state.addFan("a", 42);
+  const r = await none.post({ keys: ["a1"] }, a);
+  assert.equal(r.status, 404); assert.deepEqual(await r.json(), { error: "none" });
+  const { dir } = small(t); const some = await serve(t, { dataDir: dir }); const c = some.state.addFan("c", 77);
+  const r2 = await some.post({ keys: ["a1"] }, c);
+  assert.equal(r2.status, 404); assert.deepEqual(await r2.json(), { error: "none" });
+  const bare = await serve(t); const d = bare.state.addFan("d", 42);                 // a server started with no data folder
+  assert.equal((await bare.post({ keys: ["a1"] }, d)).status, 404);
+});
+
+test("it counts against the fan's 60 writes a minute with the syncs, and a day's keys are capped at 200,000", async (t) => {
+  const { dir } = small(t); const { post, call, state, clock } = await serve(t, { dataDir: dir }); const a = state.addFan("a", 42); const b = state.addFan("b", 43);
+  for (let i = 0; i < 59; i++) assert.equal((await post({ keys: ["a1"] }, a)).status, 200);
+  assert.equal((await call("POST", "/sync/heard", { since: 0, add: [] }, a)).status, 200);   // the sixtieth write of the minute is a sync's
+  assert.equal((await post({ keys: ["a1"] }, a)).status, 429);
+  assert.equal((await post({ keys: ["a1"] }, b)).status, 200);                             // another fan's minute is its own
+  // The day: a hundred asks of 2,000 keys are the 200,000; the next key is refused until the day turns.
+  const full = { keys: Array.from({ length: 2_000 }, (_, i) => `a${i + 1}`) };
+  vectorsDb(fileIn(dir), { fans: [[42, unit(0)], [43, unit(1)], [44, unit(0)]], albums: [[1, unit(0)]], builtAt: B });
+  const c = state.addFan("c", 44);
+  for (let i = 0; i < 100; i++) { if (i % 50 === 0) clock.now += 61_000; assert.equal((await post(full, c)).status, 200, `ask ${i}`); }
+  clock.now += 61_000;
+  const over = await post({ keys: ["a1"] }, c);
+  assert.equal(over.status, 429); assert.deepEqual(await over.json(), { error: "too many keys today" });
+  assert.equal((await post({ keys: ["a1"] }, b)).status, 200);                             // the day's count is a fan's own
+  // An ask that got no answer (no vector for the fan) spends nothing of the day.
+  const d = state.addFan("d", 77);
+  for (let i = 0; i < 3; i++) assert.equal((await post(full, d)).status, 404);
+  clock.now += 86_400_000;
+  assert.equal((await post({ keys: ["a1"] }, c)).status, 200);
+});
+
+test("past the deadline is 503; the route hands the reader a deadline inside the device's five seconds and the socket's own state", async (t) => {
+  const seen = [];
+  const taste = { ask: async (fanId, keys, o) => { seen.push([fanId, keys, o.deadline - Date.now(), o.closed()]); throw new Refused(503, "deadline"); } };
+  const { post, state, lines } = await serve(t, { taste }); const a = state.addFan("a", 42);
+  const r = await post({ keys: ["a1", "a1", "t2"] }, a);
+  assert.equal(r.status, 503);
+  assert.deepEqual(seen[0].slice(0, 2), [42, ["a1", "t2"]]);
+  assert.ok(seen[0][2] > 3_000 && seen[0][2] <= 4_000, `${seen[0][2]} ms`); assert.equal(seen[0][3], false);
+  assert.ok(lines.some((l) => l.includes("/taste") && l.includes(" 503 ")));
+});
+
+test("the server keeps no record of what was asked", async (t) => {
+  const { dir } = small(t); const { post, state } = await serve(t, { dataDir: dir }); const a = state.addFan("a", 42);
+  const before = fs.readdirSync(dir, { recursive: true }).sort(); const size = fs.statSync(fileIn(dir)).size; const mtime = fs.statSync(fileIn(dir)).mtimeMs;
+  assert.equal((await post({ keys: ["a1", "a2", "a31337"] }, a)).status, 200);
+  assert.deepEqual(fs.readdirSync(dir, { recursive: true }).sort(), before);
+  assert.deepEqual([fs.statSync(fileIn(dir)).size, fs.statSync(fileIn(dir)).mtimeMs], [size, mtime]);
+});

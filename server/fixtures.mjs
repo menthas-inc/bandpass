@@ -31,3 +31,25 @@ export function likeIndex(file, { ents, buys, tracks = [], builtAt = 20_000 * 86
   db.exec("commit"); db.close();
   fs.renameSync(tmp, file);
 }
+
+/** A unit-ish vector for the vectors fixture: 64 little-endian float32, zero but for `value` at `axis` (and a second pair when given). */
+export function unit(axis, value = 1, axis2, value2) {
+  const v = new Float32Array(64); v[axis] = value; if (axis2 !== undefined) v[axis2] = value2;
+  return Buffer.from(v.buffer);
+}
+/**
+ * The night's vectors file (spec 025's impl-spec; spec 026 reads it) under another name and renamed, as the take puts one in service:
+ * `album(id integer primary key, v blob)` where the id is an album's or minus a stand-alone track's, `fan(id, v)`, `near(id, v)`,
+ * `meta(k text primary key, v)` holding `built_at`, `cg_run` and `dim`. `albums` and `fans`: [id, blob] pairs, hand-made.
+ */
+export function vectorsDb(file, { albums = [], fans = [], builtAt = 1_796_000_000, run = "t-20261122-0000000c" } = {}) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = `${file}.tmp`; fs.rmSync(tmp, { force: true });
+  const db = new DatabaseSync(tmp);
+  db.exec("create table album(id integer primary key, v blob); create table fan(id integer primary key, v blob); create table near(id integer primary key, v blob); create table meta(k text primary key, v)");
+  const a = db.prepare("insert into album values (?, ?)"); for (const [id, v] of albums) a.run(id, v);
+  const f = db.prepare("insert into fan values (?, ?)"); for (const [id, v] of fans) f.run(id, v);
+  const m = db.prepare("insert into meta values (?, ?)"); m.run("built_at", builtAt); m.run("cg_run", run); m.run("dim", 64);
+  db.close();
+  fs.renameSync(tmp, file);
+}

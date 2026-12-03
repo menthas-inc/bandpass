@@ -6,18 +6,29 @@ is switched on by 025's `vectors` kind being served.
 
 ## A · The ask, and the rows that exist (AC-1 to AC-4, AC-6, AC-10, AC-11, AC-13, AC-14)
 
+Built 2026-12-03 on `claude/recs-web-883f7a` (the web track). Corrections made while building, each in the commit
+that found it:
+
+- **A1:** the fixture is in 025's fixed shape (`album(id integer primary key, v blob)`, the id an album's or minus a
+  stand-alone track's; `fan`, `near`, `meta` with `built_at`, `cg_run`, `dim`), written beside the file and renamed,
+  as the take puts one in service. `vectorsDb(file, { albums, fans, builtAt })` takes [id, blob] pairs; `unit()`
+  makes the blobs.
+- **A4:** the route's tests are in `server/taste.test.mjs` beside the reader's (as `/like`'s are in
+  `like.test.mjs`), not in `main.test.mjs`, whose walk of the route list covers `/taste` on its own. No file and no
+  vector for the fan are both `404 none`. A day's keys are counted only for an ask that was answered.
+
 **Server**
 
-- [ ] **A1 · A fixture of the night's file.** `server/fixtures.mjs`: `vectorsDb(dir, { albums, fans })` writes a
+- [x] **A1 · A fixture of the night's file.** `server/fixtures.mjs`: `vectorsDb(dir, { albums, fans })` writes a
   `vectors.db` of the shape in the impl-spec with hand-made unit vectors. Test first, `server/taste.test.mjs`: opened
   read-only, a fan's row and an album's row come back `dim * 4` bytes. *(DATA-1)*
-- [ ] **A2 · `tasteBody`.** `server/taste.test.mjs`: refuses no keys, 2,001 keys, a key of another shape, a body that is
+- [x] **A2 · `tasteBody`.** `server/taste.test.mjs`: refuses no keys, 2,001 keys, a key of another shape, a body that is
   not an object, each naming `keys` and no value; drops repeats. *(AC-11, SEC-1)*
-- [ ] **A3 · `Taste.ask`.** Same file: a fan against three albums at cosine 1, 0 and -1 gives 1000, 500 and 0; a key
+- [x] **A3 · `Taste.ask`.** Same file: a fan against three albums at cosine 1, 0 and -1 gives 1000, 500 and 0; a key
   with no row is left out; a fan with no row is `null`; a blob of the wrong length is no score, and one at an odd byte offset reads the same numbers; a deadline already
   past or a closed socket stops the reads; a file swapped under an open one is read from the new one on the next
   ask. *(AC-2, AC-10)*
-- [ ] **A4 · The route.** `server/main.test.mjs`: `POST /taste` with another fan's token scores that fan and never
+- [x] **A4 · The route.** `server/main.test.mjs`: `POST /taste` with another fan's token scores that fan and never
   the one a body names (SEC-2); 404 with no file and with no vector for the fan; it counts against the fan's 60
   POSTs a minute with the syncs; the day's key count refuses past its cap; 503 past the deadline; the log line holds `asked=` and `scored=` and no key (BP-6); the route list's
   walk still passes. *(AC-11)*
