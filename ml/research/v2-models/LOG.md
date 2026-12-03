@@ -19,6 +19,37 @@ strata. Expected: +1.6 to +2.0 at 100 (the first half's level difference is abou
 choices made on it, each small and most of them several intervals wide), the niche row up by 3 or more. Not this
 entry: the test window (later, on what is live, D25); the independent read of the entry and the code follows this
 run, before the person decides. CPU: six fits; about $3.
+Ran: 0498bd0 · `uvx modal run --detach A::ranker --spec r7-confirm/spec.json` · 2026-12-03 11:40 to about 12:25 EST ·
+CPU, six fits (today's 6 minutes each, the final's 35 to 38 on 87 million rows), about $3. The run kept each fit
+as it finished (`rank.kept`), after R5b.
+Result (`r7-confirm/summary-r7.json`; the held-back half: 5,502 fans, 77,708 purchases, three cutoffs, three seeds
+an arm, fans paired; `final` minus `today`):
+
+| | today | final | final minus today |
+| --- | --- | --- | --- |
+| recall@100 | 10.45 (sd 0.07) | 12.97 (sd 0.03) | **+2.52 [+2.22, +2.82]** |
+| recall@300 | 14.02 | 18.69 | +4.68 [+4.33, +5.00] |
+| albums with 5 to 49 buyers, at 300 | 12.82 | 17.06 | +4.24 [+3.75, +4.74] |
+| albums with 50 or more, at 300 | 23.45 | 30.51 | +7.06 [+6.44, +7.67] |
+| a band new to the fan, at 300 | 8.18 | 13.22 | +5.05 [+4.63, +5.45] |
+| a band the fan holds, at 300 | 31.41 | 35.21 | +3.80 [+3.23, +4.38] |
+| albums with 1 to 4 buyers, at 100 | | | +0.32 [-0.08, +0.78] |
+| tracks sold on their own, at 100 | 5.18 | 6.75 | +1.58 [+1.11, +2.08] |
+| the candidates hold (any place) | 15.39 | 23.94 | |
+
+**Verdict: the rule is met.** Recall@100 over today's has an interval wholly above zero and the guard holds with
+room (the niche row rises by 4.24 where the guard allowed a fall of 0.5). The baseline is the same on both halves
+(today 10.45 here, 10.32 on the first), so the halves are alike; the gain is larger than expected (+1.6 to +2.0
+was written down, +2.52 found). The expectation was wrong in a known way: it was taken from the first half's
++1.94 for an earlier shape (the model's list at 300, R2b), and this is the first benchmark number of any kind for
+the final shape at 12,000 fans (the model's list at 600; R5b, which would have given the first half's, never
+finished). So the comparison "how much smaller on the held-back half" has no first-half number to stand against
+for this exact arm; what can be said is that the held-back half shows no shrink against the nearest one. What it
+does not show: tracks sold on their own are 10.4% of these purchases (from the two rows: all 12.97, on an album
+13.69, on their own 6.75) and 0.70 of the 12.97, and the night cannot list one until 025's slice 4, so the first
+nights serve the album part; and the cost of a week-old model is unmeasured (D27). The half is spent. Next: the
+independent read of this entry's code path without the conclusion, then the switch (the person, 2026-12-03:
+"Switch if it passes").
 
 ## 2026-12-02 · s3-stale-source · a week-old candidate model as the ranker's source
 Bar: the serving plan's one thing to measure before the new night ships (`docs/tech/recs-serving-plan.md`). The

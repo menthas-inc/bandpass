@@ -12,6 +12,10 @@ it at any time. Each line: what, why now, rough cost. Done lines move to `LOG.md
 
 ## Decided (2026-11-27)
 
+- **D28** The ship gate is read and met (2026-12-03, LOG r7-confirm; W26): the final ranker over today's on the
+  held-back half, recall@100 +2.52 [+2.22, +2.82], the niche row +4.24. The person, the same day, before the
+  result: "Switch if it passes", after an independent read that finds nothing blocking. The half is spent. What
+  goes into the night is 025's to build (its slice 3): the round's models are ready, the production code is not.
 - **D27** The settings pass and the week-old check are set aside (the person, 2026-12-03: "let's skip both the
   week-old check and HP tuning for now"), after R5b was stopped unfinished and December's Modal total passed the
   $150 limit ($155.32). The night's settings stay: the search's best was +0.7% on the tuning fans, never scored on
