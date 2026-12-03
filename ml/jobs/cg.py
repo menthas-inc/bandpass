@@ -17,7 +17,7 @@ COLUMNS = ["fan_id", "item_type", "item_id", "album", "band_id", "label_id", "ge
 # purchases, 16,384 uniform negatives a step, the popularity correction at a quarter, 40 epochs, its last step kept.
 FINAL = dict(dim=64, depth=2, heads=4, k=1, parts=("id", "band", "label", "genre"), temperature=0.07, pool="id", max_len=256,
              batch=1024, uniform=16384, correction=0.25, lr=0.01, warmup=300, epochs=40, clip=1.0)
-KEPT = ("weights.safetensors", "catalog.npz", "health.json")       # what a week's model is, in the bucket; fans.npz is the training step's alone
+KEPT = ("weights.safetensors", "catalog.npz", "health.json")       # what a week's model is, in the bucket (with near.bin, when it is fit to serve); fans.npz is the training step's alone
 RANK_BAND, OVERLAP_FLOOR, ENFORCED = 0.2, 0.3, False                 # the check's bands: estimates until four weeks' own numbers set them (spec 025 AC-4), and then enforced
 
 
@@ -103,6 +103,31 @@ def check(out: str, prev: str | None = None, release: str | None = None, fans: l
     return h
 
 
+def near(out: str, k: int = 100, block: int = 512, cfg: dict | None = None) -> dict:
+    """Spec 025 AC-7: for every album with an id of its own (five or more buyers), the `k` albums nearest it in the model, in
+    order, as their keys: near.bin, rows of 1 + k little-endian int64 (the album, then its neighbours; 0 where there are
+    fewer). No score is kept. A blocked product, so the memory held is a block's, not the square's."""
+    import numpy as np, torch
+    import data as D
+    cat = D.Catalog.load(os.path.join(out, "catalog.npz")); m = model_of(out, cat, cfg)
+    dev = "cuda" if torch.cuda.is_available() else "cpu"
+    ids = torch.as_tensor(cat.ids); keys = cat.albums[cat.ids - 1].astype("<i8"); n = len(ids); kk = min(k, n - 1)
+    rows = np.zeros((n, k + 1), dtype="<i8"); rows[:, 0] = keys
+    with torch.no_grad():
+        V = torch.nn.functional.normalize(m.to(dev).m.items(ids.to(dev)), dim=-1)
+        for at in range(0, n, block):
+            s = V[at:at + block] @ V.T
+            s[torch.arange(len(s), device=dev), torch.arange(at, at + len(s), device=dev)] = float("-inf")       # not itself
+            # The first kk by topk (a full sort of 700 thousand a row would hold the T4's whole memory), then put in order with ties
+            # by the album's place: topk does not promise an order among equals.
+            val, idx = (x.cpu().numpy() for x in s.topk(kk, dim=1))
+            top = np.take_along_axis(idx, np.lexsort((idx, -val), axis=1), axis=1)
+            rows[at:at + len(top), 1:kk + 1] = keys[top]
+    with open(os.path.join(out, "near.bin.part"), "wb") as f: f.write(rows.tobytes())
+    os.replace(os.path.join(out, "near.bin.part"), os.path.join(out, "near.bin"))
+    return {"albums": n, "k": k}
+
+
 def vectors(data: str, fans: list, cfg: dict | None = None) -> dict | None:
     """The night's (spec 025 AC-5): <data>/vectors/vectors.db from the model in <data>/cg and tonight's release. A vector for
     every album and stand-alone track the catalogue knows; for one first sold since, from its band, label and genre where
@@ -182,8 +207,9 @@ def weekly(work, keep: str, now=lambda: int(time.time() * 1000), out=print, comm
     h = check(d, prev=prev, release=os.path.join(kept, v), fans=fans, cfg=cfg)
     shutil.rmtree(os.path.join(d, "prev"), ignore_errors=True); commit()
     out(f"{run} check ok={h['ok']} finite={h['finite']} rank={h.get('effective_rank')} overlap={h.get('overlap100')} flags={','.join(h['flags']) or 'none'}")
+    if h["ok"]: step("near", ("near.bin",), lambda: near(d, cfg=cfg))
     files = []
-    for n in KEPT:
+    for n in (*KEPT, *(("near.bin",) if h["ok"] else ())):
         p = os.path.join(d, n); work.put(p, f"models/{run}/{n}"); files.append({"name": n, "size": os.path.getsize(p), "sha256": sha(p)})
     if not h["ok"]: return 1
     tmp = os.path.join(d, "cg.json")

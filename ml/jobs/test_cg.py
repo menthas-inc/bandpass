@@ -90,6 +90,28 @@ class Made(unittest.TestCase):
         d2, _ = self.night(); F2 = self.rows(d2, "fan"); self.assertLess(float(F[2] @ F2[2]), 0.9999); self.assertGreater(float(F[2] @ F2[2]), 0.5)
         self.assertTrue(np.allclose(A[100], self.rows(d2, "album")[100]), "an album's vector is the model's, whatever the night")
 
+    def test_each_album_with_an_id_gets_its_nearest_in_order_itself_left_out_and_no_score(self):
+        import torch
+        a, b = self.t / "near-a", self.t / "near-b"
+        for d in (a, b): shutil.copytree(self.out, d, dirs_exist_ok=True)
+        made = cg.near(str(a), k=5, block=2, cfg=TINY); cg.near(str(b), k=5, block=1000, cfg=TINY)
+        self.assertEqual((a / "near.bin").read_bytes(), (b / "near.bin").read_bytes(), "the blocks are how it is computed, not what it is")
+        cat = D.Catalog.load(str(self.out / "catalog.npz")); N = np.fromfile(a / "near.bin", dtype="<i8").reshape(-1, 6)
+        keys = cat.albums[cat.ids - 1]; self.assertEqual(N[:, 0].tolist(), keys.tolist()); self.assertEqual(made, {"albums": len(keys), "k": 5})
+        m = cg.model_of(str(self.out), cat, TINY)
+        with torch.no_grad(): V = torch.nn.functional.normalize(m.m.items(torch.as_tensor(cat.ids)), dim=-1).numpy()
+        S = V @ V.T; np.fill_diagonal(S, -np.inf)
+        for i in (0, 7, len(keys) - 1):
+            want = keys[np.argsort(-S[i], kind="stable")[:5]]
+            self.assertEqual(N[i, 1:].tolist(), want.tolist()); self.assertNotIn(int(keys[i]), N[i, 1:].tolist())
+        # More asked for than there are albums: the rest of a row is zeros, which is no album.
+        cg.near(str(b), k=100, block=64, cfg=TINY); wide = np.fromfile(b / "near.bin", dtype="<i8").reshape(-1, 101)
+        self.assertTrue((wide[:, len(keys):] == 0).all() and (wide[:, 1:len(keys)] != 0).all())
+        # The night puts them beside the vectors, a row an album.
+        d, _ = self.night(); shutil.copy(b / "near.bin", d / "cg/near.bin"); cg.vectors(str(d), [2], cfg=TINY)
+        db = sqlite3.connect(d / "vectors/vectors.db"); got = {i: np.frombuffer(v, "<i8") for i, v in db.execute("select id, v from near")}; db.close()
+        self.assertEqual(sorted(got), sorted(keys.tolist())); self.assertEqual(got[int(keys[7])].tolist(), wide[7, 1:].tolist())
+
     def test_with_no_candidate_model_the_night_makes_no_vectors_and_an_old_file_is_not_left(self):
         d = Path(tempfile.mkdtemp()); self.addCleanup(shutil.rmtree, d, True); release(d, "v4"); (d / "vectors").mkdir(); (d / "vectors/vectors.db").write_text("yesterday's")
         self.assertIsNone(cg.vectors(str(d), [2])); self.assertEqual(os.listdir(d / "vectors"), [])
@@ -115,8 +137,8 @@ class Weekly(unittest.TestCase):
         release(self.keep, "v3"); release(self.keep, "v4"); (self.keep / "dataset/v5").mkdir(); (self.work.root / "models").mkdir(parents=True); (self.work.root / "models/current.json").write_text("the ranker's")
         (self.work.root / "asks").mkdir(); (self.work.root / "asks/night.json").write_text(json.dumps({"fans": [2, 3]}))
         self.assertEqual(self.weekly(), 0, self.said); p = self.work.json("models/cg.json"); run = p["run"]
-        self.assertRegex(run, r"^t-\d{8}-[0-9a-f]{8}$"); self.assertEqual(sorted(f["name"] for f in p["files"]), ["catalog.npz", "health.json", "weights.safetensors"]); self.assertEqual(p["release"], "v4")
-        mine = [k for k in self.work.puts]; self.assertEqual(mine[-1], "models/cg.json"); self.assertEqual(set(mine[:-1]), {f"models/{run}/{n}" for n in ("catalog.npz", "health.json", "weights.safetensors")})
+        self.assertRegex(run, r"^t-\d{8}-[0-9a-f]{8}$"); self.assertEqual(sorted(f["name"] for f in p["files"]), ["catalog.npz", "health.json", "near.bin", "weights.safetensors"]); self.assertEqual(p["release"], "v4")
+        mine = [k for k in self.work.puts]; self.assertEqual(mine[-1], "models/cg.json"); self.assertEqual(set(mine[:-1]), {f"models/{run}/{n}" for n in ("catalog.npz", "health.json", "near.bin", "weights.safetensors")})
         self.assertEqual((self.work.root / "models/current.json").read_text(), "the ranker's", "the ranker pair's pointer is not this job's to write")
         for f in p["files"]: self.assertEqual(os.path.getsize(self.work.root / f"models/{run}/{f['name']}"), f["size"])
         self.assertNotIn("fans.npz", [f["name"] for f in p["files"]], "the training fans' purchases are for the training step and are not kept in the bucket")
@@ -135,6 +157,7 @@ class Weekly(unittest.TestCase):
             w = load_file(os.path.join(out, "weights.safetensors")); k0 = next(iter(w)); w[k0][0, 0] = float("inf"); save_file(w, os.path.join(out, "weights.safetensors")); return card
         self.assertEqual(cg.weekly(work=self.work, keep=str(self.keep), now=lambda: 1_796_500_000_000, out=self.said.append, commit=lambda: None, train=broken, cfg=TINY), 1)
         self.assertEqual(self.work.json("models/cg.json")["run"], "t-20261129-00000001", "last week's serves on"); self.assertTrue(any("check" in l for l in self.said), self.said)
+        self.assertFalse(any(k.endswith("near.bin") for k in self.work.puts), "no neighbours are made from a model that is not fit to serve")
 
     def test_no_whole_release_is_no_model(self):
         (self.keep / "dataset/v9").mkdir(parents=True)
