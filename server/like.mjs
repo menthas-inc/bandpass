@@ -24,10 +24,12 @@ const DAY_S = 86_400;
 const whole = (n) => Number.isSafeInteger(n) && n > 0;
 /** The request, checked whole (AC-7a). A refusal names the field and never a value. */
 export function likeBody(body) {
-  const { seeds, buyers } = body && typeof body === "object" ? body : {};
+  const { seeds, buyers, engine = "walk" } = body && typeof body === "object" ? body : {};
+  // 027 AC-19: one of two fixed words, or none (today's walk, so an older device keeps working); anything else refuses the whole ask.
+  if (engine !== "walk" && engine !== "near") throw new Refused(400, "engine");
   if (!Array.isArray(seeds) || seeds.length < 1 || seeds.length > MAX_SEEDS || !seeds.every((s) => Array.isArray(s) && s.length === 2 && (s[0] === "a" || s[0] === "t") && whole(s[1]))) throw new Refused(400, "seeds");
-  if (buyers !== undefined && (!Array.isArray(buyers) || buyers.length < 1 || buyers.length > MAX_BUYERS || !buyers.every(whole))) throw new Refused(400, "buyers");
-  return { seeds, buyers };
+  if (buyers !== undefined && (engine === "near" || !Array.isArray(buyers) || buyers.length < 1 || buyers.length > MAX_BUYERS || !buyers.every(whole))) throw new Refused(400, "buyers");
+  return { seeds, buyers, engine };
 }
 
 const turn = () => new Promise((resolve) => setImmediate(resolve));
@@ -84,11 +86,51 @@ export class Like {
    * `seeds`: [type, id] pairs; `buyers`: fan ids from the seed's public buyer list, used for this one answer and kept nowhere.
    * `deadline` (a time) refuses with 503 and `closed()` ends a walk nobody waits for; neither ever shortens a list.
    */
-  async ask({ seeds, buyers }, { deadline = Infinity, closed = () => false } = {}) {
+  async ask({ seeds, buyers, engine = "walk" }, { deadline = Infinity, closed = () => false, near } = {}) {
     const n = this.open(); n.users++;
-    try { return await walk(n, seeds, buyers, () => { if (closed()) throw new Refused(400, "cut off"); if (Date.now() > deadline) throw new Refused(503, "deadline"); }); }
+    const check = () => { if (closed()) throw new Refused(400, "cut off"); if (Date.now() > deadline) throw new Refused(503, "deadline"); };
+    try { return engine === "near" ? await nearby(n, seeds, near, check, { deadline, closed }) : await walk(n, seeds, buyers, check); }
     finally { if (!--n.users && n.stale) n.db.close(); }
   }
+}
+
+/**
+ * 027 slice C, Nearby albums: the albums nearest the seed in the candidate model, from the night's `near` table (server/taste.mjs reads it), named
+ * by this index's own cards so the answer has the walk's shape. One row a seed (an artist's or a label's twenty releases are twenty rows, fused by
+ * rank, 1 / (60 + place), ties by the smaller key, the seeds left out). No fan is read, so the list is the same for whoever asks; it names no count
+ * and no score. A neighbour this index does not hold, or holds with no title, is left out. Work: 20 point reads of 800 bytes and two reads a named
+ * album at most, 4,000 in all; nothing resident beyond the two files' page caches.
+ */
+const NEAR_K = 60;
+async function nearby(n, seeds, near, check, o) {
+  const { q } = n;
+  check();
+  if (!near) throw new Refused(404, "none");
+  const own = [];
+  for (const [type, item] of seeds) { const e = (type === "t" ? q.fold.get(item)?.ent : undefined) ?? q.ent.get(type, item)?.id; if (e && !own.includes(e)) own.push(e); }
+  // A key as the catalogue keys it: an album's id, or minus a track's sold on its own.
+  const keyOf = (c) => (c.type === "t" ? -c.item : c.item);
+  const keys = own.map((e) => keyOf(q.card.get(e)));
+  const got = await near.near(keys, o);
+  if (!got) throw new Refused(404, "none");
+  check();
+  const seedKeys = new Set(keys);
+  const sum = new Map();
+  for (const row of got.rows) row.forEach((k, i) => { if (!seedKeys.has(k)) sum.set(k, (sum.get(k) ?? 0) + 1 / (NEAR_K + i + 1)); });
+  const order = [...sum].sort((a, b) => b[1] - a[1] || a[0] - b[0]).map(([k]) => k);
+  const named = own.length === 1 ? q.card.get(own[0]) : null;
+  const seed = named?.title ? { seed: { type: named.type, title: named.title.slice(0, WORD), ...(named.artist ? { artist: named.artist.slice(0, WORD) } : {}) } } : {};
+  const items = [];
+  for (let i = 0; i < order.length; i++) {
+    if (i && i % 250 === 0) { await turn(); check(); }
+    const k = order[i];
+    const e = q.ent.get(k > 0 ? "a" : "t", Math.abs(k))?.id; if (!e) continue;
+    const c = q.card.get(e); if (!c?.title) continue;
+    const item = { type: c.type, id: c.item, title: c.title };
+    for (const f of ["artist", "band", "label", "art", "released", "track"]) if (c[f] !== null) item[f] = c[f];
+    items.push({ ...item, fans: c.fans });
+  }
+  return { built_at: got.built_at, version: n.meta.version, known: 0, looked: 0, thin: false, engine: "near", ...seed, items };
 }
 
 async function walk(n, seeds, buyers, check) {

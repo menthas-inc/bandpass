@@ -1401,6 +1401,105 @@ describe("010: the tab", () => {
       });
     });
 
+    describe("027 C6: Similar by, the engine switch (AC-16 to AC-18, AC-21)", () => {
+      const ui = async () => (await fakeBrowser.storage.local.get("recommend:ui:9"))["recommend:ui:9"] as { likeEngine?: string; likeOrder?: string };
+      const titles = () => [...text().matchAll(/Title (\d+)/g)].map((m) => Number(m[1])).filter((n, i, all) => all.indexOf(n) === i);
+      const nearRel = (ns: number[]) => ns.map((n) => ({ ...rel(n), neighbours: 0, shared: 0, reason: { form: "near" } }));
+      const like = () => slice0(handle!).like!;
+
+      it("two engines under the field on the Like this tab only, Fans also bought marked; For you and the Feed tab get none", async () => {
+        await opened();
+        expect(like().engines).toEqual([{ id: "walk", label: "Fans also bought" }, { id: "near", label: "Nearby albums" }]);
+        expect(like().engine).toBe("walk"); expect(like().engineGroup).toEqual({ blocked: false, line: null });
+        slice0(handle!).tabs!.onSwitch("recs");
+        await waitFor(() => expect(slice0(handle!).tabs!.active).toBe("recs"));
+        expect(slice0(handle!).like).toBeNull();
+      });
+
+      it("a press with a list asks again by the record with the other engine and the remembered order; the column says Finding similar…, both groups wait; the answer replaces the list, is announced and remembered", async () => {
+        await fakeBrowser.storage.local.set({ "recommend:ui:9": { tab: "like", unheard: false, purchasable: false, albumsOnly: false, likeOrder: "blended" } });
+        start(); await waitFor(() => expect(sent.length).toBe(1));
+        land([51, 52], { order: "blended", scored: 1, of: 2 }); await waitFor(() => expect(text()).toContain("Title 51"));
+        like().onEngine!("near");
+        expect(sent.length).toBe(2);
+        expect(sent[1]).toEqual([9, { kind: "release", key: "a1", bandId: 11, title: "Untrue", artist: "Burial" }, { id: ID, seeds: ["a1"], order: "blended", engine: "near" }]);
+        expect(text()).toContain("Finding similar…"); expect(text()).not.toContain("Title 51");
+        expect(like().engineGroup!.blocked).toBe(true); expect(slice0(handle!).orderGroup!.blocked).toBe(true);
+        expect(like().engine).toBe("walk");                                                // the mark is where the list drawn is from
+        like().onEngine!("walk"); slice0(handle!).onOrder!("taste");
+        expect(sent.length).toBe(2);                                                       // a group that waits takes no press
+        land([61, 62], { engine: "near", releases: nearRel([61, 62]), order: "blended", scored: 2, of: 2 });
+        await waitFor(() => expect(text()).toContain("Title 61"));
+        expect(titles()).toEqual([61, 62]);
+        expect(like().engine).toBe("near"); expect(like().engineGroup).toEqual({ blocked: false, line: null });
+        expect(announced.at(-1)).toBe("Found similar music");
+        expect((await ui()).likeEngine).toBe("near");
+        // The card says why it is here: close to the seed in the model, and the company it was bought in.
+        expect(text()).toContain("Close to Untrue in Bandpass's model"); expect(text()).toContain("Bought in the same company as Untrue.");
+        expect(text()).not.toMatch(/also bought this/);
+      });
+
+      it("Nearby albums cannot answer on a press: the kept list is drawn again with the mark on its engine, the sentence under the switch once, and the remembered engine back to the one drawn", async () => {
+        await opened();
+        for (const [code, line] of [["near-none", "Nearby albums are made with each week's model. None yet."], ["near-seed", "This one is not in the model yet. It needs five buyers."]] as const) {
+          like().onEngine!("near");
+          expect(text()).toContain("Finding similar…");
+          state("failed", code);
+          await waitFor(() => expect(text()).toContain("Title 51"));
+          expect(like().engine).toBe("walk"); expect(like().engineGroup).toEqual({ blocked: false, line });
+          expect(announced.filter((a) => a === line).length).toBe(1);
+          expect(slice0(handle!).like!.status).toBeNull(); expect(column(/^try again$/i).length).toBe(0);
+          expect((await ui()).likeEngine).toBe("walk");
+          announced.length = 0;
+        }
+        // An answer that never comes: the same, by the tab's own clock.
+        vi.useFakeTimers();
+        try { like().onEngine!("near"); vi.advanceTimersByTime(20_001); } finally { vi.useRealTimers(); }
+        await waitFor(() => expect(text()).toContain("Title 51"));
+        expect(like().engineGroup!.line).toBe("The server did not answer.");
+      });
+
+      it("a load in a remembered engine that cannot answer asks the walk once and says so once with that list; the choice stays remembered", async () => {
+        await fakeBrowser.storage.local.set({ "recommend:ui:9": { tab: "like", unheard: false, purchasable: false, albumsOnly: false, likeEngine: "near" } });
+        start(); await waitFor(() => expect(sent.length).toBe(1));
+        expect(sent[0]![2]).toEqual({ id: ID, seeds: ["a1"], engine: "near" });
+        expect(like().engine).toBe("near");                                                // no list yet: the mark is the choice
+        state("running"); state("failed", "near-none");
+        await waitFor(() => expect(sent.length).toBe(2));
+        expect(sent[1]![2]).toEqual({ id: ID, seeds: ["a1"] });
+        land([51, 52]);
+        await waitFor(() => expect(text()).toContain("Title 51"));
+        expect(like().engine).toBe("walk");
+        expect(like().engineGroup!.line).toBe("Nearby albums are made with each week's model. None yet.");
+        expect(announced.filter((a) => a.includes("None yet")).length).toBe(1);
+        expect((await ui()).likeEngine).toBe("near");
+        expect(sent.length).toBe(2);
+      });
+
+      it("with no list on screen a press only moves the remembered choice; a play says the engine and the order in force (like@027.4 to .6)", async () => {
+        cached.set("a61", { ...cached.get("a1")!, key: "a61", id: 61, albumId: 61 });
+        start(null);
+        await waitFor(() => expect(slice0(handle!).tabs).not.toBeNull());
+        like().onEngine!("near");
+        expect(sent.length).toBe(0); expect(like().engine).toBe("near");
+        await waitFor(async () => expect((await ui()).likeEngine).toBe("near"));
+        handle!.stop(); document.body.innerHTML = fixture; sent.length = 0;
+        start(); await waitFor(() => expect(sent.length).toBe(1));
+        expect(sent[0]![2]).toEqual({ id: ID, seeds: ["a1"], engine: "near" });
+        land([61], { engine: "near", releases: nearRel([61]) });
+        await waitFor(() => expect(text()).toContain("Title 61"));
+        const origin = async () => { plays.length = 0; buttons(/^play$/i)[0]!.click(); await waitFor(() => expect(plays.length).toBe(1)); buttons(/^pause$/i)[0]?.click(); return plays[0]![2]; };
+        expect(await origin()).toBe("like@027.4");
+        slice0(handle!).onOrder!("blended"); land([61], { engine: "near", releases: nearRel([61]), order: "blended", scored: 1, of: 1 });
+        await waitFor(() => expect(slice0(handle!).order).toBe("blended"));
+        expect(sent.at(-1)![2]).toEqual({ id: ID, seeds: ["a1"], order: "blended", engine: "near" });   // an order press keeps the engine
+        expect(await origin()).toBe("like@027.5");
+        slice0(handle!).onOrder!("taste"); land([61], { engine: "near", releases: nearRel([61]), order: "taste", scored: 1, of: 1 });
+        await waitFor(() => expect(slice0(handle!).order).toBe("taste"));
+        expect(await origin()).toBe("like@027.6");
+      });
+    });
+
     describe("027 AC-4: not connected, there is no Like this", () => {
       const more = () => root().querySelectorAll("a[aria-label^='More like']").length;
       it("a For you card draws More like this only while Like this exists, and nothing else of the card moves", async () => {

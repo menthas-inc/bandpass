@@ -562,6 +562,48 @@ describe("026 C4: Your taste on the wishlist tab", () => {
     expect(src.calls).toEqual([]);
   });
 
+  it("host-page review 5: the row and Bandpass's grid take Bandcamp's block's width, measured while it was still shown, and are centred", async () => {
+    wishPage(143); const src = source(143); const t = taste();
+    // The block measures 1,256 px while it lays out, nothing once hidden: as a browser measures a display: none element.
+    block().getBoundingClientRect = () => ({ width: block().style.display === "none" ? 0 : 1256 }) as DOMRect;
+    start(src, t); await tick(10);
+    expect(host()!.style.width).toBe("1256px");
+    press(row(), "Your taste"); await tick(12);
+    asks[0]!.onScores(new Map([["a1", 900]])); asks[0]!.end("done"); await tick();
+    expect(block().style.display).toBe("none");
+    const grid = document.querySelector<HTMLElement>(STAND_IN_SELECTOR)!;
+    expect(grid.style.width).toBe("1256px"); expect(grid.style.marginLeft).toBe("auto"); expect(grid.style.marginRight).toBe("auto");
+    expect(host()!.style.width).toBe("1256px");
+  });
+  it("host-page review 6: the wishlist's own words when it reads: 'Read all N to sort' says wishlist, and the read's end says wishlist", async () => {
+    // Every text the live region is given, as it is given: one is overwritten by the next within the same task.
+    const said: string[] = [];
+    const watch = () => { const live = row().querySelector("[role=status]")!; said.push(live.textContent ?? ""); new MutationObserver((records) => { for (const r of records) { if (r.oldValue) said.push(r.oldValue); for (const x of r.removedNodes) said.push(x.textContent ?? ""); } said.push(live.textContent ?? ""); }).observe(live, { childList: true, characterData: true, characterDataOldValue: true, subtree: true }); };
+    const live = () => said.join(" | ");
+    wishPage(600); const src = source(600); const t = taste();
+    start(src, t); await tick(10); watch();
+    press(row(), "Your taste"); await tick(10);
+    expect(live()).not.toMatch(/collection/i);
+    // The read's end is announced, then at once the ask: hold the ask so the read's own words are the last.
+    t.load.mockImplementation(() => new Promise<string>(() => undefined));
+    press(row(), "Read all 600 to sort"); await tick(20);
+    expect(live()).toMatch(/Wishlist read, 600 items/); expect(live()).not.toMatch(/collection/i); expect(row().textContent).not.toMatch(/collection/i);
+    // A wishlist with no count printed: the line names the wishlist.
+    handle!.stop(); handle = null;
+    const blob = JSON.parse(fx("wishlist-pagedata.json")); delete blob.wishlist_data.item_count;
+    document.body.innerHTML = `<div id="pagedata"></div>${fx("wishlist.html")}`; document.querySelector("#pagedata")!.setAttribute("data-blob", JSON.stringify(blob));
+    said.length = 0; start(source(40), taste()); await tick(10); watch();
+    press(row(), "Your taste"); await tick(10);
+    press(row(), "Date added"); await tick(4); press(row(), "Your taste"); await tick(10);   // the second press finds the read waiting for a press
+    expect(row().textContent).toContain("Read the whole wishlist to sort"); expect(live()).toMatch(/Read the whole wishlist to sort/); expect(live()).not.toMatch(/collection/i);
+  });
+  it("host-page review 8: a wishlist the page data says is hidden is said to be private with no call; a list in that field is not that", async () => {
+    const blob = JSON.parse(fx("wishlist-pagedata.json")); blob.wishlist_data.hidden = true;
+    document.body.innerHTML = `<div id="pagedata"></div>${fx("wishlist.html")}`; document.querySelector("#pagedata")!.setAttribute("data-blob", JSON.stringify(blob));
+    const src = source(40); start(src, taste()); await tick(10);
+    press(row(), "Your taste"); await tick(10);
+    expect(src.calls).toEqual([]); expect(row().textContent).toContain("This fan's wishlist is private");
+  });
   it("another fan's wishlist is drawn by Bandcamp only when its tab is opened: the row starts then", async () => {
     page(165);                                                                        // another fan's page, on the collection tab: #wishlist-grid is empty
     const src = source(40); const t = taste();

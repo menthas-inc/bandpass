@@ -30,7 +30,7 @@ const RawItem = z.object({
   num_streamable_tracks: z.optional(z.nullable(z.number())),
 });
 const RawFeatured = z.object({ id: Id, title: z.optional(z.nullable(z.string())), track_number: z.optional(z.nullable(z.number())), duration: z.optional(z.nullable(z.number())) });
-const RawCount = z.optional(z.nullable(z.object({ item_count: z.optional(z.nullable(z.number())) })));
+const RawCount = z.optional(z.nullable(z.object({ item_count: z.optional(z.nullable(z.number())), /** 026: `true` read as a wishlist that cannot be read; the captures hold a list there (`[]`), which is not that. Unobserved as `true`. */ hidden: z.optional(z.unknown()) })));
 const RawBlob = z.object({
   fan_data: z.object({ fan_id: Id, is_own_page: z.optional(z.nullable(z.boolean())) }),
   /** 013: the viewer's own relation to the items on this page (`item_id` → `{item_type, purchased}`). */
@@ -74,6 +74,8 @@ export interface FanPageData {
   collectionCount?: number;
   /** 013: item keys the logged-in fan owns, from the page's viewer lookup (memory only; never stored). */
   viewerOwned: Set<string>;
+  /** 026 (host-page review 8): `wishlist_data.hidden` is `true`, read as a wishlist that cannot be read. Absent otherwise. */
+  wishlistHidden?: true;
 }
 
 const SUBDOMAIN = /^[a-z0-9-]{1,63}$/;
@@ -137,7 +139,7 @@ export function readFanPageData(doc: Document): FanPageData | null {
     const collectionCount = counts.collection ?? nonNegInt(b.collection_count);
     // The lookup is keyed by item id; it counts only for items the page itself carries (host-page review: one probe said item and release ids agree).
     const viewerOwned = new Set([...viewerOwnedFrom(b.current_fan?.item_lookup)].filter((k) => items.has(k)));
-    return { fanId, pageFanId: b.fan_data.fan_id, ownPage, activeTab: b.active_tab ?? "", items, featured, counts, ...(collectionCount !== undefined ? { collectionCount } : {}), viewerOwned };
+    return { fanId, pageFanId: b.fan_data.fan_id, ownPage, activeTab: b.active_tab ?? "", items, featured, counts, ...(collectionCount !== undefined ? { collectionCount } : {}), viewerOwned, ...(b.wishlist_data?.hidden === true ? { wishlistHidden: true as const } : {}) };
   } catch { return null; }
 }
 

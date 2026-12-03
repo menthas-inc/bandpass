@@ -136,7 +136,8 @@ C2 to C4 built 2026-12-03 on `claude/recs-web-883f7a`. As built, where the tasks
   `#wishlist-items-container`, one div deeper in `research/wishlist/capture`, and `div.inner > #wishlist-items` in
   the derived not-mine fixture), so the block is found by its shape: the grid's own child that holds the list. That
   whole block is what the takeover hides, so the row and our grid go beside the wishlist's grid: `inner` is its
-  parent (`#grids` on the page) and `before` the grid itself; a grid inside `#grid-tabs-sticky` is no wrapper.
+  parent (`#grids` on the page) and `before` the grid itself; a grid inside `#grid-tabs-sticky` is no wrapper. The
+  impl-spec's Selectors row is corrected to say so (2026-12-03, Stop 4).
 - **C4:** the wishlist's row is the collection's wiring with `surface: "wishlist"`, started by `startWishlist`, which
   waits for the wrapper (another fan's `#wishlist-grid` is empty until its tab is opened). Nothing is read on
   arrival: the press of Your taste reads, on its own under 500 (it counts in 013's hour of unpressed reads) and
@@ -174,6 +175,16 @@ C5 and C6 built 2026-12-03 on `claude/recs-web-883f7a`. As built, where the task
   joined are sorted; an unjoined card is untouched and draws after. The run the player gets is the drawn order. A
   replaced grid node resets the row and drops the scores held. Not seen live: the gate in C7 (keyboard focus
   follows Bandcamp's order) stands as written.
+
+**The host-page review of C2 to C6 (2026-12-03), each fix seen red first but 4 and 7:** (1) one owner for the fan
+page's stand-in slot, and the collection hands its cards over only while its tab is shown
+(`src/collection/wiring.slot.test.ts`, both rows on the real fan page); (2) a read bounded in pages of what its first
+page held; (3) `visualOrder` refuses a container that is not a grid or flex row and the row stays on Bandcamp's
+order; (4) a swap through no grid: the test was **green on arrival**: the pass with no grid already counts as a
+swap (`null !== lastGrid`) and resets the row; kept as a guard; (5) the wishlist's width measured before the block
+is hidden; (6) the wishlist's own words in two announcements; (7) a handle that did not mount is not kept: no test,
+since the caller and `startCollection` read the same wrapper in the same task and no path to red was found;
+(8) `wishlist_data.hidden` true read as a wishlist that cannot be read.
 
 - [x] **C5 · `visualOrder` and the anchor.** `src/host/discover.test.ts` on `research/discover/capture`: sets `order`
   on the given `li`s and nothing else, restore removes exactly what it set, a card not handed to it is untouched;

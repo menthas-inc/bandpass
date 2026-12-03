@@ -4,11 +4,12 @@
 // storage write is handed to every listener in every tab. The worker reads a copy only when a page asks for it.
 import * as z from "zod/mini";
 import { browser } from "wxt/browser";
-import { MARK_KEY, MAX_TASTE_KEYS, SYNC_STATE, SYNC_TOKEN, SyncStateSchema, likeBody, tasteBody, type SeedId } from "./client";
+import { MARK_KEY, MAX_TASTE_KEYS, SYNC_STATE, SYNC_TOKEN, SyncStateSchema, likeBody, tasteBody, type LikeEngine, type SeedId } from "./client";
 import { LikeSeedWordsSchema } from "../messages";
 
 /** 020: why the server gave no list, as codes; the page owns the sentences, and the server's own words are never shown. */
-export type LikeWhy = "server-away" | "not-connected" | "too-many" | "no-data" | "busy";
+/** 027 slice C: `near-none`, Nearby albums has no index this night (or the server does not know the word). */
+export type LikeWhy = "server-away" | "not-connected" | "too-many" | "no-data" | "busy" | "near-none";
 const Whole = z.number().check(z.int(), z.minimum(0)); const Pos = z.number().check(z.int(), z.positive());
 const Text = z.string().check(z.maxLength(300));
 /** One release of the server's answer. `k` and `score` are absent on a set walk. */
@@ -19,6 +20,8 @@ const LikeAnswerSchema = z.object({
   items: z.array(z.unknown()).check(z.maxLength(500)),
   /** 027 A1: one seed's own words from the index; absent for a set. A word past 300 characters refuses the answer whole. */
   seed: z.optional(LikeSeedWordsSchema),
+  /** 027 slice C: the engine that answered; absent from the walk. */
+  engine: z.optional(z.enum(["walk", "near"])),
 });
 export type LikeAnswer = Omit<z.infer<typeof LikeAnswerSchema>, "items"> & { items: Array<z.infer<typeof LikeItemSchema>> };
 export type Liked = { ok: true; data: LikeAnswer } | { ok: false; why: LikeWhy };
@@ -55,19 +58,22 @@ export class ServerLists {
    * 020: music like a seed, asked of the server. A POST with every id in the body; never asked with no token or while the
    * token stands refused (the sync writes that standing, this only reads it). Nothing is kept: the worker cuts the answer to a list.
    */
-  async like(seeds: SeedId[], buyers?: number[]): Promise<Liked> {
+  async like(seeds: SeedId[], buyers?: number[], engine: LikeEngine = "walk"): Promise<Liked> {
     const got = await browser.storage.local.get([SYNC_TOKEN, SYNC_STATE]);
     const token: unknown = got[SYNC_TOKEN]; const st = SyncStateSchema.safeParse(got[SYNC_STATE]);
     if (typeof token !== "string" || !st.success || st.data.error === "refused") return { ok: false, why: "not-connected" };
     try {
       const r = await (this.d.fetch ?? globalThis.fetch.bind(globalThis))(`${this.d.server}/like`, { method: "POST", credentials: "omit", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(this.d.likeMs ?? 5_000),
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: likeBody(seeds, buyers) });
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: likeBody(seeds, buyers, engine) });
+      if (r.status === 404 && engine === "near") return { ok: false, why: "near-none" };
       if (r.status !== 200) return { ok: false, why: LIKE_STATUS[r.status] ?? "server-away" };
       const p = LikeAnswerSchema.safeParse(await r.json());
       // An item of another shape is left out and the rest stands (the person, 2026-11-19): one bad row must not cost the list.
       // An answer of another shape, or a list with no sound item at all, is no answer. What is said holds counts, never an id or a word (BP-6).
       const items = p.success ? p.data.items.flatMap((i) => { const one = LikeItemSchema.safeParse(i); return one.success ? [one.data] : []; }) : [];
       const sound = p.success && (items.length > 0 || p.data.items.length === 0);
+      // An answer is the engine asked for: a walk's that says near is no answer; a Nearby ask answered as a walk is a server that does not know the word yet.
+      if (sound && (p.data.engine === "near") !== (engine === "near")) return engine === "near" && p.data.engine === undefined ? { ok: false, why: "near-none" } : { ok: false, why: "server-away" };
       if (import.meta.env.DEV && (!sound || items.length < p.data.items.length)) console.debug(`[bandpass] like: ${p.success ? `${p.data.items.length - items.length} of ${p.data.items.length} items left out` : `the server's answer was refused, ${p.error.issues.length} issues`}`);
       return sound ? { ok: true, data: { ...p.data, items } } : { ok: false, why: "server-away" };
     } catch { return { ok: false, why: "server-away" }; }
@@ -149,10 +155,10 @@ export function recsSource(lists: ServerLists | null): (fanId: number) => Promis
  * walk (019), untouched. A refused token is handed to the sync, which alone writes its standing; an answer that lands
  * after a disconnect is dropped.
  */
-export function likeSource(lists: ServerLists | null, refused: () => Promise<void>): (fanId: number, seeds: SeedId[], buyers?: number[]) => Promise<Liked | null> {
-  return async (fanId, seeds, buyers) => {
+export function likeSource(lists: ServerLists | null, refused: () => Promise<void>): (fanId: number, seeds: SeedId[], buyers?: number[], engine?: LikeEngine) => Promise<Liked | null> {
+  return async (fanId, seeds, buyers, engine = "walk") => {
     if (!lists || (await lists.fan()) !== fanId) return null;
-    const r = await lists.like(seeds, buyers);
+    const r = await lists.like(seeds, buyers, engine);
     if ((await lists.fan()) !== fanId) return { ok: false, why: "not-connected" };
     if (!r.ok && r.why === "not-connected") await refused().catch(() => undefined);
     return r;

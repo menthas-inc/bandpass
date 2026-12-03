@@ -45,8 +45,9 @@ export interface FanPageHooks {
 export interface StandInSource { cards(): GridCard[]; box(): HTMLElement | null; /** Followed buyers per item once its list is known. */ following?(key: string): number | undefined; /** 026: the stand-in is in the fan's taste order; a play from it says so in its origin (AC-15). */ taste?: true }
 export interface FanPageHandles {
   stop(): void; setBackground(on: boolean): void;
-  /** 013: while set, the cards are the stand-in's and `items` join the page's own item data (purchasable, preorder, supporters, track counts). */
-  setStandIn(source: StandInSource | null, items?: FanItem[]): void;
+  /** 013: while set, the cards are the stand-in's and `items` join the page's own item data (purchasable, preorder, supporters, track counts).
+      026: the slot has one owner (the collection tab's grid, or the wishlist's): a clear from a caller that does not hold it changes nothing (host-page review, Stop 3). */
+  setStandIn(source: StandInSource | null, items?: FanItem[], owner?: string): void;
   /** 013: a press on a stand-in card's art, already checked as the person's. */
   play(card: GridCard): void;
 }
@@ -70,7 +71,7 @@ export function startFanPage(doc: Document, settings: Pick<Settings, "enabled" |
 
   // ---- the grid ----
   let grid = activeGrid(container);
-  let standIn: StandInSource | null = null;
+  let standIn: StandInSource | null = null; let standInOwner: string | undefined;
   // One read of the grid per sync (the observer's debounced callback), not one per repaint (review 2026-09-09).
   let cardList: GridCard[] = [];
   const cards = (): GridCard[] => cardList;
@@ -328,9 +329,10 @@ export function startFanPage(doc: Document, settings: Pick<Settings, "enabled" |
   debug(`mounted on the ${grid?.tab ?? "no"} grid with ${cards().length} cards`);
 
   return {
-    setStandIn: (source, items = []) => {
+    setStandIn: (source, items = [], owner) => {
+      if (!source && standIn && standInOwner !== owner) return;
       for (const i of items) if (!data.items.has(i.key)) data.items.set(i.key, i);
-      standIn = source;
+      standIn = source; standInOwner = source ? owner : undefined;
       sync();
     },
     play: (card) => playCard(card, 0),

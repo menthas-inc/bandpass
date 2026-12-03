@@ -200,6 +200,7 @@ describe("026 C5: the drawn order of the results, and the row's place (on the li
     // The capture is the whole page: its stylesheet links and scripts are cut first, so the test DOM asks the network for nothing.
     document.body.innerHTML = readFileSync(path.resolve(process.cwd(), "research/discover/capture/discover-dom.html"), "utf8").replace(/<script\b[\s\S]*?<\/script>|<link\b[^>]*>/gi, "");
     const grid = findCardGrid(document)!;
+    grid.style.display = "grid";   // what Bandcamp's own stylesheet gives it (DISCOVER_REFERENCE.md); the capture carries no stylesheet
     return { grid, lis: discoverCards(grid).map((c) => c.li) };
   };
   it("visualOrder sets `order` on the cards handed to it and nothing else: no card moves, and a card not handed over is untouched and draws after them", () => {
@@ -215,7 +216,7 @@ describe("026 C5: the drawn order of the results, and the row's place (on the li
     expect([c, a, b].map((li) => Number(li.style.order))).toEqual([-3, -2, -1]);
     expect(rest.style.order).toBe(""); expect(rest.getAttribute("style")).toBe(styles[3]);
     for (const li of [a, b, c]) expect(li.getAttribute("style")!.replace(/\s*order:\s*-?\d+;?\s*/, "").trim()).toBe((styles[lis.indexOf(li)] ?? "").trim());   // one property added, the card's own kept
-    expect(grid.getAttribute("style")).toBeNull();
+    expect(grid.getAttribute("style")).toBe("display: grid;");                       // the grid's own style is untouched
     expect(grid.innerHTML).not.toBe(html);
   });
   it("its restore removes exactly what it set: every card's style attribute is as it was, a value Bandcamp set itself comes back, and a card another hand styled meanwhile keeps that", () => {
@@ -225,7 +226,7 @@ describe("026 C5: the drawn order of the results, and the row's place (on the li
     c.removeAttribute("style");
     const before = [a, b, c].map((li) => li.getAttribute("style"));
     const html = grid.innerHTML;
-    const restore = visualOrder(grid, [b, c, a]);
+    const restore = visualOrder(grid, [b, c, a])!;
     const was = lis[5]!.getAttribute("style");
     lis[5]!.style.setProperty("z-index", "3");                                        // another hand on a card of the grid
     restore();
@@ -235,6 +236,23 @@ describe("026 C5: the drawn order of the results, and the row's place (on the li
     expect(grid.innerHTML).toBe(html);
     restore();                                                                        // twice is nothing
     expect(grid.innerHTML).toBe(html);
+  });
+  it("host-page review 3: a container that no longer lays out as a grid or a flex row is not styled at all: no restore, the shape change said, and the caller stays on Bandcamp's order", () => {
+    const { grid, lis } = capture();
+    const said = vi.spyOn(console, "debug").mockImplementation(() => undefined);
+    try {
+      for (const display of ["block", "contents", "table", ""]) {
+        grid.style.display = display;
+        expect(visualOrder(grid, lis.slice(0, 3)), display).toBeNull();
+        expect(lis.slice(0, 3).every((li) => li.style.order === "")).toBe(true);
+      }
+      expect(said.mock.calls.some(([m]) => /discover: the results are laid out as/.test(String(m)))).toBe(true);
+      for (const display of ["grid", "inline-grid", "flex", "inline-flex"]) {
+        grid.style.display = display;
+        const restore = visualOrder(grid, lis.slice(0, 2));
+        expect(restore, display).not.toBeNull(); restore!();
+      }
+    } finally { said.mockRestore(); }
   });
   it("a card that is not in this grid is not styled", () => {
     const { grid, lis } = capture();

@@ -16,7 +16,7 @@ import { bandUrl, tagUrl, type Release, type ReleaseTrack } from "../host/releas
 import type { SupporterThumb } from "../feed/supportersPreview";
 import type { Result } from "../host/http";
 import type { WishlistItem } from "../host/wishlist";
-import { artUrl, LikeOrderSchema, type GenerateSettings, type LikeOrder, type LikeSeed, type WorkerToFeed } from "../messages";
+import { artUrl, LikeEngineSchema, LikeOrderSchema, type GenerateSettings, type LikeEngine, type LikeOrder, type LikeSeed, type WorkerToFeed } from "../messages";
 import { TASTE } from "../taste/client";
 import { parseSeedLink, type SeedHit, type SeedLink } from "../host/search";
 import { feedSlug, likeHash, likeHref, readLikeLink } from "../host/likeLink";
@@ -55,7 +55,11 @@ const LIKE_CODES: Record<string, readonly [string, boolean]> = {
   "server-away": ["The server did not answer.", true], "not-connected": ["This device is no longer connected. Check Sync on the options page.", true],
   "too-many": ["Too many requests just now. Try again in a minute.", true], "no-data": ["No data yet. The server builds it overnight.", true],
   busy: ["A Find similar is already running.", true], empty: [LIKE_COPY.empty, false], "all-yours": [LIKE_COPY.allHidden, false],
+  /** 027 slice C (AC-18): Nearby albums cannot answer. Said under the switch, never in the list's place: the other engine's list is drawn. */
+  "near-none": ["Nearby albums are made with each week's model. None yet.", false], "near-seed": ["This one is not in the model yet. It needs five buyers.", false],
 };
+/** 027 slice C (AC-16): Similar by, the two engines. */
+const LIKE_ENGINES = [{ id: "walk" as const, label: "Fans also bought" }, { id: "near" as const, label: "Nearby albums" }];
 /** 026 C1, 027 AC-14: the Like this tab's three orders. List order and Blended run one way; Your taste reverses as everywhere. */
 const BLENDED = "Blended, the list and your taste together";
 const LIKE_ORDERS: NonNullable<RailSlice["orders"]> = [
@@ -112,7 +116,7 @@ export interface RecommendDeps {
   onConnectedChange?(cb: (c: boolean | "refused") => void): () => void;
   client: { /** 023: read the server's list. */ generate(fanId: number, s: GenerateSettings): void; onState(cb: (s: GenerateState) => void): () => void;
     /** 023 tweak (2026-12-03): ask the worker, quietly, whether the server has a newer list than the kept one; it answers `onNewer`, or not at all. */ check?(fanId: number): void; onNewer?(cb: (m: { newer: boolean }) => void): () => void;
-    /** 020, 027: the list's id, the keys to ask the server by, and a thin seed's buyers; the states and the list come back to this tab alone. */ like?(fanId: number, like: LikeSeed, o: { id: string; seeds: string[]; buyers?: number[]; /** 027 AC-14: the order to cut the answer in; absent, the engine's own. */ order?: LikeOrder; reversed?: boolean }): void; onLikeState?(cb: (s: LikeState) => void): () => void; onLikeList?(cb: (m: LikeListMessage) => void): () => void };
+    /** 020, 027: the list's id, the keys to ask the server by, and a thin seed's buyers; the states and the list come back to this tab alone. */ like?(fanId: number, like: LikeSeed, o: { id: string; seeds: string[]; buyers?: number[]; /** 027 AC-14: the order to cut the answer in; absent, the engine's own. */ order?: LikeOrder; reversed?: boolean; /** 027 slice C: absent, the walk. */ engine?: LikeEngine }): void; onLikeState?(cb: (s: LikeState) => void): () => void; onLikeList?(cb: (m: LikeListMessage) => void): () => void };
   /** 019: Like this's lookup (`src/host/search.ts`) and seed read (`likeRead.ts`); without them the tab is not drawn. */
   like?: { lookup(link: SeedLink): Promise<Result<SeedHit | null>>; read(seed: LikeSeed, o: { signal: AbortSignal; /** Stop at the keys to ask by, or at the buyers of a thin seed. */ upTo: LikeReadUpTo }): Promise<LikeReadResult>;
     /** 020 AC-12: the sync's standing, read again at each press: anything but `true` (not connected, or a token that no longer works) and nothing is asked, of the server or of Bandcamp. */ connected?(): Promise<boolean | "refused">;
@@ -179,7 +183,7 @@ const defaultObserve = (el: Element, cb: () => void): (() => void) => {
 /** 010: the four short forms, singularised; a band the person buys from with no fan behind it names the band alone. */
 /** How many cards at the top of a list ask for their details ahead of the queue. */
 const FIRST_CARDS = 3;
-export function reasonText(r: { form: "band" | "label"; name: string; fans: number } | { form: "walk"; fans: number } | { form: "tags"; items: number } | { form: "local"; text: string } | { form: "bought"; fans?: number; of?: number }): string {
+export function reasonText(r: { form: "band" | "label"; name: string; fans: number } | { form: "walk"; fans: number } | { form: "tags"; items: number } | { form: "local"; text: string } | { form: "bought"; fans?: number; of?: number } | { form: "near" }): string {
   const n = (x: number) => x.toLocaleString();
   const fans = (x: number) => `${n(x)} ${x === 1 ? "fan" : "fans"} like you`;
   // In the band and label forms the fans bought from the band, not this release, and the line says so (UX review 2026-09-14); the walk form's fans bought this one.
@@ -191,6 +195,7 @@ export function reasonText(r: { form: "band" | "label"; name: string; fans: numb
     case "local": return r.text;
     // 020 AC-18: k of the n buyers the server looked at; no number for a list walked from supplied buyers.
     case "bought": return r.fans && r.of ? `${n(r.fans)} of ${n(r.of)} fans who bought it also bought this` : "Fans who bought it also bought this";
+    case "near": return "Close to it in Bandpass's model";
   }
 }
 export function reasonFor(neighbours: number, shared: number): string { return `${neighbours} ${neighbours === 1 ? "fan who owns" : "fans who own"} ${shared} of yours`; }
@@ -216,12 +221,15 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   let likeRecord: LikeList | null = null; let likeDraft = ""; let likeStatus: string | null = null;
   /** 027 AC-14, AC-15: the order the list on screen is in, with its count scored when the order read the fan's taste; the re-cut asked for while the list stays
       drawn (its timer is this tab's own clock on the worker's word); and why the last order asked for could not answer, said once. */
-  let likeOrder: { order: LikeOrder; reversed: boolean; scored?: number; of?: number } = { order: "list", reversed: false };
-  let ordering: { timer: ReturnType<typeof setTimeout> } | null = null;
+  let likeOrder: { order: LikeOrder; reversed: boolean; scored?: number; of?: number; /** 027 slice C: the engine the list is from. */ engine: LikeEngine } = { order: "list", reversed: false, engine: "walk" };
+  /** A re-cut asked for while the list stays drawn; `engine`: it is an engine press, which asks for another list and draws "Finding similar…" in its place. */
+  let ordering: { timer: ReturnType<typeof setTimeout>; engine?: true } | null = null;
   let orderFailed: string | null = null;
+  /** 027 slice C (AC-18): why Nearby albums could not answer, under the switch, said once. */
+  let engineNote: string | null = null;
   /** 027: the links for the view with no list; the ask in flight (its record, its seed, whether it came from a load); what the column says in a list's place
       (a failure with Try again, a thin seed on a load); the links just cleared, while Undo is offered; the id a load is still waiting on. */
-  let links: LikeLink[] = []; let asking: { link: LikeLink; seed: LikeSeed; load: boolean } | null = null;
+  let links: LikeLink[] = []; let asking: { link: LikeLink; seed: LikeSeed; load: boolean; engine?: LikeEngine } | null = null;
   let column: { text: string; action?: { label: string; onPress: () => void } } | null = null;
   let cleared: { was: LikeLink[]; timer: ReturnType<typeof setTimeout> } | null = null;
   let waitingFor: { id: string; timer: ReturnType<typeof setTimeout> } | null = null;
@@ -310,7 +318,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   const visibleReleases = () => listed().filter(passes);
   const cards = (): StoryCard[] => visibleReleases().map((r) => cardOf(r.key, r.item!));
   /** The origin of the release cards: the Like list's, else For you's one code, New to me on or off (023 AC-6). */
-  const releaseOrigin = (): string => (likeActive() ? likeOrigin("walk", likeOrder.order) : LOCAL_ORIGIN);
+  const releaseOrigin = (): string => (likeActive() ? likeOrigin(likeOrder.engine, likeOrder.order) : LOCAL_ORIGIN);
   const clearPending = () => { if (!pendingPlay) return; clearTimeout(pendingPlay.timer); pendingPlay = null; };
   const markPending = (key: string) => { clearPending(); pendingPlay = { key, timer: setTimeout(() => { pendingPlay = null; render(); }, 3_000) }; };
   /** Whether a card reads Pause: the pending one while a press waits on the player, else what the view plays. */
@@ -379,7 +387,8 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     } : { loading: asked.has(r.key) && !failed, note: failed ? "Tracks could not load" : i.source === "band" && !asked.has(r.key) ? "Tracks and price load when played" : asked.has(r.key) ? undefined : asked.size >= 120 ? "Tracks load when played" : undefined };
     return {
       kind: "release", id: r.key, title: card.title || "Loading the details", artist: card.artist, artUrl: i.artId ? artUrl(i.artId, 5) ?? null : rel?.artId ? artUrl(rel.artId, 5) ?? null : null, itemUrl: rel?.pageUrl ?? d.releaseUrl?.(r.key) ?? null, artistUrl: rel?.pageUrl ? bandUrl(rel.pageUrl) ?? null : null,
-      reason: likeActive() && likeRecord && r.reason?.form !== "bought" ? likeReason(likeRecord.link, r.neighbours) : r.reason ? reasonText(r.reason) : reasonFor(r.neighbours, r.shared), story: r.reason?.form === "tags" || (r.reason && r.reason.form !== "walk" && r.reason.form !== "local" && r.reason.fans === 0) ? "taste" as const : "fans" as const, ...(likeActive() && likeRecord?.link.title ? { seedTitle: likeRecord.link.title } : {}), ...(supporters ? { supporters } : {}),
+      reason: likeActive() && likeRecord && r.reason?.form === "near" ? `Close to ${likeRecord.link.title} in Bandpass's model` : likeActive() && likeRecord && r.reason?.form !== "bought" ? likeReason(likeRecord.link, r.neighbours) : r.reason ? reasonText(r.reason) : reasonFor(r.neighbours, r.shared),
+      story: r.reason?.form === "near" ? "near" as const : r.reason?.form === "tags" || (r.reason && r.reason.form !== "walk" && r.reason.form !== "local" && r.reason.fans === 0) ? "taste" as const : "fans" as const, ...(likeActive() && likeRecord?.link.title ? { seedTitle: likeRecord.link.title } : {}), ...(supporters ? { supporters } : {}),
       ...(thumbs ? { thumbs } : {}), ...(tags ? { tags } : {}), ...(track ? { track } : {}), ...(rel?.bandImageId ? { avatarUrl: avatarUrl(rel.bandImageId) ?? null } : {}), ...(follow ? { follow } : {}), askPrice: !(settings?.buyAtMinimum ?? true) && !rel?.setPrice,
       playing: isPlaying(r.key), paused, heard: d.heard?.(r.key) ?? false, wishlisted: wishlisted.has(r.key), wishlistBusy: wishBusy.has(r.key),
       // 027 AC-4: no More like this while Like this itself is not there.
@@ -428,6 +437,8 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   const feedProps = (): RecommendFeedProps => {
     const all = visibleReleases(); const show = all.slice(0, PAGE * page);
     if (likeActive()) {
+      // 027 slice C (AC-16): an engine press asks for another list: the column says so, and the list drawn is kept to come back if it cannot answer.
+      if (ordering?.engine) return { cards: [], more: false, loading: false, empty: { text: LIKE_COPY.building }, onMore, width: HOST_STORY_COLUMN_WIDTH, accent: LIKE };
       // With no list (027 AC-6: none is kept, so there is none until one is asked for): what is being done, where the person is looking
       // (019 live pass; an ask of the server has no Cancel); else what came of the ask, with its one button; else the links to the last requests (AC-10), or 019's line.
       // 020 AC-17: the column says what the status line says; a seed already known (More like this, a link) has nothing to look up.
@@ -537,9 +548,30 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     orderFailed = null;
     ordering = { timer: setTimeout(() => { if (ordering) failOrder(LIKE_CODES["server-away"]![0]); }, SERVER_WAIT_MS) };
     const link = likeRecord.link;
-    d.client.like?.(d.fanId, seedOf(link), { id: link.id, seeds: link.seeds, ...(order !== "list" ? { order } : {}), ...(reversed ? { reversed } : {}) });
+    d.client.like?.(d.fanId, seedOf(link), { id: link.id, seeds: link.seeds, ...(order !== "list" ? { order } : {}), ...(reversed ? { reversed } : {}), ...(likeOrder.engine === "near" ? { engine: "near" as const } : {}) });
     if (order !== "list") announce(TASTE.asking);
     render();
+  };
+  // ---- 027 slice C: Similar by ----
+  /** Nearby albums could not answer a press: the kept list is drawn again with the mark on its engine, the sentence said once, and the remembered engine
+      put back to the one drawn, so the next list is not asked of an engine that just failed. */
+  const failEngine = (line: string) => {
+    endOrdering(); engineNote = line;
+    ui = { ...ui, likeEngine: likeOrder.engine }; void writeUi(d.fanId, ui).catch(() => undefined);
+    announce(line); render();
+  };
+  /** A press in Similar by. With a list on screen the same record is asked again of the other engine, in the remembered order; with none it is the remembered choice alone. */
+  const pressEngine = (id: string) => {
+    const p = LikeEngineSchema.safeParse(id); if (!p.success || likeBusy || ordering) return;
+    const engine = p.data;
+    if (!likeRecord) { if (engine !== (ui.likeEngine ?? "walk")) { ui = { ...ui, likeEngine: engine }; void writeUi(d.fanId, ui).catch(() => undefined); engineNote = null; render(); } return; }
+    if (engine === likeOrder.engine) return;
+    ui = { ...ui, likeEngine: engine }; void writeUi(d.fanId, ui).catch(() => undefined);
+    engineNote = null; orderFailed = null;
+    ordering = { timer: setTimeout(() => { if (ordering) failEngine(LIKE_CODES["server-away"]![0]); }, SERVER_WAIT_MS), engine: true };
+    const link = likeRecord.link;
+    d.client.like?.(d.fanId, seedOf(link), { id: link.id, seeds: link.seeds, ...chosenOrder(), ...(engine === "near" ? { engine } : {}) });
+    announce(LIKE_COPY.building); render();
   };
   const seedOf = (l: LikeLink): LikeSeed => ({ kind: l.kind, key: l.kind === "release" ? l.seeds[0]! : null, bandId: l.bandId, title: l.title, artist: l.artist });
   /** An ask came to nothing: the sentence, in the rail and in the column where the list would be, with Try again where asking again can come to something else. */
@@ -552,9 +584,9 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   const watchServer = () => { clearLikeTimer(); likeTimer = setTimeout(() => { likeTimer = null; if (likeBusy !== "build") return; failAsk(LIKE_CODES["server-away"]![0], true); }, SERVER_WAIT_MS); };
   /** 027: ask the worker for the list this link names. The record is on the device by now, so the address resolves; the worker asks the Bandpass
       server (or answers from its memory) and nobody else. `load`: the ask came from a load, which never reads Bandcamp (AC-8). */
-  const ask = (link: LikeLink, seed: LikeSeed, load: boolean, quiet = false) => {
-    asking = { link, seed, load }; likeRecord = null; column = null; thinNote = null; likeBusy = "build"; page = 1; endOrdering(); orderFailed = null; watchServer();
-    d.client.like?.(d.fanId, seed, { id: link.id, seeds: link.seeds, ...chosenOrder() });
+  const ask = (link: LikeLink, seed: LikeSeed, load: boolean, quiet = false, engine: LikeEngine = ui.likeEngine ?? "walk") => {
+    asking = { link, seed, load, engine }; likeRecord = null; column = null; thinNote = null; likeBusy = "build"; page = 1; endOrdering(); orderFailed = null; engineNote = null; watchServer();
+    d.client.like?.(d.fanId, seed, { id: link.id, seeds: link.seeds, ...chosenOrder(), ...(engine === "near" ? { engine } : {}) });
     setLike(LIKE_COPY.building, false, quiet);
   };
   /** Try again: the same record asked again, once the connection is looked at; nothing is looked up or read a second time. */
@@ -634,11 +666,14 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   const likeSlice = (): LikeControlsProps => ({
     draft: likeDraft, onDraft: (t) => { likeDraft = t.slice(0, 400); if (!likeBusy) { likeStatus = null; likeError = false; } d.onRailChange(); }, onSubmit: () => { void findSimilar(); }, status: likeStatus, tone: likeError ? "error" : null,
     note: likeNote(),
+    // 027 slice C (AC-16): the mark is the engine the list drawn is from; with no list, the remembered choice. Both groups wait while a list is asked for.
+    engines: LIKE_ENGINES, engine: likeRecord ? likeOrder.engine : ui.likeEngine ?? "walk", onEngine: pressEngine,
+    engineGroup: { blocked: likeBusy !== null || ordering !== null, line: engineNote },
     hiddenCount: negatives.items.length, onClearHidden: () => { void clearNegatives(d.fanId).then(async () => { negatives = await readNegatives(d.fanId); render(); }); },
   });
   /** Reset ends whatever runs (the code review) and returns to the links view (027 AC-10): the fragment goes, the link stays among the recent ones. */
   const resetLike = () => {
-    endLike(); stopWaiting(); endOrdering(); orderFailed = null; asking = null; column = null; thinNote = null; likeDraft = ""; likeStatus = null; likeError = false; page = 1;
+    endLike(); stopWaiting(); endOrdering(); orderFailed = null; engineNote = null; asking = null; column = null; thinNote = null; likeDraft = ""; likeStatus = null; likeError = false; page = 1;
     likeRecord = null; setHash(""); render(); void reload();
   };
   // ---- 027 AC-10: the links view ----
@@ -697,7 +732,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
         shown: all.length, total: listed().filter((r) => r.item).length, dirty: false,
         // The mark is where the list is; with no list, the remembered choice (which the next list is asked in).
         orders: LIKE_ORDERS, order: likeRecord ? likeOrder.order : ui.likeOrder ?? "list", orderReversed: likeRecord !== null && likeOrder.reversed, onOrder: pressOrder,
-        orderGroup: { blocked: likeBusy !== null || ordering !== null, line: ordering ? (ui.likeOrder && ui.likeOrder !== "list" ? TASTE.asking : null) : orderFailed ?? (likeRecord ? orderSaid(likeOrder, false) : null) },
+        orderGroup: { blocked: likeBusy !== null || ordering !== null, line: ordering ? (!ordering.engine && ui.likeOrder && ui.likeOrder !== "list" ? TASTE.asking : null) : orderFailed ?? (likeRecord ? orderSaid(likeOrder, false) : null) },
       };
     }
     const all = active ? visibleReleases() : [];
@@ -746,7 +781,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   if (d.like) cleanups.push(onLikeLinksChanged(d.fanId, () => { if (likeRecord || (asking && !waitingFor)) return; void reload(); }));
   if (d.client.onLikeState) cleanups.push(d.client.onLikeState((s) => {
     // 027 AC-15: the worker's word on a re-cut. A failure (it held no answer and the server gave none) leaves the list and says so; anything else is on its way.
-    if (ordering && !asking && likeRecord && s.id === likeRecord.link.id) { if (s.state === "failed") { const code = s.reason ? LIKE_CODES[s.reason] : undefined; failOrder(code ? code[0] : LIKE_COPY.failed); } return; }
+    if (ordering && !asking && likeRecord && s.id === likeRecord.link.id) { if (s.state === "failed") { const code = s.reason ? LIKE_CODES[s.reason] : undefined; const line = code ? code[0] : LIKE_COPY.failed; if (ordering.engine) failEngine(line); else failOrder(line); } return; }
     // The worker speaks to the tab that asked, of the list it asked for; anything else (an ask this tab gave up on) is dropped.
     if (!asking || s.id !== asking.link.id || !likeBusy) return;
     if (s.state === "running") {
@@ -756,6 +791,10 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
       likeBusy = "build"; watchServer(); if (!likeStatus || likeStatus === LIKE_COPY.lookingUp) likeStatus = LIKE_COPY.building; render(); return;
     }
     if (s.state !== "failed") return;
+    // AC-17: a load in a remembered Nearby albums that cannot answer asks the walk once and says why once, with that list; the choice stays remembered.
+    if (asking.engine === "near" && (s.reason === "near-none" || s.reason === "near-seed")) {
+      const a = asking; endLike(); ask(a.link, a.seed, a.load, true, "walk"); engineNote = LIKE_CODES[s.reason]![0]; render(); return;
+    }
     const note = thinNote; thinNote = null;
     const code = s.reason ? LIKE_CODES[s.reason] : undefined;
     // A buyer list that could not be read is the truer line when nothing came of the ask; a failure the worker gave no code of ours for (it threw) is the plain sentence.
@@ -766,11 +805,14 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     // 027 AC-15: the re-cut of the list on screen. An order that could not answer comes back in the engine's order with its reason: that list is not
     // taken, and the one drawn stays as it was. Otherwise the same cards re-ordered, the pages read kept.
     if (ordering && !asking && likeRecord && m.id === likeRecord.link.id) {
-      if (m.tasteWhy) { failOrder(TASTE.failed(m.tasteWhy)); return; }
-      endOrdering(); orderFailed = null;
+      const engine = Boolean(ordering.engine);
+      // An order press whose order could not answer: that list is not taken. An engine press takes its list (another list), with the order's reason if any.
+      if (m.tasteWhy && !engine) { failOrder(TASTE.failed(m.tasteWhy)); return; }
+      endOrdering(); orderFailed = engine && m.tasteWhy ? TASTE.failed(m.tasteWhy) : null;
       likeRecord = { ...likeRecord, releases: m.releases, builtAt: m.builtAt, ...(m.nightAt !== undefined ? { nightAt: m.nightAt } : {}) };
-      likeOrder = { order: m.order ?? "list", reversed: m.reversed === true, ...(m.scored !== undefined && m.of !== undefined ? { scored: m.scored, of: m.of } : {}) };
-      announce(orderSaid(likeOrder, true) ?? "List order"); render(); askReleases(); void loadReleases();
+      likeOrder = { order: m.order ?? "list", reversed: m.reversed === true, engine: m.engine ?? "walk", ...(m.scored !== undefined && m.of !== undefined ? { scored: m.scored, of: m.of } : {}) };
+      if (engine) page = 1;
+      announce(engine ? "Found similar music" : orderSaid(likeOrder, true) ?? "List order"); render(); askReleases(); void loadReleases();
       return;
     }
     if (!asking || m.id !== asking.link.id) return;
@@ -779,11 +821,12 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     const title = m.seed?.title ?? (a.link.title || a.seed.title); const artist = m.seed ? m.seed.artist ?? "" : a.link.artist || (a.seed.kind === "release" ? a.seed.artist : "");
     likeRecord = { link: { ...a.link, title, artist, ...(m.seed?.type ? { type: m.seed.type } : {}) }, releases: m.releases, builtAt: m.builtAt, ...(m.nightAt !== undefined ? { nightAt: m.nightAt } : {}) };
     // AC-17: a remembered order that could not answer draws the engine's and says so once, here.
-    likeOrder = { order: m.order ?? "list", reversed: m.reversed === true, ...(m.scored !== undefined && m.of !== undefined ? { scored: m.scored, of: m.of } : {}) };
+    likeOrder = { order: m.order ?? "list", reversed: m.reversed === true, engine: m.engine ?? "walk", ...(m.scored !== undefined && m.of !== undefined ? { scored: m.scored, of: m.of } : {}) };
     orderFailed = m.tasteWhy ? TASTE.failed(m.tasteWhy) : null;
     if (m.seed) void nameLikeLink(d.fanId, a.link.id, { title: m.seed.title, artist: m.seed.artist ?? "" }).catch(() => undefined);
     likeStatus = null; likeError = false; page = 1;
-    announce(orderFailed ? `Found similar music. ${orderFailed}` : "Found similar music"); render(); askReleases(); void loadReleases();
+    const said = [orderFailed, engineNote].filter(Boolean).join(" ");
+    announce(said ? `Found similar music. ${said}` : "Found similar music"); render(); askReleases(); void loadReleases();
   }));
   /** Why the last read gave no list, in the worker's own fixed sentences ("No list yet…", "The server did not answer"). */
   let failedReason: string | undefined;

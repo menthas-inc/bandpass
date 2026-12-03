@@ -1,7 +1,7 @@
-# 027 Like this: a list a request, implementation spec (slices 0, A and B)
+# 027 Like this: a list a request, implementation spec (slices 0, A, B and C)
 
-Slice C (the second engine) has no impl-spec until 025 decides where the vectors live (feature spec AC-20). The gate
-is in the feature spec: PASS for 0, A and B. Lines cited here were read on 2026-12-02; where a list of files comes
+Slice C (the second engine) was written once 025 placed the neighbours in the night's vectors file (AC-7), read by
+the lead before it was built (2026-12-03), and is below. The gate is in the feature spec: PASS for 0, A, B and C. Lines cited here were read on 2026-12-02; where a list of files comes
 from the reviewers' reading and not mine, it says so and the task starts from the type checker, not from the list.
 
 ## Surfaces and tracks
@@ -133,6 +133,53 @@ composed today (`src/recommend/wiring.ts:292`, from the record's `version`, whic
 **Kit.** `FilterRail`'s `orders[]` gains `reversible?: boolean` (default true: no arrow and no flip when false) and
 the group a `blocked` state (aria-disabled, focus kept) and a line under it. Both are 026's to add if its C1 lands
 first; whichever lands first adds them, once.
+
+### Slice C: the second engine, Nearby albums
+
+**What the file holds, as read from `ml/jobs/cg.py`.** `near()` writes rows of 101 little-endian int64: the album's
+key, then up to 100 neighbours' keys, nearest first, zeros past the last, never itself, no score. `vectors()` copies
+them into `vectors.db` as `near(id integer primary key, v blob)` (`v` the 800 bytes after the key); the table is
+empty until the first week that makes them. A key is the catalogue's own: an album's id, or minus a track's sold on
+its own (`ml/cg/data.py` `purchases`), so a row's id and any neighbour may be negative. The take checks each blob's
+shape (bytes, a multiple of 8, at most 800); the reader checks it again.
+
+**Server.** `server/taste.mjs` keeps the one opener of `vectors.db` and gains `near(keys, { deadline, closed })`: one
+point read a key, `null` when the file has no `near` table or no row in it, `[]` for a key with no row; a blob of
+another shape is no row, reading stops at the first zero, and an id past a safe integer ends the row.
+`server/like.mjs`: `likeBody` takes `engine`, `walk` (or none) or `near`, else `400 engine`, and refuses `buyers`
+with `near`. `Like.ask(ask, { deadline, closed, near })` dispatches on it. Nearby albums folds each seed as the walk
+does, keys it (`a` the album's id, `t` minus the track's), reads one row a seed, fuses several by rank
+(`1 / (60 + place)` summed, ties by the smaller key, the seeds left out), and names each neighbour by the index's own
+card (`q.ent`, `q.card`); one it does not hold or holds with no title is left out. The answer has the walk's shape,
+with `engine: "near"`, `known: 0`, `looked: 0`, `thin: false`, no `score` and no `k`; `built_at` is the vectors
+file's, `version` the index's. No fan's row is read. **Work and memory:** twenty reads of 800 bytes and two primary-key
+reads a named album, 4,000 at most; nothing resident beyond the two files' page caches; the loop is given back every
+250. `server/main.mjs`: the `/like` route hands the reader the `Taste` it already makes; the ask goes through the
+walk's counters unchanged (30 a minute a fan, three in flight a fan, four in all, the body's 64 KB, four seconds);
+the note is `engine=near list=N`. No file, or no rows: `404 none`. A seed with no row: `200` with no items.
+
+**Background.** `src/messages.ts`: `LikeEngineSchema`; the `like` message and `likeList` carry `engine`; the reason
+union gains `{ form: "near" }`. `src/sync/client.ts` `likeBody(seeds, buyers, engine)` writes the word only for
+`near`. `src/sync/lists.ts`: `like(..., engine)`; a 404 to a Nearby ask, or an answer with no `engine` word (an older
+server that walked instead), is `near-none`; a walk's answer that says `near` is no answer. `src/worker/recommend.ts`:
+the hold is keyed by engine; a Nearby answer is never thin (no buyers, no second ask); one with no items is
+`near-seed`; the cut, the three orders and the 200 run as over a walk's, each place standing in for a score.
+
+**Host page.** `src/recommend/stores.ts`: `RecsUi.likeEngine`. `src/recommend/wiring.ts`: `LikeControlsProps` gains
+`engines`, `engine`, `onEngine`, `engineGroup`. A press with a list drawn asks the same record again of the other
+engine in the remembered order; the column reads "Finding similar…" and both groups wait; the answer replaces the
+list and is announced. Cannot answer (a code, or the tab's own 20 s clock): the kept list is drawn again, the mark
+stays on its engine, the sentence is said once under the switch, and the remembered engine goes back to the one
+drawn. A load in a remembered Nearby albums that cannot answer asks the walk once and says the sentence once with
+that list; the choice stays remembered. With no list a press moves the choice alone. An order press on a Nearby list
+keeps the engine. The origin is `likeOrigin(engine, order)`. A Nearby card's reason reads "Close to <seed> in
+Bandpass's model" and its story line "Bought in the same company as <seed>." (never "sounds like": the model is
+built from purchases). **Kit:** `LikeControls`' Similar by group (chips in the tab's accent, 44 px, one tab stop with
+the arrows moving the focus, blocked with focus kept, one line under it); `RecCard`'s `story: "near"`.
+
+**Words, for the owner at the live pass:** "Close to <seed> in Bandpass's model"; "Bought in the same company as
+<seed>."; "Nearby albums are made with each week's model. None yet."; "This one is not in the model yet. It needs
+five buyers."
 
 ## Host page dependencies
 

@@ -527,6 +527,46 @@ describe("019 Like this: the third tab, the deep-blue accent, the field", () => 
     expect(scrollers).toEqual([]);
     expect(container.textContent).toContain("T12");
   });
+  it("027 slice C: a Nearby albums card's story line says it was bought in the same company as the seed, as text, never 'sounds like'", () => {
+    const { container } = render(<RecommendFeed accent={LIKE} cards={[release("a1", { seedTitle: "Untrue <b>", story: "near", reason: "Close to Untrue <b> in Bandpass's model" })]} />);
+    const card = container.querySelector("section > div")!;
+    expect(card.textContent).toContain("Bought in the same company as Untrue <b>.");
+    expect(card.textContent).not.toMatch(/sounds like|Fans of/i);
+  });
+  it("027 slice C (AC-16, AC-22): Similar by is a radiogroup of two chips under the field, 44 px each, one tab stop with the arrows moving the focus and choosing nothing; blocked, a press asks nothing and the focus stays; the line under it describes it", () => {
+    const onEngine = vi.fn();
+    const engines = [{ id: "walk", label: "Fans also bought" }, { id: "near", label: "Nearby albums" }];
+    const props = { draft: "", engines, engine: "walk", onEngine, engineGroup: { blocked: false, line: null as string | null } };
+    const { rerender, container } = render(<LikeControls {...props} />);
+    const group = screen.getByRole("radiogroup", { name: "Similar by" });
+    expect(container.textContent).toContain("Similar by");
+    const chips = screen.getAllByRole("radio");
+    expect(chips.map((c) => c.textContent)).toEqual(["Fans also bought", "Nearby albums"]);
+    expect(chips.map((c) => c.getAttribute("aria-checked"))).toEqual(["true", "false"]);
+    expect(chips.map((c) => c.tabIndex)).toEqual([0, -1]);
+    for (const c of chips) expect(c.style.minHeight).toBe("44px");
+    // The field comes first: the switch sits under it.
+    expect(screen.getByLabelText("Paste a Bandcamp link").compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    chips[0]!.focus();
+    fireEvent.keyDown(chips[0]!, { key: "ArrowRight" }); expect(document.activeElement).toBe(chips[1]);
+    fireEvent.keyDown(chips[1]!, { key: "ArrowRight" }); expect(document.activeElement).toBe(chips[0]);
+    fireEvent.keyDown(chips[0]!, { key: "End" }); expect(document.activeElement).toBe(chips[1]);
+    expect(onEngine).not.toHaveBeenCalled();
+    fireEvent.click(chips[1]!); expect(onEngine).toHaveBeenCalledWith("near");
+    rerender(<LikeControls {...props} engineGroup={{ blocked: true, line: "Nearby albums are made with each week's model. None yet." }} />);
+    const blocked = screen.getAllByRole("radio");
+    expect(blocked.map((c) => c.getAttribute("aria-disabled"))).toEqual(["true", "true"]);
+    expect(blocked.some((c) => (c as HTMLButtonElement).disabled)).toBe(false);
+    expect(document.activeElement).toBe(blocked[1]);
+    fireEvent.click(blocked[0]!); expect(onEngine).toHaveBeenCalledTimes(1);
+    const line = screen.getByText("Nearby albums are made with each week's model. None yet.");
+    expect(screen.getByRole("radiogroup", { name: "Similar by" }).getAttribute("aria-describedby")).toBe(line.id);
+    // Drawn in the tab's own accent, as every colour the kit draws.
+    for (const c of colours(container as HTMLElement)) expect(likeTokens.has(rgba(c)), c).toBe(true);
+    // Without engines there is no switch.
+    rerender(<LikeControls draft="" />);
+    expect(screen.queryByRole("radiogroup", { name: "Similar by" })).toBeNull();
+  });
   it("LIKE carries RECS's keys, so accent() never falls back to ochre, and is far from Bandcamp's link blue", () => {
     expect(Object.keys(LIKE).sort()).toEqual(Object.keys(RECS).sort());
     expect(LIKE.ochre).toBe("#2B3566");

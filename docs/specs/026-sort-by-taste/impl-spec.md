@@ -136,7 +136,7 @@ its tasks start by reading those three files.
 | Field | |
 | --- | --- |
 | Pages | `bandcamp.com/<fan>` (collection and wishlist tabs), `bandcamp.com/<fan>/feed`, `*.bandcamp.com` music grids, `bandcamp.com/discover`. |
-| Selectors | **None new on the feed, the collection tab or a band's grid.** **Wishlist:** `wishlistWrapper(container)` in `src/host/fanpage.ts`, beside `collectionWrapper`: `#wishlist-grid > #wishlist-items-container.collection-items.inner > ol.collection-grid` and its pager, proven on `src/host/__fixtures__/wishlist.html` and `wishlist-not-mine.html` (the trusted nesting; `research/wishlist/wishlist-snapshot.html` has an older one). The row mounts inside `#grids`, before the wishlist's `div.grid`, never inside `#grid-tabs-sticky` (it goes `position: fixed` on scroll: 005's bug) and clear of `#wishlist-controls`. **Discover:** `ul.card-grid` and its cards through `findCardGrid` and `discoverCards`; new: `visualOrder(grid, lis)` and the row's anchor, chosen on `research/discover/capture` in its task so that it cannot be read as Bandcamp's own sort menu, and resolved again whenever `applyDiscoverLayout` re-resolves the grid. |
+| Selectors | **None new on the feed, the collection tab or a band's grid.** **Wishlist:** `wishlistWrapper(container)` in `src/host/fanpage.ts`, beside `collectionWrapper`: `#wishlist-grid`, and its own child that holds `ol.collection-grid` (found by that shape: the block's id and depth differ between `src/host/__fixtures__/wishlist.html`, where it is `#wishlist-items-container` with the list directly in it, `wishlist-not-mine.html`, `div.inner > #wishlist-items`, and `research/wishlist/capture/wishlist-dom.html`, `#wishlist-items-container > #wishlist-items`; corrected while building C3), and the pager `button.show-more` anywhere in the grid. The row and our grid mount inside `#grids`, before the wishlist's `div.grid`, never inside `#grid-tabs-sticky` (it goes `position: fixed` on scroll: 005's bug) and clear of `#wishlist-controls`. **Discover:** `ul.card-grid` and its cards through `findCardGrid` and `discoverCards`; new: `visualOrder(grid, lis)` and the row's anchor, chosen on `research/discover/capture` in its task so that it cannot be read as Bandcamp's own sort menu, and resolved again whenever `applyDiscoverLayout` re-resolves the grid. |
 | Endpoints | **One, on a press:** `POST /api/fancollection/1/wishlist_items`, the collection read's shape (`research/wishlist/WISHLIST_REFERENCE.md`), added to `src/host/fan.ts` beside the collection's with a fixture; paged from the last item's own token (013's rule). |
 | Page data | The wishlist's count and first items from the fan page's blob, as the collection's are read. |
 | Rate | The wishlist read: 013's rule and budget unchanged (a hundred a call through the scheduler; on its own under 500 items, on a press above). No other Bandcamp call. Our own server: one ask a 2,000 keys. |
@@ -147,6 +147,17 @@ nothing there), each card carries the paging cursor in `data-token`, and twenty 
 question the order is for. So it works as the collection does: read whole, drawn in `CollectionFrame`, Bandcamp's
 grid and pager hidden by one inline style and given back exactly by "Show Bandcamp's grid" (BP-1's takeover, the
 same one 013 names, on the wishlist's wrapper).
+
+**What the host-page review of the built wishlist and discover rows wrote down (2026-12-03), not changed.** Stop on a
+read lets one more Bandcamp request out: the abort is read at the loop's top, as 013's read has always done. One
+press on a 10,000-item wishlist is about a hundred calls at a hundred a call, at the scheduler's two seconds apart
+(three to four minutes); if `wishlist_items` answers twenty a call (the only size observed on it,
+`research/wishlist/WISHLIST_REFERENCE.md`), it is five hundred calls, about seventeen minutes. The read now bounds
+itself in pages of what the first page held, so either size reads whole. **Unobserved until the live pass:**
+`wishlist_items` at a count of 100 (what comes back, `last_token`'s behaviour, the synthetic first cursor accepted or
+not), and `wishlist_data.hidden` as `true` (read as a wishlist that cannot be read; the captures hold `[]`).
+`visualOrder` sets nothing when the results are not laid out as a grid or a flex row, and the row stays on
+Bandcamp's order.
 
 **Discover's cards are not moved.** The results are a Vue list (`research/discover/DISCOVER_REFERENCE.md`: Vue draws
 `ul.card-grid`, and a filter change replaces the node). `ul.card-grid` is `display: grid`, so `visualOrder` sets an

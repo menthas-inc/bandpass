@@ -22,7 +22,7 @@ import { SCHEDULER } from "../scheduler/config";
 import type { FeedToWorker, GenerateSettings, LikeOrder, LikeSeed, ReleaseEntry, WorkerToFeed, WorkerToPopup } from "../messages";
 import * as z from "zod/mini";
 
-export interface HubDeps { /** 020: Like this asked of the Bandpass server for the connected fan (src/sync/lists.ts likeSource); null when the sync is not connected as this fan, absent in a build with no server: the ask then fails as not connected. */ likeServer?(fanId: number, seeds: SeedId[], buyers?: number[]): Promise<Liked | null>; /** 023: the For you list for this fan, from the Bandpass server (src/sync/lists.ts recsSource); absent in a build with no server, and the list then fails as not connected. */ fetchLocal?(fanId: number): Promise<unknown>; /** 027 AC-14: the fan's taste scores for a Like this list's keys, through 026's relay and its one map (src/worker/taste.ts `scores`); absent in a test or a build with no relay, and an order that needs it then cannot answer. */ taste?(keys: string[]): Promise<TasteScores>; /** The listen log's database (it was the graph's, and keeps the name). */ store(): Promise<GraphStore>; broadcastFeeds(m: WorkerToFeed): void; broadcastPopups?(m: WorkerToPopup): void; now(): number }
+export interface HubDeps { /** 020: Like this asked of the Bandpass server for the connected fan (src/sync/lists.ts likeSource); null when the sync is not connected as this fan, absent in a build with no server: the ask then fails as not connected. */ likeServer?(fanId: number, seeds: SeedId[], buyers?: number[], engine?: "walk" | "near"): Promise<Liked | null>; /** 023: the For you list for this fan, from the Bandpass server (src/sync/lists.ts recsSource); absent in a build with no server, and the list then fails as not connected. */ fetchLocal?(fanId: number): Promise<unknown>; /** 027 AC-14: the fan's taste scores for a Like this list's keys, through 026's relay and its one map (src/worker/taste.ts `scores`); absent in a test or a build with no relay, and an order that needs it then cannot answer. */ taste?(keys: string[]): Promise<TasteScores>; /** The listen log's database (it was the graph's, and keeps the name). */ store(): Promise<GraphStore>; broadcastFeeds(m: WorkerToFeed): void; broadcastPopups?(m: WorkerToPopup): void; now(): number }
 interface PortOut { postMessage(m: unknown): void }
 /** 2026-11-20: a tick names the track that sounds (an album card plays several), its album and length, and the seconds it has sounded. */
 type Sounding = { trackId?: number; albumId?: number; duration?: number; played?: number };
@@ -179,7 +179,9 @@ export class RecommendHub {
    */
   private async likeFromServer(port: PortOut, m: Extract<FeedToWorker, { type: "like" }>): Promise<void> {
     const say = (state: "running" | "failed", reason?: string) => post(port, { type: "likeState", state, ...(reason ? { reason } : {}), id: m.id });
-    const seeds = m.seeds.join(","); const same = (h: { fanId: number; seeds: string }) => h.fanId === m.fanId && h.seeds === seeds;
+    // 027 slice C: the engine is part of what was asked, so of what is held: a walk held never answers a Nearby ask, nor the other way.
+    const engine = m.engine ?? "walk";
+    const seeds = `${engine}:${m.seeds.join(",")}`; const same = (h: { fanId: number; seeds: string }) => h.fanId === m.fanId && h.seeds === seeds;
     // One thin answer is held at a time; another seed's ask neither takes it nor drops it.
     const mine = this.held !== null && same(this.held);
     const held = mine ? this.held!.answer : null; if (mine) this.held = null;
@@ -191,31 +193,32 @@ export class RecommendHub {
     else {
       say("running");
       // The sync gone since the page looked (a disconnect), or a build with no server: said, not walked around.
-      const r = this.d.likeServer ? await this.d.likeServer(m.fanId, m.seeds.map((k): SeedId => [k[0] as "a" | "t", Number(k.slice(1))]), buyers.length ? buyers : undefined) : null;
+      const r = this.d.likeServer ? await this.d.likeServer(m.fanId, m.seeds.map((k): SeedId => [k[0] as "a" | "t", Number(k.slice(1))]), engine === "near" || !buyers.length ? undefined : buyers, engine) : null;
       if (r === null) { say("failed", "not-connected"); return; }
       if (r.ok && (r.data.items.length || !held)) answer = r.data;
       else if (held && (r.ok || held.items.length)) answer = held;
       else { say("failed", r.ok ? "empty" : r.why); return; }
     }
-    if (answer.thin && !last && !kept) { this.held = { fanId: m.fanId, seeds, answer }; say("running", "thin"); return; }
-    if (!answer.items.length) { say("failed", "empty"); return; }
+    // Nearby albums reads no buyers: a thin flag on its answer means nothing, and a seed with no row is its own sentence.
+    if (engine === "walk" && answer.thin && !last && !kept) { this.held = { fanId: m.fanId, seeds, answer }; say("running", "thin"); return; }
+    if (!answer.items.length) { say("failed", engine === "near" ? "near-seed" : "empty"); return; }
     this.hold = [{ fanId: m.fanId, seeds, answer }, ...this.hold.filter((h) => !same(h))].slice(0, HOLD);
-    const { releases, ...how } = await this.cut(m.fanId, m.like, answer, m.order ?? "list", m.reversed === true);
+    const { releases, ...how } = await this.cut(m.fanId, m.like, answer, m.order ?? "list", m.reversed === true, engine);
     // AC-11: nothing left once the person's own and hidden are out: said.
     if (!releases.length) { say("failed", "all-yours"); return; }
-    post(port, { type: "likeList", id: m.id, releases, ...(answer.seed ? { seed: answer.seed } : {}), builtAt: this.d.now(), nightAt: answer.built_at * 1000, ...how });
+    post(port, { type: "likeList", id: m.id, releases, ...(answer.seed ? { seed: answer.seed } : {}), builtAt: this.d.now(), nightAt: answer.built_at * 1000, engine, ...how });
   }
   /** 020 AC-11, in this order: the seed's own band or label out (AC-8); what the person owns and hid out; the order (027 AC-14); three a band and three a label a page; 200 kept. Each entry's card fields are the answer's own: no store read.
       The order is applied to everything kept, before the variety rule and the 200: both depend on it, so a sort of the cut list would keep the engine's top 200 and its pages. List order is the engine's. Your taste is the
       fan's score, unscored last in the engine's order, and it alone reverses. Blended is the two fused by rank. An order that reads the taste asks the relay once for the kept keys; when it cannot answer, the list is the
       engine's and says why. */
-  private async cut(fanId: number, like: LikeSeed, a: LikeAnswer, order: LikeOrder, reversed: boolean): Promise<{ releases: ReleaseEntry[]; order: LikeOrder; reversed?: true; scored?: number; of?: number; tasteWhy?: Extract<TasteScores, { ok: false }>["why"] }> {
+  private async cut(fanId: number, like: LikeSeed, a: LikeAnswer, order: LikeOrder, reversed: boolean, engine: "walk" | "near" = "walk"): Promise<{ releases: ReleaseEntry[]; order: LikeOrder; reversed?: true; scored?: number; of?: number; tasteWhy?: Extract<TasteScores, { ok: false }>["why"] }> {
     const c = await readCollection(fanId, this.d.now());
     const out = new Set([...(c?.owned ?? []), ...(await this.negatives(fanId)).items]);
     const own = (i: LikeAnswer["items"][number]) => (like.kind === "band" ? i.band === like.bandId : like.kind === "label" ? i.label === like.bandId || i.band === like.bandId : false);
     // A release with no band cannot be asked of Bandcamp, so its card could neither load nor play: left out.
     // A set walk carries no scores, only an order: each item's place stands in for one.
-    const kept = a.items.map((i, rank) => { const score = i.score ?? 1 / (rank + 1); return { score, engine: score, band: i.band ?? 0, label: i.label ?? 0, i }; }).filter(({ i }) => i.band && !own(i) && !out.has(`${i.type}${i.id}`)).sort((x, y) => y.score - x.score);
+    const kept = a.items.map((i, rank) => { const score = i.score ?? 1 / (rank + 1); return { score, given: score, band: i.band ?? 0, label: i.label ?? 0, i }; }).filter(({ i }) => i.band && !own(i) && !out.has(`${i.type}${i.id}`)).sort((x, y) => y.score - x.score);
     const keyOf = (x: (typeof kept)[number]) => `${x.i.type}${x.i.id}`;
     let ordered = kept; let how: Omit<Awaited<ReturnType<RecommendHub["cut"]>>, "releases"> = { order: "list" };
     if (order !== "list" && kept.length) {
@@ -230,8 +233,8 @@ export class RecommendHub {
         how = { order, ...(flip ? { reversed: true as const } : {}), scored, of: kept.length };
       }
     }
-    const releases = variety(ordered, LIKE_KEPT).map(({ i, engine }): ReleaseEntry => ({
-      key: `${i.type}${i.id}`, score: engine, neighbours: i.k ?? 0, shared: 0, bandId: i.band!, reason: i.k ? { form: "bought" as const, fans: i.k, of: a.looked } : { form: "bought" as const },
+    const releases = variety(ordered, LIKE_KEPT).map(({ i, given }): ReleaseEntry => ({
+      key: `${i.type}${i.id}`, score: given, neighbours: i.k ?? 0, shared: 0, bandId: i.band!, reason: engine === "near" ? { form: "near" as const } : i.k ? { form: "bought" as const, fans: i.k, of: a.looked } : { form: "bought" as const },
       item: { type: i.type, id: i.id, bandId: i.band!, artId: i.art ?? 0, title: i.title.slice(0, 200), artist: (i.artist ?? "").slice(0, 200), supporters: i.fans, ...(i.released !== undefined ? { releasedAt: i.released * 1000 } : {}) },
     }));
     return { releases, ...how };

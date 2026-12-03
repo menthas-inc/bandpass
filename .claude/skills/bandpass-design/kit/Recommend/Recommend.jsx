@@ -203,7 +203,10 @@ export function RecCard({ title, artist, artUrl, itemUrl, artistUrl, avatarUrl, 
     ? <div style={{ font: HOST.meta, color: HOST.tagLabel }}>tags: {tags.map((t, i) => <React.Fragment key={t.url}>{i ? ', ' : ''}<a href={t.url} target="_blank" rel="noopener noreferrer" style={{ color: HOST.link, textDecoration: 'none' }}>{t.name}</a></React.Fragment>)}</div>
     : (footer ?? (supporters != null && !taste ? `recommended · ${n(supporters)} ${supporters === 1 ? 'supporter' : 'supporters'}` : 'recommended'));
   return (
-    <Story title={taste ? <span style={{ fontWeight: 700, color: HOST.title }}>Close to what you buy.</span> : <React.Fragment><span style={{ fontWeight: 700, color: HOST.title }}>{seedTitle ? `Fans of ${seedTitle}` : 'Fans like you'}</span>{seedTitle ? ' also bought this.' : ' bought this.'}</React.Fragment>} stamp="recommended" footer={line} avatarUrl={avatarUrl} avatarHref={itemUrl} follow={follow}>
+    <Story title={taste ? <span style={{ fontWeight: 700, color: HOST.title }}>Close to what you buy.</span>
+      /* 027 slice C: a Nearby albums card. The model is built from purchases, so the line says company, never sound. */
+      : story === 'near' && seedTitle ? <React.Fragment><span style={{ fontWeight: 700, color: HOST.title }}>Bought in the same company as {seedTitle}</span>.</React.Fragment>
+      : <React.Fragment><span style={{ fontWeight: 700, color: HOST.title }}>{seedTitle ? `Fans of ${seedTitle}` : 'Fans like you'}</span>{seedTitle ? ' also bought this.' : ' bought this.'}</React.Fragment>} stamp="recommended" footer={line} avatarUrl={avatarUrl} avatarHref={itemUrl} follow={follow}>
       <div style={{ display: 'flex', alignItems: 'flex-start' }}>
         <div style={{ width: HOST.art, flexShrink: 0 }}>
           <div style={{ position: 'relative', width: HOST.art, height: HOST.art, marginBottom: HOST.artGap, background: BP.rule, outline: `1px solid ${HOST.artOutline}`, outlineOffset: -1 }}>
@@ -342,7 +345,33 @@ export function RecsControls({ state = 'idle', hiddenCount = 0, built, newer, fa
    the draft; Enter on an empty field does nothing. A failure (`tone: 'error'`) is drawn in ink, progress in the muted grey.
    Find similar is the rail's footer. 027: the status line has no button of its own; a failure's Try again is drawn in the
    column, where the list would be (RecommendFeed's `empty.action`). */
-export function LikeControls({ draft = '', onDraft, onSubmit, status, tone, note, hiddenCount = 0, onClearHidden }) {
+/* 027 slice C (AC-16, AC-22): Similar by, under the field: the tab's two engines as chips in its accent, so they do not read as more
+   orders. One tab stop, the chosen chip; the arrows, Home and End move the focus and choose nothing (a press asks the server again).
+   `blocked`: aria-disabled, a press ignored, the focus kept. One muted line under it, which describes it. */
+function EngineGroup({ engines, engine, onEngine, group }) {
+  const blocked = Boolean(group?.blocked);
+  const onKey = (i) => (e) => {
+    const n = engines.length; const to = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? (i + 1) % n : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? (i - 1 + n) % n : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : -1;
+    if (to < 0) return;
+    e.preventDefault(); e.currentTarget.parentElement?.children[to]?.focus();
+  };
+  return (
+    <div style={{ paddingTop: 10 }}>
+      <span id="bp-engine-head" style={{ ...micro, display: 'block', color: BP.muted, paddingBottom: 6 }}>Similar by</span>
+      <div role="radiogroup" aria-labelledby="bp-engine-head" aria-describedby={group?.line ? 'bp-engine-line' : undefined} style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+        {engines.map((x, i) => {
+          const on = x.id === engine;
+          return <button key={x.id} type="button" role="radio" aria-checked={on} aria-disabled={blocked ? 'true' : undefined} tabIndex={on ? 0 : -1} onKeyDown={onKey(i)}
+            onClick={blocked ? undefined : () => onEngine?.(x.id)}
+            style={{ font: `500 12px/1 ${BP.ui}`, minHeight: 44, padding: '0 10px', cursor: blocked ? 'default' : 'pointer', whiteSpace: 'nowrap', background: on ? accent().ochreLight : accent().ground, border: `1px solid ${on ? accent().ochre : accent().hairline}`, color: on || !blocked ? BP.ink : BP.muted }}>{x.label}</button>;
+        })}
+      </div>
+      {group?.line ? <div id="bp-engine-line" style={{ ...text(400, 12, BP.muted), paddingTop: 6 }}>{group.line}</div> : null}
+    </div>
+  );
+}
+
+export function LikeControls({ draft = '', onDraft, onSubmit, status, tone, note, hiddenCount = 0, onClearHidden, engines, engine, onEngine, engineGroup }) {
   const stop = (e) => e.nativeEvent?.stopPropagation?.();
   const onKey = (e) => {
     stop(e);
@@ -357,6 +386,7 @@ export function LikeControls({ draft = '', onDraft, onSubmit, status, tone, note
           onChange={(e) => { stop(e); onDraft?.(e.currentTarget.value); }} onKeyDown={onKey} onKeyUp={stop} onPaste={stop} onBeforeInput={stop} onDrop={stop}
           style={{ boxSizing: 'border-box', width: '100%', minHeight: 44, padding: '0 10px', ...text(400, 13, BP.ink, 1.3), background: accent().ground, border: `1px solid ${accent().ochre}`, borderRadius: 0 }} />
       </label>
+      {engines?.length ? <EngineGroup engines={engines} engine={engine} onEngine={onEngine} group={engineGroup} /> : null}
       {note ? <div style={{ ...text(400, 12, BP.muted), paddingTop: 6 }}>{note}</div> : null}
       {status ? <div style={{ ...text(400, 12, tone === 'error' ? BP.ink : BP.muted), paddingTop: 6 }}>{status}</div> : null}
       {hiddenCount ? (

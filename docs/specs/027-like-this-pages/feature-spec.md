@@ -137,7 +137,8 @@ says". What a fan bought next is not the same thing as "like this", and only lis
   scan of every album: its work and the memory it holds resident are bounded and stated in the impl-spec, and it
   never stops the server answering a sync. **Settled by 025 AC-7 (2026-12-03):** a lookup, not a search. Each week
   the hundred albums nearest every album with five or more buyers are written beside the vectors, in order, with
-  no score; an ask reads one row. A seed with no row cannot answer (AC-18). The rule on flagged purchases is 025's
+  no score; an ask reads one row a seed (an artist's or a label's releases, twenty at most, are that many rows fused
+  by rank: the lead, 2026-12-03, so that an artist or a label can answer). A seed with no row cannot answer (AC-18). The rule on flagged purchases is 025's
   decision 12: they are used like any other, and the file names albums, never who bought them.
 
 ### Plays, and the design log

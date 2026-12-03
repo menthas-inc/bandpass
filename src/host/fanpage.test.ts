@@ -432,6 +432,14 @@ describe("026 C3: the wishlist tab's wrapper", () => {
     none.querySelector("#wishlist-grid")!.remove();
     expect(wishlistWrapper(none)).toBeNull();
   });
+  it("host-page review 8: wishlist_data.hidden true is a wishlist that cannot be read; the list the captures hold there is not that", () => {
+    const blob = JSON.parse(pagedata);
+    expect(readFanPageData(page(fx("wishlist.html"), undefined, JSON.stringify(blob)))!.wishlistHidden).toBeUndefined();   // [] in the capture
+    blob.wishlist_data.hidden = true;
+    expect(readFanPageData(page(fx("wishlist.html"), undefined, JSON.stringify(blob)))!.wishlistHidden).toBe(true);
+    blob.wishlist_data.hidden = "true";
+    expect(readFanPageData(page(fx("wishlist.html"), undefined, JSON.stringify(blob)))!.wishlistHidden).toBeUndefined();
+  });
   it("Bandcamp's own wishlist search is read from its results grid being the active one", () => {
     const container = findFanContainer(page())!;
     expect(isWishlistSearchActive(container)).toBe(false);

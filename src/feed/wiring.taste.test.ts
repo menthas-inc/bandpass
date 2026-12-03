@@ -93,6 +93,11 @@ describe("startFeedData: Your taste on the feed (026 slice B)", () => {
     expect(group().every((r) => r.style.minHeight === "44px")).toBe(true);
     expect(group().map((r) => r.getAttribute("aria-checked"))).toEqual(["true", "false", "false"]);
     expect(orderRows()).not.toContain("Newest first");
+    // 027 slice C: Similar by, under the field, in the same rail.
+    const engines = () => Array.from(rail().querySelectorAll<HTMLElement>("[role='radiogroup'][aria-labelledby='bp-engine-head'] [role='radio']"));
+    expect(engines().map((r) => r.textContent)).toEqual(["Fans also bought", "Nearby albums"]);
+    engines()[1]!.click();
+    await vi.waitFor(() => expect(engines().map((r) => r.getAttribute("aria-checked"))).toEqual(["false", "true"]));
     group()[2]!.click();                                                  // no list on screen: the choice alone moves
     await vi.waitFor(() => expect(group().map((r) => r.getAttribute("aria-checked"))).toEqual(["false", "false", "true"]));
     connection.on = false;

@@ -227,12 +227,12 @@ describe("RecommendHub", () => {
     const like = { kind: "release" as const, key: "a10", bandId: 4, title: "Seed", artist: "Band" };
     const entry = (id: number, o: object = {}) => ({ type: "a" as const, id, title: `T${id}`, artist: `A${id}`, band: 100 + id, art: 200 + id, fans: 50, score: 1 / id, k: 3, ...o });
     const answer = (o: object = {}): LikeAnswer => ({ built_at: Math.floor(NOW / 1000) - 86_400, version: "like@020.1", known: 37, looked: 37, thin: false, items: [entry(1, { label: 9, released: 1_700_000_000 }), entry(2)], ...o });
-    let asked: Array<{ fanId: number; seeds: unknown; buyers?: number[] }>; let replies: Array<Liked | null>; let opened: number; let p: ReturnType<typeof port>;
+    let asked: Array<{ fanId: number; seeds: unknown; buyers?: number[]; engine?: string }>; let replies: Array<Liked | null>; let opened: number; let p: ReturnType<typeof port>;
     /** 027 B2: the taste relay as the hub sees it: the keys of each ask, and what it answers. */
     let tasteAsks: string[][] = []; let tasteReply: TasteScores = { ok: false, why: "none" };
     const server = () => new RecommendHub({ store: async () => { opened++; return store; }, broadcastFeeds: (m) => { feeds.push(m); }, now: () => NOW,
       taste: async (keys) => { tasteAsks.push(keys); return tasteReply; },
-      likeServer: async (fanId, seeds, buyers) => { asked.push({ fanId, seeds, ...(buyers ? { buyers } : {}) }); return replies.length > 1 ? replies.shift()! : replies[0] ?? null; } });
+      likeServer: async (fanId, seeds, buyers, engine) => { asked.push({ fanId, seeds, ...(buyers ? { buyers } : {}), ...(engine && engine !== "walk" ? { engine } : {}) }); return replies.length > 1 ? replies.shift()! : replies[0] ?? null; } });
     beforeEach(() => { asked = []; replies = []; opened = 0; tasteAsks = []; tasteReply = { ok: false, why: "none" }; p = port(); hub = server(); });
     type List = Extract<WorkerToFeed, { type: "likeList" }>;
     const lists = (from = p) => from.sent.filter((m): m is List => m.type === "likeList");
@@ -247,7 +247,7 @@ describe("RecommendHub", () => {
       await press({ seeds: ["a10", "t7"] });
       expect(asked).toEqual([{ fanId: 9, seeds: [["a", 10], ["t", 7]] }]);
       expect(opened).toBe(0);                                              // no store read for any entry
-      expect(p.sent).toEqual([running, { type: "likeList", id: ID, builtAt: NOW, nightAt: (Math.floor(NOW / 1000) - 86_400) * 1000, order: "list", seed: { type: "a", title: "Seed album", artist: "Band" }, releases: [
+      expect(p.sent).toEqual([running, { type: "likeList", id: ID, builtAt: NOW, nightAt: (Math.floor(NOW / 1000) - 86_400) * 1000, engine: "walk", order: "list", seed: { type: "a", title: "Seed album", artist: "Band" }, releases: [
         { key: "a1", score: 1, neighbours: 3, shared: 0, bandId: 101, reason: { form: "bought", fans: 3, of: 37 }, item: { type: "a", id: 1, bandId: 101, artId: 201, title: "T1", artist: "A1", supporters: 50, releasedAt: 1_700_000_000_000 } },
         { key: "a2", score: 0.5, neighbours: 3, shared: 0, bandId: 102, reason: { form: "bought", fans: 3, of: 37 }, item: { type: "a", id: 2, bandId: 102, artId: 202, title: "T2", artist: "A2", supporters: 50 } },
       ] }]);
@@ -471,6 +471,47 @@ describe("RecommendHub", () => {
         const bare = new RecommendHub({ store: async () => store, broadcastFeeds: (m) => { feeds.push(m); }, now: () => NOW, likeServer: async () => ({ ok: true, data: answer() }) });
         bare.onFeed(p, { type: "like", fanId: 9, id: ID, like, seeds: ["a10"], order: "taste" }); await bare.idle();
         expect(lists().at(-1)).toMatchObject({ order: "list", tasteWhy: "not-connected" });
+      });
+    });
+
+    describe("027 C5: Nearby albums", () => {
+      const nearAnswer = (o: object = {}): LikeAnswer => answer({ engine: "near", known: 0, looked: 0, items: [{ ...entry(3), k: undefined, score: undefined }, { ...entry(4), k: undefined, score: undefined }], ...o });
+      it("asks the server with its word, cuts the answer as a walk's with each place standing in for a score, names the engine on the list and draws the reason as near", async () => {
+        replies = [{ ok: true, data: nearAnswer() }];
+        await press({ engine: "near" });
+        expect(asked).toEqual([{ fanId: 9, seeds: [["a", 10]], engine: "near" }]);
+        const l = lists().at(-1)!;
+        expect(l).toMatchObject({ engine: "near", order: "list", releases: [{ key: "a3", reason: { form: "near" } }, { key: "a4", reason: { form: "near" } }] });
+        expect(l.releases[0]!.score).toBe(1); expect(l.releases[1]!.score).toBe(0.5);
+        expect(WorkerToFeedSchema.safeParse(l).success).toBe(true);
+        // A walk's list says its engine too.
+        replies = [{ ok: true, data: answer() }]; await press();
+        expect(lists().at(-1)).toMatchObject({ engine: "walk" });
+      });
+      it("the hold is keyed by engine: a walk held does not answer a Nearby ask, nor the other way; each is held for its own", async () => {
+        replies = [{ ok: true, data: answer() }]; await press();
+        replies = [{ ok: true, data: nearAnswer() }]; await press({ engine: "near" });
+        expect(asked.length).toBe(2);
+        await press(); await press({ engine: "near" });
+        expect(asked.length).toBe(2);
+        expect(lists().map((l) => l.engine)).toEqual(["walk", "near", "walk", "near"]);
+      });
+      it("cannot answer: no index is near-none, an empty row near-seed; never thin, so nothing is held for buyers and no second ask follows", async () => {
+        replies = [{ ok: false, why: "near-none" }]; await press({ engine: "near" });
+        expect(p.sent.at(-1)).toEqual(failed("near-none"));
+        replies = [{ ok: true, data: nearAnswer({ items: [] }) }]; await press({ engine: "near" });
+        expect(p.sent.at(-1)).toEqual(failed("near-seed"));
+        replies = [{ ok: true, data: nearAnswer({ thin: true, known: 3 }) }]; await press({ engine: "near" });
+        expect(lists().at(-1)).toMatchObject({ engine: "near" });                    // a thin flag on a Nearby answer means nothing: it is drawn
+        expect(asked.every((a) => !a.buyers)).toBe(true);
+      });
+      it("the three orders and the 200 run over a Nearby answer as over a walk's", async () => {
+        const many = Array.from({ length: 260 }, (_, i) => ({ ...entry(1000 + i), k: undefined, score: undefined }));
+        replies = [{ ok: true, data: nearAnswer({ items: many }) }];
+        tasteAsks = []; tasteReply = { ok: true, scores: new Map([["a1259", 900]]) };
+        await press({ engine: "near", order: "taste" });
+        expect(lists().at(-1)).toMatchObject({ engine: "near", order: "taste", scored: 1, of: 260 });
+        expect(lists().at(-1)!.releases.length).toBe(200); expect(lists().at(-1)!.releases[0]!.key).toBe("a1259");
       });
     });
 
