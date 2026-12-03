@@ -113,7 +113,7 @@ class LikeTest {
     @Test fun aSeedTheServerKnowsIsOneAskAndNoBuyerListIsRead() = runTest {
         val a = Asks(listOf(Liked.Ok(page(listOf(item(1), item(2))))))
         val got = a.run(seed) as LikeOutcome.Listed
-        assertEquals(listOf(1L, 2L), got.rows.map { it.albumId }); assertEquals(1_700_000_000_000, got.builtAt); assertEquals("like@020.1", got.origin)
+        assertEquals(listOf(1L, 2L), got.rows.map { it.albumId }); assertEquals(1_700_000_000_000, got.builtAt)
         assertEquals(listOf(listOf("a" to 100L) to emptyList<Long>()), a.asked); assertTrue(a.read.isEmpty()); assertTrue(a.said.isEmpty())
     }
 
@@ -171,8 +171,6 @@ class LikeTest {
         // Under five buyers known after the read: not enough; everything owned or hidden: said as that.
         assertEquals(LikeOutcome.None.NotEnough, Asks(listOf(Liked.Ok(page(emptyList(), thin = true))), mapOf(100L to listOf(1L))).run(seed))
         assertEquals(LikeOutcome.None.AllYours, Asks(listOf(Liked.Ok(page(listOf(item(1)))))).run(seed) { p -> Like.rows(p, seed, mine = setOf("a1"), hidden = emptySet()) })
-        // A version the play log would not take is no code at all, and the list still stands.
-        assertEquals("", (Asks(listOf(Liked.Ok(page(listOf(item(1)), version = "like@1.2.3")))).run(seed) as LikeOutcome.Listed).origin)
     }
 
     // ---- the cut (AC-11, AC-8) ----

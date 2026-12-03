@@ -47,8 +47,8 @@ data class LikeSeed(
 
 /** What a press came to: a list, or which of the reasons there is none. */
 sealed interface LikeOutcome {
-    /** [builtAt]: the server's night, in milliseconds. [origin]: the code its plays are logged with, or "". [title], [artist]: the answer's words for the seed, or "". */
-    data class Listed(val rows: List<RecRow>, val builtAt: Long, val origin: String, val title: String = "", val artist: String = "", val what: String = "", val page: LikePage? = null) : LikeOutcome
+    /** [builtAt]: the server's night, in milliseconds. [title], [artist]: the answer's words for the seed, or "". */
+    data class Listed(val rows: List<RecRow>, val builtAt: Long, val title: String = "", val artist: String = "", val what: String = "", val page: LikePage? = null) : LikeOutcome
     /** [retry]: whether asking again can help; a refused token asks nothing more (AC-26). */
     enum class None(val retry: Boolean) : LikeOutcome { Away(true), Refused(false), TooMany(true), NoData(true), Busy(true), NotEnough(false), AllYours(false) }
     /** A thin seed whose buyer lists Bandcamp would not give, with nothing else to show: said in Bandcamp's terms, not as Bandpass's data being short. */
@@ -63,7 +63,7 @@ sealed interface LikeOutcome {
  */
 data class LikeList(
     val heading: String, val seed: LikeSeed?, val link: dev.bandpass.bandcamp.SeedLink? = null, val asking: String? = Like.ASKING,
-    val rows: List<RecRow> = emptyList(), val builtAt: Long = 0, val origin: String = "", val line: String? = null, val retry: Boolean = false,
+    val rows: List<RecRow> = emptyList(), val builtAt: Long = 0, val line: String? = null, val retry: Boolean = false,
     /** Spec 027: the link record this list was asked for, which is also its screen's address. */
     val id: String = "",
     /** Spec 026 AC-8: the whole answer, held while the list is, so Your taste sorts all of it and not the 200 it was cut to. Memory only. */
@@ -140,7 +140,7 @@ object Like {
         }
         if (page.items.isEmpty()) return LikeOutcome.None.NotEnough
         val rows = cut(page)
-        return if (rows.isEmpty()) LikeOutcome.None.AllYours else LikeOutcome.Listed(rows, page.builtAt, Wire.listCode(page.version), page.seedTitle, page.seedArtist, page.seedType, page)
+        return if (rows.isEmpty()) LikeOutcome.None.AllYours else LikeOutcome.Listed(rows, page.builtAt, page.seedTitle, page.seedArtist, page.seedType, page)
     }
 
     /**

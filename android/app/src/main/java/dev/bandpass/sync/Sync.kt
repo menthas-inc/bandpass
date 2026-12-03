@@ -264,8 +264,6 @@ object Wire {
     private const val COUNT_MAX = 1_000_000_000L
     private fun count(e: JsonElement?): Long? = whole(e)?.takeIf { it <= COUNT_MAX }
 
-    /** The code a play from a Like this list is logged with: the server's ranking version, when the plays' own pattern takes it (AC-20). */
-    fun listCode(version: String): String = version.takeIf(ORIGIN::matches).orEmpty()
 
     // ---- spec 026: Your taste. The body is keys and nothing else; the answer is whole numbers, sorted by and never drawn. ----
     const val MAX_TASTE = 2_000
