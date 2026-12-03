@@ -203,6 +203,8 @@ export class Take {
         const meta = Object.fromEntries(db.prepare("select k, v from meta").all().map((r) => [r.k, r.v]));
         if (!whole(meta.built_at) || meta.built_at === 0 || !/^t-\d{8}-[0-9a-f]{8}$/.test(String(meta.cg_run)) || meta.dim !== DIM) throw new Error("its meta");
         for (const t of ["album", "fan"]) if (db.prepare(`select 1 from ${t} where typeof(v) != 'blob' or length(v) != ? limit 1`).get(DIM * 4)) throw new Error("a vector of another length");
+        // 027 slice C reads a row of this at an ask: up to a hundred neighbours an album, each eight bytes.
+        if (db.prepare("select 1 from near where typeof(v) != 'blob' or length(v) % 8 != 0 or length(v) > 800 limit 1").get()) throw new Error("neighbours of another shape");
       }
       return db.prepare("select count(*) n from album").get().n;   // a missing table fails here or above: no check of its own
     } finally { db.close(); } };

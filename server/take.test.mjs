@@ -172,6 +172,9 @@ const vectorRefusals = {
   "a model's run that is not one": [(w) => vectors(w.dir, { run: "../../etc" }), "vectors.db is not usable"],
   "another width": [(w) => vectors(w.dir, { edit: (d) => d.exec("update meta set v = 32 where k = 'dim'") }), "vectors.db is not usable"],
   "a vector of another length": [(w) => vectors(w.dir, { edit: (d) => d.prepare("update album set v = ? where id = 3").run(Buffer.alloc(255)) }), "vectors.db is not usable"],
+  "an album's neighbours that are not whole ids": [(w) => vectors(w.dir, { edit: (d) => d.prepare("insert into near values (3, ?)").run(Buffer.alloc(12)) }), "vectors.db is not usable"],
+  "more than a hundred neighbours an album": [(w) => vectors(w.dir, { edit: (d) => d.prepare("insert into near values (3, ?)").run(Buffer.alloc(808)) }), "vectors.db is not usable"],
+  "neighbours that are not bytes": [(w) => vectors(w.dir, { edit: (d) => d.prepare("insert into near values (3, 'ids')").run() }), "vectors.db is not usable"],
   "no albums": [(w) => vectors(w.dir, { albums: 0 }), "vectors.db is not usable"],
 };
 for (const [name, [make, why]] of Object.entries(vectorRefusals)) {
