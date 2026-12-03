@@ -1,6 +1,6 @@
 # 029 The crawl works for named users, feature spec
 
-Status: built 2026-12-03 at the person's ask ("make the current crawl user aware (basically user=me) so we can mix crawling for multiple users ... it should mix users based on how much data they have, just be careful that users can share a lot of data already, that shouldn't punish older users"). Not reviewed by the personas: no new endpoint, no new caller of Bandcamp, nothing drawn. The levers went live the same day; the code is not deployed (tasks). Builds on 024 (the planner on the server) and replaces its out-of-scope line "planning around several fans by any rule but the union of their pages".
+Status: built 2026-12-03 at the person's ask ("make the current crawl user aware (basically user=me) so we can mix crawling for multiple users ... it should mix users based on how much data they have, just be careful that users can share a lot of data already, that shouldn't punish older users"). Not reviewed by the personas: no new endpoint, no new caller of Bandcamp, nothing drawn. Deployed the same day (tasks). Builds on 024 (the planner on the server) and replaces its out-of-scope line "planning around several fans by any rule but the union of their pages".
 
 ## Why
 
