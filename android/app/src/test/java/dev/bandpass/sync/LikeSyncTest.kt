@@ -98,12 +98,6 @@ class LikeSyncTest {
             assertNull(bad, Wire.likePage(with(good, "$head,$bad")))
     }
 
-    /** A play from the list is logged with the server's ranking version, when the plays' own pattern takes it (AC-20). */
-    @Test fun theListsCodeIsTheVersionOnlyWhenThePlayLogTakesIt() {
-        assertEquals("like@020.1", Wire.listCode("like@020.1"))
-        assertEquals("", Wire.listCode("like@1.2.3")); assertEquals("", Wire.listCode("like@12345"))
-        assertTrue(Wire.sendable(Listen("t5", 5, 30, "ended", Wire.listCode("like@020.1")), now = 10))
-    }
 
     // ---- the ask, against a real local server ----
     private var web: com.sun.net.httpserver.HttpServer? = null

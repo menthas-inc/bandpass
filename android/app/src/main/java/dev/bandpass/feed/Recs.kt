@@ -30,6 +30,8 @@ data class RecFacts(
 /** Spec 026 AC-9: a Like this list's order: the engine's own, or the fan's taste, which runs both ways. */
 data class RecOrder(val taste: Boolean = false, val reversed: Boolean = false) {
     val label get() = when { !taste -> "List order"; reversed -> Order.Taste.backward; else -> Order.Taste.forward }
+    /** 027 AC-21: a play's code, the web's likeOrigin for the walk (Fans also bought): List order `.1`, Your taste `.3` either way. */
+    val origin: String get() = if (taste) "like@027.3" else "like@027.1"
 }
 
 /** How many albums each filter would keep on its own. */

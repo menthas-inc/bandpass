@@ -542,7 +542,7 @@ private fun App() {
                 val named = seed.named(out.title, out.artist, out.what)
                 links.named(id, named.title, named.artist, named.what)
                 Liking.owned.value = owned
-                put(id) { LikeList(named.heading, seed, asking = null, rows = out.rows, builtAt = out.builtAt, origin = out.origin, id = id, page = out.page) }
+                put(id) { LikeList(named.heading, seed, asking = null, rows = out.rows, builtAt = out.builtAt, id = id, page = out.page) }
             }
             is LikeOutcome.None -> put(id) { it.copy(asking = null, line = Like.line(out), retry = out.retry) }
             // Bandcamp would not give the buyer list: its own words, a pause's or a changed answer's (the States).
@@ -807,9 +807,9 @@ private fun App() {
                     onRetry = { val s = l.seed; val link = l.link; if (s != null) startLike(id, s) else if (link != null) likeLink(link, id) },
                     onSelect = { f -> Liking.selection.value = f(likeSelection) },
                     onOpen = { r -> nav.navigate("album/${r.type}/${r.itemId}/${r.bandId}?track=${r.trackId}") },
-                    // A play from the list is logged with the server's ranking version (AC-20).
-                    onPlay = { r -> play(recRefs(view.rows.map { it.row }.dropWhile { it.key != r.key }, l.origin), "Playing from Like this", r.key) },
-                    onQueue = { r -> addToQueue(r.type, r.itemId, r.bandId, r.title, l.origin) },
+                    // A play from the list says the engine and the order it is in (027 AC-21), never the seed.
+                    onPlay = { r -> play(recRefs(view.rows.map { it.row }.dropWhile { it.key != r.key }, order.origin), "Playing from Like this", r.key) },
+                    onQueue = { r -> addToQueue(r.type, r.itemId, r.bandId, r.title, order.origin) },
                     onMarkHeard = { r -> scope.launch { db.play().heard(listOf(dev.bandpass.data.Heard(r.key, System.currentTimeMillis()))) } },
                     onHide = if (state == null || state.negOther) null else { r -> hide(r) }, onClearHidden = { clearHidden() },
                     onLike = likeThis?.let { ask -> { r -> ask(LikeSeed.release(r.type, r.itemId, 0, r.title, r.artist)) } },

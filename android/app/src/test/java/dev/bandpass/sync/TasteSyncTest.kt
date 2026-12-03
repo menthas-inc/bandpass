@@ -4,6 +4,7 @@ import dev.bandpass.data.Heard
 import dev.bandpass.data.Listen
 import dev.bandpass.data.Playlist
 import dev.bandpass.data.PlaylistTrack
+import dev.bandpass.feed.RecOrder
 import dev.bandpass.play.Origins
 import java.net.InetSocketAddress
 import kotlinx.coroutines.test.runTest
@@ -56,6 +57,22 @@ class TasteSyncTest {
     @Test fun aListInTasteOrderHasItsOwnCodeForItsPlays() {
         assertEquals(listOf("feed@026", "band@026", "collection@026", "wishlist@026"), listOf(Origins.FEED, Origins.BAND, Origins.COLLECTION, Origins.WISHLIST).map(Origins::taste))
         assertTrue(Wire.sendable(Listen("t5", 5, 30, "ended", Origins.taste(Origins.COLLECTION)), now = 10))
+    }
+
+    /**
+     * 027 AC-21: a play from a Like this list says the engine and the order it was listed in, as the web composes it
+     * (src/recommend/metrics.ts likeOrigin): the walk in List order `.1`, in Your taste `.3`, reversed or not. The phone has
+     * no Blended and no second engine, so `.2` and `.4` to `.6` never come from it. The code is fixed words: no seed, no title,
+     * no id, and not the server's own ranking version.
+     */
+    @Test fun aLikeThisPlaySaysItsEngineAndOrderAndNothingOfTheSeed() {
+        assertEquals(listOf("like@027.1", "like@027.3", "like@027.3"), listOf(RecOrder(), RecOrder(taste = true), RecOrder(taste = true, reversed = true)).map { it.origin })
+        for (o in listOf(RecOrder(), RecOrder(taste = true), RecOrder(taste = true, reversed = true))) {
+            assertTrue(o.origin, Regex("like@027\\.[13]").matches(o.origin))
+            assertTrue(Wire.sendable(Listen("a5", 5, 30, "ended", o.origin), now = 10))                  // the plays' own pattern takes it, as server/state.mjs's does
+        }
+        val rows = listOf(dev.bandpass.data.RecRow(1, 100, 7, "Colourgrade", "Tirzah", 55, 5, "why", false))
+        assertEquals(listOf("like@027.3"), dev.bandpass.feed.Recs.refs(rows, RecOrder(taste = true).origin).map { it.origin })
     }
 
     // ---- the ask, against a real local server ----
