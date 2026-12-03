@@ -1,0 +1,112 @@
+# 025 tasks
+
+Each task starts with the test named, seen red for the right reason first (QUAL-3). **[H]** is the person's, by hand.
+Nothing is built. Slices 1, 2 and 4 can start now; slice 3 is switched on only after the ship gate (research r7), an
+independent read of it, and the person's yes. A task that spends on Modal says so.
+
+## 1 · The weekly model and the vectors (AC-1 to AC-6)
+
+**The move**
+
+- [ ] **1.1 · `ml/cg/` exists and the research still passes.** `data.py`, `model.py` and their tests moved;
+  `ml/research/v2-models/train/run.py` imports them. First: both research test files green from the new paths.
+- [ ] **1.2 · The catalogue saves and loads.** `ml/cg/test_data.py`: a catalogue saved and loaded gives the same row
+  for every album, the same codes, and the three id arrays; `np.load` with `allow_pickle=False` reads it; a
+  catalogue built again from a release with more purchases gives *different* rows (the reason it is kept). *(AC-2)*
+- [ ] **1.3 · A fit without validation, tied to the research's.** `ml/cg/test_fit.py`: on the tiny world, CPU, one
+  seed, `ml/cg/fit.py`'s last-step weights equal the research `fit`'s; it imports nothing from `bench`; it writes
+  `weights.safetensors` and no checkpoint. *(AC-1, decision 4)*
+- [ ] **1.4 · `lists` reads safetensors.** Same file: the lists from saved weights and a loaded catalogue equal the
+  lists from the in-memory model; a pickle handed as weights is refused. *(AC-3)*
+
+**The weekly chain**
+
+- [ ] **1.5 · Modal's own limits, read first.** GPU function memory and timeout, a read-only mount, what a preempted
+  function restarts with: read on Modal's documentation and written into the impl-spec where it says "checked".
+- [ ] **1.6 · `prep`, `check`.** `ml/jobs/test_cg.py`: `prep` on a tiny release writes `catalog.npz` and `fans.npz`
+  with their sizes and checksums in `files.json`; `check` refuses a weight that is not a number, reports the
+  effective rank and the overlap with last week's lists, and in its first four weeks reports without refusing;
+  `models/cg.json` is written only after a pass, and `models/current.json` is byte for byte what it was. *(AC-4)*
+- [ ] **1.7 · A finished step is skipped.** Same file: the chain started again with `prep`'s files present runs
+  `prep` no second time; with one file's checksum wrong it runs it again. *(the impl-spec's restart rule)*
+- [ ] **1.8 · The images.** The night's image imports torch (CPU) and safetensors at build and copies `ml/cg/`;
+  `Dockerfile.gpu` builds with every package pinned and its import check. `ml/jobs/app.py`: `train` calls
+  `cg_train` and waits; `cg_train` holds no secret. **[Modal: one build, one training, about $1.50.]**
+
+**The night**
+
+- [ ] **1.9 · The vectors.** `ml/jobs/test_cg.py`: on a tiny release with a saved model, `vectors.db` has a row for
+  every catalogue album, unit length, 256 bytes; a new album of a known band has that band's vector; a new album
+  with nothing known has no row; a stand-alone track's id is negative; a listed fan's vector uses a purchase made
+  after the model's date; `meta` holds the three values; with no `cg.json` nothing is written. *(AC-5)*
+- [ ] **1.10 · The step cannot fail the night.** `server/nightly-sh.test.mjs` and `ml/jobs/test_night.py` (both pin
+  the step names and go red first): `vectors` is last; with it exiting 1 the night ends 0, the lists and the index
+  are published, and the report marks the step failed. `night.py`: `KINDS`, `_put_vectors`, `_empty`'s folder,
+  `_state` bringing `cg.json`'s files; a `current.json` with no `cg.json` beside it is a night as before. *(AC-5)*
+
+**The server**
+
+- [ ] **1.11 · A kind has a check.** `server/take.test.mjs`: the three existing kinds pass as before through
+  `KINDS[kind].check` (no `kind !== "like"` left). *(refactor, red by a test that names the member)*
+- [ ] **1.12 · The vectors' take.** Same file, with a fixture file: taken when sound; refused for a table outside
+  the four, a missing `album`, `fan` or `meta`, a blob of another length, an album count a tenth under the one in
+  service, a size over the cap; a fan not in the run's list has no row after the take; the file's bytes are not
+  touched again after the rename; `back vectors` returns the earlier run. `server/admin.test.mjs`: the usage line.
+  *(AC-6)*
+- [ ] **1.13 · [H] The first week.** One Sunday's chain and one night on Modal, read on `/night`: the step times, the
+  file's size, the volume's free space. The estimates in the feature spec's cost section are replaced by these.
+
+## 2 · Neighbours (AC-7, AC-8)
+
+- [ ] **2.1 · `near`.** `ml/jobs/test_cg.py`: on a tiny model, each album with an id has its nearest in order,
+  itself absent, an untitled album absent from both sides, no score in the file; blocks of 2 and of 1,000 give the
+  same file. *(AC-7, AC-8)*
+- [ ] **2.2 · In the night's file.** The `near` table holds one row an album from the week's `near.bin`, and is
+  empty before one exists; the take's check passes both. *(AC-7)*
+- [ ] **2.3 · [H] The first run's time and size** on the T4, written into the feature spec. **[Modal.]**
+
+## 3 · The new ranker (AC-9 to AC-17) · held on the ship gate and the person's yes
+
+- [ ] **3.1 · The loader.** `recs.py selfcheck`, red first: a stand-alone track is an album of minus its id in the
+  graph, in `cases` and in the labels; its first sale is its first purchase; `genre_id` is read; an album bought
+  both as an album and by track is one entity. *(AC-9)*
+- [ ] **3.2 · The calendar.** `selfcheck` (its `train_cutoffs` assertion changes): five anchors 28 days apart, the
+  newest 49 days before the gate, every date a Sunday; no anchor's label window reaches the gate. *(AC-11)*
+- [ ] **3.3 · The moved pieces.** `extras`, `with_cg`, `graded` and `fit` in `recs.py` with the research's own tests
+  moved beside them; `rank.py` imports them back and its tests stay green. *(DEV-1)*
+- [ ] **3.4 · A table from a kept model.** `selfcheck` on the tiny world: `table <date>` with a saved model gives
+  every row a score, the model's 600 and 300 as rows, the fans' list beside it; run again it is not rebuilt.
+  *(AC-10)*
+- [ ] **3.5 · Two rankers, and the gate.** `selfcheck`: `cg` uses the four model features and the doubled niche
+  label, `base` neither; the gate's niche recall is over targets of albums with 5 to 49 buyers as of the gate's
+  date (a hand-made case where the row mask and the target mask differ); the served ranker is scored on its own
+  feature list, and a missing feature refuses the comparison; a new ranker a little worse replaces, one clearly
+  worse does not, one that fails the guard does not. `ml/jobs/test_train.py`: `PAIR` with and without
+  `ranker-base.txt` is brought; a pair with another name is refused. *(AC-11, AC-12, AC-14)*
+- [ ] **3.6 · The night's branches.** `selfcheck` and `test_night.py`: `serve: "cg"` with a model lists through it and
+  writes `ranker` and `cg` at the file's top; a row with no score from the model is ranked, not dropped; no model,
+  or `BANDPASS_RANKER=base`, serves the base ranker and says so; neither ranker, BLEND; the list is 200 with
+  stand-alone tracks dropped before the cut. *(AC-13 to AC-16)*
+- [ ] **3.7 · The report and the sweep.** `ml/dataset/test_night_report.py`: the new fields, each a number, a run
+  id or an outcome word; `ml/jobs/test_night.py`: no word of a title in them. `server/take.test.mjs`: the history
+  line carries them; the sweep keeps models 80 days and tables 125, and never the model in use. *(AC-17, BP-6)*
+- [ ] **3.8 · The first training.** Six calls, one a date. **[Modal: six GPU runs and six tables, about $12, at the
+  person's word.]** Then one ordinary Sunday, read on `/night`.
+- [ ] **3.9 · [H] The switch.** After the ship gate's entry, the independent read and the person's yes: the pair is
+  put, one night is read, `BANDPASS_RANKER=base` is tried once and put back. Status lines on 006 and 022; an entry
+  in `docs/tech/decisions.md`.
+
+## 4 · Tracks in the list (AC-18 to AC-20)
+
+- [ ] **4.1 · The web takes a track item.** `src/worker/recommend.test.ts`: a list with one item that has a track and
+  no album is kept whole (today it is dropped whole: the red); the item's key is `t<id>`.
+  `src/recommend/wiring.test.ts`: it draws as a track card, plays the track, and its More like this, Not for me,
+  heard and owned marks use that key. *(AC-18, AC-19)*
+- [ ] **4.2 · The phone takes a track item.** `SyncTest`: `recs` returns the page with such an item (today null);
+  two tracks are two rows; an album and a track with the same number are two rows. The row plays and takes Not for
+  me. *(AC-19)*
+- [ ] **4.3 · The night emits them behind the setting.** `selfcheck`: with `LIST_TRACKS=1` a ranked stand-alone track
+  is an item with `track_id`, its own words and no `album_id`, and `closed()` passes it; without, it is dropped
+  before the 200. *(AC-18, AC-20)*
+- [ ] **4.4 · [H] Both devices updated, then the setting on;** one scenario added to `docs/usability/023-for-you.md`
+  and run; an entry in `design/decisions.md`. *(AC-20, QUAL-4)*

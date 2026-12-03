@@ -45,6 +45,7 @@ to ship what was measured (AC-9).
 11. **It goes live by a switch with a way back**, not shadow nights.
 12. A purchase a fan's page flags private or hidden is used like any other (spec 024, change 6; the dataset build
     and the Like index since 2026-12-03). What this spec makes names albums, never who bought them.
+13. **For you lists tracks sold on their own** (2026-12-03: "Yes, list tracks too").
 
 ## What
 
@@ -88,7 +89,7 @@ to ship what was measured (AC-9).
 
 - **AC-9 The night loads what the research measured:** a track sold on its own counts as an album of one track, in
   the walk, EASE, the candidate model and the ranker alike. This changes what today's ranker sees too, and lands
-  with the new one.
+  with the new one. Until slice 4 is on, such a track informs the list and is left out of its 200.
 - **AC-10 Every week's model is that week's cutoff, made once.** When the 30 days after a model's date are known,
   its lists for that date's 12,000 training fans and the ranker's table for that date are made, once, and kept with
   the fans they were made for. No candidate model is trained a second time for a date. Kept: seventeen weeks of
@@ -114,13 +115,23 @@ to ship what was measured (AC-9).
   on the jobs serves the ranker without a candidate model again from the next night, and the server's own step
   back returns last night's files at once. Nothing else is kept running for it.
 
+### Slice 4: tracks sold on their own, in the list
+
+- **AC-18 A list item may be a track.** An item with a track and no album is a track sold on its own, with its own
+  band, title, artist and art. Nothing else about an item changes.
+- **AC-19 The devices first.** Today the web and the phone each drop a whole list if one item has no album. Each is
+  changed to take such an item and draw it as a track: it plays, is marked heard and owned, takes Not for me and
+  More like this, as a track anywhere else does.
+- **AC-20 Then the night, at the person's word.** One setting on the jobs lets the night's list keep such tracks. It
+  is turned on when both of the person's devices run builds with AC-19; a device that does not gets no list that
+  night.
+
 ### What the person can see
 
 - **AC-16 The list says what made it,** once, at the top of a fan's file: the ranker's run and the candidate model's
   run. No field is added to an item, and plays keep `local@1`: the listen log is read by the date of the switch.
 - **AC-17 The night's report**, every night: the run and checksum of the pair in service, the candidate model's age
-  in days, whether the night fell back (AC-14), the share of fans whose list is the same as last night's and the
-  mean overlap with it; and when a training ran, AC-4's figures and the gate's numbers. Times, sizes, counts, run
+  in days, whether the night fell back (AC-14); and when a training ran, AC-4's figures and the gate's numbers. Times, sizes, counts, run
   ids and outcome words only: no album, no fan, no title.
 
 ## States
@@ -133,11 +144,12 @@ to ship what was measured (AC-9).
 ## Switch-off story
 
 Slice 1 and 2: the training's schedule off and the server stepped back one run; 026 and 027 say their own lines.
-Slice 3: AC-15. Nothing on a device changes either way.
+Slice 3: AC-15. Slice 4: the setting off, and the list is albums again the next night. Slices 1 to 3 change
+nothing on a device.
 
 ## Out of scope
 
-- The clients (026, 027); a new origin code for plays. The crawl (024). A personal layer, a longer list, new sources.
+- The clients beyond slice 4's list item (026, 027); a new origin code for plays. The crawl (024). A personal layer, a longer list, new sources.
 - The tuning pass and the week-old check: **what a week-old model costs the ranker is not measured.** Weekly
   training is the plan; training more often is a change to one schedule.
 - Reproducing a model bit for bit: a GPU training run twice does not give the same weights, which is one more
@@ -149,13 +161,14 @@ Slice 3: AC-15. Nothing on a device changes either way.
 
 One GPU training a week (about 70 minutes on a T4) with the neighbours after it (minutes on the same GPU), one
 table a week of 12,000 fans (about 30 minutes of eight cores), a weekly fit of two rankers, minutes of CPU a night:
-about $12 a month on top of today's jobs. The first training's own cutoffs: about $12, once. Kept: about 3 GB of
-models and 10 GB of tables in the work bucket, and about 1.4 GB on the server's volume for two runs of the vectors
-and neighbours. The month's actual spend is read off Modal's billing page before slice 3 is switched on.
+about $12 a month on top of today's jobs. The first training's own cutoffs: about $12, once. Kept: about 3.5 GB of
+models and 10 GB of tables in the work bucket, and about 2.2 GB on the server's volume for two runs of the vectors
+with the neighbours (checked against the volume's free space before slice 2). The month's actual spend is read off Modal's billing page before slice 3 is switched on.
 
 ## Constitution gate (2026-12-03, against `docs/constitution/principles.md` read whole)
 
-- **DEV-1** compliant: three slices that ship alone; no second list made for a way back; no client change.
+- **DEV-1** compliant: four slices that ship alone; no second list made for a way back; the one client change is
+  the one the person asked for (slice 4), with no new field.
 - **DEV-2** compliant: 022's parity and "runs once" lines get the stated limit above; the plan's "2.2 million" is
   corrected to the releases' own counts (v18: 1.75 million albums, 624,461 with five or more buyers; the research's
   v14 with stand-alone tracks: 2.06 million).
@@ -163,7 +176,7 @@ and neighbours. The month's actual spend is read off Modal's billing page before
   this model; the night itself gains CPU torch only, and the server gains nothing.
 - **QUAL-1, QUAL-3** compliant: every AC is testable; the ranker's new arithmetic goes into `recs.py`'s own
   self-check, red first.
-- **QUAL-4** not applicable: no visible result on a page; the report's lines are checked on the operator's page.
+- **QUAL-4** slice 4 only: a track card in For you, one scenario added to `docs/usability/023-for-you.md`.
 - **SEC-1** compliant: AC-3 and AC-6 (no file is code; the server reads a job's file as data).
 - **SEC-2** compliant: nothing new is authorised; the fan is the token's.
 - **DATA-1** compliant: the impl-spec states every file's shape before code.
@@ -175,7 +188,7 @@ and neighbours. The month's actual spend is read off Modal's billing page before
 - **BP-7, BP-9** not applicable. **BP-8** not applicable.
 - **Background work:** none on Bandcamp.
 
-`GATE: PASS` for slices 1 and 2. Slice 3: PASS as a plan, and held on the ship gate and the person's yes.
+`GATE: PASS` for slices 1, 2 and 4. Slice 3: PASS as a plan, and held on the ship gate and the person's yes.
 
 ## What the reviews changed (2026-12-03)
 

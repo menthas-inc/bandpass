@@ -40,7 +40,9 @@ both 025's; two runs kept, so about 1.1 GB of the 50 GB volume at 32-bit floats)
 fix**, with one constraint from 027 named there: its model-alone engine needs the albums nearest a vector among 2.2
 million. This spec's proposal, which `docs/tech/recs-serving-plan.md` now carries in place of its fixed-width file:
 a SQLite file, `album(key text primary key, v blob)` and `fan(id integer primary key, v blob)` and a `meta` row
-with `built_at`, each `v` 64 little-endian 32-bit floats. `server/taste.mjs` is the one place here that knows the
+with `built_at`, each `v` 64 little-endian 32-bit floats. **025's impl-spec fixed it on 2026-12-03 with one
+difference: `album(id integer primary key, v blob)`, an album's id, or minus a stand-alone track's.** The wire is
+unchanged (`a123`, `t456`); `server/taste.mjs` turns a key into that number, and is still the one place that knows. `server/taste.mjs` is the one place here that knows the
 shape, and it is built against a fixture.
 
 ## Surfaces and tracks
