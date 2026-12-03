@@ -2,15 +2,13 @@
 // lists, and Bandpass's grid standing in for Bandcamp's while anything but purchase order with no
 // filter is chosen. The cards themselves are the fan page's (005's wiring): the stand-in hands them
 // over and they are treated, enriched, bought and played as Bandcamp's are.
-import { activeGrid, collectionWrapper, fanSlug, findFanContainer, isCollectionSearchActive, isPrivateGrid, observeGrids, type FanItem, type FanPageData, type GridCard } from "../host/fanpage";
+import { activeGrid, collectionWrapper, findFanContainer, isCollectionSearchActive, isPrivateGrid, observeGrids, type FanItem, type FanPageData, type GridCard } from "../host/fanpage";
 import { fetchCollectionPage, type CollectionPage, type CollectionPageItem } from "../host/fan";
 import type { Result } from "../host/http";
 import { reflectWishlisted, setWishlisted } from "../host/wishlist";
 import { collection, patchCollection } from "../feed/collectionCache";
 import { getCollectorsMany } from "../feed/collectorsStore";
 import { watchHeard } from "../feed/heardStore";
-import { GraphClient } from "../recommend/client";
-import type { GraphWrite } from "../recommend/pass";
 import { recordRateLimit } from "../recommend/stores";
 import { SCHEDULER } from "../scheduler/config";
 import { withLease } from "../scheduler/lease";
@@ -31,14 +29,12 @@ export interface CollectionDeps {
   data: FanPageData;
   fan: Pick<FanPageHandles, "setStandIn" | "play">;
   background(): boolean;
-  recommendOn(): boolean;
   isVisible?(): boolean;
   trusted?(e: Event): boolean;
   now?(): number;
   sleep?(ms: number): Promise<void>;
   fetchPage?(pageFanId: number, cursor: string | null): Promise<Result<CollectionPage>>;
   underLease?<T>(fn: () => Promise<Result<T>>): Promise<Result<T>>;
-  graphWrite?(m: GraphWrite): void;
   buyers?: Omit<BuyersDeps, "onProgress" | "onEnd">;
   /** 016: the person's scene percentiles by album id, for Your scenes (development build); null when the laptop did not answer. */
   scenes?(): Promise<Map<number, number> | null | "none">;
@@ -219,9 +215,6 @@ export function startCollection(d: CollectionDeps): CollectionHandle {
 
   // ---- the read ----
   const fetchPage = (c: string | null) => (d.fetchPage ? d.fetchPage(pageFan, c) : fetchCollectionPage(pageFan, c));
-  let graph: GraphClient | null = null;
-  const graphWrite = d.graphWrite ?? ((m: GraphWrite) => { graph ??= new GraphClient(); void graph.write(m); });
-  const slug = (() => { try { return d.doc.location ? fanSlug(d.doc.location) : undefined; } catch { return undefined; } })();
 
   const run = async (plan: Exclude<ReadPlan, { kind: "press" } | { kind: "none" }>) => {
     if (!d.background()) { phase = "off"; renderRow(); return; }
@@ -233,12 +226,11 @@ export function startCollection(d: CollectionDeps): CollectionHandle {
     const silent = plan.kind === "refresh";
     if (!silent) { phase = "reading"; readCount = plan.kind === "full" ? 0 : plan.copy.items.length; apply(); }
     const out = await readCollection({
-      pageFanId: pageFan, viewerId: viewer, ...(slug ? { slug } : {}),
+      pageFanId: pageFan,
       fetchPage, underLease: d.underLease ?? (<T,>(fn: () => Promise<Result<T>>) => withLease(holder, fn)),
       // Visibility only: leaving the collection tab aborts the read (below); it does not leave it waiting (host-page review).
       isVisible: visible, background: d.background, signal: ac.signal, now,
       sleep: d.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms))),
-      owned: () => owned, recommendOn: () => d.recommendOn() && !d.data.ownPage, graphWrite,
       onProgress: (p) => { if (!silent) { readCount = p.read; renderRow(); } },
     }, plan, count).catch(() => ({ state: "failed" as const, items: [] as CollectionPageItem[], complete: false, cursor: null, viewerOwned: new Set<string>() }));
     reading = null;

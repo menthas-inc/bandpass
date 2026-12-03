@@ -1,16 +1,15 @@
 // The content script's whole behaviour, kept apart from WXT's wrapper so it can be
 // tested against the fixture. One entrypoint per page hands in its page module (the per-page
-// split, 2026-09-10 night); this dispatcher owns the handover, the popup's channel, the pass
-// driver and the watcher that idles on any other page (BP-1).
+// split, 2026-09-10 night); this dispatcher owns the handover, the popup's channel and the
+// watcher that idles on any other page (BP-1). 027: the collection pass it once drove is gone.
 import { browser } from "wxt/browser";
 import { PageState, PageStateRequest } from "../messages";
 import { getSettings, onSettingsChanged } from "../storage/settings";
 import { watchHostAudio } from "../player/hostWatch";
-import { readLoggedInFanId, readPageData } from "../host/pagedata";
+import { readLoggedInFanId } from "../host/pagedata";
 import { isBandHost, readTralbumPage } from "../host/bandpage";
 import { markOwnedRows } from "../band/ownedRows";
 import { collection } from "../feed/collectionCache";
-import { startCollecting, type CollectHandle, type CollectOptions } from "../recommend/collect";
 import type { PageModule } from "./pages";
 
 export interface Controller {
@@ -47,8 +46,6 @@ export function alive(): boolean {
 }
 
 export interface StartHooks {
-  /** 009: the collection pass driver; tests hand in a fake. */
-  startCollecting?: (o: CollectOptions) => CollectHandle;
   /** The page modules this script can draw with, in dispatch order; a shipped entrypoint hands in one, the tests all. */
   pages?: PageModule[];
 }
@@ -81,19 +78,6 @@ export async function startBandpass(doc: Document, loc: URL | Location, getURL: 
   const controller: Controller = { state: () => state(), stop: cleanup };
 
   const pages = hooks.pages ?? [];
-  // 009: the collection pass runs only where Bandpass draws (the rail or the grid shows its state); the driver watches the switches itself.
-  try {
-    const host = (loc as URL).host ?? (loc as Location).host;
-    const fanId = host === "bandcamp.com" ? readLoggedInFanId(doc) : null;
-    if (fanId !== null && pages.some((p) => p.matches(loc))) {
-      const holder = `pass-${Math.random().toString(36).slice(2, 10)}`;
-      // 010: the followed bands the page knows (the feed's partial map), so the person's own unfollowed bands are asked first.
-      const followedBands = () => { try { const pd = readPageData(doc); return pd ? Object.keys(pd.followingBands).filter((k) => pd.followingBands[k]).map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 5_000) : []; } catch { return []; } };
-      const collecting = (hooks.startCollecting ?? startCollecting)({ fanId, holder, followedBands });
-      cleanups.push(() => collecting.stop());
-    }
-  } catch (e) { debug(`collect not started: ${(e as Error).name}`); }
-
   try {
     const ctx = { getURL, alive, teardown: cleanup, debug, cleanups, setState: (s: () => PageState) => { state = s; } };
     for (const page of pages) {

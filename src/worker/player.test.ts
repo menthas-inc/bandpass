@@ -251,7 +251,7 @@ describe("PlayerWorker (004)", () => {
     await fakeBrowser.storage.local.set({ [PLAYER_KEY]: { version: 1, fanId: 1, run: { items: [runItem("t1", "t", 1, 1)], cursor: 0 }, queue: [], current: current(1, "t1"), position: 33, playing: true, restored: false, updatedAt: 1 } });
     const w2 = new PlayerWorker({ ownId: OWN, ensureOffscreen: ensure, closeOffscreen: close });
     const seeded: number[] = [];
-    w2.attachRecommend({ onFeed: () => false, onOffscreen: () => false, track: () => undefined, seedHeard: (f) => { seeded.push(f); } });
+    w2.attachRecommend({ onFeed: () => false, track: () => undefined, seedHeard: (f) => { seeded.push(f); } });
     target = () => w2;
     await w2.start();
     expect(seeded).toEqual([1]); // 011 AC-9: the fan the record names gets the heard record's seed at start
@@ -280,14 +280,14 @@ describe("PlayerWorker (004)", () => {
   });
   it("012: a run's origin (the algorithm that listed it) rides every listen event of its items; a track queued from elsewhere carries none", async () => {
     const events: unknown[] = [];
-    worker.attachRecommend({ onFeed: () => false, onOffscreen: () => false, track: (ev) => { events.push(ev); } });
+    worker.attachRecommend({ onFeed: () => false, track: (ev) => { events.push(ev); } });
     feed.receive({ type: "play", fanId: 7, run: [runItem("t1", "t", 1, 1), runItem("t2", "t", 2, 2)], cursor: 0, current: current(1, "t1"), streams: [stream(1), stream(2)], origin: "albums@012.1" });
     await tick();
     off.receive({ type: "tick", position: 4, buffered: 0, duration: 100, played: 4 }); await tick();
     off.receive({ type: "playedSeen" }); await tick();
     // 2026-11-20: the tick names the track, its album, its length and the seconds sounded.
     expect(events).toContainEqual({ kind: "tick", key: "t1", position: 4, trackId: 1, albumId: 900, duration: 100, played: 4, origin: "albums@012.1" });
-    expect(events).toContainEqual({ kind: "seen", key: "t1", fanId: 7, trackId: 1, origin: "albums@012.1" });
+    expect(events).toContainEqual({ kind: "seen", key: "t1", trackId: 1, origin: "albums@012.1" });
     feed.receive({ type: "command", command: { command: "queue", item: track(50) } }); await tick();
     off.receive({ type: "ended" }); await tick();
     off.receive({ type: "tick", position: 2, buffered: 0, duration: 100 }); await tick();
@@ -298,7 +298,7 @@ describe("PlayerWorker (004)", () => {
   });
   it("a track queued from a list carries that list's origin, not the run's (2026-12-01: queued plays reached the listen log with none)", async () => {
     const events: unknown[] = [];
-    worker.attachRecommend({ onFeed: () => false, onOffscreen: () => false, track: (ev) => { events.push(ev); } });
+    worker.attachRecommend({ onFeed: () => false, track: (ev) => { events.push(ev); } });
     feed.receive({ type: "play", fanId: 7, run: [runItem("t1", "t", 1, 1), runItem("t2", "t", 2, 2)], cursor: 0, current: current(1, "t1"), streams: [stream(1), stream(2)], origin: "local@1" });
     await tick();
     feed.receive({ type: "command", command: { command: "queue", item: { ...track(50), origin: "feed" } } }); await tick();

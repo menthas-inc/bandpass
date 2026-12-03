@@ -1,6 +1,6 @@
 // The recommendations feed on the feed page (009, 2026-09-10 rework): the tab hides Bandcamp's list
-// and draws ours in a closed root from the stored result, twenty a page, releases and people mixed,
-// acting through the page; the rail slice by tab; off with the switch. Fake page actions, real stores.
+// and draws ours in a closed root from the stored result, twenty a page (027: releases only, the person
+// cards went with the browser's graph), acting through the page; the rail slice by tab; off with the switch. Fake page actions, real stores.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -16,12 +16,12 @@ import { onThumbsChanged as previewChanged, rememberThumbs, resetThumbs, thumbsO
 
 const fixture = readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__/feed.html"), "utf8");
 const NOW = 1_757_500_000_000;
-const settings = (over: Partial<{ recommend: boolean }> = {}) => ({ enabled: true, background: true, recommend: true, recommendExplore: "normal" as const, ...over });
+const settings = (over: Partial<{ recommend: boolean }> = {}) => ({ enabled: true, background: true, recommend: true, buyAtMinimum: true, ...over });
 const rel = (n: number) => ({ key: `a${n}`, score: 1 / n, neighbours: 3, shared: 2, item: { type: "a", id: n, bandId: 10 + n, artId: 100 + n, title: `Title ${n}`, artist: "Arc", supporters: 20 } });
 const heardKeys = new Set<string>();
 let heardCb: (() => void) | null = null;
 const result = (releases = 30, fans = 3) => ({
-  // 023: the one list, the server's (What "local"). The person cards ride along until their code goes (023 tasks, C1).
+  // 023: the one list, the server's (What "local"). A record written before 027 may still list person cards: they are stored here and never drawn.
   v: 3, generatedAt: NOW - 7_200_000, settings: { what: "local" },
   releases: Array.from({ length: releases }, (_, i) => rel(i + 1)),
   fans: Array.from({ length: fans }, (_, i) => ({ fanId: 2_000_001 + i, ...(i === 0 ? { slug: "fantwo", imageId: 22536411 } : {}), score: 0.3, shared: 5, total: 900, unowned: 4, items: [{ key: `a${900 + i}`, type: "a", id: 900 + i, bandId: 1, artId: 1, title: `Fan pick ${i}`, artist: "X" }] })),
@@ -36,7 +36,7 @@ vi.setConfig({ testTimeout: 20_000 });
 
 describe("startRecommend", () => {
   let deps: RecommendDeps; let handle: RecommendHandle | null; let states: Array<(s: { type: "generateState"; state: "running" | "done" | "failed" | "cancelled"; progress?: { done: number; of: number } }) => void>;
-  const plays: Array<[StoryCard, StoryCard[], string | undefined, (number | undefined)?]> = []; const follows: unknown[] = []; const wishes: unknown[] = []; const announced: string[] = []; const generated: unknown[] = []; let sentinelCb: (() => void) | null = null;
+  const plays: Array<[StoryCard, StoryCard[], string | undefined, (number | undefined)?]> = []; const wishes: unknown[] = []; const announced: string[] = []; const generated: unknown[] = []; let sentinelCb: (() => void) | null = null;
   // The player's broadcast view, as the feed wiring hands it over: the key while it plays, and a change notice.
   let playingKey: string | undefined; let playingTrack = 0; let pauses = 0; const playingListeners = new Set<() => void>();
   const followed: Array<[number, boolean]> = []; const bandFollows = new Map<number, boolean>();
@@ -45,13 +45,13 @@ describe("startRecommend", () => {
   const viewChanged = () => { for (const cb of playingListeners) cb(); };
   const cached = new Map<string, { key: string; type: "a"; id: number; albumId: number; bandId: number; title: string; artist: string; trackCount: number; tracks: Array<{ id: number; title: string; duration: number; num: number }>; artId: number; label: string; releaseDate: number; purchasable?: boolean }>();
   beforeEach(async () => {
-    fakeBrowser.reset(); document.body.innerHTML = fixture; plays.length = 0; follows.length = 0; wishes.length = 0; announced.length = 0; generated.length = 0; states = []; sentinelCb = null; cached.clear(); playingKey = undefined; playingTrack = 0; pauses = 0; playingListeners.clear(); carted.length = 0; releasesAsked.length = 0; collectorsAsked.length = 0; thumbs.clear(); thumbListeners.clear(); followed.length = 0; bandFollows.clear();
+    fakeBrowser.reset(); document.body.innerHTML = fixture; plays.length = 0; wishes.length = 0; announced.length = 0; generated.length = 0; states = []; sentinelCb = null; cached.clear(); playingKey = undefined; playingTrack = 0; pauses = 0; playingListeners.clear(); carted.length = 0; releasesAsked.length = 0; collectorsAsked.length = 0; thumbs.clear(); thumbListeners.clear(); followed.length = 0; bandFollows.clear();
     cached.set("a1", { key: "a1", type: "a", id: 1, albumId: 1, bandId: 11, title: "Title 1", artist: "Arc", trackCount: 1, tracks: [{ id: 501, title: "One", duration: 100, num: 1 }], artId: 101, label: "", releaseDate: 0, purchasable: true });
     cached.set("a2", { key: "a2", type: "a", id: 2, albumId: 2, bandId: 12, title: "Title 2", artist: "Arc", trackCount: 1, tracks: [{ id: 502, title: "Two", duration: 100, num: 1 }], artId: 102, label: "", releaseDate: 0, purchasable: false });
     cached.set("a900", { key: "a900", type: "a", id: 900, albumId: 900, bandId: 1, title: "Fan pick 0", artist: "X", trackCount: 1, tracks: [{ id: 9001, title: "Pick", duration: 100, num: 1 }], artId: 1, label: "", releaseDate: 0 });
     await fakeBrowser.storage.local.set({ settings: settings(), "recommend:result:9": result(), "recommend:ui:9": { tab: "recs", unheard: false, purchasable: false, albumsOnly: false }, "collection:9": { writtenAt: Date.now(), owned: [], wishlisted: ["a2"], following: [2_000_003], purchasedAt: {} }, "seen:9": { writtenAt: NOW, keys: { a3: 1 } } });
     deps = {
-      doc: document, fanId: 9, getURL: (p) => p, now: () => NOW, swapGuardMs: 0, connected: async () => true,
+      doc: document, fanId: 9, getURL: (p) => p, now: () => NOW, connected: async () => true,
       play: async (card, source, origin, startTrackId) => { plays.push([card, source, origin, startTrackId]); }, playing: () => (playingKey ? { storyKey: playingKey, trackId: playingTrack, albumId: 0 } : undefined), pause: () => { pauses++; },
       onPlayingChange: (cb) => { playingListeners.add(cb); return () => { playingListeners.delete(cb); }; },
       bandFollowed: (id) => bandFollows.get(id) ?? false, followBand: async (id, on) => { followed.push([id, on]); bandFollows.set(id, on); return on; },
@@ -59,7 +59,6 @@ describe("startRecommend", () => {
       getRelease: async (key) => cached.get(key) ?? null, enqueueRelease: async (c) => { releasesAsked.push(c); },
       cart: { add: async (item) => { carted.push(item); return { ok: true }; }, inCart: () => false, pending: () => false },
       wishlist: async (item, on) => { wishes.push([item, on]); return { ok: true, value: true }; },
-      follow: async (t, on) => { follows.push([t, on]); return t.followId === 2_000_002 ? { ok: true, value: { following: !on, refused: "read_only" } } : { ok: true, value: { following: on } }; },
       client: { generate: (fanId, s) => { generated.push([fanId, s]); }, onState: (cb) => { states.push(cb); return () => undefined; } },
       announce: (t) => { announced.push(t.replace(/\u200B/g, "")); }, onRailChange: () => undefined,
       seen: async () => ({ a3: 1 }), onSeenChanged: () => () => undefined,
@@ -145,7 +144,7 @@ describe("startRecommend", () => {
     await new Promise((r) => setTimeout(r, 0));
     expect((slice0(handle!).recs as { queue?: unknown } | null)?.queue).toBeUndefined();
   });
-  it("in the recommendations tab it hides Bandcamp's list with one inline style, draws twenty cards with a person after every fourth release, names no id in an attribute, and the rail slice carries the tabs, the controls and Refresh list", async () => {
+  it("in the recommendations tab it hides Bandcamp's list with one inline style, draws twenty release cards and no person card (027), names no id in an attribute, and the rail slice carries the tabs, the controls and Refresh list", async () => {
     handle = startRecommend(deps);
     await waitFor(() => expect(host()).not.toBeNull());
     expect(list().style.display).toBe("none");
@@ -153,27 +152,28 @@ describe("startRecommend", () => {
     expect(host()!.shadowRoot).toBeNull();
     const notForMe = buttons(/not for me/i);
     expect(notForMe.length).toBe(20);
-    expect(text()).toContain("Title 1"); expect(text()).toContain("fantwo"); expect(text()).toContain("A fan");
+    expect(text()).toContain("Title 1"); expect(text()).toContain("Title 20"); expect(text()).not.toContain("Title 21");
+    expect(text()).not.toContain("fantwo"); expect(text()).not.toContain("A fan"); expect(text()).not.toContain("Fan pick");
     expect(text()).not.toContain("held back");
     expect(slice0(handle).recs?.built?.line).toBe("Built 2 h ago");
     expect(root().innerHTML).not.toMatch(/2000001|2000002|"a1"|data-key/);
     const slice = handle.rail();
     expect(slice.tabs?.active).toBe("recs"); expect(slice.recsActive).toBe(true); expect(slice.applyLabel).toBe("Refresh list"); expect(slice.accent).not.toBeNull();
     expect(slice.filters.map((f) => f.id)).toEqual(["purchasable", "albumsOnly", "newToMe"]);
-    expect(slice.shown).toBe(33); expect(slice.total).toBe(33);
+    expect(slice.shown).toBe(30); expect(slice.total).toBe(30);
   });
   it("the sentinel pages twenty more, and the end says so", async () => {
     handle = startRecommend(deps);
     await waitFor(() => expect(host()).not.toBeNull());
     expect(sentinelCb).not.toBeNull();
     sentinelCb!();
-    await vi.waitFor(() => expect(buttons(/not for me/i).length).toBe(33), { timeout: 4_000 });
+    await vi.waitFor(() => expect(buttons(/not for me/i).length).toBe(30), { timeout: 4_000 });
     expect(text()).toContain("That's all Bandpass can rank for now");
     // A result that lands while the person is reading (the stale build on open finishes minutes later) keeps the pages read: the list
     // must not collapse to its first page under them (the person, 2026-10-07: "the first page again").
     await fakeBrowser.storage.local.set({ "recommend:result:9": { ...result(), generatedAt: NOW + 1 } });
     await new Promise((r) => setTimeout(r, 50));
-    await waitFor(() => expect(buttons(/not for me/i).length).toBe(33));
+    await waitFor(() => expect(buttons(/not for me/i).length).toBe(30));
   });
   it("Unheard only keeps the playing card until play moves on, as the feed does (the person, 2026-10-07)", async () => {
     playingKey = "a3"; // a3 is seen
@@ -192,9 +192,9 @@ describe("startRecommend", () => {
     await waitFor(() => expect(host()).not.toBeNull());
     expect(list().style.display).toBe("none");
     handle.rail().onNewOnly!(true);
-    await waitFor(() => expect(text()).not.toContain("Title 3"));
+    await waitFor(() => expect(text()).not.toMatch(/Title 3(?!\d)/));
     handle.rail().onFilter("purchasable", true);
-    await waitFor(() => expect(text()).not.toContain("Title 2"));
+    await waitFor(() => expect(text()).not.toMatch(/Title 2(?!\d)/));
     expect((await fakeBrowser.storage.local.get("recommend:ui:9"))["recommend:ui:9"]).toMatchObject({ unheard: true, purchasable: true });
     handle.rail().tabs!.onSwitch("feed");
     await waitFor(() => expect(host()).toBeNull());
@@ -256,7 +256,7 @@ describe("startRecommend", () => {
     expect(list().style.display).toBe("");
     expect(handle.rail().tabs).toBeNull();
   });
-  it("023: Refresh list asks for the one list; while it is read the footer is disabled with no Cancel (an ask of the server cannot be recalled) and a second press asks nothing; a person card plays their known purchases as a run", async () => {
+  it("023: Refresh list asks for the one list; while it is read the footer is disabled with no Cancel (an ask of the server cannot be recalled) and a second press asks nothing", async () => {
     await fakeBrowser.storage.local.set({ "recommend:result:9": { ...result(), generatedAt: NOW - 60_000 } });
     handle = startRecommend(deps);
     await waitFor(() => expect(host()).not.toBeNull());
@@ -264,29 +264,14 @@ describe("startRecommend", () => {
     handle.rail().onApply();
     expect(generated).toEqual([[9, { what: "local" }]]);
     for (const cb of states) cb({ type: "generateState", state: "running" });
-    expect(handle.rail().scanning).toBeUndefined(); expect(handle.rail().applyDisabled).toBe(true); expect(handle.rail().recs?.state).toBe("generating");
+    expect(handle.rail().applyDisabled).toBe(true); expect(handle.rail().recs?.state).toBe("generating");
     expect(announced).toContain("Reading the list");
     handle.rail().onApply();
     expect(generated.length).toBe(1);
     for (const cb of states) cb({ type: "generateState", state: "done" });
     expect(handle.rail().applyDisabled).toBe(false); expect(announced).toContain("List read");
-    await waitFor(() => expect(text()).toContain("Fan pick 0")); // their purchases are the card's list (2026-09-15)
-    const plays0 = buttons(/^play$/i);
-    // The fifth card is the first person (after four releases); its play queues their picks.
-    plays0[4]!.click();
-    await waitFor(() => expect(plays.length).toBe(1));
-    expect(plays[0]![0]).toMatchObject({ key: "a900", featuredTrackId: 9001, title: "Fan pick 0" });
-    expect(plays[0]![1].map((c) => c.key)).toEqual(["a900"]);
-    expect(plays[0]![2]).toBe("fans@015");
-    // A person whose purchases have not loaded still plays: the run keeps them and the player resolves each (2026-09-10 night: "20 of their tracks").
-    // The first person's control now reads Pause, so the second person is the ninth Play (four releases, a person, four releases, a person).
-    const plays1 = buttons(/^play$/i);
-    plays1[8]!.click();
-    await waitFor(() => expect(plays.length).toBe(2));
-    expect(plays[1]![0]).toMatchObject({ key: "a901", featuredTrackId: 0 });
-    expect(plays[1]![1].map((c) => c.key)).toEqual(["a901"]);
   });
-  it("Not for me stores the negative with undo; Follow posts and reverts with the read-only line; Wishlist posts the item; release play carries the feed as its run", async () => {
+  it("Not for me stores the negative with undo; Wishlist posts the item; release play carries the feed as its run", async () => {
     handle = startRecommend(deps);
     await waitFor(() => expect(host()).not.toBeNull());
     buttons(/not for me/i)[0]!.click();
@@ -298,13 +283,6 @@ describe("startRecommend", () => {
     handle.rail().undo!.onUndo();
     await waitFor(async () => expect((await readNegatives(9)).items).toEqual([]));
     expect(handle.rail().undo).toBeUndefined();
-    // The person cards' Follow, not the release sidebars' (those are the host's block-level link, 2026-09-10 night).
-    const follow = buttons(/^follow$/i).filter((b) => b.style.display !== "block");
-    follow[0]!.click();
-    await vi.waitFor(() => expect(follows[0]).toEqual([{ fanId: 9, followId: 2_000_001 }, true]));
-    follow[1]!.click();
-    await waitFor(() => expect(text()).toMatch(/read only/i));
-    expect(text()).toContain("Following");
     buttons(/^wishlist$/i)[0]!.click();
     await vi.waitFor(() => expect(wishes[0]).toEqual([{ fanId: 9, itemId: 1, itemType: "a", bandId: 11 }, true]));
     buttons(/^play$/i)[0]!.click();
@@ -376,6 +354,34 @@ describe("startRecommend", () => {
     fireEvent.click(two);
     await waitFor(() => expect(carted[1]).toEqual({ key: "t502", itemType: "t", itemId: 502, bandId: 12, unitPrice: 1, currency: "USD" }));
   });
+  it("025 4.1 (AC-19): a For you item that is a track sold on its own draws as a track card: it plays the track, and More like this, Not for me, the heard chip and the owned mark all use its t<id> key", async () => {
+    const single = { key: "t77", score: 0.9, neighbours: 0, shared: 0, bandId: 6, reason: { form: "local", text: "from your list" }, item: { type: "t", id: 77, bandId: 6, artId: 9, title: "Single", artist: "Other", supporters: 0 } };
+    await fakeBrowser.storage.local.set({ "recommend:result:9": { ...result(), releases: [single, rel(2)] }, "collection:9": { writtenAt: Date.now(), owned: [], wishlisted: [], following: [], purchasedAt: {} } });
+    cached.set("t77", { key: "t77", type: "t", id: 77, albumId: 0, bandId: 6, title: "Single", artist: "Other", trackCount: 1, tracks: [{ id: 77, title: "Single", duration: 100, num: 1, price: 2 }], artId: 9, label: "", releaseDate: 0, purchasable: true, price: 2, currency: "USD" } as never);
+    const linked: string[] = [];
+    deps.like = { connected: async () => true, lookup: async () => ({ ok: true, value: null }), read: async () => ({ stopped: "done", calls: 0 }) };
+    deps.likeLinks = { href: (_doc, key) => { linked.push(key); return `https://bandcamp.com/fan/feed#bandpass-like=${key.replace(/\D/g, "").padStart(16, "0")}`; }, press: () => undefined };
+    heardKeys.add("t77");
+    handle = startRecommend(deps);
+    await waitFor(() => expect(text()).toContain("Single"));
+    await waitFor(() => expect(buttons(/^Add track \$2$/).length).toBe(1));         // a track card: its own cart control in the row, no track list
+    expect(root().querySelector('[role="group"][aria-label="Tracks on Single"]')).toBeNull();
+    expect(root().querySelector<HTMLAnchorElement>("a[aria-label='More like Single']")!.getAttribute("href")).toBe("https://bandcamp.com/fan/feed#bandpass-like=0000000000000077");
+    expect(linked).toContain("t77");
+    expect(root().querySelectorAll("[aria-label='Heard']").length).toBe(1);        // t77 is heard; a2 is not
+    buttons(/^play$/i)[0]!.click();
+    await waitFor(() => expect(plays.length).toBe(1));
+    expect(plays[0]![0]).toMatchObject({ key: "t77", type: "t", tralbumId: 77, bandId: 6, featuredTrackId: 77 });
+    expect(plays[0]![2]).toBe("local@1");
+    buttons(/not for me/i)[0]!.click();
+    await waitFor(async () => expect((await readNegatives(9)).items).toEqual(["t77"]));
+    handle.stop(); document.body.innerHTML = fixture;
+    // Owned: the mark is by the same key.
+    await fakeBrowser.storage.local.set({ "recommend:negatives:9": { writtenAt: NOW, items: [], fans: [] }, "collection:9": { writtenAt: Date.now(), owned: ["t77"], wishlisted: [], following: [], purchasedAt: {} } });
+    handle = startRecommend(deps);
+    await waitFor(() => expect(text()).toContain("You own this"));
+    expect(buttons(/^Add track/)).toEqual([]);
+  });
   it("every card in a run has its own identity, so the run's cursor is the pressed card and Next moves down the feed (2026-09-10 night: all cards shared one element and Next had nowhere to go)", async () => {
     handle = startRecommend(deps);
     await waitFor(() => expect(host()).not.toBeNull());
@@ -385,11 +391,6 @@ describe("startRecommend", () => {
     expect(source.filter((c) => c.li === pressed.li).length).toBe(1);
     expect(new Set(source.map((c) => c.li)).size).toBe(source.length);
     expect(source.findIndex((c) => c.li === pressed.li)).toBe(1);
-  });
-  it("a person card shows the fan's photo from the result (2026-09-10 night)", async () => {
-    handle = startRecommend(deps);
-    await waitFor(() => expect(host()).not.toBeNull());
-    expect(root().querySelector('img[src="https://f4.bcbits.com/img/0022536411_42.jpg"]')).not.toBeNull();
   });
   it("in the Feed tab, and with the switch off, nothing is asked of Bandcamp for the stored feed (host-page review 2026-09-10 night)", async () => {
     await fakeBrowser.storage.local.set({ "recommend:ui:9": { tab: "feed", unheard: false, purchasable: false, albumsOnly: false } });
@@ -468,17 +469,21 @@ describe("023: For you", () => {
   it("the list's reason reads as written", () => {
     expect(reasonText({ form: "local", text: "you own 2 from this band" })).toBe("you own 2 from this band");
   });
-  it("AC-1: the tab is offered only while this browser is connected; not connected or a refused token leave Feed and Like this, draw Bandcamp's feed and ask nothing; the stored choice comes back with the connection", async () => {
+  it("AC-1: the tab is offered only while this browser is connected; a refused token leaves Feed and Like this (027 AC-4: not connected, neither is there, so no tab row), draws Bandcamp's feed and asks nothing; the stored choice comes back with the connection", async () => {
     deps.like = { lookup: async () => ({ ok: true, value: null }), read: async () => ({ stopped: "done", calls: 0 }) };
-    for (const answer of [false, "refused" as const]) {
-      deps.connected = async () => answer;
-      handle = startRecommend(deps);
-      await waitFor(() => expect(handle!.rail().tabs).not.toBeNull());
-      expect(handle.rail().tabs).toMatchObject({ active: "feed", recs: false, like: true });
-      expect(handle.rail().recsActive).toBe(false); expect(handle.rail().recs).toBeNull(); expect(handle.rail().receipt).toBeNull();
-      expect(host()).toBeNull(); expect(list().style.display).toBe("");
-      handle.stop();
-    }
+    deps.connected = async () => "refused";
+    handle = startRecommend(deps);
+    await waitFor(() => expect(handle!.rail().tabs).not.toBeNull());
+    expect(handle.rail().tabs).toMatchObject({ active: "feed", recs: false, like: true });
+    expect(handle.rail().recsActive).toBe(false); expect(handle.rail().recs).toBeNull(); expect(handle.rail().receipt).toBeNull();
+    expect(host()).toBeNull(); expect(list().style.display).toBe("");
+    handle.stop();
+    deps.connected = async () => false;
+    handle = startRecommend(deps);
+    await new Promise((r) => setTimeout(r, 100));
+    expect(handle.rail().tabs).toBeNull(); expect(handle.rail().recsActive).toBe(false);
+    expect(host()).toBeNull(); expect(list().style.display).toBe("");
+    handle.stop();
     expect(generated).toEqual([]); expect(releasesAsked).toEqual([]);
     expect(await uiTab()).toBe("recs");
     deps.connected = async () => true;
@@ -503,7 +508,7 @@ describe("023: For you", () => {
     slice0(handle).onApply();
     expect(generated).toEqual([[9, { what: "local" }]]);
     for (const cb of states) cb({ type: "generateState", state: "running" });
-    expect(slice0(handle).scanning).toBeUndefined(); expect(slice0(handle).applyDisabled).toBe(true);
+    expect(slice0(handle).applyDisabled).toBe(true);
     expect(announced).toContain("Reading the list");
   });
   it("AC-4, AC-6: New to me filters the list itself: bands the person owns, wished or follows go, the count is what it draws, a stored list of its own is ignored, and a play carries local@1", async () => {
@@ -620,22 +625,23 @@ describe("010: the tab", () => {
     expect(root().textContent).toContain("Title 3");
     expect((await fakeBrowser.storage.local.get("recommend:ui:9"))["recommend:ui:9"]).toMatchObject({ newToMe: true });
   });
-  it("014 AC-10: an album card plays from its lead track: most fans' own buys, then the featured track, then track 1; owned and unplayable tracks never lead; a start past track 1 is said aloud", async () => {
-    const tracks = [{ id: 701, title: "A", duration: 100, num: 1 }, { id: 702, title: "B", duration: 100, num: 2 }, { id: 703, title: "C", duration: 100, num: 3 }, { id: 704, title: "D", duration: 100, num: 4, streamable: false as const }, { id: 705, title: "E", duration: 100, num: 5 }];
+  it("014 AC-10, 027: an album card plays from its lead track: the featured track, then the lowest number; owned and unplayable tracks never lead; the fans' own buys of a track (the browser's walk named them) no longer count; a start past track 1 is said aloud", async () => {
+    const tracks = [{ id: 701, title: "A", duration: 100, num: 1, streamable: false as const }, { id: 702, title: "B", duration: 100, num: 2 }, { id: 703, title: "C", duration: 100, num: 3 }, { id: 704, title: "D", duration: 100, num: 4 }, { id: 705, title: "E", duration: 100, num: 5 }];
     cached.set("a1", { key: "a1", type: "a", id: 1, albumId: 1, bandId: 11, title: "Title 1", artist: "Arc", trackCount: 4, tracks, artId: 101, label: "", releaseDate: 0, purchasable: true, featuredTrackId: 702 } as never);
-    await fakeBrowser.storage.local.set({ "collection:9": { writtenAt: Date.now(), owned: ["t703"], wishlisted: [], following: [], purchasedAt: {} } });
-    await setup({ releases: [{ key: "a1", score: 1, neighbours: 1, shared: 1, item: item(1), reason: { form: "walk", fans: 1 }, trackBuyers: [[704, 9], [703, 5], [705, 1]] }] });
+    await fakeBrowser.storage.local.set({ "collection:9": { writtenAt: Date.now(), owned: ["t702"], wishlisted: [], following: [], purchasedAt: {} } });
+    // A record written before 027 still carries the walk's per-track buyers; they are dropped on read and lead nothing.
+    await setup({ releases: [{ key: "a1", score: 1, neighbours: 1, shared: 1, item: item(1), reason: { form: "walk", fans: 1 }, trackBuyers: [[705, 9], [704, 5]] }] });
     await waitFor(() => expect(buttons(/^play$/i).length).toBeGreaterThan(0));
-    // 704 has the most buyers but does not stream; 703 is owned: 705 is the one left with a buyer, ahead of the featured 702.
+    // 701 does not stream; the featured 702 is owned: 703 is the lowest number left, whatever 705's buyers were.
     buttons(/^play$/i)[0]!.click();
     await waitFor(() => expect(plays.length).toBe(1));
-    expect(plays[0]![0]).toMatchObject({ key: "a1", featuredTrackId: 705 });
+    expect(plays[0]![0]).toMatchObject({ key: "a1", featuredTrackId: 703 });
     // Said once the player reports the track it actually started on.
-    expect(announced).not.toContain("Starting on track 5");
-    playingKey = "a1"; playingTrack = 705; viewChanged();
-    await waitFor(() => expect(announced).toContain("Starting on track 5"));
+    expect(announced).not.toContain("Starting on track 3");
+    playingKey = "a1"; playingTrack = 703; viewChanged();
+    await waitFor(() => expect(announced).toContain("Starting on track 3"));
   });
-  it("014 AC-10: with no buyers the featured track leads, and the start is said aloud; a featured id not on the album is ignored", async () => {
+  it("014 AC-10: the featured track leads, and the start is said aloud; a featured id not on the album is ignored", async () => {
     const tracks = [{ id: 701, title: "A", duration: 100, num: 1 }, { id: 702, title: "B", duration: 100, num: 2 }];
     cached.set("a1", { key: "a1", type: "a", id: 1, albumId: 1, bandId: 11, title: "Title 1", artist: "Arc", trackCount: 2, tracks, artId: 101, label: "", releaseDate: 0, purchasable: true, featuredTrackId: 702 } as never);
     cached.set("a2", { key: "a2", type: "a", id: 2, albumId: 2, bandId: 12, title: "Title 2", artist: "Arc", trackCount: 2, tracks: [{ id: 801, title: "A", duration: 100, num: 1 }, { id: 802, title: "B", duration: 100, num: 2 }], artId: 102, label: "", releaseDate: 0, purchasable: true, featuredTrackId: 999 } as never);
@@ -715,520 +721,526 @@ describe("010: the tab", () => {
     expect(handle.rail().receipt!.message).toBe("Built on the Bandpass server from purchases fans have made public on Bandcamp, yours among them. Your Bandcamp sign-in never leaves this browser.");
     expect(handle.rail().receipt!.message).not.toContain("in your browser");
   });
-  it("T2: a fan's line counts your labels and bands they buy from, a zero term dropped, the collection size after; 009's line stands without them", async () => {
-    await setup({ fans: [
-      { fanId: 2_000_001, slug: "fantwo", score: 0.3, shared: 5, total: 3918, unowned: 4, items: [], labels: 6, bands: 14 },
-      { fanId: 2_000_002, slug: "fanthree", score: 0.2, shared: 2, total: 40, unowned: 1, items: [], labels: 0, bands: 3 },
-      { fanId: 2_000_003, slug: "fanfour", score: 0.1, shared: 2, total: 40, unowned: 1, items: [] },
-    ] });
-    const text = root().textContent ?? "";
-    expect(text).toContain("buys from 6 of your labels and 14 of your artists · 5 in common · 3,918 items");
-    expect(text).toContain("buys from 3 of your artists · 2 in common · 40 items");
-    expect(text).toContain("owns 2 of yours · 40 items");
-  });
-  it("2026-09-15: a fan card lists their purchases, a row plays the run from that item, Load 20 more pages with the cursor at the page's own size and appends, and the line counts artists and what is in common", async () => {
-    const more: Array<[number, string | null]> = [];
-    const pick = (i: number) => ({ key: `a${700 + i}`, type: "a" as const, id: 700 + i, bandId: 1, artId: 1, title: `Pick ${i}`, artist: "X" });
-    // The first ask has no cursor and answers the page the record already knows plus its token; the token's page brings five new and no more.
-    (deps as RecommendDeps & { fanPage?: (fanId: number, cursor: string | null) => Promise<{ items: Array<ReturnType<typeof pick>>; token: string | null; more: boolean } | null> }).fanPage = async (fanId, cursor) => { more.push([fanId, cursor]); return cursor === null ? { items: Array.from({ length: 20 }, (_, i) => pick(i)), token: "tok1", more: true } : { items: Array.from({ length: 5 }, (_, i) => pick(20 + i)), token: "tok2", more: false }; };
-    await setup({ fans: [{ fanId: 2_000_001, slug: "fantwo", score: 0.3, shared: 5, total: 3918, unowned: 4, labels: 6, bands: 14, items: Array.from({ length: 20 }, (_, i) => ({ ...pick(i), type: i === 1 ? "t" : "a" })) }] });
-    expect(root().textContent).toContain("buys from 6 of your labels and 14 of your artists · 5 in common · 3,918 items");
-    const rows = () => [...root().querySelectorAll("button[aria-label^='Play Pick']")];
-    expect(rows().length).toBe(20);
-    expect(rows()[0]!.getAttribute("aria-label")).toBe("Play Pick 0 by X, album"); expect(rows()[1]!.getAttribute("aria-label")).toBe("Play Pick 1 by X");
-    (rows()[2] as HTMLElement).click();
-    await waitFor(() => expect(plays.length).toBe(1));
-    expect(plays[0]![0].key).toBe("a702"); expect(plays[0]![1].map((c) => c.key).slice(0, 3)).toEqual(["a700", "a701", "a702"]);
-    (buttons(/^Load 20 more$/)[0] as HTMLElement).click();
-    await waitFor(() => expect(rows().length).toBe(25));
-    expect(more).toEqual([[2_000_001, null], [2_000_001, "tok1"]]); // the known page once, then its token; never more than two calls a press
-    expect(buttons(/^Load 20 more$/).length).toBe(0); // the page said there is no more
-    playingKey = "a722"; viewChanged();
-    await waitFor(() => expect(root().querySelector("button[aria-label='Pause']")).not.toBeNull()); // the card's own control follows a loaded row too
-  });
-  it("2026-09-15 evening: a fan row's heart wishlists that item and its cart adds it at the minimum, asking for the release first when the price is unknown", async () => {
-    let relCb: (() => void) | null = null;
-    deps.onReleasesChanged = (cb) => { relCb = cb; return () => { relCb = null; }; };
-    cached.set("a701", { key: "a701", type: "a", id: 701, albumId: 701, bandId: 1, title: "Pick 1", artist: "X", trackCount: 1, tracks: [{ id: 7011, title: "P", duration: 100, num: 1 }], artId: 1, label: "", releaseDate: 0, purchasable: true, price: 5, currency: "EUR" } as never);
-    cached.set("a703", { key: "a703", type: "a", id: 703, albumId: 703, bandId: 1, title: "Pick 3", artist: "X", trackCount: 1, tracks: [{ id: 7031, title: "P", duration: 100, num: 1 }], artId: 1, label: "", releaseDate: 0, purchasable: true } as never); // known, no price
-    cached.set("a704", { key: "a704", type: "a", id: 704, albumId: 704, bandId: 1, title: "Pick 4", artist: "X", trackCount: 1, tracks: [{ id: 7041, title: "P", duration: 100, num: 1 }], artId: 1, label: "", releaseDate: 0, purchasable: true, price: 0, currency: "EUR" } as never); // a zero minimum
-    await fakeBrowser.storage.local.set({ "collection:9": { writtenAt: Date.now(), owned: ["a700"], wishlisted: [], following: [], purchasedAt: {} } }); // by the real clock: the fixture's NOW is past the cache's window
-    await setup({ fans: [{ fanId: 2_000_001, slug: "fantwo", score: 0.3, shared: 5, total: 40, unowned: 4, labels: 0, bands: 3, items: Array.from({ length: 5 }, (_, i) => ({ key: `a${700 + i}`, type: "a", id: 700 + i, bandId: 1, artId: 1, title: `Pick ${i}`, artist: "X" })) }] });
-    // An owned item: the cart is there, disabled; the owned glyph on the row (2026-09-15 night). A known release without a price the same (UX review).
-    expect(buttons(/^Pick 3 can't be added to cart$/)[0]!.getAttribute("aria-disabled")).toBe("true");
-    expect(buttons(/^Pick 4 can't be added to cart$/)[0]!.getAttribute("aria-disabled")).toBe("true"); // a zero minimum (2026-10-08): Bandcamp hands it out as a download and refuses a $0 cart line
-    await waitFor(() => expect(buttons(/^Pick 0 can't be added to cart$/)[0]!.getAttribute("aria-disabled")).toBe("true")); // the collection lands after the mount
-    expect(root().querySelectorAll("[aria-label='You own this']").length).toBe(1);
-    (buttons(/^Add Pick 0 to your wishlist$/)[0] as HTMLElement).click();
-    await waitFor(() => expect(buttons(/^Pick 0 is in your wishlist$/).length).toBe(1));
-    expect(wishes).toEqual([[{ fanId: 9, itemId: 700, itemType: "a", bandId: 1 }, true]]);
-    // The price is known: one press adds at the minimum.
-    (buttons(/^Add Pick 1 to cart$/)[0] as HTMLElement).click();
-    await waitFor(() => expect(carted.length).toBe(1));
-    expect(carted[0]).toMatchObject({ key: "a701", itemType: "a", itemId: 701, bandId: 1, unitPrice: 5, currency: "EUR" });
-    // Unknown: the release is asked, the row waits, and the add follows the landing.
-    (buttons(/^Add Pick 2 to cart$/)[0] as HTMLElement).click();
-    await waitFor(() => expect(releasesAsked).toContainEqual({ type: "a", tralbumId: 702, bandId: 1 }));
-    expect(buttons(/^Add Pick 2 to cart$/)[0]!.getAttribute("aria-busy")).toBe("true");
-    cached.set("a702", { ...cached.get("a701")!, key: "a702", id: 702, albumId: 702, title: "Pick 2", price: 3 } as never);
-    relCb!();
-    await waitFor(() => expect(carted.length).toBe(2));
-    expect(carted[1]).toMatchObject({ key: "a702", itemId: 702, unitPrice: 3 });
-  });
 });
-
-  describe("019 Like this", () => {
-    const likeRecord = () => ({ v: 1, builtAt: NOW - 60_000, seed: { kind: "release", key: "a1", bandId: 11, title: "Untrue", artist: "Burial" }, graph: { fans: 40, items: 900 }, releases: [51, 52, 53].map((n) => ({ ...rel(n), shared: 0, reason: { form: "walk", fans: 4 } })) });
-    let likeStates: Array<(s: { type: "likeState"; state: "running" | "done" | "failed" | "cancelled" | "refused"; reason?: string; seed?: string }) => void>;
-    const liked: unknown[] = []; const lookups: unknown[] = []; const reads: unknown[] = [];
-    let lookupAnswer: unknown;
+  describe("019, 027 Like this: a list a request", () => {
+    const ID = "00000000000000aa", OTHER = "00000000000000bb";
+    const NIGHT = Date.UTC(2025, 8, 9, 12);
+    const LINK = "https://band.bandcamp.com/album/seven";
+    const seven = { kind: "release", key: "a7", bandId: 3, title: "Seven", artist: "Band" };
+    const link = (over: object = {}) => ({ id: ID, seeds: ["a1"], kind: "release", bandId: 11, title: "Untrue", artist: "Burial", at: NOW - 5 * 3_600_000, ...over });
+    const releasesOf = (ns: number[]) => ns.map((n) => ({ ...rel(n), shared: 0, reason: { form: "bought", fans: 3, of: 37 } }));
+    const hex = (key: string) => key.replace(/\D/g, "").padStart(16, "0");
+    let likeStates: Array<(s: { type: "likeState"; state: "running" | "done" | "failed" | "cancelled"; reason?: string; id: string }) => void>;
+    let likeLists: Array<(m: never) => void>;
+    const sent: Array<[number, { kind: string; key: string | null; bandId: number; title: string; artist: string }, { id: string; seeds: string[]; buyers?: number[] }]> = [];
+    const lookups: unknown[] = []; const reads: unknown[] = []; const pressed: unknown[] = []; const cachedAsked: string[][] = [];
+    let lookupAnswer: unknown; let connChanged: ((c: boolean | "refused") => void) | null; let keptBuyers: number[] | null;
+    let buyersRead: () => Promise<{ stopped: string; calls: number; keys?: string[]; buyers?: number[]; waitMs?: number }>;
+    const menubar = () => document.body.insertAdjacentHTML("afterbegin", `<menu-bar page-context="${JSON.stringify({ identity: { fanUsername: "fan" } }).replace(/"/g, "&quot;")}"></menu-bar>`);
     beforeEach(async () => {
-      likeStates = []; liked.length = 0; lookups.length = 0; reads.length = 0;
-      lookupAnswer = { ok: true, value: { kind: "release", key: "a7", bandId: 3, title: "Seven", artist: "Band" } };
-      deps.client = { ...deps.client, like: (fanId, like) => { liked.push([fanId, like]); }, cancelLike: () => undefined, onLikeState: (cb) => { likeStates.push(cb); return () => undefined; } };
-      deps.like = { lookup: async (link) => { lookups.push(link); return lookupAnswer as never; }, read: async (seed, o) => { reads.push(seed); o.report(6, 20); return { stopped: "done", calls: 7 }; } };
-      await fakeBrowser.storage.local.set({ "recommend:like:9": likeRecord(), "recommend:ui:9": { tab: "like", unheard: false, purchasable: false, albumsOnly: false } });
+      likeStates = []; likeLists = []; sent.length = 0; lookups.length = 0; reads.length = 0; pressed.length = 0; cachedAsked.length = 0; connChanged = null; keptBuyers = null;
+      lookupAnswer = { ok: true, value: seven };
+      buyersRead = async () => ({ stopped: "done", calls: 1, keys: ["a7"], buyers: [5, 6, 7] });
+      deps.client = { ...deps.client, like: (fanId, like, o) => { sent.push([fanId, like, o]); }, onLikeState: (cb) => { likeStates.push(cb); return () => undefined; }, onLikeList: (cb) => { likeLists.push(cb as never); return () => undefined; } };
+      // 027: every ask is of the server. `lookup` and `read` are this wiring's only ways to Bandcamp: a test that sees neither called saw no lease taken.
+      deps.like = { connected: async () => true, lookup: async (l) => { lookups.push(l); return lookupAnswer as never; }, cachedBuyers: async (keys) => { cachedAsked.push(keys); return keptBuyers; },
+        read: async (seed, o) => { reads.push([seed, o.upTo]); return (o.upTo === "keys" ? { stopped: "done", calls: 0, keys: [seed.key ?? "a7"] } : await buyersRead()) as never; } };
+      deps.onConnectedChange = (cb) => { connChanged = cb; return () => { connChanged = null; }; };
+      deps.likeLinks = { href: (_doc, key) => `https://bandcamp.com/fan/feed#bandpass-like=${hex(key)}`, press: (seed) => { pressed.push(seed); } };
+      deps.linkWaitMs = 60;
+      await fakeBrowser.storage.local.set({ "recommend:likes:9": [link()], "recommend:ui:9": { tab: "like", unheard: false, purchasable: false, albumsOnly: false } });
     });
-    it("draws the stored Like list in deep blue under the third tab, with the seed line; one block, the story list hidden once and restored once across the tabs", async () => {
-      handle = startRecommend(deps);
-      await waitFor(() => expect(text()).toContain("Title 51"));
-      const r = slice0(handle);
-      expect(r.tabs).toMatchObject({ active: "like", like: true });
-      expect(r.recsActive).toBe(true); expect(r.accent).toEqual(LIKE); expect(r.applyLabel).toBe("Find similar");
-      expect(r.receipt).toEqual({ message: "Like Untrue by Burial", accent: LIKE });
-      expect(r.recs).toBeNull(); expect(r.like).toBeTruthy(); expect(r.filters).toEqual([]);
-      expect(text()).toContain("Bought by 3 fans who bought Untrue");
-      expect(document.querySelectorAll(BLOCK_HOST_SELECTOR).length).toBe(1); expect(list().style.display).toBe("none");
-      r.tabs!.onSwitch("recs");
-      await waitFor(() => expect(text()).toContain("Title 1"));
-      expect(slice0(handle).accent).toEqual(RECS); expect(document.querySelectorAll(BLOCK_HOST_SELECTOR).length).toBe(1);
-      slice0(handle).tabs!.onSwitch("like");
-      await waitFor(() => expect(text()).toContain("Title 51"));
-      slice0(handle).tabs!.onSwitch("feed");
-      await waitFor(() => expect(host()).toBeNull());
-      expect(list().style.display).toBe("");
-      expect(liked).toEqual([]); expect(lookups).toEqual([]); // opening Like this never builds (Recs rebuilds a stale feed on open, as before)
-    });
-    it("a card plays as an album run with the Like origin", async () => {
-      cached.set("a51", { ...cached.get("a1")!, key: "a51", id: 51, albumId: 51 });
-      handle = startRecommend(deps);
-      await waitFor(() => expect(text()).toContain("Title 51"));
-      buttons(/^play$/i)[0]!.click();
-      await waitFor(() => expect(plays.length).toBe(1));
-      expect(plays[0]![2]).toBe(`like@${MODEL_VERSION}`);
-      expect(plays[0]![1].map((c) => c.key)).toEqual(["a51", "a52", "a53"]);
-    });
-    it("Find similar: an empty field is aria-disabled; a link that is not a seed says so without a call; a miss, a moved answer and a refusal say theirs; a hit reads, counts, then asks the worker", async () => {
-      handle = startRecommend(deps);
-      await waitFor(() => expect(text()).toContain("Title 51"));
-      expect(slice0(handle).applyDisabled).toBe(true);
-      const go = async (draft: string) => { slice0(handle!).like!.onDraft!(draft); slice0(handle!).onApply(); await new Promise((r) => setTimeout(r, 0)); };
-      await go("https://bandcamp.com/somefan");
-      expect(slice0(handle).like!.status).toBe("Paste a link to an album, a track, an artist or a label.");
-      expect(lookups).toEqual([]);
-      lookupAnswer = { ok: true, value: null };
-      await go("https://band.bandcamp.com/album/seven");
-      await waitFor(() => expect(slice0(handle!).like!.status).toBe("Bandcamp's search did not find that page."));
-      await go("https://band.bandcamp.com/music");
-      await waitFor(() => expect(slice0(handle!).like!.status).toBe("Bandcamp's search did not find that artist. Paste one of their release links."));
-      lookupAnswer = { ok: false, failure: { kind: "shape" } };
-      await go("https://band.bandcamp.com/album/seven");
-      await waitFor(() => expect(slice0(handle!).like!.status).toBe("Bandcamp's search changed; Like this cannot look links up until Bandpass is updated."));
-      lookupAnswer = { ok: true, value: { kind: "release", key: "a7", bandId: 3, title: "Seven", artist: "Band" } };
-      await go("https://band.bandcamp.com/album/seven");
-      await waitFor(() => expect(liked).toEqual([[9, { kind: "release", key: "a7", bandId: 3, title: "Seven", artist: "Band" }]]));
-      expect(reads).toEqual([{ kind: "release", key: "a7", bandId: 3, title: "Seven", artist: "Band" }]);
-      for (const cb of likeStates) cb({ type: "likeState", state: "running" });
-      expect(slice0(handle).like!.status).toBe("Finding similar…");
-      expect(slice0(handle).applyDisabled).toBe(true);
-      for (const cb of likeStates) cb({ type: "likeState", state: "failed", reason: "empty" });
-      expect(slice0(handle).like!.status).toBe("Not enough fans who bought this are in Bandpass's data yet.");
-      expect(text()).toContain("Title 51");
-    });
-    it("2026-11-17: a feed opened from More like this switches to Like this and finds similar to the seed in its fragment, with no search; the fragment stays, naming the tab's list", async () => {
-      await fakeBrowser.storage.local.set({ "recommend:ui:9": { tab: "recs", unheard: false, purchasable: false, albumsOnly: false } });
-      history.replaceState(null, "", `/fan/feed#bandpass-like=${encodeURIComponent(new URLSearchParams({ k: "t8", b: "3", t: "Eight", a: "Band" }).toString())}`);
-      handle = startRecommend(deps);
-      const seed = { kind: "release", key: "t8", bandId: 3, title: "Eight", artist: "Band" };
-      await waitFor(() => expect(liked).toEqual([[9, seed]]));
-      expect(reads).toEqual([seed]); expect(lookups).toEqual([]);
-      expect(slice0(handle).tabs).toMatchObject({ active: "like" });
-      expect(location.hash).toContain("bandpass-like="); expect(location.pathname).toBe("/fan/feed");
-      history.replaceState(null, "", "/fan/feed");
-    });
-    it("live pass 2026-11-19: leaving Like this for Feed drops the fragment, so the page reloads on the tab chosen and not on Like this", async () => {
-      await fakeBrowser.storage.local.set({ "recommend:like:9": [likeRecord()] });
-      history.replaceState(null, "", `/fan/feed#bandpass-like=${encodeURIComponent(new URLSearchParams({ k: "a1", b: "11", t: "Untrue", a: "Burial" }).toString())}`);
-      handle = startRecommend(deps);
-      await waitFor(() => expect(slice0(handle!).tabs).toMatchObject({ active: "like" }));
-      slice0(handle).tabs!.onSwitch("feed");
-      expect(location.hash).toBe(""); expect(location.pathname).toBe("/fan/feed");
-      handle.stop();
-      handle = startRecommend(deps);                                                    // the reload
-      await waitFor(() => expect(slice0(handle!).tabs).toMatchObject({ active: "feed" }));
-      history.replaceState(null, "", "/fan/feed");
-    });
-    it("2026-11-17: several Like lists; each tab keeps its own seed's list when another tab's lands, and its fragment reopens it with no new search", async () => {
-      const other = { ...likeRecord(), builtAt: NOW, seed: { kind: "release", key: "a7", bandId: 3, title: "Seven", artist: "Band" }, releases: [61, 62].map((n) => ({ ...rel(n), shared: 0, reason: { form: "walk", fans: 4 } })) };
-      await fakeBrowser.storage.local.set({ "recommend:like:9": [other, likeRecord()] });
-      history.replaceState(null, "", `/fan/feed#bandpass-like=${encodeURIComponent(new URLSearchParams({ k: "a1", b: "11", t: "Untrue", a: "Burial" }).toString())}`);
-      handle = startRecommend(deps);
-      await waitFor(() => expect(text()).toContain("Title 51"));
-      expect(slice0(handle).receipt?.message).toBe("Like Untrue by Burial");
-      expect(liked).toEqual([]); expect(location.hash).toContain("bandpass-like=");
-      // Another tab's list lands first in the store: this tab stays on its own.
-      const third = { ...other, seed: { ...other.seed, key: "a9", title: "Nine" } };
-      await fakeBrowser.storage.local.set({ "recommend:like:9": [third, other, likeRecord()] });
-      await new Promise((r) => setTimeout(r, 10));
-      expect(text()).toContain("Title 51"); expect(slice0(handle).receipt?.message).toBe("Like Untrue by Burial");
-      handle.stop(); history.replaceState(null, "", "/fan/feed");
-      // With no fragment a tab opens on the newest list and keeps it too.
-      handle = startRecommend(deps);
-      await waitFor(() => expect(slice0(handle!).receipt?.message).toBe("Like Nine by Band"));
-      await fakeBrowser.storage.local.set({ "recommend:like:9": [likeRecord(), third, other] });
-      await new Promise((r) => setTimeout(r, 10));
-      expect(slice0(handle).receipt?.message).toBe("Like Nine by Band");
-    });
-    it("2026-11-17: a search's list replaces this tab's own and names it in the fragment; Reset forgets only this tab's list", async () => {
-      const other = { ...likeRecord(), seed: { kind: "release", key: "a2", bandId: 12, title: "Two", artist: "Other" } };
-      await fakeBrowser.storage.local.set({ "recommend:like:9": [likeRecord(), other] });
-      handle = startRecommend(deps);
-      await waitFor(() => expect(text()).toContain("Title 51"));
-      slice0(handle).like!.onDraft!("https://band.bandcamp.com/album/seven"); slice0(handle).onApply();
-      await waitFor(() => expect(liked.length).toBe(1));
-      const seven = { ...likeRecord(), builtAt: NOW, seed: { kind: "release", key: "a7", bandId: 3, title: "Seven", artist: "Band" } };
-      await fakeBrowser.storage.local.set({ "recommend:like:9": [seven, likeRecord(), other] });
-      for (const cb of likeStates) cb({ type: "likeState", state: "done" });
-      await waitFor(() => expect(slice0(handle!).receipt?.message).toBe("Like Seven by Band"));
-      expect(decodeURIComponent(location.hash)).toContain("k=a7");
-      slice0(handle).onReset();
-      await waitFor(() => expect(text()).toContain("Paste a link to find music like it."));
-      await waitFor(async () => expect(((await fakeBrowser.storage.local.get("recommend:like:9"))["recommend:like:9"] as Array<{ seed: { key: string } }>).map((r) => r.seed.key)).toEqual(["a1", "a2"]));
-      expect(location.hash).toBe("");
-    });
-    it("2026-11-17: a card carries More like this to the person's feed, seeded by the card", async () => {
-      document.body.insertAdjacentHTML("afterbegin", `<menu-bar page-context="${JSON.stringify({ identity: { fanUsername: "fan" } }).replace(/"/g, "&quot;")}"></menu-bar>`);
-      handle = startRecommend(deps);
-      await waitFor(() => expect(text()).toContain("Title 51"));
-      const link = root().querySelector<HTMLAnchorElement>("a[aria-label='More like Title 51']")!;
-      expect(link.target).toBe("_blank");
-      expect(decodeURIComponent(link.getAttribute("href")!.split("#bandpass-like=")[1]!)).toContain("k=a51&b=");
-    });
-    it("the read's count is the footer's scanning line, and Cancel stops it", async () => {
-      let release: () => void = () => undefined; let signal: AbortSignal | null = null;
-      deps.like!.read = async (_seed, o) => { o.report(6, 20); signal = o.signal; await new Promise<void>((r) => { release = r; }); return { stopped: signal!.aborted ? "cancelled" : "done", calls: 6 }; };
-      handle = startRecommend(deps);
-      await waitFor(() => expect(text()).toContain("Title 51"));
-      slice0(handle).like!.onDraft!("https://band.bandcamp.com/album/seven"); slice0(handle).onApply();
-      await waitFor(() => expect(slice0(handle!).scanning).toEqual({ label: "Reading fans who bought it", done: 6, of: 20 }));
-      expect(slice0(handle).like!.status).toBe("Reading fans who bought it · 6 of 20");
-      slice0(handle).onCancel();
-      expect(signal!.aborted).toBe(true);
-      release();
-      await waitFor(() => expect(liked.length).toBe(1));
-    });
-    it("review fixes: Reset during a read builds nothing; Cancel is offered while the worker builds; a lost answer frees the tab after five minutes; the seed line names the seed being found; a new draft clears an old error; a failure reads as one", async () => {
-      let release: () => void = () => undefined; let reported: (() => void) | null = null;
-      const cancels: number[] = [];
-      deps.client.cancelLike = () => { cancels.push(1); };
-      deps.like!.read = async (_seed, o) => { reported = () => o.report(0, 20); await new Promise<void>((r) => { release = r; }); return { stopped: o.signal.aborted ? "cancelled" : "done", calls: 1 }; };
-      handle = startRecommend(deps);
-      await waitFor(() => expect(text()).toContain("Title 51"));
-      const go = () => { slice0(handle!).like!.onDraft!("https://band.bandcamp.com/album/seven"); slice0(handle!).onApply(); };
-      go();
-      await waitFor(() => expect(reported).not.toBeNull());
-      // Before the read reports its plan there is no count and no Cancel yet; the seed line already names the new seed.
-      expect(slice0(handle).scanning).toBeUndefined();
-      expect(slice0(handle).receipt?.message).toBe("Finding music like Seven");
-      reported!();
-      expect(slice0(handle).scanning).toEqual({ label: "Reading fans who bought it", done: 0, of: 20 });
-      slice0(handle).onReset();
-      release();
-      await new Promise((r) => setTimeout(r, 10));
-      expect(liked).toEqual([]);
-      expect(slice0(handle).like!.status ?? null).toBeNull();
-      // A build in flight: Cancel in the footer reaches the worker; Reset does too.
-      deps.like!.read = async () => ({ stopped: "done", calls: 0 });
-      go();
-      await waitFor(() => expect(liked.length).toBe(1));
-      expect(slice0(handle).scanning).toEqual({ label: "Finding similar", done: 0, of: 1 });
-      slice0(handle).onCancel();
-      expect(cancels.length).toBe(1);
-      // A lost answer: five minutes later the tab is free again and says so.
-      vi.useFakeTimers();
-      try {
-        for (const cb of likeStates) cb({ type: "likeState", state: "running" });
-        vi.advanceTimersByTime(5 * 60_000 + 1);
-        expect(slice0(handle).like!.status).toBe("Finding similar failed. The previous list is kept.");
-        expect(slice0(handle).like!.tone).toBe("error");
-      } finally { vi.useRealTimers(); }
-      slice0(handle).like!.onDraft!("https://other.bandcamp.com/album/x");
-      expect(slice0(handle).like!.status ?? null).toBeNull();
-      expect(slice0(handle).applyDisabled).toBe(false);
-    });
-    it("live pass 2026-11-10: no Unheard only on this tab; while a first search runs, the page shows its progress and Cancel, and the line above names the search", async () => {
-      await fakeBrowser.storage.local.remove("recommend:like:9");
-      let release: () => void = () => undefined; let reported: (() => void) | null = null; let signal: AbortSignal | null = null;
-      deps.like!.read = async (_seed, o) => { signal = o.signal; reported = () => o.report(6, 20); await new Promise<void>((r) => { release = r; }); return { stopped: "done", calls: 6 }; };
-      handle = startRecommend(deps);
-      await waitFor(() => expect(text()).toContain("Paste a link to find music like it."));
-      expect(slice0(handle).onNewOnly).toBeUndefined();
-      slice0(handle).like!.onDraft!("https://band.bandcamp.com/album/seven"); slice0(handle).onApply();
-      await waitFor(() => expect(reported).not.toBeNull());
-      reported!();
-      await waitFor(() => expect(text()).toContain("Reading fans who bought it · 6 of 20"));
-      expect(text()).not.toContain("Paste a link to find music like it.");
-      expect(slice0(handle).receipt?.message).toBe("Finding music like Seven · 6 of 20");
-      buttons(/^cancel$/i)[0]!.click();
-      expect(signal!.aborted).toBe(true);
-      release();
-      await waitFor(() => expect(liked.length).toBe(1));
-    });
-    describe("020: a connected device asks the server", () => {
-      const seed = { kind: "release", key: "a7", bandId: 3, title: "Seven", artist: "Band" };
-      const sent: Array<[number, unknown, unknown]> = []; let buyersRead: () => Promise<{ stopped: string; calls: number; keys?: string[]; buyers?: number[]; waitMs?: number }>;
-      const LINK = "https://band.bandcamp.com/album/seven";
-      const state = (s: "running" | "done" | "failed" | "cancelled" | "refused", reason?: string, of = "a7") => { for (const cb of likeStates) cb({ type: "likeState", state: s, ...(reason ? { reason } : {}), ...(of ? { seed: of } : {}) }); };
-      const go = async (draft = LINK) => { slice0(handle!).like!.onDraft!(draft); slice0(handle!).onApply(); await new Promise((r) => setTimeout(r, 0)); };
-      const open = async () => { handle = startRecommend(deps); await waitFor(() => expect(text()).toContain("Title 51")); };
-      const pressed = async () => { await go(); await waitFor(() => expect(sent.length).toBeGreaterThan(0)); };
-      // A list that lands names itself in the address; the next test must not open on it.
-      afterEach(() => { history.replaceState(null, "", "/fan/feed"); });
-      beforeEach(() => {
-        sent.length = 0; buyersRead = async () => ({ stopped: "done", calls: 1, keys: ["a7"], buyers: [5, 6, 7] });
-        deps.client = { ...deps.client, like: (fanId, like, o) => { sent.push([fanId, like, o ?? {}]); } };
-        deps.like = { ...deps.like!, connected: async () => true, read: async (s, o) => { reads.push([s, o.upTo ?? "fans"]); return (o.upTo === "keys" ? { stopped: "done", calls: 0, keys: ["a7"] } : o.upTo === "buyers" ? await buyersRead() : { stopped: "done", calls: 7 }) as never; } };
-      });
+    // A list's address stays in the page's; the next test must not open on it.
+    afterEach(() => { history.replaceState(null, "", "/fan/feed"); });
+    const state = (st: "running" | "failed", reason?: string, id = ID) => { for (const cb of likeStates) cb({ type: "likeState", state: st, ...(reason ? { reason } : {}), id }); };
+    const land = (ns = [51, 52, 53], over: object = {}, id = ID) => { for (const cb of likeLists) cb({ type: "likeList", id, builtAt: NOW, nightAt: NIGHT, version: "like@020.1", releases: releasesOf(ns), seed: { type: "a", title: "Untrue", artist: "Burial" }, ...over } as never); };
+    const start = (fragment: string | null = ID) => { history.replaceState(null, "", fragment ? `/fan/feed#bandpass-like=${fragment}` : "/fan/feed"); handle = startRecommend(deps); return handle; };
+    /** A feed opened on a list's address, its answer landed. */
+    const opened = async () => { start(); await waitFor(() => expect(sent.length).toBe(1)); land(); await waitFor(() => expect(text()).toContain("Title 51")); };
+    const go = async (draft = LINK) => { slice0(handle!).like!.onDraft!(draft); slice0(handle!).onApply(); await new Promise((r) => setTimeout(r, 0)); };
+    const stored = async () => (await fakeBrowser.storage.local.get("recommend:likes:9"))["recommend:likes:9"] as Array<{ id: string; seeds: string[]; kind: string; bandId: number; title: string; artist: string; at: number }> | undefined;
+    const recents = () => root().querySelector<HTMLElement>("[role='group'][aria-label='Recent lists']");
+    const column = (re: RegExp) => buttons(re);
 
-      it("a press sends the worker the seed's keys and reads no buyer and no fan page; a device that is not connected reads as 019 does", async () => {
-        await open(); await pressed();
-        expect(sent).toEqual([[9, seed, { seeds: ["a7"] }]]); expect(reads).toEqual([[seed, "keys"]]);
-        expect(slice0(handle!).like!.status).toBe("Finding similar…");
-        // The ask cannot be recalled, so nothing offers to: the footer stays Find similar, greyed, with no Cancel in the column either.
-        state("running");
-        expect(slice0(handle!).scanning).toBeUndefined(); expect(slice0(handle!).applyDisabled).toBe(true); expect(buttons(/^cancel$/i)).toEqual([]);
-        state("done");
-        sent.length = 0; reads.length = 0; deps.like!.connected = async () => false;      // disconnected: the next press is 019's
-        await pressed();
-        expect(sent).toEqual([[9, seed, {}]]); expect(reads).toEqual([[seed, "fans"]]);
+    describe("A6: a load", () => {
+      it("a known id asks the server once, by the record's own ids, and Bandcamp never; the list is the page's and is written nowhere; the record gets the answer's words", async () => {
+        await fakeBrowser.storage.local.set({ "recommend:likes:9": [link({ title: "", artist: "" })] });   // as a card's press wrote it: ids, no words
+        start();
+        await waitFor(() => expect(sent.length).toBe(1));
+        expect(sent[0]).toEqual([9, { kind: "release", key: "a1", bandId: 11, title: "", artist: "" }, { id: ID, seeds: ["a1"] }]);
+        expect(slice0(handle!).tabs).toMatchObject({ active: "like", like: true });
+        expect(text()).toContain("Finding similar…"); expect(text()).not.toContain("Paste a link to find music like it.");
+        expect(announced.filter((a) => a === "Finding similar…").length).toBe(1);
+        land();
+        await waitFor(() => expect(text()).toContain("Title 51"));
+        expect(slice0(handle!).receipt).toEqual({ message: "Like the album Untrue by Burial", accent: LIKE });   // AC-12: the answer's own words for what was answered
+        expect(slice0(handle!).like!.note).toBe("Built on the server, 9 Sep");
+        expect(announced).toContain("Found similar music");
+        await waitFor(async () => expect((await stored())![0]).toMatchObject({ id: ID, title: "Untrue", artist: "Burial", at: NOW - 5 * 3_600_000 }));
+        expect(lookups).toEqual([]); expect(reads).toEqual([]); expect(cachedAsked).toEqual([]);   // no lease taken: a load never calls Bandcamp for the list
+        expect(sent.length).toBe(1);
+        expect(location.hash).toBe(`#bandpass-like=${ID}`);
+        // AC-6: nothing of the result is on the device.
+        expect(JSON.stringify(await fakeBrowser.storage.local.get(null))).not.toContain("Title 51");
+        expect(Object.keys(await fakeBrowser.storage.local.get(null)).filter((k) => k.startsWith("recommend:like:"))).toEqual([]);
       });
-
-      it("T12: a thin seed has its buyer list read once and the ids sent in a second ask; the return to Finding similar is not announced", async () => {
-        let release: () => void = () => undefined; buyersRead = async () => { await new Promise<void>((r) => { release = r; }); return { stopped: "done", calls: 1, keys: ["a7"], buyers: [5, 6, 7] }; };
-        await open();
-        state("running", "thin", "a9");                                                   // another tab's press: nothing of it is read here
-        expect(reads).toEqual([]); expect(sent).toEqual([]);
-        await pressed(); state("running"); state("running", "thin");
-        await waitFor(() => expect(reads).toEqual([[seed, "keys"], [seed, "buyers"]]));
-        expect(slice0(handle!).like!.status).toBe("This one is new to Bandpass. Reading who bought it…");
-        release();
+      it("AC-7: an id this device did not write asks nobody and draws the links view; a fragment of the old form is no id at all", async () => {
+        menubar();
+        start("ffffffffffffffff");
+        await waitFor(() => expect(recents()).not.toBeNull());
+        expect(recents()!.textContent).toContain("Untrue"); expect(recents()!.textContent).toContain("Recent: 1 ·");
+        expect(slice0(handle!).tabs).toMatchObject({ active: "like" });
+        expect(location.hash).toBe("");
+        expect(sent).toEqual([]); expect(lookups).toEqual([]); expect(reads).toEqual([]);
+        expect((await stored())!.map((l) => l.id)).toEqual([ID]);                    // and nothing is added to the links
+        handle!.stop(); document.body.innerHTML = fixture;
+        // Before 027 the fragment held a seed's ids and words: it names no record, switches no tab and asks nothing.
+        await fakeBrowser.storage.local.set({ "recommend:ui:9": { tab: "feed", unheard: false, purchasable: false, albumsOnly: false } });
+        history.replaceState(null, "", `/fan/feed#bandpass-like=${encodeURIComponent(new URLSearchParams({ k: "t8", b: "3", t: "Eight", a: "Band" }).toString())}`);
+        handle = startRecommend(deps);
+        await waitFor(() => expect(slice0(handle!).tabs).toMatchObject({ active: "feed" }));
+        await new Promise((r) => setTimeout(r, 100));
+        expect(sent).toEqual([]); expect(lookups).toEqual([]); expect(host()).toBeNull();
+      });
+      it("A7: a load whose id is unknown waits for the links key: a record landing inside the wait is asked for; nothing is drawn as a list meanwhile", async () => {
+        start(OTHER);
+        await waitFor(() => expect(text()).toContain("Finding similar…"));
+        expect(sent).toEqual([]);
+        await fakeBrowser.storage.local.set({ "recommend:likes:9": [link({ id: OTHER, seeds: ["a9"], bandId: 4, title: "", artist: "" }), link()] });   // the press in the other tab, a moment late
+        await waitFor(() => expect(sent.length).toBe(1));
+        expect(sent[0]![2]).toEqual({ id: OTHER, seeds: ["a9"] });
+        await new Promise((r) => setTimeout(r, 100));                                 // the wait's own clock no longer matters
+        expect(location.hash).toBe(`#bandpass-like=${OTHER}`); expect(sent.length).toBe(1);
+      });
+      it("AC-8: a thin seed on a load with no buyer list kept draws the line and Read who bought it, and only the press reads Bandcamp", async () => {
+        start();
+        await waitFor(() => expect(sent.length).toBe(1));
+        state("running"); state("running", "thin");
+        await waitFor(() => expect(text()).toContain("This one is new to Bandpass."));
+        expect(cachedAsked).toEqual([["a1"]]);
+        expect(reads).toEqual([]); expect(lookups).toEqual([]); expect(sent.length).toBe(1);   // nothing read, nothing asked again
+        expect(slice0(handle!).applyDisabled).toBe(true);                               // (the field is empty) the page is at rest, not waiting
+        const read = column(/^read who bought it$/i);
+        expect(read.length).toBe(1);
+        read[0]!.click();
         await waitFor(() => expect(sent.length).toBe(2));
-        expect(sent[1]).toEqual([9, seed, { seeds: ["a7"], buyers: [5, 6, 7] }]);
-        expect(slice0(handle!).like!.status).toBe("Finding similar…");
-        expect(announced.filter((a) => a === "Finding similar…")).toEqual([]);            // the first line and the last, never the way to or back from this one
-        expect(announced[0]).toBe("Looking it up…"); expect(announced).toContain("This one is new to Bandpass. Reading who bought it…");
-        // Still thin after the read: 019's sentence, and the list that was there stays.
-        state("failed", "empty");
-        expect(slice0(handle!).like!.status).toBe("Not enough fans who bought this are in Bandpass's data yet.");
-        expect(slice0(handle!).like!.action ?? null).toBeNull();
-        expect(text()).toContain("Title 51");
+        expect(reads).toEqual([[{ kind: "release", key: "a1", bandId: 11, title: "Untrue", artist: "Burial" }, "buyers"]]);
+        expect(sent[1]![2]).toEqual({ id: ID, seeds: ["a1"], buyers: [5, 6, 7] });
+        land();
+        await waitFor(() => expect(text()).toContain("Title 51"));
+        expect(column(/^read who bought it$/i)).toEqual([]);
       });
-
-      it("T12: a buyer list that could not be read still asks, with none; its own reason is what the person is left with", async () => {
-        await open();
-        for (const [read, line] of [[{ stopped: "rate-limited", calls: 0, waitMs: 4 * 60_000 }, "Bandcamp asked Bandpass to slow down · resumes in 4 min"], [{ stopped: "changed", calls: 1 }, "Bandcamp's buyer list changed; Like this cannot read who bought this until Bandpass is updated."], [{ stopped: "band-cap", calls: 0 }, "Band limit reached for today · asking with what Bandpass has"]] as const) {
-          sent.length = 0; buyersRead = async () => read;
-          await pressed(); state("running", "thin");
-          await waitFor(() => expect(sent.length).toBe(2));
-          expect(sent[1]).toEqual([9, seed, { seeds: ["a7"], buyers: [] }]);
-          expect(slice0(handle!).like!.status).toBe(line);
-          announced.length = 0;
-          state("failed", "empty");
-          expect(slice0(handle!).like!.status).toBe(line); expect(slice0(handle!).like!.tone).toBe("error");
-          expect(announced).toEqual([]);                                                  // said once, at the read; not again as the last line
-        }
-      });
-
-      it("host-page review: another tab's ask is not this tab's. Its thin reads nothing here, its failure and its list leave this press running", async () => {
-        await open(); await pressed(); state("running");
-        state("running", "thin", "a9");
-        await new Promise((r) => setTimeout(r, 10));
-        expect(reads).toEqual([[seed, "keys"]]); expect(sent.length).toBe(1);             // no buyer list read for a seed the server did not call thin
-        state("failed", "server-away", "a9");
-        expect(slice0(handle!).like!.status).toBe("Finding similar…"); expect(slice0(handle!).like!.action ?? null).toBeNull();
-        expect(slice0(handle!).applyDisabled).toBe(true);                                // still this tab's press
-        state("done", undefined, "a9");
-        expect(slice0(handle!).applyDisabled).toBe(true); expect(slice0(handle!).like!.status).toBe("Finding similar…");
-        expect(announced).not.toContain("Found similar music");
-        state("running", "thin");                                                        // this tab's own
+      it("AC-8: with the buyer lists already kept, a thin seed's second ask goes at once with them and Bandcamp is still not called", async () => {
+        keptBuyers = [5, 6];
+        start();
+        await waitFor(() => expect(sent.length).toBe(1));
+        state("running", "thin");
         await waitFor(() => expect(sent.length).toBe(2));
-        // A tab with no press of its own shows nothing of another tab's failure.
-        state("failed", "empty"); state("failed", "too-many", "a9");
-        expect(slice0(handle!).like!.status).toBe("Not enough fans who bought this are in Bandpass's data yet.");
+        expect(sent[1]![2]).toEqual({ id: ID, seeds: ["a1"], buyers: [5, 6] });
+        expect(reads).toEqual([]); expect(lookups).toEqual([]);
+        expect(text()).toContain("Finding similar…"); expect(text()).not.toContain("This one is new to Bandpass.");
       });
+    });
 
-      it("host-page review: a refused token asks nothing, of Bandcamp or the server, and still offers the browser", async () => {
-        await open();
-        deps.like!.connected = async () => "refused" as const;
+    describe("A5, AC-9: two lists are two lists", () => {
+      it("a tab with a list keeps it when another tab's ask ends, when a list or a state that is not its own arrives, and when the links key changes", async () => {
+        await opened();
+        land([61, 62], {}, OTHER); state("failed", "server-away", OTHER); state("running", "thin", OTHER);
+        await fakeBrowser.storage.local.set({ "recommend:likes:9": [link({ id: OTHER, seeds: ["a9"], title: "Nine", artist: "Band", at: NOW }), link()] });   // another tab's press
+        await new Promise((r) => setTimeout(r, 30));
+        expect(text()).toContain("Title 51"); expect(text()).toContain("Title 53"); expect(text()).not.toContain("Title 61");
+        expect(slice0(handle!).receipt).toEqual({ message: "Like the album Untrue by Burial", accent: LIKE });
+        expect(slice0(handle!).like!.status ?? null).toBeNull();
+        expect(reads).toEqual([]); expect(sent.length).toBe(1); expect(announced).not.toContain("The server did not answer.");
+      });
+      it("AC-6: switching to another rail tab and back redraws what the page holds and asks nobody; the fragment leaves with the tab and comes back with it", async () => {
+        await opened();
+        const r = slice0(handle!);
+        expect(r.recsActive).toBe(true); expect(r.accent).toEqual(LIKE); expect(r.applyLabel).toBe("Find similar"); expect(r.recs).toBeNull(); expect(r.filters).toEqual([]);
+        expect(document.querySelectorAll(BLOCK_HOST_SELECTOR).length).toBe(1); expect(list().style.display).toBe("none");
+        r.tabs!.onSwitch("recs");
+        await waitFor(() => expect(text()).toContain("Title 1"));
+        expect(location.hash).toBe(""); expect(slice0(handle!).accent).toEqual(RECS); expect(document.querySelectorAll(BLOCK_HOST_SELECTOR).length).toBe(1);
+        slice0(handle!).tabs!.onSwitch("like");
+        await waitFor(() => expect(text()).toContain("Title 51"));
+        expect(location.hash).toBe(`#bandpass-like=${ID}`); expect(sent.length).toBe(1);
+        slice0(handle!).tabs!.onSwitch("feed");
+        await waitFor(() => expect(host()).toBeNull());
+        expect(list().style.display).toBe(""); expect(location.hash).toBe("");
+        // Live pass 2026-11-19: the page then reloads on the tab chosen, not on Like this.
+        handle!.stop();
+        handle = startRecommend(deps);
+        await waitFor(() => expect(slice0(handle!).tabs).toMatchObject({ active: "feed" }));
+        expect(sent.length).toBe(1);
+      });
+    });
+
+    describe("A7: a press", () => {
+      it("a card's More like this is the wiring's address for that card, and its press (pointerdown, or Enter) names the card by ids before the click navigates", async () => {
+        await opened();
+        const more = root().querySelector<HTMLAnchorElement>("a[aria-label='More like Title 51']")!;
+        expect(more.target).toBe("_blank");
+        expect(more.getAttribute("href")).toBe(`https://bandcamp.com/fan/feed#bandpass-like=${hex("a51")}`);
+        expect(pressed).toEqual([]);                                                   // drawing a card writes nothing
+        fireEvent.pointerDown(more); fireEvent.keyDown(more, { key: "Enter" });
+        expect(pressed).toEqual([{ key: "a51", bandId: 61 }, { key: "a51", bandId: 61 }]);
+      });
+      it("Find similar writes the record at the press and sets the fragment; the record gains the answer's words when it lands; Reset drops the fragment and draws the links view; a record without words is not listed", async () => {
+        menubar();
+        await fakeBrowser.storage.local.remove("recommend:likes:9");
+        start(null);
+        await waitFor(() => expect(text()).toContain("Paste a link to find music like it."));
+        expect(slice0(handle!).applyDisabled).toBe(true);
         await go();
-        await waitFor(() => expect(slice0(handle!).like!.status).toBe("This device is no longer connected. Check Sync on the options page."));
-        expect(reads).toEqual([]); expect(sent).toEqual([]); expect(slice0(handle!).like!.action?.label).toBe("Use this browser instead");
-        slice0(handle!).like!.action!.onPress();
-        expect(sent).toEqual([[9, seed, { source: "browser" }]]);
-        state("failed", "empty", "");
+        await waitFor(() => expect(sent.length).toBe(1));
+        const id = sent[0]![2].id;
+        expect(id).toMatch(/^[0-9a-f]{16}$/);
+        expect(sent[0]).toEqual([9, seven, { id, seeds: ["a7"] }]);
+        expect(lookups.length).toBe(1); expect(reads).toEqual([[seven, "keys"]]);
+        expect(await stored()).toEqual([{ id, seeds: ["a7"], kind: "release", bandId: 3, title: "", artist: "", at: NOW }]);   // ids and no words yet
+        expect(location.hash).toBe(`#bandpass-like=${id}`); expect(location.pathname).toBe("/fan/feed");
+        expect(slice0(handle!).receipt?.message).toBe("Finding music like Seven"); expect(text()).toContain("Finding similar…");
+        expect(announced[0]).toBe("Looking it up…"); expect(announced.filter((a) => a === "Finding similar…")).toEqual([]);   // a press's first line and its last
+        land([51], { seed: { type: "a", title: "Seven (Deluxe)", artist: "Band" } }, id);
+        await waitFor(() => expect(text()).toContain("Title 51"));
+        expect(slice0(handle!).receipt?.message).toBe("Like the album Seven (Deluxe) by Band");
+        await waitFor(async () => expect((await stored())![0]).toMatchObject({ id, title: "Seven (Deluxe)", artist: "Band" }));
+        slice0(handle!).onReset();
+        await waitFor(() => expect(recents()).not.toBeNull());
+        expect(location.hash).toBe(""); expect(slice0(handle!).like!.draft).toBe(""); expect(text()).not.toContain("Title 51");
+        const rows = [...recents()!.querySelectorAll<HTMLAnchorElement>("a")];
+        expect(rows.map((a) => a.getAttribute("href"))).toEqual([`https://bandcamp.com/fan/feed#bandpass-like=${id}`]);
+        expect(rows[0]!.textContent).toContain("Seven (Deluxe)"); expect(rows[0]!.target).toBe("_blank");
+        expect((await stored())!.length).toBe(1);                                      // Reset forgets no link
+        expect(sent.length).toBe(1);
+        // A press whose answer never named it (ids, no words) is in the store, so its address resolves, and is not listed.
+        await fakeBrowser.storage.local.set({ "recommend:likes:9": [link({ id: OTHER, seeds: ["a9"], title: "", artist: "" }), ...(await stored())!] });
+        await waitFor(() => expect(recents()!.textContent).toContain("Recent: 1 ·"));
+        expect(recents()!.querySelectorAll("a").length).toBe(1);
       });
-
-      it("a seed with nothing to ask by says why and sends nothing", async () => {
-        await open();
-        const none = async (r: object, line: string) => { deps.like!.read = async () => r as never; await go(); await waitFor(() => expect(slice0(handle!).like!.status).toBe(line)); expect(sent).toEqual([]); expect(slice0(handle!).applyDisabled).toBe(false); };
+      it("an artist or a label is named by the device's own lookup, at the press; its list's heading and its link say so", async () => {
+        menubar();
+        lookupAnswer = { ok: true, value: { kind: "label", key: null, bandId: 77, title: "Hyperdub", artist: "" } };
+        deps.like!.read = async (seed, o) => { reads.push([seed, o.upTo]); return { stopped: "done", calls: 1, keys: ["a31", "a32"] }; };
+        await fakeBrowser.storage.local.remove("recommend:likes:9");
+        start(null);
+        await waitFor(() => expect(text()).toContain("Paste a link to find music like it."));
+        await go("https://hyperdub.bandcamp.com/music");
+        await waitFor(() => expect(sent.length).toBe(1));
+        const id = sent[0]![2].id;
+        expect(await stored()).toEqual([{ id, seeds: ["a31", "a32"], kind: "label", bandId: 77, title: "Hyperdub", artist: "", at: NOW }]);
+        land([51], { seed: undefined }, id);                                           // a set walk: the answer names no seed
+        await waitFor(() => expect(text()).toContain("Title 51"));
+        expect(slice0(handle!).receipt?.message).toBe("Like Hyperdub");
+        expect((await stored())![0]!.title).toBe("Hyperdub");
+      });
+      it("Find similar's own refusals: an empty field is aria-disabled; a link that is not a seed says so without a call; a miss, a moved answer and a refusal say theirs, and the list on screen stays; a hit replaces it", async () => {
+        await opened();
+        expect(slice0(handle!).applyDisabled).toBe(true);
+        await go("https://bandcamp.com/somefan");
+        expect(slice0(handle!).like!.status).toBe("Paste a link to an album, a track, an artist or a label.");
+        expect(lookups).toEqual([]);
+        lookupAnswer = { ok: true, value: null };
+        await go(LINK);
+        await waitFor(() => expect(slice0(handle!).like!.status).toBe("Bandcamp's search did not find that page."));
+        await go("https://band.bandcamp.com/music");
+        await waitFor(() => expect(slice0(handle!).like!.status).toBe("Bandcamp's search did not find that artist. Paste one of their release links."));
+        lookupAnswer = { ok: false, failure: { kind: "shape" } };
+        await go(LINK);
+        await waitFor(() => expect(slice0(handle!).like!.status).toBe("Bandcamp's search changed; Like this cannot look links up until Bandpass is updated."));
+        expect(text()).toContain("Title 51"); expect(location.hash).toBe(`#bandpass-like=${ID}`); expect(sent.length).toBe(1);   // nothing was asked: the page still is its list
+        expect(column(/^try again$/i)).toEqual([]);
+        lookupAnswer = { ok: true, value: seven };
+        await go(LINK);
+        await waitFor(() => expect(sent.length).toBe(2));
+        expect(text()).not.toContain("Title 51"); expect(text()).toContain("Finding similar…");
+        expect(location.hash).toBe(`#bandpass-like=${sent[1]![2].id}`);
+        state("running", undefined, sent[1]![2].id);
+        expect(slice0(handle!).like!.status).toBe("Finding similar…"); expect(slice0(handle!).applyDisabled).toBe(true);
+      });
+      it("a seed with nothing to ask by says why, writes no record and asks nothing", async () => {
+        await opened();
+        const none = async (r: object, line: string) => { deps.like!.read = async () => r as never; await go(); await waitFor(() => expect(slice0(handle!).like!.status).toBe(line)); expect(sent.length).toBe(1); expect(slice0(handle!).applyDisabled).toBe(false); };
         await none({ stopped: "band-cap", calls: 0 }, "Band limit reached for today");
         await none({ stopped: "rate-limited", calls: 0, waitMs: 2 * 60_000 }, "Bandcamp asked Bandpass to slow down · resumes in 2 min");
         await none({ stopped: "done", calls: 1, keys: [] }, "Bandcamp lists no releases for this artist or label. Paste one of their release links.");
         await none({ stopped: "network", calls: 1 }, "Could not look it up. Try again.");
+        expect((await stored())!.map((l) => l.id)).toEqual([ID]); expect(text()).toContain("Title 51");
       });
+      it("review fixes: Reset during the read asks nothing and writes no record; no Cancel is offered anywhere (an ask of the server cannot be recalled); a new draft clears an old error", async () => {
+        let release: () => void = () => undefined; let reading = false;
+        deps.like!.read = async (seed, o) => { reading = true; await new Promise<void>((r) => { release = r; }); return { stopped: o.signal.aborted ? "cancelled" : "done", calls: 0, keys: [seed.key!] }; };
+        await opened();
+        await go();
+        await waitFor(() => expect(reading).toBe(true));
+        expect(slice0(handle!).applyDisabled).toBe(true); expect(buttons(/^cancel$/i)).toEqual([]); expect(slice0(handle!)).not.toHaveProperty("scanning");
+        slice0(handle!).onReset();
+        release();
+        await new Promise((r) => setTimeout(r, 10));
+        expect(sent.length).toBe(1); expect((await stored())!.map((l) => l.id)).toEqual([ID]);
+        expect(slice0(handle!).like!.status ?? null).toBeNull();
+        deps.like!.read = async () => ({ stopped: "network", calls: 1 });
+        await go();
+        await waitFor(() => expect(slice0(handle!).like!.status).toBe("Could not look it up. Try again."));
+        expect(slice0(handle!).like!.tone).toBe("error");
+        slice0(handle!).like!.onDraft!("https://other.bandcamp.com/album/x");
+        expect(slice0(handle!).like!.status ?? null).toBeNull(); expect(slice0(handle!).applyDisabled).toBe(false);
+      });
+      it("T12: at a press, a thin seed has its buyer list read at once and the ids sent in a second ask; the return to Finding similar is not announced; a list that could not be read still asks, with none, and its reason is what is left", async () => {
+        let release: () => void = () => undefined; buyersRead = async () => { await new Promise<void>((r) => { release = r; }); return { stopped: "done", calls: 1, keys: ["a7"], buyers: [5, 6, 7] }; };
+        await fakeBrowser.storage.local.remove("recommend:likes:9");
+        start(null);
+        await waitFor(() => expect(text()).toContain("Paste a link to find music like it."));
+        await go(); await waitFor(() => expect(sent.length).toBe(1));
+        const id = sent[0]![2].id;
+        state("running", "thin", OTHER);                                                // not this tab's list: nothing of it is read here
+        expect(reads).toEqual([[seven, "keys"]]);
+        state("running", undefined, id); state("running", "thin", id);
+        await waitFor(() => expect(reads).toEqual([[seven, "keys"], [seven, "buyers"]]));
+        expect(slice0(handle!).like!.status).toBe("This one is new to Bandpass. Reading who bought it…");
+        expect(cachedAsked).toEqual([]);                                                 // a press reads; only a load looks at what is kept instead
+        release();
+        await waitFor(() => expect(sent.length).toBe(2));
+        expect(sent[1]).toEqual([9, seven, { id, seeds: ["a7"], buyers: [5, 6, 7] }]);
+        expect(slice0(handle!).like!.status).toBe("Finding similar…");
+        expect(announced.filter((a) => a === "Finding similar…")).toEqual([]);
+        expect(announced[0]).toBe("Looking it up…"); expect(announced).toContain("This one is new to Bandpass. Reading who bought it…");
+        state("failed", "empty", id);
+        expect(slice0(handle!).like!.status).toBe("Not enough fans who bought this are in Bandpass's data yet.");
+        expect(text()).toContain("Not enough fans who bought this are in Bandpass's data yet."); expect(column(/^try again$/i)).toEqual([]);
+        for (const [read, line] of [[{ stopped: "rate-limited", calls: 0, waitMs: 4 * 60_000 }, "Bandcamp asked Bandpass to slow down · resumes in 4 min"], [{ stopped: "changed", calls: 1 }, "Bandcamp's buyer list changed; Like this cannot read who bought this until Bandpass is updated."], [{ stopped: "band-cap", calls: 0 }, "Band limit reached for today · asking with what Bandpass has"]] as const) {
+          sent.length = 0; buyersRead = async () => read;
+          await go(); await waitFor(() => expect(sent.length).toBe(1)); state("running", "thin", id);   // the same seed again: the same record, the same id
+          await waitFor(() => expect(sent.length).toBe(2));
+          expect(sent[1]).toEqual([9, seven, { id, seeds: ["a7"], buyers: [] }]);
+          expect(slice0(handle!).like!.status).toBe(line);
+          announced.length = 0;
+          state("failed", "empty", id);
+          expect(slice0(handle!).like!.status).toBe(line); expect(slice0(handle!).like!.tone).toBe("error");
+          expect(announced).toEqual([]);                                                  // said once, at the read; not again as the last line
+        }
+        expect((await stored())!.length).toBe(1);
+      });
+    });
 
-      it("T13: each code draws its own sentence once, with Use this browser instead after it where there is another way", async () => {
-        await open();
+    describe("States: an ask that comes to nothing", () => {
+      it("T13, task 0.5: each code draws its own sentence once, in the rail and in the column where the list would be; a failure's one button is Try again, and nothing offers a walk in this browser", async () => {
         const cases: Array<[string, string, boolean]> = [
           ["server-away", "The server did not answer.", true], ["not-connected", "This device is no longer connected. Check Sync on the options page.", true],
           ["too-many", "Too many requests just now. Try again in a minute.", true], ["no-data", "No data yet. The server builds it overnight.", true],
-          ["busy", "A Find similar is already running.", false], ["empty", "Not enough fans who bought this are in Bandpass's data yet.", false], ["all-yours", "Everything similar is already yours or hidden.", false],
+          ["busy", "A Find similar is already running.", true], ["worker: TypeError", "Finding similar failed.", true],
+          ["empty", "Not enough fans who bought this are in Bandpass's data yet.", false], ["all-yours", "Everything similar is already yours or hidden.", false],
         ];
         for (const [code, line, button] of cases) {
-          announced.length = 0; sent.length = 0;
-          await pressed(); state("running"); state("failed", code);
+          start(); await waitFor(() => expect(sent.length).toBe(1));
+          announced.length = 0;
+          state("running"); state("failed", code);
           const like = slice0(handle!).like!;
-          expect(like.status, code).toBe(line); expect(like.tone).toBe("error");
-          expect(like.action?.label ?? null, code).toBe(button ? "Use this browser instead" : null);
+          expect(like.status, code).toBe(line); expect(like.tone).toBe("error"); expect(like).not.toHaveProperty("action");
+          expect(text(), code).toContain(line);
+          expect(column(/^try again$/i).length, code).toBe(button ? 1 : 0);
+          expect(buttons(/use this browser|^cancel$/i), code).toEqual([]); expect(JSON.stringify(slice0(handle!))).not.toMatch(/this browser/i);
           expect(announced.filter((a) => a === line).length, code).toBe(1);
-          expect(slice0(handle!).applyDisabled).toBe(false); expect(text()).toContain("Title 51");   // the tab is free and the list stays
+          expect(recents()).toBeNull();                                                 // the column says what happened, not the links
+          expect((await stored())!.map((l) => l.id)).toEqual([ID]);                     // "A seed the server no longer knows": the link stays
+          handle!.stop(); handle = null; document.body.innerHTML = fixture; sent.length = 0;
         }
       });
-
-      it("T13: the button runs the browser's own walk for the same seed with no read, replaces the sentence, and is gone", async () => {
-        await open(); await pressed(); state("failed", "server-away");
-        reads.length = 0; sent.length = 0;
-        expect(slice0(handle!).like!.action!.onPress()).toBe(true);
-        expect(sent).toEqual([[9, seed, { source: "browser" }]]); expect(reads).toEqual([]);
-        expect(slice0(handle!).like!.status).toBe("Using this browser's own data."); expect(slice0(handle!).like!.tone ?? null).toBeNull();
-        expect(slice0(handle!).like!.action ?? null).toBeNull();
-        state("running", undefined, "");                                                  // the browser's walk names no seed, as 019's
-        expect(slice0(handle!).like!.status).toBe("Using this browser's own data.");
-        // AC-14: no Cancel for this walk: the footer stays Find similar under the focus the press handed it.
-        expect(slice0(handle!).scanning).toBeUndefined(); expect(buttons(/^cancel$/i)).toEqual([]);
-        state("failed", "empty", "");
-        expect(slice0(handle!).like!.status).toBe("Not enough fans who bought this are in Bandpass's data yet.");
-        await pressed(); state("failed", "no-data"); sent.length = 0;
-        expect(slice0(handle!).like!.action).toBeTruthy();
-        // The offer is for the seed that was refused: a new draft, or a press that goes nowhere, withdraws it.
-        slice0(handle!).like!.onDraft!("not a link");
-        expect(slice0(handle!).like!.action ?? null).toBeNull();
-        await pressed(); state("failed", "too-many"); expect(slice0(handle!).like!.action).toBeTruthy();
-        await go("https://bandcamp.com/somefan");
-        expect(slice0(handle!).like!.status).toBe("Paste a link to an album, a track, an artist or a label."); expect(slice0(handle!).like!.action ?? null).toBeNull();
+      it("Try again asks for the same list again by its record: no second search and nothing read of Bandcamp; while it asks the button is gone; not connected any more, it says so and stays", async () => {
+        start(); await waitFor(() => expect(sent.length).toBe(1));
+        state("failed", "server-away");
+        column(/^try again$/i)[0]!.click();
+        await waitFor(() => expect(sent.length).toBe(2));
+        expect(sent[1]).toEqual(sent[0]); expect(lookups).toEqual([]); expect(reads).toEqual([]);
+        expect(slice0(handle!).like!.status).toBe("Finding similar…"); expect(slice0(handle!).like!.tone ?? null).toBeNull();
+        expect(column(/^try again$/i)).toEqual([]); expect(text()).toContain("Finding similar…");
+        state("failed", "too-many");
+        deps.like!.connected = async () => false;
+        column(/^try again$/i)[0]!.click();
+        await waitFor(() => expect(slice0(handle!).like!.status).toBe("This device is no longer connected. Check Sync on the options page."));
+        expect(sent.length).toBe(2); expect(column(/^try again$/i).length).toBe(1);
+        deps.like!.connected = async () => true;
+        column(/^try again$/i)[0]!.click();
+        await waitFor(() => expect(sent.length).toBe(3));
+        land();
+        await waitFor(() => expect(text()).toContain("Title 51"));
+        expect(column(/^try again$/i)).toEqual([]); expect(slice0(handle!).like!.status ?? null).toBeNull();
       });
-
-      it("T13: an answer that never comes ends on the server's sentence, by the page's own clock", async () => {
-        await open(); await pressed();
+      it("T13: an answer that never comes ends on the server's sentence with Try again, by the page's own clock", async () => {
+        start(); await waitFor(() => expect(sent.length).toBe(1));
         vi.useFakeTimers();
         try {
           state("running");
           vi.advanceTimersByTime(20_001);
-          expect(slice0(handle!).like!.status).toBe("The server did not answer."); expect(slice0(handle!).like!.action?.label).toBe("Use this browser instead");
+          expect(slice0(handle!).like!.status).toBe("The server did not answer."); expect(column(/^try again$/i).length).toBe(1);
         } finally { vi.useRealTimers(); }
       });
-
+      it("a press while this device is no longer connected, or its token no longer works, asks nothing of Bandcamp or the server and says so; the list on screen stays", async () => {
+        await opened();
+        for (const conn of [false, "refused"] as const) {
+          deps.like!.connected = async () => conn;
+          slice0(handle!).like!.onDraft!(""); await go();
+          await waitFor(() => expect(slice0(handle!).like!.status).toBe("This device is no longer connected. Check Sync on the options page."));
+          expect(slice0(handle!).like!.tone).toBe("error");
+        }
+        expect(sent.length).toBe(1); expect(reads).toEqual([]); expect(lookups).toEqual([]); expect(text()).toContain("Title 51");
+      });
       it("AC-19, 023: a For you read never disables Find similar, nor a Find similar the read: they share no model", async () => {
-        await open();
+        await opened();
         for (const cb of states) cb({ type: "generateState", state: "running" });
         slice0(handle!).like!.onDraft!(LINK);
         expect(slice0(handle!).applyDisabled).toBe(false);
-        await pressed();
-        expect(sent).toEqual([[9, seed, { seeds: ["a7"] }]]);
+        await go(); await waitFor(() => expect(sent.length).toBe(2));
         for (const cb of states) cb({ type: "generateState", state: "done" });
         await fakeBrowser.storage.local.set({ "recommend:result:9": { ...result(), generatedAt: NOW - 60_000 } });   // fresh: the switch itself asks nothing
         slice0(handle!).tabs!.onSwitch("recs");
         expect(slice0(handle!).applyDisabled).toBe(false);
         generated.length = 0; slice0(handle!).onApply();
         expect(generated.length).toBe(1);
-        // And while the link is still being looked up (UX review).
-        state("failed", "too-many"); for (const cb of states) cb({ type: "generateState", state: "done" });
-        let found: (v: unknown) => void = () => undefined; deps.like!.lookup = () => new Promise((r) => { found = r; }) as never;
-        slice0(handle!).tabs!.onSwitch("like"); slice0(handle!).like!.onDraft!(LINK); slice0(handle!).onApply();
-        await waitFor(() => expect(slice0(handle!).like!.status).toBe("Looking it up…"));
-        slice0(handle!).tabs!.onSwitch("recs");
-        expect(slice0(handle!).applyDisabled).toBe(false);
-        found({ ok: true, value: null });
-      });
-
-      it("AC-17: a tab opened by More like this opens on Finding similar… in the column, and a first press shows the status there", async () => {
-        await fakeBrowser.storage.local.remove("recommend:like:9");
-        history.replaceState(null, "", `/fan/feed#bandpass-like=${encodeURIComponent(new URLSearchParams({ k: "t8", b: "3", t: "Eight", a: "Band" }).toString())}`);
-        try {
-          handle = startRecommend(deps);
-          await waitFor(() => expect(sent.length).toBe(1));
-          expect(text()).toContain("Finding similar…"); expect(text()).not.toContain("Paste a link to find music like it."); expect(text()).not.toContain("Looking it up");
-          expect(announced.filter((a) => a === "Finding similar…").length).toBe(1);      // a seed already known: this is the press's first line
-          state("running", "thin", "t8");
-          await waitFor(() => expect(sent.length).toBe(2));
-          state("failed", "server-away", "t8");
-          expect(text()).toContain("Paste a link to find music like it.");               // the press is over: the column is the empty state again, the sentence is in the rail
-        } finally { history.replaceState(null, "", "/fan/feed"); }
-      });
-
-      describe("the list the server built", () => {
-        const NIGHT = Date.UTC(2025, 8, 9, 12);
-        const serverRecord = (o: object = {}) => ({ ...likeRecord(), source: "server", nightAt: NIGHT, version: "like@020.1", graph: { fans: 37, items: 3 }, releases: [{ ...rel(51), shared: 0, reason: { form: "bought", fans: 3, of: 37 } }, { ...rel(52), neighbours: 0, shared: 0, reason: { form: "bought" } }], ...o });
-        it("a card's reason reads k of n, or the plain form for a set walk; plays carry the server's version; a fresh night says it was built on the server", async () => {
-          await fakeBrowser.storage.local.set({ "recommend:like:9": [serverRecord()] });
-          cached.set("a51", { ...cached.get("a1")!, key: "a51", id: 51, albumId: 51 });
-          await open();
-          expect(text()).toContain("3 of 37 fans who bought it also bought this"); expect(text()).toContain("Fans who bought it also bought this");
-          expect(text()).not.toContain("Bought by");
-          // Live pass 2026-11-19: the story line names the seed; "Fans like you" is the Recs tab's.
-          expect(text()).toContain("Fans of Untrue also bought this."); expect(text()).not.toContain("Fans like you");
-          expect(slice0(handle!).receipt).toEqual({ message: "Like Untrue by Burial", accent: LIKE });
-          expect(slice0(handle!).like!.note).toBe("Built on the server, 9 Sep");           // a fresh night says where, as the Recs tab's list does
-          buttons(/^play$/i)[0]!.click();
-          await waitFor(() => expect(plays.length).toBe(1));
-          expect(plays[0]![2]).toBe("like@020.1");
-          expect(reasonText({ form: "bought", fans: 1, of: 5 })).toBe("1 of 5 fans who bought it also bought this");
-        });
-        it("a night more than three days old is said, and a kept list under a server that did not answer says both", async () => {
-          await fakeBrowser.storage.local.set({ "recommend:like:9": [serverRecord({ nightAt: Date.UTC(2025, 8, 4, 12) })] });
-          await open();
-          expect(slice0(handle!).like!.note).toBe("Last built 4 Sep");
-          await pressed(); state("failed", "server-away");
-          // Never the same sentence twice, one over the other: while the status line says it, the note does not.
-          expect(slice0(handle!).like!.status).toBe("The server did not answer."); expect(slice0(handle!).like!.note).toBe("Last built 4 Sep");
-          slice0(handle!).like!.onDraft!(`${LINK}/`);
-          expect(slice0(handle!).like!.status ?? null).toBeNull(); expect(slice0(handle!).like!.note).toBe("Last built 4 Sep, the server did not answer");
-          await pressed(); state("failed", "too-many");
-          expect(slice0(handle!).like!.note).toBe("Last built 4 Sep");
-        });
-        it("a list built by the button says so on the seed line and in the freshness line's place, and still does after a reload", async () => {
-          await fakeBrowser.storage.local.set({ "recommend:like:9": [{ ...likeRecord(), source: "browser" }] });
-          for (let i = 0; i < 2; i++) {
-            await open();
-            expect(slice0(handle!).receipt).toEqual({ message: "Like Untrue by Burial · from this browser", accent: LIKE });
-            expect(slice0(handle!).like!.note).toBe("Built here, not on the server.");
-            expect(text()).toContain("Bought by 3 fans who bought Untrue");
-            handle!.stop(); handle = null; document.body.innerHTML = fixture;
-          }
-        });
       });
     });
-    it("Reset clears the field, the seed and the list; Recommendations off takes the tabs away", async () => {
-      handle = startRecommend(deps);
-      await waitFor(() => expect(text()).toContain("Title 51"));
-      slice0(handle).like!.onDraft!("https://x.bandcamp.com/album/y");
-      slice0(handle).onReset();
-      await waitFor(() => expect(text()).toContain("Paste a link to find music like it."));
-      await waitFor(async () => expect((await fakeBrowser.storage.local.get("recommend:like:9"))["recommend:like:9"]).toBeUndefined());
-      expect(slice0(handle).like!.draft).toBe("");
-      await fakeBrowser.storage.local.set({ settings: settings({ recommend: false }) });
-      await waitFor(() => expect(slice0(handle!).tabs).toBeNull());
-      expect(host()).toBeNull(); expect(list().style.display).toBe("");
+
+    describe("A8, AC-10: the links view", () => {
+      const two = () => [link(), link({ id: OTHER, seeds: ["a2"], bandId: 12, title: "Two", artist: "Other", at: NOW - 86_400_000 * 3 })];
+      it("with no list chosen the column lists the last requests, newest first, each a link to its list in a new tab; with none it is 019's line", async () => {
+        menubar();
+        await fakeBrowser.storage.local.set({ "recommend:likes:9": two() });
+        start(null);
+        await waitFor(() => expect(recents()).not.toBeNull());
+        const rows = [...recents()!.querySelectorAll<HTMLAnchorElement>("a")];
+        expect(rows.map((a) => a.textContent)).toEqual(["UntrueBurial5 h ago", "TwoOther3 d ago"]);
+        expect(rows.map((a) => a.getAttribute("href"))).toEqual([`https://bandcamp.com/fan/feed#bandpass-like=${ID}`, `https://bandcamp.com/fan/feed#bandpass-like=${OTHER}`]);
+        expect(rows.every((a) => a.target === "_blank")).toBe(true);
+        expect(recents()!.textContent).toContain("Recent: 2 ·");
+        expect(text()).not.toContain("Paste a link to find music like it.");
+        expect(sent).toEqual([]); expect(slice0(handle!).receipt).toBeNull(); expect(slice0(handle!).shown).toBe(0);
+        // Another tab's request shows up here: this view re-reads the links.
+        await fakeBrowser.storage.local.set({ "recommend:likes:9": [link({ id: "00000000000000cc", seeds: ["a3"], title: "Three", artist: "", at: NOW }), ...two()] });
+        await waitFor(() => expect(recents()!.textContent).toContain("Recent: 3 ·"));
+        handle!.stop(); document.body.innerHTML = fixture;
+        await fakeBrowser.storage.local.remove("recommend:likes:9");
+        start(null);
+        await waitFor(() => expect(text()).toContain("Paste a link to find music like it."));
+        expect(recents()).toBeNull();
+      });
+      it("Clear empties the store and says Cleared with Undo in the head's place; Undo restores every link, with a request made since on top; the offer ends on its own", async () => {
+        menubar();
+        await fakeBrowser.storage.local.set({ "recommend:likes:9": two() });
+        start(null);
+        await waitFor(() => expect(recents()).not.toBeNull());
+        column(/^clear$/i)[0]!.click();
+        await waitFor(async () => expect(await stored()).toBeUndefined());
+        await waitFor(() => expect(recents()!.textContent).toContain("Cleared ·"));
+        expect(recents()!.querySelectorAll("a").length).toBe(0);
+        expect(announced.some((a) => /cleared/i.test(a))).toBe(true);
+        const since = link({ id: "00000000000000cc", seeds: ["a3"], title: "Three", artist: "", at: NOW });
+        await fakeBrowser.storage.local.set({ "recommend:likes:9": [since] });          // a press in another tab, before Undo
+        column(/^undo$/i)[0]!.click();
+        await waitFor(async () => expect((await stored())?.map((l) => l.id)).toEqual(["00000000000000cc", ID, OTHER]));
+        await waitFor(() => expect(recents()!.textContent).toContain("Recent: 3 ·"));
+        expect(column(/^undo$/i)).toEqual([]);
+        vi.useFakeTimers();
+        try {
+          column(/^clear$/i)[0]!.click();
+          expect(column(/^undo$/i).length).toBe(1);
+          vi.advanceTimersByTime(10_001);
+          expect(column(/^undo$/i)).toEqual([]); expect(recents()).toBeNull(); expect(text()).toContain("Paste a link to find music like it.");
+        } finally { vi.useRealTimers(); }
+      });
+    });
+
+    describe("the list on screen", () => {
+      it("a card's reason reads k of n, or the plain form for a set walk; its story line names the seed; plays carry the server's version as an album run; a night more than three days old is said", async () => {
+        cached.set("a51", { ...cached.get("a1")!, key: "a51", id: 51, albumId: 51 });
+        start(); await waitFor(() => expect(sent.length).toBe(1));
+        land([51, 52], { releases: [{ ...rel(51), shared: 0, reason: { form: "bought", fans: 3, of: 37 } }, { ...rel(52), neighbours: 0, shared: 0, reason: { form: "bought" } }] });
+        await waitFor(() => expect(text()).toContain("Title 51"));
+        expect(text()).toContain("3 of 37 fans who bought it also bought this"); expect(text()).toContain("Fans who bought it also bought this");
+        expect(text()).toContain("Fans of Untrue also bought this."); expect(text()).not.toContain("Fans like you");   // live pass 2026-11-19
+        expect(slice0(handle!).onNewOnly).toBeUndefined();                              // no Unheard only on this tab (live pass 2026-11-10)
+        buttons(/^play$/i)[0]!.click();
+        await waitFor(() => expect(plays.length).toBe(1));
+        expect(plays[0]![2]).toBe("like@020.1"); expect(plays[0]![1].map((c) => c.key)).toEqual(["a51", "a52"]);
+        expect(reasonText({ form: "bought", fans: 1, of: 5 })).toBe("1 of 5 fans who bought it also bought this");
+        handle!.stop(); document.body.innerHTML = fixture; sent.length = 0; plays.length = 0;
+        start(); await waitFor(() => expect(sent.length).toBe(1));
+        land([51], { nightAt: Date.UTC(2025, 8, 4, 12), version: undefined, seed: { type: "t", title: "Archangel", artist: "Burial" } });
+        await waitFor(() => expect(text()).toContain("Title 51"));
+        expect(slice0(handle!).like!.note).toBe("Last built 4 Sep");
+        expect(slice0(handle!).receipt?.message).toBe("Like the track Archangel by Burial");
+        buttons(/^play$/i)[0]!.click();
+        await waitFor(() => expect(plays.length).toBe(1));
+        expect(plays[0]![2]).toBe(`like@${MODEL_VERSION}`);
+      });
+      it("Reset clears the field and the list and returns to the links view; Recommendations off takes the tabs away", async () => {
+        menubar();
+        await opened();
+        slice0(handle!).like!.onDraft!("https://x.bandcamp.com/album/y");
+        slice0(handle!).onReset();
+        await waitFor(() => expect(recents()).not.toBeNull());
+        expect(slice0(handle!).like!.draft).toBe(""); expect(location.hash).toBe(""); expect(text()).not.toContain("Title 51");
+        await fakeBrowser.storage.local.set({ settings: settings({ recommend: false }) });
+        await waitFor(() => expect(slice0(handle!).tabs).toBeNull());
+        expect(host()).toBeNull(); expect(list().style.display).toBe("");
+        expect((await stored())!.map((l) => l.id)).toEqual([ID]);                       // Switch-off story: the links stay stored and return with the switch
+      });
+    });
+
+    describe("027 AC-4: not connected, there is no Like this", () => {
+      const more = () => root().querySelectorAll("a[aria-label^='More like']").length;
+      it("a For you card draws More like this only while Like this exists, and nothing else of the card moves", async () => {
+        await fakeBrowser.storage.local.set({ "recommend:ui:9": { tab: "recs", unheard: false, purchasable: false, albumsOnly: false } });
+        start(null);
+        await waitFor(() => expect(text()).toContain("Title 1"));
+        expect(more()).toBe(20);
+        const strip = () => { const d = document.createElement("div"); d.innerHTML = root().innerHTML; for (const a of d.querySelectorAll("a[aria-label^='More like']")) { const dot = a.previousElementSibling; if (dot?.textContent === "·") dot.remove(); a.remove(); } return d.innerHTML; };   // the link, and the dot that sets it off
+        const withLinks = strip();
+        handle!.stop(); document.body.innerHTML = fixture;
+        delete deps.like;                                                             // a page with no Like this wiring: likeOn is false
+        handle = startRecommend(deps);
+        await waitFor(() => expect(text()).toContain("Title 1"));
+        expect(more()).toBe(0);
+        expect(root().innerHTML).toBe(withLinks);
+      });
+      it("the tab row is drawn from the last known connection, with no call to anyone; not connected, there is no Like tab, a stored choice of it draws Bandcamp's feed, and a list's address asks nothing", async () => {
+        start(null);
+        await waitFor(() => expect(slice0(handle!).tabs).toMatchObject({ active: "like", like: true }));
+        expect(sent).toEqual([]); expect(lookups).toEqual([]); expect(reads).toEqual([]); expect(generated).toEqual([]);
+        handle!.stop(); document.body.innerHTML = fixture;
+        deps.connected = async () => false;
+        start();                                                                      // on a list's own address
+        await new Promise((r) => setTimeout(r, 150));
+        expect(slice0(handle!).tabs).toBeNull(); expect(host()).toBeNull(); expect(list().style.display).toBe("");
+        expect(sent).toEqual([]);
+        expect(((await fakeBrowser.storage.local.get("recommend:ui:9"))["recommend:ui:9"] as { tab: string }).tab).toBe("like");   // the choice is kept for when the connection is back
+      });
+      it("a disconnect mid-visit keeps the tab and the list it has drawn, under one line said once, until the next load", async () => {
+        await opened();
+        announced.length = 0;
+        connChanged!(false);
+        expect(slice0(handle!).tabs).toMatchObject({ active: "like", like: true });
+        expect(text()).toContain("Title 51");
+        expect(slice0(handle!).like!.status).toBe("Like this needs the Bandpass server.");
+        connChanged!(false);
+        expect(announced).toEqual(["Like this needs the Bandpass server."]);
+        handle!.stop(); document.body.innerHTML = fixture; sent.length = 0;
+        deps.connected = async () => false;                                           // the next load
+        start();
+        await new Promise((r) => setTimeout(r, 150));
+        expect(slice0(handle!).tabs).toBeNull(); expect(host()).toBeNull(); expect(sent).toEqual([]);
+      });
+      it("with no list on screen the tab row is corrected quietly: the Like tab goes with the connection and comes back with it", async () => {
+        await fakeBrowser.storage.local.remove("recommend:likes:9");
+        deps.connected = async () => "refused";                                      // For you is not there; Like this is
+        start(null);
+        await waitFor(() => expect(text()).toContain("Paste a link to find music like it."));
+        announced.length = 0;
+        connChanged!(false);
+        expect(slice0(handle!).tabs).toBeNull(); expect(host()).toBeNull(); expect(list().style.display).toBe("");
+        connChanged!(true);
+        await waitFor(() => expect(slice0(handle!).tabs).toMatchObject({ active: "like", like: true }));
+        expect(announced).toEqual([]);
+      });
     });
   });
 });

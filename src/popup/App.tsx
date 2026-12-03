@@ -7,12 +7,10 @@ import { IconMark } from "@kit/Glyphs/Glyphs";
 import { storiesLabel } from "./labels";
 import { PAGE_STATE, PageState } from "../messages";
 import { getSettings, setBackground, setBuyAtMinimum, setEnabled, setRecommend, type Settings } from "../storage/settings";
-import { describeProgress, describeWaiting, dismissRateLimit, readDriverState, readPassProgress, readRateLimits, type DriverState } from "../recommend/stores";
+import { dismissRateLimit, readRateLimits, type RateLimitEvent } from "../recommend/stores";
 import { formatBytes } from "./background";
-import type { RateLimitEvent } from "../recommend/pass";
 import { readState } from "../scheduler/store";
 import { status as schedulerStatus, type SchedulerStatus } from "../scheduler/queue";
-import { SCHEDULER } from "../scheduler/config";
 import { describeBackground, describeStorage } from "./background";
 import { MiniPlayer } from "@kit/MiniPlayer/MiniPlayer";
 import { artUrl, PORT_POPUP, WorkerToPopup, type PopupView } from "../messages";
@@ -75,26 +73,14 @@ export interface AppProps {
   openFeed?: () => void;
   /** The options page (the keyboard shortcuts, 2026-09-09). */
   openOptions?: () => void;
-  /** 009 AC-5: the graph's size for Forget's confirmation; the popup is an extension page, so it may read the store. */
+  /** 009 AC-5: the listen log's size for Forget's confirmation (027: the graph beside it is empty); the popup is an extension page, so it may read the store. */
   queryGraphBytes?: () => Promise<number | null>;
 }
 
-/** The graph's byte estimate, read once for the confirmation line (009 AC-5). */
+/** The listen log's byte estimate, read once for the confirmation line (009 AC-5). */
 export async function readGraphBytes(): Promise<number | null> {
   try { const { GraphStore } = await import("../recommend/graphStore"); const s = await GraphStore.open(); const n = await s.bytes(); s.close(); return n; } catch { return null; }
 }
-
-/** The popup's Recommendations line (2026-09-10 evening, the person's ask): running with its progress, or the limit it waits on, in plain words. */
-
-export function describeRecommendations(background: boolean, pass: { phase: string; calls: number; fans: number; buyers?: { done: number; of: number } } | null, driver: DriverState | null): string {
-  if (!background) return "Recommendations · collecting needs background fetching on";
-  if (pass) return `Recommendations · ${describeProgress(pass)}`;
-  if (driver?.state === "waiting" && driver.reason === "budget") return `Recommendations · limit reached: the hour's ${SCHEDULER.hourlyBudget - SCHEDULER.passReserve} calls are spent${driver.until !== undefined ? `; collecting resumes at ${clock(driver.until)}` : ""}`;
-  const w = describeWaiting(driver);
-  if (w) return `Recommendations · ${w}`;
-  return "Recommendations · waiting for a Bandcamp tab";
-}
-const clock = (t: number) => { const d = new Date(t); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
 
 /** The popup's rate-limit line (009 AC-13): counts and times only. */
 export function describeRateLimit(ev: RateLimitEvent): string {
@@ -115,8 +101,6 @@ export function App({ queryPageState = queryActiveTab, querySchedulerStatus = re
   // 009: Forget's three states, and the last rate-limit event until dismissed.
   const [forget, setForget] = useState<{ step: "idle" } | { step: "confirm"; bytes: number | null } | { step: "done"; bytes: number }>({ step: "idle" });
   const [limit, setLimit] = useState<RateLimitEvent | null>(null);
-  const [passProgress, setPassProgress] = useState<{ phase: string; calls: number; fans: number } | null>(null);
-  const [driver, setDriver] = useState<DriverState | null>(null);
 
   useEffect(() => {
     const p = connect();
@@ -143,14 +127,6 @@ export function App({ queryPageState = queryActiveTab, querySchedulerStatus = re
       () => setUsage({ bytes: null, queued: 0 }),
     );
   }, [queryPageState, querySchedulerStatus, queryHasTab, queryStorageBytes, queryQueueLength]);
-
-  // The pass moves while the popup is open: its line re-reads every three seconds (the number looked stuck, 2026-09-10).
-  useEffect(() => {
-    const readPass = () => { readPassProgress().then(setPassProgress, () => undefined); readDriverState().then(setDriver, () => undefined); };
-    readPass();
-    const t = setInterval(readPass, 3_000);
-    return () => clearInterval(t);
-  }, []);
 
   const enabled = settings?.enabled ?? null;
   const toggle = async (on: boolean) => {
@@ -221,11 +197,6 @@ export function App({ queryPageState = queryActiveTab, querySchedulerStatus = re
         )}
       </label>
       {switchRow("Recommendations", settings?.recommend ?? false, (on) => void toggleRecommend(on))}
-      {settings?.recommend ? (
-        <p style={{ margin: "4px 0 0", minHeight: 19, font: `400 13px/1.45 ${BP.ui}`, color: driver?.state === "waiting" && driver.reason !== "done" ? BP.ink : BP.muted }} aria-live="polite">
-          {describeRecommendations(settings.background, passProgress, driver)}
-        </p>
-      ) : null}
       <div style={{ minHeight: 32, display: "flex", alignItems: "center", flexWrap: "wrap", gap: 4, font: `400 13px/1.45 ${BP.ui}`, color: BP.muted }} aria-live="polite">
         {forget.step === "idle" && settings?.recommend ? textButton("Forget collected data", () => void askForget()) : null}
         {forget.step === "confirm" ? (<>

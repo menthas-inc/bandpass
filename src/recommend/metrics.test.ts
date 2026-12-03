@@ -2,7 +2,7 @@
 // and the report: each outcome attributed to the latest play of its album before it.
 import { beforeEach, describe, expect, it } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
-import { FANS_ORIGIN, LOCAL_ORIGIN, MODEL_VERSION, fanPageOrigin, noteAction, noteBuild, noteImpressions, noteWishlist, readBuilds, readImpressions, readMetrics, report } from "./metrics";
+import { LOCAL_ORIGIN, MODEL_VERSION, fanPageOrigin, noteAction, noteBuild, noteImpressions, noteWishlist, readBuilds, readImpressions, readMetrics, report } from "./metrics";
 
 const H = 3_600_000, D = 24 * H;
 
@@ -72,7 +72,6 @@ describe("014: the version, the Build log and the impressions", () => {
   it("the version is 014; For you carries one origin, the phone's own code (023)", () => {
     expect(MODEL_VERSION).toBe("014");
     expect(LOCAL_ORIGIN).toBe("local@1");
-    expect(FANS_ORIGIN).toBe("fans@015");   // 2026-10-19: closeness caps one band
   });
   it("a Build record keeps time, version, source, the lists and the slots, the newest thirty, under its own metrics key", async () => {
     for (let i = 0; i < 32; i++) await noteBuild(7, { at: i, version: "014", what: "albums", list: ["a1", "t2"], newToMe: ["a3"], slots: [{ pos: 0, shown: "a1", other: "a9", coin: 1 }] });

@@ -8,10 +8,10 @@ import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { WishlistExtras } from "@kit/WishlistExtras/WishlistExtras";
-import { likeHref } from "../host/likeLink";
 import { ArtPlay, HeardChip, NowPlayingCover, StoryBadge } from "@kit/FeedMarks/FeedMarks";
 import { extrasAnchor, treatCard, type GridCard } from "../host/fanpage";
 import { ownShadow } from "../player/shortcuts";
+import type { LikeCards } from "../recommend/likeOn";
 
 export const EXTRAS_HOST_SELECTOR = '[data-bandpass="wl-extras"]';
 export const ART_HOST_SELECTOR = '[data-bandpass="wl-art"]';
@@ -80,6 +80,8 @@ export interface CardsDeps {
   /** Where the extras host goes; default before the tagline's top-level holder in the details block (007 B1). */
   mountPoint?(card: GridCard): { parent: HTMLElement; before: Element | null } | null;
   getURL?(p: string): string;
+  /** 027 AC-4, A7: More like this on a card: the list's address (none while Like this is off: Recommendations off, or not connected to the Bandpass server) and the press that writes its record. Absent, no card draws it. */
+  like?: Pick<LikeCards, "href" | "press">;
   coarse?: boolean;
   /** 011: the card is narrower than the grids' (the band page's 168 px cards): the extras draw their narrow variant. */
   narrow?(card: GridCard): boolean;
@@ -188,7 +190,7 @@ export function startCards(deps: CardsDeps): CardsHandle {
       askPrice: deps.askPrice?.() ?? false, setPrice: v.setPrice ?? false,
       onBuyTrack: (t: { id?: number | string }, amount?: number) => guarded.onBuyTrack(entry.card, Number(t.id), amount),
       onAddToCart: (amount?: number) => guarded.onAddToCart(entry.card, amount),
-      likeHref: likeHref(deps.doc, { key: entry.card.key, bandId: entry.card.bandId, title: entry.card.title || v.albumTitle || "", artist: entry.card.artist || v.artist || "" }) ?? undefined,
+      likeHref: deps.like?.href(deps.doc, entry.card.key), onLikePress: () => { deps.like?.press({ key: entry.card.key, bandId: entry.card.bandId }); },
     };
     try { flushSync(() => entry.extrasRoot.render(createElement(WishlistExtras, props))); } catch { /* the page keeps working */ }
   };

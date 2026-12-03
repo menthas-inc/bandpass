@@ -4,7 +4,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/preact";
 import { BP, HOST, LIKE, RECS } from "@kit/theme";
-import { FanCard, LikeControls, RecCard, RecommendFeed, RecsControls, ago } from "@kit/Recommend/Recommend";
+import * as Kit from "@kit/Recommend/Recommend";
+import { WishlistExtras } from "@kit/WishlistExtras/WishlistExtras";
+import { LikeControls, RecCard, RecommendFeed, RecsControls, ago } from "@kit/Recommend/Recommend";
 import { FilterRail } from "@kit/FilterRail/FilterRail";
 import { FeedReceipt } from "@kit/FeedMarks/FeedMarks";
 
@@ -19,13 +21,12 @@ function colours(root: HTMLElement): string[] {
   return out;
 }
 const release = (id: string, over: Partial<Parameters<typeof RecCard>[0]> = {}) => ({ id, title: `Title ${id}`, artist: "Artist", artUrl: null, itemUrl: null, reason: "3 fans who own 2 of yours", supporters: 12, ...over });
-const fan = (id: number, over: Partial<Parameters<typeof FanCard>[0]> = {}) => ({ kind: "fan" as const, id, url: "https://bandcamp.com/fantwo", label: "fantwo", sharedLine: "owns 23 of yours · 3,918 items", count: 12, ...over });
 
 describe("tokens, hits and attributes", () => {
   afterEach(cleanup);
   it("renders no class or stylesheet, every colour a token, ochre never on text under 19 px, every button at least 44 px", () => {
     // The supporter thumbs are the one path that carries a stranger's name: rendered here so the guard below sees it (security review 2026-09-10 night).
-    const { container } = render(<div><RecommendFeed cards={[release("a1", { thumbs: [{ url: "https://f4.bcbits.com/img/0022536411_42.jpg", href: "https://bandcamp.com/five", name: "Five" }] }), fan(2)]} accent={RECS} /><RecsControls state="idle" built={{ line: "Built on the server, 27 Nov" }} hiddenCount={1} /></div>);
+    const { container } = render(<div><RecommendFeed cards={[release("a1", { thumbs: [{ url: "https://f4.bcbits.com/img/0022536411_42.jpg", href: "https://bandcamp.com/five", name: "Five" }] })]} accent={RECS} /><RecsControls state="idle" built={{ line: "Built on the server, 27 Nov" }} hiddenCount={1} /></div>);
     expect(container.querySelectorAll("[class], style, link").length).toBe(0);
     for (const c of colours(container as HTMLElement)) expect(tokens.has(rgba(c)), c).toBe(true);
     for (const el of container.querySelectorAll<HTMLElement>("*")) {
@@ -41,14 +42,16 @@ describe("tokens, hits and attributes", () => {
 describe("RecommendFeed", () => {
   afterEach(cleanup);
   it("draws each card in Bandcamp's story shape with the accent's edge and nothing above the list", () => {
-    const { container } = render(<RecommendFeed cards={[release("a1"), fan(2)]} accent={RECS} />);
+    const { container } = render(<RecommendFeed cards={[release("a1"), release("a2")]} accent={RECS} />);
     const section = container.querySelector<HTMLElement>("section")!;
     expect(section.style.borderTopWidth).toBe("");
     const cards = [...section.querySelectorAll<HTMLElement>("section > div > div")].filter((d) => d.style.borderLeftWidth === "3px");
     expect(cards.length).toBe(2);
     for (const c of cards) { expect(rgba(c.style.borderLeftColor)).toBe(rgba(RECS.ochre)); expect(c.style.width).toBe("595px"); expect(rgba(c.style.background)).toBe(rgba("#ffffff")); }
-    expect(screen.getByText("bought this.", { exact: false })).toBeTruthy();
-    expect(screen.getByText("buys what you buy.", { exact: false })).toBeTruthy();
+    expect(screen.getAllByText("bought this.", { exact: false }).length).toBe(2);
+    // 027: the person card went with the browser's graph; a card of that kind in an old record is not the kit's to draw.
+    expect(Object.keys(Kit)).not.toContain("FanCard");
+    expect(screen.queryByText("buys what you buy.", { exact: false })).toBeNull();
     expect(container.innerHTML).not.toMatch(/transition/);
   });
   it("hands the caller its sentinel, says Loading more while loading and That's all when no more", () => {
@@ -69,49 +72,10 @@ describe("RecommendFeed", () => {
   });
 });
 
-describe("RecCard and FanCard", () => {
+describe("RecCard", () => {
   afterEach(cleanup);
   /** The style attribute with the font shorthand's slash unspaced, as the token writes it. */
   const style = (el: Element | null) => (el?.getAttribute("style") ?? "").replace(/\s*\/\s*/g, "/");
-  it("2026-09-15: a fan card lists their recent purchases as rows that play from there, marks an album with a glyph, offers Load 20 more, and never says what Play queues", () => {
-    const onPlayItem = vi.fn(); const onMore = vi.fn();
-    const items = [{ id: "a1", title: "First", artist: "A", album: true, playing: true }, { id: "t2", title: "Second", artist: "B" }];
-    const { container, getByRole, getByText, queryByText } = render(<RecommendFeed accent={RECS} cards={[fan(2, { items, onPlayItem, onMore, canMore: true })]} />);
-    const rows = [...container.querySelectorAll("button[aria-label^='Play ']")].filter((b) => b.getAttribute("aria-label") !== "Play" && b.getAttribute("aria-label") !== "Pause");
-    expect(rows.map((r) => r.getAttribute("aria-label"))).toEqual(["Play First by A, album", "Play Second by B"]); // the name says what the glyph shows (UX review 2026-09-15)
-    expect(rows[0]!.getAttribute("aria-current")).toBe("true");
-    expect(rows[0]!.querySelector("[aria-label='Album']")).not.toBeNull();
-    expect(rows[1]!.querySelector("[aria-label='Album']")).toBeNull();
-    fireEvent.click(rows[1]!); expect(onPlayItem).toHaveBeenCalledWith(1);
-    fireEvent.click(getByRole("button", { name: "Load 20 more" })); expect(onMore).toHaveBeenCalledTimes(1);
-    expect(queryByText(/Play queues/)).toBeNull();
-    expect(container.textContent).toContain("by A");
-    // 2026-09-15 evening: the glyph follows the title so the titles align; each row carries its own heart and cart, in the
-    // wishlist card's compact rhythm; the list shows ten rows and scrolls for the rest.
-    const glyph = rows[0]!.querySelector("[aria-label='Album']")!; const title = getByText("First");
-    expect(title.compareDocumentPosition(glyph) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    const list = container.querySelector("[aria-label='Their purchases']") as HTMLElement;
-    expect(list.style.overflowY).toBe("auto"); expect(parseInt(list.style.maxHeight, 10)).toBeGreaterThan(0);
-    const onWishlistItem = vi.fn(); const onCartItem = vi.fn();
-    const items2 = [{ id: "a1", title: "First", album: true, wishlisted: true }, { id: "t2", title: "Second", cartState: "pending" as const }, { id: "t3", title: "Third", cartState: "unavailable" as const, wishlistBusy: true, owned: true }];
-    const { container: c2 } = render(<RecommendFeed accent={RECS} cards={[fan(3, { items: items2, onWishlistItem, onCartItem, pricing: { index: 1, amount: 7, min: 7, currency: "USD", onChange: () => undefined, onCancel: () => undefined, onConfirm: () => undefined } })]} />);
-    const { getByRole: g2, getByLabelText } = within(c2 as HTMLElement);
-    fireEvent.click(g2("button", { name: "First is in your wishlist" })); expect(onWishlistItem).toHaveBeenCalledWith(0, false);
-    expect(g2("button", { name: "First is in your wishlist" }).style.width).toBe("44px"); // the smallest targets in the product take the full width (UX review)
-    fireEvent.click(g2("button", { name: "Add First to cart" })); expect(onCartItem).toHaveBeenCalledWith(0);
-    expect(g2("button", { name: "Add Second to cart" }).getAttribute("aria-busy")).toBe("true");
-    // Owned or unpurchasable (the person, 2026-09-15 night): the cart stays so the rows look alike, disabled; an owned item says so with a glyph.
-    const off = g2("button", { name: "Third can't be added to cart" }); expect(off.getAttribute("aria-disabled")).toBe("true");
-    fireEvent.click(off); expect(onCartItem).toHaveBeenCalledTimes(1);
-    expect(c2.querySelectorAll("[aria-label='You own this']").length).toBe(1);
-    const ownedGlyph = c2.querySelector("[aria-label='You own this']")!; const heart = g2("button", { name: "Add Third to your wishlist" });
-    expect(ownedGlyph.closest("button")).toBeNull(); // its own slot, right of the heart (the person, 2026-09-15 night), before the cart
-    expect(heart.compareDocumentPosition(ownedGlyph) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(ownedGlyph.compareDocumentPosition(off) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(g2("button", { name: "Add Third to your wishlist" }).getAttribute("aria-busy")).toBe("true");
-    expect(getByLabelText("Amount in USD")).toBeTruthy(); // the picker sits under the row it is for
-    expect(c2.querySelectorAll("[aria-label='Their purchases'] button[aria-label^='Play ']").length).toBe(3);
-  });
   it("the actions row is the host's (14 px 700; buy now and wishlist in the host's blue with the heart, the dot between; Not for me ours in ink with the accent's underline), the supporters block carries the header, our note with the reason, the 28 px thumbs and more..., the footer carries the tags as the host's links, and the list starts the host's 20 px under the heading (2026-09-10 night)", () => {
     const thumbs = [{ url: "https://f4.bcbits.com/img/0022536411_42.jpg", href: "https://bandcamp.com/five", name: "Five" }];
     const tags = [{ name: "electronic", url: "https://bandcamp.com/discover/electronic" }, { name: "Leeds", url: "https://bandcamp.com/discover/leeds" }];
@@ -155,23 +119,19 @@ describe("RecCard and FanCard", () => {
     expect(container.textContent).toMatch(/1 supporter\b/);
     expect(container.textContent).not.toContain("1 supporters");
   });
-  it("the sidebar shows the release's own avatar, never the mark, with the host's follow link under it; a person card's sidebar is a blank box (2026-09-10 night)", () => {
+  it("the sidebar shows the release's own avatar, never the mark, with the host's follow link under it; a release with no avatar yet has a blank box (2026-09-10 night)", () => {
     const onToggle = vi.fn();
     const card = (on: boolean) => release("a1", { avatarUrl: "https://f4.bcbits.com/img/0022536411_42.jpg", follow: { on, onToggle } });
-    const { container, rerender } = render(<div><RecommendFeed accent={RECS} cards={[card(false), fan(2)]} /><RecsControls state="idle" built={{ line: "Built on the server, 27 Nov" }} /></div>);
+    const { container, rerender } = render(<div><RecommendFeed accent={RECS} cards={[card(false), release("a2")]} /><RecsControls state="idle" built={{ line: "Built on the server, 27 Nov" }} /></div>);
     const sidebars = [...container.querySelectorAll<HTMLElement>("section > div > div:first-child")].filter((d) => d.style.width === `${HOST.sidebar}px`);
     expect(sidebars.length).toBe(2);
     const img = sidebars[0]!.querySelector("img")!;
     expect(img.getAttribute("src")).toBe("https://f4.bcbits.com/img/0022536411_42.jpg"); expect(img.style.width).toBe(`${HOST.avatar}px`); expect(img.style.height).toBe(`${HOST.avatar}px`);
     expect(sidebars[0]!.querySelector("svg")).toBeNull(); expect(sidebars[1]!.querySelector("svg")).toBeNull(); expect(sidebars[1]!.querySelector("img")).toBeNull();
-    rerender(<div><RecommendFeed accent={RECS} cards={[fan(3, { avatarUrl: "https://f4.bcbits.com/img/0000000123_42.jpg" })]} /></div>);
-    const fanSidebar = [...container.querySelectorAll<HTMLElement>("section > div > div:first-child")].find((d) => d.style.width === `${HOST.sidebar}px`)!;
-    expect(fanSidebar.querySelector("img")!.getAttribute("src")).toBe("https://f4.bcbits.com/img/0000000123_42.jpg");
-    rerender(<div><RecommendFeed accent={RECS} cards={[card(false), fan(2)]} /><RecsControls state="idle" built={{ line: "Built on the server, 27 Nov" }} /></div>);
     const follow = within(sidebars[0]!).getByRole("button", { name: "Follow" });
     expect(rgba(follow.style.color)).toBe(rgba(HOST.sidebarFollow)); expect(follow.style.fontSize).toBe("11px"); expect(follow.getAttribute("aria-pressed")).toBe("false");
     fireEvent.click(follow); expect(onToggle).toHaveBeenCalledWith(true);
-    rerender(<div><RecommendFeed accent={RECS} cards={[card(true), fan(2)]} /></div>);
+    rerender(<div><RecommendFeed accent={RECS} cards={[card(true), release("a2")]} /></div>);
     const again = [...container.querySelectorAll<HTMLElement>("section > div > div:first-child")].filter((d) => d.style.width === `${HOST.sidebar}px`);
     expect(within(again[0]!).getByRole("button", { name: "Following" }).getAttribute("aria-pressed")).toBe("true");
   });
@@ -273,19 +233,6 @@ describe("RecCard and FanCard", () => {
     // Nothing in the card carries a radius, a shadow at rest or a transition.
     expect(container.innerHTML).not.toMatch(/border-radius|transition/);
   });
-  it("a person card keeps the frame: the sidebar, the title line with the slug as a link, the body, Play, Follow, Not for me, and the footer", () => {
-    const { container } = render(<RecommendFeed accent={RECS} cards={[fan(2, { unownedLine: "12 recent purchases you don't own", footer: "recommended · owns 23 of yours" })]} />);
-    const card = [...container.querySelectorAll<HTMLElement>("section > div > div")].find((d) => d.style.borderLeftWidth === "3px")!;
-    expect((card.parentElement!.firstElementChild as HTMLElement).style.width).toBe(`${HOST.sidebar}px`);
-    const slug = screen.getByText("fantwo") as HTMLAnchorElement;
-    expect(slug.tagName).toBe("A"); expect(style(slug)).toMatch(/font-weight:\s*700/);
-    expect(slug.parentElement!.textContent).toBe("fantwo buys what you buy.");
-    expect(style(screen.getByText("fan to follow"))).toContain(HOST.stamp);
-    expect(screen.getByText("owns 23 of yours · 3,918 items")).toBeTruthy(); expect(screen.getByText("12 recent purchases you don't own")).toBeTruthy();
-    expect([...card.querySelectorAll("button")].map((b) => b.getAttribute("aria-label") ?? b.textContent?.trim())).toEqual(["Play", "Follow", "Not for me"]);
-    const footer = screen.getByText("recommended · owns 23 of yours").closest("div")!;
-    expect(rgba(footer.style.background)).toBe(rgba(HOST.tagrow)); expect(footer).toBe(card.lastElementChild);
-  });
   it("a release card plays, wishlists, removes, and links only when it has a url", () => {
     const onPlay = vi.fn(); const onWishlist = vi.fn(); const onNotForMe = vi.fn();
     const { rerender } = render(<RecCard {...release("a1", { onPlay, onWishlist, onNotForMe })} />);
@@ -299,40 +246,7 @@ describe("RecCard and FanCard", () => {
     expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "in wishlist" })).toBeTruthy();
   });
-  it("a fan card names the fan as a link or plain text, plays only with purchases, follows with the busy and error states", () => {
-    const onPlay = vi.fn(); const onFollow = vi.fn();
-    const { rerender } = render(<FanCard {...fan(2, { onPlay, onFollow })} />);
-    expect((screen.getByText("fantwo") as HTMLAnchorElement).href).toBe("https://bandcamp.com/fantwo");
-    expect(screen.queryByText(/Play queues/)).toBeNull(); // gone 2026-09-15: the list itself says what plays
-    fireEvent.click(screen.getByRole("button", { name: "Play" })); expect(onPlay).toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Follow" })); expect(onFollow).toHaveBeenCalledWith(true);
-    rerender(<FanCard {...fan(2, { url: null, label: "A fan", count: 0, followBusy: true })} />);
-    expect(screen.getByText("A fan").tagName).toBe("SPAN");
-    expect(screen.getByText("Nothing to play yet")).toBeTruthy();
-    expect((screen.getByRole("button", { name: "Play" }) as HTMLButtonElement).disabled).toBe(false); expect(screen.getByRole("button", { name: "Play" }).getAttribute("aria-disabled")).toBe("true"); // aria, never natively disabled (UX review 2026-09-10 night)
-    const following = screen.getByRole("button", { name: "Following…" });
-    expect(following.getAttribute("aria-disabled")).toBe("true");
-    rerender(<FanCard {...fan(2, { following: true, followError: "Could not follow. Try again" })} />);
-    expect(screen.getByText("Could not follow. Try again")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Following" })).toBeTruthy();
-  });
 });
-
-describe("FanCard's list follows the playing row (2026-10-07)", () => {
-  it("a playing row below the ten shown scrolls into view in the list, and again when play moves on", () => {
-    const calls: string[] = [];
-    const orig = Element.prototype.scrollIntoView;
-    Element.prototype.scrollIntoView = function (this: Element) { calls.push(this.getAttribute("aria-label") ?? ""); };
-    try {
-      const items = (playing: number) => Array.from({ length: 15 }, (_, i) => ({ id: `a${i}`, title: `Pick ${i}`, playing: i === playing }));
-      const { rerender } = render(<RecommendFeed accent={RECS} cards={[fan(2, { items: items(12) })]} />);
-      expect(calls).toEqual(["Play Pick 12"]);
-      rerender(<RecommendFeed accent={RECS} cards={[fan(2, { items: items(13) })]} />);
-      expect(calls).toEqual(["Play Pick 12", "Play Pick 13"]);
-    } finally { Element.prototype.scrollIntoView = orig; }
-  });
-});
-
 
 describe("FilterRail's job row holds still under the pointer (live pass 2026-11-19: its coming and going moved the filters a row)", () => {
   afterEach(cleanup);
@@ -482,24 +396,58 @@ describe("019 Like this: the third tab, the deep-blue accent, the field", () => 
     expect(rgba(screen.getByText("Looking it up…").style.color)).toBe(rgba(BP.muted));
     expect(rgba(screen.getByText("Paste a Bandcamp link").style.color)).toBe(rgba(BP.muted));
   });
-  it("020: the status line's button follows its sentence, is 44 px tall, and hands focus to Find similar when pressed; the note says where and when the list was built", () => {
-    const onPress = vi.fn();
-    const like = { draft: "", status: "The server did not answer.", tone: "error" as const, action: { label: "Use this browser instead", onPress }, note: "Last built 12 Nov" };
-    const { rerender } = render(<FilterRail filters={[]} tabs={{ active: "like", like: true, onSwitch: () => undefined }} like={like} applyLabel="Find similar" accent={LIKE} />);
-    const button = screen.getByRole("button", { name: "Use this browser instead" });
-    const sentence = screen.getByText("The server did not answer.");
-    expect(sentence.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(button.style.minHeight).toBe("44px");
+  it("027 A: the status line has no button of its own (a failure's Try again is drawn in the column, where the list would be); the note says where and when the list was built", () => {
+    const like = { draft: "", status: "The server did not answer.", tone: "error" as const, note: "Last built 12 Nov", action: { label: "Try again", onPress: () => undefined } };
+    const { rerender } = render(<FilterRail filters={[]} tabs={{ active: "like", like: true, onSwitch: () => undefined }} like={like as never} applyLabel="Find similar" accent={LIKE} />);
+    expect(screen.getByText("The server did not answer.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
     expect(rgba(screen.getByText("Last built 12 Nov").style.color)).toBe(rgba(BP.muted));
-    // A press that was not taken (a Recs build is running) leaves focus on the button, which stays.
-    onPress.mockReturnValueOnce(false); button.focus(); fireEvent.click(button);
-    expect(document.activeElement).toBe(button);
-    fireEvent.click(button);
-    expect(onPress).toHaveBeenCalledTimes(2);
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Find similar" }));
-    // With no action and no note, neither is drawn.
-    rerender(<FilterRail filters={[]} tabs={{ active: "like", like: true, onSwitch: () => undefined }} like={{ draft: "", status: "Using this browser's own data." }} applyLabel="Find similar" accent={LIKE} />);
-    expect(screen.queryByRole("button", { name: "Use this browser instead" })).toBeNull(); expect(screen.queryByText("Last built 12 Nov")).toBeNull();
+    rerender(<FilterRail filters={[]} tabs={{ active: "like", like: true, onSwitch: () => undefined }} like={{ draft: "", status: "Finding similar…" }} applyLabel="Find similar" accent={LIKE} />);
+    expect(screen.queryByText("Last built 12 Nov")).toBeNull();
+  });
+  it("027 A8: LikeRecents draws each request's title, artist and when, as rows of 44 px that are links to a new tab, under a head with the count and Clear; cleared, the head offers Undo in place; empty, nothing is drawn", () => {
+    const NOW = 1_800_000_000_000; const onClear = vi.fn(), onUndo = vi.fn();
+    const items = [
+      { id: "00000000000000aa", title: "Untrue", artist: "Burial", at: NOW - 5 * 3_600_000, href: "https://bandcamp.com/fan/feed#bandpass-like=00000000000000aa" },
+      { id: "00000000000000bb", title: "Hyperdub", at: NOW - 30_000, href: "https://bandcamp.com/fan/feed#bandpass-like=00000000000000bb" },
+    ];
+    const { container, rerender } = render(<RecommendFeed accent={LIKE} cards={[]} recents={{ items, now: NOW, onClear }} />);
+    const group = screen.getByRole("group", { name: "Recent lists" });
+    const rows = [...group.querySelectorAll<HTMLAnchorElement>("a")];
+    expect(rows.map((a) => a.textContent)).toEqual(["UntrueBurial5 h ago", "Hyperdubjust now"]);
+    for (const a of rows) { expect(a.target).toBe("_blank"); expect(a.rel).toContain("noopener"); expect(a.style.minHeight).toBe("44px"); expect(a.style.height).toBe(""); }
+    expect(rows[0]!.getAttribute("href")).toBe(items[0]!.href);
+    expect(group.textContent).toContain("Recent: 2 ·");
+    const clear = within(group).getByRole("button", { name: "Clear" });
+    expect(clear.style.minHeight).toBe("44px");
+    fireEvent.click(clear); expect(onClear).toHaveBeenCalledTimes(1);
+    // The frame is the column's own: the accent's edges, no class, every colour a token, and the id only where the address needs it.
+    expect(rgba(group.style.borderLeftColor)).toBe(rgba(LIKE.ochre)); expect(group.style.width).toBe("595px");
+    expect(container.querySelectorAll("[class], style, link").length).toBe(0);
+    for (const c of colours(container as HTMLElement)) expect(likeTokens.has(rgba(c)), c).toBe(true);
+    expect(container.innerHTML.match(/00000000000000aa/g)!.length).toBe(1);
+    // Cleared: the head says so with Undo, in the same place, and no row is left.
+    rerender(<RecommendFeed accent={LIKE} cards={[]} recents={{ items: [], now: NOW, undo: { onUndo } }} />);
+    const cleared = screen.getByRole("group", { name: "Recent lists" });
+    expect(cleared.textContent).toContain("Cleared ·"); expect(cleared.querySelectorAll("a").length).toBe(0);
+    fireEvent.click(within(cleared).getByRole("button", { name: "Undo" })); expect(onUndo).toHaveBeenCalledTimes(1);
+    // Empty and nothing to undo: not drawn, and the column's own line stands.
+    rerender(<RecommendFeed accent={LIKE} cards={[]} recents={{ items: [], now: NOW }} empty={{ text: "Paste a link to find music like it." }} />);
+    expect(screen.queryByRole("group", { name: "Recent lists" })).toBeNull();
+    expect(screen.getByText("Paste a link to find music like it.")).toBeTruthy();
+    expect(Kit.LikeRecents({ items: [], now: NOW })).toBeNull();
+  });
+  it("027 A7: More like this tells its caller of a press before the click navigates: on pointerdown and on Enter, on a release card and on a track list", () => {
+    const onLikePress = vi.fn();
+    const { rerender } = render(<RecCard {...release("a1", { likeHref: "https://bandcamp.com/fan/feed#bandpass-like=00000000000000aa", onLikePress })} />);
+    const link = screen.getByRole("link", { name: "More like Title a1" });
+    fireEvent.pointerDown(link); expect(onLikePress).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(link, { key: "Enter" }); expect(onLikePress).toHaveBeenCalledTimes(2);
+    fireEvent.keyDown(link, { key: "Tab" }); expect(onLikePress).toHaveBeenCalledTimes(2);
+    rerender(<WishlistExtras tracks={[{ id: 1, n: 1, title: "One", duration: 100 }]} albumTitle="LP" likeHref="https://bandcamp.com/fan/feed#bandpass-like=00000000000000bb" onLikePress={onLikePress} />);
+    const second = screen.getByRole("link", { name: "More like LP" });
+    fireEvent.pointerDown(second); fireEvent.keyDown(second, { key: "Enter" });
+    expect(onLikePress).toHaveBeenCalledTimes(4);
   });
   it("live pass 2026-11-10: a story card's track list is shown whole, with no inner scroll to trap the wheel", () => {
     const tracks = Array.from({ length: 12 }, (_, i) => ({ id: i + 1, n: i + 1, title: `T${i + 1}`, duration: 100 }));

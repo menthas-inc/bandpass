@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { browser } from "wxt/browser";
 import { BP } from "@kit/theme";
 import { readImpressions, readMetrics, report, type OriginRow } from "../recommend/metrics";
+import { getRelease } from "../feed/releaseCache";
 
 const DAY = 86_400_000;
 const WINDOW = 30 * DAY;
@@ -37,7 +38,10 @@ export async function readReport(now = Date.now()): Promise<OriginRow[]> {
     const listens = await s.listens(now - WINDOW);
     const recent = Object.fromEntries(Object.entries(purchases).filter(([, at]) => at >= now - WINDOW));
     const keys = [...new Set([...listens.map((l) => l.key), ...actions.map(([k]) => k), ...Object.keys(recent)])].filter((k) => k[0] === "t");
-    const album = new Map((await s.getItems(keys)).filter((i) => i.albumId).map((i) => [i.key, `a${i.albumId}`]));
+    // 027: the graph's items are gone; a track's album comes from the release cache.
+    // shortcut: a track whose release was never cached counts on its own; upgrade if the report's rows show it.
+    const album = new Map<string, string>();
+    for (const k of keys) { const rel = await getRelease(k, now).catch(() => null); if (rel?.albumId) album.set(k, `a${rel.albumId}`); }
     return report({ now, windowMs: WINDOW, listens, actions, purchases: recent, albumOf: (k) => album.get(k) ?? k, impressions });
   } finally { s.close(); }
 }

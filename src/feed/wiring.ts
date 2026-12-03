@@ -7,7 +7,6 @@ import { findStoryList, findNewReleases, newReleases, isShown, containStories } 
 import { observePlayback } from "../host/player";
 import { startExecutor } from "../scheduler/executor";
 import { clearQueue, enqueue, raise, taskKey, type Task } from "../scheduler/queue";
-import { loadMoreFanItems } from "../recommend/fanMore";
 import { updateState } from "../scheduler/store";
 import { startArtMarks } from "../marks/artMarks";
 import { fanIdOf, rememberFans } from "./fanDirectory";
@@ -32,7 +31,7 @@ import { stories } from "../host/feed";
 import type { PlayerView, Current } from "../messages";
 import { PORT_FEED } from "../messages";
 import { RailController } from "../rail/controller";
-import { collection, invalidateCollection, patchCollection, readCollection } from "./collectionCache";
+import { collection, invalidateCollection, patchCollection } from "./collectionCache";
 import { getCollectorsMany, onCollectorsChanged } from "./collectorsStore";
 import { createFeedInfo } from "./info";
 import { getRelease, onReleasesChanged } from "./releaseCache";
@@ -41,11 +40,11 @@ import { onThumbsChanged, thumbsOf } from "./supportersPreview";
 import { startRecommend, type RecommendHandle } from "../recommend/wiring";
 import { readSeen, onSeenChanged } from "./seenStore";
 import { GraphClient } from "../recommend/client";
-import { buildPassDeps } from "../recommend/collect";
+import { seedReadDeps } from "../recommend/seedDeps";
+import { watchLikeOn } from "../recommend/likeOn";
 import { lookupSeed } from "../host/search";
-import { likeLease, readForSeed } from "../recommend/likeRead";
-import { connectedAs } from "../sync/client";
-import { setFanFollowed, fetchFanPage } from "../host/fan";
+import { cachedBuyers, likeLease, readForSeed } from "../recommend/likeRead";
+import { connectedAs, watchConnected } from "../sync/client";
 import { setWishlisted as setWishlistedItem } from "../host/wishlist";
 import { markSeen } from "./seenStore";
 import { markHeard, watchHeard } from "./heardStore";
@@ -319,8 +318,13 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
     markHeard: (card) => markHeardByHand(card.key),
   }));
   // Every story lists its album's tracks (2026-11-10); a row plays the card from that track, as the run's own start.
+  // 027 AC-4: a story's More like this only while Like this exists; the lists are drawn again when that changes.
+  const likeListeners = new Set<() => void>();
+  const like = watchLikeOn(fanId, () => { for (const cb of likeListeners) cb(); });
+  cleanups.push(() => like.stop());
   cleanups.push(startStoryTracks(doc, {
-    getRelease: (key) => getRelease(key), info, onDataChange, playing: playingNow,
+    like,
+    getRelease: (key) => getRelease(key), info, onDataChange: (cb) => { const off = onDataChange(cb); likeListeners.add(cb); return () => { off(); likeListeners.delete(cb); }; }, playing: playingNow,
     onPlayingChange: (cb) => { viewListeners.add(cb); return () => viewListeners.delete(cb); },
     onPlay: (card, trackId) => { bar?.restoreDrawer(); pauseHostAudio(doc); void client.play(card, undefined, { expand: true, featured: true, startTrackId: trackId, origin: FEED_ORIGIN }); },
   }));
@@ -370,7 +374,7 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
       const base = controller.railProps();
       const announce = recAnnounce && Date.now() - recAnnounce.at < 5_000 ? recAnnounce.text : base.announce;
       const rail = slice?.recsActive
-        ? { width, background: backgroundRow(), tabs: slice.tabs, recs: slice.recs, like: slice.like, accent: slice.accent, applyLabel: slice.applyLabel, applyDisabled: slice.applyDisabled, ...(slice.undo ? { undo: slice.undo } : {}), ...(slice.scanning ? { scanning: slice.scanning } : {}), onApply: slice.onApply, onCancel: slice.onCancel, onReset: slice.onReset, filters: slice.filters, onFilter: slice.onFilter, newOnly: slice.newOnly, newCount: slice.newCount, onNewOnly: slice.onNewOnly, shown: slice.shown, total: slice.total, dirty: slice.dirty }
+        ? { width, background: backgroundRow(), tabs: slice.tabs, recs: slice.recs, like: slice.like, accent: slice.accent, applyLabel: slice.applyLabel, applyDisabled: slice.applyDisabled, ...(slice.undo ? { undo: slice.undo } : {}), onApply: slice.onApply, onCancel: slice.onCancel, onReset: slice.onReset, filters: slice.filters, onFilter: slice.onFilter, newOnly: slice.newOnly, newCount: slice.newCount, onNewOnly: slice.onNewOnly, shown: slice.shown, total: slice.total, dirty: slice.dirty }
         : { ...base, width, background: backgroundRow(), tabs: slice?.tabs ?? null, accent: null, applyLabel: "Rebuild feed" as const };
       return { rail: { ...rail, ...(announce !== undefined ? { announce } : {}) } };
     };
@@ -384,7 +388,6 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
       getRelease: (key) => getRelease(key), onReleasesChanged: (cb) => onReleasesChanged(cb),
       // Priority 0 is a list's first cards (spaced like any ask of the person's, taken before the rest of the queue).
       enqueueRelease: async (c) => { const priority = c.first ? 0 : 1; const task: Task = { kind: "release", tralbumType: c.type, tralbumId: c.tralbumId, bandId: c.bandId, priority }; await updateState((s) => (s.queue.some((t) => taskKey(t) === taskKey(task)) ? raise(s, taskKey(task), priority) : enqueue(s, task))); },
-      fanPage: (fanId, cursor) => loadMoreFanItems(fanId, cursor, { readState, updateState, fetch: (id, c) => fetchFanPage(id, c) }),
       enqueueCollectors: async (c) => { const task: Task = { kind: "collectors", tralbumType: c.type, tralbumId: c.tralbumId, bandId: c.bandId, priority: 1 }; await updateState((s) => (s.queue.some((t) => taskKey(t) === taskKey(task)) ? raise(s, taskKey(task), 1) : enqueue(s, task))); },
       thumbsOf: (key) => thumbsOf(key), onThumbsChanged: (cb) => onThumbsChanged(cb),
       bandFollowed: (bandId) => followOverrides.get(bandId) ?? pageData.followingBands[String(bandId)] ?? false,
@@ -392,25 +395,25 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
       cart: { add: (item) => cart.add(item), inCart: (key) => cart.inCart(key), pending: (key) => cart.pending(key) },
       // A wishlist press on a recommendation card reaches the bar's heart when that release plays (2026-09-10 night).
       wishlist: async (item, on) => { const r = await setWishlistedItem(item, on, doc); if (r.ok) noteWishlisted(`${item.itemType}${item.itemId}`, on); return r; },
-      follow: (target, on) => setFanFollowed(target, on, doc),
       client: graphClient, impressions: (rows) => graphClient.impressions(fanId, rows),
       // 019: Like this. Every call, the search included, goes one at a time under the shared lease with a holder of its own
       // (host-page review: the page's holder is the executor's and the player's, and a lease never blocks its own holder).
       like: {
-        lookup: (link) => lookupSeed(link, likeLease(likeHolder, true)),
+        lookup: (link) => lookupSeed(link, likeLease(likeHolder)),
         read: (seed, o) => readForSeed(seed, {
-          ...buildPassDeps({ fanId, holder: likeHolder, signal: o.signal, client: graphClient, report: () => undefined }),
-          fanId, report: o.report, underLease: likeLease(likeHolder, o.upTo !== undefined),
-          // The stored summary only: the read never fetches outside the scheduler (as the pass).
-          owned: async () => { const c = await readCollection(fanId, Date.now()).catch(() => null); return new Set([...(c?.owned ?? []), ...(c?.wishlisted ?? [])]); },
+          ...seedReadDeps({ signal: o.signal }),
+          fanId, underLease: likeLease(likeHolder),
           // 020: a track's album from the release cache alone, never a call.
           albumOf: async (key) => (await getRelease(key).catch(() => null))?.albumId || null,
         }, o.upTo),
         // 020: the sync's standing, read without the token (src/sync/client.ts); false in a build with no server.
         connected: () => connectedAs(fanId),
+        // 027 AC-8: a load never calls Bandcamp: a thin seed's buyers only from the lists already kept.
+        cachedBuyers: (keys) => cachedBuyers(keys, { fanId, getMany: (k) => getCollectorsMany(k) }),
       },
-      // 023: the same standing decides whether the For you tab is drawn at all.
-      connected: () => connectedAs(fanId),
+      likeLinks: like,
+      // 023: the same standing decides whether the For you tab is drawn at all; 027: and Like this, kept current while the page is open.
+      connected: () => connectedAs(fanId), onConnectedChange: (cb) => watchConnected(fanId, cb),
       announce: (text) => { recAnnounce = { text, at: Date.now() }; rail?.refresh(); },
       onRailChange: () => { rail?.refresh(); receipt?.refresh(); },
       seen: () => readSeen(fanId), onSeenChanged: (cb) => onSeenChanged(fanId, cb),

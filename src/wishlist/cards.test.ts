@@ -326,17 +326,26 @@ describe("startCards (005 D2)", () => {
   const artShadow = (card: GridCard) => cardShadow(card.art!.querySelector<HTMLElement>(ART_HOST_SELECTOR)!)!;
   const extrasShadow = (card: GridCard) => cardShadow(card.details.querySelector<HTMLElement>(EXTRAS_HOST_SELECTOR)!)!;
 
-  it("2026-11-17: every card's extras carry More like this to the person's feed, seeded by the card; none when the feed is not known", () => {
+  it("027 AC-4: with Like this off (not connected, or Recommendations off) a card draws no More like this, and nothing else of it moves", () => {
     const a = makeCard(); cardList = [a];
     document.body.insertAdjacentHTML("afterbegin", `<menu-bar page-context="${JSON.stringify({ identity: { fanUsername: "fan" } }).replace(/"/g, "&quot;")}"></menu-bar>`);
-    const h = startCards(deps); h.scan();
+    let on = true; const pressed: unknown[] = [];
+    const h = startCards({ ...deps, like: { href: (_doc, key) => (on ? `https://bandcamp.com/fan/feed#bandpass-like=${key === a.key ? "0123456789abcdef" : "ffffffffffffffff"}` : undefined), press: (s) => { pressed.push(s); } } }); h.scan();
+    const drawn = () => { const d = document.createElement("div"); d.innerHTML = extrasShadow(a).innerHTML; const link = d.querySelector("a[aria-label='More like LP']"); link?.remove(); return { link: link !== null, rest: d.innerHTML }; };
+    const before = drawn(); expect(before.link).toBe(true);
+    // 027 A7: the press is heard before the click navigates, on pointerdown and on Enter, and names the card's item by ids alone.
     const link = extrasShadow(a).querySelector<HTMLAnchorElement>("a[aria-label='More like LP']")!;
-    expect(link.target).toBe("_blank");
-    expect(link.getAttribute("href")!.startsWith("https://bandcamp.com/fan/feed#bandpass-like=")).toBe(true);
-    expect(decodeURIComponent(link.getAttribute("href")!.split("#bandpass-like=")[1]!)).toContain(`k=${a.key}&b=1`);
-    document.querySelector("menu-bar")!.remove(); h.refresh();
-    expect(extrasShadow(a).querySelector("a[aria-label='More like LP']")).toBeNull();
+    expect(link.getAttribute("href")).toBe("https://bandcamp.com/fan/feed#bandpass-like=0123456789abcdef"); expect(link.target).toBe("_blank");
+    link.dispatchEvent(new Event("pointerdown", { bubbles: true })); link.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    expect(pressed).toEqual([{ key: a.key, bandId: a.bandId }, { key: a.key, bandId: a.bandId }]);
+    on = false; h.refresh();
+    expect(drawn()).toEqual({ link: false, rest: before.rest });
     h.stop();
+    // A wiring that says nothing about Like this draws none.
+    const b = makeCard(); cardList = [b];
+    const h2 = startCards(deps); h2.scan();
+    expect(extrasShadow(b).querySelector("a[aria-label='More like LP']")).toBeNull();
+    h2.stop();
   });
   it("011: a heard card carries the heard chip at the left of the art's top row; the supporters chip sits at the right; no chip when not heard", () => {
     const a = makeCard(); const b = makeCard();

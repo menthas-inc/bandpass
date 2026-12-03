@@ -6,7 +6,7 @@ import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { WishlistExtras } from "@kit/WishlistExtras/WishlistExtras";
-import { likeHref } from "../host/likeLink";
+import type { LikeCards } from "../recommend/likeOn";
 import { findStoryList, observeStories, stories, storyDetails, type StoryCard } from "../host/feed";
 import type { Release } from "../host/release";
 import type { FeedInfo } from "./info";
@@ -22,6 +22,8 @@ export function storyTracksShadow(host: HTMLElement): ShadowRoot | undefined { r
 
 export interface StoryTracksDeps {
   getRelease(key: string): Promise<Release | null>;
+  /** 027 AC-4, A7: More like this on a story: the list's address (none while Like this is off) and the press that writes its record. A change arrives through `onDataChange`. */
+  like: Pick<LikeCards, "href" | "press">;
   info: FeedInfo;
   /** Fires when a release lands; returns the unsubscribe. */
   onDataChange(cb: () => void): () => void;
@@ -59,7 +61,7 @@ export function startStoryTracks(doc: Document, deps: StoryTracksDeps): () => vo
       // The whole list, no inner scroll: stories stack, and a list that scrolls takes the wheel from the page (019 live pass).
       trackCount: r.trackCount, albumTitle: r.title, cartState: NO_CART, playingTrackId, listHeight: "none" as const,
       onPlayTrack: (t: { id?: number | string }) => { try { deps.onPlay(card, Number(t.id)); } catch { /* ours */ } },
-      likeHref: likeHref(doc, { key: card.key, bandId: card.bandId, title: card.title || r.title, artist: card.artist || r.artist }) ?? undefined,
+      likeHref: deps.like.href(doc, card.key), onLikePress: () => { deps.like.press({ key: card.key, bandId: card.bandId }); },
     };
     try { flushSync(() => m!.root.render(createElement(WishlistExtras, props))); } catch { /* never the page's problem */ }
   };

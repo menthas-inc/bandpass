@@ -30,6 +30,7 @@ import { getSettings, onSettingsChanged, type Settings } from "../storage/settin
 import { queueNote } from "../wishlist/queueNote";
 import { startEnrichment, type CardTracks } from "../wishlist/enrichment";
 import { startCards, type CardView, type CartState } from "../wishlist/cards";
+import { watchLikeOn } from "../recommend/likeOn";
 import { paletteFromColor, type Palette } from "../wishlist/palette";
 import { BAND_ORIGIN } from "../recommend/metrics";
 
@@ -271,7 +272,11 @@ export function startBandPage(doc: Document, settings: Pick<Settings, "enabled" 
 
   // ---- mounts ----
   const coarse = (() => { try { return typeof globalThis.matchMedia === "function" && globalThis.matchMedia("(pointer: coarse)").matches; } catch { return false; } })();
+  // 027 AC-4: More like this only while Like this exists (Recommendations on, connected to the Bandpass server); the cards follow it.
+  const like = watchLikeOn(fanId, () => refreshAll());
+  cleanups.push(() => like.stop());
   const cardsHandle = startCards({
+    like,
     doc, container: column, cards, view: (c) => viewFor(c as BandCard), ...(hooks.near ? { near: hooks.near } : {}), ...(hooks.trusted ? { trusted: hooks.trusted } : {}), getURL, coarse, closed: true,
     narrow: (c) => { try { return c.li.getBoundingClientRect().width < NARROW_BELOW; } catch { return true; } },
     treat: (card, on) => treatBandCard(card as BandCard, on),

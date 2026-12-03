@@ -1,60 +1,50 @@
-// The tab's client for the worker's graph, generate and forget messages (009 AC-19): its own feed
-// port, request ids for reads, answers validated by the shared schema before use, state broadcasts
-// to one subscriber. Reads time out to null so a dead worker never hangs the pass.
+// The tab's client for the worker's generate, like and forget messages (009 AC-19): its own feed
+// port, answers validated by the shared schema before use, state broadcasts to its subscribers.
+// 027: it read and wrote the graph through the worker; the graph is gone and the name stayed.
 import { browser } from "wxt/browser";
 import { PORT_FEED, WorkerToFeed, type FeedToWorker, type GenerateSettings, type LikeSeed } from "../messages";
 import type { Impression } from "./metrics";
 
 export interface PortLike { postMessage(m: unknown): void; onMessage: { addListener(cb: (m: unknown) => void): void }; onDisconnect: { addListener(cb: () => void): void }; disconnect(): void }
-type Answer = Extract<WorkerToFeed, { type: "graph" }>;
 type GenerateState = Extract<WorkerToFeed, { type: "generateState" }>;
 export type LikeState = Extract<WorkerToFeed, { type: "likeState" }>;
+export type LikeList = Extract<WorkerToFeed, { type: "likeList" }>;
 
 const defaultConnect = (): PortLike => browser.runtime.connect({ name: PORT_FEED }) as unknown as PortLike;
 
 export class GraphClient {
   private port: PortLike | null = null;
-  private nextId = 1;
-  private waiting = new Map<number, (a: Answer | null) => void>();
   private forgetWaiting: ((bytes: number) => void) | null = null;
   private stateCbs = new Set<(s: GenerateState) => void>();
   private likeCbs = new Set<(s: LikeState) => void>();
-  private timeoutMs: number;
+  private listCbs = new Set<(m: LikeList) => void>();
 
-  constructor(private connect: () => PortLike = defaultConnect, o: { timeoutMs?: number } = {}) { this.timeoutMs = o.timeoutMs ?? 30_000; }
+  constructor(private connect: () => PortLike = defaultConnect) {}
 
   private ensure(): PortLike | null {
     if (this.port) return this.port;
     try {
       const p = this.connect();
       p.onMessage.addListener((raw) => { const m = WorkerToFeed.safeParse(raw); if (m.success) this.onMessage(m.data); });
-      p.onDisconnect.addListener(() => { if (this.port === p) this.port = null; for (const r of this.waiting.values()) r(null); this.waiting.clear(); });
+      p.onDisconnect.addListener(() => { if (this.port === p) this.port = null; });
       this.port = p;
       return p;
     } catch { return null; }
   }
   private onMessage(m: WorkerToFeed): void {
-    if (m.type === "graph") { const r = this.waiting.get(m.requestId); if (r) { this.waiting.delete(m.requestId); r(m); } return; }
     if (m.type === "generateState") { for (const cb of this.stateCbs) { try { cb(m); } catch { /* the subscriber's own */ } } return; }
     if (m.type === "likeState") { for (const cb of this.likeCbs) { try { cb(m); } catch { /* the subscriber's own */ } } return; }
+    if (m.type === "likeList") { for (const cb of this.listCbs) { try { cb(m); } catch { /* the subscriber's own */ } } return; }
     if (m.type === "forgotten") { this.forgetWaiting?.(m.bytes); this.forgetWaiting = null; }
   }
   private send(m: FeedToWorker): boolean { const p = this.ensure(); if (!p) return false; try { p.postMessage(m); return true; } catch { this.port = null; return false; } }
 
-  read(kind: "fetchStates" | "fans" | "counts" | "bands"): Promise<Answer | null> {
-    const requestId = this.nextId++;
-    return new Promise((resolve) => {
-      const timer = setTimeout(() => { this.waiting.delete(requestId); resolve(null); }, this.timeoutMs);
-      this.waiting.set(requestId, (a) => { clearTimeout(timer); resolve(a); });
-      if (!this.send({ type: "graphRead", kind, requestId })) { clearTimeout(timer); this.waiting.delete(requestId); resolve(null); }
-    });
-  }
-  async write(m: Omit<Extract<FeedToWorker, { type: "graphWrite" }>, "type">): Promise<void> { this.send({ type: "graphWrite", ...m }); }
   /** 023: read the server's For you list. */
   generate(fanId: number, settings: GenerateSettings): void { this.send({ type: "generate", fanId, settings }); }
-  /** 019: Find similar, once the tab resolved the link and read what it needed. */
-  like(fanId: number, like: LikeSeed, o: { seeds?: string[]; buyers?: number[]; source?: "browser" } = {}): void { this.send({ type: "like", fanId, like, ...o }); }
-  cancelLike(): void { this.send({ type: "cancelLike" }); }
+  /** 020: Find similar, asked of the server by the seed's keys; `buyers` after a thin answer. */
+  like(fanId: number, like: LikeSeed, o: { id: string; seeds: string[]; buyers?: number[] }): void { this.send({ type: "like", fanId, like, ...o }); }
+  /** 027: the list, posted to this tab alone. */
+  onLikeList(cb: (m: LikeList) => void): () => void { this.listCbs.add(cb); return () => { this.listCbs.delete(cb); }; }
   onLikeState(cb: (s: LikeState) => void): () => void { this.likeCbs.add(cb); return () => { this.likeCbs.delete(cb); }; }
   /** 014: the cards drawn, for the worker's impressions log. */
   impressions(fanId: number, rows: Impression[]): void { this.send({ type: "impressions", fanId, rows }); }

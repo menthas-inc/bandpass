@@ -42,54 +42,33 @@ export interface RecCardProps {
   /** Play on the playing card (`playing`) reads Pause and the caller pauses. */
   /** More like this (2026-11-17): the person's feed with Like this seeded by this card, in a new tab; ours in the actions row after Not for me. */
   likeHref?: string;
+  /** 027: More like this was pressed (pointerdown, or Enter's keydown), before the click navigates: the caller writes the list's record now. */
+  onLikePress?: () => void;
   /** 2026-11-17: an unheard card's art offers Mark as heard (the heard chip's off state); pressed, this. */
   onMarkHeard?: () => void;
   onPlay?: () => void; onWishlist?: (on: boolean) => void; onNotForMe?: () => void;
-}
-/** A person card's sidebar shows the fan's photo when a buyer or follow list carried its id; a blank box otherwise. */
-export interface FanCardProps {
-  avatarUrl?: string | null;
-  kind: 'fan';
-  id: number; url: string | null;
-  /** The username slug or, without one, "A fan" (never an id in the copy or in an attribute, AC-18). */
-  label: string;
-  /** "owns 23 of yours · 3,918 items" or "owns 23 of yours" */
-  /** 010: "buys from 6 of your labels and 14 of your artists · 5 in common · 3,918 items", a zero term dropped; 009's "owns 23 of yours · 3,918 items" on an older record. */
-  sharedLine: string;
-  /** "12 recent purchases you don't own" */
-  unownedLine?: string;
-  /** How many of their purchases the run holds; 0 disables Play and reads "Nothing to play yet". */
-  count: number;
-  /** 2026-09-15: their recent purchases as rows, ten tall and scrolling, a record marked with the album glyph after its title, the playing one lit;
-      a press plays the run from that item; the playing row scrolls into view within the list (2026-10-07). Each row carries its own heart and cart (evening): `cartState` 'unavailable' keeps the cart, disabled (owned,
-      unpurchasable), so the rows look alike; 'pending' also covers the release being asked for its price. `owned` draws the owned glyph in its own slot between the heart and the cart (night). */
-  items?: Array<{ id: string; title: string; artist?: string; album?: boolean; owned?: boolean; playing?: boolean; wishlisted?: boolean; wishlistBusy?: boolean; cartState?: 'idle' | 'pending' | 'incart' | 'unavailable' }>;
-  /** The last row asks for twenty more (one call, a larger first page) while more may exist. */
-  canMore?: boolean; moreBusy?: boolean;
-  /** The price picker under row `index`, when "Buy at the minimum" is off; the caller holds the amount, as on the bar. */
-  pricing?: { index: number; amount: number; min: number; currency?: string; onChange: (amount: number) => void; onCancel: () => void; onConfirm: () => void } | null;
-  onPlayItem?: (index: number) => void; onMore?: () => void;
-  onWishlistItem?: (index: number, on: boolean) => void;
-  /** A press on the row's cart; with the price unknown the caller asks for the release and adds when it lands. */
-  onCartItem?: (index: number) => void;
-  playing?: boolean; following?: boolean;
-  /** Follow reads "Following…", is aria-disabled and aria-busy, and ignores a press; never natively `disabled`. */
-  followBusy?: boolean;
-  followError?: string;
-  /** The footer's line; "recommended" when omitted. */
-  footer?: string;
-  onPlay?: () => void; onFollow?: (on: boolean) => void; onNotForMe?: () => void;
 }
 /** 023: when and where the For you list was built, shown at the top of the rail's block. */
 export interface BuiltInfo {
   /** "Built on the server, 27 Nov", "Last built 12 Nov, the server did not answer" */
   line: string;
 }
+/** 027 AC-10: the links to the last Like this requests. */
+export interface LikeRecentsProps {
+  /** Newest first. `title` and `artist` are the server's answer's words for the seed (an artist's or a label's name the device's own lookup's); text, never markup. `href` opens that list in a new tab. */
+  items: Array<{ id: string; title: string; artist?: string; at: number; href: string }>;
+  now: number;
+  onClear?: () => void;
+  /** Just cleared: the head reads "Cleared · Undo" in place for as long as this is given. */
+  undo?: { onUndo: () => void } | null;
+}
 export interface RecommendFeedProps {
-  cards: Array<RecCardProps | FanCardProps>;
+  cards: RecCardProps[];
   /** More pages exist; the caller observes the sentinel `[data-bandpass-slot="more"]` and appends. */
   more?: boolean; loading?: boolean;
   empty?: { text: string; action?: { label: string; onPress: () => void } };
+  /** 027: the Like this tab with no list chosen: its links, drawn where `empty` would be whenever there is a row or an Undo to show. */
+  recents?: LikeRecentsProps;
   /** Called once with the sentinel element on mount, for the caller's IntersectionObserver. */
   onMore?: (sentinel: HTMLElement | null) => void;
   width?: number;
@@ -112,26 +91,22 @@ export interface LikeControlsProps {
   onDraft?: (text: string) => void;
   /** Enter in the field. */
   onSubmit?: () => void;
-  /** "Looking it up…", "Reading fans who bought it · 6 of 20", a failure's reason; text, never markup. */
+  /** "Looking it up…", "Finding similar…", a failure's reason; text, never markup. */
   status?: string | null;
   /** A failure's line is drawn in ink; progress in the muted grey. */
   tone?: 'error' | null;
-  /** 020: one text button after the status ("Use this browser instead"), the kit's own Action, 44 px tall, drawn only with a status. `onPress` returns false when the press was not taken. */
-  action?: { label: string; onPress: () => boolean | void } | null;
-  /** 020: a press on `action` was taken. FilterRail sets this to move focus to its footer action, since the button leaves with its sentence. */
-  onActed?: () => void;
-  /** 020: where and when the list on screen was built, under the field in the muted grey ("Last built 12 Nov", "Built here, not on the server."); text, never markup. */
+  /** 020: where and when the list on screen was built, under the field in the muted grey ("Built on the server, 19 Nov", "Last built 12 Nov"); text, never markup. */
   note?: string | null;
   hiddenCount?: number; onClearHidden?: () => void;
 }
 export declare function ago(t: number, now: number): string;
 /** A recommended release in Bandcamp's own story card, measurement for measurement; the accent's edges are the only tell. */
 export declare function RecCard(p: RecCardProps): JSX.Element;
-/** A recommended person in the same story frame. */
-export declare function FanCard(p: FanCardProps): JSX.Element;
 /** The recommendations feed, in a closed root of the caller's in place of Bandcamp's story list: story-shaped cards one under another, each with the accent's edge; nothing above them. */
 export declare function RecommendFeed(p: RecommendFeedProps): JSX.Element;
 /** The For you tab's lines in the rail (the built line, the read's status, Hidden · Clear); Refresh list is the rail's footer. Draws nothing with nothing to say. */
 export declare function RecsControls(p: RecsControlsProps): JSX.Element;
+/** 027: the links view; draws nothing with no row and nothing to undo. */
+export declare function LikeRecents(p: LikeRecentsProps): JSX.Element | null;
 /** 019: a labelled field, 44 px tall, 400 characters at most; keys, input and pastes stop at the root; Escape clears the draft. */
 export declare function LikeControls(p: LikeControlsProps): JSX.Element;

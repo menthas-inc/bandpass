@@ -13,8 +13,7 @@ export default defineConfig({
   // A visible folder, because the Finder picker hides dot-folders by default.
   outDir: "dist",
   // The dev build's worker talks to WXT's reload server over a local websocket; the shipped CSP
-  // names bandcamp.com alone, so the dev manifest widens connect-src to localhost and nothing else, plus
-  // worker-src for the model worker Vite serves from the dev server (2026-09-14: 'self' alone blocked it in dev).
+  // names bandcamp.com alone, so the dev manifest widens connect-src to localhost and nothing else.
   manifest: (env) => {
     // 006: the Bandpass server, development build only and only when .env.local names one (WXT_BANDPASS_SERVER); the shipped
     // manifest never does, and scripts/check-manifest.mjs fails the build if it changes (BP-5).
@@ -33,7 +32,7 @@ export default defineConfig({
       { resources: ["fonts/*.woff2"], matches: ["https://*.bandcamp.com/*"], use_dynamic_url: true },
     ],
     // Audio only from Bandcamp's stream host, said rather than left to omission (004).
-    content_security_policy: { extension_pages: `script-src 'self'; object-src 'self'; worker-src 'self'; media-src https://*.bcbits.com https://bandcamp.com; img-src https://*.bcbits.com; connect-src https://bandcamp.com${env.mode === "development" ? " ws://localhost:3000 http://localhost:3000 http://127.0.0.1:8787" : ""}${sync ? ` ${sync}` : ""}; frame-src 'none'` },
+    content_security_policy: { extension_pages: `script-src 'self'; object-src 'self'; media-src https://*.bcbits.com https://bandcamp.com; img-src https://*.bcbits.com; connect-src https://bandcamp.com${env.mode === "development" ? " ws://localhost:3000 http://localhost:3000 http://127.0.0.1:8787" : ""}${sync ? ` ${sync}` : ""}; frame-src 'none'` },
     };
   },
   // Dev only (2026-10-20): WXT's dev build leaves content scripts out of the manifest and registers them from the

@@ -183,8 +183,6 @@ export function FilterRail({
   onOrder, onRange, onFilter, onFan, onFansAll, onFanOnly, onOther, onReset, onApply,
 }) {
   setAccent(accentProp ?? null);
-  /* 020: Like this's status button leaves with its sentence; the press hands focus here, to the footer action. */
-  const applyRef = React.useRef(null);
   /* The job row sits above the filters, so its coming and going moved them a row under a press (live pass 2026-11-19). While
      the pointer is in the rail it neither comes nor goes: a row already up stays, on its last count once the queue empties;
      one that starts waits. It catches up when the pointer leaves. */
@@ -210,7 +208,7 @@ export function FilterRail({
       {job ? <BackgroundRow background={job} /> : null}
       <div style={{ overflowY: 'auto', flex: '1 1 auto', minHeight: 0 }}>
         {recs ? <RecsControls {...recs} /> : null}
-        {like ? <LikeControls {...like} onActed={() => applyRef.current?.focus()} /> : null}
+        {like ? <LikeControls {...like} /> : null}
         {/* Range first (the person, 2026-10-14): how far back the feed reaches is the one choice to understand and set before
             the rest, and with Order it is what Rebuild acts on. The first heading carries no rule; Filters under it takes one. */}
         {ranges.length ? <React.Fragment>
@@ -269,7 +267,7 @@ export function FilterRail({
       ) : null}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: 11, borderTop: RULE(), flexShrink: 0 }}>
         <button type="button" onClick={onReset} style={{ ...micro, fontFamily: BP.ui, color: BP.muted, background: 'transparent', border: 0, padding: 0, cursor: 'pointer' }}>Reset</button>
-        <button type="button" ref={applyRef} onClick={scanning ? onCancel : onApply} aria-live={scanning ? 'polite' : undefined} aria-disabled={applyDisabled && !scanning ? 'true' : undefined}
+        <button type="button" onClick={scanning ? onCancel : onApply} aria-live={scanning ? 'polite' : undefined} aria-disabled={applyDisabled && !scanning ? 'true' : undefined}
           style={{ ...micro, fontFamily: BP.ui, ...(dirty || scanning ? FILL() : { background: 'transparent', color: applyDisabled ? BP.muted : BP.ink, boxShadow: `inset 0 0 0 1px ${accent().hairline}` }), border: 0, padding: '6px 10px', cursor: applyDisabled && !scanning ? 'default' : 'pointer' }}>
           {label}
         </button>

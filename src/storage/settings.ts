@@ -1,17 +1,15 @@
-// The settings 001 and 002 keep: the switch and the background switch; 009 adds its two switches and the Exploration level.
+// The settings 001 and 002 keep: the switch and the background switch; 009 adds its switch (027: the Exploration level left with the collection pass; a stored one is dropped on the next write).
 // chrome.storage.local, never sync (BP-3). Missing fields read as their defaults.
 import { browser } from "wxt/browser";
 import * as z from "zod/mini";
 
-export const EXPLORE_LEVELS = ["light", "normal", "wide"] as const;
-export type ExploreLevel = (typeof EXPLORE_LEVELS)[number];
-/** 009: one switch, `recommend`, collects and shows (the person's call, 2026-09-10; the two earlier switches read as one). */
+/** 009: one switch, `recommend` (the person's call, 2026-09-10; the two earlier switches read as one). */
 /** `buyAtMinimum` (2026-09-14): on, every cart add posts the minimum; off, a price picker opens beside the control first. */
-export const SettingsSchema = z.object({ enabled: z.boolean(), background: z.boolean(), recommend: z.boolean(), recommendExplore: z.enum(EXPLORE_LEVELS), buyAtMinimum: z.boolean() });
+export const SettingsSchema = z.object({ enabled: z.boolean(), background: z.boolean(), recommend: z.boolean(), buyAtMinimum: z.boolean() });
 export type Settings = z.infer<typeof SettingsSchema>;
 
 const KEY = "settings";
-const DEFAULTS: Settings = { enabled: true, background: true, recommend: false, recommendExplore: "normal", buyAtMinimum: true };
+const DEFAULTS: Settings = { enabled: true, background: true, recommend: false, buyAtMinimum: true };
 
 function debug(message: string): void {
   if (import.meta.env.DEV) console.debug(`[bandpass] ${message}`);
@@ -24,7 +22,6 @@ function coerce(raw: unknown): Settings {
     enabled: typeof r.enabled === "boolean" ? r.enabled : DEFAULTS.enabled,
     background: typeof r.background === "boolean" ? r.background : DEFAULTS.background,
     recommend: typeof r.recommend === "boolean" ? r.recommend : (r.recommendCollect === true || r.recommendShow === true),
-    recommendExplore: (EXPLORE_LEVELS as readonly string[]).includes(r.recommendExplore as string) ? (r.recommendExplore as ExploreLevel) : DEFAULTS.recommendExplore,
     buyAtMinimum: typeof r.buyAtMinimum === "boolean" ? r.buyAtMinimum : DEFAULTS.buyAtMinimum,
   };
 }
@@ -51,9 +48,8 @@ function patch(p: Partial<Settings>): Promise<void> {
 export const setEnabled = (enabled: boolean) => patch({ enabled });
 export const setBackground = (background: boolean) => patch({ background });
 export const setBuyAtMinimum = (buyAtMinimum: boolean) => patch({ buyAtMinimum });
-/** 009: the switch and the Exploration level, either or both. */
-export const setRecommend = (p: { on?: boolean; explore?: ExploreLevel }) =>
-  patch({ ...(p.on !== undefined ? { recommend: p.on } : {}), ...(p.explore !== undefined ? { recommendExplore: p.explore } : {}) });
+/** 009: the Recommendations switch. */
+export const setRecommend = (p: { on: boolean }) => patch({ recommend: p.on });
 
 /** Fires with the new settings on every change to the key; returns the unsubscribe. */
 export function onSettingsChanged(cb: (settings: Settings) => void): () => void {

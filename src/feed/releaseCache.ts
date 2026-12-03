@@ -46,23 +46,6 @@ export async function getRelease(key: string, now = Date.now()): Promise<(Releas
   }
 }
 
-/** 010: the label id and the tags the cache holds for these keys, in one read, touching nothing. */
-export async function releaseFacets(keys: string[]): Promise<Map<string, { labelId?: number; tags?: string[] }>> {
-  const out = new Map<string, { labelId?: number; tags?: string[] }>();
-  if (!keys.length) return out;
-  try {
-    const raw = await browser.storage.local.get(keys.map((k) => PREFIX + k));
-    for (const k of keys) {
-      const p = Entry.safeParse(raw[PREFIX + k]); if (!p.success) continue;
-      const r = p.data.release; const f: { labelId?: number; tags?: string[] } = {};
-      if (r.labelId) f.labelId = r.labelId;
-      if (r.tags?.length) f.tags = r.tags.map((t) => t.slug);
-      if (f.labelId || f.tags) out.set(k, f);
-    }
-  } catch { /* empty */ }
-  return out;
-}
-
 export async function releaseKeys(): Promise<string[]> {
   const all = await browser.storage.local.get(null);
   return Object.keys(all).filter((k) => k.startsWith(PREFIX)).map((k) => k.slice(PREFIX.length));

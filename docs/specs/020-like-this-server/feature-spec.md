@@ -2,6 +2,10 @@
 
 Status: reviewed 2026-11-19 (project lead, UX, host page, security), the person's four answers folded in; the gate is at the end. Product-level; the how is in `impl-spec.md`. Builds on 019 (the Like this tab, its field, its cards, the one-seed walk) and 006 (the server, the token, the nightly, the archive). Two slices: **A, the server and the extension**, which ships alone; **B, the phone**, which waits for 021 (the phone's recommendation list and Not for me, planned beside this spec) and cannot be built before it.
 
+> **Superseded in part by 027 slice 0 (built 2026-12-03):** AC-12's fallback, AC-14's "Use this browser instead", AC-18's browser lines and AC-19 no longer hold: there is no walk in the browser, every failure's one button is Try again, and not connected there is no Like this tab and no More like this (`docs/specs/027-like-this-pages/`).
+
+> **Superseded in part by 027 slice A (built 2026-12-03):** AC-7a's one ask in flight is three a fan (four walks in all); AC-21 and AC-26's kept list is gone (nothing of a result is written to the device); the answer names its seed (`seed: { type, title, artist }`).
+
 It needs 006's slice B (tokens) and slice C (a night that finishes) running. It **supersedes one line of 006's out of scope**: "Ranking on request, Like this from the server, any model in the request path (the person chose the nightly list)." The person, 2026-11-19: "let's start specing like this to be server side as well."
 
 ## Why
