@@ -1300,6 +1300,17 @@ describe("010: the tab", () => {
         expect(slice0(handle!).receipt?.message).toBe("Like the album Untrue by Burial");
       });
 
+      it("live pass 2026-12-03: a re-cut of the same list (an order press, and an engine press that brings the same cards back) queues no detail or buyer-list fetch a second time", async () => {
+        await opened();
+        await waitFor(() => expect(releasesAsked.length).toBeGreaterThan(0));
+        const releases0 = releasesAsked.length, collectors0 = collectorsAsked.length;
+        slice0(handle!).onOrder!("taste"); land([53, 52, 51], { order: "taste", scored: 3, of: 3 });
+        await waitFor(() => expect(slice0(handle!).order).toBe("taste"));
+        slice0(handle!).like!.onEngine!("near"); land([52, 51, 53], { engine: "near", releases: [52, 51, 53].map((n) => ({ ...rel(n), neighbours: 0, shared: 0, reason: { form: "near" } })), order: "taste", scored: 3, of: 3 });
+        await waitFor(() => expect(slice0(handle!).like!.engine).toBe("near"));
+        await new Promise((r) => setTimeout(r, 50));
+        expect(releasesAsked.length).toBe(releases0); expect(collectorsAsked.length).toBe(collectors0);
+      });
       it("Your taste pressed again reverses; Blended and List order pressed again ask nothing; each says what it did", async () => {
         await opened();
         slice0(handle!).onOrder!("taste"); land([53, 52, 51], { order: "taste", scored: 3, of: 3 });
