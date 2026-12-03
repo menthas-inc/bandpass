@@ -73,6 +73,9 @@ export class TasteRelay {
       for (let i = 0; i < rest.length; i += MAX_TASTE_KEYS) {
         const run = rest.slice(i, i + MAX_TASTE_KEYS);
         const r = await this.d.taste(run);
+        // The fan changed while the run was out (a disconnect, another account): nothing of it is filed under the first fan, and a 401 that was the old
+        // token's is not handed to the sync. The request ends as the server not answering; the next ask is the new fan's, from an empty map.
+        if ((await this.d.fan()) !== fanId) { if (this.held?.fanId === fanId) this.held = null; say({ why: "away" }); return; }
         // A token that stopped working is the sync's to mark, as Like this hands it one (src/sync/lists.ts likeSource).
         if (!r.ok) { if (r.why === "not-connected") await this.d.refused().catch(() => undefined); say({ why: r.why }); return; }
         const fresh = this.held !== null && this.held.builtAt !== r.builtAt;

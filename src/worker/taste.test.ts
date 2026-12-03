@@ -86,6 +86,21 @@ describe("TasteRelay", () => {
     const q = open(); await ask(q, keys(3_000, 5_000), 10);
     expect(q.sent.map((m) => m.why ?? m.done)).toEqual([false, "away"]);
   });
+  it("a fan who changes while a run is out (a disconnect, another account) gets nothing of it: the run is not filed under the first fan, the request ends as the server not answering, and the next ask of the new fan is asked afresh", async () => {
+    const p = open();
+    reply = (ks) => { fan = 8; return { ok: true, builtAt: B, scores: ks.map((k) => [k, 7] as [string, number]) }; };
+    await ask(p, ["a2", "a4"], 1);
+    expect(p.sent).toEqual([{ type: "taste", id: 1, why: "away" }]);
+    expect(refused).toBe(0);
+    reply = null; asked = [];
+    await ask(p, ["a2", "a4"], 2);
+    expect(asked).toEqual([["a2", "a4"]]);                                           // nothing of the first fan's run was held
+    expect(p.sent.at(-1)).toEqual({ type: "taste", id: 2, scores: [["a2", 2], ["a4", 4]], builtAt: B, done: true });
+    // A disconnect mid-run: the same.
+    reply = (ks) => { fan = null; return { ok: true, builtAt: B, scores: ks.map((k) => [k, 7] as [string, number]) }; };
+    await ask(p, ["a6"], 3);
+    expect(p.sent.at(-1)).toEqual({ type: "taste", id: 3, why: "away" });
+  });
   it("a message of another shape is dropped: no keys, 20,001 keys, a key that is not one, an id that is not a whole number", async () => {
     const p = open();
     for (const m of [{ type: "taste", id: 1 }, { type: "taste", id: 1, keys: [] }, { type: "taste", id: 1, keys: keys(20_001) }, { type: "taste", id: 1, keys: ["a1", "Untrue"] }, { type: "taste", id: "1", keys: ["a2"] }, { type: "taste", id: 1.5, keys: ["a2"] }, { type: "other" }, null, "taste"]) { p.receive(m); await relay.idle(); }

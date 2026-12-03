@@ -136,7 +136,8 @@ C2 to C4 built 2026-12-03 on `claude/recs-web-883f7a`. As built, where the tasks
   `#wishlist-items-container`, one div deeper in `research/wishlist/capture`, and `div.inner > #wishlist-items` in
   the derived not-mine fixture), so the block is found by its shape: the grid's own child that holds the list. That
   whole block is what the takeover hides, so the row and our grid go beside the wishlist's grid: `inner` is its
-  parent (`#grids` on the page) and `before` the grid itself; a grid inside `#grid-tabs-sticky` is no wrapper.
+  parent (`#grids` on the page) and `before` the grid itself; a grid inside `#grid-tabs-sticky` is no wrapper. The
+  impl-spec's Selectors row is corrected to say so (2026-12-03, Stop 4).
 - **C4:** the wishlist's row is the collection's wiring with `surface: "wishlist"`, started by `startWishlist`, which
   waits for the wrapper (another fan's `#wishlist-grid` is empty until its tab is opened). Nothing is read on
   arrival: the press of Your taste reads, on its own under 500 (it counts in 013's hour of unpressed reads) and
