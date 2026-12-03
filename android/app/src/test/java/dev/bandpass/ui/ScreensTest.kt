@@ -252,6 +252,14 @@ class ScreensTest {
         assertEquals("Not updated yet", FeedModel.age(0, 1_000))
     }
 
+    @Test fun aRefreshThatLandsLaterSupersedesWhatTheScreenLastSaid() {
+        // Live pass 2026-12-03: "Updated just now" beside "Couldn't refresh": the background job landed after the screen's own refresh failed.
+        listOf(Status.Failed, Status.Changed, Status.Lapsed, Status.Paused(5_000)).forEach { assertEquals(Status.Ready, FeedModel.landed(it)) }
+        // The screen's own run is still going: its own answer decides.
+        assertEquals(Status.Loading, FeedModel.landed(Status.Loading))
+        assertEquals(Status.Ready, FeedModel.landed(Status.Ready))
+    }
+
     @Test fun homeShowsCountsAndTheGearOpensSettings() {
         var admin = false
         compose.setContent { HomeScreen(HomeState("Updated 12 min ago", 14, emptyList(), owned = 1646, wished = 214), {}, {}, { admin = true }) }
