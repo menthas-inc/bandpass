@@ -176,6 +176,8 @@ export const FeedToWorker = z.discriminatedUnion("type", [
   z.object({ type: z.literal("hostPlaying") }),
   /** 023: read the server's list for this fan. */
   z.object({ type: z.literal("generate"), fanId: Id, settings: GenerateSettingsSchema }),
+  /** 023 tweak (2026-12-03): the For you tab is drawn over a kept list: does the server have a newer one? One read of the list; the kept one is not replaced. */
+  z.object({ type: z.literal("recsCheck"), fanId: Id }),
   /** 020: Find similar, asked of the Bandpass server. `seeds` are the keys to ask by (the release, or a band's twenty newest); `buyers` follow a thin answer
       (fan ids from the public buyer list, empty when it could not be read). 027: the browser's own walk is gone, and `source` with it. */
   z.object({ type: z.literal("like"), fanId: Id, /** 027: the list's id; the worker's states and its list name it back. */ id: LikeId, like: LikeSeedSchema, seeds: z.array(StoryKey).check(z.minLength(1), z.maxLength(20)), buyers: z.optional(z.array(Id).check(z.maxLength(200))),
@@ -196,6 +198,8 @@ export const WorkerToFeed = z.discriminatedUnion("type", [
   z.object({ type: z.literal("needItem"), key: StoryKey, itemType: ItemType, id: Id, bandId: Id, startTrackId: Id, inAlbum: z.optional(z.boolean()) }),
   z.object({ type: z.literal("generateState"), state: GenerateState, progress: z.optional(z.object({ done: Id, of: Id })), /** 2026-09-15: why a build failed, a path and a code. */ reason: z.optional(z.string().check(z.maxLength(200))) }),
   z.object({ type: z.literal("forgotten"), bytes: z.number() }),
+  /** 023 tweak (2026-12-03): the answer to `recsCheck`, to the tab that asked; nothing is posted when the worker could not tell. */
+  z.object({ type: z.literal("recsNewer"), newer: z.boolean() }),
   /** 019: Find similar's own state, so the Recs tab never announces it. 027: posted to the tab that asked alone, naming the list's id. */
   z.object({ type: z.literal("likeState"), state: GenerateState, reason: z.optional(z.string().check(z.maxLength(200))), id: LikeId }),
   /** 027 AC-6: a list, to the page that asked for it and kept nowhere: at most 200 releases, the seed's words as the server's answer named them (none for an

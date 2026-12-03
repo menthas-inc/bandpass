@@ -229,6 +229,73 @@ describe("startRecommend", () => {
     await new Promise((r) => setTimeout(r, 50));
     expect(generated.length).toBe(1);
   });
+  describe("023 tweak (2026-12-03): the tab says when a newer list is ready", () => {
+    let checks: number[]; let newerCbs: Array<(m: { type: "recsNewer"; newer: boolean }) => void>;
+    const kept = (over: object = {}) => ({ "recommend:result:9": { ...result(), generatedAt: NOW - 5 * 86_400_000 }, "recommend:ui:9": { tab: "recs", unheard: false, purchasable: false, albumsOnly: false }, ...over });
+    beforeEach(() => { checks = []; newerCbs = []; deps.client = { ...deps.client, check: (fanId) => { checks.push(fanId); }, onNewer: (cb) => { newerCbs.push(cb); return () => undefined; } }; });
+    const say = (newer: boolean) => { for (const cb of newerCbs) cb({ type: "recsNewer", newer }); };
+
+    it("a page that opens on the tab draws the kept list, asks the worker once, quietly, and with a newer one says so beside Refresh list, which it fills; Refresh list reads it and the line goes", async () => {
+      await fakeBrowser.storage.local.set(kept());
+      handle = startRecommend(deps);
+      await waitFor(() => expect(host()).not.toBeNull());
+      await waitFor(() => expect(checks).toEqual([9]));
+      await new Promise((r) => setTimeout(r, 50));
+      expect(checks).toEqual([9]); expect(generated.length).toBe(0);              // one ask a draw, and the list is not read again
+      expect(slice0(handle).recs!.newer).toBeUndefined(); expect(slice0(handle).dirty).toBe(false);
+      expect(announced).toEqual([]);                                               // quiet: nothing is said while it looks
+      say(false);
+      expect(slice0(handle).recs!.newer).toBeUndefined(); expect(announced).toEqual([]);
+      say(true);
+      expect(slice0(handle).recs).toMatchObject({ newer: "A newer list is ready.", state: "idle" });
+      expect(slice0(handle).dirty).toBe(true); expect(slice0(handle).applyLabel).toBe("Refresh list");
+      expect(announced).toEqual(["A newer list is ready."]);
+      expect(text()).toContain("Title 1");                                         // the kept list is still what is drawn
+      say(true);
+      expect(announced).toEqual(["A newer list is ready."]);                       // said once
+      slice0(handle).onApply();
+      expect(generated.length).toBe(1);
+      for (const cb of states) cb({ type: "generateState", state: "running" });
+      expect(slice0(handle).recs!.newer).toBeUndefined(); expect(slice0(handle).dirty).toBe(false);
+      for (const cb of states) cb({ type: "generateState", state: "done" });
+      expect(slice0(handle).recs!.newer).toBeUndefined();
+      expect(checks).toEqual([9]);
+    });
+    it("each time the tab is drawn anew it looks once more; a switch to a list over half an hour old reads it instead, as before; the Feed tab, a tab with nothing kept and a browser that is not connected ask nothing", async () => {
+      await fakeBrowser.storage.local.set(kept({ "recommend:result:9": { ...result(), generatedAt: NOW - 60_000 } }));
+      handle = startRecommend(deps);
+      await waitFor(() => expect(checks.length).toBe(1));
+      say(true);
+      slice0(handle).tabs!.onSwitch("feed");
+      expect(slice0(handle).dirty).toBe(false);                                    // the Feed tab's own footer is not filled by For you's news
+      slice0(handle).tabs!.onSwitch("recs");
+      expect(checks.length).toBe(2); expect(generated.length).toBe(0);
+      expect(slice0(handle).recs!.newer).toBe("A newer list is ready.");           // still true until the list is read
+      handle.stop(); checks.length = 0;
+      // Opened on the Feed tab with an old list: nothing until the tab is pressed, and then the read itself (2026-09-10), not a check.
+      await fakeBrowser.storage.local.set(kept({ "recommend:ui:9": { tab: "feed", unheard: false, purchasable: false, albumsOnly: false } }));
+      handle = startRecommend(deps);
+      await waitFor(() => expect(handle!.rail().tabs).not.toBeNull());
+      await new Promise((r) => setTimeout(r, 30));
+      expect(checks).toEqual([]);
+      handle.rail().tabs!.onSwitch("recs");
+      await waitFor(() => expect(generated.length).toBe(1));
+      expect(checks).toEqual([]);
+      handle.stop(); generated.length = 0;
+      // Nothing kept: the tab reads the list (AC-7); no check beside it.
+      await fakeBrowser.storage.local.set(kept()); await fakeBrowser.storage.local.remove("recommend:result:9");
+      handle = startRecommend(deps);
+      await waitFor(() => expect(generated.length).toBe(1));
+      expect(checks).toEqual([]);
+      handle.stop(); generated.length = 0;
+      // Not connected: no tab, no ask.
+      await fakeBrowser.storage.local.set(kept());
+      deps.connected = async () => false;
+      handle = startRecommend(deps);
+      await new Promise((r) => setTimeout(r, 80));
+      expect(checks).toEqual([]); expect(generated.length).toBe(0);
+    });
+  });
   it("while the tab is active a window scroll never reaches Bandcamp's handler; back in the Feed tab it does again", async () => {
     const heard = vi.fn();
     window.addEventListener("scroll", heard);

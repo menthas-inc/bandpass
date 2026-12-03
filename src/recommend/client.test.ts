@@ -31,6 +31,17 @@ describe("GraphClient", () => {
     port.receive({ type: "forgotten", bytes: 1234 });
     expect(await f).toBe(1234);
   });
+  it("023 tweak, 027 B: the quiet check and its answer; a like carries its order; an answer of another shape is dropped", () => {
+    const port = new FakePort();
+    const c = new GraphClient(() => port as never);
+    const said: boolean[] = []; c.onNewer((m) => said.push(m.newer));
+    c.check(9);
+    expect(port.sent.at(-1)).toEqual({ type: "recsCheck", fanId: 9 });
+    port.receive({ type: "recsNewer", newer: true }); port.receive({ type: "recsNewer", newer: "yes" } as never); port.receive({ type: "recsNewer", newer: false });
+    expect(said).toEqual([true, false]);
+    c.like(9, { kind: "release", key: "a1", bandId: 2, title: "T", artist: "A" }, { id: "00000000000000aa", seeds: ["a1"], order: "taste", reversed: true });
+    expect(port.sent.at(-1)).toEqual({ type: "like", fanId: 9, like: { kind: "release", key: "a1", bandId: 2, title: "T", artist: "A" }, id: "00000000000000aa", seeds: ["a1"], order: "taste", reversed: true });
+  });
   it("020: like sends the seed with the keys to ask by, and Like's own state reaches its own subscribers only", () => {
     const port = new FakePort();
     const c = new GraphClient(() => port as never);

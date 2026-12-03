@@ -115,6 +115,69 @@ describe("RecommendHub", () => {
     expect(Object.keys(rec).sort()).toEqual(["generatedAt", "releases", "settings", "v"]);   // no New to me list, no model score, no person cards, nothing of the browser's graph
     expect((await fakeBrowser.storage.local.get("metrics:builds:9"))["metrics:builds:9"]).toEqual([expect.objectContaining({ at: NOW, what: "local", list: ["a11"], slots: [] })]);
   });
+  describe("023 tweak (2026-12-03): the quiet check for a newer list", () => {
+    const night = (ids: number[]) => ({ built_at: NOW - 1_000, items: ids.map((id) => ({ album_id: id, band_id: 5, score: 1 / id, reasons: [] })) });
+    let served: unknown; let fetched: number; let clock = NOW;
+    /** A check a minute at most (below): each of these tests' checks is a minute after the last unless it says otherwise. */
+    const later = () => { clock += 60_001; };
+    const withList = () => new RecommendHub({ store: async () => store, broadcastFeeds: (m) => { feeds.push(m); }, now: () => clock, fetchLocal: async (fanId) => { expect(fanId).toBe(9); fetched++; if (served instanceof Promise) return served; if (served instanceof Error) throw served; return served; } });
+    const record = async () => JSON.stringify((await fakeBrowser.storage.local.get("recommend:result:9"))["recommend:result:9"]);
+    beforeEach(async () => { clock = NOW; served = night([11, 12]); fetched = 0; hub = withList(); hub.onFeed(port(), { type: "generate", fanId: 9, settings: { what: "local" } }); await hub.idle(); feeds.length = 0; fetched = 0; });
+
+    it("one read of the server's list, compared with the list that is kept: the same list says not newer, another says newer, to the tab that asked alone; the kept list, the Build log and every other tab are untouched", async () => {
+      const kept = await record(); const builds = JSON.stringify((await fakeBrowser.storage.local.get("metrics:builds:9"))["metrics:builds:9"]);
+      const p = port();
+      expect(hub.onFeed(p, { type: "recsCheck", fanId: 9 })).toBe(true); await hub.idle();
+      expect(fetched).toBe(1);
+      expect(p.sent).toEqual([{ type: "recsNewer", newer: false }]);
+      served = night([12, 11, 13]);                                               // the next night's list
+      later(); hub.onFeed(p, { type: "recsCheck", fanId: 9 }); await hub.idle();
+      expect(fetched).toBe(2);
+      expect(p.sent.at(-1)).toEqual({ type: "recsNewer", newer: true });
+      expect(WorkerToFeedSchema.safeParse(p.sent.at(-1)).success).toBe(true);
+      expect(await record()).toBe(kept);                                           // the kept list stays until asked
+      expect(JSON.stringify((await fakeBrowser.storage.local.get("metrics:builds:9"))["metrics:builds:9"])).toBe(builds);
+      expect(feeds).toEqual([]);                                                   // no "Reading the list" anywhere: it is quiet
+      // The same albums in another order are another list.
+      served = night([12, 11]);
+      later(); hub.onFeed(p, { type: "recsCheck", fanId: 9 }); await hub.idle();
+      expect(p.sent.at(-1)).toEqual({ type: "recsNewer", newer: true });
+    });
+    it("it says nothing when it cannot tell: the server away, not connected, a list of another shape; with nothing kept, or no server in the build, nobody is asked", async () => {
+      const p = port();
+      const { LocalNote } = await import("../sync/lists");
+      for (const bad of [new LocalNote("The server did not answer"), new LocalNote("This browser is not connected. Check Sync on the options page."), new TypeError("x"), { items: "no" }, null]) {
+        served = bad; later(); hub.onFeed(p, { type: "recsCheck", fanId: 9 }); await hub.idle();
+      }
+      expect(fetched).toBe(5); expect(p.sent).toEqual([]); expect(feeds).toEqual([]);
+      await fakeBrowser.storage.local.remove("recommend:result:9");
+      served = night([11]); later(); hub.onFeed(p, { type: "recsCheck", fanId: 9 }); await hub.idle();
+      expect(fetched).toBe(5); expect(p.sent).toEqual([]);                        // nothing kept: the tab reads the list itself (AC-7)
+      const bare = new RecommendHub({ store: async () => store, broadcastFeeds: (m) => { feeds.push(m); }, now: () => NOW });
+      await fakeBrowser.storage.local.set({ "recommend:result:9": JSON.parse(await (async () => { hub = withList(); hub.onFeed(port(), { type: "generate", fanId: 9, settings: { what: "local" } }); await hub.idle(); return record(); })()) });
+      feeds.length = 0;
+      bare.onFeed(p, { type: "recsCheck", fanId: 9 }); await bare.idle();
+      expect(p.sent).toEqual([]); expect(feeds).toEqual([]);
+    });
+    it("from the security review: a read that never answers holds up no Like this ask, and a tab drawn again and again asks the server once a minute at most (the read's own meter is Refresh list's too)", async () => {
+      const p = port();
+      served = new Promise(() => undefined);                                       // the server took the socket and never answered
+      const stuck = new RecommendHub({ store: async () => store, broadcastFeeds: (m) => { feeds.push(m); }, now: () => clock,
+        fetchLocal: async () => { fetched++; return served; }, likeServer: async () => ({ ok: true, data: { built_at: 1, version: "like@020.1", known: 9, looked: 9, thin: false, items: [{ type: "a", id: 1, title: "T", band: 5, fans: 2, score: 1, k: 2 }] } }) });
+      stuck.onFeed(p, { type: "recsCheck", fanId: 9 });
+      stuck.onFeed(p, { type: "like", fanId: 9, id: "00000000000000aa", like: { kind: "release", key: "a10", bandId: 4, title: "S", artist: "B" }, seeds: ["a10"] });
+      await vi.waitFor(() => expect(p.sent.some((m) => m.type === "likeList")).toBe(true), { timeout: 2_000 });
+      expect(fetched).toBe(1);
+      // The floor: a second and a third draw inside the minute ask nothing; after it, one more.
+      served = night([11, 12]); fetched = 0; clock += 120_000;
+      for (let i = 0; i < 3; i++) { hub.onFeed(p, { type: "recsCheck", fanId: 9 }); await hub.idle(); clock += 10_000; }
+      expect(fetched).toBe(1);
+      clock += 60_000; hub.onFeed(p, { type: "recsCheck", fanId: 9 }); await hub.idle();
+      expect(fetched).toBe(2);
+      hub.onFeed(p, { type: "recsCheck", fanId: 8 }); await hub.idle();           // another fan's floor is its own (and it has nothing kept: nobody asked)
+      expect(fetched).toBe(2);
+    });
+  });
   it("015 the list is the server's own, never a model's: each album drawn by its band with the list's reason; a list of another shape or a source that throws fails and keeps the list", async () => {
     let answer: unknown = { served: "model", items: [{ album_id: 11, band_id: 5, score: 1.2, rank: 1, reasons: ["you own 2 from this band"] }, { album_id: 12, band_id: 6, score: 0.5, rank: 2, reasons: [] }] };
     hub = new RecommendHub({ store: async () => store, broadcastFeeds: (m) => { feeds.push(m); }, now: () => NOW,

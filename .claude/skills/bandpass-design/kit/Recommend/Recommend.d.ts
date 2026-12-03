@@ -77,6 +77,8 @@ export interface RecommendFeedProps {
 /** 023: the For you tab's own lines. The list is the server's nightly one, so there is no source or knob here. */
 export interface RecsControlsProps {
   built?: BuiltInfo | null;
+  /** 023 tweak (2026-12-03): one line under the built line, in ink, when the server has a newer list than the one drawn ("A newer list is ready."); the caller fills Refresh list (`dirty`) with it. Text, never markup. */
+  newer?: string;
   /** 'generating': the list is being read from the server ("Reading the list…"). 'failed': `failedReason`, in ink. */
   state?: 'idle' | 'generating' | 'done' | 'failed';
   /** Why the read gave no list, one of our own sentences ("No list yet. The server builds one each night."); "Could not read the list. Try again" when absent. Text, never markup. */

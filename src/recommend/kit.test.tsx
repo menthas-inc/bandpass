@@ -384,6 +384,18 @@ describe("RecsControls and the rail's tabs", () => {
     expect(container.querySelector('[role="tablist"]')).toBeNull();
     expect(rgba(root.style.borderTopColor)).toBe(rgba(BP.ochre));
   });
+  it("023 tweak (2026-12-03): RecsControls says a newer list is ready, in ink, under the built line; without the word it draws no such line", () => {
+    const { container, rerender } = render(<RecsControls state="idle" built={{ line: "Last built 27 Nov" }} newer="A newer list is ready." />);
+    const group = container.querySelector("[data-bandpass-row='recs-controls']")!;
+    const lines = Array.from(group.children).map((c) => c.textContent);
+    expect(lines).toEqual(["Last built 27 Nov", "A newer list is ready."]);
+    expect(rgba((group.children[1] as HTMLElement).style.color)).toBe(rgba(BP.ink));
+    rerender(<RecsControls state="idle" built={{ line: "Last built 27 Nov" }} />);
+    expect(container.textContent).toBe("Last built 27 Nov");
+    // The word alone is something to say: the block is drawn for it.
+    rerender(<RecsControls state="idle" newer="A newer list is ready." />);
+    expect(container.textContent).toBe("A newer list is ready.");
+  });
   it("023: RecsControls is the list's own lines: the built line and Hidden with Clear, no radiogroup, no graph line; a read says so, a failure gives its reason in ink, and with nothing to say it draws nothing", () => {
     const onClearHidden = vi.fn();
     const { container, rerender } = render(<RecsControls state="idle" built={{ line: "Built on the server, 27 Nov" }} hiddenCount={2} onClearHidden={onClearHidden} />);

@@ -317,12 +317,14 @@ export function RecommendFeed({ cards = [], more = false, loading = false, empty
    read or why it could not be (a failure in ink, as Like this draws one), and Hidden with Clear. Nothing else: the list
    is the server's, so there is no source or knob to set. Refresh list is the rail's footer action (the caller's
    `applyLabel`). With nothing to say the block is not drawn, so no empty ruled strip sits above the filters. */
-export function RecsControls({ state = 'idle', hiddenCount = 0, built, failedReason, onClearHidden }) {
+export function RecsControls({ state = 'idle', hiddenCount = 0, built, newer, failedReason, onClearHidden }) {
   const status = state === 'generating' ? 'Reading the list…' : state === 'failed' ? (failedReason || 'Could not read the list. Try again') : null;
-  if (!built && !status && !hiddenCount) return null;
+  if (!built && !newer && !status && !hiddenCount) return null;
   return (
     <div role="group" aria-label="For you" data-bandpass-row="recs-controls" style={{ padding: '4px 11px 8px', borderBottom: RULE(), fontFamily: BP.ui }}>
       {built ? <div style={{ ...text(400, 12, BP.ink, 1.4), padding: '6px 0 2px' }}>{built.line}</div> : null}
+      {/* 023 tweak (2026-12-03): the server has a newer list than the one drawn; Refresh list, filled in the footer, reads it. */}
+      {newer ? <div style={{ ...text(400, 12, BP.ink, 1.4), padding: built ? '0 0 2px' : '6px 0 2px' }}>{newer}</div> : null}
       {status ? <div style={text(400, 12, state === 'failed' ? BP.ink : BP.muted)}>{status}</div> : null}
       {hiddenCount ? (
         <div style={{ ...text(400, 12, BP.muted), display: 'flex', alignItems: 'center', gap: 6 }}>

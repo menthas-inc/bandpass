@@ -68,6 +68,8 @@ const SERVER_WAIT_MS = 20_000;
 /** The heading of a list, in the answer's own words for what was answered (027 AC-12: a track the server folded reads as its album). */
 const seedLine = (s: { kind: LikeSeed["kind"]; title: string; artist: string; type?: "a" | "t" }): string => (s.kind === "release" ? `Like ${s.type === "a" ? "the album " : s.type === "t" ? "the track " : ""}${s.title}${s.artist ? ` by ${s.artist}` : ""}` : `Like ${s.title}`);
 const likeReason = (s: { kind: LikeSeed["kind"]; title: string }, n: number): string => `Bought by ${n > 0 ? `${n.toLocaleString()} ${n === 1 ? "fan" : "fans"}` : "fans"} who bought ${s.kind === "release" ? "" : "from "}${s.title}`;
+/** 023 tweak (2026-12-03): the kept list stays until asked; the tab says when the server has a newer one. */
+const NEWER = "A newer list is ready.";
 /** The receipt above "Fan Activity" while the For you tab is active, in the Feed tab's own mount and frame, with the moss edge: the list is not made in this browser, and the receipt says where it was (live check 2026-11-19). */
 const RECEIPT_SERVER = "Built on the Bandpass server from purchases fans have made public on Bandcamp, yours among them. Your Bandcamp sign-in never leaves this browser.";
 
@@ -109,6 +111,7 @@ export interface RecommendDeps {
   /** 027 AC-4: the connection changed while the page is open; the tab row follows it quietly. */
   onConnectedChange?(cb: (c: boolean | "refused") => void): () => void;
   client: { /** 023: read the server's list. */ generate(fanId: number, s: GenerateSettings): void; onState(cb: (s: GenerateState) => void): () => void;
+    /** 023 tweak (2026-12-03): ask the worker, quietly, whether the server has a newer list than the kept one; it answers `onNewer`, or not at all. */ check?(fanId: number): void; onNewer?(cb: (m: { newer: boolean }) => void): () => void;
     /** 020, 027: the list's id, the keys to ask the server by, and a thin seed's buyers; the states and the list come back to this tab alone. */ like?(fanId: number, like: LikeSeed, o: { id: string; seeds: string[]; buyers?: number[]; /** 027 AC-14: the order to cut the answer in; absent, the engine's own. */ order?: LikeOrder; reversed?: boolean }): void; onLikeState?(cb: (s: LikeState) => void): () => void; onLikeList?(cb: (m: LikeListMessage) => void): () => void };
   /** 019: Like this's lookup (`src/host/search.ts`) and seed read (`likeRead.ts`); without them the tab is not drawn. */
   like?: { lookup(link: SeedLink): Promise<Result<SeedHit | null>>; read(seed: LikeSeed, o: { signal: AbortSignal; /** Stop at the keys to ask by, or at the buyers of a thin seed. */ upTo: LikeReadUpTo }): Promise<LikeReadResult>;
@@ -234,6 +237,8 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   let ownBands = new Set<number>();
   const releases = new Map<string, Release & { stale?: boolean }>();
   let genState: GenerateState["state"] | "idle" = "idle";
+  /** 023 tweak: the worker said the server has a newer list than the one drawn; cleared when the list is read. */
+  let newer = false;
   /** 023 AC-1: this browser is connected to the server as this fan, read once at load (every navigation is a page load). */
   let connected = false;
   /** 027 AC-4: Like this exists while the connection is not plainly absent (a token that stopped working still gets its sentence at a press); followed while the
@@ -497,6 +502,8 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   const build = () => { if (genState === "running") return; page = 1; d.client.generate(d.fanId, FOR_YOU); };
   /** No list yet, or one read over half an hour ago: the tab asks the server on its own when opened (2026-09-10 evening). */
   const stale = () => !record || now() - record.generatedAt > 30 * 60_000;
+  /** 023 tweak: the tab is drawn over a kept list: one quiet ask of the worker a draw. Nothing while not connected (the tab is not there), while a read runs, or with nothing kept. */
+  const look = () => { if (recsActive() && record && genState !== "running") d.client.check?.(d.fanId); };
   // Leaving the Like tab ends its read: nothing on screen owns it there (host-page review); what was read still builds.
   const setUi = (patch: Partial<RecsUi>) => { if (patch.tab && patch.tab !== "like") readCtl?.abort(); ui = { ...ui, ...patch }; void writeUi(d.fanId, ui).catch(() => undefined); page = 1; render(); askReleases(); void loadReleases(); };
   // ---- 019: Like this ----
@@ -676,7 +683,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     const tabs: RailSlice["tabs"] = on() && loaded && (recsOn() || likeOn()) ? { active: (ui.tab === "recs" && !recsOn()) || (ui.tab === "like" && !likeOn()) ? "feed" : ui.tab, recs: recsOn(), ...(likeOn() ? { like: true } : {}), onSwitch: (tab) => { if (tab === ui.tab || (tab === "recs" && !recsOn())) return;
       // The fragment names the Like tab's list: it leaves with the tab and comes back with it, so a reload opens the tab chosen (live pass 2026-11-19).
       setHash(tab === "like" && (likeRecord ?? asking) ? likeHash((likeRecord ?? asking)!.link.id) : "");
-      setUi({ tab }); announce(tab === "recs" ? "For you" : tab === "like" ? "Like this" : "Bandcamp's feed"); if (tab === "recs" && stale()) build(); } } : null;
+      setUi({ tab }); announce(tab === "recs" ? "For you" : tab === "like" ? "Like this" : "Bandcamp's feed"); if (tab === "recs" && stale()) build(); else if (tab === "recs") look(); } } : null;
     if (likeActive()) {
       const all = visibleReleases();
       return {
@@ -700,7 +707,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
       tabs,
       recsActive: active, like: null,
       // 023 AC-3: the list's own lines. No source, no knob, nothing of the browser's graph: none of it shapes the server's list.
-      recs: active ? { built: built(), state: genState === "running" ? "generating" : genState === "failed" ? "failed" : "idle", ...(failedReason ? { failedReason } : {}), hiddenCount: negatives.items.length, onClearHidden: () => { void clearNegatives(d.fanId).then(async () => { negatives = await readNegatives(d.fanId); render(); }); } } : null,
+      recs: active ? { built: built(), ...(newer ? { newer: NEWER } : {}), state: genState === "running" ? "generating" : genState === "failed" ? "failed" : "idle", ...(failedReason ? { failedReason } : {}), hiddenCount: negatives.items.length, onClearHidden: () => { void clearNegatives(d.fanId).then(async () => { negatives = await readNegatives(d.fanId); render(); }); } } : null,
       accent: active ? RECS : null,
       receipt: active ? { message: RECEIPT_SERVER, accent: RECS } : null,
       applyLabel: active ? "Refresh list" : "Rebuild feed",
@@ -710,7 +717,8 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
       filters: active ? [{ id: "purchasable", label: "Purchasable", count: count((r) => releases.get(r.key)?.purchasable !== false), on: ui.purchasable }, { id: "albumsOnly", label: "Albums only", count: count((r) => r.item!.type === "a"), on: ui.albumsOnly }, { id: "newToMe", label: "New to me", count: count(newToMe), on: ui.newToMe ?? false }] : [],
       onFilter: (id, on) => { if (id === "purchasable" || id === "albumsOnly" || id === "newToMe") setUi({ [id]: on }); },
       newOnly: ui.unheard, newCount: count((r) => !heardRec(r.key)), onNewOnly: (on: boolean) => setUi({ unheard: on }),
-      shown: all.length, total: listed().filter((r) => r.item).length, dirty: false,
+      // 023 tweak: a newer list ready fills Refresh list, as a changed order fills Rebuild feed.
+      shown: all.length, total: listed().filter((r) => r.item).length, dirty: active && newer,
     };
   };
 
@@ -731,7 +739,9 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     // page under them. Build pressed and a filter change reset the page themselves.
     render(); askReleases(); void loadReleases();
   };
-  cleanups.push(onResultChanged(d.fanId, () => { void reload(); }));
+  // A list read anywhere (this tab's Refresh list, another tab's) is the newest there is: the line goes.
+  cleanups.push(onResultChanged(d.fanId, () => { newer = false; void reload(); }));
+  if (d.client.onNewer) cleanups.push(d.client.onNewer((m) => { if (m.newer === newer || genState === "running") return; newer = m.newer; if (newer) announce(NEWER); render(); }));
   // A tab with a list, or asking for one, ignores the links key (two tabs are two lists, AC-9); the links view re-reads it, and a load waiting on its record finds it.
   if (d.like) cleanups.push(onLikeLinksChanged(d.fanId, () => { if (likeRecord || (asking && !waitingFor)) return; void reload(); }));
   if (d.client.onLikeState) cleanups.push(d.client.onLikeState((s) => {
@@ -779,6 +789,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   let failedReason: string | undefined;
   cleanups.push(d.client.onState((s) => {
     genState = s.state;
+    if (s.state === "running" || s.state === "done") newer = false;
     if (genTimer) { clearTimeout(genTimer); genTimer = null; }
     if (s.state === "running") { genTimer = setTimeout(() => { genTimer = null; if (genState === "running") { genState = "failed"; announce("Could not read the list; the previous one is kept"); render(); } }, 5 * 60_000); announce("Reading the list"); }
     if (s.state === "done") announce("List read");
@@ -813,7 +824,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     await reload();
     // A page that opens on the tab draws the list as kept, however old, and asks nothing (live pass 2026-11-19); a press on
     // the tab or Refresh list asks. With nothing kept (a first open, or a list a removed source built, 023 AC-7) it asks once.
-    if (recsActive() && !record) build();
+    if (recsActive() && !record) build(); else look();
   });
 
   return {

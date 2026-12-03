@@ -16,6 +16,7 @@ import { tasteOrder } from "../taste/client";
 import type { TasteScores } from "./taste";
 import { seedHeard } from "../feed/heardStore";
 import { MODEL_VERSION, noteBuild, noteImpressions } from "../recommend/metrics";
+import { readResult } from "../recommend/stores";
 import { setRecommend } from "../storage/settings";
 import { SCHEDULER } from "../scheduler/config";
 import type { FeedToWorker, GenerateSettings, LikeOrder, LikeSeed, ReleaseEntry, WorkerToFeed, WorkerToPopup } from "../messages";
@@ -43,6 +44,12 @@ const LocalRecsSchema = z.object({ items: z.array(z.object({ album_id: z.optiona
   /** 021: the server's list carries the album's own words; a card draws them when the graph has never seen the album. Text, drawn as text. */
   title: z.optional(z.string().check(z.maxLength(300))), artist: z.optional(z.nullable(z.string().check(z.maxLength(300)))), art_id: z.optional(z.nullable(z.number().check(z.int(), z.positive()))) }).check(z.refine((i) => Boolean(i.album_id || i.track_id)))).check(z.maxLength(200)) });
 const LIST_FAILED = "The list could not be read";
+/** 023 tweak: a quiet check a fan a minute at most. The server meters the list's reads a fan, and Refresh list spends the same meter (security review 2026-12-03). */
+const CHECK_EVERY_MS = 60_000;
+/** 025 AC-18: an item with an album is the album; one with a track and no album is a track sold on its own, keyed `t<id>`. */
+type LocalItem = z.infer<typeof LocalRecsSchema>["items"][number];
+const localId = (i: LocalItem) => (i.album_id ? { type: "a" as const, id: i.album_id } : { type: "t" as const, id: i.track_id! });
+const localKey = (i: LocalItem) => { const x = localId(i); return `${x.type}${x.id}`; };
 
 function debug(message: string): void { if (import.meta.env.DEV) console.debug(`[bandpass] recommend: ${message}`); }
 
@@ -50,17 +57,22 @@ export class RecommendHub {
   private chain: Promise<unknown> = Promise.resolve();
   /** 027: asks of the Bandpass server wait on a queue of their own, one at a time: on the hub's one chain a five-second ask would sit in front of a play's listen row, which is only in memory until it is written. */
   private asks: Promise<unknown> = Promise.resolve();
+  /** 023 tweak: the quiet checks wait on a queue of their own. The list's read has no timeout of its own (a list may be large), so one that never
+      answers must hold up neither a Like this ask nor a play's listen row (security review 2026-12-03). */
+  private looks: Promise<unknown> = Promise.resolve();
+  private lookedAt = new Map<number, number>();
   // The listen log's in-flight play: key, last position, and whether it crossed the seen mark.
   private playing: ({ key: string; position: number; seen: boolean; /** 012 */ origin?: string } & Sounding) | null = null;
 
   constructor(private d: HubDeps) {}
 
   /** Serialises the hub's work; tests await it. */
-  idle(): Promise<void> { return Promise.all([this.chain, this.asks]).then(() => undefined, () => undefined); }
+  idle(): Promise<void> { return Promise.all([this.chain, this.asks, this.looks]).then(() => undefined, () => undefined); }
   private run(fn: () => Promise<void>): void { this.chain = this.chain.then(fn, fn).catch((e) => debug(`failed: ${(e as Error).name}`)); }
 
   onFeed(port: PortOut, m: FeedToWorker): boolean {
     switch (m.type) {
+      case "recsCheck": { const look = () => this.check(port, m.fanId).catch(() => undefined); this.looks = this.looks.then(look, look); return true; }
       case "generate": this.run(() => this.generate(m.fanId, m.settings).catch((e) => { this.d.broadcastFeeds({ type: "generateState", state: "failed", reason: `${LIST_FAILED} · worker: ${(e as Error).name}` }); })); return true;
       case "like": { const ask = () => this.likeFromServer(port, m).catch((e) => { post(port, { type: "likeState", state: "failed", reason: `worker: ${(e as Error).name}`, id: m.id }); }); this.asks = this.asks.then(ask, ask); return true; }
       case "forget": this.run(() => this.forget()); return true;
@@ -119,8 +131,7 @@ export class RecommendHub {
       this.d.broadcastFeeds({ type: "generateState", state: "failed", reason: why }); return;
     }
     // 025 AC-18: a track sold on its own is its own item, keyed `t<id>`, with its own band, words and art.
-    const idOf = (i: (typeof parsed.data.items)[number]) => (i.album_id ? { type: "a" as const, id: i.album_id } : { type: "t" as const, id: i.track_id! });
-    const keyOf = (i: (typeof parsed.data.items)[number]) => { const x = idOf(i); return `${x.type}${x.id}`; };
+    const idOf = localId; const keyOf = localKey;
     const list = parsed.data.items.map((i) => ({ key: keyOf(i), score: i.score, neighbours: 0, shared: 0, ...(i.band_id ? { bandId: i.band_id } : {}), reason: { form: "local" as const, text: i.reasons[0] || "from your list" } }));
     // 021: the list's own words by key, for the cards this browser cannot name.
     const words = new Map(parsed.data.items.flatMap((i) => (i.title && i.band_id ? [[keyOf(i), { ...idOf(i), bandId: i.band_id, artId: i.art_id ?? 0, title: i.title.slice(0, 200), artist: (i.artist ?? "").slice(0, 200), supporters: 0 }] as const] : [])));
@@ -136,6 +147,25 @@ export class RecommendHub {
     // 014 AC-1: the Build log, keyed by the record's own time so impressions join to it. 023: the server's order, no random slot.
     await noteBuild(fanId, { at: generatedAt, version: MODEL_VERSION, what: "local", list: list.map((r) => r.key), slots: [] });
     this.d.broadcastFeeds({ type: "generateState", state: "done" });
+  }
+  /**
+   * 023 tweak (2026-12-03, the person's "Say a newer one is ready"): the For you tab drew a kept list and asks whether the server has a newer one.
+   * One read of the server's list, through the same source as Refresh list (a conditional GET: a list that has not changed costs no body, and one
+   * that has is kept by the source for the Refresh that follows). The kept record, the Build log and every other tab are left alone, and the answer
+   * goes to the tab that asked. Newer is "another list": the items, in order. When it cannot tell (the server away, not connected, a list of another
+   * shape) it says nothing; with nothing kept it asks nobody, since the tab reads the list itself then. A minute at least lies between two checks
+   * a fan: inside it a tab drawn again hears nothing new and keeps what it was told.
+   */
+  private async check(port: PortOut, fanId: number): Promise<void> {
+    if (!this.d.fetchLocal) return;
+    const kept = await readResult(fanId);
+    if (!kept) return;
+    const last = this.lookedAt.get(fanId);
+    if (last !== undefined && this.d.now() - last < CHECK_EVERY_MS) return;
+    this.lookedAt.set(fanId, this.d.now());
+    const parsed = LocalRecsSchema.safeParse(await this.d.fetchLocal(fanId));
+    if (!parsed.success) return;
+    post(port, { type: "recsNewer", newer: parsed.data.items.map(localKey).join() !== kept.releases.map((r) => r.key).join() });
   }
   /** 020: a thin first answer, held until the page has read the buyer list and asks again (AC-9). Memory only (BP-8): lost with the worker, and the page's own timer then says the server did not answer. */
   private held: { fanId: number; seeds: string; answer: LikeAnswer } | null = null;
