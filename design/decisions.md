@@ -13,6 +13,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-12-03 · The operator's page, hosted: one pipeline page behind a sign-in
+**Surface:** The operator's hosted page (`server/ops/`, at `/ops` on the Bandpass server); new
+**Was:** The pipeline could be looked at only on the Mac: the crawl page and the nights page of `ml/dashboard/`.
+**Is:** One page, signed in to with a password. A row of four tiles at a glance (last night, model in service, archive, crawl), each with its state as a word beside a mark; then Pipeline (the latest run as a strip of its steps, sized by their time, and the last nights as bars), Data and Models side by side (figures, purchases by month, fans and recall night over night, recall by ranking as bars with the one in service in ink), Archive, and Crawl in one block (pace, the last hour, the one Pause or Resume button, events; queue, worker and planner beside them; the configuration read-only beneath). Every chart is one series in ink or grey with ochre only for trouble, has the night's figures on hover and focus, and the same as a table behind it. Paper, ink and ochre; blocks carry the ochre top edge; numerals are Inter's tabular figures, not the mono face (that one is for audio data).
+**Why:** The person, 2026-12-02: a page to look at the runs and the crawl from anywhere, reading like a data pipeline's dashboard, with the crawl condensed into one section with its configuration (spec 028).
+**Design system impact:** none to the kit. The page names the brand's tokens in its own stylesheet, as the Mac's pages do, because it is served alone; one grey for chart marks (`#6B6A65`) and one darker ochre for text on paper (`#8A560F`) are the page's own and are candidates for tokens if another surface needs them.
+
 ### 2026-12-02 · The options page's Research section is the export alone
 **Surface:** Options page (development build only)
 **Was:** A switch, Research fetcher in this profile, above Export local data, under a line explaining the fetcher.

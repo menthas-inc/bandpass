@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Bandpass ops</title>
+<link rel="stylesheet" href="/ops/app.css">
+</head>
+<body>
+<header class="top">
+  <p class="brand"><span class="mark">bandpass</span><span class="where">ops</span></p>
+  <p id="read" class="read" aria-live="polite">Reading…</p>
+  <button id="out" type="button" class="plain">Sign out</button>
+</header>
+<main>
+  <section id="glance" class="glance" aria-label="At a glance"></section>
+  <section class="block" aria-labelledby="h-pipe"><h2 id="h-pipe">Pipeline</h2><div id="pipe"></div></section>
+  <div class="cols">
+    <section class="block" aria-labelledby="h-data"><h2 id="h-data">Data</h2><div id="data"></div></section>
+    <section class="block" aria-labelledby="h-models"><h2 id="h-models">Models</h2><div id="models"></div></section>
+  </div>
+  <section class="block" aria-labelledby="h-archive"><h2 id="h-archive">Archive</h2><div id="archive"></div></section>
+  <section class="block" aria-labelledby="h-crawl"><h2 id="h-crawl">Crawl</h2><div id="crawl"></div></section>
+</main>
+<div id="tip" class="tip" role="status" hidden></div>
+<script src="/ops/app.js" defer></script>
+</body>
+</html>

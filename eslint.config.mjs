@@ -33,6 +33,12 @@ export default tseslint.config(
     },
   },
   {
+    // The operator's hosted page (spec 028): plain scripts the server sends to a browser. No markup from strings there either.
+    files: ["server/ops/*.js"],
+    languageOptions: { sourceType: "script", globals: { ...globals.browser } },
+    rules: { "no-restricted-syntax": ["error", ...bannedMarkup] },
+  },
+  {
     // Tests build fixtures from captured markup; the eval ban still applies.
     files: ["**/*.test.{ts,tsx}"],
     rules: { "no-restricted-syntax": ["error", bannedMarkup[2]] },

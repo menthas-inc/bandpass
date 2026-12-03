@@ -19,6 +19,7 @@ import { Seal } from "./seal.mjs";
 import { Refused } from "./wire.mjs";
 import { Like, likeBody } from "./like.mjs";
 import { MAX_RESULT, openCrawl } from "./crawl.mjs";
+import { HEADERS as OPS_HEADERS, Ops, file as opsFile } from "./ops.mjs";
 
 const MAX_LIKE = 64 * 1024;
 const LIKES_A_MINUTE = 30;        // per fan (spec 020 AC-7a)
@@ -96,6 +97,52 @@ function readJson(req, limit) {
 const crawlOf = (ctx) => { if (!ctx.crawl) throw new HttpError(409, "the crawl is off"); return ctx.crawl; };
 const query = (req) => Object.fromEntries(new URL(req.url, "http://server").searchParams);
 
+// ---- the operator's page, hosted (spec 028) ----
+/**
+ * The page's sign-in, or a 404: without a password hash and a signing secret set, no /ops address exists (AC-4). The server
+ * speaks plain http behind the host's edge; where the edge says a request came in over http, nothing of /ops is served and
+ * no password is taken.
+ */
+const opsOf = (ctx, req) => {
+  if (!ctx.ops) throw new HttpError(404, "not found");
+  if ((req.headers["x-forwarded-proto"] ?? "https") !== "https") throw new HttpError(400, "https only");
+  return ctx.ops;
+};
+/** The same, signed in: the cookie is the only thing that opens the page's data and its actions (AC-3). */
+const signedIn = (ctx, req) => { const ops = opsOf(ctx, req); if (!ops.valid(req.headers.cookie)) throw new HttpError(401, "sign in"); return ops; };
+/** A request that changes something is this site's own: the cookie is not sent on another site's, and an Origin that is not this server's is refused all the same. */
+const sameSite = (req) => { const origin = req.headers.origin; if (!origin) return; let host = null; try { host = new URL(origin).host; } catch { /* not an address */ } if (host !== req.headers.host) throw new HttpError(403, "origin"); };
+/** Who is asking, for the count of wrong passwords: the address the edge names, else the connection's. */
+const clientOf = (req) => String(req.headers["x-real-ip"] ?? req.socket.remoteAddress ?? "-").slice(0, 64);
+const opsJson = (body, headers = {}) => new Raw(200, { "Content-Type": "application/json", ...OPS_HEADERS, ...headers }, JSON.stringify(body));
+const opsStatic = (name) => ({ method: "GET", path: `/ops/${name}`, quiet: true, run: (ctx, _, __, ___, req) => { opsOf(ctx, req); const f = opsFile(name); return new Raw(200, { "Content-Type": f.type, ...OPS_HEADERS }, f.body); } });
+const OPS_ROUTES = [
+  { method: "GET", path: "/ops", quiet: true, run: (ctx, _, __, ___, req) => {
+    if (!opsOf(ctx, req).valid(req.headers.cookie)) return new Raw(302, { Location: "/ops/login", ...OPS_HEADERS });
+    const f = opsFile("index.html"); return new Raw(200, { "Content-Type": f.type, ...OPS_HEADERS }, f.body);
+  } },
+  { method: "GET", path: "/ops/login", quiet: true, run: (ctx, _, __, ___, req) => { opsOf(ctx, req); const f = opsFile("login.html"); return new Raw(200, { "Content-Type": f.type, ...OPS_HEADERS }, f.body); } },
+  ...["app.js", "app.css", "login.js", "fonts/Inter.woff2", "fonts/InterTight-600.woff2"].map(opsStatic),
+  { method: "POST", path: "/ops/api/login", limit: 4_096, run: async (ctx, body, _, __, req) => {
+    const ops = opsOf(ctx, req);
+    if (!body || typeof body.password !== "string" || body.password.length === 0 || body.password.length > 1_000) throw new HttpError(400, "password");
+    const value = await ops.signIn(body.password, clientOf(req));
+    if (!value) throw new HttpError(401, "no");
+    return opsJson({ ok: true }, { "Set-Cookie": ops.setCookie(value) });
+  } },
+  { method: "POST", path: "/ops/api/logout", limit: 1_024, run: (ctx, _, __, ___, req) => { const ops = signedIn(ctx, req); sameSite(req); return opsJson({ ok: true }, { "Set-Cookie": ops.clearCookie() }); } },
+  // What the server already reports, together: counts, times, sizes and outcomes; no fan, no title, no key (AC-7).
+  { method: "GET", path: "/ops/api/summary", quiet: true, run: async (ctx, _, __, ___, req) => { signedIn(ctx, req); return opsJson({ now: ctx.now(), night: await nightReport(ctx), crawl: ctx.crawl ? ctx.crawl.state() : null }); } },
+  // The page's one action (AC-6).
+  { method: "POST", path: "/ops/api/crawl", limit: 1_024, run: (ctx, body, note, ___, req) => {
+    signedIn(ctx, req); sameSite(req);
+    if (body?.action !== "pause" && body?.action !== "resume") throw new HttpError(400, "action");
+    const out = crawlOf(ctx).rateAct({ action: body.action });
+    note(`action=${body.action}`);
+    return opsJson({ ok: true, ...out });
+  } },
+];
+
 /**
  * Every route there is. GET and POST only: nothing here updates or removes a stored answer (AC-5), and a test walks this list.
  * `auth` says whose credential opens it: the upload key (the operator's: the Mac's crawl service and its page), a fan's
@@ -136,6 +183,7 @@ export const ROUTES = [
   { method: "GET", path: "/crawl/policy", auth: "upload", run: (ctx) => crawlOf(ctx).policy() },
   { method: "POST", path: "/crawl/policy", auth: "upload", limit: 64 * 1024, run: (ctx, body) => crawlOf(ctx).setPolicy(body) },
   { method: "POST", path: "/crawl/rate", auth: "upload", limit: 1_024, run: (ctx, body) => crawlOf(ctx).rateAct(body) },
+  ...OPS_ROUTES,
   { method: "GET", path: "/me", auth: "fan", run: (_, __, ___, fanId) => ({ fanId }) },
   { method: "POST", path: "/sync/heard", auth: "fan", limit: MAX_SYNC, run: ({ state }, body, note, fanId) => {
     if (!body || typeof body !== "object") throw new HttpError(400, "body");
@@ -204,11 +252,11 @@ export class Minute {
 }
 
 /** The request handler. Its log lines hold the route, the status, the time, a fan id and counts: never a body, a key or a name (BP-6). */
-export function createApp({ archive, state, uploadKey, workerKey = null, crawl = null, log = console.log, now = Date.now, dataDir = null, seal = null, take = null, scrub = null, mode = "off", like = dataDir ? new Like(path.join(dataDir, "like", "index.db")) : null }) {
+export function createApp({ archive, state, uploadKey, workerKey = null, crawl = null, ops = null, log = console.log, now = Date.now, dataDir = null, seal = null, take = null, scrub = null, mode = "off", like = dataDir ? new Like(path.join(dataDir, "like", "index.db")) : null }) {
   if (typeof uploadKey !== "string" || uploadKey.length < 32) throw new Error("the upload key is missing or shorter than 32 characters");
   // No worker's key, or one that is the operator's own: nothing opens the worker's routes.
   const keys = { upload: uploadKey, worker: typeof workerKey === "string" && workerKey.length >= 32 && workerKey !== uploadKey ? workerKey : null };
-  const ctx = { archive, state, crawl, dataDir, seal, take, scrub, mode, like, now, likes: new Minute(), results: new Minute(), asking: new Set(), supplied: new Map() };
+  const ctx = { archive, state, crawl, ops, dataDir, seal, take, scrub, mode, like, now, likes: new Minute(), results: new Minute(), asking: new Set(), supplied: new Map() };
   const wrong = new Minute(); const writes = new Minute(); const reads = new Minute(); const closed = new Map();
   return async (req, res) => {
     const t0 = Date.now(); const notes = [];
@@ -252,7 +300,8 @@ export function createApp({ archive, state, uploadKey, workerKey = null, crawl =
     // A body this server did not read to its end (no key, no such route, too large) is not read at all: answer and hang up.
     const hangUp = !req.complete;
     const raw = out instanceof Raw ? out : null;
-    res.writeHead(status, { ...(raw ? raw.headers : { "Content-Type": "application/json" }), "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", ...(hangUp ? { Connection: "close" } : {}) });
+    // An /ops answer that refuses carries what one that serves does: no framing, nothing from elsewhere.
+    res.writeHead(status, { ...(raw ? raw.headers : { "Content-Type": "application/json", ...(pathname === "/ops" || pathname.startsWith("/ops/") ? OPS_HEADERS : {}) }), "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", ...(hangUp ? { Connection: "close" } : {}) });
     res.end(raw ? raw.body ?? undefined : JSON.stringify(out), () => { if (hangUp) req.destroy(); });
     if (!quiet) log([req.method, pathname, status, `${Date.now() - t0}ms`, ...notes].join(" "));
   };
@@ -288,7 +337,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     crawl.start({ plannerFile: fileURLToPath(new URL("./planner-run.mjs", import.meta.url)), plannerMemoryMb: Number(process.env.BANDPASS_PLANNER_MB) || 3_000 });
     console.log(`crawl: on from answer ${archive.ceiling}`);
   }
-  const app = createApp({ archive, state, uploadKey: process.env.BANDPASS_UPLOAD_KEY, workerKey: process.env.BANDPASS_WORKER_KEY, crawl, dataDir: DATA, seal, take, scrub, mode });
+  const app = createApp({ archive, state, uploadKey: process.env.BANDPASS_UPLOAD_KEY, workerKey: process.env.BANDPASS_WORKER_KEY, crawl, ops: Ops.fromEnv(process.env), dataDir: DATA, seal, take, scrub, mode });
   const port = Number(process.env.PORT ?? 8080);
   http.createServer(app).listen(port, "::", () => console.log(`bandpass server on :${port}`));
 }
