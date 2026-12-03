@@ -84,7 +84,7 @@ class TasteSyncTest {
         assertEquals("POST", s.method); assertEquals("/taste", s.path)
         assertEquals("Bearer $token", s.auth); assertNull(s.cookie); assertEquals("application/json", s.type)
         assertEquals("""{"keys":["a123","t456"]}""", s.body)                                            // no fan, no title, no page: keys alone (BP-3, BP-6)
-        for ((status, want) in listOf(401 to Tasted.Refused, 404 to Tasted.None, 429 to Tasted.TooMany, 503 to Tasted.Away, 500 to Tasted.Away, 400 to Tasted.Away, 413 to Tasted.Away, 302 to Tasted.Away)) {
+        for ((status, want) in listOf(401 to Tasted.Refused, 404 to Tasted.None, 409 to Tasted.Away, 429 to Tasted.TooMany, 503 to Tasted.Away, 500 to Tasted.Away, 400 to Tasted.Away, 413 to Tasted.Away, 302 to Tasted.Away)) {
             mode = status to """{"error":"x"}"""
             assertEquals("$status", want, server.taste(token, listOf("a123")))
         }
@@ -92,6 +92,24 @@ class TasteSyncTest {
         val before = seen.size
         assertEquals(Tasted.Away, server.taste(token, listOf("nonsense"))); assertEquals(before, seen.size)           // what the server would refuse is not sent
         web!!.stop(0); assertEquals(Tasted.Away, server.taste(token, listOf("a123")))
+    }
+
+    /**
+     * The server lets two asks of a fan's run at once and answers a third 409 (the web asking at the same moment as the phone).
+     * End to end, from the wire to the line: it is the try-again line, what landed before it is kept, and the token's
+     * standing is untouched: only a 401 is a refusal.
+     */
+    @Test fun aThirdAskAtOnceIsTheTryAgainLineKeepsWhatLandedAndIsNotARefusal() = runTest {
+        val keys = List(3_000) { "a${it + 1}" }
+        var asks = 0
+        val (server, seen) = serve { if (++asks == 1) 200 to answer(keys.take(2_000).joinToString(",") { """["$it",5]""" }) else 409 to """{"error":"two requests are already running"}""" }
+        val m = Memory().apply { this.token = this@TasteSyncTest.token; state = SyncState(1) }
+        val sync = HeardSync(server, m, m)
+        val scores = dev.bandpass.feed.TasteScores { sync.taste(it) }
+        assertEquals(dev.bandpass.feed.TasteNote("Your taste: the server did not answer", retry = true, scored = 2_000), scores.load(1, keys))
+        assertEquals(2_000, scores.scores.value.size)
+        assertNull(m.state!!.error)                                                                     // not the sync's refusal
+        assertEquals(Tasted.Away, sync.taste(listOf("a1"))); assertEquals(3, seen.size)                 // and the next ask is still sent
     }
 
     // ---- the sync's standing ----
