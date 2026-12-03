@@ -51,7 +51,8 @@ def _dates(s: pd.Series) -> pd.Series:
 
 TEXT = ("endpoint", "kind", "src", "item_type", "tralbum_type", "sale_item_type", "relation", "tag", "slice", "title", "artist")
 # 021: an album's own catalogue fields, kept by album for the lists a device draws (and 020's index). A part, never a
-# release table: a release holds no text. No fan id, no URL, nothing from a private or hidden item.
+# release table: a release holds no text. No fan id, no URL. An item a fan's page flags private or hidden names its album like
+# any other since 2026-12-03 (the person's call; spec 024 change 6: such items are kept from the handover on, and used).
 WORDS = ["rid", "album_id", "band_id", "title", "artist", "art_id", "track_id", "src"]
 # 020: `src` is `details` (the album's own answer), `page` (an album item on a fan's page) or `track` (a track bought on its
 # own names its album, and stands as its lead track); readers take them in that order. A track with no album is a release
@@ -92,8 +93,6 @@ def parse_chunk(args):
             tab = T["coll" if ep == "collection_items" else "wish"]
             for pos, it in enumerate(items):
                 tab.append((rid, pos) + tuple(it.get(k) for k in ITEM))
-                if it.get("is_private") or it.get("hidden"):
-                    continue
                 if it.get("tralbum_type") == "a":
                     word(rid, it.get("tralbum_id"), it.get("band_id"), it.get("item_title"), it.get("band_name"), it.get("item_art_id"), it.get("featured_track"), "page")
                 elif it.get("tralbum_type") == "t" and _int(it.get("album_id")):
@@ -642,7 +641,7 @@ if __name__ == "__main__":
     a = ap.parse_args()
     src = a.snapshot or max(glob.glob(os.path.join(ML, "data", "snapshots", "crawl-*.db")), key=os.path.getmtime)
     if os.path.realpath(src) == os.path.realpath(os.path.join(ML, "data", "crawl.db")):
-        sys.exit("refusing to read the live crawl.db: take a snapshot (POST /api/snapshot) and pass it")
+        sys.exit("refusing to read a live crawl.db: pass a copy of it")
     parts = a.parts or os.path.join(a.out, "parts")
     if a.patch_requester:
         con = sqlite3.connect(f"file:{src}?mode=ro", uri=True)

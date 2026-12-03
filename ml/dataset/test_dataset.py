@@ -38,7 +38,8 @@ except SystemExit:
 assert build.designs(arch, 77, on=False).empty and list(build.designs(arch, 77, on=False).columns) == ["design", "stratum", "unit", "item_type", "id", "stratum_size", "pi"]
 
 # 021: the words part. An album's own catalogue fields, kept by album, from a release's own answer and from the pages
-# that list it: never beside a fan id, never a URL, nothing from a private or hidden item, and no track.
+# that list it: never beside a fan id, never a URL, and no track. An item a fan's page flags private or hidden names its album
+# like any other (the person, 2026-12-03: such items are kept and used; spec 024 change 6).
 import inspect, json, os, tempfile, zlib
 tmp = tempfile.mkdtemp(); src = os.path.join(tmp, "src.db"); parts = os.path.join(tmp, "parts")
 item = lambda fan, ty, i, band, title, artist, art, track, **more: {"fan_id": fan, "tralbum_type": ty, "tralbum_id": i, "band_id": band, "item_title": title, "band_name": artist,
@@ -46,7 +47,7 @@ item = lambda fan, ty, i, band, title, artist, art, track, **more: {"fan_id": fa
 answers = [
     (1, "collection_items", {"fan_id": 9001}, {"items": [item(9001, "a", 100, 7, "Album", "Artist", 55, 5), item(9001, "t", 6, 7, "A track", "Artist", 56, 6),
                                                          item(9001, "a", 101, 8, "Private", "B", 57, 7, is_private=True), item(9001, "a", 102, 8, "Hidden", "B", 58, 8, hidden=True),
-                                                         # 020: a track bought on its own names its album; a private one names nothing; a track of album 100 never outranks the album's own page
+                                                         # 020: a track bought on its own names its album; a private single is a single like any other; a track of album 100 never outranks the album's own page
                                                          item(9001, "t", 30, 7, "A track of an album", "Artist", 63, 30, album_id=106, album_title="Named by its track"),
                                                          item(9001, "t", 31, 7, "A private single", "B", 64, 31, is_private=True),
                                                          item(9001, "t", 32, 7, "Its track", "Artist", 65, 32, album_id=100, album_title="Album, by its track")]}),
@@ -66,15 +67,15 @@ wpath = os.path.join(parts, "words", "c000000.parquet")
 W = pd.read_parquet(wpath).sort_values("album_id").reset_index(drop=True)
 assert list(W.columns) == ["rid", "album_id", "band_id", "title", "artist", "art_id", "track_id", "src"], list(W.columns)
 W = W.sort_values(["album_id", "src"]).reset_index(drop=True)
-assert W.album_id.tolist() == [100, 100, 103, 104, 106], W          # no track's own row, no private item, no hidden item
-assert W.title.tolist() == ["Album, renamed", "Album, by its track", "Wished", "From its own answer", "Named by its track"] and W.rid.tolist() == [2, 1, 3, 4, 1], W   # the later answer for one album and source
-assert W.artist.tolist() == ["Artist", "Artist", "C", "D", "Artist"] and W.band_id.tolist() == [7, 7, 9, 12, 7] and W.art_id.tolist() == [59, 65, 60, 61, 63] and W.track_id.tolist() == [5, 32, 10, 11, 30], W
-assert W.src.tolist() == ["page", "track", "page", "details", "track"], W    # 020: `track`, an album named by a track bought on its own, its lead track that track
+assert W.album_id.tolist() == [100, 100, 101, 102, 103, 104, 106], W          # no track's own row; the private album (101) and the hidden one (102) are there
+assert W.title.tolist() == ["Album, renamed", "Album, by its track", "Private", "Hidden", "Wished", "From its own answer", "Named by its track"] and W.rid.tolist() == [2, 1, 1, 1, 3, 4, 1], W   # the later answer for one album and source
+assert W.artist.tolist() == ["Artist", "Artist", "B", "B", "C", "D", "Artist"] and W.band_id.tolist() == [7, 7, 8, 8, 9, 12, 7] and W.art_id.tolist() == [59, 65, 57, 58, 60, 61, 63] and W.track_id.tolist() == [5, 32, 7, 8, 10, 11, 30], W
+assert W.src.tolist() == ["page", "track", "page", "page", "page", "details", "track"], W    # 020: `track`, an album named by a track bought on its own, its lead track that track
 # 020: the singles part. A track with no album, by track: from the pages that list it and from its own answer.
 spath = os.path.join(parts, "singles", "c000000.parquet")
 S = pd.read_parquet(spath).sort_values("track_id").reset_index(drop=True)
 assert list(S.columns) == ["rid", "track_id", "band_id", "title", "artist", "art_id", "src"], list(S.columns)
-assert S.to_dict("list") == {"rid": [1, 5], "track_id": [6, 105], "band_id": [7, 12], "title": ["A track", "A single"], "artist": ["Artist", "D"], "art_id": [56, 62], "src": ["page", "details"]}, S
+assert S.to_dict("list") == {"rid": [1, 1, 5], "track_id": [6, 31, 105], "band_id": [7, 7, 12], "title": ["A track", "A private single", "A single"], "artist": ["Artist", "B", "D"], "art_id": [56, 64, 62], "src": ["page", "page", "details"]}, S
 flat = [str(v) for v in S.to_numpy().ravel()]
 assert not any(v.startswith("http") or v in ("9001", "9002", "9003") for v in flat), flat
 flat = [str(v) for v in W.to_numpy().ravel()]
@@ -92,18 +93,18 @@ except OSError:
     pass
 finally:
     pd.DataFrame.to_parquet = real
-assert pd.read_parquet(wpath).album_id.sort_values().tolist() == [100, 100, 103, 104, 106]
+assert pd.read_parquet(wpath).album_id.sort_values().tolist() == [100, 100, 101, 102, 103, 104, 106]
 # A sealed chunk gets its words once: parsed again while the file is missing, and not after.
 shutil = __import__("shutil"); shutil.rmtree(parts)
 build.parse(src, parts, None, 1)
 assert json.load(open(os.path.join(parts, "state.json")))["sealed"] == [0]
 os.remove(wpath); build.parse(src, parts, None, 1)
-assert pd.read_parquet(wpath).album_id.sort_values().tolist() == [100, 100, 103, 104, 106]
+assert pd.read_parquet(wpath).album_id.sort_values().tolist() == [100, 100, 101, 102, 103, 104, 106]
 stamp = os.stat(wpath).st_mtime_ns; build.parse(src, parts, None, 1)
 assert os.stat(wpath).st_mtime_ns == stamp
 # 020: and its singles once: a chunk sealed before that part existed is parsed once more for it.
 os.remove(spath); build.parse(src, parts, None, 1)
-assert pd.read_parquet(spath).track_id.sort_values().tolist() == [6, 105] and os.stat(wpath).st_mtime_ns != stamp
+assert pd.read_parquet(spath).track_id.sort_values().tolist() == [6, 31, 105] and os.stat(wpath).st_mtime_ns != stamp
 # The words are a part and never a release's: release() reads its tables by name, and this one is not among them.
 assert not any(w in inspect.getsource(f) for w in ("words", "singles") for f in (build.release, build.check_and_stats))
 shutil.rmtree(tmp)

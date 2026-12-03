@@ -49,9 +49,10 @@ def named(data: str, part: str, key: str, ids: np.ndarray, more: tuple = ()) -> 
 
 def index(data: str, out: str, now: int | None = None) -> dict:
     R = os.path.join(release_dir(data), "tables")
-    C = pd.read_parquet(os.path.join(R, "collection.parquet"), columns=["fan_id", "item_type", "item_id", "album", "purchased", "is_private", "hidden", "is_person"])
-    # The rows albums.parquet counts (dated, not the person's), less anything marked private or hidden.
-    C = C[~C.is_person & C.purchased.notna() & ~C.is_private.fillna(False).astype(bool) & ~C.hidden.fillna(False).astype(bool)]
+    C = pd.read_parquet(os.path.join(R, "collection.parquet"), columns=["fan_id", "item_type", "item_id", "album", "purchased", "is_person"])
+    # The rows albums.parquet counts: dated, not the person's. One a fan's page flags private or hidden is walked like any
+    # other since 2026-12-03 (the person's call; spec 024 change 6). The index names albums, never who bought them.
+    C = C[~C.is_person & C.purchased.notna()]
     log("release", os.path.basename(os.path.dirname(R)), "dated rows", len(C))
     # An entity is an album, or a track with no known album; the two never share a key.
     folded = C.album.notna().to_numpy()

@@ -103,3 +103,27 @@ test("with the marker and no crawl.db at all the service still starts and serves
   assert.deepEqual(fs.readdirSync(dir), ["HANDED_OVER"]);   // and it made no database of its own
   fs.rmSync(dir, { recursive: true }); fs.rmSync(home, { recursive: true });
 });
+
+// 2026-12-03, the tidy-up: this service holds no queue on any machine, marker or not. On a folder with nothing in it, it is
+// still only the page, and it makes no database.
+test("with no marker and no database the service is the page alone: it makes nothing in its data folder", { timeout: 30_000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bpa-")); const home = fs.mkdtempSync(path.join(os.tmpdir(), "bph-"));
+  const port = 20_000 + Math.floor(Math.random() * 20_000);
+  const child = spawn(process.execPath, [fileURLToPath(new URL("./server.mjs", import.meta.url))], { env: { PATH: process.env.PATH, HOME: home, PORT: String(port), BANDPASS_CRAWL_DATA: dir }, stdio: ["ignore", "pipe", "pipe"] });
+  try {
+    let up = false; for (let i = 0; i < 100 && !up; i++) { await new Promise((r) => setTimeout(r, 100)); up = await fetch(`http://127.0.0.1:${port}/api/next`).then(() => true, () => false); }
+    assert.ok(up, "the service did not start");
+    const gone = await fetch(`http://127.0.0.1:${port}/api/next`);
+    assert.equal(gone.status, 410);
+    assert.equal((await gone.json()).error, "the queue is on the Bandpass server");
+    assert.equal((await fetch(`http://127.0.0.1:${port}/`)).status, 200);
+    assert.equal((await fetch(`http://127.0.0.1:${port}/api/snapshot`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })).status, 410);
+  } finally { child.kill(); await new Promise((r) => child.on("exit", r)); }
+  assert.deepEqual(fs.readdirSync(dir), []);
+  fs.rmSync(dir, { recursive: true }); fs.rmSync(home, { recursive: true });
+});
+
+test("the service's own file names no queue, no rate and no database", () => {
+  const src = fs.readFileSync(fileURLToPath(new URL("./server.mjs", import.meta.url)), "utf8");
+  assert.doesNotMatch(src, /DatabaseSync|new Queue|RateController|startUploader|startListed|snapshot\(|crawl\.db"/);
+});

@@ -26,7 +26,7 @@ release("v2", [
     (11, "a", 100, 100, 40 * DAY, False, False),
     (11, "t", 7, 100, 30 * DAY + 5, False, False),      # a track of album 100: one entity, the earlier day
     (12, "a", 100, 100, 41 * DAY, False, False),
-    (12, "a", 200, 200, 42 * DAY, True, False),         # private
+    (12, "a", 200, 200, 42 * DAY, True, False),         # flagged private on the fan's page: walked like any other (the person, 2026-12-03)
     (12, "a", 300, 300, None, False, False),            # no purchase date
     (13, "t", 9, None, 43 * DAY, False, False),         # a track with no known album stands as itself
     (13, "a", 9, 9, 44 * DAY, False, False),            # and never collides with the album of the same number
@@ -57,21 +57,22 @@ q = lambda sql, *a: con.execute(sql, a).fetchall()
 
 # T1: titles from the words part. A release's own answer before a page's, then the highest rid; none means no title.
 ent = {(t, i): (id_, title, artist, band, label, art, released, fans, track) for id_, t, i, title, artist, band, label, art, released, fans, track in q("select id, type, item, title, artist, band, label, art, released, fans, track from ent")}
-assert set(ent) == {("a", 100), ("a", 9), ("t", 9), ("a", 400), ("a", 500)}, set(ent)          # nothing private, undated or the person's alone
+assert set(ent) == {("a", 100), ("a", 9), ("t", 9), ("a", 200), ("a", 400), ("a", 500)}, set(ent)          # nothing undated or the person's alone; the private one is there
 assert ent[("a", 100)][1:] == ("Its own answer", "Artist", 5, 3, 56, 1_790_000_000, 3, 7), ent[("a", 100)]   # and its lead track
 assert ent[("a", 9)][1:] == ("Nine", "B", 31, None, 59, None, 2, 1), ent[("a", 9)]      # the highest rid of a page; its band from the words where the release had none
 # 020: a single is named by the singles part (its own answer over a page's) and leads with itself; an album known by its track, by that track.
 assert ent[("t", 9)][1:] == ("A single", "S", 7, None, 71, None, 1, 9), ent[("t", 9)]
 assert ent[("a", 400)][1:] == ("Four hundred, by its track", "D", 31, None, 61, None, 1, 60), ent[("a", 400)]
 assert ent[("a", 500)][1:] == (None, None, None, None, None, None, 1, None), ent[("a", 500)]   # no words row: no title, and the route leaves it out
+assert ent[("a", 200)][1] == "Private elsewhere" and ent[("a", 200)][7] == 1, ent[("a", 200)]   # the album one fan's page flags private: titled and counted like any other
 src = inspect.getsource(like_index)
 assert "archive.db" not in src and "responses" not in src and "lib.body" not in src   # no archive body is opened by this step
 
-# T2: the rows walked. Dated, not the person's, nothing private; `fans` is the count of an entity's rows.
+# T2: the rows walked. Dated, not the person's; one flagged private counts like any other; `fans` is the count of an entity's rows.
 id_of = {k: v[0] for k, v in ent.items()}
 buys = q("select ent, fan, at from buys order by ent, fan")
 assert buys == sorted([(id_of[("a", 100)], 11, 30), (id_of[("a", 100)], 12, 41), (id_of[("a", 100)], 14, 45), (id_of[("a", 9)], 13, 44), (id_of[("a", 9)], 14, 46),
-                       (id_of[("t", 9)], 13, 43), (id_of[("a", 400)], 14, 47), (id_of[("a", 500)], 14, 48)]), buys
+                       (id_of[("a", 200)], 12, 42), (id_of[("t", 9)], 13, 43), (id_of[("a", 400)], 14, 47), (id_of[("a", 500)], 14, 48)]), buys
 assert sorted(q("select ent, fan, at from owns")) == buys
 assert all(n == q("select count(*) from buys where ent = ?", i)[0][0] for i, n in q("select id, fans from ent"))
 assert not q("select 1 from buys where fan in (1, 77)") and not q("select 1 from owns where fan in (1, 77)")

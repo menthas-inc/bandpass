@@ -2,7 +2,7 @@
 # The night (spec 006 slice C; since spec 022 slice D only the jobs' container runs it, ml/jobs/night.py): the archive -> a dataset release ->
 # (Sundays, or with no model yet) the ranker -> one list and one set of scene scores for every listed fan.
 # Every file a device reads is written whole and renamed, so a night that fails leaves yesterday's in place.
-# The Mac's own night is ml/service/nightly.sh and is not this file. By hand: sh ml/service/nightly-server.sh [--train]
+# The Mac's own night (ml/service/nightly.sh, a snapshot of its crawl.db) went with that database on 2026-12-03. By hand: sh ml/service/nightly-server.sh [--train]
 # Each of these changes one thing (spec 022), and unset is a night as the server ran it:
 #   FANS=1,2    the listed fans, where there is no state to ask     UPTO=<id> VERSION=<n>   the last answer read, the release's number
 #   TRAIN=0     no training, whatever the day, argument or model    PUBLISH=<command>       run with build|lists|scenes|like once that is made

@@ -10,7 +10,7 @@ import { pathToFileURL } from "node:url";
 import { execFileSync } from "node:child_process";
 import { GUARD, strip } from "../../../server/guard.mjs";
 import { trim } from "../../../server/queue.mjs";
-import { LAUNCH, PAGE, client, launch, pageCall, serve, session } from "./worker.mjs";
+import { CHROME_PORT, LAUNCH, PAGE, browserFor, client, host, launch, pageCall, serve, session } from "./worker.mjs";
 import { door } from "./trial-door.mjs";
 
 const HERE = path.dirname(new URL(import.meta.url).pathname);
@@ -186,6 +186,41 @@ test("Chrome is launched with exactly this list, and the worker names Bandcamp o
     assert.equal((src.match(/bandcamp\.com/g) ?? []).length, f === "worker.mjs" ? 1 : 0, `${f} names bandcamp.com`);
     assert.doesNotMatch(src, /\/api\/(fancollection|tralbumcollectors|mobile|discover)|setUserAgent|setExtraHTTPHeaders|user-agent|AutomationControlled|webdriver|stealth|no-sandbox|disable-/i, f);
   }
+});
+
+// Hardening (spec 024, after the security review): on the slot Chrome runs in a container of its own, which holds no key;
+// the worker, in another, reaches it over the loopback the two share and nobody else has. A break-out of Chrome's sandbox
+// then finds no key to read.
+test("alone in its container Chrome is started as before, plus one loopback port for the worker; the worker attaches to it and waits while it comes up", async () => {
+  const passed = []; await host({ launch: async (o) => { passed.push(o); return "browser"; } }, "/profile");
+  assert.deepEqual(passed, [{ args: [`--remote-debugging-port=${CHROME_PORT}`], userDataDir: "/profile" }]);
+  assert.equal(CHROME_PORT, 9222);
+  // Attaching: Chrome may still be starting.
+  const tries = []; const sleeps = [];
+  const pp = { connect: async (o) => { tries.push(o); if (tries.length < 3) throw new Error("ECONNREFUSED"); return "attached"; }, launch: async () => { throw new Error("the worker launches no browser of its own when it is given one"); } };
+  assert.equal(await browserFor(pp, { CHROME: "http://127.0.0.1:9222" }, { sleep: async (ms) => { sleeps.push(ms); } }), "attached");
+  assert.deepEqual(tries, Array(3).fill({ browserURL: "http://127.0.0.1:9222" }));
+  assert.deepEqual(sleeps, [2_000, 2_000]);
+  // Only a loopback address is a browser to attach to: never one across a network.
+  for (const bad of ["http://chrome.example:9222", "https://127.0.0.1:9222", "http://10.0.0.5:9222", "ws://127.0.0.1:9222"]) await assert.rejects(browserFor(pp, { CHROME: bad }, { sleep: async () => {} }), /loopback/, bad);
+  // A browser that never comes up is given up on after a minute.
+  const never = { connect: async () => { throw new Error("ECONNREFUSED"); } }; let waited = 0;
+  await assert.rejects(browserFor(never, { CHROME: "http://127.0.0.1:9222" }, { sleep: async (ms) => { waited += ms; } }), /did not come up/);
+  assert.equal(waited, 60_000);
+  // With no browser given, it launches its own over a pipe, as on the Mac and in the trial.
+  const own = []; assert.equal(await browserFor({ launch: async (o) => { own.push(o); return "own"; } }, { PROFILE_DIR: "/p" }, {}), "own");
+  assert.deepEqual(own, [{ pipe: true, args: [], userDataDir: "/p" }]);
+});
+
+test("the slot's script keeps the key out of Chrome's container", () => {
+  const sh = fs.readFileSync(path.join(HERE, "run.sh"), "utf8");
+  const run = (name) => { const m = new RegExp(`podman run[^\\n]*--name "?\\$?\\{?${name}\\}?"?[\\s\\S]*?node worker\\.mjs`).exec(sh); assert.ok(m, `no podman run for ${name}`); return m[0]; };
+  const chrome = run("CHROME"); const worker = run("NAME");
+  assert.doesNotMatch(chrome, /secret|KEY_FILE|QUEUE|\/q\b/);
+  assert.match(chrome, /ROLE=chrome/);
+  assert.match(worker, /--network "?container:\$\{?CHROME\}?"?/);
+  assert.match(worker, /CHROME=http:\/\/127\.0\.0\.1:9222/);
+  assert.doesNotMatch(sh, /-p |--publish/);   // no port of either is published to the slot
 });
 
 // The one function that talks to the page, run here as the page would run it (fetch, performance and AbortSignal are Node's too).

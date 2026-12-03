@@ -14,6 +14,25 @@ export const PAGE = "https://bandcamp.com/";
 export const LAUNCH = Object.freeze({ pipe: true, args: Object.freeze([]) });
 export const launch = (puppeteer, profileDir) => puppeteer.launch({ ...LAUNCH, args: [...LAUNCH.args], userDataDir: profileDir });
 
+// On the slot Chrome runs in a container of its own, which holds no key, and the worker in another: a break-out of Chrome's
+// sandbox then finds nothing to read. The two share one loopback (the worker's container joins Chrome's network), and
+// Chrome listens for the worker there, on a port no other customer of the slot can reach and that is never published.
+export const CHROME_PORT = 9222;
+/** Chrome alone in its container: started as `launch` starts it, plus the one loopback port. */
+export const host = (puppeteer, profileDir) => puppeteer.launch({ args: [...LAUNCH.args, `--remote-debugging-port=${CHROME_PORT}`], userDataDir: profileDir });
+/**
+ * The worker's browser. Given one to attach to (`CHROME`, a loopback address and nothing else), it attaches, waiting up to
+ * a minute while Chrome comes up; given none, it launches its own over a pipe, as on the Mac and in the trial.
+ */
+export async function browserFor(puppeteer, env, { sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+  if (!env.CHROME) return launch(puppeteer, env.PROFILE_DIR);
+  if (!/^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(env.CHROME)) throw new Error("the browser to attach to must be on the loopback");
+  for (let waited = 0; ; waited += 2_000) {
+    try { return await puppeteer.connect({ browserURL: env.CHROME }); }
+    catch { if (waited >= 60_000) throw new Error("the browser did not come up"); await sleep(2_000); }
+  }
+}
+
 // A job's lease on the queue is a minute. Opening the page (the first job only) and the call end inside it, together.
 const NAV_MS = 20_000;
 const GIVE_UP_MS = 30_000;       // the page's own give-up on its fetch

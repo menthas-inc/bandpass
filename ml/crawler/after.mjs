@@ -26,7 +26,7 @@ const THROUGH = { "GET /api/state": "/crawl/state", "POST /api/rate": "/crawl/ra
 export function after({ cfg, call, from }) {
   return async (method, pathname, search, body) => {
     const route = `${method} ${pathname}`;
-    if (GONE.has(route)) return { status: 410, body: { error: `the queue is on the Bandpass server since the handover (answer ${from})` } };
+    if (GONE.has(route)) return { status: 410, body: { error: `the queue is on the Bandpass server${from === null ? "" : ` since the handover (answer ${from})`}` } };
     const one = method === "GET" ? /^\/api\/jobs\/(\d+)$/.exec(pathname) : null;
     const to = one ? `/crawl/job?id=${one[1]}` : THROUGH[route] ? THROUGH[route] + (method === "GET" ? search : "") : null;
     if (!to) return null;
