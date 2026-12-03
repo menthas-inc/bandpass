@@ -74,6 +74,8 @@ export function startCollection(d: CollectionDeps): CollectionHandle {
   /** Every press on the row and on our cards: the person's own, or nothing (security review). */
   const gate = (fn: () => void) => (e: Event) => { if (trusted(e)) fn(); };
   const holder = holderId();
+  /** 026: this row's name for the fan page's one stand-in slot. */
+  const slot = d.surface ?? "collection";
   const cleanups: Array<() => void> = [];
   let stopped = false;
 
@@ -210,16 +212,17 @@ export function startCollection(d: CollectionDeps): CollectionHandle {
         standIn.show(shown, { moreLabel: rest > 0 ? `Show ${n(Math.min(rest, SCHEDULER.fanCollShowStep))} more` : null, heading: headingFor(ranked), ...(f ? { focus: f } : {}) });
         standInUp = true;
         const r = ranked;
-        d.fan.setStandIn({ cards: () => standIn.cards(), box: () => standIn.box(), following: (k) => r.following.get(k), ...(applied.order === "taste" ? { taste: true as const } : {}) }, fanItems(shown));
+        // The fan page treats one set of cards: ours only while our tab is the one shown, and the slot is ours by name (host-page review, Stop 3).
+        if (collectionActive()) d.fan.setStandIn({ cards: () => standIn.cards(), box: () => standIn.box(), following: (k) => r.following.get(k), ...(applied.order === "taste" ? { taste: true as const } : {}) }, fanItems(shown), slot);
       } else if (standInUp) {
         standIn.hide({ focus: focus === "host" });
         standInUp = false;
-        d.fan.setStandIn(null);
+        d.fan.setStandIn(null, [], slot);
       }
     } catch (e) {
       debug(`apply failed: ${(e as Error).name}`);
       try { standIn.hide({ focus: false }); } catch { /* fine */ }
-      if (standInUp) { standInUp = false; d.fan.setStandIn(null); }
+      if (standInUp) { standInUp = false; d.fan.setStandIn(null, [], slot); }
     }
     renderRow();
   }
@@ -376,7 +379,7 @@ export function startCollection(d: CollectionDeps): CollectionHandle {
     if (wish) { if (!collectionActive()) reading?.abort(); apply(); return; }
     // The fan page treats one set of cards. While another tab is shown they are that tab's own (026: the wishlist has a grid of ours too); back here, ours again.
     const active = collectionActive();
-    if (active !== wasActive && standInUp) { if (active) apply(); else d.fan.setStandIn(null); }
+    if (active !== wasActive && standInUp) { if (active) apply(); else d.fan.setStandIn(null, [], slot); }
     wasActive = active;
     if (!collectionActive()) { reading?.abort(); return; }
     if (!reading && !busy && phase === "idle" && !complete) void decide(false);
@@ -390,7 +393,7 @@ export function startCollection(d: CollectionDeps): CollectionHandle {
       for (const c of cleanups.splice(0)) { try { c(); } catch { /* best effort */ } }
       try { standIn.unmount(); } catch { /* fine */ }
       try { row.unmount(); } catch { /* fine */ }
-      if (standInUp) { standInUp = false; d.fan.setStandIn(null); }
+      if (standInUp) { standInUp = false; d.fan.setStandIn(null, [], slot); }
     },
   };
 }
