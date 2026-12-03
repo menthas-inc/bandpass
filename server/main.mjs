@@ -186,6 +186,8 @@ export const ROUTES = [
   { method: "GET", path: "/crawl/job", auth: "upload", run: (ctx, _, __, ___, req) => crawlOf(ctx).job(Number(query(req).id)) },
   { method: "GET", path: "/crawl/policy", auth: "upload", run: (ctx) => crawlOf(ctx).policy() },
   { method: "POST", path: "/crawl/policy", auth: "upload", limit: 64 * 1024, run: (ctx, body) => crawlOf(ctx).setPolicy(body) },
+  { method: "GET", path: "/crawl/users", auth: "upload", run: (ctx) => crawlOf(ctx).users() },
+  { method: "POST", path: "/crawl/users", auth: "upload", limit: 1_024, run: (ctx, body) => crawlOf(ctx).setUser(body) },
   { method: "POST", path: "/crawl/rate", auth: "upload", limit: 1_024, run: (ctx, body) => crawlOf(ctx).rateAct(body) },
   ...OPS_ROUTES,
   { method: "GET", path: "/me", auth: "fan", run: (_, __, ___, fanId) => ({ fanId }) },

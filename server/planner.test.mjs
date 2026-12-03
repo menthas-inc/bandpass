@@ -6,7 +6,7 @@
 // Python's expected values (hv, round) were printed by python3 3.14 on 2026-12-02 and pasted.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { empty, ring1Of, ingestPage, rateOf, unask, ingest, plan, jobOf, hv, round, tkey, LEVERS, DETAILS_MIN, DEPTH_SHARE, DAY_MS, PRIORITY, REQUESTER } from "./planner.mjs";
+import { empty, ring1Of, ingestPage, rateOf, unask, ingest, plan, jobOf, userPicks, ownItem, hv, round, tkey, LEVERS, SERVING, DETAILS_MIN, DEPTH_SHARE, DAY_MS, PRIORITY, REQUESTER } from "./planner.mjs";
 
 const T13 = 10 ** 13;
 const pg = (pages, token, more, first_at, rate) => ({ pages, token, more, first_at, deep_tokens: new Set(), ...(rate == null ? {} : { rate }) });
@@ -210,4 +210,69 @@ test("a buyer whose id is not a positive whole number is not taken in", () => {
   ingest(st, { id: 1, endpoint: "collectors", params: { tralbum_type: "a", tralbum_id: 1 }, fetched_at: 1, outcome: "ok", body: { thumbs: [{ fan_id: 5 }, { fan_id: "6" }, { fan_id: 7.5 }, { fan_id: -1 }, { fan_id: { $gt: 0 } }, { fan_id: 8 }] } });
   assert.deepEqual(st.members.get("a1"), [5, 8]);
   assert.deepEqual([...st.ring1.keys()], [5, 8]);
+});
+
+// ---- the users (spec 029) ----
+/** 7 has four co-buyers read; 8 has none. They share a2's two buyers, whom two of 8's lists name. a3 is 8's, its list unread. */
+function twoUsers() {
+  const st = empty();
+  st.users = new Map([[7, { name: null, items: new Set(["a1", "a2", "a4"]) }], [8, { name: "minim", items: new Set(["a2", "a3", "a5", "a6"]) }]]);
+  for (const [k, fans] of [["a1", range(100, 104)], ["a2", [500, 501]], ["a4", range(300, 310)], ["a5", range(400, 410)], ["a6", [500, 501]]]) { st.members.set(k, fans); st.listed.add(k); }
+  for (const f of range(100, 104)) st.paged.set(f, pg(1, "t", false, T13));
+  for (const u of [7, 8]) for (const p of [0, 1]) st.taken.add(tkey("own", u, p));
+  return st;
+}
+
+test("a user's unread buyer lists come first; then each page goes to the user with the fewest co-buyers read, and a page two users share counts for both (029 AC-3, AC-4)", () => {
+  const st = twoUsers();
+  const { picks, users } = userPicks(st, 12);
+  assert.deepEqual(users, [{ fan: 7, name: null, items: 3, lists: 0, have: 4, frontier: 12 }, { fan: 8, name: "minim", items: 4, lists: 1, have: 0, frontier: 12 }]);
+  assert.deepEqual(picks[0].slice(0, 5), ["list", "a3", 0, 0, "U8"]);
+  // 8 starts at 0 against 7's 4. The two shared fans (on two of 8's lists, so first) raise both; four of 8's own bring it level; then they alternate.
+  assert.deepEqual(picks.slice(1).map((o) => o[4]), ["U8", "U8", "U8", "U8", "U8", "U8", "U7", "U8", "U7", "U8", "U7"]);
+  assert.deepEqual(picks.slice(1, 3).map((o) => [o[0], o[3]]), [["page", 2], ["page", 2]]);
+  assert.deepEqual(asc(picks.slice(1, 3).map((o) => o[1])), [500, 501]);
+  assert.equal(new Set(picks.map(k3)).size, picks.length);                                  // the shared fans are asked once
+  assert.ok(picks.filter((o) => o[4] === "U7").every((o) => o[1] >= 300 && o[1] < 310));
+  // What is asked counts as read: nothing twice, and the count carries to the next cycle.
+  take(st, picks);
+  const next = userPicks(st, 50);
+  assert.deepEqual(next.users.map((u) => u.have), [9, 8]);
+  assert.deepEqual(next.picks.filter((o) => st.taken.has(k3(o))), []);
+  assert.equal(next.picks.length, 11);                                                      // 7 left of 7's ten, 4 of 8's ten
+  // A new user's own lists are asked for whole, once.
+  st.users.set(9, { name: null, items: new Set() });
+  assert.deepEqual(userPicks(st, 50).picks.slice(0, 2).map((o) => o.slice(0, 3)), [["own", 9, 0], ["own", 9, 1]]);
+  assert.deepEqual(jobOf(st, "own", 9, 1), { priority: PRIORITY, requester: REQUESTER, endpoint: "wishlist_items", params: { fan_id: 9 }, pages: 100, max_age_s: 86_400 });
+  assert.equal(jobOf(st, "own", 9, 0).endpoint, "collection_items");
+});
+
+test("the users have half of a cycle before the refreshes, and what room is left after everything else; without users nothing changes (029 AC-5)", () => {
+  const st = twoUsers(); const now = 100 * DAY_MS;
+  for (const f of range(1, 5)) st.paged.set(f, pg(1, "t", false, 0, 1.0));                   // four refreshes due
+  st.holders = new Map(range(1, 30).map((i) => [`a${900 + i}`, 20])); st.bands = new Map(range(1, 30).map((i) => [`a${900 + i}`, 7]));
+  const out = plan(st, 10, now, SERVING);
+  assert.deepEqual(out.map((o) => (o[4][0] === "U" ? "U" : o[0])), ["U", "U", "U", "U", "U", "refresh", "refresh", "refresh", "refresh", "details"]);
+  st.bands = new Map();
+  assert.deepEqual(count(plan(st, 40, now, SERVING).map((o) => (o[4][0] === "U" ? "U" : o[0]))), { U: 23, refresh: 4 });   // the list and all 22 fans
+  assert.deepEqual(plan(st, 40, now, { ...SERVING, user_share: 0 }).map((o) => o[0]), Array(4).fill("refresh"));
+  // What the server runs by default: no old depth, no list to refill a frontier, a first page read again after a week.
+  assert.deepEqual([SERVING.depth_share, SERVING.frontier_min, SERVING.refresh_days, SERVING.arms.R1U, SERVING.arms.R1O], [0, 0, 7, 0, 0]);
+  const wk = empty(); wk.paged = new Map([[1, pg(1, "t", false, 0, 1.0)], [2, pg(1, "t", true, 0)]]);
+  assert.deepEqual(plan(wk, 5, 8 * DAY_MS, SERVING).map((o) => o.slice(0, 2)), [["refresh", 1]]);
+  assert.deepEqual(plan(wk, 5, 6 * DAY_MS, SERVING), []);
+});
+
+test("a user's page adds its items to that user alone; a buyer list that failed is asked again, one that is gone is not (029 AC-2)", () => {
+  const st = empty(); st.users = new Map([[7, { name: null, items: new Set() }], [8, { name: null, items: new Set() }]]); st.person = new Set([7, 8]);
+  st.members.set("a1", [50, 51]);
+  ingest(st, { id: 1, endpoint: "wishlist_items", params: { fan_id: 8 }, fetched_at: 1, outcome: "ok", body: { items: [{ tralbum_type: "a", tralbum_id: 1 }, { tralbum_type: "t", tralbum_id: 2 }] } });
+  assert.deepEqual([[...st.users.get(7).items], [...st.users.get(8).items], [...st.own], [...st.ring1]], [[], ["a1", "t2"], ["a1", "t2"], [[50, 1], [51, 1]]]);
+  ownItem(st, 7, "a1");
+  assert.deepEqual([[...st.users.get(7).items], [...st.ring1]], [["a1"], [[50, 1], [51, 1]]]);   // ring 1 counts an item once, whoever holds it
+  st.taken = new Set([tkey("list", "a1", 0), tkey("list", "t2", 0), tkey("list", "a9", 0)]);
+  ingest(st, { id: 2, endpoint: "collectors", params: { tralbum_type: "t", tralbum_id: 2 }, fetched_at: 1, outcome: "client", body: null });
+  unask(st, new Set(["a9"]), true);
+  assert.deepEqual([...st.taken].sort(), [tkey("list", "a9", 0), tkey("list", "t2", 0)].sort());
+  assert.ok(st.listed.has("t2"));
 });

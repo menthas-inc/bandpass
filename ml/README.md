@@ -25,6 +25,7 @@ It runs by itself. To look at it or put a hand on it:
 - **The worker's key:** `~/.config/bandpass/worker.key` on the Mac, `BANDPASS_WORKER_KEY` on Railway, the podman secret `bandpass-worker-key` on the slot. To replace it: a new value in all three, and raise `BANDPASS_WORKER_KEY_NO`.
 - **Off:** unset `BANDPASS_CRAWL` on Railway (the worker is told to wait, nothing is stored), or stop the worker.
 - **A fallback worker:** the same program beside any real Chrome, with the key (`ml/crawler/worker/main.mjs`).
+- **Whom it works for** (spec 029): `node ml/crawler/users.mjs` prints the users and what the planner holds for each; `add <username or fan id>` and `remove` change them. The planner picks a change up at its next cycle.
 - Adding jobs by hand goes through the Mac's service when it is up (`POST /api/jobs`), which passes them on.
 
 ## The rate

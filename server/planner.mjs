@@ -30,6 +30,13 @@ export const SAMPLE_CYCLE = 8;
 export const SAMPLE_DAY = 1_000;
 export const LEVERS = { arms: Object.fromEntries(ARMS.map((a) => [a, 1])), depth_share: DEPTH_SHARE, depth_max: DEPTH_MAX, frontier_min: FRONTIER_MIN,
   refresh_days: REFRESH_DAYS, queue: QUEUE, sample_day: SAMPLE_DAY };
+// What the server runs unless the operator's page says otherwise (spec 029; LEVERS above is run.py's, kept for the parity
+// check and for what the page shows as a lever's own default). The handover carried no levers, so run.py's defaults came
+// back for a day (old depth at a quarter of the calls): what the person decided on the Mac's page is now the code's word.
+// Ring 1 is the users' (userPicks), so its two arms are off; a first page is read again after a week, not a month.
+export const USER_SHARE = 0.5;
+export const OWN_PAGES = 100;
+export const SERVING = { ...LEVERS, arms: { R1U: 0, R1O: 0, R2: 1, D: 1 }, depth_share: 0, frontier_min: 0, refresh_days: 7, user_share: USER_SHARE };
 export const DAY_MS = 86_400_000;
 
 /** Python's hv: every part it is given is a string or an integer, so String() is str(). */
@@ -65,6 +72,49 @@ export function ring1Of(st) {
   const c = new Map();
   for (const k of st.own) for (const f of st.members.get(k) ?? []) c.set(f, get0(c, f) + 1);
   return c;
+}
+
+/** An item of a user's: theirs, and one of the planner's own, whose buyer list names ring 1. */
+export function ownItem(st, u, k) {
+  st.users?.get(u)?.items.add(k);
+  (st.mine ??= new Set()).add(k);
+  if (st.own.has(k)) return;
+  st.own.add(k);
+  for (const f of st.members.get(k) ?? []) st.ring1.set(f, get0(st.ring1, f) + 1);
+}
+
+/**
+ * The users' picks in the order to ask, and what each user has (spec 029). `st.users`: fan id -> { name, items }.
+ * - A new user's own collection and wishlist, whole, once.
+ * - Every user's unread buyer lists, the least-held item first: one call an item, once, and it is what says who the
+ *   user's co-buyers are.
+ * - Then first pages of those co-buyers, each turn to the user with the fewest of theirs read (asked counts as read),
+ *   the fan most of that user's lists name first. More fans help less each doubling (W4), so the next page is worth most to
+ *   whoever has least. What a user has is counted from what is held, whoever asked for it: a page counts for every user whose
+ *   lists name the fan, so what two users share is asked once and is held against neither.
+ */
+export function userPicks(st, room) {
+  const tk = st.taken, picks = [], asked = new Set();
+  const U = [...(st.users ?? [])].sort((a, b) => a[0] - b[0]).map(([u, { name, items }]) => {
+    const named = new Map(), fans = []; let have = 0;
+    for (const k of items) for (const f of st.members.get(k) ?? []) named.set(f, get0(named, f) + 1);
+    named.delete(u);
+    for (const [f, n] of named) { if (st.paged.has(f) || tk.has(tkey("page", f, 0))) have++; else fans.push([-n, hv("page", f), f]); }
+    const lists = [...items].filter((k) => !st.listed.has(k) && !tk.has(tkey("list", k, 0))).map((k) => [get0(st.holders, k), hv("list", k), k]).sort(cmp);
+    for (const p of [0, 1]) if (!tk.has(tkey("own", u, p))) picks.push(["own", u, p, 0, `U${u}`, 0.0]);
+    return { u, name: name ?? null, items: items.size, named, have, fans: fans.sort(cmp), lists, i: 0 };
+  });
+  const users = U.map((x) => ({ fan: x.u, name: x.name, items: x.items, lists: x.lists.length, have: x.have, frontier: x.fans.length }));
+  for (const x of U) for (const [n, h, k] of x.lists) if (!asked.has(k)) { asked.add(k); picks.push(["list", k, 0, n, `U${x.u}`, round(h, 8)]); }
+  while (picks.length < room) {
+    for (const x of U) while (x.i < x.fans.length && asked.has(x.fans[x.i][2])) x.i++;
+    const x = U.filter((y) => y.i < y.fans.length).sort((a, b) => a.have - b.have || a.u - b.u)[0];
+    if (!x) break;
+    const [n, h, f] = x.fans[x.i]; asked.add(f);
+    picks.push(["page", f, 0, -n, `U${x.u}`, round(h, 8)]);
+    for (const y of U) if (y.named.has(f)) y.have++;
+  }
+  return { picks: picks.slice(0, room), users };
 }
 
 /** Whether the page was new to the fan's depth. */
@@ -106,12 +156,13 @@ export function rateOf(items, at, more) {
 }
 
 /** Page, refresh, details and deeper-page picks whose job failed (neither waiting nor answered) may be asked again: once a
- *  day, at the rollover. `waiting`: a Set of fan ids (numbers) and item keys (strings). */
-export function unask(st, waiting) {
+ *  day, at the rollover. `waiting`: a Set of fan ids (numbers) and item keys (strings). `lists`: buyer lists too, which
+ *  run.py never asks again (the server does, spec 029: a user's co-buyers come from them; the parity check does not). */
+export function unask(st, waiting, lists = false) {
   const P = st.paged;
   for (const t of st.taken) {
     const [k, key, page] = t.split("|"), f = k === "list" || k === "details" ? key : Number(key), x = Number(page), p = P.get(f);
-    if (!waiting.has(f) && ((k === "page" && !p) || (k === "refresh" && p && p.first_at === x) || (k === "details" && !st.detailed.has(f)) || (k === "depth" && p && p.pages === x)))
+    if (!waiting.has(f) && ((k === "page" && !p) || (k === "refresh" && p && p.first_at === x) || (k === "details" && !st.detailed.has(f)) || (k === "depth" && p && p.pages === x) || (lists && k === "list" && !st.listed.has(f))))
       st.taken.delete(t);
   }
 }
@@ -124,15 +175,9 @@ export function ingest(st, a) {
   // A listed fan's collection and wishlist pages add to the planner's items as they land (AC-23).
   if (ok && (a.endpoint === "collection_items" || a.endpoint === "wishlist_items") && isDict(body) && st.person?.has(Number(prm.fan_id))) {
     st.mine ??= new Set();
-    for (const it of body.items || []) {
-      if (!it.tralbum_id) continue;
-      const k = itemKey(it.tralbum_type, it.tralbum_id);
-      st.mine.add(k);
-      if (st.own.has(k)) continue;
-      st.own.add(k);
-      for (const f of st.members.get(k) ?? []) st.ring1.set(f, get0(st.ring1, f) + 1);
-    }
+    for (const it of body.items || []) if (it.tralbum_id) ownItem(st, Number(prm.fan_id), itemKey(it.tralbum_type, it.tralbum_id));
   }
+  if (a.endpoint === "collectors" && a.outcome === "client") st.listed.add(itemKey(prm.tralbum_type, prm.tralbum_id));   // a list that is gone is not asked for again
   if (a.endpoint === "tralbum_details" && (ok || a.outcome === "client")) {   // a 404 is an answer too
     const k = itemKey(prm.tralbum_type, prm.tralbum_id);
     st.detailed.add(k); st.bands.delete(k);
@@ -191,7 +236,9 @@ export function plan(st, room, now, lv = LEVERS) {
     .map(([f, p]) => [-get0(st.ring1, f), hv("depth", f, p.pages), get0(st.ring1, f), f, p.pages]).sort(cmp);
   const deeper = (x) => ["depth", x[3], x[4], x[2], x[3], round(x[1], 6)];
   const nDepth = Math.min(depth.length, round(lv.depth_share * room));
-  let out = depth.slice(0, nDepth).map(deeper);
+  const ups = lv.user_share ? userPicks(st, room).picks : [];
+  const nUser = Math.min(ups.length, round(lv.user_share * room));
+  let out = depth.slice(0, nDepth).map(deeper).concat(ups.slice(0, nUser));   // the users' share comes before the refreshes: a backlog of those does not hold a new user up
   if (lv.refresh_days) {                    // refresh by expected new purchases (rate x days since read, a page holds 100), most first
     const due = [...P].filter(([f, p]) => now - p.first_at > lv.refresh_days * DAY_MS && !tk.has(tkey("refresh", f, p.first_at)))
       .map(([f, p]) => [-Math.min(100, (p.rate || 0) * (now - p.first_at) / DAY_MS), f, p.first_at]).sort(cmp);
@@ -211,6 +258,8 @@ export function plan(st, room, now, lv = LEVERS) {
       .map(([k, n]) => [round(n * Math.min(1.0, 500 / Math.max(1, st.supporters.get(k) || 1)), 2), k]).sort((a, b) => cmp(b, a));
     out = out.concat(lists.slice(0, room - out.length).map(([r, k]) => ["list", k, 0, r, "holders", 0.0]));
   }
+  if (out.length < room) out = out.concat(ups.slice(nUser, nUser + room - out.length));   // and the users take what room is left
+  const once = new Set(); out = out.filter((o) => !once.has(tkey(o[0], o[1], o[2])) && once.add(tkey(o[0], o[1], o[2])));   // a user's pick that an arm also made
   if (out.length < room && lv.depth_share) out = out.concat(depth.slice(nDepth, nDepth + room - out.length).map(deeper));   // the frontier is thin: depth takes the rest, unless it is off
   out = out.slice(0, room);
   const asked = new Set(out.map((o) => tkey(o[0], o[1], o[2])));   // a page the old depth already asks for this cycle is not asked twice
@@ -226,6 +275,7 @@ export function jobOf(st, kind, key, page, lv = LEVERS) {
   if (kind === "list") return { ...j, endpoint: "collectors", params: item(), pages: 1 };
   if (kind === "details")                   // one already held, whatever its age, is reused without a call
     return { ...j, endpoint: "tralbum_details", params: { band_id: st.bands.get(key), ...item() }, max_age_s: 10 * 365 * 86_400 };
+  if (kind === "own") return { ...j, endpoint: page ? "wishlist_items" : "collection_items", params: { fan_id: key }, pages: OWN_PAGES, max_age_s: 86_400 };   // a user's own lists, whole
   if (kind === "depth") return { ...j, endpoint: "collection_items", params: { fan_id: key, older_than_token: st.paged.get(key).token } };
   if (kind === "refresh") return { ...j, endpoint: "collection_items", params: { fan_id: key }, max_age_s: Math.floor(lv.refresh_days * 86_400 / 2) };
   return { ...j, endpoint: "collection_items", params: { fan_id: key } };

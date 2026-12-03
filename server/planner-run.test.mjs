@@ -6,8 +6,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { empty, tkey, LEVERS } from "./planner.mjs";
-import { cycle, loadState, restore, retake, saveState, upkeep } from "./planner-run.mjs";
+import { empty, tkey, LEVERS, SERVING } from "./planner.mjs";
+import { cycle, loadState, restore, retake, saveState, syncUsers, upkeep } from "./planner-run.mjs";
 
 const T0 = Date.UTC(2026, 11, 3, 10, 0, 0);
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "bpp-"));
@@ -20,10 +20,11 @@ function seeded() {
 }
 const page = (fan, n = 2) => ({ endpoint: "collection_items", params: { fan_id: fan }, fetched_at: T0, outcome: "ok", body: { items: Array.from({ length: n }, (_, i) => ({ tralbum_type: "a", tralbum_id: 50 + i, token: `1:${i}:a::` })), more_available: false } });
 function deps(o = {}) {
-  const d = { sent: [], logged: [], answers: o.answers ?? [], waiting: o.waiting ?? [], listed: o.listed ?? [7], levers: o.levers ?? {}, reply: o.reply ?? ((jobs) => ({ ids: jobs.map((_, i) => i + 1) })) };
+  const d = { sent: [], logged: [], answers: o.answers ?? [], waiting: o.waiting ?? [], listed: o.listed ?? [7], levers: o.levers ?? {}, users: o.users ?? [], names: o.names ?? {}, pages: o.pages ?? {}, scans: 0, reply: o.reply ?? ((jobs) => ({ ids: jobs.map((_, i) => i + 1) })) };
   return { d, io: {
     answersAfter: (id, limit) => d.answers.filter((a) => a.id > id).slice(0, limit),
     waiting: () => d.waiting, listed: () => d.listed, levers: () => d.levers,
+    users: () => d.users, fanOf: (name) => { d.scans++; return d.names[name] ?? null; }, pagesOf: (fan) => d.pages[fan] ?? [],
     enqueue: async (jobs, status) => { d.sent.push({ jobs, status }); return d.reply(jobs); },
     appendLog: (rows) => d.logged.push(...rows),
   } };
@@ -44,8 +45,11 @@ test("a cycle takes in every answer since the last, plans into the room there is
   assert.equal(st.last_id, 450);
   assert.equal(st.paged.size, 450);
   const { jobs, status } = d.sent[0];
-  assert.ok(jobs.length > 300 && jobs.length <= LEVERS.queue, `${jobs.length} picks`);   // ring 1's three hundred and what else the rules find
+  assert.ok(jobs.length >= 300 && jobs.length <= LEVERS.queue, `${jobs.length} picks`);   // the user's three hundred co-buyers and their own two lists
   assert.deepEqual([jobs[0].requester, jobs[0].priority, jobs[0].endpoint], ["bg-ring1", -1, "collection_items"]);
+  assert.deepEqual([status.levers.depth_share, status.levers.refresh_days, status.levers.user_share], [SERVING.depth_share, SERVING.refresh_days, SERVING.user_share]);   // the server's own defaults, not run.py's
+  assert.deepEqual(status.users, [{ fan: 7, name: null, items: 1, lists: 0, have: 0, frontier: 300 }]);   // the one listed fan holds what the planner held (029 AC-1)
+  assert.deepEqual(status.mix, { own: 2, U: 300 });
   assert.deepEqual([status.at, status.paged, status.waiting, status.queued, status.ring1Unpaged], [T0, 450, 0, jobs.length, 300]);
   // The queue took sixty and failed: sixty are marked, counted and logged; the rest are planned again next time.
   assert.deepEqual([out.took, out.asked, st.today, st.taken.size, d.logged.length], [450, 60, 60, 60, 60]);
@@ -142,4 +146,39 @@ test("the Python planner's state comes over field for field, and both sides coun
   assert.deepEqual([st.snapshot, st.since, st.last_id, st.day, st.today, st.sampled, st.rates_seeded, [...st.person]], ["crawl-x.db", 5, 99, "2026-12-02", 3, 1, true, [7]]);
   assert.deepEqual(Object.keys(st).sort(), [...Object.keys(empty()), "mine", "person", "sampled", "rates_seeded"].filter((k, i, a) => a.indexOf(k) === i).sort());
   fs.rmSync(dir, { recursive: true });
+});
+
+// ---- the users (spec 029) ----
+test("a named user is found on a held buyer list, starts with the items of the pages already stored, and is one of the users from then on (029 AC-1, AC-2)", async () => {
+  const st = seeded();
+  const stored = { endpoint: "collection_items", outcome: "ok", body: { items: [{ tralbum_type: "a", tralbum_id: 1 }, { tralbum_type: "a", tralbum_id: 9 }, { tralbum_type: "t" }] } };
+  const { d, io } = deps({ users: [{ name: "minim" }, { name: "nobody" }, { fan_id: 9 }], names: { minim: 42 }, pages: { 42: [stored] } });
+  await cycle(st, io, T0);
+  assert.deepEqual([...st.users].map(([f, u]) => [f, u.name, [...u.items]]), [[7, null, ["a1"]], [42, "minim", ["a1", "a9"]], [9, null, []]]);
+  assert.deepEqual([[...st.person], [...st.unknown], st.own.has("a9")], [[7, 42, 9], ["nobody"], true]);
+  const { status, jobs } = d.sent[0];
+  assert.deepEqual(status.unknown, ["nobody"]);
+  // minim shares a1 with the listed fan: its buyers count for both, and are asked once.
+  assert.deepEqual(status.users.map((u) => [u.fan, u.name, u.frontier]), [[7, null, 300], [9, null, 0], [42, "minim", 300]]);
+  assert.equal(jobs.filter((j) => j.endpoint === "collection_items" && !j.pages).length, 300);
+  assert.deepEqual(jobs.filter((j) => j.pages === 100).map((j) => [j.endpoint, j.params.fan_id]).sort(), [["collection_items", 42], ["collection_items", 7], ["collection_items", 9], ["wishlist_items", 42], ["wishlist_items", 7], ["wishlist_items", 9]].sort());
+  assert.ok(jobs.some((j) => j.endpoint === "collectors" && j.params.tralbum_id === 9));   // minim's other item: its buyer list
+  // A name no list holds is looked for once a day, not every cycle; a user taken off the list is no longer planned for.
+  assert.equal(d.scans, 2);
+  d.users = [{ fan_id: 9 }];
+  await cycle(st, io, T0 + 300_000);
+  assert.equal(d.scans, 2);
+  assert.deepEqual([[...st.users.keys()], [...st.person], [...st.unknown]], [[7, 9], [7, 9], []]);
+  d.users = [{ name: "nobody" }]; st.unknown.add("nobody");
+  await cycle(st, io, T0 + 600_000); assert.equal(d.scans, 2);
+  await cycle(st, io, T0 + 86_400_000); assert.equal(d.scans, 3);
+});
+
+test("syncUsers gives what the planner held to the listed fans it finds the first time, and to nobody after", () => {
+  const st = seeded(); const { io } = deps({ listed: [7] });
+  syncUsers(st, io, false);
+  assert.deepEqual([...st.users.get(7).items], ["a1"]);
+  io.listed = () => [7, 8];
+  syncUsers(st, io, false);
+  assert.deepEqual([...st.users.get(8).items], []);
 });

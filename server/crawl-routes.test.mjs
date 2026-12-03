@@ -24,9 +24,9 @@ async function serve(t, { on = true } = {}) {
   return { archive, state, crawl, clock, lines, call };
 }
 const WORKERS = [["GET", "/crawl/next"], ["POST", "/crawl/result"]];
-const OPERATORS = [["GET", "/crawl/state"], ["GET", "/crawl/jobs"], ["POST", "/crawl/jobs"], ["GET", "/crawl/job"], ["GET", "/crawl/policy"], ["POST", "/crawl/policy"], ["POST", "/crawl/rate"]];
+const OPERATORS = [["GET", "/crawl/state"], ["GET", "/crawl/jobs"], ["POST", "/crawl/jobs"], ["GET", "/crawl/job"], ["GET", "/crawl/policy"], ["POST", "/crawl/policy"], ["POST", "/crawl/rate"], ["GET", "/crawl/users"], ["POST", "/crawl/users"]];
 
-test("every crawl route is one of the worker's two or the operator's seven, and says whose it is", () => {
+test("every crawl route is one of the worker's two or the operator's nine, and says whose it is", () => {
   const crawl = ROUTES.filter((r) => r.path.startsWith("/crawl/") && !["/crawl/status", "/crawl/fans", "/crawl/responses"].includes(r.path));
   assert.deepEqual(crawl.map((r) => `${r.method} ${r.path} ${r.auth}`).sort(), [...WORKERS.map((r) => `${r.join(" ")} worker`), ...OPERATORS.map((r) => `${r.join(" ")} upload`)].sort());
 });

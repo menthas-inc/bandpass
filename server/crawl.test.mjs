@@ -122,6 +122,19 @@ test("the operator's hands: jobs added and listed, one job read, the levers in t
   assert.deepEqual(c.setPolicy({ depth_max: 4, arms: { R1U: 2 }, nonsense: 1 }), { depth_max: 4, arms: { R1U: 2, R1O: 0, R2: 0, D: 0 } });
   assert.deepEqual(c.policy(), { depth_max: 4, arms: { R1U: 2, R1O: 0, R2: 0, D: 0 } });
   assert.throws(() => c.setPolicy({ depth_max: 0 }), (e) => e.status === 400);
+  assert.deepEqual(c.setPolicy({ user_share: 0.25 }).user_share, 0.25);
+  // Whom the crawl works for (029 AC-6): a Bandcamp username or a fan id, at most 25, taken off by the same name.
+  assert.deepEqual(c.users(), { users: [], read: [], unknown: [] });
+  assert.deepEqual(c.setUser({ name: " Minim " }).users, [{ name: "minim" }]);
+  assert.deepEqual(c.setUser({ name: "minim" }).users, [{ name: "minim" }]);
+  assert.deepEqual(c.setUser({ fan_id: 9 }).users, [{ name: "minim" }, { fan_id: 9 }]);
+  for (const b of [{}, { name: "a b" }, { name: "x/../y" }, { fan_id: -1 }, { fan_id: "9" }, { name: "x".repeat(65) }, null]) assert.throws(() => c.setUser(b), (e) => e.status === 400, JSON.stringify(b));
+  assert.deepEqual(c.setUser({ name: "minim", remove: true }).users, [{ fan_id: 9 }]);
+  for (let i = 0; i < 24; i++) c.setUser({ fan_id: 100 + i });
+  assert.throws(() => c.setUser({ fan_id: 200 }), (e) => e.status === 400);
+  // What the planner says it reads comes back with the list, and those fans' own pages are read daily like a listed fan's.
+  c.setKv("policy_status", { users: [{ fan: 7, name: null }, { fan: 42, name: "minim" }], unknown: ["nobody"] });
+  assert.deepEqual([c.users().read.length, c.users().unknown], [2, ["nobody"]]);
   assert.deepEqual(c.rateAct({ action: "set", ms: 3_000 }), { intervalMs: 3_000 });
   // Over the network the rate goes no faster than the ramp's own floor, a call a second, nor past a ceiling a failure set.
   assert.deepEqual(c.rateAct({ action: "set", ms: 100 }), { intervalMs: 1_000 });
@@ -149,6 +162,9 @@ test("the listed fans' daily read is asked by the server itself, of the fans it 
   assert.deepEqual(await c.listed.tick(), { fans: 2 });
   const asked = c.jobs({ requester: "listed" }).map((j) => `${j.endpoint} ${j.params}`).sort();
   assert.deepEqual(asked, ['collection_items {"fan_id":42}', 'collection_items {"fan_id":7}', 'wishlist_items {"fan_id":42}', 'wishlist_items {"fan_id":7}']);
+  c.setKv("policy_status", { users: [{ fan: 7 }, { fan: 99 }] });   // the planner's users: a listed one again, and one named (029 AC-2)
+  assert.deepEqual(await c.listed.tick(), { fans: 3 });
+  assert.ok(c.jobs({ requester: "listed" }).some((j) => JSON.parse(j.params).fan_id === 99));
 });
 
 /** A planner that is a stand-in process: what the server sends it is kept, what it says is `emit`ted. */

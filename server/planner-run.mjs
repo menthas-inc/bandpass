@@ -10,7 +10,8 @@ import { inflateSync } from "node:zlib";
 import { pathToFileURL } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { fromEnv } from "./bucket.mjs";
-import { LEVERS, MIN_LISTS, REQUESTER, empty, ingest, jobOf, plan, tkey, unask } from "./planner.mjs";
+import { readBody } from "./queue.mjs";
+import { MIN_LISTS, REQUESTER, SERVING, empty, ingest, jobOf, ownItem, plan, tkey, unask, userPicks } from "./planner.mjs";
 
 const BATCH = 200;            // answers a read when taking in what the queue stored
 const MIN_ROOM = 50;          // below this much room a cycle plans nothing
@@ -102,12 +103,37 @@ export function retake(st, waiting) {
 }
 
 /**
+ * Whom the planner works for (spec 029): the listed fans and the operator's named users, read every cycle, before any
+ * answer is taken in. A name is looked for on the buyer lists held (`io.fanOf`), once, and again at the day's rollover
+ * (`retry`) while no list holds it. A new user starts with the items of their pages already stored (`io.pagesOf`); the
+ * listed fans found the first time inherit what the planner held as its own, which was theirs.
+ */
+export function syncUsers(st, io, retry) {
+  const held = st.users ? [] : [...st.own]; st.users ??= new Map(); st.unknown ??= new Set();
+  const listed = new Set(io.listed()), want = new Map([...listed].map((f) => [f, null])), unknown = new Set();
+  for (const { name, fan_id } of io.users()) {
+    let f = fan_id ?? [...st.users].find(([, u]) => u.name === name)?.[0];
+    if (f === undefined && (retry || !st.unknown.has(name))) f = io.fanOf(name) ?? undefined;
+    if (f === undefined) unknown.add(name); else want.set(f, name ?? want.get(f) ?? null);
+  }
+  st.unknown = unknown;
+  for (const f of [...st.users.keys()]) if (!want.has(f)) st.users.delete(f);
+  for (const [f, name] of want) {
+    if (st.users.has(f)) { st.users.get(f).name = name; continue; }
+    st.users.set(f, { name, items: new Set(listed.has(f) ? held : []) });
+    for (const a of io.pagesOf(f)) for (const it of a.body?.items ?? []) if (it?.tralbum_id) ownItem(st, f, `${it.tralbum_type}${it.tralbum_id}`);
+  }
+  st.person = new Set(st.users.keys());
+}
+
+/**
  * run.py's loop body. `io`: `answersAfter(id, limit)`, `waiting()` (this planner's queued and running jobs), `listed()`
  * (the listed fans' ids), `levers()`, `enqueue(jobs, status)` → `{ ids, error? }`, `appendLog(rows)`.
  * `{ took, asked, rolled }`.
  */
 export async function cycle(st, io, now) {
-  const lv = { ...LEVERS, ...io.levers() };
+  const lv = { ...SERVING, ...io.levers() };
+  syncUsers(st, io, st.day !== day(now));
   let took = 0;
   for (;;) {   // every answer stored since the last one taken in, whoever asked for it
     const rows = io.answersAfter(st.last_id, BATCH);
@@ -118,16 +144,15 @@ export async function cycle(st, io, now) {
   const mine = io.waiting();
   const rolled = st.day !== day(now);
   if (rolled) {
-    st.person = new Set(io.listed());
-    unask(st, new Set(mine.map((j) => keyOf(j.params))));
+    unask(st, new Set(mine.map((j) => keyOf(j.params))), true);
     st.day = day(now); st.today = 0; st.sampled = 0;
   }
   const room = Math.max(0, lv.queue - mine.length);
   const picks = room > MIN_ROOM ? plan(st, room, now, lv) : [];
   let frontier = 0; for (const n of st.appear.values()) if (n >= MIN_LISTS) frontier++;
   let ring1Unpaged = 0; for (const f of st.ring1.keys()) if (!st.paged.has(f)) ring1Unpaged++;
-  const mix = {}; for (const [kind, , , , parent] of picks) { const k = kind !== "page" ? kind : parent; mix[k] = (mix[k] ?? 0) + 1; }
-  const status = { at: now, paged: st.paged.size, ring1Unpaged, frontier, details: st.bands.size, waiting: mine.length, queued: picks.length, mix, levers: lv };
+  const mix = {}; for (const [kind, , , , parent] of picks) { const k = kind !== "page" ? kind : String(parent)[0] === "U" ? "U" : parent; mix[k] = (mix[k] ?? 0) + 1; }
+  const status = { at: now, paged: st.paged.size, ring1Unpaged, frontier, details: st.bands.size, waiting: mine.length, queued: picks.length, mix, levers: lv, users: userPicks(st, 0).users, unknown: [...st.unknown] };
   const reply = await io.enqueue(picks.map(([kind, key, page]) => jobOf(st, kind, key, page, lv)), status);
   // Only what the server took is asked: the rest is planned again.
   const asked = picks.slice(0, Math.min(picks.length, reply?.ids?.length ?? 0));
@@ -152,6 +177,27 @@ async function main(env) {
     waiting: () => db.prepare("select endpoint, params from jobs where requester = ? and state in ('queued', 'running')").all(REQUESTER).map((j) => ({ endpoint: j.endpoint, params: JSON.parse(j.params) })),
     listed: () => fans.prepare("select fan_id from fan order by fan_id").all().map((f) => f.fan_id),
     levers: () => { const r = db.prepare("select v from kv where k = 'policy'").get(); return r ? JSON.parse(r.v) : {}; },
+    users: () => { const r = db.prepare("select v from kv where k = 'crawl_users'").get(); return r ? JSON.parse(r.v) : []; },
+    // The fan a username belongs to, off a buyer list already held: a walk of every stored list, in this process, so no
+    // device's request waits on it. shortcut: a fan on no held list is not found; the operator gives the fan id instead.
+    fanOf: (name) => {
+      const needle = `"username":${JSON.stringify(name)}`; let at = -1, id = 0;
+      for (;;) {
+        const rows = db.prepare("select id, fetched_at, body from responses where endpoint = 'collectors' and (fetched_at, id) > (?, ?) order by fetched_at, id limit 500").all(at, id);
+        for (const r of rows) {
+          let text; try { text = readBody(r.body); } catch { continue; }
+          if (!text.includes(needle)) continue;
+          let b; try { b = JSON.parse(text); } catch { continue; }
+          const fan = [...(b.thumbs ?? []), ...(b.results ?? [])].find((t) => t?.username === name)?.fan_id;
+          if (Number.isSafeInteger(fan) && fan > 0) return fan;
+        }
+        if (rows.length < 500) return null;
+        ({ fetched_at: at, id } = rows.at(-1));
+      }
+    },
+    // A fan's stored collection and wishlist pages, the deeper ones too: the keys that start with the fan's id.
+    pagesOf: (fan) => ["collection_items", "wishlist_items"].flatMap((e) => { const k = `${e} {"fan_id":${fan}`;
+      return db.prepare("select body from responses where outcome = 'ok' and (key = ? or (key > ? and key < ?))").all(`${k}}`, `${k},`, `${k}-`).map((r) => ({ body: parsed(r.body) })); }),
     enqueue: (jobs, status) => new Promise((resolve) => {
       const timer = setTimeout(() => { answers.delete(n); resolve({ ids: [] }); }, ANSWER_MS);
       answers.set(n, (m) => { clearTimeout(timer); resolve(m); });
@@ -161,7 +207,7 @@ async function main(env) {
   };
   let st = await restore({ file, bucket });
   // With no state anywhere it starts from nothing and takes in the archive from its first answer: slow, and all there is.
-  if (!st) { st = empty(); st.person = new Set(io.listed()); st.day = day(Date.now()); console.log("planner: no state on the volume or in the bucket; taking in the archive from the start"); }
+  if (!st) { st = empty(); st.day = day(Date.now()); console.log("planner: no state on the volume or in the bucket; taking in the archive from the start"); }
   retake(st, io.waiting());
   for (const s of ["SIGTERM", "SIGINT"]) process.on(s, () => { try { saveState(file, st); } finally { process.exit(0); } });
   for (;;) {

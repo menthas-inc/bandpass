@@ -20,7 +20,8 @@ const ENDPOINT_COUNT_MS = 10 * MIN;
 const PLANNER_ENV = ["PATH", "DATA_DIR", "BANDPASS_R2_ENDPOINT", "BANDPASS_R2_ID", "BANDPASS_R2_PASS", "BANDPASS_R2_WORK"];
 
 // The planner's levers (server/planner.mjs LEVERS), set from the operator's page, read by the planner each cycle.
-const LEVER_RANGE = { depth_share: [0, 1], depth_max: [1, 10_000], frontier_min: [0, 1_000_000], refresh_days: [0, 3_650], queue: [60, 20_000], sample_day: [0, 100_000] };
+const LEVER_RANGE = { depth_share: [0, 1], depth_max: [1, 10_000], frontier_min: [0, 1_000_000], refresh_days: [0, 3_650], queue: [60, 20_000], sample_day: [0, 100_000], user_share: [0, 1] };
+const MAX_USERS = 25;      // with the listed fans, as many as the daily read takes (listed.mjs)
 const ARM_NAMES = ["R1U", "R1O", "R2", "D"];
 // What a job is, for the mix: a buyer list, a fan's first page, or a deeper page of a fan already read.
 const KIND = "case when endpoint = 'collectors' then 'buyer list' when params like '%older_than_token%' then 'deeper page' when endpoint = 'collection_items' then 'first page' when endpoint = 'tralbum_details' then 'details' else endpoint end";
@@ -34,7 +35,7 @@ export class Crawl {
   constructor({ db, archive, state, rate, now = Date.now, keyNo = 0, free = null, minFree = 0, log = console.log }) {
     Object.assign(this, { db, archive, rate, now, keyNo, free, log });
     this.queue = new Queue(db, rate, { now, archive, free, minFree });
-    this.listed = new ListedFans({ queue: this.queue, db, fetchFans: async () => state.fans().map((f) => f.fanId), now });
+    this.listed = new ListedFans({ queue: this.queue, db, fetchFans: async () => [...new Set([...state.fans().map((f) => f.fanId), ...(this.kv("policy_status")?.users ?? []).map((u) => u.fan)])], now });
     this.lastAskAt = 0;
     this.planner = { child: null, rssMb: null, restarts: { day: "", n: 0 }, stopped: false };
     this.timers = [];
@@ -83,6 +84,19 @@ export class Crawl {
     for (const [k, r] of Object.entries(LEVER_RANGE)) if (b?.[k] !== undefined) out[k] = num(b[k], r);
     if (b?.arms !== undefined) out.arms = Object.fromEntries(ARM_NAMES.map((a) => [a, num(b.arms?.[a] ?? 0, [0, 10])]));
     const lv = { ...this.policy(), ...out }; this.setKv("policy", lv); return lv;
+  }
+  // ---- whom the crawl works for (spec 029): the listed fans, and whoever is named here ----
+  /** `users`: the names and ids given; `read`: every user as the planner last counted them; `unknown`: names no held buyer list holds. */
+  users() { const s = this.kv("policy_status"); return { users: this.kv("crawl_users") ?? [], read: s?.users ?? [], unknown: s?.unknown ?? [] }; }
+  /** `{ name }` (a Bandcamp username) or `{ fan_id }`, with `remove` to take one off. The planner finds a name's fan id on a buyer list it holds, at its next cycle. */
+  setUser(b) {
+    const name = typeof b?.name === "string" ? b.name.trim().toLowerCase() : null; const fan_id = b?.fan_id;
+    if (name === null ? !(Number.isSafeInteger(fan_id) && fan_id > 0) : !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(name)) bad("a user is a Bandcamp username or a fan id");
+    const one = name === null ? { fan_id } : { name };
+    const rest = (this.kv("crawl_users") ?? []).filter((u) => u.name !== one.name || u.fan_id !== one.fan_id);
+    const next = b.remove ? rest : [...rest, one];
+    if (next.length > MAX_USERS) bad(`at most ${MAX_USERS} users`);
+    this.setKv("crawl_users", next); return this.users();
   }
   rateAct(b) {
     const now = this.now(); const r = this.rate; const a = b?.action;
